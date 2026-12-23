@@ -216,6 +216,7 @@ function on(m){switch(m.t){
  case'again':if(m.back){if(shy)say('The connection is back','Press Talk to go on');else call();break}send({t:'end'});hang();call();say('One second, reconnecting',m.fresh?'With a clean memory':'Please say that again');break;
  case'toggle':pc?end():call();break;
  case'write':byKey();break;
+ case'mute':$('mute').click();break;
  case'history':if(!seeded){seeded=true;const old=[...new Set(m.rows.map(r=>r.goal))].filter(g=>g.length<80&&!past.includes(g)).slice(0,50).reverse();past.unshift(...old);at+=old.length}break;      // the log keeps 80 letters of each; a longer one may be cut off
  case'heard':heard(m);break;
  case'said':if(m.text&&!holding)say(m.text,'','it',busy&&time);break;

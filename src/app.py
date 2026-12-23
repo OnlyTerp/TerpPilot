@@ -68,7 +68,7 @@ HERE = Path(__file__).resolve().parent
 DATA = HERE.parent / "data"
 PORT = 47615
 EDGE = [Path(os.environ.get(v, "")) / "Microsoft/Edge/Application/msedge.exe" for v in ("ProgramFiles(x86)", "ProgramFiles")]
-KEPT = {"agent", "work", "habit", "settings", "key"}       # what a panel that opens later still needs to know
+KEPT = {"agent", "work", "habit", "settings", "key", "ready"}       # what a panel that opens later still needs to know
 IDLE = 180          # seconds of silence before the call ends by itself, so a forgotten microphone does not stay open
 MINE = "What the user just said was a request for the PC, and it is being done now. Ask nothing about it and add nothing. You are told how it went."
 THINKS = "What the user is asking right now goes to the stronger thinker, already and without you. Say nothing about it and give no view of your own. You are given the answer to say in a few seconds."
@@ -587,6 +587,7 @@ class Session:
             self.shut()
             raise RuntimeError(plainly(e))
         self.state, self.opened, self.ringing = "live", time.monotonic(), False
+        self.push(t="live", on=True)            # the panel shows the call as open too
         if "agents" in self.host.addons:
             self.host.agents.began()
         if self.alone:
@@ -2449,6 +2450,7 @@ class Server:
         if role == "panel":
             hears = await asyncio.get_running_loop().run_in_executor(None, self.other_ears)       # the first look loads the speech library, and that takes seconds
             await ws.send_json(dict(t="settings", **self.settings, tongues=tongue.choices(), wrong=tongue.WRONG, ears=hears, client=str(HERE / "terppilot.py")))
+            await ws.send_json(dict(t="live", on=bool(self.session and self.session.state == "live")))      # a panel opened mid-call shows the call
             for m in list(self.latest.values()):
                 await ws.send_json(m)
         async for m in ws:
@@ -2478,10 +2480,14 @@ class Server:
             return self.set(**{k: v for k, v in d.items() if k != "t"})
         if kind == "panel":
             return self.push(t="shell", do="open-panel", page=str(d.get("page") or "history"))
-        if kind == "history":
-            return threading.Thread(target=lambda: self.push(t="history", rows=self.history()), daemon=True).start()
+        if kind == "toggle":                # the panel's own Start talking / End call: the capsule makes and ends the call
+            return self.push(t="toggle")
+        if kind == "mute":
+            return self.push(t="mute")
         if kind == "signin":
             return self.sign_in(d.get("who"))
+        if kind == "history":
+            return threading.Thread(target=lambda: self.push(t="history", rows=self.history()), daemon=True).start()
         if kind == "choose":
             return threading.Thread(target=self.choices.asked, args=(d,), daemon=True).start()
         if s is None:

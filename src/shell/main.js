@@ -11,7 +11,7 @@ const flag = (name, or) => { const a = process.argv.find(a => a.startsWith(`--${
 const TEST = process.argv.includes('--test'), PORT = +flag('port', 0), ORIGIN = `http://127.0.0.1:${PORT}`
 const DATA = path.resolve(flag('data', path.join(__dirname, '..', '..', 'data'))), FILE = DATA.endsWith('.json') ? DATA : path.join(DATA, 'shell.json')
 const STAGE = { w: 760, h: 760 }, PAD = 64, ABOVE = 22, EDGE = 8        // PAD: room for the shadow, same number as --shell-pad in preload.js
-const BLANK = '#00000000', DARK = '#0c0e0a', ICON = path.join(__dirname, 'icon.ico')
+const BLANK = '#00000000', PAPER = '#FAF5FF', INK = '#1E1B4B', ICON = path.join(__dirname, 'icon.ico')
 
 let key = '', socket = null, tray = null, capsule = null, panel = null, leaving = false, captured = flag('show-in-captures', '1') !== '0'
 let overlays = [], muted = false
@@ -223,11 +223,11 @@ function up() {
 /* ---- the panel ---- */
 function openPanel(page = '') {
   if (panel) { if (page) panel.webContents.send('shell', { do: 'page', page }); panel.show(); return }
-  const a = nearest(at || place()).workArea, size = { width: Math.min(1040, a.width), height: Math.min(720, a.height) }
+  const a = nearest(at || place()).workArea, size = { width: Math.min(1200, a.width), height: Math.min(780, a.height) }
   let b = { x: Math.round(a.x + (a.width - size.width) / 2), y: Math.round(a.y + (a.height - size.height) / 2), ...size }
   const p = saved[setup()]?.panel
   if (p) { const w = screen.getDisplayMatching(p).workArea; if (hits({ x: p.x + 60, y: p.y, w: p.width - 120, h: 40 }, { x: w.x, y: w.y, w: w.width, h: w.height })) b = p }
-  panel = make('panel', { ...b, minWidth: 720, minHeight: 480, titleBarStyle: 'hidden', titleBarOverlay: { color: BLANK, symbolColor: '#a0a69a', height: 44 }, backgroundColor: DARK },
+  panel = make('panel', { ...b, minWidth: 720, minHeight: 480, titleBarStyle: 'hidden', titleBarOverlay: { color: BLANK, symbolColor: INK, height: 44 }, backgroundColor: PAPER },
     url('/panel') + (page ? '#' + encodeURIComponent(page) : ''))
   panel.once('ready-to-show', () => { panel.show(); up() })
   let wait
