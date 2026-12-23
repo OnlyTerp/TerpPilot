@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 
 import parts
 
-SERVERS = (("Ollama", 11434), ("LM Studio", 1234), ("llama.cpp", 8080), ("vLLM", 8000))
+SERVERS = (("Ollama", 11434), ("LM Studio", 1234), ("llama.cpp", 8080), ("vLLM", 8000), ("sglang", 8888))
 ROOM = 32768                    # tokens. The rules alone are about 12,000
 OWN = "terppilot-"              # what the copies that this program makes in Ollama are called
 
@@ -188,10 +188,14 @@ def ears(device):
     """Downloads the speech models that the setup needs, and says in the setup which one it is."""
     s = parts.read()
     want = s["ears"]["use"]
+    lang = s["ears"].get("language", "auto")
     if device == "gpu" and want == "small":                 # only small because no card was known
         parts.FILE.write_text(parts.FILE.read_text("utf-8").replace('[ears]\nuse = "small"', '[ears]\nuse = "auto"'), "utf-8")
         want = "auto"
-    names = dict(large=["distil-large-v3"], small=["small.en"], tiny=["tiny.en"], off=[]).get(want) or (["distil-large-v3", "base.en"] if device == "gpu" else ["base.en"])
+    if lang == "en":
+        names = dict(large=["distil-large-v3"], small=["small.en"], tiny=["tiny.en"], off=[]).get(want) or (["distil-large-v3", "base.en"] if device == "gpu" else ["base.en"])
+    else:
+        names = dict(large=["large-v3"], small=["small"], tiny=["tiny"], off=[]).get(want) or (["large-v3", "base"] if device == "gpu" else ["base"])
     if want == "off":
         names = []
     from faster_whisper import download_model
@@ -224,7 +228,7 @@ def main():
         return print("    data/setup.toml stays as it is")
     brain = a.brain or choose("Who should do the thinking?", [("claude", "Your Claude plan. Best tested, fastest"), ("chatgpt", "Your ChatGPT plan"),
                               ("local", "A model on your own PC or network"), ("api", "An API key: Anthropic, OpenAI, OpenRouter and others")], a.yes)
-    voice = a.voice or choose("How do you want to talk to it?", [("chatgpt", "Live voice, on your ChatGPT plan. Sounds best"), ("local", "On this PC only: Whisper hears you, Windows' own voice answers"),
+    voice = a.voice or choose("How do you want to talk to it?", [("chatgpt", "Live voice, on your ChatGPT plan. Sounds best"), ("local", "On this PC only: Whisper hears you, OS speech answers"),
                               ("none", "Typing only")], a.yes, dict(local=1).get(brain, 0))
     table = local(a) if brain == "local" else api(a) if brain == "api" else dict(use=brain, **(dict(model=a.model) if a.model else {}))
     write(table, voice)

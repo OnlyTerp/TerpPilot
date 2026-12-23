@@ -33,6 +33,7 @@ Nothing below is included in this repository. You install it yourself, under its
     numpy, psutil, PyAV                     BSD-3-Clause    (PyAV's wheels contain FFmpeg, LGPL)
     Pillow                                  MIT-CMU
     pywin32                                 PSF-2.0
+    pyobjc-core, pyobjc-framework-*         MIT             (macOS only)
     nvidia-ml-py                            BSD-3-Clause
     playwright (tests only)                 Apache-2.0
     tokenizers, huggingface-hub             Apache-2.0
@@ -40,7 +41,7 @@ Nothing below is included in this repository. You install it yourself, under its
     torch (optional, graphics card only)    BSD-3-Clause    (its CUDA wheels contain NVIDIA libraries under NVIDIA's terms)
 
   Speech models, downloaded from Hugging Face by faster-whisper
-    distil-large-v3, base.en                MIT
+    distil-large-v3, base.en, small, small.en, large-v3   MIT
 
 The author's private version can also point at things in windows that have no readable controls or text. It uses a research-preview
 vision model with mixed upstream licences and heads trained on it. Neither is part of this release.

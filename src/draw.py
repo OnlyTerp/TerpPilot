@@ -11,10 +11,12 @@ import json
 import math
 import os
 import re
+import sys
 import textwrap
 import threading
 import time
-from ctypes import wintypes as w
+if sys.platform == "win32":
+    from ctypes import wintypes as w
 
 import native
 import pc
@@ -22,11 +24,15 @@ import diagram
 import scene
 import sheet
 from pilot import Stop
-from strokes import Draft, asked
-
-u = native.u
-u.WindowFromPoint.argtypes, u.WindowFromPoint.restype = [w.POINT], w.HWND
-u.GetAncestor.argtypes, u.GetAncestor.restype = [w.HWND, w.UINT], w.HWND
+if sys.platform == "win32":
+    from strokes import Draft, asked
+    u = native.u
+    u.WindowFromPoint.argtypes, u.WindowFromPoint.restype = [w.POINT], w.HWND
+    u.GetAncestor.argtypes, u.GetAncestor.restype = [w.HWND, w.UINT], w.HWND
+else:
+    Draft = None
+    asked = lambda *a, **k: False
+    u = w = None
 VALUE = 30045
 PACE = 2.75             # words a second, for when nobody tells how far the voice has got
 
@@ -93,6 +99,8 @@ class Glue:
 
     def seen(self, rects):
         """Is it on the page's visible part, and is its window the one on top there?"""
+        if sys.platform != "win32":
+            return bool(rects and native.is_window(self.hwnd))
         if not rects or not u.IsWindowVisible(w.HWND(self.hwnd)) or u.IsIconic(w.HWND(self.hwnd)):
             return False
         x, y = (rects[0][0] + rects[0][2]) / 2, (rects[0][1] + rects[0][3]) / 2
@@ -111,6 +119,13 @@ def corners(r):
 
 
 def frame(hwnd):
+    if sys.platform != "win32":
+        info = native._window_info(hwnd) if hasattr(native, "_window_info") else None
+        if info:
+            b = info.get("kCGWindowBounds") or {}
+            x, y, wd, hd = int(b.get("X", 0)), int(b.get("Y", 0)), int(b.get("Width", 0)), int(b.get("Height", 0))
+            return x, y, x + wd, y + hd
+        return 0, 0, 0, 0
     r = w.RECT()
     if c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(hwnd), 9, c.byref(r), c.sizeof(r)) or r.right <= r.left:
         u.GetWindowRect(w.HWND(hwnd), c.byref(r))
@@ -606,7 +621,7 @@ class Draw:
                     if at and inside[1] <= at[0][1] <= inside[3]:
                         time.sleep(.12)
                         return hidden
-        except (page.comtypes.COMError, ValueError, AttributeError):
+        except Exception:
             pass
 
     def stick(self, window, g, raw, at):
@@ -644,7 +659,7 @@ class Draw:
             if now - checked > .3:                              # another page, or another tab: its marks go
                 checked = now
                 for glue in {id(m["glue"].doc): m["glue"] for m in items}.values():
-                    if not u.IsWindow(w.HWND(glue.hwnd)) or glue.doc is not None and not self.same_page(glue):
+                    if not native.is_window(glue.hwnd) or glue.doc is not None and not self.same_page(glue):
                         gone += [m for m in items if m["glue"].hwnd == glue.hwnd and m["glue"].doc is glue.doc]
             for m in items:
                 if m in gone:

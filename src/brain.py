@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -22,7 +23,7 @@ import chatgpt
 import parts
 import accounts
 
-NOWINDOW = 0x08000000
+NOWINDOW = 0x08000000 if sys.platform == "win32" else 0
 DEFAULT, THINKER = parts.MODELS["claude"]      # the user's choice, 2026-12-21. Use full names: the alias "sonnet" gives an older model here.
 LONG = 160_000                                 # characters after which a conversation gets slow
 
@@ -102,7 +103,7 @@ class ClaudeBrain(Warm):
              "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence",
              "--system-prompt", system],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
-            cwd=tempfile.gettempdir(), creationflags=NOWINDOW)
+            cwd=tempfile.gettempdir(), **(dict(creationflags=NOWINDOW) if NOWINDOW else {}))
         self.asked = False
         self.up()
 
@@ -247,6 +248,8 @@ class Web(Warm):
 
     def kill(self):
         self.dead = True
+        if sys.platform != "win32" and self.asking:
+            return
         for s in (self.stream, self.client):
             try:
                 s and s.close()
@@ -291,7 +294,7 @@ class AnthropicBrain(Web):
                 with self.client.messages.stream(model=self.name, max_tokens=32000, system=self.system, messages=self.talk, cache_control=dict(type="ephemeral"),
                                                  output_config=dict(effort=self.effort), **self.tools) as self.stream:
                     for piece in self.stream.text_stream:
-                        if self.dropped:
+                        if self.dead or self.dropped:
                             raise RuntimeError("dropped")
                         t.add(piece)
                     m = self.stream.get_final_message()
@@ -370,6 +373,9 @@ class OpenBrain(Web):
         try:
             self.stream = self.client.chat.completions.create(model=self.name, messages=self.talk, stream=True, stream_options=dict(include_usage=True), **self.more)
             for chunk in self.stream:
+                if self.dead:
+                    self.stream.close()
+                    raise RuntimeError("stopped")
                 if self.dropped:                # only now: a server that is cut off while it reads has to read all of it again
                     self.stream.close()
                     return
@@ -394,6 +400,12 @@ class OpenBrain(Web):
                 raise RuntimeError("stopped") from e
             raise Down(f"Nothing answers at {self.where}. Is it running?") from e
         finally:
+            if self.dead:
+                for s in (self.stream, self.client):
+                    try:
+                        s and s.close()
+                    except Exception:
+                        pass
             self.stream = None
         if self.dead:
             raise RuntimeError("stopped")

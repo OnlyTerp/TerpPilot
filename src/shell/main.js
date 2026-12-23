@@ -4,16 +4,17 @@
    overlays   one per monitor, hidden until something is drawn, never in the way of a click
    panel      a normal window
    All places are in DIP (Electron's units); what the server sends and gets is in physical pixels. */
-const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, nativeTheme, screen, session, systemPreferences } = require('electron')
+const { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, nativeImage, nativeTheme, screen, session, systemPreferences } = require('electron')
 const fs = require('fs'), path = require('path')
 
+const MAC = process.platform === 'darwin', WIN = process.platform === 'win32'
 const flag = (name, or) => { const a = process.argv.find(a => a.startsWith(`--${name}=`)); return a ? a.slice(name.length + 3) : or }
 const TEST = process.argv.includes('--test'), PORT = +flag('port', 0), ORIGIN = `http://127.0.0.1:${PORT}`
 const DATA = path.resolve(flag('data', path.join(__dirname, '..', '..', 'data'))), FILE = DATA.endsWith('.json') ? DATA : path.join(DATA, 'shell.json')
 const STAGE = { w: 760, h: 760 }, PAD = 64, ABOVE = 22, EDGE = 8        // PAD: room for the shadow, same number as --shell-pad in preload.js
-const BLANK = '#00000000', DARK = '#0c0e0a', ICON = path.join(__dirname, 'icon.ico')
+const BLANK = '#00000000', DARK = '#0c0e0a', ICON = path.join(__dirname, MAC ? 'icon.png' : 'icon.ico')
 
-let key = '', socket = null, tray = null, capsule = null, panel = null, leaving = false, captured = flag('show-in-captures', '1') !== '0'
+let key = '', socket = null, tray = null, capsule = null, panel = null, leaving = false, captured = flag('show-in-captures', '1') !== '0', keyLabel = ''
 let overlays = [], muted = false
 const born = process.getCreationTime(), marks = {}
 const mark = name => { marks[name] ??= Math.round(Date.now() - born) }
@@ -22,7 +23,9 @@ const handle = w => w && !w.isDestroyed() ? Number(w.getNativeWindowHandle().rea
 const say = m => { if (socket && socket.readyState === 1) socket.send(JSON.stringify(m)) }
 
 if (!PORT) app.exit(2)
-app.setName('TerpPilot'); app.setAppUserModelId('OnlyTerp.TerpPilot')
+app.setName('TerpPilot')
+if (WIN) app.setAppUserModelId('OnlyTerp.TerpPilot')
+if (MAC && app.dock) app.dock.hide()
 app.setPath('userData', path.join(path.dirname(FILE), `shell-${PORT}`))         // its own profile, so one instance per port
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,HardwareMediaKeyHandling,MediaSessionService')   // always draw; leave the media keys to his music
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
@@ -41,7 +44,15 @@ function remember(what, place) {
 }
 
 /* ---- windows ---- */
-const physical = d => screen.dipToScreenRect(null, d.bounds)
+const physical = d => WIN && screen.dipToScreenRect
+  ? screen.dipToScreenRect(null, d.bounds)
+  : { x: Math.round(d.bounds.x * d.scaleFactor), y: Math.round(d.bounds.y * d.scaleFactor), width: Math.round(d.bounds.width * d.scaleFactor), height: Math.round(d.bounds.height * d.scaleFactor) }
+const toDip = q => {
+  if (!q) return null
+  if (WIN && screen.screenToDipRect) return screen.screenToDipRect(null, { x: Math.round(q.x), y: Math.round(q.y), width: Math.max(1, Math.round(q.w)), height: Math.max(1, Math.round(q.h)) })
+  const d = screen.getPrimaryDisplay(), s = d.scaleFactor || 1
+  return { x: Math.round(q.x / s), y: Math.round(q.y / s), width: Math.max(1, Math.round(q.w / s)), height: Math.max(1, Math.round(q.h / s)) }
+}
 function screens() {        // the main one first, then left to right: the number in ?screen=
   const main = screen.getPrimaryDisplay().id
   return screen.getAllDisplays().sort((a, b) => (b.id === main) - (a.id === main) || a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y)
@@ -69,7 +80,7 @@ function make(name, options, url, prefs) {
   w.loadURL(url)
   return w
 }
-const CLEAR = { frame: false, transparent: true, backgroundColor: BLANK, hasShadow: false, thickFrame: false, roundedCorners: false, type: 'toolbar', skipTaskbar: true,
+const CLEAR = { frame: false, transparent: true, backgroundColor: BLANK, hasShadow: false, ...(WIN ? { thickFrame: false, type: 'toolbar' } : { type: 'panel' }), roundedCorners: false, skipTaskbar: true,
   focusable: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false, alwaysOnTop: true, enableLargerThanScreen: true }
 const url = (where, more = '') => `${ORIGIN}${where}?k=${encodeURIComponent(key)}${more}`
 
@@ -122,7 +133,7 @@ function settle(smooth) {
   }, 8)
 }
 function avoid(q) {
-  const b = q && screen.screenToDipRect(null, { x: Math.round(q.x), y: Math.round(q.y), width: Math.max(1, Math.round(q.w)), height: Math.max(1, Math.round(q.h)) })
+  const b = toDip(q)
   block = b ? { x: b.x, y: b.y, w: b.width, h: b.height } : null
   settle(true)
 }
@@ -156,8 +167,10 @@ function openCapsule() {
   const a = inside(home)
   capsule = make('capsule', { ...CLEAR, x: Math.round(a.x - STAGE.w / 2), y: Math.round(a.y + PAD - STAGE.h), width: STAGE.w, height: STAGE.h }, url('/'), { backgroundThrottling: false })
   capsule.setAlwaysOnTop(true, 'screen-saver'); capsule.setIgnoreMouseEvents(true); solid = false
+  if (MAC) capsule.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   capsule.once('ready-to-show', () => { settle(false); capsule.showInactive(); capsule.moveTop(); mark('capsule'); look(); mend() })
-  capsule.on('blur', () => setImmediate(typing, false)); capsule.on('session-end', () => leave('windows'))
+  capsule.on('blur', () => setImmediate(typing, false))
+  if (WIN) capsule.on('session-end', () => leave('windows'))
   capsule.on('close', e => leaving || e.preventDefault())         // Alt+F4 in its text box
   capsule.on('closed', () => { capsule = null; leave('closed') })
 }
@@ -165,9 +178,11 @@ let writes = false
 function typing(on) {
   if (!capsule || on === writes) return writes
   writes = on
-  capsule.setAlwaysOnTop(false)       // setFocusable hands the keyboard to the next window down; for this moment that is the one he is in, not the taskbar
-  capsule.setFocusable(on); capsule.setSkipTaskbar(true); capsule.setAlwaysOnTop(true, 'screen-saver')
-  if (on) capsule.focus()
+  if (WIN) capsule.setAlwaysOnTop(false)       // setFocusable hands the keyboard to the next window down; for this moment that is the one he is in, not the taskbar
+  capsule.setFocusable(on)
+  if (WIN) capsule.setSkipTaskbar(true)
+  capsule.setAlwaysOnTop(true, 'screen-saver')
+  if (on) { if (MAC) app.focus({ steal: true }); capsule.focus() }
   return on && capsule.isFocused()
 }
 
@@ -180,7 +195,9 @@ function mend() {           // one per monitor, exactly as big as it. Runs at th
     const address = url('/overlay', `&screen=${n}&scale=${d.scaleFactor}`)
     if (!o) {
       o = { id: d.id, w: make('overlay', { ...CLEAR, movable: false, ...d.bounds }, address, { backgroundThrottling: false }) }
-      o.w.setIgnoreMouseEvents(true); o.w.setAlwaysOnTop(true, 'screen-saver'); overlays.push(o)
+      o.w.setIgnoreMouseEvents(true); o.w.setAlwaysOnTop(true, 'screen-saver')
+      if (MAC) o.w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+      overlays.push(o)
     } else if (o.w.address !== address) { o.w.address = address; o.w.loadURL(address) }
     o.screen = n; o.w.name = `overlay ${n}`; o.box = physical(d); o.scale = d.scaleFactor
     for (let i = 0; i < 3; i++) {           // moving to a screen with another scale makes Windows resize it once more
@@ -212,7 +229,7 @@ function openPanel(page = '') {
   let b = { x: Math.round(a.x + (a.width - size.width) / 2), y: Math.round(a.y + (a.height - size.height) / 2), ...size }
   const p = saved[setup()]?.panel
   if (p) { const w = screen.getDisplayMatching(p).workArea; if (hits({ x: p.x + 60, y: p.y, w: p.width - 120, h: 40 }, { x: w.x, y: w.y, w: w.width, h: w.height })) b = p }
-  panel = make('panel', { ...b, minWidth: 720, minHeight: 480, titleBarStyle: 'hidden', titleBarOverlay: { color: BLANK, symbolColor: '#a0a69a', height: 44 }, backgroundColor: DARK },
+  panel = make('panel', { ...b, minWidth: 720, minHeight: 480, titleBarStyle: MAC ? 'hiddenInset' : 'hidden', ...(WIN ? { titleBarOverlay: { color: BLANK, symbolColor: '#a0a69a', height: 44 } } : {}), backgroundColor: DARK },
     url('/panel') + (page ? '#' + encodeURIComponent(page) : ''))
   panel.once('ready-to-show', () => { panel.show(); up() })
   let wait
@@ -231,8 +248,11 @@ function menu() {
     { label: 'Quit', click: () => leave('tray') }]))
 }
 function openTray() {
-  tray = new Tray(nativeImage.createFromPath(ICON)); tray.setToolTip('TerpPilot')
-  tray.on('click', () => openPanel()); menu()
+  let img = nativeImage.createFromPath(ICON)
+  if (MAC && !img.isEmpty()) img = img.resize({ width: 18, height: 18 })
+  tray = new Tray(img); tray.setToolTip('TerpPilot')
+  if (!MAC) tray.on('click', () => openPanel())
+  menu()
 }
 
 /* ---- what the pages and the server ask for ---- */
@@ -274,7 +294,7 @@ const ORDER = {
 function connect(until = Date.now() + 10000) {
   const s = new WebSocket(`ws://127.0.0.1:${PORT}/live?k=${encodeURIComponent(key)}&role=shell`, { headers: { Origin: ORIGIN } })
   let open = false
-  s.onopen = () => { open = true; socket = s; mark('socket'); if (overlays.length) up() }
+  s.onopen = () => { open = true; socket = s; mark('socket'); if (overlays.length) up(); if (keyLabel) say({ t: 'key', name: keyLabel }) }
   s.onmessage = e => { let m; try { m = JSON.parse(e.data) } catch { return } if (m.t === 'shell' && Object.hasOwn(ORDER, m.do)) ORDER[m.do](m) }
   s.onclose = () => {                 // the program went away: a second to come back, then this goes too
     if (socket === s) socket = null
@@ -298,16 +318,25 @@ function leave(why) {
 
 /* ---- start ---- */
 process.on('uncaughtException', e => { try { fs.writeSync(2, `${e.stack || e}\n`) } catch {} say({ t: 'shell trouble', why: String(e.message || e) }) })      // never Electron's error box on his screen
-const secret = new Promise((ok, no) => {        // one line on stdin; a key on the command line could be read by any program
-  const some = Buffer.alloc(4096); let text = ''
-  const more = () => fs.read(0, some, 0, some.length, null, (e, n) => {
-    if (!e) text += some.toString('utf8', 0, n)
-    if (text.includes('\n') || ((e || !n) && text.trim())) return ok(text.split('\n')[0].trim())
-    if (e || !n) return no(e || new Error('no key on stdin'))
-    more()
-  })
-  more()
-})
+const keyFile = flag('key-file', '')
+const secret = keyFile
+  ? new Promise((ok, no) => {
+      try {
+        const k = fs.readFileSync(keyFile, 'utf8').split('\n')[0].trim()
+        try { fs.unlinkSync(keyFile) } catch {}
+        k ? ok(k) : no(new Error('empty key file'))
+      } catch (e) { no(e) }
+    })
+  : new Promise((ok, no) => {        // one line on stdin; a key on the command line could be read by any program
+      const some = Buffer.alloc(4096); let text = ''
+      const more = () => fs.read(0, some, 0, some.length, null, (e, n) => {
+        if (!e) text += some.toString('utf8', 0, n)
+        if (text.includes('\n') || ((e || !n) && text.trim())) return ok(text.split('\n')[0].trim())
+        if (e || !n) return no(e || new Error('no key on stdin'))
+        more()
+      })
+      more()
+    })
 if (!app.requestSingleInstanceLock()) app.exit(0)
 app.on('second-instance', () => { if (capsule) { capsule.showInactive(); capsule.moveTop() } })
 app.on('window-all-closed', () => leave('closed'))
@@ -315,12 +344,30 @@ app.on('web-contents-created', (_, page) => page.on('will-attach-webview', e => 
 Promise.all([secret, app.whenReady()]).then(([k]) => {
   key = k; mark('ready')
   const s = session.defaultSession, mic = (o, d) => { try { return new URL(o).origin === ORIGIN && d } catch { return false } }
-  s.setPermissionRequestHandler((_, what, done, d) => done(what === 'media' && mic(d.securityOrigin || d.requestingUrl, d.mediaTypes?.length && d.mediaTypes.every(t => t === 'audio'))))
+  s.setPermissionRequestHandler((_, what, done, d) => {
+    const ok = what === 'media' && mic(d.securityOrigin || d.requestingUrl, d.mediaTypes?.length && d.mediaTypes.every(t => t === 'audio'))
+    if (!ok) return done(false)
+    if (MAC && !TEST) {
+      systemPreferences.askForMediaAccess('microphone').then(granted => done(!!granted), () => done(false))
+      return
+    }
+    done(true)
+  })
   s.setPermissionCheckHandler((_, what, origin, d) => what === 'media' && mic(origin, d.mediaType === 'audio'))
   s.setDevicePermissionHandler(() => false)
   s.webRequest.onBeforeRequest((d, done) => done({ cancel: !(d.url.startsWith(ORIGIN + '/') || d.url.startsWith(`ws://127.0.0.1:${PORT}/`) || /^(data|blob|devtools):/.test(d.url)) }))
   s.on('will-download', e => e.preventDefault())
   connect(); openCapsule()
+  if (MAC && !TEST) {
+    const wanted = flag('hotkey', 'CommandOrControl+Shift+Space')
+    const choices = [...new Set([wanted, 'CommandOrControl+Shift+Space', 'Control+Alt+L', 'Control+Alt+J'].filter(Boolean))]
+    const accel = choices.find(k => { try { return globalShortcut.register(k, () => say({ t: 'toggle' })) } catch { return false } })
+    if (accel) {
+      const nice = { CommandOrControl: 'Cmd', Command: 'Cmd', CmdOrCtrl: 'Cmd', Alt: 'Option', Control: 'Ctrl' }
+      keyLabel = accel.split('+').map(p => nice[p] || p).join(' + ')
+      say({ t: 'key', name: keyLabel })
+    }
+  }
   let wait
   const changed = () => { clearTimeout(wait); wait = setTimeout(() => { if (leaving || !capsule) return; home = saved[setup()]?.capsule || start(); block = null; settle(false); mend() }, 300) }
   for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, changed)

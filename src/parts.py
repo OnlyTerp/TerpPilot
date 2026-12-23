@@ -5,6 +5,7 @@ plans, no keys. setup.example.toml shows every choice. A key itself never goes i
 """
 import os
 import re
+import sys
 import tomllib
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -14,9 +15,10 @@ FILE = Path(os.environ.get("TERPPILOT_SETUP") or HERE.parent / "data" / "setup.t
 BRAINS = ("claude", "chatgpt", "api", "local")
 MODELS = dict(claude=("claude-sonnet-5-6", "claude-opus-5-6"), chatgpt=("gpt-6.2-sol", "gpt-6.3-astra"), anthropic=("claude-sonnet-5-6", "claude-opus-5-6"))      # who plans, who thinks
 MIND = dict(use=str, model=str, effort=str, maker=str, address=str, key=str, context=int, sees=bool, extra=dict)
-FIELDS = dict(brain=MIND, thinker=MIND, voice=dict(use=str, name=str), ears=dict(use=str, device=str), addons=dict(use=list, leave_out=list, extra=list))
+FIELDS = dict(brain=MIND, thinker=MIND, voice=dict(use=str, name=str, hotkey=str), ears=dict(use=str, device=str, language=str), addons=dict(use=list, leave_out=list, extra=list))
 CHOICES = {("brain", "use"): BRAINS, ("thinker", "use"): BRAINS, ("brain", "maker"): ("anthropic", "openai"), ("thinker", "maker"): ("anthropic", "openai"),
-           ("voice", "use"): ("chatgpt", "local", "none"), ("ears", "use"): ("auto", "large", "small", "tiny", "off"), ("ears", "device"): ("auto", "gpu", "cpu")}
+           ("voice", "use"): ("chatgpt", "local", "none"), ("ears", "use"): ("auto", "large", "small", "tiny", "off"), ("ears", "device"): ("auto", "gpu", "cpu"),
+           ("ears", "language"): ("auto", "en", "de")}
 
 
 class Wrong(RuntimeError):
@@ -49,6 +51,7 @@ def read(path=None):
     out["voice"].setdefault("use", "chatgpt")
     out["ears"].setdefault("use", "auto")
     out["ears"].setdefault("device", "auto")
+    out["ears"].setdefault("language", "auto")
     if out["voice"]["use"] == "local" and out["ears"]["use"] == "off":
         raise Wrong(f"{path.name}: the local voice needs this PC's ears, and [ears] is off")
     return out
@@ -125,7 +128,7 @@ def told(setup=None, whose="your"):
 def about(setup=None):
     """For questions about TerpPilot itself. Without it, the planner said it could not confirm that TerpPilot works with local models."""
     t = told(setup, "their")
-    return ("\n\nAbout yourself, only for when somebody asks: TerpPilot, called Terp, is a free voice assistant for Windows by OnlyTerp, open source under Apache 2.0, at github.com/OnlyTerp/TerpPilot. "
+    return ("\n\nAbout yourself, only for when somebody asks: TerpPilot, called Terp, is a free voice assistant for Windows and macOS by OnlyTerp, open source under Apache 2.0, at github.com/OnlyTerp/TerpPilot. "
             "Its brain can be a Claude plan, a ChatGPT plan, any model with an API key, or a local model through Ollama, LM Studio, llama.cpp or vLLM. Its voice can be ChatGPT's or one on the PC itself. With both local, nothing leaves the PC. "
             "It works in apps and browsers in the background, draws on the screen, messages other AI agents and runs its own, and other agents can use it through MCP. It asks before it sends, posts, buys or deletes. "
             f"This copy runs on: planning {t['brain']}; hard thinking {t['thinker']}; voice {t['voice']}.")
@@ -151,7 +154,7 @@ def reaches(setup=None):
 def addons(names, setup=None):
     """Which of these add-ons are wanted."""
     s = setup or now()
-    only, out = s["addons"].get("use"), s["addons"].get("leave_out", [])
+    only, out = s["addons"].get("use"), list(s["addons"].get("leave_out", []))
     if "claude" not in (s["brain"]["use"], s["thinker"]["use"]) and not only:
         out = out + ["workers"]                 # its agents are Claude's own
     return [n for n in names if (not only or n in only) and n not in out]

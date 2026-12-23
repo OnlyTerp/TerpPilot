@@ -3,8 +3,10 @@
 Here they are only asked whether somebody is signed in, and started when he clicks "Sign in". No password, code or key ever passes through here.
 """
 import os
+import shlex
 import shutil
 import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -12,13 +14,24 @@ import parts
 
 NAMES = dict(claude="Claude", chatgpt="ChatGPT")
 PROGRAMS = dict(claude="Claude Code", chatgpt="Codex")
+_NO_WINDOW = dict(creationflags=0x08000000) if sys.platform == "win32" else {}
 
 
 def program(who):
-    """The program itself, or None. Claude Code: never claude.cmd, which starts it through a shell and loses the pipes."""
+    """The program itself, or None. Claude Code: never claude.cmd on Windows."""
     if who == "claude":
-        npm = Path(os.environ.get("APPDATA", "")) / "npm/node_modules/@anthropic-ai/claude-code/bin/claude.exe"
-        return next((str(p) for p in (npm, Path.home() / ".local/bin/claude.exe", Path(shutil.which("claude.exe") or "-")) if p.is_file()), None)
+        if sys.platform == "win32":
+            npm = Path(os.environ.get("APPDATA", "")) / "npm/node_modules/@anthropic-ai/claude-code/bin/claude.exe"
+            return next((str(p) for p in (npm, Path.home() / ".local/bin/claude.exe", Path(shutil.which("claude.exe") or "-")) if p.is_file()), None)
+        return next(
+            (str(p) for p in (
+                Path(shutil.which("claude") or "-"),
+                Path.home() / ".local/bin/claude",
+                Path("/opt/homebrew/bin/claude"),
+                Path("/usr/local/bin/claude"),
+            ) if p.is_file()),
+            None,
+        )
     return shutil.which("codex.exe") or shutil.which("codex")
 
 
@@ -29,7 +42,7 @@ def state(who):
         return "missing"
     try:
         r = subprocess.run([exe, *(("auth", "status") if who == "claude" else ("login", "status"))], capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", stdin=subprocess.DEVNULL, timeout=20, creationflags=0x08000000)
+                           errors="replace", stdin=subprocess.DEVNULL, timeout=20, **_NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired):
         return "unknown"
     if who == "claude":
@@ -56,7 +69,7 @@ def wanting():
 def words(who, how):
     """(what the bar says, the line under it, is there something to click)."""
     if how == "missing":
-        return f"{PROGRAMS[who]} is missing", "Run install.cmd again, then start me", False
+        return f"{PROGRAMS[who]} is missing", "Run install again, then start me", False
     if how == "key":
         return f"Sign in with {NAMES[who]}", "Codex has an API key now, which costs per use", True
     return f"Sign in to {NAMES[who]}", "Once, in its own window. Then I start", True
@@ -68,13 +81,17 @@ def login(who):
 
 def start(who):
     """Its own sign-in, in a window he can see. It opens his browser."""
-    if program(who):
+    if not program(who):
+        return False
+    if sys.platform == "win32":
         subprocess.Popen(login(who), cwd=Path.home(), creationflags=0x10)
-    return bool(program(who))
+    else:
+        cmd = " ".join(shlex.quote(str(x)) for x in login(who))
+        subprocess.Popen(["osascript", "-e", f'tell application "Terminal" to do script "{cmd}"', "-e", 'tell application "Terminal" to activate'])
+    return True
 
 
 if __name__ == "__main__":              # for the installer: accounts.py claude [--sign-in]
-    import sys
     if "--sign-in" in sys.argv and program(sys.argv[1]):
         subprocess.run(login(sys.argv[1]))
     print(state(sys.argv[1]))

@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import tomllib
 from pathlib import Path
@@ -29,10 +30,11 @@ def app_server(*extra):
     if not exe:
         raise RuntimeError("the codex app is not installed")
     env = {k: v for k, v in os.environ.items() if k.upper() not in KEYS}
+    extra_kw = dict(creationflags=0x08000000) if sys.platform == "win32" else {}
     return subprocess.Popen([exe, "app-server", *sum((["-c", f"mcp_servers.{n}.enabled=false"] for n in servers()), []),
                              *sum((["--disable", f] for f in OFF), []), *extra],
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
-                            cwd=tempfile.gettempdir(), creationflags=0x08000000)
+                            cwd=tempfile.gettempdir(), **extra_kw)
 
 
 def checked(rpc):

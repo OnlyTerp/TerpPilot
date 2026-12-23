@@ -301,7 +301,7 @@ async function call(){if(pc||opening||!ready)return;if(how==='none')return write
   await pc.setLocalDescription(await pc.createOffer());
   await new Promise(r=>{if(pc.iceGatheringState==='complete')r();pc.onicegatheringstatechange=()=>pc&&pc.iceGatheringState==='complete'&&r();setTimeout(r,1500)});
   send({t:'offer',sdp:pc.localDescription.sdp,voice:localStorage.voice||null})
- }catch(e){fail(e.name==='NotAllowedError'?'Windows blocked the microphone. Allow it in Settings, then try again.':e.name==='NotFoundError'?'No microphone found. Plug one in, then try again.':String(e.message||e))}finally{opening=false}}
+ }catch(e){fail(e.name==='NotAllowedError'?'Microphone access was blocked. Allow it in System Settings, then try again.':e.name==='NotFoundError'?'No microphone found. Plug one in, then try again.':String(e.message||e))}finally{opening=false}}
 function fail(why){send({t:'end'});hang(cut(String(why&&why.message||why),140))}
 function end(){send({t:'end'});hang()}
 function hang(why){busy='';holding=false;muted=false;flash='';way='';from=turn=0;B.dataset.way='';$('mute').setAttribute('aria-pressed','false');$('slash').setAttribute('visibility','hidden');

@@ -288,7 +288,8 @@ class Voice:
     @staticmethod
     def end(p):
         if p:
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True, creationflags=0x08000000)
+            import native
+            native.kill_tree(p.pid)
 
     def close(self):
         self.live = False

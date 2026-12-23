@@ -1,25 +1,48 @@
 """Hands: a persistent connection to the installed Cua Driver.
 
 One private runtime per process (cua-driver mcp), so this never touches the
-shared daemon. Delivery stays in the background: no focus change, no real pointer.
+shared daemon on Windows/Linux, and proxies to the signed CuaDriver.app on macOS.
+Delivery stays in the background: no focus change, no real pointer.
 """
 import json
 import os
+import shutil
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
 
-DRIVER = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Cua/cua-driver/bin/cua-driver.exe"
+
+def find_driver():
+    if os.environ.get("CUA_DRIVER_PATH"):
+        return Path(os.environ["CUA_DRIVER_PATH"])
+    if sys.platform == "win32":
+        return Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Cua/cua-driver/bin/cua-driver.exe"
+    for candidate in (
+        shutil.which("cua-driver"),
+        Path.home() / ".local/bin/cua-driver",
+        Path("/Applications/CuaDriver.app/Contents/MacOS/cua-driver"),
+        Path("/opt/homebrew/bin/cua-driver"),
+        Path("/usr/local/bin/cua-driver"),
+    ):
+        if candidate and Path(candidate).is_file():
+            return Path(candidate)
+    return Path.home() / ".local/bin/cua-driver"
+
+
+DRIVER = find_driver()
 
 
 class Hands:
-    def __init__(self, session="terppilot", driver=DRIVER):
+    def __init__(self, session="terppilot", driver=None):
         self.session = session
+        driver = Path(driver) if driver is not None else find_driver()
+        extra = dict(creationflags=0x08000000) if sys.platform == "win32" else {}
         self.p = subprocess.Popen([str(driver), "mcp", "--legacy-mcp"], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                  creationflags=0x08000000,
-                                  env=dict(os.environ, CUA_DRIVER_RS_TELEMETRY_ENABLED="false", CUA_TELEMETRY_ENABLED="false"))    # it reports usage unless told not to
+                                  env=dict(os.environ, CUA_DRIVER_RS_TELEMETRY_ENABLED="false", CUA_TELEMETRY_ENABLED="false"),
+                                  **extra)
         self.n = 0
         self.lock = threading.Lock()
         self.rpc("initialize", dict(protocolVersion="2025-06-18", capabilities={},

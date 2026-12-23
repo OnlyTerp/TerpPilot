@@ -1,5 +1,6 @@
 """What can be taken back: the last things done, newest first, each with the one step that puts it back."""
 import re
+import sys
 import time
 
 import pc
@@ -40,7 +41,7 @@ def inverse(step, was=None):
         if was and was != now:              # it was the PC's own sound, not a video's
             return dict(do="pc", act="volume", to=was[0], of="pc") if was[1] == now[1] else dict(do="pc", act="mute" if was[1] else "unmute", of="pc")
         return {"minimize": dict(do="pc", act="restore"), "maximize": dict(do="pc", act="restore"), "back": dict(do="pc", act="forward"), "forward": dict(do="pc", act="back"),
-                "close tab": dict(do="key", keys="ctrl+shift+t"), "play": dict(do="pc", act="pause"), "pause": dict(do="pc", act="play")}.get(act)
+                "close tab": dict(do="key", keys="cmd+shift+t" if sys.platform == "darwin" else "ctrl+shift+t"), "play": dict(do="pc", act="pause"), "pause": dict(do="pc", act="play")}.get(act)
     return None
 
 

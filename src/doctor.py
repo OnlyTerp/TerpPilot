@@ -1,8 +1,8 @@
 """Is everything here that TerpPilot needs? Every line says PASS, or FIX with what to do.
 
-    .venv/Scripts/python src/doctor.py            looks only. Costs nothing, opens nothing, never listens
-    .venv/Scripts/python src/doctor.py --ask      also asks the chosen model one small question
-    .venv/Scripts/python src/doctor.py --json     the same for a program: {"ok": ..., "checks": [{"name", "ok", "needed", "seen", "fix"}]}
+    .venv/bin/python src/doctor.py               (macOS) / .venv/Scripts/python src/doctor.py (Windows)
+    ... src/doctor.py --ask                      also asks the chosen model one small question
+    ... src/doctor.py --json                     {"ok": ..., "checks": [{"name", "ok", "needed", "seen", "fix"}]}
 
 Ends with 0 when nothing that is needed is missing. A local model is always asked, because it costs nothing.
 """
@@ -10,6 +10,7 @@ import argparse
 import importlib
 import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -17,7 +18,10 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-rows, QUIET = [], dict(capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=0x08000000)
+WIN = sys.platform == "win32"
+MAC = sys.platform == "darwin"
+rows = []
+QUIET = dict(capture_output=True, text=True, encoding="utf-8", errors="replace", **(dict(creationflags=0x08000000) if WIN else {}))
 
 
 def row(name, ok, seen="", fix="", needed=True):
@@ -28,24 +32,62 @@ def row(name, ok, seen="", fix="", needed=True):
 
 
 def packages():
+    want = (
+        "aiohttp anthropic comtypes cv2 faster_whisper mcp numpy openai PIL psutil pycaw pynvml win32api winrt.windows.media.ocr"
+        if WIN
+        else "aiohttp anthropic cv2 faster_whisper mcp numpy openai PIL psutil AppKit Quartz ApplicationServices Vision"
+    )
     missing = []
-    for name in "aiohttp anthropic comtypes cv2 faster_whisper mcp numpy openai PIL psutil pycaw pynvml win32api winrt.windows.media.ocr".split():
+    for name in want.split():
         try:
             importlib.import_module(name)
         except Exception as e:                  # a broken one counts as missing
             missing.append(f"{name} ({type(e).__name__})")
-    return row("Python packages", not missing, ", ".join(missing), "Run install.cmd again, or: python -m pip install -r requirements.txt")
+    fix = "Run install.cmd again, or: python -m pip install -r requirements.txt" if WIN else "Run ./install.sh, or: .venv/bin/python -m pip install -r requirements.txt"
+    return row("Python packages", not missing, ", ".join(missing), fix)
 
 
 def hands():
     import hands as h
-    if not row("Cua Driver, for clicks and typing", h.DRIVER.is_file(), "", "In PowerShell: irm https://cua.ai/driver/install.ps1 | iex"):
+    driver = h.find_driver()
+    install_fix = (
+        "In PowerShell: irm https://cua.ai/driver/install.ps1 | iex"
+        if WIN
+        else 'In Terminal: /bin/bash -c "$(curl -fsSL https://cua.ai/driver/install.sh)"'
+    )
+    if not row("Cua Driver, for clicks and typing", driver.is_file(), str(driver) if driver.is_file() else "", install_fix):
         return
+    if MAC:
+        try:
+            p = subprocess.run([str(driver), "permissions", "status", "--json"], capture_output=True, text=True, timeout=10)
+            if p.returncode == 0 and p.stdout.strip().startswith("{"):
+                perms = json.loads(p.stdout)
+                row(
+                    "macOS Accessibility permission",
+                    bool(perms.get("accessibility")),
+                    "granted" if perms.get("accessibility") else "missing",
+                    "Run: cua-driver permissions grant",
+                )
+                row(
+                    "macOS Screen Recording permission",
+                    bool(perms.get("screen_recording")),
+                    "granted" if perms.get("screen_recording") else "missing",
+                    "Run: cua-driver permissions grant",
+                    needed=False,
+                )
+        except Exception:
+            pass
     one = None
     try:
-        one = h.Hands("doctor")
-        n = len(one.call("list_windows")["data"]["windows"])
-        row("Cua Driver answers", n > 0, f"sees {n} windows", "Sign in to Windows normally (not over SSH), then try again")
+        one = h.Hands("doctor", driver=driver)
+        res = one.call("list_windows")
+        n = len(res["data"].get("windows", []))
+        fix = (
+            "Sign in to Windows normally (not over SSH), then try again"
+            if WIN
+            else "Start daemon with: open -n -g -a CuaDriver --args serve  (and grant permissions via cua-driver permissions grant)"
+        )
+        row("Cua Driver answers", n > 0, f"sees {n} windows", fix)
     except Exception as e:
         row("Cua Driver answers", False, repr(e)[:160], "Run: cua-driver doctor")
     finally:
@@ -57,9 +99,10 @@ def signed_in(use):
     import accounts
     name, app = accounts.NAMES[use], accounts.PROGRAMS[use]
     how = accounts.state(use)
-    if row(app, how != "missing", "", "Run install.cmd again. It offers to install it"):
+    if row(app, how != "missing", "", "Run install again. It offers to install it"):
+        start_cmd = "start.cmd" if WIN else "./start.sh"
         row(f"Signed in to {name}", how in ("in", "unknown"), "it does not say, so the first call will tell" if how == "unknown" else "",
-            f"Run start.cmd and click Sign in{'. Codex uses an API key now, which costs per use' if how == 'key' else ''}")
+            f"Run {start_cmd} and click Sign in{'. Codex uses an API key now, which costs per use' if how == 'key' else ''}")
 
 
 def mind(role, m, ask):
@@ -102,25 +145,31 @@ def ears(s):
     want = s["ears"]["use"]
     if want == "off" or s["voice"]["use"] == "none":
         return
-    # With the live voice, short commands are heard twice, and these ears are only the quicker ones.
     try:
         t = time.perf_counter()
         model = e.load(want, s["ears"]["device"])
         where = model.model.device
         row("Speech recognition on this PC", True, f"{'on the graphics card' if where == 'cuda' else 'on the processor'}, loads in {time.perf_counter() - t:.1f} s")
-        if where != "cuda" and s["ears"]["device"] != "cpu" and shutil.which("nvidia-smi"):
+        if WIN and where != "cuda" and s["ears"]["device"] != "cpu" and shutil.which("nvidia-smi"):
             row("It could use your NVIDIA card", False, "", "install.cmd -Keep -Gpu on", needed=False)
     except Exception as x:
         row("Speech recognition on this PC", False, repr(x)[:160], "python src/configure.py --ears cpu", needed=s["voice"]["use"] == "local")
 
 
 def voice():
+    label = "Windows' own voice" if WIN else "macOS's own voice"
+    fix = (
+        "Windows Settings, Time and language, Speech: add an English voice"
+        if WIN
+        else "Check /usr/bin/say and System Settings -> Accessibility -> Spoken Content"
+    )
     try:
         import speech
         one = speech.Engine(s_name())
-        row("Windows' own voice", len(one.wav("Ready.")) > 2000, one.voice.Voice.GetDescription(), "Windows Settings, Time and language, Speech: add an English voice")
+        desc = getattr(one, "description", "") or (one.voice.Voice.GetDescription() if WIN else "")
+        row(label, len(one.wav("Ready.")) > 2000, desc, fix)
     except Exception as e:
-        row("Windows' own voice", False, repr(e)[:160], "Windows Settings, Time and language, Speech: add an English voice")
+        row(label, False, repr(e)[:160], fix)
 
 
 def s_name():
@@ -130,8 +179,15 @@ def s_name():
 
 def main():
     v = sys.version_info
-    row("Windows", sys.platform == "win32" and sys.getwindowsversion().build >= 19041, f"build {sys.getwindowsversion().build}" if sys.platform == "win32" else sys.platform, "TerpPilot needs Windows 10 (2004) or newer. It was built on Windows 11")
-    row("Python", v >= (3, 11) and sys.maxsize > 2 ** 32, sys.version.split()[0], "Install 64-bit Python 3.11 or newer, delete .venv, run install.cmd")
+    if WIN:
+        row("Windows", sys.getwindowsversion().build >= 19041, f"build {sys.getwindowsversion().build}", "TerpPilot needs Windows 10 (2004) or newer. It was built on Windows 11")
+    elif MAC:
+        ver = platform.mac_ver()[0]
+        major = int(ver.split(".")[0]) if ver and ver.split(".")[0].isdigit() else 0
+        row("macOS", major >= 14, ver or sys.platform, "TerpPilot needs macOS 14 (Sonoma) or newer")
+    else:
+        row("Operating system", False, sys.platform, "TerpPilot supports Windows 10/11 and macOS 14+")
+    row("Python", v >= (3, 11) and sys.maxsize > 2 ** 32, sys.version.split()[0], "Install 64-bit Python 3.11 or newer, recreate .venv, and reinstall")
     if packages():
         import parts
         try:
@@ -143,7 +199,13 @@ def main():
             s = None
         hands()
         import stage
-        row("Window", stage.ELECTRON.is_file(), "" if stage.ELECTRON.is_file() else "it will open in Edge, without drawing on the screen", "cd src/shell, then: npm install, and: npx install-electron", needed=False)
+        row(
+            "Window",
+            stage.ELECTRON.is_file(),
+            "" if stage.ELECTRON.is_file() else ("it will open in Edge, without drawing on the screen" if WIN else "Electron is missing"),
+            "cd src/shell && npm install" + (" && npx install-electron" if WIN else ""),
+            needed=not WIN,
+        )
         if s:
             minds = {json.dumps(m, sort_keys=True, default=str): (r, m) for r, m in (("thinker", s["thinker"]), ("brain", s["brain"]))}
             for use in sorted({m["use"] for _, m in minds.values()} & {"claude", "chatgpt"} | ({"chatgpt"} if s["voice"]["use"] == "chatgpt" else set())):

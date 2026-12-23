@@ -1,13 +1,14 @@
 """The desktop: which windows are open, which one the user means, and starting apps.
 
-Only installed apps from the Start menu can be started, by name. There is no way
-to run a command or a file from here.
+Only installed apps can be started, by name. There is no way to run a command or a file from here.
 """
 import difflib
 import json
 import re
+import sys
 import threading
 import time
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import native
@@ -15,14 +16,29 @@ import page
 import reflex
 from pilot import Stop, Window
 
-BROWSERS = {"chrome.exe", "msedge.exe", "brave.exe", "vivaldi.exe", "opera.exe", "chromium.exe", "arc.exe"}
-FOLDERS = {k: "shell:" + v for k, v in dict(downloads="Downloads", documents="Personal", desktop="Desktop", pictures="My Pictures", videos="My Video",
-                                            music="My Music").items()}
-HIDDEN = {"cua-driver.exe", "textinputhost.exe", "shellexperiencehost.exe", "searchhost.exe", "startmenuexperiencehost.exe"}
+WIN = sys.platform == "win32"
+BROWSERS = (
+    {"chrome.exe", "msedge.exe", "brave.exe", "vivaldi.exe", "opera.exe", "chromium.exe", "arc.exe"}
+    if WIN
+    else {"google chrome", "safari", "arc", "brave browser", "microsoft edge", "firefox", "vivaldi", "opera", "chromium", "dia", "zen"}
+)
+FOLDERS = (
+    {k: "shell:" + v for k, v in dict(downloads="Downloads", documents="Personal", desktop="Desktop", pictures="My Pictures", videos="My Video",
+                                      music="My Music").items()}
+    if WIN
+    else {k: str(Path.home() / v) for k, v in dict(downloads="Downloads", documents="Documents", desktop="Desktop", pictures="Pictures", videos="Movies",
+                                                   music="Music").items()}
+)
+HIDDEN = (
+    {"cua-driver.exe", "textinputhost.exe", "shellexperiencehost.exe", "searchhost.exe", "startmenuexperiencehost.exe"}
+    if WIN
+    else {"cua-driver", "cuadriver", "windowserver", "dock", "controlcenter", "control center", "notificationcenter", "notification center",
+          "spotlight", "loginwindow", "systemuiserver"}
+)
 
 
 def plain(name):
-    return re.sub(r"[^a-z0-9]+", " ", re.sub(r"\.exe$", "", name.casefold())).strip()
+    return re.sub(r"[^a-z0-9]+", " ", re.sub(r"\.(?:exe|app)$", "", name.casefold())).strip()
 
 
 class Desktop:
@@ -43,11 +59,10 @@ class Desktop:
     def watch(self):
         """Remember the last window the user worked in, so clicking on TerpPilot itself does not change the target."""
         while self.watching:
-            hwnd = native.u.GetForegroundWindow()
+            hwnd = native.foreground_window()
             if hwnd and hwnd != self.front:
-                pid = native.w.DWORD()
-                native.u.GetWindowThreadProcessId(hwnd, native.c.byref(pid))
-                if self.allowed(pid.value):
+                pid = native.window_pid(hwnd)
+                if pid and self.allowed(pid):
                     self.front = hwnd
             if self.front:
                 self.notice(self.front)
@@ -58,9 +73,8 @@ class Desktop:
             time.sleep(.2)
 
     def notice(self, hwnd):
-        name = native.c.create_unicode_buffer(300)
-        native.u.GetWindowTextW(native.w.HWND(hwnd), name, 300)
-        title = reflex.bare(page.tab_name(re.sub(r" - (?:Google Chrome|Microsoft\W+Edge|Brave)$", "", name.value)))
+        raw = native.window_title(hwnd)
+        title = reflex.bare(page.tab_name(re.sub(r" - (?:Google Chrome|Microsoft\W+Edge|Brave)$", "", raw)))
         self.seen.pop(title, None)
         self.seen[title] = time.time()
         while len(self.seen) > 200:
@@ -68,10 +82,9 @@ class Desktop:
 
     def warm(self, hwnd):
         """A browser only describes a page once somebody asks, and that takes a moment. So ask before the user does."""
-        name = native.c.create_unicode_buffer(300)
-        native.u.GetWindowTextW(native.w.HWND(hwnd), name, 300)
-        now = (hwnd, name.value)
-        if now != self.warmed and native.u.IsWindow(native.w.HWND(hwnd)) and page.modern(hwnd):
+        raw = native.window_title(hwnd)
+        now = (hwnd, raw)
+        if now != self.warmed and native.is_window(hwnd) and page.modern(hwnd):
             self.warmed = now
             try:
                 page.Page(None, 0, hwnd).read()
@@ -82,17 +95,18 @@ class Desktop:
         r = self.hands.call("list_windows")
         if not r["ok"]:
             raise Stop("cannot list the windows: " + r["text"][:200])
-        found = [x for x in r["data"]["windows"]
-                 if x.get("title") and x["title"] != "Program Manager" and x["app_name"].casefold() not in HIDDEN
-                 and (x["is_on_screen"] or x["minimized"]) and x["bounds"]["width"] > 60 and self.allowed(x["pid"])]
-        found.sort(key=lambda x: (x["window_id"] != self.front, x["minimized"], -(x["z_index"] or 0)))
+        found = [x for x in r["data"].get("windows", [])
+                 if x.get("title") and x["title"] != "Program Manager" and (x.get("app_name") or "").casefold() not in HIDDEN
+                 and (x.get("is_on_screen", True) or x.get("minimized")) and (x.get("bounds") or {}).get("width", 0) > 60
+                 and self.allowed(x["pid"])]
+        found.sort(key=lambda x: (x["window_id"] != self.front, bool(x.get("minimized")), -(x.get("z_index") or 0)))
         for x in found:
             self.numbers.setdefault(x["window_id"], len(self.numbers) + 1)
         return found
 
     def at(self, x):
         made = (page.Page if page.modern(x["window_id"]) else Window)(self.hands, x["pid"], x["window_id"], self.memory, self.eyes)
-        made.app = x["app_name"]
+        made.app = x.get("app_name", "")
         return made
 
     def front_of(self, x):
@@ -102,18 +116,20 @@ class Desktop:
 
     def current(self):
         found = self.windows()
-        return self.at(found[0]) if found and not found[0]["minimized"] else None
+        return self.at(found[0]) if found and not found[0].get("minimized") else None
 
     def describe(self, window=None):
         here = window.at["window_id"] if window else None
         lines, browsers = [], 0
         for x in self.windows()[:30]:
-            row = dict(window=self.numbers[x["window_id"]], app=x["app_name"], title=page.tab_name(x["title"])[:100])
+            row = dict(window=self.numbers[x["window_id"]], app=x.get("app_name", ""), title=page.tab_name(x["title"])[:100])
             if x["window_id"] == here:
                 row["current"] = True
-            elif x["app_name"].casefold() in BROWSERS and browsers < 4:
+            elif (x.get("app_name") or "").casefold() in BROWSERS and browsers < 4:
                 browsers += 1
-                row["tabs"] = {t["id"]: t["label"][:80] for t in page.tabs(x["window_id"])[:40]}
+                tabs = page.tabs(x["window_id"])
+                if tabs:
+                    row["tabs"] = {t["id"]: t["label"][:80] for t in tabs[:40]}
             lines.append(json.dumps(row, ensure_ascii=False))
         return "Open windows:\n" + "\n".join(lines) + (self.more() if self.more else "")
 
@@ -147,13 +163,24 @@ class Desktop:
         parts = urlsplit(url if "//" in url else "https://" + url)
         if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password or re.search(r"[\s\"<>|^`]", parts.geturl()):
             raise Stop("that is not a web address I can open")
-        browsers = lambda: [x for x in self.windows() if x["app_name"].casefold() in BROWSERS]
+        browsers = lambda: [x for x in self.windows() if (x.get("app_name") or "").casefold() in BROWSERS]
         site = lambda host: ".".join((host or "").casefold().removeprefix("www.").split(".")[-2:]).replace("twitter.com", "x.com")
         if current is not None and hasattr(current, "visit") and current.app.casefold() in BROWSERS:
             current.read()
             if site(urlsplit(current.url).hostname) == site(parts.hostname):        # already on this site: stay in the same tab
                 current.visit(parts.geturl())
                 return current.settle(1.2) if stay else current
+        if not WIN:
+            self.opener(parts.geturl())
+            end = time.perf_counter() + 8
+            while time.perf_counter() < end:
+                time.sleep(.2)
+                found = browsers()
+                if found:
+                    front = native.foreground_window()
+                    pick = next((x for x in found if x["window_id"] == front), found[0])
+                    return self.front_of(pick).read()
+            raise Stop("the browser did not open")
         before = {(x["window_id"], t["id"]) for x in browsers() for t in page.tabs(x["window_id"])}
         self.opener(parts.geturl())
         end = time.perf_counter() + 12
@@ -164,9 +191,9 @@ class Desktop:
                 if not new:
                     continue
                 made = self.front_of(x)
-                if not any(t["selected"] for t in new):     # a browser that just started may bring old tabs back, too
+                if not any(t["selected"] for t in new):
                     made.click(new[-1])
-                while time.perf_counter() < end:        # the address appears once the site has answered
+                while time.perf_counter() < end:
                     try:
                         made.read()
                     except Stop:
@@ -183,9 +210,10 @@ class Desktop:
         before = {x["window_id"] for x in self.windows()}
         native.launch(FOLDERS[name])
         end = time.perf_counter() + 6
+        target_app = "explorer.exe" if WIN else "finder"
         while time.perf_counter() < end:
             for x in self.windows():
-                if x["app_name"].casefold() == "explorer.exe" and (x["window_id"] not in before or x["window_id"] == native.u.GetForegroundWindow()):
+                if (x.get("app_name") or "").casefold() == target_app and (x["window_id"] not in before or x["window_id"] == native.foreground_window()):
                     return self.front_of(x)
             time.sleep(.1)
         raise Stop(f"the {name} folder did not open")
@@ -193,26 +221,27 @@ class Desktop:
     def installed(self):
         if self.apps is None:
             r = self.hands.call("list_apps")
-            self.apps = {plain(a["name"]): a for a in r["data"].get("apps", []) if a.get("name") and a.get("launch_path")}
+            self.apps = {plain(a["name"]): a for a in r["data"].get("apps", [])
+                         if a.get("name") and (a.get("launch_path") or a.get("bundle_id") or a.get("path"))}
         return self.apps
 
     def elsewhere(self, pick, here=None):
         """A tab in another browser window, as (window number, tab). With several, the window that was used last."""
         found = [(self.numbers[x["window_id"]], t) for x in self.windows()
-                 if x["app_name"].casefold() in BROWSERS and x["window_id"] != here for t in [pick(page.tabs(x["window_id"]))] if t]
+                 if (x.get("app_name") or "").casefold() in BROWSERS and x["window_id"] != here for t in [pick(page.tabs(x["window_id"]))] if t]
         return found[0] if found else None
 
     def running(self, name):
         """The one open window of that app, if there is exactly one and it is not a browser with all its tabs."""
         want = plain(name)
-        hits = [x for x in self.windows() if x["app_name"].casefold() not in BROWSERS and
-                (want in (plain(x["app_name"]), plain(x["title"])) or plain(x["title"]).endswith(" " + want))]
+        hits = [x for x in self.windows() if (x.get("app_name") or "").casefold() not in BROWSERS and
+                (want in (plain(x.get("app_name", "")), plain(x["title"])) or plain(x["title"]).endswith(" " + want))]
         return hits[0] if len(hits) == 1 else None
 
     def has(self, name):
         """Is there exactly one app this can mean, running or installed?"""
         want = plain(name)
-        if any(want in (plain(x["app_name"]), plain(x["app_name"]).removesuffix(" exe")) for x in self.windows()):
+        if any(want in (plain(x.get("app_name", "")), plain(x.get("app_name", "")).removesuffix(" exe")) for x in self.windows()):
             return True
         self.installed()
         return want in self.apps or sum(k.endswith(" " + want) for k in self.apps) == 1
@@ -223,7 +252,7 @@ class Desktop:
             raise Stop("that is not the name of an app")
         if want.removeprefix("my ").removesuffix(" folder") in FOLDERS:
             return self.folder(want.removeprefix("my ").removesuffix(" folder"))
-        running = [x for x in self.windows() if want in (plain(x["app_name"]), plain(x["title"])) or
+        running = [x for x in self.windows() if want in (plain(x.get("app_name", "")), plain(x["title"])) or
                    plain(x["title"]).endswith(" " + want)]
         if running:
             return self.front_of(running[0])
@@ -235,11 +264,14 @@ class Desktop:
         if not near:
             raise Stop(f"no installed app is called {name!r}")
         app, before = self.apps[near[0]], {x["window_id"] for x in self.windows()}
-        native.launch(app["launch_path"])           # five times faster than the driver, which waits for the app to settle
+        if not WIN and app.get("bundle_id"):
+            self.hands.call("launch_app", bundle_id=app["bundle_id"])
+        else:
+            native.launch(app.get("launch_path") or app.get("path") or app["name"])
         end = time.perf_counter() + 12
         while time.perf_counter() < end:
             for x in self.windows():
-                if x["window_id"] not in before and (want in plain(x["title"]) or want in plain(x["app_name"]) or
+                if x["window_id"] not in before and (want in plain(x["title"]) or want in plain(x.get("app_name", "")) or
                                                      near[0] in plain(x["title"])):
                     return self.front_of(x)
             time.sleep(.15)
