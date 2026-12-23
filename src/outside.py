@@ -279,7 +279,7 @@ class Outside:
             found = d.at(hits[0])
         if found is None:
             raise Stop("no window is open in front")
-        if not pilot.native.u.IsWindow(pilot.native.w.HWND(found.at["window_id"])):
+        if not pilot.native.is_window(found.at["window_id"]):
             raise Stop("that window is closed; look again")
         if not d.allowed(found.at["pid"]) or PRIVATE.search(f"{found.app} {getattr(found, 'title', '')}"):
             raise Stop("that window is private")

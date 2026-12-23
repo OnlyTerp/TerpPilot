@@ -74,9 +74,7 @@ ONCE = "\nSearch once, with one good query, then answer from what came back. Sea
 
 
 def c_title(window_id):
-    text = ctypes.create_unicode_buffer(300)
-    ctypes.windll.user32.GetWindowTextW(ctypes.c_void_p(window_id), text, 300)
-    return text.value
+    return native.window_title(window_id)
 
 
 class LazyEyes:
@@ -136,11 +134,12 @@ class Head:
 class Session:
     """Everything behind one call window."""
 
-    def __init__(self, push, only=None, logs=DATA / "calls", window_pid=None):
+    def __init__(self, push, only=None, logs=DATA / "calls", window_pid=None, language=None):
         self.data = Path(logs).parent
         self.told_front = self.seen_front = ""
+        self.language = language or parts.now()["ears"].get("language", "auto")
         self.alone = parts.now()["voice"]["use"] == "local"      # no voice service: this PC's ears hear everything he says
-        self.ears = Ears(self.turn_here, whole=True, begins=self.begins, nothing=self.nothing) if self.alone else Ears(self.here)
+        self.ears = Ears(self.turn_here, whole=True, begins=self.begins, nothing=self.nothing, language=self.language, on_lang=self._on_lang) if self.alone else Ears(self.here, language=self.language, on_lang=self._on_lang)
         self.lane = threading.RLock()   # one decision at a time about whose turn it is with the latest words
         self.asked = (0.0, 0.0)         # for the trace: when he stopped talking, when the request got here
         self.outcome = None             # when, what was asked, what came of it: the last request
@@ -163,6 +162,8 @@ class Session:
         self.host = Host(self).load()
         threading.Thread(target=pc.playing, daemon=True).start()        # wakes the helper, so the first request is quick
         self.voice, up, broke = speech.make(self.on_voice, push), {}, {}
+        if hasattr(self.voice, "set_language"):
+            self.voice.set_language(self.language)
 
         def make(key, build):
             try:
@@ -204,9 +205,23 @@ class Session:
         threading.Thread(target=self.watch_idle, daemon=True).start()
         threading.Thread(target=self.watch_orders, daemon=True).start()
 
+    def _on_lang(self, lang):
+        if getattr(self, "voice", None) and hasattr(self.voice, "set_detected"):
+            self.voice.set_detected(lang)
+
+    def set_language(self, lang):
+        if lang not in ("auto", "en", "de"):
+            return
+        self.language = lang
+        if self.ears:
+            self.ears.language = lang
+        if getattr(self, "voice", None) and hasattr(self.voice, "set_language"):
+            self.voice.set_language(lang)
+
     # ---- brains -----------------------------------------------------------
     def new_brain(self):
-        return brains.make("brain", SYSTEM + DESK + self.host.prompt() + parts.about()).warm('Warm up. Reply with {"do":"look"} only.')
+        lang_rule = "\nLanguage: understand both German and English. Always write the spoken \"say\" field in the same language the user used (German or English)."
+        return brains.make("brain", SYSTEM + DESK + lang_rule + self.host.prompt() + parts.about()).warm('Warm up. Reply with {"do":"look"} only.')
 
     # ---- the PC, timers, memory -------------------------------------------
     def around(self):
@@ -970,10 +985,17 @@ class Session:
         """The call is open and the user has spoken, but not one word has come back from the voice service."""
         return self.state == "live" and self.moved_by is None and self.ear and self.loud > .5 and time.perf_counter() - self.ear > 5
 
-    def escape(self, seen=[0.0]):
+    def escape(self, seen=[0.0, False]):
         """Escape twice, quickly, anywhere: everything in front of him stops."""
-        if not native.u.GetAsyncKeyState(0x1B) & 1:
-            return
+        if sys.platform == "win32":
+            if not native.u.GetAsyncKeyState(0x1B) & 1:
+                return
+        else:
+            down = native.escape_pressed()
+            was = seen[1]
+            seen[1] = down
+            if not (down and not was):
+                return
         now, before = time.perf_counter(), seen[0]
         seen[0] = now
         if .04 < now - before < .6 and (self.active or self.pending or self.terppilot.roll.on or self.host.busy()):
@@ -1324,7 +1346,7 @@ class Server:
         self.others, self.latest = {}, {}                      # the other pages and what each is for; the newest state, for a page that opens late
         self.shelled, self.signing, self.waits = False, set(), ""         # what it waits for, before there is a session
         self.data = Path(logs).parent
-        self.settings = dict(record=True, listen=False, name="", agents=False)
+        self.settings = dict(record=True, listen=False, name="", agents=False, language=parts.now()["ears"].get("language", "auto"))
         try:
             kept = json.loads((self.data / "settings.json").read_text("utf-8"))
             self.settings.update({k: v for k, v in kept.items() if k in self.settings})       # an older file may hold settings that are gone
@@ -1378,8 +1400,12 @@ class Server:
     def set(self, **new):
         """A choice on the settings page. Kept, and in force at once."""
         self.settings.update({k: v for k, v in new.items() if k in self.settings and type(v) in (str, int, float, bool)})
+        if self.settings.get("language") not in ("auto", "en", "de"):
+            self.settings["language"] = "auto"
         self.data.mkdir(parents=True, exist_ok=True)
         (self.data / "settings.json").write_text(json.dumps(self.settings, indent=1), "utf-8")
+        if "language" in new and self.session:
+            self.session.set_language(self.settings["language"])
         if "agents" in new:                 # the key lives exactly as long as the switch is on
             outside.key(self.data, True) if self.settings["agents"] else (self.data / "agents.key").unlink(missing_ok=True)
         self.push(t="shell", do="capture", on=bool(self.settings["record"]))
@@ -1523,8 +1549,13 @@ class Server:
                 self.closed.set()
             elif d["t"] == "shell up":
                 self.windows = d.get("windows") or {}
-                if self.session:
-                    self.session.own.add(d.get("pid"))
+                self.shell_pid = d.get("pid")
+                if self.session and self.shell_pid:
+                    self.session.own.add(self.shell_pid)
+            elif d["t"] == "toggle":
+                self.push(t="toggle")
+            elif d["t"] == "key":
+                self.push(t="key", name=d.get("name") or "")
             elif d["t"] == "draw empty":        # nothing left on that screen, so its window goes away
                 self.push(t="shell", do="hide-overlay", screen=d.get("screen"))
             else:
@@ -1614,7 +1645,7 @@ class Server:
             self.closed.wait(3)
         if self.closed.is_set():
             return
-        self.session = Session(self.push, self.only, self.logs, window_pid)
+        self.session = Session(self.push, self.only, self.logs, window_pid, language=self.settings.get("language"))
         if window_pid and "listen" in self.session.host.addons:
             self.session.host.listen.skip = window_pid          # the voice comes out of that window; it must not hear itself
         self.push(t="ready", voices=VOICES, voice=parts.now()["voice"]["use"], learned=self.learned)
@@ -1650,6 +1681,8 @@ def edge(url, profile, *extra):
 
 
 def find_window(pid=None):
+    if sys.platform != "win32":
+        return None
     found = []
 
     def visit(hwnd, _):
@@ -1665,6 +1698,8 @@ def find_window(pid=None):
 
 def dock(hwnd):
     """Bottom right of the main screen, above other windows, without taking the keyboard."""
+    if sys.platform != "win32":
+        return
     area, r, u = native.w.RECT(), native.w.RECT(), ctypes.windll.user32
     u.SystemParametersInfoW(0x30, 0, ctypes.byref(area), 0)
     u.GetWindowRect(native.w.HWND(hwnd), ctypes.byref(r))
@@ -1673,6 +1708,8 @@ def dock(hwnd):
 
 def resize(hwnd, wide, high):
     """The page grows and shrinks. The bottom right corner stays where he put it, inside its own screen, and the keyboard stays with him."""
+    if sys.platform != "win32":
+        return
     u, r, info = ctypes.windll.user32, native.w.RECT(), (ctypes.c_ulong * 10)(40)
     u.GetWindowRect(native.w.HWND(hwnd), ctypes.byref(r))
     u.GetMonitorInfoW(native.w.HMONITOR(native.u.MonitorFromWindow(native.w.HWND(hwnd), 2)), ctypes.byref(info))
@@ -1685,13 +1722,26 @@ def resize(hwnd, wide, high):
 
 def stay_on_top(hwnd):
     """Edge drops this setting now and then while it starts. Behind another window it even stops drawing itself."""
+    if sys.platform != "win32":
+        return
     u = ctypes.windll.user32
     if not u.GetWindowLongW(native.w.HWND(hwnd), -20) & 8:
         u.SetWindowPos(native.w.HWND(hwnd), native.w.HWND(-1), 0, 0, 0, 0, 0x13)        # same place and size, and no keyboard
 
 
+def _pretty_hotkey(accel):
+    if not accel:
+        return "Cmd + Shift + Space"
+    return " + ".join(
+        {"CommandOrControl": "Cmd", "Command": "Cmd", "CmdOrCtrl": "Cmd", "Alt": "Option", "Control": "Ctrl"}.get(p.strip(), p.strip())
+        for p in accel.split("+")
+    )
+
+
 def hotkey(pressed):
     """A key that works from anywhere. Returns its name, or nothing when other programs own both."""
+    if sys.platform != "win32":
+        return _pretty_hotkey(parts.now()["voice"].get("hotkey", ""))       # registered by Electron's globalShortcut in shell/main.js
     result = queue.Queue()
 
     def loop():
@@ -1714,13 +1764,19 @@ def main(server=None, data=DATA, more=(), ready=None):
     except OSError:                         # already running: just show it
         hwnd = find_window()
         if hwnd:
-            native.u.SetForegroundWindow(hwnd)
+            native.set_foreground(hwnd)
         return
     native.ahead()
     data.mkdir(parents=True, exist_ok=True)
-    window = shell(server.port, server.key, data / "shell.json", f"--show-in-captures={int(server.settings['record'])}", *more)
+    hk = parts.now()["voice"].get("hotkey", "")
+    hk_args = (f"--hotkey={hk}",) if hk else ()
+    window = shell(server.port, server.key, data / "shell.json", f"--show-in-captures={int(server.settings['record'])}", *hk_args, *more)
     server.shelled = window is not None
-    window = window or edge(server.url, data / "window")
+    if window is None:
+        if sys.platform == "win32":
+            window = edge(server.url, data / "window")
+        else:
+            raise RuntimeError("Electron is not installed in src/shell. Run: cd src/shell && npm install")
     try:
         end, hwnd = time.time() + 15, None
         if server.shelled:
@@ -1751,7 +1807,10 @@ def main(server=None, data=DATA, more=(), ready=None):
     finally:
         if server.session:
             server.session.close()
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(window.pid)], capture_output=True, creationflags=0x08000000)
+        server.push(t="shell", do="quit")
+        if getattr(server, "shell_pid", None):
+            native.kill_tree(server.shell_pid)
+        native.kill_tree(window.pid)
         if sys.exc_info()[0] is None:
             os._exit(0)
 
@@ -1760,4 +1819,8 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as e:          # started without a console, so say it in a box
-        ctypes.windll.user32.MessageBoxW(None, f"TerpPilot could not start.\n\n{e}", "TerpPilot", 0x10)
+        if sys.platform == "win32":
+            ctypes.windll.user32.MessageBoxW(None, f"TerpPilot could not start.\n\n{e}", "TerpPilot", 0x10)
+        else:
+            print(f"TerpPilot could not start: {e}", file=sys.stderr)
+            raise

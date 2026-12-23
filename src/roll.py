@@ -1,8 +1,10 @@
 """Keeps a page scrolling by itself until he says stop. Many tiny turns of the wheel, sent to that window only, so his own mouse stays free."""
+import sys
 import threading
 import time
 
-from native import u, w
+if sys.platform == "win32":
+    from native import u, w
 
 PACE, STEP = 150, 1.6                   # points a second on the page, and how much "faster" is
 SLOWEST, FASTEST, LONGEST = 40, 1600, 20 * 60
@@ -14,6 +16,8 @@ class Roll:
 
     def start(self, page, way="down", how=None):
         """Begins, and makes sure the page moves. While it is already moving, only the direction or the speed changes."""
+        if sys.platform != "win32":
+            raise RuntimeError("continuous scrolling is not supported on macOS yet")
         self.pace = self.pace if self.on else PACE
         if how:
             self.change(how)

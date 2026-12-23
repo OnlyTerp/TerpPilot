@@ -106,7 +106,7 @@ RISKY_KEYS = re.compile(r"(^|\+)(delete|del|enter|return|f4|backspace)$", re.I)
 # Whatever is typed into a terminal can run as a command, so each piece of typing there needs a yes, not only Enter.
 # Told by the kind of window, not by its program: a normal window opened by a PowerShell script is not a terminal.
 SHELL_WINDOW = re.compile(r"^(ConsoleWindowClass|PseudoConsoleWindow|CASCADIA_HOSTING_WINDOW_CLASS|mintty|PuTTY|RegEdit_RegEdit|org\.wezfurlong\.wezterm)$", re.I)
-SHELL_APP = re.compile(r"windowsterminal|wezterm|alacritty|putty|mintty|powershell_ise|regedit", re.I)
+SHELL_APP = re.compile(r"windowsterminal|wezterm|alacritty|putty|mintty|powershell_ise|regedit|\bterminal\b|iterm2?|\bwarp\b|ghostty|kitty", re.I)
 SHELL_BOX = re.compile(r"\bterminal\b|powershell|\bpwsh\b|command prompt|\bconsole\b", re.I)       # one inside another app, as in a code editor
 # On a button these count wherever they stand, and these only as its first word: "Post" sends something, "Like Priya's post" does not.
 STRONG = re.compile(r"\b(delete|remove|erase|discard|clear all|uninstall|send|publish|pay|buy|purchase|checkout|check out|place order|"
@@ -467,7 +467,7 @@ class TerpPilot:
         except Exception as e:
             self.emit("note", text=f"mouse: {e!r}"[:200])
         try:
-            marked = self.host.system.selected(self.window).strip() if self.host else ""
+            marked = self.host.system.selected(self.window).strip() if self.host and "system" in self.host.addons else ""
             if marked:
                 out.append("Text he has marked: " + json.dumps(marked[:900], ensure_ascii=False) + ' "This" most likely means that.')
         except Exception as e:
@@ -991,7 +991,7 @@ class TerpPilot:
                 return end("done", "Done: put it back.", quick=True, proof=["read back"])
             if web:
                 page.glance()
-                if not page.tabs and page.app.casefold() in ("chrome.exe", "msedge.exe", "brave.exe") and not reflex.anywhere(goal) and pc.covers(page.at["window_id"]):
+                if not page.tabs and page.app.casefold() in ("chrome.exe", "msedge.exe", "brave.exe", "google chrome", "microsoft edge", "brave browser", "safari", "arc") and not reflex.anywhere(goal) and pc.covers(page.at["window_id"]):
                     page.leave_full()           # a full screen video hides the tabs and everything else he may mean
             hit = reflex.find(goal, page, look if page is not None else lambda: [], desktop)
             if hit is None and web and reflex.aims(goal) and page.snapshot:     # not there: perhaps the page is still coming up
@@ -1023,7 +1023,7 @@ class TerpPilot:
                 self.first, moved, until = spent(), False, time.perf_counter() + 1.5
                 while not moved and time.perf_counter() < until:
                     time.sleep(.05)
-                    moved = not native.u.IsWindow(page.at["window_id"]) or page.read().describe() != before
+                    moved = not native.is_window(page.at["window_id"]) or page.read().describe() != before
             elif hit.kind in ("click", "tab"):
                 state = lambda: (page.url, page.title, len(page.body), [(r["label"], r["selected"]) for r in page.body[:120]])
                 was = state()

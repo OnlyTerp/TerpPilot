@@ -2,10 +2,12 @@
 import ctypes as c
 import importlib
 import inspect
+import sys
 import threading
 import time
-from ctypes import wintypes as w
 from pathlib import Path
+if sys.platform == "win32":
+    from ctypes import wintypes as w
 
 import extras
 import pilot
@@ -37,14 +39,29 @@ def craft():
 
 def screens():
     """Every monitor in physical pixels, the main one first."""
-    u, out = c.WinDLL("user32"), []
+    if sys.platform == "win32":
+        u, out = c.WinDLL("user32"), []
 
-    def one(handle, _, rect, __):
-        r, x, y = rect.contents, w.UINT(), w.UINT()
-        c.WinDLL("shcore").GetDpiForMonitor(c.c_void_p(handle), 0, c.byref(x), c.byref(y))
-        out.append(dict(x=r.left, y=r.top, w=r.right - r.left, h=r.bottom - r.top, scale=(x.value or 96) / 96, main=(r.left, r.top) == (0, 0)))
-        return 1
-    u.EnumDisplayMonitors(None, None, c.WINFUNCTYPE(c.c_int, c.c_void_p, c.c_void_p, c.POINTER(w.RECT), w.LPARAM)(one), 0)
+        def one(handle, _, rect, __):
+            r, x, y = rect.contents, w.UINT(), w.UINT()
+            c.WinDLL("shcore").GetDpiForMonitor(c.c_void_p(handle), 0, c.byref(x), c.byref(y))
+            out.append(dict(x=r.left, y=r.top, w=r.right - r.left, h=r.bottom - r.top, scale=(x.value or 96) / 96, main=(r.left, r.top) == (0, 0)))
+            return 1
+        u.EnumDisplayMonitors(None, None, c.WINFUNCTYPE(c.c_int, c.c_void_p, c.c_void_p, c.POINTER(w.RECT), w.LPARAM)(one), 0)
+        out.sort(key=lambda s: (not s["main"], s["x"], s["y"]))
+        return [dict(s, id=i) for i, s in enumerate(out)]
+    from AppKit import NSScreen
+    all_screens = NSScreen.screens() or []
+    if not all_screens:
+        return []
+    primary_h = float(all_screens[0].frame().size.height)
+    out = []
+    for idx, s in enumerate(all_screens):
+        f = s.frame()
+        scale = float(s.backingScaleFactor() or 1.0)
+        x = int(round(float(f.origin.x) * scale))
+        y = int(round((primary_h - float(f.origin.y) - float(f.size.height)) * scale))
+        out.append(dict(x=x, y=y, w=int(round(float(f.size.width) * scale)), h=int(round(float(f.size.height) * scale)), scale=scale, main=idx == 0))
     out.sort(key=lambda s: (not s["main"], s["x"], s["y"]))
     return [dict(s, id=i) for i, s in enumerate(out)]
 
@@ -153,7 +170,10 @@ class Host:
 
     # ---- add-ons ----------------------------------------------------------
     def load(self, names=ADDONS):
+        skip = {"strokes", "guide", "habits", "media", "listen", "workers", "system", "agents"} if (sys.platform != "win32" and names is ADDONS) else set()
         for name in parts.addons(names):
+            if name in skip:
+                continue
             try:
                 self.addons[name] = getattr(importlib.import_module(name), ADDONS[name])(self)
             except Exception as e:              # one broken part must not keep the rest from working

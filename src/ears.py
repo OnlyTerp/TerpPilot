@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import sys
 import threading
 import time
 
@@ -25,59 +26,92 @@ LONGEST = 7 * RATE                      # longer than this is not a short comman
 
 
 # What this model writes down for breathing, music and keyboard noise. None of it asks for anything.
-NOTHING = re.compile(r"(?i)(?:(?:thank you|thanks)(?: (?:so|very) much)?(?: for watching)?|you|i'll see you (?:next time|in the next one)|please subscribe|\W*)[.!]*")
+NOTHING = re.compile(
+    r"(?i)(?:(?:thank you|thanks)(?: (?:so|very) much)?(?: for watching)?|you|i'll see you (?:next time|in the next one)|please subscribe|"
+    r"vielen dank(?: f[uü]rs zuschauen)?|danke(?: f[uü]rs zuschauen| sch[oö]n)?|bis zum n[aä]chsten mal|untertitel.*|\W*)[.!]*")
+
+MODELS_EN = dict(large="distil-large-v3", small="small.en", tiny="tiny.en")
+MODELS_MULTI = dict(large="large-v3", small="small", tiny="tiny")
+MODELS = MODELS_MULTI
 
 
-MODELS = dict(large="distil-large-v3", small="small.en", tiny="tiny.en")
+def model_name(use="auto", language="auto", gpu=False):
+    table = MODELS_EN if language == "en" else MODELS_MULTI
+    default = table["large"] if gpu else ("base.en" if language == "en" else "base")
+    return table.get(use, default)
 
 
-def load(use="auto", device="auto"):
+def load(use="auto", device="auto", language=None):
     """auto: the large model on a graphics card, a small one without. Only models that are already on this PC are used; nothing is downloaded here."""
     os.environ.setdefault("HF_HUB_OFFLINE", "1")            # only models that are already here
-    found = importlib.util.find_spec("torch")
-    lib = Path(found.submodule_search_locations[0]) / "lib" if found else None
-    if lib and lib.is_dir():                                # the graphics card's libraries, without starting torch itself
-        os.add_dll_directory(str(lib))
-        for name in ("cudnn64_9.dll", "cublasLt64_12.dll", "cublas64_12.dll"):
-            if (lib / name).is_file():
-                ctypes.CDLL(str(lib / name))
-    else:                                                   # or NVIDIA's own small packages, which install.cmd offers
-        found = importlib.util.find_spec("nvidia")
-        for place in found.submodule_search_locations if found else ():
-            for lib in Path(place).glob("*/bin"):
-                os.add_dll_directory(str(lib))
-                os.environ["PATH"] = str(lib) + os.pathsep + os.environ["PATH"]
+    if language is None:
+        language = parts.now()["ears"].get("language", "auto")
+    if sys.platform == "win32":
+        found = importlib.util.find_spec("torch")
+        lib = Path(found.submodule_search_locations[0]) / "lib" if found else None
+        if lib and lib.is_dir():                                # the graphics card's libraries, without starting torch itself
+            os.add_dll_directory(str(lib))
+            for name in ("cudnn64_9.dll", "cublasLt64_12.dll", "cublas64_12.dll"):
+                if (lib / name).is_file():
+                    ctypes.CDLL(str(lib / name))
+        else:                                                   # or NVIDIA's own small packages, which install.cmd offers
+            found = importlib.util.find_spec("nvidia")
+            for place in found.submodule_search_locations if found else ():
+                for lib in Path(place).glob("*/bin"):
+                    os.add_dll_directory(str(lib))
+                    os.environ["PATH"] = str(lib) + os.pathsep + os.environ["PATH"]
     from faster_whisper import WhisperModel
     try:
-        if device == "cpu":
+        if device == "cpu" or sys.platform == "darwin":
             raise RuntimeError("not on the graphics card")
-        model = WhisperModel(MODELS.get(use, MODELS["large"]), device="cuda", compute_type="float16")
-        read(model, np.zeros(RATE, np.float32))
+        model = WhisperModel(model_name(use, language, gpu=True), device="cuda", compute_type="float16")
+        read(model, np.zeros(RATE, np.float32), language)
         return model
     except Exception:
         if device == "gpu":
             raise
-        return WhisperModel(MODELS.get(use, "base.en"), device="cpu", compute_type="int8", cpu_threads=6)
+        name = model_name(use, language, gpu=False)
+        try:
+            return WhisperModel(name, device="cpu", compute_type="int8", cpu_threads=6)
+        except Exception:
+            # Fallback to English-only variant if multilingual isn't downloaded yet
+            fallback = model_name(use, "en", gpu=False)
+            if fallback != name:
+                return WhisperModel(fallback, device="cpu", compute_type="int8", cpu_threads=6)
+            raise
 
 
-def read(model, sound):
-    parts, _ = model.transcribe(sound, language="en", beam_size=1, without_timestamps=True, condition_on_previous_text=False, temperature=0)
-    parts = list(parts)
-    if not parts or parts[0].no_speech_prob > .6 or min(p.avg_logprob for p in parts) < -.8:
+def read(model, sound, language="auto", on_lang=None):
+    lang_arg = language if language in ("en", "de") else None
+    segs, info = model.transcribe(sound, language=lang_arg, beam_size=1, without_timestamps=True, condition_on_previous_text=False, temperature=0)
+    segs = list(segs)
+    if not segs or segs[0].no_speech_prob > .6 or min(p.avg_logprob for p in segs) < -.8:
         return ""
-    said = words.names(re.sub(r"\bOpen(X|Twitter|YouTube|Discord|Spotify|Chrome|Twitch)\b", r"Open \1", " ".join(p.text.strip() for p in parts)))
+    if on_lang and info and getattr(info, "language", None) in ("en", "de"):
+        on_lang(info.language)
+    said = words.names(re.sub(r"\bOpen(X|Twitter|YouTube|Discord|Spotify|Chrome|Twitch)\b", r"Open \1", " ".join(p.text.strip() for p in segs)))
     return "" if NOTHING.fullmatch(said.strip()) else said
 
 
 class Ears:
-    def __init__(self, heard, model=None, whole=False, begins=lambda: None, nothing=lambda: None):
+    def __init__(self, heard, model=None, whole=False, begins=lambda: None, nothing=lambda: None, language=None, on_lang=None):
         """whole: there is nobody else to listen, so long sentences count as well. begins: somebody is really talking now. nothing: there were no words in it."""
         self.heard, self.model, self.sound, self.failed = heard, model, queue.Queue(), None
-        self.begins, self.nothing = begins, nothing
+        self.begins, self.nothing, self.on_lang = begins, nothing, on_lang
+        self.language = language or parts.now()["ears"].get("language", "auto")
+        self.detected = "en"
         self.longest = 28 * RATE if whole else LONGEST
         self.up = threading.Event()             # set once it listens, or cannot
         self.talking, self.since = False, 0.0   # is somebody speaking right now, and since when
         threading.Thread(target=self.listen, daemon=True).start()
+
+    def _saw_lang(self, lang):
+        self.detected = lang
+        if self.on_lang:
+            try:
+                self.on_lang(lang)
+            except Exception:
+                pass
 
     def feed(self, data):
         if self.model:
@@ -87,7 +121,7 @@ class Ears:
         want = parts.now()["ears"]
         try:
             if want["use"] != "off":
-                self.model = self.model or load(want["use"], want["device"])
+                self.model = self.model or load(want["use"], want["device"], self.language)
         except Exception as e:                  # then everything goes through the voice, as before
             self.failed = repr(e)[:300]
         self.up.set()
@@ -123,7 +157,7 @@ class Ears:
                 if talking and loud == SURE:
                     tell(self.begins)
                 if quiet == READ and len(phrase) * FRAME <= self.longest:
-                    text = read(self.model, np.concatenate(phrase))
+                    text = read(self.model, np.concatenate(phrase), self.language, self._saw_lang)
                 elif quiet >= OVER:
                     said, phrase, loud, self.talking = text, [], 0, False
                     before.clear()

@@ -11,6 +11,7 @@ button,input,textarea{font:inherit;color:inherit}button{border:0;background:none
 #app{display:grid;grid-template-columns:196px 1fr;height:100%}
 nav{padding:56px 12px 16px;border-right:1px solid var(--hair);display:flex;flex-direction:column;gap:2px;user-select:none}
 #name{position:absolute;top:13px;left:22px;font-weight:650;font-size:14px;display:flex;gap:9px;align-items:center}
+body.mac #name{left:80px}
 #name i{display:flex;gap:2px;align-items:center;height:14px}#name i b{width:2.5px;border-radius:2px;background:var(--lime)}
 nav button{height:36px;border-radius:10px;padding:0 12px;color:var(--dim);display:flex;align-items:center;justify-content:space-between;transition:background .12s,color .12s}
 nav button:hover{background:var(--soft);color:var(--ink)}nav button[aria-current=page]{background:rgba(255,255,255,.09);color:var(--ink);font-weight:550}
@@ -54,7 +55,8 @@ kbd{font:inherit;font-weight:550;background:var(--soft);border-radius:8px;paddin
  <main id="main" tabindex="-1"></main>
 </div>
 <script>
-const $=i=>document.getElementById(i),K=new URLSearchParams(location.search),key=K.get('k');let ws,page='',rows=null,apps=null,work=new Map(),habits=null,set={},q='',open=new Set(),keyName='Ctrl+Alt+L',writing=null,sent=new Map();
+const $=i=>document.getElementById(i),K=new URLSearchParams(location.search),key=K.get('k');let ws,page='',rows=null,apps=null,work=new Map(),habits=null,set={},q='',open=new Set(),keyName=/Mac/.test(navigator.platform)?'Cmd+Shift+Space':'Ctrl+Alt+L',writing=null,sent=new Map();
+if(/Mac/.test(navigator.platform))document.body.classList.add('mac');
 const send=m=>ws&&ws.readyState===1&&ws.send(JSON.stringify(m));
 function el(tag,cls,...kids){const e=document.createElement(tag);if(cls)e.className=cls;for(const k of kids)if(k!=null&&k!==false)e.append(k);return e}
 function btn(text,f,cls='b'){const b=el('button',cls,text);b.type='button';b.onclick=e=>{e.stopPropagation();f(b)};return b}
@@ -94,7 +96,9 @@ routines(){const out=el('div','page',head('Routines'));const h=habits||{},part=(
  part('Routines',h.routines,'No routines yet','Say "when I say stream mode, open OBS, open Twitch and put Discord on the left". From then on, "stream mode" does all of it.');
  part('Watching',h.watchers,'Watching nothing','Say "tell me when the download finishes" or "tell me when Codex is done".');
  part('Scheduled',h.schedules,'Nothing scheduled','Say "every weekday at nine, open my calendar".');return out},
-settings(){const out=el('div','page',head('Settings'));const voice=localStorage.voice||'cove';
+settings(){const out=el('div','page',head('Settings'));const voice=localStorage.voice||'cove',lang=set.language||'auto';
+ const l=el('div','voices',...[['auto','Auto'],['de','Deutsch'],['en','English']].map(([code,label])=>{const b=btn(label,()=>{set.language=code;send({t:'set',language:code});draw()});b.setAttribute('aria-pressed',code===lang);return b}));
+ out.append(el('div','set',el('div','',el('div','t','Language'),el('p','','Switch speech recognition and local voice between Auto, German and English immediately.')),el('div'),l));
  const v=el('div','voices',...['cove','arbor','breeze','ember','juniper','maple','sol','spruce','vale'].map(n=>{const b=btn(n,()=>{localStorage.voice=n;draw()});b.setAttribute('aria-pressed',n===voice);return b}));
  out.append(el('div','set',el('div','',el('div','t','Voice'),el('p','','Changes with the next call.')),el('div'),v));
  out.append(el('div','set',el('div','',el('div','t','Start and end a call'),el('p','','Works in any app, games included.')),el('kbd','',keyName)));

@@ -1,13 +1,17 @@
-"""The voice without a voice service: Windows' own voices talk, and this PC's own ears listen. No sound leaves the PC.
+"""The voice without a voice service: OS speech talks, and this PC's own ears listen. No sound leaves the PC.
 
 It has the same few methods as the live voice in voice.py, so the rest of the program does not care which one it has. What he says comes
 from ears.py straight to the session, so here is only the talking. The call window plays the sound, because only then can it keep the
 microphone from hearing it.
 """
 import base64
+import os
 import queue
 import re
 import struct
+import subprocess
+import sys
+import tempfile
 import threading
 
 import parts
@@ -45,7 +49,17 @@ class LocalVoice(Silent):
         self.on_event, self.push, self.live, self.n = on_event, push, False, 0
         self.lines, self.lock, self.saying = queue.Queue(), threading.Lock(), []      # saying: [number, text, has it begun] of what is on its way or being said
         self.name = parts.now()["voice"].get("name", "")
+        self.language = parts.now()["ears"].get("language", "auto")
+        self.detected = "en"
         threading.Thread(target=self.talk, daemon=True).start()
+
+    def set_language(self, lang):
+        if lang in ("auto", "en", "de"):
+            self.language = lang
+
+    def set_detected(self, lang):
+        if lang in ("en", "de"):
+            self.detected = lang
 
     def start(self, sdp, voice=None, items=()):
         self.hush()
@@ -71,7 +85,8 @@ class LocalVoice(Silent):
                 continue
             try:
                 engine = engine or Engine(self.name)
-                self.push(t="speak", n=n, wav=base64.b64encode(engine.wav(line)).decode())
+                lang = self.language if self.language in ("en", "de") else _guess_lang(line, self.detected)
+                self.push(t="speak", n=n, wav=base64.b64encode(engine.wav(line, lang=lang)).decode())
             except Exception as e:
                 self.on_event("note", f"could not say that: {e!r}"[:300])
                 self.spoke(n, True)
@@ -116,37 +131,91 @@ def sentences(text):
     return out
 
 
-class Engine:
-    """Windows' speech. It belongs to the thread that made it."""
+def _guess_lang(text, fallback="en"):
+    if re.search(r"[äöüßÄÖÜ]", text):
+        return "de"
+    low = " " + re.sub(r"[^a-z]+", " ", text.lower()) + " "
+    de_hits = sum(w in low for w in (" ich ", " und ", " die ", " der ", " das ", " ist ", " nicht ", " bitte ", " erledigt ", " geöffnet ", " geschlossen ", " fertig ", " habe ", " kann ", " einen ", " eine ", " mit ", " auf "))
+    en_hits = sum(w in low for w in (" the ", " and ", " is ", " not ", " done ", " opened ", " closed ", " ready ", " have ", " can ", " with ", " that ", " this ", " your "))
+    if de_hits > en_hits:
+        return "de"
+    if en_hits > de_hits:
+        return "en"
+    return fallback
 
-    def __init__(self, name=""):
-        import comtypes
-        import comtypes.client
-        comtypes.CoInitialize()
-        self.new = comtypes.client.CreateObject
-        self.voice = self.new("SAPI.SpVoice")
-        known = self.voice.GetVoices()
-        found = [known.Item(i) for i in range(known.Count)]
-        try:                                    # the newer ones, that Windows keeps in a place of their own
-            more = self.new("SAPI.SpObjectTokenCategory")
-            more.SetId(ONECORE)
-            more = more.EnumerateTokens()
-            found = [more.Item(i) for i in range(more.Count)] + found
-        except comtypes.COMError:
-            pass
-        self.names = [v.GetDescription() for v in found]
-        wanted = [v for v, n in zip(found, self.names) if name and name.lower() in n.lower()] or [v for v, n in zip(found, self.names) if "english" in n.lower()]
-        if wanted:
-            self.voice.Voice = wanted[0]
-        self.voice.Rate = 1
 
-    def wav(self, text):
-        out = self.new("SAPI.SpMemoryStream")
-        out.Format.Type = 22                    # 22 kHz, 16 bit, one channel
-        self.voice.AudioOutputStream = out
-        self.voice.Speak(text, 16)              # as plain text: nothing in it is a command for the voice
-        sound = bytes(bytearray(out.GetData()))
-        return b"RIFF" + struct.pack("<I", 36 + len(sound)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, 22050, 44100, 2, 16) + b"data" + struct.pack("<I", len(sound)) + sound
+if sys.platform == "win32":
+    class Engine:
+        """Windows' speech. It belongs to the thread that made it."""
+
+        def __init__(self, name=""):
+            import comtypes
+            import comtypes.client
+            comtypes.CoInitialize()
+            self.new = comtypes.client.CreateObject
+            self.voice = self.new("SAPI.SpVoice")
+            known = self.voice.GetVoices()
+            found = [known.Item(i) for i in range(known.Count)]
+            try:
+                more = self.new("SAPI.SpObjectTokenCategory")
+                more.SetId(ONECORE)
+                more = more.EnumerateTokens()
+                found = [more.Item(i) for i in range(more.Count)] + found
+            except comtypes.COMError:
+                pass
+            self.names = [v.GetDescription() for v in found]
+            wanted = [v for v, n in zip(found, self.names) if name and name.lower() in n.lower()] or [v for v, n in zip(found, self.names) if "english" in n.lower()]
+            if wanted:
+                self.voice.Voice = wanted[0]
+            self.voice.Rate = 1
+            self.description = self.voice.Voice.GetDescription()
+
+        def wav(self, text, lang=None):
+            out = self.new("SAPI.SpMemoryStream")
+            out.Format.Type = 22                    # 22 kHz, 16 bit, one channel
+            self.voice.AudioOutputStream = out
+            self.voice.Speak(text, 16)              # as plain text: nothing in it is a command for the voice
+            sound = bytes(bytearray(out.GetData()))
+            return b"RIFF" + struct.pack("<I", 36 + len(sound)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, 22050, 44100, 2, 16) + b"data" + struct.pack("<I", len(sound)) + sound
+else:
+    class Engine:
+        """macOS speech via /usr/bin/say, rendering 22 kHz 16-bit mono WAV."""
+
+        def __init__(self, name=""):
+            r = subprocess.run(["/usr/bin/say", "-v", "?"], capture_output=True, text=True, check=True)
+            voices = []
+            for line in r.stdout.splitlines():
+                m = re.match(r"^(.+?)\s+([a-z]{2}_[A-Z]{2})\s+#", line)
+                if m:
+                    voices.append((m.group(1).strip(), m.group(2)))
+            self.names = [v for v, _ in voices]
+            self.by_lang = {}
+            for lang_code, prefs in (("en", ("Samantha", "Daniel", "Karen", "Alex")), ("de", ("Anna", "Petra", "Markus", "Sandy"))):
+                hit = next((p for p in prefs if any(v == p for v, _ in voices)), None)
+                if not hit:
+                    hit = next((v for v, loc in voices if loc.startswith(lang_code + "_")), None)
+                if hit:
+                    self.by_lang[lang_code] = hit
+            picked = next((v for v, _ in voices if name and name.lower() in v.lower()), None) if name else None
+            self.chosen = picked or self.by_lang.get("en") or (self.names[0] if self.names else "")
+            self.custom = bool(picked)
+            self.description = f"macOS {self.chosen}" if self.chosen else "macOS default voice"
+
+        def wav(self, text, lang=None):
+            fd, path = tempfile.mkstemp(prefix="terppilot-say-", suffix=".wav")
+            os.close(fd)
+            try:
+                voice_name = self.chosen if self.custom else (self.by_lang.get(lang) or self.chosen)
+                cmd = ["/usr/bin/say", "-o", path, "--file-format=WAVE", "--data-format=LEI16@22050", "-r", "195"]
+                if voice_name:
+                    cmd[1:1] = ["-v", voice_name]
+                subprocess.run(cmd, input=text, text=True, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return open(path, "rb").read()
+            finally:
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
 
 
 def make(on_event, push):
