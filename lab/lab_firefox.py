@@ -14,7 +14,7 @@ BEHIND = os.environ.get("TERPPILOT_BEHIND")
 PREFS = {"browser.shell.checkDefaultBrowser": False, "browser.aboutwelcome.enabled": False, "browser.startup.homepage_override.mstone": "ignore", "trailhead.firstrun.didSeeAboutWelcome": True, "termsofuse.bypassNotification": True,
          "browser.preonboarding.enabled": False, "browser.sessionstore.resume_from_crash": False, "datareporting.policy.dataSubmissionEnabled": False, "datareporting.healthreport.uploadEnabled": False, "toolkit.telemetry.reportingpolicy.firstRun": False,
          "app.update.auto": False, "app.normandy.enabled": False, "browser.safebrowsing.malware.enabled": False, "browser.safebrowsing.phishing.enabled": False, "media.volume_scale": "0.0", "remote.prefs.recommended": False, "browser.link.open_newwindow.disabled_in_fullscreen": False,
-         "browser.tabs.warnOnClose": False, "toolkit.winRegisterApplicationRestart": False, "browser.translations.automaticallyPopup": False, "signon.rememberSignons": False, **json.loads(os.environ.get("TERPPILOT_FIREFOX_PREFS") or "{}")}
+         "browser.tabs.warnOnClose": False, "toolkit.winRegisterApplicationRestart": False, "browser.translations.automaticallyPopup": False, "signon.rememberSignons": False, "toolkit.startup.max_resumed_crashes": -1, "browser.search.suggest.enabled": False, "browser.urlbar.trending.featureGate": False, "browser.urlbar.quicksuggest.enabled": False, **json.loads(os.environ.get("TERPPILOT_FIREFOX_PREFS") or "{}")}
 
 
 CLASS = isinstance(subprocess.Popen, type)              # soak_test.py puts a function there, so that nothing of a pretended app starts, and keeps the real one
@@ -121,23 +121,35 @@ def pages():
     return out
 
 
-def tab(url, background=True):
-    at = line.ask("browsingContext.create", type="tab", background=background)["context"]
-    line.ask("browsingContext.navigate", context=at, url=url, wait="none")
-    return at
+def fresh(kind, **how):
+    """One more tab or window, empty. On a busy PC Firefox can say that it is gone already although it is there, with a new number for its page. So it is looked for, and asked for once more only if there is none."""
+    before, why = {t["context"] for t in top()}, ""
+    for _ in range(4):
+        try: return line.ask("browsingContext.create", type=kind, **how)["context"]
+        except RuntimeError as e: why = str(e)
+        end = time.time() + 5
+        while time.time() < end:
+            if new := next((t["context"] for t in top() if t["context"] not in before), None): return new
+            time.sleep(.1)
+    raise RuntimeError(f"Firefox opened no other {kind}: {why}")
+
+
+def go(at, url):
+    """Its number can change once more while it goes there."""
+    known = {t["context"] for t in top()} - {at}
+    for left in range(20, -1, -1):
+        try: line.ask("browsingContext.navigate", context=at, url=url, wait="none"); return at
+        except RuntimeError:
+            if not left: raise
+            time.sleep(.1); at = next((t["context"] for t in top() if t["context"] not in known), at)
+
+
+def tab(url, background=True): return go(fresh("tab", background=background), url)
 
 
 def window(url):
     """One more window of the same browser."""
-    before = {t["context"] for t in top()}
-    with contextlib.suppress(RuntimeError): line.ask("browsingContext.create", type="window")          # it can be there although it says the empty page in it is gone already
-    end = time.time() + 10
-    while time.time() < end:
-        for t in top():
-            if t["context"] not in before:
-                with contextlib.suppress(RuntimeError): return line.ask("browsingContext.navigate", context=t["context"], url=url, wait="none")
-        time.sleep(.1)
-    raise RuntimeError("Firefox opened no other window")
+    return go(fresh("window"), url)
 
 
 def api(path, method="GET"):

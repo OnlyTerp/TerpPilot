@@ -72,7 +72,7 @@ def with_players():
     class Popen(real):
         def __init__(s, a, *x, **k): super().__init__([y for y in a if "Occlusion" not in str(y)] + ["--enable-features=CalculateNativeWinOcclusion"] if isinstance(a, list) and "chrome" in str(a[0]) else a, *x, **k)
     visit, there, slow = page.Page.visit, [0], [0]
-    def go_there(s, url): visit(s, url.replace("https://", site.AT + "//")); there[0] = clock() - slow[0]
+    def go_there(s, url, *a): visit(s, url.replace("https://", site.AT + "//"), *a); there[0] = clock() - slow[0]
     page.Page.visit = go_there; tunes.host = lambda url: (url.rpartition("//")[2].partition("/")[0]).removeprefix("www."); tunes.tail = lambda url, was=tunes.tail: was(url).rpartition("//")[2]
     if "raw" in sys.argv: tunes.Tunes.songs = lambda s, p, n: [r for r in [reflex.nth(0, p.steady().body, p.url)] if r]           # failure control: the first result as it was picked before
     up = []; lift = tunes.Spot.raised; tunes.Spot.raised = lambda s, p: up.append(1) or lift(s, p)
