@@ -1275,7 +1275,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         if not one or not target or not target.get("web") or not row or not row.get("label"):
             if far:                             # the place is not in sight, so this would let it go over something else
                 raise Trouble("these two are too far apart to be in sight together")
-            aim = Aim(window.at["window_id"], a, lambda: points[-1], tuple(4 * (p - q) / long for p, q in zip(*points)) if long > 4 else (0, 4)) if one else None
+            aim = Aim(window.at["window_id"], points[0], lambda: points[-1], tuple(4 * (p - q) / long for p, q in zip(*points)) if long > 4 else (0, 4)) if one else None
             if aim and asked:
                 aim.once, aim.home = True, self.nowhere(window, a, points[-1])
             same, got = self.unchanged(window), self.stroke(window, points, long, button, hold, aim, row)
