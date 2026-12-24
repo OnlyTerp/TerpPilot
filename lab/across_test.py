@@ -5,7 +5,7 @@
     python lab/aside.py lab/across_test.py before [names]     the same goals without across.py
 """
 from here import LAB, ROOT, SCRATCH
-import json, os, subprocess, sys, threading, time
+import json, os, sys, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
@@ -55,7 +55,7 @@ class Room:
 
     def window(self, url):
         before = {x["window_id"] for x in self.d.windows()}
-        subprocess.Popen([lc.CH, "--user-data-dir=" + lc.PROFILE, "--new-window", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        lc.window(url)
         end = time.time() + 12
         while time.time() < end:
             new = [x["window_id"] for x in self.d.windows() if x["window_id"] not in before]
