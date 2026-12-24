@@ -187,7 +187,8 @@ def goes(m):
         return "Anthropic"
     host = urlsplit(m.get("address", "")).hostname or "api.openai.com"
     return {"api.openai.com": "OpenAI", "openrouter.ai": "OpenRouter (openrouter.ai), and through it to whoever runs the model",
-            "api.aimlapi.com": "AI/ML API (aimlapi.com), and through it to whoever runs the model"}.get(host, host)
+            "api.aimlapi.com": "AI/ML API (aimlapi.com), and through it to whoever runs the model",
+            "api.martllm.com": "MartLLM (martllm.com), and through it to whoever runs the model"}.get(host, host)
 
 
 def leaves(setup=None):

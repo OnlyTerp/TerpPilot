@@ -2,6 +2,18 @@
 
 Every release, the newest first. To get it, close TerpPilot and run `update.cmd`: your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
+## 0.4.14
+
+One more service you can pick by name.
+
+### New
+
+- **MartLLM as a service with a name.** Put your key in `MARTLLM_API_KEY`: the settings then list MartLLM beside OpenRouter and AI/ML API, with its chat models, and say that what you ask goes to martllm.com. `configure.py` fills in the address, `https://api.martllm.com/v1`, by itself. A key is made at [martllm.com](https://martllm.com/signup?ref=agent:terppilot&next=/dashboard/keys). Pick a model under MartLLM on the settings page. Try this: "Open the calculator."
+
+### Known gaps
+
+- MartLLM's list of models is long, and the settings show all of them. Which ones work well with TerpPilot's rules has not been measured.
+
 ## 0.4.13
 
 A third careful look, above all at how it takes a stop, a yes and a no. "Oh no, stop!" did not stop it, and "You sure?" counted as your yes. Please update.
