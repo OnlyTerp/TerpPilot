@@ -42,6 +42,7 @@ py -3.11 -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
 # Cua Driver, for the clicks and typing: https://cua.ai/docs/cua-driver
 irm https://cua.ai/driver/install.ps1 -OutFile cua-driver.ps1
+$env:CUA_DRIVER_RS_VERSION = '0.85.0'
 powershell -NoProfile -ExecutionPolicy Bypass -File cua-driver.ps1 -NoAutoStart -NoConnect -NoTest
 cd src\shell; npm install; npx install-electron; cd ..\..           # the window, with Node.js. Without it, TerpPilot opens in Edge
 .venv\Scripts\python src\configure.py                               # what it runs on

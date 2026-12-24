@@ -6,7 +6,7 @@ Nobody presses a real key or button there: which one is down and where the mouse
 """
 import ctypes as c, functools, http.server, json, os, subprocess, sys, threading, time
 from pathlib import Path
-HERE = Path(__file__).resolve(); sys.path[:0] = [str(HERE.parents[1]), str(HERE.parent / "src")]; sys.stdout.reconfigure(encoding="utf-8")
+HERE = Path(__file__).resolve(); sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(HERE.parent / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 
 
 def popup():

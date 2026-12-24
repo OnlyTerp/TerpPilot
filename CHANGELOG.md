@@ -68,6 +68,21 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - It cannot change the brightness of a laptop's own screen, only of a screen on a cable that allows it. It tells you so when you ask.
 - Missed plans and long sleeps were tried with a made-up clock and Windows' own messages, not with a PC that really slept.
 
+## 0.4.15
+
+Right-click menus work again with the newest Cua Driver, the program that does TerpPilot's clicking and typing.
+
+### Fixed
+
+- **Right-click menus work with Cua Driver 0.86.** That version came out on December 24, 20:37 UTC, and dropped four commands that TerpPilot used. Whoever installed TerpPilot after that has it: anything in a right-click menu ended in "no reviewed risk classification", and so did shortcuts in programs that only listen to them while they are in front. TerpPilot now asks for the same things the new way where the old one is gone. With an older Cua Driver nothing changes.
+- **A new version of Cua Driver no longer reaches you overnight.** The installer took whatever was newest that day. Now it takes 0.85.0, the one TerpPilot was tested with, and the newest only if that one cannot be had. A Cua Driver that you have already stays as it is.
+- The check at the end of the installation, `src\doctor.py`, says which Cua Driver you have.
+
+### Known gaps
+
+- A later Cua Driver may drop something else. GitHub now tries the newest one with TerpPilot every day, so that we notice first.
+- The tests that open windows run on GitHub's machines from now on, and some of them do not pass there yet: those machines are slower and have a smaller screen than the PC they were written on.
+
 ## 0.4.14
 
 What goes into a table stays there, model servers are found at any port, and shortcuts of one letter work on more pages. There are scores for three more models at home as well, with what each gets wrong: Qwen4 35B, Muse-Glimmer 1.5 and Mistral 5 Nano, in [docs/MODELS.md](docs/MODELS.md).

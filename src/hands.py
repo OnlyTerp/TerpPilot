@@ -5,6 +5,7 @@ shared daemon. Delivery stays in the background: no focus change, no real pointe
 """
 import json
 import os
+import re
 import subprocess
 import threading
 import time
@@ -18,6 +19,9 @@ import tk
 from native import kind
 
 LOOKS = {"list_windows", "list_apps", "get_window_state", "set_agent_cursor_enabled"}       # these change nothing, so they can simply be asked again
+GONE = re.compile(r"no reviewed risk classification|unknown tool|tool not found", re.I)            # it says so before anything has happened
+NEW = dict(right_click=lambda a: ("click", dict(a, button="right")), double_click=lambda a: ("click", dict(a, count=2)), set_agent_cursor_enabled=lambda a: ("set_agent_cursor", a),
+           hotkey=lambda a: ("press_key", dict({k: v for k, v in a.items() if k != "keys"}, key=a["keys"][-1], modifiers=list(a["keys"][:-1]))))        # Cua Driver 0.86 has dropped these four and does them this way
 STUCK = 60              # seconds after which it is not slow any more but stuck. The longest real call takes ten
 DRIVER = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Cua/cua-driver/bin/cua-driver.exe"
 
@@ -30,13 +34,14 @@ class Hands:
         threading.Thread(target=self.watch, daemon=True).start()
 
     def start(self):
-        self.started = time.monotonic()
+        self.started, self.gone = time.monotonic(), set()            # gone: what this driver does not have any more
         self.p = subprocess.Popen([str(self.driver), "mcp", "--legacy-mcp"], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                   creationflags=0x08000000,
                                   env=dict(os.environ, CUA_DRIVER_RS_TELEMETRY_ENABLED="false", CUA_TELEMETRY_ENABLED="false"))    # it reports usage unless told not to
-        self.trade("initialize", dict(protocolVersion="2025-06-18", capabilities={},
+        r = self.trade("initialize", dict(protocolVersion="2025-06-18", capabilities={},
                                     clientInfo=dict(name="terppilot", version=parts.version())))
+        self.version = str((r.get("serverInfo") or {}).get("version") or "?")
         self.send(dict(jsonrpc="2.0", method="notifications/initialized"))
 
     def watch(self):
@@ -79,6 +84,25 @@ class Hands:
                 return dict(isError=True, content=[dict(type="text", text="the driver had to be started again just now, so nobody knows whether this step still ran. Look at the window before doing it again")])
 
     def trade(self, method, params):
+        """One question, one answer. A command that a newer driver has dropped is asked for the way it wants it now."""
+        name = params.get("name") if method == "tools/call" else None
+        if name not in NEW:
+            return self.swap(method, params)
+        if name not in self.gone:
+            try:
+                r = self.swap(method, params)
+                why = " ".join(str(p.get("text")) for p in r.get("content", [])) if r.get("isError") else ""
+            except RuntimeError as e:
+                r, why = None, str(e)
+            if not GONE.search(why):
+                if r is None:
+                    raise RuntimeError(why)
+                return r
+            self.gone.add(name)
+        now, arguments = NEW[name](params["arguments"])
+        return self.swap(method, dict(params, name=now, arguments=arguments))
+
+    def swap(self, method, params):
         self.n += 1
         self.begun = time.monotonic() + len(str(params)) / 40       # a long text takes a while to type
         try:

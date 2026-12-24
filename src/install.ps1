@@ -243,7 +243,14 @@ Note 'done'
 
 if ($cua) {
     Say 'Cua Driver'
+    $their = $env:CUA_DRIVER_RS_VERSION
+    if (-not $their) { $env:CUA_DRIVER_RS_VERSION = '0.85.0' }         # the one this version was tested with: a newer one may do things another way overnight
     Start-Theirs 'cua-driver' 'https://cua.ai/driver/install.ps1' 'https://cua.ai/docs/cua-driver' @('-NoAutoStart', '-NoConnect', '-NoTest')         # TerpPilot starts it when it needs it, and nobody said yes to adding it to Claude Code, Codex and Cursor
+    if (-not $their) { Remove-Item Env:CUA_DRIVER_RS_VERSION -ErrorAction SilentlyContinue }
+    if (-not $their -and -not (Test-Path -LiteralPath $driver)) {
+        Note 'That version is not to be had. Trying the newest one'
+        Start-Theirs 'cua-driver' 'https://cua.ai/driver/install.ps1' 'https://cua.ai/docs/cua-driver' @('-NoAutoStart', '-NoConnect', '-NoTest')
+    }
     if (Test-Path -LiteralPath $driver) {
         Note 'done. By its own defaults it sends Cua anonymous usage counts, never what is on your screen. To stop that: cua-driver telemetry disable'
     }

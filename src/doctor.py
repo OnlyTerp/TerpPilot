@@ -61,7 +61,7 @@ def hands():
     try:
         one = h.Hands("doctor")
         n = len(one.call("list_windows")["data"]["windows"])
-        row("Cua Driver answers", n > 0, f"sees {n} windows", "Sign in to Windows normally (not over SSH), then try again")
+        row("Cua Driver answers", n > 0, f"version {one.version}, sees {n} windows", "Sign in to Windows normally (not over SSH), then try again")
     except Exception as e:
         row("Cua Driver answers", False, repr(e)[:160], "Run: cua-driver doctor")
     finally:

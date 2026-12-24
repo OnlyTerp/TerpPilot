@@ -1,12 +1,15 @@
 name: windows on a hidden desktop
-# The tests that open pages and programs. By hand: Actions, windows on a hidden desktop, Run workflow. Or push to a branch called windows-something. What there is: python lab/hidden.py
+# The tests that open pages and programs. By hand: Actions, windows on a hidden desktop, Run workflow. Or push to a branch: windows-all runs all of them, windows-pill-tk these two.
+# Once a day a few of them run with the newest Cua Driver instead of the one that src/install.ps1 names: that program is somebody else's, and version 0.86 dropped four commands overnight. windows-newest-controls does that for one test.
 on:
   push:
     branches: ['windows-*']
+  schedule:
+    - cron: '23 5 * * *'
   workflow_dispatch:
     inputs:
       tests:
-        description: The tests to run, with spaces between them. Empty for all of them
+        description: The tests to run, with spaces between them. Empty for all of them. With "newest" the newest Cua Driver
         required: false
         default: ''
 permissions:
@@ -17,22 +20,31 @@ env:
   CUA_DRIVER_RS_TELEMETRY_ENABLED: 'false'
 jobs:
   share:
+    if: ${{ github.event_name != 'schedule' || github.repository == 'OnlyTerp/TerpPilot' }}         # not in every copy of it
     runs-on: windows-latest
     timeout-minutes: 5
     outputs:
       jobs: ${{ steps.choose.outputs.jobs }}
+      newest: ${{ steps.choose.outputs.newest }}
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
       - name: Which tests on which machine
         id: choose
         shell: powershell
         env:
           TESTS: ${{ inputs.tests }}         # never written into the command itself
+          BRANCH: ${{ github.event_name == 'push' && github.ref_name || '' }}
+          DAILY: ${{ github.event_name == 'schedule' && 'newest controls flow office sight carry tour' || '' }}
         run: |
-          $names = @("$env:TESTS".Split(' ', [StringSplitOptions]::RemoveEmptyEntries))
+          $asked = "$env:TESTS $env:DAILY $("$env:BRANCH" -replace '^windows-(all)?', '' -replace '-', ' ')".Split(' ', [StringSplitOptions]::RemoveEmptyEntries)
+          $names = @($asked | Where-Object { $_ -ne 'newest' })
           $jobs = python lab\hidden.py jobs @names
-          if ($LASTEXITCODE) { exit 1 }
+          if ($LASTEXITCODE) { Write-Host $jobs; exit 1 }
           "jobs=$jobs" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+          "newest=$($asked -contains 'newest')" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
   windows:
     needs: share
     runs-on: windows-latest
@@ -43,6 +55,10 @@ jobs:
         tests: ${{ fromJSON(needs.share.outputs.jobs) }}
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
       - name: Install TerpPilot without a model
         shell: cmd
         timeout-minutes: 15
@@ -51,9 +67,21 @@ jobs:
           (echo [brain]& echo use = "local"& echo address = "http://127.0.0.1:9/v1"& echo model = "script"& echo [voice]& echo use = "none"& echo [ears]& echo use = "off") > data\setup.toml
           call install.cmd -Keep -Yes
           if not exist .venv\Scripts\python.exe exit /b 1
-          .venv\Scripts\python -m pip install -q -r lab\requirements.txt
+      - run: pip install -q -r lab/requirements.txt
+      - name: The newest Cua Driver
+        if: ${{ needs.share.outputs.newest == 'True' }}
+        shell: powershell
+        run: |
+          $f = "$env:RUNNER_TEMP\cua-driver.ps1"
+          Invoke-WebRequest -UseBasicParsing https://cua.ai/driver/install.ps1 -OutFile $f
+          powershell -NoProfile -ExecutionPolicy Bypass -File $f -NoAutoStart -NoConnect -NoTest
+          exit 0
+      - name: A screen as on a desk
+        shell: powershell
+        continue-on-error: true
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force; Get-DisplayResolution
       - name: ${{ matrix.tests }}
         shell: powershell
         env:
           TESTS: ${{ matrix.tests }}
-        run: .venv\Scripts\python lab\hidden.py $env:TESTS.Split(' ')
+        run: python lab\hidden.py $env:TESTS.Split(' ')

@@ -43,6 +43,7 @@ jobs:
         run: |
           $f = "$env:RUNNER_TEMP\cua-driver.ps1"
           Invoke-WebRequest -UseBasicParsing https://cua.ai/driver/install.ps1 -OutFile $f
+          $env:CUA_DRIVER_RS_VERSION = [regex]::Match((Get-Content src\install.ps1 -Raw), "CUA_DRIVER_RS_VERSION = '([\d.]+)'").Groups[1].Value         # the one that people get
           powershell -NoProfile -ExecutionPolicy Bypass -File $f -NoAutoStart -NoConnect -NoTest
           if (-not (Test-Path "$env:LOCALAPPDATA\Programs\Cua\cua-driver\bin\cua-driver.exe")) { throw 'Cua Driver is not there' }
           exit 0

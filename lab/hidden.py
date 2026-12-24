@@ -11,7 +11,7 @@ import json, os, subprocess, sys, time
 import check
 
 SITES = {"diagram", "board", "strokes"}                 # these open excalidraw.com: a site that others may change at any time
-THERE = {k for k, needs in check.ELSEWHERE.items() if ("hidden desktop" in needs or "Cua Driver" in needs) and not any(x in needs for x in ("speech", "voices", "Electron", "ffmpeg")) and (check.LAB / f"{k}_test.py").is_file()} | SITES
+THERE = {k for k, needs in check.ELSEWHERE.items() if ("hidden desktop" in needs or "Cua Driver" in needs) and not any(x in needs for x in ("speech", "voices", "Electron", "ffmpeg", "Claude", "clips")) and (check.LAB / f"{k}_test.py").is_file()} | SITES
 LONG = {"flow": 3, "drops": 3, "ordinary": 3, "teach": 3, "screenreader": 3, "bar": 3, "undo": 3, "day": 3, "carry": 2, "card": 2, "sight": 2, "reader": 2, "guide": 2, "controls": 2, "deck": 2, "strokes": 2}          # minutes, about. The others take one
 MACHINES, LIMIT = 12, 600
 
@@ -24,10 +24,19 @@ def jobs(names):
     return [" ".join(s[1]) for s in share]
 
 
+def about():
+    """What it runs on: a small screen, a slow PC or another driver explains many a FAIL."""
+    import ctypes
+    sys.path[:0] = [str(check.SRC)]; import hands; u = ctypes.windll.user32
+    try: h = hands.Hands("hidden"); h.close(); driver = h.version
+    except OSError: driver = "none"
+    return f"Cua Driver {driver}, screen {u.GetSystemMetrics(0)} x {u.GetSystemMetrics(1)}, {os.cpu_count()} processors, Python {sys.version.split()[0]}"
+
+
 def once(name):
     """(is it good, the lines that say what is not, seconds)"""
     start = time.time()
-    p = subprocess.Popen([sys.executable, str(check.LAB / "aside.py"), str(check.LAB / f"{name}_test.py")], cwd=check.TOP, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+    p = subprocess.Popen([sys.executable, str(check.LAB / "aside.py"), str(check.LAB / f"{name}_test.py")], cwd=check.TOP, env=dict(os.environ, TERPPILOT_LAB="hidden"), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
     try:
         said, good = p.communicate(timeout=LIMIT)[0], p.returncode == 0
     except subprocess.TimeoutExpired:
@@ -45,7 +54,7 @@ def main(words):
         return 0
     if odd := [n for n in words if n not in THERE]:
         print(f"There is no {', '.join(odd)} here. These there are: {', '.join(sorted(THERE))}"); return 2
-    failed, rows = [], []
+    failed, rows = [], []; print(about(), flush=True)
     for n in words:
         good, said, took = once(n); again = ""
         if not good:
