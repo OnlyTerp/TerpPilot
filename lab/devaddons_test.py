@@ -5,7 +5,7 @@
     python lab/devaddons_test.py together     only whether they get along
 """
 from here import ROOT
-import subprocess, sys, time, tomllib
+import re, subprocess, sys, time, tomllib
 from pathlib import Path
 from types import SimpleNamespace as Fake
 TOP = Path(ROOT).parent if Path(ROOT).name == "src" else Path(ROOT)
@@ -98,6 +98,12 @@ def together():
             for one in said.strip().split("|"):
                 takers = [n for n, a in all_.items() if a.quick(one if a.WHOLE else reflex.plain(one), fronts[front.removesuffix(", later")])]
                 check(f"{front}: {one!r} is for {owner or 'none of them'}", takers == [owner] * bool(owner) and not (owner and first(one)), takers)
+    # what the guide and the front page tell people to say, for the add-on that stands beside it
+    guide = re.findall(r'^\d\. "([^"]+)".*\(`(\w+)`\)', (TOP / "docs" / "CODING.md").read_text("utf-8"), re.M) + [("Go to line forty two.", "editor"), ("Run the tests.", "build"), ("What did I change?", "git")]
+    check("the guide has its first sentences", len(guide) > 8, guide)
+    for one, owner in guide:
+        takers = [n for n, a in all_.items() if a.quick(one if a.WHOLE else reflex.plain(one), fronts["an editor"])]
+        check(f"the guide: {one}", takers == [owner], takers)
     print(sum(len(a.PROMPT.split()) for a in all_.values()), "words for the planner, if somebody has all of them on")
     for a in all_.values():
         a.close()
