@@ -199,7 +199,7 @@ def form(brain):
 SAME = {w: do for do, all_ in dict(click="press tap select check uncheck tick untick toggle", set="fill input enter_text set_value", key="press_key hotkey keypress", look="wait observe refresh",
                                    done="finish finished complete completed success", ask="clarify question", fail="error abort", answer="respond speak", go="navigate goto open_url", open="launch").items() for w in all_.split()}
 OTHER = dict(click=dict(target="id", element="id", element_id="id"), set=dict(text="value", content="value", element="id", element_id="id"), key=dict(key="keys", key_combination="keys"), type=dict(value="text", content="text"),
-             go=dict(address="url", link="url"), open=dict(name="app", application="app"), scroll=dict(direction="way", to="way"), menu=dict(items="path", menu="path"),
+             go=dict(address="url", link="url"), open=dict(name="app", application="app"), scroll=dict(direction="way"), menu=dict(items="path", menu="path"),
              **{do: dict(message="say", text="say", reason="say", question="say", answer="say") for do in ("done", "ask", "fail", "answer")})
 
 
@@ -207,6 +207,21 @@ def whole(v):
     """5 for "5" and "[5]"."""
     m = re.fullmatch(r"\s*\[?(\d+)\]?\s*", v) if isinstance(v, str) else None
     return int(m[1]) if m else v
+
+
+def sane(step, owner=None):
+    """For every model: a number that came as text is that number, and "File > Export" is a way through the menus. Nothing else is read into a step here."""
+    do = step.get("do")
+    if not isinstance(do, str) or owner and owner(do):
+        return step
+    for k in ("id", "window"):
+        if k in step:
+            step[k] = whole(step[k])
+    if do == "menu" and isinstance(step.get("path"), str):
+        step["path"] = [p for p in re.split(r"\s*[>\u2192]\s*", step["path"].strip()) if p]
+    elif do == "done" and isinstance(step.get("expect"), list):
+        step["expect"] = [{k: whole(v) if k in ("id", "changed") else v for k, v in c.items()} if isinstance(c, dict) else c for c in step["expect"]]
+    return step
 
 
 def tidy(step, owner=None):

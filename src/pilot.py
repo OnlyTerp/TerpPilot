@@ -37,6 +37,7 @@ import java
 import native
 import effects
 import envelope
+import extras
 import overlay
 import pc
 import plain
@@ -1937,6 +1938,8 @@ class TerpPilot:
         if not self.past.busy:
             step.pop("mark", None)              # which change of the notes to take back: only undo says that, never a brain
         extra = self.host and self.host.owner(step["do"])
+        if isinstance(step.get("act"), str) and not isinstance(extra, extras.Extra):      # "Mute" is mute. What the words of somebody else's add-on mean is its own business
+            step["act"] = " ".join(step["act"].casefold().split())
         self.draft = None                       # "delete it" is about this now, and no longer about what was typed before
         call, start = (lambda step, window: door.step(self.host, extra, step, window, lambda: self.halted)) if extra else self.take_back if step["do"] == "undo" else self.services.get(step["do"]), time.perf_counter()
         known = undo.before(self, step, window)
@@ -1969,7 +1972,7 @@ class TerpPilot:
             self.emit("step", step=step, ok=False, ms=0, name=None)
             if isinstance(e, pc.Declined) or plain.refused(e):        # his no ends the request. The brain used to try the same again, up to three times
                 raise No(str(e)) from e
-            raise Stop(str(e)[:200])
+            raise Stop(str(e)[:200] or f"{step['do']} broke off without saying why ({type(e).__name__}). Look before trying it again")      # Python's own timeouts have no words, and no words passed for no trouble
         finally:
             self.serving = None
         ms = round(1000 * (time.perf_counter() - start), 1)
@@ -2453,6 +2456,8 @@ class TerpPilot:
                         if self.window is None:
                             raise Stop("there is no window in front; open an app first")
                         knew = None
+                        if step["do"] == "type" and step.get("id") is not None and not (self.steps and self.steps[-1]["do"] == "click" and self.steps[-1].get("id") == step["id"]):
+                            raise Stop(f'type has no id: it writes where the cursor is. To write into {step["id"]} use set, with "add":true if what is in it should stay')
                         if step["do"] in ("click", "set") and step.get("id") is None and step.get("name") and self.names and not (guard and not self.names.opened(self.steps)):
                             step, knew = self.names.find(self, step, self.window)
                         if guard and not guard.step(step, self.window):
@@ -2522,7 +2527,7 @@ class TerpPilot:
                 except small.Which as e:
                     ending = dict(do="ask", say=str(e))
                 except (Stop, KeyError, TypeError, ValueError) as e:
-                    trouble = str(e)
+                    trouble = f"{step.get('do')} needs {e.args[0]!r}" if type(e) is KeyError and isinstance(e.args[0], str) and e.args[0] not in step else str(e) or f"that step did not work ({type(e).__name__})"
                     there = trouble.partition(" is not in this menu. There is: ")[2]
                     fault = not isinstance(e, Unseen) and (not there or there in self.warned)       # the first miss in a menu shows it what is there. That is a look, and three of them do not end the job
                     self.warned.add(there)
@@ -3499,7 +3504,7 @@ class TerpPilot:
 
         def put(found):
             for step in found:
-                lines.put(("step", small.tidy(step, self.host and self.host.owner) if getattr(self.brain, "careful", False) else step))
+                lines.put(("step", (small.tidy if getattr(self.brain, "careful", False) else small.sane)(step, self.host and self.host.owner)))
 
         def feed(text):
             if getattr(lines, "unwanted", False):       # given up while the question was on its way

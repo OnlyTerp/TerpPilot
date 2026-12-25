@@ -458,6 +458,12 @@ class Session:
 
     def pc(self, step, window):
         act = str(step.get("act"))
+        act = step["act"] = {"volume up": "louder", "volume down": "quieter"}.get(act.replace("_", " "), act)
+        if act == "volume":
+            m = re.fullmatch(r"(\d+(?:\.\d+)?) ?(?:%|percent)?", str(step.get("to")).strip())        # "+20" was taken for 20, and "-10" for silence
+            if not m:
+                raise pc.Trouble('volume needs "to", a number from 0 to 100. For a bit more or less there is louder and quieter')
+            step["to"] = round(float(m[1]))
         if act.replace("_", " ") in ("keep scrolling", "close tab", "back", "forward", "reload") and window is not None and (shut := gaming.closed(window.at["window_id"])):
             raise pc.Trouble(shut)
         if act in pc.MEDIA:
@@ -493,7 +499,7 @@ class Session:
             if pc.frame(act, window.at["window_id"]) == pc.STILL:
                 step["aloud"] = True
         else:
-            raise pc.Trouble(f"{act!r} is not something I can do")
+            raise pc.Trouble(f"{act!r} is not something I can do. There is {', '.join([*sorted(pc.SOUND | pc.MEDIA), 'seek', *pc.FRAME, 'move', 'close', 'close tab', 'back', 'forward', 'reload', 'keep scrolling', 'stop scrolling'])}")
 
     def timer(self, step, _):
         if step.get("cancel"):
