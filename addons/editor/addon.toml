@@ -1,5 +1,5 @@
 name = "editor"
-about = "Works the code editor in front by voice: go to a line, a file or a definition, search, comment, breakpoints, step through a program. For VS Code, Cursor, Windsurf, VSCodium, JetBrains IDEs, Visual Studio, Sublime Text and Notepad++, with the shortcuts they come with. If you changed those, it presses the wrong ones."
+about = "Works the code editor in front by voice: go to a line, a file or a definition, search, comment, breakpoints, step through a program. For VS Code, Cursor, Windsurf, VSCodium, JetBrains IDEs, Visual Studio, Sublime Text and Notepad++, with the shortcuts they come with. If you changed those, it presses the wrong ones. In Rider it can only go to a line, search and duplicate a line."
 author = "TerpPilot"
 version = "0.1"
 

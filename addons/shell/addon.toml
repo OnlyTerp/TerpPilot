@@ -1,5 +1,5 @@
 name = "shell"
-about = "Writes the commands you say into the terminal in front, such as \"git checkout dash b feature slash login\", and runs them only when you say run. It says in plain words what a dangerous command would do before it asks you, and leaves the worst ones out. It knows many commands but not all: read the line before you say yes."
+about = "Writes the commands you say into the terminal in front, such as \"git checkout dash b feature slash login\", after your yes, and runs them only when you say run. Windows Terminal and the ordinary console window, not a terminal inside an editor. It says in plain words what a dangerous command would do before it asks you, and leaves the worst ones out. It knows many commands but not all: read the line before you say yes."
 author = "TerpPilot"
 version = "0.1"
 

@@ -1,5 +1,5 @@
 name = "pair"
-about = "For coding agents that run in a terminal: Claude Code, Codex, Gemini, Copilot, opencode and aider. Says what one is doing, what it said and what it wants to know, types a message into it after your yes, and tells you when it is finished. It never answers a question of theirs for you. It reads console windows and the tab in front of Windows Terminal, not a terminal inside an editor."
+about = "For coding agents that run in a terminal: Claude Code, Codex, Gemini, Copilot, opencode and aider. Says what one is doing, what it said and what it wants to know, types a message into it after your yes (not into opencode), and tells you when it is finished. It never answers a question of theirs for you. It reads console windows and the tab in front of Windows Terminal, not a terminal inside an editor."
 author = "TerpPilot"
 version = "0.1"
 

@@ -1,5 +1,5 @@
 name = "codefind"
-about = "Finds code in your project by how its name sounds: where something is defined, which files use it, what is in a folder, and opens it in VS Code or Cursor at the line. It only reads. The names it finds stay in memory; only the folders you name are written down."
+about = "Finds code in your project by how its name sounds: where something is defined, which files use it, what is in a folder, and opens it at the line in VS Code, Cursor or another editor made from VS Code. It only reads. The names it finds stay in memory; only the folders you name are written down."
 author = "TerpPilot"
 version = "0.1"
 

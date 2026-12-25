@@ -1,5 +1,5 @@
 name = "build"
-about = "Runs a project's own tests, build, lint and type check in the background, after a yes to the exact command, and tells you what came of it: how many failed, which ones, and the first error with its file and line."
+about = "Runs a project's own tests, build, lint and type check in the background, after a yes to the exact command, and tells you what came of it: how many failed, which ones, and the first error with its file and line. One run at a time, 30 minutes at most unless you say more."
 author = "TerpPilot"
 version = "0.1"
 

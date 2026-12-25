@@ -1,5 +1,5 @@
 name = "snippets"
-about = "Writes whole pieces of code by voice in the language of the open file: functions, classes, loops, imports, tests and more, in 13 languages. It pastes them at the cursor of your editor and puts back what you had copied. It never writes into a terminal. In an editor with Vim keys, be in insert mode. Your own snippets lie in a plain file on this PC."
+about = "Writes whole pieces of code by voice in the language of the open file: functions, classes, loops, imports, tests and more, in 14 languages. It pastes them at the cursor of your editor and puts back what you had copied. It asks before it replaces marked text. It never writes into a terminal. In an editor with Vim keys, be in insert mode. Your own snippets lie in a plain file on this PC."
 author = "TerpPilot"
 version = "0.1"
 

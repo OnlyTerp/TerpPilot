@@ -1,5 +1,5 @@
 name = "code"
-about = "Types names, symbols and single lines of code that you say, where the cursor is: \"camel case user name\", \"if x equals five colon\". By fixed rules, without a model. In a terminal, and whenever there is a new line in it, you are asked first."
+about = "Types names, symbols and single lines of code that you say, where the cursor is: \"camel case user name\", \"if x equals five colon\". By fixed rules, without a model. In a terminal, and whenever there is a new line in it, you are asked first. It cannot tell when the cursor is in the terminal inside a JetBrains editor or Visual Studio, so there it does not ask."
 author = "TerpPilot"
 version = "0.1"
 
