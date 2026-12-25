@@ -381,11 +381,18 @@ def of(page, loading=False):
     return state(page.title, page.url, page.body, loading) if getattr(page, "tabs", None) and hasattr(page, "tap") else None
 
 
+def maybe(page, it):
+    """Can these words be the subject of an ordinary page? "Scheduled maintenance" of the lifts, or "Access denied" over a log: without the number of an error, and with a menu or a text of its own."""
+    return it.kind in ("upkeep", "forbidden") and not it.code and (sum(r["role"] in overlay.PRESS for r in page.body) > 7 or sum(len(str(r.get("label") or "").split()) for r in page.body if r["role"] == "Text") > 80)
+
+
 def note(page):
     """One line for the planner, in this program's own words and none of the page's. Nothing for a page like any other."""
     it = of(page)
     if not it or it.kind in QUIET:
         return ""
+    if maybe(page, it):
+        return "A heading here sounds like an error, but there is more on this page: go by what it says."
     if it.kind == "unsafe":
         return it.text + " Never go past it. End with fail and say so."
     return it.text + (" Unless that is what he wanted, such as after deleting it, he does not have what he asked for: try another way, or end with fail and say this." + " If a form was just sent, do not send it again: nobody knows whether it went through." * (it.kind in NETWORK | {"server"}) if it.kind in BROKEN else " Do not load it again." if it.kind == "queue" else "")
@@ -399,7 +406,7 @@ def wrong(page, before=None, pressed=False):
     """What to say in place of "done", when this page is an error. before: the page as it was at first; an error he already had in front of him is not news.
     pressed: it came after a press, which may have sent something, so nobody tells him to try again."""
     it = of(page)
-    if not it or it.kind not in BROKEN:
+    if not it or it.kind not in BROKEN or maybe(page, it):
         return ""
     if before is not None and getattr(before, "body", None) and getattr(before, "url", "") == page.url and (was := state(page.title, page.url, before.body)) and was.kind == it.kind:
         return ""

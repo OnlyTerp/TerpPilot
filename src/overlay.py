@@ -236,7 +236,7 @@ YES = re.compile(r"\b(?:accept|accepting|allow|agree|consent|got it|ok|okay|unde
 NOT_YES = re.compile(r"\b(?:not|do not|without|only|nicht|ohne|nur|pas|sans|sin|senza|non|nao|sem|niet|zonder|alleen|nie|bez|inte|utan|reject|refuse|refuser|ablehnen)\b")
 SOFT = re.compile(r"(?:no|nope|nein|non|nao|nee|nie|nej)(?: (?:thanks?|thank you|danke|merci|gracias|grazie|obrigad[oa]|bedankt|dank je|dziekuje|tack))? ")        # said to anything, so only with a yes to cookies beside it
 # In this order: "Accept selected" saves a choice, "Accept only necessary" is a no.
-RULES = [("no", _made([REFUSE], SMALL, CLOSING, GOING, COOKIES, EVERY, EXTRA, PURPOSES)), ("no", _made([WITHOUT, GOING], SMALL, CLOSING)), ("no", _made([ONLY, NEEDS + " " + WORKS], SMALL, CLOSING, GOING, COOKIES, STRICTLY, TAKE)), ("no", _made([TAKE + " with mit avec con com met med", NEEDS], SMALL, CLOSING, GOING, COOKIES, STRICTLY)),
+RULES = [("no", _made([REFUSE], SMALL, CLOSING, GOING, COOKIES, EVERY, EXTRA, PURPOSES)), ("no", _made([WITHOUT, GOING], SMALL, CLOSING)), ("no", _made([ONLY, NEEDS + " " + WORKS], SMALL, CLOSING, GOING, COOKIES, STRICTLY, TAKE)), ("no", _made([TAKE + " with mit avec con com met med", NEEDS], SMALL, CLOSING, GOING, COOKIES, STRICTLY, WORKS)),
          ("save", _made([TAKE, CHOSEN], SMALL, CLOSING, GOING, COOKIES, MINE)), ("save", _made([KEEP], SMALL, CLOSING, GOING, COOKIES, CHOSEN, MINE)),
          ("more", re.compile(rf"(?!(?:.* )?{_any(CLOSING)} )" + _made([SETTINGS], SMALL, COOKIES, ABOUT).pattern)), ("more", FURTHER)]
 HALF = re.compile(r"(?:submit|apply|update|object|consent|choices|kiezen|valja|valider) ")       # alone these say too little

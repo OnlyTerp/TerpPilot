@@ -88,16 +88,18 @@ Sending, posting, buying and deleting wait for your yes. Say it, or click it. [W
 
 ## It gets around on the web
 
-- "No cookies." It turns the cookie notice down, also when the no is hidden in its settings.
+Most of these need no AI model. Where a page is not clear, the brain looks at it instead. They were tried on practice pages, so a real shop can still surprise it.
+
+- "No cookies." It turns the cookie notice down, also when the no is hidden in its settings. If you can only accept, it leaves the notice alone.
 - "Search this site for red shoes." It uses the site's own search box.
 - "Cheapest first." "Only show size 42." "Under 50 dollars." "Clear all filters." It uses the shop's own sorting and filters.
 - "What's the cheapest one with free delivery?" "Compare the first three." "Open the best rated under 100." On a page of results. It says how many it looked at.
-- "Go through all the pages and find the cheapest." "Is there a cheaper one on the other pages?" At most ten pages unless you say how many, and about a minute.
-- "Next page." "Load more." "Next result." "Back to the results." "Open the first three in new tabs."
-- "Check this order before I buy." It reads the items, fees and total, and says what to look at twice. It never buys by itself.
-- "What's still missing in this form?" It names the empty and wrong fields and shows the first.
+- "Go through all the pages and find the cheapest." "Is there a cheaper one on the other pages?" At most ten pages unless you say how many, and for about a minute. It says how many it saw, and leaves you on the one with the best.
+- "Next page." "Load more." "Next result." "Back to the results." "Open the first three in new tabs." Up to ten at a time. The way back to a list works for half an hour.
+- "Check this order before I buy." It reads the items, fees and total, and says what to look at twice, such as an extra that is ticked or a trial that costs money later. A question before you buy lists the same. This check presses nothing.
+- "What's still missing in this form?" It names the empty and wrong fields and shows the first. It fills in nothing.
 - "Why won't this page load?" "Is this site down?"
-- "How many tabs do I have open?" "Close the YouTube tabs." "Close everything except my mail and this one." You see the list before more than one is closed.
+- "How many tabs do I have open?" "Close the YouTube tabs." "Close everything except my mail and this one." You see the list before more than one is closed. Pinned tabs, a tab in a call and pages you keep private stay open.
 - "Find refund policy on this page." "Zoom in." "Close the popup." "Go to the tab with the invoice." "Which tab is making noise?"
 - "Sum this page up." "Explain the part I marked." "What changed since I last looked?"
 - "What is this error and how do I fix it?"

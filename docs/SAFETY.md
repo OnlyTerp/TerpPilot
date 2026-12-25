@@ -7,6 +7,7 @@ What it asks before it does it, what goes where, and what it does with your acco
 Code decides, not the AI model, and there is no switch to turn it off. It asks before it
 
 - sends, posts, replies, buys, deletes, installs or allows something, or signs you out
+- presses a button on a web page that books, rents, starts a trial, cancels an order or a booking, applies for something, signs, or goes on with an account such as Google
 - types into a terminal, because there every line can run
 - opens a web address with a code, a long text or several words from your screen in it that you did not say, because an address can carry things out
 - restarts or shuts down the PC, starts a program file, or ends an app by force
@@ -23,7 +24,7 @@ It knows the words on such buttons in the six languages it can listen in.
 
 **One thing goes out without asking:** a message to your own Claude, Codex or Antigravity app, when you named the app or the chat and the words are yours. A link, an address, a long number or more than a few words that you did not say, and you see it first. If that chat is closed, the message waits up to 12 hours. It goes out by itself only if the chat opens within ten minutes. Later it asks again.
 
-Two more things to know. A file you name yourself is attached without another question, and some pages upload it at once. And a routine or something you showed it still asks at each step that needs a yes.
+Three more things to know. A file you name yourself is attached without another question, and some pages upload it at once. An ordinary link that only leads to another page, such as a help page on how to delete an account, is mostly opened without a question. And a routine or something you showed it still asks at each step that needs a yes.
 
 **How it asks.** The bar turns amber and shows exactly what would be sent or done. Say yes or no, or click. Half a sentence is no yes, and neither is one that does not fit the question: words about deleting do not count when it asks whether to send, and a yes to only one does not count for a whole list. It asks again then, or leaves the question open. While somebody can be heard from the PC, a yes takes a click or a key, and so does a yes to something that cannot be taken back while OBS is live (that one has a switch in Settings). No answer is a no: after about a minute in a call, five minutes without one, and 30 if the screen is locked as well. Beside a screen reader, or with one key or a resting mouse for the answer, it waits at least ten. If a spoken yes is clearly softer than you usually are, it asks you to say it again, louder. If it sounds like another voice in the room, it takes a click. That finds a reason to doubt, but it cannot prove who spoke. Your yes counts only for what was on the screen then: if another row got selected or the text changed meanwhile, that yes no longer counts.
 
@@ -56,7 +57,7 @@ To keep TerpPilot out of the picture, switch off "Show in recordings and streams
 
 ### What this does not protect from
 
-It goes by the words on a button. For "OK", "Yes" and "Next" it also reads the question that stands above. An icon with no name is judged by what the program calls it and by the model's description, and a "Next" is asked about when the part of the page that shows has card boxes, a total with a way to pay, or words such as "by clicking you agree to pay". Any other "Next" that sends something without a word about it is not recognised. So stay close when it matters. Do not leave it alone with accounts or files you cannot afford to lose.
+It goes by the words on a button. For "OK", "Yes" and "Next" it also reads the question that stands above. An icon with no name is judged by what the program calls it and by the model's description, and it asks about a "Next" when the part of the page that shows has card boxes, a total with a chosen way to pay, or words such as "by clicking you agree to pay". Any other "Next" that sends or orders something without a word about it is not recognised. A button with an unusual name can be missed as well. So stay close when it matters. Do not leave it alone with accounts or files you cannot afford to lose.
 
 ## Privacy: what goes where
 

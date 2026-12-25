@@ -157,6 +157,10 @@ def planner():
         first = tab(start); return pilot.TerpPilot.astray(Fake(steps=[dict(step, name=name)], window=tab("gone"), goal=goal, touched={name: role}), {1: first})
     check("a press that led to a page that is missing", astray("open the old kettle", dict(do="click", id=2), "Hyperlink", "Old kettle") and astray("send it", dict(do="key", keys="enter")))
     check("the tab behind the one he closed, or another tab, is no news", not astray("put that tab away", dict(do="key", keys="ctrl+w")) and not astray("the next tab please", dict(do="key", keys="ctrl+tab")) and not astray("the other one", dict(do="click", id=90), "TabItem", "Old kettle"))
+    def shown(title, words, links): return Fake(title=title, url="https://hall.example/a", tabs=[1], tap=1, body=[row("Text", title, 300, 100, 700, 150, n=1), row("Text", words, n=5), *(row("Hyperlink", f"Part {n}", n=n) for n in range(6, 6 + links))])
+    lifts, down = shown("Scheduled maintenance", "The lifts in the east hall rest on Sunday.", 12), shown("Scheduled maintenance", "We will be back soon.", 0)
+    check("a page about upkeep, with a menu of its own, is no failure", not webstate.wrong(lifts) and "end with fail" not in webstate.note(lifts), webstate.wrong(lifts) + webstate.note(lifts))
+    check("and one that is down is", webstate.wrong(down) and "end with fail" in webstate.note(down))
     check("what he had deleted is gone", not astray("Get rid of my review", dict(do="click", id=3), "Button", "Delete") and not astray("delete my review", dict(do="click", id=3), "Button", "Yes") and not astray("lösch das", dict(do="click", id=3), "Button", "Löschen"))
 
 
