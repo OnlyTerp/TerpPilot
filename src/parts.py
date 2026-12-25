@@ -264,6 +264,26 @@ def reaches(setup=None):
     return list(dict.fromkeys(out))
 
 
+def nearest(address):
+    """The same address, with "localhost" as the one of its two numbers where somebody answers. Windows tries ::1 first and takes two seconds to say that nobody is there, for every new
+    connection, and Ollama is only at 127.0.0.1. Nobody at either yet: the usual one."""
+    import socket
+    try:
+        u = urlsplit(address)
+        port = u.port or (443 if u.scheme == "https" else 80)
+    except ValueError:
+        return address
+    if u.hostname != "localhost" or u.scheme == "https":        # a certificate is made out to the name
+        return address
+    for at in "127.0.0.1", "::1":
+        try:
+            socket.create_connection((at, port), .5).close()
+            break
+        except OSError:
+            at = "127.0.0.1"
+    return u._replace(netloc=(f"[{at}]" if ":" in at else at) + (f":{u.port}" if u.port else "")).geturl()
+
+
 def door(host, port):
     """Where to knock to see whether it is there: at the address itself, or at the proxy that everything has to go through on a company's PC."""
     import urllib.request

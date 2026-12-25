@@ -59,7 +59,7 @@ def reaches(host, port, wait=4, asking=False):
     t = threading.Thread(target=look, daemon=True)
     t.start()
     here = asking and host in HOME
-    t.join(wait + 2 * here)             # localhost is two addresses, and each takes two seconds to refuse
+    t.join(wait * (1 + (host == "localhost" and not asking)) + 2 * here)             # localhost is two addresses, and each takes two seconds to refuse
     return bool(found) or here and not refused          # asking: it has a question of ours. An empty port here refuses, so no word at all means that the model keeps the whole PC busy
 
 

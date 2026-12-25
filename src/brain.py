@@ -843,6 +843,8 @@ def made(m, system, web):
         return CodexBrain(m["model"], system, m["effort"], "priority", web)
     if use == "api" and m["maker"] == "anthropic":
         return AnthropicBrain(m["model"], system, m["key"], m["effort"], web)
+    if use == "local":
+        m = dict(m, address=parts.nearest(m["address"]))
     plans = use == "local" and "⟦" in system           # only the planner's instructions have the two ways to write a step
     b = OpenBrain(m["model"], small.rules(system, m) if plans else system, m.get("address"), m.get("key"), m["effort"], m.get("context"), m["sees"], m.get("extra"))
     b.plans, b.form, b.home = plans, small.form(b) if plans else None, use == "local"
