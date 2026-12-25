@@ -420,7 +420,7 @@ def main():
                 print(f"{'PASS' if ok else 'FAIL'} {name:6} connected {round(1000 * (up - a)) if up else None} ms {times}")
                 server.push(t="toggle"); c.until(lambda m: m["t"] == "ended", 10)
                 # "trace" is the app's own clock, in ms after the last word: passed on, first press, finished
-                trace = [{k: v for k, v in e.items() if k not in ("at", "kind")} for f in sorted(logs.glob("*.jsonl")) for e in map(json.loads, f.read_text("utf-8").splitlines()) if e["kind"] == "trace" and e["at"] > began]
+                trace = [{k: v for k, v in e.items() if k not in ("at", "kind")} for f in sorted(logs.glob("*.jsonl")) for e in map(json.loads, filter(None, f.read_text("utf-8").split("\n"))) if e["kind"] == "trace" and e["at"] > began]
                 rows.append(dict(task=name, ok=bool(ok), **{k: v for k, v in times.items() if k.endswith("_ms")}, trace=trace, words=[f"{k}: {m.get('text') or m.get('what') or ''}" for _, m in c.log if (k := m["t"]) in ("heard", "said", "hold", "result") and m.get("final", True)]))
             finally: desk.close()
         print(f"{good}/{len(names)} calls right | side agent woken and stopped {getattr(server.session.voice, 'stopped_turns', 0)} times")

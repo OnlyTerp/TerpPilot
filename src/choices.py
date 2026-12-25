@@ -128,7 +128,7 @@ def models(address, key="", wait=2):
         if not line.reaches(u.hostname, u.port or (443 if u.scheme == "https" else 80), .7 if not key else 4):        # Windows itself waits two seconds for a port where nobody is
             return None
         return chats(get(address + "/models", wait=wait, key=key))
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, AttributeError):
         return None
 
 
@@ -765,8 +765,9 @@ class Choices:
             raise No(f"Nothing answers at {address}")
         if not self.found:
             self.look()
-        self.found["places"].setdefault(address, "")
-        self.found[address] = have
+        with self.looks:                        # one that is still looking has no list yet, or would put its own over this one, without this address
+            self.found["places"].setdefault(address, "")
+            self.found[address] = have
 
     def serve(self, what, typed):
         """A speech server, by its address. What it can do shows when it is tried."""
@@ -888,7 +889,7 @@ class Choices:
         s = server.session
         swap, undo = refit(s, new, self.halt) if s else (lambda: None, lambda: None)
         try:
-            before = parts.FILE.read_text("utf-8-sig") if parts.FILE.is_file() else ""
+            before = parts.FILE.read_text("utf-8-sig", errors="replace") if parts.FILE.is_file() else ""          # an editor may have saved it in another writing. That is a mistake like any other, and what he wrote is copied below
             if before and (raw() is None or not before.startswith(OURS)):        # what he wrote himself is never the one that is lost
                 shutil.copyfile(parts.FILE, parts.FILE.with_name("setup.before.toml"))
             pc.keep(parts.FILE, edited(before, said))

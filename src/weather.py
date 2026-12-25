@@ -118,7 +118,7 @@ def span(day, now):
         monday = midnight + one * (7 - now.weekday())
         return Span(said, monday, monday + 7 * one, True)
     if m := re.fullmatch(r"(?:this |all )?week|(?:next )?(?:(\w+) |couple of )?days", said):
-        n = 7 if "week" in said else int(m[1]) if (m[1] or "").isdigit() else dict(two=2, four=4, five=5, six=6, seven=7, ten=10).get(m[1], 3)
+        n = 7 if "week" in said else int(m[1]) if (m[1] or "").isdigit() else m[1] and reflex.number(m[1]) or 3
         n = min(max(n, 1), AHEAD)
         return Span(f"the next {n} days", hour, midnight + one * n, True)
     if said in ("weekend", "this weekend", "next weekend"):
@@ -264,7 +264,8 @@ class Sky:
         days = {}
         for h in hours:
             days.setdefault(h.at.date(), []).append(h)
-        name = lambda d: "today" if d == self.now().date() else d.strftime("%A")
+        called = lambda d: d.strftime("%A") + (f" the {nth(d.day)}" if (d - min(days)).days > 6 else "")         # in ten days there are two Fridays
+        name = lambda d: "today" if d == self.now().date() else called(d)
         both = lambda hs: self.deg(min(h.warm for h in hs), max(h.warm for h in hs))
         lead = f"{label[0].upper()}{label[1:]}{there}: "
         if about in ("rain", "snow", "umbrella"):
@@ -280,7 +281,7 @@ class Sky:
             return lead + "; ".join(out) + "."
         likely = [d for d, hs in days.items() if self.wet(hs)[0] >= 60]
         what = "Snow" if likely and all(self.wet(days[d])[1].code in SNOW for d in likely) else "Rain"
-        return f"{lead}{both(hours)}. " + (f"{what} is likely {'nearly every day' if len(likely) > len(days) - 2 else 'on ' + listed([d.strftime('%A') for d in likely])}." if likely else "No day with much rain.")
+        return f"{lead}{both(hours)}. " + (f"{what} is likely {'nearly every day' if len(likely) > len(days) - 2 else 'on ' + listed([called(d) for d in likely])}." if likely else "No day with much rain.")
 
 
 class Weather:

@@ -611,7 +611,8 @@ class AnthropicBrain(Web):
                     self.spent((u.input_tokens or 0) + new + old, old, u.output_tokens or 0)
                 if m.stop_reason == "refusal":
                     raise Refused(str(getattr(getattr(m, "stop_details", None), "explanation", "") or "refusal")[:600])
-                self.talk.append(dict(role="assistant", content=m.content))         # as it came, thinking included: the service checks that
+                kept = [b for b in m.content if b.type != "text" or b.text]          # it may end without a word, and the service refuses every later question of a conversation with an empty answer in it
+                self.talk.append(dict(role="assistant", content=kept or [dict(type="text", text="...")]))         # else as it came, thinking included: the service checks that
                 if m.stop_reason != "pause_turn":
                     break
             at = max((i for i, b in enumerate(m.content) if b.type.endswith("tool_result")), default=-1)      # what it says after its last search
@@ -637,7 +638,15 @@ class AnthropicBrain(Web):
             wait = busy.hint(e) or 0
             return Down("Anthropic says that is too much for this key right now." + f" It wants to be asked again in {busy.span(wait)}." * (wait > busy.SHORT))
         except a.APIStatusError:
-            return Down("The key's account has no credit left." if "credit balance" in str(e) else "Anthropic is too busy right now. Ask me again in a moment." if e.status_code in (503, 529) else f"Anthropic had a problem ({e.status_code}).")
+            code, body = e.status_code, e.body if isinstance(e.body, dict) else {}
+            if code < 400:                      # it broke off in the middle of the answer: the number is still that of a good one, and only the kind says what it was
+                kind = body["error"].get("type") if isinstance(body.get("error"), dict) else ""
+                code = dict(rate_limit_error=429, overloaded_error=529, timeout_error=504).get(kind, 500)
+            if code == 429:
+                return Down("Anthropic says that is too much for this key right now.")
+            if code in (503, 529):
+                return Down("Anthropic is overloaded right now. Ask me again in a moment.")
+            return Down("The key's account has no credit left." if "credit balance" in str(e) else f"Anthropic had a problem ({code}).")
         except a.APIConnectionError:
             return Down("Anthropic cannot be reached.")
         except Exception:
@@ -704,6 +713,11 @@ class OpenBrain(Web):
     @classmethod
     def size(cls, m, picture=6000):
         return cls.weigh(m["content"]) if isinstance(m["content"], str) else sum(cls.weigh(p.get("text", "")) or picture for p in m["content"])
+
+    @staticmethod
+    def words(m):
+        """The characters of text alone. A picture is a few thousand tokens to one model and 256 to another, so it says nothing about how much was read."""
+        return len(m["content"]) if isinstance(m["content"], str) else sum(len(p.get("text", "")) for p in m["content"])
 
     @property
     def place(self):

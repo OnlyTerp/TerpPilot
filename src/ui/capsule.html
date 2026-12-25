@@ -221,9 +221,10 @@ function more(){for(const b of[$('line'),$('item')])b.classList.toggle('more',b.
 for(const b of['line','item'])$(b).addEventListener('scroll',more);
 const pen=document.createElement('canvas').getContext('2d');
 function wide(t,px){pen.font=(px>16?'600 ':'')+px+'px "Segoe UI Variable Text","Segoe UI Variable","Segoe UI",system-ui';return Math.ceil(pen.measureText(t).width)+2}
-/* The breaks are made here, from the first word on, so lines that are already there never change while more words come. */
+/* The breaks are made here, from the first word on, so lines that are already there never change while more words come.
+   Where a word that is too long for a line has to break is found by halves: letter by letter a pasted link of 4000 letters held the whole bar, and its Stop, for seconds at every look. */
 function wrap(t,px,size=15){const out=[];for(const part of t.split('\n')){let row='';
-  for(let w of part.split(/\s+/).filter(Boolean)){while(wide(w,size)>px){let n=w.length-1;while(n>1&&wide(w.slice(0,n),size)>px)n--;if(row)out.push(row);row='';out.push(w.slice(0,n));w=w.slice(n)}
+  for(let w of part.split(/\s+/).filter(Boolean)){while(wide(w,size)>px){let n=1,no=Math.min(w.length,Math.ceil(px));while(no-n>1){const k=n+no>>1;if(wide(w.slice(0,k),size)>px)no=k;else n=k}if(row)out.push(row);row='';out.push(w.slice(0,n));w=w.slice(n)}
    if(row&&wide(row+' '+w,size)>px){out.push(row);row=w}else row=row?row+' '+w:w}
   if(row)out.push(row)}return out.length?out:['']}
 /* the newest words that fit on one line */
@@ -398,7 +399,8 @@ $('main').onclick=()=>busy?send({t:'stop'}):typing&&(ready||!fix&&!cure)?$('type
 $('yes').onclick=()=>!tooSoon()&&send({t:'answer',yes:true});$('no').onclick=()=>send({t:'answer',yes:false});
 $('okay').onclick=()=>!tooSoon()&&send({t:'rung'});$('later').onclick=()=>!tooSoon()&&send({t:'rung',later:true});
 host.on(m=>{if(m.do==='mute')$('mute').click();if(m.do==='full'){full=m.on;paint();crews()}});
-$('mute').onclick=()=>{if(!mic)return;keyed=false;hush(!muted);waiting?rest():say('','','quiet')};
+$('mute').onclick=()=>{if(!mic)return host.muted(muted);keyed=false;hush(!muted);waiting?rest():say('','','quiet')};
+/* without a microphone there is nothing to mute, but Windows has ticked Mute in the tray's menu by itself: the tick goes off again */
 function hush(on){if(!mic)return;muted=on;hear();$('mute').setAttribute('aria-pressed',String(muted));$('mute').title=muted?'Unmute':'Mute';$('slash').setAttribute('visibility',muted?'visible':'hidden');host.muted(muted);paint()}
 $('book').onclick=()=>send({t:'panel',page:'history'});
 $('write').onclick=()=>write(!typing);
