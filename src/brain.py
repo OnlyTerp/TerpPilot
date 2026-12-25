@@ -669,7 +669,7 @@ class OpenBrain(Web):
         self.talk, self.rules, self.slow, self.cut = [dict(role="system", content=system)], system, not key, 0
         self.careful, self.plans, self.form, self.muses = not key, False, None, False       # does it write steps, what keeps it to them, and does it think first
         self.room = 3 * context if context else 4 * LONG        # characters, see weigh(); a little under what fits, so an answer still does
-        self.home = address if address and not key and parts.at_home(dict(address=address)) else None
+        self.warmed = address if address and not key and parts.at_home(dict(address=address)) else None
         self.long = min(LONG, self.room // 2)
         self.most = 1200 if key else 300        # seconds for one answer
 
@@ -744,12 +744,12 @@ class OpenBrain(Web):
         finally:
             self.asking = False
         self.talk.append(dict(role="assistant", content="".join(t.out) or "..."))        # cut short, the question stays: what was read once is not read again
-        self.home and busy.awake(self.home, self.name)
+        self.warmed and busy.awake(self.warmed, self.name)
         return t.done()
 
     def kill(self):
         super().kill()
-        self.home and busy.let_go(self.home, self.name)
+        self.warmed and busy.let_go(self.warmed, self.name)
 
     close = kill
 
