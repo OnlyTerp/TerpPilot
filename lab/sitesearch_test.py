@@ -56,6 +56,11 @@ def boxes():
                   "Filter by name", "Filter products", "Search reviews", "Search brands", "Search within results", "Quantity", "Ort oder PLZ suchen", "Rechercher une ville", "Buscar por ciudad", "Cerca de m\u00ed", "Cerca per citt\u00e0", "Search countries", "Promo code", "Search emojis"):
         check(f"not the site's box: {label}", one(label).box is None, str(one(label)))
     check("told by what its maker called it", one("", "site-search-input").box and one("Type here", "twotabsearchtextbox").box and one("", "q").box and not one("", "newsletter-search").box and not one("", "research-topic").box and not one("", "store-search-city").box)
+    go = [R("Button", "Search", 710)]
+    for label, hint in (("Your query", "query"), ("How can we help?", "query"), ("First name", "search_first_name"), ("Order number", ""), ("Phone number", ""), ("Date of birth", "search-dob"), ("Gift card number", "q"), ("Job title", "s"), ("Type a command or search...", ""), ("Search or run a command", ""), ("", "chat-query"), ("", "message-s"), ("Write a message", "q")):
+        check(f"not his words in there: {label or hint}", one(label, hint, go).box is None, str(one(label, hint, go)))
+    check("a box that only says to type", all(one(x, "search").box for x in ("Type here", "Enter keywords", "Enter text")))
+    check("the one behind a magnifier says nothing about itself", ss.nameless(R("Edit", "")) and ss.nameless(R("Edit", "Type here")) and not any(ss.nameless(R("Edit", a, hint=b)) for a, b in (("Write to us", ""), ("Type a message", ""), ("Your name", ""), ("", "chat-input"), ("", "newsletter-email"), ("", "shipping_address"), ("", "table-filter"))))
     check("told by the button behind it", one("", more=[R("Button", "Search", 710)]).box and not one("", more=[R("Button", "Subscribe", 710)]).box and not one("", more=[R("Button", "Voice search", 710)]).box)
     check("a form for a journey is none", not ss.site_box([R("Edit", "", 20), R("Edit", "", 240), R("Button", "Search", 450), *FOOT]).box)
     scope, box, go = R("ComboBox", "Select the department you want to search in", 100, wide=90, value="All departments"), R("ComboBox", "Search Willow & Peg", 200, wide=400), R("Button", "Search", 610, wide=40)
@@ -79,6 +84,8 @@ def addresses():
     for url, want in (("https://www.willow.example/search?lang=en&q=boots", "https://www.willow.example/search?q="), ("https://www.willow.example/s?k=boots", "https://www.willow.example/s?k="), ("https://www.willow.example/search/boots", "https://www.willow.example/search/"),
                       ("https://other.example/search?q=boots", None), ("https://www.willow.example/p?s=12", None), ("https://www.willow.example/list?text=hat", None), ("https://www.willow.example/search?q=", None), ("https://www.willow.example/logout?q=boots", None), ("javascript:search('q=boots')", None)):
         check(f"seen in a link: {url}", ss.pattern(link(url), at) == want, str(ss.pattern(link(url), at)))
+    for url in ("https://willow.example/send?text=boots", "https://willow.example/ask?q=boots", "https://willow.example/posts/new?s=boots", "https://me:pw@willow.example/s?q=boots", "https://willow.example:8443/s?q=boots", "http://willow.example/s?q=boots"):
+        check(f"no way to search: {url}", ss.pattern([R("Hyperlink", "Boots", value=url)], "https://willow.example/") is None)
     check("seen in its own address", ss.pattern([], "https://willow.example/find?query=old+hat") == "https://willow.example/find?query=")
     check("his words go in as they are", ss.filled_in("https://a.example/s?q=", "C++ & R&B 50%") == "https://a.example/s?q=C%2B%2B+%26+R%26B+50%25" and ss.filled_in("https://a.example/search/", "a/b c") == "https://a.example/search/a%2Fb%20c")
     check("sites it knows", ss.known("https://en.wikipedia.org/wiki/Tea") == "https://en.wikipedia.org/w/index.php?search=" and ss.known("https://www.youtube.com/watch?v=1") == reflex.ENGINES["youtube"] and ss.known("https://mail.google.com/mail/") is None and ss.known("https://notyoutube.com/") is None)
@@ -163,6 +170,7 @@ def pretended():
         p = Pretend("icon"); r = run(p); check("behind the magnifier", r == done and p.did == ["pressed Open search", "typed red shoes", "enter"], f"{r} {p.did}")
         p = Pretend("none"); r = run(p); check("without a search: a web search only of this site, after a yes", far == ["https://www.google.com/search?q=red+shoes+site%3Awillow.example"] and len(asked) == 1 and "only on willow.example" in asked[0] and "only on" in r, f"{r} {far} {asked}")
         p = Pretend("none"); yes[0] = False; r = run(p); yes[0] = True; check("and none after a no", not far and r.startswith("No:"), r)
+        p = Pretend("none", more=[R("Hyperlink", "Search", 700, 40, 80, value="https://elsewhere.example/find")]); yes[0] = False; r = run(p); yes[0] = True; check("a link to somebody else's search is left alone", not any("click" in str(x) or "press" in str(x) for x in p.did) and "brought up" not in r, f"{r} {p.did}"); asked.clear()
         p = Pretend("none", "http://127.0.0.1:8000/"); r = run(p); check("nor for a page only he can see", not far and not asked and "no search box" in r, r)
         p = Pretend("none", more=[R("Hyperlink", "Boots", y=200, value="https://willow.example/s?q=boots")]); r = run(p); check("by the address its own links show", r == done and p.did == ["went to https://willow.example/s?q=red+shoes"] and not asked, f"{r} {p.did}")
         p = Pretend("none", more=[R("Edit", "Search city or hotel", y=300)]); r = run(p); check("a box that may be it is for the planner", r.startswith("Unsure") and not p.did, r)
