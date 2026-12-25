@@ -136,9 +136,8 @@ class Words:
         self.join = re.compile(rf"\b(?:{either(d['and'])})\b")
         self.numbers = {plain(w): n for n, w in enumerate(d["numbers"]["words"])} | {plain(w): n for w, n in d["numbers"]["more"].items()}
         self.breaks = [(re.compile(rf"[ ,.]*\b(?:{'|'.join(re.escape(x) for x in d[k])})\b[,.]? *", re.I), mark) for k, mark in (("paragraph", "\n\n"), ("line", "\n"))]
-        some = either(w for w, n in self.numbers.items() if n != 1)             # without "un" and "ein": "für die Nudeln und ein Ei" is one timer
-        verbs = rf"(?:{either(d['orders'])})(?:me|mi|te|le|les|lo|la|los|las|li|nos|gli)?"
-        self.second = re.compile(rf"(?:{either(d['and'])}) (?:.* )?(?:\d+|{some})(?: |$)|.* (?:{either(d['and'])}) (?:(?:.* )?(?:\d+|{some})|{verbs})(?: |$)|(?:{either(d['and'])})(?: |$)|(?:.* )?(?:{either(d['no'])}) (?:.* )?(?:\d+|{some})(?: |$)")
+        self.many = re.compile(rf"\b(?:\d+|{either(w for w, n in self.numbers.items() if n != 1)})\b")             # without "un" and "ein": "für die Nudeln und ein Ei" is one timer
+        self.does = re.compile(rf"(?:{either(d['orders'])})(?:me|mi|te|le|les|lo|la|los|las|li|nos|gli)?(?: |$)")          # "mándale" as well
         self.clock = Clock(d["when"], self.numbers) if "when" in d else None
         slots = dict(n=rf"(?P<n>\d+|{either(self.numbers)})", x=r"(?P<x>\S+(?: \S+){0,4})", words=r"(?P<words>\S.*)", site=rf"(?P<site>{reflex.WHERE})",
                      items=r"(?P<items>\S+(?: \S+){0,19}?)", when=rf"(?P<when>{self.clock.words})" if self.clock else "(?!)")
@@ -256,7 +255,7 @@ class Words:
                     return None                 # Google Maps is a place of its own, and no search for "maps una farmacia"
                 elif english.startswith("search google") and self.remarks.match(got):
                     return None                 # "Google ist heute langsam", and "Google öffnen" is no search either
-                elif notes and (self.second.match(got) or self.apart.search(", ".join(plain(x) for x in text[where[a]:].split(",")))):
+                elif notes and (self.second(got) or self.apart.search(", ".join(plain(x) for x in text[where[a]:].split(",")))):
                     return None                 # "... für die Nudeln und 5 Minuten für die Soße", "... pour les pâtes, non, douze", "... se piove": a second one, another time or a condition
                 if not got or self.more.search(got):
                     return None                 # he is not done
@@ -265,6 +264,12 @@ class Words:
                 continue                        # no time of day, or nothing for a list: another way of saying it may fit
             return english.format(**fill)
         return None
+
+    def second(self, said):
+        """Is there another timer in what the first one is for, or another time? "Die Nudeln und 5 Minuten für die Soße", "les pâtes non attends douze"."""
+        no = self.no.search(said)
+        rests = [said[m.end():].strip() for m in self.join.finditer(said)]
+        return bool(no and self.many.search(said, no.end()) or any(not x or self.does.match(x) for x in rests) or rests and self.many.search(rests[0]))
 
     def things(self, said, text, where):
         """"Milch und die Eier" as "Milch, Eier", written the way he wrote it."""
@@ -316,10 +321,10 @@ class Clock:
             for k, how in (("every", d["every"]), ("on", d["on"])):
                 self.days.update({plain(p.replace("{d}", n)): f"{k} {day}" for p in how for n in names.split("|")})
         self.part = {p: k for k in ("am", "pm", "evening") for p in some(d[k])}
-        self.numbers, word = numbers, either(numbers)
+        self.numbers, word = numbers, dict(h=either(w for w, n in numbers.items() if n < 24), m=either(w for w, n in numbers.items() if n < 60))
         self.first = re.compile(rf"({either([*self.days, *self.part])})(?: |$)")
         self.at = re.compile(rf"(?:{'|'.join(re.escape(x) for x in sorted(some(d['at']), key=len, reverse=True))})(?: |(?<=')|$)")
-        self.clocks = [(re.compile(re.sub(r"\\\{([hm])\\\}", rf"(?P<\1>\\d\\d?|{word})", re.escape(" ".join(p.casefold().split()))) + r"(?: |$)"), plus)
+        self.clocks = [(re.compile(re.sub(r"\\\{([hm])\\\}", lambda m: rf"(?P<{m[1]}>\d\d?|{word[m[1]]})", re.escape(" ".join(p.casefold().split()))) + r"(?: |$)"), plus)
                        for plus, p in sorted(((k, p) for k, ps in d["clock"].items() for p in ps), key=lambda x: -len(x[1]))]
 
         one = "|".join([either([*self.days, *self.part]), *(re.sub(r"\(\?P<\w>", "(?:", rule.pattern.removesuffix("(?: |$)")) for rule, _ in self.clocks), *(re.escape(x) for x in sorted(some(d["at"]), key=len, reverse=True))])
