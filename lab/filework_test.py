@@ -39,4 +39,10 @@ check("a name in another alphabet is that file, and not his newest recording", l
 check("one that is not there is said, and nothing else is taken", lambda: refuses(lambda: m.named("Отчёт")))
 check("\"the last video\" still is the newest", lambda: [m.named(x).stem for x in ("the last video", "recording")] == ["newest"] * 2)
 
+# ---- moments the way they are said
+check("\"1 minute 30\" is not one minute", lambda: [media.clock(x) for x in ("1 minute 30", "1m30", "1 minute and 30", "1h30", "2 hours 5 minutes 10")] == [90, 90, 90, 5400, 7510] or media.clock("1 minute 30"))
+check("\"1:20 min\" is not twenty minutes", lambda: [media.clock(x) for x in ("1:20 min", "1:20s", "1:05:10")] == [80, 80, 3910])
+check("what it says itself it understands", lambda: [media.clock(media.spoken(x)) for x in (45, 80, 600, 7500)] == [45, 80, 600, 7500])
+check("and all the others as before", lambda: [media.clock(x, 600) for x in (80, "80", "1:20", "1m20s", "2 minutes", "-30", "-1:20", "-1 minute 30", "end", "2 minutes and 5 seconds", ".5s")] == [80, 80, 80, 80, 120, 570, 520, 510, 600, 125, .5])
+
 print(f"{sum(good)} of {len(good)}"); sys.exit(sum(good) != len(good))

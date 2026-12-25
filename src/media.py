@@ -29,17 +29,19 @@ GIF = 60                                # seconds; a longer one is hundreds of m
 
 # ---- small things ---------------------------------------------------------------------------------
 def clock(x, whole=0):
-    """Seconds from 80, "80", "1:20", "1m20s", "2 minutes". Below zero counts from the end."""
+    """Seconds from 80, "80", "1:20", "1m20s", "1 minute 20", "2 minutes". Below zero counts from the end."""
     s = str(x).casefold().strip()
     back, s = s.startswith("-"), s.lstrip("-+ ")
     if s in ("end", "the end"):
         return whole
-    if re.fullmatch(r"\d+(?::\d+){1,2}(?:\.\d+)?", s):
-        n = sum(float(p) * 60 ** i for i, p in enumerate(reversed(s.split(":"))))
+    if m := re.fullmatch(r"(\d+(?::\d+){1,2}(?:\.\d+)?)(?:\s*[hms][a-z]*)?", s):       # "1:20 min" is no twenty minutes
+        n = sum(float(p) * 60 ** i for i, p in enumerate(reversed(m[1].split(":"))))
     elif re.fullmatch(r"\d*\.?\d+", s):
         n = float(s)
     else:
         parts = re.findall(r"(\d*\.?\d+)\s*(h|m|s)[a-z]*", s)
+        if m := re.search(r"\d\s*([hm])[a-z]*\s*(?:and\s+)?(\d*\.?\d+)$", s):         # "1 minute 20", the way it is said: the last number has no unit, and it is the next smaller one
+            parts.append((m[2], "m" if m[1] == "h" else "s"))
         if not parts:
             raise trouble(f"I do not know which moment {x!r} is")
         n = sum(float(v) * dict(h=3600, m=60, s=1)[u] for v, u in parts)
