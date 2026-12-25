@@ -196,6 +196,11 @@ TALKS += [
     ("excel", "12. | 15.", "12. 15"), ("word", "12. | That's how many we need.", "12. That's how many we need."), ("notepad", "{Tea\n2. Milk\n|} | 3. Eggs", "Tea\n2. Milk\n3. Eggs"),
     ("whatsapp", "Come on Monday, no, Tuesday, please.", "Come on Tuesday please"), ("whatsapp", "Bring the red one, no, the blue one, | it's nicer.", "Bring the blue one, it's nicer"),
     ("docs", "We need one more, no, two more chairs.", "We need two more chairs."), ("docs", "I have one more, no, two more are coming.", "I have one more, no, two more are coming."), ("docs", "We don't need one more, no, two more chairs would do.", "We don't need one more, no, two more chairs would do."),
+    ("mail", "Hi Leo, | see my answers below. | One, yes. | Two, no. | Three, ask Rita. | Thanks, Sam.", "Hi Leo,\n\nSee my answers below. One, yes. Two, no. Three, ask Rita.\n\nThanks,\nSam"), ("whatsapp", "Come on Tuesday, no. Thursday.", "Come on Thursday"),
+    ("mail", "Dear Mrs. O'Brien, | we got your letter. | Yours truly, | Dr. J. Lang, Head of Service.", "Dear Mrs. O'Brien,\n\nWe got your letter.\n\nYours truly,\nDr. J. Lang, Head of Service"),
+    ("mail", "Good evening, | she lost her card. | Kind regards, | Nina Fox, new line, 555-0133.", "Good evening,\n\nShe lost her card.\n\nKind regards,\nNina Fox\n555-0133"), ("mail", "Hi Leo, | it is ready. | Best regards, Tom, Anna and Ida. | P.S. Bring the keys.", "Hi Leo,\n\nIt is ready.\n\nBest regards,\nTom, Anna and Ida\n\nP.S. Bring the keys."),
+    ("word", "Quote, move fast, unquote, he said. | Quote, where to, question mark, unquote, she asked. | The word is, quote, tired, unquote.", "\"Move fast,\" he said. \"Where to?\" she asked. The word is \"tired\"."),
+    ("outlook", "Hi Ann, | here are the dates. | Monday the 4th, no. | Tuesday the 5th, yes. | Wednesday the 6th, maybe. | Best, Joe.", "Hi Ann,\n\nHere are the dates. Monday the 4th, no. Tuesday the 5th, yes. Wednesday the 6th, maybe.\n\nBest,\nJoe"), ("word", "Dear Tom, | new paragraph. | Happy birthday. | New paragraph. | Yours, new line, Anna.", "Dear Tom,\n\nHappy birthday.\n\nYours,\nAnna"),
     ("street", "Seven Oaks Road.", "Seven Oaks Road"), ("zip", "Springfield.", "Springfield"),
 ]
 

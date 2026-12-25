@@ -51,10 +51,10 @@ TAKE_BACK = re.compile(r"(?:^|(?<=[.,!?;:\n]))\s*(?:(?:no|wait|oh|actually|okay)
 NOT_THIS = r"(?<!\ba )(?<!\ban )(?<!\bthe )(?<!\bthis )(?<!\bthat )(?<!\bour )(?<!\bmy )(?<!\byour )(?<!\bhis )(?<!\bher )(?<!\btheir )(?<!\bits )(?<!\bone )(?<!\bwhole )(?<!\bword )(?<!\bbrand )(?<!\bin )(?<!\bper )(?<!\beach )(?<!\bevery )"
 THEIRS = r"(?<!(?<!\bit)(?<!\bthat)(?<!\bthere)(?<!\bhere)(?<!\blet)['\u2019]s )(?<!\bis no )(?<!\bwas no )(?<!\bfirst )(?<!\bsecond )(?<!\bthird )(?<!\blast )(?<!\bnext )(?<!\bother )"          # "the song's next line", "there was no new paragraph"
 LINE = re.compile(rf"([,.]?)\s*{NOT_THIS}{THEIRS}\b(new paragraph|new line|next line)\b(?! (?:of|for|from|is|was|has|managers?|characters?|always|(?:marks?|lists?) (?:are|is|show|help|look|work))\b)[,.:]?\s*", re.I)
-GREETS = re.compile(r"(?:^|\n|[.!?] )(?:dear|hi|hello|hey|good (?:morning|afternoon|evening)|to whom it may concern|(?:kind |best |warm )?regards|best(?: wishes)?|cheers|thanks|thank you|(?:yours )?(?:sincerely|faithfully|truly)|love)\b(?: (?:dr|mrs?|ms|prof|st)\.)?[^\n,.!?]{0,40}$", re.I)
+GREETS = re.compile(r"(?:^|\n|[.!?] )(?:dear|hi|hello|hey|good (?:morning|afternoon|evening)|to whom it may concern|(?:kind |best |warm )?regards|best(?: wishes)?|cheers|thanks|thank you|(?:yours )?(?:sincerely|faithfully|truly)|yours(?=,?$)|love)\b(?: (?:dr|mrs?|ms|prof|st)\.)?[^\n,.!?]{0,40}$", re.I)
 HELLO = re.compile(r"(?:^|\n)(?:dear|hi|hello|hey|good (?:morning|afternoon|evening))\b[^\n,!?]{0,40}$", re.I)
 DASHED = re.compile(r"((?<!\bour )(?<!\bthe )(?<!\ba )\bnew line\b[,.:]?|\n)\s*dash\b[,.:]? (?!(?:it|to|out|off|into|through|of|away|home|back|over|for|across|past|along|down|up|and|or|is|was)\b)(?=\w)", re.I)           # "new line, dash, milk" is a list
-SIGNED = re.compile(r"(?:^|\n|[.!?] )(?:(?i:(?:kind |best |warm )?regards|best(?: wishes)?|cheers|(?:many )?thanks|thank you|sincerely(?: yours)?|yours (?:sincerely|faithfully|truly)|love)),?(?:\n(?:(?:Dr|Mrs?|Ms|Prof)\. )?(?:[A-Z]\. ?)*[A-Z][\w'\u2019-]*(?: (?:[A-Z]\.(?= )|[A-Z][\w'\u2019-]*|of|and|the|for)){0,4}(?<!\bJr)(?<!\bSr)(?<!\bInc)(?<!\bLtd)\.?){1,3}$")          # a name under a letter is no sentence
+SIGNED = re.compile(r"(?:^|\n|[.!?] )(?:(?i:(?:kind |best |warm )?regards|best(?: wishes)?|cheers|(?:many )?thanks|thank you|sincerely(?: yours)?|yours(?: (?:sincerely|faithfully|truly))?|love)),?(?:\n(?:(?:Dr|Mrs?|Ms|Prof)\. )?(?:[A-Z]\. ?)*[A-Z][\w'\u2019-]*(?: (?:[A-Z]\.(?= )|[A-Z][\w'\u2019-]*|of|and|the|for)){0,4}(?<!\bJr)(?<!\bSr)(?<!\bInc)(?<!\bLtd)\.?){1,3}$")          # a name under a letter is no sentence
 MARKS = [(re.compile(rf"[,.]?\s*{NOT_THIS}\b{name}\b[.,?!]*", re.I), mark) for name, mark in
          (("question mark", "?"), ("exclamation (?:mark|point)", "!"), ("full stop", "."), ("semi ?colon", ";"))]
 MARKS += [(re.compile(rf",?(?<!oxford)\s*{NOT_THIS}\bcomma\b,?", re.I), ","), (re.compile(rf",?\s*{NOT_THIS}\bcolon[,:.]", re.I), ":"), (re.compile(r"(?<=[.!?])\s+period(?:\.|$)", re.I), ""),
@@ -176,6 +176,8 @@ def corrected(text):
             continue
         if re.match(r"\s*No\.\s*$", m[2], re.I) and rest[0].isdigit():
             continue                                    # "Volume 6, No. 3"
+        if not sure and m[1] == "," and re.search(r"\bno\.\s*$", m[2], re.I) and re.match(r"[^.!?\n]*,", rest):
+            continue                                    # "One, yes. Two, no. Three, ask Rita" answers three questions
         if re.match(r"one\b", rest, re.I) and re.search(r"\bno $", m[2], re.I):       # "There is no one, no one at all"
             continue
         kind, size = unit(rest, bool(sure))
@@ -209,6 +211,17 @@ def corrected(text):
     return text
 
 
+SAYS = re.compile(r"\s*(?:he|she|they|we|i|(?!Then|Now|So|But|And)[A-Z][\w'\u2019-]+|the \w+|(?:my|his|her|their|our) \w+) (?:said|says|asked|asks|wrote|replied|answered|shouted|whispered|told|added)\b")
+
+
+def quote(m):
+    """What somebody said. At the beginning of a sentence it has a capital, and before "she said" a comma."""
+    said, begins = m[1].strip(" ,"), not m.start() or m.string[:m.start()].rstrip(" ")[-1:] in (".", "!", "?", "\n")
+    says = SAYS.match(m.string, m.end())
+    ends = "," if says and said[-1:].isalnum() and not re.search(r"\b(?:question|exclamation) (?:mark|point)$", said, re.I) else ""
+    return ' "' + (said[:1].upper() + said[1:] if begins and says else said) + ends + '"'
+
+
 def lines(m):
     """A new line or a new paragraph. The comma that Whisper puts before the command stays only behind a greeting."""
     before, what = m.string[:m.start()], m[2].casefold()
@@ -232,7 +245,7 @@ def written(text, own=(), ordinary=lambda word: False):
     text = mended(figures.settled(signs.put(DASHED.sub(r"\1 bullet point ", text)), lambda t: restart.mind(corrected(t)), [x for pair in own for x in pair] + [*styles.kept.texts]), own, ordinary)
     text = QUOTED.sub(r'"\1"', text)
     for rule in QUOTES:
-        text = rule.sub(lambda m: ' "' + m[1].strip(" ,") + '"', text)
+        text = rule.sub(quote, text)
     text = AFTER.sub(lambda m: m[0] if re.search(r"\bwhy (?:is|are|was|were)\b[^.!?\n]*$", m.string[max(0, m.start() - 60):m.start()], re.I) else f'{m[1]} "{m[2]}"', text)
     for rule, n in CAPS:
         text = rule.sub(lambda m: m[n].upper(), text)

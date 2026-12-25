@@ -219,7 +219,7 @@ def letter(text):
     bye = rf"(?P<bye>(?i:{CLOSE[code]}))(?:[,.]?[ \n]{name})?"
     after = next((m for m in PS.finditer(text) if code == "en" and (m.string[m.start() - 1] in ".!?\u2026" or m.string[m.start() - 1] >= "\ue000" and m.string[m.start() - 1] <= "\uf8ff" or re.search(rf"(?:[.!?\u2026]\s+|\n){bye}$", text[:m.start()]))), None)
     text, more = (text[:after.start()].rstrip(), text[after.end():]) if after else (text, "")            # "a P.S. in the letter" is no P.S.
-    end = re.search(rf"(?:(?<=[.!?\u2026]) +|(?<=[\ue000-\uf8ff])\s+|(?<=\n)){bye}(?:[.!,]? *$|[.!] +(?=\S))", text)
+    end = re.search(rf"(?:(?<=[.!?\u2026]) +|(?<=[\ue000-\uf8ff])\s+|(?<=\n)){bye}(?P<sig>(?(who)(?:(?:\n|, )[A-Z\u00c0-\u00de0-9+(][^.!?\n,]{{1,60}}){{1,4}}|(?!)))?(?:[.!,]? *$|(?<![ \n][A-Z])[.!] +(?=\S))", text)
     if not end and hello and code == "en":
         end = re.search(rf"(?:(?<=[.!?\u2026]) +|(?<=\n))(?P<bye>(?i:{WEAK}))(?:,?|\.{NOT_BYE})[ \n]{NO_NAME}{name}[.!]? *$|(?<=[.!?\u2026]) +(?P<cool>(?i:{COOL})), {NO_NAME}{name.replace('who', 'who2')}[.!]? *$|(?<=\w)(?P<comma>,) (?P<bye3>(?i:(?:kind|kindest|best|warm|warmest) regards)),? {name.replace('who', 'who3')}[.!]? *$", text)
         end = end if end and (end["who"] or end["who2"] or end["who3"]).strip(" ,").casefold() != who.casefold() else None           # "Hi Tom, ... Thanks, Tom" thanks him
@@ -228,7 +228,7 @@ def letter(text):
         found = end.groupdict()
         by, rest = next((v for k, v in found.items() if k.startswith("who") and v), "").strip(" ,"), text[end.end():]
         head = text[:end.start()] + ("." if found.get("comma") else "")
-        text = head + ("" if head.endswith("\n") else "\n\n") + next(v for k, v in found.items() if k in ("bye", "cool", "bye3") and v) + (("" if code == "de" else ",") + "\n" + by if by else "") + ("\n\n" + rest if rest else "")
+        text = head + ("" if head.endswith("\n") else "\n\n") + next(v for k, v in found.items() if k in ("bye", "cool", "bye3") and v) + (("" if code == "de" else ",") + "\n" + by + (found.get("sig") or "") if by else "") + ("\n\n" + rest if rest else "")
         if found.get("comma"):
             text = head + "\n\n" + found["bye3"][0].upper() + found["bye3"][1:] + ",\n" + by
     if after:
