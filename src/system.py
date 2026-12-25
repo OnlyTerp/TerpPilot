@@ -451,8 +451,8 @@ PHONE = re.compile(r"(?i)\bhands.?free\b")
 
 
 def model(name):
-    """"WH-1000XM4" for both "Headphones (WH-1000XM4 Stereo)" and "Headset (WH-1000XM4 Hands-Free AG Audio)"."""
-    return re.sub(r"(?i)^[^(]*\(|\)$|\s*\b(?:stereo|hands.?free\b.*)", "", name).strip().casefold()
+    """"WH-1000XM4" for both "Headphones (WH-1000XM4 Stereo)" and "Headset (2- WH-1000XM4 Hands-Free AG Audio)": Windows numbers one that it set up again."""
+    return re.sub(r"(?i)^[^(]*\((?:\d+- )?|\)$|\s*\b(?:stereo|hands.?free\b.*)", "", name).strip().casefold()
 
 
 class Mics:

@@ -66,6 +66,8 @@ def devices():
             me.sound = Sound(*names); e = tried(lambda: system.System.do_output(me, dict(to=to), None, flow)); return e or me.sound.names[me.sound.now[flow] % 10]
         TWICE = "Speakers (Realtek(R) Audio)", "Headset (WH-1000XM4 Hands-Free AG Audio)", "Headphones (WH-1000XM4 Stereo)"
         for to in ("headset", "WH-1000XM4", "headphones"): check(f"a Bluetooth headset that is there twice, {to!r}: the one for music", out(to, *TWICE) == TWICE[2], out(to, *TWICE))
+        again = "Speakers (Realtek(R) Audio)", "Headset (WH-1000XM4 Hands-Free AG Audio)", "Headphones (2- WH-1000XM4 Stereo)"
+        check("  also after Windows has put a number in front of one of them", out("headset", *again) == again[2], out("headset", *again))
         check("  the other one if he names it", out("hands-free", *TWICE) == TWICE[1], out("hands-free", *TWICE))
         check("  as a microphone it stays what it is", out("headset", "Microphone (Webcam)", TWICE[1], flow=1) == TWICE[1], out("headset", "Microphone (Webcam)", TWICE[1], flow=1))
         check("  only the telephone is there: then that", out("headset", *TWICE[:2]) == TWICE[1], out("headset", *TWICE[:2]))
