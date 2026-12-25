@@ -25,7 +25,7 @@ You started it inside the ZIP. Right-click the ZIP, choose Extract All, and run 
 Not for TerpPilot itself: it lives in one folder of yours. Windows may ask when a missing program such as Python or Microsoft's Visual C++ runtime is installed, and before some repairs, such as starting the print service again.
 
 **Does it run on Windows 10? On a Mac or Linux?**
-It was built and measured on Windows 11. The health check accepts Windows 10 from version 2004 on, but nobody has measured it there. Mac and Linux: no.
+It was built and measured on Windows 11. The health check accepts 64-bit Windows 10 from version 2004 on, but nobody has measured it there. Mac and Linux: no.
 
 **Which plan do I need?**
 Any one of these: a Claude plan, a ChatGPT plan, an API key, or a graphics card that holds a good model. A Claude plan with the local voice was the quickest one measured. Background agents need Claude.

@@ -131,6 +131,7 @@ Write-Host "  TerpPilot $(Get-Content -LiteralPath (Join-Path $Root 'VERSION') -
 # ---- can it work here at all? ----
 if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { Stop-Here 'Whoever manages this PC has limited PowerShell, and this cannot work with that. Ask them to allow this folder, or use another PC.' }
 if ([Environment]::OSVersion.Version.Build -lt 19041) { Stop-Here 'TerpPilot needs Windows 11, or at least Windows 10 version 2004. Run Windows Update first.' }
+if (-not [Environment]::Is64BitOperatingSystem) { Stop-Here 'TerpPilot needs a 64-bit Windows, and this one is 32-bit. Its parts are not made for that. Use another PC.' }
 if ($Root.StartsWith('\\') -or (-not (Test-Path -LiteralPath $Venv) -and (New-Object IO.DriveInfo $Root).DriveType -eq 'Network')) { Stop-Here "This folder is on a network. Move it to this PC, for example to $User\TerpPilot, and run install.cmd there." }
 $room = 105                     # the longest file inside has about 150 letters, and Windows stops at 259
 if ($Root.Length -gt $room -and (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -ErrorAction SilentlyContinue).LongPathsEnabled -ne 1) {
