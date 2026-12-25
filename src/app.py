@@ -2017,6 +2017,9 @@ class Session:
         while rest and self.terppilot.halted and (self.active or self.pending or self.trying) and time.perf_counter() < end:
             time.sleep(.01)                     # the hands let go within a moment, and then the new words are treated like any others
         self.piece, self.owed = ("", 0.0), 0.0
+        if self.state == "live" and words.mode(rest or text) == "hush":        # "stop and be quiet", "shut up and stop": both
+            self.moded(rest or text, "here")
+            return self.besides if rest else ""
         return rest
 
     def quoting(self, began):
@@ -2351,7 +2354,8 @@ class Session:
         label = re.sub(r"^(?:Press|Answer) |[\"\u201c\u201d]", "", re.split(r': "|(?<=\w) "', what.replace('Press "', "Press ", 1))[0])         # not what is written in the message
         asked, said = {card.get("does"), effects.DOES.get(effects.effect(label))}, effects.effect(text)
         drops, sends = effects.DOES["delete"], {effects.DOES["send"], effects.DOES["post"]}
-        return said == "delete" and bool(sends & asked) and drops not in asked or said in ("send", "post") and drops in asked and not sends & asked
+        gives = bool(asked & (sends | {effects.DOES["buy"]})) or re.match(r"(?i)(?:post|submit|reply|tweet|comment|share|transfer)\b", label)         # "Post" alone has no kind of its own
+        return said == "delete" and bool(gives) and drops not in asked or said in ("send", "post") and drops in asked and not sends & asked
 
     def live(self, p):
         """Is OBS live, and can this not be taken back? Then only his hand says yes: on a stream anybody can pay to have a yes read out, and the sound need not come from this PC."""
@@ -2761,7 +2765,7 @@ class Session:
         if self.in_line(text):
             return
         if live and self.mode != "dictate" and (self.mode != "hold" or words.mode(text) in ("back", "loud")) and self.moded(text, "typed"):
-            if not self.besides:
+            if not self.besides or words.is_stop(self.besides):         # what ran was stopped above
                 return
             text = self.besides
         if self.beside(text):
