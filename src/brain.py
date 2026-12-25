@@ -896,7 +896,7 @@ def lost(brain, e):
 
 
 def make(role, system, web=False, setup=None):
-    """A brain for this role, "brain" (plans) "thinker" or "helper", as the setup says. web: it may search the web, if this kind can."""
+    """A brain for this role, "brain" (plans), "thinker" or "helper", as the setup says. web: it may search the web, if this kind can."""
     m = (setup or parts.now())[role]
     b = sent.watch(line.guard(meter.watch(made(m, system, web), m), parts.where(m)), m, system, web)
     b.runs = m                                  # spare.py looks there whether it was the spare that broke off

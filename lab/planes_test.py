@@ -137,7 +137,7 @@ e = engine("Katja"); check("  also in another language than English", e.speaks("
 WAYS = {"urllib.request", "http.client", "socket", "aiohttp", "requests", "httpx", "webbrowser", "websockets", "ftplib", "smtplib", "imaplib", "huggingface_hub", "openai", "anthropic", "mcp", "yt_dlp"}
 KNOWN = dict(agenda="the address he pasted, when he asks", app="its own window", brain="the model in his setup", callers="numbers only", choices="this PC, or the service he chooses", configure="setup, started by him", doctor="the proxy, not with everything local",
              fixit="asks Windows instead with everything local", gamefeed="games on this PC", line="the model in his setup", listen="YouTube's captions, not with everything local", nearby="his speech server", obs="OBS on this PC", parts="the proxy on the way to Claude",
-             pdfform="turns an address into a path", scribe="ElevenLabs, if he chose it", small="the model server on this PC", terppilot="TerpPilot on this PC", weather="after he knows of it")
+             pdfform="turns an address into a path", renew="GitHub, when he asks for a new version", scheduler="TerpPilot on this PC", scribe="ElevenLabs, if he chose it", small="the model server on this PC", terppilot="TerpPilot on this PC", weather="after he knows of it")
 def ways(path):
     for n in ast.walk(ast.parse(path.read_text("utf-8"))):
         for name in [a.name for a in n.names] if isinstance(n, ast.Import) else [n.module, *(f"{n.module}.{a.name}" for a in n.names)] if isinstance(n, ast.ImportFrom) and n.module else []:
