@@ -282,7 +282,7 @@ def hit(goal, found, page, look, desktop, memory):
     if not got:
         return found
     text, own, app = got
-    if found and (exact(desktop, own) or found.kind == "close" and flat(found.value["title"]) == flat(own)):
+    if found and (exact(desktop, own) or found.kind in ("close", "move") and any(flat(x["title"]) == flat(own) for x in desktop.windows())):
         return found
     if not found and (reflex.called(own, look()) or desktop.has(own) and exact(desktop, own)):       # two buttons of that name, or an app that is not open: he may well mean those
         return None
