@@ -81,7 +81,7 @@ NOTES = [(re.compile("(?i)" + rule), how) for rule, how in (
     (rf"(?:all )?(?:of )?(?:my|the) {MAIN}(?P<kind>.+?)(?: of choice)? (?:is|are) (?:still |now )*(?:in |on |with )?(?P<app>.+)", "is"),
     (rf"(?P<app>.+?) is (?:still |now )*my {MAIN}(?P<kind>.+?)(?: of choice)?", "is"),
     (rf"i(?:'m| am)? {ADV}(?:use|using|prefer|like|love|like to use|want|on|want you to use|switched to|moved to) (?P<app>.+?) (?:for|as) (?P<kind>.+)", "for"),
-    (rf"(?:always )?(?:use|open|prefer) (?P<app>.+?) (?:for|as) (?P<kind>.+)", "for"),
+    (r"(?:always )?(?:use|open|prefer) (?P<app>.+?) (?:for|as) (?P<kind>.+)", "for"),
     (rf"(?:for|as) (?P<kind>.+?),? (?:i {ADV})?(?:always )?(?:use|prefer|like|want) (?P<app>.+)", "for"),
     (rf"i {ADV}(?:keep|take|write|do|read|check|watch|listen to|play|put|have|make|manage|handle) (?P<kind>.+?) (?:in|on|with|using|through) (?P<app>.+)", "for"),
     (r"(?:always )?(?:keep|take|write|do|read|watch|play|put|open) (?P<kind>.+?) (?:in|on|with|using) (?P<app>.+)", "for"),
@@ -125,6 +125,8 @@ def named(text):
     """A name he may give an app: "the studio" is "studio", "open the vault" is "vault". Nothing for "this", "the settings" or "my sister"."""
     said = phrase(re.sub(rf"(?i)^(?:{VERBS}) (?=\w)", "", text.strip(" \"'“”‘’,.;:!")))
     parts = said.split()
+    if said in KINDS:
+        return said
     return said if 0 < len(parts) <= 3 and not set(parts) & NOT_NAME and parts != ["one"] and len(said) > 1 else None
 
 
@@ -181,7 +183,7 @@ def corrected(said, then):
     x = OPEN.fullmatch(reflex.plain(said))
     if not then or not x or not (d := re.match(r"(?:the|my|our) (.+)", x["x"])):       # "show me Priya" and "open YouTube" mean what they say
         return None
-    own, app = named(re.sub(r" app$", "", d[1]) if d[1] not in APP else d[1]), app_in(then["app"], not then["sure"])
+    own, app = named(d[1]) or named(re.sub(r" app$", "", d[1])), app_in(then["app"], not then["sure"])
     if not own or not app or flat(own) in KNOWN or "'s" in own or flat(own) == flat(app) or own.split()[-1] in ("chat", "channel", "server", "playlist") and own not in HIS:
         return None
     return ("kind", ALL[own], app) if own in APP or own in HIS and x["x"].startswith("my ") else None if own in ALL else ("name", own, app)

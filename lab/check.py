@@ -170,6 +170,7 @@ def scripts(path, text):
 
 
 TESTS.append("digits_test.py")
+TESTS.append("tastes_test.py"); STRICT.add("tastes")          # whom a name put in for his may not speak for
 
 
 def javascript(job):
