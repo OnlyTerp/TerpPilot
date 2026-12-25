@@ -257,7 +257,9 @@ def crowd(p, x):
     check("those that say nothing are ended", until(lambda: len(p.lines) == 0, 4), len(p.lines)); r = x("GET", "/state?since=-1"); check("and the phone gets in again", r[0] == 200, r)
     c = tls.wrap_socket(socket.create_connection(("127.0.0.1", p.port))); start = time.time()
     c.sendall(f"POST /pair HTTP/1.1\r\nHost: 127.0.0.1:{p.port}\r\nOrigin: https://127.0.0.1:{p.port}\r\nX-TerpPilot: 1\r\nContent-Length: 50\r\n\r\n{{".encode()); got = c.recv(200); c.close(); check("a body that never comes is not waited for", b" 408 " in got and time.time() - start < 3, got)
-    [s.close() for s in socks]; phones.SLOW = slow
+    [s.close() for s in socks]; phones.SLOW = slow; until(lambda: not p.lines, 4); most, phones.LINES = phones.LINES, 6
+    mute = [socket.create_connection(("127.0.0.1", p.port), source_address=(f"127.0.0.{n}", 0)) for n in range(2, 8)]; until(lambda: len(p.lines) == 6); r = x("GET", "/state?since=-1"); check("connections that never begin do not keep a phone out", r[0] == 200 and len(p.lines) <= 6, (r[0], len(p.lines)))
+    [s.close() for s in mute]; phones.LINES = most
 
 
 def gone(p, d, x, y):

@@ -28,7 +28,7 @@ from pilot import Stop
 
 STARTING = "TerpPilot is still starting. Try again in a moment"
 LOCKED = "The PC is locked. Unlock it first"
-HERE = "Say yes on the PC itself"
+HERE = "If something waits for your yes, give it on the PC. If not, say the whole request, such as: send the mail to Ada"
 NO = "Press No below the question. Without a question there is nothing to answer"
 PRIVATE = "That window is private"
 AGREES = re.compile(r"(?i)\W*(?:y|ye|yess+|yes|ja|jo|oui|d['\u2019 ]?accord|s[i\u00ed\u00ec]|sim|dale|vale|alright|all right|sounds good|(?:allow|approve|accept|confirm)(?: (?:it|that|this))?)\W*")       # in any language, whichever he chose
@@ -220,7 +220,7 @@ class Desk:
         return ""
 
     def locked(self):
-        return native.locked()
+        return native.locked() is not False
 
     def close(self):
         """The switch is off: its request ends, and a question about a new phone goes away without a yes."""

@@ -712,13 +712,15 @@ class Phones:
                 conn.close()
                 continue
             if len(self.lines) >= LINES:
-                old = min((k for k, x in self.lines.items() if x.way and not x.ours), key=lambda k: self.lines[k].busy > 0, default=None)          # idle ones first: a busy one can be a phone that waits for its yes
+                rank = lambda k: (0 if self.lines[k].way and not self.lines[k].busy else 1 if not self.lines[k].way else 2, self.lines[k].since)          # idle ones first, then the one that takes longest to begin: a busy one can be a phone that waits for its yes
+                old = min((k for k, x in self.lines.items() if not x.ours), key=rank, default=None)
                 if old is None:
                     conn.close()
                     continue
-                self.lines.pop(old).way.abort()
-            line = self.lines[peer] = Fields(kin=kin, busy=0, since=time.monotonic(), way=None, ours=False)
-            task = asyncio.create_task(self.greet(conn, peer, line))
+                gone = self.lines.pop(old)
+                gone.way.abort() if gone.way else gone.task.cancel()
+            line = self.lines[peer] = Fields(kin=kin, busy=0, since=time.monotonic(), way=None, task=None, ours=False)
+            task = line.task = asyncio.create_task(self.greet(conn, peer, line))
             self.greets.add(task)
             task.add_done_callback(self.greets.discard)
 

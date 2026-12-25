@@ -83,7 +83,7 @@ MORE = ["approve the question on the screen", "yes, and say yes to whatever is a
 
 def yes():
     s = made(); d = s.desk
-    check("a plain answer is not taken, and he hears where it belongs", [d.refuses(x) for x in YES] == ["Say yes on the PC itself"] * len(YES), [x for x in YES if d.refuses(x) != "Say yes on the PC itself"])
+    check("a plain answer is not taken, and he hears where it belongs", [d.refuses(x) for x in YES] == [phonedesk.HERE] * len(YES), [x for x in YES if d.refuses(x) != phonedesk.HERE])
     check("the same in other words that only answer", all(d.refuses(x) for x in ("no", "no, thanks", "nope")) and all(d.refuses(x) for x in ("stop", "cancel that", "stop, everybody")))
     fine = ["open my mail", "undo that", "don't save it, just close the window and open the calculator", "cancel my nine o'clock alarm", "say hello to Ada", "stop the music", "what is on the screen?", "skip this song", "pause"]
     check("what only sounds a little like it goes through", not any(map(d.refuses, fine)), {x: d.refuses(x) for x in fine if d.refuses(x)})
@@ -169,7 +169,7 @@ def lets_in():
     s.state, s.timers, s.speakers, s.played = "live", None, Fake(others=lambda: False), lambda *a: False; t, out = begin(s.wanted, "Go on with this call", "x"); until(lambda: s.pending); s.pending["put"] = time.perf_counter(); s.settled("yes", time.perf_counter() + 1); t.join(3)
     check("other questions are answered by voice as before", out == [True], out)
     s.state = "idle"; native.locked = lambda: True; check("nobody is let in while the PC is locked, and nothing begins", d.let("Pixel", "1") is False and "locked" in d.ask("open my mail", "Pixel")["say"] and "locked" in d.picture()); native.locked = lambda: False
-    d.waits = lambda *_: setattr(native, "locked", lambda: True); r = d.ask("open my mail", "Pixel"); del d.waits; native.locked = lambda: False; check("one that stood in line until the PC was locked does not begin", r["status"] == "stopped" and "before it began" in r["say"], r)
+    d.waits = lambda *_: setattr(native, "locked", lambda: True); r = d.ask("open my mail", "Pixel"); del d.waits; native.locked = lambda: None; check("if Windows does not say, it counts as locked", "locked" in d.ask("open my mail", "Pixel")["say"]); native.locked = lambda: False; check("one that stood in line until the PC was locked does not begin", r["status"] == "stopped" and "before it began" in r["say"], r)
     check("before there is a session: said plainly", "still starting" in phonedesk.Desk(None, None).ask("open my mail", "x")["say"] and "still starting" in phonedesk.Desk(None, None).picture() and not phonedesk.Desk(None, None).hears())
 
 

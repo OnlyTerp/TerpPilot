@@ -296,7 +296,7 @@ def locked():
     t, p, n = c.WinDLL("wtsapi32"), c.c_void_p(), w.DWORD()
     t.WTSQuerySessionInformationW.argtypes, t.WTSFreeMemory.argtypes = [w.HANDLE, w.DWORD, c.c_int, c.c_void_p, c.c_void_p], [c.c_void_p]
     if not t.WTSQuerySessionInformationW(None, 0xFFFFFFFF, 25, c.byref(p), c.byref(n)):
-        return False
+        return None                             # Windows does not say. Most take that for no, and phonedesk.py for yes
     try:
         return n.value >= 20 and c.cast(p, c.POINTER(c.c_int32))[4] == 0            # level, (nothing), session, state, flags: 0 locked, 1 not
     finally:

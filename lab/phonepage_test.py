@@ -122,6 +122,9 @@ def answers():
     job = post("/state?since=-1", "GET")["job"]; post("/no", of="q1"); post("/hear", raw=b"\1\0" * 8000); d.go.set(); out |= dict(job=set(job), question=set(job["question"]), steps=set(job["steps"][0])); run(p.close()); return out
 
 
+ENDS = {"done", "answer", "unproven", "unverified", "ask", "declined", "stopped"}           # what pilot.py gives, apart from what did not work
+
+
 def faults(text, sent):
     """Everything in a page that must not be, as {what holds: what was found against it}. It gets the page as text, so that a broken one can be put to it as well."""
     page, (script, piece) = Page(text), parts(text); style = "\n".join(re.findall(r"(?s)<style>(.*?)</style>", text)); style = re.sub(r"(?s)/\*.*?\*/", "", style); ids = [a["id"] for _, a in page.all if a.get("id")]; out = {}
@@ -147,6 +150,7 @@ def faults(text, sent):
     question = re.search(r'(?s)<div id="question".*?</div>', text); inside = Page(question[0]) if question else None
     out["below a question there is one button, and it is the no"] = [] if inside and [" ".join(b["says"]).strip() for b in inside.buttons] == ["No, leave it"] and not [t for t, _ in inside.all if t in ("a", "input", "form", "select", "textarea")] else [question and question[0]]
     asks = [x for x in re.split(r"\n(?=\S)", script) if "'/no'" in x]; out["only that button answers, and only with which question it was"] = [] if len(asks) == 1 and asks[0].startswith("$('leave-it').onclick=") and ways.get(("POST", "/no")) == {"of"} else asks
+    named = re.search(r"const ends=.*", script); named = set(re.findall(r"(\w+):\[", named[0])) if named else set(); out["each way a request can end has words of its own"] = sorted(ENDS - named)
     code = piece("function fromAddress("); begins = script.find("\ncode=fromAddress()"); out["the code is taken out of the address before anything is sent"] = [] if "history.replaceState(null,'',location.pathname)" in code and script.count("location.hash") == code.count("location.hash") and 0 < begins < script.rfind("listenToPc()") else [code]
     out["the code is written down nowhere"] = [x for x in re.findall(r"\bkeep\([^()]*\)|(?:session|local)Storage[^;}]*", script) if re.search(r"\bcode\b|\bc\b", x)]
     return out
@@ -157,7 +161,7 @@ BROKEN = [        # what somebody could do to the page, and the check that has t
     ("no address of anywhere else is in it", "system-ui,-apple-system,sans-serif;font-weight", "x;background:url(//fonts.example/a.png);font-weight"), ("nothing is loaded beside the page itself", '<link rel="icon" href="data:,">', '<link rel="stylesheet" href="look.css">'),
     ("there is one way out to the PC, and all requests take it", "hush();stopping=true", "hush();navigator.sendBeacon('/stop');stopping=true"), ("no style or handler attributes: a strict policy must be enough", '<div id="pane">', '<div id="pane" onclick="place()">'),
     ("each request can be read here", "await call('POST','/leave',{})", "await call('POST',way,{})"), ("the page asks for nothing that the PC does not have", "'/picture'", "'/photo'"), ("the PC has nothing that the page does not use", "await press('/stop',{of:S.job.id}", "await press('/ask',{text:S.job.id}"),
-    ("both name the fields of a request alike", "{code:c,name}", "{key:c,name}"), ("the page reads nothing that the PC does not send", "j.text||''", "j.words||''"), ("the PC sends nothing that the page does not read", "a.data.text", "a.data.heard"),
+    ("each way a request can end has words of its own", "unverified:[", "unverified_:["), ("both name the fields of a request alike", "{code:c,name}", "{key:c,name}"), ("the page reads nothing that the PC does not send", "j.text||''", "j.words||''"), ("the PC sends nothing that the page does not read", "a.data.text", "a.data.heard"),
     ("each id in the script is in the page", 'id="hush"', 'id="hushed"'), ("no id is there twice", '<p id="item">', '<p id="what">'), ("each id that a label or the style names is in the page", 'aria-describedby="hint"', 'aria-describedby="hints"'), ("and no id is there for nothing", '<p id="taken">', '<p id="taken"><i id="left"></i>'),
     ("no button says yes", "'Telling your PC':'No, leave it'", "'Telling your PC':'Allow it'"), ("no button says yes", ">Close</button></dialog>\n<dialog", ">OK</button></dialog>\n<dialog"), ("below a question there is one button, and it is the no", ">No, leave it</button>", '>No, leave it</button><button type="button">Go on</button>'),
     ("only that button answers, and only with which question it was", "press('/no',{of:q.of}", "press('/no',{of:q.of,say}"), ("the code is taken out of the address before anything is sent", "if(location.hash)history.replaceState(null,'',location.pathname);", ""), ("the code is written down nowhere", "keep('name',name);wait", "keep('code',c);wait")]

@@ -320,7 +320,7 @@ $('unpair').onclick=()=>{show('unpair',false);show('sure',true);$('sure-no').foc
 $('sure-yes').onclick=async()=>{let r=null;try{r=await call('POST','/leave',{})}catch{}if(!r||!r.ok&&r.code!==401)return put('sure-why',r?why(r,'That did not work.'):'Your PC does not answer. You can also remove this phone in TerpPilot\'s settings on the PC.');lost('This phone is not paired any more. To pair it again, get a new code on your PC.')};
 
 /* ---- what is on the glass ------------------------------------------------------------------------------------------------ */
-const ends=j=>({done:['good','Done'],answer:['good','Done'],unproven:['','Done, but I could not check it'],stopped:['','Stopped']})[j.status]||['bad','That did not work'];
+const ends=j=>({done:['good','Done'],answer:['good','Done'],unproven:['','Done, but I could not check it'],unverified:['','I could not check whether that worked'],ask:['asking','It asks you something. Answer below'],declined:['','Left alone'],stopped:['','Stopped']})[j.status]||['bad','That did not work'];
 function go(v){view=v;for(const x of['load','pair','number','main'])show(x,x===v);show('more',v==='main');draw()}
 function draw(){const had=document.activeElement;paint();if(view==='main'&&had&&had!==document.body&&!had.closest('dialog')&&!had.getClientRects().length)$(['stop','talk'].find(i=>$(i).getClientRects().length)||'more').focus({preventScroll:true})}
 function paint(){const app=$('app'),j=S&&S.job,on=view==='main',c=app.classList;
