@@ -33,6 +33,29 @@ def chat():
     check("an answer after two megabytes of work is found", a["done"] and a["text"] == "All 212 passed.", a)
 
 
+HELPER = r'''
+import json, os, sys
+n = int(open(sys.argv[1]).read() or 0) if os.path.exists(sys.argv[1]) else 0
+open(sys.argv[1], "w").write(str(n + 1)); ready = False
+for line in sys.stdin:
+    m = json.loads(line)
+    if m["method"] == "initialized": ready = True
+    elif m["method"] == "initialize":
+        if n: print(json.dumps(dict(id=m["id"], result={})), flush=True)
+        else: print(json.dumps(dict(id=m["id"], error=dict(message="busy with an update"))), flush=True)
+    else: print(json.dumps(dict(id=m["id"], result=dict(data=[])) if ready else dict(id=m["id"], error=dict(message="Not initialized"))), flush=True)
+'''
+
+
+def helper():
+    """Codex's helper that did not get ready the first time, as on a busy PC."""
+    (HOME / "helper.py").write_text(HELPER, "utf-8"); ad, said = codex.CodexAdapter([sys.executable, str(HOME / "helper.py"), str(HOME / "count")]), []
+    for _ in range(3):
+        try: said.append(ad.list())
+        except ConnectError as e: said.append(str(e))
+    ad.close(); check("the first try fails, the next one starts it anew", "update" in said[0] and said[1:] == [[], []], said)
+
+
 if __name__ == "__main__":
-    chat()
+    chat(); helper()
     print("\nWRONG: " + "; ".join(bad) if bad else "\nall right"); sys.exit(bool(bad))

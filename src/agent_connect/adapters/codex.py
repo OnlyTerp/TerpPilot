@@ -70,10 +70,14 @@ class AppServer:
             except OSError as e:
                 raise ConnectError(f"codex: cannot start {self.argv[0]}: {e}")
             threading.Thread(target=self._reader, args=(self._p,), daemon=True).start()
-            self.init_result = self.call("initialize", {
-                "clientInfo": {"name": "agent-connect", "version": __version__},
-                "capabilities": {"experimentalApi": True}}, timeout=30)
-            self._send({"method": "initialized", "params": {}})
+            try:
+                self.init_result = self.call("initialize", {
+                    "clientInfo": {"name": "agent-connect", "version": __version__},
+                    "capabilities": {"experimentalApi": True}}, timeout=30)
+                self._send({"method": "initialized", "params": {}})
+            except ConnectError:
+                self.close()                        # it runs, but refuses every call from now on: the next try needs a new one
+                raise
 
     def _reader(self, p) -> None:
         for line in iter(p.stdout.readline, b""):
