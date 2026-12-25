@@ -9,6 +9,7 @@ An item is found by what repeats: boxes of one size, or links to addresses of on
 evenly, the answer is None and the brain looks for itself: a wrong cheapest one is worse than a slow one.
 """
 import collections
+import functools
 import re
 import statistics
 import time
@@ -71,6 +72,7 @@ WORD = {"$": "dollars", "€": "euros", "£": "pounds", "¥": "yen", "₹": "rup
 SPAN = [("night", r"nights?|nightly|nacht|nuit|noche|notte"), ("month", r"months?|mo|mth|monthly|pcm|p/?m|monat|mois|mes|mese"), ("week", r"weeks?|wk|weekly|p/?w|woche|semaine|semana"), ("year", r"years?|yr|annum|annually|yearly|jahr|año"), ("day", r"days?|daily|tag|jour|día"),
         ("hour", r"hours?|hr|h|hourly|stunde|std|heure|hora"), ("person", r"persons?|pp|adults?|guests?|traveller|traveler|passenger")]
 AFTER = [(name, re.compile(rf"(?:[^\S\n]*(?:(?:/|per|an?|each|pro|par|por|al?|je)[^\S\n]*)?(?:{words})\b(?![^\S\n]*\d)|\s*(?:(?:/|per|an?|pro|par|por|je)\s*)?(?:{words})[^\S\n]*(?=\n|$))", re.I)) for name, words in SPAN]
+SPANS = dict(AFTER)
 UNIT = re.compile(r"\s*(?:/|per|pro|je|par|por|an?\s)\s*(?:\d+(?:[.,]\d+)?\s*)?(?:fl\.? ?oz|oz|ounce|lbs?|pound|kg|g|gram|mg|ml|cl|l|lit(?:er|re)|count|ct|units?|pieces?|pcs?|stück|stk|st|sheets?|loads?|tabs?|m²|m2|sq\.? ?ft|qm|km|mi|100)\b", re.I)
 IS_UNIT = re.compile(r"\d\s*(?:kg|g|l|ml|oz|lb|m|st|stück)\s*=\s*$", re.I)
 WAS = re.compile(r"(?:\bwas|list(?: price)?|\brrp|\bmsrp|\buvp|\bstatt|\bbefore|\bregular(?: price)?|\breg\.?|original(?:ly)?(?: price)?|typical(?: price)?|old price|previous(?: price)?|instead of|compared? (?:at|to)|avant|au lieu de|antes|\bwar|alter preis|niedrigster preis|lowest price in \d+ days|lowest \d+.days? price)\s*:?\s*$", re.I)
@@ -114,6 +116,11 @@ FOUND = re.compile(r"(?:(?:all |search |your |more )?results(?: for .+)?|(?:such
 IGNORED = re.compile(r"(?:utm_\w+|ref_?\w*|qid|sr|sprefix|crid|pf_rd_\w+|pd_rd_\w+|_encoding|gclid|fbclid|msclkid|dib\w*|spm|scm|algo_\w+|trk\w*|tracking\w*|from|src|source|position|pos|_trk\w*|hash|amdata|itmprp|itmmeta|epid|psc|th|sp_csd|click\w*|impression\w*|session\w*|search_id|federated\w*)$", re.I)
 TAG = re.compile(r"\b(?:price|preis|prix|precio|from|ab|now|only|just|total|sale|bid|deal|was|list|save|over|above|orders?|delivery|shipping|versand|starting|payments?|offers?|options?)\b", re.I)
 BOXES = {"ListItem", "DataItem", "TreeItem", "Group"}
+
+
+UPTO = re.compile(rf"[^\S\n]?[-–—][^\S\n]?(?P<n>{FIGURE})(?P<k>{BIG})?(?=[^\S\n]*(?:$|\n|/|per\b|an?\b|p\.?a\b))")
+MOST = re.compile(r"(?:\bup to|\bbis zu|\bjusqu'à|\bhasta)\s*$", re.I)
+WHOLE = re.compile(r"\s*(?:in )?total\b", re.I), re.compile(r"\btotal:?\s*$", re.I)
 
 
 def amount(text):
@@ -188,7 +195,7 @@ def prices(text, spots=()):
         p = dict(value=value, money=sign, per=alike, at=where(m.start()), span=m.span(), start=False, upto=None, text=m[0], odd=strange(text, m, spots), apart=bool(out) and worded(text[out[-1]["span"][1]:m.start()]))
         between = text[out[-1]["span"][1]:m.start()] if out else ""
         if out and out[-1]["per"]:              # "$38K/yr - $45K/yr"
-            between = dict(AFTER)[out[-1]["per"]].sub("", between, count=1)
+            between = SPANS[out[-1]["per"]].sub("", between, count=1)
         if out and TO.fullmatch(between) and out[-1]["money"] == sign and out[-1]["kind"] == "now" and value > out[-1]["value"]:
             out[-1].update(upto=value, per=alike or out[-1]["per"], span=(out[-1]["span"][0], m.end()))
             continue
@@ -196,7 +203,7 @@ def prices(text, spots=()):
         p["kind"] = ("post" if BY_POST.match(back) or FOR_POST.search(near) else "unit" if unit or IS_UNIT.search(near) else "old" if WAS.search(near) else
                      "old" if WAS_BEHIND.match(back) else "aside" if ASIDE.search(near) or BEHIND.match(back) else "each" if SINGLE.match(back) else "now")
         # "$38-45k a year", "$38,000 - 45,000": the sign stands there only once
-        if m["s"] and p["kind"] == "now" and (up := re.match(rf"[^\S\n]?[-–—][^\S\n]?(?P<n>{FIGURE})(?P<k>{BIG})?(?=[^\S\n]*(?:$|\n|/|per\b|an?\b|p\.?a\b))", back)):
+        if m["s"] and p["kind"] == "now" and (up := UPTO.match(back)):
             top = round(amount(up["n"]) * times(up["k"]), 2)
             if up["k"] and not m["k"] and value < 1000:
                 p["value"] = value = value * times(up["k"])
@@ -205,8 +212,8 @@ def prices(text, spots=()):
                 p.update(upto=top, span=(m.start(), taken), per=next((name for name, rule in AFTER if rule.match(text[taken:taken + 40])), ""))
         if p["kind"] == "unit":
             p["text"] = m[0] + (re.sub(r"\s+", " ", unit[0]) if unit else "")
-        p["whole"] = bool(re.match(r"\s*(?:in )?total\b", back, re.I) or re.search(r"\btotal:?\s*$", near, re.I))
-        if p["kind"] == "now" and not p["upto"] and re.search(r"(?:\bup to|\bbis zu|\bjusqu'à|\bhasta)\s*$", near, re.I):
+        p["whole"] = bool(WHOLE[0].match(back) or WHOLE[1].search(near))
+        if p["kind"] == "now" and not p["upto"] and MOST.search(near):
             p["kind"] = "aside"                 # "Up to $70,000 a year": how little it can be is not said
         p["start"] = bool(FROM.search(near)) and p["kind"] == "now"
         out.append(p)
@@ -292,6 +299,7 @@ def rated(text):
     return value, out_of, many(n) if n else None
 
 
+@functools.lru_cache(4096)
 def home(address, base=""):
     """The address without what only says where he came from. An advert's own address has the real one in it."""
     address = urljoin(base, address) if base else address
@@ -305,6 +313,7 @@ def home(address, base=""):
     return p.netloc.casefold().removeprefix("www.") + (asin[0] if asin else path) + ("?" + rest if rest else "")
 
 
+@functools.lru_cache(4096)
 def shape(address):
     """The form of an address: things of one list share it, whatever they are called."""
     host, _, rest = home(address).partition("/")
@@ -435,12 +444,13 @@ def titled(rows):
     """Things without a box of their own: what stands around links of one form, or around whatever comes at the same place before each price."""
     leading = collections.Counter(home(r["value"]) for r in rows if leads(r))
     kinds, anchors = {}, [n for n, r in enumerate(rows) if r["role"] == "Text" and MONEY.search(r["label"])]
-    after = {}
+    after, before = {}, {}
     k = 0
     for n in range(len(rows)):
         while k < len(anchors) and anchors[k] <= n:
             k += 1
         after[n] = anchors[k] if k < len(anchors) else None
+        before[n] = anchors[k - 1] if k and anchors[k - 1] != n else None
     back, last = {}, {}
     for n in range(len(rows) - 1, -1, -1):
         r = rows[n]
@@ -455,7 +465,7 @@ def titled(rows):
             kinds.setdefault(("form", shape(r["value"])), []).append(n)
             if leading[home(r["value"])] > 1:   # its picture leads there too. The dots for its other colours do not
                 kinds.setdefault(("form", shape(r["value"]), "twice"), []).append(n)
-        p = anchors[(anchors.index(a) if a is not None else len(anchors)) - 1] if anchors and a != anchors[0] else None
+        p = before[n]
         if p is not None and 0 < n - p < 5:         # names below their prices: behind the last price stands one more
             kinds.setdefault(("below", kind, round((r["at"][0] - rows[p]["at"][0]) / 4), round((r["at"][1] - rows[p]["at"][1]) / 40)), []).append(n)
         if a is not None and a - n < 30:
@@ -518,9 +528,14 @@ def cut_up(rows, heads):
     return [(rows[a:b], rows[n], None) for a, b, n in zip(edges, edges[1:], heads)]
 
 
-def tried(rows, groups):
+def tried(rows, groups, known=None):
     """How well does this way of cutting it up come out? (points, items)"""
-    each = [(group, *read_card(*group)) for group in groups]
+    each, known = [], {} if known is None else known          # many ways to cut it up have most of the things in common
+    for group in groups:
+        key = id(group[0][0]) if group[0] else 0, len(group[0]), id(group[1]), group[2]
+        if key not in known:
+            known[key] = read_card(*group)
+        each.append((group, *known[key]))
     # what only stands at the same place as the names, before the first or after the last
     while len(each) > 2 and each[0][0][2] is None and any(i.price is not None for _, i, _ in each) and (end := next((n for n in (-1, 0) if each[n][1].price is None and not each[n][1].address), None)) is not None:
         each.pop(end)
@@ -595,7 +610,8 @@ def cards(rows, view=None):
     for part in parts + [now]:
         if len(part) < 4 or ELSE.fullmatch(part[0]["label"]):
             continue
-        tries = [tried(part, groups) for way in (boxed, titled) for groups in way(part)]
+        known = {}
+        tries = [tried(part, groups, known) for way in (boxed, titled) for groups in way(part)]
         points, items = max(tries, key=lambda x: (round(x[0], 3), sum(min(len(i.name), 60) for i in x[1])), default=(0, []))        # the dots for its colours fit as well as its name, and are shorter
         if points < 1.6 or points < .45 * len(items):
             continue
