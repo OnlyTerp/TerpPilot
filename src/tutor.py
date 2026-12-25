@@ -135,7 +135,8 @@ def start(said, raw=""):
     """He wants to say the steps of a new routine one by one. Not when he says in the same breath what it does: the planner can save that at once."""
     if not ("routine" in said or "macro" in said or "mode" in said):
         return None                             # one of them is in every sentence below, and this is asked while he talks
-    said = bare(PROMISE.sub("", bare(said)))
+    said = bare(PROMISE.sub("", bare(re.sub(r"\b(?:uh|um|uhm) ", "", said))))
+    said = re.sub(r"^(?:terra pilot )?(?:(?:can|could|would) you )?(?=let me )", "", said)
     if len(said.split()) > 20 or SHOWS.search(said):
         return None
     m = next((m for rule in BEGIN if (m := rule.fullmatch(said))), None)

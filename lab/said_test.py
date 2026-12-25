@@ -14,7 +14,7 @@ import accounts
 PROGRAM = accounts.program              # the real one, before the stand-in below takes its place
 import soak_test as soak
 from soak_test import app, check, failed, parts, pc
-import agents, agents_test, brain, tongue, silent, dictate, digits, gaming, host, injection_test, listen, pilot, native, obs as studio, pins, privacy, programs, pulse, reflex, rewrite, skills, steps, styles, system, undo, when, words, workers
+import agents, agents_test, brain, course, tongue, silent, dictate, digits, gaming, host, injection_test, listen, pilot, native, obs as studio, pins, privacy, programs, pulse, reflex, rewrite, skills, steps, styles, system, undo, when, words, workers
 from injection_test import button, link
 MAKE = brain.make; box = lambda label, value="": dict(role="Edit", label=label, value=value)
 
@@ -34,6 +34,7 @@ QUOTES = {
     "what it does not do": "Remember my password",
     "half a sentence, as an example": "send the invoice|in Paint|This|these three|there|even when you are closed",
     "a word for a kind of model": "uncensored",
+    "a step inside a routine, see cues_test.py and runs_test.py": "wait 10 seconds|wait until it says Ready|Wait until it says Ready, at most 2 minutes|if it says Offline, press Connect, otherwise open Twitch|ask me before you go on|repeat 3 times: press Refresh|say: we are live|if OBS is open, mute Discord|otherwise|open the chat with {who}|write {topic} is ready",
     "what he says while he dictates, see dictate_test.py": "All caps urgent|quote no way unquote|bullet point eggs|add Katrin to my words|add Y-A-V-U-Z to my words",
     "what counts only while a video is followed, see follow_test.py": "go back a step|which step is this?|let it play",
     "what counts only while a test runs, see quiz_test.py": "Give me a hint|skip it|stop the quiz",
@@ -170,6 +171,13 @@ PAGES = dict(
 def deed(s, kind, said): s.terppilot.past.begin(); s.terppilot.past.add(kind, said, back=lambda: None, do="sys")
 def found(s, *names): s.host.system.found = s.host.system.every = [str(soak.OUT / n) for n in names]; s.host.system.fresh = time.time()
 def routine(s, name, **more): h = s.host.habits; h.state["routines"][name] = dict(dict(steps=["open OBS", "open Discord"]), **more); h.names = {" ".join(words.clean(n)): n for n in h.state["routines"]}
+def shows(s, steps=("open OBS", "start the recording", "open Twitch", "mute Discord")): routine(s, "stream mode", steps=list(steps))
+def ran(s, how="stopped", going=False):
+    """Stream mode, that has got to its third step."""
+    shows(s); h = s.host.habits; run = course.new("stream mode", h.steps("stream mode")); [course.mark(run, n, "done") for n in (0, 1)]
+    h.state["course"] = run; h.running, h.since_run = {"stream mode"} if going else set(), False
+    if not going: course.stop(run, 2, how)
+def taught(s): s.host.habits.lesson.begin("podcast setup"); s.host.habits.lesson.add("open OBS", dict(status="done", say="Done.", steps=[dict(do="open")]))
 def timer(s, what, **k): s.timers.put(s.timers.list + [dict(dict(at=time.time() + 600, what=what), **k)])
 def ringing(s): s.timers.ringing = [dict(at=time.time(), what="tea", rang=time.time())]; s.rang = 0
 def lesson(s): s.host.guide.lesson = Fake(open=True, lending=None, request="", past=["Settings"], n=2, goal="turn on dark mode", step=None, finish=lambda *a: None)
@@ -244,6 +252,10 @@ SCENES = [      # the page, what else is there, and the sentences
     ("social", lambda s: s.host.system.kept["layouts"].update(streaming=[]), "Put up my streaming setup."),
     ("social", lambda s: [routine(s, n) for n in ("stream mode", "movie night")], "stream mode|Movie night.|Add mute Discord to stream mode."),
     ("social", lambda s: [routine(s, "stream mode"), talk("add mute Discord to stream mode", "Okay, stream mode mutes Discord too.")(s)], "Take OBS out of it."),
+    ("social", shows, "What are the steps of stream mode?|In stream mode, move step 4 to the start.|Rename stream mode to show time.|Add mute Slack to stream mode after the OBS step.|Swap step two and three in stream mode.|Copy stream mode as game night.|Stream mode without Discord|stream mode, but skip step two|add wait until it says Ready to stream mode"),
+    ("social", ran, "Where did you stop?|Start over.|Go on from step three.|Go on with stream mode.|forget that run"), ("social", lambda s: ran(s, going=True), "Pause the routine."),
+    ("social", taught, "Ignore that|just note it, don't do it: open Twitch|Forget the routine"),
+    ("social", lambda s: routine(s, "send update", steps=["open the chat with {who}", "write {topic} is ready"]), "send update to Sam about the launch"),
     ("social", lambda s: timer(s, "the pasta"), "How long is left on the timer?|How long is left?"),
     ("social", lambda s: s.timers.set(when.asked("set an alarm for 7 am")), "What alarms do I have?|Cancel my 7 am alarm."),
     ("social", agent, "Stop the laptop one.|Tell the laptop one to leave out anything over two thousand."),
@@ -330,7 +342,7 @@ def before(s, page="social", what=None):
     [vars(a).pop(n, None) for a, n in ((h.inbox, "on"), (h.obs, "there"), (h.listen, "on"), (h.hello, "level"), (h.skills, "there"))]
     s.terppilot.past, h.guide.lesson, h.listen.book, h.listen.reading, h.agents.latest, h.workers.all = undo.Past(), None, None, False, None, []
     h.system.found, h.system.every, h.system.kept, h.draw.made, h.teach.watch, h.teach.draft = [], [], dict(layouts={}, done=[]), [], None, None
-    h.habits.state.update(routines={}, watchers=[], schedules=[]); h.habits.names = {}
+    h.habits.state.update(routines={}, watchers=[], schedules=[], course={}); h.habits.names, h.habits.lately = {}, ("", 0); h.habits.running = set(); h.habits.lesson.end()
     s.notes.save([])
     h.listen.ring.loud = 0
     if s.timers.list: s.timers.put([])

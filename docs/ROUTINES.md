@@ -54,9 +54,9 @@ A routine can have several blanks: with the steps "open the chat with {who}" and
 
 ### A long request, without saving anything
 
-"First open OBS, then start the recording, after that open Twitch and finally mute Discord." With at least three parts it is done step by step, and it stops where one fails, so you can say "try again". Afterwards "remember what I just did as stream mode" keeps it.
+"First open OBS, then start the recording, after that open Twitch and finally mute Discord." With at least three parts it is done step by step, and it stops where one fails, so you can say "try again". Afterwards you can ask it to remember what it just did as a routine, with a name.
 
-Everything from "When one stops midway" to here is understood in English only so far. It was tested in code with a made-up PC, not yet by voice on a real one.
+All of this, from going on with a run to here, is also understood in German, Spanish, French, Italian and Portuguese, but nobody who grew up with those has checked it. It was tested in code with a made-up PC, not yet by voice on a real one.
 
 ## Show it once
 
