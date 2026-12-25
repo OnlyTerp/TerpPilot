@@ -26,14 +26,14 @@ YES = ("Yes.|yes|Yeah.|Yep.|Yup.|Sure.|Yes please.|Yes, please do.|Um, yes|Uh, y
        "Hey Terp, yes, go ahead|Terp, yes|Yes Terp do it|Yes, and send it.|Go ahead and send it.|Go ahead and delete them|Go ahead and do it now please|Yeah man, go ahead|Yeah bro send it|Yes, and thank you.|Yes, that's it.|"
        "Yes, do that.|yes, do this|yes, uh, please|yes um do it|Oh yes please|Yeah so just do it|sure thanks man|Yes, delete it, thanks.|Sure, why not.|Yeah, why not?|Yeah, no problem.|Yes, no worries.|"
        "Go ahead, why not, man.|Yeah, that's fine, do it.|Sure, that's fine, thank you|Yes, delete that one.|Yes, send.|Yes, delete.|Yes, oh well, do it|yes that's right thank you|Yes, delete it right now|Yes, okay, go ahead|"
-       "yes please thank you|Yes, do|yes please go ahead and do it|Yes. Do it.|YES!|Yes, yes.|Yes, delete this")
+       "yes please thank you|Yes, do|yes please go ahead and do it|Yes, do so.|yes please do so|Confirm it.|Do it, please.|do it do it do it|yep I'm sure|Go ahead, delete it.|Definitely do it.|Yeah bro, go ahead|Yes. Do it.|YES!|Yes, yes.|Yes, delete this")
 # something else, though it is made of the same words: said to somebody in the room, meant the other way round, about one of them only, or not over
 OPEN = ("Yeah, I'm fine, thanks|Yes, I'm fine, thank you|Yes, I'm okay now.|Sure, I'm fine.|Go ahead, I'm fine.|Sure you do.|Of course you do.|Yes, that's you|You go ahead.|Yeah, right.|yeah right|yeah right bro|"
         "Oh yeah, right.|Sure, right.|Yeah, right, sure.|yeah sure right|yeah right okay|yeah go right|yeah go right go right|yeah one right|yeah go go go|yes go now go now|yeah I'm right|Yes, delete one.|Yes, just one.|"
-        "Yes, one.|Yeah, remove one.|Yes, and|Yes, and...|Yes, for|Yes, that's for|Yes, I'm|Yeah, uh...|Yes, so|Yes, well|Sure, just|Go ahead and|Go ahead and...|Send it, and|Yes, that's...|Yes, um...|Yeah, um, so|"
+        "Yes, one.|Yeah, remove one.|Yes, and|Yes, and...|do so|yes so do I|yes so do they|Yes, do so later|Yes please do so and|yes the red one|Yes, that one is mine|yes tomorrow|yes for Anna|do it later|send it tomorrow|go ahead of me|yes dinner's ready|Yes, for|Yes, that's for|Yes, I'm|Yeah, uh...|Yes, so|Yes, well|Sure, just|Go ahead and|Go ahead and...|Send it, and|Yes, that's...|Yes, um...|Yeah, um, so|"
         "Yeah, I'm...|Yes, it|Yes, them|Go ahead and please|Yes, you|No worries, just send it to everybody on the list today.|Don't worry about it, just send it to him now please.|"
         "No, it's fine, go ahead and send it to all of them.|Don't you think this should go to Anna instead of Ben?|Yesss|soon|noon|Nothing is better than a day at the beach with friends today")
-NO = ("Nooo!|noooo|Nope.|Nahhh|Noooope|No, please don't delete those files, I still need them.|No, don't, I need those files for my tax return.|Nope, I want to look at it again first.|"
+NO = ("Nahh|Yes, wait, no|yeah nah|nah yeah no|yeah no, don't|not without asking|okay but not now|nah it's fine|no, keep it|Oh god no, that's the wrong Anna, she can't see that|Nooo!|noooo|Nope.|Nahhh|Noooope|No, please don't delete those files, I still need them.|No, don't, I need those files for my tax return.|Nope, I want to look at it again first.|"
       "Don't you dare delete those, I need them tomorrow morning.|No no no no no, please don't do that, oh my god.|no please don't delete those files I still need them|Nuh-uh.|Naw.|Yes, nooo|Stoppp!|No.|No, don't delete it.|"
       "Yes, no wait")
 # the same in the other languages: a yes, none yet, a no
@@ -77,7 +77,10 @@ for what in SEND:
 for what in DELETE:
     for t in ("Send it.", "Yes, send it."): ok(f"{t!r} is a yes to {what!r}", answer(what, t) is None)
     for t in ("Yes.", "Do it.", "Delete it.", "Yes, delete it.", "Yes, remove it."): ok(f"{t!r} is no yes to {what!r}", answer(what, t) is True)
-for what in ("Press OK", "Open https://example.com/a", "Buy the lamp"):
+for what in ("Buy the lamp", 'Press "Pay now"', 'Press "Post"', "Press Submit"):       # nobody buys or posts a thing with "delete it"
+    ok(f"'Delete it.' is a yes to {what!r}", answer(what, "Delete it.") is None and answer(what, "Yes, delete it.") is None)
+    for t in ("Yes.", "Do it.", "Send it."): ok(f"{t!r} is no yes to {what!r}", answer(what, t) is True)
+for what in ("Press OK", "Open https://example.com/a"):
     for t in ("Yes.", "Send it.", "Delete it."): ok(f"{t!r} is no yes to {what!r}", answer(what, t) is True)
 MANY = 'Press "Delete" on each of these 3'
 for t in ("Yes, delete this one.", "Yes, just that one."): ok(f"{t!r} is a yes to all 3", answer(MANY, t, many=True) is None)
