@@ -96,6 +96,10 @@ def on_the_page():
     check("one that took too long as well", webstate.again(tab("late", "home"), "https://kettle.example/"))
     for name in ("gone", "unsafe", "off", "line", "home", "bye"): p = tab(name); check(f"never: {name}", not webstate.again(p, "https://kettle.example/") and p.did == [], p.did)
     for url in ("https://kettle.example/logout", "https://kettle.example/orders/7/cancel?confirm=1"): p = tab("bad"); check(f"never an address that does something: {url}", not webstate.again(p, url) and p.did == [], p.did)
+    for url in ("https://hook.example/h?msg=hello", "https://text.example/go?to=555&text=hi", "https://x.example/vote?poll=3&choice=2", "https://x.example/verify/ab12", "https://pay.example/checkout/complete", "https://x.example/login?token=ab12"): p = tab("bad"); check(f"nor one that may have sent something: {url}", not webstate.again(p, url) and p.did == [], p.did)
+    p = tab("bad", "home"); p.url = "https://kettle.example/checkout/complete?order=7"; check("nor when it led on to such an address", not webstate.again(p, "https://kettle.example/old") and p.did == [], p.did)
+    p = tab("bad", "home"); check("a search is loaded once more", webstate.again(p, "https://kettle.example/search?q=red+kettle&page=2") and p.did == ["reload"], p.did)
+    p = tab("bad", "home"); p.steady = lambda *a: p.show("home"); check("not the page that he went on to meanwhile", not webstate.again(p, "https://kettle.example/old") and p.did == [], p.did)
     p = tab("bad"); p.quit = lambda: True; check("not after stop", not webstate.again(p, "https://kettle.example/") and p.did == [])
     before = tab("gone"); before.snapshot = True; check("an error he already had in front of him is no news", webstate.wrong(tab("gone"), before) == "" and webstate.wrong(tab("gone"), tab("home")) != "" and webstate.wrong(tab("gone")) != "" and webstate.wrong(tab("bye")) == "")
 
@@ -136,7 +140,15 @@ def planner():
     r, b = run("Open the old kettle page on kettle.example", "home", "gone", [dict(do="click", id=2), done("moved")]); check("a press that led to an error, with a check that holds", r["status"] == "fail" and "does not exist" in r["say"], r)
     r, b = run("Send my kettle review", "home", "bad", [dict(do="click", id=2), done("nginx")]); check("a site that broke after a press: nobody knows whether it was sent", r["status"] == "fail" and "cannot tell whether it went through" in r["say"] and "Try again" not in r["say"] and b.saw and "reload" not in str(r["steps"]), r)
     r, b = run("Show me the 404 page of kettle.example", "home", "gone", [go], [done("Page not found")]); check("unless it is the error that he wants", r["status"] == "done", r)
+    r, b = run("Delete my kettle review", "home", "gone", [dict(do="click", id=3), done("moved")], [done("moved")]); check("what he had deleted is gone, and that is what he wanted", r["status"] == "done", r)
     r, b = run("Sign me out of kettle.example", "home", "bye", [dict(do="click", id=2), done("signed out")]); check("signed out is what he wanted", r["status"] == "done", r)
+
+
+    def astray(goal, step, role="Button", name="", start="home"):
+        first = tab(start); return pilot.TerpPilot.astray(Fake(steps=[dict(step, name=name)], window=tab("gone"), goal=goal, touched={name: role}), {1: first})
+    check("a press that led to a page that is missing", astray("open the old kettle", dict(do="click", id=2), "Hyperlink", "Old kettle") and astray("send it", dict(do="key", keys="enter")))
+    check("the tab behind the one he closed, or another tab, is no news", not astray("put that tab away", dict(do="key", keys="ctrl+w")) and not astray("the next tab please", dict(do="key", keys="ctrl+tab")) and not astray("the other one", dict(do="click", id=90), "TabItem", "Old kettle"))
+    check("what he had deleted is gone", not astray("Get rid of my review", dict(do="click", id=3), "Button", "Delete") and not astray("delete my review", dict(do="click", id=3), "Button", "Yes") and not astray("lösch das", dict(do="click", id=3), "Button", "Löschen"))
 
 
 def in_chrome():

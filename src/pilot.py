@@ -193,6 +193,7 @@ GUARDS = re.compile(r"firewall|\b(?:virus|threat|tamper|real-?time|cloud-deliver
 MOVES = {"window", "open", "answer", "think", "tab", "go"}
 GOING = {"window", "open", "tab", "go"}
 # He wants a window closed and nothing else. With anything more in it, or something else to close, that this window is gone proves only half of it
+TABS = re.compile(r"ctrl\+(?:w|f4|(?:shift\+)?tab|(?:shift\+)?t|page ?(?:up|down)|pg(?:up|dn)|\d)")       # keys that bring another tab to the front
 CLOSES = re.compile(r"\W*(?:(?:okay|ok|hey|so|now|please|can you|could you|would you|just)\b\W*)*(?:close|quit|exit|shut)\b(?!.*(?:\b(?:and|then|after|before|once|when|tabs?|panel|sidebar|menu|pop-?up|banner|all|both|every\w*|other|others|windows)\b|[,;]))", re.I)
 WITHOUT = re.compile(r"\b(?:without|ohne|sin|sem|sans|senza|not|don.?t)\b", re.I)
 # He only wants to be somewhere, and nothing more. Otherwise bringing up a window is a step on the way, whatever the brain says with it
@@ -2732,6 +2733,11 @@ class TerpPilot:
         last, page = self.steps[-1]["do"] if self.steps else "", self.window
         if last not in ("go", "click", "key") or not hasattr(page, "tap") or webstate.ABOUT.search(self.goal or ""):
             return ""
+        keys, touched = str(self.steps[-1].get("keys") or "").casefold(), getattr(self, "touched", {})
+        if last == "key" and TABS.fullmatch(keys) or last == "click" and list(touched.values())[-1:] == ["TabItem"]:
+            return ""                           # another tab came to the front, and what it shows is older than his request
+        if last != "go" and "delete" in map(effects.effect, [self.goal, *map(str, touched)]) and (it := webstate.of(page)) and it.kind == "gone":
+            return ""                           # what was just deleted is gone
         return webstate.wrong(page, None if last == "go" else first.get(page.at["window_id"]), last != "go")
 
     def there(self, goal):
