@@ -122,7 +122,7 @@ ODD = re.compile(r"[+#@$%&/\\*=<>]")                # "C++" and "$SOL" do not su
 HOMEPAGE = re.compile(r"(?:(?:go|take me|bring me|get me)(?: back)?(?: over)? to |open |show me )?(?:the |my )?(?:(?:home ?page|home|main page|front page) (?:of|on|for) (?:the )?([a-z ]+)|([a-z ]+?)(?:'s)? (?:home ?page|main page|front page))")
 VERBS = re.compile(rf"^{VERB}\b")
 DANGLING = {"should", "could", "would", "can", "will", "if", "and", "but", "or", "because", "when", "while", "we", "i", "you", "they", "he", "she", "was", "is", "are", "be", "not", "don't", "never", "think", "want", "maybe", "about", "than", "then", "so"}
-CORRECTS = re.compile(r"^(?:(?:oh|uh|um|no|wait|okay|ok) )*(?:no|wait|actually|i mean|i meant|sorry|never ?mind|not that|instead|rather|don't)\b")
+CORRECTS = re.compile(r"^(?:(?:oh|uh|um|uhm|er|ah|hm+|well|so|and|or|yeah|no|wait|okay|ok) )*(?:no|nah|nope|wait|actually|i mean|i meant|sorry|never ?mind|not that|instead|rather|don't|oops|whoops|hold on|hang on|my (?:bad|mistake)|on second thoughts?|(?:scratch|cancel|undo|forget|drop) (?:that|it)|make (?:that|it (?=\d|(?:" + "|".join([*NUMBERS, *TENS]) + r")\b)))\b|^.*\binstead(?: (?:please|thanks|thank you))*$")
 UNFINISHED = {"the", "a", "an", "my", "to", "on", "of", "in", "for", "at", "with", "this", "that", "new", "um", "uh", "like"}     # more is coming
 JOINED = re.compile(r"\b(?:and|then|but)\b")
 LISTED = re.compile(r"(?:(?:chat|dms?|conversation|messages) with )(.+)|(?!(?:new|group|voice|video|live|private|direct|next|last|first|other|same|this|that) \w+$)(.+) (?:channel|chat|dms?|conversation|playlist)")
@@ -387,6 +387,10 @@ HIS_WORDS = re.compile(r"(?i)[\"\u201c]|\b(?:search|google|look up|find|type|wri
 BROKEN = re.compile(rf"(?i)(?<![\w-])([a-z])-(?:\1-)*(?=(?:{VERB[3:-1]}|mute|unmute|skip|next|stop|resume|volume|set|start|youtube|gmail|google|spotify|discord|twitter|reddit)\b)(?=\1)|(?<![\w-])([a-z])-(?:\2-)+(?=\2)")
 
 
+# "P, p, pause it", "I'm b... b... back": taken for sentences, the last one of them would be all he said. A letter by itself counts only when it comes twice, so "press p, pause it" stays
+SOUNDS = re.compile(r"(?i)(?<![\w'-])([b-hj-z])(?:\.{2,}|\u2026|[,\u2013-])\s+(?:\1(?:\.{2,}|\u2026|[,\u2013-])\s+)+(?=\1[a-z]{2})")
+
+
 def once(text):
     """What came out twice, said once: "open y-youtube", "p-p-pause", "volume to to thirty", "set a set a timer". Not in what is to be written, found or played: "t-test", "The The"."""
     if tongue.code != "en" or HIS_WORDS.search(text):
@@ -557,13 +561,26 @@ def half(text):
     return end in ("this", "that", "dis", "dat", "zis", "zat") or end not in NAMED and any(x.startswith(end) for x in NAMED)
 
 
-THEN = re.compile(r"[\s,.;]*\b(?:and then|and|then)\b,?\s+(?=(?:(?:can|could) you |please |also |just |go ahead and |maybe )*"
+THEN_ON = r"\b(?:and then|and|then)\b,?\s+(?:(?:after that|afterwards|finally|quickly|if you (?:can|could))\b,?\s+)*"
+SOFTLY = r"(?:(?:(?:can|could|would|will) you|i (?:want|need) you to|please|also|just|now|let's|go ahead and|maybe|uh|um|uhm|er)\b,?\s+)*"
+THEN = re.compile(rf"[\s,.;]*{THEN_ON}(?={SOFTLY}"
                   r"(tell|open|go|click|play|search|scroll|refresh|reload|pause|read|write|close|show|find|type|press|turn|what|give|like|check|look|summarize|explain|mute|skip|(?:pick|choose|select)(?= (?:a|an|the|one|any|some|something|whatever|me|out)\b)|"
                   r"(?:hit|press) (?:play|pause|enter)\b|unmute|unpause|resume|rewind|fast forward|drag|move|switch|let me know|see|describe|full ?screen|maximize|minimize|put|make|set|start|post|send|reply|delete|buy|follow)\b)", re.I)
 # A note runs to the end of what he says, and "call mom and tell Sam about Friday" can be one thing for a list. Neither is taken apart into requests.
 WHOLE = re.compile(r"^\W*(?:(?:hey|ok|okay|terp ?pilot|terp|can you|could you|please|also|and|now|so|um|uh|just)\W+)*(?:(?:(?:take|make|leave)(?: me)? (?:a|another)(?: quick| new)? note\b(?!(?: down)?(?: that)? (?:my|our|i|we)\b)|jot (?:this |that )?down\b|write (?:this|that) down\b|note to (?:self|myself)\b)\W*\w|"
                    r"(?:add|put(?! on\b))\b(?:(?!\b(?:check)?lists?\b).)*(?<!\bgo )(?<!\bswitch )(?<!\bgo back )(?<!\bswitch back )(?<!\bgo over )(?<!\bswitch over )(?<!\bjump )(?<!\breturn )(?<!\bscroll )\b(?:to|on) (?:my|our|the)(?: [\w'-]+){0,3} (?:check)?list\W*$)", re.I | re.S)
-AFTER_SEARCH = {"tell", "open", "click", "play", "read", "scroll", "what", "summarize", "explain", "give", "pick", "choose", "select"}
+# What stands behind a search is mostly searched for as well. What is not: these, a "then", and what is to be done with "it", "the first one", "me". A comma alone needs such a word, too.
+AFTER_SEARCH = r"(?:tell|open(?! (?:late|now|all|on|till|until|\d+)\b)|click|play|read|scroll|what(?! (?:they|you|he|she|we|i|it|to|people)\b)|summarize|explain|give|(?:pick|choose|select)(?= (?:a|an|the|one|any|some|something|whatever|me|out)\b))\b"
+ITS_OWN = (r"(?:(?:open|click|play|read|tell|give|pick|choose|select|close|pause|mute|unmute|show|find|check|send|press|type|save|print|copy|download|email|refresh|reload|skip)(?: on)? (?:it|that|this|these|those|them|the|me|us|one|my)\b|"
+           r"what(?:'s| is| are) the\b|summari[sz]e (?:it|that|this|them|the)\b|go (?:to|back)\b|switch (?:to|back)\b|look (?:at|up|for)\b|scroll (?:up|down|to)\b|turn (?:it|the (?:volume|sound|music)|up|down)\b|(?:add|put) (?:it|that|them) (?:to|on|in|into)\b|let me know\b)")
+AFTER_HUNT = re.compile(rf"[\s,.;]*(?:{THEN_ON}(?={SOFTLY}(?:{AFTER_SEARCH}|{ITS_OWN}|search (?:for|up|on)\b|google\b))|\b(?:and )?then\b,?\s+(?={SOFTLY}(?:close|pause|play|open|mute|go|start|stop|make|set|put)\b)|,\s+(?={SOFTLY}{ITS_OWN}))", re.I)
+# "Show and tell", "point and click": a name, not two requests. "Stop and go back" is none.
+PAIR = re.compile(r"\b(?:show and tell|wait and see|plug and play|point and click|press and play|stop and (?:go|start|look|read|think)|start and stop|open and close|give and take|look and see|kiss and make up|pick and (?:choose|select)|"
+                  r"set and start|cut and make)\b(?! (?:it|that|this|them|the|me|my|a|an|to|back)\b)", re.I)
+BUTTON = re.compile(r"(?:click|press|tap|hit|push)\b")      # "click Save and close" is one button, "click save and close the window" is two things
+ONE_BUTTON = re.compile(r"\s*and (?:open|go|read|write|close|show|find|type|give|like|check|look|see|start|post|send|reply|delete|buy|follow)(?=\W*(?:please\W*)?(?:$|\b(?:and|then)\b))", re.I)
+HOW_TO = re.compile(r"\b(?:how|ways?|tips|steps|when|where|what|best time) (?:to|do|does|can|should)\b")
+LEAD_IN = {"go", "come", "do me a favor", "do me a favour", "do me a solid"}       # "go and open Spotify" asks for one thing
 
 
 LENS = re.compile(r"(?i)\b(?:camera|webcam|cam|my video)\b")
@@ -572,20 +589,41 @@ TITLES = re.compile(r"\b(?:show and tell|kiss and tell|plug and play|come and pl
 
 HELD = "thewordsinquotes"
 QUOTED = re.compile(r'"[^"]*"|\u201c[^\u201d]*\u201d')
+LITERAL = re.compile(QUOTED.pattern + r"|(?<!\w)(?:'(?=\w)(?:[^'\n]|(?<=\w)'(?=\w)){1,300}'(?!\w)|\u2018(?:[^\u2019\n]|(?<=\w)\u2019(?=\w)){1,300}\u2019(?!\w))")      # single ones as well, but not "don't"
+# Said without a pause it would be chatter to has_order(), and what comes behind it would be all that is done
+ALSO_ASKS = re.compile(r"(?:email|e mail|call(?! (?:it|me|that|this)\b)|phone|print|download|buy|order|book|subscribe|install|cancel|share|invite|schedule|block|forward|attach|upload|bookmark|unfollow|like (?:this|that|the)|follow (?:him|her|them|this|that|the)|save (?!us\b|yourself\b)) ?(?!(?:is|was|are|were|has|had|came|went|from|says|said|will|just|didn't|isn't|got)\b)\w")
+
+
+def sentences(text):
+    """One after the other. What stands in quotes is not taken apart: 'Type "Close the door. Open the window."' is one."""
+    text, out, at = text.strip(), [], 0
+    quoted = [m.span() for m in LITERAL.finditer(text)]
+    for m in re.finditer(r"(?<=[.!?\u2026])\s+", text):
+        if not any(a < m.start() < b for a, b in quoted):
+            out.append(text[at:m.start()])
+            at = m.end()
+    return [p for p in out + [text[at:]] if words.clean(p)]
 
 
 def parts(text):
     """"Open Hacker News and tell me the top story" is two requests, "search for salt and pepper" is one."""
     if WHOLE.match(text):
         return [text]
-    said = [p for p in re.split(r"(?<=[.!?\u2026])\s+", text.strip()) if words.clean(p)]
-    if len(said) > 1 and all(words.has_order(p) or shaped(p) for p in said) and not any(CORRECTS.match(" ".join(words.clean(p))) for p in said[1:]):
+    said = sentences(text)
+    if len(said) > 1 and all(words.has_order(p) or shaped(p) or ALSO_ASKS.match(plain(p)) for p in said) and not any(CORRECTS.match(" ".join(words.clean(p))) for p in said[1:]):
         return [p for s in said for p in parts(s)]          # "Open Discord. Click general." is two as well
-    out, at, hunting, quoted = [], 0, bool(HUNT.match(plain(text))), [m.span() for rule in (QUOTED, TITLES) for m in rule.finditer(text)]
-    for m in THEN.finditer(text):
-        if m.start() > at and not any(a < m.start() < b for a, b in quoted) and not (hunting and not out and m[1].casefold() not in AFTER_SEARCH):
+    out, at, pos, hunting, whole = [], 0, 0, bool(HUNT.match(plain(text))), [m.span() for rule in (LITERAL, TITLES, PAIR) for m in rule.finditer(text)]
+    while m := (AFTER_HUNT if hunting else THEN).search(text, pos):
+        pos = m.end()
+        one = plain(text[at:m.start()])
+        if m.start() <= at or any(a < m.start() < b for a, b in whole) or not plain(text[at:m.end()]) or (hunting or BUTTON.match(one)) and ONE_BUTTON.match(text, m.start()):
+            continue                            # nor is "go ahead and" a request of its own
+        if hunting and HOW_TO.search(one) and "then" not in m[0].casefold() and "," not in m[0] and not re.match(SOFTLY + AFTER_SEARCH, text[pos:], re.I):
+            continue                            # "search for how to park and close the car": he asks how that is done
+        if one not in LEAD_IN:
             out.append(text[at:m.start()])
-            at, hunting = m.end(), bool(HUNT.match(plain(text[m.end():])))
+        at = pos
+        hunting = bool(HUNT.match(plain(text[at:])))
     if out:                                     # he takes something back behind it, or it is all for later: none of it is done before somebody has understood the whole
         rest = QUOTED.sub(" ", text if HUNT.match(plain(out[0])) else text[len(out[0]):])
         if TAKEN.search(rest) or ALL_LATER.search(QUOTED.sub(" ", text[at:])):
@@ -608,9 +646,11 @@ def gist(text):
     The brain still gets every word, because for it "My mom turns 60 tomorrow" may matter."""
     if WHOLE.match(text):
         return text
+    if not HIS_WORDS.search(text):
+        text = SOUNDS.sub("", text)
     text = re.sub(r"\s+([.,!?])\s*(?=\w)", r"\1 ", text)          # the voice service writes "right, cool .Um, go back"
     text = re.sub(r"^.*\b[\w']+(?:-|\u2014|\u2013)(?=[\s,.]+(?:(?:uh|um|no|just|can you|like)[\s,]+)*(?:open|go|click|play|search|scroll|pause|close|show)\b)[\s,.]*", "", text, flags=re.I)      # "go to the general chan- uh, just click Robin"
-    said = [p for p in re.split(r"(?<=[.!?\u2026])\s+", text.strip()) if words.clean(p)]
+    said = sentences(text)
     said = [p for i, p in enumerate(said) if not i or words.clean(p) != words.clean(said[i - 1]) or not re.match(r"close\b", plain(p))]          # heard twice, or said twice because nothing seemed to happen: that closes one tab, not two
     while len(said) > 1:
         first, rest = said[0], " ".join(said[1:])
@@ -620,9 +660,11 @@ def gist(text):
         if NOT_NOW.fullmatch(" ".join(words.clean(first))) and not words.has_order(first):
             break
         broken = bool(core) and core[-1] in UNFINISHED and bool(VERBS.match(" ".join(core))) and not HUNT.match(" ".join(core))
-        chatter = (not words.has_order(first) and not shaped(first) and "?" not in first and not (core and core[-1] in DANGLING | UNFINISHED - {"this", "that", "new", "like"})
+        chatter = (not words.has_order(first) and not shaped(first) and not ALSO_ASKS.match(" ".join(core)) and "?" not in first and not (core and core[-1] in DANGLING | UNFINISHED - {"this", "that", "new", "like"})
                    or bool(re.match(r"oh my\b", " ".join(words.clean(first)))) and len(core) < 3)
-        if not (broken or chatter or len(core) > 2 and len(words.clean(rest)) > len(core) and not words.heard_better(rest, first)):
+        anew = plain(said[1]) if len(core) == 2 and core[0] in ("open", "close", "play", "search") and not {"again", "another", "too", "also", "well"} & set(words.clean(said[1])) else ""
+        again = bool(core) and core[0] in words.clean(said[1]) and not re.match(r"(?:and )?(?:then|also|after that)\b", " ".join(words.clean(said[1])))        # "turn it up. Then turn it up some more" is twice, and "mute" is not in "unmute"
+        if not (broken or chatter or anew.startswith(" ".join(core) + " ") or again and len(core) > 2 and len(words.clean(rest)) > len(core) and not words.heard_better(rest, first)):
             break
         said = said[1:]
     return " ".join(said)

@@ -71,6 +71,19 @@ REQUESTS = {"Open Hacker News and tell me the top story.": 2, "Open Discord. Cli
             "Two things. One, go mute the radio. And then open my notes.": 2,
             "Search rainy piano in the search bar and select a song": 2, "Good. Can you search? Rainy piano in the search bar and then choose one.": 2, "search for pick and roll": 1, "search for the, um, search for rainy piano": 1,
             'Search for "compare and select the best plan"': 1, "Search for \u201ccompare and open the best plan\u201d and play the first one": 2}
+# where one request ends and the next begins, to the word: what is cut wrongly is searched for, pressed or left out
+SPLITS = {"Search for running shoes and then close the other tab": ["Search for running shoes", "close the other tab"], "Search for shoes on Amazon and show me the cheapest one": ["Search for shoes on Amazon", "show me the cheapest one"],
+          "Search YouTube for cat videos, click the second one.": ["Search YouTube for cat videos", "click the second one."], "Search for Adele and turn it up": ["Search for Adele", "turn it up"],
+          "Open YouTube and uh, search for lofi": ["Open YouTube", "uh, search for lofi"], "Open Discord, and after that mute it": ["Open Discord", "mute it"], "Can you go ahead and mute it": ["Can you go ahead and mute it"], "do me a favor and open Discord": ["open Discord"],
+          "Go to YouTube and search for stop and start driving": ["Go to YouTube", "search for stop and start driving"], "Search for point and click": ["Search for point and click"], "Search for plug and play webcams": ["Search for plug and play webcams"],
+          "Search for cats and what they eat": ["Search for cats and what they eat"], "Search for books to buy and read": ["Search for books to buy and read"], "Search for tips to grow and make it last": ["Search for tips to grow and make it last"],
+          "Search for how to reset Windows and delete the cache": ["Search for how to reset Windows and delete the cache"], "Search for how to park and close the garage": ["Search for how to park and close the garage"], "Search for videos and delete the history": ["Search for videos and delete the history"],
+          "Search for eat, pray, love": ["Search for eat, pray, love"], "Search for the, um, search for rainy piano": ["Search for the, um, search for rainy piano"],
+          "Click Save and Close": ["Click Save and Close"], "Click save and close the window": ["Click save", "close the window"], "Play Show and Tell": ["Play Show and Tell"], "Text mom I'm late and bring milk": ["Text mom I'm late and bring milk"],
+          'Write "Stop. Open the door."': ['Write "Stop. Open the door."'], "Type 'open and close' and press enter": ["Type 'open and close'", "press enter"],
+          "Print this page. Close the tab.": ["Print this page.", "Close the tab."], "Email Sam I'm late. Open YouTube.": ["Email Sam I'm late.", "Open YouTube."], "Order is late. Open the tracker": ["Open the tracker"],
+          "Turn it up. Then turn it up some more.": ["Turn it up.", "Then turn it up some more."], "Mute the video. Unmute the video in the other tab.": ["Mute the video.", "Unmute the video in the other tab."], "Close this. Close this tab.": ["Close this tab."]}
+LEFT = {"open the invoice and print it": "print it", "open Paint and, um, draw me a mouse": "draw me a mouse", "open the post and like it": "like it", "open Spotify and after that play jazz": "play jazz", "open Mix and Match": "", "open the file and print queue": "", "open the thing, like the big folder": ""}
 GOODBYE = ["hang up", "okay goodbye", "thanks, that's all, bye"]
 NO_GOODBYE = ["turn it off", "say goodbye to Sam for me", "shut down the PC", "thank you", "that's it"]
 
@@ -91,6 +104,7 @@ bad += [(t, f"waits {words.settles(t)} s instead of {s}") for t, s in WAITS.item
 bad += [(t, r and r.value, "should be a timer for", w) for t, w in TIMERS.items() for r in [reflex.find(t, Page(), desktop=Desktop())] if not r or r.kind != "timer" or (r.value["seconds"], r.value.get("for")) != w]
 bad += [(t, "should not be a plain timer") for t in NO_TIMER for r in [reflex.find(t, Page(), desktop=Desktop())] if r and r.kind == "timer"]
 bad += [(t, reflex.parts(reflex.gist(t)), "should be", w, "requests") for t, w in REQUESTS.items() if len(reflex.parts(reflex.gist(t))) != w]
+bad += [(t, reflex.parts(reflex.gist(t)), "should be", w) for t, w in SPLITS.items() if reflex.parts(reflex.gist(t)) != w] + [(t, words.more_to_do(t), "should be what is left:", w) for t, w in LEFT.items() if words.more_to_do(t) != w]
 bad += [(t, "should end the call") for t in GOODBYE if not words.is_goodbye(t)] + [(t, "should not end the call") for t in NO_GOODBYE if words.is_goodbye(t)]
 ENDED = [("No wait. Make that for", "Set the monitor arm to 3.", "No wait. Make that four"), ("Make it to.", "volume to thirty", "Make it two"), ("Change it to for", "I need five lamps", "Change it to four"), ("Make that for", "Write a card", "Make that for"),
          ("Make that for Priya", "Set the monitor arm to 3.", "Make that for Priya"), ("What is that for", "Set it to 3", "What is that for"), ("Set the monitor arm to 3.", "", "Set the monitor arm to 3.")]
@@ -144,5 +158,5 @@ ONE_REQUEST = {("click twenty-five", "Click 25."): True, ("send 1,000 dollars", 
 bad += [(t, words.same_request(*t), "should be", w) for t, w in ONE_REQUEST.items() if words.same_request(*t) != w]
 for b in bad:
     print("WRONG", *b)
-n = sum(map(len, (AT_ONCE, FOR_THE_BRAIN, UNFINISHED, TIMERS, NO_TIMER, REQUESTS, GOODBYE, NO_GOODBYE, WAITS, ENDED, MEANT_AS_ORDER, ONLY_TALK, *(some for both in KINDS.values() for some in both), ONLY_COMPLAINS, STILL_ASKS, REMARKS, NO_REMARKS, ALIKE, HOW_LOUD, HOW_FAR, HOW_LONG, ONE_REQUEST)))
+n = sum(map(len, (AT_ONCE, FOR_THE_BRAIN, UNFINISHED, TIMERS, NO_TIMER, REQUESTS, GOODBYE, NO_GOODBYE, WAITS, ENDED, MEANT_AS_ORDER, ONLY_TALK, *(some for both in KINDS.values() for some in both), ONLY_COMPLAINS, STILL_ASKS, REMARKS, NO_REMARKS, ALIKE, HOW_LOUD, HOW_FAR, HOW_LONG, ONE_REQUEST, SPLITS, LEFT)))
 print(f"{n - len(bad)}/{n}"); sys.exit(bool(bad))
