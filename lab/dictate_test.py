@@ -93,6 +93,18 @@ WRITTEN = {        # as the listener writes it down -> as it should stand in the
     "Take version 2.1.3, no, 2.1.4.": "Take version 2.1.3, no, 2.1.4.", "Add 1/2 cup, no, 1 cup.": "Add 1/2 cup, no, 1 cup.", "On 5/9, no, make that 10.": "On 5/10.", "Come on 12/9, no, 10.": "Come on 12/10.", "Until 5/12, no, 9.": "Until 5/9.",
     "On 5/12/2026, no, 2027.": "On 5/12/2027.", "Open from 9 to 5, no, 6.": "Open from 9 to 6.", "Read pages 10, no, 10-20.": "Read pages 10-20.", "On May 3 5 pm, no, 6 pm.": "On May 3 6 pm.",
 }
+TALKED_ABOUT = {   # a mark that is only talked about, and a correction that is none, stay as he said them (nothing on the right)
+    "Add another comma.": "", "There should be no comma here.": "", "The list is comma-separated.": "", "Is the file tab or comma delimited?": "", "Comma splices are bad.": "", "Is that a full stop or comma?": "", "Type question mark to see the help.": "", "It needs another question mark.": "",
+    "He was tested for colon, breast and lung cancer.": "", "The open paren and the close paren must match.": "", "Press open paren and close paren.": "", "You forgot an open paren and a close paren.": "", "The big one, open parens, red, close parens, is his.": "The big one (red), is his.",
+    "Can I have another question mark": "Can I have another?", "How are you? Question mark.": "How are you?", "See you soon! Exclamation mark.": "See you soon!", "He came, semi-colon, she left.": "He came; she left.", "Shopping list colon new line milk new line eggs": "Shopping list:\nmilk\neggs",
+    "He is 5'11, no, 6'1.": "", "In 2025, well, 3 of us left.": "", "I invited 10, actually 3 of my friends came.": "", "There are ten houses, no one lives there.": "", "Yes on Monday, no on Tuesday.": "",
+    "We need 5, no, 6 of those.": "We need 6 of those.", "Buy 5, no, 6 of the red ones.": "Buy 6 of the red ones.", "Meet Dr. Brown, no, make that Dr. Green.": "Meet Dr. Green.", "It's Tuesday \u2014 no, Wednesday.": "It's Wednesday.",
+    "We need 5 dogs, uh, no, 6 dogs.": "We need 6 dogs.", "See you Monday, um, no, Tuesday.": "See you Tuesday.", "See you Monday, uh, wait, no, Tuesday.": "See you Tuesday.", "There were 5 dogs, uh, no cats.": "There were 5 dogs no cats.",
+}
+OWN_WITH_MARKS = ("Yavuz\nMV7+\nC++\nGPT-4o\nTerp & Co.\nAtlassian\n9/11\nacme = Acme Inc.\nat home = @home", {        # his word list, and the same: heard -> written
+    "I use the MV7+.": "", "I use mv7 daily.": "I use MV7+ daily.", "We write C++ here.": "", "Vitamin C is good.": "", "I met Terp & Co. today.": "", "I work for acme.": "I work for Acme Inc.", "Acme Inc. called.": "", "I was at home.": "I was @home.",
+    "He uses GPT-4o a lot.": "", "I met Yvuz a day ago.": "I met Yavuz a day ago.", "I work at Atlassian.": "", "Call 911 now.": "", "It was 9/11.": "",
+})
 PROSE = """Thanks for the call yesterday. I went over the numbers again and I think we should wait until the end of the month before we sign anything. The planner said the carton boxes are too small, so somebody has to
 measure them, no matter how long it takes. My sister is coming on Sunday and we will make it a long weekend. If you want, I can change it to two rooms. That's all right for me, either way. No worries if not, I mean, we have time.
 The new line at the airport was very long. We were told to make that turn at the bridge, and in quotes from the paper they said the same. The period after the war was hard. She is not only right, but also kind."""
@@ -101,6 +113,9 @@ The new line at the airport was very long. We were told to make that turn at the
 def rules():
     for heard, want in WRITTEN.items():
         check(heard, written(heard), want); check("the same when read again: " + want, written(want), want)
+    for name, said, own in ("only talked about", TALKED_ABOUT, ()), ("his words with marks in them", OWN_WITH_MARKS[1], dictate.word_list(OWN_WITH_MARKS[0])):
+        for heard, want in said.items():
+            check(f"{name}: {heard}", written(heard, own), want or heard); check(f"{name}, read again: {want or heard}", written(want or heard, own), want or heard)
     flat = " ".join(PROSE.split()); check("plain talk stays exactly as it was", written(flat), flat)
     own = dictate.word_list("Yavuz\nExcalidraw\nKubernetes\nMV7+\ncloud code = Claude Code\n\n"); common = set(PROSE.split()) | {"yours", "yes", "cloud", "extra", "drawer"}
     plain = lambda w: w in common
