@@ -476,8 +476,19 @@ For a question about the text use page."""
         """All the cells share one box. So for that one it also has to be the right one of them: he can have clicked on another."""
         return at is not on.get("cells") or not on.get("at") or says(on["name"]).split(":")[0] == named(on["at"])
 
+    @staticmethod
+    def astray(on, at):
+        """What is in the cell that he clicked on meanwhile, so soon after it that he cannot have written it: letters that were on their way already."""
+        if on.get("stray") is None:
+            time.sleep(.05)
+            on["stray"] = str(at.GetCurrentPropertyValue(page.VALUE) or "").strip()
+        return on["stray"]
+
     def at_it(self, on, at):
         """Is the cursor where it has to be?"""
+        on["stray"] = None
+        if at is on.get("cells") and not self.that_cell(on, at):
+            self.astray(on, at)
         if not undo.until(lambda: at.CurrentHasKeyboardFocus and self.that_cell(on, at), .3, .003):
             on["half"] = on.get("half") or at is on.get("cells")    # then he stays there, and is not taken back to where he was before
             raise Trouble("the cursor went somewhere else meanwhile, so it ends there")
@@ -498,19 +509,18 @@ For a question about the text use page."""
             on["echo"] = False                  # this box does not say what is typed into it
         if text[1:]:
             window.chars(text[1:], True, there)
-        if on.get("echo", True) and at is on.get("cells") and not undo.until(lambda: flat(text) in flat(shown()), .3, .003):        # the browser says it late when he clicks on another cell: that one has the rest of it then
-            there()
+        if on.get("echo", True) and at is on.get("cells") and not undo.until(lambda: flat(text) in flat(shown()) or not self.that_cell(on, at), .3, .003) or not self.that_cell(on, at):
+            there()                             # the browser says it late when he clicks on another cell: that one has the rest of it then
 
     def drop(self, window, on, text):
         """Give up what is being typed into a cell, so that it has in it again what it had before. No: the cursor is somewhere else by now, and escape would go there. But if he clicked on another cell,
-        letters that were on their way already went into that one. If it has some of this text in it now and nothing else, then they are taken back there."""
+        letters that were on their way already went into that one. If it has the end of this text in it now and nothing else, then they are taken back there. Anything else in it is his."""
         at = on["cells"]
         try:
             self.stay(window, on)
             if at.CurrentHasKeyboardFocus and not self.that_cell(on, at):
-                time.sleep(.05)                 # the last of them
-                strange = str(at.GetCurrentPropertyValue(page.VALUE) or "").strip()
-                if strange and strange in text and at.CurrentHasKeyboardFocus:
+                strange = self.astray(on, at)
+                if strange and text.strip().endswith(strange) and str(at.GetCurrentPropertyValue(page.VALUE) or "").strip() == strange and at.CurrentHasKeyboardFocus:
                     window.chord("escape")
                 return False
             self.hit(window, on, "escape", at)

@@ -1706,7 +1706,8 @@ class Page(Window):
             hit = hit.QueryInterface(U.IAccessible)
             left, up, wide, high = hit.accLocation(0)
             out.append((left, up, left + wide, up + high))
-            self.meets = self.meets or hit.accRole(0)
+            role = hit.accRole(0)
+            self.meets = role if self.meets is None or role in PUSHED and self.meets not in PUSHED and len(out) < 5 else self.meets       # a button can have a picture in it
             if inside(out[-1], box):
                 return True
             self.docs.append(hit.accRole(0) == 15)
@@ -1893,13 +1894,13 @@ class Page(Window):
                 b = x and at_rest(x)
                 if b and b[2] > b[0]:
                     self.tap((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)
-                elif t["selected"]:
-                    self.close_tab()
+                else:
+                    self.close_tab(id)
 
-    def close_tab(self):
-        """Close the tab that is showing. Never the window: with one tab left, that is a different request."""
+    def close_tab(self, id=None):
+        """Close the tab that is showing. Never the window: with one tab left, that is a different request. id: only if it is this one, he can have gone to another by now."""
         a, open_ = client(), tabs(self.at["window_id"])
-        now = next((t for t in open_ if t["selected"]), None)
+        now = next((t for t in open_ if t["selected"] and id in (None, t["id"])), None)
         if now is None:
             raise Stop("this window has no tabs")
         if len(open_) < 2:
@@ -2629,6 +2630,7 @@ class Page(Window):
     def pieces(self, bits, many, still, spaced=False, box=None):
         """Type them one after the other, as long as still() says that the cursor is where it was. Gives how many letters were sent."""
         sent, self.spaced, over, named = 0, spaced, self.had_stop(), False
+        told = self.once_told(box["el"]) if self.fox and box and len(bits) > 1 else None
         for bit in bits:
             if self.quit() and not over:
                 raise Stop("he said stop in the middle of the text")
@@ -2642,7 +2644,23 @@ class Page(Window):
             except Astray:
                 break
             sent, named = sent + len(bit), bit[0] == "@"
+            if told and sent == len(bit):
+                told()
         return sent
+
+    @staticmethod
+    def once_told(el):
+        """Firefox tells a moment later what the first letters in a box did. A page can have moved the cursor on by then, and the rest is not for that place. Gives a function that waits for it."""
+        def now():
+            with contextlib.suppress(comtypes.COMError, AttributeError):
+                return el.GetCurrentPropertyValue(VALUE)
+
+        def wait():
+            end = time.perf_counter() + .06
+            while now() == was and time.perf_counter() < end:
+                time.sleep(.005)
+        was = now()
+        return wait
 
     def rooted(self):
         """Firefox: (a function that says whether the cursor is still where it is now, whether that is the address field)."""
@@ -3612,9 +3630,13 @@ class Page(Window):
                 break
         else:
             return False
-        if self.fox and (not self.cursor_in(r, mine) and not says(self.took_cursor(r, had, old)) or self.other_tab()):        # enter would send what is in the box where he is now
-            raise Moved("you went to another box, so I did not search there")
-        self.key("enter")
+        def surely():
+            if self.quit() and not self.had_stop():
+                raise Stop("he said stop before it was searched")
+            if self.fox and (not self.cursor_in(r, mine) and not says(self.took_cursor(r, had, old)) or self.other_tab()):        # enter would send what is in the box where he is now
+                raise Moved("you went to another box, so I did not search there")
+        surely()
+        self.key("enter", surely)
         return True
 
     def at_end(self, where):

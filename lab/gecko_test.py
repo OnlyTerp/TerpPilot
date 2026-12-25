@@ -310,6 +310,39 @@ def stops():
     finally: page.gecko.ours, gecko.elsewhere, page.field, page.turned, gecko.wake = was
 
 
+def careful():
+    """What Astra found: a button with a picture in it, his tab in the place of the one that is to be closed, a stop between the last letter of a search and its enter, and a box that hands the cursor on with the first letter."""
+    was = page.gecko.ours, page.tabs, page.client, page.U.IAccessible, page.gecko.active
+    try:
+        page.U.IAccessible = None
+        def lying(*roles):
+            """From the inside out, all as big as the button that lies there."""
+            out = None
+            for role in reversed(roles): out = Fake(QueryInterface=lambda _, me=[None]: me[0], accLocation=lambda _: (0, 0, 50, 20), accRole=lambda _, r=role: r, accParent=out); out.QueryInterface = lambda _, me=out: me
+            return out
+        for what, roles, want in (("a picture in a button", (40, 43, 10, 15), True), ("two parts deep", (42, 40, 43, 15), True), ("a picture alone", (40, 10, 15), False), ("text in a paragraph", (41, 83, 15), False)):
+            P = page.Page.__new__(page.Page); top = Fake(accHitTest=lambda *_: lying(*roles)); P.felt = (5, 5), top; P.lands((100, 100, 200, 120), 5, 5); check(f"{what}: {'a press there would press the button' if want else 'no button'}", (P.meets in page.PUSHED) is want, P.meets)
+        P, taps = page.Page.__new__(page.Page), []; P.at, P.tap, P.chord = dict(window_id=5), lambda *a: taps.append(a), lambda x: taps.append(x)
+        cross = Fake(CurrentClassName="tab-close", CurrentBoundingRectangle=Fake(left=0, top=0, right=9, bottom=9)); el = Fake(FindFirst=lambda *_: None, FindAll=lambda *_: Fake(Length=1, GetElement=lambda _: cross)); page.client = lambda: Fake(CreatePropertyCondition=lambda *_: None)
+        for his, want in ((False, 1), (True, 0)):
+            taps.clear(); looks = [0]
+            def tabs(_): looks[0] += 1; on = 1 if his and looks[0] > 1 else 2; return [dict(id=i, selected=i == on, el=el) for i in (1, 2)]
+            page.tabs = tabs; P.close_that(2); check(f"a tab without a button of its own{', and he goes back to his meanwhile: his stays open' * his}", len(taps) == want, taps)
+        page.gecko.ours = page.gecko.active = lambda _: True; box, said, did = Fake(CurrentHasKeyboardFocus=True, GetCurrentPropertyValue=lambda _: "tea"), [False], []
+        P = page.Page.__new__(page.Page); P.at, P.body, P.quit, P.reach, P.aimed, P.writes_in, P.took_cursor, P.other_tab, P.cursor_in, P.value_of = dict(window_id=5), [], lambda: said[0], lambda r: (1, 1), lambda: None, lambda: box, lambda *_: box, lambda: False, lambda *_: True, lambda r: "tea"
+        P.tap, P.chord, P.key = lambda *_: None, lambda x: None, lambda x, stay=None: (stay and stay(), did.append(x)); P.letters = lambda r, mine, text, many: len(text); took = P.seek(dict(id=1, el=box, label="Search"), "tea"); check("a search is sent with enter", took and did == ["enter"], did)
+        did.clear(); P.letters = lambda r, mine, text, many: said.__setitem__(0, True) or len(text)
+        try: P.seek(dict(id=1, el=box, label="Search"), "tea"); why = ""
+        except pilot.Stop as e: why = str(e)
+        check("  he says stop after its last letter: it is not sent", "said stop" in why and not did, (why, did))
+        for slow in (0, 3):                     # the page puts the cursor into the next box with the first letters, and Firefox tells that a moment later
+            P, text, looks = page.Page.__new__(page.Page), [""], [0]; P.quit = lambda: False; P.at = dict(window_id=5)
+            def value(_): looks[0] += bool(text[0]); return text[0] if looks[0] > slow else ""
+            P.write = lambda bit, *_: text.__setitem__(0, text[0] + bit); sent = P.pieces(page.BITS.findall("one two three four five"), False, lambda: not looks[0] > slow, box=dict(id=1, el=Fake(GetCurrentPropertyValue=value)))
+            check(f"a box hands the cursor on with the first letters, and that is told {'later' if slow else 'at once'}: only they went", sent == 8, (sent, text))
+    finally: page.gecko.ours, page.tabs, page.client, page.U.IAccessible, page.gecko.active = was
+
+
 def another():
     """A new box has the cursor after the press. It counts when it came up for the one that was pressed, and not when it is one that opened by itself, such as one for his mail address."""
     was, known = (page.gecko.ours, page.client, gecko.active), page.Page.known_page; page.gecko.ours = gecko.active = lambda _: True; page.client = lambda: Fake(CompareElements=lambda a, b: a is b, RawViewWalker=Fake(GetParentElement=lambda e: None)); here, there = (100, 10, 400, 40), (300, 500, 700, 540)
@@ -360,10 +393,10 @@ def leaves():
         check("he goes to another tab while his mail is searched: the words are not typed there", "another tab" in why and not mails, (why, mails))
         n = []; Way = next(x for x in vars(tunes).values() if isinstance(x, type) and "raised" in vars(x) and "visit" in vars(x)); s = Way.__new__(Way); s.quit, s.raised = lambda: False, lambda p: True
         why = said(lambda: s.visit(Fake(visit=lambda a: n.append(a) or (_ for _ in ()).throw(tab)), "x")); check("  nor is an address for music tried once more", "another tab" in why and len(n) == 1, (why, n))
-        P, mine, his = opened(0); keys = []; P.reach, P.aimed, P.took_cursor = lambda r: (1, 1), lambda: None, lambda *_: mine if mine.CurrentHasKeyboardFocus else False; P.key, P.value_of = keys.append, lambda r: mine.text; box = dict(id=1, label="Search", el=mine); P.chord = lambda k: setattr(mine, "text", "")
+        P, mine, his = opened(0); keys = []; P.reach, P.aimed, P.took_cursor = lambda r: (1, 1), lambda: None, lambda *_: mine if mine.CurrentHasKeyboardFocus else False; P.key, P.value_of = lambda x, stay=None: keys.append(x), lambda r: mine.text; box = dict(id=1, label="Search", el=mine); P.chord = lambda k: setattr(mine, "text", "")
         check("a long search, and he stays", P.seek(box, long) and keys == ["enter"] and mine.text == long, (keys, mine.text))
         for after in (1, 2, 3):
-            P, mine, his = opened(after); keys = []; P.reach, P.aimed, P.took_cursor = lambda r: (1, 1), lambda: None, lambda *_: mine if mine.CurrentHasKeyboardFocus else False; P.key, P.value_of = keys.append, lambda r: mine.text; box = dict(id=1, label="Search", el=mine); P.chord = lambda k: setattr(mine, "text", "")
+            P, mine, his = opened(after); keys = []; P.reach, P.aimed, P.took_cursor = lambda r: (1, 1), lambda: None, lambda *_: mine if mine.CurrentHasKeyboardFocus else False; P.key, P.value_of = lambda x, stay=None: keys.append(x), lambda r: mine.text; box = dict(id=1, label="Search", el=mine); P.chord = lambda k: setattr(mine, "text", "")
             why = said(lambda: P.seek(box, long)); check(f"  he goes to another box after piece {after}: it is not typed there, not sent, and not tried again", "another box" in why and not keys and not his.text and mine.text == long[:8 * after], (why, keys, mine.text, his.text))
         field, turned = page.field, page.turned; bar = spot(5, 0, 0, 300, 20); bar.CurrentHasKeyboardFocus = True; there, page.field, page.turned = [], lambda _: bar, lambda *_: lambda: len(there) >= 9
         try: P, mine, his = opened(0); mine.CurrentHasKeyboardFocus = False; P.writes_in, P.chars = lambda: False, there.append; why = said(lambda: P.write(long, False)); check("words for the address field, and he goes to another tab: it stops at that letter", there == list(long[:9]) and "only a part" in why, (why, there))
@@ -371,11 +404,19 @@ def leaves():
         for what, after, want in (("he stays", 0, "[ctrl+home]" + long + "\n\n"), ("he goes to another box meanwhile", 2, "[ctrl+home]" + long[:8])):
             P, mine, his = opened(after); M = mailweb.Mailweb.__new__(mailweb.Mailweb); box = dict(id=1, label="Reply", el=mine); M.wait, M.editor = lambda w, f, _: True, lambda w: box; P.steady, P.value_of, P.aim = lambda: P, lambda r: "Yours, Tom", lambda r: mine
             why = said(lambda: M.type(P, long)); check(f"a reply over the signature, {what}", mine.text == want and not his.text and bool(why) == bool(after), (why, mine.text, his.text))
-        for what, after, ready, want in (("he stays", 0, False, "Blackcurrant tea[tab]"), ("he goes to another box meanwhile", 1, False, "Blackcur"), ("the same in the next cell, which is not pressed first", 1, True, "Blackcur"), ("right before the tab", 2, False, "Blackcurrant tea")):
-            P, mine, his = opened(after); A = across.Across.__new__(across.Across); A.on = mine if ready else None; cell = dict(box=False, el=spot(3, 0, 0, 100, 20)); why = said(lambda: A.write(Fake(sheet=True, name="the table"), P, cell, "Blackcurrant tea", 0, ready, False, lambda: None))
+        for what, after, ready, want in (("he stays", 0, False, "Blackcurrant tea[tab]"), ("he goes to another box with the first letter", 1, False, "B"), ("he goes there meanwhile", 2, False, "Blackcurr"), ("the same in the next cell, which is not pressed first", 1, True, "B"), ("right before the tab", 3, False, "Blackcurrant tea")):
+            P, mine, his = opened(after); A = across.Across.__new__(across.Across); A.on = mine if ready else None; cell = dict(box=False, el=spot(3, 0, 0, 100, 20)); why = said(lambda: A.write(Fake(sheet=True, name="the table"), P, cell, "Blackcurrant tea", 0, ready, False, lambda going=True: None))
             check(f"a cell of a table on a page, {what}", mine.text == want and not his.text and bool(why) == bool(after), (why, mine.text, his.text))
         def pops(P, mine, his): P.tap = lambda *_, **__: (setattr(mine, "CurrentHasKeyboardFocus", False), setattr(his, "CurrentHasKeyboardFocus", True))
-        P, mine, his = opened(0); pops(P, mine, his); A.on = None; why = said(lambda: A.write(Fake(sheet=True, name="the table"), P, cell, "Blackcurrant tea", 0, False, False, lambda: None)); check("  another box takes the cursor with the press: nothing is typed", "did not take the cursor" in why and not mine.text + his.text, (why, mine.text, his.text))
+        P, mine, his = opened(0); pops(P, mine, his); A.on = None; why = said(lambda: A.write(Fake(sheet=True, name="the table"), P, cell, "Blackcurrant tea", 0, False, False, lambda going=True: None)); check("  another box takes the cursor with the press: nothing is typed", "did not take the cursor" in why and not mine.text + his.text, (why, mine.text, his.text))
+        P, mine, his = opened(0); A.on = mine
+        def stops(going=True):
+            if going and P.bits > after: raise pilot.Halt()
+        for when, after, want in (("in the middle of it", 1, "Blackcurr[escape]"), ("right before the tab that keeps it", 2, "Blackcurrant tea[escape]")):
+            P, mine, his = opened(0); A.on = mine; ended = False
+            try: A.write(Fake(sheet=True, name="the table"), P, cell, "Blackcurrant tea", 0, True, False, stops)
+            except pilot.Halt: ended = True
+            check(f"  he says stop {when}: it is given up with escape, so nothing of it stays", ended and mine.text == want, (ended, mine.text))
         S = sight.Sight.__new__(sight.Sight); S.outer = lambda box: box; row = dict(box=(0, 0, 100, 20))
         for what, after, pop, want in (("he stays", 0, False, long), ("he goes to another box meanwhile", 1, False, long[:8]), ("another box takes the cursor with the press", 0, True, "")):
             P, mine, his = opened(after); pop and pops(P, mine, his); r = []; why = said(lambda: r.append(S.press(P, row, long))); check(f"a painted box of a page, {what}", mine.text == want and not his.text and (r == [] if after else r[0]["ok"] != pop), (r, why, mine.text, his.text))
@@ -388,7 +429,7 @@ def leaves():
         late, went = iter([his, his]), []; P.writes_in = lambda: next(late, None) or went.append(1) or far; page.turned = lambda *_: lambda: bool(went); check("  he goes to another tab during that moment: a painted box is not written in", not P.near((0, 0, 9, 9))()); page.turned = lambda *_: lambda: False
         # he goes away in a pause between two looks
         for what, tail, sent in (("the words he searches", "", ["enter"]), ("other words", " and more", [])):
-            P, mine, his = opened(0); his.GetCurrentPropertyValue = lambda _: his.text; keys, r = [], dict(id=1, label="Search", el=mine); P.reach, P.aimed, P.key, P.chord = lambda r: (1, 1), lambda: None, keys.append, lambda k: None; P.took_cursor = lambda *_: mine if mine.CurrentHasKeyboardFocus else his
+            P, mine, his = opened(0); his.GetCurrentPropertyValue = lambda _: his.text; keys, r = [], dict(id=1, label="Search", el=mine); P.reach, P.aimed, P.key, P.chord = lambda r: (1, 1), lambda: None, lambda x, stay=None: keys.append(x), lambda k: None; P.took_cursor = lambda *_: mine if mine.CurrentHasKeyboardFocus else his
             def value(r): his.text, mine.CurrentHasKeyboardFocus, his.CurrentHasKeyboardFocus = "tea" + tail, False, True; return "tea"
             P.value_of = value; why = said(lambda: P.seek(r, "tea")); check(f"another box to search in came up while it was looked whether the words are there, with {what} in it: {'enter' if sent else 'no enter'}", keys == sent and bool(why) != bool(sent), (keys, why))
         gone, tried = [], []; two = Fake(fox=True, staying=lambda: page.Page.staying(Fake(at=dict(window_id=5)))); page.turned = lambda *_: lambda: bool(gone)
@@ -973,5 +1014,5 @@ def window():
 
 
 if "window" in sys.argv: window()
-else: names(); filling(); came(); patience(); first(); ways(); adding(); keys(); opened_by_it(); lost(); pictured(); wanders(); stops(); at_once(); another(); leaves(); covered(); early(); waited(); lets_go(); sleeping(); newlines(); behind(); honest(); trees(); real(); calls()
+else: names(); filling(); came(); patience(); first(); ways(); adding(); keys(); opened_by_it(); lost(); pictured(); wanders(); stops(); at_once(); careful(); another(); leaves(); covered(); early(); waited(); lets_go(); sleeping(); newlines(); behind(); honest(); trees(); real(); calls()
 print(f"{len(bad)} wrong: {bad}" if bad else "gecko: all good"); sys.stdout.flush(); os._exit(bool(bad))
