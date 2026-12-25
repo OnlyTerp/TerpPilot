@@ -122,6 +122,8 @@ QUIET["keyboard"] = None        # keys.py: every key it presses counts by itself
 QUIET["windowing"] = None       # it writes down itself what can go back
 QUIET["numbers"] = None         # what was pressed by its number counts by itself
 QUIET["scrolls"] = None         # a scroll changes nothing
+QUIET |= dict(menuing=None, field=None)         # a look into a menu or a form is nothing to take back, and what they press or fill in counts by itself
+QUIET |= dict(barsize={"tell"}, patience={"how"})
 
 
 def until(test, wait, every=.02):

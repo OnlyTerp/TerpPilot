@@ -120,6 +120,12 @@ def copied():
 check("taking back a copy means deleting it, so that asks, and no means no", copied)
 S.terppilot.past = undo.Past()
 
+def looked():
+    """Only asked about a form, a menu or its own size: "undo that" still means what was done before."""
+    past, me = undo.Past(), type("Me", (), dict(host=type("Host", (), dict(addons={}, owner=staticmethod(lambda do: None))))); me.past = past; past.add("text", "the text", lambda: None)
+    for do, act in dict(field="empty", menuing="look", barsize="tell", patience="how", outline="list", scrolls="").items(): undo.after(me, dict(do=do, act=act), None, (past.count, None))
+    return [d.said for d in past.done] == ["the text"]
+check("what was only looked at does not stand in front of what was done", looked)
 check("volume, undo that", lambda: go("volume to 60") and his[0] == 60 and go("undo that") and his == [20, False])
 def his_volume(): go("volume to 60"); his[0] = 35; r = go("undo that"); ok = his[0] == 35 and "volume" in r["say"]; his[0] = 20; return ok
 check("he turned it himself since: it stays, and he hears why", his_volume)

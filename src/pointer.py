@@ -49,7 +49,8 @@ SCREEN = re.compile(r"(?:the |my )?(?P<which>other|next|left|right|main|first|se
 THEN = re.compile(r"(?P<first>.+?) and(?: then)? (?P<then>(?:left |right |double |middle )?click)(?: there| it)?")
 CLICK = r"(?P<which>left |right |double |middle )?click"
 PRESS = re.compile(rf"{CLICK}(?P<here> here| there| it| that| on it| right here| where (?:the |my )(?:mouse|pointer) is| (?:the|with the|with my) mouse)?|(?:mouse|pointer) (?P<way>(?:right |double |middle )?)click|(?:press|click) the (?P<button>left|right|middle) (?:mouse )?button")
-DRAG = re.compile(r"(?:start (?:to drag|dragging|a drag)|drag(?: (?:it|this|that))?)(?P<here> (?:from )?(?:right )?here| from there| from where the (?:mouse|pointer) is)?|(?:pick|grab) (?:it|this|that)(?: up)?(?P<up> here)?")
+# Not "drag this here": that begins and ends where his mouse was at these two words, see pointat.py
+DRAG = re.compile(r"(?:start (?:to drag|dragging|a drag)|drag(?: (?:it|this|that)(?! (?:right )?here))?)(?P<here> (?:from )?(?:right )?here| from there| from where the (?:mouse|pointer) is)?|(?:pick|grab) (?:it|this|that)(?: up)?(?P<up> here)?")
 DROP = re.compile(r"(?:drop|release|let go(?: of)?)(?: (?:it|this|that))?(?: (?:right )?(?:here|there))?")
 UNDRAG = re.compile(r"(?:cancel|forget|never ?mind|stop) (?:the |that )?drag(?:ging)?|don't drop (?:it|that)")
 WHERE = re.compile(rf"(?:where (?:is|are)|where's|where did|find|show me|locate) {MOUSE}(?: (?:right )?now| go| at)?|what(?: is|'s) (?:(?:right )?(?:under|below|at) {MOUSE}|{MOUSE} (?:on|over|pointing at))(?: (?:right )?now)?")
