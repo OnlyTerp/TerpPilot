@@ -240,6 +240,11 @@ try:
     def then_stop(x, y, stopped): seen.append(1); S.halt = len(seen) > 1; return pours(x, y, stopped)
     os.chmod(ring / "a.txt", 0o444)         # as in every git repository: Windows deletes such a file only when the mark is off
     system.poured = then_stop; check("a stop while a folder is copied: it ends there, and the half copy goes, also a read-only file in it", lambda: refuses(lambda: S.carry(str(ring), str(D / "Pictures/Ring 2"), False), says="stopped") and len(seen) == 2 and not (D / "Pictures/Ring 2").exists() and (ring / "a.txt").exists()); S.halt = False; seen.clear(); keeps = []
+    def pulled(x, y, stopped):
+        seen.append(1)
+        if len(seen) < 2: return pours(x, y, stopped)
+        os.rename(ring, down / "Gone"); raise OSError(22, "the device is gone")
+    system.poured = pulled; check("the stick is pulled out halfway: the half copy goes as well", lambda: refuses(lambda: S.carry(str(ring), str(D / "Pictures/Ring 5"), False), says="could not be copied") and not (D / "Pictures/Ring 5").exists()); os.rename(down / "Gone", ring); system.poured = pours; seen.clear()
     def grabs(x, y, stopped): keeps or keeps.append(c.windll.kernel32.CreateFileW(str(pours(x, y, stopped)), 0x80000000, 1, None, 3, 0, None)); seen.append(1); raise pc.Trouble("stopped; the original is untouched")
     c.windll.kernel32.CreateFileW.restype = w.HANDLE; system.poured = grabs; check("and what another program does not let go of is said, not called gone", lambda: refuses(lambda: S.carry(str(ring), str(D / "Pictures/Ring 6"), False), says="untouched. Part of the copy is still in Ring 6") and (D / "Pictures/Ring 6/a.txt").exists()); c.windll.kernel32.CloseHandle(w.HANDLE(keeps[0])); os.chmod(ring / "a.txt", 0o666); system.cleared(str(D / "Pictures/Ring 6"))
     def rival(x, y, stopped): Path(y).write_text("theirs"); raise pc.Trouble("stopped; the original is untouched")

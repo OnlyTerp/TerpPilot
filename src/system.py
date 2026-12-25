@@ -2082,6 +2082,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             else:
                 undo.recycled(self.host, [b])
         size_, far = os.path.getsize(a), not same and os.path.splitdrive(a)[0].casefold() != os.path.splitdrive(b)[0].casefold()
+        folder = os.path.isdir(a)               # asked now: a stick that is pulled out halfway takes the answer along
         try:
             if move and not far:
                 os.rename(a, b)
@@ -2090,7 +2091,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 shutil.copytree(a, b, ignore=round_and_round(a, b), copy_function=bring) if os.path.isdir(a) else bring(a, b)
         except (OSError, Trouble) as e:
             # only the half copy of a folder that was begun here goes away again, never what was there before. Of a single file Windows takes the half away itself: one that lies there now is somebody else's
-            stays = ours and os.path.isdir(a) and not isinstance(e, FileExistsError) and not cleared(b)
+            stays = ours and folder and not isinstance(e, FileExistsError) and not cleared(b)
             if isinstance(e, shutil.Error):     # a folder: all that did not work, with both names and why
                 bad = [os.path.basename(x[0]) for x in e.args[0]]
                 raise Trouble(f"{bad[0]} could not be copied" + f", and {len(bad) - 1} more" * (len(bad) > 1) + (f". Part of the copy is still in {os.path.basename(b)}, because Windows did not let me take it away" if stays else ", so I took the half copy away again"))

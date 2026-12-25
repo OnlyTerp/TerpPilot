@@ -136,6 +136,10 @@ for c, some in dict(de=["Öffne Discord und sag Anna, dass ich heute nicht komme
                     fr=["Ouvre Hacker News et lis le premier titre", "Ouvre YouTube. Descends un peu."], pt=["Abre o Discord e lê o primeiro email", "Fecha o Word. Abre o YouTube."], it=["Apri Discord e leggi la prima email", "Chiudi Word. Apri YouTube."]).items():
     tongue.use(c)
     for said in some: got = tongue.parts(said); ok(f"{c}: {said!r} gives {got}", len(got) == 2 and got[0] != said and got[0].split()[0] in ("open", "close"))
+# and a word of thanks holds nothing up
+for c, some in dict(de=["Mach lauter. Danke.", "Schließ Word. Bitte."], es=["Pausa. Gracias.", "Cierra Word. Por favor."], fr=["Ferme Word. S'il te plaît.", "Ferme Word. Merci."], pt=["Fecha o Word. Obrigado."], it=["Chiudi Word. Grazie."]).items():
+    tongue.use(c)
+    for said in some: got = tongue.parts(said); ok(f"{c}: {said!r} gives {got}", got[0] in ("volume up", "pause", "close Word"))
 SHORT = {"es": (["sí", "Sí, hazlo.", "Sí, bórralo.", "Vale, hazlo", "sí por favor"], ["si", "Vale.", "Claro.", "¿sí o qué?", "sí, el de la izquierda está abierto", "Si quieres", "gracias", "¿Sí?", "Sí, y...", "Bórralo."], ["No.", "No, déjalo", "sí, pero espera"]),
          "de": (["Ja.", "Ja, bitte.", "Okay, mach das."], ["Okay.", "Gut.", "Klar?", "Ja und das andere auch", "ja sagen", "Genau", "Ja?", "Ja, und", "Lösch es!"], ["Nein.", "Nee, lass mal", "Ja, aber noch nicht", "Bloß nicht"]),
          "fr": (["Oui.", "Oui, vas-y.", "Bon, vas-y"], ["D'accord.", "Bon.", "OK", "Oui et l'autre aussi", "Oui ?", "Supprime-le."], ["Non.", "Non merci", "Oui mais attends", "Surtout pas"]),

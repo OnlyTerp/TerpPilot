@@ -511,7 +511,7 @@ class Filler(bulk.Bulk):
     def leftover(self, rows, cells):
         """A choice that this row says nothing about, and the form shows what was chosen for another one: it would be saved with that. Gives the name of the field, or nothing."""
         there = self.whole()
-        return next((f.name for f, r, x, old in zip(self.plan.fields, rows, cells, self.plan.chose) if x is None and any((now := self.now(dict(r, want=c), there)) and self.holds(now, c) for c in old)), None)
+        return next((f.name for f, r, x, old, own in zip(self.plan.fields, rows, cells, self.plan.chose, self.plan.own) if x is None and any(flat(c) != own and (now := self.now(dict(r, want=c), there)) and self.holds(now, c) for c in old)), None)
 
     def first(self, item, label):
         """What he pressed before he typed. Without it some programs write over the row before."""
@@ -760,7 +760,8 @@ class Rest:
                 idle[n] = f.said or flat(filler.held(there[n]))
         over = f"Not in this list: the {len(above)} above it" if len(above) > 1 else "Not in this list: the one above it"
         plan = Plan(spot=spot, site=site, fields=fields, first=first, then=then, open=opened, stays=stays, items=[], above=[], out=0, at=time.time(), over=over, beyond=book.beyond,
-                    chose=[{f.said} if f.said and f.d["role"] in CHOSEN else set() for f in fields])        # chose: for each list to choose from, what the form can still show of the rows before
+                    chose=[{f.said} if f.said and f.d["role"] in CHOSEN else set() for f in fields],        # chose: for each list to choose from, what the form can still show of the rows before
+                    own=[flat(filler.held(there[n])) if f.said and f.d["role"] == "ComboBox" and there[n] and n not in kept else None for n, f in enumerate(fields)])        # own: what it goes back to by itself, seen after his row. That is no other row's
         taken = lambda row: [(f.way.make(row) or "") if f.way.make(row) != "" else idle.get(n, "") for n, f in enumerate(fields) if f.way and f.d["role"] != "CheckBox"]        # as it would be sent
         in_it = self.already(shelf, spot, book, [taken(book.rows[n]) for n in at], list(map(taken, above + rest)))
         out, doubt = [], []

@@ -1432,6 +1432,8 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                         beside = " and ".join(f"{'after' if k < i else 'before'} {name(line[k])[:60]!r}" for k in (i - 1, i + 1) if 0 <= k < len(line) and abs(line[k]["at"][1 - n] - it["at"][1 - n]) < 3)
                         return f"it did not land there: it is now {beside or 'somewhere else on the page'}"
                     return self.nothing(got)
+            if far and late and not edge and got and not me and many[id(row)] == 1:
+                return None                     # the page took it, and it is in no list any more: it has gone into that
             if far and not (me and it):
                 return self.nothing(got) if got is False or me and not moved(me) else f"I let it go, but I do not see it {'beside' if edge else 'at'} that now"
             if edge and many[id(row)] == many[id(target)] == 1 and not (me and it):      # one of them is out of sight by now

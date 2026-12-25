@@ -108,6 +108,7 @@ class Words:
         d = ALL[of]
         self.says, self.cards, self.about, self.gaps = ([(re.compile(re.escape(k).replace(r"\{\}", "(.+?)"), re.S), v) for k, v in sorted(d.get(kind, {}).items(), key=lambda x: -len(x[0].replace("{}", "")))] for kind in ("says", "cards", "about", "gaps"))
         polite, yes = row(d["please"]), either(d["yes"])
+        self.polite = {plain(x) for x in d["please"]}
         self.front, self.back = re.compile(rf"(?:(?:{polite}) )+(?=\S)"), re.compile(rf"(?: (?:{polite}))+$")
         self.yes, self.no = re.compile(rf"(?=(?:.* )?(?:{yes})(?: |$))(?:(?:{row(d['yes'] + d['please'])})(?: |$))+"), re.compile(rf"\b(?:{either(d['no'])})\b")
         self.nay = re.compile(rf"(?:(?:{row(d['no'] + d['stop'] + d['please'] + d.get('sounds', []) + [*CALLS])})(?: |$))+")
@@ -249,6 +250,8 @@ class Words:
 
     def recalls(self, text):
         """Does what he says next take back what stands in front of it, or belong before it? "Nein, doch nicht", "Moment!", "speicher vorher". So does anything that is no order and no question."""
+        if plain(text) in self.polite or self.nothing.fullmatch(plain(text)):          # "Mach lauter. Danke."
+            return False
         said = plain(text) + " "
         for front in (self.front, self.sounds, self.also) * 2:
             said = said[m.end():] if (m := front.match(said)) else said

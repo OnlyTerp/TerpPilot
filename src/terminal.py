@@ -227,6 +227,8 @@ def lined(window):
     while text and rows and not PROMPT.match(text) and ((on := text.startswith(">>")) or len(rows[-1]) >= max(40, last - 1)):      # a full row goes on in the next one, and behind >> stands more of the same command
         last = len(rows[-1])
         text = rows.pop() + " " * on + text
+    if term and term.works() and not PROMPT.match(text):
+        text = ""                               # what a program writes, and no command. It goes on while he is asked, and a yes would never fit
     return text, "" if re.match(r"\s{3}", after) else after.strip(" \t\u2502\u2503|")        # far to the right stands a clock, or the frame of a box
 
 

@@ -289,11 +289,11 @@ def written(value, marks="."):
 
 
 def reads(text, marks=".,"):
-    """The numbers this can be. 1.200 and 1,200 can be two: marks says what the list has before the cents, both where nothing there tells."""
+    """The numbers this can be. 1.200 and 1,200 can be two: marks says what the list has before the cents, both where nothing there tells. 0.500 is a half."""
     text, out = re.sub(r"[\s'\u2019$\u20ac\u00a3]", "", str(text)), set()
     for mark in marks:
         of = re.escape(".,".replace(mark, ""))
-        if m := re.fullmatch(rf"([-+]?)(\d{{1,3}}(?:{of}\d{{2,3}})*{of}\d{{3}}|\d*)(?:{re.escape(mark)}(\d*))?", text):
+        if m := re.fullmatch(rf"([-+]?)([1-9]\d{{0,2}}(?:{of}\d{{2,3}})*{of}\d{{3}}|\d*)(?:{re.escape(mark)}(\d*))?", text):
             if m[2] or m[3]:
                 out.add(float(f"{m[1]}{re.sub(of, '', m[2]) or 0}.{m[3] or 0}"))
     return out

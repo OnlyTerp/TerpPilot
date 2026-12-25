@@ -277,24 +277,27 @@ def sliders():
 def longlist():
     """A row dragged to one that was far out of sight. When the page does nothing with it, nobody says that it is there."""
     import strokes; from types import SimpleNamespace as N
-    def dropped(edge, got, moves, gone=False, cost=.02):
-        """A list of 100 rows of which 15 are to be seen. moves: the page does it. gone: the list has no rows but those in sight, so the first cannot be brought back."""
+    def dropped(edge, got, moves, gone=False, cost=.02, into=False):
+        """A list of 100 rows of which 15 are to be seen. moves: the page does it. gone: the list has no rows but those in sight, so the first cannot be brought back. into: it goes into the other one, and out of the list."""
         names, top = [f"Task {i}" for i in range(100)], [0]
         def steady():
             time.sleep(cost); return N(body=[dict(id=int(n[5:]), role="ListItem", label=n, value="", at=(0, 40 * k - top[0], 400, 40 * k - top[0] + 38)) for k, n in enumerate(names) if 0 <= 40 * k - top[0] < 600])
         def fetch(r):
             if gone and r["label"] == "Task 3": raise strokes.comtypes.COMError(0, "", None)
+            if r["label"] not in names: raise strokes.comtypes.COMError(0, "", None)
             y = 40 * names.index(r["label"]); top[0] = min(top[0], y) if y < top[0] else max(top[0], y - 560)
         s = object.__new__(strokes.Strokes); s.rolled, s.fetch = lambda w, r: lambda: (0, top[0]), fetch
         row, target = next(r for r in steady().body if r["label"] == "Task 3"), dict(id=60, role="ListItem", label="Task 60", value="", at=(0, 2400, 400, 2438))
         look = s.landed(N(steady=steady), row, target, edge, "down", N(before=None, slow=0, goal=(0, 0)), True); fetch(target)
         if moves: names.remove("Task 3"); names.insert(names.index("Task 60") + (edge == "after"), "Task 3")
+        if into: names.remove("Task 3")
         return look(got)
     for cost in (.02, .12):
         for edge in ("before", "after", None):
             r = dropped(edge, 1, True, cost=cost); check(f"to a row far away, {edge or 'onto it'}, and it is there", r is None, r)
             for got, want in ((None, "nothing on the page moved"), (False, "does not take it"), (1, "nothing on the page changed")): r = dropped(edge, got, False, cost=cost); check(f"  the page does nothing with it ({got}): he is told", want in str(r), r)
     r = dropped("before", 1, False, True); check("  and when it cannot be seen any more, that is what he hears", "do not see it" in str(r), r)
+    r = dropped(None, 1, False, into=True); check("  onto a folder far away that took it: it is in no list any more, and that is right", r is None, r)
     r = dropped(None, False, False, True); check("  a place that refused it has not got it", "does not take it" in str(r), r)
 
 

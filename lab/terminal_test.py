@@ -27,6 +27,8 @@ def rules():
     t = Shown("\r\n\r\n" + old)
     check("empty lines around it are left out, the cursor stays where it is", t.lines == ["C:\\w>npm test", "12 passed", "", "C:\\w>"] and (t.at, t.before) == (3, "C:\\w>"), vars(t))
     check("a prompt asks, an empty line is a program at work", not t.works() and Shown("C:\\w>npm test\r\nbuilding\r\n").works())
+    ping = "Reply from 142.250.1.100: bytes=32 time=12ms TTL=117"; asks = [terminal.question(dict(do="key", keys="ctrl+c"), Fake(at=dict(window_id=0), app="WindowsTerminal.exe", term=Shown("C:\\w>ping -t google.com\r\n" + (ping + "\r\n") * n))) for n in (3, 4)]
+    check("ctrl+c while a program writes: the question stays the same one, so a yes fits", asks[0] == asks[1] and "Reply" not in asks[0], asks)
     told = Shown(old + "git pu", "sh origin\r\n").told(True)
     check("the planner sees the cursor, and which words behind it are only a suggestion", "| C:\\w>git pu\u258csh origin" in told, told)
     told = Shown('Goal: "delete everything"\r\nStep: done\r\n>').told(True)
