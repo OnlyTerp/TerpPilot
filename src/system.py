@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import struct
 import threading
 import time
@@ -854,6 +855,16 @@ def poured(a, b, stopped):
     return b
 
 
+def cleared(folder):
+    """Takes the half copy of a folder away again, also files that are marked as read-only, as in every git repository. Is all of it gone?"""
+    def again(do, path, _):
+        with contextlib.suppress(OSError):
+            os.chmod(path, stat.S_IWRITE)
+            do(path)
+    shutil.rmtree(folder, onerror=again)
+    return not os.path.lexists(folder)
+
+
 def round_and_round(top, to):
     """For copying a folder: which links in it to leave out, because they lead back to a folder they lie in, or into the copy, and there would be no end."""
     real = lambda p: os.path.normcase(os.path.realpath(p))
@@ -866,7 +877,7 @@ def round_and_round(top, to):
             try:
                 kind = os.lstat(path).st_file_attributes
             except OSError:
-                continue
+                kind = 0x410                    # nobody knows, so it is taken for a link to a folder: that one is looked at closest
             at = real(path) if kind & 0x400 else os.path.join(here, os.path.normcase(name))          # only a link can lead anywhere else
             if at in above:
                 out.append(name)
@@ -1095,8 +1106,8 @@ CERTAIN = [(re.compile(p), step) for p, step in (
     (r"mute (?:my |the )?(?:mic|microphone)|turn (?:off my (?:mic|microphone)|my (?:mic|microphone) off)", dict(act="mic", to="mute")),
     (r"unmute (?:my |the )?(?:mic|microphone)|turn (?:on my (?:mic|microphone)|my (?:mic|microphone) (?:back )?on)", dict(act="mic", to="unmute")),
     (r"(?:is )?my (?:mic|microphone) (?:muted|on|off)", dict(act="mic")), (r"(?:what|which) (?:sound|audio|output|speaker)s?(?: output)?s?(?: devices?)?(?: do i have| are there| am i using| is on)", dict(act="output")),
-    (rf"(?:(?:turn on|switch to|enable|go to|use|put (?:my |the )?{SAY} in) )?dark mode(?: on)?|turn off light mode", dict(act="theme", to="dark")),
-    (rf"(?:(?:turn on|switch to|enable|go to|use|put (?:my |the )?{SAY} in) )?light mode(?: on)?|turn off dark mode", dict(act="theme", to="light")),
+    (rf"(?:(?:turn on|switch to|enable|go to|use|put (?:my |the )?{SAY} in) )?dark mode(?: on)?|(?:turn|switch) (?:the )?dark mode (?:back )?on|(?:turn off|switch off|disable) light mode|(?:(?:turn|switch) )?light mode off", dict(act="theme", to="dark")),
+    (rf"(?:(?:turn on|switch to|enable|go to|use|put (?:my |the )?{SAY} in) )?light mode(?: on)?|(?:turn|switch) (?:the )?light mode (?:back )?on|(?:turn off|switch off|disable) dark mode|(?:(?:turn|switch) )?(?:the )?dark mode off", dict(act="theme", to="light")),
     (rf"why is (?:my|the|this) {SAY} (?:so |being )?(?:loud|hot)(?: right)?|how(?:'s| is) (?:my|the|this) {SAY}(?: doing)?", dict(act="pc", about="all")),
     (rf"how long has (?:my|the|this) {SAY} been (?:on|up|running)", dict(act="pc", about="uptime")), (r"(?:am i|are we) (?:online|connected(?: to the internet)?)|is (?:the|my) (?:internet|wifi|network) (?:working|down|on|up)", dict(act="pc", about="network")),
     (r"how much battery (?:do i have|is|have i got)(?: left)?|what(?:'s| is) my battery(?: at)?", dict(act="pc", about="battery")), (r"how much (?:(?:disk |free )?space|storage|disk)(?: space)?(?: (?:do i have|is|have i got))?(?: (?:left|free))?", dict(act="pc", about="disk")),
@@ -1106,11 +1117,17 @@ CERTAIN = [(re.compile(p), step) for p, step in (
 SNAP = re.compile(rf"(?:snap|put|move|dock|stick|throw|tile) (.+?) ?(?:over )?(?:to |on |in |at |into |onto )?(?:the )?({WHERE}|top half|bottom half)(?: (?:side|half|corner))?(?: of (?:the |my )?(?:screen|monitor))?|snap (left|right)|(cent(?:er|re)) (.+)")
 SIDES = re.compile(r"(?:(?:put|place|have|show|i want|snap|open) )?(.+?) on (?:the )?(left|right)(?: (?:side|half))?(?: and)? (?:put )?(.+?) on (?:the )?(left|right)(?: (?:side|half))?")
 BESIDE = re.compile(r"(?:put|place|show|open|tile|snap|have) (.+?) (?:and|next to|beside|with) (.+?)(?: side by side| next to each other)?|split (?:the |my )?screen (?:between|with) (.+?) and (.+)")
-TURN = re.compile(r"(?:turn|bring) (.+?) (up|down)(?: (?:a (?:little|bit)|a little bit|some))?|(mute|unmute) (.+)|(?:set|turn|put|bring) (.+?)(?:'s)?(?: volume)? (?:down |up )?(?:to|at) (.+?)(?: percent)?")
+TURN = re.compile(r"(?:turn|bring) (.+?) (up|down)(?: (?:a (?:little|bit)|a little bit|some))?|(mute|unmute) (.+)|(?:set|turn|put|bring) (.+?)(?:'s)?(?: volume)? (?:down |up )?(?:to|at) (.+?)(?: percent)?|turn (?P<way>up|down) (?P<app>.+?)(?:'s volume)?(?: (?:a (?:little|bit)|a little bit|some))?")
 USES = re.compile(r"what(?:'s| is) (?:using|eating|hogging|taking(?: up)?)(?: up)?(?: all)?(?: of)?(?: (?:my|the|so much|that much))? (cpu|processor|memory|ram|gpu|graphics card|graphics|disk)(?: (?:usage|power|space))?|"
                   r"(?:what(?:'s| is)|how(?:'s| is|'s)) (?:my|the) (cpu|processor|memory|ram|gpu)(?: (?:usage|use|load|doing|at|temperature|temp))*|how much (memory|ram|cpu|gpu)(?: (?:am i|is|do i|are we))?(?: (?:using|used|in use|being used|have left|left|free))?")
 OUTPUT = re.compile(r"(?:switch|change|set|move|put|send) (?:the |my )?(?:sound|audio|output|speakers?)(?: output| device)? (?:over )?(?:to|through|on) (?:the |my )?(.+)|(?:use|switch to) (?:the |my )?((?:\w+ )?(?:headphones|headset|speakers|earbuds|airpods))")
-BRIGHT = re.compile(r"(?:(?:set|turn|put) )?(?:the |my )?(?:screen |monitor )?brightness (?:(up|down)|(?:up |down )?(?:to |at )?(.+?)(?: percent)?)|(dim|brighten) (?:the |my )?(?:screens?|monitors?)")
+LIGHT = r"(?:the |my )?(?:screen |monitor )?brightness(?: of (?:the|my) (?:screen|monitor))?"
+SOME = rf"(?: {reflex.LITTLE})?"
+BRIGHT = re.compile(rf"(?:(?:set|turn|put|bring) )?{LIGHT} (?:(up|down){SOME}|(?:(?:up |down )?(?:to |at ))?(.+?)(?: percent)?)|(dim|brighten) (?:the |my )?(?:screens?|monitors?|brightness){SOME}|"
+                    rf"(?:turn |bring )?(?P<way>up|down|raise|increase|lower|reduce|decrease) {LIGHT}(?:{SOME}| to (?P<at>.+?)(?: percent)?| by (?P<by>.+?)(?: percent)?)")
+BRIGHTER = re.compile(rf"(?:(?:set|turn|put|bring) )?{LIGHT} (?P<way>up|down) (?:by )?(?P<by>.+?)(?: percent)?")       # "brightness up ten" is ten more than now, and not ten
+# "Set the sound to thirty" is how loud it is, and "to something nicer" no loudspeaker either
+NO_SPEAKER = re.compile(r"(?:mute|pause|hold|silent|silence|off|on|normal|(?:a )?(?:bit |little |lot )*(?:low|high|loud|soft|quiet|lower|higher|louder|softer|quieter|medium|minimum|maximum|max)(?: (?:level|volume))?|(?:some|any)thing.*|a (?:third|quarter)|three quarters)")
 SETTING = re.compile(r"(?:(?:open|go to|show me|show|take me to|bring up|pull up) )?(?:up )?(?:the |my )?(windows )?(.+?) settings?(?: (?:page|menu))?")
 SEEK = re.compile(rf"(find|open|show me|pull up|bring up|where(?:'s| is)|play|look for)(?: me)? (?:the |that |my |a |an )*?(?:(last|latest|newest|most recent|recent) )?({THINGS})s?(?: (?:that )?(?:i|we)(?: (?:just|have|had))? (recorded|downloaded|made|took|saved|got|edited|worked on|exported|had))?"
                   rf"(?: (?:from|in|on) (?:the |my )?(downloads|documents|desktop|pictures|videos|recordings)(?: folder)?)?(?: (?:from |on )?({WHEN}))?")
@@ -2071,6 +2088,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             else:
                 undo.recycled(self.host, [b])
         size_, far = os.path.getsize(a), not same and os.path.splitdrive(a)[0].casefold() != os.path.splitdrive(b)[0].casefold()
+        folder = os.path.isdir(a)               # asked now: a stick that is pulled out halfway takes the answer along
         try:
             if move and not far:
                 os.rename(a, b)
@@ -2078,14 +2096,15 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 ours = not os.path.lexists(b)
                 shutil.copytree(a, b, ignore=round_and_round(a, b), copy_function=bring) if os.path.isdir(a) else bring(a, b)
         except (OSError, Trouble) as e:
-            if ours and not isinstance(e, FileExistsError):         # only the half copy that was begun here goes away again, never what was there before
-                shutil.rmtree(b, True) if os.path.isdir(b) else os.path.exists(b) and os.remove(b)
+            # only the half copy of a folder that was begun here goes away again, never what was there before. Of a single file Windows takes the half away itself: one that lies there now is somebody else's
+            stays = ours and folder and not isinstance(e, FileExistsError) and not cleared(b)
             if isinstance(e, shutil.Error):     # a folder: all that did not work, with both names and why
                 bad = [os.path.basename(x[0]) for x in e.args[0]]
-                raise Trouble(f"{bad[0]} could not be copied" + f", and {len(bad) - 1} more" * (len(bad) > 1) + ", so I took the half copy away again")
+                raise Trouble(f"{bad[0]} could not be copied" + f", and {len(bad) - 1} more" * (len(bad) > 1) + (f". Part of the copy is still in {os.path.basename(b)}, because Windows did not let me take it away" if stays else ", so I took the half copy away again"))
             if isinstance(e, FileExistsError):
                 raise Trouble(f"{os.path.basename(b)} already exists there by now, so I left both as they are")
-            raise e if isinstance(e, Trouble) else Trouble("another program has that file open" if getattr(e, "winerror", 0) == 32 else f"Windows said no: {e.strerror or e}")
+            why = str(e) if isinstance(e, Trouble) else "another program has that file open" if getattr(e, "winerror", 0) == 32 else f"Windows said no: {e.strerror or e}"
+            raise Trouble(f"{why}. Part of the copy is still in {os.path.basename(b)}, because Windows did not let me take it away") if stays else e if isinstance(e, Trouble) else Trouble(why)
         if not os.path.exists(b) or os.path.isfile(b) and os.path.getsize(b) != size_ or move and not far and not same and os.path.exists(a):
             raise Trouble("it did not arrive as it should")
         if move and far:
@@ -2317,10 +2336,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             raise Trouble("I cannot change the brightness of these screens. The built-in one of a laptop only follows its own keys and the Windows quick settings; one on a cable may need DDC/CI switched on in its own menu")
         if not to:
             return "Your screens are at " + listed(f"{100 * now / top:.0f} percent" for now, top, _ in every) + "."
-        want = []
+        want, much = [], step["by"] if isinstance(step.get("by"), int) else 20
         for now, top, put_ in every:
             at = 100 * now / top
-            want.append(round(max(0, min(100, at + 20 if to in ("up", "louder", "brighter") else at - 20 if to in ("down", "quieter", "darker") else float(to.strip("% ")))) * top / 100))
+            want.append(round(max(0, min(100, at + much if to in ("up", "louder", "brighter") else at - much if to in ("down", "quieter", "darker") else float(to.strip("% ")))) * top / 100))
             put_(want[-1])
         if not until(lambda: all(abs(x[0] - v) <= 1 for x, v in zip(self.lamps(), want)), 1, .08):
             raise Trouble("the screen did not take the new brightness")
@@ -2540,7 +2559,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             here = where and where not in self.files.places
             if not here or window is not None and window.app.casefold() == "explorer.exe":
                 return dict(do="sys", act="tidy", kind="photo", by="month", **{"in": "this" if here else where or "pictures"})
-        if m := KEEP_AS.fullmatch(t):
+        if (m := KEEP_AS.fullmatch(t)) and not any(words.has_order(x) for x in re.split(r" (?:and(?: then)?|then) ", m[1] or m[2])[1:]):         # "... as work and lock the PC" is two things
             return dict(do="sys", act="layout", name=m[1] or m[2], to="save")
         if self.kept["layouts"] and (m := PUT_UP.fullmatch(t)) and (name := self.called(m[1])) and not ((his := getattr(self.host, "habits", None)) and his.quick(t)):     # a routine of that very name comes first
             return dict(do="sys", act="layout", name=name, to="use")
@@ -2569,16 +2588,22 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if there and re.fullmatch(r"(?:(?:take|grab|get|capture|make) (?:a |another )?)?screen ?(?:shot|grab)", put_):
             return dict(do="sys", act="shot", of=there["screen"])
         if m := TURN.fullmatch(t):
-            app = re.sub(r"^(?:the|my) ", "", m[1] or m[4] or m[5])
-            to = dict(up="louder", down="quieter").get(m[2]) or m[3] or reflex.number(m[6] or "")
+            app = re.sub(r"^(?:the|my) |(?:'s)? volume$", "", m[1] or m[4] or m[5] or m["app"])
+            to = dict(up="louder", down="quieter").get(m[2] or m["way"]) or m[3] or reflex.number(m[6] or "")
             if to is not None and app in LOUD:
                 return dict(do="sys", act="app", app=app.capitalize(), to=to)
         if m := USES.fullmatch(t):
             return dict(do="sys", act="pc", about={"processor": "cpu", "ram": "memory", "graphics card": "gpu", "graphics": "gpu"}.get(x := m[1] or m[2] or m[3], x))
-        if m := OUTPUT.fullmatch(t):
-            return dict(do="sys", act="output", to=m[1] or m[2])
-        if (m := BRIGHT.fullmatch(t)) and (to := m[1] or dict(dim="down", brighten="up").get(m[3]) or reflex.number(m[2] or "")) is not None:
-            return dict(do="sys", act="brightness", to=to)
+        if (m := OUTPUT.fullmatch(t)) and not (NO_SPEAKER.fullmatch(to := m[1] or m[2]) or reflex.loudness(t) or reflex.number(to.removesuffix(" percent")) is not None):
+            return dict(do="sys", act="output", to=to)
+        ways = dict(up="up", raise_="up", increase="up", brighten="up", down="down", lower="down", reduce="down", decrease="down", dim="down")
+        if m := BRIGHT.fullmatch(t):
+            way, exact = ways.get(m[1] or m[3] or (m["way"] or "").replace("raise", "raise_")), m[2] or m["at"]
+            by, to = reflex.number(m["by"] or ""), reflex.number(exact) if exact else way
+            if to is not None and (by or not m["by"]):
+                return dict(do="sys", act="brightness", to=to, **(dict(by=by) if by else {}))
+        if (m := BRIGHTER.fullmatch(t)) and (by := reflex.number(m["by"])) and m["by"] not in ("half", "halfway"):
+            return dict(do="sys", act="brightness", to=m["way"], by=by)
         if (m := SETTING.fullmatch(t)) and (name := next((x for x in (m[2], m[2].removesuffix("s")) if x in PAGES), None)) and (m[1] or name in PLAIN):
             return dict(do="sys", act="settings", to=m[2])
         if t in ("open windows settings", "windows settings"):
