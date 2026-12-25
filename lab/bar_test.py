@@ -116,6 +116,23 @@ def clearing(server, js, push):
     finally: D.close(); server.session = None
 
 
+def cues(js, push):
+    """The short sounds for eyes that are elsewhere: it needs him, it is done, it did not work. Counted, never heard."""
+    js("""window.was=[ctx,tones,sound,over,A,pc];window.cues=[];tones=(c,n)=>cues.push(Object.keys(NOTES).find(k=>NOTES[k]===n));sound=()=>Promise.resolve();gone=true;over=false;pc=null;ctx=null;1""")
+    def got(*messages, wait=.3):
+        js("cues=[];1")
+        for m in messages: push(**m)
+        time.sleep(wait); return js("cues")
+    ask = dict(t="hold", what="Post", item="Hi", who="", of="a"); done = dict(t="result", status="done", text="Done: Posted.", ms=9000, unsaid=True)
+    check("no call was open yet: no sound, and nothing opens the loudspeakers for one", got(ask) == [] and js("ctx===null")); push(t="held", yes=False); js("cued='';ctx={};1")
+    check("a question sounds once, also when it is shown again", got(ask, ask, dict(ask, quick=True), dict(ask, again=True)) == ["ask"], js("cues")); push(t="held", yes=True)
+    check("done after a while, and done at once", (got(done), got(dict(done, ms=900))) == (["done"], []), js("cues")); check("it did not work, and it cannot tell", got(dict(done, status="error")) == got(dict(done, status="unproven")) == ["fail"], js("cues")); check("it asks which one he means", got(dict(done, status="ask", ms=900)) == ["ask"], js("cues"))
+    check("what is said aloud, and what he stopped, has none", got(dict(done, unsaid=False)) == got(dict(done, status="stopped")) == [], js("cues"))
+    js("quiet=true;1"); check("none with Silent on", got(dict(ask, of="b"), done) == []); push(t="held", yes=False); js("quiet=false;A={...A,mode:'text'};1"); check("none beside a screen reader", got(dict(ask, of="c")) == []); push(t="held", yes=False); js("A=was[4];1")
+    js("own=true;1"); check("none into a dictation", got(dict(ask, of="d"), wait=.6) == []); js("own=false;1"); time.sleep(.4); check("the question sounds after it", js("cues") == ["ask"], js("cues")); push(t="held", yes=False)
+    js("clearTimeout(due);[ctx,tones,sound,over,A,pc]=was;gone=false;say('','','quiet');1")
+
+
 def stuck(js, push, server):
     """It could not start: all of the reason without a mouse, and one button that leads somewhere."""
     js("pc=null;busy='';holding=false;over=false;1")
@@ -276,7 +293,7 @@ def main():
         # he is in a video call, so what comes in is written, without the bell (lab/meetings_test.py)
         js("pc={};mood='listening';window.rang=0;chime=()=>{rang++};say('','','quiet');1"); push(t="saying", text="Said aloud anyway."); time.sleep(.3); spoken = js("$('line').textContent"); push(t="saying", text="You are in a call in Zoom, so I write it. Tea is ready", quiet=True); time.sleep(.4)
         check("in his video call it is written, and nothing rings", "Said aloud" not in spoken and "so I write it" in js("$('line').textContent+$('sub').textContent") and js("rang") == 0, (spoken, js("$('line').textContent"), js("rang"))); shot("written"); push(t="ring", text="Tea is ready"); time.sleep(.3); check("outside one it rings", js("rang") == 1); js("rang=0;1"); push(t="ring", on=True, text="Call Ben", alarm=False, loud=0, quiet=True); time.sleep(.6); check("a reminder stands there without a sound", js("rang") == 0 and "Call Ben" in js("$('bell').textContent"), js("rang")); push(t="rung", text=""); js("pc=null;1")
-        moves(server, js, push); clearing(server, js, push); stuck(js, push, server)
+        cues(js, push); moves(server, js, push); clearing(server, js, push); stuck(js, push, server)
         # a film over the whole screen
         js("rest();1"); here = server.windows["overlays"][0]; box = dict(x=here["x"], y=here["y"], w=here["w"], h=here["h"]); push(t="shell", do="full", box=box); time.sleep(.3); st = ask(server, state=True)
         ask(server, cursor=dict(x=round(st["at"]["x"]), y=round(st["at"]["y"] - 20))); time.sleep(.3); check("resting over a film: gone, and clicks go to the film", js("$('cap').offsetWidth") == 0 and ask(server, state=True)["solid"] is False)

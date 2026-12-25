@@ -2574,7 +2574,7 @@ class Session:
             return self.log("note", text=f"looking on: {e!r}"[:300])
         if oh and epoch == self.epoch and self.active is None:
             self.log("late", text=oh)
-            self.push(t="result", status="done" if oh == saves.NOW else "unproven", text=oh, ms=0)
+            self.push(t="result", status="done" if oh == saves.NOW else "unproven", text=oh, ms=0, **(dict(unsaid=True) if self.only_shown else {}))
             self.tell(oh)
 
     def spoken_of(self, news, said):
@@ -2627,6 +2627,8 @@ class Session:
     def aside(self):
         """Did what is running now start by itself, a schedule say, while he is in a video call? Then others would hear it. The steps of a routine count as his own."""
         return bool(getattr(self.job and self.job[3], "waits", False) and not door.ask(self.host, "habits", "busy") and pc.others(self.host))
+
+    only_shown = property(lambda self: self.state != "live" or bool(self.mode))       # what it says now is only on the screen: no call is open, or he wants quiet
 
     def speak(self, text):
         text = tongue.say(silent.typed(text))
@@ -2804,7 +2806,7 @@ class Session:
             except Exception as e:
                 self.log("note", text=f"a request broke off: {e!r}"[:300])
                 self.active, say = None, plain.broke(0)
-                self.push(t="result", status="error", text=say, ms=0)
+                self.push(t="result", status="error", text=say, ms=0, **({} if self.job and getattr(self.job[3], "waits", False) else dict(unsaid=True)))
                 if self.job and isinstance(self.job[3], queue.Queue):       # somebody waits for what comes of it
                     self.job[3].put(dict(status="error", say=say))
 
@@ -2999,9 +3001,10 @@ class Session:
                 pass                                # he was faster than the question
             else:
                 by = dict(by=door.ask(self.host, "weather", "credit")) if any(x.get("do") == "weather" or x.get("act") == "brief" for x in r.get("steps") or []) and "weather" in self.host.addons else {}        # its licence wants that beside the answer
-                self.push(t="result", status=r["status"], text=r["say"], ms=took, **by)
                 seen = r["status"] == "done" and not r.get("report") and (took < 6000 and not words.wants_words(goal) or time.time() < self.host.shown and not re.search(r"(?i)\b(?:tell|explain|say|let me know)\b", goal))
                 known = (r.get("quick") or seen or routine) and not any(s.get("do") in ("timer", "hello") or s.get("aloud") for s in r.get("steps") or [])       # a timer he may not see, and "help" wants an answer, so that is said
+                unsaid = (known and not narrates(self) or self.only_shown) and not routine and not (errand and errand.waits)      # then the bar may give a short sound. Not for what began by itself: nobody waits for that
+                self.push(t="result", status=r["status"], text=r["say"], ms=took, **by, **(dict(unsaid=True) if unsaid else {}))
                 if known and not narrates(self):           # he can see it; saying it as well would only be in the way
                     self.done_quietly(goal, r["say"])
                 elif not (errand and errand.waits and self.aside() and pc.held(self.host, r["say"], self.hush and "secret")):          # what is private stays out of the log here too, and when it is said after the call

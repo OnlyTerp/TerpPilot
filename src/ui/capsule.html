@@ -395,7 +395,7 @@ function on(m){counted(m);switch(m.t){
   if(made)boxed([['Not in your request: ',m.new],['It says: ',m.about||m.says],...lines.filter(first).map(cells),['',m.body],...lines.filter(x=>!first(x)).map(cells),m.picked?['Files: ',h.includes(m.picked)?'':m.picked]:[m.line?'It is this one: ':'Selected: ',m.item]]);
   else $('item').textContent=[m.new&&'Not in your request: '+m.new,m.says,q,m.item&&m.item!==q&&!h.includes(m.item)?m.item:'',...lines].filter(Boolean).join('\n');
   of_=m.of;$('yes').firstChild.nodeValue=m.yes||'Yes, do it';$('no').firstChild.nodeValue=m.no||'No, leave it';big=h.length<=90;
-  say(h,'');holding=true;aim(here||!!m.again);mark();lay=mouse;rested();if(A.mode&&!keys&&!(live()&&!way&&A.mode==='voice'))tellReader(spokenCard(),'card');$('line').scrollTop=$('item').scrollTop=0;more()}break;
+  say(h,'');holding=true;aim(here||!!m.again);mark();lay=mouse;rested();if(A.mode&&!keys&&!(live()&&!way&&A.mode==='voice'))tellReader(spokenCard(),'card');$('line').scrollTop=$('item').scrollTop=0;more();asksHim(m)}break;
  case'press':if(holding){hand=m.how||true;aim(keys)}break;
  case'held':if(!holding)break;holding=false;mark();if(ringer)asking=now();{const k=keys;keys=false;if(way==='hold')on({t:'mode',to:way,here:apart});else if(next)say(...next);else if(m.yes)say(text[0].replace(/\?$/,''),'',busy?'':'quiet',busy&&time),A.mode&&clearTimeout(reading);else say(m.gone?'Answered over there':'Left it','','quiet');if(k)typing?$('box').focus():back()}break;
  case'result':trail.over=true;busy='';from=turn;answer={ask:wanted,text:m.text.replace(/^Done: /,''),at:now()};{const s=(m.ms/1000).toFixed(1)+' s';flash=m.status==='stopped'?'stopped':'';if(flash)setTimeout(()=>{flash='';paint()},1800);
@@ -556,7 +556,7 @@ async function call(still=false){if(pc||opening||own||!ready)return;if(deaf&&!qu
   const dc=pc.createDataChannel('oai-events');dc.onopen=()=>{if(me===pc){tries=0;mood='listening';if(!catching)pass(muted?'':'Listening');send({t:'open'});listen()}};
   setTimeout(()=>{if(me!==pc||dc.readyState==='open')return;send({t:'slow',ice:pc.iceConnectionState,state:pc.connectionState,answered:!!pc.remoteDescription});if(tries++){tries=0;fail('The voice did not connect. Press Talk to try again')}else{lost();recall('',true)}},8000);
   pc.ontrack=e=>{const a=new Audio();a.muted=!!way||A.mode==='text';a.srcObject=e.streams[0];a.play();pc.sound=a;mouth=meter(e.streams[0]);hearing()};
-  pc.onconnectionstatechange=()=>{const s=me.connectionState,gone=()=>{if(me===pc&&['failed','disconnected'].includes(me.connectionState)){lost(!muted);hang('The connection dropped'+(muted?'. Press Talk to go on':''),true)}};if(s==='failed')gone();else if(s==='disconnected')setTimeout(gone,5000)};      // a short gap in the wireless heals by itself
+  pc.onconnectionstatechange=()=>{const s=me.connectionState,gone=()=>{if(me===pc&&['failed','disconnected'].includes(me.connectionState)){lost(!muted);hang('The connection dropped'+(muted?'. Press Talk to go on':''),true);cue('fail')}};if(s==='failed')gone();else if(s==='disconnected')setTimeout(gone,5000)};      // a short gap in the wireless heals by itself
   await pc.setLocalDescription(await pc.createOffer());
   await new Promise(r=>{if(pc.iceGatheringState==='complete')r();pc.onicegatheringstatechange=()=>pc&&pc.iceGatheringState==='complete'&&r();setTimeout(r,1500)});
   send({t:'offer',sdp:pc.localDescription.sdp,voice:localStorage.voice||null})
@@ -589,7 +589,7 @@ function take(on,m){
  if(!holding)say('One moment','','quiet');(async()=>{let s;try{sound().catch(none);s=await mike()}catch(e){if(own)send({t:'dictate',do:'drop',why:deafWhy(e)});return}
   if(!own||pc||mic)return s.getTracks().forEach(t=>t.stop());mic=s;ear=meter(mic);near=tap(mic);known();if(!holding)say(newest.text||'Listening',newest.sub||'')})();return false}
 function shut(){if(mic)mic.getTracks().forEach(t=>t.stop());if(near)near.close();near=mic=ear=null}
-function fail(why){if(quiet)return hang('',true);lost();hang(cut(typeof why==='string'?why:deafWhy(why),140),true)}
+function fail(why){if(quiet)return hang('',true);lost();hang(cut(typeof why==='string'?why:deafWhy(why),140),true);cue('fail')}
 /* It was not him who ended it, so what he asked for goes on. back: the program may ring again once the connection is there. */
 function lost(back=false){send({t:'end',dropped:true,back})}
 function pass(s){if(!busy&&!holding)say(s,'','quiet')}
@@ -644,6 +644,18 @@ setInterval(strike,200);
 let nap=0;function sound(){ctx=ctx||new AudioContext();clearTimeout(nap);nap=setTimeout(()=>pc||opening||once||mic&&!waiting?sound():ctx.suspend(),15000);return ctx.resume()}
 function chime(v=.16){if(quiet)return;sound();const c=ctx;for(let k=0;k<3;k++)for(const[f,d]of[[880,0],[1175,.13],[1568,.26]]){const t=c.currentTime+k*1.1+d,o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g).connect(c.destination);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.6);o.start(t);o.stop(t+.62)}}
 function blip(){if(!ctx||quiet)return;sound();const t=ctx.currentTime,g=ctx.createGain();g.connect(ctx.destination);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.05,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+.16);for(const[f,d]of[[660,0],[990,.05]]){const o=ctx.createOscillator();o.frequency.value=f;o.connect(g);o.start(t+d);o.stop(t+.17)}}
+/* For somebody whose eyes are on a game: it needs him, it is done, it did not work. Family of blip(), and like it never a reason to open the loudspeakers: only where a call or a dictation had opened them before.
+   Only what nobody says aloud, and nothing beside a screen reader, which has the words, or while he is at the bar and sees it. */
+const NOTES={ask:[.038,[990,0],[990,.17]],done:[.027,[660,0],[990,.08],[1320,.16]],fail:[.038,[660,0],[440,.13]]};let due=0,cued='';
+function tones(c,[v,...notes]){for(const[f,d]of notes){const t=c.currentTime+d,o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g).connect(c.destination);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+.16);o.start(t);o.stop(t+.17)}}
+/* Not into his words, the voice's, an alarm, a dictation or a call on hold: it waits for half a second without them. A question waits as long as it is open (end: Infinity), anything else is old after three seconds. */
+function cue(k,end=now()+3000,calm=0){const asks=end===Infinity;if(!asks&&holding)return;clearTimeout(due);if(!ctx||quiet||A.mode||over||has()||asks&&!holding||now()>end)return;
+ const taken=own||catching||way&&way!=='hush'||ringer||play||once||ear&&!muted&&ear.level()>.04||mouth&&mouth.level()>.03;
+ if(taken||(ear||mouth)&&calm<3){due=setTimeout(cue,150,k,end,taken?0:calm+1);return}sound();tones(ctx,NOTES[k])}
+/* Once for each question, also when it is shown again. press without a stream: he is in a video call and it began by itself, so that one stays without a sound */
+function asksHim(m){const again=m.of?m.of===cued:m.again||m.quick;cued=m.of||'';if(!again&&!m.press&&!(live()&&!way))cue('ask',Infinity)}
+/* unsaid: nobody tells him aloud, see app.py. What took under four seconds he was still looking at. Not sure whether it worked sounds like no: he should look */
+function outcome(m){if(!m.unsaid)return;if(m.status==='ask'||m.status==='turn')cue('ask');else if(['error','fail','unproven','unverified'].includes(m.status))cue('fail');else if((m.status==='done'||m.status==='answer')&&m.ms>=4000)cue('done')}
 function meter(stream){const n=ctx.createAnalyser();n.fftSize=512;n.smoothingTimeConstant=.5;ctx.createMediaStreamSource(stream).connect(n);const b=new Float32Array(512),f=new Uint8Array(256);
  return{level(){n.getFloatTimeDomainData(b);let s=0;for(const x of b)s+=x*x;return Math.min(1,Math.sqrt(s/512)*5)},bands(){n.getByteFrequencyData(f);return f}}}
 /* the same microphone, to this PC's own ears: short commands need not wait for the voice service. Only while a call is open. */
