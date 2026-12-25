@@ -75,7 +75,7 @@ def words_alone():
 def by_hand():
     """More than a click, on a page of paper: what is asked before it, what then goes to the pen, and what brings the numbers back. The rules are the real ones of strokes.py and pilot.py."""
     import page, strokes
-    rows = lambda *q: {i: dict(id=i, role=role, label=label, value="", selected=False if role == "ListItem" else None, enabled=True, web=True, focused=False, hint="", at=(20, 40 * i, 120, 40 * i + 30), frame=dict(x=20, y=40 * i, w=100, h=30)) for i, (role, label) in enumerate(q, 1)}
+    rows = lambda *q: {i: dict(id=i, role=role, label=label, value="", selected=False if role == "ListItem" else None, enabled=True, web=True, focused=False, hint="", at=(20, 40 * i, 120, 40 * i + 30), el=types.SimpleNamespace(CurrentIsOffscreen=False, at=(20, 40 * i, 120, 40 * i + 30)), frame=dict(x=20, y=40 * i, w=100, h=30)) for i, (role, label) in enumerate(q, 1)}
     class Paper:
         """A page as the hands see it."""
         url, title, app, blind, canvas, painted, tabs, doc, asks, kept, options, old, at_, since = "https://example.com/shop", "Shop", "chrome.exe", False, None, {}, [], 1, "", 0, {}, False, 5.0, 1
@@ -105,10 +105,10 @@ def by_hand():
         def press(self, x, y, button="left", times=1, **k): did.append((button, times, round(x), round(y))); paper.title += "!"
         def stroke(self, points, *a): did.append(("drag", *(round(v) for q in points for v in q)))
     S.pen = lambda w: Pen(); S.unchanged = lambda *a, **k: lambda: False
-    keep = {(o, n): getattr(o, n) for o, n in ((digits, "frame"), (digits, "u"), (digits.native, "inside"), (digits.Digits, "sight"), (digits.Digits, "watch"), (digits.Shown, "spots"), (strokes.pages, "tabs"), (strokes.carry, "Trip"), (strokes.gaming, "closed"), (page, "client"))}
+    keep = {(o, n): getattr(o, n) for o, n in ((digits, "frame"), (digits, "u"), (digits.native, "inside"), (digits.Digits, "sight"), (digits.Digits, "watch"), (digits.Shown, "spots"), (strokes.pages, "tabs"), (strokes.pages, "box_of"), (strokes.carry, "Trip"), (strokes.gaming, "closed"), (page, "client"))}
     digits.u = types.SimpleNamespace(WindowFromPoint=lambda p: 0)         # whatever really lies at that place of the screen
     digits.frame = digits.native.inside = lambda h: (0, 0, 800, 600); digits.Digits.sight = lambda me, s, first=False: (setattr(s, "sight", paper), setattr(s, "frame", digits.frame(s.hwnd)), paper)[2]; digits.Digits.watch = lambda me, s: None; digits.Shown.spots = lambda s: []
-    strokes.pages.tabs = lambda h: []; strokes.carry.Trip = lambda *a, **k: types.SimpleNamespace(set=lambda: None, end=lambda: None, began=False); strokes.gaming.closed = lambda *a, **k: None; page.client = lambda: None
+    strokes.pages.tabs = lambda h: []; strokes.pages.box_of = lambda el: el.at; strokes.carry.Trip = lambda *a, **k: types.SimpleNamespace(set=lambda: None, end=lambda: None, began=False); strokes.gaming.closed = lambda *a, **k: None; page.client = lambda: None
     real = strokes.Strokes.find; S.find = lambda window, v: ((.8 * float(v[0]), .6 * float(v[1])), None) if isinstance(v, list) else real(S, window, v)          # there is no window whose corners could be asked for
     def go(text, answer=True):
         yes[0] = answer; asked.clear(); did.clear(); L.told = []; L.halted = False; step = d.quick(text, paper)

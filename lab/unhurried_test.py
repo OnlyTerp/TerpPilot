@@ -40,7 +40,7 @@ def setting():
     check("each is longer than the one before, and a question stays open", got[0] == (0, False) and 0 < got[1][0] < got[2][0] and got[1][1] and got[2][1], got); pace("usual")
     page = (HERE.parent / "src/ui/panel.html").read_text("utf-8"); check("the settings page has the same three", [x for x in re.findall(r"\['(\w+)','", page[page.index("choice('patience'"):][:120])] == list(access.CHOICES["patience"]) and "...patient()" in page)
     kept, pc.keep = pc.keep, lambda path, text: saved.append(json.loads(text)); saved, told, knows = [], [], []; s = app.Server.__new__(app.Server); s.holds, s.data, s.push = None, Path("x"), lambda **m: told.append(m)
-    s.settings = dict(access.wants, hold="F8", language="en", record=True, agents=False, **app.gaming.wants); s.session = Fake(voice=Fake(hush=lambda: None), unhurried=lambda: knows.append(words.pace))
+    s.settings = dict(access.wants, hold="F8", language="en", record=True, agents=False, hand=True, **app.gaming.wants); s.session = Fake(voice=Fake(hush=lambda: None), unhurried=lambda: knows.append(words.pace))
     try:
         s.set(patience="longer"); check("kept, in force at once, and the voice is told", saved[-1]["patience"] == words.pace == knows[-1] == "longer", (saved[-1:], knows))
         s.set(patience="for ever"); check("and nothing else is taken", saved[-1]["patience"] == words.pace == "longer")
