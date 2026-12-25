@@ -52,4 +52,16 @@ check("  the same for a formula that gives a date", lambda: there_and_back({(1, 
 check("  and in cells that did not look alike before, each its own", lambda: there_and_back({(1, 1): ("5", "General"), (2, 1): ("0.5", "0%")}, (1, 1, 2, 1), [["2026-03-31"], ["7"]])[1:], (True, {(1, 1): ("5", "General"), (2, 1): ("0.5", "0%")}))
 
 
+# ---- rows that were copied, or stand in a file ---------------------------------------------
+def rows(text=None, raw=None):
+    """What each makes of the clipboard, or of a file with these bytes."""
+    path = Path(SCRATCH) / f"grids{os.getpid()}.txt"
+    b = bulk.Bulk(Fake(private=lambda: None, system=Fake(clip=Fake(look=lambda: ("text", text)))))
+    if raw is None: return b.table("clipboard")
+    try: path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(raw); return b.table(str(path))
+    finally: path.unlink(missing_ok=True)
+
+
+check("copied with nothing over the first column: each heading stays over its own column", lambda: rows("\tName\tMail\r\n1\tAda\tada@x.example\r\n"), [["", "Name", "Mail"], ["1", "Ada", "ada@x.example"]])
+check("  empty lines and spaces in front are still nothing", lambda: rows("\r\n \r\n  Name,Town\r\nAda,Rome\r\n\r\n"), [["Name", "Town"], ["Ada", "Rome"]])
 sys.stdout.flush(); print(f"{len(failed)} failed"); sys.exit(bool(failed))
