@@ -20,7 +20,8 @@ for want, now, yes in (("- milk\n- eggs", "• milk\n• eggs", True), ("- milk\
                        ("Buy:\n- milk\nThanks", "Buy:\n• milk\nThanks", True), ("- milk\n- eggs", "• milk", False), ("- milk\n- eggs", "• milk\n• milk\n• eggs", False), ("- milk\n- eggs", "• milk\n- eggs", True), ("- milk\n- eggs", "• milk\n• - eggs", False), ("- milk", "• - milk", False), ("- 5 eggs", "• eggs", False), ("1. pay 20", "1. pay 2", False),
                        ("5 - 3 = 2", "5 3 = 2", False), ("a - b", "a • b", False), ("it costs 3. Good", "it costs Good", False), ("-5 degrees", "5 degrees", False), ("#one of them", "one of them", False), ("", "• ", False), ("- Check 5 - 3 = 2", "• Check 5 + 3 = 2", False), ("- Meet at 5.", "• Meet at", False), ("- 1.", "", False), ("- milk\n1. step", "• milk\n1. step", True),
                        ("- milk\n1. step", "• milk\n• step", False), ("- Meet @ada at 5", "• Meet Ada Lovelace at 5", True), ("- ok :+1:\n- go", "• ok \ufffc • go", True), ("> said\n# Big", "said Big", True), ("- a - b", "• a - b", True), ("- a - b", "• a b", False),
-                       ("- @ada hello", "• @ada hello", True), ("- @ada hello", "• Ada Lovelace hello", True), ("1. @ada hi", "1. Ada Lovelace hi", True), ("> @ada", "Ada", True), ("- @ada hello", "• Bob hello", False)):
+                       ("- @ada hello", "• @ada hello", True), ("- @ada hello", "• Ada Lovelace hello", True), ("1. @ada hi", "1. Ada Lovelace hi", True), ("> @ada", "Ada", True), ("- @ada hello", "• Bob hello", False),
+                       ("- *important*\n- eggs", "*important*\neggs", True), ("- -5 degrees", "-5 degrees", True), ("- -5 degrees", "5 degrees", False), ("1. 20 apples\n2. 30 pears", "20 apples\n30 pears", True), ("1. 20 apples", "0 apples", False), ("- [ ] [a] milk", "[a] milk", True), ("# #1 of all", "#1 of all", True), ("> >> more", ">> more", True)):
     check(f"{want!r} and the box shows {now!r}: {'the same' if yes else 'not the same'}", bool(page.same(want, now)) == yes)
 for want, now, yes in (("- jam", "• milk • jam", True), ("- jam", "• • jam", False), ("- jam\n- salt", "• jam • - salt", False), ("- jam\n- salt", "Buy: • jam • salt. Bye", True), ("- jam", "• milk", False), ("jam", "• jam", True)):
     check(f"  {want!r} is a part of {now!r}: {'yes' if yes else 'no'}", bool(page.same(want, now, True)) == yes)
@@ -128,6 +129,33 @@ def more(P, tab, box, shows, flow, said):
             now, at_ = tab.js("plain.value"), page.field(P.at["window_id"]).GetCurrentPropertyValue(page.VALUE); whole = shows("Notes") == long.replace("- ", "• ")
             check(f"he goes to {where} in the middle, {how}: nothing goes there, and it is all in its box or he is told", now == "1. Mine" and at_ == url and (why or whole), (now, at_, why, shows("Notes")))
             real("escape"); box("Notes")
+    # he goes to something that is no box: a button, which a new line would press, and a list of mails that says for itself where its cursor is
+    tab.js("mail.insertAdjacentHTML('afterend','<button id=send>Send</button><div id=inbox role=listbox tabindex=0 aria-activedescendant=m1><div id=m1 role=option>Mail 1</div></div>');for(const e of [send,inbox]){e.got=[];e.addEventListener('keydown',x=>e.got.push(x.key))}send.sent=0;send.onclick=()=>send.sent++;notes.setAttribute('aria-haspopup','listbox')")
+    lots = "\n".join(f"line {i}" for i in range(12))
+    for name, text, begins in (("Notes", long, ""), ("Notes", long, "Buy:"), ("Message", lots, ""), ("Message", lots, "Buy:")):
+        for how, put in (("at once", (lambda r, t: P.add(r, t)) if begins else ways[0][1]), ("while it is written", (lambda r, t: flow(r, t, True)) if begins else flow)):
+            for where, id_ in (("a button", "send"), ("a list of mails", "inbox")):
+                tab.js("lines=[''];show();plain.value='';send.got.length=inbox.got.length=send.sent=0"); begins and P.set(box(name), begins); real, n = P.chord, [0]
+                def chord(keys):
+                    real(keys); n[0] += keys == "shift+enter"
+                    if n[0] == 4: n[0] = 99; tab.js(id_ + ".focus()"); time.sleep(.15)
+                P.chord = chord
+                try: why = said(lambda: put(box(name), text))
+                finally: del P.chord
+                got = tab.js("[send.sent,send.got.join(),inbox.got.join()].join('|')"); whole = shows(name) == (begins + "\n" + text).strip().replace("- ", "• " if name == "Notes" else "- ")
+                check(f"{name}{', behind what is there' if begins else ''}: he goes to {where} in the middle, {how}: no key goes there, and it is all in its box or he is told", got == "0||" and (why or whole), (got, why, shows(name)))
+    tab.js("send.remove();inbox.remove();notes.removeAttribute('aria-haspopup')")
+    # a sign that waits, and more than one line for it
+    for name, js in (("Notes", "lines=['• milk','• '];show();notes.focus()"), ("Readme", "readme.value='- milk\\n- '")):
+        for text, want in (("jam\n- salt", "• milk\n• jam\n• salt"), ("- jam\n- salt", "• milk\n• jam\n• salt"), ("jam\nThanks", "• milk\n• jam\nThanks"), ("  - pear", "• milk\n• pear"), ("jam\n- salt\nThanks", "• milk\n• jam\n• salt\nThanks")):
+            for how, put in (("at once", lambda r, t: P.add(r, t)), ("while it is written", lambda r, t: flow(r, t, True))):
+                tab.js(js); time.sleep(.2); why = said(lambda: put(box(name), text)); now = shows(name).replace("- ", "• ") if name == "Readme" else shows(name)
+                check(f"{name}, {how}: {text!r} behind a sign that waits", not why and now == want, (why, now))
+    # dots that are drawn, and texts that themselves begin with something like a sign
+    for how, put in ways:
+        for text in ("- *important*\n- eggs", "- -5 degrees\n- -7 degrees\n- 3 degrees", "- [ ] milk\n- [ ] eggs\n- [x] tea", "- milk\n1. step"):
+            tab.js("drawn=1;lines=[''];show()"); why = said(lambda: put(box("Notes"), text)); check(f"dots that are drawn, {how}: {text!r} arrives", not why and shows("Notes") == "\n".join("• " + x[2:] if x[0] == "-" else x for x in text.split("\n")), (why, shows("Notes")))
+    tab.js("drawn=0;lines=[''];show()")
     tab.js("notes.insertAdjacentHTML('afterend','<div id=folk role=listbox><div id=bob role=option>Bob</div></div>');notes.setAttribute('aria-controls','folk');notes.ariaExpanded='true';lines=[''];show();notes.setAttribute('aria-activedescendant','bob')")
     why = said(lambda: flow(box("Notes"), "- milk\n- eggs")); check("a list is open under the box while it is written: it goes on", not why and shows("Notes") == "• milk\n• eggs", (why, shows("Notes"))); tab.js("folk.remove();['aria-controls','aria-expanded','aria-activedescendant'].map(x=>notes.removeAttribute(x));lines=[''];show()")
 
