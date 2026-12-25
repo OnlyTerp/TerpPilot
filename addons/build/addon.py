@@ -39,7 +39,7 @@ AFTER = [(re.compile(p), step, needs) for p, step, needs in (   # these need som
     (r"(?:stop|cancel|abort|kill|end) (?:the |that |this )?(?:tests?|test run|build|lint|linter|linting|type ?check(?:er)?|running tests)", dict(act="stop"), "running"),
     (rf"(?:did|do|have|has) (?:all )?(?:of )?(?:the |my |our )?tests? (?:all )?(?:pass|passed|work|worked|succeed|fail|failed|finish|finished|run)(?: yet| now)?|(?:are|is) (?:the |my |our )?tests? (?:still )?(?:passing|green|red|{ON}|failing|running|ok|okay)(?: yet| now)?|"
      r"how (?:did|do|are|is) (?:the |my |our )?tests? (?:go|do|doing|going|look|looking|coming along)|(?:what are |what were |give me |tell me )?(?:the )?test results", dict(act="status", what="test"), "test"),
-    (rf"did (?:the |my |our )?build (?:pass|work|succeed|fail|finish|go through|break)(?: yet)?|(?:is|has) (?:the |my |our )?build (?:still )?(?:passing|green|red|{ON}|failing|broken|running|passed|failed)(?: yet| now)?|"
+    (rf"did (?:the |my |our )?build (?:pass|work|succeed|fail|finish|go through|break)(?: yet)?|(?:is|has) (?:the |my |our )?build (?:still )?(?:passing|{ON}|failing|broken|running|passed|failed)(?: yet| now)?|"
      r"how (?:did|is) (?:the |my |our )?build (?:go|doing|going|looking|coming along)|did it (?:build|compile)", dict(act="status", what="build"), "build"),
     (r"did (?:the )?(?:lint|linter|lint check) (?:pass|find anything|complain)|how did the lint(?:er)? go", dict(act="status", what="lint"), "lint"),
     (r"did (?:the )?type ?check(?:er)? (?:pass|find anything|complain)|how did the type ?check(?:er)? go", dict(act="status", what="types"), "types"),
@@ -99,12 +99,12 @@ class Done:
 class Addon:
     DO = {"build"}
     PROMPT = """
-    {"do":"build","act":"run","what":"test"}   runs the project's own tests in the background and says by itself what came of it. "what" is test, build, lint or types
+    {"do":"build","act":"run","what":"test"}   runs the project's own tests in the background and tells how it went. "what" is test, build, lint or types
     {"do":"build","act":"run","what":"test","for":"parser"}   only the tests of that name. "failed":true: only those that failed last time
     {"do":"build","act":"run","what":"test","script":"e2e"}   a named script of package.json, make or just. "with":"pytest" names a tool, "minutes":60 a longer limit
     {"do":"build","act":"status"}   did it pass, is it still running. "failed" names what failed, "error" with "n":1 reads that error, "wait" when they want to be told, "stop" ends it
     {"do":"build","act":"use","folder":"shop"}   which project, once; a name or a path. "folder" also fits run
-    The project in front is found by itself, the user is asked by itself. For git, for servers and for checks on GitHub this is wrong. End with done and no expect.
+    It finds the project in front and asks by itself. Not for git, for servers, or for checks on GitHub (a build that is "green" is one there). End with done and no expect.
     """
 
     def __init__(self, host):
@@ -390,6 +390,8 @@ class Addon:
         if self.work or self.latest:
             for rule, step, needs in AFTER:
                 if rule.fullmatch(text):
+                    if text.startswith("next ") and window is not None and not getattr(window, "term", None) and CODING.search(str(window.app or "")):
+                        return None         # the editor in front goes to its own next error. "What is the next error" is still asked here
                     work, last = self.work, self.latest
                     there = work if needs == "running" else last and not work and not last.good and time.monotonic() - last.at < 3600 if needs == "bad" else work and self.cmd.kind == needs or any(k == needs for _, k in list(self.done))
                     return dict(step, do="build") if there else None
