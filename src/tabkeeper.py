@@ -52,7 +52,7 @@ VAGUE = set("first last old older oldest new newer newest recent next previous u
             "right left top bottom middle this that these those it them everything anything all both every any each side sides behind visible hidden more most less wrong bad good big heavy slow broken dead empty blank tab tabs window windows browser chrome edge page pages site sites website websites "
             "excel notepad terminal explorer i you we he she they don't doesn't not never no isn't aren't except but besides without or if when until after before than unless instead using use need want were was have had from with about to of in".split())
 EMPTY = re.compile(r"(?i)new (?:private |inprivate |incognito )?tab|new incognito tab|about:blank|neuer tab|nouvel onglet|nueva pesta\u00f1a|nuova scheda|nova guia|nieuw tabblad|nowa karta")
-DOES = re.compile(r"(?:go|open|close|click|play|search|scroll|switch|show|tell|read|find|write|send|start|stop|pause|refresh|reload|mute|make|put|take|give|check|look|see|keep|save|bookmark|move)\b")
+DOES = re.compile(r"(?:go|open|close|click|play|search|scroll|switch|show|tell|read|find|write|send|start|stop|pause|refresh|reload|mute|make|put|take|give|check|look|see|keep|save|leave|bookmark|move)\b")
 
 # ---- what a tab says ------------------------------------------------------------
 CALL = re.compile(r"(?i) [-\u2013] (?:camera|microphone|camera and microphone|screen|tab|desktop|window)[\w ]* (?:recording|sharing|shared)\b|^Meet [-\u2013] \S")
@@ -68,9 +68,11 @@ ASKING = "it asks first, because changes may not be saved"
 LOOK = 20                                   # seconds for looking into tabs that have the same title
 
 
-def names_in(text):
-    """"My mail and this one": ["mail", "this"]. Nothing when one of them is no name, but more of a sentence."""
+def names_in(text, stay=False):
+    """"My mail and this one": ["mail", "this"]. Nothing when one of them is no name, but more of a sentence. stay: these are the ones to keep, so a "not" changes nothing."""
     out = []
+    if not stay and re.search(r"\b(?:not|non|never)\b", text):       # "the Reddit and not the YouTube tabs"
+        return None
     for part in re.split(r" and | or | nor ", " " + text + " "):
         part = re.sub(r"^(?:(?:for|the|my|all|both|of|any|and|also|not) )+", "", part.strip() + " ").strip()
         if THIS.fullmatch(part) or part in ("one i'm on", "current one", "current tab", "current"):
@@ -112,7 +114,7 @@ def asked(text):
     m = OTHERS.fullmatch(said) or BUT.fullmatch(said)
     if m:
         rest = m["but"] or m.re is BUT and m["not"]
-        but = names_in(rest) if rest else []
+        but = names_in(rest, True) if rest else []
         if but is None or wide:
             return None
         if m.re is OTHERS:
@@ -126,7 +128,7 @@ def asked(text):
             return None                         # one tab by its name: reflex.py
         if m.re is NAMED and m["name"] in ("empty", "blank"):
             return None if wide or m["but"] else shut("empty")
-        which, but = names_in(m["name"]), names_in(m["but"]) if m["but"] else []
+        which, but = names_in(m["name"]), names_in(m["but"], True) if m["but"] else []
         return shut(which, but, **wide) if which and but is not None and "this" not in which else None
     return None
 
@@ -162,16 +164,29 @@ def fits(name, label):
     if " " not in bare and "." in bare:         # still loading: its address stands there
         return 2 if joined in re.sub(r"^\w+://|[/?#].*", "", bare).casefold().split(".")[:-1] else 0
     site = lambda x: "".join(words.clean(re.sub(r"\.(?:co\.|com\.)?[a-z]{2,4}$", "", x.strip().casefold())))
-    if joined in map(site, ends[:1] + ends[1:][-2:]):
+    if joined in map(site, ends[-1:]):
         return 2
+    if joined in map(site, ends[:1] + ends[1:][-2:]):       # "YouTube - Wikipedia" is Wikipedia's
+        return 1 if any(ends[-1].casefold() == x for x in (*reflex.SITES, *reflex.HOMES)) else 2
     rule = reflex.SITES.get(want, "")
-    if rule and (hit := re.search(rule, bare)) and (rule.endswith("$") or hit[0].startswith(": ")):
-        return 2                                # a rule for the end of a title knows it; others find the word anywhere
+    if rule and (hit := re.search(rule, bare)):
+        # a rule for the end of a title knows it, if a part of the title begins there: not "Why I left YouTube". Others find the word anywhere
+        return 2 if re.search(r": r/\S+$", bare) and hit[0].startswith(": ") or rule.endswith("$") and (hit[0].startswith("/") or bare[hit.start():] == ends[-1]) else 1
     if len(want) < 3:                           # "x" is in many a title
         return 0
     same = lambda a, b: a == b or min(len(a), len(b)) > 3 and a.rstrip("s") == b.rstrip("s")
     has = words.clean(bare)
     return 1 if all(any(same(x, y) for y in has) for x in want.split()) else 0
+
+
+def certain(name, label):
+    """Does the title leave no doubt? A site's name stands last, or first as an address. "YouTube: a history | The Paper" only begins with it."""
+    bare = reflex.bare(" ".join(label.split()))
+    ends = [x for x in ENDS.split(bare) if x]
+    if fits(name, label) < 2:
+        return False
+    return len(ends) < 2 or fits(name, ends[-1]) == 2 or bool(re.search(r"\w\.[a-z]{2,4}$", ends[0].casefold())) and fits(name, ends[0]) == 2 or \
+        bool((rule := reflex.SITES.get(" ".join(words.clean(name)))) and (hit := re.search(rule, bare)) and (hit[0].startswith(": ") or hit.end() == len(bare)))
 
 
 def in_order(tabs):
@@ -190,7 +205,7 @@ def named_in(tabs, names, loose=False):
         most = max((n for n, _ in marks), default=0)
         if not most:
             none.append(name)
-        sure = sure and most == 2
+        sure = sure and most == 2 and all(certain(name, t["label"]) for n, t in marks if n == most)
         hits += [t for n, t in marks if n and (loose or n == most) and t not in hits]
     return hits, sure, none
 
@@ -314,7 +329,7 @@ class Tabkeeper:
     {"do":"tabs","act":"close","which":"YouTube"}   closes several tabs, asks for the yes itself. which: a site, "others", "right", "left", "duplicates", "all but", or tab ids [14,16]. "but":["mail","this"]: these stay. Also "act":"list", "count", "open again" (the tab closed last). "where":"all" only if he says all windows."""
 
     def __init__(self, host):
-        self.host, self.done = host, 0
+        self.host, self.done, self.moved = host, 0, False
 
     def check(self):
         self.host.terppilot.check()
@@ -366,12 +381,14 @@ class Tabkeeper:
         found = [dict(t, label=SECRET) if shut else t for p in all_ for shut in [gaming.closed(p.at["window_id"])] for t in in_order(self.seen(p) if p is page else self.tabs(p))]
         which = self.which(step)
         if which and not isinstance(which, str):
-            found, kind = named_in(found, which)[0], " and ".join(dict(youtube="YouTube", github="GitHub", x="X").get(x, x.title()) for x in which)
+            (found, sure, _), kind = named_in(found, which), " and ".join(dict(youtube="YouTube", github="GitHub", x="X").get(x, x.title()) for x in which)
         else:
-            kind = ""
+            kind, sure = "", True
         n, where = len(found), f"in {len(all_)} windows" if len(all_) > 1 else "in this window"
         if not n:
             return f"No {kind} tab is open {where}."
+        if not sure and any(max(fits(x, t["label"]) for x in which) < 2 for t in found):       # a paper that writes about YouTube is no YouTube tab
+            return f"{tabs_(n)} {where} {'has' if n == 1 else 'have'} {kind} in the title: {listing(found)}."
         private = sum(t["label"] == SECRET for t in found)
         return f"{tabs_(n, kind)} {'is' if n == 1 else 'are'} open {where}" + (f": {listing(found)}." if (names or kind) and n > private else f", {private} of them private." if private else ".")
 
@@ -414,8 +431,10 @@ class Tabkeeper:
             for name, loose in [(x, False) for x in which] + [(x, True) for x in but if x != "this"]:
                 if not any(has(tabs, name, loose) for tabs in all_):
                     raise Trouble(f"No open tab in any window is called {name}, so I closed nothing") if loose else Unsure(f"no open tab is called {name}")
+            level = lambda tabs, x: max((fits(x, t["label"]) for t in tabs if t["label"] != SECRET), default=0)
+            best = {x: max(level(tabs, x) for tabs in all_) for x in which}        # where one window has the site itself, a mere mention in another one is not meant
             for n, tabs in enumerate(all_):
-                if here := [x for x in which if has(tabs, x)]:
+                if here := [x for x in which if level(tabs, x) == best[x]]:
                     found[n] = plan(tabs, here, [x for x in but if (n == 0 if x == "this" else has(tabs, x, True))])
         whole = Plan([t for f in found.values() for t in f.close], [x for f in found.values() for x in f.stay], sum(f.private for f in found.values()), all(f.sure for f in found.values()))
         if not whole.close:
@@ -444,13 +463,18 @@ class Tabkeeper:
         try:
             for page, close in piles:
                 was, gone = next((t["id"] for t in self.tabs(page) if t["selected"]), None), []
+                self.moved = False
                 for t in [t for t in close if t["id"] == was and not t["selected"]]:        # he went there while the question was open
                     left.append((short(t), "you are looking at it now"))
                     close = [x for x in close if x is not t]
                 try:
                     for t in sorted(close, key=lambda t: t["id"] == was):       # the one showing last, or the browser would show one after the other
                         self.check()
-                        if why := self.shut(page, t, named):
+                        on = {x["id"]: x["selected"] for x in self.tabs(page)}
+                        if on.get(t["id"]) and t["id"] != was and was in on and not self.moved:       # he went there while the others were closing
+                            left.append((short(t), "you are looking at it now"))
+                        elif why := self.shut(page, t, named):
+                            self.moved = self.moved or why == ASKING        # the browser brings that one to the front
                             left.append((short(t), why))
                         else:
                             gone.append(title(t))
@@ -532,6 +556,7 @@ class Tabkeeper:
             x.GetCurrentPattern(10000).QueryInterface(pages.U.IUIAutomationInvokePattern).Invoke()
 
     def show(self, page, tab):
+        self.moved = True                       # what is in front from here on may be there because of this
         page.click(tab)
         if not undo.until(lambda: any(t["selected"] and t["id"] == tab["id"] for t in pages.tabs(page.at["window_id"])), 2):
             raise Trouble(f"the tab {short(tab)!r} did not come up")
@@ -569,7 +594,9 @@ class Tabkeeper:
                 try:
                     if not t["selected"]:
                         self.show(page, t)
-                    out[t["id"]], last = self.address(page, last)
+                    at, last = self.address(page, last)
+                    if any(x["selected"] and x["id"] == t["id"] for x in self.tabs(page)):         # else he went to another one meanwhile, and that was its address
+                        out[t["id"]] = at
                 except pilot.Private:           # its title did not say that he keeps it private, so it is not named either
                     t["label"] = SECRET
                 except (Trouble, pilot.Stop, comtypes.COMError):

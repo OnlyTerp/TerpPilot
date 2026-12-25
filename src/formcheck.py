@@ -61,8 +61,16 @@ SIGNS = " \u2713\u2714\u2705\u2611\u2717\u2718\u2715\u2716\u274c\u2610\u25cb\u00
 EMAIL = re.compile(r"(?!.*\b(?:or|oder|ou|o|of|user ?name|benutzername|subject|text|message|emails|e-mails)\b)(?:.*\W)?(?:e-?mail(?:[ -]?(?:address|adresse?|adres))?|courriel|correo(?: electrónico)?)\b", re.I)
 PATTERN = re.compile(r"(?<![\w])(d{1,2}|m{1,2}|y{2,4}|t{1,2}|j{2,4}|a{2,4}|g{1,2})([./ -])(d{1,2}|m{1,2}|t{1,2}|j{1,2}|g{1,2})\2(d{1,2}|y{2,4}|j{2,4}|t{1,2}|a{2,4})(?!\w)", re.I)           # DD/MM/YYYY, TT.MM.JJJJ, JJ/MM/AAAA, GG/MM/AAAA
 UNIT = dict(d="d", t="d", g="d", m="m", y="y", a="y")
+PARTS = re.compile(r"\W*(?:day|month|year|tag|monat|jahr|jour|mois|ann[ée]e|d[ií]a|mes|año|giorno|mese|anno|ano|dag|maand|jaar|dd|mm|yy(?:yy)?|tt|jj(?:jj)?)\W*", re.I)          # what a list for a part of a date says while nothing is chosen
+SECRETS = any_of(r"pass(?:word|code|wort|phrase)", r"kennwort", r"mot de passe", r"contrase[ñn]a", r"\bsenha\b", r"wachtwoord", r"\b(?:pin|tan|otp|cvv2?|cvc2?|cid|iban|ssn)\b", r"\bcode\b", r"\bcód(?:igo)?\b", r"\bcodice\b", r"sicherheitscode|prüf(?:nummer|ziffer)|einmalcode|bestätigungscode|verificatiecode|beveiligingscode",
+                  r"\b(?:card|account|security) (?:number|no)\b", r"karten?-?nummer", r"(?:numéro de (?:la )?|n° de )carte", r"(?:número de (?:la )?)tarjeta", r"número do cartão", r"numero (?:della )?carta", r"kaartnummer", r"cryptogramme")
+LONG = re.compile(r"(?<!\w)\d(?:[ .-]?\d){11,18}(?!\w)")          # as long as the number of a card
+TOKEN = re.compile(r"[\"“„'‘«»](?P<said>[^\"“”„'‘’«»]{3,})[\"“”'’«»]|(?<![\w@.])(?:(?=\w*\d)(?=\w*[^\W\d])\w{4,}|\d{3,}(?!\s*(?:char|zeichen|caract|caratt|tek)))(?![\w.]*@)(?!\w)", re.I)
+BARE = re.compile(r"(?:^\W*|\b(?:password|passphrase|passwor[dt]|kennwort|mot de passe|contraseña|senha|wachtwoord) )(?P<word>[^\W\d_]\S{3,})(?= (?:is|was|isn't|does|has|ist|est|n'est|es|è|é) )", re.I)            # "correcthorse is too weak"
+USUAL = set("this that field value entry input password passwords passphrase passwort kennwort passwörter contraseña senha wachtwoord email e-mail username code name number date address phone form page account card there what your which please diese dieses dieser feld eingabe champ valeur campo valor valore veld waarde".split())
+HIDDEN = "(hidden)"
 Find = namedtuple("Find", "kind name why row")             # kind: empty, tick, human, wrong
-Sheet = namedtuple("Sheet", "finds button grey step free marked likely fields")        # free: empty, and not marked in any way; marked: does the page say anywhere what it needs; likely: only the others are marked as optional
+Sheet = namedtuple("Sheet", "finds button grey step free marked likely fields old", defaults=("",))        # free: empty, and not marked in any way; marked: does the page say anywhere what it needs; likely: only the others are marked as optional; old: a message that fits no empty box, and may be left from before
 
 
 # ---- places ---------------------------------------------------------------------------
@@ -86,11 +94,39 @@ def ready(rows, left=None, right=None):
         if r["role"] in ("CheckBox", "RadioButton") and (x1 - x0 < 3 or y1 - y0 < 3) and r["label"]:
             r = dict(r, at=(x0, y0, x0 + 3, y0 + 3))
         out.append(r)
+    sets = [r["at"] for r in out if r["role"] == "Group" and sum(x["role"] == "RadioButton" and pages.inside(x["at"], r["at"]) for x in out) > 1]
+    if sets:                                    # tidy leaves the groups out, and they say which choices belong together
+        size = lambda b: (b[2] - b[0]) * (b[3] - b[1])
+        out = [dict(r, set=min((s for s in sets if pages.inside(r["at"], s)), key=size, default=None)) if r["role"] == "RadioButton" else r for r in out]
     kept = []
     for r in pages.tidy(out):
         if not (r["role"] == "Text" and kept and kept[-1]["role"] == "Text" and kept[-1]["label"] == r["label"] and touches(kept[-1]["at"], r["at"])):
             kept.append(r)
     return kept
+
+
+def discreet(rows):
+    """The rows without his passwords, codes and card numbers in the words of the page: some repeat them, "4711 is not a valid code".
+    What stands in a password box cannot be read, so with one that is filled in all that looks like one goes out of the messages."""
+    edits = [r for r in rows if r["role"] in BOXES]
+    value = lambda r: flat(r.get("value"))
+    of_secret = lambda n: SECRETS.search(rows[n]["label"] + " " + flat(rows[n].get("note"))) or handover.CARD.search(rows[n]["label"]) or handover.CODE.search(rows[n]["label"]) or SECRETS.search(captions(rows, n)[0])
+    secret = {value(r) for n, r in enumerate(rows) if r["role"] in BOXES and value(r) and of_secret(n)}
+    secret.add("".join(value(r) for r in edits if len(value(r)) == 1))           # one box for each digit
+    secret |= {re.sub(r"\D", "", x)[-4:] for x in secret if LONG.fullmatch(x)}
+    secret = {x for x in secret if len(x) > 2 and not nothing_in(x)}
+    known = re.compile("|".join(r"(?<!\w)" + r"[\s.-]*".join(re.escape(c) for c in re.sub(r"[\s-]", "", x) or x) + r"(?!\w)" for x in sorted(secret, key=len, reverse=True)), re.I) if secret else None
+    typed = any(r.get("is_password") and r.get("filled") for r in rows)
+    plain = {fold(x) for r in edits for x in (r["label"], bare_name(r["label"]), "" if value(r) in secret else value(r)) if x} if typed else ()
+    words_ = USUAL | {x for name in plain for x in name.split()}
+
+    def clear(text):
+        out = LONG.sub(HIDDEN, known.sub(HIDDEN, text) if known else text)
+        if typed and (said(out) or A_NO.match(out + " ") or UNMET.search(out)):
+            out = TOKEN.sub(lambda m: m[0] if fold(m["said"] or m[0]) in plain else HIDDEN, out)
+            out = BARE.sub(lambda m: m[0] if m["word"].startswith("hidden)") or fold(m["word"]) in plain or {m["word"].casefold(), fold(m["word"])} & words_ else m[0][:m.start("word") - m.start()] + HIDDEN, out)
+        return out
+    return [dict(r, label=clear(r["label"]), **(dict(note=clear(r["note"])) if r.get("note") else {})) for r in rows]
 
 
 # ---- one box ----------------------------------------------------------------------------
@@ -188,7 +224,7 @@ class Box:
         value = flat(r.get("value"))
         if self.kind == "ComboBox":
             shown = value or next((x["label"] for x in rows[max(0, self.n - 4):self.n + 5] if x["role"] == "Text" and touches(x["at"], self.at) and fold(bare_name(x["label"])) != fold(self.name)), "")        # some draw what was chosen over an empty box
-            return bool(shown) and not CHOOSE.fullmatch(shown) and fold(shown) not in ("", fold(self.name), fold(note))
+            return bool(shown) and not CHOOSE.fullmatch(shown) and not PARTS.fullmatch(shown) and fold(shown) not in ("", fold(self.name), fold(note))
         return bool(value) and not nothing_in(value) and not (r.get("plain") and fold(value) in (fold(note), fold(self.name)))
 
     def odd(self, hints=""):
@@ -222,7 +258,7 @@ def groups(rows):
             run.clear()
     for n, r in enumerate(rows):
         if r["role"] == "RadioButton":
-            if run and any(rows[i]["role"] == "Text" and rows[i]["at"][3] <= r["at"][1] + 6 and rows[i]["at"][1] >= rows[run[-1]]["at"][3] - 4 and
+            if run and r.get("set") != rows[run[-1]].get("set") or run and any(rows[i]["role"] == "Text" and rows[i]["at"][3] <= r["at"][1] + 6 and rows[i]["at"][1] >= rows[run[-1]]["at"][3] - 4 and
                            (NEEDED.search(rows[i]["label"]) or OPTIONAL.search(rows[i]["label"]) or rows[i]["label"].rstrip()[-1:] in "?:") for i in range(run[-1] + 1, n)):
                 close()
             run.append(n)
@@ -309,7 +345,7 @@ def rules_left(rows, box):
         if r["role"] not in ("Text", "ListItem", "CheckBox", "Image") or len(r["label"]) > 90:
             continue
         text = flat(r["label"])
-        if not RULE.search(text.lstrip(SIGNS)) or said(text) == "empty":
+        if not RULE.search(text.lstrip(SIGNS)) and not re.match(r"[\u2717\u2718\u2716\u274c]\s*\w", text) or said(text) == "empty":
             continue
         by = [flat(rows[i]["label"]) for i in (n - 1, n + 1) if 0 <= i < len(rows) and rows[i]["role"] in ("Text", "Image") and on_line(rows[i]["at"], r["at"]) and not RULE.search(rows[i]["label"])]
         state = r["selected"] if r["role"] == "CheckBox" else None
@@ -322,6 +358,7 @@ def rules_left(rows, box):
 
 def look_over(rows, shown=None):
     """What keeps this form from going through. rows: those of the whole page, see ready(). shown: the part of the screen the page has. Nothing if there is no form."""
+    rows = discreet(rows)
     boxes = groups(rows)
     some = forms(rows, boxes)
     if not some:
@@ -350,7 +387,7 @@ def look_over(rows, shown=None):
     grey, finds, free = bool(button) and button.get("enabled") is False, [], []
     for b in own:
         if b.kind == "CheckBox":
-            if not b.filled and not b.optional and (b.must or CONSENT.search(b.name) and not WISH.search(b.name)):
+            if not b.filled and not b.optional and (b.must or b.marked_wrong or CONSENT.search(b.name) and not WISH.search(b.name)):
                 finds.append((b.n, Find("tick", b.name, "", b.row)))
             continue
         # a message can be left from before he filled it in. Then only the mark of the page keeps it alive
@@ -379,7 +416,8 @@ def look_over(rows, shown=None):
         return None                             # one box somewhere on the page is no form
     finds = [f for _, f in sorted(finds, key=lambda x: x[0])]
     finds += [Find("said", "", f'"{short(t, 110)}"', None) for t in general[:1]]
-    return Sheet(finds, short(button["label"], 40) if button else "", grey, step, free, everything or any(b.must for b in own), likely, len(own))
+    old = [t for b in own if b.filled for _, t in b.says] + [t for n, k, t in loose[end] if n > own[0].n] + ([flat(rows[top]["label"])] if top is not None else []) if not finds else []
+    return Sheet(finds, short(button["label"], 40) if button else "", grey, step, free, everything or any(b.must for b in own), likely, len(own), short(old[0], 110) if old else "")
 
 
 over_empty = lambda text: bool(re.match(r"(?:please )?(?:enter|provide|use|type|select|choose)\b|bitte\b|veuillez\b", text, re.I))         # "enter a valid address" about an empty box says no more than that it is empty
@@ -419,9 +457,11 @@ def spoken(s, first=False):
     if out:
         return re.sub(r"\.{4}", "...", " ".join(out))
     text = "Everything that is marked as required is filled in, and nothing is marked as wrong" if s.marked else "I see no mistake marked here, and the page does not say which boxes it needs"
+    if s.old:                                   # it may be left from before, but then nobody can say that all is well
+        text = ("Everything that is marked as required is filled in" if s.marked else "I see no box marked as empty") + f', but the page still says: "{s.old}"'
     free = f" Still empty, without any mark: {names_of([short(x) for x in s.free])}." if s.free and (s.grey or not s.marked) else ""
     if s.grey:
-        return f'{text}, but "{s.button}" is still grey.' + (free or " The page does not say why.")
+        return f'{text}, {"and" if s.old else "but"} "{s.button}" is still grey.' + (free or " The page does not say why.")
     return text + "." + (free or (f" This is step {s.step[0]} of {s.step[1]}." if s.step and s.step[0] < s.step[1] else ""))
 
 
