@@ -84,7 +84,7 @@ check("the name of a step that exists", "exists already" in w, w)
 # what the user sees of it before it is on
 put(); panel = choices.Choices.__new__(choices.Choices); panel.server = Fake(session=None); w = panel.other("note", extras.manifest(HOME / "note"), dict(options=dict(note=dict(how="tiny"))), False, "", "", "")
 check("the settings show every step, as the user set it, the sentences, and the options", w["steps"] == ["1. Read the note.", "2. Make it tiny, but keep every name."] and w["says"] and w["options"][0]["now"] == "tiny", w)
-r, w = run(share.main, ["read", str(HOME / "note")]); check("share.py read shows the sentences and every step, and finds nothing wrong", r == 0 and "It has no Python" in w and "  tidy my note" in w and "  2. Make it short, but keep every name." in w and "read the window in front and work in it (windows)" in w, w)
+r, w = run(share.main, ["read", str(HOME / "note")]); check("share.py read shows the sentences and every step, and finds nothing wrong", r == 0 and "It has no Python" in w and "  tidy my note" in w and "  2. Make it short, but keep every name." in w and "read your open windows and work in them (windows)" in w, w)
 put("sly", steps='["Read it.\\u001b[2J"]', more=""); r, w = run(share.main, ["read", str(HOME / "sly")]); check("  and one that tries to clear the screen is refused", r == 1 and "\x1b" not in w, w)
 os.chdir(HOME); was, share.SHIPPED = share.SHIPPED, HOME; r, w = run(share.main, ["pack", "note"]); share.SHIPPED = was; check("it can be packed", r == 0 and (HOME / "note-1.zip").is_file(), w)
 check("the gallery names two sentences without any [[try]]", "**Say:** *tidy my note* *clean up what I wrote*" in gallery.entry(extras.manifest(HOME / "note")), gallery.entry(extras.manifest(HOME / "note")))

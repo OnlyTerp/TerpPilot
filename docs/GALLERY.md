@@ -9,6 +9,14 @@ They are all off until you switch them on. [Add-ons that others wrote](ADDONS.md
 
 Switch them on in TerpPilot's settings, under **Add-ons**.
 
+### boxes
+
+Ticks or clears all the check boxes in the window in front at once, or those you name. It leaves boxes that agree to something to you.
+
+- **Say:** *Tick all the boxes.* *Uncheck everything on this page except the necessary cookies.*
+- **It may:** read the window in front and work in it
+- **By:** TerpPilot, version 0\.1
+
 ### convert
 
 Converts units exactly, without a model: lengths, weights, temperatures, cooking measures, speed, area, fuel use, data sizes, pressure, energy, power and time. It says which gallon, cup, ton or ounce it took. No currencies.
