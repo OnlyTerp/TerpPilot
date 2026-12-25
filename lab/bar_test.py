@@ -92,7 +92,7 @@ def clearing(server, js, push):
         def shell(self, do, **m): server.push(t="shell", do=do, **m)
         def brain(self, kind): return SimpleNamespace()
         def log(self, *a, **k): pass
-    room = Room(); D = room.addons["draw"] = draw.Draw(room); server.session = SimpleNamespace(host=room, own=set(), end=lambda *a: None, dictation=SimpleNamespace(drop=lambda *a: None))
+    room = Room(); D = room.addons["draw"] = draw.Draw(room); server.session = SimpleNamespace(host=room, own=set(), end=lambda *a: None, unwanted=lambda n: None, dictation=SimpleNamespace(drop=lambda *a: None))
     there, over = "document.querySelector('#wipe')?document.querySelector('#wipe').textContent:''", "root.childElementCount"
     try:
         js(RESTS); time.sleep(.4); check("nothing drawn: no button for it", js(there) == "")
@@ -112,6 +112,9 @@ def clearing(server, js, push):
         while len(went(server, t="draw bar")) == n and time.time() < end: time.sleep(.05)         # a question before that would go to the page that is just going
         time.sleep(.6)
         check("the bar's page starts anew: it still knows", js(there) == "Clear drawing"); push(t="shell", do="full", box=None)
+        by = "document.querySelector('#undo')?document.querySelector('#undo').textContent:''"; js("ink(false);full=false;1"); push(t="job", text="Move it"); push(t="result", status="done", text="Done: Moved it.", ms=5); time.sleep(.2); none = js(by)
+        push(t="job", text="Move it"); push(t="result", status="done", text="Done: Moved it.", ms=5, undo=7); time.sleep(.2); check("something to take back: Undo beside the bar, and only then", none == "" and js(by) == "Undo"); n = len(went(server, t="undo")); js("undo.click();1"); time.sleep(.2); early = len(went(server, t="undo")) - n; time.sleep(.6); js("undo.click();undo.click();1"); time.sleep(.2)
+        check("a click as it comes up does nothing, and two later ones are one", early == 0 and len(went(server, t="undo")) == n + 1); time.sleep(.6); check("then it is gone", js(by) == "")
         D.close(); time.sleep(.5); check("drawing switched off in the settings meanwhile: neither the drawing nor the button is left behind", js(there) == "" and not ask(server, window="overlay 0", js=over))
     finally: D.close(); server.session = None
 

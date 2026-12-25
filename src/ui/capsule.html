@@ -106,6 +106,8 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
 #queue{display:flex;flex-direction:column;align-items:center;gap:6px}#queue em{flex:none}#queue .chip:hover em{color:var(--ink)}#queue i{animation:none;background:var(--dim)}
 #ears span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}#ears em{flex:none}#ears:hover em{color:var(--ink)}
 #wipe{padding:0 14px;color:var(--dim);white-space:nowrap}#wipe:hover{color:var(--ink)}#wrap #wipe{position:absolute;bottom:11px;left:calc(100% + 8px)}#wrap #wipe.left{left:auto;right:calc(100% + 8px)}.tiny #wrap #wipe{bottom:4px}
+/* what was just done can be taken back: it stands where the other one does, and never both */
+#undo{padding:0 14px;color:var(--dim)}#undo:hover{color:var(--ink)}#undo.taken{opacity:.45}#wrap #undo{position:absolute;bottom:11px;left:calc(100% + 8px)}#wrap #undo.left{left:auto;right:calc(100% + 8px)}.tiny #wrap #undo{bottom:4px}
 /* what one of them wrote */
 #card{width:440px;max-width:100%;background:var(--solid);border-radius:var(--round);box-shadow:var(--shade);overflow:hidden;animation:in .2s var(--ease)}
 #card header{display:flex;align-items:center;gap:8px;padding:12px 10px 0 10px}
@@ -192,6 +194,7 @@ function rest(){if(!busy)trail=blank();calmed=calm();if(fix)return;if(yours)retu
 let text=['Waking up',''],kind='quiet',time='',width=0,next=null;     // kind: you = his words, it = its own, quiet = in passing
 function say(line,sub='',as='',took='',partly){if(holding){next=[line,sub,as,took];return paint()}         // the question stays word for word until it is answered; what happened meanwhile comes after it
  if(as!=='it'||!live())ended='';        // in a call its voice says the same thing in other words
+ if(offer&&!about(line,as))offers();
  text=[line,sub];kind=as;time=took;last=now();part=!!partly;paint();clearTimeout(reading);if(as==='it'&&!part)read();else reading=setTimeout(read,A.mode&&busy&&!as?1500:350)}     // beside a reader a step is worth a word only when it takes long
 /* For a screen reader: what is shown, once it stands still. Not his own words, not what the voice says aloud, not the question (that is a dialog of its own). */
 let reading=0,part=false,passed={text:'',at:-1e9};function read(){const t=text.filter(Boolean).join('. ');if(!holding&&kind!=='you'&&!part&&t&&!resting()&&!(live()&&!way&&A.mode!=='text'&&(kind==='it'||A.mode==='voice')))tellReader(t)}
@@ -233,6 +236,7 @@ function paint(){
  /* at rest and without a call it has no business over a film or a game: gone until the key, or until there is something to tell */
  const away=full&&!awaits&&!yours&&!ringer&&!live()&&!own&&!busy&&!holding&&!typing&&!cur&&!inked&&!hears.text&&mood!=='calling'&&(kind==='quiet'||kind==='tip'||mood==='broken');$('wrap').hidden=$('chips').hidden=away;
  if(inked&&!holding){wipe.classList.toggle('left',screenX+innerWidth/2+310>screen.availLeft+screen.availWidth);wipe.isConnected||(window.shell?$('wrap').append(wipe):$('chips').prepend(wipe))}else wipe.remove();
+ undoes();
  if(!queue.children.length)queue.remove();else if(!queue.isConnected)$('chips').append(queue);
  if(!hears.text)ears.remove();else if(!ears.isConnected)$('chips').prepend(ears);
  const swap=inline&&!live()&&resting();        // resting: the two buttons take the place of the name, so Talk stays under the mouse that is on its way to it
@@ -267,6 +271,18 @@ function far(on){const c=on&&(!count||count.t!=='guide'||text[0]===count.text)?c
 /* Something is drawn on his screen. The way to put it away stands beside the bar: in it, the bar would open up under the mouse that is on its way; over it, it would lie on the drawing. Only the drawing goes, work goes on. */
 let inked=false,wiping=0;const wipe=document.createElement('button');wipe.id='wipe';wipe.className='chip';wipe.dataset.solid='';wipe.textContent='Clear drawing';
 wipe.onclick=()=>{send({t:'draw clear'});ink(false)};
+/* The last request can be taken back, says the program with its result. The button does what "undo that" does. It stands beside the bar and not on it: there Stop was a moment ago, and a click that was meant
+   for Stop would undo. It goes with the words it is about, waits for a mouse that is near, and nothing in its first 0.7 seconds counts. Over a film, and for what another program did, it comes only with the mouse. */
+let offer=null,undoAt=0;const undo=document.createElement('button');undo.id='undo';undo.className='chip';undo.dataset.solid='';undo.textContent='Undo';undo.title='The same as saying \u201cundo that\u201d';
+function offers(m){if(offer)clearInterval(offer.tick);offer=m&&m.undo?{n:m.undo,theirs:!!m.theirs,at:now(),until:now()+8000,said:'',tick:setInterval(offered,300)}:null;if(offer){undo.classList.remove('taken');undoAt=now()}if(m)paint()}
+function offered(){const t=now(),near=undo.isConnected&&(over||undo.matches(':hover')||document.activeElement===undo);if(near){offer.until=Math.max(offer.until,t+2500);last=t}if(t>offer.until||t-offer.at>60000){offers();paint()}}
+/* What he says next, and what is said about the result, does not make it older. Anything else that comes up on the bar does. */
+function about(line,as){if(as==='you')return true;if(as!=='it'||now()-offer.at>(live()?4000:1500)&&!line.startsWith(offer.said||'\n'))return false;offer.said=offer.said||line.slice(0,12);return true}
+function undoes(){if(undo.classList.contains('taken'))return;const on=!!offer&&ready&&!holding&&!ringer&&!inked&&!$('wrap').hidden&&(!!over||!offer.theirs&&!full);if(on===undo.isConnected)return;if(!on)return undone();
+ undo.classList.toggle('left',screenX+innerWidth/2+270>screen.availLeft+screen.availWidth);undoAt=now();window.shell?$('wrap').append(undo):$('chips').prepend(undo)}
+function undone(){const had=document.activeElement===undo&&has();undo.classList.remove('taken');undo.remove();if(had)typing?$('box').focus():back()}
+/* The second click of a double one lands on it as well, and not in the app under it. */
+undo.onclick=()=>{if(!offer||now()-undoAt<700)return;const n=offer.n;offers();undo.classList.add('taken');wrote='undo that';send({t:'undo',n});setTimeout(()=>{if(undo.classList.contains('taken'))undone()},500)};
 /* It listens to what this PC plays, because he asked for that. As long as it does, this stands over the bar, also over a film; a click ends it. */
 const hears={text:''},ears=document.createElement('button');ears.id='ears';ears.className='chip';ears.dataset.solid='';ears.append(Object.assign(document.createElement('i'),{className:'state replied'}),document.createElement('span'),document.createElement('em'));ears.lastChild.textContent='Stop';
 ears.onclick=()=>send({t:'hears',do:'stop'});
@@ -327,7 +343,7 @@ let told='';
 function fit(){if(window.shell)return;const h=Math.ceil($('stage').getBoundingClientRect().height+(rise?tall-$('cap').getBoundingClientRect().height:0));if(h===told||rise&&h<told)return;told=h;send({t:'size',w:Math.round((516+Math.max(0,outerWidth-innerWidth))*devicePixelRatio),h:Math.round((h+Math.max(0,outerHeight-innerHeight))*devicePixelRatio)})}
 new ResizeObserver(fit).observe($('stage'));
 /* what was said or done stays for a moment, then only the mark is left */
-setInterval(()=>{const age=now()-last;if(yours&&text[0]===yours);else if(live()&&!busy&&!holding&&!over&&way!=='hold'&&way!=='dictate'&&text[0]&&kind!=='tip'&&age>(kind==='you'?2600:Math.max(3200,1200+text[0].length*55)))rest();
+setInterval(()=>{const age=now()-last;if(yours&&text[0]===yours);else if(live()&&!busy&&!holding&&!over&&way!=='hold'&&way!=='dictate'&&text[0]&&kind!=='tip'&&age>(kind==='you'?2600:Math.max(undo.isConnected?6000:3200,1200+text[0].length*55)))rest();
  else if(!live()&&!own&&!busy&&!holding&&!over&&ready&&!resting()&&kind!=='tip'&&age>Math.max(helps()&&kind!=='quiet'?20000:6000,1200+text[0].length*55))rest();
  if(busy&&!holding){const s=Math.floor((now()-since)/1000),t=s>2?s+' s':'';if(t!==time){time=t;paint()}}crews();drafts()},300);
 /* Words that stand in the box or in an answer and are not sent yet: the program does not close under them to make way for a new version of itself */
@@ -399,7 +415,7 @@ function on(m){counted(m);switch(m.t){
  case'press':if(holding){hand=m.how||true;aim(keys)}break;
  case'held':if(!holding)break;holding=false;mark();if(ringer)asking=now();{const k=keys;keys=false;if(way==='hold')on({t:'mode',to:way,here:apart});else if(next)say(...next);else if(m.yes)say(text[0].replace(/\?$/,''),'',busy?'':'quiet',busy&&time),A.mode&&clearTimeout(reading);else say(m.gone?'Answered over there':'Left it','','quiet');if(k)typing?$('box').focus():back()}break;
  case'result':trail.over=true;busy='';from=turn;answer={ask:wanted,text:m.text.replace(/^Done: /,''),at:now()};{const s=(m.ms/1000).toFixed(1)+' s';flash=m.status==='stopped'?'stopped':'';if(flash)setTimeout(()=>{flash='';paint()},1800);
-  if(m.status==='done'&&/^Done: /.test(m.text))say(cap(m.text.slice(6)),'','quiet',s);else if(m.status==='turn')rest();else if(!live()||m.status==='stopped')say(m.text,m.status==='ask'&&!live()&&writeKey?writeKey+' to answer':m.by||'','it');else{time=s;last=now();paint()}}outcome(m);if(eyes)watch();break;
+  if(m.status==='done'&&/^Done: /.test(m.text))say(cap(m.text.slice(6)),'','quiet',s);else if(m.status==='turn')rest();else if(!live()||m.status==='stopped')say(m.text,m.status==='ask'&&!live()&&writeKey?writeKey+' to answer':m.by||'','it');else{time=s;last=now();paint()}}outcome(m);offers(m);if(eyes)watch();break;
  case'ended':if(m.why)hang(m.why,m.kept);break;
  case'work':if(m.do==='card')worker(m);break;
  case'agent':agent(m);break;
@@ -546,7 +562,7 @@ addEventListener('mousemove',e=>{const p={x:e.screenX,y:e.screenY};if(!spot||p.x
 function spokenCard(){const box=$('item').innerText.trim(),long=box.length>1200;return [text[0],facts,long?box.slice(0,1200)+' ... and '+(box.length-1200)+' more letters, all of them on the card':box,A.answer!=='usual'?HOW[A.answer]():(live()&&!hand?'Say yes or no, or press ':'Press ')+(writeKey||'the keyboard button on the bar')+', then Alt + Y or Alt + N'].filter(Boolean).join('\n')}
 /* it opens up while the mouse is on it */
 let leave;const near_=on=>{clearTimeout(leave);if(on&&!over){over=true;paint();crews()}else if(!on&&over)leave=setTimeout(()=>{over=false;last=Math.max(last,now()-1500);paint();crews()},350)};
-addEventListener('mousemove',e=>e.target===wipe?clearTimeout(leave):near_(!!e.target.closest('#cap,.chip')));document.documentElement.addEventListener('mouseleave',()=>near_(false));
+addEventListener('mousemove',e=>e.target===wipe||e.target===undo?clearTimeout(leave):near_(!!e.target.closest('#cap,.chip')));document.documentElement.addEventListener('mouseleave',()=>near_(false));
 /* ---- the call ------------------------------------------------------------------------------------------------------ */
 async function call(still=false){if(pc||opening||own||!ready)return;if(deaf&&!quiet){opening=true;await plugged().catch(none);opening=false}if(byHand())return byKey();opening=true;mood='calling';if(!catching)pass('Connecting');
  try{sound().catch(none);        // not waited for: it takes 20 ms after a rest, and without speakers it may never answer

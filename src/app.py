@@ -263,6 +263,7 @@ class Session:
         self.whose = Whose(self.mixed)
         self.ears = self.new_ears()
         self.lane = door.Lane()   # one decision at a time about whose turn it is with the latest words
+        self.offered = None             # the request that Undo on the bar is about
         self.asked = (0.0, 0.0)         # for the trace: when he stopped talking, when the request got here
         self.outcome = None             # when, what was asked, what came of it: the last request
         self.door, self.call = threading.Lock(), 0      # one call opens or closes at a time; how many the window has asked for
@@ -2664,7 +2665,7 @@ class Session:
         self.asked, back.begun = (time.perf_counter(),) * 2, False      # it stands in line again
         self.jobs.put((turn.epoch, turn.goal, turn.talk, back))      # as it was when it began to wait: after any Stop it is dropped here
 
-    def written(self, text):
+    def written(self, text, still=None):
         """He typed it in the bar. What is dealt with at once when he says it is dealt with at once here too: a stop must not wait behind the work it is about.
         A yes is not among them: that has its own key on the card."""
         if found := door.ask(self.host, "agenda", "pasted", text, broke="broke" if privacy.CALENDAR.search(text) else ""):       # his calendar's private address: it is not written down and goes to nobody
@@ -2695,9 +2696,32 @@ class Session:
             return
         if self.beside(text):
             return
-        r = self.errand(text, None)
+        r = self.errand(text, None, still=still)
         if r.get("say") and r["status"] != "done" and (self.mode or self.state != "live"):      # nobody says it aloud, so it is noted here: "the second one" has to mean something
             self.recent = (self.recent + [("assistant", r["say"])])[-8:]
+
+    def offers(self, before, theirs=False):
+        """What the message with a result says about taking it back: the number of its request if there is something, else nothing. Whatever was offered before is over with it.
+        before: the last number when it came in, because a request that never began has none of its own. None: this result gets no button."""
+        past = undo.past(self.host)
+        self.offered = past.job if past and before is not None and past.last > before and not self.mode and past.offer(past.job) else None
+        return dict(undo=self.offered, **(dict(theirs=True) if theirs else {})) if self.offered else {}
+
+    def unwanted(self, job):
+        """A click on Undo beside a result. It is what he would say, word for word, and goes the same way; only that the button is about that one result and nothing else.
+        A second click finds nothing offered any more. While something runs, or he counts or dictates, "undo that" would be about that, so then the button does nothing."""
+        with self.lane:
+            ours, self.offered = job == self.offered, None if job == self.offered else self.offered
+        if not ours or type(job) is not int or self.mode or self.active or self.pending or not self.jobs.empty():
+            return
+        late = []
+
+        def still():                            # asked when its turn comes: something else can have been in between
+            late[:] = [] if undo.past(self.host).offer(job) else [1]
+            return not late
+        self.written("undo that", still)
+        if late:
+            self.push(t="result", status="answer", text="Something else came in between, so I took nothing back.", ms=0)
 
     def typed_out(self):
         """What starts by itself could bring up a window while he dictates into another one. It waits until he is done."""
@@ -2899,6 +2923,7 @@ class Session:
             slow = threading.Timer(4, lambda: self.active == (more.text if more else goal) and time.time() > self.host.shown and not self.pending and not self.pondering and self.speak(random.choice(WAIT)))
             slow.daemon = True
             had = getattr(self.terppilot, "steps", ())     # those of the request before this one
+            before = getattr(undo.past(self.host), "last", 0)      # and its number, see offers()
             if not head:                        # otherwise once he is done talking
                 slow.start()
             try:
@@ -2971,6 +2996,8 @@ class Session:
             if turn and not stopped and door.ask(self.host, "handover", "wait", turn, goal, talk, errand or Errand(), epoch):
                 r["status"], errand = "turn", None      # whoever waits for what comes of it waits until he has done his part
             took = round(1000 * (time.perf_counter() - start))
+            routine = bool(errand) and door.ask(self.host, "habits", "busy")
+            way = self.offers(None if routine or r["status"] in ("ask", "turn") else before)      # half a routine is not taken back, nor what a question is still open about
             sent.BOOK.over(goal, "stopped" if stopped else r["status"], r["say"], took, start)
             self.log("result", status="stopped" if stopped else r["status"], say=r["say"], ms=took, first=r.get("first_action_ms"),
                      calls=r.get("calls"), why=r.get("why"))
@@ -2984,14 +3011,13 @@ class Session:
             self.goals += 1
             if r["status"] != "turn":
                 self.host.noted(goal, dict(r, steps=went.steps + r["steps"]) if went else r)
-            routine = bool(errand) and door.ask(self.host, "habits", "busy")
             if errand:
                 errand.put(dict(r, status="stopped" if stopped else r["status"]))
             if stopped:
                 n = len(r.get("steps") or [])
                 part, back = getattr(self.terppilot, "midway", lambda: (False, False))()
                 say = r["say"] if r.get("report") else too_long(n) if errand and errand.late else f"Stopped in the middle of a step, so part of it may be there.{' Say undo that and I take it back.' if back else ''}" if part else f"Stopped. {n} step{'s' * (n != 1)} had already run." if n else "Stopped before I changed anything."
-                self.push(t="result", status="stopped", text=say, ms=took)
+                self.push(t="result", status="stopped", text=say, ms=took, **way)
                 if errand and ("user", goal) in self.recent:        # "ok do it after all" has to know what "it" is. Behind his words, because he may have typed on since
                     at = len(self.recent) - self.recent[::-1].index(("user", goal))
                     self.recent = (self.recent[:at] + [("assistant", say)] + self.recent[at:])[-8:]
@@ -3004,7 +3030,7 @@ class Session:
                 seen = r["status"] == "done" and not r.get("report") and (took < 6000 and not words.wants_words(goal) or time.time() < self.host.shown and not re.search(r"(?i)\b(?:tell|explain|say|let me know)\b", goal))
                 known = (r.get("quick") or seen or routine) and not any(s.get("do") in ("timer", "hello") or s.get("aloud") for s in r.get("steps") or [])       # a timer he may not see, and "help" wants an answer, so that is said
                 unsaid = (known and not narrates(self) or self.only_shown) and not routine and not (errand and errand.waits)      # then the bar may give a short sound. Not for what began by itself: nobody waits for that
-                self.push(t="result", status=r["status"], text=r["say"], ms=took, **by, **(dict(unsaid=True) if unsaid else {}))
+                self.push(t="result", status=r["status"], text=r["say"], ms=took, **by, **way, **(dict(unsaid=True) if unsaid else {}))
                 if known and not narrates(self):           # he can see it; saying it as well would only be in the way
                     self.done_quietly(goal, r["say"])
                 elif not (errand and errand.waits and self.aside() and pc.held(self.host, r["say"], self.hush and "secret")):          # what is private stays out of the log here too, and when it is said after the call
@@ -3548,6 +3574,8 @@ class Server:
                 s.stop()
             elif d["t"] == "answer":
                 s.clicked(d.get("yes") is True)
+            elif d["t"] == "undo":              # beside a result, on the bar
+                threading.Thread(target=s.unwanted, args=(d.get("n"),), daemon=True).start()
             elif d["t"] == "skip":              # one that waits, on the bar
                 s.line.clicked(d)
             elif d["t"] == "rung":              # Okay or Snooze on the bar
