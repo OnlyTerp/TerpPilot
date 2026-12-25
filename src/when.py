@@ -5,6 +5,7 @@
     catch_up(row, now)   the last moment of a line that is due, and the next one
     told(row)            that line in words, for "Okay, ..."
     answer(text)         what he says to something that rings: 0 for "okay", seconds for "snooze"
+    change(said)         "five more minutes on the pasta", "pause the timer": what is to happen to one that runs, and to which
 
 All of it goes by the clock on the wall: every day at nine stays nine when the clocks change.
 """
@@ -19,7 +20,7 @@ import words
 DAYS = "monday tuesday wednesday thursday friday saturday sunday".split()
 MONTHS = "january february march april may june july august september october november december".split()
 SPANS = dict(daily=[0, 1, 2, 3, 4, 5, 6], weekdays=[0, 1, 2, 3, 4], weekends=[5, 6])
-KEYS = ("kind", "days", "clock", "every", "rang")       # what a line may have besides its moment and what it is about
+KEYS = ("kind", "days", "clock", "every", "rang", "left")       # what a line may have besides its moment and what it is about. left: it is paused, with so many seconds to go
 FAR = 5 * 366 * 86400
 
 # ---- reading ---------------------------------------------------------------
@@ -289,6 +290,10 @@ def sound(t):
         raise ValueError("again and again without a pause")
     if "rang" in out:
         out["rang"] = float(out["rang"])
+    if "left" in out:
+        out["left"] = float(out["left"])
+        if not 0 < out["left"] <= FAR:
+            raise ValueError("no time that can be left")
     return out
 
 
@@ -306,6 +311,8 @@ def often(t):
 
 def at_times(t):
     """"every weekday at 9:00 AM", for one that comes back, and "at 9:00 AM" for one that does not."""
+    if t.get("left"):
+        return "paused"
     return (often(t) + ("" if t.get("every") else " at " + clock(t["at"], False))).strip()
 
 
@@ -346,6 +353,51 @@ def yours(what):
     return re.sub(r"(?i)\b(?:i'm|i've|i'll|myself|mine|my|me|i(?! am\b)|i am)\b", lambda m: "you are" if m[0].casefold() == "i am" else turn[m[0].casefold()], what)
 
 
+# ---- a timer that runs already --------------------------------------------------
+MORE = re.compile(r"\b(more|extra|additional) (hours?|minutes?|mins?|seconds?|secs?)\b")
+ANOTHER = re.compile(rf"\b(?:another|an (?:extra|additional)) (?:(?=(?:hour|minute|min|second|sec)\b)|({reflex.SPAN}))")
+S, WHO = reflex.SPANS.replace("(", "(?P<span>", 1), r"(?P<who>[\w']+(?: [\w']+){0,6})"
+LONGER = [re.compile(x) for x in (rf"add {S}(?: more)?(?: (?:on|to|onto|for) {WHO})?", rf"(?:(?:put|set|give me|i need|just) )?{S} more (?:on|to|onto|for|with) {WHO}", rf"put {S} (?:on|onto) {WHO}", rf"give {WHO} {S} more",
+                                  rf"(?:extend|lengthen) {WHO} by {S}", rf"make {WHO} {S} longer")]
+SHORTER = [re.compile(x) for x in (rf"(?:take|knock|shave|cut) {S} (?:off|from|off of|away from)(?: {WHO})?", rf"(?:take|knock|shave|cut) off {S}", rf"(?:subtract|remove|deduct) {S} from {WHO}", rf"shorten {WHO} by {S}", rf"make {WHO} {S} shorter")]
+HOLD = [re.compile(x) for x in (rf"(?:pause|hold|freeze|halt|suspend) {WHO}", rf"(?:put|set) {WHO} on (?:pause|hold)")]
+GO_ON = [re.compile(x) for x in (rf"(?:resume|unpause|unfreeze|continue|(?:carry|go|keep) on with|keep going with) {WHO}", rf"let {WHO} (?:run|go) on", rf"start {WHO} again")]
+ONE = re.compile(r"(?:(?:the|my|that|this) )?(?:(?P<a>(?!(?:the|my|an?)\b)[\w']+(?: [\w']+){0,5}?) )?timer(?P<s>s)?(?: (?:for|called|about) (?:(?:the|my) )?(?P<b>.+))?")
+ALL = re.compile(r"(?:all|both)(?: of)?(?: (?:the|my))?|every")
+
+
+def change(said):
+    """said: his words, clean. Gives {act: more, less, pause or on; seconds; name; every}, or nothing. Pausing needs the word timer: "pause" and "pause the video" are for what plays.
+    more and less without it are for one that has just this name, and it is the caller who knows whether there is any."""
+    said = MORE.sub(r"\2 more", ANOTHER.sub(lambda m: f"{m[1]} more " if m[1] else "one more ", said))
+    said = " ".join(MORE.sub(r"\2 more", said).split())
+    for act, rules in (("more", LONGER), ("less", SHORTER), ("pause", HOLD), ("on", GO_ON)):
+        for m in filter(None, (rule.fullmatch(said) for rule in rules)):
+            d = m.groupdict()
+            seconds, who = reflex.seconds(d["span"]) if "span" in d else 0, d.get("who") or ""
+            if seconds is None or "span" in d and not 1 <= seconds <= 86400:
+                return None
+            t = ONE.fullmatch(who)
+            every = bool(t and (t["s"] or t["a"] == "every"))
+            name = "" if t and ALL.fullmatch(t["a"] or "") else (t["a"] or t["b"] or "") if t else re.sub(r"^(?:the|my|that) ", "", who)
+            if t and t["a"] and t["b"] and name or not t and (act in ("pause", "on") or bool(who) and set(name.split()) <= words.SMALL | {"it", "this", "that", "me", "one"}) or reflex.JOINED.search(name):
+                return None
+            return dict(act=act, name=name, **({"seconds": round(seconds)} if seconds else {}), **({"every": True} if every else {}))
+    return None
+
+
+def which(rows, name):
+    """The timers he can mean by this name, all of them without one. Not the alarms and reminders at a time on the clock: those have no time that runs."""
+    rows = [t for t in rows if not t.get("kind") and not often(t)]
+    if not name:
+        return [t for t in rows if not t["what"].startswith("to ")] or rows
+    said = set(name.split())
+    if hit := [t for t in rows if said <= set(words.clean(t["what"]))]:
+        return hit
+    rows.sort(key=lambda t: t.get("left") or t["at"] - time.time())
+    return rows[:1] if name in ("first", "next") else rows[-1:] if name == "last" else []
+
+
 # ---- his answer ---------------------------------------------------------------
 LEAD = re.compile(r"^(?:(?:ok|okay|alright|all right|hey|terp ?pilot|terp|please|yeah|yep|yes|no|oh|just|and|thanks|thank you|can you|could you|sure|ugh|god|i'm up|i'm awake) )+")
 HEARD = re.compile(r"(?:ok|okay|okey|alright|all right|yes|yeah|yep|yup|sure|fine|cool|thanks|thank you|got it|gotcha|done|on it|will do|i will|i know|i did(?: it| that)?|i(?:'m| am) (?:up|awake|on it|coming|doing it)|i (?:hear|heard) (?:you|it|that)|already did(?: it)?)(?: (?:now|already|thanks|thank you|terp))*")
@@ -355,6 +407,13 @@ LATER = re.compile(rf"(?:snooze(?:{WHAT})?|(?:remind|wake|tell|ring) me (?:again
 IN = re.compile(rf"(?:snooze(?:{WHAT})?|(?:remind|wake|tell|ring|ask) me(?: up)?|give me|i need|again|just)?(?: ?(?:again|for|in|by|another))*(?:^| |(?<= ))(?P<span>{reflex.SPANS})(?: (?:more|longer|again|later|from now))?")
 NAMED = re.compile(r"(?i)\b(?:snooze|alarm|timer|reminder|ringing|beeping)\b")
 SNOOZE = 600
+
+
+def unnamed(text, ringing):
+    """"Five more minutes on the pasta", while the pasta and nothing else rings, is "five more minutes"."""
+    if len(ringing) != 1 or not (c := change(" ".join(words.clean(text)))) or c["act"] != "more" or not c["name"] or not set(c["name"].split()) <= set(words.clean(ringing[0]["what"])):
+        return text
+    return f"{c['seconds']} seconds"
 
 
 def answer(text, plain=True):

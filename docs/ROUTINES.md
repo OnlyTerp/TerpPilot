@@ -28,13 +28,14 @@ Your words are turned into one exact condition: a text appears or goes away, a n
 ## Timers and times
 
 - "Set a timer for ten minutes for the pasta." "How long is left?"
+- "Five more minutes on the pasta." "Take two minutes off." "Pause the timer." "Carry on with the timer." When several run it names them and changes nothing until you say which, and "pause all timers" is for all of them.
 - "Remind me at six to take the pizza out." "Remind me every day at nine to take my pills."
 - "Wake me at half past six." "What alarms do I have?" "Cancel my 7 am alarm."
 - "Every weekday at nine, open my calendar."
 
 They ring for up to ten minutes and stay on the bar until you say "okay", "snooze" or "stop", type it, or press one of the two buttons. Without a call the microphone is closed, so then type or press. A time without am or pm is a guess, so listen to what it says back.
 
-Timers and reminders ring even when TerpPilot is closed: Windows shows them. One that comes back is on Windows' list for the next 14 times. If the PC is asleep, it wakes for an alarm only where Windows' power settings allow wake timers. Things to **do** at a time, such as opening your calendar, happen only while TerpPilot is open. If its time went by while the PC slept, TerpPilot was closed or a question stood open, it asks you once about everything that is late ("Should I still do it?"). Only what just shows or reads something is done by itself, up to half an hour late. "What's waiting?", "skip that one" and "do the last one first" work for what stands in line.
+Timers and reminders ring even when TerpPilot is closed: Windows shows them. A paused timer does not ring, also after a restart, until you say "carry on with the timer". Changing a timer changes Windows' list as well, and if that cannot be read back it tells you. "Pause" alone is always for the music or the video. These short commands are in English. (The tests use a stand-in for Windows' list.) One that comes back is on Windows' list for the next 14 times. If the PC is asleep, it wakes for an alarm only where Windows' power settings allow wake timers. Things to **do** at a time, such as opening your calendar, happen only while TerpPilot is open. If its time went by while the PC slept, TerpPilot was closed or a question stood open, it asks you once about everything that is late ("Should I still do it?"). Only what just shows or reads something is done by itself, up to half an hour late. "What's waiting?", "skip that one" and "do the last one first" work for what stands in line.
 
 ## Memory
 

@@ -125,14 +125,14 @@ def minutes():
 
 def everything():
     s = filled(); a, habits = s.host.addons["agents"], s.host.addons["habits"]; yes[0] = False
-    r = tell(s, "delete everything you have on me"); check("asked, he says no: all of it stays", len(asked) == 1 and "Miso" in files() and len(a.kept) == 1 and len(s.timers.list) == 1, (r, asked)); yes[0] = True
-    r = tell(s, "delete everything you have on me"); now = dict(BELLS); check("asked once, with what there is", len(asked) == 1 and "1 timer" in asked[0][1] and "not finished" in asked[0][1], asked); check("and says it is done", "deleted" in r[1], r)
+    r = tell(s, "delete everything you have on me"); check("asked, he says no: all of it stays", len(asked) == 1 and "Miso" in files() and len(a.kept) == 1 and len(s.timers.list) == 1, (r, asked)); yes[0] = True; s.timers.swap(None, dict(at=time.time(), what="rice", left=900.0))
+    r = tell(s, "delete everything you have on me"); now = dict(BELLS); check("asked once, with what there is, a paused timer too", len(asked) == 1 and "2 timers" in asked[0][1] and "not finished" in asked[0][1], asked); check("and says it is done", "deleted" in r[1], r)
     check("Windows has none of it left", until(lambda: not BELLS["plan"] and not BELLS["timer"], 2), (now, BELLS)); check("nothing waits, rings or is planned", not (a.kept or a.open or a.answers or s.timers.list or habits.state["schedules"] or habits.state["routines"] or s.notes.all()), (a.kept, a.open))
     time.sleep(1.5); left = sorted(p.name for p in DATA.iterdir()); check("only his own words and the log of nothing are left", set(left) <= {"words.txt", "calls", "menus", "memory", "hints.json", "learned", "agents"} and (DATA / "words.txt").read_text("utf-8") == "Terpstra\n", left)
     check("nothing of it is in any file", not [w for w in ("Miso", "nuts", "pasta", "calendar", "work mode", "Lunch", "secret") if w in files()], files()[:600])
     last = [m for m in seen if m["t"] == "habit" and m.get("do") == "list"][-1]; check("the panels are empty too", not (last["routines"] or last["schedules"] or last["timers"]) and not any("Miso" in json.dumps(m) for m in [m for m in seen if m["t"] == "memory"][-1:]), (last, [m for m in seen if m["t"] == "memory"][-1:]))
     r = tell(s, "undo that"); check("undo that brings nothing back", not s.notes.all() and not (DATA / "agents_open.json").exists(), r)
-    s.close(); s = session(); check("a new start knows nothing", not (s.notes.all() or s.timers.list or s.host.addons["habits"].state["schedules"] or s.host.addons["agents"].kept)); return s
+    s.close(); s = session(); check("a new start knows nothing", not (s.notes.all() or s.timers.all or s.host.addons["habits"].state["schedules"] or s.host.addons["agents"].kept)); return s
 
 
 def notes():

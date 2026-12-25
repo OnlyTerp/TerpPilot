@@ -301,6 +301,8 @@ class Lists:
             return None
         text = HEAD.sub("", one(said, 1500).replace("’", "'"))
         step = self.dictated(text) or self.meant(TAIL.sub("", text), near)
+        if step and (his := getattr(self.host, "addons", {}).get("habits")) and his.changes(" ".join(words.clean(reflex.plain(said)))):
+            return None                         # "add five minutes", "take two minutes off", while a timer runs: no groceries
         if not step or step.get("list") and self.elsewhere(step["list"], window, not near and bool(BARE.search(text))):
             return None
         if step["act"] in ("read", "has", "lists"):

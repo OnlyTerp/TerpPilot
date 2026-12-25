@@ -401,7 +401,7 @@ class Privacy:
         """What there is, in his words: "12 call logs", "1 timer"."""
         data, s, out = Path(self.host.data), self.host.s, []
         habits = getattr(self.host.addons.get("habits"), "state", {})
-        count = dict(zip(("memory.md", "timers.json", "calendar.json", "calls", "habits.json"), (len(s.notes.all()), len(s.timers.list) + len(s.timers.ringing), len(getattr(self.host.addons.get("agenda"), "feeds", "?")), len(list(data.glob("calls/*.jsonl"))),
+        count = dict(zip(("memory.md", "timers.json", "calendar.json", "calls", "habits.json"), (len(s.notes.all()), len(s.timers.all) + len(s.timers.ringing), len(getattr(self.host.addons.get("agenda"), "feeds", "?")), len(list(data.glob("calls/*.jsonl"))),
                                                                                     sum(len(habits.get(x, ())) for x in ("routines", "watchers", "schedules")))))
         for name, what, goes in FILES:
             n = count.get(name)
@@ -419,6 +419,7 @@ class Privacy:
             s.timers.ringing = []
             self.host.push(t="rung", text="")
         lost, _ = self.agents(0)                # the file goes below
+        s.timers.paused = []
         s.timers.put([])                        # Windows' own reminders for them go as well
         if habits:
             habits.late.drop()

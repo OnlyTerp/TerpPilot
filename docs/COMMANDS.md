@@ -120,6 +120,7 @@ More: [Agents: yours, and its own](TEAM.md).
 
 More: [Routines and reminders](ROUTINES.md).
 
+- "Five more minutes on the pasta." "Pause the timer." "Carry on with the timer."
 - "How long is left on the timer?" "Remind me at six to take the pizza out."
 - "Tell me when the render is done." "Let me know when Bitcoin is above 150 thousand."
 - "As soon as it says Uploaded, open Twitch." It watches the window and acts within a second.

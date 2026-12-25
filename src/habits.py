@@ -41,7 +41,7 @@ import when
 import words
 from pilot import No
 from native import u
-from pc import Alarm, Declined, Trouble, clock, held, news
+from pc import Alarm, Declined, Trouble, clock, held, lasting, news
 
 k = c.WinDLL("kernel32", use_last_error=True)
 for f, args, out in ((k.CreateEventW, [c.c_void_p, w.BOOL, w.BOOL, w.LPCWSTR], w.HANDLE), (k.SetEvent, [w.HANDLE], w.BOOL), (k.CloseHandle, [w.HANDLE], w.BOOL),
@@ -104,6 +104,10 @@ TYPING = re.compile(r"(?i)\btyping\W*$")
 DAY = re.compile(r"(?i)(?:today|yesterday|new|unread|new messages?|unread messages?)\W*")
 WHAT = re.compile(r"what(?:'s| is| are|re|'re)? (?:you )?(?:watching|waiting for|keeping an eye on)(?: for)?(?: me)?(?: right now| now)?|(?:what|which) (?:routines|watchers|schedules|habits) (?:do i have|are there|have i got)|"
                   r"(?:list|show|show me) (?:all )?(?:my |the )?(?:routines|watchers|schedules|habits)|what(?:'s| is) (?:on my schedule|scheduled)")
+
+
+THERE = re.compile(r"\bon (?:the|this|that|my) (?:web ?)?(?:page|site|website|screen|tab)\b")       # "pause the timer on the page" is not one of ours. The words that come here have lost that end
+UNSURE = "Windows did not show me that its own list has the change, so if you close me it may still ring at the old time"
 
 
 def key(text):
@@ -540,7 +544,8 @@ After these, end with done and no expect.'''
             return dict(routines=[dict(name=n, steps=r["steps"]) for n, r in s["routines"].items()],
                         watchers=[dict(id=x["id"], text=cap(x["what"]), about=". ".join(filter(None, (short(x.get("where"), 60), cap(note(x) or ""), x.get("then") and "Then: " + x["then"])))) for x in s["watchers"]],
                         schedules=[dict(id=x["id"], text=x["request"], about=cap(self.when(x))) for x in s["schedules"]],
-                        timers=[dict(id="timer " + self.timers.name(t), text=cap(t["what"]), about=cap(f"{self.timers.often(t)[2:] or 'Rings'}{'' if t.get('every') else ' at ' + clock(t['at'], not t.get('days'))}"), at=t["at"]) for t in sorted(self.timers.list, key=lambda t: t["at"])] if self.timers else [])
+                        timers=[dict(id="timer " + self.timers.name(t), text=cap(t["what"]), about=cap(f"{self.timers.often(t)[2:] or 'Rings'}{'' if t.get('every') else ' at ' + clock(t['at'], not t.get('days'))}"), at=t["at"]) for t in sorted(self.timers.list, key=lambda t: t["at"])]
+                        + [dict(id="paused " + self.timers.name(t), text=cap(t["what"]), about=f"Paused, {lasting(t['left'])} left") for t in self.timers.paused] if self.timers else [])
 
     def show(self):
         self.host.push(t="habit", do="list", **self.listed())
@@ -556,6 +561,8 @@ After these, end with done and no expect.'''
         elif d.get("do") == "remove":
             if str(d.get("id")).startswith("timer ") and self.timers:
                 self.timers.put([t for t in self.timers.list if "timer " + self.timers.name(t) != d["id"]])
+            elif str(d.get("id")).startswith("paused ") and self.timers:
+                [self.timers.drop(t) for t in self.timers.paused if "paused " + self.timers.name(t) == d["id"]]
             elif d.get("id") is not None:
                 for kind in ("watchers", "schedules"):
                     self.take(kind, [x for x in self.state[kind] if x["id"] == d["id"]])
@@ -574,15 +581,17 @@ After these, end with done and no expect.'''
             bare = lambda text: {x.removesuffix("'s") for x in words.clean(text)} - words.SMALL - words.FILLER - {"message", "messages"}
             hit = [x for x in self.state["watchers"] if bare(m[1]) and bare(m[1]) <= bare(x["what"])]
             return dict(do="habit", act="unwatch", id=hit[0]["id"], aloud=True) if len(hit) == 1 else None
-        if self.timers and self.timers.list and (m := ALARMS.fullmatch(said) or OFF.fullmatch(said)):
+        if self.timers and self.timers.all and (m := ALARMS.fullmatch(said) or OFF.fullmatch(said)):
             asks, alarm = m.re is ALARMS, m.re is ALARMS or m["kind"] == "alarm"
             name = m["a"] or not asks and m["b"] or ""
-            mine = [t for t in self.timers.list if (t.get("kind") == "alarm") == alarm and (asks or alarm or m["kind"] == "reminder" or not t.get("kind")) and (not name or when.called(t, name))]
+            mine = [t for t in self.timers.all if (t.get("kind") == "alarm") == alarm and (asks or alarm or m["kind"] == "reminder" or not t.get("kind")) and (not name or when.called(t, name))]
             if mine and (asks or m["all"] and m["s"] and not name or len(mine) == 1 and not m["s"]):
                 return dict(do="habit", act="timers", ids=[self.timers.name(t) for t in mine], **({} if asks else {"cancel": True}), aloud=True)
-        if self.timers and self.timers.list and (m := LEFT.fullmatch(said) or DROP.fullmatch(said)):       # with none of ours running he means one on the screen
+        if self.timers and (step := self.changes(said)):
+            return step
+        if self.timers and self.timers.all and (m := LEFT.fullmatch(said) or DROP.fullmatch(said)):       # with none of ours running he means one on the screen
             name = m["a"] or m["b"] or ""
-            mine = [t for t in self.timers.list if set(name.split()) <= set(key(t["what"]).split())]
+            mine = [t for t in self.timers.all if set(name.split()) <= set(key(t["what"]).split())]
             if m.re is LEFT:
                 return dict(do="habit", act="timers", what=name) if mine else None
             return dict(do="habit", act="timers", cancel=mine[0]["what"], aloud=True) if len(mine) == 1 else None
@@ -804,7 +813,7 @@ After these, end with done and no expect.'''
         some = lambda xs, kind, many: f"{len(xs)} {many if len(xs) > 1 else kind}: " + "; ".join(xs[:8]) if xs else ""
         text = ". ".join(filter(None, (some([x["what"] + (f", in {short(x['where'], 40)}" if x.get("where") else "") for x in self.state["watchers"]], "thing I'm watching for", "things I'm watching for"),
                                        self.state["watchers"] and 'Say "stop watching" to end that' + (", or which one" if len(self.state["watchers"]) > 1 else ""),
-                                       self.timers and self.timers.list and self.timers.said().rstrip("."),
+                                       self.timers and self.timers.all and self.timers.said().rstrip("."),
                                        some([f"{short(x['text'], 60)}, {x['about']}" for x in got["schedules"]], "thing scheduled", "things scheduled"),
                                        some([x["name"] for x in got["routines"]], "routine", "routines")))) or "Nothing right now: no watchers, schedules or routines"
         self.show()
@@ -818,8 +827,10 @@ After these, end with done and no expect.'''
 
     def clocks(self, step, _):
         """The timers, for the short questions and commands that need no model."""
+        if step.get("change"):
+            return self.alter(step)
         if step.get("ids"):
-            mine = [t for t in self.timers.list if self.timers.name(t) in step["ids"]]
+            mine = [t for t in self.timers.all if self.timers.name(t) in step["ids"]]
             if not step.get("cancel"):
                 return self.timers.said(mine)
             if (back := [t for t in mine if when.often(t)]) and not self.host.approve("Take this off the schedule" + (f", {when.at_times(mine[0])}" if len(mine) == 1 else ""), "; ".join(t["what"] + (f", {when.at_times(t)}" if when.often(t) else "") for t in mine)):
@@ -835,7 +846,73 @@ After these, end with done and no expect.'''
             undo.note(self.host, "timer", f"the timer {old['what']}", lambda: self.timers.again(old) and None)
             what = old["what"]
             return self.aloud(step, "Okay, I cancelled the " + ("timer." if what == "Timer" else f"reminder {what}." if what.startswith("to ") else f"{what} timer."))
-        return self.timers.said([t for t in self.timers.list if set(key(step.get("what") or "").split()) <= set(key(t["what"]).split())])
+        return self.timers.said([t for t in self.timers.all if set(key(step.get("what") or "").split()) <= set(key(t["what"]).split())])
+
+    def changes(self, said):
+        """"Five more minutes on the pasta", "pause the timer", if there is one that he can mean."""
+        if not self.timers.all or not (c := when.change(said)) or THERE.search(key(getattr(self.host, "asked", ""))):
+            return None
+        rows = when.which(self.timers.all, c["name"])
+        still = {"pause": False, "on": True}.get(c["act"])
+        fit = [t for t in rows if still is None or ("left" in t) == still] or rows      # "pause the timer" with one that runs and one that stands: the first
+        return privacy.Sure(do="habit", act="timers", change=c["act"], seconds=c.get("seconds", 0), ids=[self.timers.name(t) for t in fit], every=c.get("every", False), aloud=True) if fit else None
+
+    def alter(self, step):
+        """More or less time, pause, go on. Only by his own words, see changes(): no model writes this. Said back with the new time, once Windows' own list is read again."""
+        if not isinstance(step, privacy.Sure):
+            raise Trouble("a timer can only be cancelled and set again this way")
+        act, by, timers = step["change"], step["seconds"], self.timers
+        rows = [t for t in timers.all if timers.name(t) in step["ids"]]
+        if not rows:
+            raise Trouble("it has rung already")
+        named = lambda t: "the timer" if t["what"] == "Timer" else f"the reminder {when.yours(t['what'])}" if t["what"].startswith("to ") else f"the {t['what']} timer"
+        if len(rows) > 1 and not step["every"]:
+            rows.sort(key=lambda t: t.get("left") or t["at"] - time.time())
+            one = rows[0]["what"].removeprefix("to ") if rows[0]["what"] != rows[1]["what"] else "first"
+            like = {"more": f"add {lasting(by)} to", "less": f"take {lasting(by)} off", "pause": "pause", "on": "carry on with"}[act]
+            return self.aloud(step, f"I changed nothing, because {len(rows)} timers fit: " + "; ".join(f"{t['what']}, {'paused with ' if 'left' in t else ''}{lasting(t.get('left') or t['at'] - time.time())} left" for t in rows) + f'. Say which one, such as "{like} the {one} timer"')
+        out, done, late = [], [], False
+        for t in rows:
+            now, new = time.time(), None
+            left = t["left"] if "left" in t else t["at"] - now
+            if act in ("more", "less"):
+                left += by if act == "more" else -by
+                if left < 1:
+                    out.append(f"{cap(named(t))} has only {lasting(left + by)} left, so I left it as it is")
+                    continue
+                if left > 30 * 86400:
+                    raise Trouble("that is not a time I can set")
+                new = dict(t, left=left) if "left" in t else dict(t, at=now + left)
+            elif ("left" in t) == (act == "pause"):
+                out.append(f"{cap(named(t))} {'is paused already, with ' + lasting(left) + ' left' if act == 'pause' else 'is not paused. It rings in ' + lasting(left)}")
+                continue
+            else:
+                new = dict(t, left=left) if act == "pause" else dict({k: v for k, v in t.items() if k != "left"}, at=now + left)
+            if left <= 0 or not (new := timers.swap(t, new)):
+                out.append(f"{cap(named(t))} has rung already")
+                continue
+            late = not timers.taken(t, new) or late
+            done.append((t, new))
+            out.append(f"{cap(named(t))} is {'still ' * (act != 'pause')}paused, with {lasting(left)} left" if "left" in new else f"{cap(named(t))} {'goes on and ' * (act == 'on')}{'now ' * (act != 'on')}rings in {lasting(left)}, at {clock(new['at'])}")
+        if done:
+            undo.note(self.host, "timer", " ".join(f"{cap(named(t))} {'is as it was' if act in ('more', 'less') else 'goes on' if act == 'pause' else 'is paused again'}." for t, _ in done), lambda: self.unalter(done))
+        return self.aloud(step, ("Okay. " if done else "") + ". ".join(out) + (". " + UNSURE if late else ""))
+
+    def unalter(self, done):
+        """"Undo that": the time it had before, or it runs or stands again from where it is now."""
+        late = False
+        for old, new in done:
+            now = time.time()
+            if ("left" in old) == ("left" in new):
+                back = old
+                if "left" not in old and old["at"] <= now + 1:
+                    raise undo.Gone("The time it had before is over by now, so it keeps the new one.")
+            else:
+                back = dict({k: v for k, v in old.items() if k != "left"}, at=now + new["left"]) if "left" in new else dict(old, left=max(.1, new["at"] - now))
+            if not (back := self.timers.swap(new, back)):
+                raise undo.Gone("It has rung since, or was changed again.")
+            late = not self.timers.taken(new, back) or late
+        return [UNSURE + "."] if late else None
 
     # ---- schedules ---------------------------------------------------------
     @staticmethod

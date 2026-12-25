@@ -246,6 +246,7 @@ class Session:
     line = functools.cached_property(late.Line)         # what waits for its turn
     lined = -99.0                       # when he last said something about it
     timers, rang, silenced = None, 0.0, (-99.0, 0)      # when something rang last; when he answered it, and with how much more time
+    hushed = ()                                         # and what it was
     weighed = "", 0.0, False                    # what was heard last beside the video he follows, when, and was it the video
     off, over, put_off = (0.0, ""), 0.0, []     # when he last ended something, and what that was; which of the voice service's words are done with because of it; those it has not written down yet
     counted, warned, planned = 0.0, None, -1e9      # since when this call counts against his limit; for which of those the bar said that the end is near; when the plan was looked up
@@ -449,7 +450,7 @@ class Session:
             lines.append(("Playing: " if now["playing"] else "Paused: ") + json.dumps(f"{now['title']} by {now['by']}", ensure_ascii=False))
         if sound:
             lines.append(f"Volume: {sound[0]}" + (" (muted)" if sound[1] else ""))
-        if self.timers.list:
+        if self.timers.all:
             lines.append("Timers: " + "; ".join(self.timers.describe()))
         if notes := self.notes.fit():
             lines.append("What you know about the user:\n" + "\n".join("- " + n for n in notes))
@@ -565,6 +566,7 @@ class Session:
         if not self.timers or not heard and not self.timers.ringing or not heard and began and began < self.rang:       # these words are older than the ring
             return False
         stop, writes = words.is_stop(text), self.mode in ("hold", "dictate")
+        text = when.unnamed(text, self.hushed if heard else self.timers.ringing)
         later = when.answer(text, sure and not writes and not words.offers(self.saying))
         if later is None or not stop and (writes and not when.NAMED.search(text) or self.pending and words.verdict(text) is not None and when.answer(text, False) is None):
             return False                        # what he dictates is text, "five more minutes" too
@@ -603,8 +605,9 @@ class Session:
 
     def quieted(self, later=0):
         """He has heard what rings. later: he wants it again in so many seconds."""
-        if not self.timers.answer(later):
+        if not (rang := self.timers.answer(later)):
             return
+        self.hushed = rang
         self.silenced, text = (time.perf_counter(), later), f"Okay, again at {pc.clock(time.time() + later)}." if later else ""
         self.log("rung", later=later)
         self.push(t="rung", text=tongue.say(text) if text else "")
@@ -2082,7 +2085,7 @@ class Session:
         self.log("handoff", text=data["text"])
         if time.time() - self.turned < 6 and words.mode(text) and len(words.clean(text)) < 6:
             return              # "I'm back" has done its work where it was heard
-        if self.rung(text) or time.perf_counter() - self.silenced[0] < 20 and when.answer(text) == self.silenced[1]:
+        if self.rung(text) or time.perf_counter() - self.silenced[0] < 20 and when.answer(when.unnamed(text, self.hushed)) == self.silenced[1]:
             return              # "snooze", passed on after this PC's own ears had it
         if time.perf_counter() - self.lined < 8 and self.line.about(text):
             return              # "skip that one", had where the words arrived: a second time it would be the next one
