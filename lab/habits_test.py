@@ -388,6 +388,7 @@ def test_files():
     def finish(): f.close(); part.rename(d / "film.zip")
     ok("download finishes", *fires(host, finish, "It is film.zip.", 3, 2))
     part.write_bytes(b"x"); w("tell me when the download finishes", what="the download is finished", file="downloads"); ok("download cancelled: not called finished", *fires(host, part.unlink, "cancelled", 1, 3))
+    part.write_bytes(b"x"); w("tell me when the download finishes", what="the download is finished", file="downloads"); ok("the downloads folder goes away, as with a drive that is unplugged: he hears it", *fires(host, lambda: d.rename(HOME / "Elsewhere"), "I stopped watching for the download is finished", 1, 7)); (HOME / "Elsewhere").rename(d); part.unlink()
     out = HOME / "out.mp4"; g = open(out, "wb"); g.write(b"1"); g.flush(); w("tell me when out.mp4 is rendered", what="the video is rendered", file=str(out)); [(time.sleep(.5), g.write(b"1" * 9999), g.flush()) for _ in range(3)]
     ok("file still open but quiet, then closed", *fires(host, g.close, "The video is rendered.", 6, 2.2))
     ok("a finished file is refused", (os.utime(out, (time.time() - 99,) * 2), refused(lambda: w("tell me when out.mp4 is rendered", what="x", file=str(out))))[1])

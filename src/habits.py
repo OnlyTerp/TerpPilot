@@ -1640,7 +1640,11 @@ After these, end with done and no expect.'''
             if any((path / p).exists() for p in x["parts"]):
                 return self.returned.pop(x["id"], None)
             had = info.get("had") or {}                 # what is new here since he asked; after a restart only the time can tell
-            done = [f for f in os.scandir(path) if f.is_file() and not f.name.casefold().endswith(PARTIAL + (".ini",)) and f.stat().st_size and
+            try:
+                here = list(os.scandir(path))
+            except OSError:                             # a drive that was unplugged, or a folder that was moved away
+                return self.lost(x, "the folder it goes to is gone")
+            done = [f for f in here if f.is_file() and not f.name.casefold().endswith(PARTIAL + (".ini",)) and f.stat().st_size and
                     (f.stat().st_mtime != had.get(f.name) if had else f.stat().st_mtime >= x["since"] or any(p.startswith(f.name) for p in x["parts"]))]
             if done or info.get("sure"):                # between the two names there is a moment with neither
                 name = done and short(max(done, key=lambda f: f.stat().st_mtime).name, 60)
