@@ -9,7 +9,7 @@ models, which go where their own makers put them. Running it again repairs or ch
   install.cmd -Brain api -Address https://openrouter.ai/api/v1 -Key OPENROUTER_API_KEY -Model vendor/model -Voice local -Yes
 
   -Yes        no questions; also installs the missing programs below. Never accepts anything for you beyond that
-  -Gpu        on, off or auto: speech recognition on an NVIDIA card (about 1.3 GB more to download)
+  -Gpu        on, off or auto: speech recognition on an NVIDIA card (about 2.8 GB more to download)
   -Shortcut   puts TerpPilot on your desktop too. In the Start menu it always is
   -Keep       leaves data/setup.toml as it is
 #>
@@ -352,7 +352,7 @@ if ($uses -contains 'ears') {
     elseif ($Gpu -eq 'auto' -and -not $Keep -and (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
         $mb = 0; $null = [int]::TryParse("$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>$null | Select-Object -First 1)".Trim(), [ref]$mb)
         if ($uses -contains 'home' -and $mb -ge 6000 -and $mb -lt 14000) { Say 'Speech recognition'; Note "Your card has $([Math]::Round($mb / 1024)) GB, and the model needs all of it. So the processor does the hearing. -Gpu on changes that." }
-        elseif ($mb -ge 6000) { Say 'Speech recognition'; $card = Ask-Yes 'Hear with your NVIDIA card? More accurate, about 1.3 GB more to download and 2.5 GB of its memory' }
+        elseif ($mb -ge 6000) { Say 'Speech recognition'; $card = Ask-Yes "Hear with your NVIDIA card? More accurate, about 2.8 GB more to download: 1.3 for its libraries, 1.5 for a bigger speech model. It takes 2.5 GB of the card's memory" }
     }
     if (-not (Test-Path "$env:SystemRoot\System32\msvcp140_1.dll")) {        # speech recognition is built with it, and a new Windows does not have it
         Say "Microsoft's Visual C++ runtime: speech recognition needs it"
