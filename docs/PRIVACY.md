@@ -12,7 +12,7 @@ Ask it any time: **"What leaves this PC?"** and **"What do you have on me?"**
 | Your requests and the talk around them | stays | OpenAI, during a call | Anthropic | Anthropic, OpenAI | the service of your key |
 | Text, names and values in the window a request is about, and which windows and tabs are open | stays | stays | Anthropic | Anthropic | the service of your key |
 | Passages of your own documents, when you ask what is in them, a PDF form that you want filled in, and what else you have it look up on this PC, such as a text you copied | stays | stays | Anthropic | Anthropic | the service of your key |
-| What is going on besides: what is playing, your timers, routines and watches, the titles of the latest chats in your AI apps, the names of files it just found, and that something is copied, but not what | stays | stays | with a request, Anthropic | with a request, Anthropic | with a request, the service of your key |
+| What is going on besides: what is playing, your timers, routines and watches, the titles of the latest chats in your AI apps, the names of files it just found, whether you are in a video call, live, recording, presenting or sharing your screen, and that something is copied, but not what | stays | stays | with a request, Anthropic | with a request, Anthropic | with a request, the service of your key |
 | The title of the window in front, during a call | stays | OpenAI | with a request, Anthropic | OpenAI, and Anthropic with a request | with a request, the service of your key |
 | What it says to you, and what it asks before a yes | stays | OpenAI | stays | OpenAI | stays |
 | A picture of the window, when a request needs one | stays | stays | Anthropic | Anthropic | the service of your key |
@@ -41,6 +41,16 @@ Claude Code and Codex are programs of Anthropic and OpenAI. What they report abo
 **Setup and updates** download from GitHub, the Python package index, Hugging Face and the makers of the programs you say yes to, some of them through winget or npm. They get none of your calls, requests or settings. Setup leaves Cua Driver on its maker's defaults, and those send anonymous usage counts when something other than TerpPilot starts it. `cua-driver telemetry disable` stops that.
 
 **When the microphone is open:** during a call, and while you dictate: as long as you hold the key, or after a tap until you tap it again. Three quiet minutes end both. **Start with a phrase**, in the settings and off until you switch it on, keeps it open all the time, except while the PC is locked; the bar shows the phrase as long as it does. Until you say the phrase, this PC's own speech model looks at the first few seconds of whatever is said near it, in memory, and nothing of that is written down or sent. If the connection drops, the call comes back by itself for up to two minutes, and then the microphone is open again. It does not come back after sleep, while the screen is locked, on hold, or once you said stop. Outside a call, the sound of your dictation stays on this PC, whichever voice you chose, unless your ears are a speech server on another one. While you dictate, it also looks whether you press a key or a mouse button, to know that you changed windows yourself. Which one is not kept.
+
+### While others see your screen
+
+To [hide your notes, lists and day](SAFETY.md#when-others-see-your-screen-or-hear-you) while you share your screen or stream, TerpPilot looks once a second, on this PC, at three things:
+
+- **Windows' own list** of the programs that take a picture of the screen or of a window now. Only call programs and browsers on it count, and only while they run.
+- **The titles, kinds and sizes of open windows,** to find the small one with which a browser, Zoom or Teams says that you are sharing.
+- **OBS's own log,** for the two lines that say a stream began or ended.
+
+It does not look at the shared picture or at anything in the call. None of this is sent, except that your brain learns with a request that others see your screen. When hiding begins, the bar says so and why. "Private while others watch" in the settings switches it off; it is on at first. The part for games and streams reads OBS's log for itself as well.
 
 ### Once a day
 

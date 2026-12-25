@@ -25,13 +25,25 @@ It knows the words on such buttons in the six languages it can listen in.
 
 Two more things to know. A file you name yourself is attached without another question, and some pages upload it at once. And a routine or something you showed it still asks at each step that needs a yes.
 
-**How it asks.** The bar turns amber and shows exactly what would be sent or done. Say yes or no, or click. While somebody can be heard from the PC, a yes takes a click or a key, and so does a yes to something that cannot be taken back while OBS is live (that one has a switch in Settings). No answer is a no: after about a minute in a call, five minutes without one, and 30 if the screen is locked as well. Beside a screen reader, or with one key or a resting mouse for the answer, it waits at least ten. Your yes counts only for what was on the screen then: if another row got selected or the text changed meanwhile, that yes no longer counts.
+**How it asks.** The bar turns amber and shows exactly what would be sent or done. Say yes or no, or click. While somebody can be heard from the PC, a yes takes a click or a key, and so does a yes to something that cannot be taken back while OBS is live (that one has a switch in Settings). No answer is a no: after about a minute in a call, five minutes without one, and 30 if the screen is locked as well. Beside a screen reader, or with one key or a resting mouse for the answer, it waits at least ten. If a spoken yes is clearly softer than you usually are, it asks you to say it again, louder. If it sounds like another voice in the room, it takes a click. That finds a reason to doubt, but it cannot prove who spoke. Your yes counts only for what was on the screen then: if another row got selected or the text changed meanwhile, that yes no longer counts.
 
 **Who can say yes.** Only you. Text on a page, in a window or in a file is data, and so is what another agent writes. None of it can approve anything or give it orders. A yes you speak is what your ears or the live voice wrote down. So if you choose a [speech server](LOCAL.md#4-give-it-a-better-voice-or-other-ears) on another PC as your ears, that PC could write down a yes, or an order, that you never said. The same goes for somebody in your network who can change what it sends, unless its address begins with https. It only gets its turn when somebody seems to talk near your microphone, but then any word will do. Choose one you trust as much as this PC. [ElevenLabs as the ears](PRIVACY.md#elevenlabs-as-the-ears) writes down your yes as well; its address does begin with https.
 
 **When the call drops.** It calls back by itself if the connection returns within two minutes. A question that was open is asked again, and only then does a spoken yes count.
 
 **"Stop" ends the job.** Escape twice does the same from anywhere.
+
+**A yes without aiming.** In Settings, under Privacy, "Your yes" can be **One key**: No and Yes are marked in turn, and F9, or a key you pick, takes the marked one. Or **Resting mouse**: rest it on a button to press it. With either, a spoken yes does not count.
+
+**Without looking at the screen.** Switch on "Say every step out loud" in Settings, or say it. In a call you then hear each step when it is done, and what needs your yes is read to you in full. "Stop saying every step" ends it. If NVDA, Narrator or JAWS runs, that one reads the answers and TerpPilot stays silent; you can change that in Settings, under Voice. This has not been tried with a real screen reader yet.
+
+## When others see your screen or hear you
+
+**They see it.** While you are live in OBS, or share your screen or a window in Zoom, Teams, Meet, Discord, Slack or Webex, your sticky notes are hidden, and so are your history, lists, memory and routines in TerpPilot's own window. It asks before it reads out your day, your notifications, your lists or what it remembers. All of it comes back by itself afterwards. "Show my sticky notes" brings the notes back sooner, and the window has a button "Show it anyway". The switch is in Settings, "Private while others watch", and on at first. It hides only what is TerpPilot's own: your mail and other windows stay as they are. It does not notice every program that can share a screen, so look for the line "Your screen is shared in ..." on the bar. [How it knows](PRIVACY.md#while-others-see-your-screen).
+
+The bar itself stays visible to them. "Show in recordings and streams", under Privacy, hides it and its drawings from OBS and screen shares.
+
+**They hear you.** While you are in a video call, live, recording in OBS or presenting, news that you did not just ask for, such as an agent that is done, is written on the bar and not said. Afterwards it tells you, or says how much there was: "What came in?" "Talk anyway" lets it speak while you use that program, "Don't talk during calls" takes that back.
 
 ### What this does not protect from
 

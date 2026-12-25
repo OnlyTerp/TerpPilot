@@ -54,13 +54,28 @@ It opens right-click menus and drop-downs, picks dates, moves sliders, marks tex
 - **Rows into a form.** "Put the rows I copied into this form." From what you copied or marked, or from a CSV file, not from an Excel file.
 - **From one window to another.** "Copy the order numbers and totals from this page into the spreadsheet." It writes into empty cells only.
 
+- **You do one, it does the rest.** "I'll do the first one, you do the rest." Put one row into the form by hand and save it. You see every row that is left before it goes on. A form with several pages is too much for it.
+- **Count out loud.** "Let me count into this table." Say a name and its number, and it lands in that row. What is not certain is not written, and you are asked about it at the end. It needs a call you speak in, and does not work in Excel on the web.
+
 Lists, forms and copying between windows have been tried on practice pages, not on big real sites. Tell it to do three first, and look.
+
+## Long pages, mail and papers
+
+- **Ask the whole document.** "How much is the deposit in this PDF?" "Sum this page up." It reads all of a page, a PDF in Chrome or Edge, a log or an error, not only what shows. Of a PDF made of pictures it reads only the page that is showing. What is long goes to your brain.
+- **Your calendar.** "Put dentist on my calendar Thursday at 3." It asks with the exact day and time, then saves the entry in Google Calendar or Outlook in your browser. "Undo that" cannot take it out again.
+- **Clear out your mail.** "Delete the mails from Uber." With Gmail or Outlook open in your browser. You see the list first, and they go to the trash of your mail. It takes the mails that its search shows, so there may be more.
+- **Put in your signature.** "Sign the lease with the picture ada signature." Only a picture that you name, only in a PDF form with a place to sign, and only after your yes. It is a picture, not a digital signature. The original stays as it is.
 
 ## Dictation
 
 Hold **Ctrl+Alt+D**, speak, let go. Your words are typed where the cursor is. No call is needed, and your voice stays on this PC, unless you chose ears on another one. In a call, "type everything I say" does the same until you say "done". The live voice gets silence meanwhile. Only words in the same breath as that sentence go to OpenAI.
 
 On the way: "new line", "new paragraph", "scratch that", "no, make that Thursday". If there is no box to type in, the text waits on the clipboard. Names it always gets wrong go into Settings, "Your words". Dictation is made for English: with another language chosen in Settings it writes in that one, but types corrections such as "no, make that Thursday" as you say them. It never goes into a terminal, because there every line can run.
+
+- **Marks and lists.** "All caps urgent", "quote no way unquote" and "bullet point eggs" are written the way you mean them.
+- **It fits the program.** In a chat the last full stop is left out, and in a mail the greeting gets a line of its own. "Use the casual style here" writes small letters in that app, "use the plain style here" writes as you say it. The same is in Settings, "Dictation fits the program".
+- **A new name.** Say "add Katrin to my words" on its own while you dictate, or spell it: "add Y-A-V-U-Z to my words".
+- **Mend it afterwards.** "Tidy that up", said on its own while you dictate, mends grammar and slips. To have it every time, switch on "Tidy up after dictating" in Settings; it is off at first. Either way that text goes to your brain.
 
 ## Changing your mind
 

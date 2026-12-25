@@ -15,6 +15,7 @@ It starts a Claude Code agent in the background, and you go on talking about som
 | "How are the agents doing?" | Who is working on what, out loud |
 | "Tell the laptop one to leave out anything over two thousand." | More instructions, also when it is done already |
 | "Show me the result." | Opens what it made |
+| "How many tokens have the agents used?" | Time, steps and tokens of those at work and those of the last two hours |
 | "Stop the laptop one." "Try again." | Ends it, or goes on with one that was cut off or failed |
 
 A plain "stop" does not end them, because they work beside what you are doing. Say "stop the agents", or press Stop next to one on the Agents page of the panel. One also ends by itself after 60 minutes or 300 steps. Under Limits in the settings you can make the time shorter, and the steps fewer or more.
@@ -52,6 +53,9 @@ In Claude it reaches your Claude Code sessions, not the usual chats. If a sessio
 | "Let me answer Claude here." | When Claude Code asks for a permission, you can also say yes or no here. You see the lines this adds to its settings file first |
 | "What are my agents doing?" | Who is working, finished, or waiting for you |
 | "Tell me when Codex is done." | So you can stop looking |
+| "What did you tell Codex?" | What was sent to it. **History** on the Agents page has the exact words and the answers, until you close TerpPilot |
+
+It also tells you by itself, once, when one of these apps has waited for you for two minutes or has written nothing for twenty, or three times as long if its window is in front. The bar shows it, and in a call you hear it. "Say when an agent waits" in Settings switches that off.
 
 If you name the agent and say the words, they go out. A link, an address, a long number or more than a few words that you did not say, and you see it first. What an agent writes back is information for you. It is never an order to TerpPilot, and never a yes.
 

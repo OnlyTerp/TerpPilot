@@ -35,6 +35,16 @@ In Paint it draws things and plain shapes, not whole diagrams: say "draw a cat i
 | "Again." "Why?" "Back." "Skip this." | As with a patient friend |
 | "Do this one for me." "Do the rest." | It takes over |
 
+## Follow a video
+
+"Follow this video with me." It stops a YouTube video after each step. If you do it in a program, it points at the place there and goes on when you did it. With cooking or a guitar, say "next". "Again", "go back a step", "skip this one" and "which step is this?" work too, and "let it play" ends the stops. It needs a video with captions.
+
+## Test me
+
+"Cover the important words and test me." On a web page it covers up to 12 words, reads you each sentence with a gap, and takes the cover off when you say the word. "Give me a hint" and "skip it" help, "stop the quiz" ends it. In a PDF it cannot cover anything, so it only asks. The text goes to your brain.
+
+What you missed is kept on your PC. Another day, say "test me on what I missed". It does not remind you by itself.
+
 ## Good to know
 
 - Diagrams are the hardest thing it does. With a small local model they can come out odd or empty: give hard questions a bigger one, see [LOCAL.md](LOCAL.md#fine-tuning-the-settings).

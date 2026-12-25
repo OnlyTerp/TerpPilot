@@ -136,7 +136,7 @@ More: [Routines and reminders](ROUTINES.md).
 
 - "What does my day look like?" "When is my next meeting?" Paste your calendar's private address in the panel first. It only reads.
 - "What does my lease say about pets?" It looks in the documents on your PC and names the file and the page.
-- "Fill in this form, my name is Ada Lovelace and I live in Oslo." It fills in a copy of the PDF, tells you what is still empty, and never signs for you.
+- "Fill in this form, my name is Ada Lovelace and I live in Oslo." It fills in a copy of the PDF, tells you what is still empty, and never signs by itself.
 - "Find the email from Katrin about the deposit." "Write her that Friday works." In Gmail or Outlook in your browser. The answer is written and not sent.
 - "What did I miss?" "Tell me when Sam writes." Switch on "Read my notifications" first.
 - "Check this before I send it." It underlines a wrong weekday, a total that does not add up, a missing attachment. It changes and sends nothing.
