@@ -103,6 +103,7 @@ TESTS.insert(21, "monitors_test.py")
 
 
 TESTS.append("far_test.py")
+TESTS.append("openapp_test.py")
 TESTS.append("questions_test.py")       # a yes that comes too soon
 TESTS.append("everypc_test.py")
 TESTS.insert(1, "nearby_test.py")          # with "window" it clicks through the settings page in a Chrome

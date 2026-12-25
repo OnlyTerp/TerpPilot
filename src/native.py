@@ -4,6 +4,7 @@ import contextlib
 import ctypes as c
 import io
 import os
+import re
 import sys
 import threading
 import time
@@ -241,10 +242,28 @@ def launch(command):
         exe = parts[0]
         after = command[len(exe) + 2:] if command.startswith('"') else command[len(exe):]
         rest = after.strip() or None
+    home = None
+    if exe and os.path.isabs(exe) and os.path.splitext(exe)[1]:         # a program that looks for its files beside it finds them, and one of Windows' own does not begin in our folder
+        home, windows = os.path.dirname(exe), os.environ.get("SystemRoot")
+        if windows and os.path.join(home, "").casefold().startswith(os.path.join(windows, "").casefold()):
+            home = os.path.expanduser("~")
     shell.ShellExecuteW.restype = c.c_ssize_t
-    code = shell.ShellExecuteW(None, "open", exe, rest, None, 1)
+    code = shell.ShellExecuteW(None, "open", exe, rest, home, 1)
     if code <= 32:
         raise OSError(f"Windows could not start it (code {code})")
+
+
+LATE = re.compile(r"(?i)\b(?:updater|splash ?screen|splash)\W*$")
+
+
+def passing(window_id, title=""):
+    """Is this only what an app shows while it is starting? "says so": by its title, as Discord Updater does. "looks so": small, and without a title bar and an edge to pull at."""
+    if LATE.search(title):
+        return "says so"
+    r = w.RECT()
+    u.GetWindowRect(w.HWND(window_id), c.byref(r))
+    small = 0 < (r.right - r.left) * (r.bottom - r.top) < .35 * u.GetSystemMetrics(0) * u.GetSystemMetrics(1)
+    return "looks so" if small and not u.GetWindowLongW(w.HWND(window_id), -16) & 0xC40000 else ""
 
 
 def kind(window_id):

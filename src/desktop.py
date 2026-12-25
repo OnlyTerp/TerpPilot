@@ -6,11 +6,14 @@ to run a command or a file from here.
 import contextlib
 import difflib
 import json
+import os
 import re
 import threading
 import time
+import unicodedata
 from urllib.parse import urlsplit
 
+import envelope
 import gaming
 import handover
 import java
@@ -30,9 +33,37 @@ FOLDERS = {k: "shell:" + v for k, v in dict(downloads="Downloads", documents="Pe
 HIDDEN = {"cua-driver.exe", "textinputhost.exe", "shellexperiencehost.exe", "searchhost.exe", "startmenuexperiencehost.exe", "lockapp.exe"}
 
 
+# What Windows' own apps are called, by what stays the same in every language: the package or the program. The app list has them in Windows' language, and he may speak another one.
+OWN = {"microsoft.windowscalculator": "calculator|rechner|taschenrechner|calculatrice|calculadora|calcolatrice", "microsoft.windowsnotepad": "notepad|editor|bloc notes|bloc de notas|blocco note|bloco de notas",
+       "microsoft.windows.photos": "photos|fotos|foto", "microsoft.windowscamera": "camera|kamera|fotocamera", "microsoft.windowsalarms": "clock|alarms|uhr|horloge|reloj|orologio|relogio",
+       "microsoft.screensketch": "snipping tool|snip and sketch|outil capture d ecran|herramienta recortes|strumento di cattura", "microsoft.microsoftstickynotes": "sticky notes|kurznotizen|pense bete|notas rapidas",
+       "microsoft.windowsstore": "microsoft store|store|app store", "microsoft.windowssoundrecorder": "sound recorder|voice recorder|audiorecorder|sprachrekorder|enregistreur vocal|grabadora de voz",
+       "windows.immersivecontrolpanel": "settings|windows settings|einstellungen|parametres|configuracion|impostazioni|configuracoes|definicoes"}
+OWN.update({"notepad.exe": OWN["microsoft.windowsnotepad"], "calc.exe": OWN["microsoft.windowscalculator"], "taskmgr.exe": "task manager|taskmanager|gestionnaire des taches|administrador de tareas|gestione attivita|gerenciador de tarefas",
+            "code.exe": "vs code|vscode"})
+EXPLORER = "file explorer|windows explorer|explorer|datei explorer|dateiexplorer|explorateur de fichiers|explorador de archivos|esplora file|explorador de arquivos".split("|")       # its Start menu entry names no program, so it is in no list
+REMOVES = re.compile(r"(?:un|de)install\w*\b.*|(?:desinstall|desinstal|disinstall)\w*\b.*|.*\buninstall(?:er)?")        # "Uninstall Foo" stands beside Foo in the Start menu
+SHARED = {"update", "python", "pythonw", "java", "javaw", "electron", "chrome proxy", "msedge proxy", "explorer", "mmc", "rundll32", "msiexec", "cmd", "wscript", "nw"}        # one name, many programs
+
+
 def plain(name):
-    """Notepad++ is not Notepad, and "notepad plus plus" is what he says for it."""
-    return re.sub(r"[^a-z0-9]+", " ", words.pluses(re.sub(r"\.exe$", "", name.casefold()))).strip()
+    """Notepad++ is not Notepad, and "notepad plus plus" is what he says for it. Letters of every script stay, ours without their accents."""
+    name = words.pluses(re.sub(r"\.exe$", "", name.casefold()))
+    if not name.isascii():
+        name = unicodedata.normalize("NFC", re.sub("(?<=[a-z])[\u0300-\u036f]+", "", unicodedata.normalize("NFD", name)))
+        return " ".join("".join(c if unicodedata.category(c)[0] in "LMN" else " " for c in name).split())
+    return re.sub(r"[^a-z0-9]+", " ", name).strip()
+
+
+def program_of(app):
+    """What a Start menu entry starts, in small letters: "code.exe", or the package of a Store app. Discord and others start through an Update.exe."""
+    path = str(app.get("launch_path") or "")
+    if path.casefold().startswith("shell:appsfolder\\"):
+        return path[17:].partition("_")[0].partition("!")[0].casefold()
+    if m := re.search(r"--processStart[ =]+\"?([^\s\"]+\.exe)", path, re.I):
+        return m[1].casefold()
+    m = re.match(r'"([^"]+)"', path) or re.match(r"(?i)(.+?\.exe)(?=\s|$)", path)
+    return (m[1] if m else path).replace("/", "\\").rpartition("\\")[2].casefold()
 
 
 def looked(window):
@@ -350,8 +381,49 @@ class Desktop:
             r = (hands or self.hands).call("list_apps")
             if not r["ok"]:
                 raise Stop("cannot list the apps: " + r["text"][:200])
-            self.apps = {plain(a["name"]): a for a in r["data"].get("apps", []) if a.get("name") and a.get("launch_path")}
+            found = {}
+            for a in r["data"].get("apps", []):         # what runs comes first, then the newest. Of two with one name an old entry can point to a program that is gone
+                if a.get("name") and a.get("launch_path") and (k := plain(a["name"])) and (k not in found or self.gone(found[k]) and not self.gone(a)):
+                    found[k] = a
+            self.apps = found
+            return found                        # another thread may want them anew by now
         return self.apps
+
+    @staticmethod
+    def gone(app):
+        path = str(app.get("bundle_id") or "")
+        return os.path.isabs(path) and not os.path.isfile(path)
+
+    @staticmethod
+    def fair(k, want):
+        """May this app be meant by a name that is not its whole name? Not what removes one, and nothing that runs commands or lets others in: a yes for that needs its name."""
+        return not REMOVES.fullmatch(k) and ("plus plus" in want or "plus plus" not in k) and not any(rule.search(k) and not rule.search(want) for rule in (envelope.SHELL, envelope.REMOTE))
+
+    def meant_app(self, want, apps):
+        """The installed app he means by this, by its name in the list, or nothing."""
+        if want in apps:
+            return want
+        if own := next((k for k, a in apps.items() if want in OWN.get(program_of(a), "").split("|")), None):
+            return own
+        fair = [k for k in apps if self.fair(k, want)]
+        if near := [k for k in fair if f" {want} " in f" {k} "]:            # also in the middle: Adobe Photoshop 2025. The one with the fewest words that are not his; of two versions the newer one
+            more = lambda k: [x for x in f" {k} ".replace(f" {want} ", " ", 1).split() if not x.isdecimal() and x not in ("x64", "x86", "bit")]
+            return min(near, key=lambda k: (len(more(k)), sum(map(len, more(k))), [-int(x) for x in k.split() if x.isdecimal()]))
+        return next(iter(difflib.get_close_matches(want, [k for k in fair if k[0] == want[0]], 1, .8)), None)         # Steam is not a misheard Teams
+
+    @staticmethod
+    def of_app(x, name, app):
+        """Is this window one of that app, whatever he called it? By its program, or as Windows' own apps are called in his language or another."""
+        title, prog, starts, calls = plain(x["title"]), plain(x["app_name"]), plain(program_of(app)), OWN.get(program_of(app), "").split("|")
+        flat = lambda t: t.replace(" ", "")
+        if x["app_name"].casefold() in BROWSERS or prog in SHARED:
+            return False
+        return flat(prog) in (flat(name), calls[0] or None) or prog == starts or bool(title) and (title in calls or str(app["launch_path"]).casefold().startswith("shell:") and len(title) > 2 and name.endswith(" " + title))        # Microsoft Photos calls its window Photos
+
+    def shows(self, x, want, name, app):
+        """Did this new window come from the app that was started?"""
+        title, prog = plain(x["title"]), plain(x["app_name"])
+        return want in title or want in prog or name in title or prog == plain(program_of(app)) and prog not in SHARED - {"explorer"} or self.of_app(x, name, app)
 
     def elsewhere(self, pick, here=None):
         """A tab in another browser window, as (window number, tab). With several, the window that was used last."""
@@ -381,7 +453,7 @@ class Desktop:
         if any(want in (plain(x["app_name"]), plain(x["app_name"]).removesuffix(" exe")) for x in self.windows()):
             return True
         self.installed()
-        return want in self.apps or sum(k.endswith(" " + want) for k in self.apps) == 1
+        return bool(want) and (want in self.apps or sum(k.endswith(" " + want) and self.fair(k, want) for k in self.apps) == 1)
 
     def open(self, name):
         want, own = plain(name), self.titled(name)
@@ -393,22 +465,43 @@ class Desktop:
             return self.front_of(own)
         running = [x for x in self.windows() if want in (plain(x["app_name"]), plain(x["title"])) or
                    plain(x["title"]).endswith(" " + want)]
-        if running:
+        if running := [x for x in running if not native.LATE.search(x["title"]) or native.LATE.search(want)]:          # Discord Updater is not Discord yet
             return self.front_of(running[0])
-        self.installed()
-        near = [k for k in self.apps if k == want] or [k for k in self.apps if k.startswith(want + " ") or k.endswith(" " + want)] \
-            or difflib.get_close_matches(want, self.apps, 1, .8)
-        if len(near) > 1:
-            near.sort(key=len)
-        if not near:
-            raise Stop(f"no installed app is called {name!r}")
-        app, before = self.apps[near[0]], {x["window_id"] for x in self.windows()}
-        native.launch(app["launch_path"])           # five times faster than the driver, which waits for the app to settle
-        end = time.perf_counter() + 12
-        while time.perf_counter() < end:
+        apps = self.installed()
+        if want in EXPLORER and want not in apps:
+            near, app = "explorer", dict(name="File Explorer", launch_path=os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "explorer.exe"))
+        else:
+            if not (near := self.meant_app(want, apps)):
+                self.apps = None                # he may have installed it since the list was made
+                near = self.meant_app(want, apps := self.installed())
+            if not near:
+                raise Stop(f"no installed app is called {name!r}")
+            app = apps[near]
+        there = self.windows()
+        if up := [x for x in there if self.of_app(x, near, app) and (not native.LATE.search(x["title"]) or native.LATE.search(near))]:       # open under another name than his: "VS Code", or Calculator where Windows calls it Rechner
+            return self.front_of(up[0])
+        before = {x["window_id"] for x in there}
+        try:
+            native.launch(app["launch_path"])           # five times faster than the driver, which waits for the app to settle
+        except OSError:                         # an update may have moved it since the list was made
+            self.apps, was = None, app["launch_path"]
+            app = self.installed().get(near)
+            if not app or app["launch_path"] == was:
+                raise
+            native.launch(app["launch_path"])
+        begun, splash = time.perf_counter(), 0.0
+        while (now := time.perf_counter()) < begun + 20 or now < splash + 3 and now < begun + 45:           # while it shows that it is starting, it gets longer
             for x in self.windows():
-                if x["window_id"] not in before and (want in plain(x["title"]) or want in plain(x["app_name"]) or
-                                                     near[0] in plain(x["title"])):
+                if x["window_id"] in before or not self.shows(x, want, near, app):
+                    continue
+                late = not native.LATE.search(near) and native.passing(x["window_id"], x["title"])
+                if late and (late == "says so" or now < begun + 8):     # the real one comes after it
+                    splash = now
+                    continue
+                try:
                     return self.front_of(x)
+                except Stop:
+                    if native.u.IsWindow(native.w.HWND(x["window_id"])):
+                        raise                   # otherwise it was only a picture while the app was starting
             time.sleep(.15)
-        raise Stop(f"{app['name']} was started, but its window did not appear")
+        raise Stop(f"{app['name']} is still starting" if splash and now < splash + 3 else f"{app['name']} was started, but its window did not appear")
