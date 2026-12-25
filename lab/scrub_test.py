@@ -76,8 +76,10 @@ check("an invitation with a name without end is not read to its end", took < .2 
 
 # ---- where it is written down
 t = pc.Timers(HOME / "timers.json", lambda *a: None)
-t.add(600, "my password is hunter2, change it"); t.add(900, "x" * 105 + f" {FOUR}"); t.add(1200, "call the plumber at 305 555 0142"); t.set({"for": "log in with password hunter3", "every": 60}); t.set({"for": "water the plants", "every": 90}); kept = (HOME / "timers.json").read_text("utf-8")
-check("a timer rings, and its name is kept without a password or a card number", len(t.list) == 5 and not re.search("hunter|4242", kept), kept); check("an ordinary name stays word for word", "call the plumber at 305 555 0142" in kept and "water the plants" in kept, kept)
+privacy.typed.add("hunter2"); t.add(600, "change the password hunter2"); t.add(900, "x" * 105 + f" {FOUR}"); t.add(1200, "call the plumber at 305 555 0142"); t.set({"for": "renew the key ghp_hunter3" + "aB3dE5fG7hJ9" * 2, "every": 60}); t.set({"for": "water the plants", "every": 90}); kept = (HOME / "timers.json").read_text("utf-8")
+privacy.typed.clear(); check("a timer rings, and its name is kept without a key, a card number or what went into a password box", len(t.list) == 5 and not re.search("hunter|4242", kept), kept); check("an ordinary name stays word for word", "call the plumber at 305 555 0142" in kept and "water the plants" in kept, kept)
+named = ("write to Anna for the password", "set a room for the pin meeting", "review the code before 1700", "tell Anna the door code is 4711"); [t.set({"for": x, "every": 120 + n}) for n, x in enumerate(named)]
+check("a reminder keeps what it is about, also when that is a code", len([x for x in t.list if any(y in x["what"] for y in named)]) == 4, [x["what"] for x in t.list])
 t.set({"every": 45}); check("and one without a name has none", t.list[-1]["what"] == "Reminder", t.list[-1]); t.put([]); t.closed = True; pc.k.SetEvent(t.poke)
 m = memory.Memory.__new__(memory.Memory); m.lock, m.meant, m.save = memory.threading.RLock(), [], lambda: None; last = lambda goal: dict(name="Send", goal=goal, place="x")
 m.corrected(last("type hunter2 in the password box"), "no, my password is hunter3", "no", None, None); check("a correction with a password in it is not learned", not m.meant, m.meant)
