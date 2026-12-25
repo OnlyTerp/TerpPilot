@@ -463,8 +463,9 @@ def travel(window, way, url):
 
 
 def spot(window):
-    """The window, its tab and its address."""
-    return window and (window.at["window_id"], next((t["id"] for t in getattr(window, "tabs", ()) if t["selected"]), None), getattr(window, "url", "").split("?")[0])
+    """The window, its tab, its address, and what stands behind the question mark: that alone tells one video or search from the next."""
+    url = getattr(window, "url", "").partition("?")
+    return window and (window.at["window_id"], next((t["id"] for t in getattr(window, "tabs", ()) if t["selected"]), None), url[0], url[2])
 
 
 def same_page(window, was):
@@ -486,7 +487,7 @@ def went(me, desktop, was):
     def back():
         here = desktop.current()
         at = here and spot(here.read())
-        if not at or at[0] != now[0] or now[1] and at[1] != now[1] or was[:2] == now[:2] and at != now:
+        if not at or at[0] != now[0] or now[1] and at[1] != now[1] or was[:2] == now[:2] and at[:3] != now[:3]:
             raise Left("You have gone somewhere else since, so I stay here.")
         if was[:2] == now[:2]:
             here.travel("back")

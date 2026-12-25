@@ -6,7 +6,7 @@ import sys, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
-import desktop, page, pilot
+import desktop, page, pilot, undo
 bad, real = [], time.perf_counter
 
 
@@ -244,5 +244,18 @@ def folders():
     got = ask((9, {}, 77), front=77); check("  and when none comes up, that is said", "did not open" in str(got[0]), got)
 
 
-loading(); folders(); addresses(); back(); back_slowly(); new_tabs(); one_tab(); strips()
+def undone():
+    """Another video, or other search results, is another page too, and only what stands behind the question mark tells it."""
+    def ask(was, now, later=None, tab=1):
+        past, here = [], Fake(at=dict(window_id=5), tabs=[dict(id=tab, selected=True)], url=now, trips=[]); here.read = lambda: here; here.travel = here.trips.append
+        undo.went(Fake(window=here, past=Fake(add=lambda kind, say, back: past.append(back))), Fake(current=lambda: here), undo.spot(Fake(at=dict(window_id=5), tabs=[dict(id=1, selected=True)], url=was)))
+        here.url = later or now
+        try: past and past[0]()
+        except undo.Left as e: return "left"
+        return here.trips
+    at = "https://www.youtube.com/watch?v="; check("from one video to the next in the same tab: undo leads back", ask(at + "A", at + "B") == ["back"], ask(at + "A", at + "B"))
+    check("  also when the site has added something to its address since", ask(at + "A", at + "B", at + "B&t=9") == ["back"]); check("  and he went elsewhere himself: it stays", ask(at + "A", at + "B", "https://www.youtube.com/feed") == "left"); check("  the same page is no trip", ask(at + "A", at + "A") == [])
+
+
+loading(); undone(); folders(); addresses(); back(); back_slowly(); new_tabs(); one_tab(); strips()
 print(f"onway: {bad or 'all good'}"); sys.exit(bool(bad))
