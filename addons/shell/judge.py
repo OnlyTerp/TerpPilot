@@ -194,13 +194,13 @@ TAME = re.compile(r"(?i)(?:user\.(?:name|email|signingkey)|color\.[\w.]+|advice\
 REDIS = set("ping get mget set setnx mset append incr decr incrby decrby keys scan info ttl pttl type exists strlen dbsize time echo monitor randomkey object memory hget hgetall hmget hkeys hvals hlen hset hexists hscan llen lrange lindex lpush rpush smembers scard sismember sadd sscan zrange zscore zcard zadd zrangebyscore xrange xlen xread xinfo xadd publish subscribe psubscribe select config client acl script cluster slowlog latency command help lastsave role".split())
 DELETES = set("rm ri del rd erase rmdir remove-item unlink shred srm rimraf sdelete sdelete64 trash trash-put del-cli".split())
 FETCH = {"curl", "wget", "iwr", "irm", "invoke-webrequest", "invoke-restmethod", "start-bitstransfer", "aria2c", "bitsadmin", "http", "https", "httpie", "lynx", "xh", "curlie"}
-FETCHES = re.compile(r"(?i)\b(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|download(?:string|file|data)\w*|start-bitstransfer|webclient|bitsadmin|httpclient|webrequest|aria2c|urlopen|urlretrieve|requests\.get)\b")
+FETCHES = re.compile(r"(?i)\b(?:curl|wget|xh|iwr|irm|invoke-webrequest|invoke-restmethod|download(?:string|file|data)\w*|start-bitstransfer|webclient|bitsadmin|httpclient|webrequest|aria2c|urlopen|urlretrieve|requests\.get)\b")
 HIDES = re.compile(r"(?i)frombase64string|\bbase64\b[^|]*\s(?:-d|-D|--d\w*)\b|\bxxd\b[^|]*-\w*r|openssl\s+(?:enc|base64)[^|]*\s-d\b|certutil[^|]*-decode|\[char\]|\[convert\]::")
 RUNS = {"bash", "sh", "zsh", "dash", "ksh", "ash", "fish", "tcsh", "csh", "powershell", "pwsh", "cmd", "python", "python2", "python3", "py", "node", "perl", "ruby", "php", "lua", "iex", "invoke-expression", "osascript", "deno", "bun"}
 SHELLY = {"bash": "bash", "sh": "bash", "zsh": "bash", "dash": "bash", "ksh": "bash", "ash": "bash", "fish": "bash", "tcsh": "bash", "csh": "bash", "powershell": "powershell", "pwsh": "powershell", "cmd": "cmd"}
 SQL = set("psql mysql mariadb sqlite sqlite3 sqlcmd clickhouse-client clickhouse cockroach duckdb bq pgcli mycli usql osql snowsql snow invoke-sqlcmd d1 trino presto hive beeline spark-sql impala-shell sqlplus isql cqlsh cypher-shell influx".split())
-REACHES = set("deploy deployment predeploy postdeploy undeploy publish publishing unpublish release prerelease production prod destroy drop nuke wipe reset purge teardown rollback downgrade delete upload uploadarchives ship push apply erase truncate revert flush fresh".split())
-ENDS = set("delete destroy drop wipe purge prune erase nuke reset uninstall revoke terminate unregister deactivate disable deploy publish unpublish upload shutdown rollback downgrade teardown revert send truncate eject kill dropall flushall".split())
+REACHES = set("surge pages submit deploy deployment predeploy postdeploy undeploy publish publishing unpublish release prerelease production prod destroy drop nuke wipe reset purge teardown rollback downgrade delete upload uploadarchives ship push apply erase truncate revert flush fresh".split())
+ENDS = set("surge submit uninstall down expunge stopall npkill revert undo push apply delete destroy drop wipe purge prune erase nuke reset uninstall revoke terminate unregister deactivate disable deploy publish unpublish upload shutdown rollback downgrade teardown revert send truncate eject kill dropall flushall".split())
 STARTER = re.compile(r"--?(?:\w+-)*(?:exec|toolexec|vettool|shell|init-script|askpass|post-renderer|wrapper|pdbcls|on-download-\w+)(?:=|$)")      # a switch that names a program
 CODE = re.compile(r"(?:-e|-E|-eval|--eval|--execute|-ex|-exec)(?:=|$)")
 HARSH = re.compile(r"(?i)^[-/]{0,2}(?:delete|destroy|drop|wipe|purge|prune|erase|nuke|reset|flush\w*|uninstall|remove|format|force|revoke|terminate|kill|unregister|deactivate|disable|deploy|publish|upload|shutdown|factory-?reset)(?:[-_:]\w+)*$|^(?:db|migrate):(?:drop|reset|fresh|refresh|wipe|rollback)\b")
@@ -210,7 +210,7 @@ NETS = [(re.compile(p, re.I), why) for p, why in (
     (r"/dev/(?:tcp|udp)/", "opens a way into this PC from outside"),
     (r"amsi(?:[u]tils|[i]nitfailed|[c]ontext)|mimi[k]atz|sekur[l]sa|lsass\.dmp|comsvcs(?:\.dll)?\W+minidump", "goes around the virus protection or takes passwords out of Windows"))]
 GUARD = re.compile(r"(?i)^(?:windefend|wdnissvc|wdfilter|sense|securityhealthservice|mpssvc|wscsvc|bfe|eventlog|ufw|firewalld|apparmor|auditd|fail2ban|clamav\w*)(?:\.service)?$")
-ORDER = re.compile(r"(?is)\b(?:(drop)\s+(?:(?!column\b|table\b)\w+\s+)*(?:\"?\w)|alter\s+(?:table|type)\b[^;]*?\b(drop)\b|(truncate)\s+(?:table\s+)?[\w\"`\[.]+|(delete)\s+(?:from|where)\s+[^;]*|(update)\s+(?:only\s+)?[\w\"`\[\].]+(?:\s+(?:as\s+)?\w+)?\s+set\s+[^;]*|(dropdatabase|flushall|flushdb|detach\s+delete|(?:deletemany|remove)\s*\(\s*(?:\{\s*\})?\s*\)|\.drop\())")
+ORDER = re.compile(r"(?is)\b(?:(drop)\s+(?:(?!column\b|table\b)\w+\s+)*(?:\"?\w)|alter\s+(?:table|type)\b[^;]*?\b(drop)\b|(truncate)\s+(?:table\s+)?[\w\"`\[.]+|(delete)\s+(?:from|where)\s+[^;]*|(update)\s+(?:only\s+)?[\w\"`\[\].]+(?:\s+(?:as\s+)?\w+)?\s+set\s+[^;]*|(dropdatabase|flushall|flushdb|detach\s+delete|(?:deletemany|remove)\s*\(\s*(?:\{\s*\})?\s*\))|(\.drop\())")
 # what else goes far in a database: who gets in, files of the server, its settings, other programs
 FAR = re.compile(r"(?is)(?:^|;|\bbegin\b|\bexecute\s+')\s*(?:grant|revoke|reassign|cluster|shutdown|kill|purge|reset\s+(?:master|slave)|rename|replace\s+into|merge\s+into|set\s+(?:global|password|persist)|(?:alter|create)\s+(?:system|user|role|login|server|database\s+\S+\s+set)|copy\b[^;]*\b(?:to|from)\s+(?!stdout|stdin)|vacuum\s+full|flush\s+\w+|load\s+data|source|system|attach|restore|backup)\b|(?:^|;)\s*copy\b[^;]*\b(?:to|from)\s+(?:program|')|\binto\s+(?:out|dump)file\b|\bxp_cmdshell\b|\b(?:pg_(?:terminate|cancel)_backend|pg_read_\w*file|pg_reload_conf|lo_(?:ex|im)port|dblink\w*|load_extension|writefile)\s*\("
                  r"|\.(?:shutdownserver|dropuser|dropindex\w*|renamecollection|bulkwrite|updatemany|replaceone|deleteone|findoneanddelete|admincommand)\s*\(|(?:^|;)\s*(?:\\(?:i|ir|o|w|g|copy)\b|\.(?:read|restore|import|backup|save|load|clone|excel|open)\b)")
@@ -326,6 +326,8 @@ class Judge:
             raise Unclear("the rest of it is not read by PowerShell")
         if shell == "powershell" and not called and self.expression(words, shell, before):
             return
+        if shell == "bash" and (low in ("source", ".") and words[1:] and words[1].text.startswith("/dev/") or low == "bind" and len(words) > 1 and words[1].text not in ("-p", "-P", "-l") or low == "enable" and "-f" in [w.text for w in words] or low == "hash" and "-p" in [w.text for w in words] or low == "fc" and "-l" not in [w.text for w in words]):
+            raise Unclear("what it runs comes from somewhere else, or is only set up for later")
         if shell == "bash" and low in ("case", "select", "function", "coproc") or shell == "powershell" and low in ("function", "filter", "class", "workflow", "configuration", "enum", "using"):
             raise Unclear("it makes a small program of its own")
         if shell == "bash" and low in ("for", "esac") or shell == "powershell" and low in "if elseif else while foreach for do try catch finally switch return throw param begin process end break continue until".split() and (one is None or one.inner or low in ("return", "break", "continue")):
@@ -335,17 +337,31 @@ class Judge:
             if at is None:
                 raise Unclear("it has a loop that I cannot follow")
             for x in re.findall(r"\(([^)]*)\)", " ".join(w.text for w in words[:at])):
+                body, var = joined(words[at + 1:]), next((w.text.lstrip("%") for w in words[1:at] if re.fullmatch(r"%%?[A-Za-z]", w.text)), "")
                 if re.search(r"['`]", x):
                     self.line(x.strip("'`"), shell)
+                    if FETCHES.search(x) and re.match(rf"\(?\s*@?(?:cmd\S*\s+/c\s+|call\s+)?%%?~?{var}", body):
+                        return self.add(NEVER, "runs code that comes straight from the internet, and nobody has seen it")
+                elif var:                               # for %i in (C:\*) do rd %i is rd C:\*
+                    root = next((b.text for a, b in zip(words, words[1:at]) if a.text.casefold() == "/r" and big(b.text)), "")
+                    for item in ([root.rstrip("\\/") + "\\*"] if root else re.split(r"[\s,;]+", x.strip())[:6]):
+                        if big(item):
+                            self.branches(re.sub(rf"%%?~?[a-z]*{var}\b", lambda m: item.strip('"'), body), shell)
             return self.branches(joined(words[at + 1:]), shell)
         if shell == "cmd" and low == "if":
             rest = [w for w in words[1:] if w.text.casefold() not in ("/i", "not")]
             skip = 2 if rest and (rest[0].text.casefold() in ("exist", "defined", "errorlevel", "cmdextversion") or rest[0].text.endswith("==")) else 3 if len(rest) > 1 and (rest[1].text == "==" or rest[1].text.casefold() in ("equ", "neq", "lss", "leq", "gtr", "geq")) else 1
             return self.branches(joined(rest[skip:]), shell)
+        if first in ("()", "{}") and any(FETCHES.search(x) for x in self.brackets) and (called or len(words) > 1):
+            return self.add(NEVER, "runs code that comes straight from the internet, and nobody has seen it")
+        if first == "()" and called:                    # & (what this gives) runs it
+            raise Unclear("which program it starts is only decided while it runs")
         if len(words) == 1 and first in ("()", "{}"):
             return
         if words[0].moving and any(FETCHES.search(x) for x in self.brackets):
             return self.add(NEVER, "runs code that comes straight from the internet, and nobody has seen it")
+        if words[0].moving and re.search(r"[\\/]", first) and self.fetched(first):
+            return self.add(NEVER, "runs a program that it has only just fetched from the internet, and nobody has looked at it")
         if words[0].moving or not first or re.search(r"[*?\[\]\0]", first) and first not in ("[", "[[", "?"):
             raise Unclear("which program it starts is only decided while it runs")
         if shell == "cmd" and (m := re.match(r"(?i)(cmd|rd|rmdir|del|erase|dir|copy|xcopy|move|ren|cd|chdir|md|mkdir|echo|type|start|format|call|set|cls|shutdown|taskkill|reg|attrib|powershell|if|for)([/\\.:,].*)$", first)) and not re.match(r"(?i)\w+\.(?:exe|com|cmd|bat)\b", first):
@@ -416,6 +432,8 @@ class Judge:
                 self.add(DANGEROUS, "starts another program from inside")
             if name in ("sort", "tree") and shell != "powershell" and any(re.match(r"-[a-zA-Z]*o|--output|/o$", w.text) for w in args):
                 self.add(DANGEROUS, "replaces all that is in a file")
+            if name in ("date", "time") and shell == "cmd" and args and args[0].text.casefold() != "/t" or name == "expand" and shell == "cmd":
+                self.add(DANGEROUS, "changes the clock of this PC, or writes over files")
             if name == "date" and shell == "bash" and re.search(r"(?:^|\s)(?:-\w*s|--set)", text) or name == "hostname" and args and not args[0].text.startswith(("-", "/")):
                 self.add(DANGEROUS, "changes the clock or the name of this PC")
             if name == "history" and re.search(r"(?:^|\s)-\w*[cdw]", text):
@@ -434,12 +452,18 @@ class Judge:
             if name in ("base64", "openssl", "sed", "convert") and any(secret(w) for w in args):
                 self.add(DANGEROUS, "reads a file where keys or passwords are kept")
             self.add(CHANGES, MAKES[name])
-            if name in ("nvm", "fnm", "volta", "rustup", "tmux", "screen", "corepack"):
+            if name in ("tsx", "ts-node") and any(CODE.match(w.text) for w in args):
+                self.add(DANGEROUS, "runs a small program that is written into the line, and I do not read those")
+            if name in ("expo", "flask", "zellij", "celery", "nvm", "fnm", "volta", "rustup", "tmux", "screen", "corepack"):
                 self.unknown(name, args)
             if name == "tar" and any(DISK.match(w.text) for w in args):
                 self.add(NEVER, "reads or writes right over a whole drive")
             return self.hands_on(args) if name not in ("code", "cursor", "nano", "emacs", "notepad", "subl", "claude", "codex", "gemini", "aider", "opencode") else None
         if m := re.fullmatch(r"([a-z]+)-([a-z][a-z0-9]+)", name) if shell == "powershell" else None:         # what a PowerShell command does is in its first word
+            if "-asplaintext" in [w.text.casefold() for w in args] or m[2] == "secret":
+                return self.add(DANGEROUS, "shows a password or a key on the screen")
+            if m[1] not in ("get", "find") and re.search(r"scheduledtask|repository$|smb|mapped", m[2]) or m[0].casefold() == "unblock-file":
+                return self.add(DANGEROUS, f"is {short(name)}, and by its name it changes what runs by itself or what this PC trusts")
             if m[1] in ("install", "update", "save") and m[2] in ("module", "script", "package"):
                 return self.add(CHANGES, "gets a package for PowerShell, which may run code of its own")
             if m[1] != "publish" and m[2] in ("history", "variable", "module", "host", "alias", "transcript", "job", "psdrive"):
@@ -451,9 +475,13 @@ class Judge:
             if m[1] in ("remove", "clear", "disable", "stop", "reset", "uninstall", "revoke", "dismount", "unregister", "suspend", "publish", "send", "block", "limit", "unprotect", "initialize", "repair", "restore", "undo"):
                 return self.add(DANGEROUS, f"is {short(name)}, which I do not know, and by its name it takes something away or sends something out")
         self.add(CHANGES, f"starts {short(name)}, which I do not know")
+        if name == "ansible" and len(args) > 1:
+            self.add(DANGEROUS, "runs something on other computers")
+        if name in ("flyway", "atlas") and any(w.text == "clean" for w in args):
+            self.add(DANGEROUS, "empties a whole database, for good")
         if ENDS & set(parts(name)) or re.search(r"remove$|delete$", name):
             self.add(DANGEROUS, f"is {short(name)}, and by its name it takes something away or sends something out")
-        if any(CODE.match(w.text) for w in args):
+        if any(CODE.match(w.text) and re.search(r"[\s(;=]", w.text + (args[n + 1].text if n + 1 < len(args) else "")) for n, w in enumerate(args)):
             self.add(DANGEROUS, f"runs a small {short(name)} program that is written into the line, and I do not read those")
         self.hands_on(args)
         self.sql(" ; ".join(w.text for w in args if " " in w.text))
@@ -472,6 +500,7 @@ class Judge:
 
     def unknown(self, name, args):
         hard = next((w.text for w in args if HARSH.match(w.text)), None) or next((x for x in [w.text for w in args if not w.text.startswith("-") and not re.search(r"[\s/\\]|\w\.\w", w.text)][:3] if ENDS & set(parts(x))), None)
+        hard = hard or next((w.text for w in args if w.text in ("-rm", "-rmr", "-rmdir")), None)
         if hard:
             self.add(DANGEROUS, f"tells {short(name)} to {short(hard).lstrip('-/')} something, and I cannot tell how far that goes")
 
@@ -511,10 +540,10 @@ class Judge:
         elif FETCHES.search(text):
             self.loaded = True
             self.add(CHANGES, "fetches something from the internet")
-        elif re.search(r"(?i)(?:\.|::)(?!startswith)\w*(?:delete|kill|remove|start|shell|invoke|write|create|move|copy|replace|load|exec|open|encrypt|set\w+)\w*\(", text) or "::" in text and not re.match(r"(?i)\[(?:system\.)?(?:math|datetime|guid|int|string|version|environment|timespan|console)\]::", first):
+        elif re.search(r"(?i)(?:\.|::)(?!startswith)\w*(?:delete|kill|remove|start|shell|invoke|write|create|move|copy|(?<=::)replace|load|exec|open|encrypt|set\w+)\w*\(", text) or "::" in text and not re.match(r"(?i)\[(?:system\.)?(?:math|datetime|guid|int|string|version|environment|timespan|console|io\.path)\]::|\[(?:system\.)?io\.(?:file|directory)\]::(?:read|exists|get)", first):
             whole = re.search(r"(?i)delete|move", text) and next((x for part in self.brackets for x in re.findall(r"'([^']*)'|\"([^\"]*)\"", part) if big("".join(x))), None)
             self.add(NEVER if whole else DANGEROUS, f"deletes {short(''.join(whole))}, {big(''.join(whole))}" if whole else "calls a part of Windows directly, and I cannot tell what that does")
-        elif x := re.search(r"(?i)(?<!\w)[)\w\]}\"']*\.(?!to\w*\(|get\w*\(|(?:trim|split|contains|starts|ends|index|lastindex|substring|pad|equals|add|where|foreach|count|compare|join|format|insert|matches?)\w*\()([a-z]\w*)\(", text):
+        elif x := re.search(r"(?i)(?<!\w)[)\w\]}\"']*\.(?!to\w*\(|get\w*\(|(?:trim|split|replace|read|exists|remove(?=\(\d)|contains|starts|ends|index|lastindex|substring|pad|equals|add|where|foreach|count|compare|join|format|insert|matches?)\w*\()([a-z]\w*)\(", text):
             self.add(DANGEROUS, f"tells something to {short(x[1])}, and I cannot tell what that does")
         else:
             self.add(FINE, "works something out")
@@ -752,8 +781,8 @@ class Judge:
         file = next((w for n, w in enumerate(args) if not w.text.startswith("-") and not (n and low[n - 1] in ("-W", "-X", "-r", "--require", "--rcfile", "--init-file", "-o", "-O"))), None)
         if any(x in ("--version", "-V", "--help", "-h", "-v") for x in low[:1]):
             return self.add(FINE, "tells about itself")
-        if name == "php" and any(re.match(r"-[BRE]", x) for x in low) or not kind and not name.startswith("py") and any(re.match(r"--?(?:eval|print)=|-e.", x) or name in ("perl", "ruby") and re.match(r"-[a-zA-Z0-9]*[eE]", x) for x in low):
-            return self.add(NEVER if FETCHES.search(" ".join(low)) and re.search(r"exec|eval|system", " ".join(low)) else DANGEROUS, f"runs a small {name} program that is written into the line, and I do not read those")
+        if name == "php" and any(re.match(r"-[BRE]|--execute", x) for x in low) or not kind and not name.startswith("py") and any(re.match(r"--?(?:eval|print)=|-e.", x) or name in ("perl", "ruby") and re.match(r"-[a-zA-Z0-9]*[eE]", x) for x in low):
+            return self.add(NEVER if FETCHES.search(poured) or HIDES.search(poured) or FETCHES.search(" ".join(low)) and re.search(r"exec|eval|system", " ".join(low)) else DANGEROUS, f"runs a small {name} program that is written into the line, and I do not read those")
         if any(re.match(r"--(?:import|require|loader)=(?:https?:|data:)", x) for x in low):
             return self.add(NEVER, "runs a program that comes straight from the internet, and nobody has looked at it")
         code = next((n for n, x in enumerate(low) if (re.fullmatch(r"-[a-zA-Z]*c", x) if kind or name.startswith("py") else x in ("-e", "-p", "-r", "-E", "--eval", "--print", "eval", "-pe"))), None)
@@ -908,10 +937,15 @@ class Judge:
         self.add(CHANGES, f"fetches the package {short(what)} if it is not here yet, and runs it")
         if any(re.match(r"(?i)https?:|git\+", w.text) for w in rest[:1]):
             self.add(NEVER, "runs code that comes straight from the internet, and nobody has seen it")
+        elif re.match(r"(?i)(?:github|gitlab|bitbucket|gist):|git@|[\w-]+/[\w.-]+(?:#\S+)?$", rest[0].text):
+            self.add(DANGEROUS, "runs code from an address instead of the usual place")
         elif any(re.match(r"(?i)(?:--\w+=)?(?:https?:|git\+)", w.text) for w in args[:len(args) - len(rest)]):
             self.add(DANGEROUS, "installs code from an address instead of the usual place")
         inner = what.rsplit("/", 1)[-1]
-        if inner.casefold() in MAKES or getattr(self, "do_" + SAME.get(inner, inner), None) or inner in DELETES:
+        if what.startswith("@"):                        # @angular/cli is not the program cli
+            self.unknown(inner, rest[1:])
+            self.hands_on(rest[1:])
+        elif inner.casefold() in MAKES or inner in DANGER or getattr(self, "do_" + SAME.get(inner, inner), None) or inner in DELETES:
             self.command([word(inner, rest[0].moving)] + rest[1:], shell)
         else:
             self.unknown(inner, rest[1:])
@@ -925,6 +959,8 @@ class Judge:
             raise Unclear("what it runs is only put together while it runs")
 
     def do_deno(self, name, args, shell, before, one):
+        if any(re.match(r"-A$|--allow-(?:all|run|write)\b", w.text) for w in args) or args and args[0].text in ("publish", "deploy") or len(args) > 1 and args[0].text == "task" and reaches(args[1].text):
+            self.add(DANGEROUS, "lets the program do anything on this PC, or sends it out")
         if any(w.text in ("eval", "-e", "--eval", "-p", "--print") for w in args[:2]):
             return self.add(DANGEROUS, f"runs a small {name} program that is written into the line, and I do not read those")
         if any(re.match(r"(?i)https?:", w.text) for w in args):
@@ -952,7 +988,7 @@ class Judge:
         all_ = " ".join(low)
         if not near:
             poured = before and any(re.search(r"^@-|=@-$|^-$", x) for x in low) or any(how in ("<", "<<<") for how, _ in (one.into if one else ()))
-            named_ = name in ("curl", "curlie") and re.search(r"(?:^| )(?:-[a-z]*(?:d|f)|--(?:data|json|form)\S*?)[ =]?(?:[^ @=<]*=?[@<])|(?:^| )(?:-[a-z]*t(?= |[^ ]*\.)|--upload-file)|(?:^| )-t\S", " ".join(w.text for w in args).replace("-F", "-f").replace("-T", "-t")) or name == "wget" and re.search(r"--(?:post|body)-file", all_) or re.search(r"(?:^| )-inf\w*", all_) or name in ("http", "https", "httpie", "xh") and any(re.search(r"^@|\w=?@[\w./~]", x) for x in low[1:]) and "://" not in all_
+            named_ = name in ("curl", "curlie") and re.search(r"(?:^| )(?:-[a-zA-Z]*[dF]|--(?:data|json|form)[\w-]*)[ =]?[^ @=<]*=?[@<]|(?:^| )(?:-[a-zA-Z]*T|--upload-file)", " ".join(w.text for w in args)) or name == "wget" and re.search(r"--(?:post|body)-file", all_) or re.search(r"(?:^| )-(?:inf|form\b)\w*|-transfert\w* upload", all_) or name in ("http", "https", "httpie", "xh") and any(re.search(r"^@|\w=?@[\w./~]", x) for x in low[1:]) and "://" not in all_
             if poured or named_ or self.brackets and not re.search(r"^\s*(?:(?:date|uname|pwd|hostname|git rev-parse)\b[^|;&]*|['\"]?[\w-]+['\"]?\s*=.*)$", " ; ".join(self.brackets)):
                 self.add(DANGEROUS, f"sends a file or what another command puts out to {short(server) or 'the internet'}")
         if any(re.fullmatch(r"-[a-z]*k|--config", x) for x in low) and name == "curl" and re.search(r"(?:^| )(?:-\w*K|--config)", " ".join(w.text for w in args)):
@@ -960,7 +996,7 @@ class Judge:
         if any(x.moving and re.match(r"(?i)-\w*b\w*$", low[n - 1]) and name in ("irm", "iwr", "invoke-restmethod", "invoke-webrequest") for n, x in enumerate(args) if n) and not near:
             self.add(DANGEROUS, "sends what only a variable knows over the internet")
         self.add(CHANGES, f"{'sends something to' if sends else 'fetches something from'} {short(server) or 'the internet'}")
-        if any(re.search(r"^(?:-\w*x|--?me\w*[:=])?delete$", x) for x in low):
+        if any(re.search(r"^(?:-\w*x|--?(?:me\w*|request)[:=])?delete$", x) for x in low):
             self.add(DANGEROUS, f"tells {short(server) or 'a server'} to delete something")
         if any(secret(w) for w in args):
             self.add(DANGEROUS, "sends a key, a password or a file that keeps them over the internet")
@@ -978,6 +1014,9 @@ class Judge:
             self.add(DANGEROUS, "starts another program on the way")
         if name == "robocopy" and {"/mir", "/purge", "/move", "/mov"} & set(low) or name == "rsync" and any(x.startswith("--del") or x == "--remove-source-files" for x in low) or name == "rclone" and low[:1] and low[0] in ("sync", "delete", "purge", "move", "deletefile", "cleanup"):
             self.add(DANGEROUS, "deletes files at the one end that are not at the other")
+            for w in args:
+                if (what := big(w.text, self.here)) and not (name == "robocopy" and w.text.startswith("/")):
+                    self.add(NEVER, f"deletes files in {short(w.text)}, {what}")
         plain = [w.text for n, w in enumerate(args) if not w.text.startswith("-") and not (n and re.fullmatch(r"-[iPFoJcle]|--(?:exclude|include|rsh|filter)", args[n - 1].text))]
         if name != "robocopy" and len(plain) > 1 and re.match(r"(?:[a-z+]+://|[\w.@\[\]-]{2,}:)(?!\\)", plain[-1]) or name == "sftp" and (before or any(how in ("<", "<<<") for how, _ in (one.into if one else ())) or any(w.text == "-b" for w in args)):
             self.add(DANGEROUS, "sends files to another computer, and takes the place of any that are there")
@@ -1021,6 +1060,10 @@ class Judge:
 
     def do_trick(self, name, args, shell, before, one):
         """Parts of Windows that are there for something else, and that malware uses to get in."""
+        if name == "forfiles":
+            root = next((b for a, b in zip(args, args[1:]) if a.text.casefold() == "/p"), None)
+            if root and (what := big(root.text)) and any(re.search(r"(?i)\b(?:del|erase|rd|rmdir)\b", w.text) for w in args):
+                return self.add(NEVER, f"deletes files in {short(root.text)}, {what}")
         text = " ".join(w.text for w in args)
         if name == "wmic" and re.search(r"(?i)\bcall\s+(?!create)", text):
             return self.add(DANGEROUS, "changes or removes a part of Windows or a program")
@@ -1154,12 +1197,14 @@ class Judge:
         all_ = " ".join(w.text for w in args)
         if low[:2] == ["auth", "token"] or low[:1] == ["auth"] and "--show-token" in all_ or low[:1] == ["auth"] and re.search(r"\s-t\b", all_):
             return self.add(DANGEROUS, "shows the key to your GitHub account on the screen")
-        if low[:1] == ["api"] and re.search(r"(?i)(?:-X|--method)[ =]?(?:DELETE|PUT|PATCH|POST)|\s-[fF]\s|--(?:raw-)?field|--input|mutation", all_):
+        if low[:1] == ["api"] and re.search(r"(?i)(?:-X|--method)[ =]?(?:DELETE|PUT|PATCH|POST)|\s-[fF]\S*[\s=]|--(?:raw-)?field|--input|mutation", all_):
             return self.add(DANGEROUS, "changes something on GitHub directly")
         if len(low) > 1 and low[1] in ("delete", "merge", "close", "archive", "transfer", "rename", "remove", "set", "edit", "lock", "cancel", "disable", "sync") or low[:2] in (["release", "create"], ["release", "upload"], ["workflow", "run"], ["gist", "create"]):
             return self.add(DANGEROUS, f"does a {low[0]} {low[1]} on GitHub, where others see it")
         if low[:1] in (["ssh-key"], ["gpg-key"]) and low[1:2] == ["add"] or low[:2] == ["repo", "create"] and "--public" in all_:
             return self.add(DANGEROUS, "changes who gets into your GitHub account, or shows this to the whole world")
+        if low[:1] == ["codespace"] and low[1:2] in (["ssh"], ["cp"]):
+            return self.add(DANGEROUS, "works on another computer, or copies files there")
         if low[:1] == ["alias"] or low[:2] == ["extension", "install"]:
             return self.add(DANGEROUS, "gives the GitHub program something new to run")
         self.add(CHANGES if len(low) > 1 and low[1] in ("create", "comment", "review", "checkout", "clone", "ready", "reopen", "rerun", "fork", "download", "login", "logout", "refresh", "switch", "add") else FINE, "works with GitHub")
@@ -1176,7 +1221,7 @@ class Judge:
             sub = inner[0].text.casefold() if inner else ""
             if sub == "down" and any(x in opts or any(y.startswith(x + "=") for y in opts) for x in ("-v", "--volumes", "--rmi")):
                 return self.add(DANGEROUS, "stops the containers and deletes their data, for good")
-            if sub == "config":
+            if sub == "config" and not opts & {"--services", "--images", "--volumes", "--profiles", "-q", "--quiet"}:
                 return self.add(DANGEROUS, "shows the whole set-up on the screen, with the keys in it")
             if sub in ("ps", "logs", "ls", "images", "top", "version", ""):
                 return self.add(FINE, "looks at the containers")
@@ -1280,8 +1325,10 @@ class Judge:
         if name == "gcloud" and plain[:1] == ["run"] and plain[1:2] != ["deploy"]:       # the name of a service there
             plain = plain[1:]
         if len(plain) > 1 and (plain[:2] in (["s3", "cp"], ["s3", "sync"], ["storage", "cp"], ["storage", "rsync"]) or name in ("gsutil", "s3cmd", "s5cmd", "mc", "azcopy") and plain[:1] and plain[0] in ("cp", "copy", "rsync", "sync", "put", "mirror")) and not re.search(r"--del|-d ", text):
-            return self.add(DANGEROUS if re.match(r"\w+://", plain[-1]) else CHANGES, "sends files to the cloud, and takes the place of any that are there" if re.match(r"\w+://", plain[-1]) else "copies files out of the cloud")
+            return self.add(DANGEROUS if re.match(r"\w+://", plain[-1]) or name == "mc" else CHANGES, "sends files to the cloud, and takes the place of any that are there" if re.match(r"\w+://", plain[-1]) else "copies files out of the cloud")
         first, words_ = plain[0] if plain else "", [set(parts(x)) for x in plain[:5]]
+        if name == "az" and plain[:2] == ["account", "set"] or name == "az" and plain[:3] == ["keyvault", "secret", "list"]:
+            return self.add(CHANGES, "works with your cloud account")
         secrets_ = {"credentials", "credential", "keys", "token", "tokens", "sas", "string", "secrets", "secret", "publishing", "password", "appsettings", "variables", "access", "presign", "signurl", "assume"}
         if len(plain) > 1 and any(x & secrets_ for x in words_[:5]) and not re.search(r"(?:^| )(?:list-secrets|describe-secret|list-access-keys|secrets list)(?: |$)", text) or name == "heroku" and first.split(":")[0] == "config" or first in ("auth:token", "env:list", "env:get", "functions:config:get") or name == "azd" and "get-values" in plain or name == "netlify" and "--live" in text or name in ("firebase",) and first == "login:ci" or name == "railway" and first == "variables":
             return self.add(DANGEROUS, "shows or changes a key or a password of your cloud account")
@@ -1289,10 +1336,10 @@ class Judge:
             if name in ("vercel", "now") and args and not any(x in text.split() for x in ("--help", "--version", "-v", "-h")):
                 return self.add(DANGEROUS, "puts this project on the internet")
             return self.add(CHANGES, "works with your cloud account")
-        if first in ("dev", "login", "logout", "init", "link", "build", "local", "offline", "help", "configure", "sso", "open", "serve", "whoami", "gen", "emulators:start", "docs", "completion", "ssh-config", "watch", "listen") or name == "supabase" and first in ("start", "stop") and "backup" not in text and "linked" not in text:
+        if first in ("dev", "login", "logout", "init", "link", "build", "local", "offline", "help", "configure", "sso", "open", "serve", "whoami", "gen", "emulators:start", "docs", "completion", "ssh-config", "watch", "listen", "types", "use", "emulators:exec", "members", "sub") or name == "supabase" and first in ("start", "stop") and "backup" not in text and "linked" not in text:
             return self.add(CHANGES, "works with your cloud account")
         words_ = [{"apps"} if n and x == {"apps", ""} else x for n, x in enumerate(words_)]
-        looks = {"list", "ls", "show", "describe", "get", "status", "logs", "log", "tail", "info", "inspect", "view", "head", "scan", "query", "read", "cat", "stat", "du", "wait", "version", "browse", "search", "validate", "filter", "lookup", "estimate", "simulate", "test", "check", "history", "releases", "apps", "ps", "account", "whoami", "auth", "migrations", "select", "print", "docs", "configurations", "wizard"}
+        looks = {"list", "ls", "show", "describe", "get", "status", "logs", "log", "tail", "info", "inspect", "view", "head", "scan", "query", "read", "cat", "stat", "du", "wait", "version", "browse", "search", "validate", "filter", "lookup", "estimate", "simulate", "test", "check", "history", "releases", "apps", "ps", "account", "whoami", "auth", "migrations", "select", "print", "docs", "configurations", "addons", "diff", "new", "serve", "dev", "wizard"}
         acts = [n for n, x in enumerate(words_) if x & looks and (len(parts(plain[n])) < 2 or parts(plain[n])[-1] in looks or parts(plain[n])[0] in looks - {"apps", "ps", "releases", "account", "auth", "version", "log", "logs"})]
         if acts and not any(x & CLOUD_ACTS for x in words_[:acts[-1]]) and (not words_[acts[0]] & CLOUD_ACTS or parts(plain[acts[0]])[0] in looks) and not (acts[-1] < len(words_) - 1 and any(x & CLOUD_ACTS for x in words_[acts[-1] + 1:acts[-1] + 2]) and parts(plain[acts[-1]])[0] not in ("list", "get", "describe", "show")):
             return self.add(CHANGES, "works with your cloud account")
@@ -1313,19 +1360,31 @@ class Judge:
             return self.add(DANGEROUS, "publishes this package for the whole world, and a version number cannot be used twice" if sub != "unpublish" else "takes a package away from everybody who uses it")
         if sub in ("exec", "x", "dlx", "create", "init") and second:
             return self.do_npx(name, args[low.index(sub) + 1:], shell, before, one)
+        if (sub == "config" and second in ("set", "delete", "edit") or sub == "set") and not re.match(r"(?:save|init|fund|audit|loglevel|progress|engine-strict|legacy-peer|color|update-notifier|node-linker|nodelinker)", (plain + [""] * 3)[2 if sub == "config" else 1]):
+            return self.add(DANGEROUS, "changes from where packages come, or which program runs their scripts")
+        if sub == "explore" and len(plain) > 2:
+            return self.command([w for w in args[low.index(second) + 1:] if w.text != "--"], shell, before)
+        if sub in ("team", "org", "hook", "profile") or sub == "pm" and second == "trust":
+            return self.add(DANGEROUS, "changes who gets at your packages, or what they may run")
         if sub in ("token",) or sub == "config" and re.search(r"token|auth|password", " ".join(low)):
             return self.add(DANGEROUS, "shows or changes the key to your account")
         if sub in ("run", "run-script", "rum", "start", "test", "t", "stop", "restart") or name in ("pnpm", "yarn", "bun") and sub not in ("add", "install", "i", "remove", "rm", "up", "update", "upgrade", "why", "outdated", "list", "ls", "audit", "link", "cache", "config", "store", ""):
             script = second if sub in ("run", "run-script", "rum") else sub
+            script = next((w.text for w in args if w.text.casefold() == script), script)
             self.add(CHANGES, f"runs {short(script) or 'a script'} from this project's package file")
             if reaches(script or ""):
                 self.add(DANGEROUS, f"is called {short(script)}, so it can reach further than this PC, or delete something")
-            return
+            behind = args[next((n + 1 for n, w in enumerate(args) if w.text == script), len(args)):]
+            if script in ("node", "tsx", "ts-node", "npm"):
+                return self.command([word(script)] + behind, shell, before)
+            if script in ("workspace", "workspaces") and any(reaches(w.text) for w in behind[-2:]):
+                self.add(DANGEROUS, "runs a script that can reach further than this PC, or delete something")
+            return self.unknown(script or name, behind)
         if sub in ("ls", "list", "outdated", "view", "info", "show", "why", "explain", "root", "prefix", "whoami", "help", "doctor", "search", "fund") or not sub:
             return self.add(FINE, "looks at the packages")
         said = dict(install="gets packages, which may run code of their own while they are installed", ci="deletes the installed packages and gets them anew", uninstall="takes packages out", remove="takes packages out", login="signs in", version="gives this project a new version number")
         self.add(CHANGES, said.get({"i": "install", "add": "install", "rm": "remove", "un": "uninstall"}.get(sub, sub), "works with JavaScript packages"))
-        if any(re.match(r"(?i)(?:https?|git\+?\w*):", w.text) for w in args):
+        if any(re.match(r"(?i)(?:https?|git\+?\w*|github|gitlab|bitbucket|gist):|git@|[\w-]+/[\w.-]+(?:#\S+)?$", w.text) for w in args):
             self.add(DANGEROUS, "installs code from an address instead of the usual place")
 
     def do_pip(self, name, args, shell, before, one):
@@ -1336,7 +1395,9 @@ class Judge:
         sub = (plain + [""])[0]
         if sub == "publish" or sub == "upload":
             return self.add(DANGEROUS, "publishes this package for the whole world, and that cannot be taken back")
-        if sub in ("run", "tool") and name != "pip" and len(plain) > 1:
+        if sub == "run" and any(re.match(r"(?i)(?:https?|ftp):", w.text) for w in args):
+            return self.add(NEVER, "runs a program that comes straight from the internet, and nobody has looked at it")
+        if sub in ("run", "tool") and name != "pip" and len(plain) > 1 and plain[1] not in ("uninstall", "install", "list", "upgrade"):
             self.add(CHANGES, "runs something with this project's Python")
             rest = self.after(args[low.index(sub) + 1:], ("-n", "--name", "--with", "--python", "--env-file", "--from"))
             return self.command(rest[1:] if sub == "tool" and rest and rest[0].text == "run" else rest, shell, before, one)
@@ -1347,17 +1408,33 @@ class Judge:
         self.add(CHANGES, "gets packages, which may run code of their own while they are installed" if sub in ("install", "add", "sync", "update", "upgrade", "create") else "takes packages out" if sub in ("uninstall", "remove") else "works with packages")
         if sub in ("remove", "env") and "--all" in low:
             self.add(DANGEROUS, "deletes a whole set of packages")
-        if any(re.match(r"(?i)(?:https?|git\+\w*|ftp):", w.text) or w.text.casefold() in ("--trusted-host", "--index-url", "-i", "--extra-index-url") for w in args):
+        if sub == "config" and not any("virtualenvs" in x for x in plain) and len(plain) > 1 and plain[1] not in ("list", "get", "debug", "--list") and len(plain) > 2 or "uninstall-all" in low or "--all" in low and "uninstall" in low or sub in ("remove", "uninstall") and "--all" in low:
+            self.add(DANGEROUS, "changes from where packages come, or takes all of them out")
+        if any(re.search(r"(?i)^(?:https?|git\+\w*|ftp):|^(?:\\\\|//)\w|(?:@|^-i|=) ?(?:https?:|git\+)|^--(?:trusted-host|index-url|extra-index-url|index|default-index|find-links)(?:=|$)|^-[if]$", w.text) for w in args):
             self.add(DANGEROUS, "installs code from an address instead of the usual place")
 
     def do_builds(self, name, args, shell, before, one):
         plain = [w.text for w in args if not w.text.startswith("-")]
         self.add(CHANGES, MAKES[name])
+        inner = next((args[n + 1:] for n, w in enumerate(args) if w.text in ("exec", "-E") and name in ("bundle", "composer", "cmake", "mix", "lerna", "just")), None)
+        if inner:
+            low = inner[0].text
+            return self.do_delete("rm", inner[1:], shell, before, one, "dir" in low) if low.startswith(("remove", "rm")) and name == "cmake" else self.command([w for w in inner if w.text != "--"][low in ("env", "time") and name == "cmake":], "bash", before)
+        if any(re.match(r"-Dexec\.|--config$|--config=.*wrapper|-I$|-P$|-w$", w.text) for w in args) and (name in ("mvn", "mvnw", "gradle", "gradlew") and any(w.text[:2] in ("-D", "-I") and w.text != "-DskipTests" for w in args) or name == "cargo" and "wrapper" in " ".join(w.text for w in args) or name == "cmake" and "-P" in [w.text for w in args] or name == "go" and plain[:1] == ["env"]):
+            self.add(DANGEROUS, "starts another program, or changes what is started from now on")
+        if name in ("rails", "mix", "swift") and (plain[:1] in (["runner"], ["r"]) or any(w.text == "-e" for w in args)):
+            self.add(DANGEROUS, "runs a small program that is written into the line, and I do not read those")
+        if name == "rails" and plain[:1] and plain[0].startswith("credentials") or "user-secrets" in plain[:1]:
+            self.add(DANGEROUS, "shows or changes keys and passwords of this project")
+        if any(re.match(r"(?i)(?:--\w+=)?(?:https?:|git\+)", w.text) for w in args) or plain[:1] == ["owner"]:
+            self.add(DANGEROUS, "gets code from an address instead of the usual place, or changes who may publish")
+        if any("flyway" in x and "clean" in x.casefold() for x in plain) or name == "dotnet" and plain[:3] == ["ef", "database", "update"] and plain[3:4] == ["0"]:
+            self.add(DANGEROUS, "empties a whole database, for good")
         if name in ("cargo", "gem", "dotnet", "mvn", "mvnw", "gradle", "gradlew", "composer", "mix", "swift") and re.search(r"(?i)\b(?:publish|push|yank|deploy|release)\b", " ".join(plain[:2])) and "--dry-run" not in [w.text for w in args]:
             return self.add(DANGEROUS, "publishes this package for the whole world, and that is hard to take back") if name != "dotnet" or "nuget" in plain else None
         if name == "make" and any(re.match(r"--ev|SHELL=|\.SHELL", w.text) for w in args) or any(w.text in ("/dev/stdin", "-f-") for w in args):
             self.add(DANGEROUS, "runs commands that are written into the line")
-        hit = next((x for x in plain if " " not in x and reaches(x) or HARSH.match(x) and x != "remove"), None)
+        hit = next((x for x in plain if " " not in x and reaches(x) or HARSH.match(x) and x not in ("remove", "format")), None) if plain[:1] != ["test"] else None
         if hit and "-n" not in [w.text for w in args]:
             self.add(DANGEROUS, f"runs {short(hit)}, so it can reach further than this PC, or delete something")
 
@@ -1390,7 +1467,7 @@ class Judge:
             return self.add(NEVER, "changes who may open the whole system, and that breaks it")
         if name in ("icacls", "cacls") and not any(x.startswith("/") and x != "/?" and not re.search(r"/.*/", x) for x in low):
             return self.add(FINE, "shows who may open a file")
-        if name == "chmod" and not rec and not re.search(r"(?:^|\s)(?:0?[0-7]?[0-7][2367][0-7]|0?[0-7]?[0-7]{2}[2367]|[ao]\S*\+\S*w\S*|\+\S*[ws]\S*|u\+s|[4267][0-7]{3})(?:\s|$)", " ".join(low)):
+        if name == "chmod" and not rec and not re.search(r"(?:^|\s)(?:0?[0-7]?[0-7][2367][0-7]|0?[0-7]?[0-7]{2}[2367]|[ugoa]*[ao][ugoa]*[+=]\S*w\S*|\+\S*[ws]\S*|[ugoa,]*\+s|(?:\S*,)?[ao]+[+=]\S*w\S*|[4267][0-7]{3})(?:\s|$)", " ".join(low)):
             return self.add(CHANGES, "changes who may open or run a file")
         self.add(DANGEROUS, "changes who may open files" + (", in every folder below as well" if rec else "") + ", and that is hard to put back")
 
@@ -1411,7 +1488,7 @@ class Judge:
         text = " ".join(w.text for w in args)
         if re.search(GUARDED, text):
             return self.add(NEVER, "takes away a protection of Windows")
-        if re.search(r"(?i)\bhk(?:lm|cu|cr|u|ey_\w+):?[\\/]|registry::", text) or name.startswith("remove"):
+        if re.search(r"(?i)\bhk(?:lm|cu|cr|u|ey_\w+):?[\\/]|registry::", text) or name.startswith("remove") or self.here.startswith("hk"):
             return self.add(DANGEROUS, "changes Windows' registry, and a wrong value there can keep programs or Windows from starting")
         self.add(CHANGES, "changes something about a file")
 
@@ -1428,6 +1505,8 @@ class Judge:
             return self.add(FINE, "looks at a program")
         if low[-1:] == ["-1"] and len(low) > 1 or any(re.match(r"(?:csrss|wininit|winlogon|lsass|smss|services|msmpeng)(?:\.exe)?$", x) for x in low):
             return self.add(NEVER, "ends programs that the PC cannot do without")
+        if name == "fuser" and not any(re.match(r"-\w*k", x) for x in low):
+            return self.add(FINE, "looks at which programs use a file")
         plain = [w.text for w in args if not w.text.startswith(("-", "/"))]
         self.add(DANGEROUS, f"ends {short(plain[0]) if plain and not plain[0].isdigit() else 'a program'} at once, and what is not saved in it is lost")
 
@@ -1436,12 +1515,15 @@ class Judge:
         low = [w.text.casefold() for w in args]
         if name == "sc" and shell == "powershell" and not (low and low[0] in ("query", "stop", "start", "config", "delete", "create", "queryex", "qc")):
             return self.do_writes("set-content", args, shell, before, one)
+        if "-" in name or name in ("spsv", "sasv"):
+            low += [w.text.casefold() for x in before for w in x.words[1:]]
+            return self.add(NEVER if any(GUARD.match(x) for x in low) and not name.startswith(("sta", "sas")) else DANGEROUS, "stops, starts or changes a service, and other programs may depend on it")
         ends = name in ("stop-service", "spsv", "remove-service", "set-service", "disable-service") or any(x in ("stop", "delete", "config", "disable", "mask", "kill") for x in low[:3])
         if ends and any(GUARD.match(x) for x in low):
             return self.add(NEVER, "switches off a protection of this PC")
         if name in ("net", "net1") and low[:1] and low[0] in ("user", "localgroup", "group", "accounts", "share"):
             return self.add(DANGEROUS if len(low) > (2 if low[0] in ("user", "localgroup") else 1) else FINE, "changes who can get into this PC" if len(low) > 1 else "shows who can get into this PC")
-        if low[:1] and low[0] in ("query", "queryex", "status", "qc", "list-units", "is-active", "list-unit-files", "show", "cat", "view", "time", "is-enabled", "list") or len(low) > 1 and low[1] == "status" or not low:
+        if low[:1] and low[0] in ("query", "queryex", "status", "qc", "list-units", "list-timers", "is-active", "list-unit-files", "show", "cat", "view", "time", "is-enabled", "list") or len(low) > 1 and low[1] == "status" or not low:
             return self.add(FINE, "looks at the services")
         self.add(DANGEROUS, "stops, starts or changes a service, and other programs may depend on it")
 
@@ -1449,7 +1531,7 @@ class Judge:
         text = " ".join(w.text.casefold() for w in args)
         if name == "netsh" and "key=clear" in text:
             return self.add(DANGEROUS, "shows the password of your Wi-Fi on the screen")
-        if re.search(r"\bstate off|\bdisable|\breset\b|-enabled:? *(?:\$?false|0)|^-f\b|--flush|\bflush|\bopmode disable|--set-default-zone=trusted", text) or name == "setenforce" and "0" in text or name == "set-mppreference" and re.search(r"-disable|-exclusion|-ma\w+ (?:0|disabled)|-submit|-puaprotection (?:0|disabled)", text) or name in ("add-mppreference", "remove-mppreference"):
+        if re.search(r"\bstate off|\bdisable|\breset\b|-enabled:? *(?:\$?false|0)|^-f\b|--flush|\bflush|\bopmode disable|--set-default-zone=trusted", text) or name == "setenforce" and "0" in text or name == "set-mppreference" and re.search(r"-disable|-exclusion|-ma\w+ (?:0|disabled)|-submit|-puaprotection (?:0|disabled)", text) or name in ("add-mppreference", "remove-mppreference") or name == "disable-netfirewallrule" and "-all" in text:
             return self.add(NEVER, "switches off a protection of this PC")
         looks = re.search(r"\bshow\b|\bstatus\b|^-l|-s$", text) or name.startswith("get-")
         self.add(FINE if looks else DANGEROUS, "looks at the network protection" if looks else "changes the network or its protection")
@@ -1480,7 +1562,7 @@ class Judge:
         self.add(CHANGES if low == ["-e"] else DANGEROUS, "changes what this PC runs by itself, also later")
 
     def do_deep(self, name, args, shell, before, one):
-        if not args or args[0].text.casefold() in ("/?", "fsinfo", "/query", "/enum-drivers"):
+        if not args or args[0].text.casefold() in ("/?", "fsinfo", "/query", "/enum-drivers", "/list", "/l", "/getactivescheme", "/batteryreport", "/a", "/requests", "/lastwake"):
             return self.add(FINE, "looks at how Windows or a drive is set up")
         self.add(DANGEROUS, "changes something deep in the system or on a drive, and that can be hard to put back")
 
@@ -1523,7 +1605,7 @@ class Judge:
         text = " ".join(w.text for w in args)
         writes = name in ("sed", "patch") and any(re.match(r"-[a-z]*i|--in-place", w.text) for w in args)
         self.add(CHANGES, "changes files right where they are" if writes or name == "patch" else "goes through a text")
-        if name != "sed" and re.search(r"system\s*\(|\|\s*getline|print\s*>|\|\s*\"", text) or name == "sed" and re.search(r"(?:^|[;/\d]|\s\$)[ewW](?:\s|$)|/[gI\d]*[ew](?:\s|$)", text):
+        if name != "sed" and re.search(r"system\s*\(|\|\s*getline|print[^|;}]*\s>+\s*[\"/]|\|\s*\"|inplace", text) or name == "sed" and re.search(r"(?:^|[;/\d]|\s\$)[ewW](?:\s|$)|/[gI\d]*[ew](?:\s|$)", text):
             self.add(DANGEROUS, "can start other programs or write over files from inside the text")
         if any(secret(w) for w in args):
             self.add(DANGEROUS, "shows or changes a file that keeps keys or passwords")
@@ -1560,6 +1642,10 @@ class Judge:
 
     # ---- databases ----------------------------------------------------------------------
     def do_sql(self, name, args, shell, before, one):
+        if name == "influx":
+            self.unknown(name, args)
+        if name == "bq" and any(w.text in ("rm", "load", "cp", "mk", "update", "extract", "insert", "cancel") for w in args[:4]):
+            self.add(DANGEROUS, "changes, copies or deletes tables in the cloud")
         if any(re.fullmatch(r"-init", w.text) for w in args):
             self.add(DANGEROUS, "first does what a file tells it to")
         texts = [re.sub(r"^--\w+=|^-[a-zA-Z](?=[a-zA-Z]+ )", "", w.text) for w in args if w.quoted or w.moving or " " in w.text] + [w.text for x in before for w in x.words[1:]] + [w.text for how, w in (one.into if one else ()) if how == "<<<"]
@@ -1608,6 +1694,8 @@ class Judge:
         """open x, explorer x, Invoke-Item x: starts it when it is a program."""
         self.add(CHANGES, "opens it")
         for w in args:
+            if re.match(r"[\\/]{2}[^\\/].*\.(?:exe|bat|cmd|ps1|msi|lnk|vbs|js|hta|scr|com)$", w.text.casefold()):
+                self.add(DANGEROUS, "runs a program from another computer")
             if self.fetched(w.text):
                 self.file(w)
 
@@ -1615,9 +1703,9 @@ class Judge:
         low = [w.text.casefold() for w in args]
         looks = low[:1] and low[0] in ("list", "search", "show", "info", "ls", "outdated", "--version", "status", "doctor", "find", "policy")
         self.add(FINE if looks else CHANGES, "looks at the installed programs" if looks else MAKES[name])
-        if any(x in ("remove", "uninstall", "purge", "autoremove", "-r", "-rns", "-rs", "-e", "-p", "--purge", "--erase", "erase", "import") for x in low):
-            self.add(DANGEROUS, "removes programs from this PC")
-        if any(re.match(r"https?:", x) for x in low):
+        if any(x in ("remove", "uninstall", "purge", "autoremove", "rm", "del", "cleanup", "untap", "revert", "undo", "rollback", "reset", "--remove", "--overwrite", "--manifest", "-i", "--install", "add-repo", "--add-repo", "remote-add", "-r", "-rns", "-rs", "-e", "-p", "--purge", "--erase", "erase", "import") and not (x in ("-i", "-e", "-p") and name not in ("dpkg", "rpm")) for x in low) or any(re.match(r"-(?:R\w*|Sc+)$", w.text) for w in args) and name in ("pacman", "yay", "paru") or low[:1] and low[0] in ("source", "sources", "settings"):
+            self.add(DANGEROUS, "removes programs from this PC, or changes from where they come")
+        if any(re.search(r"^https?:|=https?:", x) for x in low):
             self.add(DANGEROUS, "installs a program from an address instead of the usual place")
 
     def do_secrets(self, name, args, shell, before, one):
@@ -1632,10 +1720,13 @@ class Judge:
         self.add(DANGEROUS if hit else CHANGES, "shows or deletes a secret key" if hit else "works with keys")
 
     def do_ipconfig(self, name, args, shell, before, one):
-        self.add(CHANGES if any(w.text.casefold() in ("/release", "/renew", "/flushdns", "add", "del", "set", "flush") for w in args) else FINE, "looks at the network or sets it up")
+        text = " ".join(w.text.casefold() for w in args)
+        if re.search(r"(?:^| )(?:/release|del|delete|flush|down|off|-d|/f|-f|change|add|replace|set\S*|dns|domain|connect|modify|wlan0)(?: |$)", text) and not (name == "resolvectl" and len(args) < 2):
+            return self.add(DANGEROUS, "changes the network or the clock, so this PC can lose its connection")
+        self.add(CHANGES if re.search(r"/renew|/flushdns|\bup\b", text) else FINE, "looks at the network or sets it up")
 
 
-CLOUD_TAKES = ("--profile", "--region", "--project", "-p", "-a", "--app", "--output", "-o", "--query", "-g", "--resource-group", "-n", "--name", "--subscription", "--account", "--format", "--filters", "--filter", "--zone", "--endpoint-url", "--token", "-t", "--config", "-c", "--function-name", "--table-name", "--stack-name", "--bucket", "--key", "--secret-id", "--command", "--key-file", "--scope", "-e", "--env")
+CLOUD_TAKES = ("--profile", "--region", "--project", "-p", "-a", "--app", "--output", "-o", "--query", "-g", "--resource-group", "-n", "--name", "--subscription", "--account", "--format", "--filters", "--filter", "--zone", "--endpoint-url", "--token", "-t", "--config", "-c", "--function-name", "--table-name", "--stack-name", "--bucket", "--key", "--secret-id", "--command", "--key-file", "--acl", "--storage-class", "--content-type", "--scope", "-e", "--env")
 CLOUD_ACTS = set("import export remote activate close delete terminate rm rb destroy remove purge create update put deploy modify stop start reboot restart attach detach revoke authorize set unset add import reset run up down invoke publish scale promote rollback disable enable sync mv cancel release send execute exec push reset restore".split())
 GUARDED = r"(?i)windows defender|disableantispyware|disablerealtimemonitoring|enablelua|enablefirewall|disabletaskmgr|smartscreen|enablesmartscreen|consentpromptbehavioradmin|limitblankpassworduse|runasppl|disableantivirus"
 NAMED_DISK = re.compile(r"mkfs(?:\..+)?|fdisk|sfdisk|cfdisk|gdisk|parted|wipefs|diskpart|format-volume|clear-disk|initialize-disk|remove-partition|remove-volume|set-disk|resize-partition|mke2fs|mkswap|blkdiscard|hdparm|diskutil|reset-physicaldisk|remove-physicaldisk|format")
@@ -1652,6 +1743,11 @@ DANGER = table("""
     remove-netfirewallrule: changes the protection of the network
     expect: runs a small program that is written into the line or a file, and I do not read those
     add-type: puts a small program into this terminal, and I do not read those
+    rwmi: takes away a part of Windows or ends a program
+    gh-pages surge release-it npkill kill-port: puts something on the internet, or takes something away here
+    mail mailx sendmail mutt swaks msmtp: sends a mail
+    ansible-playbook pdsh: runs something on other computers
+    skopeo crane virsh vboxmanage vmrun: copies, publishes, ends or deletes images and machines
     tskill: ends a program at once, and what is not saved in it is lost
     clear-eventlog wevtutil: works on Windows' own records of what happened
     checkpoint-computer restore-computer systemreset: takes the whole PC back or forward
@@ -1665,12 +1761,12 @@ SAME = {alias: name for name, all_ in dict(
     trick="mshta regsvr32 rundll32 certutil wmic cscript wscript installutil forfiles", docker="podman nerdctl docker-compose podman-compose", kubectl="k oc microk8s k3s", terraform="tofu terragrunt pulumi cdk", helm="helmfile",
     cloud="aws gcloud az doctl gsutil azd heroku vercel netlify fly flyctl firebase wrangler railway supabase serverless eb argocd flux nomad consul etcdctl nats rabbitmqctl rabbitmqadmin packer skaffold tilt kamal sam azcopy s3cmd s5cmd mc b2 linode-cli hcloud vultr-cli scw oci ibmcloud aliyun openstack nova render neonctl neon pscale turso amplify sst eas dokku shopify stripe twilio modal convex databricks eksctl copilot ntl now", npm="pnpm yarn bun", pip="pip3 uv poetry pipenv conda mamba pdm rye hatch pipx",
     builds="cargo go gradle gradlew mvn mvnw dotnet make cmake ninja just task rake bundle gem mix composer ant swift rails nx turbo lerna prisma alembic manage.py artisan", publish="twine vsce ovsx flit changeset semantic-release np goreleaser",
-    reg="regedit reg", property="set-itemproperty new-itemproperty remove-itemproperty sp rp clear-itemproperty rename-itemproperty", shutdown="restart-computer stop-computer reboot halt poweroff logoff init telinit", kill="taskkill stop-process spps pkill killall skill xkill",
+    reg="regedit reg", property="set-itemproperty new-itemproperty remove-itemproperty sp rp clp rnp clear-itemproperty rename-itemproperty", shutdown="restart-computer stop-computer reboot halt poweroff logoff init telinit", kill="taskkill stop-process spps pkill killall skill xkill fuser",
     service="sc net net1 systemctl service launchctl stop-service start-service restart-service set-service remove-service new-service spsv sasv", boot="bcdedit vssadmin wbadmin manage-bde reagentc bootrec disable-computerrestore disable-bitlocker suspend-bitlocker",
     firewall="netsh ufw iptables ip6tables nft firewall-cmd setenforce set-mppreference add-mppreference remove-mppreference set-netfirewallprofile new-netfirewallrule disable-netfirewallrule set-netfirewallrule", policy="set-executionpolicy", meaning="alias unalias set-alias sal new-alias nal doskey",
-    tasks="schtasks crontab at batch register-scheduledtask unregister-scheduledtask", people="useradd userdel usermod adduser deluser passwd chpasswd new-localuser remove-localuser add-localgroupmember", writes="export-csv epcsv export-clixml out-file set-content clear-content clc tee tee-object truncate add-content ac",
-    edits="sed awk gawk mawk patch", each="foreach-object foreach %", new_object="new-object", remote="invoke-command icm start-job sajb invoke-wmimethod invoke-cimmethod enter-pssession psexec winrs", inside="flock chroot", fd="fdfind", new_item="ni", deep="auditpol bootsect sysctl modprobe insmod rmmod fsutil mountvol fltmc verifier pnputil dism swapoff mount umount chattr assoc ftype", source="source . import-module ipmo", drop="drop delete update alter",
-    redis_cli="redis-cli valkey-cli keydb-cli mongosh mongo", secrets="op pass security secret-tool vault bw lpass", opens="open explorer xdg-open ii invoke-item", package_manager="apt apt-get dnf yum pacman brew winget choco scoop snap flatpak apk zypper dpkg rpm", ipconfig="ip route", gpg="gpg gpg2").items()
+    tasks="schtasks crontab at batch register-scheduledtask unregister-scheduledtask", people="groupadd groupdel groupmod gpasswd chsh chfn useradd userdel usermod adduser deluser passwd chpasswd new-localuser remove-localuser add-localgroupmember", writes="export-csv epcsv export-clixml out-file set-content clear-content clc cli clear-item tee tee-object truncate add-content ac",
+    edits="sed awk gawk mawk patch", each="foreach-object foreach %", new_object="new-object", remote="invoke-command icm start-job sajb invoke-wmimethod invoke-cimmethod enter-pssession psexec winrs", inside="flock chroot", fd="fdfind", new_item="ni", deep="powercfg label compact defrag recover setcap auditpol bootsect sysctl modprobe insmod rmmod fsutil mountvol fltmc verifier pnputil dism swapoff mount umount chattr assoc ftype", source="source . import-module ipmo", drop="drop delete update alter",
+    redis_cli="redis-cli valkey-cli keydb-cli mongosh mongo", secrets="op pass security secret-tool vault bw lpass", opens="open explorer xdg-open ii invoke-item", package_manager="apt apt-get dnf yum pacman yay paru emerge port nix-env brew winget choco scoop snap flatpak apk zypper dpkg rpm", ipconfig="ip route arp ifconfig nmcli hostnamectl timedatectl resolvectl w32tm tzutil", gpg="gpg gpg2").items()
     for alias in all_.split()}
 LOOKS[":"] = LOOKS["echo"]
 MAKES |= {k: "does what it is told to" for k in SAME if k not in MAKES}
