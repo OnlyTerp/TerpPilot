@@ -101,6 +101,8 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - "What came in" shows all of it, without what is settled by now. The Usage page counts no night with the lid closed as a call.
 - Dictation: ".NET", "C++" and "vitamin A" stay as you said them, and a word of your own beside a small one no longer swallows it.
 - Undo, or an agent, that moved a file which was open in another program left a second copy of it.
+- A slider with two handles, such as "price from ... to ...": a handle that is held up by the other one is no longer pulled the wrong way for a moment.
+- "Envoyer Ctrl+Alt+Suppr" in a French menu is a name of its own, not "Envoyer" with a shortcut behind it.
 - Without Cua Driver, the part that clicks and types, TerpPilot did not start at all. Now it talks, and says what is missing when a window is needed.
 - The guides were checked against the program sentence by sentence, above all what leaves your PC and what needs your yes. A page plays four recorded test runs again, one of them a mistake: [docs/demo](docs/demo/index.html).
 
