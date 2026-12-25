@@ -258,6 +258,7 @@ class Session:
     lined = -99.0                       # when he last said something about it
     timers, rang, silenced = None, 0.0, (-99.0, 0)      # when something rang last; when he answered it, and with how much more time
     weighed = "", 0.0, False                    # what was heard last beside the video he follows, when, and was it the video
+    besides = ""
     off, over, put_off = (0.0, ""), 0.0, []     # when he last ended something, and what that was; which of the voice service's words are done with because of it; those it has not written down yet
     counted, warned, planned = 0.0, None, -1e9      # since when this call counts against his limit; for which of those the bar said that the end is near; when the plan was looked up
     data, away, worker = "", False, None      # his folder; is a request waiting for the internet; the thread that does what is asked for
@@ -479,7 +480,8 @@ class Session:
             deck.seek(window, step.get("by"), step.get("to"), self.host.addons.get("listen"), lambda: self.terppilot.halted)
         elif act in pc.SOUND:
             slider = window.player() if step.get("of") != "pc" and hasattr(window, "player") else None
-            window.loud(slider, act, step.get("to")) if slider else pc.sound(act, step.get("to"))     # with a video in front he means that one
+            by = dict(by=step["by"]) if isinstance(step.get("by"), int) and act in ("louder", "quieter") else {}         # "volume up ten"
+            window.loud(slider, act, step.get("to"), **by) if slider else pc.sound(act, step.get("to"), **by)     # with a video in front he means that one
         elif act.replace("_", " ") in ("keep scrolling", "stop scrolling"):
             if act.startswith("stop"):
                 self.terppilot.roll.stop()
@@ -1073,7 +1075,7 @@ class Session:
 
     def moded(self, text, source):
         """Words that change how it listens, or that belong to the mode it is in. True when they are dealt with."""
-        ask = words.mode(text)
+        ask, self.besides = words.mode(text), ""        # besides: what he wants done in the same breath as "be quiet"
         if self.mode == "count":
             return self.counts(text, time.perf_counter(), typed=True)
         if self.mode == "dictate":
@@ -1113,9 +1115,11 @@ class Session:
                 t.start()
             if ask == "dictate" and (rest := words.behind(text)):       # "type what I say: dear Anna ..."
                 self.dictation.add(rest)
+            self.besides = words.besides(text)
             return True
         if ask == "loud" and self.mode == "hush":
             self.set_mode("", "Talking again")
+            self.besides = words.besides(text)
             return True
         return False
 
@@ -1412,8 +1416,13 @@ class Session:
         if self.mode == "count":
             return self.rung(text, began) or self.counts(text, began)
         own = self.playing and " ".join(words.clean(text)) in " ".join(words.clean(self.saying))
-        if not own and self.rung(text, began) or not own and self.moded(text, "here"):
+        if not own and self.rung(text, began):
             return
+        if not own and self.moded(text, "here"):
+            if not (more := self.besides):
+                return
+            self.put_off = words.clean(text)[:-len(words.clean(more))]      # "be quiet and open YouTube": the voice service still writes the first half down
+            text, earlier = more, ""
         quoted = self.quoting(began) or self.playing and " ".join(words.clean(text)) in " ".join(words.clean(self.saying))
         rest = self.called_off(text, began) if words.is_stop(text) or not quoted else None
         if rest == "":
@@ -1684,7 +1693,9 @@ class Session:
             self.near = (self.near + self.ears.level) / 2 if self.near else self.ears.level
         talked = self.speaking or self.cut > began
         if not (talked and words.is_stop(text)) and self.moded(text, "here"):       # "hold on" while it talks: only be quiet
-            return
+            if not self.besides:
+                return
+            text, earlier = self.besides, ""
         self.voice.hush()
         self.raw, self.wrote, self.his = text, now, time.time()
         rest = self.called_off(text, began) if words.is_stop(text) or not self.quoting(began) else None
@@ -1927,7 +1938,7 @@ class Session:
 
     def sounded(self, step):
         try:
-            deck.media(step["act"]) if step["act"] in pc.MEDIA else pc.sound(step["act"], step.get("to"))
+            deck.media(step["act"]) if step["act"] in pc.MEDIA else pc.sound(step["act"], step.get("to"), **(dict(by=step["by"]) if step.get("by") else {}))
             now = pc.volume() if step["act"] in pc.SOUND else None
             back, ok = ("The sound is off." if now[1] else f"Volume {now[0]}.") if now else dict(pause="Paused.", play="It plays again.", next="The next one.", previous="The one before.").get(step["act"], "Done."), True
         except Exception as e:
@@ -2316,7 +2327,17 @@ class Session:
         yes = words.verdict(text)
         if yes is None and p.get("no") and re.fullmatch(re.escape(" ".join(words.clean(p["no"]))) + "(?: it| them)?", " ".join(words.clean(text))):
             yes = False                         # he read the other button aloud: "keep it", "stay signed in"
-        return yes
+        return None if yes and self.beyond(p, text) else yes
+
+    def beyond(self, p, text):
+        """Is that a yes to something else than what was asked? "Delete it" to "Should I press Send?" wants the text gone, and "delete this one" is not all the 9 on the list."""
+        card, what = p.get("card") or {}, p.get("what") or ""
+        if card.get("many") and re.search(r"\bone\b", " ".join(words.clean(text))) and not what.endswith((" this one", " this row")):
+            return True
+        label = re.sub(r"^(?:Press|Answer) |[\"\u201c\u201d]", "", re.split(r': "|(?<=\w) "', what.replace('Press "', "Press ", 1))[0])         # not what is written in the message
+        asked, said = {card.get("does"), effects.DOES.get(effects.effect(label))}, effects.effect(text)
+        drops, sends = effects.DOES["delete"], {effects.DOES["send"], effects.DOES["post"]}
+        return said == "delete" and bool(sends & asked) and drops not in asked or said in ("send", "post") and drops in asked and not sends & asked
 
     def live(self, p):
         """Is OBS live, and can this not be taken back? Then only his hand says yes: on a stream anybody can pay to have a yes read out, and the sound need not come from this PC."""
@@ -2724,7 +2745,9 @@ class Session:
         if self.in_line(text):
             return
         if live and self.mode != "dictate" and (self.mode != "hold" or words.mode(text) in ("back", "loud")) and self.moded(text, "typed"):
-            return
+            if not self.besides:
+                return
+            text = self.besides
         if self.beside(text):
             return
         r = self.errand(text, None)
