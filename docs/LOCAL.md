@@ -150,7 +150,7 @@ You can mix. A local brain with ChatGPT's live voice sounds better and keeps you
 | "Waiting for Ollama" (or another name), "Nothing answers at ..." | The server is not running, or on another port. `.venv\Scripts\python src\configure.py --servers` shows what it finds |
 | Ten seconds before anything happens | The model thinks first, or part of it is on the processor. Check `ollama ps`, try `effort = "low"`, or use a smaller model |
 | It says done, but it is not | Too small a model, or thinking is off and yours needs it. Delete the `effort` line, or go one size up |
-| It mishears you | `install.cmd -Keep -Gpu on` with an NVIDIA card, or `use = "large"` under `[ears]` |
+| It mishears you | `install.cmd -Keep -Gpu on` with an NVIDIA card (GTX 10 series or newer), or `use = "large"` under `[ears]` |
 | "Your speech server ... does not work" | The rest of that sentence says why. This PC does it meanwhile, and nothing is lost. Start the server again, and it goes back by itself |
 | The graphics card holds this PC's speech model as well | The start phrase, and "tell me when they say my name", listen all the time. That is always done here and never sent to a server. Once loaded for that, it stays until TerpPilot is started again |
 | Your model server or speech server is not on the settings page | By itself it looks only at the usual ports. Press **Look again**: that finds one at any port of this PC, if it answers `/v1/models` without a password. If not, type its address there and press **Find** |

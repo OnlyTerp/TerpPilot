@@ -200,7 +200,7 @@ sys.path.insert(0, sys.argv[1])
 import ears
 t = time.perf_counter()
 model = ears.load(*sys.argv[2:])
-print(json.dumps([model.model.device, time.perf_counter() - t]), flush=True)
+print(json.dumps([model.model.device, time.perf_counter() - t, getattr(model, "why", "")]), flush=True)
 os._exit(0)"""
 
 
@@ -227,7 +227,7 @@ def ears(s):
             return
         if r.returncode:
             raise RuntimeError(r.stderr.strip().splitlines()[-1])
-        where, took = json.loads(r.stdout.splitlines()[-1])
+        where, took, why = json.loads(r.stdout.splitlines()[-1])
         import parts
         if want == "server":
             row("Your speech server", where == "server", f"{parts.told(s)['ears']}, answers in {took:.1f} s" if where == "server" else f"nothing at {s['ears']['address']} writes down what it hears", "Start the server, or choose other ears in the settings"
@@ -235,7 +235,11 @@ def ears(s):
             return
         row("Speech recognition on this PC", True, f"{'on the graphics card' if where == 'cuda' else 'on the processor'}, loads in {took:.1f} s")
         if where != "cuda" and s["ears"]["device"] != "cpu" and shutil.which("nvidia-smi") and not parts.at_home(s["brain"]):       # a model at home needs the card more
-            row("It could use your NVIDIA card", False, "", "Run in the TerpPilot folder: .\\install.cmd -Keep -Gpu on", needed=False)
+            import configure
+            if list(HERE.parent.glob(".venv/Lib/site-packages/nvidia/cudnn")):          # what it needs is here, so fetching it again changes nothing
+                row("Your NVIDIA card does not do the hearing", False, why[:160], "Close what fills the card, and get its newest driver from nvidia.com. Cards before the GTX 10 series cannot do it, and then all is well as it is", needed=False)
+            elif configure.nvidia() >= 6:   # the same limit as in install.ps1
+                row("It could use your NVIDIA card", False, "", "Run in the TerpPilot folder: .\\install.cmd -Keep -Gpu on", needed=False)
     except Exception as x:
         row("Speech recognition on this PC", False, repr(x)[:160], AGAIN + ". It gets the speech models", needed=s["voice"]["use"] == "local")
 
@@ -361,7 +365,8 @@ def this_pc():
     if shutil.which("nvidia-smi"):
         try:
             mb = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10, creationflags=0x08000000).stdout.split()
-            cards += [f"NVIDIA memory {', '.join(f'{int(x) / 1024:.0f} GB' for x in mb if x.isdigit())}"]
+            gb = ", ".join(f"{int(x) / 1024:.0f} GB" for x in mb if x.isdigit())       # with a broken driver it writes a sentence instead
+            cards += [f"NVIDIA memory {gb}" if gb else "nvidia-smi does not answer"]
         except (OSError, subprocess.TimeoutExpired):
             cards += ["nvidia-smi does not answer"]
     return [f"TerpPilot {parts.version()}{f', git {git}' if git else ''}", f"Windows {11 if v.build >= 22000 else 10} {name}, build {v.build}.{small}",
