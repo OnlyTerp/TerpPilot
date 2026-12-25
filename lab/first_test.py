@@ -34,9 +34,22 @@ def says():
     check("a program that hangs keeps nobody out", accounts.state("claude") == "unknown")
     path, os.environ["PATH"] = os.environ["PATH"], ""; new = accounts.find("powershell.exe"), accounts.find("no such program.exe"); os.environ["PATH"] = path
     check("a program installed after this terminal was opened is found", new[0] and not new[1], new)
-    accounts.subprocess.run, accounts.program = real, lambda who: None
+    accounts.subprocess.run, accounts.program, getter, accounts.getter = real, lambda who: None, accounts.getter, lambda who: None
     check("not installed is not the same as signed out", accounts.state("claude") == "missing" and not accounts.words("claude", "missing")[2], accounts.words("claude", "missing"))
-    accounts.program = had
+    check("  and it says that this program has to be closed for install.cmd", "Quit me" in accounts.words("claude", "missing")[1] and accounts.start("claude") is None)
+    accounts.getter = lambda who: "winget"; check("where the PC itself can fetch it, there is something to click", accounts.words("claude", "missing")[2] and "asks before" in accounts.words("claude", "missing")[1])
+    ran, asked = [], []
+    accounts.subprocess.run = lambda line, **k: ran.append(line) or Fake(returncode=0, stdout="", stderr="")
+    accounts.input, accounts.print = lambda text: asked.append(text) or "", lambda *a: None
+    check("  only Enter is no yes: nothing is installed", not accounts.get("claude") and not ran and "Install it now with winget" in asked[0], (ran, asked))
+    accounts.input = lambda text: asked.append(text) or "y"; there = ["claude.exe"]; accounts.program = lambda who: there[0]
+    check("  yes: it is fetched, and its sign-in follows", accounts.get("claude") and ran[:2] == [["winget", "install", "-e", "--id", "Anthropic.ClaudeCode"], ["claude.exe", "auth", "login"]], ran)
+    check("  and whoever has terms asks him himself", not any("accept" in x for line in accounts.GET.values() for x in line))
+    ran.clear(); asked.clear(); there[:] = [None]; check("  that did not work: it says what else to do, and nobody is signed in to anything", not accounts.get("claude") and len(ran) == 1 and "install.cmd" in asked[-1], (ran, asked))
+    began, popen, accounts.subprocess.Popen = [], accounts.subprocess.Popen, lambda line, **k: began.append((line, k["creationflags"])) or "p"
+    check("  it all happens in a window that he sees", accounts.start("claude") == "p" and began[0][0][1:] == [str(Path(accounts.__file__).resolve()), "claude", "--get"] and began[0][0][0].endswith("python.exe") and began[0][1] == 0x10, began)
+    accounts.subprocess.Popen = popen; del accounts.input, accounts.print
+    accounts.subprocess.run, accounts.program, accounts.getter = real, had, getter
     local = dict(brain=dict(use="local"), thinker=dict(use="local"), voice=dict(use="local"))
     check("all local: no sign-in is asked for", accounts.used(local) == [], accounts.used(local))
     check("a local brain with the live voice: only ChatGPT", accounts.used(dict(local, voice=dict(use="chatgpt"))) == ["chatgpt"])
