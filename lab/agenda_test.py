@@ -1,6 +1,6 @@
 """His calendar: reading the format, what he can ask, the private address, and the summary. No model, no window, no internet: the calendar comes from a port on this PC.
 
-    python lab/agenda_test.py [part ...]        parts: format says address brief session speed
+    python lab/agenda_test.py [part ...]        parts: format zone spans says address brief session speed
 """
 import http.server, json, os, re, sys, tempfile, threading, time
 from datetime import datetime, timedelta
@@ -314,7 +314,15 @@ def speed():
     check(f"it costs every other request {sorted(qs)[100] * 1000:.2f} ms (middle of 200, the worst {max(qs) * 1000:.1f})", sorted(qs)[100] < .002, max(qs))
 
 
-ALL = dict(format=format_, says=says, address=address, brief=brief, session=session, speed=speed)
+def zone_():
+    """A rule for summer time that cannot be read. Its zone is left out, and what stands in the file is still there: every question failed, also about the other entries."""
+    raw = cal(OWN.replace("BYDAY=-1SU", "BYDAY=-1XX"), "SUMMARY:Standup\nDTSTART;TZID=Customized Time Zone:20270104T093000\nRRULE:FREQ=DAILY", "SUMMARY:Dentist\nDTSTART:20270201T140000", "SUMMARY:Review\nDTSTART;TZID=Customized Time Zone:20270201T160000"); here = ics.Zone()
+    try: got = [(e.name, e.sure) for e in ics.Calendar(raw, here).between(here.stamp(datetime(2027, 2, 1)), here.stamp(datetime(2027, 2, 2)))]
+    except Exception as e: got = repr(e)
+    check("a zone with a rule that cannot be read takes no entry with it", got == [("Standup", False), ("Dentist", True), ("Review", False)], got)
+
+
+ALL = dict(format=format_, zone=zone_, says=says, address=address, brief=brief, session=session, speed=speed)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True)
