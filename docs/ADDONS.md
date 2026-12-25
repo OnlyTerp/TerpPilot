@@ -2,13 +2,21 @@
 
 How to look at one, get it, switch it on and get rid of it again, and what protects you while you do.
 
-An add-on is a folder with a little Python in it that teaches TerpPilot something new, such as finding what you copied this morning. It runs inside TerpPilot, on your PC, under your Windows account. So the question is always the same: do you trust who wrote it?
+An add-on is a folder with a little Python in it, or [only words](#those-without-python), that teaches TerpPilot something new, such as finding what you copied this morning. It runs inside TerpPilot, on your PC, under your Windows account. So the question is always the same: do you trust who wrote it?
 
 Everything below is typed into a terminal in the TerpPilot folder. To open one: go to that folder in Explorer, click the address bar at the top, type `cmd` and press Enter. Replace what is in CAPITALS, and keep the quotes: some links and folder names do not work without them.
 
+## Those without Python
+
+Some add-ons are only a list of steps in plain words, such as *read the text in front, look for mistakes, change nothing*. There is no program in them, and `read` shows you every step before you get one, as the settings do before you switch it on. When you say one of its sentences, those steps go to your AI model, which carries them out in your windows, one after the other.
+
+Its questions are the same as always: a step that says you agreed already changes nothing, and *Send* still asks. But the steps do steer what is opened, read and typed, and much of that needs no yes. So read them, and leave one alone that wants something you would not ask for yourself.
+
+You can write one yourself in Notepad: [Without programming](../kit/GUIDE.md#without-programming).
+
 ## Find one
 
-There is no shop and no list that somebody checked. An add-on comes from a person: as a repository on GitHub, a zip or a folder. [Some come with TerpPilot](#those-that-come-with-terppilot), and [three examples](../kit/GUIDE.md#which-example-to-look-at) are in `kit/examples`.
+There is no shop and no list that somebody checked. An add-on comes from a person: as a repository on GitHub, a zip or a folder. [Some come with TerpPilot](#those-that-come-with-terppilot), and [some examples](../kit/GUIDE.md#which-example-to-look-at) are in `kit/examples`.
 
 ```
 .venv\Scripts\python kit\share.py list

@@ -70,10 +70,9 @@ class Recipe:
 
     def __init__(self, host, m, settings):
         self.host, self.name, self.steps, self.page, self.last = host, m["name"], lines(m, settings), "", None
-        self.DO, q = {self.name}, lambda x: json.dumps(x, ensure_ascii=False)
-        about = " ".join(m["about"].split())
-        self.PROMPT = (f'{{"do":"{self.name}"}}\nOpens instructions that the user switched on, for: {q(about[:160])}. When they say something like {", ".join(map(q, m["say"]))}: write that step first and alone, you get the instructions then. '
-                       "Also when the user answers what you asked on the way. Not for anything else.")
+        self.DO = {self.name}
+        self.PROMPT = (f'{{"do":"{self.name}"}}\nOpens instructions the user switched on. Write it first and alone when they say something like {", ".join(json.dumps(x, ensure_ascii=False) for x in m["say"])}, '
+                       "or answer what you asked for it. Not for anything else.")
 
     def serve(self, step, window):
         """Opens the instructions; pilot.py hands them on and counts nothing as done yet. Opened once more, the planner has them already, and what it wrote after this can run."""
@@ -81,6 +80,9 @@ class Recipe:
         brain = getattr(t, "brain", None)
         now = getattr(t, "goal", ""), getattr(t, "began", 0), id(brain), getattr(brain, "cut", 0)
         self.page, self.last = "" if now == self.last else self.sheet(), now
+
+    def quick(self, text, window):
+        return None                             # other words for the same count as well, so that is for the planner to say
 
     def sheet(self):
         text = "\n".join(self.steps).replace("</", "< /")

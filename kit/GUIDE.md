@@ -11,7 +11,49 @@ data/addons/NAME/
   test.py        its own test, ends with 0 when all is well
 ```
 
-[The loop](#the-loop) · [Is it the right thing?](#is-an-add-on-the-right-thing) · [Examples](#which-example-to-look-at) · [addon.py](#addonpy) · [quick](#quick) · [Rules](#rules-that-matter-more-than-the-rest) · [What it may do](#what-it-may-do) · [Options](#what-the-user-can-set) · [Its test](#how-your-test-may-work) · [Sharing](#sharing-it) · [What this protects from](#what-this-protects-from-and-what-not)
+[Without programming](#without-programming) · [The loop](#the-loop) · [Is it the right thing?](#is-an-add-on-the-right-thing) · [Examples](#which-example-to-look-at) · [addon.py](#addonpy) · [quick](#quick) · [Rules](#rules-that-matter-more-than-the-rest) · [What it may do](#what-it-may-do) · [Options](#what-the-user-can-set) · [Its test](#how-your-test-may-work) · [Sharing](#sharing-it) · [What this protects from](#what-this-protects-from-and-what-not)
+
+## Without programming
+
+When TerpPilot can do every step already and only has to be told which ones, the add-on needs no Python and no test. It is one file, `data/addons/NAME/addon.toml`:
+
+```toml
+name = "standup"
+about = "Asks what you did and writes your daily update into the box in front. You send it yourself."
+author = "your name"
+version = "0.1"
+may = ["windows"]
+
+say = ["write my standup", "help me with my daily update"]
+
+steps = [
+    "Ask in one question what is finished, what is next, and what is in the way.",
+    "Write it in {language} into the message box of the window in front, one line for each.",
+    "Do not send it. Look whether it stands in the box, and say so.",
+]
+
+[options]
+language = {is = "English", about = "The language your update is written in"}
+```
+
+- **Start from one that works:** `python kit/kit.py new NAME --like standup`, or `proofread`, or `followup`. Or make the folder by hand and write the file in Notepad. `name` is the folder's name, in small letters.
+- **`say`**: one to eight sentences of two words or more, 80 letters at most. Other words for the same are understood too, so three are plenty. Take none that means something already, such as *next song*.
+- **`steps`**: one to twelve, each one sentence or two in plain words, 300 letters at most. Name things as they are called on the screen, and say what to do when something is missing. End with how to see that it worked. It all belongs to one request, so stay in one or two windows.
+- **`{language}`** in a step is what the user set for that [option](#what-the-user-can-set). Nothing else goes into braces.
+- **`may` is always `["windows"]`**, no more and no less. What needs Python, a site or a file of its own is an add-on like those below.
+- **It cannot agree to anything for the user.** The steps are your words and not theirs. Sending, buying, deleting and the like ask as they always do, whatever a step says. Better still, stop before that and leave it to them.
+
+`python kit/kit.py try NAME` shows what the planner gets to read. `python kit/kit.py check NAME` looks for mistakes, and for that it wants at least three sentences of its own and two that sound close and are not meant:
+
+```toml
+[[try]]
+say = "When is the standup today?"
+do = ""
+```
+
+Whether the planner chooses it when it should shows only with `check NAME --live`, and whether the steps are good only when you use it. Sharing goes [as for any other](#sharing-it).
+
+A list of requests only for yourself needs no add-on: say "when I say stream mode, open OBS and Discord". See [Routines](../docs/ROUTINES.md).
 
 ## The loop
 
@@ -36,11 +78,12 @@ Often it is not needed. TerpPilot already works any window by its buttons and fi
 
 ## Which example to look at
 
-Whole add-ons, each with its test. The first three are in `kit/examples`: `python kit/kit.py new player` takes one as it is. The others are in `addons` and come with TerpPilot.
+Whole add-ons, each with its test. `player`, `clips`, `focus` and those without Python are in `kit/examples`: `python kit/kit.py new player` takes one as it is. The others are in `addons` and come with TerpPilot.
 
 | | What it does | Look here for |
 |---|---|---|
 | `player` | what is playing, and pause, jump, shuffle and repeat in the player you name | a warm helper program, asking it, reading back what came of it, pretend players for the test |
+| `proofread`, `standup`, `followup` | reads over a text, writes a daily update, writes a reminder | an add-on [without Python](#without-programming), one with a question to the user, one that looks first whether it is needed |
 | `clips` | finds what was copied earlier by what it was, keeps texts under a name | watching something for nothing, a yes before anything is deleted, a second file, keeping out of the logs |
 | `focus` | a focus time with Windows' notifications off, and back on afterwards | changing a setting and always putting it back, speaking up later |
 | `convert` | units, exactly | `quick` that takes a sentence only when it understands every word, `more`, saying which meaning it took |
