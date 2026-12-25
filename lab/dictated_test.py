@@ -30,6 +30,7 @@ def call(old=None, **settings):
 
 def dictation(s, *said, end="finish", key=False):
     """One go of it. end: finish, or drop, which is what stop and Escape do."""
+    time.sleep(.02)          # the clock of Windows moves every 16 ms, and what began in the very tick of a "forget" is not kept, on purpose
     d = s.dictation = dictate.Dictation(s); d.start(key, {}); until(lambda: d.sure or d.secret or LOOK[0] is None)
     for t in said: d.show(t) if key else d.add(t)
     if key and end == "finish": d.text = d.raw = said[-1]
