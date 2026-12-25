@@ -122,7 +122,7 @@ def limit():
     check("the plan is used up: the call opens with this PC's own voice", s.start("v=0", None) == "local" and s.alone and live.asked == 1)
     check("and it says that", until(lambda: s.voice.said) and s.voice.said[0].startswith("Your plan's live voice is used up for now"), s.voice.said); s.end()
     live.says = None; check("the next call asks for the live voice again", s.start("v=0", None) == "v=1" and as_live(s, live)); s.end()
-    for says, shown in ((chatgpt.OUT, voice.OUT), (chatgpt.BILLED, "would be billed"), ("the voice service did not answer", "did not answer")):
+    for says, shown in ((chatgpt.OUT, voice.OUT), (chatgpt.BILLED, voice.BILLED), ("the voice service did not answer", voice.FAILED)):
         live.says = says
         try: s.start("v=0", None); got = "it opened"
         except RuntimeError as e: got = str(e)
@@ -138,7 +138,7 @@ def without():
         check(f"it says what is missing: {says}", got.startswith("ChatGPT cannot be reached") and says in got and got.endswith("Type to me instead.") and as_live(s, live) and got in notes(), (got, notes()))
         live.says, live.slow = None, 0; check("the look was wrong and the live voice answers: that is taken", fails(s) == "v=1" and as_live(s, live)); s.end()
         NET[0] = True; live.says = "429"; got = fails(s); check("the same with a limit", got.startswith("Your plan's live voice") and says in got and len(got) < 140, got)
-    s = session(); parts.NOW["voice"]["spare"] = False; NET[0] = False; s.voice.says = "x: no answer"; check("switched off in the setup: as it always was", fails(s) == "x: no answer" and not notes() and not s.alone)
+    s = session(); parts.NOW["voice"]["spare"] = False; NET[0] = False; s.voice.says = "x: no answer"; check("switched off in the setup: as it always was", fails(s) == voice.FAILED and not notes() and not s.alone)
     check("the setup knows the switch, and takes only true or false", parts.read(said=dict(voice=dict(spare=False)))["voice"]["spare"] is False)
     try: parts.read(said=dict(voice=dict(spare="no"))); check("a text is refused", False)
     except parts.Wrong: check("a text is refused", True)

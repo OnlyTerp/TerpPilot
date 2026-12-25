@@ -178,7 +178,7 @@ def call():
     s.start("v=0", None); s.opened -= 60; s.mode = "hold"; s.dropped("x", s.call); check("on hold it does not call by itself", not [m for m in seen if m["t"] == "again"], texts("ended")); s.mode = None
     def drop(): seen.clear(); s.start("v=0", None); s.opened -= 60; threading.Thread(target=s.dropped, args=("x", s.call), daemon=True).start(); return until(lambda: s.ringing, 3)
     rang = lambda: [m for m in seen if m["t"] == "again"]
-    net.off(); check("it wants to call back", drop()); s.stop(); net.on(); time.sleep(2.5); check("Stop: it does not call back any more", not rang() and "stay off" in texts("ended")[-1], texts("ended"))
+    net.off(); check("it wants to call back", drop()); s.stop(); net.on(); time.sleep(2.5); check("Stop: it does not call back any more", not rang() and "do not call back" in texts("ended")[-1], texts("ended"))
     LOCKED[0] = True; drop(); time.sleep(2.5); check("the microphone does not open behind the lock screen", not rang()); LOCKED[0] = False; check("but once he is back", until(rang, 4))
     s.start("v=0", None); s.opened -= 60; box = []; threading.Thread(target=lambda: box.append(s.approve("Post", "Hello")), daemon=True).start(); until(lambda: s.pending); s.on_voice("said", dict(text="Post: Hello. Should I?", final=True)); check("the question was heard", s.pending["put"])
     s.dropped("x", s.call); s.start("v=0", None); s.settled("yes", time.perf_counter()); time.sleep(.3); check("a yes in the next call, before the question was asked there, is no yes", not box and s.pending, box)
