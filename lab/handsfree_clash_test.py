@@ -115,7 +115,7 @@ def read(h):
     b = listen.Book("Shop", Page.url, [(False, "One thing. Two things. Three things."), (False, "More of it. And the end.")]); b.when, b.hwnd = time.monotonic(), HWND
     h.addons["listen"].book = b; did(h, "listen", "listen")
 def walking(h): h.addons["fields"].walk.on = True; did(h, "fields", "field")
-def choices(h): h.addons["fields"].offered = (time.time(), HWND, "x", ["Small", "Medium", "Large"]); did(h, "fields", "field")
+def choices(h): f = h.addons["fields"]; f.mine, f.offered = True, (time.time(), HWND, "x", ["Small", "Medium", "Large"]); did(h, "fields", "field")
 def scrolled(h): h.addons["scrolls"].last = scrolls.Last(HWND, dict(way="down"), time.time()); did(h, "scrolls", "scrolls")
 def captioned(h): x = h.addons["captions"]; x.on, x.asked = True, time.monotonic(); did(h, "captions", "captions")
 def tested(h):
@@ -179,7 +179,7 @@ TABLE = {
     "mouse rows": {"menuing": "more; click it"}, "mouse windows": {"windowing": "more; go to the second one"}, "mouse scrolled": {"scrolls": "more; a little more; down a bit", "pointer": "click"}, "scrolled mouse": {"pointer": "more; a little more; down a bit", "": "too far"},
     "menu windows": {"windowing": "more; go to the second one; open the third one"}, "windows menu": {"menuing": "more; open the third one", "windowing": "close the second one"}, "menu links": {"outline": "the third one; more; next one"}, "links menu": {"menuing": "the third one; more; next one"},
     "links windows": {"windowing": "more; open the third one"}, "windows links": {"outline": "more; open the third one", "windowing": "the second window"}, "links scrolled": {"scrolls": "more", "": "the third one"}, "scrolled links": {"outline": "more", "": "too far"},
-    "menu choices": {"fields": "the third one; choose the second one; option two", "menuing": "more"}, "choices menu": {"menuing": "the third one; option two", "fields": "choose medium"}, "links choices": {"fields": "the third one"}, "choices links": {"outline": "the third one"},
+    "menu choices": {"fields": "the third one; choose the second one; option two", "menuing": "more"}, "choices menu": {"menuing": "the third one; option two", "": "choose medium"}, "links choices": {"fields": "the third one"}, "choices links": {"outline": "the third one"},
     "reading gliding": {"pointer": "faster; slower; down", "listen": "go on"}, "gliding reading": {"listen": "faster; slower; go on", "pointer": "down; stop"}, "reading links": {"outline": "more; the third one", "listen": "faster; go on"}, "paused menu": {"menuing": "go on; more; read on"}, "menu paused": {"listen": "go on; read on", "menuing": "more"},
     "captioned scrolled": {"scrolls": "a little higher; more", "captions": "bigger"}, "scrolled captioned": {"captions": "a little higher; bigger", "": "more"}, "grid captioned": {"captions": "bigger"}, "captioned grid": {"digits": "bigger"}, "table rows": {"menuing": "next row; more"},
     "links nothing": {"outline": "more; the third one", "": "down"},
