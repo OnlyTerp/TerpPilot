@@ -10,6 +10,8 @@ import unicodedata
 SURE, NEAR, APART = .07, .35, .25       # how far a name may sound from what was heard to be taken, to be asked about, and how far away everybody else has to be. "Alix" is .06 from Alex, "Don" .1 from Dan
 MINE = dict(me="You", i="You", myself="You", we="Us", us="Us", they="Them", them="Them", my="You", our="Us", their="Them")        # "keep score for me and Sam", "a point for us". Told back to the user, "me" is "you"
 NOBODY = set("it that this these those him her he she you your my his their our everyone everybody both all nobody somebody someone the a an and or no not yes yeah okay stop next first second third last point points player players team".split())
+THINGS = set("""alarm timer clock volume sound music radio tv bass playback brightness light lights lamp heat heating temperature thermostat fan speed zoom size font screen
+    time dinner lunch tea school work meeting movie film show game match train bus done fun fine""".split())          # said with the words of a game, and near a name: "set alarm to 7" is not for Alan. Somebody who is called so is still found
 SPELL = [(re.compile(p), s) for p, s in ((r"^(?:ps|sc(?=[ei]))", "s"), (r"^kn|^gn", "n"), (r"^wr", "r"), (r"tch|[sc]h(?=[aeiouy]|$)", "C"), (r"ph", "f"), (r"gh(?![aeiou])", ""), (r"ck|q|c(?![eiyC])", "k"), (r"c", "s"),
                                                  (r"x", "ks"), (r"z", "s"), (r"y", "i"), (r"h", ""), (r"(?<=[^aeiou])e$", ""), (r"(.)\1+", r"\1"))]
 KIN = {k: n for n, group in enumerate(("pbfv", "tdj", "kg", "sC", "mn", "lr")) for k in group}
@@ -68,7 +70,7 @@ def who(said, players):
     said = MINE.get(said, said).casefold()
     if exact := [p for p in players if flat(p) == said]:
         return exact[0], []
-    if not said or said in NOBODY or len(said) > 24:
+    if not said or said in NOBODY | THINGS or re.match(r"(?:a|an|the|this|that|my|your|our) ", said) or len(said) > 24:
         return "", []
     part = [p for p in players if said in flat(p).split()]              # "Mary" is Mary Ann, when there is one Mary
     away = {p: min(far(said, x) for x in {flat(p), *(w for w in flat(p).split() if len(w) > 2)}) for p in players if p not in MINE.values()}

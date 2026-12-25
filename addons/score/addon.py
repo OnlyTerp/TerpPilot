@@ -52,6 +52,7 @@ UNDO = re.compile(r"undo (?:the|that) (?:last )?(?:points?|score)|take (?:that|t
 # add-on did. So what is told here always names the words that surely reach this add-on: "take that point back", "undo the new game"
 BARE = re.compile(r"undo(?: (?:that|it|the last one))?|take (?:that|it) back|scratch that")
 INSTEAD = [re.compile(p) for p in (rf"(?:(?:that|it) was |(?:that|it){IS} |i (?:meant|said) )(?:for )?{WHO}", rf"for {WHO}", rf"{WHO} not \w+")]
+SURELY = re.compile(rf"(?:(?:that|it) was |i (?:meant|said) )(?:for )?{WHO}")            # without a "no" in front only this, and only with a name exactly as it is: "it's time" is not about Tim, nor "it's done" about Don
 ANSWER = re.compile(rf"(?:(?:it was|that was|it{IS}|i (?:said|meant)) )?(?:for |to )?(?:the (?P<nth>first|second|third|last)(?: one)?|{WHO})")
 ENDS = re.compile(rf"(?:\d|\b(?:{'|'.join([*ONES, *TENS, 'hundred'])}|scored?s?))$")
 NTH = dict(first=0, second=1, third=2, last=-1)
@@ -123,7 +124,7 @@ class Addon:
     {"do":"score","act":"set","who":"Sam","n":12}
     {"do":"score","act":"show"}     what the score is, also of the last game
     "act" is also undo (the last change), instead (the last points were for "who"), sort, turn (whose it is, or with "who" it is theirs), next, rules (to, by, low), again (new game, same players), join and leave (who), rename (who, to), resume (go on with an old game), end.
-    Hand in a name as it was heard, never the nearest player: score asks when it is not clear. It tells the result itself, so end with done. Not for a sports result, a video game or numbers in a window.
+    Hand in a name as it was heard, never the nearest player: score asks when it is not clear. It tells the result itself, so end with done. It only adds up: say that it cannot count down as in darts from 501, nor tell who serves. Not for a sports result, a video game or numbers in a window.
     """
 
     def __init__(self, host):
@@ -131,6 +132,7 @@ class Addon:
         self.file = host.data / "game.json"
         self.g, self.before, self.at, self.lost = None, [], 0.0, False         # before: what can be taken back, as {what, was, add}; at: its last word, by the clock on the wall; lost: there was a game and it cannot be read
         self.heard = self.changed = float("-inf")       # the last word and the last change since the program started
+        self.undone = False                             # the last change took something back, so "that was Alex" is not about the points before it
         self.open = None                                # the question that waits for a name: {step, names, since, n}
         self.load()
 
@@ -181,7 +183,7 @@ class Addon:
 
     # ---- one sentence -----------------------------------------------------------
     def quick(self, text, window):
-        if not self.on():
+        if not self.on() or len(text) > 200:               # somebody who dictates a letter: no score takes so many words, and this is asked again with each new one
             return None
         said = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", unicodedata.normalize("NFC", text).casefold().replace("\u2019", "'"))
         said = re.sub(r"(?<![\w.])([-\u2212\u2013+]) ?(?=\d)", lambda m: " plus " if m[1] == "+" else " minus ", said)
@@ -191,18 +193,20 @@ class Addon:
         polite = ORDER.sub("", said)
         asks, said = asks and polite == said, polite            # "can you give Sam a point?" asks for it, "Sam got 5?" does not
         no = AGAINST.sub("", said)
-        if self.open and time.monotonic() - self.open["since"] < ASKED and (m := ANSWER.fullmatch(no)):
+        opened, before = self.open, self.before             # another thread may be counting just now
+        if opened and time.monotonic() - opened["since"] < ASKED and (m := ANSWER.fullmatch(no)):
             if m["nth"]:
                 n = NTH[m["nth"]]
-                if n < len(self.open["names"]):
-                    return dict(do="score", act="answer", who=self.open["names"][n])
+                if n < len(opened["names"]):
+                    return dict(do="score", act="answer", who=opened["names"][n])
             elif any(names.who(m["who"], self.g["scores"])):
                 return dict(do="score", act="answer", who=m["who"])
         just = time.monotonic() - self.changed < JUST
-        if self.before and (UNDO.fullmatch(no) or just and BARE.fullmatch(no)):
+        if before and (UNDO.fullmatch(no) or just and BARE.fullmatch(no)):
             return dict(do="score", act="undo")
-        if just and self.before and self.before[-1].get("add") and not asks and (m := next(filter(None, (p.fullmatch(no) for p in INSTEAD)), None)):
-            return dict(do="score", act="instead", who=m["who"]) if any(names.who(m["who"], self.g["scores"])) else None
+        if just and before and before[-1].get("add") and not self.undone and not asks and (m := next(filter(None, (p.fullmatch(no) for p in (INSTEAD if no != said else [SURELY]))), None)):
+            sure, near = names.who(m["who"], self.g["scores"])
+            return dict(do="score", act="instead", who=m["who"]) if (sure or near if no != said else sure and names.flat(m["who"]) in (names.flat(sure), *names.MINE)) else None
         if no != said:
             return None                 # "No, a point for Sam" can take the last one back or not. That is for the planner
         for act, more, rule in RULES:
@@ -262,9 +266,10 @@ class Addon:
         if self.g:
             self.before = [*self.before[-BACK + 1:], dict(what=what, was=dict(self.g, on=self.on()), add=add)]      # on: taking back a new game must not wake one that slept
         self.g = {**(self.g or {}), **new}
-        return self.keep()
+        return self.keep(False)
 
-    def keep(self):
+    def keep(self, undone=True):
+        self.undone = undone
         self.at, self.changed, self.lost = time.time(), time.monotonic(), False
         return self.save()
 
@@ -348,7 +353,8 @@ class Addon:
         if n == 0 or abs(total) > BIG:
             raise RuntimeError("that is nothing I can add")
         # Only when somebody has said whose turn it is does it move on, and then it is told each time: in some games a player goes on after a point
-        turn = self.turns(who) if self.g["turn"] == who and n > 0 else self.g["turn"]
+        # Not in a game that is won by a lead: that is table tennis or badminton, where a point does not pass the serve on
+        turn = self.turns(who) if self.g["turn"] == who and n > 0 and self.g["by"] == 1 else self.g["turn"]
         moved = turn != self.g["turn"]
         fail = self.change(f"{many(n)} for {who}" if n > 0 else f"minus {-n} for {who}", [who, n], scores={**self.g["scores"], who: total}, turn=turn)
         return first + self.after(who, moved) + fail
@@ -374,7 +380,7 @@ class Addon:
     def do_instead(self, step):
         """"No, that was Alex": the last points go to somebody else."""
         last = self.before[-1] if self.before else {}
-        if not last.get("add"):
+        if not last.get("add") or self.undone:
             raise RuntimeError("the last thing were no points, so I do not know what to move")
         who, ask = self.player(step)
         if ask:
@@ -382,6 +388,8 @@ class Addon:
         was, n = last["add"]
         if who == was:
             return f"{who} has them already. {self.after()}"
+        if abs(last["was"]["scores"][who] + n) > BIG:               # before anything is taken away
+            raise RuntimeError("that is nothing I can add")
         *self.before, last = self.before
         self.g = last["was"]
         return self.points(who, n, f"Moved from {was} to {who}. ")
@@ -417,6 +425,8 @@ class Addon:
                 return ask
             fail = self.change(f"the turn of {who}", turn=who)
             return f"Next: {who}.{fail}"
+        if g["by"] > 1:
+            return "I only count the points here, and who serves I do not know." + (f" You last told me {g['turn']}." if g["turn"] else "")
         if g["turn"]:
             return f"Next: {g['turn']}."
         last = self.before[-1].get("add") if self.before else None          # nobody has said it, so this is a guess and is told as one
@@ -478,8 +488,9 @@ class Addon:
     def do_resume(self, step):
         if self.g is None:
             raise RuntimeError(self.none())
-        fail = "" if self.on() else self.change("going on", on=True)
-        return f"On with it. {self.after()}{fail}"
+        woke = not self.on()
+        fail = self.change("going on", on=True) if woke else ""
+        return f"On with it. {self.after()}" + f" Between points I stay on the line for up to {LEFT // 60} minutes." * woke + fail
 
     # ---- the bar and the planner ------------------------------------------------
     def told(self, step):

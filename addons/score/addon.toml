@@ -1,5 +1,5 @@
 name = "score"
-about = "Keeps the score of a game at the table or on the sofa: you say who gets how many, it adds up, says it back, knows whose turn it is and when somebody has won."
+about = "Keeps the score of a game at the table or on the sofa: you say who gets how many, it adds up, says it back, knows whose turn it is and when somebody has won. During a game an open call, with its microphone, stays open for up to 20 minutes between points."
 author = "TerpPilot"
 version = "1.0"
 

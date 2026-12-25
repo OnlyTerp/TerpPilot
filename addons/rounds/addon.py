@@ -32,7 +32,8 @@ SAYS = [(act, re.compile(x)) for act, x in (
     ("left", r"how many(?: more)?(?: rounds)?(?: are(?: there)?| do i have| have i got)?(?: left| to go)|(?:what|which) round (?:is (?:this|it)|am i (?:on|in)|are we (?:on|in))"),
     ("end", rf"(?:stop|end|cancel|quit){THESE}"))]
 FORGOTTEN = 30 * 60     # seconds a set stays paused. After that nobody is coming back to it
-QUIET = 5 * 60          # and so long a pause keeps the call open
+QUIET = 5 * 60          # and so long a pause keeps the call open. If that call then ends, TerpPilot stops the set with it
+LONGEST = 2 * 3600 - 60 # TerpPilot hangs up after two hours without a word from the user, and that ends the set
 
 
 class Clock:
@@ -95,7 +96,7 @@ class Addon:
         return (self.clock.now() if self.held is None else self.held) - self.zero
 
     def part(self):
-        at = self.at()
+        at = self.at() + .001           # a computer's 10 seconds are sometimes 9.9999999, and a skip to the next part would still be in the old one
         return next((p for p in self.parts if at < p.end), self.parts[-1])
 
     def run(self, turn):
@@ -166,8 +167,8 @@ class Addon:
         if 0 < rest < 5:
             raise RuntimeError("a rest can be 5 seconds to 30 minutes, or none")
         parts = plan.rounds(int(n), work, rest)
-        if parts[-1].end > 3 * 3600:
-            raise RuntimeError("that would be longer than three hours")
+        if parts[-1].end > LONGEST:
+            raise RuntimeError("that would be longer than two hours")
         return self.first(parts, f"{int(n)} round{'s' * (n != 1)}, {plan.lasting(work)} on, {plan.lasting(rest) + ' off' if rest else 'no rest'}.")
 
     def breathe(self, step):

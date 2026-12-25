@@ -142,6 +142,19 @@ clock.t += 100
 assert real.look(real.turn) > 60 and len(said) == n and a.busy() and a.there()
 assert ask("pause") is None and ask("resume") == ask("go on") == dict(do="rounds", act="go")
 assert "still paused" in do("skip") and "rest after round 1 of 8, 20 seconds left" in a.around(), a.around()
+real.clock.t = 5000.1                           # a skip that lands a hair before the part it goes to is in that part all the same
+for _ in range(300):
+    clock.t += .1
+    fresh(rounds=2, work=40, rest=20)
+    clock.t += 1.7
+    do("pause")
+    assert "paused: round 1 of 2, 40" in do("skip") and "paused: rest after round 1" in do("skip"), "the second skip stayed where it was"
+    do("go")
+fresh(rounds=8, work=40, rest=20)
+go(until=25)
+n = len(said)
+do("pause")
+do("skip")
 assert do("go") == "Going on: rest after round 1 of 8, 20 seconds left."
 go(until=69)
 assert words()[n:] == ["Rest, 20 seconds.", "Three, two, one."], said[n:]
@@ -180,7 +193,8 @@ for wrong in (None, 4, 1801, "long", float("nan"), "9" * 400):
     fails("a round can last", "start", rounds=8, work=wrong)
 for wrong in (3, -5, 1801, "short"):
     fails("a rest can be", "start", rounds=8, work=40, rest=wrong)
-fails("longer than three hours", "start", rounds=50, work=600)
+fails("longer than two hours", "start", rounds=50, work=600)
+fails("longer than two hours", "start", rounds=4, work=1800)        # the call would end just before the last word
 for wrong in (0, 21, "x"):
     fails("half a minute to 20 minutes", "breathe", minutes=wrong)
 for wrong in ([4, 4], [4, 60, 4, 4], [0, 4, 4, 4], [4, 1, 4, 4], "4444", ["in", 4, 4], [None] * 4, 7):

@@ -82,11 +82,12 @@ assert say("Sam starts") == say("whose turn is it") == "Next: Sam."
 assert say("minus one for Sam") == "Sam 0, Alex 3." and say("take that point back"), "losing points is no turn"
 assert say("Sam gets two") == "Sam 3, Alex 3. Next: Alex." and say("point for Sam") == "Sam 4, Alex 3." and say("next player") == "Next: Sam."
 assert say("undo that") == "Took back the last turn. Sam 4, Alex 3." and say("whose turn is it") == "Next: Alex."
-assert say("First to 5 wins, by two").startswith("First to 5 wins, by 2.")
+assert say("First to 5 wins").startswith("First to 5 wins.")
 assert say("point for Sam") == "Sam 5, Alex 3.".replace("Sam 5", "The game goes to Sam: Sam 5") and not a.there()
 fails("won already, by Sam", "add", who="Alex", n=1)
 assert say("take that point back").endswith("Sam 4, Alex 3.") and say("point for Alex") == "Sam 4, Alex 4. Next: Sam."
-assert say("point for Alex") == "Sam 4, Alex 5." and say("point for Alex").startswith("The game goes to Alex"), "by two"
+assert say("take that point back") and say("First to 5 wins, by two").startswith("First to 5 wins, by 2.") and "who serves I do not know" in say("whose turn is it")
+assert say("point for Alex") == "Sam 4, Alex 4." and say("point for Alex") == "Sam 4, Alex 5." and say("point for Alex").startswith("The game goes to Alex"), "by two, and a point does not pass the serve on"
 told = say("New game, same players")
 assert "all at zero" in told and "before was" not in told and scores() == dict(Sam=0, Alex=0) and a.real.g["to"] == 5
 say("three points for Alex")
@@ -97,6 +98,22 @@ do("start", players=["Kim", "Lee", "I"], low=True, to=10)
 assert say("I got five") == "Kim 0, Lee 0, You 5." and say("Lee gets 4") and say("what's the score").endswith("In front: Kim.") and say("sort them") == "Kim 0, Lee 4, You 5."
 assert say("ten points for Kim").startswith("The game goes to Lee"), "the lowest wins"
 do("undo")
+
+# ---- what is said beside a game, by people whose names are near to other words ---------------
+do("start", players=["Don", "Tim", "Ben", "Art", "Alan"])
+say("point for Alan")
+now = dict(scores())
+for text in "it's done|it's time|it's ten|that was fun|it was fine|that's right|that is art|it's dark|for tea|for Art|for Tim|set alarm to 7|set timer to 10|set the timer to 10|set a timer to 10|dinner is next|the train is next".split("|"):
+    assert a.quick(text, None) is None, f"it took: {text} {a.quick(text, None)}"
+assert say("that was Art") == "Moved from Alan to Art. Art 1." and say("No, for Tim") and say("no, it's Alan") and scores() == now
+assert say("undo") and a.quick("that was Tim", None) is None and say("point for Tim") and say("point for Ben") and say("undo")
+assert a.quick("No, that was Don", None) is None, "it would move the point before the one that was taken back"
+fails("no points", "instead", who="Don")
+assert a.quick("please " * 40 + "point for Tim", None) is None, "it goes through a whole dictation"
+do("start", players=["Sam", "Alex"])
+do("set", who="Alex", n=m.BIG)
+do("add", who="Sam", n=5)
+fails("nothing I can add", "instead", who="Alex")
 
 # ---- names -----------------------------------------------------------------------------
 assert names.who("Alix", ["Sam", "Alex"]) == ("Alex", []) and names.who("john", ["Jon", "Sam"]) == ("Jon", []) and names.who("Sam's", ["Sam", "Pam"]) == ("Sam", [])
@@ -173,7 +190,7 @@ for again in (lambda: None, restart):           # in a program that went on runn
 do("start", players=["Kim", "Lee"])
 do("undo")
 assert not a.real.on(), "taking back a new game woke the old one"
-assert do("resume").startswith("On with it. Sam 6") and a.there() and say("point for Alex").startswith("Sam 6, Alex 1")
+assert do("resume").startswith("On with it. Sam 6") and "stay on the line" not in do("resume") and a.there() and say("point for Alex").startswith("Sam 6, Alex 1")
 assert say("Stop keeping score").startswith("That was the game: Sam 6") and not a.quick("point for Sam", None)
 assert "Took back the end of the game" in do("undo") and a.quick("point for Sam", None)
 clock.now -= 30 * 86400                         # the clock of the PC was wrong
