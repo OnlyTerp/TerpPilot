@@ -325,7 +325,7 @@ class Session:
         if "brain" not in up:
             self.desktop.watching = False
             self.timers.close()                 # Windows rings meanwhile, and the next start reads them from the file
-            for x in (self.voice, self.host, self.ears, self.hands, up.get("thinker")):         # he can choose another brain now, and then all of this starts anew
+            for x in (self.voice, self.host, self.ears, self.speakers, self.hands, up.get("thinker")):         # he can choose another brain now, and then all of this starts anew
                 x and x.close()
             if "brain" not in broke and brains.BUSY or re.search(r"(?i)(?:hit|reached) your|usage limit|limit reached|rate.?limit|out of (?:extra )?usage|credit balance|no credit|overloaded|too much .*right now|internal server|problem \(5|problem of its own", str(broke.get("brain"))):
                 renew.up()                      # a plan that is used up or a busy service is no fault of a new version, so that one stays
@@ -4016,6 +4016,7 @@ class Server:
         if window_pid and "listen" in self.session.host.addons:
             self.session.host.listen.skip = window_pid          # the voice comes out of that window; it must not hear itself
         self.fails = 0
+        threading.Thread(target=lambda: line.sees(parts.reaches()), daemon=True).start()
         door.ask(self.session.host, "hello", "begin", lambda: self.learned, lambda: self.learn(3))
         self.push(t="ready", shut=bool(native.locked()), voices=VOICES, voice=parts.now()["voice"]["use"], learned=self.learned)
         self.waits_for()

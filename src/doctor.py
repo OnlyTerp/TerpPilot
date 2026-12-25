@@ -103,10 +103,11 @@ def packages():
 def hands():
     import hands as h
     here = h.DRIVER.is_file()
-    gone = not here and (h.DRIVER.parent.exists() or h.DRIVER.parent.parent.exists())          # its folder without it: it was here
-    if not row("Cua Driver, for clicks and typing", here, "its folder is here, the program is not" if gone else "",
+    left = not here and os.environ.get("TERPPILOT_HANDLESS") == "1"          # he said no to it a moment ago, see install.ps1
+    gone = not here and not left and (h.DRIVER.parent.exists() or h.DRIVER.parent.parent.exists())          # its folder without it: it was here
+    if not row("Cua Driver, for clicks and typing", here, "left out: it can talk, but not press or type" if left else "its folder is here, the program is not" if gone else "",
                AGAIN + (". Gone again after that? Then your security software takes it away: look in its history, leave the protection on, and tell us what it said: https://github.com/OnlyTerp/TerpPilot/issues" if gone else
-                        ". Does that not bring it? Its maker's page shows how: https://cua.ai/docs/cua-driver")):
+                        ". Does that not bring it? Its maker's page shows how: https://cua.ai/docs/cua-driver"), needed=not left):
         return
     one = None
     try:
@@ -510,6 +511,25 @@ def last_words(found, running=False):
 
 
 # ---- the report -------------------------------------------------------------------
+def hosts():
+    """Where his own servers and a company's services are. The services that everybody knows, and this PC, are no secret."""
+    try:
+        import configure
+        import parts
+        s = parts.read()
+        said = [s[k].get("address") for k in ("brain", "thinker", "voice", "ears")] + [os.environ.get(f"{k}_BASE_URL") for k in ("OPENAI", "ANTHROPIC")]
+        known = {configure.host_of(x).partition(":")[0] for x in configure.SERVICES.values()} | {"localhost", "127.0.0.1", "api.openai.com", "api.anthropic.com"}
+        out = set()
+        for x in filter(None, said):
+            try:
+                out.add(urllib.parse.urlsplit(x).hostname or "")
+            except ValueError:
+                pass
+        return out - known - {""}
+    except Exception:                           # no setup yet, or one that cannot be read
+        return set()
+
+
 def clean(text):
     """Without what is nobody's business: who somebody is, folders, addresses, keys. Rather too much taken out than too little."""
     text = " ".join(str(text).split())
@@ -520,6 +540,8 @@ def clean(text):
     who = {os.environ.get("USERNAME"), Path.home().name, os.environ.get("COMPUTERNAME"), os.environ.get("USERDOMAIN"), platform.node()} - {None, ""}
     for name in sorted(who, key=len, reverse=True):             # before the folders: an apostrophe in a name would cut one in two
         text = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", "\ue000", text, flags=re.I)
+    for host in sorted(hosts(), key=len, reverse=True):
+        text = re.sub(rf"(?i)(?<![\w.-]){re.escape(host)}(?![\w-])", "<address>", text)
     text = re.sub(r"(?i)\bbearer\s+\S+|\b(?:sk|pk|gh[pousr]|github_pat|hf|xox[abpr]|AIza)[-_]?[\w-]{12,}|\b(?=\w*\d)(?=\w*[a-z])[a-z\d]{24,}\b", "<key>", text)
     text = re.sub(r"(?i)\b(https?://)(?!(?:127\.0\.0\.1|localhost|\[::1\]|aka\.ms|cua\.ai|openrouter\.ai|api\.openai\.com|api\.anthropic\.com|huggingface\.co)(?![\w.@-]))[^\s/'\"]+", r"\1<address>", text)
     text = re.sub(r"(?i)(?<![a-z])(?:file:/+)?(?:[a-z]:|\\{2,4}[^\\/\s]+)[\\/]+(?:[^\\/:*?\"<>|']+[\\/]+)*", "<folder>/", text)

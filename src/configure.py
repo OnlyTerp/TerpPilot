@@ -648,7 +648,7 @@ def given(key, again=False):
         while True:
             names, window = set(parts.looked_up()), parts.variables()
             if window:
-                print(f"    In the upper half: {f'click {key}, then Edit' if again else 'click New'}.{'' if again else f' Name: {key}.'} Value: your key. Then OK, and OK once more. I wait here. Ctrl+C goes on without it")
+                print(f"    In the upper half: {f'click {key}, then Edit' if again else 'click New'}.{'' if again else f' Name: {key}.'} Value: your key. Then OK, and OK once more. I wait here. Close that window to go on without it")
             else:
                 print(f"    That window did not open. {set_it(key)}")
             while window and window.poll() is None and not there():

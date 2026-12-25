@@ -306,6 +306,8 @@ def no_way():
     check("  after a while it says who does not answer, and lets him try anyway", last("broken")["why"].startswith("No answer from Claude.") and last("broken")["fix"] == "anyway" and "Claude" in s.waits, (last("broken"), s.waits)); SHOWN.append(last("broken"))
     app.missing = lambda *_: [] if app.line.reaches(*away[1:]) else [away]; real, app.line.socket.create_connection = app.line.socket.create_connection, lambda *a, **k: (_ for _ in ()).throw(TimeoutError())
     time.sleep(.3); early = last("ready"); s.sign_in("anyway"); check("  a click: it starts, and nothing here says any more that there is no way", not early and until(lambda: bool(last("ready")), 5) and app.line.reaches(*away[1:]) and not app.line.reaches("127.0.0.1", 9, .2), seen[-2:])
+    app.line.sees([away]); check("  while none can be seen from here that stays, also when everything runs", app.line.blind)
+    look, app.line.outside = app.line.outside, lambda *a: True; app.line.sees([own]); still = app.line.blind; app.line.sees([own, away]); app.line.outside = look; check("  and once one is seen it waits for the internet again, as ever", still and not app.line.blind)
     app.line.socket.create_connection, app.line.blind = real, False
     s, seen, last, _ = rig([], {}, dict(brain=dict(use="local", model="m", address="http://127.0.0.1:9/v1"), thinker=dict(use="claude"), voice=dict(use="chatgpt"))); app.missing = lambda *_: [away, parts.VOICE]; s.pause = lambda n: s.closed.set(); s.prepare()
     check("the model that plans is on this PC: no internet for the rest holds it up", bool(last("ready")) and not last("broken"), seen)

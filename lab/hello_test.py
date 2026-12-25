@@ -192,8 +192,9 @@ def news():
     # a page or a film can have one of its own
     own = page("https://shop.example/", [("Button", "Start the tour", ""), ("Button", "Skip intro", "")]); on = lambda text, w: (setattr(h, "asked", text), H.quick(reflex.plain(text), w) or {})[1].get("act")
     check("a tour on the page is the page's", on("start the tour", own) is None and on("skip the intro", own) is None, (on("start the tour", own), on("skip the intro", own)))
-    check("ours can still be had there", on("show me around", own) == on("start the tour again", own) == "around" and on("no more tips", own) == "skip", [on(x, own) for x in ("show me around", "start the tour again", "no more tips")])
-    plain = page("https://nowhere.example/"); check("and where there is none it is ours", on("start the tour", plain) == "around" and on("skip the intro", plain) == "skip", [on(x, own) for x in ("show me around", "start the tour again", "no more tips")])
+    check("ours can still be had there", on("show me around", own) == on("start your tour again", own) == "around" and on("no more tips", own) == "skip", [on(x, own) for x in ("show me around", "start the tour again", "no more tips")])
+    check("  \"again\" and \"replay\" are for the page as well, when it has one", not any(on(x, own) for x in ("replay the intro", "start the tour again", "restart the tour")), [on(x, own) for x in ("replay the intro", "start the tour again", "restart the tour")])
+    plain = page("https://nowhere.example/"); check("  and ours where it has none", on("replay the intro", plain) == on("restart the tutorial", plain) == "around", on("replay the intro", plain)); check("and where there is none it is ours", on("start the tour", plain) == "around" and on("skip the intro", plain) == "skip", [on(x, own) for x in ("show me around", "start the tour again", "no more tips")])
     plain.snapshot = None; at[0] = 3; check("a page nobody has read yet: ours only for somebody new", on("start the tutorial", plain) is None); at[0] = 0; check("who gets it", on("start the tutorial", plain) == "around"); at[0] = 3
 
     # back to the introduction

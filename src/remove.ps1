@@ -57,6 +57,10 @@ if ($copies -and -not (Ask-Yes "Delete the second names that TerpPilot made in O
 $driver = Join-Path $env:LOCALAPPDATA 'Programs\Cua\cua-driver'           # only a link. What it leads to is in the user folder
 $cua = (Test-Path -LiteralPath $driver) -and (Ask-Yes 'Delete Cua Driver, which did the clicking? Another program may be using it')
 
+$work = Join-Path $env:USERPROFILE 'TerpPilot'          # what background agents made is in here, and that is his. The two are copies of Python and Node, which TerpPilot makes again when it needs them
+$tools = @('.tools', '.tools-new' | ForEach-Object { Join-Path $work $_ } | Where-Object { Test-Path -LiteralPath $_ })
+if ($tools -and -not (Ask-Yes 'Delete the copies of Python and Node that background agents worked with? What the agents made for you stays')) { $tools = @() }
+
 Say 'Removing'
 try {                           # backups and the like in Windows' scheduler: only those that start this copy
     $clock = New-Object -ComObject Schedule.Service; $clock.Connect(); $tasks = $clock.GetFolder('\TerpPilot')
@@ -85,9 +89,8 @@ foreach ($icon in $places | Where-Object { $_ } | Select-Object -Unique | ForEac
     if (-not (Test-Path -LiteralPath $icon)) { continue }
     if ("$((New-Object -ComObject WScript.Shell).CreateShortcut($icon).TargetPath)".StartsWith("$Root\", 'OrdinalIgnoreCase')) { Remove-Item -LiteralPath $icon -Force }         # only if it starts this copy
 }
-$work = Join-Path $env:USERPROFILE 'TerpPilot'          # what background agents made is in here, and that is his. The two are copies of Python and Node, which TerpPilot makes again when it needs them
-$null = Remove-All (Join-Path $work '.tools\ready')           # first: another copy of TerpPilot then knows that it has to make them anew, also if some of it is in use
-foreach ($n in '.tools', '.tools-new') { if (-not (Remove-All (Join-Path $work $n))) { Note "Still in use: $(Join-Path $work $n). Delete it after the next restart." } }
+if ($tools) { $null = Remove-All (Join-Path $work '.tools\ready') }          # first: another copy of TerpPilot then knows that it has to make them anew, also if some of it is in use
+foreach ($t in $tools) { if (-not (Remove-All $t)) { Note "Still in use: $t. Delete it after the next restart." } }
 if ((Test-Path -LiteralPath $work) -and -not (Test-Path -LiteralPath (Join-Path $work 'src'))) {         # with src it is a copy of the program itself
     if (Get-ChildItem -LiteralPath $work -Force -ErrorAction SilentlyContinue) { Note "What background agents made for you stays in $work" } else { $null = Remove-All $work }
 }

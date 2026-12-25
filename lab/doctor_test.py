@@ -138,7 +138,12 @@ def unseen():
     import hands, stage
     with tempfile.TemporaryDirectory() as home:
         gone = Path(home) / "cua-driver/bin/cua-driver.exe"
-        with Swap(hands, DRIVER=gone): never = rows(d.hands)[0]; gone.parent.mkdir(parents=True); taken = rows(d.hands)[0]
+        with Swap(hands, DRIVER=gone): never = rows(d.hands)[0]; d.os.environ["TERPPILOT_HANDLESS"] = "1"; left = rows(d.hands)[0]; del d.os.environ["TERPPILOT_HANDLESS"]; gone.parent.mkdir(parents=True); taken = rows(d.hands)[0]
+        check("he said no to Cua Driver at setup: it is advice, and setup can end with Ready", not left["ok"] and not left["needed"] and "left out" in left["seen"] and never["needed"], (left, never))
+        import parts
+        his = parts.read("none"); his["brain"].update(use="api", maker="openai", key="WORK_KEY", address="https://llm.acme.example:8443/v1")
+        with Swap(parts, read=lambda *a, **k: his): said = d.clean("Brain: llm.acme.example cannot be reached. OpenRouter at https://openrouter.ai/api/v1 can")
+        check("a company's own address is not in the report", "acme" not in said and "openrouter.ai" in said, said)
         check("Cua Driver's folder without it: somebody took it away, and nobody is told to switch protection off", "security software" not in never["fix"] and "security software" in taken["fix"] and "leave the protection on" in taken["fix"] and taken["fix"].startswith(d.AGAIN), (never, taken))
         edge = Path(home) / "Microsoft/Edge/Application/msedge.exe"; edge.parent.mkdir(parents=True)
         with Swap(stage, ELECTRON=Path(home) / "none"), Swap(d, os=types.SimpleNamespace(environ={"ProgramFiles": home})): neither = rows(d.window)[0]; edge.touch(); one = rows(d.window)[0]

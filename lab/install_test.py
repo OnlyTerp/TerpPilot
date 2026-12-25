@@ -924,7 +924,7 @@ def removing():
     with open(root / "README.md", "rb"):
         said, code, called = run(root / "src/remove.ps1", home="goer", answers="y\nn\nn\n")
         check("remove: another program holds a file. It says so, and can be run again", code == 1 and "README.md could not be deleted" in said and (root / "src/remove.ps1").is_file() and (root / "remove.cmd").is_file(), said)
-    said, code, called = run(root / "src/remove.ps1", home="goer", answers="y\nn\ny\n", OneDrive=str(me / "OneDrive"))
+    said, code, called = run(root / "src/remove.ps1", home="goer", answers="y\nn\ny\ny\n", OneDrive=str(me / "OneDrive"))
     check("remove: the program is gone", not any((root / n).exists() for n in (".venv", "src", "install.cmd")), said)
     check("  what is yours stays when you say no", (root / "data/calls").is_dir() and (root / "addons/dice").is_dir() and (root / "holiday.jpg").is_file(), said)
     check("  a link is taken away, not what is behind it", not (root / "lab").exists() and (keep / "precious.txt").is_file())
