@@ -9,6 +9,14 @@ They are all off until you switch them on. [Add-ons that others wrote](ADDONS.md
 
 Switch them on in TerpPilot's settings, under **Add-ons**.
 
+### bookmark
+
+Reads you a long file from your folders, part by part, and keeps your place in each one, also after a restart: text, Markdown, saved web pages, Word, LibreOffice and EPUB. No PDF.
+
+- **Say:** *Read me the file lighthouse.epub from my downloads.* *Go on with the lighthouse book where we stopped yesterday.*
+- **It may:** read and write files; say things out loud; keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 0\.1
+
 ### convert
 
 Converts units exactly, without a model: lengths, weights, temperatures, cooking measures, speed, area, fuel use, data sizes, pressure, energy, power and time. It says which gallon, cup, ton or ounce it took. No currencies.
