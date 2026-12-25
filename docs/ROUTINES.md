@@ -39,3 +39,12 @@ Timers and reminders ring even when TerpPilot is closed: Windows shows them. One
 ## Memory
 
 "Remember that my dog is called Biscuit." It keeps what you tell it to remember, as plain text on your PC. Ask "what do you remember about me?", and take things back with "forget that my dog is called Biscuit".
+
+### Your names, and your apps
+
+- "Remember that when I say the studio I mean OBS." "Remember that I call Discord the den."
+- "Remember that my browser is Brave." "Remember that I use Spotify for music." "Remember that I prefer Proton Mail for email."
+
+From then on "open the studio", "switch to my music app", "close the den" and "put my editor on the left screen" work at once, without an AI model. The kinds it knows are browser, music, mail, notes, editor, calendar, chat, terminal, videos and files. If it opens the wrong app, say "no, I meant OBS": that counts as well.
+
+These are ordinary notes. A new "my browser is ..." takes the place of the old one, and what you change or delete in the panel under Memory changes this too. If something on the screen or an app is really called that, it goes first. If two notes disagree, or one is only about work, TerpPilot does not guess, and the AI model decides. Such a name only opens, shows, moves or closes an app. Anything that sends, buys or deletes asks you as always.

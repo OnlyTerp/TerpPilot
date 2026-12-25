@@ -124,6 +124,10 @@ Presses in small tools made with Python no longer get lost, a form is never sent
 
 On screens where Windows shows everything at its normal size, clicks in windows that paint their own words could land beside the word. That is repaired, and small letters there are read much better. Names far down in lists that load more are found, and three times as fast. And ordinary requests that TerpPilot refused now work: things to do at 10 or on Monday morning, showing it how something is done, and, in five more languages, remembering what you tell it.
 
+### New
+
+- **Your own names for things, and the apps you prefer.** Tell it once what you call an app, or which browser, music, mail, notes or other app is yours, and "open", "show me", "switch to", "close" and "put it on the left screen" understand that at once, without an AI model. "No, I meant OBS" after "open the studio" teaches it as well. It is read from your notes and corrections in the panel under Memory: change or delete one there, and this goes with it. A button or an app that is really called that still goes first, and TerpPilot never sends, types or calls by such a name without the AI model and the usual questions. Try this: "Remember that when I say the den I mean Discord", then "Open the den".
+
 ### Fixed
 
 - **Requests for later were refused,** such as opening your mail at 10. A plan for later is only saved if you asked for one yourself, so that a web page cannot make one. The words that count as asking were too few: a time with two digits did not count, nor did "this evening", "Monday morning", "on the 5th" or "weekly". The answer was "you did not ask for this yourself". The same happened with "keep me posted on this download", "read new messages from Sam out loud" and "if I say good night, turn everything off". All of these work now, and dates and days in the five other languages as well.
