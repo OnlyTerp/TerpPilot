@@ -218,6 +218,13 @@ def test_later():
     def cards(*names): return [y for i, x in enumerate(names) for y in (box(10 * i + 1, "Text", x, 0, 100 * i), box(10 * i + 2, "Text", "In stock", 0, 100 * i + 28), box(10 * i + 3, "Button", "Edit", 0, 100 * i + 56))]
     lamp = cards("Red lamp", "Blue lamp", "Desk"); got = [later(lamp, cards(*x), 5) for x in (("Red lamp", "Blue lamp", "Desk"), ("Blue lamp", "Desk", "Red lamp"), ("New chair", "Red lamp", "Blue lamp", "Desk"), ("Red lamp", "Green chair", "Desk"), ("Green chair",))]
     ok("Edit on the card of the blue lamp, or nothing", got == [13, 3, 23, "stop", "stop"], got)
+    W = teach.Watch.__new__(teach.Watch); people = cards("Sam Lee", "Priya Nair", "Theo Ode"); W.snap, W.apps = {1: types.SimpleNamespace(body=people, tabs=[], extra=[], title="", url="")}, {1: ("chrome.exe", 1)}
+    r = dict(steps=["x"], taught={"x": dict(W.about(people[2], 1), do="click", asks=False, on=None)}, blanks={"name": "Sam"}, order=["name"]); r["taught"]["x"]["side"] = []; got = []
+    for who in ("priya", "sam", "kim"):
+        host.terppilot.spoken = "edit " + who
+        try: got.append(teach.find(t.ready("edit ...", r, {"name": who})[0][1], people)["id"])
+        except Trouble: got.append("stop")
+    ok("the card of whom he names this time", got == [13, 3, "stop"], got)
     pages = [b(f"Order {1042 + i}", "Hyperlink", id=i + 1, y=40 * i) for i in range(3)]; ok("of numbered ones only that number", later(pages, pages[:1] + pages[2:], 1) is None and later(pages, pages, 1) == 2)
 
     # two windows of one app: the letter he is in is slow
@@ -231,6 +238,20 @@ def test_later():
         except Trouble: return "stop"
         finally: host.desktop, t.looks, t.further = keep; t.hwnd = t.open_then = None
     got = two(0), two(3), two(999, title="Another letter"), two(999, asks=False, title="Another letter"); ok("Send in the letter he is in, not in the other one that is open", got == (1, 1, "stop", 2), got)
+
+    # "Next" and "Next" again, on a page that is slow
+    def twice(after, asks=False):
+        """The page moves on so many looks after the first press. Gives how many presses had gone before each page was looked at, or what he hears."""
+        on, did, keep = [0], [], (t.place, t.reach, t.act, t.mark); d = dict(seen(b("Next"), []), of=1, asks=asks)
+        def mark(window): on[0] += bool(did); return "page 2" if on[0] > after else "page 1"
+        t.place, t.reach, t.mark = lambda d, wait=6: (types.SimpleNamespace(at=dict(window_id=1)), b("Next")), lambda s, r: (s, 1), mark
+        def act(L, d, step, window): did.append("page 2" if on[0] > after else "page 1"); t.still = True
+        t.act, t.last_press = act, None
+        try: [t.click(host.terppilot, d) for _ in range(2)]
+        except Trouble as e: did.append("stop")
+        finally: t.place, t.reach, t.act, t.mark = keep; t.last_press, t.still = None, False
+        return did
+    got = twice(6), twice(10 ** 9, asks=True), twice(10 ** 9); ok("Next, twice: the second one is for the next page", got == (["page 1", "page 2"], ["page 1", "stop"], ["page 1", "page 1"]), got)
     page.client = client; host.close()
 
 

@@ -632,7 +632,7 @@ class Teach:
         self.host, self.keys, self.lock = host, Keys, threading.RLock()
         self.watch = self.draft = self.fresh = self.armed = None         # what is going on; what has no name yet; the one saved last, for "the subject changes each time"; the step that is next
         self.line = ""
-        self.hwnd, self.open_then, self.typed, self.filled, self.sights, self.still, self.at_step, self.rest = None, None, None, {}, {}, False, "", ()        # while a routine runs; open_then: the windows there were at its first step; filled: what it put in which box; rest: the steps still to come
+        self.hwnd, self.open_then, self.typed, self.filled, self.sights, self.still, self.last_press, self.at_step, self.rest = None, None, None, {}, {}, False, None, "", ()        # while a routine runs; open_then: the windows there were at its first step; filled: what it put in which box; rest: the steps still to come; last_press: which one, and how the window looked after it
 
     # ---- the host's side ---------------------------------------------------
     def quick(self, text, window=None):
@@ -874,7 +874,7 @@ class Teach:
             raise Trouble(f"{name} needs to know: {', '.join(missing)}")
         if wrong := [k for k in given if k not in blanks and k not in sets]:
             raise Trouble(f"{name} has no blank called {wrong[0]!r}; there are: {', '.join(dict.fromkeys([*blanks, *sets]))}")
-        self.hwnd, self.open_then, self.typed, self.filled, self.sights, self.still, out = None, None, None, {}, {}, False, []
+        self.hwnd, self.open_then, self.typed, self.filled, self.sights, self.still, self.last_press, out = None, None, None, {}, {}, False, None, []
         for line in r["steps"]:
             d = r["taught"].get(line)
             if d:
@@ -1080,10 +1080,23 @@ class Teach:
         sight, row = self.place(d)
         if d["on"] is not None and row["selected"] == d["on"]:
             return                              # it is that way already
+        what, last = (sight.at["window_id"], row["role"], whole(row["label"])), self.last_press
+        if self.still and last and last[0] == what:       # "Next" and "Next" again: nothing has changed since the first one, so this may be the old page still
+            end = time.perf_counter() + 4
+            while not (moved := self.mark(sight) != last[1]) and time.perf_counter() < end:
+                L.check()
+                time.sleep(.1)
+            if moved:
+                sight, row = self.place(d)
+            elif d["asks"]:
+                raise Trouble(f"nothing changed after I pressed {short(row['label'], 60) or 'it'}, so I did not press it a second time")
         window, i = self.reach(sight, row)
         if len(self.filled) > 1:                # before Send he hears who it goes to as well, not only the last box
             L.typed = (L.typed or ("",))[0], "; ".join(f"{k}: {v}" for k, v in self.filled.items())
+        self.last_press = None
         self.act(L, d, dict(do="click", id=i), window)
+        if self.still:
+            self.last_press = what, self.mark(sight)
         if d["on"] is not None and next((r["selected"] for r in rows_in(sight.once()) if r["id"] == row["id"]), d["on"]) != d["on"]:
             raise Trouble(f"{short(row['label'], 60)} did not change")
 
