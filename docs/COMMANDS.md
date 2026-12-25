@@ -145,7 +145,7 @@ More: [Routines and reminders](ROUTINES.md).
 - "Do I need an umbrella tomorrow?" "When is sunset?" It asks for your town once and keeps it on your PC. The weather service, Open-Meteo, gets the town, and [so does a web search](PRIVACY.md#only-when-you-ask-for-it).
 - Mark your address and say "save this as a snippet called my address". From then on "insert my address" types it.
 - "Put 45 in C7." In the Google sheet that is open in your browser.
-- Mark some text, hold **Ctrl+Alt+D** and say "shorter", "more polite" or "make it a list".
+- Mark some text, hold **Ctrl+Alt+D** and say "shorter", "more polite" or "make it a list". Then go on with "even shorter" or "back to the original". [How that works](APPS.md#changing-text-you-marked), and [numbers, signs and lists](APPS.md#dictating-numbers-signs-and-lists) while you dictate.
 
 ## When something is wrong with the PC
 
