@@ -221,6 +221,8 @@ class Words:
                     a, got = a + skip, got[skip:]
                     if self.no.search(got) or self.join.search(got) or self.points.search(got):
                         return None             # more than a name, or a name that is none
+                elif "when" in fill and a == first + m.end("when") + 1 and self.clock.loose.search(said, m.start("when"), m.end("when")) and not re.search(r"\d[:.]\d", text[where[first + m.start("when")]:where[a]]):
+                    return None                 # "a las ocho una reunión", "a las 8 10 minutos de yoga": is the second number still the time, or what it is about?
                 elif "when" in fill and (self.join.match(got) or self.clock.left.match(got)):
                     return None                 # some of the time is still in there: "y a las 9 ...", "marzo a las 9 ...", "... mañana"
                 elif self.asking.match(got) or english == "search for {words}" and (self.the.match(got) or self.no.match(got)):
@@ -293,6 +295,7 @@ class Clock:
         self.part = {p: k for k in ("am", "pm", "evening") for p in some(d[k])}
         self.numbers, word = numbers, either(numbers)
         self.first = re.compile(rf"({either([*self.days, *self.part])})(?: |$)")
+        self.loose = re.compile(rf"(?:^| )(?:\d\d?|{word}) (?:\d\d?|{word})$")
         self.at = re.compile(rf"(?:{'|'.join(re.escape(x) for x in sorted(some(d['at']), key=len, reverse=True))})(?: |(?<=')|$)")
         self.clocks = [(re.compile(re.sub(r"\\\{([hm])\\\}", rf"(?P<\1>\\d\\d?|{word})", re.escape(" ".join(p.casefold().split()))) + r"(?: |$)"), plus)
                        for plus, p in sorted(((k, p) for k, ps in d["clock"].items() for p in ps), key=lambda x: -len(x[1]))]

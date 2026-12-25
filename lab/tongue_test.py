@@ -172,6 +172,13 @@ for c, some in dict(es="a las 12 de la noche apagar el horno|a las 9 de la noche
                     fr="à 9 heures d'appeler Anna le 15 mars|à 9 heures d'appeler Anna demain|à 2 heures de la nuit de vérifier le serveur", de="um 9 an den Anruf morgen|um 9 an den Anruf am 15. März").items():
     for x in some.split("|"): said = dict(es="Recuérdame ", pt="Lembra-me ", it="Ricordami ", fr="Rappelle-moi ", de="Erinnere mich ")[c] + x; ok(f"{c}: {said!r} rings {rings(c, said)}", rings(c, said) == [None])
 for c, said in (("es", "Pon una alarma para el 15"), ("it", "Svegliami alle 5 di notte")): ok(f"{c}: {said!r} rings {rings(c, said)}", rings(c, said) == [None])
+# "às vinte e duas" is ten in the evening, and with something behind it that is not in the list the brain takes it
+for said, at in {"Me acorda às vinte e duas": "22:00", "Coloca um alarme para as vinte e uma": "21:00", "Me lembra às vinte e duas de tomar o remédio": "22:00", "Me acorda às vinte e três horas": "23:00", "Me acorda às vinte": "20:00", "Me acorda às vinte e cinco": "20:05",
+                 "Me acorda às vinte e duas e meia": None, "Me acorda às vinte e duas e trinta": None}.items(): got = rings("pt", said); ok(f"pt: {said!r} rings {got}", [x and x[0] for x in got] == [at])
+# without a word between them, a number behind the hour may be the first word of what it is about
+for said, *want in (("Recuérdame a las ocho una reunión",), ("Recuérdame mañana a las ocho una cita con Ana",), ("Recuérdame a las ocho diez minutos de estiramientos",), ("Recuérdame a las 8 10 minutos de yoga",), ("Recuérdame a las 8:30 llamar a Ana", "20:30", "to llamar a ana"),
+                    ("Recuérdame a las ocho y diez llamar a Ana", "20:10", "to llamar a ana"), ("Recuérdame a las ocho diez que llame a Ana", "20:10", "to llame a ana"), ("Recuérdame a las ocho llamar a Ana", "20:00", "to llamar a ana")):
+    got = rings("es", said); ok(f"es: {said!r} rings {got}", [x and [x[0], x[2]] for x in got] == [want or None])
 # alarms set in the afternoon, at three: where the evening is "18 Uhr 45" a bare 6:45 is the next morning and 12 is noon. English says 6:45 for both and stays as it was
 for c, some in dict(de={"Stell den Wecker auf 6 Uhr 45": "06:45", "Stell einen Wecker auf 7 Uhr": "07:00", "Weck mich um 6 Uhr 45": "06:45", "Wecker auf 11 Uhr": "11:00", "Wecker auf 12 Uhr 30": "12:30", "Stell den Wecker für morgen früh auf 6 Uhr 45": "06:45"}, es={"Pon la alarma a las 6:45": "06:45", "Pon la alarma a las 12": "12:00"},
                     fr={"Mets le réveil à 6h45": "06:45", "Mets un réveil pour le matin à 6h45": "06:45"}, pt={"Coloca o despertador para as 6h45": "06:45"}, it={"Metti la sveglia alle 7": "07:00"}).items():

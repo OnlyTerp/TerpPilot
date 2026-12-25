@@ -2639,7 +2639,8 @@ months = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "
 am = ["da manhã", "de manhã"]
 pm = ["da tarde", "à tarde"]
 evening = ["da noite", "à noite"]
-clock = { "0" = ["{h}h{m}", "{h}h", "{h} e {m}", "{h} {m}", "{h} horas e {m}", "{h} horas", "{h} hora", "{h} em ponto", "{h}"], "30" = ["{h} e meia", "{h} horas e meia"], "-m" = ["{m} para as {h}", "{m} para a {h}"] }
+# "vinte e duas" is one number, and not two past eight in the evening. Four letters and more are compared without accents, so it is "tres" here
+clock = { "1260" = ["vinte e uma horas", "vinte e uma"], "1320" = ["vinte e duas horas", "vinte e duas"], "1380" = ["vinte e tres horas", "vinte e tres"], "0" = ["{h}h{m}", "{h}h", "{h} e {m}", "{h} {m}", "{h} horas e {m}", "{h} horas", "{h} hora", "{h} em ponto", "{h}"], "30" = ["{h} e meia", "{h} horas e meia"], "-m" = ["{m} para as {h}", "{m} para a {h}"] }
 week = ["segunda-feira|segunda", "terça-feira|terça", "quarta-feira|quarta", "quinta-feira|quinta", "sexta-feira|sexta", "sábado", "domingo"]
 on = ["na {d}", "no {d}", "{d}"]
 every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
