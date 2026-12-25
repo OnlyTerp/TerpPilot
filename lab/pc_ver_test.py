@@ -3,7 +3,7 @@
     python lab/pc_ver_test.py          what can be held against stand-ins. Changes nothing on this PC
 """
 from here import LAB, ROOT, SCRATCH
-import os, sys, types
+import os, sys
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 good = bad = 0

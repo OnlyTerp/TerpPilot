@@ -391,8 +391,8 @@ def by_script(script, url):
 
 def anew():
     """Nobody got through: the scripts are asked again, however short ago that was. The laptop may be in another network by now."""
-    for ask, (said, _) in list(KEPT.items()):
-        KEPT[ask] = said, 0
+    for ask, (said, _, t) in list(KEPT.items()):
+        KEPT[ask] = said, 0, t
 
 
 def proxy(host, port=443, kind=""):

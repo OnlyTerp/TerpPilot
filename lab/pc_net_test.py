@@ -265,7 +265,7 @@ def others():
 
 def moves():
     """A laptop: the brain with a key was made in the office, and now it is at home, where the company's proxy is not. And the other way round."""
-    import json, httpx
+    import json
     data = lambda *all: "".join(f"event: {d.get('type', 'x')}\ndata: {json.dumps(d)}\n\n" for d in all).encode()
     claude = data(dict(type="message_start", message=dict(id="m", type="message", role="assistant", model="x", content=[], stop_reason=None, stop_sequence=None, usage=dict(input_tokens=1, output_tokens=1))),
                   dict(type="content_block_start", index=0, content_block=dict(type="text", text="")), dict(type="content_block_delta", index=0, delta=dict(type="text_delta", text="hello")), dict(type="content_block_stop", index=0),
@@ -291,7 +291,7 @@ def moves():
             check("  and while it works, nobody looks for the way", got == "hello" and not looks, (got, looks)); b.kill()
         new.close()
     del os.environ["ANTHROPIC_BASE_URL"]
-    parts.KEPT[("s", "h", 443)] = "http://old:1", time.monotonic(); parts.anew(); check("the script is asked again after that, and not a minute later", parts.KEPT.pop(("s", "h", 443)) == ("http://old:1", 0))
+    parts.KEPT[("s", "h", 443)] = "http://old:1", time.monotonic(), None; parts.anew(); check("the script is asked again after that, and not a minute later", parts.KEPT.pop(("s", "h", 443)) == ("http://old:1", 0, None))
 
 
 def offline():
