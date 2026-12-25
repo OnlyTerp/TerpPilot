@@ -308,18 +308,13 @@ class Tree:
         if not el:
             return True
         high = self.view[3] - self.view[1]
-        if not item["off"] and (item["kind"] in ("link", "button") or item["at"] and self.view[1] - 2 <= item["at"][1] < self.view[1] + .6 * high):
+        if item["kind"] in ("part", "table") and not item["off"] and item["at"] and item["at"][1] <= self.view[1] + 2:
+            return self.back_to(item)
+        if not item["off"] and (item["kind"] in ("link", "button") or item["at"] and item["at"][1] < self.view[1] + .6 * high):
             return True
-        tall = not item["off"] and item["at"] and item["at"][1] < self.view[1] - 2          # he is in the middle of it, such as the main part, and its beginning is further up
-        there = lambda: not el.CurrentIsOffscreen and (not tall or el.CurrentBoundingRectangle.top >= self.view[1] - 2)
+        there = lambda: not el.CurrentIsOffscreen
         self.window.stir()
-
-        def start():
-            r = self.range(item)
-            if tall:                            # a page shows the end of what is larger than the window, so it is asked for the beginning alone
-                r.MoveEndpointByRange(1, r, 0)
-            r.ScrollIntoView(True)
-        for way in (start if self.doc else None, lambda: el.GetCurrentPattern(10017).QueryInterface(U.IUIAutomationScrollItemPattern).ScrollIntoView()):
+        for way in ((lambda: self.range(item).ScrollIntoView(True)) if self.doc else None, lambda: el.GetCurrentPattern(10017).QueryInterface(U.IUIAutomationScrollItemPattern).ScrollIntoView()):
             with contextlib.suppress(page.comtypes.COMError, ValueError, AttributeError):
                 if way:
                     way()
@@ -329,7 +324,28 @@ class Tree:
                             self.window.stir()
                             return True
                         time.sleep(.025)
-        return bool(tall)
+        return False
+
+    def back_to(self, item):
+        """The beginning of something larger than the window, such as the main part, while he is in the middle of it. Windows gives only the piece that shows as its place,
+        so nothing says where it begins: the page is sent there, first by its words and then by the first thing in it."""
+        was = self.depth()
+        if not was:                             # it is at the top, or does not say where it is
+            return True
+        self.window.stir()
+        inside = next((y for y in self.items[self.items.index(item) + 1:] if y["kind"] == "heading"), None)
+        for x in filter(None, (item, inside)):
+            with contextlib.suppress(page.comtypes.COMError, ValueError, AttributeError):
+                r = self.range(x)
+                r.MoveEndpointByRange(1, r, 0)          # its beginning alone
+                r.ScrollIntoView(True)
+                end = time.perf_counter() + .5
+                while time.perf_counter() < end:
+                    if self.depth() != was:
+                        self.window.stir()
+                        return True
+                    time.sleep(.025)
+        return not (inside and inside["off"])
 
     def link_in(self, item):
         """The link that a heading has in it, or stands in: the way news and search results are made."""
