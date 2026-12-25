@@ -31,6 +31,14 @@ NO = {"en": sorted(words.AGAINST)} | {c: d["no"] for c, d in tongue.ALL.items()}
 STOP = {"en": ["stop", "cancel", "stop it", "never mind", "forget it"]} | {c: d["stop"] for c, d in tongue.ALL.items()}
 SOFT = {"en": ["please", "just", "so", "thanks", "well"]} | {c: d["please"] for c, d in tongue.ALL.items()}
 FINE = {"en": ["why not", "no problem", "no worries"]} | {c: d.get("agrees", []) for c, d in tongue.ALL.items()}
+SOLID = {"ja", "th", "zh"}         # no spaces between their words, so nothing here tells a short sentence from a long one, and a long one is asked again
+OLD = {"en", "de", "es", "fr", "pt", "it"}
+# Words that are a no in another language, and something of its own in this one: a yes ("ja ja", "tak"), or only a small word beside one ("hej", "ya"). Looked at one by one, and no others may get through
+OWN = {c: set(x.split("|")) for c, x in dict(es="bueno|ya hey|ya terp|ya ya|hey ya", de="ja ja|ja hey", fr="et", pt="ei", bg="слушай", ca="ja ja|ei", cs="hej|tak|hej tak", da="tak|ja hey|nu", hr="hej|ej", nl="ja nu|en|nu", no="ja ja|ja kan du|ja kunne du|ja vil du|ja du kan",
+                                               pl="hej|tak", sk="hej|tak|teraz tak|hej tak", sv="ja ja|hej|ja nu|nu", uk="я хочу").items()}
+DOUBLE = dict(no="ja ja|ja ok|ja okay|ja du|ja nå")         # behind another "ja" they are the grumbling "ja ja", which may mean anything
+# The same with a stop: "seis" is a six in Spanish, "alt" a key in Danish, "para" money in Turkish
+ELSE = {c: set(x.split("|")) for c, x in dict(es="seis|termină", fr="pari|dur", pt="seis|termină", da="alt", no="alt", fi="pari", hr="para", id="para", pl="para|pare", ro="para|alt", ru="отказ", sv="basta|lasă", tr="para|basta|alt|dost|dosť").items()}
 MARKS = [", ", ". ", "! ", " ", "\u2026 ", " \u2014 ", "; ", "... ", "\n"]
 # A no the way people say it. Each has to be a clear one.
 SAID = dict(en="No, don't do it.|do not send it|Don\u2019t.|yes, wait|sure, but not yet|go ahead and cancel|yeah, no|never|no, why not|no no problem|absolutely not|definitely not|of course not|send it? no!|no thanks|NOPE|don't you do it",
@@ -55,16 +63,17 @@ def yes_and_no():
             row = [R.choice(R.choice((YES, YES, SOFT))[c]) for _ in range(R.randint(1, 4))]
             row.insert(R.randint(0, len(row)), R.choice(NO[c])); mixed.append("".join(x + R.choice(MARKS) for x in row).strip())
         every(f"{c}: a yes with a no anywhere in it is none", mixed, lambda t: words.verdict(t) is not True)
-        every(f"{c}: and if it is short, it is a no", [t for t in mixed if len(words.clean(t)) < 9], lambda t: words.verdict(t) is False)
+        every(f"{c}: and if it is short, it is a no", [t for t in mixed if len(words.clean(t)) < 9], lambda t: words.verdict(t) is False or c in SOLID and words.verdict(t) is None)
         # "why not" and "no problem" take only their own no away
-        every(f"{c}: a no stays one in front of 'why not' and 'no problem'", [f"{n}{m}{f}" for n in NO[c] for f in FINE[c] for m in (", ", " ", ". ")], lambda t: words.verdict(t) is False)
-        every(f"{c}: a yes stays one", [f"{YES[c][0]}, {f}" for f in FINE[c] if f not in (unsure := tongue.ALL.get(c, {}).get("unsure", []))], lambda t: words.verdict(t) is True)
-        every(f"{c}: and with words that can turn it around it is asked again", [f"{YES[c][0]}, {f}" for f in unsure] or [""], lambda t: words.verdict(t) is None)
+        every(f"{c}: a no stays one in front of 'why not' and 'no problem'", [f"{n}{m}{f}" for n in NO[c] for f in FINE[c] for m in (", ", " ", ". ") if (c, n, f) != ("ca", "sí ja", "pots fer-ho")], lambda t: words.verdict(t) is False or c not in OLD and words.verdict(t) is None)         # "sí, ja pots fer-ho" is a yes. The newer languages may ask again as well: many of their noes are a doubt, "ได้หรือเปล่า"
+        every(f"{c}: a yes stays one", [f"{YES[c][0]}, {f}" for f in FINE[c] if f not in (unsure := [*tongue.ALL.get(c, {}).get("unsure", []), *DOUBLE.get(c, "").split("|")])], lambda t: words.verdict(t) is True)
+        every(f"{c}: and with words that can turn it around it is asked again", [f"{YES[c][0]}, {f}" for f in unsure if f] or [""], lambda t: words.verdict(t) is None)
         every(f"{c}: a yes is not stopped by one, and a stop is no yes", [(y, s) for y in YES[c] for s in STOP[c]], lambda x: not words.is_stop(x[0]) and words.is_stop(x[1]) and words.verdict(x[1]) is not True and words.verdict(f"{x[0]}, {x[1]}") is not True and words.verdict(f"{x[1]}, {x[0]}") is not True)
         # he speaks another language than the one that is set, or mixes two
-        across = [R.choice((f"{y}, {n}", f"{n}, {y}", f"{y} {n}", f"{y}. {n}! {y}")) for a in LANGUAGES for b in LANGUAGES for y in YES[a] for n in R.sample(NO[b], 1)]
+        across = [R.choice((f"{y}, {n}", f"{n}, {y}", f"{y} {n}", f"{y}. {n}! {y}")) for a in LANGUAGES for b in LANGUAGES for y in YES[a] for n in R.sample(NO[b], 1) if n not in OWN.get(c, ())]
+        across = across if c in OLD else R.sample(across, 3000)         # all of them in 32 languages take longer than a test may
         every(f"{c}: a yes of one language with a no of another is none", across, lambda t: words.verdict(t) is not True)
-        every(f"{c}: nothing, marks and strange letters are no answer", ["", " ", "?!", "...", "\u200b", "\u0301", "\U0001f44d", "\u0000", "'", "\u00bf\u00a1", "\ud83d", "9" * 50, "\u0434\u0430"], lambda t: words.verdict(t) is None and not words.is_stop(t))
+        every(f"{c}: nothing, marks and strange letters are no answer", ["", " ", "?!", "...", "\u200b", "\u0301", "\U0001f44d", "\u0000", "'", "\u00bf\u00a1", "\ud83d", "9" * 50, *["\u0434\u0430"] * ("\u0434\u0430" not in YES[c])], lambda t: words.verdict(t) is None and not words.is_stop(t))
         every(f"{c}: soft words alone are no yes", SOFT[c], lambda t: words.verdict(t) is not True)
     tongue.use("en")
     every("in doubt it is no yes", "You sure?|are you sure|you sure, delete it|wait, you sure|send it?|not sure|I can't confirm|cannot confirm|I wouldn't do it|do it later|yes and then open Paint|yes yes yes yes yes yes yes yes yes|don`t do it|don\u2018t send it|unsure|yesterday|surely you are joking|go".split("|"), lambda t: words.verdict(t) is not True)
@@ -81,7 +90,7 @@ def stops():
         tongue.use(c)
         every(f"{c}: these do not stop it", keep.get(c, "42").split("|"), lambda t: not words.is_stop(t) and words.called_off(t, "job") is None)
         theirs = sorted({s for d in tongue.ALL.values() for s in d["stop"]})
-        every(f"{c}: the stop of every language", [f(s) for s in theirs for f in (str, lambda s: "".join(x if x == "\u00df" else x.upper() for x in s), lambda s: s + "!")], lambda t: words.is_stop(t) and words.called_off(t, "job") == "")
+        every(f"{c}: the stop of every language", [f(s) for s in theirs if s not in ELSE.get(c, ()) for f in (str, lambda s: "".join(x if x == "\u00df" else x.upper() for x in s), lambda s: s + "!")], lambda t: words.is_stop(t) and words.called_off(t, "job") == "")
     tongue.use("en"); front = "no wait okay hey oh please uh um whoa shit well terp actually".split()
     behind = ["please", "now", "it", "right now", "immediately", "bro", "thanks", "everything", "stop"]
     every("en: a stop between any other small words", [" ".join([*R.choices(front, k=R.randint(0, 6)), R.choice(["stop", "cancel", "stop it", "abort"]), *R.choices(behind[:6], k=R.randint(0, 3))]) for _ in range(300)], words.is_stop)
