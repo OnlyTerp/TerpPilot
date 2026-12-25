@@ -100,7 +100,7 @@ def swap(text, blanks, values):
 def near(row, rows):
     """What stands next to a control, nearest first. That tells one "Delete" from the next, and a box without a name from another."""
     x0, y0, x1, y1 = row["at"]
-    out = []
+    out, most = [], max(500, 333 * native.scale_at(row["at"]))          # 500 was measured at 150%. Never less, or what he showed at 100% is not found again
     for r in rows:
         a0, b0, a1, b1 = r["at"]
         text = flat(r["label"])
@@ -112,7 +112,7 @@ def near(row, rows):
             far = 1.5 * (y0 - b1)
         else:
             continue
-        if far < 500:
+        if far < most:
             out.append((far, text[:80]))
     return list(dict.fromkeys(t for _, t in sorted(out)))[:5]
 
@@ -134,8 +134,8 @@ def side(row, rows, alike=None):
         return []
 
     def line(r):
-        x0, y0, x1, y1 = r["at"]
-        return [" ".join(x["label"].split())[:300] for x in sorted(rows, key=lambda x: x["at"][0]) if min(y1, x["at"][3]) - max(y0, x["at"][1]) > .5 * (y1 - y0) and max(x["at"][0] - x1, x0 - x["at"][2]) < 600
+        (x0, y0, x1, y1), most = r["at"], max(600, 400 * native.scale_at(r["at"]))          # as in near()
+        return [" ".join(x["label"].split())[:300] for x in sorted(rows, key=lambda x: x["at"][0]) if min(y1, x["at"][3]) - max(y0, x["at"][1]) > .5 * (y1 - y0) and max(x["at"][0] - x1, x0 - x["at"][2]) < most
                 and whole(x["label"]) not in ("", whole(r["label"]))]
     others = {whole(x) for r in alike or () if r["id"] != row["id"] for x in line(r)}
     return [x for x in line(row) if whole(x) not in others][:6]

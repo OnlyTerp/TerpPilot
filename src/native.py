@@ -135,6 +135,7 @@ def table(hwnd):
 
 u.GetDpiForWindow.argtypes = [w.HWND]
 u.MonitorFromWindow.argtypes, u.MonitorFromWindow.restype = [w.HWND, w.DWORD], w.HMONITOR
+u.MonitorFromPoint.argtypes, u.MonitorFromPoint.restype = [w.POINT, w.DWORD], w.HMONITOR
 
 
 def stretch(hwnd):
@@ -149,6 +150,13 @@ def stretch(hwnd):
 def zoom(hwnd):
     """How much bigger than at 100% this window is on the screen, also one that Windows blows up because it cannot do that itself."""
     return stretch(hwnd) * (u.GetDpiForWindow(hwnd) or 96) / 96
+
+
+def scale_at(box):
+    """How much bigger than at 100% Windows shows everything on the screen where this box is."""
+    x, y = w.UINT(), w.UINT()
+    c.windll.shcore.GetDpiForMonitor(w.HMONITOR(u.MonitorFromPoint(w.POINT(round((box[0] + box[2]) / 2), round((box[1] + box[3]) / 2)), 2)), 0, c.byref(x), c.byref(y))
+    return (x.value or 96) / 96
 
 
 def photo(hands, at, most=1500):
