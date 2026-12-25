@@ -152,6 +152,7 @@ def trying():
     check("a key that may ask, but not for the list: nobody is blamed", word(code=403, says="Missing scopes: api.model.read") == word(code=401, says="You have insufficient permissions. Missing scopes") == "unsure"); check("a service in trouble: nobody is blamed", word(code=503) == "unsure")
     os.environ["K_KEY"] = "two words"; n = len(Service.got); check("a key with a space in it is not even sent", word() == "key" and len(Service.got) == n)
     os.environ["K_KEY"] = RIGHT; check("nobody there", configure.tried(dict(m, address="http://127.0.0.1:9/v1"))[1] == "silent")
+    check("a typing mistake in the address: said, and neither the setup nor the health check falls over", [configure.tried(dict(m, address=a)) for a in ("https://api.exa mple.com:x/v1", "https://api.example.com:44x/v1")] == [(None, "address")] * 2)
     os.environ["ANTHROPIC_BASE_URL"] = AT.removesuffix("/v1"); P.clear()
     check("Anthropic's own way to send a key", configure.tried(dict(maker="anthropic", key="K_KEY")) == (["maker/one", "openai/gpt-6.2-sol"], "") and Service.got[-1][1] == RIGHT, Service.got[-1][0]); del os.environ["ANTHROPIC_BASE_URL"]
     doctor.SHORT, doctor.ARGS = True, types.SimpleNamespace(patience=1); m = dict(m, use="api", model="maker/two", effort="low", sees=True)
