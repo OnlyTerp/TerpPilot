@@ -214,7 +214,7 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
     powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $to 'src\install.ps1') @choice
     $code = $LASTEXITCODE; $env:PSModulePath = $was; $env:TERPPILOT_STARTS = $null
     $now = Get-Version $to
-    if ($code -eq 0 -and $it.version -ne 'main') { Set-Content -LiteralPath $mark $now -ErrorAction SilentlyContinue }
+    if ($code -eq 0 -and $it.version -ne 'main' -and -not (Test-Path -LiteralPath (Join-Path $to '.venv\old window'))) { Set-Content -LiteralPath $mark $now -ErrorAction SilentlyContinue }
     if ($it.version -eq 'main') { $now = "$now and later changes".Trim() }
     if ($new) { Write-Host "  It is TerpPilot $now, in $to. start.cmd in there starts it, install.cmd repairs or changes it, remove.cmd takes it away." -ForegroundColor Green; Write-Host '' }
     else {

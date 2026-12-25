@@ -28,6 +28,7 @@ $Py = Join-Path $Venv 'Scripts\python.exe'
 $Half = Join-Path $Venv 'unfinished'            # there while packages go in. Still there at the next start: that was cut off
 $User = $env:USERPROFILE                        # not $HOME, which is a network drive on some company PCs
 $Stopped = 'The security software on this PC stopped this step. TerpPilot does not work around that.'
+$Unknown = 'The lines above say why. Run this again once that is solved: what is here already stays.'
 $env:PYTHONUTF8 = '1'
 $env:PYTHONHOME = $env:PYTHONPATH = $null         # another Python on this PC may have set these for all of them, and then none but that one starts
 
@@ -54,16 +55,17 @@ function Ask-Yes($text) {       # Enter alone is a yes, as the big Y says. Anyth
 function Get-Why($text) {       # what usually stands behind a failed download, and what to do about it
     switch -Regex ($text) {
         'No space left|ENOSPC|WinError 112|not enough space|0x80070070|0x80070027' { return 'The disk is full. Make room and run this again.' }
-        '\b407\b|ProxyError|Tunnel connection failed|ProxyNameResolution' { return 'The proxy of your network said no. Set the variable HTTPS_PROXY to its address (your IT knows it), open a new window and run this again.' }
-        'CERTIFICATE_VERIFY|SSLError|TrustFailure|SecureChannel' { return 'Something on the way opens the encrypted connection: a company network, an antivirus, or a Wi-Fi that wants you to sign in first. Open any page in your browser to see. If that is not it, try another network, or ask whoever manages this PC.' }
+        '\(407\)|failed: 407|407 Proxy' { return 'The proxy of your network wants a sign-in, and this step cannot give one. The variable HTTPS_PROXY does not help with that. Use another network, for example at home, or ask whoever manages this one to let this PC through without a sign-in. Then run this again.' }          # never with a password in that variable: everybody can read it there
+        'ProxyError|Tunnel connection failed|ProxyNameResolution' { return 'The proxy of your network said no. Set the variable HTTPS_PROXY to its address (your IT knows it), open a new window and run this again.' }
+        'CERTIFICATE_VERIFY|SSLError|TrustFailure|SecureChannel|trust relationship for the SSL' { return 'Something on the way opens the encrypted connection: a company network, an antivirus, or a Wi-Fi that wants you to sign in first. Open any page in your browser to see. If that is not it, try another network, or ask whoever manages this PC.' }
         'WinError (225|226|1260|4551)\b|0x800700E[12]|0x800704EC|0x800711C7|ScriptContainedMaliciousContent|malicious content|contains a virus|potentially unwanted' { return $Stopped }
         'WinError 206|WinError 3\]|Long Path' { return "The folder's name is too long for Windows. Move the folder to $User\TerpPilot and run install.cmd there." }
         'WinError 5\]|WinError 32\]|Errno 13\]|0x80070005|0x80070020|PermissionError|being used by another' { return 'Another program holds a file in this folder, often an antivirus that is still looking at it. Wait a minute and run this again.' }
-        'NewConnectionError|getaddrinfo|timed out|ConnectionError|NameResolution|ConnectFailure|Timeout|ConnectionReset|IncompleteRead|SendFailure|ReceiveFailure|ConnectionClosed|KeepAliveFailure' { return 'The download did not get through. Check the internet connection and run this again: what is here already stays.' }
+        'NewConnectionError|getaddrinfo|timed out|ConnectionError|NameResolution|ConnectFailure|Timeout|ConnectionReset|IncompleteRead|SendFailure|ReceiveFailure|ConnectionClosed|KeepAliveFailure|remote name could not be resolved|Unable to connect to the remote server' { return 'The download did not get through. Check the internet connection and run this again: what is here already stays.' }
         'from versions: none' { return 'pypi.org did not answer, or has nothing for this Python. Check the internet connection and run this again. If it stays like this, install Python 3.11 (64-bit), delete the folder .venv and try once more.' }
         'No matching distribution|Microsoft Visual C\+\+' { return 'There is no ready-made package for this Python. Install Python 3.11 (64-bit) next to it, delete the folder .venv and run this again.' }
     }
-    return 'The lines above say why. Run this again once that is solved: what is here already stays.'
+    return $Unknown
 }
 function Get-Codes($e) {        # Windows says it in his language, so the numbers behind it tell Get-Why what it was
     $said = "$($e.Message)"
@@ -159,14 +161,34 @@ function Wait-Fetch($it) {          # says how far it is: over and over in the s
     Note "$($it.url) : $($it.why)"; Warn (Get-Why $it.why)
     return $false
 }
+function Get-Known {        # why somebody else's installer failed, where that is known. Nothing for security software: Start-Theirs has said that
+    $why = Get-Why ($script:Told -join "`n")
+    if ($why -notin $Unknown, $Stopped) { return $why }
+}
 function Start-Theirs($name, $url, $page, [string[]]$More) {     # somebody else's own installer: saved where you can read it, then run from there
     $file = Join-Path $Root "data\installers\$name.ps1"
     $null = New-Item -ItemType Directory -Force (Split-Path $file)
-    if (Get-File $url $file) {
+    $script:Told = @()
+    $script:Came = Get-File $url $file
+    if ($script:Came) {
         Note "$url is saved as $file and runs from there. That can take a minute"
         $script = "$(Get-Content -LiteralPath $file -Raw -ErrorAction SilentlyContinue)"
         $known = @($More | Where-Object { $_ -and $script.Contains("[switch]`$$($_.TrimStart('-'))") })         # one that it does not know would stop it at once
-        $told = @(powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $file @known *>&1 | ForEach-Object { "$_" })           # what it asked would not be on the screen, and it would wait for ever
+        $run = @($file)
+        if ($script:Proxied) {          # what this window may do at the proxy, a new one may not by itself
+            $run = @((Join-Path (Split-Path $file) 'through-proxy.ps1'), $file)
+            Set-Content -LiteralPath $run[0] -Encoding UTF8 @'
+# The proxy of this network may want the Windows sign-in. This allows that for the maker's own script, and then starts it as it is
+param($File)
+[Net.WebRequest]::DefaultWebProxy.Credentials = [Net.CredentialCache]::DefaultNetworkCredentials
+$with = @{}
+foreach ($one in $args) { $with["$one".TrimStart('-')] = $true }
+& $File @with
+exit $LASTEXITCODE
+'@
+        }
+        $told = @(powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File @run @known *>&1 | ForEach-Object { "$_" })           # what it asked would not be on the screen, and it would wait for ever
+        $script:Told = $told
         $told | Set-Content -LiteralPath "$file.txt" -Encoding UTF8
         if (-not (Test-Path -LiteralPath $file) -or (Get-Why ($told -join "`n")) -eq $Stopped) { Warn $Stopped; $script:Blocked = $true }
         $told | Select-Object -Last 12 | ForEach-Object { Note $_ }
@@ -228,6 +250,13 @@ function Start-Python($file) {          # from python.org, and only if its maker
         }
     }
 }
+function Get-Trust {        # pip 24.2 and newer goes by the certificates that Windows trusts, a company's own among them. Those since 23.3 can, when they are told to
+    $site = Join-Path $Venv 'Lib\site-packages'
+    if (-not (Test-Path -LiteralPath "$site\pip\_vendor\truststore")) { return }
+    foreach ($it in Get-ChildItem -LiteralPath $site -Filter 'pip-*.dist-info') {
+        if ($it.Name -match '^pip-(\d+\.\d+)' -and [version]$Matches[1] -lt [version]'24.2') { return '--use-feature=truststore' }
+    }
+}
 function Install-Packages([string[]]$What) {        # says what is big, so that nobody thinks it hangs, and everything if it fails
     $all = New-Object 'Collections.Generic.List[string]'
     $null = New-Item -ItemType File -Force $Half
@@ -242,6 +271,11 @@ function Install-Packages([string[]]$What) {        # says what is big, so that 
     if ($ok) { return $true }
     $all | Where-Object { $_ -match 'error' } | Select-Object -Last 6 | ForEach-Object { Note $_ }
     $script:Why = Get-Why ($all -join "`n")
+    $trust = Get-Trust
+    if ($trust -and $What -notcontains $trust -and ($all -match 'CERTIFICATE_VERIFY')) {
+        Note 'Trying once more with the certificates that Windows trusts. They are checked just as strictly'
+        return Install-Packages (@($trust) + $What)
+    }
     return $false
 }
 
@@ -280,8 +314,9 @@ if ($busy) {
     Stop-Here 'Another app, such as Claude or Codex, is using TerpPilot at the moment. Close that app, then run this again.'
 }
 if ($env:OneDrive -and $Root.StartsWith("$env:OneDrive\", 'OrdinalIgnoreCase')) { Warn "OneDrive copies everything in this folder to the cloud, and thousands of files are coming. $User\TerpPilot is a better place for it." }
+$drives = @($Root, $User | ForEach-Object { [IO.Path]::GetPathRoot($_) } | Select-Object -Unique)          # speech models go into the user folder
 if (-not (Test-Path -LiteralPath $Venv)) {
-    foreach ($d in @($Root, $User | ForEach-Object { [IO.Path]::GetPathRoot($_) } | Select-Object -Unique)) {
+    foreach ($d in $drives) {
         $free = (New-Object IO.DriveInfo $d).AvailableFreeSpace / 1GB
         if ($free -lt 3) { Stop-Here ('It needs about 3 GB, and drive {0} has {1:0.0} GB left. Make room, then run this again.' -f $d, $free) }
     }
@@ -291,7 +326,8 @@ if (-not (Test-Path -LiteralPath $Venv)) {
 try {
     [Net.WebRequest]::DefaultWebProxy.Credentials = [Net.CredentialCache]::DefaultNetworkCredentials
     $way = "$([Net.WebRequest]::GetSystemWebProxy().GetProxy('https://pypi.org/'))".TrimEnd('/')
-    if ($way -and $way -ne 'https://pypi.org' -and -not $env:HTTPS_PROXY) {
+    $script:Proxied = $way -and $way -ne 'https://pypi.org'
+    if ($script:Proxied -and -not $env:HTTPS_PROXY) {
         $env:HTTPS_PROXY = $way; $env:HTTP_PROXY = $way
         if (-not $env:NO_PROXY) { $env:NO_PROXY = 'localhost,127.0.0.1,::1' }
         Note "This PC goes out through a proxy, $way, and so does this setup. Claude Code and Codex may need the variable HTTPS_PROXY set to it later on"
@@ -331,7 +367,7 @@ $uses = $uses -split '\s+'
 $driver = Join-Path $env:LOCALAPPDATA 'Programs\Cua\cua-driver\bin\cua-driver.exe'
 $cua = -not (Test-Path -LiteralPath $driver)
 if ($cua) {
-    Say 'Cua Driver: it does the clicking and typing (open source, by Cua)'
+    Say 'To click and type in your apps, TerpPilot needs Cua Driver (open source, by Cua)'
     $cua = Ask-Yes 'Run its official installer, https://cua.ai/driver/install.ps1?'
     if (-not $cua) { Note 'Left out. Without it TerpPilot can talk, but not press or type anything.' }
 }
@@ -348,8 +384,19 @@ foreach ($who in 'claude', 'chatgpt') {
     $p = $plans[$who]
     Say $p.what
     $p.easy = [bool](Get-Command $p.with -ErrorAction SilentlyContinue)
-    if (Ask-Yes $(if ($p.easy) { "Install it with $($p.with.Replace('.cmd', '')), $($p.pack | Where-Object { $_ -match '[./]' })?" } else { "Run its official installer, $($p.from)?" })) { $get += $who }
+    if (Ask-Yes $(if ($p.easy) { "Install it with $($p.with.Replace('.cmd', '')), $($p.pack | Where-Object { $_ -match '[./]' }), or if that fails with its official installer, $($p.from)?" } else { "Run its official installer, $($p.from)?" })) { $get += $who }
     else { Note "Left out. TerpPilot cannot start without it: run install.cmd again for it, or to choose something else than $($p.name)." }
+}
+function Test-Room {         # for what the card needs, on top of the rest where that is not here yet
+    foreach ($d in $drives) {
+        $free = (New-Object IO.DriveInfo $d).AvailableFreeSpace / 1GB
+        $need = $(if ($good) { 0 } else { 3 }) + $(if ($drives.Count -eq 1) { 2.8 } elseif ($Root.StartsWith($d, 'OrdinalIgnoreCase')) { 1.3 } else { 1.5 })
+        if ($free -lt $need) {
+            Warn ('Hearing with your NVIDIA card needs about {0:0.0} GB, and drive {1} has {2:0.0} GB left. So the processor does the hearing. Once there is room: install.cmd -Keep -Gpu on' -f $need, $d, $free)
+            return $false
+        }
+    }
+    return $true
 }
 $card = $Gpu -eq 'on'
 if ($uses -contains 'ears') {
@@ -357,10 +404,12 @@ if ($uses -contains 'ears') {
     elseif ($Gpu -eq 'auto' -and -not $Keep -and (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
         $mb = 0; $null = [int]::TryParse("$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>$null | Select-Object -First 1)".Trim(), [ref]$mb)
         if ($uses -contains 'home' -and $mb -ge 6000 -and $mb -lt 14000) { Say 'Speech recognition'; Note "Your card has $([Math]::Round($mb / 1024)) GB, and the model needs all of it. So the processor does the hearing. -Gpu on changes that." }
-        elseif ($mb -ge 6000) { Say 'Speech recognition'; $card = Ask-Yes "Hear with your NVIDIA card? More accurate, about 2.8 GB more to download: 1.3 for its libraries, 1.5 for a bigger speech model. It takes 2.5 GB of the card's memory" }
+        elseif ($mb -ge 6000) { Say 'Speech recognition'; $card = (Test-Room) -and (Ask-Yes "Hear with your NVIDIA card? More accurate, about 2.8 GB more to download: 1.3 for its libraries, 1.5 for a bigger speech model. It takes 2.5 GB of the card's memory") }
     }
+    elseif ($card -and -not (Test-Path -LiteralPath (Join-Path $Venv 'Lib\site-packages\nvidia')) -and -not (Test-Room)) { $card = $false }
     if (-not (Test-Path "$env:SystemRoot\System32\msvcp140_1.dll")) {        # speech recognition is built with it, and a new Windows does not have it
         Say "Microsoft's Visual C++ runtime: speech recognition needs it"
+        if (Get-Command winget -ErrorAction SilentlyContinue) { Note 'It goes in for the whole PC, so Windows asks for an administrator, in a window of its own. If nobody here can say yes to that, answer no' }
         Get-Program 'Microsoft.VCRedist.2015+.x64' "Microsoft's Visual C++ runtime"
         if (-not (Test-Path "$env:SystemRoot\System32\msvcp140_1.dll")) { Warn 'Not there yet. If the check at the end cannot load speech recognition, install https://aka.ms/vs/17/release/vc_redist.x64.exe' }
     }
@@ -372,6 +421,8 @@ $libraries = $uses -contains 'ears' -and $card -and -not (Test-Path -LiteralPath
 $electron = Join-Path $Root 'src\shell\node_modules\electron'
 $want = "$((Get-Content -LiteralPath (Join-Path $Root 'src\shell\package.json') -Raw | ConvertFrom-Json).devDependencies.electron)".TrimStart('^', '~')
 $have = if (Test-Path -LiteralPath "$electron\dist\electron.exe") { "$(Get-Content -LiteralPath "$electron\dist\version" -ErrorAction SilentlyContinue)".Trim().TrimStart('v') }
+$behind = Join-Path $Venv 'old window'       # there while the window is older than it should be: get.ps1 does not call that set up to the end
+Remove-Item -LiteralPath $behind -ErrorAction SilentlyContinue
 $window = $have -ne $want           # an update may ask for a newer one, for its security fixes
 $script:At = 0
 $Of = 1 + [int]$cua + $get.Count + [int]$libraries + [int]($uses -contains 'ears') + [int]$window
@@ -386,6 +437,9 @@ if ($window) {          # it only waits for the network, so it comes while the r
     $coming = Start-Fetch "$from/$name" $zip
 }
 
+$long = if ($uses -notcontains 'ears') { 3 } elseif ($card) { 15 } else { 10 }          # as measured on new PCs, results/2026-12-23-setup-github.json. The one for a card is reckoned, from its 2.8 GB more
+Say "$(if (-not $Yes) { 'No more questions until it is done. ' })$(if ($good) { "Much of it is here already, so it takes less than the $long minutes of a first time" } else { "It takes about $long minutes on a fast connection" })"
+
 Step 'Python packages. The first time that is a few hundred MB, so it takes some minutes'
 if (-not (Install-Packages @('-r', (Join-Path $Root 'requirements.txt')))) { Stop-Here $Why }
 Note 'done'
@@ -396,14 +450,14 @@ if ($cua) {
     if (-not $their) { $env:CUA_DRIVER_RS_VERSION = '0.85.0' }         # the one this version was tested with: a newer one may do things another way overnight
     Start-Theirs 'cua-driver' 'https://cua.ai/driver/install.ps1' 'https://cua.ai/docs/cua-driver' @('-NoAutoStart', '-NoConnect', '-NoTest')         # TerpPilot starts it when it needs it, and nobody said yes to adding it to Claude Code, Codex and Cursor
     if (-not $their) { Remove-Item Env:CUA_DRIVER_RS_VERSION -ErrorAction SilentlyContinue }
-    if (-not $their -and -not $script:Blocked -and -not (Test-Path -LiteralPath $driver)) {
-        Note 'That version is not to be had. Trying the newest one'
+    if (-not $their -and $Came -and -not $script:Blocked -and -not (Get-Known) -and -not (Test-Path -LiteralPath $driver)) {         # another version comes the same way: where that is closed, it would not help
+        Note "$(if ($Told -match '\(404\)|\b404 Not Found') { 'That version is not there any more' } else { 'That version did not go in' }). Trying the newest one"
         Start-Theirs 'cua-driver' 'https://cua.ai/driver/install.ps1' 'https://cua.ai/docs/cua-driver' @('-NoAutoStart', '-NoConnect', '-NoTest')
     }
     if (Test-Path -LiteralPath $driver) {
         Note 'done. By its own defaults it sends Cua anonymous usage counts, never what is on your screen. To stop that: cua-driver telemetry disable'
     }
-    else { Warn "It is not there yet. $Page" }
+    else { if ($why = Get-Known) { Warn $why }; Warn "It is not there yet. $Page" }
 }
 
 $env:CODEX_NON_INTERACTIVE = '1'        # or its installer asks whether to start Codex right away
@@ -412,10 +466,10 @@ foreach ($who in $get) {
     Step $p.app
     if ($p.easy) { & $p.with @pack | Out-Host; Update-Path }
     if ("$(& $Py $accounts $who)" -ne 'missing') { Note 'done'; continue }
-    if ($p.easy -and -not (Ask-Yes "That did not work. Run its official installer, $($p.from), instead?")) { continue }
+    if ($p.easy) { Note 'That did not work. Its official installer is next' }
     Start-Theirs $who $p.from $p.page
     Update-Path
-    if ("$(& $Py $accounts $who)" -eq 'missing') { Warn "It is not there yet. $Page" } else { Note 'done' }
+    if ("$(& $Py $accounts $who)" -eq 'missing') { if ($why = Get-Known) { Warn $why }; Warn "It is not there yet. $Page" } else { Note 'done' }
 }
 
 if ($uses -contains 'ears') {
@@ -462,7 +516,7 @@ if ($window) {
     Remove-Item -LiteralPath "$electron\new" -Recurse -Force -ErrorAction SilentlyContinue
     if (Test-Path -LiteralPath "$electron\dist\electron.exe") {
         if ("$(Get-Content -LiteralPath "$electron\dist\version" -ErrorAction SilentlyContinue)".Trim().TrimStart('v') -eq $want) { Note 'done' }
-        else { Note 'The one from before stays, and works. install.cmd -Keep tries again.' }
+        else { $null = New-Item -ItemType File -Force $behind; Note 'The one from before stays, and works. install.cmd -Keep tries again.' }
     }
     else { Note 'Not there. TerpPilot opens in Edge instead: it works, but without drawing on the screen. install.cmd -Keep tries again.'; if (Test-Path -LiteralPath $zip) { Note 'What has come of it so far stays, and it goes on from there.' } }
 }
@@ -492,7 +546,11 @@ foreach ($where in 'Programs', 'Desktop') {
     $folder = [Environment]::GetFolderPath($where)
     $old = "$(Get-Icon $folder)"; $other = $old.Trim() -and $old.Trim() -ne $starts -and (Test-Path -LiteralPath $old.Trim())         # a second copy of TerpPilot, which is still there
     # The Start menu always has one, because that is where people look. On the desktop -Keep only repairs: he may have thrown it away
-    if (($where -eq 'Programs' -or $old -or $Shortcut) -and -not ($other -and ($Keep -or ($where -eq 'Desktop' -and -not $Shortcut)))) { $places[$where] = Set-Icon $folder }
+    $new = -not $old
+    if (($where -eq 'Programs' -or $old -or $Shortcut) -and -not ($other -and ($Keep -or ($where -eq 'Desktop' -and -not $Shortcut)))) {
+        $places[$where] = Set-Icon $folder
+        if ($new -and $places[$where]) { Note "TerpPilot has an icon $(if ($where -eq 'Programs') { 'in your Start menu' } else { 'on your desktop' }) now. remove.cmd takes it away again" }
+    }
 }
 if ($Shortcut -and -not $places.Desktop) { Warn 'The icon could not be put on your desktop.' }
 $how = if ($places.Programs) { 'press the Windows key, type TerpPilot and press Enter' } elseif ($places.Desktop) { 'double-click TerpPilot on your desktop' } else { "double-click start.cmd in $Root" }

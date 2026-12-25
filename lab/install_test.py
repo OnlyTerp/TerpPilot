@@ -164,6 +164,7 @@ def clean_install():
         out = icon(me / where / "TerpPilot.lnk")
         check(f"  the icon starts this copy: {where}", out[0] == str(first / ".venv/Scripts/pythonw.exe") and str(first / "src/start.py") in out[1] and "-E " in out[1], out)
     check("  and it says how to find it", "press the Windows key, type TerpPilot and press Enter" in said, said)
+    check("  and that it put one there, with the way to take it away", "an icon in your Start menu now. remove.cmd" in said and "an icon on your desktop now" in said, said)
     (me / "Programs/TerpPilot.lnk").unlink()
     icon(me / "Desktop/TerpPilot.lnk", HOME / "moved away/.venv/Scripts/pythonw.exe")
     said, code, called = setup(first, "-Keep", home="Zoë Müller")
@@ -187,6 +188,9 @@ def by_hand():
     root = tree("by hand", first)
     said, code, called = setup(root, *LOCAL, answers="n\nn\ny\n", DOCTOR="2")
     check("every question comes before the long wait", 0 < said.rfind("official installer") < said.find("Python packages"), said)
+    check("  it says what Cua Driver is for before it asks, and after the last question that it was the last, and how long it takes",
+          said.find("To click and type in your apps, TerpPilot needs Cua Driver") < said.find("https://cua.ai/driver/install.ps1?") and said.rfind("official installer") < said.find("No more questions until it is done.") < said.find("Python packages") and "than the 3 minutes" in said, said)
+    check("  one question for both ways to Claude Code", "Install it with winget, Anthropic.ClaudeCode, or if that fails with its official installer, https://claude.ai/install.ps1?" in said, said)
     check("a no is taken, and it says what that costs", "Left out. Without it" in said and "Left out. TerpPilot cannot start" in said and "web" not in called, said + called)
     check("only the sign-in missing: ready, an icon, and it starts when you say so", code == 0 and "Ready, except for signing in" in said and "icon Programs\\TerpPilot.lnk" in called and "desktop?" not in said and "start " in called and "start.py" in called, said + called)
     check("  without -WorkingDirectory, where Windows PowerShell takes [ ] in the name of the folder for a pattern", "-WorkingDirectory" not in called, called)
@@ -289,7 +293,8 @@ def no_way_through():
     script = (PUBLIC / "src/install.ps1").read_text("utf-8")
     body = script[script.index("$Stopped ="):script.index("$env:PYTHONUTF8")] + script[script.index("function Get-Why"):script.index("function Update-Path")]
     for text, want in [("ERROR: Could not install packages due to an OSError: [WinError 5] Access is denied", "Another program holds"), ("OSError: [Errno 28] No space left on device", "disk is full"),
-                       ("ProxyError('Cannot connect to proxy.', OSError('Tunnel connection failed: 407 Proxy Authentication Required'))", "proxy"),
+                       ("ProxyError('Cannot connect to proxy.', OSError('Tunnel connection failed: 407 Proxy Authentication Required'))", "wants a sign-in"), ("The remote server returned an error: (407) Proxy Authentication Required.", "wants a sign-in"),
+                       ("  Downloading x-1.0-py3-none-any.whl (407 kB)\nProxyError('Cannot connect to proxy.', NewConnectionError())", "HTTPS_PROXY to its address"),
                        ("SSLError(SSLCertVerificationError(1, 'CERTIFICATE_VERIFY_FAILED", "encrypted"), ("NewConnectionError: getaddrinfo failed\nERROR: No matching distribution found for x", "internet"),
                        ("ERROR: No matching distribution found for x", "Python 3.11"), ("(from versions: none)\nERROR: No matching distribution", "pypi.org did not answer"), ("NameResolutionFailure Der Remotename", "internet"), ("SendFailure Die zugrunde liegende Verbindung", "internet"),
                        ("ERROR: Could not install packages due to an OSError: [Errno 13] Permission denied: 'x'", "Another program holds"),
@@ -316,6 +321,50 @@ def no_way_through():
     check("  nor does the end of setup offer to try it once more", code == 1 and "Do that now?" not in said and "security software" in said[said.find("Almost"):], said)
     every = "\n".join(p.read_text("utf-8") for p in [*PUBLIC.glob("*.cmd"), PUBLIC / "get.ps1", *(PUBLIC / "src").glob("*.ps1"), PUBLIC / "src/doctor.py", PUBLIC / "src/configure.py"])
     check("  and nowhere is anybody told to weaken it", not re.search(r"(?i)exclusion|whitelist|allow ?list|(?:turn|switch) off (?:your |the )?(?:antivirus|defender|security)|allow what", every))
+
+
+def behind_a_company():
+    """A network that opens the encrypted connection, or wants a sign-in. Parts of the installer, with programs that only talk."""
+    script = (PUBLIC / "src/install.ps1").read_text("utf-8")
+    body = script[script.index("$Stopped ="):script.index("$env:PYTHONUTF8")] + script[script.index("function Say"):script.index("Write-Host ''\nWrite-Host \"  TerpPilot")]
+
+    def go(name, do):
+        root = HOME / f"company {name} [x]"
+        root.mkdir()
+        file = root / "do.ps1"
+        file.write_text(f"$Root = {quoted(root)}\n$Venv = Join-Path $Root '.venv'; $Half = Join-Path $Venv 'unfinished'; $Py = 'stand-pip'\n{body}\n{do}", "utf-8-sig")
+        r = subprocess.run([POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(file)], **HIDDEN)
+        return r.stdout + r.stderr
+    for version, own, twice in ("24.0", True, True), ("24.2", True, False), ("26.3", True, False), ("23.2.1", False, False):
+        said = go("pip " + version, f"""$site = Join-Path $Venv 'Lib/site-packages'; $null = New-Item -ItemType Directory -Force (Join-Path $site 'pip-{version}.dist-info'){", (Join-Path $site 'pip/_vendor/truststore')" if own else ""}
+function stand-pip {{ "pip was told: $args"; "pip was told: $args" | Out-Host; if ("$args" -like '*truststore*') {{ $global:LASTEXITCODE = 0 }} else {{ "SSLError(1, '[SSL: CERTIFICATE_VERIFY_FAILED]')"; $global:LASTEXITCODE = 1 }} }}
+"worked: $(Install-Packages @('-r', 'x.txt'))"; $Why""")
+        check(f"a company opens the encrypted connection, pip {version}: " + ("once more with the certificates of Windows" if twice else "it has done what it can, so it is said"),
+              said.count("pip was told") == 1 + twice and ("--use-feature=truststore -r x.txt" in said) == twice and ("worked: True" if twice else "worked: False") in said and "trusted-host" not in said, said)
+
+    start = (PUBLIC / "install.cmd").read_text("utf-8")
+    look = re.sub(r"exit ([0-9])", r"return 'ends with \1'", re.search(r'(?m)^"%ps%" -NoProfile -Command "(.+)"$', start)[1])
+    for machine, user, zone, want in (("RemoteSigned", "Undefined", 3, 8), ("RemoteSigned", "Undefined", None, 0), ("Undefined", "RemoteSigned", 3, 8), ("Undefined", "Undefined", 3, 0), ("AllSigned", "Undefined", None, 9),
+                                      ("RemoteSigned", "Restricted", None, 0), ("Undefined", "Restricted", None, 9), ("Unrestricted", "Undefined", 3, 0)):
+        said = go(f"rule {machine} {user} {zone}", f"""function Get-ExecutionPolicy($Scope) {{ if ($Scope -eq 'MachinePolicy') {{ '{machine}' }} else {{ '{user}' }} }}
+function Get-Content {{ {f"'[ZoneTransfer]'; 'ZoneId={zone}'" if zone else ""} }}
+$ErrorActionPreference = 'Continue'; & {{ trap {{ $_ }}; & ([scriptblock]::Create({quoted(look)})) }}""")
+        check(f"a rule of the company, {machine} and {user}, {'from the internet' if zone else 'not marked'}: {want}", f"ends with {want}" in said, said)
+    told = start[start.index("if %errorlevel%==8"):start.index("if %errorlevel%==9")]
+    check("  it says what the rule is and who can change it, and shows no way round it", "RemoteSigned" in told and "Only they can change" in told and not re.search("(?i)unblock|bypass|by hand", told), told)
+
+    theirs = script[script.index("if ($cua) {\n    Step"):script.index("$env:CODEX_NON_INTERACTIVE")]
+    for name, proxied, says, want, times in (("wants a sign-in", True, "The remote server returned an error: (407) Proxy Authentication Required.", "wants a sign-in", 1), ("has no such version", False, "The remote server returned an error: (404) Not Found.", "not there any more. Trying the newest one", 2),
+                                             ("does not say why", False, "Something else.", "did not go in. Trying the newest one", 2)):
+        root = HOME / f"company {name} [x]"
+        said = go(name, f"""function Step($t) {{ $t }}
+function Get-File($url, $to) {{ [IO.File]::WriteAllText($to, "param([switch]`$NoAutoStart, [switch]`$NoConnect)`n'ran: ' + `$NoAutoStart + `$NoConnect + (`$null -ne [Net.WebRequest]::DefaultWebProxy.Credentials); '{says}'"); $true }}
+function powershell {{ "started: $($args | Where-Object {{ $_ -like '*.ps1' }} | Split-Path -Leaf)" | Out-Host; & {quoted(POWERSHELL)} @args }}
+$cua = $true; $Proxied = ${str(proxied).lower()}; $driver = Join-Path $Root 'nowhere.exe'
+{theirs}""")
+        check(f"its maker's installer {name}: said as it is, and tried again only where that can help", said.count("started: ") == times and want in said and "not to be had" not in said, said)
+        ran = f"ran: TrueTrue{'True' if proxied else ''}"
+        check("  through a proxy it is started with the Windows sign-in, and with the same switches" if proxied else "  without a proxy it is started directly", ran in said and ("through-proxy.ps1 cua-driver.ps1" in said) == proxied and (root / "data/installers/through-proxy.ps1").exists() == proxied, said)
 
 
 def wrong_places():
@@ -369,6 +418,32 @@ def running():
             check(f"while {name} is running: says what to close", code == 1 and want in said, said)
         finally:
             subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], **HIDDEN)
+
+
+def the_room():
+    """Hearing with the card needs 2.8 GB more, and Microsoft's runtime an administrator: both are said before the question."""
+    script = (PUBLIC / "src/install.ps1").read_text("utf-8")
+    body = script[script.index("function Say"):script.index("function Get-Why")] + script[script.index("function Get-Program"):script.index("function Get-File")] + script[script.index("function Test-Room"):script.index("# ---- and now everything that takes time")]
+    root, cut = HOME / "room [x]", body.index("function Test-Room")
+    root.mkdir()
+    file = root / "do.ps1"
+    for gpu, free, good_, two, want in (("auto", 5, False, False, "needs about 5.8 GB"), ("auto", 6, False, False, ""), ("auto", 2.5, True, False, "needs about 2.8 GB"), ("auto", 3, True, False, ""), ("on", 5, False, False, "needs about 5.8 GB"), ("on", 6, False, False, ""),
+                                        ("auto", 4.4, False, True, "needs about 4.5 GB"), ("auto", 4.6, False, True, "")):
+        drives = "'C:\\'" + (", 'D:\\'" if two else "")
+        file.write_text(f"""$Root = 'C:\\TerpPilot'; $Venv = {quoted(root)}; $Gpu = '{gpu}'; $good = ${str(good_).lower()}; $drives = @({drives}); $uses = @('ears'); $Keep = $false; $Yes = $false; $env:SystemRoot = 'nowhere'
+{body[:cut]}
+function nvidia-smi {{ '24576' }}
+function winget {{ 'the installer starts' | Out-Host }}
+function Update-Path {{}}
+function Ask-Yes($t) {{ Write-Host "asked: $t"; $true }}
+function New-Object {{ [pscustomobject]@{{ AvailableFreeSpace = {free} * 1GB }} }}
+{body[cut:]}
+"card: $card"
+""", "utf-8-sig")
+        r = subprocess.run([POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(file)], **HIDDEN)
+        said = r.stdout + r.stderr
+        check(f"-Gpu {gpu}, {free} GB free{', two drives' if two else ''}{', the rest is here' if good_ else ''}: " + (want or "it fits"), (want in said and "card: False" in said and "Hear with" not in said) if want else ("card: True" in said and "needs about" not in said), said)
+    check("  the administrator is announced before the question", -1 < said.find("Windows asks for an administrator") < said.find("asked: Microsoft's Visual C++ runtime is missing") < said.find("the installer starts"), said)
 
 
 def the_card():
@@ -498,10 +573,13 @@ def the_window():
     check("  the second time it is not fetched", "The window" not in said, said)
     (dist / "version").write_text("44.0.0")
     said, _, _ = setup(root, "-Keep", "-Yes", ELECTRON_MIRROR=at)
-    check("  an update brings the newer one", (dist / "version").read_text() == "44.13.3", said)
+    check("  an update brings the newer one", (dist / "version").read_text() == "44.13.3" and not (root / ".venv/old window").exists(), said)
     (dist / "version").write_text("44.0.0")
     said, _, _ = setup(root, "-Keep", "-Yes")
     check("  and without internet the old one stays", (dist / "electron.exe").is_file() and "Not there" not in said and "The one from before stays" in said, said)
+    check("  and get.ps1 is told, so that it does not call this set up to the end", (root / ".venv/old window").exists(), said)
+    setup(root, "-Keep", "-Yes", ELECTRON_MIRROR=at)
+    check("  until the next try brings the new one", (dist / "version").read_text() == "44.13.3" and not (root / ".venv/old window").exists())
     server.shutdown()
 
 
@@ -737,6 +815,12 @@ def getting():
     check("  a script is not asked anything, and nothing starts", code == 0 and "the newest there is" in said and "start " not in called, said + called)
     said, code, called = get(me, there, more=sits.replace("; ''", "; 'n'"), TERPPILOT_HOME=str(to))
     check("  n: it stays closed", "asked" in called and "start " not in called, called)
+    (to / ".venv/unfinished").write_text("")
+    get(me, there, **{**at, "more": sits.replace("$global:LASTEXITCODE = 0", "[IO.File]::WriteAllText(\"$env:TERPPILOT_HOME\\.venv\\old window\", ''); $global:LASTEXITCODE = 0", 1)})
+    (to / ".venv/unfinished").unlink()
+    said, code, called = get(me, there, **at)
+    check("  but its window did not get newer with it: the whole way", (to / ".venv/old window").exists() and "install.ps1" in called and "the newest there is" not in said, said + called)
+    (to / ".venv/old window").unlink(missing_ok=True)
     (to / ".venv/unfinished").write_text("")
     said, code, called = get(me, there, **at)
     check("  but its packages were cut off: the whole way", "install.ps1" in called and "the newest there is" not in said, said + called)
@@ -1081,7 +1165,7 @@ def the_proxy():
 
 if __name__ == "__main__":
     want = sys.argv[1:]
-    for part in (clean_install, by_hand, cut_off, the_ears, no_python, no_way_through, wrong_places, running, the_card, the_long_wait, the_window, starting, getting, removing, choosing, the_health_check, the_proxy):
+    for part in (clean_install, by_hand, cut_off, the_ears, no_python, no_way_through, behind_a_company, wrong_places, running, the_room, the_card, the_long_wait, the_window, starting, getting, removing, choosing, the_health_check, the_proxy):
         if part is clean_install or not want or any(w in part.__name__ for w in want):
             print(f"\n{part.__name__.replace('_', ' ')}", flush=True)
             try:
