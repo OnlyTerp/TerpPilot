@@ -895,6 +895,7 @@ def newest(text):
     return flat if len(flat) < 32 else "\u2026" + flat[-30:].partition(" ")[2]
 
 
+TELLS = re.compile(r"\W*(?:(?:and|also|please|now),? )*(?:add|mention|include|say|point out|make (?:it )?clear|emphasi[sz]e|stress|explain)\b.* that\b", re.I)
 STOP = re.compile(r"(?:please )?stop(?: (?:it|now|that))?(?: please)?$|(?:(?:okay|ok|alright) )*(?:(?:please )?(?:stop|end|finish|quit) (?:dictating|dictation|typing)(?: now)?(?: please)?|i'm (?:done|finished)(?: (?:dictating|typing|with dictation))?(?: now)?)$")
 AWAY, CARD = "Another window came up. Click back into the box", "Yes or no first, on the card"
 SLOW, STAYS = "The page did not keep up", "I could not change it. It stays as it was"
@@ -1240,8 +1241,8 @@ class Dictation:
         if self.asked:
             import onward
             import rewrite
-            if self.asked == self.text and len(self.text.split()) > 3:
-                self.remember()                 # "Explain that we are closed." can also be meant for the page: "paste what I said" has it then
+            if self.asked == self.text and TELLS.match(self.text):
+                self.remember()                 # "Explain that we are closed." can also be meant for the page: "paste what I said" has it then. "Make it more formal" is not kept: it would push out what he dictated before
             said = (rewrite.undone(self) if self.asked != self.text else rewrite.change(self, self.mark or self.onto, signs.bare(self.text))) or ("", "")
             if self.on:
                 if said[0] == onward.LOST:      # perhaps it was no order at all, so "paste what I said" still has it

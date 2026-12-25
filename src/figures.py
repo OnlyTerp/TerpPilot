@@ -338,6 +338,8 @@ PARTS = dict(half=2, halves=2, third=3, quarter=4, fourth=4, fifth=5, eighth=8, 
 def shared(a, n):
     """"Three to four hundred" means 300 to 400, and never 3 to 400. It stays as they said it."""
     last = n.casefold().split()[-1]
+    if last == "thousand" and not re.search("thousand|illion", a, re.I) and (value(a) or 1000) < min(1000, (value(n) or 0) / 1000):          # "three hundred to four hundred thousand"
+        return True
     return last in ("hundred", "thousand") and not HALF.search(n) and not re.search("hundred|thousand|illion", a, re.I) and (value(a) or 0) < (value(n) or 0) / (100 if last == "hundred" else 1000)
 
 
