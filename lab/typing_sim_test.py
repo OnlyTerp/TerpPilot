@@ -104,10 +104,10 @@ class Talk:
         for k in range(1, len(all), by):
             got = (before + " " if before else "") + " ".join(all[:k] if not r else [unsure(w, r) for w in all[:k]])
             sure, last = dictate.agreed(last, got), got
-            d.heard = got; new = d.all(sure)
+            d.sofar = got; new = d.all(sure)
             if len(new) > len(d.text): d.show(new)
             clock.now += .3
-        d.raw = (before + " " if before else "") + text; d.text, d.heard = d.all(d.raw), ""; d.show(d.text, True); t.last = d.raw; clock.now += .3
+        d.raw = (before + " " if before else "") + text; d.text, d.sofar = d.all(d.raw), ""; d.show(d.text, True); t.last = d.raw; clock.now += .3
     def say(t, *said):
         for x in said: t.d.add(x); t.last = ""; clock.now += .5
         return t

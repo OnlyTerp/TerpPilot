@@ -931,7 +931,7 @@ class Dictation:
         self.mark, self.looked, self.asked = None, None, ""          # what is marked while the key is down, the look at it, and "undo that" or an order said after a tap
         self.where, self.before_that, self.lock = None, None, threading.RLock()     # the window he is in, and the one before it; add() and watch() are two threads
         self.kept = ""                              # all of it up to the last sentence that had to wait
-        self.heard, self.earlier, self.shy = "", [], False          # the last sentences as they were heard while he still speaks; what went into boxes before this one; it was meant for a password box, and is never kept
+        self.sofar, self.earlier, self.shy = "", [], False          # the last sentences as they were heard while he still speaks; what went into boxes before this one; it was meant for a password box, and is never kept
         self.cur, self.now = [], []                 # the sound of the last sentences, one piece per breath: [quiet frames before it, sound]; and of the piece he is saying
         self.checked = None                         # the look at a slow box after the end, see late()
         self.shut = False                           # the call dropped, and the microphone went with it. What he has said is still written
@@ -1043,7 +1043,7 @@ class Dictation:
             said, one = self.text or self.after, self
             while one:                          # and the one before it, if that is still being written
                 one.on = False
-                if one.text or one.raw or one.heard:
+                if one.text or one.raw or one.sofar:
                     threading.Thread(target=one.remember, args=(True,), daemon=True).start()
                 one = one.after
             self.s.dictated(why or ("Stopped" if said else ""))
@@ -1092,7 +1092,7 @@ class Dictation:
         listed, was = tongue.code == "en" and (self.dashed or bool(DASHED.search(self.old[-200:] + " " + self.raw))), self.all(self.raw)
         self.text, self.old, self.waits = was, was, "" if self.raw else self.waits
         self.dashed = listed and was.rsplit("\n", 1)[-1].startswith("- ")         # they say "dash" for each item
-        self.raw, self.cur, self.heard = "", [], ""
+        self.raw, self.cur, self.sofar = "", [], ""
         self.show(self.text, True)
         self.tripped()
 
@@ -1206,8 +1206,8 @@ class Dictation:
     def remember(self, lost=False):
         """For "paste what I said". Never what was meant for a password box, also when he stopped before anything was typed there."""
         try:
-            if self.heard:
-                self.text = self.all(self.heard)
+            if self.sofar:
+                self.text = self.all(self.sofar)
             if self.shy or self.unkept or not self.box and not self.earlier and self.secret():
                 return False
             return lastsaid.keep(" ".join(filter(None, (*(x.strip(" ") for x in self.earlier), self.text))), lost)
@@ -1239,6 +1239,8 @@ class Dictation:
         if self.asked:
             import onward
             import rewrite
+            if self.asked == self.text and len(self.text.split()) > 3:
+                self.remember()                 # "Explain that we are closed." can also be meant for the page: "paste what I said" has it then
             said = (rewrite.undone(self) if self.asked != self.text else rewrite.change(self, self.mark or self.onto, signs.bare(self.text))) or ("", "")
             if self.on:
                 if said[0] == onward.LOST:      # perhaps it was no order at all, so "paste what I said" still has it
@@ -1332,10 +1334,10 @@ class Dictation:
             self.s.log("note", text=f"dictate: {slip(e)}")
             if self.on:
                 try:                                # also what he was saying right then
-                    self.text = self.all(self.heard or self.raw) or self.text
+                    self.text = self.all(self.sofar or self.raw) or self.text
                 except Exception:
                     pass
-                self.heard, lost = "", bool(self.text and self.rest())
+                self.sofar, lost = "", bool(self.text and self.rest())
                 if lost and not self.box:
                     self.secret()                   # with the key down nobody has looked yet where he is
                 kept = self.remember(lost)
@@ -1386,7 +1388,7 @@ class Dictation:
                 got = hear(self.model, np.concatenate([p[1] for p in self.cur] + self.now))
                 read_at, took = time.perf_counter(), time.perf_counter() - at
                 sure, last = got if self.key else agreed(last, got), got
-                self.heard = got
+                self.sofar = got
                 new = self.all(sure)
                 if self.key or len(new) > len(self.text):
                     self.show(new)
@@ -1410,7 +1412,7 @@ class Dictation:
         piece, short = self.cur[-1][1], len(self.cur[-1][1]) < 2.8 * RATE
         alone = hear(self.model, piece) if short or len(self.cur) == 1 else None
         if alone == "" or alone and loud < 9 and (NOTHING.fullmatch(alone) or tongue.has("nothing", alone)):          # out of silence or a cough it hears "Thank you."
-            self.heard = ""
+            self.sofar = ""
             return self.cur.pop()
         if short:
             self.cur.pop()                      # a command is no part of the text
@@ -1424,7 +1426,7 @@ class Dictation:
             self.raw = hear(self.model, np.concatenate([p[1] for p in self.cur[:cut]]))
             self.settle()
             self.cur, self.raw = left, hear(self.model, np.concatenate([p[1] for p in left]))
-        self.text, self.heard = self.all(self.raw), ""
+        self.text, self.sofar = self.all(self.raw), ""
         if not self.key and not self.box and self.order(self.text):         # after a tap nobody lets go, so the first breath ends the order
             self.asked = self.text
             return self.finish()

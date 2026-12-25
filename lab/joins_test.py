@@ -152,8 +152,8 @@ def lost():
     def slowly(model, x): going.set(); time.sleep(.3); return "Remove all of it."
     dictate.hear, d.on, d.model = slowly, True, object(); d.cur = [[0, np.zeros(512, np.float32)]]; t = threading.Thread(target=d.breath, args=(20,)); t.start(); going.wait(2); d.drop("Stopped"); t.join(); dictate.hear = hear; check("stopped while the sentence was still being read: it is not typed", p.text, "")
     # broken off
-    p = Page(""); s, d = call(p); d.add("The lamp is here."); d.heard = "And the tea is cold"; d.follow = lambda: 1 / 0; d.listen(); check("it breaks off in the middle of a sentence: that half is copied", (p.text, s.over, s.copied()), ("The lamp is here.", ["Dictation broke off. The rest is copied"], ["And the tea is cold"]))
-    p = Page("", is_password=True); s, d = call(p, on=False); d.on = d.key = True; d.heard = "my secret word"; d.follow = lambda: 1 / 0; lastsaid.said.clear(); d.listen(); check("  but not when it was for a password box", (s.over, s.copied(), lastsaid.last()), (["Dictation broke off"], [], None))
+    p = Page(""); s, d = call(p); d.add("The lamp is here."); d.sofar = "And the tea is cold"; d.follow = lambda: 1 / 0; d.listen(); check("it breaks off in the middle of a sentence: that half is copied", (p.text, s.over, s.copied()), ("The lamp is here.", ["Dictation broke off. The rest is copied"], ["And the tea is cold"]))
+    p = Page("", is_password=True); s, d = call(p, on=False); d.on = d.key = True; d.sofar = "my secret word"; d.follow = lambda: 1 / 0; lastsaid.said.clear(); d.listen(); check("  but not when it was for a password box", (s.over, s.copied(), lastsaid.last()), (["Dictation broke off"], [], None))
     # two behind each other, on a page that shows its text late
     p = Page("|"); s, d = call(p); d.add("The lamp is here."); d.finish(); real, box = p.text, dictate.Box.before
     seen = time.perf_counter() + .15; dictate.Box.before = lambda b, k: box(b, k) if time.perf_counter() > seen else "The la"[-k:]

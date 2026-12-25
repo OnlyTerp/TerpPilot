@@ -224,6 +224,8 @@ def figures_read(m):
     n, cue = run(said), RUN_CUE.search(text[max(0, m.start() - 40):m.start()])
     if not cue and (was := re.search(rf"(?<![\w.,:$-])(\d{{3,}}|{D}(?: {D}){{2,}}){WRONG}$", before := text[max(0, m.start() - 80):m.start()], re.I)):
         cue = was[1].isdigit() or RUN_CUE.search(before[:was.start()])          # "the code is four two one, no, four two two"
+    if "," in said and len(n) < 7 and not cue:
+        return None                                 # "six four, six three" is a score, and "one oh one, two oh four" are two rooms
     count = "".join(str(int(n[0]) + i) for i in range(len(n)))[:len(n)]
     if len(n) < (3 if cue else 4) or said.count(",") > len(n) // 3 or not cue and (n == count or n[::-1] == "".join(str(int(n[-1]) + i) for i in range(len(n)))[:len(n)]):
         return None                                 # somebody counts, up or down
@@ -364,6 +366,8 @@ def value_of(said):
 def money(m):
     if loose(m) or begins_with_a(m["n"]) and re.search("illion", m["n"], re.I) or value_of(m["n"]) == 1 and re.search(r"\b(?:not|every|each|the|another) $", m.string[:m.start()], re.I):
         return None
+    if re.match(r" bills\b", m.string[m.end():], re.I) and not m["a"] and value_of(m["n"]) not in (1, 2, 5, 10, 20, 50, 100):
+        return None                                 # five bills of a hundred dollars, or bills of five hundred: it can be read in two ways
     sign, c = SIGN[m["of"].casefold()], m["c"]
     if m["of"].casefold() == "pound" and not (c and m["s"] and not m["a"] and (m["cents"] and "p" in m["cents"].casefold() or not m["and"] and value(c) > 9)):
         return None                                 # a weight as well: it stays "5 pounds"

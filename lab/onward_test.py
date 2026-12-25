@@ -92,6 +92,7 @@ Back to the first question.|Less than an hour.|More people came.|More coffee.|Ma
 
 
 def going_on():
+    for x in ("I like the first one.", "I like the second one."): check(f"no order: {x}", bool(onward.asked(x, ONE)), False)
     for x in GO_ON: check(f"goes on: {x}", bool(onward.asked(x, ONE)))
     for x in GO_TYPE: check(f"only words: {x}", onward.asked(x, ONE), None)
     s, doc = session(ONE, TWO), Doc("Before. " + OLD + " After.", 8, 8 + len(OLD))

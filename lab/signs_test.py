@@ -48,6 +48,7 @@ SIGNS = {          # as the listener writes it down -> as it should stand in the
     "A tag open angle bracket b close angle bracket here.": "A tag <b> here.",
     "The plan, open parenthesis, the old": "The plan (the old",
     # slashes
+    "He played with Axl and Slash or Duff.": "He played with Axl and Slash or Duff.", "He likes em dash heavy prose.": "He likes em dash heavy prose.",
     "Bring milk and slash or eggs.": "Bring milk and/or eggs.",
     "Bring milk and forward slash or eggs.": "Bring milk and/or eggs.",
     "We are open 24 slash 7.": "We are open 24/7.",

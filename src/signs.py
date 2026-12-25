@@ -21,7 +21,7 @@ split = lambda words: frozenset(words.split())
 DETS = split("a an the this that these those our my your his her its their one whole word words brand per each every any some no another which what same wrong missing either neither or first second last next literal "
              "big small little tiny huge giant red green blue yellow orange purple pink black white golden silver neon simple single double extra leading trailing new old lone stray more most many few other")
 TALK = DETS | split("with without use uses used using type typed press pressed hit need needs add adds added want wants called named or of in see saw sees like has have had is are was were insert put puts draw drew draws write wrote means forgot forget")
-AFTER = split("is are was were isn't aren't wasn't be means mean meant key keys button buttons goes go looks look has have had should must would will can could belongs stands shows appears between next before after instead of "
+AFTER = split("heavy is are was were isn't aren't wasn't be means mean meant key keys button buttons goes go looks look has have had should must would will can could belongs stands shows appears between next before after instead of "
               "language languages on up off out here there separated delimited does doesn't did as itself remains syntax character characters escape escapes escaped operator expression followed because so")
 EMOJIS = AFTER - {"as", "because", "so", "on", "up", "off", "out", "here", "there"} | split("style styles support rendering reaction reactions picker keyboard menu name names set lover lovers fan fans code codes font fonts sticker stickers")
 JOINED = split("is are was were means and or key keys button separated delimited between next instead before after does")       # "mother hyphen in hyphen law"
@@ -185,7 +185,7 @@ def named(text):
 
 
 # ---- everyday words that are signs only between the right neighbours --------------------
-_BOTH = (r"and,? slash,? or", r"he,? slash,? (?:she|him|they)", r"she,? slash,? (?:he|her|they)", r"his,? slash,? hers?", r"hers?,? slash,? his", r"him,? slash,? her", r"they,? slash,? them", r"yes,? slash,? no", r"on,? slash,? off", r"true,? slash,? false", r"input,? slash,? output",
+_BOTH = (r"and,? (?-i:slash),? or", r"he,? slash,? (?:she|him|they)", r"she,? slash,? (?:he|her|they)", r"his,? slash,? hers?", r"hers?,? slash,? his", r"him,? slash,? her", r"they,? slash,? them", r"yes,? slash,? no", r"on,? slash,? off", r"true,? slash,? false", r"input,? slash,? output",
          r"read,? slash,? write", r"client,? slash,? server", r"pass,? slash,? fail", r"win,? slash,? loss", r"either,? slash,? or", r"am,? slash,? pm", r"n,? slash,? a", r"w,? slash,? o", r"c,? slash,? o", r"km,? slash,? h", r"tcp,? slash,? ip")
 _WORDS = r"(?:ids?|url|uri|num|idx|config|dir|db|api|env|tmp|str|int|len|max|min|src|dst|csv|json|html|py|txt|v?\d+)"
 EVERYDAY = [(re.compile(p, re.I if i else 0), new) for p, new, i in (

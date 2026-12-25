@@ -51,7 +51,7 @@ def forget(since=None, session=None):
             d.unkept = True
         elif d:
             d.mark, d.onto, d.asked = None, None, ""
-            d.box, d.old, d.raw, d.text, d.heard, d.earlier = None, "", "", "", "", []
+            d.box, d.old, d.raw, d.text, d.sofar, d.earlier = None, "", "", "", "", []
 
 
 def asked(text, typing=False):
