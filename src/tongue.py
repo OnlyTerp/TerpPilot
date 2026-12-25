@@ -368,7 +368,7 @@ def stops(text):
     once = lambda x: re.sub(r"^(\S.*?)(?: \1)+$", r"\1", x)             # "para para para"
     ends = lambda x: not STOPS.isdisjoint(map(once, (w.peel(x)[0], w.peel(w.between.sub("", x))[0])))         # "hör bitte auf"
     said, last = w.sounds.sub("", said), w.sounds.sub("", last)         # "äh stopp"
-    return ends(said) or ends(last) and all(map(w.nay.fullmatch, front))
+    return ends(said) or ends(last) and all(w.nay.fullmatch(x) or w.yes.fullmatch(x) for x in front)         # "ja, stopp" as well: English has "yeah, stop"
 
 
 def verdict(text):
