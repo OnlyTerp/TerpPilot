@@ -34,8 +34,8 @@ def clock(x, whole=0):
     back, s = s.startswith("-"), s.lstrip("-+ ")
     if s in ("end", "the end"):
         return whole
-    if m := re.fullmatch(r"(\d+(?::\d+){1,2}(?:\.\d+)?)(?:\s*[hms][a-z]*)?", s):       # "1:20 min" is no twenty minutes
-        n = sum(float(p) * 60 ** i for i, p in enumerate(reversed(m[1].split(":"))))
+    if m := re.fullmatch(r"(\d+(?::\d+){1,2}(?:\.\d+)?)(?:\s*([hms])[a-z]*)?", s):     # "1:20 min" is no twenty minutes
+        n = sum(float(p) * 60 ** i for i, p in enumerate(reversed(m[1].split(":")))) * (60 if m[2] == "h" and m[1].count(":") == 1 else 1)         # and "1:20 h" is an hour and twenty, not eighty seconds
     elif re.fullmatch(r"\d*\.?\d+", s):
         n = float(s)
     else:
