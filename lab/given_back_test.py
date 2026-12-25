@@ -26,7 +26,9 @@ def voices():
     made = []; was, speech.choose = speech.choose, lambda *a: made.append(v := Voice()) or v
     try:
         kept = []; before = threading.active_count()
-        for _ in range(3): v = speech.LocalVoice(lambda *_: None, lambda **_: None); until(lambda: v.engine); kept.append(weakref.ref(v.engine)); v.close(); del v
+        def once():
+            mouth = speech.LocalVoice(lambda *_: None, lambda **_: None); until(lambda: mouth.engine); kept.append(weakref.ref(mouth.engine)); mouth.close()
+        for _ in range(3): once()
         made.clear(); check("a voice that was closed goes, and its thread as well", until(lambda: threading.active_count() <= before and not any(r() for r in kept)), (before, threading.active_count(), [r() for r in kept]))
     finally: speech.choose = was
 

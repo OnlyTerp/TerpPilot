@@ -53,7 +53,7 @@ def idle(seconds=40):
     import soak_test as soak, psutil
     from soak_test import app, parts
     soak.how(); parts.NOW = parts.read("none"); parts.NOW["voice"]["use"], parts.NOW["ears"]["use"], parts.NOW["addons"]["leave_out"] = "none", "off", ["agents"]
-    t = time.perf_counter(); s = app.Session(soak.push, set(), soak.OUT / "data/calls"); up = time.perf_counter() - t
+    t = time.perf_counter(); app.Session(soak.push, set(), soak.OUT / "data/calls"); up = time.perf_counter() - t
     time.sleep(15); me = psutil.Process(); woken, nap, wait = Counter(), time.sleep, threading.Condition.wait
 
     def where(depth):
