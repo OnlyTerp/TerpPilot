@@ -23,7 +23,7 @@ class Host:
     def __init__(self, name):
         self.data, self.said, self.yes, self.desktop, self.addons, self.during = HOME / name, "", True, None, {}, None
         self.data.mkdir(exist_ok=True)
-        self.pushed, self.told, self.did, self.asked, self.logged, self.answers = [], [], [], [], [], {}
+        self.pushed, self.told, self.did, self.asked, self.logged, self.more, self.answers = [], [], [], [], [], [], {}
     def push(self, **d): self.pushed.append(json.dumps(d))
     def say(self, text, exact=False): self.told.append(text)
     def quote(self, text): self.told.append(text)
@@ -31,7 +31,7 @@ class Host:
     def owner(self, do): return self.addons.get("habits") if do == "habit" else None
     def approve(self, what, item=""): self.asked.append((what, str(item))); return self.yes() if callable(self.yes) else self.yes
     def do(self, text, **more):
-        was, self.said = self.said, text; self.did.append(text)
+        was, self.said = self.said, text; self.did.append(text); self.more.append(more)
         if self.during: self.during(text)
         r = self.answers.get(text, dict(status="done", say="Done."))
         r = r.pop(0) if isinstance(r, list) and r else r or dict(status="done"); self.said = was
@@ -96,6 +96,19 @@ ok("another program has no step for routines at all", all("no step" in str(outsi
 host.yes = False; host.asked.clear(); serve(h, act="course", how="over"); ok("the question before starting over shows all that would be done again", all(x in host.asked[-1][1] for x in FOUR) and "Go on" not in host.asked[-1][0], host.asked[-1:])
 def other(): h.state["course"] = habits.course.new("", ["pay the rent"]); h.state["course"]["cues"] = [None]; return True
 host.yes = other; serve(h, act="course", how="over"); over(h); ok("his yes is for the run he was asked about, not for one that came meanwhile", "pay the rent" not in host.did, host.did); h.close()
+
+# ---- his phone: it may ask for a routine, and nothing it says counts as his own word (phonedesk.py)
+WORDS = ("where did you stop", "try again", "skip it", "start over", "go on from step two", "stream mode without discord", "in stream mode move step 4 to the start", "rename stream mode to show time",
+         "let me teach you a routine called rent", "first open OBS, then pay the rent, after that open Twitch and finally mute Discord")
+host, h = begin("here", stream_mode=FOUR); host.answers["open Twitch"] = dict(FAIL, late=True); say(h, "stream mode"); ok("said at the PC, each of these is taken at once", all(h.quick(x) for x in WORDS), [x for x in WORDS if not h.quick(x)]); h.close()
+host, h = begin("phone", stream_mode=FOUR); host.by_phone = True; host.answers["open Twitch"] = dict(FAIL, late=True); say(h, "stream mode")
+ok("a routine it asks for runs, and no step of it counts as his word", host.did == FOUR[:3] and all(x.get("phone") is True for x in host.more), (host.did, host.more))
+ok("none of the short words about a run or a routine is taken from it", not any(h.quick(x) for x in WORDS), [x for x in WORDS if h.quick(x)])
+host.said, host.yes, n, had, state = "go on", False, len(host.asked), list(host.did), json.dumps(h.state["course"]); [serve(h, **x, sign=h.sign) for x in SHAPES]; [serve(h, act="course", how=how, step=2, sign=h.sign) for how in ("resume", "skip", "again", "over", "from", "pause", "forget")]
+ok("and with the right sign each is still asked about or refused", len(host.asked) == n + 7 and h.steps("stream mode") == FOUR and not h.lesson.open() and host.did == had and json.dumps(h.state["course"]) == state, (host.asked[n:], host.did))
+host.yes = True; host.answers.clear(); host.more.clear(); serve(h, act="course", how="resume"); over(h); ok("after his yes at the PC it goes on, still as what a phone asked for", host.did[len(had):] == FOUR[2:] and all(x.get("phone") is True for x in host.more), (host.did, host.more))
+host.more.clear(); h.state["routines"]["check"] = dict(steps=["if it says Ready, press Send, otherwise open Twitch"]); h.names["check"] = "check"; h.window = "Ready"; say(h, "start check"); ok("also what an if decides", host.did[-1] == "press Send" and host.more == [dict(phone=True)], (host.did[-2:], host.more))
+host.by_phone = False; h.lesson.begin("rent"); host.by_phone = True; say(h, "open the bank"); ok("what it asks for is no step of a lesson at the PC", h.lesson.open() and not h.lesson.noted, h.lesson.noted); h.close()
 
 # ---- the sign: made for one step of his, and seen by nobody
 host, h = begin("sign", stream_mode=FOUR); seen, p = [], pilot.TerpPilot(None, None, lambda *a: True, lambda kind, **f: seen.append(repr((kind, f)))); p.host = host

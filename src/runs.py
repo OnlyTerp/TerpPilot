@@ -114,7 +114,11 @@ class Runs:
         return dict(do="habit", act=act, sign=self.sign, **more)
 
     def certain(self, step):
-        return step.pop("sign", None) == self.sign and bool(self.host.said)
+        return step.pop("sign", None) == self.sign and bool(self.host.said) and not self.remote()
+
+    def remote(self):
+        """Is this asked for from his phone (phones.py)? Then no word counts as his own: a run is gone on with, and a routine is changed, only after a yes at the PC."""
+        return bool(getattr(self.host, "by_phone", False))
 
     def plain(self):
         """The routines that are only words. One he showed by hand has its own way of being changed and run."""
@@ -130,7 +134,7 @@ class Runs:
 
     def taking(self, raw):
         """What comes before everything else: an answer to a question of ours, and what he says to a lesson."""
-        if not self.sign or not self.which and not self.lesson.open():
+        if not self.sign or self.remote() or not self.which and not self.lesson.open():
             return None
         raw = self.heard(raw)
         said = " ".join(words.clean(raw))
@@ -148,7 +152,7 @@ class Runs:
 
     def about(self, raw):
         """What he wants with a run or a routine, where no model is needed."""
-        if not self.sign:
+        if not self.sign or self.remote():
             return None
         raw = self.heard(raw)
         said, run = " ".join(words.clean(raw)), self.state["course"]
@@ -173,7 +177,7 @@ class Runs:
 
     def long(self, raw):
         """One request with at least three parts, done as a run. "more": he may not be done talking."""
-        if self.sign and not self.running and not self.lesson.open() and (steps := split.steps(raw)) and not tutor.SECRET.search(" ".join(words.clean(raw))) and not tutor.CARD.search(raw) and privacy.scrub(raw) == raw:
+        if self.sign and not self.remote() and not self.running and not self.lesson.open() and (steps := split.steps(raw)) and not tutor.SECRET.search(" ".join(words.clean(raw))) and not tutor.CARD.search(raw) and privacy.scrub(raw) == raw:
             return self.sure("long", steps=steps, more=True)
         return None
 
@@ -253,7 +257,7 @@ class Runs:
         self.watched = None
         if name:
             self.lately = name, time.time()
-        threading.Thread(target=self.go, args=(name, asks, self.turn, todo, run), daemon=True).start()
+        threading.Thread(target=self.go, args=(name, asks, self.turn, todo, run, self.remote()), daemon=True).start()
 
     # ---- running -----------------------------------------------------------
     def written(self, run):
@@ -277,8 +281,8 @@ class Runs:
             return self.host.push(t="habit", do="course", steps=[])
         self.host.push(t="habit", do="course", name=s["name"], steps=[dict(text=x, state=y or "todo") for x, y in zip(s["steps"], s["state"])], at=s["at"], how=s["how"], why=s["why"], going=going, can=course.can(run, going))
 
-    def go(self, name, asks, turn, todo, run):
-        """Every step is a request of its own, so each one is read back, and asked about if it sends or deletes something."""
+    def go(self, name, asks, turn, todo, run, phone=False):
+        """Every step is a request of its own, so each one is read back, and asked about if it sends or deletes something. phone: it was started there, so no step of it counts as his own word."""
         bad, start, shown, late, ask, n, ended = [], time.perf_counter(), any(seen for _, seen, _ in asks), False, "", 0, False
         title, on = sentence(name) or "Your request", lambda: self.turn == turn and not self.closed
         try:
@@ -295,7 +299,7 @@ class Runs:
                     self.host.push(t="habit", do="run", name=name, step=n, of=len(asks), text=ask)
                     if seen:                    # one he showed by hand: teach.py does exactly that
                         self.host.teach.armed, self.host.teach.rest = (ask, seen), [x for _, x, _ in asks[n:]]
-                    r = (self.cue(cue, on) if cue else self.ask(ask)) or {}
+                    r = (self.cue(cue, on, phone) if cue else self.ask(ask, phone)) or {}
                 if not on() and r.get("status") in FINE:        # it was through before he said stop, so it is not done again
                     course.mark(run, at, "done")
                 if not on() or r.get("status") == "stopped":
@@ -361,15 +365,15 @@ class Runs:
         self.host.log("habit", ran=name, steps=len(todo), failed=len(bad))
         news(self.host, text)
 
-    def ask(self, text):
+    def ask(self, text, phone=False):
         """One step, as a request of its own."""
         self.doing, hwnd, self.watched = " ".join(words.clean(text)), self.watched, None
         try:                                    # he may be in another window by now, and "type hello" is not for that one
-            return self.host.do(text, **(dict(window=hwnd) if hwnd and self.front() != hwnd else {}))
+            return self.host.do(text, **(dict(window=hwnd) if hwnd and self.front() != hwnd else {}), **(dict(phone=True) if phone else {}))
         finally:
             self.doing = ""
 
-    def cue(self, cue, on):
+    def cue(self, cue, on, phone=False):
         """A step that is no request. Gives what host.do gives."""
         kind = cue["kind"]
         if kind == "wait":
@@ -401,7 +405,7 @@ class Runs:
             for ask, inner in cue[side][n:]:
                 if not on():
                     return dict(status="stopped")
-                r = (self.cue(inner, on) if inner else self.ask(ask)) or {}
+                r = (self.cue(inner, on, phone) if inner else self.ask(ask, phone)) or {}
                 if r.get("status") == "ended":
                     cue.pop("did", None)
                 if r.get("status") not in FINE:

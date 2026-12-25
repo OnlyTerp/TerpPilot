@@ -323,6 +323,8 @@ class Meter:
         if step["act"] == "show":
             self.host.shell("open-panel", page=step["page"])
             return "It is on your screen." + " Press Earlier for the requests before this one." * (step["page"] == "last")
+        if getattr(self.host, "by_phone", False):
+            raise RuntimeError("that limit is changed at the PC")
         what = step["what"]
         n = max(AT_LEAST[what], min(AT_MOST[what], int(step["to"])))
         self.host.push(t="limit", what=what, to=n)

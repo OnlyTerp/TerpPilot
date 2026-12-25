@@ -54,7 +54,8 @@ def rules():
     said = []; threading.Thread(target=lambda: said.append(s.approve("Delete 3 files", "a, b and c")), daemon=True).start(); there = until(lambda: s.pending); s.written("no sound from now on")
     check("typed into an open question it is no answer to that", there and until(lambda: silent.on) and s.pending and not said, said); s.clicked(False); check("  his no is one", until(lambda: said == [False]), said); sv.set(silent=False); s.close()
     # whoever adds something that opens the microphone or makes a sound finds this line, and asks silent.py first
-    pages = "".join(p.read_text("utf-8") for p in sorted((TOP / "ui").glob("*.html"))); found = pages.count("getUserMedia("), re.findall(r"\b(?:speechSynthesis|new Notification)\b", pages); check("one place opens the microphone, and no page has another voice", found == (1, []), found)
+    # phone.html is not one of them: it runs in a phone's browser, so its microphone and voice are the phone's
+    pages = "".join(p.read_text("utf-8") for p in sorted((TOP / "ui").glob("*.html")) if p.name != "phone.html"); found = pages.count("getUserMedia("), re.findall(r"\b(?:speechSynthesis|new Notification)\b", pages); check("one place opens the microphone, and no page has another voice", found == (1, []), found)
     found = [p.name for p in sorted(TOP.glob("*.py")) if re.search(r"\bwinsound\.|\bMessageBeep\(|\bPlaySoundW?\(|\bsounddevice\b|\bpyaudio\b", p.read_text("utf-8"))]; check("and no part plays anything past the bar", not found, found)
     print(f"{len(S.failed)} failed: {S.failed}" if S.failed else "all good", flush=True); shutil.rmtree(S.OUT, ignore_errors=True); os._exit(bool(S.failed or S.died))
 

@@ -209,7 +209,7 @@ def steps():
         else: check("the control, switch off: not one step is said", not any(re.search(r"(?i)\bclicked|set \w+ to", x) for x in all_said) and all_said[1] == "", all_said)
         c.close()
     c = Call(); said, asked = c.ask("Say every step out loud"); check("switched on by saying so", said == ["Okay, I say every step."] and asked == 0 and c.n.on(), (said, asked)); said, _ = c.ask("stop saying every step"); check("and off", not c.n.on() and len(said) == 1, said); c.close()
-    kept = []; app.Server.push(Fake(seen=queue.Queue(), saw=lambda m: None, early=None, set=lambda **k: kept.append(k)), t="say steps", on=True); check("the app writes that into the settings", kept == [dict(steps=True)], kept)
+    kept = []; app.Server.push(Fake(desk=None, seen=queue.Queue(), saw=lambda m: None, early=None, set=lambda **k: kept.append(k)), t="say steps", on=True); check("the app writes that into the settings", kept == [dict(steps=True)], kept)
 
 
 def questions():
