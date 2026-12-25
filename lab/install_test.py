@@ -624,6 +624,14 @@ def the_health_check():
     os.environ["HTTPS_PROXY"] = "http://ada:s3cret@proxy.example:port"
     d.the_way(s)
     check("  one without a number for its port: said, and the password is not shown", not d.rows[-1]["ok"] and "not complete" in d.rows[-1]["seen"] and "s3cret" not in str(d.rows[-1]), d.rows[-1])
+    knocked, real = [], d.socket.create_connection
+    d.socket.create_connection = lambda at, *a: knocked.append(at) or types.SimpleNamespace(close=lambda: None)
+    for sign in "#/?[":
+        for word in f"Tr0ub{sign}4dor", f"4711{sign}dor", f"Tr0ub@4dor{sign}x":
+            os.environ["HTTPS_PROXY"] = f"http://ada:{word}@proxy.example:8080"
+            d.the_way(s)
+            check(f"  {word[4:]} in its password: how to write that, no part of it shown, and nobody asked", not d.rows[-1]["ok"] and "%23" in d.rows[-1]["fix"] and not re.search("Tr0ub|4711|dor", str(d.rows[-1])) and not knocked, (d.rows[-1], knocked))
+    d.socket.create_connection = real
     del os.environ["HTTPS_PROXY"]
     if way is not None:
         os.environ["HTTPS_PROXY"] = way

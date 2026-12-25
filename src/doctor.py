@@ -78,13 +78,17 @@ def the_way(s):
     his, uses = os.environ.get("HTTPS_PROXY"), "claude" in (s["brain"]["use"], s["thinker"]["use"])
     way = his or urllib.request.getproxies_registry().get("https", "")
     if way:
-        u, port = urllib.parse.urlsplit(way if "://" in way else "http://" + way), ""
+        way, port, seen = way if "://" in way else "http://" + way, "", "its address is not complete"
         try:
+            u = urllib.parse.urlsplit(way)
+            if "@" in way.partition("://")[2][len(u.netloc):]:          # it ended inside the password, so what looks like the name of the proxy is a part of that
+                raise ValueError
+            seen += ": " + u.netloc.rpartition("@")[2]
             port = u.port or 80                 # ValueError: no number, or none a port can have
             socket.create_connection((u.hostname, port), 3).close()
             row("The proxy on the way to the internet", True, "it answers")
         except (OSError, ValueError):
-            row("The proxy on the way to the internet", False, f"nothing answers at {u.hostname}, port {port}" if port else f"its address is not complete: {u.netloc.rpartition('@')[2]}", "Start the program it belongs to, often a VPN or a filter. Is that gone? " +
+            row("The proxy on the way to the internet", False, f"nothing answers at {u.hostname}, port {port}" if port else seen, "Signs such as # / ? or [ in its password have to be written as %23 %2F %3F %5B" if seen.endswith("complete") else "Start the program it belongs to, often a VPN or a filter. Is that gone? " +
                 ("Then delete the variable HTTPS_PROXY: search Windows for 'environment variables'" if his else "Then switch it off: Windows Settings, Network and internet, Proxy"), needed=bool(his) and uses)
     elif uses:
         try:
