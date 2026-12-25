@@ -1588,10 +1588,10 @@ class Page(Window):
             return False
 
     @contextlib.contextmanager
-    def held(self, keys=()):
+    def held(self, keys=(), minds=native.HANDS[:5]):
         """Meanwhile this window believes that these keys are held, and no others. It would count in what he holds for something else, also while he types in another program: shift for a capital there makes shift+enter of enter and ctrl+shift+a of ctrl+a, and ctrl for a copy there makes ctrl+enter, which sends in many mails and chats. His own keyboard never sees it."""
         me, them, end = c.windll.kernel32.GetCurrentThreadId(), u.GetWindowThreadProcessId(w.HWND(self.at["window_id"]), None), time.perf_counter() + 2
-        while u.GetWindowThreadProcessId(u.GetForegroundWindow(), None) == them and any(u.GetAsyncKeyState(k) & 0x8000 for k in native.HANDS[:5]):       # he presses something in this very browser: all its windows share one keyboard, and there it has to count
+        while u.GetWindowThreadProcessId(u.GetForegroundWindow(), None) == them and any(u.GetAsyncKeyState(k) & 0x8000 for k in minds):       # he presses something in this very browser: all its windows share one keyboard, and there it has to count
             if time.perf_counter() > end:
                 raise Deaf("he is holding shift, ctrl or alt in this browser right now, so nothing was pressed")
             time.sleep(.01)
@@ -1852,22 +1852,29 @@ class Page(Window):
         if self.fox and not self.typing():
             raise Stop("Firefox does not say where its cursor is while it is behind other windows, so nothing was typed. Use set with the number of the box")
 
-    def chars(self, text, sure=False, stay=lambda: None):
+    def chars(self, text, sure=False, stay=None):
         """sure: whoever calls has just seen the cursor in the right box. stay: looks before each letter whether it is still there.
-        Every letter is taken before the next one goes. Left in the window's queue, they would come after the enter that is handed over behind them."""
+        Every letter is taken before the next one goes. Left in the window's queue, they would come after the enter that is handed over behind them.
+        With ctrl, alt or the Windows key down a letter is none: one that he holds, one that hangs in the browser, or the one of a shortcut that another part of the app presses there at this moment."""
         sure or self.aimed()
         self.stir()
-        hwnd, out, taken, over = w.HWND(self.at["window_id"]), c.c_size_t(), self.hears(), self.quit()
-        for n, letter in enumerate(text):
-            stay()
-            if n % 20 == 19 and self.quit() and not over:
+        hwnd, out, taken, over, some = w.HWND(self.at["window_id"]), c.c_size_t(), self.hears(), self.quit(), 1 if stay else 20
+        for n in range(0, len(text), some):
+            stay and stay()
+            if self.quit() and not over:
                 raise Stop("he said stop in the middle of the text")
-            raw = letter.encode("utf-16-le")
-            with self.held() if any(u.GetAsyncKeyState(k) & 0x8000 for k in native.HANDS[1:5]) else contextlib.nullcontext():       # with ctrl, alt or the Windows key down a letter is none
-                taken = taken and all(u.SendMessageTimeoutW(hwnd, 0x102, raw[i] | raw[i + 1] << 8, 1, 2, 5000, c.byref(out)) for i in range(0, len(raw), 2))
+            raw = text[n:n + some].encode("utf-16-le")
+            try:
+                with self.held(minds=native.HANDS[1:5]):
+                    taken = taken and all(u.SendMessageTimeoutW(hwnd, 0x102, raw[i] | raw[i + 1] << 8, 1, 2, 5000, c.byref(out)) for i in range(0, len(raw), 2))
+            except Deaf:
+                if not n and taken:
+                    raise
+                taken = False
             if not taken:
                 raise Deaf("the window stopped taking letters, so perhaps not all of the text has arrived")
-        native.FED[self.at["window_id"]] = time.perf_counter()
+        if taken:
+            native.FED[self.at["window_id"]] = time.perf_counter()
 
     def writes_in(self):
         """The box on this page that has the cursor, also while another window is in front. False: the cursor is in no box. Nothing: nobody knows."""

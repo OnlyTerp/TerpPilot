@@ -304,7 +304,7 @@ class Save:
                 try:
                     (self.window.look if getattr(self.window, "painted", None) else self.window.read)()        # what is painted is only in its picture
                 except Exception as e:          # it is busy and does not answer, or it closes just now
-                    if type(e).__name__ not in ("Stop", "COMError"):
+                    if not {"Stop", "COMError"} & {k.__name__ for k in type(e).__mro__}:
                         raise
                     busy = True
                 else:
@@ -362,7 +362,7 @@ class Save:
             time.sleep(.15)                     # some fill their boxes only then
             now = {r.get("label"): flat(r.get("value")) for r in fields()}
         except Exception as e:
-            if type(e).__name__ not in ("Stop", "COMError"):
+            if not {"Stop", "COMError"} & {k.__name__ for k in type(e).__mro__}:
                 raise
             if getattr(page, "asks", ""):       # it wants to send the form a second time, or warns that something is lost
                 with contextlib.suppress(Exception):
@@ -377,7 +377,7 @@ class Save:
                 try:
                     page.set(r, mine[r["label"]]) if r.get("label") in mine else None
                 except Exception as e:
-                    if type(e).__name__ not in ("Stop", "COMError"):
+                    if not {"Stop", "COMError"} & {k.__name__ for k in type(e).__mro__}:
                         raise
             self.why = "after the page was loaded again the old text is there"        # a slow server may still take it, so that is no certain no
         return self.state

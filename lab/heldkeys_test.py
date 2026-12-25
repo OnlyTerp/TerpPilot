@@ -84,7 +84,7 @@ try:
     def many(do, n): return threading.Thread(target=lambda: [(do(), time.sleep(.003)) for _ in range(n)])
     def both(): both_ = [many(lambda: g.chord("ctrl+shift+end"), 40), many(lambda: page.Page.key(other, "left"), 40), many(lambda: page.Page.chars(other, "x"), 40)]; [t.start() for t in both_]; [t.join() for t in both_]
     other = page.Page(h, p.pid, hwnd); other.app = "chrome.exe"
-    got, text = seen(both, 80); got = {x: got.count(x) for x in got}; check("two at once: neither gets the other's ctrl", got == {"ctrl+shift+End": 40, "ArrowLeft": 40} and text.strip("x") == "" and text, (got, text))
+    tab.js("LETTERS = 0"); got, text = seen(both, 80); came = js("LETTERS"); got = {x: got.count(x) for x in got}; check("two at once: neither gets the other's ctrl", got == {"ctrl+shift+End": 40, "ArrowLeft": 40} and text.strip("x") == "" and came == 40, (got, text, came))
     # He holds shift in this very browser, for something of his own
     front, u.GetForegroundWindow = u.GetForegroundWindow, lambda: hwnd
     try:
@@ -127,7 +127,11 @@ try:
         for n in range(12):
             tab.js("a.value = b.value = ''; a.focus(); 1"); g.chars("A", True); do(); g.chars("B", True); time.sleep(.12); got = js("[a.value, b.value]"); got == ["A", "B"] or lost.append((who, got))
     check("a click by another part of the app is not overtaken by the next letter", not lost, lost)
-    # A ctrl that the browser never saw him let go of
+    # A shortcut from another part of the app, while this one types
+    for n in range(3):
+        text = "".join(chr(97 + x % 26) for x in range(300)); ends = threading.Event(); beside = threading.Thread(target=lambda: [(g.chord("ctrl+shift+end"), pen.key("end", ("ctrl",))) for _ in iter(ends.is_set, True)])
+        beside.start(); got = seen(lambda: (other.chars(text, True), ends.set(), beside.join()), 0)[1]; got == text or lost.append((n, len(got)))
+    check("shortcuts of another part of the app at the same time: no letter is lost", not lost, lost)
     me, them, now = page.c.windll.kernel32.GetCurrentThreadId(), u.GetWindowThreadProcessId(hwnd, None), (page.c.c_ubyte * 256)()
     u.AttachThreadInput(me, them, True); u.GetKeyboardState(now); now[17] = now[0xA2] = 0x80; u.SetKeyboardState(now); u.AttachThreadInput(me, them, False)
     got = seen(lambda: g.chars("Hello"), 0)[1]; check("a ctrl hangs in the browser: the letters arrive", got == "Hello", got)

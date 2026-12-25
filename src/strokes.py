@@ -2388,7 +2388,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                         problem = missing(items, new())
                         if not problem or time.perf_counter() > end:
                             break
-            except Trouble as e:
+            except (Trouble, Stop) as e:
                 if self.halt:                   # what is there stays, and "undo that" takes it away
                     self.after_all(x, new, mine)
                     raise
@@ -2555,7 +2555,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                         problem = wrong(elements, [e for e in x.copy(clip) if marked(e, mine[3])])
                         if not problem or time.perf_counter() > end:
                             break
-            except Trouble as e:
+            except (Trouble, Stop) as e:
                 if self.halt:                   # half a diagram is of no use to him
                     self.gone(x, band(), old, clip, mine[3])
                     self.unbegun(mine)
