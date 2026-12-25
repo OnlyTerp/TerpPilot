@@ -173,6 +173,7 @@ def main():
         # an agent: box, answer, dot, card, a line back
         js("say('','','quiet');1"); push(t="agent", do="sent", app="Grok Bot", id="g1", name="Research", ok=True, why="", waiting=True, text="Hi, this is a test")
         check("asked: a box says so", js("$('chips').textContent") == "Researchanswering", js("$('chips').textContent")); shot("agent-waiting")
+        got = js("(()=>{const a=crew.get('Grok Bot/g1'),was=a.name;a.name='Fix the flaky upload test';crews();const n=$('chips').querySelector('b'),r=[n.textContent,n.scrollWidth<=n.clientWidth];a.name=was;crews();return r})()"); check("a name that fits stands there whole", got == ["Fix the flaky upload test", True], got)
         push(t="agent", do="answer", app="Grok Bot", id="g1", name="Research", text="Pulling it now", more=True); time.sleep(.2); check("an agent that is on it has not answered yet, and its words can be read", js("JSON.stringify([crew.get('Grok Bot/g1').state,crew.get('Grok Bot/g1').step,crew.get('Grok Bot/g1').log.at(-1).text])") == '["waiting","on it","Pulling it now"]', js("JSON.stringify(crew.get('Grok Bot/g1'))"))
         push(t="agent", do="answer", app="Grok Bot", id="g1", name="Research", text="**Hi Rob**, <img src=x onerror=alert(1)> it came through.")
         check("answered: the box says so", js("$('chips').textContent") == "Researchreplied" and js("$('dot').hidden"))
