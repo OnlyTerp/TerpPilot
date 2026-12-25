@@ -3484,7 +3484,7 @@ class Server:
     async def live(self, request):
         if not self.known(request) or request.headers.get("Origin") != f"http://127.0.0.1:{self.port}":
             return web.Response(status=403)
-        ws = web.WebSocketResponse(heartbeat=20)
+        ws = web.WebSocketResponse(heartbeat=20, compress=False)       # it goes no further than this PC, and packing the sound of a sentence took longer than sending it
         await ws.prepare(request)
         role = request.query.get("role", "")
         if role:

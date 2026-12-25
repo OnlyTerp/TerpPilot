@@ -520,7 +520,8 @@ function hang(why,kept){if(!kept){busy='';holding=keys=false}if(pc)shy=muted||ke
 /* speech made on this PC, one sentence after the other. The moment you talk it is quiet; if that was only a cough, it goes on from a little before */
 let how='',out=null,line=Promise.resolve(),round=0,play=null,held=false,wake=.04,fooled=0;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
-function aloud(m){if(quiet)return;const mine=round,on=()=>mine===round&&pc,ready=ctx.decodeAudioData(Uint8Array.from(atob(m.wav),c=>c.charCodeAt(0)).buffer);ready.catch(()=>{});
+function bytesOf(s){const b=atob(s),a=new Uint8Array(b.length);for(let i=0;i<a.length;i++)a[i]=b.charCodeAt(i);return a}       // the plain way is the quick one, and he waits for it
+function aloud(m){if(quiet)return;const mine=round,on=()=>mine===round&&pc,ready=ctx.decodeAudioData(bytesOf(m.wav).buffer);ready.catch(()=>{});
  line=line.then(async()=>{const b=await ready;if(!on())return;play={b,n:m.n,from:0};if(m.gap)await wait(1000*m.gap);for(let k=0;(held||A.talks&&A.mode==='voice'&&k++<200)&&on();)await wait(20);if(!on())return;        // not into the screen reader's words, for four seconds at most
  await new Promise(r=>{play.done=r;send({t:'spoke',n:m.n});sing()});if(on()){play=null;send({t:'spoke',n:m.n,over:true})}}).catch(()=>send({t:'spoke',n:m.n,over:true}))}
 function sing(){const p=play,s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=p.b;s.connect(g);out&&g.connect(out);g.connect(ctx.destination);p.s=s;p.g=g;p.at=ctx.currentTime-p.from;s.onended=()=>p.s===s&&p.done();s.start(0,p.from)}
