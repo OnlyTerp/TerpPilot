@@ -13,7 +13,7 @@ You don't have to learn these. Say it your way, and say more than one thing at o
 | Hold **Ctrl+Alt+L** | Off until you switch on "Hold to talk" in Settings: you are heard only while it is down |
 | **Escape twice** | Stops everything, anywhere |
 
-If another program has one of these already, TerpPilot takes the next: Ctrl+Alt+J for a call, Ctrl+Alt+H to type, Ctrl+Alt+G to dictate. The dictation key can be changed in Settings.
+If another program has one of these already, or your keyboard writes a letter with it (AltGr+L is ł in Poland), TerpPilot takes the next: Ctrl+Alt+J for a call, Ctrl+Alt+H to type, Ctrl+Alt+G to dictate. Settings shows which ones it has. The dictation key can be changed there.
 
 You can also start without a key: switch on "Start with a phrase" in Settings and say **"Hey Terp, open YouTube"**. The microphone is then open all the time, except while the PC is locked or somebody else is signed in on its screen, and the bar shows that. What is heard before the phrase stays in memory on your PC for a few seconds. Anybody near your PC can say it.
 

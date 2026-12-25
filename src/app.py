@@ -3843,14 +3843,30 @@ def another(port):
         c.close()
 
 
+def writes(key):
+    """Does ctrl+alt+key type something on a keyboard he has set up? AltGr is ctrl+alt for Windows: with AltGr+L people in Poland write an \u0142, and a key taken from everywhere would never let them again."""
+    u, P = ctypes.windll.user32, ctypes.c_void_p
+    try:
+        layouts = (P * 64)()
+        down, out = (ctypes.c_ubyte * 256)(), ctypes.create_unicode_buffer(9)
+        down[0x11] = down[0x12] = down[0xA2] = down[0xA5] = 0x80
+        for one in layouts[:u.GetKeyboardLayoutList(64, layouts)]:
+            n = u.ToUnicodeEx(ord(key), u.MapVirtualKeyExW(ord(key), 0, P(one)), down, out, 8, 4, P(one))           # 4: leaves alone what he is just typing
+            if n < 0 or n > 0 and out[0] >= " ":        # below 0: an accent that waits for the next letter
+                return True
+    except (AttributeError, OSError):
+        pass
+    return False
+
+
 def hotkey(pressed, *keys, talk=lambda down, held=False: False):
-    """A key that works from anywhere: the first of these that is free. Returns its name, or nothing when other programs own them all.
+    """A key that works from anywhere: the first of these that is free, and rather one that types nothing. Returns its name, or nothing when other programs own them all.
     talk: is told when it goes down, and unless that gives False when it comes up again, and whether it was held or only tapped."""
     result = queue.Queue()
 
     def loop():
         u, m = ctypes.windll.user32, native.w.MSG()
-        result.put(next(("Ctrl + Alt + " + key for key in keys if u.RegisterHotKey(None, 1, 0x4003, ord(key))), ""))
+        result.put(next(("Ctrl + Alt + " + key for key in sorted(keys, key=writes) if u.RegisterHotKey(None, 1, 0x4003, ord(key))), ""))
         while u.GetMessageW(ctypes.byref(m), None, 0, 0) > 0:
             if m.message == 0x312:
                 since, key = time.perf_counter(), m.lParam >> 16
