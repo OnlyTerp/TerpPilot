@@ -108,6 +108,7 @@ TESTS.append("said_test.py"); STRICT.add("said")         # every sentence the do
 TESTS.insert(21, "monitors_test.py")
 
 
+TESTS.append("users_twice_test.py"); STRICT.add("users_twice")          # one name for two rules, and the first is off
 TESTS.append("far_test.py")
 TESTS.append("questions_test.py")       # a yes that comes too soon
 TESTS.insert(1, "nearby_test.py")          # with "window" it clicks through the settings page in a Chrome

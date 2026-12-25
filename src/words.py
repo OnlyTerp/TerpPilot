@@ -38,7 +38,7 @@ def names(text):
 SIGHS = (r"(?:ah|uh+|um+|uhm|er+|erm|ugh|oops|whoops|whoa|yo|well|right|alright|all right|man|bro|dude|(?:my )?(?:god|gosh)|my goodness|my fucking god|omg|jesus(?: christ)?|christ|bloody hell|good grief|woah|cool|thanks|thank you|got it|seriously|listen|look|meh|eh+h|welp|it's (?:fine|okay|ok|all right)|excuse me|(?:holy )?shit|crap|damn(?: it)?|dammit|goddamn(?: it)?|goddammit|fuck|fucking|"
          r"what the (?:hell|fuck|heck)|for (?:god's|fuck's|christ's|heaven's|pete's|goodness'?) sake|bruh|ayo|argh|ugh+h|ew|hmm+|hm|eh|but|yeah no|hang on|hold up|wait a (?:second|sec|minute|moment)|(?:that's )?enough|(?:hey )?computer) ")
 STOP = re.compile(rf"^(?:(?:(?:no|wait|okay|ok|hey|oh|terp ?pilot|terp|please|just|whoa|yo|now|well|actually|alright|man) )*hold on(?: (?:please|terp ?pilot|terp|thanks|thank you|now|it|that|stop))*|"
-                  rf"(?:(?:no|nah|nope|wait|okay|ok|hey|oh|terp ?pilot|terp|please|just|now|sorry|actually|hold on|you know what|i mean|so|like) |{SIGHS})*(?:"
+                  rf"(?:(?:no|nah|nope|wait|halt|okay|ok|hey|oh|terp ?pilot|terp|please|just|now|sorry|actually|hold on|you know what|i mean|so|like) |{SIGHS})*(?:"
                   r"(?:cancel|abort(?: (?:the )?mission)?|(?:(?:yeah|yep|yes) )?(?:never ?mind|forget it)|cancel (?:it|that|everything)|forget (?:about )?(?:it|that)|"
                   r"(?:(?:yeah|yep|yes|i said|i told you to|i (?:need|want) you to|you (?:need|have) to|you should|let's|(?:can|could) we|i(?:'d| would) like you to|emergency|(?:(?:can|could|would|will) you|you can)(?! (?:(?:please|just|now) )*stop (?:it|that|this)\b)) (?:(?:please|just|now|fucking) )*)?"
                   r"stop(?: (?:it|that|everything|everybody|everyone|all of (?:you|them|it)|(?:right )?there|(?:for )?a (?:second|sec|minute|moment)|doing (?:it|that|this)|(?:what(?:ever)?|everything|all) (?:you're|you are) doing|thinking|processing|working(?: on (?:it|that|this))?))?)"
@@ -873,5 +873,5 @@ def is_stop(text):
     said = " ".join(clean(text))
     if STOP.match(said) or tongue.stops(text):
         return True
-    once = DOUBLED.sub(r"\1", said) if len(said) < 80 and any(x in said for x in ("stop", "cancel", "mind", "forget", "abort")) else said       # "never mind never mind", "can you can you stop"
-    return once != said and bool(STOP.match(once))
+    once = DOUBLED.sub(r"\1", said) if len(said) < 80 and any(x in said for x in ("stop", "cancel", "mind", "forget", "abort", "halt")) else said       # "never mind never mind", "can you can you stop"
+    return once != said and (once == "halt" or bool(STOP.match(once)))

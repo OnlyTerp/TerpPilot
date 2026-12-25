@@ -191,7 +191,7 @@ CLOCK = [re.compile(x) for x in (
     rf"(?:(?:set(?: up)?|start|make|put on|give me|add|create) )?(?:me )?(?:(?:an?|another) )?{SPANS} timer(?: (?:for|called|named|labeled) (?:the |my |an? )?(?P<a>.+))?",
     rf"remind me in {SPANS} (?:to |about |that )(?P<a>.+)", rf"remind me (?:to |about )(?P<a>.+) in {SPANS}")]
 # "Cancel the timer for ten minutes", "change the timer to fifteen", "set a set a timer": these are no names of a new one
-NO_NAME = re.compile(r"\b(?:\w|the|my|an|this|that|your|no|not|don't|never|cancel|delete|remove|stop|end|kill|clear|drop|disable|enable|dismiss|silence|mute|skip|forget|move|push|shift|missed|miss|check|pause|resume|unpause|snooze|change|adjust|edit|reset|restart|extend|"
+NO_NAME = re.compile(r"\b(?:\w|said|says|say|the|my|an|this|that|your|no|not|don't|never|cancel|delete|remove|stop|end|kill|clear|drop|disable|enable|dismiss|silence|mute|skip|forget|move|push|shift|missed|miss|check|pause|resume|unpause|snooze|change|adjust|edit|reset|restart|extend|"
                      r"lengthen|shorten|increase|decrease|reduce|update|switch|turn|on|off|set|start|make|put|add|create|give|keep|use|find|open|show|is|was|were|did|does|do|has|have|had|what|when|why|how|which|old|other|existing|current|running)\b")
 # ... but these are: "set a push up timer", "a check in timer for ten minutes"
 COMPOUND = re.compile(r"\b(?:check ?(?:in|up|out)|start up|make ?up|push ?ups?|stop motion|show ?time|open house|take ?off)\b")
@@ -277,8 +277,16 @@ def lasting(seconds):
     return " ".join(out)
 
 
+# "Install, uh, install VLC", "add an event... add an event called dinner": he began, stopped and began again with the same words. Only with an "uh" or dots between them and with more behind it, so "skip... skip" is two
+LEFT_OFF = re.compile(r"(?i)^(\W*)([a-z][\w']*(?: [\w']+){0,5})(?:,? (?:uh|um|uhm|erm),?|\.\.\.|\u2026) (?=\2 \w)")
+# The whole of it is taken back at its end: "watch me do this, never mind", "switch the sound to my headphones, no, don't". No part of a name, a title or a question
+TAKES_BACK = re.compile(r"(?i)\w[^\w'\"\u201d]*[,.;!?\u2026][\s.]*(?:(?:oh|uh|um|okay|ok)[\s,]+)*(?:no,? wait|wait,? no|never ?mind|scratch that|forget it|actually,? no|no,? (?:don['\u2019]t|stop)|no\. stop)[\s.!]*$")
+
+
 def smooth(text):
     """"open, uh, YouTube" without the "uh". In German and Portuguese "um" is a word, and "uh oh" and "I say um too often" stay."""
+    if tongue.code == "en" and len(text) < 500:
+        text = LEFT_OFF.sub(r"\1", text)
     return re.sub(r"(?i)(?<=\w)(?<!\bsay)(?<!\bsays)(?<!\bsaying),? (?:uh|um|uhm|erm),?(?= (?!huh|oh\b|60)\w)", "", text) if tongue.code == "en" else text
 
 
@@ -463,6 +471,7 @@ def gist(text):
     The brain still gets every word, because for it "My mom turns 60 tomorrow" may matter."""
     if WHOLE.match(text):
         return text
+    text = LEFT_OFF.sub(r"\1", text) if tongue.code == "en" and len(text) < 500 else text
     text = re.sub(r"\s+([.,!?])\s*(?=\w)", r"\1 ", text)          # the voice service writes "right, cool .Um, go back"
     text = re.sub(r"^.*\b[\w']+(?:-|\u2014|\u2013)(?=[\s,.]+(?:(?:uh|um|no|just|can you|like)[\s,]+)*(?:open|go|click|play|search|scroll|pause|close|show)\b)[\s,.]*", "", text, flags=re.I)      # "go to the general chan- uh, just click Robin"
     said = [p for p in re.split(r"(?<=[.!?\u2026])\s+", text.strip()) if words.clean(p)]
@@ -810,6 +819,8 @@ def find(text, page, look=None, desktop=None):
     """What to do for these words in this window, or nothing. look() reads the window and gives what is visible; it is only called
     when the words are about something in it, because the tabs alone are ten times faster to read. desktop knows the
     installed apps and the tabs of other browser windows."""
+    if tongue.code == "en" and TAKES_BACK.search(text):
+        return None
     said = plain(text)
     look, tabs, web = look or (lambda: getattr(page, "body", [])), getattr(page, "tabs", ()), hasattr(page, "tap")
     recent = getattr(desktop, "seen", {})

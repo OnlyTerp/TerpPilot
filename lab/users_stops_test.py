@@ -21,7 +21,7 @@ def off(text, doing="write a long letter to the landlord", asked=False): return 
 # the job ends, and nothing is left to do
 STOPS = """S-s-stop!|S-stop.|St- stop|sto stop|Sto- stop it|C-cancel that|c-c-cancel|n-never mind|s... stop
 stop i said stop|Stop, I said stop.|never mind never mind|forget it forget it|wait a second stop|Wait a second, stop|can you can you stop|okay that's enough stop|for god's sake stop|stop okay|abort abort|Stop, okay?
-fucking stop|holy shit stop|oh shit stop|what the fuck stop|jesus christ stop|damn it stop|for fuck's sake stop|oh my fucking god stop|just fucking stop it|can you fucking stop|fucking cancel that|bruh stop|ayo stop
+Halt! Stop!|halt stop|halt halt|fucking stop|holy shit stop|oh shit stop|what the fuck stop|jesus christ stop|damn it stop|for fuck's sake stop|oh my fucking god stop|just fucking stop it|can you fucking stop|fucking cancel that|bruh stop|ayo stop
 Computer, stop!|Hey computer, stop.|Omg stop!|Omg no, stop!|Oh my goodness, stop!|Ew, stop.|Argh, stop!|But stop!|hmm, never mind|hm never mind|eh forget it|you know what, never mind|okay you know what stop|I mean stop|so like stop
 Stop dear|Stop it dear|Please stop dear|Stop love|Stop mate|Never mind dear|Cancel that dear|You can stop now dear|Stop, dear.|Stop thank you very much|stop stop|Stop|stop bro|stop whatever you're doing
 Stop. Thank you for watching.|Cancel it. Thanks for watching!|Stop. Okay.|Stop. Yeah.|Never mind, mom.|Never mind, sorry.|Never mind, my bad.|Stop, you idiot!|Stop, damn it!|Stop, for God's sake!

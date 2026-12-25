@@ -67,9 +67,14 @@ MODEL = [
     "In a bit. Close the calculator.", "Soon. Close the calculator.", "On Friday. Open Discord.", "On weekdays. Open Discord.", "Next week. Open Discord.", "Each evening. Open Discord.", "In case it rains. Open Discord.", "At the end of the video. Close this tab.",
     "Repeat after me. Close the calculator.", "Say I say party. Open Discord.", "Let's say he calls. Close the calculator.", "I don't want you to do this. Close the calculator.", "You should never do this. Close the calculator.", "As he said. Close the calculator.",
     "go to to-do", "start recording", "start YouTube",
+    # taken back at the very end
+    "pause the video, never mind", "turn the volume to fifty. No. Stop.", "mute it, no, don't", "open Discord, actually no", "close the calculator... forget it",
     # another name, not another spelling
     "Click Christina", "Open Contacts"]
 AT_ONCE = {
+    # he stops and begins again with the same words
+    "google error, uh google error 0x80070005": ["site google results for error 0x80070005"], "search for Drop the, um, search for Drop the Mic": ["search results for drop the mic"], "volume to... volume to forty": ["pc volume 40"], "open Word... open Excel": ["app word", "app excel"],
+    "set a timer for ten minutes, um, set a timer for ten minutes and mute it": ["timer 10 minutes", "pc mute"],
     "go to the, um, go to the Hacker News tab": ["tab Hacker News"], "open Spotify, no, open Discord": ["app discord"], "open Spotify, I mean open Discord": ["app discord"], "click Home, sorry, click Explore": ["click Explore"], "open Disc, open Discord": ["app discord"],
     "like, uh, um, scroll, scroll down a bit": ["scroll scrolled down"], "scroll down scroll down": ["scroll scrolled down"], "search for the, um, search for rainy piano": ["search results for rainy piano"], "can you open the, can you open Discord": ["app discord"], "can you, uh, can you scroll down": ["scroll scrolled down"],
     "Could you open Discord? Could you open Spotify?": ["app discord", "app spotify"], "Open Word. Open Excel. Open Spotify.": ["app word", "app excel", "app spotify"], "Close the calculator and open Discord": ["close calculator", "app discord"],
@@ -94,6 +99,13 @@ for x in ("hold on by wilson phillips", "leave the door open", "keep the faith",
 AT_ONCE |= {"Search the web for free icon packs.": ["site google results for free icon packs"], "search Amazon for a used thinkpad": ["site amazon results for a used thinkpad"], "search for lofi and play the first one": ["search results for lofi", "model"]}
 
 bad = [(t, got, "should be for the model") for t in MODEL if (got := does(t)) != ["model"]] + [(t, got, "should be", want) for t, want in AT_ONCE.items() if (got := does(t)) != want]
+# what add-ons are asked with, and that nobody asks them when all of it is taken back
+for said, want in {"install, uh install VLC": "install VLC", "uninstall, um, uninstall Spotify": "uninstall Spotify", "add an event... add an event called dinner on Monday at 8": "add an event called dinner on Monday at 8", "did I install, uh, install VLC": "did I install install VLC"}.items():
+    if reflex.smooth(said) != want: bad.append((said, reflex.smooth(said), "should be", want))
+for said in ("watch me do this, never mind", "switch the sound to my headphones, no, don't", "Install VLC. No, wait.", "add an event Friday titled budget review, scratch that"):
+    if not reflex.TAKES_BACK.search(said): bad.append((said, "is not taken back"))
+for said in ("play Never Mind", "never mind", "No. Stop.", "tell Sam I said no", "stop, please", "note to self: say never mind", 'type "yes, never mind"'):
+    if reflex.TAKES_BACK.search(said): bad.append((said, "takes nothing back"))
 for b in bad:
     print("WRONG", *b)
 print(f"{len(MODEL) + len(AT_ONCE) - len(bad)} of {len(MODEL) + len(AT_ONCE)}")
