@@ -4,7 +4,7 @@ author = "TerpPilot"
 version = "0.1"
 
 # brain: it asks your fast model for the steps. private: the steps stay out of the logs. Your own sentence is in there like any other one.
-# speak: it never talks by itself. It needs this to see whether a question waits for your yes, and to tell the live voice that "done" and "skip" are for the steps now.
+# speak: it never talks by itself. It needs this to see whether a question waits for your yes, and to tell the live voice that "done" and "smaller" are for the steps now.
 may = ["brain", "speak", "private"]
 
 [[try]]

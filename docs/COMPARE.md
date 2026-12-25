@@ -1,11 +1,11 @@
 # Next to other assistants
 
-What each one is, as its maker's own pages described it on 25 December 2026. Some of those pages we could only read as a stored copy, a few days to two weeks old. One is from October, and it says so there. We have not tried the others for this page, and where it says "not described", we did not find it on the pages linked here. There is [a test that any assistant can take](BENCHMARK.md), but no other one has taken it yet, so there are no speeds in here.
+What each one is, as its maker's own pages described it on 25 December 2026. Some of those pages we could only read as a stored copy, a few days to two weeks old. We have not tried the others for this page, and where it says "not described", we did not find it on the pages linked here. There is [a test that any assistant can take](BENCHMARK.md), but no other one has taken it yet, so there are no speeds in here.
 
 | | TerpPilot 0.5.0 | [ChatGPT Skydive][sky] | [Claude computer use][claude] | [Windows voice access][access] |
 |---|---|---|---|---|
-| **You tell it by** | Voice or typing, in your own words | Voice or typing, in your own words | Typing or dictation, in your own words. Claude Code also takes [voice calls][talk], in beta; the page does not say whether they reach computer use | Voice, with [set phrases][list] and shortcuts you make. On some Copilot+ PCs [in looser words too][loose] |
-| **It answers with** | Its voice, and drawings on the screen | Text and drawings on the screen | Text in the chat. In a voice call out loud | What it heard and whether it worked, as text |
+| **You tell it by** | Voice or typing, in your own words | Voice or typing, in your own words | Typing or [dictation][write], in your own words. You can also [talk to a Claude Code session][call], in beta; the pages do not say whether that reaches computer use | Voice, with [set phrases][list] and, in English, [shortcuts you make][loose]. On some Copilot+ PCs [in looser words too][loose] |
+| **It answers with** | Its voice, and drawings on the screen | Text and drawings on the screen | Text in the chat, and [its voice][code] in a call with a Claude Code session | What it heard and whether it worked, as text |
 | **It sees** | The names of buttons, fields and text. A picture where there are none | Live video of your screen | Screenshots | Names of buttons, and numbers or a grid over the screen |
 | **Your mouse meanwhile** | Stays yours. A few programs take a click only from the real mouse: it borrows yours for a moment and puts it back. A drag with your mouse happens only if you say "use my mouse" | It has a cursor of its own. [Moving yours or typing can pause it][skyhelp] | Stays yours on macOS 15 and newer. On Windows, Claude Code sessions [can work in the background too][code] with Pro, Max or Ultra | There is only the one, and your voice moves it |
 | **Before it sends or deletes** | Waits for your yes. No answer is a no. One exception: [a message to your own AI apps](SAFETY.md#what-needs-your-yes), in your words | Asks you to look, and pauses a few seconds | Asks for each app, and checks with you before what your request does not clearly cover, such as sending a message | You give each command yourself |
@@ -20,7 +20,7 @@ What each one is, as its maker's own pages described it on 25 December 2026. Som
 
 **[ChatGPT's Computer Use][cu]** is older than Skydive and something else. On Windows it takes over the mouse, the keyboard and the window in front, so you cannot work beside it there. On a Mac it can work in the background. It asks before it uses each app, and it does not work in terminals.
 
-**[Raycast][ray]** is a launcher, not an assistant that works in all your apps, so it has no column. You open it with a key and type: apps, files, everything you copied, sums, and many extensions. That part is free, and its page says most of it works offline (a copy from October). For money there is AI, which can [fill in forms and open pages in your browser][raylog] and be shown a window. It has dictation: the sound [goes to ElevenLabs][raydic], and 2,000 words are free. [Plans with AI][rayprice] start at 10 dollars a month. We found nothing about it pressing buttons in ordinary Windows programs. TerpPilot and Raycast can run side by side.
+**[Raycast][ray]** is a launcher, not an assistant that works in all your apps, so it has no column. You open it with a key and type: apps, files, everything you copied, sums, and many extensions. That part is free, and its page says most of it works offline. For money there is AI, which can [fill in forms and open pages in your browser][raylog] and be shown a window. It has dictation: the sound [goes to ElevenLabs][raydic], and 2,000 words are free. [Plans with AI][rayprice] start at 10 dollars a month. We found nothing about it pressing buttons in ordinary Windows programs. TerpPilot and Raycast can run side by side.
 
 ## Take another one when
 
@@ -41,9 +41,11 @@ This page is about the Windows version, and we make TerpPilot, so check what mat
 [skyhelp]: https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows
 [cu]: https://learn.chatgpt.com/docs/computer-use
 [claude]: https://support.claude.com/en/articles/14128542-let-claude-use-your-computer
+[write]: https://claude.com/changelog/dictate-with-quick-write
+[call]: https://claude.com/changelog/voice-conversations-in-claude-code
+[code]: https://code.claude.com/docs/en/desktop
 [talk]: https://support.claude.com/en/articles/11101966-use-voice-mode
 [cowork]: https://support.claude.com/en/articles/15520349-use-claude-cowork-on-web-desktop-and-mobile
-[code]: https://code.claude.com/docs/en/desktop
 [access]: https://support.microsoft.com/en-us/topic/get-started-with-voice-access-bd2aa2dc-46c2-486c-93ae-3d75f7d053a4
 [loose]: https://support.microsoft.com/en-us/topic/history-of-voice-access-updates-f201d2a8-29e1-4101-8dca-31eb3eda0fc0
 [list]: https://support.microsoft.com/en-us/topic/voice-access-command-list-dac0f091-87ce-454d-8d57-bef38d3d8563

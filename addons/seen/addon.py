@@ -23,6 +23,12 @@ SAYS = [re.compile(x) for x in (
     rf"find (?:me )?(?:that|the) {NOUN} (?:that )?i {SAW}(?: (?P<when>{WHEN}))? about (?P<words>.+?)(?: (?P<then>{WHEN}))?",
     rf"find (?:me )?(?:that|the) {NOUN} about (?P<words>.+?) (?:that )?i {SAW}(?: (?P<then>{WHEN}))?")]
 
+# His own words have to be about a page he was on. A page that he only has read to him cannot have his history looked up.
+ASKED = re.compile(r"\bhistory\b|\bi(?:'ve| have| had| did| just| already)?(?: \w+)? (?:see|saw|seen|read|visit(?:ed)?|look(?:ed)? at|was (?:on|at|reading|looking)|found|came across|opened|had open)\b"
+                   r"|\b(?:verlauf|gesehen|gelesen|historial|vi|le\u00ed|historique|vue?s?|lue?s?|hist\u00f3rico|li|cronologia|visto|letto)\b", re.I)
+OPENS = re.compile(r"\b(?:yes|yeah|yep|sure|please|okay|ok|open|go|show|take|first|second|third|one|two|three|that|it|ja|\u00f6ffne|erste|zweite|dritte|s\u00ed|abre|oui|ouvre|sim|s\u00ec|apri)\b", re.I)
+READS = re.compile(r"\b(?:read|sum|summari[sz]e|explain|translate|what|page|lies|lee|lis|leia|leggi)\b", re.I)
+
 
 def span(text, now):
     """The time that is meant, as from and to. As everywhere in TerpPilot a day ends at five in the morning, because people sit up late."""
@@ -82,6 +88,9 @@ class Addon:
         act = str(step.get("act") or "find")
         if act not in ("find", "open"):
             raise RuntimeError(f"seen cannot {act}")
+        said = str(self.host.said or "")
+        if not ASKED.search(said) and not (act == "open" and not step.get("words") and OPENS.search(said) and not READS.search(said)):
+            raise RuntimeError("I only look in the browser history when you ask for a page you were on")
         return getattr(self, act)(step)
 
     def shy(self):

@@ -49,7 +49,7 @@ In Counter-Strike 2 and Dota 2 it knows your numbers the same way: "How much hea
 - "Show the desktop." "Lock the PC." "Turn Spotify down." "What is using my memory?" "What's on my screen?"
 - "Mute me." "Camera off." "Leave the call." In Zoom, Teams, Meet, Discord or Slack, whatever window is in front.
 - "Say that again." "Go on." "What did you just do?" "What time is it?"
-- "What did I say yes to today?" Also "no", "yesterday" and "this week". It says how many, and the last three: the question, and what came of it. In the panel, **History** shows the exact question beside every request, and **What you said yes and no to** lists all of the last seven days.
+- "What did I say yes to today?" Also "no", "yesterday" and "this week". It says how many, and the last three: the question, and what came of it. In the panel, **History** shows the exact question beside every request, and **What you said yes and no to** lists those of the last seven days, up to 300. What it asked about a private window is not written down, so there it only says that there was a question.
 - "What's 18 percent of 240?" "72 Fahrenheit in Celsius." "3 PM in Tokyo, my time." In English, worked out on this PC, once you switch the add-on **sums** on in the settings. Gallons, pints and cups are American. No currencies, and "2 plus 3 times 4" goes to the brain, because which comes first is a guess.
 
 ## It plans the steps
@@ -63,7 +63,7 @@ More about this: [Working in your apps](APPS.md).
 
 Sending, posting, buying and deleting wait for your yes. Say it, or click it. [What else asks](SAFETY.md).
 
-**To your phone.** "Send this to my phone: buy milk." "Tell my phone when the render is done." You see the text and say yes first. It needs an add-on and [a few minutes to set up](PHONE.md), which also says who can read along.
+**To your phone.** "Send this to my phone: buy milk." "Tell my phone when the render is done." You see the text and say yes first. It needs the add-on **phone** and [a few minutes to set up](PHONE.md). That page also says who can read along.
 
 **Point while you talk.** "Copy this." "Delete these three." "Put this there." Each word means what your mouse was on when you said it. TerpPilot outlines what it understood first, and asks when two things are equally near.
 
@@ -96,10 +96,10 @@ Sending, posting, buying and deleting wait for your yes. Say it, or click it. [W
 
 - "No cookies." It declines the cookie notice.
 - "Find refund policy on this page." "Zoom in." "Close the popup." "Go to the tab with the invoice." "Which tab is making noise?"
-- "Close the duplicate tabs." "Close all the YouTube tabs." One card lists them, one yes closes them, "undo that" opens them again. It works in the browser window in front. The tab you are in stays open, and so does one that is pinned, plays sound or has text typed in it, as far as the browser shows that. To compare addresses it shows tabs with the same name for a moment. So far tried only with a stand-in for the browser.
+- "Close the duplicate tabs." "Close all the YouTube tabs." One card lists them, 30 at most, one yes closes them, "undo that" opens them again. It works in the browser window in front. The tab you are in stays open, and so does one that is pinned, plays sound or has text typed in it, as far as the browser shows that. To compare addresses it shows tabs with the same name for a moment. So far tried only with a stand-in for the browser.
 - "Sum this page up." "Explain the part I marked." "What changed since I last looked?"
 - "What is this error and how do I fix it?"
-- "Where did I see that article about heat pumps?" "Which page did I read on Tuesday about sourdough?" With the add-on **seen**, off until you switch it on in the settings. It looks in the history that Chrome, Edge, Brave and Firefox keep anyway, by title and address and not by what stood on the page, and offers to open the best match. [What it reads](PRIVACY.md#apps-and-sites-it-leaves-alone).
+- "Where did I see that article about heat pumps?" "Which page did I read on Tuesday about sourdough?" With the add-on **seen**, off until you switch it on in the settings. It looks only when you ask for a page you were on, in the history that Chrome, Edge, Brave and Firefox keep anyway, by title and address and not by what stood on the page, and offers to open the best match. [What it reads](PRIVACY.md#apps-and-sites-it-leaves-alone).
 - "Press Claim the moment it appears." "Play this 2048." It watches the page and presses by itself until you say stop, for ten minutes at most.
 - "Hit the target every time it shows up." "Press the green ones, not the red ones." "Press the odd numbers." One after another, without an AI model. In a normal window it works for what has a name there.
 
@@ -140,7 +140,7 @@ More: [Routines and reminders](ROUTINES.md).
 - "Make a lesson out of that." After you showed it something: a small file for somebody else, whose TerpPilot then points at each step. What you typed is not in it.
 - "Watch me do this: send the weekly report to Sam." Do it once, say "done". Later: "Send the weekly report to Priya."
 - "Make a skill out of what we just did, and call it weekly report." You see it before it is saved. Claude Code and Codex can use it too. TerpPilot uses the skills they have, also those of your plugins and of the project you have open, after a yes for each new one.
-- "Count my hours." Then "How long was I in Excel today?" or "Where did my time go today?" With the add-on **hours**, off until you switch it on in the settings, and it counts only after your yes. [What it keeps](PRIVACY.md#what-is-on-your-disk). "Forget my hours" deletes it.
+- "Count my hours." Then "How long was I in Excel today?" or "Where did my time go today?" With the add-on **hours**, off until you switch it on in the settings, and it counts only after your yes. It knows programs, not websites: a page counts for its browser. [What it keeps](PRIVACY.md#what-is-on-your-disk). "Forget my hours" deletes it.
 - "Remember that my dog is called Biscuit." "What do you know about me?"
 
 ## Your day and your papers
@@ -152,7 +152,7 @@ More: [Routines and reminders](ROUTINES.md).
 - "What did I miss?" "Tell me when Sam writes." Switch on "Read my notifications" first.
 - "Check this before I send it." It underlines a wrong weekday, a total that does not add up, a missing attachment. It changes and sends nothing.
 - "Add milk to my shopping list." "What's on my shopping list?"
-- "Break this down, I can't start: tidy the kitchen." A few small steps, one at a time: "done", "smaller", "skip", "what was I doing?", "stop the steps". It never reminds you, and the list is gone two hours after you last spoke of it. An add-on, off until you switch **steps** on in the settings.
+- "Break this down, I can't start: tidy the kitchen." Your brain makes a few small steps out of it, and you get them one at a time: "done", "smaller", "skip the step", "what was I doing?", "stop the steps". It never reminds you, and the list is gone two hours after you last spoke of it. An add-on, off until you switch **steps** on in the settings.
 - "Whenever Maria Lopez comes up, remind me she pays cash." A small note appears beside her name.
 - "Do I need an umbrella tomorrow?" "When is sunset?" It asks for your town once and keeps it on your PC. The weather service, Open-Meteo, gets the town, and [so does a web search](PRIVACY.md#only-when-you-ask-for-it).
 - Mark your address and say "save this as a snippet called my address". From then on "insert my address" types it.
@@ -167,7 +167,7 @@ More: [Routines and reminders](ROUTINES.md).
 - "What's eating my space?" It only looks. "Free up space." One list, one yes, and files only go into the Recycle Bin.
 - "Install VLC." "What needs updating?" It shows the exact program and asks first.
 
-With the add-on **home** and [your own Home Assistant](HOME.md): "Turn off the office lights." "Is the garage door open?" Doors and locks ask first.
+With the add-on **home** and [your own Home Assistant](HOME.md): "Turn off the office lights." "Is the garage door open?" Unlocking, and opening or closing a door, asks first.
 
 ## Files, windows and clips
 
@@ -190,7 +190,7 @@ More: [Windows, files and clips](PC.md).
 - "Hold down the space bar for five seconds." "Double-click the first row." "Hold space until I say stop."
 - "Run git status in this window and tell me what it says." "Paste that into the terminal." In a console window, in the tab of Windows Terminal that you see, and in Git Bash, while you work somewhere else. It shows you the text first. It types nothing into vim, less or a question for a password.
 - "How much of my plan have I used?" "How long have we been talking?" The Usage page shows it too. Limits are in the settings. "Open your settings" opens TerpPilot's own settings.
-- Your Claude or ChatGPT plan is used up in the middle of a request? If another brain is set up and answers (a model on your PC, the other plan, a key), it asks once: "Go on with your own model?" Say "yes" and the same request goes on there, until your plan is back. It says first if your words would go to another company or if it costs money. Tried with stand-ins for the services.
+- Your Claude or ChatGPT plan is used up in the middle of a request? If another brain is set up and answers (a model on your PC, the other plan, a key), it asks once: "Go on with your own model?" Say "yes" and the same request goes on there, until your plan is back. It says first if your words would go to another company or if it costs money. A request of another program never does this. Tried with stand-ins for the services.
 
 ## How it listens
 
@@ -202,7 +202,7 @@ More: [Windows, files and clips](PC.md).
 | "What can you do?" | names a few things that fit the window in front. "Skip the tips" ends the first hints |
 | "Goodbye." | hangs up |
 
-When a job takes long and nobody has spoken for about 15 seconds, it says which step is finished, and what it has begun if it knows: "Still on it. Last finished: clicked Add." At most three times for one job, each time later, and never into your words, a question, quiet mode, Silent, or while you are live or in a call. A name from a page, a mail or a window title is only said if you said it yourself: otherwise it is "clicked a link". Of a private window it only says how many steps are done. Try it with something that takes a while, and say nothing.
+In a voice call with TerpPilot, when a job takes long and nobody has spoken for about 15 seconds, it says which step is finished, and what it has begun if it knows: "Still on it. Last finished: clicked Add." At most three times for one job, each time later, and never into your words, a question, quiet mode, Silent, or while you are live or in a call. A name from a page, a mail or a window title is only said if you said it yourself: otherwise it is "clicked a link". Of a private window, and in a language other than English, it only says how many steps are done. Try it with something that takes a while, and say nothing.
 
 **Other languages.** Settings, Language: English, Spanish, German, French, Portuguese, Italian, or Detect. Then "Abre YouTube y baja un poco", "Weck mich morgen um halb acht" and "Mets du lait sur la liste de courses" work at once too, and what it asks you a yes for is in your language. Some PCs need another speech model for it, and Settings says so. No native speaker has checked it yet. The settings page and most other words on the bar stay English. Dictation writes in the language you chose, but corrections such as "no, make that Thursday" work only in English.
 

@@ -5,14 +5,13 @@ two hours after his last word about it, with "forget the last ten minutes" if it
 import re
 import time
 
-LONG = 2 * 60 * 60              # after so many seconds without a word about it "done" and "skip" are about something else again
+LONG = 2 * 60 * 60              # after so many seconds without a word about it "done" and "smaller" are about something else again
 MOST, FULL = 7, 12              # so many steps at first, and never more than this with the smaller ones
-ONE = r"(?: (?:it|this|that|this one|that one|(?:this|that|the) step))?"
-# Whole sentences only, and only while a list is open. "Make it smaller", "next" and "that's too big" are said about windows, songs and pictures.
+# Whole sentences only, and only while a list is open. "Skip" alone is for the song or the advert, and "make it smaller", "next" and "that's too big" are said about windows, songs and pictures.
 SAYS = [(re.compile(said), act) for act, said in (
     ("done", r"(?:(?:i am|i'm|that's|it's|that is|it is) )?(?:all )?(?:done|finished)(?: with (?:it|this|that|this one|that one|(?:this|that|the) step))?|i did (?:it|that|this one|that one|(?:this|that|the) step)|did it|(?:done )?(?:the )?next step"),
-    ("smaller", r"(?:(?:even|still|a bit|a little) )?smaller|(?:(?:a|an even) )?smaller (?:steps?|one)|make (?:(?:this|that|the) step|the steps) smaller|(?:this|that|the) step is too (?:big|much|hard)"),
-    ("skip", rf"skip{ONE}"),
+    ("smaller", r"smaller|(?:(?:a|an even) )?smaller (?:steps?|one)|make (?:(?:this|that|the) step|the steps) smaller|(?:this|that|the) step is too (?:big|much|hard)"),
+    ("skip", r"skip (?:this|that|the) step"),
     ("now", r"what was i doing|where was i|(?:what's|what is|what was) (?:my|the) (?:current )?step|which step (?:am i on|was i on|is it)"),
     ("stop", r"(?:stop|end|close|drop|forget|cancel) (?:the |these |those |my |all the )?(?:small |little )?steps|put (?:the |these )?steps away"))]
 BEGIN = re.compile(r"(?:break|split) (?:this|that|it) (?:down|up)(?: for me)?(?: because)? i (?:just )?(?:can't|cannot|can not) (?:(?:seem to )?(?:get )?start(?:ed)?|begin|get going)(?: (?:on|with))? (?P<what>.+)")
@@ -68,8 +67,8 @@ class Addon:
         elif not plan:
             self.mark.unlink(missing_ok=True)
         if bool(plan) != bool(was) and self.host.live:         # without what is in it
-            self.host.know('Small steps are open. "Done", "smaller", "skip", "what was I doing" and "stop the steps" are requests now: pass each one on, and say nothing by yourself about the steps.'
-                           if plan else 'The small steps are over. "Done" and "skip" are nothing special any more.')
+            self.host.know('Small steps are open. "Done", "smaller", "skip the step", "what was I doing" and "stop the steps" are requests now: pass each one on, and say nothing by yourself about the steps.'
+                           if plan else 'The small steps are over. "Done" and "smaller" are nothing special any more.')
 
     def ask(self, text, most):
         """What the model makes of it. While it thinks he may have said stop, or had everything deleted: then nothing comes of it."""
@@ -113,14 +112,14 @@ class Addon:
             raise RuntimeError("I got no steps for that. Say it once more in other words")
         self.made = time.time()
         self.put((what, todo))
-        return ("The steps from before are put away. " if old else "") + f"Just this one: {ended(todo[0])} Then say done, smaller or skip."
+        return ("The steps from before are put away. " if old else "") + f"Just this one: {ended(todo[0])} Then say done, smaller or skip the step."
 
     def smaller(self, what, todo):
         room = min(3, FULL - len(todo) + 1)
         less = self.ask(f"{AGAIN}{what}\nThe step: {todo[0]}", room)[1] if room > 1 else []
         self.at = time.monotonic()
         if len(less) < 2:
-            return f"I cannot make this one any smaller: {ended(todo[0])} Skip it if you like."
+            return f"I cannot make this one any smaller: {ended(todo[0])} Say skip the step if you like."
         self.made = time.time()
         self.put((what, less + todo[1:]))
         return f"Only this: {ended(less[0])}"

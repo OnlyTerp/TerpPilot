@@ -122,7 +122,7 @@ class Addon:
         ask = urllib.request.Request(server + "/", json.dumps(dict(topic=topic, message=text), ensure_ascii=False).encode(), {"Content-Type": "application/json", "User-Agent": "TerpPilot", **({"Authorization": f"Bearer {token}"} if token else {})})
         unsure = "I do not know whether your phone got it. Look there before you send it again"
         try:                                                    # ensure_ascii: ntfy takes 8192 bytes of JSON, and a smiley written as \u... has twelve
-            with urllib.request.build_opener(Stay).open(ask, timeout=WAIT) as r:
+            with urllib.request.build_opener(Stay, *[urllib.request.ProxyHandler({})] * (urllib.parse.urlsplit(server).hostname in HERE)).open(ask, timeout=WAIT) as r:
                 got = json.loads(r.read(65536))
         except urllib.error.HTTPError as e:
             e.close()

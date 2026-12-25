@@ -3,8 +3,8 @@ about = "Finds a web page you were on before by its title and address, in the hi
 author = "TerpPilot"
 version = "1.0"
 
-# files: the browsers' own history, and data/private.txt. private: what was found stays out of the logs.
-may = ["files", "private"]
+# words: it looks only when you ask for a page you were on. files: the browsers' own history, and data/private.txt. private: what was found stays out of the logs.
+may = ["files", "private", "words"]
 
 [[try]]
 say = "Where did I see that article about heat pumps?"

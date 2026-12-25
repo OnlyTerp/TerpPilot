@@ -38,7 +38,7 @@ QUOTES = {
     "what the add-on phone is told, which is off here: lab/phone_test.py has it": "Send this to my phone: buy milk.|Tell my phone when the render is done.|send this to my phone: hello|Sent",
     "what the add-on seen is asked, which is off here: lab/seen_test.py has it": "Where did I see that article about heat pumps?|Which page did I read on Tuesday about sourdough?",
     "what the add-on hours is told, which is off here: lab/hours_test.py has it": "Count my hours.|How long was I in Excel today?|Where did my time go today?|Forget my hours",
-    "what the add-on steps is told, which is off here: lab/steps_test.py has it": "Break this down, I can't start: tidy the kitchen.|smaller|what was I doing?|stop the steps",
+    "what the add-on steps is told, which is off here: lab/steps_test.py has it": "Break this down, I can't start: tidy the kitchen.|smaller|skip the step|what was I doing?|stop the steps",
     "what it says or shows itself": "Go on with your own model?|Still on it. Last finished: clicked Add.|Dictated texts back|not described|use my mouse|clicked a link",
     "another word for a sentence beside it, see receipts_test.py": "yesterday|this week",
     "half a sentence, as an example": "send the invoice|in Paint|This|these three|there|even when you are closed",

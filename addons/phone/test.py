@@ -64,6 +64,10 @@ def fails(says, *what, **more):
     raise SystemExit(f"{what} {more} should not have worked: {r}")
 
 
+# a server on this PC is reached directly: a proxy of the network would get the note and the topic in plain text
+os.environ["http_proxy"] = os.environ["HTTP_PROXY"] = "http://127.0.0.1:9"
+os.environ.pop("no_proxy", None); os.environ.pop("NO_PROXY", None)
+
 # not set up, or set up wrong: said before anybody is asked, and nothing goes out
 fails("not set up")
 file.write_text("{", "utf-8"); fails("cannot be read")

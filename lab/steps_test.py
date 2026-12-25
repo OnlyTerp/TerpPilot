@@ -5,7 +5,7 @@ from types import SimpleNamespace as Fake
 import soak_test as S                       # first: its stand-ins for the driver, the brain and the internet
 import app, extras, parts, reflex
 check, how, until, ask = S.check, S.how, S.until, S.ask
-SHORT = ["Done.", "smaller", "Skip.", "skip this one", "What was I doing?", "stop the steps"]
+SHORT = ["Done.", "smaller", "Skip the step.", "skip this step", "What was I doing?", "stop the steps"]
 STEPS = "Put one cup in the sink\nFill the sink with warm water\nWash that cup"
 r = subprocess.run([sys.executable, str(S.Path(__file__).resolve().parents[1] / "addons/steps/test.py")], capture_output=True, text=True, encoding="utf-8", errors="replace")
 check("the add-on's own test", r.returncode == 0, "\n".join((r.stdout + r.stderr).splitlines()[-6:]) if r.returncode else "")
@@ -33,7 +33,7 @@ now = time.perf_counter(); s.here("Done.", now - .5, now); time.sleep(.5); check
 check("afterwards they are ours again", until(lambda: not s.pending) and r == [False] and who("Done.") == "steps", r)
 
 # ---- out of the logs, and gone with "delete everything"
-said("skip", "Wash that cup"); logs = "".join(p.read_text("utf-8", "replace") for p in (S.OUT / "data").rglob("*") if p.is_file()); check("no step stands in a file of ours", "tidy the kitchen" in logs and "Wash that cup" not in logs and "Fill the sink" not in logs)
+said("skip the step", "Wash that cup"); logs = "".join(p.read_text("utf-8", "replace") for p in (S.OUT / "data").rglob("*") if p.is_file()); check("no step stands in a file of ours", "tidy the kitchen" in logs and "Wash that cup" not in logs and "Fill the sink" not in logs)
 shutil.rmtree(s.host.data / "addons-data"); check("everything deleted, which takes that folder away: the list goes as well", who("Done.") is None and steps.real.plan is None, steps.real.plan)
 said("Break this down, I can't start: tidy the kitchen", "Put one cup"); said("stop the steps", "put away"); check("and then the words are free again", not any(map(who, SHORT)))
 check("no thread died", not S.died, S.died); s.close(); S.clear_up()

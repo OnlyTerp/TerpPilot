@@ -58,6 +58,7 @@ def clean():
 
 
 host_data = real.host.data
+host.said = "Where did I see that article?"
 fails("no history of Chrome", "heat pumps")
 chrome = browser(CHROME, [
     ("https://www.example.com/heat-pumps-explained?token=abc123secret&page=2", "Heat pumps, explained", 22, 11),
@@ -163,6 +164,23 @@ clean()
 (host_data / "look-old" / "History").write_text("x")
 type(real)(real.host)
 clean()
+
+# a page that is read to him cannot have his history looked up, nor open what was found before
+ask("walnut")
+for said in ("Read me this page", "Sum this up", "What does this page say?", "", "Open the shop"):
+    host.said = said
+    fails("when you ask for a page you were on", "results")
+    fails("when you ask for a page you were on", "results", act="open")
+for said in ("Read me this page", "What does this page say?", ""):
+    host.said = said
+    fails("when you ask for a page you were on", "", act="open", n=1)
+for said in ("Yes, open it", "the second one", "Ja"):
+    host.said = said
+    assert "Its address" in ask("", act="open", n=1)
+for said in ("Which page did I read on Tuesday about sourdough?", "Find that site I was on last week with the walnut desks.", "Open the article about walnut I read yesterday.", "look in my history for walnut", "Wo habe ich den Artikel gesehen?"):
+    host.said = said
+    assert "wikipedia" in ask("walnut"), said
+host.said = "Where did I see that article?"
 
 # short commands
 quick = lambda text: a.quick(text, None)

@@ -35,8 +35,8 @@ def begin():
 
 
 SHORT = {"Done.": "done", "I'm done": "done", "Okay, done": "done", "I did it!": "done", "finished": "done", "Smaller.": "smaller", "smaller please": "smaller", "that step is too big": "smaller",
-         "Skip.": "skip", "skip it": "skip", "skip this one": "skip", "What was I doing?": "now", "where was I": "now", "Stop the steps.": "stop", "put the steps away": "stop"}
-NEAR = ["make it smaller", "that's too big", "next", "next song", "skip the ad", "skip ahead 30 seconds", "skip that song", "stop", "stop it", "are you done", "is it done", "tell me when the render is done", "what was I doing yesterday at nine",
+         "Skip the step.": "skip", "skip this step": "skip", "What was I doing?": "now", "where was I": "now", "Stop the steps.": "stop", "put the steps away": "stop"}
+NEAR = ["make it smaller", "that's too big", "next", "next song", "skip", "skip it", "skip this", "skip that", "skip this one", "a bit smaller", "skip the ad", "skip ahead 30 seconds", "skip that song", "stop", "stop it", "are you done", "is it done", "tell me when the render is done", "what was I doing yesterday at nine",
         "what am I looking at", "done with work, close Slack", "yes", "no", "okay", "go on", "smaller font", "delete the steps folder", "what's the next step in this video"]
 
 # ---- before anything is open
@@ -68,7 +68,7 @@ assert says("What was I doing?") == "You were at this: tidy the kitchen. The ste
 assert says("Done.") == "Good. Next: Fill the sink with warm water." and len(host.minds) == n, "that needs no model"
 host.answer = "Turn on the warm tap\nPut the plug in"
 assert says("Smaller.") == "Only this: Turn on the warm tap." and "The step: Fill the sink with warm water" in host.minds[-1]
-assert says("skip") == "Fine, not that one. Next: Put the plug in."
+assert says("skip the step") == "Fine, not that one. Next: Put the plug in."
 host.answer = "Put the plug in"
 assert says("smaller").startswith("I cannot make this one any smaller: Put the plug in.") and len(real.plan[1]) == 2
 assert says("done") == "Good. The last one: Wash that cup." and says("done") == "Good. That was the last step."
@@ -79,7 +79,7 @@ begin()
 assert "kitchen" not in a.around() and a.around() and real.mark.read_bytes() == b"", "what he does has no place in there"
 a.stop()
 assert act("done") == "done", "a stop meant for something else took the steps"
-assert says("stop the steps") == "All right, the steps are put away." and real.plan is None and act("skip") is None
+assert says("stop the steps") == "All right, the steps are put away." and real.plan is None and act("skip the step") is None
 begin()
 real.at -= a.module.LONG + 1
 assert act("done") is None and real.plan is None and not real.mark.exists()

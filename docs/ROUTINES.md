@@ -30,7 +30,7 @@ Your words are turned into one exact condition: a text appears or goes away, a n
 ## Timers and times
 
 - "Set a timer for ten minutes for the pasta." "How long is left?"
-- "Five more minutes on the pasta." "Take two minutes off." "Pause the timer." "Carry on with the timer." When several run it names them and changes nothing until you say which, and "pause all timers" is for all of them.
+- "Five more minutes on the pasta." "Take two minutes off." "Pause the timer." "Carry on with the timer." When several run it names them and changes nothing until you say which, and "pause all timers" is for all of them. A paused timer does not ring, also after a restart, until you carry on with it. "Pause" alone is for the music or the video. Alarms and reminders at a time cannot be changed this way. Only in English so far. If Windows' own list does not show the change, it tells you. This was tried with a stand-in for that list.
 - "Remind me at six to take the pizza out." "Remind me every day at nine to take my pills."
 - "Wake me at half past six." "What alarms do I have?" "Cancel my 7 am alarm."
 - "Remind me every thirty minutes to stretch." "Remind me on March 3 at noon to call the bank."

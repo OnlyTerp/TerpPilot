@@ -7,6 +7,8 @@ What it asks before it does it, what goes where, and what it does with your acco
 Code decides, not the AI model, and there is no switch to turn it off. It asks before it
 
 - sends, posts, replies, buys, deletes, installs or allows something, or signs you out
+- goes on with another brain when your plan is used up
+- unlocks, opens or closes a door, sends a note to your phone, or closes what blocks a file or a port, with the add-ons for that. [What the one for your home asks about](HOME.md#what-it-does-and-does-not)
 - types into a terminal, because there every line can run
 - opens a web address with a code, a long text or several words from your screen in it that you did not say, because an address can carry things out
 - restarts or shuts down the PC, starts a program file, or ends an app by force

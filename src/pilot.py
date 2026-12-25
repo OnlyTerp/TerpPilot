@@ -1858,6 +1858,8 @@ class TerpPilot:
             getattr(window, "stir", int)()
             if isinstance(back, str) and back:
                 self.told.append(back[:6000])
+                if hasattr(extra, "real"):           # what an add-on found counts as read before: no address carries it away without a yes
+                    self.lately = self.lately[-7:] + [(None, "", back[:6000])]
                 self.unseen = self.unseen or getattr(extra, "UNSEEN", False)
             self.left = " ".join(x for x in (step["do"] == "tweak" and self.left, back) if x) if isinstance(back, str) and (step["do"] in ("pick", "tweak") or step["do"] == "agent" and step.get("act") in ("brief", "check")) else ""
         except (Halt, No, Unsure):
