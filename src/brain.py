@@ -784,6 +784,13 @@ class OpenBrain(Web):
             if self.dead:
                 raise RuntimeError("stopped") from e
             raise Down(f"Nothing answers at {self.where}. Is it running?") from e
+        except o.APIError as e:             # it said 200 and then what went wrong, in the middle of its answer or in place of it
+            if self.form and not wrote:     # some servers say no to a form in this way
+                self.unformed()
+                return self.read(t)
+            if line.BROKEN.search(str(e)):  # a line further on broke: asked again by whoever waits for it
+                raise
+            raise Down(f"{self.where} says that is too much right now." if str(getattr(e, "code", "")) in ("429", "rate_limit_exceeded") else f"{self.where} had a problem in the middle of its answer. Ask me once more.") from e
         finally:
             self.stream = None
         if self.dead:

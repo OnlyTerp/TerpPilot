@@ -98,6 +98,10 @@ class Pretend(BaseHTTPRequestHandler):
             for w in words:
                 put(dict(id="1", object="chat.completion.chunk", created=1, model="m", choices=[dict(index=0, delta=dict(content=w), finish_reason=None)]))
                 time.sleep(plan.get("slow", 0))
+                if plan.get("breaks"):
+                    return put(dict(error=plan["breaks"]))
+            if plan.get("formless") and "response_format" in body:
+                return put(dict(error=dict(message="Invalid grammar")), "error")
             put(dict(id="1", object="chat.completion.chunk", created=1, model="m", choices=[dict(index=0, delta={}, finish_reason=plan.get("end", "stop"))]))
             put(dict(id="1", object="chat.completion.chunk", created=1, model="m", choices=[], usage=dict(prompt_tokens=plan.get("read", 9999), completion_tokens=2, total_tokens=3)))
             return put(b"[DONE]")
@@ -149,6 +153,12 @@ def pretend():
     P.plan.update(status=401); check("a key that is not accepted", "did not accept the key" in raises(brain.Down, lambda: b.ask("Hi")))
     P.plan.clear(); P.plan.update(end="content_filter"); check("a refusal is a refusal", "qwen turned that one down" == raises(brain.Refused, lambda: b.ask("Hi")))
     P.plan.clear(); P.plan.update(say=[]); check("an empty answer is not a success", "gave no answer" in raises(brain.Down, lambda: b.ask("Hi")))
+    for code, why in ((429, "too much right now"), (502, "in the middle of its answer")):
+        P.plan.clear(); P.plan.update(breaks=dict(code=code, message="Provider returned error 0x55")); b = local(); said = raises(brain.Down, lambda: b.ask("Hi"))
+        check(f"an answer that ends in a mistake after its 200: {code}", why in said and "0x55" not in said and len(b.talk) == 1, (said, b.talk))
+    P.plan.clear(); P.plan.update(breaks=dict(code=502, message="read ECONNRESET")); check("a line that broke further on is still seen as one", "ECONNRESET" in raises(Exception, lambda: local().ask("Hi")))
+    P.plan.clear(); P.plan.update(say=[], formless=True); b = local(); b.form = dict(type="json_object"); raises(brain.Down, lambda: b.ask("Hi"))
+    check("a server that says no to the form after its 200 is asked without it", b.form is None and "response_format" in P.got[-2][2] and "response_format" not in P.got[-1][2], (b.form, P.got[-1][2]))
     P.plan.clear(); b = local(); b.at_once(); b.ask("Draw"); check("a drawing is begun without thinking first", P.got[-1][2].get("reasoning_effort") == "none", P.got[-1][2])
     b = local(effort="high"); b.at_once(); b.ask("Draw"); check("unless the setup says how much", P.got[-1][2].get("reasoning_effort") == "high", P.got[-1][2])
     b = local(); b.at_once(); P.plan.update(picky=True); r = b.ask("Draw"); b.ask("Again"); check("a server that does not know the word is asked without it", r["text"] == "Hello." and "reasoning_effort" not in P.got[-1][2] and len(P.got[-1][2]["messages"]) == 4, P.got[-1][2])
