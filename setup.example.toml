@@ -48,6 +48,8 @@
 # use = "local"                 # its server has to be running: TerpPilot does not start it
 # address = "http://127.0.0.1:11434/v1"
 # model = "..."
+
+
 [voice]
 # use = "chatgpt"               # live voice on your ChatGPT plan
 # spare = false                 # when ChatGPT cannot be reached or its limit is used up, a call runs on this PC's own voice and ears. This switches that off
