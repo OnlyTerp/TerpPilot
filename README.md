@@ -126,7 +126,7 @@ The scores of the 48 jobs are the last of six runs: what went wrong in the ones 
 
 ## You stay in charge
 
-Code decides what needs a yes, not the AI model. It asks before it sends, posts, replies, buys, deletes, installs or allows something, and shows exactly what would go out. One thing goes without asking: a message to your own Claude, Codex or Antigravity app, when you named it and the words are yours. Your yes counts only for what was on the screen then. Text on a page or in a window can never approve anything. "Stop" ends the job.
+Code decides what needs a yes, not the AI model. It asks before it sends, posts, replies, buys, deletes, installs or allows something, and shows exactly what would go out. One thing goes without asking: a message to your own Claude, Codex, Antigravity or T3 Code app, when you named it and the words are yours. Your yes counts only for what was on the screen then. Text on a page or in a window can never approve anything. "Stop" ends the job.
 
 It goes by the words on a button, and an icon with no name is judged by the model's description of it. So stay close when it matters, and do not leave it alone with accounts or files you cannot afford to lose. **[What asks, and your accounts](docs/SAFETY.md)**.
 

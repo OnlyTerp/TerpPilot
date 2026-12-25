@@ -147,7 +147,8 @@ More: [Agents: yours, and its own](TEAM.md).
 
 - "Have an agent compare these three laptops while I keep working."
 - "How are the agents doing?" "Tell the laptop one to leave out anything over two thousand."
-- "Ask Codex what broke the build." It writes to the Claude, Codex or Antigravity app you have open and reads you the answer.
+- "Ask Codex what broke the build." It writes to the Claude, Codex, Antigravity or T3 Code app you have open and reads you the answer.
+- "Go to the login thread." "Back to the other one." "Open the thread that is waiting for me." In [T3 Code](TEAM.md#t3-code), without a model.
 - "Ask Claude and Codex what we should charge, and tell me where they disagree."
 - "Give Codex what Claude just said." "Who is waiting for me?" "Read me the rest."
 - "What did you tell Codex?" "What did the agents do today?" In the panel, under Agents, every agent has a History: what you asked, exactly what was sent to it, what came back, and what it asked you.

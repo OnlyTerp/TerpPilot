@@ -39,6 +39,7 @@ QUOTES = {
     "what he says while he dictates, see dictate_test.py": "All caps urgent|quote no way unquote|bullet point eggs|add Katrin to my words|add Y-A-V-U-Z to my words",
     "it answers a question that is open, see voice/rules.py": "You sure?",
     "what counts only while a video is followed, see follow_test.py": "go back a step|which step is this?|let it play",
+    "what counts only in the window of T3 Code, or right after it named a thread, see t3_test.py": "Switch back.|Go there.",
     "what counts only while a test runs, see quiz_test.py": "Give me a hint|skip it|stop the quiz",
     "what was said in the clip on top of the README": "On my right monitor, draw me a diagram of how a rocket gets to orbit.",
     "what needs OBS, which is not here: obs_test.py has one": "Switch to the gaming scene.|Hide the webcam in OBS.|Mute my mic in OBS.|Start the replay buffer|Clip that|Clip that and make it vertical with subtitles|Any dropped frames?|Go live|End the stream|Start recording.|Stop recording.",
@@ -299,7 +300,7 @@ def world():
     pc.frame = pc.shift = pc.sound = pc.media = lambda *a, **k: None; pc.covers = lambda *a: False
     app.Session.no_ears, app.Session.dictate = lambda s: None, lambda s, key=False: DID.append("type what he says")
     talk = lambda app_, *names: agents_test.App(app_, [(f"{app_}{n}", name, agents_test.IDLE, 30 + n, "") for n, name in enumerate(names)])
-    agents.Hub = lambda: agents_test.Hub(dict(claude=talk("claude", "Website", "Video edit"), codex=talk("codex", "Shop")))
+    agents.Hub = lambda: agents_test.Hub(dict(claude=talk("claude", "Website", "Video edit"), codex=talk("codex", "Shop"), t3=talk("t3", "Login page", "Price list")))
     pins.Pins.front, workers.Workers.ready, workers.WORK = lambda s: None, lambda s: None, soak.OUT / "work"
     native.launch = os.startfile = lambda *a: DID.append("started " + str(a))
     listen.Listen.keep, studio.Obs.reach, studio.there = lambda s: None, lambda s: None, lambda: False         # what this PC plays is not listened to here, and nobody knocks at his OBS

@@ -21,7 +21,7 @@ It knows the words on such buttons in the six languages it can listen in.
 
 **A whole list, one yes.** For "unsubscribe from all of these", the question shows every item. Your yes counts for those and no others. If it presses a button for each of them, it shows up to 30 at a time and asks for each part. What a single press would do without asking, a list does without asking too, up to 200 times, if the button says something harmless such as "Like" or "Save". Before it presses many buttons whose words it does not know, it asks.
 
-**One thing goes out without asking:** a message to your own Claude, Codex or Antigravity app, when you named the app or the chat and the words are yours. A link, an address, a long number or more than a few words that you did not say, and you see it first. If that chat is closed, the message waits up to 12 hours. It goes out by itself only if the chat opens within ten minutes. Later it asks again.
+**One thing goes out without asking:** a message to your own Claude, Codex, Antigravity or T3 Code app, when you named the app or the chat and the words are yours. A link, an address, a long number or more than a few words that you did not say, and you see it first. In T3 Code only the name of the thread counts, or that it is this one, right where you say whom it is for. If that chat is closed, the message waits up to 12 hours. It goes out by itself only if the chat opens within ten minutes. Later it asks again.
 
 Two more things to know. A file you name yourself is attached without another question, and some pages upload it at once. And a routine or something you showed it still asks at each step that needs a yes.
 
