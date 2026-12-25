@@ -87,7 +87,7 @@ Rules that matter more than the rest:
 | `words` | `host.said`, `host.talk()` |
 | `speak` | `host.say(text)`, `host.know(text)`, `host.live`, and `host.waiting`: a question waits for his yes, so say nothing now |
 | `show` | `host.push(t="NAME", ...)` with the add-on's own name and no other, `host.shell(...)`, `host.draw` |
-| `brain` | `host.brain("fast")` and `host.brain("deep")`, each with `.ask(text)["text"]`: it uses the user's plan |
+| `brain` | `host.brain("fast")` and `host.brain("deep")`, each with `.ask(text)["text"]`: it uses the user's plan. Each is a conversation of your own, so it knows what you asked before and nothing else |
 | `files` | opening files, `pathlib`, `shutil` and the like |
 | `programs` | `subprocess`, `ctypes`, `winreg` and the like |
 | `sites` | `host.fetch(url)` for the sites named in `[sites]`, and no others. See [below](#sites) |
@@ -169,5 +169,4 @@ Known, and not caught:
 - A class made from one that it was handed (`type(self.host.data)`) can leave out what the original checks.
 - With `network`, only `urlopen` and `webbrowser.open` look at the address. An opener of its own (`build_opener`) also reads `file:` addresses. And whatever it knows, it can send.
 - With `files` it reads every file the user can read, and the environment variables, in which keys may stand.
-- `host.brain` is a conversation that other parts of TerpPilot use too, so a question can bring up what was said in it before.
 - Things that all of TerpPilot shares and that a call changes, or an assignment to a class it got by `type(x)`: a logger, the seed of `random`, a list inside a module.

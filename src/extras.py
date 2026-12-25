@@ -379,6 +379,7 @@ class Lent(fence.Closed):
         own("name", m["name"])
         own("options", MappingProxyType(dict(settings)))        # its own and nobody else's. A copy: what the settings page shows is not in its hands
         own("_off", 0)                          # see off() below
+        own("_whose", object())                 # for its conversations. Not its name: switched on again, the new one is there before the old one is closed
         own("_sites", m.get("sites") or {})
         own("_quiet", "private" in m["may"])
         own("_files", bool({"files", "programs"} & set(m["may"])))
@@ -406,7 +407,7 @@ class Lent(fence.Closed):
         kind = fence.flat(kind)                 # here and below: the very letters that are looked at are used
         if kind not in ("fast", "deep"):        # in the others lies what somebody else is talking about, such as the document he has open
             raise Bad(f'{self.name}: there is host.brain("fast") and host.brain("deep")')
-        return Pen(self._host.brain(kind), "host.brain", {"ask"})
+        return Pen(self._host.brain(kind, self._whose), "host.brain", {"ask"})
 
     def shell(self, do, **data):
         self._asks("shell", "show")
@@ -481,7 +482,7 @@ class Lent(fence.Closed):
 
     def _asks(self, what, need):
         """May it have this, now?"""
-        if self._off and (self._off > 1 or what in ("approve", "step", "fetch")):
+        if self._off and (self._off > 1 or what in ("approve", "step", "fetch", "brain")):
             raise Bad(f"{self.name} was switched off")
         if what not in self._may:
             raise Bad(f"{self.name} did not ask for {need}")
@@ -536,10 +537,10 @@ class Extra:
                 raise Bad(f"{self.name}: addon.py has no class Addon")
             self.real = module.Addon(self.lent)
         except Bad:
-            off(self.lent)
+            self.over()
             raise
         except (Exception, SystemExit) as e:
-            off(self.lent)
+            self.over()
             raise Bad(f"{self.name} does not start. {place(e, folder)}")
         try:
             self.fits()
@@ -625,10 +626,20 @@ class Extra:
 
     def close(self):
         off(self.lent, 1)
+        self.forget()                           # first: a thread of its own that waits for an answer is free then
         try:
             hasattr(self.real, "close") and self.real.close()
         finally:
             off(self.lent)
+
+    def over(self):
+        """It did not start, and what it began already gets nothing more."""
+        off(self.lent)
+        self.forget()
+
+    def forget(self):
+        """Its conversations with the models end with it."""
+        "brain" in self.about["may"] and self.host.forget(object.__getattribute__(self.lent, "_whose"))
 
 
 def find(name):

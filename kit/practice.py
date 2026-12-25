@@ -63,8 +63,11 @@ class Host:
     def log(self, kind, **data):
         self.logged.append(data)
 
-    def brain(self, kind="fast"):
+    def brain(self, kind="fast", whose=None):
         return SimpleNamespace(ask=lambda text, *_: self.minds.append(text) or dict(text=self.answer))
+
+    def forget(self, whose):
+        pass
 
     def talk(self):
         return []

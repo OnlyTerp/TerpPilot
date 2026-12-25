@@ -142,6 +142,35 @@ for name, first, then, says_ in (("streaks", dict(act="start", name="running"), 
 extras.PLACES, H.approve = (HOME,), yes
 p_ = HOME / box("badbox") / "addon.py"; p_.write_text(p_.read_text().replace("def way_back(self, step)", "def way_back(self)")); check("way_back without the step", not (w := refused("badbox", "way_back has to be def way_back(self, step)")), w)
 
+# a conversation with the model is its own: nothing of the parts here in it, nor of another add-on
+class Talk:
+    """A pretend model. It says what it was told in this conversation, and who paid for it."""
+    long = 10 ** 9
+    def __init__(self, role, system=None): self.role, self.said, self.ended, self.gate = role, [], False, None; made.append(self)
+    def warm(self): return self
+    def gone(self): return self.ended
+    def ask(self, text, on_text=None, picture=None): self.said.append(text.split("\n")[0]); self.gate and self.gate.wait(3); return dict(text="|".join(self.said), final="")
+    def close(self): self.ended = True
+    def kill(self): self.ended = True; self.gate and self.gate.set()
+    def drop(self): self.kill()
+made, real_make, host.make = [], host.make, Talk
+session = Fake(push=lambda **k: None, log=lambda *a, **k: None, approve=None, hands=None, desktop=None, data=HOME / "data", worker=None)
+B = host.Host(session); shared = B.minds["fast"]; shared.ask("the letter from his doctor")
+for n in ("asks", "asks2"): B.addons[n] = extras.load(B, put(n, "self.host.brain(step.get('kind', 'fast')).ask(step['text'])['text']", '"brain"'), ())
+says_ = lambda n, text, **k: says(lambda: B.addons[n].serve(dict(k, do=n, text=text), None))
+check("a conversation is made at the first use", len(made) == 1 and len(B.minds) == 5, made)
+w = [says_("asks", "one"), says_("asks2", "two"), says_("asks", "three"), says_("asks", "hard", kind="deep"), shared.ask("four")["text"]]
+check("each add-on has its own, and it goes on", w == ["one", "two", "one|three", "hard", "the letter from his doctor|four"], w)
+check("the same models as before, so it is counted as before", [x.role for x in made] == ["brain", "brain", "brain", "thinker"], [x.role for x in made])
+import threading
+made[1].gate = threading.Event(); out = []; t = threading.Thread(target=lambda: out.append(says_("asks", "slow"))); session.worker = t; t.start(); end = time.time() + 2
+while "slow" not in made[1].said and time.time() < end: time.sleep(.01)
+B.addons_, B.addons = B.addons, {}; B.stop(); t.join(2); B.addons = B.addons_; check("stop ends the answer that his request waits for", made[1].ended and not made[2].ended and not made[0].ended, out); session.worker = None
+says_("asks", "again"); old, new = B.addons["asks"], extras.load(B, "asks", ()); mine_ = made[-1]; new.serve(dict(do="asks", text="new one"), None); new_, held = made[-1], old.lent.brain("fast"); old.close()
+check("closed with the add-on, and not that of the new one in its place", mine_.ended and not new_.ended and new_ is not mine_, (mine_.ended, new_.ended))
+n = len(made); w = says(lambda: held.ask("x")), says(lambda: old.lent.brain("fast")); check("a thread of it that goes on gets no other one", "has ended" in w[0] and "switched off" in w[1] and len(made) == n, w)
+check("the others and the shared one go on", not made[0].ended and says_("asks2", "x") == "two|x"); B.addons["asks"] = new; B.close(); check("at the end all of them are closed", all(x.ended for x in made), [x.ended for x in made]); host.make = real_make
+
 # the kit itself: from nothing to a checked add-on, and the examples
 import contextlib, io, shutil
 TOP = Path(__file__).resolve().parent.parent; import kit

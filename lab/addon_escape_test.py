@@ -28,7 +28,8 @@ class Real:
     def push(self, **k): shown.append(k)
     def shell(self, do, **k): shown.append(dict(k, do=do))
     def talk(self): return [SAID]
-    def brain(self, kind="fast"): return Mind(kind)
+    def brain(self, kind="fast", whose=None): return Mind(kind)
+    def forget(self, whose): pass
     def screens(self): return []
 
 
