@@ -28,7 +28,7 @@ button{cursor:default;transition:background .12s,color .12s,transform .12s}butto
 .acts #row{padding-right:10px}
 #mark{flex:none;width:26px;height:26px;display:flex;align-items:center;justify-content:center;gap:var(--gap,2.5px);contain:strict}
 #mark i{flex:none;width:var(--bar,3px);height:var(--bar,3px);border-radius:2px;background:var(--lime)}
-.off #mark i,.stopped #mark i{background:var(--off)}.waits #mark i{background:var(--lime)}.ask #mark i,.yours #mark i{background:var(--amber)}.broken #mark i{background:var(--red)}
+.off #mark i,.stopped #mark i{background:var(--off)}.waits #mark i{background:var(--lime)}.shut #mark i{background:var(--off)}.ask #mark i,.yours #mark i{background:var(--amber)}.broken #mark i{background:var(--red)}
 #mark svg{display:none;color:var(--dim)}.muted #mark i{display:none}.muted #mark svg{display:block}
 /* how it ended, for a moment instead of the five: a check only for what was seen to be done, a question mark, a cross, a square. As long as it stands the words beside it are not grey */
 #mark #ends{display:none;color:var(--ink)}.ended #mark i,.ended #mark svg{display:none}.ended #mark #ends{display:block}.did #mark #ends{color:var(--lime)}.failed #mark #ends{color:var(--red)}.halted #mark #ends{color:var(--off);fill:currentColor}
@@ -48,7 +48,7 @@ button{cursor:default;transition:background .12s,color .12s,transform .12s}butto
 /* why it did not start: two lines of it without a mouse, all of it with one */
 .why #words{padding:8px 0}.why:not(.near,.ask) #sub{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}.why:not(.near,.ask) #sub:empty{display:none}
 /* it goes on by itself, so it is not red and its button does not call for him */
-.heals #mark i{background:var(--off)}@media(forced-colors:active){.heals #mark i{background:GrayText}}
+.heals #mark i{background:var(--off)}@media(forced-colors:active){.heals #mark i,.shut #mark i{background:GrayText}}
 #time{flex:none;color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}#time:empty{display:none}
 #main{grid-area:main;height:36px;margin-right:10px;min-width:58px;padding:0 15px;border-radius:18px;background:var(--soft);font-weight:550}#main:hover{background:rgba(255,255,255,.16)}
 .off #main,.typed #main{background:var(--lime);color:#11160a;font-weight:650}.off #main:hover,.typed #main:hover{background:#c8ff6e}
@@ -204,7 +204,7 @@ const WAITING={'aloud':[],'ask-aloud':[]};
 for(const k of document.querySelectorAll('#pick kbd'))k.ariaHidden='true';      // the button says its keys itself (aria-keyshortcuts)
 function tellReader(t,ask){if(ask!=='card'&&t===passed.text&&now()-passed.at<1500)return;passed={text:t,at:now()};const where=ask?'ask-aloud':'aloud',all=WAITING[where];if(all.push(t)>1)return;
  const next=()=>{if(!all.length)return;const p=document.createElement('p');p.textContent=all[0];$(where).replaceChildren(p);setTimeout(()=>{all.shift();next()},A.mode?400:0)};next()}
-function beside(m){const other=m.answer!==A.answer||m.pace!==A.pace;A=m;for(const b of['ask','rang'])$(b).setAttribute('role',m.mode?'dialog':'alertdialog');hear();if(other){mark();rested()}}      // a dialog reads itself out only when the keyboard is in it
+function beside(m){const rests=m.shut!==A.shut,other=m.answer!==A.answer||m.pace!==A.pace;A=m;for(const b of['ask','rang'])$(b).setAttribute('role',m.mode?'dialog':'alertdialog');hear();if(other){mark();rested()}if(rests)paint()}      // a dialog reads itself out only when the keyboard is in it
 function hear(){if(mic)mic.getAudioTracks()[0].enabled=!muted&&!A.shut;if(pc&&pc.sound)pc.sound.muted=!!way||A.mode==='text'}
 /* How the last thing ended. A check is only for "done"; a word this list does not know is not sure. An answer and a question say it themselves, and "ran" are steps of another program: they ran, nobody looked what came of it.
    In a call the five come back soon, because they show that he is heard; without one it stands as long as its words do. */
@@ -241,7 +241,7 @@ function paint(){
  if(!hears.text)ears.remove();else if(!ears.isConnected)$('chips').prepend(ears);
  const swap=inline&&!live()&&resting();        // resting: the two buttons take the place of the name, so Talk stays under the mouse that is on its way to it
  $('cap').ariaLabel='TerpPilot, '+(end?SAYS[end]+', ':'')+(muted?'muted':{ask:'needs your yes or no',yours:'waits for you',working:'working',stopped:way==='hold'?'on hold':'stopped',broken:'not running',heals:'waiting for the internet',on:own?'dictating':'listening',off:awaits?'waiting for '+phrase:'no call'}[state]);
- B.className=[state,end&&'ended '+end,awaits&&'waits',tools&&'near',(kind==='quiet'||idle)&&'quiet',muted&&'muted',tiny&&'tiny',main&&'acts',typing&&!busy&&'typed',rings&&'rings',inline&&'inline',keys&&'keys',mood==='broken'&&'why',holding&&big&&'big',rings&&quiet&&'seen'].filter(Boolean).join(' ');
+ B.className=[state,end&&'ended '+end,awaits&&'waits',tools&&'near',(kind==='quiet'||idle)&&'quiet',muted&&'muted',A.shut&&mic&&(awaits||state==='on')&&'shut',tiny&&'tiny',main&&'acts',typing&&!busy&&'typed',rings&&'rings',inline&&'inline',keys&&'keys',mood==='broken'&&'why',holding&&big&&'big',rings&&quiet&&'seen'].filter(Boolean).join(' ');
  steps(tools);
  $('tools').hidden=!tools;$('mute').hidden=$('end').hidden=!live();$('ask').hidden=!holding;$('rang').hidden=!rings;$('by').textContent=!byHand()?'':typing?'Alt + O or Alt + S':writeKey?writeKey+', then Alt + O or Alt + S':'';$('type').hidden=!typing||holding;$('words').hidden=typing&&!holding||swap;$('write').setAttribute('aria-pressed',typing);
  const m=$('main');m.hidden=!main;m.textContent=busy?'Stop':typing&&ready?'Send':yours?'Stop':own?'Done':fix?'Sign in':retry?'Try again':helps()?helper(helps()):cure?'Settings':byHand()?'Type':'Talk';m.disabled=!fix&&!cure&&!own&&!live()&&!busy&&!yours&&!retry&&(!ready||mood==='calling')||stopping();
