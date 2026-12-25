@@ -712,7 +712,7 @@ class Session:
 
     def refresh(self):
         """Swap in a planner with a clean memory, between goals."""
-        if short := self.limited:
+        if short := getattr(self, "limited", None):
             return short.nudge.set()            # it brings the first one
         mine = self.terppilot                      # another program's can stand in its place by the time the new one is ready
         def swap():
@@ -3644,7 +3644,7 @@ class Server:
         await ws.send_json(dict(t="silent", on=silent.on))
         await ws.send_json(dict(t="ready" if self.session else "warming", voices=VOICES, voice=parts.shown()["voice"]["use"], learned=self.learned, local=parts.shown()["brain"]["use"] == "local"))
         await ws.send_json(access.told())
-        if self.session and (short := self.session.limited):
+        if short := getattr(self.session, "limited", None):
             await ws.send_json(short.card())
         if self.session and (rings := self.session.rings()):
             await ws.send_json(rings)

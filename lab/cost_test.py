@@ -54,7 +54,7 @@ def renewed(calls, sent=0, times=30, goals=0):
     def get():
         if not left: raise Over
         left.pop(); return 1, "Which one is it", [], None
-    s = Fake(jobs=Fake(get=get), epoch=1, state="live", active=None, alone=False, pending=None, asked=(0, 0), wrote=0, goals=goals, push=lambda **m: None, log=lambda *a, **k: None, desktop=Fake(current=lambda: None), lane=threading.RLock(), rests=lambda: None, tell=lambda x: None, done_quietly=lambda *a: None,
+    s = Fake(jobs=Fake(get=get), epoch=1, state="live", active=None, alone=False, pending=None, asked=(0, 0), wrote=0, goals=goals, push=lambda **m: None, log=lambda *a, **k: None, desktop=Fake(current=lambda: None), lane=threading.RLock(), rests=lambda: None, tell=lambda x: None, done_quietly=lambda *a: None, offers=lambda *a: {}, only_shown=lambda *a: None,
              terppilot=Fake(run=lambda *a, **k: dict(status="answer", say="This one.", steps=[], total_ms=9, **(dict(calls=calls) if calls is not None else {})), sent=sent, brain=Fake(long=1000), shown=None, clock=[]), host=Fake(addons={}, noted=lambda *a: None, shown=0))
     def refresh(): at.append(times - len(left)); s.goals = s.terppilot.sent = 0
     s.refresh = refresh
