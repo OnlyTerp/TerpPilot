@@ -221,7 +221,7 @@ const STEPS=[208,264,320,380],WORDS=380;
 let stacked=false;const HANDS=240;       // HANDS: as wide as the row of buttons is in a call
 /* What went wrong, and the button for just that. It stands there as long as those words do. to: his Windows' page for the microphone, a page of the settings, or 'type' */
 let aid={why:'',to:''},retry=false,heals=false,detail='';
-const offer=(why,to)=>{aid={why,to};return why},helps=()=>aid.to&&!live()&&!busy&&text[0]&&(aid.why===text[0]||aid.why.startsWith(text[0]+'. '))?aid.to:'',helper=to=>to==='type'?'Type':'Settings';
+const withAid=(why,to)=>{aid={why,to};return why},helps=()=>aid.to&&!live()&&!busy&&text[0]&&(aid.why===text[0]||aid.why.startsWith(text[0]+'. '))?aid.to:'',helper=to=>to==='type'?'Type':'Settings';
 /* What happened on the first line and what helps under it, if each has room beside its button */
 function parted(why,button='Talk'){const m=/^(.+?)\. (.+?)\.?$/.exec(why),room=WORDS-108-wide(button,15);return m&&wide(m[1],15)<=room&&wide(m[2],13)<=room?[m[1],m[2]]:[why,'']}
 function happened(why,as=''){say(...parted(why,fix?'Sign in':aid.to&&aid.why===why?helper(aid.to):'Talk'),as)}
@@ -372,7 +372,7 @@ function on(m){counted(m);switch(m.t){
  case'replay':replay(m);break;
  case'speak':m.stop?hushed():m.go?goOn():aloud(m);break;
  case'answer':if(pc&&pc.here){tries=0;mood='listening';if(!catching)say('Listening','','quiet');send({t:'open'});listen();break}pc&&pc.setRemoteDescription({type:'answer',sdp:m.sdp}).catch(fail);break;
- case'failed':fix=m.fix||'';if(m.page)offer(m.why,m.page);fail(m.why);break;
+ case'failed':fix=m.fix||'';if(m.page)withAid(m.why,m.page);fail(m.why);break;
  case'signed in':fix='';say('Signed in to '+m.who,byHand()?'':'Click Talk and go on','it');break;
  case'again':if(quiet)break;if(m.back){if(shy)say('The connection is back','Press Talk to go on');else call();break}send({t:'end'});recall();say('One second, reconnecting',m.fresh?'With a clean memory':'Please say that again');break;
  case'toggle':pc?end():call();break;
@@ -401,7 +401,7 @@ function on(m){counted(m);switch(m.t){
  case'stopping':flash='stopped';say('Stopping');break;
  case'ring':if(!m.on){chime();say(m.text);break}if(!ringer||ringer.text!==m.text){asking=now();host.front()}ringer={at:0,n:ringer&&ringer.text===m.text?ringer.n:m.quiet?1:0,skipped:0,text:m.text,alarm:m.alarm,end:now()+1000*m.loud};$('bell').textContent=m.text;if(!A.mode)$('aloud').textContent=m.text;else if(!live()||A.mode==='text')tellReader(m.text,true);strike();paint();break;
  case'rung':ringer=null;if(m.text&&!holding&&!busy)say(m.text,'','quiet');else paint();break;
- case'note':if(!holding&&!busy){trail=blank();late={text:m.text,at:now()};if(m.page)offer(m.text,m.page);say(m.text,'','quiet')}break;
+ case'note':if(!holding&&!busy){trail=blank();late={text:m.text,at:now()};if(m.page)withAid(m.text,m.page);say(m.text,'','quiet')}break;
  case'hold':{const here=has(),made=!!m.head,p=m.many||made?null:/^Press ([^"]+?): ([^"][\s\S]*)$/.exec(m.what),q=m.many||made?'':p?p[2]:quoted(m.what);     // what it does, to whom and where under the question; what goes out, all of it, in the box
   const h=(m.who?m.who+': ':'')+(made?m.head:m.many?m.what+'?':p?'Press '+p[1]+'?':head(m.what,m.told?'\u2026':'this')),lines=m.lines||[],first=x=>/^(?:To|Cc|Bcc|Subject|Title)\b/i.test(x);
   holding=false;hand=m.press||false;if(!m.again&&!m.quick)next=null;asking=now();close();host.front();facts=[m.quick&&'That was quick. Read it first',m.by,made?(m.sub||[]).map(x=>/[\u0590-\u08ff]/.test(x)?'\u2068'+x+'\u2069':x).join(' \u00b7 '):[m.cost?m.does+', '+m.cost:m.does,m.to&&'To '+m.to,m.place].filter(Boolean).join(' \u00b7 ')].filter(Boolean).join('\n');         // by: who is behind it, first and on a line of its own
@@ -415,7 +415,7 @@ function on(m){counted(m);switch(m.t){
  case'press':if(holding){hand=m.how||true;aim(keys)}break;
  case'held':if(!holding)break;holding=false;mark();if(ringer)asking=now();{const k=keys;keys=false;if(way==='hold')on({t:'mode',to:way,here:apart});else if(next)say(...next);else if(m.yes)say(text[0].replace(/\?$/,''),'',busy?'':'quiet',busy&&time),A.mode&&clearTimeout(reading);else say(m.gone?'Answered over there':'Left it','','quiet');if(k)typing?$('box').focus():back()}break;
  case'result':trail.over=true;busy='';from=turn;answer={ask:wanted,text:m.text.replace(/^Done: /,''),at:now()};{const s=(m.ms/1000).toFixed(1)+' s';flash=m.status==='stopped'?'stopped':'';if(flash)setTimeout(()=>{flash='';paint()},1800);
-  if(m.status==='done'&&/^Done: /.test(m.text))say(cap(m.text.slice(6)),'','quiet',s);else if(m.status==='turn')rest();else if(!live()||m.status==='stopped')say(m.text,m.status==='ask'&&!live()&&writeKey?writeKey+' to answer':m.by||'','it');else{time=s;last=now();paint()}}outcome(m);offers(m);if(eyes)watch();break;
+  if(m.status==='done'&&/^Done: /.test(m.text))say(cap(m.text.slice(6)),'','quiet',s);else if(m.status==='turn')rest();else if(!live()||m.status==='stopped')say(m.text,m.status==='ask'&&!live()&&writeKey?writeKey+' to answer':m.by||'','it');else{time=s;last=now();paint()}}outcome(m);endCue(m);offers(m);if(eyes)watch();break;
  case'ended':if(m.why)hang(m.why,m.kept);break;
  case'work':if(m.do==='card')worker(m);break;
  case'agent':agent(m);break;
@@ -577,7 +577,7 @@ async function call(still=false){if(pc||opening||own||!ready)return;if(deaf&&!qu
   await new Promise(r=>{if(pc.iceGatheringState==='complete')r();pc.onicegatheringstatechange=()=>pc&&pc.iceGatheringState==='complete'&&r();setTimeout(r,1500)});
   send({t:'offer',sdp:pc.localDescription.sdp,voice:localStorage.voice||null})
  }catch(e){fail(deafWhy(e))}finally{opening=false}}
-const deafWhy=e=>e.name==='NotAllowedError'?offer('The microphone is blocked. Allow it in Windows','windows'):e.name==='NotFoundError'?(deaf=true,'No microphone found. Plug one in, or click Type'):e.name==='NotReadableError'||e.name==='AbortError'?'The microphone is busy. Close the program that has it':e.name==='Error'&&e.message?e.message:odd(e);
+const deafWhy=e=>e.name==='NotAllowedError'?withAid('The microphone is blocked. Allow it in Windows','windows'):e.name==='NotFoundError'?(deaf=true,'No microphone found. Plug one in, or click Type'):e.name==='NotReadableError'||e.name==='AbortError'?'The microphone is busy. Close the program that has it':e.name==='Error'&&e.message?e.message:odd(e);
 /* What the browser says about it helps nobody, so that goes into the log */
 const odd=e=>{send({t:'shell trouble',why:String(e&&e.name||'')+': '+String(e&&e.message||e).slice(0,300)});return 'That did not start. Try once more'};
 /* Dictation. In a call the voice service gets silence meanwhile; without one the microphone opens for just as long, for this PC's own ears alone. False while it is still opening. */
@@ -671,7 +671,7 @@ function cue(k,end=now()+3000,calm=0){const asks=end===Infinity;if(!asks&&holdin
 /* Once for each question, also when it is shown again. press without a stream: he is in a video call and it began by itself, so that one stays without a sound */
 function asksHim(m){const again=m.of?m.of===cued:m.again||m.quick;cued=m.of||'';if(!again&&!m.press&&!(live()&&!way))cue('ask',Infinity)}
 /* unsaid: nobody tells him aloud, see app.py. What took under four seconds he was still looking at. Not sure whether it worked sounds like no: he should look */
-function outcome(m){if(!m.unsaid)return;if(m.status==='ask'||m.status==='turn')cue('ask');else if(['error','fail','unproven','unverified'].includes(m.status))cue('fail');else if((m.status==='done'||m.status==='answer')&&m.ms>=4000)cue('done')}
+function endCue(m){if(!m.unsaid)return;if(m.status==='ask'||m.status==='turn')cue('ask');else if(['error','fail','unproven','unverified'].includes(m.status))cue('fail');else if((m.status==='done'||m.status==='answer')&&m.ms>=4000)cue('done')}
 function meter(stream){const n=ctx.createAnalyser();n.fftSize=512;n.smoothingTimeConstant=.5;ctx.createMediaStreamSource(stream).connect(n);const b=new Float32Array(512),f=new Uint8Array(256);
  return{level(){n.getFloatTimeDomainData(b);let s=0;for(const x of b)s+=x*x;return Math.min(1,Math.sqrt(s/512)*5)},bands(){n.getByteFrequencyData(f);return f}}}
 /* the same microphone, to this PC's own ears: short commands need not wait for the voice service. Only while a call is open. */
