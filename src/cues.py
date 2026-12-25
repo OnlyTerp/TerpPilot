@@ -184,7 +184,7 @@ def until(said):
 def turned(text):
     """"Press Skip if it says Skip intro" with the condition in front. Only where the order is a plain one: "type yes if it says so" may be all to type, and "it" may be anything."""
     m = LAST.fullmatch(text)
-    if not m or JOINED.search(m["then"]) or LOOSELY.search(m["then"]) or not DOES.match(m["then"]):
+    if not m or JOINED.search(m["then"]) or LOOSELY.search(m["then"]) or not DOES.match(m["then"]) and not ENDS.fullmatch(" ".join(words.clean(m["then"]))):
         return text
     end = ELSE.search(m["so"])
     return f"{m['if']} {m['so'][:end.start()] if end else m['so']}, {m['then']}{m['so'][end.start():] if end else ''}"
@@ -238,7 +238,7 @@ def ask(said):
     if ASK.fullmatch(re.sub(r" please$", "", plain(text))) and "\x02" not in text:
         return dict(kind="ask", text="Shall I go on?")
     if m := TILL_I.fullmatch(text):
-        return dict(kind="ask", text=f"Say go on when {when.yours(m['x'])}.")
+        return dict(kind="ask", text=f"Say yes when {when.yours(m['x'])}.")
     if not (m := ASK_THIS.fullmatch(text)):
         return None
     if m["x"] or m["free"]:
