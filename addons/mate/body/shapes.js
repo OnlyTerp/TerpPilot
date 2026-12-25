@@ -18,7 +18,7 @@ function stuff (what) {
   const tree = w.replace(/_(wood|planks?|boards)$/, '')
   return WOODS.includes(tree) ? tree + '_planks' : SAID[w] || (/_logs$/.test(w) ? w.slice(0, -1) : w)
 }
-const same = (name, of) => name === of || of === 'dirt' && SOIL.test(name) || of === 'planks' && /_planks$/.test(name) || of === 'log' && /_log$/.test(name)
+const same = (name, of) => name === of || of === 'dirt' && SOIL.test(name) || of === 'planks' && /_planks$/.test(name) || of === 'log' && /_log$/.test(name) || of === 'wool' && /_wool$/.test(name)
 
 // ---- boxes and lines ---------------------------------------------------------
 const span = a => { if (!Array.isArray(a) || a.length < 3) fail('does not understand the plan'); const n = [0, 1, 2, 3, 4, 5].map(i => whole(a[i] ?? a[i - 3])); return [0, 1, 2].flatMap(i => [Math.min(n[i], n[i + 3]), Math.max(n[i], n[i + 3])]) }

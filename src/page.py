@@ -1462,7 +1462,7 @@ class Page(Window):
                 return makes_sound(e.CurrentName or "")
         return False
 
-    def loud(self, slider, act, to=None):
+    def loud(self, slider, act, to=None, by=None):
         """The video's own sound, as its slider and its button do it. Gives the volume it ended up at."""
         button = lambda: next((r for r in self.steady().body if r["role"] == "Button" and re.match(r"(?:un)?mute\b", r["label"], re.I)), None)
         silent = lambda b: b["label"].casefold().startswith("unmute")
@@ -1490,7 +1490,7 @@ class Page(Window):
         now = lambda: 100 * (q.CurrentValue - low) / ((high - low) or 1)
         was = now()
         self.loudness = was, now
-        want = max(0, min(100, was + 10 if act == "louder" else was - 10 if act == "quieter" else float(to)))
+        want = max(0, min(100, was + (by or 10) if act == "louder" else was - (by or 10) if act == "quieter" else float(to)))
 
         def settled(old, wait):
             end = time.perf_counter() + wait
@@ -1715,10 +1715,22 @@ class Page(Window):
         except comtypes.COMError:
             return True
 
+    def exact(self, r):
+        """All that is in a box, with the spaces and empty lines at both ends, for giving it back whole. When it cannot be read that is said: it may be full."""
+        try:
+            if r.get("is_password") or knobs.says(self, r) is not None:
+                return self.value_of(r)
+            text = r["el"].GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern).DocumentRange.GetText(-1) if r.get("plain") else r["el"].GetCurrentPropertyValue(VALUE)
+            return str(text or "").replace("\u200b", "").replace("\ufeff", "")
+        except (comtypes.COMError, ValueError, AttributeError):
+            raise Stop("Firefox does not say what is in that box just now, and it only takes the whole text anew. So nothing was changed")
+
     def add(self, r, value):
         """Type after what is already in the box."""
+        full = self.exact(r) if self.fox else ""
         had = self.value_of(r)
-        if self.fox and not ((had.strip() or self.pictures(r)) and self.mixed(r)):
+        if self.fox and not ((full.strip() or had.strip() or self.pictures(r)) and self.mixed(r)):
+            had = full if full.strip() else had
             return self.set(r, had + ("" if not had or had[-1:].isspace() or value[:1] in "\n ,.;:!?" else "\n" if "\n" in had else " ") + value)
         if self.fox and u.GetForegroundWindow() != self.at["window_id"]:
             raise Stop("behind other windows Firefox only takes the whole text of this box anew, and the links, pictures and bold words in it would be lost. Nothing was changed. Bring its window to the front first")
@@ -1827,9 +1839,7 @@ class Page(Window):
             self.left = self.url, self.loading(), overlay.waiting(self.body)
         hwnd, scan = self.at["window_id"], u.MapVirtualKeyW(code, 0)
         wide = 1 << 24 if code in (33, 34, 35, 36, 37, 38, 39, 40, 46) else 0
-        u.PostMessageW(hwnd, 0x100, code, 1 | scan << 16 | wide)
-        if code in (13, 32, 8, 27, 9):
-            u.PostMessageW(hwnd, 0x102, code, 1 | scan << 16)
+        u.PostMessageW(hwnd, 0x100, code, 1 | scan << 16 | wide)       # the browser makes the letter of it by itself, as with a real key. One from here as well sent a form twice
         u.PostMessageW(hwnd, 0x101, code, 1 | scan << 16 | wide | 3 << 30)
 
     def value_of(self, r):
