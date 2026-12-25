@@ -93,8 +93,8 @@ def address(url):
 
 def swap(text, blanks, values):
     """This time's name in place of the one he used while he showed it, wherever it stands as a word of its own."""
-    new = {was.casefold(): values[b] for b, was in blanks.items() if values.get(b) is not None}
-    return re.sub(r"(?<!\w)(?:" + "|".join(map(re.escape, sorted(new, key=len, reverse=True))) + r")(?!\w)", lambda m: new[m[0].casefold()], text, flags=re.I) if new else text
+    new = {re.escape(x).replace("ss", "(?:ss|\u00df)"): values[b] for b, was in blanks.items() if values.get(b) is not None for x in (was.casefold(), was)}        # casefold() makes "Strauss" of "Strau\u00df", and it was that one's chat that opened next time
+    return re.sub(r"(?<!\w)(?:" + "|".join(sorted(new, key=len, reverse=True)) + r")(?!\w)", lambda m: next(v for x, v in new.items() if re.fullmatch(x, m[0], re.I)), text, flags=re.I) if new else text
 
 
 def near(row, rows):

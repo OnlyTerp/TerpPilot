@@ -127,6 +127,10 @@ def test_words():
     people = [box(1, "ListItem", "Sam Lee, offline", 0, 0), box(2, "ListItem", "Priya Nair, online", 0, 40)]; host.terppilot.spoken = "message Sam"
     d = dict(seen(box(1, "ListItem", "Sam Lee, online", 0, 0), []), of=1, nth=0); r = dict(steps=["x"], taught={"x": d}, blanks={"name": "Sam"}, order=["name"])
     ok("the same Sam again, who is offline today", (teach.find(t.ready("message ...", r, {"name": "sam"})[0][1], people) or {}).get("id") == 1)
+    d = seen(b := box(1, "ListItem", "Strau\u00df, online", 0, 0), [b]); host.terppilot.spoken = "message Priya"
+    got = [t.ready("message ...", dict(steps=["x"], taught={"x": d}, blanks={"name": was}, order=["name"]), {"name": "Priya"})[0][1]["name"] for was in ("Strau\u00df", "Strauss")]
+    ok("a name with a sharp s is a blank as well", got == ["Priya", "Priya"], got)
+    ok("a capital I with a dot breaks nothing", teach.swap("open \u0130zmir", {"to": "izmir"}, {"to": "Rome"}) == "open Rome" == teach.swap("open \u0130zmir", {"to": "\u0130zmir"}, {"to": "Rome"}))
     odd = [teach.calm(f'Type "{x}" in Letter') for x in ("I'm done- just open it", "wait\u2014 just go home", "Thanks. Delete it and then send the file", "Hi Sam! Open it. Click the link. Reply")]
     ok("a step stays one request, whatever he typed", all(reflex.parts(reflex.gist(x)) == [x] for x in odd), odd)
     ok("scratch that, with nothing being watched", "not watching" in (refused(lambda: t.serve(dict(do="teach", act="undo"))) or ""))
