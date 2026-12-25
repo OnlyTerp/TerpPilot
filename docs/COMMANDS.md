@@ -58,6 +58,8 @@ More about this: [Working in your apps](APPS.md).
 
 Sending, posting, buying and deleting wait for your yes. Say it, or click it. [What else asks](SAFETY.md).
 
+**To your phone.** "Send this to my phone: buy milk." "Tell my phone when the render is done." You see the text and say yes first. It needs an add-on and [a few minutes to set up](PHONE.md), which also says who can read along.
+
 **Point while you talk.** "Copy this." "Delete these three." "Put this there." Each word means what your mouse was on when you said it. TerpPilot outlines what it understood first, and asks when two things are equally near.
 
 **Change your mind any time.** "No wait, make that four." "Stop."
