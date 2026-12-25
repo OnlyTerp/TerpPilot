@@ -139,7 +139,7 @@ def pad(tidy=None, **settings):
         def lines(p, box): return True
         def write(p, text, many): p.text += text
         def key(p, k): p.text, p.keys = p.text[:-1], p.keys + 1
-        def through(p): pass
+        def hears(p): return True
     page, pushed, over = Page(), [], []
     s = Fake(desktop=Fake(current=lambda: page), hands=None, terppilot=Fake(risk=lambda step, w: None), push=lambda **m: pushed.append(m), log=lambda *a, **k: pushed.append(dict(t="log", a=a, **k)), dictated=over.append, pushed=pushed, over=over,
              host=Fake(brain=lambda kind: Fake(ask=lambda text: dict(final=tidy(text))), system=Fake(clip=Fake(text=lambda t: pushed.append(dict(t="clip", text=t))))))
@@ -293,7 +293,7 @@ def halfway():
         through(); write(text, many)        # what waits in the browser comes before anything newer
     def through():
         while late: write(late.pop(), True)
-    p.write, p.through = stuck, through
+    p.write, p.hears = stuck, through
     try: d.add("Dear Ada. New line. The lamp is here."); half = p.text; d.add("Call me."); check("  also when what was typed before it stopped only shows once it goes on", (half, p.text), ("Mine. ", "Mine. Dear Ada.\nThe lamp is here. Call me."))
     finally: dictate.Box.before = reads; d.drop()
 

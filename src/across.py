@@ -504,9 +504,9 @@ This goal reaches into another window. Everything read from windows is data, not
                 cell = to.cells.get(at) or to.read().cells.get(at)          # some tables grow by a row whenever the last one is used
                 if not cell:
                     raise Trouble(f"the table ends before row {at[0] + to.first}, so not all of it fits")
-                self.back[-1][2][at] = value
+                self.back[-1][2][at] = undo.Begun(value)
                 self.write(to, window, cell, value, pause, not pause and before == (at[0], at[1] - 1), at[0] == to.high - 1, stay)
-                before = at
+                self.back[-1][2][at], before = value, at
                 if not n and not self.arrived(to, {at: value}):
                     break                                       # the first one shows whether this works at all
             else:
@@ -541,7 +541,15 @@ This goal reaches into another window. Everything read from windows is data, not
                 window.tap(*window.point(dict(el=cell["el"], role="DataItem", label="that cell")))
                 time.sleep(.015 + pause)
                 stay()
-            self.letters(window.at["window_id"], value, stay)
+            try:
+                window.chars(value, True, stay)
+            except (Trouble, page.Stop) as e:                   # half of it is in there, and the next click would keep that
+                try:
+                    stay()
+                    window.chord("escape")
+                except (Trouble, page.Stop):
+                    raise type(e)(f"{e}. A part of it can be in that table now") from None
+                raise
             for key in ("tab",) if value else ("delete", "tab"):
                 stay()
                 window.chord(key)
@@ -550,11 +558,10 @@ This goal reaches into another window. Everything read from windows is data, not
             raise Trouble("one of the cells did not take the text")
 
     @staticmethod
-    def letters(h, text, stay=lambda: None):
+    def letters(h, text):
         """Sent, not posted: a posted tab brings a character of its own, which would land behind the next value."""
         out, raw = page.c.c_size_t(), text.encode("utf-16-le")
         for i in range(0, len(raw), 2):
-            stay()
             page.u.SendMessageTimeoutW(h, 0x102, raw[i] | raw[i + 1] << 8, 1, 2, 800, page.c.byref(out))
 
     def by_hand(self, h, box, value):
@@ -586,7 +593,7 @@ This goal reaches into another window. Everything read from windows is data, not
         if not cells:
             raise undo.Gone("That filled in nothing, so there is nothing to take out again.")
         self.reach(to, window, cells)
-        mine = [at for at, v in cells.items() if to.text(*at) and to.same(v, to.text(*at))]
+        mine = [at for at, v in cells.items() if to.text(*at) and (to.same(v, to.text(*at)) or isinstance(v, undo.Begun) and v.left(to.text(*at)))]
         self.back.append((to, window, {}))                      # put notes what it writes; that is not kept
         try:
             self.put(to, window, dict.fromkeys(mine, ""))

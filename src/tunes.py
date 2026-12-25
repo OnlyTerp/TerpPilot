@@ -46,7 +46,7 @@ CARDS = re.compile(r"(?:some|a bit of|a little) (?:bridge|bingo|patience|mah ?jo
 # He took it back, or it is for later, or he says how it is to play: "play some jazz, never mind", "play Yesterday by the Beatles at seven thirty". "Never Mind by Nirvana" is a name, and so is a band called Low.
 BACK = re.compile(r"\w (?:never ?mind|no(?! doubt\b)|nope|wait|actually|cancel|sorry|scratch that|forget it|hold on|i mean)\b(?!.* by )")
 LATER = re.compile(r"(?<! by) (?:later(?: on)?|in the (?:morning|evening|afternoon)|at (?:noon|midnight|night|(?:about |around |half past |quarter (?:past|to) )?(?:\d{1,2}(?:[: ]\d\d)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?: (?:fifteen|thirty|forty five|\d\d))?(?: ?[ap] ?m| o'?clock)?))$|"
-                   r"(?<! by) (?:at (?:a )?(?:very |really )?(?:low|full|half|high|max) volume|(?:at )?volume (?:to |at )?\w+(?: \w+)?|(?:really |very )?(?:low|loud)|on loop|twice|full ?screen|instead|on (?:the|my) (?:speakers?|headphones|headset))$")
+                   r"(?<! by) (?:at (?:a )?(?:very |really )?(?:low|full|half|high|max) volume|(?:at )?volume (?:to |at )?\w+(?: \w+)?|(?:really |very )?(?:low|loud)|on loop|from the (?:very )?(?:start|beginning|top)|twice|full ?screen|instead|on (?:the|my) (?:speakers?|headphones|headset))$")
 START = re.compile(r"(?:play|start) (?:the|this|that|my)? ?(?:\w+ )?(?:music|song|track|mix|album|playlist|soundtrack|video) from the (?:very )?(?:start|beginning|top)")
 HERE = re.compile(r"\b(?:page|screen|site|website|tab|here|there)\b")        # "play some music on this page" is about that page
 ANY = re.compile(rf"(?:a |some )?(?:random )?{KIND}|the music|(?:something|anything)(?: (?:nice|good))?")
@@ -89,7 +89,7 @@ def wish(text):
         return None
     if some:                                    # "something calm" is calm music
         what = what[some.end():] + " music" * (what.startswith("something") and not re.search(rf"\b{KIND}$|^something by ", what))
-    what = re.sub(r"^(?:(?:a |the )?(?:music|songs?|tracks?|tunes|stuff) )?(?:by|from) (?=\w)", "", what)
+    what = re.sub(r"^(?:(?:a |the )?(?:music|songs?|tracks?|tunes|stuff) )?(?:by|from) (?=\w)(?!.+ by )", "", what)          # "From the Start by Laufey" and "By the Way by ..." are names
     what = re.sub(r"\br (?:n )?b\b", "r&b", what)
     some = bool(some) or bool(re.fullmatch(rf"(?:[\w']+ ){{0,3}}{GENRE}(?: {KIND})?", what))
     return dict(what=what, **where, **(dict(some=True) if some else {})) if what else None

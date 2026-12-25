@@ -241,6 +241,7 @@ for c, some in dict(de="Nein stopp|Nein halt!|Nein hör auf|Warte stopp|Äh nein
 for c, some in dict(de="Nein nicht aufhören|Nein stopp die Musik", fr="Non n'arrête pas", it="Non fermati|Non fermarti|No non fermarti", es="No para", pt="Não para").items():
     tongue.use(c)
     for said in some.split("|"): ok(f"{c}: {said!r} stops", not words.is_stop(said) and words.called_off(said, "job") is None)
+tongue.use("de"); ok("de: the sentence that stands in the changelog", does(tongue.en("Weck mich morgen um halb acht.")))
 tongue.use("de"); ok("de: 'Warte halt kurz' is a moment, and no stop", not words.is_stop("Warte halt kurz") and words.mode("Warte halt kurz") == "hold" and words.is_stop("Warte halt"))
 # a photo is one of the camera, unless he says that it is of the screen
 tongue.use("pt")

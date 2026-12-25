@@ -42,8 +42,8 @@ ENDS = one_of(r"abmelden|cancelar suscripción|annulla iscrizione")       # besi
 UNREAD = re.compile(r"(?i)^(?:unread|ungelesen|no leído|non lus?|non letto|ongelezen)\W+")
 SUBJECT = re.compile(r"(.+) - \S+@\S+ - ")  # how Gmail calls the tab of an open mail
 WAIT, MOST = 8, 25                          # seconds for a page; senders in one go
-EVENING = re.compile(r"(?i)\b(?:dinner|supper|drinks?|party|concert|movies?|cinema|theat(?:er|re)|abendessen|cena|dîner)\b")
-MORNING = re.compile(r"(?i)\b(?:breakfast|frühstück|desayuno)\b")
+EVENING = re.compile(r"(?i)\b(?:dinner|supper|drinks?|party|concert|movies?|cinema|theat(?:er|re)|evening(?! (?:gown|dress))|bedtime|good ?night|night(?: (?:out|shift|class|walk|market|train|bus|flight))|(?:date|game|quiz|trivia|poker|bowling|family|girls'?|boys'?|guys'?) night|table for|abendessen|cena|dîner)\b")
+MORNING = re.compile(r"(?i)\b(?:breakfast|morning|sunrise|frühstück|desayuno)\b")
 
 flat = lambda text: " ".join(words.shown(text).casefold().split())
 clean = lambda label: UNREAD.sub("", words.shown(label))
@@ -55,7 +55,7 @@ brief = lambda label: agenda.title(", ".join(re.split(r" ?, ", label)[:2]) if " 
 # ---- what he says ------------------------------------------------------------------
 CALENDAR = r"(?:my |the )?(?:(?P<which>google|outlook) )?calendar"
 PUT = [re.compile(rf"(?:put|add|write|enter|save|mark|note|stick) (?P<a>.+?) (?:down )?(?:on|in|into|onto|to) {CALENDAR}(?: (?P<b>.+))?"),
-       re.compile(rf"(?:add|put|make|create|enter|schedule) (?:an? )?(?:new )?(?:calendar )?(?:event|appointment|entry) (?:(?:on|in|into|to) {CALENDAR} )?(?:called |named |for )?(?P<a>.+)(?P<b>)")]
+       re.compile(rf"(?:add|put|make|create|enter|schedule) (?:an? )?(?:new )?(?:calendar )?(?:event|appointment|entry) (?:(?:on|in|into|to) {CALENDAR} )?(?:called |named |titled |for )?(?P<a>.+)(?P<b>)")]
 OPEN = re.compile(r"(?:find|search for|look for|look up|open|open up|show me|pull up|bring up|where is|where's|go to)(?: me)? (?:the |that |an? |my )?(?P<new>(?:very )?(?:last|latest|newest|most recent) )?"
                   r"(?P<adj>(?:(?!from\b|about\b)[\w'-]+ ){0,3}?)(?:e ?mails?|mails?)(?: (?:from|by) (?P<who>.+?))?(?: (?:about|regarding|with|on) (?P<what>.+?))?(?: from (?P<who2>.+?))?(?: in (?:my )?(?:gmail|outlook|inbox))?")
 VAGUE = re.compile(r"^with\b|\b(?:it|this|that|these|those|him|her|them|me|new|unread|next|other|another|first|second|third|all|every|and|or|draft|sent|today|yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)day|week|month)\b")
@@ -65,7 +65,7 @@ RANGE = re.compile(rf"(?P<front>.*?) ?\b(?:(?:from|at|between) )?(?P<a>{CLOCK})(
 MONTH = "|".join(when.MONTHS)
 CUT = re.compile(rf"(?i)\b({'|'.join(x[:3] for x in when.MONTHS if len(x) > 3)}|sept|{'|'.join(x[:3] for x in when.DAYS)}|tues|thur|thurs)\b\.?")       # "Jan 5", "Tue"
 DATED = re.compile(rf"(?:on )?(?P<name>{'|'.join(when.DAYS)}) (?=(?:the )?(?:(?:{MONTH})|\d+(?:st|nd|rd|th)? (?:of )?(?:{MONTH})) )")
-STRAY = re.compile(rf"\b(?:{'|'.join(when.DAYS)}|{MONTH}|tomorrow|today|tonight|noon|\d+ ?[ap]m|\d+ ?ish)\b|\b(?:at|by|around) (?:about )?half (?:{when.HOUR})\b|^(?:in the )?(?:morning|afternoon|evening|night) (?:called|named|with|for)\b|^(?:on|at|for|in|to|after|before)$|^(?:after|before) lunch\b")
+STRAY = re.compile(rf"\b(?:{'|'.join(when.DAYS)}|{MONTH}|tomorrow|today|tonight|noon|\d+ ?[ap]m|\d+ ?ish)\b|\b(?:at|by|around) (?:about )?half (?:{when.HOUR})\b|^(?:in the )?(?:morning|afternoon|evening|night) (?:called|named|with|for)\b|^(?:on|at|for|in|to|after|before)$|^(?:after|before) lunch\b|^(?:as|off)\b|\bat (?:{when.HOUR})(?: [0-5]\d)?(?= |$)")        # "lunch at 12:30" has a time, so tomorrow is no whole day
 LASTS = re.compile(rf"(?:(?:quick|short|long) )?(?P<span>(?:an? )?half(?: an)? hour|{reflex.SPANS})(?: long)? (?P<what>.+)")          # "a 30 minute call with Dana"
 
 
@@ -138,7 +138,7 @@ def timed(text, now, about=""):
     if b is None:
         return None
     midnight = dt.datetime.combine(start.date(), dt.time())
-    ends = [midnight + dt.timedelta(minutes=x) for x in ([b % 1440] if until[1] or b >= 720 else [b, b + 720])]
+    ends = [midnight + dt.timedelta(minutes=x) for x in ([b % 1440] if until[1] or b >= 780 or until[0] == "noon" else [b % 720, b % 720 + 720])]        # "from 4 to 12" ends at midnight
     return start, min(x + dt.timedelta(x <= start) for x in ends), False
 
 
@@ -147,6 +147,8 @@ def heard(said, now):
     m = next((m for rule in PUT if (m := rule.fullmatch(said))), None)
     if not m or len(said) > 200 or reflex.JOINED.search(said):
         return None
+    if re.search(rf"\bat (?:five|ten|twenty(?: five)?|5|10|20|25) (?:to|till) (?:{when.HOUR})\b", said):
+        return None                         # "at ten to one": 12:50, or from ten to one?
     text, more, got, title = re.sub(r"^(?:an? |the |my )(?=\w)", "", m["a"]), re.sub(r"^for ", "", m["b"] or ""), None, ""
     try:
         if more:
@@ -162,11 +164,15 @@ def heard(said, now):
         return None
     if not got or not title or VAGUE.search(title) or when.VAGUE.search(title) or when.SPEAKS.search(title) or STRAY.search(title):      # STRAY: another time in it, so one of the two was not understood
         return None
-    title = re.sub(r"^(?:called|named) (?=\w)", "", title)
+    if re.search(rf"\bfor {reflex.SPANS}(?= |$)", title):
+        return None                         # "party for 2 hours ... at 9"
+    title = re.sub(r"^(?:called|named|titled) (?=\w)", "", title)
     if m2 := LASTS.fullmatch(title):
         long = 1800 if "half" in m2["span"].split()[:2] and "and a half" not in m2["span"] else reflex.seconds(m2["span"])
         if not long:                        # "happy hour with Sam"
             return dict(title=title, start=got[0], end=got[1], whole=got[2], which=m["which"] or "")
+        if long > 28800 or re.match(r"the ", m["a"]):          # "the ten minute play festival", "a 24 hour race": that is what it is called
+            return None
         if got[2] or (got[1] - got[0]).total_seconds() not in (3600, long):          # no time of day, or it ends at another time than he says
             return None
         title, got = title if re.match(r"(?:with|for|of|to|at|on|in|and)\b", m2["what"]) else m2["what"], (got[0], got[0] + dt.timedelta(seconds=long), False)

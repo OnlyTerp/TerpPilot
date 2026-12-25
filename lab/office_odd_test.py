@@ -169,12 +169,10 @@ def counted():
 def abroad():
     """A Google sheet from a country that writes 8,5. There 8.5 is the eighth of May."""
     def typed(texts, want):
-        g, out = gdocs.Gdocs(Host()), []; window = types.SimpleNamespace(at=DEVICE.at, body=[], url="https://docs.google.com/spreadsheets/d/abc/edit#gid=0", chord=lambda k: None); g.lags.append(.01)
+        g, out = gdocs.Gdocs(Host()), []; window = types.SimpleNamespace(at=DEVICE.at, body=[], url="https://docs.google.com/spreadsheets/d/abc/edit#gid=0", chord=lambda k: None, chars=lambda text, sure=False, stay=None: out.append(text)); g.lags.append(.01)
         g.kept[77] = gdocs.Gdocs.key(window.url), time.time(), None, types.SimpleNamespace(cells={(n, 0): dict(text=x) for n, x in enumerate(texts)}); getattr(g, "note", lambda *a: None)(g.kept[77][0], g.kept[77][3])
         on = dict(bar=dict(el=types.SimpleNamespace(CurrentClassName=""))); g.shows = lambda on, want=None: ""; g.tour = lambda window, cells, do, leave=None: {at: do(on, at) for at in cells}; g.walk = lambda window, cells, want=None: {at: want[at] for at in cells}
-        was, across.Across.letters = across.Across.letters, staticmethod(lambda h, text, stay=None: out.append(text))
-        try: g.write(window, {(2, n): x for n, x in enumerate(want)}, {(2, n): "" for n in range(len(want))}, {})
-        finally: across.Across.letters = staticmethod(was)
+        g.write(window, {(2, n): x for n, x in enumerate(want)}, {(2, n): "" for n in range(len(want))}, {})
         return out
     german = ["Preis", "12,50", "1.200,00 \u20ac", "7"]
     got = typed(german, ["8.5", "-0.25", "12", "A 8.5", "2026-03-31"]); check("numbers go into a sheet that writes 8,5 the way it writes them", got == ["8,5", "-0,25", "12", "A 8.5", "2026-03-31"], got)

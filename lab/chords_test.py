@@ -109,8 +109,8 @@ def names():
         finally: deaf.gaming.closed, chords.awake, chords.typing, deaf.told, deaf.beside = real_
         out, state = [], {}
         def get(buf): buf[17] = buf[0xA2] = 0x80; return 1          # ctrl hangs there from when he left the window
-        page.u = keyboard(DE, GetKeyboardState=get, SetKeyboardState=lambda buf: state.update(ctrl=buf[17], left=buf[0xA2], shift=buf[16]), SendMessageTimeoutW=lambda h, m, a, *_: out.append((m, a, dict(state))))
-        P = Fake(at=dict(window_id=5), stir=lambda: None, through=lambda: None, url="", body=[], loading=lambda: False, writes_in=lambda: False, chars=lambda text, sure=False: out.append(text)); P.chord = lambda keys: page.Page.chord(P, keys)
+        page.u = keyboard(DE, GetKeyboardState=get, SetKeyboardState=lambda buf: state.update(ctrl=buf[17], left=buf[0xA2], shift=buf[16]), SendMessageTimeoutW=lambda h, m, a, *_: out.append((m, a, dict(state))) or 1)
+        P = Fake(at=dict(window_id=5), stir=lambda: None, fox=False, hears=lambda again=False: True, let_go=lambda *a: None, url="", body=[], loading=lambda: False, writes_in=lambda: False, chars=lambda text, sure=False: out.append(text)); P.chord = lambda keys: page.Page.chord(P, keys); P.held = lambda keys=(): page.Page.held(P, keys); P.stroke = lambda *a: page.Page.stroke(P, *a)
         def on_page(do, keys):
             out.clear()
             try: getattr(page.Page, do)(P, keys)
@@ -118,10 +118,9 @@ def names():
             return out
         got = on_page("chord", "shift+enter"); check("shift+enter on a page while ctrl hangs there: only shift is held", got and got[0][:2] == (0x100, 13) and got[0][2] == dict(ctrl=0, left=0, shift=0x80), got)
         got = on_page("key", "/"); check("/ on a page is its key on a German keyboard, with shift, and its letter", [x[:2] for x in got if len(x) == 3] == [(0x100, 0x37), (0x102, ord("/")), (0x101, 0x37)] and got[0][2]["shift"] == 0x80, got)
-        page.u.PostMessageW = lambda h, m, a, *_: out.append(("posted", m, a)); P.leaning = lambda: page.Page.leaning(P)
         for key, code in (("enter", 13), ("escape", 27), ("space", 32)):
             got = on_page("key", key); check(f"{key} on a page while ctrl hangs there comes without the ctrl, once", [x[:2] for x in got] == [(0x100, code), (0x102, code), (0x101, code)] and not any(x[2]["ctrl"] or x[2]["left"] for x in got[:2]), got)
-        page.u.GetKeyboardState = lambda buf: 1; got = on_page("key", "enter"); check("  and when nothing hangs there it is posted, and the browser makes the letter of it", got == [("posted", 0x100, 13), ("posted", 0x101, 13)], got); page.u.GetKeyboardState = get
+        page.u.GetKeyboardState = lambda buf: 1; got = on_page("key", "enter"); check("  and when nothing hangs there it is the same", [x[:2] for x in got] == [(0x100, 13), (0x102, 13), (0x101, 13)], got); page.u.GetKeyboardState = get
         got = on_page("key", "@"); check("  a sign that needs AltGr is not pressed", len(got) == 1 and "cannot be pressed" in str(got[0]), got)
         P.writes_in = lambda: True; got = on_page("key", "/"); check("  and in a box it is typed", got == ["/"], got)
     finally: chords.u, deaf.u, page.u, pilot.runs, deaf.deliver, deaf.front, deaf.strike, deaf.text = was
