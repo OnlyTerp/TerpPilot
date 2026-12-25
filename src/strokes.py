@@ -1591,13 +1591,17 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         goal, tick = low + max(0, min(100, want)) / 100 * span, max(q.CurrentSmallChange or 0, span / 100)
         r = row["el"].CurrentBoundingRectangle
         wide, high_ = r.right - r.left, r.bottom - r.top
-        flat, whole = wide >= high_, max(wide, high_) > 3 * min(wide, high_)
+        whole, way = max(wide, high_) > max(3 * min(wide, high_), 60 * (u.GetDpiForWindow(window.at["window_id"]) or 96) / 96), row["el"].CurrentOrientation         # a handle can be thin and high, but not that high
+        flat = wide >= high_ if whole or not way else way == 1          # only its handle: the form of that says nothing, and a square one is a point higher than wide at scaling 125. So the page is asked
         thumb = min(wide, high_)
         spot = lambda v: (r.left + thumb / 2 + v * (wide - thumb), r.top + high_ / 2) if flat else (r.left + wide / 2, r.bottom - thumb / 2 - v * (high_ - thumb))
         a = spot((q.CurrentValue - low) / span) if whole else window.point(row)
         self.asked(window, a, a)
-        b = spot((goal - low) / span) if whole else (a[0] + 40, a[1])
-        for _ in range(4):
+        near = 40 if goal >= q.CurrentValue else -40          # how far its way is nobody knows yet, so first a little, and not past the end where it stands
+        little = lambda flat, by: (a[0] + by, a[1]) if flat else (a[0], a[1] - by)
+        b, tries = spot((goal - low) / span) if whole else little(flat, near), [] if whole else [(flat, -near), (not flat, near), (not flat, -near)]       # some go from right to left, and many do not say that they go upwards
+        given = False
+        for _ in range(4 + len(tries)):
             was = q.CurrentValue
             if abs(was - goal) <= tick * .75:
                 return None
@@ -1609,7 +1613,8 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                 if q.CurrentValue != last:
                     last, since = q.CurrentValue, now
                 time.sleep(.02)
-            if q.CurrentValue == was:               # Chrome's own kind of slider moves but does not say so until it is also set
+            if q.CurrentValue == was and not given:             # Chrome's own kind of slider moves but does not say so until it is also set
+                given = True                    # once is enough for all the ways that are tried
                 try:
                     q.SetValue(goal - tick if goal > low else goal + tick)
                     q.SetValue(goal)
@@ -1622,7 +1627,13 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             if abs(now - goal) <= tick * .75:
                 return None
             if now == was:
-                break
+                if not tries:
+                    break
+                (flat, by), a = tries.pop(0), window.point(row)
+                b = little(flat, by)
+                continue
+            tries.clear()
+            given = False
             per = (math.dist(a, b) * (1 if (b[0] - a[0] if flat else a[1] - b[1]) > 0 else -1)) / (now - was)       # how far the hand goes for one of its steps
             at = b if whole else window.point(row)
             a, b = at, (at[0] + (goal - now) * per, at[1]) if flat else (at[0], at[1] - (goal - now) * per)
