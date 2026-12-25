@@ -175,6 +175,7 @@ def writing(R):
     R.js("S.raw.A6 = 'his own'; 1"); out = R.undo(); check("undo leaves what he changed since", R.raw() == {**was, "A6": "his own"} and "1 cell you changed since stays" in out[1], (out, R.raw())); R.js("S.raw.A6 = ''; 1")
     check("a formula that does not work is not called done", refuses("in C2 gives #DIV/0!", lambda: R.step(do="gsheet", put="=B2/0", at="C2")), R.raw()); R.undo(); check("and it can be taken back", R.raw() == was, R.raw())
     check("what is there already is not typed again", R.step(do="gsheet", put=[["Food", "420.5"]], at="A3").endswith("already.") and R.raw() == was)
+    apart = [(2, 0), (4, 0), (3, 1), (9, 0)]; seen = [g.walk(R.at(), apart) for _ in range(8)]; check("cells that are not beside each other: each one is read, and never the one beside the last", all(x == {(2, 0): "Rent for the studio", (4, 0): "Travel", (3, 1): "$420.50", (9, 0): ""} for x in seen), [x for x in seen if x != seen[0]] or seen[0])
     check("null leaves a cell as it is", R.step(do="gsheet", put=[["Groceries", None], [None, 80]], at="A3") == "Filled in A3:B4." and R.raw() == {**was, "A3": "Groceries", "B4": "80"}, R.raw()); R.undo()
     # what asks
     full = cells([[f"n{i}"] for i in range(12)], 10, 3); R.js(f"Object.assign(S.raw, {json.dumps(full)}); 1"); was = R.raw(); many = [[f"x{i}"] for i in range(12)]
