@@ -261,6 +261,8 @@ class Watch:
 # ---- hearing ----------------------------------------------------------------
 TAG = re.compile(r"\s*[(\[（【]([^()\[\]（）【】]{1,60})[)\]）】]\s*([,.;:!?、。，]?)")
 TAGS = re.compile(r"(?i)blank[_ ]audio|(?:background )?(?:music|silence|noise|sound|laughter|applause)|inaudible|no (?:speech|audio|sound)")
+# Without one of these the rest says the opposite
+NOT = re.compile(r"(?i)n['’]t\b|\b(?:not|no|never|nothing|except|without|unless|cancel|stop|wait|nicht|nie|niemals|kein\w*|ohne|pas|jamais|sans|sauf|nunca|nada|sin|não|nem|sem|non|mai|senza|niet|nooit|geen|zonder|inte|ikke|bez|не|нет|без)\b|ない|ません|不|别|別|没|안 |지 ?마|말고")
 # In brackets as well, and yet his: "(415) 555", "(but not to Bob)", "(the live one)", "file(s)"
 HIS = re.compile(r"(?i)\d|^\W*[a-z]{0,2}\W*$|(?:\S+\s+){4}\S|n['’]t\b|\b(?:not|no|never|only|just|except|without|unless|nicht|kein\w*|nur|ohne|pas|sans|sauf|seulement|nunca|sin|solo|sólo|não|sem|só|non|senza|mai)\b"
                  r"|^\s*(?:the|an?|my|your|his|her|our|their|this|that|these|those|for|from|to|in|on|at|of|with|by|and|or|but|if|when|as|is|it|i|we|you)\b")
@@ -269,7 +271,7 @@ HIS = re.compile(r"(?i)\d|^\W*[a-z]{0,2}\W*$|(?:\S+\s+){4}\S|n['’]t\b|\b(?:not
 def plain(text, sure=False):
     """The words without "(laughs)" or "[music]", which speech models write down for noises. sure: only those that nobody would say."""
     def tag(m):
-        noise = TAGS.fullmatch(m[1].strip()) or not sure and not HIS.search(m[1])
+        noise = TAGS.fullmatch(m[1].strip()) or not sure and not HIS.search(m[1]) and not NOT.search(m[1])
         return (m[2] or " ") if noise else m[0]
     out = TAG.sub(tag, text)
     return text if out == text else out.lstrip(" ,.;:!?、。，").rstrip()
@@ -361,10 +363,12 @@ class Hears:
                 r["avg_logprob"] = min(sure, default=0)
         if not re.search(r"\w", re.sub(r"\*[^*\d]{3,40}\*", " ", plain(" ".join(r["text"] for r in rows)))):       # whisper.cpp writes "[BLANK_AUDIO]", "(wind blowing)" or "*coughs*" when nobody talks
             rows = []
-        rows = [r for r in rows if plain(r["text"], True).strip() or not r["text"].strip()]
+        import ears                             # it needs this file itself
+        bare = lambda text: text if ears.agrees(" ".join(plain(r["text"], True) for r in rows)) else plain(text, True)          # "[Music] Yes" stays that: a yes is not made by taking something away
+        rows = [r for r in rows if bare(r["text"]).strip() or not r["text"].strip()]
         number = lambda r, key: r[key] if isinstance(r.get(key), (int, float)) else 0
         # Some put every part on a line of its own. Dictated, that is a new line nobody asked for, and in some boxes the enter key
-        found = [SimpleNamespace(text=re.sub(r"\s+", " ", plain(r["text"], True)), avg_logprob=r["avg_logprob"], tokens=[], **{k: number(r, k) for k in ("no_speech_prob", "compression_ratio", "start")}) for r in rows]
+        found = [SimpleNamespace(text=re.sub(r"\s+", " ", bare(r["text"])), avg_logprob=r["avg_logprob"], tokens=[], **{k: number(r, k) for k in ("no_speech_prob", "compression_ratio", "start")}) for r in rows]
         return found, re.sub(r"^([a-z]{2,3})[-_].*", r"\1", got["language"].strip().casefold()) if isinstance(got.get("language"), str) else ""         # "de-DE" is "de"
 
     def write(self, sound, language, instead, **how):

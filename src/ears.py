@@ -34,18 +34,21 @@ LONGEST = 7 * RATE + (LEAD - 8) * FRAME # longer than this is not a short comman
 
 # What this model writes down for breathing, music and keyboard noise. None of it asks for anything.
 # A sound between brackets, as in subtitles: "(sighs)", "[MUSIC PLAYING]", "*coughs*". Only sounds: "(stop)" and "[Delete it]" are words.
-SOUND_NOTE = (r"[\[(*](?!\W*(?:stop|pause|play|turn|mute|no(?! (?:audio|speech|sound)\b))\b)(?=[^\[\]()*]{0,60}\b(?:music(?:al)?|singing|humming|applau(?:se|ds|ding)|clapping|whoosh(?:es|ing)|rustling|cheer(?:s|ing)|laugh(?:s|ing|ter)?|chuckl(?:es?|ing)|giggl(?:es?|ing)|sigh(?:s|ing)?|cough(?:s|ing)?|sneez(?:es?|ing)|sniff(?:s|l\w+|ing)?|"
-              r"snor(?:es?|ing)|gasp(?:s|ing)?|groan(?:s|ing)?|yawn(?:s|ing)?|breath(?:s|es?|ing)?|inhal(?:es?|ing)|exhal(?:es?|ing)|throat|silen(?:ce(?! (?:the|my|all)\b)|t)|blank_audio|no (?:audio|speech|sound)|inaudible|unintelligible|indistinct|foreign language|noises?|static|beep(?:s|ing)?|buzz(?:es|ing)?|click(?:s|ing)?|"
+# Nor "(except music)", "(don't play music)" and "(please pause the music)": a no in it, or an order in front, is his. "(music stops)" is not
+SOUND_NOTE = (r"[\[(*](?!\W*(?:stop|pause|play|turn|mute|no(?! (?:audio|speech|sound)\b)|please|can|could|would|will|okay|ok|hey|terppilot|wait|the|my|this|that|these|those|with|for|to|and|but|open|close|start|resume|skip|delete|remove|send|save|clear|cancel|quiet|shut|lower|click \w+|silence (?!and\b|continues\b|falls\b)\w+)\b)"
+              r"(?![^\[\]()*]{0,80}(?:n['’]t\b|\b(?:not|never|except|without|unless|only|but|stop|cancel|louder|quieter)\b))(?=[^\[\]()*]{0,60}\b(?:music(?:al)?|singing|humming|applau(?:se|ds|ding)|clapping|whoosh(?:es|ing)|rustling|cheer(?:s|ing)|laugh(?:s|ing|ter)?|chuckl(?:es?|ing)|giggl(?:es?|ing)|sigh(?:s|ing)?|cough(?:s|ing)?|sneez(?:es?|ing)|sniff(?:s|l\w+|ing)?|"
+              r"snor(?:es?|ing)|gasp(?:s|ing)?|groan(?:s|ing)?|yawn(?:s|ing)?|breath(?:s|es?|ing)?|inhal(?:es?|ing)|exhal(?:es?|ing)|throat|silen(?:ce|t)|blank_audio|no (?:audio|speech|sound)|inaudible|unintelligible|indistinct|foreign language|noises?|static|beep(?:s|ing)?|buzz(?:es|ing)?|click(?:s|ing)?|"
               r"clack(?:s|ing)?|typing|knock(?:s|ing)?|ring(?:s|ing)|chim(?:es?|ing)|dings?|bark(?:s|ing)?|blowing|footsteps|door (?:opens|closes|slams))\b)[^\[\]()*]{1,80}[\])*]")
 # The end of a video: it learned from subtitles. "Subscribe to this channel" is not among them, that can be meant
 VIDEO_END = (r"(?:(?:thank you|thanks)(?: (?:all|guys|everyone|everybody))?(?: (?:so|very) much)? for (?:watching|listening)(?:,? (?:everyone|everybody|guys))?(?:\W+(?:and )?see you next time)?|(?:i['’]ll |we['’]ll )?see you in the next (?:one|video))(?:\W+(?:good)?bye(?:\W?bye)?)?|"
              r"i['’]ll see you next time|i hope you (?:enjoyed|liked) (?:this|the|today['’]s) video|(?:if you (?:enjoyed|liked) (?:this|the) video,? )?please subscribe(?: to (?:my|our) channel)?|don['’]t forget to (?:(?:like|comment|share)(?:, and |, | and ))*subscribe(?: to (?:my|our) channel)?")
 # Who made the subtitles. "Captions by Friday" is his own, so only the names and addresses that it is known for
-SUBTITLED = (r"(?:(?:subtitles?|subs|caption(?:s|ing|ed)?|transcri(?:ption|pts?|bed)|translat(?:ion|ed)) (?:(?:made|created|provided) )?by (?:the )?(?:amara\b|castingwords|gettranscribed|eso\b|(?:https?://)?otter\.ai|https?://|www\.|\W*$)|"
+SUBTITLED = (r"(?:(?:subtitles?|subs|caption(?:s|ing|ed)?|transcri(?:ption|pts?|bed)|translat(?:ion|ed)) (?:(?:made|created|provided) )?by (?:the )?(?:amara\.org\b|castingwords|gettranscribed|eso\b|(?:https?://)?otter\.ai|https?://|www\.|\W*$)|"
              r"(?:sous-titr|untertitel|subt[ií]tul|sottotitol|legenda|ondertitel|napisy|undertext|titulky)[^.!?\n]{0,60}\bamara\.org|(?:untertitel im auftrag|untertitelung) des zdf|sous-titrage (?:st['’]|société radio)|©? ?bf-watch tv|www\.mooji\.org|"
-             r"субтитры \w+ dimatorzok|редактор субтитров|продолжение следует|ご視聴ありがとうござい|字幕(?:by|志愿者)|请不吝点赞|mbc 뉴스|시청해 ?주셔서 감사합니다|altyazı m\.k)(?:[^\n.!?]|[.!?](?=\S)){0,60}")          # up to the end of the sentence: a "stop" may follow
+             r"субтитры \w+ dimatorzok|редактор субтитров|продолжение следует|ご視聴ありがとうござい|字幕(?:by|志愿者)|请不吝点赞|mbc 뉴스|시청해 ?주셔서 감사합니다|altyazı m\.k)(?:(?!\W(?:no|not|stop|wait|cancel|don['’]?t|delete|send|open|read)\b)(?:[^\n.!?]|[.!?](?=\S))){0,60}")          # up to the end of the sentence, or to words of his: a "stop" may follow
 MADE_UP = rf"(?>(?:{VIDEO_END}|(?:thank you|thanks)(?: (?:so|very) much)?|you)\b|{SOUND_NOTE}|{SUBTITLED})"
 NOTHING = re.compile(rf"(?i)\W*(?:{MADE_UP}(?:\W*(?:\band )?{MADE_UP})*\W*)?")
+OVER_MUSIC = re.compile(r"(?:please )?(?:(?:pause|mute|quiet|quieter|louder|next song|skip)(?: (?:it|this|that|song|the (?:music|song|sound)|this song))?|turn (?:(?:it|this|that|the (?:music|volume|sound)) (?:off|down|up)|(?:off|down|up) the (?:music|volume|sound)))(?: please)?")      # what one says to music that is too loud
 NOTE_FIRST, NOTE_LAST = re.compile(rf"(?i)[\s.,-]*(?:{SOUND_NOTE}[\s.,-]*)+"), re.compile(rf"(?i)(?<=[.!?])(?:\s{{0,3}}{SOUND_NOTE})+\W{{0,3}}$")
 
 MODELS = dict(large="distil-large-v3", small="small.en", tiny="tiny.en")
@@ -166,7 +169,9 @@ def read(model, sound, likely=None):
         return ""
     said = " ".join(p.text.strip() for p in parts)      # also a part that may be quiet: without its "Do not", "Do not send" was "send"
     if (any(quiet) or len(parts) < len(all_)) and agrees(said):
-        return ""                               # but nobody's yes is made of that
+        if any(quiet) or all_[0].no_speech_prob > .6:
+            return ""                           # but nobody's yes is made of that
+        said = " ".join(p.text.strip() for p in all_)        # he did say it, and the quiet came behind it: with all that was heard, it counts for as much as it always did
     said = unlooped(said, len(sound) / RATE)
     if likely and said and language == "en":
         sure = sum(p.avg_logprob * (len(p.tokens) + 1) for p in parts) > -.69      # the whole sentence is more likely right than not: no name needed, and no time spent
@@ -188,11 +193,16 @@ def agrees(said):
     return bool(words.clean(said)) and words.only_answer(said) and words.verdict(said) is not False and not words.quiets(said)
 
 
+def unsaid(text, quiet):
+    """For the subtitles of a recording: made up, and not the end of a video that he really spoke."""
+    return bool(NOTHING.fullmatch(text.strip())) and (quiet > .3 or not re.search(r"(?i)\b(?:watching|listening|video|subscribe|next (?:one|time))\b", text))
+
+
 def real(said):
     """The words without what was made up around them, or "" if that is all there is."""
     left = NOTE_LAST.sub("", NOTE_FIRST.sub("", said, count=1) if NOTE_FIRST.match(said) else said)
     said = said if left != said and agrees(left) else left        # "[Music] Yes" does not become a plain yes
-    sung = said.lstrip().startswith("\u266a") and not words.quiets(said)         # a song goes on somewhere: its words are not his
+    sung = said.lstrip().startswith("\u266a") and not (words.quiets(said) or words.verdict(said) is False or OVER_MUSIC.fullmatch(" ".join(words.clean(said))))         # a song goes on somewhere: its words are not his
     return "" if sung or NOTHING.fullmatch(said.strip()) or tongue.has("nothing", said) else said
 
 
@@ -208,7 +218,7 @@ def unlooped(said, seconds):
             first -= 1
         if len(all_) - first >= 4 * n:
             once = " ".join(all_[:first + n])
-            return once if words.quiets(once) else ""
+            return once if words.quiets(once) or words.verdict(once) is False else ""
     return said
 
 

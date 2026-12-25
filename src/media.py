@@ -364,7 +364,7 @@ def hear(o):
         cut = sound if o.get("words") else np.concatenate([piece(k) for k in keep])
         said, total, other = [], len(cut) / rate, o.get("tongue", "en") != "en" and bool(ears.many())
         for s in BatchedInferencePipeline(ears.load(other=other)).transcribe(cut, language=None if other else "en", beam_size=2, batch_size=4, word_timestamps=True)[0]:
-            if s.no_speech_prob < .7 and not ears.NOTHING.fullmatch(s.text.strip()):
+            if s.no_speech_prob < .7 and not ears.unsaid(s.text, s.no_speech_prob):
                 said += [(w.start, w.end, w.word.strip()) for w in s.words if w.word.strip()]
             tell(.2 + .8 * s.end / total)
         if o.get("words"):                  # for clips: every word and when it is said, in the time of the recording
