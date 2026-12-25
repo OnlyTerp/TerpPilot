@@ -82,4 +82,9 @@ def calc(rows):
 check("20260331 typed into a cell for dates: the rest of the table can still be read", lambda: calc((("Paid",), (46112.0,), (20260331.0,), (-9e9,))).values((0, 0, 3, 0)), [["Paid"], ["2026-03-31"], [20260331.0], [-9e9]])
 
 
+# ---- a sheet whose name begins with a letter that English does not have ----------------
+check("a formula to the sheets \u00dcbersicht and \u042f\u043d\u0432\u0430\u0440\u044c, for LibreOffice", lambda: [office.to_calc(f) for f in ("=\u00dcbersicht!A1*2", "=SUM(\u042f\u043d\u0432\u0430\u0440\u044c!B2:B9,1)", "=Data!A1")], ["=$\u00dcbersicht.A1*2", "=SUM($\u042f\u043d\u0432\u0430\u0440\u044c.B2:B9;1)", "=$Data.A1"])
+check("  and back, the way it is told", lambda: [office.from_calc(f) for f in ("=$\u00dcbersicht.A1*2", "=SUM($\u042f\u043d\u0432\u0430\u0440\u044c.B2:B9;1)", "=$Data.A1", "=1.5*A1")], ["=\u00dcbersicht!A1*2", "=SUM(\u042f\u043d\u0432\u0430\u0440\u044c!B2:B9,1)", "=Data!A1", "=1.5*A1"])
+
+
 sys.stdout.flush(); print(f"{len(failed)} failed"); sys.exit(bool(failed))
