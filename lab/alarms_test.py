@@ -107,6 +107,8 @@ def words_():
     for now, text, want in (((2026, 12, 23, 22, 0), "wake me at seven", "12-24 07:00"), ((2026, 12, 23, 1, 0), "wake me at seven", "12-23 07:00"), ((2026, 12, 23, 6, 0), "remind me at five to call", "12-23 17:00"), ((2026, 12, 23, 16, 59), "remind me at five to call", "12-23 17:00"),
                             ((2026, 12, 23, 17, 0), "remind me at five to call", "12-24 17:00"), ((2026, 12, 23, 1, 0), "remind me tonight at two to look", "12-23 02:00"), ((2026, 2, 27, 22, 0), "remind me in two days at nine to look", "03-01 09:00"), ((2026, 4, 30, 12, 0), "remind me on the 31st to look", "05-31 09:00")):
         with Clock(*now) as c: r = when.row(find(text).value, c.at)["at"]; ok(f"{text}, said at {now[3]}:{now[4]:02}", dt.datetime.fromtimestamp(r).strftime("%m-%d %H:%M") == want, dt.datetime.fromtimestamp(r))
+    for now, want in (((2026, 12, 24, 0, 30), "the alarm rings at 7:00 AM tomorrow, on Friday"), ((2026, 12, 24, 9, 0), "the alarm rings at 7:00 AM tomorrow")):
+        with Clock(*now) as c: r = when.told(when.row(find("wake me tomorrow at 7").value, c.at), c.at); ok(f"tomorrow, said at {now[3]}:{now[4]:02}", r == want, r)
     for step in (dict(at="7"), dict(at="25:00"), dict(at="07:00", on="2020-01-01"), dict(at="07:00", on="soon"), dict(on="2027-01-01"), dict(at="07:00", days="sometimes"), dict(every=0.1), dict(every="x"), dict(at="07:00", on="2099-01-01"), dict(at=7), dict(at="07:00", days=[9])):
         try: when.row(step, time.time()); got = "taken"
         except (ValueError, TypeError) as e: got = str(e)
@@ -265,6 +267,14 @@ def habits_():
         t.add(3600, "to call mom"); asked.clear(); ok("by its own name it just goes", drop("mom") == "to call mom" and not asked, asked); t.add(3600, "to call mom"); ok("and as the reminder", drop("my reminder") == "to call mom" and not asked, asked)
         t.add(600, None); ok("one without a name, by its length", drop("the 10 minute timer") == "Timer" and not asked, asked); t.add(600, None); ok("but not by the name of another", drop("pasta") is None and len(asked) == 1, asked); t.put([])
         t.add(600, "steak"); asked.clear(); ok("cancel the tea timer does not end the steak without a word", drop("tea") is None and len(asked) == 1 and len(t.list) == 1, (asked, t.list)); t.add(300, "tea"); asked.clear(); ok("with both of them it is the tea", drop("tea") == "tea" and not asked and [x["what"] for x in t.list] == ["steak"], (asked, t.list)); t.put([])
+        both = lambda *more: [t.put([]), t.add(300, None), t.add(600, None), [t.add(*x) for x in more], asked.clear()]
+        for name in ("the 10 minute timer", "10-minute", "ten minutes"): both(); got = drop(name); ok(f"a five and a ten minute timer: {name} is the ten", got == "Timer" and not asked and len(t.list) == 1 and t.list[0]["at"] < time.time() + 301, (got, t.list))
+        both((600, "pasta")); ok("two of ten minutes: nobody can tell", drop("the 10 minute timer") is None and len(t.list) == 3); ok("the ten minute pasta timer", drop("10 minute pasta timer") == "pasta" and len(t.list) == 2 and not asked, (asked, t.list))
+        both(); ok("none of twenty minutes, and none of rice", drop("the 20 minute timer") is None and drop("the 10 minute rice timer") is None and len(t.list) == 2, t.list); t.close(); t = timers("other", []); ok("also after a new start", drop("10 minute timer") == "Timer" and len(t.list) == 1, t.list)
+        both(); was, h.timers = h.timers, t
+        try:
+            r = say("how long is left on the 10 minute timer"); ok("how long is left on the 10 minute timer", r and "in 10 minutes" in r and "in 5 minutes" not in r, r); say("cancel the ten minute timer"); ok("cancel the ten minute timer, said", len(t.list) == 1 and t.list[0]["at"] < time.time() + 301, t.list)
+        finally: h.timers = was; t.put([])
         t.add(600, "eggs"); ok("one egg is enough for the eggs", drop("egg") == "eggs" and not asked, asked); t.put([])
         t.set(dict(at="07:00", alarm=True)); asked.clear(); ok("an alarm at another time than he said", drop("6 am") is None and len(asked) == 1 and drop("7 am") == "Alarm" and len(asked) == 1, asked)
         import tongue; tongue.use("de"); t.set(dict(at="07:00", alarm=True)); ok("the same while he speaks German", drop("6 am") is None and len(asked) == 2 and drop("7 am") == "Alarm", asked)

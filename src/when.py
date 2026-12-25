@@ -19,7 +19,7 @@ import words
 DAYS = "monday tuesday wednesday thursday friday saturday sunday".split()
 MONTHS = "january february march april may june july august september october november december".split()
 SPANS = dict(daily=[0, 1, 2, 3, 4, 5, 6], weekdays=[0, 1, 2, 3, 4], weekends=[5, 6])
-KEYS = ("kind", "days", "clock", "on", "every", "rang")       # what a line may have besides its moment and what it is about
+KEYS = ("kind", "days", "clock", "on", "long", "every", "rang")       # what a line may have besides its moment and what it is about
 FAR = 5 * 366 * 86400
 
 # ---- reading ---------------------------------------------------------------
@@ -359,6 +359,8 @@ def told(t, now=None):
     """What is set, for "Okay, ...": when he hears the time he notices a wrong one."""
     what = "" if t["what"] in ("Alarm", "Reminder") else t["what"]
     at = at_times(t) if often(t) else "at " + clock(t["at"], True, now)
+    if at.endswith(" tomorrow") and dt.datetime.fromtimestamp(time.time() if now is None else now).hour < 5:
+        at += dt.datetime.fromtimestamp(t["at"]).strftime(", on %A")        # after midnight many say tomorrow and mean the morning that comes
     return (f"the alarm rings {at}" if t.get("kind") == "alarm" else f"I'll remind you {at}") + (f" {yours(what)}" if what.startswith("to ") else what and f": {yours(what)}")
 
 
@@ -368,6 +370,16 @@ def brief(step):
         return f"Cancelled {step['cancel']}"
     kind = "an alarm" if step.get("alarm") is True else "a reminder" if step.get("at") or step.get("every") or str(step.get("for")).startswith("to ") else "a timer"
     return f"Set {kind} " + (f"every {step['every']} minutes" if step.get("every") else f"for {step.get('at') or reflex.lasting(round(60 * float(step.get('minutes') or 0) + float(step.get('seconds') or 0)))}")
+
+
+def length(name):
+    """The seconds in "the 10 minute pasta timer", and the words besides them, or nothing."""
+    said = words.clean(name.replace("-", " "))
+    for i in range(len(said)):
+        m = re.match(reflex.SPANS + "(?= |$)", rest := " ".join(said[i:]))
+        if m and (seconds := reflex.seconds(m[1])):
+            return round(seconds), {*said[:i], *rest[m.end():].split()}
+    return None
 
 
 def called(t, name):

@@ -514,7 +514,7 @@ class Timers:
         seconds = float(seconds)
         if not 1 <= seconds <= 30 * 86400:
             raise Trouble("that is not a time I can set")
-        return self.again(dict(at=time.time() + seconds, what=str(what or kind or "Timer")[:120].encode("utf-8", "ignore").decode(), **({"kind": kind} if kind else {})))
+        return self.again(dict(at=time.time() + seconds, long=round(seconds), what=str(what or kind or "Timer")[:120].encode("utf-8", "ignore").decode(), **({"kind": kind} if kind else {})))
 
     def set(self, step):
         """At a time on the clock, once or again and again, see when.py. The same one twice is still one."""
@@ -558,6 +558,11 @@ class Timers:
                 self.put([x for x in self.list if not same(x)])
         return had
 
+    def set_for(self, name):
+        """Those that were set for so long: "the 10 minute timer", "the 10 minute pasta timer"."""
+        seconds, more = when.length(name) or (None, ())
+        return [t for t in self.list if seconds and t.get("long") == seconds and set(more) - ANY_TIMER <= set(words.clean(t["what"]))]
+
     def cancel(self, what, sure=lambda t: True):
         """sure: asks him first, for one that comes back, and for the only one left when he named another."""
         with self.lock:
@@ -565,6 +570,8 @@ class Timers:
             hit = [t for t in self.list if text == t["what"].casefold() and text not in ANY_TIMER] or [t for t in self.list if re.search(rf"(?<!\w){re.escape(text)}", t["what"].casefold())] or [t for t in self.list if when.called(t, " ".join(words.clean(text)))]
             named = set() if hit else set(words.clean(text)) - ANY_TIMER
             hit = hit or [t for t in self.list if text in t["what"].casefold()] or (self.list if len(self.list) == 1 and ("alarm" not in str(what).casefold() or self.list[0].get("kind") == "alarm") else [])
+            if len(hit) != 1 and len(long := self.set_for(text)) == 1:
+                hit, named = long, set()
             if len(hit) != 1:
                 raise Trouble("I could not tell which timer you mean" if self.list else "no timer is running")
         other = named and not named & set(words.clean(hit[0]["what"])) and not (hit[0]["what"] in ("Timer", "Reminder") and A_LENGTH.search(str(what)))
