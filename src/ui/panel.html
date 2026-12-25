@@ -307,7 +307,7 @@ function pick(what,x,on,use,...side){const mark=what+' '+x.id,doing=C.doing&&C.d
  const r=doing||said?el('div','r',said,take,said&&doing?el('br'):null,doing?C.doing.say:null):got?el('div','r no',got.wrong):null;
  return el('div','pick',el('i',what==='addons'?'':'dot'+(on?' on':'')),b,el('div','side',...side),r)}
 function mind(what){const same=what==='thinker'?[pick(what,{id:'same',name:'Same as planning',about:'The same source, with its stronger model where it has one',again:0},C.thinker==='same',()=>send({t:'choose',do:'use',what,id:'same'}))]:[];
- const rows=C.brains.map(x=>{const on=C[what]===x.id,k=what+' '+x.id,at=x.model?x.model[what]:'',said=()=>typed.get(k)??at,go=how=>send({t:'choose',do:how,what,id:x.id,model:said()});let m;
+ const rows=C.brains.map(x=>{const on=C[what]===x.id,k=what+' '+x.id,at=x.model?x.model[what]:'',said=()=>typed.get(k)??at,go=how=>send({t:'choose',do:how,what,id:x.id,model:said()});let m;if(typed.get(k)===at)typed.delete(k);
   if(x.types){m=keyed(el('input'),'model '+k);m.placeholder='Model name';m.value=said();m.setAttribute('list','l '+k);m.oninput=e=>{typed.set(k,e.target.value);other(e.target)};m.onfocus=()=>x.models.length||x.asked||(x.asked=1,send({t:'choose',do:'models',id:x.id}));m.onkeydown=e=>{if(e.key==='Enter'&&!C.doing)go('use')};
    const l=el('datalist');l.id='l '+k;for(const n of x.models){const o=el('option');o.value=n;l.append(o)}m=[m,l]}
   else if(x.models&&x.models.length>1){m=keyed(el('select'),'model '+k);for(const n of !said()||x.models.includes(said())?x.models:[said(),...x.models]){const o=el('option','',n);o.value=n;o.selected=n===said();m.append(o)}m.onchange=e=>{typed.set(k,e.target.value);draw()};m=[m]}
@@ -320,7 +320,7 @@ function mind(what){const same=what==='thinker'?[pick(what,{id:'same',name:'Same
 const card=()=>C.card?el('div','more','Free on the graphics card: '+C.card[0]+' of '+C.card[1]+' GB'):null;
 /* Speech servers, for the ears or for the voice: a row for each, and the box to type an address. one: it has one model, whatever that is called */
 function server(what,no){const k='address '+what,typing=(typed.get(k)||'').trim(),a=C.tried[what+' '+typing],rows=[];
- for(const x of C.speech[what]){const key=f=>f+' '+what+' '+x.id,val=(f,list,now)=>{const t=typed.get(key(f));return t!=null&&(!list.length||list.includes(t))?t:now||list[0]||''},go=how=>send({t:'choose',do:how,what,id:x.id,model:val('model',x.models,x.model),speaker:x.voices?val('speaker',x.voices,x.speaker):''});
+ for(const x of C.speech[what]){const key=f=>f+' '+what+' '+x.id,val=(f,list,now)=>{const t=typed.get(key(f));return t!=null&&(!list.length||list.includes(t))?t:now||list[0]||''},go=how=>send({t:'choose',do:how,what,id:x.id,model:val('model',x.models,x.model),speaker:x.voices?val('speaker',x.voices,x.speaker):''});for(const f of ['model','speaker'])if(typed.get(key(f))===x[f])typed.delete(key(f));
   const box=(f,list,now,hint)=>{const v=val(f,list,now);let e;if(list.length===1&&v===list[0])return el('span','ms',v);
    if(list.length){e=el('select');for(const n of list.includes(v)||!v?list:[v,...list]){const o=el('option','',n);o.value=n;o.selected=n===v;e.append(o)}e.onchange=()=>{typed.set(key(f),e.value);draw()}}
    else{e=el('input');e.placeholder=hint;e.value=v;e.oninput=()=>{typed.set(key(f),e.value);other(e)};e.onkeydown=e=>{if(e.key==='Enter'&&!C.doing&&!no)go('use')}}
