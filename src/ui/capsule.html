@@ -10,15 +10,18 @@
  --ease:cubic-bezier(.22,1,.36,1);color-scheme:dark;font-family:"Segoe UI Variable Text","Segoe UI Variable","Segoe UI",system-ui,sans-serif}
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
+/* he wants it to stand out more, see barsize.py: pure black, a clear edge, no grey words */
+:root[data-contrast=strong]{--dim:#e6eae0;--off:#b4baa9;--solid:#000;--hair:rgba(255,255,255,.8);--soft:rgba(255,255,255,.2);--softer:rgba(255,255,255,.12)}
+[data-contrast=strong] :is(#main,#end,#pick button,#rang button,.icon,#go):not(:disabled){box-shadow:inset 0 0 0 1px rgba(255,255,255,.75)}
 html,body{background:transparent;overflow:hidden;height:100%}
 body{color:var(--ink);font-size:15px;line-height:20px;user-select:none;-webkit-font-smoothing:antialiased}
 button,input,textarea{font:inherit;color:inherit;border:0;background:none;padding:0}
 button{cursor:default;transition:background .12s,color .12s,transform .12s}button:active{transform:scale(.97)}
 :focus-visible{outline:2px solid var(--lime);outline-offset:2px}input:focus-visible,textarea:focus-visible,#ask:focus-visible{outline:0}
 /* these reach the edge of what cuts them off, so their ring stands inside */
-#told:focus-visible,#talk:focus-visible{outline-offset:-4px;border-radius:16px}
+#told:focus-visible,#talk:focus-visible{outline-offset:-4px;border-radius:16px}#card:has(#talk:focus-visible){outline:2px solid var(--lime);outline-offset:2px}
 /* everything hangs from the bottom middle, so it grows upwards and the words stay where they are */
-#stage{position:absolute;left:0;right:0;bottom:0;padding:18px 28px var(--shell-pad,34px);display:flex;flex-direction:column;align-items:center;gap:8px}
+#stage{position:absolute;left:0;right:0;bottom:0;zoom:var(--zoom,1);padding:18px 28px calc(var(--shell-pad,34px)/var(--zoom,1));display:flex;flex-direction:column;align-items:center;gap:8px}
 #wrap{position:relative}
 #cap{width:var(--w,196px);background:var(--solid);border-radius:var(--round);box-shadow:var(--shade);overflow:hidden;transition:width .24s var(--ease);
  display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-rows:repeat(4,max-content);grid-template-areas:"tools tools tools" "told told told" "row row main" "more more more";align-items:center;align-content:end}      /* max-content: a row is as high as what is in it, also while the bar is not yet. end: on its way to another height the lower edge and what stands on it are in place at once */
@@ -123,10 +126,13 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
 #talk .them p{white-space:pre-wrap}#talk .them .li{margin-top:3px;padding-left:14px;text-indent:-14px}#talk .them>*+*{margin-top:9px}
 #talk pre{padding:10px 12px;border-radius:10px;background:var(--softer);font:13px/19px "Cascadia Mono",Consolas,monospace;white-space:pre-wrap}#talk code{font:13px "Cascadia Mono",Consolas,monospace;background:var(--softer);border-radius:5px;padding:1px 5px}
 #talk b{font-weight:650}#talk .note{color:var(--dim)}#talk .bad{color:var(--red)}
-#reply{display:flex;gap:6px;margin:0 12px 12px;padding:4px 4px 4px 14px;border-radius:21px;background:var(--softer)}#reply:focus-within{box-shadow:inset 0 0 0 1px rgba(255,255,255,.45)}
+#reply{display:flex;gap:6px;margin:0 12px 12px;padding:4px 4px 4px 14px;border-radius:21px;background:var(--softer)}#reply:focus-within{box-shadow:inset 0 0 0 1px rgba(255,255,255,.5)}
 #reply input{flex:1;min-width:0;height:34px}
 #go{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--lime);color:#11160a}#go:disabled{background:var(--soft);color:var(--off)}
 .unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* made bigger on a low screen: the long parts scroll sooner, so that the buttons stay on it */
+.tight #line.all{max-height:92px}.tight .ask #line.all{max-height:69px}.tight #sub{max-height:54px}.tight #told{max-height:calc(var(--room) - 250px)}.tight #box{max-height:96px}.tight #ask p,.tight #ask p.many{max-height:var(--item,46px)}.tight #rang p{max-height:69px}
+.tight #talk{max-height:calc(var(--room) - 236px)}
 /* a Windows contrast theme takes all colours and shadows away: edges and states come back in the colours of that theme */
 @media (forced-colors:active){#cap,#card,.chip{outline:1px solid CanvasText;outline-offset:-1px}.ask #cap{outline:3px solid Highlight}button:not(.icon,.chip,#dot),.icon:hover,.icon[aria-pressed=true]{border:1px solid ButtonText}button:disabled{border-color:GrayText}
  #rest{outline:1px solid CanvasText}
@@ -178,7 +184,7 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
 <div id="aloud" class="unseen" role="status"></div><div id="ask-aloud" class="unseen" role="alert"></div>
 <script>
 const $=i=>document.getElementById(i),B=document.body,K=new URLSearchParams(location.search),key=K.get('k'),test=K.has('test');
-const none=()=>{},host=Object.assign({typing:none,muted:none,on:none,front:none},window.shell||{}),now=()=>performance.now(),still=matchMedia('(prefers-reduced-motion:reduce)');
+const none=()=>{},host=Object.assign({grow:none,typing:none,muted:none,on:none,front:none},window.shell||{}),now=()=>performance.now(),still=matchMedia('(prefers-reduced-motion:reduce)');
 let ringer=null,ws,pc,mic,ctx,ear,mouth,till='done',near=null,feed,tries=0,opening=false,ready=false,keyName='',writeKey='',mood='warming',since=0,busy='',holding=false,typing=false,over=false,last=0,muted=false,flash='',way='',fix='',cure='',full=false,own=false,facts='',big=false,deaf=false,quiet=false;      // deaf: this PC has no microphone. quiet: silent.py. No microphone, no sound, and what is typed instead is said that way
 const send=m=>ws&&ws.readyState===1&&ws.send(JSON.stringify(m));
 const cut=(s,n)=>s.length>n?s.slice(0,n-1).trimEnd()+'\u2026':s,cap=s=>s.charAt(0).toUpperCase()+s.slice(1).replace(/\.$/,'');
@@ -204,7 +210,14 @@ const WAITING={'aloud':[],'ask-aloud':[]};
 for(const k of document.querySelectorAll('#pick kbd'))k.ariaHidden='true';      // the button says its keys itself (aria-keyshortcuts)
 function tellReader(t,ask){if(ask!=='card'&&t===passed.text&&now()-passed.at<1500)return;passed={text:t,at:now()};const where=ask?'ask-aloud':'aloud',all=WAITING[where];if(all.push(t)>1)return;
  const next=()=>{if(!all.length)return;const p=document.createElement('p');p.textContent=all[0];$(where).replaceChildren(p);setTimeout(()=>{all.shift();next()},A.mode?400:0)};next()}
-function beside(m){const other=m.answer!==A.answer||m.pace!==A.pace;A=m;for(const b of['ask','rang'])$(b).setAttribute('role',m.mode?'dialog':'alertdialog');hear();if(other){mark();rested()}}      // a dialog reads itself out only when the keyboard is in it
+/* How big he wants all of it, and how clear; see barsize.py. On a small screen it gets as big as still leaves room for a question with its two answers. Everything below counts in
+   its own points, and only what is compared with the screen or with a box as it is drawn goes by zoom. */
+let zoom=1;const LOW=330,NARROW=500;
+function sized(){const z=Math.max(1,Math.min((A.size||100)/100,(screen.availHeight-16)/LOW,(screen.availWidth-16)/NARROW)),clear=A.contrast==='strong'?'strong':'',root=document.documentElement;
+ if((root.dataset.contrast||'')!==clear)clear?root.dataset.contrast=clear:delete root.dataset.contrast;
+ const room=Math.min(screen.availHeight,innerHeight||9999)/z+'px';if(B.style.getPropertyValue('--room')!==room)B.style.setProperty('--room',room);const tight=z>1&&(screen.availHeight-16)/z<620;if(root.classList.contains('tight')!==tight)root.classList.toggle('tight',tight);
+ if(z===zoom)return;zoom=z;B.style.setProperty('--zoom',z);if(rise)rise.cancel();rise=null;tall=0;host.grow(z);width=0;paint()}
+function beside(m){const other=m.answer!==A.answer||m.pace!==A.pace;A=m;for(const b of['ask','rang'])$(b).setAttribute('role',m.mode?'dialog':'alertdialog');hear();if(other){mark();rested()}sized()}      // a dialog reads itself out only when the keyboard is in it
 function hear(){if(mic)mic.getAudioTracks()[0].enabled=!muted&&!A.shut;if(pc&&pc.sound)pc.sound.muted=!!way||A.mode==='text'}
 /* How the last thing ended. A check is only for "done"; a word this list does not know is not sure. An answer and a question say it themselves, and "ran" are steps of another program: they ran, nobody looked what came of it.
    In a call the five come back soon, because they show that he is heard; without one it stands as long as its words do. */
@@ -235,7 +248,7 @@ function paint(){
  const spoken=kind==='you'||kind==='it',tools=over&&!holding,rings=!!ringer&&!holding,inline=tools&&!rings&&!typing&&!spoken&&!busy&&!text[1]&&!trailed(tools).length&&wide(line,15)<130&&!stacked;stacked=!!over&&(stacked||tools&&!inline);
  /* at rest and without a call it has no business over a film or a game: gone until the key, or until there is something to tell */
  const away=full&&!awaits&&!yours&&!ringer&&!live()&&!own&&!busy&&!holding&&!typing&&!cur&&!inked&&!hears.text&&mood!=='calling'&&(kind==='quiet'||kind==='tip'||mood==='broken');$('wrap').hidden=$('chips').hidden=away;
- if(inked&&!holding){wipe.classList.toggle('left',screenX+innerWidth/2+310>screen.availLeft+screen.availWidth);wipe.isConnected||(window.shell?$('wrap').append(wipe):$('chips').prepend(wipe))}else wipe.remove();
+ if(inked&&!holding){wipe.classList.toggle('left',screenX+innerWidth/2+310*zoom>screen.availLeft+screen.availWidth);wipe.isConnected||(window.shell?$('wrap').append(wipe):$('chips').prepend(wipe))}else wipe.remove();
  undoes();
  if(!queue.children.length)queue.remove();else if(!queue.isConnected)$('chips').append(queue);
  if(!hears.text)ears.remove();else if(!ears.isConnected)$('chips').prepend(ears);
@@ -258,7 +271,10 @@ function paint(){
  else{const newest=spoken&&live()&&!busy,some=!newest?all.slice(0,most):most>1?all.slice(-most):[tail(line,w-beside)];if(!newest&&all.length>most){const e=some[most-1];some[most-1]=(wide(e+'\u2026',15)>w-beside?e.replace(/\s*\S+$/,''):e).replace(/[\s.,;:]+$/,'')+'\u2026'};
   if(box.firstChild&&!box.querySelector('div'))box.replaceChildren();while(box.childNodes.length>some.length)box.lastChild.remove();
   some.forEach((s,i)=>{const d=box.childNodes[i]||box.appendChild(document.createElement('div'));if(d.textContent!==s)d.textContent=s})}
- if(holding)byWhom();more();grow();fit()}
+ if(holding)byWhom();roomy();more();grow();fit()}
+/* Made bigger on a low screen: what he says yes to gets all the room that the rest of the bar leaves */
+function roomy(){if(!holding||!document.documentElement.classList.contains('tight'))return;const p=$('item'),was=p.style.getPropertyValue('--item');p.style.setProperty('--item','46px');
+ const rest=getComputedStyle($('cap')).gridTemplateRows.split(' ').reduce((a,v)=>a+parseFloat(v),0)-p.offsetHeight+($('chips').offsetHeight?$('chips').offsetHeight+8:0),now_=Math.max(46,Math.min(p.className.includes('many')?9999:186,Math.floor((screen.availHeight-20)/zoom-rest)))+'px';p.style.setProperty('--item',now_);if(was!==now_)grow()}
 /* How far a list, a routine or a lesson is. Only a count with a known end, which the program sends as n and of, never read from words; everything else has the seconds.
    n is the one it is at, so what the line shows is the n - 1 before it. A routine goes on through the requests it is made of; a list is over with the next step, a lesson with its words. */
 let count=null;
@@ -336,12 +352,12 @@ let tall=0,rise=null;
 function rows(c){const go=c.getAnimations().find(a=>a.transitionProperty==='width'),at=go&&go.currentTime;if(go)go.currentTime=go.effect.getComputedTiming().endTime-.01;
  const h=getComputedStyle(c).gridTemplateRows.split(' ').reduce((a,v)=>a+parseFloat(v),0)||0;if(go)go.currentTime=at;return h}
 function grow(){const c=$('cap'),to=rows(c),was=tall;if(Math.abs(to-was)<=1)return;
- const r=c.getBoundingClientRect(),from=rise?r.height:was,over_=r.top-$('stage').getBoundingClientRect().top-18;if(rise)rise.cancel();rise=null;c.dataset.tall=tall=to;
- if(!from||!to||still.matches||window.shell&&screenY+innerHeight-64-over_-Math.max(from,to)<screen.availTop+9)return;
+ const r=c.getBoundingClientRect(),from=rise?r.height/zoom:was,over_=r.top-$('stage').getBoundingClientRect().top-18;if(rise)rise.cancel();rise=null;tall=to;c.dataset.tall=to*zoom;
+ if(!from||!to||still.matches||window.shell&&screenY+innerHeight-64-over_-Math.max(from,to)*zoom<screen.availTop+9)return;
  rise=c.animate([{height:from+'px'},{height:to+'px'}],{duration:240,easing:'cubic-bezier(.22,1,.36,1)'});rise.onfinish=()=>{rise=null;fit()}}
 let rowed=0;new ResizeObserver(([e])=>{const h=e.contentRect.height;if(h!==rowed){rowed=h;grow()}}).observe($('row'));      // another width alone, on the way there, changes nothing here
 let told='';
-function fit(){if(window.shell)return;const h=Math.ceil($('stage').getBoundingClientRect().height+(rise?tall-$('cap').getBoundingClientRect().height:0));if(h===told||rise&&h<told)return;told=h;send({t:'size',w:Math.round((516+Math.max(0,outerWidth-innerWidth))*devicePixelRatio),h:Math.round((h+Math.max(0,outerHeight-innerHeight))*devicePixelRatio)})}
+function fit(){if(window.shell)return;const h=Math.ceil($('stage').getBoundingClientRect().height+(rise?tall*zoom-$('cap').getBoundingClientRect().height:0));if(h===told||rise&&h<told)return;told=h;send({t:'size',w:Math.round((516*zoom+Math.max(0,outerWidth-innerWidth))*devicePixelRatio),h:Math.round((h+Math.max(0,outerHeight-innerHeight))*devicePixelRatio)})}
 new ResizeObserver(fit).observe($('stage'));
 /* what was said or done stays for a moment, then only the mark is left */
 setInterval(()=>{const age=now()-last;if(yours&&text[0]===yours);else if(live()&&!busy&&!holding&&!over&&way!=='hold'&&way!=='dictate'&&text[0]&&kind!=='tip'&&age>(kind==='you'?2600:Math.max(undo.isConnected?6000:3200,1200+text[0].length*55)))rest();
@@ -453,7 +469,7 @@ function worker(m){const id='work/'+m.id,was=crew.get(id),over_=['done','stopped
   else{const good=m.state==='done';news(a,good?'replied':'failed',good?'done':'failed');note(a,good?'them':'bad',m.result||(good?'Done.':'It failed.'))}}
  crews(fresh)}
 const dot=s=>{const i=document.createElement('i');i.className='state '+s;return i};
-function crews(fresh){const t=now(),room=Math.min(screen.availHeight,innerHeight||9999)+'px';if(B.style.getPropertyValue('--room')!==room)B.style.setProperty('--room',room);
+function crews(fresh){const t=now();sized();
  for(const[k,a]of crew)if(cur!==k&&a.state!=='waiting'&&t>a.until&&t-a.at>(a.unread?30*MINUTE:a.log.length?10*MINUTE:0))crew.delete(k);
  const all=[...crew.values()].reverse(),shown=cur?[]:all.filter(a=>a.until>t||over).slice(0,3);
  for(const[k,b]of boxes)if(!shown.some(a=>a.key===k)){b.remove();boxes.delete(k)}
@@ -463,20 +479,20 @@ function crews(fresh){const t=now(),room=Math.min(screen.availHeight,innerHeight
  const rest=cur?[]:all.filter(a=>(a.unread||a.state==='waiting'||a.state==='needs')&&a.until<=t),n=rest.filter(a=>a.unread).length,d=$('dot'),i=d.firstChild;
  const top=rest.find(a=>a.state==='needs')||rest.find(a=>a.unread)||rest[0];if(d.hidden===!!top)d.hidden=!top;
  if(top&&d.sig!==(d.sig=[top.key,top.state,top.name,top.step,n].join('/'))){d.className=top.state==='needs'?'needs':!n?'waiting':top.state==='failed'?'failed':'';i.className=n>1?'n':'';i.textContent=n>1?Math.min(n,9):'';d.title=d.ariaLabel=n>1?n+' agents have something for you':top.name+' '+top.step;d.onclick=()=>card(top.key)}
- if(cur&&fresh)fill()}
+ roomy();if(cur&&fresh)fill()}
 function card(id){const a=crew.get(id);if(!a)return;keep();cur=id;a.unread=false;if(a.state!=='waiting')a.until=0;$('card').hidden=false;crews();fill(true);send({t:'agent',do:'card',app:a.app,id:a.work?'':a.id});
  grab(a.work||a.alone?$('talk'):$('back'))}
 function keep(){const a=crew.get(cur);if(a)a.draft=$('back').value}
 function close(){if(!cur)return;keep();cur=null;drawn=tabbed='';$('card').hidden=true;send({t:'agent',do:'card'});typing?$('box').focus():back();crews()}
 function fill(anew){const a=crew.get(cur),all=[...crew.values()],tabs=$('tabs'),now_=all.map(x=>x.key+x.name+x.state+x.unread).join()+cur;if(!a)return close();
  if(now_!==tabbed){tabbed=now_;
-  if(all.length<2){const h=document.createElement('h2');h.textContent=a.name;tabs.replaceChildren(h);tabs.removeAttribute('role')}
-  else{tabs.setAttribute('role','tablist');tabs.replaceChildren(...all.map(x=>{const b=document.createElement('button'),s=document.createElement('span');b.setAttribute('role','tab');b.setAttribute('aria-selected',x===a);
+  if(all.length<2){const h=document.createElement('h2');h.textContent=a.name;tabs.replaceChildren(h);tabs.removeAttribute('role');tabs.ariaLabel=null}
+  else{tabs.setAttribute('role','tablist');tabs.ariaLabel='Your agents';tabs.replaceChildren(...all.map(x=>{const b=document.createElement('button'),s=document.createElement('span');b.setAttribute('role','tab');b.setAttribute('aria-selected',x===a);
     s.textContent=x.name;b.title=x.name+' in '+x.app;if(x.unread||x.state==='waiting'||x.state==='needs')b.append(dot(x.state));b.append(s);b.onclick=()=>card(x.key);return b}));
    tabs.querySelector('[aria-selected=true]').scrollIntoView({block:'nearest',inline:'nearest'})}sides()}
  const o=$('open');o.textContent=a.alone?'':!a.work?'Open '+a.app:a.state==='waiting'?'Stop it':a.files?'Open the result':'';o.hidden=!o.textContent;
  $('when').textContent=a.app+' \u00b7 '+(a.state==='waiting'?(a.step||'working'):a.state==='needs'?'needs you':(a.step?a.step+' ':'')+a.clock.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false}));
- $('reply').hidden=!!(a.work||a.alone);if(anew){$('back').value=a.draft;$('back').placeholder=$('back').ariaLabel='Answer '+cut(a.name,30);$('go').disabled=!a.draft.trim()}
+ $('reply').hidden=!!(a.work||a.alone);if(anew){$('talk').ariaLabel='What '+cut(a.name,60)+' wrote';$('back').value=a.draft;$('back').placeholder=$('back').ariaLabel='Answer '+cut(a.name,30);$('go').disabled=!a.draft.trim()}
  const sig=a.key+'/'+a.log.length+(a.log.length?a.log[a.log.length-1].text.length:'');if(sig===drawn)return;drawn=sig;const box=$('talk');box.hidden=!a.log.length;
  box.replaceChildren(...a.log.map(x=>{const d=document.createElement('div');d.className=x.who;d.append(x.who==='them'?rich(x.text):x.text);return d}));
  const mine=[...box.querySelectorAll('.me')].pop(),end=a.log[a.log.length-1];box.scrollTop=end&&end.who==='them'&&mine?mine.offsetTop-box.offsetTop-10:box.scrollHeight}
@@ -700,7 +716,7 @@ function shape(you,her,t){const calm=still.matches,his=you>(calm?.03:.02),its=he
  const f=(its?mouth:ear).bands(),b=[14,7,3,9,18].map(k=>Math.pow(f[k]/255,1.6)*1.05),top=Math.max(...b);return i=>of[i]*(.7*top+.3*b[i])}
 const bars=[...document.querySelectorAll('#mark i')],h=[0,0,0,0,0];
 (function beat(){setTimeout(beat,pc||ear||busy||h.some(v=>v>.03)?33:100);const you=ear&&!muted&&way!=='hold'?ear.level():0,her=mouth?mouth.level():0,t=now()/1000,f=shape(you,her,t);
- if(grain!==devicePixelRatio){grain=devicePixelRatio;$('mark').style.setProperty('--bar',px(3)+'px');$('mark').style.setProperty('--gap',Math.floor(2.5*grain)/grain+'px')}
+ if(grain!==devicePixelRatio*zoom){grain=devicePixelRatio*zoom;$('mark').style.setProperty('--bar',px(3)+'px');$('mark').style.setProperty('--gap',Math.floor(2.5*grain)/grain+'px')}
  talks(you);
  bars.forEach((b,i)=>{let v=f?f(i):0;if(busy&&!holding&&!f&&flash!=='stopped')v=still.matches?.3:.26+.2*Math.sin(t*4-i*.45);const n=still.matches?v:h[i]+(v-h[i])*(v>h[i]?.6:.22);if(Math.abs(n-h[i])>.004||n<.01&&h[i]>0){h[i]=n<.01?0:n;const s=px(3+19*Math.min(1,h[i]))+'px';if(high[i]!==s)b.style.height=high[i]=s}})})();
 say('Waking up','','quiet');if(K.has('preview')){window.preview=on;window.poke=(o)=>{eval(o)}}else connect();

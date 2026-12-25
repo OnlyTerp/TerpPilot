@@ -17,8 +17,9 @@ import dictate
 import native
 
 READERS = {"nvda.exe": "NVDA", "narrator.exe": "Narrator", "jfw.exe": "JAWS"}
-CHOICES = dict(reader=("auto", "text", "voice", "off"), answer=("usual", "key", "rest"), pace=(1, 2, 3, 4, 6))       # pace: seconds an answer is lit, or the mouse has to rest on it
-wants = dict(reader="auto", answer="usual", pace=2, press="F9")
+CHOICES = dict(reader=("auto", "text", "voice", "off"), answer=("usual", "key", "rest"), pace=(1, 2, 3, 4, 6),       # pace: seconds an answer is lit, or the mouse has to rest on it
+               size=(100, 125, 150, 200), contrast=("usual", "strong"))        # how big TerpPilot itself is, in percent, and how clearly it stands out; see barsize.py
+wants = dict(reader="auto", answer="usual", pace=2, press="F9", size=100, contrast="usual")
 LAB = bool(os.environ.get("TERPPILOT_LAB") or os.environ.get("TERPPILOT_LAB"))       # a test takes no key away from whoever uses this PC
 HOTKEY, QUIET, PATIENCE = 8, .4, 600        # the number of the one key; the pauses in speech; seconds a question stays open for somebody who needs longer
 
@@ -54,9 +55,14 @@ def slow():
     return bool(mode()) or wants["answer"] != "usual"
 
 
+def large():
+    """How much bigger than usual its own words are: 1 to 2."""
+    return wants["size"] / 100
+
+
 def told():
     """For the windows. shut: the microphone rests, because it would hear the reader."""
-    return dict(t="access", name=beside.name, mode=mode(), talks=beside.talks, shut=beside.talks and beside.near, **{k: wants[k] for k in ("answer", "pace", "press")})
+    return dict(t="access", name=beside.name, mode=mode(), talks=beside.talks, shut=beside.talks and beside.near, **{k: wants[k] for k in ("answer", "pace", "press", "size", "contrast")})
 
 
 def doubt(asked, began, others=False):

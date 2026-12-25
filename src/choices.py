@@ -90,6 +90,7 @@ PARTS["react"] = "The right moment", "Presses something the moment it appears, o
 
 
 PARTS["digits"] = ("Numbers on buttons", "Say show numbers, then click 14. Grid does it where there are no buttons")
+PARTS["barsize"] = "Its own size", "Say make your text bigger, normal size again, or stronger contrast on the bar"
 
 
 def part(name):

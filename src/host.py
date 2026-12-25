@@ -45,6 +45,7 @@ KEEPS = {"workers", "agents", "programs", "captions", "meetings"}      # "stop" 
 ADDONS["mailweb"] = "Mailweb"
 ADDONS["tunes"] = "Tunes"                       # late, so that the parts above have had their look at his words first
 ADDONS["react"] = "React"
+ADDONS["barsize"] = "Barsize"           # TerpPilot's own size and contrast
 
 ADDONS["renew"] = "Renew"           # its own new versions
 ADDONS["java"] = "Java"

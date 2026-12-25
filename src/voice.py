@@ -64,6 +64,7 @@ About yourself. When they ask whether you can do something, answer from this lis
 RUNS_ON = "- What you run on, if they ask: your voice is OpenAI's live voice, on their own ChatGPT sign-in. The work on the screen is planned by %(brain)s. The hard thinking is done by %(thinker)s. Short commands are heard and done right on this PC."
 CAN = {
     "digits": "When they say show numbers, you put a small number on everything that can be pressed, and click 14, or just 14, presses that one. Right click 14, double click 14, hover over 14 and drag 5 to 12 work too, and keep the numbers on. Grid does it for windows without buttons. Hand all of that over.",
+    "barsize": "You can be bigger yourself: your bar, your panel and what you write on the screen, up to twice the size, and with stronger contrast. Hand that over.",
     "draw": "You draw anywhere on the screen: circle or point at things, and explain a topic with diagrams, charts and formulas while you talk.",
     "strokes": "You drag, move sliders, pan, and draw inside apps such as Excalidraw, with a pointer of your own.",
     "agents": "You message their agents in Claude, Codex and Antigravity directly, as another agent would, read and compare what they answer, pass it on, brief one on another's work, have finished work checked and its tests run, and say who is working or waiting for them.",

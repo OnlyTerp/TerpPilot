@@ -14,6 +14,7 @@ from ctypes import wintypes as w
 
 import gaming
 import handover
+import access
 import native
 import overlay
 import page
@@ -679,7 +680,7 @@ class Digits:
     # ---- on the glass -----------------------------------------------------
     def paint(self, s, sight=None, wait=False):
         """One small number for each control, or the lines of the grid, on the monitors they are on."""
-        big, screens = SIZES[self.big], self.host.screens()
+        big, screens = SIZES[self.big] * access.large(), self.host.screens()
         marks, lines, size = {}, [], 12 * big
         at = lambda x, y: next((z for z in screens if z["x"] <= x < z["x"] + z["w"] and z["y"] <= y < z["y"] + z["h"]), None)
         if s.grid:
