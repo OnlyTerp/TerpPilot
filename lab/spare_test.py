@@ -143,7 +143,7 @@ def small_():
 
 
 def start():
-    UP.clear(); HOW.clear(); parts.NOW = setup(); soak.seen.clear(); ASKED.clear(); HOW["claude"] = dict(wrong=LIMIT); s = app.Session(soak.push, set(), soak.OUT / "data/calls"); check("the plan is used up before it starts: it starts with the spare", soak.ask(s)[1] == "From local.")
+    soak.how(); UP.clear(); HOW.clear(); parts.NOW = setup(); soak.seen.clear(); ASKED.clear(); HOW["claude"] = dict(wrong=LIMIT); s = app.Session(soak.push, set(), soak.OUT / "data/calls"); check("the plan is used up before it starts: it starts with the spare", soak.ask(s)[1] == "From local.")
     check("and says so", until(lambda: len(told()) == 1, 6), told()); s.close(); parts.NOW = setup(said=None)
     try: app.Session(soak.push, set(), soak.OUT / "data/calls"); said = ""
     except RuntimeError as e: said = str(e)
