@@ -115,6 +115,25 @@ def forgotten():
     check("no log line and no message for the bar that is not the one while he speaks", [m for m in s.pushed if m["t"] not in ("mode", "clip") and "Once more" in str(m)], [])
 
 
+def mended():
+    """What a reviewer found."""
+    def two(*more):
+        s, p, a = call(); [dictation(s, t) for t in ("One is old.", "Two is new.", *more)]; p.text = ""; return s, p, a
+    s, p, a = two(); say(a, BACK, p); s2, p2, _ = call(a); p2.at, s2.desktop.front = dict(window_id=2), 2; r = say(a, "the one before that", p2)
+    check("he is in another window by now: nothing is taken out of the first", (p.text, p2.text, "still there" in r), ("Two is new.", "One is old.", True))
+    s, p, a = two(); say(a, BACK, p); s.desktop.front = 2
+    try: s.terppilot.past.done[-1].back(); check("undo that from another window", False)
+    except undo.Left: check("undo that from another window leaves it", p.text, "Two is new.")
+    s, p, a = two(); say(a, BACK, p); s.terppilot.risk = lambda step, w: "terminal"; check("the next one cannot be typed: the other one stays", (say(a, "the one before that", p)[:20], p.text), ("! Not into a termina", "Two is new."))
+    s, p, a = two(); say(a, BACK, p); was, dictated.styles.outward = dictated.styles.outward, lambda *x: "a formula"; check("and so it does after a no", (say(a, "the one before that", p), p.text), ("! it was not typed", "Two is new.")); dictated.styles.outward = was
+    s, p, a = two(); say(a, BACK, p)
+    def slow(text): raise dictate.NoBox(dictate.SLOW)
+    a.box.show = slow; check("a page that does not keep up: he hears that", "did not keep up" in say(a, "the one before that", p))
+    s, p, a = two("Three is newest."); say(a, "type dictation 3", p); a.list[-1].at -= dictated.AGE + 1; check("its hour is over meanwhile: the one before it is not the newest", (say(a, "the one before that", p), p.text), ("! that was the oldest one I have", "One is old."))
+    s, p, a = two(); say(a, "type dictation 2", p); p.text = ""; say(a, "type that again", p); check("type that again: the one he has just had back", p.text, "One is old.")
+    me = Fake(past=undo.Past(), host=None); undo.after(me, dict(do="dictated", act="list"), p, (0, None)); check("a list is nothing to undo", me.past.done, [])
+
+
 def spoken():
     s, p, a = call(); dictation(s, "The lamp."); dictation(s, "The table."); q = lambda t: (lambda step: step and (step["act"], step.get("n")))(a.quick(reflex.plain(reflex.smooth(reflex.gist(t))), p))
     for t in (BACK, "Can you bring back my last dictation?", "type what I dictated again", "paste the last thing I dictated here please", "bring my dictation back", "put what I just dictated in here", "write that again here", "Type that again", "get back everything I dictated"): check("his words: " + t, q(t), ("put", 1))
@@ -127,5 +146,5 @@ def spoken():
 
 
 if __name__ == "__main__":
-    for part in (brought, places, never, forgotten, spoken): part()
+    for part in (brought, places, never, forgotten, mended, spoken): part()
     print(f"{n - len(bad)} of {n}" + ("" if not bad else "   FAILED")); sys.stdout.flush(); os._exit(bool(bad))
