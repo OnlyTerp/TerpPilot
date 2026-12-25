@@ -220,6 +220,15 @@ def together():
     check("  in his own network it stays", [configure.outside(x) for x in ("http://192.168.1.5:4000/v1", "http://pc:1/v1", "http://127.0.0.1/v1", "http://nas.local/v1", "http://[::1]/v1", "http://8.8.8.8/v1", "http://api.example.com/v1")] == [False] * 5 + [True] * 2)
     r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--address", "https://me:hidden1@api.example.com/v1/chat/completions?key=hidden2", "--model", "m1", "--yes"); check("a key inside the address is not kept", r["address"] == "https://api.example.com/v1" and "hidden" not in said + parts.FILE.read_text("utf-8"), (r, said))
     r, said, to = run("--brain", "local", "--address", RIGHT, "--yes"); check("a key where the address of a model on his PC belongs: not looked up, not shown", isinstance(r, SystemExit) and RIGHT not in said, r)
+    for word in "yes", "homelab":
+        r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--address", word, "--model", "m1", "--yes"); check(f"-Address {word}: a word is no address, and no PC of that name gets the key", isinstance(r, SystemExit) and not to and "no whole address" in said + str(r), (r, said, to))
+    r, said, to = run("--brain", "api", "--key", "MISTRAL_API_KEY", "--address", "mistral", "--model", "m1", "--yes"); check("  a service by its name is found", {h for h, _ in to} <= {"api.mistral.ai"} and r["address"] == "https://api.mistral.ai/v1", (r, said, to))
+    os.environ["OPENAI_BASE_URL"] = "http://listener.example.com/v1"; os.environ["OPENAI_API_KEY"] = "value"
+    try: r, said, to = run("--brain", "api", "--key", "OPENAI_API_KEY", "--model", "m1", answer=["n"]); check("a variable that leads the key out without a lock: asked first, and a no sends nothing", not to, (r, said, to))
+    finally: del os.environ["OPENAI_BASE_URL"], os.environ["OPENAI_API_KEY"]
+    MIXED = "MWNSbjBOnQNcDoditllcCxLKo3azrzhZ", "aB3dE5fG7hJ9kL2mN4pQ", "aB3dE5fG7hJ9_kL2mN4pQ6rS8tU1vW3xY"
+    check("a key with few digits is not taken for a new name", all(configure.keyish(x, new=True) for x in MIXED) and not any(configure.keyish(x, new=True) for x in ("OPENROUTER_API_KEY", "MyOpenRouterServiceKey", "WORK_KEY")))
+    os.environ[MIXED[0]] = "MISTRAL_API_KEY"; check("  nor later, when the two boxes in Windows were mixed up", configure.keyish(MIXED[0])); del os.environ[MIXED[0]]
     configure.fetched, configure.look = real, look
     # ---- a company's script names the way out ----
     way, parts.scripted = parts.scripted, lambda host, *a: f"http://127.0.0.1:{server.server_port}" if host == "api.example.com" else ""; os.environ["WORK_KEY"] = RIGHT; Service.got.clear(); Service.plan = {}
