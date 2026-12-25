@@ -6,7 +6,6 @@ No answer in time, no key or no internet: the model on this PC has heard the sam
 """
 import asyncio
 import base64
-import os
 import re
 import threading
 import time
@@ -14,6 +13,7 @@ from urllib.parse import urlencode
 
 import numpy as np
 
+import parts
 import privacy
 import words
 
@@ -52,7 +52,7 @@ def hints(seen):
 
 class Scribe:
     def __init__(self, key=None, where=WHERE, language="en"):
-        self.key, self.where, self.language = key or os.environ.get(KEY, ""), where, language
+        self.key, self.where, self.language = key or parts.key(KEY), where, language
         if not self.key:
             raise RuntimeError(f"there is no ElevenLabs key in {KEY}")
         self.failed, self.took, self.phrase, self.rest_until, self.missed = None, 0.0, None, 0.0, 0

@@ -101,6 +101,11 @@ def servers(said, path):
 SHAPE = re.compile(r"(?:sk|pk|rk|gsk|csk|hf|xai|pplx|nvapi|r8|fw|tgp|gh[pousr]|github_pat|glpat)[-_](?=[\w-]*\d)[\w-]{12,}|AIza[\w-]{20,}|AQ\.[\w-]{12,}|A(?:KIA|SIA)[A-Z\d]{16}|eyJ[\w.-]{16,}")       # how the keys of the known services begin
 
 
+def bare(value):
+    """A key as it was meant: many are copied with quotes or the end of the line."""
+    return str(value).strip(" \t\r\n\"'\u201c\u201d")
+
+
 def looked_up(name=""):
     """What Windows itself has in this variable, for him or for the whole PC. Without a name: what his own variables are called."""
     import winreg
@@ -108,7 +113,7 @@ def looked_up(name=""):
     for root, at in ((winreg.HKEY_CURRENT_USER, "Environment"), (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")):
         try:
             with winreg.OpenKey(root, at) as k:
-                if name and (found := str(winreg.QueryValueEx(k, name)[0]).strip()):
+                if name and (found := bare(winreg.QueryValueEx(k, name)[0])):
                     return found
                 while not name:
                     out.append(winreg.EnumValue(k, len(out))[0])
@@ -124,10 +129,15 @@ def key(name, fresh=False):
     fresh: Windows comes first, because he has just put another one there. It is only for the service: it is never shown, written down or logged."""
     had = os.environ.get(name, "")
     value = (fresh or not had.strip()) and looked_up(name) or had
-    value = value.strip(" \t\r\n\"'\u201c\u201d")         # copied with quotes or the end of the line
+    value = bare(value)
     if value and value != had:
         os.environ[name] = value
     return value
+
+
+def has(name):
+    """Is there a key in this variable, here or in Windows by now? Only looked at. key() takes it over into this program, and what it starts from then on has it too: Claude Code would go on at that key's cost."""
+    return bool(bare(os.environ.get(name, "")) or looked_up(name))
 
 
 def variables():

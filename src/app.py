@@ -3736,7 +3736,8 @@ class Server:
                     return
                 if code is not None:
                     self.signing[who] = 0
-                    return self.sign_said(who, "It was not finished. Click to try again" if code and (now or accounts.state(who)) != "in" or code and not began or now in ("out", "key", "missing") else "")
+                    self.sign_said(who, "It was not finished. Click to try again" if code and (now or accounts.state(who)) != "in" or code and not began or now in ("out", "key", "missing") else "")
+                    return self.choices.found and self.choices.look()          # the program itself may be there now
                 for _ in range(15):
                     if self.closed.wait(.2) or over() is not None:
                         break

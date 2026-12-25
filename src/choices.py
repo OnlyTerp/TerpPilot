@@ -19,7 +19,6 @@ import time
 import tomllib
 import urllib.request
 import wave
-import winreg
 from urllib.parse import urlsplit
 
 import numpy as np
@@ -142,15 +141,18 @@ def model_for(use):
     return "base.en" if use in ("auto", "off") else ears.MODELS.get(use, "")
 
 
-def variable(name):
-    """A variable as it stands in Windows now. This program still has the one from when it was started."""
-    for root, at in ((winreg.HKEY_CURRENT_USER, "Environment"), (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")):
-        try:
-            with winreg.OpenKey(root, at) as k:
-                return str(winreg.QueryValueEx(k, name)[0]).strip(" \t\r\n\"'")          # copied with quotes or the end of the line
-        except OSError:
-            pass
-    return ""
+def tied(p):
+    """A helper that ends with this program, however that ends: a check or a download is for nobody then."""
+    try:
+        import workers
+        TIE[:] = TIE or [workers.bundle()]
+        workers.win32job.AssignProcessToJobObject(TIE[0], int(p._handle))
+    except Exception:                           # then it goes on until it is done by itself
+        pass
+    return p
+
+
+TIE = []
 
 
 def end(p):
@@ -172,6 +174,8 @@ def remedy(c):
         if name == f"Signed in to {accounts.NAMES[who]}":
             return dict(who=who, text="Sign in", say="Once, in its own window and in your browser")
         if name == accounts.PROGRAMS[who] and not c["seen"]:
+            if accounts.getter(who):            # the same as on the bar: in a window that asks before it installs
+                return dict(who=who, text="Get it", say=f"Your {accounts.NAMES[who]} plan is reached through it. A window opens and asks before it installs")
             return dict(open=who, text="Get it", say=f"Your {accounts.NAMES[who]} plan is reached through it. The maker's page shows how to install it")
     if "environment variables" in fix:
         return dict(open="keys", text="Open variables")
@@ -204,7 +208,7 @@ class Stay(urllib.request.HTTPRedirectHandler):
 def get(url, send=None, wait=2, key=""):
     ask = urllib.request.Request(url, json.dumps(send).encode() if send is not None else None, {"Content-Type": "application/json"})
     if key:
-        ask.add_unredirected_header("Authorization", "Bearer " + os.environ[key])          # a redirect to somewhere else does not take the key along
+        ask.add_unredirected_header("Authorization", "Bearer " + parts.key(key))          # a redirect to somewhere else does not take the key along
     way = [urllib.request.ProxyHandler({})] if not key or parts.at_home(dict(address=url)) else []       # what is on this PC or one nearby never goes through a proxy
     way += [Stay()] if parts.at_home(dict(address=url)) else []
     with urllib.request.build_opener(*way).open(ask, timeout=wait) as r:
@@ -286,7 +290,7 @@ def card():
 def heard_by(use):
     """Is the speech model for this on the PC? None are downloaded here. ElevenLabs needs his key instead."""
     if use == "elevenlabs":
-        return bool(os.environ.get(scribe.KEY))
+        return parts.has(scribe.KEY)
     download_model = light.whisper(".utils").download_model
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
     for name in dict(auto=("distil-large-v3", "base.en")).get(use) or (ears.MODELS[use],):
@@ -637,9 +641,10 @@ class Choices:
         self.starts, self.halt = threading.Lock(), threading.Event()        # starts: held while the session is built, see app.py
         self.found, self.tried, self.doing, self.wish, self.lists = None, {}, None, {}, {}
         self.at, self.near, self.offers, self.engine = dict(ears=[], voice=[]), [], {}, None       # speech servers: the addresses he typed, those found at a port of their own, what is at each, and which engine talked on this PC before one did
-        self.health, self.checking, self.asking = {}, None, threading.Lock()          # what the last health check found, and the program that makes one now
+        self.health, self.checking, self.halted, self.asking = {}, None, None, threading.Lock()          # what the last health check found, and the program that makes one now
         self.watched = {}                       # what he went to get, and until when it is looked for
-        self.follow = {k for k in (*KEYS, scribe.KEY) if os.environ.get(k) and os.environ[k] == variable(k)}         # keys that came from Windows' own settings. One that somebody set for this start alone stays
+        self.had = {k: parts.bare(os.environ.get(k, "")) for k in (*KEYS, scribe.KEY)}
+        self.alone = {k for k, v in self.had.items() if v and v != (parts.looked_up(k) or v)}            # set for this start alone, though Windows has another one: that stays
         self.good = raw() or {}
         self.file = parts.FILE.with_name("choices.json")            # what each source was set to when he last used it, so going back is one click too
         try:
@@ -663,7 +668,9 @@ class Choices:
             elif do == "check":
                 self.check()
             elif do == "check stop":
-                self.checking and end(self.checking)
+                if p := self.checking:
+                    self.halted = p
+                    end(p)
             elif do == "open":
                 self.open(str(d.get("id")))
             elif do == "models":
@@ -724,7 +731,7 @@ class Choices:
             out.append(dict(id=id, name=name or (f"Model server on port {(re.findall(r':([0-9]+)$', u.netloc) or [80])[0]}" if parts.at_home(dict(address=address)) else u.hostname), about=("Stays on this PC" + ", unless that program passes it on" * (not name) if parts.at_home(dict(address=address)) else "Goes to another PC of yours") + ". Models with cloud in their name run at Ollama" * any(parts.cloud(dict(use="local", model=m)) for m in shown), models=shown, model=at,
                             fix="" if have else "Not running" if have is None else "Has no model yet"))
         for key in dict.fromkeys([*KEYS, *(m["key"] for m in (s["brain"], s["thinker"]) if m["use"] == "api")]):
-            there, now = bool(os.environ.get(key)), next((m for m in (s["brain"], s["thinker"]) if m.get("key") == key), None)
+            there, now = parts.has(key), next((m for m in (s["brain"], s["thinker"]) if m.get("key") == key), None)
             if there or now:                    # the others are named in one line below, see `keys`
                 goes = parts.goes(self.table("brain", "key " + key, "?") if key in KEYS else now)
                 out.append(dict(id="key " + key, name=KEYS.get(key, (key,))[0], about=f"Goes to {goes}. Costs per use. Key in {key}", types=key != "ANTHROPIC_API_KEY", models=self.lists.get((key, self.at_key(key)), []), model=self.model(s, "key " + key),
@@ -779,8 +786,8 @@ class Choices:
                          brains=rows, brain=source(s["brain"]), thinker=source(s["thinker"]) if file.get("thinker", {}).get("use") else "same",
                          absent=[SERVERS[a] for a in SERVERS if f and f[a] is None and not any(r["id"] == "at " + a for r in rows)],
                          live=accounts.words("chatgpt", f["chatgpt"])[0] if f.get("chatgpt") in ("out", "key", "missing") else "",
-                         keys=[k for k in KEYS if not os.environ.get(k)], health=self.health, card=f.get("card"), speech=self.served(s), engine=s["voice"].get("engine", ""), voice=s["voice"]["use"], name=s["voice"].get("name", ""), voices=f.get("voices") or [], ears=s["ears"]["use"],
-                         hears=[dict(id=n, name=name, about=about, fix="" if have.get(n, True) else f"Put your key in the Windows variable {scribe.KEY}" if n == "elevenlabs" else "Not on this PC", size="" if n in ("elevenlabs", "off") else configure.WEIGHT[model_for(n)]) for n, name, about in EARS],
+                         keys=[k for k in KEYS if not parts.has(k)], gets=[w for w in accounts.NAMES if f.get(w) == "missing" and accounts.getter(w)], health=self.health, card=f.get("card"), speech=self.served(s), engine=s["voice"].get("engine", ""), voice=s["voice"]["use"], name=s["voice"].get("name", ""), voices=f.get("voices") or [], ears=s["ears"]["use"],
+                         hears=[dict(id=n, name=name, about=about, fix="" if (parts.has(scribe.KEY) if n == "elevenlabs" else have.get(n, True)) else f"Put your key in the Windows variable {scribe.KEY}" if n == "elevenlabs" else "Not on this PC", size="" if n in ("elevenlabs", "off") else configure.WEIGHT[model_for(n)]) for n, name, about in EARS],
                          addons=[dict(id=n, name=part(n)[0], about=part(n)[1], on=n in on, fix="Needs a Claude plan" if n == "workers" and n not in on and not claude else "Name one in data/setup.toml, then start again" if n == "servers" and not s.get("servers") else failed.get(n, "") if n in on else "") for n in ADDONS] +
                                 [dict(id=n, name=n, about=m["about"], on=n in s["addons"].get("extra", []) and not news[n], by=m["author"], may=[extras.MAY[p][0] for p in m["may"]], seal=seals[n],
                                       fix=(news[n] or failed.get(n, "")) if n in s["addons"].get("extra", []) else "") for n, m in others.items()],
@@ -794,7 +801,7 @@ class Choices:
     def list(self, id):
         """The models behind a key, when he is about to choose one. This costs nothing."""
         key = id.removeprefix("key ")
-        if os.environ.get(key) and (at := self.at_key(key)) and (key, at) not in self.lists:
+        if parts.has(key) and (at := self.at_key(key)) and (key, at) not in self.lists:
             self.lists[key, at] = sorted(models(at, key, 10) or [])
             self.show()
 
@@ -810,8 +817,8 @@ class Choices:
         with self.asking:
             if self.checking:
                 return
-            self.checking = p = subprocess.Popen([python(), str(parts.HERE / "doctor.py"), "--json"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8", errors="replace", creationflags=0x08000000)
-        self.health = dict(busy=True)
+            self.checking = p = tied(subprocess.Popen([python(), str(parts.HERE / "doctor.py"), "--json"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8", errors="replace", creationflags=0x08000000))
+        before, self.health = self.health, dict(busy=True)
         self.show()
         late = threading.Timer(900, end, (p,))          # it gives up by itself long before that
         late.start()
@@ -819,22 +826,28 @@ class Choices:
             got = json.loads(p.communicate()[0])
             self.health = dict(ok=got["ok"], at=time.time(), report=report(got["ok"], got["checks"]), checks=[dict(c, **({"do": to} if (to := remedy(c)) else {})) for c in got["checks"]])
         except (ValueError, KeyError, TypeError):
-            self.health = dict(wrong="The check did not get to its end. Try it once more.")
+            self.health = before if self.halted is p else dict(wrong="The check did not get to its end. Try it once more.")
         finally:
             late.cancel()
             self.checking = None
         self.show()
 
+    def names(self):
+        """The variables a key can be in: those of the known services, and those his setup names."""
+        s = parts.shown()
+        return {*KEYS, scribe.KEY, *(m["key"] for m in (s["brain"], s["thinker"]) if m["use"] == "api")}
+
     def new_keys(self):
-        """A key that he has just put into Windows' variables, so that he need not start again. Gives whether there is one. Its value stays where all variables of this program are."""
-        came = False
-        for k in {*KEYS, scribe.KEY, *(m["key"] for m in (parts.shown()["brain"], parts.shown()["thinker"]) if m["use"] == "api")}:
-            if (not os.environ.get(k) or k in self.follow) and (now := variable(k)) and now != os.environ.get(k):
-                os.environ[k], came = now, True
-                self.follow.add(k)
+        """A key that he has just put into Windows' variables, or corrected there, so that he need not start again. Gives whether there is one. Its value stays where all variables of this program are."""
+        came, s = False, parts.shown()
+        for k in self.names():
+            if k == "ANTHROPIC_API_KEY" and not os.environ.get(k) and all(m.get("key") != k for m in (s["brain"], s["thinker"])):
+                now = parts.looked_up(k)        # shown on the page, and taken over once he uses it: Claude Code would take it before his plan
+            else:
+                now = parts.key(k, fresh=k not in self.alone)
+            if now and now != self.had.get(k):
+                self.had[k], came = now, True
                 self.lists = {at: have for at, have in self.lists.items() if at[0] != k}
-                if k == scribe.KEY and (self.found or {}).get("ears"):
-                    self.found["ears"].update(elevenlabs=True)
         return came
 
     def open(self, id):
@@ -842,7 +855,8 @@ class Choices:
         if id == "folder":
             return os.startfile(parts.HERE.parent)
         if id == "keys":
-            subprocess.Popen([os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "rundll32.exe"), "sysdm.cpl,EditEnvironmentVariables"])
+            self.new_keys() and self.show()     # so that only one that comes from now on counts
+            parts.variables()
         elif id in PLACES:
             native.launch(PLACES[id])
         there = self.new_keys if id == "keys" else (lambda: accounts.program(id)) if id in accounts.NAMES else None
@@ -863,7 +877,7 @@ class Choices:
         size, said = configure.WEIGHT[name], []
         env = {k: v for k, v in os.environ.items() if k != "HF_HUB_OFFLINE"} | parts.way_out() | dict(HF_HUB_DISABLE_SYMLINKS_WARNING="1", HF_HUB_DISABLE_TELEMETRY="1", HF_HUB_DISABLE_PROGRESS_BARS="1")
         self.say(f"Downloading {size}")
-        p = subprocess.Popen([python(), "-c", FETCH, name], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", creationflags=0x08000000)
+        p = tied(subprocess.Popen([python(), "-c", FETCH, name], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", creationflags=0x08000000))
 
         def read():
             for x in p.stdout:
