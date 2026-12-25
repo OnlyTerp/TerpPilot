@@ -30,6 +30,12 @@ async def server(request):
             if mode["way"] == "key": await ws.send_json(dict(message_type="auth_error", error="x")); continue
             if mode["way"] == "quota": await ws.send_json(dict(message_type="quota_exceeded", error="x")); continue
             if not ws.closed: await ws.send_json(dict(message_type="committed_transcript", text=mode.get("text", "Click Kubek.")))
+            if mode["way"] in ("leaves", "tells", "falls"):          # it answers, and some time later it ends the line by itself
+                await asyncio.sleep(.2)
+                if mode["way"] == "tells": await ws.send_json(dict(message_type="session_time_limit_exceeded", error="x"))
+                if mode["way"] == "falls": request.transport.abort()
+                else: await ws.close()
+                break
     return ws
 
 
@@ -66,6 +72,8 @@ mode["text"] = "(laughs) Open YouTube."; check("noises are no words", once(s) ==
 mode["way"] = "late"; t = time.perf_counter(); check("too late: None", once(s) is None and time.perf_counter() - t < 1.1); mode["way"], mode["text"] = "good", "Next one."; check("late words are never taken for the next ones", once(s) == "Next one."); mode.pop("text")
 s.begin(frames, lambda: []); s.drop(); check("a dropped noise, then a request", once(s) == "Click Kubek.")
 mode["way"] = "cut"; check("hung up: None", once(s) is None); mode["way"] = "good"; check("and back again", once(s) == "Click Kubek.")
+mode["way"] = "leaves"; once(s); time.sleep(.6); mode["way"] = "good"; seen.clear(); got = once(s); check("hung up while nobody spoke: the next sentence goes over a new line", got == "Click Kubek." and [x[0] for x in seen] == ["open", "hints", "sound"], (got, seen, s.failed))
+mode["way"] = "tells"; once(s); time.sleep(.6); mode["way"] = "good"; check("or it said that the time is up, and then hung up", (got := once(s)) == "Click Kubek.", (got, s.failed)); mode["way"] = "falls"; once(s); time.sleep(.6); mode["way"] = "good"; check("or the connection was gone without a word", (got := once(s)) == "Click Kubek.", (got, s.failed))
 mode["way"] = "quota"; check("no credits: None", once(s) is None); t = time.perf_counter(); check("then it is not asked at every sentence", once(s) is None and time.perf_counter() - t < .1)
 mode["way"] = "refused"; s = new(); check("wrong key: None, and it says so", once(s) is None and "does not accept the key" in s.trouble() and "test-key" not in s.failed + s.trouble(), s.failed)
 mode["way"] = "good"

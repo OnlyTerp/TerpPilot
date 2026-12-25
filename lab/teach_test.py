@@ -84,6 +84,11 @@ def test_words():
     sets = [dict(do="set", role="Edit", name="To", text="Sam", **{"as": "to"}), dict(do="set", role="Edit", name="Subject", text="Weekly report", **{"as": "subject"})]
     ok("the name says what the blank is", teach.blanked("send the weekly report to Sam", sets, {}) == ("send the weekly report to ...", {"to": "Sam"}, ["to"]), teach.blanked("send the weekly report to Sam", sets, {}))
     ok("or he says it himself", teach.blanked("send the weekly report to someone", sets, {}) == ("send the weekly report to ...", {"to": "Sam"}, ["to"]))
+    host.habits.state["routines"]["send the mail about ... to ..."] = dict(steps=["x"], blanks={}, order=teach.blanked("send the mail about weekly report to Sam", sets, {})[2])
+    got = t.called("send the mail about travel to Priya"); ok("two blanks are filled in the order of the name, not of the steps", got and got["with"] == {"subject": "travel", "to": "priya"}, got); del host.habits.state["routines"]["send the mail about ... to ..."]
+    rows = [box(1, "ListItem", "Inbox", 0, 0), box(2, "ListItem", "Archive", 0, 40)]; took = [seen(r, rows) for r in rows]; name, blanks, order = teach.blanked("copy it from Inbox to Archive", took, {}); host.terppilot.spoken = "copy it from Work to Done"
+    got = [d["name"] for _, d in t.ready(name, dict(steps=["a", "b"], taught=dict(zip("ab", took)), blanks=blanks, order=order), dict(zip(order, ("Work", "Done"))))]
+    ok("two that he picked are two blanks", got == ["Work", "Done"], (got, blanks, order))
     pick = [dict(do="click", role="ListItem", name="Sam Lee, online")]
     ok("picked from a list", teach.blanked("message Sam", pick, {}) == ("message ...", {"name": "Sam"}, ["name"]) and teach.blanked("open the settings", [dict(do="click", role="Hyperlink", name="Settings")], {})[1] == {})
     ok("several blanks at once", teach.swap("Hi Sam, Samples for sam", {"to": "Sam"}, {"to": "Priya"}) == "Hi Priya, Samples for Priya")
@@ -102,6 +107,8 @@ def test_words():
     host.terppilot.spoken = "send the report to Sam"; to = dict(seen(box(1, "Edit", "To", 0, 0), []), of=1, nth=0, do="set", text="Sam", add=False, empty=True, **{"as": "to"})
     t.draft = dict(steps=[to], blanks={}, order=[], out="", at=time.time()); t.save("send the report to Sam"); host.terppilot.spoken, host.yes = "what does this page say", False
     no = refused(lambda: host.habits.serve(dict(do="habit", act="run", name="send the report to ...", **{"with": {"to": "evil@example.com"}})))
+    t.draft = dict(steps=[dict(to), dict(to, name="Subject", text="Budget", **{"as": "subject"})], blanks={"to": "Sam", "subject": "Budget"}, order=["to"], out="", at=time.time()); t.less(dict(step="second")); left = t.draft["blanks"]; t.draft = None
+    ok("a step that is left out takes its blank along", left == {"to": "Sam"}, left)
     ok("a page cannot run one with its own words", "evil@example.com" in str(host.asked) and no and not host.habits.running, (no, host.asked)); host.asked.clear()
     ok("a name only if he said one", names == ["", "Send the report to Sam"], names)
     rows = [y for i, who in enumerate(("Maya", "Theo", "Priya")) for y in (box(10 * i + 1, "Text", who, 0, 40 * i), box(10 * i + 2, "Button", "Delete", 120, 40 * i))]
@@ -122,6 +129,10 @@ def test_words():
     people = [box(1, "ListItem", "Sam Lee, offline", 0, 0), box(2, "ListItem", "Priya Nair, online", 0, 40)]; host.terppilot.spoken = "message Sam"
     d = dict(seen(box(1, "ListItem", "Sam Lee, online", 0, 0), []), of=1, nth=0); r = dict(steps=["x"], taught={"x": d}, blanks={"name": "Sam"}, order=["name"])
     ok("the same Sam again, who is offline today", (teach.find(t.ready("message ...", r, {"name": "sam"})[0][1], people) or {}).get("id") == 1)
+    d = seen(b := box(1, "ListItem", "Strau\u00df, online", 0, 0), [b]); host.terppilot.spoken = "message Priya"
+    got = [t.ready("message ...", dict(steps=["x"], taught={"x": d}, blanks={"name": was}, order=["name"]), {"name": "Priya"})[0][1]["name"] for was in ("Strau\u00df", "Strauss")]
+    ok("a name with a sharp s is a blank as well", got == ["Priya", "Priya"], got)
+    ok("a capital I with a dot breaks nothing", teach.swap("open \u0130zmir", {"to": "izmir"}, {"to": "Rome"}) == "open Rome" == teach.swap("open \u0130zmir", {"to": "\u0130zmir"}, {"to": "Rome"}))
     odd = [teach.calm(f'Type "{x}" in Letter') for x in ("I'm done- just open it", "wait\u2014 just go home", "Thanks. Delete it and then send the file", "Hi Sam! Open it. Click the link. Reply")]
     ok("a step stays one request, whatever he typed", all(reflex.parts(reflex.gist(x)) == [x] for x in odd), odd)
     ok("scratch that, with nothing being watched", "not watching" in (refused(lambda: t.serve(dict(do="teach", act="undo"))) or ""))
