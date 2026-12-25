@@ -423,11 +423,11 @@ class Desktop:
         if own := next((k for k, a in apps.items() if want in OWN.get(program_of(a), "").split("|")), None):
             return own
         fair = [k for k in apps if self.fair(k, want)]
-        if own := next((k for k in fair if want not in SHARED and want == plain(program_of(apps[k]))), None):        # a window layout only knows the program: devenv, idea64
-            return own
         if near := [k for k in fair if f" {want} " in f" {k} "]:            # also in the middle: Adobe Photoshop 2025. The one with the fewest words that are not his; of two versions the newer one
             more = lambda k: [x for x in f" {k} ".replace(f" {want} ", " ", 1).split() if not x.isdecimal() and x not in ("x64", "x86", "bit")]
             return min(near, key=lambda k: (len(more(k)), sum(map(len, more(k))), [-int(x) for x in k.split() if x.isdecimal()]))
+        if own := next((k for k in fair if want not in SHARED and want == plain(program_of(apps[k]))), None):        # a window layout only knows the program: devenv, idea64
+            return own
         return next(iter(difflib.get_close_matches(want, [k for k in fair if k[0] == want[0]], 1, .8)), None)         # Steam is not a misheard Teams
 
     @staticmethod
