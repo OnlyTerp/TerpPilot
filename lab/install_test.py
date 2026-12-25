@@ -31,6 +31,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 PUBLIC = Path(__file__).resolve().parents[1]                    # the public tree, or release/public in the project itself
 FLAT = PUBLIC.parents[1] if PUBLIC.name == "public" else None
 HOME = Path(tempfile.mkdtemp(prefix="install-", dir=os.environ.get("INSTALL_TEST")))
+NOTES = "OnlyTerp.TerpPilot.Lab." + HOME.name         # the name in Windows' notifications, never the real one
 WINDOWS = os.environ["SystemRoot"]
 SYSTEM = WINDOWS + r"\System32"
 POWERSHELL = SYSTEM + r"\WindowsPowerShell\v1.0\powershell.exe"
@@ -62,7 +63,7 @@ def tree(name, venv=None, needs="# nothing to install in a test\n"):
         script = (to / "src" / f).read_text("utf-8")
         for name in "Programs", "Desktop":
             script = script.replace(f"[Environment]::GetFolderPath('{name}')", f'"$env:USERPROFILE\\{name}"')
-        script = script.replace("[Environment]::GetFolderPath($where)", '"$env:USERPROFILE\\$where"')
+        script = script.replace("[Environment]::GetFolderPath($where)", '"$env:USERPROFILE\\$where"').replace(r"AppUserModelId\OnlyTerp.TerpPilot", rf"AppUserModelId\{NOTES}")
         (to / "src" / f).write_text(script, "utf-8")
     (to / "src/shell").mkdir(exist_ok=True)
     (to / "src/shell/package.json").write_text('{"devDependencies": {"electron": "44.13.3"}}', "utf-8")
@@ -766,10 +767,32 @@ def getting():
     server.shutdown()
 
 
+def notes(icon=None):
+    """Whose picture Windows' notifications show, under a name of this test's own. icon: writes that first."""
+    import winreg
+    at = rf"Software\Classes\AppUserModelId\{NOTES}"
+    if icon:
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, at) as key:
+            winreg.SetValueEx(key, "IconUri", 0, winreg.REG_SZ, str(icon))
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, at) as key:
+            return winreg.QueryValueEx(key, "IconUri")[0]
+    except FileNotFoundError:
+        return None
+
+
+def forget_notes():
+    import winreg
+    try:
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\AppUserModelId\{NOTES}")
+    except FileNotFoundError:
+        pass
+
+
 def removing():
     root, me = tree("remove me", first), HOME / "goer"
     hub = me / ".cache/huggingface/hub"
-    for p in (root / "data/calls", root / "addons/dice", hub / "models--Systran--faster-whisper-base.en/x", hub / "models--someone--else"):
+    for p in (root / "data/calls", root / "addons/dice", hub / "models--Systran--faster-whisper-base.en/x", hub / "models--mobiuslabsgmbh--faster-whisper-large-v3-turbo/x", hub / "models--Systran--faster-whisper-small/x", me / "TerpPilot/.tools/python", me / "TerpPilot/Report", hub / "models--someone--else"):
         p.mkdir(parents=True)
     (root / "src/start.py").chmod(0o444)
     (root / "holiday.jpg").write_text("x")
@@ -785,18 +808,26 @@ def removing():
     icon(others, HOME / "remove me too/.venv/Scripts/pythonw.exe")
     said, code, _ = run(root / "src/remove.ps1", home="goer")
     check("nobody there to say yes: nothing is removed", (root / "src/app.py").is_file() and "Nothing was removed" in said, said)
+    notes(root / "src/terppilot.ico")
     said, code, called = run(root / "src/remove.ps1", home="goer", answers="y\nn\ny\n", OneDrive=str(me / "OneDrive"))
     check("remove: the program is gone", not any((root / n).exists() for n in (".venv", "src", "install.cmd")), said)
     check("  what is yours stays when you say no", (root / "data/calls").is_dir() and (root / "addons/dice").is_dir() and (root / "holiday.jpg").is_file(), said)
     check("  a link is taken away, not what is behind it", not (root / "lab").exists() and (keep / "precious.txt").is_file())
     check("  its speech models go, others stay", [p.name for p in hub.iterdir()] == ["models--someone--else"], [p.name for p in hub.iterdir()])
+    check("  it says how many, those for other languages too", "Delete the 3 speech" in said, said)
+    check("  the copies of Python and Node for its agents go, what the agents made stays", [p.name for p in (me / "TerpPilot").iterdir()] == ["Report"] and "What background agents made" in said, said)
+    check("  so does its name in Windows' notifications", notes() is None, notes())
     check("  its icons go, from the Start menu and from a desktop that OneDrive has. Another copy's stays", not any(p.exists() for p in ours) and others.is_file(), said)
     root = tree("remove all")
     (root / "data").mkdir()
+    notes(HOME / "another copy/src/terppilot.ico")
+    shutil.rmtree(me / "TerpPilot/Report")
     r = cmd(root / "remove.cmd", answers="y\ny\n" + "n\n" * 6, cwd=root, env=dict(os.environ, USERPROFILE=str(me), LOCALAPPDATA=str(me / "nothing"), HF_HOME=str(me / "nothing")))
     check("remove.cmd: everything, itself included", not (root / "remove.cmd").exists() and not (root / "data").exists() and "Done" in r.stdout and "cannot be found" not in r.stderr, r.stdout + r.stderr)
     names = subprocess.run([shutil.which("git") or "git", "-C", str(PUBLIC), "ls-tree", "--name-only", "HEAD"], **HIDDEN).stdout.split() if shutil.which("git") else []
     script = (PUBLIC / "src/remove.ps1").read_text("utf-8-sig")
+    check("  a name in the notifications that another copy uses stays, and an empty folder of the agents goes", notes() and not (me / "TerpPilot").exists(), (notes(), r.stdout))
+    forget_notes()
     left = [n for n in {"mac", *names} if f"'{n}'" not in script]          # mac: not in the project itself, but in every release
     check("  it knows by name all that a release brings", not left, left)
 

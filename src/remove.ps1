@@ -46,7 +46,8 @@ $mine = @($Yours | Where-Object { Test-In $_ })
 $all = $mine -and (Ask-Yes "Also delete your settings, calls and memory, and add-ons of your own ($($mine -join ', '))? They cannot be brought back")
 
 $hub = if ($env:HF_HUB_CACHE) { $env:HF_HUB_CACHE } elseif ($env:HF_HOME) { Join-Path $env:HF_HOME 'hub' } else { Join-Path $env:USERPROFILE '.cache\huggingface\hub' }
-$ears = @('faster-whisper-base.en', 'faster-whisper-small.en', 'faster-whisper-tiny.en', 'faster-distil-whisper-large-v3' | ForEach-Object { Join-Path $hub "models--Systran--$_" } | Where-Object { Test-Path -LiteralPath $_ })
+$ears = @('Systran--faster-whisper-base.en', 'Systran--faster-whisper-small.en', 'Systran--faster-whisper-tiny.en', 'Systran--faster-distil-whisper-large-v3',
+    'mobiuslabsgmbh--faster-whisper-large-v3-turbo', 'Systran--faster-whisper-small', 'Systran--faster-whisper-tiny' | ForEach-Object { Join-Path $hub "models--$_" } | Where-Object { Test-Path -LiteralPath $_ })
 if ($ears -and -not (Ask-Yes "Delete the $($ears.Count) speech recognition models too? Another program that uses the same ones would download them again")) { $ears = @() }
 
 $copies = @()
@@ -84,6 +85,14 @@ foreach ($icon in $places | Where-Object { $_ } | Select-Object -Unique | ForEac
     if (-not (Test-Path -LiteralPath $icon)) { continue }
     if ("$((New-Object -ComObject WScript.Shell).CreateShortcut($icon).TargetPath)".StartsWith("$Root\", 'OrdinalIgnoreCase')) { Remove-Item -LiteralPath $icon -Force }         # only if it starts this copy
 }
+$work = Join-Path $env:USERPROFILE 'TerpPilot'          # what background agents made is in here, and that is his. The two are copies of Python and Node, which TerpPilot makes again when it needs them
+$null = Remove-All (Join-Path $work '.tools\ready')           # first: another copy of TerpPilot then knows that it has to make them anew, also if some of it is in use
+foreach ($n in '.tools', '.tools-new') { if (-not (Remove-All (Join-Path $work $n))) { Note "Still in use: $(Join-Path $work $n). Delete it after the next restart." } }
+if ((Test-Path -LiteralPath $work) -and -not (Test-Path -LiteralPath (Join-Path $work 'src'))) {         # with src it is a copy of the program itself
+    if (Get-ChildItem -LiteralPath $work -Force -ErrorAction SilentlyContinue) { Note "What background agents made for you stays in $work" } else { $null = Remove-All $work }
+}
+$name = 'HKCU:\Software\Classes\AppUserModelId\OnlyTerp.TerpPilot'          # its name and picture on Windows' notifications
+if ("$((Get-ItemProperty -LiteralPath $name -ErrorAction SilentlyContinue).IconUri)".StartsWith("$Root\", 'OrdinalIgnoreCase')) { Remove-Item -LiteralPath $name -Recurse -Force -ErrorAction SilentlyContinue }      # another copy of it keeps it
 $left = @(Get-ChildItem -LiteralPath $Root -Force -ErrorAction SilentlyContinue)
 if (-not $left) { Remove-Item -LiteralPath $Root -Force -ErrorAction SilentlyContinue }
 

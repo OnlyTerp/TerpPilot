@@ -5,6 +5,7 @@
 import re, socket, sys, tempfile, threading, time, types
 from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
+import configure
 import doctor as d
 good = bad = 0
 
@@ -132,9 +133,15 @@ def together():
     check("  one that breaks says so, and is not taken for fine", fell == [1])
 
 
+def leaves():
+    """Every speech model that setup can bring is one that remove.cmd finds."""
+    script = (Path(d.__file__).parent / "remove.ps1").read_text("utf-8-sig"); names = {n: "whisper-" + n.removeprefix("distil-") + "'" for n in configure.WEIGHT}
+    check("remove.cmd knows every speech model that setup brings", len(names) > 5 and all(x in script for x in names.values()), [n for n, x in names.items() if x not in script])
+
+
 if __name__ == "__main__":
     want = sys.argv[1:]
-    for part in (first, unseen, together):
+    for part in (first, unseen, together, leaves):
         if not want or part.__name__ in want:
             part()
     print(f"\n{good} of {good + bad}")
