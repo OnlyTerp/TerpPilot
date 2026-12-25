@@ -1853,6 +1853,9 @@ class TerpPilot:
         try:
             self.serving = extra
             back = call(step, window)
+            if self.halted and not self.guest:      # he said stop while it was only getting ready: that stop found nothing going, and a page would be read out, or scroll on, all the same
+                extra and self.host.stop(extra)
+                self.roll.stop()
             if step["do"] == "pick":
                 self.saves = {}                 # a file window: it has looked for the file itself
             getattr(window, "stir", int)()
@@ -3202,6 +3205,7 @@ class TerpPilot:
             elif kind == "roll":
                 step, pressed = dict(do="scroll", way=value[0] or self.roll.way, on=True), True
                 self.roll.start(page, *value)
+                self.halted and self.roll.stop()        # he said it while the page was only being looked at
                 text = "Scrolling by itself until you say stop"
             elif kind == "pace":
                 step, pressed = dict(do="scroll", way=value, on=True), True
