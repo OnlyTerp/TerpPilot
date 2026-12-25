@@ -140,7 +140,7 @@ def session():
     players.clear(); now["playing"] = True; asks("play the last 2 seconds again"); h.clicked(dict(t="hears", n=h.n, do="over")); check("it is over: the player goes on", players == ["pause", "play"], players); 
     players.clear(); now["playing"] = True; asks("loop the last 2 seconds"); asks("loop the last second"); check("another piece while one plays: the player still waits", players == ["pause"] and h.now, players); h.clicked(dict(t="draw bar")); check("the page is gone: the player goes on", players == ["pause", "play"] and not h.now, players)
     page[0] = "broken"; r, q = asks("play it again slower"); check("the bar could not play it: he hears that", r[0] != "done" and "could not play" in r[1], r); page[0] = False
-    asks("forget the last ten minutes", True); check("he has it forget: the piece is gone too", h.clip is None and h.wav is None and s.host.listen.full.n < FULL, (s.host.listen.full.n,)); h.end(); s.close(); check("closed: nothing goes on", not h.on and until(lambda: not Tap.open, 2))
+    asks("forget the last ten minutes", True); check("he has it forget: the piece is gone too", h.clip is None and h.wav is None and not s.host.listen.full.loud, (s.host.listen.full.n, s.host.listen.full.loud)); h.end(); s.close(); check("closed: nothing goes on", not h.on and until(lambda: not Tap.open, 2))
 
     # in a call, with the switch on
     s = begin("chatgpt", listen=True); h = s.host.hearsay; s.start("v=0", None); until(lambda: s.state == "live"); n = len(soak.got("codex")); r, q = asks("tell me when they say Priya"); check("the switch is on: no question", h.on and not q, (r, q)); read = lambda: [m["what"] for m in soak.got("codex")[n:] if "They said" in m["what"]]

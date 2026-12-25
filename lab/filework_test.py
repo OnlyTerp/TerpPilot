@@ -95,7 +95,7 @@ check("the next video takes away what a crash left in his folder, and nothing th
 # ---- "stop" in the moment in which Windows starts a program for it
 import subprocess, workers
 started, box = [], []
-def starts(line, **more): started.append(subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)); started[-1]._handle = started[-1].pid; m.jobs[-1].stop(); return started[-1]
+def starts(line, **more): started.append(subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)); hasattr(started[-1], "_handle") or setattr(started[-1], "_handle", started[-1].pid); m.jobs[-1].stop(); return started[-1]
 with mock.patch.object(workers, "bundle", lambda: box), mock.patch.object(workers, "end", lambda b: [p.kill() for p in b]), \
      mock.patch.dict(sys.modules, win32job=types.SimpleNamespace(AssignProcessToJobObject=lambda b, h: b.append(started[-1]))), \
      mock.patch.object(media, "subprocess", types.SimpleNamespace(Popen=starts, DEVNULL=subprocess.DEVNULL, PIPE=subprocess.PIPE)):
