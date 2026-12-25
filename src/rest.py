@@ -146,6 +146,8 @@ def days(text):
             out[order] = datetime.date(*day)
         except ValueError:
             del out[order]
+    if not re.search(r"\d{4}", text):       # 85 is 1985 in every sheet and 2085 in none, but a lease can end in 35. So both, and what he typed tells
+        out = {**{f"{order} near": day.replace(year=day.year - 100 * (day.year > 2029)) for order, day in out.items()}, **out}
     return out
 
 
@@ -193,7 +195,7 @@ def alone(typed, cell, column, role):
     for order, day in days(cell).items():
         for form in DATES:                  # with or without a 0 in front: the first way that fits
             if dated(day, form) == typed:
-                kinds.setdefault(f"date {order} {form.replace('D', 'd').replace('M', 'm')}", lambda x, order=order, form=form: (day := days(x).get(order)) and dated(day, form))
+                kinds.setdefault(f"date {order} {form.replace('D', 'd').replace('M', 'm')}", lambda x, order=order, form=form: (day := days(x).get(order) or days(x).get(order.removesuffix(" near"))) and dated(day, form))
     found += [(2, kind, f) for kind, f in kinds.items()]
     if found:
         return found
