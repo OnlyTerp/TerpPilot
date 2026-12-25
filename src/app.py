@@ -751,7 +751,7 @@ class Session:
             f = {k: "(not kept)" if isinstance(v, str) and k not in ("status",) else v for k, v in f.items()}
         if self.mode == "dictate" and kind in ("here", "heard"):
             f["text"] = "(dictated)"
-        if self.mode == "count" and kind == "here" and door.ask(self.host, *self.taker("held"), broke=True):
+        if self.mode == "count" and kind in ("here", "said") and door.ask(self.host, *self.taker("held"), broke=True):
             f["text"] = "(not kept)"                    # he talks to somebody else
         line = json.dumps(dict(at=round(time.time(), 2), kind=kind, **privacy.clean(f)), ensure_ascii=False, default=str) + "\n"
         try:
@@ -1091,6 +1091,7 @@ class Session:
     def counts(self, text, began, **how):
         """What he says while it counts is for that part. One that cannot take it must not keep him in there."""
         if door.ask(self.host, *self.taker("listen"), text, began, named=how, broke="broke") == "broke":
+            door.ask(self.host, *self.taker("stop"))        # it gives the ears back, and does not go on beside the usual requests
             self.set_mode("", "Listening")
         return True
 
@@ -1180,7 +1181,8 @@ class Session:
         if self.dictation.on:                   # that was the one before: he holds the key again already, so the microphone stays open
             return self.dictation.tell(line or "Listening", sub)
         over = self.before_it == "hush" and self.quiet_till and time.time() >= self.quiet_till
-        self.set_mode("" if over else self.before_it, line, sub)
+        gone = self.before_it == "count" and not door.ask(self.host, *self.taker("on"), broke=False)       # the form or the count ended while he dictated: nobody would hear him there
+        self.set_mode("" if over or gone else self.before_it, line, sub)
 
     def key_held(self, down):
         """The key for dictation, from any app. Held: what he says is typed when he lets go. Only tapped: it goes on until the next tap."""

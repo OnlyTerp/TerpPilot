@@ -225,6 +225,8 @@ def pressing():
     a("read the headings"); s = a("open the second one"); check("one that is none is gone to", not acted and s.startswith("Pricing.") and "It is no link" in s, s)
     a("read the headings"); check("read one of them", a("read the third one").startswith("Shipping costs. Free over") and not acted)
     a("next link"); s = a("open it"); check("open it", acted == [("click", "Where we ship")], (acted, s))
+    w.title = "Lamp shop"; x = next(x for x in p.items if x["name"] == "Where we ship"); a("go to the heading shipping costs"); a("next link"); x["name"] = "Delete my account"; s = a("open it"); check("open it, and it says something else by now: not pressed", not acted and "(refused: that is not what I read out" in s, (acted, s)); x["name"] = "Where we ship"
+    a("list the links"); a("open 0"); a("number zero"); check("there is no number 0, and it is not the last one", not acted, acted)
     w.title = "Another page"; o.host.terppilot.act = lambda step, window: acted.append(step["do"]); a("list the links"); s = a("open the second one"); check("nothing came of it, and that is said", "nothing in the window changed" in s, s)
     o.host.terppilot.act = lambda step, window: (_ for _ in ()).throw(PermissionError("Send order")); a("list the buttons")
     try: o.serve(o.quick("press the second one", w), w); check("his no ends it", False)

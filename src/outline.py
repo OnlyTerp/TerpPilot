@@ -438,7 +438,7 @@ class Outline:
         if m := STEP.fullmatch(t):
             way = m["way"] or "previous"
             return go("move", way=way, kind=self.kind) if self.kind else go("more", back=way == "previous") if talk else None
-        if talk and talk.those and talk.what in ("heading", "link", "button", "table", "part") and (m := PICK.fullmatch(t) or BARE.fullmatch(t)):
+        if talk and talk.those and talk.what in ("heading", "link", "button", "table", "part") and (m := PICK.fullmatch(t) or BARE.fullmatch(t)) and int(m["n"] or 1):       # there is no number 0, and that is not the last one
             of = re.search(r"\b(link|button|heading|part)\b", t)
             if not of or of[1] == talk.what:
                 got = m.groupdict()
@@ -478,7 +478,7 @@ class Outline:
         self.host.terppilot.check()
         place = self.places.get(tree.hwnd)
         if not place or place["key"] != tree.key:
-            place = self.places[tree.hwnd] = dict(key=tree.key, id=None, table=None, row=-1)
+            place = self.places[tree.hwnd] = dict(key=tree.key, id=None, was=None, table=None, row=-1)
         if act not in ("pick", "more") and self.talk:
             self.talk = None
         try:
@@ -575,7 +575,7 @@ class Outline:
         """He is there now, and it can be seen. Gives what he hears."""
         x = tree.items[n]
         there = tree.show(x)
-        place["id"] = x["id"]
+        place["id"], place["was"] = x["id"], x
         same_ = [k for k, y in enumerate(tree.items) if y["kind"] == x["kind"] and y["name"]]
         count = f"{same_.index(n) + 1} of {len(same_)}" if n in same_ else ""
         tail = "" if there else " I could not scroll it into view."
@@ -637,7 +637,7 @@ class Outline:
 
     def read_out(self, tree, place, n):
         head = tree.items[n]
-        place["id"], self.kind = head["id"], "heading"
+        place["id"], place["was"], self.kind = head["id"], head, "heading"
         rows = pieces(words_after("\n".join(map(words.shown, tidy(tree.text(n, end_of(tree.items, n))).split("\n"))), head["name"]))
         if not rows:
             return f"{told_of(head)}. There are no words under it."
@@ -673,7 +673,7 @@ class Outline:
         x, n, all_ = self.find_table(tree, place, step.get("nth") or "")
         tree.show(x)
         g = tree.grid(x)
-        place["id"], self.kind, place["row"] = x["id"], "", -1
+        place["id"], place["was"], self.kind, place["row"] = x["id"], x, "", -1
         names = [c for c in g.names if c]
         first = (f"{short(x['name'], 60)}: " if x["name"] else f"Table {n} of {all_}: " if all_ > 1 else "A table with ") + f"{many(g.rows, 'row')} and {many(g.wide, 'column')}" + (f", {short(', '.join(names), 160)}" if names else "") + "."
         if not g.rows:
@@ -692,7 +692,7 @@ class Outline:
         n = step["n"] - 1 if step.get("n") else {"next": place["row"] + 1, "previous": place["row"] - 1, "first": 0, "last": g.rows - 1}.get(way, max(0, place["row"]))
         if not 0 <= n < g.rows:
             return "That was the last row." if way == "next" else "There is no row before this one." if way == "previous" else f"The table has only {many(g.rows, 'row')}."
-        place["id"], place["row"], self.kind = x["id"], n, ""
+        place["id"], place["was"], place["row"], self.kind = x["id"], x, n, ""
         tree.window.stir()
         g.show(n)
         return g.says(n)
@@ -728,6 +728,8 @@ class Outline:
         x = next((x for x in tree.items if x["id"] == place["id"]), None)
         if not x:
             raise Trouble("what you were at is gone, the page changed")
+        if place["was"] and not same(x, place["was"]):         # the same place on the page, with something else in it by now
+            raise Trouble(f"that is not what I read out any more, it is {told_of(x)} now")
         return self.take(x, step["verb"], tree, place)
 
     def take(self, x, verb, tree, place):

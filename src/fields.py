@@ -38,6 +38,8 @@ MARK = re.compile(r"(?i)[\s:]*(?:\*+|\((?:required|mandatory)\)|(?<=\w )required
 MAYBE = re.compile(r"(?i)[\s:,-]*\(?optional\)?[\s:]*$")
 SEARCH = re.compile(r"(?i)\W*(?:search|suche|buscar|rechercher|cerca|pesquisar)\b")
 CARD = re.compile(r"(?i)\bcc-?(?:num|csc|exp|cvc|cvv)|card-?num")           # what the page's own code calls the boxes for a card
+ALONE = re.compile(r"(?i)passwor[dt]|kennwort|mot de passe|contrase\u00f1a|\bsenha\b|kartennummer|num[e\u00e9]ro de (?:la )?(?:carte|tarjeta)|n\u00famero de (?:la )?tarjeta|cryptogram|pr\u00fcf(?:nummer|ziffer)|"
+                  r"\bsecret answer|\bsecurity (?:answer|question)|mother'?s maiden|\bmemorable (?:word|information)|\bcode (?:that )?(?:we|you (?:got|received)|sent|from your)\b|\bthe code\b")          # more names of boxes that are his alone
 NONE_YET = re.compile(r"(?i)\W*(?:(?:please )?(?:select|choose|pick)\b.*|(?:bitte )?(?:w\u00e4hlen|ausw\u00e4hlen)\b.*|choisi\w*\b.*|seleccion\w*\b.*|selezion\w*\b.*|selecion\w*\b.*|none selected|not selected|)\W*")          # a drop-down that says so has nothing chosen in it
 # What a page writes under a field that it does not like. "Required" alone, or "at least 8 characters", stands there from the beginning
 WRONG = re.compile(r"(?i)\bplease (?:enter|fill|select|choose|check|provide|correct|tick|specify|use)\b|\b(?:is|are) (?:a )?(?:required|missing|invalid|incorrect|not valid|too (?:short|long))\b|\bthis field is required\b|\b(?:in|not a )valid\b|"
@@ -78,7 +80,8 @@ SKIP = re.compile(r"(?:(?:okay|ok|no|just|please) )*(?:skip|next|leave|keep|go o
 BACK = re.compile(r"(?:(?:okay|ok|no|wait|please|sorry) )*(?:go )?back(?: (?:one|a field|one field|again))?|(?:go to )?(?:the )?(?:previous|last)(?: (?:one|field|box))|the (?:one|field) before")
 AGAIN = re.compile(r"(?:can you )?(?:say|read|repeat) (?:that|it)(?: again| to me)?|repeat|again|pardon|come again|what was that|what(?:'s| is) (?:this|the) (?:field|question)|(?:what|which) (?:field|box) (?:is (?:this|it|that)|am i in)|what(?:'s| is) (?:in it|in there)")
 RUB = re.compile(r"(?:clear|empty|erase) (?:it|this|that)(?: (?:field|one|box))?|(?:delete|remove) what(?:'s| is) in it")
-OVER = re.compile(r"(?:(?:okay|ok|and|now) )*(?:finished|i'm finished|that's everything|that was (?:it|all|everything)|end (?:the|this) form|leave (?:the|this) form)")
+OVER = re.compile(r"(?:(?:okay|ok|and|now|no|please) )*(?:finished|i'm finished|that's everything|that was (?:it|all|everything)|(?:end|leave|stop|quit|exit|cancel|close|forget|abandon) (?:with )?(?:the|this) form|"
+                  r"(?:stop|quit) (?:filling(?: in| out)?|doing|going through) (?:the|this) form(?: in| out)?|quit|exit|(?:that's )?enough|stop this|let's stop(?: here| this)?|i (?:want|would like) to stop|(?:let|get) me out(?: of (?:here|this(?: form)?|the form))?)(?: please)?")
 YES = re.compile(r"(?:(?:yes|please|ok|okay) )*(?:tick|check|on|i do|i agree|agreed|tick it|check it|turn it on|switch it on)(?: please)?")
 NOT = re.compile(r"(?:(?:no|please) )*(?:untick|uncheck|off|don't(?: tick it)?|do not|i don't|untick it|uncheck it|not)(?: please)?")
 WORDED = re.compile(r"(?i)\W*(?:type|the answer is)[\s:,]+(.+)", re.S)          # "type skip": the word itself
@@ -145,13 +148,13 @@ class Form:
 
     def __init__(self, window):
         self.window, self.page = window, hasattr(window, "tap")
-        if shut := gaming.closed(window.at["window_id"]):                      # private, or a game
-            raise Trouble(shut)
         if handover.above(window.at.get("pid")):
             raise His("admin")
         self.read()
 
     def read(self):
+        if shut := gaming.closed(self.window.at["window_id"]):                 # private, or a game. It can become that on the way through
+            raise Trouble(shut)
         try:
             self.window.read()
         except Private:
@@ -221,7 +224,7 @@ class Form:
 
     def mine(self, r, name):
         """Is this one for him alone: a password, a code, the number of a card, or the proof that he is human?"""
-        return r["role"] in ("Edit", "Spinner", "ComboBox") and (bool(r.get("is_password")) or secret(dict(r, label=name, role="Edit"), self.window) or bool(privacy.BOX.search(f"{name} {r.get('hint') or ''}")) or bool(CARD.search(r.get("hint") or "")) or bool(handover.CARD.search(name)) and self.paying) or \
+        return r["role"] in ("Edit", "Spinner", "ComboBox") and (bool(r.get("is_password")) or secret(dict(r, label=name, role="Edit"), self.window) or bool(privacy.BOX.search(f"{name} {r.get('hint') or ''}")) or bool(ALONE.search(name)) or bool(CARD.search(r.get("hint") or "")) or bool(handover.CARD.search(name)) and self.paying) or \
             bool(hasattr(self.window, "his") and self.window.his(dict(r, label=r.get("label") or "")))
 
     @staticmethod
@@ -482,7 +485,7 @@ class Fields:
     outcome = ""
 
     def __init__(self, host):
-        self.host, self.walk, self.here, self.offered = host, Walk(host, self), None, (0.0, 0, None, [])
+        self.host, self.walk, self.here, self.offered, self.mine = host, Walk(host, self), None, (0.0, 0, None, []), False
         # here: the field he was brought to last, and which one had the keyboard then. offered: when and where he was told which choices, of which field
 
     # ---- his words ------------------------------------------------------------------
@@ -520,6 +523,8 @@ class Fields:
         self.outcome, act = "", step.get("act") or "next"
         if window is None:
             raise Trouble("no window is open in front")
+        self.mine = True
+        self.host.private()                     # what stands in a form is his address and his number: it is said and shown, and stays out of the logs
         try:
             form = Form(window)
             if not form.all:
@@ -629,6 +634,8 @@ class Fields:
         return f"{f.name + ': ' if f.name else ''}{stop(short(form.value(f)))}"
 
     def do_clear(self, form, step):
+        if (name := step.get("name")) and len(some := {g.name for i in fits(name, [g.name for g in form.all]) if (g := form.all[i])}) > 1 and not ((now := self.current(form)) and now.name in some):
+            raise Trouble(f"there is more than one of that name: {many(sorted(some))}. Say which one")         # what is in the wrong one would be gone
         f = self.this(form, step.get("name"))
         if f.his:
             raise Trouble("that one is yours, so I leave it alone")
@@ -662,6 +669,12 @@ class Fields:
     def do_untick(self, form, step):
         return self.do_tick(form, step, False)
 
+    def noted(self, goal, r):
+        """Something else was asked in between, and "the third one" can be of that. Hearing it again is nothing else."""
+        if not self.mine and not any(s.get("do") == "narrate" for s in r.get("steps") or []):
+            self.offered = (0.0, 0, None, [])
+        self.mine = False
+
     def busy(self):
         return self.walk.on
 
@@ -677,7 +690,10 @@ def step_for(form, f, value):
     if f.kind == "tick":
         return dict(do="click", id=f.row["id"])
     if f.kind == "choice":
-        return dict(do="click", id=next(r["id"] for r in f.rows if words.shown(r.get("label")) == value))
+        those = [r["id"] for r in f.rows if words.shown(r.get("label")) == value]
+        if len(those) != 1:
+            raise Trouble(f"there are {len(those)} choices called {value}, so I took none" if those else f"{value} is not there any more")
+        return dict(do="click", id=those[0])
     return dict(do="set", id=f.row["id"], value=value)
 
 
@@ -687,6 +703,8 @@ def put(host, form, f, value, ask=None):
     if f.his:
         raise Trouble("that one is yours to fill in")
     f, L = form.bring(f), host.terppilot
+    if f.his:                                   # it was drawn anew on the way there
+        raise Trouble("that one is yours to fill in")
     before = flat(form.value(f))
     form.window.quit = lambda: L.halted
     step = step_for(form, f, value)
@@ -802,6 +820,8 @@ class Walk:
         s.his = time.time()
         if s.pending:                                   # a question came up that nobody saw coming: it is answered the usual way
             self.listens(False, "One question first")
+            if typed:                                   # a yes in writing counts no more here than anywhere: that has its own key on the card
+                return threading.Thread(target=s.written, args=(text,), daemon=True).start()
             return s.settled(text, began)
         over, loud = self.back if not typed and (self.voice.saying or began < s.stilled + .3) else "", getattr(s.ears, "peak", 0)
         if over and (self.loud and loud < .3 * self.loud or (loud < .6 * self.loud or not self.loud) and not words.is_stop(text) and set(words.clean(text)) <= set(words.clean(over))):
@@ -810,7 +830,8 @@ class Walk:
             self.loud = (self.loud + loud) / 2 if self.loud else loud
         self.hush()
         if words.is_stop(text) and words.mode(text) != "hold":
-            return s.stop()
+            s.stop()
+            return self.stop()                          # with a job on the PC as well, the first stop is about that and spares what goes on beside it
         if words.is_goodbye(text) and not self.order(text):
             return s.goodbye(text)
         self.phrases.put((text, began))
@@ -829,7 +850,10 @@ class Walk:
                 s = self.host.s
                 if self.on and bool(s.pending) == bool(self.ears):          # somebody else's question: it is asked and answered the usual way, and then this goes on
                     self.listens(not s.pending, "One question first" if s.pending else None)
-                    s.pending or self.go(self.now, "", True)
+                    if self.paused and self.on and not s.pending:
+                        self.on_hold(None, "")
+                    elif not s.pending:
+                        self.go(self.now, "", True)
                 continue
             waiting = None
             try:
@@ -875,8 +899,12 @@ class Walk:
         f = self.fresh()
         if not f:
             return
+        if do and f.kind in ("choice", "list") and not f.his and ((names := self.form.choices(f)) and nth(raw, names) or flat(raw) in map(flat, names)):
+            do = None                                   # "the last one", or a choice that is called Done
         if do:
             return getattr(self, "on_" + do, self.on_again)(f, raw)
+        if flat(f.name) != flat(self.now.name):         # the next page of the form in the same boxes: that was no answer to this one
+            return self.go(f, "The form changed. ")
         if f.his:                                       # whatever that was, it is not kept and not repeated
             return self.say(YOURS + ".")
         if m := WORDED.fullmatch(text):
@@ -953,10 +981,18 @@ class Walk:
 
     def on_go(self, f, said):
         m = GO.fullmatch(reflex.plain(said))
-        hits = m and fits(m[1] or m[2], [x.name for x in self.form.all])
-        self.go(self.form.all[hits[0]]) if hits else self.say("There is no field of that name. Say it again, or skip.")
+        hits, at = m and fits(m[1] or m[2], [x.name for x in self.form.all]), self.form.all.index(f)
+        self.go(self.form.all[next((i for i in hits if i > at), hits[0])]) if hits else self.say("There is no field of that name. Say it again, or skip.")
 
     def on_clear(self, f, said):
+        if (m := CLEAR.fullmatch(reflex.plain(said))) and m["name"]:            # "clear the phone field", and he is at another one
+            hits = fits(m["name"], [x.name for x in self.form.all])
+            if not hits or len(hits) > 1 and f not in [self.form.all[i] for i in hits]:
+                return self.say(f"Which one? {stop(many([self.form.all[i].name for i in hits]))}" if hits else "There is no field of that name. Say it again, or skip.")
+            if f not in [self.form.all[i] for i in hits]:
+                f = self.now = self.form.all[hits[0]]
+                self.at = hits[0]
+                self.show(f"{self.at + 1} of {len(self.form.all)}: {f.name or 'no name'}")
         if f.his or f.kind in ("choice", "list"):
             return self.say(YOURS + "." if f.his else "A choice cannot be emptied. Say another one, or skip.")
         if f.kind == "tick":
@@ -1001,7 +1037,9 @@ class Walk:
     def do(self, f, value, text):
         """Fills it in. Gives the field as it reads now, or nothing: then he was told why."""
         L = self.host.terppilot
-        if not self.on or L.halted:
+        if self.on and L.halted:                                # a stop that was about a job as well: the hands do nothing more, so this must not go on asking
+            self.stop()
+        if not self.on:
             return None
         was, L.spoken = L.spoken, f"{L.spoken} {text}"          # his own words: what he names himself is not news to him later
         try:

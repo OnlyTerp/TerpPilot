@@ -82,7 +82,7 @@ def desk(window, yes=True):
     def approve(what, chosen="", *a): asked.append((what, s.mode)); return yes
     L = TerpPilot(None, None, approve); L.window = window; L.spoken = "go through this form with me"; L.on_page = lambda step, w, row: window.play(L, step, w, row); L.steps, L.waited, L.focus_ms = [], 0, 0; L.past.begin()
     s.terppilot, s.set_mode = L, lambda to, line="", sub=None: (setattr(s, "mode", to), modes.append((to, line)))
-    host = Fake(s=s, terppilot=L, push=lambda **m: None, log=lambda *a, **k: print("      log", a, k), said="", asked="", draw=Fake(touch=lambda *a, **k: None, untouch=lambda: None)); L.host = host
+    host = Fake(s=s, terppilot=L, private=lambda: setattr(s, "hush", True), push=lambda **m: None, log=lambda *a, **k: print("      log", a, k), said="", asked="", draw=Fake(touch=lambda *a, **k: None, untouch=lambda: None)); L.host = host
     host.addons = {}; f = fields.Fields(host); s.stop = lambda: (setattr(s, "stops", s.stops + 1), setattr(L, "halted", True), f.stop()); f.asked_, f.modes = asked, modes; return f, s, L
 
 
@@ -223,6 +223,44 @@ def asks():
         yes or tell(f, "skip"); said = tell(f, "delete my account"); check(f"a choice that deletes asks: {yes}", len(f.asked_) == 2 and "Delete" in f.asked_[1][0] and w.row("Delete my account")["selected"] == yes, (said, f.asked_)); f.stop()
 
 
+def way_out():
+    """He gets out of it however he says so, and nothing goes where he did not hear that it goes."""
+    for t in ("I'm done", "quit", "exit", "that's enough", "stop the form", "stop filling in the form", "cancel the form", "leave the form", "let me out of here", "I want to stop"):
+        f, s, L = desk(w := signup()); ask(f, w, "go through this form with me"); tell(f, t); check(f"out: {t}", not f.busy() and not w.done and s.mode == "", w.done)
+    f, s, L = desk(w := signup()); ask(f, w, "go through this form with me"); s.stop = lambda: None; f.walk.listen("stop", time.perf_counter()); check("a stop that a job took for itself ends it as well", not f.busy())
+    f, s, L = desk(w := signup()); ask(f, w, "go through this form with me"); L.halted = True; tell(f, "Ada"); check("hands that were stopped: it does not go on asking for nothing", not f.busy() and not w.done)
+    f, s, L = desk(w := signup()); ask(f, w, "go through this form with me"); wrote = []; s.written, s.settled, s.pending = wrote.append, lambda *a: wrote.append("settled"), dict(x=1); f.walk.listen("yes", time.perf_counter(), typed=True); check("a yes in writing is no spoken one: it goes the way of all that is typed", wrote == ["yes"] and s.mode == "", wrote); s.pending = None; f.stop()
+    f, s, L = desk(w := signup()); ask(f, w, "go through this form with me"); gaming.closed = lambda *a, **k: "That one is private"; n = len(w.reads); said = tell(f, "Ada"); gaming.closed = lambda *a, **k: None; check("private by now: not read, nothing in it", not f.busy() and not w.done and len(w.reads) == n and "private" in said[0], said)
+    w = Page((E, "First name"), (E, "Email")); f, s, L = desk(w); ask(f, w, "go through this form with me"); w.body[0]["label"] = "Name of your bank"; said = tell(f, "Ada"); check("the same box is another field by now: asked anew", not w.done and said[0].startswith("The form changed. Name of your bank"), (w.done, said)); said = tell(f, "None"); check("and then it takes the answer", w.done == [("set", "Name of your bank", "None")], w.done); f.stop()
+    w = Page((E, "First name"), (E, "Email")); f, s, L = desk(w); ask(f, w, "go through this form with me"); w.body[0]["label"] = "Card number"; said = tell(f, "4111 1111"); check("nor is a card number taken there", not w.done and "4111" not in said[0], said); f.stop()
+    w = Page((D, "Status", dict(value="Open")), (D, "Colour"), (E, "Name"), options={1: ["Open", "Done"], 2: ["Red", "Green", "Blue"]}); f, s, L = desk(w); ask(f, w, "go through this form with me"); tell(f, "done", "the last one"); check("a choice that is called Done, and the last one of the choices", f.busy() and w.done == [("set", "Status", "Done"), ("set", "Colour", "Blue")], w.done); f.stop()
+    w = signup(); w.row("Mobile number")["value"] = "555"; w.row("Full name *")["value"] = "Ada"; f, s, L = desk(w); ask(f, w, "go through this form with me"); said = tell(f, "clear the phone number field", "777 888"); check("clear another field: that one, not this one", w.row("Full name *")["value"] == "Ada" and w.done == [("set", "Mobile number", ""), ("set", "Mobile number", "777888")], (w.done, said)); f.stop()
+    w = Page((E, "First name", dict(value="Ada")), (E, "Last name", dict(value="L")), (C, "News")); f, s, L = desk(w); said = ask(f, w, "clear the name field"); check("clear the name field, and there are two: neither", not w.done and "First name and Last name" in said, said)
+    w = Page((E, "Email"), (E, "Name"), (E, "Email")); f, s, L = desk(w); ask(f, w, "go through this form with me"); tell(f, "go to the email field"); check("two of one name on the way: the next one", f.walk.at == 2, f.walk.at); f.stop()
+    w = signup(); f, s, L = desk(w); ask(f, w, "go to the country field"); ask(f, w, "what are the choices"); f.noted("what are the choices", {}); check("the third one is of the choices", (f.quick("the third one", w) or {}).get("name") == "New Zealand"); f.noted("find me a restaurant", dict(steps=[dict(do="answer")])); check("something else was told since: the third one is of that", f.quick("the third one", w) is None)
+    p = Page((R, "Yes", dict(nth=0)), (R, "No", dict(nth=0)), (R, "Yes", dict(nth=0)), (R, "No", dict(nth=0))); g, *_ = desk(p); ask(g, p, "next field"); said = ask(g, p, "the third one"); check("two choices of one name: none is guessed", not p.done and "2 choices called Yes" in said, (p.done, said))
+    for n in ("Passwort", "Mot de passe", "Contrase\u00f1a", "Kartennummer", "Secret answer", "Mother's maiden name", "Enter the code we sent"): check(f"his alone: {n}", fields.Form(Page((E, n), (E, "Name"))).all[0].his)
+    for n in ("Postcode", "Promo code", "Country code", "Name", "Question"): check(f"not his alone: {n}", not fields.Form(Page((E, n), (E, "Name"))).all[0].his)
+    f, s, L = desk(w := signup()); ask(f, w, "go to the email field"); check("what stands in a form stays out of the logs", s.hush)
+
+
+def in_the_app():
+    """Through the program's own door: app.Session gives his words to whoever is on, and gets him out when that one is broken."""
+    import io, app
+    class Call(app.Session):
+        def __init__(self, host): self.host, self.mode, self.alone, self.hush, self.lane, self.turn, self.file, self.sent, self.voice = host, "count", True, False, threading.RLock(), [], io.StringIO(), [], Fake(hush=lambda: None, know=lambda t: None)
+        def push(self, **m): self.sent.append(m)
+        def no_head(self): pass
+    f, s, L = desk(w := signup()); ask(f, w, "go through this form with me"); got = []; f.host.fields, f.host.broken = f, lambda *a: None; f.host.count = Fake(held=False, on=False, listen=lambda text, began, **k: got.append((text, k)), hush=lambda: got.append("hush"), stop=lambda: got.append("stop"))
+    c = Call(f.host); c.counts("Ada", 5.0); c.counts("Grace", 6.0, typed=True); check("his words go to the walk", [f.walk.phrases.get(timeout=2) for _ in range(2)] == [("Ada", 5.0), ("Grace", 6.0)] and not got, got)
+    c.log("here", text="Ada Lovelace"); c.log("said", text="Ada Lovelace. E-mail"); check("nothing of it stands in the log, nor does what is said back", "Ada" not in c.file.getvalue() and "(not kept)" in c.file.getvalue(), c.file.getvalue())
+    c.before_it, c.dictation = "count", Fake(on=False); c.quiet_till = None; c.dictated("x"); check("he dictated in the middle: back to the form", c.mode == "count", c.mode)
+    f.walk.listen = lambda *a, **k: 1 / 0; c.mode = "count"; c.counts("Ada", 7.0); check("a broken walk lets him go, and gives the ears back", not f.busy() and c.mode == "" and s.ears.whole is False and s.ears.longest == 5, (f.busy(), c.mode))
+    c.mode = "count"; c.dictated("x"); check("it ended while he dictated: not back into it", c.mode == "", c.mode)
+    c.mode = "count"; c.counts("mugs six", 8.0); check("without a walk they go to the count", got == [("mugs six", {})] and c.mode == "count", got); c.log("here", text="mugs six"); check("which may stand in the log", "mugs six" in c.file.getvalue())
+    f.host.count.on = True; c.dictated("x"); check("back to the count too", c.mode == "count"); f.host.count.listen = lambda *a, **k: 1 / 0; c.counts("mugs", 9.0); check("a broken count lets him go as well", got[-1] == "stop" and c.mode == "", got)
+
+
 def until(test, wait=6):
     end = time.time() + wait
     while not (r := test()) and time.time() < end: time.sleep(.01)
@@ -238,5 +276,5 @@ def by_itself():
 
 
 if __name__ == "__main__":
-    meanings(); names(); one_by_one(); classic(); his_alone(); faults(); through(); asks(); by_itself()
+    meanings(); names(); one_by_one(); classic(); his_alone(); faults(); through(); asks(); way_out(); by_itself(); in_the_app()
     print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.stdout.flush(); __import__("os")._exit(bool(bad))
