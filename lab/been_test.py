@@ -195,6 +195,16 @@ closes = lambda said: (r := reflex.find(said, NS(at=dict(window_id=9), url="", t
 for said, want in (("close Notepad++", 2), ("close Notepad", 1), ("Close notepad plus plus.", 2)): check(f"{said} closes window {want}", closes(said) == want, closes(said))
 now[:] = both[:1]; check("close Notepad++ with only Notepad open: nothing is closed", not closes("close Notepad++"), closes("close Notepad++"))
 now[:] = both[1:]; check("and the other way round", not closes("close Notepad"), closes("close Notepad"))
+# ---- apps with names in other alphabets: each one was called nothing, so all of them were the same one, and none could be opened
+E = desktop.Desktop.__new__(desktop.Desktop); there = [dict(window_id=1, app_name="WeChat.exe", title="文件传输助手")]; began = []
+E.windows, E.apps, E.front, E.front_of = lambda: there, None, None, lambda x: x["title"]
+E.hands = NS(call=lambda *a: dict(ok=True, data=dict(apps=[dict(name=n, launch_path=n) for n in ("Блокнот", "Калькулятор", "微信", "Paint")])))
+E.start = lambda path: (began.append(path), there.append(dict(window_id=len(there) + 1, app_name="app.exe", title=f"1 - {path}")))
+check("other alphabets: every app keeps its own name", len(E.installed()) == 4 and E.has("Блокнот") and not E.has("网易云音乐") and E.running("微信") is None, list(E.installed()))
+def opens(name):
+    try: return E.open(name)
+    except desktop.Stop as e: return e
+got = [opens(n) for n in ("Калькулятор", "блокнот", "微信")]; check("other alphabets: and is opened by it", got == ["1 - Калькулятор", "1 - Блокнот", "1 - 微信"] and began == ["Калькулятор", "Блокнот", "微信"], got)
 import privacy
 kept = privacy.Names(); kept.list, kept.tests = ["Notepad++"], [("Notepad++", *kept.test("Notepad++"))]; kept.all = lambda: kept.list
 check("private: Notepad++, by its program and by its title, and not Notepad", kept.hides("notepad++.exe") and kept.hides(title="new 1 - Notepad++") and not kept.hides("notepad.exe", "new 1 - Notepad"), kept.tests)
