@@ -437,7 +437,7 @@ def unzip(path, stopped=lambda: False):
     if not zipfile.is_zipfile(path):
         raise Trouble("I can only unpack zip files")
     with zipfile.ZipFile(path) as z:
-        every, to = z.infolist(), free(os.path.splitext(path)[0])
+        every, to = z.infolist(), free(os.path.splitext(path)[0], folder=True)
         if any(x.flag_bits & 1 for x in every):
             raise Trouble("it needs a password, and that is for you to type")
         if len(every) > 200_000 or shutil.disk_usage(os.path.dirname(path)).free < sum(x.file_size for x in every) + 1e9:

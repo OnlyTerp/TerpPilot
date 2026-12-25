@@ -46,4 +46,10 @@ def before_1970():
     return sorted(os.path.basename(os.path.dirname(b)) for _, b in moves) == ["1965-04", "2024-07"] and os.path.basename(names[0][1]) in ("1965-04-11 grandma.jpg", "1965-04-12 grandma.jpg", "1965-04-13 grandma.jpg")
 check("a scanned photo with a date before 1970: sorted by month and renamed like the others", before_1970)
 
+
+def dotted():
+    with zipfile.ZipFile(OUT / "release-1.2.zip", "w") as z: z.writestr("a.txt", "a")
+    return [os.path.basename(tidy.unzip(str(OUT / "release-1.2.zip"))[0]) for _ in range(2)] == ["release-1.2", "release-1.2 (2)"]
+check("a zip with a dot in its name, unpacked a second time: the number comes behind the whole name", dotted)
+
 shutil.rmtree(OUT, True); print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))
