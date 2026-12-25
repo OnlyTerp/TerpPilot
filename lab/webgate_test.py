@@ -201,23 +201,23 @@ ASKS = dict(
 # These must not: they go on, look for something, or are only the name of a page.
 FREE = dict(
     en="Add to cart|Add to basket|Add to bag|Order history|Your orders|Track order|Order details|Order status|Buying guide|Buyer's guide|How to buy a used car|How to delete your account|"
-       "How do I cancel my subscription?|Shipping and returns|Delete history: learn more|Share prices today|Share price history|Read reviews|Write a review|Next|Send-off photos|Save for later|Add to wishlist|"
+       "How do I cancel my subscription?|Shipping and returns|Share prices today|Share price history|Read reviews|Write a review|Next|Send-off photos|Save for later|Add to wishlist|"
        "Continue to shipping|Payment options|Payment methods|Cancellation policy|Free cancellation|Free returns|Refund policy|Terms and conditions|Privacy policy|Checkout FAQ|Filter|Apply filters|Apply coupon|"
        "Apply changes|Sort by price|View cart|Compare|See all deals|Today's deals|Best Sellers|Gift ideas|Customer service|Contact us|Store locator|Size guide|Show more|Load more|Previous|Search|Menu|Log in|Sign in|"
-       "Create account|My bookings|Manage booking|Check availability|View details|See prices|Choose seats|Select dates|Change dates|Learn more|Read more|Watch trailer|Play|Reviews of the best pay-TV boxes|"
+       "Create account|My bookings|Manage booking|Check availability|View details|See prices|Choose seats|Select dates|Change dates|Learn more|Read more|Watch trailer|Play|"
        "What is a reserve price?|The Postman Always Rings Twice|Nature reserve map|Reserved seating plan|Reservations|Book reviews|Books|Bookmarks|Audiobooks|Applied physics|Applications|Job alerts|"
        "Post office opening hours|Posts|Postcards|Bid history|View bids|Time left|Watchlist|Pledge history|Tips and tricks|Signature dishes|Sign language course|Subscription plans|Membership benefits|Premium features|"
        "Pricing|Rental cars|Rent prices in Berlin|Publishing news|Publishers|Sending abroad: customs explained|Deleted scenes|Delivery times|Return to shop|Back to results|Continue shopping|Skip to content|Close|"
        "Cancel|No thanks|Keep subscription|Go back|Remember me|Accessibility|Purchase history|Sellers|Top sellers|Transfer news|Transfers and rumours|Trade fairs 2026|Payday sale|Free trial terms|Trial of the century|"
-       "Accept cookies? Learn more|Allowance calculator|Add to order|Add to list|Bestsellers in Books|Book Club picks|Book recommendations|Rent vs buy calculator|How to apply|How to return an item|What is Prime?|"
-       "Where is my order?|Order by date|Order tracking|Orders and returns|Buy box explained|Pay gap report|Payroll software reviews|Sell-by dates|Trial results|Cancel search|Cancel editing|Cancelled flights today|"
+       "Allowance calculator|Add to order|Add to list|Bestsellers in Books|Book Club picks|Book recommendations|Rent vs buy calculator|How to apply|How to return an item|What is Prime?|"
+       "Where is my order?|Order by date|Order tracking|Orders and returns|Pay gap report|Payroll software reviews|Sell-by dates|Trial results|Cancel search|Cancel editing|Cancelled flights today|"
        "Application status|Apply filter|Apply code|Apply 3 filters|Apply theme|Sign up|Signs of spring|Reserve list|Vote results|Voting guide|Voters go to the polls|Post-war history|Subscriber benefits|Tipping guide|"
        "Tip of the day|Renewable energy|Upgrade guide|Upgrade options|Back to top|Back to school|Back|Support|Support center|List view|List of countries|File formats|Files|Join the conversation|Start here|"
        "Start reading|Get started|Get directions|Get help|Try again|Try another search|Continue|Continue reading|Continue with email|Continue as guest|Choose plan|See plans|View plan|Compare plans|"
        "Accepted payment methods|Consent management explained|Agreement archive|Clear filters|Clear search|End of season sale|Stop video|Turn on captions|Turn off captions|Close ad|Let's go|Add review|Your reviews|"
        "Message seller|Contact host|Show phone number|Open map|Invest in yourself: reading list|Gift cards|Gifts|Hotels in Rome|Flights|Rooms|Restaurants|Give feedback|Request info|Deals|Electronics|New arrivals|"
        "Quick view|View all reviews|Ask a question|Report an issue|Recently viewed|Product details|Specifications|In stock|Notify me|Pick a size|Color: red|Quantity|Update quantity|Move to wishlist|Cookie settings|"
-       "Language|Currency|Sign in to continue|Forgot password?|Show password|Resend? Learn more|Expand|Collapse|Fullscreen|Subtitles|Playback speed|Live chat|Careers|Investors|Press|About us|Membership|"
+       "Language|Currency|Sign in to continue|Forgot password?|Show password|Expand|Collapse|Fullscreen|Subtitles|Playback speed|Live chat|Careers|Investors|Press|About us|Membership|"
        "Try on virtually|Start search|Get the app|See more results|Join a call",
     de="In den Warenkorb|In den Einkaufswagen|Zum Warenkorb|Warenkorb ansehen|Meine Bestellungen|Bestellverlauf|Bestellübersicht|Bestellstatus|Sendung verfolgen|Sendungsverfolgung|Kaufberatung|Kaufratgeber|"
        "Wie kaufe ich ein gebrauchtes Auto?|Wie kann ich mein Konto löschen?|Wie lösche ich mein Konto?|Versand und Rückgabe|Versandkosten|Aktienkurse heute|Bewertungen lesen|Bewertung schreiben|Weiter|"
@@ -368,6 +368,18 @@ for x in ("How it works. Buy now", "Why wait? Order now", "How to pay: pay now",
           "Send", "Send off", "Transfer", "Transfer to Ada", "Trade", "Trade now", "Checkout", "Post", "Post it", "Comment supprimer", "Como membro, comprar agora", "Clear purchase history", "Delete bid history", "Rent or buy", "Buy or rent now", "Wie besprochen: jetzt kaufen"):
     check(f"{x} does not ask", risk(Page(x)))
 for x in ("How to delete a photo", "How do I pay for this?", "Wie lösche ich ein Foto?", "Cómo pagar una factura", "Comment payer une facture", "Como apagar uma foto", "Stock price history", "Purchase history", "Terms of payment explained"): check(f"{x} asks", not (what := risk(Page(x))), what)
+# A question may only go away where nothing can be meant but a page. A button's name can be a heading and a button in one, and its signs are written by the page
+for x in ("Delete history: learn more", "Buy now? Learn more", "Accept cookies? Learn more", "Resend? Learn more", "Buy box explained", "Reviews of the best pay-TV boxes"):
+    check(f"{x} on a button does not ask", risk(Page(x))); check(f"{x} as a link that leads there asks", not (what := risk(Page(x, "Hyperlink", LINK))), what)
+for x in ("What is Premium Buy Premium", "How to cook pasta Buy recipe", "Purchase history Delete all", "Bid history\nDelete", "Vote results \u2022 Send", "Trade fair \u200bPay", "Transfer news (Delete)", "Post-war\u3002Pay", "How to pay\u2026 Pay", "How to pay > Pay", "Was ist Premium Kaufen", "Was ist Premium K\u00fcndigen", "Trade wars Usu\u0144",
+          "Warum warten kaufen", "Warum nicht kaufen", "Pourquoi attendre acheter", "Pourquoi pas acheter", "Como socio pagar", "WHAT IS PREMIUM BUY PREMIUM", "Purchase history \u524a\u9664", "Share price"):
+    check(f"{x!r} does not ask", risk(Page(x)))
+for x in ("How to delete your account", "Purchase history", "Trade fairs"):
+    p = Page(x, "CheckBox"); p.rows[1]["selected"] = False; check(f"a switch called {x} does not ask as before", x != "How to delete your account" or risk(p))
+for x in ("What is Premium?", "How to delete your Google account", "Wie kann ich mein Konto l\u00f6schen?", "C\u00f3mo elimino mi cuenta", "\u00bfC\u00f3mo puedo cancelar mi pedido?"): check(f"{x} asks", not (what := risk(Page(x))), what)
+def beside(x, *others):
+    p = Page(x); p.rows |= {n: dict(id=n, role="Hyperlink", label=o, enabled=True, value=LINK, at=(0, 40 * n, 90, 40 * n + 30)) for n, o in enumerate(others, 2)}; return risk(p)
+check("Firma in a German menu asks", not beside("Firma", "Produkte", "Karriere", "Impressum")); check("Firma under a contract does not ask", beside("Firma", "Produkte", "Impressum", "Leggi il contratto") and beside("Firma", "Rifiuta") and beside("Firma"))
 
 # ---- 3. where these words count, and where not ----------------------------------------------------------------------------------------
 for x in ("Reserve", "Réserver", "Reservieren", "Prenota"):

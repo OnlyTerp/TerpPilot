@@ -250,14 +250,42 @@ def deed(label):
     return next((k for k in DEEDS if DEEDS[k].match(label)), None) if len(label) <= 80 else None
 
 
-def titled(label):
-    """Is this only the name of a page, however it begins: "How to delete your account", "Delete history: learn more"? Nothing else may be said in it."""
-    label = bare(" ".join(str(label or "").split())).strip("\u00bf\u00a1 ")
-    if re.fullmatch(r"(?i)[^.;,&+/|:?!]{2,60}(?:[:?] ?learn more\W?| explained)", label):
-        return True
-    m = TITLES.match(label)
-    return bool(m) and len(label) <= 120 and not re.search(r"[.!;:,&+/|\u2013\u2014]|\?.*\w| - |(?<!\w)(?:and|or|then|now|with|to all|und|oder|jetzt|y|ahora|et|ou|maintenant|e|agora)(?!\w)", label[m.end():], re.I)
+def company(label, window):
+    """Is this "Firma" in a German menu, where it is the company? In Italian and Spanish it signs, so the page has to be German, and nothing on it may be there to be signed."""
+    if str(label).strip().casefold() != "firma":
+        return False
+    text = " ".join(str(r.get("label") or "") for r in window.rows.values()) + " " + str(getattr(window, "title", "") or "")
+    own = {x.casefold() for x in re.findall(r"(?i)(?<!\w)(?:impressum|datenschutz|\u00fcber uns|kontakt|produkte|unternehmen|karriere|leistungen|startseite|einstellungen|abmelden|speichern|abbrechen|rechnungen|kunden|auftr\u00e4ge|angebote)(?!\w)", text)}
+    return len(own) > 1 and not re.search(r"(?i)document[oi]|contratt?[oi]|accordo|acuerdo|annulla|cancelar|accett|acept|unterschr|signatur", text)
 
+
+def titled(label, risky, goes=False):
+    """Is this only the name of a page, however it begins: "How to delete your account", "Purchase history"? risky: does a piece of it need his yes? goes: it is a link with an address.
+    It takes a question away, so it has to be sure: a button's name can be a heading and a button in one ("What is Premium Buy Premium"), and any sign, sentence or other script in it ends it."""
+    raw = unicodedata.normalize("NFC", str(label or "")).strip().lstrip("\u00bf\u00a1 ")
+    plain = bare(raw)
+    if len(plain) != len(raw):
+        return False
+    if goes and re.fullmatch(r"(?i)[^.;,&+/|:?!]{2,60}(?:[:?] ?learn more\W?| explained)", plain):
+        return True                             # on a button "Delete history: learn more" can be both at once
+    m = TITLES.match(plain)
+    if not m or len(plain) > 120 or not re.fullmatch(r"[ -]?(?:[A-Za-z0-9\u00df'\u2019]|(?<=\w)[ -](?=\w)|vs\.)*(?: ?\?)?", plain[m.end():]) or not goes and plain.isupper():
+        return False
+    rest = plain[m.end():]
+    if re.search(r"(?<!\w)(?:and|or|then|now|with|to all|und|oder|jetzt|y|ahora|et|ou|maintenant|e|agora)(?!\w)", rest, re.I):
+        return False
+    if not re.match(r"(?:how|what|why|where|when|wie|was|warum|wo|como|comment|pourquoi)\b", plain, re.I):       # "Purchase history", and behind it nothing that does something. "Share prices" on a button can be sharing them
+        return not (risky(raw[m.end():].strip(" -?")) and not (goes and re.match("(?i)review", plain)) or not goes and re.fullmatch(r"(?i)(?:share|stock) prices?\W*", plain))
+    if re.match(r"(?:why|warum|pourquoi) (?:not|wait\w*|nicht|noch|warten|zogern|pas|attendre|no|esperar)\b|como (?!\w*[aei]r(?:se|l[aeo]s?)?\b|(?:se|puedo|puede|puedes|podemos|posso|pode|podes|hago|faco|funciona\w*|cancelo|elimino|excluo|apago|borro|compro|pago|devuelvo|devolvo)\b)", plain, re.I):
+        return False                            # "Warum warten kaufen", and "Como socio pagar" is "Pay as a member"
+    german = re.match(r"(?:wie|was|warum|wo)\b", plain, re.I)      # there every noun has a capital
+    return not any(risky(x.split()[0] if german else x) for n in re.finditer(r"(?<=\w)[ -]+(?=[A-Z])", rest) if n.start() for x in [raw[m.end() + n.end():]] if leads_with(x, risky))
+
+
+def leads_with(text, risky):
+    """Is the beginning of this the risky part: "Buy Premium", "Place order"?"""
+    first = text.split()
+    return any(risky(" ".join(first[:n])) for n in (1, 2))
 
 
 def heavy(label):
@@ -650,7 +678,7 @@ def card(what, row, rows, title="", box="", around="", dialog=False, do="click",
     label is what is written on it, picked are the files it is about, count how many that are if the list shows only some, code is what the program calls it."""
     inner = re.sub(r"^Press (?:space|[a-z]): (?=.)", "", what) if do == "key" else what
     name = inner.split(': "')[0]
-    about = m[1] if (m := re.fullmatch(r'(?s)(?:Press|Answer) [^"]+?: ([^"].*)', inner)) else ""
+    about = m[1] if (m := re.fullmatch(r'(?s)(?:Press|Answer) (?:"[^"]*"(?=: the (?:total is|page) )|[^"]+?): ([^"].*)', inner)) else ""
     does = icon(name)
     kind = (question(about, "OK") or (effect(label) or ends(about, True),))[0] if about else does if does in ("delete", "buy") else ends(name) or does or next((k for k, x in SIMPLE.items() if x.match(name)), None)
     if not (about or kind) and re.fullmatch(r"(?i)\W*confirm\W*", label) and (hit := question(around, "OK", dialog)):
