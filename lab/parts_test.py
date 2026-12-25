@@ -44,7 +44,7 @@ def rules():
     example = parts.read(Path(parts.HERE).parent / "setup.example.toml")
     check("the example file changes nothing until somebody edits it", example == own, example)
     for text, says in [('[brain]\nuse="gemini"', "can be claude, chatgpt, api, local"), ('[brains]\nuse="claude"', "no part called [brains]"), ('[brain]\nmodle="x"', "no setting called modle"),
-                       ('[brain]\nuse="local"', "say which model"), ('[brain]\ncontext="8k"', "a number"), ('[brain]\nuse="api"\nkey="sk-abc"', "that is a key itself"), ("[brain", "cannot be read"), ('[voice]\nuse="local"\n[ears]\nuse="off"', "needs this PC's ears")]:
+                       ('[brain]\nuse="local"', "say which model"), ('[brain]\ncontext="8k"', "a number"), ('[brain]\nuse="api"\nkey="sk-abc"', "that is a key itself"), ("[brain", "cannot be read"), ('[brain]\nuse="local"\nmodel="x"\naddress="localhost:11434/v1"', "localhost:11434/v1 is no address of a model"), ('[brain]\nuse="local"\nmodel="x"\naddress="http://localhost:114x4/v1"', "is no address of a model"), ('[voice]\nuse="local"\n[ears]\nuse="off"', "needs this PC's ears")]:
         got = raises(parts.Wrong, lambda: setup(text))
         check(f"a mistake is told plainly: {says}", says in got and "sk-abc" not in got, got)
     s = setup('[brain]\nuse="local"\nmodel="qwen"\naddress="http://127.0.0.1:1234/v1"')
