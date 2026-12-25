@@ -37,7 +37,10 @@ def boxes():
     check("  the same for trouble later in the start, and what TerpPilot opens does not inherit it", late[0] == ["env", False, "1"] and "did not help" in late[1][1] and late[-1] == ["over"], late)
     (src.parent / ".update").mkdir(); half = src.parent / ".update/half"; half.write_text("1.3.0")
     for name, more in ("an update broke off half way: finishing it is offered, not install.cmd", {}), ("  also right after a repair, which cannot help there", dict(TERPPILOT_REPAIRED="1")):
-        got = start(6, **more); check(name, "broke off half way" in got[1][1] and "install.cmd" not in got[1][1] and got[-1][1][-2:] == ["/c", ".\\update.cmd"] and got[1][2] & 0xF == 4, got)
+        got = start(6, **more); check(name, len(got) == 2 and "broke off half way" in got[0][1] and "install.cmd" not in got[0][1] and got[-1][1][-2:] == ["/c", ".\\update.cmd"] and got[0][2] & 0xF == 4, got)
+    got = start(7); check("  before anything of the mixed files runs. After a no he can still work with it", got[0][0] == "box" and got[1][0] == "env", got)
+    got = start(6, TERPPILOT_TRYING="1"); check("  a new version that is being tried does not stop at that question", "one version and some of another" not in str(got[0]), got)
+    import _winapi; held = _winapi.CreateFile(str(half), 0x80000000, 1, 0, 3, 0, 0); got = start(6); check("  while the files are still being copied, get.ps1 holds that mark: he is told to wait, and no second update begins", len(got) == 1 and "being updated this minute" in got[0][1] and got[0][2] & 0xF == 0, got); _winapi.CloseHandle(held)
     half.unlink(); (src.parent / ".update/plan.json").write_text("{}"); got = start(6)
     check("  the same where its own update was cut off and cannot be taken back: swap.py is gone", "broke off half way" in got[0][1] and got[-1][1][-1] == ".\\update.cmd", got)
     shutil.copy(HOME / "swap.py", src.parent / ".update"); (src.parent / ".update/plan.json").write_text('{"state": "back"}'); got = start(6, TERPPILOT_REPAIRED="")

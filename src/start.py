@@ -42,7 +42,17 @@ if __name__ == "__main__":
     sys.modules["start"] = sys.modules[__name__]        # app.py takes sorry() from there, and it has to be this one, which knows about the repair
     os.chdir(HERE.parent)                       # as the icon does. start.cmd may be called from a folder full of downloads, and Python looks there first for claude, codex or winget
     plan = HERE.parent / ".update/plan.json"    # a new version was being put in place. If that was cut off, all files go back first, see swap.py
-    torn = plan.exists()
+    torn, half = plan.exists(), plan.with_name("half")
+    if half.exists() and not os.environ.get("TERPPILOT_TRYING"):       # mixed files may well start, and then go wrong somewhere else. If he says no, he can still work with it
+        try:
+            with open(half, "r+b"):             # get.ps1 holds it as long as it copies
+                pass
+            sorry("Some files of TerpPilot are of one version and some of another.", torn=True)
+        except PermissionError:
+            box("TerpPilot is being updated this minute. Wait until that window says that it is done, and start TerpPilot then.", 0x40)
+            sys.exit(1)
+        except FileNotFoundError:               # done just now
+            pass
     try:
         goes = not torn or runpy.run_path(str(plan.with_name("swap.py")))["settle"](plan.parent)
         torn = False

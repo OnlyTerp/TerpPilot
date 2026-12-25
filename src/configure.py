@@ -565,7 +565,7 @@ def locked(address, yes):
     if u.query or u.fragment or "@" in u.netloc:
         address = far(f"{u.scheme}://{u.netloc.rpartition('@')[2]}{u.path}")
         print("    Only the address itself was taken. What stood in it besides, such as a key or a password, is not kept")
-    if address.lower().startswith("http://") and outside(address):
+    if unlocked(address):
         safe = "https" + address[4:]
         if lives(address):
             return safe
@@ -671,16 +671,32 @@ def fetched(url, key, maker):
     ask = urllib.request.Request(url, headers={"User-Agent": "TerpPilot"} | ({"anthropic-version": "2023-06-01"} if maker == "anthropic" else {}))       # some services turn Python's own name away
     if key:                                     # a redirect to somewhere else does not take the key along
         ask.add_unredirected_header(*(("x-api-key", key) if maker == "anthropic" else ("Authorization", "Bearer " + key)))
-    with (DIRECT.open if parts.at_home(dict(address=url)) else urllib.request.urlopen)(ask, timeout=8) as r:
+    with (DIRECT.open if parts.at_home(dict(address=url)) else by_script(url) or urllib.request.urlopen)(ask, timeout=8) as r:
         return json.loads(r.read(1 << 24))
+
+
+def by_script(url):
+    """The way out that a company's script names, as the brain itself takes it, see through() in brain.py. Nothing if there is none."""
+    way = "" if os.environ.get("HTTPS_PROXY") or os.environ.get("ALL_PROXY") else parts.scripted(urlsplit(url).hostname or "")
+    return way and urllib.request.build_opener(urllib.request.ProxyHandler(dict(http=way, https=way))).open
+
+
+def asked_at(m):
+    """Where the service of this brain is asked."""
+    if m["maker"] == "anthropic":
+        return (os.environ.get("ANTHROPIC_BASE_URL", "").rstrip("/") or "https://api.anthropic.com") + "/v1"
+    return (m.get("address") or os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com/v1").rstrip("/")
+
+
+def unlocked(address):
+    """Would a key travel there for others on the way to read?"""
+    return address.lower().startswith("http://") and outside(address)
 
 
 def tried(m):
     """Do this key and this address work together? Asks only for the list of models, which costs nothing. Returns (the models or None, what is wrong):
     "" nothing, "open" the list is there for everybody, so it says nothing about the key, "key", "address", "silent" nobody answers, "unsure"."""
-    key, maker = parts.key(m["key"]), m["maker"]
-    own = os.environ.get("ANTHROPIC_BASE_URL", "").rstrip("/")
-    at = f"{own or 'https://api.anthropic.com'}/v1" if maker == "anthropic" else (m.get("address") or os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com/v1").rstrip("/")
+    key, maker, at = parts.key(m["key"]), m["maker"], asked_at(m)
     if not re.fullmatch("[!-~]+", key):         # a space or a letter that no key has
         return None, "key"
     try:
@@ -777,7 +793,7 @@ def api(a, was=None):
         print(f"    {key} is not set on this PC yet. " + (set_it(key) if a.yes else "It is the name under which Windows keeps your key. TerpPilot writes down only that name"))
         if not a.yes:
             key = out["key"] = given(key)
-    bare = a.yes and out.get("address", "").startswith("http://") and outside(out["address"])          # nobody has said yes to a key that others can read
+    bare = a.yes and unlocked(asked_at(out))          # nobody has said yes to a key that others can read
     have = settled(a, out) if parts.key(key) and not bare else None
     if a.model:
         out["model"] = a.model
@@ -811,7 +827,10 @@ def settled(a, out):
         if said and not re.fullmatch(YES, said) and short(said):
             print("    That is not a whole address. It looks like https://api.example.com/v1")
         elif said and not re.fullmatch(YES, said):
-            out["address"] = locked(placed(said), a.yes)
+            new = locked(placed(said), a.yes)
+            host, kin = urlsplit(new).netloc, belongs(out["key"])
+            if host == urlsplit(asked_at(out)).netloc or kin and lives(new) == kin or agreed(f"Your key in {out['key']} goes to {host} then. Is that the right service?", "n"):       # one wrong letter, and somebody else has the key
+                out["address"] = new
 
 
 def set_it(key):

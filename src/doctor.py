@@ -255,7 +255,10 @@ def mind(role, m, ask):
     if m["use"] == "api":
         if not row(f"Key in {m['key']}", parts.key(m["key"], fresh=True), "", configure.set_it(m["key"]) + ". Never write the key into a file here"):
             return
-        (have, wrong), who = configure.tried(m), configure.service(m) if m.get("address") in (None, *configure.SERVICES.values()) else "The service"         # only asks for its list of models. The name of a company's own stays out of the report
+        bare = configure.unlocked(configure.asked_at(m))         # nobody has asked for anything yet, so his key does not go out where others can read it
+        if bare:
+            row("The way to the service is locked", False, "its address begins with http, so others on the way could read your key. It was not tried", "If that service has an address with https, set it up again with that one", needed=False)
+        (have, wrong), who = (None, "bare") if bare else configure.tried(m), configure.service(m) if m.get("address") in (None, *configure.SERVICES.values()) else "The service"         # only asks for its list of models. The name of a company's own stays out of the report
         if wrong in ("", "key") and not row(f"{who} accepts the key", not wrong, "", f"Copy the key from {who} once more, or make a new one there. Then search Windows for 'environment variables', and put it into {m['key']}"):
             return
         if wrong == "silent":

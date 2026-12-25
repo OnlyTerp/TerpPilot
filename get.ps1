@@ -80,11 +80,12 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
     }
     function Copy-Over($from, $to, $old) {  # all files or none: half of a new version on top of half of an old one may not start. What stood there waits in $old until the last one is in
         $done, $was, $fresh, $whole = $false, @(), @(), (-not $torn)
-        $half = Join-Path $to '.update\half'          # stays behind if the power goes: src\start.py then offers to run this again
+        $half, $hold = (Join-Path $to '.update\half'), $null         # stays behind if the power goes: src\start.py then offers to run this again
         Remove-Item -LiteralPath $mark -ErrorAction SilentlyContinue
         try {
             $null = New-Item -ItemType Directory -Force (Split-Path $half) -ErrorAction Stop
             Set-Content -LiteralPath $half $it.version -ErrorAction Stop
+            try { $hold = [IO.File]::Open($half, 'Open', 'Read', 'Read') } catch { }         # held as long as this runs: so start.py knows whether to wait or to offer it
             foreach ($f in Get-Names $from | Sort-Object { $_ -eq 'VERSION' }) {            # VERSION last: a copy that was cut off does not say it is the new one
                 $at, $back = (Join-Path $to $f), (Join-Path $old $f)
                 foreach ($d in (Split-Path $at), (Split-Path $back)) { if (-not (Test-Path -LiteralPath $d)) { $null = New-Item -ItemType Directory -Force $d -ErrorAction Stop } }
@@ -106,6 +107,7 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
                 foreach ($f in $fresh) { Remove-Item -LiteralPath (Join-Path $to $f) -Force -ErrorAction SilentlyContinue }
                 foreach ($f in $was) { try { Copy-Item -LiteralPath (Join-Path $old $f) -Destination (Join-Path $to $f) -Force -ErrorAction Stop } catch { $whole = $false; Write-Host "    $f could not be put back" -ForegroundColor DarkGray } }
             }
+            if ($hold) { $hold.Dispose() }
             if ($done -or $whole) { Remove-Item -LiteralPath (Split-Path $half) -Recurse -Force -ErrorAction SilentlyContinue }
         }
     }

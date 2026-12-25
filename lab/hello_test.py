@@ -217,6 +217,13 @@ def news():
             hello.slow = lambda: False; t = H.three(w); check(f"no internet and no brain, {name}: three that work", len(set(t)) == 3 and not late(*t), t)
         a = H.serve(dict(do="hello", act="ideas"), None); check("and the answer is one as well", a.count("\u201c") == 3 and "YouTube" not in a, a)
         bare = Hello(host()); bare.host.addons = {}; check("also with every part left out", not late(*bare.three(None)) and bare.serve(dict(do="hello", act="ideas"), None))
+        few = Hello(host()); few.host.addons = {}; was = tongue.code
+        try:
+            for tongue.code in tongue.ALL:
+                if not hello.own("lines"): continue
+                a = few.serve(dict(do="hello", act="ideas"), None); b = few.serve(dict(do="hello", act="more"), None)
+                check(f"only two things are left to try, {tongue.code}: it names those two", all("{" not in x and sum(hello.bare(t) in x for t in hello.own("try").values()) == 2 for x in (a, b)), (a, b))
+        finally: tongue.code = was
     finally: hello.online, hello.slow = lambda: True, lambda: False
     check("three for the first look: real short commands", all(reflex.find(x, None, lambda: []) for x in ("set a timer for ten minutes", "turn it down a bit")))
     import system; check("a screenshot is certain too", any(rule.fullmatch("take a screenshot") for rule, _ in system.CERTAIN))

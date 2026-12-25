@@ -131,6 +131,14 @@ def line(kind, english, *with_):
     return ((own("lines") or {}).get(kind) or english).format(*with_)
 
 
+def some_of(kind, things):
+    """Such a line about up to three things to try. With fewer, what stands between the others goes: "a", "b" or "c" becomes "a" or "b"."""
+    if len(things) > 2:
+        return line(kind, "", *things)
+    begin, _, last, end = own("lines")[kind].split("{}")
+    return begin + last.join(things) + end
+
+
 def bare(text):
     """Without the question marks, for the middle of a sentence."""
     return text.strip("\u00bf? \u00a0")
@@ -373,7 +381,7 @@ class Hello:
         some = [x for x in dict.fromkeys(pool + self.sure()) if his([x])][:3]
         self.given += some
         if own("try") and own("lines"):
-            return line("ideas" if step["act"] == "ideas" else "more", "", *map(bare, his(some)))
+            return some_of("ideas" if step["act"] == "ideas" else "more", [bare(x) for x in his(some)])
         return f"{self.at(window) if step['act'] == 'ideas' else 'Also try'} {listed(some)} Or say it your way."
 
     def around_again(self, window):

@@ -26,6 +26,7 @@ class Key:
     def __init__(s, at): s.at = at
     def __enter__(s): return s
     def __exit__(s, *a): pass
+    def Close(s): pass
 def value(k, name):
     if k.at != "Environment" or name not in HIS: raise FileNotFoundError(2, "none")
     return HIS[name], 1
@@ -211,10 +212,20 @@ def together():
     r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--model", "m1", answer=["banana", "https://api.example.com/v1"]); check("a stray word is no address", to == {("api.example.com", "WORK_KEY")}, (r, said, to))
     configure.fetched = lambda url, key, maker: sent.append((url, key)) or (_ for _ in ()).throw(OSError("nobody"))
     r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--address", "https://api.example.com/v1", "--model", "m1", answer=["banana", "n"]); check("  nor where it is asked for again", to == {("api.example.com", "WORK_KEY")} and "not a whole address" in said, (r, said, to))
+    r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--address", "https://api.example.com/v1", "--model", "m1", answer=["https://api.exarnple.com/v1", "", "n"]); check("  another host than before: his key goes there only after a yes", to == {("api.example.com", "WORK_KEY")} and "goes to api.exarnple.com" in said and r["address"] == "https://api.example.com/v1", (r, said, to))
+    r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--address", "https://api.example.com/v1", "--model", "m1", answer=["https://api.example.org/v1", "y", "n"]); check("  and then it does", to == {("api.example.com", "WORK_KEY"), ("api.example.org", "WORK_KEY")} and r["address"] == "https://api.example.org/v1", (r, said, to))
+    r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--address", "https://api.example.com/v1", "--model", "m1", answer=["https://api.example.com/v2", "n"]); check("  only the end of the address is new: no question", r["address"] == "https://api.example.com/v2" and "right service" not in said, (r, said))
+    sent.clear(); doctor.rows.clear(); doctor.SHORT, doctor.ARGS = True, types.SimpleNamespace(patience=1); doctor.mind("brain", dict(use="api", maker="openai", key="WORK_KEY", address="http://api.example.com/v1", model="m1", effort="low", sees=True), False)
+    check("the health check sends no key without a lock either, and says so", not sent and any("locked" in x["name"] and not x["ok"] and not x["needed"] for x in doctor.rows) and "example" not in json.dumps(doctor.rows[1:]), (sent, doctor.rows))
     check("  in his own network it stays", [configure.outside(x) for x in ("http://192.168.1.5:4000/v1", "http://pc:1/v1", "http://127.0.0.1/v1", "http://nas.local/v1", "http://[::1]/v1", "http://8.8.8.8/v1", "http://api.example.com/v1")] == [False] * 5 + [True] * 2)
     r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--address", "https://me:hidden1@api.example.com/v1/chat/completions?key=hidden2", "--model", "m1", "--yes"); check("a key inside the address is not kept", r["address"] == "https://api.example.com/v1" and "hidden" not in said + parts.FILE.read_text("utf-8"), (r, said))
     r, said, to = run("--brain", "local", "--address", RIGHT, "--yes"); check("a key where the address of a model on his PC belongs: not looked up, not shown", isinstance(r, SystemExit) and RIGHT not in said, r)
     configure.fetched, configure.look = real, look
+    # ---- a company's script names the way out ----
+    way, parts.scripted = parts.scripted, lambda host: f"http://127.0.0.1:{server.server_port}" if host == "api.example.com" else ""; os.environ["WORK_KEY"] = RIGHT; Service.got.clear(); Service.plan = {}
+    env = {k: os.environ.pop(k) for k in ("HTTPS_PROXY", "ALL_PROXY", "HTTP_PROXY", "https_proxy", "all_proxy", "http_proxy") if k in os.environ}
+    configure.tried(dict(maker="openai", key="WORK_KEY", address="http://api.example.com/v1")); check("the key is tried by the way that a company's script names, as the brain itself goes", Service.got and Service.got[0][0].startswith("http://api.example.com/"), Service.got)
+    parts.scripted = way; os.environ.update(env)
     # ---- addresses that are none ----
     for at in ("https://my server/v1", "http://127.0.0.1:80a/v1", "http://[bad/v1"): check(f"no traceback from {at}", configure.tried(dict(maker="openai", key="WORK_KEY", address=configure.locked(at, True)))[1] in ("address", "silent"), at)
     import socket; odd = socket.create_server(("127.0.0.1", 0))
