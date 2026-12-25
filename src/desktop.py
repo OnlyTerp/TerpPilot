@@ -27,7 +27,7 @@ from pilot import TABLE, Private, Stop, Window
 BROWSERS = reflex.BROWSERS
 FOLDERS = {k: "shell:" + v for k, v in dict(downloads="Downloads", documents="Personal", desktop="Desktop", pictures="My Pictures", videos="My Video",
                                             music="My Music").items()}
-HIDDEN = {"cua-driver.exe", "textinputhost.exe", "shellexperiencehost.exe", "searchhost.exe", "startmenuexperiencehost.exe", "lockapp.exe"}
+HIDDEN = {"cua-driver.exe", "textinputhost.exe", "shellexperiencehost.exe", "searchhost.exe", "searchapp.exe", "shellhost.exe", "startmenuexperiencehost.exe", "lockapp.exe"}      # searchapp is the search of Windows 10, shellhost the quick settings since 24H2
 
 
 def plain(name):
