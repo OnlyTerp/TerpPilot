@@ -394,7 +394,7 @@ $('reply').onsubmit=e=>{e.preventDefault();const a=crew.get(cur),v=$('back').val
 /* ---- clicks -------------------------------------------------------------------------------------------------------- */
 $('main').onclick=()=>busy?send({t:'stop'}):typing&&(ready||!fix&&!cure)?$('type').requestSubmit():yours?send({t:'stop'}):own?send({t:'dictate',do:'end'}):fix?send({t:'signin',who:fix}):cure?send({t:'panel',page:cure}):call();$('end').onclick=()=>end();
 /* The card opens under a mouse that may be on its way to something else, Stop for one: a click that comes sooner than anybody can read is not a yes. */
-$('yes').onclick=()=>!tooSoon()&&send({t:'answer',yes:true});$('no').onclick=()=>send({t:'answer',yes:false});
+$('yes').onclick=()=>!tooSoon()&&send({t:'answer',yes:true,of:of_});$('no').onclick=()=>send({t:'answer',yes:false,of:of_});
 $('okay').onclick=()=>!tooSoon()&&send({t:'rung'});$('later').onclick=()=>!tooSoon()&&send({t:'rung',later:true});
 host.on(m=>{if(m.do==='mute')$('mute').click();if(m.do==='full'){full=m.on;paint();crews()}});
 $('mute').onclick=()=>{if(!mic)return;keyed=false;hush(!muted);waiting?rest():say('','','quiet')};
@@ -424,7 +424,7 @@ addEventListener('keydown',e=>{down.add(e.code);if(leaving){e.preventDefault();r
   const all=[...document.querySelectorAll('button,input,textarea')].filter(x=>x.offsetParent&&!x.disabled),i=all.indexOf(document.activeElement);
   if(e.shiftKey?i<1:i===all.length-1){e.preventDefault();all.at(e.shiftKey?-1:0)?.focus()}}
  if(holding){const k=e.key.toLowerCase(),is=(l,code)=>e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.repeat&&(k===l||k>'\x7f'&&e.code===code);
-  if(is('y','KeyY')){e.preventDefault();if(!tooSoon())send({t:'answer',yes:true})}else if(is('n','KeyN')||e.key==='Escape'){e.preventDefault();send({t:'answer',yes:false})}return}
+  if(is('y','KeyY')){e.preventDefault();if(!tooSoon())send({t:'answer',yes:true,of:of_})}else if(is('n','KeyN')||e.key==='Escape'){e.preventDefault();send({t:'answer',yes:false,of:of_})}return}
  if(ringer&&e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.repeat){const k=e.key.toLowerCase(),b={o:'okay',s:'later',KeyO:'okay',KeyS:'later'}[k>'\x7f'?e.code:k];if(b){e.preventDefault();return $(b).click()}}
  if(e.key==='Escape')return cur?close():typing?write(false):ringer?send({t:'rung'}):busy||play||yours?send({t:'stop'}):0;
  if(e.target!==$('box')||e.isComposing)return;
@@ -440,7 +440,7 @@ addEventListener('pointerdown',e=>{if(cur&&!e.target.closest('#card'))close()});
    marked for a third of a second: a press that was meant for No comes a little late. Nobody answers for him: without a press it goes on and on. */
 let of_='',lit=null,litAt=0,turnOver=0;
 function mark(to='no',more=700){clearTimeout(turnOver);lit=holding&&A.answer==='key'?to:null;litAt=now();for(const b of['yes','no'])$(b).classList.toggle('marked',lit===b);if(lit)turnOver=setTimeout(()=>mark(lit==='no'?'yes':'no',0),1000*A.pace+more)}
-function pick(){if(!holding||!lit||tooSoon()||lit==='yes'&&now()-litAt<330)return;const yes=lit==='yes';clearTimeout(turnOver);lit=null;send({t:'answer',yes})}
+function pick(){if(!holding||!lit||tooSoon()||lit==='yes'&&now()-litAt<330)return;const yes=lit==='yes';clearTimeout(turnOver);lit=null;send({t:'answer',yes,of:of_})}
 /* The mouse that rests on a button presses it. Not where it lay already when the question came up, not where the bar has moved under it, and not twice without leaving:
    it has to come there on purpose. And only what the button said all the time: Stop turns into Talk when the work is done. */
 let bed=null,bedAt=0,bedOver=0,came=false,mouse=null,lay=null,first=null,spot=null,lies=false;const BEDS='#yes,#no,#main,#end,#okay,#later';
