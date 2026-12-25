@@ -321,7 +321,8 @@ class Addon:
     def newcomer(said, players):
         name = names.clean(said)
         if not name:
-            raise RuntimeError(f"\"{' '.join(re.findall(r'[^\W_]+', str(said)))[:30]}\" is no name I can keep a score for. Say another one")
+            letters = " ".join(re.findall(r"[^\W_]+", str(said)))[:30]
+            raise RuntimeError(f'"{letters}" is no name I can keep a score for. Say another one')
         if twin := next((p for p in players if names.far(names.flat(p), names.flat(name)) == 0), None):
             raise RuntimeError(f"{twin} and {name} sound the same to me. Give one of them another name")
         return name

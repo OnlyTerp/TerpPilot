@@ -5,6 +5,8 @@ version = "0.1"
 
 # It reads the window in front and never presses anything in it.
 may = ["windows"]
+# Its test makes pretend windows, so it runs on any PC.
+portable = true
 
 [[try]]
 say = "Add up the prices on this page."

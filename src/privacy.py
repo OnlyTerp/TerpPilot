@@ -37,6 +37,7 @@ FILES = [("calls", "call logs", True), ("agents.jsonl", "what other programs did
 FILES.append(("deaf.json", "which programs hear keys only in a way of their own", True))
 FILES.append(("games.key", "the key with which your games tell me your numbers", True))
 FILES.append(("backups", "the plans for your backups, which stop with them", True))
+FILES.append(("addons-removed", "add-ons you removed or replaced", False))
 FILES.append(("trouble.txt", "what went wrong in the window of the bar", True))
 
 # ---- secrets --------------------------------------------------------------

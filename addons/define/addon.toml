@@ -1,7 +1,7 @@
 name = "define"
 about = "Says what a word means, gives words that mean the same, and spells it, from Wiktionary (en.wiktionary.org). Only the word itself leaves this PC, four words at most: never a sentence, and nothing from the screen. It says the first two or three meanings that Wiktionary lists, shortened, which are not always the commonest. The texts are by Wiktionary's authors, under CC BY-SA 4.0 (creativecommons.org/licenses/by-sa/4.0)."
 author = "TerpPilot"
-version = "1.0"
+version = "0.1"
 
 may = ["sites"]
 

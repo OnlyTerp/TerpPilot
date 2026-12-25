@@ -42,6 +42,12 @@ class Nothing(types.ModuleType):
     def __getitem__(self, what):
         return Nothing(self.__name__)
 
+    def __setitem__(self, what, value):
+        pass
+
+    def __contains__(self, what):
+        return False
+
     def __iter__(self):
         return iter(())
 
@@ -55,6 +61,10 @@ class Nothing(types.ModuleType):
     def __or__(self, other):
         return 0
     __ror__ = __and__ = __rand__ = __or__
+
+    def __add__(self, other):                   # a table that is worked out while a file is read
+        return Nothing(self.__name__)
+    __radd__ = __sub__ = __rsub__ = __mul__ = __rmul__ = __truediv__ = __rtruediv__ = __pow__ = __add__
 
 
 class Finder(importlib.abc.MetaPathFinder, importlib.abc.Loader):

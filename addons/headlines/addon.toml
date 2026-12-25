@@ -1,7 +1,7 @@
 name = "headlines"
 about = "Reads you the headlines of the publishers you chose, from the feeds they put out, and says who wrote each one and how old the newest is. Tells you more about one of them in the publisher's own words."
 author = "TerpPilot"
-version = "1.0"
+version = "0.1"
 
 # It reads the feeds in feeds.py and sends nothing: a publisher sees that its feed was read, as with any page.
 may = ["sites"]

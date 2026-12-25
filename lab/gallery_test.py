@@ -62,6 +62,6 @@ root = Path(__file__).resolve().parents[1]; now = (root / "docs/GALLERY.md").rea
 check("docs/GALLERY.md is up to date. If not: python kit/gallery.py", now == gallery.page())
 tries = {(t["say"], t["do"]) for p in (root / "addons").glob("*/addon.toml") for t in gallery.extras.manifest(p.parent).get("try", [])}
 part = (root / "docs/COMMANDS.md").read_text("utf-8").split("## With an add-on")[1].split("\n## ")[0]
-rows = [(s, line.split("(`")[1].split("`")[0]) for line in part.splitlines() if line.startswith("- ") for s in line.split('"')[1::2]]
+rows = [(s, line.split("(`")[1].split("`")[0]) for line in part.splitlines() if line.startswith("- ") for s in line.split("*")[1::2]]
 check("what docs/COMMANDS.md says of the add-ons stands in their addon.toml", rows and set(rows) <= tries, set(rows) - tries)
 print(f"{good} good, {bad} bad"); sys.exit(bool(bad))

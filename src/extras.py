@@ -55,7 +55,7 @@ WANTS = {**dict.fromkeys("csv fnmatch glob gzip io os pathlib shutil sqlite3 tar
 ACTS = {"add", "put", "pour", "chars", "choose", "seek", "loud", "travel", "leave_full", "close_tab", "hands", "opener", "doc", "eyes"}      # and these, or they lead to what does
 HANDS = {"click", "tap", "set", "write", "chord", "key", "type", "press", "drag", "visit"}      # on a window these act without asking anybody
 # What there is to look at in a window and on the desktop. Everything else in them does something, brings a window to the front or leads to what does
-SEES = set("""read look rows painted canvas text title url app at labels options menus blind around describe cursor signature settle loading recent current windows known names running titled has front numbers""".split())
+SEES = set("""read look rows body painted canvas text title url app at labels options menus blind around describe cursor signature settle loading recent current windows known names running titled has front numbers""".split())
 DRAWS = {"show", "put", "erase", "clear", "paint", "touch", "untouch", "screens", "free"}
 SHELL = {"show-overlay", "hide-overlay", "open-panel", "close-panel"}         # the others end TerpPilot, or let other programs film it
 SECRET = {"eval", "exec", "compile", "__import__", "globals", "vars", "breakpoint", "input"}
@@ -372,7 +372,7 @@ class Pen(fence.Closed):
 
 class Lent(fence.Closed):
     """The host as an add-on sees it: only what it asked for, and only while it is switched on."""
-    __slots__ = ("_host", "_may", "_off", "name", "options", "_sites", "_quiet", "_files", "here")
+    __slots__ = ("_host", "_may", "_off", "_whose", "name", "options", "_sites", "_quiet", "_files", "here")
 
     def __init__(self, host, m, folder, settings):
         own = lambda k, v: object.__setattr__(self, k, v)
@@ -633,7 +633,7 @@ class Extra:
     def is_it(self, what):
         try:
             return bool(hasattr(self.real, what) and getattr(self.real, what)())
-        except Exception:                       # one that cannot say is not: nothing waits for it
+        except (Exception, SystemExit):         # one that cannot say is not: nothing waits for it
             return False
 
     def stop(self):

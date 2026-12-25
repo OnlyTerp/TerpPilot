@@ -8,7 +8,7 @@ Everything below is typed into a terminal in the TerpPilot folder. To open one: 
 
 ## Find one
 
-There is no shop and no list that somebody checked. An add-on comes from a person: as a repository on GitHub, a zip or a folder. Those that come with TerpPilot are in `addons/`, and [three examples](../kit/GUIDE.md#which-example-to-look-at) are in `kit/examples`.
+There is no shop and no list that somebody checked. An add-on comes from a person: as a repository on GitHub, a zip or a folder. [Some come with TerpPilot](#those-that-come-with-terppilot), and [three examples](../kit/GUIDE.md#which-example-to-look-at) are in `kit/examples`.
 
 ```
 .venv\Scripts\python kit\share.py list
@@ -37,7 +37,7 @@ Take the one line that fits: a repository on GitHub, a folder in one, a link to 
 
 When nothing is wrong, the last line says what to type to get it.
 
-A permission is a wide thing. "Start programs and use Windows directly" can do nearly everything you can, also reach the internet, whether it asked for that or not.
+Then look at [what each permission lets it do](#what-the-permissions-hold-back-and-what-not). Some are much wider than they sound.
 
 ## Get it
 
@@ -53,7 +53,22 @@ A download has to begin with `https://`, and so does every address it leads on t
 
 ## Switch it on and off
 
-Open TerpPilot's settings: click the icon next to the clock with the right mouse button and choose Open, or say "open your settings". There it is under **Add-ons**. It says once more what the add-on may do, and asks you to confirm. The same switch turns it off. Only you should press it, never an AI agent for you.
+In TerpPilot's settings, under **Add-ons**. It says once more what the add-on may do, with the names of its sites, and asks you to confirm. The same switch turns it off. Only you should press it, never an AI agent for you.
+
+Its name under `extra` in `data/setup.toml` switches it on as well, from the next start and without that question. So look at that file if somebody else, or an agent, worked on it.
+
+## Set it up
+
+Some add-ons have options, such as a currency. The settings show them under the add-on, with what each one is now. You change them in `data/setup.toml`:
+
+```toml
+[options.NAME]
+currency = "USD"
+```
+
+It counts from the next start, or once you switch the add-on off and on again. If you write something that cannot be, the add-on stays out, and TerpPilot says why.
+
+A key or a password never goes there. An add-on that needs a key for a site names a Windows variable, and you put the key into that. TerpPilot sends it to that site only, and the add-on's code is not handed the key, unless it may also use `files` or `programs`: with those it can read your Windows variables itself.
 
 ## Update it
 
@@ -69,21 +84,73 @@ Switch it off in the settings, then
 .venv\Scripts\python kit\share.py remove NAME
 ```
 
-It asks, and moves the folder to `data/addons-removed`. It also says how to get it back. Delete the folder there when you are sure.
+It asks, moves the folder to `data/addons-removed`, and says how to get it back. Delete the folder there when you are sure.
 
 What the add-on kept for itself stays in `data/addons-data/NAME`. An add-on of the same name that you get later finds it there, and `get` tells you so. Files it wrote elsewhere stay where they are.
 
-## What this protects from, and what not
+## What the permissions hold back, and what not
 
-**It does:** nothing runs because you downloaded or read it. An add-on runs only after you switched it on, and only as long as its files are the ones you switched on. Its code is read before it is loaded, and it gets only what it asked for. When it asks you something, the question carries its name.
+**They hold back carelessness, not bad intentions.** TerpPilot reads the add-on's Python before it loads it, refuses what is plainly not on its list, and hands it only what it asked for. That stops mistakes and simple tricks. It is not a cage: the add-on runs inside TerpPilot, with your rights, and somebody who means harm can write code that does more than its list says. So a short list is a promise by the author, not a lock.
 
-**It does not:** stop somebody who means harm. There is no cage around an add-on. Python can hide what it does from a reader as simple as this one, and "nothing wrong was found" says no more than that. An add-on you switched on can do what a program you started can do.
+If the author is honest, this is what each one means:
 
-So read it, or let somebody you trust read it. When you cannot, leave it off. An add-on by a stranger that wants programs, files or the internet deserves the most doubt.
+| It asks for | What it can do then | What TerpPilot still asks you |
+|---|---|---|
+| nothing | Answer you, ask you things, keep files in a folder of its own | |
+| `windows`: read the window in front and work in it | Read that window and the others you have open, at any time | Its clicks and typing ask where TerpPilot's own would. Many clicks need no yes. Reading never asks |
+| `words`: know what you said | Read what you and TerpPilot said lately | Nothing |
+| `speak`, `show` | Say things out loud, draw on the screen | Nothing. What it says or draws is not TerpPilot speaking |
+| `brain`: ask your AI models | Send them any text, on your plan. Its conversations are its own | Nothing |
+| `sites`: only the sites it names | Look things up there. What it looks up is in the address, so that leaves your PC | Before it sends something: you see all of it. Looking up never asks |
+| `network`: use the internet | Reach any site and send there whatever it knows | Nothing |
+| `files`: read and write files | Read, change and delete every file you can, and read your Windows variables, where keys may stand | Nothing |
+| `programs`: start programs and use Windows directly | Everything you can do on this PC, **also what the other rows say**, whether it asked for that or not | Nothing |
+| `private` | Not a power: what it finds stays out of TerpPilot's logs. What it keeps or sends itself is not covered | |
 
-Two more things to know. `.venv\Scripts\python kit\kit.py check NAME` is meant for authors, and it runs the add-on and its test: do not use it on one you have not read. And what an add-on tells TerpPilot goes to the AI model you chose, like everything else it reads: see [PRIVACY.md](PRIVACY.md).
+Where it says *nothing*, a good add-on still asks you before it deletes or sends something, but only its author's care makes it do so.
+
+**What does hold:**
+
+- Nothing runs because you downloaded or read it.
+- TerpPilot starts an add-on only when it is switched on, and only while its files are the ones you switched on. After a change it takes no more requests until you switch it on again. That notices a change. It is no lock against another program on your PC.
+- When an add-on asks you something through TerpPilot, the question carries its name and says that somebody else wrote it.
+
+**Whatever its list says,** an add-on's own instructions go to your AI model with your requests while it is on, and so does what it answers. That goes to the service you chose, like everything else the model reads: see [PRIVACY.md](PRIVACY.md).
+
+*Nothing wrong was found* means that this simple reader saw nothing, and no more. So read the add-on, or let somebody you trust read it. When you cannot, leave it off. One by a stranger that wants `programs`, `files` or `network` deserves the most doubt.
+
+If you switched on one that you no longer trust, switch it off and close TerpPilot. That ends the add-on, but not what it may have started or changed elsewhere.
+
+`.venv\Scripts\python kit\kit.py check NAME` is meant for authors, and it runs the add-on and its test: do not use it on one you have not read.
 
 [SAFETY.md](SAFETY.md) says what TerpPilot itself asks before it does it.
+
+## Those that come with TerpPilot
+
+They are in `addons/` and off until you switch them on. The settings treat them like any other, so they ask you to confirm as well. The Minecraft teammate `mate` has [a page of its own](MINECRAFT.md). These are new. [GALLERY.md](GALLERY.md) has all of them with what each may do.
+
+| | Say | Good to know |
+|---|---|---|
+| `convert` | *How many ounces is 250 grams?* | Works units out exactly, and says which cup, gallon or ton it took. No currencies |
+| `worldclock` | *What time is it in Tokyo?* *Is it too late to call Sam in Sydney?* | About 220 cities, from a table of November 2026: a later change of the clocks is not in it. *Sam lives in Sydney* keeps that. The names you keep go to your AI model with each request |
+| `score` | *Keep score for Sam and Alex.* *Two points for Sam.* *Undo that.* | Up to 12 players. The call, and so the microphone, stays open for up to 20 minutes between points |
+| `rounds` | *Start a tabata.* *Do box breathing with me for three minutes.* | Says each start and end out loud, so open a call first. *Stop the rounds* ends it. Nothing is kept |
+| `spending` | *I spent 12.50 on lunch.* *How much did I spend on food this month?* | A plain table, `spending.csv`, that Excel opens. Close it there before you add something. Asks before it changes or removes a line. Never adds different currencies together |
+| `streaks` | *Track running for me as a habit.* *How is my running streak going?* | A new day begins at four in the morning. Asks before it takes a day off or deletes a habit |
+| `tally` | *Add up the prices on this page.* *Which one here is the cheapest?* | Counts only what shows in the window now, and says what it left out. Not for spreadsheets. It never clicks, though its permission would allow that |
+| `repo` | *My projects are in C:\code.* *What did I commit yesterday?* | Needs Git 2.35.2 or newer. Looks only in the folders you name, on this PC. Never commits, pushes or fetches, so *not pushed* means as far as this PC knows |
+| `money` | *How much is 40 dollars in euros?* | The European Central Bank's rate of the day, once a day, for 30 currencies. A bank or card takes another one. The amount stays on this PC |
+| `define` | *What does ephemeral mean?* | Meanings from Wiktionary. Only the word goes out |
+| `headlines` | *What is in the news?* | Reads the feeds of the publishers you chose, and says who wrote what |
+| `house` | *Are any lights on?* *Turn off the kitchen light.* | Your own Home Assistant. Asks before each change, and leaves locks, garages and alarms alone |
+| `phone` | *Send this address to my phone.* | Through ntfy. You see all of it first. Needs a topic that only your account may read |
+| `hub` | *Which pull requests wait for me?* | GitHub, reading only, with a key of yours that can only read |
+
+The last six were tested with made-up answers, and not yet with the real sites.
+
+What they keep is in `data/addons-data/NAME`, not encrypted. *Delete everything you have on me* removes it too.
+
+They were checked by their own tests, with stand-ins for the windows, the clock and the voice. Nobody has reported on them from a real call yet, so check what matters.
 
 ## Hand out your own
 

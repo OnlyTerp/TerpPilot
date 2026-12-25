@@ -150,14 +150,14 @@ More: [Routines and reminders](ROUTINES.md).
 
 These come with TerpPilot and are off until you switch them on, in Settings under Add-ons. [All of them, and what each may do](GALLERY.md).
 
-- "How many ounces is 250 grams?" (`convert`)
-- "Is it too late to call Sam in Sydney?" (`worldclock`)
-- "Keep score for Sam and Alex." (`score`)
-- "I spent 12.50 on lunch." "How much did I spend on food this month?" (`spending`)
-- "Eight rounds of forty seconds work and twenty rest." (`rounds`)
-- "Track running for me as a habit." (`streaks`)
-- "Add up the prices on this page." (`tally`)
-- "Do I have anything not pushed?" (`repo`, needs Git)
+- *How many ounces is 250 grams?* (`convert`)
+- *Is it too late to call Sam in Sydney?* (`worldclock`)
+- *Keep score for Sam and Alex.* (`score`)
+- *I spent 12.50 on lunch.* *How much did I spend on food this month?* (`spending`)
+- *Eight rounds of forty seconds work and twenty rest.* (`rounds`)
+- *Track running for me as a habit.* (`streaks`)
+- *Add up the prices on this page.* (`tally`)
+- *Do I have anything not pushed?* (`repo`, needs Git)
 
 Those that [somebody else wrote](ADDONS.md) are worth reading first.
 

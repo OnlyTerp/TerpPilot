@@ -51,6 +51,12 @@ Whole add-ons, each with its test. The first three are in `kit/examples`: `pytho
 | `worldclock` | the time somewhere else | a table of its own instead of the internet, time zones without `zoneinfo`: Windows has no data for it |
 | `repo` | what is changed in your git repositories, reading only | running a program on files that may be hostile, `private`, a test that runs on every system |
 | `tally` | adds up the numbers in the window in front | reading a window and saying what was left out, pretend windows for the test |
+| `money` | converts currencies | `sites` and `[options]` together, asking a site once a day and saying how old the answer is, exact amounts from JSON |
+| `define` | what a word means | sending as little as possible, cleaning HTML, naming the source and its licence |
+| `headlines` | the news from feeds | several sites, a strict reader for XML (Python's own are refused), other people's words said as theirs |
+| `house` | lights and temperatures from Home Assistant | a server of the user's own, reading back after a change, things it leaves alone on purpose |
+| `phone` | sends a note to the user's phone | sending with a key it never sees, refusing what looks like a password |
+| `hub` | what waits on GitHub | a key that can only read, pages and limits, "at least" when not all was seen |
 | `mate` | a Minecraft teammate you talk to | a long-lived helper in another language, `there`, reports that wait their turn |
 
 ## addon.py
@@ -95,7 +101,7 @@ What it gets is cleaned up, and that can cost you something:
 - **Without `WHOLE`** it is in small letters and without signs: numbers lose their point, minus, percent and currency. Words of politeness and haste go from both ends ("can you", "please", "now", "for me", "too", "man"), so a name at the end can be cut off. Some loose orders come as the short one they mean.
 - **With `WHOLE`** you get capitals, signs and "please" as well, and take care of them yourself. Take it when numbers or names matter. `rounds` and `spending` show how.
 - **`more=True` in the step says that the sentence may still go on.** When `quick` is certain, TerpPilot stops waiting for more words. "Alex gets twenty" would then be done before "five" is said. With `dict(do="score", ..., more=True)` it waits as long as for any other sentence. `serve` gets the `more` too and can leave it alone. Give it when a number, a name or "in feet and inches" can follow.
-- **"Undo that" belongs to TerpPilot**, and so do "undo", "take that back", "undo the last two" and "undo everything". It takes back the last thing on its own list, and what your add-on did is not on it. So teach words that name the thing: "undo the last expense", "take that point back", and say them in your answer. `quick` hears a bare "undo that" only when nothing is on that list.
+- **"Undo that" goes to TerpPilot first**, and so do "undo", "take that back", "undo the last two" and "undo everything". It takes back the last thing on its own list. What your add-on did gets there only with `way_back`, see the table above. Teach words that name the thing as well: "undo the last expense", "take that point back". `quick` hears a bare "undo that" only when nothing is on that list.
 - **When in doubt, `None`.** Then the planner decides, with your `PROMPT` in front of it. `check` says about fifty sentences of other parts and your own `do = ""` ones to it, for an add-on with `windows` also with a full window in front.
 
 ## Rules that matter more than the rest
@@ -147,7 +153,7 @@ There is no `os.fsync` without `files`, so after a power cut the last change can
 
 `window.read()` reads it again. `window.rows` is `{id: {"role", "label", "value", "selected", "enabled"}}`, what can be worked with. `window.labels` are the plain texts. `window.text` is all of it as one text, and **on a web page it has each plain text twice**: good for finding a word, wrong for counting or adding up. `window` can be `None`. Everything you get is a copy, so take `window.rows` once and not in a loop.
 
-To press or type, use `self.host.step({"do":"click","id":5}, window)`. The user is then asked as always, with the add-on's name and in TerpPilot's words, not in yours. `window.click(...)` and its kind go around that, so the check refuses them, and the window you get is only for looking: what presses, scrolls or opens is not in it, and neither is `window.body`. `host.step` takes only a window that you got from TerpPilot.
+To press or type, use `self.host.step({"do":"click","id":5}, window)`. The user is then asked as always, with the add-on's name and in TerpPilot's words, not in yours. `window.click(...)` and its kind go around that, so the check refuses them, and the window you get is only for looking: what presses, scrolls or opens is not in it. `host.step` takes only a window that you got from TerpPilot.
 
 ### Speaking up
 
@@ -204,7 +210,7 @@ shops = {is = [], about = "Which shops to look at"}
   ```
   It counts from the next start, or once they switch the add-on off and on again.
 - If they set something that cannot be, the add-on is left out and TerpPilot says why. So you need no check of your own for the kind or for `one_of`. Whether a folder is there, or an address answers, you still have to look.
-- **Never a key or a password.** Names such as `api_key`, `token` or `password` are refused. The user puts it in an environment variable, and the add-on reads it with `os.environ`, which needs `files` in `may`. An option may hold the variable's name: call it something like `variable`, and say "environment variable" in its `about`.
+- **Never a key or a password.** Names such as `api_key`, `token` or `password` are refused. The user puts it in an environment variable, and the add-on reads it with `os.environ`, which needs `files` in `may`. For a key that belongs to a site, name the variable under [`[sites]`](#sites) instead: that needs no `files`. An option may hold the variable's name: call it something like `variable`, and say "environment variable" in its `about`.
 
 In a test `load(__file__, currency="USD")` sets them, as often as you like. `check` finds an option that is declared and never read, and one that is read and not declared.
 
@@ -232,11 +238,14 @@ In a test `load(__file__, currency="USD")` sets them, as often as you like. `che
 
 `check` and the loader read the code and refuse what was not asked for, or what goes around the user's yes. That catches mistakes. Only Python is read, not a program or script that lies beside it, so look at those yourself. It does not catch somebody who means harm: Python code can hide things. So nothing runs that the user did not list by name, and an add-on from a stranger should be read before it is switched on.
 
-Known, and not caught:
+It knowingly leaves these open:
 
-- With `programs` an add-on can do anything the user can. Nothing below that word holds it.
-- A format text put together while it runs (`("{0._" + "host}").format(x)`) can turn what is inside TerpPilot into text. Written out, it is refused.
-- A class made from one that it was handed (`type(self.host.data)`) can leave out what the original checks.
-- With `network`, only `urlopen` and `webbrowser.open` look at the address. An opener of its own (`build_opener`) also reads `file:` addresses. And whatever it knows, it can send.
-- With `files` it reads every file the user can read, and the environment variables, in which keys may stand.
-- Things that all of TerpPilot shares and that a call changes, or an assignment to a class it got by `type(x)`: a logger, the seed of `random`, a list inside a module.
+- **`programs`** is everything the user can do, whatever else the list says.
+- **`files`** is every file the user can read, and the environment variables, in which keys may stand. Changing those needs `programs`.
+- **`network`** can send whatever the add-on knows, and may reach files on the PC as well.
+- **What all of TerpPilot shares**, such as a logger or the seed of `random`, can be changed by an add-on.
+- **Code written to get out** can reach more than it asked for, also with an empty `may`. Reading the code is the only protection from that.
+
+What users are told about all this is in [docs/ADDONS.md](../docs/ADDONS.md).
+
+Once the user switches it off, `host` refuses everything that acts, also to a thread that still runs.

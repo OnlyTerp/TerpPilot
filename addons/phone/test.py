@@ -11,9 +11,9 @@ AT = "POST https://ntfy.sh/"
 
 def new(**options):
     a, host = load(__file__, **(SET | options))
-    host.cards = []
+    host.shown_cards = []
     ask = host.approve
-    host.approve = lambda what, item="", who="": host.cards.append((what, item)) or ask(what, item, who)
+    host.approve = lambda what, item="", who="": host.shown_cards.append((what, item)) or ask(what, item, who)
     host.yes = True
     return a, host
 
@@ -42,22 +42,22 @@ host.web[AT] = took("buy milk")
 said = go(a, text=" buy milk ")
 assert said == "Sent. ntfy has taken it. I did not check whether it arrived on your phone.", said
 assert host.fetched == [dict(how="POST", url="https://ntfy.sh/", send=dict(topic="my-topic", message="buy milk"))], host.fetched
-assert len(host.cards) == 1 and host.cards[0][0] == "Send this to ntfy.sh" and '"buy milk"' in host.cards[0][1], host.cards
+assert len(host.shown_cards) == 1 and host.shown_cards[0][0] == "Send this to ntfy.sh" and '"buy milk"' in host.shown_cards[0][1], host.shown_cards
 url = "https://example.com/a?b=1&c=caf%C3%A9#d"
 host.web[AT] = took(url)
 assert go(a, link=url).startswith("Sent.") and host.fetched[-1]["send"] == dict(topic="my-topic", message=url, click=url)
 host.web[AT] = took(f"read this\n{url}")
-assert go(a, text="read this", link=url).startswith("Sent.") and url in host.cards[-1][1]
+assert go(a, text="read this", link=url).startswith("Sent.") and url in host.shown_cards[-1][1]
 long = "Grüße 🥛 " * 125
 host.web[AT] = took(long.strip())
-assert go(a, text=long).startswith("Sent.") and long.strip() in host.cards[-1][1], "the card has to show all of it"
+assert go(a, text=long).startswith("Sent.") and long.strip() in host.shown_cards[-1][1], "the card has to show all of it"
 assert not host.logged and not host.aloud and not host.shown and not host.known, "nothing of it goes anywhere else"
 
 # ---- a no
 host.yes, n = False, len(host.fetched)
 fails("Nothing was sent", a, text="buy milk")
 assert len(host.fetched) == n, "it was sent after a no"
-assert len(host.cards) == 5, "it asked again after a no"
+assert len(host.shown_cards) == 5, "it asked again after a no"
 host.yes = True
 
 # ---- ntfy says no, or nothing that proves it
@@ -74,7 +74,7 @@ for odd in [{}, [], [good], "", "ok", "<html>Sign in to the hotel wifi</html>", 
 
 # ---- what is never sent, and not even asked about
 host.web.clear()
-n = len(host.cards)
+n = len(host.shown_cards)
 CODE, CARD, WORD, LINK = "one-time code", "card number", "password or a key", "link has a password or a key"
 for text, why in {
     "482913": CODE, "482 913": CODE, "G-482913": CODE, "Your code is 482913": CODE, "482913 is your verification code": CODE, "the pin is 4821": CODE, "the code is four eight two nine one three": CODE, "otp: 482913": CODE,
@@ -94,7 +94,7 @@ for odd in ({}, dict(text=""), dict(text="  \n "), dict(text=None)):
     fails("Say what", a, **odd)
 for odd in (dict(text=5), dict(text=["buy milk"]), dict(link={"a": 1})):
     fails("only send a text", a, **odd)
-assert len(host.cards) == n and not host.web, "it asked about something it never sends"
+assert len(host.shown_cards) == n and not host.web, "it asked about something it never sends"
 
 # ---- and what only sounds like it goes through
 for text in ("Change my wifi password", "the password is in the drawer", "buy 2.5 kg flour, 12 eggs", "error code 404 on the printer", "zip code 10115", "call 030 1234567", "gate B12, boarding 9:40", "write to Sam.Lee12@example.com",
@@ -103,14 +103,14 @@ for text in ("Change my wifi password", "the password is in the drawer", "buy 2.
     assert go(a, text=text).startswith("Sent."), text
 
 host.web[AT] = took("buy \u202eklim")
-assert go(a, text="buy \u202eklim").startswith("Sent.") and "\\u202e" in host.cards[-1][1] and "\u202e" not in host.cards[-1][1], "a letter that turns the text round has to be seen on the card"
+assert go(a, text="buy \u202eklim").startswith("Sent.") and "\\u202e" in host.shown_cards[-1][1] and "\u202e" not in host.shown_cards[-1][1], "a letter that turns the text round has to be seen on the card"
 
 # ---- not set up: said before anything is asked
 for options, part in ((dict(topic=""), "not set up yet"), (dict(topic="my topic"), "only letters, digits"), (dict(topic="x" * 65), "only letters, digits"), (dict(topic="a/b"), "only letters, digits"),
                       (dict(topic="tk_" + "a1" * 14), "looks like an access token"), (dict(only_me=False), "whoever knows its name")):
     b, other = new(**options)
     said = fails(part, b, text="buy milk")
-    assert not other.cards and not other.fetched and "a1a1" not in said
+    assert not other.shown_cards and not other.fetched and "a1a1" not in said
 a2, own = new(server="own")
 own.web["POST own:/"] = took("buy milk")
 assert go(a2, text="buy milk").startswith("Sent.") and own.fetched[0]["url"] == "own:/"

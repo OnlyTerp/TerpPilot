@@ -344,7 +344,7 @@ class Git:
                 if kind == "2":
                     next(parts, "")             # what it was called before
                 s["files"].append(("in conflict" if kind == "u" else "deleted" if "D" in xy else "new" if "A" in xy else "renamed" if "R" in xy else "changed", path))
-        if s["first"] and s["branch"] == "(null)":              # what git writes when HEAD names no branch at all
+        if s["first"] and s["branch"].casefold() == "(null)":              # what git writes when HEAD names no branch at all
             raise Cannot("its .git folder is damaged")
         s["filtered"] = self.filtered(folder, off, [p for how, p in s["files"] if how == "changed"][:100])
         return s
