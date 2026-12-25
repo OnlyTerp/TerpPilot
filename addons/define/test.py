@@ -95,11 +95,18 @@ assert do("glad", "synonyms") == "Other words for glad: pleased, joyful, merry. 
 host.web[PAGE + "fast"] = page("==English==\n====Synonyms====\n* {{sense|quick}} {{l|en|quick|shown}}, [[rapid#English|rapid]]\n====Antonyms====\n* {{l|en|slow}}\n")
 assert do("fast", "synonyms") == "Other words for fast: quick, rapid. From Wiktionary."
 host.web[PAGE + "lone"] = page("==English==\n# x {{syn|en|unclosed")
-fails("lists no synonyms", "lone", "synonyms")
+fails("found no synonyms", "lone", "synonyms")
 host.web[PAGE + "trap"] = page("==English==\n{{syn|en|Thesaurus:../../../w/api.php?action=x}}\n")
-fails("lists no synonyms", "trap", "synonyms")
+fails("found no synonyms", "trap", "synonyms")
 host.web |= {PAGE + "flumbo": 404, PAGE + "Flumbo": 404, PAGE + "list": [], PAGE + "List": 404}
 fails("no entry", "flumbo", "synonyms"), fails("not as a word in English", "list", "synonyms")
+
+host.web[PAGE + "big"] = page("==English==\n#: {{syn|en|large|great<l:US>|{{l|en|huge}}|{{q|odd|x}}|vast}}\n#: {{syn|en|ample,roomy|adult, grown-up}}\n")
+assert do("big", "synonyms") == "Other words for big: ample, roomy, adult, grown-up. From Wiktionary.", "a list with something unknown in it is left out, and the next one is read"
+host.web[PAGE + "big"] = page("==English==\n#: {{syn|en|large|{{l|en|huge|HUGE}}|{{m|en|vast}}}}\n")
+assert do("big", "synonyms") == "Other words for big: large, huge, vast. From Wiktionary.", "a link in the list hid all of it"
+host.web[DEF + "alot"] = dict(en=[group("Noun", "<span>(nonstandard)</span> Alternative form of <i>a lot</i>.")])
+fails("not how it is usually spelled", "alot", "spelling")
 
 # ---- what may leave the PC
 before = len(host.fetched)

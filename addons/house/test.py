@@ -250,6 +250,23 @@ assert not host.asked and not sent()
 fresh(one("light.a", "on", "Lamp"), one("light.b", "on", "Lamp"))
 fails("Lamp (light.a), Lamp (light.b)", "off", name="lamp")
 
+# a group of plugs opens what is in it, also when that is in a group of its own
+fresh(one("switch.garage_opener", "off", "Garage opener"), one("switch.fridge", "on", "Fridge"), one("switch.outside", "off", "Outside", entity_id=["switch.fridge", "switch.garage_opener"]), one("switch.evening", "off", "Evening", entity_id=["switch.outside"]),
+      one("switch.gone", "off", "Holiday", entity_id=["lock.front"]), one("switch.doorlock", "off", "Doorlock"), one("switch.hof", "off", "Hoftor"), one("switch.t", "off", "T\u00fcr\u00f6ffner"), one("switch.both", "off", "Desk", entity_id=["switch.fridge", 5]), one("switch.r", "off", "Radiator"))
+for name in ("outside", "evening", "holiday", "doorlock", "hoftor", "t\u00fcr\u00f6ffner"):
+    fails("I can only read", "on", name=name)
+assert not host.asked and not sent()
+host.yes = False
+for name in ("desk", "radiator"):
+    fails("Nothing was sent", "on", name=name)
+assert len(host.asked) == 2, "a harmless plug was refused"
+
+# a code that is kept there is never told
+fresh(one("input_text.alarm_code", "4821", "Alarm code"), one("text.guest", "swordfish", "Guest wifi password"), one("input_text.note", "tulip", "Safe", mode="password"), one("sensor.washer", "E18", "Washer error code"))
+for name in ("alarm code", "alarm", "guest wifi password", "safe", "input_text.note"):
+    assert "do not say it" in do(name=name) and not any(x in do(name=name) for x in ("4821", "swordfish", "tulip")), do(name=name)
+assert do(name="washer error code") == "Washer error code is E18."
+
 # ---- trouble -------------------------------------------------------------------
 Failed = type("Failed", (RuntimeError,), dict(status=0))
 for answer, part in ((401, "Make a new one"), (404, "is not Home Assistant"), ("<html>", "is not Home Assistant"), ({"message": "API running."}, "is not Home Assistant"), (503, "problem of its own"),

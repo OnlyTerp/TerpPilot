@@ -222,6 +222,8 @@ class Addon:
             number = int(str(number).lstrip("#"))
         else:
             found, n, all_ = self.search("is:pr author:@me", name)
+            if not all_:                        # the last one may be among those that GitHub did not get to
+                raise RuntimeError("GitHub did not get through all of your pull requests, so I do not know which is the last one. Try again in a moment")
             if not found:
                 return f"I found no pull request of yours{f' in {name}' if name else ''}, as far as your key can see."
             name, number = self.home(found[0]), whole(found[0].get("number"))

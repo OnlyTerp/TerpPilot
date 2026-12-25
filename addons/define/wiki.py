@@ -6,9 +6,10 @@ from html.parser import HTMLParser
 LONG = 160                      # letters of one meaning: it is said out loud
 WORD = re.compile(r"[^\W\d_]+(?:(?: |'|-|' )[^\W\d_]+)*")
 OLD = re.compile(r"(?i)^\([^)]*\b(?:obsolete|archaic|dated|rare|historical|nonstandard)\b[^)]*\)")
-WRONG = re.compile(r"(?i)^(?:\([^)]*\) ?)?(?:[a-z]+ ){0,2}(?:misspelling|misconstruction|(?:obsolete|archaic|nonstandard|eye dialect) (?:spelling|form)) of\b")
+WRONG = re.compile(r"(?i)^\([^)]*\b(?:nonstandard|proscribed)\b[^)]*\) ?(?:alternative|informal|variant) (?:spelling|form) of\b|^(?:\([^)]*\) ?)?(?:[a-z]+ ){0,2}(?:misspelling|misconstruction|(?:obsolete|archaic|nonstandard|eye dialect) (?:spelling|form)) of\b")
 ODD = {"proper noun", "letter", "symbol", "punctuation mark", "prefix", "suffix", "infix"}       # said only when there is nothing else
 RUDE = re.compile(r"(?i)\b(?:obsolete|archaic|dated|rare|vulgar|offensive|derogatory|slur|nonstandard|misspelling)\b")
+INNER = re.compile(r"\{\{(?:l|link|m|mention)\|[a-z-]+\|([^{}|]*)[^{}]*\}\}")               # a link that stands in such a list
 LISTED = re.compile(r"\{\{(?:syn|synonyms)\|([^{}]*)\}\}")
 LINKED = re.compile(r"\{\{(?:l|link|m|col|col[2-5]|ws)\|([^{}]*)\}\}|\[\[([^\[\]|#]+)[^\[\]]*\]\]")
 
@@ -111,8 +112,9 @@ def terms(inside, word):
         n += 1
         about = " ".join([*re.findall(r"<(?:q|qq|l|ll|lb):([^<>]*)>", p), *(named.get(f"{k}{n}", "") for k in ("q", "qq", "l", "ll", "lb"))])
         p = re.sub(r"<[^<>]*>", "", re.sub(r"\[\[(?:[^\[\]|]*\|)?([^\[\]|]*)\]\]", r"\1", p)).replace("\u2019", "'").strip()
-        if WORD.fullmatch(p) and len(p) <= 40 and p.casefold() != word.casefold() and not RUDE.search(about):
-            out.append(p)
+        for p in map(str.strip, p.split(",")):              # "big,large" is two of them
+            if WORD.fullmatch(p) and len(p) <= 40 and p.casefold() != word.casefold() and not RUDE.search(about):
+                out.append(p)
     return list(dict.fromkeys(out))
 
 
@@ -131,7 +133,7 @@ def linked(text, word):
 def synonyms(source, language, word):
     """([words for one meaning, words for the next, ...], the title of a thesaurus page or "")."""
     page = section(source, language)
-    groups = [g for m in LISTED.finditer(page) if (g := terms(m[1], word))]
+    groups = [g for m in LISTED.finditer(INNER.sub(r"\1", page)) if (g := terms(m[1], word))]
     if not groups and (some := linked(section(page, "Synonyms", 0), word)):
         groups = [some]
     more = re.search(r"\bThesaurus:([^|\[\]{}#<>\n]{1,40})", page)
