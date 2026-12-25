@@ -203,7 +203,8 @@ HOLD = re.compile(START + r"(?:(?:(?:hold on|hang on|give me)(?: (?:a|one|for a|
                   r"(?:i'll|i will|i'm gonna|let me)? ?be right back|brb)(?: (?:please|bro|man|dude|terp ?pilot|terp|(?:i|i'm|i've|let|somebody|somebody's|someone|someone's|my|the|there's|got|gotta|just|this|he|she|they|we)\b.*))?$")
 BACK = re.compile(START + r"(?:i'm back|(?:i am|we're) back|back|keep going|go on|go ahead|continue|(?:where were we|you there)|i'm here)\b")
 # Everything he says goes into the box under his cursor until he says he is done.
-DICTATE = re.compile(START + r"(?:type (?:everything|what|whatever) i say|(?:start|take|begin) (?:a )?dictat\w+|dictation(?: mode)?|write down everything i say|let me dictate|i'm (?:gonna|going to) dictate)\b")
+SPELLING = r"(?:(?:turn on|start|begin|enter|go into|go to|switch to|use) (?:the )?)?spell(?:ing)? mode(?: on)?(?: (?:please|now))?|(?:start|begin) spelling(?: (?:please|now))?"         # letter by letter: spelling.py
+DICTATE = re.compile(START + rf"(?:{SPELLING})$|" + START + r"(?:type (?:everything|what|whatever) i say|(?:start|take|begin) (?:a )?dictat\w+|dictation(?: mode)?|write down everything i say|let me dictate|i'm (?:gonna|going to) dictate)\b")
 DONE = re.compile(r"^(?:(?:okay|ok|alright|and|now|yeah|terp ?pilot|terp) )*(?:(?:i'm |we're |that's it |all )?done(?: (?:dictating|typing|with that))?|(?:stop|end|finish) (?:dictating|dictation|typing)|dictation off|that's (?:it|all))$")
 
 
@@ -355,6 +356,8 @@ def behind(text):
     """What he already says in the same breath as "type what I say". "Until I say done" is not part of it."""
     said = " ".join(clean(text))
     m = DICTATE.match(said)
+    if m and re.search(r"\bspell", m[0]):
+        return "Spell mode."
     more = said[m.end():].split() if m else []
     return tail(text, len(more)) if len(more) > 2 and more[0] not in {"till", "until", "now", "please", "for", "in", "into", "on", "here", "and", "so", "from", "to", "with", "as", "when"} else ""
 

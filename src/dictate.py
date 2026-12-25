@@ -21,6 +21,7 @@ import numpy as np
 import gaming
 import native
 import privacy
+import spelling
 import styles
 import tongue
 import undo
@@ -478,7 +479,8 @@ class Box:
             self.first, self.fresh = not line, False
         if held is None:
             text, held = styles.kept.marked(text, self.had, whole)
-            if any(styles.outward(self.brain, x, self.window, self.row) for x in held):
+            plain = spelling.real(text)
+            if any(styles.outward(self.brain, x, self.window, self.row) for x in [*held, *[plain] * (plain != text)]):
                 raise NoBox("That formula can reach outside the sheet. Paste it, and I ask you first")
         first = re.match(r"[A-Za-z']+", text)
         if self.small and first and first[0].casefold() in STARTS and not re.match(r"i\b", first[0], re.I):
@@ -489,7 +491,7 @@ class Box:
             text = " ".join(text.split())
             if len(re.findall(r"[.!?](?=\s|$)", text)) == 1 and text.endswith("."):
                 text = text[:-1]
-        return self.lead + styles.back(text, held, self.style == "search" or self.page and not self.many) if text else ""
+        return spelling.real(self.lead + styles.back(text, held, self.style == "search" or self.page and not self.many)) if text else ""
 
     def owns(self, n):
         """Are the last n letters before the cursor the ones that were typed here? Pages take a moment to show them."""
@@ -627,7 +629,7 @@ def hear(model, sound):
 
 def newest(text):
     """What fits into the bar, and there the last words matter."""
-    flat = " ".join(text.split())
+    flat = " ".join(spelling.real(text).split())
     return flat if len(flat) < 32 else "\u2026" + flat[-30:].partition(" ")[2]
 
 
@@ -664,6 +666,7 @@ class Dictation:
         self.kept = ""                              # all of it up to the last sentence that had to wait
         self.cur, self.now = [], []                 # the sound of the last sentences, one piece per breath: [quiet frames before it, sound]; and of the piece he is saying
         self.shut = False                           # the call dropped, and the microphone went with it. What he has said is still written
+        self.speller, self.heard = spelling.Speller(self), ""         # "spell t e r p", and what the last reading made of all of it
         self.after, self.taken, self.until = None, 0, 0     # the one before it, while that is still being written; how many pieces of sound were taken from the queue, and how many he had said when he let go
 
     def start(self, key=False, settings=None, model=None, after=None):
@@ -771,7 +774,7 @@ class Dictation:
         far = max(0, len(self.old) - 400)
         at = self.old.rfind("\n", 0, far) + 1 or self.old.rfind(". ", 0, far) + 2
         at = 0 if at < 2 else at
-        gap = " " if self.old and raw and not self.old.endswith("\n") else ""
+        gap = " " if self.old and raw and not self.old.endswith(("\n", spelling.marked(" "))) else ""
         last = self.old[at:] + gap
         stands = re.match(r"\n*(?:-(?: |$))?", last)[0]
         return self.old[:at] + written(last[len(stands):] + raw, self.own, self.ordinary, stands)
@@ -808,6 +811,8 @@ class Dictation:
             back = back if rewrite.last(self.s, 60) else dict(n=0)
         if getattr(self.s, "pending", None) and words.verdict(text) is not None:
             self.tell(CARD)                             # meant for the card, and not typed. It is no answer either: that has its buttons
+        elif self.speller.take(text):
+            pass
         elif (words.DONE.match(ends) or STOP.match(ends)) and not self.key:     # with the key, letting go is the end, and "Done." an answer to somebody
             self.finish()
         elif "n" not in back and back.get("what", "text") == "text":
@@ -897,6 +902,7 @@ class Dictation:
 
     def finish(self):
         """All of it is in the box, or on the clipboard when there is none."""
+        self.speller.word()
         self.settle()
         by_key, self.key = self.key, False
         if by_key:
@@ -934,7 +940,7 @@ class Dictation:
         """What could not be typed is on the clipboard then, but a password has no business there."""
         try:
             if "password" not in why:
-                self.s.host.system.clip.text(styles.kept.filled(self.rest(), {}))
+                self.s.host.system.clip.text(spelling.real(styles.kept.filled(self.rest(), {})))
                 why += ". The rest is copied" if self.box and self.box.whole else ". It is copied"
         except Exception as e:
             self.s.log("note", text=f"dictate: {e!r}"[:200])
@@ -942,7 +948,7 @@ class Dictation:
 
     def tidy(self):
         """A model mends the wording. What it gives is only used when the program itself finds the same facts in it. Says what came of it."""
-        text = self.text
+        text = spelling.real(self.text)
         if not (self.box and self.box.reads) or len(text.split()) < 4:
             return ""
         self.tell("Tidying up", "")
@@ -952,7 +958,8 @@ class Dictation:
             self.s.log("note", text=f"tidy: {e!r}"[:200])
             return "Could not tidy it up. It is as you said it"
         try:
-            if self.on and same_meaning(text, neat) and self.box.here(self.s) and self.box.show(self.box.fit(neat)):
+            neat = same_meaning(text, neat) and spelling.again(neat, self.text)
+            if self.on and neat and self.box.here(self.s) and self.box.show(self.box.fit(neat)):
                 self.text = self.old = self.box.whole = neat
                 return "Tidied up"
         except NoBox as e:
@@ -1012,10 +1019,10 @@ class Dictation:
             at = time.perf_counter()
             if self.on and self.now and loud > 8 and at - read_at > max(.3, 1.5 * took) and self.sound.qsize() < 8:
                 got = hear(self.model, np.concatenate([p[1] for p in self.cur] + self.now))
-                read_at, took = time.perf_counter(), time.perf_counter() - at
+                read_at, took, self.heard = time.perf_counter(), time.perf_counter() - at, got
                 sure, last = got if self.key else agreed(last, got), got
                 new = self.all(sure)
-                if self.key or len(new) > len(self.text):
+                if self.key or len(new) > len(self.text) and not self.speller.hides(got):
                     self.show(new)
                 if sum(len(p[1]) for p in self.cur) + FRAME * len(self.now) > MOST:
                     self.split()
@@ -1035,10 +1042,12 @@ class Dictation:
         """He took a breath. Everything since the last settled sentence is read once more, all of it together, so a pause in the middle makes no full stop."""
         self.s.moved = time.time()              # the call stays open while he dictates
         piece, short = self.cur[-1][1], len(self.cur[-1][1]) < 2.8 * RATE
-        alone = hear(self.model, piece) if short or len(self.cur) == 1 else None
+        long = not short and self.speller.wants(self.heard)                # ten letters take longer than any other command
+        alone = hear(self.model, piece) if short or long or len(self.cur) == 1 else None
+        long = long or not short and self.speller.wants(alone)
         if alone == "" or alone and loud < 9 and (NOTHING.fullmatch(alone) or tongue.has("nothing", alone)):          # out of silence or a cough it hears "Thank you."
             return self.cur.pop()
-        if short:
+        if short or long:
             self.cur.pop()                      # a command is no part of the text
             if self.command(alone):
                 return

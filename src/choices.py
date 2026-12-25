@@ -89,6 +89,7 @@ PARTS["meter"] = "Usage", "Answers how much you used, and sets limits when you s
 PARTS["pointat"] = "What you point at", "\"Copy this\", \"delete these three\", \"put this there\": it knows where your mouse was at each word. Kept for half a minute, only during a call"
 PARTS["scrolls"] = "Scrolling", "Half a page or three, sideways, or only the sidebar or a list. A little more goes on from there"
 PARTS["react"] = "The right moment", "Presses something the moment it appears, one target after another if you like, and plays 2048"
+PARTS["spelling"] = ("Spelling", "Say spell and the letters, or spell mode. Spell that says a word letter by letter")
 
 
 PARTS["pointer"] = ("The mouse by voice", "Say mouse left, then stop, then click. Also drag from here, and where is the mouse")

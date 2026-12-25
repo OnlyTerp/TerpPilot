@@ -67,6 +67,7 @@ CAN = {
     "barsize": "You can be bigger yourself: your bar, your panel and what you write on the screen, up to twice the size, and with stronger contrast. Hand that over.",
     "pointer": "You move their real mouse when they say so: mouse left, faster, stop, up a little, to the top right corner, then click, double click, right click, drag from here and drop it here. Where is the mouse tells what lies under it. Hand each of these over at once, also a bare left, down or click.",
     "dwell": "For somebody who can aim the mouse but not press it: when they say click when I rest the mouse, a pointer that rests clicks by itself until they say stop clicking by itself. Next one is a right click, a double click or a drag works too. Hand all of that over.",
+    "spelling": "When they say spell and then letters, or spell mode, those are typed letter by letter, and spell that says a marked word letter by letter. Hand all of that over as they said it.",
     "draw": "You draw anywhere on the screen: circle or point at things, and explain a topic with diagrams, charts and formulas while you talk.",
     "strokes": "You drag, move sliders, pan, and draw inside apps such as Excalidraw, with a pointer of your own.",
     "agents": "You message their agents in Claude, Codex and Antigravity directly, as another agent would, read and compare what they answer, pass it on, brief one on another's work, have finished work checked and its tests run, and say who is working or waiting for them.",

@@ -54,6 +54,7 @@ ADDONS["pdfform"] = "Pdfform"
 ADDONS["inbox"] = "Inbox"           # after the others: what they understand comes first
 ADDONS["hearsay"] = "Hearsay"
 ADDONS["dwell"] = "Dwell"
+ADDONS["spelling"] = "Spelling"
 
 
 ADDONS["gamefeed"] = "Gamefeed"

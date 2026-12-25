@@ -645,7 +645,7 @@ def letters(step):
     """What this step types, as far as it types. After a paste or a saved text a formula may stand there, begun with that."""
     if step["do"] == "key":
         return m[1] if (m := re.fullmatch(r"(?i)(?:shift\+)?(\S)", "".join(str(step.get("keys") or "").split()))) else ""
-    return str(step.get("text") or "") if step["do"] == "type" else "=" * (step["do"] == "sys" and step.get("act") == "paste" or step["do"] == "saved")
+    return str(step.get("text") or "") if step["do"] in ("type", "spell") else "=" * (step["do"] == "sys" and step.get("act") == "paste" or step["do"] == "saved")
 
 
 def formula(me, step, window, row=None):
