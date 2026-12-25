@@ -6,7 +6,7 @@ from here import ROOT, SCRATCH
 import json, shutil, sys, time
 sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8")
 from pathlib import Path
-from habits import Habits, Trouble
+from habits import Declined, Habits, Trouble
 
 HOME, count = Path(SCRATCH + "/runs"), [0, 0]
 shutil.rmtree(HOME, ignore_errors=True); HOME.mkdir(parents=True)
@@ -210,4 +210,18 @@ for words_ in ("stop everything", "exit", "cancel everything", "don't continue")
 host, h = begin("old", stream_mode=FOUR); host.answers["open Twitch"] = [FAIL]; say(h, "open OBS, then open Twitch, then mute Discord"); over(h); h.close()
 kept = json.loads((host.data / "habits.json").read_text("utf-8")); kept["course"]["when"] -= 13 * 3600; (host.data / "habits.json").write_text(json.dumps(kept), "utf-8"); g = Mine(host)
 ok("a run of yesterday is not kept", kept["course"].get("steps") and not g.state["course"], g.state["course"]); g.close()
+host, h = begin("two_questions", stream_mode=["ask me before you go on", "open OBS", "ask me if the scene is ready", "open Twitch"]); host.pause = .3; say(h, "stream mode"); time.sleep(.15); say(h, "pause the routine"); over(h)
+ok("paused before a second question", host.did == ["open OBS"] and len(host.asked) == 1 and h.state["course"]["how"] == "paused", (host.did, host.asked, h.state["course"])); say(h, "go on"); over(h)
+ok("a yes to the first question is none to the second", len(host.asked) == 2 and host.did == ["open OBS", "open Twitch"], (host.did, host.asked)); h.close()
+host, h = begin("over_changed", stream_mode=["open OBS", "open Twitch"]); host.answers["open Twitch"] = [FAIL]; say(h, "stream mode"); over(h); h.store("stream mode", ["open Paint", "run tea"]); h.store("tea", ["mute Discord"]); host.did.clear(); host.said, host.yes, host.asked = "read this page", False, []
+def planner(how):
+    try: h.serve(dict(do="habit", act="course", how=how)); return ""
+    except (Trouble, Declined) as e: return str(e)
+planner("over"); ok("start over after a change: he is shown the steps that would be done", host.asked == [("Start the last run over", "open Paint; mute Discord")] and not host.did, host.asked)
+approve = host.approve; host.approve = lambda *a: (h.store("tea", ["open Spotify"]), True)[1]; bad = planner("over"); time.sleep(.1)
+ok("and a routine that is changed behind the question is not run", "changed meanwhile" in bad and not host.did, (bad, host.did)); host.approve = approve; h.close()
+host, h = begin("rename_inner", audio_setup=["mute Discord"], stream_mode=["run audio setup", "repeat 2 times: audio setup", "if it says Offline, run the audio setup routine, otherwise open OBS", "write about audio setup"]); was = h.steps("stream mode")
+say(h, "rename audio setup to focus"); ok("a new name: the routines that run it follow, other words stay", h.steps("stream mode")[-1] == was[-1] and [x for x, _ in h.prepare(h.steps("stream mode"), None, h.plain())][:3] == ["mute Discord"] * 3 and "audio setup" not in " ".join(h.steps("stream mode")[:3]), h.steps("stream mode")); h.close()
+host, h = begin("two_blanks", briefing_mode=["open notes for {who}", "write about {topic}"], call_mode=["call {who}"]); say(h, "briefing mode for Sam about the launch"); over(h)
+ok("two blanks, and the first word behind the name is for", host.did == ["open notes for Sam", "write about the launch"], host.did); host.did.clear(); say(h, "call mode for Sam about it"); over(h); ok("one blank takes all of it", host.did == ["call sam about it"], host.did); h.close()
 print(f"{count[0]}/{count[1]}"); sys.exit(count[0] != count[1])

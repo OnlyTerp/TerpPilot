@@ -59,6 +59,22 @@ def anew(cue):
             anew(inner)
 
 
+def renamed(step, old, new, have, will):
+    """This step with the routine's new name, if it runs that one, perhaps inside a "repeat" or an "if". Every other step stays as it is."""
+    cue = cues.parse(step, have) or {}
+    if cue.get("kind") == "run":
+        if cue["name"] != old:
+            return step
+        now = re.sub(rf"(?i)(?<!\w){re.escape(old)}(?!\w)", lambda _: new, step, count=1)
+        return now if (cues.parse(now, will) or {}).get("name") == new else f"run {new}"
+    for part in {cue.get(k) for k in ("what", "then", "other")} - {None, ""} if cue.get("kind") in ("repeat", "if") else ():
+        if (now := renamed(part, old, new, have, will)) != part:
+            if part not in step:
+                raise Trouble(f"another routine runs {old} in the step {step!r}, and I can't put the new name in there")
+            step = step.replace(part, now)
+    return step
+
+
 def asking(cue):
     """Does this step stand at an "ask me first"? True, or the "if" around it that has it next."""
     if not cue or cue["kind"] == "ask":
@@ -277,8 +293,6 @@ class Runs:
                     return self.host.push(t="habit", do="ran", name=name, ok=False, text=f"{'I' if shown else title} stopped at step {n} of {len(asks)}.")
                 if r.get("status") == "paused":
                     course.stop(run, at, "paused")
-                    if cue and cue["kind"] == "ask":
-                        run["asked"] = True     # he has heard the question. Paused before it, he has not
                     self.host.push(t="habit", do="ran", name=name, ok=False, text=f"{title} is paused at step {n} of {len(asks)}.")
                     return news(self.host, course.tell(run))
                 if r.get("status") == "ended":  # as he had planned it: what comes after is left out
@@ -357,8 +371,9 @@ class Runs:
             self.host.say(cue["text"])
             return dict(status="done")
         if kind == "ask":
-            self.state["course"]["asked"] = True        # he has heard the question. Paused before it, he has not
-            return dict(status="done" if self.host.approve("Go on with the routine", cue["text"]) else "paused")
+            yes = self.host.approve("Go on with the routine", cue["text"])
+            self.state["course"]["asked"] = not yes     # then he has heard this question, and "go on" is the answer. A yes was only for this one, not for the next
+            return dict(status="done" if yes else "paused")
         if kind == "end":
             return dict(status="ended")
         if kind == "until":
@@ -430,10 +445,19 @@ class Runs:
             except ValueError as e:
                 raise trouble(e)
             what = dict(pause="Pause the routine", forget="Forget the last run", over="Start the last run over", skip="Leave out a step and go on with the last run").get(how, "Go on with the last run")
-            if not self.host.approve(what, "; ".join(s["steps"][i] for i in todo) or course.tell(run, self.on_way())):
+            will, was = [s["steps"][i] for i in todo], json.dumps(self.state["routines"])
+            if how == "over" and (r := self.state["routines"].get(s["name"])) and not self.same(r, s):       # it does what the routine is now, so that is what he has to see
+                plain = self.plain()
+                try:
+                    will = list(r["steps"]) if r.get("taught") else [ask for ask, _ in self.prepare(r["steps"], s["what"], plain, [n for n in self.state["routines"] if n not in plain])]
+                except ValueError as e:
+                    raise trouble(e)
+            if not self.host.approve(what, "; ".join(will) or course.tell(run, self.on_way())):
                 raise Declined("he said no")
             if self.state["course"] is not run:
                 raise Trouble("another routine ran meanwhile, so I left it")
+            if json.dumps(self.state["routines"]) != was:
+                raise Trouble("a routine was changed meanwhile, so I left it")
         return self.pick_up(how, at)
 
     def same(self, r, s):
@@ -548,6 +572,15 @@ class Runs:
             raise Trouble("the request before this one is still running")
         self.start("", [(ask, None, cues.parse(ask)) if (cues.parse(ask) or {}).get("kind") in ("wait", "until") else (ask, None, None) for ask in step["steps"]])
 
+    def callers(self, old, new):
+        """The other routines that run this one, with its new name in those steps."""
+        have = list(self.state["routines"])
+        will, out = [new if n == old else n for n in have], {}
+        for name, r in self.state["routines"].items():
+            if name != old and not r.get("taught") and (steps := [renamed(x, old, new, have, will) for x in r["steps"]]) != r["steps"]:
+                out[name] = dict(r, steps=steps)
+        return out
+
     def edited(self, step, _=None):
         self.own, edit = True, step.get("edit")
         if not self.certain(step):
@@ -568,7 +601,7 @@ class Runs:
             raise trouble(e)
         shown = {k: v for k, v in self.state["routines"][name].items() if k != "steps"}
         if edit["act"] in ("rename", "copy"):
-            self.store(edit["new"], new, shown=shown, instead=name if edit["act"] == "rename" else None)
+            self.store(edit["new"], new, shown=shown, instead=name if edit["act"] == "rename" else None, also=self.callers(name, edit["new"]) if edit["act"] == "rename" else {})
             if edit["act"] == "rename" and self.state["course"].get("name") == name and name not in self.running:
                 self.state["course"]["name"] = edit["new"]
                 with self.lock:
