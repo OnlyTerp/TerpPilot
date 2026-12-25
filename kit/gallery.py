@@ -50,7 +50,7 @@ def entry(m):
     says = [t["say"] for t in m.get("try", []) if t.get("do") and t.get("say")][:2]
     allowed = may(m)
     return "\n".join([f"### {m['name']}", "", plain(m["about"]), "",
-                      *["- **Say:** " + " ".join(f'"{plain(s)}"' for s in says)] * bool(says),
+                      *["- **Say:** " + " ".join(f"*{plain(s)}*" for s in says)] * bool(says),
                       "- **It may:** " + (plain("; ".join(allowed)) if allowed else "nothing but keep things in a folder of its own"),
                       f"- **By:** {plain(m['author'])}, version {plain(m['version'])}", ""])
 

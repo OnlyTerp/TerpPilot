@@ -28,7 +28,7 @@ THESE = r"(?: (?:the|this|my))? (?:rounds?|workout|tabata|breathing|interval tim
 SAYS = [(act, re.compile(x)) for act, x in (
     ("pause", rf"pause(?:{THESE})?"),
     ("go", rf"(?:resume|unpause|continue)(?:{THESE})?|go on|carry on|keep going"),
-    ("skip", r"skip (?:this|the|that) (?:one|round)|(?:go to the )?next round"),
+    ("skip", r"skip (?:this|the|that) round|(?:go to the )?next round"),
     ("left", r"how many(?: more)?(?: rounds)?(?: are(?: there)?| do i have| have i got)?(?: left| to go)|(?:what|which) round (?:is (?:this|it)|am i (?:on|in)|are we (?:on|in))"),
     ("end", rf"(?:stop|end|cancel|quit){THESE}"))]
 FORGOTTEN = 30 * 60     # seconds a set stays paused. After that nobody is coming back to it

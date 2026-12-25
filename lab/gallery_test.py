@@ -39,7 +39,7 @@ ok, said = run("--check"); check("a page that is not there is out of date, and -
 ok, said = run(); text = AT.read_text("utf-8"); check("it is written, and no code of an add-on ran", ok and "3 add-ons" in said, said)
 check("then it is up to date", run("--check")[0]); check("and the same again, to the byte", (was := AT.read_bytes()) and run()[0] and AT.read_bytes() == was and b"\r" not in was)
 check("in the order of their names, the examples last", text.index("### alpha") < text.index("### beta") < text.index("### shown"))
-check("two sentences that are its own, and no other", '**Say:** "one" "two"\n' in text and "three" not in text and "not mine" not in text, text)
+check("two sentences that are its own, and no other", '**Say:** *one* *two*\n' in text and "three" not in text and "not mine" not in text, text)
 check("what it may do in the words of the settings", gallery.extras.MAY["files"][0] in text)
 put("gamma"); kept = AT.read_bytes(); ok, said = run("--check"); check("a new add-on makes it out of date, and nothing is written", not ok and AT.read_bytes() == kept, said); run()
 put("alpha", may="'files', 'programs'"); check("so does a new permission", not run("--check")[0]); run()

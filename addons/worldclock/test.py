@@ -54,7 +54,11 @@ def turns(offset):
 def compare():
     looked, left, seen = 0, [], {}
     for city, key in table.items():
-        zone = zoneinfo.ZoneInfo(key)
+        try:
+            zone = zoneinfo.ZoneInfo(key)
+        except zoneinfo.ZoneInfoNotFoundError:  # some systems leave out the names that are only another word for a zone, such as Europe/Kiev
+            left.append(city)
+            continue
         real = lambda t: zone.utcoffset(t.replace(tzinfo=UTC).astimezone(zone)) // dt.timedelta(minutes=1)
         mine = lambda t: places.ahead(city, t)
         first, old = SINCE.get(key, ("2024-01-01 00", None))
@@ -71,7 +75,7 @@ def compare():
             assert wrong is None, f"{city} at {wrong} UTC: {mine(wrong)} minutes in the table, {real(wrong)} in {key}"
             looked += seen[both]
     if left:
-        print(f"SKIP {', '.join(left)}: the time zone data here is older than their last change")
+        print(f"SKIP {', '.join(left)}: the time zone data here does not have them, or is older than their last change")
     print(f"{len(table) - len(left)} cities hold against the IANA data, {looked} moments")
 
 

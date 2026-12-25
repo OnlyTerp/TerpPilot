@@ -25,7 +25,7 @@ class Bad(RuntimeError):
 LEADS = set("""__self__ __func__ __globals__ __closure__ __code__ __dict__ __class__ __base__ __bases__ __mro__ __subclasses__ __builtins__ __getattribute__ __setattr__ __delattr__
     __traceback__ __context__ __cause__ __wrapped__ __loader__ __spec__ __import__ __reduce__ __reduce_ex__ __getstate__ __setstate__ __match_args__ __annotations__ __annotate__
     __objclass__ __defaults__ __kwdefaults__ __thisclass__ __self_class__ __weakref__ mro cell_contents exc_traceback tb_frame tb_next f_globals f_locals f_builtins f_back f_code
-    gi_frame gi_code gi_yieldfrom cr_frame cr_code cr_await ag_frame ag_code ag_await _ctypes _host _sites""".split())
+    gi_frame gi_code gi_yieldfrom cr_frame cr_code cr_await ag_frame ag_code ag_await _ctypes _host _sites obj""".split())
 # Inside a module that is allowed, these are something else: {module.name: what it needs}. For every module below the same one as well.
 GIVES = {f"{top}.{x}": need for top, need, names in (
     ("numpy", "files", "load save savez savez_compressed loadtxt savetxt genfromtxt recfromtxt recfromcsv fromfile tofile dump memmap open_memmap fromregex DataSource"),
@@ -306,7 +306,12 @@ def flat(x):
         return [flat(v) for v in list.__iter__(x)] if isinstance(x, list) else tuple(flat(v) for v in tuple.__iter__(x))
     if isinstance(x, bool):
         return x
-    return next((plain(x) for kind, plain in ((str, str.__str__), (int, int.__int__), (float, float.__float__)) if isinstance(x, kind)), x)
+    if x is None or type(x) is bytes:
+        return x
+    for kind, plain in ((str, str.__str__), (int, int.__int__), (float, float.__float__)):
+        if isinstance(x, kind):
+            return plain(x)
+    raise Bad(f"only plain data can be handed over: texts, numbers, lists and dicts, not a {type(x).__name__}")
 
 
 @functools.lru_cache(64)

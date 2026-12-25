@@ -94,6 +94,11 @@ def fine(what, body, gives=..., may=(), **more):
     where, seen = tried(make(body, may, **more)); check(f"fine: {what}", where == "got" and (gives is ... or seen == gives), (where, seen))
 
 
+for body in ("try: window.running\nexcept AttributeError as e: t = e\nt.obj.tap(1)", "try: window.running\nexcept AttributeError as e: t = e\n[x for x in [getattr(t, 'o' + 'bj')] if hasattr(x, 'tap')][0].tap(1)"): stopped("an error does not carry the window that is behind it", body, may=("windows",))
+fine("  and it still says what is missing", "try: window.running\nexcept AttributeError as e: t = str(e)\n'running' in t", True, ("windows",))
+stopped("a step is plain data", "self.host.step({'do': 'click', 'id': type('I', (), {'__hash__': lambda s: 1, '__eq__': lambda s, o: True})()}, window)", "only plain data", ("windows",))
+
+
 # ---- other modules through the ones that are allowed
 for top, body, says in [("import random", "random._os.getcwd()", 'files (addon.py:6 uses random._os'), ("import json", "json.codecs.open('x')", "codecs"), ("import threading", "threading._sys.modules", "sys"),
                         ("import logging", "logging.os.getcwd()", "files ("), ("import enum", "enum.bltns.eval('1')", "builtins"), ("import dataclasses as d", "d.sys.modules", "leads to sys"), ("import dataclasses", "dataclasses.inspect.stack()", "leads to inspect"),

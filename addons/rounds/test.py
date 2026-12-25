@@ -1,6 +1,6 @@
 """Whole sets in a few milliseconds. The clock is a pretend one: it moves when somebody waits for it, so nobody has to.
 
-Most of it calls look() by hand, in the order the thread would. The end tries the thread itself, on a clock that runs 400 times as fast.
+Most of it calls look() by hand, in the order the thread would. The end tries the thread itself, on a clock that runs 60 times as fast.
 """
 import random
 import sys
@@ -218,7 +218,7 @@ for text, step in {
     assert ask(text) == step, (text, ask(text))
     a.serve(step, None)
     a.stop()
-MINE = {"pause": "pause", "skip this one": "skip", "how many are left": "left", "how many rounds are left": "left", "which round is this": "left", "stop the workout": "end"}
+MINE = {"pause": "pause", "skip this round": "skip", "how many are left": "left", "how many rounds are left": "left", "which round is this": "left", "stop the workout": "end"}
 OTHERS = """set a timer for ten minutes|set a timer for 40 seconds|start a ten minute timer|focus for 25 minutes|start a pomodoro|stop focusing|remind me every 30 minutes to stand up|what is a tabata workout|play tabata music|find box breathing videos
 how many rounds are in a boxing match|eight rounds|a round of applause|three rounds of drinks|three minutes on and one off for five rounds|eight rounds of 40 seconds and a rest|40 seconds on 20 off|skip ahead 40 seconds|round it to two decimals
 stop|cancel|pause it|pause the music|pause the video|skip|skip this song|next song|resume the video|how many are there|how many unread mails are left|stop the video|hit pause|put it on pause|Pause. The music.|eight rounds of 1.5 minutes|cancel the timer|continue reading|how much time is left""".replace("\n", "|").split("|")
@@ -232,13 +232,13 @@ for text, act in MINE.items():
 a.stop()
 assert all(ask(text) is None for text in MINE), "the rounds are over, and it still listens"
 
-# ---- the thread itself, 400 times as fast
+# ---- the thread itself, 60 times as fast
 a.module.threading, host.aloud[:] = threads, []
 
 
 class Fast:
-    now = lambda self: 400 * time.monotonic()
-    wait = lambda self, bell, seconds: bell.wait(seconds / 400)
+    now = lambda self: 60 * time.perf_counter()
+    wait = lambda self, bell, seconds: bell.wait(seconds / 60)
 
 
 def gone(thread):

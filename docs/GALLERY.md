@@ -13,7 +13,7 @@ Switch them on in TerpPilot's settings, under **Add-ons**.
 
 Converts units exactly, without a model: lengths, weights, temperatures, cooking measures, speed, area, fuel use, data sizes, pressure, energy, power and time. It says which gallon, cup, ton or ounce it took. No currencies.
 
-- **Say:** "How many ounces is 250 grams?" "The oven wants 350 Fahrenheit, what do I set on my Celsius one?"
+- **Say:** *How many ounces is 250 grams?* *The oven wants 350 Fahrenheit, what do I set on my Celsius one?*
 - **It may:** nothing but keep things in a folder of its own
 - **By:** TerpPilot, version 1\.0
 
@@ -21,7 +21,7 @@ Converts units exactly, without a model: lengths, weights, temperatures, cooking
 
 Says what a word means, gives words that mean the same, and spells it, from Wiktionary (en.wiktionary.org). Only the word itself leaves this PC, four words at most: never a sentence, and nothing from the screen. It says the first two or three meanings that Wiktionary lists, shortened, which are not always the commonest. The texts are by Wiktionary's authors, under CC BY-SA 4.0 (creativecommons.org/licenses/by-sa/4.0).
 
-- **Say:** "What does ephemeral mean?" "I need a better word than happy, what else could I say?"
+- **Say:** *What does ephemeral mean?* *I need a better word than happy, what else could I say?*
 - **It may:** use the internet, only en.wiktionary.org
 - **By:** TerpPilot, version 0\.1
 
@@ -29,7 +29,7 @@ Says what a word means, gives words that mean the same, and spells it, from Wikt
 
 Reads you the headlines of the publishers you chose, from the feeds they put out, and says who wrote each one and how old the newest is. Tells you more about one of them in the publisher's own words.
 
-- **Say:** "What is in the news?" "Give me the tech headlines."
+- **Say:** *What is in the news?* *Give me the tech headlines.*
 - **It may:** use the internet, only feeds.bbci.co.uk, www\.theguardian.com, rss.dw.com, www\.france24.com, feeds.npr.org, www\.aljazeera.com, feeds.arstechnica.com and www\.tagesschau.de
 - **By:** TerpPilot, version 0\.1
 
@@ -37,7 +37,7 @@ Reads you the headlines of the publishers you chose, from the feeds they put out
 
 Early version, not tried with a real Home Assistant yet. Tells you what your home says (lights, temperatures, doors, windows) and, after your yes, switches lights, plugs and fans or dims lights. It only reads locks, doors, garages, blinds and alarms: it never opens, closes, locks or arms them. People, their places and cameras are told only when you say the exact name.
 
-- **Say:** "Are any lights on?" "What is the temperature in the bedroom?"
+- **Say:** *Are any lights on?* *What is the temperature in the bedroom?*
 - **It may:** use the internet, only your own server in HOME\_ASSISTANT\_URL (which gets your key from HOME\_ASSISTANT\_TOKEN); keep what it finds out of TerpPilot's own logs
 - **By:** TerpPilot, version 0\.1
 
@@ -45,7 +45,7 @@ Early version, not tried with a real Home Assistant yet. Tells you what your hom
 
 Tells you what waits for you on GitHub: pull requests that want your review, whether the checks passed on your last one, new issues, and what is assigned to you. It only reads. It needs a key of yours that can only read: a fine-grained token in the Windows variable TERPPILOT\_GITHUB\_TOKEN.
 
-- **Say:** "Which pull requests wait for me?" "Did the checks pass on my last pull request?"
+- **Say:** *Which pull requests wait for me?* *Did the checks pass on my last pull request?*
 - **It may:** use the internet, only api.github.com (which gets your key from TERPPILOT\_GITHUB\_TOKEN); keep what it finds out of TerpPilot's own logs
 - **By:** TerpPilot, version 0\.1
 
@@ -53,7 +53,7 @@ Tells you what waits for you on GitHub: pull requests that want your review, whe
 
 A Minecraft teammate you talk to: it gets wood, stone and iron, follows, smelts, cooks, guards you, builds walls, bridges and houses where you look, and gets the two of you ready for the night. Early version: it lives in a small made-up practice world, or in a private Minecraft server on this PC that you set up yourself. It joins no other server. Needs Node.js.
 
-- **Say:** "Start the practice world with my Minecraft teammate and have it get ten iron." "Send my teammate in the practice world to get some wood."
+- **Say:** *Start the practice world with my Minecraft teammate and have it get ten iron.* *Send my teammate in the practice world to get some wood.*
 - **It may:** start programs and use Windows directly; say things out loud; know what you said; read and write files
 - **By:** TerpPilot, version 0\.1
 
@@ -61,7 +61,7 @@ A Minecraft teammate you talk to: it gets wood, stone and iron, follows, smelts,
 
 Converts between 30 currencies with the reference rates of the European Central Bank, and says which day's rate it took. It asks api.frankfurter.dev for all rates at once, so no amount leaves this PC. A bank or card has a rate of its own. No rates of the past, no crypto, no advice.
 
-- **Say:** "How much is 40 dollars in euros?" "Convert 1,200 yen to pounds."
+- **Say:** *How much is 40 dollars in euros?* *Convert 1,200 yen to pounds.*
 - **It may:** use the internet, only api.frankfurter.dev
 - **By:** TerpPilot, version 0\.1
 
@@ -69,7 +69,7 @@ Converts between 30 currencies with the reference rates of the European Central 
 
 Sends a note or a link to your own phone through ntfy, at ntfy.sh or on a server of yours. You see all of it and say yes each time. Before the first one: install the ntfy app, and close your topic so that only your account may read it.
 
-- **Say:** "Text myself buy milk." "Send https:\//example.com/recipes/bread to my phone."
+- **Say:** *Text myself buy milk.* *Send https:\//example.com/recipes/bread to my phone.*
 - **It may:** use the internet, only ntfy.sh (which gets your key from NTFY\_TOKEN) and your own server in NTFY\_URL (which gets your key from NTFY\_OWN\_TOKEN); keep what it finds out of TerpPilot's own logs
 - **By:** TerpPilot, version 0\.1
 
@@ -77,7 +77,7 @@ Sends a note or a link to your own phone through ntfy, at ntfy.sh or on a server
 
 Tells you about your git repositories: what is changed and not committed, which branch you are on, what is not pushed, and what you committed on a day. It only reads, never talks to a server, and looks only in the folders you name. Needs Git.
 
-- **Say:** "What did I change in terppilot?" "Which branch am I on?"
+- **Say:** *What did I change in terppilot?* *Which branch am I on?*
 - **It may:** start programs and use Windows directly; read and write files; keep what it finds out of TerpPilot's own logs
 - **By:** TerpPilot, version 0\.1
 
@@ -85,7 +85,7 @@ Tells you about your git repositories: what is changed and not committed, which 
 
 An interval timer that talks: rounds of work and rest, or paced breathing. It says each start, halfway and a short countdown, and ends when you say stop. An open call, with its microphone, stays open while it runs.
 
-- **Say:** "Eight rounds of forty seconds work and twenty rest." "Start a tabata."
+- **Say:** *Eight rounds of forty seconds work and twenty rest.* *Start a tabata.*
 - **It may:** say things out loud
 - **By:** TerpPilot, version 1\.0
 
@@ -93,7 +93,7 @@ An interval timer that talks: rounds of work and rest, or paced breathing. It sa
 
 Keeps the score of a game at the table or on the sofa: you say who gets how many, it adds up, says it back, knows whose turn it is and when somebody has won. During a game an open call, with its microphone, stays open for up to 20 minutes between points.
 
-- **Say:** "Keep score for Sam and Alex." "Can you count our points? It's me, Kim and Lee, first to eleven wins, by two."
+- **Say:** *Keep score for Sam and Alex.* *Can you count our points? It's me, Kim and Lee, first to eleven wins, by two.*
 - **It may:** nothing but keep things in a folder of its own
 - **By:** TerpPilot, version 1\.0
 
@@ -101,7 +101,7 @@ Keeps the score of a game at the table or on the sofa: you say who gets how many
 
 Keeps a list of what you spend: say what it cost and what for, ask for totals or the biggest one. It is one plain table on this PC, spending.csv in data/addons-data/spending, that opens in Excel. It connects to no bank and gives no advice about money.
 
-- **Say:** "I spent 12.50 on lunch." "Forty dollars for gas yesterday."
+- **Say:** *I spent 12.50 on lunch.* *Forty dollars for gas yesterday.*
 - **It may:** keep what it finds out of TerpPilot's own logs
 - **By:** TerpPilot, version 1\.0
 
@@ -109,7 +109,7 @@ Keeps a list of what you spend: say what it cost and what for, ask for totals or
 
 Counts the habits you ask it to track, such as running or glasses of water: how often, and how many days in a row. They lie in a plain file on this PC that you can read, data/addons-data/streaks/habits.json. A new day begins at four in the morning.
 
-- **Say:** "Track running for me as a habit." "I'm tracking running, and I went for a run with Sam this morning, so count it."
+- **Say:** *Track running for me as a habit.* *I'm tracking running, and I went for a run with Sam this morning, so count it.*
 - **It may:** keep what it finds out of TerpPilot's own logs
 - **By:** TerpPilot, version 1\.0
 
@@ -117,7 +117,7 @@ Counts the habits you ask it to track, such as running or glasses of water: how 
 
 Adds up, averages and compares the prices, ratings and other numbers that show in the window in front. It only reads.
 
-- **Say:** "Add up the prices on this page." "What do these come to together?"
+- **Say:** *Add up the prices on this page.* *What do these come to together?*
 - **It may:** read the window in front and work in it
 - **By:** TerpPilot, version 0\.1
 
@@ -125,7 +125,7 @@ Adds up, averages and compares the prices, ratings and other numbers that show i
 
 Tells the time in about 220 cities, turns a time there into yours, says whether it is too late to call somebody, and finds hours that suit several places. People and their cities lie in a plain file on this PC. It uses no internet: the times come from a table from November 2026. Governments change their clocks, sometimes with a few weeks' notice, so a later change is not in it. A city it does not have, it says so.
 
-- **Say:** "What time is it in Tokyo?" "When it's 3 pm in New York, what time is it here?"
+- **Say:** *What time is it in Tokyo?* *When it's 3 pm in New York, what time is it here?*
 - **It may:** nothing but keep things in a folder of its own
 - **By:** TerpPilot, version 1\.0
 
@@ -137,7 +137,7 @@ They work, and each shows how something is done. `python kit/kit.py new NAME` pu
 
 Finds what you copied earlier today by what it was, and keeps texts under a name for good. The history is only in memory; kept texts lie in a plain file on this PC. Passwords from a password manager are never read.
 
-- **Say:** "Get me back the link I copied this morning." "What have I copied today?"
+- **Say:** *Get me back the link I copied this morning.* *What have I copied today?*
 - **It may:** start programs and use Windows directly; keep what it finds out of TerpPilot's own logs
 - **By:** TerpPilot, version 1\.0
 
@@ -145,7 +145,7 @@ Finds what you copied earlier today by what it was, and keeps texts under a name
 
 A focus timer that switches Windows' notifications off while it runs, puts them back afterwards, and says when the time is up.
 
-- **Say:** "Let me focus on the report for twenty five minutes." "Start a pomodoro."
+- **Say:** *Let me focus on the report for twenty five minutes.* *Start a pomodoro.*
 - **It may:** start programs and use Windows directly; say things out loud
 - **By:** TerpPilot, version 1\.0
 
@@ -153,6 +153,6 @@ A focus timer that switches Windows' notifications off while it runs, puts them 
 
 Tells you what is playing, and jumps, shuffles, repeats or pauses in the player you name: Spotify, a video in the browser, anything that shows up in Windows' media controls.
 
-- **Say:** "What song is this?" "Pause Spotify but leave the video running."
+- **Say:** *What song is this?* *Pause Spotify but leave the video running.*
 - **It may:** start programs and use Windows directly
 - **By:** TerpPilot, version 1\.0

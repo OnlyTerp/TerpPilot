@@ -688,7 +688,7 @@ class Choices:
 
     def options(self, name, m, file):
         """What the user can set for this add-on, and what it is: in the one that runs, or else what the file says for when it is switched on."""
-        runs = self.server.session and self.server.session.host.addons.get(name)
+        runs = self.server.session and getattr(self.server.session.host, "addons", {}).get(name)
         try:
             if isinstance(runs, extras.Extra):  # as it was loaded, also when its files say something else by now
                 m = runs.about

@@ -191,7 +191,7 @@ if os.name != "nt":
 
 # ---- not theirs -------------------------------------------------------------
 ours = a.real.git.around
-a.real.git.around = lambda *x: ours(*x) | dict(GIT_TEST_ASSUME_DIFFERENT_OWNER="1")
+a.real.git.around = lambda *x: ours(*x) | dict(GIT_TEST_ASSUME_DIFFERENT_OWNER="1", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)         # some PCs, such as GitHub's, are set to trust every folder
 fails("belongs to somebody else", "changes", name="terppilot")
 a.real.git.around = ours
 

@@ -7,7 +7,7 @@
     python kit/kit.py check NAME               everything that needs no model
     python kit/kit.py check NAME --live        and the real planner on the sentences in its addon.toml. Counts towards your plan
     python kit/kit.py check NAME --live --reps 3
-    python kit/kit.py check all                every add-on there is, one after the other
+    python kit/kit.py check all                every one that comes with TerpPilot, one after the other
 
 The last lines are the score card that belongs in the pull request. Ends with 0 only when everything holds.
 All of it works on a Mac or Linux PC too. Only the test of an add-on with "windows" or "programs" is left for a Windows PC, and the score card says so,
@@ -257,9 +257,10 @@ def check(name, live, reps):
 
 
 def everyone():
-    """Each in a program of its own, so that none can lean on what another one loaded."""
+    """Those that come with TerpPilot, each in a program of its own, so that none can lean on what another one loaded.
+    Never one from data/addons: a check runs the add-on and its test, and that one may be a stranger's that nobody has read yet."""
     bad = []
-    for name in sorted({p.parent.name for place in extras.PLACES for p in place.glob("*/addon.toml")}):
+    for name in sorted({p.parent.name for place in (OWN[0], EXAMPLES) for p in place.glob("*/addon.toml")}):
         r = subprocess.run([sys.executable, __file__, "check", name], capture_output=True, text=True, encoding="utf-8", errors="replace")
         wrong = [x for x in r.stdout.split("\n###")[0].splitlines() if not x.startswith("PASS")]
         print("PASS" if not r.returncode else "FAIL", name, *("\n     " + x for x in wrong + r.stderr.splitlines() * bool(r.returncode)), flush=True)

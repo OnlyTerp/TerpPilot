@@ -312,6 +312,15 @@ def wholes(n, called):
 OURS = object()                                 # only what TerpPilot looked up itself is a window
 
 
+def apart(do, *a, **k):
+    """An AttributeError carries the object that lacked something, so one from behind the glass is told again without it."""
+    try:
+        return do(*a, **k)
+    except AttributeError as e:
+        said = str(e)
+    raise AttributeError(said)
+
+
 class Glass(fence.Closed):
     """A window, or the desktop with its windows, to look at. What presses or types in it is not there, whatever name the add-on gives it."""
     __slots__ = ("_host",)
@@ -326,8 +335,8 @@ class Glass(fence.Closed):
             raise AttributeError(f"{what} would go around the user's yes. Use host.step")
         if what not in SEES:
             raise AttributeError(f"add-ons do not get {what} of a window. To look there are {', '.join(sorted(SEES))}. To press or type use host.step")
-        got = getattr(self._host, what)
-        return (lambda *a, **k: glass(got(*a, **k))) if callable(got) else glass(got)
+        got = apart(getattr, self._host, what)
+        return (lambda *a, **k: glass(apart(got, *a, **k))) if callable(got) else glass(got)
 
     def __setattr__(self, what, value):
         raise Bad(f"an add-on tried to change {what} of a window")
@@ -360,11 +369,11 @@ class Pen(fence.Closed):
 
     def __getattr__(self, what):
         name, has = self._may
-        got = getattr(self._host, what) if what in has else None
+        got = apart(getattr, self._host, what) if what in has else None
         if not callable(got):
             raise AttributeError(f"{name} has no {what} for add-ons. There is {', '.join(sorted(has))}")
         bare = lambda x: x._host if isinstance(x, Glass) else x        # it draws on the window that is meant
-        return lambda *a, **k: got(*map(bare, a), **{n: bare(x) for n, x in k.items()})
+        return lambda *a, **k: apart(got, *map(bare, a), **{n: bare(x) for n, x in k.items()})
 
     def __setattr__(self, what, value):
         raise Bad(f"an add-on tried to change {what} of the drawing")
