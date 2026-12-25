@@ -346,10 +346,11 @@ def main():
                                ("local", f"A model on your own PC or network. {fits}"), ("api", "An API key: Anthropic, OpenAI, OpenRouter and others")], a.yes) if asked else source)
     rest = {}
     if more and not a.brain and had:                        # the same service, with something else about it. What he did not name stays
+        moved = a.address and base(a.address) != was.get("address", "") or a.maker and a.maker != parts.read()["brain"]["maker"]
         if source == "api" and not (a.address or a.maker):              # and so does the model, which another service may not have
             a.model, a.maker = a.model or was.get("model", ""), parts.read()["brain"]["maker"]
         a.address, a.key, a.maker = a.address or was.get("address", ""), a.key or was.get("key", ""), a.maker or was.get("maker", "")
-        rest = {k: v for k, v in was.items() if k in ("effort", "sees", "context", "rules", "extra") and (brain, k, v) != ("local", "effort", "none")}         # that one was measured, for the model he had
+        rest = {k: v for k, v in was.items() if k in ("effort", "rules", *(() if moved else ("sees", "context", "extra"))) and (brain, k, v) != ("local", "effort", "none")}         # that one was measured, for the model he had. And what one service wants to be sent, another may refuse, every time
     voices = [("chatgpt", "Live voice, on your ChatGPT plan. Sounds best"), ("local", "On this PC only: Whisper hears you, Windows' own voice answers"), ("none", "Typing only")]
     voice = a.voice or (spoke if had and not a.brain and not asked else
                         choose("How do you want to talk to it?", voices, a.yes, 1 if brain == "local" else [v for v, _ in voices].index(spoke)))
