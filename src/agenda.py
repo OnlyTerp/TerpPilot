@@ -72,7 +72,7 @@ def span(said, now):
     cut = lambda m: " ".join((text[:m.start()] + " " + text[m.end():]).split())
     for kind, rule in TIMES:
         if m := rule.search(text):
-            how, a, b, text = kind, m[1], m[2] if kind == "between" else None, cut(m)
+            how, a, b, hours, text = kind, m[1], m[2] if kind == "between" else None, m[0], cut(m)
             break
     if m := re.search(r"\b(?:in the |this |on the )?(morning|afternoon|evening|night)(?: of)?\b", text):
         part, text = m[1], cut(m)
@@ -116,6 +116,8 @@ def span(said, now):
             if b and y <= x:                            # "from ten to two"
                 y += 43200 if x < y + 43200 else 86400
             t, u = day + timedelta(seconds=x), day + timedelta(seconds=y or x)
+            if not text and not part and how != "after" and u < now - timedelta(minutes=30):
+                return span("tomorrow " + hours, now)       # "am I free at eight", said in the evening
             if how == "at":
                 return Span(f"{label} at {hour(t)}", t, t, at=True)
             since, until = (t, u) if b else (t, max(until, t + timedelta(hours=1))) if how == "after" else (min(since, t), t)

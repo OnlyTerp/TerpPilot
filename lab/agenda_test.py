@@ -1,6 +1,6 @@
 """His calendar: reading the format, what he can ask, the private address, and the summary. No model, no window, no internet: the calendar comes from a port on this PC.
 
-    python lab/agenda_test.py [part ...]        parts: format says address brief session speed
+    python lab/agenda_test.py [part ...]        parts: hours format says address brief session speed
 """
 import http.server, json, os, re, sys, tempfile, threading, time
 from datetime import datetime, timedelta
@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
 import ics, pc, privacy, reflex
-from agenda import Agenda
+from agenda import Agenda, span
 HOME = ics.zone("Europe/Berlin"); ics.Here = lambda: HOME        # where the tests live, whatever this PC's clock is set to
 NOW = datetime(2026, 12, 23, 9, 0)                               # a Wednesday
 SECRET = "0123456789abcdef0123456789abcdef"; WAY = f"/ical/me%40example.com/private-{SECRET}/basic.ics"
@@ -206,6 +206,13 @@ def says():
     except pc.Trouble as e: check("a time it cannot read is said", "say when like this" in str(e), e)
 
 
+def hours():
+    """An hour that is over today, and no day with it, is tomorrow's. No calendar needed."""
+    for (h, m), said, want in (((22, 0), "at 8", "tomorrow at 8 AM"), ((16, 0), "at 3", "tomorrow at 3 PM"), ((14, 0), "at noon", "tomorrow at noon"), ((22, 0), "before 9", "tomorrow before 9 AM"), ((22, 0), "between 9 and 10 30 a m", "tomorrow from 9 to 10:30 AM"),
+                               ((14, 20), "at 2", "today at 2 PM"), ((16, 0), "at 9", "today at 9 PM"), ((16, 0), "today at 3", "today at 3 PM"), ((22, 0), "after 5", "today after 5 PM"), ((14, 30), "from 2 to 4", "today from 2 to 4 PM")):
+        now = datetime(2026, 12, 23, h, m); got = span(said, now); check(f"at {h}:{m:02}, {said!r} is {want}", got and got.label == want and got.since.day == 23 + want.startswith("tomorrow"), got)
+
+
 # ---- the private address ------------------------------------------------------------------------------------------------
 def leaks(*places):
     return [p for p in places if SECRET in (p.read_bytes().decode("utf-8", "replace") if isinstance(p, Path) else str(p))]
@@ -314,7 +321,7 @@ def speed():
     check(f"it costs every other request {sorted(qs)[100] * 1000:.2f} ms (middle of 200, the worst {max(qs) * 1000:.1f})", sorted(qs)[100] < .002, max(qs))
 
 
-ALL = dict(format=format_, says=says, address=address, brief=brief, session=session, speed=speed)
+ALL = dict(hours=hours, format=format_, says=says, address=address, brief=brief, session=session, speed=speed)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True)
