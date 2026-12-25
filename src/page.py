@@ -34,7 +34,7 @@ import privacy                                                          # noqa: 
 import reflex                                                           # noqa: E402
 import words                                                            # noqa: E402
 from fresh import Kept, changes, frame_of                               # noqa: E402
-from pilot import FIRST, SEARCHY, STRONG, Private, Stop, Window, risky, wording        # noqa: E402
+from pilot import FIRST, SEARCHY, STRONG, Private, Stop, Window, reshaped, risky, wording        # noqa: E402
 from native import u, w                                                 # noqa: E402
 
 comtypes.client.GetModule("UIAutomationCore.dll")
@@ -1147,10 +1147,7 @@ class Page(Window):
         el = r["el"]
         try:
             if el.CurrentIsOffscreen:
-                p = el.GetCurrentPattern(10017)
-                if p:
-                    p.QueryInterface(U.IUIAutomationScrollItemPattern).ScrollIntoView()
-                    time.sleep(.15)
+                self.fetch(el)
             box = el.CurrentBoundingRectangle
         except comtypes.COMError:
             raise Stop(f"{r['label']!r} is no longer there")
@@ -1159,6 +1156,24 @@ class Page(Window):
         if r["role"] == "TreeItem":
             return knobs.spot(r)
         return self.within(r, box)
+
+    def fetch(self, el):
+        """Bring it into view. Many sites glide there for half a second, and a press on the way lands on what passes by: it waits until it stands still."""
+        p = el.GetCurrentPattern(10017)
+        if p:
+            p.QueryInterface(U.IUIAutomationScrollItemPattern).ScrollIntoView()
+            self.stands_still(el)
+
+    def stands_still(self, el, least=.15, most=1.5):
+        """Waits while this moves, and a moment longer: a page tells where its parts are only now and then."""
+        begun = since = time.perf_counter()
+        last = box_of(el)
+        while (now := time.perf_counter()) < begun + least or since > begun and now < min(since + .15, begun + most):
+            time.sleep(.03)
+            if self.doc:
+                nudge(self.doc)
+            if (at := box_of(el)) != last:
+                last, since = at, time.perf_counter()
 
     def within(self, r, box):
         """The middle of a control. One that the edge of the page cuts counts as visible, and its middle can lie outside, where a press reaches nothing: it is brought in first."""
@@ -1171,10 +1186,8 @@ class Page(Window):
                 spot = (b.left + b.right) // 2, (b.top + b.bottom) // 2
                 if d.left <= spot[0] < d.right and d.top <= spot[1] < d.bottom:
                     return spot
-                p = None if again else r["el"].GetCurrentPattern(10017)
-                if p:
-                    p.QueryInterface(U.IUIAutomationScrollItemPattern).ScrollIntoView()
-                    time.sleep(.15)
+                if not again:
+                    self.fetch(r["el"])
             left, top, right, bottom = max(b.left, d.left), max(b.top, d.top), min(b.right, d.right), min(b.bottom, d.bottom)
             if right - left > 3 and bottom - top > 3:       # it cannot be moved: the middle of what is there
                 return (left + right) // 2, (top + bottom) // 2
@@ -1281,7 +1294,7 @@ class Page(Window):
             if wording(now) != wording(r):
                 raise Stop(f"that control now says {now['label'][:60]!r}")
             return self.reach(now, False)
-        if clear and over[3] - over[1] < .45 * (box_of(self.doc)[3] - box_of(self.doc)[1]) and self.middle(y):
+        if clear and over[3] - over[1] < .45 * (box_of(self.doc)[3] - box_of(self.doc)[1]) and self.middle(y, r["el"]):
             return self.reach(r, False)         # a bar at the edge
         words = self.lying(over)
         no = (overlay.notice(self.body) or {}).get("no")
@@ -1330,7 +1343,7 @@ class Page(Window):
                 continue
         return None
 
-    def middle(self, y):
+    def middle(self, y, el):
         """Scroll so that what is at this height comes to the middle of the page. Says whether it moved."""
         try:
             top, bottom = box_of(self.doc)[1::2]
@@ -1340,7 +1353,7 @@ class Page(Window):
             if now < 0 or abs(to - now) < .01:
                 return False
             p.SetScrollPercent(-1, to)
-            time.sleep(.2)
+            self.stands_still(el, .2)
             return True
         except (comtypes.COMError, ValueError, AttributeError):
             return False
@@ -1912,7 +1925,7 @@ class Page(Window):
             while time.perf_counter() < end:
                 time.sleep(.03)
                 seen = text()
-                if seen == want or self.took(r, want, seen):
+                if seen == want or self.took(r, want, seen) or reshaped(want, seen):
                     return
                 if seen != now:
                     now, since = seen, time.perf_counter()
@@ -1969,7 +1982,7 @@ class Page(Window):
         end = time.perf_counter() + .6
         while time.perf_counter() < end:
             time.sleep(.03)
-            if self.value_of(r).casefold() == clean(value).casefold():
+            if (now := self.value_of(r)).casefold() == clean(value).casefold() or reshaped(value, now):
                 return
         raise Stop(f"{r['label']!r} did not keep the text")
 
@@ -2001,8 +2014,14 @@ class Page(Window):
         kids = r["el"].FindAllBuildCache(4, a.option, a.wanted)
         names = [kids.GetElement(i).CachedName for i in range(kids.Length)]
         hit = next((i for i, n in enumerate(names) if n.casefold() == value.casefold()), None)
+        if hit is None:                         # a page moves an option in with blanks that no brain writes
+            flat = lambda t: " ".join(t.split()).casefold()
+            alike = [i for i, n in enumerate(names) if flat(n) == flat(value) != ""]
+            hit = alike[0] if len(alike) == 1 else None
         if hit is None:
             raise Stop(f"{value!r} is not one of the options")
+        if not kids.GetElement(hit).CachedIsEnabled:
+            raise Stop(f"{value!r} is greyed out right now")
         try:
             kids.GetElement(hit).GetCurrentPattern(10010).QueryInterface(U.IUIAutomationSelectionItemPattern).Select()
         except (comtypes.COMError, ValueError, AttributeError):
