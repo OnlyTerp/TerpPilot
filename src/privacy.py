@@ -40,23 +40,41 @@ FILES.append(("backups", "the plans for your backups, which stop with them", Tru
 FILES.append(("trouble.txt", "what went wrong in the window of the bar", True))
 
 # ---- secrets --------------------------------------------------------------
+_PASS = r"passwor[dt]|kennwort|mots? de passe|contrase[nñ]a|senha|palavra-passe|parola d'ordine|clave (?:secreta|de acceso|del? wi-?fi)|passcode|passphrase"          # in the six languages he can speak
+_CARDS = r"card number|kartennummer|num[eé]ro de (?:ma |la )?carte|n[uú]mero de (?:mi |la )?tarjeta|n[uú]mero do (?:meu )?cartão|numero (?:della (?:mia )?|di )carta"
+_ONCE = r"(?:best[aä]tigungs|sicherheits|einmal|verifizierungs)code|c[oó]digo de (?:verificaci[oó]n|seguridad|acceso|confirmaci[oó]n|verificação|segurança|confirmação)|codice (?:di (?:verifica|sicurezza|accesso|conferma)|otp)"
 BOX = re.compile(r"(?i)pass ?(?:word|code|phrase)|\bpin\b|\bcv[vc]2?\b|security code|card (?:number|no)|\botp\b|one[- ]time|verification code|(?:2fa|two[- ]factor|authenticat\w+|auth) code|"
-                 r"social security|\bssn\b|(?:secret|private|api|access|recovery) (?:key|token|code)|(?:seed|recovery|secret) (?:phrase|words)|\biban\b|account number|routing number")
-KEYS = re.compile(r"-----BEGIN [\w ]*PRIVATE KEY-----.*?(?:-----END [\w ]*-----|$)|\b(?:sk|pk|rk)[-_][\w-]{16,}|\bgh[pousr]_\w{20,}|\bgithub_pat_\w{20,}|\bglpat-[\w-]{16,}|\bA(?:KIA|SIA)[A-Z0-9]{16}\b|"
-                  r"\bxox[a-z]-[\w-]{10,}|\bAIza[\w-]{30,}|\beyJ[\w-]{8,}\.[\w-]{8,}(?:\.[\w-]*)?|\b(?:hf|npm)_\w{20,}|(?<=bearer )[\w.~+/=-]{12,}|\b[0-9a-f]{64}\b|\b[1-9A-HJ-NP-Za-km-z]{85,90}\b|"
-                  r"(?<=://)[^/\s:@]+:[^/\s@]+(?=@)", re.I | re.S)
+                 r"social security|\bssn\b|(?:secret|private|api|access|recovery) (?:key|token|code)|(?:seed|recovery|secret|backup) (?:phrase|words)|\biban\b|account number|routing number|"
+                 r"passw[oö]rt|karten(?:pr[uü]f)?nummer|^pr[uü]f(?:nummer|ziffer)$|cryptogramme|code de (?:v[eé]rification|s[eé]curit[eé])|" + "|".join((_PASS, _CARDS, _ONCE)))
+KEYS = re.compile(r"-----BEGIN [\w ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [\w ]*-----|$)|\b(?:sk|pk|rk)[-_][\w-]{16,}|\bgh[pousr]_\w{20,}|\bgithub_pat_\w{20,}|\bglpat-[\w-]{16,}|\bA(?:KIA|SIA)[A-Z0-9]{16}\b|"
+                  r"\bxox[a-z]-[\w-]{10,}|\bAIza[\w-]{30,}|\beyJ[\w-]{8,2000}\.[\w-]{8,}(?:\.[\w-]*)?|\b(?:hf|npm)_\w{20,}|(?<=bearer )[\w.~+/=-]{12,}|(?:(?<=authorization: basic )|(?<=authorization\": \"basic ))[\w+/=-]{8,}|\b[0-9a-f]{64}\b|\b[1-9A-HJ-NP-Za-km-z]{85,90}\b|"
+                  r"(?<=://)[^/\s:@]*:[^/\s@]+(?=@)|(?<=hooks\.slack\.com/services/)[\w/]{16,}|(?<=/api/webhooks/)\d{8,}/[\w-]{20,}|"
+                  r"(?-i:\b(?:gsk_|r8_|whsec_|ntn_|lin_api_|vcp_|shp(?:at|ca|pa|ss)_|do[opr]_v1_|sbp_)\w{20,}|\b(?:xai|pplx|xapp|GOCSPX|pypi)-[\w-]{20,}|\b(?:sb_secret_|figd_)[\w-]{20,}|\bAQ\.[\w-]{20,}|\bya29\.[\w.-]{20,}|\b1//0[\w-]{30,}|"      # Groq, Replicate, Stripe, Notion, Linear, Vercel, Shopify, DigitalOcean, Supabase; xAI, Perplexity, Slack, Google, PyPI; Figma; Google three times
+                  r"\bSG\.[\w-]{16,80}\.[\w-]{16,}|\b(?:SK|dapi)[0-9a-f]{32}\b|\b\d{8,10}:AA[\w-]{32,}|\b[MNO][\w-]{23,27}\.[\w-]{6}\.[\w-]{27,}|(?<![/\w])0x[0-9a-fA-F]{64}\b|\b[xyz]prv[1-9A-HJ-NP-Za-km-z]{100,}|\b[5KL][1-9A-HJ-NP-Za-km-z]{50,51}\b)", re.I | re.S)        # SendGrid, Twilio, Databricks, Telegram, Discord, and keys of wallets
 CALENDAR = re.compile(r"(?i)/ical/[^\s/]+/private-[^\s/\"]+|/published/2/[^\s?\"]+|/owa/calendar/[^\s\"]+|/calendar/v1/url/[^\s\"]+")        # the private address of a calendar at Google, Apple, Outlook and Proton: whoever has it can read all of it
-SETS = re.compile(r"(?i)\b(\w*(?:secret|token|passw(?:or)?d|api_?key|access_?key|private_?key)\w*[\"']?\s?[=:]\s?[\"']?)(?=[^\s\"']*\d)[^\s\"']{8,}")          # DB_PASSWORD=..., "apiKey": "...", as in settings files and terminals
+# How far each of these looks is limited, so that a long text by somebody else, such as an invitation, cannot keep it busy
+SETS = re.compile(r"(?i)((?:secret|token|passw(?:or)?d|api_?key|access_?key|private_?key|account_?key|\bpwd(?=[\"']?\s?[=:](?!\s?[\"']?(?:[/~$%\\]|[a-z]:[\\/]))))\w{0,40}[\"']?\s?[=:]\s?[\"']?)(?=[^\s\"']{0,200}\d)[^\s\"']{8,}|"          # DB_PASSWORD=..., "apiKey": "...", as in settings files and terminals
+                  r"((?-i:PASSW(?:OR)?D|SECRET|TOKEN)=[\"']?)(?![/~$%<])[^\s\"']{6,}")
 LINK = re.compile(r"(?i)([?&#](?:access_token|token|id_token|key|api_?key|secret|password|pwd|code|sig|signature|auth|session)=)[^&#\s\"]+")
-CARD = re.compile(r"(?<![\d.])[2-6]\d(?:[ -]?\d){11,14}(?![\d.])")
+CARD = re.compile(r"(?<!\d)(?<!\d\.)[2-6]\d(?:[ \u00a0\u202f\u2013-]?\d){11,14}(?!\d|\.\d)")
 SOCIAL = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
-_N = r"(?:\d|zero|oh|one|two|three|four|five|six|seven|eight|nine)"
-CODE = re.compile(r"(?i)(?<!error )(?<!exit )(?<!status )(?<!zip )(?<!area )(?<!country )\b((?:code|otp|pin|passcode|verification|2fa)\b[^\d\n]{0,24}?\b)(?:\d{4,8}|\d{3}[ -]\d{3})\b|\b\d{4,8}\b(?= is (?:your|the|my) [\w ]*code)")
-SAID = re.compile(r"(?i)\b((?:password|passcode|passphrase|(?:seed|recovery|secret) (?:phrase|words)|(?:secret|private|api) key|security code|cv[vc]|card number|social security number)s?(?: (?:for|to|of|on) [\w' ]{1,30}?)?"
-                  r"(?: is| was| are|'s|:| =| should be)|\b(?:pin|code)(?: is|:| =)(?= ?" + _N + r"))(?!\s*(?:wrong|not|in|on|incorrect|required|too|saved|empty|missing|invalid|expired|correct|the same|there|being|hidden)\b)\s*[^\n]+?(?=[.!?](?:\s|$)|[\"\n]|$)")
+_N = r"(?:\d|(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\b)"
+_NS = r"(?:(?:null|eins|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zéro|un|deux|trois|quatre|cinq|six|sept|huit|neuf|cero|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|zero|due|tre|quattro|cinque|sei|sette|otto|nove|um|dois|três|quatro|sete|oito)\b[ ,-]*){2}"
+_NOT = r"(?<!error )(?<!exit )(?<!status )(?<!zip )(?<!area )(?<!country )(?<!postal )"
+_IS = r"(?: (?:is|was|are|should be|will be|equals|ist|war|lautet|heißt|est|es|é|è|sarà|será|sera)\b|'s\b|:| =)"
+CODE = re.compile(r"(?i)" + _NOT + r"\b((?:code(?! post| promo)|otp|pin|passcode|verification|2fa|" + _ONCE + r"|(?:mein|dein|ihr|mon|ton|votre) code|(?:mi|tu|su|meu|teu|seu|mio|tuo|suo) (?:c[oó]digo|codice))\b[^\d\n]{0,24}?\b)(?:\d{4,8}|\d{3}[ -]\d{3})\b|"
+                  r"\b\d{4,8}\b(?= (?:is|ist|est|es|è|é) (?:your|the|my|dein|ihr|votre|ton|tu|su|il tuo|o seu|seu) [\w ]{0,60}?(?:code|\botp\b|\bpin\b(?! \w)|c[oó]digo|codice))|(?<=\buse )\d{4,8}\b(?= to (?:sign|log|verify)\b)")
+CVV = re.compile(r"(?i)\b(cv[vc]2?\b(?: (?:code|number))?(?: is|:| =)? ?)\d{3,4}\b")
+SAID = re.compile(r"(?i)\b((?:" + _PASS + "|" + _CARDS + r"|(?:seed|recovery|secret|backup) (?:phrase|words)|mnemonic(?: phrase|(?=:))|(?:secret|private|api) key|security code|cv[vc]|social security number)s?"
+                  r"(?: (?:for|to|of|on|für|vom|von|zum|de|del|della|di|do|da|du|pour|para|per) [\w' ]{1,30}?)?" + _IS + r"|(?:\bpin(?: number)?|" + _NOT + r"\bcode)(?: is|:| =)(?= ?" + _N + r")|\b(?:pin|geheimzahl)(?:[- ]?(?:nummer|code))?" + _IS + r"(?= ?" + _NS + r"))"
+                  r"(?!\s*(?:wrong|not|in|on|incorrect|required|too|saved|empty|missing|invalid|expired|correct|the same|there|being|hidden|changed|reset|sent|needed|stored|asked for|"
+                  r"falsch|nicht|im|zu|leer|weg|richtig|ungültig|erforderlich|abgelaufen|geändert|gespeichert|incorrecte?|pas|dans|sur|trop|expiré|requis|obligatoire|erroné|"
+                  r"incorrecta|no|en|demasiado|caducada|correcta|obligatoria|necesaria|errada|incorreta|inválida|não|em|muito|obrigatória|necessária|sbagliata|errata|scaduta|non|nel|nella|troppo|corretta|necessaria|obbligatoria)\b)\s*[^\n]+?(?=[.!?](?:\s|$)|[\"\n]|$)")
 INTO = re.compile(r"(?i)\b((?:type|enter|put|write|fill in|paste|set)\b )[^\n]{1,80}?( (?:in|into|as|for|to)\b[^\n.]{0,24}?\b(?:password|passcode|pin|cv[vc]|security code|card number|one[- ]time code|verification code)\b)")
-WITH = re.compile(r"(?i)\b((?:password|passcode|passphrase)(?: to| as| with)? )(?=[^\s\"]*\d)[^\s\"]{4,}")          # "log in with password hunter2"
-HINT = re.compile(r"(?i)\d{4}|\d{3}-\d\d|[\w-]{18}|pass|\bpin\b|code|\bcv|\botp|key|phrase|words|secret|social|bearer|token|://")       # without any of these there is nothing to look for
+WITH = re.compile(r"(?i)\b((?:password|passcode|passphrase)(?: to| as| with)? )(?=[^\s\"]{0,200}\d)[^\s\"]{4,}|"          # "log in with password hunter2"
+                  r"\b((?:log|sign)(?:ging|ing)? ?in [\w@.' -]{0,40}?\b(?:with|using) (?:the |my )?password )(?!(?:manager|protect|reset|only|from|that|then|when|instead|which|saved|stored|again|please|hint|auto|auth|below|above|here|there|until|this|field|login|sign|after|before|because|unless|less|based|page|alone|like|over|into|were|will|does|have|expired|required|wrong|incorrect)\w*)[^\s\"]{4,}|"
+                  r"\b((?:change|set) (?:my|the|his|her|our|your|its) (?:[\w'-]{1,20} ){0,2}(?:password|passcode|passphrase)(?: for [\w' ]{1,20}?)? to )(?!(?:something|anything|whatever|what|a|an|one|the|this|that|it|never|always|expire|match|include|contain|have|keep|make|allow|avoid|open|unlock|protect|prevent|stop|get|stay|remain|be|require|start|access|enter|use|log|sign|let|help|see|show|work|no|not|none|blank|empty|required|optional|visible|hidden)\b)[^\n]{4,60}?(?=,? (?:and|then|on|for|in|at)\b|[.,;!?](?:\s|$)|[\"\n]|$)")
+HINT = re.compile(r"(?i)\d{4}|\d{3}-\d\d|[\w-]{18}|pass|\bpin\b|code|\bcv|\botp|key|phrase|words|secret|social|bearer|token|://|card|pwd|mnemonic|kennwort|geheimzahl|karte|cart[ãae]|tarjeta|contrase|senha|clave|parola|c[oó]di[gc]|authorization")       # without any of these there is nothing to look for
 typed = set()                   # what went into a password box since the start; in memory only, so that no later line repeats it
 
 
@@ -65,16 +83,21 @@ def luhn(text):
     return sum(d[::2]) % 10 == -sum(sum(divmod(2 * x, 10)) for x in d[1::2]) % 10
 
 
+def mine():
+    """The keys that his setup names: some services give out keys that look like nothing in particular."""
+    return {v for x in (parts.NOW or {}).values() if isinstance(x, dict) and isinstance(x.get("key"), str) and len(v := os.environ.get(x["key"], "")) > 7}
+
+
 def scrub(text):
     """The same text without what nobody should find in a file."""
-    for t in typed:
+    for t in (*typed, *mine()):
         text = text.replace(t, GONE)
     if not HINT.search(text):
         return text
-    text = SETS.sub(r"\1" + GONE, LINK.sub(r"\1" + GONE, KEYS.sub(GONE, CALENDAR.sub("/" + GONE, text))))
+    text = SETS.sub(lambda m: (m[1] or m[2]) + GONE, LINK.sub(r"\1" + GONE, KEYS.sub(GONE, CALENDAR.sub("/" + GONE, text))))
     text = CARD.sub(lambda m: GONE if luhn(m[0]) else m[0], SOCIAL.sub(GONE, text))
-    text = WITH.sub(r"\1" + GONE, INTO.sub(r"\1" + GONE + r"\2", SAID.sub(r"\1 " + GONE, text)))
-    return CODE.sub(lambda m: (m[1] or "") + GONE, text)
+    text = WITH.sub(lambda m: (m[1] or m[2] or m[3]) + GONE, INTO.sub(r"\1" + GONE + r"\2", SAID.sub(r"\1 " + GONE, text)))
+    return CODE.sub(lambda m: (m[1] or "") + GONE, CVV.sub(r"\1" + GONE, text))
 
 
 def clean(x):
@@ -439,7 +462,10 @@ class Privacy:
             agenda.forget()
         if stream := self.host.addons.get("onair"):
             stream.state, stream.on = {}, None
-        left = [name for name, _, goes in FILES if goes and not self.gone(data / name)]
+        for name in ("skills", "meetings"):
+            if a := self.host.addons.get(name):
+                a.forget()
+        left = [name for name, _, goes in FILES if goes and not (self.gone(data / name) and self.gone(data / f"{name}.new"))]          # .new: half written when the power went
         left += self.notes(0)
         if left:
             raise Trouble(f"most of it is deleted, but another program is holding {', '.join(left)}")

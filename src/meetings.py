@@ -549,6 +549,10 @@ class Meetings:
         self.save([])
         return "All right, I only write while you are in a call."
 
+    def forget(self):
+        """Everything about him is deleted: where it may talk as well, else the next save writes it down again."""
+        self.aloud, self.kept = [], []
+
     def save(self, aloud):
         self.aloud = aloud
         try:
