@@ -79,9 +79,12 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
         foreach ($x in Get-ChildItem -LiteralPath $folder -Force -ErrorAction Stop) { if ($x.PSIsContainer) { Get-Names $x.FullName "$before$($x.Name)\" } else { "$before$($x.Name)" } }
     }
     function Copy-Over($from, $to, $old) {  # all files or none: half of a new version on top of half of an old one may not start. What stood there waits in $old until the last one is in
-        $done, $was, $fresh = $false, @(), @()
+        $done, $was, $fresh, $whole = $false, @(), @(), (-not $torn)
+        $half = Join-Path $to '.update\half'          # stays behind if the power goes: src\start.py then offers to run this again
         Remove-Item -LiteralPath $mark -ErrorAction SilentlyContinue
         try {
+            $null = New-Item -ItemType Directory -Force (Split-Path $half) -ErrorAction Stop
+            Set-Content -LiteralPath $half $it.version -ErrorAction Stop
             foreach ($f in Get-Names $from | Sort-Object { $_ -eq 'VERSION' }) {            # VERSION last: a copy that was cut off does not say it is the new one
                 $at, $back = (Join-Path $to $f), (Join-Path $old $f)
                 foreach ($d in (Split-Path $at), (Split-Path $back)) { if (-not (Test-Path -LiteralPath $d)) { $null = New-Item -ItemType Directory -Force $d -ErrorAction Stop } }
@@ -101,8 +104,9 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
         finally {                           # also after Ctrl+C
             if (-not $done) {
                 foreach ($f in $fresh) { Remove-Item -LiteralPath (Join-Path $to $f) -Force -ErrorAction SilentlyContinue }
-                foreach ($f in $was) { try { Copy-Item -LiteralPath (Join-Path $old $f) -Destination (Join-Path $to $f) -Force -ErrorAction Stop } catch { Write-Host "    $f could not be put back" -ForegroundColor DarkGray } }
+                foreach ($f in $was) { try { Copy-Item -LiteralPath (Join-Path $old $f) -Destination (Join-Path $to $f) -Force -ErrorAction Stop } catch { $whole = $false; Write-Host "    $f could not be put back" -ForegroundColor DarkGray } }
             }
+            if ($done -or $whole) { Remove-Item -LiteralPath (Split-Path $half) -Recurse -Force -ErrorAction SilentlyContinue }
         }
     }
     function Ask-Start {                    # after an update he wants it back, not a hint where to click
@@ -119,6 +123,19 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
         Write-Host '  New:' -ForegroundColor Green
         $new | Select-Object -First 5 | ForEach-Object { Write-Host "    $_" }
         Write-Host "    All of it: $(Join-Path $to 'CHANGELOG.md')" -ForegroundColor DarkGray; Write-Host ''
+    }
+    function Show-Planned {                 # back to a version from before backups and planned starts: they stay in Windows' scheduler, and that version can neither show nor end them
+        try {
+            $clock = New-Object -ComObject Schedule.Service; $clock.Connect()
+            $does = @(foreach ($t in @($clock.GetFolder('\TerpPilot').GetTasks(1))) {
+                $a = $t.Definition.Actions.Item(1)
+                if ($t.Enabled -and "$($a.Path) $($a.Arguments)".IndexOf("$to\", [StringComparison]::OrdinalIgnoreCase) -ge 0) { "$($t.Name): $($t.Definition.RegistrationInfo.Description -replace '\. To end it.*', '')" }
+            })
+        } catch { return }                  # there is none
+        if (-not $does) { return }
+        Write-Host "  Windows goes on with this, and TerpPilot $now can neither show nor end it:" -ForegroundColor Yellow
+        $does | ForEach-Object { Write-Host "    $_" }
+        Write-Host '    To end one, delete it in Windows Task Scheduler, in the folder TerpPilot.' -ForegroundColor DarkGray; Write-Host ''
     }
     if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { return Stop-Here 'Whoever manages this PC has limited PowerShell, and this cannot work with that. Ask them to allow it, or use another PC.' }
 
@@ -163,7 +180,8 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
         } else { $global:LASTEXITCODE = 0 }
         if ($LASTEXITCODE -ne 0) { return Stop-Here 'TerpPilot is updating itself this minute, or another program holds one of its files. Wait a minute, or restart the PC, then run this again.' }
     }
-    if (Test-Path -LiteralPath $update) { Remove-Item -LiteralPath $update -Recurse -Force -ErrorAction SilentlyContinue }
+    $torn = Test-Path -LiteralPath (Join-Path $update 'half')          # this was putting the files in place, and that was cut off: some are of one version, some of another, until all of them are here
+    if (-not $torn -and (Test-Path -LiteralPath $update)) { Remove-Item -LiteralPath $update -Recurse -Force -ErrorAction SilentlyContinue }
 
     $had = if (-not $new) { Get-Version $to }
     $temp = Join-Path ([IO.Path]::GetTempPath()) ('terppilot-' + [Guid]::NewGuid().ToString('N'))
@@ -171,7 +189,7 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
     try {
         $it = Get-Release $temp
         $name = if ($it.version -eq 'main') { 'the newest state of TerpPilot, which is not a release and has no checksum' } else { "TerpPilot $($it.version)" }
-        if ($had -and -not $want -and $it.version -ne 'main' -and [version]$had -gt [version]$it.version) { Say "This copy is $had, newer than the newest release, $($it.version). It stays as it is" }
+        if ($had -and -not $want -and -not $torn -and $it.version -ne 'main' -and [version]$had -gt [version]$it.version) { Say "This copy is $had, newer than the newest release, $($it.version). It stays as it is" }
         elseif (-not $new -and (Test-Path -LiteralPath (Join-Path $to '.git'))) {
             if (-not (Get-Command git -ErrorAction SilentlyContinue)) { return Stop-Here 'This copy was made with git, and git is not on this PC any more. Get it from https://git-scm.com/download/win and run this again.' }
             Say "Bringing $to to $name"
@@ -203,7 +221,7 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
     catch {
         if ($_.Exception -is [ApplicationException] -or $_.Exception -is [IO.FileNotFoundException]) { return Stop-Here $_.Exception.Message }
         Write-Host "    $($_.Exception.Message)" -ForegroundColor DarkGray
-        return Stop-Here "The files could not be written into $to$(if (-not $new) { ', so it is still the version from before' }). Make room on the disk, close what uses that folder, and run this again."
+        return Stop-Here "The files could not be written into $to$(if ($torn) { ', so the update is still half done' } elseif (-not $new) { ', so it is still the version from before' }). Make room on the disk, close what uses that folder, and run this again."
     }
     finally { Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue }
     $ErrorActionPreference = 'Continue'
@@ -211,16 +229,22 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
     if ($kept) { $env:TERPPILOT_STARTS = '1' }          # the question whether to start it comes from here, after the news
     $was = $env:PSModulePath; $env:PSModulePath = $null         # PowerShell 7 would send the older one to the wrong place
     Remove-Item -LiteralPath $mark -ErrorAction SilentlyContinue
+    if (-not (Get-Command powershell -ErrorAction SilentlyContinue)) { $env:PATH = "$env:PATH;$env:SystemRoot\System32;$env:SystemRoot\System32\WindowsPowerShell\v1.0" }          # some program's setup has damaged the PATH
     powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $to 'src\install.ps1') @choice
     $code = $LASTEXITCODE; $env:PSModulePath = $was; $env:TERPPILOT_STARTS = $null
     $now = Get-Version $to
     if ($code -eq 0 -and $it.version -ne 'main') { Set-Content -LiteralPath $mark $now -ErrorAction SilentlyContinue }
     if ($it.version -eq 'main') { $now = "$now and later changes".Trim() }
-    if ($new) { Write-Host "  It is TerpPilot $now, in $to. start.cmd in there starts it, install.cmd repairs or changes it, remove.cmd takes it away." -ForegroundColor Green; Write-Host '' }
+    if ($new) {             # setup has just said how it starts and what to press, and that stays the last thing he is told to do
+        if ($code -eq 0) { Write-Host "    For later: TerpPilot $now is in $to. In there, install.cmd repairs or changes it, and remove.cmd takes it away." -ForegroundColor DarkGray }
+        else { Write-Host "  TerpPilot $now is in $to, but setting it up did not finish. The lines above say why. Solve that, then run install.cmd in there: it goes on from where it was." -ForegroundColor Yellow }
+        Write-Host ''
+    }
     else {
         Write-Host "  This is TerpPilot $now$(if ($had -ne $now) { ". Before, it was $(if ($had) { $had } else { 'one without a number' })" })." -ForegroundColor Green; Write-Host ''
         if ($want -and $want -ne 'main' -and $now -ne $want) { Write-Host "  You asked for $want. This copy was made with git and is newer; go back with: git checkout FETCH_HEAD" -ForegroundColor Yellow; Write-Host '' }
         if ($had -ne $now) { Show-News $had }
+        if ($now -match '^[\d.]+$' -and [version]$now -lt [version]'0.5.0') { Show-Planned }
         if ($code -ne 0) { Write-Host '  The new files are in, but setting them up did not finish, so it may not start yet. The lines above say why. Solve that, then run this again.' -ForegroundColor Yellow; Write-Host '' }
         elseif ($kept) { Ask-Start }        # else setup has asked that itself
     }

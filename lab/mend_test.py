@@ -34,6 +34,13 @@ def boxes():
     again = start(6, TERPPILOT_REPAIRED="1"); check("the repair ran and did not help: it is not offered over and over, and he reads what does help", [x[0] for x in again] == ["box", "over"] and "did not help" in again[0][1] and "doctor.py" in again[0][1] and again[0][2] & 0xF == 0, again)
     (src / "app.py").write_text("import os, start\nprint(__import__('json').dumps(['env', 'TERPPILOT_REPAIRED' in os.environ, start.REPAIRED]))\nstart.sorry('x')\n"); late = start(6, TERPPILOT_REPAIRED="1")
     check("  the same for trouble later in the start, and what TerpPilot opens does not inherit it", late[0] == ["env", False, "1"] and "did not help" in late[1][1] and late[-1] == ["over"], late)
+    (src.parent / ".update").mkdir(); half = src.parent / ".update/half"; half.write_text("1.3.0")
+    for name, more in ("an update broke off half way: finishing it is offered, not install.cmd", {}), ("  also right after a repair, which cannot help there", dict(TERPPILOT_REPAIRED="1")):
+        got = start(6, **more); check(name, "broke off half way" in got[1][1] and "install.cmd" not in got[1][1] and got[-1][1][-2:] == ["/c", ".\\update.cmd"] and got[1][2] & 0xF == 4, got)
+    half.unlink(); (src.parent / ".update/plan.json").write_text("{}"); got = start(6)
+    check("  the same where its own update was cut off and cannot be taken back: swap.py is gone", "broke off half way" in got[0][1] and got[-1][1][-1] == ".\\update.cmd", got)
+    shutil.copy(HOME / "swap.py", src.parent / ".update"); (src.parent / ".update/plan.json").write_text('{"state": "back"}'); got = start(6, TERPPILOT_REPAIRED="")
+    check("  one that was taken back is no reason", got[0][0] == "env" and "Repair it now?" in got[1][1] and got[-1][1][-1] == "-Repair", got)
     import app, start as begin
     last = ast.parse((HOME / "app.py").read_text("utf-8")).body[-1]; told = []; was, begin.sorry = begin.sorry, lambda text, repair=True: told.append((text, repair))
     try:
