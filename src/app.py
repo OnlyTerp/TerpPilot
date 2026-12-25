@@ -357,8 +357,10 @@ class Session:
             with self.door:
                 self.finish("", kept=True)
             self.voice.hush()
-        elif self.voice.lost(""):               # it was never fetched
-            self.voiced()
+        else:
+            with self.door:                     # Talk waits for it: two that connect at once end each other's process
+                if not silent.on and self.voice.lost(""):       # it was never fetched
+                    self.voiced()
         pc.k.SetEvent(self.timers.poke)         # Windows' own list of what is still to ring
         self.log("note", text=f"silent: {silent.on}")
 
@@ -1333,7 +1335,7 @@ class Session:
         """The voice service hears the loudspeaker as well, and writes it down a second later than this PC's ears, which know where each phrase came from. The latest one like it decides,
         and one of the loudspeaker's in the middle of his talk spoils all of it."""
         said, ends = words.clean(text), words.quiets(text)
-        for at, had, theirs in reversed(self.traced if not self.alone else ()):
+        for at, had, theirs in reversed(list(self.traced) if not self.alone else ()):          # a list: this PC's ears go on writing into it meanwhile
             if time.perf_counter() - at < (4 if ends else 10) and (ends and words.quiets(" ".join(had)) or difflib.SequenceMatcher(None, said, had, autojunk=False).ratio() > .7
                                                   or theirs and len(had) > 1 and f" {' '.join(had)} " in f" {' '.join(said)} "):
                 return theirs
@@ -2547,6 +2549,10 @@ class Session:
             if (p := self.pending) and not p["done"].is_set():
                 p["quick"], p["shown"] = False, time.perf_counter()
                 self.push(**p["card"])
+        told = ""                               # what only he can do. The bar forgot it with the connection, so it hears of it only if it still waits for him
+        while (say := getattr(door.ask(self.host, "handover", "turn"), "say", "")) != told:        # looked at again afterwards: it can be over in this very moment
+            self.push(t="turn", text=say)
+            told = say
 
     def answer(self, yes, how, p=None):
         p = p or self.pending
@@ -2922,7 +2928,8 @@ class Session:
                     return self.terppilot.run(goal, page, 8, self.desktop, [f"{who}: {t}" for who, t in talk if t], early, **(dict(went=went) if went else {}),
                                            **(dict(head=lambda known: self.all_said(head, known, slow)) if head else {}), **(dict(late=lambda: self.went_on(more)) if more else {}),
                                            **(dict(second=lambda: self.right_words(more)) if more and not self.alone and (head or upto == "whole") else {}))
-                deck.left.clear()               # what a watch or he himself has left behind is not this request's
+                deck.left.clear()               # what a watch, another agent or he himself has left behind is not this request's
+                deck.over[:] = None, []
                 try:
                     r = go()
                 finally:
