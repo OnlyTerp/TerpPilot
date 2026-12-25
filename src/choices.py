@@ -28,6 +28,7 @@ import psutil
 import accounts
 import brain as brains
 import configure
+import doctor
 import ears
 import extras
 import light
@@ -110,7 +111,8 @@ class No(RuntimeError):
 
 
 # ---- putting right what is missing --------------------------------------------
-PLACES = dict(claude="https://code.claude.com/docs/en/setup", chatgpt="https://learn.chatgpt.com/docs/codex/cli")         # the same two pages as in install.ps1
+PLACES = dict(claude="https://code.claude.com/docs/en/setup", chatgpt="https://learn.chatgpt.com/docs/codex/cli",         # the same two pages as in install.ps1
+              microphone="ms-settings:privacy-microphone", sound="ms-settings:sound", storage="ms-settings:storagesense", speech="ms-settings:speech", proxy="ms-settings:network-proxy")
 FETCH = """import os, sys, threading, time
 from pathlib import Path
 from faster_whisper import download_model
@@ -158,6 +160,38 @@ def end(p):
             one.kill()
     except psutil.Error:                        # gone already
         pass
+
+
+def remedy(c):
+    """The button beside something the health check found: who (his sign-in), open (one of PLACES, the window for variables, or this folder) or go (a part of the settings page). Nothing where
+    words have to do. say: what stands there instead, where doctor.py speaks to somebody in a terminal."""
+    name, fix = c["name"], c["fix"]
+    if c["ok"]:
+        return {}
+    for who in accounts.NAMES:
+        if name == f"Signed in to {accounts.NAMES[who]}":
+            return dict(who=who, text="Sign in", say="Once, in its own window and in your browser")
+        if name == accounts.PROGRAMS[who] and not c["seen"]:
+            return dict(open=who, text="Get it", say=f"Your {accounts.NAMES[who]} plan is reached through it. The maker's page shows how to install it")
+    if "environment variables" in fix:
+        return dict(open="keys", text="Open variables")
+    if name.startswith(("Model server at ", "It has ", "Brain, ", "Thinker, ", "Fast enough")):
+        return dict(go="thinker" if name.startswith("Thinker") else "brain", text="Choose another", **(dict(say="Start that program, or choose another model") if name.startswith("Model server") else dict(say="That model is not there") if name.startswith("It has") else {}))
+    if "speech server" in name:
+        return dict(go="voice" if "voice" in name else "ears", text="Choose another")
+    if at := next((at for words, at in (("Microphone", "microphone"), ("Speech", "speech"), ("Proxy", "proxy"), ("Sound", "sound"), ("Storage", "storage")) if re.search(rf"Windows Settings, [^:.]*\b{words}\b", fix)), ""):
+        return dict(open=at, text="Open Windows settings")
+    return dict(open="folder", text="Open the folder", also="Without a terminal: quit TerpPilot, double-click install.cmd in that folder and leave the settings as they are.") if re.search(r"install\.cmd -Keep(?! -Gpu)", fix) else {}
+
+
+def report(ok, checks):
+    """What `doctor.py --report` writes, from a check that was just made. Without names, folders, addresses and keys."""
+    try:
+        pc_ = [doctor.clean(x) for x in doctor.this_pc()]
+    except Exception:                           # then without what kind of PC it is
+        pc_ = [f"TerpPilot {parts.version()}"]
+    return "\n".join([*pc_, "All that it needs is here" if ok else f"Not right yet: {sum(c['needed'] and not c['ok'] for c in checks)}",
+                      *(f"{'PASS' if c['ok'] else 'FIX ' if c['needed'] else 'NOTE'}  {doctor.clean(c['name'])}{': ' + doctor.clean(c['seen'])[:200] if c['seen'] else ''}" for c in checks)]) + "\n"
 
 
 # ---- what is there ----------------------------------------------------------
@@ -603,6 +637,7 @@ class Choices:
         self.starts, self.halt = threading.Lock(), threading.Event()        # starts: held while the session is built, see app.py
         self.found, self.tried, self.doing, self.wish, self.lists = None, {}, None, {}, {}
         self.at, self.near, self.offers, self.engine = dict(ears=[], voice=[]), [], {}, None       # speech servers: the addresses he typed, those found at a port of their own, what is at each, and which engine talked on this PC before one did
+        self.health, self.checking, self.asking = {}, None, threading.Lock()          # what the last health check found, and the program that makes one now
         self.watched = {}                       # what he went to get, and until when it is looked for
         self.follow = {k for k in (*KEYS, scribe.KEY) if os.environ.get(k) and os.environ[k] == variable(k)}         # keys that came from Windows' own settings. One that somebody set for this start alone stays
         self.good = raw() or {}
@@ -625,6 +660,10 @@ class Choices:
                 if d.get("wide") is True:
                     self.new_keys()
                 self.look(d.get("wide") is True)
+            elif do == "check":
+                self.check()
+            elif do == "check stop":
+                self.checking and end(self.checking)
             elif do == "open":
                 self.open(str(d.get("id")))
             elif do == "models":
@@ -740,7 +779,7 @@ class Choices:
                          brains=rows, brain=source(s["brain"]), thinker=source(s["thinker"]) if file.get("thinker", {}).get("use") else "same",
                          absent=[SERVERS[a] for a in SERVERS if f and f[a] is None and not any(r["id"] == "at " + a for r in rows)],
                          live=accounts.words("chatgpt", f["chatgpt"])[0] if f.get("chatgpt") in ("out", "key", "missing") else "",
-                         keys=[k for k in KEYS if not os.environ.get(k)], card=f.get("card"), speech=self.served(s), engine=s["voice"].get("engine", ""), voice=s["voice"]["use"], name=s["voice"].get("name", ""), voices=f.get("voices") or [], ears=s["ears"]["use"],
+                         keys=[k for k in KEYS if not os.environ.get(k)], health=self.health, card=f.get("card"), speech=self.served(s), engine=s["voice"].get("engine", ""), voice=s["voice"]["use"], name=s["voice"].get("name", ""), voices=f.get("voices") or [], ears=s["ears"]["use"],
                          hears=[dict(id=n, name=name, about=about, fix="" if have.get(n, True) else f"Put your key in the Windows variable {scribe.KEY}" if n == "elevenlabs" else "Not on this PC", size="" if n in ("elevenlabs", "off") else configure.WEIGHT[model_for(n)]) for n, name, about in EARS],
                          addons=[dict(id=n, name=part(n)[0], about=part(n)[1], on=n in on, fix="Needs a Claude plan" if n == "workers" and n not in on and not claude else "Name one in data/setup.toml, then start again" if n == "servers" and not s.get("servers") else failed.get(n, "") if n in on else "") for n in ADDONS] +
                                 [dict(id=n, name=n, about=m["about"], on=n in s["addons"].get("extra", []) and not news[n], by=m["author"], may=[extras.MAY[p][0] for p in m["may"]], seal=seals[n],
@@ -766,6 +805,26 @@ class Choices:
         self.server.push(t="sample", wav=base64.b64encode(speech.Engine(name).wav(SOUNDS)).decode())
 
     # ---- what is missing ----------------------------------------------------
+    def check(self):
+        """The same health check as in a terminal, in a program of its own: it only looks. What it found stays until the next one."""
+        with self.asking:
+            if self.checking:
+                return
+            self.checking = p = subprocess.Popen([python(), str(parts.HERE / "doctor.py"), "--json"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8", errors="replace", creationflags=0x08000000)
+        self.health = dict(busy=True)
+        self.show()
+        late = threading.Timer(900, end, (p,))          # it gives up by itself long before that
+        late.start()
+        try:
+            got = json.loads(p.communicate()[0])
+            self.health = dict(ok=got["ok"], at=time.time(), report=report(got["ok"], got["checks"]), checks=[dict(c, **({"do": to} if (to := remedy(c)) else {})) for c in got["checks"]])
+        except (ValueError, KeyError, TypeError):
+            self.health = dict(wrong="The check did not get to its end. Try it once more.")
+        finally:
+            late.cancel()
+            self.checking = None
+        self.show()
+
     def new_keys(self):
         """A key that he has just put into Windows' variables, so that he need not start again. Gives whether there is one. Its value stays where all variables of this program are."""
         came = False
@@ -780,6 +839,8 @@ class Choices:
 
     def open(self, id):
         """The place where he can put it right himself: a page of Windows or of the maker. Then it is looked whether he did, so that the page shows it."""
+        if id == "folder":
+            return os.startfile(parts.HERE.parent)
         if id == "keys":
             subprocess.Popen([os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "rundll32.exe"), "sysdm.cpl,EditEnvironmentVariables"])
         elif id in PLACES:
