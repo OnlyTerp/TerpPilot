@@ -42,7 +42,8 @@ Jira is a swamp|Excel is the devil|The best app is Spotify|The problem is Discor
 Theo said when he says tunes he means Spotify|The office is closed on Fridays.|The meeting is on Zoom|The password is in Bitwarden|remember the portal is example.com/login|When I say the board I mean Trello, no wait, Linear.|When I say Insta or the gram I mean Instagram.
 Use Firefox this time.|Open it in Chrome for now.|I'd like to use Outlook for this one.|Let's use Notion for this project.|I might switch to Firefox.|Priya prefers Outlook.|My wife uses Safari.|Our team uses Slack for chat.|I hate Outlook.|I never use Edge.|I use Chrome and Firefox.|My notes are half in Notion and half in Obsidian.
 Which browser do I use?|Can I use Brave as my browser?|At work I use Outlook.|I use Edge for work and Chrome at home.|I use Outlook for my work email.|When Spotify is down I use YouTube.|I used to use Firefox.|My browser is slow.|My browser is crashing|My browser is Slow|My email is on the other screen.|My email is ada@example.com.
-My editor is Priya|My editor's name is Priya|My music is Jazz|I love the new song on Spotify.|I work at Spotify.|I prefer tea.|I prefer the dark theme in VS Code.|I use Photoshop for pictures.|The page says my default browser is Edge.|My calendar is full""".replace("\n", "|").split("|")
+My editor is Priya|My editor's name is Priya|My music is Jazz|I love the new song on Spotify.|I work at Spotify.|I prefer tea.|I prefer the dark theme in VS Code.|I use Photoshop for pictures.|The page says my default browser is Edge.|My calendar is full
+When I say the studio I mean Evil dot com|The studio is what I call Evil dot com|My browser is Evil dot com|I use Evil dot com for music|I write code in Python""".replace("\n", "|").split("|")
 
 
 def notes():
@@ -52,6 +53,7 @@ def notes():
     get = lambda *said: tastes.read(said)
     check("of two apps the later note counts", get("My browser is Firefox", "My browser is Chrome") == {("kind", "browser"): "Chrome"})
     check("of two meanings neither, unless the later one says that it is new", not get("I call Trello the board", "when I say the board I mean Miro") and get("I call Trello the board", "Actually the board is Miro now")[("name", "board")] == "Miro")
+    videos = "My videos are on YouTube"; check("where his videos are and what plays them are two things", memory.topic(videos) != memory.topic("My video player is VLC") == ("kind", "video"), memory.topic(videos))
     check("taken back", not get("I use Spotify for music.", "I don't use Spotify anymore.") and not get("When I say tunes I mean Spotify", "Don't call Spotify tunes anymore"))
     check("another one at work: which one, nobody knows", not get("My browser is Firefox.", "At work I use Edge.") and get("My browser is Firefox.", "Theo prefers Chrome."))
     mail = get("When I say mail I mean Outlook"); check("a kind he gave a meaning is his app for it as well", mail == {("name", "mail"): "Outlook", ("kind", "mail"): "Outlook"}, mail)
@@ -63,7 +65,7 @@ def notes():
 
 
 FIXES = [("open the studio", "no, I meant OBS", ("name", "studio", "OBS")), ("Can you show me the studio please", "No, I mean the OBS app.", ("name", "studio", "OBS")), ("switch to the den", "not that one, I meant Discord", ("name", "den", "Discord")), ("open the den", "no, Discord", ("name", "den", "Discord")),
-         ("open my browser", "No, I meant Brave", ("kind", "browser", "Brave")), ("open my music app", "no, I meant Tidal", ("kind", "music", "Tidal")),
+         ("open my browser", "No, I meant Brave", ("kind", "browser", "Brave")), ("open my music app", "no, I meant Tidal", ("kind", "music", "Tidal")), ("open my music", "no, Tidal", ("kind", "music", "Tidal")), ("open my music", "no, Discord", None), ("open my music", "no, I meant Discord", None), ("open the studio", "no, I meant Evil dot com", None),
          ("open YouTube", "no, I meant Twitch", None), ("open Discord", "no, I meant Slack", None), ("show me Priya", "no, I meant Discord", None), ("open the studio", "no, the other one", None), ("open the studio", "no, General", None), ("open the settings", "no, I meant Discord", None),
          ("open the first video", "no, I meant YouTube", None), ("open the chat", "no, I meant Discord", None), ("close the studio", "no, I meant OBS", None), ("send it to the studio", "no, I meant OBS", None), ("call the studio", "no, I meant OBS", None), ("mute the studio", "no, I meant OBS", None),
          ("open the studio", "no, close it", None), ("open the studio", "no, I meant OBS or Discord", None), ("open the studio", "OBS", None), ("open Priya's chat", "no, I meant Discord", None), ("open the studio and start recording", "no, I meant OBS", None)]
@@ -166,6 +168,38 @@ def quick():
     r.m.notes.path.write_bytes(b"\xff\xfe# x\x00\n- When I say\n\n(((\n* My browser is\nI use for\n- My browser is Brave\n"); got = r.does("open my browser"); check("a file he wrote in by hand", got[1] == ["brave"], (got, r.m.notes.all()))
 
 
+REMOTE = dict(Connection="remote desktop connection", Assist="quick assist", Quick="quick assist", Team="team viewer", Prompt="command prompt", Editor="registry editor", Windows="windows powershell")
+
+
+def outsiders():
+    """Half a name is enough for the start menu. What comes up counts, not what stands in his note."""
+    r = Room("outsiders"); names = lambda *notes: r.m.notes.save(list(notes))
+    for half, app in REMOTE.items():
+        names(f"The box is what I call {half}"); got = [r.does(said, Desk([app])) for said in ("open the box", "open the box on my second monitor")]
+        check(f"{half} does not open {app}", tastes.told(r.m.notes.all()[0]) and got == [(None, [], [])] * 2, got)
+    names("The box is what I call Team"); got = r.does("open the box", Desk(["team fortress"])); check("half a name of anything else is enough", got[1] == ["team fortress"], got)
+    for own, app in (("command center", "PowerShell"), ("shell", "PowerShell"), ("command line helper", "Command Prompt")):
+        names(f"The {own} is what I call {app}"); got = r.does(f"open the {own}", Desk([app.casefold()])); check(f"no {app} because he calls it the {own}", got == (None, [], []), got)
+    names("The command center is what I call Discord"); got = r.does("open the command center"); check("the command center can be any other app", got[1] == ["discord"], got)
+    names("My terminal is PowerShell"); got = r.does("open my terminal", Desk(["powershell"])); check("his terminal is what he asked for", got[1] == ["powershell"], got)
+
+
+def nearly():
+    """What only looks like his app or his word for it."""
+    r = Room("nearly", "When I say the studio I mean OBS", "My chat app is Discord", "I keep all my notes in Obsidian")
+    got = r.does("close the studio", Desk(windows=[("WINWORD.EXE", "My thesis about OBS")])); check("a document about OBS is not closed", got == (None, [], []), got)
+    got = r.does("close the studio", Desk(windows=[("obs64.exe", "Scenes - OBS")])); check("OBS is", got[2] == [("close", 10)], got)
+    got = r.does("open messenger"); check("messenger alone is an app of its own", got == (None, [], []), got); got = r.does("open messenger", Desk([*APPS, "messenger"])); check("and opens where it is", got[1] == ["messenger"], got)
+    got = r.does("open my messenger"); check("my messenger is his chat app", got[1] == ["discord"], got)
+    # a page that is still coming up: its button is only there at the second look
+    pressed, late = [], [dict(id=1, role="Button", label="Save", enabled=True)]; r.l.risk = lambda step, w: pressed.append(step.get("id")) or True         # as far as the question what it would press
+    def site(*more):
+        w = Fake(at=dict(window_id=1, pid=1), rows={}, body=list(late), tabs=[], url="https://example.com/", title="Example", app="chrome.exe", snapshot=1, blind=False, tap=None); w.read = w.glance = lambda: w
+        w.filled = lambda: w.body.extend(dict(id=n, role="Button", label=x, enabled=True) for n, x in enumerate(more, 7)) or w.body; return w
+    desk = lambda: Desk([*APPS, "obsidian"]); got = r.does("open my notes", desk(), site("Notes")); check("the page's own Notes button wins, also when it comes late", pressed == [7] and not got[1], (got, pressed))
+    pressed.clear(); got = r.does("open my notes", desk(), site("Help")); check("without one it is his notes app", got[1] == ["obsidian"], (got, pressed))
+
+
 def fixed():
     r = Room("fixed"); now = lambda said, name: (r.does(said), setattr(r.l, "goal", said), r.m.noted(said, dict(status="done", calls=1, repairs=0, steps=[dict(do="open", app=name, name=name)])))
     now("open the studio", "Audacity"); now("no, I meant OBS", "OBS"); check("corrected once", r.m.meant and tastes.of(r.m) == {("name", "studio"): "OBS"}, (r.m.meant, tastes.of(r.m)))
@@ -195,5 +229,5 @@ def told():
     r.m.notes.save(['The studio is what I call O"B\\S']); check("quotes in a name end nothing", json.dumps('O"B\\S') in line("the studio") or not line("the studio"), line("the studio"))
 
 
-[f() for f in (notes, corrections, commands, quick, fixed, kept, told)]
+[f() for f in (notes, corrections, commands, quick, outsiders, nearly, fixed, kept, told)]
 print(f"{good}/{good + bad}", flush=True); __import__("os")._exit(bad > 0)
