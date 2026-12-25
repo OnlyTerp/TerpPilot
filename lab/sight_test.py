@@ -333,6 +333,77 @@ def numbers_and_places():
     check("one that changed a little is still the same", not refused(s, rows, id=1), refused(s, rows, id=1))
     s.read = page.copy(); cv2.rectangle(s.read, (190, 60), (210, 70), (0, 0, 0), -1); rows[5] = dict(rows.pop(2), id=5, label="Close")      # other words, another number
     check("nor is a place on a button that says something else by now, though it is the same right there", "changed" in refused(s, rows, at=[110, 65]), refused(s, rows, at=[110, 65]))
+def lines():
+    """Numbers of painted things when their lines move, and what counts as an answer to a press. The pictures are drawn here and nothing reads them: the words are known."""
+    names = "Ada Bob Cyd Dan Eve Fay Gus Hal Ian Jon Kim Lea Mia Ned".split()
+    class Page(sight.Sight):
+        size, k, to, high = 1.0, 1.0, (0, 0), 560
+        def shot(self, window):
+            self.corner, page = self.to, np.full((self.high, 1000, 3), 255, np.uint8)
+            for t, x, y, button in self.items:
+                if t == "*": cv2.circle(page, (x + 8, y + 8), 8, (60, 60, 200), -1); cv2.line(page, (x + 2, y + 8), (x + 14, y + 8), (255, 255, 255), 2); continue
+                if button: cv2.rectangle(page, (x - 20, y - 6), (x + 8 * len(t) + 20, y + 20), (225, 225, 225), -1); cv2.rectangle(page, (x - 20, y - 6), (x + 8 * len(t) + 20, y + 20), (90, 90, 90), 1)
+                for i, c in enumerate(t): cv2.putText(page, c, (x + 8 * i, y + 12), 0, .4, (0, 0, 0), 1)
+            return page
+        def see(self, items, to=(0, 0)):
+            """Whose line each "Edit" and each icon is in: {number: name}."""
+            self.items, self.to = items, to
+            self.look(w, None)
+            at = lambda r: (r["box"][1] + r["box"][3]) / 2
+            return {i: min((r for r in self.rows.values() if r["label"] in people), key=lambda r: abs(at(r) - at(e)))["label"] for i, e in self.rows.items() if e["label"] in ("Edit", "") and e["role"] != "Text"}
+    people, w = set(names) | {f"Bill {n}" for n in range(1000, 1020)}, Fake(at=dict(window_id=0), number=lambda n: n)
+    table = lambda who, y=100, step=40, x=300: [t for i, n in enumerate(who) for t in ((n, x, y + step * i, 0), ("active", x + 200, y + step * i, 0), ("Edit", x + 460, y + step * i, 1), ("*", x + 560, y + step * i, 0))]
+    side = [(t, 40, 100 + 40 * i, 0) for i, t in enumerate(("Inbox", "Drafts", "Settings", "Trash", "Spam", "Archive"))]
+    page, real = [None], sight.lines_in
+    sight.lines_in = lambda *a: [[(t, x, y, 8 * len(t), 14)] for t, x, y, _ in page[0].items if t != "*"]
+    def went(a, b, to=(0, 0)):
+        """(numbers that are in another line now, numbers that stayed with theirs)"""
+        page[0] = Page(); a = page[0].see(a); b = page[0].see(b, to)
+        return sum(a.get(i, n) != n for i, n in b.items()), sum(a.get(i) == n for i, n in b.items())
+    try:
+        for what, a, b, kept in (("a list that scrolls by one line", table(names[:8]), table(names[1:9]), 14), ("by three, beside a fixed column", side + table(names[:8]), side + table(names[3:11]), 10),
+                                 ("a banner above that pushes everything down by a line", table(names[:7]), [("New here?", 300, 100, 0)] + table(names[:7], 140), 14),
+                                 ("a panel that pushes everything aside", table(names[:7]), table(names[:7], x=380), 14), ("a line that is gone", table(names[:8]), table(names[:2] + names[3:9]), 14),
+                                 ("less than half a line", table(names[:8]), table(names[:8], 87), 16)):
+            r = went(a, b); check(f"numbers go with their lines: {what}", r[0] == 0 and r[1] >= kept, r)
+        r = went(side + table(names[:6]), side + table(names[7:13])); check("another page of the list in the same places: no number is given again", r == (0, 0), r)
+        r = went(table([f"Bill {n}" for n in range(1000, 1006)]), table([f"Bill {n}" for n in range(1006, 1012)])); check("also when only the numbers in it are others", r == (0, 0), r)
+        r = went(table(names[:6]) + [("Count: 1", 40, 500, 0), ("Edit", 200, 500, 1)], table(names[:6]) + [("Count: 2", 40, 500, 0), ("Edit", 200, 500, 1)]); check("but one counter that ran on changes no number", r == (0, 13), r)
+        hop = lambda n: [t for i, x in enumerate(names[:5]) for t in ((x, 300, 100 + 40 * i, 0), ("Delete", 760, 100 + 40 * i, 1)) if t[0] != "Delete" or i == n]
+        s = page[0] = Page(); s.see(hop(1)); old = {i for i, r in s.rows.items() if r["label"] == "Delete"}; s.see(hop(3))
+        check("the only Delete, when it shows at another line, is another one", len(old) == 1 and not old & s.rows.keys(), old)
+        r = went(table(names[:8]), table(names[:8]), (0, 40)); check("a window that moves by a line keeps all of them", r == (0, 16), r)
+        s.see(table(names[:3])); s.to = 0, 40; s.shot(w); s.look(w, None)
+        check("and knows where they are now, also if the move was seen before a press", all(r["at"] == s.outer(r["box"]) for r in s.rows.values()), s.rows)
+        def ready(items, then, who):
+            s = page[0] = Page(); mine = s.see(items); s.items = then
+            win = Fake(at=w.at, number=w.number, painted=s.rows); win.look = lambda: (s.look(win, None), setattr(win, "painted", s.rows))
+            try: row = s.ready(win, next(r for i, r in s.rows.items() if mine.get(i) == who[0] and r["role"] == who[1]))[0]
+            except ValueError as e: return str(e)
+            return s.see(then)[row["id"]], round(sight.middle(row["box"])[1])
+        for kind in ("Button", "Icon"):
+            r = ready(table(names[:8]), table(names[1:9]), ("Dan", kind)); check(f"the list moved by a line since it was read, and the {kind} looks the same there: the right one is pressed", r[0] == "Dan" and 175 < r[1] < 195, r)
+        r = ready(table(names[:8]), table(names[1:9]), ("Ada", "Button")); check("or none, when its line is gone", "changed since" in r, r)
+    finally:
+        sight.lines_in = real
+    class Film(sight.Sight):                        # a window that shows what the time says
+        size, k, corner, at = 1.0, 1.0, (0, 0), 0
+        def shot(self, window):
+            page = np.full((300, 400, 3), 255, np.uint8); self.draw(page, time.perf_counter() - self.at); return page
+    def press(s, box=None):
+        _, before = s.ready(w); s.at = time.perf_counter(); return s.after(w, before, box, .6)
+    square = lambda page, x, y, on=True, e=20: on and cv2.rectangle(page, (x, y), (x + e, y + e), (0, 0, 0), -1)
+    s = Film(); s.at = time.perf_counter(); s.draw = lambda page, t: square(page, 300, 200); s.image = np.full((300, 400, 3), 255, np.uint8); s.image[:, 60:] = 0
+    check("a press that does nothing, after nearly all of the picture was new", press(s) == "", "changed")
+    s = Film(); s.image = None; s.at = time.perf_counter() + 99; s.draw = lambda page, t: t > .05 and square(page, 200 + round(30 * np.sin(9 * t)), 100 + round(30 * np.cos(9 * t)))
+    check("something that begins to turn after a press and goes on is an answer", press(s) == "elsewhere", "nothing")
+    s = Film(); s.n, s.image = 0, None; s.draw = lambda page, t: (square(page, 40, 40, s.n > 0), square(page, 200, 100, s.n - (t < .2) > 0, 6 + 6 * (s.n - (t < .2))))       # the button looks pressed at once, and the counter follows later
+    out = []
+    for _ in range(3): _, before = s.ready(w); s.n += 1; s.at = time.perf_counter(); out.append(s.after(w, before, None, .6)); time.sleep(.25)
+    check("a counter that answers late is an answer each time", out == ["elsewhere"] * 3, out)
+    s = Film(); s.n, s.image, start = 0, None, time.perf_counter(); s.draw = lambda page, t: (square(page, 40, 40, s.n > 0), s.n and square(page, 200, 100, int((time.perf_counter() - start) / .2) % 2, 8))        # a cursor, from the first press on
+    s.ready(w); before = s.ready(w)[1]; s.n = 1; one = s.after(w, before, None, .6); time.sleep(.1); two = s.ready(w)[1]; two = s.after(w, two, None, .6)
+    check("a cursor that began to blink with the last press is none", (one, two) == ("elsewhere", ""), (one, two))
 
 
 def main():
@@ -487,5 +558,6 @@ def with_model(brain, L, d, hwnd, url):
 
 if __name__ == "__main__":
     "claude" in sys.argv or rules() or screens()
+    "claude" in sys.argv or (rules(), lines())
     "rules" in sys.argv or main()
     print(f"{good} good, {bad} bad"); sys.exit(bool(bad))

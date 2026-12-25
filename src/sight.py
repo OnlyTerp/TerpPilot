@@ -457,6 +457,93 @@ def lines_in(image, reader, size):
     return [sorted(line, key=lambda t: t[1]) for line in lines if line]
 
 
+def follow(old, new, had, now, s, scale=1.0):
+    """Which thing of the last picture each new one is: {place in new: place in old}. Both are lists of (role, label, box), had and now the pictures, s: how large the display makes everything, scale: how much larger than in the last picture.
+    A name that is there once is followed wherever it goes. "Edit" on every line is told apart by its line: by what stands beside it, and by where that went.
+    Where this does not fit together nothing is given. The thing then gets a new number, and a step for the old one misses instead of pressing the next line."""
+    near, same_size, sides = 14 * s, had.shape == now.shape, []
+    for page, all_ in ((had, old), (now, new)):
+        names, where = [(r, t, b"" if t else (b[2] - b[0], b[3] - b[1], Sight.part(page, b).tobytes())) for r, t, b in all_], {}        # what has no words is called by its looks
+        for i, name in enumerate(names):
+            where.setdefault(name, []).append(i)
+        sides.append((names, where, np.array([b for *_, b in all_], float).reshape(-1, 4)))
+    (names, first, a), (called, then, b) = sides
+    mid, to = (a[:, :2] + a[:, 2:]) / 2, (b[:, :2] + b[:, 2:]) / 2
+    mids, ends = mid.tolist(), to.tolist()      # numpy is slow for one number at a time
+    lone = {v[0]: then[n][0] for n, v in first.items() if len(v) == 1 == len(then.get(n, ()))}
+    went = np.full((len(old), 2), np.nan)       # how far everything went whose name is there only once
+    for i, j in lone.items():
+        went[i] = to[j] - mid[i]
+    far = lambda x, y: [np.maximum(np.maximum(x[..., k] - y[..., k + 2], y[..., k] - x[..., k + 2]), 0) for k in (0, 1)]
+    level = lambda boxes, mids, box, y: (mids[:, 1] > box[1] - 6 * s) & (mids[:, 1] < box[3] + 6 * s) | (boxes[:, 1] < y) & (boxes[:, 3] > y)
+    along = lambda i: np.flatnonzero(np.abs(went - went[i]).max(axis=1) < 3 * s)       # what went the same way, itself too. Nothing is close to nan
+    stirs = [i for i in lone if np.abs(went[i]).max() > 3 * s]
+    calm = same_size and not any(len(along(i)) > 1 for i in stirs)         # nothing was scrolled or pushed aside. One thing alone may move by itself
+    out, take = {}, {}
+
+    def common(q):
+        """"Open" and "active" stand on every line, below each other, so they do not tell one line from another."""
+        return any(k != q and abs(old[k][2][0] - old[q][2][0]) < near for k in first[names[q]])
+
+    def beside(i):
+        """What stands in one line with it, the nearest first, and what is right above or below: [(distance, which, is it in the line)]."""
+        dx, dy = far(a, a[i])
+        row, close = level(a, mid, a[i], mid[i][1]), np.maximum(dx, dy)
+        found = [(close[q], q, True) for q in np.flatnonzero(row).tolist() if q != i and old[q][:2] != old[i][:2] and (old[q][1] or len(first[names[q]]) == 1)]
+        others = [(close[q], q, False) for q in np.flatnonzero(~row & (close < 60 * s)).tolist() if old[q][1] and not common(q)]
+        return sorted(found + ([min(others)] if others else []))
+
+    def there(q, by):
+        """Is the same thing in the new picture, so far from where it was?"""
+        x, y = mids[q][0] + by[0], mids[q][1] + by[1]
+        return any(abs(ends[j][0] - x) < near and abs(ends[j][1] - y) < near for j in then.get(names[q], ()))
+    for i, j in lone.items():
+        if calm and np.abs(went[i]).max() < near or len(along(i)) > 1:
+            out[j] = i
+            continue
+        mates = [q for _, q, row in beside(i) if row and q in lone]
+        if np.abs(went[i]).max() < near:
+            if old[i][1] or not mates or abs(went[mates[0]][1]) < near:    # an icon that looks the same, beside other words than before, is the one of another line
+                out[j] = i
+        elif not same_size or not any(abs(went[q][1] - went[i][1]) > near for q in mates):         # it went away from its line all alone: that is the "Delete" of another one
+            out[j] = i
+    rest, kinds, plain = [i for i in range(len(old)) if i not in lone and scale == 1], {}, lambda t: re.sub(r"[\W\d]+", "", t)
+    for i in rest:
+        around, still = beside(i), np.zeros(2)
+        tell = [q for _, q, _ in around if not common(q)]
+        gone = [q for q in tell if not there(q, still)]
+        if calm and not any(q in lone for q in gone):
+            number = lambda q: any(plain(new[j][1]) == plain(old[q][1]) for j in np.flatnonzero(np.abs(to - mid[q]).max(axis=1) < near))       # only its digits are others: a counter
+            if all(number(q) for q in gone):
+                kinds.setdefault(old[i][:2], []).append((i, bool(gone) and len(gone) == len(tell)))
+            continue
+        known = [(q, row) for _, q, row in around if q in lone]
+        lines = [q for q, row in known if row]
+        if any(abs(went[q][1] - went[lines[0]][1]) > 3 * s for q in lines):         # a list beside a fixed column. It is told by what moved, if other things moved with it: a mark that went to another line did so alone
+            lines = [q for q in lines if abs(went[q][1]) > 3 * s and len(along(q)) > 1]
+            if not lines or any(abs(went[q][1] - went[lines[0]][1]) > 3 * s for q in lines):
+                continue
+        lead = lines[:1] or [q for q, _ in known]
+        if not lead or any(not row and abs(went[q] - went[lead[0]]).max() > near for q, row in known):
+            continue                            # nothing tells where it went, or two things tell it differently
+        by = went[lead[0]]
+        if all(there(q, by) or q in lone for _, q, _ in around):
+            take[i] = by
+    for all_ in kinds.values():                 # one counter ran on, but where the numbers are others on several lines, it is the next page of a list
+        many = sum(other for _, other in all_) > 1
+        take.update({i: np.zeros(2) for i, other in all_ if not (other and many)})
+    wanted = {}
+    for i, by in take.items():
+        free = [j for j in np.flatnonzero(np.abs(to[:, 1] - mid[i][1] - by[1]) < near).tolist() if j not in out and new[j][:2] == old[i][:2]]
+        off = sorted((float(np.abs(to[j] - mid[i] - by).max()), j) for j in free)
+        if off and off[0][0] < near and (len(off) < 2 or off[1][0] > 2 * off[0][0] + 2):
+            wanted.setdefault(off[0][1], []).append(i)
+        elif len(free) == 1 and not calm and sum(old[q][:2] == old[i][:2] for q in np.flatnonzero(level(a, mid, a[i], mid[i][1]))) == 1:
+            wanted.setdefault(free[0], []).append(i)        # the only one in its line, further left or right in a window of another size
+    out.update({j: v[0] for j, v in wanted.items() if len(v) == 1})
+    return out
+
+
 class Sight:
     """What is known about one window from its pictures: the last one, what is in it, and which number each thing has."""
     windows, count = {}, itertools.count(1)     # numbers are never used twice, so an old one can only miss
@@ -467,6 +554,8 @@ class Sight:
         self.meant = {}                         # what was in the picture that the brain got: how each number looked there
         self.reads = 0                          # how many different pictures were read
         self.cursor = None                      # where it stood in the picture of a Git Bash that was read
+        self.place = None                       # where the picture that was read is on the screen, and how large everything is
+        self.late = self.once = None            # after a press: what moves by itself, and what changed once since then, with the picture before that
 
     @classmethod
     def of(cls, window):
@@ -504,34 +593,31 @@ class Sight:
     def look(self, window, reader):
         """Read the window's picture, unless it is still the same one."""
         with self.lock:
-            place = getattr(self, "corner", None)
             shell = native.kind(window.at["window_id"]) == terminal.MINTTY
             now, cursor, page = self.bash(window) if shell else (now := self.shot(window), None, now)
-            if self.read is not None and self.cursor == cursor and place == self.corner and now.shape == self.read.shape and np.array_equal(now, self.read):
-                self.image = now
+            if self.read is not None and self.cursor == cursor and self.place == (self.corner, self.k, self.size) and now.shape == self.read.shape and np.array_equal(now, self.read):
+                self.image, self.late = now, None
                 return self
             try:
                 lines = lines_in(page, reader, self.size)
             except (ImportError, RuntimeError):         # no text recognition for his language: boxes, icons and the picture are left
                 lines = []
-            old, had = self.rows, self.read
+            old, had, was_at = self.rows, self.read, self.place
             self.words = "\n".join(wording(line) for line in (level(lines, cursor) if shell else lines))
-            self.rows, left, near = {}, dict(old), 14 * self.size * self.k
-            other = differ(had, now) if left and had is not None and had.shape == now.shape else None          # once for all things: on a wide screen it takes 14 ms
-            for role, label, value, box in things(now, pieces(lines), self.size, [tuple(round((v - self.corner[i % 2]) / self.k) for i, v in enumerate(b)) for b in tk.boxes(window.at["window_id"])]):
-                at = self.outer(box)
-                mid = middle(at)
-                same = [i for i, r in left.items() if r["role"] == role and r["label"] == label]
-                close = [i for i in same if abs(middle(left[i]["at"])[0] - mid[0]) < near and abs(middle(left[i]["at"])[1] - mid[1]) < near]
-                n = close[0] if close else same[0] if len(same) == 1 and label else None       # it stayed, or the only one of that name moved
-                row = dict(id=n, role=role, label=label, value=value, at=at, seen=True, enabled=True, is_password=False, focused=False, selected=None, web=True, hint="", plain=False, look=0, box=box, read=self.reads + 1)
-                if n is None:
-                    row["id"] = n = window.number(next(self.count))
-                else:
-                    was = left.pop(n)
-                    same = other is not None and was["box"] == box and not self.part(other, box).any()
-                    row["look"] = was["look"] + (not same)
+            found = things(now, pieces(lines), self.size, [tuple(round((v - self.corner[i % 2]) / self.k) for i, v in enumerate(b)) for b in tk.boxes(window.at["window_id"])])
+            other = differ(had, now) if old and had is not None and had.shape == now.shape else None          # once for all things: on a wide screen it takes 14 ms
+            left = list(old)
+            same = follow([(r["role"], r["label"], r["box"]) for r in old.values()], [(role, label, box) for role, label, _, box in found], had, now, self.size, self.size / was_at[2]) if old and found else {}
+            self.rows = {}
+            for i, (role, label, value, box) in enumerate(found):
+                n = left[same[i]] if i in same else window.number(next(self.count))
+                row = dict(id=n, role=role, label=label, value=value, at=self.outer(box), seen=True, enabled=True, is_password=False, focused=False, selected=None, web=True, hint="", plain=False, look=0, box=box, read=self.reads + 1)
+                if i in same:
+                    was = old[n]
+                    still = other is not None and was["box"] == box and not self.part(other, box).any()
+                    row["look"] = was["look"] + (not still)
                 self.rows[n] = row
+            self.place, self.late = (self.corner, self.k, self.size), None
             self.image, self.read, self.cursor, self.reads = now, now, cursor, self.reads + 1
             return self
 
@@ -624,24 +710,45 @@ class Sight:
         """All the painted words, without what is likely to run on by itself."""
         return sorted(x for r in window.painted.values() if len(x := re.sub(r"[\W\d]+", "", r["label"] + r["value"])) > 2)
 
+    def about(self, row):
+        """The boxes that tell which one it is, if there are more like it: its line, and what is right above and below. "Edit" looks the same when a list has moved by a line."""
+        role, label, b, e = row["role"], row["label"], row["box"], round(40 * self.size)
+        if row["id"] is None or not any(r["id"] != row["id"] and (r["role"], r["label"]) == (role, label) and (label or np.array_equal(self.part(self.read, r["box"]), self.part(self.read, b))) for r in self.rows.values()):
+            return []
+        return [(b[0] - e, b[1] - e, b[2] + e, b[3] + e)] + [r["box"] for r in self.rows.values() if b[1] - 6 * self.size < middle(r["box"])[1] < b[3] + 6 * self.size]
+
     def ready(self, window, row=None):
         """Right before a step: is the thing still there, and what moves by itself? Gives the thing, and (picture, mask of what moves)."""
         now = self.shot(window)
-        other = self.part(differ(self.read, now), row["box"]).mean() if row and now.shape == self.read.shape and row["read"] == self.reads else 1.0
-        if row and other > .005:
+        new = differ(self.read, now) if row and now.shape == self.read.shape and row["read"] == self.reads else None
+        other = 1.0 if new is None else self.part(new, row["box"]).mean()
+        if row and (other > .005 or any(self.part(new, b).any() for b in self.about(row))):
+            was = self.part(self.read, row["box"])
             window.look()
             row = window.painted.get(row["id"])
-            if row is None or not row["label"] and other > .12:     # words are read again; a thing without any has to look the same
+            if row and not row["label"]:        # words are read again; a thing without any has to look the same, also where it is now
+                here = self.part(self.read, row["box"])
+                other = differ(was, here).mean() if was.shape == here.shape else other
+            if row is None or not row["label"] and other > .12:
                 raise ValueError("what was there has changed since; look again")
             now = self.shot(window)
         time.sleep(.02)
         more = self.shot(window)
         if more.shape != now.shape:
             raise ValueError("the window is changing its size; look again")
-        moves = differ(now, more)
+        mask, self.once = self.spread(differ(now, more)), None
         if self.image is not None and self.image.shape == now.shape:
-            moves |= differ(self.image, now)
-        return row, (more, self.spread(moves))
+            new = differ(self.image, now)
+            since, (known, at) = self.spread(new), self.late or (None, 0)
+            if known is not None and known.shape == mask.shape and time.perf_counter() - at < 3:
+                # The last press was a moment ago. What came of it late does not move by itself, and may well change again now. What moved before is somewhere near
+                mask = mask | known
+                _, parts = cv2.connectedComponents(since.astype(np.uint8))
+                mask |= since & np.isin(parts, np.unique(parts[mask]))
+                self.once = new & ~mask, self.image
+            elif (mask | since).mean() <= .5 or mask.mean() > .5:       # else nearly all of it is new, and it rests: that was one change
+                mask = mask | since
+        return row, (more, mask)
 
     def press(self, window, row, text=None, send=None):
         """In the background, like every other press. text: write it there afterwards. send: by which way, see deaf.py."""
@@ -670,8 +777,10 @@ class Sight:
         before, mask = before
         if mask.mean() > .5:                    # a game or a video: there is no telling
             time.sleep(.15)
+            self.late = None
             return "elsewhere"
-        last, since, drift, end = before, None, None, time.perf_counter() + wait
+        last, since, drift, end, still, self.late = before, None, None, time.perf_counter() + wait, not mask.any(), (mask, time.perf_counter())
+        once, was = self.once or (None, None)
         while time.perf_counter() < end + bool(since):
             time.sleep(.03)
             try:
@@ -685,6 +794,8 @@ class Sight:
             if now.shape != before.shape:
                 return "elsewhere"
             new, moves, t = differ(before, now) & ~mask, differ(last, now) & ~mask, time.perf_counter()
+            if once is not None and once.shape == mask.shape:
+                new &= ~once | differ(was, now)         # back to how it was: a cursor that blinks
             last = now
             if since is None:
                 if new.sum() >= 14:
@@ -694,7 +805,10 @@ class Sight:
                 drift |= moves
                 if t - since < .4:
                     continue
-                mask = mask | self.spread(drift)        # it never came to rest, so what still moves was not the answer
+                if still:                       # nothing moved before, and this goes on and on: it waits for something, or plays
+                    return "here" if box and self.part(drift, box, round(6 * self.size)).any() else "elsewhere"
+                mask = mask | self.spread(drift)
+                self.late = mask, time.perf_counter()        # it never came to rest, so what still moves was not the answer
                 new, since = new & ~mask, None
             if new.sum() >= 14:
                 return "here" if box and self.part(new, box, round(6 * self.size)).any() else "elsewhere"
