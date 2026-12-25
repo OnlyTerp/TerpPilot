@@ -378,8 +378,10 @@ class Notes:
 
     def fit(self, room=1500, text=""):
         """As many as there is room for, in letters, so that a long memory never makes a request slower: first what the text is about, then the newest."""
-        notes, want, out = self.all(), words.about(text), []
+        notes, want, out, whole = self.all(), words.about(text), [], room
         for n, note in sorted(enumerate(notes), key=lambda x: (len(want & words.about(x[1])) if want else 0, x[0]), reverse=True):
+            if len(note) + 3 > whole:           # a whole page that he put on one line himself would keep out every other one too
+                continue
             room -= len(note) + 3
             if room < 0:
                 break

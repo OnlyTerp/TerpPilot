@@ -72,6 +72,7 @@ def notes():
     m.clicked(dict(t="memory", do="change", note=had[0], to="My sister is Ana")); check("changed in the panel", n.all()[0] == "My sister is Ana" and r.pushed[-1]["notes"][0] == "My sister is Ana", n.all())
     m.clicked(dict(t="memory", do="change", note="My sister is Ana", to="")); check("deleted in the panel", "Ana" not in str(n.all()) or had[0] not in n.all())
     n.save(["- a line he wrote himself"]); check("his own edits count", "a line he wrote himself" in n.all()[0])
+    n.path.write_text("- My dog is Rex\n- I live in Bonn\n- " + "a long story " * 200 + "\n", "utf-8"); check("one_endless_line: a page pasted into the file as one line does not hide the other notes", n.fit() == ["My dog is Rex", "I live in Bonn"] and n.fit(room=20) == ["I live in Bonn"], n.fit())
     for raw in (b"\xef\xbb\xbf# Notes\r\n- My caf\xc3\xa9 is closed\r\n\r\nI own a boat\r\n", "- My café is closed\nI own a boat\n".encode("cp1252")): n.path.write_bytes(raw); check("from any editor, with or without the dash", n.all() == ["My café is closed", "I own a boat"], n.all())
     r.says("Remember that my dog is called Rex"); check("and what he wrote is still there after the next one", n.all() == ["My café is closed", "I own a boat", "My dog is called Rex"], n.all())
     r.yes = False; s, _ = r.says("Forget everything you know about me"); had = n.all(); r.back(); check("he said no: undo has nothing of that to put back", n.all() == had[:-1], n.all())
