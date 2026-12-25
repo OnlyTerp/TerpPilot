@@ -351,7 +351,7 @@ class Window(Fresh):
             raise (Private if r.get("private") else Stop)("cannot read the window: " + r["text"][:200])
         d, self.old = r["data"], False
         self.snapshot, self.tree, all_ = d["snapshot_id"], d.get("tree_markdown", ""), d.get("elements", [])
-        self.rows, *cut = knobs.kept_rows(all_, self.most)
+        self.rows, *cut = knobs.kept_rows([e if e.get("role") else dict(e, role="Custom") for e in all_], self.most)          # one that does not say what it is must not cost the whole window
         self.rows, self.cut = {i: dict(e, value="") if e.get("is_password") else e for i, e in self.rows.items()}, (*cut, len(all_) >= ALL)
         self.read_out, self.title = d.get("elements_complete") is not False and not self.cut[2], d.get("window_title", "")
         self.app = d.get("app_name", "")
@@ -467,7 +467,7 @@ class Window(Fresh):
             if e.get("enabled") is False:
                 row["enabled"] = False
             if i in self.options:
-                row["options"] = self.options[i][:60] + [f"({len(self.options[i]) - 60} more, set takes them too)"] * (len(self.options[i]) > 60)
+                row["options"] = [str(x)[:160] for x in self.options[i][:60]] + [f"({len(self.options[i]) - 60} more, set takes them too)"] * (len(self.options[i]) > 60)
             trees = trees or "open" in row
             lines.append(json.dumps(row, ensure_ascii=False, separators=(",", ":")))
             far.append(e.get("frame") is not None and not in_view(e, self.rows))
@@ -482,7 +482,7 @@ class Window(Fresh):
             return f"Window: {json.dumps(self.title, ensure_ascii=False)}, read from its picture, so single letters can be wrong" + terminal.drawn(self).told(self.short)
         if self.term:
             return f"Window: {json.dumps(self.title, ensure_ascii=False)}" + "\nControls:\n" * bool(lines) + "\n".join(lines) + self.term.told(self.short)
-        return (f"Window: {json.dumps(self.title, ensure_ascii=False)}\nControls:\n" + "\n".join(lines) +
+        return (f"Window: {json.dumps(self.title[:300], ensure_ascii=False)}\nControls:\n" + "\n".join(lines) +
                 self.about_painted() +
                 (f"\n{more} more rows of a long table or list are not listed. scroll to the words of the one you need goes there." if more else "") +
                 (f"\nOf those rows he sees these numbers now: {', '.join(spans)}." if spans else "") +

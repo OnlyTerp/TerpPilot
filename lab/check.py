@@ -176,6 +176,7 @@ def scripts(path, text):
 
 TESTS.append("digits_test.py")
 TESTS.append("glyphs_test.py")
+TESTS.append("odd_windows_test.py")
 
 
 def javascript(job):

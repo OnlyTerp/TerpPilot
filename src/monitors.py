@@ -165,7 +165,7 @@ def again(row, boxes, main):
     if row["main"] or row["n"] >= len(boxes):
         return main
     others = sorted((i for i in range(len(boxes)) if i != main), key=lambda i: i != row["n"])
-    return next((i for i in others if size(boxes[i]) == size(row["screen"])), row["n"] if row["n"] != main else others[0])
+    return next((i for i in others if size(boxes[i]) == size(row["screen"])), row["n"] if row["n"] != main else (others or [main])[0])          # the other one had the number that the only one left has now
 
 
 def same(old, new):

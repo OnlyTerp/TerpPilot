@@ -184,10 +184,11 @@ def context(tree, rows, told, order=True, whole=True):
     after = [x["after"] for x in near.values()]
     alone = {i for i, x in near.items() if after.count(x["after"]) == 1}        # "First name" stands there for the bill and for the parcel: that alone does not tell them apart
     for (role, name, _), ids in sets.items():
-        if len(ids := [i for i in ids if i in lines.at and i not in alone]) < 2:
+        same, field = lines.named.get((role, " ".join(name.split())), []), role in FIELDS       # also those further down that are not told: what stands before the next one can belong to them
+        theirs = set(same)
+        if len(ids := [i for i in ids if lines.at.get(i) in theirs and i not in alone]) < 2:           # one number on two lines: the tree means another control by it
             continue
         row_of = lambda n, part: next((x for x in lines.path(n) if part <= x < n and lines.all[x]["role"] in ROWS and lines.all[x]["name"]), None)
-        same, field = lines.named.get((role, " ".join(name.split())), []), role in FIELDS       # also those further down that are not told: what stands before the next one can belong to them
         parts = {n: lines.own(n, same) for n in same}
         in_rows = {i: row_of(lines.at[i], parts[lines.at[i]]) for i in ids}
         clear = {i for i, r in in_rows.items() if order and None not in in_rows.values() and lines.all[r]["id"] in told}        # its row is told right before it, and so it is with all of them: "Ada Lovelace", "Edit", "Grace Hopper", "Edit"

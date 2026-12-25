@@ -751,6 +751,8 @@ class Sight:
             if not (isinstance(at, (list, tuple)) and len(at) == 2):
                 raise ValueError('the place is two numbers, "at":[x,y]')
             at, was = [float(v) / self.sent for v in at], self.given
+            if not np.isfinite(at).all():
+                raise ValueError("that place is outside the picture")
             e = tuple(round(v + d) for d in (-8, 8) for v in at)
             if was is None:
                 raise ValueError("you have no picture of that part, so give a number")

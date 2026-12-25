@@ -146,7 +146,9 @@ def lay(marks, texts, box, k):
     step, taken, out, high, put = 4 * k, {}, [], 12 * k, {}
 
     def lines(a, b, x, y):                      # which squares of a fine raster it covers: a row of bits for each line
-        left = max(0, int((a - box[0]) / step))
+        if a > box[2]:
+            return []
+        left, x = max(0, int((a - box[0]) / step)), min(x, box[2])         # some pages have a line of text millions of pixels wide
         bits = (1 << max(1, int((x - box[0]) / step) + 1 - left)) - 1 << left
         return [(j, bits) for j in range(int(b / step), int(y / step) + 1)]
 
