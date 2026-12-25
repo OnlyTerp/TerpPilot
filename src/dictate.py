@@ -554,8 +554,8 @@ class Box:
             text = joins.unstopped(text, self.then)
         text = styles.back(text, held, self.style in styles.ONE_LINE or self.page and not self.many).translate(joins.BITS) if text else ""
         self.trail = joins.trail(self.line, self.then, text) if whole and self.style != "code" else ""          # while he speaks it would only go in and out again
-        self.led = lead
-        return lead + text + self.trail if text else ""
+        self.led, text = lead, lead + text + self.trail if text else ""
+        return text if whole or self.at_once or not self.reads else joins.steady(self.typed, text)
 
     @staticmethod
     def loose(word):

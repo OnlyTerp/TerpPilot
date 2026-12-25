@@ -4,7 +4,7 @@
     python lab/typing_sim_test.py 5000 7          so many of them, from this seed on, to look for more
 """
 from here import LAB, ROOT
-import random, re, sys, threading
+import random, re, sys
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
@@ -96,12 +96,12 @@ class Talk:
         s = Fake(desktop=Fake(current=lambda: e, front=None, known=lambda h: e), hands=None, terppilot=Fake(risk=lambda step, w: None), push=lambda **m: t.pushed.append(m), log=lambda *a, **k: t.pushed.append(dict(t="log", a=a, **k)), dictated=t.over.append)
         s.host = Fake(system=Fake(clip=Fake(text=lambda x: t.pushed.append(dict(t="clip", text=x)))))
         t.d = dictate.Dictation(s); t.d.on = True; t.last = ""
-    def grow(t, text, by=1):
-        """by: how many words come between two readings. The rest of it follows with the breath."""
+    def grow(t, text, by=1, r=None):
+        """by: how many words come between two readings. The rest of it follows with the breath. r: the listener changes its mind about marks and capitals from one reading to the next."""
         d, all, last = t.d, text.split(" "), t.last
         before = d.raw
         for k in range(1, len(all), by):
-            got = (before + " " if before else "") + " ".join(all[:k])
+            got = (before + " " if before else "") + " ".join(all[:k] if not r else [unsure(w, r) for w in all[:k]])
             sure, last = dictate.agreed(last, got), got
             d.heard = got; new = d.all(sure)
             if len(new) > len(d.text): d.show(new)
@@ -113,6 +113,12 @@ class Talk:
     def done(t): t.d.finish(); return t.e
     def copied(t): return [m["text"] for m in t.pushed if m["t"] == "clip"]
     def logs(t): return [m for m in t.pushed if m["t"] == "log"]
+
+
+def unsure(word, r):
+    """A word as another reading may have it: with a comma or without, a full stop, another capital."""
+    if r.random() > .06: return word
+    bare = word.rstrip(".,!?"); return r.choice([bare, bare + ",", bare + ".", bare[:1].swapcase() + bare[1:]]) if bare.isalpha() else word
 
 
 style = styles.kept.style
@@ -146,7 +152,7 @@ def one(seed, loud=False):
             if what < .12 and t.d.text: log.append("Scratch that."); t.say("Scratch that."); t.last = ""
             elif what < .2 and t.d.text: log.append("settle"); t.d.settle()
             elif what < .28 and not how["fixes"]: log.append("AGAIN"); t.done(); clock.now += r.choice([0, 3]); wrong = look(t, full, way); t.go_on(e); t.twice = True
-            else: x = r.choice(EXTRA if r.random() < .4 else LINES); log.append(x); t.grow(x, r.choice([1, 1, 2, 3]))
+            else: x = r.choice(EXTRA if r.random() < .4 else LINES); log.append(x); t.grow(x, r.choice([1, 1, 2, 3]), r.choice([None, r]))
             if what < .28 and "wrong" in locals() and wrong: return wrong, log
         t.done()
         return look(t, full, way), log
@@ -171,29 +177,45 @@ def look(t, full, way):
     if d.text:
         if bare(last) != bare(d.text): return f"the words: {last!r} for {d.text!r}"
         if not t.twice:
-            p = Talk(e2 := Editor(e.before + "|" + e.behind if not e.marked else e.first, many=e.many, tells=bool(e.el), app=e.app)); dictate.Box.latest = (); p.d.old = p.d.text = d.text; p.d.show(d.text, True)
+            p = Talk(Editor(e.before + "|" + e.behind if not e.marked else e.first, many=e.many, tells=bool(e.el), app=e.app)); dictate.Box.latest = (); p.d.old = p.d.text = d.text; p.d.show(d.text, True)
             if p.d.box.typed != last: return f"said in one go it is another text: {last!r} {p.d.box.typed!r}"
     if t.copied(): return f"copied for nothing: {t.copied()} {t.over}"
 
 
+def fixed():
+    """What went wrong in here once."""
+    def into(box, *said, style=None, **how): kind(style); e = Editor(box, **how); t = Talk(e); t.say(*said); t.done(); kind(None); return e.shown(), t.over, t.copied()
+    items = "Numbered list. Buy milk. Next item, call the bank."
+    check("behind a number that stands there, the list goes on from it", into("1. Tea\n2. |", items)[0], "1. Tea\n2. Buy milk\n3. Call the bank|")
+    check("  in its own way", into("1) Tea\n2) |", items)[0], "1) Tea\n2) Buy milk\n3) Call the bank|"); check("  behind a dash with dashes", into("- Tea\n- |", items)[0], "- Tea\n- Buy milk\n- Call the bank|"); check("  and behind a dot with dots", into("\u2022 |", items)[0], "\u2022 Buy milk\n\u2022 Call the bank|")
+    check("  a new list after it counts for itself", into("4. |", items + " End list.", items)[0], "4. Buy milk\n5. Call the bank\n\n1. Buy milk\n2. Call the bank|"); check("  and in an empty box all is as it was", into("|", items)[0], "1. Buy milk\n2. Call the bank|")
+    check("a list in the middle of a cell: no new line, which would go to the next cell", into("I think|", items, style="cell")[0], "I think 1) Buy milk, 2) Call the bank|")
+    check("a box that was full already: he is told, and all of it is copied", into("My own words.|", "The lamp is here.", most=13), ("My own words.|", ["The box took none of it. It is copied"], ["The lamp is here."]))
+    check("  a slow one is not full", into("My own words.|", "The lamp is here.", slow=.9)[1:], (["Done. 4 words typed"], []))
+    check("Word makes one letter of three dots: what comes before them can still be put right", into("|", "We meet on Friday... or so.", "No, make that Monday.", "Scratch that.", fixes=True)[0], "|")
+    e = Editor(); t = Talk(e); d = t.d; d.show("Well I think we should go home"); d.show("Well, I think we should go home now"); check("a comma far back waits for the rest", (e.shown(), e.presses), ("Well I think we should go home now|", 0))
+    d.show("Well, I thought we should go home now"); check("  another word does not", e.shown(), "Well, I thought we should go home now|"); d.show("well I thought we should go home now", True); check("  and at the rest all of it is as it was read last", e.shown(), "well I thought we should go home now|")
+
+
 def chance(many, first):
-    was, wrong = {}, 0
+    wrong = 0
     for seed in range(first, first + many):
         what, log = one(seed)
         if what: wrong += 1; print("FAIL  seed", seed, what[:400], "\n       ", log, flush=True)
     check(f"{many} dictations by chance", wrong, 0)
 
 
-def cost(lines, slow=0):
+def cost(lines, r=None):
     """Backspaces for each letter that was dictated, word by word."""
     keys = letters = 0; worst = []
     for x in lines:
-        t = Talk(e := Editor()); t.grow(x); t.done(); keys += e.presses; letters += len(e.mine()); worst.append((e.presses, x))
+        t = Talk(e := Editor()); t.grow(x, 1, r); t.done(); keys += e.presses; letters += len(e.mine()); worst.append((e.presses, x))
     return keys / letters, sorted(worst, reverse=True)
 
 
 if __name__ == "__main__":
     many, first = (int(x) for x in (sys.argv[1:] + ["400", "1"][len(sys.argv) - 1:])[:2])
-    chance(many, first)
-    c, worst = cost(LINES[::5]); print(f"{c:.4f} backspaces for each letter; most: {worst[:12]}")
+    fixed(); chance(many, first)
+    c, worst = cost(LINES[::5]); print(f"{c:.4f} backspaces for each letter; most: {worst[:3]}"); check("a listener that is sure of its words: hardly any", c < .01)
+    c, worst = cost(LINES[::5], random.Random(5)); print(f"{c:.4f} when it changes its mind about marks and capitals; most: {worst[:3]}"); check("  one that is not: still few", c < .5)
     print(f"{n - len(bad)} of {n}   {'FAILED' if bad else 'all right'}"); sys.exit(bool(bad))

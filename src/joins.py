@@ -117,6 +117,22 @@ def unstopped(text, then):
     return styles.unstopped(text)
 
 
+def steady(typed, text, near=12):
+    """What to show while they still speak: the listener puts a comma in and takes it out again, and each time a page would lose and get back all that comes behind it. When only marks and capitals
+    differ, and not just at the end, what stands there stays, and the new words follow. All of it is put right at the next rest. A changed word or line break is no such thing, and goes in at once."""
+    same = next((i for i, (a, b) in enumerate(zip(typed, text)) if a != b), min(len(typed), len(text)))
+    if len(typed) - same < near:
+        return text
+    a, b = list(re.finditer(r"\S+", typed)), list(re.finditer(r"\S+", text))
+    if len(b) < len(a) or any(key(x[0]) != key(y[0]) or re.search(r"\d", x[0] + y[0]) and x[0].strip(".,") != y[0].strip(".,") for x, y in zip(a, b)):
+        return text
+    end = b[len(a) - 1].end()
+    if re.findall(r"\n+", typed) != re.findall(r"\n+", text[:end]):
+        return text
+    one, two = a[-1][0], b[len(a) - 1][0]       # of the last word at least the mark behind it can still be had for nothing
+    return typed + (two[len(one):] if two.startswith(one) and not typed[-1:].isspace() else "") + text[end + len(typed) - a[-1].end():]
+
+
 def same_start(shown, text):
     """The part of this text whose words stand there. The last one may have been cut, so it only counts when a blank follows it."""
     end = 0
