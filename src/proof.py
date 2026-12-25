@@ -22,6 +22,15 @@ WRONG = re.compile(r"\b(?:errors?|invalid|incorrect|wrong|fail(?:ed|ure|s)?|deni
 FINE = re.compile(r"\b(?:no|0|zero|without(?: any)?)\s+(?:\w+\s+)?(?:errors?|problems?|failures?|issues?)\b", re.I)
 BUSY = re.compile(r"\W*(?:please wait|one moment|(?:loading|saving|sending|submitting|uploading|processing|working|verifying|checking|posting|updating|deleting|creating|connecting|publishing|"
                   r"signing in|placing)(?: (?!was|is|done)[\w']+){0,4})\s*(?:\.{2,3}|…)?\W*", re.I)
+# An AI that answers says that it works, and its page has a button to stop it. Both together are not about the message any more. A bare "Cancel" is no such button: uploads have it as well.
+ANSWERS = re.compile(r"\W*(?:working(?: on (?:it|that|this|(?:your|an|the) \w+))?|thinking|reasoning|generating|responding|answering|writing)(?: for (?:\d+ ?\w{1,7} ?){1,3})?\W*", re.I)
+STOPS = re.compile(r"\W*(?:(?:stop|interrupt)(?: (?:the |this )?(?:generating|generation|responding|response|answering|answer|reply|streaming|stream|run|turn|agent|task))?|cancel (?:the |this )?(?:generation|response|answer|reply|run|turn))"
+                   r"(?:\W+(?:esc|escape|(?:ctrl|cmd|alt|shift)\b.{0,12}))?\W*", re.I)
+UNSENT = re.compile(r"\b(?:(?:not|never|cannot|\w+n['\u2019]t|unable to|fail(?:ed|s)? to) (?:be |get )?(?:send|sent|deliver(?:ed)?)|(?:message|request|prompt|sending|delivery) (?:has (?:been )?|was |is )?(?:failed|rejected|refused|blocked|declined)|undelivered|unsent|something went wrong|network error|connection (?:was |is )?lost)\b", re.I)
+SENDS = re.compile(r"\W*(?:send|submit|ask|reply)\b", re.I)       # "Upload", "Save" and "Import" work on a thing of his, and not on an answer
+WAITS = re.compile(r"\b(?:queued?|offline|on hold|(?:up)?loading|sending|attaching|retry(?:ing)?|try again|undelivered|unsent|not (?:yet )?(?:sent|delivered)|will be (?:sent|delivered)|waiting for (?:the |a )?(?:network|connection|internet)|"
+                   r"(?:reached|exceeded|hit) (?:your|the|a) (?:\w+ ){0,3}(?:limit|quota)|limit (?:was |is )?(?:reached|exceeded))\b", re.I)
+CUT_OFF = re.compile(r"\W*(?:(?:you(?:'re| are) )?(?:currently |now )?offline|(?:there is )?no (?:internet|network|connection)(?: connection)?|(?:trying to )?reconnect(?:ing)?|connection lost)(?:\s*[-\u2013\u2014.,:;!(].*|\W*)", re.I)
 # Twice is not the same as once, even when the first press can be seen to have done something. Of all others that is only feared when nothing was seen.
 COMMITS = re.compile(r"\b(?:save|add|create|send|submit|post|publish|book|order|pay|buy|confirm|register|sign up|upload|import|apply|insert|duplicate|delete|remove|invite|reply|share)\b", re.I)
 # Pressing these a second time does no harm.
@@ -250,6 +259,10 @@ class Press:
         self.home = getattr(window, "home", None)           # the window a dialog belongs to
         self.window, self.was, self.words, self.place = window.at["window_id"], state(window), {flat(t) for t in said(window)}, self.spot(window)
         self.rows, self.url = window.rows if page else {i: dict(r, value=dict(sets).get(i, r.get("value"))) for i, r in window.rows.items()}, getattr(window, "url", "")
+        self.answered, self.since = False, None             # a chat with an AI has taken the message and is working on its answer; since when it stands there
+        self.stuck = self.waiting(window)
+        self.filled = {i: flat(r.get("value")) for i, r in self.rows.items()
+                       if r["role"] == "Edit" and flat(r.get("value")) and any(t in flat(r.get("value")) for t in self.typed)}
         self.body = getattr(window, "body", None)
         self.ocr, self.sure = getattr(window, "ocr", ""), False       # what its picture said; and did its picture change
         self.text = "\n".join([getattr(window, "text", "")] + [t for _, t in sets if not page])       # a normal window was not read again after it was filled in
@@ -326,6 +339,8 @@ class Press:
         if self.ticks:                      # "150%" has the tick now, and "100%" lost it
             x, tick = check if isinstance(check, str) else isinstance(check, dict) and check.get("shows"), self.tick()
             return bool(x and tick and tick[1]) and (within(x, self.step["path"][-1]) or within(self.step["path"][-1], x))
+        if self.answered and (self.clears(check) or isinstance(check, dict) and check.get("shows") and any(within(flat(check["shows"]), v) for v in self.filled.values())):
+            return True                     # it was empty before he wrote as well, and "continue" may stand there from before, so that alone says nothing. And the first message of a new chat comes with another page and another box
         had, now = self.rows.get(self.step.get("id")), self.now(self.step.get("id"), window)
         if self.step["do"] != "click" or not had or had.get("seen") or not isinstance(check, (str, dict)):
             return False
@@ -407,6 +422,60 @@ class Press:
         """Does it say itself that it is not done yet? After ten seconds of that nobody waits for it any more."""
         self.slow = self.slow or time.perf_counter()
         return time.perf_counter() - self.slow < 10 and any(BUSY.fullmatch(t) for t in self.new(window).values())
+
+    def emptied(self, window):
+        """Has all typed text left its box? What stands there now can be what an empty box says, such as "Ask anything"."""
+        return bool(self.filled) and all((b := self.now(i, window)) is not None and not ((x := flat(b.get("value"))) and (v in x or x in v)) for i, v in self.filled.items())
+
+    def clears(self, check):
+        """Is it to be shown by a box being empty that had his text in it?"""
+        return isinstance(check, dict) and check.get("id") in self.filled and check.get("value") == ""
+
+    def arrived(self, window):
+        """Has the message been sent for good? A page that takes it back does so in the first moments, so it has to stand there for as long."""
+        now = time.perf_counter()
+        self.since = (self.since or now) if self.sent(window) else None
+        self.answered = bool(self.since) and now - self.since >= 1.2
+        return self.answered
+
+    def waiting(self, window):
+        """How much there says that something is still on its way or held back. The same word may stand there from before, so it is counted."""
+        return sum(1 for t in said(window) if BUSY.fullmatch(t) and not ANSWERS.fullmatch(t) or WAITS.search(around(flat(t), self.typed)))
+
+    def shown(self, window, body):
+        """What is written in the column of the message box, and is no box and nothing to press: there a chat shows a message. In the list of chats beside it, the same words can stand as a title."""
+        boxes = [r["at"] for i in self.filled for r in (self.rows.get(i), self.now(i, window)) if r and r.get("at")] or [r["at"] for r in window.rows.values() if r["role"] == "Edit" and r.get("at")]
+        return [flat(r["label"]) for r in body or () if r.get("label") and r["role"] not in ("Edit", "Button", "Hyperlink", "TabItem", "MenuItem", "TreeItem", "ComboBox")
+                and (not r.get("at") or any(r["at"][0] < b[2] and b[0] < r["at"][2] for b in boxes))]
+
+    def returned(self, window):
+        """Has a chat taken back what stood there as sent? Then the text is in a box again, or the page says that it did not go."""
+        boxes = [flat(r["value"]) for r in window.rows.values() if r["role"] == "Edit" and r.get("value")]
+        if any(v == b or len(v) > 7 and v in b for v in self.filled.values() for b in boxes):
+            return "the text is in its box again"
+        return next((f"the window now says: {t}" for k, t in self.new(window).items() if len(k.split()) < 16 and UNSENT.search(around(k, self.typed))), "")
+
+    def sent(self, window):
+        """Is a message on its way no longer, although the page says that it is busy? In a chat with an AI that is about the answer. All of it has to be there: the text has left its box and stands on the page,
+        and there is a new button that stops an answer. With "Sending...", "Queued" or "Retry" beside it, it may still not arrive."""
+        if not self.sends() or not any(ANSWERS.fullmatch(t) for t in self.new(window).values()):
+            return False
+        stops = lambda rows: {flat(r["label"]) for r in rows.values() if r["role"] == "Button" and r.get("enabled") is not False and STOPS.fullmatch(r.get("label") or "")}
+        if not stops(window.rows) - stops(self.rows):
+            return False
+        if self.waiting(window) > self.stuck or any(CUT_OFF.fullmatch(t) for t in said(window)):
+            return False
+        boxes = [flat(r.get("value")) for r in window.rows.values() if r["role"] == "Edit"]
+        if not self.emptied(window) and not (self.went(window) and not any(v in b for v in self.filled.values() for b in boxes)):
+            return False
+        had, now = self.shown(window, self.body), self.shown(window, window.body)
+        whole = lambda texts, v: sum(within(v, t) and not bad(around(t, self.typed)) for t in texts)
+        in_parts = lambda texts, v: len(v) >= 8 and within(v, " ".join(texts))
+        return all(whole(now, v) > whole(had, v) or in_parts([t for t in now if t not in had], v) for v in self.filled.values())
+
+    def sends(self):
+        """Was that how a message is sent: enter, or a button that says so, with something written before?"""
+        return bool(self.filled) and (self.step["do"] == "key" or bool(SENDS.match(self.name)))
 
     def nothing(self, window):
         """Is everything exactly as it was before the press?"""

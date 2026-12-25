@@ -1968,11 +1968,13 @@ class TerpPilot:
                 press.idle = not press.moved(window)
                 if self.no:
                     return missing
-                right = [] if busy or lost else [x for x in expect if press.meant(x, window, self.goal)]
+                sent = page and not lost and not self.guest and press.arrived(window)       # another program gets one answer, and nothing after it: there it waits as long as it can
+                right = [] if busy and not sent or lost else [x for x in expect if press.meant(x, window, self.goal)]
                 missing, press.right = [x for x in missing if x not in right], bool(right)
+                busy = (busy or bool(press.since)) and (not sent or busy and bool(missing))         # what is to come with the answer needs its time
                 if right and not missing:
                     return missing
-            if not missing and not (press and press.old and (press.idle or busy)):
+            if not missing and not (press and (press.old and (press.idle or busy) or (busy or press.since) and not press.answered and any(press.clears(x) for x in expect))):
                 return missing
             self.check()
             if busy:
@@ -2705,7 +2707,8 @@ class TerpPilot:
                 terminal.settle(self.window, lambda: self.halted)
             self.lap("settle")
             try:
-                while self.pressed and self.window is not None and self.pressed.window == self.window.at["window_id"] and self.pressed.busy(self.window) and not self.halted:
+                while self.pressed and self.window is not None and self.pressed.window == self.window.at["window_id"] and self.pressed.busy(self.window) and not self.halted \
+                        and not (hasattr(self.window, "tap") and self.pressed.arrived(self.window)):
                     time.sleep(.1)              # "Saving...": what comes after that is what counts
                     self.window.read()
                 view = look()
@@ -2857,13 +2860,21 @@ class TerpPilot:
         if not press or not hasattr(window, "tap") or window.blind or press.window != window.at["window_id"]:
             return ""
         window, end, place = copy.copy(window), time.perf_counter() + wait, window.url
+        chat = press.sends() and press.emptied(window) and not press.returned(window)
+        if press.answered:                      # he heard "Sent" while it was still at work, so it is looked on for as long as it would have been waited
+            chat, end = True, max(end, (press.since or time.perf_counter()) + 10)
         turned = press.turned(window)
         while time.perf_counter() < end and not self.halted:
             time.sleep(.3)
             if self.began != began or not free():
                 return ""
             try:
-                if window.read().url != place:      # he went on to something else
+                window.read()
+                if chat and (no := press.returned(window)):
+                    return f"The message may not have arrived after all: {no}"
+                if window.url != place:             # he went on to something else, or a new chat got its address
+                    if press.answered:
+                        continue
                     return ""
                 no = press.complaint(window, "loud")
             except Stop:
