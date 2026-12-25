@@ -225,6 +225,8 @@ class Meetings:
     DO, EVERY = {"call"}, 3             # seconds between two looks whether he is done, only while something waits for that
     PROMPT = '{"do":"call","act":"mute"}  his own video call. act: unmute, camera on, camera off, leave, end for all'
 
+    outcome = ""
+
     def __init__(self, host):
         self.host, self.file, self.lock, self.off = host, host.data / "addons-data" / "meetings.json", threading.Lock(), threading.Event()
         self.kept, self.where, self.waiting = [], None, False       # kept: [text, exact, of, still] of what came in while he was busy. where: with what, as busy() says it
@@ -250,6 +252,7 @@ class Meetings:
             return dict(do="call", act="missed")
 
     def serve(self, step, window=None):
+        self.outcome = ""
         act, app = " ".join(str(step.get("act") or "").casefold().replace("_", " ").split()), str(step.get("app") or "")
         app = next((x for x, *_ in SITES if x.casefold() in app.casefold()), app)            # "google meet"
         if act in ("talk", "write", "missed"):
@@ -546,6 +549,14 @@ class Meetings:
     def missed(self):
         with self.lock:
             some, self.kept = self.kept, []
+        if not self.host.live or getattr(self.host.s, "mode", ""):          # nobody says it. One after the other on the bar he would see the last one, and that only until "What came in" stands there
+            if any(x[1] for x in some):             # somebody else's words: what comes of this is in no log
+                self.host.private()
+            self.outcome = "\n".join(x[0] for x in some)
+            for x in some:
+                if x[2]:
+                    x[2]["heard"] = True
+            return self.say(self.outcome, "secret" if any(x[1] == "secret" for x in some) else any(x[1] for x in some))
         for item in some:
             self.say(*item[:3])
 

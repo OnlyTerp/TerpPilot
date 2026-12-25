@@ -90,6 +90,8 @@ def afterwards():
     check("nor once he has answered it after the call", many and many[0].startswith("Three") and "yes" not in " ".join(told) and "Tea" in " ".join(told), (many, told)); told.clear()
     answer = dict(heard=False); pc.news(him, "Scout says: it is built.", of=answer); answer["heard"] = True; check("an agent's answer that he has heard meanwhile is not told a second time", over() == [] and not m.kept, (told, m.kept)); told.clear()
     answer["heard"] = False; pc.news(him, "Scout says: it is built.", of=answer); check("one that he has not heard is", "it is built" in " ".join(over()), told); told.clear()
+    [m.hold(x) for x in ("Tea.", "Eggs.")]; him.live = False; over(); told.clear(); m.serve(dict(act="missed")); check("typed without a call he reads all that came in, not only the last of it", all(x in m.outcome and x in told[-1] for x in ("Tea.", "Eggs.")) and not m.kept, (told, getattr(m, "outcome", "")))
+    him.live = True; m.serve(dict(act="write")); check("and what is asked next says its own", not m.outcome); m.aloud = []
 
 
 # (what is so, how the program and Windows say it). Nobody's real programs are looked at: these rows take their place.
