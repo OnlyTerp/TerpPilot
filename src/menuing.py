@@ -102,6 +102,8 @@ def grey(hwnd):
 
 class Offer:
     """What was read out last, in which window, and where he is in it."""
+    old = False                             # something else was done since: he can still have it closed, and "the third one" is not of it
+
     def __init__(self, window, kind, names, title="", path=(), row=None, ids=(), on=()):
         """kind: "menu" of a normal program, "page" for one that stands open on a page, "browser" for the browser's own over a page, "popup" for one that somebody else opened, "rows" for a list or tree.
         path: the menus on the way there. row: what was right-clicked, as (number, role, name). ids: the numbers of the entries, where they have some. on: which have a tick."""
@@ -135,7 +137,9 @@ class Menuing:
         if window is None:
             return None
         asked = getattr(getattr(self.host, "terppilot", None), "open", False)          # "Which Kim?" was asked since, and "the second one" is his answer to that
-        now = self.now if self.now and not asked and self.now.holds(window) else None
+        now = self.now if self.now and not asked and not self.now.old and self.now.holds(window) else None
+        if not now and self.now and self.now.kind != "rows" and SHUT.fullmatch(text) and self.now.holds(window):       # it can still stand open
+            return dict(do="menuing", act="close")
         step = self.in_menu(text, now) if now and now.kind != "rows" else self.in_rows(text, now) if now else None
         return step or self.anywhere(text, window, now)
 
@@ -373,7 +377,7 @@ class Menuing:
         self.outcome, act, self.mine = "", step["act"], True
         if window is None:
             raise Trouble("no window is open in front")
-        if act != "right" and self.now and not self.now.holds(window):
+        if act != "right" and self.now and not (self.now.holds(window) and (act == "close" or not self.now.old)):
             self.now = None
         try:
             if act != "close":
@@ -390,8 +394,8 @@ class Menuing:
 
     def noted(self, goal, r):
         """Something else was done since, so "the second one" is not of this menu any more. Hearing it again, a key, the mouse and the like are nothing else."""
-        if not self.mine and not all(s.get("do") in KEEP for s in r.get("steps") or [{}]):
-            self.now = None
+        if not self.mine and not all(s.get("do") in KEEP for s in r.get("steps") or [{}]) and self.now:
+            self.now.old = True
         self.mine = False
 
     def told(self, step):

@@ -27,6 +27,7 @@ import native
 import page
 import pc
 import pilot
+import privacy
 import reflex
 import strokes
 from pc import Trouble
@@ -304,23 +305,31 @@ class Hand:
         """All at once, so that nothing of his comes in between. Were they all taken?"""
         return u.SendInput(len(events), (Event * len(events))(*events), c.sizeof(Event)) == len(events)
 
-    def press(self, kind):
-        """Right where the pointer is."""
-        name = "right" if kind == "right" else "left"
-        return self.send([self.button(name, True)] if kind == "drag" else [self.button(name, d) for d in (True, False)] * (1 + (kind == "double")))
+    @staticmethod
+    def to(at):
+        """The pointer goes there, as one event with what follows: a tracker that moves it all the time cannot come in between."""
+        x, y, wide, high = (u.GetSystemMetrics(n) for n in (76, 77, 78, 79))       # all screens together
+        return Event(0, Either(mouse=Mouse(*(((2 * round(p - q) + 1) * 65536) // (2 * max(size, 1)) for p, q, size in ((at[0], x, wide), (at[1], y, high))), 0, 0xC001, 0, 0)))
 
-    def drop(self):
-        return self.send([self.button("left", False)])
+    def press(self, kind, at=None):
+        """Right where the pointer is, or there."""
+        name = "right" if kind == "right" else "left"
+        return self.send(([self.to(at)] if at else []) + [self.button(name, True)] if kind == "drag" else [self.button(name, d) for d in (True, False)] * (1 + (kind == "double")))
+
+    def drop(self, at=None):
+        return self.send(([self.to(at)] if at else []) + [self.button("left", False)])
 
     def carries(self, hwnd):
         """Is something of this program being carried, or its window moved? Escape ends both."""
         i, thread = Threads(size=c.sizeof(Threads)), u.GetWindowThreadProcessId(hwnd, None)        # no thread: the window is gone, and 0 would mean the one in front
         return bool(thread and u.GetGUIThreadInfo(thread, c.byref(i)) and (i.flags & 2 or i.capture and native.kind(i.capture) == "CLIPBRDWNDCLASS"))
 
-    def back(self, hwnd, near, k=1.0):
-        """Let go without dropping anything. near: it is where it was picked up, and to let go there would be a click. So it goes off a little first."""
-        escape = [Event(1, Either(key=Key(27, 1, flags, 0, 0))) for flags in (0, 2)] if near or self.carries(hwnd) else []
-        off = [Event(0, Either(mouse=Mouse(0, round(self.OFF * k), 0, self.MOVE, 0, 0)))] if near else []
+    def back(self, hwnd, near, k=1.0, began=None):
+        """Let go without dropping anything. near: it is where it was picked up, and to let go there would be a click. So it goes off a little first.
+        began: where that was. A page that does its own dragging takes any letting go for a drop, so it is taken back to there first."""
+        carried = self.carries(hwnd)
+        escape = [Event(1, Either(key=Key(27, 1, flags, 0, 0))) for flags in (0, 2)] if near or began or carried else []
+        off = [Event(0, Either(mouse=Mouse(0, round(self.OFF * k), 0, self.MOVE, 0, 0)))] if near else [self.to((began[0], began[1] + self.OFF * k))] if began and not carried else []
         return self.send(off + escape + [self.button("left", False)])
 
 
@@ -535,7 +544,7 @@ class Dwell:
         try:
             private = gaming.closed(thing[0])
             hidden = "Drop that where the mouse rested, in a private window" if drag else "Press what the mouse rested on, in a private window"
-            yes = self.host.approve(hidden if private else what, "")
+            yes = self.host.approve(hidden if private else privacy.scrub(what), "")           # a dialog can quote a password, and the voice reads the question
             with self.lock:
                 if self.drag is not drag:               # he let go of it himself meanwhile, or it took too long
                     return
@@ -545,13 +554,13 @@ class Dwell:
                 put = self.hand.put(at)
                 if drag:
                     time.sleep(.15)                     # what it is held over has to notice that it is back
-                if not put or self.hand.look(at) != thing or self.risky(at, kind) != what:
+                if not put or self.hand.look(at) != thing or self.risky(at, kind) != what or math.dist(self.hand.where() or (-9999, -9999), at) > SLACK * self.rest.k:
                     self.lost = bool(drag)
                     return self.host.push(t="note", text="The window changed while I asked, so nothing was " + ("dropped" if drag else "pressed"))
                 if drag:
-                    self.drag = None if self.hand.drop() else drag
+                    self.drag = None if self.hand.drop(at) else drag
                     return
-                done = self.hand.press(kind)
+                done = self.hand.press(kind, at)
                 self.drag, self.lost = (at, thing[0], time.perf_counter()) if done and kind == "drag" else None, False
                 self.kind = "left" if done else self.kind
         except Exception as e:
@@ -565,7 +574,7 @@ class Dwell:
             self.lost = False
             return
         at, (began, hwnd, _) = self.hand.where(), self.drag
-        if at and self.hand.back(hwnd, math.dist(at, began) <= LEAVE * self.rest.k, self.rest.k):
+        if at and self.hand.back(hwnd, math.dist(at, began) <= LEAVE * self.rest.k, self.rest.k, began):
             self.drag, self.lost = None, False
 
     def settle(self):

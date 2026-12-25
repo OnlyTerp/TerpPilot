@@ -988,12 +988,14 @@ More: jump in the video, read on or from a part.'''
     @staticmethod
     def spoken(book, at, end):
         """A password or a key is not said out loud, and in a call the voice would take it off this PC. What he pointed at is not read at all then. In a long text that goes on, only that is left out."""
-        if end is not None and privacy.secret(" ".join(book.rows[at:end])):
+        inside, key = False, set()              # a key of many lines, and only its first line looks like one
+        for n, row in enumerate(book.rows):
+            if inside or re.search(r"-----BEGIN [\w ]*PRIVATE KEY", row):
+                key.add(n)
+                inside = not re.search(r"-----END\b", row)
+        if at in key or end is not None and (key & set(range(at, end)) or privacy.secret(" ".join(book.rows[at:end]))):
             raise Trouble(HIDDEN)
-        every = "\n".join(book.rows)
-        if privacy.scrub(every).count("\n") < every.count("\n"):          # a key of many lines, and only its first line looks like one
-            raise Trouble(HIDDEN)
-        book.rows = [privacy.scrub(x) for x in book.rows]
+        book.rows = [privacy.GONE * (n - 1 not in key) if n in key else privacy.scrub(x) for n, x in enumerate(book.rows)]
         return book, at, end
 
     def part(self, source, way, window, going):

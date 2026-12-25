@@ -1162,7 +1162,7 @@ def a_resting_mouse_asks_before_a_risky_button():
     import dwell as D
     def run(says, yes, after=None, kind="left", lies=(), around=("", False), drag=None):
         cards, pressed, now = [], [], [says]; thing = 1, 11, "it"
-        hand = Fake(says=lambda at: list(now[0]), where=lambda: (5, 5), window=lambda at: thing[:2], look=lambda at: thing, put=lambda at: True, press=lambda kind: pressed.append(kind) or True, lies=lambda at: list(lies), around=lambda at, own: around, drop=lambda: pressed.append("drop") or True)
+        hand = Fake(says=lambda at: list(now[0]), where=lambda: (5, 5), window=lambda at: thing[:2], look=lambda at: thing, put=lambda at: True, press=lambda kind, at=None: pressed.append(kind) or True, lies=lambda at: list(lies), around=lambda at, own: around, drop=lambda at=None: pressed.append("drop") or True)
         def approve(what, item=""): cards.append((what, list(pressed))); now[0] = after or says; return yes
         d = D.Dwell(Fake(s=Fake(own=()), approve=approve, push=lambda **k: None, log=lambda *a, **k: None, live=True), hand); d.on = me = object(); d.rest.thing, d.kind, d.drag = thing, kind, drag; real, D.gaming.closed = D.gaming.closed, lambda *a: None
         try: d.click(me, (5, 5), 1.0); waits(lambda: not d.asking, 5)

@@ -152,7 +152,7 @@ def classic():
 
     w = Desk().read(); s.m.now = None; s.say("open the file menu", w); q = lambda t: s.m.quick(t, w)
     check("the third one is of the menu", (q("the third one") or {}).get("act") == "choose", q("the third one")); s.L.open = True; check("a question was asked since: the second one is his answer", not q("the second one"), q("the second one")); s.L.open = False
-    s.m.noted("open the file menu", dict(steps=[dict(do="menuing")])); s.m.noted("what did you say", dict(steps=[dict(do="narrate")])); check("hearing it again changes nothing", q("the third one")); s.m.noted("send the report to Kim", dict(steps=[], status="ask")); check("another request: the menu is forgotten", not s.m.now and not q("the second one"), q("the second one"))
+    s.m.noted("open the file menu", dict(steps=[dict(do="menuing")])); s.m.noted("what did you say", dict(steps=[dict(do="narrate")])); check("hearing it again changes nothing", q("the third one")); s.m.noted("send the report to Kim", dict(steps=[], status="ask")); check("another request: the menu is forgotten", not q("the second one") and not q("next one"), q("the second one")); check("  but it can still be closed", (q("close the menu") or {}).get("act") == "close", q("close the menu"))
 
 
 def right():

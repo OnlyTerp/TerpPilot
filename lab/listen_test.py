@@ -175,6 +175,15 @@ if len(sys.argv) < 2 or sys.argv[1] == "plain":         # no sound, no model, no
         for how, k in (("read what I selected", {"from": "marked"}), ("read this paragraph", dict(to="this paragraph"))):
             check(f"{how}: {name} is not said", lambda: (lambda got: not got[0] and "password or a key" in got[1])(picked(secret_, **k)))
     check("reading on from here leaves only the key out", lambda: (lambda got: key not in got[0] and "Second line." in got[0])(picked(f"First line.\nThe key is {key}\nSecond line.", **{"from": "here"})))
+    pem = "-----BEGIN " + "PRIVATE KEY-----\nMIIEvQabc\nQJKoZIhv\n-----END PRIVATE KEY-----"
+    def around_key(before, after, **k):
+        H.voice.said.clear(); L.cursor = lambda window: (before, after, (True, True))
+        try: L.serve(dict(do="listen", act="read", **k), page_); until(lambda: not L.reading, 9)
+        except pc.Trouble as e: return str(e)
+        finally: L.stop()
+        return text()
+    check("a key elsewhere does not keep a clean paragraph from being read", lambda: around_key(pem + "\n", "We meet at nine.", to="this paragraph") == "We meet at nine.")
+    check("reading on leaves a key of many lines out", lambda: (lambda got: "First line." in got and "Last line." in got and "MII" not in got and "QJK" not in got)(around_key("", f"First line.\n{pem}\nLast line.", **{"from": "here"})))
     check("anything else that is selected is read", lambda: picked("We meet at nine.", **{"from": "marked"}) == ("We meet at nine.", ""))
     H.live = False; check("no call, no voice", lambda: refuses(L.serve, dict(act="read"), page_)); L.book = None
 

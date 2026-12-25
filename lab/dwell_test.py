@@ -68,14 +68,14 @@ class Hand:
     def look(self, at): return self.there
     def held(self, ours=False): return self.his or self.down and not ours
     def holds(self): return self.down
-    def press(self, kind): self.done.append(kind); self.down = self.works and kind == "drag"; return self.works
+    def press(self, kind, at=None): self.done.append(kind); self.down = self.works and kind == "drag"; return self.works
     words, under, asks = (), (), ("", False)
     def says(self, at): return list(self.words)
     def lies(self, at): return self.under if self.under is None else list(self.under)
     def around(self, at, own): return self.asks
     def put(self, at): self.at = at; return True
-    def drop(self): self.done.append("drop"); self.down = False; return True
-    def back(self, hwnd, near, k=1.0): self.done.append(("back", hwnd, near)); self.down = self.down and not self.works; return self.works
+    def drop(self, at=None): self.done.append("drop"); self.at = at or self.at; self.down = False; return True
+    def back(self, hwnd, near, k=1.0, began=None): self.home = began; self.done.append(("back", hwnd, near)); self.down = self.down and not self.works; return self.works
 
 
 def rig():
@@ -178,11 +178,14 @@ def part():
         d.go(.2); return d, asked
     for name in ("Recycle Bin", "Drop to send", "Drop your files here to send them to Kim"):
         d, asked = dropped([("ListItem", name)]); check(f"a drop on {name!r} asks first, and a yes drops it", asked == [(f'Drop that on "{name}"', False)] and d.hand.done == ["drag", "drop"] and not d.drag, (asked, d.hand.done))
-        d, asked = dropped([("ListItem", name)], yes=False); check("  a no puts it back", len(asked) == 1 and d.hand.done[-1][0] == "back" and "drop" not in d.hand.done and not d.drag, (asked, d.hand.done))
+        d, asked = dropped([("ListItem", name)], yes=False); check("  a no puts it back", len(asked) == 1 and d.hand.done[-1][0] == "back" and d.hand.home == (300, 300) and "drop" not in d.hand.done and not d.drag, (asked, d.hand.done))
     d, asked = dropped([("ListItem", "Photos")]); check("a drop on a folder does not ask", not asked and d.hand.done == ["drag", "drop"], (asked, d.hand.done))
     d, asked = dropped(None, yes=False); check("where it cannot be read it asks", len(asked) == 1 and "drop" not in d.hand.done, (asked, d.hand.done))
     d, asked = dropped([("ListItem", "Recycle Bin")], meanwhile=lambda d: setattr(d.hand, "under", [("ListItem", "Send")])); check("something else lies there after the yes: back", "drop" not in d.hand.done and not d.drag, d.hand.done)
     d, asked = dropped([("ListItem", "Recycle Bin")], meanwhile=lambda d: (setattr(d.hand, "down", False), d.go(1))); check("he let go himself while it asked: nothing more", "drop" not in d.hand.done and not d.drag, d.hand.done)
+    Hand.put = lambda self, at: setattr(self, "at", (900, 900)) or True
+    d, asked = dropped([("ListItem", "Recycle Bin")]); check("a tracker takes the pointer away again after the yes: back", len(asked) == 1 and "drop" not in d.hand.done and not d.drag, d.hand.done); Hand.put = lambda self, at: setattr(self, "at", at) or True
+    Hand.asks = "Delete it?\nThe password is Tulip 4 garden.", True; d, asked = risky(["Yes"], yes=False); check("a password in the dialog is not in the question", len(asked) == 1 and "Tulip" not in asked[0] and "Delete it?" in asked[0], asked); Hand.asks = "", False
     d, asked = dropped([("ListItem", "Recycle Bin")], meanwhile=lambda d: d.stop()); check("a stop while it asks: back", "drop" not in d.hand.done and not d.drag, d.hand.done)
     d = dragging(); d.host.s.active = "open the mail"; d.go(2); check("a request runs in the middle of a drag: let go, not dropped", d.hand.done[-1][0] == "back" and not d.drag and "drop" not in d.hand.done, d.hand.done)
     d = rig(); check("the time alone does not switch it on", "off now" in d.said("rest for two seconds") and not d.on and d.rest.hold == 2)
@@ -237,6 +240,17 @@ def around():
     check("  so stop is taken for one", app.Session.running(s, "stop") and not app.Session.running(s, "stop the music"))
 
 
+def buttons():
+    """What the real hand would send. Nothing is sent."""
+    hand, sent = dwell.Hand(), []; hand.send = lambda events: sent.append([("key", e.of.key.key, e.of.key.flags) if e.kind else ("mouse", e.of.mouse.flags, e.of.mouse.x, e.of.mouse.y) for e in events]) or True
+    x, y, wide, high = (dwell.u.GetSystemMetrics(n) for n in (76, 77, 78, 79)); lands = lambda e: (x + e[2] * wide // 65536, y + e[3] * high // 65536)
+    check("a place on the screen is met to the point", all(lands(("mouse", 0, e.of.mouse.x, e.of.mouse.y)) == p for p in ((x, y), (x + 7, y + 13), (x + wide - 1, y + high - 1), (x + wide // 3, y + high // 2)) for e in [hand.to(p)]))
+    hand.drop((300, 200)); check("a drop goes to the place and lets go there, in one go", len(sent) == 1 and lands(sent[0][0]) == (300, 200) and len(sent[0]) == 2, sent); sent.clear()
+    for carried in (False, True):
+        hand.carries = lambda hwnd: carried; hand.back(1, False, 1.0, (300, 200)); events = sent.pop()
+        check(f"put back, {'Windows carries it' if carried else 'the page does it itself'}: {'Escape, then it lets go' if carried else 'back to where it began, Escape, and only then it lets go'}", (lands(events[0]) == (300, 260) if not carried else events[0][:2] == ("key", 27)) and [e[1] for e in events if e[0] == "key"] == [27, 27] and events[-1][0] == "mouse" and events[-1][1] in (4, 16), events)
+
+
 if __name__ == "__main__":
-    sums(); words_(); part(); windows(); around()
+    sums(); words_(); part(); windows(); around(); buttons()
     print("all good" if not bad else f"{len(bad)} failed: {bad}"); sys.exit(bool(bad))
