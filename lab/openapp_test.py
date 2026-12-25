@@ -26,6 +26,7 @@ class PC:
         self.lists, self.open, self.then, self.now, self.begun, self.started, self.asked = [BASE + list(apps)] + ([BASE + list(later)] if later else []), list(open_), list(then), 0.0, None, [], 0
         self.gone = gone
         D = self.D = desktop.Desktop.__new__(desktop.Desktop)
+        D.gone = 77         # a window he went to, as in the running program
         D.apps, D.front, D.only, D.windows, D.front_of, D.hands = None, None, None, self.windows, self.front, NS(call=self.call)
 
     def call(self, tool):

@@ -149,6 +149,7 @@ class Clock:
 when.time = pc.time = Clock()
 file = Path(sys.argv[3]); file.parent.mkdir(parents=True, exist_ok=True); file.unlink(missing_ok=True); t = pc.Timers(file, lambda *a: None, waits=True)
 t.set(dict(at="07:00", on="2027-03-02", alarm=True)); t.set(dict(at="09:00", days="daily")); t.add(3600, "pasta"); was = t.list[2]["at"]
+Path(sys.argv[4]).write_bytes(file.read_bytes())
 t = pc.Timers(file, lambda *a: None, waits=True)            # from the file, as after a start
 real = dt.datetime.fromtimestamp
 class There(dt.datetime):
@@ -161,11 +162,14 @@ class There(dt.datetime):
 when.dt = type("dt", (), dict(datetime=There, date=dt.date, time=dt.time, timedelta=dt.timedelta))
 local = time.localtime; Clock.localtime = lambda self, at: local(at - 10800)
 t.moved(); print([There.fromtimestamp(x["at"]).strftime("%d %H:%M") for x in t.list[:2]], t.list[2]["at"] == was)
+Clock.at = dt.datetime(2027, 3, 2, 8).timestamp()          # there it is five in the morning, and by the old clock seven is over
+rang = []; t = pc.Timers(Path(sys.argv[4]), lambda *a: rang.append(a), waits=True); t.thread.start(); time.sleep(.5); print([There.fromtimestamp(x["at"]).strftime("%d %H:%M") for x in t.list], len(rang)); t.close()
 """
 
 
 def moved_():
-    r = subprocess.run([sys.executable, "-c", MOVED, ROOT, LAB_DIR, str(HOME / "moved.json")], capture_output=True, text=True, encoding="utf-8"); out = r.stdout.strip()
+    r = subprocess.run([sys.executable, "-c", MOVED, ROOT, LAB_DIR, str(HOME / "moved.json"), str(HOME / "moved too.json")], capture_output=True, text=True, encoding="utf-8"); out, _, later = r.stdout.strip().partition("\n")
+    ok("he travelled west while the PC was off, and the alarm for seven is over by the old clock only: it does not ring at five", later.strip() == "['02 07:00', '02 09:00'] 1", later or r.stderr[-300:])
     ok("another time zone: the alarm for seven tomorrow rings at seven there, and the pasta stays", out == "['02 07:00', '02 09:00'] True" or out == "['02 07:00', '01 09:00'] True", out or r.stderr[-300:])
 
 
@@ -280,6 +284,9 @@ def habits_():
         both(); was, h.timers = h.timers, t
         try:
             r = say("how long is left on the 10 minute timer"); ok("how long is left on the 10 minute timer", r and "in 10 minutes" in r and "in 5 minutes" not in r, r); say("cancel the ten minute timer"); ok("cancel the ten minute timer, said", len(t.list) == 1 and t.list[0]["at"] < time.time() + 301, t.list)
+            t.put([]); t.add(600, None, kind="alarm"); say("cancel the ten minute timer"); ok("wake me in ten minutes is no ten minute timer: it stays", len(t.list) == 1, t.list)
+            t.add(600, None); say("cancel the ten minute timer"); ok("  and with a timer of ten minutes beside it, only that one goes", [x.get("kind") for x in t.list] == ["alarm"], t.list)
+            t.add(300, None); ok("  the planner does not take it either", drop("10 minute timer") is None and len(t.list) == 2, t.list)
         finally: h.timers = was; t.put([])
         t.add(600, "eggs"); ok("one egg is enough for the eggs", drop("egg") == "eggs" and not asked, asked); t.put([])
         t.set(dict(at="07:00", alarm=True)); asked.clear(); ok("an alarm at another time than he said", drop("6 am") is None and len(asked) == 1 and drop("7 am") == "Alarm" and len(asked) == 1, asked)

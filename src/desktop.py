@@ -446,14 +446,14 @@ class Desktop:
                 raise Stop("cannot list the apps: " + r["text"][:200])
             found = {}
             for a in r["data"].get("apps", []):         # what runs comes first, then the newest. Of two with one name an old entry can point to a program that is gone
-                if a.get("name") and a.get("launch_path") and (k := plain(a["name"])) and (k not in found or self.gone(found[k]) and not self.gone(a)):
+                if a.get("name") and a.get("launch_path") and (k := plain(a["name"])) and (k not in found or self.removed(found[k]) and not self.removed(a)):
                     found[k] = a
             self.apps = found
             return found                        # another thread may want them anew by now
         return known
 
     @staticmethod
-    def gone(app):
+    def removed(app):
         path = str(app.get("bundle_id") or "")
         return os.path.isabs(path) and not os.path.isfile(path)
 

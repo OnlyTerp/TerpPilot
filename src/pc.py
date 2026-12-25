@@ -491,7 +491,8 @@ class Timers:
         self.unread = False                     # another program held the file at the start: nothing goes over it then, and Windows rings for what is in it
         try:
             rows = [when.sound(t) for t in json.loads((bytes_of(self.path, 30) or b"[]").decode("utf-8"))]
-            self.list, self.ringing = [t for t in rows if "rang" not in t], [t for t in rows if "rang" in t] if waits else []
+            now = time.time()                   # he can have travelled while this program was closed: that is known before anything rings
+            self.list, self.ringing = [dict(t, at=when.here(t, now)) for t in rows if "rang" not in t], [t for t in rows if "rang" in t] if waits else []
         except Trouble:
             self.unread = True
         except (OSError, ValueError, TypeError, KeyError, LookupError, AttributeError, OverflowError, StopIteration):
@@ -549,8 +550,8 @@ class Timers:
     def moved(self):
         """The PC is in another time zone: an alarm for seven rings at seven there, every day or once. "In an hour" stays in an hour."""
         with self.lock:
-            off = [t for t in self.list if t.get("days") and t["at"] > time.time() and time.strftime("%H:%M", time.localtime(t["at"])) != t["clock"]]
-            new = [dict(t, at=when.following(t, time.time())) if t in off else dict(t, at=when.there(t)) if t["at"] > time.time() else t for t in self.list]
+            now = time.time()
+            new = [dict(t, at=when.here(t, now)) for t in self.list]
             if [t["at"] for t in new] != [t["at"] for t in self.list]:
                 self.put(new)
 
@@ -591,7 +592,7 @@ class Timers:
             hit = [t for t in self.list if text == t["what"].casefold() and text not in ANY_TIMER] or [t for t in self.list if re.search(rf"(?<!\w){re.escape(text)}", t["what"].casefold())] or [t for t in self.list if when.called(t, " ".join(words.clean(text)))]
             named = set() if hit else set(words.clean(text)) - ANY_TIMER
             hit = hit or [t for t in self.list if text in t["what"].casefold()] or (self.list if len(self.list) == 1 and ("alarm" not in str(what).casefold() or self.list[0].get("kind") == "alarm") else [])
-            if len(hit) != 1 and len(long := self.set_for(text)) == 1:
+            if len(hit) != 1 and len(long := [t for t in self.set_for(text) if t.get("kind") != "alarm" or "timer" not in text]) == 1:
                 hit, named = long, set()
             if len(hit) != 1:
                 raise Trouble("I could not tell which timer you mean" if self.list else "no timer is running")

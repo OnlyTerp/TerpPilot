@@ -602,7 +602,7 @@ After these, end with done and no expect.'''
             if m.re is DROP:                    # "cancel the timer", and only the alarm is set: that one stays
                 timer = bool(re.search(r"\btimer\b", said))
                 mine = [t for t in mine if t.get("kind") != "alarm" and not (timer and not name and t.get("kind"))]
-            if name and not mine and len(long := self.timers.set_for(name)) == 1:         # "the 10 minute timer"
+            if name and not mine and len(long := [t for t in self.timers.set_for(name) if t.get("kind") != "alarm"]) == 1:         # "the 10 minute timer"
                 return dict(do="habit", act="timers", ids=[self.timers.name(long[0])], **({} if m.re is LEFT else {"cancel": True}), aloud=True)
             if m.re is LEFT:
                 return dict(do="habit", act="timers", what=name) if mine else None

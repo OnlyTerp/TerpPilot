@@ -327,7 +327,17 @@ def at(date, clock, fold=0):
 
 def there(t):
     """When a line that rings once is due by the clock of the time zone the PC is in now. One that was set as "in an hour" has no such clock."""
-    return at(dt.date.fromisoformat(t["on"]), t["clock"]) + t["at"] % 1 if t.get("on") else t["at"]
+    if not t.get("on"):
+        return t["at"]
+    first, second = (at(dt.date.fromisoformat(t["on"]), t["clock"], n) + t["at"] % 1 for n in (0, 1))
+    return t["at"] if abs(t["at"] - second) < 1 else first           # the night the clocks go back has this time twice, and it can be set for the second one
+
+
+def here(t, now):
+    """When a line is due by the clock of the time zone the PC is in now, also if its old moment has passed: an alarm for seven in New York is not over at five in Los Angeles."""
+    if t.get("days") and abs(following(t, t["at"] - 1) - t["at"]) >= 1:
+        return following(t, now)
+    return there(t)
 
 
 def following(t, after):
