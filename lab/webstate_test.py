@@ -185,10 +185,10 @@ def in_chrome():
     h = Hands("webstate"); h.call("set_agent_cursor_enabled", enabled=False); s = lab.Site(h); kind = lambda g: (webstate.of(g.read()) or Fake(kind=None)).kind
     try:
         g = s.show("arrived.html"); check("a practice page is a page like any other", kind(g) is None)
-        for where, want in ((at + "/404", "gone"), (at + "/502/always", "server"), ("http://127.0.0.1:1/", "failed"), ("http://nowhere.invalid/", "name")):
+        for where, want in ((at + "/404", "gone"), (at + "/502/always", "server"), ("http://127.0.0.1:1/", "failed"), ("http://nowhere.test/", "name")):
             try: g.visit(where)
             except pilot.Stop as e: print("   ", e)
-            end = time.time() + 12              # a name that does not exist can take a machine some seconds to give up on
+            end = time.time() + 12              # a name that does not exist (.invalid is a search to Chrome) can take a machine some seconds to give up on
             while (got := kind(g)) != want and time.time() < end: time.sleep(.3)
             check(f"{where}: {want}", got == want, f"{got} {g.title!r} {g.url!r} {[(r['role'], r['label'][:60]) for r in g.body[:12]]}")
         d = desktop.Desktop.__new__(desktop.Desktop); s.show("arrived.html"); g = lab.page.Page(h, s.pid, s.hwnd); g.app = lab.APP; g.read(); g.visit(at + "/200"); g = d.go(at + "/502/once", True, g); check("a 502 is loaded once more by itself", tries["/502/once"] == 2 and kind(g) is None, tries)
