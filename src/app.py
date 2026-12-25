@@ -279,7 +279,11 @@ class Session:
         self.goes_on, self.opened, self.tick, self.full_at, self.odd = False, 0.0, None, 0.0, {}     # goes_on: the call dropped, but what he asked for goes on
         self.ringing = False                # a call that dropped is about to come back by itself
         self.hands = Hands("terppilot-live")
-        self.hands.call("set_agent_cursor_enabled", enabled=False)
+        handless = ""
+        try:
+            self.hands.call("set_agent_cursor_enabled", enabled=False)
+        except RuntimeError as e:           # setup lets him leave the driver out: then he can still talk
+            handless = str(e)
         self.shell_pid, self.real = window_pid, self.data == DATA and not os.environ.get("TERPPILOT_DATA")       # real: not a test with a folder of its own
         self.speakers = Speakers()
         self.speakers.start(window_pid or os.getpid(), lambda: self.state == "live" or self.dictation.on or self.wake and self.wake.listens(), lambda why: self.log("note", text=why))
@@ -292,6 +296,7 @@ class Session:
         self.timers.thread.start()          # not before it is there: something may ring at once
         self.pictures, self.terppilot = 0, None
         self.host = Host(self).load()
+        handless and self.host.note(f"{handless}. Everything that needs no window works.")
         self.names = self.ears.names = Around(self.desktop, self.own_words, lambda: self.pending or self.mode == "hold")      # a yes or a no is heard without any help
         self.ears.here = lambda: self.mode in ("hold", "dictate")
         threading.Thread(target=self.rehearse, daemon=True).start()

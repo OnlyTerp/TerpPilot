@@ -30,7 +30,7 @@ def stand(kind, book):
 
 
 if sys.argv[1:2] == ["stand"]: stand(*sys.argv[2:4]); sys.exit()
-import tempfile, time
+import tempfile, threading, time, types
 import hands
 good = []
 
@@ -69,4 +69,18 @@ def later():
         return [json.loads(x) for x in book.read_text("utf-8").splitlines()], gone, r
     finally: h.close()
 did, gone, r = later(); check("renewed while TerpPilot runs: its cursor stays hidden and the right click works", did == [["set_agent_cursor_enabled", dict(enabled=False)], ["set_agent_cursor", dict(enabled=False)], want[1]] and not gone["ok"] and r["ok"], (did, gone, r))
+def missing():
+    """He said no to it at setup, or security software took it away. Then it comes."""
+    was, hands.subprocess = hands.subprocess, subprocess; h = None; t = time.perf_counter(); why = []
+    try:
+        h = hands.Hands("driver-test", Path(tempfile.gettempdir()) / "not here" / "cua-driver.exe")
+        for _ in range(5):
+            try: h.call("click", **at)
+            except RuntimeError as e: why.append(str(e))
+        import desktop; none = desktop.Desktop.windows(types.SimpleNamespace(listed=((), [], 0), hands=h, allowed=lambda pid: True, front=None, counting=threading.Lock(), numbers={})); took = time.perf_counter() - t
+        hands.subprocess = was; now[0] = "old"; return why, none, took, h.call("click", **at)["ok"]
+    except Exception as e: return repr(e), None, 0, None
+    finally: hands.subprocess = was; h and h.close()
+why, none, took, after = missing(); check("without a driver TerpPilot still starts, and a press says what is missing", len(why) == 5 and all("install.cmd -Keep" in x for x in why), why)
+check("there are no windows to work in then, nobody waits for it, and once it is installed it is used", none == [] and took < 3 and after is True, (none, took, after))
 print("all good" if all(good) else f"{good.count(False)} WRONG"); sys.exit(not all(good))

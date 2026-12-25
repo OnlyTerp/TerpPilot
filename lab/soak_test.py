@@ -120,6 +120,13 @@ def driver():
     hands.STUCK, was = 1, hands.STUCK; time.sleep(1.1); how(driver="hangs"); threading.Timer(.5, how).start(); t = time.time(); r = s.hands.call("list_windows"); hands.STUCK = was; check("it hangs: a new one takes over", r["ok"] and time.time() - t < 8, f"{time.time() - t:.1f} s"); return s
 
 
+def handless():
+    """Setup lets him leave Cua Driver out: "TerpPilot can talk, but not press"."""
+    was, hands.subprocess = hands.subprocess, Fake(PIPE=-1, DEVNULL=-3, Popen=lambda *a, **k: real([str(OUT / "no-such-driver.exe")])); s = None
+    try: s = session(); r = ask(s); check("without Cua Driver it starts, and a question gets its answer", r[1] == "Fine.", r); check("he is told once what is missing", len(x := [t for t in texts("note") if "Cua Driver is missing" in t]) == 1 and x[0] in s.host.unsaid, texts("note")); return s
+    finally: hands.subprocess = was
+
+
 def disk():
     s = session(); no = lambda: (_ for _ in ()).throw(OSError(28, "No space left on device")); op, wt = builtins.open, Path.write_text
     builtins.open = lambda f, mode="r", *a, **k: no() if any(c in mode for c in "wa") and "data" in str(f) else op(f, mode, *a, **k); Path.write_text = lambda self, *a, **k: no() if "data" in str(self) else wt(self, *a, **k)
@@ -281,7 +288,7 @@ def forgets():
     m = threading.active_count(); team.unwatch(job); check("an agent that is done leaves no thread waiting for the end of its hour", m <= n + 2 and until(lambda: threading.active_count() <= n, 5), (n, m, threading.active_count()))
 
 
-ALL = dict(forgets=forgets, net=net_, brain=brain, limit=limit, driver=driver, disk=disk, files=files, sleep=sleep_, call=call, lock=lock, ears=ears_, start=start, over=over, leak=leak)
+ALL = dict(forgets=forgets, net=net_, brain=brain, limit=limit, driver=driver, handless=handless, disk=disk, files=files, sleep=sleep_, call=call, lock=lock, ears=ears_, start=start, over=over, leak=leak)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True); how(); s = None
