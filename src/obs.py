@@ -433,11 +433,13 @@ class Obs:
         def put(states):
             for n, s in zip(change, states):
                 self.wire().ask("SetInputMute", inputName=n, inputMuted=s)
+                if his:                         # one that he opened in OBS and has muted here again must not push the others off this list
+                    self.mine = tuple(x for x in self.mine if x != n) + (n,) * s
         put([on] * len(change))
         if not self.until(lambda: set(read()) == {on}, 2):
             raise Trouble(f"OBS did not {'mute' if on else 'unmute'} {what}")
-        if his:
-            self.mine = tuple(change) if on else ()
+        if his and not on:
+            self.mine = ()
         undo.setting(self.host, "other", f"{what} in OBS", (not on,) * len(change), read, put)
 
     def do_unmute(self, step):

@@ -190,6 +190,8 @@ def way():
     mics = lambda: (o.inputs["Mic/Aux"][1], o.inputs["Zweites Mikrofon"][1]); o.inputs["Zweites Mikrofon"][1] = False
     r = said("mute my mic in obs"); check("mute: every microphone, also one added as a source", mics() == (True, True) and r[1] == "Muted your microphone in OBS.", (r, mics())); said("unmute my mic in obs"); check("unmute: those it muted", mics() == (False, False), mics())
     o.inputs["Zweites Mikrofon"][1] = True; said("mute my mic in obs"); said("unmute my mic in obs"); check("one that he had muted himself stays muted", mics() == (False, True), mics())
+    o.inputs["Zweites Mikrofon"][1] = False; said("mute my mic in obs"); o.inputs["Mic/Aux"][1] = False; said("mute my mic in obs"); said("unmute my mic in obs"); check("he opened one in OBS and had it muted again: unmute opens both, not only that one", mics() == (False, False), mics())
+    said("mute my mic in obs"); said("undo that"); o.inputs["Zweites Mikrofon"][1] = True; said("mute my mic in obs"); said("unmute my mic in obs"); check("muted here, undone, then muted by himself: that one stays muted", mics() == (False, True), mics())
     r = said("am i live"); check("am I live: no", r[1] == "You are not live. The scene is Gaming.", r); r = said("am i recording"); check("am I recording: no", "not recording" in r[1], r); check("nothing of all this asked him", not cards())
 
     # the stream: every way asks
