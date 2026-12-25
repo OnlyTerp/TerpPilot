@@ -13,6 +13,7 @@ NICE = dict(winword="Word", excel="Excel", powerpnt="PowerPoint", code="VS Code"
 WAIT, SETTLE, LOOK = 6, .7, 2                   # seconds: for it to close, before believing that it stays free, and for finding a file
 PORT = r"port (?P<port>\d{1,5})"
 FILE = r"(?:the file |my file |my |the )?(?P<file>(?:[a-z]:[\\/])?[^\"<>|?*:]{1,150}?(?:\.| dot )(?!com\b|org\b|net\b|io\b)[a-z][a-z0-9]{1,4})"
+SITE = re.compile(r"(?i)[\w.-]+\.(?:de|uk|ai|dev|app|co|eu|fr|nl|tv|me|gg)|(?:node|next|vue|react|express|three)\.js")          # "who is using claude.ai", "what's using node.js"
 HOLDS = r"(?:holding|using|locking|blocking)(?: on to| up)?"
 POLITE = re.compile(r"(?i)^(?:(?:hey|ok|okay|please|so|terp ?pilot|can you|could you|tell me|check)[,\s]+)*|[\s,]*(?:please|thanks|thank you|right now|now)?[\s.!?]*$")
 SAYS = [(re.compile(f"(?i){p}"), step) for p, step in (
@@ -80,9 +81,9 @@ class Addon:
         for rule, step in SAYS:
             if m := rule.fullmatch(said):
                 got = m.groupdict()
-                if re.search(r"(?i) (?:on|in|from|about) ", got.get("file") or ""):
+                if re.search(r"(?i) (?:on|in|from|about|and|with) ", got.get("file") or "") or SITE.fullmatch(got.get("file") or ""):
                     return None                 # "my comment about node.js" is no file, and the planner can tell
-                return dict(step, do="ports", **({"port": int(got["port"])} if got.get("port") else {"file": got["file"]}))
+                return dict(step, do="ports", **({"port": int(got["port"]), **({} if step.get("force") else {"more": True})} if got.get("port") else {"file": got["file"]}))
         return None
 
     def told(self, step):

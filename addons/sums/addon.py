@@ -81,9 +81,9 @@ def exact(n):
 
 
 # ---- how an answer is said ----------------------------------------------------
-def nice(n, places=4):
+def nice(n, places=4, small=True):
     """The number to be said, and whether it was rounded. Small ones keep three figures that count."""
-    if abs(n) < 1 and n and round(n, places) != n:
+    if small and abs(n) < 1 and n and round(n, places) != n:
         while places < 12 and abs(n) * 10 ** places < 100:
             places += 1
     r = F((abs(n) * 10 ** places * 2 + 1) // 2, 10 ** places) * (-1 if n < 0 else 1)          # a half goes up, as with money. Python's own round goes to the even one
@@ -93,7 +93,7 @@ def nice(n, places=4):
 
 def paid(n, cash=""):
     """An amount: 12.80 dollars and not 12.8."""
-    text, rough = nice(n, 2 if cash else 4)
+    text, rough = nice(n, 2 if cash else 4, not cash or abs(n) < F(1, 200))          # 24 cents and not 24.5
     return (re.sub(r"\.(\d)$", r".\g<1>0", text) + " " + cash if cash else text), rough
 
 
@@ -166,6 +166,7 @@ POWER = re.compile(rf"{N} (?:(squared|cubed)|to the power of {N})")
 ROOT = re.compile(rf"(?:the )?square root of {N}")
 TURN = re.compile(rf"(?:{N}|an?) (?:degrees? (?=[cf]))?({UNIT}) (?:in|to|into) (?:degrees? )?({UNIT})")
 MANY = re.compile(rf"how many ({UNIT}) (?:is|are|are there in|are in|is in|in) (?:{N}|an?) (?:degrees? (?=[cf]))?({UNIT})")
+GOES_ON = {"feet", "stone", "pounds", "weeks", "days", "hours", "minutes"}          # "how many centimeters in 5 foot" may still get its "10"
 TALL = re.compile(rf"{N} (?:foot|feet|ft) {N}(?: inch| inches)? (?:in|to|into) ({UNIT})")
 PLACE = "(" + "|".join(sorted(clock.PLACES, key=len, reverse=True)) + ")"
 HOUR = r"(noon|\d\d?(?:[: ]\d\d)? ?[ap]m|\d\d?:\d\d)"
@@ -237,7 +238,7 @@ def read(text):
         a, b = (num(m[x] or m[y] or m[z]) for x, y, z in ("ace", "bdf"))
         return (answer(nice(a)[0], 100 * a / b, f"percent of {nice(b)[0]}", 2) if b > 0 and a >= 0 else None), True
     if m := MANY.fullmatch(t):
-        return turned(num(m[2] or "1"), m[3], m[1]), False
+        return turned(num(m[2] or "1"), m[3], m[1]) if "£" not in text else None, UNITS[m[3]][3] in GOES_ON
     core = ASKS.sub("", t, 1)
     asked = core != t
     for rule, home in (THERE, False), (HERE, True):
@@ -246,7 +247,7 @@ def read(text):
             at = oclock(hour)
             return (lambda: clock.turned(place, *at, home)) if at else None, False
     if (m := re.fullmatch(rf"{HOUR} {PLACE} time", core)) and asked and (at := oclock(m[1])):
-        return (lambda: clock.turned(m[2], *at, False)), False
+        return (lambda: clock.turned(m[2], *at, False)), True          # "in Tokyo" may still come
     if m := CHAIN.fullmatch(core):
         return chain(core, asked), True
     if m := OF.fullmatch(core):
@@ -266,7 +267,7 @@ def read(text):
         return answer(f"{name[0].upper() + name[1:]} of {paid(num(m[2]), money(m[3]))[0]}", num(m[2]) * PARTS[m[1]], money(m[3])), True
     if m := POWER.fullmatch(core):
         n, p = num(m[1]), dict(squared=F(2), cubed=F(3)).get(m[2]) or num(m[3])
-        if p.denominator != 1 or not 0 <= p <= 50 or abs(n) ** int(p) >= MOST or not n and not p:
+        if p.denominator != 1 or not 0 <= p <= 50 or abs(n) ** int(p) >= MOST or not n and not p or n < 0 and p % 2 == 0:          # minus 3 squared: 9 to one, minus 9 to another
             return None
         return answer(f"{nice(n)[0]} {m[2] or f'to the power of {p}'}", n ** int(p)), True
     if m := ROOT.fullmatch(core):
@@ -279,7 +280,7 @@ def read(text):
     if (m := TALL.fullmatch(core)) and num(m[2]) < 12 and num(m[1]) >= 0 and num(m[2]) >= 0 and "." not in m[1]:
         out = turned(num(m[1]) * 12 + num(m[2]), "inch", m[3])
         return out and f"{m[1]} foot {m[2]}" + out[out.index(" is "):], False
-    if m := TURN.fullmatch(core):
+    if (m := TURN.fullmatch(core)) and "£" not in text:            # that is money and no weight
         return turned(num(m[1] or "1"), m[2], m[3]), False
     return None
 

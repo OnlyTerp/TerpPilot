@@ -193,10 +193,12 @@ for said, want in {
         "why can't I rename budget dot xlsx": dict(act="look", file="budget dot xlsx"), r"why can't I delete C:\work\a b.docx": dict(act="look", file=r"C:\work\a b.docx"),
         "What has report.docx open?": dict(act="look", file="report.docx"), "Free port 3000.": dict(act="close", port=3000), "kill whatever is on port 3000": dict(act="close", port=3000),
         "close whatever is holding report.docx": dict(act="close", file="report.docx"), "force port 3000 free": dict(act="close", port=3000, force=True), "force report.docx free": dict(act="close", file="report.docx", force=True)}.items():
-    assert a.quick(said, None) == dict(want, do="ports"), (said, a.quick(said, None))
+    want = dict(want, do="ports", **({"more": True} if "port" in want and not want.get("force") else {}))         # "port 80" may still become "port 8080": it waits
+    assert a.quick(said, None) == want, (said, a.quick(said, None))
 for said in ("why can't I delete this message", "why can't I delete it", "delete report.docx", "open report.docx", "close report.docx", "close it", "open localhost port 3000", "what's on", "what's on TV", "what is report.docx about",
              "what's in report.docx", "what is example.com", "who is using my account", "what's on port 3000 and why", "don't free port 3000", "free the port", "why can't I delete the second row", "what's report.docx", "who's report.docx", "stop",
-             "how do I find out what's on port 3000", "write: what's on port 3000", "force close Word", "why can't I delete my post on example.com", "why can't I delete my comment about node.js"):
+             "how do I find out what's on port 3000", "write: what's on port 3000", "force close Word", "why can't I delete my post on example.com", "why can't I delete my comment about node.js",
+             "what's blocking example.de", "who is using claude.ai", "what's using node.js", "what's blocking port 3000 and report.docx", "why can't I remove the row with report.docx"):
     assert a.quick(said, None) is None, (said, a.quick(said, None))
 long = "why can't I delete " + "a. " * 70
 t = time.perf_counter(); a.quick(long, None); a.quick("what " + "x" * 200, None)

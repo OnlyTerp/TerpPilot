@@ -21,6 +21,7 @@ SAYS = {
     "What's 47 times 12?": "47 times 12 is 564.", "forty-seven times twelve": "47 times 12 is 564.", "0.1 + 0.2": "0.1 plus 0.2 is 0.3.", "what's 5 x 7": "5 times 7 is 35.", "what's 10 minus 3 minus 2": "10 minus 3 minus 2 is 5.",
     "what's 3 minus 10": "3 minus 10 is minus 7.", "10 divided by 4": "10 divided by 4 is 2.5.", "What is 10 divided by 3?": "10 divided by 3 is about 3.3333.", "what's 5 divided by 0": "Nothing can be divided by zero.",
     "two point five million times two": "2,500,000 times 2 is 5,000,000.", "one thousand two hundred plus three and a half": "1,200 plus 3.5 is 1,203.5.", "what's 5 minus minus 3": "5 minus minus 3 is 8.", "50 dollars minus 10 percent": "50 dollars minus 10 percent is 45 dollars.", "10 pounds in kilos": "10 pounds is about 4.54 kilograms.", "a stone in pounds": "1 stone is 14 pounds.", "1 divided by 3000": "1 divided by 3,000 is about 0.000333.",
+    "2 percent of 12.23 dollars": "2 percent of 12.23 dollars is about 0.24 dollars.", "minus 2 cubed": "minus 2 cubed is minus 8.",
     "12 squared": "12 squared is 144.", "what's the square root of 144": "The square root of 144 is 12.",
     "square root of 2": "The square root of 2 is about 1.4142.", "2 to the power of 10": "2 to the power of 10 is 1,024.", "what's minus five plus three": "minus 5 plus 3 is minus 2.",
     "72 Fahrenheit in Celsius.": "72 degrees Fahrenheit is about 22.2 degrees Celsius.", "What's 72°F in °C?": "72 degrees Fahrenheit is about 22.2 degrees Celsius.", "minus forty celsius in fahrenheit": "minus 40 degrees Celsius is minus 40 degrees Fahrenheit.",
@@ -30,7 +31,7 @@ SAYS = {
     "3 PM in Tokyo, my time": "3 PM in Tokyo is 7 AM here.", "Three pm Tokyo, my time.": "3 PM in Tokyo is 7 AM here.", "What's 3 p.m. in Tokyo my time?": "3 PM in Tokyo is 7 AM here.", "what's 3 am in Tokyo my time": "3 AM in Tokyo is 7 PM here the day before.",
     "8 pm my time in Tokyo": "8 PM here is 4 AM in Tokyo the next day.", "15:00 in Tokyo my time": "15:00 in Tokyo is 7:00 here.", "if it's 3:30 pm in New York, what time is it here": "3:30 PM in New York is 9:30 PM here.", "what's 9 am eastern time": "9 AM Eastern time is 3 PM here.",
     "What time is it in Tokyo?": "It is 9:05 PM in Tokyo.", "what time is it in India right now": "It is 5:35 PM in India."}
-ALONE = ["what's 18 percent", "18 percent of", "50 percent", "set the volume to 50 percent", "what's 18 percent of the total", "2 plus 3 times 4", "100 divided by 5 times 2", "5 x 7", "10 - 4", "24/7", "what's 9/11", "one plus 12", "what's 1,50 plus 2",
+ALONE = ["£100 in kilos", "how many kilos are in £100", "what's minus 3 squared", "minus 2 to the power of 4", "what's 18 percent", "18 percent of", "50 percent", "set the volume to 50 percent", "what's 18 percent of the total", "2 plus 3 times 4", "100 divided by 5 times 2", "5 x 7", "10 - 4", "24/7", "what's 9/11", "one plus 12", "what's 1,50 plus 2",
          "5 miles in kilograms", "72 fahrenheit in fahrenheit", "-300 celsius in fahrenheit", "80 euros in dollars", "what time is it", "what time is my call in Tokyo", "3 pm in Tokyo", "3:30 in Tokyo my time", "25:00 in tokyo my time", "13 pm in tokyo my time",
          "what time is it in Springfield", "what time is it in Cairo", "3 pm Tokyo time in London", "set a timer for 5 minutes", "play it 3 times", "click 14", "next", "stop", "yes", "seven", "open tab 3", "half of it", "write 5 plus 3", "what's 5 plus", "9 to the power of 99",
          "remind me at 3 pm in Tokyo", "scroll down 5 times", "jump to 2:30", "what's 240 plus 18 percent of 50", "what's new in Tokyo", "volume to thirty five", "", "?", "120 percent off 50", "5 foot 14 in cm", "+1 555 0100", "what's 5 times 3 and open YouTube"]
@@ -43,6 +44,7 @@ for said, want in SAYS.items():
 bad += [f"took {said!r}: {a.serve(a.quick(said, None), None)}" for said in ALONE if a.quick(said, None)]
 assert not bad, "\n" + "\n".join(bad)
 assert a.quick("what's 18 percent of 2", None)["more"] and "more" not in a.quick("72 fahrenheit in celsius", None), "it has to wait whether the number goes on"
+assert all(a.quick(x, None).get("more") for x in ("how many centimeters in 5 foot", "how many minutes in 2 hours", "what's 9 am eastern time")), "\"10\", \"and 5 minutes\" or \"in Tokyo\" may still come"
 
 # New York is an hour nearer in the summer
 clock.now, clock.here = lambda: datetime(2026, 7, 1, 12, tzinfo=timezone.utc).timestamp(), lambda zone, at: 7200
