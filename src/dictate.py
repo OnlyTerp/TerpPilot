@@ -22,6 +22,7 @@ import gaming
 import meant
 import native
 import privacy
+import restart
 import signs
 import styles
 import tongue
@@ -39,10 +40,10 @@ IDLE = 5600                                 # quiet frames, three minutes, until
 
 # ---- from what was heard to what is written -------------------------------------
 UM = r"(?:um+|uh+|uhm+|erm+)\b(?!-\w| (?:huh|oh)\b)"           # "uh-huh" and "uh-oh" are words
-FIRST_UM = re.compile(rf"(^|[.!?]\s+|\n)(?:{UM}[,.]?\s*)+(\w?)", re.I)
-MORE_UM = re.compile(rf"(?:[,.]?\s+{UM})+[,.]?(?=\s|$)", re.I)
-TWICE = re.compile(r"\b(the|a|an|to|of|and|i|we|my|your|for|with)(?:,? \1\b)+", re.I)
-TAKE_BACK = re.compile(r"(?:^|(?<=[.,!?;:\n]))\s*(?:(?:no|wait|oh|actually|okay),? )*(?:scratch|strike) that(?=\s*(?:[.,!?;]|$))[.,!?;]*\s*", re.I)
+FIRST_UM = re.compile(rf"(^|[.!?]\s+|\n)(?:{UM}(?:\.\.\.|…|[,.])?\s*)+(\w?)", re.I)
+MORE_UM = re.compile(rf"(?:[,.]?\s+{UM})+(?:\.\.\.|…|[,.])?(?=\s|$)", re.I)
+TWICE = re.compile(r"\b(the|a|an|to|of|and|i|we|my|your|for|with|our|their|he|she|they|if|but|because)(?:,? \1\b)+", re.I)
+TAKE_BACK = re.compile(r"(?:^|(?<=[.,!?;:\n]))\s*(?:(?:no|wait|oh|actually|okay),? )*(?:(?:scratch|strike) that(?=\s*(?:[.,!?;]|$))|(?:(?:scratch|strike) (?:the|that)|never ?mind that) last (?:sentence|part|bit|line)(?=[.,!;]))[.,!?;]*\s*", re.I)
 NOT_THIS = r"(?<!\ba )(?<!\ban )(?<!\bthe )(?<!\bthis )(?<!\bthat )(?<!\bour )(?<!\bmy )(?<!\byour )(?<!\bhis )(?<!\bher )(?<!\btheir )(?<!\bits )(?<!\bone )(?<!\bwhole )(?<!\bword )(?<!\bbrand )(?<!\bin )(?<!\bper )(?<!\beach )(?<!\bevery )"
 THEIRS = r"(?<!(?<!\bit)(?<!\bthat)(?<!\bthere)(?<!\bhere)(?<!\blet)['\u2019]s )(?<!\bis no )(?<!\bwas no )(?<!\bfirst )(?<!\bsecond )(?<!\bthird )(?<!\blast )(?<!\bnext )(?<!\bother )"          # "the song's next line", "there was no new paragraph", "the first bullet point"
 LINE = re.compile(rf"([,.]?)\s*{NOT_THIS}{THEIRS}\b(new paragraph|new line|next line|(?:next )?bullet point)\b(?! (?:of|for|from|is|was|has|managers?|characters?|always|(?:marks?|lists?) (?:are|is|show|help|look|work))\b)[,.:]?\s*", re.I)
@@ -60,7 +61,7 @@ CAPS = [(re.compile(r"(?<!\bin )\ball caps on\b(?! (?:the|these|this|my|our|your
         (re.compile(r"(?<!\bin )\ball caps,? (?!(?:and|or|is|are|was|but|with|for|in|on|off|to|text|letters|please|lock|must|may|might|should|can|could|will|would|has|have|had|do|does|did|feels?|looks?|means?|makes?|at|from|under|as|like)\b)([\w'’-]+)", re.I), 1)]
 
 # "Tuesday, no, make that Thursday". A day replaces a day, a number a number, a name a name; anything else only when it is plain which words are meant.
-CUE = re.compile(r"([,.;!\u2014-]|(?= (?:(?:oh|no|wait|sorry),? )+(?:make|change) that\b))\s*(?=(?:oh|uh|wait|no|sorry|actually|well|or|i mean|make|change)\b)((?:(?:oh|uh|wait|no|sorry|actually|well|or rather)[,.]? )*)((?:make|change) (?:that|it)\b(?: to\b)?|i meant?\b|it's|that's|that should be)?[,:]?\s*", re.I)
+CUE = re.compile(r"([,.;!\u2014-]|(?= (?:(?:oh|no|wait|sorry),? )+(?:make|change) that\b))\s*(?=(?:oh|uh|wait|no|sorry|actually|well|or|i mean|make|change|correction)\b)((?:(?:oh|uh|wait|no|sorry|actually|well|or rather|correction)[,.:]? )*)((?:make|change) (?:that|it)\b(?: to\b)?|i meant?\b|it's|that's|that should be)?[,:]?\s*", re.I)
 NUMBER = r"(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?)"
 KINDS = [re.compile(p + r"(?![\w-])", re.I) for p in (
     r"\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tomorrow|tonight|yesterday)",
@@ -74,10 +75,13 @@ JOINS = {"at", "in", "on", "for", "to", "from", "with", "and", "or", "of", "per"
 VERBS = {"is", "are", "was", "were", "will", "would", "can", "could", "should", "must", "may", "might", "do", "does", "did", "has", "have", "had", "came", "went", "works", "worked", "work", "seems", "sounds", "looks"}
 
 
+TITLE = re.compile(r"\b(?:Dr|Mr|Mrs|Ms|Prof|St|vs|e\.g|i\.e)\.$")
+
+
 def cut_last(text):
     """Without its last sentence."""
     text = text.rstrip()
-    found = list(re.finditer(r"(?<=[.!?])\s+|\n", text))
+    found = [m for m in re.finditer(r"(?<=[.!?])\s+|\n", text) if not TITLE.search(text[:m.start()])]
     return text[:found[-1].end()].rstrip(" ") if found else ""
 
 
@@ -114,6 +118,8 @@ def swapped(head, middle, after, number):
     if re.search(r"\b(?:not|never)\b|n['\u2019]t\b", clause, re.I):
         return False
     then = [w.casefold() for w in re.match(r"[^,.!?;\n]*", after)[0].split()]
+    if not then and not after.strip():
+        return False                                    # it may still go on: "Tuesday, no, Thursday works better"
     if not then or not clause.strip() and not middle.split():
         return True
     if middle.split():
@@ -155,16 +161,18 @@ def corrected(text):
     while m := CUE.search(text, at):
         at = m.end()
         head, rest, cue = text[:m.start()], text[m.end():], (m[3] or "").casefold()
-        lead = re.sub(r"[,. ]+", " ", m[2]).casefold().strip()
-        sure = cue.startswith(("make", "change")) and lead or cue in ("i mean", "i meant", "that should be")
+        lead = re.sub(r"[,.: ]+", " ", m[2]).casefold().strip()
+        sure = cue.startswith(("make", "change")) and lead or cue in ("i mean", "i meant", "that should be") or not cue and lead.removeprefix("oh ") in ("no wait", "wait no", "no sorry", "sorry no", "correction")
         if not head or not rest or not (sure or lead and m[1] in ",\u2014-") or cue in ("it's", "that's") and not lead:
             continue
         if re.match(r"\s*No\.\s*$", m[2], re.I) and rest[0].isdigit():
             continue                                    # "Volume 6, No. 3"
+        if re.match(r"one\b", rest, re.I) and re.search(r"\bno $", m[2], re.I):       # "There is no one, no one at all"
+            continue
         kind, size = unit(rest, bool(sure))
         spot = last_of(kind, head) if kind is not None else None
         clause = re.match(r"[^,.!?;\n]*", rest)[0].split()
-        if not spot and sure and "mean" not in cue and m[1] == "," and clause:
+        if not spot and sure and cue and "mean" not in cue and m[1] == "," and clause:
             back = [w for w in re.finditer(r"\S+", re.split(r"[.!?]\s+|\n", head)[-1])][-8:]
             offset = len(head) - len(re.split(r"[.!?]\s+|\n", head)[-1])
             same = [w for w in back if words.clean(w[0]) == words.clean(clause[0])]                # "the red one, no, make that the blue one"
@@ -179,7 +187,7 @@ def corrected(text):
             continue                                    # "Only Owen ever saw it, and he was a real whaleman. I mean the captain" explains, it does not mend
         if kind in (0, 1, 2) and pieced(kind, head[:spot[0]], head[slice(*spot)], middle, rest[:size], after):
             continue
-        if not cue.startswith(("make", "change", "that should")) and not swapped(head[:spot[0]], middle, after, kind == 2):
+        if not cue.startswith(("make", "change", "that should")) and not swapped(head[:spot[0]], middle, after or "." * rest[:size].endswith("."), kind == 2):
             continue
         if m[1] == "," and not middle:
             again = head[spot[1]:].strip()
@@ -206,13 +214,13 @@ def written(text, own=(), ordinary=lambda word: False):
     if tongue.code != "en":                     # the rules below are English: elsewhere "um" is a word, and "a a" as well
         text = tongue.breaks(mended(text, own, ordinary))
         return re.sub(r" *\n", "\n", re.sub(r"(\n)([^\W\d_])", lambda m: m[1] + m[2].upper(), text)).strip(" ")
-    text = FIRST_UM.sub(lambda m: m[1] + (m[2].upper() if m[1] or m.start() == 0 else m[2]), text)
-    text = TWICE.sub(meant.twice, MORE_UM.sub(lambda m: "." if m[0][-1] == "." else "", text))
+    text = FIRST_UM.sub(lambda m: m[1] + (m[2].upper() if m[1] or m.start() == 0 else m[2]), restart.um(text))
+    text = restart.smooth(TWICE.sub(lambda m: m[0] if meant.twice(m) == m[0] else restart.twice(m), MORE_UM.sub(lambda m: "." if m[0][-1] == "." and m[0][-2:] != ".." else "", text)))
     while m := TAKE_BACK.search(text):
         head, rest = text[:m.start()].rstrip(), text[m.end():]
         head = cut_last(head) if head else ""
         text = head + (" " if head and rest and head[-1] != "\n" else "") + rest[:1].upper() + rest[1:]
-    text = mended(corrected(signs.put(text)), own, ordinary)
+    text = mended(restart.mind(corrected(signs.put(text))), own, ordinary)
     text = QUOTED.sub(r'"\1"', text)
     for rule in QUOTES:
         text = rule.sub(lambda m: ' "' + m[1].strip(" ,") + '"', text)
