@@ -75,7 +75,7 @@ def cut(data, stays):
             except OSError:
                 raise Trouble(f"{path.name} cannot be written")
         elif left.encode() != raw:
-            pc.keep(path, left)
+            pc.keep(path, left.encode())          # as bytes: as text Windows would end the lines its own way, and then none of them counts any more
 
 
 def tidy(data):
