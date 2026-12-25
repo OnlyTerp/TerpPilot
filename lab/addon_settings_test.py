@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 HOME = Path(tempfile.mkdtemp(prefix="addonpage-", dir=SCRATCH)); (HOME / "data").mkdir(); (HOME / "addons").mkdir(); FILE = HOME / "data" / "setup.toml"; os.environ["TERPPILOT_SETUP"] = str(FILE)           # never the user's own
 sys.path[:0] = [ROOT]; sys.stdout.reconfigure(encoding="utf-8")
-sys.path.append(str(Path(__file__).resolve().parent.parent / "kit")); import elsewhere         # on a Mac or Linux it stands in for Windows
+sys.path.append(str(Path(__file__).resolve().parent.parent / "kit")); import anywhere         # on a Mac or Linux it stands in for Windows
 import page, choices, extras, host, options, parts         # page: before anything else loads comtypes, see app.py
 extras.PLACES = (HOME / "shipped", HOME / "addons"); KEY, good, bad = "sk-" + "test0123456789abcdefnotakey", 0, 0
 for v in ("TEA_TOKEN", "TEA_URL"): os.environ.pop(v, None)

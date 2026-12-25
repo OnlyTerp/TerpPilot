@@ -29,7 +29,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.stdout.reconfigure(encoding="utf-8")
-import elsewhere                                                # noqa: F401  before all of TerpPilot: on a Mac or Linux it stands in for Windows
+import anywhere                                                # noqa: F401  before all of TerpPilot: on a Mac or Linux it stands in for Windows
 import page                                                     # noqa: F401  first: it decides how COM runs in this program
 import extras
 import host as hosts
@@ -265,9 +265,9 @@ def check(name, live, reps):
         row("quick leaves other people's sentences alone", not took_over, ", ".join(took_over) or "with a window in front and without" * (len(views) > 1))
         row("quick is quick", slow < 2, f"{slow:.2f} ms at most")
         x.close()
-        run = [sys.executable, str(folder / "test.py")] if "windows" not in m["may"] or not elsewhere.WINDOWS else [sys.executable, str(ROOT / "lab" / "aside.py"), str(folder / "test.py")]
+        run = [sys.executable, str(folder / "test.py")] if "windows" not in m["may"] or not anywhere.WINDOWS else [sys.executable, str(ROOT / "lab" / "aside.py"), str(folder / "test.py")]
         there = row("has a test.py", (folder / "test.py").is_file())
-        away = not elsewhere.WINDOWS and {"windows", "programs"} & set(m["may"])
+        away = not anywhere.WINDOWS and {"windows", "programs"} & set(m["may"])
         if there and away and not portable:         # it says what it found out and what not, and never that all is well
             print("LEFT its own test | it uses Windows itself, so this one only counts on a Windows PC")
             rows.append(("its own test", "later", "not run: it needs Windows"))

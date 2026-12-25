@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-import elsewhere                                                # noqa: F401  before all of TerpPilot: on a Mac or Linux it stands in for Windows
+import anywhere                                                # noqa: F401  before all of TerpPilot: on a Mac or Linux it stands in for Windows
 import extras
 import recipe
 

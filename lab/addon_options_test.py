@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 os.environ["TERPPILOT_SETUP"] = str(Path(tempfile.mkdtemp(prefix="options-", dir=SCRATCH)) / "setup.toml")           # never the user's own
 sys.path[:0] = [ROOT]; sys.stdout.reconfigure(encoding="utf-8")
-sys.path.append(str(Path(__file__).resolve().parent.parent / "kit")); import elsewhere         # on a Mac or Linux it stands in for Windows, and all of this still holds
+sys.path.append(str(Path(__file__).resolve().parent.parent / "kit")); import anywhere         # on a Mac or Linux it stands in for Windows, and all of this still holds
 import page, choices, configure, extras, host, kit, options, parts, practice         # page: before anything else loads comtypes, see app.py
 HOME = Path(tempfile.mkdtemp(prefix="options-", dir=SCRATCH)); extras.PLACES = (HOME,); FILE = parts.FILE; good = bad = 0
 CODE = "import re\nclass Addon:\n    DO = {'%s'}\n    PROMPT = '{\"do\":\"%s\"}   does it'\n    def __init__(self, host): self.host = host\n    def serve(self, step, window):\n        return %s\n"

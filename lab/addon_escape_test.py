@@ -8,7 +8,7 @@ import json, os, sys, tempfile, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT]; sys.stdout.reconfigure(encoding="utf-8")
-sys.path.append(str(Path(__file__).resolve().parent.parent / "kit")); import elsewhere         # noqa: F401  on a Mac or Linux it stands in for Windows
+sys.path.append(str(Path(__file__).resolve().parent.parent / "kit")); import anywhere         # noqa: F401  on a Mac or Linux it stands in for Windows
 import page, extras         # noqa: F401  page first, see app.py
 HOME = Path(tempfile.mkdtemp(prefix="escape-", dir=SCRATCH)); extras.PLACES = (HOME,); os.chdir(HOME); good = bad = n = 0
 ALL = ("windows", "words", "speak", "show", "brain", "files", "programs", "network")

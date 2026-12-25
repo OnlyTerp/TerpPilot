@@ -1,6 +1,6 @@
 """Lets an add-on be written and checked on a Mac or Linux PC, where TerpPilot itself does not run.
 
-    import elsewhere        before anything of TerpPilot. On Windows it does nothing
+    import anywhere         before anything of TerpPilot. On Windows it does nothing
 
 The kit only has to read TerpPilot: which steps exist, what an add-on may do, how it is loaded. For that, the parts of Python that only Windows has
 are stood in for by things that can be named but do nothing. An add-on that uses Windows itself still has to be checked on Windows, and `check` says so.
@@ -94,6 +94,16 @@ def pointer(to):
         return ctypes.c_void_p
 
 
+def library(real):
+    """A library that is here is loaded, and one that only Windows has is nothing."""
+    def load(name, *a, **k):
+        try:
+            return real(name, *a, **k)
+        except OSError:
+            return Nothing(str(name))
+    return load
+
+
 if not WINDOWS:
     sys.meta_path.append(Finder())
     import _ctypes
@@ -102,6 +112,7 @@ if not WINDOWS:
     for name in ("WinDLL", "OleDLL", "windll", "oledll", "WinError", "get_last_error", "set_last_error", "GetLastError"):
         if not hasattr(ctypes, name):
             setattr(ctypes, name, Nothing(name))
+    ctypes.PyDLL = library(ctypes.PyDLL)
     if not hasattr(ctypes, "WINFUNCTYPE"):
         ctypes.WINFUNCTYPE = shape
     if not hasattr(ctypes, "HRESULT"):

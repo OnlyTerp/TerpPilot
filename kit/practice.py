@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(next(p for p in (ROOT / "src", ROOT) if (p / "extras.py").is_file())))
 sys.path.append(str(Path(__file__).resolve().parent))
 sys.stdout.reconfigure(encoding="utf-8")
-import elsewhere                                # before extras: on a Mac or Linux it stands in for what only Windows has
+import anywhere                                # before extras: on a Mac or Linux it stands in for what only Windows has
 import extras
 
 APART = "TERPPILOT_PRACTICE_CLIPBOARD"          # set in the second run: where the first one was
@@ -196,7 +196,7 @@ def own_clipboard():
     """The clipboard belongs to everything the user has open, also on a hidden desktop. After this line the test works on another one.
     Windows gives all background programs of a user the same other one, so these tests take turns.
     It starts the test once more in a place nobody else is in, and ends the first one with what came of it. Call it before load."""
-    if not elsewhere.WINDOWS:
+    if not anywhere.WINDOWS:
         sys.exit("a test with a clipboard needs Windows")
     import msvcrt
     sys.path.append(str(ROOT / "lab"))

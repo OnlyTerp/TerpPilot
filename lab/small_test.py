@@ -365,6 +365,15 @@ def ids():
             check(f"id {id} is one more try, not the end (careful={careful})", r["status"] == "fail" and r["say"] == "stop" and r["repairs"] == 1, r)
 
 
+def paths():
+    """A menu step without its path, or with an empty one. A small model that was left it empty used to end the whole request with "list index out of range"."""
+    for path in ('', ',"path":[]', ',"path":""', ',"path":null', ',"path":" > "'):
+        for careful in (True, False):
+            try: r = planned('{"do":"menu","id":5%s}' % path, '{"do":"fail","say":"stop"}', careful=careful)
+            except Exception as e: r = dict(status=repr(e), say="")
+            check(f"menu with {path or 'no path'} is one more try, not the end (careful={careful})", r["status"] == "fail" and r["say"] == "stop", r)
+
+
 def answers():
     """An answer that is a bare number or a list, as JSON allows. It used to end the whole request with an error."""
     for line, want in (('{"do":"answer","say":4}', "4"), ('{"do":"answer","say":-1.5}', "-1.5"), ('{"do":"answer","say":true}', "true"), ('{"do":"ask","say":7}', "7"), ('{"do":"answer","say":"4"}', "4")):
@@ -373,6 +382,6 @@ def answers():
 
 
 if "desk" in sys.argv: desk()
-else: servers(); instructions(); nearly(); second(); whole_run(); ids(); answers()
+else: servers(); instructions(); nearly(); second(); whole_run(); ids(); paths(); answers()
 print(f"{good}/{good + bad}")
 sys.stdout.flush(); sys.exit(bad > 0)

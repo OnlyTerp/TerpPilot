@@ -42,7 +42,7 @@ from urllib.parse import quote, unquote, urljoin, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-import elsewhere                                                # noqa: F401  before all of TerpPilot: on a Mac or Linux it stands in for Windows
+import anywhere                                                # noqa: F401  before all of TerpPilot: on a Mac or Linux it stands in for Windows
 ME = r".venv\Scripts\python kit\share.py" if os.name == "nt" else "python kit/share.py"       # what the user types
 try:
     import page                                                 # noqa: F401  first: it decides how COM runs in this program

@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -79,6 +80,47 @@ def free(path):
     while path.exists():
         path, n = path.with_name(f"{stem} {n}{path.suffix}"), n + 1
     return path
+
+
+WORKED = ("joined.mp4", "joined.mp3", "graph.txt", "s.ass", "list.txt")     # all that a job ever writes into its working folder, the big one first
+RUNNING = set()                         # names of the working folders in use now
+
+
+def workroom(prefix, near, inside=False):
+    """A working folder for one job: in the temp folder, or inside `near`, the folder with his recordings. What a power cut left in both goes meanwhile."""
+    tmp = Path(tempfile.mkdtemp(prefix=prefix, dir=near if inside else None))
+    RUNNING.add(tmp.name)
+    threading.Thread(target=leftovers, args=(near,), daemon=True).start()       # nobody waits for it
+    return tmp
+
+
+def vacate(tmp):
+    shutil.rmtree(tmp, ignore_errors=True)
+    RUNNING.discard(tmp.name)
+
+
+def leftovers(near, old=86400):
+    """Removes working folders that a job of ours could not remove itself. It works beside his recordings, so whatever is not surely ours stays:
+    a name mkdtemp did not make, a link or junction, anything in it that WORKED does not name, an empty one, a file younger than a day."""
+    real = lambda s, kind: kind(s.st_mode) and not s.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    for place, name in ((tempfile.gettempdir(), r"\.?terp-media-[a-z0-9_]{8}"), (near, r"\.terp-media-[a-z0-9_]{8}")):
+        try:
+            rooms = [Path(place, n) for n in os.listdir(place) if re.fullmatch(name, n)]
+        except OSError:
+            continue
+        for room in rooms:
+            try:
+                if room.name in RUNNING or not real(os.lstat(room), stat.S_ISDIR):
+                    continue
+                files = os.listdir(room)
+                seen = [os.lstat(room / f) for f in files if f in WORKED]       # not from the listing: for a file that is being written, that time is an old one
+                if not files or len(seen) < len(files) or not all(real(s, stat.S_ISREG) for s in seen) or time.time() - max(s.st_mtime for s in seen) <= old:
+                    continue
+                for f in sorted(files, key=WORKED.index):       # one by one and never a whole tree: what came in meanwhile stays, and so does all of it when the big one is in use
+                    os.unlink(room / f)
+                os.rmdir(room)
+            except OSError:
+                pass
 
 
 def add(terms):
@@ -369,7 +411,7 @@ def hear(o):
         cut = sound if o.get("words") else np.concatenate([piece(k) for k in keep])
         said, total, other = [], len(cut) / rate, o.get("tongue", "en") != "en" and bool(ears.many())
         for s in BatchedInferencePipeline(ears.load(other=other)).transcribe(cut, language=None if other else "en", beam_size=2, batch_size=4, word_timestamps=True)[0]:
-            if s.no_speech_prob < .7 and not ears.NOTHING.fullmatch(s.text.strip()):
+            if s.no_speech_prob < .7 and not ears.unsaid(s.text, s.no_speech_prob):
                 said += [(w.start, w.end, w.word.strip()) for w in s.words if w.word.strip()]
             tell(.2 + .8 * s.end / total)
         if o.get("words"):                  # for clips: every word and when it is said, in the time of the recording
@@ -381,18 +423,6 @@ def hear(o):
 
 def tell(part):
     print(json.dumps(dict(part=round(min(1, part), 3))), flush=True)
-
-
-def room(folder=None):
-    """A folder for what is only there while a video is made. The ones that a crash or a power cut left behind go first: what was joined in there is as big as all of his recordings, and he does not see it."""
-    folder = Path(folder or tempfile.gettempdir())
-    for old in folder.glob(".terp-media-*"):
-        try:
-            if time.time() - old.stat().st_mtime > 86400:       # not one that somebody still works in
-                shutil.rmtree(old, ignore_errors=True)
-        except OSError:
-            pass
-    return Path(tempfile.mkdtemp(prefix=".terp-media-", dir=folder))
 
 
 # ---- the add-on -----------------------------------------------------------------------------------
@@ -562,6 +592,8 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         self.book = Path(host.data) / "media.json"
         try:
             self.kept = json.loads(self.book.read_text("utf-8"))
+            if not isinstance(self.kept, dict) or not all(isinstance(self.kept.get(x), list) for x in ("made", "renames")):
+                raise ValueError("not what belongs there")
         except (OSError, ValueError):
             self.kept = dict(made=[], renames=[])
 
@@ -816,7 +848,7 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
                 raise trouble("the one before it did not work out")
             files = [Path(job.after.files[0])]
         only = not any(e.get(x) for x in MORE)
-        source, tmp, infos = files[0], room(files[0].parent if len(files) > 1 and not only else None), [probe(f) for f in files]         # what is joined first is as big as all of them: it goes where the room was looked at, into a folder that the search for files leaves out
+        source, infos, tmp = files[0], [probe(f) for f in files], workroom(".terp-media-", files[0].parent, len(files) > 1 and not only)         # what is joined first is as big as all of them: it goes where the room was looked at, into a folder that the search for files leaves out
         try:
             if len(files) > 1:
                 end = ".mp4" if infos[0]["video"] else ".mp3"
@@ -830,7 +862,7 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
                     only and path[0].unlink(missing_ok=True)
             return self.make(job, e, infos[0], *self.plan(e, infos[0]), source, tmp)
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)
+            vacate(tmp)
 
     @staticmethod
     def path(source, e, tag, end):
@@ -1151,7 +1183,7 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
                 return "I am on it already" if plan["busy"] else "They are all made already"
             plan["busy"] |= set(want)
             plan["how"].update({k: e[k] for k in HOW if k in e and k != "silence"})      # the pauses were looked for with the words, or not at all
-        his = bool(self.host.said) and self.host.said != plan["said"]
+        his = bool(self.host.said) and self.host.said != plan["said"] and not self.host.s.from_phone()          # a phone never says yes, see phonedesk.py
 
         def work(job):
             yes = his
@@ -1191,11 +1223,11 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
                 when = lambda t: sum(min(t, y) - x for x, y in keep if x < t)       # a moment of the recording, in the clip
                 said = [(when(x), max(when(y), when(x) + .05), t) for x, y, t in plan["words"] if a - .05 <= x < b]
                 known["hear"] = dict(keep=keep, lines=[(x, y, words.names(t)) for x, y, t in lines(said, self.letters(how.get("vertical"), i))] if how.get("subtitles") else [])
-                tmp = room()
+                tmp = workroom("terp-media-", src.parent)
                 try:
                     say, made = self.make(job, dict(how, name=f"{src.stem} - {title}"), i, keep, "", 1, src, tmp, known)
                 finally:
-                    shutil.rmtree(tmp, ignore_errors=True)
+                    vacate(tmp)
                 files += made
                 self.clipped.update({f: src for f in made})
                 long.append(spoken(when(b)))
@@ -1407,7 +1439,7 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         self.swap(there, True)
         self.kept["renames"].pop()
         self.keep()
-        return f"{len(there)} files have their old names back" + (f"; {len(pairs) - len(there)} are gone" if len(there) < len(pairs) else "")
+        return f"{f'{len(there)} files have their old names' if len(there) != 1 else 'One file has its old name'} back" + (f"; {len(pairs) - len(there)} {'is' if len(pairs) - len(there) == 1 else 'are'} gone" if len(there) < len(pairs) else "")
 
     # ---- the rest of what the host asks -------------------------------------------
     def quick(self, text, window):

@@ -78,7 +78,7 @@ def module(name, via=""):
 
 
 def a_module(x):
-    return isinstance(x, ModuleType) and (type(x) is ModuleType or x.__name__ in sys.modules)       # not what kit/elsewhere.py puts in the place of a package that this PC does not have
+    return isinstance(x, ModuleType) and (type(x) is ModuleType or x.__name__ in sys.modules)       # not what kit/anywhere.py puts in the place of a package that this PC does not have
 
 
 def judge(inside, name, got=None):

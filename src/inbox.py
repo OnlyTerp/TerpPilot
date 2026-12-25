@@ -315,6 +315,8 @@ class Inbox:
 
     def leave(self, name):
         """One more program that is never read. Taking one off the list is done by hand, in the settings."""
+        if getattr(self.host, "by_phone", False):
+            raise Trouble("that list is changed at the PC")
         name = short(" ".join(str(name).split()), 60)
         self.host.push(t="leave out", name=name)
         if flat(name) not in map(flat, str(self.chosen().get("skip") or "").splitlines()):

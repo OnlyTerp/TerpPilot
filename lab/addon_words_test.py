@@ -7,7 +7,7 @@ import contextlib, io, json, os, shutil, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-sys.path.append(str(Path(__file__).resolve().parent.parent / "kit")); import elsewhere
+sys.path.append(str(Path(__file__).resolve().parent.parent / "kit")); import anywhere
 import page, extras, host, parts, recipe         # page: before anything else loads comtypes, see app.py
 import share          # before kit, which adds the examples to the places
 import choices, gallery, kit, practice
@@ -148,6 +148,6 @@ def whole():
     app.close(); soak.clear_up()
 
 
-if elsewhere.WINDOWS: whole()
+if anywhere.WINDOWS: whole()
 else: print("LEFT the whole app with it: that needs Windows")
 print(f"{good}/{good + bad}", flush=True); os._exit(bool(bad))

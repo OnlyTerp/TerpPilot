@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT]; sys.stdout.reconfigure(encoding="utf-8")
 TOP = Path(__file__).resolve().parent.parent
-sys.path.append(str(TOP / "kit")); import elsewhere             # on a Mac or Linux it stands in for Windows
+sys.path.append(str(TOP / "kit")); import anywhere             # on a Mac or Linux it stands in for Windows
 import page                                                     # noqa: F401  before anything else loads comtypes, see app.py
 import extras, sites
 HOME = Path(tempfile.mkdtemp(prefix="sites-", dir=SCRATCH)); extras.PLACES = (HOME,); good = bad = 0

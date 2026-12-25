@@ -4,14 +4,14 @@ No model, no window, no sound and no clipboard. No part begins to watch or liste
     python lab/addon_together_test.py          the checks. What cannot start here is named, never left out in silence
     python lab/addon_together_test.py who      and which add-on takes which sentence, in which state
 
-On a Mac or Linux kit/elsewhere.py stands in for Windows, and some parts of its own do not start there. Then nothing is known about their sentences, and it says so.
+On a Mac or Linux kit/anywhere.py stands in for Windows, and some parts of its own do not start there. Then nothing is known about their sentences, and it says so.
 """
 from here import ROOT, SCRATCH
 import html, importlib, io, os, random, re, statistics, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 TOP = Path(ROOT).parent; os.environ["TERPPILOT_SETUP"] = str(Path(tempfile.mkdtemp(prefix="together-", dir=SCRATCH)) / "setup.toml")          # never the user's own
-sys.path[:0] = [ROOT]; sys.stdout.reconfigure(encoding="utf-8"); sys.path.append(str(TOP / "kit")); import elsewhere         # noqa: F401  on a Mac or Linux it stands in for Windows
+sys.path[:0] = [ROOT]; sys.stdout.reconfigure(encoding="utf-8"); sys.path.append(str(TOP / "kit")); import anywhere         # noqa: F401  on a Mac or Linux it stands in for Windows
 import page, door, extras, host, kit, parts, pilot, reflex, undo, words         # page: before anything else loads comtypes. kit: so that its examples are found as well
 import pc, pulse, system
 BUDGET = 3400          # words that all 28 add-ons together may add to what the planner reads with every request. Nobody needs them all: one has about 100, see `python kit/kit.py check NAME`

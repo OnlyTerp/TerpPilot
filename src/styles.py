@@ -161,7 +161,7 @@ class Kept:
                     raise ValueError("[programs] and [texts] stand in brackets")
                 odd = [str(n) for n, v in programs.items() if not isinstance(v, str) or v not in KINDS or n in GROUPS and v not in GROUPS[n][1]] + [n for n, v in texts.items() if not isinstance(v, str) or not squash(n)]
                 self.programs = {Styles.key(n): v for n, v in programs.items() if n not in odd}
-                self.texts = {n: v[:LONG] for n, v in list(texts.items())[:MOST] if n not in odd}
+                self.texts = {n: v for n, v in texts.items() if n not in odd}        # all of it, however long: what is left out here would be gone from his file with the next text he saves
                 self.wrong = f"In dictation.toml I do not understand {', '.join(odd[:3])}" if odd else ""
             except OSError:                     # an editor has it open right now
                 return self
@@ -213,7 +213,7 @@ class Kept:
         def rule(name):
             digit = {n: w for w, n in words.DIGITS.items()}
             return r"[\s-]*".join(f"(?:{x}|{digit[x]})" if x in digit else re.escape(x).replace("'", "['\u2019]?") for x in (words.DIGITS.get(w, w) for w in words.clean(name)))
-        names = sorted(self.texts, key=len, reverse=True)
+        names = sorted(list(self.texts)[:MOST], key=len, reverse=True)
         if not names:
             return None
         every, long_ = "|".join(map(rule, names)), "|".join(rule(n) for n in names if len(words.clean(n)) > 1) or "(?!)"
@@ -401,6 +401,7 @@ class Styles:
         """was: what it was called before, "" for a new one. Without it, one of that name is replaced: he has said yes to that."""
         text = text.replace("\r\n", "\n").replace("\r", "\n").strip("\n").encode("utf-8", "ignore").decode()
         name = " ".join(name.split())[:40]
+        kept.look()                             # while he was asked he may have written in the file himself, and that stays
         if not text.strip() or len(squash(name)) < 3:
             raise Trouble("it needs a name of three letters or more, and a text")
         if len(text) > LONG or len(kept.texts) >= MOST and name not in kept.texts and not was:
@@ -430,6 +431,7 @@ class Styles:
         name = self.named(step)
         if not self.host.approve(f"Delete your saved text \u201c{name}\u201d", kept.texts[name][:200]):
             raise Trouble("it stays")
+        kept.look()
         self.change(texts={n: v for n, v in kept.texts.items() if n != name}, said=f"the saved text {name}")
         return f"Deleted {name}."
 

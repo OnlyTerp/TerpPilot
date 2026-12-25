@@ -288,7 +288,15 @@ def forgets():
     m = threading.active_count(); team.unwatch(job); check("an agent that is done leaves no thread waiting for the end of its hour", m <= n + 2 and until(lambda: threading.active_count() <= n, 5), (n, m, threading.active_count()))
 
 
-ALL = dict(forgets=forgets, net=net_, brain=brain, limit=limit, driver=driver, handless=handless, disk=disk, files=files, sleep=sleep_, call=call, lock=lock, ears=ears_, start=start, over=over, leak=leak)
+def barred():
+    """It is there, but security software does not let it start. That is another error than a file that is missing."""
+    def no(*a, **k): raise OSError(22, "Operation did not complete successfully because the file contains a virus or potentially unwanted software")
+    was, hands.subprocess = hands.subprocess, Fake(PIPE=-1, DEVNULL=-3, Popen=no); s = None
+    try: s = session(); r = ask(s); check("a driver that is not allowed to start: a question gets its answer all the same", r[1] == "Fine.", r); check("and he is told why nothing can be pressed", [t for t in texts("note") if "the driver does not start" in t], texts("note")); return s
+    finally: hands.subprocess = was
+
+
+ALL = dict(forgets=forgets, net=net_, brain=brain, limit=limit, driver=driver, handless=handless, barred=barred, disk=disk, files=files, sleep=sleep_, call=call, lock=lock, ears=ears_, start=start, over=over, leak=leak)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True); how(); s = None

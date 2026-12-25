@@ -364,6 +364,14 @@ def apart():
     try: x.do_split([dict(name="Rome", job="look up Rome")])
     except pc.Trouble: pass
     check("and one that wants to hand out only after the stop starts nobody", len(t.all) == n, [k.name for k in t.all[n:]])
+    # Claude Code of the leading agent ends in that moment: the job goes on with a new one, and that one has to be able to hand them out
+    t = Pretend(host); x = begun(t, name="tour", team=True, ask="three towns"); add, first = t.add, x.claude
+    def breaks(name, ask, **more):
+        kid = add(name, ask, **more); name == "Oslo" and x.revive(first); return kid
+    t.add = breaks
+    try: x.do_split([dict(name=n, job="look up " + n) for n in ("Oslo", "Lisbon")]); said = "went on"
+    except pc.Trouble as e: said = str(e)
+    until(lambda: x.claude not in (None, first), 3); check("Claude Code ends while the parts are handed out: the new one can hand them out again", said == "Stopped." and x.state == "working" and not x.kids and all(k.state == "stopped" for k in t.all if k.boss), (said, x.state, [(k.name, k.state) for k in x.kids])); x.stop(); t.close()
     # two files of one name in one order: the box had only the last of them
     x = W.Worker(team, "sales", "compare them", folder=named); real, W.real, x.mine = W.real, lambda p: Path(os.path.realpath(p)), lambda p: True; two = [named / y / "sales.csv" for y in ("2024", "2025")]
     for p in two: p.parent.mkdir(exist_ok=True); p.write_text("of " + p.parent.name)
@@ -374,6 +382,14 @@ def apart():
     x.fetch([str(two[0]), str(two[0])]); two[0].write_text("newer"); x.fetch([str(two[0])]); check("the same one again is a fresh copy", (x.own / "in/sales.csv").read_text() == "newer")
     # a file that he protected against writing
     os.chmod(two[0], 0o444); x.fetch([str(two[0])]); os.chmod(two[0], 0o666); check("the copy of a read-only file is not read-only: the next fresh copy goes over it", (x.own / "in/sales.csv").stat().st_mode & 0o200)
+    # and a copy that an older version of TerpPilot left behind like that. Windows refuses to delete it and to write over it
+    old, takes, real_rm, real_copy = x.own / "in/sales.csv", [], shutil.rmtree, shutil.copy2; os.chmod(old, 0o444)
+    def copy(a, b):
+        takes.append(not os.path.exists(b) or bool(os.stat(b).st_mode & 0o200)); return real_copy(a, b)
+    shutil.rmtree, shutil.copy2 = lambda *a, **k: None, copy
+    try: x.fetch([str(two[0])])
+    finally: shutil.rmtree, shutil.copy2 = real_rm, real_copy
+    check("a read-only copy of an older version does not stand in the way", takes == [True] and old.read_text() == "newer", takes)
     [shutil.rmtree(p.parent) for p in two]; W.real, host.yes = real, False
 
 

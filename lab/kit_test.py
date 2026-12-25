@@ -7,7 +7,7 @@ import re, sys, tempfile, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT]; sys.stdout.reconfigure(encoding="utf-8")
-sys.path.append(str(Path(__file__).resolve().parent.parent / "kit")); import elsewhere         # on a Mac or Linux it stands in for Windows, and all of this still holds
+sys.path.append(str(Path(__file__).resolve().parent.parent / "kit")); import anywhere         # on a Mac or Linux it stands in for Windows, and all of this still holds
 import page, extras, host, parts         # page: before anything else loads comtypes, see app.py
 HOME = Path(tempfile.mkdtemp(prefix="kit-", dir=SCRATCH)); extras.PLACES = (HOME,); good = bad = 0
 asked, logged = [], []
@@ -254,7 +254,7 @@ run(kit.new, "hides"); (NEW / "hides" / "random.py").write_text("x = 1\n"); r, w
 run(kit.new, "greedy"); edit("greedy", "addon.toml", lambda t: t.replace("may = []", 'may = ["windows"]\nportable = true')); edit("greedy", "addon.py", lambda t: t.replace('        """The user\'s words', '        if window and "Total" in window.text:\n            return dict(do="greedy")\n        """The user\'s words'))
 r, w = run(kit.check, "greedy", False, 1); check("quick that takes everything as soon as a window is there", not r and "FAIL quick leaves other people's sentences alone | open youtube" in w, w)
 edit("greedy", "addon.py", lambda t: t.replace('"Total" in window.text', "window.click(1)")); r, w = run(kit.check, "greedy", False, 1); check("  and the pretend window cannot be pressed either", not r and "window.click" in w, w)
-if not elsewhere.WINDOWS:
+if not anywhere.WINDOWS:
     run(kit.new, "port"); edit("port", "addon.toml", lambda t: t.replace("may = []", 'may = ["programs"]')); edit("port", "addon.py", lambda t: t.replace("import re\n", "import re\nimport subprocess\n"))
     r, w = run(kit.check, "port", False, 1); check("a test that may need Windows is left, and the card says later", r and "LEFT its own test" in w and "| its own test | later |" in w, w)
     if importlib.util.find_spec("pyflakes"): check("an import that nothing uses is named and not counted", r and "NOTE imports that nothing uses | addon.py:" in w and "subprocess" in w, w)
@@ -317,7 +317,7 @@ check("focus: a half-written file does not keep notifications off for good", not
 
 f.module.LOOK = .05; f.serve(dict(do="focus"), None); clock = time.time; time.time = lambda: clock() + 3600
 try:
-    for _ in range(100): time.sleep(.05 * bool(f.real.end or q.value != 1))          # the end comes first, and the notifications a moment later
+    for _ in range(100): time.sleep(.05 * bool(f.real.end or q.value != 1))         # the end is noted first, notifications come a moment later
 finally: time.time = clock
 check("focus: over at its time, also when the PC slept over it", not f.real.end and q.value == 1, (f.real.end, q.value)); f.close()
 
