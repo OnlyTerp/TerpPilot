@@ -286,6 +286,7 @@ def settings(example, code, parts):
     """setup.example.toml shows every setting that parts.py takes, with every choice, and nothing else. And every one that the code reads can be set, and the other way round."""
     out, there, table = [], {}, None
     for n, line in enumerate(example.splitlines(), 1):
+        if re.match(r"(?:# )?\[options\.\w+\]", line): table = None; continue         # what stands there is for each add-on to say
         if head := re.match(r"(?:# )?\[(\w+)(?:\.\w+)?\]", line): table = there.setdefault(head[1], [n, {}, ""]); fields = {k: list for k in parts.SERVER} | dict(command=str) if head[1] == "servers" else parts.FIELDS.get(head[1]); continue
         if table is None: continue
         table[2] += line + "\n"; said = re.match(r"#?\s*(\w+) = (.+)", line)
