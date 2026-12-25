@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 import time
+import unicodedata
 from pathlib import Path
 
 import native
@@ -22,6 +23,9 @@ WINDOW = re.compile(r"^(ConsoleWindowClass|PseudoConsoleWindow|CASCADIA_HOSTING_
 CLASSIC = "ConsoleWindowClass"      # takes keys from the background. Windows Terminal, the other one, only in front
 MINTTY = "mintty"
 ABOVE, BELOW, WIDE, MOST = 60, 20, 300, 7000        # lines around the cursor, letters of a line, and letters of all that the planner is told
+ROOM = 6000         # letters that fit on the card with a question, as in system.py
+PROMPT = re.compile(r"\s*(?:\([^)]*\) ?)?(?:(?:PS )?[A-Za-z]:\\[^>]*>+|[\w.-]+@[\w.-]+\b[^$#%]*[$#%]|[>$#%❯➜λ»](?= |$)) ?")        # where a command begins
+MOVES = re.compile(r"(?i)(?:(?:ctrl|shift)\+)*(?:up|down|left|right|home|end|page_?up|page_?down)")          # these keys only move the cursor, or bring back an earlier line without running it
 SECRET = re.compile(r"(?i)(?<![\w\\/.-])(?:pass(?:word|wort|phrase|code)|kennwort|contraseña|mot de passe|senha|palavra-passe|wachtwoord|hasło|пароль|pin|otp|(?:verification|one-time|authentication|2fa|security) code)\b[^\n]{0,80}[:?>]\s*$"
                     r"|(?:パスワード|密码|密碼)[^\n]{0,40}[:?>：]\s*$")      # not a folder of that name in the prompt
 HIS = "a password or a code is his to type there"
@@ -208,11 +212,38 @@ def standing(window):
     return term.before.strip() if (term := getattr(window, "term", None)) else ""
 
 
+def lined(window):
+    """All of the line that Enter runs: what stands before the cursor, also in the rows above when it is a long one, and what stands after it."""
+    term, after = getattr(window, "term", None), ""
+    if native.kind(window.at["window_id"]) == MINTTY:
+        rows = asked(window, getattr(window, "lodger", None))
+    else:
+        rows = [*term.lines[:term.at], term.before] if term else []
+        after = term.lines[term.at][len(term.before):] if term else ""
+    text = rows.pop().strip() if rows else ""
+    if term and rows and not text and len(rows[-1]) >= max(40, *map(len, term.lines)):       # the row above is full to its end, so the cursor waits in the next one
+        text = rows.pop()
+    last = len(text)
+    while text and rows and not PROMPT.match(text) and ((on := text.startswith(">>")) or len(rows[-1]) >= max(40, last - 1)):      # a full row goes on in the next one, and behind >> stands more of the same command
+        last = len(rows[-1])
+        text = rows.pop() + " " * on + text
+    return text, "" if re.match(r"\s{3}", after) else after.strip(" \t\u2502\u2503|")        # far to the right stands a clock, or the frame of a box
+
+
+def says(text, after=""):
+    """The same in the question, whole, or it says what is missing."""
+    more = f', and after the cursor "{after}"' if after else ""
+    return f' (it says "{text}"{more})' if len(text) <= ROOM else f' (it is too long to show: {len(text) - ROOM} characters are left out, and it ends with "{text[-ROOM:]}"{more})'
+
+
 def waits(window):
     """What stands on the line already, for the question: "y" alone tells nobody what it answers, and words that are there become part of the command."""
-    behind = standing(window)
+    text, after = lined(window)
     prompt = r"[>$#%❯➜λ»]$" + r"|(?:^|[\W\d_])[S5]$" * (native.kind(window.at["window_id"]) == MINTTY)          # that is how $ is read from a picture
-    return f' (it says "{behind[-300:]}")' if behind and not re.search(prompt, behind) else ""
+    known = PROMPT.match(text)
+    if not text or re.search(prompt, text) and not (known and len(known[0]) > 2 and (after or text[known.end():].strip())):         # behind a bare > a program shows what one could type
+        return ""
+    return says(text, after)
 
 
 def named(window):
@@ -236,13 +267,13 @@ def question(step, window):
     app = named(window)
     typed = str(step.get({"set": "value", "key": "keys"}.get(step["do"], "text")))
     if step["do"] == "key":
-        behind = standing(window)
-        run = re.fullmatch(r"(?i)\s*(?:enter|return)\s*", typed) and behind
-        return f"Press {typed} in {app}" + (f' (it says "{behind[-300:]}")' if run else "") + comes(window)
+        key, line = "".join(typed.split()), lined(window)          # ctrl+m and ctrl+j are Enter too, "y" answers what stands there, and nobody knows what else a program does with a key
+        unread = native.kind(window.at["window_id"]) != MINTTY and not getattr(window, "term", None)
+        there = "" if MOVES.fullmatch(key) else " (I cannot read what stands on that line)" if unread else says(*line) if line[0] and re.fullmatch(r"(?i)enter|return|(?:ctrl|strg)\+[mj]", key) else waits(window)
+        return f"Press {typed} in {app}{there}{comes(window)}"
     rows = [" ".join(x.split()) for x in re.split(r"\r\n|\r|\n", typed)]
     runs, rows = len(rows) > 1, [x for x in rows if x] or [""]
     said = '", then "'.join(rows)
-    said = said if len(said) <= 6000 else f"{said[:6000]} ... and {len(said) - 6000} more characters"
     return f'{"Run" if runs else "Type"} "{said}" in {app}{waits(window)}{comes(window)}{enters(typed)}'
 
 
@@ -366,8 +397,10 @@ def refused(step, window):
     if (kind := native.kind(window.at["window_id"])) == MINTTY or getattr(window, "term", None) and WINDOW.match(kind):
         (window.look if kind == MINTTY else window.read)()          # the step before this one may have put something on the line, and the question names it
     typed, term = str(step.get(dict(type="text", set="value").get(step["do"])) or ""), getattr(window, "term", None)
-    if re.search(r"[\x00-\x09\x0b\x0c\x0e-\x1f\x7f-\x9f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]", typed):        # the last ones turn text round or cannot be seen: the question would not show what runs
-        return "that text has control characters in it, and in a terminal those do things he was not asked about"
+    if any(unicodedata.category(x) in ("Cc", "Cf", "Zl", "Zp") for x in typed if x not in "\r\n"):        # Cf turn text round or cannot be seen: the question would not show what runs
+        return "that text has control characters in it, or some that cannot be seen, and in a terminal those do things he was not asked about"
+    if len(typed) > ROOM:
+        return f"that is more than I can show him before it runs, so nothing was typed. {ROOM} characters at a time are the most"
     last = term.before if term else "".join(str(getattr(window, "ocr", "")).strip().splitlines()[-1:])
     if typed and SECRET.search(last):
         return HIS
