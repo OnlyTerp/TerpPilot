@@ -383,6 +383,11 @@ def test_window():
 
 def test_files():
     host = Host("files"); h = Mine(host); d = HOME / "Downloads"; d.mkdir(); w = lambda said, **s: (setattr(host, "said", said), h.serve(dict(do="habit", act="watch", **s), None))[1]
+    real, runs = (habits.k.OpenProcess, habits.programs, habits.born), [5.0]           # the installer service belongs to Windows: it is on the list of programs, and nobody may wait for it
+    try:
+        habits.k.OpenProcess, habits.programs, habits.born = lambda *_: None, lambda: [(4321, 1, "labservice.exe")], lambda pid: runs[0]
+        w("tell me when the install is done", what="the install is done", ends="labservice"); ok("a program of Windows itself: told when it has ended, not at once", *fires(host, lambda: runs.__setitem__(0, None), "The install is done.", 1, 4))
+    finally: habits.k.OpenProcess, habits.programs, habits.born = real
     ok("nothing is downloading", "nothing is downloading" in (refused(lambda: w("tell me when the download finishes", what="x", file="downloads")) or "")); (d / "old.txt").write_text("old")
     part = d / "film.zip.crdownload"; f = open(part, "wb"); f.write(b"x" * 1000); f.flush(); w("tell me when the download finishes", what="the download is finished", file="downloads")
     def finish(): f.close(); part.rename(d / "film.zip")

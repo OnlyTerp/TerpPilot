@@ -1414,7 +1414,7 @@ After these, end with done and no expect.'''
         for x in watchers:
             info = self.live.setdefault(x["id"], {})
             if x["kind"] == "ends":
-                self.check_process(x, info)
+                soon = min(soon, self.check_process(x, info))
                 handles += [info["handle"]] if info.get("handle") else []
             elif x["kind"] == "idle":
                 soon = min(soon, self.check_idle(x, info))
@@ -1618,20 +1618,25 @@ After these, end with done and no expect.'''
         return True
 
     def check_process(self, x, info):
-        if "handle" not in info:
+        """Has it ended? Gives the seconds until the next look, for one that Windows does not wake us for."""
+        if not info.get("handle"):
             h = k.OpenProcess(0x101000, False, x["process"][0])
-            if h and born(x["process"][0]) != x["process"][1]:      # Windows gives the numbers of ended programs to new ones
+            if born(x["process"][0]) == x["process"][1]:
+                info["handle"] = h
+                if not h:                       # one of Windows' own, such as the installer service: it runs, but nobody may wait for it
+                    self.returned.pop(x["id"], None)
+                    return 2
+            elif h:                             # Windows gives the numbers of ended programs to new ones
                 k.CloseHandle(h)
-                h = None
-            info["handle"] = h
         code = w.DWORD()
-        if info["handle"] and k.WaitForSingleObject(info["handle"], 0):
+        if info.get("handle") and k.WaitForSingleObject(info["handle"], 0):
             self.returned.pop(x["id"], None)
         else:
-            known = info["handle"] and k.GetExitCodeProcess(info["handle"], c.byref(code))
-            if h := info.pop("handle"):
+            known = info.get("handle") and k.GetExitCodeProcess(info["handle"], c.byref(code))
+            if h := info.pop("handle", None):
                 k.CloseHandle(h)
             self.fire(x, f"It ended with code {code.value}, so it may have failed." if known and code.value else "")
+        return 30
 
     def check_file(self, x, info):
         now, path = time.monotonic(), Path(x["file"])
