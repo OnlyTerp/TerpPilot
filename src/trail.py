@@ -11,6 +11,8 @@ import threading
 import time
 from urllib.parse import parse_qsl, unquote, urlsplit
 
+import disguise
+import effects
 import page as pages
 import reflex
 import surf
@@ -63,7 +65,7 @@ def asked_way(said):
 
 def counted(said):
     """Three, 3 or twenty five. Not "half" or "max", which are numbers only for a volume."""
-    if said.isdigit():
+    if said.isdecimal():
         return int(said) if 0 < int(said) < 10000 else None
     return reflex.number(said) if said.split()[0] in reflex.NUMBERS or said.split()[0] in reflex.TENS else None
 
@@ -82,6 +84,27 @@ def opens(url):
         return parts.scheme in ("http", "https") and bool(parts.hostname) and not (parts.username or parts.password) and not re.search(r"[\s\"<>|^`]", url) and len(url) < 2000
     except ValueError:
         return False
+
+
+TAKES = re.compile(r"(?i)add[-_]?to[-_]?(?:cart|basket|bag|wish-?list|list)|/(?:cart|basket|bag|warenkorb|panier|carrito|carrinho|carrello|wish-?list)/(?:add|remove|update|delete)|/(?:up|down)?vote\?")
+
+
+def deeds(url, deep=0):
+    """Does this address do something by itself once it is opened: into the basket, off a list, out of an account? Also when it only leads on to such a one."""
+    try:
+        if effects.LEAVES.search(url) or TAKES.search(url) or disguise.acts(url, ""):
+            return True
+        inside = [v for _, v in parse_qsl(urlsplit(url).query) if re.match(r"(?i)https?://|/\w", v)]
+    except ValueError:                          # nobody can say where that leads
+        return True
+    return deep < 3 and any(deeds(v if "//" in v else "https://x.example" + v, deep + 1) for v in inside)
+
+
+def stray(row, here):
+    """A link that is called Next or More and is not the page's own way on: an advert, another site, or an address that does something."""
+    url = row["value"] if row["role"] == "Hyperlink" else ""
+    home = lambda x: ".".join((urlsplit(x or "").hostname or "").split(".")[-2:])
+    return opens(url) and bool(ADVERT.search(url) or here and home(url) != home(here) or deeds(url))
 
 
 def same_place(url):
@@ -161,7 +184,8 @@ OF = re.compile(r"(?i)\b(?:page|seite|p\u00e1gina|pagina) (\d{1,5}) ?(?:of|von|s
 RANGE = re.compile(r"(?i)\b\d[\d.,]* ?(?:-|\u2013|to|bis|\u00e0|a) ?\d[\d.,]* (?:of|von|sur|de|di)(?: (?:over|about))? [\d.,]+")
 DOTS = re.compile(r"\s*(?:\u2026|\.{2,3}|\u22ef)\s*")
 MONTH = re.compile(r"(?i)\b(?:jan|feb|m\u00e4r|mar|apr|avr|ma[iy]|jui?n|jul|ago|aug|ao\u00fb|sep|set|o[ck]t|out|nov|de[cz]|dic|d\u00e9c)\w* ?,? ?(?:20)\d\d\b")
-FORM = re.compile(r"(?i)\b(?:check-?out|cart|basket|kasse|warenkorb|panier|carrito|carrello|survey|umfrage|quiz|exam|test|sign-?up|register|registration|onboarding|wizard|apply|application|booking|payment|step \d)\b")
+FORM = re.compile(r"(?i)\b(?:check-?out|cart|basket|kasse|warenkorb|panier|carrito|carrello|survey|umfrage|quiz|exam|test|sign-?up|register|registration|onboarding|wizard|apply|application|booking|payment|order|purchase|step \d)\b")
+STAGE = re.compile(r"(?i)\b(?:step|schritt|\u00e9tape|paso|passo|passaggio) \d+ ?(?:of|von|sur|de|di|/|:)|\b(?:review|place|complete|confirm) your (?:order|booking|purchase|answers|application)\b|\border (?:summary|total)\b|\?\W*$")
 NO_PAGER = re.compile(r"(?i)\b(?:slide|slides|slideshow|step|question|rate|rating|stars?|size|quantity|qty|guests|adults|month|week|photo|image)\b")
 PRESS = ("Hyperlink", "Button")
 
@@ -232,11 +256,12 @@ def lines(rows, here):
 
 def pager(rows, here):
     """The page's own way through its results, or nothing."""
-    p, rows = Pager(), [r for r in rows if real(r) and not r.get("is_password")]
+    ask = asks(rows)
+    p, rows = Pager(), [r for r in rows if real(r) and not r.get("is_password") and not (r["role"] == "Hyperlink" and len(r["label"]) < 60 and (side(r) or NUMBERED.fullmatch(" ".join(r["label"].split()))) and stray(r, here))]
     away = bool(FORM.search(re.sub(r"[/_]", " ", urlsplit(here or "").path)))              # a checkout and a quiz have their Next as well
     ends = [(r, *s) for r in rows if r["role"] in PRESS and len(r["label"]) < 60 for s in [side(r)] if s]
     found = lines(rows, here)
-    if (ends or found) and not away and asks(rows):
+    if (ends or found) and not away and (ask or any(len(r["label"]) < 160 and r["role"] == "Text" and STAGE.search(r["label"]) for r in rows)):
         away = not results(rows, here)          # questions to answer and no list: the next page of a form sends the answers
     for made, y, line, beside, links, make in found:
         if away and not made:
@@ -287,7 +312,7 @@ def pager(rows, here):
                 p.now, p.last = int(told[0][1]), int(re.sub(r"\D", "", told[0][2]) or 0) or None
             if not counts and (away or not (sure or told)):
                 continue
-            if sure and not counts and not told and slides(r, ends):
+            if sure and not counts and not told and slides(r, ends, rows):
                 continue                    # a carousel calls its arrows that, too
             if r["enabled"]:
                 good.append((bool(counts), bool(told), r))
@@ -302,25 +327,27 @@ def pager(rows, here):
 
 
 def asks(rows):
-    """Is there more to fill in here than a search box?"""
-    return sum(r["role"] in ("RadioButton", "CheckBox", "ComboBox") or r["role"] == "Edit" and not re.search(r"(?i)search|such|cherch|busc|cerc|pesquis", f"{r['label']} {r.get('hint') or ''}") for r in rows) > 1
+    """Is there anything to fill in here but a search box? One question on a page is a form as well."""
+    return any(r["role"] in ("RadioButton", "CheckBox", "ComboBox", "Spinner") or r["role"] == "Edit" and not re.search(r"(?i)search|such|cherch|busc|cerc|pesquis", f"{r['label']} {r.get('hint') or ''}") for r in rows)
 
 
-def slides(row, ends):
-    """Two arrows at the left and the right end of one strip turn that strip, and not the page."""
-    return row["role"] == "Button" and any(o is not row and o["role"] == "Button" and way != side(row)[0] and abs(middle(o) - middle(row)) < 24 and abs(o["at"][0] - row["at"][0]) > 420 for o, way, _ in ends)
+def slides(row, ends, rows=()):
+    """Two arrows at the left and the right end of one strip turn that strip, and not the page. A narrow strip is told by what it holds."""
+    held = lambda o: any(r["role"] == "Hyperlink" and reads(r) and min(o["at"][2], row["at"][2]) - 4 <= r["at"][0] and r["at"][2] <= max(o["at"][0], row["at"][0]) + 4 and r["at"][1] < row["at"][3] and r["at"][3] > row["at"][1] for r in rows)
+    return row["role"] == "Button" and any(o is not row and o["role"] == "Button" and way != side(row)[0] and abs(middle(o) - middle(row)) < 24 and (abs(o["at"][0] - row["at"][0]) > 420 or held(o)) for o, way, _ in ends)
 
 
 LOAD = strong(r"(?:load|fetch) (?:\d+ )?more(?: \w+){0,2}|(?:show|see|view|get) (?:\d+ )?more (?:results|items|products|posts|articles|listings|offers|stories)|more results|(?:mehr|weitere) laden|(?:mehr|weitere) [\w-]+ (?:laden|anzeigen)|(?:mehr|weitere) (?:ergebnisse|produkte|artikel|beitr\u00e4ge)|"
               r"charger (?:plus|la suite)(?: de [\w' ]+)?|(?:afficher|voir) plus (?:de |d')[\w' ]+|plus de r\u00e9sultats|cargar m\u00e1s(?: \w+)?|(?:mostrar|ver) m\u00e1s (?:resultados|productos|art\u00edculos)|m\u00e1s resultados|carica (?:altr[oiea]|di pi\u00f9)(?: \w+)?|(?:mostra|vedi) altr[ie] \w+|altri risultati|"
               r"carregar mais(?: \w+)?|(?:mostrar|ver) mais (?:resultados|produtos|artigos)|mais resultados")
 LOAD_PART = strong(r"(?:show|see|view) more|more|mehr (?:sehen|anzeigen)|voir plus|afficher plus|(?:ver|mostrar) m\u00e1s|(?:mostra|vedi) altro|(?:ver|mostrar) mais")
-NOT_LIST = re.compile(r"(?i)\b(?:comments?|replies|reviews?|kommentare|antworten|commentaires|r\u00e9ponses|comentarios|coment\u00e1rios|commenti|recensioni|filters?|options?|brands?|details?|info(?:rmation)?|photos?|images?)\b")
+NOT_LIST = re.compile(r"(?i)\b(?:comments?|replies|reviews?|kommentare|antworten|commentaires|r\u00e9ponses|comentarios|coment\u00e1rios|commenti|recensioni|filters?|options?|brands?|details?|info(?:rmation)?|photos?|images?|"
+                      r"credits?|money|funds|cash|coins?|tokens?|balance|guthaben|geld|cr\u00e9dits?|cr\u00e9ditos?|crediti?o?|argent|saldo|dinero|dinheiro|denaro|soldi)\b")          # the last ones cost something
 
 
-def loads(rows, items=()):
+def loads(rows, items=(), here=""):
     """The one button that adds to the list, or nothing. "Show more" alone also unfolds a filter or a text, so it has to stand right under the results."""
-    rows = [r for r in rows if r["role"] in PRESS and r["enabled"] and real(r) and len(r["label"]) < 60 and not NOT_LIST.search(r["label"])]
+    rows = [r for r in rows if r["role"] in PRESS and r["enabled"] and real(r) and len(r["label"]) < 60 and not NOT_LIST.search(r["label"]) and not stray(r, here)]
     # "Load more (24)", "Show more results: 12 of 96"
     text = lambda r: re.sub(r"\s*[(:\u00b7].*$|\s*\.\.\.$|\s*\u2026$", "", bare(r)).strip()
     sure = [r for r in rows if LOAD.fullmatch(text(r))]
@@ -482,7 +509,7 @@ class Trail:
         if window is None or not hasattr(window, "tap") or str(window.app).casefold() not in reflex.BROWSERS:
             raise Trouble("there is no web page in front")
         n = step.get("n")
-        n = int(n) if str(n or "").isdigit() else None
+        n = int(n) if str(n or "").isdecimal() else None
         page = window
         page.steady()                           # refuses a site that he hides
         if not page.doc:
@@ -596,7 +623,7 @@ class Trail:
     def more(self, page):
         rows = self.whole(page)
         items, before = results(rows, page.url), signs(rows)
-        row = loads(rows, items)
+        row = loads(rows, items, page.url)
         if not row:
             p = pager(rows, page.url)
             if p and p.next:
@@ -629,10 +656,10 @@ class Trail:
         return page.at["window_id"], next((t["id"] for t in page.tabs if t["selected"]), None)
 
     def fine(self, page, rows, items):
-        """Of these links the ones that need no yes, as (name, address)."""
+        """Of these links the ones that need no yes and only show something, as (name, address)."""
         look = copy.copy(page)                  # the gate goes by the rows of the window, and most of these are out of sight
         look.rows = {r["id"]: r for r in rows}
-        return [(" ".join(r["label"].split())[:80], r["value"]) for r in items if not self.host.terppilot.risk(dict(do="click", id=r["id"]), look)]
+        return [(" ".join(r["label"].split())[:80], r["value"]) for r in items if not deeds(r["value"]) and not self.host.terppilot.risk(dict(do="click", id=r["id"]), look)]
 
     def keep(self, page, rows):
         """Remember the list on this page, if it has one."""
@@ -720,6 +747,8 @@ class Trail:
         if not hit:
             raise Unsure("I do not know which results he means")
         key, known = hit
+        if key[1] is None and known.index(page.url) is None and same_place(page.url) != same_place(known.url):
+            raise Unsure("this browser does not tell its tabs apart, and this page is none of those results")
         there, was = (lambda: same_place(page.url) == same_place(known.url)), undo.spot(page)
         if there():
             self.outcome = "These are the results."
@@ -759,7 +788,10 @@ class Trail:
             raise Unsure("it is not certain which links are the results")
         if sent.veiled(page.at["window_id"]):
             raise Trouble("this is a private window, and new tabs would open outside of it")
-        good, key, desk = self.fine(page, rows, items)[:n], self.place(page), self.host.desktop
+        fine, key, desk = self.fine(page, rows, items), self.place(page), self.host.desktop
+        good, left = fine[:n], len(items) - len(fine)
+        if not good:
+            raise Unsure("these links do more than show a page")
         done, lost = [], 0
         try:
             for name, url in good:
@@ -775,7 +807,7 @@ class Trail:
                     self.host.terppilot.window = desk.tab(None, key[1], page, stay=False)
         if not done:
             raise Trouble("none of them opened")
-        self.outcome = f"Opened {len(done)} in new tabs: " + "; ".join(x[:50] for x in done) + "." + f" {lost} did not load." * bool(lost) + f" There are only {len(good)} here." * (len(good) < n)
+        self.outcome = f"Opened {len(done)} in new tabs: " + "; ".join(x[:50] for x in done) + "." + f" {lost} did not load." * bool(lost) + (f" I left out {left} that can do more than show a page." if left else f" There are only {len(good)} here." * (len(good) < n))
         return None
 
     # ---- the rest of what an add-on has -------------------------------------------

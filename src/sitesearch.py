@@ -90,6 +90,10 @@ OPENER = re.compile(rf"(?:\W|\b(?:open|show|toggle|expand|site|website|\u00f6ffn
                     r"\u00f6ffnen|anzeigen|einblenden|ouvrir|abrir|apri)\b)*|magnif\w+(?: glass)?|lupe|loupe|lupa|lente", re.I)
 PRESS = {"Button", "Hyperlink", "SplitButton", "MenuItem"}
 WRITES = {"Edit", "ComboBox"}
+ORDERS = re.compile(r"\b(?:commands?|befehle?|commandes?|comandos?|comandi|replace|ersetzen)\b", re.I)       # there Enter runs the first one that fits
+SENDS = re.compile(r"(?:^|[\W_])(?:chat|message|msg|comment|reply|compose\w*|prompt|ask)(?:$|[\W_])", re.I)
+PLAIN = re.compile(r"\W*(?:type|enter|write|start typing)(?: (?:here|something|anything|text|words?|a word|to begin))*\W*", re.I)
+ABOUT = re.compile(r"\b(?:numbers?|numero|n\u00famero|nummer|code|title|name|date|query|order)\b", re.I)          # "Item number", "Job title": one thing about something
 Found = namedtuple("Found", "box doubt")         # doubt: there is a box that may be it
 
 
@@ -119,6 +123,10 @@ def weigh(rows, box):
         return 0
     if lead and effects.TALKS.search(name[:lead.start()]) or re.search(r"(?i)\bor (?:send|write|ask|type a message)|\b(?:ask|message|reply|comment)\b", name):
         return 0                                # "Message #search-team", "Ask or search": that can send
+    if ORDERS.search(name) or not lead and SENDS.search(hint):
+        return 0
+    if name and not lead and not PLAIN.fullmatch(name) and (not THINGS.search(name) or ABOUT.search(name)):
+        return 0                                # "Your query", "First name", "Order number": it says what goes in there, and that is something else, whatever it is called inside or stands before "Search"
     if FILTER.search(f"{name} {hint}"):
         return 0
     if not THINGS.search(name) and (PART.search(name) and lead or PLACE.search(name)) or not name and PLACE.search(hint.replace("-", " ").replace("_", " ")):
@@ -129,6 +137,12 @@ def weigh(rows, box):
     if sure < 3:
         return 0
     return None if over_table(rows, box) else sure
+
+
+def nameless(box):
+    """Does nothing about this box say what goes in there? Then the magnifier that brought it up does. "Write to us" says it."""
+    name, hint = " ".join((box["label"] or "").split()), re.sub(r"(?<=[a-z])(?=[A-Z])", "-", box.get("hint") or "")
+    return (not name or bool(PLAIN.fullmatch(name))) and not LETTER.search(hint) and not SENDS.search(hint) and not FILTER.search(hint) and not PLACE.search(re.sub("[-_]", " ", hint))
 
 
 def high(rows, row):
@@ -164,6 +178,7 @@ def opener(rows):
 
 
 KEY = re.compile(r"(?i)q|s|k|kw|query|search\w*|\w*search|suche?|suchbegriff|keywords?|text|term|recherche|buscar?|busqueda|ricerca|pesquisa|zoek\w*")
+DOING = re.compile(r"(?i)(?:^|[/._-])(?:send|ask|post|reply|quickreply|message|chat|compose|comment|share|tweet|submit|new|create|add|vote|subscribe|translate|say)(?:$|[/._-])")
 WAY = re.compile(r"(?i)search|suche|recherche|buscar?|busqueda|ricerca|cerca|pesquisa|busca|zoek|find|catalogsearch|results?")
 
 
@@ -172,16 +187,23 @@ def same_site(a, b):
     return bool(a) and a == b
 
 
+def same_home(a, b):
+    """Also search.shop.example for www.shop.example."""
+    a, b = ((urlsplit(x or "").hostname or "").casefold().split(".")[-2:] for x in (a, b))
+    return bool(a[0]) and a == b
+
+
 def pattern(rows, url):
     """How this site writes a search as an address, as far as a link on the page or its own address shows it: what goes before the words, and what separates them. Never guessed."""
+    home, bare = urlsplit(url), lambda x: re.sub(r"^www\.|:(?:80|443)$", "", x.netloc.casefold())
     seen = [(url, None)] + [(str(r.get("value") or ""), r["label"]) for r in rows if r["role"] == "Hyperlink"]
     for link, label in seen:
         parts = urlsplit(link)
-        if parts.scheme not in ("http", "https") or not same_site(link, url) or effects.LEAVES.search(link):
-            continue
+        if parts.scheme not in ("http", "https") or not same_site(link, url) or effects.LEAVES.search(link) or label is not None and (parts.scheme == "http" != home.scheme or "@" in parts.netloc or bare(parts) != bare(home)):
+            continue                            # nor without encryption where he has it, with somebody's name in it, or at another door of the same machine
         way = any(WAY.fullmatch(x) for x in re.split(r"[/._-]", unquote(parts.path)))
         for k, v in parse_qsl(parts.query):
-            if KEY.fullmatch(k) and re.search(r"[^\W\d_]", v) and (way or label and flat(v) == flat(label)):
+            if KEY.fullmatch(k) and re.search(r"[^\W\d_]", v) and (way or label and flat(v) == flat(label) and not (re.fullmatch(r"(?i)text|term", k) or DOING.search(unquote(parts.path)))):
                 return f"{parts.scheme}://{parts.netloc}{parts.path}?{k}="
         m = re.fullmatch(r"(.*/(?:search|suche|recherche|buscar|busca|cerca|zoeken))/([^/]+)/?", parts.path)
         if m and not parts.query and label and flat(m[2]) == flat(label):
@@ -369,8 +391,8 @@ class Sitesearch:
     def opened(self, page, found):
         """The box that comes up behind the site's magnifier, or nothing."""
         button = None if found.doubt else opener(page.body)
-        if not button:
-            return None
+        if not button or button["role"] == "Hyperlink" and str(button.get("value") or "").startswith("http") and not same_home(button["value"], page.url):
+            return None                         # a link to somebody else's search: his words are for this site
         had = {r["id"] for r in page.body}
         self.push(page, button)
         end = time.perf_counter() + 4
@@ -382,7 +404,7 @@ class Sitesearch:
                 time.sleep(.2)                  # it may still be sliding in
                 return page.steady().rows.get(box["id"]) or box
             fresh = [r for r in rows if r["role"] in WRITES and r["id"] not in had | picks and r.get("focused") and not r.get("is_password")]
-            if len(fresh) == 1 and weigh(rows, fresh[0]) == 0 and not LETTER.search(f"{fresh[0]['label']} {fresh[0].get('hint')}") and not PLACE.search(fresh[0]["label"]):
+            if len(fresh) == 1 and nameless(fresh[0]):
                 return fresh[0]                 # one without a name that came with the cursor in it, behind a magnifier
         raise Unsure("the search button brought up no box")
 

@@ -145,6 +145,8 @@ def addresses():
     check("what may be opened", trail.opens("https://a.example/x") and not any(map(trail.opens, ("javascript:alert(1)", "file:///c:/x", "https://me:pw@a.example/", "", None, "https://a.example/a b", "mailto:a@b.example"))))
     make = trail.counting({2: "https://a.example/s?q=7&start=10", 3: "https://a.example/s?q=7&start=20"}); check("addresses that count results", make(1).endswith("q=7&start=0") and make(12).endswith("start=110"))
     make = trail.counting({1: "https://a.example/blog", 2: "https://a.example/blog/page/2/", 3: "https://a.example/blog/page/3/"}); check("addresses that count pages", make(9) == "https://a.example/blog/page/9/")
+    for x in ("list/7/delete", "cart/add?id=1", "?add-to-cart=22", "item/1?action=delete", "unsubscribe?u=77", "go?to=https%3A%2F%2Fa.example%2Funsubscribe%3Fu%3D7", "logout", "r?next=/account/signout", "r?next=/cart/add?id=4", "vote?id=3&how=up", "basket/remove/3", "go?to=http://[x"): check(f"does something: {x}", trail.deeds("https://a.example/" + x))
+    for x in ("kettle/7", "news/how-to-delete-your-account", "s?q=delete+account", "cart", "url?q=https%3A%2F%2Fb.example%2Fkettles", "devotees?x=1", "p/7?ref=/lamps"): check(f"only shows something: {x}", not trail.deeds("https://a.example/" + x))
     check("no rule, no address", trail.counting({1: "https://a.example/kettle-19", 2: "https://a.example/lamp-22", 3: "https://a.example/pan-7"}) is None and trail.counting({2: "https://a.example/s?page=2"}) is None)
     p = lambda a, b: trail.paged("https://a.example/" + a, "https://a.example/" + b)
     check("a numbered address of the same list", p("s?q=x&page=2", "s?q=x") == ("page", 2, 1) and p("s?q=x&start=20", "s?q=x&start=10") == ("start", 20, 10) and p("blog/page/3", "blog/page/2") == ("/page", 3, 2) and p("news?p=2", "news")[1:] == (2, 1))
@@ -178,6 +180,12 @@ def pagers():
     check("a step of a form", look(row_of(("Back",), ("Next",)), "https://a.example/checkout/address") is None and look(row_of("Page 2 of 5", ("Back",), ("Next",)), "https://a.example/survey/12") is None)
     form = [("RadioButton", x, 100, 400 + 40 * n, 130, 420 + 40 * n) for n, x in enumerate(("Very happy", "Not happy"))]; check("the next page of a form with questions", all(look(form + row_of(*x)) is None for x in ((("Next page",),), ("Page 2 of 5", ("Next",)), ("1", ("2",), ("3",), ("Next",)))))
     boxes = [("CheckBox", x, 20, 100 + 30 * n, 40, 120 + 30 * n) for n, x in enumerate(("Copper", "Glass", "Steel"))]; check("but not of a list with filters", says(look(boxes + [("L", f"A copper kettle that whistles, number {n}", 300, 100 + 90 * n, 700, 130 + 90 * n, f"https://a.example/kettle/{n}") for n in range(5)] + row_of(("Next page",))).next) == "Next page")
+    one = [("Edit", "What is your name?", 100, 300, 400, 330)]; ways = (row_of(("Next page",)), row_of("Page 2 of 5", ("Back",), ("Next",)), row_of("1", ("2",), ("3",), ("Next",)))
+    check("one question is a form, too", all(look(x + w, "https://a.example/f/ab12") is None for w in ways for x in (one, [("Edit", "Password", 100, 300, 400, 330)], [("Spinner", "Nights", 100, 300, 400, 330)], [("T", "How many of you are coming?", 100, 850, 400, 880)])))
+    check("the pages of an order", all(look([("T", x, 100, 100, 400, 130), ("T", "Lamp, $310.00", 100, 200, 400, 230)] + w, "https://a.example/f") is None for w in ways for x in ("Review your order", "Step 2 of 3: Delivery", "Schritt 2 von 3")) and look(ways[1], "https://a.example/order/77") is None)
+    check("an advert called Next page", all(look(row_of(("Next page", x))) is None for x in ("https://ads.example/click?x=1", "https://ad.doubleclick.net/clk?x=1", "https://a.example/aclk?x=1")) and look(row_of("1", ("2", A + "&page=2"), ("3", A + "&page=3"), ("Next", "https://ads.example/c"))).next["label"] == "2")
+    check("an address that puts something in the basket", look(row_of("1", ("2", "https://a.example/cart/add?id=2"), ("3", "https://a.example/cart/add?id=3"), ("Next", "https://a.example/cart/add?id=2")), "https://a.example/cart/add") is None)
+    check("a narrow carousel", look([("B", "Previous page", 100, 300, 130, 400), ("L", "A copper kettle", 140, 300, 470, 400, "https://a.example/p/1"), ("B", "Next page", 480, 300, 510, 400)]) is None)
     check("photo 1 of 5", look(row_of("1 / 5", ("\u203a",))) is None and look(row_of("Photo 1 of 5", ("Next",))) is None)
     check("a calendar", look(row_of(("\u2039",), "December 2026", ("\u203a",), y=300) + sum((row_of(*((str(w * 7 + d),) for d in range(1, 8)), y=340 + 40 * w) for w in range(4)), [])) is None)
     check("slides, stars and questions", all(look(row_of((f"{x} 1",), *((str(n),) for n in range(1, 6)), ("Next",))) is None for x in ("Slide", "Rate", "Question")))
@@ -209,7 +217,8 @@ def loading():
     r = trail.loads(rows(SNAP["recipes"]), trail.results(rows(SNAP["recipes"]), "https://recettes.example/")); check("the one under the list, not the one in the text nor the one for comments", r["label"] == "Voir plus" and r["at"][1] > 600)
     check("a filter's show more is none", trail.loads(rows(SNAP["shop"]), trail.results(rows(SNAP["shop"]), "https://lichterei.example/")) is None)
     for word in ("Load more", "Show more results", "Load more (24)", "LOAD 20 MORE", "Mehr laden", "Weitere Produkte anzeigen", "Charger plus", "Voir plus de r\u00e9sultats", "Cargar m\u00e1s", "Mostrar m\u00e1s resultados", "Carica altri", "Mostra altri prodotti", "Carregar mais", "Ver mais resultados"): check(word, get(row_of((word,))) == word)
-    for word in ("Load more comments", "Show more", "See more", "Mehr anzeigen", "Show more filters", "Learn more", "More details", "Download more RAM"): check(f"alone it is none: {word}", get(row_of((word,))) is None)
+    for word in ("Load more comments", "Show more", "See more", "Mehr anzeigen", "Show more filters", "Learn more", "More details", "Download more RAM", "Load more credit", "Load more money"): check(f"alone it is none: {word}", get(row_of((word,))) is None)
+    check("nor one that leads to somebody else", trail.loads(rows(row_of(("More results", "https://ads.example/x"))), (), "https://a.example/s") is None and trail.loads(rows(row_of(("More results", "https://a.example/s?p=2"))), (), "https://a.example/s"))
     a, b = trail.signs(rows(SNAP["recipes"])), trail.signs(rows(SNAP["recipes"] + [("L", f"Another good soup, number {n}", 0, 0, 90, 20, f"https://recettes.example/{n}") for n in range(5)]))
     check("more, other, and the same", trail.grown(a, b) and not trail.grown(a, a) and not trail.turned(a, a) and not trail.turned(a, a | {("It is 12:31 now, still open", "")}) and trail.turned(a, trail.signs(rows(SNAP["shop"]))) and not trail.grown(a, trail.signs(rows(SNAP["shop"]))))
 
@@ -287,6 +296,11 @@ def doing():
         t, w = world(A); risky[0] = "lamp 11"; r = does(t, w, "open", n=2); check("a link that would need a yes is left out", [u for u, _ in opened] == ["https://b10.example/story", "https://b12.example/story"] and not asked, repr(r)); risky[0] = None
         t, w = world(A); halt[0] = 2; r = does(t, w, "open", n=5); check("stop in the middle", isinstance(r, pilot.Halt) and len(opened) == 2 and w.now == 1); halt[0] = False; broken[0] = "b11"
         t, w = world(A); r = does(t, w, "open", n=4); check("one that does not load is said", "1 did not load" in r and r.startswith("Opened 3") and w.now == 1, repr(r)); broken[0] = ""
+        cart = "https://a.example/sale"; sites[cart] = [("L", f"A copper kettle that whistles, number {n}", 300, 100 + 90 * n, 700, 130 + 90 * n, "https://a.example/" + ("cart/add?id=1" if n == 1 else f"kettle/{n}")) for n in range(5)]
+        trail_results, trail.results = trail.results, lambda some, here: [r for r in some if r["role"] == "Hyperlink"]
+        try: t, w = world(cart); r = does(t, w, "open", n=5); check("one that would go into the basket is left out, and that is said", len(opened) == 4 and not any("cart" in u for u, _ in opened) and "left out 1" in r and "only" not in r, repr(r)); t.look(w); check("and is not walked to later", not any("cart" in u for x in t.lists.values() for _, u in x.items))
+        finally: trail.results = trail_results
+        t, w = world(A); t.look(w); t.lists = {(7, None): x for x in t.lists.values()}; t.place = lambda page: (7, None); w.visit("https://mail.example/draft"); r = does(t, w, "results"); check("tabs that cannot be told apart: his page stays", isinstance(r, pilot.Unsure) and w.url == "https://mail.example/draft", repr(r))
         t, w = world("https://c.example/article"); r = does(t, w, "open", n=3); check("no list: the planner's", isinstance(r, pilot.Unsure) and not opened, repr(r))
     finally: surf.seen, sent.veiled, trail.undo.went = was
 
