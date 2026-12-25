@@ -804,6 +804,7 @@ class Page(Window):
     url, title, body, tabs, doc = "", "", (), (), None              # until it has been read
     home = None                 # a browser window belongs to no other, see onward() in pilot.py
     loudness = None             # what the video's sound was before it was changed, for undo
+    posted = False                          # letters went out since the last chord
     spaced, lists = False, True             # did the app put a space behind the name it filled in; does it offer names at all
     quit = staticmethod(lambda: False)      # did he say stop? Then a slow page is not waited for any longer
     asks, left, felt = "", None, None       # the browser's own question over the page; how it was before the last press; the spot that was just looked at
@@ -1583,6 +1584,7 @@ class Page(Window):
     def chord(self, keys):
         """A key with ctrl, shift or alt held, for this window only: the user's own keyboard never sees it."""
         self.stir()
+        self.through()
         *mods, last = [k.strip().casefold() for k in keys.split("+")]
         held = [dict(ctrl=17, control=17, shift=16, alt=18).get(m) for m in mods]
         code = KEYS.get(last) or (ord(last.upper()) if len(last) == 1 and last.isalnum() else None)
@@ -1630,7 +1632,7 @@ class Page(Window):
         """Type. A new line is shift+enter where the box has lines, because a bare enter sends in many chats; elsewhere it is a space.
         more: this goes on where the last piece ended."""
         self.spaced = more and self.spaced
-        parts = text.replace("\r", "").split("\n")
+        parts = text.replace("\r", "").replace("\t", "    " if many else " ").split("\n")            # a page takes no tab as a letter: "Name" and "City" would become one word
         if not many:
             return self.chars(" ".join(parts))
         if not parts[0]:
@@ -1640,7 +1642,7 @@ class Page(Window):
             if n:
                 if self.quit() and not over:
                     raise Stop("he said stop in the middle of the text")
-                time.sleep(.05)
+                time.sleep(.02)                 # and the time that chord() waits for the letters
                 self.chord("shift+enter")
                 time.sleep(.03)
             for bit in filter(None, NAMED.split(part)):
@@ -1804,6 +1806,18 @@ class Page(Window):
             u.PostMessageW(hwnd, 0x102, raw[i] | raw[i + 1] << 8, 1)
             if i % 64 == 62:
                 time.sleep(.004)
+                u.SendMessageTimeoutW(hwnd, 0, 0, 0, 2, 3000, c.byref(c.c_size_t()))        # a busy browser gets time: of what piles up Windows drops everything over 10,000
+        self.posted = True
+
+    def through(self):
+        """Letters are posted and a chord is sent, and what is sent comes first. A busy browser would get the new line, or the ctrl+enter that sends, in front of the last words."""
+        hwnd, out, more = self.at["window_id"], c.c_size_t(), 3 * self.posted
+        for _ in range(more):                   # each answer means that it goes on through what is waiting
+            c.set_last_error(0)
+            if not u.SendMessageTimeoutW(hwnd, 0, 0, 0, 2, 3000, c.byref(out)) and c.get_last_error() == 1460:
+                raise Stop("the browser did not keep up with the typing, so the next keys were not pressed. Look how far the text came")
+            time.sleep(.01)
+        self.posted = False
 
     def writes_in(self):
         """The box on this page that has the cursor, also while another window is in front. False: the cursor is in no box. Nothing: nobody knows."""

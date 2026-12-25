@@ -533,31 +533,63 @@ class Box:
             if not (self.owns(min(back + 8, len(self.typed))) if self.reads else self.untouched()):
                 return False
             if self.at_once:
-                self.swap(self.typed[same:], text[same:])
-                self.typed, self.wrote = text, c.windll.kernel32.GetTickCount()
-                return True
+                return self.at_a_stroke(text, same)
             if not self.reads:
                 self.erase(back)
                 self.typed = self.typed[:same]
             elif not self.take_back(back):
                 return False
         if len(text) > same:
+            if self.at_once:
+                return self.at_a_stroke(text, same)
             self.put(text[same:])
         self.typed, self.wrote = text, c.windll.kernel32.GetTickCount()
         return True
+
+    def at_a_stroke(self, text, same):
+        """For edit boxes: what stands there is the beginning of this text already, as far as `same`. A box that is full takes in only a part, and says nothing."""
+        if native.u.GetWindowLongW(native.w.HWND(self.hwnd), -16) & 0x800:
+            raise NoBox("That box can only be read")
+        new, went = text[same:], self.swap(self.typed[same:], text[same:])
+        self.wrote = c.windll.kernel32.GetTickCount()
+        if went is None:
+            self.typed = text
+            return True
+        n = 0
+        while n < len(new) and self.size(new[:n + 1]) <= went:
+            n += 1
+        self.typed = text[:same + n]
+        self.whole = (self.typed if text[same + n].isspace() else re.sub(r"\S+\Z", "", self.typed)).strip()       # half a word is not there yet
+        raise NoBox("No more fits into that box")
 
     def size(self, text):
         """How many places an edit box counts for this text."""
         return len(text.replace("\n", ("\r" if self.rich else "\r\n") if self.many else " ").encode("utf-16-le")) // 2
 
     def swap(self, old, new):
-        """Edit boxes do it in one step: mark the old letters, put the new ones in their place."""
-        start, end = c.c_uint(), c.c_uint()
-        native.send(self.hwnd, 0xB0, c.addressof(start), c.addressof(end))
+        """Edit boxes do it in one step: mark the old letters, put the new ones in their place. Gives how many places of the new ones are there if that is not all of them, else nothing."""
+        spot, long = self.cursor(), self.ask(0xE)
+        if spot is None:                                # taken for 0, the marking would reach over all of his text
+            raise NoBox("The program did not keep up")
+        first = spot[0] - self.size(old)
         if old:
-            native.send(self.hwnd, 0xB1, start.value - self.size(old), end.value)
+            self.ask(0xB1, max(0, first), spot[1])
         text = c.create_unicode_buffer(new.replace("\n", "\r\n" if self.many else " "))
-        native.send(self.hwnd, 0xC2, 1, c.addressof(text))
+        self.ask(0xC2, 1, c.addressof(text))
+        now, longer, size = self.cursor(), self.ask(0xE), self.size(new)
+        if None in (now, long, longer) or now[1] - first >= size or longer - long >= size - (spot[1] - first):       # one of the two is enough: not every box tells both
+            return None
+        return max(0, now[1] - first)
+
+    def ask(self, message, a=0, b=0):
+        """One message to the edit box, with the time that a busy program needs. Nothing: no answer. It can still do it later, so nothing is sent twice."""
+        out = c.c_size_t()
+        return out.value if native.u.SendMessageTimeoutW(self.hwnd, message, a, b, 2, 2000, c.byref(out)) else None
+
+    def cursor(self):
+        """From where to where it is marked, or nothing if the program does not answer."""
+        start, end = c.c_uint(), c.c_uint()
+        return None if self.ask(0xB0, c.addressof(start), c.addressof(end)) is None else (start.value, end.value)
 
     def erase(self, n):
         for i in range(n):

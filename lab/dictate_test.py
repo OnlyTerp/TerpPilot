@@ -214,6 +214,78 @@ def go():
     check("he presses the key a second after a new window came up: he means that one, but not one that has only just come, and by voice it stays as it was", got, [2, 1, 1])
 
 
+class Edit:
+    """An edit box of Windows' own, as far as it is written to here. stall: for so many ms its program answers nobody. most: how much it takes in. What was sent too early is still done afterwards."""
+    def __init__(e, text="", most=30000, stall=0, style=0): e.text, e.a, e.b, e.most, e.stall, e.style = text, len(text), len(text), most, stall, style
+
+    def __call__(e, hwnd, message, a, b, how, wait, out):
+        late, e.stall = e.stall > wait, max(0, e.stall - wait); c, size = dictate.c, len(e.text)
+        if message == 0xB0 and not late: c.c_uint.from_address(a).value, c.c_uint.from_address(b).value = e.a, e.b
+        elif message == 0xB1: at = [size if x < 0 or x > size else x for x in (a, b)]; e.a, e.b = min(at), max(at)
+        elif message == 0xC2: new = c.wstring_at(b)[:max(0, e.most - size + e.b - e.a)]; e.text = e.text[:e.a] + new + e.text[e.b:]; e.a = e.b = e.a + len(new)
+        out._obj.value = size if message == 0xE else 0; return int(not late)
+
+
+def native_box(edit, *said):
+    """These sentences into such a box. Gives what stands in it, what he was told at the end, and what was copied."""
+    u, B = dictate.native.u, dictate.Box; was = u.SendMessageTimeoutW, u.GetWindowLongW, B.native, B.before, B.here
+    def into(b, hwnd): b.hwnd, b.rich, b.at_once, b.many, b.el = 7, False, True, False, None; return False
+    u.SendMessageTimeoutW, u.GetWindowLongW, B.native, B.before, B.here = edit, lambda *a: edit.style, into, lambda b, k: edit.text[max(0, edit.b - k):edit.b], lambda b, s: True
+    s, d, p = pad(); keep = type(p).tap; del type(p).tap
+    try:
+        for t in said: d.add(t)
+        d.add("Done."); return edit.text, s.over, [m["text"] for m in s.pushed if m["t"] == "clip"]
+    finally: type(p).tap = keep; d.drop(); u.SendMessageTimeoutW, u.GetWindowLongW, B.native, B.before, B.here = was
+
+
+def windows():
+    his = "All of this is his own text, and it was here first. "; two = "We meet on Tuesday.", "No, make that Friday."
+    check("a usual box: a word is put right", native_box(Edit(his), *two)[0], his + "We meet on Friday.")
+    class Slow(Edit):
+        def __call__(e, hwnd, message, a, b, how, wait, out):
+            if message == 0xB0 and "Tuesday" in e.text and not hasattr(e, "was"): e.was, e.stall = True, 400        # busy for a moment, right when the word is to be put right
+            return Edit.__call__(e, hwnd, message, a, b, how, wait, out)
+    check("the program is busy for a moment: his own text stays, and the word is still put right", native_box(Slow(his), *two)[0], his + "We meet on Friday.")
+    class Stuck(Edit):
+        def __call__(e, hwnd, message, *more): e.stall = 10 ** 6 if message == 0xB0 else 0; return Edit.__call__(e, hwnd, message, *more)
+    check("it answers no more: nothing is touched, he is told, and it is copied", native_box(Stuck(his), "Call me."), (his, ["The program did not keep up. It is copied"], ["Call me."]))
+    check("a box that takes only so many letters: the rest is not lost, and he is told", native_box(Edit(most=20), "We meet on Friday at the old harbour."), ("We meet on Friday at", ["No more fits into that box. The rest is copied"], ["the old harbour."]))
+    check("  the same in the middle of a word", native_box(Edit(most=22), "We meet on Friday at the old harbour.")[2], ["the old harbour."])
+    check("a full one: all of it is copied", native_box(Edit(his, most=len(his)), "Call me."), (his, ["No more fits into that box. It is copied"], ["Call me."]))
+    check("one that can only be read is left as it is", native_box(Edit(his, style=0x800), "Call me."), (his, ["That box can only be read. It is copied"], ["Call me."]))
+
+
+def pages():
+    """Letters are posted and a chord is sent, and Windows gives a window what was sent first."""
+    import threading, collections, page
+    class Browser:
+        def __init__(b, stall): b.sent, b.posted, b.text, b.on, b.until, b.shift = collections.deque(), collections.deque(), "", True, time.perf_counter() + stall, False; threading.Thread(target=b.pump, daemon=True).start()
+        def PostMessageW(b, hwnd, message, a, x): b.posted.append((message, a)); return 1
+        def SendMessageTimeoutW(b, hwnd, message, a, x, how, wait, out): done = threading.Event(); b.sent.append((message, a, done)); return int(done.wait(wait / 1000))
+        def pump(b):
+            while b.on:
+                if time.perf_counter() < b.until: time.sleep(.001); continue
+                if b.sent: message, a, done = b.sent.popleft(); b.take(message, a, True); done.set()
+                elif b.posted: b.take(*b.posted.popleft(), False)
+                else: time.sleep(.0005)
+        def take(b, message, a, sent): b.text += "\n" if message == 0x100 and a == 13 else chr(a) if message == 0x102 and a >= 32 else ""
+        def __getattr__(b, name): return lambda *a: 1
+    def typed(text, many=True, stall=0.0):
+        P = page.Page.__new__(page.Page); P.at, P.fox, P.quit, P.body, P.stir = dict(window_id=5), False, lambda: False, [], lambda: None; b = Browser(stall); real, page.u = page.u, b
+        try: P.write(text, many)
+        finally:
+            end = time.time() + 3
+            while (b.sent or b.posted) and time.time() < end: time.sleep(.005)
+            time.sleep(.01); b.on, page.u = False, real
+        return b.text
+    page.Page.fox, fox = False, page.Page.__dict__["fox"]
+    try:
+        text = "The first line of it, which is long enough to be posted in pieces.\nThe second one.\nAnd the third."
+        check("a page takes lines as they are", typed(text), text); check("a browser that is busy for a moment gets the new lines where they belong", typed(text, stall=.3), text)
+        check("a tab is no letter to a page, so the words beside it do not grow together", (typed("Name\tCity", False), typed("def f():\n\treturn 1")), ("Name City", "def f():\n    return 1"))
+    finally: page.Page.fox = fox
+
+
 def speech():
     """Every clip is fed at the speed it was spoken. When do the first words stand there, and when the last?"""
     import numpy as np, ears, dictate_say as D
@@ -362,7 +434,7 @@ def main():
     if "speech" in sys.argv: speech()
     elif "boxes" in sys.argv: boxes()
     elif "bar" in sys.argv: bar()
-    else: rules(); go()
+    else: rules(); go(); windows(); pages()
     print(f"{n - len(bad)} of {n}" + ("" if not bad else "   FAILED")); sys.stdout.flush(); os._exit(bool(bad))
 
 
