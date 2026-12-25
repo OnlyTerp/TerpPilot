@@ -66,7 +66,7 @@ QUIET |= {"hearsay": None, "quiz": None, "his turn": None, "call": {"muted", "mu
 # unknown: it can change something without an entry, and "undo that" passes over it.
 CONTRACT = {kind: how for how, kinds in dict(
     reads=("agenda", "check", "hearsay", "his turn", "page", "papers", "peek", "quiz", "recall", "tools"),
-    notes=("cells", "chore", "count", "doc", "event", "fill", "fix", "forget", "gdoc", "gsheet", "list", "mail", "notice", "numbers", "pdf", "pointed", "remember", "space", "timer", "tool", "tweak", "undo"),
+    notes=("appbook", "cells", "chore", "count", "doc", "event", "fill", "fix", "forget", "gdoc", "gsheet", "list", "mail", "notice", "numbers", "pdf", "pointed", "remember", "space", "timer", "tool", "tweak", "undo"),
     final=("agent", "call", "captions", "drag", "draw", "each", "feedback", "gaming", "habit", "inbox", "java", "media", "meter", "obs", "onair", "pc", "pick", "pin", "play", "privacy", "program", "react", "renew", "rest", "saved", "sketch", "sys", "web", "work"),
     unknown=("backup", "follow", "gamefeed", "guide", "hello", "lesson", "listen", "narrate", "skill", "teach", "weather")).items() for kind in kinds}
 

@@ -108,7 +108,7 @@ BOX = tempfile.TemporaryDirectory(prefix="scheduledeep-"); BOXES = iter(range(99
 def plan(now, *rows, file=True):
     """The habits with these schedules at this moment, without their thread. ran: (request, for when, at what time)."""
     clock.now = now; h = habits.Habits.__new__(habits.Habits); h.host, h.path = Host(), Path(BOX.name) / str(next(BOXES)) / "habits.json"
-    h.state = dict(routines={}, watchers=[], schedules=[dict(x, id=n) for n, x in enumerate(rows, 1)], missed=[], late=[], next=len(rows) + 1)
+    h.state = dict(routines={}, course={}, watchers=[], schedules=[dict(x, id=n) for n, x in enumerate(rows, 1)], missed=[], late=[], next=len(rows) + 1)
     h.lock, h.clock, h.names, h.live, h.going, h.slow, h.timers, h.woken, h.starter = threading.RLock(), threading.Lock(), {}, {}, {}, set(), None, None, Starter()
     h.unread = False; h.since = h.seen = now; h.dark, h.zone, h.wake, h.rung, h.bell, h.touched, h.returned = (0, 0), late.zone(), None, None, None, False, {}
     h.ran, h.behind = [], []; h.show = lambda: None; h.hand_in = lambda ask, window, x, at: (h.ran.append((ask, at, clock.now)), h.going.clear())

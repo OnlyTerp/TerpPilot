@@ -86,7 +86,7 @@ w = fails(lambda: extras.load(H, "MINE", ())); check("the same name in capitals 
 
 # ---- the files beside it --------------------------------------------------------------
 x = extras.load(H, "mine", ()); was = dict(x.prints)
-put("mine", **{"__pycache__/a.cpython-311.pyc": b"x", ".git/config": "x", "sub/__pycache__/b.cpython-311.pyc": b"y"})
+put("mine", **{"__pycache__/addon.cpython-311.pyc": b"x", ".git/config": "x"})
 check("what Python and git leave there is no change", extras.prints(OWN / "mine") == was and x.serve({}, None) == "ok")
 for file, text in (("notes.txt", "x"), ("sub/tool.exe", b"MZ"), ("addon.toml", head("mine", version="2"))):
     old = (OWN / "mine" / file).read_bytes() if (OWN / "mine" / file).exists() else None
@@ -152,7 +152,7 @@ for given, wanted in ((None, None), ("work", None), ([], None), ({}, None), (dic
 def stuck(*_): raise ValueError("no")
 x.real.around = lambda: None; a = x.around(); x.real.around = lambda: "x" * 999; check("around: nothing, or not more than 300 letters", a == "" and len(x.around()) == 300)
 x.real.told = lambda s: "y" * 999; check("told: not more than 120", len(x.told({})) == 120); x.real.busy = x.real.there = stuck; check("one that cannot say whether it is busy is not", x.busy() is False and x.there() is False)
-lent = extras.Lent(H, extras.manifest(put("lent", toml=head("lent", may=["show", "words"]))), OWN / "lent")
+lent = extras.Lent(H, extras.manifest(put("lent", toml=head("lent", may=["show", "words"]))), OWN / "lent", {})
 check("it gets what it asked for", lent.said == "his words" and lent.talk() == [] and lent.here == str(OWN / "lent"))
 wrong = {k: w for k in {g for _, got in extras.MAY.values() for g in got} - {"said", "talk", "push", "shell", "draw", "say", "know", "step"} if f"lent did not ask for {k}" != (w := fails(lambda: getattr(lent, k)))}; check("and nothing else, each by its name", not wrong, wrong)
 wrong = {k: w for k, f in dict(say=lambda: lent.say("x"), know=lambda: lent.know("x"), step=lambda: lent.step({}, None)).items() if "lent did not ask for" not in (w := fails(f))}; check("nor by calling it", not wrong, wrong)

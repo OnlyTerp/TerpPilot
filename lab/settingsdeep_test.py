@@ -203,7 +203,7 @@ def keys():
     got, said = main("--brain", "api", "--address", "https://example.com/v1", "--key", "LAB_MADE_UP_KEY", "--model", "m", "--voice", "none", "--yes")
     s = parts.read(); words = " ".join([said, parts.leaves(s), str(parts.told(s)), parts.about(s), FILE.read_text("utf-8")])
     check("a key that is in its variable: its value is neither printed nor kept, only its name", s["brain"]["key"] == "LAB_MADE_UP_KEY" and "LAB_MADE_UP_KEY" in words and tail not in words, words)
-    check("and without one that is missing it says how to set it", "is not set" in quiet(configure.api, Fake(key="LAB_NOT_THERE_KEY", maker="", address="", model="m", yes=True))[1] and "is not set" not in said, said)
+    check("and without one that is missing it says how to set it", "is not set" in quiet(configure.api, Fake(key="LAB_NOT_THERE_KEY", maker="", address="https://example.com/v1", model="m", yes=True))[1] and "is not set" not in said, said)
 
 
 # ---- configure.py: writing it ----------------------------------------------
@@ -323,7 +323,7 @@ def switches():
         def start(self, key, kept, *_): looked.append(kept)
     was, dictate.Dictation = dictate.Dictation, Writes; looked.clear()
     try:
-        app.Session.dictate(Fake(data=look, mode="", dictation=Writes(0), before_it="", ears=None, set_mode=lambda *a, **k: None, log=lambda *a, **k: None), key=True)
+        app.Session.dictate(Fake(data=look, kept_settings=lambda: app.Session.kept_settings(Fake(data=look)), mode="", dictation=Writes(0), before_it="", ears=None, set_mode=lambda *a, **k: None, log=lambda *a, **k: None), key=True)
     finally:
         dictate.Dictation = was
     check("  and dictation starts with his language", looked and isinstance(looked[0], dict) and looked[0].get("language") == "de", looked)
