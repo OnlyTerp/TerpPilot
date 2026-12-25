@@ -276,7 +276,7 @@ wipe.onclick=()=>{send({t:'draw clear'});ink(false)};
    for Stop would undo. It goes with the words it is about, waits for a mouse that is near, and nothing in its first 0.7 seconds counts. Over a film, and for what another program did, it comes only with the mouse. */
 let offer=null,undoAt=0;const undo=document.createElement('button');undo.id='undo';undo.className='chip';undo.dataset.solid='';undo.textContent='Undo';undo.title='The same as saying \u201cundo that\u201d';
 function offers(m){if(offer)clearInterval(offer.tick);offer=m&&m.undo?{n:m.undo,theirs:!!m.theirs,at:now(),until:now()+8000,said:'',tick:setInterval(offered,300)}:null;if(offer){undo.classList.remove('taken');undoAt=now()}if(m)paint()}
-function offered(){const t=now(),near=undo.isConnected&&(over||undo.matches(':hover')||document.activeElement===undo);if(near){offer.until=Math.max(offer.until,t+2500);last=t}if(t>offer.until||t-offer.at>60000){offers();paint()}}
+function offered(){const t=now(),near=undo.isConnected&&(over||undo.matches(':hover')||document.activeElement===undo&&has());if(near){offer.until=Math.max(offer.until,t+2500);last=t}if(t>offer.until||t-offer.at>60000){offers();paint()}}
 /* What he says next, and what is said about the result, does not make it older. Anything else that comes up on the bar does. */
 function about(line,as){if(as==='you')return true;if(as!=='it'||now()-offer.at>(live()?4000:1500)&&!line.startsWith(offer.said||'\n'))return false;offer.said=offer.said||line.slice(0,12);return true}
 function undoes(){if(undo.classList.contains('taken'))return;const on=!!offer&&ready&&!holding&&!ringer&&!inked&&!$('wrap').hidden&&(!!over||!offer.theirs&&!full);if(on===undo.isConnected)return;if(!on)return undone();
