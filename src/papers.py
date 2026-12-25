@@ -169,7 +169,9 @@ def excel(z):
         styles = part(z, "xl/styles.xml")
         own = {attr(f, "numFmtId"): re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', "", attr(f, "formatCode")).casefold() for f in styles.iter() if tag(f) == "numFmt"}
         looks = [attr(x, "numFmtId") for g in styles if tag(g) == "cellXfs" for x in g]
+        long = {attr(f, "numFmtId") for f in styles.iter() if tag(f) == "numFmt" and re.search(r"(?i)\[h+\]", attr(f, "formatCode"))} | {"46"}          # hours that go on after 24, as on a time sheet
     days = [bool(re.search(r"[yd]|mmm", own[x])) if x in own else x in ("14", "15", "16", "17", "22") for x in looks]
+    clocks = [x in long or (bool(re.search(r"h+\W*(?:m|am)", own[x])) if x in own else x in ("18", "19", "20", "21", "22")) for x in looks]
     book, links = part(z, "xl/workbook.xml"), linked(z, "xl/workbook.xml")
     first = dt.date(1904, 1, 1) if any(tag(x) == "workbookPr" and attr(x, "date1904") in ("1", "true") for x in book) else dt.date(1899, 12, 30)
 
@@ -180,8 +182,12 @@ def excel(z):
         if kind == "inlineStr":
             return "".join(t.text or "" for t in x.iter() if tag(t) == "t")
         if value and kind in ("", "n"):
-            if look < len(days) and days[look] and 1 <= float(value) < 200_000:
-                return str(first + dt.timedelta(days=int(float(value))))
+            if look < len(days) and (days[look] or clocks[look]) and 0 <= float(value) < 200_000:
+                day, clock = divmod(round(float(value) * 1440), 1440)         # in minutes: half past ten is 0.4375 in the file
+                if clocks[look] and not (days[look] and day):
+                    return f"{clock // 60 + 24 * day * (looks[look] in long)}:{clock % 60:02}"
+                if day:
+                    return str(first + dt.timedelta(days=day if clocks[look] else int(float(value)))) + (f" {clock // 60}:{clock % 60:02}" if clocks[look] and clock else "")
             return f"{float(value):.12g}" if "." in value else value
         return value
 
