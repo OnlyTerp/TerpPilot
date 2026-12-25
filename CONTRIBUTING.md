@@ -15,7 +15,7 @@
 .venv\Scripts\python lab\check.py
 ```
 
-That is all GitHub runs as well. It reads every file for real mistakes and private paths, and runs the tests that need no model, in under three minutes. It opens nothing, plays nothing and leaves your settings alone. `lab\check.py quick` only reads, in a few seconds, and `lab\check.py rules parts` runs only those two tests. A new `lab\..._test.py` goes on the list at the top of that file.
+That is all GitHub runs as well. It reads every file for real mistakes and private paths, and runs the tests that need no model. That takes some minutes on a fast PC, and GitHub shares it out over three machines. It opens nothing, plays nothing and leaves your settings alone. `lab\check.py quick` only reads, in a few seconds, and `lab\check.py rules parts` runs only those two tests. A new `lab\..._test.py` goes on the list at the top of that file.
 
 For changes to how it works in windows, also run `python lab/aside.py lab/quick.py`, and `python lab/aside.py lab/flow_test.py` if it is about typing. They use an invisible desktop. `python lab/hidden.py` lists all the tests that open windows; on GitHub, Actions, "windows on a hidden desktop" runs them on machines of its own.
 

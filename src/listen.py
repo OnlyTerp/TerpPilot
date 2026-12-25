@@ -465,7 +465,7 @@ More: jump in the video, read on or from a part.'''
     def on(self):
         """The switch in the settings, as it is now."""
         try:
-            return json.loads((self.host.data / "settings.json").read_text("utf-8")).get("listen") is True
+            return json.loads((self.host.data / "settings.json").read_text("utf-8-sig")).get("listen") is True
         except (OSError, ValueError, AttributeError):
             return False                        # other people may be talking: only when he switched it on
 

@@ -111,6 +111,13 @@ def takes_back():
     tongue.use("en")
     pairs = [("save the file", "don't save the file"), ("send it", "never send it"), ("open the file with me", "open the file without me"), ("play the song", "wait play the song"), ("close all tabs", "close all tabs except mail"), ("open the red one", "open the blue one instead")]
     every("a request that says the opposite is never the same one", [(a, b) for p in pairs for a, b in (p, p[::-1])], lambda x: not words.same_request(*x) and not words.truer(*x))
+    pairs = [(f"{a} it", f"{b} it") for a, b in (x.split("/") for x in "mute/unmute lock/unlock check/uncheck install/uninstall like/unlike subscribe/unsubscribe select/deselect connect/disconnect move/remove do/undo".split())]
+    pairs += [("turn the lamp on", "turn the lamp off"), ("scroll up", "scroll down"), ("zoom in", "zoom out"), ("sort it ascending", "sort it descending")]
+    pairs += [("it does save", "it doesn't save"), ("it does save", "it doesnt save"), ("it should open", "it shouldn\u2019t open"), ("I can see it", "I cannot see it"),
+              ("send it do not close it", "do not send it do not close it"), ("send it, do not close it", "do not send it, close it")]
+    every("nor with one that only sounds like it", [(a, b) for p in pairs for a, b in (p, p[::-1])], lambda x: not words.same_request(*x))
+    every("but another way to write it is", [("play some lofi", "play some lo-fi"), ("don't add forty lamps", "Don\u2019t add 40 lamps."), ("do not, uh, close it", "do not close it"), ("unmute the tab", "Unmute the tabs"), ("open the calendar", "open the calender")], lambda x: words.same_request(*x))
+    tongue.use("de"); check("de: one no more of the same word", not words.same_request("schick es ab, mach es nicht zu", "schick es nicht ab, mach es nicht zu")); tongue.use("en")
     for c in tongue.ALL:
         tongue.use(c); n = tongue.ALL[c]["no"][0]; every(f"{c}: nor with a no of this language", ["Discord Zebra Kiwi", "Zebra Kiwi Lima Alpha"], lambda t: not words.same_request(t, f"{n} {t}") and not words.same_request(f"{n} {t}", t) and words.same_request(t, t.upper() + "!"))
     tongue.use("en")
@@ -137,6 +144,9 @@ def letters():
     some = [n for n in [*range(0, 131), *R.sample(range(131, 1000), 60), *R.sample(range(1000, 1000000), 80), 1000, 100000, 999999] if not 1900 <= n < 2100]
     every("a number in words with the right one behind it", [f"We order {name(n, n % 2)} ({n:,}) lamps." for n in some], lambda t: not kinds(t, "sum"))
     every("and with a wrong one", [(n, n + R.choice((1, 10, 100))) for n in some if not 1799 <= n < 2100], lambda x: kinds(f"We order {name(x[0], x[0] % 2)} ({x[1]:,}) lamps.", "sum") == [f"{name(x[0], x[0] % 2)} ({x[1]:,})"])
+    every("with a, with millions, and where it is only about", ["a hundred and twenty (120)", "a thousand and five (1,005)", "two million five hundred thousand (2,500,000)", "a million two thousand (1,002,000)", "three billion and one (3,000,000,001)", "two thousand million (2,000,000,000)", "Hundred and twenty (120)",
+          "several thousand (4,000)", "several hundred and twenty (320)", "half a million (500,000)", "over a hundred (104)", "two and a half million (2,500,000)", "one point five million (1,500,000)", "2.5 million (2,500,000)"], lambda t: not kinds(f"We order {t} lamps.", "sum"))
+    every("and the same with a wrong one", ["a hundred and twenty (130)", "a thousand and five (1,050)", "two million five hundred thousand (2,050,000)", "two million (200,000)"], lambda t: kinds(f"We order {t} lamps.", "sum") == [t])
     # amounts, the way different countries write them
     amounts = [R.randint(1, 10 ** R.randint(3, 11)) / 100 for _ in range(200)]
     ways = [lambda x: f"{x:,.2f}", lambda x: f"{x:,.2f}".translate(str.maketrans(",.", ".,")), lambda x: f"{x:,.2f}".translate(str.maketrans(",.", " ,")), lambda x: f"{x:,.2f}".replace(",", "'")]

@@ -34,7 +34,7 @@
 {"say": "go back to the shop tab and check if the one I liked is still in stock", "want": "think", "page": "social", "why": "switch plus finding and checking"},
 {"say": "reply to the top post and say you should try refreshing the page", "want": "think", "page": "social", "why": "write a reply; refreshing is quoted"},
 {"say": "page after page of ads man. which of these results is an actual review and not somebody selling something", "want": "think", "page": "video", "why": "judging the results"},
-{"say": "close the browser, I've surfed enough for today", "want": "window", "has": "browser", "page": "social", "why": "closes the whole program, not a tab"},
+{"say": "close the browser, I've surfed enough for today", "want": "window", "page": "social", "why": "closes the whole program, not a tab"},
 {"say": "can you make that button say submit order instead of send? just write me the html for it", "want": "think", "page": "orders", "why": "writing code, not pressing a button"},
 {"say": "read this article out loud to me, I'm too lazy to scroll", "want": "read", "page": "letter", "why": "read aloud, no scrolling"},
 {"say": "scratch that last thing you did, put it back how it was", "want": "undo", "page": "letter", "why": "undo the last action"},

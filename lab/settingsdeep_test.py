@@ -143,6 +143,10 @@ def the_values():
                     if got != f"setup.toml: {field} in [{table}] should be {WORDS[kind]}":
                         odd.append((table, field, text, got))
     check(f"every setting, with every wrong type ({n}): refused, with its name, its part and what it should be", n > 100 and not odd, odd[:2])
+    got = [read(f"[addons]\n{field} = {text}\n") for field in parts.FIELDS["addons"] for text in ("[1]", '["dice", 1]', '[["dice"]]')]
+    check("add-ons that are no names: refused with the setting they stand in", all(isinstance(x, str) and x.endswith("in [addons] should be a list of names in quotes") for x in got) and isinstance(read('[addons]\nuse = []\nextra = ["dice"]\n'), dict), got)
+    got = read("[brain]\nextra = { a = " + "[" * 100000 + "]" * 100000 + " }\n")
+    check("brackets without an end: refused in plain words", isinstance(got, str) and "too many brackets" in got, got)
     odd = []
     for (table, field), choices in parts.CHOICES.items():
         for word in ("", "nonsense", choices[0].upper(), choices[0] + " ", *choices):
@@ -209,8 +213,8 @@ LETTERS = 'abz AZ09_-./:\\"\'#=[]{}\t\n\rü日😀\u2028'
 def writing():
     odd, text = [], lambda: "".join(random.choice(LETTERS) for _ in range(random.randint(1, 12)))
     for _ in range(40):
-        want = dict(brain=dict(use="local", model=text(), address=text(), context=random.randint(1, 10 ** 6), sees=random.random() < .5, extra={text().replace("😀", "ö"): random.choice([text(), 3, .25, 1e-9, True, [1, 2], ["a", text()], dict(deep=text())]) for _ in range(3)}),
-                    voice=dict(use="none", name=text(), speed=random.randint(50, 300)), addons=dict(leave_out=[text(), text()]), servers=dict(files=dict(command="x" + text(), args=[text()], keys=["A_B"])))
+        want = dict(brain=dict(use="local", model=text(), address=f"http://127.0.0.1:{random.randint(1, 65535)}/v1", context=random.randint(1, 10 ** 6), sees=random.random() < .5, extra={text().replace("😀", "ö"): random.choice([text(), 3, .25, 1e-9, True, [1, 2], ["a", text()], dict(deep=text())]) for _ in range(3)}),
+                    voice=dict(use="none", name=text(), address=text(), speed=random.randint(50, 300)), addons=dict(leave_out=[text(), text()]), servers=dict(files=dict(command="x" + text(), args=[text()], keys=["A_B"])))
         configure.write(want)
         if configure.before() != want:
             odd.append((want, configure.before()))
@@ -240,9 +244,39 @@ def writing():
     check("an address as people type it", list(bases.values()) == ["http://localhost:1234/v1", "http://x:1/v1", "http://x/v1", "https://example.com/api/v1", "http://[::1]:8080/v1"], bases)
 
 
+def answers():
+    """Another program has the port, or a model server answers something unexpected."""
+    was, odd = configure.get, []
+    asks = dict(models=(lambda: configure.models("x"), None), ollama=(lambda: configure.ollama("x"), None), can=(lambda: configure.can("x", "m"), []), sizes=(lambda: configure.sizes("x"), {}), quick=(lambda: configure.quick("x", "qwen3-27b"), False))
+    try:
+        for text in ("5", "null", "[]", '"x"', "[" * 100000, '{"data": 5, "capabilities": 5, "models": 5, "choices": 5}', '{"data": [1], "models": [1], "choices": [{"message": []}]}', '{"data": [{"id": 1}], "choices": [{"message": {"content": 5}}]}'):
+            configure.get = lambda *a, **k: json.loads(text)
+            for name, (ask, nothing) in asks.items():
+                try:
+                    got = ask()
+                except Exception as e:
+                    got = e
+                if got != nothing:
+                    odd.append((name, text[:60], got))
+        check("odd answers from a server count as none, whoever asks", not odd, odd[:3])
+        configure.get = lambda *a, **k: dict(version="1", capabilities=["vision"])
+        check("  and right ones are still taken", (configure.ollama("http://x/v1"), configure.can("x", "m")) == ("http://x", ["vision"]))
+    finally:
+        configure.get = was
+    typed = ["\u00b2", "3", "x", "2"]
+    configure.input = lambda *_: typed.pop(0)
+    try:
+        got = quiet(configure.choose, "Which?", [("a", "A"), ("b", "B")], False)[0]
+    except ValueError as e:
+        got = e
+    finally:
+        del configure.input
+    check("a small raised 2 is no number to choose by: he is asked again", got == "b", got)
+
+
 # ---- settings.json ---------------------------------------------------------
 def switches():
-    import app, inbox, listen, meter, narrate, privacy, silent
+    import agents, app, dictate, inbox, listen, meter, narrate, privacy, silent
     count = iter(range(10 ** 6))
 
     def start(data, logs=False):
@@ -267,7 +301,7 @@ def switches():
     got, _, home = start(dict(record=False, from_tomorrow=5)); kept = json.loads((home / "settings.json").read_text())
     check("an older file gets its end for logs written in, and loses nothing", kept == dict(record=False, from_tomorrow=5, keep=privacy.KEEP), kept)
     whole = json.dumps(dict(keep=5, name="Zoë", listen=True, inbox=True, agents=True, nudge=False), ensure_ascii=False).encode()
-    damaged = [("empty", b""), ("only a mark", BOM), ("zeros", bytes(200)), ("UTF-16", whole.decode().encode("utf-16")), ("a list", b"[1, 2]"), ("null", b"null"), ("a number", b"5"), ("a text", b'"x"'), *((f"cut off after {n}", whole[:n]) for n in range(1, len(whole), 23))]
+    damaged = [("empty", b""), ("only a mark", BOM), ("zeros", bytes(200)), ("UTF-16", whole.decode().encode("utf-16")), ("a list", b"[1, 2]"), ("null", b"null"), ("a number", b"5"), ("a text", b'"x"'), ("brackets without an end", b"[" * 100000), *((f"cut off after {n}", whole[:n]) for n in range(1, len(whole), 23))]
     for name, data in damaged:
         got, lost, home = start(data)
         beside = home / "settings.unreadable.json"
@@ -277,8 +311,26 @@ def switches():
     look = OUT / "look"; look.mkdir(); me = Fake(host=Fake(data=look)); (look / "settings.json").unlink(missing_ok=True)
     every = lambda: (narrate.Narrate.on(me), listen.Listen.on(me))
     check("no file: logs have an end, limits are the usual ones", privacy.Privacy.days(me) == privacy.KEEP and all(meter.limit(look, k) == v for k, v in meter.LIMITS.items()) and every() == (False, False) and not silent.kept(look))
+    (look / "settings.json").write_bytes(BOM + json.dumps(dict(keep=7, steps=True, listen=True, nudge=False, language="de")).encode())
+    check("a mark in front: each part that looks for itself reads it too, so old logs do go", (privacy.Privacy.days(me), *every()) == (7, True, True), (privacy.Privacy.days(me), *every()))
+    looked = []
+    with contextlib.suppress(AttributeError):   # the stand-in has nothing for what comes after the look
+        agents.Agents.notice(Fake(host=me.host, look=lambda: looked.append(1) or [], hooks={}, nudge=Fake(look=lambda *a: ([], [])), written={}, front="", rows=[]))
+    check("  and no reminders about waiting agents, when he switched them off", not looked, looked)
+    class Writes:                               # stands in for the dictation, and only takes what it is started with
+        on, sound = False, None
+        def __init__(self, s): pass
+        def start(self, key, kept, *_): looked.append(kept)
+    was, dictate.Dictation = dictate.Dictation, Writes; looked.clear()
+    try:
+        app.Session.dictate(Fake(data=look, mode="", dictation=Writes(0), before_it="", ears=None, set_mode=lambda *a, **k: None, log=lambda *a, **k: None), key=True)
+    finally:
+        dictate.Dictation = was
+    check("  and dictation starts with his language", looked and isinstance(looked[0], dict) and looked[0].get("language") == "de", looked)
     odd = []
     for name, data in damaged:
+        if data[:2] == b"[[":
+            continue                            # the start has put that one aside before any of them looks
         (look / "settings.json").write_bytes(data)
         try:
             seen = (privacy.Privacy.days(me), [meter.limit(look, k) for k in meter.LIMITS], inbox.Inbox.chosen(me).get("inbox"), *every(), silent.kept(look))
@@ -300,7 +352,7 @@ def switches():
     check("a limit never leaves its bounds, whatever stands there", not odd, odd[:3])
 
 
-for part in (the_file, the_values, servers, keys, writing, switches):
+for part in (the_file, the_values, servers, keys, writing, answers, switches):
     try:
         part()
     except (Exception, SystemExit) as e:

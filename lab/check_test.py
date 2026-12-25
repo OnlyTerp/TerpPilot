@@ -77,6 +77,31 @@ for what, more, says in [("a good one", "    def stop(self): self.all = 1\n    c
 put("src/mine.py", fine.replace("told", "said")); got = c.loaded(TOP / "src"); check("a part: something is missing", [x for *_, x in got] == ["Mine has no told"], got)
 put("src/mine.py", "x = 1\n"); got = c.loaded(TOP / "src"); check("a part: not the class that is loaded", len(got) == 1 and "no class Mine" in got[0][2], got); c.shutil.rmtree(TOP / "src")
 
+# ---- one list for several machines
+def whole_list(some, of): return sorted(t for n in range(1, of + 1) for t in c.share(some, n, of)) == sorted(some)
+later = [*c.TESTS, "zz_test.py", "zz_test.py more", "aa_test.py", c.TESTS[0], *(f"new{n}_test.py" for n in range(40))]          # what somebody adds one day, and one that is there twice
+check("every test is in exactly one share, however many there are", all(whole_list(x, of) for x in (c.TESTS, later, c.TESTS[:2], []) for of in range(1, 9)))
+check("each machine comes to the same shares, in whatever order the list is", all(c.share(later, n, 3) == c.share(later[::-1], n, 3) for n in (1, 2, 3)))
+load = [sum(c.SECONDS.get(t, 9) for t in c.share(c.TESTS, n, 3)) + 120 * (n == 1) for n in (1, 2, 3)]; check("and they take about as long as each other", max(load) - min(load) < 4 * 60, load)
+order = [c.SECONDS.get(t, 9) for t in c.longest(c.TESTS)]; check("without a share all of them run, the longest first", sorted(c.longest(c.TESTS)) == sorted(c.TESTS) and order == sorted(order, reverse=True), order)
+WORKS = c.TOP / ".github/workflows/tests.yml"
+if WORKS.is_file():
+    text = WORKS.read_text("utf-8"); shares = c.re.findall(r"'(\d+)/(\d+)'", c.re.search(r"^ +share: \[(.*)\]", text, c.re.M)[1]); of = len(shares)
+    check("GitHub runs every share, on every Python", shares == [(str(n), str(of)) for n in range(1, of + 1)] and "exclude:" not in text and "python lab/check.py share=${{ matrix.share }}\n" in text, shares)
+    check("and the last job fails unless all of them are good", all(x in text for x in ("needs: shares", "if: always()", '"${{ needs.shares.result }}" = success')))
+# main() with everything that takes time put aside: what would it read, and what would it run?
+kept = {x: getattr(c, x) for x in ("tests", "files", "read", "whole", "loaded", "TOP", "CHROME", "CI", "subprocess")}; ran, looked = [], []
+c.tests = lambda picked, tmp, once=False: ran.append(picked) or []; c.files = lambda: looked.append(1) or []; c.read = lambda *a: []; c.whole = lambda: []; c.loaded = lambda src: []; c.TOP = JS; c.subprocess = type("Idle", (), dict(run=lambda *a, **k: None))
+def goes(*words):
+    ran.clear(); looked.clear()
+    with contextlib.redirect_stdout(io.StringIO()): return c.main(list(words)), sorted(ran[0]) if ran else None, len(looked)
+every = goes(); got = [goes(f"share={n}/3") for n in (1, 2, 3)]
+check("the three shares together run what one run does, and only the first reads", [x[0] for x in got] == [0] * 3 and sorted(sum((x[1] for x in got), [])) == every[1] and [x[2] for x in (every, *got)] == [1, 1, 0, 0], (every, got))
+c.CHROME = not c.CHROME; other = [goes(f"share={n}/3")[1] for n in (1, 2, 3)]; c.CHROME = not c.CHROME
+check("a machine without a Chrome does not move the others about", all(set(a) ^ set(b[1]) <= {"sheet_test.py startup"} for a, b in zip(other, got)), other)
+got = [goes(*x) for x in (["share=4/3"], ["share=0/3"], ["share=2"], ["share=1/3", "rules"], ["share=1/3", "quick"], ["share=1/3", "share=2/3"])]; check("a share that makes no sense runs nothing and is no success", got == [(2, None, 0)] * 6, got)
+for x, y in kept.items(): setattr(c, x, y)
+
 # ---- running
 c.LAB = c.TOP = TOP
 once = "import os, sys\nfrom pathlib import Path\np = Path(__file__).with_suffix('.ran'); n = p.read_text() if p.exists() else ''; p.write_text(n + 'x')\n"

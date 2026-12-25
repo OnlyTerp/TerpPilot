@@ -10,6 +10,7 @@ Each worker is a headless Claude Code on his subscription. What it may do is dec
 import ctypes as c
 import datetime
 import difflib
+import errno
 import html
 import json
 import msvcrt
@@ -249,6 +250,22 @@ def real(path):
     if text.startswith("\\\\") or not re.match(r"[A-Za-z]:\\", text) or ":" in text[2:]:
         raise ValueError("Use a full path on a local drive, like T:\\folder\\file.txt.")
     return Path(os.path.realpath(text))
+
+
+def carry(a, b):
+    """From a to b: on the same drive whole, or not at all. shutil.move alone copies a file that is open in another program and then cannot take the first one away: he had it twice, and of a folder half was gone."""
+    try:
+        return os.rename(a, b)
+    except OSError as e:
+        if e.errno != errno.EXDEV:                      # another drive: only there it has to be copied
+            raise
+    try:
+        shutil.move(a, b)
+    except OSError:
+        if a.is_file() and b.is_file():                 # it could not go from there, so the copy is one too many
+            os.chmod(b, 0o600)                          # Windows removes no read-only file
+            b.unlink()
+        raise
 
 
 def inside(path, folder):
@@ -1079,10 +1096,10 @@ class Worker:
                 raise pc.Trouble(NO)
         try:
             for a, b in plan:
-                if b.exists():                          # by now: he can have been asked for minutes, and shutil.move writes over it
+                if b.exists():                          # by now: he can have been asked for minutes, and on another drive a copy goes over it
                     raise pc.Trouble(f"{b} is there by now, so {a} was not moved, nor what comes after it. Moved before that: {len(done)} of {len(plan)}.")
                 b.parent.mkdir(parents=True, exist_ok=True)
-                shutil.move(a, b)
+                carry(a, b)
                 done.append((a, b))
         finally:                                        # enough to put everything back
             with open(self.own / "moved.jsonl", "a", encoding="utf-8") as f:

@@ -2,16 +2,22 @@
 
 Each sentence is built from a moment that is known beforehand, so the test never asks src/when.py what it should have answered. The moments at which he speaks are
 fixed: just before and after midnight, the last day of a month and of a year, February 28 and 29, the nights on which the clocks change, and fifty others.
-No clock is read, no model, no window, nothing on Windows' list. It runs itself once more with a time zone that has summer time, so that this is the same on every PC.
+No clock is read, no model, no window, nothing on Windows' list. It runs itself twice more, side by side, with a time zone that has summer time, so that this is the same on every PC.
 
     python lab/whendeep_test.py
 """
 from here import LAB, ROOT, SCRATCH
-import calendar, datetime as dt, os, random, subprocess, sys
+import calendar, datetime as dt, functools, os, random, re, subprocess, sys
 if os.environ.get("TZ") != "EST5EDT":           # New York's rules: an hour is lost on the second Sunday of March, and one comes twice on the first Sunday of November
-    sys.exit(subprocess.run([sys.executable, os.path.abspath(__file__), *sys.argv[1:]], env=dict(os.environ, TZ="EST5EDT")).returncode)
+    halves = [subprocess.Popen([sys.executable, os.path.abspath(__file__), half], env=dict(os.environ, TZ="EST5EDT"), stdout=subprocess.PIPE, encoding="utf-8") for half in ("english", "tongues")]       # side by side: half of the time goes into getting five languages ready
+    said = [half.communicate()[0].rstrip().rpartition("\n") for half in halves]; sys.stdout.reconfigure(encoding="utf-8")
+    print("\n".join(front if half.returncode in (0, 1) else front + "\n" + last for half, (front, _, last) in zip(halves, said)))
+    broken = [half.args[-1] for half, (_, _, last) in zip(halves, said) if not re.fullmatch(r"\d+ of \d+", last)]
+    print(f"FAIL  did not run to its end: {broken}" if broken else "{} of {}".format(*map(sum, zip(*(map(int, last.split(" of ")) for _, _, last in said)))))
+    sys.exit(bool(broken) or any(half.returncode for half in halves))
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import reflex, tongue, when
+tongue.plain = functools.lru_cache(None)(tongue.plain)           # the same words always give the same: a language is ready in half the time
 
 R, count, D, H = random.Random(20261224), [0, 0], dt.timedelta(1), dt.timedelta(hours=1)
 WEEK, MONTHS = list(calendar.day_name), list(calendar.month_name)
@@ -149,6 +155,18 @@ def bare():
                     for text, first in ((f"remind me {name} at {h} to call", 7), (f"wake me up {name} at {h}", 4)):
                         want = h if h == 12 or h >= first else h + 12; step = asked(text, now); yield (text, str(now)), step and (step["at"], step["on"]) == (f"{want:02}:00", (now.date() + D * n).isoformat()), step
     many("on another day it is by day: a reminder from 7 to 18, an alarm from 4 to 15", other(), 4000)
+
+    def digits():
+        for now in NOWS:
+            for h in range(10):
+                m = R.choice([0, 5, 30, 59])
+                for n, name in ((None, ""), (1, "tomorrow ")):
+                    want = now.replace(hour=h, minute=m); want += D * (n or want <= now); text = f"remind me {name}at {h:02}{m:02} to call"
+                    step, got = rings(text, now); yield (text, str(now)), step and step["at"] == f"{h:02}:{m:02}" and got == there(want), step
+            for t, m in (("quarter to 0", 45), ("a quarter to 00", 45), ("ten to 0", 50), ("20 minutes before 0", 40)):
+                want = now.replace(hour=23, minute=m); want += D * (want <= now); step, got = rings(f"remind me at {t} to call", now); yield (t, str(now)), got == there(want), step
+    many("0605 is the morning like 06:05, and a quarter to 0 is before midnight", digits(), 1500)
+    ok("0605 pm is the evening", (asked("remind me at 0605 pm to call", EDGES[0]) or {}).get("at") == "18:05")
     now = EDGES[0]
     for h in range(1, 12):
         got = [(asked(f"remind me tomorrow {p} at {h} to call", now) or {}).get("at") for p in ("morning", "afternoon", "evening")]
@@ -216,6 +234,14 @@ def again():
         got = rings("remind me tomorrow at 9 am to call", dt.datetime(y, mo, d, 20))[1]; summer.append([got == dt.datetime(y, mo, d + 1, 9)]); row = when.row(dict(every=60), dt.datetime(y, mo, d, 23, 30).timestamp()); a = when.ahead(row, 6); summer.append([b - c == 3600 for b, c in zip(a[1:], a)])
     ok("the clocks change: nine stays nine, a day has 23 or 25 hours, and every hour stays an hour", all(map(all, summer)), summer)
     row = when.row(dict(at="01:30", days="daily"), dt.datetime(2027, 11, 6, 12).timestamp()); a = when.ahead(row, 3); ok("the hour that comes twice: half past one rings once", [dt.datetime.fromtimestamp(x).day for x in a] == [7, 8, 9], a)
+    second = dt.datetime(2027, 11, 7, 1, 10, fold=1).timestamp(); first = second - 3600; half = dt.datetime(2027, 11, 7, 1, 30).timestamp()
+
+    def rung(step, now):
+        try: return when.row(step, now)["at"] - half
+        except ValueError as e: return str(e)
+    got = [rung(step, now) for now in (first, second) for step in (when.asked("remind me at 1 30 am to call", now), dict(at="01:30", on="2027-11-07"), dict(at="01:30"))]
+    ok("said in the hour that comes twice, half past one is the next there is: in the second one it is not over", got == [0] * 3 + [3600] * 3, got)
+    ok("and what is over in the second one as well is over", rung(dict(at="01:05", on="2027-11-07"), second) == "that time is already over")
     row = when.row(dict(at="02:30", days="daily"), dt.datetime(2027, 3, 13, 12).timestamp()); a = when.ahead(row, 3); ok("the hour that is left out: half past two still rings on that day, once", [dt.datetime.fromtimestamp(x).day for x in a] == [14, 15, 16] and dt.datetime.fromtimestamp(a[1]).hour == 2, a)
 
 
@@ -253,7 +279,7 @@ def lines():
     tell = lambda **k: when.often(dict(k))
     ok("how often, in words", [tell(days=[*range(7)]), tell(days=[*range(5)]), tell(days=[5, 6]), tell(days=[0]), tell(days=[0, 3]), tell(days=[0, 2, 4]), tell(every=60), tell(every=120), tell(every=1), tell(every=45), tell(every=90), tell()] ==
        ["every day", "every weekday", "every Saturday and Sunday", "every Monday", "every Monday and Thursday", "every Monday, Wednesday and Friday", "every hour", "every 2 hours", "every minute", "every 45 minutes", "every 90 minutes", ""])
-    ok("his words turned round", all(when.yours(a) == b for a, b in {"to call my mom": "to call your mom", "I am late": "you are late", "to tell Ana that I'm up": "to tell Ana that you're up", "the myth of mine": "the myth of yours", "time": "time"}.items()))
+    ok("his words turned round", all(when.yours(a) == b for a, b in {"to call my mom": "to call your mom", "I am late": "you are late", "to tell Ana that I'm up": "to tell Ana that you're up", "the myth of mine": "the myth of yours", "to ask what am I": "to ask what are you", "Am I late": "are you late", "at 7 am I leave": "at 7 am you leave", "at six thirty am I leave": "at six thirty am you leave", "time": "time"}.items()))
 
     def names():
         for h in range(24):
@@ -319,6 +345,6 @@ def answers():
     ok("too short, too long or no number is no snooze", [when.answer(x) for x in ("snooze for 30 seconds", "snooze for 25 hours", "snooze for zero minutes", "snooze for some minutes", "ten", "minutes", "9" * 500, " ", "\ud800")] == [None] * 9)
 
 
-for part in (once, bare, nothing, again, lines, tongues, answers): part()
+for part in (tongues,) if sys.argv[1:] == ["tongues"] else (once, bare, nothing, again, lines, answers): part()
 print(f"{count[0]} of {count[1]}")
 sys.exit(count[0] != count[1])

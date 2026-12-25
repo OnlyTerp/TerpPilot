@@ -94,7 +94,7 @@ class Java:
         if name.casefold() in ("increment", "decrement"):
             new = float(x.value) + (x.step if name[0] in "iI" else -x.step)
             if float(x.low or "-inf") <= new <= float(x.high or "inf"):
-                x.value = str(int(new)) if new == int(new) and "." not in str(x.value) else str(new)
+                x.value = str(int(new)) if new == int(new) and "." not in str(x.value) else str(new).upper()              # 1E-17, as Java writes it
         if name == "toggleexpand":
             x.states ^= {"expanded"}
         return 1
@@ -212,7 +212,8 @@ def look(b):
 # ---- the words ------------------------------------------------------------------
 def words():
     for x, want in {"  a \n b ": "a b", "<html><b>Save</b><br>all": "Save all", " <HTML><head><title>x</title></head><body>Yes": "Yes", "<html><style>p{color:red}</style>No</html>": "No",
-                    "a < b > c": "a < b > c", "<b>kept</b>": "<b>kept</b>", "": "", "<html>": "", "Größe\u00a0ändern": "Größe ändern"}.items():
+                    "a < b > c": "a < b > c", "<b>kept</b>": "<b>kept</b>", "": "", "<html>": "", "Größe\u00a0ändern": "Größe ändern",
+                    "<html>Save &amp; close": "Save & close", "<html>a&nbsp;&nbsp;b &lt;b&gt; &#252;": "a b <b> ü", "Save &amp; close": "Save &amp; close"}.items():
         check(f"plain words of {x!r}", jab.plain(x) == want, jab.plain(x))
     names = ["Red", "Dark red", "Green", "", "Greenish", "Straße"]
     for want, n in {"red": 0, " RED ": 0, "dark": 1, "green": 2, "greeni": 4, "STRASSE": 5, "ark": 1, "aße": 5}.items():
@@ -382,6 +383,21 @@ def setting():
     for value, end in (("2.5", "2.5"), ("1,5", "1.5"), ("-2", "-2.0")):
         put("Half", value); check(f"a counter without ends, in halves, set to {value!r}", half.value == end, half.value)
     check("one that has no arrows, or no number, is left alone", "cannot be moved" in (why(put, "Fixed", "2") or "") and "cannot be moved" in (why(put, "Day", "2") or "") and not day.did)
+    many, tenth = Node("spinbox", "Many", value="999", high="2000000", acts=["increment", "decrement"]), Node("spinbox", "Tenth", value="0.0", low="0.0", step=.1, acts=["increment", "decrement"])
+    great = Node("spinbox", "Great", value="1.0E7", acts=["increment", "decrement"])
+    b, java = bridge(many, tenth, great); rows, _ = look(b); put = lambda name, value: b.set(rows[name]["element_token"], value)
+    for value, end in (("1,000", "1000"), ("1,002 pieces", "1002"), ("1.001,0", "1001"), ("1,003.00", "1003")):
+        put("Many", value); check(f"a counter set to {value!r} stands at {end}", many.value == end, many.value)
+    for value in ("1 000", "1.2.3", "1,00,000", "1'000", "1e3", "5-7"):
+        s = why(put, "Many", value); check(f"{value!r} is refused, not read as its first digits", "is not a number" in (s or "") and many.value == "1003", (s, many.value))
+    many.value = "999999"; put("Many", "1.000.000"); check("a million with points", many.value == "1000000", many.value)
+    many.value = "1000000000"; many.high = ""; put("Many", "1000000001"); check("large numbers that differ by one are not the same", many.value == "1000000001", many.value)
+    for value, end in (("0.3", .3), ("0,7", .7), ("0.1", .1), ("0.0", 0)):
+        s = why(put, "Tenth", value); check(f"a counter in steps of 0.1 goes to {value}", s is None and abs(float(tenth.value) - end) < 1e-9, (s, tenth.value))
+    n = len(tenth.did); s = why(put, "Tenth", "0"); check("and is known to stand there", s is None and len(tenth.did) == n, (s, tenth.value))
+    check("but nothing between two steps counts as there", "exactly" in (why(put, "Tenth", "0.25") or ""))
+    s = why(put, "Great", "10000001"); check("a number as Java writes large ones", s is None and float(great.value) == 10000001, (s, great.value))
+    b, java = bridge(fixed); rows, _ = look(b); put = lambda name, value: b.set(rows[name]["element_token"], value)
     put("Fixed", "1"); check("one that stands there already needs no arrows", not fixed.did)
 
 
@@ -438,6 +454,9 @@ def menus():
     all_ = b.menus(HWND)
     check("the whole menu bar, with its shortcuts", all_ == [[["File", "Save"], True, "ctrl+s"], [["File", "Export", "As picture"], True, "ctrl+alt+shift+e"], [["File", "Export", "As text"], True, ""], [["Edit", "Undo"], False, "ctrl+z"], [["Edit", "Run"], True, "f5"],
           [["Edit", "Run all"], True, "shift+f12"], [["Edit", "Same"], True, ""], [["Edit", "same"], True, ""], [["Edit", "Both"], True, "ctrl+c"]], all_)
+    b2, _ = bridge(Node("menu bar", "", *[item(f"k{n}", (chr(n), held)) for n, held in ((127, 514), (127, 512), (40, 514), (34, 515), (155, 513), (8, 520), (225, 514), (3, 514), (40, 2))], item("two", ("k", 8), ("\x7f", 514))))
+    said = [x[2] for x in b2.menus(HWND)]
+    check("keys without a letter have their names, one that is not known has none, and a bracket stays a bracket", said == ["ctrl+delete", "delete", "ctrl+down", "ctrl+shift+pagedown", "shift+insert", "alt+backspace", "ctrl+down", "", "ctrl+(", "ctrl+delete"], said)
     b.press(HWND, ["file", " SAVE "]); check("an entry is pressed by its words", save.did == ["click"])
     check("a greyed out one is not", "greyed out" in (why(b.press, HWND, ["Edit", "Undo"]) or "") and not grey.did)
     check("nor one of two with the same words", "2 entries fit" in (why(b.press, HWND, ["Edit", "Same"]) or "") and not twin.did)
@@ -457,6 +476,18 @@ def finding():
     check("a long search takes several questions and goes on where it was", hit == [1, 950, 1000] and 1 < asked < 50, (hit, asked))
     check("no row is read twice for that", java.asked - seen == 951, java.asked - seen)
     b.find("r950c0"); part = java.asked; b.find("r5c0"); check("other words begin at the top again", java.asked - part == 6, java.asked - part)
+    def search(b, query):
+        for n in range(1, 60):
+            if (hit := b.find(query)) or b.far[0] == "":
+                return hit, n
+    first, second = table(1000, 1), table(1000, 1, word="s{}c{}"); second.name = "More"
+    b, java = bridge(first, second); rows, _ = look(b); clock.tick = .5; n = rows["More"]["element_index"]
+    for want in (5, 950):
+        hit, asked = search(b, f"s{want}c0"); check(f"two tables of one size: row {want} of the second is found", hit == [n, want, 1000] and asked > 1, (hit, asked))
+    seen = java.asked; search(b, "nowhere"); check("and no row of either is read twice", java.asked - seen == 2000, java.asked - seen)
+    b.find("s5c0"); first.shape = 500, 1; ask(b, "read", [HWND]); check("a table that has changed is searched from the top", search(b, "r5c0")[0] == [1, 5, 500])
+    first.shape = 1000, 1; look(b); b.find("s5c0"); java.windows[88] = Node("frame", "Other", table(1000, 1, word="s{}c{}")); ask(b, "read", [88]); hit, _ = search(b, "s5c0")
+    check("the same words in another window begin at its top", hit == [1, 5, 1000], hit); clock.tick = 0
     wide, small = Node("list", "Wide", at=(0, -300, 400, 2000)), Node("table", "Small", at=(0, 0, 50, 500)); small.shape = 0, 1
     fits = Node("list", "Fits", at=(0, 0, 900, 102))
     b, java = bridge(Node("viewport", "", small, at=(0, 0, 50, 100)), Node("viewport", "", Node("panel", "", wide), at=(0, 0, 400, 100)), Node("viewport", "", fits, at=(0, 0, 900, 100)), Node("list", "Free", at=(0, 0, 999, 9999)))

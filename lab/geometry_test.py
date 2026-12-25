@@ -100,6 +100,8 @@ def shapes():
     every("a soft corner begins and ends where the line did, cuts no more than it may, and leaves the straight parts straight", [(w, r) for w in ways for r in (8, 14)], lambda w, r: (s := G.soft_corners(w, r)) and s[0] == w[0] and s[-1] == w[-1] and all(to_way(p, w) <= r / 2 + 1e-6 for p in s) and all(min(math.dist(c, p) for p in s) <= r / 2 + 1e-6 for c in w))
     every("  and no corner of it is as sharp as before", [(w,) for w in ways if len(w) > 2], lambda w: len(s := G.soft_corners(w)) == 2 + 5 * (len(w) - 2) and all(c not in s for c in w[1:-1]))
     check("a straight line of two points stays as it is", G.soft_corners([(-5, 0), (9, 9)]) == [(-5, 0), (9, 9)])
+    every("  a corner point given twice, or a hair further on, is that same corner", [(w, i, d) for w in ways if len(w) > 2 for i in (1, len(w) - 2) for d in (0, .5)], lambda w, i, d: close(G.soft_corners(w[:i + 1] + [(w[i][0] + d, w[i][1])] + w[i + 1:]), G.soft_corners(w)))
+    check("  so is the first or the last point given twice", G.soft_corners([(0, 0), (0, 0), (90, 0), (90, 90), (90, 90)]) == G.soft_corners([(0, 0), (90, 0), (90, 90)]))
     every("a curve goes through each of its points, in their order", [(w, n) for w in ways for n in (4, 10)], lambda w, n: len(c := G.curve(w, n)) == n * (len(w) - 1) + 1 and close(c[::n], w))
     every("  and through points on a straight line it is that line", [(some(-90, 90), some(1, 9)) for _ in range(40)], lambda a, d: all(to_line(p, a, (a[0] + 5 * d[0], a[1] + 5 * d[1])) < 1e-6 for p in G.curve([(a[0] + i * d[0], a[1] + i * d[1]) for i in range(6)])))
 
@@ -119,8 +121,12 @@ def shapes():
     line = [(-i, i * 2) for i in range(500)]; ring = [(50 * math.cos(i / 32 * math.pi), 50 * math.sin(i / 32 * math.pi)) for i in range(64)]; ring.append(ring[0])
     check("of a straight line two points are left, of a closed ring enough to see a ring", G.thin(line, .3) == [line[0], line[-1]] and 8 < len(t := G.thin(ring, .5)) < 40 and t[0] == t[-1] and area(t) > .95 * area(ring), G.thin(ring, .5))
 
+    check("a line that doubles back keeps its tip, at either end", all(G.thin(w, 2) == w for w in ([(0, 0), (100, 0), (50, 0)], [(50, 0), (0, 0), (100, 0)], [(0, 0), (60, 80), (30, 40)])), G.thin([(0, 0), (100, 0), (50, 0)], 2))
+    every("  wherever it turns", [([(x, 0) for x in some(-90, 90, 9)], off) for _ in range(60) for off in (0, 2, 25)], thin)
+
     sq = lambda x, y, s, turn=False: [(x - s, y - s), (x + s, y - s), (x + s, y + s), (x - s, y + s)][::-1 if turn else 1]
     for name, rings, sizes in (("one hole", [(0, 0, 50), (5, 5, 10)], [9600]), ("two holes", [(0, 0, 50), (-20, 0, 10), (20, 0, 5)], [9500]), ("an island in the hole", [(0, 0, 50), (0, 0, 30), (0, 0, 10)], [400, 6400]),
+                               ("four in each other", [(0, 0, 50), (0, 0, 40), (0, 0, 30), (0, 0, 10)], [3200, 3600]), ("five in each other", [(0, 0, 50), (0, 0, 40), (0, 0, 30), (0, 0, 20), (0, 0, 10)], [400, 2000, 3600]),
                                ("two beside each other", [(0, 0, 10), (90, 0, 20)], [400, 1600]), ("two with a hole each", [(0, 0, 20), (0, 0, 5), (90, 0, 20), (90, 0, 10)], [1200, 1500])):
         wrong = []
         for order in itertools.permutations(range(len(rings))):

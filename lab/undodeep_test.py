@@ -9,7 +9,7 @@ It proves, over many made up rows of moves, renames, swaps, copies, replacements
 Everything is in a temporary folder. The Recycle Bin is one of its own in there, with notes in Windows' own form: his is never touched.
 """
 from here import ROOT
-import contextlib, os, random, shutil, struct, sys, tempfile, time, types
+import contextlib, errno, os, random, shutil, struct, sys, tempfile, time, types
 from pathlib import Path
 sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8")
 import deeds, system, tidy, undo
@@ -195,6 +195,12 @@ def new_ones():
     check("a new folder with a file in it saved again, just as long: it stays", p.exists() and p.read_bytes() == b"two" and not r[0] and "You changed copied since" in r[1] and not w.asked, r)
     w = World(9); p = D / "one/new.txt"; w.write(p); w.begin(); undo.made(w.host, p, "the copy"); data = p.read_bytes(); w.undo()
     check("a new file that goes is kept in the bin", not p.exists() and data in inside(BIN))
+    w = World(9); a = w.write(D / "loose.txt") and D / "loose.txt"; f = D / "copied"; f.mkdir(); w.write(f / "a.txt"); os.utime(f, ns=(OLD, OLD)); before = seen()
+    w.begin(); undo.made(w.host, f, "the copy"); w.begin(); os.rename(a, f / a.name); undo.files(w.host, [(a, f / a.name)], a.name); r = w.undo(n="all")
+    check("a file that I moved into the new folder, undo everything: both go back, and nobody says that he changed it", r[0] and not f.exists() and seen() == {k: v for k, v in before.items() if not k.startswith("copied")}, r)
+    for name, change in dict(new=lambda: w.write(f / "his.txt"), renamed=lambda: os.rename(f / "a.txt", f / "b.txt"), deleted=lambda: os.remove(f / "a.txt"), a_folder=lambda: (f / "his").mkdir()).items():
+        w = World(9); f = D / "copied"; f.mkdir(); w.write(f / "a.txt"); w.begin(); undo.made(w.host, f, "the copy"); change(); was = seen(); r = w.undo()
+        check(f"  but what he did in it himself still counts ({name}): it stays", seen() == was and not r[0] and "You changed copied since" in r[1] and not w.asked, r)
 
 
 # ---- it does not work, or not all of it -------------------------------------------
@@ -226,6 +232,34 @@ def no():
     for name, act in dict(moves=World.agent_chain, deletes=World.agent_deletes, own_delete=World.delete, own_rename=World.rename).items():
         w = World(30); before = seen(); w.begin(); act(w); was = seen(); w.host.said, w.me.goal = "what is the weather", ""; w.yes, w.asked[:] = False, []; r = w.undo(); left = seen() == was and not r[0] and "said no" in r[1] and len(w.asked) >= 1
         w.yes = True; w.undo(); check(f"he did not ask for it and says no ({name}): nothing moves; and with a yes later it all goes back", left and seen() == before, (r, w.asked, differ(before, seen())))
+    for name in ("moved", "copied"):
+        w = World(33); before = seen(); a = w.files()[0]; f = D / "made for it"; w.begin(); f.mkdir(); undo.folder(w.host, f)
+        if name == "moved": os.rename(a, f / a.name); undo.files(w.host, [(a, f / a.name)], a.name)
+        else: shutil.copy2(a, f); undo.made(w.host, f / a.name, "the copy")
+        w.host.said, w.me.goal = "what is the weather", ""; w.yes = False; was = seen(); r = w.undo(); stays = seen() == was and r == (False, "You said no, so I left it."); w.yes = True; r = w.undo()
+        check(f"no at first and yes later: the folder made for what was {name} goes too", stays and r[0] and seen() == before and not w.me.past.done, (stays, r, differ(before, seen())))
+def agent_held():
+    """A file that is open in another program, and an agent is to move it."""
+    import pc, workers
+    w = World(34); own = TOP / "own"; own.mkdir(); f = D / "half"; f.mkdir(); w.write(f / "a.txt"); w.write(f / "z.txt"); a, b = [p for p in w.files() if p.parent != f][:2]; to = D / "away"; to.mkdir()
+    agent = types.SimpleNamespace(own=own, looks=False, named=None, name="Tidy", changed=[], mine=lambda p: True, deed=dict, once=lambda s: None, team=types.SimpleNamespace(host=w.host)); w.begin(); was = seen()
+    def move(*paths):
+        try: return workers.Worker.do_move(agent, [{"from": str(p), "to": str(to / p.name)} for p in paths])
+        except (OSError, pc.Trouble) as e: return e
+    with open(a, "rb"): r = move(a)
+    check("an agent moves a file that is open: it stays, and there is no second one", isinstance(r, Exception) and seen() == was and not w.me.past.done, (r, differ(was, seen())))
+    with open(f / "z.txt", "rb"): r = move(f)
+    check("  a folder with an open file in it: whole, in one place", ((f if isinstance(r, Exception) else to / "half") / "z.txt").exists() and (isinstance(r, Exception) or w.undo()[0]) and seen() == was, (r, differ(was, seen())))        # Windows refuses it, wine does not
+    with open(b, "rb"): r = move(a, b)
+    check("  the second of two is open: the first is moved, and undo brings it back", isinstance(r, Exception) and (to / a.name).exists() and not (to / b.name).exists() and w.undo()[0] and seen() == was, (r, differ(was, seen())))
+    real = os.rename
+    def far(x, y, **k): raise OSError(errno.EXDEV, "another drive", str(x), 17)
+    os.rename = far
+    try:
+        with open(a, "rb"): r = move(a)
+        check("  to another drive, where it has to be copied: no second one either", isinstance(r, Exception) and seen() == was, (r, differ(was, seen())))
+        r = move(a, f); check("  and what is not open arrives there", r == "Moved 2, checked." and (to / a.name).exists() and (to / "half/z.txt").exists() and not a.exists() and not f.exists(), r)
+    finally: os.rename = real
 def ages():
     w = World(31); before = seen(); w.begin(); w.agent_deletes(); was = seen(); d = w.me.past.done[0]; d.at -= 700; none = w.undo(); same = seen() == was
     check("after eleven minutes 'undo that' is not about files any more, but 'put the files back' is", none is None and same and w.undo(what="files")[0] and seen() == before)
@@ -237,6 +271,12 @@ def found_again():
 
 # ---- deeds.py: what was changed in a folder ---------------------------------------
 def folder_facts():
+    real, deeds.git = deeds.git, lambda *a: None            # lab/check.py keeps its temp folder inside the project, and this is about a folder without git
+    try: plain_folder()
+    finally: deeds.git = real
+
+
+def plain_folder():
     r, F, now = random.Random(5), TOP / "work", int(time.time()); F.mkdir(); wrong = []; want = {}
     for i in range(45):
         p = F.joinpath(*r.sample(["src", "ü ö", ".git", "node_modules", "docs", "__pycache__", "venv"], r.randint(0, 2)), f"{i} {r.choice(NAMES)}"); p.parent.mkdir(parents=True, exist_ok=True)
@@ -276,7 +316,7 @@ def told_facts():
 
 
 try:
-    for part in (all_back, one_by_one, few, kept_dates, meddled, in_the_way, new_ones, halfway, no, ages, found_again, folder_facts, git_facts, told_facts):
+    for part in (all_back, one_by_one, few, kept_dates, meddled, in_the_way, new_ones, halfway, no, agent_held, ages, found_again, folder_facts, git_facts, told_facts):
         try: part()
         except Exception as e:
             import traceback; traceback.print_exc(); check(part.__name__, False, repr(e))

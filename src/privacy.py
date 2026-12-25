@@ -312,7 +312,7 @@ class Privacy:
 
     def days(self):
         try:
-            days = json.loads((Path(self.host.data) / "settings.json").read_text("utf-8")).get("keep", KEEP)
+            days = json.loads((Path(self.host.data) / "settings.json").read_text("utf-8-sig")).get("keep", KEEP)
             return days if type(days) in (int, float) and days >= 0 else 0
         except FileNotFoundError:
             return KEEP

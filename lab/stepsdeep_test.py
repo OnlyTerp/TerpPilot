@@ -2,7 +2,7 @@
 are read letter by letter, in random pieces and in one piece. A long text that is typed while it is still being written never shows a letter that has to be taken back.
 Damaged answers, code blocks, words round the steps and very long answers too. No model, no window.    python lab/stepsdeep_test.py"""
 from here import LAB, ROOT, SCRATCH
-import json, random, sys, warnings
+import json, random, sys, time, warnings
 sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 from steps import Flow, Steps, brief, inside, loosely, mend, short, text_at, wording
 
@@ -107,11 +107,24 @@ for name, text, want in [
     ("a last line without its end", 'click 3\nclick 7', [A, B]), ("a last object without its bracket", 'click 3\n{"do":"click","id":7', [A, B]),
     ("steps under a name", '{"steps": ' + json.dumps([A, B]) + "}\nclick 3", [A, B, A]),
     ("a last line that is half a step", 'click 3\nset 5 "a', [A, dict(do='unreadable set 5 "a')]),
+    ("a check of several parts over many lines", json.dumps(dict(do="done", expect=[dict(shows="a"), dict(id=5, value="b"), dict(gone="c")], say="Ok."), indent=2) + "\nclick 3", [dict(do="done", expect=[dict(shows="a"), dict(id=5, value="b"), dict(gone="c")], say="Ok."), A]),
+    ("steps over many lines under a name", json.dumps(dict(steps=[A, dict(do="done", expect=[dict(shows="a"), dict(gone="c")]), B]), indent=1) + "\nclick 3", [A, dict(do="done", expect=[dict(shows="a"), dict(gone="c")]), B, A]),
+    ("a comma at the start of the line", '{"do":"set","id":5,"value":"a"\n,"add":true}\nclick 3', [dict(do="set", id=5, value="a", add=True), A]),
+    ("a bracket forgotten, then a short step", '{"do":"click","id":3\nclick 7\nclick 3', [A, B, A]), ("a bracket forgotten behind a comma, then an object", '{"do":"click","id":3,\n{"do":"click","id":7}\nclick 3', [A, B, A]),
+    ("a bracket forgotten, then words", '{"do":"click","id":3\nNote: "this" is it.\nclick 7', [A, B]),
+    ("steps under a name, one of them with a long text", json.dumps(dict(steps=[A, dict(do="type", text=L), B])) + "\nclick 3", [A, dict(do="type", text=L), B, A]),
+    ("a long text without its bracket, then an object", '{"do":"set","id":5,"value":"' + L + '"\n{"do":"click","id":7}\nclick 3', [dict(do="set", id=5, value=L), B, A]),
+    ("a long text without its bracket, then an object over many lines", '{"do":"type","text":"' + L + '"\n' + json.dumps(B, indent=2) + "\nclick 3", [dict(do="type", text=L), B, A]),
+    ("a long text without its bracket, then short steps", '{"do":"set","id":5,"value":"' + L + '"\nclick 7\nclick 3', [dict(do="set", id=5, value=L), B, A]),
+    ("add on a line of its own behind a long text", '{"do":"set","id":5,"value":"' + L + '",\n"add":true\n}\nclick 3', [dict(do="set", id=5, value=L, add=True), A]),
+    ("a name with a slash that means itself, and a long text", '{"do":"set","name":"C:\\dir","id":5,"value":"' + L + '"}\nclick 3', [dict(do="set", name="C:\\dir", id=5, value=L), A]),
+    ("a long text that ends with a bracket on its own line", 'type "' + L + '\n{\n"\nclick 3', [dict(do="type", text=L + "\n{\n"), A]),
     ("nothing", "", []), ("only a bracket", "{", []), ("only a fence", "```\n```", []), ("no steps", "That cannot be done {yet}. Sorry: \"no\".", [])]:
     same(name, text, want)
 for name, text, want in [
     ("long text, then the last quote is forgotten: the next step is still a step", 'type "' + L + 'end\nclick 3\nclick 7\n', [dict(do="type", text=L + "end"), A, B]),
     ("the same in JSON", '{"do":"set","id":5,"value":"' + L + 'end\n{"do":"click","id":3}\nclick 7\n', [dict(do="set", id=5, value=L + "end"), A, B]),
+    ("the same with an object over many lines behind it", 'type "' + L + 'end\n' + json.dumps(B, indent=2) + "\nclick 3\n", [dict(do="type", text=L + "end"), B, A]),
     ("over in the middle of a long text", 'click 3\ntype "' + L + "end", [A, dict(do="type", text=L + "end")]),
     ("over behind half a sign", 'type "' + L + "\\u00e", [dict(do="type", text=L)])]:
     same(name, text, want, small=True)
@@ -192,5 +205,9 @@ big = "".join(f"{n}. Grüße, \"日本\" 🚣\n" for n in range(1000))
 for x in (dict(do="type", text=big), dict(do="set", id=5, value=big, add=True)):
     for text in (brief(x), json.dumps(x)): got, wrong, n = read(text + "\nclick 3\n", range(701, len(text), 701)); check(f"a text of {len(big)} letters, typed as it comes: {text[:16]}", got == [x, A] and not wrong and n == 1, (len(got), wrong))
 got = tries(lambda: read('{"do":' * 200 + "\n" + "click 3\n")[0]); check("brackets two hundred deep are one step that cannot be read", isinstance(got, list) and str(got[0]["do"]).startswith("unreadable"), got)
+got = tries(lambda: read('{"do":' + "[" * 100000 + "\nclick 3\n")[0]); check("nor do a hundred thousand of them stop it", isinstance(got, list) and str(got[0]["do"]).startswith("unreadable") and got[1:] == [A], got)
+got = tries(lambda: read('click 3\n{"do":{[')[0]); check("a list as a name neither", isinstance(got, list) and got[0] == A and str(got[1]["do"]).startswith("unreadable"), got)
+lines = "A line of about forty letters stands here\n" * 200; text = 'answer "' + lines + '"\nclick 3'; began = time.process_time(); got = read(text, range(4, len(text), 4))[0]; took = time.process_time() - began
+check("an answer of 200 lines in small pieces is no work", got == [dict(do="answer", say=lines), A] and took < 4, (took, len(got)))
 
 print(f"{count} checks, " + ("all good" if not failed else f"{failed} failed")); sys.exit(bool(failed))

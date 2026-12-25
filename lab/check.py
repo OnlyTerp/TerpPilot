@@ -1,13 +1,14 @@
 """Everything that can be checked without a model, a sign-in, a microphone, a graphics card or a window. This is also what GitHub runs for every change.
 
-    python lab/check.py               all of it, in under three minutes
+    python lab/check.py               all of it: some minutes on a fast PC, a quarter of an hour on a small one
     python lab/check.py quick         only reads the files: a few seconds
     python lab/check.py parts rules   only the tests with these names
+    python lab/check.py share=2/3     the second of three parts of all of it, for three machines at once. The first part reads the files
     python lab/check.py once ...      no second try for one that fails: lab/publicgate.py tries it again itself
 
 Your own settings, history and temp folder are left alone, and nothing is opened, played or sent. A test that needs a Chrome is left out where there is none.
 """
-import ast, importlib.util, json, os, re, shutil, subprocess, sys, tempfile, threading, time, tomllib
+import ast, heapq, importlib.util, json, os, re, shutil, subprocess, sys, tempfile, threading, time, tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -351,6 +352,30 @@ TESTS += [p.name for p in LAB.glob("publicgate_*.py")]          # only in the wo
 ELSEWHERE["guardrun"] = "up to three minutes of its own, and only who changes lab/guardrun.py needs it"
 
 
+# How long the long ones take on GitHub's machines, in seconds. It only decides what starts first and which machine gets it: a test that is not here runs just the same.
+SECONDS = {"soak_test.py forgets net brain limit disk files sleep call lock ears over": 138, "agents_test.py": 130, "voice/rules.py talk": 130, "hearsay_test.py": 111, "mate_test.py": 83, "broken_test.py hangs": 73, "far_test.py": 73,
+           "pauses_test.py": 69, "renew_test.py": 66, "been_test.py": 65, "sheet_test.py startup": 65, "everyday_test.py": 60, "speakers_test.py plain": 54, "choices_test.py": 51, "narrate_test.py": 51, "voice/rules.py paint": 50,
+           "broken_test.py slow empty odd": 47, "latecare_test.py": 47, "longtalk_test.py": 47, "scribe_test.py": 43, "broken_test.py nonsense values dead": 42, "listen_test.py plain": 41, "interrupt_test.py": 40, "gecko_test.py": 39,
+           "byname_test.py": 38, "attacker_test.py": 36, "asked_test.py": 34, "captions_test.py": 34, "envelope_test.py": 33, "warm_test.py": 32, "programs_test.py": 31, "broken_test.py raises stumbles": 30, "nearby_test.py": 30,
+           "undodeep_test.py": 30, "habits_test.py words routines schedules files": 29, "head_test.py": 28, "ownwords_test.py plain": 27, "rightplace_test.py": 27, "ownlanguage_test.py": 26, "forget_test.py": 25,
+           "broken_test.py safe start files doctor speed": 24, "deeds_test.py": 24, "doors_test.py": 23, "borrow_test.py": 21, "space_test.py": 21, "breath_test.py": 20, "settingsdeep_test.py": 20, "chores_test.py": 19,
+           "questions_test.py": 19, "kit_test.py": 18, "meter_test.py": 18, "oneword_test.py": 18, "pulse_test.py plain": 18, "tongue_test.py": 18, "pdfform_test.py": 17, "agenda_test.py": 16, "first_test.py": 16}
+
+
+def longest(some): return sorted(some, key=lambda t: (-SECONDS.get(t, 9), t))          # one that starts last and takes two minutes keeps everybody waiting
+
+
+def share(some, which, of, lanes=4, reading=30):
+    """What machine `which` of `of` runs. The longest go first, each to whoever is free first, as if all of them stood side by side. The first machine reads the files before that.
+    Each test goes to exactly one, and all machines work out the same, in whatever order the list is."""
+    free, mine = [(reading if m == 1 else 0, m, lane) for m in range(1, of + 1) for lane in range(lanes)], []
+    heapq.heapify(free)
+    for t in longest(some):
+        at, m, lane = heapq.heappop(free); heapq.heappush(free, (at + SECONDS.get(t, 9), m, lane))
+        if m == which: mine.append(t)
+    return mine
+
+
 def gone(folder):
     """Takes a folder of ours away. Git writes its files read-only, and a program that is just ending may still hold one."""
     def loose(do, path, _):
@@ -422,14 +447,18 @@ def tests(picked, tmp, once=False):
 
 
 def main(words):
-    once, words = "once" in words, [w for w in words if w != "once"]; start, quick = time.perf_counter(), words == ["quick"]
+    once, words = "once" in words, [w for w in words if w != "once"]; start, quick, part = time.perf_counter(), words == ["quick"], None
+    if any(w.startswith("share=") for w in words):
+        part = re.fullmatch(r"share=([1-9]\d?)/([1-9]\d?)", words[0]) if len(words) == 1 else None; part = part and (int(part[1]), int(part[2]))
+        if not part or part[0] > part[1]: print("A share is said like share=2/3, the second of three, and with no names of tests beside it"); return 2
+        words = []
     unknown = set(words) - {"quick"} - {name(t) for t in TESTS}
     if unknown or quick != ("quick" in words): print(f"There is no test called {', '.join(sorted(unknown)) or 'quick beside others'}. These run here: {', '.join(map(name, TESTS))}"); return 2
     if missing := [m for m in ("pyflakes", "aiohttp", "playwright") if not importlib.util.find_spec(m)]:
         print(f"{', '.join(missing)} is missing. Once: {sys.executable} -m pip install -r lab/requirements.txt"); return 2
     tmp = Path(tempfile.mkdtemp(prefix=".check-", dir=TOP)); (tmp / ".gitignore").write_text("*\n", "utf-8"); bad, failed = [], []      # next to the project: workers.py keeps out of AppData, where the usual one is
     try:
-        if quick or not words:
+        if quick or not words and (not part or part[0] == 1):
             paths = files(); bad = read(paths, tmp) + whole() + loaded(SRC); say(not bad, f"{len(paths)} files read", time.perf_counter() - start)
             for p, line, what in bad:
                 at = p.relative_to(TOP).as_posix(); print(f"      {at}:{line}  {what}")
@@ -437,7 +466,8 @@ def main(words):
             for n in sorted({p.name[:-8] for p in LAB.glob("*_test.py")} - set(map(name, TESTS)) - set(ELSEWHERE)): print(f"LOOK  nothing runs lab/{n}_test.py. Put it on one of the two lists in lab/check.py")
         if not quick:
             subprocess.run([sys.executable, "-c", "import comtypes.client as c; c.GetModule('UIAutomationCore.dll')"], capture_output=True, creationflags=HIDE)      # written once per PC; two tests that write it at once spoil it
-            picked = [t for t in TESTS if not words or name(t) in words]
+            picked = share(TESTS, *part) if part else longest(t for t in TESTS if not words or name(t) in words)          # shared out before anything is left out: every machine has to come to the same
+            if part: print(f"Share {part[0]} of {part[1]}: {len(picked)} of {len(TESTS)} tests", flush=True)
             if not CHROME and "sheet_test.py startup" in picked: picked.remove("sheet_test.py startup"); print("LOOK  no Chrome here, so lab/sheet_test.py was left out")
             if not shutil.which("node") and "mate_test.py" in picked: picked.remove("mate_test.py"); print("LOOK  no Node.js here, so lab/mate_test.py was left out")
             if CI and "bell_test.py" in picked: picked.remove("bell_test.py"); print("LOOK  nobody has tried yet whether Windows keeps timers for programs on GitHub's machines, so lab/bell_test.py was left out")

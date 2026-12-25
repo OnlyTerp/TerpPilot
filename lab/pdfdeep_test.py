@@ -6,7 +6,7 @@ that damaged files end in one plain sentence and never in a crash; and that a pl
 
     python lab/pdfdeep_test.py
 """
-import io, os, random, re, struct, sys, tempfile
+import io, os, random, re, struct, sys, tempfile, threading
 from here import LAB, ROOT
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import pdf_pages as made, pdfink, pdfpage, pypdf
@@ -160,6 +160,10 @@ def printed():
     check("from right to left and downwards as well", G("200 100 m 50 100 l S 60 300 m 60 200 l S") == ([(100, 50, 200)], [(60, 200, 300)], 0)); check("what is only a clip is not drawn, and does not come back with the next line", G("50 100 m 200 100 l n 50 120 200 50 re W n 10 10 m 90 10 l S") == ([(10, 10, 90)], [], 0))
     check("a box with an edge has four sides, a coloured patch has none", G("50 100 100 50 re S") == ([(100, 50, 150), (150, 50, 150)], [(50, 100, 150), (150, 100, 150)], 0) and G("50 100 100 50 re f") == ([], [], 0)); check("a slanted line is neither", G("50 100 m 90 150 l S") == ([], [], 1))
     check("round corners: the straight parts are where they belong", G("60 100 m 200 100 l 205 100 210 105 210 110 c 210 150 l S") == ([(100, 60, 200)], [(210, 110, 150)], 0), G("60 100 m 200 100 l 205 100 210 105 210 110 c 210 150 l S")); check("every way to paint a path", all(G(f"50 100 100 50 re {op}")[0] for op in ("S", "s", "B", "B*", "b", "b*")) and all(G(f"50 100 100 1 re {op}")[0] for op in ("f", "F", "f*")))
+    sides = ([(100, 50, 59), (109, 50, 59)], [(50, 100, 109), (59, 100, 109)], 0); three = "50 100 m 59 100 l 59 109 l 50 109 l "
+    check("a box drawn side by side: closing it draws the last side", all(G(three + op) == sides for op in ("h S", "s", "b", "b*", "h B")) and len(G(three + "S")[1]) == 1, [G(three + op) for op in ("h S", "s", "b", "b*", "h B", "S")])
+    check("in one that is only coloured, or never painted, it draws none", len(G(three + "h f")[1]) == 1 and G(three + "h n 10 10 m 90 10 l S") == ([(10, 10, 90)], [], 0), G(three + "h f")); check("each outline is closed at its own start, and one that is closed already gets nothing more", G("50 100 m 90 100 l 90 150 l h 200 100 m 240 100 l 240 150 l h S")[2] == 2 and G(three + "50 100 l h S") == sides and G("10 10 m 90 10 l S 50 100 100 50 re s")[2] == 0)
+    F = pdfpage.Form(page(three + "h S\n" + made.text((70, 101, "Yes")))); check("so such a square is one to tick", [(b.kind, b.label) for b in F.blanks] == [("tick", "Yes")], places(F))
     wrong = []
     for _ in range(200):
         parts = [(dice.choice((100, 200, 300)), a := dice.randint(0, 200), a + dice.randint(1, 30)) for _ in range(dice.randint(1, 25))]; lines = pdfpage.joined(parts); on = lambda at, x, among: any(w == at and a <= x <= b for w, a, b in among)
@@ -186,6 +190,11 @@ def wanted():
     yes = ["Signature", "Sign here", "SIGNED BY", "Initials", "Unterschrift", "Signature du client", "Firma del solicitante", "Firma dell'interessato", "Assinatura", "Handtekening", "Podpis", "Подпись", "İmza".replace("İ", "i"), "署名", "서명", "X"]
     no = ["Name", "Printed name of signer", "Print name (signature)", "Date signed", "Middle initial", "Sign up for the newsletter", "Sign in name", "Design", "Assignment", "Firma", "Signal", "Datum"]
     check("where somebody signs, in many languages", all(B(near=x).sign for x in yes), [x for x in yes if not B(near=x).sign]); check("and where not", not any(B(near=x).sign for x in no), [x for x in no if B(near=x).sign])
+    both = ["Ort, Datum, Unterschrift", "Datum und Unterschrift", "Datum/Stempel/Unterschrift", "Signature and date", "Signature / Date", "Date, signature", "Date & signature", "Date/Applicant signature", "Name/Signature", "Name, title, signature", "Signature and printed name", "Signed / Date", "Applicant's signature and date"]
+    only = ["Date of signature", "Signature date", "Date/time of signature", "Date/time signed", "Name and title of signer", "Datum der Unterschrift", "Ort und Datum der Unterschrift", "Name and signature date", "Date of signature, place", "Name des Unterzeichners", "Date and sign up"]
+    check("a line for the date or the name and the signature is one to sign", all(B(near=x).sign for x in both) and B("date_and_signature").sign, [x for x in both if not B(near=x).sign]); check("the date or the name of a signature alone is not", not any(B(near=x).sign for x in only), [x for x in only if B(near=x).sign])
+    yes = ["Underskrift", "Underskrifter", "Dato/underskrift", "Namnteckning", "Datum och namnteckning", "Ondertekening", "Datum en ondertekening", "Allekirjoitus", "Aláírás", "Kérelmező aláírása", "Υπογραφή", "ΥΠΟΓΡΑΦΗ"]; no = ["Dato for underskrift", "Datum för underskrift", "Datum ondertekening", "Datum van ondertekening", "Aláírás dátuma", "Allekirjoituspäivä", "Ημερομηνία υπογραφής", "Namnförtydligande", "Naam ondertekenaar"]
+    check("Danish, Norwegian, Swedish, Dutch, Finnish, Hungarian and Greek as well", all(B(near=x).sign for x in yes), [x for x in yes if not B(near=x).sign]); check("and there too the date and the name are not", not any(B(near=x).sign for x in no), [x for x in no if B(near=x).sign])
     check("a name inside the file or a tip says so too", B("applicantSignature").sign and B("form.sig_1").sign and B(tip="Your signature", near="Name").sign and B(kind="sign").sign); check("a tick beside such words is still a tick", not B(near="I signed the lease", kind="tick").sign)
     mix = lambda *c: (b := B(kind="pick"), b.__dict__.update(choices=list(c)))[0].mixed; check("choices that could be mixed up", mix(("0", "1"), ("1", "2")) and not mix(("CA", "California"), ("NY", "New York")) and not mix(("1", "1"), ("2", "2")) and not mix(("0", "1"), ("1", "1")))
 
@@ -242,6 +251,10 @@ def broken():
         except Exception as e: odd.append((i, repr(e)))
     check("36 damaged copies of a form: read, or refused in words, never a crash", not odd and read, (read, odd[:4]))
     ring = made.pdf([("", [("<</FT/Tx/T(a)/Parent {UP}/Kids[{KIDS}]>>".replace("{UP}", "8 0 R"), ["<</Type/Annot/Subtype/Widget/T(b)/Parent {UP}/Rect[10 10 90 30]/F 4>>"])])]); F = pdfpage.Form(ring); check("a field that is its own parent comes to an end", len(F.blanks) == 1 and F.blanks[0].kind == "text", places(F))
+    bare = lambda up: made.pdf([("", [(f"<</FT/Tx/Parent {up}/Kids[{{KIDS}}]>>", ["<</Type/Annot/Subtype/Widget/Parent {UP}/Rect[10 10 90 30]/F 4>>"])])])
+    def ends(raw):                              # in a thread of its own: one that never ends is a failed check, not a test that hangs
+        got = []; t = threading.Thread(target=lambda: got.append(places(pdfpage.Form(raw))), daemon=True); t.start(); t.join(20); return got
+    for name, up in (("itself", "8 0 R"), ("its own child", "9 0 R")): got = ends(bare(up)); check(f"nor does one without a name that stands under {name} go on forever", got and len(got[0]) == 1 and got[0][0][0] == "text", got)
 
 
 for part in (letters, turned, printed, wanted, fields, broken):

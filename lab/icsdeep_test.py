@@ -5,7 +5,7 @@
 No window, no internet, no zone that Windows has to know: the places are described in the files. The dice always fall the same way.
 """
 from here import LAB, ROOT, SCRATCH
-import random, sys, traceback
+import random, sys, time, traceback
 from calendar import monthrange
 from datetime import date, datetime, timedelta
 sys.path[:0] = [ROOT]; sys.stdout.reconfigure(encoding="utf-8")
@@ -105,7 +105,7 @@ def dice(r, f):
     by = r.choice(["week", "year", "date", "date", "", "", ""]) if f == "YEARLY" else r.choice(["date", ""]) if f in ("MONTHLY", "DAILY") else ""
     if by == "year": p["BYYEARDAY"] = some((1, 60, 100, 365, 366, -1, -60, -366), 3)
     if by == "date": p["BYMONTHDAY"] = some((1, 5, 13, 28, 29, 30, 31, -1, -2, -31), 4)
-    if by == "week": p.pop("BYMONTH", 0); p["BYWEEKNO"] = some((2, 10, 20, 40, 51, -2, -5, -50), 3)          # weeks that lie in one year
+    if by == "week": p.pop("BYMONTH", 0); p["BYWEEKNO"] = some((1, 2, 10, 20, 40, 51, 52, 53, -1, -2, -5, -50, -52, -53), 3)          # also those that lie in two years
     if maybe(.5): p["BYDAY"] = ",".join((r.choice("1 2 3 4 5 -1 -2 -5".split()) if f in ("MONTHLY", "YEARLY") and not by and maybe(.6) else "") + d for d in r.sample(D, r.randint(1, 3)))
     if maybe(.2): p["BYHOUR"] = some(range(24), 3)
     if maybe(.15): p["BYMINUTE"] = some((0, 15, 30, 45), 3)
@@ -134,15 +134,19 @@ def rules():
             ("FREQ=MONTHLY;BYDAY=FR;BYMONTHDAY=13", "1998-02-13T09:00", 4, "1998-02-13 09:00, 1998-03-13 09:00, 1998-11-13 09:00, 1999-08-13 09:00"), ("FREQ=MONTHLY;COUNT=3;BYDAY=TU,WE,TH;BYSETPOS=3", "1997-09-04T09:00", 9, "1997-09-04 09:00, 1997-10-07 09:00, 1997-11-06 09:00"),
             ("FREQ=YEARLY;INTERVAL=4;BYMONTH=11;BYDAY=TU;BYMONTHDAY=2,3,4,5,6,7,8", "1996-11-05T09:00", 3, "1996-11-05 09:00, 2000-11-07 09:00, 2004-11-02 09:00"), ("FREQ=HOURLY;INTERVAL=3;UNTIL=19970902T170000", "1997-09-02T09:00", 9, "1997-09-02 09:00, 1997-09-02 12:00, 1997-09-02 15:00"),
             ("FREQ=MINUTELY;INTERVAL=90;COUNT=4", "1997-09-02T09:00", 9, "1997-09-02 09:00, 1997-09-02 10:30, 1997-09-02 12:00, 1997-09-02 13:30"), ("FREQ=MINUTELY;INTERVAL=20;BYHOUR=9,16", "1997-09-02T09:00", 7, "1997-09-02 09:00, 1997-09-02 09:20, 1997-09-02 09:40, 1997-09-02 16:00, 1997-09-02 16:20, 1997-09-02 16:40, 1997-09-03 09:00"),
+            ("FREQ=YEARLY;BYWEEKNO=1;BYDAY=MO", "2024-01-01T09:00", 4, "2024-01-01 09:00, 2024-12-30 09:00, 2025-12-29 09:00, 2027-01-04 09:00"),
+            ("FREQ=HOURLY;BYMINUTE=0,30;BYHOUR=9,10;COUNT=5", "2026-12-07T09:30", 9, "2026-12-07 09:30, 2026-12-07 10:00, 2026-12-07 10:30, 2026-12-08 09:00, 2026-12-08 09:30"), ("FREQ=HOURLY;INTERVAL=2;BYMINUTE=0;COUNT=3", "2026-12-07T09:50", 9, "2026-12-07 09:50, 2026-12-07 11:00, 2026-12-07 13:00"),
             ("FREQ=MONTHLY;BYMONTHDAY=15,30;COUNT=5", "2007-01-15T09:00", 9, "2007-01-15 09:00, 2007-01-30 09:00, 2007-02-15 09:00, 2007-03-15 09:00, 2007-03-30 09:00")):
         check(f"the standard's own example: {text}", given(text, start, n) == want, given(text, start, n))
     check("days counted from the end of the year, in long and short ones", given("FREQ=YEARLY;BYYEARDAY=-1,-306,-366", "2023-12-31T09:00", 6) == "2023-12-31 09:00, 2024-01-01 09:00, 2024-03-01 09:00, 2024-12-31 09:00, 2025-03-01 09:00, 2025-12-31 09:00", given("FREQ=YEARLY;BYYEARDAY=-1,-306,-366", "2023-12-31T09:00", 6))
+    got = [f"{w:%M:%S}" for f in ("MINUTELY;BYSECOND=0,30", "SECONDLY;BYSECOND=15,45") for w in ics.Rule("FREQ=" + f, datetime(2026, 12, 7, 9), ics.secs).walls(datetime(2026, 12, 7, 9, 1), datetime(2026, 12, 7, 9, 2))]
+    check("seconds are picked in every minute, and sorted out of every second", got == ["01:00", "01:30", "02:00", "01:15", "01:45"], got)
     check("small letters and spaces in a rule are read too", given("freq=weekly; byday=mo, we ;count=3", "2026-12-07T09:00") == "2026-12-07 09:00, 2026-12-09 09:00, 2026-12-14 09:00")
     check("the first one counts, also where the rule would not have it", given("FREQ=WEEKLY;BYDAY=FR;COUNT=3", "2026-12-09T09:00") == "2026-12-09 09:00, 2026-12-11 09:00, 2026-12-18 09:00")
     check("a rule that ended before it began leaves the first day", given("FREQ=DAILY;UNTIL=20200101", "2026-12-09T09:00") == "2026-12-09 09:00")
     check("the year 10000 is an end, not an error", len(list(ics.Rule("FREQ=YEARLY", datetime(9990, 5, 5), ics.secs).walls(datetime(9990, 1, 1), datetime.max))) == 10)
     # it leaves out the years before. That may change nothing
-    wrong = [(f, k) for f in ("DAILY;INTERVAL=7", "WEEKLY;INTERVAL=3;BYDAY=MO,SU;WKST=SU", "MONTHLY;INTERVAL=5;BYMONTHDAY=-1", "YEARLY", "HOURLY;INTERVAL=7", "MINUTELY;INTERVAL=1001") for rule, a in [(ics.Rule("FREQ=" + f, datetime(2020, 2, 29, 23, 30), ics.secs), datetime(2020, 2, 29, 23, 30))]
+    wrong = [(f, k) for f in ("DAILY;INTERVAL=7", "WEEKLY;INTERVAL=3;BYDAY=MO,SU;WKST=SU", "MONTHLY;INTERVAL=5;BYMONTHDAY=-1", "YEARLY", "HOURLY;INTERVAL=7", "HOURLY;INTERVAL=5;BYMINUTE=0,20,59", "MINUTELY;INTERVAL=1001") for rule, a in [(ics.Rule("FREQ=" + f, datetime(2020, 2, 29, 23, 30), ics.secs), datetime(2020, 2, 29, 23, 30))]
              for all_ in [list(rule.walls(a, datetime(2023, 1, 1)))] for k in sorted({0, len(all_) // 2, len(all_) - 1}) if list(rule.walls(all_[k], datetime(2023, 1, 1))) != all_[k:] or list(rule.walls(all_[k] + timedelta(seconds=1), datetime(2023, 1, 1))) != all_[k + 1:]]
     check("begun in the middle it gives the rest of the same row", not wrong, wrong)
 
@@ -216,17 +220,24 @@ def lines():
 def entries():
     daily = E + "20261220T100000\nDTEND;TZID=Lab East:20261220T113000\nRRULE:FREQ=DAILY;COUNT=5"
     moved = "RECURRENCE-ID;TZID=Lab East:202612{}T100000\n" + E + "202612{}\nSEQUENCE:{}"
+    onward = "RECURRENCE-ID;RANGE=THISANDFUTURE;TZID=Lab East:202612{}T100000\n" + E + "202612{}"
     for name, want, *events in (
             ("two taken out in one line, a third in a line of its own", "12-20 10:00, 12-24 10:00", daily + "\nEXDATE;TZID=Lab East:20261221T100000,20261222T100000\nEXDATE:20261223T090000Z"),
             ("a day taken out by its date alone", "12-20 10:00, 12-21 10:00, 12-23 10:00, 12-24 10:00", daily + "\nEXDATE;VALUE=DATE:20261222"),
             ("taken out from the clock of another place", "12-20 10:00, 12-22 10:00, 12-23 10:00, 12-24 10:00", daily + "\nEXDATE;TZID=Lab West:20261221T040000"),
             ("a time that is not one of them takes nothing out", "12-20 10:00, 12-21 10:00, 12-22 10:00, 12-23 10:00, 12-24 10:00", daily + "\nEXDATE;TZID=Lab East:20261221T103000\nEXDATE:"),
             ("more days, one of them a day it has anyway", "12-20 10:00, 12-21 10:00, 12-22 10:00, 12-23 10:00, 12-24 10:00, 12-28 07:00, 12-30 15:00", daily + "\nRDATE;TZID=Lab East:20261221T100000,20261228T070000\nRDATE;TZID=Lab West:20261230T090000"),
+            ("a day more that lasts from one time to another, one of them a day it has anyway", "12-20 10:00, 12-22 10:00, 12-28 07:00", daily.replace("COUNT=5", "INTERVAL=2;COUNT=2") + "\nRDATE;VALUE=PERIOD:20261222T090000Z/PT3H,20261228T060000Z/20261228T070000Z"),
             ("only single days and no rule", "12-20 10:00, 12-26 10:00", E + "20261220T100000\nRDATE;TZID=Lab East:20261226T100000"),
             ("a day more that is taken out again", "12-20 10:00", E + "20261220T100000\nRDATE;TZID=Lab East:20261226T100000\nEXDATE;TZID=Lab East:20261226T100000"),
             ("moved twice: the later version counts", "12-20 10:00, 12-22 10:00, 12-22 18:00, 12-23 10:00, 12-24 10:00", *same(daily, moved.format(21, "22T180000", 2), moved.format(21, "21T080000", 1))),
             ("two moved, and they changed places", "12-20 10:00, 12-21 09:00, 12-22 11:00, 12-23 10:00, 12-24 10:00", *same(moved.format(21, "22T110000", 0), daily, moved.format(22, "21T090000", 0))),
             ("a moved day whose series is not in the file", "12-21 08:00", *same(moved.format(21, "21T080000", 0))),
+            ("this one and all that follow, moved by an hour", "12-20 10:00, 12-21 10:00, 12-22 11:00, 12-23 11:00, 12-24 11:00", *same(daily, onward.format(22, "22T110000"))),
+            ("moved to another day, with one taken out and one that has a time of its own", "12-20 10:00, 12-21 10:00, 12-23 17:00, 12-24 08:00", *same(daily + "\nEXDATE;TZID=Lab East:20261224T100000", onward.format(22, "24T080000"), moved.format(23, "23T170000", 0))),
+            ("changed twice from some day on", "12-20 10:00, 12-21 11:00, 12-22 11:00, 12-23 12:00, 12-24 12:00", *same(onward.format(23, "23T120000"), daily, onward.format(21, "21T110000"))),
+            ("cancelled from one day on", "12-20 10:00, 12-21 10:00", *same(daily, onward.format(22, "22T100000") + "\nSTATUS:CANCELLED")),
+            ("whole days, all that follow a day later", "12-20 all, 12-22 all, 12-23 all", *same("DTSTART;VALUE=DATE:20261220\nRRULE:FREQ=DAILY;COUNT=3", "RECURRENCE-ID;VALUE=DATE;RANGE=THISANDFUTURE:20261221\nDTSTART;VALUE=DATE:20261222")),
             ("one of whole days moved", "12-20 all, 12-22 all, 12-29 all", *same("DTSTART;VALUE=DATE:20261220\nRRULE:FREQ=DAILY;COUNT=3", "RECURRENCE-ID;VALUE=DATE:20261221\nDTSTART;VALUE=DATE:20261229")),
             ("whole days taken out as Outlook writes it, at midnight", "12-20 all, 12-22 all", "DTSTART;VALUE=DATE:20261220\nRRULE:FREQ=DAILY;COUNT=3\nEXDATE;TZID=Lab East:20261221T000000"),
             ("from midnight to midnight is a whole day", "12-20 all", E + "20261220T000000\nDTEND;TZID=Lab East:20261221T000000"), ("a day from noon to noon is none", "12-20 12:00", E + "20261220T120000\nDURATION:P1D"),
@@ -235,6 +246,9 @@ def entries():
             ("a rule nobody can read: its first day is kept", "12-20 10:00", E + "20261220T100000\nRRULE:FREQ=NOW_AND_THEN")):
         got = on(cal(*events)); check(name, got == want, (got, want))
     look = lambda text: ics.Calendar(cal(text), HOME).between(at("2026-12-01"), at("2027-01-01"))
+    got = [(e.end - e.start) / 3600 for e in look(daily + "\nRDATE;VALUE=PERIOD:20261222T090000Z/PT3H,20261228T060000Z/20261228T070000Z,20261130T090000Z/P2D")]; check("a day more keeps the length it is given, also when it began before the time asked about", got == [48, 1.5, 1.5, 3, 1.5, 1.5, 1], got)
+    got = [(e.name, (e.end - e.start) / 3600) for e in look("".join(same(daily, onward.format(23, "23T100000") + "\nDURATION:PT3H")).replace("SUMMARY:x\nRECURRENCE", "SUMMARY:longer\nRECURRENCE"))]; check("all that follow have the new name and length", [x[1] for x in got] == [1.5] * 3 + [3] * 2 and [x[0] for x in got][3:] == ["longer"] * 2, got)
+    raw = cal(E + "20261221T100000\nATTENDEE;PARTSTAT=DECLINED:mailto:me@example.com", E + "20261220T100000"); check("a mark in front of the file (BOM) does not lose whose calendar it is", on(b"\xef\xbb\xbf" + raw) == on(raw) == "12-20 10:00" and ics.Calendar(b"\xef\xbb\xbf" + raw, HOME).name == "me@example.com", on(b"\xef\xbb\xbf" + raw))
     e, = look(E + "20261220T100000\nDTEND;TZID=Lab West:20261220T053000"); check("it ends on the clock of another place", e.end - e.start == 5400, e)
     e, = look(E + "20261220T100000\nDTEND;TZID=Lab East:20261220T090000"); check("an end before the start is no time at all", e.end == e.start, e)
     e, = look("DTSTART;VALUE=DATE:20261220\nDTEND;VALUE=DATE:20261220"); check("a whole day that ends on the same day is one day", e.whole and e.end - e.start == DAY, e)
@@ -281,6 +295,11 @@ def broken():
     try: list(ics.Rule("FREQ=SECONDLY;BYMONTH=2;BYMONTHDAY=30", datetime(2020, 1, 1), ics.secs).walls(datetime(2020, 1, 1), datetime(2030, 1, 1)))
     finally: ics.Rule.period = walk
     check("and one that never comes true is given up", len(seen) == ics.MANY <= 100000, len(seen))
+    many = "BEGIN:VTIMEZONE\nTZID:Lab Mad\n" + "BEGIN:STANDARD\nDTSTART:19700101T000000\nTZOFFSETFROM:+0100\nTZOFFSETTO:+0200\nRRULE:FREQ=SECONDLY\nEND:STANDARD\n" * 100 + "END:VTIMEZONE\n"; seen = []; ics.Rule.period = lambda self, k: seen.append(k) or walk(self, k); began = time.perf_counter()
+    try: got = [(e.name, e.sure) for e in ics.Calendar(cal("DTSTART;TZID=Lab Mad:20261220T100000", E + "20261221T100000", more=PLACES + many), HOME).between(a, b)]
+    finally: ics.Rule.period = walk
+    check("a zone of a hundred rules for every second is given up as a whole, and is not certain", got == [("e0", False), ("e1", True)] and len(seen) < ics.MANY, (got, len(seen), time.perf_counter() - began))
+    old = PLACES.replace("DTSTART:1970", "DTSTART:1601"); c = ics.Calendar(cal(E + "20261020T100000\nRRULE:FREQ=WEEKLY", W + "20990701T090000", more=old), HOME); check("a zone since 1601, as Outlook writes it, is still certain", len(c.zones) == 3 and c.zones["Lab West"].offset(at("2099-07-01")) == -4 * 3600, c.zones)
     deep = cal(E + "20261220T100000", more=PLACES + "BEGIN:X\n" * 3000 + "END:X\n" * 3000); check("three thousand boxes in each other", on(deep) == "12-20 10:00")
 
 

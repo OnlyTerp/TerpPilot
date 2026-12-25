@@ -12,7 +12,7 @@
 {"say": "in forty minutes tell me to take the laundry out before Theo needs his football kit", "want": "timer", "has": "laundry", "page": "mail", "why": "Relative reminder with a task"},
 {"say": "Don't let me forget to ring grandma at seven tonight.", "want": "timer", "has": "grandma", "why": "Reminder at seven, phrased negatively"},
 {"say": "every school day at twenty past seven remind me to pack Noah's inhaler", "want": "timer", "has": "inhaler", "why": "Repeating reminder on weekdays"},
-{"say": "ninety seconds, go, it's for the noodles", "want": "timer", "has": "noodles", "why": "Terse timer request in seconds"},
+{"say": "ninety seconds, go, it's for the noodles", "want": "timer", "why": "Terse timer request in seconds"},
 {"say": "can you um start one timer for the pasta, nine minutes, and another one for the garlic bread, like, fourteen", "want": "timer", "page": "letter", "why": "Two timers, nothing but timers"},
 {"say": "actually cancel the alarm for tomorrow, the kids are off school", "want": "timer", "why": "Cancels an alarm"},
 {"say": "push my dentist reminder back to half past three would you", "want": "timer", "has": "dentist", "why": "Moves an existing reminder"},

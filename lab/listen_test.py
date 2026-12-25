@@ -137,7 +137,7 @@ if len(sys.argv) < 2 or sys.argv[1] == "plain":         # no sound, no model, no
     listen.PACE = 60; book = lambda: listen.Book("Two years of coffee", "http://x/", BLOCKS)
     H = Host(Fixed("4")); L = H.listen; H.live = True; L.open = lambda window: book(); page_ = types.SimpleNamespace(tap=1, url="http://x/", at=dict(window_id=0)); page_.read = lambda: page_
     read = lambda **k: L.serve(dict(do="listen", act="read", **k), page_); full = " ".join(book().rows); text = lambda: " ".join(x[1] for x in H.voice.said)
-    H.s.active = "read me this whole article"; threading.Timer(.3, lambda: setattr(H.s, "active", None)).start(); t = P()
+    H.s.active = "read me this whole article"; t = P(); threading.Timer(.3, lambda: setattr(H.s, "active", None)).start()
     check("reading does not hold up the job", lambda: read() is None, 50)
     check("all of it, in order, each word once", lambda: until(lambda: not L.reading, 20) and text() == full)
     gaps = [b[0] - a[2] for a, b in zip(H.voice.said, H.voice.said[1:])]; print(f"     {len(H.voice.said)} parts, the longest {max(len(x[1]) for x in H.voice.said)} letters; begun {H.voice.said[0][0] - t:.2f} s after asking (the request took .30); next part {min(gaps):.2f} to {max(gaps):.2f} s after the last sound")
@@ -167,7 +167,8 @@ if len(sys.argv) < 2 or sys.argv[1] == "plain":         # no sound, no model, no
     H.live = False; check("no call, no voice", lambda: refuses(L.serve, dict(act="read"), page_)); L.book = None
 
     # ---- what needs no model
-    L.tube = lambda window: getattr(window, "video", False); tube, site = types.SimpleNamespace(tap=1, video=True), types.SimpleNamespace(tap=1); L.ring.loud = time.monotonic()
+    L.tube = lambda window: getattr(window, "video", False); tube, site = types.SimpleNamespace(tap=1, video=True), types.SimpleNamespace(tap=1)
+    L.forget = lambda: None; L.ring.loud = time.monotonic()          # outside a call its own thread empties the ring three times a second, also between this line and the next
     said = lambda t, win: (lambda s: s and " ".join(str(v) for k, v in s.items() if k != "do"))(L.quick(reflex.plain(t), win))
     for t, win, want in (("What'd he just say?", tube, "just 20 True"), ("What did she say just now?", None, "just 20 True"), ("Give me the short version of this video.", tube, "video the short version" if words.wants_words("Give me the short version of this video.") else None), ("Summarize this video for me", tube, "video the short version"),
                          ("Jump to where he talks about the price.", tube, "jump where he talks about the price"), ("Skip to the part where they open the box", tube, "jump where they open the box"), ("Read me this whole article.", site, "read"), ("Can you read this page out loud?", site, "read"),
