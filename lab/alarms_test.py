@@ -180,6 +180,11 @@ Clock.at = dt.datetime(2027, 3, 2, 10, 1).timestamp(); print(start(())[1]["Alarm
 # two days later, and where he came from the clocks had changed in between: Windows rang an hour before it would have by days of 24 hours
 rows = json.loads(Path(sys.argv[4] + "2").read_text("utf-8")); rows[1]["listed"] = [[x - 3600 * (day > "2027-03-02"), day] for x, day in rows[1]["listed"]]
 Clock.at = dt.datetime(2027, 3, 4, 14).timestamp(); print(start([x for x, day in rows[1]["listed"] if day == "2027-03-04"], rows[1:2])[::2], start((), rows[1:2])[::2])
+# seven and eight o'clock, one hour west: seven moves to where eight was
+There.west = 0; Clock.at = dt.datetime(2027, 3, 1, 20).timestamp(); Path(sys.argv[4]).unlink(); t = pc.Timers(Path(sys.argv[4]), lambda *a: None, waits=True)
+for h in "78": t.set({"at": f"0{h}:00", "days": "daily", "for": h})
+t.thread.start(); time.sleep(.5); t.close(); both = json.loads(Path(sys.argv[4]).read_text("utf-8")); There.west = 3600; Clock.at = dt.datetime(2027, 3, 2, 9, 5).timestamp()
+print(start((), both)[0], start([both[1]["at"]], both)[0], start([both[0]["at"]], both)[0])
 There.west = 17 * 3600; Clock.at = dt.datetime(2027, 3, 2, 10).timestamp(); print(start((), rows[1:2])[::2])      # Tokyo to Los Angeles: nine on the 2nd was four in the afternoon of the 1st there
 """
 
@@ -190,7 +195,8 @@ def moved_():
     more = [x.strip() for x in later.split("\n")[1:]]; ok("  what is over by both clocks rings now, and the daily one goes on", more[:1] == ["['Alarm', 'Reminder', 'pasta'] ['03 09:00']"], later or r.stderr[-300:]); ok("  but not what Windows rang for by the old clock", more[1:2] == ["[] ['03 09:00']"], later or r.stderr[-300:])
     ok("  a minute after seven there it is a minute late, not three hours, so it rings on", more[2:3] == ["1"], later or r.stderr[-300:])
     ok("  what Windows rang for is known by its day, also when the clocks changed at home", more[3:4] == ["([], ['05 09:00']) (['Reminder'], ['05 09:00'])"], later or r.stderr[-300:])
-    ok("  seventeen hours west it is still the day before: nothing rings that afternoon", more[4:5] == ["([], ['02 09:00'])"], later or r.stderr[-300:])
+    ok("  seventeen hours west it is still the day before: nothing rings that afternoon", more[5:6] == ["([], ['02 09:00'])"], later or r.stderr[-300:])
+    ok("  an alarm that moves to where another was takes neither its days nor what Windows rang for", more[4:5] == ["['7', '8'] ['7'] ['8']"], later or r.stderr[-300:])
     ok("another time zone: the alarm for seven tomorrow rings at seven there, and the pasta stays", out == "['02 07:00', '02 09:00'] True" or out == "['02 07:00', '01 09:00'] True", out or r.stderr[-300:])
 
 

@@ -558,12 +558,9 @@ class Timers:
 
     def at_home(self, rows):
         """These lines by the clock of the time zone the PC is in now. What Windows has them under stays known until watch has asked it what it rang for."""
-        now, out = time.time(), []
-        for t in rows:
-            old = self.listed.pop(self.name(t), [])
-            out.append(dict(t, at=when.here(t, now, old)))
-            if old or t.get("on") and out[-1]["at"] != t["at"]:
-                self.listed[self.name(out[-1])] = old or [[t["at"], t["on"]]]
+        now, was = time.time(), [self.listed.get(self.name(t), []) for t in rows]
+        out = self.apart([dict(t, at=when.here(t, now, old)) for t, old in zip(rows, was)])
+        self.listed = {self.name(new): old or [[t["at"], t["on"]]] for t, new, old in zip(rows, out, was) if old or t.get("on") and new["at"] != t["at"]}     # a new one: one line can have moved to where another was
         return out
 
     def answer(self, snooze=0):
@@ -633,9 +630,9 @@ class Timers:
         return f"{round(1000 * t['at'])}"[-16:]
 
     def names(self, t, last):
-        """What it can be called there for the time it was due last: also by the clock he had before he travelled."""
-        day = t.get("on") or time.strftime("%Y-%m-%d", time.localtime(last))
-        return {self.name(dict(at=x)) for x in [last] + [x for x, d in self.listed.get(self.name(t), []) if d == day]}
+        """What it is called there for the time it was due last, by the clock he had when Windows got it. Under the present moment Windows can have had another line."""
+        day, had = t.get("on") or time.strftime("%Y-%m-%d", time.localtime(last)), self.listed.get(self.name(t), [])
+        return {self.name(dict(at=x)) for x in [x for x, _ in had if abs(x - last) < .0005] or [x for x, d in had if d == day] or [last]}
 
     def watch(self):
         due, tries = list(self.ringing), 0      # these rang, and nobody answered before this program was closed. tries: how often Windows did not take the list
