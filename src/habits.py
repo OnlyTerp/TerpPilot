@@ -565,7 +565,7 @@ After these, end with done and no expect.'''
         self.show()
 
     def quick(self, text, window=None):
-        said = key(text)
+        said = re.sub(r"^(?:switch|shut) off (?=.*\b(?:alarm|timer|reminder)s?\b)", "turn off ", re.sub(r"^(?:turn|switch|shut) (.*\b(?:alarm|timer|reminder)s?) off$", r"turn off \1", key(text)))
         if WHAT.fullmatch(said):
             return dict(do="habit", act="list", aloud=True)
         if STOP_WATCHING.fullmatch(said):
@@ -583,6 +583,9 @@ After these, end with done and no expect.'''
         if self.timers and self.timers.list and (m := LEFT.fullmatch(said) or DROP.fullmatch(said)):       # with none of ours running he means one on the screen
             name = m["a"] or m["b"] or ""
             mine = [t for t in self.timers.list if set(name.split()) <= set(key(t["what"]).split())]
+            if m.re is DROP:                    # "cancel the timer", and only the alarm is set: that one stays
+                timer = bool(re.search(r"\btimer\b", said))
+                mine = [t for t in mine if t.get("kind") != "alarm" and not (timer and not name and t.get("kind"))]
             if m.re is LEFT:
                 return dict(do="habit", act="timers", what=name) if mine else None
             return dict(do="habit", act="timers", cancel=mine[0]["what"], aloud=True) if len(mine) == 1 else None
