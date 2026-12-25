@@ -24,6 +24,8 @@ import tk
 from native import u, w
 
 LOOSE = str.maketrans("0|!ı", "olll")
+UNSPACED = r"[\u2e80-\u30ff\u31f0-\u31ff\u3400-\u9fff\uf900-\ufaff\uff01-\uff9f\U00020000-\U0003ffff]"      # Chinese and Japanese. Korean has spaces
+LEFTWARD = re.compile(r"[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]")          # Arabic and Hebrew
 # What a thing without words may do is only known from what the brain calls it, so more ways to say it count.
 RISKY = re.compile(r"\b(?:delet|remov|eras|discard|clear|empt|reset|send|submit|post|publish|share|repl(?:y|ies)|pay|buy|purchas|check ?out|order|transfer|withdraw|sell|trad|"
                    r"log ?out|sign(?:s|ing)? ?out|uninstall|install|allow|approv|accept|confirm|grant|trash|bin\b|garbage|dustbin|waste|recycl|paper ?(?:plane|airplane)|shut|restart|overwrit)", re.I)
@@ -68,19 +70,38 @@ def strongest(image):
 
 
 # ---- what is in a picture ---------------------------------------------------
+def wording(line):
+    """Words that stand from left to right, as one text the way it is read. Of Chinese and Japanese every character comes as a word of its own, and "删 除" is not known as Delete.
+    Arabic begins at the right, and what is Latin in it goes from left to right again."""
+    said = [t[0] for t in line]
+    way = "".join("r" if LEFTWARD.search(t) else "l" if re.search(r"[^\W\d_]", t) else "n" for t in said)
+    if "r" in way:
+        back = way.count("r") >= way.count("l")
+        for m in re.finditer("l[ln]*" if back else "r(?:n*r)*", way):
+            said[m.start():m.end()] = said[m.start():m.end()][::-1]
+        said = said[::-1] if back else said
+    return re.sub(f"(?<={UNSPACED}) (?={UNSPACED})", "", " ".join(said))
+
+
+def widest(word):
+    """How wide a gap beside it can be and still be a space. The box of "Reply" is higher than that of "Save" in the same letters, because it goes further down."""
+    up, down = re.search(r"[A-Z0-9bdfhkl()]", word[0]), re.search(r"[gjpqy()]", word[0])
+    return word[4] * (.75 if up and down else .96 if up or down else 1.05)
+
+
 def pieces(lines):
     """Lines of words, cut where a wide gap shows that they do not belong together: "File   Edit   View" is three things."""
     out = []
     for line in lines:
         now = []
-        for word in line:
-            if now and word[1] - now[-1][1] - now[-1][3] > 1.05 * max(word[4], now[-1][4]):
+        for word in sorted(line, key=lambda t: t[1]):
+            if now and word[1] - now[-1][1] - now[-1][3] > max(widest(word), widest(now[-1])):
                 out.append(now)
                 now = []
             now.append(word)
         out.append(now)
     around = lambda ws: (min(a[1] for a in ws), min(a[2] for a in ws), max(a[1] + a[3] for a in ws), max(a[2] + a[4] for a in ws))
-    return [(" ".join(a[0] for a in ws), tuple(round(v) for v in around(ws))) for ws in out if ws]
+    return [(wording(ws), tuple(round(v) for v in around(ws))) for ws in out if ws]
 
 
 def level(lines, at=None):
@@ -401,7 +422,7 @@ class Sight:
             except (ImportError, RuntimeError):         # no text recognition for his language: boxes, icons and the picture are left
                 lines = []
             old, had = self.rows, self.read
-            self.words = "\n".join(" ".join(t[0] for t in line) for line in (level(lines, cursor) if shell else lines))
+            self.words = "\n".join(wording(line) for line in (level(lines, cursor) if shell else lines))
             self.rows, left, near = {}, dict(old), 14 * self.size * self.k
             other = differ(had, now) if left and had is not None and had.shape == now.shape else None          # once for all things: on a wide screen it takes 14 ms
             for role, label, value, box in things(now, pieces(lines), self.size, [tuple(round((v - self.corner[i % 2]) / self.k) for i, v in enumerate(b)) for b in tk.boxes(window.at["window_id"])]):
