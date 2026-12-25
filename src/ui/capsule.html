@@ -541,6 +541,8 @@ async function replay(m){if(once){const s=once.s;once=null;if(s){s.onended=null;
    Whether it was words, the ears say. Were they not even listening, it asks after a while */
 function cutIn(){let since=0,quiet=0,top=0;wake=.04;fooled=0;const me=pc,t=setInterval(()=>{if(!ear||me!==pc)return clearInterval(t);const l=muted||way==='hold'?0:ear.level(),n=now();
  if(held){top=Math.max(top,l);if(l>wake)quiet=n;if(n-quiet>1500){quiet+=300;send({t:'cough'})}}else{if(top&&play)wake=++fooled>3?1:Math.min(.2,Math.max(wake,1.3*top));top=0;since=l>wake?since||n:0;if(since&&n-since>=25&&play){since=0;quiet=n;top=l;hold()}}},5)}
+/* The headphones were pulled out, or another program took them for itself: the page's sound stops then, with whatever was being said, until it is told to go on. */
+setInterval(()=>{if(ctx&&(pc||own)&&ctx.state==='suspended')ctx.resume().catch(none)},1000);
 /* ---- sound --------------------------------------------------------------------------------------------------------- */
 /* What rings goes on until he answers: an alarm every 5 seconds and louder each time, a reminder after 5, 10, 20, 40 and 60 seconds and then once a minute, both for as long as the program says.
    Not into his own words or the voice's, but three times in a row it does not wait for them: a loud room would keep it silent. */
@@ -553,8 +555,9 @@ function chime(v=.16){if(quiet)return;sound();const c=ctx;for(let k=0;k<3;k++)fo
 function blip(){if(!ctx||quiet)return;sound();const t=ctx.currentTime,g=ctx.createGain();g.connect(ctx.destination);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.05,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+.16);for(const[f,d]of[[660,0],[990,.05]]){const o=ctx.createOscillator();o.frequency.value=f;o.connect(g);o.start(t+d);o.stop(t+.17)}}
 function meter(stream){const n=ctx.createAnalyser();n.fftSize=512;n.smoothingTimeConstant=.5;ctx.createMediaStreamSource(stream).connect(n);const b=new Float32Array(512),f=new Uint8Array(256);
  return{level(){n.getFloatTimeDomainData(b);let s=0;for(const x of b)s+=x*x;return Math.min(1,Math.sqrt(s/512)*5)},bands(){n.getByteFrequencyData(f);return f}}}
-/* the same microphone, to this PC's own ears: short commands need not wait for the voice service. Only while a call is open. */
-function tap(stream){const c=new AudioContext({sampleRate:16000}),n=c.createScriptProcessor(512,1,1);c.createMediaStreamSource(stream).connect(n);n.connect(c.destination);
+/* the same microphone, to this PC's own ears: short commands need not wait for the voice service. Only while a call is open.
+   It plays nothing, so it has no output: with one, headphones pulled out or taken over by another program would stop it, and he was not heard for the rest of the call. */
+function tap(stream){const c=new AudioContext({sampleRate:16000,sinkId:{type:'none'}}),n=c.createScriptProcessor(512,1,1);c.createMediaStreamSource(stream).connect(n);n.connect(c.destination);
  n.onaudioprocess=e=>{const f=e.inputBuffer.getChannelData(0),b=new Int16Array(f.length);for(let i=0;i<f.length;i++)b[i]=Math.max(-1,Math.min(1,f[i]))*32767;if(ws&&ws.readyState===1)ws.send(b.buffer)};return c}
 /* tests only: computer-made clips instead of the microphone */
 function pretend(){const d=ctx.createMediaStreamDestination(),g=ctx.createGain();g.gain.value=0;const o=ctx.createOscillator();o.connect(g).connect(d);pretend.was?.stop();pretend.was=o;o.start();

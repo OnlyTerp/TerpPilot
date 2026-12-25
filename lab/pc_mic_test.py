@@ -77,6 +77,48 @@ def devices():
         AudioUtilities.GetDeviceEnumerator, AudioUtilities.GetMicrophone, page.client = kept
 
 
+# ---- the bar ------------------------------------------------------------------------------------
+PAGE = r"""
+const vm=require('vm'),fs=require('fs'),code=fs.readFileSync(process.argv[2],'utf8').match(/<script>([\s\S]*)<\/script>/)[1];
+let clock=0,due=[],n=0;const at=(f,ms,every)=>{due.push({id:++n,f,at:clock+(+ms||0),every});return n},off=id=>{due=due.filter(t=>t.id!==id)};
+const pass=async ms=>{const end=clock+ms;for(;;){await new Promise(r=>setImmediate(r));const t=due.filter(t=>t.at<=end).sort((a,b)=>a.at-b.at||a.id-b.id)[0];if(!t)break;clock=Math.max(clock,t.at);if(t.every)t.at=clock+t.every;else off(t.id);t.f()}clock=end};
+/* a page in which everything is there and nothing happens */
+const thing=()=>{const own={dataset:{},textContent:'',className:''};return new Proxy(function(){},{get:(_,k)=>k in own?own[k]:k===Symbol.toPrimitive?()=>0:k===Symbol.iterator?function*(){}:k==='length'?0:k==='then'?undefined:(own[k]=thing()),set:(_,k,v)=>(own[k]=v,true),apply:()=>thing(),construct:()=>thing()})};
+const heard={};let sent=0,mics=[],other='A',wrong='';const rooms=[];
+class Room{constructor(o={}){this.none=o.sinkId?.type==='none';this.state='running';this.currentTime=0;this.sampleRate=o.sampleRate||48000;rooms.push(this)}
+ async resume(){this.state='running'}async close(){this.state='closed'}createScriptProcessor(){return this.tap={connect:x=>x}}
+ createMediaStreamSource(s){this.from=s;return{connect:x=>x}}createAnalyser(){return{connect:x=>x,getFloatTimeDomainData(b){b.fill(.001)},getByteFrequencyData(){}}}createMediaStreamDestination(){return{stream:{}}}}
+const talk=()=>{const was=sent;for(const r of rooms)if(r.tap?.onaudioprocess&&r.state==='running')r.tap.onaudioprocess({inputBuffer:{getChannelData:()=>new Float32Array(512).fill(.1)}});return sent-was};
+const open=async()=>{if(wrong)throw Object.assign(new Error('x'),{name:wrong});const t={readyState:'live',enabled:true,stop(){t.readyState='ended'}},s={of:other,getTracks:()=>[t],getAudioTracks:()=>[t]};mics.push(s);return s};
+const g={console,Math,JSON,Date,URLSearchParams,Intl,setTimeout:(f,ms)=>at(f,ms),setInterval:(f,ms)=>at(f,ms,ms||1),clearTimeout:off,clearInterval:off,requestAnimationFrame:f=>at(f,16),performance:{now:()=>clock},
+ location:{search:'?preview=1',port:1,href:'http://127.0.0.1:1/'},localStorage:{},document:thing(),devicePixelRatio:1,innerWidth:900,innerHeight:300,outerWidth:900,outerHeight:300,resizeTo(){},screen:{availHeight:900,availWidth:1600},matchMedia:()=>({matches:false,addEventListener(){}}),
+ addEventListener(){},getComputedStyle:()=>thing(),ResizeObserver:class{observe(){}},MutationObserver:class{observe(){}},Audio:class{},WebSocket:class{},AudioContext:Room,
+ navigator:{mediaDevices:{getUserMedia:open,enumerateDevices:async()=>[{kind:'audioinput',deviceId:'default',label:other,groupId:''}],addEventListener:(k,f)=>{heard[k]=[...heard[k]||[],f]}}}};
+g.window=g;g.document.querySelectorAll=()=>[];vm.createContext(g);vm.runInContext(code,g);const js=x=>vm.runInContext(x,g),plug=(o,w='')=>{other=o;wrong=w;for(const f of heard.devicechange)f({type:'devicechange'})};
+g.count=x=>{if(x instanceof ArrayBuffer||x?.byteLength)sent++};js("ws={readyState:1,send:count};ready=true;how='local';phrase=''");
+const shown=()=>js('text.join(" ")'),out={};
+(async()=>{
+ js('call()');await pass(1000);out.call=[js('!!pc&&!!mic'),talk()];
+ for(const r of rooms)if(!r.none)r.state='suspended';          // what Chromium does when the output it plays on is gone
+ out.deaf=talk();await pass(1500);out.mute=js('ctx.state');
+ js('hang()');await pass(100);js("ctx.state='suspended'");await pass(3000);out.rest=js('ctx.state');
+ console.log(JSON.stringify(out));process.exit()
+})().catch(e=>{console.log(String(e.stack));process.exit(1)})
+"""
+
+
+def bar():
+    if not shutil.which("node"): return print("LOOK  no Node.js here, so what the bar does was left out")
+    at = Path(SCRATCH) / "pc_mic.js"; at.write_text(PAGE, encoding="utf-8")
+    r = subprocess.run(["node", str(at), str(SRC / "ui/capsule.html")], capture_output=True, encoding="utf-8", timeout=60)
+    if r.returncode: return check("the bar's page runs with stand-ins", False, r.stdout[-600:] + r.stderr[-600:])
+    out = json.loads(r.stdout)
+    check("a call: the ears on this PC get the microphone", out["call"] == [True, 1], out["call"])
+    check("the headphones are pulled out in a call: the ears still get it", out["deaf"] == 1, out["deaf"])
+    check("  and the voice goes on a second later", out["mute"] == "running", out["mute"])
+    check("  without a call nothing is woken", out["rest"] == "suspended", out["rest"])
+
+
 if __name__ == "__main__":
     if "page" not in sys.argv: devices()
-    print(f"{good}/{good + bad}"); sys.exit(bool(bad))
+    bar(); print(f"{good}/{good + bad}"); sys.exit(bool(bad))
