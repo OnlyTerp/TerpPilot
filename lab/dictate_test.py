@@ -128,6 +128,17 @@ def rules():
     knows = Fake(hf_tokenizer=Fake(encode=lambda w, **k: Fake(ids=[1] if w.strip() in ("will", "I", "ask", "about", "and") else [1, 2]))); said = "I will ask Zsofya and Yavus about cloud code and terp lab."
     check("a name from words.txt is written right, and his Will is not put into I will", with_file(knows, said), "I will ask Zsofia and Yavuz about Claude Code and Terp Lab.")
     check("nobody can tell what is an everyday word: no single word from that file", with_file(None, said), "I will ask Zsofya and Yavuz about Claude Code and Terp Lab.")
+    # App names as they are misheard. The same words in an ordinary sentence stay as they are
+    for said, want in (("Open cloud code and tell it to run the tests.", "Open Claude Code and tell it to run the tests."), ("Ask cloud and codecs what they think.", "Ask Claude and Codex what they think."), ("Open cloud, please.", "Open Claude, please."), ("Did cloud code finish?", "Did Claude Code finish?"),
+                       ("which is better, Chat G P T or cloud?", "which is better, ChatGPT or Claude?"), ("Ask chat GBT.", "Ask ChatGPT."), ("Open code X.", "Open Codex."), ("tell Grok but to check the posts", "tell Grokbot to check the posts"), ("Ask grog to explain it.", "Ask Grok to explain it."),
+                       ("Hey, Turpilot, stop.", "Hey, TerpPilot, stop."), ("Hey twerp, open this cord.", "Hey Terp, open Discord."), ("play jazz on spot a fly", "play jazz on Spotify"), ("Open vs. code.", "Open VS Code."), ("search for desks on read it", "search for desks on Reddit"), ("open git hub and you tube", "open GitHub and YouTube"),
+                       ("post it on linked in", "post it on LinkedIn"), ("Open anti-gravity.", "Open Antigravity.")):
+        check(f"app names, misheard: {said}", words.names(said), want)
+    for said in ("Open cloud storage settings.", "open cloud", "Our cloud code runs on AWS.", "We want an open cloud.", "Back it up to the cloud. Codex reads it.", "Ask cloud support to call me.", "Tell cloud from fog.", "I like Grok but it's slow.", "Grok bought a company.", "Install the video codecs.", "The error code X means nothing.",
+                 "the anti-gravity scene in the film", "He had a TURP last year.", "Hey, turf wars are back.", "the terp levels", "grow bought plants", "Shuffle the deck of cards.", "Plug in this cord.", "open discard pile", "Can you spot a fly on the wall?", "no-code vs. code", "Open it and read it.", "Go on, read it.", "Search the page and read it for me.",
+                 "The file is linked in the footer.", "What's app development like?", "Tick tock goes the clock.", "I need to scale draw the kitchen.", "a short-term pilot"):
+        check(f"no app name: {said}", words.names(said), said)
+    slow = time.perf_counter(); words.names("search for a on " * 190); words.names("x " * 1500); check("app names: a very long text takes no time", time.perf_counter() - slow < 1)
     check("a word spelled out", [dictate.new_word(t) for t in ("Add Y-A-V-U-Z to my words.", "add Terp Pilot to my word list", "Add milk to the list.")], ["Yavuz", "Terp Pilot", None])
     said, same = "so i think we should not pay the 40 dollars because the lamp is broken", dictate.same_meaning
     check("tidying may mend", same("so i think we we should not pay the 40 dollars because the lamp is broke", "I think we should not pay the 40 dollars because the lamp is broken."))

@@ -143,6 +143,34 @@ for said in ("Turb, I'm back.", "Terb?", "hey turb"): check(f"the name, misheard
 check("a tarp and the turf stay what they are", words.names("Put the tarp on the turf.") == "Put the tarp on the turf.")
 
 
+# ---- falling silent, going deaf, typing along and hanging up: only when he means it, and always a way out
+def turned(said):
+    c = Call(); c.mode, c.active, c.pending, c.terppilot, c.dictate, c.no_ears, c.dictation, c.state, c.wake, c.host = "", None, None, NS(roll=NS(on=False)), lambda: None, lambda: None, NS(add=c.did.append), "live", None, NS(addons={})
+    return c.moded(said, "here") and c.mode or ""
+app.held.on = lambda: False
+for mode, all_ in dict(hush=("Um, be quiet please.", "Turn on quiet mode.", "Shut the hell up.", "Don't talk to me right now.", "Be quiet, my boss is calling.", "Hush, the baby's asleep.", "Quiet mode for the next hour."),
+                       hold=("Hold on.", "Sorry, one second.", "Hold on, he's calling me.", "Hang on, let me grab a coffee.", "Hold on bro, I gotta answer this.", "Give me a couple of minutes.", "I'll be right back.", "Stop listening for a minute."),
+                       dictate=("Um, start dictating.", "Turn on dictation.", "Dictation.", "Dictation mode, please.", "Start typing what I say.", "Just type everything I say till I say done.")).items():
+    for said in all_: check(f"{mode}: {said}", turned(said) == mode, turned(said))
+for said in ("Be quiet if you can.", "Be quiet in here."): check(f"hush: {said}", turned(said) == "hush", turned(said))
+for said in ("Hold on, my game crashed.", "Give me a sec, I'm healing."): check(f"hold: {said}", turned(said) == "hold", turned(said))
+for said in ("Hold on, this is the wrong file.", "Hold on, I want you to click the blue button.", "Wait a second, this isn't the page I asked for.", "Hold on, just open Spotify.", "Hold on, my file is gone.", "Hold on, the phone number is wrong.", "Hang on, let me rephrase that, open the other folder.",
+             "Stop talking so fast.", "Stop talking in Spanish.", "Don't say anything to Marlo about the party.", "Be quiet when I'm on a call.", "Shut up, no way!", "Silent mode on my phone is broken.", "Hush money trial news, open that.",
+             "Dictation is not working.", "Dictation off.", "Start dictation later, first open Word.", "Take a dictionary and look up ubiquitous.", "Silent mode off.", "Turn quiet mode off."):
+    check(f"he goes on talking to it, so nothing is switched: {said}", turned(said) == "", turned(said))
+check("while it talks it still falls quiet for these", all(map(words.quiets, ("Hold on, my file is gone.", "Stop talking so fast.", "Don't say anything to Marlo."))))
+for said in ("Silent mode off.", "Turn the quiet mode off, please.", "Exit quiet mode.", "Stop being quiet.", "You don't have to be quiet anymore.", "Talk again."): check(f"it may talk again: {said}", words.mode(said) == "loud", words.mode(said))
+for said in ("Okay, sorry about that, I'm back.", "Yeah, I'm back.", "Thanks for waiting, I'm back.", "Um, I'm back.", "Hello Terp?", "You can listen again."): check(f"he is back: {said}", words.returns(said))
+for said in ("Yeah, I'm back in town next week.", "Thanks for waiting, come in.", "You can listen to it again.", "You don't have to be quiet, they're awake.", "Hello, who is this?"): check(f"to somebody else: {said}", not words.returns(said))
+said_ = lambda rule, text: bool(rule.match(" ".join(words.clean(text))))
+for said in ("Stop dictating, please.", "Turn dictation off.", "Exit dictation.", "Okay, stop.", "Done, thanks.", "That's it, I'm done.", "I am finished.", "You can stop typing now."): check(f"the dictation ends: {said}", said_(words.DONE, said))
+for said in ("I'm done with him.", "Okay, stop the car.", "Done deal.", "Stop typing in the chat.", "That's all we need for Monday."): check(f"that is text: {said}", not said_(words.DONE, said))
+check("the last sentence goes, however politely", all(said_(words.SCRATCH, x) for x in ("Scratch that, please.", "Sorry, delete the last sentence.", "Strike that.")) and not any(said_(words.SCRATCH, x) for x in ("Can you delete that?", "Strike that balance.", "Forget the last one was red.")))
+for said, want in (("Let me dictate an email to Priya.", ""), ("Let me dictate an email to Priya: dear Priya, thank you.", "dear Priya, thank you."), ("Type what I say: dear Anna, thank you.", "dear Anna, thank you.")): check(f"what is typed of: {said}", words.behind(said) == want, words.behind(said))
+for said in ("No, that's all, bye.", "Um, goodbye.", "Thanks for your help, bye.", "Bye for now.", "Goodnight, Terp."): check(f"he hangs up: {said}", words.is_goodbye(said))
+for said in ("No, don't hang up yet.", "Thanks for your help.", "Nothing else for now.", "Goodnight Moon.", "Yeah, bye.", "See you tomorrow."): check(f"no end of the call: {said}", not words.is_goodbye(said))
+
+
 # ---- "Go back" and then "play this one": the going back was still under way, took the page away again, and it said the song was playing
 import tunes
 SONG = "https://www.youtube.com/watch?v=abcDEF12_-9"

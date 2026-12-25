@@ -1070,7 +1070,7 @@ class Session:
 
     def moded(self, text, source):
         """Words that change how it listens, or that belong to the mode it is in. True when they are dealt with."""
-        ask, self.besides = words.mode(text), ""        # besides: what he wants done in the same breath as "be quiet"
+        ask, self.besides = words.turns_to(text), ""        # besides: what he wants done in the same breath as "be quiet"
         if self.mode == "count":
             return self.counts(text, time.perf_counter(), typed=True)
         if self.mode == "dictate":
@@ -2311,7 +2311,7 @@ class Session:
         yes = words.verdict(text)
         if yes is None and p.get("no") and re.fullmatch(re.escape(" ".join(words.clean(p["no"]))) + "(?: it| them)?", " ".join(words.clean(text))):
             yes = False                         # he read the other button aloud: "keep it", "stay signed in"
-        return None if yes and self.beyond(p, text) else yes
+        return None if yes and (self.beyond(p, text) or words.at_odds(text, p.get("what") or "")) else yes
 
     def beyond(self, p, text):
         """Is that a yes to something else than what was asked? "Delete it" to "Should I press Send?" wants the text gone, and "delete this one" is not all the 9 on the list."""
