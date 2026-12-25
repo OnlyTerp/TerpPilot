@@ -416,16 +416,38 @@ class Sound:
         AudioUtilities.SetDefaultDevice(id, [ERole.eConsole, ERole.eMultimedia, ERole.eCommunications])
 
     def apps(self):
-        """[(pid, its own volume control)] of every app that makes or made sound."""
+        """[(pid, its own volume control)] of every app that makes or made sound, on any output: Discord can play on the headset and all else on the speakers. The usual output comes first."""
         page.client()
+        from comtypes import COMError
+        from pycaw.api.audioclient import ISimpleAudioVolume
+        from pycaw.api.audiopolicy import IAudioSessionControl2, IAudioSessionManager2
         from pycaw.utils import AudioUtilities
-        return [(s.ProcessId, s.SimpleAudioVolume) for s in AudioUtilities.GetAllSessions() if s.ProcessId]
+        them, out = AudioUtilities.GetDeviceEnumerator(), []
+        try:
+            main = them.GetDefaultAudioEndpoint(0, 1).GetId()
+        except COMError:
+            main = None
+        found = them.EnumAudioEndpoints(0, 1)
+        for d in sorted((found.Item(i) for i in range(found.GetCount())), key=lambda d: d.GetId() != main):
+            try:
+                there = d.Activate(IAudioSessionManager2._iid_, 23, None).QueryInterface(IAudioSessionManager2).GetSessionEnumerator()
+                out += [(one.QueryInterface(IAudioSessionControl2).GetProcessId(), one.QueryInterface(ISimpleAudioVolume)) for one in map(there.GetSession, range(there.GetCount()))]
+            except COMError:                    # unplugged a moment ago
+                pass
+        return [x for x in out if x[0]]
 
     def mic(self):
         page.client()
+        from comtypes import COMError
         from pycaw.pycaw import IAudioEndpointVolume
         from pycaw.utils import AudioUtilities
-        return AudioUtilities.GetMicrophone().Activate(IAudioEndpointVolume._iid_, 23, None).QueryInterface(IAudioEndpointVolume)
+        try:
+            d = AudioUtilities.GetMicrophone()
+        except COMError:
+            d = None
+        if d is None:
+            raise Trouble("this PC has no microphone right now")
+        return d.Activate(IAudioEndpointVolume._iid_, 23, None).QueryInterface(IAudioEndpointVolume)
 
 
 class Power:
@@ -513,7 +535,7 @@ def places():
                 mine = [Path(os.path.expandvars(winreg.QueryValueEx(key, value)[0]))]
             except OSError:
                 mine = []
-            out[name] = list({os.path.normcase(os.path.realpath(p)): p for p in mine + [home / name.capitalize()] if p.is_dir()}.values())
+            out[name] = list({os.path.normcase(os.path.realpath(p)): p for p in mine + [home / name.capitalize()] if os.path.isdir(p)}.values())      # not p.is_dir(): that breaks off for a server which cannot be reached, or a locked drive
     if (obs := Path.home() / "Videos/OBS").is_dir():
         out["recordings"], out["videos"] = [obs], out["videos"] + [obs]
     # where he looks for pictures, which OneDrive or he himself may have moved. Older ones can still be in the first place
@@ -849,6 +871,12 @@ class Files:
             k.CancelIoEx(int(h), None)
 
 
+class Shown(c.Structure):
+    """How Windows shows a file or a folder."""
+    _fields_ = [("icon", P), ("n", I), ("kind", w.DWORD), ("name", w.WCHAR * 260), ("type", w.WCHAR * 80)]
+
+
+shell.SHGetFileInfoW.argtypes, shell.SHGetFileInfoW.restype = [w.LPCWSTR, w.DWORD, P, w.UINT, w.UINT], c.c_size_t
 PROGRESS = c.WINFUNCTYPE(w.DWORD, *[c.c_longlong] * 4, w.DWORD, w.DWORD, w.HANDLE, w.HANDLE, P)
 pc.k.CopyFileExW.argtypes, pc.k.CopyFileExW.restype = [w.LPCWSTR, w.LPCWSTR, PROGRESS, P, P, w.DWORD], w.BOOL
 
@@ -2142,8 +2170,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             raise Trouble("Windows does not know that file")
         shell.SHOpenFolderAndSelectItems(P(item), 0, None, 0)
         shell.ILFree(P(item))
-        name = os.path.basename(os.path.dirname(path)).casefold()
-        there = lambda: next((x[0] for x in self.windows() if x[2].casefold() == "explorer.exe" and name in x[3].casefold() and native.kind(x[0]) == "CabinetWClass"), None)
+        info, folder = Shown(), os.path.dirname(path)
+        shell.SHGetFileInfoW(folder, 0, c.byref(info), c.sizeof(info), 0x200)
+        names = {x.casefold() for x in (os.path.basename(folder), info.name) if x} or {""}         # Documents is Dokumente on the screen of a German Windows
+        there = lambda: next((x[0] for x in self.windows() if x[2].casefold() == "explorer.exe" and any(n in x[3].casefold() for n in names) and native.kind(x[0]) == "CabinetWClass"), None)
         if not until(there, 5, .05):
             raise Trouble("the folder did not open")
         self.front(there())
@@ -2177,14 +2207,26 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             s = s if of == "screen" or len(at) < 2 else pc.pick_screen(at, s[0], of)
             im, name = picture(box=(s[1].left, s[1].top, s[1].right, s[1].bottom)), "Screen"
         folder = self.files.places["screenshots"][0]
-        folder.mkdir(parents=True, exist_ok=True)
-        path = folder / f"{time.strftime('%Y-%m-%d %H-%M-%S')} {name}.png"
-        self.clip.image(im)
-        im.save(path, "PNG", compress_level=1)
-        if path.stat().st_size < 100:
-            raise Trouble("the picture was not saved")
+        copied = why = ""
+        try:
+            self.clip.image(im)
+        except Trouble as e:                    # the picture is what he wants most, so that goes on
+            copied = str(e)
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            path = Path(tidy.free(str(folder / f"{time.strftime('%Y-%m-%d %H-%M-%S')} {name}.png")))       # two in one second are two pictures
+            im.save(path, "PNG", compress_level=1)
+            why = "" if path.stat().st_size >= 100 else "it came out empty"
+        except OSError as e:                    # a full disk, or Windows guards his folders against programs it does not know
+            why = str(e.strerror or e)
+        if why and copied:
+            raise Trouble(f"the picture was not saved: {why}")
+        if why:
+            return f"The screenshot is copied, but I could not save it in {folder.parent.name}: {why}."
         undo.made(self.host, path, "the screenshot")
         self.found, self.fresh = [str(path)], time.time()
+        if copied:
+            return f"The screenshot is saved as {path.name}, but not copied: {copied}."
 
     def button(self, name):
         """One of the buttons in OBS' own window. They work in the background, and need no password and no hotkey."""
@@ -2482,7 +2524,14 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             return self.graphics()
         if about in ("disk", "space", "storage"):
             drives = [f"{x}:\\" for i, x in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ") if k.GetLogicalDrives() >> i & 1 and k.GetDriveTypeW(f"{x}:\\") == 3]
-            return "Free space: " + listed(f"{size(shutil.disk_usage(d).free)} of {size(shutil.disk_usage(d).total)} on {d[0]}" for d in drives) + "."
+            free, shut = [], []
+            for d in drives:
+                try:
+                    s = shutil.disk_usage(d)
+                    free.append(f"{size(s.free)} of {size(s.total)} on {d[0]}")
+                except OSError:                 # locked by BitLocker, or never formatted
+                    shut.append(d[0])
+            return f"Free space: {listed(free)}." + f" I cannot look into {listed(shut)}." * bool(shut)
         if about == "battery":
             import psutil
             b = psutil.sensors_battery()

@@ -5,6 +5,7 @@ system.py talks and asks. This part only reads, plans, and does what was already
 import collections
 import ctypes as c
 import datetime as dt
+import errno
 import filecmp
 import html
 import os
@@ -309,6 +310,14 @@ def unpacked(path):
         return False
 
 
+def twin(a, b):
+    """Is this the same file twice? No when another program holds one of them and nobody can tell."""
+    try:
+        return filecmp.cmp(a, b, False)
+    except OSError:
+        return False
+
+
 def plan(folder, kinds, by="kind", bin=True, now=None, only=None, photos=False, stopped=lambda: False):
     """What putting this folder in order would do: ([(from, to)], [(what for the Recycle Bin, why)]). Only what lies right in it: his own folders stay as they are.
     Into the bin goes only what he has twice or can get again: the same file a second time, an unpacked zip, an installer from more than a month ago.
@@ -331,7 +340,7 @@ def plan(folder, kinds, by="kind", bin=True, now=None, only=None, photos=False, 
         if ext in HALF or now - max(s.st_mtime, s.st_ctime) < (5 if photos else 120):        # it may still be arriving. Photos just copied from a phone are what he means
             continue
         first = bin and not away(e.path) and (m := AGAIN.match(stem)) and files.get((m[1] + "." + ext if ext else m[1]).casefold())
-        if first and first.stat().st_size == s.st_size < 5e8 and time.perf_counter() < end and not away(first.path) and filecmp.cmp(first.path, e.path, False):
+        if first and first.stat().st_size == s.st_size < 5e8 and time.perf_counter() < end and not away(first.path) and twin(first.path, e.path):
             out.append((e.path, "the same file twice"))
             continue
         kind = next((k for k in FOLDERS if k and ext in kinds.get(k, ())), "")
@@ -423,7 +432,7 @@ def unzip(path, stopped=lambda: False):
     if not zipfile.is_zipfile(path):
         raise Trouble("I can only unpack zip files")
     with zipfile.ZipFile(path) as z:
-        every, to = z.infolist(), free(os.path.splitext(path)[0])
+        every, to = z.infolist(), free(os.path.splitext(path)[0].rstrip(" ."))        # Windows keeps no folder that ends like that
         if any(x.flag_bits & 1 for x in every):
             raise Trouble("it needs a password, and that is for you to type")
         if len(every) > 200_000 or shutil.disk_usage(os.path.dirname(path)).free < sum(x.file_size for x in every) + 1e9:
@@ -444,6 +453,9 @@ def unzip(path, stopped=lambda: False):
                 z.extract(x, into)
         except (OSError, RuntimeError, NotImplementedError, zipfile.BadZipFile, zipfile.zlib.error, Trouble) as e:
             shutil.rmtree(to, True)             # only what this very call has made
+            if isinstance(e, OSError):          # the zip itself may be fine
+                raise Trouble("a name in it is too long for Windows here; put the zip in a folder with a shorter path" if len(str(e.filename or "")) >= 248 else
+                              "there is not enough room for what is in it" if e.errno == errno.ENOSPC else f"Windows did not let me write what is in it: {e.strerror or e}")
             raise e if isinstance(e, Trouble) else Trouble("the zip is damaged, or packed in a way I cannot read")
     return to, sum(not x.is_dir() for x in every)
 

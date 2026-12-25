@@ -3,11 +3,11 @@
     python lab/everypc_test.py          stand-ins for the hardware, files only in a folder of its own. Opens nothing, changes nothing on this PC
 """
 from here import LAB, ROOT, SCRATCH
-import contextlib, errno, os, shutil, stat, sys, tempfile
+import contextlib, errno, os, shutil, stat, sys, tempfile, time, zipfile
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import page, pc, system, undo
+import page, pc, system, tidy, undo
 page.client = lambda: None              # COM is not needed for what is a stand-in here
 good = []
 
@@ -114,5 +114,113 @@ def shielded():
     with instead((system.os, "remove", remove), (system.os, "rename", other_drive), (system, "poured", copy)): mine().carry(str(a), str(b), True, [])
     return b.exists() and not a.exists() and not os.stat(b).st_mode & stat.S_IWRITE
 check("a write-protected file moves to another drive too, and stays write-protected", shielded)
+
+# ---- his folders ------------------------------------------------------------------
+def offline():
+    """Documents lie on the server of his office, and he is at home."""
+    server, real, there = str(HOME / "server" / "Documents"), os.stat, HOME / "me"; (there / "Downloads").mkdir(parents=True)
+    def ask(p, *a, **k):
+        if str(p) == server: raise OSError(errno.EINVAL, "The network location cannot be reached", server, 1231)
+        return real(p, *a, **k)
+    class Key:
+        def __enter__(s): return s
+        def __exit__(s, *a): pass
+    def value(key, name):
+        if name == "Personal": return server, 1
+        raise FileNotFoundError(name)
+    with instead((system.winreg, "OpenKey", lambda *a, **k: Key()), (system.winreg, "QueryValueEx", value), (os, "stat", ask), (Path, "home", staticmethod(lambda: there))): return system.places()
+check("Documents on a server that cannot be reached: the other folders are there all the same", lambda: (lambda x: x["documents"] == [] and [p.name for p in x["downloads"]] == ["Downloads"])(offline()))
+
+def shown(path, title, calls):
+    """Which window it takes for the folder, when File Explorer opens one with this title."""
+    s, front = mine(), []; s.windows, s.front = lambda: [(7, 1, "explorer.exe", title)], front.append
+    def info(p, a, out, n, flags): calls.append(p); system.c.cast(out, system.c.POINTER(system.Shown))[0].name = "Dokumente"; return 1
+    lib = Fake(ILCreateFromPathW=lambda p: 5, SHOpenFolderAndSelectItems=lambda *a: 0, ILFree=lambda p: None, SHGetFileInfoW=info)
+    class Slot: pass
+    make = Slot(); make.__class__.__call__ = lambda s_, p: 5; lib.ILCreateFromPathW = make
+    with instead((system, "shell", lib), (system.native, "kind", lambda h: "CabinetWClass"), (system, "until", lambda f, *a: f())): s.show(path)
+    return front
+check("Windows in German calls the folder Dokumente: its window is known by that name", lambda: shown(str(B / "Documents" / "lease.pdf"), "Dokumente \u2013 Explorer", []) == [7])
+check("  and by its own name", lambda: shown(str(B / "Taxes" / "lease.pdf"), "Taxes", []) == [7])
+
+def twice():
+    """The same file two times in Downloads, and a program holds the first."""
+    d = HOME / "dl"; d.mkdir(); old = time.time() - 9000
+    for n in ("a.pdf", "a (1).pdf", "b.png"): (d / n).write_bytes(b"x" * 90); os.utime(d / n, (old, old))
+    def cmp(*a): raise PermissionError(13, "in use")
+    class Entry:                    # what Windows says of a file, on any PC
+        def __init__(s, e): s.e, s.name, s.path = e, e.name, e.path
+        def stat(s, follow_symlinks=True): return Fake(st_file_attributes=0, st_size=90, st_mtime=old, st_ctime=old)
+        def __getattr__(s, n): return getattr(s.e, n)
+    scan = os.scandir
+    with instead((tidy.filecmp, "cmp", cmp), (tidy, "away", lambda p: False), (tidy.os, "scandir", lambda p: [Entry(e) for e in scan(p)])): return tidy.plan(str(d), system.KINDS)
+check("one file in Downloads is held by a program: the folder is tidied, and nothing it could not compare is thrown away", lambda: (lambda moves, out: len(moves) == 3 and not out)(*twice()))
+
+# ---- sound -------------------------------------------------------------------------
+from comtypes import COMError
+from pycaw.utils import AudioUtilities
+class Session:
+    def __init__(s, pid): s.pid = pid
+    def QueryInterface(s, kind): return Fake(GetProcessId=lambda: s.pid) if "Control" in kind.__name__ else s.pid * 10
+class Out:
+    """One sound output, and the programs that play there."""
+    def __init__(s, id, *pids): s.id, s.pids = id, pids
+    def GetId(s): return s.id
+    def Activate(s, *a):
+        if s.pids == (0,): raise COMError(-2004287484, "the device was just unplugged", None)
+        return s
+    def QueryInterface(s, kind): return s
+    def GetSessionEnumerator(s): return Fake(GetCount=lambda: len(s.pids), GetSession=lambda i: Session(s.pids[i]))
+def outs(default, *many):
+    def main(*a):
+        if default is None: raise COMError(-2147023728, "Element not found", None)
+        return next(x for x in many if x.id == default)
+    them = Fake(GetDefaultAudioEndpoint=main, EnumAudioEndpoints=lambda *a: Fake(GetCount=lambda: len(many), Item=lambda i: many[i]))
+    with instead((AudioUtilities, "GetDeviceEnumerator", staticmethod(lambda: them)), (AudioUtilities, "GetAllSessions", staticmethod(lambda: [Fake(ProcessId=p, SimpleAudioVolume=p * 10) for p in main().pids]))): return system.Sound().apps()
+import pycaw.api.audiopolicy as policy, pycaw.api.audioclient as client
+for where, name in ((policy, "IAudioSessionControl2"), (policy, "IAudioSessionManager2"), (client, "ISimpleAudioVolume")): getattr(getattr(where, name), "_iid_", None) or setattr(getattr(where, name), "_iid_", name)
+check("Discord plays on the headset and the rest on the speakers: both are found, the usual output first", lambda: outs("b", Out("a", 11), Out("b", 22, 33)) == [(22, 220), (33, 330), (11, 110)])
+check("  one output was just unplugged: the others still are", lambda: outs("b", Out("a", 0), Out("b", 22)) == [(22, 220)])
+check("  nothing to play on at all", lambda: outs(None) == [])
+def nomic(*a): raise COMError(-2147023728, "Element not found", None)
+def mute():
+    with instead((AudioUtilities, "GetMicrophone", staticmethod(nomic))): return said(lambda: mine().do_mic({}, None))
+check("a PC without a microphone: that is what he hears", lambda: "no microphone" in mute())
+
+# ---- drives and pictures --------------------------------------------------------------
+def drives():
+    """C, and D that is locked by BitLocker."""
+    def usage(d):
+        if d[0] == "D": raise OSError(errno.EINVAL, "This drive is locked by BitLocker Drive Encryption")
+        return Fake(free=50 << 30, total=100 << 30)
+    s = mine(pulse=Fake(answer=lambda *a: None))
+    with instead((system, "k", Fake(GetLogicalDrives=lambda: 0b1100, GetDriveTypeW=lambda d: 3)), (system.shutil, "disk_usage", usage)): return s.do_pc(dict(about="disk"), None)
+check("one of his drives is locked: the free space of the others is told", lambda: drives() == "Free space: 50 GB of 100 GB on C. I cannot look into D.")
+
+def shot(times=1, clip=None, folder=None):
+    from PIL import Image
+    s = mine(clip=Fake(image=clip or (lambda im: None)), windows=lambda: []); r = Fake(left=0, top=0, right=60, bottom=40); out = []
+    if folder: s.files.places["screenshots"] = [folder]
+    with instead((pc, "screens", lambda: [(1, r, r, True)]), (system, "picture", lambda *a, **k: Image.effect_noise((60, 40), 50).convert("RGB")), (system.time, "strftime", lambda *a: "2026-12-21 23-10-00")):
+        for _ in range(times): out.append(s.do_shot({}, None)); out.append(s.found[0] if s.found else "")
+    return out
+check("two pictures in the same second are two files", lambda: (lambda x: x[1] != x[3] and os.path.exists(x[1]) and os.path.exists(x[3]))(shot(2)))
+def held_clip(im): raise pc.Trouble("another program is holding the clipboard")
+check("another program holds the clipboard: the picture is saved, and he hears that it is not copied", lambda: (lambda x: "clipboard" in x[0] and os.path.exists(x[1]))(shot(clip=held_clip)))
+(HOME / "file").write_text("x")
+check("Windows guards the folder against programs: the picture is copied, and he hears that it is not saved", lambda: (lambda x: "copied" in x[0] and "not save" in x[0])(shot(folder=HOME / "file" / "no")))
+
+# ---- zips ---------------------------------------------------------------------------------
+def packed(name, inside="a.txt"):
+    p = HOME / name; zipfile.ZipFile(p, "w").writestr(inside, "hello"); return str(p)
+z = packed("Invoice .zip"); check("a zip with a space before its ending gets a folder without one, as Windows keeps no such name", lambda: (lambda to, n: os.path.basename(to) == "Invoice" and n == 1)(*tidy.unzip(z)))
+def cannot(e):
+    def extract(s, *a): raise e
+    z = packed(f"{len(good)}.zip")
+    with instead((zipfile.ZipFile, "extract", extract)): return said(lambda: tidy.unzip(z))
+check("a path in it is too long for Windows: not called damaged", lambda: "too long" in cannot(FileNotFoundError(errno.ENOENT, "No such file", "x" * 270)) and "damaged" not in cannot(FileNotFoundError(errno.ENOENT, "No such file", "x" * 270)))
+check("  the disk is full", lambda: "room" in cannot(OSError(errno.ENOSPC, "No space left on device")))
+check("  a virus scanner keeps it from being written", lambda: "damaged" not in cannot(PermissionError(13, "Access is denied")) and "ccess is denied" in cannot(PermissionError(13, "Access is denied")))
+check("  one that is damaged is still called that", lambda: "damaged" in cannot(zipfile.BadZipFile("bad")))
 
 print(f"{sum(good)}/{len(good)}"); shutil.rmtree(HOME, True); sys.stdout.flush(); os._exit(0 if all(good) else 1)
