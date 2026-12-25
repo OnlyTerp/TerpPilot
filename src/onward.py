@@ -34,7 +34,7 @@ class Went:
     """One text and its changes. now: what stands there, the newest last. made: every version there was, their own first. Each is (text, order, the text that order was about)."""
 
     def __init__(self, mark, old):
-        self.now = [(old, "", "")]
+        self.now, self.dropped = [(old, "", "")], None
         self.made = [self.now[0]]
         self.put(mark, None)
 
@@ -66,8 +66,11 @@ def over(s):
 
 def remember(s, mark, old, new, said, source):
     past = went(s)
+    if not new:                                 # only emojis were marked, and they are gone: there is nothing to go on with
+        return over(s)
     if not past or past.text.strip() != old.strip():
         past = Went(mark, old)
+    past.dropped = None
     past.put(mark, next((x for x in past.made if x[0] == new), None) or (new, said, source))
     s.changed = past
     fades(s)
@@ -84,7 +87,7 @@ def undone(s, new, old):
     """"Undo that" put the old text back, and that one stands there now."""
     past = went(s)
     if past and len(past.now) > 1 and past.text.strip() == new.strip():
-        past.now.pop()
+        past.dropped = past.now.pop()
         past.stands, past.at = old, time.time()
         fades(s)
     else:
@@ -123,6 +126,8 @@ def step(s, mark, said):
     if not past or past.text.strip() != mark.text.strip() or not (kind := asked(said, past.text)):
         return None
     now = past.now[-1]
+    if kind == "again" and past.dropped and past.dropped[1] and past.dropped[2].strip() == now[0].strip():          # "undo that", and then "try again": the change they took back, in other words
+        now = past.dropped
     if kind == "again":
         return (now[2], now[1], None, now[0]) if now[1] and now[2] else "Say what to change"
     import rewrite
