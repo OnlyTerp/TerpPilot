@@ -384,7 +384,7 @@ function metered(m){
  const line=n||c.call?(m.live?'This call: ':'Today: ')+[c.call>=1&&lasts(c.call),n+(n===1?' question':' questions'),t&&num(t)+' tokens'].filter(Boolean).join(', '):'';if($('foot').textContent!==line)$('foot').textContent=line;
  const other=shown(U)!==shown(m);if(other&&!getSelection().toString()){U=m;if(page==='usage')draw()}}
 let later;const soon=()=>{clearTimeout(later);later=setTimeout(()=>{if(!writing&&document.activeElement?.id!=='find')draw();else count()},60)};
-function on(m){if(m.t==='result'&&page!=='last'){sees=null;back=0}switch(m.t){
+function on(m){if(m.t==='result'&&page!=='last'){sees=null;back=0}if(m.t==='result'){if(page==='history')ask();else{rows=null;asks=[]}}switch(m.t){
  case'sent':typeof m.agent==='string'?booked(m):came(m);break;
  case'veil':air=m.why;open.delete('shown');if(SHY[page])draw();break;
  case'news':{const n=$('news'),ask=text=>()=>send({t:'type',text});n.hidden=!m.to;n.replaceChildren('Version '+m.to+' is out',el('div','do',btn('Update',ask('update yourself'),'b'),btn("What's new",ask("what's new in the new version"))));break}

@@ -719,7 +719,7 @@ class Session:
     def log(self, kind, **f):
         sent.BOOK.note(kind, f)
         f = sent.BOOK.kept(kind, f)
-        if kind in ("result", "said", "tell", "quiet", "hold") and (self.hush or self.secrets and self.secret(f.get("text") or f.get("say") or "")):        # what is on his clipboard is nobody's business, not even a log's
+        if kind in ("result", "said", "tell", "quiet", "hold") and (self.hush or self.secrets and any(map(self.secret, (f.get("text") or f.get("say") or "", *([f.get("item") or "", *re.findall(r'"(.+)"', f.get("what") or "", re.S)] if kind == "hold" else ()))))):        # what is on his clipboard is nobody's business, not even a log's
             f = {k: "(not kept)" if isinstance(v, str) and k not in ("status",) else v for k, v in f.items()}
         if self.mode == "dictate" and kind in ("here", "heard"):
             f["text"] = "(dictated)"
@@ -2449,7 +2449,7 @@ class Session:
         names = {} if card or who else effects.own(what)            # a question of its own: the buttons say what it does. The words of an add-on never become a button
         names = names | dict(code=True) if re.match(r'Let .+ run .+ on your PC|Paste the copied text, .+ into the terminal|Type ".*" in .+(?<!send it)$', what, re.S) and not who else names
         reads = access.reads() and self.state == "live"         # the screen reader is given the card, once
-        p = dict(what=what, item=item, who=who, no=card.get("no") or names.get("no"), question=question, of=of, asked=1, at=time.perf_counter(), heard=None, put=None, done=threading.Event(), yes=False, job=door.me() is self.worker, lent=lent, how="", full=full and self.alone and not reads)      # full: a yes counts once he has heard all of it. Only this PC's own voice tells how far he has
+        p = dict(what=what, item=item, who=who, no=card.get("no") or names.get("no"), question=question, of=of, asked=1, at=time.perf_counter(), heard=None, put=None, done=threading.Event(), yes=False, job=door.me() is self.worker, lent=lent, how="", n=time.time_ns() // 1000, full=full and self.alone and not reads)      # full: a yes counts once he has heard all of it. Only this PC's own voice tells how far he has
         p["final"] = effects.final(what, card, who) and what not in (outside.LET, outside.LET + ", until it closes")       # whom he let in he can take off the list again
         told = "" if own or "head" in card else tongue.card(what)
         told = told if told != what else ""
@@ -2471,7 +2471,7 @@ class Session:
                 self.pending, tongue.asked = None, False
                 return False
             self.push(**p["card"])
-        self.log("hold", what=what, item=item, who=who, job=p["job"])
+        self.log("hold", what=what, item=item, who=who, job=p["job"], asked=p["n"])
         if others:
             self.push(t="press", how=p["card"]["press"])
         if access.wants["answer"] == "key":
@@ -2546,7 +2546,7 @@ class Session:
             p["yes"], p["how"], self.answered = bool(yes), how, time.perf_counter()
             if yes and how == "click" and p.get("job"):
                 self.whose.clicked(self.active or "")
-            self.log("answer", yes=bool(yes), how=how, ms=round(1000 * (self.answered - p["shown"])))
+            self.log("answer", yes=bool(yes), how=how, asked=p.get("n"), ms=round(1000 * (self.answered - p["shown"])))
             p["done"].set()
 
     def done_quietly(self, goal, said):
@@ -3402,7 +3402,7 @@ class Server:
                 elif e["kind"] == "trace" and result:
                     goal = e.get("whole") or e["goal"]          # again: only what is there word for word can be asked once more, and an old "yes" (None) means nothing by itself
                     here.append(dict(at=e["at"], goal=goal, again=None if goal == sent.SHUT or words.only_answer(goal) else privacy.GONE not in goal and ("whole" in e or len(goal) < 80) and len(goal) <= 4000, say=result["say"][:300], status=result["status"], ms=result["ms"],
-                                     first=e.get("acted"), way=e["way"], steps=[x if "text" in x else receipts.step(x, hide) for x in steps]))
+                                     first=e.get("acted"), way=e["way"], steps=[x if "text" in x else receipts.step(x, hide) for x in steps if not x.get("lost")]))
                     steps, result = [], None
             rows += here[::-1]
         return rows[:limit]

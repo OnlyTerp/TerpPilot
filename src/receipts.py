@@ -4,6 +4,7 @@ Nothing is written for this. It is read each time from the call logs (app.py: lo
 of a private window and of what others wrote to him there is only that something was asked. "Forget the last ten minutes" and "delete everything" take it with the logs.
 An app or a site that he made private since is left out while it is read, as on the page "Last request".
 """
+import functools
 import json
 import re
 import time
@@ -13,7 +14,8 @@ import privacy
 import sent
 import words
 
-FILES, MOST, LONG, SAID = 60, 300, 6000, 3          # logs looked at; questions on the page; characters of one there; how many are said out loud
+MOST, LONG, SAID = 300, 6000, 3          # questions on the page; characters of one there; how many are said out loud
+LINK = re.compile(r"https?://[^\s/\"]+")
 UNSURE = {"unproven", "unverified"}
 OVER = {"gone", "too late", "later", ""}          # it went away, or stepped back for something else, before he had answered
 SPAN = r"(?: (?P<span>today|yesterday|this week|so far|so far today|earlier|earlier today))?"
@@ -36,11 +38,11 @@ class Ledger:
         if kind == "hold":
             who = "" if e.get("who") in (sent.SHUT, privacy.GONE) else str(e.get("who") or "")
             own = bool(e.get("job", not who))         # asked for the request that he gave it. What another program does after a yes, no log of ours says
-            self.open = dict(at=e["at"] if isinstance(e.get("at"), (int, float)) else 0.0, what=str(e.get("what") or ""), item=str(e.get("item") or ""), who=who, yes=None, how="", own=own, came="", ok=None)
+            self.open = dict(at=e["at"] if isinstance(e.get("at"), (int, float)) else 0.0, what=str(e.get("what") or ""), item=str(e.get("item") or ""), who=who, n=e.get("asked"), yes=None, how="", own=own, came="", ok=None)
             self.all.append(self.open)
             if own:
                 self.mine.append(self.open)
-        elif kind == "answer" and self.open:
+        elif kind == "answer" and self.open and e.get("asked") in (None, self.open["n"]):         # an answer to a question of another log, or a forgotten one, is not taken for this one
             x, self.open = self.open, None
             x["yes"], x["how"] = bool(e.get("yes")), str(e.get("how") or "")
             if x["yes"] and x["own"]:
@@ -51,6 +53,7 @@ class Ledger:
                 x["came"], x["ok"] = str(e.get("text") or ""), bool(e.get("ok"))
             self.waits = []
         elif kind == "result":
+            self.apart(e)
             for x in self.waits:                                # no step came after it
                 x["came"], x["ok"] = "" if e.get("status") == "stopped" else str(e.get("say") or ""), False if e.get("status") in ("fail", "error", "declined") else None
             for x in self.mine:
@@ -60,10 +63,24 @@ class Ledger:
                 self.open = None
 
 
+    def apart(self, e):
+        """A request that broke off, as in a crash, has no result. What the next one in the same log did did not come of its yes."""
+        try:
+            start = e["at"] - e["ms"] / 1000 - 5          # the clocks are not the same one
+        except (KeyError, TypeError):
+            return
+        for x in [x for x in self.mine if x["at"] < start]:
+            x.update(came="", ok=None, lost=True)
+            self.mine.remove(x)
+        self.waits = [x for x in self.waits if not x.get("lost")]
+        if self.open and self.open.get("lost"):
+            self.open = None
+
+
 def read(logs, since=0.0, most=MOST):
     """Every question since then, the newest first."""
     out = []
-    for path in sorted(logs.glob("*.jsonl"), key=lambda p: p.name, reverse=True)[:FILES]:
+    for path in sorted(logs.glob("*.jsonl"), key=lambda p: p.name, reverse=True):
         try:
             if path.stat().st_mtime < since:
                 continue
@@ -82,7 +99,14 @@ def read(logs, since=0.0, most=MOST):
 
 # ---- what may be seen of it ----
 def cover():
-    return sent.Cover(Plain(goal=""), (), sent.BOOK.veiled)
+    hide = sent.Cover(Plain(goal=""), (), sent.BOOK.veiled)
+
+    @functools.lru_cache(None)              # the same question is looked at more than once, and can be a long list
+    def covered(text):
+        if privacy.names.all() and any(privacy.names.hides(url=url) for url in set(LINK.findall(text))):        # "enzianbank.com" is Enzian Bank
+            return sent.HIDDEN
+        return hide(text)
+    return covered
 
 
 def question(x, hide):
@@ -91,10 +115,9 @@ def question(x, hide):
     if x["what"] in lost:
         return lost[x["what"]]
     text = f"{x['what']}: {x['item']}" if x["item"] else x["what"]
-    lines = [hide(line) for line in privacy.scrub(text).split("\n")]
-    if sent.HIDDEN in lines or hide(x["who"]) == sent.HIDDEN:
+    text = hide(text)                       # all of it at once: a name can begin in one line and end in the next
+    if text == sent.HIDDEN or hide(x["who"]) == sent.HIDDEN:
         return "Something in an app or on a site that is private. It is left out here."
-    text = "\n".join(lines)
     return text if len(text) <= LONG else f"{text[:LONG]} ... and {len(text) - LONG} more characters"
 
 
@@ -156,7 +179,7 @@ def told(logs, answers="yes", span="today"):
     day = lambda back: time.mktime((now[0], now[1], now[2] - back, 0, 0, 0, 0, 0, -1))
     start, end = dict(yesterday=(day(1), day(0))).get(span) or (day(6) if span == "this week" else day(0), float("inf"))
     kinds = dict(yes=(True,), no=(False,)).get(answers, (True, False))
-    rows = [x for x in read(logs, start) if x["at"] < end and x["yes"] in kinds and (x["yes"] or x["how"] not in OVER)]
+    rows = [x for x in read(logs, start, None) if x["at"] < end and x["yes"] in kinds and (x["yes"] or x["how"] not in OVER)]
     when = "In the last seven days" if span == "this week" else span.capitalize()
     what = dict(yes="yes", no="no").get(answers, "yes or no")
     if not rows:
