@@ -304,6 +304,14 @@ def locked():
         t.WTSFreeMemory(p)
 
 
+def dark():
+    """Why there may be no picture of anything right now, or nothing: then it is up to the one window."""
+    if locked():
+        return "the PC is locked, so Windows gives no picture. Unlock it, then ask again"
+    if u.GetSystemMetrics(0x1000):              # Windows draws nothing there while nobody looks
+        return "Windows gives no picture. Over Remote Desktop that happens while its window is minimized: open it, then ask again. Is it open? Then this does not let itself be captured"
+
+
 CALL = c.WINFUNCTYPE(c.c_ssize_t, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
 u.DefWindowProcW.restype, u.DefWindowProcW.argtypes = c.c_ssize_t, [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
 u.CreateWindowExW.restype, u.CreateWindowExW.argtypes = w.HWND, [w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD] + [c.c_int] * 4 + [w.HWND, w.HMENU, w.HINSTANCE, c.c_void_p]

@@ -80,8 +80,28 @@ def away():
     check("  the lock screen still counts, and working at the PC or over Remote Desktop does not", pc(0, 0) and not pc(0, 1) and not pc(0, -1))
 
 
+def black():
+    import numpy as np
+    import native, sight, system
+    real, metrics = (native.locked, native.u, sight.capture, system.g), native.u.GetSystemMetrics
+    window = Fake(at=dict(window_id=0), canvas=(0, 0, 40, 40)); sight.capture = lambda window: (np.zeros((40, 40, 3), np.uint8), (0, 0), 1.0, 1.0)
+    system.g = Fake(**{n: getattr(real[3], n) for n in "CreateCompatibleDC CreateDIBSection SelectObject GdiFlush DeleteObject DeleteDC".split()}, BitBlt=lambda *a: 0)          # as Windows answers when there is no screen
+    def pc(locked, remote):
+        native.locked, native.u = lambda: locked, Fake(GetSystemMetrics=lambda n: int(remote) if n == 0x1000 else metrics(n))
+        said = []
+        for do in lambda: system.picture(box=(0, 0, 40, 40)), lambda: sight.Sight().shot(window):
+            try: do(); said.append("a picture")
+            except (system.Trouble, OSError) as e: said.append(str(e))
+        return said
+    try: shut, far, here = pc(True, True), pc(False, True), pc(False, False)
+    finally: native.locked, native.u, sight.capture, system.g = real
+    check("no picture behind the lock screen: it says that the PC is locked", all("locked" in x for x in shut), shut)
+    check("no picture over Remote Desktop: it says to open its window", all("minimized" in x and "Remote Desktop" in x for x in far), far)
+    check("  at the PC itself it is the window that does not let itself be captured, as before", here[0].startswith("the picture came out black") and not any("Remote" in x or "locked" in x for x in here), here)
+
+
 if __name__ == "__main__":
-    for part in python, report, microphone, away:
+    for part in python, report, microphone, away, black:
         try: part()
         except Exception as e: check(part.__name__, False, repr(e))
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)

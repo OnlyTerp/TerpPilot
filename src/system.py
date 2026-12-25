@@ -206,7 +206,7 @@ def picture(h=None, box=None):
         seen = rect(h, True)
         im = im.crop((max(0, seen[0] - x), max(0, seen[1] - y), min(wide, seen[2] - x), min(high, seen[3] - y)))
     if not ok or max(b for _, b in im.resize((96, 96)).getextrema()) < 3:
-        raise Trouble("the picture came out black; that does not let itself be captured")
+        raise Trouble(native.dark() or "the picture came out black; that does not let itself be captured")
     return im
 
 
