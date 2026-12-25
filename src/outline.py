@@ -363,7 +363,7 @@ def laid(text, lead="", before="", many=True, sort=""):
     if tongue.code != "en":                     # lists are said in English only so far, and "Wir kommen am" with "3. Mai" behind it is none
         return lead, text
     lines = text.split("\n")
-    if sum(bool(ITEM.fullmatch(x)) for x in lines) == 1 and not before.strip() and re.match(r"(?!1\.)\d{1,3}\. ", text):          # "12. That's all": a number that was said, and no list begins with it
+    if sum(bool(ITEM.fullmatch(x)) for x in lines) == 1 and not re.match(rf"\s*(?:{MARK}|\u2022|\d+\))(?: |$)", before) and re.match(r"(?!1\.)\d{1,3}\. ", text):          # "12. That's all", also behind "We are in room": a number that was said, and no list begins with it
         return lead, text
     if not any(ITEM.fullmatch(x) or HEAD.fullmatch(x) for x in lines):
         return lead, text

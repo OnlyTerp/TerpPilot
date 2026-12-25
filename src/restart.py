@@ -1,6 +1,5 @@
 """Slips of the tongue while dictating: what somebody starts again, says twice, takes back or spells. Rules only, English only; dictate.written() asks here.
 
-  twice()    a small word said twice, and when that is no slip: "So do I, I think"
   smooth()   false starts, stutters, cut-off words, and fillers where the grammar shows that they carry nothing
   mind()     a change of mind that says some of its words again: "to the marketing team, no, to the sales team"; and names that are spelled out
 
@@ -50,19 +49,7 @@ def like(first, text):
     return text[:1].upper() + text[1:] if first[:1].isupper() else text
 
 
-# ---- said twice -------------------------------------------------------------------
-def twice(m):
-    """The the plan. But not "So do I, I think", "the one I gave it to, to be honest", "plan A, a good one", "My, my"."""
-    text, word = m.string, m[1].casefold()
-    before = (re.findall(r"[\w'’]+", text[max(0, m.start() - 30):m.start()].casefold()) or [""])[-1]
-    after = re.match(r"['’]?\s*([\w'’]*)", text[m.end():])[1].casefold()
-    stays = quoted(text, m.start()) or m[1] == "A" and before and not re.search(r"[.!?\n]\s*$", text[:m.start()]) or word == "he" and (not after or m[0].count(" ") > 1)
-    if "," in m[0]:
-        stays = stays or word == "my" or word in ("to", "of", "for", "with") and after not in DET or word == "if" and before in ("big", "an", "the", "what", "no") \
-            or word in ("i", "we", "he", "she", "they") and (before in AUX | {"than", "as", "and", "or", "nor", "not", "that's", "it's", "said", "says", "thought"} or before.endswith("n't"))
-    return m[0] if stays else m[1]
-
-
+# ---- said twice. One small word alone, "the the", is in meant.py -------------------
 BREAK = r"(?:,|\.\.\.|…| ?[\u2014\u2013]| -)"
 WORDS = r"(?<![\w'’-])((?:[\w'’]+ ){1,5}?"
 OPEN = re.compile(rf"{WORDS}(?:{DETS}))(?:{BREAK}|\.)? \1(?= \w)", re.I)                       # "of the, of the": nothing can end with "the"

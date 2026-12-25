@@ -128,6 +128,7 @@ def moods():
     check("a chat with a list in it", styles.shape(box("Bring bullet point paint, bullet point brushes."), "chat"), "Bring:\n- Paint\n- Brushes")
     check("an empty item is still there when it is read again", [written(x) for x in ("-", "-\n\nCall me.", "\n- Milk")], ["-", "-\n\nCall me.", "\n- Milk"])
     check("plain text goes in as it is", outline.laid("I need milk.", " ", "Well"), (" ", "I need milk."))
+    check("a number behind words is a number, behind an item the next item", [outline.laid(x, " ", y) for x, y in (("12. That's all.", "We are in room"), ("2. Call Sam", "1. Buy milk"))], [(" ", "12. That's all."), ("\n", "2. Call Sam")])
 
 
 def growing():
