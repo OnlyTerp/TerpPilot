@@ -10,6 +10,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 import reflex
 import undo
+import webstate
 from pilot import Private, Stop, Unsure
 from pc import Trouble
 
@@ -665,6 +666,8 @@ class Sift:
             except Stop:                        # between two pages there is nothing to read
                 time.sleep(.06)
                 continue
+            if bad := webstate.wrong(page):     # another list than before, but not one of things
+                raise Trouble(bad.rstrip("."))
             now = seen_in(rows, page.url)
             if test(rows, now) and now == last:
                 return rows

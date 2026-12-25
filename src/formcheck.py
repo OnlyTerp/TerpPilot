@@ -404,6 +404,8 @@ def look_over(rows, shown=None):
         note = b.note if b.marked_wrong and (said(A_NO.sub("", b.note)) or re.search(r"\bmust\b", b.note)) else ""
         why = "still needs " + names_of([f'"{short(x, 50)}"' for x in left], 4) if left else f'"{short(says[0][1], 90)}"' if says else f'"{short(A_NO.sub("", note), 90)}"' if note else b.odd(hints)
         if why or b.marked_wrong:
+            if says and says[0][0] == "empty" and not left:         # the page looks again only when it is sent
+                why += " is still shown, although something stands in it now"
             finds.append((b.n, Find("wrong", b.name, why or "the page marks it as wrong and does not say why", b.row)))
     for n in range(start, min(len(rows), end + 8)):
         r = rows[n]

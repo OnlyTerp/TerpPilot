@@ -147,7 +147,7 @@ def messages():
     for text in ("This field is required", "Can't be blank", "Please enter your phone number", "Dieses Feld ist ein Pflichtfeld", "Bitte Telefonnummer eingeben", "Ce champ est obligatoire", "Este campo es obligatorio", "Campo obbligatorio: è obbligatorio", "Este campo é obrigatório", "Dit veld is verplicht"):
         got = tells((E, "Phone"), text, (E, "Town", ok), SEND); check(f"empty, by its message: {text}", got == [("empty", "Phone")], got)
     check("a message from before he filled it in is old", tells((E, "Phone*", ok), "This field is required", (E, "Town", ok), SEND) == [])
-    check("unless the page still marks it", tells((E, "Phone*", dict(ok, wrong=True)), "This field is required", (E, "Town", ok), SEND) == [("wrong", "Phone", '"This field is required"')])
+    check("unless the page still marks it", tells((E, "Phone*", dict(ok, wrong=True)), "This field is required", (E, "Town", ok), SEND) == [("wrong", "Phone", '"This field is required" is still shown, although something stands in it now')])
     for text in ("Must be at least 8 characters", "We never share your number", "Only digits, no spaces", "Your number cannot be changed later", "* required", "Fields marked with * are required"):
         got = tells((E, "Phone", ok), text, (E, "Town", ok), SEND); check(f"no mistake: {text}", got == [], got)
     beside = column((E, "Phone", ok), (E, "Town", ok), SEND); beside.insert(2, ("Text", (410, 124, 560, 140), "Invalid number")); got = look(beside).finds; check("a message beside the box", [(f.name, f.why) for f in got] == [("Phone", '"Invalid number"')], got)
