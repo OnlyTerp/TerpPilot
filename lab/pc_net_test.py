@@ -294,8 +294,25 @@ def moves():
     parts.KEPT[("s", "h", 443)] = "http://old:1", time.monotonic(); parts.anew(); check("the script is asked again after that, and not a minute later", parts.KEPT.pop(("s", "h", 443)) == ("http://old:1", 0))
 
 
+def offline():
+    """A model at home, the live voice, and no internet: only the voice is missing."""
+    import app
+    setup = parts.now(); at_home = dict(use="local", model="x", address="http://127.0.0.1:11434/v1", key="", maker="")
+    def start(brain_, thinker, gone):
+        server, made = app.Server(logs=Path(SCRATCH) / "pc-net" / "calls"), []
+        class Session:
+            def __init__(self, push, *_): made.append(1); self.host, self.wake = Fake(addons={}), Fake(use=lambda *_: None)
+        with swapped(parts, now=lambda: dict(setup, brain=brain_, thinker=thinker, voice=dict(setup["voice"], use="chatgpt"))), swapped(app, Session=Session, missing=lambda: gone), swapped(app.accounts, wanting=lambda: [], billed=lambda: False):
+            t = threading.Thread(target=server.prepare, daemon=True); t.start(); t.join(1.5); server.closed.set(); t.join(6)
+        return bool(made), [m for _, m in list(server.seen.queue)]
+    made, got = start(at_home, at_home, [parts.VOICE]); check("offline with a model at home: it starts, and he can type", made and "ready" in [m["t"] for m in got] and any("no voice yet" in m.get("text", "") for m in got if m["t"] == "note"), got)
+    made, got = start(at_home, at_home, [parts.where(at_home), parts.VOICE]); check("  but not before that model answers", not made and got and got[0]["t"] == "broken", got)
+    talks = dict(use="chatgpt", model="x"); made, got = start(talks, talks, [parts.VOICE]); check("  and with ChatGPT as the brain it waits, as before", not made and got and got[0]["t"] == "broken", got)
+
+
 if __name__ == "__main__":
     for part in (localhost, script, signed, certificates, given_up, elevenlabs): part()
     for part in (localhost, script, signed, certificates, elevenlabs, others): part()
     for part in (localhost, script, signed, certificates, elevenlabs, others, moves): part()
+    for part in (localhost, script, signed, certificates, elevenlabs, others, moves, offline): part()
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)

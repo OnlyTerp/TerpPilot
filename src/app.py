@@ -3768,6 +3768,9 @@ class Server:
                 self.push(t="broken", head="The setup file has a mistake", why=re.sub(r"^(\S+) cannot be read: (.*?) \(at line (\d+).*", r"\1, line \3: \2", str(e)), waiting=True)
                 self.closed.wait(2)
         while not self.closed.is_set() and (gone := self.answer(missing)):         # it starts by itself once there is a connection
+            if gone == [parts.VOICE] and parts.VOICE not in [parts.where(parts.now()[x]) for x in ("brain", "thinker")]:         # only the voice cannot be reached, as with a model at home and no internet: he can type all the same
+                self.lost = " ".join(filter(None, (self.lost, "ChatGPT cannot be reached, so there is no voice yet. You can type, and Talk tries again.")))
+                break
             at, host, port = gone[0]
             name, own = choices.SERVERS.get(f"http://{host.replace('localhost', '127.0.0.1')}:{port}/v1"), all(":" in label for label, _, _ in gone)         # only a model server of his own is called by its port
             hard = own and parts.where(parts.now()["brain"]) not in gone         # planning is fine, it is the other one
