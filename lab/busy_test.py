@@ -104,6 +104,12 @@ def quota():
     check("no credit left is not a matter of waiting", r.n == 1 and "no credit left" in r.say, r)
 
 
+    minute = "You exceeded your current quota, please check your plan and billing details. Quota exceeded for metric: free_tier_requests, limit: 15. Please retry in 36.7s."
+    r = ask(local(key="TERP_PRACTICE"), *[dict(status=429, said=dict(error=dict(message=minute)))] * 2); check("  but Gemini's limit for a minute is, though it begins with the same words", "says that is too much right now" in r.say, r)
+    r = ask(local(), after(10 ** 300)); check("a wait without end is not read out digit by digit", r.n == 1 and r.say.endswith("asked again in more than two days."), r)
+    zone = busy.hint(Fake(response=Fake(headers={"retry-after": email.utils.format_datetime(datetime.now(timezone(timedelta(hours=9))).astimezone(timezone.utc).replace(tzinfo=None) + timedelta(seconds=600))}))); check("a time without a zone is UTC, wherever this PC is", 590 < zone <= 600, zone)
+
+
 def drop():
     b = local(); n = len(b.talk); r = ask(b, dict(say=["click 3\n"], breaks=True)); check("it breaks off in the middle of an answer: never asked again by itself", r.n == 1 and r.heard == "click 3\n" and "broke off in the middle" in r.say, r)
     check("  the question does not stay, and the brain is still good", len(b.talk) == n and not b.gone() and ask(b).say == "Hello.", b.talk)
@@ -118,6 +124,7 @@ def loading():
     said = dict(error=dict(code=503, message="Loading model", type="unavailable_error"))
     r = ask(local(), *[dict(status=503, said=said)] * 3); check("llama.cpp loads its model: it is waited for, and said once", r.say == "Hello." and r.n == 4 and r.told == [f"{AT} is still loading the model. I go on when it is ready."], r)
     was, busy.LOAD = busy.LOAD, 1.5; r = ask(local(), *[dict(status=503, said=said)] * 9); busy.LOAD = was; check("  not for ever", "still loading the model" in r.say and r.s < 4, r)
+    r = ask(local(), dict(say=[], fails=dict(message="Error loading model: the file is damaged"))); check("  nor is one that failed to load asked for again and again", r.n == 1 and r.s < 1, r)
     b = local(); b.form = dict(type="json_object"); r = ask(b, dict(status=503, said=said)); check("  and the form of a step has nothing to do with it", r.say == "Hello." and "response_format" in S.got[-1], S.got[-1])
     check("Ollama says nothing while it loads: five minutes are allowed", local().client.timeout.read == 300 and local(key="TERP_PRACTICE").client.timeout.read == 180)
 
@@ -186,7 +193,7 @@ def goes_on():
 
 
 def awake():
-    was, busy.AHEAD = busy.AHEAD, .4; busy.OTHER.clear(); busy.USED.clear(); S.models = [dict(name="qwen:latest", expires_at=soon(6))]; S.pings.clear(); pinged = lambda: [p for p in S.pings if isinstance(p, dict)]
+    was, busy.AHEAD = busy.AHEAD, .4; busy.OTHER.clear(); busy.USED.clear(); busy.HELD.clear(); S.models = [dict(name="qwen:latest", expires_at=soon(6))]; S.pings.clear(); pinged = lambda: [p for p in S.pings if isinstance(p, dict)]
     def until(test, s=8):
         end = time.time() + s
         while not test() and time.time() < end: time.sleep(.03)
@@ -198,6 +205,12 @@ def awake():
     ask(b); b.kill(); check("nor for a talk that is over", not busy.USED, busy.USED); time.sleep(.6)
     S.models[:] = [dict(name="qwen:latest", expires_at="2318-01-01T00:00:00.123456789+01:00")]; S.pings.clear(); ask(local()); time.sleep(1.2); check("one that he keeps for good himself needs nothing", not pinged() and S.pings, S.pings)
     busy.USED.clear(); time.sleep(2); S.models = None; S.pings.clear(); c = local(); ask(c); until(lambda: S.pings); time.sleep(.2); ask(c); time.sleep(.8); check("a server that is no Ollama is asked about it once", S.pings == ["/api/ps"], S.pings)
+    busy.OTHER.clear(); held = lambda: {t for t in threading.enumerate() if t.name.endswith("(hold)")}; had = held(); [(busy.awake(ROOT, "x"), busy.let_go(ROOT, "x")) for _ in range(9)]; busy.awake(ROOT, "x"); check("many short talks with one model leave one thread, not one each", len(held() - had) == 1, held() - had); until(lambda: not busy.HELD)
+    class Elsewhere(Server):
+        def do_GET(self): self.reply(302, "", dict(Location=ROOT + "/elsewhere"))
+    other = ThreadingHTTPServer(("127.0.0.1", 0), Elsewhere); threading.Thread(target=other.serve_forever, daemon=True).start(); S.pings.clear(); at = f"http://127.0.0.1:{other.server_port}"
+    check("one that sends it on to another address is not followed", busy.left(at, "qwen") is None and not S.pings and at in busy.OTHER, S.pings)
+    made = brain.make("brain", "Rules.", setup=dict(brain=dict(use="local", model="qwen", address=ROOT + "/v1", effort="", sees=True))); S.models = []; busy.OTHER.clear(); busy.USED.clear(); r = ask(made); check("a model at home as the setup makes it answers, and is looked after", r.say == "Hello." and (ROOT, "qwen") in busy.USED, (r, busy.USED)); made.kill(); S.models = None
     busy.OTHER.clear(); S.pings.clear(); ask(local(key="TERP_PRACTICE")); check("a service with a key never", not busy.USED); busy.AHEAD = was
 
 

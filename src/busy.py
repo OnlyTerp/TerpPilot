@@ -19,12 +19,12 @@ from line import Down
 
 SHORT, LOAD = 8, 180                # seconds: the longest wait for a busy server, and for one that loads its model
 KEEP, AHEAD = 1800, 60              # seconds after the last answer in which a model is kept loaded, and how long before Ollama lets go it is asked not to
-LOADING = re.compile(r"(?i)\bloading (?:the )?model|\bmodel is (?:still |currently )?(?:loading|being loaded)\b")
+LOADING = re.compile(r"(?i)(?<!error )(?<!error while )(?<!error when )(?<!failed )(?<!failure )\bloading (?:the |a )?model|\bmodel is (?:still |currently )?(?:loading|being loaded)\b")
 EMPTY = re.compile(r"(?i)\bno models? (?:is |are |was )?(?:currently )?loaded|\bno loaded models?\b")
 MEMORY = re.compile(r"(?i)requires more (?:system |gpu )?memory|out of memory|insufficient (?:system |gpu )?(?:memory|resources)")
 ROOM = re.compile(r"(?i)context_length_exceeded|exceed_context|context (?:length|size|window)|maximum context")
 PLACE = re.compile(r"(?i)(?:page|file|endpoint|path|route) not found|unexpected endpoint|['\"]detail['\"]: ?['\"]not found|<html")
-MONEY = re.compile(r"(?i)insufficient_quota|exceeded your current quota|credit balance|insufficient (?:credits|balance|funds)")
+MONEY = re.compile(r"(?i)insufficient_quota|exceeded your current quota(?![\s\S]*\bretry in\b)|credit balance|insufficient (?:credits|balance|funds)")          # Gemini says the same of its limit for one minute, and then when to retry
 tell = lambda text, aloud=False: None       # app.py puts it on the bar
 spare = lambda: True                        # app.py says no while he plays: a game wants the graphics card for itself
 
@@ -65,13 +65,15 @@ def hint(e):
             pass
     try:
         when = email.utils.parsedate_to_datetime(head.get("retry-after", ""))
-        return max(0.0, (when - datetime.now(timezone.utc if when.tzinfo else None)).total_seconds())
+        return max(0.0, (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).timestamp() - time.time())      # one without a zone means UTC, not the time here
     except (TypeError, ValueError, OverflowError):
         return None
 
 
 def span(s):
     """40 seconds, about 5 minutes, about 3 hours."""
+    if s > 172_800:
+        return "more than two days"
     n, what = (max(1, math.ceil(s)), "second") if s < 90 else (math.ceil(s / 60), "minute") if s < 5400 else (math.ceil(s / 3600), "hour")
     return f"{'about ' * (what != 'second')}{n} {what}{'s' * (n != 1)}"
 
@@ -139,7 +141,7 @@ class Tries:
 
 
 # ---- a model that stays loaded ---------------------------------------------
-USED, OTHER, DOOR = {}, set(), threading.Lock()         # (server, model) -> when it last answered; servers that are no Ollama, asked once
+USED, HELD, OTHER, DOOR = {}, set(), set(), threading.Lock()         # (server, model) -> when it last answered; those that somebody looks after already; servers that are no Ollama, asked once
 
 
 def awake(address, model):
@@ -148,7 +150,8 @@ def awake(address, model):
     with DOOR:
         if key[0] in OTHER:
             return
-        new, USED[key] = key not in USED, time.monotonic()
+        new, USED[key] = key not in HELD, time.monotonic()       # one that was let go and is asked again still has its thread, asleep
+        HELD.add(key)
     if new:
         threading.Thread(target=hold, args=key, daemon=True).start()
 
@@ -196,3 +199,4 @@ def hold(root, model):
     finally:
         with DOOR:
             USED.pop(key, None)
+            HELD.discard(key)

@@ -116,9 +116,16 @@ LINES = dict(
 )
 
 
+class Here(urllib.request.HTTPRedirectHandler):
+    """Nobody is followed to another address: a model at home is asked where he said and nowhere else, as brain.py does it too."""
+
+    def redirect_request(self, *_):
+        return None
+
+
 def get(url, send=None):
     ask = urllib.request.Request(url, json.dumps(send).encode() if send is not None else None, {"Content-Type": "application/json"})
-    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(ask, timeout=3) as r:        # past every proxy, as the questions go
+    with urllib.request.build_opener(urllib.request.ProxyHandler({}), Here).open(ask, timeout=3) as r:        # past every proxy, as the questions go
         return json.loads(r.read() or b"{}")
 
 
