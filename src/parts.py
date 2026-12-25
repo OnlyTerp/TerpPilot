@@ -191,7 +191,7 @@ def at_home(m):
 def stays(setup=None):
     """Is every part on this PC? Then nothing it does may reach out."""
     s = setup or now()
-    return not any(goes(s[role]) for role in ("brain", "thinker", "helper", "spare") if s.get(role)) and s["voice"]["use"] != "chatgpt" and not any(served(s).values())
+    return not any(goes(s[role]) for role in ("brain", "thinker", "helper", "spare") if s.get(role)) and s["voice"]["use"] != "chatgpt" and not any(served(s).values()) and "workers" not in addons(["workers"], s)       # those agents are Claude's, whatever plans here
 
 
 def served(s):
@@ -227,20 +227,22 @@ def lent(s):
 
 
 def asked(setup=None):
-    """Who gets what the planner is asked, the spare included."""
+    """Who gets what the planner is asked, the one for hard questions and the spare included."""
     s = setup or now()
-    to, then = goes(s["brain"]), goes(s["spare"]) if s.get("spare") else ""
-    return to + (f"{', or' if to else 'nobody, or'} to {then} while your spare model stands in" if then and then != to else "")
+    to, hard, then = goes(s["brain"]), goes(s["thinker"]), goes(s["spare"]) if s.get("spare") else ""
+    out = to + (f"{', and to ' if to else ''}{hard} for a hard question" if hard and hard != to else "")
+    return out + (f"{', or' if out else 'nobody, or'} to {then} while your spare model stands in" if then and then != to else "")
 
 
 def leaves(setup=None):
     """What goes out of this PC with these parts, in plain words."""
     s = setup or now()
     to, live = list(dict.fromkeys(x for x in (goes(s["brain"]), goes(s["thinker"])) if x)), s["voice"]["use"] == "chatgpt"
+    think, mixed = len(to), bool(to) and not (goes(s["brain"]) and goes(s["thinker"]))          # how many services plan and think; and does one of the two stay here
     if "Anthropic" not in to and "workers" in addons(["workers"], s):
         to.append("Anthropic, for your background agents")
     sky = " If you ask for the weather, the town goes to Open-Meteo.com." if addons(["weather"], s) else ""
-    if any(x.startswith("MartLLM ") for x in to):          # a sentence of its own: in the list it would hide who comes behind it. Not offered anywhere, but whoever types the address in has to know
+    if any(goes(s[r]).startswith("MartLLM ") for r in ("brain", "thinker", "helper", "spare") if s.get(r)):          # a sentence of its own: in the list it would hide who comes behind it. Not offered anywhere, but whoever types the address in has to know
         sky += ' By its own account MartLLM can pass what it gets on to sellers that it has not verified, unless "Verified providers only" is on for your key there.'
     sky += " Once a day it asks GitHub for the newest version of TerpPilot, unless you turned that off, and nothing about you goes along." if addons(["renew"], s) and not stays(s) else ""           # see renew.py: with every part here it only looks when he asks
     other = s["addons"].get("extra", [])
@@ -250,12 +252,12 @@ def leaves(setup=None):
     other, far = other or ran, served(s)
     small = lent(s)
     then = goes(s["spare"]) if s.get("spare") else ""
-    turns = f" When {'the model on this PC does' if not to else 'that does' if len(to) == 1 else 'those do'} not answer, or {'its' if len(to) < 2 else 'their'} limit is reached, your spare model takes over, and what is asked then goes to {then}." if then and then not in to else ""
+    turns = f" When {'the model on this PC does' if not think else 'one of your models does' if mixed or think > 1 else 'that does' if len(to) == 1 else 'the model that plans does'} not answer, or its limit is reached, your spare model takes over, and what is asked then goes to {then}." if then and then not in to else ""
     if turns and not to and not live and not small and not any(far.values()):
-        return "As long as the model on this PC answers, nothing you say, and nothing in your windows, leaves it." + turns + " That is what you ask, the text or a picture of the window it is about, passages of your own documents when you ask about those, which windows are open, and what Terp remembers about you. Websites you open and messages you send still go out." + sky + theirs
+        return "As long as the model on this PC answers, " + ("TerpPilot sends nothing you say, and nothing in your windows, out of it." if other else "nothing you say, and nothing in your windows, leaves it.") + turns + " That is what you ask, the text or a picture of the window it is about, passages of your own documents when you ask about those, which windows are open, and what Terp remembers about you. Websites you open and messages you send still go out." + sky + theirs
     if not to and not live and not small and not any(far.values()):
         return ("TerpPilot sends nothing you say, and nothing in your windows, out of this PC." if other else "Nothing you say, and nothing in your windows, leaves this PC.") + " Websites you open and messages you send still do." + sky + theirs
-    asked = "What you ask, the text or a picture of the window it is about, passages of your own documents when you ask about those, which windows are open, and what Terp remembers about you go to " + " and to ".join(to) + "." if to else "Planning and thinking stay on this PC."
+    asked = "What you ask, the text or a picture of the window it is about, passages of your own documents when you ask about those, which windows are open, and what Terp remembers about you go to " + " and to ".join(to) + "." if to else "Planning and thinking stay on this PC" + (" as long as the model here answers." if turns else ".")
     asked += small
     asked += turns
     mine = "What you dictate" if s["voice"]["use"] == "none" else "Your voice"

@@ -1,8 +1,8 @@
 """The second model that takes over: when it does, when it must not, and that nothing is done twice. Stand-ins only: no model, no window, no sound, no internet.
 
-    python lab/spare_test.py [part ...]         parts: file words away limit never think back broken small start
+    python lab/spare_test.py [part ...]         parts: file words table away limit never think back broken small start
 """
-import json, os, sys, threading, time, tomllib, traceback
+import itertools, json, os, sys, threading, time, tomllib, traceback
 from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]
 import parts; WHERE = parts.where               # soak_test.py puts another one there
@@ -89,7 +89,7 @@ def away():
     check("the internet goes away after the first step: the spare goes on", r[1] == "Both are written down." and s.terppilot.brain.use == "local", r); check("and no step ran twice", s.notes.all() == ["one", "two"], s.notes.all())
     check("it is told what was done already", len(asked("local", "Steps that already ran (do not repeat them blindly)")) == 1); check("he is told once, who and why", told() == ["Claude cannot be reached. Until it works again, q, on your own PC, takes over."], told())
     HOW["local"] = {}; check("the next one goes straight to it", soak.ask(s)[1] == "From local." and len(told()) == 1 and old.gone(), told()); n = len(asked("claude")); soak.ask(s); check("and nobody bothers the other one", len(asked("claude")) == n)
-    fresh = s.new_brain(); check("a planner made anew meanwhile is the spare as well, and knows what it is", fresh.use == "local" and "planning q, on their own PC" in fresh.system, fresh.system[-400:]); fresh.close()
+    fresh = s.new_brain(); check("a planner made anew meanwhile is the spare as well, and knows what it is", fresh.use == "local" and "This copy: q, on their own PC" in fresh.system, fresh.system[-400:]); fresh.close()
     check("so are the small jobs beside it", s.host.brain("fast").ask("tidy this")["final"] == "Thought by local."); return s
 
 
@@ -150,7 +150,28 @@ def start():
     check("without a spare it does not start, and says why, as before", "resets 3pm" in said, said)
 
 
-ALL = dict(file=file_, words=words, away=away, limit=limit, never=never, think=think, back=back, broken=broken, small=small_, start=start)
+def table():
+    """What is said about where his words go, for every mix of models, held against where they can go."""
+    at = dict(home=dict(use="local", model="m"), pc=dict(use="local", model="m", address="http://192.0.2.7:1234/v1"), claude=dict(use="claude"), chatgpt=dict(use="chatgpt"), mart=dict(use="api", model="m", address="https://api.martllm.com/v1", key="K"))
+    names, wrong, n = dict(home="", pc="192.0.2.7", claude="Anthropic", chatgpt="OpenAI", mart="MartLLM"), {}, 0
+    for b, t, h, s, voice, use in itertools.product(at, at, ["", *at], ["", *at], ("none", "chatgpt"), ("none", "workers", "own")):
+        said = dict(brain=dict(at[b]), thinker=dict(at[t]), voice=dict(use=voice), ears=dict(use="off"), addons=dict(use=["none" if use == "own" else use], **(dict(extra=["theirs"]) if use == "own" else {})), **(dict(helper=dict(model="small", **at[h]) if h == "chatgpt" else dict(at[h])) if h else {}), **(dict(spare=dict(at[s])) if s else {}))
+        p = parts.read(said=said); n += 1; gets = {names[x] for x in (b, t, h, s) if x} | {"OpenAI" if voice == "chatgpt" else "", "Anthropic" if use == "workers" else ""} - {""}; gets.discard("")
+        text, aloud, asked_ = parts.leaves(p), privacy.leaves(p), parts.asked(p); bad = lambda what: wrong.setdefault(what, (b, t, h, s, voice, use, text))
+        for x in filter(None, names.values()):
+            if (x in text) != (x in gets) or (x in aloud) != (x in gets): bad("leaves out somebody" if x in gets else "names somebody who gets nothing")
+            if (x in asked_) != (x in {names[b], names[t], names.get(s, "")}): bad("a skill's text: somebody left out, or too many")
+        if gets and (aloud.startswith("Nothing") or text.startswith(("Nothing", "TerpPilot sends nothing"))) or not gets and not text.startswith(("Nothing", "TerpPilot sends nothing")): bad("nothing leaves")
+        if use == "own" and "nothing you say, and nothing in your windows, leaves" in text: bad("speaks for somebody else's add-on")
+        if s and names[s] and "Planning and thinking stay on this PC." in text: bad("planning stays here, with a spare that is not here")
+        if s and names[s] and "" in (names[b], names[t]) and "When that does" in text: bad("the spare stands in for the model on this PC too")
+        if parts.stays(p) != (not gets): bad("stays")
+        if "MartLLM" in gets and "has not verified" not in text: bad("who is behind MartLLM")
+    check(f"{n} mixes: what is said about where it goes is so", not wrong, wrong)
+
+
+
+ALL = dict(file=file_, words=words, table=table, away=away, limit=limit, never=never, think=think, back=back, broken=broken, small=small_, start=start)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True); s = None
