@@ -94,6 +94,22 @@ def ticking():
     check("the first three, and two of them could not be pressed yet: at the second try it is three, and it says so", [k for k, v in form.now.items() if v] == names[:3] and "Done, all 3" in b, (form.now, a, b))
 
 
+def two_lists():
+    """"Like these three posts and save them": two buttons for the same things, and the first did not work for one of them."""
+    posts = ["About cats", "About dogs", "About birds"]; b = Room(Form("Name")).bulk; b.web, b.window, b.terppilot = True, Fake(rows={}), b.host.terppilot; pressed = []
+    def go(label, off=()):
+        def press(step):
+            items = [dict(parts=(x,), words=(x,), row=dict(label=label, role="Button", id=n)) for n, x in enumerate(posts)]
+            b.pick, b.asks, b.state, b.place, b.items = lambda *a: items, lambda row: False, lambda row: 0, lambda: 0, lambda one: (items, 0, [])
+            def one(item, then, rest):
+                if item["parts"][0] in off: return "its button is off"
+                b.pressed.append((item["parts"], label)); pressed.append((label, item["parts"][0]))
+            b.one = one; bulk.Bulk.press(b, step)
+        b.press = press; return b.serve(dict(do="each", id=1), Fake(rows={1: dict(role="Button", label=label, selected=None)}, tap=1))
+    a = go("Like", off=posts[1:2]); c = go("Save")
+    check("one that could not be liked is still named after the same ones were saved", "5 of 6" in c and "About dogs" in c.partition("Not done")[2], (a, c))
+
+
 def writes():
     phone = lambda label, x: f"({x[:3]}) {x[3:6]}-{x[6:]}" if label == "Phone" and len(x) == 10 else x
     r = Room(Form("Name", "Phone", write=phone)); a = r.go([["Name", "Phone"], ["Ada", "5551234567"], ["Bo", "5559876543"]])
@@ -175,5 +191,5 @@ def ticks():
 
 
 if __name__ == "__main__":
-    for part in (again, ticking, writes, slow, reloads, reloads_again, tables, ticks): print("--", part.__name__); part()
+    for part in (again, ticking, two_lists, writes, slow, reloads, reloads_again, tables, ticks): print("--", part.__name__); part()
     print(f"{good}/{good + bad}"); sys.exit(bool(bad))

@@ -404,7 +404,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             items = self.pick(step, one, most - (self.total - self.begun))
             cut, self.own = self.beyond, one.get("own")
             self.total += len(items)
-            self.tried += [x["parts"] for x in items]
+            self.tried += [(x["row"]["label"], *x["parts"]) for x in items]         # with the button: he can want two things done to the same items
             if items and self.run(one, items, then) or not asked.isdigit() or isinstance(ids, list) or self.total - self.begun >= most:
                 break
             far = 0 if items else far + 1   # he wants more than there were: look again, and only then further down
@@ -447,8 +447,8 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                 self.ask_all(what, group, labels | set(buttons))
             for n, x in enumerate(group):
                 self.ahead(self.called(x))
-                before, why = len(self.pressed), self.one(x, then, group[n:])
-                if self.ended(self.called(x, 30), why, 2, x["parts"] if len(self.pressed) == before else None):
+                before, what, why = len(self.pressed), (x["row"]["label"], *x["parts"]), self.one(x, then, group[n:])
+                if self.ended(self.called(x, 30), why, 2, what if len(self.pressed) == before else None):
                     return True
 
     def place(self):
