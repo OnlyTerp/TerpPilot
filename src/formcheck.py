@@ -136,8 +136,11 @@ def bare_name(text):
     return text.strip(" *:?\u2022-")
 
 
+QUOTES = str.maketrans(dict.fromkeys("\"\u201c\u201d\u201e", "'"))
+
+
 def short(text, most=60):
-    text = flat(text).rstrip(" .")
+    text = words.shown(flat(text)).translate(QUOTES).rstrip(" .")         # the quotation marks around it are ours, and nothing in it can close them
     return text if len(text) <= most else text[:most].rsplit(" ", 1)[0].rstrip(" ,;:") + "..."
 
 
@@ -358,7 +361,9 @@ def rules_left(rows, box):
 
 def look_over(rows, shown=None):
     """What keeps this form from going through. rows: those of the whole page, see ready(). shown: the part of the screen the page has. Nothing if there is no form."""
-    rows = discreet(rows)
+    if sum(r["role"] in FIELDS for r in rows) > 1000:           # each message is held against each box, and a page can have any number of both
+        raise Trouble("this page has too many boxes for me to look through")
+    rows = discreet(words.readable(rows))
     boxes = groups(rows)
     some = forms(rows, boxes)
     if not some:

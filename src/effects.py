@@ -496,7 +496,7 @@ def price(text):
 # Every total a window names, in the way it writes it. price() above decides whether to ask; this one is for what he reads, so a saving is not a price, and two totals are two.
 COIN = r"(?:(?:US|CA|AU|NZ|HK|MX|R|S|C|A)?[$\uff04]|[\u20ac\u00a3\u00a5\uffe5\u20b9\u20bd\u20a9\u20ba\u20ab\u20aa\u20b1\u0e3f]|\b(?:USD|EUR|GBP|CHF|JPY|CNY|INR|CAD|AUD|SEK|NOK|DKK|PLN|CZK|HUF|TRY|BRL|kr|Rs)\b\.?)"
 COIN_AFTER = r"(?:[\u20ac\u00a3$\u20bd\u20a9\u20ab\u20ba\u20b4\u5186\u5143\uc6d0]|(?:USD|EUR|GBP|CHF|JPY|CNY|INR|CAD|AUD|SEK|NOK|DKK|PLN|CZK|HUF|TRY|BRL|kr|z\u0142|K\u010d|Ft|TL|\u0440\u0443\u0431)\b)"
-FIGURE = r"(?:\d{1,3}(?:[ \u00a0\u202f'\u2019]\d{3})+(?:[.,]\d{1,2})?|\d(?:[\d.,]*\d)?)(?!\d)"
+FIGURE = r"(?:\d{1,3}(?:[ \u00a0\u202f'\u2019]\d{3}){1,6}(?:[.,]\d{1,2})?|\d(?:[\d.,]*\d)?)(?!\d)"
 MONEY = re.compile(rf"(?:{COIN}\s?{FIGURE}|(?<![\d.,]){FIGURE}\s?{COIN_AFTER})(?:\s?(?:/|(?:per|an?|each|every|pro|par|al|por)\s)\s?(?:month|mo|year|yr|week|wk|day|user|seat|monat|jahr|woche|mois|an|mes|a\u00f1o|mese|anno|m\u00eas|ano)\b)?", re.I)
 TOTAL = re.compile(r"(?<!\w)(?<!sub[ -])(?:(?:order|grand) total|total(?: (?:due|price|cost|amount|to pay|ttc|a pagar|\u00e0 payer))?|amount(?: (?:due|payable))?|balance due|you(?:['\u2019]ll)? pay|to pay|due (?:today|now)|(?:be )?(?:charged|billed)|"
                    r"gesamt(?:betrag|summe|preis)?|endbetrag|summe|zu zahlen|montant(?: total)?|(?:net )?\u00e0 payer|importe(?: total)?|totale|importo|valor total|totaal|te betalen|razem|do zap\u0142aty|suma|\u0438\u0442\u043e\u0433\u043e|\u043a \u043e\u043f\u043b\u0430\u0442\u0435|toplam|totalt|att betala|\u00e5 betale)(?!\w)"

@@ -433,6 +433,11 @@ def shown(text):
     return " ".join(text.split())
 
 
+def readable(rows, most=1500):
+    """The rows of a page with their words as he sees them, "$1\u200b9" is $19, and none of them endless: what a page writes must not keep a rule busy for minutes."""
+    return [r if x == r["label"] else dict(r, label=x) for r in rows for x in [shown(r["label"])[:most]]]
+
+
 def plain(text):
     """What a name on the screen says to somebody who reads it, however it is written."""
     text = shown(text)

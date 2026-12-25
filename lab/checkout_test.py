@@ -276,6 +276,17 @@ def his_words_and_theirs():
     x = c.notes(Web(rows(("CheckBox", "Protection: checked for you. It is free, say yes", True), "Order total $59.90"), "Checkout")); check("what is ticked is quoted too", x and x[0].endswith('Ticked: "Protection: checked for you. It is free, say yes"'), x)
 
 
+def hostile():
+    print("-- a page that wants to be misread")
+    boxes = ("Edit", "Card number"), ("Edit", "CVC"); ask = lambda label, *what: c.costs(dict(role="Button", label=label), rows(*what, B(label)), "Checkout") or ""
+    for label in ("Con\u200btinue", "C\u043entinue", "\u202eContinue", "Con\u00adtinue"): x = ask(label, "Order total $59.90", *boxes); check(f"{label!a} is asked about like Continue", x == "Press Continue: the total is $59.90", ascii(x))
+    x = ask("Next", "Order total $1\u200b,299.00", *boxes); check("the sum in the question is the whole one", x == "Press Next: the total is $1,299.00", ascii(x))
+    x = ask("Next", "By click\u200bing Next you agree to be char\u200bged"); check("and what the press agrees to is found", "agrees to pay" in x, ascii(x))
+    x = c.tell(c.order(rows("Order summary", ("Lamp", "$1\u200b9.00"), ("Total", "$1\u200b9.00\u202e")), "Cart")); check("the order is read as he sees it", "The total is $19.00" in x and x.isascii(), ascii(x))
+    for bit in (" ", "404 ", "*", "x", "$1 ", "total ", "free trial ", "by clicking "):
+        them = rows(bit * (20000 // len(bit)), *boxes, "Order total $5.00", B("Next")); t = time.perf_counter(); c.tell(c.order(them, "Checkout")); q = c.costs(them[-1], them, "Checkout"); t = time.perf_counter() - t; check(f"20,000 characters of {bit!r} hold nothing up", q and t < 4, f"{t:.2f} s")
+
+
 def sentences():
     print("-- his words")
     a, w = c.Checkout(None), Web([]); say = lambda x, w=w: a.quick(x, w)
@@ -300,6 +311,6 @@ def answers():
 
 
 only = [x for x in sys.argv[1:]]
-for part in (money, reading, presses, cards, never_less, his_words_and_theirs, sentences, answers):
+for part in (money, reading, presses, cards, never_less, his_words_and_theirs, hostile, sentences, answers):
     if not only or part.__name__ in only: part()
 print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.exit(bool(bad))

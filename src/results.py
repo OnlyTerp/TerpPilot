@@ -598,7 +598,7 @@ def tried(rows, groups, known=None):
 def cards(rows, view=None):
     """The things in the biggest list on this page, in the order of the page: [Item]. None if there is none, or it is not clear what belongs together.
     rows: Page.body, or every() for all of the page. view: (left, top, right, bottom) of what can be seen; left out, it is as large as the rows. () means that nothing is cut off."""
-    rows = [r for r in rows if r["at"][2] - r["at"][0] > 1 and r["at"][3] - r["at"][1] > 1 and r["role"] != "TabItem" and not r.get("win")]
+    rows = words.readable(r for r in rows if r["at"][2] - r["at"][0] > 1 and r["at"][3] - r["at"][1] > 1 and r["role"] != "TabItem" and not r.get("win"))
     if len(rows) < 4 or not any(says(r["label"]) for r in rows):
         return None
     # a sum in what a link is called is no price where the same words stand once more without the link: headings do that
@@ -1062,8 +1062,13 @@ class Results:
         if row is None:
             raise Trouble(f"I found {short(best.name)}, but its link is not there any more")
         what = me.risk(dict(do="click", id=row["id"]), page)
-        if what and not self.host.approve(what):
-            raise Trouble("I left it")
+        if what:
+            if not self.host.approve(what):
+                raise Trouble("I left it")
+            now = page.steady().rows.get(row["id"])         # a page can change while he thinks, and his yes was for what stood there
+            if not now or (now["label"], now.get("value")) != (row["label"], row.get("value")):
+                raise Trouble("the page changed while I asked, so I left it")
+            row = now
         me.check()
         before = page.url
         page.click(row)

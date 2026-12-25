@@ -260,6 +260,8 @@ def pager(rows, here):
     p, rows = Pager(), [r for r in rows if real(r) and not r.get("is_password") and not (r["role"] == "Hyperlink" and len(r["label"]) < 60 and (side(r) or NUMBERED.fullmatch(" ".join(r["label"].split()))) and stray(r, here))]
     away = bool(FORM.search(re.sub(r"[/_]", " ", urlsplit(here or "").path)))              # a checkout and a quiz have their Next as well
     ends = [(r, *s) for r in rows if r["role"] in PRESS and len(r["label"]) < 60 for s in [side(r)] if s]
+    if len(ends) > 200:                         # which of so many turns the page nobody can say, and each is compared with all others
+        return None
     found = lines(rows, here)
     if (ends or found) and not away and (ask or any(len(r["label"]) < 160 and r["role"] == "Text" and STAGE.search(r["label"]) for r in rows)):
         away = not results(rows, here)          # questions to answer and no list: the next page of a form sends the answers
@@ -547,8 +549,12 @@ class Trail:
         if not now or now["label"] != row["label"]:
             raise Unsure("that control moved")
         what = self.host.terppilot.risk(dict(do="click", id=now["id"]), page)
-        if what and not self.host.approve(what):
-            raise Trouble("I left it alone")
+        if what:
+            if not self.host.approve(what):
+                raise Trouble("I left it alone")
+            asked, now = now, page.steady().rows.get(now["id"])         # a page can change while he thinks, and his yes was for what stood there
+            if not now or (now["label"], now.get("value")) != (asked["label"], asked.get("value")):
+                raise Trouble("the page changed while I asked, so I left it alone")
         self.check()
         self.host.terppilot.touch(now)
         page.click(now)
@@ -659,7 +665,7 @@ class Trail:
         """Of these links the ones that need no yes and only show something, as (name, address)."""
         look = copy.copy(page)                  # the gate goes by the rows of the window, and most of these are out of sight
         look.rows = {r["id"]: r for r in rows}
-        return [(" ".join(r["label"].split())[:80], r["value"]) for r in items if not deeds(r["value"]) and not self.host.terppilot.risk(dict(do="click", id=r["id"]), look)]
+        return [(words.shown(r["label"])[:80], r["value"]) for r in items if not deeds(r["value"]) and not self.host.terppilot.risk(dict(do="click", id=r["id"]), look)]
 
     def keep(self, page, rows):
         """Remember the list on this page, if it has one."""
@@ -703,7 +709,7 @@ class Trail:
                 break
             at = x.index(page.url)
             if at is None and clicked and x is mine:        # its link led on to another address
-                same = [n for n, (name, _) in enumerate(x.items) if name == " ".join(clicked.split())[:80]]
+                same = [n for n, (name, _) in enumerate(x.items) if name == words.shown(clicked)[:80]]
                 at = same[0] if len(same) == 1 else None
                 x.landed.update({at: same_place(page.url)} if at is not None else {})
             if at is not None:

@@ -224,6 +224,23 @@ def loading():
 
 
 # ---- what is done, on a browser made of nothing ----------------------------------------
+def hostile():
+    R = lambda n, role, label, value="": dict(id=n, role=role, label=label, value=value, enabled=True, is_password=False, focused=False, selected=None, hint="", at=(20, 40 * n, 320, 40 * n + 30))
+    t = time.perf_counter(); p = trail.pager([R(n, "Button", "Next page") for n in range(20000)], "https://a.example/s"); t = time.perf_counter() - t; check("20,000 times Next: none is the page's own, and it is seen at once", p is None and t < 4, f"{t:.2f} s")
+    asked, clicked = [], []
+
+    class Turns:                                # a page that puts something else there while the question is open
+        rows = {1: R(1, "Button", "Next")}
+        def steady(self): return self
+        def click(self, r): clicked.append(r["label"])
+    w = Turns(); t = trail.Trail(types.SimpleNamespace(terppilot=types.SimpleNamespace(check=lambda: None, touch=lambda r: None, risk=lambda step, page: "Press Next"), approve=lambda what: asked.append(what) or w.rows.update({1: R(1, "Button", "Pay now")}) or True))
+    was, surf.seen = surf.seen, lambda page, row: row["at"]
+    try: t.press(w, w.rows[1]); r = ""
+    except Trouble as e: r = str(e)
+    finally: surf.seen = was
+    check("his yes is only for what stood there", asked and not clicked and "changed" in r, (r, clicked))
+
+
 class Web:
     """Addresses and their rows, tabs with a history, and what was pressed."""
     app, tap, asks, blind, text, title = "chrome.exe", 1, "", False, "", "x"
@@ -346,5 +363,5 @@ def in_chrome(only):
 if __import__("os").environ.get("TERPPILOT_LAB") == "hidden" and "page" not in sys.argv: sys.argv.append("page")         # lab/hidden.py wants the part with a browser
 if "page" in sys.argv: in_chrome(sys.argv[sys.argv.index("page") + 1:])
 else:
-    for part in (spoken, addresses, pagers, lists, loading, doing): part()
+    for part in (spoken, addresses, pagers, lists, loading, hostile, doing): part()
 print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.exit(bool(bad))

@@ -66,8 +66,8 @@ FURTHER = re.compile(r"(?i)\b(?:to|next:?|zur?|zum|vers|à|a|al|alla|para|naar)\
 CARD_NO = re.compile(r"(?i)card ?-?(?:number|no\b)|cc-?(?:num|number)\b|kartennummer|num[ée]ro de (?:la )?(?:carte|tarjeta)|número do cartão|numero (?:della )?carta|kaartnummer|numer karty|kortnummer|\biban\b|номер карты|カード番号|卡号|카드 ?번호")
 CARD_MORE = re.compile(r"(?i)\bcv[cvn]2?\b|security code|expir|exp(?:\.|iry)? ?date|valid (?:thru|until)|\bmm ?/ ?(?:yy|jj|aa)|prüf(?:nummer|ziffer)|ablaufdatum|gültig bis|cryptogramme|code de sécurité|código de seguridad|caduc|venc|valid(?:ade|ité)|scadenza|vervaldatum|data ważności|name on (?:the )?card|karteninhaber|titulaire|titular|account holder|kontoinhaber")
 PAYS = re.compile(r"(?i)\b(?:visa|master ?card|amex|american express|discover|maestro|paypal|klarna|afterpay|(?:apple|google|shop|amazon|samsung) ?pay|venmo|cash app|(?:credit|debit|bank|gift|prepaid) ?-?card|pay(?:ment)? (?:by|with|later|on|in)|bank transfer|direct debit|sepa|i?deal|giropay|sofort\w*|bancontact|twint|blik|pix|boleto|bizum|"
-                  r"kreditkarte|lastschrift|rechnung|überweisung|vorkasse|carte (?:bancaire|bleue|de crédit)|virement|tarjeta|transferencia|cartão|carta di credito|bonifico|creditcard|achteraf betalen|card)\b|[•*·●xX]{2,}\s?\d{4}\b")
-ENDING = re.compile(r"(?i)(?:ending|ends) (?:in|with)\s?\d{4}|(?:endet auf|endend auf|mit den endziffern|se terminant par|finissant par|terminada en|que termina en|final|termina con|eindigend op)\s?\d{4}|[•*·●xX]{2,}\s?\d{4}\b")
+                  r"kreditkarte|lastschrift|rechnung|überweisung|vorkasse|carte (?:bancaire|bleue|de crédit)|virement|tarjeta|transferencia|cartão|carta di credito|bonifico|creditcard|achteraf betalen|card)\b|(?<![•*·●xX])[•*·●xX]{2,}\s?\d{4}\b")
+ENDING = re.compile(r"(?i)(?:ending|ends) (?:in|with)\s?\d{4}|(?:endet auf|endend auf|mit den endziffern|se terminant par|finissant par|terminada en|que termina en|final|termina con|eindigend op)\s?\d{4}|(?<![•*·●xX])[•*·●xX]{2,}\s?\d{4}\b")
 REVIEW = re.compile(r"(?i)\b(?:review|check|confirm|verify)(?: and \w+)? (?:your |the |this )?(?:order|booking|reservation|payment|purchase|transfer|trip|subscription|details and pay)\b|\border review\b|\bfinal step\b|\blast step\b|(?:bestellung|buchung|zahlung|angaben) (?:über)?prüfen|(?:prüfen|überprüfen) sie ihre (?:bestellung|buchung|zahlung)|"
                     r"vérifiez votre (?:commande|réservation|paiement)|(?:revisa|confirma) (?:tu|su) (?:pedido|reserva|pago)|(?:revise|confirme) (?:o )?seu (?:pedido|pagamento)|(?:controlla|conferma) (?:il tuo|la tua) (?:ordine|prenotazione)|controleer (?:je|uw) (?:bestelling|boeking)")
 STEP = re.compile(r"(?i)\b(?:step|schritt|étape|etape|paso|passo|stap|krok|steg)\s?(\d+) ?(?:of|/|von|sur|de|di|van|z|av) ?(\d+)\b")
@@ -112,7 +112,7 @@ def neat(rows):
     out, inside = [], lambda a, b: a[0] >= b[0] - 2 and a[1] >= b[1] - 2 and a[2] <= b[2] + 2 and a[3] <= b[3] + 2
     rows = [r for r in rows if len(r.get("at") or ()) == 4 and r["at"][2] - r["at"][0] > 1 and r["at"][3] - r["at"][1] > 1]
     for n, r in enumerate(rows):
-        label = " ".join(str(r.get("label") or "").split())
+        label = words.shown(r.get("label"))[:1500]
         if r["role"] in ("DataItem", "ListItem", "Group", "TreeItem", "Custom", "Pane", "List", "Table") and any(inside(k["at"], r["at"]) for k in rows[n + 1:n + 4]):
             continue
         if r["role"] in ("Text", "Image") and (not label or any(o["label"] and label.casefold() in o["label"].casefold() and (inside(r["at"], o["at"]) or o["role"] in ("CheckBox", "RadioButton") and beside(r["at"], o["at"])) for o in out[-4:])):
@@ -438,13 +438,17 @@ def last_step(rows, title):
 
 
 def costs(row, rows, title="", url="", name=""):
-    """What to ask before this press, for a button that says nothing about money on a page that does. Nothing for all others."""
-    label = " ".join(str(row.get("label") or "").split())
+    """What to ask before this press, for a button that says nothing about money on a page that does. Nothing for all others.
+    What the button says as it is written counts, and what he reads: "Con\u200btinue" and one with a Cyrillic letter in it are Continue as well."""
+    rows = [dict(r, label=words.shown(r["label"])) if r.get("label") else r for r in rows if r.get("role")]
+    return next(filter(None, (costs_as(x, row, rows, title, url, words.shown(name)) for x in dict.fromkeys((words.shown(row.get("label")), words.plain(row.get("label")))))), None)
+
+
+def costs_as(label, row, rows, title, url, name):
     if row["role"] not in BUTTONS or not label or len(label) > 60 or STAYS.search(label):
         return None
     on, finish = bool(ON.fullmatch(label)), bool(FINISH.fullmatch(label))
     further = bool(FURTHER.search(label))
-    rows = [r for r in rows if r.get("role")]
     text = "\n".join(str(r["label"]) for r in rows if r.get("label") and r["role"] not in ("Edit", "Button"))
     sure = AGREE.search(text) and agreed(text, label)
     if not (on or finish or STARTS.fullmatch(label) or sure and names_it(text, label)):

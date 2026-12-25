@@ -142,6 +142,23 @@ def on_rows():
     was = rows([("T", "£20.50", 0, 0), ("T", "£14.99", 50, 0), ("T", "1.299,99 €", 300, 0), ("T", "from $1,299.99", 600, 0), ("T", "$5 off today", 0, 50)]); PER = rows([(k, x, 300 * n, y) for n, (p, q) in enumerate((("$20.00", "$0.12/oz"), ("€3.19", "€0.32 / each"), ("£5.50", "£11.00/litre"))) for k, x, y in (("T", p, 0), ("T", q, 20))]); check("what an ounce costs is no price of the list", sift.prices(PER) == [20, 3.19, 5.5], sift.prices(PER)); check("of two prices beside each other the lower one counts", sift.prices(was) == [14.99, 1299.99, 1299.99], sift.prices(was))
 
 
+def hostile():
+    R = lambda label: dict(id=1, role="Button", label=label, value="", enabled=True, is_password=False, at=(20, 40, 320, 70)); asked, clicked = [], []
+
+    class Turns:                                # a page that puts something else there while the question is open
+        rows, body = {1: R("Apply")}, []
+        def steady(self): return self
+        def click(self, r): clicked.append(r["label"])
+    w = Turns(); s = sift.Sift(types.SimpleNamespace(terppilot=types.SimpleNamespace(check=lambda: None, touch=lambda r: None, risk=lambda step, page: "Press Apply"), approve=lambda what: asked.append(what) or w.rows.update({1: R("Pay now")}) or True))
+    try: s.press(w, w.rows[1]); r = ""
+    except sift.Trouble as e: r = str(e)
+    check("his yes is only for what stood there", asked and not clicked and "changed" in r, (r, clicked))
+    for bit in (" ", "\u00a0", "( 1 ", "$1 ", "\u2605", "and up "):
+        some = [dict(R(bit * (20000 // len(bit))), role=role, id=n) for n, role in enumerate(("Text", "Button", "CheckBox", "Edit", "Hyperlink"))]; t = time.perf_counter()
+        for look in (sift.choices, sift.sorters, sift.boxes, sift.chips, sift.clearer, sift.orders, sift.tidied): look(some)
+        t = time.perf_counter() - t; check(f"20,000 characters of {bit!a} hold nothing up", t < 4, f"{t:.2f} s")
+
+
 class Shop:
     """A shop on paper: the same rows as a page would give, and it does what is pressed. how: what is odd about it."""
     tap, app, doc, at = 1, "chrome.exe", None, dict(window_id=1)
@@ -247,5 +264,5 @@ def in_chrome(only):
 
 if __import__("os").environ.get("TERPPILOT_LAB") == "hidden" and "page" not in sys.argv: sys.argv.append("page")         # lab/hidden.py wants the part with a browser
 if "page" in sys.argv: in_chrome(sys.argv[sys.argv.index("page") + 1:])
-else: his_words(); entries(); on_rows(); on_paper()
+else: his_words(); entries(); hostile(); on_rows(); on_paper()
 print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.exit(bool(bad))

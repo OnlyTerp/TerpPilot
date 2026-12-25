@@ -145,9 +145,13 @@ def nameless(box):
     return (not name or bool(PLAIN.fullmatch(name))) and not LETTER.search(hint) and not SENDS.search(hint) and not FILTER.search(hint) and not PLACE.search(re.sub("[-_]", " ", hint))
 
 
-def high(rows, row):
-    """Does it stand where sites have their head?"""
-    top, end = min(r["at"][1] for r in rows), max(r["at"][3] for r in rows)
+def ends(rows):
+    return min((r["at"][1] for r in rows), default=0), max((r["at"][3] for r in rows), default=0)
+
+
+def high(rows, row, among=None):
+    """Does it stand where sites have their head? among: what ends() says, for whoever asks about many."""
+    top, end = among or ends(rows)
     return row["at"][1] - top < max(130, .22 * (min(end, top + 1600) - top))
 
 
@@ -170,9 +174,10 @@ def site_box(rows, picks=()):
 def opener(rows):
     """The magnifier or the link that brings the search box up, if there is exactly one place for it."""
     rows = [r for r in rows if r.get("at")]
+    among, boxes = ends(rows), [x for x in rows if x["role"] in WRITES]
     fits = lambda r: OPENER.fullmatch(r["label"].strip()) and not ASIDE.search(r["label"]) if r["label"].strip() else IDS.search(r.get("hint") or "") and "result" not in r["hint"].casefold()
-    submits = lambda r: any(x["role"] in WRITES and abs(middle(x) - middle(r)) < 20 and -20 < r["at"][0] - x["at"][2] < 90 for x in rows)      # it hands in the box before it
-    hits = [r for r in rows if r["role"] in PRESS and r.get("enabled") is not False and high(rows, r) and fits(r) and not submits(r)]
+    submits = lambda r: any(abs(middle(x) - middle(r)) < 20 and -20 < r["at"][0] - x["at"][2] < 90 for x in boxes)      # it hands in the box before it
+    hits = [r for r in rows if r["role"] in PRESS and r.get("enabled") is not False and high(rows, r, among) and fits(r) and not submits(r)]
     apart = {(r["at"][0] // 60, r["at"][1] // 60) for r in hits}
     return min(hits, key=lambda r: r["role"] != "Button") if len(apart) == 1 else None
 
@@ -268,7 +273,7 @@ def before(url, title, rows):
 
 def nothing(rows, was):
     """The site's own words for having nothing, with what stands beside them on that line, or nothing."""
-    new = [r for r in rows if r["role"] == "Text" and r["label"] not in was.texts]
+    new = [r for r in rows if r["role"] == "Text" and r["label"] not in was.texts][:1500]           # each is held against all others, and a page can have any number of them
     for r in new:
         beside_it = [x["label"].strip() for x in sorted((x for x in new if x is r or abs(middle(x) - middle(r)) < 8 and len(x["label"]) < 120), key=lambda x: x["at"][0])]
         line = " ".join(dict.fromkeys(x for x in beside_it if not any(x != y and x in y for y in beside_it)))       # a heading is there whole and in its pieces
@@ -285,8 +290,8 @@ def landed(text, url, title, rows, was):
         want = {x.removesuffix("s") for x in flat(text).split()}
         if want and want <= {x.removesuffix("s") for x in flat(f"{title} {unquote(urlsplit(url).path)}").split()}:
             return True
-    offers = [r["at"] for r in rows if r["role"] in ("ListItem", "Hyperlink", "Button", "MenuItem")]        # "Search for red shoes" in a list of suggestions, or "All results for red shoes" to press
-    new = [r for r in rows if r["role"] == "Text" and r["label"] not in was.texts and len(r["label"]) < 240 and not TO_PRESS.match(r["label"]) and not any(a[0] <= r["at"][0] and a[1] <= r["at"][1] and a[2] >= r["at"][2] and a[3] >= r["at"][3] for a in offers)]
+    offers = [r["at"] for r in rows if r["role"] in ("ListItem", "Hyperlink", "Button", "MenuItem")][:1500]        # "Search for red shoes" in a list of suggestions, or "All results for red shoes" to press
+    new = [r for r in rows if r["role"] == "Text" and r["label"] not in was.texts and len(r["label"]) < 240 and not TO_PRESS.match(r["label"]) and not any(a[0] <= r["at"][0] and a[1] <= r["at"][1] and a[2] >= r["at"][2] and a[3] >= r["at"][3] for a in offers)][:1500]
     return any(RESULTS.search(r["label"]) and (holds(text, r["label"]) or any(x is not r and abs(middle(x) - middle(r)) < 8 and holds(text, x["label"]) for x in new)) for r in new)
 
 
@@ -415,7 +420,7 @@ class Sitesearch:
             raise No(what)
         self.check()
         now = page.steady().rows.get(button["id"])
-        if not now or now["label"] != button["label"]:
+        if not now or now["label"] != button["label"] or now["role"] == "Hyperlink" and now.get("value") != button.get("value"):
             raise Stop("the search button changed in the last moment")
         page.click(now)
 
