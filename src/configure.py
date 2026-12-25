@@ -442,8 +442,9 @@ def local(a):
         except ODD as e:
             print(f"    Ollama could not make room by itself ({str(e)[:80]}). Set its context length to {ROOM} in its settings.")
     elif (has := loaded(address, model)) is not None and has < ROOM:
+        it = model if re.fullmatch(r"\w[\w.:/@+-]*", model) else "MODEL"          # the name comes from that server, and he copies this into PowerShell
         print(f"\n    LM Studio {f'gives {model} only {has:,} tokens' if has else f'has not loaded {model} yet, and by itself it may give it too little room'}. TerpPilot needs {ROOM:,}. {'In a second PowerShell window' if parts.at_home(dict(address=address)) else 'On that PC, in PowerShell'}:" +
-              (f"\n      lms unload {model}" if has else "") + f"\n      lms load {model} --context-length {ROOM} --gpu max\n    So that it stays that way: My Models in LM Studio, the gear beside the model, Context Length {ROOM}")
+              (f"\n      lms unload {it}" if has else "") + f"\n      lms load {it} --context-length {ROOM} --gpu max\n    So that it stays that way: My Models in LM Studio, the gear beside the model, Context Length {ROOM}")
         if not a.yes:
             input("    Press Enter when it is loaded, or to go on as it is: ")
     out = dict(use="local", address=address, model=model, context=ROOM, sees="vision" in look)
@@ -460,7 +461,9 @@ NAME = r"[A-Za-z_][A-Za-z0-9_]{2,60}"
 
 
 def keyish(text):
-    """Is this a key itself, put where a name belongs? A name that is set in Windows is a name, whatever it looks like."""
+    """Is this a key itself, put where a name belongs? A name that is set in Windows is a name, whatever it looks like. Many copy the whole line: NAME=key, or Bearer and the key."""
+    if "://" not in text and len(words := re.split(r"[\s=]+", text.strip("\"'; "))) > 1:
+        return keyish(words[-1].strip("\"'"))
     return bool(text.startswith(("sk-", "sk_")) or parts.SHAPE.match(text) or re.fullmatch(r"(?=(?:\D*\d){3})[A-Za-z0-9]{24,}|[0-9a-f]{32}\.\w+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", text)) and not (re.fullmatch(NAME, text) and parts.key(text))
 
 
@@ -504,8 +507,8 @@ def far(address):
 
 
 def belongs(key):
-    """The service that the name of a variable speaks of, or nothing."""
-    return next((n for n in (*SERVICES, "ANTHROPIC", "OPENAI") if n in key.upper() or key.upper() in ALSO.get(n, [])), "")
+    """The service that the name of a variable speaks of, or nothing. Azure has OpenAI in it, but is Microsoft's, at an address of his own."""
+    return "" if "AZURE" in key.upper() else next((n for n in (*SERVICES, "ANTHROPIC", "OPENAI") if n in key.upper() or key.upper() in ALSO.get(n, [])), "")
 
 
 def lives(address):
@@ -687,7 +690,7 @@ def carried(a, was, model=""):
 
 def itself(a, brain):
     """Is what stands behind -Key, -Address or -Model a key? Then nothing goes on with it."""
-    for value, what in (a.key, "-Key"), (a.address, "-Address"), (brain == "api" and a.model, "-Model"):
+    for value, what in (a.key, "-Key"), (a.address, "-Address"), (brain != "local" and a.model, "-Model"):
         if value and keyish(value) or what == "-Key" and value and not re.fullmatch(NAME, value):
             stop(f"{what} was given something that looks like a key itself. It was not kept. -Key wants the NAME of an environment variable, such as OPENROUTER_API_KEY.\n"
                  "    PowerShell may have written that line into its history. This shows the file, so that you can delete it there: notepad (Get-PSReadLineOption).HistorySavePath")

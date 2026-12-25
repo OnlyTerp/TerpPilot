@@ -72,6 +72,8 @@ def shapes():
         check(f"a key itself: {k[:4]}...", configure.keyish(k))
     for k in ("OPENROUTER_API_KEY", "my_key", "hf_api_token_for_terp", "GROQ_API_KEY_2024_WORK", "https://api.aimlapi.com/v1", "claude-sonnet-5-6", "meta-llama/llama-5-405b-instruct", "openrouter/auto", "gpt-6.2-sol", "7", ""):
         check(f"no key: {k}", not configure.keyish(k))
+    for before in ("OPENROUTER_API_KEY=", "Bearer ", '$env:OPENROUTER_API_KEY = "', "set K="): check(f"  also with {before.strip()} in front of it, as many copy it", configure.keyish(before + "sk-" + "or-v1-" + n + '"' * before.endswith('"')))
+    for k in ("openai/gpt-6.2-sol fast", "WORK_KEY = OTHER_KEY", "http://pc:8080/v1?a=1", "="): check(f"no key: {k}", not configure.keyish(k))
     HIS["A1B2C3D4E5F6A7B8C9D0E1F2"] = "x"; check("a name that is set in Windows is a name, however odd", not configure.keyish("A1B2C3D4E5F6A7B8C9D0E1F2")); HIS.clear()
 
 
@@ -185,6 +187,8 @@ def together():
     r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--model", "m1", "--yes"); check("a key that nobody knows and no address: the same", isinstance(r, SystemExit) and not to and "-Address" in said, (r, to))
     r, said, to = run("--brain", "api", "--address", "https://api.example.com/v1", "--model", "m1", answer=["WORK_KEY"]); check("  and Enter would not take OpenAI's key there", "[EXAMPLE_API_KEY]" in said and to == {("api.example.com", "WORK_KEY")}, (said, to))
     r, said, to = run("--brain", "api", "--model", "m1", answer=["GOOGLE_API_KEY"]); check("Google's key by its other name goes to Google", to == {("generativelanguage.googleapis.com", "GOOGLE_API_KEY")}, (r, said, to))
+    os.environ["AZURE_OPENAI_API_KEY"] = "v-AZURE_OPENAI_API_KEY"; r, said, to = run("--brain", "api", "--key", "AZURE_OPENAI_API_KEY", "--model", "m1", "--yes"); check("a key for OpenAI's models at Microsoft does not go to OpenAI: it stops and asks for the address", isinstance(r, SystemExit) and not to and "-Address" in said, (r, to)); del os.environ["AZURE_OPENAI_API_KEY"]
+    for plan in "claude", "chatgpt": r, said, to = run("--brain", plan, "--model", RIGHT, "--yes"); check(f"a key behind -Model with {plan}: not kept, not shown", isinstance(r, SystemExit) and RIGHT not in said and not parts.FILE.is_file(), (type(r), to))
     r, said, to = run("--key", "OPENAI_API_KEY", "--model", "m1", "--yes", had=his); check("another service's key does not go to the old address", to == {("api.openai.com", "OPENAI_API_KEY")} and "address" not in r and "extra" not in r, (r, to))
     r, said, to = run("--address", "https://api.mistral.ai/v1", "--model", "m1", "--yes", had=his); check("  nor the old key to another address", ("api.mistral.ai", "WORK_KEY") not in to, (r, to))
     r, said, to = run("--key", "GROQ_API_KEY", "--model", "m1", "--yes", had='[brain]\nuse = "api"\nmaker = "anthropic"\nkey = "ANTHROPIC_API_KEY"\n'); check("  nor another one's key to Anthropic", to == {("api.groq.com", "GROQ_API_KEY")}, (r, to))
