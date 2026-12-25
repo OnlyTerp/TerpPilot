@@ -55,6 +55,14 @@ for has, why in [('currency = "EUR"', "does not say what it is"), ('currency = {
     w = says(lambda: extras.manifest(HOME / put("wrong", has))); check(f"refused in words: {has[:60]}", w.startswith("Bad: wrong: ") and why in w, w)
 (HOME / put("wrong") / "addon.toml").write_text('name="wrong"\nabout="x"\nauthor="x"\nversion="1"\nmay=[]\noptions=["currency"]\n', "utf-8"); check("options that are no part", "a part of its own" in (w := does("wrong")), w)
 
+for name in "key1 password2 private_key privatekey session_cookie bearer".split(): check(f"nor with a number or in one word: {name}", "environment variable" in (w := says(lambda: extras.manifest(HOME / put("shy", f'{name} = {{is = "", about = "x"}}')))), w)
+SOME = "ghp_" + "abcdefghijklmnop1234"
+for has in (f'login = {{is = "a", about = "x", one_of = ["a", "{SOME}"]}}', f'login = {{is = "", about = "Such as {SOME}"}}', f'login = {{is = "Bearer {SOME}", about = "x"}}', f'login = {{is = ["https://me:{SOME}@shop.example"], about = "x"}}'): w = says(lambda: extras.manifest(HOME / put("shy", has))); check(f"nor anywhere else in it: {has[:40]}", "has a key in it" in w and SOME not in w, w)
+w = says(lambda: extras.manifest(HOME / put("many", "".join(f'x{n} = {{is = 1, about = "x"}}\n' for n in range(25))))); check("not so many that nobody reads them", "24 are the most" in w, w)
+w = says(lambda: extras.manifest(HOME / put("many", 'pick = {is = "a", about = "x", one_of = [' + ", ".join(f'"{n}"' for n in ["a", *range(200)]) + "]}"))); check("  nor so many to pick from", "200 are the most" in w, w)
+w = says(lambda: extras.manifest(HOME / put("odd", 'pick = {is = "a", about = "x", "' + "\\u202e" + "z" * 5000 + '" = 1}'))); check("a name out of it is said short and with nothing hidden in it", "has something called zzz" in w and len(w) < 200 and "\u202e" not in w, w)
+w = says(lambda: load(put("wide", 'pick = {is = "a", about = "x", one_of = ["a", ' + ", ".join(f'"{n}{"y" * 90}"' for n in range(100)) + "]}"), pick="b")); check("  and so is what it can be", "can be a, 0yy" in w and len(w) < 800, len(w))
+
 # what he sets
 check("what he set is what it gets", dict(load("all", currency="USD", most=7, rate=2, loud=True, feeds=["b", "c"]).options) == dict(currency="USD", most=7, rate=2.0, loud=True, feeds=("b", "c")))
 check("any number stays any number, also when he writes a whole one", type(load("all", rate=2).options["rate"]) is float)
@@ -64,6 +72,9 @@ for said, why in [(dict(currency=5), "currency in [options.all] in data/setup.to
 w = says(lambda: load("all", feeds=["ghp_" + "abcdefghijklmnop1234"])); check("a key he put there is refused and not repeated", "looks like a key" in w and "ghp" not in w, w)
 check("one without options says so", "It has no options" in (w := says(lambda: load("none", currency="USD"))), w)
 put("lists", 'days = {is = ["mon"], about = "x", one_of = ["mon", "tue"]}'); check("of a list, each has to be one of them", load("lists", days=["tue", "mon"]).options["days"] == ("tue", "mon") and "can be mon, tue" in (w := says(lambda: load("lists", days=["tue", "sun"]))), w)
+
+for v in ("Bearer " + SOME, "https://me:" + SOME + "@shop.example", "eyJ" + "hbGciOiJIUzI1NiIsInR5cCI6"): w = says(lambda: load("all", feeds=[v])); check(f"  also in the middle of something, or of another kind: {v[:9]}", "looks like a key" in w and v[-12:] not in w, w)
+for v in ("C:/work/hf_models_2026_large_files", "C:\\sk-projects-2026-and-older", "https://news.example/task-force-2026-report-long"): check(f"  a folder or an address is none: {v}", load("all", feeds=[v]).options["feeds"] == (v,))
 
 # it reads and does not write
 for body in ("self.host.options.update(currency='USD')", "self.host.options.__setitem__('currency', 'USD')", "setattr(self.host, 'options', {})", "self.host.options['feeds'].append('x')", "self.host.options.pop('currency')", "self.host.options.clear()"):
