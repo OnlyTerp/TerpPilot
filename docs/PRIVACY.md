@@ -61,7 +61,7 @@ Claude Code and Codex are programs of Anthropic and OpenAI. What they report abo
 - **Text you marked**, when you hold the dictation key and say what to change about it ("shorter", "in Spanish"): what you marked and that order go to your brain. When you dictate other words over it, it stays here.
 - **A skill you name** (the SKILL.md folders of Claude Code and Codex on this PC, those of your Claude Code plugins, and those of the project whose folder, editor or terminal is open): after your yes its text goes to the brain, and to a background agent that works by it. Again only after a yes when a file in it has changed. The other skills' names go along when it is not clear which one you mean, without those you switched off.
 - **"Make a skill out of what we just did"** sends your last requests that belong together, with what was done, to the brain once more. Nothing older than half an hour, and nothing private. You see the text before it is saved. It is saved in the skill folders of Claude Code and Codex, not under `data/`, so it stays there until you delete it.
-- **Add-ons that others wrote** may only do what they asked for. The settings page shows it. Those with "web" can reach the internet.
+- **Add-ons that others wrote** may only do what they asked for. The settings page shows it. Those with `sites` reach only the sites that it names there, and sending something to one waits for your yes. Those with `network` can reach the whole internet, and so can those with `programs`, which start other programs.
 - **Servers you connected** (`[servers.NAME]` in `data/setup.toml`, none unless you write one there) get what you have them look up or do. They are programs of others with your rights, and what they send on is up to their makers, also with everything local.
 
 ## Never read, never written down
@@ -127,6 +127,7 @@ Plain files in the `data` folder, for you to open, change or delete.
 | `claude.key` | The key with which Claude Code can ask you something here, only while that switch is on | stays |
 | `windows.json` | How the Windows settings it changed for you were before, so they can be put back | stays |
 | `callers.json` | Which programs you let in, only while that switch is on: name, maker or file, and the day | deletes it, and each program has to be let in again |
+| `addons-removed/` | Add-ons that `kit/share.py` took out of `addons/`: those you removed, and the old one after an update. What they had kept is not in it, that stays in `addons-data/` | stays |
 | `addons-read.json` | A fingerprint of every file of an added add-on, from when you switched it on | stays: without it, one that was changed would look like the one you switched on |
 | `port` | Where other programs reach it on this PC. Only there when Windows or another program has taken the usual port, 47615 | stays |
 | `learned`, `hints.json`, `shell.json`, `captions.json`, `shell-*/`, `window/` | How many of the first tips you did, which hints you have had, where the bar sits, how large and how high captions stand, and the empty browser profile the bar runs in | stays |

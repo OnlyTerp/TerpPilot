@@ -155,8 +155,10 @@ def manifest(folder):
         raise Bad(f"{folder.name} has no addon.toml")
     except (ValueError, RecursionError) as e:
         raise Bad(f"{folder.name}: addon.toml cannot be read: {str(e)[:100]}")
-    for field in ("name", "about", "author", "version"):
-        if not isinstance(m.get(field), str) or not m[field].strip():
+    for field in ("name", "about", "author", "version", "may"):
+        if field not in m and (under := next((k for k, v in m.items() for t in (v if isinstance(v, list) else [v]) if isinstance(t, dict) and field in t), None)):
+            raise Bad(f"{folder.name}: in addon.toml {field} stands below [{under}], so it belongs to that. Put it above the first line in [ ]")
+        if field != "may" and (not isinstance(m.get(field), str) or not m[field].strip()):
             raise Bad(f"{folder.name}: addon.toml does not say its {field}")
     if m["name"] != folder.name or not re.fullmatch(r"[a-z][a-z0-9_]{1,23}", m["name"]):
         raise Bad(f"{folder.name}: addon.toml says name = \"{m['name']}\". It has to be the folder's name, in small letters")

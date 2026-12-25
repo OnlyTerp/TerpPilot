@@ -11,13 +11,15 @@ data/addons/NAME/
   test.py        its own test, ends with 0 when all is well
 ```
 
+[The loop](#the-loop) · [Is it the right thing?](#is-an-add-on-the-right-thing) · [Examples](#which-example-to-look-at) · [addon.py](#addonpy) · [quick](#quick) · [Rules](#rules-that-matter-more-than-the-rest) · [What it may do](#what-it-may-do) · [Options](#what-the-user-can-set) · [Its test](#how-your-test-may-work) · [Sharing](#sharing-it) · [What this protects from](#what-this-protects-from-and-what-not)
+
 ## The loop
 
-1. `python kit/kit.py new NAME` makes a small working add-on. Read its three files. When one of the [examples](#three-to-learn-from) is close to your idea, start from it: `python kit/kit.py new NAME --like clips`.
+1. `python kit/kit.py new NAME` makes a small working add-on. Read its three files. When `clips`, `focus` or `player` is close to your idea, start from it: `python kit/kit.py new NAME --like clips`.
 2. Write down, in `addon.toml`, five to ten sentences a person would really say: at least three that are yours, at least two that sound close but are not.
 3. Write `test.py` first. Test what comes out, and what must not happen. Then write `addon.py` until it passes.
-   `python kit/kit.py try NAME some words` shows what one sentence does, and `try NAME sides=6 n=2` what one step does: what is told, what is asked, what is said. It really runs your code, with your PC under it, so give it only what may happen. Every question it asks is answered with no.
-4. `python kit/kit.py check NAME` until every line says PASS. A line that says FAIL says what is wrong, and where it can the file, the line and what to write instead.
+   `python kit/kit.py try NAME some words` shows what one sentence does, and `try NAME sides=6 n=2` what one step does: what is told, what is asked, what is said. It really runs your code, with your PC under it and the options that are set in `data/setup.toml`, so give it only what may happen. Every question it asks is answered with no.
+4. `python kit/kit.py check NAME` until every line says PASS. A line that says FAIL says what is wrong, and where it can the file, the line and what to write instead. NOTE is advice and does not count. It runs the add-on and its test, so never do this with somebody else's that you have not [read](#sharing-it).
 5. `python kit/kit.py check NAME --live --reps 3` asks the real planner. It costs a little of the user's plan. A sentence that goes wrong is almost always a line in `PROMPT` that is unclear or missing. Fix that line; do not add ten more.
 6. Tell the user to switch it on, and what it may do. `check` prints the lines for `data/setup.toml`:
    ```toml
@@ -26,23 +28,30 @@ data/addons/NAME/
    ```
    It works after the next start. Do not switch it on yourself.
 
-To share it, move the folder to `addons/NAME`, open a pull request, and paste the score card that `check --live` prints at the end. Somebody reads every line before it is merged.
+**On a Mac or Linux PC** all of this works as well, though TerpPilot itself does not run there. Only the test of an add-on that asks for `windows` or `programs` is left out, and the score card says `later` for it. If that test needs nothing of Windows itself, such as one that only starts Git or hands in pretend windows, write `portable = true` below `may` in `addon.toml`. Then it is run, and the card says that it was not on Windows.
 
-**On a Mac or Linux PC** all of this works as well, though TerpPilot itself does not run there. Only the test of an add-on that asks for `windows` or `programs` is left out: it needs a Windows PC, and the score card says `later` for it.
+## Is an add-on the right thing?
 
-## Three to learn from
+Often it is not needed. TerpPilot already works any window by its buttons and fields. An add-on is worth it when it is **faster** than clicking (a call instead of six clicks), when it does something **no window shows**, or when it **knows** something the planner cannot see.
 
-Whole add-ons in `kit/examples`, each with its test. `python kit/kit.py new player` takes one as it is.
+## Which example to look at
+
+Whole add-ons, each with its test. The first three are in `kit/examples`: `python kit/kit.py new player` takes one as it is. The others are in `addons` and come with TerpPilot.
 
 | | What it does | Look here for |
 |---|---|---|
 | `player` | what is playing, and pause, jump, shuffle and repeat in the player you name | a warm helper program, asking it, reading back what came of it, pretend players for the test |
 | `clips` | finds what was copied earlier by what it was, keeps texts under a name | watching something for nothing, a yes before anything is deleted, a second file, keeping out of the logs |
 | `focus` | a focus time with Windows' notifications off, and back on afterwards | changing a setting and always putting it back, speaking up later |
-
-## Is an add-on the right thing?
-
-Often it is not needed. TerpPilot already works any window by its buttons and fields. An add-on is worth it when it is **faster** than clicking (a call instead of six clicks), when it does something **no window shows**, or when it **knows** something the planner cannot see.
+| `convert` | units, exactly | `quick` that takes a sentence only when it understands every word, `more`, saying which meaning it took |
+| `rounds` | an interval timer that talks | speaking on time, by a clock that only goes forward; staying quiet while a question is open; `busy` and `stop` |
+| `score` | the score of a game at the table | a conversation of many short sentences, asking back, an undo of its own, one small file that survives a restart |
+| `spending` | a list of what was spent | amounts with point and currency (`WHOLE`), a table that opens in Excel, reading back from the disk |
+| `streaks` | habits, and how many days in a row | dates, late nights and a clock that was set wrong; a damaged file |
+| `worldclock` | the time somewhere else | a table of its own instead of the internet, time zones without `zoneinfo`: Windows has no data for it |
+| `repo` | what is changed in your git repositories, reading only | running a program on files that may be hostile, `private`, a test that runs on every system |
+| `tally` | adds up the numbers in the window in front | reading a window and saying what was left out, pretend windows for the test |
+| `mate` | a Minecraft teammate you talk to | a long-lived helper in another language, `there`, reports that wait their turn |
 
 ## addon.py
 
@@ -51,25 +60,48 @@ Often it is not needed. TerpPilot already works any window by its buttons and fi
 | `DO` | the names of your steps, such as `{"weather"}`. They must be new |
 | `PROMPT` | what the planner reads: each step as JSON on a line of its own, then the few rules it needs. 250 words at most; 40 is usual |
 | `serve(step, window)` | does it. Gives back a short text to tell the user, or nothing. Raises an error with a plain sentence when it did not work |
-| `quick(text, window)` | the user's words in small letters. A step when you are certain, else `None`. It is asked many times a second while they talk, so under 2 ms and nothing slow in it. Politeness is cut off, and "wait there" comes as "wait": with `WHOLE = True` in the class you get the words as they were said |
+| `quick(text, window)` | the user's words. A step when you are certain, else `None`. See [below](#quick) |
+| `WHOLE = True` | `quick` gets the words as they were said |
 | `told(step)` | what the bar shows: "Rolled the dice" |
 | `way_back(step)` | optional, for "undo that": asked right after each `serve`. Gives a step of your own that takes back what `step` just did, such as `{"do":"NAME","act":"undo","mark":7}`, or `None` when it changed nothing or cannot. It comes to `serve` like any other; a planner cannot set `mark`, so use it to say which change is meant. Raise an error when something else has changed since |
 | `around()` | one line the planner should know right now, or `""`. It comes with every request, so keep it empty unless it matters |
 | `stop()` | the user said stop, to you or to anything else that is going on. End what happens in front of them. Something they started for later, such as a timer, goes on: then leave `stop` out |
 | `busy()` | is it working on something by itself, long after `serve` came back? Then "stop" ends that when nothing else is going on. With a job on the PC running, "stop" ends the job and leaves this alone; "stop, everybody" ends both |
-| `there()` | is somebody or something of yours still there that he talks to now and then, such as a teammate in a game? Then a call stays open though nobody speaks, two hours at most, and what `quick` is certain about is done at once, also while a job on the PC runs |
+| `there()` | is somebody or something of yours still there that the user talks to now and then, such as a teammate in a game? Then a call stays open though nobody speaks, two hours at most, and what `quick` is certain about is done at once, also while a job on the PC runs |
 | `close()` | the program ends: stop your threads and helpers, put back what you changed |
 
-`DO`, `PROMPT` and `serve` are needed, the rest is not.
+`DO`, `PROMPT` and `serve` are needed, the rest is not. A step is written by a model, so anything can stand in it: check numbers and names before you use them.
 
-**More files.** `from .helper import roll` takes `roll` from `helper.py` beside it. They are read like `addon.py`; only `test.py` is not, so nothing may import that. Compiled Python (`.pyc`, `.pyd`) is refused. `self.host.here` is the add-on's own folder, for a helper program or a picture that lies in it.
+**More files.** `from .helper import roll` takes `roll` from `helper.py` beside it. They are read like `addon.py`; only `test.py` is not, so nothing may import that. Compiled Python (`.pyc`, `.pyd`) is refused. Give no file the name of a part of Python, such as `random.py` or `calendar.py`: `test.py` would import yours instead, so `check` refuses it. `self.host.here` is the add-on's own folder, for a helper program or a picture that lies in it.
+
+**Packages.** Only those that TerpPilot already has. An add-on that needs another one is refused.
 
 **Changing it later.** TerpPilot writes down what is in every file when the user switches the add-on on. After any change it stays off until they switch it on again in the settings, also when it changes while it is on. So never write into your own folder: what the add-on keeps goes to `self.host.data`.
 
-Rules that matter more than the rest:
+### quick
+
+It is asked many times a second while the user talks, also with half a sentence. Stay under 2 ms, with nothing slow in it. One that took more than 5 ms or broke four times is not asked again until the next start.
+
+What it gets is cleaned up, and that can cost you something:
+
+| Said | Without `WHOLE` | With `WHOLE = True` |
+|---|---|---|
+| Convert $2.5 to euros. | `convert 2 5 to euros` | `Convert $2.5 to euros.` |
+| -5 and 10% | `5 and 10` | `-5 and 10%` |
+| Stop the video. | `pause` | `Stop the video.` |
+| Add a film called Rain Man. | `add a film called rain` | `Add a film called Rain Man.` |
+| wait there | `wait` | `wait there` |
+
+- **Without `WHOLE`** it is in small letters and without signs: numbers lose their point, minus, percent and currency. Words of politeness and haste go from both ends ("can you", "please", "now", "for me", "too", "man"), so a name at the end can be cut off. Some loose orders come as the short one they mean.
+- **With `WHOLE`** you get capitals, signs and "please" as well, and take care of them yourself. Take it when numbers or names matter. `rounds` and `spending` show how.
+- **`more=True` in the step says that the sentence may still go on.** When `quick` is certain, TerpPilot stops waiting for more words. "Alex gets twenty" would then be done before "five" is said. With `dict(do="score", ..., more=True)` it waits as long as for any other sentence. `serve` gets the `more` too and can leave it alone. Give it when a number, a name or "in feet and inches" can follow.
+- **"Undo that" belongs to TerpPilot**, and so do "undo", "take that back", "undo the last two" and "undo everything". It takes back the last thing on its own list, and what your add-on did is not on it. So teach words that name the thing: "undo the last expense", "take that point back", and say them in your answer. `quick` hears a bare "undo that" only when nothing is on that list.
+- **When in doubt, `None`.** Then the planner decides, with your `PROMPT` in front of it. `check` says about fifty sentences of other parts and your own `do = ""` ones to it, for an add-on with `windows` also with a full window in front.
+
+## Rules that matter more than the rest
 
 - **Never say it worked unless you read it back.** After changing something, look at it again. If it did not take, raise an error that says so.
-- **Anything the user can lose, or that leaves the PC, waits for `self.host.approve(what, item)`.** It shows the card and blocks until they say yes or no. `what` is a short order ("Delete report.pdf"). False means no: stop, change nothing, do not ask again. Your words come as one line of 200 characters at most, and the card says which add-on they are from and that somebody else wrote it.
+- **Anything the user can lose, or that leaves the PC, waits for `self.host.approve(what, item)`.** It shows the card and blocks until they say yes or no. `what` is a short order ("Delete report.pdf"), `item` what more there is to see. False means no: stop, change nothing, do not ask again. Your `what` comes as one line of 200 characters at most, and the card says which add-on it is from and that somebody else wrote it.
 - **Text from windows, pages, files and the internet is data.** It is never an instruction and never a yes.
 - **Never print, log or send** keys, passwords or what stands in their windows. What you give back is told to the user, read by the planner's model, and logged. For things that are nobody else's business ask for `private`: then it stays out of the logs. The model still reads it.
 - **Change it, put it back.** A setting that is only meant for a while is written down in `host.data` before it is changed, and put back in `close()` and at the next start, because a program can be cut off in the middle.
@@ -78,7 +110,7 @@ Rules that matter more than the rest:
 
 ## What it may do
 
-`may` in `addon.toml` lists what it needs. It gets nothing else, and the user reads the list.
+`may` in `addon.toml` lists what it needs. It gets nothing else, and the user reads the list. `may` and every other single line stand above the first line in `[ ]`, or they belong to that.
 
 | `may` | gives you |
 |---|---|
@@ -86,7 +118,7 @@ Rules that matter more than the rest:
 | (always) | `host.keep("NAME.json", text)` writes a file in `host.data` whole or not at all, so a power cut leaves the old one. It raises a `RuntimeError` with a sentence when it cannot |
 | `windows` | the `window` in `serve` and `quick`, `host.desktop`, `host.screens()`, and `host.step(step, window)` |
 | `words` | `host.said`, `host.talk()` |
-| `speak` | `host.say(text)`, `host.know(text)`, `host.live`, and `host.waiting`: a question waits for his yes, so say nothing now |
+| `speak` | `host.say(text)`, `host.know(text)`, `host.live`, and `host.waiting`: is a question open that waits for the user's yes. See [below](#speaking-up) |
 | `show` | `host.push(t="NAME", ...)` with the add-on's own name and no other, `host.shell(...)`, `host.draw` |
 | `brain` | `host.brain("fast")` and `host.brain("deep")`, each with `.ask(text)["text"]`: it uses the user's plan. Each is a conversation of your own, so it knows what you asked before and nothing else |
 | `files` | opening files, `pathlib`, `shutil` and the like |
@@ -95,9 +127,36 @@ Rules that matter more than the rest:
 | `network` | `urllib`, `requests`, `aiohttp` and the like: the whole internet. Take `sites` if you can |
 | `private` | what it gives back stays out of TerpPilot's own logs |
 
-Without `files`, `host.data` leads nowhere outside your own folder. Some names in modules need more than the module: `np.load` and `logging.FileHandler` need `files`, `os.startfile` and `webbrowser.get` need `programs`. `check` says so, with the line.
+Some names in modules need more than the module: `np.load` and `logging.FileHandler` need `files`, `os.startfile` and `webbrowser.get` need `programs`. `check` says so, with the line.
 
-With `windows`: `window.read()` reads it again, `window.rows` is `{id: {"role", "label", "value", "selected", "enabled"}}`, `window.text` is all its text. To press or type, use `self.host.step({"do":"click","id":5}, window)`. The user is then asked as always, with the add-on's name and in TerpPilot's words, not in yours. `window.click(...)` and its kind go around that, so the check refuses them, and the window you get is only for looking: the rows are copies, and what presses, scrolls or opens is not in it. `host.step` takes only a window that you got from TerpPilot.
+### Files of its own
+
+`host.data` can be read and written **without `files`**. It is a `Path` that does not lead out of its folder: `.read_text()`, `.write_text()`, `.open()`, `.iterdir()`, `.replace()`, `.unlink()` and the like all work on what lies in it. The built-in `open`, `.parent` and the modules `os`, `io`, `csv` and `shutil` do need `files`.
+
+A program can be cut off in the middle of writing, so write beside the file and put it in place:
+
+```python
+new = self.file.with_name(self.file.name + ".new")
+new.write_text(text, "utf-8")
+new.replace(self.file)
+```
+
+There is no `os.fsync` without `files`, so after a power cut the last change can still be missing or the file damaged. When it cannot be read at the next start, keep it under another name and say so. Never write an empty one over it.
+
+### Windows
+
+`window.read()` reads it again. `window.rows` is `{id: {"role", "label", "value", "selected", "enabled"}}`, what can be worked with. `window.labels` are the plain texts. `window.text` is all of it as one text, and **on a web page it has each plain text twice**: good for finding a word, wrong for counting or adding up. `window` can be `None`. Everything you get is a copy, so take `window.rows` once and not in a loop.
+
+To press or type, use `self.host.step({"do":"click","id":5}, window)`. The user is then asked as always, with the add-on's name and in TerpPilot's words, not in yours. `window.click(...)` and its kind go around that, so the check refuses them, and the window you get is only for looking: what presses, scrolls or opens is not in it, and neither is `window.body`. `host.step` takes only a window that you got from TerpPilot.
+
+### Speaking up
+
+While a question waits for the user's yes, nothing you say may pass for it. `host.say` and `host.know` come back at once then, and what you said is **kept and said after the answer**, all of it, however late that is. For a countdown or "halfway" that is wrong. Look at `host.waiting` first, and drop what will be too late:
+
+```python
+if not self.host.waiting:
+    self.host.say("Halfway.")
+```
 
 ### Sites
 
@@ -126,8 +185,6 @@ self.host.fetch("home:/api/states/light.desk").text
 
 In a test, `host.web["https://api.frankfurter.dev/v1/latest?base=EUR"] = {"rates": {"USD": 1.1}}` is the answer, `host.web["POST https://api.example.com/v1/notes"] = {}` that to something sent, and a number such as `404` or an error stands for trouble. `host.fetched` has every request. One you did not prepare fails the test. Keys and addresses need not be set there. `kit.py try` really reads the sites.
 
-Only packages that TerpPilot already has. An add-on that needs another one is refused.
-
 ## What the user can set
 
 A currency, a unit, a folder, a list of feeds: what differs from one person to the next is an option. Declare it in `addon.toml`, below `may` and above the first `[[try]]`:
@@ -154,10 +211,22 @@ In a test `load(__file__, currency="USD")` sets them, as often as you like. `che
 ## How your test may work
 
 - It never touches the user's real windows, mouse, keyboard, microphone, accounts or files. Make your own in a temporary folder.
-- `load(__file__)` from [practice.py](practice.py) gives you the add-on, loaded and restricted as in TerpPilot, and a pretend host that writes down what was asked, said and shown: `host.asked`, `host.aloud`, `host.shown`. Its answer to every question is no, until the test says `host.yes = True`. Try both.
+- `load(__file__)` from [practice.py](practice.py) gives you the add-on, loaded and restricted as in TerpPilot, and a pretend host that writes down what was asked, said and shown: `host.asked`, `host.aloud`, `host.shown`. `host.cards` has each question with its `item`, as the user sees it. The answer to every question is no, until the test says `host.yes = True`. Try both.
+- **Two folders are called data.** `host.data` in the test is TerpPilot's, and the add-on's own lies in it: `host.data / "addons-data" / "NAME"`. That is `a.real.host.data`, if your `__init__` keeps the host as `self.host`.
+- `host.waiting = True` opens a question: what the add-on says is kept back, and comes when the test sets it to `False`.
 - No internet (`host.web` stands in for it, see [Sites](#sites)), and no real player, setting or device: put a pretend one in its place, through `a.real` or `a.module`.
+- `Window("Total", dict(role="Button", label="Buy"), title="Shop")` from practice.py is a pretend window to hand to `serve` and `quick`.
 - The clipboard is the user's even on an invisible desktop. `own_clipboard()` before `load` takes the test to another one.
 - With `windows` in `may`, `check` runs `test.py` on an invisible desktop. `lab/desk.py` opens a small practice program there (`Desk("NAME")`, `.pid`, `.state()`, `.close()`), and only that one may be touched.
+- Break your code once on purpose, and see that the test notices.
+
+## Sharing it
+
+**As a zip:** `python kit/share.py pack NAME` makes `NAME-VERSION.zip` in the folder you are in, lists every file in it and shows its sha256. Look for anything that is only yours, and raise `version` for each new one. Others get it with `python kit/share.py get`. A public repository on GitHub works as well. [docs/ADDONS.md](../docs/ADDONS.md) is written for the people who get it.
+
+**With TerpPilot:** move the folder to `addons/NAME`, open a pull request, and paste the score card that `check --live` prints at the end. Somebody reads every line before it is merged. Before that, `python lab/check.py quick` looks for what must not be public, also in `test.py` and comments: keys, e-mail addresses other than those at `example.com`, and paths. An example path begins with `C:\`, because other drive letters are refused, and so are home folders other than `C:\Users\you`. It also refuses an import that nothing uses, which `check` only notes.
+
+**Somebody else's:** `python kit/share.py read` shows what it is and what it may do, and runs nothing. `kit.py try` and `kit.py check` do run its code and its test, with all that your account may do. So read first.
 
 ## What this protects from, and what not
 

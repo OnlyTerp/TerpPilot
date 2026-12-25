@@ -64,6 +64,13 @@ x = extras.load(H, put("looks", "window.rows[1]['label'] + str(len(window.read()
 got = []; x = extras.load(H, put("blind"), ()); x.real.serve = lambda s, w: got.append(w); x.serve(dict(do="blind"), "his window"); check("without windows it does not see one", got == [None], got)
 x = extras.load(H, put("slow"), ()); n = []; x.real.quick = lambda t, w: n.append(1) or time.sleep(.01); [x.quick("a", None) for _ in range(20)]; check("a slow quick is not asked for long", len(n) == 4, len(n))
 x.late = 0; x.real.quick = lambda t, w: dict(do="click", id=1); check("quick cannot hand in somebody else's step", x.quick("a", None) is None)
+# what addon.toml can get wrong
+def told(text): put("toml"); (HOME / "toml" / "addon.toml").write_text(text, "utf-8"); return refused("toml", "\0")
+TOP4 = 'name="toml"\nabout="x"\nauthor="x"\nversion="1"\n'
+for has, says in [('may=[["files"]]', "asks for ['files']"), ('may=[{a=1}]', "asks for {'a': 1}"), ('may=[1]', "asks for 1"), ('may="files"', "no list called may"), ("", "no list called may"), ('[options]\nsides={is=6,about="x"}\nmay=[]', "may stands below [options]"),
+                  ('[[try]]\nsay="x"\nmay=[]', "may stands below [try]"), ("may=" + "[" * 9000 + "]" * 9000, "")]:
+    w = told(TOP4 + has); check(f"addon.toml with {has[:40]!r} is refused in words", w and w != "it was loaded" and says in w, w)
+w = told('may=[]\n[options]\n' + TOP4); check("the other lines as well", "name stands below [options]" in w, w)
 # mistakes say where they are, and what to write instead
 def also(name, file, text): (HOME / name / file).write_text(text, "utf-8"); return name
 check("a second file beside addon.py", (extras.load(H, also(put("two", "roll()", more="from .helper import roll\n"), "helper.py", "def roll(): return 'four'\n"), ()).serve(dict(do="two"), None)) == "four")
@@ -184,7 +191,7 @@ was_ = Path.replace; Path.replace = lambda self, to: (_ for _ in ()).throw(Permi
 check("held by another program: the old one stays, nothing is left beside it, and it is said", w == "a.json cannot be written" and (own_ / "a.json").read_text("utf-8") == "one\ntwö" and not list(own_.glob("*.new")), w)
 
 # the kit itself: from nothing to a checked add-on, and the examples
-import contextlib, io, shutil
+import contextlib, importlib.util, io, shutil
 TOP = Path(__file__).resolve().parent.parent; import kit
 (TOP / "data").mkdir(exist_ok=True); NEW = Path(tempfile.mkdtemp(prefix="kit-", dir=TOP / "data")); kit.OWN = (NEW,); extras.PLACES = (NEW, kit.EXAMPLES)       # beside kit, where the real ones are
 def run(f, *a):
@@ -201,6 +208,32 @@ r, w = run(kit.attempt, "coin", ["sides=20", "n=3"]); check("try: a step", "toge
 p = NEW / "coin" / "addon.py"; p.write_text(p.read_text("utf-8").replace('"n":2}', '"n":2,}'), "utf-8"); r, w = run(kit.check, "coin", False, 1); check("a comma too many in the PROMPT is shown", not r and "is not JSON" in w and '"n":2,}' in w, w)
 run(kit.new, "pomo", "focus"); r, w = run(kit.check, "pomo", False, 1); check("new --like: the example under another name", r and '"do":"pomo"' in (NEW / "pomo" / "addon.py").read_text("utf-8"), w)
 for name in ("player", "clips", "focus"): r, w = run(kit.check, name, False, 1); check(f"the example {name} holds", r, w[-1500:])
+
+def edit(name, file, change): p = NEW / name / file; p.write_text(change(p.read_text("utf-8")), "utf-8")
+run(kit.new, "dado"); edit("dado", "addon.toml", lambda t: t.replace("# [options]\n# sides", "[options]\nsides")); edit("dado", "addon.py", lambda t: t.replace('step.get("sides") or 6', 'step.get("sides") or self.host.options["sides"]').replace("came = [", "self.host.approve('Roll it', f'{sides} sides'); came = ["))
+read, parts.read = parts.read, lambda *a: dict(read("none"), options=dict(dado=dict(sides=20), coin=dict(sides=4))); r, w = run(kit.attempt, "dado", ["n=1"]); check("try: with what the user set for it, and all of the card", r and '{"sides": 20}' in w and "Roll it | 20 sides" in w, w)
+parts.read = lambda *a: dict(read("none"), options=dict(dado=dict(sides=7))); r, w = run(kit.attempt, "dado", ["n=1"]); check("  and what cannot be set is said", not r and "[options.dado]" in w, w); parts.read = read
+run(kit.new, "hides"); (NEW / "hides" / "random.py").write_text("x = 1\n"); r, w = run(kit.check, "hides", False, 1); check("a file called like a part of Python is refused, before its test runs", not r and "FAIL its files have names of their own | random.py" in w and "its own test" not in w, w)
+(NEW / "hides" / "random.py").rename(NEW / "hides" / "chance.py"); (NEW / "hides" / "json").mkdir(); r, w = run(kit.check, "hides", False, 1); check("  a folder without __init__.py hides nothing", r, w); (NEW / "hides" / "json" / "__init__.py").write_text(""); r, w = run(kit.check, "hides", False, 1); check("  and one with it does", not r and "json/ has the name" in w, w)
+run(kit.new, "greedy"); edit("greedy", "addon.toml", lambda t: t.replace("may = []", 'may = ["windows"]\nportable = true')); edit("greedy", "addon.py", lambda t: t.replace('        """The user\'s words', '        if window and "Total" in window.text:\n            return dict(do="greedy")\n        """The user\'s words'))
+r, w = run(kit.check, "greedy", False, 1); check("quick that takes everything as soon as a window is there", not r and "FAIL quick leaves other people's sentences alone | open youtube" in w, w)
+edit("greedy", "addon.py", lambda t: t.replace('"Total" in window.text', "window.click(1)")); r, w = run(kit.check, "greedy", False, 1); check("  and the pretend window cannot be pressed either", not r and "window.click" in w, w)
+if not elsewhere.WINDOWS:
+    run(kit.new, "port"); edit("port", "addon.toml", lambda t: t.replace("may = []", 'may = ["programs"]')); edit("port", "addon.py", lambda t: t.replace("import re\n", "import re\nimport subprocess\n"))
+    r, w = run(kit.check, "port", False, 1); check("a test that may need Windows is left, and the card says later", r and "LEFT its own test" in w and "| its own test | later |" in w, w)
+    if importlib.util.find_spec("pyflakes"): check("an import that nothing uses is named and not counted", r and "NOTE imports that nothing uses | addon.py:" in w and "subprocess" in w, w)
+    edit("port", "addon.toml", lambda t: t.replace("# portable = true", "portable = true")); r, w = run(kit.check, "port", False, 1); check("one that says portable is run, and the card says where", r and "| its own test | yes | not on Windows" in w, w)
+    edit("port", "test.py", lambda t: t.replace('print("ok")', 'raise SystemExit("it broke")')); r, w = run(kit.check, "port", False, 1); check("  and counts", not r and "it broke" in w, w)
+    edit("port", "addon.toml", lambda t: t.replace("portable = true", 'portable = "yes"')); r, w = run(kit.check, "port", False, 1); check("  portable is true or false and nothing else", not r and "portable is true or false" in w, w)
+# the pretend TerpPilot that a test works with
+import practice
+run(kit.new, "voice2"); edit("voice2", "addon.toml", lambda t: t.replace("may = []", 'may = ["speak", "windows", "sites"]\n[sites]\n"api.example.com" = {}'))
+a, h = practice.load(NEW / "voice2"); mine = a.real.host; mine.say("one"); h.waiting = True; mine.say("two"); mine.know("three"); time.sleep(.05); quiet = h.aloud == ["one"] and not h.known and mine.waiting is True
+h.waiting = False; check("practice: what is said into an open question comes after it", quiet and h.aloud == ["one", "two"] and h.known == ["three"] and mine.waiting is False, (h.aloud, h.known))
+no = mine.approve("Delete it", "a.txt"); h.yes = True; h.web["POST https://api.example.com/n"] = {}; mine.fetch("https://api.example.com/n", send=dict(text="milk"))
+check("practice: host.cards has the whole card, and host.asked only the words", no is False and h.asked[0] == "Delete it" and len(h.asked) == 2 and h.cards[0] == dict(what="Delete it", item="a.txt", who="The add-on voice2") and "milk" in h.cards[1]["item"] and h.cards[1]["who"] == "The add-on voice2", h.cards)
+check("practice: the add-on's folder lies in that of TerpPilot", mine.data == h.data / "addons-data" / "voice2" and mine.data.is_dir(), mine.data)
+w = a.pane(practice.Window("Total", dict(role="Button", label="Buy", el="handle"), title="Shop")); check("practice: a pretend window, seen as in TerpPilot", w.text.count("Total") == 2 and w.labels == ["Total"] and [(k, v["label"], "el" in v) for k, v in w.read().rows.items()] == [(2, "Buy", False)] and w.title == "Shop", (w.text, w.rows))
 
 shutil.rmtree(NEW, True); extras.PLACES = (HOME,)
 parts.NOW = dict(parts.read("none"), addons=dict(extra=["fine", "net2", "draw"], leave_out=[n for n in host.ADDONS if n != "draw"])); put("net2", more="import socket\n"); put("draw")

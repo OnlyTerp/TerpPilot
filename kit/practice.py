@@ -4,6 +4,8 @@
     a.serve(dict(do="dice", sides=6), None)      what the planner would hand in
     a.quick("flip a coin", None)                 what the user would say
     host.asked, host.aloud, host.shown, host.steps, host.logged, host.known     what the add-on wanted from TerpPilot
+    host.cards                                   the same questions with all that stands on the card: dict(what=, item=, who=)
+    host.waiting = True                          a question of TerpPilot's is open: host.say and host.know are kept back until it is False again, as in TerpPilot
     host.yes = True                              from now on every question is answered with yes. Without it every one is a no
     host.answer = "blue"                         what the pretend model says
     load(__file__, currency="USD")               the same with an option set, as the user would in data/setup.toml. Without it, each is what addon.toml says
@@ -11,8 +13,10 @@
     host.web["POST https://api.example.com/v1"] = {}           the same for what is sent, once the answer to the question was yes
     host.fetched                                 every request that went out: dict(how="GET", url=..., send=None). One without an answer in host.web fails the test
     a.real, a.module                             the Addon itself and its addon.py, to put pretend things into them
+    a.real.host.data                             the add-on's own folder, when it keeps its host as self.host. host.data is TerpPilot's, and the add-on's lies in it: host.data / "addons-data" / NAME
+    Window("Total", dict(role="Button", label="Buy"), title="Shop")      a pretend window to hand to serve and quick: a text, or a row with a role
 
-Nothing here is real: no voice, no model, no window, and a folder that is gone afterwards.
+Nothing here is real: no voice, no model, no window of the user's, and a folder that is gone afterwards.
 """
 import atexit
 import json
@@ -21,6 +25,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -33,19 +39,62 @@ import extras
 
 APART = "TERPPILOT_PRACTICE_CLIPBOARD"          # set in the second run: where the first one was
 
+
+class Asking:
+    """The lock that TerpPilot holds while a question is open. What an add-on wants to say meanwhile waits behind it."""
+
+    def __init__(self):
+        self.lock, self.behind = threading.Lock(), 0
+
+    def acquire(self, blocking=True):
+        got = self.lock.acquire(blocking)
+        self.behind += not got                  # it comes once more, and stands in line then
+        return got
+
+    def release(self):
+        self.lock.release()
+
+    def __enter__(self):
+        self.lock.acquire()
+
+    def __exit__(self, *_):
+        self.behind -= 1
+        self.lock.release()
+
+
 class Host:
     def __init__(self):
         atexit.register(self.settle)            # the first one in is the last to run
         self.data = Path(tempfile.mkdtemp(prefix="terppilot-practice-"))
         atexit.register(shutil.rmtree, self.data, True)
-        self.yes, self.answer, self.said, self.live, self.waiting = False, "", "", False, False
-        self.asked, self.aloud, self.known, self.shown, self.steps, self.logged, self.minds = [], [], [], [], [], [], []
+        self.line = Asking()
+        self.s = SimpleNamespace(asking=self.line)                     # where extras.py looks for it
+        self.yes, self.answer, self.said, self.live, self.open = False, "", "", False, False
+        self.cards, self.asked, self.aloud, self.known, self.shown, self.steps, self.logged, self.minds = [], [], [], [], [], [], [], []
         self.web, self.fetched, self.unknown, self.pretend = {}, [], [], self.internet
         self.desktop = self.draw = None
         self.terppilot = SimpleNamespace(act=lambda step, window: self.steps.append(step))
 
+    @property
+    def waiting(self):
+        return self.open
+
+    @waiting.setter
+    def waiting(self, is_open):
+        if bool(is_open) == self.open:
+            return
+        self.open = bool(is_open)
+        if self.open:
+            self.line.acquire()
+            return
+        self.line.release()
+        end = time.monotonic() + 5
+        while self.line.behind and time.monotonic() < end:          # what was kept back is said now, so the test can look at once
+            time.sleep(.001)
+
     def approve(self, what, item="", who=""):
         self.asked.append(what)
+        self.cards.append(dict(what=what, item=item, who=who or getattr(extras.ASKING, "who", "")))
         return self.yes
 
     def say(self, text, exact=False):
@@ -98,6 +147,23 @@ class Host:
             print("FAIL it asked for what the test has no answer to:", ", ".join(dict.fromkeys(self.unknown)))
             sys.stdout.flush()
             os._exit(1)
+
+
+class Window:
+    """A window that is not there, with what an add-on may look at. rows: texts, or dicts with a role and a label. Its text has every text twice, as that of a web page does."""
+    app, url, blind, canvas, loading, menus = "chrome.exe", "https://example.com/", False, None, False, ()
+
+    def __init__(self, *rows, title="Example", **more):
+        self.at, self.title, self.painted, self.options = dict(window_id=1, pid=1), title, {}, {}
+        rows = [dict(dict(id=n, role="Text", label="", value="", selected=False, enabled=True), **(dict(label=r) if isinstance(r, str) else r)) for n, r in enumerate(rows, 1)]
+        self.rows = {r["id"]: r for r in rows if r["role"] != "Text"}
+        self.labels = [r["label"] for r in rows if r["role"] == "Text"]
+        self.text = "\n".join([title, *(f"{r['label']}\n{r['value']}" for r in rows), *self.labels])
+        self.__dict__.update(more)
+
+    def read(self):
+        return self
+    look = read
 
 
 def own_clipboard():

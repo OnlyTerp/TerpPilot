@@ -3,14 +3,15 @@
     python kit/kit.py new NAME                 a small working add-on in data/addons/NAME, to change into yours
     python kit/kit.py new NAME --like clips    the same, from one of kit/examples. "new clips" takes the example as it is
     python kit/kit.py try NAME flip a coin     what it does with that sentence, and everything it asks TerpPilot for
-    python kit/kit.py try NAME sides=6 n=2     the same with a step, as the planner would write it
+    python kit/kit.py try NAME sides=6 n=2     the same with a step, as the planner would write it. Your [options.NAME] in data/setup.toml count
     python kit/kit.py check NAME               everything that needs no model
     python kit/kit.py check NAME --live        and the real planner on the sentences in its addon.toml. Counts towards your plan
     python kit/kit.py check NAME --live --reps 3
     python kit/kit.py check all                every add-on there is, one after the other
 
 The last lines are the score card that belongs in the pull request. Ends with 0 only when everything holds.
-All of it works on a Mac or Linux PC too. Only the test of an add-on with "windows" or "programs" is left for a Windows PC, and the score card says so.
+All of it works on a Mac or Linux PC too. Only the test of an add-on with "windows" or "programs" is left for a Windows PC, and the score card says so,
+unless its addon.toml says portable = true, because that test needs nothing of Windows itself.
 """
 import argparse
 import ast
@@ -72,7 +73,8 @@ It works already. Change addon.toml, test.py and addon.py into yours; kit/GUIDE.
 
 def attempt(name, words):
     """Run it once by hand. It really does what it does; only TerpPilot around it is pretend, and that says no to every question."""
-    a, host = practice.load(extras.find(name))
+    said = parts.read().get("options", {}).get(name, {})        # as the user set it
+    a, host = practice.load(extras.find(name), **said)
     host.pretend = None                         # sites are really asked. Nothing is sent, for that needs a yes
     if all(re.match(r"\w+=", x) for x in words):
         step = dict(x.split("=", 1) for x in words)
@@ -92,6 +94,8 @@ def attempt(name, words):
         if step is None:
             print(f"quick leaves it alone, so the planner decides. Hand in the step it should choose, such as: python kit/kit.py try {name} do={sorted(a.DO)[0]} ...")
             return True
+    if a.options:
+        print("options    ", json.dumps(dict(a.options), ensure_ascii=False))
     print("step       ", json.dumps(step, ensure_ascii=False))
     t, good = time.perf_counter(), True
     try:
@@ -101,7 +105,7 @@ def attempt(name, words):
         good = print("went wrong ", e)
     print("the bar    ", a.told(step))
     print("took       ", f"{1000 * (time.perf_counter() - t):.0f} ms")
-    for what, seen in (("asked       (answered no here)", host.asked), ("said aloud ", host.aloud), ("told voice ", host.known), ("showed     ", host.shown), ("pressed     (not done here)", host.steps), ("asked model (nothing answers here)", host.minds), ("fetched    ", [f"{x['site']}: {x['came']}" for x in host.logged if x.get("what") == "fetch"])):
+    for what, seen in (("asked       (answered no here)", [" | ".join(str(c[k]) for k in ("what", "item") if c[k]) for c in host.cards]), ("said aloud ", host.aloud), ("told voice ", host.known), ("showed     ", host.shown), ("pressed     (not done here)", host.steps), ("asked model (nothing answers here)", host.minds), ("fetched    ", [f"{x['site']}: {x['came']}" for x in host.logged if x.get("what") == "fetch"])):
         for x in seen:
             print(what, x)
     if a.around():
@@ -141,6 +145,33 @@ def optional(folder, has):
     return odd + [f"{k} is declared and never read" for k in has if k not in read and not (whole and k in words)]       # handed on whole, or read in a loop: then its name stands somewhere
 
 
+def shadows(folder):
+    """Its files that take the name of a part of Python. test.py runs beside them, so there "import random" would get random.py of the add-on."""
+    theirs = set(sys.stdlib_module_names) | extras.PLAIN | set(extras.WANTS)
+    beside = {p.stem: p.name for p in folder.glob("*.py") if p.name not in ("addon.py", "test.py")} | {p.parent.name: f"{p.parent.name}/" for p in folder.glob("*/__init__.py")}
+    return [f"{file} has the name of a part of Python, and test.py would import it instead. Give it another name" for name, file in sorted(beside.items()) if name in theirs]
+
+
+def leftover(folder):
+    """Imports that nothing uses, as lab/check.py counts them, or None when pyflakes is not there. One with a comment on its line is there on purpose."""
+    try:
+        from pyflakes import checker, messages
+    except ImportError:
+        return None
+    out = []
+    for path in sorted(folder.rglob("*.py")):
+        text = path.read_text("utf-8-sig")
+        lines = text.splitlines()
+        out += [f"{path.name}:{x.lineno} {x.message_args[0]}" for x in checker.Checker(ast.parse(text), str(path)).messages if isinstance(x, messages.UnusedImport) and "#" not in lines[x.lineno - 1]]
+    return out
+
+
+def shop():
+    """A window as full as a real one, for quick to look at while other people's sentences are said."""
+    rows = [x for n in range(1, 41) for x in (dict(role="Hyperlink", label=f"Article {n}"), f"{n},50 €", dict(role="Button", label="Add to cart"))]
+    return practice.Window(dict(role="Edit", label="Search", value="shoes"), "3 results", "Total $120.00", *rows, title="Example Shop - Google Chrome")
+
+
 def check(name, live, reps):
     rows = []
 
@@ -161,9 +192,15 @@ def check(name, live, reps):
         idle += [s for s in m.get("sites", {}) if s not in code]
         row("asks for nothing it does not use", not idle, ", ".join(idle))
         odd = optional(folder, m.get("options", {}))
+        hides = shadows(folder)
+        if hides:
+            row("its files have names of their own", False, "; ".join(hides))
+        portable = m.get("portable", False)
+        if type(portable) is not bool:
+            row("portable is true or false", False, f"it is {portable!r:.40}")
         if odd or m.get("options"):
             row("its options are declared and used", not odd, "; ".join(odd[:4]) or ", ".join(m["options"]))
-        if never or more or odd:
+        if never or more or odd or hides or type(portable) is not bool:
             return card(name, rows, live)
         have, own = taken()
         t = time.perf_counter()
@@ -181,29 +218,35 @@ def check(name, live, reps):
         slow, took_over = 0.0, []
         x.quick("hello", None)                  # Python prepares the patterns at the first call
         tries = m.get("try") or []
+        views = [None] + [shop()] * ("windows" in m["may"])             # most of the time there is a window, and an add-on that looks at it says more with one
         for said in ORDINARY + [t["say"] for t in tries if not t.get("do")]:
-            text, took3 = said if x.WHOLE else reflex.plain(said), []
-            for _ in range(3):                  # the best of three, because the PC does other things as well
-                t = time.perf_counter()
-                step = x.quick(text, None)
-                took3.append(1000 * (time.perf_counter() - t))
-            if step:
-                took_over.append(said)
-            slow = max(slow, min(took3))
-        row("quick leaves other people's sentences alone", not took_over, ", ".join(took_over))
+            text = said if x.WHOLE else reflex.plain(said)
+            for window in views:
+                took3 = []
+                for _ in range(3):              # the best of three, because the PC does other things as well
+                    t = time.perf_counter()
+                    step = x.quick(text, window)
+                    took3.append(1000 * (time.perf_counter() - t))
+                if step and said not in took_over:
+                    took_over.append(said)
+                slow = max(slow, min(took3))
+        row("quick leaves other people's sentences alone", not took_over, ", ".join(took_over) or "with a window in front and without" * (len(views) > 1))
         row("quick is quick", slow < 2, f"{slow:.2f} ms at most")
         x.close()
-        run = [sys.executable, str(folder / "test.py")] if "windows" not in m["may"] else [sys.executable, str(ROOT / "lab" / "aside.py"), str(folder / "test.py")]
+        run = [sys.executable, str(folder / "test.py")] if "windows" not in m["may"] or not elsewhere.WINDOWS else [sys.executable, str(ROOT / "lab" / "aside.py"), str(folder / "test.py")]
         there = row("has a test.py", (folder / "test.py").is_file())
-        if there and not elsewhere.WINDOWS and {"windows", "programs"} & set(m["may"]):         # it says what it found out and what not, and never that all is well
+        away = not elsewhere.WINDOWS and {"windows", "programs"} & set(m["may"])
+        if there and away and not portable:         # it says what it found out and what not, and never that all is well
             print("LEFT its own test | it uses Windows itself, so this one only counts on a Windows PC")
             rows.append(("its own test", None, "not run: it needs Windows"))
         elif there:
             r = subprocess.run(run, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600, cwd=ROOT)
-            row("its own test", r.returncode in (0, 75), "not tried: another test has the spare clipboard" if r.returncode == 75 else "\n".join((r.stdout + r.stderr).strip().splitlines()[-8:]).strip() if r.returncode else "")
+            row("its own test", r.returncode in (0, 75), "not tried: another test has the spare clipboard" if r.returncode == 75 else "\n".join((r.stdout + r.stderr).strip().splitlines()[-8:]).strip() if r.returncode else "not on Windows, as addon.toml says it can" if away else "")
         strange = sorted({str(t["do"]) for t in tries if t.get("do")} - x.DO)
         row("sentences to score it with", sum(bool(t.get("do")) for t in tries) >= 3 and sum(not t.get("do") for t in tries) >= 2 and not strange,
             f"{', '.join(strange)} is not one of its steps" if strange else f"{len(tries)}, at least 3 that are its own and 2 that are not")
+        if unused := leftover(folder):          # said and not counted: it hurts nobody, and not every PC can look
+            print("NOTE imports that nothing uses |", ", ".join(unused))
         if live and all(ok is not False for _, ok, _ in rows):
             row(*score(x, own, tries, reps))
     except extras.Bad as e:

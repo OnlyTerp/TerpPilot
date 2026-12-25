@@ -7,6 +7,7 @@ version = "0.1"
 # files: it looks through the folders you named for repositories, and keeps the list of those folders in its own data folder.
 # private: names of your projects, files and commits stay out of TerpPilot's own logs. The model that answers you still reads them.
 may = ["programs", "files", "private"]
+portable = true             # its test needs only Git, on any system
 
 [[try]]
 say = "What did I change in terppilot?"

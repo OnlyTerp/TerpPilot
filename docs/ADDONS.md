@@ -8,7 +8,7 @@ Everything below is typed into a terminal in the TerpPilot folder. To open one: 
 
 ## Find one
 
-There is no shop and no list that somebody checked. An add-on comes from a person: as a repository on GitHub, a zip or a folder. Those that come with TerpPilot are in `addons/`, and [three examples](../kit/GUIDE.md#three-to-learn-from) are in `kit/examples`.
+There is no shop and no list that somebody checked. An add-on comes from a person: as a repository on GitHub, a zip or a folder. Those that come with TerpPilot are in `addons/`, and [three examples](../kit/GUIDE.md#which-example-to-look-at) are in `kit/examples`.
 
 ```
 .venv\Scripts\python kit\share.py list

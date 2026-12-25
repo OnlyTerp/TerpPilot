@@ -12,6 +12,9 @@ version = "0.1"
 #   private   keep what it finds out of TerpPilot's own logs, for things that are nobody else's business
 may = []
 
+# Only with "windows" or "programs", when test.py needs nothing of Windows itself: then it also runs on a Mac or Linux PC.
+# portable = true
+
 # What the user can set, if there is anything. Each is there from the start, with what "is" says. The add-on reads self.host.options["sides"].
 # They set it in data/setup.toml, under [options.NAME]. Never a key or a password.
 # [options]
