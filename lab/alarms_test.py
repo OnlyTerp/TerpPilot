@@ -170,6 +170,7 @@ def answers_():
         say(s, "snooze five minutes"); ok(f"{way}: snooze", not s.timers.ringing and len(s.timers.list) == 1 and 290 < s.timers.list[0]["at"] - time.time() <= 300 and s.pushed[-1]["t"] == "rung", (s.pushed[-1], s.timers.list)); s.timers.put([])
         ring(s); say(s, "okay"); ok(f"{way}: okay", not s.timers.ringing and not s.timers.list and s.jobs.empty(), (s.timers.ringing, s.timers.list, s.jobs.qsize(), s.saying)); ring(s); s.active = "work"; say(s, "stop"); ok(f"{way}: stop ends the ringing and the work", not s.timers.ringing and dict(t="stopped") in s.pushed); s.active = None
         s.timers.close()
+    s = session("turkish"); ring(s, "reminder", "to call İ. Kaya for me"); said = [m["text"] for m in s.pushed if m.get("on")]; ok("a name with a Turkish İ in a reminder: it rings", said == ["Time to call İ. Kaya for you."] and s.told, (said, s.told)); s.timers.close()
     s = session(); ring(s); n = s.jobs.qsize(); s.here("snooze", now(), now()); s.sort_out(dict(text="snooze", talk=[])); ok("the voice passes the snooze on a second later: not done twice", len(s.timers.list) == 1 and s.jobs.qsize() == n, s.timers.list); s.timers.close()
     def asked(s):
         out = []; t = threading.Thread(target=lambda: out.append(s.approve("Delete order", ["Standing mat"])), daemon=True); t.start(); until(lambda: s.pending); return t, out

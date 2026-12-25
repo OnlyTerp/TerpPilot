@@ -152,7 +152,7 @@ def turned(note):
     """A note the way it is said back to him: "My dog" is his dog."""
     swap = {"my": "your", "mine": "yours", "me": "you", "i": "you", "i'm": "you're", "i've": "you've", "i'll": "you'll", "i'd": "you'd", "myself": "yourself", "am": "are"}
     said = re.sub(r"(?i)\bthe user's\b", "your", re.sub(r"(?i)\bi was\b", "you were", note))
-    said = re.sub(r"(?i)\b(?:my|mine|me|i(?:'(?:m|ve|ll|d))?|myself|am)\b", lambda m: swap[m[0].casefold()], said)
+    said = re.sub(r"(?i)\b(?:my|mine|me|i(?:'(?:m|ve|ll|d))?|myself|am)\b", lambda m: swap.get(m[0].casefold(), m[0]), said)        # as in when.yours: the İ of a name is none of these
     return said[:1].upper() + said[1:].rstrip(".") + "."
 
 

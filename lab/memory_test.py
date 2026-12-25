@@ -64,6 +64,7 @@ def notes():
     r.says("Remember that my sister is Anna"); r.says("Remember that my sister is a doctor"); check("two facts about one person both stay", len(n.all()) == 3, n.all())
     r.says("Remember that my favorite color is lime"); r.says("Remember that my favorite color is amber"); check("a new favourite replaces the old one", "My favorite color is amber" in n.all() and len(n.all()) == 4, n.all())
     _, told = r.says("What do you know about me?"); check("he can ask, and hears it about himself", told == "Your dog is called Rex. Your sister is Anna. Your sister is a doctor. Your favorite color is amber.", told)
+    check("a note with a Turkish İ in a name is told as well", memory.turned("My doctor is İ. Kaya") == "Your doctor is İ. Kaya.")
     check("which one is not clear: the brain asks", r.host.quick("forget about my sister", None) is None)
     s, _ = r.says("Forget what I said about my dog"); check("forgotten, and the voice is told", "Rex" not in str(n.all()) and "Rex" in r.known[-1], (n.all(), r.known))
     r.back(); check("and back again", "My dog is called Rex" in n.all(), n.all())
