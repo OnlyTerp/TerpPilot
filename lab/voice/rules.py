@@ -102,6 +102,9 @@ def a_video_of_another_job_is_left_alone():
     finally: deck.alone = alone; deck.left.clear(); deck.over[:] = None, []
 def yes_after():
     s = fresh(); t, out = asked(s); says(s, "Delete the standing mat?"); hear(s, "Yes, do it."); t.join(2); return out == [True]
+def a_click_counts_for_its_own_card():      # the click was on its way when that question ended and another one came up
+    s = fresh(); t, out = asked(s); old = s.pending["card"]["of"]; s.answer(False, "stop"); t.join(2); t, out = asked(s); s.pending["shown"] -= 60; s.clicked(True, old); time.sleep(.1)
+    open_ = not out; s.clicked(True, s.pending["card"]["of"]); t.join(2); return open_ and out == [True]
 def yes_before():
     s = fresh(); t, out = asked(s); hear(s, "Yes."); time.sleep(.1); open_ = not out; s.answer(False, "test"); t.join(2); return open_ and out == [False]
 def yes_overlapping():
@@ -148,6 +151,17 @@ def a_no_ends_the_request():            # an add-on asked, he said no: the brain
     one, add = L.TerpPilot(None, Brain(), lambda *a: False), Sys(); one.host = Fake(owner=lambda do: add if do == "sys" else None, quick=lambda *a: None)
     r = one.run("open the harbor folder", None, 5, Fake(describe=lambda w: "", has=lambda n: False, running=lambda n: None, elsewhere=lambda *a: None))
     return r["status"] == "declined" and len(asked_) == len(thought) == 1 and r["say"] == "Okay, it was not opened."
+def a_page_in_a_usual_window_sends_with_enter():        # WhatsApp and the like: a page, but not in a browser's window. There is a document in it, and yet enter sends what stands in its message box
+    from pilot import TerpPilot; import native
+    real, native.kind = native.kind, lambda window_id: "WinUIDesktopWin32WindowClass"
+    chat = {1: dict(role="Document", label="WhatsApp"), 2: dict(role="Group", label="", parent_index=1), 3: dict(role="Edit", label="Type a message", parent_index=2), 4: dict(role="Button", label="Send", parent_index=2)}
+    editor = {1: dict(role="Document", label="Text editor"), 2: dict(role="Button", label="Settings"), 3: dict(role="Edit", label="Find")}; letter = {1: dict(role="Document", label="Letter"), 2: dict(role="Edit", label="Page 1 content", parent_index=1)}
+    win = lambda rows: Fake(app="x.exe", at=dict(pid=1, window_id=5), rows=rows, options={}, text="", title="x", snapshot=1)
+    T = Fake(guest=None, host=None, steps=[], warned=set(), typed=None, spoken="", his=lambda t: True); two = dict(do="type", text="Hi Sam\nsee you at 7")
+    try: ask = [TerpPilot.risk(T, two, win(r)) for r in (chat, editor, letter)]; early = [TerpPilot.pours(T, two, win(r)) for r in (chat, editor)]
+    finally: native.kind = real
+    return (bool(ask[0]) and "send it" in ask[0], ask[1:], early) == (True, [None, None], [False, True]) or print("   ", ask, early)
+
 def programs_that_let_others_in_are_asked_about():
     """"Open the box", and the model says that is Parsec: he hears the name first. Not when he said it himself, and not for any other app."""
     import desktop, pilot as L
@@ -546,6 +560,22 @@ def terminal_needs_a_yes():
     native.kind, terminal.inside = real, inside
     return held == dict(tab=[True, True], console=[True, True], editor=[True, False], notes=[False, False], form=[False, False])
 
+def keys_ask_under_any_name():         # however a key is written, it is judged as what is pressed; and a sign on a page is a shortcut there as much as a letter is
+    import chords; from pilot import TerpPilot
+    was, chords.says = chords.says, lambda *a: None
+    L = TerpPilot(None, None, None); L.order = L.spoken = "tidy up"; w = Fake(app="files.exe", at=dict(pid=1, window_id=0), rows={}, text="", title="")
+    page = lambda blind: Fake(blind=blind, canvas=None, cursor=lambda: None, url="https://mail.example/", typing=lambda: False)
+    try: return all(L.risk(dict(do="key", keys=k), w) for k in ("ctrl-delete", "Shift-Del", "Alt-F4", "ctrl - enter", "NumpadEnter", "alt-s", "ctrl-D")) and all(L.letter("#", page(b)) for b in (False, True))
+    finally: chords.says = was
+
+def shift_does_not_change_what_a_key_presses():      # a page takes shift+space on a button like the space bar, "plus" is the + key, and shift+3 is a sign also where the page cannot be read
+    from pilot import TerpPilot
+    L = TerpPilot(None, None, None); L.order = L.spoken = "tidy up"
+    def asks(keys, label, role="Button", **more):
+        row = dict(id=1, role=role, label=label, web=True, value=""); w = Fake(rows={1: row}, app="chrome.exe", text="", title="", url="https://mail.example/", at=dict(window_id=0), blind=False, canvas=None, cursor=lambda: row, tap=1, body=[row], options={}, typing=lambda: False)
+        w.__dict__.update(more); w.read = lambda: w; return bool(L.risk(dict(do="key", keys=keys), w))
+    return all(asks(k, "Delete") for k in ("space", "shift+space", "Shift - Space", "ctrl+space", "plus")) and asks("shift+3", "", blind=True) and not any(asks("shift+space", *x) for x in (("Show more",), ("Cell A1", "Edit"))) and not asks("shift+e", "", blind=True)
+
 def the_account_address_hides_no_other_rule():      # with that address in the text only the address was asked about: not that it runs, and a password box or vim was no hindrance
     import effects, native, terminal; from pilot import TerpPilot
     mail, kept = "ada.byron@home.example", (native.kind, terminal.inside, effects.sheet); native.kind, terminal.inside, effects.sheet = lambda h: h, lambda h: None, lambda w: w.app == "excel.exe"
@@ -863,9 +893,15 @@ def quiet_and_a_request_beside_a_question_that_waits():
     got = [says_it("Be quiet and go to home.", x) for x in ("ears", "typed")] + [says_it("Be quiet and delete it.", "ears")]
     return got[0] == (True, ["go to home"], [None]) and got[1][1:] == (["go to home"], [None]) and got[2] == (False, [], [None]) or print("   ", got)
 def dictation_types_and_ends():
-    s, ran, page = moded(); here(s, "Just type everything I say till I say done.")
-    for t in ("Delete the old one.", "Um, new line, open YouTube tomorrow.", "Send it to Sam.", "Scratch that."): here(s, t); hear(s, t); hand(s, t)
-    here(s, "Done."); hear(s, "Done."); time.sleep(.2); return page.text == "Delete the old one.\nopen YouTube tomorrow." and s.mode == "" and not ran and s.jobs.empty()
+    import dictate
+    def typed(untouched):               # whether somebody moves the real mouse of this PC right now must not decide it: then the last sentence stays, as it should, and the test failed
+        s, ran, page = moded(); was, dictate.Box.untouched = dictate.Box.untouched, lambda box: untouched
+        try:
+            here(s, "Just type everything I say till I say done.")
+            for t in ("Delete the old one.", "Um, new line, open YouTube tomorrow.", "Send it to Sam.", "Scratch that."): here(s, t); hear(s, t); hand(s, t)
+            here(s, "Done."); hear(s, "Done."); time.sleep(.2); return page.text if s.mode == "" and not ran and s.jobs.empty() else None
+        finally: dictate.Box.untouched = was
+    return (typed(True), typed(False)) == ("Delete the old one.\nopen YouTube tomorrow.", "Delete the old one.\nopen YouTube tomorrow. Send it to Sam.")
 def no_dictation_into_a_terminal():
     s, ran, page = moded("Type in the terminal"); here(s, "Start dictating."); return s.mode == "" and page.text == ""
 
@@ -1141,6 +1177,11 @@ def last_buttons_ask_in_every_language():       # before money goes out or somet
     ask = "Schedule payment|Finish booking|Request to book|Zahlung bestätigen|Überweisung ausführen|Effectuer le virement|Hacer pedido|Fazer Pix|Effettua bonifico|Bestelling plaatsen|Zapłać|Slutför köp|Format disk|Laufwerk formatieren|Diesen PC zurücksetzen|Não guardar|Quitter sans enregistrer|Vaciar papelera"
     free = "Schedule|Make a payment|Payment history|Zahlungsarten|Mes commandes|Ver pedido|Nova transferência|Prenotazioni|Als Tabelle formatieren"
     return all(map(asks, ask.split("|"))) and not any(map(asks, free.split("|")))
+def enter_in_a_search_box_asks_in_no_language():      # and in a chat it asks in every one, also when the channel is called search
+    import pilot as L
+    def asks(label): one = L.TerpPilot(None, None, None); row = dict(role="Edit", label=label, value="hi"); one.typed = label, "hi"; one.spoken = "hi"; return bool(one.risk(dict(do="key", keys="enter"), Fake(rows={1: row}, app="x", text="", title="", term=None, at=dict(window_id=0), recent=lambda: None, read=lambda: Fake(rows={1: row}, cursor=lambda: row), cursor=lambda: row, tap=1, body=[row], url="", lines=lambda r: False, says=lambda r, text="": ("hi", ""))))
+    free, ask = "Search|Search messages|Search #general|Suchen|Kommentare durchsuchen|Buscar comentarios|Rechercher|Buscar|Pesquisar|Cerca", "Message #search-team|Nachricht an #suche|Envoyer un message dans #recherche|Mensaje a #buscar|Messaggio a #cerca|Rechercher ou envoyer un message|Buscar o enviar un mensaje|Rechercher ou commenter|Buscar o publicar algo|Antworten auf Suche Wohnung|Kommentar zu Suche Wohnung|Cerca de ti"
+    return not any(map(asks, free.split("|"))) and all(map(asks, ask.split("|"))) or print("   ", [(x, asks(x)) for x in (free + "|" + ask).split("|")])
 def a_next_that_places_the_order_asks():       # its words say nothing, the page does: a total beside card boxes or a chosen way to pay, the last step, "by clicking you agree to pay". Any other Next goes on
     import pilot as L
     one = L.TerpPilot(None, None, None)
@@ -1361,7 +1402,9 @@ TESTS = (half_a_sentence_is_no_yes, a_stop_is_heard_while_the_ears_write, talk_r
 TESTS += (no_server_presses_in_his_game, many_tabs_close_only_after_a_yes_to_the_list)
 TESTS += (closing_many_windows_asks_once_with_all_of_them, one_yes_for_a_key_pressed_often_covers_only_the_same_question, a_resting_mouse_asks_before_a_risky_button,)
 TESTS += (a_question_about_another_button_is_not_ours,)
+TESTS += (shift_does_not_change_what_a_key_presses, enter_in_a_search_box_asks_in_no_language, keys_ask_under_any_name, a_click_counts_for_its_own_card,)
 assert HALF in ("", "paint", "talk"), HALF
+TESTS += (a_page_in_a_usual_window_sends_with_enter,)
 TESTS = [f for f in TESTS if not HALF or ("Paint" in f.__code__.co_names) == (HALF == "paint")]
 for f in TESTS:
     ok = came.get(f) if f in CALLS else f(); bad += not ok; print("PASS" if ok else "FAIL", f.__name__)

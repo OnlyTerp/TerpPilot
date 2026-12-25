@@ -224,6 +224,39 @@ for text, name in {"follow": "Follow", "can you subscribe": "Subscribe", "please
 for text in ("You can look at Chase again", "you should run my morning routine", "maybe remind me", "we can write that down"):
     check("the add-ons get every word: " + text, reflex.plain(text) == " ".join(words.clean(text)), reflex.plain(text))
 
+# ---- a part of it is not the whole, and some of it is not the opposite ----------------------------
+class Shop(Page):
+    url, tabs = "https://shop.example/", [tab(20, "Lamps - Shop", True), tab(22, "Home / X")]
+    body = [row(1, "Edit", "Search"), row(2, "Hyperlink", "New", "https://shop.example/new"), row(3, "Button", "Like"), row(4, "Button", "Save"), row(5, "Hyperlink", "Orders", "https://shop.example/orders")]
+for text in ("Volume up 10.", "turn the volume down 10", "turn volume up ten percent", "volume down 20"): check("ten more is not ten: " + text, len(at_once(text)) == 1 and at_once(text)[0] and at_once(text)[0][1].split()[1:] in (["louder"], ["quieter"]), at_once(text))
+for text, to in {"turn the volume up to 40": 40, "volume down to ten": 10, "volume up max": 100, "volume 25": 25, "turn the volume back to 30": 30}.items(): check("a volume he names: " + text, at_once(text) == [("pc", f"volume {to}")], at_once(text))
+for text in ("Open Discord, open Calculator.", "Can you open Discord, can you open the calculator?", "Click like, click save.", "Search for cats, search for dogs.", "Go to X, go to orders."):
+    check("two things are not only one of them: " + text, not any(at_once(text, Shop)), at_once(text, Shop))
+for text in ("Close Word. Save it first.", "Refresh the page. Copy the text before you do that."): check("what has to be done before is not left for later: " + text, len(reflex.parts(text)) == 1, reflex.parts(text))
+check("and the first one is only the first one", len(reflex.parts("Open Gmail. Open the first.")) == 2, reflex.parts("Open Gmail. Open the first."))
+for text, got in {"Open the, um, open Discord.": ("app", "discord"), "open Disc, open Discord": ("app", "discord"), "Click like, no, click save.": ("click", "Save"), "Can you open, uh, can you open Discord?": ("app", "discord"), "scroll down, scroll down": ("scroll", "down")}.items():
+    check("he only began again: " + text, at_once(text, Shop) == [got], at_once(text, Shop))
+for text in ("open a new tab", "Open new tab.", "go to a new tab"): check("a new tab is not the link called New: " + text, at_once(text, Shop) == [None], at_once(text, Shop))
+check("which is still pressed by its name", at_once("click new", Shop) == [("click", "New")] == at_once("go to new", Shop), at_once("go to new", Shop))
+for text in ("search my emails for the invoice", "search this document for total", "search Spotify for drake", "search for drake on Spotify", "search Google Drive for the report", "search for a job on LinkedIn", "search for Anna in my contacts",
+             "search downloads for the pdf", "search for cats on Google and YouTube", "search for shoes on Amazon under fifty dollars", "search for cats but not on YouTube", "search for headphones and buy the cheapest one", "search for spam and delete it", "search for cats in a new tab",
+             "Search for cats. Never mind.", "Search for cats. Actually, dogs.", "search for cats never mind", "Search for cats, no wait.", "Search for shoes. Copy the link first.", "Google cats. Close this tab first.", "Search for cats. Not yet.", "search again", "search for the same thing on YouTube", "Google Meet", "search for Anna in Discord", "search for cats in the other window", "search this site for lamps"):
+    check("not only the words for the box in front: " + text, not any(at_once(text, Shop)), at_once(text, Shop))
+for text, what in {"search for search engines": "search engines", "search for iced tea and lemonade": "iced tea and lemonade", "search for hotels in paris for two people": "hotels in paris for two people", "search YouTube for the best apps on my phone": "the best apps on my phone", "google pizza": "pizza", "search the web for cats": "cats", "search the web for news": "news", "search Google for photos from the moon": "photos from the moon",
+                   "search for lo-fi on YouTube": "lo fi", "search for the man in the window": "the man in the window", "search for food on the table": "food on the table", "search for songs in my head": "songs in my head", "search for to be or not": "to be or not", "search for tribes in Amazon rainforest": "tribes in amazon rainforest",
+                   "search for YouTube for kids": "youtube for kids", "look for Discord for Mac": "discord for mac", "search for everything but the girl": "everything but the girl", "search for Adam and the Ants": "adam and the ants", "search for job search sites": "job search sites", "Could you please search for word search puzzles": "word search puzzles", "search for the one who came first": "the one who came first"}.items():
+    got = at_once(text, Shop); check("and these are words to search for: " + text, got[0] and got[0][1].endswith("results for " + what), got)
+check("five minutes in is a place in the video, and not five minutes further", at_once("skip five minutes in") == [None] and at_once("skip five minutes") == [("pc", "ahead 300 seconds")], at_once("skip five minutes in"))
+
+class Tabs(Shop): tabs = [tab(20, "Lamps - Shop", True), tab(21, "A song - YouTube"), tab(22, "Pull requests - GitHub")]
+for text in ("Click like in the YouTube tab.", "go back in the GitHub tab", "refresh it in the other tab", "scroll down in the first tab", "search for cats in the YouTube tab"): check("nothing is done in the tab in front when he names another: " + text, at_once(text, Tabs) == [None], at_once(text, Tabs))
+for text, got in {"go back in the YouTube tab": ("page", "back"), "scroll down in that tab": ("scroll", "down"), "refresh the current tab": None}.items(): check("the one in front is this one: " + text, at_once(text) == [got], at_once(text))
+for text, got in {"Open Discord in my browser.": ("go", reflex.HOMES["discord"]), "open the Discord website": ("go", reflex.HOMES["discord"]), "open Calculator in Chrome": None, "open Discord": ("app", "discord"), "open Discord for me please": ("app", "discord")}.items(): check("in the browser is not the app: " + text, at_once(text) == [got], at_once(text))
+for text in ("turn it up at five", "turn the volume down at ten"): check("that can be a time: " + text, at_once(text) == [None], at_once(text))
+for text in ("keep scrolling in five minutes", "start scrolling at five", "keep scrolling when I say so", "start scrolling after this", "keep scrolling, never mind", "keep scrolling didn't work", "keep scrolling unless it's an ad", "start scrolling? No.", "keep scrolling until the comments"):
+    check("no page starts to move for this: " + text, not any(at_once(text)), at_once(text))
+for text in ("keep scrolling", "Can you continue scrolling, like continuously, until I say stop?", "keep scrolling until I say it's enough", "start scrolling slowly", "scroll slowly by itself", "keep scrolling to the bottom", "keep scrolling until you reach the end", "scroll slowly at a nice pace"):
+    check("and for this it does: " + text, at_once(text) == [("roll", "until you say stop")], at_once(text))
 # ---- stutters_and_restarts: "o-o-open the, uh, the YouTube tab" ----------------------------------------------------
 class Shelf(Page): body = [row(1, "Edit", "Search"), row(2, "Button", "Settings"), row(3, "Button", "Go"), row(4, "Button", "Like")]
 for text, same in {"o-o-open YouTube": "open YouTube", "Sc- scroll down": "scroll down", "p, p, pause it": "pause it", "R... r... refresh the page": "refresh the page", "scroll, uh, down a, um, bit": "scroll down a bit", "go to the, uh, the YouTube tab": "go to the YouTube tab",

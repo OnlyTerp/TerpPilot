@@ -73,6 +73,8 @@ def barred(e, path):
     return f"Windows' Controlled folder access keeps me from writing in {path.parent.name or path.parent}. Its list of folders is in Windows Security, Ransomware protection" if odd and path.parent.is_dir() and guarding() else ""
 
 
+class Sent(Trouble):
+    """The order reached the player, and nobody saw it work. So it is not given a second time, there or anywhere else: that might skip two."""
 class Busy(Trouble):
     """A small file could not be read or written just now, because another program holds it or the disk is full. A moment later it may work."""
 
@@ -221,17 +223,24 @@ class Player:
                 self.p.stdin.flush()
                 r = json.loads(self.lines.get(timeout=wait))
             except (OSError, ValueError, TypeError, queue.Empty):
-                self.p.kill()
+                p, self.p = self.p, None
+                p.kill()                        # it can take a moment to be gone, and must not get the next order
                 self.silent = time.monotonic()
-                raise Trouble(self.RULE if REFUSED.search(b"".join(self.p.stderr.read().split())) else "Windows' media controls did not answer")
-            self.silent = time.monotonic() if r.get("why") == "no answer" else None
+                raise Trouble(self.RULE if REFUSED.search(b"".join(p.stderr.read().split())) else "Windows' media controls did not answer")
+            if what != "forget":                # that one never gets as far as Windows
+                self.silent = time.monotonic() if r.get("why") == "no answer" else None
         if not r.pop("ok"):
-            raise Trouble(r.get("why") or "that did not work")
+            raise (Sent if r.get("sent") else Trouble)(r.get("why") or "that did not work")
         return r
 
+    def forget(self):
+        """Something new plays: "play" is no longer for what "pause" stopped before that."""
+        if self.p is not None and self.p.poll() is None:        # else there is nothing it remembers
+            self.ask("forget")
+
     def close(self):
-        if self.p:
-            self.p.kill()
+        if p := self.p:
+            p.kill()
 
 
 player = Player()
@@ -246,7 +255,8 @@ def playing():
 
 
 def media(act):
-    player.ask(act)
+    """Gives what came of it. idle: it was so already, nothing was done."""
+    return player.ask(act, 12)                  # the next song may have to load
 
 
 def speaker():
@@ -303,6 +313,8 @@ def frame(act, window_id):
         raise Trouble("the window is still open; it may be asking something first")
     h = w.HWND(window_id)
     there = lambda: bool(u.IsIconic(h)) if act == "minimize" else bool(u.IsZoomed(h)) and not u.IsIconic(h) if act == "maximize" else not u.IsIconic(h) and not u.IsZoomed(h)
+    if not u.IsWindow(h):                       # closed since he asked: that has no size, so it is not "already" anything
+        raise Trouble("that window is closed")
     if there():
         return STILL
     u.ShowWindowAsync(h, FRAME[act])
@@ -528,11 +540,14 @@ class Timers:
         self.path, self.ring, self.bell, self.lock, self.up = Path(path), ring, bell, threading.RLock(), time.time()
         self.list, self.closed, self.changed, self.trouble = [], False, lambda: None, None          # trouble: what he should know about the last change
         self.paused = []                        # these stand still, each with the seconds it has left. Not in the list, so nothing here and nothing at Windows rings for them
+        self.listed = {}                        # by the name of a line: under which moments Windows has it, each with its day, see when.days_of
         self.waits, self.ringing = waits, []        # waits: what has rung stays in ringing, and in the file, until he answers it
         self.unread = False                     # another program held the file at the start: nothing goes over it then, and Windows rings for what is in it
         try:
-            rows = [when.sound(t) for t in json.loads((bytes_of(self.path, 30) or b"[]").decode("utf-8"))]
-            self.list, self.ringing = [t for t in rows if "rang" not in t and "left" not in t], [t for t in rows if "rang" in t] if waits else []
+            saved = json.loads((bytes_of(self.path, 30) or b"[]").decode("utf-8"))
+            rows = [when.sound(t) for t in saved]
+            self.listed = {self.name(t): [[float(x), str(day)] for x, day in raw["listed"]] for t, raw in zip(rows, saved) if raw.get("listed")}
+            self.list, self.ringing = self.at_home([t for t in rows if "rang" not in t and "left" not in t]), [t for t in rows if "rang" in t] if waits else []         # he can have travelled while this program was closed: that is known before anything rings
             self.paused = [t for t in rows if "left" in t]
         except Trouble:
             self.unread = True
@@ -548,7 +563,7 @@ class Timers:
     def write(self):
         if self.unread:
             raise Trouble(f"{self.path.name} could not be read when I started")
-        keep(self.path, json.dumps(self.list + self.paused + self.ringing, ensure_ascii=False))
+        keep(self.path, json.dumps([dict(t, listed=self.listed[n]) if (n := self.name(t)) in self.listed else t for t in self.list] + self.paused + self.ringing, ensure_ascii=False))
 
     def save(self):
         """Gives what he should know, if anything: a timer runs and rings whether or not it can be written down."""
@@ -621,7 +636,7 @@ class Timers:
         seconds = float(seconds)
         if not 1 <= seconds <= 30 * 86400:
             raise Trouble("that is not a time I can set")
-        return self.again(dict(at=time.time() + seconds, what=self.bare(what or kind or "Timer")[:120].encode("utf-8", "ignore").decode(), **({"kind": kind} if kind else {})))
+        return self.again(dict(at=time.time() + seconds, long=round(seconds), what=self.bare(what or kind or "Timer")[:120].encode("utf-8", "ignore").decode(), **({"kind": kind} if kind else {})))
 
     def set(self, step):
         """At a time on the clock, once or again and again, see when.py. The same one twice is still one."""
@@ -633,12 +648,18 @@ class Timers:
             return next((t for t in self.list if dict(t, at=int(t["at"])) == dict(new, at=int(new["at"]))), None) or self.again(new)
 
     def moved(self):
-        """The PC is in another time zone: an alarm for seven every day rings at seven there."""
+        """The PC is in another time zone: an alarm for seven rings at seven there, every day or once. "In an hour" stays in an hour."""
         with self.lock:
-            off = [t for t in self.list if t.get("days") and t["at"] > time.time() and time.strftime("%H:%M", time.localtime(t["at"])) != t["clock"]]
-            new = [dict(t, at=when.following(t, time.time())) if t in off else t for t in self.list]
+            new = self.at_home(self.list)
             if [t["at"] for t in new] != [t["at"] for t in self.list]:
                 self.put(new)
+
+    def at_home(self, rows):
+        """These lines by the clock of the time zone the PC is in now. What Windows has them under stays known until watch has asked it what it rang for."""
+        now, was = time.time(), [self.listed.get(self.name(t), []) for t in rows]
+        out = self.apart([dict(t, at=when.here(t, now, old)) for t, old in zip(rows, was)])
+        self.listed = {self.name(new): old or [[t["at"], t["on"]]] for t, new, old in zip(rows, out, was) if old or t.get("on") and new["at"] != t["at"]}     # a new one: one line can have moved to where another was
+        return out
 
     def answer(self, snooze=0):
         """He has heard it: what rang. snooze: in so many seconds it rings once more."""
@@ -660,20 +681,28 @@ class Timers:
 
     def drop(self, t):
         """This very one, whatever it is called. False if it has rung already."""
-        same = lambda x: x == t or when.often(t) and dict(x, at=0) == dict(t, at=0)         # one that comes back has another moment by now
+        same = lambda x: x == t or (when.often(t) or t.get("on")) and dict(x, at=0) == dict(t, at=0)         # one that comes back has another moment by now, and so has one that moved to another time zone
         with self.lock:
             had = any(same(x) for x in self.list)
             if had:
                 self.put([x for x in self.list if not same(x)])
         return had or t in self.paused and bool(self.swap(t, None))
 
+    def set_for(self, name):
+        """Those that were set for so long: "the 10 minute timer", "the 10 minute pasta timer"."""
+        seconds, more = when.length(name) or (None, ())
+        return [t for t in self.all if seconds and t.get("long") == seconds and set(more) - ANY_TIMER <= set(words.clean(t["what"]))]
+
     def cancel(self, what, sure=lambda t: True):
         """sure: asks him first, for one that comes back, and for the only one left when he named another."""
         with self.lock:
             rows = self.all
-            hit = [t for t in rows if str(what).casefold() in t["what"].casefold()] or [t for t in rows if when.called(t, " ".join(words.clean(str(what))))]
-            named = set() if hit else set(words.clean(str(what))) - ANY_TIMER
-            hit = hit or (rows if len(rows) == 1 and ("alarm" not in str(what).casefold() or rows[0].get("kind") == "alarm") else [])
+            text = str(what).casefold().strip()
+            hit = [t for t in rows if text == t["what"].casefold() and text not in ANY_TIMER] or [t for t in rows if re.search(rf"(?<!\w){re.escape(text)}", t["what"].casefold())] or [t for t in rows if when.called(t, " ".join(words.clean(text)))]
+            named = set() if hit else set(words.clean(text)) - ANY_TIMER
+            hit = hit or [t for t in rows if text in t["what"].casefold()] or (rows if len(rows) == 1 and ("alarm" not in str(what).casefold() or rows[0].get("kind") == "alarm") else [])
+            if len(hit) != 1 and len(long := [t for t in self.set_for(text) if t.get("kind") != "alarm" or "timer" not in text]) == 1:
+                hit, named = long, set()
             if len(hit) != 1:
                 raise Trouble("I could not tell which timer you mean" if rows else "no timer is running")
         other = named and not named & set(words.clean(hit[0]["what"])) and not (hit[0]["what"] in ("Timer", "Reminder") and A_LENGTH.search(str(what)))
@@ -701,6 +730,11 @@ class Timers:
         """What it is called on Windows' list. 16 letters is the most an older Windows takes."""
         return f"{round(1000 * t['at'])}"[-16:]
 
+    def names(self, t, last):
+        """What it is called there for the time it was due last, by the clock he had when Windows got it. Under the present moment Windows can have had another line."""
+        day, had = t.get("on") or time.strftime("%Y-%m-%d", time.localtime(last)), self.listed.get(self.name(t), [])
+        return {self.name(dict(at=x)) for x in [x for x, _ in had if abs(x - last) < .0005] or [x for x, d in had if d == day] or [last]}
+
     def watch(self):
         due, tries = list(self.ringing), 0      # these rang, and nobody answered before this program was closed. tries: how often Windows did not take the list
         left, ahead = list(self.list), lambda rows: {self.name(dict(at=at)): (at + self.AFTER, "Time " + t["what"] if t["what"].startswith("to ") else t["what"][:1].upper() + t["what"][1:],
@@ -711,12 +745,15 @@ class Timers:
                 new = [(t, *when.catch_up(t, now)) for t in self.list if t["at"] <= now]
                 if new:
                     shown = self.bell.shown() if self.bell and any(now - last > self.AFTER for _, last, _ in new) else ()
-                    rung = [dict(t, at=last, rang=now) for t, last, _ in new if self.name(dict(at=last)) not in shown]        # otherwise Windows rang, while this program was closed or the PC asleep
+                    rung = [dict(t, at=last, rang=now) for t, last, _ in new if not self.names(t, last) & set(shown)]        # otherwise Windows rang, while this program was closed or the PC asleep
                     self.list = self.apart([t for t in self.list if t["at"] > now] + [dict(t, at=next_) for t, _, next_ in new if next_])
                     if self.waits:
                         same = lambda t: (t["what"], t.get("days"), t.get("every"), t.get("clock"))
                         self.ringing = [t for t in self.ringing if not when.often(t) or same(t) not in map(same, rung)] + rung
                     due += rung
+                listed = {self.name(t): when.days_of(t) if when.settled(t) else self.listed.get(self.name(t), []) for t in self.list if t.get("days")}
+                if new or listed != self.listed:
+                    self.listed = listed
                     self.save()                 # first, so that a crash can never make it ring twice
                 left, loud = list(self.list), [t["rang"] + self.LONG for t in self.ringing if t.get("kind") == "alarm" and now - t["rang"] < self.LONG]
             for t in due:

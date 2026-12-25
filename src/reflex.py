@@ -61,8 +61,8 @@ FIXED = [(re.compile(p), kind, value) for p, kind, value in (
     (r"(?:go to (?:the )?|switch to (?:the )?|the )?next tab", "next tab", 1), (r"(?:go to (?:the )?|switch to (?:the )?|the )?(?:previous|last) tab", "next tab", -1))]
 WHOSE = r"(?:(?:whole |entire )?(?:pc|computer|system|windows|laptop|master)(?:'s|s)? )"
 ABOUT = r"(?:(?:like|about|around) )?"
-LEVEL = re.compile(rf"(?:(?:set|turn|put|change) )?(?:the |my )?{WHOSE}?(?:(?:volume|sound) (?:(?:up |down |back (?:up |down )?)?(?:to |at |but |too )|on )?|(?:audio|speakers?) (?:to |at |on )){ABOUT}([a-z0-9 ]+?)(?: percent)?|"
-                   rf"(?:turn|bring) (?:it|that|this|the (?:volume|sound|music|video|song|stream)) (?:up |down |back (?:up |down )?)?(?:to |at ){ABOUT}([a-z0-9 ]+?)(?: percent)?|"
+LEVEL = re.compile(rf"(?:(?:set|turn|put|change) )?(?:the |my )?{WHOSE}?(?:(?:volume|sound) (?:(?:up |down |back (?:up |down )?)?(?:to |but |too )|at |on )?|(?:audio|speakers?) (?:to |at |on )){ABOUT}([a-z0-9 ]+?)(?: percent)?|"
+                   rf"(?:turn|bring) (?:it|that|this|the (?:volume|sound|music|video|song|stream)) (?:(?:up |down |back (?:up |down )?)?to |at ){ABOUT}([a-z0-9 ]+?)(?: percent)?|"
                    rf"(?:raise|increase|lower|reduce|decrease|(?:turn|bring) (?:up|down)) (?:the |my )?{WHOSE}?(?:volume|sound|music) (?:to |at ){ABOUT}([a-z0-9 ]+?)(?: percent)?")
 # "Volume up ten" is ten more than now, and "volume up to ten" is ten. Without a word in between, the first is meant: at sixty, ten would be nearly silent.
 BY = re.compile(rf"(?:(?:set|turn|put|bring) )?(?:the |my )?{WHOSE}?(?:volume|sound) (up|down) (?:by )?{ABOUT}([a-z0-9 ]+?)(?: percent| points?)?|"
@@ -94,7 +94,7 @@ HERE = {"feed", "page", "timeline", "home feed", "homepage", "home page", "here"
 ROLL_WORDS = set("in window while scroll scrolling autoscroll auto up down upward upwards downward downwards on the this that page screen website site feed timeline list comments posts tweets results article thing it me to go going keep continue resume carry start begin automatically continuous continuously constantly "
                  "slow slowly slower fast faster quickly smoothly gently nicely nice really very super nonstop forever by itself its your own please just like a an at bit little more again my for of all whole through kinda kind sort steady pace speed terp okay".split())
 ROLL_THROUGH = re.compile(r"(\bscroll(?:ing)?(?: (?:up|down|slowly|automatically|continuously|on))*) through(?: (?!without\b|until\b|till\b)[\w']+){1,4}")
-ROLL_TAIL = re.compile(r" (?:(?:until|till) (?:the|this|that|my) (?:video|song|movie|film|clip|episode|music) (?:is over|is done|ends|stops)$|(?:until|till|while|because|cause|so|so that) (?:i|i'm|i've|we|you hear)|i|i'm|i'll|i've|it's|we're|there's)\b.*$")
+ROLL_TAIL = re.compile(r" (?:(?:all the way )?to the (?:end|bottom)$|(?:until|till) (?:you (?:reach|get to|hit|are at)|you're at) the (?:end|bottom)$|(?:until|till) (?:the|this|that|my) (?:video|song|movie|film|clip|episode|music) (?:is over|is done|ends|stops)$|(?:until|till|while|because|cause|so|so that) (?:i|i'm|i've|we|you hear)|i|i'm|i'll|i've|it's|we're|there's)\b.*$")
 PACE = re.compile(r"(?:(?:go|scroll|make it(?: go)?|keep going) )?(?:a (?:little|bit|little bit) |much |way |even )?(faster|slower|quicker)(?: (?:a (?:little|bit)|a little bit))?|(speed|slow)(?: (?:it|this|that))? (?:up|down)(?: (?:a (?:little|bit)|a little bit))?|slow it down")
 AIM = re.compile(r"(?:(click|press|tap|hit|push)(?: on)?|(?:go|take me|bring me|get me|get)(?: back)?(?: over)? (?:to|on)|(?:go)|open(?: up)?|launch|show(?: me)?|switch(?: back| over)? to|check|pull up|bring up|select) "
                  r"(?:(?:the|my|that|this|a) )?(.+)")
@@ -132,7 +132,7 @@ JOINED = re.compile(r"\b(?:and|then|but)\b")
 LISTED = re.compile(r"(?:(?:chat|dms?|conversation|messages) with )(.+)|(?!(?:new|group|voice|video|live|private|direct|next|last|first|other|same|this|that) \w+$)(.+) (?:channel|chat|dms?|conversation|playlist)")
 THINGS = {"file", "folder", "document", "picture", "photo", "image", "video", "screenshot", "recording", "pdf"}      # "open that file" means one of his, not the File menu; "click file" does mean the menu
 NAMED = {"me"}              # words of the names here, see half()
-NO_SEARCH = re.compile(r"(?:(?:on|in|up|the|for) )*(?:it|this|that|these|those|him|her|them|one|something|anything|stuff|things?|up|on|here|bar|box|field|web|internet|(?:this|that|these|those) \w+)?(?: (?:up|on|here|else))*")
+NO_SEARCH = re.compile(r"(?:(?:on|in|up|the|for) )*(?:it|this|that|these|those|him|her|them|one|again|the same(?: (?:thing|one))?|something|anything|stuff|things?|up|on|here|bar|box|field|web|internet|(?:this|that|these|those) \w+)?(?: (?:up|on|here|else|again))*")
 MEANT = re.compile(r"(?i)[,.!?]\s*(?:okay|ok|yeah|yes|that's (?:it|all)|thats (?:it|all))[\s.!?]*$|^\W*(?:\w+\W+){0,4}?(?:search|look) (?:bing|duckduckgo|yahoo|safari|firefox) for\b")          # "for cats, okay", "search Bing for ...": not all of it is what is looked for
 # "Google the error on my screen": what those words are has to be read first
 POINTED = re.compile(r"(?:(?:for|up) )?(?:the|this|that|these|those|my|whatever|what) (?:.*\b(?:(?:on|in|from) (?:my|the|this) (?:screen|clipboard)|(?:i(?:'ve)?|i am|i'm) (?:just )?(?:got|get|getting|see|seeing|copied|selected|highlighted|marked))|(?:\w+ )?(?:error|warning)(?: (?:message|code|text|here))?|clipboard|(?:selected|highlighted|marked|copied) \w+|same (?:thing|one)|.*\b(?:of|on|in) (?:this|that) (?:page|video|tab|window|site|article)|.*\bplaying(?: (?:now|right now))?)")
@@ -430,9 +430,11 @@ FALSE_ENDS = (UNFINISHED - {"this", "that", "new"} | DANGLING - {"i", "you", "we
 OTHERWISE = {"not", "don't", "dont", "never", "before", "after", "when", "while", "or", "if", "instead", "until", "till", "unless", "without", "except", "because"}
 
 
-def began(first, again):
+def began(first, again, verb=""):
     """Did he break off and begin anew? "Go to the, um, go to YouTube" and "open Disc, open Discord" yes. "Open Word, open Excel" is two things, and "close Notepad, don't close the calculator" is the opposite of the second."""
     a, b = [w for w in first.split() if w not in ("uh", "um", "uhm", "er")], again.strip()
+    if verb == "click" and a[-1:] == ["like"] or verb == "search" and a == ["for"] and b.split()[:1] and b.split()[0] not in {"for", "on", "up", "in", *ENGINES}:
+        return False                            # "click like, click save" and "search for search engines"
     return not a or a == ["hear", "me"] or not set(a) & OTHERWISE and (first.split()[-1] in FALSE_ENDS or b.startswith(" ".join(a)))
 
 
@@ -443,7 +445,7 @@ def anew(said):
             break
         said = said[m.end():]
     said = START.sub("", said + " ").strip()
-    while (m := AGAIN.match(said)) and began(m[0][len(m[1]):].strip(), said[m.end() + len(m[1]):]):
+    while (m := AGAIN.match(said)) and began(m[0][len(m[1]):].strip(), said[m.end() + len(m[1]):], m[1]):
         said = said[m.end():]
     return said
 
@@ -656,13 +658,18 @@ def sentences(text):
     return [p for p in out + [text[at:]] if words.clean(p)]
 
 
+FIRST = re.compile(r"(?i)(?<!\bthe )\b(?:first|beforehand|before (?:that|you do(?: (?:it|that|this))?))\W*$")          # "Close Word. Save it first.": what comes second has to be done before
+
+
 def parts(text):
     """"Open Hacker News and tell me the top story" is two requests, "search for salt and pepper" is one."""
     if WHOLE.match(text):
         return [text]
     said = sentences(text)
-    if len(said) > 1 and all(words.has_order(p) or shaped(p) or ALSO_ASKS.match(plain(p)) for p in said) and not any(CORRECTS.match(" ".join(words.clean(p))) for p in said[1:]):
+    if len(said) > 1 and all(words.has_order(p) or shaped(p) or ALSO_ASKS.match(plain(p)) for p in said) and not any(FIRST.search(p) for p in said[1:]) and not any(CORRECTS.match(" ".join(words.clean(p))) for p in said[1:]):
         return [p for s in said for p in parts(s)]          # "Open Discord. Click general." is two as well
+    if len(said) > 1 and any(FIRST.search(p) for p in said[1:]):
+        return [text]
     out, at, pos, hunting, whole = [], 0, 0, bool(HUNT.match(plain(text))), [m.span() for rule in (LITERAL, TITLES, PAIR) for m in rule.finditer(text)]
     while m := (AFTER_HUNT if hunting else THEN).search(text, pos):
         pos = m.end()
@@ -987,9 +994,13 @@ def nth(n, rows, url):
     return list(found.values())[n] if n < len(found) else None
 
 
+FINDS = re.compile(r"(?i)\bsearch\b|\b(?:suchen?|suchfeld|suchbegriff\w*|buscar|b[u\u00fa]squeda|busca|pesquisar?|procurar|recherche[rz]?|chercher|cerca(?! de\b)|ricerca)\b")         # as sites write it in the languages of languages.toml
+WRITES = re.compile(r"(?i)\b(?:nachricht|kommentar|antwort\w*|mensaje|comentario|mensagem|coment\u00e1rio|commentaire|r\u00e9pon\w+|messaggio|commento)\b")           # "Nachricht an #suche" is a chat
+
+
 def box_of(rows):
     """The page's one search box, if it has exactly one."""
-    hits = [r for r in rows if r["role"] in ("Edit", "ComboBox") and r.get("web", True) and r.get("enabled") is not False and re.search(r"\bsearch\b", f"{r['label']} {r.get('hint') or ''}", re.I) and not effects.TALKS.search(re.split(r"(?i)\bsearch\b", r["label"] or "")[0])]       # "Message #search-team" is none
+    hits = [r for r in rows if r["role"] in ("Edit", "ComboBox") and r.get("web", True) and r.get("enabled") is not False and FINDS.search(f"{r['label']} {r.get('hint') or ''}") and not effects.TALKS.search(front := FINDS.split(r["label"] or "")[0]) and not WRITES.search(front) and not effects.sends(r["label"] or "")]       # "Message #search-team" is none, nor "Search or send a message": enter is pressed there without asking
     return hits[0] if len(hits) == 1 else None
 
 
@@ -1069,7 +1080,7 @@ def moves(said):
         return dict(by=(-1 if "back" in (m[1], m[6]) else 1) * n * (60 if (m[3] or m[5]).startswith("m") else 1))
     if m := SEEK.fullmatch(said):
         way, n = m[2] or m[5] or "", much(m[3])
-        if n is None or m[1] in ("go", "move", "jump", "seek") and way in ("", "in"):
+        if n is None or way == "in" or m[1] in ("go", "move", "jump", "seek") and not way:
             return None
         back = way.startswith("back") or m[1] == "rewind"
         return dict(by=(-1 if back else 1) * n * (60 if m[4].startswith("m") else 1))
@@ -1153,11 +1164,33 @@ COMMENTS = re.compile(r"(?:(?:scroll|go)(?: (?:all the way|right|on))?(?: down)?
 SECTION = re.compile(r"\s*(?:[\d.,][\d.,\s]*[kmb]?\s*)?comments(?:\s*[\d.,]+[kmb]?|\s+are turned off.*)?\s*", re.I)      # how that part of the page is headed. A video called "Reading your comments" is not it
 
 
+# The words after "and" are an order about what is found: "and add them to cart", "and buy the cheapest one"
+THEREUPON = re.compile(r".+ (?:and|then) (?:(?:then|also|just|please) )*(?:add|buy|order|book|send|save|download|copy|paste|delete|remove|share|write|put|show|check|compare|sort|filter|message|text|call|email|reply|follow|like|close|start|go|find) "
+                       r"(?:it|them|that|this|those|these|one|the|a|an|me|him|her|to|by|all)\b.*")
+GOOGLES = set("meet chat play home chrome classroom cloud ads analytics earth news lens voice one pay wallet search scholar forms sites store tasks contacts account books finance flights images".split())          # "Google Meet" is a place, and no search for "meet"
+
+
+# "Cats on Google and YouTube", "shoes on Amazon under fifty dollars". "Tribes in Amazon rainforest" names no site
+ON_A_SITE = re.compile(rf"(?:online|everywhere) for .+|.+ on (?:{WHERE})(?: .+)?|.+ in (?:{WHERE})")
+
+
+def placed(what, said, site, desktop):
+    """Is more in it than what to search for: a place that is not known here, or something to do with what is found? In the search box of the page in front those words would find nothing."""
+    if THEREUPON.fullmatch(what) or re.search(r"\b(?:in (?:a|another) (?:new |private |incognito )?(?:tab|window)|but(?: not)?)$|.\b(?:never ?mind|no wait|wait no|no don't|actually no(?:t)?|not yet|just kidding|forget (?:it|that))$|\bwithout (?:opening|leaving|closing)\b", what):
+        return True
+    if site:
+        return said.startswith("google ") and (what in GOOGLES or any(name.startswith("google ") and f"google {what}".startswith(name + " ") for name in HOMES))
+    m, known = re.fullmatch(r".+ (?:on|in) ([\w ]+?)", what), lambda name: name in HOMES or name == "wikipedia" or name.startswith("google ") and name[7:] in GOOGLES or bool(desktop and desktop.has(name))
+    return bool(ON_A_SITE.fullmatch(what) or m and known(m[1]) or " for " in what and not re.match(r"(?:search|look) for ", said) and known(what.partition(" for ")[0]))       # "search Spotify for drake", and not "search for Spotify for kids"
+
+
 _MINE = r"(?:my|our|the|this|that|these|those|his|her|their|your)"
 _KEPT = (r"(?:files?|folders?|documents?|docs?|pdfs?|spreadsheets?|sheets?|downloads|desktop|computer|pc|laptop|(?:hard |usb |external )?(?:drives?|disks?)|e ?mails?|mails?|inbox|messages?|texts|dms?|chats?|conversations?|"
          r"notes?|photos?|pictures?|screenshots?|recordings?|calendar|contacts|history|bookmarks|tabs?|code|repo|repository|project|page|clipboard)")
-# What is his, or here on this PC. In the search box of the site he happens to be on, his words would only be shown to strangers
-PRIVATE = re.compile(rf"(?:(?:all|through|in|inside|on|of) )*(?:{_MINE} (?:\w+ )?{_KEPT}|files|documents|downloads|messages|e ?mails?|mails?) for .+|.+ (?:in|on|inside|from|under) (?:(?:all|of) )*(?:{_MINE} (?:\w+ )?{_KEPT}|documents|downloads)|"
+# More places to look in, but "the man in the window" and "food on the table" are none
+_SPOT = rf"(?:(?!the (?:windows?|table|net)\b){_MINE} (?:\w+ )?(?:{_KEPT}|web|internet|net|site|website|phone|channel|server|notepad|windows?|app|list|table|settings))"
+# What is his, or here on this PC, and any other place that is not the box in front. In the search box of the site he happens to be on, his words would only be shown to strangers
+PRIVATE = re.compile(rf"(?:(?:all|through|across|in|inside|on|of) )*(?:{_SPOT}|files|documents|downloads|messages|e ?mails?|mails?) for .+|.+ (?:in|on|inside|from|under|through|across) (?:(?:all|of) )*(?:{_SPOT}|documents|downloads)|"
                      rf"(?:(?:an?|any|some|all|{_MINE}) )*(?:files?|folders?|documents?|e ?mails?|mails?|messages?) (?:called|named|from|to|i|we|that|with)\b.*|(?:my|our) (?:\w+ )?{_KEPT}\b.*|"
                      r"my (?:own|name|address|favou?rite|last|latest|old|new|first|next|current|city|town|street|school|company)\b.*")
 
@@ -1200,15 +1233,19 @@ def hunt(text, page, look, tabs, recent, desktop):
         if not tabs or look() is None or not wiki():
             return None                             # it is not in front, and it is none of the sites that are known here
         what = named[1] or named[2]
+    if placed(what, said, site, desktop) or (more := AGAIN.match(said)) and more[0] != "search for " and re.search(r"(?i)\bsearch\b.*\w(?:\W*[,;.!?]\s*search| search (?:for|up|on))\b", text):
+        return None                                 # "search for cats, search for dogs" is two, "search for job search sites" is one
+    if any(words.is_stop(p) or FIRST.search(p) or CORRECTS.match(" ".join(words.clean(p))) for p in re.split(r"(?<=[.!?\u2026])\s+", text.strip())[1:]):
+        return None                                 # "Search for cats. Never mind.", "... Actually, dogs." and "... Copy the link first."
     if exact and HELD in what:
         what = what.replace(HELD, exact)
     elif re.fullmatch(r"(?:(?:the|this|that) )?search (?:bar|box|field)", what) or words.QUESTION.match(what) or len(what.split()) > 12 or NO_SEARCH.fullmatch(what) or words.trails(what) or words.trails(text):
         return None                                 # he wants an answer, not a page of results
     if not site and tongue.code != "en" and (web := re.fullmatch(r"(?:en|por|em|na|no|sur|dans|su|in) (?:la |le |l'|el )?(?:internet|web|red|rede|rete) (.+)", what)):
         site, what = "google", web[1]               # "busca en internet un fontanero"
-    if not site and (PRIVATE.fullmatch(what) or tongue.code != "en" and THEIRS.search(what) or said.startswith("look for my ") or (at := re.match(r"(\w+(?: \w+)?) for \w", what)) and desktop is not None and desktop.has(at[1])):
+    if not site and (PRIVATE.fullmatch(what) or tongue.code != "en" and THEIRS.search(what) or said.startswith("look for my ")):
         return None                                 # that is for who can look there: "search my files for the lease", "search Discord for the address"
-    if not exact and (not site and ELSE_SITE.fullmatch(what) or (not site or m[8]) and ADDRESSED.search(text)):
+    if not exact and (not site and ELSE_SITE.fullmatch(what) and not re.match(rf"(?:search|look) for (?:{NAMES}) for ", said) or (not site or m[8]) and ADDRESSED.search(text)):
         return None
     address = ENGINES[site] + quote_plus(what) if site else None
     tab = tab_for(site, tabs, recent) if site and site in SITES else None
@@ -1224,6 +1261,7 @@ def hunt(text, page, look, tabs, recent, desktop):
     return Reflex("search", (box, what, address), f"results for {what}") if box or address else None
 
 
+IN_TAB = re.compile(r"\b(?:in|on) (?:the|my|that) (?!(?:current|same|active|open|browser|chrome)\b)(\w+) tab\b")         # plain() leaves that out
 ONLINE = re.compile(r"\b(?:in|on|from|using|with) (?:google |the |my )?(?:chrome|browser)\b|\bit's a (?:web ?)?site\b|(?<!\bon )\bthe (?:web ?)?site$")      # "open Spotify in the browser" is not the app
 
 
@@ -1235,7 +1273,10 @@ def find(text, page, look=None, desktop=None):
         return None
     said = plain(text)
     look, tabs, web = look or (lambda: getattr(page, "body", [])), getattr(page, "tabs", ()), hasattr(page, "tap")
-    recent = getattr(desktop, "seen", {})
+    recent, raw = getattr(desktop, "seen", {}), " ".join(words.clean(text))
+    if (m := IN_TAB.search(raw)) and not said.endswith(" tab") and not (m[1] in SITES and (t := tab_for(m[1], tabs, recent)) and t["selected"]):
+        return None                                 # "go back in the GitHub tab", and another one is in front
+    online = bool(ONLINE.search(raw))               # "open Spotify in my browser" is not the app
     if QUOTED.search(text) and HUNT.fullmatch(plain(held(text)[0])):
         return hunt(text, page, look, tabs, recent, desktop)
     if desktop and (address := spelled(text)):
@@ -1323,6 +1364,8 @@ def find(text, page, look=None, desktop=None):
         return Reflex("click", r, r["label"]) if r else Reflex("site", (t, HOMES[site], None if t else far_from(site, page, desktop)), f"{site} home")
     m = CLOSE.fullmatch(said)
     if m:
+        if online and not m[1].endswith(" tab"):
+            return None
         if m[1].endswith(" tab"):
             which = place(m[1].removesuffix(" tab"))
             t = tab_for(which, tabs, recent, True) if which not in WHICH_TAB and which not in FIRSTS else None      # a closed tab is a loss: never one of several
@@ -1340,7 +1383,7 @@ def find(text, page, look=None, desktop=None):
         return Reflex("app", alone, alone) if titled(alone) and not called(alone, look()) else None
     want, press, tab = aim[2].removesuffix(" tab"), bool(aim[1]), aim[2].endswith(" tab")
     name = place(want) if place(want) in SITES else place(re.sub(r" (?:app|website|site)$", "", want))       # "what's app" ends in app as well
-    if not press and want in THINGS:
+    if not press and (want in THINGS or tab and want in ("new", "another", "a new", "empty", "blank")):          # "open a new tab" is not the link called New
         return None
     if tab and not press and (want in WHICH_TAB or want in FIRSTS):
         n = FIRSTS.get(want, 99) if want != "top" else 99
@@ -1364,6 +1407,8 @@ def find(text, page, look=None, desktop=None):
         far = desktop.elsewhere(lambda found: tab_for(name, found, recent), page and page.at["window_id"]) if named and desktop else None
         if far:                                     # already open in another window: never open it twice
             return Reflex("far tab", (far[0], far[1]["id"]), far[1]["label"])
+        if desktop and not tab and name not in HOMES and ONLINE.search(" ".join(words.clean(text))) and desktop.has(name):
+            return None                             # "open Calculator in Chrome"
         if desktop and not tab and not online and not any(name in group for group in SAME) and desktop.has(name):
             return Reflex("app", name, name)
         if desktop and not tab and name in HOMES:

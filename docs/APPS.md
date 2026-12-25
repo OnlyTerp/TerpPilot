@@ -26,6 +26,8 @@ Say what you want done, not where to click. TerpPilot reads the window in front,
 | Certain apps and sites, such as GitHub, Gmail and Discord | It also knows their pages, searches and shortcuts by name: [which ones, and what to say](KNOWN.md). Not tried in the real apps yet |
 | Windows and pages that paint themselves | It reads their picture: words, buttons and icons. It presses in the background and looks whether the picture changed |
 
+**Windows or a browser in another language.** Players, tabs, zoom, search boxes, menus and popups are also known by their German, French, Spanish, Portuguese and Italian names, whatever language you speak to it. This was only tested with stand-ins, not on such a PC.
+
 ### Pages, searches and shortcuts by name
 
 For certain apps and sites it knows the way already, so it goes there at once, without an AI model: [the whole list](KNOWN.md).
@@ -155,6 +157,6 @@ The rules behind both parts were tested with written sentences and test boxes, n
 
 "Undo that", "undo the last three", "undo everything", "undo the rename", "put the volume back". Right after a request that can go back, a small **Undo** stands beside the bar for a few seconds. It does the same as saying "undo that".
 
-It puts back text, files, windows, settings, sound and drawings, also files it put in the Recycle Bin. What you changed yourself since then stays as you left it. What was sent, posted or deleted for good cannot be taken back, and it says so. More than ten minutes later, "undo that" means your own last step in the app.
+It puts back text, files, windows, settings, sound and drawings, also files it put in the Recycle Bin. What you changed yourself since then stays as you left it. What was sent, posted or deleted for good cannot be taken back, and it says so. If another program still has a file open, close it there and say "undo that" again. More than ten minutes later, "undo that" means your own last step in the app.
 
 What it asks before it does it: [You stay in charge](SAFETY.md).

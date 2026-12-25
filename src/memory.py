@@ -21,7 +21,7 @@ import sent
 import tongue
 import undo
 import words
-from pilot import place, risky, wording
+from pilot import place, renumbered, risky, wording
 from pc import Notes, Trouble, bytes_of, keep
 import tastes
 
@@ -434,7 +434,7 @@ class Memory:
         """That control as it is now, as (id, row): the only one of its name, and switched the way it was then. Otherwise nothing."""
         name = wording(dict(role=known["role"], label=known["name"]))
         exact = lambda r: (r["role"], one(r.get("label")).casefold()) == (known["role"], one(known["name"]).casefold())        # his own words stand on it or go into it, so its numbers count
-        hits = [(i, r) for i, r in window.rows.items() if (exact(r) if "blank" in known or known.get("do") == "set" else wording(r) == name)]
+        hits = [(i, r) for i, r in window.rows.items() if (exact(r) if "blank" in known or known.get("do") == "set" else wording(r) == name and not renumbered(known["name"], r.get("label")))]
         return hits[0] if len(hits) == 1 and hits[0][1].get("enabled") is not False and (known.get("do") == "set" or bool(hits[0][1].get("selected")) == known["on"]) else None
 
     @staticmethod

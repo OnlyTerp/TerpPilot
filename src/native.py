@@ -166,6 +166,7 @@ def table(hwnd):
 
 
 u.GetDpiForWindow.argtypes = [w.HWND]
+u.GetWindowDpiAwarenessContext.restype, u.GetAwarenessFromDpiAwarenessContext.argtypes = c.c_void_p, [c.c_void_p]
 u.MonitorFromWindow.argtypes, u.MonitorFromWindow.restype = [w.HWND, w.DWORD], w.HMONITOR
 u.MonitorFromPoint.argtypes, u.MonitorFromPoint.restype = [w.POINT, w.DWORD], w.HMONITOR
 
@@ -333,11 +334,16 @@ def launch(command):
         exe = parts[0]
         after = command[len(exe) + 2:] if command.startswith('"') else command[len(exe):]
         rest = after.strip() or None
+    home = None
+    if exe and os.path.isabs(exe) and os.path.splitext(exe)[1]:         # a program that looks for its files beside it finds them, and one of Windows' own does not begin in our folder
+        home, windows = os.path.dirname(exe), os.environ.get("SystemRoot")
+        if windows and os.path.join(home, "").casefold().startswith(os.path.join(windows, "").casefold()):
+            home = os.path.expanduser("~")
     if shut(re.split(r"[\\/]", exe)[-1].casefold()):
         raise OSError(RULE)
     shell.ShellExecuteW.restype = c.c_ssize_t
     c.set_last_error(0)
-    code = shell.ShellExecuteW(None, "open", exe, rest, None, 1)
+    code = shell.ShellExecuteW(None, "open", exe, rest, home, 1)
     if code <= 32:
         why = c.get_last_error()
         if why == 1223:
@@ -345,6 +351,19 @@ def launch(command):
         if why in stage.RULED:
             raise OSError(RULE)
         raise OSError(f"Windows could not start it (code {code})")
+
+
+LATE = re.compile(r"(?i)\b(?:updater|splash ?screen|splash)\W*$")
+
+
+def passing(window_id, title=""):
+    """Is this only what an app shows while it is starting? "says so": by its title, as Discord Updater does. "looks so": small, and without a title bar and an edge to pull at."""
+    if LATE.search(title):
+        return "says so"
+    r = w.RECT()
+    u.GetWindowRect(w.HWND(window_id), c.byref(r))
+    small = 0 < (r.right - r.left) * (r.bottom - r.top) < .35 * u.GetSystemMetrics(0) * u.GetSystemMetrics(1)
+    return "looks so" if small and not u.GetWindowLongW(w.HWND(window_id), -16) & 0xC40000 else ""
 
 
 def kind(window_id):
@@ -374,6 +393,13 @@ def shape(window_id):
     u.GetWindowRect(w.HWND(window_id), c.byref(r))
     c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(window_id), 14, c.byref(hidden), 4)
     return r.left, r.top, r.right, r.bottom, bool(u.IsIconic(w.HWND(window_id))), hidden.value
+
+
+def elsewhere(window_id):
+    """Does Windows itself keep this window out of sight? So it does with those on another virtual desktop."""
+    hidden = w.DWORD()
+    c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(window_id), 14, c.byref(hidden), 4)
+    return bool(hidden.value & 2)
 
 
 def free(window_id, box, tall=.6):
@@ -486,12 +512,26 @@ def home(hwnd):
 
 
 def popups(hwnd):
-    """The windows that wait for an answer in front of this one, which cannot be used until then."""
+    """The windows that wait for an answer in front of this one, which cannot be used until then. Also "Replace it?" over its "Save as", and a message that belongs to no
+    window: .NET gives it none when its program was not in front, as after a press from here, and only switches off the other windows of its thread."""
     if u.IsWindowEnabled(hwnd):
         return []
-    found = []
-    u.EnumWindows(PROC(lambda h, _: (home(h) == hwnd and u.IsWindowVisible(h) and u.IsWindowEnabled(h) and found.append(h)) or True), 0)
-    return found
+    found, lone, thread = [], [], u.GetWindowThreadProcessId(hwnd, None)
+
+    def visit(h, _):
+        if h != hwnd and u.IsWindowVisible(h) and u.IsWindowEnabled(h):
+            of = first = home(h)
+            for _ in range(9):
+                if not of or of == hwnd or u.IsWindowEnabled(of):       # what is in between waits as well
+                    break
+                of = home(of)
+            if of == hwnd:
+                found.append(h)
+            elif not first and thread and u.GetWindowThreadProcessId(h, None) == thread and u.GetWindowLongW(h, -16) & 0xC00000 == 0xC00000:      # with a title bar, so no tooltip
+                lone.append(h)
+        return True
+    u.EnumWindows(PROC(visit), 0)
+    return found or lone
 
 
 def parts(hwnd):

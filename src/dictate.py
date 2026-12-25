@@ -493,6 +493,8 @@ def focused(window_id):
     return g.focus
 
 
+
+
 class NoBox(RuntimeError):
     """There is nowhere to type right now. The text says why, for him."""
 
@@ -549,6 +551,7 @@ class Box:
             raise NoBox("Not into a terminal")
         self.reads = self.before(1) is not None
         self.typed, self.whole, self.fresh, self.wrote = "", "", True, 0        # what stands in it, what that was written from, and when
+        self.broke = None                       # the typing broke off: the text it was, and from where on. See landed()
         self.due = None                         # letters were taken back, and the page has not shown it yet: see caught_up()
         self.style, self.had, self.lead, self.small, self.first = styles.kept.style(window, *self.called(), (self.row or {}).get("role") or ""), {}, "", False, True
         self.led, self.line, self.sort = "", "", outline.place(*styles.kept.place(window))         # what stood before the cursor on its line, and how lists are written here
@@ -836,6 +839,8 @@ class Box:
             raise NoBox("That box is only to be read")
         if self.due and not self.caught_up(.4):
             raise NoBox(SLOW)
+        if self.broke:
+            self.landed()
         text = self.three_dots(text)
         same = joins.whole(self.typed, next((i for i, (a, b) in enumerate(zip(self.typed, text)) if a != b), min(len(self.typed), len(text))))
         back = len(self.typed) - same
@@ -843,18 +848,21 @@ class Box:
             if not (self.owns(min(back + 8, len(self.typed))) if self.reads else self.untouched()):
                 return False
             if self.at_once:
-                self.swap(self.typed[same:], text[same:])
-                self.typed, self.wrote = text, c.windll.kernel32.GetTickCount()
-                return True
+                return self.at_a_stroke(text, same)
             if not self.reads:
                 self.erase(joins.presses(self.typed[same:]))
                 self.typed = self.typed[:same]
             elif not self.take_back(back):
                 return False
         if len(text) > same:
+            if self.at_once:
+                return self.at_a_stroke(text, same)
             try:
                 self.put((outline.quiet(text) if self.sort == "forms" else text)[same:])
             except Exception:                   # broken off in the middle: what stands there already must not go in once more
+                if self.page and self.reads:                       # it is tried again with the next words, see landed()
+                    self.typed, self.broke = text[:same + self.arrived(text, same)], (text, same)
+                    raise
                 had, self.typed, self.wrote = self.typed, text, c.windll.kernel32.GetTickCount()
                 n = len(text) if self.reads and self.owns(min(60, len(text))) else self.standing()
                 if n and n >= len(had):
@@ -866,6 +874,36 @@ class Box:
         Box.latest = (self.window.at["window_id"], joins.fold(text[-20:]), time.perf_counter()) if text else ()
         return True
 
+    def landed(self):
+        """The typing broke off, and now it goes on. What stands there already must not come twice, and a browser that was stuck shows some of it only now: what was sent waits there until it goes on."""
+        self.window.hears()                     # still stuck: then nothing is typed now either
+        n, since, end = 0, time.perf_counter(), time.perf_counter() + 2
+        while n < len(self.broke[0]) - self.broke[1] and (at := time.perf_counter()) < end and at - since < .3:
+            if (now := self.arrived(*self.broke)) != n:
+                n, since = now, at
+            time.sleep(.01)
+        self.typed, self.broke = self.broke[0][:self.broke[1] + n], None
+
+    def arrived(self, text, same):
+        """How many letters of this text behind `same` stand before the cursor, after the typing broke off."""
+        had = self.reads and self.before(len(text) - same + 8) or ""
+        return next((n for n in range(len(text) - same, 0, -1) if had.endswith(text[max(0, same - 8):same + n])), 0)
+
+    def at_a_stroke(self, text, same):
+        """For edit boxes: what stands there is the beginning of this text already, as far as `same`. A box that is full takes in only a part, and says nothing."""
+        if native.u.GetWindowLongW(native.w.HWND(self.hwnd), -16) & 0x800:
+            raise NoBox("That box can only be read")
+        new, went = text[same:], self.swap(self.typed[same:], text[same:])
+        self.wrote = c.windll.kernel32.GetTickCount()
+        if went is None:
+            self.typed = text
+            return True
+        n = 0
+        while n < len(new) and self.size(new[:n + 1]) <= went:
+            n += 1
+        self.typed = text[:same + n]
+        self.whole = (self.typed if text[same + n].isspace() else re.sub(r"\S+\Z", "", self.typed)).strip()       # half a word is not there yet
+        raise NoBox("No more fits into that box")
     def three_dots(self, text):
         """Word makes one letter of "..." as soon as a space follows. From then on it is written that way here as well: with two letters too many nothing could be taken back."""
         one = joins.DOTS.sub("\u2026", self.typed)
@@ -880,13 +918,29 @@ class Box:
         return len(text.replace("\n", ("\r" if self.rich else "\r\n") if self.many else " ").encode("utf-16-le")) // 2
 
     def swap(self, old, new):
-        """Edit boxes do it in one step: mark the old letters, put the new ones in their place."""
-        start, end = c.c_uint(), c.c_uint()
-        native.send(self.hwnd, 0xB0, c.addressof(start), c.addressof(end))
+        """Edit boxes do it in one step: mark the old letters, put the new ones in their place. Gives how many places of the new ones are there if that is not all of them, else nothing."""
+        spot, long = self.cursor(), self.ask(0xE)
+        if spot is None:                                # taken for 0, the marking would reach over all of his text
+            raise NoBox("The program did not keep up")
+        first = spot[0] - self.size(old)
         if old:
-            native.send(self.hwnd, 0xB1, start.value - self.size(old), end.value)
+            self.ask(0xB1, max(0, first), spot[1])
         text = c.create_unicode_buffer(new.replace("\n", "\r\n" if self.many else " "))
-        native.send(self.hwnd, 0xC2, 1, c.addressof(text))
+        self.ask(0xC2, 1, c.addressof(text))
+        now, longer, size = self.cursor(), self.ask(0xE), self.size(new)
+        if None in (now, long, longer) or now[1] - first >= size or longer - long >= size - (spot[1] - first):       # one of the two is enough: not every box tells both
+            return None
+        return max(0, now[1] - first)
+
+    def ask(self, message, a=0, b=0):
+        """One message to the edit box, with the time that a busy program needs. Nothing: no answer. It can still do it later, so nothing is sent twice."""
+        out = c.c_size_t()
+        return out.value if native.u.SendMessageTimeoutW(self.hwnd, message, a, b, 2, 2000, c.byref(out)) else None
+
+    def cursor(self):
+        """From where to where it is marked, or nothing if the program does not answer."""
+        start, end = c.c_uint(), c.c_uint()
+        return None if self.ask(0xB0, c.addressof(start), c.addressof(end)) is None else (start.value, end.value)
 
     def holds(self):
         """For write(), in Firefox: how to ask before each piece whether the cursor is still in this box, and not in the address bar by now, or the other way round."""

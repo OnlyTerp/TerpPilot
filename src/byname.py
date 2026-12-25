@@ -67,8 +67,8 @@ def bare(name):
     return any(effects.vague(x) == "no" or effects.PLAIN_YES.fullmatch(x) for n in {flat(name), *less(name)} for x in (n, LETTER.sub("", n)))
 
 
-def dialogs(tree):
-    """The windows inside a normal window: for every control in one, which one that is, as (its title, the how many-th with that title)."""
+def dialogs(tree, whole=False):
+    """The windows inside a normal window: for every control in one, which one that is, as (its title, the how many-th with that title). whole: all that it is in, from the outside in."""
     out, open_, count = {}, [], {}
     for n, line in enumerate(tree.split("\n")):
         deep = len(line) - len(line.lstrip())
@@ -79,7 +79,7 @@ def dialogs(tree):
             count[title] = count.get(title, 0) + 1
             open_.append((deep, (title, count[title])))
         if open_ and (m := re.match(r"\s*- \[(\d+)\] ", line)):
-            out[int(m[1])] = open_[-1][1]
+            out[int(m[1])] = [x for _, x in open_] if whole else open_[-1][1]
     return out
 
 
@@ -102,6 +102,7 @@ class Names:
 
     def __init__(self, window, ran):
         self.at, self.rows, self.tree, self.url = window.at["window_id"], window.rows, getattr(window, "tree", ""), getattr(window, "url", "")
+        self.body = getattr(window, "body", ())
         self.ran, self.inside = ran, set()                  # how many steps had run by then; the dialogs in which something was filled in by its name
 
     def opened(self, steps):

@@ -17,6 +17,7 @@ import re
 import sys
 import threading
 import time
+import unicodedata
 from collections import Counter, deque
 from urllib.parse import urlsplit
 
@@ -37,7 +38,7 @@ import reflex                                                           # noqa: 
 import webstate                                                         # noqa: E402
 import words                                                            # noqa: E402
 from fresh import Kept, changes, frame_of                               # noqa: E402
-from pilot import FIRST, SEARCHY, STRONG, Private, Stop, Window, risky, wording        # noqa: E402
+from pilot import FIRST, SEARCHY, STRONG, Private, Stop, Window, reshaped, risky, wording        # noqa: E402
 from native import u, w                                                 # noqa: E402
 
 comtypes.client.GetModule("UIAutomationCore.dll")
@@ -60,6 +61,9 @@ WANTED = (RUNTIME, RECT, KIND, NAME, FOCUS, ENABLED, AUTO, PASSWORD, VALUE, PICK
 MODERN = "Chrome_WidgetWin_"
 VIVALDI = "chrome-extension://mpognobbkildjkofajifpdfhcoklimli/"        # its own window is a page as well, with the name of the page in it
 BARS = re.compile(r"Omnibox|^AddressTextfieldView$|^UrlBar-UrlField\b|^urlbar-input\b")
+# What Chrome's and Edge's reload button calls itself while a page loads, in the languages they speak. None of it is in what it says at rest
+STOPS = re.compile(r"stop|nicht weiter|abbrechen|beenden|anhalten|interr[ou]mp|\barrêter|\bdetener|\bparar\b|zatrzymaj|přerušit|zastavi|\bsluta\b|avbryt|afbryd|pysäytä|durdur|останов|припинити|"
+                   r"oprește|leállít|διακοπή|停止|中止|중지|وقف|\bdừng|\bberhenti|रोकें|หยุด|\bспира|\batura|\bpeata|\bihinto|prekini|nutraukti|pārtraukt|ustavi|прекин", re.I)
 TABS = re.compile(r"Tab|^tab-wrapper|^tabbrowser-tab\b")
 GONE = "0x80040201"                             # Windows: that part of the window is not there any more
 LIVELY = 20                              # seconds a page counts as one that changes by itself, after it was seen to
@@ -475,10 +479,30 @@ def labels(window_id, most=700, inside=False):
     return [x for x in out if x]
 
 
+SIZE = r"\d[\d.,]*\s?[KMGT][Bo]"
+DOING = re.compile(r" [-\u2013] (?:(?:High m|M)emory usage(?: - .*)?|Audio (?:playing|muted)|(?:Camera|Microphone|Camera and microphone|Screen|Tab|Desktop)[\w ]* (?:recording|sharing|shared)|Inactive tab|" + SIZE + " freed up|"
+                   r"Pinned|Permission requested.*|Part of (?:unnamed )?(?:group|tab group).*|(?:Bluetooth|USB|HID|Serial) \w+ connected|Video playing in picture-in-picture mode|Picture-in-picture\w*)$")
+# The same in the other languages this program speaks, as Chromium's own translations put it (chrome/app/resources/generated_resources_*.xtb, read on 25 December 2026). Some take a colon, and spaces that do not break
+SOUND = "audio playing|audiowiedergabe|reproducción de audio|lecture audio|riproduzione audio in corso|reprodução de áudio|áudio em reprodução"
+ABROAD = re.compile(r"(?i)\s?(?:\s[-\u2013]|:)\s(?:" + "|".join((
+    SOUND, "stummgeschaltet|audio silenciado|son coupé|audio disattivato|áudio desativado",
+    "(?:mikrofon|kamera|kamera und mikrofon) zeichne(?:t|n) auf|enregistrement (?:du micro|de la caméra(?: et du micro)?)|grabación (?:del micrófono|de la cámara(?: y el micrófono)?)|"
+    "gravação d[eoa] (?:microfone|câm[ea]ra(?: e (?:do )?microfone)?)|registrazione con (?:microfono|videocamera(?: e microfono)?)",
+    "angepinnt|fijad[oa]|épinglée|fissata|fixado", "inaktiver tab|pestaña inactiva|onglet inactif|scheda non attiva|separador inativo",
+    "teil (?:der|einer unbenannten) gruppe.*|parte del? (?:un )?grupo .*|fait partie (?:du|d'un) groupe .*|parte (?:del|di un) gruppo .*|parte d[eo] (?:um )?grupo .*",
+    "video wird im bild-im-bild-modus abgespielt|reproduciendo vídeo en modo imagen en imagen|el video se reproduce en modo de pantalla en pantalla|vidéo diffusée en mode\\spip|video riprodotto in modalità picture in picture|vídeo reproduzido em picture-in-picture|vídeo em reprodução no modo ecrã no ecrã\\.?",
+    "(?:tab|desktop)inhalte geteilt|(?:se compart(?:ió|e) el )?contenido (?:de la pestaña|del ordenador|del escritorio)(?: compartido)?|contenu (?:de l'onglet|du bureau) partagé|contenuti (?:delle schede|del desktop) condivisi|conteúdo d[ao] [\\w ]+ (?:com)?partilhad?o\\.?|conteúdo da [\\w ]+ compartilhado",
+    "(?:berechtigung|permiso|se solicitó un permiso|autorisation|autorizzazione|permissão|autorização)\\b.*\\bF6\\b.*",
+    "(?:(?:hohe )?arbeitsspeichernutzung|uso (?:elevado )?de memoria|utilisation (?:élevée )?de la mémoire|memoria utilizzata(?: elevata)?|utilização (?:elevada )?de memória)\\W+" + SIZE,
+    SIZE + "\\s(?:freigegeben|liberados|libérés|di spazio liberato|libertados)", "memoria liberada: " + SIZE)) + r")$|\s\(fixada\)$")
+AHEAD = re.compile(r"(?i)^(?:pestaña inactiva: |guia inativa em )(.+)$|^(?:uso de memoria (?:elevado )?de|uso (?:elevado )?da memória em) (.+): " + SIZE + "$")       # Spanish and Brazilian say some of it first
+SPLIT = re.compile(r", Split view (?:left|right|top|bottom)$")          # Firefox, of two pages side by side
+SOUNDS = re.compile(rf"(?i)(?:\s[-\u2013]|:)\s(?:{SOUND})(?=$|\s[-\u2013(]|:)")
+
+
 def tab_name(name):
     """Chrome writes what a tab is doing behind its title: "Song - YouTube - Audio playing". So does Firefox with the two of a split view."""
-    while (cut := re.sub(r" [-\u2013] (?:(?:High m|M)emory usage(?: - .*)?|Audio (?:playing|muted)|(?:Camera|Microphone|Camera and microphone|Screen|Tab)[\w ]* (?:recording|sharing|shared)|"
-                         r"Pinned|Permission requested.*|Part of (?:unnamed )?(?:group|tab group).*|(?:Bluetooth|USB|HID|Serial) \w+ connected|Picture-in-picture\w*)$|, Split view (?:left|right|top|bottom)$", "", name)) != name:
+    while (cut := AHEAD.sub(lambda m: m[1] or m[2], ABROAD.sub("", DOING.sub("", SPLIT.sub("", name))))) != name:
         name = cut
     return name
 
@@ -582,6 +606,19 @@ def size(pane):
     return (r.right - r.left) * (r.bottom - r.top)
 
 
+def host_of(url):
+    """The name of a site, however it is written: without www, and münchen.de as it is for a browser's xn--mnchen-3ya.de."""
+    def letters(part):
+        with contextlib.suppress(UnicodeError):
+            return unicodedata.normalize("NFC", part[4:].encode("ascii").decode("punycode")).casefold() or part if part.startswith("xn--") else part
+        return part
+    try:
+        host = urlsplit(url if "//" in url else "//" + url).hostname or ""
+    except ValueError:
+        return ""
+    return ".".join(map(letters, unicodedata.normalize("NFC", host.casefold()).removeprefix("www.").split(".")))
+
+
 def address_of(doc):
     return doc.GetCurrentPropertyValue(VALUE) or ""
 
@@ -598,6 +635,9 @@ def fits(doc, title):
     return 1 if at and (title.startswith(at.rstrip("/")) or title.startswith("untitled")) else 0
 
 
+# The button of a player: it switches the sound off, or on again.
+QUIET = re.compile(r"(?i)(?:mute|stummschalten|ton aus|silenciar|desactivar (?:el )?(?:sonido|audio)|d\u00e9sactiver le son|couper le son|muet|desativar (?:o )?(?:som|\u00e1udio)|disattiva (?:l['\u2019])?audio)\b")
+LOUD = re.compile(r"(?i)(?:unmute|stummschaltung aufheben|ton (?:ein|an)|dejar de silenciar|(?:re)?activar (?:el )?(?:sonido|audio)|(?:r\u00e9)?activer le son|(?:re)?ativar (?:o )?(?:som|\u00e1udio)|(?:ri)?attiva (?:l['\u2019])?audio)\b")
 OF_YOUTUBE = re.compile(r"https://(?:www\.|m\.|music\.)?youtube\.com/")
 A_VIDEO = re.compile(r"https://(?:www\.|m\.)?youtube\.com/(?:watch\?v=|shorts/)[\w-]{11}")
 
@@ -690,10 +730,14 @@ def address(window_id):
         return ""
 
 
+def sounds(name):
+    return bool(SOUNDS.search(name))
+
+
 def makes_sound(tab):
     """Does this tab play something? Chrome says so behind its title. Firefox has a button there that silences it, and gives it a sound again once it is."""
     if tab.CurrentFrameworkId != "Gecko":
-        return " - Audio playing" in (tab.CurrentName or "")
+        return sounds(tab.CurrentName or "")
     b = tab.FindFirst(4, client().CreatePropertyCondition(CLASS, "main-button"))
     return bool(b) and not (b.CurrentName or "").casefold().startswith("unmute")
 
@@ -722,7 +766,7 @@ def row_of(tab, root):
     return first if first.CurrentControlType != 50030 else None
 
 
-def tabs(window_id):
+def tabs(window_id, again=True):
     """The open tabs of a browser window, in order. Fast after the first time."""
     his = fox(window_id)
     if native.kind(window_id) == gecko.KIND and not his:
@@ -730,6 +774,7 @@ def tabs(window_id):
     a, known, frame = client(), Known.of(window_id), frame_of(window_id)
     if known.strip is None and (known.frame != frame or known.again and time.perf_counter() > known.again):
         known.looked = False
+    kept = known.strip
     try:
         if known.strip is None and not known.looked:
             root = a.ElementFromHandle(window_id)
@@ -753,7 +798,7 @@ def tabs(window_id):
         found = rows_of(known.strip.FindAllBuildCache(4, a.tab, a.wanted), known, False)
     except comtypes.COMError:
         known.strip, known.looked = None, False
-        return []
+        return tabs(window_id, False) if kept is not None and again else []         # the browser has built its row anew: that is not a window without tabs
     if not found and his:                       # a full screen video. Firefox makes its row anew after one, and goes on answering for the old one
         known.strip = known.frame = None
     shut = privacy.names.shut(window_id)
@@ -1271,6 +1316,7 @@ class Page(Window):
     meets = None                            # see lands()
     asks, left, felt = "", None, None       # the browser's own question over the page; how it was before the last press; the spot that was just looked at
     cleared = ""                # what was closed on the way to a control
+    swapped = {}                # boxes that the page replaced while they were filled, and the new ones
 
     @property
     def fox(self):
@@ -1656,10 +1702,7 @@ class Page(Window):
         el = r["el"]
         try:
             if el.CurrentIsOffscreen:
-                p = el.GetCurrentPattern(10017)
-                if p:
-                    p.QueryInterface(U.IUIAutomationScrollItemPattern).ScrollIntoView()
-                    time.sleep(.15)
+                self.fetch(el)
             box = el.CurrentBoundingRectangle
         except comtypes.COMError:
             raise Stop(f"{r['label']!r} is no longer there")
@@ -1668,6 +1711,24 @@ class Page(Window):
         if r["role"] == "TreeItem":
             return knobs.spot(r)
         return self.within(r, box)
+
+    def fetch(self, el):
+        """Bring it into view. Many sites glide there for half a second, and a press on the way lands on what passes by: it waits until it stands still."""
+        p = el.GetCurrentPattern(10017)
+        if p:
+            p.QueryInterface(U.IUIAutomationScrollItemPattern).ScrollIntoView()
+            self.stands_still(el)
+
+    def stands_still(self, el, least=.15, most=1.5):
+        """Waits while this moves, and a moment longer: a page tells where its parts are only now and then."""
+        begun = since = time.perf_counter()
+        last = box_of(el)
+        while (now := time.perf_counter()) < begun + least or since > begun and now < min(since + .15, begun + most):
+            time.sleep(.03)
+            if self.doc:
+                nudge(self.doc)
+            if (at := box_of(el)) != last:
+                last, since = at, time.perf_counter()
 
     def within(self, r, box):
         """The middle of a control. One that the edge of the page cuts counts as visible, and its middle can lie outside, where a press reaches nothing: it is brought in first."""
@@ -1683,16 +1744,36 @@ class Page(Window):
                     if (left, top, right, bottom) != (b.left, b.top, b.right, b.bottom) and min(spot[0] - d.left, d.right - spot[0], spot[1] - d.top, d.bottom - spot[1]) < 24:
                         return (left + right) // 2, (top + bottom) // 2     # at its very edge a page scrolls away under whatever is dragged there
                     return spot
-                p = None if again else r["el"].GetCurrentPattern(10017)
-                if p:
-                    p.QueryInterface(U.IUIAutomationScrollItemPattern).ScrollIntoView()
-                    time.sleep(.15)
+                if not again:
+                    self.fetch(r["el"])
             if right > left and bottom > top:               # it cannot be moved: the middle of what is there
                 return (left + right) // 2, (top + bottom) // 2
             raise Stop(f"{r['label']!r} is outside the part of the page that shows")        # above it are the tabs and the address, and they would get the press
         except (comtypes.COMError, ValueError, AttributeError):
             pass
         return spot
+
+    @staticmethod
+    def lost(r):
+        """Has the page thrown this control away since it was read?"""
+        try:
+            return "el" in r and r["el"].CurrentControlType is None
+        except AttributeError:
+            return False
+        except comtypes.COMError:
+            return True
+
+    def renewed(self, r):
+        """Some sites put another box in the place of the one that was pressed, as Wikipedia does with its search. The new one, if it is certain, or else the old one."""
+        end, role = time.perf_counter() + .5, lambda x: x["role"].replace("ComboBox", "Edit")        # choose() has one with a list typed into like any other
+        while True:
+            same = [x for x in self.steady().body if (role(x), x["label"], x.get("is_password")) == (role(r), r["label"], r.get("is_password")) and abs(x["at"][0] - r["at"][0]) < 24 and abs(x["at"][1] - r["at"][1]) < 24]
+            if len(same) == 1 and not self.lost(same[0]):
+                self.swapped = {**self.swapped, r["id"]: same[0]["id"]}
+                return same[0]
+            if time.perf_counter() > end:
+                return r
+            time.sleep(.04)
 
     def named(self, r):
         """What the control says at this very moment, however old the reading is."""
@@ -1839,7 +1920,7 @@ class Page(Window):
             if wording(now) != wording(r):
                 raise Stop(f"that control now says {now['label'][:60]!r}")
             return self.reach(now, False)
-        if clear and over[3] - over[1] < .45 * (box_of(self.doc)[3] - box_of(self.doc)[1]) and self.middle(y):
+        if clear and over[3] - over[1] < .45 * (box_of(self.doc)[3] - box_of(self.doc)[1]) and self.middle(y, r["el"]):
             return self.reach(r, False)         # a bar at the edge
         words = self.lying(over)
         no = (overlay.notice(self.body, self.url) or {}).get("no")
@@ -1888,7 +1969,7 @@ class Page(Window):
                 continue
         return None
 
-    def middle(self, y):
+    def middle(self, y, el):
         """Scroll so that what is at this height comes to the middle of the page. Says whether it moved."""
         try:
             top, bottom = box_of(self.doc)[1::2]
@@ -1898,7 +1979,7 @@ class Page(Window):
             if now < 0 or abs(to - now) < .01:
                 return False
             p.SetScrollPercent(-1, to)
-            time.sleep(.2)
+            self.stands_still(el, .2)
             return True
         except (comtypes.COMError, ValueError, AttributeError):
             return False
@@ -1914,7 +1995,7 @@ class Page(Window):
                 return bool(known.reload) and bool(part(known.reload, "stop-button"))
             if known.reload is None:
                 known.reload = client().ElementFromHandle(self.at["window_id"]).FindFirst(4, client().reload) or False
-            return bool(known.reload) and bool(re.match(r"stop\b", known.reload.GetCurrentPropertyValue(ABOUT) or "", re.I))
+            return bool(known.reload) and bool(STOPS.search(known.reload.GetCurrentPropertyValue(ABOUT) or ""))
         except comtypes.COMError:
             known.reload = None
             return False
@@ -1934,6 +2015,12 @@ class Page(Window):
                 return False
             time.sleep(.03)
         return False
+
+    def select(self, tab):
+        """Show a tab by asking for that very one, wherever it is by now."""
+        with contextlib.suppress(comtypes.COMError, ValueError, AttributeError):
+            self.stir()
+            tab["el"].GetCurrentPattern(10010).QueryInterface(U.IUIAutomationSelectionItemPattern).Select()
 
     def close_that(self, id):
         """Press the close button of the tab with this number, once. One that was opened just now may have none yet, or it still slides into its place: whoever asks looks whether it is gone, and asks again."""
@@ -1958,9 +2045,9 @@ class Page(Window):
             raise Stop("it is the only tab, so closing it closes the window; use close for that")
         found = now["el"].FindAll(4, a.CreatePropertyCondition(KIND, 50000))
         inside_ = [found.GetElement(i) for i in range(found.Length)]        # a tab that plays has a button for its sound as well, and in Firefox that is the first one
-        x = next((e for e in inside_ if "close" in (e.CurrentClassName or "").casefold()), inside_[0] if len(inside_) == 1 else None)
-        if not x and self.vivaldi:
-            self.chord("ctrl+w")                # Vivaldi has the button only while a pointer is over the tab
+        x = next((e for e in inside_ if "close" in (e.CurrentClassName or "").casefold()), inside_[0] if len(inside_) == 1 and "alert" not in (inside_[0].CurrentClassName or "").casefold() else None)       # of a pinned tab that plays only the one for its sound is there
+        if not x and not self.fox:
+            self.chord("ctrl+w")                # a pinned tab has no such button, nor one that is only as wide as its picture, and Vivaldi has it only while a pointer is over the tab
         elif not x:
             raise Stop("this tab has no close button")
         elif (r := x.CurrentBoundingRectangle).right > r.left:                    # a plain click; asking through accessibility would pull the window to the front
@@ -2094,7 +2181,7 @@ class Page(Window):
         a = client()
         found = self.doc.FindAll(4, a.CreatePropertyCondition(KIND, 50015))
         hits = [found.GetElement(i) for i in range(min(found.Length, 12))]
-        hits = [e for e in hits if re.search(r"\bvolumen?\b|\blautst\u00e4rke\b", e.CurrentName or "", re.I) or "ytp-volume" in (e.CurrentClassName or "")]        # YouTube's is known by its class in every language
+        hits = [e for e in hits if re.search(r"\bvolumen?\b|lautst\u00e4rke", e.CurrentName or "", re.I) or "ytp-volume" in (e.CurrentClassName or "")]        # YouTube's is known by its class in every language
         return hits[0] if len(hits) == 1 and (re.search(r"youtube\.com/(?:watch|shorts|live)|twitch\.tv/\w|vimeo\.com/\d|netflix\.com/watch", self.url or "") or self.sounding()) else None
 
     def sounding(self):
@@ -2112,8 +2199,8 @@ class Page(Window):
 
     def loud(self, slider, act, to=None, by=None):
         """The video's own sound, as its slider and its button do it. Gives the volume it ended up at."""
-        button = lambda: next((r for r in self.steady().body if r["role"] == "Button" and re.match(r"(?:un)?mute\b", r["label"], re.I)), None)
-        silent = lambda b: b["label"].casefold().startswith("unmute")
+        button = lambda: next((r for r in self.steady().body if r["role"] == "Button" and (QUIET.match(r["label"]) or LOUD.match(r["label"]))), None)
+        silent = lambda b: bool(LOUD.match(b["label"]))
 
         def switch(off):
             self.hover()
@@ -2347,12 +2434,16 @@ class Page(Window):
     def chord(self, keys):
         """A key with ctrl, shift or alt held, for this window only: the user's own keyboard never sees it."""
         self.stir()
-        *mods, last = [k.strip().casefold() for k in keys.split("+")]
+        *mods, last = [k.strip().casefold() for k in re.split(r"\+(?=.)", keys.strip())]
         held = [dict(ctrl=17, control=17, shift=16, alt=18).get(m) for m in mods]
-        code = KEYS.get(last) or (ord(last.upper()) if len(last) == 1 and last.isascii() and last.isalnum() else None)       # the number of \u00fc is the one of another key
+        code, sign = KEYS.get(last) or (ord(last.upper()) if len(last) == 1 and last.isascii() and last.isalnum() else None), ""
+        if not code and len(last) == 1:         # "/" and "?" are somewhere else on every keyboard, and often with shift
+            code = u.VkKeyScanExW(last, u.GetKeyboardLayout(u.GetWindowThreadProcessId(w.HWND(self.at["window_id"]), None)))
+            held, sign = held + [16] * (code & 0x100 > 0 and 16 not in held), "" if mods else last
+            code = None if code & 0x600 or code & 0xFF == 0xFF else code & 0xFF
         if None in held or code is None:
             raise Stop(f"the keys {keys!r} cannot be pressed here")
-        letter = 0
+        letter = ord(sign) if sign else 0
         if code == 13 and held in ([], [16]):
             letter = 13
         elif held in ([], [16]) and len(last) == 1 and (last.isalpha() or not held):       # as a keyboard does it: some pages wait for the letter and not for the key. One that took the key is sent no letter, Chrome sees to that
@@ -2418,7 +2509,7 @@ class Page(Window):
         self.spaced = more and self.spaced
         if not more:
             self.begins(line, had_it=had_it)
-        parts = text.replace("\r", "").split("\n")
+        parts = text.replace("\r", "").replace("\t", "    " if many else " ").split("\n")            # a page takes no tab as a letter: "Name" and "City" would become one word
         if not many:
             if box and had_it and self.gone_from(box):
                 raise Astray("the cursor went somewhere else before I could type, so nothing was typed")
@@ -2436,7 +2527,7 @@ class Page(Window):
                 before = asks and self.by_now(box, last[listed.end():])
                 if box and self.gone_from(box):
                     raise Astray("the cursor went to another box while I was typing, so I stopped there")
-                time.sleep(.05)
+                time.sleep(.02)                 # and the time that chord() waits for the letters
                 self.chord("shift+enter")
                 time.sleep(.03)
                 if asks and (kind in self.dots or not (sign := self.signed(box, before))):
@@ -2930,6 +3021,8 @@ class Page(Window):
             time.sleep(pause)
         if here:
             raise Stop("not all of the text arrived where the cursor was")
+        if self.lost(r):
+            r = self.renewed(r)
         if add and (had or self.pictures(r)):
             if self.fox and done <= 0 and flat(self.all_of(r)) == flat(had) and not self.mixed(r):       # it never had the cursor, and loses nothing when it is given its whole text
                 full = self.exact(r)
@@ -3105,8 +3198,8 @@ class Page(Window):
         """stay: looks once more whether it may still be pressed, if it had to wait until he let go of a key of his."""
         name = name.casefold().replace(" ", "").replace("arrow", "")
         self.aimed()
-        if len(name) == 1 and name.isalnum():
-            return self.chord(name) if name.isascii() and self.writes_in() is False else self.chars(name)       # "l" on YouTube, "j" in Gmail: a page's own shortcut wants the key itself, and a letter alone is none
+        if len(name) == 1:
+            return self.chord(name) if (name.isascii() or not name.isalnum()) and self.writes_in() is False else self.chars(name, True)       # "l" on YouTube, "j" in Gmail: a page's own shortcut wants the key itself, and a letter alone is none
         self.stir()
         code = KEYS.get(name)
         if code is None:
@@ -3164,6 +3257,9 @@ class Page(Window):
                 return self.anew(r, value)
             self.aimed()
         mine = self.aim(r)
+        if self.lost(r):
+            r = self.renewed(r)
+            mine = mine if self.lost(r) else self.aim(r)
         text = lambda: " ".join(self.all_of(r).split())
         want, first, now = " ".join(flat.split()), text(), None
         if not mine or not self.fox and self.elsewhere(r):          # the page moved the cursor on by itself: what is typed now would end up in another box
@@ -3193,7 +3289,11 @@ class Page(Window):
             again = .03 if not want or self.took(r, want, had) else GLIMPSE        # the same text once more, or none: what stood there, or a box that cannot be read just now, looks like it
             while time.perf_counter() < end:
                 time.sleep(again)
-                seen = text()
+                if not (seen := text()) and self.lost(r):
+                    r = self.renewed(r)
+                    seen = text()
+                if reshaped(want, seen):
+                    return
                 if seen == want or self.took(r, flat, seen):
                     if self.keeps_numbers(r, flat):
                         return
@@ -3369,7 +3469,7 @@ class Page(Window):
         end = time.perf_counter() + .6
         while time.perf_counter() < end:
             time.sleep(.03)
-            if self.value_of(r).casefold().split() == clean(value).casefold().split():         # an editor of the page's own has its own way with empty lines
+            if (now := self.value_of(r)).casefold().split() == clean(value).casefold().split() or reshaped(value, now):         # an editor of the page's own has its own way with empty lines
                 return
         raise Stop(f"{r['label']!r} did not keep the text")
 
@@ -3401,8 +3501,14 @@ class Page(Window):
         kids = r["el"].FindAllBuildCache(4, a.option, a.wanted)
         names = [kids.GetElement(i).CachedName for i in range(kids.Length)]
         hit = next((i for i, n in enumerate(names) if n.casefold() == value.casefold()), None)
+        if hit is None:                         # a page moves an option in with blanks that no brain writes
+            flat = lambda t: " ".join(t.split()).casefold()
+            alike = [i for i, n in enumerate(names) if flat(n) == flat(value) != ""]
+            hit = alike[0] if len(alike) == 1 else None
         if hit is None:
             raise Stop(f"{value!r} is not one of the options")
+        if not kids.GetElement(hit).CachedIsEnabled:
+            raise Stop(f"{value!r} is greyed out right now")
         try:
             kids.GetElement(hit).GetCurrentPattern(10010).QueryInterface(U.IUIAutomationSelectionItemPattern).Select()
         except (comtypes.COMError, ValueError, AttributeError):
@@ -3415,6 +3521,14 @@ class Page(Window):
         """It draws its own window, so it takes some things only the way a keyboard asks for them."""
         return bool(self.tabs) and str(getattr(self.tabs[0].get("el"), "CurrentClassName", "") or "").startswith("tab-wrapper")
 
+    def dead_end(self, way):
+        """Does the browser say that there is no page before this one, or after it? Its own button cannot be pressed then. They stand beside the one that loads again, back first; one alone may be either."""
+        bar = Known.of(self.at["window_id"]).reload             # loading() has looked for it
+        with contextlib.suppress(comtypes.COMError, ValueError, AttributeError):
+            up = bar and way != "reload" and client().ControlViewWalker.GetParentElement(bar)
+            two = up and up.FindAll(2, client().CreatePropertyCondition(CLASS, "BackForwardButton"))
+            return bool(two) and two.Length == 2 and not two.GetElement(int(way == "forward")).CurrentIsEnabled
+        return False
     @property
     def failed(self):
         """Is this the browser's own page, because the one that was asked for did not come? Firefox leaves the address as it was and says so on the page."""
@@ -3430,14 +3544,18 @@ class Page(Window):
         self.steady()
         self.stir()
         mark = lambda: (self.url, self.title, [r["id"] for r in self.body[:60]])      # an address alone can lag behind the page
-        was, self.left = mark(), (self.url, self.loading(), overlay.waiting(self.body))
+        was, self.left, over = mark(), (self.url, self.loading(), overlay.waiting(self.body)), self.quit()
+        if self.dead_end(way):                  # a page with a clock on it would look as if it had gone somewhere
+            raise Stop(f"there is no page to go {way} to")
         if self.vivaldi:
             self.chord(dict(back="alt+left", forward="alt+right", reload="ctrl+r")[way])
         else:
             u.PostMessageW(self.at["window_id"], 0x319, self.at["window_id"], dict(back=1, forward=2, reload=3)[way] << 16)
         began = time.perf_counter()
-        while time.perf_counter() < began + (2.5 if way != "reload" else .3) or way != "reload" and time.perf_counter() < began + 10 and self.coming():
+        while time.perf_counter() < began + (2.5 if way != "reload" else .3) or way != "reload" and time.perf_counter() < began + 25 and self.coming():
             time.sleep(.04)
+            if self.quit() and not over:
+                raise Stop("he said stop while the page was on its way")
             try:
                 self.steady()
             except Stop:
@@ -3447,6 +3565,8 @@ class Page(Window):
             if self.doc and mark() != was:
                 return
         if way != "reload":
+            if not self.left[1] and self.loading():
+                raise Stop("the page is taking too long to load")
             raise Stop(f"there is no page to go {way} to")
 
     def which(self):
@@ -3556,8 +3676,10 @@ class Page(Window):
                 deck.begun(self)                # only now: until here he can have gone to another tab, and then none begins
             self.key(key, surely)               # he can hold ctrl at this moment, and until he lets go he can say stop
         began, came = time.perf_counter(), False
-        while time.perf_counter() < began + 10 or time.perf_counter() < began + 25 and not self.quit() and self.loading():
+        while time.perf_counter() < began + 10 or time.perf_counter() < began + 25 and self.loading():
             time.sleep(.05)
+            if self.quit() and not over:
+                raise Stop("he said stop while the page was on its way")
             try:
                 self.steady()
             except Stop:
@@ -3566,11 +3688,12 @@ class Page(Window):
                 raise Stop(f"the page asks something first: {self.asks[:160]!r}")
             if self.fox and old and not self.body and time.perf_counter() < began + 3:
                 continue                        # it names the new page before there is anything on it, and that can be that it did not come
-            if self.url.startswith("http") and ((self.url, self.title) != was or self.another(old)) and not self.failed:       # asked for the address that is showing already, or one that leads back to it, only the page itself is another one
-                return
-            if self.failed and (self.url.startswith(ERRORS) or (self.url, self.title) != was):
-                raise Stop(f"the page did not load. {webstate.wrong(self)}".strip())
             on = self.loading()
+            fresh = self.url != was[0] or self.another(old) or self.title != was[1] and not on       # asked for the address that is showing already, or one that leads back to it, only the page itself is another one. A name alone may be the old page counting its news
+            if self.url.startswith("http") and fresh and not self.failed:
+                return
+            if self.failed and (fresh or came and not on if self.url.startswith(ERRORS) else (self.url, self.title) != was):          # not the error that was there before he tried again
+                raise Stop(f"the page did not load. {webstate.wrong(self)}".strip())
             came = came or on
             try:
                 came = came or time.perf_counter() > began + 1.5 and not there()        # it came so fast that nobody saw it: the bar shows the page's own address again
@@ -3578,7 +3701,7 @@ class Page(Window):
                 pass
             if came and not on and self.failed:
                 raise Stop("the page did not load")
-            if came and not on and (self.url, self.title) == was and urlsplit(self.url).netloc == urlsplit(url if "//" in url else "//" + url).netloc:
+            if came and not on and (self.url, self.title) == was and host_of(self.url) == host_of(url):
                 return True                     # it came, and it is the page he was on already, also where a page has no number of its own
         raise Stop("the page is taking too long to load")
 

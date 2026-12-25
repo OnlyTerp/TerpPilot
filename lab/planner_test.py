@@ -566,6 +566,36 @@ tabs = page((1, "TabItem", "Drafts", True), (2, "Button", "Save")); check("an op
 turn = lambda a, b: proof.Press(dict(do="click", id=1), a, one(a)).turned(one(b)); check("a follow that was taken back is seen, a button that says Saved for a moment is none of that", (turn("Follow", "Following"), turn("Follow", "Follow"), turn("Save", "Saved"), turn("Copy", "Copy"), turn("Play", "Pause")) == (True, False, None, None, None))
 
 
+def went(link, url, title, *text): return proof.Press(dict(do="click", id=1), link, page((1, "Hyperlink", link))).went(page(url=url, title=title, text=text))
+check("an article about an error is no error page", went("How to fix error 0x80070005", "https://example.com/fix-error-0x80070005", "How to fix error 0x80070005", "How to fix error 0x80070005", "By Ada") and went("#404 Crash at start", "https://example.com/issues/404", "Crash at start"))
+check("but a page that is not there, or wants a sign-in, is one", not went("Notifications", "https://example.com/login?next=/notifications", "Notifications") and not went("How to fix error 5", "https://example.com/fix", "404 Not found") and not went("Fix it", "https://example.com/fix", "Example", "Something went wrong"))
+check("nor is a login page the Login history, but it is what Login opens", not went("Login history", "https://example.com/login?next=/history", "Example") and not went("Sign-in activity", "https://example.com/signin", "Example")
+      and went("Login", "https://example.com/login", "Login") and went("Login history", "https://example.com/login-history", "Login history"))
+way = proof.turned_on
+check("add and remove, turn on and turn off, full screen and out of it", [way(*x) for x in (("Add to favorites", "Remove from favorites"), ("Remove from Watch later", "Add to Watch later"), ("Turn on Bluetooth", "Turn off Bluetooth"), ("Turn camera off", "Turn camera on"), ("Full screen (f)", "Exit full screen (f)"), ("Exit full screen", "Full screen"))] == [True, False, True, False, True, False])
+check("not the button of another thing", not any(way(*x) is not None for x in (("Turn on Bluetooth", "Turn off Wi-Fi"), ("Add to favorites", "Remove from list"), ("Turn on", "Turn on"), ("Full screen", "Exit"))))
+check("a no written with can't or won't is one", refused("You can't use this name", "Ada") and refused("The file won\u2019t be saved here", "Ada") and not refused("Saved in Cantor's folder", "Ada"))
+check("but what he will not see any more after Hide or Mute is no refusal", not any(refused(t, "Ada") for t in ("You won't see this post again", "We won\u2019t show you ads like this", "You won't be notified about this chat", "You won't get notifications from Bo")) and refused("Your changes won't be saved", "Ada") and refused("You won't see this post again. Error 5", "Ada"))
+
+
+def slow(change, hung, wait=0.0):
+    """An app that is busy: it shows the result only from this look on, and each look takes so long. How often was it looked at, and what is missing at the end?"""
+    n, was = [0], pilot.native
+    def read():
+        n[0] += 1; time.sleep(wait)
+        if hung and n[0] < change: raise pilot.Stop("cannot read the window: no answer")
+        w.text = "Ada" if n[0] >= change else "nobody"
+    w = Fake(at=dict(window_id=1), rows={}, text="", title="", read=read, holds=lambda x: pilot.Window.holds(w, x)); l = pilot.TerpPilot(Fake(), Fake(), None)
+    pilot.native = Fake(u=Fake(IsWindowVisible=lambda h: True, IsWindow=lambda h: True, IsHungAppWindow=lambda h: hung))
+    try: return l.shows(w, [dict(shows="Ada")])
+    finally: pilot.native = was
+
+
+check("one look that takes longer than the whole wait is not the last one", slow(2, False, 1.6) == [])
+check("an app that answers nobody while it saves gets its time", slow(40, True) == [])
+check("and one that never shows it is given up", slow(10 ** 9, False) == [dict(shows="Ada")])
+
+
 def gone():
     """The browser goes away between the press on an open tab and the look at it."""
     def read(): raise pilot.Stop("the window is gone")

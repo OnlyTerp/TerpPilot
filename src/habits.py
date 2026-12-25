@@ -653,6 +653,8 @@ After these, end with done and no expect.'''
             if m.re is DROP:                    # "cancel the timer", and only the alarm is set: that one stays
                 timer = bool(re.search(r"\btimer\b", said))
                 mine = [t for t in mine if t.get("kind") != "alarm" and not (timer and not name and t.get("kind"))]
+            if name and not mine and len(long := [t for t in self.timers.set_for(name) if t.get("kind") != "alarm"]) == 1:         # "the 10 minute timer"
+                return dict(do="habit", act="timers", ids=[self.timers.name(long[0])], **({} if m.re is LEFT else {"cancel": True}), aloud=True)
             if m.re is LEFT:
                 return dict(do="habit", act="timers", what=name) if mine else None
             return dict(do="habit", act="timers", cancel=mine[0]["what"], aloud=True) if len(mine) == 1 else None
@@ -1045,13 +1047,11 @@ After these, end with done and no expect.'''
                 raise Trouble("that is not a time I can set")
             x.update(next=now + 60 * minutes, **(dict(every=minutes) if step.get("every") else {}))
         else:
-            m = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", str(step.get("at") or ""))
-            if not m:
+            x["at"] = when.on_clock(step.get("at"))
+            if not x["at"]:
                 raise Trouble("it needs a time, such as 09:00")
-            x["at"] = f"{int(m[1]):02}:{m[2]}"
             if days:
-                named = [d.casefold()[:3] for one_ in ([days] if isinstance(days, str) else days) for d in re.findall(r"[^\W\d_]+", str(one_))]        # "mon,thu" and "Monday and Thursday" are two days
-                x["days"] = SPANS.get(days) if isinstance(days, str) and days in SPANS else sorted({DAYS.index(d) for d in named if d in DAYS})
+                x["days"] = when.week(days)
                 if not x["days"]:
                     raise Trouble("it needs days, such as weekdays or mon")
             try:

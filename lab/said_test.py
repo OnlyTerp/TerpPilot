@@ -412,8 +412,8 @@ def stops(s):
     def typed(): s.written("stop")
     def heard(): t = time.perf_counter(); s.turn_here("stop", t - .5, t)
     def service(): s.over = 0.0; s.settled("stop", time.perf_counter())
-    def escape(): down[:] = [1, 1]; s.escape(); time.sleep(.06); s.escape()
-    s.watch_order = lambda tick: None           # the app looks at the key all the time, and here only we press it
+    def escape(): down[:] = [1, 1]; press(); time.sleep(.06); press()
+    press, s.escape, s.watch_order = s.escape, lambda: None, lambda tick: None           # the app looks at the key all the time, on a thread of its own, and here only we press it
     down, was = [], native.u; native.u = SimpleKeys(was, down)
     for name, way in (("typed", typed), ("by the microphone", heard), ("by the voice service", service), ("Escape twice", escape)):
         for what, on in (("while the PC is about to shut down", lambda: setattr(s.host.system, "down", time.time())), ("while he dictates", lambda: setattr(s.dictation, "on", True)), ("with nothing at work", lambda: None)):

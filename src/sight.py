@@ -6,6 +6,7 @@ words, and may also name a place in it. One that cannot see gets the words and b
 the picture has to change after it: outside of what moves by itself anyway, or the step counts as failed.
 """
 import base64
+import bisect
 import contextlib
 import ctypes as c
 import functools
@@ -39,15 +40,27 @@ def loose(text):
     return re.sub(r"[\W_]+", "", str(text).casefold().translate(LOOSE).replace("1", "l"))
 
 
+SPACELESS = re.compile("[\u0e00-\u0eff\u3040-\u30ff\u3400-\u9fff]")
+
+
 def stands_in(text, read):
-    """Does the picture say this? A number has to be the whole number: loosely, "10" is also in "Reload", and "1" in every l."""
+    """Does the picture say this? Spaces may have been lost or have come in, but "the others" does not say "Theo", and a number has to be the whole number: loosely, "10" is also in "Reload", and "1" in every l.
+    Japanese, Chinese and Thai have no spaces to begin with."""
     want = loose(text)
     ends = [x for x in str(text).casefold() if x.isalnum()]
-    if not want or not (ends and (ends[0].isdigit() or ends[-1].isdigit())):
-        return bool(want) and want in loose(read)
-    begin, end = (r"(?:(?<![^\W_])|(?<=[^\W\d_])(?=\d))", r"(?:(?![^\W_])|(?<=\d)(?=[^\W\d_]))")          # "Page10" has lost its space
-    body = r"[\W_]*".join({"o": "[o0]", "l": "[l1|!ı]"}.get(x, re.escape(x)) for x in want)
-    return bool(re.search((begin if ends[0].isdigit() else "") + body + (end if ends[-1].isdigit() else ""), str(read).casefold()))
+    if want and ends and (ends[0].isdigit() or ends[-1].isdigit()):
+        begin, end = (r"(?:(?<![^\W_])|(?<=[^\W\d_])(?=\d))", r"(?:(?![^\W_])|(?<=\d)(?=[^\W\d_]))")          # "Page10" has lost its space
+        body = r"[\W_]*".join({"o": "[o0]", "l": "[l1|!ı]"}.get(x, re.escape(x)) for x in want)
+        return bool(re.search((begin if ends[0].isdigit() else "") + body + (end if ends[-1].isdigit() else ""), str(read).casefold()))
+    words, at = [x for t in str(read).split() if (x := loose(t))], [0]
+    for x in words:
+        at.append(at[-1] + len(x))
+    whole, most, n = "".join(words), len([t for t in str(text).split() if loose(t)]), -1
+    while want and (n := whole.find(want, n + 1)) >= 0:
+        first, last = bisect.bisect_right(at, n) - 1, bisect.bisect_left(at, n + len(want))
+        if last - first <= most or SPACELESS.search(want) or at[first] == n and at[last] == n + len(want):
+            return True
+    return False
 
 
 def capture(window):
@@ -615,6 +628,7 @@ def follow(old, new, had, now, s, scale=1.0):
 class Sight:
     """What is known about one window from its pictures: the last one, what is in it, and which number each thing has."""
     windows, count = {}, itertools.count(1)     # numbers are never used twice, so an old one can only miss
+    window_corner = 0, 0
 
     def __init__(self):
         self.image = self.read = self.given = None      # the last picture, the one that was read, and the one the brain got
@@ -746,6 +760,9 @@ class Sight:
         if at is None and eyes is not None:
             at = eyes.find(said, self.read)     # nothing where that model is not installed
             if at is None:
+                fits = [r for r in rows.values() if loose(said) and loose(r["label"]) == loose(said)]
+                if len(fits) == 1:              # these very words stand there, once
+                    return dict(fits[0], called=said)
                 raise ValueError(f"nothing on screen matches {json.dumps(said)}; give its number, or its place in the picture")
         elif at is not None:
             told = True
@@ -782,6 +799,8 @@ class Sight:
     def scene(self, step, window):
         """What a yes covers: the thing itself, how it looks, and all the words around it. Numbers may run on."""
         row = window.painted.get(step.get("id"))
+        if row is None and step.get("id") is not None:
+            raise ValueError("what was there has changed since; look again")
         spot = [row["role"], row["label"], row["look"]] if row else self.part(self.read, self.spot(step, window.painted)["box"]).tobytes()
         return spot, getattr(window, "url", ""), [(r["label"], r["value"]) for r in getattr(window, "body", ()) if r["role"] == "Edit"], self.around(window)
 

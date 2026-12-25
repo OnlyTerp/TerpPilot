@@ -6,6 +6,7 @@ import collections
 import contextlib
 import ctypes as c
 import datetime as dt
+import errno
 import filecmp
 import html
 import os
@@ -419,17 +420,30 @@ def names(paths, to="", swap=None):
     return out
 
 
+def again(a, b, wait=.6):
+    """A new name, tried for a moment: a virus scanner looks at a file just after it got one, and Windows says then that it is in use."""
+    return patient(lambda: os.rename(a, b), wait)
+
+
 def rename(pairs):
     """All or none. Through names nobody has, because 1 may have to become 2."""
-    between, done = [(a, os.path.join(os.path.dirname(a), f"~{os.getpid()}-{i}{os.path.splitext(a)[1]}"), b) for i, (a, b) in enumerate(pairs)], []
+    between, done, left = [(a, os.path.join(os.path.dirname(a), f"~{os.getpid()}-{i}{os.path.splitext(a)[1]}"), b) for i, (a, b) in enumerate(pairs)], [], {}
     try:
         for step in (0, 1):
             for row in between:
-                patient(lambda: os.rename(row[step], row[step + 1]))         # a virus scanner opens what has a new name
-                done.append((row[step], row[step + 1]))
+                again(row[step], row[step + 1])
+                done.append((row, step))
     except OSError as e:
-        for a, b in reversed(done):
-            patient(lambda: os.rename(b, a))
+        for row, step in reversed(done):
+            try:
+                row[0] in left or again(row[step + 1], row[step])
+            except OSError:                     # held just now: the others get their old names all the same
+                left[row[0]] = row[step + 1]
+        if left:
+            a, b = next(iter(left.items()))
+            no = Trouble(f"another program held some of them halfway: {os.path.basename(a)} is called {os.path.basename(b)} now" + f", and {len(left) - 1} more have a wrong name" * (len(left) > 1) + ". Close it there and say undo that")
+            no.left = list(left.items())        # whoever asked for it can put these back later
+            raise no
         raise Trouble("one of them is open in another program, so I renamed nothing" if e.winerror == 32 else f"Windows said no, so I renamed nothing: {e.strerror}")
 
 
@@ -444,7 +458,7 @@ def unzip(path, stopped=lambda: False):
     except (NotImplementedError, zipfile.BadZipFile, ValueError):       # its list of what is in it is broken: the end of the file, all that is looked at above, can still be whole
         raise Trouble(broken)
     with z:
-        every, to = z.infolist(), free(os.path.splitext(path)[0], folder=True)
+        every, to = z.infolist(), free(os.path.splitext(path)[0].rstrip(" ."), folder=True)        # Windows keeps no folder that ends like that
         if any(x.flag_bits & 1 for x in every):
             raise Trouble("it needs a password, and that is for you to type")
         if len(every) > 200_000 or shutil.disk_usage(os.path.dirname(path)).free < sum(x.file_size for x in every) + 1e9:
@@ -471,9 +485,13 @@ def unzip(path, stopped=lambda: False):
                         f.write(mark)
         except (OSError, RuntimeError, NotImplementedError, EOFError, zipfile.BadZipFile, zipfile.zlib.error, Trouble) as e:
             shutil.rmtree(to, True)             # only what this very call has made
-            if (getattr(e, "winerror", 0) == 206 or isinstance(e, FileNotFoundError)) and len(os.path.join(into, x.filename)) > 247:         # Windows ends at 260 characters unless that is switched off, and a company's OneDrive is long already
-                raise Trouble("a name in it is too long for Windows in this folder. Move the zip to a folder with a short path and say it again")
-            raise e if isinstance(e, Trouble) else Trouble(barred(e, to) or broken)
+            if isinstance(e, OSError):          # the zip itself may be fine
+                if why := barred(e, to):
+                    raise Trouble(why)
+                if getattr(e, "winerror", 0) == 206 or len(str(e.filename or "")) >= 248 or isinstance(e, FileNotFoundError) and len(os.path.join(into, x.filename)) > 247:         # Windows ends at 260 characters unless that is switched off, and a company's OneDrive is long already
+                    raise Trouble("a name in it is too long for Windows in this folder. Move the zip to a folder with a short path and say it again")
+                raise Trouble("there is not enough room for what is in it" if e.errno == errno.ENOSPC else f"Windows did not let me write what is in it: {e.strerror or e}")
+            raise e if isinstance(e, Trouble) else Trouble(broken)
     return to, sum(not x.is_dir() for x in every)
 
 

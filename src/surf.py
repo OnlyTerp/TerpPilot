@@ -282,10 +282,13 @@ class Surf:
 
     def show(self, page, tab):
         page.click(tab)
-        end = time.perf_counter() + 2
+        end = time.perf_counter() + 3
+        slid = end - 2
         while time.perf_counter() < end:
             if any(t["selected"] and t["id"] == tab["id"] for t in page.glance().tabs):
                 return
+            if slid and time.perf_counter() > slid:         # the row moved under the press, see tab() in desktop.py
+                slid = page.select(tab)
             time.sleep(.03)
         raise pages.Stop(f"the tab {tab['label'][:60]!r} did not come up")
 
@@ -375,10 +378,11 @@ class Surf:
     def level(self, page):
         """The browser says how far it is zoomed, beside the address, as soon as that is not the usual size."""
         a = pages.client()
-        there = a.CreatePropertyCondition(pages.AUTO, "urlbar-zoom-button") if page.fox else a.CreateAndCondition(a.CreatePropertyConditionEx(pages.NAME, "%", 2), a.CreatePropertyCondition(pages.CLASS, "PageActionView"))
+        sign = a.CreateOrCondition(a.CreatePropertyCondition(pages.CLASS, "PageActionView"), a.CreatePropertyCondition(pages.CLASS, "ZoomView"))        # the second one is its name in browsers made from a Chrome of 2025 or older
+        there = a.CreatePropertyCondition(pages.AUTO, "urlbar-zoom-button") if page.fox else a.CreateAndCondition(a.CreatePropertyConditionEx(pages.NAME, "%", 2), sign)
         e = a.ElementFromHandle(page.at["window_id"]).FindFirst(4, there)
-        m = e and re.search(r"(\d+) ?%", e.CurrentName or "")
-        return int(m[1]) if m else None
+        m = e and re.search(r"(\d+)\s?%|%\s?(\d+)", e.CurrentName or "")           # in German, French and Spanish a space that does not break stands between, and in Turkish the sign comes first
+        return int(m[1] or m[2]) if m else None
 
     def notch(self, page, way):
         """One turn of the wheel with ctrl held, over the middle of the page, for this window only."""
@@ -394,6 +398,8 @@ class Surf:
             page.steady()
         if not page.doc:
             raise Trouble("there is no page to zoom here")
+        if page.vivaldi:                        # it does not say its size the way Chrome does
+            raise Unsure("Vivaldi does not say how far it is zoomed, so nothing was done. Press its own keys instead: ctrl+plus, ctrl+minus, or ctrl+0 for the normal size")
 
         def shows(test, wait):
             end = time.perf_counter() + wait

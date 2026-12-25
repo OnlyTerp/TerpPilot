@@ -158,6 +158,45 @@ def in_dialogs():
     t = time.perf_counter(); no = n.in_window(dict(do="click", name="Make"), many, True, True)[1], n.near(dict(do="click", name="Make"), many, ("New board", 1)); t = 1000 * (time.perf_counter() - t); check(f"  and that nothing is called that, in {t:.0f} ms", no == ([], "") and t < 500, (no, t))
 
 
+class Shelf(pilot.Window):
+    """A normal window whose rows are [role, name, enabled, the number of what it is a part of]. then: what a step turns them into, after how many seconds."""
+    def __init__(self, rows, then=None, after=0): super().__init__(self, 1, 1); self.now, self.then, self.after, self.at_, self.did = rows, then, after, None, []; self.title = "Shelf"
+    def call(self, tool, **a):
+        if "element_token" in a: self.did.append((self.rows[int(a["element_token"].partition(":")[2])]["mark"])); self.at_ = self.at_ or time.perf_counter()
+        return dict(ok=True, ms=1, text="", data={})
+    def read(self):
+        rows = self.then if self.then and self.at_ and time.perf_counter() - self.at_ >= self.after else self.now
+        self.rows = {i: dict(role=r[0], label=r[1], value="", enabled=r[2], parent_index=r[3], mark=(r[1], rows[r[3]][1] if r[3] is not None else None)) for i, r in enumerate(rows)}
+        self.snapshot, self.old, self.blind, self.options, self.labels, self.tree = "s", False, False, {}, [], ""; self.text = "\n".join(r["label"] for r in self.rows.values()); return self
+
+
+def in_numbers():
+    """Steps with the numbers that the brain saw, in a normal window: there a number is only a place in the list, and what stands there can be another control by then."""
+    B, E, L = "Button", "Edit", "ListItem"
+    form = lambda on: [[E, "Name", True, None], [B, "Create", on, None]]
+    for after in (0, .4):
+        w = Shelf(form(False), form(True), after); r, _, _, said = job(w, w, 'set 0 "Lisbon"\nclick 1\nlook'); check(f"a button that lights up {after} s after the text before it was written is pressed", [x[0] for x in w.did] == ["Name", "Create"], (w.did, said))
+    w = Shelf([["RadioButton", "Other", True, None], [E, "Width", False, None]], [["RadioButton", "Other", True, None], [E, "Width", True, None]], .2); r, _, _, said = job(w, w, 'click 0\nset 1 "20"\nlook'); check("so is a box that a choice makes ready", [x[0] for x in w.did] == ["Other", "Width"], (w.did, said))
+    w = Shelf(form(False)); t = time.perf_counter(); r, _, _, said = job(w, w, 'set 0 "Lisbon"\nclick 1\nlook'); check("one that stays off is not, and that is said", [x[0] for x in w.did] == ["Name"] and said == ["'Create' is disabled"] and time.perf_counter() - t < 2.5, (w.did, said))
+    w = Shelf([[E, "Name", True, None], [B, "Next", False, None]], [[E, "Name", True, None], [B, "Delete all", True, None]], .2); r, asked, _, said = job(w, w, 'set 0 "Lisbon"\nclick 1\nlook'); check("nor one that says something else once it is on", [x[0] for x in w.did] == ["Name"] and not asked, (w.did, asked, said))
+    bills = lambda *n: [[B, "Refresh", True, None]] + [[L, f"Invoice {x}", True, None] for x in n]
+    for name, then, want in (("one more on top: the one that was meant", bills(1003, 1002, 1001), ["Invoice 1002"]), ("it is gone, and the next one stands there: none", bills(1001, 1000), []), ("only another one is left: none", bills(1001), [])):
+        w = Shelf(bills(1002, 1001), then); r, _, _, said = job(w, w, "click 0\nclick 1\nlook"); check(f"lines that only differ in a number, {name}", [x[0] for x in w.did[1:]] == want, (w.did, said))
+    w = Shelf([[B, "Refresh", True, None], [B, "Unread 3", True, None]], [[B, "Refresh", True, None], [B, "Unread 4", True, None]]); job(w, w, "click 0\nclick 1\nlook"); check("a count that goes on is still the same button", [x[0] for x in w.did[1:]] == ["Unread 4"], w.did)
+    def lines(*names): return [[B, "Refresh", True, None]] + [x for n, name in enumerate(names) for x in ([L, name, True, None], [B, "Open", True, 1 + 2 * n])]
+    for name, then, want in (("a line came on top", lines("New", "Ada", "Ben"), [("Open", "Ada")]), ("the line before it is gone", lines("Ben"), []), ("the lines changed places", lines("Ben", "Ada"), [("Open", "Ada")]), ("a line came below", lines("Ada", "Ben", "Cleo"), [("Open", "Ada")]), ("nothing moved", lines("Ada", "Ben"), [("Open", "Ada")])):
+        w = Shelf(lines("Ada", "Ben"), then); r, _, _, said = job(w, w, "click 0\nclick 2\nlook"); check(f"the same button on every line, {name}: {'the one of that line' if want else 'none'}", w.did[1:] == want, (w.did, said))
+
+    flat = lambda *names: [[B, "Refresh", True, None]] + [x for name in names for x in ([L, name, True, None], [B, "Open", True, None])]
+    for name, then, want in (("a line came on top: none", flat("New", "Ada", "Ben"), []), ("a line came below", flat("Ada", "Ben", "Cleo"), [("Open", None)])):
+        w = Shelf(flat("Ada", "Ben"), then); r, _, _, said = job(w, w, "click 0\nclick 2\nlook"); check(f"where nothing says which line a button is on, {name}", w.did[1:] == want, (w.did, said))
+    for name, stay in (("names beside them", lambda *on: [x for i, n in enumerate(("Ada", "Ben", "Cleo")) for x in (["Text", n, True, None], [B, "Following" if i in on else "Follow", True, None])]), ("nothing beside them", lambda *on: [[B, "Following" if i // 2 in on and i % 2 else "Follow" if i % 2 else "", True, None] for i in range(6)])):
+        w = Shelf(stay(), stay(0)); r, _, _, said = job(w, w, "click 1\nclick 3\nlook"); check(f"a button that says something else once it was pressed moved nothing, {name}: the next one is pressed", len(w.did) == 2 and not said, (w.did, said))
+    turned = lambda *names: [x for i, n in enumerate(names) for x in (["Text", n, True, None], [B, "Following" if n == "Ada" else "Follow", True, None])]
+    w = Shelf([["Text", n, True, None] if j == 0 else [B, "Follow", True, None] for n in ("Ada", "Ben", "Cleo") for j in (0, 1)], turned("Ada", "New", "Ben")); r, _, _, said = job(w, w, "click 1\nclick 3\nlook"); check("  but not where the names moved as well", len(w.did) == 1 and "the lines moved" in said[0], (w.did, said))
+    many = {i: dict(role=B if i % 2 else L, label="Open" if i % 2 else f"Line {i}", parent_index=None) for i in range(5000)}; t = time.perf_counter(); pilot.line_mate(many, many, 4001); t = 1000 * (time.perf_counter() - t); check(f"5,000 of them cost {t:.0f} ms", t < 400, t)
+
+
 class Site(pilot.Window):
     """A page: rows are (number, role, name, in a dialog, place). The press on number 1 turns the first list into the second."""
     def __init__(self, was, now, url="https://practice.test/a", to=None, slow=0):
@@ -206,6 +245,10 @@ def on_pages():
             ("a tab of the browser with that name", Site(base, base), "Create", [1]), ("another page", Site(base, [(7, "Button", "Create", False, (10, 90))], to="https://practice.test/b"), "Create", [1]), ("a dialog with an address of its own", Site(base, base + [(7, "Button", "Create", True, (400, 300))], to="https://practice.test/a/new"), "Create", [1, 7]),
             ("a page that only moved", Site(base, [(1, "Button", "Open", False, (10, -200)), (7, "Button", "Reply", False, (10, 90))]), "Reply", [1]), ("a page that does not stop loading", Site(base, base + box, slow=99), "Save", [1])):
         r, _, b, said = job(page, None, f'click 1\nclick "{answer}"\nlook'); check(f"on a page, {name}: {'pressed' if len(want) > 1 else 'nothing is pressed'}", page.did == want, (page.did, said))
+
+    pager = lambda *n: [(1, "Button", "Open", False, (10, 10))] + [(20 + i, "Button", str(x), False, (10 + 90 * i, 50)) for i, x in enumerate(n)]
+    for name, then, want in (("the page numbers moved on, and the button of 5 is the one of 6 now: nothing is pressed", pager(4, 5, 6), [1]), ("a count that went up is still the same button", pager(3, 4, 6), [1, 22]), ("nothing moved", pager(3, 4, 5), [1, 22])):
+        page = Site(pager(3, 4, 5), then); r, _, b, said = job(page, None, "click 1\nclick 22\nlook"); check(f"on a page, {name}", page.did == want, (page.did, said))
 
 
 # ---- the real thing -----------------------------------------------------------------
@@ -264,5 +307,5 @@ if __name__ == "__main__":
     if "real" in sys.argv:
         if not os.environ.get("TERPPILOT_LAB"): sys.exit("run this through lab/aside.py")
         real()
-    else: written(); table(); in_dialogs(); earlier_request(); on_pages()
+    else: written(); table(); in_dialogs(); in_numbers(); earlier_request(); on_pages()
     print(f"{good} of {good + bad} right"); sys.exit(bool(bad))

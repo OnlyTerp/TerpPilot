@@ -11,6 +11,7 @@ Code decides, not the AI model, and there is no switch to turn it off. It asks b
 - sends a [note to your phone](PHONE.md#a-note-to-your-phone), with the add-on for it
 - presses a button on a web page that books, rents, starts a trial, cancels an order or a booking, applies for something, signs, or goes on with an account such as Google
 - types into a terminal, because there every line can run
+- types several lines into an app where a new line may send them, such as WhatsApp
 - opens a web address with a code, a long text or several words from your screen in it that you did not say, because an address can carry things out
 - restarts or shuts down the PC, starts a program file, or ends an app by force
 - turns off Wi-Fi or Bluetooth, or changes which programs start with Windows

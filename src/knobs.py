@@ -38,9 +38,12 @@ def send(hwnd, message, a=0, b=0, wait=400):
     return out.value
 
 
+SLOW = 3000                                         # what is changed makes a program work: it recalculates or draws anew before it answers. Given up earlier, it is done all the same and called a failure
+
+
 def press(hwnd, code):
-    send(hwnd, 0x100, code, 1)
-    send(hwnd, 0x101, code, 1 | 3 << 30)
+    send(hwnd, 0x100, code, 1, SLOW)
+    send(hwnd, 0x101, code, 1 | 3 << 30, SLOW)
 
 
 def text_of(hwnd):
@@ -68,7 +71,8 @@ def one(want, names, what="here", loose=False):
     """Which of these names is meant. Loose also takes the only one that begins with the words, holds them or is one of what they are many of: right for a list of countries, never for a menu,
     where he is asked about the words that were given and not about the entry they happen to fit."""
     want, have = flat(want), [flat(n) for n in names]
-    for fits in (lambda n: n == want, lambda n: bare(n) == want, lambda n: n.startswith(want), lambda n: want in n, lambda n: words.stem(n) == words.stem(want) != [])[:5 if loose else 2]:
+    letter = lambda n: re.sub(r"(?<=[^\x00-\u052f])\s?\([a-z\d]\)$", "", n)       # in Japan, China and Korea the underlined letter stands behind the name: "\u524a\u9664(D)"
+    for fits in (lambda n: n == want, lambda n: letter(bare(n)) == want, lambda n: n.startswith(want), lambda n: want in n, lambda n: words.stem(n) == words.stem(want) != [])[:5 if loose else 2]:
         hits = [i for i, n in enumerate(have) if want and n and fits(n)]
         if len(hits) == 1:
             return hits[0]
@@ -258,10 +262,13 @@ def in_view(row, rows, sure=False):
     return bool(a)
 
 
+ROW = "Row ", "Zeile ", "Fila ", "Ligne ", "Linha ", "Riga "
+
+
 def line_no(e):
     """Windows Forms calls every cell of a table after its line."""
     text = e.get("label") or ""
-    return "Row " in text and (m := re.search(r"\bRow (\d+)\b", text)) and m[1] or None         # it is asked of every control several times, and hardly any has such a name
+    return any(x in text for x in ROW) and (m := re.search(rf"\b(?:{'|'.join(ROW)})(\d+)\b", text)) and m[1] or None         # it is asked of every control several times, and hardly any has such a name
 
 
 def kept_rows(controls, most):
@@ -294,7 +301,7 @@ def crowd(window, most=100):
             lines.add(at.get(i))
     first |= {i for i, row in at.items() if row in lines}
     for i, e in window.rows.items():
-        if e["role"] in ("Thumb", "ScrollBar") or e["role"] == "Header" and re.fullmatch(r"Row \d+|Top Left Header Cell", e.get("label") or ""):
+        if e["role"] in ("Thumb", "ScrollBar") or e["role"] == "Header" and re.fullmatch(r"(?:Row|Zeile|Fila|Ligne|Linha|Riga) \d+|Top Left Header Cell", e.get("label") or ""):
             skip.add(i)
         elif i not in first and (i in at or e["role"] in LINES):
             up, done = e.get("parent_index"), {i}         # the list, and not the folder or the day that this one stands under
@@ -318,17 +325,61 @@ def crowd(window, most=100):
 
 
 # ---- setting a value ------------------------------------------------------------
-def number(value):
-    m = re.fullmatch(r"\s*(-?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?![\d.])(?:,\d+)?|[\d.,]+))\s*(%?).*", str(value))
+def digits(value):
+    """A number as a program writes it, 1234.5, and what stood behind it. 3,5 is three and a half, 1,500 is fifteen hundred, and 1.234,5 and 1 234.5 are both over a thousand."""
+    text = str(value).replace("\u2212", "-")
+    if m := re.match(r"\s*-?\d{1,3}(?:[\s'\u2019]\d{3})+(?!\d)", text):
+        text = re.sub(r"[\s'\u2019]", "", m[0]) + text[m.end():]
+    m = re.fullmatch(r"\s*(-?[\d.,]*\d)[.,]*\s*(.*)", text)
     if not m:
         raise ValueError(f"{value!r} is not a number")
-    said = re.sub(r"\s", "", m[1]).rstrip(".,")
-    if re.fullmatch(r"-?(?:\d{1,3}(?:\.\d{3})+,\d+|\d{1,3}(?:\.\d{3}){2,}|\d+,\d\d?|0,\d+)", said):      # 1.234,5 and 1.234.567 as half the world writes them, and 3,5 is three and a half
-        said = said.replace(".", "").replace(",", ".")
+    said, marks = m[1], re.findall("[.,]", m[1])
+    if len(set(marks)) == 2:                        # the last one is where the fraction begins
+        said = said.replace("," if marks[-1] == "." else ".", "")
+    elif re.fullmatch(r"-?[1-9]\d{0,2}(?:,\d{3}|(?:[.,]\d{3}){2,})", said):
+        said = re.sub("[.,]", "", said)
+    said = said.replace(",", ".")
+    if said.count(".") > 1:
+        raise ValueError(f"{value!r} is not a number")
+    return said, m[2]
+
+
+def number(value):
+    said, after = digits(value)
+    return float(said), bool(re.match(r"%|per ?cent\b", after, re.I))
+
+
+EITHER = re.compile(r"\s*(-?[1-9]\d{0,2})[.,](\d{3})(?!\d|[.,]\d).*")        # one and a half with three places, or fifteen hundred: that depends on the PC
+
+
+def holds(text, value):
+    """Does a box that says this hold the number that was written into it?"""
     try:
-        return float(said.replace(",", "")), bool(m[2])
+        has, goal = ({number(x)[0]} | ({float(m[1] + m[2]), float(f"{m[1]}.{m[2]}")} if (m := EITHER.fullmatch(x)) and (x == text or "," not in x) else set()) for x in (text, value))
+    except ValueError:                              # some step through words instead
+        return False
+    return bool(has & goal)
+
+
+def spellings(value, had):
+    """How to write a number into a box that said this before. Where a comma begins the fraction, 2.5 is taken for 25; and a box that shows no % takes none."""
+    try:
+        said, after = digits(value)
     except ValueError:
-        raise ValueError(f"{value!r} is not a number") from None
+        return [value]
+    if after.strip() not in ("", "%") or after and "%" in had or EITHER.fullmatch(value) and "," not in value:
+        return [value]
+    if "." not in said:
+        return [said]
+    mark = (m := re.search(r"\d([.,])\d{1,2}(?!\d)", had)) and m[1] or local(0xE)
+    return [said.replace(".", x) for x in ((",", ".") if mark == "," else (".", ","))]
+
+
+def thousandths(value, had):
+    """1,250 for a box that says 0,500: it shows three places, so that is one and a quarter and not twelve hundred and fifty. Gives how it writes that number, or nothing if that is not so."""
+    m, box = EITHER.fullmatch(value), re.search(rf"(?<![\d.,])0([.,])\d{{3}}(?!\d)|\d({re.escape(local(0xE) or '.')})\d{{3}}(?![\d.,])", had)
+    mark = box and (box[1] or box[2])
+    return f"{m[1]}{mark}{m[2]}" if m and mark and not digits(value)[1] and not ("," in value and mark == ".") else None
 
 
 def put(window, row, value):
@@ -343,7 +394,7 @@ def put(window, row, value):
         if not p:
             raise ValueError(f"there is nothing to open under {row.get('label')!r}")
         (p.Expand if want else p.Collapse)()
-        end = time.perf_counter() + .8
+        end = time.perf_counter() + 3
         while bool(p.CurrentExpandCollapseState) != want:
             if time.perf_counter() > end:
                 raise ValueError(f"{row.get('label')!r} did not {'open' if want else 'close'}")
@@ -355,10 +406,10 @@ def put(window, row, value):
         goal = round(low + goal / 100 * (high - low) if share else goal)
         if not low <= goal <= high:
             raise ValueError(f"this slider goes from {low} to {high}")
-        send(h, 0x405, 1, goal)
+        send(h, 0x405, 1, goal, SLOW)
         tall = u.GetWindowLongW(h, -16) & 2
         for what in (4 | (goal & 0xFFFF) << 16, 8):         # and tell the app, as a hand that lets go of it does
-            send(u.GetParent(h), 0x115 if tall else 0x114, what, h)
+            send(u.GetParent(h), 0x115 if tall else 0x114, what, h, SLOW)
         if slider(h)[0] != goal:
             raise ValueError(f"the slider stands at {slider(h)[0]}")
         return True
@@ -366,13 +417,23 @@ def put(window, row, value):
         date(h, value)
         return True
     if row["role"] in ("Edit", "Spinner") and (h := own(window, row, "edit")) and uia()[0].ElementFromHandle(u.GetParent(h)).CurrentControlType == SPINNER:
-        r = window.hands.call("set_value", **window.at, element_token=f"{window.snapshot}:{row['element_index']}", value=value)
-        if not r["ok"]:
-            raise ValueError(r["text"][:240])
-        send(h, 0x100, ENTER, 1)                    # sent to the box alone, so no button of the window hears it. Until then the app does not know the number
-        plain = text_of(h).replace(local(0xF) or ",", "")                                       # the box may have put this PC's mark between the thousands: 1.250 in German is 1250
-        if flat(text_of(h)) != flat(value) and number(value)[0] not in (number(text_of(h))[0], number(plain)[0]):       # some step through words instead
-            raise ValueError(f"the box now says {text_of(h)!r}")
+        def write(text):
+            r = window.hands.call("set_value", **window.at, element_token=f"{window.snapshot}:{row['element_index']}", value=text)
+            if not r["ok"]:
+                raise ValueError(r["text"][:240])
+            send(h, 0x100, ENTER, 1, SLOW)          # sent to the box alone, so no button of the window hears it. Until then the app does not know the number
+            says = text_of(h)
+            return flat(says) == flat(text) or holds(says, goal), says
+        had, goal = text_of(h), value
+        first, *other = spellings(value, had)
+        if exact := thousandths(value, had):
+            first, other, goal = exact, [], exact.replace(",", ".") + "0"        # with four places nothing takes it for thousands
+        took, says = write(first)
+        if not took and other and (flat(says) == flat(had) or holds(says, re.sub("[.,]", "", first))):       # it was not read at all, or without its comma
+            took, says = write(other[0])
+            says = says if took else write(had)[1]  # a box for whole numbers: what came of that may be ten times as much
+        if not took:
+            raise ValueError(f"the box now says {says!r}")
         return True
     cell = window.rows.get(row.get("parent_index")) if row["role"] == "Edit" else None
     if cell and cell["role"] == "DataItem":         # the box that opens in the cell of a table. What is typed there is not kept before enter, but what the cell itself is given is
@@ -400,12 +461,17 @@ def months():
         months.day_first = (lambda s: s.find("d") < s.find("m"))(local(0x1F))
         months.noon = {"am": 0, "pm": 1, "a": 0, "p": 1, local(0x28): 0, local(0x29): 1}
         months.noon.pop("", None)
+        # "Tháng Mười Hai", "दिसंबर" and "μ.μ." are no single words to a pattern, so they are looked for as a whole. The longest first: the tenth month begins like the twelfth
+        whole = {n: english[i - 1] for n, i in months.names.items()} | {n: ("am", "pm")[i] for n, i in months.noon.items()}
+        months.odd = [(re.compile(rf"(?<!\w){re.escape(n)}(?!\w)", re.I), x) for n, x in sorted(whole.items(), key=lambda x: -len(x[0])) if not re.fullmatch(r"[^\W\d_]+|.*\d.*", n)]
     return months.names
 
 
 def when(text, dot=False):
     """What a date or a time says, in parts. 3/4 is read the way this PC writes dates. dot: 14.30 is a time, as Finnish, Danish and Indonesian Windows write it."""
     names, out, spare = months(), {}, []
+    for name, plain in months.odd:
+        text = name.sub(f" {plain} ", text)
     if m := re.search(r"(?<![\d.])(\d{1,2})\.(\d{2})(?:\.(\d{2}))?(?![.\d])" if dot else r"(\d{1,2}):(\d{2})(?::(\d{2}))?", text):
         out.update({k: int(v) for k, v in zip(("h", "mi", "s"), m.groups()) if v})
         text = text[:m.start()] + " " + text[m.end():]
@@ -481,6 +547,7 @@ def date(hwnd, value):
         hour = want["h"] % 12 + 12 * want["pm"] if "pm" in want else want["h"]
         want.update(dict(h=hour % 12 or 12, pm=int(hour >= 12)) if "pm" in have else dict(h=hour))
         want.setdefault("mi", 0)
+        want.setdefault("s", 0)                     # half past two is not 14:30:47
     goal = {p: want.get(p, have[p]) for p in PARTS if p in have}
     if have.get("y", 9999) < 100:
         goal["y"] %= 100
@@ -577,7 +644,7 @@ def bar(hwnd, path, window=None):
     menu, info = u.GetMenu(hwnd), (w.DWORD * 10)(40, 0x10)
     if not menu or u.GetMenuItemCount(menu) < 1 or u.GetMenuInfo(w.HMENU(menu), info) and info[2] & 0x08000000:
         return None
-    send(hwnd, 0x116, menu)                         # apps bring their menus up to date when they are about to open
+    send(hwnd, 0x116, menu, 0, SLOW)                # apps bring their menus up to date when they are about to open
     for n, name in enumerate(path):
         there = entries(menu)
         if not any(x[0] for x in there):
@@ -592,7 +659,7 @@ def bar(hwnd, path, window=None):
             u.PostMessageW(hwnd, 0x111, number_, 0)
             return []
         menu = deep
-        send(hwnd, 0x117, menu, i)
+        send(hwnd, 0x117, menu, i, SLOW)
     if window:
         window.ticks = {re.sub(r"(?:\.{3}|\u2026)$", "", x[0].replace("&", "")) for k, x in enumerate(entries(menu)) if ticked(menu, k)}
     return [path + [re.sub(r"(?:\.{3}|\u2026)$", "", x[0].replace("&", ""))] for x in entries(menu) if x[0]]
@@ -629,17 +696,20 @@ def menu(window, path, row=None, check=lambda: None):
         return done
     before, shown = tops(window.at["pid"]), []
 
-    def popped(wait=.8):
-        """The menu that just came up: its window, and what is in it."""
+    def popped(wait=3):
+        """The menu that just came up: its window, and what is in it. On a slow PC that takes a while, and one that came after nobody waited any more would stay open."""
         end = time.perf_counter() + wait
         while time.perf_counter() < end:
             for h in tops(window.at["pid"]):
                 if h in before:
                     continue
-                if native.kind(h) == POPUP:
-                    got = entries(send(h, 0x1E1))
-                else:
-                    got = [(e.CurrentName or "", bool(e.CurrentIsEnabled), e) for e in elements(uia()[0].ElementFromHandle(h), MENUITEM)]
+                try:
+                    if native.kind(h) == POPUP:
+                        got = entries(send(h, 0x1E1))
+                    else:
+                        got = [(e.CurrentName or "", bool(e.CurrentIsEnabled), e) for e in elements(uia()[0].ElementFromHandle(h), MENUITEM)]
+                except (ValueError, COMError):      # a tip that went away again, or it is not drawn yet
+                    continue
                 if got:
                     before.append(h)
                     shown.append(h)
@@ -675,7 +745,7 @@ def menu(window, path, row=None, check=lambda: None):
         left, said = list(path), []
     try:
         while True:
-            h, got = popped()
+            h, got = popped(.8 if row is None and len(said) == 1 else 3)        # the first from a bar: there is another way for those
             if not got:
                 if row is None and len(said) == 1:
                     return None
@@ -695,12 +765,15 @@ def menu(window, path, row=None, check=lambda: None):
                 deep, m = got[i][2], send(h, 0x1E1)
                 had = ticked(m, i)
                 send(h, 0x1E5, i)
-                for _ in got:
-                    if u.GetMenuState(m, i, 0x400) & 0x80:
+                lit = lambda: next((k for k in range(len(got)) if (state := u.GetMenuState(m, k, 0x400)) not in (-1, 0xFFFFFFFF) and state & 0x80), None)
+                for _ in got:                       # one key at a time, and seen: a second one still on its way would move on from the right entry just before the enter
+                    if (at := lit()) == i:
                         break
                     u.PostMessageW(h, 0x100, DOWN, 1)
-                    time.sleep(.02)
-                else:
+                    if not until(lambda: lit() != at, 1.5):
+                        break
+                    check()
+                if lit() != i:
                     raise ValueError(f"{got[i][0]!r} could not be picked in this menu")
                 u.PostMessageW(h, 0x100, RIGHT if deep else ENTER, 1)
             else:
@@ -801,7 +874,8 @@ def scroll(part, way):
     was, seen = part.CurrentVerticalScrollPercent, part.CurrentVerticalViewSize
     page = 85 * seen / max(.5, 100 - seen)
     part.SetScrollPercent(-1, dict(top=0, bottom=100, up=max(0, was - page)).get(way, min(100, was + page)))
-    if not until(lambda: part.CurrentVerticalScrollPercent != was, .6):
+    over = was <= .1 if way in ("up", "top") else was >= 99.9        # not there yet: then a slow PC only shows it later
+    if not until(lambda: part.CurrentVerticalScrollPercent != was, .6 if over else 2.5):
         raise ValueError("it does not scroll any further that way")
 
 
@@ -927,8 +1001,13 @@ def choose(page, r, value):
     if not typed:
         shut()                                      # an open one cannot be opened, and what is new in it could not be told
     had = {x["id"] for x in page.steady().body}
+    parts = lambda text: {flat(x) for x in re.split("[,;]", text)} - {""}
+    before = parts(page.value_of(r))
     if typed:                                       # typing narrows the list down, and what counts for the page is the entry that is picked
         page.set(dict(r, role="Edit"), value)
+        if (new := getattr(page, "swapped", {}).get(r["id"])) in page.rows:        # the page put another box in its place
+            r = page.rows[new]
+            p = opener(r["el"])
     elif said():
         return True
     else:
@@ -943,9 +1022,10 @@ def choose(page, r, value):
             last, got = got, options()
         except COMError:                            # it is being drawn right now
             last, got = got, []
-        if got and [g[0] for g in got] == [g[0] for g in last]:
+        if got and [g[0] for g in got] == [g[0] for g in last] and (not typed or any(flat(g[0]) == flat(value) for g in got) or all(flat(value) in flat(g[0]) for g in got)):        # typed: until the answer from its server is there, the list shows what it had before. One where every entry has these words in it is the answer
             break
         time.sleep(.025)
+    names = {flat(g[0]) for g in got}
     if typed:
         got = [g for g in got if flat(g[0]) == flat(value)]
         if not got:
@@ -969,6 +1049,11 @@ def choose(page, r, value):
     name, hit = got[i]
     if isinstance(hit, dict) and inside(hit["el"], r["el"]):        # the browser's own list, which was a moment late. It lies in a window of its own: a press there would go through it to what is under it, "Save" for one
         hit = hit["el"]
+    if not typed and isinstance(hit, dict) and hit.get("selected") and flat(name) in before and before <= names:
+        page.key("escape")                          # one that takes several things has it already, and a press would take it out again
+        until(lambda: not opened(), .2)
+        shut()
+        return True
     if isinstance(hit, dict):
         if hit["id"] not in page.steady().rows:     # the page has drawn its list anew
             hit = next((x for x in page.body if x["id"] not in had and x["label"] == name), hit)
@@ -977,7 +1062,17 @@ def choose(page, r, value):
         pick = not page.fox and pattern(hit, 10010, U.IUIAutomationSelectionItemPattern)        # in Firefox that only marks it
         pick.Select() if pick else invoke(hit)
     done = lambda: flat(name) in (flat(page.value_of(r)), flat(r["el"].CurrentName)) or flat(name) in flat(r["el"].CurrentName)
-    if not until(done, 1):
+
+    def among():
+        """One that takes several things says "Red, Blue", or empties itself and puts what was chosen beside it as a small button."""
+        now = page.value_of(r)
+        if flat(now):
+            return flat(now) not in names and flat(name) in parts(now) <= names | before        # "Paris, Texas" is one place, and another one than Paris
+        body = page.steady().body
+        lists = [x["at"] for x in body if x["role"] in ("ListItem", "MenuItem", "TreeItem", "RadioButton")]
+        within = lambda a, b: a[0] >= b[0] - 3 and a[1] >= b[1] - 3 and a[2] <= b[2] + 3 and a[3] <= b[3] + 3
+        return typed and any(x["id"] not in had and x["role"] in ("Text", "Button") and flat(x["label"]) == flat(name) and not any(within(x["at"], b) for b in lists) for x in body)
+    if not until(lambda: done() or among(), 1):
         raise ValueError(f"{r['label']!r} shows {page.value_of(r)!r}, not {name!r}")
     if not isinstance(hit, dict):
         shut()
@@ -1066,6 +1161,7 @@ def fill(page, r, fields, value):
             hour = want["h"] % 12 + 12 * want["pm"] if "pm" in want else want["h"]
             want.update(dict(h=hour % 12 or 12, pm=int(hour >= 12)) if "pm" in have else dict(h=hour))
             want.setdefault("mi", 0)
+            want.setdefault("s", 0)                 # left empty, the whole box would count as empty
     for kind, x in fields:
         if kind not in want:
             continue
@@ -1109,9 +1205,13 @@ def page_menu(page, path, r, check=lambda: None):
                 return [(x["label"], x["enabled"], x) for x in rows]
             last = [x["id"] for x in rows]
             for h in [] if rows else tops(page.at["pid"]):         # the browser's own menu is a window of its own
-                if h not in before and (items := elements(uia()[0].ElementFromHandle(h), MENUITEM)):
-                    before.append(h)
-                    return [(re.sub(r" (?:(?:Ctrl|Alt|Shift)\+\S.*|F\d+)$", "", e.CurrentName or ""), bool(e.CurrentIsEnabled), e) for e in items]
+                try:
+                    if h not in before and (items := elements(uia()[0].ElementFromHandle(h), MENUITEM)):
+                        got = [(re.sub(r" (?:(?:Ctrl|Strg|Alt|Shift|Umschalt(?:taste)?|Maj|May\u00fas|Maiusc)\s?\+\s?\S.*|F\d+)$", "", e.CurrentName or ""), bool(e.CurrentIsEnabled), e) for e in items]
+                        before.append(h)
+                        return got
+                except COMError:                    # a tip that went away again
+                    continue
             time.sleep(.025)
         return []
     button = opener(r["el"]) if r["role"] in ("Button", "SplitButton", "MenuItem", "Hyperlink") else None

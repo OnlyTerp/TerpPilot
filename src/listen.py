@@ -49,7 +49,8 @@ MOST = 240_000                              # letters of a transcript, about fiv
 CLOCK = re.compile(r"(?:(\d+):)?(\d{1,2}):(\d\d)")
 SPELLED = re.compile(r"(?=\d)(?:(\d+) hours?)?(?:,? ?(\d+) minutes?)?(?:,? ?(\d+) seconds?)?")       # how a transcript writes its times today
 MORE = "...more", "...more ", "more ", "\u2026more", "\u2026more "        # what unfolds the text under a video; YouTube shows two kinds of page at the moment
-PAUSES = re.compile(r"(?i)^(?:pau|anhalten|wstrzym|пауза|приостан|一時停止|暂停|暫停|일시중지|duraklat|pozastav|szünet)")      # what the button says while it plays, in YouTube's larger languages
+PAUSES = re.compile(r"(?i)^(?:pau|anhalten|mettre en pause|metti in pausa|wstrzym|пауза|приостан|一時停止|暂停|暫停|일시중지|duraklat|pozastav|szünet)")      # what the button says while it plays, in YouTube's larger languages
+TUBE = re.compile(r".\s-\sYouTube(?:\s[-—]\s|\s(?:\w+\s){1,2}\d+\s|$)")            # a window with a video of YouTube. Edge writes "and 3 more pages" behind it, in its own language
 END = re.compile(r"(?i)(?:references|see also|notes|external links|further reading|related (?:articles|stories|posts|reading)|comments(?: \(\d+\))?|\d+ comments|"
                  r"more (?:from|stories|on|in) .{2,40}|read next|recommended(?: for you)?|sign up for .*|about the author|share this .*|filed under.*|tags?:.*)")
 BY_THE_WAY = re.compile(r"(?:ok|okay|yeah|yes|yep|mhm|uh huh|right|sure|cool|nice|wow|haha|lol|damn|interesting|true|good|great|"
@@ -360,13 +361,20 @@ class Player:
                 return False
             if self.playing == play:
                 return not again
-            invoke(self.button)                 # or it was drawn anew in this moment
-            end = time.perf_counter() + 1
-            while time.perf_counter() < end:
+            was, took = self.button, invoke(self.button)        # or it was drawn anew in this moment
+            begun = time.perf_counter()
+            while (waited := time.perf_counter() - begun) < 1 or waited < 3 and took and self.unchanged(was):       # a slow PC says it late, and a second press on that button would undo the first
                 if self.look(False) and self.playing == play:
                     return True
                 time.sleep(.03)
         return False
+
+    def unchanged(self, button):
+        """Is it still that one? Pages make new ones now and then, and what was pressed on the old one may be lost."""
+        try:
+            return bool(self.button and page.client().CompareElements(self.button, button))
+        except comtypes.COMError:
+            return False
 
 
 # ---- the page -------------------------------------------------------------
@@ -731,7 +739,7 @@ More: jump in the video, read on or from a part.'''
         a = page.client()
         try:
             found = window.doc.FindAll(4, a.CreatePropertyCondition(page.KIND, 50015))
-            hit = next((e for e in (found.GetElement(i) for i in range(min(found.Length, 12))) if re.search(r"(?i)\bseek\b", e.CurrentName or "") or "ytp-progress-bar" in (e.CurrentClassName or "")), None)       # the class is the same in every language
+            hit = next((e for e in (found.GetElement(i) for i in range(min(found.Length, 12))) if "ytp-progress-bar" in (e.CurrentClassName or "") or re.search(r"(?i)\bseek\b", e.CurrentName or "")), None)        # its name is in his language
             return hit and (hit, hit.GetCurrentPattern(10003).QueryInterface(U.IUIAutomationRangeValuePattern))
         except (comtypes.COMError, ValueError):
             return None
@@ -788,7 +796,8 @@ More: jump in the video, read on or from a part.'''
                 window.tap(x, y)
                 if self.arrived(window, at, max(3, 3 * (high - low) / wide), 1.5):
                     return
-        visits(window, f"https://www.youtube.com/watch?v={video_id(window.url)}&t={int(at)}s", still)
+        rest = "".join(f"&{k}={v[0]}" for k, v in parse_qs(urlsplit(window.url).query).items() if k in ("list", "index") and re.fullmatch(r"[\w-]+", v[0]))         # else his playlist would be over
+        visits(window, f"https://www.youtube.com/watch?v={video_id(window.url)}{rest}&t={int(at)}s", still)
         if not self.arrived(window, at, 6, 6):
             raise Trouble("the video did not go there; an ad may be playing")
 
@@ -1176,7 +1185,7 @@ More: jump in the video, read on or from a part.'''
         if window is None or not hasattr(window, "tap"):
             return False
         u.GetWindowTextW(w.HWND(window.at["window_id"]), name, 300)
-        return re.search(r".\s-\sYouTube(?:\s[-—]\s|$)", name.value) is not None
+        return TUBE.search(name.value) is not None
 
     def quick(self, text, window):
         go, hit = lambda act, **more: dict(do="listen", act=act, **more), None

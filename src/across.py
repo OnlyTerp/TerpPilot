@@ -49,17 +49,23 @@ def flat(text):
     return " ".join(("" if text is None or text is False else str(text)).replace("\ufffc", " ").split())       # a 0 is something
 
 
+def digits(text):
+    """A number as Python reads it. A comma is either between thousands or, in much of the world, what a point is here: 8,5 is not 85."""
+    t = re.sub(r"[\s$€£%]", "", text)
+    if re.fullmatch(r"-?\d{1,3}(?:\.\d{3}){2,}", t):          # 1.234.567
+        t = t.replace(".", "")
+    if t.rfind(",") > t.rfind(".") >= 0 and t.count(",") == 1 or "." not in t and re.fullmatch(r"-?(?:\d*,(?!\d{3}$)|0,)\d+", t):
+        t = t.replace(".", "").replace(",", ".")
+    return t.replace(",", "")
+
+
 def alike(want, got):
     """Is that the same value? A sheet may write 1200 as 1,200.00, but 0012 that became 12 is not what was asked for."""
     a, b = flat(want).casefold(), flat(got).casefold()
     if a == b:
         return True
-    def number(t):
-        """A comma is only left out where it parts thousands: 1,5 that a sheet took for 15 is another value."""
-        t = re.sub(r"[\s$€£%]", "", t)
-        return t.replace(",", "") if re.fullmatch(r"[+-]?\d{1,3}(?:,\d{2,3})*,\d{3}(?:\.\d*)?", t) else t
     try:
-        return float(number(a)) == float(number(b)) and not re.match(r"0\d", number(a)) and "%" not in a + b
+        return float(digits(a)) == float(digits(b)) and not re.match(r"0\d", digits(a)) and "%" not in a + b
     except ValueError:
         return False
 
