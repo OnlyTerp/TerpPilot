@@ -80,6 +80,7 @@ TEXT = {".py", ".md", ".toml", ".json", ".js", ".cjs", ".mjs", ".html", ".css", 
 TESTS.append("gamefeed_test.py")
 TESTS.insert(9, "veil_test.py"); STRICT.add("veil")          # with "window" it opens a real Chrome and a real Edge
 TESTS.insert(12, "oddpcs_test.py")
+TESTS.append("madeup_test.py")
 TESTS.insert(12, "breath_test.py"); ELSEWHERE["lastword"] = "the speech model, four of Windows' voices and two minutes of its own"
 ELSEWHERE["card"] = ELSEWHERE["ordinary"] = "Chrome and a hidden desktop"
 ELSEWHERE["longday"] = "Chrome, Electron and a hidden desktop: `longday.py short` takes five minutes, the whole day an hour"
