@@ -208,9 +208,11 @@ class Person:
 
 def test_later():
     """The page has changed since: the same thing, or nothing. Needs no window."""
+    import pilot; was_ = teach.CAPTION, teach.SHUT; teach.CAPTION, teach.SHUT = pilot.captions(0x407, lambda n: "")          # as on a German PC
     def frame(label):
         left = []; teach.Watch.pressed(types.SimpleNamespace(out=left.append), dict(role="Button", label=label, web=False), 1); return left
     ok("he closes a window while he shows it: that is named as left out, in a German or French Windows too", all(frame(x) == ["closing a window"] for x in ("Close", "Schlie\u00dfen", "Fermer", "Cerrar", "Fechar", "Chiudi")) and frame("Minimieren") == [], [frame(x) for x in ("Close", "Schlie\u00dfen", "Minimieren")])
+    teach.CAPTION, teach.SHUT = was_
     host = Host("later"); t, client = host.teach, page.client; page.client = lambda: types.SimpleNamespace(wanted=0)
     def later(was, now, row=0, **more):
         """Which of today's controls is pressed: its number, None if none fits, "stop" with several or the wrong one."""

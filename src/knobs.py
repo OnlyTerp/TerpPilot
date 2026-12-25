@@ -12,6 +12,7 @@ import json
 import re
 import threading
 import time
+import unicodedata
 
 from _ctypes import COMError                        # the window or the control went away meanwhile
 
@@ -53,14 +54,17 @@ def text_of(hwnd):
 
 def flat(text):
     """A menu entry's or an option's words, without its shortcut, its underlined letter and its three dots."""
-    return " ".join(re.sub(r"(?:\t.*|\.{3}|\u2026)$", "", str(text or "")).replace("&", "").split()).casefold()
+    return " ".join(re.sub(r"(?:\.{3}|\u2026)?(?: ?\t.*)?$", "", str(text or "").rstrip()).replace("&", "").split()).casefold()
 
 
 # "Pin (Ctrl+Shift+P)", "Pin Ctrl+Shift+P": many programs that are made of a web page write the shortcut into the name. One key alone counts only if nobody would name a thing like that
-MOD = r"(?:ctrl|control|strg|alt|altgr|option|shift|umschalt|maj|cmd|command|win|windows|super|meta)"
+MOD = r"(?:ctrl|control|strg|alt|altgr|option|shift|umschalt|skift|vaihto|maj|cmd|command|win|windows|super|meta)"
 KEY = r"(?:\S|f\d{1,2}|enter|return|esc|escape|tab|space|spacebar|backspace|del|delete|ins|insert|home|end|pgup|pgdn|page ?(?:up|down)|(?:arrow ?)?(?:up|down|left|right)|plus|minus|entf|einfg|eingabe|leertaste|pos1|ende|suppr|entr\u00e9e)"
 SHORTCUT = re.compile(rf"\s*(?:[(\[](?:(?:{MOD}\s?\+\s?)+{KEY}|f\d{{1,2}}|del|entf|suppr)[)\]]|\s(?:{MOD}\+)+{KEY})$")
-bare = lambda name: name if re.search(r"(?:ctrl|control|strg)\s?\+\s?alt\s?\+\s?(?:del|entf)", name) else re.sub(r"(?:\.{3}|\u2026)$", "", SHORTCUT.sub("", name))       # "Send Ctrl+Alt+Del" sends just that
+# "\u4fdd\u5b58(S)": where the words have no letters, the one to press with Alt stands behind them
+ALT = re.compile(r"(?<=\S)\s?[(\uff08][a-z][)\uff09]$")
+unlettered = lambda name: ALT.sub("", name) if re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", name) else name
+bare = lambda name: name if re.search(r"(?:ctrl|control|strg)\s?\+\s?alt\s?\+\s?(?:del|entf)", name) else re.sub(r"(?:\.{3}|\u2026)$", "", unlettered(SHORTCUT.sub("", name)))       # "Send Ctrl+Alt+Del" sends just that
 
 
 def one(want, names, what="here", loose=False):
@@ -229,25 +233,95 @@ def fix(window):
         pass
 
 
+LINES = {"DataItem", "ListItem", "TreeItem"}
+SLIDES = {"List", "Table", "DataGrid", "Tree"}       # these cut off what is scrolled out of them, and so does what says that it can scroll
+DROPS = {"ComboBox", "Menu", "MenuBar", "MenuItem"}       # what opens from one of these lies over everything around it
+
+
+def sized(e):
+    return (f := e.get("frame")) and f["w"] > 0 and f["h"] > 0 and (f["x"], f["y"], f["x"] + f["w"], f["y"] + f["h"])
+
+
+def in_view(row, rows, sure=False):
+    """Can this control be seen where it stands, or has it been scrolled out? A list can stand in a part that scrolls as well, so not only the nearest one counts. rows: the others, by number.
+    sure: it is about to be pressed, so what stands in a part without a size counts as hidden."""
+    a, up, done, clips = sized(row), rows.get(row.get("parent_index")), {id(row)}, False
+    while a and up and id(up) not in done:
+        done.add(id(up))
+        # in a tree the box of a folder is often only its own line, with what is in it below. And a part without a size of its own hides nothing, as far as telling goes
+        b = sized(up)
+        if sure and up.get("frame") and not b and not clips:
+            return False
+        if b and (up["role"] in SLIDES or "scroll" in (up.get("actions") or []) or not clips) and not (up["role"] in LINES and (clips or row["role"] in LINES)):
+            a, clips = (max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])), True
+            if a[0] >= a[2] or a[1] >= a[3]:
+                return False
+        if up["role"] in DROPS:
+            break
+        up = rows.get(up.get("parent_index"))
+    return bool(a)
+
+
+ROW = "Row ", "Zeile ", "Fila ", "Ligne ", "Linha ", "Riga "
+
+
+def line_no(e):
+    """Windows Forms calls every cell of a table after its line."""
+    text = e.get("label") or ""
+    return any(x in text for x in ROW) and (m := re.search(rf"\b(?:{'|'.join(ROW)})(\d+)\b", text)) and m[1] or None         # it is asked of every control several times, and hardly any has such a name
+
+
+def kept_rows(controls, most):
+    """What of a window is kept: its first controls, all that can be seen, and the rows that are chosen. Gives them by number, and how many rows and how many other controls were left out."""
+    every, keep, rows, others = {e["element_index"]: e for e in controls}, set(), 0, 0
+    chosen = [i for i, e in every.items() if e.get("selected") and e["role"] in LINES][:20]         # after Ctrl+A it is all of them
+    chosen, inside = set(chosen), {}
+    for n, (i, e) in enumerate(every.items()):
+        if n < most or i in chosen or e["role"] == "TabItem" or in_view(e, every):       # a tab can be pressed also where the row of them has no room for it
+            while i in every and i not in keep:           # with all it stands in: whether it can be seen goes by that
+                keep.add(i)
+                i = every[i].get("parent_index")
+    for i, e in every.items():
+        own = e["role"] in LINES or bool(line_no(e))
+        inside[i] = own or inside.get(e.get("parent_index"), False)
+        if i not in keep:
+            rows += own
+            others += not inside[i] and bool(e.get("label")) and e["role"] not in ("Thumb", "ScrollBar")
+    return {i: e for i, e in every.items() if i in keep}, rows, others
+
+
 def crowd(window, most=100):
-    """Which rows not to tell, and which to tell first. Parts of scroll bars and the numbers beside a table are nothing to anybody, and of a long table or list
-    the beginning is enough: every row costs reading time. What was looked for comes first, with the rest of its line."""
-    skip, first, lines, count = set(), set(), set(), {}
-    line = lambda e: (m := re.search(r"\b(?:Row|Zeile|Fila|Ligne|Linha|Riga) (\d+)\b", e.get("label") or "")) and m[1]
+    """Which rows not to tell, which to tell first, how many are not told, and which can be seen where that is not the beginning. Parts of scroll bars and the numbers beside a table are nothing
+    to anybody, and of a long table or list what he sees and the beginning are enough: every row costs reading time. What was looked for comes first, with the rest of its line."""
+    skip, first, lines, groups, spans = set(), set(), set(), {}, []
+    at = {i: no for i, e in window.rows.items() if (no := line_no(e))}       # once for each, because a big window has thousands of them
     for i, e in window.rows.items():
         if window.sought and window.sought in f"{e.get('label') or ''} {e.get('value') or ''}".casefold():
             first.add(i)
-            lines.add(line(e))
-    first |= {i for i, e in window.rows.items() if line(e) and line(e) in lines}
+            lines.add(at.get(i))
+    first |= {i for i, row in at.items() if row in lines}
     for i, e in window.rows.items():
         if e["role"] in ("Thumb", "ScrollBar") or e["role"] == "Header" and re.fullmatch(r"(?:Row|Zeile|Fila|Ligne|Linha|Riga) \d+|Top Left Header Cell", e.get("label") or ""):
             skip.add(i)
-        elif i not in first and (line(e) or e["role"] in ("DataItem", "ListItem", "TreeItem")):
-            group = "table" if line(e) else (e.get("parent_index"), e["role"])
-            count[group] = count.get(group, 0) + 1
-            if count[group] > most and not e.get("selected"):
-                skip.add(i)
-    return skip, first, sum(max(0, n - most) for n in count.values())
+        elif i not in first and (i in at or e["role"] in LINES):
+            up, done = e.get("parent_index"), {i}         # the list, and not the folder or the day that this one stands under
+            while up not in done and (box := window.rows.get(up)) and (box["role"] in LINES | {"Group"} or line_no(box)):
+                done.add(up)                    # a tree that is read while it changes can say that a part is inside of itself
+                up = box.get("parent_index")
+            groups.setdefault((up, "table" if i in at else e["role"]), []).append(i)
+    left = set()
+    for them in groups.values():
+        if len(them) > most:
+            seen = {i for i in them if in_view(window.rows[i], window.rows)}
+            told = set(sorted(them, key=lambda i: i not in seen)[:most]) | {i for i in them if window.rows[i].get("selected")}
+            left |= set(them) - told
+            if seen and min(seen) != them[0]:
+                spans.append(f"{min(seen)} to {max(seen)}")
+    more = len(left)
+    for i, e in window.rows.items():            # the cells of a row that is not told
+        if e.get("parent_index") in left and i not in first and e["role"] not in LINES and i not in at:
+            left.add(i)
+    return skip | left, first, more + window.cut[0], spans
 
 
 # ---- setting a value ------------------------------------------------------------
@@ -393,16 +467,21 @@ def months():
     return months.names
 
 
-def when(text):
-    """What a date or a time says, in parts. 3/4 is read the way this PC writes dates."""
+def when(text, dot=False):
+    """What a date or a time says, in parts. 3/4 is read the way this PC writes dates. dot: 14.30 is a time, as Finnish, Danish and Indonesian Windows write it."""
     names, out, spare = months(), {}, []
     for name, plain in months.odd:
         text = name.sub(f" {plain} ", text)
-    if m := re.search(r"(\d{1,2}):(\d{2})(?::(\d{2}))?", text):
+    if m := re.search(r"(?<![\d.])(\d{1,2})\.(\d{2})(?:\.(\d{2}))?(?![.\d])" if dot else r"(\d{1,2}):(\d{2})(?::(\d{2}))?", text):
         out.update({k: int(v) for k, v in zip(("h", "mi", "s"), m.groups()) if v})
         text = text[:m.start()] + " " + text[m.end():]
     before = None
-    for word in re.findall(r"\d+|[^\W\d_]+", re.sub(r"(?<=\d)(?:st|nd|rd|th)\b|(?<=\d)T(?=\s|$)", " ", text)):
+    line = re.sub(r"(?<=\d)(?:st|nd|rd|th)\b|(?<=\d)T(?=\s|$)", " ", text)
+    if not line.isascii():
+        for name in sorted((x for x in names if re.search(r"[.\u0970]", x) and not re.search(r"\d", x)), key=len, reverse=True):       # Thai "ม.ค." and Hindi "जन॰" are one word each
+            line = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", lambda _: f" {next(iter(k for k, n in names.items() if n == names[name]))} ", line)
+        line = "".join(x if x.isalpha() or x.isdecimal() or unicodedata.category(x)[0] == "M" else " " for x in line)         # their vowels are marks, and belong to the word
+    for word in re.findall(r"\d+|[^\W\d_]+" if line.isascii() else r"\d+|[^\d\s]+", line):
         key = word.casefold()
         if word.isdigit():
             spare.append(word)
@@ -432,9 +511,16 @@ def when(text):
     return out
 
 
+ORDER = "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth".split()
+DAYS = {w: i + 1 for i, w in enumerate(ORDER)} | {f"{ten} {w}": n + i + 1 for ten, n in (("twenty", 20), ("thirty", 30)) for i, w in enumerate(ORDER[:9]) if n + i < 31} | {"thirtieth": 30}
+SPELLED = re.compile(rf"(?i)\b(?:{'|'.join(sorted((d.replace(' ', '[ -]') for d in DAYS), key=len, reverse=True))})\b")
+LOOSE = re.compile(r"(?i)\bat \d+\b(?!:| ?[ap]\b| ?[ap]\.?m\b)|\b\d+ ?o['\u2019 ]?clock\b|\b(?:half|quarter) (?:past|to)\b")       # a time that is not written out: its number would be taken for the day or the year
+
+
 def wish(value):
     """The date or the time he wants. Looked at before anything is touched: a wrong one must not leave half a date behind."""
-    want = when(value)
+    said = re.sub(r"(?i)\b(?:12(?::00)? ?)?(noon|midnight)\b", lambda m: "12:00" if m[1].lower() == "noon" else "0:00", SPELLED.sub(lambda m: str(DAYS[m[0].lower().replace("-", " ")]), value))
+    want = when(said) if not LOOSE.search(said) else {}
     if want.get("y", 100) < 100:
         want["y"] += 2000
     try:
@@ -449,6 +535,12 @@ def wish(value):
 def date(hwnd, value):
     """Windows' own box for a date or a time takes no text. Each of its fields goes up and down with the arrow keys, and what it shows tells which one that was."""
     want, have = wish(value), when(text_of(hwnd))
+    dot = "h" in want and "h" not in have and local(0x1E) == "."
+    have = when(text_of(hwnd), dot)
+    if 1000 < have.get("y", 9999) < 1700:
+        raise ValueError(f"this box counts the years in another calendar, it shows {text_of(hwnd)!r}")
+    if have.get("y", 0) > 2400 and want.get("y", 9999) < 2400:        # Thai Windows counts from the Buddha: 2569 is 2026
+        want["y"] += 543
     if not set(want) & set(have):
         raise ValueError(f"this box only holds something like {text_of(hwnd)!r}")
     if "h" in want:                                 # with or without am and pm, as the box has it
@@ -459,7 +551,7 @@ def date(hwnd, value):
     goal = {p: want.get(p, have[p]) for p in PARTS if p in have}
     if have.get("y", 9999) < 100:
         goal["y"] %= 100
-    now = lambda: when(text_of(hwnd))
+    now = lambda: when(text_of(hwnd), dot)
     for order in (PARTS, ("d", "m", "y", "h", "mi", "s", "pm")):       # the other way round when an earliest or a latest day stood in between
         for part in [p for p in order if p in goal]:
             for turn in range(2 * len(PARTS)):
@@ -849,7 +941,7 @@ def turn(page, r, value):
     goal = low + goal / 100 * (high - low) if share else goal
     if not low <= goal <= high:
         raise ValueError(f"this slider goes from {low:g} to {high:g}")
-    tick = q.CurrentSmallChange or 0
+    tick = max(0, q.CurrentSmallChange or 0)        # some say "not a number"
     there = lambda: abs(q.CurrentValue - goal) <= tick / 2 + 1e-9
     try:
         q.SetValue(goal)
@@ -899,7 +991,10 @@ def choose(page, r, value):
 
     def shut():
         if opened():
-            p.Collapse()
+            try:
+                p.Collapse()
+            except COMError:                        # it has closed by itself in the meantime, and Firefox calls that a mistake
+                pass
             if not until(lambda: not opened(), .25):
                 page.tap(*page.point(r))            # one that the page has made may only listen to a press
                 until(lambda: not opened(), .4)
@@ -919,11 +1014,7 @@ def choose(page, r, value):
         p.Expand() if p and not opened() else page.tap(*page.point(r))
 
     def options():
-        kids = elements(r["el"], 50007)
-        if not kids and page.fox:                   # Firefox shows them in a part of its own, which stays there with the old ones when it is closed
-            import gecko
-            box = gecko.called(a, a.ElementFromHandle(page.at["window_id"]), "ContentSelectDropdownPopup")
-            kids = elements(box, 50007) if box and not box.CurrentIsOffscreen and opened() else []
+        kids = elements(r["el"], 50007) or ([] if typed or not opened() else page.dropped())
         return [(e.CurrentName or "", e) for e in kids] if kids else [(x["label"], x) for x in page.steady().body if x["id"] not in had and x["role"] in ("ListItem", "MenuItem", "TreeItem", "RadioButton")]
     got, end = [], time.perf_counter() + (.7 if typed else 1.2)
     while time.perf_counter() < end:                # a long list comes in pieces: it is there when two looks agree
@@ -968,7 +1059,7 @@ def choose(page, r, value):
             hit = next((x for x in page.body if x["id"] not in had and x["label"] == name), hit)
         page.tap(*page.point(hit))
     else:
-        pick = pattern(hit, 10010, U.IUIAutomationSelectionItemPattern)
+        pick = not page.fox and pattern(hit, 10010, U.IUIAutomationSelectionItemPattern)        # in Firefox that only marks it
         pick.Select() if pick else invoke(hit)
     done = lambda: flat(name) in (flat(page.value_of(r)), flat(r["el"].CurrentName)) or flat(name) in flat(r["el"].CurrentName)
 
@@ -1001,8 +1092,8 @@ def parts_of(page, r, spins=None):
             groups.append([])
         groups[-1].append(x)
     row = next((g for g in groups if r["role"] == "Edit" or any(x["id"] == r["id"] for x in g)), [])
-    out, tops_ = [], []
-    for x in row:
+    out, tops_ = [(x["part"], x) for x in row if "part" in x], []
+    for x in [] if out else row:
         q = pattern(x["el"], 10003, uia()[1].IUIAutomationRangeValuePattern)
         tops_.append(q.CurrentMaximum if q else 0)
     for n, (x, most) in enumerate(zip(row, tops_)):
@@ -1014,8 +1105,14 @@ def parts_of(page, r, spins=None):
     return out if len(out) > 1 and all(kinds) and len(set(kinds)) == len(kinds) else []
 
 
+MORNING = re.compile(r"a|오전|上午|午前|ص|π|पूर्व", re.I)        # AM, where the clock has twelve hours
+
+
 def field(page, x):
     """The number in one field of such a box, also where it is written as December or in another language: AM is 1 and PM is 2. None while it is empty."""
+    if "part" in x:                                 # Firefox gives no numbers, only what stands there
+        now = page.value_of(x)
+        return (1 if MORNING.match(now) else 2) if x["part"] == "pm" and re.search(r"\w", now) else int(now) if now.isdecimal() else None
     q = page.value_of(x) != "0" and pattern(x["el"], 10003, uia()[1].IUIAutomationRangeValuePattern)       # a filled one shows 00
     return int(q.CurrentValue) if q else None
 
@@ -1033,12 +1130,21 @@ def says(page, r, spins=None):
     return "T".join(x for x in (day, ":".join(f"{n[k]:02d}" for k in ("h", "mi", "s") if k in n)) if x)
 
 
+def into(page, x):
+    """Press on one field of a date. In Firefox a press can be lost, and the digits would go into what he is writing."""
+    if page.fox:
+        if not page.aim(x, page.point(x)):
+            raise ValueError(f"{x['label']!r} did not take the cursor")
+        return
+    page.tap(*page.point(x))
+    time.sleep(.05)
+
+
 def fill(page, r, fields, value):
     """Type a date or a time into the browser's own box, one field after the other. Nothing at all empties it."""
     if not value.strip():
         for _, x in [f for f in fields if f[1]["id"] == r["id"]] or fields:        # one field, or the whole box
-            page.tap(*page.point(x))
-            time.sleep(.05)
+            into(page, x)
             page.key("backspace")
             if not until(lambda: field(page, x) is None, .5):
                 raise ValueError(f"{x['label']!r} cannot be emptied")
@@ -1062,9 +1168,8 @@ def fill(page, r, fields, value):
         goal = want[kind] + (kind == "pm")
         right = lambda: field(page, x) == goal
         if not right():
-            page.tap(*page.point(x))
-            time.sleep(.05)
-            page.key("up") if kind == "pm" else page.chars(f"{goal:0{4 if kind == 'y' else 2}d}")       # no letter means PM in every language, but there are only two
+            into(page, x)
+            page.key("up") if kind == "pm" else page.digits(f"{goal:0{4 if kind == 'y' else 2}d}")       # no letter means PM in every language, but there are only two
             if not until(right, .5) and not (kind == "pm" and (page.key("up"), until(right, .5))[1]):
                 raise ValueError(f"{x['label']!r} shows {page.value_of(x)!r}, not {'PM' if goal == 2 else 'AM' if kind == 'pm' else goal}")
     return True

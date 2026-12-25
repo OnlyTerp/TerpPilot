@@ -28,6 +28,7 @@ import words
 from comtypes import COMMETHOD, GUID, HRESULT, COMObject, IUnknown
 from native import u
 from pc import Trouble
+from pilot import staying, visits
 
 U = page.U
 RATE, KEEP = 16000, 180                     # what the ears' model wants; seconds kept
@@ -41,7 +42,7 @@ CLOCK = re.compile(r"(?:(\d+):)?(\d{1,2}):(\d\d)")
 SPELLED = re.compile(r"(?=\d)(?:(\d+) hours?)?(?:,? ?(\d+) minutes?)?(?:,? ?(\d+) seconds?)?")       # how a transcript writes its times today
 MORE = "...more", "...more ", "more ", "\u2026more", "\u2026more "        # what unfolds the text under a video; YouTube shows two kinds of page at the moment
 PAUSES = re.compile(r"(?i)^(?:pau|anhalten|mettre en pause|metti in pausa|wstrzym|пауза|приостан|一時停止|暂停|暫停|일시중지|duraklat|pozastav|szünet)")      # what the button says while it plays, in YouTube's larger languages
-TUBE = re.compile(r".\s-\sYouTube(?:\s-\s|\s(?:\w+\s){1,2}\d+\s|$)")            # a window with a video of YouTube. Edge writes "and 3 more pages" behind it, in its own language
+TUBE = re.compile(r".\s-\sYouTube(?:\s[-—]\s|\s(?:\w+\s){1,2}\d+\s|$)")            # a window with a video of YouTube. Edge writes "and 3 more pages" behind it, in its own language
 END = re.compile(r"(?i)(?:references|see also|notes|external links|further reading|related (?:articles|stories|posts|reading)|comments(?: \(\d+\))?|\d+ comments|"
                  r"more (?:from|stories|on|in) .{2,40}|read next|recommended(?: for you)?|sign up for .*|about the author|share this .*|filed under.*|tags?:.*)")
 BY_THE_WAY = re.compile(r"(?:ok|okay|yeah|yes|yep|mhm|uh huh|right|sure|cool|nice|wow|haha|lol|damn|interesting|true|good|great|"
@@ -372,7 +373,7 @@ def whole(el, doc=None):
     """All the text of a page, or of one part of it, also what is further down."""
     try:
         text = (doc or el).GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern)
-        return (text.RangeFromChild(el) if doc else text.DocumentRange).GetText(-1) or ""
+        return page.paragraphs(text.RangeFromChild(el) if doc else text.DocumentRange)
     except (comtypes.COMError, ValueError, AttributeError):
         return ""
 
@@ -474,7 +475,7 @@ More: jump in the video, read on or from a part.'''
     def on(self):
         """The switch in the settings, as it is now."""
         try:
-            return json.loads((self.host.data / "settings.json").read_text("utf-8")).get("listen") is True
+            return json.loads((self.host.data / "settings.json").read_text("utf-8-sig")).get("listen") is True
         except (OSError, ValueError, AttributeError):
             return False                        # other people may be talking: only when he switched it on
 
@@ -603,12 +604,12 @@ More: jump in the video, read on or from a part.'''
         self.fetching = p = subprocess.Popen(
             [sys.executable.replace("pythonw", "python"), "-m", "yt_dlp", "--ignore-config", "--no-cookies", "--no-cookies-from-browser", "--no-cache-dir", "--skip-download", "--no-playlist",
              "--ignore-no-formats-error", "--no-warnings", "--socket-timeout", "8", "-J", "https://www.youtube.com/watch?v=" + key],
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, creationflags=0x08000000)
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, env=os.environ | parts.way_out("www.youtube.com"), creationflags=0x08000000)
         try:
             url = track(json.loads(p.communicate(timeout=20)[0]))
             if not url or not re.match(r"https://(?:[\w-]+\.)*(?:youtube|google)\.com/", url):
                 return []
-            with urllib.request.urlopen(url, timeout=8) as r:
+            with urllib.request.build_opener(parts.through()).open(url, timeout=8) as r:
                 events = json.loads(r.read(20_000_000)).get("events") or []
             return lines([(e.get("tStartMs", 0) / 1000, "".join(x.get("utf8", "") for x in e.get("segs") or [])) for e in events], 0)
         except (OSError, ValueError, AttributeError, http.client.HTTPException, subprocess.TimeoutExpired) as e:          # HTTPException: the line broke in the middle of it
@@ -691,8 +692,8 @@ More: jump in the video, read on or from a part.'''
                 if was:
                     press(was, lambda: True, 0)
                 if down is not None and abs((page.depth(window.doc) or 0) - down) > .5:
-                    window.doc.GetCurrentPattern(10004).QueryInterface(U.IUIAutomationScrollPattern).SetScrollPercent(-1, down)
-            except (page.Stop, comtypes.COMError, ValueError):
+                    page.scrolling(window.doc).SetScrollPercent(-1, down)
+            except (page.Stop, comtypes.COMError, ValueError, AttributeError):
                 pass
 
     def ask(self, text):
@@ -731,6 +732,7 @@ More: jump in the video, read on or from a part.'''
 
     def jump(self, step, window):
         self.video(window)
+        there = staying(window)                 # to look for the part he means can take a while
         to = str(step.get("to") or "")
         at = seconds(to)
         if not to and step.get("by") is not None:
@@ -753,11 +755,13 @@ More: jump in the video, read on or from a part.'''
             if not m:
                 raise Trouble(f"I went through the whole video and found nothing about {re.sub(r'^(?:where|when) (?:he|she|they|it) (?:talks?|says?|gets?)(?: about| to)? |^about ', '', to)}")
             at = max(0, seconds(m[0]) - 1)
-        steadily(lambda: self.seek(window, at))         # to a moment, so a second time does no harm
+        steadily(lambda: self.seek(window, at, there))         # to a moment, so a second time does no harm
         step["at"] = clock(at)
 
-    def seek(self, window, at):
-        """A click on that line, which is good to a second or so. When the page has none, or it did not listen: the address with the time in it."""
+    def seek(self, window, at, still=None):
+        """A click on that line, which is good to a second or so. When the page has none, or it did not listen: the address with the time in it. still: from staying(), if it is tried more than once."""
+        still = still or staying(window)
+        still()
         window.hover()
         found = self.bar(window)
         if found:
@@ -772,7 +776,7 @@ More: jump in the video, read on or from a part.'''
                 if self.arrived(window, at, max(3, 3 * (high - low) / wide), 1.5):
                     return
         rest = "".join(f"&{k}={v[0]}" for k, v in parse_qs(urlsplit(window.url).query).items() if k in ("list", "index") and re.fullmatch(r"[\w-]+", v[0]))         # else his playlist would be over
-        window.visit(f"https://www.youtube.com/watch?v={video_id(window.url)}{rest}&t={int(at)}s")
+        visits(window, f"https://www.youtube.com/watch?v={video_id(window.url)}{rest}&t={int(at)}s", still)
         if not self.arrived(window, at, 6, 6):
             raise Trouble("the video did not go there; an ad may be playing")
 

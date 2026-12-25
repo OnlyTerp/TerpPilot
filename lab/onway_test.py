@@ -243,11 +243,11 @@ def folders():
     """shell:Downloads: Explorer opens a window, a tab, or brings up the one that shows it already."""
     def ask(plot, front=5, title="Letters", takes=99):
         now, d = Clock(), desktop.Desktop.__new__(desktop.Desktop); d.only = None; wins, up, t = {5: title, 6: "Photos"}, [front], []
-        def rows():
+        def rows(age=2):
             if t and now.t - t[0] > plot[0]: wins.update(plot[1]); up[0] = plot[2]
             return [dict(window_id=h, pid=1, app_name="explorer.exe", title=x) for h, x in wins.items()]
         d.windows, d.front_of = rows, lambda x: x["window_id"]; was = desktop.time, desktop.native
-        desktop.time, desktop.native = now, Fake(launch=lambda _: t.append(now.t), u=Fake(GetForegroundWindow=lambda: up[0]))
+        desktop.time, desktop.native = now, Fake(launch=lambda _: t.append(now.t), u=Fake(GetForegroundWindow=lambda: up[0]), titles=lambda: [(h, 1, x) for h, x in wins.items()], shape=lambda h: (0, 0, 9, 9, False, False)); d.listed = None, 0; d.quit = bool
         try: return said(lambda: d.folder("downloads")), now.t - t[0]
         finally: desktop.time, desktop.native = was
     got = ask((1.2, {9: "Downloads"}, 9)); check("a folder opens while another one is in front: the new window is taken, not the one he was in", got[0] == 9, got)

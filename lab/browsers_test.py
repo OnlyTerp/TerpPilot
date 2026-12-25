@@ -147,10 +147,10 @@ def says():
     still = [song + x for x in ("", " – stummgeschaltet", ": audio silenciado", f"{b}–{b}Son coupé", " - Audio disattivato", " - Áudio desativado", f"{b}– Teil der Gruppe Musik", ": parte del grupo Música", " – Fait partie du groupe Musique", " - Parte del gruppo Musica", ": parte do grupo Música", f"{b}– angepinnt", ": fijado", " - Épinglée", " (fixada)",
              " - Video playing in picture-in-picture mode", f" – Vidéo diffusée en mode{b}PIP", " - Inactive tab", f" - Inactive tab - 135{b}MB freed up", f"{b}– Inaktiver Tab{b}– 84{b}MB freigegeben", f"{b}– Hohe Arbeitsspeichernutzung{b}– 1,2{b}GB", " - Desktop content shared", f"{b}: autorisation demandée, appuyez sur F6 pour répondre")]
     got = [x for x in loud + still if page.tab_name(x) != song] + [x for x in ("Guia inativa em " + song, f"Uso de memoria de {song}: 90{b}MB") if page.tab_name(x) != song]; check("a tab is called what its page is called, whatever the browser adds in his language", not got, got)
-    got = [x for x in loud if not page.makes_sound(x)], [x for x in still if page.makes_sound(x)]; check("  and which one makes sound is known in each of them", got == ([], []), got)
-    got = [x for x in ("Android: uso de memoria en apps - Google", "Kurs: Audiowiedergabe in Python - YouTube", "News: Audio", "Contenido compartido: reglas del grupo", "Mein Teil: Gruppe", "") if page.tab_name(x) != x or page.makes_sound(x)]; check("  a page that only talks of such things keeps its name", not got, got)
+    got = [x for x in loud if not page.sounds(x)], [x for x in still if page.sounds(x)]; check("  and which one makes sound is known in each of them", got == ([], []), got)
+    got = [x for x in ("Android: uso de memoria en apps - Google", "Kurs: Audiowiedergabe in Python - YouTube", "News: Audio", "Contenido compartido: reglas del grupo", "Mein Teil: Gruppe", "") if page.tab_name(x) != x or page.sounds(x)]; check("  a page that only talks of such things keeps its name", not got, got)
     import surf
-    def level(name): return surf.Surf.level(None, Fake(at=dict(window_id=5)))
+    def level(name): return surf.Surf.level(None, Fake(at=dict(window_id=5), fox=False))
     def sized(cls):
         """What a window says whose sign for the size has this class."""
         rule = lambda p, v: (lambda e: e.CurrentClassName == v) if p == page.CLASS else lambda e: v in e.CurrentName

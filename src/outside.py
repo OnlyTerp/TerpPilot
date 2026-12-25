@@ -193,8 +193,8 @@ class Given:
     def ask(self, text, on_text=None, picture=None):
         trouble = re.match(r"Problem: (.*?)\. The steps after it did not run\.\n", text, re.S)
         out, why, moved = [], trouble and trouble[1], False
-        if self.before is None and self.window():
-            self.before = sight(self.window())
+        if self.before is None:
+            self.before = sight(self.window()) if self.window() else ("", "")
         while self.steps and not why and not self.job.halted:
             s = self.steps[0]
             if out and (s["do"] == "wait" or s.get("add")):
@@ -485,7 +485,7 @@ class Outside:
             path = self.s.data / "agents.jsonl"
             if path.exists() and path.stat().st_size > 2_000_000:
                 path.replace(path.with_suffix(".old.jsonl"))
-            with open(path, "a", encoding="utf-8") as f:
+            with open(path, "a", encoding="utf-8", errors="replace") as f:       # half an emoji, where a script cut its goal off: the work is done by now, and must not be told as broken
                 f.write(json.dumps(dict(at=time.strftime("%Y-%m-%d %H:%M:%S"), who=job.who, says=str(job.ask.get("who") or "")[:40], verb=job.verb, asked=privacy.scrub(job.text)[:300], status=r["status"], ms=took), ensure_ascii=False) + "\n")
         except OSError as e:
             self.s.log("note", text=f"agents.jsonl: {e}")
@@ -601,6 +601,11 @@ class Outside:
             raise Stop("that window is private")
         return self.shown(found)
 
+    def nowhere(self, job):
+        """Is there no window to begin in? None is in front, or the one that this program used is closed."""
+        found = job.me in self.seen and self.seen[job.me][0] or self.s.desktop.current()
+        return found is None or not pilot.native.u.IsWindow(pilot.native.w.HWND(found.at["window_id"]))
+
     def view(self, job, window, whole=False):
         """What a window shows, and remembered, so its ids are only good for as long as they mean the same.
         A program that says it remembers as well gets only what is new in a long one."""
@@ -636,8 +641,10 @@ class Outside:
         return r
 
     def act(self, job, g):
-        w, seen, d, steps = self.window(job), self.seen.get(job.me, (None, {})), self.s.desktop, job.ask["steps"]
-        if seen[0] is None or seen[0].at != w.at:
+        seen, d, steps = self.seen.get(job.me, (None, {})), self.s.desktop, job.ask["steps"]
+        first = job.ask.get("window") is None and steps[0]["do"] in GOING and self.nowhere(job)        # opening something needs no window
+        w = None if first else self.window(job)
+        if w is None or seen[0] is None or seen[0].at != w.at:
             seen = (w, {})
         had = {x["window_id"] for x in d.windows()}
         came = lambda: [dict(window=d.numbers[x["window_id"]], app=x["app_name"], title=x["title"][:100]) for x in self.windows()
@@ -662,7 +669,7 @@ class Outside:
             self.seen.pop(job.me, None)
             now, new = None, came()
         say = f"{n} step{'s' * (n != 1)} ran." if done else f"{r['say']} ({n} of {len(steps)} steps ran)"
-        if now is None:
+        if now is None and g.window is not None:
             say += " That window is closed now."
         elif n and now == brain.before and not new:
             say += " Nothing in the window changed."

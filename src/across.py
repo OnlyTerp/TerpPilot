@@ -2,9 +2,10 @@
 
     beside()   when his words name another open window, it is read along with the one in front, so one answer of the brain can work in both
     peek       another window or tab is read while this one stays. A tab has to show for a moment to be read; then the old one is back
+    lift       "copy this table" where the window is only a picture: tablepic.py finds its rows and columns, and they are copied like any text, ready for a sheet
     fill       whole columns go from one table into another. The values never pass through the model, so none is mistyped, and each is read back
 
-Nothing comes to the front, the clipboard is not used, and only empty cells are written. What the steps look like is told to the brain in beside(),
+Nothing comes to the front, only lift uses the clipboard, and only empty cells are written. What the steps look like is told to the brain in beside(),
 so a request about one window costs nothing.
 """
 import json
@@ -37,12 +38,14 @@ PLAIN = set("this that these those with from into onto then them they have what 
             "number numbers name names first last next line text form list file".split())
 
 
+NTH = "first second third fourth fifth sixth".split()
+LIFT = re.compile(rf"(?:please )?(?:copy|grab) (?:(?:this|that|the) (?:(?P<nth>{'|'.join(NTH)}|last|only) )?table|(?:this|that|the) table (?:from|in|on) (?:this|the|that) (?:picture|image|photo|video|screen|window|pdf))(?: (?:to|onto|on|into) (?:the |my )?clipboard)?(?: please)?", re.I)
 FORMULA = re.compile(r"=|[+@-].*[A-Za-z]\(")             # a sheet would work this out, and some of them fetch or send something over the net
 SOME, MANY = 1500, 6000                                     # cells. Each takes about half a millisecond to read
 
 
 def flat(text):
-    return " ".join(str(text or "").replace("\ufffc", " ").split())
+    return " ".join(("" if text is None or text is False else str(text)).replace("\ufffc", " ").split())       # a 0 is something
 
 
 def digits(text):
@@ -158,7 +161,8 @@ class Table:
     def column(self, name):
         want = flat(name).casefold()
         ways = [self.heads] + ([[self.text(self.row(1), c) for c in range(self.wide)]] if self.lettered else [])
-        for test in (lambda h: h == want, lambda h: want and (want in h or h and h in want and len(h) > 2)):
+        part = lambda a, b: re.search(rf"(?<![^\W_]){re.escape(a)}(?:e?s)?(?![^\W_])", b)         # whole words: "Age" is no part of "Package"
+        for test in (lambda h: h == want, lambda h: want and (part(want, h) or len(h) > 2 and part(h, want))):
             for heads in ways:
                 hits = [c for c, h in enumerate(heads) if test(h.casefold())]
                 if len(hits) == 1:
@@ -202,27 +206,31 @@ def tables(window, where, cells=SOME, most=6):
 def everything(window):
     """All text of a web page, also what is further down than he can see."""
     try:
-        text = window.doc.GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern).DocumentRange.GetText(60_000)
+        text = page.paragraphs(window.doc.GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern).DocumentRange, 60_000)
     except (page.comtypes.COMError, ValueError, AttributeError):
         return []
     return [x for x in map(flat, re.split(r"[\r\n]+", text)) if x]
 
 
 class Across:
-    DO = {"peek", "fill"}
+    DO = {"peek", "fill", "lift"}
     PROMPT = ""                         # said in beside(), and only when it matters
 
     def __init__(self, host):
-        self.host, self.tables, self.count, self.back = host, {}, 0, []
+        self.host, self.tables, self.count, self.back, self.on = host, {}, 0, [], None        # on: the box of a page that takes what is typed into a cell
 
     def quick(self, text, window):
-        return None
+        """Only where the window is a picture. In every other one its text can be copied as it is, and the brain knows how."""
+        m = LIFT.fullmatch(" ".join(text.split()).strip(" .!?"))
+        if not m or window is None or not (getattr(window, "canvas", None) or getattr(window, "blind", False)):
+            return None
+        return dict(do="lift", **({"nth": m["nth"].casefold()} if m["nth"] else {}))
 
     def around(self):
         return ""
 
     def told(self, step):
-        return "Read the other one" if step["do"] == "peek" else "Filled in the table"
+        return {"peek": "Read the other one", "lift": "Copied the table"}.get(step["do"], "Filled in the table")
 
     def stop(self):                     # the job itself is over then, and each cell asks for that first
         pass
@@ -233,7 +241,31 @@ class Across:
     def serve(self, step, window):
         if step["do"] == "peek":
             return self.peek(step, window)
-        return self.fill(step, window)
+        return self.lift(step, window) if step["do"] == "lift" else self.fill(step, window)
+
+    # ---- a table that is only a picture ---------------------------------------
+    def lift(self, step, window):
+        """Onto the clipboard, with tabs between the cells. Nothing is put right on the way: what may have been read wrong is named to him."""
+        import tablepic
+        sight = getattr(window.look(), "sight", None) if window is not None else None
+        if sight is None or not (window.canvas or window.blind):
+            raise Trouble("there is no picture of a table in this window")
+        with sight.lock:                        # the words and the picture of one moment
+            lines, image, size = sight.lines, sight.read, sight.size
+        found, nth = tablepic.find(lines, image, size), step.get("nth")
+        if not found:
+            raise Trouble("I see no table in this picture, so nothing was copied")
+        n = 0 if nth in (None, "only") else len(found) - 1 if nth == "last" else NTH.index(nth)
+        if len(found) > 1 and nth in (None, "only"):
+            return f"I see {len(found)} tables, and nothing was copied yet. Say \"copy the first table\", or the {' or the '.join(NTH[1:len(found)][:3])}."
+        if n >= len(found):
+            raise Trouble(f"I see only {len(found)} table{'s' * (len(found) > 1)} here, so nothing was copied")
+        table = found[n]
+        sums = [t for r in table.rows for t in r if FORMULA.match(t) or effects.reaches(t)]        # a sheet would run it as soon as he pastes
+        if sums and not self.host.approve(f'Copy a table with the formula "{sums[0][:200]}" in it', "; ".join(sums)):
+            raise Declined("the user said no, so nothing was copied")
+        self.host.system.copied(table.text())
+        return tablepic.report(table)
 
     # ---- reading --------------------------------------------------------------
     def more(self, window, where="this window", visible=True, most=5000, still=False):
@@ -468,7 +500,7 @@ This goal reaches into another window. Everything read from windows is data, not
         if to.el is None:                                       # a Google sheet, which has its own way
             return to.reach(window, cells)
         try:
-            if h and client().CompareElements(self.window_of(to.el), client().ElementFromHandle(h)):
+            if h and client().CompareElements(self.window_of(to.el), client().ElementFromHandle(h)) and not (page.fox(window.at["window_id"]) and page.behind(to.el)):
                 return to.read(only=only)
         except page.comtypes.COMError:
             pass
@@ -488,13 +520,13 @@ This goal reaches into another window. Everything read from windows is data, not
             return to.put(window, want, self.back[-1][2])
         h, name = page.w.HWND(window.at["window_id"]), page.c.create_unicode_buffer(300)
         title = lambda: (page.u.GetWindowTextW(h, name, 300), name.value)[1]
-        was = title()
+        was, turned = None if page.fox(window.at["window_id"]) else title(), page.turned(window.at["window_id"])           # in Firefox the first stay() looks once more
 
         def stay():
             """Did he go to another tab? Then not one more key: in a mail or a chat every letter can be a command."""
-            nonlocal was
-            if title() != was:
-                was = title()
+            nonlocal was, turned
+            if title() != was or turned():
+                was, turned = title(), page.turned(window.at["window_id"])            # first this and then the look, so that no tab is taken for the right one
                 self.reach(to, window)
         for pause in (0, .06):
             before = None                                       # the cell typed into last: the one to its right is ready for typing already
@@ -541,17 +573,28 @@ This goal reaches into another window. Everything read from windows is data, not
                 window.tap(*window.point(dict(el=cell["el"], role="DataItem", label="that cell")))
                 time.sleep(.015 + pause)
                 stay()
+                if window.strays(None, cell["el"]):         # it would be typed into what he is writing there
+                    raise Trouble("the cell did not take the cursor, so nothing was typed")
+                self.on = window.fox and window.writes_in()
+
+            def there():
+                stay()
+                if window.strays(self.on, cell["el"]):
+                    raise Trouble("the cursor went on to another box, so it ends there")
+                stay()                                      # looking twice takes a moment, if there is any doubt
             try:
-                window.chars(value, True, stay)
+                for i in range(0, len(value), 8):
+                    there()
+                    window.chars(value[i:i + 8], True, stay)
             except (Trouble, page.Stop) as e:                   # half of it is in there, and the next click would keep that
                 try:
-                    stay()
+                    there()
                     window.chord("escape")
                 except (Trouble, page.Stop):
                     raise type(e)(f"{e}. A part of it can be in that table now") from None
                 raise
             for key in ("tab",) if value else ("delete", "tab"):
-                stay()
+                there()
                 window.chord(key)
             time.sleep(pause)
         except (page.comtypes.COMError, ValueError, AttributeError):

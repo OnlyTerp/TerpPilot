@@ -100,6 +100,24 @@ def test_words():
     h.close()
 
 
+def test_heard():
+    """Names as the ears write them. One that only looks alike is another routine: "lights on" may never start "lights off"."""
+    h = Mine.__new__(Mine); h.host, h.timers = Host("heard"), None; h.state = dict(watchers=[], schedules=[], missed=[])
+    def has(*names): h.state["routines"] = {n: dict(steps=["open OBS"]) for n in names}; h.names = {habits.key(n): n for n in names}
+    def found(said):
+        try: return h.find(said)
+        except Trouble: return None
+    for name, said, same in [("Stream Mode", x, 1) for x in ("steam mode", "streammode", "stream modes")] + [("scene 1", "scene one", 1), ("clean up", "cleanup", 1), ("lights off", "lights on", 0), ("scene 1", "scene 2", 0), ("Monday plan", "Sunday plan", 0), ("lock doors", "unlock doors", 0), ("night mode", "light mode", 0), ("enable proxy", "disable proxy", 0),
+                             ("weekday alarm", "weekend alarm", 0), ("clean desktop", "clear desktop", 0), ("call Sam", "call Pam", 0)]:
+        has(name); got = found(said); ok(f"{said!r} is {'' if same else 'not '}{name!r}", got == (name if same else None), got)
+    has("Stream Mode", "work mode", "focus", "scene 1", "login")
+    for said, want in {"run my routine called focus": "focus", "start the routine stream mode": "Stream Mode", "kick off stream mode": "Stream Mode", "start uh stream mode": "Stream Mode", "my work mode": "work mode", "start scene one": "scene 1", "start log in": "login",
+                       "log in": None, "focus": None, "start scene two": None, "don't start work mode": None, "stop work mode": None, "start work mode tomorrow": None, "start the routine": None, "it's not work mode": None}.items():
+        got = (h.quick(said) or {}).get("name"); ok(f"{said!r} starts {want or 'nothing'}", got == want, got)
+    for said, want in {"150 thousand": 150e3, "$1.5 million": 1.5e6, "2bn": 2e9, "149,200.15": 149200.15, "20 bucks": 20, "5 minutes": 5, "90kg": 90, "\u22122.5": -2.5}.items(): ok(f"{said} is {want:g}", habits.value(said) == want, habits.value(said))
+    ok("either apostrophe, and whole words", habits.within("it's ready", "Now it\u2019s ready.") and not habits.within("done", "abandoned"))
+
+
 def test_tongues():
     """The same in five more languages: what he asks for himself is saved, and an ordinary request lets nobody else ask for it."""
     import tongue
@@ -227,6 +245,8 @@ def test_routines():
     ok("a blank is filled", host.did == ["search Google for quantum computing", "open YouTube"], (q, host.did, host.logs[-1:]))
     ok("no blank given: the brain decides", h.quick("research mode") is None and "what for" in refused(lambda: ask(h, "research mode", act="run", name="research mode")))
     ok("cannot start itself", refused(lambda: ask(h, "create a routine loop mode that does start loop mode", act="routine", name="loop mode", steps=["start loop mode"])))
+    for name in "silent mode", "quiet mode", "be silent":        # his voice switch hears these first, so the routine would never start
+        why = refused(lambda: ask(h, f"when I say {name}, open Discord and set the volume to 10", act="routine", name=name, steps=["open Discord", "volume 10"])); ok(f"{name}: that name is taken, and he is told by what", why and "switches my voice" in str(why) and name not in h.names, why)
     for t in ("open Discord", "open Discord", "volume 30"): h.noted(t, dict(status="done"))
     h.noted("what time is it", dict(status="answer"))
     said = ask(h, "remember what I just did as chill mode", act="keep", name="chill mode"); ok("remember what I just did", h.steps("chill mode") == ["open Discord", "volume 30"], said)
@@ -446,7 +466,7 @@ def test_cost():
     finally: h.close(); b.close()
 
 
-for name in "words tongues edges clocks routines schedules files idle window page chat restart cost".split():
+for name in "words heard tongues edges clocks routines schedules files idle window page chat restart cost".split():
     if not PARTS or name in PARTS:
         print(f"-- {name}")
         try: globals()["test_" + name]()

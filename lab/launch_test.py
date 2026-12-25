@@ -30,7 +30,7 @@ def began(command):
 
 
 def started(command, code=42):
-    shell = Shell.last = Shell(code); real, native.c = native.c, type("C", (), dict(windll=type("W", (), dict(shell32=shell))(), __getattr__=lambda s, k: getattr(c, k)))()
+    shell = Shell.last = Shell(code); real, native.c = native.c, type("C", (), dict(WinDLL=lambda s, *a, **k: shell, __getattr__=lambda s, k: getattr(c, k)))()
     try:
         native.launch(command)
     finally:

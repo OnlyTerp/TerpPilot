@@ -12,6 +12,8 @@ import json
 import os
 import re
 import shutil
+import subprocess
+import sys
 import threading
 import time
 import tomllib
@@ -24,15 +26,21 @@ import psutil
 
 import accounts
 import brain as brains
+import configure
+import doctor
 import ears
 import extras
 import light
 import line
+import native
 import nearby
+import options
 import parts
 import pc
+import recipe
 import scribe
 import silent
+import sites
 import speech
 from host import ADDONS
 from voice import VOICES
@@ -49,7 +57,7 @@ SENTENCE, SOUNDS = "Open the calculator.", "Hi, this is Terp. This is how I woul
 QUESTION, RULES = "Why is the sky blue?", "You are TerpPilot, a voice assistant on somebody's PC. Answer in one short sentence, as you would say it out loud."
 WAITS = dict(local=240, claude=45, chatgpt=45, api=45, speech=120)          # seconds a trial may take. A model at home is read from disk first
 EARS = [("auto", "Best for this PC", "The large model on a graphics card, a small one without"), ("large", "Large", "Most accurate. Wants a graphics card"), ("small", "Small", "Quick on any PC"),
-        ("tiny", "Smallest", "For slow PCs"), ("elevenlabs", "ElevenLabs", "Knows the names on your screen. Your voice in a call and names from the window in front go to ElevenLabs, on your own key"), ("off", "Off", "Short commands wait for the live voice")]
+        ("tiny", "Smallest", "For slow PCs"), ("elevenlabs", "ElevenLabs", "Knows the names on your screen. Your voice in a call, names from the window in front and Your words go to ElevenLabs, on your own key"), ("off", "Off", "Short commands wait for the live voice")]
 OURS = "# Written by the settings page. setup.example.toml shows everything that can stand here.\n"
 PARTS = dict(tunes=("Music", "Finds music and plays it, without leaving what you work on"),
              draw=("Drawing", "Circles, diagrams and lessons on your screen"), strokes=("Drag and draw in apps", "Sliders, maps, shapes in drawing apps"),
@@ -80,15 +88,17 @@ PARTS = dict(tunes=("Music", "Finds music and plays it, without leaving what you
              skills=("Your skills", "Works by the skills of Claude Code and Codex on this PC, when you name one"),
              java=("Java programs", "Switches Java's own bridge on when you ask for something in a Java program. Asks first"),
              gaming=("Games and streams", "Quieter games while it talks, and no pop-ups while you are live"),
-             veil=("Private while others watch", "Hides sticky notes, lists and your day while you are live or share your screen, and asks before it reads them out"),
+             veil=("Private while others watch", "While you are live or share your screen: sticky notes are hidden, a reminder does not say what it is about, and it asks before it shows or reads out lists, your day or notifications"),
              gamefeed=("Your numbers in a game", "Health, money and score from Counter-Strike 2 and Dota 2 themselves"),
              handover=("Your part", "Waits while you sign in or type a code, then goes on by itself"))
 PARTS["mailweb"] = "Web mail and calendar", "Finds, answers and clears mail in Gmail or Outlook in the browser, and adds to your calendar. Asks before anything is deleted or ended"
 PARTS["meter"] = "Usage", "Answers how much you used, and sets limits when you say so"      # not in the list above: every lane writes there
 PARTS["pointat"] = "What you point at", "\"Copy this\", \"delete these three\", \"put this there\": it knows where your mouse was at each word. Kept for half a minute, only during a call"
 PARTS["react"] = "The right moment", "Presses something the moment it appears, one target after another if you like, and plays 2048"
+PARTS["appbook"] = "Knowing your apps", "Pages, searches and shortcuts of certain apps and sites, done at once when you name them"
 
 
+PARTS["notices"] = "What it noticed", "Offers a routine or a time for what you ask for again and again. Never does it by itself"
 PARTS["digits"] = ("Numbers on buttons", "Say show numbers, then click 14. Grid does it where there are no buttons")
 
 
@@ -97,11 +107,108 @@ def part(name):
     return PARTS.get(name, (name.capitalize(), ""))
 
 
+PARTS |= dict(gather=("All pages of results", "Turns the pages of a list, says the best one and leaves you on its page"), results=("Comparing results", "Finds the cheapest or best rated on a page of results, counts and compares them"), trail=("Pages of results", "Next page, load more, next result, back to the results"),
+              sift=("Filters and sorting", "Uses a shop's own sort order and filters by voice"), sitesearch=("Searching a site", "Finds the site's own search box and says when it found nothing"),
+              checkout=("Before you buy", "Reads the items, fees and total of an order, and says what to look at twice"), formcheck=("Forms that do not go through", "Says what is still empty, not ticked or wrong"),
+              webstate=("What is wrong with a page", "Says whether a page is missing, down, blocked or still loading"), tabkeeper=("Many tabs at once", "Closes the others, the doubles or those of one site after one yes, and lists them"))
 PARTS["backup"] = "Backups", "Copies your folders to another drive on a schedule, also while it is closed. Never deletes a copy"
 
 
 class No(RuntimeError):
-    """Why it was not switched. The text is for him."""
+    """Why it was not switched. The text is for him. field: the option of an add-on that it is about."""
+
+    def __init__(self, text, field=""):
+        super().__init__(text)
+        self.field = field
+
+
+# ---- putting right what is missing --------------------------------------------
+PLACES = dict(claude="https://code.claude.com/docs/en/setup", chatgpt="https://learn.chatgpt.com/docs/codex/cli",         # the same two pages as in install.ps1
+              microphone="ms-settings:privacy-microphone", sound="ms-settings:sound", storage="ms-settings:storagesense", speech="ms-settings:speech", proxy="ms-settings:network-proxy")
+FETCH = """import os, sys, threading, time
+from pathlib import Path
+from faster_whisper import download_model
+from huggingface_hub.constants import HF_HUB_CACHE
+def size():
+    n = 0
+    for f in Path(HF_HUB_CACHE).glob("models--*whisper*/**/*"):
+        try: n += f.lstat().st_size if f.is_file() else 0
+        except OSError: pass
+    return n
+def tell(had):
+    while True:
+        time.sleep(1)
+        print(f"MB {(size() - had) // 1000000}", flush=True)
+threading.Thread(target=tell, args=(size(),), daemon=True).start()
+download_model(sys.argv[1])
+os._exit(0)"""
+
+
+def python():
+    """TerpPilot's own Python, for a helper whose words are read."""
+    return sys.executable.replace("pythonw.exe", "python.exe")
+
+
+def model_for(use):
+    """The speech model that these ears need at least."""
+    return "base.en" if use in ("auto", "off") else ears.MODELS.get(use, "")
+
+
+def tied(p):
+    """A helper that ends with this program, however that ends: a check or a download is for nobody then."""
+    try:
+        import workers
+        TIE[:] = TIE or [workers.bundle()]
+        workers.win32job.AssignProcessToJobObject(TIE[0], int(p._handle))
+    except Exception:                           # then it goes on until it is done by itself
+        pass
+    return p
+
+
+TIE = []
+
+
+def end(p):
+    """This helper and whatever it started itself."""
+    try:
+        for one in [*psutil.Process(p.pid).children(recursive=True), p]:
+            one.kill()
+    except psutil.Error:                        # gone already
+        pass
+
+
+def remedy(c):
+    """The button beside something the health check found: who (his sign-in), open (one of PLACES, the window for variables, or this folder) or go (a part of the settings page). Nothing where
+    words have to do. say: what stands there instead, where doctor.py speaks to somebody in a terminal."""
+    name, fix = c["name"], c["fix"]
+    if c["ok"]:
+        return {}
+    for who in accounts.NAMES:
+        if name == f"Signed in to {accounts.NAMES[who]}":
+            return dict(who=who, text="Sign in", say="Once, in its own window and in your browser")
+        if name == accounts.PROGRAMS[who] and not c["seen"]:
+            if accounts.getter(who):            # the same as on the bar: in a window that asks before it installs
+                return dict(who=who, text="Get it", say=f"Your {accounts.NAMES[who]} plan is reached through it. A window opens and asks before it installs")
+            return dict(open=who, text="Get it", say=f"Your {accounts.NAMES[who]} plan is reached through it. The maker's page shows how to install it")
+    if "environment variables" in fix:
+        return dict(open="keys", text="Open variables")
+    if name.startswith(("Model server at ", "It has ", "Brain, ", "Thinker, ", "Fast enough")):
+        return dict(go="thinker" if name.startswith("Thinker") else "brain", text="Choose another", **(dict(say="Start that program, or choose another model") if name.startswith("Model server") else dict(say="That model is not there") if name.startswith("It has") else {}))
+    if "speech server" in name:
+        return dict(go="voice" if "voice" in name else "ears", text="Choose another")
+    if at := next((at for words, at in (("Microphone", "microphone"), ("Speech", "speech"), ("Proxy", "proxy"), ("Sound", "sound"), ("Storage", "storage")) if re.search(rf"Windows Settings, [^:.]*\b{words}\b", fix)), ""):
+        return dict(open=at, text="Open Windows settings")
+    return dict(open="folder", text="Open the folder", also="Without a terminal: quit TerpPilot, double-click install.cmd in that folder and leave the settings as they are.") if re.search(r"install\.cmd -Keep(?! -Gpu)", fix) else {}
+
+
+def report(ok, checks):
+    """What `doctor.py --report` writes, from a check that was just made. Without names, folders, addresses and keys."""
+    try:
+        pc_ = [doctor.clean(x) for x in doctor.this_pc()]
+    except Exception:                           # then without what kind of PC it is
+        pc_ = [f"TerpPilot {parts.version()}"]
+    return "\n".join([*pc_, "All that it needs is here" if ok else f"Not right yet: {sum(c['needed'] and not c['ok'] for c in checks)}",
+                      *(f"{'PASS' if c['ok'] else 'FIX ' if c['needed'] else 'NOTE'}  {doctor.clean(c['name'])}{': ' + doctor.clean(c['seen'])[:200] if c['seen'] else ''}" for c in checks)]) + "\n"
 
 
 # ---- what is there ----------------------------------------------------------
@@ -114,8 +221,8 @@ class Stay(urllib.request.HTTPRedirectHandler):
 def get(url, send=None, wait=2, key=""):
     ask = urllib.request.Request(url, json.dumps(send).encode() if send is not None else None, {"Content-Type": "application/json"})
     if key:
-        ask.add_unredirected_header("Authorization", "Bearer " + os.environ[key])          # a redirect to somewhere else does not take the key along
-    way = [urllib.request.ProxyHandler({})] if not key or parts.at_home(dict(address=url)) else []       # what is on this PC or one nearby never goes through a proxy
+        ask.add_unredirected_header("Authorization", "Bearer " + parts.key(key))          # a redirect to somewhere else does not take the key along
+    way = [urllib.request.ProxyHandler({})] if not key or parts.at_home(dict(address=url)) else [parts.through()]       # what is on this PC or one nearby never goes through a proxy
     way += [Stay()] if parts.at_home(dict(address=url)) else []
     with urllib.request.build_opener(*way).open(ask, timeout=wait) as r:
         return json.loads(r.read(1 << 24) or b"{}")         # a list never is that long. What never ends does, in the middle
@@ -175,7 +282,7 @@ def strangers(known):
 
 def base(address):
     """What people type, as the address of an OpenAI-style service."""
-    address = address.strip() if "://" in address else "http://" + address.strip()
+    address = parts.full(address)
     u = urlsplit(address)
     if u.scheme not in ("http", "https") or not u.hostname or u.username or u.password or u.query:
         raise No("That is not an address. It looks like http://other-pc:8080")
@@ -196,7 +303,7 @@ def card():
 def heard_by(use):
     """Is the speech model for this on the PC? None are downloaded here. ElevenLabs needs his key instead."""
     if use == "elevenlabs":
-        return bool(os.environ.get(scribe.KEY))
+        return parts.has(scribe.KEY)
     download_model = light.whisper(".utils").download_model
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
     for name in dict(auto=("distil-large-v3", "base.en")).get(use) or (ears.MODELS[use],):
@@ -242,23 +349,28 @@ def written(v):
     return "[" + ", ".join(map(written, v)) + "]" if isinstance(v, list) else json.dumps(v, ensure_ascii=False)
 
 
+def tables(said):
+    """What stands in the file, by the line above it: {"voice": {...}, "options.money": {...}}."""
+    return {t: v for t, v in said.items() if v and t != "options"} | {f"options.{n}": v for n, v in said.get("options", {}).items() if v}
+
+
 def edited(text, said):
     """The setup file with these tables. The other tables stay as he wrote them, and so do his notes."""
-    said = {t: v for t, v in said.items() if v}
-    lines = lambda t: "".join(f"{k} = {written(v)}\n" for k, v in said.get(t, {}).items())
+    want = tables(said)
+    lines = lambda t: "".join(f"{k} = {written(v)}\n" for k, v in want.get(t, {}).items())
     try:
-        now, out = tomllib.loads(text), text if text.endswith("\n") or not text else text + "\n"
-        for t in parts.FIELDS:
-            if said.get(t, {}) == now.get(t, {}):
+        now, out = tables(tomllib.loads(text)), text if text.endswith("\n") or not text else text + "\n"
+        for t in [*parts.FIELDS, *dict.fromkeys(t for t in (*now, *want) if t.startswith("options."))]:
+            if want.get(t, {}) == now.get(t, {}):
                 continue
             put = lambda m: m[1] + lines(t) + "".join(x for x in m[2].splitlines(True) if not x.strip() or x.lstrip().startswith("#"))
-            out, n = re.subn(rf"(?ms)^(\[{t}\][^\n]*\n)(.*?)(?=^\[|\Z)", put, out)
+            out, n = re.subn(rf"(?ms)^(\[{re.escape(t)}\][^\n]*\n)(.*?)(?=^\[|\Z)", put, out)
             out += "" if n else f"\n[{t}]\n{lines(t)}"
-        if {t: v for t, v in tomllib.loads(out).items() if v} == said:
+        if tables(tomllib.loads(out)) == want:
             return out
     except ValueError:
         pass
-    return OURS + "".join(f"\n[{t}]\n{lines(t)}" for t in said)      # written in some other way than ours
+    return OURS + "".join(f"\n[{t}]\n{lines(t)}" for t in want)      # written in some other way than ours
 
 
 # ---- a model on his own PC --------------------------------------------------
@@ -411,20 +523,21 @@ def anew(h, setup):
     return [n for n in setup["addons"].get("extra", []) if n not in h.failed and getattr(h.addons.get(n), "prints", None) != (extras.switched(h.data) or {}).get(n)]
 
 
-def refit(s, new, halt):
-    """Builds what this setup needs and the old one does not have. Gives the function that puts it in force; until that is called, nothing has changed."""
+def refit(s, new, halt, redo=()):
+    """Builds what this setup needs and the old one does not have. Gives the function that puts it in force; until that is called, nothing has changed.
+    redo: add-ons that are built anew because the user has just set something in them."""
     old, h, made = parts.now(), s.host, []
     plans = any(new[r] != old[r] for r in ("brain", "thinker"))
     speaks = new["voice"] != old["voice"]
     hears = new["ears"] != old["ears"] or (new["voice"]["use"] == "local") != s.alone
     want = wanted(new)
-    again = anew(h, old)
+    again = [*dict.fromkeys((*anew(h, old), *redo))]
     was = [n for n in wanted(old) if n not in again]
     adds = want != was
     mine = planner = thinker = listens = voice = None
     try:
         if adds:
-            if at := next((n for n, a in h.addons.items() if (n not in want or n in again) and working(a)), None):
+            if at := next((n for n, a in h.addons.items() if (n not in want or n in again) and working(a) or n in redo and a.busy()), None):
                 raise No(f"{title(at)}: something is still running. Stop it, or let it finish first.")
             mine = {n: a for n, a in h.addons.items() if n in want and n not in again}
             h.fill(mine, ADDONS, new)
@@ -467,6 +580,8 @@ def refit(s, new, halt):
     except BaseException:
         for x in made:
             x.close()
+        for n in redo:                          # the one that ran goes on, so nothing is wrong with it
+            n in h.addons and h.failed.pop(n, None)
         raise
 
     def swap():
@@ -526,6 +641,30 @@ def working(addon):
     return isinstance(jobs, (list, tuple)) and any(getattr(x, "ended", 0) is None for x in jobs)         # a broken one can be switched off as well
 
 
+def says(m):
+    """Three sentences that the add-on says are its own."""
+    some = recipe.tries(m)
+    return [options.line(x["say"], 120) for x in (some if isinstance(some, list) else []) if isinstance(x, dict) and x.get("do") and isinstance(x.get("say"), str) and x["say"].strip()][:3]
+
+
+def lacks(m):
+    """(the Windows variables it works with, and what is missing in each; what to do first when none of its sites can be used yet). Only names: what stands in them is looked at here and told nobody."""
+    out, able = {}, []
+    for site, rule in (m.get("sites") or {}).items():
+        bad = ""
+        for part, look, what in (("address", sites.server, "The address of your server"), ("key", sites.secret, "Your key" + f" for {site}" * ("address" not in rule))):
+            if part in rule:
+                try:
+                    look(rule)
+                    why = ""
+                except sites.Failed as e:
+                    why = str(e)
+                bad = bad or why
+                out[rule[part]] = dict(name=rule[part], what=what, why=why)
+        able.append(bad)
+    return list(out.values()), able[0] if able and all(able) else ""
+
+
 def empty(mind):
     """An add-on's conversation. It ends the answer it is giving, and the next question goes to the new model."""
     with mind.lock:
@@ -539,6 +678,18 @@ def source(m):
     return dict(claude="claude", chatgpt="chatgpt", local=f"at {m.get('address')}", api=f"key {m.get('key')}")[m["use"]]
 
 
+def keyed(text, address=False):
+    """Is there a key in what stands in the box for a model or an address: alone, in quotes, behind a name and "=", or inside an address? An address has parts that are long and odd without being
+    one, such as the account in that of a gateway, so in there only what begins like the keys of the known services counts."""
+    words = [w for w in re.split("[\\s\"'\u201c\u201d=,;]+", text) if w]
+    return any(configure.keyish(w) and (len(w) >= 20 or not address) for w in words) or any(len(w) >= 20 and (w.startswith(("sk-", "sk_")) or parts.SHAPE.match(w)) for w in re.split(r"[/?&@:]", " ".join(words)) if address or "://" in text)
+
+
+def signed(who):
+    """With everything on this PC those programs are not started just because this page opens: they reach out by themselves. Then only whether they are there is known, and trying one says the rest."""
+    return accounts.state(who) if not parts.stays() else "unknown" if accounts.program(who) else "missing"
+
+
 class Choices:
     """What the page asks for, one thing after the other, and what it shows."""
 
@@ -547,6 +698,10 @@ class Choices:
         self.starts, self.halt = threading.Lock(), threading.Event()        # starts: held while the session is built, see app.py
         self.found, self.tried, self.doing, self.wish, self.lists = None, {}, None, {}, {}
         self.at, self.near, self.offers, self.engine = dict(ears=[], voice=[]), [], {}, None       # speech servers: the addresses he typed, those found at a port of their own, what is at each, and which engine talked on this PC before one did
+        self.health, self.checking, self.halted, self.asking = {}, None, None, threading.Lock()          # what the last health check found, and the program that makes one now
+        self.watched = {}                       # what he went to get, and until when it is looked for
+        self.had = {k: parts.as_meant(os.environ.get(k, "")) for k in (*KEYS, scribe.KEY)}
+        self.alone = {k for k, v in self.had.items() if v and v != (parts.looked_up(k) or v)}            # set for this start alone, though Windows has another one: that stays
         self.good = raw() or {}
         self.file = parts.FILE.with_name("choices.json")            # what each source was set to when he last used it, so going back is one click too
         try:
@@ -564,14 +719,24 @@ class Choices:
         do = d.get("do")
         try:
             if do == "look":
+                if d.get("wide") is True:
+                    self.new_keys()
                 self.look(d.get("wide") is True)
+            elif do == "check":
+                self.check()
+            elif do == "check stop":
+                if p := self.checking:
+                    self.halted = p
+                    end(p)
+            elif do == "open":
+                self.open(str(d.get("id")))
             elif do == "models":
                 self.list(str(d.get("id")))
             elif do == "hear":
                 self.sample(str(d.get("name") or ""))
             elif do == "stop":
                 self.halt.set()
-            elif do in ("try", "use", "address"):
+            elif do in ("try", "use", "address", "get", "set"):
                 self.change(do, d)
         except Exception as e:                  # a page that asks for something odd
             self.show(note=why(e))
@@ -595,24 +760,35 @@ class Choices:
                 places.update(dict.fromkeys(new, ""))
             heard = threading.Thread(target=lambda: self.offers.update(together(**{a: lambda a=a: nearby.offers(a) for a in theirs})), daemon=True)
             heard.start()
-            got = together(claude=lambda: accounts.state("claude"), chatgpt=lambda: accounts.state("chatgpt"), **{a: lambda a=a: models(a) for a in places if a not in new})
+            got = together(claude=lambda: signed("claude"), chatgpt=lambda: signed("chatgpt"), **{a: lambda a=a: models(a) for a in places if a not in new})
             heard.join(25)
             self.found = dict({k: had[k] for k in ("ears", "voices") if had.get(k)}, **got, **new, places=places, card=card())
             if "ears" not in self.found or "voices" not in self.found:         # those do not change while it runs, and the first time they take seconds
                 self.show()
-                self.found.update(together(ears=lambda: {n: heard_by(n) for n, _, _ in EARS if n != "off"}, voices=lambda: speech.Engine().names))
+                self.found.update(together(ears=lambda: {n: heard_by(n) for n, _, _ in EARS if n != "off"}, voices=speech.names))
+            self.settle()
         finally:
             self.looks.release()
         self.show()
+
+    def settle(self):
+        """He signed in after the health check: that line of it is right now. The others stay as they were found, until the next check."""
+        h, names = self.health, {f"Signed in to {accounts.NAMES[who]}" for who in accounts.NAMES if self.found.get(who) == "in"}
+        if any(c["name"] in names and not c["ok"] for c in h.get("checks", [])):
+            checks = [{**{k: v for k, v in c.items() if k != "do"}, "ok": True, "seen": "since the check", "fix": ""} if c["name"] in names and not c["ok"] else c for c in h["checks"]]
+            ok = all(c["ok"] or not c["needed"] for c in checks)
+            new = dict(h, ok=ok, checks=checks, report=report(ok, checks))
+            if self.health is h:                # no other check has begun meanwhile
+                self.health = new
 
     def rows(self, s):
         """Every brain he could have, as the page shows it."""
         f, out = self.found, []
         usual = lambda id, kind: {r: parts.called(s[r]["model"] if source(s[r]) == id else parts.MODELS[kind][i]) for i, r in enumerate(("brain", "thinker"))}
         for who, sub in (("claude", "Goes to Anthropic, on your plan"), ("chatgpt", "Goes to OpenAI, on your plan")):
-            if s["brain"]["use"] == who or s["thinker"]["use"] == who or f and f[who] != "missing":
+            if s["brain"]["use"] == who or s["thinker"]["use"] == who or f:
                 how = f and f[who]
-                out.append(dict(id=who, name=f"{accounts.NAMES[who]} plan", about=sub if who != "claude" or not accounts.billed(s) else accounts.BILLED, usual=usual(who, who), fix=accounts.words(who, how)[0] if how in ("out", "key") else ""))
+                out.append(dict(id=who, name=f"{accounts.NAMES[who]} plan", about=sub if who != "claude" or not accounts.billed(s) else accounts.BILLED, usual=usual(who, who), fix=accounts.words(who, how)[0] if how in ("out", "key") else f"{accounts.PROGRAMS[who]} is not on this PC" if how == "missing" else ""))
         for address, name in (f["places"] if f else {}).items():
             have, id, u = f[address], "at " + address, urlsplit(address)
             if have is None and id not in self.known and id not in (source(s["brain"]), source(s["thinker"])):
@@ -623,8 +799,8 @@ class Choices:
             out.append(dict(id=id, name=name or (f"Model server on port {(re.findall(r':([0-9]+)$', u.netloc) or [80])[0]}" if parts.at_home(dict(address=address)) else u.hostname), about=("Stays on this PC" + ", unless that program passes it on" * (not name) if parts.at_home(dict(address=address)) else "Goes to another PC of yours") + ". Models with cloud in their name run at Ollama" * any(parts.cloud(dict(use="local", model=m)) for m in shown), models=shown, model=at,
                             fix="" if have else "Not running" if have is None else "Has no model yet"))
         for key in dict.fromkeys([*KEYS, *(m["key"] for m in (s["brain"], s["thinker"]) if m["use"] == "api")]):
-            there, now = bool(os.environ.get(key)), next((m for m in (s["brain"], s["thinker"]) if m.get("key") == key), None)
-            if there or now:
+            there, now = parts.has(key), next((m for m in (s["brain"], s["thinker"]) if m.get("key") == key), None)
+            if there or now:                    # the others are named in one line below, see `keys`
                 goes = parts.goes(self.table("brain", "key " + key, "?") if key in KEYS else now)
                 out.append(dict(id="key " + key, name=KEYS.get(key, (key,))[0], about=f"Goes to {goes}. Costs per use. Key in {key}", types=key != "ANTHROPIC_API_KEY", models=self.lists.get((key, self.at_key(key)), []), model=self.model(s, "key " + key),
                                 fix="" if there else f"No key in {key}", **(dict(usual=usual("key " + key, "anthropic")) if key == "ANTHROPIC_API_KEY" else {})))
@@ -678,22 +854,78 @@ class Choices:
                          brains=rows, brain=source(s["brain"]), thinker=source(s["thinker"]) if file.get("thinker", {}).get("use") else "same",
                          absent=[SERVERS[a] for a in SERVERS if f and f[a] is None and not any(r["id"] == "at " + a for r in rows)],
                          live=accounts.words("chatgpt", f["chatgpt"])[0] if f.get("chatgpt") in ("out", "key", "missing") else "",
-                         card=f.get("card"), speech=self.served(s), engine=s["voice"].get("engine", ""), voice=s["voice"]["use"], name=s["voice"].get("name", ""), voices=f.get("voices") or [], ears=s["ears"]["use"],
-                         hears=[dict(id=n, name=name, about=about, fix="" if have.get(n, True) else f"Put your key in the Windows variable {scribe.KEY}, then start again" if n == "elevenlabs" else "Not on this PC") for n, name, about in EARS],
+                         keys=[k for k in KEYS if not parts.has(k)], gets=[w for w in accounts.NAMES if f.get(w) == "missing" and accounts.getter(w)], health=self.health, card=f.get("card"), speech=self.served(s), engine=s["voice"].get("engine", ""), voice=s["voice"]["use"], name=s["voice"].get("name", ""), voices=f.get("voices") or [], ears=s["ears"]["use"],
+                         hears=[dict(id=n, name=name, about=about, fix="" if (parts.has(scribe.KEY) if n == "elevenlabs" else have.get(n, True)) else f"Put your key in the Windows variable {scribe.KEY}" if n == "elevenlabs" else "Not on this PC", size="" if n in ("elevenlabs", "off") else configure.WEIGHT[model_for(n)]) for n, name, about in EARS],
                          addons=[dict(id=n, name=part(n)[0], about=part(n)[1], on=n in on, fix="Needs a Claude plan" if n == "workers" and n not in on and not claude else "Name one in data/setup.toml, then start again" if n == "servers" and not s.get("servers") else failed.get(n, "") if n in on else "") for n in ADDONS] +
-                                [dict(id=n, name=n, about=m["about"], on=n in s["addons"].get("extra", []) and not news[n], by=m["author"], may=[extras.MAY[p][0] for p in m["may"]], seal=seals[n],
-                                      fix=(news[n] or failed.get(n, "")) if n in s["addons"].get("extra", []) else "") for n, m in others.items()],
+                                [self.other(n, m, file, n in s["addons"].get("extra", []), news[n], failed.get(n, ""), seals[n]) for n, m in others.items()],
                          bad=bad, **more)
+
+    def other(self, name, m, file, on, news, failed, seal):
+        """An add-on that somebody else wrote, as the page shows it. All its texts are its author's, so each is one line that can be read."""
+        fields, wrong = self.options(name, m, file)
+        needs, wants = lacks(m)
+        steps = [options.line(x, 600) for x in recipe.lines(m, self.now(name, m, file)[1])] if recipe.is_one(m) else []        # one in words: the user reads all of it before switching it on
+        return dict(id=name, name=name.replace("_", " ").capitalize(), about=options.line(m["about"], 500), on=on and not news, by=options.line(m["author"], 80), version=options.line(m["version"], 20), shipped=extras.find(name).parent == extras.PLACES[0],
+                    says=says(m), steps=steps, may=extras.may(m), all="programs" in m["may"], options=fields, wrong=wrong if not failed else "", needs=needs, wants=wants, either=sum(bool({"key", "address"} & set(r)) for r in (m.get("sites") or {}).values()) > 1, seal=seal,
+                    fix="" if not on else f"It is off now: {news}. If you know why, read what it may do and switch it on again" if news else f"It could not start, so it does nothing: {failed}" if failed else "")
+
+    def options(self, name, m, file):
+        """What the user can set for this add-on: (a field for each, what is wrong with what was set)."""
+        m, now, wrong = self.now(name, m, file)
+        return [options.field(k, m["options"][k], v) for k, v in now.items()], wrong
+
+    def now(self, name, m, file):
+        """Its addon.toml, what each option is, and what is wrong with them: in the one that runs, or else what the file says for when it is switched on."""
+        runs = self.server.session and getattr(self.server.session.host, "addons", {}).get(name)
+        if isinstance(runs, extras.Extra):      # as it was loaded, also when its files say something else by now
+            return runs.about, dict(runs.options), ""
+        said, has = file.get("options", {}).get(name) or {}, m.get("options", {})
+        try:
+            return m, dict(extras.settled(m, said)), ""
+        except extras.Bad as e:                 # the ones that can be, and the others as the add-on brought them
+            out = {}
+            for k in has:
+                try:
+                    out[k] = options.chosen(name, {k: has[k]}, {k: said[k]} if k in said else {})[k]
+                except options.Off:
+                    out[k] = has[k]["is"]
+            return m, out, str(e)
+
+    def to_options(self, id, given):
+        """What the user has set in an add-on somebody else wrote. If it is on it is started anew with that, and if it does not start, the one before goes on. This never switches one on."""
+        if id in ADDONS or not isinstance(given, dict):
+            raise No("There is no such choice.")
+        said, folder = self.said(), extras.find(id)
+        m, on = extras.manifest(folder), id in said.get("addons", {}).get("extra", [])
+        if on and (news := extras.changed(self.server.data, id, extras.prints(folder))):
+            raise No(f"{news}. Read what it may do and switch it on again first")
+        m, now, _ = self.now(id, m, said)
+        has, was = m.get("options", {}), said.get("options", {}).get(id) or {}
+        for k, v in given.items():
+            if k not in has:
+                raise No(f"{id} has nothing called {str(k)[:40]}")
+            try:
+                now[k] = options.typed(has[k], v)
+            except options.Off as e:
+                raise No(str(e), k)
+        new = {k: options.plain(v) if isinstance(v, tuple) else v for k, v in now.items() if k in was or options.plain(v) != options.plain(has[k]["is"])}         # what the user never touched stays the author's to change
+        options.chosen(id, has, new)            # the same look as at a start
+        said["options"] = {n: v for n, v in {**said.get("options", {}), id: new}.items() if v}
+        runs = on and self.server.session
+        if runs:
+            self.server.session.host.failed.pop(id, None)       # so that it is tried again, also when it did not start before
+        self.put(said, (id,) if runs else ())
+        return dict(kept="Saved" if on else "Saved. It counts once you switch this on")
 
     def at_key(self, key):
         """Where a key goes: to the address he gave for it, such as a gateway of his own, or else to the usual one of that service. Nothing for Anthropic."""
         t = self.table("brain", "key " + key, "?") if key in KEYS else {}
-        return t.get("address", "https://api.openai.com/v1").rstrip("/") if t.get("maker") == "openai" else ""
+        return (t.get("address") or parts.redirected(dict(t, use="api"))[1] or "https://api.openai.com/v1").rstrip("/") if t.get("maker") == "openai" else ""
 
     def list(self, id):
         """The models behind a key, when he is about to choose one. This costs nothing."""
         key = id.removeprefix("key ")
-        if os.environ.get(key) and (at := self.at_key(key)) and (key, at) not in self.lists:
+        if parts.has(key) and (at := self.at_key(key)) and (key, at) not in self.lists:
             self.lists[key, at] = sorted(models(at, key, 10) or [])
             self.show()
 
@@ -702,6 +934,95 @@ class Choices:
         if silent.on:
             return
         self.server.push(t="sample", wav=base64.b64encode(speech.Engine(name).wav(SOUNDS)).decode())
+
+    # ---- what is missing ----------------------------------------------------
+    def check(self):
+        """The same health check as in a terminal, in a program of its own: it only looks. What it found stays until the next one."""
+        with self.asking:
+            if self.checking:
+                return
+            self.checking = p = tied(subprocess.Popen([python(), str(parts.HERE / "doctor.py"), "--json"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8", errors="replace", creationflags=0x08000000))
+        before, self.health = self.health, dict(busy=True)
+        self.show()
+        late = threading.Timer(900, end, (p,))          # it gives up by itself long before that
+        late.start()
+        try:
+            got = json.loads(p.communicate()[0])
+            self.health = dict(ok=got["ok"], at=time.time(), report=report(got["ok"], got["checks"]), checks=[dict(c, **({"do": to} if (to := remedy(c)) else {})) for c in got["checks"]])
+        except (ValueError, KeyError, TypeError):
+            self.health = before if self.halted is p else dict(wrong="The check did not get to its end. Try it once more.")
+        finally:
+            late.cancel()
+            self.checking = None
+        self.show()
+
+    def names(self):
+        """The variables a key can be in: those of the known services, and those his setup names."""
+        s = parts.shown()
+        return {*KEYS, scribe.KEY, *(m["key"] for m in (s["brain"], s["thinker"]) if m["use"] == "api")}
+
+    def new_keys(self):
+        """A key that he has just put into Windows' variables, or corrected there, so that he need not start again. Gives whether there is one. Its value stays where all variables of this program are."""
+        came, s = False, parts.shown()
+        for k in self.names():
+            if k == "ANTHROPIC_API_KEY" and not os.environ.get(k) and all(m.get("key") != k for m in (s["brain"], s["thinker"])):
+                now = parts.looked_up(k)        # shown on the page, and taken over once he uses it: Claude Code would take it before his plan
+            else:
+                now = parts.key(k, fresh=k not in self.alone)
+            if now and now != self.had.get(k):
+                self.had[k], came = now, True
+                self.lists = {at: have for at, have in self.lists.items() if at[0] != k}
+        return came
+
+    def open(self, id):
+        """The place where he can put it right himself: a page of Windows or of the maker. Then it is looked whether he did, so that the page shows it."""
+        if id == "folder":
+            return os.startfile(parts.HERE.parent)
+        if id == "keys":
+            self.new_keys() and self.show()     # so that only one that comes from now on counts
+            parts.variables()
+        elif id in PLACES:
+            native.launch(PLACES[id])
+        there = self.new_keys if id == "keys" else (lambda: accounts.program(id)) if id in accounts.NAMES else None
+        if not there:
+            return
+        watching, self.watched[id] = time.time() < self.watched.get(id, 0), time.time() + 900
+        while not watching and time.time() < self.watched[id] and not self.server.closed.wait(2):
+            if there():
+                self.watched.pop(id)
+                return self.look(id in accounts.NAMES)          # that one also waits for a look that has begun before it was there
+
+    def fetch(self, what, id):
+        """A speech model that the installer had no reason to bring, because he had chosen otherwise there. Only after a click on a button that says how big it is."""
+        use = parts.shown()["ears"]["use"] if what == "voice" else id
+        name = model_for(use)
+        if what not in ("voice", "ears") or not name:
+            raise No("There is no such choice.")
+        size, said = configure.WEIGHT[name], []
+        env = {k: v for k, v in os.environ.items() if k != "HF_HUB_OFFLINE"} | parts.way_out() | dict(HF_HUB_DISABLE_SYMLINKS_WARNING="1", HF_HUB_DISABLE_TELEMETRY="1", HF_HUB_DISABLE_PROGRESS_BARS="1")
+        self.say(f"Downloading {size}")
+        p = tied(subprocess.Popen([python(), "-P", "-c", FETCH, name], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", creationflags=0x08000000))
+
+        def read():
+            for x in p.stdout:
+                if not x.startswith("MB "):
+                    said.append(x.strip())
+                elif (mb := x[3:].strip()) not in ("", "0"):
+                    self.say(f"Downloading, {mb} MB of {size}")
+        t = threading.Thread(target=read, daemon=True)
+        t.start()
+        try:
+            if late := wait([t], 4 * 3600, self.halt):
+                raise No("Stopped. What is here already is kept for the next time." if self.halt.is_set() else str(late))
+            wrong = p.wait(20)
+        finally:
+            end(p)
+        if wrong:
+            why_ = next((x for x in reversed(said) if x), "")
+            raise No(f"The download did not work: {why_[:160]}. Check the internet connection and the free space, then press it again. It goes on where it stopped")
+        if self.found:
+            self.found["ears"] = {**(self.found.get("ears") or {}), **{n: heard_by(n) for n, _, _ in EARS if n not in ("off", "elevenlabs")}}
+        return "It is on this PC now. Click it to use it"
 
     # ---- changing ---------------------------------------------------------
     def table(self, role, id, model=""):
@@ -727,8 +1048,22 @@ class Choices:
             return out
         raise No("There is no such choice.")
 
+    def slipped(self, do, d):
+        """A key in the box for a model or an address. It goes nowhere from here, not even back to the page: that is only told which box to clear."""
+        lists = [v for v in (*self.lists.values(), *(self.found or {}).values()) if isinstance(v, list)] + [o.get(k) or [] for o in list(self.offers.values()) if o for k in ("hears", "says", "voices")]
+        typed = [str(d.get("id") or "")] if do == "address" else [x for x in (str(d.get(k) or "") for k in ("model", "speaker")) if not any(x in v for v in lists)]          # what a server itself calls so is a name
+        if not any(keyed(x, do == "address") for x in typed):
+            return False
+        what, id = str(d.get("what")), "" if do == "address" else str(d.get("id") or "")
+        self.tried[f"{what} {id}"] = wrong = dict(wrong="That looks like an API key. It was not used and not kept, and the box is empty again. A key goes into a Windows variable such as OPENAI_API_KEY, never in here")
+        self.show(last=wrong, slip=dict(what=what, id=id))
+        return True
+
     def change(self, do, d):
         what, id = str(d.get("what")), str(d.get("id") or "")
+        self.tried.pop(f"{what} ", None)        # what was said about a key in the box for an address
+        if self.slipped(do, d):
+            return
         waited = False
         if what in ("voice", "ears") and do == "use":           # those are part of a call. The newest wish counts
             self.wish[what], s = d, self.server.session
@@ -740,6 +1075,7 @@ class Choices:
                 return
         if not self.one.acquire(blocking=waited):           # another voice and other ears, both chosen during the call: one after the other
             return self.show(note="One moment, the last change is still being made", at=what)
+        more = {}
         mark, of = f"{what} {id}", [str(d.get(x) or "") for x in ("model", "speaker")]
         try:
             self.tried.pop(mark, None)
@@ -748,17 +1084,27 @@ class Choices:
             self.show()
             if do == "address":
                 return self.serve(what, id) if what in ("ears", "voice") else self.address(id)
+            if do == "get":
+                more = dict(note=self.fetch(what, id), at=what)
+                return
+            if id in accounts.NAMES and self.found and self.found.get(id) == "unknown":        # not asked when the page opened, see signed(). Now he wants it
+                self.found[id] = accounts.state(id)
+            if do == "set":
+                if what != "addons":
+                    raise No("There is no such choice.")
+                self.tried[mark] = dict(self.to_options(id, d.get("options")), of=of)
+                return
             got = getattr(self, "to_" + dict(brain="mind", thinker="mind", voice="voice", ears="ears", addons="addons")[what])(d, do == "try")
             if got:
                 self.tried[mark] = dict(got, of=of)
         except Exception as e:
-            self.tried[mark] = dict(wrong=why(e), of=of)
+            self.tried[mark] = dict(wrong=why(e), of=of, field=getattr(e, "field", ""))
             s = self.server.session
             s and s.log("note", text=f"settings, {mark}: {e!r}"[:300])
         finally:
             self.doing = None
             self.one.release()
-            self.show(last=self.tried.get(mark, {}))
+            self.show(last=dict(last, id=id) if (last := self.tried.get(mark)) else {}, **more)
 
     def address(self, typed):
         """A model server on another PC. It is looked at, and then it is a row like the others."""
@@ -877,20 +1223,20 @@ class Choices:
         self.doing = dict(self.doing or {}, say=text)
         self.show()
 
-    def put(self, said):
+    def put(self, said, redo=()):
         """In force, now and at the next start."""
         if self.starts.locked():
             self.say("Takes over once TerpPilot has started")
         with self.starts:
-            self.replace(parts.read(said=said), said)
+            self.replace(parts.read(said=said), said, redo)
         again, self.server.stuck = self.server.stuck, None
         if again:
             threading.Thread(target=again, daemon=True).start()
 
-    def replace(self, new, said):
+    def replace(self, new, said, redo=()):
         old, was, server = parts.shown(), self.said(), self.server
         s = server.session
-        swap, undo = refit(s, new, self.halt) if s else (lambda: None, lambda: None)
+        swap, undo = refit(s, new, self.halt, redo) if s else (lambda: None, lambda: None)
         try:
             before = parts.FILE.read_text("utf-8-sig", errors="replace") if parts.FILE.is_file() else ""          # an editor may have saved it in another writing. That is a mistake like any other, and what he wrote is copied below
             if before and (raw() is None or not before.startswith(OURS)):        # what he wrote himself is never the one that is lost

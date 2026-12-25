@@ -45,7 +45,7 @@ import undo
 import went
 import words
 from pilot import formula, runs, whole
-from pc import Declined, Trouble
+from pc import Declined, Trouble, patient
 
 # handles of its own, so the types set here change nothing for the other parts
 u, k, g, dwm, shell = c.WinDLL("user32"), c.WinDLL("kernel32"), c.WinDLL("gdi32"), c.WinDLL("dwmapi"), c.WinDLL("shell32")
@@ -93,6 +93,17 @@ OBS = "OBSApp.OBSBasic.controlsDock.OBSBasicControls.controlsFrame."
 LOOKS, SPACES = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops"
 
 
+def closed(page):
+    """Is this page of the settings, or all of them, switched off by whoever manages this PC? Windows opens the first page then, or a box that says no, and neither is what he asked for."""
+    if native.shut("control.exe"):
+        return True
+    for said in native.policy(native.EXPLORER, "SettingsPageVisibility"):
+        m = re.fullmatch(r"(?is)\s*(showonly|hide)\s*:(.*)", str(said))
+        if page and m and (page in {x.strip().casefold().removeprefix("ms-settings:") for x in m[2].split(";")}) == (m[1].casefold() == "hide"):
+            return True
+    return False
+
+
 def until(test, wait, every=.008):
     """Wait for something to become true, and say whether it did."""
     end = time.perf_counter() + wait
@@ -127,8 +138,9 @@ def starts(path):
 
 
 def simple(name):
-    """Only its words, in small letters. In any alphabet: where nothing was left of it, every name in Russian or Japanese was the same one."""
-    return " ".join(re.findall(r"[^\W_]+", unicodedata.normalize("NFC", re.sub(r"\.exe$", "", str(name).casefold()))))
+    """Letters of every script stay, with the marks that belong to them: "Наушники" or "扬声器" is all the name that a device has on some PCs."""
+    name = re.sub(r"\.exe$", "", unicodedata.normalize("NFC", str(name)).casefold().replace("i\u0307", "i"))         # the last is a Turkish capital i
+    return " ".join(re.findall(r"[a-z0-9]+", name) if name.isascii() else "".join(x if x.isalnum() or unicodedata.category(x)[0] == "M" and x != "\ufe0f" else " " for x in name).split())
 
 
 def meant(name, open_):
@@ -211,7 +223,7 @@ def picture(h=None, box=None):
         seen = rect(h, True)
         im = im.crop((max(0, seen[0] - x), max(0, seen[1] - y), min(wide, seen[2] - x), min(high, seen[3] - y)))
     if not ok or max(b for _, b in im.resize((96, 96)).getextrema()) < 3:
-        raise Trouble("the picture came out black; that does not let itself be captured")
+        raise Trouble(native.dark() or "the picture came out black; that does not let itself be captured")
     return im
 
 
@@ -444,13 +456,40 @@ class Sound:
         from comtypes import COMError
         from pycaw.pycaw import IAudioEndpointVolume
         from pycaw.utils import AudioUtilities
-        try:
-            d = AudioUtilities.GetMicrophone()
-        except COMError:
-            d = None
-        if d is None:
-            raise Trouble("this PC has no microphone right now")
-        return d.Activate(IAudioEndpointVolume._iid_, 23, None).QueryInterface(IAudioEndpointVolume)
+        them, found = AudioUtilities.GetDeviceEnumerator(), {}
+        for role in range(3):                   # Windows can keep another one for calls: Teams takes the headset while the rest takes the webcam's
+            try:
+                d = them.GetDefaultAudioEndpoint(1, role)
+                found.setdefault(d.GetId(), d)
+            except COMError:                    # there is none
+                pass
+        if not found:
+            raise Trouble("Windows has no microphone right now: none is plugged in, or it is switched off")
+        return Mics([d.Activate(IAudioEndpointVolume._iid_, 23, None).QueryInterface(IAudioEndpointVolume) for d in found.values()])
+
+
+PHONE = re.compile(r"(?i)\bhands.?free\b")
+
+
+def model(name):
+    """"WH-1000XM4" for both "Headphones (WH-1000XM4 Stereo)" and "Headset (2- WH-1000XM4 Hands-Free AG Audio)": Windows numbers one that it set up again."""
+    return re.sub(r"(?i)^[^(]*\((?:\d+- )?|\)$|\s*\b(?:stereo|hands.?free\b.*)", "", name).strip().casefold()
+
+
+class Mics:
+    """The microphones that Windows gives to programs, as one. It is muted when none of them hears him."""
+
+    def __init__(self, each):
+        self.each, self.mine = each, []         # mine: those that were muted here. Taking that back does not open one that he had muted himself
+
+    def GetMute(self):
+        return all(m.GetMute() for m in self.each)
+
+    def SetMute(self, on, why):
+        if on:
+            self.mine = [m for m in self.each if not m.GetMute()]
+        for m in self.mine or self.each:
+            m.SetMute(on, why)
 
 
 class Power:
@@ -533,17 +572,18 @@ def places():
     """The usual folders by name. Where Windows says they are comes first, because OneDrive moves them; the plain ones count too when they exist."""
     home, out = Path.home(), {}
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as key:
-        for name, value in dict(downloads="{374DE290-123F-4565-9164-39C4925E467B}", documents="Personal", desktop="Desktop", pictures="My Pictures", videos="My Video", music="My Music").items():
+        for name, value in dict(downloads="{374DE290-123F-4565-9164-39C4925E467B}", documents="Personal", desktop="Desktop", pictures="My Pictures", videos="My Video", music="My Music", screenshots="{B7BEDE81-DF94-4682-A7D8-57A52620B86F}").items():
             try:
                 mine = [Path(os.path.expandvars(winreg.QueryValueEx(key, value)[0]))]
             except OSError:
                 mine = []
-            out[name] = list({os.path.normcase(os.path.realpath(p)): p for p in mine + [home / name.capitalize()] if os.path.isdir(p)}.values())      # not p.is_dir(): that breaks off for a server which cannot be reached, or a locked drive
-    if (obs := Path.home() / "Videos/OBS").is_dir():
+            out[name] = list({os.path.normcase(os.path.realpath(p)): p for p in mine + [home / name.capitalize()] * (name != "screenshots") if os.path.isdir(p)}.values())      # not p.is_dir(): that breaks off for a server which cannot be reached, or a locked drive
+    if obs := next((p / "OBS" for p in [*out["videos"], home / "Videos"] if (p / "OBS").is_dir()), None):
         out["recordings"], out["videos"] = [obs], out["videos"] + [obs]
     # where he looks for pictures, which OneDrive or he himself may have moved. Older ones can still be in the first place
     shots = [p / "TerpPilot" for p in (out["pictures"] or [home / "Pictures"])[:1]]
-    out["screenshots"] = shots + [p for p in [home / "Pictures/TerpPilot"] if p.is_dir() and p not in shots] + [p / "Screenshots" for p in out["pictures"]]
+    theirs = out["screenshots"]                 # where Windows itself puts them: that folder can be moved alone, and be called something else
+    out["screenshots"] = shots + [p for p in [home / "Pictures/TerpPilot"] if p.is_dir() and p not in shots] + theirs + [p for x in out["pictures"] if (p := x / "Screenshots") not in theirs]
     return out
 
 
@@ -655,11 +695,6 @@ def ago(t):
     return f"today at {clock}" if n == 0 else f"yesterday at {clock}" if n == 1 else then.strftime("%A at ") + clock if n < 7 else then.strftime("%B ") + str(then.day) + (f", {then.year}" if then.year != now.year else "")
 
 
-def under(path, top):
-    """Is this in that folder, or the folder itself? A whole drive ends with a stroke already."""
-    return (path + "\\").startswith(top.rstrip("\\") + "\\")
-
-
 def shows(path, program, title):
     """Does this window show that file or folder? "Meeting notes - Chrome" is not notes.txt: it counts by its whole name with the ending, or when nothing else but the program stands beside it."""
     (stem, ext), title, folder = os.path.splitext(os.path.basename(path).casefold()), title.casefold(), os.path.isdir(path)
@@ -671,6 +706,11 @@ def shows(path, program, title):
         return False
     alone = re.fullmatch(rf"[*\u25cf\u2022 ]*{re.escape(stem)}(?: and \d+ more tabs?)?(?: +[-\u2013\u2014] +(?:(?! [-\u2013\u2014] ).)+)?", title)
     return bool(ext and re.search(rf"(?<!\w){re.escape(stem + ext)}(?!\w)", title) or alone and program.casefold() not in reflex.BROWSERS)
+
+
+def under(path, folder):
+    """Is it this folder, or something in it? A drive ends with a backslash of its own, and so does what a server shares: D:\\ and \\\\server\\docs\\. Some keep their Documents right there."""
+    return (path + "\\").startswith(folder.rstrip("\\") + "\\")
 
 
 class Files:
@@ -1075,18 +1115,6 @@ def bin_notes(drive, most=100, but=()):
         except OSError:                         # held by another program: an older file from the same place may not pass for it
             found.clear()
     return found
-
-
-def patient(do, wait=1.0):
-    """File Explorer or a virus scanner can have a file open for a moment, above all one that has just moved. Then it is tried again."""
-    end = time.monotonic() + wait
-    while True:
-        try:
-            return do()
-        except PermissionError:
-            if time.monotonic() > end:
-                raise
-            time.sleep(.03)
 
 
 def binned(path, name=None, since=0, notes=None):
@@ -1572,6 +1600,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if not u.IsIconic(x[0]):
                 s, full = next(s for s in at if s[0] == pc.screen_of(x[0])), bool(u.IsZoomed(x[0]))
                 a, box = s[2], win32gui.GetWindowPlacement(x[0])[4] if full else rect(x[0], True)
+                if full and not u.GetWindowLongW(x[0], -20) & 0x80:             # Windows counts these places from the inside of a taskbar at the top or on the left, but not for tool windows
+                    box = [v + (a.left - s[1].left, a.top - s[1].top)[i % 2] for i, v in enumerate(box)]
                 rows.append(dict(app=self.app(x), title="" if sent.BOOK.shut(x[0]) else x[3][:200], full=full, n=at.index(s), main=s[3], screen=[s[1].left, s[1].top, s[1].right, s[1].bottom],
                                  box=[(box[0] - a.left) / (a.right - a.left), (box[1] - a.top) / (a.bottom - a.top), (box[2] - a.left) / (a.right - a.left), (box[3] - a.top) / (a.bottom - a.top)]))
         if not rows:
@@ -1626,15 +1656,13 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     @staticmethod
     def spaces():
         """(which virtual desktop is showing, how many there are)."""
-        def value(name, *at):
-            for path in at:
-                with contextlib.suppress(OSError):          # Windows writes this down when he makes a second one, and not before
-                    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
-                        return winreg.QueryValueEx(key, name)[0] or b""
-            return b""
+        def value(key, name):                   # neither is there before he has made a second desktop for the first time
+            with contextlib.suppress(OSError), winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as h:
+                return winreg.QueryValueEx(h, name)[0]
         mine = w.DWORD()
         k.ProcessIdToSessionId(os.getpid(), c.byref(mine))
-        every, now = value("VirtualDesktopIDs", SPACES), value("CurrentVirtualDesktop", SPACES, SPACES.replace("VirtualDesktops", rf"SessionInfo\{mine.value}\VirtualDesktops"))         # the second place: Windows 10
+        every = value(SPACES, "VirtualDesktopIDs") or b""
+        now = value(SPACES, "CurrentVirtualDesktop") or value(SPACES.replace("VirtualDesktops", rf"SessionInfo\{mine.value}\VirtualDesktops"), "CurrentVirtualDesktop") or b""       # Windows 10 keeps it for each session
         every = [every[i:i + 16] for i in range(0, len(every), 16)]
         return (every.index(now) if now in every else 0), max(1, len(every))
 
@@ -1680,7 +1708,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         for el in spots:
             try:
                 parts = el.GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern).GetSelection()
-                text = "\n".join(parts.GetElement(i).GetText(200_000) for i in range(parts.Length))
+                text = "\n".join(page.paragraphs(parts.GetElement(i), 200_000) for i in range(parts.Length))
             except (page.comtypes.COMError, ValueError, AttributeError):
                 continue
             if text.strip():
@@ -1797,17 +1825,25 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 raise Trouble("the window or the clipboard changed while he was asked, so nothing was pasted")
         unseen = "I typed it, but the terminal does not show it. It may have run, so look before you do it again"
         if web:
+            mine = None
             if step.get("id") is not None:
-                window.tap(*window.point(row))
-                time.sleep(.06)
+                if getattr(window, "fox", False):
+                    if not (mine := window.aim(row, window.point(row))):
+                        raise Trouble("that box did not take the cursor, so nothing was pasted")
+                else:
+                    window.tap(*window.point(row))
+                    time.sleep(.06)
             had, flat, fox = window.value_of(row), lambda x: "".join(str(x).split()), getattr(window, "fox", False)
-            typed = kind == "text" and (shell or len(text) <= 1000 and not (fox and "\n" in text.strip()))      # it needs no clipboard then and stays in the background. Firefox does not say which box has lines, but for what is pasted it goes by that itself
-            fox and not typed and window.aimed()
+            typed = kind == "text" and (shell or len(text) <= 1000 and not (fox and "\n" in text.strip() and not window.lines(row)))      # it needs no clipboard then and stays in the background. Firefox does not always say which box has lines, but for what is pasted it goes by that itself
+            fox and window.aimed()
             if kind == "text":
                 undo.wrote(L, window, row, row["id"], undo.full(window, row), text, "type")
+            many, there = typed and window.lines(row), lambda: not fox or window.cursor_in(row, mine)
             with borrow.Clip() if n > 1 and not typed else contextlib.nullcontext() as clip:       # what he copied last is on it again afterwards
                 clip and clip.put(text)
-                window.write(text, window.lines(row)) if typed else window.chord("ctrl+v")
+                if not there():
+                    raise Trouble("the cursor went on to another box, so nothing was pasted")
+                window.write(text, many, **dict(still=there) if fox else {}) if typed else window.chord("ctrl+v")
                 sees = lambda: (flat(text)[:4000] in flat(window.value_of(row))) if kind == "text" else window.value_of(row) != had
                 # Given back before a slow page has read it, his own copy would go in there, a password maybe. That the same words stood there before proves nothing
                 there = until(lambda: sees() and (not clip or window.value_of(row) != had), 1.5 + 3 * bool(clip) + len(text) / 1000, .03) or bool(clip) and sees()
@@ -1960,7 +1996,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             to, count = tidy.unzip(paths[0], lambda: self.halt)
             self.files.dirty |= {os.path.dirname(to), to}
             self.found, self.fresh = [to], time.time()          # "open it" is what came out of it, and not the zip
-            return f"Unpacked {count} files into {os.path.basename(to)}."
+            return f"Unpacked {count} file{'s' * (count != 1)} into {os.path.basename(to)}."
         if how == "show":
             return self.show(paths[0])
         if how == "copy" and not to:
@@ -2005,7 +2041,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if not folder.is_dir():
             if not folder.parent.is_dir():
                 raise Trouble(f"there is no folder {to!r}")
-            folder.mkdir()
+            try:
+                folder.mkdir()
+            except OSError as e:
+                raise Trouble(pc.barred(e, folder) or f"Windows does not let me make the folder {folder.name}")
             made = [str(folder)]
             if how == "copy":
                 undo.folder(self.host, folder)
@@ -2256,7 +2295,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 try:
                     patient(lambda: os.rename(a, b), .6)
                 except OSError as e:            # the same letter, and still another drive: his Documents can be a link to one
-                    if e.errno != errno.EXDEV:
+                    if e.errno != errno.EXDEV and getattr(e, "winerror", 0) != 17:
                         raise
                     far = True
             if far or not move:
@@ -2270,7 +2309,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 raise Trouble(f"{bad[0]} could not be copied" + f", and {len(bad) - 1} more" * (len(bad) > 1) + (f". Part of the copy is still in {os.path.basename(b)}, because Windows did not let me take it away" if stays else ", so I took the half copy away again"))
             if isinstance(e, FileExistsError):
                 raise Trouble(f"{os.path.basename(b)} already exists there by now, so I left both as they are")
-            why = str(e) if isinstance(e, Trouble) else "another program has that file open" if getattr(e, "winerror", 0) == 32 else f"Windows said no: {e.strerror or e}"
+            why = str(e) if isinstance(e, Trouble) else "another program has that file open" if getattr(e, "winerror", 0) == 32 else os.path.lexists(a) and pc.barred(e, b) or f"Windows said no: {e.strerror or e}"
             raise Trouble(f"{why}. Part of the copy is still in {os.path.basename(b)}, because Windows did not let me take it away") if stays else e if isinstance(e, Trouble) else Trouble(why)
         if ours and not folder and os.path.isfile(b) and os.path.getsize(b) != size_:        # only a copy can be too short. One that moved may have grown since, as a log does
             unmade(b)
@@ -2342,7 +2381,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             s = s if of == "screen" or len(at) < 2 else pc.pick_screen(at, s[0], of)
             im, name = picture(box=(s[1].left, s[1].top, s[1].right, s[1].bottom)), "Screen"
         folder = self.files.places["screenshots"][0]
-        copied = why = ""
+        copied, why, path = "", "", None
         try:
             self.clip.image(im)
         except Trouble as e:                    # the picture is what he wants most, so that goes on
@@ -2353,7 +2392,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             im.save(path, "PNG", compress_level=1)
             why = "" if path.stat().st_size >= 100 else "it came out empty"
         except OSError as e:                    # a full disk, or Windows guards his folders against programs it does not know
-            why = str(e.strerror or e)
+            why = pc.barred(e, path if path and folder.is_dir() else folder) or str(e.strerror or e)
         if why and copied:
             raise Trouble(f"the picture was not saved: {why}")
         if why:
@@ -2421,6 +2460,12 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             return f"Sound plays on {listed(n for _, n, on in every if on)}." + (f" There is also {listed(n for _, n, on in every if not on)}." if len(every) > 1 else "")
         hits = [d for d in every if to in simple(d[1])] or [d for d in every if set(to.split()) & (set(simple(d[1]).split()) - {"audio", "device", "high", "definition"})] or \
                ([d for d in every if not d[2]] if to in ("other", "the other one", "other one") and len(every) == 2 else [])
+        if len(hits) > 1:                        # "микрофон USB" where every one is called a микрофон: the one that has more of his words
+            most = lambda d: len(set(to.split()) & set(simple(d[1]).split()))
+            hits = [d for d in hits if most(d) == max(map(most, hits))]
+        if not flow and "hands" not in to:       # Windows 10 lists a Bluetooth headset twice: once for music, and once as "Hands-Free", which sounds like a telephone
+            twin = lambda d: next((x for x in every if not PHONE.search(x[1]) and model(x[1]) == model(d[1])), d) if PHONE.search(d[1]) else d
+            hits = list(dict.fromkeys(map(twin, hits)))
         if len(hits) != 1:
             raise Trouble(("more than one device fits: " if hits else f"there is no {step['to']}; there is ") + listed(n for _, n, _ in hits or every))
         self.sound.use(hits[0][0])
@@ -2639,10 +2684,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         try:
             import pynvml as n
             n.nvmlInit()
-            h = n.nvmlDeviceGetHandleByIndex(0)
+            h = max(map(n.nvmlDeviceGetHandleByIndex, range(n.nvmlDeviceGetCount())), key=lambda h: n.nvmlDeviceGetMemoryInfo(h).total)      # of two cards the large one: the other only holds screens
             m, use, heat = n.nvmlDeviceGetMemoryInfo(h), n.nvmlDeviceGetUtilizationRates(h).gpu, n.nvmlDeviceGetTemperature(h, 0)
         except Exception:
-            raise Trouble("I cannot read the graphics card here")
+            raise Trouble("I can only read NVIDIA's graphics cards, and none answers here. Task Manager shows yours under Performance")
         try:
             top = [x for x in self.most([(program(p.pid) or "something else", p.smUtil) for p in n.nvmlDeviceGetProcessUtilization(h, int((time.time() - 2) * 1e6)) if p.smUtil <= 100], 2) if x[1] >= 2]
         except n.NVMLError:                     # nothing used it in the last moment
@@ -2678,7 +2723,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if about == "battery":
             import psutil
             b = psutil.sensors_battery()
-            return "This PC has no battery." if b is None else f"The battery is at {b.percent:.0f} percent" + (", charging." if b.power_plugged else f", good for about {b.secsleft // 3600} hours and {b.secsleft // 60 % 60} minutes." if b.secsleft > 0 else ".")
+            return "This PC has no battery." if b is None else f"The battery is at {b.percent:.0f} percent" + (", charging." if b.power_plugged else f", good for about {reflex.lasting(max(1, b.secsleft // 60) * 60)}." if b.secsleft > 0 else ".")
         if about in ("network", "internet", "wifi"):
             page.client()
             net = page.comtypes.client.CreateObject("{DCB00C01-570F-4A9B-8D69-199FDBA5723B}", dynamic=True)
@@ -2686,7 +2731,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if about == "uptime":
             k.GetTickCount64.restype = c.c_ulonglong
             m = k.GetTickCount64() // 60000
-            return "The PC has been on for " + (f"{m // 1440} days and {m // 60 % 24} hours." if m >= 2880 else f"{m // 60} hours and {m % 60} minutes." if m >= 60 else f"{m} minutes.")
+            return "The PC has been on for " + (f"{m // 1440} days" + (f" and {reflex.lasting(m // 60 % 24 * 3600)}" if m // 60 % 24 else "") if m >= 2880 else reflex.lasting(max(1, m) * 60)) + "."
         hung = self.pulse.hung()
         try:
             card = " " + self.graphics()
@@ -2738,6 +2783,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         at = next((PAGES[x] for x in (name, name.removeprefix("windows "), name.removesuffix("s"), "windows" if not name else "") if x in PAGES), None)
         if at is None:
             raise Trouble(f"I do not know a settings page for {step.get('to')!r}")
+        if closed(at):
+            raise Trouble("a rule on this PC keeps that page of the settings shut. Only whoever manages the PC can change that")
         native.launch("ms-settings:" + at)
 
         def inside(h):                          # its title is in the language of Windows, and the frame belongs to another program: what is in it tells

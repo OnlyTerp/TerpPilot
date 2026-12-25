@@ -123,7 +123,7 @@ def number(text):
 def extra(goal, step, row, window):
     """What speaks against this step, for the brain, or nothing."""
     name, role, said = row.get("label") or "", row.get("role"), set(roots(goal))
-    if step["do"] == "menu" and left_alone(goal, str(step["path"][-1]), None):
+    if step["do"] == "menu" and step["path"] and left_alone(goal, str(step["path"][-1]), None):
         return f"the user wants {quoted(step['path'][-1:])} left as it is"
     if not name or MANY.search(goal) or CELL.search(name):
         return ""

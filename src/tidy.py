@@ -19,7 +19,7 @@ from pathlib import Path
 
 import copies
 import page
-from pc import Trouble
+from pc import Trouble, barred, patient
 
 P = c.c_void_p
 PLAIN = set("txt md csv tsv json log srt vtt html htm rtf xml ini cfg toml yaml yml tex py js ts lua css ps1 bat sql c h cpp cs java go rs".split())
@@ -36,6 +36,7 @@ PROJECT = {".git", ".svn", "package.json", "pyproject.toml", "node_modules", "ca
 SETUP = re.compile(r"set-?up|install", re.I)
 AGAIN = re.compile(r"^(.+?)(?: ?\(\d{1,3}\)| - copy(?: \(\d+\))?)$", re.I)
 MONTH = 30 * 86400
+OPENS = "PNG", "JPEG", "WEBP", "GIF", "BMP", "TIFF", "AVIF"       # what Pillow may take a picture for. What is in the file counts, not its ending, and the rare kinds it also knows are of no use here
 SHOTS = set("jpg jpeg jfif heic heif tif tiff webp png avif dng nef cr2 arw".split())           # pictures that may say when they were taken
 CAMERA = re.compile(rb"Exif\0\0(?:II\*\0|MM\0\*)")
 BESIDE = set("jpg jpeg jfif heic heif mov mp4 aae thm xmp raf rw2 orf cr3 dng nef cr2 arw".split())     # what a camera or phone puts beside a photo under the same name
@@ -238,16 +239,16 @@ class Used:
 def windows_own(folder):
     """Is this a drive itself, or a place where Windows and the programs live?"""
     folder = Path(os.path.realpath(folder))
-    return folder.parent == folder or any(folder.is_relative_to(os.environ[x]) for x in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "APPDATA", "LOCALAPPDATA") if os.environ.get(x))
+    return folder.parent == folder or any(folder.is_relative_to(os.path.realpath(os.environ[x])) for x in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "APPDATA", "LOCALAPPDATA") if os.environ.get(x))
 
 
 def off_limits(folder, usual=()):
     """Why this folder is not one to tidy, or nothing. usual: his Downloads and the like. A package.json lies in there by chance."""
-    folder = Path(os.path.realpath(folder))
-    if folder == Path.home() or windows_own(folder):
+    folder, home = Path(os.path.realpath(folder)), Path(os.path.realpath(Path.home()))         # his user folder can be a link to another drive
+    if folder == home or windows_own(folder):
         return "Windows and your programs live there"
     for d in (folder, *folder.parents):         # a folder somewhere inside a project belongs to it as well
-        if d.parent == d or Path.home().is_relative_to(d):
+        if d.parent == d or home.is_relative_to(d):
             break
         if any((d / x).exists() for x in ({".git", ".svn"} if d in usual else PROJECT)):
             return "that is a project, and its files have to stay where they are"
@@ -264,7 +265,7 @@ def exif(path):
                 notes.load(f.read(65_536))
             return notes
     try:
-        im = Image.open(path)
+        im = Image.open(path, formats=OPENS)
     except Image.DecompressionBombError:        # 200 megapixels, as some phones make them. Here nothing of the picture itself is read
         im = JpegImagePlugin.JpegImageFile(path)
     with im:
@@ -421,14 +422,7 @@ def names(paths, to="", swap=None):
 
 def again(a, b, wait=.6):
     """A new name, tried for a moment: a virus scanner looks at a file just after it got one, and Windows says then that it is in use."""
-    end = time.monotonic() + wait
-    while True:
-        try:
-            return os.rename(a, b)
-        except PermissionError:
-            if time.monotonic() > end:
-                raise
-            time.sleep(.03)
+    return patient(lambda: os.rename(a, b), wait)
 
 
 def rename(pairs):
@@ -492,8 +486,11 @@ def unzip(path, stopped=lambda: False):
         except (OSError, RuntimeError, NotImplementedError, EOFError, zipfile.BadZipFile, zipfile.zlib.error, Trouble) as e:
             shutil.rmtree(to, True)             # only what this very call has made
             if isinstance(e, OSError):          # the zip itself may be fine
-                raise Trouble("a name in it is too long for Windows here; put the zip in a folder with a shorter path" if len(str(e.filename or "")) >= 248 else
-                              "there is not enough room for what is in it" if e.errno == errno.ENOSPC else f"Windows did not let me write what is in it: {e.strerror or e}")
+                if why := barred(e, to):
+                    raise Trouble(why)
+                if getattr(e, "winerror", 0) == 206 or len(str(e.filename or "")) >= 248 or isinstance(e, FileNotFoundError) and len(os.path.join(into, x.filename)) > 247:         # Windows ends at 260 characters unless that is switched off, and a company's OneDrive is long already
+                    raise Trouble("a name in it is too long for Windows in this folder. Move the zip to a folder with a short path and say it again")
+                raise Trouble("there is not enough room for what is in it" if e.errno == errno.ENOSPC else f"Windows did not let me write what is in it: {e.strerror or e}")
             raise e if isinstance(e, Trouble) else Trouble(broken)
     return to, sum(not x.is_dir() for x in every)
 

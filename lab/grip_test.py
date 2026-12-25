@@ -49,7 +49,7 @@ def gliding():
     doc = Fake(CurrentBoundingRectangle=Fake(left=0, top=0, right=1000, bottom=800), GetCurrentPattern=lambda _: Fake(QueryInterface=lambda _: Fake(ScrollIntoView=lambda: None)))
     b = Button(); at = bare(doc=doc).point(row(1, "Button", "Next", el=b)); check("a button that glides into view is pressed where it comes to rest", at == (150, 310), at)
     b = Button(); b.takes = 0; t = time.perf_counter(); at = bare(doc=doc).point(row(1, "Button", "Next", el=b)); check("  one that is there at once is not waited for any longer than before", at == (150, 310) and time.perf_counter() - t < .3, (at, time.perf_counter() - t))
-    b = Button(); b.takes = 60; t = time.perf_counter(); bare(doc=doc).point(row(1, "Button", "Next", el=b)); check("  and one that never rests holds nobody up", time.perf_counter() - t < 4, time.perf_counter() - t)
+    b = Button(); b.takes = 60; t = time.perf_counter(); told = said(lambda: bare(doc=doc).point(row(1, "Button", "Next", el=b))); check("  and one that never rests holds nobody up, and is not pressed where it cannot be seen", "outside the part of the page" in told); check("  and that is soon known", time.perf_counter() - t < 4, time.perf_counter() - t)
 
 
 def masks():
@@ -67,7 +67,7 @@ def masks():
     def box(shape, first=""):
         at, typed = [first], []
         el = Fake(CurrentHasKeyboardFocus=True, CurrentAriaProperties="", GetCurrentPattern=lambda _: Fake(QueryInterface=lambda _: Fake(DocumentRange=Fake(Select=lambda: at.__setitem__(0, "")))))
-        P = bare(value_of=lambda r: at[0], pictures=lambda r: 0, reach=lambda r: (1, 1), point=lambda r: (1, 1), tap=lambda *_: None, chord=lambda keys: at.__setitem__(0, ""), chars=lambda x, sure=False: (typed.append(x), at.__setitem__(0, shape(x))))
+        P = bare(value_of=lambda r: at[0], pictures=lambda r: 0, reach=lambda r: (1, 1), point=lambda r: (1, 1), aim=lambda r, spot=None: el, elsewhere=lambda r: False, got_it=lambda r: False, tap=lambda *_: None, chord=lambda keys: at.__setitem__(0, ""), chars=lambda x, sure=False, stay=None: (typed.append(x), at.__setitem__(0, shape(x))))
         return P, row(1, "Edit", "Phone", first, el=el), typed
     page.knobs.page_put, was = lambda *_: False, page.knobs.page_put
     try:
@@ -83,8 +83,8 @@ def masks():
                     if P.now == 1: return 50004
                     raise page.comtypes.COMError(-2147220991, "gone", ())
             def tap(*_): P.now = 2 if when == "press" else 1
-            def chars(x, sure=False): P.now = 2; held[2] += x
-            P = bare(now=1, pictures=lambda r: 0, reach=lambda r: (1, 1), point=lambda r: (1, 1), tap=tap, chord=lambda keys: held.update({P.now: ""}), chars=chars, value_of=lambda r: held[r["id"]] if r["id"] == P.now else "")
+            def chars(x, sure=False, stay=None): P.now = 2; held[2] += x
+            P = bare(now=1, pictures=lambda r: 0, reach=lambda r: (1, 1), point=lambda r: (1, 1), tap=tap, aim=lambda r, spot=None: (tap(), r["el"])[1], elsewhere=lambda r: False, got_it=lambda r: False, chord=lambda keys: held.update({P.now: ""}), chars=chars, value_of=lambda r: held[r["id"]] if r["id"] == P.now else "")
             boxes = {1: row(1, "Edit", "Search", el=Old()), 2: row(2, "Edit", "Search", el=one())}; P.steady = lambda: P.__dict__.update(body=[boxes[P.now]]) or P
             got = said(lambda: P.set(boxes[1], "tides")); check(f"a box that is replaced with the {when} is filled all the same", not got and held[2] == "tides" and P.swapped == {1: 2}, (got, held))
             P.now, P.swapped = 1, {}; held.update({1: "", 2: ""}); [b.update(role="ComboBox") for b in boxes.values()]

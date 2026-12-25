@@ -92,9 +92,10 @@ r = why(lambda: knobs.date(5, "14:30:15")); check("seconds he said are kept", no
 
 fields, typed = [("h", dict(id=1, label="Hours")), ("mi", dict(id=2, label="Minutes")), ("s", dict(id=3, label="Seconds"))], {}
 class Page:
+    fox = False
     def point(s, x): return x["id"], 0
     def tap(s, x, y): s.at = x
-    def chars(s, text): typed[s.at] = int(text)
+    def digits(s, text): typed[s.at] = int(text)
 was = knobs.field; knobs.field = lambda p, x: typed.get(x["id"]); r = why(lambda: knobs.fill(Page(), dict(id=9, role="Edit"), fields, "14:30")); knobs.field = was
 check("page: a time box with seconds is not left half empty, which counts as empty", not r and typed == {1: 14, 2: 30, 3: 0}, (r, typed)); knobs.months.__dict__.clear()
 
@@ -187,7 +188,7 @@ def rolls(shown):
     """The names of the tab in front at each look; the last one stays."""
     over.clear(); R = roll.Roll(over.append); R.on, R.starts = True, 1; left = list(shown)
     page.tabs = lambda h: [dict(id=x, selected=True)] if (x := left.pop(0) if len(left) > 1 else left[0]) else []
-    import threading; t = threading.Thread(target=R.run, args=(site(shown), -1, 1), daemon=True); t.start(); time.sleep(1.8); on = R.on; R.stop(); t.join(2); return on, over[:]
+    import threading; t = threading.Thread(target=R.run, args=(site(shown), -1, 1, R.another(5), lambda: False), daemon=True); t.start(); time.sleep(1.8); on = R.on; R.stop(); t.join(2); return on, over[:]
 page.depth, roll.native, roll.u = lambda d: 50, Fake(free=lambda h, b: (5, 5)), Fake(IsWindow=lambda h: 1, IsIconic=lambda h: 0, GetAsyncKeyState=lambda k: 0, PostMessageW=lambda *a: 1)
 r = rolls(["a", "", "a"]); check("a page goes on scrolling when the browser tells no tabs for a moment", r == (True, []), r)
 r = rolls(["", "a"]); check("and when it told none at first", r == (True, []), r); r = rolls(["", "a", "b"]); check("another tab still ends it", r[0] is False and "no longer" in r[1][0], r)

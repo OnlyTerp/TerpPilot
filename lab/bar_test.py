@@ -63,6 +63,15 @@ def moves(server, js, push):
     press(server, "capsule", x, y); time.sleep(.2); check("a click on No while the card is still opening counts", [m["yes"] for m in went(server, t="answer")[before:]] == [False], went(server, t="answer")[before:]); push(t="held", yes=False)
     n = len(went(server, t="answer")); js(f"on({hold});1"); x, y = js("(()=>{const n=$('yes').getBoundingClientRect();return [n.x+n.width/2,n.y+n.height/2]})()"); press(server, "capsule", x, y); time.sleep(.9); early = len(went(server, t="answer")) - n
     press(server, "capsule", x, y); time.sleep(.2); check("on Yes it does not, only when there was time to read", early == 0 and [m["yes"] for m in went(server, t="answer")[n:]] == [True], (early, went(server, t="answer")[n:])); push(t="held", yes=False)
+    # Yes comes up where Stop was: a mouse that lay there does not say yes, and hears why
+    spot = lambda i: js("(()=>{const r=$('%s').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()" % i); lies = lambda came=False: (press(server, "capsule", x, y, came), time.sleep(.2))
+    for name, card, id, kind, why in (("a question", MAIL, "yes", "answer", "sub"), ("a bell", dict(t="ring", on=True, text="tea is ready", loud=60), "okay", "rung", "by")):
+        js(RESTS); push(t="job", text="Send it"); time.sleep(.5); x, y = spot("main"); ask(server, window="capsule", keys=[dict(type="mouseMove", x=round(x) + k, y=round(y), globalX=round(st["at"]["x"] - 380 + x) + k, globalY=round(st["at"]["y"] + 64 - 760 + y)) for k in (-20, 0)]); time.sleep(.4)
+        n = len(went(server, t=kind)); push(**card); time.sleep(1); on = js(f"document.elementFromPoint({x},{y}).id"); lies()
+        check(f"{name} comes up under the mouse that lies on Stop: a click there is none, and it says why", on == id and len(went(server, t=kind)) == n and "Move it a little" in js(f"$('{why}').textContent"), (on, went(server, t=kind)[n:], js(f"$('{why}').textContent")))
+        lies(True); check("  moved a little, it is one", len(went(server, t=kind)) == n + 1, went(server, t=kind)[n:]); push(t="held", yes=False); push(t="rung", text="")
+    js(RESTS[:-1] + "pc=null;mood='idle';window.calls=0;window.real=call;call=()=>{calls++};1"); push(t="job", text="Send it"); time.sleep(.4); push(t="result", status="done", text="Done: Sent.", ms=900); js("0"); x, y = spot("main"); lies(); early = js("$('main').textContent+calls")
+    time.sleep(.7); lies(); check("the work ends as he clicks on Stop: Talk there opens no call, a moment later it does", early == "Talk0" and js("calls") == 1, (early, js("calls"))); js("call=real;1")
     js(RESTS); ask(server, cursor=dict(x=5, y=5)); time.sleep(.4); ask(server, window="capsule", media=[dict(name="prefers-reduced-motion", value="reduce")]); one("less movement asked for in Windows: one step", "near_(true)", 0); ask(server, window="capsule", media=[]); js(RESTS); time.sleep(.4)
     rows = film(f"on({hold})"); check("a question over the small mark: one height from the first frame on, no overshoot", len({r[3] for r in rows[1:]}) == 1, sorted({r[3] for r in rows[1:]})); js(RESTS); time.sleep(.4)
     left = "(()=>{const r=$('%s').getBoundingClientRect();return [r.left,r.right,r.top,r.bottom].map(Math.round)})()"
@@ -80,8 +89,11 @@ def moves(server, js, push):
 def went(server, **f): return [m for _, m in list(server.seen.queue) if all(m.get(k) == v for k, v in f.items())]
 
 
-def press(server, window, x, y):
-    ask(server, window=window, keys=[dict(type=t, x=round(x), y=round(y), button="left", clickCount=1) for t in ("mouseMove", "mouseDown", "mouseUp")])
+def press(server, window, x, y, came=True):
+    """A real click. came: the mouse comes from beside it, as a hand does it; without, it lies there already. Where it is on the screen is told as well: the bar goes by that."""
+    at = ask(server, state=True)["at"] if window == "capsule" else dict(x=380, y=696); there = lambda t, x: dict(type=t, x=round(x), y=round(y), globalX=round(at["x"] - 380 + x), globalY=round(at["y"] + 64 - 760 + y))
+    if came: ask(server, window=window, keys=[there("mouseMove", x - 20)]); time.sleep(.05)          # two moves within one picture are one for the page
+    ask(server, window=window, keys=[there("mouseMove", x)] + [dict(there(t, x), button="left", clickCount=1) for t in ("mouseDown", "mouseUp")])
 
 
 def clearing(server, js, push):
@@ -92,7 +104,7 @@ def clearing(server, js, push):
         def shell(self, do, **m): server.push(t="shell", do=do, **m)
         def brain(self, kind): return SimpleNamespace()
         def log(self, *a, **k): pass
-    room = Room(); D = room.addons["draw"] = draw.Draw(room); server.session = SimpleNamespace(host=room, own=set(), end=lambda *a: None, unwanted=lambda n: None, dictation=SimpleNamespace(drop=lambda *a: None))
+    room = Room(); D = room.addons["draw"] = draw.Draw(room); server.session = SimpleNamespace(host=room, own=set(), wake=None, rings=lambda: None, line=SimpleNamespace(shown=False), back_again=lambda: None, end=lambda *a: None, unwanted=lambda n: None, dictation=SimpleNamespace(drop=lambda *a: None))
     there, over = "document.querySelector('#wipe')?document.querySelector('#wipe').textContent:''", "root.childElementCount"
     try:
         js(RESTS); time.sleep(.4); check("nothing drawn: no button for it", js(there) == "")
@@ -102,7 +114,7 @@ def clearing(server, js, push):
         check("the bar lies over the board", order.index(server.windows["capsule"]) < order.index(server.windows["overlays"][0]["hwnd"]))
         push(t="job", text="Open the mail"); time.sleep(.4); x, y = js("(()=>{const r=document.querySelector('#wipe').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()"); st = ask(server, state=True); ask(server, cursor=dict(x=round(st["at"]["x"] - 380 + x), y=round(st["at"]["y"] + 64 - 760 + y))); time.sleep(.25)
         check("the mouse on it: a click lands, and the bar stays as it is", ask(server, state=True)["solid"] is True and js("[$('cap').offsetHeight,over].join()") == "56,false", js("[$('cap').offsetHeight,over].join()"))
-        t = time.perf_counter(); press(server, "capsule", x, y)
+        t = time.perf_counter(); press(server, "capsule", x, y, False)
         while ask(server, window="overlay 0", js=over) and time.perf_counter() - t < 2: time.sleep(.005)
         ms = round(1000 * (time.perf_counter() - t)); time.sleep(.3); check("one click: the screen is clear, the button is gone, the work goes on", ms < 300 and not D.made and js(there) == "" and js("!!busy&&$('main').textContent") == "Stop" and not went(server, t="stop"), f"{ms} ms")
         push(t="result", status="done", text="Done: Opened it.", ms=5); ask(server, cursor=dict(x=5, y=5)); D.serve(flow, None); time.sleep(.3); push(**MAIL); check("a question comes first", js(there) == ""); push(t="held", yes=False); check("and after it the button is back", js(there) == "Clear drawing")
@@ -115,25 +127,26 @@ def clearing(server, js, push):
         by = "document.querySelector('#undo')?document.querySelector('#undo').textContent:''"; js("ink(false);full=false;1"); push(t="job", text="Move it"); push(t="result", status="done", text="Done: Moved it.", ms=5); time.sleep(.2); none = js(by)
         push(t="job", text="Move it"); push(t="result", status="done", text="Done: Moved it.", ms=5, undo=7); time.sleep(.2); check("something to take back: Undo beside the bar, and only then", none == "" and js(by) == "Undo"); n = len(went(server, t="undo")); js("undo.click();1"); time.sleep(.2); early = len(went(server, t="undo")) - n; time.sleep(.6); js("undo.click();undo.click();1"); time.sleep(.2)
         check("a click as it comes up does nothing, and two later ones are one", early == 0 and len(went(server, t="undo")) == n + 1); time.sleep(.6); check("then it is gone", js(by) == "")
+        push(t="teach", do="on", text="Watching you", end="done"); push(t="job", text="Save it"); push(t="teach", do="off", text="Stopped watching"); time.sleep(.2); check("it stops watching in the middle of a request: Stop is still there", js("$('main').hidden?'':$('main').textContent") == "Stop"); push(t="result", status="done", text="Done: Saved it.", ms=5)
         D.close(); time.sleep(.5); check("drawing switched off in the settings meanwhile: neither the drawing nor the button is left behind", js(there) == "" and not ask(server, window="overlay 0", js=over))
     finally: D.close(); server.session = None
 
 
 def cues(js, push):
     """The short sounds for eyes that are elsewhere: it needs him, it is done, it did not work. Counted, never heard."""
-    js("""window.was=[ctx,tones,sound,over,A,pc];window.cues=[];tones=(c,n)=>cues.push(Object.keys(NOTES).find(k=>NOTES[k]===n));sound=()=>Promise.resolve();gone=true;over=false;pc=null;ctx=null;1""")
+    js("""window.had_=[ctx,tones,sound,over,A,pc];window.cues=[];tones=(c,n)=>cues.push(Object.keys(NOTES).find(k=>NOTES[k]===n));sound=()=>Promise.resolve();gone=true;over=false;pc=null;ctx=null;1""")
     def got(*messages, wait=.3):
         js("cues=[];1")
         for m in messages: push(**m)
         time.sleep(wait); return js("cues")
     ask = dict(t="hold", what="Post", item="Hi", who="", of="a"); done = dict(t="result", status="done", text="Done: Posted.", ms=9000, unsaid=True)
-    check("no call was open yet: no sound, and nothing opens the loudspeakers for one", got(ask) == [] and js("ctx===null")); push(t="held", yes=False); js("cued='';ctx={};1")
+    check("no call was open yet: no sound, and nothing opens the loudspeakers for one", got(ask) == [] and js("ctx===null")); push(t="held", yes=False); js("cued='';ctx={suspend(){}};1")
     check("a question sounds once, also when it is shown again", got(ask, ask, dict(ask, quick=True), dict(ask, again=True)) == ["ask"], js("cues")); push(t="held", yes=True)
     check("done after a while, and done at once", (got(done), got(dict(done, ms=900))) == (["done"], []), js("cues")); check("it did not work, and it cannot tell", got(dict(done, status="error")) == got(dict(done, status="unproven")) == ["fail"], js("cues")); check("it asks which one he means", got(dict(done, status="ask", ms=900)) == ["ask"], js("cues"))
     check("what is said aloud, and what he stopped, has none", got(dict(done, unsaid=False)) == got(dict(done, status="stopped")) == [], js("cues"))
-    js("quiet=true;1"); check("none with Silent on", got(dict(ask, of="b"), done) == []); push(t="held", yes=False); js("quiet=false;A={...A,mode:'text'};1"); check("none beside a screen reader", got(dict(ask, of="c")) == []); push(t="held", yes=False); js("A=was[4];1")
+    js("quiet=true;1"); check("none with Silent on", got(dict(ask, of="b"), done) == []); push(t="held", yes=False); js("quiet=false;A={...A,mode:'text'};1"); check("none beside a screen reader", got(dict(ask, of="c")) == []); push(t="held", yes=False); js("A=had_[4];1")
     js("own=true;1"); check("none into a dictation", got(dict(ask, of="d"), wait=.6) == []); js("own=false;1"); time.sleep(.4); check("the question sounds after it", js("cues") == ["ask"], js("cues")); push(t="held", yes=False)
-    js("clearTimeout(due);[ctx,tones,sound,over,A,pc]=was;gone=false;say('','','quiet');1")
+    js("clearTimeout(due);[ctx,tones,sound,over,A,pc]=had_;gone=false;say('','','quiet');1")
 
 
 def stuck(js, push, server):
@@ -148,9 +161,12 @@ def stuck(js, push, server):
     now = lambda: js("[$('line').textContent,$('sub').textContent,$('main').textContent,$('main').disabled].join('|')")
     push(t="broken", why="I start by myself when it is back", waiting=True); check("waiting for the internet is not shown as broken: it heals by itself", js("document.body.classList.contains('heals')&&!document.body.classList.contains('broken')"))
     push(t="broken", why="model.bin is missing. Put it back, or quit me and run install.cmd", more="It belongs in the folder models", again=True); far = now(); js("near_(true);1"); near = now(); js("near_(false);1"); check("a file is missing: where it belongs stands there only with the mouse", "folder" not in far and "folder" in near and far.endswith("Try again|false"), (far, near))
+    n = len(went(server, t="draw bar")); js("setTimeout(()=>location.reload(),50);1"); end = time.time() + 10
+    while len(went(server, t="draw bar")) == n and time.time() < end: time.sleep(.05)
+    time.sleep(.6); check("the bar's page starts anew: it still says why, and still has the button", now() == far, now())
     n = len(went(server, t="retry")); js("$('main').click();1"); time.sleep(.2); check("Try again asks for that, once", len(went(server, t="retry")) == n + 1 and "Try again" not in now(), now()); push(t="ready", learned=9)
     opened, real = [], app.native.launch; app.native.launch = opened.append
-    try: js("fail({name:'NotAllowedError'});1"); one = now(); js("$('main').click();1"); time.sleep(.3); check("a blocked microphone: Windows' page for it, then Talk", one == "The microphone is blocked|Allow it in Windows|Settings|false" and opened == ["ms-settings:privacy-microphone"] and now() == "The microphone is blocked|Switch it on there, then press Talk|Talk|false", (one, opened, now()))
+    try: js("fail({name:'NotAllowedError'});1"); one = now(); js("$('main').click();1"); time.sleep(.3); check("a blocked microphone: Windows' page for it, and the button stays until it is allowed", one.startswith("Windows blocked the microphone") and one.endswith("|Settings|false") and opened == ["ms-settings:privacy-microphone"] and now() == "Windows blocked the microphone. Allow it in Settings, then try again.|Switch it on there, then press Talk|Settings|false", (one, opened, now()))
     finally: app.native.launch = real
     push(t="job", text="Stop me"); push(t="stopping"); time.sleep(.1); one = js("$('main').disabled"); push(t="step", text="Clicked Search"); time.sleep(.1); check("Stop is pressed once, and is there again if the work goes on", one is True and js("$('main').disabled") is False); push(t="result", status="stopped", text="Stopped.", ms=10); js("rest();1")
 
@@ -202,7 +218,7 @@ def main():
         push(t="held", yes=False); push(t="result", status="stopped", text="Left it.", ms=900)
         # one thing for a whole list: how far it is, and a yes with every item on it
         push(t="job", text="Unsubscribe from all"); push(t="bulk", text="4 of 12", item="Shop A sends you mail"); check("a list: how far it is", "4 of 12" in "".join(cap()[2]) and "Shop A" in js("$('cap').innerText"), js("$('cap').innerText")); shot("list-running")
-        far = lambda: js("(()=>{const b=$('far'),r=b.getBoundingClientRect();return b.hidden?null:[b.firstChild.style.width,b.ariaValueNow,b.ariaValueMax,b.ariaValueText,r.height>0]})()")
+        far = lambda: js("(()=>{const b=$('far'),r=b.getBoundingClientRect();return b.hidden?null:[100+parseFloat(b.firstChild.style.transform.slice(11))+'%',b.ariaValueNow,b.ariaValueMax,b.ariaValueText,r.height>0]})()")
         check("  no line without the numbers themselves", far() is None, far())
         push(t="bulk", text="4 of 12", item="Shop A sends you mail", n=4, of=12); check("  with them: three of twelve are done", far() == ["25%", "3", "12", "4 of 12", True], far()); shot("list-line")
         push(t="hold", what='Press "Unsubscribe" on each of these 30', item="\n".join(f"{k}. Shop number {k} sends you mail" for k in range(1, 31)), many=True); time.sleep(.3)
@@ -248,6 +264,9 @@ def main():
         time.sleep(.4); check("all of a long message is on the card, and the question says where it goes", js("$('item').textContent").count("The build fails") == 40 and "Send this to Billing in Codex?" in js("$('line').innerText").replace("\n", " "), js("$('line').innerText")); shot("hold-long"); push(t="held", yes=False)
         push(t="hold", what="Press Merge pull request", does="Others see it", place="Pull request 12", item="", who="Claude Code"); js("near_(true);1"); time.sleep(.5)
         room = js("(()=>{const w=$('line').getBoundingClientRect(),c=$('cap').getBoundingClientRect(),s=$('sub').getBoundingClientRect(),b=$('yes').getBoundingClientRect();return [w.top-c.top,b.top-s.bottom]})()"); check("a question with lines under it keeps off the edge and off the buttons", min(room) >= 7, room); push(t="held", yes=False)
+        push(t="hold", what="Place order", does="This costs money", cost="$1,149.00 or $1,249.00 or $1,349.00", to="ada.lindt.with.a.long.name@practice-company.test, grace@practice-company.test ...", place="Re: Quarterly planning and the budget for next year - Outlook", item="", who=""); time.sleep(.5)
+        check("a price, a long recipient and a long place: none of it is cut off", js("$('sub').scrollHeight-$('sub').clientHeight<=4||innerHeight<700&&$('sub').classList.contains('more')") is True, js("[$('sub').scrollHeight,$('sub').clientHeight,innerHeight].join()")); push(t="held", yes=False)
+        push(t="hold", what="Send it", does="It is sent", to="ada@practice.test, " * 60 + "last", item="", who=""); time.sleep(.3); check("  more than there is room for fades out, like the box", js("$('sub').classList.contains('more')") is True); push(t="held", yes=False)
         # the question: all of it, and a click that was on its way to something else is not a yes
         js("near_(false);clearTimeout(leave);over=false;1"); place = "the shared folder Quarterly Reports 2026 with everything in it, for all 14 members of Contoso Engineering"
         push(t="job", text="Clean up"); push(t="hold", what=f"Delete {place} for good", item="report.xlsx, " * 60 + "last.xlsx", who="Claude Code"); before = len(went(t="answer")); js("$('yes').click();1"); time.sleep(.2)
@@ -271,6 +290,7 @@ def main():
         ends = {}
         for st in ("done", "unproven", "unverified", "fail", "error", "stopped", "declined", "answer", "ask", "a new word"): push(t="job", text="Try it"); push(t="result", status=st, text="Something came of it.", ms=10); ends[st] = js("['did','unsure','failed','halted'].filter(x=>document.body.classList.contains(x)).join()")
         check("each ending has its shape, and only done has the check", ends == {"done": "did", "unproven": "unsure", "unverified": "unsure", "fail": "failed", "error": "failed", "stopped": "halted", "declined": "halted", "answer": "", "ask": "", "a new word": "unsure"}, ends)
+        for st, words in (("unproven", "Save it|Not sure it worked"), ("fail", "Save it|Did not work"), ("done", "Clicked Save|")): push(t="job", text="Save it"); push(t="step", text="Clicked Save", ok=True, do="click"); push(t="result", status=st, text="Something came of it.", ms=10); got = js("$('line').textContent+'|'+$('sub').textContent"); check(f"in a call, before the voice speaks: {st}", got == words, got)
         push(t="result", status="done", text="Claude: 3 steps done", ms=10, ran=True); check("steps that only ran get none", not js("document.body.classList.contains('ended')"))
         push(t="result", status="done", text="Done: Saved it.", ms=10); push(t="job", text="And close it"); check("new work takes it away", not js("document.body.classList.contains('ended')")); push(t="result", status="stopped", text="Stopped.", ms=10)
         push(t="mode", to="dictate", text="and the second point is that we really need all of the numbers before Friday"); check("typing along: the newest words", js("$('line').textContent").endswith("before Friday"), js("$('line').textContent")); push(t="mode", to="")
@@ -279,13 +299,14 @@ def main():
         js(RESTS); js("near_(true);1"); push(t="job", text="Book a train"); push(t="step", text="Opened Trainline", ok=True); push(t="step", text="Clicked Search", ok=False); time.sleep(.5); spots = "['main','end'].map(i=>{const r=$(i).getBoundingClientRect();return [r.x,r.y]})"; rows = "$('trail').hidden?[]:[...$('trail').children].map(e=>[...e.children].map(x=>x.textContent))"; was = js(spots)
         for f in (dict(text="Scrolled down"), dict(text="Scrolled down"), dict(text="Opening Mail", doing="open"), dict(text="Opened Mail", do="open")): push(t="step", ok=True, **f)
         time.sleep(.5); check("the mouse on it while it works: what was asked and the last steps, a failed one with a word", (got := js(rows)) == [["Book a train"], ["Opened Trainline"], ["Clicked Search", "failed"], ["Scrolled down", "\u00d72"]], got); check("  Stop and End did not move for them", js(spots) == was, (was, js(spots)))
+        both = "$('line').textContent+'|'+$('sub').textContent"; push(t="step", text="Clicked Buy", ok=False, do="click"); one = js(both); push(t="step", text="It is away. I go on when it is back.", ok=False); two = js("$('sub').textContent"); push(t="step", text="Clicked Next", ok=True, do="click"); check("a step that failed says so without the mouse, and only that one", (one, two, js(both)) == ("Clicked Buy|Did not work", "", "Clicked Next|"), (one, two, js(both)))
         push(t="hold", what="Send it", item="", who=""); time.sleep(.3); gone = js(rows); push(t="held", yes=True); push(t="result", status="done", text="Done: Sent.", ms=900); push(t="job", text="Open YouTube"); time.sleep(.4); check("  none of it under a question, nor with the next job", (gone, js(rows)) == ([], []), (gone, js(rows))); push(t="result", status="done", text="Done: x", ms=100); js(RESTS)
         js("pc=null;mood='idle';learned=3;rest();1"); time.sleep(.4); a = js(mid); js("near_(true);1"); time.sleep(.4); b = js(mid); check("Talk stays where it is when the mouse comes", a == b and js("!$('tools').hidden"), (a, b)); shot("ready-near"); js("near_(false);1"); time.sleep(.5)
         push(t="result", status="done", text="The shop on Mill Street is open until six today. " * 12, ms=900); js("near_(true);1"); time.sleep(.5); low = js("[document.body.classList.contains('long')||!!document.querySelector('.long'),$('cap').getBoundingClientRect().bottom-$('main').getBoundingClientRect().bottom]"); check("beside a long answer Talk stays at the bottom", low[0] and low[1] <= 14, low); js("near_(false);1"); time.sleep(.5)
         # errors, no sound
         push(t="broken", why="No such file: " + "C:" + "/somewhere/deep" * 9 + "/" + "model.bin"); js("near_(true);1"); time.sleep(.3); check("an error can be read to the end", js("$('sub').scrollTop=1e6;$('sub').scrollTop+$('sub').clientHeight>=$('sub').scrollHeight-2&&$('sub').clientHeight>60") and js("$('sub').textContent").endswith("model.bin")); js("near_(false);1"); time.sleep(.5)
-        push(t="ready", learned=9); js("ctx=new AudioContext();mic=pretend();ear=meter(mic);pc={};mood='listening';muted=false;say('','','quiet');listen();1"); time.sleep(13.5)
-        check("a dead microphone is told", js("$('line').textContent+'|'+$('sub').textContent") == "No sound from your microphone|Is it muted or switched off?", js("$('line').textContent")); shot("no-sound"); js("ear=null;mic=null;say('','','quiet');1")
+        push(t="ready", learned=9); js("host.mic=async()=>'granted';ctx=new AudioContext();mic=pretend();ear=meter(mic);pc={};mood='listening';muted=false;say('','','quiet');listen();1"); time.sleep(13.5)
+        check("a dead microphone is told", js("$('line').textContent+'|'+$('sub').textContent") == "Your microphone is silent|Is it muted or switched off?", js("$('line').textContent")); shot("no-sound"); js("ear=null;mic=null;say('','','quiet');1")
         # whose turn it is, by the outline of the mark alone: the middle against the two ends
         sound, tall = "({level:()=>%s,bands:()=>new Uint8Array(256).fill(200)})", "(()=>{const h=[...document.querySelectorAll('#mark i')].map(b=>b.offsetHeight);return [h[2],h[0],h[4]]})()"; js("pc={};busy='';held=false;1"); seen = {}
         for name, you, her in (("rest", 0, 0), ("his", .2, 0), ("its", 0, .3), ("both", .1, .3), ("after", 0, 0)): js(f"ear={sound % you};mouth={sound % her};1"); time.sleep(1.2); seen[name] = js(tall)
@@ -308,7 +329,7 @@ def main():
             window.RTCPeerConnection=class{constructor(){this.connectionState='new';this.iceGatheringState='complete';this.sent=[]}addTrack(t){this.sent.push({track:t,replaceTrack:async t=>{this.sent[0].track=t}})}getSenders(){return this.sent}createDataChannel(){return this.dc={readyState:'open'}}
             async createOffer(){return {}}async setLocalDescription(){this.localDescription={sdp:'v=0'}}close(){this.connectionState='closed'}state(s){this.connectionState=s;this.onconnectionstatechange()}};pc=null;mood='idle';ready=true;how='chatgpt';busy='';holding=false;call();1""")
         time.sleep(.5); js("pc.dc.onopen();1"); check("a call is open", js("live()") and js("mics.length") == 1); push(t="job", text="Post this"); push(t="hold", what="Post", item="Hello world")
-        js("pc.state('disconnected');pc.connectionState='connected';1"); time.sleep(5.3); check("a short gap in the wireless ends nothing", js("live()") and not went(t="end", dropped=True))
+        n0 = len(went(t="end", dropped=True)); js("pc.state('disconnected');pc.connectionState='connected';1"); time.sleep(5.3); check("a short gap in the wireless ends nothing", js("live()") and len(went(t="end", dropped=True)) == n0, went(t="end")[n0:])
         js("pc.state('failed');1"); time.sleep(.2); check("the call drops: the question stays open", js("!pc&&holding&&!$('ask').hidden") and len(went(t="end", dropped=True, back=True)) == 1, went(t="end")[-1:])
         push(t="held", yes=True); push(t="ended", why="The connection dropped. I call back when it is there", kept=True); check("and so does the Stop", js("!!busy&&$('main').textContent==='Stop'")); shot("dropped")
         push(t="again", back=True); time.sleep(.5); js("pc.dc.onopen();1"); check("it is back: the call opens again and the work is still there", js("live()&&!!busy") and js("mics.length") == 2)

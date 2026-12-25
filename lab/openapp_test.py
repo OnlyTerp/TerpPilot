@@ -26,12 +26,12 @@ class PC:
         self.lists, self.open, self.then, self.now, self.begun, self.started, self.asked = [BASE + list(apps)] + ([BASE + list(later)] if later else []), list(open_), list(then), 0.0, None, [], 0
         self.gone = gone
         D = self.D = desktop.Desktop.__new__(desktop.Desktop)
-        D.gone = 77         # a window he went to, as in the running program
+        D.gone, D.mine, D.listed, D.starting = 77, lambda pid: False, (None, None, 0), lambda since: False         # a window he went to, as in the running program
         D.apps, D.front, D.only, D.windows, D.front_of, D.hands = None, None, None, self.windows, self.front, NS(call=self.call)
 
     def call(self, tool):
         self.asked += 1; return dict(ok=True, data=dict(apps=self.lists[min(self.asked, len(self.lists)) - 1]))
-    def windows(self): return self.open + [x for a, b, x in self.then if self.begun is not None and a <= self.now - self.begun < b]
+    def windows(self, age=2): return self.open + [x for a, b, x in self.then if self.begun is not None and a <= self.now - self.begun < b]
     def front(self, x):
         if x["how"] == "vanishes": self.then = [t for t in self.then if t[2] is not x]; raise Stop("Windows kept another window in front of it")
         return x["window_id"]
@@ -42,8 +42,9 @@ class PC:
 
     def says(self, name):
         """The number of the window that came up, or why none did."""
-        real = {k: getattr(native, k, None) for k in ("launch", "titles", "passing", "u")}, desktop.time
+        real = {k: getattr(native, k, None) for k in ("launch", "titles", "passing", "shape", "u")}, desktop.time
         native.launch, native.titles, native.u = self.launch, lambda: [(x["window_id"], 1, x["title"]) for x in self.windows()], NS(IsWindow=lambda h: any(x["window_id"] == (getattr(h, "value", h) or 0) for x in self.windows()), GetForegroundWindow=lambda: 0)
+        native.shape = lambda h: (0, 0, 800, 600, False, False)
         native.passing = lambda h, title="": "says so" if native.LATE.search(title) else next(x["how"] for x in self.windows() if x["window_id"] == h) if any(x["window_id"] == h and x["how"] == "looks so" for x in self.windows()) else ""
         desktop.time = NS(perf_counter=lambda: self.now, monotonic=lambda: self.now, time=lambda: self.now, sleep=self.sleep)
         try: return self.D.open(name)
@@ -120,7 +121,7 @@ splash = win(5, "Photoshop.exe", "Adobe Photoshop 2025", "looks so")
 pc = PC(shop, then=[(1, 6, splash), (6.5, 99, win(7, "Photoshop.exe", "Adobe Photoshop 2025"))]); got = pc.says("Photoshop"); check("a picture while it starts is not the app", got == 7, got)
 pc = PC(shop, then=[(1, 99, splash)]); got = pc.says("Photoshop"); check("  but when nothing else comes, that is it", got == 5, got)
 pc = PC(shop, then=[(1, 9, win(5, "Photoshop.exe", "Adobe Photoshop 2025", "vanishes")), (2, 99, win(7, "Photoshop.exe", "Adobe Photoshop 2025"))]); got = pc.says("Photoshop"); check("one that goes away just then is not an error", got == 7, got)
-pc = PC(shop, then=[(16, 99, win(7, "Photoshop.exe", "Adobe Photoshop 2025"))]); got = pc.says("Photoshop"); check("a slow PC gets 20 seconds", got == 7, got)
+pc = PC(shop, then=[(16, 99, win(7, "Photoshop.exe", "Adobe Photoshop 2025"))]); pc.D.starting = lambda since: True; got = pc.says("Photoshop"); check("a slow PC gets 20 seconds, while the app is at work", got == 7, got)
 def stopped(pc, at):
     pc.D.quit = lambda: pc.now >= at
     fronts, front = [], pc.D.front_of; pc.D.front_of = lambda x: fronts.append(x) or front(x); return pc.says("Photoshop"), fronts

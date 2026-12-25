@@ -119,7 +119,7 @@ try:
     check("other words for the same", [pc_(act=x)[0][0] for x in ("volume up", "volume_down")] == ["louder", "quieter"], pc_(act="volume up"))
     seen = pc_(act="explode"); check("what it cannot do says what it can", "mute" in seen and "minimize" in seen and "close tab" in seen, seen)
 finally: pc.sound = real
-long = []; me = Fake(timers=Fake(trouble="", add=lambda s, what, kind=None: long.append((s, what)) or dict(what=what, at=0)), s=None)
+long = []; me = Fake(timers=Fake(trouble="", list=[], add=lambda s, what, kind=None: long.append((s, what)) or dict(what=what, at=0)), s=None)
 real, app.undo.note = app.undo.note, lambda *a, **k: None
 try: seen = why(app.Session.timer, me, dict(do="timer", hours=1, minutes=30, **{"for": "bread"}), None), why(app.Session.timer, me, dict(do="timer", hours="2", **{"for": "tea"}), None)
 finally: app.undo.note = real

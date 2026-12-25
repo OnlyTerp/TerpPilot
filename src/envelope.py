@@ -59,7 +59,7 @@ OPENS = (NAME + r"(?:wants|would like|is asking|is requesting|is trying|requests
 OPENS = [re.compile(x, re.I) for x in OPENS]
 US = re.compile(r"(?:we|you|i|he|she|they|who|anyone|everyone|our|wir|sie|nous|vous|nosotros|n\u00f3s|noi|wij)\b", re.I)       # "We and our partners would like to use your data" is a cookie notice
 # Apps that hand the PC to somebody else, or that run whatever is typed into them. Windows' own also by their German, French, Spanish, Portuguese and Italian names, with accents and without: that is how the Start menu has them there.
-REMOTE = re.compile(r"any ?desk|team ?viewer|rust ?desk|quick ?assist|remote desktop|remotedesktop|mstsc|\bvnc|ultra ?viewer|screen ?connect|splashtop|remotehilfe|"
+REMOTE = re.compile(r"any ?desk|team ?viewer|rust ?desk|quick ?assist|remote desktop|remotedesktop|mstsc|vnc|\bparsec\b|log ?me ?in|go ?to ?my ?pc|remote ?pc|supremo|aero ?admin|ammyy|dw ?(?:agent|service)|\bno ?machine\b|zoho assist|ultra ?viewer|screen ?connect|splashtop|remotehilfe|"
                     r"bureau [\u00e0a] distance|(?:escritorio|desktop) remoto|[\u00e1a]rea de trabalho remota|ambiente de trabalho remoto|assistance rapide|asistencia r[\u00e1a]pida|assist[\u00eae]ncia r[\u00e1a]pida|assistenza rapida", re.I)
 SHELL = re.compile(r"terminal|power ?shell|\bpwsh\b|\bcmd\b|command prompt|command line|eingabeaufforderung|\b(?:git )?bash\b|\bwsl\b|registry|regedit|"
                    r"invite de commandes|s[\u00edi]mbolo del sistema|prompt (?:dei comandi|de comando)|linha de comandos?|registrierungs.?editor|[\u00e9e]diteur du registre|editor del registro|editor do registr?o", re.I)

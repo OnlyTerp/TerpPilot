@@ -107,7 +107,7 @@ def cs(d, was):
         gun = next((x for x in part(me, "weapons").values() if isinstance(x, dict) and x.get("state") in ("active", "reloading")), {})
         now["mine"] = dict(nums(s, health="health", armor="armor", money="money"), helmet=s.get("helmet") is True, side=me.get("team"),
                            **nums(stats, kills="kills", deaths="deaths", assists="assists"), **nums(gun, clip="ammo_clip", spare="ammo_reserve"))
-        now["alive"] = bool(now["mine"]["health"])
+        now["alive"] = None if now["mine"]["health"] is None else now["mine"]["health"] > 0          # nothing said about it is not dead
     elif was.get("map") == now["map"] and was.get("mine"):
         now["mine"], now["alive"], now["late"] = was["mine"], False, True
     side = part(now, "mine").get("side")
@@ -130,7 +130,7 @@ def dota(d, was):
         ult = next((x for x in part(d, "abilities").values() if isinstance(x, dict) and x.get("ultimate") is True), None)
         now["mine"] = dict(nums(h, health="health", most="max_health", mana="mana", mana_most="max_mana", level="level", buyback="buyback_cost", buyback_wait="buyback_cooldown"),
                            **nums(me, money="gold", kills="kills", deaths="deaths", assists="assists", farm="last_hits"), ult=ult and dict(nums(ult, level="level", wait="cooldown"), can=ult.get("can_cast") is True))
-        now["alive"], now["back"] = h.get("alive") is True, num(h.get("respawn_seconds"))
+        now["alive"], now["back"] = h.get("alive") if isinstance(h.get("alive"), bool) else None, num(h.get("respawn_seconds"))
     return now
 
 
@@ -215,7 +215,9 @@ def answer(game, s, asks):
             return None
         wait = round(wait - age)
         return f"No, not for another {spoken(wait)}." if wait > 0 else f"{'Yes' if gold >= cost else 'No'}, it costs {cost:,} and you have {gold:,}."
-    if asks == ["respawn"] or "health" in asks and not s["alive"]:
+    if asks == ["respawn"] or "health" in asks and s["alive"] is False:
+        if s["alive"] is None:
+            return None
         if s["alive"]:
             return "You are alive."
         return "You are dead" + (f", for another {spoken(max(1, round(s['back'] - age)))}." if s.get("back") is not None else " until the next round." if s.get("round") else ".")
@@ -336,7 +338,7 @@ class Gamefeed:
         if not (game := self.front()) or not (s := self.state(game)):
             return ""
         every = [x for x in THINGS if x not in ("kills", "deaths", "assists") and has(game, s.get("mine") or {}, x)]
-        his = [every] if s.get("alive") else [["respawn"], [x for x in every if x != "health"]]
+        his = [every] if s.get("alive") is not False else [["respawn"], [x for x in every if x != "health"]]
         said = " ".join(filter(None, (answer(game, s, x) for x in his + [["score"], ["bomb"], ["clock"], ["level"], ["ult"], ["buyback"]])))
         return f"{NAME[game]} itself says, right now: {said} Answer from that; a picture is only for what is not in it." if said else ""
 

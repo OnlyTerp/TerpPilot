@@ -151,7 +151,7 @@ def others(window):
         if page.privacy.names.shut(hwnd, url) if url else page.privacy.names.all():
             continue
         try:
-            doc = page.showing(page.client().ElementFromHandle(hwnd), hwnd)
+            doc = page.awake(page.client().ElementFromHandle(hwnd), hwnd)
         except comtypes.COMError:
             continue
         if doc and (d := Deck(type("Seen", (), dict(at=dict(window_id=hwnd), doc=doc))()).look()):
