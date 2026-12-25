@@ -60,6 +60,51 @@ def two_people(home):
     finally: app.os = me; callers.holder = holder; app.shell, app.SPARE, app.find_window, system.entries = kept
 
 
+def her_port(home):
+    """She has her TerpPilot open and his is closed. Whatever sends him a question must not hand it, and his key, to hers."""
+    import http.server, io, json, threading
+    import app, callers, terppilot
+    got = []
+    class Hers(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_POST(self): got.append((self.path, self.headers["Authorization"], self.rfile.read(int(self.headers["Content-Length"])))); d = b'{"status":"done","behavior":"allow"}'; self.send_response(200); self.send_header("Content-Length", str(len(d))); self.end_headers(); self.wfile.write(d)
+    web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Hers); threading.Thread(target=web.serve_forever, daemon=True).start(); at, me = web.server_port, os.getpid()
+    data = home / "keys"; data.mkdir(); [(data / x).write_text("his") for x in ("agents.key", "claude.key")]; (data / "port").write_text(str(at))
+    kept = {n: getattr(terppilot, n) for n in ("DATA", "listens", "sessions", "person")}; terppilot.DATA = data; env = os.environ.pop("TERPPILOT_PORT", None); entry = os.environ.pop("CLAUDE_CODE_ENTRYPOINT", None); stdin, stdout = sys.stdin, sys.stdout
+    def hook():
+        sys.stdin, sys.stdout = NS(buffer=io.BytesIO(json.dumps(dict(tool_input="private")).encode())), io.StringIO()
+        try: terppilot.hook(); return sys.stdout.getvalue()
+        finally: sys.stdin, sys.stdout = stdin, stdout
+    try:
+        check("nobody at a port: nobody is named", terppilot.listens(free()) is None); check("in which session everything runs", me in terppilot.sessions() and len(terppilot.sessions()) > 1, terppilot.sessions())
+        p = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE); check("who runs a process: he, also in another one of his", terppilot.person(me) and terppilot.person(me) == terppilot.person(p.pid), (terppilot.person(me), terppilot.person(p.pid))); p.stdin.close(); p.wait(); check("a process that is not there: nobody", terppilot.person(0) is None)
+        if not hasattr(ctypes.windll.ntdll, "wine_get_version"): check("who listens there, asked of Windows", terppilot.listens(at) == me == callers.holder(at), (terppilot.listens(at), me))
+        r = terppilot.ask("look", "x"); check("his own: it is asked", r["status"] == "done" and got.pop()[1] == "Bearer his" and "allow" in hook() and got.pop()[0] == "/hook", r)
+        terppilot.listens = lambda port: 7; terppilot.sessions = lambda: {me: 2, 7: 1}; terppilot.person = {me: b"he", 7: None}.get
+        r = terppilot.ask("look", "x"); check("hers: neither his key nor his question goes there, and it says why", r["status"] == "off" and "somebody else" in r["say"] and not got, (r, got))
+        check("  nor what Claude Code asks, and her program allows nothing", hook() == "" and not got, got)
+        terppilot.person = {me: b"he", 7: b"she"}.get; check("  also for an administrator, who may look", not terppilot.mine(at)); terppilot.person = {me: b"he", 7: b"he"}.get; check("another session and still he, as over SSH: his", terppilot.mine(at))
+        terppilot.sessions = lambda: {me: 0, 7: 0}; terppilot.person = {me: b"he"}.get; check("both where services run: that alone says nothing", not terppilot.mine(at)); terppilot.sessions = lambda: {me: 1, 7: 1}; check("his session, and Windows does not say who: his", terppilot.mine(at))
+        def silent(port): raise OSError("Windows does not say who listens")
+        terppilot.listens = silent; r = terppilot.ask("look", "x"); check("Windows does not say it: nothing is sent", r["status"] == "off" and "nothing was sent" in r["say"] and hook() == "" and not got, (r, got))
+    finally: [setattr(terppilot, n, v) for n, v in kept.items()]; env and os.environ.update(TERPPILOT_PORT=env); entry and os.environ.update(CLAUDE_CODE_ENTRYPOINT=entry); web.shutdown()
+    # the window that a second start shows
+    class Users:
+        EnumWindows = staticmethod(lambda each, _: [each(h, 0) for h in (11, 22)]); IsWindowVisible = staticmethod(lambda h: 1)
+        @staticmethod
+        def GetWindowTextW(h, out, n): out.value = "TerpPilot"
+        @staticmethod
+        def GetClassNameW(h, out, n): out.value = "CabinetWClass" if h.value == 11 else "Chrome_WidgetWin_1"
+    real, ctypes.windll.user32 = ctypes.windll.user32, Users
+    try: check("a folder called TerpPilot is open in File Explorer: that is not taken for its window", app.find_window() == 22, app.find_window())
+    finally: ctypes.windll.user32 = real
+    kept, seen = (app.find_window, app.elsewhere, app.another, app.taken, app.SPARE, app.native.u), []
+    app.find_window, app.elsewhere, app.another, app.taken, app.SPARE, app.native.u = lambda pid=None: 77, lambda port: True, lambda port: True, lambda data: False, (), NS(SetForegroundWindow=seen.append)
+    busy = app.Server(port=free(), logs=home / "busy/calls"); busy.run()
+    try: r = raised(lambda: app.main(app.Server(port=busy.port, logs=home / "mine/calls"), home / "mine")); check("somebody else's TerpPilot is never the reason to show a window here and end", isinstance(r, app.Settled) and not seen, (r, seen))
+    finally: app.find_window, app.elsewhere, app.another, app.taken, app.SPARE, app.native.u = kept
+
+
 def ruled_out(home):
     """AppLocker at work, or Smart App Control on a new PC at home: Windows does not let a file of ours run."""
     import doctor, hands, stage
@@ -78,9 +123,13 @@ def ruled_out(home):
             (at / "app.py").write_text("raise " + e, "utf-8")
             try: runpy.run_path(str(at / "start.py"), run_name="__main__")
             except SystemExit: pass
+        had, sys.modules["stage"] = sys.modules["stage"], None          # so an import of it fails
+        try: runpy.run_path(str(at / "start.py"), run_name="__main__")
+        finally: sys.modules["stage"] = had
     finally: ctypes.windll.user32.MessageBoxW = box
-    check("the start says so, and does not send him to install it again", len(says) == 2 and "a rule on this PC" in says[0] and "install.cmd" not in says[0], says)
+    check("the start says so, and does not send him to install it again", len(says) == 3 and "a rule on this PC" in says[0] and "install.cmd" not in says[0], says)
     check("  where a part is only missing, it still does", "install.cmd" in says[1], says)
+    check("  and where stage.py itself is gone it does not end without a word", "install.cmd" in says[2], says)
     # the hands, and the health check
     real, hands.subprocess = hands.subprocess, NS(Popen=lambda *a, **k: raised_(program), PIPE=-1, DEVNULL=-3)
     try:
@@ -187,5 +236,5 @@ def main():
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)
 
 
-PARTS = [two_people, ruled_out, switched_off, no_scripts, no_rights]
+PARTS = [two_people, her_port, ruled_out, switched_off, no_scripts, no_rights]
 if __name__ == "__main__": main()
