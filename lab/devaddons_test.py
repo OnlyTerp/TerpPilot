@@ -5,11 +5,44 @@
     python lab/devaddons_test.py together     only whether they get along
 """
 from here import ROOT
-import subprocess, sys, tomllib
+import subprocess, sys, time, tomllib
 from pathlib import Path
 from types import SimpleNamespace as Fake
 TOP = Path(ROOT).parent if Path(ROOT).name == "src" else Path(ROOT)
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+# Who takes what, with this in front. Nobody before the colon: it belongs to TerpPilot's own abilities or needs the planner. What is said is what speech recognition writes.
+ROUTES = {
+    "nothing": """git: undo the last commit|stash my changes|show me the last five commits|which branch am i on
+build: run the tests|run the tests again|run the tests for the parser|build the project|run the linter
+hub: open pull request 42|merge the pull request|is the build green|why did the checks fail|rerun the failed checks
+ports: kill port 3000|what is running on port 3000|go to localhost 5173|is the dev server running
+codefind: where is parse config defined|open the parse config function
+shell: what does git reset dash dash hard do
+: undo that|go back|next|next error|next change|stop the build|what failed|open the second one|close the editor|open the terminal|skip|pull|push it|is it done|go to line 42|did the tests pass|run it again|merge it""",
+    "an editor": """editor: go to line 42|line forty two|go to the definition|next error|go to the next error|delete this line|comment this out|find all references|stop debugging|search all files for fetch user|save all
+git: what did i change|switch to main|who changed this file|git status
+codefind: open main dot py|open the file main dot py|go to user service dot py|open the user service file|who calls parse config
+build: build it|run the tests
+snippets: create a class called user with name and email|import path from pathlib
+: close the editor|close this tab|undo that|delete that|open the file|open the terminal|go to the top|npm test|format my essay|add a comment|find my keys""",
+    "a terminal": """shell: npm run dev|run npm install express|git commit dash m fix the login|get push|cargo test|cd dot dot|which shell is this
+build: run the tests|lint this
+git: what changed|check out main
+: cd into source|cd back|go to line 42|clear that|stop it|next error|run a mile|what went wrong""",
+    "a browser": """hub: approve pull request 42
+: what changed|what is this error|open the second one|next|go back|switch to main|save all|build it|pull the latest news|import my photos|open main dot py|what went wrong|print this page|collapse this""",
+    "a terminal with an error": """trace: what went wrong|where did it crash|read me the error|take me to the error|why did it fail
+: open the second one|what is new|fix it""",
+    # and these while the tests ran and failed, a review is open and code was found a moment ago
+    "nothing, later": """build: what failed|which tests failed|read me the first error|what is the next error|did the tests pass
+review: next change|previous change|skip this file
+codefind: open the second one|number two
+hub: is the build green
+: next|skip|next one|again|open the last one|what is left|stop the tests""",
+    "an editor, later": """editor: next error
+build: what is the next error
+review: go to the next change""",
+    "a browser, later": """: open the second one|the first one|next|open number three"""}
 DEVELOPERS = "code snippets editor git review codefind build shell pair hub trace ports".split()
 picked, bad = sys.argv[1:] or [*DEVELOPERS, "together"], 0
 
@@ -28,6 +61,7 @@ def together():
     """Every sentence of every one of them, in front of each kind of window. Two may not take the same one: which is first would then be luck."""
     sys.path[:0] = [str(TOP / "kit"), str(TOP / "src")]
     import extras, practice, reflex, terminal
+    import words as words_
     folders = {n: TOP / "addons" / n for n in DEVELOPERS}
     all_ = {n: extras.Extra(practice.Host(), f) for n, f in folders.items()}
     steps = [d for a in all_.values() for d in a.DO]
@@ -51,6 +85,17 @@ def together():
                 if step:
                     takers.append(n)
             check(f"{front}: {words}", len(takers) < 2 and (not takers or do != owner or takers == [owner]), f"{owner} means {do or 'nobody of its own'}, and {', '.join(takers)} took it")
+    fronts["a terminal with an error"] = window("WindowsTerminal.exe", "PowerShell", terminal.Shown("PS C:\\work\\shop> python app.py\nTraceback (most recent call last):\n  File \"C:\\work\\shop\\app.py\", line 12, in <module>\n    main()\nKeyError: 'user'\nPS C:\\work\\shop> "))
+    first = lambda said: words_.is_stop(said) or sys.platform == "win32" and __import__("undo").asked(reflex.plain(said))        # these two are asked before any add-on
+    for front, table in ROUTES.items():
+        if later := front.endswith(", later"):
+            build, review, found = (all_[n].real for n in ("build", "review", "codefind"))
+            build.latest = Fake(good=False, at=time.monotonic()); build.done = {("C:\\work\\shop", "test"): build.latest}
+            review.at, found.hits, found.when = dict(top="C:\\work\\shop", spec={}, n=0, heard=[], skipped=[], ids=["a", "b"], used=time.time()), ["a", "b", "c"], time.monotonic()
+        for owner, _, said in (x.partition(":") for x in table.split("\n")):
+            for one in said.strip().split("|"):
+                takers = [n for n, a in all_.items() if a.quick(one if a.WHOLE else reflex.plain(one), fronts[front.removesuffix(", later")])]
+                check(f"{front}: {one!r} is for {owner or 'none of them'}", takers == [owner] * bool(owner) and not (owner and first(one)), takers)
     print(sum(len(a.PROMPT.split()) for a in all_.values()), "words for the planner, if somebody has all of them on")
     for a in all_.values():
         a.close()
