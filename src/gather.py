@@ -6,7 +6,7 @@ from a list. This only goes from one to the next: slowly, at most ten pages or a
 Nothing is pressed but the pager, and on the way back to the answer the address of a page he was on may be opened again."""
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from urllib.parse import urlsplit
 
 import reflex
@@ -32,7 +32,7 @@ WALK = r"(?:(?:go|look|search|flip|click|scan|run|browse|read|page) (?:through|o
 GIVE = r"(?:find|get|tell|show|give|pick|see|look for|search for)(?: me| us)?(?: out)?(?: (?:what|which)(?:'s| is| one is| one's))?"
 BEST = rf"(?:the )?{results.BEST}(?: {THING})?"
 BETTER = r"(?:(?P<cheaper>cheaper|less expensive|lower priced|more affordable)|(?P<nicer>(?:better|higher)(?: |-)rated)|(?P<faster>faster|quicker))"
-A = rf"(?:(?:an?|any|some) {BETTER}(?: {THING})?|(?:anything|something) {BETTER})"
+A = rf"(?:an?|any|some|anything|something) {BETTER}(?: {THING})?"
 ONE = rf"(?:(?:one|ones|any|anything|something|an?|some)(?: {THING})?|{THING})"
 TAIL, THERE = r"(?P<tail>(?: .+)?)", r"(?:on|across|in|from|over|through|of|among)"
 SEE = r"(?:(?:see|check|look|tell me|find out) (?:if|whether) (?:there's|there is|there are)|is there|are there|find(?: me)?|look for|do you see)"
@@ -91,6 +91,17 @@ class Sheet:
     @property
     def keys(self):
         return {(i.key, i.price) for i in self.items}
+
+
+def things(rows):
+    """results.cards(), and where it took the picture and the name of one thing for two, only the one that has the price. An advert is one by its address, too."""
+    items = results.cards(rows, ()) or []
+    same = lambda i: (results.home(i.address), i.name)
+    priced = {same(i) for i in items if i.price is not None}
+    kept = [i for i in items if i.price is not None or i.sold or same(i) not in priced]
+    if len(kept) < len(items):                  # the halves had shared an address, so each was known by its words
+        kept = results.numbered([replace(i, key=results.home(i.address) if i.address else "") for i in kept])
+    return [replace(i, ad=i.ad or bool(trail.ADVERT.search(i.address))) for i in kept]
 
 
 def compared(sheets, want):
@@ -199,7 +210,7 @@ class Gather:
             late = self.clock() > end
             try:
                 rows = self.turner.whole(page)
-                items = results.cards(rows, ()) or []
+                items = things(rows)
             except Unsure:                      # it changed while it was read
                 if late:
                     raise
@@ -226,7 +237,7 @@ class Gather:
     # ---- back to where the answer stands ----------------------------------------
     def shows(self, page, sheet, item):
         """Is this the page: the answer stands on it at its price, or, without an answer, most of what was there."""
-        now = Sheet(results.cards(self.turner.whole(page), ()) or results.Results(self.host).read(page)[0]).keys
+        now = Sheet(things(self.turner.whole(page)) or results.Results(self.host).read(page)[0]).keys
         return (item.key, item.price) in now if item else len(now & sheet.keys) > .5 * len(sheet.keys)
 
     def reach(self, page, sheet, sheets, item=None):
@@ -345,18 +356,19 @@ class Gather:
             me.report = f"Stopped. So far: {self.told_so_far(sheets, want, than)}"
             raise
         say, where, item = summed(sheets, want, than)
+        say += why
         partly = sum(not s.whole for s in sheets)
         say += f" Of {plural(partly, 'page')} I only saw what was on the screen." if partly else ""
         try:
             sure = self.reach(page, where or start, sheets, item)
         except Halt:
-            me.report = f"Stopped. {say}{why}"
+            me.report = f"Stopped. {say}"
             raise
         if sure:
             say += f" {f'Page {where.number}' if where.number else 'That page'} is open now." if where else " You are back where you started." if len(sheets) > 1 else ""
         else:
             say += " I could not get back to that page." if where else " I could not get back to where you started."
-        self.outcome = say + why
+        self.outcome = say
         return self.outcome
 
     @staticmethod
@@ -373,7 +385,7 @@ class Gather:
             if (here.number if scope == "first" and here.number else len(sheets)) >= most:
                 return "" if scope in ("first", "next") or ended(here.pager) else f" There may be more: I stop after {most} pages."
             if ended(here.pager):
-                return " That was the last page."
+                return " There are no further pages."
             if not (here.pager and (here.pager.next or here.number and here.number + 1 in here.pager.numbers)):
                 return " I see no way to a further page there."
             if self.clock() - self.began > TURNING:
