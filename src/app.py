@@ -886,8 +886,8 @@ class Session:
         if self.state != "live":
             return
         self.state, self.desktop.eager, self.goes_on = "idle", False, kept
-        for one in filter(None, (getattr(self.host, x, None) for x in ("count", "fields"))):          # also when he dictates in the middle of it
-            one.stop()
+        for one in ("count", "fields"):         # also when he dictates in the middle of it
+            door.ask(self.host, one, "stop")
         p = self.pending
         if p and kept:                          # it was heard in this call. In the next one a yes may be about anything, so it is asked again first
             p.update(put=None, heard=None, anew=True)
@@ -1065,7 +1065,7 @@ class Session:
     def taker(self, what):
         """Who takes his words while the mode is "count": the way through a form, if he is on one, or else the count. As door.ask wants it."""
         fields = getattr(self.host, "fields", None)
-        return ("fields", "walk." + what) if fields and (fields.walk.on or not getattr(self.host, "count", None)) else ("count", what)
+        return ("fields", "walk." + what) if fields and (door.ask(self.host, "fields", "walk.on", broke=False, wait=.5) or not getattr(self.host, "count", None)) else ("count", what)
 
     def set_mode(self, to, line="", sub=None):
         """"" as always; hush: works, says nothing; hold: he is talking to somebody else; dictate: what he says is typed."""
@@ -2447,8 +2447,7 @@ class Session:
 
     def followed(self):
         """The video he follows step by step, if there is one."""
-        a = getattr(self.host, "addons", {}).get("follow")
-        return a and a.going()
+        return door.ask(self.host, "follow", "going", broke=None, wait=.5, right=lambda v: v is None or hasattr(v, "says"))
 
     def at_work(self):
         """Is there anything that a typed stop, or Escape twice, could end?"""
