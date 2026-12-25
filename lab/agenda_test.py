@@ -330,6 +330,9 @@ def spans():
     for said, want in (("tomorrow from 6 to 10 am", "tomorrow from 6 to 10 AM"), ("tomorrow from 10 to 11 pm", "tomorrow from 10 to 11 PM"), ("tomorrow from 10 to 2 am", "tomorrow from 10 PM to 2 AM"), ("from 10 to 11 am", "today from 10 to 11 AM"),
                        ("tomorrow from 9 to 5 pm", "tomorrow from 9 AM to 5 PM"), ("tomorrow from 12 to 1 pm", "tomorrow from noon to 1 PM"), ("tomorrow from quarter to 9 to 10 am", "tomorrow from 8:45 to 10 AM"), ("friday night from 12 to 2 am", "on Friday night from midnight to 2 AM")):
         s = span(said, datetime(2026, 12, 23, 10, 5)); check(f"one am or pm for both: {said!r}", s and s.label == want, s)
+    for said, want in (("friday night from 12 to 6 am", "26 00:00 to 26 06:00"), ("tonight from 1 to 7 am", "24 01:00 to 24 07:00"), ("tonight from 9 to 12 pm", "23 21:00 to 24 00:00"), ("tonight from 10 to 6 am", "23 22:00 to 24 06:00"),
+                       ("tomorrow morning from 9 to 12 am", "24 09:00 to 24 12:00"), ("from 9 to midnight", "23 21:00 to 24 00:00")):
+        s = span(said, datetime(2026, 12, 23, 10, 5)); got = s and f"{s.since:%d %H:%M} to {s.until:%d %H:%M}"; check(f"the night he means: {said!r}", got == want, got)
 
 
 ALL = dict(format=format_, zone=zone_, spans=spans, says=says, address=address, brief=brief, session=session, speed=speed)
