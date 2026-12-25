@@ -49,10 +49,12 @@ NOT_THIS = r"(?<!\ba )(?<!\ban )(?<!\bthe )(?<!\bthis )(?<!\bthat )(?<!\bour )(?
 NOT_THIS += "".join(rf"(?<!\b{a} {how} )" for a in ("a", "the") for how in ("big", "huge", "large", "giant", "massive", "complete", "sudden", "trailing", "missing", "serial")) + r"(?<!\ban abrupt )(?<!\ban extra )(?<!\boxford )"       # "it's a big question mark for us". Not after any word: "is that a good idea question mark"
 LINE = re.compile(rf"([,.]?)\s*{NOT_THIS}\b(new paragraph|new line|next line|(?:next )?bullet point)\b(?! (?:of|for|from|is|was|has)\b)[,.:]?\s*", re.I)
 GREETS = re.compile(r"(?:^|\n)(?:dear|hi|hello|hey|good (?:morning|afternoon|evening)|(?:kind |best |warm )?regards|best(?: wishes)?|cheers|thanks|thank you|sincerely|love)\b[^\n,.!?]{0,40}$", re.I)
-MARKS = [(re.compile(rf"[,.]?\s*{NOT_THIS}\b{name}\b[.,?!]*", re.I), mark) for name, mark in
-         (("question mark", "?"), ("exclamation (?:mark|point)", "!"), ("full stop", "."), ("semi ?colon", ";"))]
-MARKS += [(re.compile(rf",?(?<!oxford)\s*{NOT_THIS}\bcomma\b[,.]*", re.I), ","), (re.compile(rf",?\s*{NOT_THIS}\bcolon[,:.]", re.I), ":"), (re.compile(r"(?<=[.!?])\s+period(?:\.|$)", re.I), ""),
-          (re.compile(r",? open paren(?:thes[ie]s)?,? (.+?),? close paren(?:thes[ie]s)?\b", re.I), r" (\1)")]
+MARKS = [(re.compile(rf"[,.?!]*\s*{NOT_THIS}\b{name}\b[.,?!]*", re.I), mark) for name, mark in
+         ((r"(?<!\btype )(?<!\bpress )(?<!\bneeds another )(?<!\badd another )question mark", "?"), (r"(?<!\bneeds another )(?<!\badd another )exclamation (?:mark|point)", "!"), (r"full stop(?! or\b)", "."), (r"(?<!\banother )semi[- ]?colon", ";"))]
+MARKS += [(re.compile(rf",?(?<!oxford)\s*{NOT_THIS}(?<!\banother )(?<!\bbe no )(?<!\bor )(?<!-)\bcomma\b(?![- ](?:separated|delimited|splices?)\b)[,.]*", re.I), ","), (re.compile(rf",?\s*{NOT_THIS}(?<!\bof )(?<!\bfor )(?<!\band )(?<!-)\bcolon(?:[,:.]|(?= (?:new (?:line|paragraph)|bullet point)\b))", re.I), ":"), (re.compile(r"(?<=[.!?])\s+period(?:\.|$)", re.I), ""),
+          (re.compile(r"(?:^|,?[ \t]+)(?<!\bthe )(?<!\ban )(?<!\bthis )(?<!\bevery )\bopen paren(?:s|thes[ie]s)?\b,? (?!(?:and|or),? close)(.+?),?\s+(?<!\bthe )(?<!\ba )closed? paren(?:s|thes[ie]s)?\b", re.I), r" (\1)")]
+# "Five dogs, uh, no, six dogs": the comma before the "uh" stays, since corrected() looks for it
+MORE_UM = re.compile(rf"(?!,(?:\s+{UM},?)+\s+(?:(?:no|sorry|wait|actually|i mean),|(?:no|oh),? wait\b|make that\b))" + MORE_UM.pattern, re.I)
 QUOTES = [re.compile(p, re.I) for p in (
     r",?\s*\b(?:open )?quotes?\b[,:]?\s+(.+?)[,.]?\s*\b(?:un-?quote|end (?:of )?quote|close quotes?)\b,?",
     r"(?:,|(?<= says)|(?<= said)|(?<= called)|(?<= titled)|(?<= named)|(?<= word)|(?<= words)|(?<= phrase)) in quotes,? (?!and\b|or\b|but\b|on\b|at\b|for\b|with\b|to\b|when\b|because\b|please\b)((?:[^\s,.!?;]+ ?){1,5}),?(?=[\s.!?;]|$)")]
@@ -68,7 +70,8 @@ KINDS = [re.compile(p + r"(?![\w-])", re.I) for p in (
     r"\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tomorrow|tonight|yesterday)",
     r"\b(?:january|february|march|april|may|june|july|august|september|october|november|december)(?: \d{1,2}(?:st|nd|rd|th)?)?",
     r"(?<![\w.,:$€£])[$€£]?\d[\d,]*(?:[.:]\d+)?(?: ?(?:a\.?m\.?|p\.?m\.?|%|percent|o'clock|hundred|thousand|million|billion))*|\b" + NUMBER + r"(?: (?:hundred|thousand|million|billion|percent|o'clock|[ap]\.?m\.?))*")]
-NAME = re.compile(r"[A-Z][\w'’-]*(?: [A-Z][\w'’-]*)*")
+HONOR = r"(?:(?:Mrs?|Ms|Dr|Prof)\. )?"           # "Dr. Brown" is one name
+NAME = re.compile(rf"{HONOR}[A-Z][\w'’-]*(?: {HONOR}[A-Z][\w'’-]*)*")
 STARTS = {"the", "a", "an", "i", "we", "he", "she", "they", "it", "you", "this", "that", "these", "those", "my", "our", "your", "his", "her", "their", "please", "if", "when", "and", "but", "so", "or", "in", "on", "at", "for", "to", "from", "with",
           "can", "could", "would", "should", "will", "do", "does", "did", "is", "are", "was", "were", "what", "who", "where", "why", "how", "not", "no", "yes", "there", "here", "then", "as", "by", "of", "ask", "tell", "call", "send", "give", "let's", "i'm", "it's"}
 
@@ -135,6 +138,12 @@ def pieced(kind, left, old, middle, new, after):
         return True                                     # "9 to 5, no, 9 to 6"
     if kind != 2:
         return False
+    of = None if middle.split() else re.match(r" of (us|you|them|these|those)?([^,.!?;\n]*)", after, re.I)
+    then = of[2].casefold().split() if of else []
+    if VERBS & set(then) or then and of[1] and then[0] not in JOINS:
+        return True                                     # "I invited 10, actually 3 of my friends came" is a new thought
+    if re.search(r"\d ?['\u2019]$|\b(?:hundred|thousand|million|billion) and $", left, re.I):       # "5'11, no, 6'1", "two hundred and fifty, no, three hundred"
+        return True
     more = re.match(rf"([ /.:\u2013-])(?:\d|{NUMBER}\b)", after, re.I)
     piece = re.search(r"(\d+)( ?[/\u2013-] ?| )$" if re.search(r"\d", old) else rf"(\b{NUMBER}|hundred|thousand|million|billion) $", left, re.I)
     month = last_of(1, left)
@@ -187,7 +196,7 @@ def corrected(text):
         new = rest[:size]
         if spot[0] == 0 or re.search(r"[.!?]\s+$|\n$", head[:spot[0]]):
             new = new[0].upper() + new[1:]
-        text = head[:spot[0]] + new + middle + after
+        text = head[:spot[0]] + new + (middle if middle.strip() else "") + after
         at = spot[0] + len(new)
     return text
 
@@ -262,25 +271,40 @@ def mended(text, own, ordinary):
     flat = lambda t: re.sub(r"[\W_]", "", t).casefold()
     for heard, right in own:
         key, size = flat(right), len(right.split())
-        if heard or not key:
+        if heard or not key or key != right.casefold() and (len(key) < 2 or key.isdigit()):          # "vitamin C" is not C++, and 911 not 9/11
             continue
         parts = [m for m in re.finditer(r"[\w][\w'’.-]*[\w]|\w", text)]
         i, out, last = 0, [], 0
+        front, end = re.match(r"[\W_]*", right)[0], re.search(r"[\W_]*$", right)[0]
+
+        def sounds(i, n):
+            """How much these words sound like it, or 0 when they are not meant, and how long they are."""
+            if text[parts[i].start()].casefold()[:1] not in ("_", key[0]):             # most words, and this runs at every reading
+                return 0, 0
+            was = re.sub(r"['’]s$", "", text[parts[i].start():parts[i + n - 1].end()])
+            got = flat(was)
+            if set(re.findall(r"[^\w\s'’-]", was)) - set(right) or not got:                  # not across a comma
+                return 0, 0
+            close = got == key or len(key) > 4 and got[0] == key[0] and abs(len(got) - len(key)) < 3 and not all(ordinary(w) for w in was.split()) and difflib.SequenceMatcher(None, got, key).ratio()
+            return close * (close >= .77), len(was)
+
         while i < len(parts):
-            for n in range(min(size + 1, len(parts) - i), 0, -1):
-                a, b = parts[i].start(), parts[i + n - 1].end()
-                was = re.sub(r"['’]s$", "", text[a:b])
-                got = flat(was)
-                if re.search(r"[^\w\s'’-]", was) or not got:            # not across a comma
-                    continue
-                alike = got == key or (len(key) > 4 and got[0] == key[0] and abs(len(got) - len(key)) < 3 and not all(ordinary(w) for w in was.split())
-                                       and difflib.SequenceMatcher(None, got, key).ratio() >= .77)
-                if alike:
-                    out += [text[last:a], right]
-                    last, i = a + len(was), i + n - 1
-                    break
+            here = [(*sounds(i, n), n) for n in range(min(size + 1, len(parts) - i), 0, -1)]
+            close, long, n = max(here, key=lambda x: x[0])
+            if close and not any(sounds(i + k, m)[0] > close for k in range(1, n) for m in range(1, n - k + 1)):         # "GPT-4o a lot", "at Atlassian": the small word beside it stays
+                a = parts[i].start()
+                b = a + long
+                a -= len(front) * text.endswith(front, last, a)              # the marks that belong to it may stand there already: MV7+
+                b += len(end) * text.startswith(end, b)
+                out += [text[last:a], right]
+                last, i = b, i + n - 1
             i += 1
         text = "".join(out) + text[last:]
+    for heard, right in own:                    # the same sentence is read many times: "acme = Acme Inc." may not become "Acme Inc. Inc.", nor end in two full stops
+        if heard and (at := right.casefold().find(heard.casefold())) >= 0:
+            text = text.replace(right[:at] + right + right[at + len(heard):], right)
+        if heard and right.endswith("."):
+            text = re.sub(re.escape(right) + r"\.(?!\.)", lambda _: right, text)
     return text
 
 
