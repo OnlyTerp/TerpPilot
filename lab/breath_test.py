@@ -8,7 +8,7 @@ from types import SimpleNamespace as Fake
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "src"), str(HERE)]; sys.stdout.reconfigure(encoding="utf-8")
 import numpy as np
-import ears, pauses_test, tongue, words
+import ears, pauses_test, reflex, tongue, words
 
 WHOLE = "Send the invoice to Karen.|Send Karen the invoice.|Rename the file to budget draft.|Actually, make it blue.|Set a ten minute timer.|Put it next to the logo.|Tell Omar the keys are under the mat.|Remind me to water the plants.|What time is it?|Which one is cheaper?|Close the browser when the download is done.|If it rains, tell me.|Show me what you have.|Merge the pull request.|Switch the windows.|Turn the page.|Put these two windows side by side.|Send the reply now.|Call me when you can.|Until when can I hand in my expenses?"
 LACK = "Send the invoice.|Rename the file.|Move the second card.|Put the meeting with Omar.|Tell Omar.|Tell Omar. The keys are|Remind me tomorrow.|Reply to Karen.|Write an email to Louise.|Add milk. Eggs.|Book the room.|If the price is under fifty.|I think we should|How many people|Which of these?|Post it with the caption,|Find the photo that|Search for a hotel near|Set the alarm before|Put the red card in|Move the card by"
@@ -19,6 +19,13 @@ def check(name, ok, seen=""): good.append(bool(ok)); print("PASS" if ok else "FA
 bad = [(t, words.patience(t)) for t in WHOLE.split("|") if words.patience(t) > .1]; check("a whole sentence", not bad, bad)
 bad = [(t, words.patience(t)) for t in LACK.split("|") if words.patience(t) < 1.1]; check("something has to follow", not bad, bad)
 bad = [(t, words.patience(t)) for t, s in AS_EVER.items() if abs(words.patience(t) - s) > .01]; check("the others as ever", not bad, bad)
+# ---- cut off or kept waiting: he stops in the middle of a sentence that sounds whole, or his whole sentence ends with a word like "on" ----
+CUT_OFF = "Tell Bob I'm|Check whether|Open the file that I|Open the document I was|Close everything except|Show me the emails from last|Open the, you know,|Send it to, hmm|Remind me tomorrow to call|Make the text a bit more|Text mom that I'll be|Write down that the meeting is|What I want is|Can you|Could you please|What should I|Why does it|How do I|Let me know when|Can you tell me why|Tell Ann I'm in|What are you going to|What is the capital of|Put it on the"
+KEPT_WAITING = "Close the tab I'm on.|Open the project we talked about.|Show me what you're working on.|Open the page I was looking at.|What is this for|What are you looking for|What's the weather like|What does it look like|Who are they talking to|What is it made of|Fill it in.|Click on About.|Tell me why.|Make it a bit bigger.|Remind me to call Tom.|What did he say?|Can you help me?|Let me know when it's done.|Scroll down until you find it.|Play World War I|Take me to the ER"
+soonest = lambda t: .05 if reflex.shaped(reflex.gist(t)) and not words.trails(t) else words.patience(t)      # as app.py does it: a short command does not wait at all
+bad = [(t, soonest(t)) for t in CUT_OFF.split("|") if soonest(t) < 1.1]; check("he is not cut off", not bad, bad)
+bad = [(t, soonest(t)) for t in KEPT_WAITING.split("|") if soonest(t) > .5]; check("he is not kept waiting", not bad, bad)
+bad = [(t[:12], round(s, 2)) for t in ("you know ", "the my ", "what i ", "the file i ", "fill it ", "until you ", "why do i ") for a in [time.perf_counter()] for _ in [words.patience(t * (3000 // len(t)))] for s in [time.perf_counter() - a] if s > .5]; check("a very long text costs little", not bad, bad)
 tongue.use("de"); check("another language as ever", words.patience("Schick Karen die Rechnung") == words.settles("Schick Karen die Rechnung"), ""); tongue.use("en")
 check("a model for the sound", (words.patience("The mats arrived", .9), words.patience("Send it to Karen.", .1), words.patience("Set the arm to", .99)) == (.1, 1.4, 3.0))
 
