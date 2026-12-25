@@ -23,4 +23,18 @@ shut.add(top); got = knows(top); check("a folder that cannot be read just now: w
 disk[top] = ["Work"]; del disk[r"C:\Pictures\Lisbon"], disk[r"C:\Pictures\Lisbon\Day 2"]
 got = knows(top + "\\*"); check("thrown away, and too much happened at once to tell of each: gone here as well", got == [r"Work\desk.jpg"], got); system.os = real
 
+print("--- undo for another microphone")
+class Sound:
+    now = ["speakers", "desk"]
+    def all(s, flow=0): return [(i, n, i == s.now[flow]) for i, n in ([("speakers", "Speakers"), ("phones", "Headphones")], [("desk", "Desk mic"), ("webcam", "Webcam mic")])[flow]]
+    def use(s, i): s.now = [i, s.now[1]] if i in ("speakers", "phones") else [s.now[0], i]
+def back():
+    try: notes[-1][1]()
+    except (undo.Left, undo.Gone) as e: return str(e)
+S = system.System.__new__(system.System); S.host, S.sound = Fake(), Sound(); notes, real = [], undo.note; undo.note = lambda host, kind, said, back=None, **more: notes.append((said, back))
+S.do_mic(dict(to="webcam"), None); check("the other microphone, and it is called that", S.sound.now == ["speakers", "webcam"] and "microphone" in notes[-1][0], (S.sound.now, notes))
+why = back(); check("undo: the one before hears him again", S.sound.now == ["speakers", "desk"], why)
+S.do_mic(dict(to="webcam"), None); S.sound.use("desk"); S.sound.use("phones"); why = back(); check("he went back himself: nothing to undo, whatever plays the sound", S.sound.now == ["phones", "desk"] and "already" in str(why), why)
+S.do_output(dict(to="speakers"), None); why = back(); check("where the sound plays goes back as before", S.sound.now == ["phones", "desk"], why); undo.note = real
+
 print(f"{len(bad)} failed: {'; '.join(bad)}" if bad else "all good"); import os; os._exit(bool(bad))

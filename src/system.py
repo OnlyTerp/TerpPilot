@@ -2231,7 +2231,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         self.sound.use(hits[0][0])
         if not until(lambda: any(on and id == hits[0][0] for id, _, on in self.sound.all(flow)), .6, .03):
             raise Trouble("Windows did not switch to it")
-        undo.setting(self.host, "sound", "where the sound plays", next((id for id, _, on in every if on), None), lambda: next((id for id, _, on in self.sound.all(0) if on), None), self.sound.use, now=hits[0][0])
+        undo.setting(self.host, "sound", "which microphone hears you" if flow else "where the sound plays", next((id for id, _, on in every if on), None), lambda: next((id for id, _, on in self.sound.all(flow) if on), None), self.sound.use, now=hits[0][0])
 
     def do_app(self, step, window):
         to, every = str(step.get("to")).casefold(), [(simple(program(pid)), v) for pid, v in self.sound.apps()]
