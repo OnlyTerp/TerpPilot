@@ -599,6 +599,47 @@ class Calls(unittest.TestCase):
         self.assertTrue(horizon.observing("window", "Keep an eye on this page until I say stop, and let me know if it changes"))
         self.assertFalse(horizon.observing("window", "Watch and press Next until I tell you to stop"))
 
+    def test_watch_is_not_a_click(self):
+        for goal in ("Watch this window for me until I tell you to stop", "Keep an eye on my render in Premiere until I say stop",
+                     "I want you to watch this tab while I'm away", "Watch for a retry button until I say stop",
+                     'Monitor "Click Next" until I say stop', "Keep an eye on export and render progress while I'm gone",
+                     "Keep checking the queue until I say stop and tell me if they press a key"):
+            with self.subTest(goal=goal):
+                self.assertEqual(horizon.watching(goal), "window")
+                w = Stage()
+                p, desk = planner(w, lambda t: "click 1\nlook\n")
+                p.gone = lambda: bool(w.did)
+                p.run(goal, w, pilot.LOCAL_TURNS, desk)
+                self.assertFalse(w.did)
+        for goal in ("Watch and click Next while I'm away", "Keep editing the video and monitor playback until I say stop",
+                     "Watch the upload until I tell you to stop and retry if it fails"):
+            self.assertFalse(horizon.observing("window", goal), goal)
+        for goal in ("Watch my sessions for a reply while I'm away", "Monitor my sessions for a test run until I say stop",
+                     'Watch my sessions for "please review and reply" until I say stop'):
+            for act in ("check", "send", "ask"):
+                self.assertTrue(horizon.remit("sessions", goal, dict(do="agent", act=act)), (goal, act))
+            self.assertFalse(horizon.remit("sessions", goal, dict(do="agent", act="read")))
+        self.assertFalse(horizon.remit("sessions", "Handle my sessions while I'm gone", dict(do="agent", act="send")))
+        self.assertFalse(horizon.remit("sessions", "Watch my sessions and verify each change while I'm away", dict(do="agent", act="check")))
+
+    def test_standing_order_is_not_idle_time(self):
+        s = app.Session.__new__(app.Session)
+        s.terppilot, s.desktop = planner(Stage(), lambda t: "look wait\n")
+        s.terppilot.brain.slow = True
+        s.lane, s.jobs, s.epoch = threading.RLock(), queue.Queue(), 1
+        s.state, s.alone, s.mode, s.playing, s.piece = "live", True, "", False, ("", 0)
+        s.active = s.pending = s.head = None
+        s.host, s.recent, s.ears = Fake(addons={}), [], Fake(talking=False)
+        s.standing = object()
+        s.rests()
+        s.begins()
+        self.assertTrue(s.jobs.empty())
+        self.assertIsNone(s.head)
+        s.standing = None
+        s.rests()
+        self.assertIsNotNone(s.head)
+        self.assertEqual(s.jobs.qsize(), 1)
+
     def test_no_personal_window_for_session_watch(self):
         w = Stage()
         s = self.begin(w, lambda t: "click 1\nlook\n")

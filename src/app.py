@@ -1680,7 +1680,7 @@ class Session:
 
     def begins(self):
         """He starts to say something. A model on his own PC reads slowly, so it gets the window now, and only his words once he has said them."""
-        if self.mode == "count":                # no word for a model
+        if self.mode == "count" or self.standing:       # a watch is no reason to read the foreground
             return
         with self.lane:
             if self.head and self.head.idle:
@@ -1694,7 +1694,7 @@ class Session:
     def rests(self):
         """Nothing to do for a moment. A model on his own PC reads the window now, so that his next words are all it still has to read."""
         with self.lane:
-            if (self.alone and self.state == "live" and self.mode != "hold" and not (self.active or self.pending or self.head or self.his_part()) and self.jobs.empty()
+            if (self.alone and self.state == "live" and self.mode != "hold" and not (self.standing or self.active or self.pending or self.head or self.his_part()) and self.jobs.empty()
                     and getattr(self.terppilot.brain, "slow", False)):
                 self.head = Head("")
                 self.head.idle = not self.ears.talking

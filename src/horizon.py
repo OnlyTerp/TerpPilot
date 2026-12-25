@@ -33,27 +33,34 @@ LITERAL = re.compile(r"\b(?:type|write|dictate|say the words|insert|paste|transl
                      r"can i|should i|if i|don't|do not|never)\b", re.I)
 SESSIONS = re.compile(r"\b(?:(?:my|all|the|claude|codex|antigravity|ai|agent) (?:sessions?|agents?|chats?|threads?)|sessions|agents|claude|codex|antigravity)\b", re.I)
 
+WATCH = re.compile(r"\b(?:watch(?:ing)?|monitor(?:ing)?|keep (?:an eye|track|checking)|check(?:ing)? on|follow)\b", re.I)
+# A button name or "waiting for a reply" is not a second instruction. Look
+# for a command of its own, not for a verb anywhere in the name of the job.
+CLAUSE = r"(?:^|[,;:.!?]\s*|\b(?:and|then|please|just|i want you to|i need you to|can you|could you|would you)\s+)(?:keep (?:on )?)?"
+ACTION = re.compile(CLAUSE + r"(?:click|press|tap|open|start|restart|retry|refresh|resume|continue|play|finish|close|"
+                             r"edit(?:ing)?|work(?:ing)?|going|save|change|fix|update|select|scroll)\b", re.I)
+MANAGE = re.compile(CLAUSE + r"(?:manage|handle|run|reply|respond|answer|take care of)\b", re.I)
+REVIEW = re.compile(CLAUSE + r"(?:test|verify|review|audit)\b", re.I)
+
+
+def order(goal):
+    said = re.sub(r'(?i)\bi say ["“]stop["”]', 'I say stop', goal.replace("’", "'"))
+    return " ".join(QUOTED.sub(" ", said).split())
+
 
 def watching(goal):
-    said = re.sub(r'(?i)\bi say ["“]stop["”]', 'I say stop', goal.replace("’", "'"))
-    said = " ".join(QUOTED.sub("", said).split())
+    said = order(goal)
     if not (UNTIL.search(said) and INTENT.search(said)) or LITERAL.search(said):
         return ""
     return "sessions" if SESSIONS.search(said) else "window"
 
 
 def observing(mode, goal):
-    """'Watch this window' by itself does not ask for a click."""
+    """Watching any named window or task is read-only unless he also asks for action."""
     if mode != "window":
         return False
-    order = " ".join(UNTIL.sub(" ", goal.replace("’", "'").replace('"', '')).split())
-    # Asking to hear about a change still only grants a watch.
-    order = re.split(r"(?i)\b(?:for (?:any |new )?(?:changes?|errors?|updates?|activity|progress)\b(?=[., !?]*(?:$|and (?:let|notify|tell|alert|report)\b))|"
-                     r"(?:and )?(?:let me know|notify me|tell me (?:if|when|about)|alert me|report (?:any|back))\b)", order, 1)[0]
-    return bool(re.fullmatch(r"(?:please |could you |would you |can you |just )*(?:keep )?"
-                             r"(?:watch(?:ing)?|monitor(?:ing)?|keep an eye on|check(?:ing)? on|follow)"
-                             r"(?: (?:the|my|current|this|that|active|it|window|tab|page|app|screen|export|render|download|upload|please))*",
-                             order.strip(" .,!?"), re.I))
+    said = " ".join(UNTIL.sub(" ", order(goal)).split())
+    return bool(WATCH.search(said) and not (ACTION.search(said) or MANAGE.search(said) or REVIEW.search(said)))
 
 
 def remit(mode, goal, step):
@@ -66,9 +73,9 @@ def remit(mode, goal, step):
             if step.get("act") in ("status", "waiting", "read", "more"):
                 return ""
             # The check tool starts another worker. Reading status does not need one.
-            if step.get("act") == "check" and re.search(r"\b(?:test|verify|review|audit)\b", goal, re.I):
+            if step.get("act") == "check" and REVIEW.search(order(goal)):
                 return ""
-            if step.get("act") in ("send", "ask") and re.search(r"\b(?:manage|handle|run|reply|respond|answer|take care of)\b", goal, re.I):
+            if step.get("act") in ("send", "ask") and MANAGE.search(order(goal)):
                 return ""
         elif step.get("do") in ("look", "answer", "ask", "fail", "done"):
             return ""
