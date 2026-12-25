@@ -56,7 +56,7 @@ def ask(verb, who, **more):
     r = urllib.request.Request(f"http://127.0.0.1:{port()}/agent", body, {"Content-Type": "application/json", "Authorization": "Bearer " + key})
     try:
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(r, timeout=70) as f:       # never through a proxy
-            return json.load(f)
+            return json.loads(json.dumps(json.load(f), ensure_ascii=False).encode("utf-8", "replace"))       # a title that an app cut off in the middle of an emoji: that half cannot be sent on, and trying it would end the MCP server
     except urllib.error.HTTPError as e:
         return dict(status="off", say=OFF if e.code in (401, 403) else f"TerpPilot answered with {e.code}.")
     except (OSError, ValueError):
