@@ -37,6 +37,18 @@ class Declined(Trouble):
     """He was asked and said no. That ends the request: the brain does not get to try the same thing again."""
 
 
+def patient(do, wait=1.0):
+    """File Explorer or a virus scanner can have a file open for a moment, above all one that was written or moved just now. Then it is tried again."""
+    end = time.monotonic() + wait
+    while True:
+        try:
+            return do()
+        except PermissionError:
+            if time.monotonic() > end:
+                raise
+            time.sleep(.03)
+
+
 def keep(path, text):
     """Writes a small file as a whole or not at all: the old one stays until the new one is complete."""
     new = path.with_name(path.name + ".new")
@@ -46,13 +58,7 @@ def keep(path, text):
             f.write(text)
             f.flush()
             os.fsync(f.fileno())                # on the disk, and not only on its way there: else a power cut leaves the new name with nothing in it
-        for left in range(9, -1, -1):
-            try:
-                return new.replace(path)
-            except PermissionError:             # a virus scanner or an editor is looking at it
-                if not left:
-                    raise
-                time.sleep(.03)
+        return patient(lambda: new.replace(path))
     except OSError as e:
         with contextlib.suppress(OSError):
             new.unlink()                        # half of it, or all of it under a name that nobody looks for

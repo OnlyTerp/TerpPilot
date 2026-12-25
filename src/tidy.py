@@ -17,7 +17,7 @@ from ctypes import wintypes as w
 from pathlib import Path
 
 import page
-from pc import Trouble
+from pc import Trouble, patient
 
 P = c.c_void_p
 PLAIN = set("txt md csv tsv json log srt vtt html htm rtf xml ini cfg toml yaml yml tex py js ts lua css ps1 bat sql c h cpp cs java go rs".split())
@@ -410,11 +410,11 @@ def rename(pairs):
     try:
         for step in (0, 1):
             for row in between:
-                os.rename(row[step], row[step + 1])
+                patient(lambda: os.rename(row[step], row[step + 1]))         # a virus scanner opens what has a new name
                 done.append((row[step], row[step + 1]))
     except OSError as e:
         for a, b in reversed(done):
-            os.rename(b, a)
+            patient(lambda: os.rename(b, a))
         raise Trouble("one of them is open in another program, so I renamed nothing" if e.winerror == 32 else f"Windows said no, so I renamed nothing: {e.strerror}")
 
 

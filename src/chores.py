@@ -19,7 +19,7 @@ import space
 import tidy
 import undo
 from pilot import No, Unsure
-from pc import Trouble
+from pc import Trouble, patient
 from system import KINDS, listed, size, until
 
 MB, SIDE, HANDS, SEEN = 1e6, 2048, 4, 8      # a picture to send: at most this big, and this many dots along its longer side. How many are made at once. How many found files he was told by name
@@ -582,7 +582,7 @@ def write(to, fill):
             os.remove(part)
             raise
     try:
-        os.rename(part, to)                     # Windows refuses when somebody has taken the name meanwhile
+        patient(lambda: os.rename(part, to))                     # Windows refuses when somebody has taken the name meanwhile
     except OSError:
         os.remove(part)
         raise

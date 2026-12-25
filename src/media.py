@@ -4,6 +4,7 @@ An original is never written to. Everything asked for in one breath is one run o
 Long work runs in processes of its own below normal priority. Those that look for his face or write down his words are this same file, started
 as `python media.py look|hear`, so the live part of the program never waits for them.
 """
+import contextlib
 import json
 import os
 import re
@@ -562,7 +563,8 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
 
     def keep(self):
         self.kept = dict(made=self.kept["made"][-300:], renames=self.kept["renames"][-10:])
-        self.book.write_text(json.dumps(self.kept), "utf-8")
+        import pc
+        pc.keep(self.book, json.dumps(self.kept))
 
     # ---- which file ---------------------------------------------------------------
     @property
@@ -840,9 +842,11 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
     def done(self, path, say):
         with self.lock:
             path = path[0], free(path[1])       # somebody may have taken the name meanwhile
-            os.rename(*path)
+            import pc
+            pc.patient(lambda: os.rename(*path), 20)        # minutes of work, and a virus scanner reads such a file once it is written
             self.kept["made"].append(str(path[1]))
-            self.keep()
+            with contextlib.suppress(pc.Trouble):           # the video is there, also when the list of them cannot be written
+                self.keep()
         return say, [path[1]]
 
     def join(self, job, infos, out, tmp):
@@ -1281,6 +1285,7 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
             to.mkdir()
 
         def work(job):
+            import pc
             mine, made, since, gone = [Path(after.files[0])] if after else files, [], time.time(), 0
             size = sum(f.stat().st_size for f in mine)
             if shutil.disk_usage(to or mine[0].parent).free < size + 1e9:
@@ -1295,7 +1300,7 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
                     if path[0].stat().st_size != f.stat().st_size:
                         raise RuntimeError("the copy is not complete")
                     path = path[0], free(path[1])
-                    os.rename(*path)
+                    pc.patient(lambda: os.rename(*path), 20)
                     made.append(path[1])
                 finally:
                     path[0].unlink(missing_ok=True)
@@ -1344,6 +1349,7 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
 
     def swap(self, pairs, back=False):
         """Rename all or none. Through names nobody has, because clip 2 may have to become clip 1."""
+        import pc
         pairs = [(Path(a), Path(b)) for a, b in pairs if str(a) != str(b)]
         if not back:                        # written down first, so it can be put back whatever happens
             self.kept["renames"].append([[str(a), str(b)] for a, b in pairs])
@@ -1352,11 +1358,11 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         try:
             for step in (0, 1):
                 for row in between:
-                    os.rename(row[step], row[step + 1])         # raises when the name is taken, on Windows
+                    pc.patient(lambda: os.rename(row[step], row[step + 1]))         # raises when the name is taken, on Windows
                     done.append((row[step], row[step + 1]))
         except OSError as e:
             for a, b in reversed(done):
-                os.rename(b, a)
+                pc.patient(lambda: os.rename(b, a))
             if not back:
                 self.kept["renames"].pop()
                 self.keep()

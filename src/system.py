@@ -41,7 +41,7 @@ import tidy
 import undo
 import words
 from pilot import formula, runs, whole
-from pc import Declined, Trouble
+from pc import Declined, Trouble, patient
 
 # handles of its own, so the types set here change nothing for the other parts
 u, k, g, dwm, shell = c.WinDLL("user32"), c.WinDLL("kernel32"), c.WinDLL("gdi32"), c.WinDLL("dwmapi"), c.WinDLL("shell32")
@@ -970,18 +970,6 @@ def bin_notes(drive, most=100, but=()):
         except OSError:                         # held by another program: an older file from the same place may not pass for it
             found.clear()
     return found
-
-
-def patient(do, wait=1.0):
-    """File Explorer or a virus scanner can have a file open for a moment, above all one that has just moved. Then it is tried again."""
-    end = time.monotonic() + wait
-    while True:
-        try:
-            return do()
-        except PermissionError:
-            if time.monotonic() > end:
-                raise
-            time.sleep(.03)
 
 
 def binned(path, name=None, since=0, notes=None):
@@ -2119,7 +2107,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         try:
             if move and not far:
                 try:
-                    os.rename(a, b)
+                    patient(lambda: os.rename(a, b), .5)
                 except OSError as e:
                     if getattr(e, "winerror", 0) != 17:
                         raise

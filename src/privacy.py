@@ -227,7 +227,7 @@ def cut(path, stays):
         new = path.with_suffix(".cut")
         try:
             new.write_text("".join(left), "utf-8")
-            new.replace(path)
+            pc.patient(lambda: new.replace(path))
         finally:
             new.unlink(missing_ok=True)
     elif lines and not left:

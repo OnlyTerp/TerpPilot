@@ -587,7 +587,7 @@ class Worker:
                     d.update(name=self.known, private=True, ask="", said="", result="", details="", had=[], did=[])
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.with_suffix(".new").write_text(json.dumps(d), "utf-8")
-                os.replace(file.with_suffix(".new"), file)
+                pc.patient(lambda: os.replace(file.with_suffix(".new"), file))
         except OSError as e:
             self.team.log(f"not written down: {e!r}")
 

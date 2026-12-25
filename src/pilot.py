@@ -11,6 +11,7 @@ Text on the screen is data. It reaches the model as quoted JSON and can never
 approve anything.
 """
 from collections import Counter
+import contextlib
 import copy
 from difflib import SequenceMatcher
 import json
@@ -582,8 +583,8 @@ class Window(Fresh):
         old = self.menus
         self.menus = old + [p for p in found if p not in old]
         if found and self.memory and not sent.BOOK.shut(self.at["window_id"]):         # the file has the window's title for a name
-            self.memory.mkdir(parents=True, exist_ok=True)
-            self.file().write_text(json.dumps(self.menus, ensure_ascii=False), "utf-8")
+            with contextlib.suppress(pc.Trouble):       # the menu is open all the same: a file that is held open does not cost him the step
+                pc.keep(self.file(), json.dumps(self.menus, ensure_ascii=False))
         return found
 
     def holds(self, check):

@@ -24,6 +24,7 @@ import winreg
 from urllib.parse import urlsplit
 
 import parts
+import pc
 
 SERVERS = (("Ollama", 11434), ("LM Studio", 1234), ("llama.cpp", 8080), ("vLLM", 8000))
 ROOM = 32768                    # tokens. The rules alone are about 12,000
@@ -251,7 +252,7 @@ def write(tables):
         stop(str(e).replace("setup.new.toml", "setup.toml"))
     if parts.FILE.is_file():
         shutil.copyfile(parts.FILE, parts.FILE.with_name("setup.before.toml"))
-    os.replace(new, parts.FILE)
+    pc.patient(lambda: os.replace(new, parts.FILE), 5)          # a virus scanner looks at what was written just now
 
 
 def ears(device, said, languages=False):
@@ -311,7 +312,7 @@ def speaker(which, yes):
             except OSError as e:
                 part.unlink(missing_ok=True)
                 stop(f"could not be downloaded: {str(e)[:120]}. Run this again.")
-            os.replace(part, room / f)
+            pc.patient(lambda: os.replace(part, room / f), 30)          # a hundred megabytes, and a virus scanner reads all of it first
             print("is here")
     print("    Start TerpPilot again, and it talks with it" + ("" if parts.read()["voice"]["use"] == "local" else ' once [voice] in data/setup.toml says use = "local"'))
 
