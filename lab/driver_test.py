@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 OLD = {"click", "right_click", "double_click", "press_key", "hotkey", "set_agent_cursor_enabled", "list_windows"}
 KINDS = dict(old=OLD, new=OLD - {"right_click", "double_click", "hotkey", "set_agent_cursor_enabled"} | {"set_agent_cursor"}, error=OLD - {"right_click", "hotkey"})
-KINDS["busy"] = KINDS["old"]
+KINDS["busy"] = KINDS["half"] = KINDS["old"]
 
 
 def stand(kind, book):
@@ -26,6 +26,7 @@ def stand(kind, book):
             else:
                 with open(book, "a", encoding="utf-8") as f: f.write(json.dumps([name, {k: v for k, v in a.items() if k != "session"}]) + "\n")
                 r["result"] = dict(isError=True, content=[dict(type="text", text="background_unavailable")]) if kind == "busy" else dict(content=[dict(type="text", text="ok")])
+        if kind == "half" and m["method"] == "tools/call": print(json.dumps(r)[:-9], end="", flush=True); sys.exit()
         print(json.dumps(r), flush=True)
 
 
@@ -83,4 +84,11 @@ def missing():
     finally: hands.subprocess = was; h and h.close()
 why, none, took, after = missing(); check("without a driver TerpPilot still starts, and a press says what is missing", len(why) == 5 and all("install.cmd -Keep" in x for x in why), why)
 check("there are no windows to work in then, nobody waits for it, and once it is installed it is used", none == [] and took < 3 and after is True, (none, took, after))
+def half():
+    """It ends in the middle of a long answer."""
+    book.write_text("", "utf-8"); now[0] = "half"; h = hands.Hands("driver-test"); now[0] = "old"
+    try: return h.call("list_windows")
+    except Exception as e: return dict(ok=False, text=repr(e))
+    finally: h.close()
+r = half(); check("ended in the middle of an answer: a look is asked for again", r["ok"], r)
 print("all good" if all(good) else f"{good.count(False)} WRONG"); sys.exit(not all(good))
