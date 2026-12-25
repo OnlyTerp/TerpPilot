@@ -559,6 +559,7 @@ class Popen(subprocess.Popen):
         args = [args] if isinstance(args, (str, bytes, os.PathLike)) else [os.fspath(x) for x in args]; program = own(args[0]); there = Path(args[0]).is_file()
         if program == "taskkill": args = [sys.executable, str(HERE / "taskkill.py"), *args[1:]]
         elif (program in PROGRAMS and not (there and "\\" not in args[0] and os.access(args[0], os.X_OK))) or str(args[0]).lower().endswith((".cmd", ".bat", ".ps1")): raise needs(f"the program {program}")
+        elif str(args[0]).lower().endswith(".exe") and not there: note("perhaps", f"the program {program}.exe")          # not there on Windows either, or only here: the test knows
         if re.fullmatch(r"python[\d.]*w?", program):
             if env is not None: env = {**env, "PYTHONPATH": os.pathsep.join(dict.fromkeys([str(HERE), *filter(None, env.get("PYTHONPATH", "").split(os.pathsep))])), "ELSEWHERE_SAID": env.get("ELSEWHERE_SAID") or LOG, "ELSEWHERE_HOME": env.get("ELSEWHERE_HOME") or str(HOME)}
             args = alone(args)
