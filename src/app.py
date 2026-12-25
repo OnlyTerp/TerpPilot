@@ -379,7 +379,7 @@ class Session:
             raise RuntimeError(brains.plainly(broke["brain"]) if "brain" in broke else "The brain took too long to start.")
         self.searcher = None
         self.terppilot, self.goals = TerpPilot(self.hands, up["brain"], self.approve, self.on_step), 0
-        self.terppilot.host, self.terppilot.mend = self.host, self.mend
+        self.terppilot.host, self.terppilot.mend, self.spare.mine = self.host, self.mend, self.terppilot
         self.terppilot.memory = self.host.addons.get("memory")
         self.memory = self.terppilot.memory or Memory(self.host)       # left out as an add-on, it still keeps what he asks it to, and nothing learned is used
         sent.BOOK.session = self
@@ -3113,7 +3113,7 @@ class Session:
             return old.limited.follow(lambda: self.terppilot.halted)
         e = self.spare.gave_up("brain", e, old)
         window, was = self.terppilot.window, undo.spot(self.terppilot.window)
-        while True:
+        while not self.terppilot.halted:
             if (fresh := self.spare.planner(e, failed, old, lambda: not (was and was[1]) or undo.same_page(window, was))) is not None:
                 return fresh
             if isinstance(e, line.Away):
@@ -3129,8 +3129,8 @@ class Session:
             try:
                 fresh = self.new_brain()
             except Exception as again:
-                e, failed = self.spare.gave_up("brain", again), failed + 1
-                if not isinstance(e, line.Away) and not self.spare.could("brain", e):
+                kind, e, failed = spare.why(e), self.spare.gave_up("brain", again), failed + 1
+                if not isinstance(e, line.Away) and (spare.why(e) == kind or not self.spare.could("brain", e)):      # against the same trouble the spare was no help just now
                     raise e
                 continue
             old.kill()
@@ -3139,7 +3139,9 @@ class Session:
 
     def carry_out(self):
         while True:
+            spare.between()
             self.job = epoch, goal, talk, upto = self.jobs.get()
+            spare.TURN.acquire()
             early = isinstance(upto, int)       # the voice has not passed this on yet
             head = upto if isinstance(upto, Head) else None                 # he may not be done talking
             errand = upto if isinstance(upto, queue.Queue) else None        # typed, from a routine, or another program's: works without a call too
@@ -4382,7 +4384,7 @@ class Server:
                 for x, was in early:
                     was or self.session.hides(x, "")
             self.push(**dict(card or dict(t="ring"), text=card["text"] if hid and card else tongue.say("You have a reminder.") if hid else " ".join(x for x, _ in early)))
-        notes = [x for x in (self.lost, accounts.billed() and accounts.BILLED, *getattr(getattr(self.session, "host", None), "unsaid", ())) if x]         # and what could not start
+        notes = [x for x in (self.lost, accounts.billed() and accounts.BILLED, getattr(getattr(self.session, "spare", None), "news", ""), *getattr(getattr(self.session, "host", None), "unsaid", ())) if x]         # and what could not start
         for text in notes:
             self.push(t="note", text=text, **(dict(page="settings/brain") if text == accounts.BILLED else {}))
         if wanting:
