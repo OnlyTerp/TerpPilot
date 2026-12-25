@@ -1038,8 +1038,10 @@ class TerpPilot:
                 raise His()                     # one key after the other is typing as well, and so is putting in a copied one
             if (keys == "enter" or len(keys) == 1 and keys not in words.clean(self.order or self.spoken)) and disguise.menu_open(self.steps):
                 return f"Press {keys} in the menu that is open"        # there every letter is a command
-            if page and re.fullmatch(r"(?:shift\+)?\S", keys) and (what := self.letter(keys, window)):
+            if page and re.fullmatch(r"(?:shift\+)?(?:\S|plus|minus)", keys) and (what := self.letter(keys, window)):
                 return what
+            if page and re.fullmatch(r"(?:(?:ctrl|control|shift)\+)+space", keys):        # on a button that is the space bar as well
+                return self.by_key("space", window)
             if keys == "space" or re.fullmatch(r"[a-z]", keys):
                 return self.by_key(keys, window)
             means = None
@@ -1084,7 +1086,7 @@ class TerpPilot:
     def letter(self, keys, window):
         """A bare letter on a page, with no box to take it: on many sites # deletes and e puts away. He says it himself, or it is a player, or he is asked."""
         said = self.order or self.spoken
-        if window.blind and keys[-1].isalnum() or getattr(window, "canvas", None) or window.cursor() and window.cursor()["role"] in ("Edit", "ComboBox") or PLAYER.search(getattr(window, "url", "") or "") or \
+        if window.blind and keys[-1].isalnum() and not re.search(r"\+\d$", keys) or getattr(window, "canvas", None) or window.cursor() and window.cursor()["role"] in ("Edit", "ComboBox") or PLAYER.search(getattr(window, "url", "") or "") or \
                 PRESSES.search(said) or keys in words.clean(said) or keys in ("j", "k") or window.typing():       # j and k only go to the next one, wherever they do something
             return None
         return f"Press {keys}, which can be a shortcut on this page"
