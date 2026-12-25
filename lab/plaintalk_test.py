@@ -102,8 +102,8 @@ def fast():
     """written() runs at each reading, a few times in a second. These limits are far above what a slow PC needs: they are here for a pattern that runs wild."""
     def took(text, **more):
         best = 9e9
-        for _ in range(3):
-            start = time.perf_counter(); written(text, **more); best = min(best, 1000 * (time.perf_counter() - start))
+        for _ in range(3):          # the time this program had, not the time that went by: other tests run beside this one. Windows counts it in steps of 16 ms, so for a short one the clock is better
+            start, mine = time.perf_counter(), time.process_time(); written(text, **more); wall = 1000 * (time.perf_counter() - start); best = min(best, wall if wall < 300 else 1000 * (time.process_time() - mine))
             if best < 20 or best > 300: break
         return best
     talk = " ".join(MARKED); written(talk[:500]); print("time for ordinary talk:", ", ".join(f"{size} letters {took(talk[3000:3000 + size]):.1f} ms" for size in (50, 200, 500, 1000, 2000)))

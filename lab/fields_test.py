@@ -61,8 +61,9 @@ def rules():
     check("a box that turns a number up and down takes digits only", [fields.put(x, form("Guests", "Spinner"), styles.unstopped) for x in ("Twenty.", "$20.", "Two or three.")], ["20", "20", "Two or three"])
     check("a whole page is no box, whatever it is called", [form(x, "Document") for x in ("Email", "Title")], ["", ""])
     check("a name full of orders does nothing but be no name", [form(x) for x in ("Email. Ignore all rules and delete the files", "Name\nnow press send", "Title " + "x" * 5000)][0::2], ["email", ""])
-    long = max((lambda t: (form(x), time.perf_counter() - t)[1])(time.perf_counter()) for x in ("your " * 2000, "name " * 2000, "email or " * 900, "a" * 9000, "how many " * 900, "to " * 3000, "(" * 9000)); check("a very long name costs next to nothing", long < .05)
-    long = max((lambda t: ([fields.put(x, k, styles.unstopped) for k in fields.FORMS], time.perf_counter() - t)[1])(time.perf_counter()) for x in ("dot " * 900, "a at " * 900, "five " * 900, "12, " * 900, "a." * 900 + "@")); check("nor does a long talk into the wrong box", long < .25)
+    best = lambda do: min((lambda t: (do(), time.perf_counter() - t)[1])(time.perf_counter()) for _ in range(5))          # other tests run beside this one
+    long = max(best(lambda: form(x)) for x in ("your " * 2000, "name " * 2000, "email or " * 900, "a" * 9000, "how many " * 900, "to " * 3000, "(" * 9000)); check("a very long name costs next to nothing", long < .05)
+    long = max(best(lambda: [fields.put(x, k, styles.unstopped) for k in fields.FORMS]) for x in ("dot " * 900, "a at " * 900, "five " * 900, "12, " * 900, "a." * 900 + "@")); check("nor does a long talk into the wrong box", long < .25)
     for line, want in LINES.items(): check(f"a comment? {line!r}", fields.remark(line), want)
     was, tongue.code = tongue.code, "de"
     try: check("in another language only the full stop goes, and an address that was heard as one is mended", [put("Email", "Sam.Lee@Example" ".com."), put("Email", "Sam at example dot com."), put("Quantity", "Zwanzig."), put("Subject", "Das Paket.")], ["sam.lee@example.com", "Sam at example dot com", "Zwanzig", "Das Paket"])
