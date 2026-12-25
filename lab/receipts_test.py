@@ -121,6 +121,7 @@ def mixed_up():
     put(hold(T - 900, "Run it", job=False, asked=1), yes(T - 90, asked=2)); check("a yes to a question of another log is not taken for the one left open here", page()[0]["yes"] is None, page()[0])
     clear(); s.ask("Press Send"); lines = [json.loads(x) for p in LOGS.glob("*.jsonl") for x in p.read_text("utf-8").splitlines()]; check("the question and its answer carry the same number", lines[0].get("asked", 0) == lines[1].get("asked") and page()[0]["yes"] is True, lines)
     clear(); [put(hold(T - 5, f"Press {i}"), yes(T - 4), name=f"{i:03}.jsonl") for i in range(70)]; check("many short calls: none is left out", len(page()) == 70, len(page())); clear()
+    (LOGS / "a.jsonl").write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in (hold(T - 5, "Press Pay\u2028now"), yes(T - 4))), "utf-8"); check("a question with a line separator in it is not lost", len(page()) == 1, page()); clear()
     s.secrets = [(time.time(), {*"meet alraune at the old harbour at nine".split()})]; s.ask('Send "Meet Alraune at the old harbour at nine" to Bo'); s.ask("Send this to Bo", "Meet Alraune at the old harbour at nine"); s.ask("Press Pay", "$40"); s.secrets = ()
     text = "".join(p.read_text("utf-8") for p in LOGS.glob("*.jsonl")); check("what was read out of his notifications is not kept with a question", "Alraune" not in text + flat(page()) and "Press Pay: $40" in flat(page()), page())
     names, privacy.names = privacy.names, privacy.Names(OUT / "private.txt")
