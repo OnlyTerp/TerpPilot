@@ -204,6 +204,14 @@ def habits_():
     ok("one that comes back is not dropped without a yes", kept and len(L()) == 2 and "every weekday at 6:30 AM" in yes[-1][0], (L(), yes)); yes[0] = True; say("cancel all my alarms"); ok("cancel all my alarms", L() == [("to take my pills", "09:00")], L())
     with Clock(2027, 6, 1, 12, 0) as c: backs[-1][2](); a = min(t["at"] for t in host.timers.list if t["kind"] == "alarm"); ok("undone long after: it comes back for its next time, and does not ring at once", c.at < a < c.at + 86400, a); host.timers.put([t for t in host.timers.list if t["kind"] != "alarm"])
     ok("the panel says how often", h.listed()["timers"][0]["about"] == "Every day at 9:00 AM", h.listed()["timers"])
+    call = dict(act="schedule", request="remind me to call mum", **{"in": 30}); ask("remind me to call mum in 30 minutes", **call); back = backs[-1][2]; host.timers.put([])
+    try: back(); why = "it says cancelled"
+    except habits.undo.Gone as e: why = str(e)
+    ok("undo that, when the reminder has rung already: it does not say cancelled", "rung already" in why, why)
+    host.timers.put([]); daily = dict(act="schedule", request="remind me to stretch", at="09:00", days="daily"); ask("every day at nine remind me to stretch", **daily); ask("every day at nine remind me to stretch", **daily)
+    try: backs[-1][2]()
+    except habits.undo.Gone: pass
+    ok("a reminder that was there already, undone: the first one stays", len(L()) == 1, L())
     host.timers.put([]); r = ask("every day at nine remind me to stretch", act="schedule", request="remind me to stretch", at="09:00", days="daily"); ok("a schedule that only reminds is a reminder", L() == [("to stretch", "09:00")] and not h.state["schedules"], (r, L())); r = backs[-1]; r[2](); ok("undo that: gone again", L() == [] and "every day at 9:00 AM" in r[1], (r, L())); host.timers.set(dict(at="09:00", days="daily", **{"for": "to stretch"}))
     ask("every day at nine tell me about the news", act="schedule", request="tell me about the news", at="09:00", days="daily"); ask("every day at nine remind me to look and read me the mail", act="schedule", request="remind me to look and read me the mail", at="09:00", days="daily"); ok("one with work in it stays a schedule", len(h.state["schedules"]) == 2 and len(L()) == 1)
     h.state["schedules"][:] = [dict(id=1, request="remind me to drink", next=time.time() - 1)]; h.due(); ok("one from before rings too, and no brain is asked", until(lambda: host.timers.ringing) and not host.did, host.did)

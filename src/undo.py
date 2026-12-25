@@ -407,6 +407,17 @@ def setting(host, kind, said, was, read, write, same=lambda a, b: a == b, now=No
     note(host, kind, said, back)
 
 
+def rings(host, timers, had, new, said):
+    """A timer, a reminder or an alarm was set. had: the list before that. The same one asked for twice is one, see Timers.set, and the first request wanted it already."""
+    if any(t is new for t in had):
+        return note(host, "timer", "", gone("That was set already before you asked, so it stays."))
+
+    def back():
+        if not timers.drop(new):
+            raise Gone(f"{big(new['what'])} has rung already, or is cancelled.")
+    return note(host, "timer", said, back)
+
+
 # ---- windows ------------------------------------------------------------------
 def there(h):
     return bool(native.u.IsWindow(native.w.HWND(h)))

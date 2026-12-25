@@ -510,14 +510,10 @@ class Session:
         if step.get("cancel"):
             old = self.timers.cancel(step["cancel"], lambda t: self.approve(f"Take this off the schedule, {when.at_times(t)}", t["what"]))
             return undo.note(self, "timer", f"the timer {old['what']}", lambda: self.timers.again(old) and None) and None
-        alarm = step.get("alarm") is True
+        alarm, had = step.get("alarm") is True, self.timers.list
         new = self.timers.set(step) if step.get("at") or step.get("days") or step.get("every") else \
             self.timers.add(60 * float(step.get("minutes") or 0) + float(step.get("seconds") or 0), step.get("for"), "alarm" if alarm else None)
-
-        def back():
-            if not self.timers.drop(new):
-                raise undo.Gone(f"{new['what']} has rung already, or is cancelled.")
-        undo.note(self, "timer", f"Cancelled: {when.told(new)}." if new.get("kind") else f"Cancelled the timer {new['what']}.", back)
+        undo.rings(self, self.timers, had, new, f"Cancelled: {when.told(new)}." if new.get("kind") else f"Cancelled the timer {new['what']}.")
         loud = pc.volume() if alarm else None
         return " ".join(filter(None, (new.get("kind") and f"Okay, {when.told(new)}.", self.timers.trouble, alarm and silent.on and "It will show and make no sound, so it will not wake you." or loud and (loud[1] or not loud[0]) and "The PC is muted, so you would not hear it."))) or None
 

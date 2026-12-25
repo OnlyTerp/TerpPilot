@@ -198,6 +198,17 @@ def recording():
     fresh(); b.Invoke(); S.steps(sysdo(act="record", to="start")); began = on(); go("undo that"); ended = not on(); fresh(); b.Invoke(); S.steps(sysdo(act="record", to="stop")); r = go("undo that"); S.sys.files.places = places; return his_own and began and ended and not on() and "Took back" not in r["say"] or print("   ", his_own, began, ended, on())
 fresh = lambda: setattr(S.terppilot, "past", undo.Past())
 check("recording: his own goes on, mine ends, and undo never starts one", recording); fresh()
+def held():
+    tries = []; S.terppilot.past.begin()
+    def back():
+        tries.append(1)
+        if len(tries) == 1: raise PermissionError(13, "Permission denied", "form.pdf")      # as Windows does while Acrobat shows it
+    undo.note(S.host, "files", "Took back the last change in form.pdf.", back); r = go("undo that"); told = "Windows did not let me" in r["say"] and "You said no" not in r["say"]; r = go("undo that"); return told and len(tries) == 2 or print("   ", told, tries, r["say"])
+check("the file is held by another program: not taken for his no, and once closed it goes back", held); fresh()
+def twice():
+    S.timers.put([]); wake = dict(do="timer", at="07:00", alarm=True); S.steps(wake); fresh(); S.steps(wake); r = go("undo that"); stays = len(S.timers.list) == 1 and "Cancelled" not in r["say"]
+    fresh(); S.timers.put([]); S.steps(wake); go("undo that"); return stays and not S.timers.list or print("   ", stays, r["say"], S.timers.list)
+check("an alarm that was set already, asked for once more, undo that: it still rings", twice); fresh()
 def unasked(): files("move that to my documents", sysdo(act="file", n=1, how="move", to="documents")); asked.clear(); answer[0] = False; S.go("i am back, what is on", [dict(do="undo"), dict(do="done", say="ok")], [dict(do="done", say="ok")]); ok = "Documents/photo.png" in names() and len(asked) == 1; answer[0] = True; go("undo that"); return ok and names() == start
 check("files go back without a question only if he said so", unasked); fresh()
 SAYS = {"undo that": {}, "no, undo that please": {}, "put it back": {}, "undo the last three": dict(n=3), "undo the last 3 things": dict(n=3), "undo your last two steps": dict(n=2), "take back the last couple of things": dict(n=2), "undo everything": dict(n="all"), "undo everything you did": dict(n="all"),
