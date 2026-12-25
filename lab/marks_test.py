@@ -98,4 +98,18 @@ def lesson(clear):
     return [m["raw"]["on"] for m in d.made], len(follows)
 got = lesson(True); check("cleared while a mark is being looked for: nothing comes back", got[0] == [], got)
 got = lesson(False); check("only stopped: what is there stays, and is still followed", got == (["Total"], 1), got)
+# ---- a whole lesson, from what the model writes to its end
+def told(*pieces, error=None):
+    """How a lesson ends whose model writes this and then breaks off, or not: is it over, and what was said and drawn."""
+    def ask(text, on, picture=None):
+        for p in pieces: on(p)
+        if error: raise error
+    said, d = [], object.__new__(draw.Draw)
+    d.map, d.lock, d.made, d.bends, d.seq, d.n, d.batch, d.acks, d.up, d.making, d.sheet, d.art, d.went, d.drawn_at, d.follower, d.closed = [screen], threading.RLock(), [], [], 0, 0, 1, {}, False, 0, None, None, None, 0, None, False
+    d.host = N(push=lambda **k: d.clicked(dict(t="draw done", seq=k["seq"], n=1)) if k.get("op") == "add" else None, shell=lambda *a, **k: None, screens=lambda: [dict(screen)], brain=lambda name: N(ask=ask, drop=int, close=int, warm=int),
+               log=lambda *a, **k: None, know=lambda *a: None, say=lambda text, **k: said.append(text))
+    d.lesson = draw.Lesson(d, "candles", None, screen, title="Candles"); d.lesson.start(); over = d.lesson.over.wait(6); d.lesson.over.set()
+    return over, said, [m["name"] for m in d.made if m["name"] not in ("board", "title")]
+box_ = '"draw":[{"k":"box","id":"%s","x":100,"y":100}'
+got = told('{"say":"Wax melts.",' + box_ % "a" + ']}\n{"say":"Then it burns.",' + box_ % "b", error=RuntimeError("connection lost")); check("a model that breaks off in the middle of a line: the lesson still ends", got == (True, ["Wax melts.", "Then it burns."], ["a", "b"]), got)
 print(f"{len(bad)} wrong"); sys.exit(bool(bad))
