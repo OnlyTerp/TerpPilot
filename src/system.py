@@ -41,6 +41,7 @@ import sent
 import terminal
 import tidy
 import undo
+import went
 import words
 from pilot import formula, runs, whole
 from pc import Declined, Trouble
@@ -1370,7 +1371,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 raise Trouble(f"{name} is not open in a window of its own; it may be a tab in the background")
             return hit[0], name
         h = window.at["window_id"] if window else self.host.desktop.front
-        if not h or not u.IsWindow(h):
+        if not h or not u.IsWindow(h) or not window and went.bare(h):        # the bare desktop and the taskbar are nothing to move or keep on top
             raise Trouble("there is no window in front")
         return h, "it"
 

@@ -295,6 +295,13 @@ def shape(window_id):
     return r.left, r.top, r.right, r.bottom, bool(u.IsIconic(w.HWND(window_id))), hidden.value
 
 
+def elsewhere(window_id):
+    """Does Windows itself keep this window out of sight? So it does with those on another virtual desktop."""
+    hidden = w.DWORD()
+    c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(window_id), 14, c.byref(hidden), 4)
+    return bool(hidden.value & 2)
+
+
 def free(window_id, box, tall=.6):
     """A spot in this part of a window over which no other window lies, because a page gives the turn of a wheel to what can be seen there: a video that floats
     over it, a note, the pill. If it is covered all over, or nothing is known, the usual one."""

@@ -141,16 +141,21 @@ class Desktop:
                 self.sent = self.front, now
             if by_hand:
                 self.gone = hwnd
-            if hwnd not in (self.front, self.behind) and (by_hand or self.meant(hwnd, now)):
+            if hwnd not in (self.front, self.behind) and not (went.bare(hwnd) and self.shows_up(self.front)) and (by_hand or self.meant(hwnd, now)):
                 self.prior, self.front = None if hwnd == self.prior else self.front, hwnd
             self.taken = self.front
             return hwnd
 
     def meant(self, hwnd, now):
         """May what he says now be about this window, although he did not go there with his own hand? He has to have had the time to see it, and may not have begun to speak before it came."""
-        if self.ours or hwnd == self.prior or hwnd == self.sent[0] and now - self.sent[1] < 5 or not self.front or not native.u.IsWindowVisible(self.front) or native.u.IsIconic(self.front):
+        if self.ours or hwnd == self.prior or hwnd == self.sent[0] and now - self.sent[1] < 5 or not self.shows_up(self.front):
             return True                         # it was opened for him, he is back, or the one he was in is gone
         return self.begun > self.since + .5 if now - self.said < 2 else now - self.since > went.LATE
+
+    def shows_up(self, hwnd):
+        """Can he see this window at all? Not one that is closed, small, or on another desktop. One that was just opened for him may still be kept out of sight for a moment."""
+        return bool(hwnd) and bool(native.u.IsWindowVisible(hwnd)) and not native.u.IsIconic(hwnd) and not (
+            native.elsewhere(hwnd) and hwnd == self.taken and not (hwnd == self.sent[0] and time.monotonic() - self.sent[1] < 5))
 
     def watch_once(self):
         self.look()
@@ -241,7 +246,7 @@ class Desktop:
         found = [x for x in listed
                  if x["title"] != "Program Manager" and x["app_name"].casefold() not in HIDDEN
                  and (x["is_on_screen"] or x["minimized"]) and x["bounds"]["width"] > 60 and self.allowed(x["pid"])]
-        found.sort(key=lambda x: (x["window_id"] != self.front, x["minimized"], -(x["z_index"] or 0)))
+        found.sort(key=lambda x: (x["window_id"] != self.front, x["minimized"], native.elsewhere(x["window_id"]), -(x["z_index"] or 0)))         # of two windows of a program the one on this desktop
         with self.counting:             # a layout opens several apps at once, and no two windows may get the same number
             for x in found:
                 self.numbers.setdefault(x["window_id"], len(self.numbers) + 1)
@@ -265,7 +270,20 @@ class Desktop:
     def current(self):
         found = self.windows()
         x = found[0] if found and not found[0]["minimized"] else None
+        if x and (x["window_id"] != self.front or native.elsewhere(self.front) and not self.shows_up(self.front)):
+            x = self.instead([x for x in found if not x["minimized"]])
         return self.at(x) if x else None
+
+    def instead(self, found):
+        """What he worked in is gone, on another desktop, or no window of its own: a list or a box without a title. Then it is the window that this belongs to, or the one in front of the others.
+        What stays on top of all, as a small video or a note does, is always in front and says nothing."""
+        belongs, by = self.front, {x["window_id"]: x for x in found if not native.elsewhere(x["window_id"])}
+        for _ in range(5):
+            if not (belongs := belongs and native.home(belongs)):
+                break
+            if belongs in by:
+                return by[belongs]
+        return min(by.values(), key=lambda x: native.u.GetWindowLongW(native.w.HWND(x["window_id"]), -20) & 8, default=None)
 
     def known(self, hwnd):
         """That window, if it is still there. It may be behind others."""

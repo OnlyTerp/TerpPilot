@@ -251,6 +251,8 @@ def frame(act, window_id):
         raise Trouble("the window is still open; it may be asking something first")
     h = w.HWND(window_id)
     there = lambda: bool(u.IsIconic(h)) if act == "minimize" else bool(u.IsZoomed(h)) and not u.IsIconic(h) if act == "maximize" else not u.IsIconic(h) and not u.IsZoomed(h)
+    if not u.IsWindow(h):                       # closed since he asked: that has no size, so it is not "already" anything
+        raise Trouble("that window is closed")
     if there():
         return STILL
     u.ShowWindowAsync(h, FRAME[act])
