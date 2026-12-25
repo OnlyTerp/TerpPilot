@@ -74,11 +74,10 @@ function Update-Path {      # a program that was installed a moment ago is not o
     $all = (@([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User'), $env:Path) -join ';') -split ';'
     $env:Path = ($all | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') } | Select-Object -Unique) -join ';'
 }
-function Get-Program($id, $name, [string[]]$More) {
+function Get-Program($id, $name) {
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { return }
     if (-not (Ask-Yes "$name is missing. Install it with winget?")) { return }
-    winget install -e --id $id --accept-source-agreements --accept-package-agreements @More | Out-Host
-    if ($LASTEXITCODE -ne 0 -and $More) { winget install -e --id $id --accept-source-agreements --accept-package-agreements | Out-Host }
+    winget install -e --id $id --source winget --accept-source-agreements --accept-package-agreements | Out-Host          # without a source it asks the Microsoft Store as well, and stops when that one fails
     Update-Path
 }
 function Get-File($url, $to) {
@@ -192,6 +191,39 @@ function Find-Python {      # 64-bit, for Intel and AMD: the packages come for n
     }
     finally { try { [Console]::OutputEncoding = $was } catch {} }
 }
+function Get-Python {       # one question for both ways. For this user only, so no administrator, and the Intel and AMD one also on an ARM PC, where winget would take the other
+    $easy = [bool](Get-Command winget -ErrorAction SilentlyContinue)
+    if (-not (Ask-Yes "Python 3.11 is missing. Install it for you alone, $(if ($easy) { 'with winget, or if that fails ' })from python.org (about 25 MB)?")) { return }
+    if ($easy) {
+        winget install -e --id Python.Python.3.11 --source winget --scope user --architecture x64 --accept-source-agreements --accept-package-agreements | Out-Host
+        $code = $LASTEXITCODE
+        Update-Path
+        $exe = Find-Python
+        if ($exe) { return $exe }
+        if ($code -in -1978335174, -1978334961) { Stop-Here 'Whoever manages this PC does not allow winget to install Python. Ask them for Python 3.11 (64-bit), then run this again.' }
+        if ($code -eq -1978335187) { Stop-Here $Stopped }           # winget's own numbers: a rule of the company, those two, and a virus scanner
+        Note 'winget did not bring it. Getting it from python.org'
+    }
+    $file = Join-Path ([IO.Path]::GetTempPath()) 'terppilot-python-3.11.9-amd64.exe'
+    if (-not (Get-File 'https://www.python.org/ftp/python/3.11.9/python-3.11.9-amd64.exe' $file)) { return }
+    $signed = Get-AuthenticodeSignature -LiteralPath $file -ErrorAction SilentlyContinue
+    if (-not (Test-Path -LiteralPath $file)) { Stop-Here $Stopped }
+    if ("$($signed.Status)" -ne 'Valid' -or $signed.SignerCertificate.Subject -notmatch '^CN=Python Software Foundation,') { Warn 'What came is not signed by the Python Software Foundation, so it was not started.' }
+    else {
+        Note 'Signed by the Python Software Foundation. Its installer shows how far it is'
+        try {           # nothing for other programs: no py launcher, which would want an administrator, no .py files opened with it, no icons
+            $done = Start-Process $file "/passive InstallAllUsers=0 Include_launcher=0 AssociateFiles=0 Shortcuts=0 PrependPath=0 Include_test=0 Include_doc=0 TargetDir=`"$env:LOCALAPPDATA\Programs\Python\Python311`"" -Wait -PassThru -ErrorAction Stop
+            if ($done.ExitCode -notin 0, 3010) { Warn "Python's installer did not finish. Its number for the reason: $($done.ExitCode)" }
+        }
+        catch {
+            $why = Get-Why "$(Get-Codes $_.Exception) $($_.Exception.Message)"
+            if ($why -eq $Stopped) { Stop-Here $Stopped }
+            Warn $_.Exception.Message
+        }
+    }
+    Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
+    return Find-Python
+}
 function Install-Packages([string[]]$What) {        # says what is big, so that nobody thinks it hangs, and everything if it fails
     $all = New-Object 'Collections.Generic.List[string]'
     $null = New-Item -ItemType File -Force $Half
@@ -214,6 +246,12 @@ Write-Host "  TerpPilot $(Get-Content -LiteralPath (Join-Path $Root 'VERSION') -
 # ---- can it work here at all? ----
 if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { Stop-Here 'Whoever manages this PC has limited PowerShell, and this cannot work with that. Ask them to allow this folder, or use another PC.' }
 if ([Environment]::OSVersion.Version.Build -lt 19041) { Stop-Here 'TerpPilot needs Windows 11, or at least Windows 10 version 2004. Run Windows Update first.' }
+$chip = "$((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' -ErrorAction SilentlyContinue).PROCESSOR_ARCHITECTURE)"          # of the PC, not of this window
+if ($chip -eq 'x86') { Stop-Here 'This is a 32-bit Windows, and what TerpPilot is made of exists only for 64-bit. It needs a PC with a 64-bit Windows.' }
+if ($chip -eq 'ARM64') {
+    if ([Environment]::OSVersion.Version.Build -lt 22000) { Stop-Here 'This PC has an ARM processor, and there only Windows 11 can run what TerpPilot is made of. Update to Windows 11 first.' }
+    Note 'This PC has an ARM processor. TerpPilot is made for Intel and AMD, so Windows translates it, and it may be slower here'
+}
 if ($Root.StartsWith('\\')) { Stop-Here "This folder is on a network. Move it to this PC, for example to $User\TerpPilot, and run install.cmd there." }
 $room = 105                     # the longest file inside has about 150 letters, and Windows stops at 259
 if ($Root.Length -gt $room -and (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -ErrorAction SilentlyContinue).LongPathsEnabled -ne 1) {
@@ -261,7 +299,7 @@ $good = $false
 if ((Test-Path -LiteralPath $Py) -and -not (Test-Path -LiteralPath $Half)) { $null = & $Py -c 'import pip' 2>$null; $good = $LASTEXITCODE -eq 0 }
 if (-not $good) {
     $found = Find-Python
-    if (-not $found) { Get-Program 'Python.Python.3.11' 'Python 3.11' @('--scope', 'user'); $found = Find-Python }
+    if (-not $found) { $found = Get-Python }
     if (-not $found) { Stop-Here "Python 3.11 is needed, next to any other Python you have. Get the 'Windows installer (64-bit)' from https://www.python.org/downloads/release/python-3119/, click Install Now (no administrator needed), then run this again." }
     if (Test-Path -LiteralPath $Venv) { Say 'Its own Python was cut off halfway, or the one it came from is gone. Making it again' } else { Say 'Making a Python of its own, in .venv' }
     & $found -m venv --clear $Venv

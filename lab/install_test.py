@@ -192,9 +192,23 @@ def no_python():
     said, code, called = setup(root, *LOCAL, "-Yes", STAND_AWAY="py,python,winget")
     check("no Python and no winget: says exactly which one to get", code == 1 and "python-3119" in said and "winget" not in called, said)
     said, code, called = setup(root, *LOCAL, "-Yes", STAND_AWAY="py,python")
-    check("no Python, winget fails: for this user first, then for all", called.count("Python.Python.3.11") == 2 and called.find("--scope user") > 0 and code == 1, called)
+    exe = "https://www.python.org/ftp/python/3.11.9/python-3.11.9-amd64.exe"
+    check("no Python, winget fails: for this user, for Intel and AMD, not through the Store", re.search(r"winget .*Python\.Python\.3\.11 --source winget --scope user --architecture x64", called) and code == 1, called)
+    check("  then python.org itself. What is not signed by its makers is never started", f"web {exe}" in called and "not signed by" in said and "start " not in called and not list((HOME / "home/AppData/Local/Temp").glob("*.exe")), said + called)
+    signed = """function global:Get-AuthenticodeSignature { [pscustomobject]@{ Status = '%s'; SignerCertificate = [pscustomobject]@{ Subject = 'CN=%s, O=x' } } }
+function global:Start-Process { Log "start $args"; %s }"""
+    for status, who in ("Valid", "Somebody Else"), ("HashMismatch", "Python Software Foundation"):
+        said, code, called = setup(root, *LOCAL, "-Yes", more=signed % (status, who, "[pscustomobject]@{ ExitCode = 0 }"), STAND_AWAY="py,python,winget")
+        check(f"  {status}, signed by {who}: not started", "not signed by" in said and "start " not in called and code == 1, said + called)
+    said, code, called = setup(root, *LOCAL, "-Yes", more=signed % ("Valid", "Python Software Foundation", "[pscustomobject]@{ ExitCode = 1603 }"), STAND_AWAY="py,python,winget")
+    check("  the real one: for this user alone, without the part that wants an administrator", "InstallAllUsers=0 Include_launcher=0" in called and "PrependPath=0" in called and "1603" in said and code == 1, said + called)
+    said, code, called = setup(root, *LOCAL, "-Yes", more=signed % ("Valid", "Python Software Foundation", "throw (New-Object ComponentModel.Win32Exception 225).Message"), STAND_AWAY="py,python,winget")
+    check("  security software stops it: said, and no other way is shown", code == 1 and "security software on this PC stopped" in said and "python-3119" not in said, said)
+    for number, want in (-1978335174, "Whoever manages this PC"), (-1978335187, "security software on this PC stopped"):
+        said, code, called = setup(root, *LOCAL, "-Yes", more=f"function global:winget {{ $global:LASTEXITCODE = {number} }}", STAND_AWAY="py,python")
+        check(f"  winget was not allowed to ({number}): not tried another way", code == 1 and want in said and "web " not in called, said + called)
     said, code, called = setup(root, *LOCAL, answers="n\n", STAND_AWAY="py,python")
-    check("no Python and a no: winget is left alone", "winget" not in called and code == 1, called)
+    check("no Python and a no: asked once, and nothing is fetched", said.count("Python 3.11 is missing") == 1 and "winget" not in called and "web" not in called and code == 1, said + called)
     said, code, called = setup(root, *LOCAL, "-Yes", more="function global:py { $global:LASTEXITCODE = 0; '' }", STAND_AWAY="python,winget")          # what it says for one that does not fit
     check("only a Python that does not fit: not taken", code == 1 and "next to any other Python" in said and not (root / ".venv").exists(), said)
 
@@ -232,6 +246,10 @@ def wrong_places():
     long = tree("a" * 60 + "/" + "b" * 60)
     said, code, _ = setup(long, *LOCAL, "-Yes", more="function global:Get-ItemProperty { [pscustomobject]@{ LongPathsEnabled = 0 } }")
     check("a folder name that is too long: said before anything is loaded", code == 1 and "too long for Windows" in said and not (long / ".venv").exists(), said)
+    root = tree("chip")
+    for chip, want in ("x86", "32-bit Windows"), ("ARM64", "ARM processor"):
+        said, code, called = setup(root, *LOCAL, answers="", more=f"function global:Get-ItemProperty {{ [pscustomobject]@{{ PROCESSOR_ARCHITECTURE = '{chip}' }} }}", STAND_AWAY="py,python,winget")
+        check(f"a PC with {chip}: said at the start", code == 1 and want in said and ("Python 3.11 is missing" in said) == (chip == "ARM64"), said)
     root, me = tree("read only"), os.environ["USERNAME"]
     subprocess.run(["icacls", str(root), "/deny", f"{me}:(WD,AD)"], **HIDDEN)
     try:

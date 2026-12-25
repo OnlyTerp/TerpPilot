@@ -22,10 +22,10 @@ It does that with files from the internet. The file is a few lines of text: open
 You started it inside the ZIP. Right-click the ZIP, choose Extract All, and run `install.cmd` in the new folder.
 
 **Do I need to be an administrator?**
-Not for TerpPilot itself: it lives in one folder of yours. Windows may ask when a missing program such as Python or Microsoft's Visual C++ runtime is installed, and before some repairs, such as starting the print service again.
+Not for TerpPilot itself: it lives in one folder of yours. A missing Python goes in for you alone and needs none either. Windows may ask when Microsoft's Visual C++ runtime is installed, and before some repairs, such as starting the print service again.
 
 **Does it run on Windows 10? On a Mac or Linux?**
-It was built and measured on Windows 11. The health check accepts Windows 10 from version 2004 on, but nobody has measured it there. Mac and Linux: no.
+It was built and measured on Windows 11. The health check accepts Windows 10 from version 2004 on, but nobody has measured it there. A 32-bit Windows cannot run it. On a PC with an ARM processor it needs Windows 11, which translates it, and that has not been measured either. Mac and Linux: no.
 
 **Which plan do I need?**
 Any one of these: a Claude plan, a ChatGPT plan, an API key, or a graphics card that holds a good model. A Claude plan with the local voice was the quickest one measured. Background agents need Claude.
