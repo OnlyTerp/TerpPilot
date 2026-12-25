@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 os.environ.setdefault("TERPPILOT_LAB", "spare_voice")
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
-import access, app, chatgpt, choices, ears, line, meter, outside, parts, speech, spare_voice, tongue, voice
+import app, chatgpt, choices, ears, line, outside, parts, speech, spare_voice, tongue, voice
 OUT, good, bad, seen = Path(tempfile.mkdtemp(prefix="spare-")), 0, 0, []
 HEARS = ("heard", "whole", "longest", "begins", "nothing", "watch", "partly", "waited")
 
@@ -137,7 +137,7 @@ def same():
 
 def settings():
     """He changes the voice on the settings page while such a call is open."""
-    s = session(); live = s.voice; NET[0] = False; s.start("v=0", None); old = parts.now(); made = []
+    s = session(); live = s.voice; NET[0] = False; s.start("v=0", None); made = []
     s.host.failed, s.host.minds, s.host.data = {}, {}, OUT; s.introduce = lambda: None; s.refresh = lambda: None
     s.new_ears = lambda setup=None: made.append(setup) or Fake(up=Fake(wait=lambda n: True), model="new", want=setup["ears"], close=lambda: None); s.ears.here = None; s.ears.close = lambda: None
     choices.wanted = lambda setup: []; choices.anew = lambda h, setup: []; s.rests = s.warm_search = lambda: None
