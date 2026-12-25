@@ -452,6 +452,8 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         """The thread that he names by where it is or how it stands, or nothing. named: the apps that he said with it. first: of several the newest will do."""
         said = " ".join(re.sub(rf"(?: (?:in|on|of|from))?(?: the| my)? (?:{'|'.join(CALLED.values())})\b", "", " " + text.replace("'", "")).split())
         this, other, that, stands = THIS.fullmatch(said), OTHER.fullmatch(said), THAT.fullmatch(said), STANDS.fullmatch(said)
+        if stands and any(spelled(r["title"]) == [stands["how2"]] for a in got for r in a["rows"] if not named or r["app"] in ({"t3"} & set(named) or named)):
+            stands = None                       # "the Running thread": one is called that, whatever the others do
         if that:
             r = self.that_one("t3" in named)
             if r and (not named or r["app"] in named):
