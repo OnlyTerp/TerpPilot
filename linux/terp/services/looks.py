@@ -330,10 +330,11 @@ class Spaces:
 
             def hypr_do(old: tuple[str, ...], lua: str) -> None:
                 try:
-                    if tool("hyprctl", "dispatch", *old).strip() not in ("", "ok"):
+                    if tool("hyprctl", "dispatch", *old).strip() != "ok":
                         raise Trouble("Hyprland did not take that dispatch")
                 except Trouble:
-                    tool("hyprctl", "dispatch", lua)
+                    if tool("hyprctl", "dispatch", lua).strip() != "ok":
+                        raise Trouble("Hyprland did not take that dispatch") from None
 
             was, where = now(), {"next": "r+1", "previous": "r-1"}.get(str(to), str(to))
             old = ("movetoworkspacesilent" if carry else "workspace", where)

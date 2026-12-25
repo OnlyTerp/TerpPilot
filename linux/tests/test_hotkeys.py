@@ -126,7 +126,8 @@ def test_hyprland(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("lua", (False, True))
 def test_hyprkeys_bind_and_unbind(monkeypatch, lua):
-    said = []
+    said, bindings = [], []
+    monkeypatch.setattr(h, "_out", lambda args: json.dumps(bindings))
 
     def say(self, *args):
         said.append(args)
@@ -144,6 +145,8 @@ def test_hyprkeys_bind_and_unbind(monkeypatch, lua):
         assert any(a[0] == "eval" and "release = true, transparent = true" in a[1] and 'description = "terppilot-talk-up"' in a[1] for a in said)
     else:
         assert ("keyword", "bind", "CTRL ALT, l, event, terppilot-talk-down") in said
+    bindings.append(dict(key="l", modmask=12, dispatcher="HL.Dispatcher(event)", description="terppilot-talk-down") if lua else
+                    dict(key="l", modmask=12, dispatcher="event", arg="terppilot-talk-down"))
     k.unbind("talk")
     if lua:
         assert said[-1] == ("eval", 'hl.unbind("CTRL + ALT + l")')
@@ -161,7 +164,8 @@ def test_hyprkeys_clears_stale_binds(monkeypatch, lua):
 
     monkeypatch.setattr(h.HyprKeys, "_listen", lambda self: setattr(self, "sock", object()))
     monkeypatch.setattr(h.HyprKeys, "_say", say)
-    monkeypatch.setattr(h.HyprKeys, "_has_stale", lambda self, down, up: True)
+    old = dict(key="l", modmask=12, dispatcher="HL.Dispatcher(event)", description="terppilot-talk-up") if lua else dict(key="l", modmask=12, dispatcher="event", arg="terppilot-talk-down")
+    monkeypatch.setattr(h, "_out", lambda args: json.dumps([old, old]))
     k = h.HyprKeys(lambda name, down: None)
     assert k.bind("talk", "ctrl+alt+l") == "ctrl+alt+l"
     if lua:
@@ -172,6 +176,37 @@ def test_hyprkeys_clears_stale_binds(monkeypatch, lua):
         unbind_idx = said.index(("keyword", "unbind", "CTRL ALT, l"))
         bind_idx = said.index(("keyword", "bind", "CTRL ALT, l, event, terppilot-talk-down"))
         assert unbind_idx < bind_idx
+
+
+def test_hyprkeys_does_not_clear_another_shortcut(monkeypatch):
+    calls = []
+    old = dict(key="l", modmask=12, dispatcher="event", arg="terppilot-talk-down")
+    bindings = [old]
+    monkeypatch.setattr(h, "_out", lambda args: json.dumps(bindings))
+    k = h.HyprKeys(lambda *args: None)
+    k.sock = object()
+    monkeypatch.setattr(k, "_say", lambda *args: calls.append(args) or True)
+    k.bind("talk", "ctrl+alt+space")
+    assert [c[1] for c in calls] == ["bind", "bindrt"]
+    bindings.append(dict(key="space", modmask=12, dispatcher="exec", arg="hyprlock", description="terppilot-talk-down"))
+    k.unbind("talk")                          # the user reloaded their own config
+    bindings.append(dict(old, key="space"))
+    with pytest.raises(Trouble, match="another program"):
+        k.bind("talk", "ctrl+alt+space")
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("lua", (False, True))
+def test_hyprkeys_release_failure_rolls_back(monkeypatch, lua):
+    monkeypatch.setattr(h, "_out", lambda args: "[]")
+    k = h.HyprKeys(lambda *args: None)
+    k.sock, k.lua = object(), lua
+    calls = []
+    monkeypatch.setattr(k, "_say", lambda *args: calls.append(args) or len(calls) != 2)
+    with pytest.raises(Trouble, match="release"):
+        k.bind("talk", "ctrl+alt+l")
+    assert not k.bound and len(calls) == 3
+    assert calls[-1] == (("eval", 'hl.unbind("CTRL + ALT + l")') if lua else ("keyword", "unbind", "CTRL ALT, l"))
 
 
 def test_lines_for_a_config_file(tmp_path, monkeypatch):
@@ -185,9 +220,10 @@ def test_lines_for_a_config_file(tmp_path, monkeypatch):
     hypr.mkdir()
     (hypr / "hyprland.lua").write_text("")
     assert h.lines("hyprland", "super+alt+space", "terppilot") == ['hl.bind("SUPER + ALT + space", hl.dsp.exec_cmd("terppilot talk"))']
-    assert "hyprland.lua" in h.advice("hyprland")
+    assert str(hypr / "hyprland.lua") in h.advice("hyprland")
     (hypr / "bindings.lua").write_text("")
-    assert "bindings.lua" in h.advice("hyprland")
+    (hypr / "hyprland.conf").write_text("")             # left over after migration
+    assert str(hypr / "bindings.lua") in h.advice("hyprland")
 
 
 def test_login_hint_hyprland(tmp_path, monkeypatch):
@@ -199,9 +235,10 @@ def test_login_hint_hyprland(tmp_path, monkeypatch):
     hypr = tmp_path / "hypr"
     hypr.mkdir()
     (hypr / "hyprland.lua").write_text("")
-    assert 'hyprland.lua: hl.exec_cmd("terppilot --quiet")' in login.hint()
+    once = 'hl.on("hyprland.start", function() hl.exec_cmd("terppilot --quiet") end)'
+    assert str(hypr / "hyprland.lua") + ": " + once in login.hint()
     (hypr / "autostart.lua").write_text("")
-    assert 'autostart.lua: hl.exec_cmd("terppilot --quiet")' in login.hint()
+    assert str(hypr / "autostart.lua") + ": " + once in login.hint()
 
 
 # ---- real desktops ----

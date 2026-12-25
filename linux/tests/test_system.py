@@ -766,7 +766,39 @@ def test_hyprland_lua_system_and_spaces(pc, monkeypatch):
 
     pc.do("screen off", {})
     assert ("hyprctl", "eval", "hl.config({ misc = { key_press_enables_dpms = true, mouse_move_enables_dpms = true } })") in calls
-    assert ("hyprctl", "dispatch", 'hl.dsp.dpms("off")') in calls
+    assert ("hyprctl", "dispatch", 'hl.dsp.dpms({ action = "disable" })') in calls
 
     pc.do("log out", {})
     assert ("hyprctl", "dispatch", "hl.dsp.exit()") in calls
+
+
+@pytest.mark.parametrize("answer", ["unknown request", ""])
+def test_hyprland_rejected_commands(pc, monkeypatch, answer):
+    from terp.services import system as sys_mod
+    calls = []
+
+    def rejected(*args):
+        calls.append(args)
+        return '{"id": 1}' if args[1] == "activeworkspace" else answer
+
+    monkeypatch.setattr(looks, "desk", lambda: "hyprland")
+    monkeypatch.setattr(looks, "tool", rejected)
+    monkeypatch.setattr(sys_mod, "tool", rejected)
+    with pytest.raises(Trouble, match="waking"):
+        pc.do("screen off", {})
+    assert [c[1] for c in calls] == ["keyword", "eval"]
+    with pytest.raises(Trouble, match="exit"):
+        pc.do("log out", {})
+    with pytest.raises(Trouble, match="dispatch"):
+        pc.do("move to workspace", {"to": "3"}, Window(bundle="kitty"))
+
+
+def test_hyprland_legacy_screen_off(pc, monkeypatch):
+    from terp.services import system as sys_mod
+    calls = []
+    monkeypatch.setattr(looks, "desk", lambda: "hyprland")
+    monkeypatch.setattr(sys_mod, "tool", lambda *a: calls.append(a) or "ok\n")
+    pc.do("screen off", {})
+    assert calls == [("hyprctl", "keyword", "misc:key_press_enables_dpms", "true"),
+                     ("hyprctl", "keyword", "misc:mouse_move_enables_dpms", "true"),
+                     ("hyprctl", "dispatch", "dpms", "off")]

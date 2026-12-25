@@ -391,13 +391,17 @@ class System:
         if d == "hyprland":                 # without these two only a restart would bring the picture back
             try:
                 for k in ("misc:key_press_enables_dpms", "misc:mouse_move_enables_dpms"):
-                    if tool("hyprctl", "keyword", k, "true").strip() not in ("", "ok"):
+                    if tool("hyprctl", "keyword", k, "true").strip() != "ok":
                         raise Trouble("Hyprland did not take that keyword")
-                if tool("hyprctl", "dispatch", "dpms", "off").strip() not in ("", "ok"):
-                    raise Trouble("Hyprland did not turn off the screen")
             except Trouble:
-                tool("hyprctl", "eval", "hl.config({ misc = { key_press_enables_dpms = true, mouse_move_enables_dpms = true } })")
-                tool("hyprctl", "dispatch", 'hl.dsp.dpms("off")')
+                config = "hl.config({ misc = { key_press_enables_dpms = true, mouse_move_enables_dpms = true } })"
+                if tool("hyprctl", "eval", config).strip() != "ok":
+                    raise Trouble("Hyprland could not set up waking the screen") from None
+                off = ('hl.dsp.dpms({ action = "disable" })',)
+            else:
+                off = ("dpms", "off")
+            if tool("hyprctl", "dispatch", *off).strip() != "ok":
+                raise Trouble("Hyprland did not turn off the screen")
             return ""
         if d == "sway":
             if not there("swayidle"):
@@ -588,10 +592,11 @@ class System:
             return ""
         if d == "hyprland":
             try:
-                if tool("hyprctl", "dispatch", "exit").strip() not in ("", "ok"):
+                if tool("hyprctl", "dispatch", "exit").strip() != "ok":
                     raise Trouble("Hyprland did not exit")
             except Trouble:
-                tool("hyprctl", "dispatch", "hl.dsp.exit()")
+                if tool("hyprctl", "dispatch", "hl.dsp.exit()").strip() != "ok":
+                    raise Trouble("Hyprland did not exit") from None
             return ""
         try:
             self.system.call(LOGIN, LOGIN_AT + "/session/auto", LOGIN + ".Session.Terminate", wait=10, ask=True)
