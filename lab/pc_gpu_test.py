@@ -32,6 +32,7 @@ class Whisper:
         Whisper.made.append((name, device, compute_type)); Whisper.path = os.environ["PATH"]; self.model = Fake(device=device)
         if device == "cuda" and compute_type not in Whisper.can: raise ValueError(f"Requested {compute_type} compute type, but the target device or backend do not support efficient {compute_type} computation.")
     def transcribe(self, sound, **k): return iter(()), None
+    def encode(self, features): return features
 
 
 def hears(can, libraries=("cudnn_ops64_9.dll",), torch=None, nvidia=None, its=None, here=("distil-large-v3", "base.en"), **how):

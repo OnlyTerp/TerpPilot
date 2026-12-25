@@ -128,7 +128,7 @@ def used(name, began=NOON - 3 * HOUR, spoke=NOON - 20 * MINUTE, more=False):
     for x, text in ((old, OLD + " l2"), (new, NEW)):
         clock[0] = x; add(text); s.notes.add(text.replace("l2", "m1")); s.terppilot.past.add("note", text)
     lister.save("shopping", lambda had, end: [x.replace(OLD + " l1", NEW + " cake") for x in had]); lister.save("ideas", lambda had, end: [NEW + end]); clock[0] = NOON
-    host.addons.update(lists=lister, pins=pins.Pins(host), memory=memory.Memory(host), weather=weather.Weather(host), habits=Fake(recent=[(old, OLD), (new, NEW)], late=Fake(drop=lambda: None), lock=threading.RLock(), state={}, names={}, live={}, wake=None, show=lambda: None), inbox=Fake(forget=lambda: s.seen.append("inbox")))
+    host.addons.update(lists=lister, pins=pins.Pins(host), memory=memory.Memory(host), weather=weather.Weather(host), habits=Fake(recent=[(old, OLD), (new, NEW)], late=Fake(drop=lambda: None), lock=threading.RLock(), state=dict(course={}), running=False, jot=lambda: None, followed=lambda: None, stop=lambda: None, lesson=Fake(end=lambda: None), names={}, live={}, wake=None, show=lambda: None), inbox=Fake(forget=lambda: s.seen.append("inbox")))
     system = host.addons["system"] = Fake(kept=json.loads((data / "system.json").read_text("utf-8")), found=[NEW], every=[NEW], clip=Fake(past=[NEW]), pulse=Fake(forget=lambda since: s.seen.append(since))); system.save = lambda: pc.keep(data / "system.json", json.dumps(system.kept))
     meter.book.open(data)
     agentlog.BOOK.all, sent.BOOK.list, sent.BOOK.agents = {}, [], []
@@ -150,7 +150,7 @@ def words_of(data):
     return sorted(set(re.findall(OLD + r" (\w\d)", " ".join(x.decode("utf-8") for x in (data if isinstance(data, dict) else all_of(data)).values()))))
 
 
-MOVES = {"calls", "memory", "lists", "agents.jsonl", "agents.old.jsonl", "feedback.md", "memory.md", "weather.json", "system.json"}             # what goes by time. Everything else has to stay byte for byte
+MOVES = {"calls", "memory", "lists", "agents.jsonl", "agents.old.jsonl", "feedback.md", "memory.md", "weather.json", "system.json", "rows.log"}             # what goes by time. Everything else has to stay byte for byte
 def still(data):
     return {n: x for n, x in (data if isinstance(data, dict) else all_of(data)).items() if n.replace("\\", "/").split("/")[0] not in MOVES}
 

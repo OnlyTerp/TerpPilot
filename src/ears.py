@@ -87,7 +87,7 @@ def whisper(use, device):
 def hands_free():
     """How many threads read a phrase on the processor. More than it can run at once wait for each other at every step of the model: on four cores six of them took longer than four, and
     nearly three times as long while other programs were busy as well."""
-    return min(6, os.cpu_count() or 6)
+    return min(6, os.cpu_count() or 4)
 
 
 def exact():

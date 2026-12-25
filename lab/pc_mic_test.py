@@ -115,7 +115,7 @@ const shown=()=>js('text.join(" ")'),out={};
  const slow=()=>js("(()=>{window.given=[];const p={close(){},getSenders:()=>[{replaceTrack:t=>{given.push(t);return new Promise((y,n)=>setTimeout(()=>p.shut?n(new Error('closed')):y(),300))}}]};p.close=()=>{p.shut=true};pc=p})()"),live=()=>mics.filter(m=>m.getTracks()[0].readyState==='live').length;
  g.given=[];for(const[k,do_]of[['hung',"hang()"],['silent',"silence({on:true})"]]){await fresh();slow();plug('B');await pass(850);js(do_);await pass(3000);out[k]=live();js("silence({on:false})")}
  await fresh();slow();js('catching=true');plug('B');await pass(3000);out.caught=[now(),js('given').filter(Boolean).length];js('catching=false;voiced()');await pass(500);out.caught.push(js('given').filter(Boolean).length);
- await fresh();js('listen()');plug('B');await pass(1500);told=[];noise=.1;await pass(500);noise=.001;await pass(1000);out.talks=told;
+ await fresh();js("mood='listening';listen()");plug('B');await pass(1500);told=[];noise=.1;await pass(500);noise=.001;await pass(1000);out.talks=told;
  out.why=['NotReadableError','AbortError'].map(name=>g.why({name,message:'Timeout starting audio source'}));
  const TELL='Remote Desktop leaves your microphone there. '+'x'.repeat(150),none=()=>g.why({name:'NotFoundError'}),far=f=>g.on({t:'key',name:'L',write:'K',far:f});js('window.on=on');far('');out.here=none();far(TELL);
  js("hang();phrase='';fail").call(0,none());out.far=[none()===TELL,js('text[0]')===TELL,js('kind')];

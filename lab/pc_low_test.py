@@ -20,7 +20,7 @@ def threads():
     """The speech model on the processor takes no more threads than the PC has."""
     import ears, light
     asked, had, count = [], light.whisper, os.cpu_count
-    light.whisper = lambda part="": types.SimpleNamespace(WhisperModel=lambda name, **k: asked.append(k) or types.SimpleNamespace(), download_model=lambda *a, **k: "here")
+    light.whisper = lambda part="": types.SimpleNamespace(WhisperModel=lambda name, **k: asked.append(k) or types.SimpleNamespace(encode=None), download_model=lambda *a, **k: "here")
     try:
         for n, want in (2, 2), (4, 4), (16, 6), (None, 4):
             os.cpu_count = lambda: n
@@ -119,13 +119,13 @@ def disk():
     desktop.time, desktop.native.launch, desktop.page.tabs = clock, started, lambda h: [dict(id=1, label="Example", selected=True)] if up() else []
     try:
         app, web = lambda: d.open("libreoffice writer"), lambda: d.go("https://example.com/")
-        d.windows = lambda: [dict(window_id=7, app_name="soffice.bin", title="Untitled 1 - LibreOffice Writer", pid=77, minimized=False)] if up() else []
+        d.windows = lambda *_: [dict(window_id=7, app_name="soffice.bin", title="Untitled 1 - LibreOffice Writer", pid=77, minimized=False)] if up() else []
         for needs in 3, 25, 40: got, took = tried(app, needs); check(f"an app whose window comes after {needs} s is opened, and not a moment later than that", isinstance(got, Shown) and took < needs + 1.5, (got, took))
         got, took = tried(app, 999, reads=1); check("one that is up and shows no window: said after 13 s, as before", "did not appear" in str(got) and took < 14, (got, took))
         got, took = tried(app, 999); check("one that never gets there: not waited for without end", "did not appear" in str(got) and 40 < took < 48, (got, took))
         got, took = tried(app, 999, own=True); check("TerpPilot's own programs do not count as the app", took < 14, (got, took))
         got, took = tried(app, 999, stopped=15); check("he says stop meanwhile: it ends", took < 17, (got, took))
-        d.windows = lambda: [dict(window_id=7, app_name="chrome.exe", title="Example", pid=77, minimized=False)] if up() else []
+        d.windows = lambda *_: [dict(window_id=7, app_name="chrome.exe", title="Example", pid=77, minimized=False)] if up() else []
         for needs in 2, 11.9, 30: got, took = tried(web, needs); check(f"a browser that needs {needs} s to start shows the page", isinstance(got, Shown) and took < needs + 1.5, (got, took))
         Shown.url, Shown.loading, was = "", lambda self: clock.at - state["at"] < 16, Shown.read; Shown.read = lambda self: setattr(self, "url", "https://example.com/" if clock.at - state["at"] > 15 else "") or self
         got, took = tried(web, 1); check("a page that the browser is still loading after 15 s is waited for", isinstance(got, Shown) and took < 17, (got, took))
@@ -156,6 +156,7 @@ def window():
         begun = clock.at
         def pill(): raise Up
         class Server:
+            phones = None
             settings, port, key, url, window, shelled, session, closed = dict(record=False, hold=""), 1, "k", "u", None, False, None, threading.Event()
             socket = property(lambda s: object() if clock.at - begun > needs else None)
             run = ahead = push = lambda s, *a, **k: None
