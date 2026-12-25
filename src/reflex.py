@@ -302,6 +302,10 @@ HIS_WORDS = re.compile(r"(?i)[\"\u201c]|\b(?:search|google|look up|find|type|wri
 BROKEN = re.compile(rf"(?i)(?<![\w-])([a-z])-(?:\1-)*(?=(?:{VERB[3:-1]}|mute|unmute|skip|next|stop|resume|volume|set|start|youtube|gmail|google|spotify|discord|twitter|reddit)\b)(?=\1)|(?<![\w-])([a-z])-(?:\2-)+(?=\2)")
 
 
+# "P, p, pause it", "I'm b... b... back": taken for sentences, the last one of them would be all he said. A letter by itself counts only when it comes twice, so "press p, pause it" stays
+SOUNDS = re.compile(r"(?i)(?<![\w'-])([b-hj-z])(?:\.{2,}|\u2026|[,\u2013-])\s+(?:\1(?:\.{2,}|\u2026|[,\u2013-])\s+)+(?=\1[a-z]{2})")
+
+
 def once(text):
     """What came out twice, said once: "open y-youtube", "p-p-pause", "volume to to thirty", "set a set a timer". Not in what is to be written, found or played: "t-test", "The The"."""
     if tongue.code != "en" or HIS_WORDS.search(text):
@@ -545,6 +549,8 @@ def gist(text):
     The brain still gets every word, because for it "My mom turns 60 tomorrow" may matter."""
     if WHOLE.match(text):
         return text
+    if not HIS_WORDS.search(text):
+        text = SOUNDS.sub("", text)
     text = re.sub(r"\s+([.,!?])\s*(?=\w)", r"\1 ", text)          # the voice service writes "right, cool .Um, go back"
     text = re.sub(r"^.*\b[\w']+(?:-|\u2014|\u2013)(?=[\s,.]+(?:(?:uh|um|no|just|can you|like)[\s,]+)*(?:open|go|click|play|search|scroll|pause|close|show)\b)[\s,.]*", "", text, flags=re.I)      # "go to the general chan- uh, just click Robin"
     said = sentences(text)

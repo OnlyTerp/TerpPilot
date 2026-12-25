@@ -311,7 +311,7 @@ CALLS = re.compile(r"\b(?:talk|talking) (?:in|during) (?:my )?(?:calls|meetings)
 
 def mode(text):
     """The way of listening he asks for with these words: hush, loud, hold, back, dictate, or nothing."""
-    said = re.sub(r"(?<=\w) (?:uh|um|uhm|erm)(?= \w)", "", " ".join(clean(tongue.en(text))))         # "hold on, uh, a second"
+    said = re.sub(r"(?<=\w) (?:uh|um|uhm|erm)(?= \w)", "", " ".join(clean(tongue.en(steady(text)))))         # "hold on, uh, a second"
     if CALLS.search(said):
         return None
     name, m = next(((name, m) for name, rule in (("dictate", DICTATE), ("loud", LOUD), ("hush", HUSH), ("hold", HOLD), ("back", BACK)) if (m := rule.match(said))), (None, None))
@@ -925,5 +925,5 @@ def is_stop(text):
     said = " ".join(clean(text))
     if STOP.match(said) or tongue.stops(text):
         return True
-    once = DOUBLED.sub(r"\1", said) if len(said) < 80 and any(x in said for x in ("stop", "cancel", "mind", "forget", "abort")) else said       # "never mind never mind", "can you can you stop"
+    once = DOUBLED.sub(r"\1", re.sub(r"(?<=\w) (?:u[hm]+|er|erm)(?= \w)", "", said)) if len(said) < 80 and any(x in said for x in ("stop", "cancel", "mind", "forget", "abort")) else said       # "never mind never mind", "can you can you stop", "stop, um, stop it"
     return once != said and bool(STOP.match(once))

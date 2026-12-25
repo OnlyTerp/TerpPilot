@@ -200,6 +200,21 @@ for text, name in {"follow": "Follow", "can you subscribe": "Subscribe", "please
 for text in ("You can look at Chase again", "you should run my morning routine", "maybe remind me", "we can write that down"):
     check("the add-ons get every word: " + text, reflex.plain(text) == " ".join(words.clean(text)), reflex.plain(text))
 
+# ---- stutters_and_restarts: "o-o-open the, uh, the YouTube tab" ----------------------------------------------------
+class Shelf(Page): body = [row(1, "Edit", "Search"), row(2, "Button", "Settings"), row(3, "Button", "Go"), row(4, "Button", "Like")]
+for text, same in {"o-o-open YouTube": "open YouTube", "Sc- scroll down": "scroll down", "p, p, pause it": "pause it", "R... r... refresh the page": "refresh the page", "scroll, uh, down a, um, bit": "scroll down a bit", "go to the, uh, the YouTube tab": "go to the YouTube tab",
+                   "can you can you go to the go to the YouTube tab": "go to the YouTube tab", "scroll, like, down": "scroll down", "click on s-s-settings": "click on settings", "Set a timer for um ten minutes": "set a timer for ten minutes", "Remind, uh, me in ten minutes to call Sam": "remind me in ten minutes to call Sam",
+                   "Google, uh, best pizza": "google best pizza", "I'm b... b... back": "I'm back", "click Settings": "Settings"}.items():
+    check("the same as without the stutter: " + text, at_once(reflex.gist(text), Shelf) == at_once(reflex.gist(same), Shelf), at_once(reflex.gist(text), Shelf))
+for text in ("search for New York New York", "search for t-t-today", "search for you know who", "write to Sam that that is, like, fine", "remind me to buy yo-yo strings strings", 'click "the the"', "play the the", "play like like that", "click Go Go", "open Duran Duran",
+             "click like", "click like on the first post", "open the e-mail", "run the t-test", "re-read it", "Bora-Bora", "press p, pause it", "open the ER chart", "uh huh", "scroll down um", "twenty twenty", "next, next", "open Twitter, I mean, YouTube", "No\u2014 notifications are off"):
+    check("nothing is taken out: " + text, reflex.once(reflex.smooth(reflex.SOUNDS.sub("", text) if not reflex.HIS_WORDS.search(text) else text)) == text, reflex.once(reflex.smooth(text)))
+check("\"click Go Go\" does not press Go", at_once("click Go Go", Shelf) == [None], at_once("click Go Go", Shelf))
+for text in ("s-s-stop", "St- stop", "s... s... stop", "st stop", "c-cancel that", "n-never mind", "stop, um, stop it"): check("a stop that is hard to say is one: " + text, words.is_stop(text))
+for text in ("s-stop and think", "stop um the music", "don't, uh, stop", "s, settings", "Uh, hold on."): check("no stop: " + text, not words.is_stop(text))
+for text in ("y-yes", "y-y-yes", "um, s- sure, s- send", "yes yes yeah no"): check("a yes gets no easier: " + text, words.verdict(text) is not True, words.verdict(text))
+check("a way of listening: h-hold on a second", words.mode("h-hold on a second") == "hold", words.mode("h-hold on a second"))
+
 # ---- a drawing of ours, and something of his -----------------------------------------------------
 q = lambda text, d: (d.quick(reflex.plain(text), None) or {})
 check("nothing of ours is up: these words are about something else", not any(q(x, drawing()) for x in ("get rid of that", "take it off my screen", "hide that", "close it", "get rid of the arrow", "make it go away", "delete everything")))
