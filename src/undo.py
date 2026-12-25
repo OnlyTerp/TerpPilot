@@ -1002,8 +1002,8 @@ def made(host, path, what):
                     inside.add((at, x, s.st_size, s.st_mtime_ns))
                 except OSError:                 # its path is too long for Windows, or it is just going
                     inside.add((at, x))
-        # A folder is what is in it. Its own date does not tell that a file in it was saved again, and it changes when something of mine was in there and is out again
-        return hash(frozenset(inside)) if os.path.isdir(p) else (os.path.getsize(p), os.path.getmtime(p))
+        # A folder is itself and what is in it: another one of that name, as empty, is his. Its own date does not tell that a file in it was saved again, and it changes when something of mine was in there and is out again
+        return (os.stat(p).st_ino, hash(frozenset(inside))) if os.path.isdir(p) else (os.path.getsize(p), os.path.getmtime(p))
     was, name, it = {p: state(p) for p in paths}, base(paths[0]) if len(paths) == 1 else f"{len(paths)} files", "it" if len(paths) == 1 else "them"
 
     def back():
