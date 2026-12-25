@@ -3929,6 +3929,10 @@ def hotkey(pressed, *keys, talk=lambda down, held=False: False):
     return result.get(timeout=5)
 
 
+class Taken(RuntimeError):
+    """Another program has the port. Nothing in here is broken, so there is nothing to repair."""
+
+
 def main(server=None, data=DATA, more=(), ready=None):
     if server is None:
         argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
@@ -3955,7 +3959,7 @@ def main(server=None, data=DATA, more=(), ready=None):
                 if ours:
                     return
                 if not spare:
-                    raise RuntimeError(f"Another program is using port {server.port}, which TerpPilot needs. Close that program, or restart the PC.")
+                    raise Taken(f"Another program is using port {server.port}, which TerpPilot needs. Close that program, or restart the PC.")
             elif ours or not spare or not isinstance(e, PermissionError):           # refused outright: nobody will make room there
                 time.sleep(.25)
                 continue
@@ -4039,4 +4043,5 @@ if __name__ == "__main__":
     except Exception as e:          # started without a console, so say it in a box
         if os.environ.get("TERPPILOT_TRYING"):     # a new version that does not start is taken back, see swap.py
             sys.exit(1)
-        ctypes.windll.user32.MessageBoxW(None, f"TerpPilot could not start.\n\n{e or repr(e)}\n\nStart it once more. If that does not help, run install.cmd in its folder: it repairs what is missing.", "TerpPilot", 0x20 if silent.kept(DATA) else 0x10)        # a box with this sign makes no sound
+        import start
+        start.sorry(f"TerpPilot could not start.\n\n{e or repr(e)}", repair=not isinstance(e, Taken))

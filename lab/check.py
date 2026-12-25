@@ -57,8 +57,8 @@ TESTS.insert(8, "hearsay_test.py"); STRICT.add("hearsay"); ELSEWHERE["hearsay_re
 TESTS.insert(12, "chores_test.py"); STRICT.add("chores")
 TESTS.insert(20, "java_test.py plain"); ELSEWHERE["tk"] = "a hidden desktop"
 
+TESTS += ["start_test.py", "mend_test.py"]
 TESTS.insert(8, "renew_test.py"); STRICT.add("renew")
-TESTS.append("start_test.py")
 TESTS.append("key_test.py"); STRICT.add("key")
 TESTS.insert(8, "mate_test.py"); TESTS.append("patience_test.py")          # not in the list above: every lane writes there
 TESTS.append("react_test.py"); STRICT.add("react")

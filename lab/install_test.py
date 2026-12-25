@@ -506,6 +506,25 @@ def starting():
     (root / ".venv/unfinished").write_text("")
     r = cmd(root / "start.cmd")
     check("start.cmd after a cut-off setup: says what to run", r.returncode == 1 and "Run install.cmd" in r.stdout, r.stdout)
+    (root / "src/install.ps1").write_text("Set-Content -LiteralPath \"$PSScriptRoot\\asked\" \"args: $args\"\nRemove-Item -LiteralPath \"$PSScriptRoot\\..\\.venv\\unfinished\" -ErrorAction SilentlyContinue\nexit [int](Test-Path -LiteralPath \"$PSScriptRoot\\fails\")\n", "utf-8")
+    asked = lambda: (root / "src/asked").read_text("utf-8").strip() if (root / "src/asked").exists() else None
+    check("  nobody there to answer: nothing is run", asked() is None, r.stdout)
+    (root / "data").mkdir(exist_ok=True)
+    (root / "data/setup.toml").write_text('[brain]\nuse = "claude"\n', "utf-8")
+    end.unlink(missing_ok=True)
+    r = cmd(root / "start.cmd", answers="Y")
+    for _ in range(100):
+        if end.exists() and end.read_text("utf-8"):
+            break
+        time.sleep(.1)
+    check("  Y: it is repaired with the settings as they are, and starts", r.returncode == 0 and asked() == "args: -Keep" and end.exists(), (asked(), r.stdout + r.stderr))
+    end.unlink(missing_ok=True)
+    (root / "src/fails").write_text("")
+    r = cmd(root / "start.cmd", "-Repair")
+    check("  the box's Yes runs it without asking again. One that fails stays open and starts nothing", r.returncode == 1 and "Run it now" not in r.stdout and asked() == "args: -Keep" and not end.exists(), r.stdout + r.stderr)
+    (root / "data/setup.toml").unlink()
+    r = cmd(root / "start.cmd", "-Repair")
+    check("  no settings yet: the whole setup, which asks", r.returncode == 1 and asked() == "args:", (asked(), r.stdout + r.stderr))
     (root / "src/app.py").write_text("import a_package_that_is_missing\n", "utf-8")
     code = "import ctypes, runpy, sys; ctypes.windll.user32.MessageBoxW = lambda *a: print(a[1]); runpy.run_path(sys.argv[1], run_name='__main__')"
     r = subprocess.run([sys.executable, "-c", code, str(root / "src/start.py")], **HIDDEN)

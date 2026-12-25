@@ -1,8 +1,10 @@
 @echo off
-rem Starts TerpPilot. Then press Ctrl+Alt+L and talk.
+rem Starts TerpPilot. Then press Ctrl+Alt+L and talk. With -Repair it first puts back what is missing: src\start.py asks for that, after a Yes
 rem Another Python on this PC may have set these for all of them. The one in here would look for its own parts there, and not start
 set "PYTHONHOME="
 set "PYTHONPATH="
+if /i "%~1"=="-Repair" goto repair
+:start
 if not exist "%~dp0.venv\Scripts\pythonw.exe" goto missing
 if exist "%~dp0.venv\unfinished" goto missing
 "%~dp0.venv\Scripts\python.exe" -c "" >nul 2>nul || goto missing
@@ -10,7 +12,23 @@ start "" "%~dp0.venv\Scripts\pythonw.exe" "%~dp0src\start.py"
 exit /b 0
 :missing
 echo.
-echo   TerpPilot is not set up yet, or its setup was cut off. Run install.cmd, it goes on from there.
+echo   TerpPilot is not set up yet, its setup was cut off, or the Python it was made with is gone.
+echo   Run install.cmd, it goes on from there and keeps your settings.
+echo.
+rem nobody there to answer is a no
+choice /c YN /m "  Run it now"
+if not "%errorlevel%"=="1" goto failed
+:repair
+rem without settings it was never set up to the end, and then it has to ask what to run on. It starts TerpPilot by itself after that
+if not exist "%~dp0data\setup.toml" (
+  call "%~dp0install.cmd"
+  goto end
+)
+call "%~dp0install.cmd" -Keep
+if not errorlevel 1 goto start
+:failed
 echo.
 pause
 exit /b 1
+:end
+exit /b %errorlevel%
