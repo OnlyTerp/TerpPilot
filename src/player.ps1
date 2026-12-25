@@ -9,15 +9,32 @@ $P = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProper
 function Get-Manager { Wait-Op ($M::RequestAsync()) $M }
 $manager = Get-Manager
 # ---- which player, and what it does (from here on lab/player_test.py runs it with stand-ins)
-$stopped = @()   # what the last "pause" stopped: "play" goes on with that, whatever Windows thinks of first by then
+$stopped = @()   # what the last "pause" stopped, each with its id and song: "play" goes on with that, whatever Windows thinks of first by then
+$until = $null   # but not hours later: then Windows knows better what he heard last
+$kept = @()      # those of them that are still there and still stand
 function Test-On($s) { try { [int]$s.GetPlaybackInfo().PlaybackStatus -eq 4 } catch { $false } }
 # One that was closed may be listed for a while and fails when it is asked. It must not cost him the others.
 function Get-All { try { @($script:manager.GetSessions()) } catch { $script:manager = Get-Manager; @($script:manager.GetSessions()) } }
 function Get-Alive($all) { @($all | Where-Object { try { $null -ne $_.GetPlaybackInfo() } catch { $false } }) }
+# When he let one go on himself, that pause is over. One program can have several players: only as many of them count as were stopped.
+function Get-Kept($all) {
+  if ($stopped -and (Get-Date).ToUniversalTime() -gt $until) { $script:stopped = @() }
+  $got = @()
+  foreach ($id in @($stopped | ForEach-Object { $_.id } | Select-Object -Unique)) {
+    $songs = @($stopped | Where-Object { $_.id -eq $id } | ForEach-Object { $_.song })
+    $its = @($all | Where-Object { $_.SourceAppUserModelId -eq $id })
+    $still = @($its | Where-Object { -not (Test-On $_) })
+    if ($still.Count -lt $songs.Count -and $still.Count -lt $its.Count) { $script:stopped = @(); return }
+    if ($still.Count -gt $songs.Count) { $still = @($still | Where-Object { $song = Get-Song $_; $song -and $songs -contains $song } | Select-Object -First $songs.Count) }
+    $got += $still
+  }
+  $got
+}
 # The one he would mean first: what plays, and among those the one Windows itself thinks of; then what was stopped here; then the one Windows thinks of.
 function Get-Order($all) {
   $top = try { $manager.GetCurrentSession().SourceAppUserModelId } catch { $null }
-  $rows = @($all | ForEach-Object { $id = $_.SourceAppUserModelId; @{ s = $_; rank = $(if (Test-On $_) { 0 } elseif ($stopped -contains $id) { 2 } else { 4 }) + $(if ($top -and $id -eq $top) { 0 } else { 1 }) } })
+  $script:kept = @(Get-Kept $all)
+  $rows = @($all | ForEach-Object { $id = $_.SourceAppUserModelId; @{ s = $_; rank = $(if (Test-On $_) { 0 } elseif ($kept -contains $_) { 2 } else { 4 }) + $(if ($top -and $id -eq $top) { 0 } else { 1 }) } })
   foreach ($n in 0..5) { foreach ($x in $rows) { if ($x.rank -eq $n) { $x.s } } }
 }
 function Get-Now($s) { if (-not $s) { return @{} }; $i = Wait-Op ($s.TryGetMediaPropertiesAsync()) $P; @{ title = $i.Title; by = $i.Artist; playing = (Test-On $s); song = "$($i.Title)|$($i.Artist)|$($i.AlbumTitle)|$($i.TrackNumber)" } }
@@ -36,11 +53,12 @@ function Invoke-Act($act) {
     [void](Wait-For 2500 { -not @($on | Where-Object { Test-On $_ }) })
     $done = @($on | Where-Object { -not (Test-On $_) })
     if (-not $done) { throw 'the player did not react to pause' }
-    $script:stopped = @($done | ForEach-Object { $_.SourceAppUserModelId })
+    $script:stopped = @($done | ForEach-Object { $id = $_.SourceAppUserModelId; @{ id = $id; song = $(if (@($all | Where-Object { $_.SourceAppUserModelId -eq $id }).Count -gt 1) { Get-Song $_ }) } })
+    $script:until = (Get-Date).ToUniversalTime().AddHours(1)
     return @{ s = $done[0] }
   }
   if ($act -eq 'play') {
-    $want = @($all | Where-Object { $stopped -contains $_.SourceAppUserModelId -and -not (Test-On $_) })
+    $want = @($kept)
     if (-not $want -and $on) { return @{ s = $on[0]; idle = $true } }
     if (-not $want) { $want = @($all[0]) }
     foreach ($s in $want) { [void](Send-To $s $act) }
