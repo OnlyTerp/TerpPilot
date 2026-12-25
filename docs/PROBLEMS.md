@@ -27,6 +27,9 @@ Not for TerpPilot itself: it lives in one folder of yours. Windows may ask when 
 **Does it run on Windows 10? On a Mac or Linux?**
 It was built and measured on Windows 11. The health check accepts 64-bit Windows 10 from version 2004 on, but nobody has measured it there. Mac and Linux: no.
 
+**Does it run on Windows in S mode, LTSC or Server?**
+Not in S mode: that only runs apps from the Microsoft Store. You can [leave S mode](https://support.microsoft.com/help/4023898) without charge, but there is no way back into it. LTSC and Server come without the Store and mostly without winget, so "install VLC" does not work there until you add winget as [Microsoft describes](https://learn.microsoft.com/windows/iot/iot-enterprise/deployment/install-winget-windows-iot). Nobody has measured TerpPilot on them.
+
 **Which plan do I need?**
 Any one of these: a Claude plan, a ChatGPT plan, an API key, or a graphics card that holds a good model. A Claude plan with the local voice was the quickest one measured. Background agents need Claude.
 
