@@ -28,6 +28,8 @@ data/addons/NAME/
 
 To share it, move the folder to `addons/NAME`, open a pull request, and paste the score card that `check --live` prints at the end. Somebody reads every line before it is merged.
 
+**On a Mac or Linux PC** all of this works as well, though TerpPilot itself does not run there. Only the test of an add-on that asks for `windows` or `programs` is left out: it needs a Windows PC, and the score card says `later` for it.
+
 ## Three to learn from
 
 Whole add-ons in `kit/examples`, each with its test. `python kit/kit.py new player` takes one as it is.

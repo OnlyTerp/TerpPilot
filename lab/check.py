@@ -14,7 +14,7 @@ from pathlib import Path
 LAB = Path(__file__).resolve().parent
 TOP = LAB.parent
 SRC = TOP / "src" if (TOP / "src").is_dir() else TOP
-HIDE, CI = 0x08000000, bool(os.environ.get("GITHUB_ACTIONS"))
+HIDE, CI = 0x08000000 if os.name == "nt" else 0, bool(os.environ.get("GITHUB_ACTIONS"))
 CHROME = any(Path(os.environ.get(v) or "none", "Google/Chrome/Application/chrome.exe").is_file() for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"))
 
 # The slowest first. Several run at once, so each has to keep to files of its own under the temp folder it is given.
@@ -242,7 +242,8 @@ def read(paths, tmp, top=TOP, public=SRC != TOP):
             found = pool.map(javascript, [(x, tmp / f"js{n}") for n, (_, x) in enumerate(js)])
             bad += [(p, *x) for (p, _), x in zip(js, found) if x]
     elif js: print("LOOK  no Node.js here, so the windows' JavaScript was not read")
-    if ps:
+    if ps and not shutil.which("powershell"): print("LOOK  no PowerShell here, so the scripts were not read")
+    elif ps:
         r = subprocess.run(["powershell", "-NoProfile", "-Command", POWERSHELL], cwd=top, input="\n".join(ps), capture_output=True, encoding="utf-8", errors="replace", creationflags=HIDE)
         rows = [x.split("|", 2) for x in r.stdout.splitlines() if x.count("|") > 1]
         bad += [(top / f, int(n), "does not compile: " + why) for f, n, why in rows]
