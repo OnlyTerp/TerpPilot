@@ -3999,11 +3999,11 @@ class Server:
             if not (first := [x for x in wanting if x[0] in needs]):
                 break                           # the voice alone does not hold up the rest
             who, how = first[0]
-            line, under, click = accounts.words(who, how)
+            head, under, click = accounts.words(who, how)
             if how == "out" and (then := next((x for x, _ in wanting if x != who), None)):          # so that the second one is no surprise
                 under = f"First of two, in its own window. {accounts.NAMES[then]} is next" + ", for the voice" * (then not in needs)
-            self.waits = line + "."
-            self.push(t="broken", head=line, why=click and self.under.get(who) or under, waiting=True, fix=who if click else "", page="settings" if "Silent" in under else "")
+            self.waits = head + "."
+            self.push(t="broken", head=head, why=click and self.under.get(who) or under, waiting=True, fix=who if click else "", page="settings" if "Silent" in under else "")
             self.pause(3)
         if self.closed.is_set():
             return
