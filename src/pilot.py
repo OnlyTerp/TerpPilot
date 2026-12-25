@@ -46,6 +46,7 @@ import reflex
 import saves
 import sent
 import small
+import tastes
 import terminal
 import tongue
 import truth
@@ -2885,6 +2886,8 @@ class TerpPilot:
             if hit is None and page is not None and (getattr(page, "canvas", None) or page.blind) and reflex.aims(goal):         # painted words can be pressed by name as well
                 hit = reflex.find(goal, page, lambda: list(page.look().painted.values()), None)
                 hit = hit if hit and hit.kind == "click" else None
+            if self.memory and not self.guest:  # "open the studio": what he calls it, and which app he prefers
+                hit = tastes.hit(goal, hit, page, look if page is not None and not game else lambda: [], desktop, self.memory)
             if hit is None and web and reflex.aims(goal) and page.snapshot:     # not there: perhaps the page is still coming up
                 had = [r["label"] for r in page.body]
                 hit = reflex.find(goal, page) if had != [r["label"] for r in page.filled()] else None

@@ -21,6 +21,7 @@ import undo
 import words
 from pilot import place, risky, wording
 from pc import Notes, Trouble, bytes_of, keep
+import tastes
 
 WAYS, MEANT = 300, 100          # how many are kept; the ones not used for longest go first
 KEEP = re.compile(r"\b(?:remember|keep in mind|don't forget|(?:make a )?note(?: down)?)(?: (?:for (?:me|later|next time|the future)))?(?:,? that\b|:|(?= (?:my|our|i|i'm|i've|we)\b))[\s,:]*(.+?)[\s.!]*$", re.I | re.S)
@@ -141,6 +142,8 @@ def key(goal):
 
 
 def topic(note):
+    if own := tastes.topic(note):
+        return own
     said = re.sub(r"^(?:(?:the )?user's|our|his|their) ", "my ", " ".join(words.clean(note)))
     said = re.sub(r"^(?:the )?(?:user|he|she) (live|work)s ", r"i \1 ", said) + " "
     n, m = next(((n, m) for n, m in ((n, x.match(said)) for n, x in enumerate(TOPICS)) if m), (None, None))
@@ -203,7 +206,7 @@ class Memory:
             fine = 3 <= len(note.split()) <= 40 and FACT.search(note) and not LOOSE.search(note) and not words.trails(note)
             goal = reflex.parts(reflex.gist(reflex.smooth(getattr(self.host.terppilot, "goal", "") or "")))
             cut = len(goal) > 1 and raw in [p.replace("’", "'") for p in goal]           # "remember that I like to read and write" is one fact, not two requests
-            return dict(do="remember", note=note[:1].upper() + note[1:]) if fine and not cut else None
+            return dict(do="remember", note=note[:1].upper() + note[1:]) if (fine or tastes.clear(note)) and not cut else None
         m = DROP.fullmatch(text)
         want = m and KNOWN.search(text) and not words.has_order(m[1]) and words.about(m[1])
         hits = [n for n in self.notes.all() if want <= words.about(n)] if want else []
@@ -322,7 +325,7 @@ class Memory:
         found = [n for n in self.notes.fit(700, goal) if n not in listed and words.about(n) & about]
         fixes = [m for m in self.meant if key(m["said"]) == key(goal) or words.about(m["said"]) and words.about(m["said"]) <= about][-3:]
         quote = lambda x: json.dumps(x[:200], ensure_ascii=False)
-        return (("\nHe also told you: " + "; ".join(found)) if found else "") + "".join(f"\nHe said {quote(m['said'])} before and then corrected you: {quote(m['then'])}" for m in fixes)
+        return (("\nHe also told you: " + "; ".join(found)) if found else "") + "".join(f"\nHe said {quote(m['said'])} before and then corrected you: {quote(m['then'])}" for m in fixes) + tastes.line(goal, self)
 
     # ---- the way that worked last time -------------------------------------
     def knows(self, goal):
