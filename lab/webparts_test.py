@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 import door, host, reflex, undo
-NEW = "trail sitesearch results sift checkout formcheck webstate tabkeeper".split()
+NEW = "trail sitesearch results gather sift checkout formcheck webstate tabkeeper".split()
 OLD = "lists draw surf reader redpen weather mailweb react media tunes".split()         # those that start nothing when they are made
 bad = []
 
@@ -82,4 +82,85 @@ for t in (NOT + "|" + "|".join(GETS.values()) + "|" + "show me the first one " *
     took.append(1000 * best)
 check("all of them together answer in less than 1 ms", sorted(took)[len(took) // 2] < 1 and max(took) < 3, f"median {sorted(took)[len(took) // 2]:.2f} ms, most {max(took):.2f}")
 check("none of them broke", not broke, broke)
+
+# ---- one shop, all of them in a row ----------------------------------------------------
+import checkout, pilot, results, sent, sift, surf, trail
+from pc import Trouble
+A = "https://lamps.example"
+LAMPS = [("Heron desk lamp in brass", 60, 1), ("Willow floor lamp, tall", 38, 0), ("Marble bedside lamp, round", 45, 0), ("Fjord reading lamp in oak", 29, 0), ("Copper ceiling lamp, wide", 90, 1), ("Pebble night lamp for children", 19, 0), ("Orbit wall lamp with switch", 77, 0), ("Lantern for the garden table", 9, 1)]
+
+
+class Shop:
+    """Eight lamps on two pages, or the three brass ones. An address in `down` is answered with an error, once."""
+    app, tap, asks, blind, text, title, options, painted = "chrome.exe", 1, "", False, "", "Lamps", {}, None
+    def __init__(self): self.at, self.doc, self.been, self.did, self.down, self.broke, self.rows = dict(window_id=7), Fake(CurrentBoundingRectangle=Fake(left=0, top=0, right=1200, bottom=900)), [A + "/s?q=lamp"], [], "", False, {}
+    url = property(lambda s: s.been[-1]); tabs = property(lambda s: [dict(id=1, label="x", selected=True)])
+    def here(self):
+        out, path = [], self.url[len(A):]
+        def row(role, label, x, y, value="", wide=300): out.append(dict(id=self.url + str(len(out)), role=role, label=label, value=value, at=(x, y, x + wide, y + 24), enabled=True, selected=None, is_password=False, web=True, el=None))
+        if self.broke: row("Text", "502 Bad Gateway", 300, 60); row("Text", "nginx", 300, 100); return out
+        row("Hyperlink", "Cart (1)", 900, 10, A + "/cart", 80)
+        if path.startswith("/s"):
+            n, some = 2 if "page=2" in path else 1, [(k, x) for k, x in enumerate(LAMPS) if x[2] or "brass" not in path]
+            row("Text", f"{len(some)} results", 300, 60); row("Text", "Material", 20, 60, wide=100)
+            if "brass" not in path: row("Hyperlink", "Brass (3)", 20, 130, A + "/s?q=lamp&brass=1", 100); row("Hyperlink", "Oak (1)", 20, 160, A + "/s?q=lamp&oak=1", 100)
+            for y, (k, (name, price, _)) in enumerate(some[6 * n - 6:6 * n]): row("Hyperlink", name, 300, 100 + 110 * y, f"{A}/lamp/{k}"); row("Text", f"${price}.00", 300, 130 + 110 * y, wide=80)
+            for k in (1, 2) * (len(some) > 6): row("Text" if k == n else "Hyperlink", str(k), 260 + 40 * k, 800, "" if k == n else f"{A}/s?q=lamp" + "&page=2" * (k == 2), 30)
+            if len(some) > 6 and n == 1: row("Hyperlink", "Next", 390, 800, A + "/s?q=lamp&page=2", 50)
+        elif path == "/review":
+            for y, x in enumerate(("Review your order", "Heron desk lamp in brass", "$60.00", "Order total $65.00", "Delivery $5.00")): row("Text", x, 300, 60 + 40 * y)
+            row("Button", "Next", 300, 400, wide=60)
+        else: row("Text", "A lamp of its own", 300, 60)
+        return out
+    def steady(self): self.title = "502 Bad Gateway" if self.broke else "Lamps"; self.body = self.here(); self.rows = {r["id"]: r for r in self.body}; return self
+    read = glance = steady
+    def coming(self): return False
+    def loading(self): return False
+    def to(self, url): self.broke, self.down = bool(self.down) and self.down in url, "" if self.down and self.down in url else self.down; self.been.append(url); self.steady()
+    def click(self, r): self.did.append(r["label"]); r["value"] and self.to(r["value"])
+    def visit(self, url): self.did.append("address"); self.to(url)
+    def travel(self, way): self.did.append(way); self.been.pop(); self.broke = False; self.steady()
+
+
+shop, me = Shop().steady(), h.s.terppilot; halt = [False]; asked = []
+def look():
+    if halt[0]: raise pilot.Halt()
+me.__dict__.update(window=shop, check=look, risk=lambda *a, **k: None, touch=lambda *a, **k: None, host=h, report=""); h.approve = lambda what, chosen=(): asked.append(what)
+now = [100.0]; walker = h.addons["gather"]; walker.clock, walker.sleep = lambda: now[0], lambda s: now.__setitem__(0, now[0] + s)
+kept = surf.seen, results.every, trail.Trail.whole, sift.Sift.whole, sent.veiled, checkout.Checkout.whole, trail.undo.went
+surf.seen, results.every, trail.Trail.whole, sift.Sift.whole, sent.veiled, checkout.Checkout.whole, trail.undo.went = (lambda page, row: row["at"]), (lambda page: page.here()), (lambda self, page: page.here()), (lambda self, page: sift.tidied(page.here())), (lambda hwnd: False), (lambda self, page: page.here()), (lambda *a: None)
+
+
+def say(text):
+    """His sentence as the host hears it, and what he is told. What is kept after a request is kept."""
+    step = h.quick(text, shop)
+    if not isinstance(step, dict): return "planner"
+    a = h.owner(step["do"]); shop.did.clear()
+    try: out = a.serve(step, shop) or a.told(step)
+    except (Trouble, pilot.Stop, pilot.Halt) as e: out = f"{type(e).__name__}: {e}"
+    h.addons["trail"].look(shop.steady()); return out
+
+
+def step(text, where, *words):
+    out = say(text); check(f"on the way: {text}", shop.url == A + where and all(w in out for w in words), (shop.url, out, shop.did))
+try:
+    h.addons["trail"].look(shop); L1, L2 = "/s?q=lamp", "/s?q=lamp&page=2"
+    step("what's the cheapest one", L1, "of the 6", "Pebble", "$19"); step("open the cheapest one", "/lamp/5", "Pebble"); step("back to the results", L1, "Back at"); step("previous result", "/lamp/4", "Copper"); step("back to the results", L1, "Back at")
+    step("go through all the pages and find the cheapest", L2, "2 pages, 8 things", "Lantern", "Page 2 is open"); step("open the cheapest one", "/lamp/7", "Lantern")
+    step("back to the results", L2, "Back at"); check("the last page of two things is the list he came from, not the first page", shop.did == ["back"], shop.did)
+    shop.to(A + L1); h.addons["trail"].look(shop); step("only the brass ones", L1 + "&brass=1", "3 results"); step("open the cheapest one", "/lamp/7", "Lantern", "$9"); step("next result", "/lamp/7", "last of the 3"); step("previous result", "/lamp/4", "Copper"); step("back to the results", L1 + "&brass=1", "Back at")
+    # an error page is never what he asked for, whatever its address says
+    down = "problem right now (502)"
+    shop.down = "/lamp"; step("open the cheapest one", "/lamp/7", "I pressed Lantern", down); shop.down = "/lamp"; step("previous result", "/lamp/4", down); shop.down = "/s?"; step("back to the results", L1 + "&brass=1", down); step("back to the results", L1 + "&brass=1", "Back at")
+    shop.to(A + L1); h.addons["trail"].look(shop); shop.down = "page=2"; step("next page", L2, down); step("back to the results", L1, "Back at"); step("next page", L2, "The next page")
+    shop.to(A + L1); h.addons["trail"].look(shop); shop.down = "brass"; step("only the brass ones", L1 + "&brass=1", down)
+    # a page that keeps its filter to itself has lost it when it is opened anew
+    shop.to(A + L1); known = h.addons["trail"].look(shop) or h.addons["trail"].lists[7, 1]; known.items, known.hops = [(x, f"{A}/lamp/{x}") for x in "abcd"], 1; shop.to(A + "/lamp/b"); step("back to the results", L1, "others now")
+    check("the same search with one filter more, on another page, and another one", [trail.narrower(A + x, A + L1) for x in (L1 + "&brass=1", L2, "/s?q=vase", "/lamp/1", "/s?brass=1")] == [True, True, False, False, False])
+    # "Next" on the page that places the order is nobody's next page, and there is no list to go through
+    shop.to(A + "/review"); check("the order is read", "$65" in say("check this order before I buy")); [step(t, "/review", "Unsure") for t in ("next page", "next result", "open the cheapest one", "go through all the pages and find the cheapest", "cheapest first")]; check("and nothing was pressed there", not shop.did and not asked, shop.did)
+    shop.to(A + L1); h.addons["trail"].look(shop); halt[0] = True; [step(t, L1, "Halt") for t in ("next page", "open the cheapest one", "go through all the pages and find the cheapest")]; check("stop: nothing was pressed", not shop.did, shop.did); halt[0] = False
+finally:
+    surf.seen, results.every, trail.Trail.whole, sift.Sift.whole, sent.veiled, checkout.Checkout.whole, trail.undo.went = kept
+check("none of them broke on the way", not broke, broke)
 print(f"{len(bad)} wrong: {bad}" if bad else "all good"); sys.exit(bool(bad))

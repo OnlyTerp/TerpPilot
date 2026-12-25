@@ -10,6 +10,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 import reflex
 import undo
+import webstate
 from pilot import Unsure
 from pc import Trouble
 
@@ -659,6 +660,8 @@ class Sift:
         while time.perf_counter() < end:
             self.check()
             rows = self.read(page)
+            if bad := webstate.wrong(page):     # another list than before, but not one of things
+                raise Trouble(bad.rstrip("."))
             now = seen_in(rows, page.url)
             if test(rows, now) and now == last:
                 return rows

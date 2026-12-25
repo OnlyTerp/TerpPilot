@@ -21,6 +21,7 @@ import page as pages
 import pilot
 import reflex
 import surf
+import webstate
 import words
 from pc import Trouble
 from pilot import Unsure
@@ -1076,6 +1077,8 @@ class Results:
             except pilot.Stop:                  # between two pages
                 continue
             if now and now != before:
+                if bad := webstate.wrong(page):
+                    raise Trouble(f"I pressed {short(best.name)}. {bad.rstrip('.')}")
                 self.opened = tell(best, False)
                 return None
         raise Trouble(f"I pressed {short(best.name)}, but no other page came")

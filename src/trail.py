@@ -17,6 +17,7 @@ import page as pages
 import reflex
 import surf
 import undo
+import webstate
 import words
 from page import comtypes                   # through there, because it first says how this program uses threads
 from pc import Trouble
@@ -472,6 +473,19 @@ def grown(before, after):
     return len(after - before) >= 2 and len(after) > len(before) and len(before & after) >= .6 * len(before)
 
 
+def sound(page):
+    """Refuse to call it done when what came is an error page, whatever its address says."""
+    if bad := webstate.wrong(page):
+        raise Trouble(bad.rstrip("."))
+
+
+def narrower(url, known):
+    """Is this the same search as the known one, on another page of it or with a filter more?"""
+    a, b = urlsplit(url), urlsplit(known)
+    has = parse_qsl(a.query)
+    return a[1:3] == b[1:3] and all(kv in has or COUNTS.match(kv[0]) for kv in parse_qsl(b.query))
+
+
 # ---- what is kept, and what is done ---------------------------------------------
 class List:
     """The results he saw in one tab. at: the one he is on, if that is known. hops: how many of them were opened in that tab since the list itself."""
@@ -606,6 +620,7 @@ class Trail:
 
         def other(now):
             seen["rows"] = now
+            sound(page)
             return turned(before, signs(now))
         if not self.until(page, other, 5):
             raise Trouble("I pressed it, but I cannot see that the page changed" if row else "the page still shows the same")
@@ -664,11 +679,14 @@ class Trail:
     def keep(self, page, rows):
         """Remember the list on this page, if it has one."""
         import sent
-        items = results(rows, page.url)
-        if len(items) < 3 or not opens(page.url) or sent.veiled(page.at["window_id"]):
-            return None
-        at, known = self.place(page), List(page.url, self.fine(page, rows, items))
+        import sift
+        items, at = results(rows, page.url), self.place(page)
         old = self.lists.get(at)
+        # the last page of a search, or one filter more, can have two things on it: it is the list he looks at all the same, and no longer the one before
+        few = old and narrower(page.url, old.url) and (sift.number_of(rows) is not None or pager(rows, page.url))
+        if len(items) < 3 and not few or not opens(page.url) or sent.veiled(page.at["window_id"]) or webstate.wrong(page):
+            return None
+        known = List(page.url, self.fine(page, rows, items))
         if old and same_place(old.url) == same_place(page.url):         # the same list again: where he was in it still holds
             here = old.items[old.at][1] if old.at is not None else None
             known.landed = {known.index(old.items[n][1]): to for n, to in old.landed.items() if known.index(old.items[n][1]) is not None}
@@ -739,6 +757,7 @@ class Trail:
             known.hops += 1
         known.landed[to] = same_place(page.url)
         undo.went(self.host.terppilot, self.host.desktop, was)
+        sound(page)
         self.outcome = f"Result {to + 1} of {len(known.items)}: {name}."
         return None
 
@@ -749,7 +768,7 @@ class Trail:
         key, known = hit
         if key[1] is None and known.index(page.url) is None and same_place(page.url) != same_place(known.url):
             raise Unsure("this browser does not tell its tabs apart, and this page is none of those results")
-        there, was = (lambda: same_place(page.url) == same_place(known.url)), undo.spot(page)
+        there, was = (lambda: same_place(page.url) == same_place(known.url) and not webstate.wrong(page)), undo.spot(page)
         if there():
             self.outcome = "These are the results."
             return None
@@ -772,10 +791,15 @@ class Trail:
             page.visit(known.url)
             page.steady()
         if not there():
+            sound(page)
             raise Trouble("the results did not come up again")
         known.hops, known.when = 0, time.time()
         undo.went(self.host.terppilot, self.host.desktop, was)
-        self.outcome = "Back at the results."
+        # opened anew, a page that keeps its filters and its order to itself begins from the start
+        now, had = set(), {same_place(to) for _, to in known.items}
+        with contextlib.suppress(Unsure):       # still being built: nothing to say about it
+            now = {same_place(r["value"]) for r in results(self.whole(page), page.url)}
+        self.outcome = "Back at the results" + (", but the page shows others now. A filter or an order may be gone." if now and had and len(now & had) < .5 * len(had) else ".")
         return None
 
     def open(self, page, n):
