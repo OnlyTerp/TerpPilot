@@ -15,6 +15,7 @@ from pathlib import Path
 import parts
 
 WEEK = 7                        # days that are counted
+PIECE = 60                      # seconds of a call at most between two looks at the clock. They come every half minute, so a longer one was a sleep
 NEAR = (95, 80)                 # percent of a plan at which the bar says a word
 HERE = "This PC"
 # What he can change on the settings page: minutes of quiet that end a call; minutes after which a call asks whether to go on, 0 is never; how long a background agent may take, in minutes and in steps
@@ -125,7 +126,7 @@ class Book:
         if self.since is not None:
             now = time.monotonic()
             for c in (self.now, self.today()):
-                c.call += now - self.since
+                c.call += min(now - self.since, PIECE)      # this clock runs on while the PC sleeps, and a night with the lid closed was no call of eight hours
             self.since, self.dirty = now, True
 
     def stop(self):

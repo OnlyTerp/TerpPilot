@@ -140,6 +140,12 @@ def file():
     for bad in ("", "[1]", '{"2099-01-01": 3}', '{"2099-01-01": {"call": 1, "by": {"X": [1]}}}'):
         (OUT / "file/usage.json").write_text(bad); b = meter.Book(); b.open(OUT / "file"); add(b); check(f"a damaged file is no trouble: {bad[:28]!r}", b.today().by["X"][0] == 1 and b.aloud())
     b.live(); b.forget(); u = b.look(); check("delete everything: nothing is left, and nothing breaks", not u["week"]["by"] and u["week"]["call"] < 1 and u["live"], u)
+    clock = meter.time = Clock()              # its thread looks every half minute, and then the lid is closed for a night
+    try:
+        b = book("asleep"); b.live()
+        for _ in range(8): clock.on += 30; b.save(30)
+        clock.on += 8 * 3600; b.stop(); n = b.today().call; check("a call of four minutes, and then the PC sleeps for eight hours: that is no call of eight hours", 239 < n < 305, n)
+    finally: meter.time = time
     for nonsense, want in (('{"silence": "soon"}', 3), ('{"silence": true}', 3), ('{"silence": 0}', 1), ('[]', 3), ('{"silence": 5}', 5)): (OUT / "file/settings.json").write_text(nonsense); check(f"the limit from {nonsense}", meter.limit(OUT / "file", "silence") == want, meter.limit(OUT / "file", "silence"))
 
 
