@@ -2,7 +2,7 @@
 
     python lab/doctor_test.py [first ...]
 """
-import re, socket, sys, tempfile, types
+import re, socket, sys, tempfile, time, types
 from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 import doctor as d
@@ -89,9 +89,36 @@ def unseen():
     d.SHORT = False
 
 
+def together():
+    """The slow ones wait side by side, and are read in the order they always had."""
+    import parts
+    slow, order, fell = .4, [], []
+    def one(name, fix=""):
+        def do(*a): order.append(name); time.sleep(slow); d.row(name + (f" {a[0]}" if a and isinstance(a[0], str) else ""), not fix, "", fix)
+        return do
+    names = ["Windows", "Python", "Settings", "hands", "sign chatgpt", "sign claude", "ears"]
+    def run(brain="claude"):
+        s = parts.read("none"); s["voice"]["use"] = "chatgpt"; s["brain"]["use"] = s["thinker"]["use"] = brain; out = []; d.rows.clear(); order.clear()
+        with Swap(d, ARGS=types.SimpleNamespace(report=False, json=True, ask=False), OUT=sys.stdout, disk=lambda: None, packages=lambda: True, hands=one("hands"), signed_in=one("sign"), ears=one("ears"), window=lambda: None, running=lambda: False,
+                  rights=lambda: None, the_way=lambda s: None, mind=lambda *a: order.append("mind"), microphone=lambda s: None, sound=lambda s: None), Swap(parts, now=lambda: s, told=lambda s: dict(brain="b", voice="v")), Swap(d.os, _exit=out.append), Swap(d, print=lambda *a, **k: None):
+            t = time.perf_counter(); d.main(); return time.perf_counter() - t
+    d.SHORT = True; d.ARGS = d.OUT = d.print = None; had = getattr(sys, "getwindowsversion", None); sys.getwindowsversion = lambda: types.SimpleNamespace(build=26100)
+    try:
+        took = run(); seen = [r["name"] for r in d.rows]
+        check("four that wait: as long as one, and in the usual order", took < 3 * slow and [n for n in names if n in seen] == seen and len(seen) == 7, (took, seen))
+        run("local"); check("  a model on this PC is asked before the ears take the card", order.index("mind") < order.index("ears"), order)
+    finally:
+        del d.print; sys.getwindowsversion = had
+        if had is None: del sys.getwindowsversion
+    there = d.beside(lambda: 1 / 0)
+    try: there()
+    except ZeroDivisionError: fell.append(1)
+    check("  one that breaks says so, and is not taken for fine", fell == [1])
+
+
 if __name__ == "__main__":
     want = sys.argv[1:]
-    for part in (first, unseen):
+    for part in (first, unseen, together):
         if not want or part.__name__ in want:
             part()
     print(f"\n{good} of {good + bad}")

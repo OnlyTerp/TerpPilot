@@ -31,11 +31,45 @@ HERE = Path(__file__).resolve().parent
 rows, AGAIN = [], "Run in the TerpPilot folder: .\\install.cmd -Keep"
 
 
+MINE = threading.local()          # rows: where a check that runs beside the others keeps its lines until it is their turn
+
+
 def row(name, ok, seen="", fix="", needed=True):
-    rows.append(dict(name=name, ok=bool(ok), needed=needed, seen=str(seen), fix="" if ok else fix))
-    if not SHORT:
-        print(f"    {'PASS' if ok else 'FIX ' if needed else 'NOTE'}  {name}{': ' + str(seen) if seen else ''}{'' if ok else chr(10) + '          ' + fix}", flush=True)
+    one = dict(name=name, ok=bool(ok), needed=needed, seen=str(seen), fix="" if ok else fix)
+    kept = getattr(MINE, "rows", None)
+    if kept is None:
+        show(one)
+    else:
+        kept.append(one)
     return bool(ok)
+
+
+def show(r):
+    rows.append(r)
+    if not SHORT:
+        print(f"    {'PASS' if r['ok'] else 'FIX ' if r['needed'] else 'NOTE'}  {r['name']}{': ' + r['seen'] if r['seen'] else ''}{'' if r['ok'] else chr(10) + '          ' + r['fix']}", flush=True)
+
+
+def beside(do, *a):
+    """Starts a check that only waits for another program. What comes back shows its lines, when it is their turn. Not for one that uses Windows' own parts (COM): those stay in the first thread."""
+    kept, wrong = [], []
+
+    def run():
+        MINE.rows = kept
+        try:
+            do(*a)
+        except Exception as e:
+            wrong.append(e)
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+
+    def there():
+        t.join()
+        for r in kept:
+            show(r)
+        if wrong:
+            raise wrong[0]
+    return there
 
 
 def disk():
@@ -547,21 +581,27 @@ def main():
         except parts.Wrong as e:
             row("Settings", False, e, "Correct data/setup.toml, or run .\\install.cmd and choose again")
             s = None
+        if s:                   # the slow ones that are programs of their own start now
+            import accounts             # noqa: F401  here, so that two threads do not load it at once
+            minds = {json.dumps(m, sort_keys=True, default=str): (r, m) for r, m in (("thinker", s["thinker"]), ("brain", s["brain"]))}
+            uses = {m["use"] for _, m in minds.values()}
+            signs = [beside(signed_in, use) for use in sorted(uses & {"claude", "chatgpt"} | ({"chatgpt"} if s["voice"]["use"] == "chatgpt" else set()))]
+            alone = "local" in uses or s["ears"]["use"] in ("elevenlabs", "server")          # a model on this PC is timed, and would share the card with it
+            heard = (lambda: ears(s)) if alone else beside(ears, s)
         hands()
         rights()
         window()
         runs = running()
         if s:
             the_way(s)
-            minds = {json.dumps(m, sort_keys=True, default=str): (r, m) for r, m in (("thinker", s["thinker"]), ("brain", s["brain"]))}
-            for use in sorted({m["use"] for _, m in minds.values()} & {"claude", "chatgpt"} | ({"chatgpt"} if s["voice"]["use"] == "chatgpt" else set())):
-                signed_in(use)
+            for sign in signs:
+                sign()
             for r, m in minds.values():
                 mind(r, m, ARGS.ask)
             its_parts(s)
             microphone(s)
             sound(s)
-            ears(s)
+            heard()
             if s["voice"]["use"] == "local":
                 voice()
     ok = all(r["ok"] for r in rows if r["needed"])
