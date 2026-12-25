@@ -252,8 +252,11 @@ class Backup:
             raise Trouble("that needs the part called Windows and files, and it is switched off")
         with contextlib.suppress(OSError):
             system.files.places.update(places())          # they can have moved since the start
+        one = bool(re.search(r"[\\/]", str(what)))
+        with contextlib.suppress(Trouble):
+            one = one or not isinstance(what, list) and bool(system.files.where(str(what or "")))            # "Research and Development" is one folder, if he has one of that name
         out = []
-        for name in what if isinstance(what, list) else [what] if re.search(r"[\\/]", str(what)) else re.split(r",\s*(?:and )?| and ", str(what or "")):
+        for name in what if isinstance(what, list) else [what] if one else re.split(r",\s*(?:and )?| and ", str(what or "")):
             name = str(name).strip()
             if name.casefold() in ALL:
                 out += [p for x in EVERYTHING for p in system.files.places.get(x, [])]

@@ -1,6 +1,6 @@
 """backup.py, copies.py, scheduler.py: backups by Windows' own scheduler. Practice folders, and a folder of its own in the scheduler that is gone afterwards. No window, no model, no sound.
 
-    python lab/backup_test.py [part ...]      parts: words files halves plan kept windows app closed wake
+    python lab/backup_test.py [part ...]      parts: words called files halves plan kept windows app closed wake
 """
 import ctypes, datetime as dt, hashlib, json, os, random, shutil, stat, subprocess, sys, tempfile, threading, time
 from pathlib import Path
@@ -171,6 +171,15 @@ def plans():
 
 
 
+
+def called():
+    """Folders with "and" in their name, as a brain gives them."""
+    top = OUT / "called"; at = {x: [put(top / x / "a.txt").parent] for x in ("research and development", "photos and videos", "pictures", "videos", "documents")}; b = backup.Backup.__new__(backup.Backup); b.host = Host(top / "data", at)
+    got = lambda what: [os.path.basename(p) for p in b.folders(what)]
+    check("a folder whose name has an \"and\" in it is one folder, and that one", got("Research and Development") == ["research and development"] and got("Photos and Videos") == ["photos and videos"], got("Photos and Videos"))
+    check("two folders are still two", got("documents and pictures") == ["documents", "pictures"] and got("Documents, videos and pictures") == ["documents", "videos", "pictures"])
+
+
 def halves():
     """A copy that does not get to its place leaves nothing behind. Runs also where there is no Windows, with a stand-in for its copying."""
     top = OUT / "halves"; src, to, half = put(top / "src/film.mkv", b"film" * 500), top / "to", "unfinished 1.terppilot"; put(to / "Documents/film.mkv", b"old"); was = copies.long, copies.k
@@ -296,9 +305,9 @@ def wake():
 
 
 if __name__ == "__main__":
-    if os.environ.get("GITHUB_ACTIONS") and not PARTS: PARTS = {"words", "files", "halves", "plan", "kept", "wake"}; print("left out: windows app closed   nobody is signed in there, and Windows runs these only for somebody who is")
+    if os.environ.get("GITHUB_ACTIONS") and not PARTS: PARTS = {"words", "called", "files", "halves", "plan", "kept", "wake"}; print("left out: windows app closed   nobody is signed in there, and Windows runs these only for somebody who is")
     try:
-        for name, part in dict(words=words, files=files, halves=halves, plan=plans, kept=kept, windows=windows, app=app_, closed=closed, wake=wake).items():
+        for name, part in dict(words=words, called=called, files=files, halves=halves, plan=plans, kept=kept, windows=windows, app=app_, closed=closed, wake=wake).items():
             if not PARTS or name in PARTS: part()
     finally:
         (OUT / "f/src/loop").exists() and os.rmdir(OUT / "f/src/loop")          # only the link
