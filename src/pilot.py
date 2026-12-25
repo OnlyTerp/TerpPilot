@@ -219,7 +219,27 @@ PRESSES = re.compile(r"(?i)\b(?:keys?|keyboard|(?:hot|short)cuts?|hotkeys?|type|
 KNOWN = re.compile(r"(?:^|\.)(?:google|bing|duckduckgo|youtube|wikipedia)\.(?:com|org|(?:com?\.)?[a-z]{2})$")      # where a search goes
 TIME = re.compile(r"(?i)\d|\b(?:timer?|alarm|remind\w*|wake|ping|second|minute|hour|half|quarter|noon|midnight|tonight|tomorrow|morning|" + "|".join(x for x in words.DIGITS) + r")s?\b")
 ROWS = {"ListItem", "DataItem", "TreeItem"}
-CAPTION = {"System", "Minimize", "Maximize", "Restore", "Close"}
+ENGLISH = {"System", "Minimize", "Maximize", "Restore", "Close"}
+
+
+def spoken(n):
+    """Windows' own word with this number, in the language it is shown in here."""
+    b, user = native.c.create_unicode_buffer(80), native.c.WinDLL("user32")
+    user.LoadStringW(native.c.c_void_p(user._handle), n, b, 80)
+    return b.value.replace("&", "").strip()
+
+
+def captions(language, word=spoken):
+    """(what the buttons of any window's frame are called on this PC, and the one of them that closes it). Unknown, "Minimieren" would be taken for something in the window, and one that
+    paints itself would not count as such. What the driver hears differs from Windows' own words for a few, so the usual ones are here as well."""
+    if language & 0x3FF == 9:
+        return ENGLISH, {"Close"}
+    shut = {"Close", word(905), *"Schließen Fermer Cerrar Fechar Chiudi Sluiten Zamknij Закрыть 閉じる 关闭 關閉 닫기".split()} - {""}
+    return ENGLISH | shut | {word(n) for n in (900, 901, 903)} - {""} | set("Minimieren Maximieren Wiederherstellen Réduire Agrandir Restaurer Système Minimizar Maximizar Restaurar Sistema Ingrandisci Ripristina "
+                                                                            "Systeem Przywróć Система システム 系统 系統 시스템".split()), shut
+
+
+CAPTION, SHUT = captions(native.k.GetUserDefaultUILanguage())
 
 
 OPENS = re.compile(r"(?i)(?:^|(?<=[.!?:\n]))\W*(?:the|this|that|these|those|it|its|there|here|they|their|he|she|his|her|you|your|we|our|my|and|but|so|or|yes|no|not|now|then|well|okay|right|sure|about|around|roughly|nearly|almost|over|under|some|most|many|several|all|both|each|approximately|approx|estimated|officially|originally|actually|reportedly|recently|probably|possibly|presumably|usually|generally|typically|historically|exactly|precisely|according|currently|today|yesterday|tomorrow|as|in|on|at|by|for|from|with|within|since|until|after|before|during|between|while|when|where|which|what|who|how|if|although|though|however|also|only|just|once|more|less|least|up|down|out|still|again|even|because)\b")        # begin a sentence and are no name
@@ -1104,7 +1124,7 @@ class TerpPilot:
             window.read()                           # another button can stand there by now
         for i, r in window.rows.items():
             name = words.plain(r.get("label"))
-            if r["role"] in ("Button", "SplitButton", "Hyperlink", "CheckBox")[:4 if keys in ("space", "enter") else 2] and name not in CAPTION and (keys in ("space", "enter") or any(x.startswith(keys) for x in name.casefold().split())) and (what := self.risk(dict(do="click", id=i), window)):
+            if r["role"] in ("Button", "SplitButton", "Hyperlink", "CheckBox")[:4 if keys in ("space", "enter") else 2] and name not in ENGLISH and (keys in ("space", "enter") or any(x.startswith(keys) for x in name.casefold().split())) and (what := self.risk(dict(do="click", id=i), window)):
                 return f"Press {keys}: {what}"
         return None
 

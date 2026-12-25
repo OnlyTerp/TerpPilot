@@ -25,7 +25,7 @@ import sent
 import tongue
 from guide import Sight
 from habits import cap, foreign, key, one, short
-from pilot import CAPTION, FIRST, RISKY_LINK, SEARCHY, SHELL_APP, SHELL_WINDOW, STRONG, risky, wording
+from pilot import CAPTION, FIRST, RISKY_LINK, SEARCHY, SHELL_APP, SHELL_WINDOW, SHUT, STRONG, risky, wording
 from native import u, w
 from outside import PRIVATE
 from pc import Trouble
@@ -444,7 +444,7 @@ class Watch:
         if role not in PRESSED:
             return self.out(f"a press on {short(label, 40)!r}, which does not say it is a button" if label else "a press on something without a name")
         if label in CAPTION and not row["web"]:
-            return self.out("closing a window") if label == "Close" else None
+            return self.out("closing a window") if label in SHUT else None
         sight = self.snap.get(hwnd) or self.read(hwnd)
         if role == "TabItem" and sight and any(t["at"] == row["at"] for t in sight.tabs):
             return self.lead(hwnd)
