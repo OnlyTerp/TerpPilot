@@ -261,9 +261,9 @@ def plain(path, ext):
     if "\0" in text[:2000]:
         raise Unread("it is not text")
     if ext in ("csv", "tsv"):
-        lines = [x for x in text[:4000].split("\n")[:5] if x.strip()] or [""]
+        lines = [x for x in text[:4000].splitlines()[:5] if x.strip()] or [""]
         mark = "\t" if ext == "tsv" else max(",;\t|", key=lambda x: min(line.count(x) for line in lines))
-        yield from table("", zip(range(1, ROWS), csv.reader(io.StringIO(text), delimiter=mark)))
+        yield from table("", zip(range(1, ROWS), csv.reader(io.StringIO(text, None), delimiter=mark)))
         return
     if ext in ("html", "htm"):
         text = re.sub(r"\s+", " ", re.sub(r"(?is)<(script|style|head)\b.*?</\1>|<!--.*?-->", " ", text))
