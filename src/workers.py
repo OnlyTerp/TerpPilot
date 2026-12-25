@@ -256,6 +256,8 @@ SCRIPTS = SPAWNERS | {".mjs", ".cjs", ".ts", ".sh", ".wsf"}         # what an ag
 
 def copied(a, b):
     """A read-only file gives a copy that can be written: else the next fresh copy could not go over it, and it would stay when the folder is emptied."""
+    if os.path.exists(b):                       # one from before this was so
+        os.chmod(b, 0o600)
     shutil.copy2(a, b)
     os.chmod(b, 0o600)
 

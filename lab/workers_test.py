@@ -374,6 +374,14 @@ def apart():
     x.fetch([str(two[0]), str(two[0])]); two[0].write_text("newer"); x.fetch([str(two[0])]); check("the same one again is a fresh copy", (x.own / "in/sales.csv").read_text() == "newer")
     # a file that he protected against writing
     os.chmod(two[0], 0o444); x.fetch([str(two[0])]); os.chmod(two[0], 0o666); check("the copy of a read-only file is not read-only: the next fresh copy goes over it", (x.own / "in/sales.csv").stat().st_mode & 0o200)
+    # and a copy that an older version of TerpPilot left behind like that. Windows refuses to delete it and to write over it
+    old, takes, real_rm, real_copy = x.own / "in/sales.csv", [], shutil.rmtree, shutil.copy2; os.chmod(old, 0o444)
+    def copy(a, b):
+        takes.append(not os.path.exists(b) or bool(os.stat(b).st_mode & 0o200)); return real_copy(a, b)
+    shutil.rmtree, shutil.copy2 = lambda *a, **k: None, copy
+    try: x.fetch([str(two[0])])
+    finally: shutil.rmtree, shutil.copy2 = real_rm, real_copy
+    check("a read-only copy of an older version does not stand in the way", takes == [True] and old.read_text() == "newer", takes)
     [shutil.rmtree(p.parent) for p in two]; W.real, host.yes = real, False
 
 
