@@ -2983,9 +2983,9 @@ class Session:
 
     def carry_out(self):
         while True:
-            spare.between()
+            spare.between(self)
             self.job = epoch, goal, talk, upto = self.jobs.get()
-            spare.TURN.acquire()
+            spare.hand(self).acquire()
             early = isinstance(upto, int)       # the voice has not passed this on yet
             head = upto if isinstance(upto, Head) else None                 # he may not be done talking
             errand = upto if isinstance(upto, queue.Queue) else None        # typed, from a routine, or another program's: works without a call too
