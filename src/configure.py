@@ -497,7 +497,7 @@ def keyish(text, new=False):
     if "://" not in text and len(words := re.split(r"[\s=]+", text.strip("\"'; "))) > 1:
         return keyish(words[-1].strip("\"'"), new)
     new = new or bool(re.fullmatch(NAME, text) and re.fullmatch(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+", parts.key(text)))          # what it holds is a name: the two boxes were mixed up before
-    mixed = new and re.fullmatch(r"(?=.*[a-z])(?=.*[A-Z])\w{20,}", text) and not re.search(r"(?i)key|token|secret|api", text)          # small and capital letters all over the place, also with few digits
+    mixed = new and re.fullmatch(r"(?=.*[a-z])(?=.*[A-Z])\w{20,}", text) and len(parts.key(text)) < 20          # small and capital letters all over the place, also with few digits. A name of his own can look like that, but then it holds a key
     return bool(mixed or text.startswith(("sk-", "sk_")) or parts.SHAPE.match(text) or re.fullmatch(r"(?=(?:\D*\d){3})[A-Za-z0-9]{24,}|[0-9a-f]{32}\.\w+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", text)) and (new or not (re.fullmatch(NAME, text) and parts.key(text)))
 
 
@@ -697,7 +697,7 @@ def unlocked(address):
 
 def host_of(address):
     try:
-        return urlsplit(address).netloc
+        return urlsplit(address).netloc.rpartition("@")[2]             # never a name and password that stand in it
     except ValueError:                          # such as half a pair of brackets
         return ""
 
@@ -779,9 +779,10 @@ def itself(a, brain):
 
 def api(a, was=None):
     """Which service, with which key. Returns the [brain] table. was: the one he has now."""
-    key, address = a.key, placed(a.address)
+    key, address = a.key, a.address
     if address and short(address):
-        stop(f"-Address {address} is no whole address, so your key was not sent there. It looks like https://api.example.com/v1, and http://{address}/v1 for a PC of that name.")
+        word = address if re.fullmatch(r"[\w-]+", address) else "NAME"           # with an @ or a / in it there may be a password
+        stop(f"What stands behind -Address is no whole address, so your key was not sent there. It looks like https://api.example.com/v1, and http://{word}/v1 for a PC of that name.")
     if not key and address:
         if a.yes and not lives(address):
             stop("Say which key is for that address, with -Key and the NAME of the environment variable that holds it.")
@@ -804,7 +805,11 @@ def api(a, was=None):
         print(f"    {key} is not set on this PC yet. " + (set_it(key) if a.yes else "It is the name under which Windows keeps your key. TerpPilot writes down only that name"))
         if not a.yes:
             key = out["key"] = given(key)
-    bare = unlocked(asked_at(out)) and (a.yes or not out.get("address") and not agreed(f"A variable on this PC, {maker.upper()}_BASE_URL, sends your key to {host_of(asked_at(out))}, and others on the way could read it. Go on?", "n"))          # nobody has said yes to a key that others can read
+    bare = a.yes and unlocked(asked_at(out))          # nobody has said yes to a key that others can read
+    if not out.get("address") and unlocked(asked_at(out)):            # TerpPilot itself would go by that variable, too
+        told = f"The variable {maker.upper()}_BASE_URL on this PC sends your key to {host_of(asked_at(out))}, and others on the way could read it."
+        if a.yes or not agreed(f"{told} Go on?", "n"):
+            stop(f"{told} Nothing was changed. Delete that variable, or give it an address that begins with https, then run this again.")
     have = settled(a, out) if parts.key(key) and not bare else None
     if a.model:
         out["model"] = a.model
@@ -1008,6 +1013,7 @@ def main():
     while True:
         brain = a.brain or (source if not asked else "claude" if a.yes else choose("Who should do the thinking?", thinking(found, source if had else ""), False))
         itself(a, brain)
+        a.address = placed(a.address) if brain == "api" else a.address
         unused(a, brain, asked and not a.yes)
         now = parts.read()["brain"] if had and brain == source else None                        # the same source: what he does not name about it stays
         if now and brain == "api" and (more or a.yes):
