@@ -244,6 +244,12 @@ def test_routines():
 
 def test_schedules():
     host = Host("schedules"); h = Mine(host)
+    real = os.replace
+    def locked(*_): raise PermissionError(13, "locked")
+    try:                                        # an editor or a backup has habits.json open: what he was told did not work must not happen all the same
+        os.replace = locked; no = [refused(lambda: ask(h, "in a second lock the PC", act="schedule", request="lock the PC", **{"in": 1 / 60})), refused(lambda: ask(h, "when I say work mode open my mail", act="routine", name="work mode", steps=["open my mail"]))]
+    finally: os.replace = real
+    time.sleep(1.5); ok("the file is locked: what could not be saved is not done later either", all(no) and not host.did and not h.state["schedules"] and not h.listed()["routines"], (no, host.did, h.listed()["routines"]))
     note = ask(h, "every weekday at 9 open my calendar and read me the first thing", act="schedule", request="open my calendar and read me the first thing", at="09:00", days="weekdays"); ok("weekdays at 9", "weekdays at 9:00 AM" in note, note)
     x = h.state["schedules"][0]; at = lambda *a: time.mktime((*a, 0, 0, 0, 0, -1)[:9]); day = lambda t: time.strftime("%a %H:%M", time.localtime(t))
     fri = time.mktime(time.strptime("2026-12-25 09:00:01", "%Y-%m-%d %H:%M:%S")); ok("after Friday comes Monday", day(h.following(x, fri)) == "Mon 09:00", day(h.following(x, fri)))

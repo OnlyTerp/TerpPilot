@@ -458,11 +458,19 @@ After these, end with done and no expect.'''
         except (OSError, Trouble) as e:
             self.host.log("habit", trouble=f"habits.json was not written: {e!r}"[:200])
 
+    def swap(self, kind, new):
+        """This is the list from now on, and it is in the file. If it does not get there he hears that it did not work, so then it must not go on in here either."""
+        was, self.state[kind] = self.state[kind], new
+        try:
+            self.save()
+        except (OSError, Trouble):
+            self.state[kind] = was
+            raise
+
     def put(self, kind, x):
         with self.lock:
             x["id"], self.state["next"] = self.state["next"], self.state["next"] + 1
-            self.state[kind].append(x)
-            self.save()
+            self.swap(kind, self.state[kind] + [x])
 
     def take(self, kind, gone, sure=False):
         """Off the list and out of the file. Gives what was really still there. sure: he asked for it, so he has to hear when the file still has it."""
@@ -477,8 +485,7 @@ After these, end with done and no expect.'''
     def write(self, routines):
         """Routines by name, None for one that goes."""
         with self.lock:
-            self.state["routines"] = {n: r for n, r in {**self.state["routines"], **routines}.items() if r}
-            self.save()
+            self.swap("routines", {n: r for n, r in {**self.state["routines"], **routines}.items() if r})
 
     def change(self, new):
         """The same when he asked for it: then "undo that" puts back what was there."""
@@ -520,10 +527,9 @@ After these, end with done and no expect.'''
                 lost = [x for x in gone if x.get("next", time.time() + 1) <= time.time() and not (x.get("days") or x.get("every"))]
                 if len(lost) == len(gone):
                     raise undo.Left("Its time is over by now, so it stays off.") if lost else undo.Gone("That is on the list already.")
-                self.state[kind] += [dict(x, next=self.following(x, time.time())) if x.get("next", time.time() + 1) <= time.time() else x for x in gone if x not in lost]
                 if kind == "watchers":
                     self.returned.update({x["id"]: "While I was not watching:" for x in gone})
-                self.save()
+                self.swap(kind, self.state[kind] + [dict(x, next=self.following(x, time.time())) if x.get("next", time.time() + 1) <= time.time() else x for x in gone if x not in lost])
 
         def back():
             off() if came else on()
