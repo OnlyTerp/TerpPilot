@@ -62,6 +62,8 @@ def port(said):
     text = str(said)[:80].casefold().strip(" .,!?")
     if "." in text or text.startswith("-"):
         return None                             # neither 30.5 nor -5
+    if re.search(r"(?:\b[2-9]0|ty)[ -]+[1-9][0-9]{2}\b", text):
+        return None                             # "fifty 173": was it 50173, or "fifty one, seventy three"? Both sound the same
     tokens = re.findall(r"[a-z]+|[0-9]+", text)
     while tokens[:1] and tokens[0] in ("port", "number", "localhost"):
         tokens = tokens[1:]

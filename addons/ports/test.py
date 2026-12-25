@@ -176,7 +176,7 @@ def shop(pc):
 
 
 # ---- numbers -----------------------------------------------------------------
-for said, n in {"three thousand": 3000, "3 thousand": 3000, "3 000": 3000, "3,000": 3000, "3000": 3000, "3000.": 3000, "eighty eighty": 8080, "80 80": 8080, "eighty-eighty": 8080, "eight oh eight oh": 8080, "eight zero eight zero": 8080, "eight thousand eighty": 8080,
+for said, n in {"three thousand": 3000, "3 thousand": 3000, "3 000": 3000, "3,000": 3000, "50,173": 50173, "27 017": 27017, "49 152": 49152, "3000": 3000, "3000.": 3000, "eighty eighty": 8080, "80 80": 8080, "eighty-eighty": 8080, "eight oh eight oh": 8080, "eight zero eight zero": 8080, "eight thousand eighty": 8080,
                 "eight thousand and eighty": 8080, "five one seven three": 5173, "5 1 7 3": 5173, "5-1-7-3": 5173, "fifty one seventy three": 5173, "51 73": 5173, "five thousand one hundred and seventy three": 5173, "five one seventy three": 5173, "fifty four thirty two": 5432,
                 "five four three two": 5432, "thirty three oh six": 3306, "three three zero six": 3306, "sixty three seventy nine": 6379, "twenty seven thousand seventeen": 27017, "two seven oh one seven": 27017, "twenty seven thousand and seventeen": 27017, "eleven four thirty four": 11434,
                 "one one four three four": 11434, "forty two hundred": 4200, "four thousand two hundred": 4200, "three thousand one": 3001, "three thousand and one": 3001, "three thousand oh one": 3001, "thirty oh one": 3001, "eighty": 80, "four forty three": 443, "four four three": 443,
@@ -473,7 +473,7 @@ pc.add(40, "node.exe", args=VITE, ports=[5173], ip="::1"), pc.add(41, "python.ex
 r = do("open", port=5173)
 ok("open: names the one that localhost leads to", "Vite" in r, r)
 
-for said in ("3000 1", "port 3000 2", "1 3000", [80, 90], [22, 80], float("nan"), float("inf")):
+for said in ("fifty 173", "50 173", "20 500", "3000 1", "port 3000 2", "1 3000", [80, 90], [22, 80], float("nan"), float("inf")):
     try:
         r = spoken(said)
     except (ValueError, OverflowError) as e:
