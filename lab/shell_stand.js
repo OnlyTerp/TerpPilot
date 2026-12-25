@@ -21,7 +21,7 @@ const S = Object.assign(new E(), { mouse: { x: 5, y: 5 }, getCursorScreenPoint: 
 const app = Object.assign(new E(), { setName() {}, setAppUserModelId() {}, setPath() {}, commandLine: { appendSwitch() {} }, whenReady: () => Promise.resolve(), requestSingleInstanceLock: () => true, releaseSingleInstanceLock() {}, exit: c => { log.push('exit ' + c); process.exit(c) }, setAccessibilitySupportEnabled() {} })
 const ipc = Object.assign(new E(), { handle(n, f) { ipc[n] = f } })
 class Tray extends E { setToolTip() {} setContextMenu(m) { this.menu = m } destroy() {} }
-const ses = { setPermissionRequestHandler() {}, setPermissionCheckHandler() {}, setDevicePermissionHandler() {}, webRequest: { onBeforeRequest() {} }, on() {}, flushStorageData() {} }
+const ses = { setPermissionRequestHandler() {}, setPermissionCheckHandler() {}, setDevicePermissionHandler() {}, setSpellCheckerLanguages() {}, webRequest: { onBeforeRequest() {} }, on() {}, flushStorageData() {} }
 const electron = { app, BrowserWindow: Win, Menu: { setApplicationMenu() {}, buildFromTemplate: t => t }, Tray, ipcMain: ipc, nativeImage: { createFromPath: p => p }, nativeTheme: {}, screen: S, session: { defaultSession: ses }, systemPreferences: { getAnimationSettings: () => ({ prefersReducedMotion: true }) } }
 const load = Module._load; Module._load = (n, ...a) => n === 'electron' ? electron : load(n, ...a)
 process.getCreationTime = () => Date.now()
