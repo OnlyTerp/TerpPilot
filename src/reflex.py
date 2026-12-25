@@ -180,22 +180,43 @@ def seconds(span):
     return total
 
 
+MANNERS = r"(?: (?:please|now|okay|ok|just|thanks|thank you|bro|man|dude|terp ?pilot|terp|for me|if you (?:can|could|please)|if possible))*"
 LENGTHS = [(re.compile(x), y) for x, y in ((r"\b(?:an? )?quarter of an hour\b", "15 minutes"), (r"\bthree quarters of an hour\b", "45 minutes"), (r"\bhalf a minute\b", "30 seconds"), (r"\bhalf a hour\b", "30 minutes"),
                                            (r"\b(?:an? )?couple (?:of )?(?=(?:hour|min|sec))", "2 "), (r"\ba few (?=min)", "5 "), (r"\ba few (?=(?:hour|sec))", "3 "), (r"\ban? (hour|min|minute|sec|second) or (two|three)\b(?! (?:and a half )?(?:hour|min|sec))", r"\2 \1s"))]
 
 
 def quiet_for(text):
-    """"Be quiet for ten minutes": how many seconds, or nothing."""
+    """"Be quiet for ten minutes": how many seconds, or nothing. The marks he puts are kept: "for five minutes, two hours would be too long" is five minutes."""
     said = re.sub(r"(?<=\d)[.,](?=\d{3}(?!\d))", "", tongue.en(text))         # 1,000 is a thousand, and 1.5 is one and a half
-    said = " ".join(words.clean(re.sub(r"(\d)[.,](\d)", r"\1point\2", said)))
-    for rule, short in LENGTHS:
-        said = rule.sub(short, said)
+    said, marks, parts = re.sub(r"(\d)[.,](\d)", r"\1point\2", said), set(), []
+    for part in re.split(r"[,;:.!?\u2026\u2014]+", said):
+        part = " ".join(words.clean(part))
+        for rule, short in LENGTHS:
+            part = rule.sub(short, part)
+        if part:
+            parts.append(part)
+            marks.add(len(" ".join(parts)))             # a mark, or the end, stands here
+    said = " ".join(parts)
     quiet = words.HUSH.match(said)
     if not quiet:
         return None
-    m = re.match(rf"(?: (?:please|now|okay|ok|just|for me|if you (?:can|could|please)|if possible))* for (?:(?:[\w']+ ){{1,5}}?(?:to|or) )?(?:(?:the next|the|about|around|like|just|another|at least) )*{SPANS}(?![\w'])", said[quiet.end():])        # right behind it: in "be quiet, I have worked for ten hours" that is no length of it. "Thirty minutes to one hour": the longer one
-    n = m and seconds(m[1])
-    return n if n and n <= 30 * 86400 else None
+    whole = lambda a, b: not any(a <= x < b for x in marks) or b in marks or bool(re.fullmatch(MANNERS, said[b:]))        # what goes on behind a mark has to end at one: otherwise it is a sentence of its own
+    for more in (r"(?:(?:[\w']+ ){1,5}?(?:to|or) )?", ""):         # "thirty minutes to one hour": the longer one
+        m = re.compile(rf"{MANNERS} for {more}(?:(?:the next|the|about|around|like|just|another|at least) )*({SPAN})(?![\w'])").match(said, quiet.end())        # right behind it: in "be quiet, I have worked for ten hours" that is no length of it
+        if m and whole(quiet.end(), m.end()):
+            break
+    else:
+        return None
+    total, at, unit, first = seconds(m[1]), m.end(), m[1], m.end()
+    sums = [(total, at)]
+    while total and (m := re.compile(rf"(?: and)? ({SPAN})(?![\w'])").match(said, at)):       # "one hour and thirty minutes"
+        n, size = seconds(m[1]), lambda x: "smh".index(re.findall(r"\b([hms])(?:our|in|ec)", x)[-1])
+        if not n or size(m[1]) >= size(unit):
+            break
+        total, at, unit = total + n, m.end(), m[1]
+        sums.append((total, at))
+    total = next(n for n, end in reversed(sums) if whole(first, end))
+    return total if total and total <= 30 * 86400 else None
 
 
 def clock(said):

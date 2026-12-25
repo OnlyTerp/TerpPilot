@@ -173,9 +173,14 @@ GOODBYE = re.compile(r"^(?:(?:okay|ok|alright|all right|cool|great|perfect|thank
 
 
 START = r"^(?:(?:okay|ok|alright|all right|hey|yo|bro|dude|man|actually|now|and|so|please|well|terp ?pilot|terp|hang on|can you|could you|just|i need you to|i want you to|for now|oh|wait) )*"
+# "If you can" is only politeness when the sentence ends there or something new begins: "if you can, thanks", but not "if you can hear me typing".
+POLITE = (r"(?<= if) (?:you (?:can|could|please|would|like|don't mind|wouldn't mind)|possible)"
+          r"(?=$| (?:please|thanks|thank|cheers|okay|ok|bro|man|dude|terp|terp ?pilot|now|for|until|till|while|because|so|when|whenever|once|after|before|as|unless|today|tonight|i|i'm|i've|we|we're|my|the|this|it's|there's|somebody's|someone's)\b)")
+# What may stand between "be quiet" and the word that puts it off
+MEANWHILE = rf" please| now| today| tonight| this evening| for me| for (?:[\w']+ ){{0,5}}?(?:hours?|minutes?|mins?|seconds?|secs?|while|bit|moment|now)| if{POLITE}"
 # He wants it to work on without talking.
 HUSH = re.compile(START + r"(?:(?:be|stay|keep) (?:quiet|silent)|(?:stop|quit|no more) talking|shut (?:up|the fuck up)|hush|quiet mode|silent mode|don't (?:talk|say anything)|mute yourself|talk less)\b"
-                  r"(?!(?: please| now| for (?:[\w']+ ){0,5}?(?:hours?|minutes?|mins?|seconds?|secs?|while|bit|moment|now)){0,2} (?:about|when(?:ever)?|if(?! (?:you (?:can|could|please|would|like|don't mind|wouldn't mind)|possible)(?: (?:please|thanks|thank|cheers|okay|ok|bro|man|dude|terp|terp ?pilot|now|for|until|till|while|because|so|today|tonight|i|i'm|i've|we|we're|my|the|this|it's|there's|somebody's|someone's)\b|$))|as soon as|once|after|before|at (?!me|us|all)|every|unless)\b)")          # "when I'm in a game" is for later
+                  rf"(?!(?:{MEANWHILE}){{0,6}} (?:about|when(?:ever)?|if|as soon as|once|after|before|at (?!me|us|all)|every|each|unless|tomorrow|later|in (?:[\w']+ ){{1,3}}?(?:hours?|minutes?|mins?|seconds?|secs?|moment|bit|while))\b(?!{POLITE}))")          # "when I'm in a game" is for later
 LOUD = re.compile(START + r"(?:(?:you can|start) (?:talk|speak|talking|speaking)(?: again)?|unmute yourself|talk to me(?: again)?|quiet mode off|(?:turn off|end|stop|leave) (?:quiet|silent) mode|you can unmute)\b")
 # He turns to somebody else for a moment.
 HOLD = re.compile(START + r"(?:(?:(?:hold on|hang on|give me)(?: (?:a|one|for a|for one|just a))? |(?:just )?(?:a|one) )(?:sec|second|minute|min|moment)|hold on|hang on|(?:stop|pause) listening(?: for)? (?:a|one) (?:sec|second|minute|min|moment|bit)|"
