@@ -2169,6 +2169,8 @@ class TerpPilot:
                 if there.get(x["id"]) != name and len(same) == 1:
                     x = dict(x, id=same[0])
             key = "changed" if isinstance(x, dict) and "changed" in x else "id"
+            if page and window is self.window and self.names and isinstance(x, dict) and key == "id" and "id" in x:      # a site that draws its form anew after each box
+                x = self.redrawn(x)
             for new in (self.anew, getattr(window, "swapped", {})) if page and isinstance(x, dict) else ():       # drawn anew before the step or during it, see redrawn()
                 if x.get(key) not in window.rows and x.get(key) in new:
                     x = dict(x, **{key: new[x[key]]})
