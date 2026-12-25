@@ -84,6 +84,7 @@ const flap=(id,k)=>b=>{open.has(id)?open.delete(id):open.add(id);k&&k();draw()};
 /* What takes something away for good asks once more, on the button itself, and a double click is not two. Afterwards the keyboard is on the next one.
    left_out: the key of what he has just taken away or renamed, and where it stood among its like. */
 let asked_='',askedAt=0,askedFor,left_out=null,mending='';
+const busy_=new Map();       // his routines that run now, and where each one is
 const alike_=k=>[...document.querySelectorAll('#main [data-k^="'+k.split(' ')[0]+' "]')];
 function drop(word,k,name,f){k='drop '+k;const b=keyed(btn(word,()=>{const again=asked_===k;if(again&&Date.now()-askedAt<500)return;unask();if(again){leaving(k);return f()}asked_=k;askedAt=Date.now();askedFor=setTimeout(unask,5000);face();$('told').textContent=b.ariaLabel}),k),
   face=()=>{const on=asked_===k;b.className='b drop'+(on?' sure':'');b.textContent=on?'Sure?':word;b.setAttribute('aria-label',on?'Sure? Press again to '+word.toLowerCase()+' '+name:word+' '+name)};b.face=face;b.onkeydown=e=>{if(e.repeat)e.preventDefault();else if(e.key==='Escape')unask()};face();return b}
@@ -149,10 +150,12 @@ agents(){const out=el('div','page',head('Agents')),rank=w=>w.state==='needs_you'
  if(logs.size)out.append(el('p','note foot','History is only in memory and goes when TerpPilot closes. Passwords and private windows are left out. What an agent in an app reads by itself is not known here.'));
  return out},
 routines(){const out=el('div','page',head('Routines')),h=habits||{},hints=[];
- const part=(title,list,hint,row)=>{if(!list||!list.length)return hints.push(hint);out.append(el('h2','',title));for(const x of list)out.append(row(x,btn('Remove',()=>send({t:'habit',do:'remove',name:x.name,id:x.id}))))};
+ const part=(title,list,hint,row)=>{if(!list||!list.length)return hints.push(hint);out.append(el('h2','',title));const k=title.split(' ').at(-1).toLowerCase(),more=rest(k,list.length,12);
+  for(const x of open.has(k)?list:list.slice(0,12))out.append(row(x,drop('Remove',k+'/'+(x.id??x.name),x.text||x.name,()=>send({t:'habit',do:'remove',name:x.name,id:x.id}))));if(more)out.append(more)};
  const plain=(x,off)=>el('div','item',state('working','On'),el('div','',el('div','t cut',x.text),x.about&&el('div','o cut',x.about)),el('div','do',off));
  part('Alarms and timers',h.timers,'"wake me at seven" or "remind me every day at nine to take my pills"',(x,off)=>{const it=plain(x,off),c=el('span','ms',left(x.at));c.dataset.at=x.at;it.lastChild.prepend(c);return it});
- part('Your routines',h.routines,'"when I say stream mode, open OBS and put Discord on the left"',(x,off)=>el('div','item',state('','Routine'),el('div','',el('div','t cut',x.name),el('div','o cut',sent.get('habit/'+x.name)||x.steps.join(', then '))),el('div','do',btn('Run',()=>{sent.delete('habit/'+x.name);send({t:'habit',do:'run',name:x.name})}),off)));
+ part('Your routines',h.routines,'"when I say stream mode, open OBS and put Discord on the left"',(x,off)=>{const run=keyed(btn('Run',()=>{sent.delete('habit/'+x.name);send({t:'habit',do:'run',name:x.name})}),'run '+x.name);run.setAttribute('aria-label','Run '+x.name);
+  return el('div','item',state(busy_.has(x.name)?'working':'',busy_.has(x.name)?'Running':'Routine'),el('div','',el('div','t cut',x.name),el('div','o cut',busy_.get(x.name)||sent.get('habit/'+x.name)||x.steps.join(', then '))),el('div','do',run,off))});
  part('Watching',h.watchers,'"tell me when the download finishes"',plain);
  part('Scheduled',h.schedules,'"every weekday at nine, open my calendar"',plain);
  if(habits&&hints.length)out.append(el('div','empty',el('b','',hints.length===4?ty('Nothing set up yet. You can say'):ty('You can also say')),...hints.map(x=>el('div','',x))));
@@ -410,13 +413,13 @@ function on(m){if(m.t==='result'&&page!=='last'){sees=null;back=0}switch(m.t){
  case'meter':metered(m);break;
  case'pin':pins=m;if(page==='memory')soon();break;case'memory':mem=m;if(page==='memory')soon();break;
  case'job':if(redo.get(redo.id)==='Asking'&&m.text===redo.goal)told(redo.id,'Asked again');break;
- case'habit':if(m.do==='list')habits=m;if(m.do==='ran'&&!m.ok)sent.set('habit/'+m.name,m.text);if(page==='routines')soon();count();break;case'result':if(page==='history'||page==='last')setTimeout(ask,300);break}}
+ case'habit':if(m.do==='list')habits=m;if(m.do==='run'){sent.delete('habit/'+m.name);busy_.set(m.name,'Step '+m.step+' of '+m.of+': '+m.text)}if(m.do==='ran'){busy_.delete(m.name);if(!m.ok)sent.set('habit/'+m.name,m.text)}if(page==='routines')soon();count();break;case'result':if(page==='history'||page==='last')setTimeout(ask,300);break}}
 addEventListener('visibilitychange',()=>{if(document.hidden&&page==='agents')seen(...work.values());else if(!document.hidden){if(page!=='settings'&&!writing)ask();tick()}});
 /* 'settings/brain' opens that part of the page as well */
 function visit(p){const[to,...rest]=decodeURIComponent(p).split('/'),part=rest.join('/');if(part){open.add((to==='agents'?'was ':'set ')+part);if(to==='agents'){aim=part;open.add(part.startsWith('work/')?'mine':part.split('/')[0])}history.replaceState(null,'','#'+to)}go(to)}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{location.hash=b.dataset.page});addEventListener('hashchange',()=>visit(location.hash.slice(1)));
 addEventListener('keydown',e=>{const near=e.target.closest?.('.picks');if(near&&(e.key==='ArrowDown'||e.key==='ArrowUp')&&e.target.matches('.use,.sw')){const all=[...near.querySelectorAll('.use,.sw')],n=all[all.indexOf(e.target)+(e.key==='ArrowDown'?1:-1)];if(n){e.preventDefault();n.focus()}}
  if(e.key==='/'&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();location.hash='history';setTimeout(()=>$('find')?.focus(),30)}});
-function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=${encodeURIComponent(key)}&role=panel`);ws.onopen=()=>{n=0;ask();usedNow()};ws.onmessage=e=>on(JSON.parse(e.data));ws.onclose=()=>{if(n>3)$('foot').textContent='Not connected';setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
+function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=${encodeURIComponent(key)}&role=panel`);ws.onopen=()=>{n=0;ask();usedNow()};ws.onmessage=e=>on(JSON.parse(e.data));ws.onclose=()=>{busy_.clear();if(n>3)$('foot').textContent='Not connected';setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
 if(K.has('preview')){window.on=on}else connect();visit(location.hash.slice(1)||'history');
 </script></body></html>
