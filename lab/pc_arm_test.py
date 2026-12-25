@@ -66,8 +66,22 @@ def microphone():
     check("  at the PC itself: plug one in; and one that came through is fine", "Plug one in" in near["fix"] and there["ok"], (near, there))
 
 
+def away():
+    import native
+    real = native.c.WinDLL
+    def pc(state, flags, size=200):
+        kept = ctypes.create_string_buffer(struct.pack("<iiiii", 1, 0, 2, state, flags), 256)
+        def ask(server, session, what, p, n):
+            p._obj.value, n._obj.value = ctypes.addressof(kept), size; return 1
+        native.c.WinDLL = lambda name, **k: Fake(WTSQuerySessionInformationW=ask, WTSFreeMemory=lambda p: None)
+        try: return native.locked()
+        finally: native.c.WinDLL = real
+    check("somebody else is using the PC, or Remote Desktop was closed: he is away, as behind the lock screen", pc(4, 1) and pc(4, -1))
+    check("  the lock screen still counts, and working at the PC or over Remote Desktop does not", pc(0, 0) and not pc(0, 1) and not pc(0, -1))
+
+
 if __name__ == "__main__":
-    for part in python, report, microphone:
+    for part in python, report, microphone, away:
         try: part()
         except Exception as e: check(part.__name__, False, repr(e))
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)

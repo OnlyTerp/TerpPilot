@@ -292,13 +292,14 @@ def under_mouse(window_id):
 
 
 def locked():
-    """Is the lock screen up? What is on the desktop goes on behind it, but nobody sees it."""
+    """Is the lock screen up, or is somebody else using this PC while he stays signed in? What is on the desktop goes on behind it, but he does not see it."""
     t, p, n = c.WinDLL("wtsapi32"), c.c_void_p(), w.DWORD()
     t.WTSQuerySessionInformationW.argtypes, t.WTSFreeMemory.argtypes = [w.HANDLE, w.DWORD, c.c_int, c.c_void_p, c.c_void_p], [c.c_void_p]
     if not t.WTSQuerySessionInformationW(None, 0xFFFFFFFF, 25, c.byref(p), c.byref(n)):
         return False
     try:
-        return n.value >= 20 and c.cast(p, c.POINTER(c.c_int32))[4] == 0            # level, (nothing), session, state, flags: 0 locked, 1 not
+        got = c.cast(p, c.POINTER(c.c_int32))
+        return n.value >= 20 and (got[4] == 0 or got[3] == 4)           # level, (nothing), session, state: 4 without a screen and a keyboard, flags: 0 locked, 1 not
     finally:
         t.WTSFreeMemory(p)
 
