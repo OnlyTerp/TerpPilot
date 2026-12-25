@@ -191,7 +191,7 @@ def at_home(m):
 def stays(setup=None):
     """Is every part on this PC? Then nothing it does may reach out."""
     s = setup or now()
-    return not any(goes(s[role]) for role in ("brain", "thinker", "helper") if s.get(role, "spare") if s.get(role)) and s["voice"]["use"] != "chatgpt" and not any(served(s).values())
+    return not any(goes(s[role]) for role in ("brain", "thinker", "helper", "spare") if s.get(role)) and s["voice"]["use"] != "chatgpt" and not any(served(s).values())
 
 
 def served(s):
@@ -249,11 +249,11 @@ def leaves(setup=None):
     theirs += f" A server you connected gets what you have it look up or do, and what it sends on is up to its maker: {', '.join(ran)}." if ran else ""
     other, far = other or ran, served(s)
     small = lent(s)
-    if not to and not live and not small and not any(far.values()):
     then = goes(s["spare"]) if s.get("spare") else ""
     turns = f" When {'the model on this PC does' if not to else 'that does' if len(to) == 1 else 'those do'} not answer, or {'its' if len(to) < 2 else 'their'} limit is reached, your spare model takes over, and what is asked then goes to {then}." if then and then not in to else ""
-    if turns and not to and not live and not any(far.values()):
+    if turns and not to and not live and not small and not any(far.values()):
         return "As long as the model on this PC answers, nothing you say, and nothing in your windows, leaves it." + turns + " That is what you ask, the text or a picture of the window it is about, passages of your own documents when you ask about those, which windows are open, and what Terp remembers about you. Websites you open and messages you send still go out." + sky + theirs
+    if not to and not live and not small and not any(far.values()):
         return ("TerpPilot sends nothing you say, and nothing in your windows, out of this PC." if other else "Nothing you say, and nothing in your windows, leaves this PC.") + " Websites you open and messages you send still do." + sky + theirs
     asked = "What you ask, the text or a picture of the window it is about, passages of your own documents when you ask about those, which windows are open, and what Terp remembers about you go to " + " and to ".join(to) + "." if to else "Planning and thinking stay on this PC."
     asked += small

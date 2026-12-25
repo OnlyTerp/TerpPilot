@@ -316,7 +316,7 @@ class Session:
         def call_up():                      # without it he can still type; Talk tries again
             self.voiced()
             return True
-        builds = dict(voice=offline.unless(gone, "voice", call_up), brain=offline.unless(gone, "brain", lambda: self.spare.first(self.new_brain), thinker=offline.unless(gone, "thinker", self.new_thinker))
+        builds = dict(voice=offline.unless(gone, "voice", call_up), brain=offline.unless(gone, "brain", lambda: self.spare.first(self.new_brain)), thinker=offline.unless(gone, "thinker", self.new_thinker))
         threads = [threading.Thread(target=make, args=kv, daemon=True) for kv in builds.items()]
         [t.start() for t in threads]
         end = time.time() + (300 if "local" in (parts.now()[r].get("use") for r in ("brain", "thinker", "spare") if parts.now().get(r)) else 60)      # a model on his own PC is loaded from disk first
