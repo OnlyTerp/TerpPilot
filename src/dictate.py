@@ -362,7 +362,7 @@ class Box:
         self.reads = self.before(1) is not None
         self.typed, self.whole, self.fresh, self.wrote = "", "", True, 0        # what stands in it, what that was written from, and when
         self.due = None                         # letters were taken back, and the page has not shown it yet: see caught_up()
-        self.style, self.had, self.lead, self.small, self.first = styles.kept.style(window, *self.called()), {}, "", False, True
+        self.style, self.had, self.lead, self.small, self.first = styles.kept.style(window, *self.called(), (self.row or {}).get("role") or ""), {}, "", False, True
 
     @classmethod
     def bar(cls, window):
@@ -459,6 +459,8 @@ class Box:
                 line += "."
             self.small = bool(line) and line[-1] not in ".!?\n:\"”" and line.strip() != "-"
             self.first, self.fresh = not line, False
+            if self.style == "code" and self.reads and (rest := styles.fields.remark(self.before(300))) is not None:       # a comment in code is for sentences
+                self.style, self.small = "plain", self.small and bool(rest.strip())
         if held is None:
             text, held = styles.kept.marked(text, self.had, whole)
             if any(styles.outward(self.brain, x, self.window, self.row) for x in held):
@@ -472,7 +474,7 @@ class Box:
             text = " ".join(text.split())
             if len(re.findall(r"[.!?](?=\s|$)", text)) == 1 and text.endswith("."):
                 text = text[:-1]
-        return self.lead + styles.back(text, held, self.style == "search" or self.page and not self.many) if text else ""
+        return self.lead + styles.back(text, held, self.style in styles.ONE_LINE or self.page and not self.many) if text else ""
 
     def owns(self, n):
         """Are the last n letters before the cursor the ones that were typed here? Pages take a moment to show them."""
