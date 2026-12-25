@@ -117,6 +117,9 @@ def going_on():
     s, doc = session(ONE, TWO), Doc(OLD, 0, len(OLD)); say(s, doc, "Shorter."); say(s, doc, "No, even shorter."); check("\"no, even shorter\" goes on with it", (OLD in s.asked[1], ONE in s.asked[1]), (False, True))
     s, doc = session(ONE, TWO), Doc(OLD, 0, len(OLD)); say(s, doc, "Shorter."); say(s, doc, "Undo that."); check("undone, and on from there", (say(s, doc, "More formal."), doc.text, OLD in s.asked[1]), (CHANGED, TWO, True))
     s, doc = session(ONE, TWO), Doc(OLD, 0, len(OLD)); say(s, doc, "Shorter."); say(s, doc, "Undo that."); check("undone, and try again: the same order in other words", (say(s, doc, "Try again."), doc.text, f"<text_before>\n{ONE}\n</text_before>" in s.asked[1]), (CHANGED, TWO, True))
+    s, doc = session(), Doc("A\U0001f600B", 1, 2); m = look(s, doc); m.box.page, m.box.hwnd = True, None; del m.box.erase
+    def key(name): doc.a -= doc.a == doc.z; doc.put("")          # as a browser does it: what is marked goes, else the letter before the cursor
+    m.window.key = key; m.put(""); check("only an emoji marked, in a browser: it goes, and the letters beside it stay", (doc.text, m.shows("")), ("AB", True))
     s, doc = session(), Doc("a \U0001f600", 2, 3); say(s, doc, "Remove the emojis."); check("nothing is left of it, so there is nothing to go on with", (doc.text, s.changed, say(s, doc, "Shorter.")), ("a ", None, "typed"))
     s, doc = session(ONE, "The lamp broke.", "Lamp broke."), Doc(OLD + "\nThe lamp is broken now.", 0, len(OLD)); say(s, doc, "Shorter."); doc.a, doc.z = len(ONE) + 1, len(doc.text); say(s, doc, "Shorter.")
     check("a second marked text: they go on with that one", (say(s, doc, "Even shorter."), doc.text), (CHANGED, ONE + "\nLamp broke.")); say(s, doc, "The original."); check("and its original is its own", doc.text, ONE + "\nThe lamp is broken now.")

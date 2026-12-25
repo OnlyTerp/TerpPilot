@@ -485,11 +485,11 @@ class Marked:
 
     def put(self, new):
         box = self.box
+        if not new and not box.at_once:                 # only emojis were marked: typing nothing would leave them there. One backspace, a second would take a letter of his
+            return box.erase(1)
         if box.page and new[:1] in "([{\"'`*_~<":                  # some editors put brackets around what is marked instead of writing over it
             self.window.key("backspace")
             soon(lambda: self.spot() is None, .5)
-        if not new and not box.at_once:                 # only emojis were marked: typing nothing would leave them there
-            return box.erase(1)
         box.put(new)
 
     def shows(self, new):
