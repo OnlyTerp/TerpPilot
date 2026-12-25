@@ -5,7 +5,7 @@
 from here import LAB, ROOT
 import sys
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import facts, plainly, rewrite
+import plainly, rewrite
 bad, n = [], 0
 
 
@@ -55,6 +55,16 @@ ORDERS = [
     ("one ticket for the show, please", "Make it two"), ("the big red car", "Uppercase"), ("hello world", "Title case"), ("Guten Morgen", "Translate this"), ("Guten Morgen", "Translate to English"), ("their going home", "Fix the spelling"),
 ]
 
+E = "\U0001f600"
+PLAIN = [  # order, marked, new. All of these need no model
+    ("Title case", "o'brien and mcdonald at the well-known caf\xe9", "O'Brien and McDonald at the Well-Known Caf\xe9"), ("Title case", "state-of-the-art tools", "State-of-the-Art Tools"), ("Title case", "rock 'n' roll", "Rock 'n' Roll"), ("Title case", "the 3rd day", "The 3rd Day"),
+    ("Title case", "go to example.com/some-page now", "Go to example.com/some-page Now"), ("Title case", "read file.txt", "Read file.txt"), ("Title case", "the usa and u.s. law", "The USA and U.S. Law"), ("Title case", "snake_case name", "snake_case Name"), ("Title case", "e\u0301clair", "E\u0301clair"),
+    ("Title case", "\u043f\u0440\u0438\u0432\u0435\u0442 \u043c\u0438\u0440", "\u041f\u0440\u0438\u0432\u0435\u0442 \u041c\u0438\u0440"), ("All caps", "see example.com/Ab", "SEE example.com/Ab"), ("Sentence case", "the U.S. is big. am i. ok", "The U.S. is big. Am I. Ok"),
+    ("Sort this alphabetically", "item 10\nitem 2\nitem 1", "item 1\nitem 2\nitem 10"), ("Sort this alphabetically", "- [ ] milk\n- [x] eggs\n- [ ] ash", "- [ ] ash\n- [x] eggs\n- [ ] milk"), ("Sort this alphabetically", "b\r\na", "a\r\nb"), ("Sort this alphabetically", "b\na\n", "a\nb\n"),
+    ("Sort this alphabetically", "\u0141\xf3d\u017a\nlemon\nzoo", "lemon\n\u0141\xf3d\u017a\nzoo"), ("Number the lines", "1. a\n2. b", "1. a\n2. b"), ("Number the lines", "2) a\n5) b", "1. a\n2. b"), ("Number the lines", "1. a\nb", "1. 1. a\n2. b"), ("Make it a numbered list", "- [ ] a\n- [x] b", "1. [ ] a\n2. [x] b"),
+    ("Reverse the lines", "a\nb\n", "b\na\n"), ("Reverse the lines", "1. a\n2. b", "1. b\n2. a"), ("Join the lines", "well-\nknown", "well-known"), ("Join the lines", "a -\nb", "a - b"), ("Remove the emojis", f"hi{E}there", "hi there"), ("Remove the emojis", f"a\n{E}\nb", "a\nb"), ("Remove the emojis", E, ""),
+]
+
 
 def orders():
     for want, pairs in ((False, WORDS), (True, ORDERS)):
@@ -65,6 +75,9 @@ def orders():
 
 def main():
     orders()
+    for said, old, new in PLAIN:
+        check(f"{said}: {old!r}", plainly.changed(said, old), new)
+        if new and not said.startswith("Reverse") and "1. 1." not in new: check(f"twice is the same: {said}: {old!r}", plainly.changed(said, new), new)
     print(f"{n - len(bad)} of {n}" + ("" if not bad else "   FAILED")); sys.exit(bool(bad))
 
 

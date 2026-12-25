@@ -10,11 +10,14 @@ THIS = r"(?:(?:all of |all )?(?:this|that|it|these|those|them|everything)(?: (?:
 SET = rf"(?:(?:make|put|write|turn|change|convert|set|switch) {THIS} (?:all )?(?:(?:in|into|to) )?(?:all )?)?"
 LINES = r"(?:the |these |those |my |all |all the |them |this |it )*(?:lines?|list|items|points|rows|entries|names|words)?"
 OUT = r"(?:remove|delete|drop|cut|take out|get rid of|strip|strip out|lose|clear|clear out|kill|no|without)(?: (?:the|all|any|all the|all of the|these|those|every))*"
-LINK = re.compile(r"(?:https?://|www\.)\S+|(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<!\w)[@#]\w[\w.-]*")
+LINK = re.compile(r"(?:https?://|www\.)\S+|(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<!\w)[@#]\w[\w.-]*|\b[A-Za-z]:\\\S+|(?<![\w.])(?:[\w-]+\.)+(?:com|org|net|io|dev|app|edu|gov|info|co|uk|de|fr|eu|test|txt|pdf|docx?|xlsx?|pptx?|csv|json|html?|js|css|py|md|png|jpe?g|zip|exe|mp[34])\b(?:/\S*)?")
 SMALL = set("a an the and but or nor for so yet as at by in of off on per to up via vs with from into onto over".split())
+SHORT = set("usa uk eu usb pdf html css faq ceo cfo cto api url gps nasa fbi cia nato tv dj diy atm".split())          # nobody writes these as "Usa"
+WORD = r"(?<![\w\u0300-\u036f])[^\W\d_](?:[^\W_]|[\u0300-\u036f])*(?:['\u2019][^\W\d_](?:[^\W\d_]|[\u0300-\u036f])*)*(?![\w\u0300-\u036f])"          # an accent can be a letter of its own
 EMOJI = re.compile("(?:[0-9#*]\ufe0f?\u20e3|[\U0001f1e6-\U0001f1ff]{2}|[\U0001f000-\U0001faff\u2600-\u26ff\u2700-\u2712\u2716\u271d\u2721-\u27bf\u2b1b\u2b1c\u2b50\u2b55\u231a\u231b\u23e9-\u23f3\u23f8-\u23fa\u3030\u303d]"
                    "[\ufe0f\ufe0e\U0001f3fb-\U0001f3ff\U000e0020-\U000e007f]*(?:\u200d[\U0001f000-\U0001faff\u2600-\u27bf\u2b1b][\ufe0f\U0001f3fb-\U0001f3ff]*)*|[\xa9\xae\u2122\u203c\u2049\u2139\u2194-\u21aa\u2934\u2935\u2b05-\u2b07\u25aa-\u25fe]\ufe0f)")
-POINT = re.compile(r"(\s*)(?:[-*\u2022\u2013\u2014\u00b7\u25aa\u25cf\u25e6]\s+|\d{1,3}[.)]\s+|\[[ x]\]\s+)?(.*)")
+POINT = re.compile(r"(\s*)(?:[-*\u2022\u2013\u2014\u00b7\u25aa\u25cf\u25e6]\s+|\d{1,3}[.)]\s+)?(.*)")
+TICK = re.compile(r"\[[ xX]?\]\s+")
 
 
 # ---- letters
@@ -35,7 +38,7 @@ def shouted(text):
 def titled(text, every=False):
     """every: "capitalize every word". Else the small words in the middle stay small. A word with capitals inside, like iPhone or USB, stays as it is."""
     def line(m):
-        words = list(re.finditer(r"[^\W\d_][^\W_]*(?:['\u2019][^\W\d_]+)*", m[0]))
+        words = list(re.finditer(WORD, m[0]))
         spots = {(w.start(), w.end()): n for n, w in enumerate(words)}
         links = [x.span() for x in LINK.finditer(m[0])]
 
@@ -43,10 +46,16 @@ def titled(text, every=False):
             word, n = w[0], spots[w.span()]
             if any(a <= w.start() < b for a, b in links) or re.search(r"[A-Z]", word[1:]):
                 return word
+            if word.casefold() in SHORT:
+                return word.upper()
+            if m[0][w.end():w.end() + 1] == "-" == m[0][max(0, w.start() - 1):w.start()] and word.casefold() in SMALL or word == "n" and m[0][max(0, w.start() - 1):w.start()] in ("'", "\u2019"):          # state-of-the-art, rock 'n' roll
+                return word
+            if k := re.match(r"(?i)[odl]['\u2019](?=\w{3})|mc(?=\w{4})", word):                       # O'Brien, McDonald
+                return k[0].capitalize() + word[k.end()].upper() + word[k.end() + 1:]
             if not every and 0 < n < len(words) - 1 and word.casefold() in SMALL and not re.search(r"[.:!?\u2014-]\s*$", m[0][:w.start()]):
                 return word.lower()
-            return word[0].upper() + word[1:]
-        return re.sub(r"[^\W\d_][^\W_]*(?:['\u2019][^\W\d_]+)*", one, m[0])
+            return word[0].title() + word[1:]
+        return re.sub(WORD, one, m[0])
     return re.sub(r"[^\n]+", line, cased(text, str.lower) if shouted(text) else text)
 
 
@@ -57,8 +66,8 @@ def sentenced(text):
         return None
     links = [x.span() for x in LINK.finditer(text)]
     free = lambda at: not any(a <= at < b for a, b in links)
-    text = re.sub(r"(?:^|(?<=\n)|(?<=[.!?] )|(?<=[.!?]\n))([\s\"'\u201c(\u2022*-]*)([^\W\d_])(?![A-Z])", lambda m: m[1] + (m[2].upper() if free(m.start(2)) and not re.search(r"\b(?:e\.g|i\.e|etc|vs|approx|mr|mrs|dr|no)\. $", text[:m.start()], re.I) else m[2]), text)
-    return re.sub(r"(?<![\w.'\u2019/-])i(?=(?:['\u2019](?:m|ll|ve|d)\b)|[\s,;!?]|$)", lambda m: "I" if free(m.start()) else "i", text)
+    text = re.sub(r"(?:^|(?<=\n)|(?<=[.!?] )|(?<=[.!?]\n))([\s\"'\u201c(\u2022*-]*)([^\W\d_])(?![A-Z])", lambda m: m[1] + (m[2].upper() if free(m.start(2)) and not re.search(r"\b(?:e\.g|i\.e|etc|vs|approx|mr|mrs|dr|no)\. $", text[:m.start()], re.I) and not re.search(r"\b(?:[^\W\d_]\.){2,} $", text[:m.start()]) else m[2]), text)
+    return re.sub(r"(?<![\w.'\u2019/-])i(?=(?:['\u2019](?:m|ll|ve|d)\b)|[\s,;!?]|\.(?!\w)|$)", lambda m: "I" if free(m.start()) else "i", text)
 
 
 # ---- lines
@@ -97,35 +106,56 @@ def numbered(text):
     n = 0
     if "\n" not in text.strip():
         return None
+    again = all(re.match(r"\d{1,3}[.)] ", x) for x in text.split("\n") if x.strip())          # they have numbers: new ones, and not a second one each
 
     def one(x):
         nonlocal n
         if not x.strip():
             return x
         n += 1
-        return f"{n}. " + (POINT.fullmatch(x)[2] if re.match("[-*\u2022] ", x) else x)
+        return f"{n}. " + (POINT.fullmatch(x)[2] if again or re.match("[-*\u2022] ", x) else x)
     return "\n".join(map(one, text.split("\n")))
 
 
 def ordered(text, back=False):
     """A to Z. A mark or a number in front of a line does not count, and the numbers stay where they are."""
-    lines = rows(text)
+    end = text[len(text.rstrip("\n")):]
+    lines = rows(text[:len(text) - len(end)])
     if not lines or not all(x.strip() for x in lines):
         return None
     top, lines = (lines[:1], lines[1:]) if head(lines) else ([], lines)
     parts = [(x[:len(x) - len(POINT.fullmatch(x)[2])], POINT.fullmatch(x)[2]) for x in lines]
     if len({len(x) - len(x.lstrip()) for x in lines}) > 1:          # what is indented belongs to the line above it
         return None
-    plain = lambda x: "".join(c for c in unicodedata.normalize("NFD", x[1].casefold()) if not unicodedata.combining(c)).lstrip("\"'\u201c([")
+
+    def plain(x):
+        """Without accents, marks and boxes to tick. A number counts as one: "item 2" is before "item 10"."""
+        said = "".join(c for c in unicodedata.normalize("NFD", TICK.sub("", x[1], count=1).casefold().translate(LIKE)) if not unicodedata.combining(c)).lstrip("\"'\u201c([")
+        return [(0, int(y), "") if y.isdecimal() else (1, 0, y) for y in re.split(r"(\d+)", said) if y]
     done = sorted(parts, key=plain, reverse=back)
     if all(re.match(r"\s*\d", a) for a, _ in parts):
         done = [(a, b) for (a, _), (_, b) in zip(parts, done)]
-    return "\n".join(top + [a + b for a, b in done])
+    return "\n".join(top + [a + b for a, b in done]) + end
+
+
+LIKE = str.maketrans({"\u0142": "l", "\xf8": "o", "\u0111": "d", "\xe6": "ae", "\u0153": "oe"})
+
+
+def turned(text):
+    """The last line first. Numbers in front stay where they are, and so does a line break at the end."""
+    end = text[len(text.rstrip("\n")):]
+    lines = text[:len(text) - len(end)].split("\n")
+    if len(lines) < 2:
+        return None
+    marks = [re.match(r"\s*\d{1,3}[.)]\s+", x) for x in lines]
+    if all(marks):
+        return "\n".join(m[0] + x[n.end():] for m, x, n in zip(marks, lines[::-1], marks[::-1])) + end
+    return "\n".join(lines[::-1]) + end
 
 
 def joined(text):
     lines = [x.strip() for x in text.split("\n") if x.strip()]
-    return " ".join(lines) if not any(re.match(r"(?:[-*\u2022]|\d{1,3}[.)])\s", x) for x in lines) else None          # points in one line are no sentence yet
+    return re.sub(r"(?<=[^\W\d_]-)\n(?=[^\W\d_])", "", "\n".join(lines)).replace("\n", " ") if not any(re.match(r"(?:[-*\u2022]|\d{1,3}[.)])\s", x) for x in lines) else None          # points in one line are no sentence yet
 
 
 def once(text):
@@ -141,6 +171,8 @@ def once(text):
 def bare(text):
     """Without emojis, and without the space that stood before one."""
     text = re.sub(rf"(?:(?<=\S) (?={EMOJI.pattern}))?{EMOJI.pattern}(?:(?<=.)(?=\n|$))?", "\0", text)
+    text = re.sub(r"(?m)^(?:[ \0]*\0[ \0]*)\n", "", text)                     # a line of nothing else goes as a whole
+    text = re.sub(r"(?<=[^\W_])\0+(?=[^\W_])", " ", text)
     text = re.sub(r"(?m)^(?:\0+ ?)+", "", text)
     return re.sub(r"\0+", "", text)
 
@@ -180,7 +212,7 @@ WAYS = [(re.compile(rule), way) for rule, way in (
     (rf"(?:{SET}|use )?(?:straight|plain|dumb) quotes|(?:straighten|unsmart) (?:the |all |all the )?quotes|(?:{OUT}|replace) (?:the )?(?:curly|smart) quotes(?: with straight (?:ones|quotes))?", straight),
     (rf"{OUT} (?:double|extra|duplicate|repeated|multiple) spaces", lambda t: re.sub(r"(?<=\S)[ \t]{2,}(?=\S)", " ", re.sub(r"(?m)[ \t]+$", "", t))),
     (rf"{OUT} (?:duplicates?|duplicate lines|repeated lines|double lines)", once),
-    (r"(?:reverse|flip) (?:the )?(?:lines|order of the lines|line order)", lambda t: "\n".join(t.split("\n")[::-1]) if "\n" in t else None),
+    (r"(?:reverse|flip) (?:the )?(?:lines|order of the lines|line order)", turned),
     (rf"(?:put|wrap) {THIS} in (?:double )?(?:quotes|quotation marks)|(?:put|add) (?:quotes|quotation marks) around {THIS}", around('"', '"')),
     (rf"(?:put|wrap) {THIS} in (?:round )?(?:brackets|parentheses)|(?:put|add) (?:brackets|parentheses) around {THIS}", around("(", ")")))]
 FRONT = re.compile(r"^(?:(?:please|can you|could you|would you|okay|ok|now|hey|terp ?pilot|and|just) )+")
@@ -211,4 +243,5 @@ def count(said, text):
 def changed(said, text):
     """The new text, or None if this order, or this text, is one for the model."""
     said = bared(said)
-    return next((way(text) for rule, way in WAYS if rule.fullmatch(said)), None)
+    new = next((way(text.replace("\r\n", "\n")) for rule, way in WAYS if rule.fullmatch(said)), None)
+    return new if new is None or "\r\n" not in text else new.replace("\n", "\r\n")
