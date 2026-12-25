@@ -9,7 +9,6 @@ sources = [
   "https://raw.githubusercontent.com/alphagov/govuk-developer-docs/main/source/manual/zendesk.html.md",
   "https://raw.githubusercontent.com/grigrigri1235/knowledge_graphs/main/handbook/content/handbook/eta/css/zendesk/agent-workspace/_index.md",
   "https://raw.githubusercontent.com/web-arena-x/webarena-infinity/HEAD/apps/user-manuals/zendesk/agent-guide/ticket-basics/using-agent-home-to-manage-your-work-efficiently.md",
-  "https://raw.githubusercontent.com/gleanwork/glean-developer-site/HEAD/snippets/zendesk-ticket-redirection/snippet-01.yaml",
 ]
 note = "On the company's own host: /agent/tickets/ID, /agent/filters/ID a view, /agent/search/1?type=ticket&q=WORDS (type=user finds people). A reply is public, which the customer gets, or an internal note: look which one is chosen before you type."
 
