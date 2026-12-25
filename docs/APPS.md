@@ -70,7 +70,13 @@ Lists, forms and copying between windows have been tried on practice pages, not 
 
 Hold **Ctrl+Alt+D**, speak, let go. Your words are typed where the cursor is. No call is needed, and your voice stays on this PC, unless you chose ears on another one. In a call, "type everything I say" does the same until you say "done". The live voice gets silence meanwhile. Only words in the same breath as that sentence go to OpenAI.
 
-On the way: "new line", "new paragraph", "scratch that", "no, make that Thursday". If there is no box to type in, the text waits on the clipboard. Names it always gets wrong go into Settings, "Your words". Dictation is made for English: with another language chosen in Settings it writes in that one, but types corrections such as "no, make that Thursday" as you say them. It never goes into a terminal, because there every line can run.
+You can start the message in the same breath as the request. Try "Type what I say: Hi Ada." Even if the first words sound like a command, they go into the box. To finish, say "done" on its own.
+
+In English, a pause matters. "All done" on its own ends dictation. To write it and keep going, say "type the words all done" in one breath. This also works for "scratch that", "stop dictating" and "new line". Say "new line" by itself to make the actual line break.
+
+Choose your language in Settings. With a speech model for that language you can also start dictation, ask for a new line or paragraph and finish in Spanish, German, French, Portuguese or Italian. Corrections such as "no, make that Thursday" work only in English. In English, try "new line", "new paragraph" and "scratch that". Names it always gets wrong go into Settings, "Your words".
+
+Dictation stays out of password boxes and terminals. If you move the cursor or select other words while it is correcting a sentence, look for a message on the bar. When it cannot safely finish the change or there is no box to type in, it offers the missing text on the clipboard.
 
 - **Marks and lists.** "All caps urgent", "quote no way unquote" and "bullet point eggs" are written the way you mean them.
 - **It fits the program.** In a chat the last full stop is left out, and in a mail the greeting gets a line of its own. Say "use the casual style here" when you are not dictating, and it writes small letters in that app; "use the plain style here" writes as you say it. The same is in Settings, "Dictation fits the program".
@@ -90,5 +96,7 @@ On the way: "new line", "new paragraph", "scratch that", "no, make that Thursday
 "Undo that", "undo the last three", "undo everything", "undo the rename", "put the volume back". Right after a request that can go back, a small **Undo** stands beside the bar for a few seconds. It does the same as saying "undo that".
 
 It puts back text, files, windows, settings, sound and drawings, also files it put in the Recycle Bin. What you changed yourself since then stays as you left it. What was sent, posted or deleted for good cannot be taken back, and it says so. More than ten minutes later, "undo that" means your own last step in the app.
+
+If you changed a draft again after TerpPilot rewrote it, Undo can put your old words on the clipboard so you can paste them yourself. If the site has turned the same box into a password field, Undo leaves it alone and copies nothing.
 
 What it asks before it does it: [You stay in charge](SAFETY.md).

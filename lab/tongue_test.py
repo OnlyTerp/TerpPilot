@@ -171,10 +171,27 @@ ok("nothing was said", tongue.has("nothing", "¡Gracias por ver el video!") and 
 ok("words of other scripts are gone", words.clean("Открой почту — 你好, ¿Sí?") == ["открой", "почту", "你好", "sí"] and words.clean("Foo™ 3²") == ["foo", "3"])
 ok("say", tongue.say("Something of the brain's.") == "Something of the brain's." and tongue.say("tea: time's up.") == "tea: se acabó el tiempo.")
 
+for language, prose, line, paragraph in (
+    ("es", "La nueva línea de metro abre el viernes. Tenemos otra línea de productos.", "nueva línea", "nuevo párrafo"),
+    ("de", "Jede neue Zeile zählt. Ein neuer Absatz ist nötig.", "neue Zeile", "neuer Absatz"),
+    ("fr", "Une nouvelle ligne de métro. Voir le prix à la ligne 12.", "nouvelle ligne", "nouveau paragraphe"),
+    ("pt", "Na próxima linha há um erro. O novo parágrafo explica tudo.", "nova linha", "novo parágrafo"),
+    ("it", "Luca è a capo del progetto. La nuova linea è veloce.", "nuova riga", "nuovo paragrafo"),
+):
+    tongue.use(language)
+    ok(prose, dictate.written(prose) == prose)
+    ok(line, dictate.written(f"Ana, {line}, Rosa. {paragraph}. Max.") == "Ana\nRosa.\n\nMax.")
+tongue.use("es")
+
 # reminders at a time of day, said at ten in the morning on a Thursday: what is set, or None if the brain has to look at the time
 NOW = time.mktime((2026, 12, 24, 10, 0, 0, 0, 0, -1))
 def rings(c, said, now=NOW):
     tongue.use(c); return [(s["at"], s.get("on") or s.get("days"), s.get("for")) if (s := when.asked(reflex.plain(p), now)) else None for p in tongue.parts(said)]
+for c, (at, _) in THERE.items():
+    said = next(p for p in tongue.ALL[c]["do"]["wake me {when}"] if "{when}" in p)
+    alarm = next(iter(tongue.spread(said))).format(when=at)
+    ok(f"{c}: tomorrow in the daytime", rings(c, alarm) == [("07:30", "2026-12-25", None)])
+    ok(f"{c}: tomorrow just after midnight needs a question", rings(c, alarm, NOW - 8 * 3600) == [None])
 for c, said, *want in (("es", "Recuérdame a las 9 de la noche llamar a mamá", "21:00", "2026-12-24", "to llamar a mamá"), ("es", "Recuérdame a las 8 de la mañana llamar al médico", "08:00", "2026-12-25", "to llamar al médico"),
                        ("es", "Recuérdame todos los días a las 9 de la noche tomar la pastilla", "21:00", list(range(7)), "to tomar la pastilla"), ("es", "Recuérdame a las 9 de llamar a mamá", "21:00", "2026-12-24", "to llamar a mamá"),
                        ("es", "Recuérdame el lunes a las 9 llamar a Ana", "09:00", "2026-12-28", "to llamar a ana"), ("es", "Recuérdame a las 7 y media llamar a Ana", "19:30", "2026-12-24", "to llamar a ana"), ("es", "Pon la alarma para el lunes a las 8", "08:00", "2026-12-28", None),
@@ -187,6 +204,8 @@ for c, some in dict(es="a las 12 de la noche apagar el horno|a las 9 de la noche
     for x in some.split("|"): said = dict(es="Recuérdame ", pt="Lembra-me ", it="Ricordami ", fr="Rappelle-moi ", de="Erinnere mich ")[c] + x; ok(f"{c}: {said!r} rings {rings(c, said)}", rings(c, said) == [None])
 for c, said in (("es", "Pon una alarma para el 15"), ("it", "Svegliami alle 5 di notte"), ("de", "Wecker um 5 vor 0"), ("fr", "Réveille-moi à 0 heures moins 10"), ("es", "Despiértame a las 0 menos 10")): ok(f"{c}: {said!r} rings {rings(c, said)}", rings(c, said) == [None])
 # "às vinte e duas" is ten in the evening, and with something behind it that is not in the list the brain takes it
+for said, at in (("Me acorda às 25", None), ("Coloca um alarme para as vinte e cinco", "20:05"), ("Me acorda às vinte e cinco horas", None)):
+    ok(f"pt: {said!r} gives {at}", [x and x[0] for x in rings("pt", said)] == [at])
 for said, at in {"Me acorda às vinte e duas": "22:00", "Coloca um alarme para as vinte e uma": "21:00", "Me lembra às vinte e duas de tomar o remédio": "22:00", "Me acorda às vinte e três horas": "23:00", "Me acorda às vinte": "20:00", "Me acorda às vinte e cinco": "20:05",
                  "Me acorda às vinte e duas e meia": None, "Me acorda às vinte e duas e trinta": None}.items(): got = rings("pt", said); ok(f"pt: {said!r} rings {got}", [x and x[0] for x in got] == [at])
 # without a word between them, a number behind the hour may be the first word of what it is about

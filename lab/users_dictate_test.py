@@ -66,22 +66,13 @@ ONCE = {"open y-youtube": "open youtube", "s-s-scroll down": "scroll down", "n-n
         "set a pasta timer for five minutes": "set a pasta timer for five minutes", "open d-day": "open d day"}
 
 
-class Dictating:
-    """A Dictation that writes down what became of a phrase."""
-
-    def __init__(self):
-        self.did = ""
-
-    def __getattr__(self, name):
-        return lambda *a, **k: setattr(self, "did", self.did or name)
-
-
 def ended(text):
-    d = Dictating()
-    d.looked = d.key = None
-    d.s, d.old, d.raw = Fake(pending=None), "", ""
-    dictate.Dictation.command(d, text)
-    return d.did == "finish"
+    # Use the real command parser. Merely checking whether a phrase is literal
+    # must not count as having acted on it.
+    d, finished = dictate.Dictation(Fake(pending=None)), []
+    d.finish = lambda: finished.append(True)
+    d.command(text)
+    return bool(finished)
 
 
 def number(text):

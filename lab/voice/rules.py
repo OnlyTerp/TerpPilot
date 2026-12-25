@@ -114,8 +114,35 @@ def yes_said_before_but_written_after():       # the voice service writes it dow
         s = fresh(); t, out = asked(s); s.ear = time.perf_counter() - 1; says(s, "Delete the standing mat order?"); time.sleep(.05); hear(s, "Yeah."); open_ = not out; s.ear = time.perf_counter() + .4; hear(s, "Yeah."); t.join(.5); return open_ and out == [True]
     got = [one(1, "Yeah."), one(None, "Yeah."), one(8, "Yeah."), one(1, "No."), again()]; return got == [[], [True], [True], [False], True] or print("   ", got)
 def yes_and_is_not_over():
-    if wrong := [t for t, want in (("Yes, and", None), ("Yeah, so...", None), ("Yes and, um", None), ("Yes, and do it.", True), ("And yes.", True), ("So, yes.", True), ("Yes, do so.", True), ("Definitely so.", True), ("Do so and", None), ("No, and", False)) if words.verdict(t) is not want]: return print("   ", wrong)
-    s = fresh(); t, out = asked(s); says(s, "Delete the standing mat order?"); part(s, "Yes, and"); settle(.9); hear(s, "Yes, and tell Tom to wait."); open_ = not out; s.answer(False, "test"); t.join(2); return open_
+    # Wait for the rest. A second instruction can change what the yes was about.
+    for want, phrases in ((None, ("Yes, and", "Yeah, so...", "Yes and, um", "Yes, and send it.", "Definitely so far.", "Do so and")),
+                          (True, ("And yes.", "So, yes.", "Yes, do so.", "Yes, do it.", "Definitely.", "Yes, and do it.", "Definitely so.")), (False, ("No, and",))):
+        if wrong := [t for t in phrases if words.verdict(t) is not want]:
+            return print("   ", wrong)
+    for ending in ("come over.", "wait."):
+        s = fresh(); t, out = asked(s)
+        try:
+            says(s, "Delete the standing mat order?")
+            part(s, "Yes, and"); settle(.9)
+            if not s.pending or out: return False
+            hear(s, "Yes, and tell Tom to " + ending)
+            # "wait" vetoes the action. Check the result after it arrives, not whether
+            # the waiting thread happened to run yet.
+            if ending == "wait.":
+                t.join(2)
+                if out != [False]: return False
+            else:
+                for phrase in ("Yes, and send it.", "Definitely so far."):
+                    if not s.pending or out: return False
+                    hear(s, phrase)
+                if not s.pending or out: return False
+                hear(s, "Yes, do it.")
+                t.join(2)
+                if out != [True]: return False
+        finally:
+            s.answer(False, "test")
+            t.join(2)
+    return True
 def yes_and_stop_ends_the_job():         # "Yeah, stop" did, and "Ja, stopp" went on as another request
     import tongue
     def one(code, text, alone):
@@ -866,6 +893,71 @@ def dictation_types_and_ends():
     s, ran, page = moded(); here(s, "Just type everything I say till I say done.")
     for t in ("Delete the old one.", "Um, new line, open YouTube tomorrow.", "Send it to Sam.", "Scratch that."): here(s, t); hear(s, t); hand(s, t)
     here(s, "Done."); hear(s, "Done."); time.sleep(.2); return page.text == "Delete the old one.\nopen YouTube tomorrow." and s.mode == "" and not ran and s.jobs.empty()
+def dictation_opens_once():
+    import io
+    said = "Type what I say: Open the Canary folder."
+    for early in (True, False):
+        s, p = fresh(), Page()
+        s.desktop, s.terppilot.risk = Fake(current=lambda: p), lambda step, w: None
+        s.ears.best, s.file, s.log = True, io.StringIO(), Session.log.__get__(s)
+        if early:
+            hear(s, said); hand(s, said)
+            if s.dictation.on or p.text or not s.jobs.empty(): return False
+        here(s, said)
+        if s.mode != "dictate" or p.text != "Open the Canary folder.": return False
+        hear(s, said); hand(s, said); here(s, "Done.")
+        hear(s, said); hand(s, said)               # even when the service repeats it after he is done
+        if s.mode or not s.jobs.empty() or s.sure_of() or "Canary" in s.file.getvalue() + str(s.recent): return False
+        kept = []; s.passed_on = kept.append
+        s.on_voice("handoff", dict(id="next", text="Go home.", talk=[("user", said), ("assistant", "Ready."), ("user", "Go home.")]))
+        if kept[0]["talk"] != [("assistant", "Ready."), ("user", "Go home.")]: return False
+    return True
+def dictation_passed_on_in_pieces():
+    """A late request can have just the words that were dictated, without the opening."""
+    import io, voice
+    s, p, got = fresh(), Page(), []
+    s.desktop, s.terppilot.risk = Fake(current=lambda: p), lambda step, w: None
+    s.file, s.log, s.passed_on = io.StringIO(), Session.log.__get__(s), got.append
+    v = voice.Voice(s.on_voice)            # just the event decoder, no connection
+    def request(which, line, *talk):
+        v.realtime("itemAdded", dict(item=dict(type="handoff_request", handoff_id=which, input_transcript=line,
+                   active_transcript=[dict(role=who, text=text) for who, text in talk])))
+    body = "Open the Canary folder."
+    said = "Type what I say: " + body
+    request("first", body, ("user", said))
+    request("short", "Canary folder", ("user", said), ("assistant", "Ready."))
+    here(s, said)
+    if p.text != body or s.mode != "dictate": return False
+    v.realtime("transcript/delta", dict(role="user", delta="Send Canary"))
+    s.dictation.drop()
+    part = "Send Canary the note."
+    request("early", part, ("user", part))      # after he let go but before the final words
+    v.realtime("transcript/done", dict(role="user", text=part))
+    request("late", part, ("user", part))
+    if got or not s.jobs.empty() or "canary" in (s.file.getvalue() + str((s.traced, s.raw, s.turn, s.recent, s.kept))).lower(): return False
+    before, ready, now = ("user", "Keep the folder open."), ("assistant", "Ready."), ("user", "Go home.")
+    request("next", now[1], before, ready, ("user", said), ("user", part), now)
+    if len(got) != 1 or got.pop()["talk"] != [before, ready, now]: return False
+    # He really did repeat the same words. Allow the new one, never the earlier request again.
+    v.realtime("transcript/done", dict(role="user", text=part))
+    request("late", part, ("user", part))
+    request("new", part, ("user", part), ready, ("user", part))
+    if s.quiet: s.quiet.cancel()
+    return len(got) == 1 and got[0]["id"] == "new" and got[0]["talk"] == [ready, ("user", part)]
+def dictation_cannot_answer():
+    s = fresh()
+    s.mode = "dictate"
+    part(s, "Yes")
+    s.mode = ""
+    t, out = asked(s)
+    try:
+        s.pending["put"] = time.perf_counter() - 5
+        s.on_voice("heard", dict(text="Yes.", final=True))
+        hand(s, "Yes.")
+        return bool(s.pending) and not out and not s.recent and s.jobs.empty()
+    finally:
+        s.answer(False, "test")
+        t.join(2)
 def no_dictation_into_a_terminal():
     s, ran, page = moded("Type in the terminal"); here(s, "Start dictating."); return s.mode == "" and page.text == ""
 
@@ -1163,6 +1255,7 @@ def only_he_goes_on_with_a_routine():      # what a page says can reach a model,
     h.state = dict(routines={"stream mode": dict(steps=list(steps))}, course=course.new("stream mode", steps)); h.running, h.sign, h.which, h.own, h.lately, h.lesson = set(), "a" * 16, None, False, ("", 0), Fake(begin=lambda name: did.append("lesson"), do=lambda edit: did.append("lesson"), state="")
     course.mark(h.state["course"], 0, "done"); course.stop(h.state["course"], 1, "failed", "it did not load"); h.host = Fake(said="go on with stream mode", addons={}, approve=lambda what, item="": asked_.append((what, item)) or yes[0])
     h.pick_up, h.start, h.store = lambda how, at=None: did.append(how), lambda *a: did.append("long"), lambda *a, **k: did.append("edit")
+    h.forget_run = lambda run: did.append("forget" if run is h.state["course"] else "wrong run")
     def serve(step):
         try: h.serve(dict(step, do="habit"))
         except (pc.Trouble, pc.Declined) as e: return type(e)
@@ -1276,6 +1369,7 @@ HALF = sys.argv[1] if sys.argv[1:] else ""         # paint: only those in the st
 side = [threading.Thread(target=lambda f=f: came.update({f: f()}), daemon=True) for f in CALLS if HALF != "paint"]; [t.start() for t in side]; [t.join(90) for t in side]        # mostly waiting, so side by side
 TESTS = (a_first_part_never_needs_a_yes, only_he_goes_on_with_a_routine, half_a_sentence_is_no_yes, a_stop_is_heard_while_the_ears_write, talk_right_after_silent_waits_for_the_voice, a_voice_that_gave_up_ends_only_its_own, a_video_of_another_job_is_left_alone, a_text_that_arrives_as_keys_asks_like_a_key, the_account_address_hides_no_other_rule, a_note_goes_only_when_he_wants_it_gone, an_agents_command_is_asked_every_time, last_buttons_ask_in_every_language, only_the_timer_he_named_goes, a_routine_asks_before_it_replaces_a_long_text, renames_only_the_files_he_heard_of, a_no_tells_what_was_done_already, opening_is_not_all_of_it, one_step_of_two_is_not_all, no_guessing_in_a_menu, closed_is_proof, a_folder_without_being_told_so, no_and_then_something_else, a_no_ends_the_request, opens_folders_and_asks_for_programs, the_folder_with_that_very_name, proof_in_ordinary_windows, that_file_is_not_the_file_menu, report_after_a_stop, *CALLS, half_a_word_is_waited_for, what_this_pc_has_not_heard_yet_is_waited_for, cancel_is_told_from_content, stop_said_more_than_once, cancel_in_a_message_with_the_local_voice, cancel_in_a_message_after_a_pause, cancel_in_other_languages, cancel_at_a_question_is_a_no, a_question_of_his_is_no_yes, asked_back_he_hears_the_question_again, yes_with_a_no_in_it, no_and_what_else_he_says, stop_in_his_own_words, cancel_typed_in_the_bar, every_stop_counts, stop_counts_while_the_window_is_found, cancel_with_the_local_voice, taken_back_is_told_unless_something_new_began, two_things, the_rest_is_still_to_come, press_is_an_order, thinks_then_draws, said_like_news_but_meant_as_a_change, half_a_second_version_replaces_nothing, advice_goes_to_the_thinker, advice_while_the_first_half_is_not_taken_up, a_fact_for_the_voice_never_waits, half_a_sentence_corrects_nothing, on_hold_nothing_is_a_request, hold_on_while_it_works_is_no_hold, quiet_still_works_and_shows, yes_counts_while_quiet, dictation_types_and_ends, no_dictation_into_a_terminal, heard_twice_but_said_once, misheard_search_is_done_again, chatter_before_it_as_a_phrase_of_its_own, chatter_in_front, misheard_words_are_put_right, brain_starts_over_with_the_right_words, scrolling_ends_when_told, missed_request_still_runs, answered_instead_of_passed_on, odd_spacing_loses_no_words, still_talking_is_left_alone, passed_on_in_time_runs_once, order_after_a_remark, chat_is_left_alone, missed_answer_is_not_a_request, yes_to_another_question, right_question, button_that_changed_is_left_alone, quick_press_lands_on_the_button, quick_press_follows_a_button_that_moved, quick_press_drops_a_button_that_changed, quick_press_drops_when_something_lies_over_it, end_of_a_done_request_is_no_request, quick_press_drops_when_the_tab_changed, quick_press_obeys_stop, short_command_runs_before_the_voice_passes_it_on, passed_on_while_it_is_being_tried, not_for_here_goes_the_usual_way, same_short_command_twice, he_was_not_done_yet, short_command_and_then_some, heard_here_first, heard_here_and_a_bit_differently, heard_here_and_then_some, heard_here_twice, heard_here_in_the_middle_of_a_sentence, heard_here_behind_a_longer_request, heard_here_but_not_for_here, heard_here_while_the_voice_talks, heard_here_stops_at_once, two_spellings_of_a_number, long_order_starts_before_the_voice_passes_it_on, long_order_waits_while_he_goes_on, voice_was_faster_with_a_long_order, remark_after_the_deed, reacting_to_an_event_never_waits, complaint_is_not_a_request, heard_here_is_no_yes, complaint_is_written_down, late_goodbye_spares_the_next_call, deaf_call_starts_over, once, twice_if_said_twice, nothing_said, goes_on, late_word, stop_in_same_breath, stop_after_a_pause, yes_in_an_open_turn, leftover_of_a_yes, old_request_again, silent_voice_is_told_again, not_told_twice, yes_after, yes_before, yes_overlapping, yes_said_before_but_written_after, yes_and_is_not_over, yes_and_stop_ends_the_job, voice_cannot_say_yes, unclear, no, stop, stop_when_idle, freezes, a_half_heard_stop_holds_up_nothing_later, frozen_then_stopped, terminal_needs_a_yes, asked_to_hear_it_so_it_is_said, long_message_is_asked_about_shortly, a_call_starts_with_what_came_in_before, open_the_picture_is_not_the_pdf, drawings_meant_for_paint, a_tree_is_a_tree, shapes_on_paper, undo_goes_where_the_drawing_is, the_page_ends_where_paint_ends_it, nothing_on_the_page_is_drawn_over, it_lands_where_it_was_meant_to, undo_in_paint_spares_what_he_did_since, his_clipboard_waits_until_paint_has_taken_it, only_into_paint_itself, stopping_a_drawing_lets_the_model_go, an_old_drawing_never_reaches_a_new_one, sliders_over_the_page_hide_no_corner, ink_beside_the_page_is_taken_back, a_full_page_with_a_thin_margin_is_full, quiet_and_more_is_no_yes, quiet_and_a_request_beside_a_question_that_waits, programs_that_let_others_in_are_asked_about, not_quite_a_yes, a_question_about_the_same_thing_is_not_ours, a_question_about_another_button_is_not_ours, stop_said_in_panic)
 assert HALF in ("", "paint", "talk"), HALF
+TESTS += (dictation_opens_once, dictation_passed_on_in_pieces, dictation_cannot_answer)
 TESTS = [f for f in TESTS if not HALF or ("Paint" in f.__code__.co_names) == (HALF == "paint")]
 for f in TESTS:
     ok = came.get(f) if f in CALLS else f(); bad += not ok; print("PASS" if ok else "FAIL", f.__name__)

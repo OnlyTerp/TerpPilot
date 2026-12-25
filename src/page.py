@@ -302,9 +302,9 @@ def units(text):
     return len(text.encode("utf-16-le", "surrogatepass")) // 2
 
 
-def paragraphs(part, most=-1):
+def paragraphs(part, most=-1, raw=None):
     """The words of a piece of text, each paragraph on a line of its own. Firefox runs them together, "HomeAboutThe title", and only tells them apart one after the other."""
-    said = part.GetText(most) or ""
+    said = (part.GetText(most) if raw is None else raw) or ""
     if not said or len(said) < 2 and said != "\ufffc" or part.GetEnclosingElement().CurrentFrameworkId != "Gecko":
         return said
     if said == "\ufffc":                    # what it says of a box with nothing in it. A picture has its name there
@@ -2209,7 +2209,7 @@ class Page(Window):
                 return True
         return is_it
 
-    def let_go(self, them, minds, stay):
+    def let_go(self, them, minds):
         """He presses something in this very browser: all its windows share one keyboard, and there it has to count. So it waits until he lets go, and then looks again where a key would land."""
         busy = lambda: u.GetWindowThreadProcessId(u.GetForegroundWindow(), None) == them and any(u.GetAsyncKeyState(k) & 0x8000 for k in minds)
         if not busy():
@@ -2222,14 +2222,23 @@ class Page(Window):
                 raise Deaf("he is holding shift, ctrl or alt in this browser right now, so this was not pressed")
         if went():
             raise Moved("you went to another tab or box in that browser meanwhile, so this was not pressed")
-        stay and stay()
+        return True
 
     @contextlib.contextmanager
     def held(self, keys=(), minds=native.HANDS[:5], stay=None):
         """Meanwhile this window believes that these keys are held, and no others. It would count in what he holds for something else, also while he types in another program: shift for a capital there makes shift+enter of enter and ctrl+shift+a of ctrl+a, and ctrl for a copy there makes ctrl+enter, which sends in many mails and chats. His own keyboard never sees it."""
         me, them = c.windll.kernel32.GetCurrentThreadId(), u.GetWindowThreadProcessId(w.HWND(self.at["window_id"]), None)
-        self.let_go(them, minds, stay)
+        self.let_go(them, minds)
+        # The cursor can move while the browser is catching up, even without a modifier.
+        # Run the check outside AttachThreadInput, which joins the two keyboard queues.
+        if stay:
+            stay()
+            if self.let_go(them, minds):       # a key went down while the last letter was being read
+                stay()
         with native.JOINED:
+            # Another Firefox window may now take the keys even while the field
+            # still reports its caret. Check after the waits, before joining.
+            self.aimed()
             if not u.AttachThreadInput(me, them, True):
                 raise Deaf("the window does not take shortcuts right now")
             now = (c.c_ubyte * 256)()
@@ -2294,7 +2303,7 @@ class Page(Window):
             return                              # the key closed it
         native.FED[self.at["window_id"]] = time.perf_counter()
 
-    def chord(self, keys):
+    def chord(self, keys, stay=None):
         """A key with ctrl, shift or alt held, for this window only: the user's own keyboard never sees it."""
         self.stir()
         *mods, last = [k.strip().casefold() for k in keys.split("+")]
@@ -2307,7 +2316,7 @@ class Page(Window):
             letter = 13
         elif held in ([], [16]) and len(last) == 1 and (last.isalpha() or not held):       # as a keyboard does it: some pages wait for the letter and not for the key. One that took the key is sent no letter, Chrome sees to that
             letter = ord(last.upper() if held else last)
-        self.stroke(code, letter, held)
+        self.stroke(code, letter, held, stay)
 
     def lines(self, r):
         """Does this box hold more than one line? Firefox says it only in the language of screen readers. If it does not say it there either, it is one that has a line break in it, or an editor of the
@@ -2354,25 +2363,26 @@ class Page(Window):
         signs: the one that its editor has just put there; unsigned: which kinds of list are left to him to go on with. had_it: did the box have the cursor when it was pressed?"""
         self.line, self.writes_at, self.signs, self.unsigned, self.as_typed, self.dots, self.was_in, self.further = line, mine, None, set(), True, set(), had_it, None
 
-    def write(self, text, many, more=False, box=None, line="", still=None, bar=False, had_it=False):
+    def write(self, text, many, more=False, box=None, line="", still=None, bar=False, had_it=False, send=None):
         """Type. A new line is shift+enter where the box has lines, because a bare enter sends in many chats; elsewhere it is a space.
         more: this goes on where the last piece ended, and whoever says so looks whether the cursor is still there. Else that is done here, in Firefox, before each piece.
         box: this is typed at the end of that one, so it can be read what its editor puts there by itself. line: what its last line has in it already.
-        still: says whether the cursor is where it has to be. Without that it has to stay where it is now. bar: that is the address field, which all tabs share, so there it is asked before each letter. had_it: see begins()"""
+        still: says whether the cursor is where it has to be. Without that it has to stay where it is now. bar: that is the address field, which all tabs share, so there it is asked before each letter. had_it: see begins(). send: dictation checks each letter."""
         if self.fox and not more:
             still, bar = (still, bar) if still else self.rooted()
             self.begins(line)
-            if (sent := self.pieces(text if bar else BITS.findall(text), many, still, box=box)) < len(text):
+            if (sent := self.pieces(text if bar else BITS.findall(text), many, still, box=box, send=send)) < len(text):
                 raise Moved(f"{'only a part of the text was typed' if sent else 'nothing was typed'}: the cursor went on to another box")
             return
         self.spaced = more and self.spaced
+        chars = send or self.chars
         if not more:
             self.begins(line, had_it=had_it)
         parts = text.replace("\r", "").split("\n")
         if not many:
             if box and had_it and self.gone_from(box):
                 raise Astray("the cursor went somewhere else before I could type, so nothing was typed")
-            return self.chars(" ".join(parts))
+            return chars(" ".join(parts))
         over = self.had_stop()
         for n, part in enumerate(parts):
             if n:
@@ -2387,7 +2397,10 @@ class Page(Window):
                 if box and self.gone_from(box):
                     raise Astray("the cursor went to another box while I was typing, so I stopped there")
                 time.sleep(.05)
-                self.chord("shift+enter")
+                if send:
+                    send("\n")
+                else:
+                    self.chord("shift+enter")
                 time.sleep(.03)
                 if asks and (kind in self.dots or not (sign := self.signed(box, before))):
                     end, sign = before.rpartition("\n")[2].strip().casefold(), ""
@@ -2415,7 +2428,7 @@ class Page(Window):
             self.line += part
             for bit in filter(None, NAMED.split(part)):
                 old = {r["id"] for r in self.body}
-                self.chars(bit[1:] if self.spaced and bit[0] == " " else bit)
+                chars(bit[1:] if self.spaced and bit[0] == " " else bit)
                 self.spaced = bool(NAMED.fullmatch(bit)) and self.mention(bit[1:], old)
         if self.signs and not more:             # it ended with a new line, and the editor began that one
             self.unsign(box)
@@ -2636,7 +2649,7 @@ class Page(Window):
         """Was there a stop already? One from before is not about this: he may be dictating by now."""
         return self.quit() if self.was_stop is None else self.was_stop
 
-    def pieces(self, bits, many, still, spaced=False, box=None):
+    def pieces(self, bits, many, still, spaced=False, box=None, send=None):
         """Type them one after the other, as long as still() says that the cursor is where it was. Gives how many letters were sent."""
         sent, self.spaced, over, named = 0, spaced, self.had_stop(), False
         told = self.once_told(box["el"]) if self.fox and box and len(bits) > 1 else None
@@ -2649,7 +2662,10 @@ class Page(Window):
             if not here:
                 break
             try:
-                self.write(bit, many, True, box)
+                if send:
+                    self.write(bit, many, True, box, send=send)
+                else:
+                    self.write(bit, many, True, box)
             except Astray:
                 break
             sent, named = sent + len(bit), bit[0] == "@"
@@ -2946,7 +2962,6 @@ class Page(Window):
         hwnd, out, taken, over, his = w.HWND(self.at["window_id"]), c.c_size_t(), self.hears(), self.had_stop(), self.fox
         some = 1 if stay or his else 20
         for n in range(0, len(text), some):
-            stay and stay()
             if self.quit() and not over:
                 raise Stop("he said stop in the middle of the text")
             if his:                             # all windows of a Firefox share one cursor, and he may be in another of them by now
@@ -3056,7 +3071,8 @@ class Page(Window):
         name = name.casefold().replace(" ", "").replace("arrow", "")
         self.aimed()
         if len(name) == 1 and name.isalnum():
-            return self.chord(name) if self.writes_in() is False else self.chars(name)       # "l" on YouTube, "j" in Gmail: a page's own shortcut wants the key itself, and a letter alone is none
+            check = dict(stay=stay) if stay else {}
+            return self.chord(name, **check) if self.writes_in() is False else self.chars(name, **check)       # "l" on YouTube, "j" in Gmail: a page's own shortcut wants the key itself, and a letter alone is none
         self.stir()
         code = KEYS.get(name)
         if code is None:

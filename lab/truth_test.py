@@ -11,7 +11,7 @@ bad = 0
 
 def session(best=True):
     s = MagicMock(spec=app.Session); ran = []
-    for name in "sort_out here early sure_of better second".split():
+    for name in "sort_out here noted_here early sure_of better second".split():
         setattr(s, name, getattr(app.Session, name).__get__(s))
     now = time.perf_counter()
     s.__dict__.update(truth=("", -99.0), handed=[], since=[], taken=0, turn=[], kept="", owed=0.0, put_off=[], off=(0.0, ""), piece=("", 0.0), state="live", mode="", playing=False, saying="", caught=0.0, covered=0.0,
@@ -36,6 +36,10 @@ def said(ears, service, best=True):
     return [c.args[0] for c in s.goes.call_args_list], log
 
 
+s, log = session()
+s.noted_here("Open Kubek.", time.perf_counter())
+s.noted_here("Type what I say: Dear Ada.", time.perf_counter())
+check("opening dictation clears an earlier correction and leaves no text in the log", not s.sure_of() and log[-1][1]["text"] == "(not kept)", log)
 got, log = said("Open Kubek.", "Open G"); check("ElevenLabs' words are done", got == ["Open Kubek."], got)
 got, log = said("Click Kubek.", "Click back"); check("and not a page back", got == ["Click Kubek."], got)
 got, log = said("Click Rebeck.", "Quick back"); check("not one word the same, and it is still done", got == ["Click Rebeck."], got)

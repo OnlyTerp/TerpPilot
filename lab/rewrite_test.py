@@ -58,6 +58,28 @@ KEPT = [
 
 
 def rules():
+    intro, end = "The beginning. " * 20, " Here is the end." * 12
+    for a, b in (("the dog", "the big dog"), ("a word.", "a word!"), ("one", "two"), ("", "First.")):
+        for old, new in ((intro + a + end, intro + b + end), (a + end + intro, b + end + intro)):
+            for before, after in ((old, new), (new, old)):
+                edits = rewrite.changes(before, after)
+                out, at = "", 0
+                for i, was, want in edits:
+                    check("the old piece is really there", before[i:i + len(was)], was)
+                    out, at = out + before[at:i] + want, i + len(was)
+                check(f"leave both ends alone: {a} / {b}", (out + before[at:] == after, sum(len(y) for _, _, y in edits) < 18), (True, True))
+    for gap in (" " + "An unchanged sentence. " * 300, "\n" + intro + "\n\n" + end + "\n"):
+        a, b = "Start here." + gap + "See me by six.", "Start here!" + gap + "See me later?"
+        for before, after in ((a, b), (b, a)):
+            edits = rewrite.changes(before, after)
+            out = before
+            for i, old, new in reversed(edits):
+                check("no gap or line break in a change", old == out[i:i + len(old)] and "\n" not in old + new, True)
+                out = out[:i] + new + out[i + len(old):]
+            check("keep even a repeated paragraph", (out == after, len(edits), sum(len(y) for _, _, y in edits) < 40), (True, 2, True))
+    check("a line break of its own goes through the editor", rewrite.changes(intro + "\n" + end, intro + end), [])
+    check("a quote could surround the selection", rewrite.changes("name" + intro, "'name'" + intro), [])
+    check("a limited reading might be missing the rest", rewrite.entire(Fake(GetText=lambda n: "\U0001F642" * 2), 4), None)
     for x in ORDERS: check(f"an order: {x}", rewrite.order(x, MAIL))
     for x in WORDS: check(f"words to type: {x}", rewrite.order(x, MAIL), False)
     check("one word over another is only a word", (rewrite.order("Shorter.", "short"), rewrite.order("In Spanish.", "in French"), rewrite.order("Make it shorter.", "a long title")), (False, False, True))

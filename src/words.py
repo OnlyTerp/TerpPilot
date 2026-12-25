@@ -473,6 +473,8 @@ def mode(text):
 def heard_mode(text):
     """mode(), the words it goes by, without his "um" and what comes after the quiet, and the match in them."""
     said = re.sub(r"(?<=\w) (?:uh|um|uhm|erm)(?= \w)", "", " ".join(clean(tongue.en(steady(text)))))         # "hold on, uh, a second"
+    if opening(text):                    # only the beginning is a command, even if what follows sounds like one too
+        return "dictate", said, None
     if CALLS.search(said):
         return None, said, None
     name, m = next(((name, m) for name, rule in (("dictate", DICTATE), ("loud", LOUD), ("hush", HUSH), ("hold", HOLD), ("back", BACK)) if (m := rule.match(said))), (None, None))
@@ -553,14 +555,46 @@ def since(text, short=lambda more: False):
     return more if has_order(more) or QUESTION.match(" ".join(clean(more))) or more and short(more) else ""
 
 
+SEPARATOR = re.compile(r"[,:;.!?…—–\n]+| +- +")
+DICTATE_OPTIONS = re.compile(r"(?:till|until|now|here|into|in|on|from|for|as|when|and|so|to|with|starting)\b|(?:please|right now|right here|word for word|next|exactly|out loud)$")
+
+
+def opening(text):
+    """A complete request to dictate, followed by the first words. Read only the request as
+    a command. Take even one word, a price or an emoji from the original, punctuation and all."""
+    other = tongue.known(tongue.code) if tongue.code != "en" else None
+    for mark in SEPARATOR.finditer(text, 0, 140):
+        rest = text[mark.end():].lstrip()
+        if not rest:
+            break
+        first = text[:mark.start()]
+        if not DICTATE.fullmatch(" ".join(clean(first))):
+            if not other or other.fixed.get(other.bare(tongue.plain(first))) != "type everything i say":
+                continue
+        if mark[0] == ",":
+            if DICTATE_OPTIONS.match(" ".join(clean(rest))):
+                return ""
+            if other and not other.bare(tongue.plain(rest)):
+                return ""
+        return rest
+    return ""
+
+
 def behind(text):
     """What he already says in the same breath as "type what I say". "Until I say done" is not part of it."""
+    if rest := opening(text):
+        return rest
     said = " ".join(clean(text))
     m = DICTATE.match(said)
-    more = said[m.end():].split() if m else []
-    if m and re.search(r"dictat\w+$", m[0]) and re.match(r"(?:an?|my|the|this|another|some) (?:\w+ ){0,2}?(?:e-?mails?|mail|messages?|letters?|texts?|notes?|reply|answer|post|essay|report|list|story|paragraph|comment)\b", " ".join(more)):
+    more = said[m.end():].strip() if m else ""
+    if m and re.search(r"dictat\w+$", m[0]) and re.match(r"(?:an?|my|the|this|another|some) (?:\w+ ){0,2}?(?:e-?mails?|mail|messages?|letters?|texts?|notes?|reply|answer|post|essay|report|list|story|paragraph|comment)\b", more):
         return text.partition(":")[2].strip()       # "let me dictate an email to Priya: dear Priya": what it will be is no part of it
-    return tail(text, len(more)) if len(more) > 2 and more[0] not in {"till", "until", "now", "please", "for", "in", "into", "on", "here", "and", "so", "from", "to", "with", "as", "when"} else ""
+    if not more or DICTATE_OPTIONS.match(more):
+        return ""
+    # The listener often hears a single sentence without a pause. Give a greeting
+    # its initial capital back, leaving spellings such as iPhone alone.
+    rest = tail(text, len(more.split()))
+    return rest[:1].upper() + rest[1:] if re.match(r"(?:hi|hello|hey|dear|good|thank|thanks|please|i)\b", rest) else rest
 
 
 

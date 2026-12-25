@@ -320,7 +320,9 @@ def switches():
     class Writes:                               # stands in for the dictation, and only takes what it is started with
         on, sound = False, None
         def __init__(self, s): pass
-        def start(self, key, kept, *_): looked.append(kept)
+        def start(self, key, kept, *_, first):
+            check("  and starting dictation by key adds no words", first == "", first)
+            looked.append(kept)
     was, dictate.Dictation = dictate.Dictation, Writes; looked.clear()
     try:
         app.Session.dictate(Fake(data=look, kept_settings=lambda: app.Session.kept_settings(Fake(data=look)), mode="", dictation=Writes(0), before_it="", ears=None, set_mode=lambda *a, **k: None, log=lambda *a, **k: None), key=True)
