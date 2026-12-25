@@ -19,7 +19,7 @@ A mark sticks to its thing: scroll, and it goes along. "Undo that", "make it red
 
 The model decides what the picture says. Code does the layout, so boxes do not overlap and arrows go around things. If [Excalidraw](https://excalidraw.com) is in front, it draws there, with real shapes that you can move afterwards. Otherwise you get a board over the screen.
 
-Inside Paint it draws as well: say "in Paint", or have Paint in front. The drawing is pasted onto the page step by step, clear wherever nothing is drawn, in a place where the page is white.
+In Paint it draws things and plain shapes, not whole diagrams: say "draw a cat in Paint", or have Paint in front. The drawing is pasted onto the page step by step, clear wherever nothing is drawn, in a place where the page is white.
 
 ## Explain it to me
 
@@ -32,11 +32,11 @@ Inside Paint it draws as well: say "in Paint", or have Paint in front. The drawi
 | Say | |
 |---|---|
 | "Where is the export button?" | Only points at it |
-| "Again." "Why?" "Go back." "Skip this." | As with a patient friend |
+| "Again." "Why?" "Back." "Skip this." | As with a patient friend |
 | "Do this one for me." "Do the rest." | It takes over |
 
 ## Good to know
 
 - Diagrams are the hardest thing it does. With a small local model they can come out odd or empty: give hard questions a bigger one, see [LOCAL.md](LOCAL.md#fine-tuning-the-settings).
 - Drawing over the screen needs TerpPilot's own window (Electron). If setup could not get it and TerpPilot opened in Edge, that part is missing.
-- Streaming? Settings, "Show in recordings and streams" hides the bar and all drawings from OBS and screen shares. You still see them.
+- Streaming? Switch off "Show in recordings and streams" in Settings. That hides the bar and all drawings from OBS and screen shares. You still see them.

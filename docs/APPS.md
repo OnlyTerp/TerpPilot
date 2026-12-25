@@ -13,7 +13,7 @@ Say what you want done, not where to click. TerpPilot reads the window in front,
 - **It starts before you finish.** While you talk, it reads the window and plans. Nothing is pressed until you are done.
 - **It does the first step while the next one is being written.** A long text appears in the box as it is being written.
 - **Short commands skip the AI.** "Next tab" or "open my notifications" is matched against what is on your screen. Exactly one match, and it is pressed. Two buttons with the same name, and the brain decides, or asks you.
-- **Your mouse stays yours.** It works through the window itself, in the background. Go on reading, scrolling or typing in another one.
+- **Your mouse stays yours.** It works through the window itself, in the background. Go on reading, scrolling or typing in another one. Some programs hear a key or a click only while they are in front. Those come up for a moment, and then your window and your mouse are back where they were. It drags with your real mouse only after you say so.
 
 ## What it works in
 
@@ -29,19 +29,19 @@ Say what you want done, not where to click. TerpPilot reads the window in front,
 
 | | |
 |---|---|
-| Chrome, Edge | On practice pages, many times |
-| Brave, Vivaldi, Opera, Firefox 143 and newer | In the real ones, each with a new profile on a fresh Windows: tabs, reading, pressing, typing, drop-downs, scrolling, going back, choosing a file, two windows, a private one, and with the developer tools open. Firefox also with its tabs on the side |
+| Chrome, Edge | On practice pages, many times, and with everything in the next row |
+| Brave, Vivaldi, Opera, Firefox 162 | On practice pages in the real browsers, each with a new profile on a fresh Windows: tabs, reading, pressing, typing, drop-downs, scrolling, going back, choosing a file, two windows, a private one, and with the developer tools open. Firefox also with its tabs on the side |
 | Arc | Not tried |
-| Older Firefox | As an ordinary Windows program: it knows neither the tabs nor the address |
+| Firefox before 143 | Works as an ordinary Windows program: it knows neither the tabs nor the address |
 | Zen, LibreWolf, Waterfox, Floorp | Made from Firefox and treated the same. Not tried |
 
-In Firefox, TerpPilot puts a text into a box all at once instead of typing it, because Firefox does not say where its cursor is while another window is in front. A box with links, pictures or bold words in it would lose them that way, so there it types behind them, and only while Firefox is in front. For the same reason an address goes into the tab you see only while Firefox is in front, and into a new tab otherwise. To read a whole Google sheet or to set the title of your stream it needs an address in a tab of its own, so a Firefox behind other windows comes to the front for a moment. Over a game, or while others see your screen, it does not, and you are asked to go to Firefox first. Firefox also does not say which box takes more than one line. TerpPilot goes by what stands in the box and how high it is, so in a low, empty one "new line" becomes a space. A site you want left alone is known by its address there too, but in an older Firefox only by its title. It cannot keep a page scrolling by itself in Firefox, find words that a page only loads further down, or tell which tab makes sound.
+In Firefox, TerpPilot puts a text into a box all at once instead of typing it, because Firefox does not say where its cursor is while another window is in front. A box with links, pictures or bold words in it would lose them that way, so there it types behind them, and only while Firefox is in front. For the same reason an address goes into the tab you see only while Firefox is in front, and into a new tab otherwise. To read a whole Google sheet or document, or to set the title of your stream it needs an address in a tab of its own, so a Firefox behind other windows comes to the front for a moment. Over a game, or while others see your screen, it does not, and you are asked to go to Firefox first. Firefox also does not say which box takes more than one line. TerpPilot goes by what stands in the box and how high it is, so in a low, empty one "new line" becomes a space. A site you want left alone is known by its address there too, but in an older Firefox only by its title. It cannot keep a page scrolling by itself in Firefox, find words that a page only loads further down, or tell which tab makes sound.
 
 It opens right-click menus and drop-downs, picks dates, moves sliders, marks text and moves around on a canvas or a map. It also drags cards, sortable lists, links and files onto a page.
 
 **What it cannot do**
 
-- Programs made with Java Swing are read and worked in the background through Java's own bridge for screen readers. Where it is off, you are asked once, and after a yes it writes one line into `.accessibility.properties` in your user folder; then the program has to be opened again. That line counts for every Java program, and one with a cut-down Java may refuse to start with it. Say "switch Java's bridge off" to take it out. Newer Java programs made with JavaFX do not use this bridge. Right-click menus, dragging and what is only painted do not work there.
+- Programs made with Java Swing are read and worked in the background through Java's own bridge for screen readers. Where it is off, TerpPilot asks you first, and after a yes it writes one line into `.accessibility.properties` in your user folder; then the program has to be opened again. That line counts for every Java program, and one with a cut-down Java may refuse to start with it. Say "switch Java's bridge off" to take it out. Newer Java programs made with JavaFX do not use this bridge. In Swing programs, right-click menus, double clicks, dragging and what is only painted do not work.
 - In programs made with Tk, as many small Python tools are, it presses and types in the background, but it cannot choose from their menus and drop-down lists.
 - Programs that run as administrator, unless TerpPilot does too.
 - Remote desktops and Figma have not been tried, and [in game programs](GAMES.md) it never presses anything; on a web page it can play 2048. Google Sheets and Docs were tried on practice pages that are built like them, and only read on real ones. Dragging in the real Trello has not been tried, only on practice boards.
@@ -58,9 +58,9 @@ Lists, forms and copying between windows have been tried on practice pages, not 
 
 ## Dictation
 
-Hold **Ctrl+Alt+D**, speak, let go. Your words are typed where the cursor is. No call is needed, and your voice stays on this PC, unless you chose ears on another one. In a call, "type everything I say" does the same until you say "done". With the live voice, OpenAI hears that as well.
+Hold **Ctrl+Alt+D**, speak, let go. Your words are typed where the cursor is. No call is needed, and your voice stays on this PC, unless you chose ears on another one. In a call, "type everything I say" does the same until you say "done". The live voice gets silence meanwhile. Only words in the same breath as that sentence go to OpenAI.
 
-On the way: "new line", "new paragraph", "scratch that", "no, make that Thursday". If there is no box to type in, the text waits on the clipboard. Names it always gets wrong go into Settings, "Your words". Dictation is English only, and it never goes into a terminal, because there every line can run.
+On the way: "new line", "new paragraph", "scratch that", "no, make that Thursday". If there is no box to type in, the text waits on the clipboard. Names it always gets wrong go into Settings, "Your words". Dictation is made for English: with another language chosen in Settings it writes in that one, but types corrections such as "no, make that Thursday" as you say them. It never goes into a terminal, because there every line can run.
 
 ## Changing your mind
 

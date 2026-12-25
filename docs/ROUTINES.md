@@ -14,7 +14,7 @@ From then on, "stream mode" does all of it, one step after the other. Each step 
 
 "Watch me do this: send the weekly report to Sam." Do it yourself, then say "done". Later, "send the weekly report to Priya" does the same with the other name, and still asks before it sends.
 
-It notes clicks, typing and choices. It does not note right-clicks, drags, double-clicks, terminals, password managers, or what you write in a document, as in Word or the Notepad of Windows 11.
+It notes clicks, typing and choices. It does not note right-clicks, drags, double-clicks, terminals, password managers, or what you write in a document, as in Word or the Notepad of Windows 11. A password or a card number is never kept: when it gets there later, it waits for you to fill it in. It stops watching by itself after three minutes without a step, or fifteen in all.
 
 ## Tell me when
 
@@ -34,7 +34,9 @@ Your words are turned into one exact condition: a text appears or goes away, a n
 
 They ring for up to ten minutes and stay on the bar until you say "okay", "snooze" or "stop", type it, or press one of the two buttons. Without a call the microphone is closed, so then type or press. A time without am or pm is a guess, so listen to what it says back.
 
-Timers and reminders ring even when TerpPilot is closed: Windows shows them. One that comes back is on Windows' list for the next 14 times. If the PC is asleep, it wakes for an alarm only where Windows' power settings allow wake timers. Things to **do** at a time, such as opening your calendar, happen only while TerpPilot is open. If its time went by while the PC slept, TerpPilot was closed or a question stood open, it asks you once about everything that is late ("Should I still do it?"). Only what just shows or reads something is done by itself, up to half an hour late. "What's waiting?", "skip that one" and "do the last one first" work for what stands in line.
+While you are in a call with other people, live, recording or presenting, timers and reminders ring without a sound, on the bar only. An alarm still sounds.
+
+Timers and reminders ring even when TerpPilot is closed: Windows shows them. One that comes back is on Windows' list for the next 14 times. For an alarm to wake the PC from sleep, leave TerpPilot open and allow wake timers in Windows' power settings. Things to **do** at a time, such as opening your calendar, happen only while TerpPilot is open, unless you add "even when you are closed". That works for a time of day: after your yes, Windows starts TerpPilot two minutes before, if the PC is on and you are signed in. If its time went by while the PC slept, TerpPilot was closed or a question stood open, it asks you once about everything that is late ("Should I still do it?"). Only what just shows or reads something is done by itself, up to half an hour late. "What's waiting?", "skip that one" and "do the last one first" work for what stands in line.
 
 ## Memory
 

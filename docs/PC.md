@@ -18,6 +18,14 @@
 
 Deleting always asks, and goes to the Recycle Bin. Emptying the bin asks too, and that is for good. If a file would replace another one, it asks too.
 
+## Look after the PC
+
+- "My printer is offline." "My Wi-Fi keeps dropping." "No sound." It looks for the cause first. Each repair waits for your yes, and Windows may ask for its permission too. It never deletes or installs anything for this.
+- "What's eating my space?" only looks. "Free up space" shows you second copies, old installers and unpacked ZIPs, and puts them in the Recycle Bin after one yes. The space is free once you empty the bin.
+- "What starts with Windows?" Then "stop Discord from starting with Windows". The program stays installed.
+- "Install VLC." "What needs updating?" "Update everything." "Uninstall VLC." This goes through winget, Windows' own package manager. You see the exact program and version first, and your yes also accepts its licence. "Undo that" does not bring back a program you removed.
+- "Turn off the ads in Windows." "Show file endings." "Bring back the old right-click menu." You see each setting as it is and as it will be before you say yes. "Put my Windows settings back" works weeks later too.
+
 ## Clips
 
 - "Cut the first ten seconds off my last recording and add subtitles."

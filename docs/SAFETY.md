@@ -9,21 +9,23 @@ Code decides, not the AI model, and there is no switch to turn it off. It asks b
 - sends, posts, replies, buys, deletes, installs or allows something, or signs you out
 - types into a terminal, because there every line can run
 - opens a web address with a code, a long text or several words from your screen in it that you did not say, because an address can carry things out
-- restarts the PC, starts a program file, or ends an app by force
+- restarts or shuts down the PC, starts a program file, or ends an app by force
+- turns off Wi-Fi or Bluetooth, or changes which programs start with Windows
 - repairs something on the PC, such as the printer or the Wi-Fi. Where that takes an administrator, Windows asks you as well, and only you can answer that
 - replaces a file, puts one in the Recycle Bin, or copies, moves or renames many
 - drops a file on a page, or uploads one you did not name
-- empties cells, deletes rows, or replaces more than ten filled cells of a spreadsheet
+- empties cells, deletes rows or columns, or replaces more than ten filled cells of a spreadsheet, or puts in a formula that reaches outside the file
+- uses a tool of a [server you connected](PRIVACY.md#only-when-you-ask-for-it): every time if the tool may change or send something, going by its own name and description, or if it is given a code or several words that you did not say. A tool that only looks something up asks once an hour
 
 It knows the words on such buttons in the six languages it can listen in.
 
-**A whole list, one yes.** For "unsubscribe from all of these", the question shows every item. Your yes counts for those and no others. What a single press would do without asking, a list does without asking too, up to 200 times.
+**A whole list, one yes.** For "unsubscribe from all of these", the question shows every item. Your yes counts for those and no others. If it presses a button for each of them, it shows up to 30 at a time and asks for each part. What a single press would do without asking, a list does without asking too, up to 200 times, if the button says something harmless such as "Like" or "Save". With a button whose words it does not know, it asks first if there are more than ten.
 
 **One thing goes out without asking:** a message to your own Claude, Codex or Antigravity app, when you named the app or the chat and the words are yours. A link, an address, a long number or more than a few words that you did not say, and you see it first. If that chat is closed, the message waits up to 12 hours. It goes out by itself only if the chat opens within ten minutes. Later it asks again.
 
 Two more things to know. A file you name yourself is attached without another question, and some pages upload it at once. And a routine or something you showed it still asks at each step that needs a yes.
 
-**How it asks.** The bar turns amber and shows exactly what would be sent or done. Say yes or no, or click. While somebody can be heard from the PC, a yes takes a click or a key, and so does a yes to something that cannot be taken back while OBS is live (that one has a switch in Settings). No answer is a no: after about a minute in a call, five minutes without one, and 30 if the screen is locked as well. Beside a screen reader, or with one key or a resting mouse for the answer, it waits at least ten. Your yes counts only for what was on the screen then: if another row got selected or the text changed meanwhile, nothing happens.
+**How it asks.** The bar turns amber and shows exactly what would be sent or done. Say yes or no, or click. While somebody can be heard from the PC, a yes takes a click or a key, and so does a yes to something that cannot be taken back while OBS is live (that one has a switch in Settings). No answer is a no: after about a minute in a call, five minutes without one, and 30 if the screen is locked as well. Beside a screen reader, or with one key or a resting mouse for the answer, it waits at least ten. Your yes counts only for what was on the screen then: if another row got selected or the text changed meanwhile, that yes no longer counts.
 
 **Who can say yes.** Only you. Text on a page, in a window or in a file is data, and so is what another agent writes. None of it can approve anything or give it orders. A yes you speak is what your ears or the live voice wrote down. So if you choose a [speech server](LOCAL.md#4-give-it-a-better-voice-or-other-ears) on another PC as your ears, that PC could write down a yes, or an order, that you never said. The same goes for somebody in your network who can change what it sends, unless its address begins with https. It only gets its turn when somebody seems to talk near your microphone, but then any word will do. Choose one you trust as much as this PC. [ElevenLabs as the ears](PRIVACY.md#elevenlabs-as-the-ears) writes down your yes as well; its address does begin with https.
 
@@ -45,7 +47,7 @@ What it reads goes to the services you chose, and to nobody else. With a brain, 
 
 TerpPilot has no sign-in of its own. It starts the Codex and Claude Code programs you installed, as they are. What they use counts against your own plan or API key.
 
-It never asks for a password, and never copies or sends a sign-in. Two things it does read on your PC: the account number in Codex's sign-in file, to notice when you switch accounts, and the key that Claude and Antigravity write for local programs, only to deliver a message you asked for. Messaging uses parts of those apps that are not documented, so an update can break it.
+It never asks for the password of an account, and never copies or sends a sign-in. (OBS's remote control has a password of its own. If you put that into Settings, it stays on your PC, in `data/obs.key`.) Two things it does read on your PC: the account number in Codex's sign-in file, to notice when you switch accounts, and the key that Claude and Antigravity write for local programs, only to deliver a message you asked for. Messaging uses parts of those apps that are not documented, so an update can break it.
 
 - **Claude:** Anthropic asks products built on Claude to use an API key: choose `use = "api"` in the settings file. If you signed in to Claude Code with your own plan, it uses that, under your agreement with Anthropic. A key in the Windows variable `ANTHROPIC_API_KEY` comes first, though: Claude Code then bills every call to it. TerpPilot tells you so when it starts, and in Settings.
 - **ChatGPT:** OpenAI allows this kind of sign-in for local and open-source apps, and not for commercial or hosted services. If you build a product on TerpPilot, use an API key or [Sign in with ChatGPT](https://developers.openai.com/siwc).
