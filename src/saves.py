@@ -3,6 +3,7 @@
 From right before the press it is looked, cheapest first, for a sign: the file has other contents, the star has left the title, the window says so itself, the form emptied or went away.
 A dialog, a red line or a full disk that says no counts more than any of those. When nothing speaks he hears just that. What it takes costs no question to a brain.
 """
+import contextlib
 import copy
 import os
 import re
@@ -304,7 +305,7 @@ class Save:
                 try:
                     (self.window.look if getattr(self.window, "painted", None) else self.window.read)()        # what is painted is only in its picture
                 except Exception as e:          # it is busy and does not answer, or it closes just now
-                    if type(e).__name__ not in ("Stop", "COMError"):
+                    if type(e).__name__ not in ("Stop", "Deaf", "COMError"):
                         raise
                     busy = True
                 else:
@@ -362,10 +363,11 @@ class Save:
             time.sleep(.15)                     # some fill their boxes only then
             now = {r.get("label"): flat(r.get("value")) for r in fields()}
         except Exception as e:
-            if type(e).__name__ not in ("Stop", "COMError"):
+            if type(e).__name__ not in ("Stop", "Deaf", "COMError"):
                 raise
             if getattr(page, "asks", ""):       # it wants to send the form a second time, or warns that something is lost
-                page.key("escape")
+                with contextlib.suppress(Exception):
+                    page.key("escape")
             return self.state
         if any(OPEN.search(ALL.sub("", t)) or DRAFT.search(t) for t in proof.said(page)):       # the page has kept it for itself, and nobody else has it
             return self.state
@@ -376,7 +378,7 @@ class Save:
                 try:
                     page.set(r, mine[r["label"]]) if r.get("label") in mine else None
                 except Exception as e:
-                    if type(e).__name__ not in ("Stop", "COMError"):
+                    if type(e).__name__ not in ("Stop", "Deaf", "COMError"):
                         raise
             self.why = "after the page was loaded again the old text is there"        # a slow server may still take it, so that is no certain no
         return self.state
