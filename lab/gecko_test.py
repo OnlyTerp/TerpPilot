@@ -362,7 +362,7 @@ def another():
 
 def leaves():
     """He clicks into another box while a longer text is typed or a cell is filled in. Not more than the piece that was on its way gets lost."""
-    import across, dictate, mailweb, rewrite, sight, tunes
+    import across, dictate, mailweb, sight, tunes
     was, kept = (page.gecko.ours, page.client, gecko.active, page.turned, page.field), page.fields; page.fields = type("Never", (dict,), dict(get=lambda *_: None))(); page.turned, page.field = lambda *_: lambda: False, lambda _: None; page.gecko.ours = gecko.active = lambda _: True; page.client = lambda: Fake(CompareElements=lambda a, b: a is b, RawViewWalker=Fake(GetParentElement=lambda e: None)); long = "This is a longer text, so that it is typed in more than one piece. It ends here."
     spot = lambda n, *at: Fake(n=n, text="", CurrentHasKeyboardFocus=False, CurrentBoundingRectangle=Fake(left=at[0], top=at[1], right=at[2], bottom=at[3]))
     def opened(after):
@@ -465,21 +465,41 @@ def leaves():
         why = said(lambda: L.jump(dict(to="4:10"), film)); check("a moment in a video, the page changes under it, and he goes to another tab then: not tried in that one", "another tab" in why and len(tried) == 2 and len(gone) == 1, (why, tried))
         gone.clear(); del L.seek; L.script, L.ask = lambda _: "", lambda _: gone.append(1) or "4:10"; film.hover = lambda *_: tried.append("pointer"); tried.clear()
         why = said(lambda: L.jump(dict(to="the garden"), film)); check("  or while the part he means is looked for: nothing is done there", "another tab" in why and not tried, (why, tried))
-        B = dictate.Box.__new__(dictate.Box); bars = dictate.Box.bar
-        P, mine, his = opened(0); did = []; mine.CurrentHasKeyboardFocus, P.chars, P.key = True, did.append, did.append; B.page, B.el, B.window, B.barred, B.many, B.row, B.left = True, mine, P, True, False, None, lambda: bool(did); dictate.Box.bar = classmethod(lambda cls, w: mine)
-        M = rewrite.Marked.__new__(rewrite.Marked); M.box, M.window, M.spot = B, P, lambda: None
-        try: M.put("(new)"); why = ""
+        B = dictate.Box.__new__(dictate.Box); bars = vars(dictate.Box)["bar"]
+        B.hwnd, B.reads, B.session = None, False, Fake(desktop=Fake(front=None))
+        P, mine, his = opened(0); did = []
+        mine.CurrentIsPassword, P.chars = False, did.append
+        B.page, B.el, B.window, B.barred, B.many, B.row, B.left = True, mine, P, True, False, None, lambda: bool(did)
+        dictate.Box.bar = classmethod(lambda cls, w: mine)
+        try: B.put("(new)"); why = ""
         except (pilot.Stop, dictate.NoBox) as e: why = str(e)
         finally: dictate.Box.bar = bars; del B.left
-        check("other words over marked ones in the address field, and he goes to another tab after the first key: nothing more, though the field is the same one there", did == ["backspace"] and why, (did, why))
-        for what, mark, barred, bar, page_, want in (("he goes to the address field", "(new)", False, True, True, []), ("he stays", "(new)", False, False, True, ["backspace", "(new)"]), ("he goes to another box", "new", False, False, False, []), ("in the address field, and he stays", "new words here", True, True, True, list("new words here")), ("in the address field, and he goes to the page", "new", True, False, True, [])):
-            P, mine, his = opened(0); did = []; mine.CurrentHasKeyboardFocus, P.chars, P.key = bar if barred else page_, did.append, did.append; P.writes_in = lambda: mine if page_ else his
-            B.page, B.el, B.window, B.barred, B.many, B.row = True, mine, P, barred, False, None; dictate.Box.bar = classmethod(lambda cls, w: mine if bar else None); page.turned = lambda *_: lambda: False
-            M = rewrite.Marked.__new__(rewrite.Marked); M.box, M.window, M.spot = B, P, lambda: None
-            try: M.put(mark); why = ""
+        check("other words in the address field, and he goes to another tab after the first key: nothing more, though the field is the same one there", did == ["("] and why, (did, why))
+        for what, mark, barred, bar, page_, want in (("he goes to the address field", "(new)", False, True, True, []), ("he stays", "(new)", False, False, True, ["(new)"]), ("he goes to another box", "new", False, False, False, []), ("in the address field, and he stays", "new words here", True, True, True, list("new words here")), ("in the address field, and he goes to the page", "new", True, False, True, [])):
+            P, mine, his = opened(0); did = []
+            mine.CurrentIsPassword, mine.CurrentHasKeyboardFocus, P.chars = False, bar if barred else page_, did.append
+            P.writes_in = lambda: mine if page_ else his
+            B.el, B.window, B.barred = mine, P, barred
+            dictate.Box.bar = classmethod(lambda cls, w: mine if bar else None)
+            try: B.put(mark); why = ""
             except (pilot.Stop, dictate.NoBox) as e: why = str(e)
             finally: dictate.Box.bar = bars
             check(f"other words over marked ones, {what}", did == want and bool(why) == (not want), (did, why))
+        P, mine, his = opened(0); did = []
+        mine.CurrentIsPassword, B.reads, B.el, B.window, B.barred = False, True, mine, P, False
+        B.original_prefix, B.writer = "His own words", lambda target, left: did.append
+        B.put(long)
+        check("a longer dictation keeps its check on each piece", "".join(did) == long and len(did) > 1 and not mine.text, did)
+        for move in (False, True):
+            did.clear()
+            def key(name, stay):
+                B.left = lambda: move
+                stay()
+                did.append(name)
+            B.barred, B.left, B.marked, P.key = True, lambda: False, lambda *a: True, key
+            try: B.remove(None, "Day"); why = ""
+            except dictate.NoBox as e: why = str(e)
+            check(f"delete only in the same tab after waiting, changed tabs: {move}", did == ([] if move else ["backspace"]) and bool(why) == move, (did, why))
         P, mine, his = opened(0); bar = spot(5, 0, 0, 300, 20); bar.CurrentHasKeyboardFocus, page.field, did = True, lambda _: bar, []; P.chars = did.append; P.write("a.test/x", False); check("the address field has the cursor, and the page says that its own box has it: letter by letter", did == list("a.test/x"), did)
     finally: (page.gecko.ours, page.client, gecko.active, page.turned, page.field), page.fields = was, kept
 
@@ -592,13 +612,24 @@ def keys():
     """Firefox makes the letter of enter, tab, escape and backspace by itself, also when the key is handed over to it. With one beside it, enter sent a form twice."""
     was = page.gecko.ours, page.Page.held, page.u.SendMessageTimeoutW, page.Page.stir
     P = page.Page.__new__(page.Page); P.at, P.url, P.body, P.writes_in, P.loading, P.ripe, P.aimed = dict(window_id=5), "", [], lambda: None, lambda: False, lambda: None, lambda: None
-    page.Page.held, page.Page.stir, page.u.SendMessageTimeoutW = lambda self, held=(), **_: contextlib.nullcontext(), lambda self: None, lambda h, message, a, b, *_: message and did.append((message, a)) or 1
+    def held(self, held=(), stay=None):
+        if stay:
+            stay()
+        return contextlib.nullcontext()
+    page.Page.held, page.Page.stir, page.u.SendMessageTimeoutW = held, lambda self: None, lambda h, message, a, b, *_: message and did.append((message, a)) or 1
     try:
         for whose, own in (("Firefox", True), ("Chrome", False)):
             page.gecko.ours = lambda _: own
             for what, do, code, letter in (("enter", lambda: P.key("enter"), 13, 0 if own else 13), ("shift+enter", lambda: P.chord("shift+enter"), 13, 0 if own else 13), ("tab", lambda: P.key("tab"), 9, 0 if own else 9), ("backspace", lambda: P.key("backspace"), 8, 0 if own else 8),
                                            ("space", lambda: P.key("space"), 32, 32), ("a letter that is a shortcut", lambda: P.chord("j"), 74, 106), ("left", lambda: P.key("left"), 37, 0)):
                 did = []; do(); check(f"{whose} gets {what} once", did == [(0x100, code), *[(0x102, letter)] * bool(letter), (0x101, code)], did)
+            for action in (lambda check: P.key("backspace", stay=check), lambda check: P.chord("shift+enter", stay=check)):
+                did = []
+                def moved():
+                    raise page.Moved("another box")
+                try: action(moved)
+                except page.Moved: pass
+                check(f"{whose} gets no key if the cursor moves while waiting", not did, did)
     finally: page.gecko.ours, page.Page.held, page.u.SendMessageTimeoutW, page.Page.stir = was
 
 
@@ -660,7 +691,16 @@ def newlines():
             try: S.do_paste({}, box)
             except pilot.Stop: box.did.append("Stop")
             check(f"\"paste it here\" in Firefox, {what}", box.did == did and (did == ["Stop"] or box.value_of(box.row) == text.strip()), (box.did, box.value_of(box.row)))
-        M = rewrite.Marked.__new__(rewrite.Marked); M.why, M.box = "", Fake(many=False, page=True, hwnd=None, window=boxed()); got = M.write("- one\n- two"); check("\"make it a list\" in a low box: not called a box of one line", "cannot tell" in got, got)
+        box = rewrite.dictate.Box.__new__(rewrite.dictate.Box)
+        box.many, box.page, box.hwnd, box.window, box.el = False, True, None, boxed(), None
+        box.row = box.window.row
+        M = rewrite.Marked.__new__(rewrite.Marked)
+        M.why, M.box = "", box
+        got = M.write("- one\n- two")
+        check("\"make it a list\" in a low box: not called a box of one line", "cannot tell" in got, got)
+        box.row["is_password"] = True
+        got = M.write("- one\n- two")
+        check("a password box is refused before trying a new line", got == rewrite.PRIVATE, got)
     finally: page.gecko.ours, page.u.GetDpiForWindow, page.gecko.wake, page.knobs.mixed = was
 
 
@@ -892,6 +932,9 @@ def real():
         def ExpandToEnclosingUnit(self, _): self.all = False
         def Move(self, *_): self.at += 1; return self.at < len(self.lines)
     check("Firefox: each paragraph on a line of its own, and the last letter behind an emoji is there", [page.paragraphs(Range(x)) for x in (["Home", "About", "The title"], ["Good \U0001f3ae \u65e5\u672c"], ["\U0001f600\U0001f600", "ok"], ["\ufffc"])] == ["Home\nAbout\nThe title", "Good \U0001f3ae \u65e5\u672c", "\U0001f600\U0001f600\nok", ""])
+    import dictate, rewrite
+    two = Range(["His own words", "Next line"])
+    check("dictation and undo read the same lines in Firefox", dictate.reading(two) == rewrite.entire(two) == "His own words\nNext line")
     # it cannot scroll by so much, only bring a part into view: that one then stands in the middle
     def slid(high, tall, start, to):
         """A page of `high` with a part every `tall`, seen through a window of 1000. Gives how far it is off in the end."""

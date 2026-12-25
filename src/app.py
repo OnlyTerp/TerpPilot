@@ -861,6 +861,7 @@ class Session:
         self.promised = 0.0                     # when the voice was last told that the thinker has a question of his
         self.mode, self.turned = "", 0.0                                          # see set_mode()
         self.dictation, self.before_it, self.held = dictate.Dictation(self), "", 0.0     # what is being dictated, the mode before it, since when the key is down
+        self.withheld = dictate.Withheld()              # what the voice must not pass on as a request
         self.fired = self.covered = self.caught = 0.0                         # when early() last acted; everything he had said by then is done
         self.got, self.got_for = [], ("", 0)                    # the voice service's words for the claim, also after it is closed; the request they belong to, and how many words stand in front of it
         self.off, self.over, self.put_off = (0.0, ""), 0.0, []
@@ -1178,7 +1179,7 @@ class Session:
             return thinks                   # a test waits for his answer: "give me a second" is for the question then
         for_ = reflex.quiet_for(text) if ask == "hush" else None
         if ask in ("hush", "hold", "dictate") and (ask != self.mode or for_):
-            why = ask == "dictate" and (self.no_ears() or self.dictate())
+            why = ask == "dictate" and (self.no_ears() or self.dictate(first=words.behind(text)))
             if why:
                 self.speak(tongue.say(why) + ".")
                 return True
@@ -1190,8 +1191,6 @@ class Session:
                 t = threading.Timer(for_, self.talk_again, (self.quiet_till,))
                 t.daemon = True
                 t.start()
-            if ask == "dictate" and (rest := words.behind(text)):       # "type what I say: dear Anna ..."
-                self.dictation.add(rest)
             self.besides = self.alongside(text, source)
             return True
         if ask == "loud" and self.mode == "hush":
@@ -1200,7 +1199,7 @@ class Session:
             return True
         return False
 
-    def dictate(self, key=False):
+    def dictate(self, key=False, first=""):
         """Starts writing down what he says. Says why not, if it cannot."""
         try:
             if not key:
@@ -1212,11 +1211,21 @@ class Session:
             return "Click into the box first"
         kept = self.kept_settings()
         last = self.dictation                   # may still be reading and writing what he said before
-        self.before_it, self.dictation = self.mode if self.mode != "dictate" else self.before_it if last.on else "", dictate.Dictation(self)
+        writing = dictate.Dictation(self)
         model = getattr(self.ears, "model", None)
-        while model and not key and self.ears.sound.qsize():        # he has begun already: that is still waiting at the usual ears
-            self.dictation.sound.put(self.ears.sound.get()[1])
-        self.dictation.start(key, kept, model, last, dictate.words_file(Path(self.data, "words.txt")))
+        if model and not key:                   # words right behind the request are still waiting at the usual ears
+            sound = self.ears.sound
+            for _ in range(sound.qsize()):
+                try:
+                    part = sound.get_nowait()   # the listener itself may just have taken the last one
+                except queue.Empty:
+                    break
+                if part is None or part[1] is None:        # a change of language or the end of the call, for the listener
+                    sound.put(part)
+                    return "This PC's ears are off, so I cannot write that down"
+                writing.sound.put(part[1])
+        self.before_it, self.dictation = self.mode if self.mode != "dictate" else self.before_it if last.on else "", writing
+        writing.start(key, kept, model, last, dictate.words_file(Path(self.data, "words.txt")), first=first)
 
     def no_ears(self):
         if getattr(self.ears, "model", self) is None:
@@ -1274,7 +1283,8 @@ class Session:
             self.moved_by = kind
         if kind == "heard":
             self.his = time.time()
-        if (self.mode in ("hold", "dictate") or self.mode == "count" and not self.alone) and kind in ("heard", "said", "handoff"):
+        away = self.mode == "hold" or self.mode == "count" and not self.alone
+        if (away or self.mode == "dictate" and kind == "said") and kind in ("heard", "said", "handoff"):
             if data.get("cut"):
                 self.cut_short(data["cut"])
             if kind == "heard":             # this PC's ears do the work; these words are only used if they have none
@@ -1290,6 +1300,19 @@ class Session:
             return
         if kind in ("heard", "handoff"):
             data = dict(data, text=words.names(data["text"]))
+            writing = self.mode == "dictate" or self.dictation.on
+            skip = self.withheld.heard(data["text"], data["final"], writing) if kind == "heard" else self.withheld.request(data, writing)
+            if skip:
+                if data.get("cut"):
+                    self.cut_short(data["cut"])
+                if kind == "heard":
+                    if self.quiet:
+                        self.quiet.cancel()
+                    self.raw, self.wrote = "", time.perf_counter()
+                    self.turn, self.taken, self.phrase, self.began = [], 0, 0, None
+                    if data["final"]:
+                        self.closed = self.wrote
+                return
         if kind == "heard":
             self.push(t="heard", **data)
             self.raw = data["text"]
@@ -1475,6 +1498,20 @@ class Session:
             self.asked, self.fired = (self.ear - .3, now), now
             self.jobs.put((self.epoch, text, self.recent[-8:], len(self.turn)))
 
+    def noted_here(self, text, now, trace=False, **details):
+        """A dictation can start in these very words, before the mode changes. Keep them out
+        of both the call log and the correction of the voice service's next request."""
+        private = self.mode in ("hold", "dictate") or words.mode(words.names(text)) == "dictate"
+        if trace and not private:
+            self.traced.append((now, words.clean(text), False))
+        elif trace and self.mode != "hold":
+            self.withheld.private(words.names(text))
+        best = getattr(self.ears, "best", False)
+        self.truth = (text, now) if best and not private else ("", -99.0)
+        kept = "(not kept)" if private else text
+        self.log("here", text=kept, best=best, **details)
+        return kept
+
     def here(self, text, began, ended):
         """This PC's own ears heard a phrase, about a second before the voice service sends its words. Only a stop and a short, finished
         command are acted on. Anything else waits for the voice, and so does whatever comes right behind an earlier request."""
@@ -1484,9 +1521,7 @@ class Session:
         if now - self.off[0] > 8:
             self.put_off = []                   # those never came
         self.caught = max(self.caught, ended)
-        self.traced.append((now, words.clean(text), False))
-        self.truth = (text, now) if getattr(self.ears, "best", False) and self.mode not in ("hold", "dictate") else ("", -99.0)
-        self.log("here", text=text if self.mode not in ("hold", "dictate") else "(not kept)", ms=round(1000 * (now - ended)), best=getattr(self.ears, "best", False))
+        self.noted_here(text, now, trace=True, ms=round(1000 * (now - ended)))
         if self.mode == "count":
             return self.rung(text, began) or self.counts(text, began)
         own = self.playing and " ".join(words.clean(text)) in " ".join(words.clean(self.saying))
@@ -1722,8 +1757,7 @@ class Session:
         if self.state != "live" or self.played(text, began, ended):
             return
         now = time.perf_counter()
-        self.truth = (text, now) if getattr(self.ears, "best", False) and self.mode not in ("hold", "dictate") else ("", -99.0)
-        self.log("here", text=text if self.mode not in ("hold", "dictate") else "(not kept)", best=getattr(self.ears, "best", False), ms=round(1000 * (now - ended)), loud=round(self.ears.level, 3))
+        kept = self.noted_here(text, now, ms=round(1000 * (now - ended)), loud=round(self.ears.level, 3))
         if self.mode == "count":                        # what he says over its voice is most often the next number, so that is judged there
             if not self.rung(text, began):
                 self.counts(text, began)
@@ -1760,7 +1794,7 @@ class Session:
             if p and not p.get("soft"):
                 p["soft"] = True                        # he may have stepped back, so it says once why nothing happens
                 self.speak("Was that you? Say it again, a little louder.")
-            return self.log("far", text=text)           # somebody at the other end of the room, or a television. A yes from there counts even less
+            return self.log("far", text=kept)           # somebody at the other end of the room, or a television. A yes from there counts even less
         if not asked:
             self.moved = time.time()                    # he dictates. Else what comes of his words counts, in work() and on_voice()
         if self.mode != "hold" and (not self.far() or words.has_order(text)):       # an order from over there: that is where he is now

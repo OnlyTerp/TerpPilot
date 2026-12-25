@@ -47,6 +47,8 @@
 #   refers    said instead of a thing for a list: "alles", "die Zutaten". These the planner has to work out. With = in front only if it is all that is said
 #   unsung    words that no song is meant with: "play my playlist", "put on the next one", "turn on the subtitles". With one of these in it, music is for the planner
 #   cards     what it asks a yes for. gaps: what may stand in the {} of those. A name there stays as it is
+#   before_line, after_line    optional clues that he means the words, as in "a new line of products".
+#             The articles under "the" already count before a line or paragraph.
 #   edits     may be left out. How an order about marked text begins: "shorter", "make it", "translate it". Said while something is marked, the text is changed instead of typed over
 #   quiz      may be left out. What he says about a test while it waits for his answer: another hint, show it, the question again, I did say that, let me think, end the test.
 #             Outside of a test these words mean nothing, so what people say there every day may stand here
@@ -269,6 +271,8 @@ more = ["el", "la", "los", "las", "un", "una", "de", "del", "a", "al", "en", "co
 nothing = ["gracias", "muchas gracias", "gracias por ver*", "subtítulos realizados*", "subtítulos creados*", "subtítulos hechos*", "subtítulos por la comunidad*", "subtítulos en español de amara*", "suscríbete*", "no olvides suscribirte*", "hasta la próxima", "nos vemos en el próximo video*"]
 line = ["nueva línea", "línea nueva", "otra línea"]
 paragraph = ["nuevo párrafo", "párrafo nuevo", "punto y aparte"]
+before_line = ["este", "esta", "ese", "esa", "aquel", "aquella", "cada", "tu", "su", "nuestra", "nuestro"]
+after_line = ["de", "del", "para", "es", "era", "fue", "tiene"]
 edits = ["más (corto|corta|breve|largo|larga|amable|educado|educada|formal|informal|simple|sencillo|claro|directo|profesional|cercano)", "menos (formal|agresivo|largo)", "(hazlo|hazla|ponlo|ponla|conviértelo|conviértela|cámbialo) (más|menos|en|a|como|con)", "(haz|pon|convierte) (esto|este texto|el texto) (más|menos|en|como)", "(tradúcelo|tradúcela|traduce|traducir|acórtalo|acorta|resúmelo|resume|simplifícalo|simplifica|reescríbelo|reescribe|corrígelo|corrige) [esto|este texto|el texto|la ortografía|los errores]", "en (inglés|alemán|francés|italiano|portugués|español)", "como [una ]lista", "(hacelo|hacela) (más|menos|en|a|como|con)"]
 before = ["antes", "primero", "previamente"]
 openers = ["me puedes", "puede", "podría", "puede usted", "podés", "podrías", "me podrías", "quiero que me", "eh", "pues", "che", "porfa", "porfi", "venga", "mira", "también", "te importa", "te importaría", "me puede", "me podría", "me podés", "quiero", "quisiera", "querría", "me gustaría", "necesito"]
@@ -1071,6 +1075,8 @@ more = ["der", "die", "den", "dem", "ein", "eine", "einen", "von", "zu", "zum", 
 nothing = ["danke", "vielen dank", "danke schön", "vielen dank fürs zuschauen*", "danke fürs zuschauen*", "untertitel der amara*", "untertitel im auftrag*", "untertitel von stephanie*", "untertitelung*", "bis zum nächsten mal", "copyright wdr*", "das war's für heute*"]
 line = ["neue zeile", "nächste zeile"]
 paragraph = ["neuer absatz", "nächster absatz"]
+before_line = ["diese", "dieser", "jede", "jeder", "deine", "dein", "ihre", "ihr", "unsere", "unser"]
+after_line = ["von", "für", "ist", "war", "hat"]
 edits = ["(kürzer|länger|höflicher|freundlicher|förmlicher|formeller|lockerer|einfacher|klarer|direkter|professioneller)", "(mach|mache) (das|es|den text|diesen text|ihn|sie) (kürzer|länger|höflicher|freundlicher|förmlicher|formeller|lockerer|einfacher|klarer|direkter|zu|etwas|ein bisschen|weniger|als)", "(übersetze|übersetz|kürze|kürz|vereinfache|korrigiere|korrigier|verbessere) (das|es|den text|diesen text|die fehler|die rechtschreibung)", "(schreib|schreibe|formuliere|formulier) (das|es|den text) (um|neu|kürzer|höflicher|freundlicher|anders|auf|als)", "fasse (das|es|den text) zusammen", "auf (englisch|deutsch|spanisch|französisch|italienisch|portugiesisch)", "als [aufzählung|liste]", "(machen sie) (das|es|den text|diesen text) (kürzer|länger|höflicher|freundlicher|förmlicher|formeller|lockerer|einfacher|klarer|direkter)", "(mach|mache|machen sie) (das|es|den text|diesen text|ihn|sie) (mal|bitte|mal bitte|doch) (kürzer|länger|höflicher|freundlicher|förmlicher|formeller|lockerer|einfacher|klarer|direkter)", "(das|es|den text|diesen text) [mal |bitte |etwas |ein bisschen ](kürzer|länger|höflicher|freundlicher|förmlicher|formeller|lockerer|einfacher|klarer|direkter) (machen|schreiben|formulieren)"]
 before = ["vorher", "zuerst", "davor", "zuvor", "erst", "vorab"]
 openers = ["könnten sie", "können sie", "würden sie", "würdest du", "kannst du mir", "könntest du mir", "könnten sie mir", "können sie mir", "ich möchte", "äh", "ähm", "öhm", "na", "nun", "so", "dann", "könnt ihr", "könntet ihr", "ich möchte dass sie", "öh", "hm", "hmm", "ach", "oh"]
@@ -1871,6 +1877,8 @@ more = ["le", "la", "les", "un", "une", "de", "du", "des", "à", "au", "aux", "d
 nothing = ["merci", "merci beaucoup", "merci d'avoir regardé*", "sous-titres réalisés*", "sous-titres fait*", "sous-titres par*", "sous-titrage*", "abonnez-vous*", "à la prochaine"]
 line = ["à la ligne", "nouvelle ligne"]
 paragraph = ["nouveau paragraphe"]
+before_line = ["ce", "cette", "chaque", "ta", "ton", "sa", "son", "notre", "votre", "leur"]
+after_line = ["de", "du", "des", "pour", "est", "était", "suivante", "précédente"]
 edits = ["plus (court|courte|long|longue|poli|polie|aimable|formel|formelle|simple|clair|claire|direct|professionnel)", "moins (formel|formelle|long|agressif)", "(rends|rend|mets|mettez|fais) (le|la|ça|ce texte|le texte) (plus|moins|en|au|comme)", "(rends-le|mets-le|fais-en|transforme-le|raccourcis-le|traduis-le|corrige-le|résume-le|réécris-le|simplifie-le)", "(traduis|raccourcis|résume|simplifie|réécris|reformule|corrige) (ça|ce texte|le texte|les fautes|l'orthographe)", "en (anglais|allemand|espagnol|italien|portugais|français)", "[sous ]forme de liste"]
 before = ["avant", "d'abord", "auparavant", "au préalable"]
 openers = ["vous pouvez", "pouvez-vous", "pourriez-vous", "vous pourriez", "est-ce que vous pouvez", "tu peux me", "tu peux nous", "peux-tu me", "pouvez-vous me", "je voudrais que tu", "euh", "heu", "ben", "bah", "donc", "eh ben", "est-ce que vous pourriez", "est-ce que tu pourrais", "tu veux bien", "veux-tu bien", "vous voulez bien", "voulez-vous bien", "est-ce que tu peux me", "pourrais-tu me", "tu pourrais me", "vous pouvez me", "pourriez-vous me", "du coup"]
@@ -2674,6 +2682,8 @@ more = ["o", "a", "os", "as", "um", "uma", "de", "do", "da", "dos", "das", "em",
 nothing = ["obrigado", "obrigada", "muito obrigado", "obrigado por assistir*", "legendas pela comunidade*", "legenda adriana*", "legenda por sônia*", "legendas por sônia*", "inscreva-se*", "se inscreva no canal*", "até a próxima", "até o próximo vídeo", "obrigado por ver*", "obrigada por assistir*"]
 line = ["nova linha", "próxima linha", "linha nova", "outra linha", "muda de linha"]
 paragraph = ["novo parágrafo", "próximo parágrafo", "parágrafo novo", "outro parágrafo"]
+before_line = ["na", "no", "da", "do", "pela", "pelo", "esta", "este", "essa", "esse", "cada", "sua", "seu", "nossa", "nosso"]
+after_line = ["de", "da", "do", "para", "é", "era", "foi", "tem"]
 edits = ["mais (curto|curta|longo|longa|educado|educada|formal|informal|simples|claro|direto|profissional|amigável)", "menos (formal|agressivo|longo)", "(deixa|deixe|faz|faça|coloca|coloque|transforma|transforme) (isso|isto|o texto|esse texto|este texto) (mais|menos|em|como|numa|uma)", "(traduz|traduza|encurta|encurte|resume|resuma|simplifica|simplifique|reescreve|reescreva|corrige|corrija) (isso|isto|o texto|esse texto|este texto|os erros|a ortografia)", "em (inglês|alemão|francês|italiano|espanhol|português)", "como [uma ]lista"]
 before = ["antes", "primeiro", "previamente"]
 openers = ["dá pra", "dá para", "valeu", "consegue", "você consegue", "pode me", "podes me", "tá", "olha", "o senhor pode", "a senhora pode", "hum", "olhe", "também", "tu podes", "você poderia", "podia", "podias", "consegues", "será que você pode", "será que podes", "dava para", "importas te de", "importa se de", "quero", "queria", "eu quero", "eu queria", "gostaria de", "eu gostaria de", "preciso", "preciso de", "faz favor", "se faz favor", "por gentileza"]
@@ -3476,6 +3486,8 @@ more = ["il", "lo", "la", "i", "gli", "le", "un", "una", "di", "del", "della", "
 nothing = ["grazie", "grazie mille", "grazie per la visione*", "grazie per aver guardato*", "sottotitoli creati*", "sottotitoli e revisione*", "sottotitoli a cura*", "iscriviti al canale*", "iscrivetevi*", "alla prossima", "ci vediamo nel prossimo video*"]
 line = ["nuova riga", "a capo", "nuova linea"]
 paragraph = ["nuovo paragrafo"]
+before_line = ["nella", "nel", "questa", "questo", "quella", "quel", "ogni", "tua", "tuo", "sua", "suo", "nostra", "nostro"]
+after_line = ["di", "del", "dello", "della", "dell'", "dei", "delle", "degli", "per", "è", "era", "ha"]
 edits = ["più (corto|corta|breve|lungo|lunga|gentile|educato|formale|informale|semplice|chiaro|diretto|professionale|cordiale)", "meno (formale|aggressivo|lungo)", "(rendilo|rendila|fallo|falla|mettilo|mettila|trasformalo) (più|meno|in|come)", "(traducilo|accorcialo|riassumilo|semplificalo|riscrivilo|correggilo)", "(traduci|accorcia|riassumi|semplifica|riscrivi|correggi) (questo|questo testo|il testo|gli errori|l'ortografia)", "in (inglese|tedesco|francese|spagnolo|portoghese|italiano)", "come [un ]elenco"]
 before = ["prima", "innanzitutto", "per primo"]
 openers = ["può", "potrebbe", "puoi", "potresti", "mi puoi", "mi può", "vorrei che tu", "ehm", "eh", "quindi", "dunque", "mi potresti", "mi potrebbe", "uhm", "beh"]

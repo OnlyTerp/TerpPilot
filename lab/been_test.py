@@ -147,10 +147,12 @@ check("a tarp and the turf stay what they are", words.names("Put the tarp on the
 
 
 # ---- falling silent, going deaf, typing along and hanging up: only when he means it, and always a way out
-def turned(said):
-    c = Call(); c.mode, c.active, c.pending, c.terppilot, c.dictate, c.no_ears, c.dictation, c.state, c.wake, c.host = "", None, None, NS(roll=NS(on=False)), lambda: None, lambda: None, NS(add=c.did.append), "live", None, NS(addons={})
+def turned(said, opening=None):
+    c = Call(); c.mode, c.active, c.pending, c.terppilot, c.dictate, c.no_ears, c.dictation, c.state, c.wake, c.host = "", None, None, NS(roll=NS(on=False)), lambda first="": opening.append(first) if opening is not None else None, lambda: None, NS(add=c.did.append), "live", None, NS(addons={})
     return c.moded(said, "here") and c.mode or ""
 app.held.on = lambda: False
+opening = []
+check("the opening words go to dictation once", turned("Type what I say. Hello John.", opening) == "dictate" and opening == ["Hello John."], opening)
 for mode, all_ in dict(hush=("Um, be quiet please.", "Turn on quiet mode.", "Shut the hell up.", "Don't talk to me right now.", "Be quiet, my boss is calling.", "Hush, the baby's asleep.", "Quiet mode for the next hour."),
                        hold=("Hold on.", "Sorry, one second.", "Hold on, he's calling me.", "Hang on, let me grab a coffee.", "Hold on bro, I gotta answer this.", "Give me a couple of minutes.", "I'll be right back.", "Stop listening for a minute."),
                        dictate=("Um, start dictating.", "Turn on dictation.", "Dictation.", "Dictation mode, please.", "Start typing what I say.", "Just type everything I say till I say done.")).items():
