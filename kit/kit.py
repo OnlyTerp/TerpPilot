@@ -73,6 +73,7 @@ It works already. Change addon.toml, test.py and addon.py into yours; kit/GUIDE.
 def attempt(name, words):
     """Run it once by hand. It really does what it does; only TerpPilot around it is pretend, and that says no to every question."""
     a, host = practice.load(extras.find(name))
+    host.pretend = None                         # sites are really asked. Nothing is sent, for that needs a yes
     if all(re.match(r"\w+=", x) for x in words):
         step = dict(x.split("=", 1) for x in words)
         for k, v in step.items():
@@ -100,7 +101,7 @@ def attempt(name, words):
         good = print("went wrong ", e)
     print("the bar    ", a.told(step))
     print("took       ", f"{1000 * (time.perf_counter() - t):.0f} ms")
-    for what, seen in (("asked       (answered no here)", host.asked), ("said aloud ", host.aloud), ("told voice ", host.known), ("showed     ", host.shown), ("pressed     (not done here)", host.steps), ("asked model (nothing answers here)", host.minds)):
+    for what, seen in (("asked       (answered no here)", host.asked), ("said aloud ", host.aloud), ("told voice ", host.known), ("showed     ", host.shown), ("pressed     (not done here)", host.steps), ("asked model (nothing answers here)", host.minds), ("fetched    ", [f"{x['site']}: {x['came']}" for x in host.logged if x.get("what") == "fetch"])):
         for x in seen:
             print(what, x)
     if a.around():
@@ -150,12 +151,14 @@ def check(name, live, reps):
     try:
         folder = extras.find(name)
         m = extras.manifest(folder)
-        row("addon.toml", True, "may: " + (", ".join(m["may"]) or "nothing"))
+        row("addon.toml", True, "may: " + (", ".join(m["may"]) or "nothing") + (f" ({', '.join(m['sites'])})" if "sites" in m else ""))
         used, never = extras.needs(folder)
         row("uses nothing that add-ons cannot use", not never, "; ".join(never[:4]))
         more = [f"{p}: {where}" for p, where in used.items() if p not in m["may"]]
         row("asks for everything it uses", not more, "; ".join(more))
         idle = [p for p in m["may"] if p not in used and p != "private"]
+        code = "".join(p.read_text("utf-8-sig") for p in folder.glob("**/*.py") if p != folder / "test.py").casefold()
+        idle += [s for s in m.get("sites", {}) if s not in code]
         row("asks for nothing it does not use", not idle, ", ".join(idle))
         odd = optional(folder, m.get("options", {}))
         if odd or m.get("options"):

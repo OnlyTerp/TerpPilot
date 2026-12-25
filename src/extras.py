@@ -24,6 +24,7 @@ from pathlib import Path
 import door
 import options
 import pc
+import sites
 
 HERE = Path(__file__).resolve().parent
 PLACES = (HERE.parent / "addons", HERE.parent / "data" / "addons")       # shipped ones, and his own
@@ -37,6 +38,7 @@ MAY = dict(
     files=("read and write files", set()),
     programs=("start programs and use Windows directly", set()),
     network=("use the internet", set()),
+    sites=("use the internet, only the sites it names", {"fetch"}),         # which ones: may() below
     private=("keep what it finds out of TerpPilot's own logs", set()))
 ALWAYS = {"approve", "log", "data", "here", "name", "options"}
 PLAIN = set("""__future__ abc array base64 bisect calendar collections colorsys contextlib copy dataclasses datetime decimal difflib enum fractions functools hashlib heapq html
@@ -145,6 +147,8 @@ def manifest(folder):
         options.declared(m.get("options", {}))
     except options.Off as e:
         raise Bad(f"{folder.name}: {e}")
+    if why := sites.wrong(m):
+        raise Bad(f"{folder.name}: {why}")
     return m
 
 
@@ -154,6 +158,11 @@ def settled(m, said):
         return options.chosen(m["name"], m.get("options", {}), said or {})
     except options.Off as e:
         raise Bad(str(e))
+
+
+def may(m):
+    """What it may do, in the words the user reads."""
+    return [sites.told(m) if p == "sites" else MAY[p][0] for p in m["may"]]
 
 
 def needs(folder):
@@ -264,6 +273,8 @@ class Lent:
         own("_may", ALWAYS.union(*(MAY[p][1] for p in m["may"])))
         own("name", m["name"])
         own("options", settings)                # its own and nobody else's
+        own("_sites", m.get("sites") or {})
+        own("_quiet", "private" in m["may"])
         own("here", str(folder))                # where its own files are. A text and no Path: reading them still needs "files"
 
     def __getattr__(self, what):
@@ -327,9 +338,29 @@ class Lent:
         window = object.__getattribute__(window, "_host") if isinstance(window, Glass) else window
         if step.get("careful"):                 # it wants him asked. What about, he is told by us
             step = dict(step, careful=does(step, window))
+        self._asking(self._host.terppilot.act, step, window)
+
+    def fetch(self, url, query=None, send=None, how=""):
+        """Ask one of its sites, see sites.py. Reading is free, sending waits for the user's yes, and that question is in our words."""
+        if "fetch" not in self._may:
+            raise Bad(f"{self.name} did not ask for sites")
+        came = "nothing"
+        try:
+            back = sites.fetch(self._sites, url, query, send, how, lambda what, item: self._asking(self._host.approve, what, item), vars(self._host).get("pretend"))         # only a test has one. Never by getattr: there the host answers with the add-on of that name
+            came = f"{back.status}, {len(back.text)} letters"
+            return back
+        except sites.Failed as e:
+            came = str(e)
+            raise
+        finally:
+            if not self._quiet:                 # which site and what came of it. The rest of the address can be about the user
+                self.log("fetch", site=re.split(r"[/?#]", str(url).removeprefix("https://"))[0].rpartition("@")[2], came=came)
+
+    def _asking(self, do, *what):
+        """Do something of TerpPilot's. What it asks the user on the way is in its own words, and says for which add-on."""
         was, ASKING.who = getattr(ASKING, "who", ""), f"The add-on {self.name}"
         try:
-            self._host.terppilot.act(step, window)
+            return do(*what)
         finally:
             ASKING.who = was
 

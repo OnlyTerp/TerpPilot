@@ -7,11 +7,15 @@
     host.yes = True                              from now on every question is answered with yes. Without it every one is a no
     host.answer = "blue"                         what the pretend model says
     load(__file__, currency="USD")               the same with an option set, as the user would in data/setup.toml. Without it, each is what addon.toml says
+    host.web["https://api.example.com/v1?q=a"] = {"n": 1}      what host.fetch gets there: a dict or list as JSON, a text, a number such as 404, or an error to raise
+    host.web["POST https://api.example.com/v1"] = {}           the same for what is sent, once the answer to the question was yes
+    host.fetched                                 every request that went out: dict(how="GET", url=..., send=None). One without an answer in host.web fails the test
     a.real, a.module                             the Addon itself and its addon.py, to put pretend things into them
 
 Nothing here is real: no voice, no model, no window, and a folder that is gone afterwards.
 """
 import atexit
+import json
 import os
 import shutil
 import subprocess
@@ -31,10 +35,12 @@ APART = "TERPPILOT_PRACTICE_CLIPBOARD"          # set in the second run: where t
 
 class Host:
     def __init__(self):
+        atexit.register(self.settle)            # the first one in is the last to run
         self.data = Path(tempfile.mkdtemp(prefix="terppilot-practice-"))
         atexit.register(shutil.rmtree, self.data, True)
         self.yes, self.answer, self.said, self.live, self.waiting = False, "", "", False, False
         self.asked, self.aloud, self.known, self.shown, self.steps, self.logged, self.minds = [], [], [], [], [], [], []
+        self.web, self.fetched, self.unknown, self.pretend = {}, [], [], self.internet
         self.desktop = self.draw = None
         self.terppilot = SimpleNamespace(act=lambda step, window: self.steps.append(step))
 
@@ -68,6 +74,27 @@ class Host:
 
     def private(self):
         pass
+
+    def internet(self, rules, site, path, how, body, kind):
+        """As much of it as the test wrote down."""
+        url = f"{site}:{path}" if "address" in rules[site] else f"https://{site}{path}"
+        text = body.decode() if body is not None else None
+        self.fetched.append(dict(how=how, url=url, send=json.loads(text) if kind == "application/json" else text))
+        key = url if how == "GET" else f"{how} {url}"
+        if key not in self.web:
+            self.unknown.append(key)
+            raise AssertionError(f"the test has no answer for host.web[{key!r}]")
+        got = self.web[key]
+        if isinstance(got, Exception):
+            raise got
+        return (got, "", b"") if isinstance(got, int) else (200, "", (got if isinstance(got, str) else json.dumps(got)).encode())
+
+    def settle(self):
+        """An add-on can swallow the error above, so the test ends with it as well."""
+        if self.unknown:
+            print("FAIL it asked for what the test has no answer to:", ", ".join(dict.fromkeys(self.unknown)))
+            sys.stdout.flush()
+            os._exit(1)
 
 
 def own_clipboard():

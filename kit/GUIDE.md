@@ -89,10 +89,38 @@ Rules that matter more than the rest:
 | `brain` | `host.brain("fast")` and `host.brain("deep")`, each with `.ask(text)["text"]`: it uses the user's plan |
 | `files` | opening files, `pathlib`, `shutil` and the like |
 | `programs` | `subprocess`, `ctypes`, `winreg` and the like |
-| `network` | `urllib`, `requests`, `aiohttp` and the like |
+| `sites` | `host.fetch(url)` for the sites named in `[sites]`, and no others. See [below](#sites) |
+| `network` | `urllib`, `requests`, `aiohttp` and the like: the whole internet. Take `sites` if you can |
 | `private` | what it gives back stays out of TerpPilot's own logs |
 
 With `windows`: `window.read()` reads it again, `window.rows` is `{id: {"role", "label", "value", "selected", "enabled"}}`, `window.text` is all its text. To press or type, use `self.host.step({"do":"click","id":5}, window)`. The user is then asked as always, with the add-on's name and in TerpPilot's words, not in yours. `window.click(...)` and its kind go around that, so the check refuses them, and the window you get is only for looking: the rows are copies, and what presses is not in it.
+
+### Sites
+
+```toml
+may = ["sites"]
+
+[sites]
+"api.frankfurter.dev" = {}
+"api.example.com" = {key = "EXAMPLE_TOKEN", header = "Authorization", as = "Bearer {key}"}
+home = {address = "HOME_URL", key = "HOME_TOKEN"}
+```
+
+```python
+rates = self.host.fetch("https://api.frankfurter.dev/v1/latest", query={"base": "EUR"}).json()["rates"]
+self.host.fetch("https://api.example.com/v1/notes", send={"text": "milk"})      # asks the user first
+self.host.fetch("home:/api/states/light.desk").text
+```
+
+- **The user reads the list** before switching the add-on on. The name has to be exact: `example.com` does not cover `api.example.com`. Eight are the most.
+- **`key` is the name of a Windows variable** that the user sets, ending in `KEY`, `TOKEN`, `SECRET` or `PASSWORD`. Your code never sees what is in it; only that site gets it. `header` and `as` can be left out: then it is `Authorization: Bearer ...`, or the bare key in another header.
+- **A server of the user's**, such as Home Assistant, gets a short name. Where it is stands in a variable that ends in `URL` or `ADDRESS`, such as `http://192.168.1.20:8123`. Without https it has to be in the home network. All other sites are https and on the public internet.
+- **`query` takes a dict** and writes it into the address the right way. Put what the user said there, never into the address yourself.
+- **Reading asks nobody, sending always asks.** With `send` (a dict, a list or a text) it is a POST; `how="PUT"`, `"PATCH"` or `"DELETE"` for the others. TerpPilot asks in its own words and shows all of it, 5000 letters at most, so do not call `host.approve` as well. After a no, `fetch` raises an error.
+- **What stands in an address leaves the PC too**, without a question. Put in only what the lookup needs. If reading an address changes something there, ask with `host.approve` first.
+- **It gives back** `.text`, `.json()` and `.status`, or raises a `RuntimeError` with a sentence for the user. `e.status` is the number the site gave, such as 404, or 0. An answer may have 2 MB and take 20 seconds, so nothing of this belongs in `quick`. A site can send you on only to another listed one, without the key. If one always does, list that one too and name it in a comment, or `check` calls it unused.
+
+In a test, `host.web["https://api.frankfurter.dev/v1/latest?base=EUR"] = {"rates": {"USD": 1.1}}` is the answer, `host.web["POST https://api.example.com/v1/notes"] = {}` that to something sent, and a number such as `404` or an error stands for trouble. `host.fetched` has every request. One you did not prepare fails the test. Keys and addresses need not be set there. `kit.py try` really reads the sites.
 
 Only packages that TerpPilot already has. An add-on that needs another one is refused.
 
@@ -123,7 +151,7 @@ In a test `load(__file__, currency="USD")` sets them, as often as you like. `che
 
 - It never touches the user's real windows, mouse, keyboard, microphone, accounts or files. Make your own in a temporary folder.
 - `load(__file__)` from [practice.py](practice.py) gives you the add-on, loaded and restricted as in TerpPilot, and a pretend host that writes down what was asked, said and shown: `host.asked`, `host.aloud`, `host.shown`. Its answer to every question is no, until the test says `host.yes = True`. Try both.
-- No internet, and no real player, setting or device: put a pretend one in its place, through `a.real` or `a.module`.
+- No internet (`host.web` stands in for it, see [Sites](#sites)), and no real player, setting or device: put a pretend one in its place, through `a.real` or `a.module`.
 - The clipboard is the user's even on an invisible desktop. `own_clipboard()` before `load` takes the test to another one.
 - With `windows` in `may`, `check` runs `test.py` on an invisible desktop. `lab/desk.py` opens a small practice program there (`Desk("NAME")`, `.pid`, `.state()`, `.close()`), and only that one may be touched.
 
