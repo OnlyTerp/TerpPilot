@@ -347,8 +347,8 @@ class Addon:
 
     # ---- for TerpPilot --------------------------------------------------------
     def way_back(self, step):
-        """For "undo that", asked right after each step: exactly what that one changed, and nothing when it changed nothing."""
-        return dict(do="streaks", act="undo", mark=self.did) if self.did else None
+        """For "undo that", asked right after each step: exactly what that one changed, and nothing when it changed nothing. {} for what only looked."""
+        return dict(do="streaks", act="undo", mark=self.did) if self.did else {} if step.get("act") == "show" else None
 
     def quick(self, text, window):
         if text == "take that back":            # TerpPilot's own undo hears it first. It gets here only when that one has nothing

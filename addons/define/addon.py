@@ -139,5 +139,9 @@ class Addon:
                 return dict(step, more=True) if more else step
         return None
 
+    def way_back(self, step):
+        """It only looks, so "undo that" is about what was done before it."""
+        return {}
+
     def told(self, step):                       # the licence wants to be named beside the text
         return f"Looked up {str(step.get('word') or '')[:LONG]} (Wiktionary, CC BY-SA 4.0)"

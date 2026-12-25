@@ -294,8 +294,8 @@ class Addon:
         return f"Took that back. {many(n)} {'is' if n == 1 else 'are'} noted."
 
     def way_back(self, step):
-        """For "undo that", asked right after each step: exactly what that one changed, and nothing when it changed nothing."""
-        return dict(do="spending", act="back", mark=self.did) if self.did else None
+        """For "undo that", asked right after each step: exactly what that one changed, and nothing when it changed nothing. {} for what only looked."""
+        return dict(do="spending", act="back", mark=self.did) if self.did else {} if step.get("act") in ("sum", "biggest", "list", "where") else None
 
     def same(self, raw, today):
         """The yes was for what the table said then."""

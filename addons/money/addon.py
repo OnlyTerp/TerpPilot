@@ -107,5 +107,9 @@ class Addon:
         step = dict(do="money", amount=given(got[0]).replace(",", ""), to=m["to"], **{"from": coins.SIGNS.get(got[1], got[1])})
         return dict(step, more=True) if m.end("to") < len(text) else step         # "40 dollars" may go on with "and 50 cents"
 
+    def way_back(self, step):
+        """It only looks, so "undo that" is about what was done before it."""
+        return {}
+
     def told(self, step):
         return f"Converted {step.get('amount', '')} {step.get('from', '')} to {step.get('to') or 'your money'}"

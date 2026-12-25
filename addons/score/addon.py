@@ -499,8 +499,8 @@ class Addon:
 
     # ---- the bar and the planner ------------------------------------------------
     def way_back(self, step):
-        """For "undo that", asked right after each step: the change that this one made, and nothing when it made none."""
-        return dict(do="score", act="undo", mark=self.did) if self.did else None
+        """For "undo that", asked right after each step: the change that this one made, and nothing when it made none. {} for what only looked."""
+        return dict(do="score", act="undo", mark=self.did) if self.did else {} if step.get("act") == "show" else None
 
     def told(self, step):
         act, who, n = str(step.get("act") or "show"), names.clean(step.get("who") or ""), step.get("n", 1)
