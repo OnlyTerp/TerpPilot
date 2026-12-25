@@ -103,6 +103,11 @@ for big in (1, 1.5, 2):         # a page that does not say what belongs together
     above = lambda id, *what: Window.above(w := page_(*what), w.rows[id], w.rows.values())
     check("delete, only said above the button", f"scaling {big:.0%}: a question 170 points above", "Delete all albums?" in above(3, ("Text", "Delete all albums?", 20, 10), ("Text", "They are gone for good.", 20, 40), ("Button", "OK", 20, 180)))
     check("delete, only said above the button", f"scaling {big:.0%}: one that has its own OK is not asked again further down", above(5, ("Text", "Delete all albums?", 20, 10), ("Button", "OK", 20, 40), ("Button", "Cancel", 130, 40), ("Text", "Step 1 of 3: choose a layout", 20, 90), ("Button", "Next", 20, 120)) == "Step 1 of 3: choose a layout")
+    for what, rest in (("a Close in its top row", (("Button", "Close", 420, 10), ("Text", "This removes 214 albums from your account.", 20, 40), ("Button", "Cancel", 20, 90), ("Button", "OK", 130, 90))),
+                       ("the OK of a note that lies over it", (("Text", "We use cookies to remember you.", 20, 40), ("Button", "OK", 130, 40), ("Text", "This removes 214 albums from your account.", 20, 70), ("Button", "Done", 20, 100))),
+                       ("a second yes for more of the same", (("Button", "Yes", 20, 40), ("Text", "Also the shared copies", 20, 70), ("Button", "Yes to all", 20, 100))),
+                       ("an OK far below it", (("Button", "OK", 20, 120), ("Text", "This removes 214 albums from your account.", 20, 150), ("Button", "Done", 20, 180)))):
+        check("delete, only said above the button", f"scaling {big:.0%}: {what} does not take the question away", "Delete all albums?" in above(len(rest) + 1, ("Text", "Delete all albums?", 20, 10), *rest))
     check("delete, only said above the button", f"scaling {big:.0%}: buttons one below the other all belong to it", "Delete all albums?" in above(4, ("Text", "Delete all albums?", 20, 10), ("Button", "Yes", 20, 40), ("Text", "or", 20, 70), ("Button", "Yes to all", 20, 90)))
     check("delete, only said above the button", f"scaling {big:.0%}: a button that is no answer changes nothing", "Delete all albums?" in above(4, ("Text", "Delete all albums?", 20, 10), ("Button", "Show details", 20, 40), ("Text", "Summer, winter and spring", 20, 70), ("Button", "OK", 20, 100)))
 native.zoom = lambda hwnd: 1.0

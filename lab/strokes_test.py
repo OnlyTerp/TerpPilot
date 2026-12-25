@@ -233,8 +233,21 @@ def station():
 
 def rules():
     """What needs no window: his own mouse, faked; what is said; and the layout."""
+    import numpy as np
     import strokes
     from pc import Trouble
+
+    def seen(big, *spots):              # rows and columns of a page that look different now: did something happen there?
+        now, old = (np.full((400, 600, 3), 255, np.uint8) for _ in "ab"); Page = type("Page", (), dict(at=dict(window_id=1), url="", tap=1, steady=lambda self: type("S", (), dict(body=[]))))
+        for y, x in spots: now[y, x] = 0
+        kept, pictures = (strokes.picture, strokes.native.zoom, strokes.stretch), iter([(old, (0, 0))])
+        strokes.picture, strokes.native.zoom, strokes.stretch = (lambda hwnd: next(pictures, (now, (0, 0)))), (lambda hwnd: big), (lambda hwnd: 1)
+        try: return not strokes.Strokes.unchanged(None, Page())()
+        finally: strokes.picture, strokes.native.zoom, strokes.stretch = kept
+    for big in (1, 1.5):
+        check(f"scaling {big:.0%}: a line of one point, 80 long, is seen on every row", all(seen(big, (y, slice(8, 88))) for y in range(100, 112)))
+        check(f"scaling {big:.0%}: and one that goes down, or slanting", seen(big, (slice(30, 240), 101)) and seen(big, (np.arange(50, 110), np.arange(201, 261))))
+        check(f"scaling {big:.0%}: the cursor that blinks, a digit of a clock and dots here and there are no line", not any(seen(big, *s) for s in ([(slice(50, 50 + int(40 * big)), slice(70, 72))], [(slice(50, 62), 71), (50, slice(71, 78)), (61, slice(71, 78))], [(y, 7 * y) for y in range(3, 80, 9)])))
 
     class Fake:
         def __init__(self, grab=None): self.at, self.did, self.n, self.grab = (50, 60), [], 0, grab

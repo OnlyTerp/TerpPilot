@@ -493,13 +493,19 @@ class Window(Fresh):
                  if self.sees else " Icons are not listed, because you cannot see the picture."))
 
     def above(self, me, rows):
-        """The lines of text that stand closely above a control. Not those that have an OK of their own already, with other words below it: there the next part begins."""
+        """The lines of text that stand closely above a control. "Next" or "Done" does not take a question that has its own OK right there, with other words below: there the next part begins.
+        In every other case the line stays in: a question too many does no harm, one too few does."""
         big, (x, y) = native.zoom(self.at["window_id"]), me["at"][:2]
         near = [r for r in rows if r is not me and r.get("at") and abs(x - r["at"][0]) < 500 * big and -10 * big < y - r["at"][1] < 200 * big]
         text = [r for r in near if r["role"] == "Text"]
-        low = lambda r: r["at"][3 if len(r["at"]) > 3 else 1]
-        ends = [low(r) for r in near if r["role"] == "Button" and effects.vague(r["label"] or "") and any(t["at"][1] >= low(r) and len(t["label"]) > 11 for t in text)]
-        return "\n".join(t["label"] for t in text if not any(low(t) <= end for end in ends))
+        if not effects.PLAIN_YES.match(me.get("label") or ""):
+            box = lambda r: (tuple(r["at"]) * 2)[:4]
+            away = lambda a, b: sum(max(0, a[i] - b[i + 2], b[i] - a[i + 2]) for i in (0, 1))
+            for ok in (box(r) for r in near if r["role"] == "Button" and effects.PLAIN_YES.match(r["label"] or "")):
+                own = min((r for r in rows if r["role"] == "Text" and r.get("at")), key=lambda r: away(box(r), ok), default=None)     # what it stands at, also if that is a note over the page
+                if own and away(box(own), ok) < 60 * big and box(own)[3] <= ok[3] and any(t["at"][1] >= ok[3] and len(t["label"]) > 11 for t in text):
+                    text = [t for t in text if t is not own]
+        return "\n".join(t["label"] for t in text)
 
     def around(self, id):
         """The words that belong to a control, for one that says only "OK": (the words, is it a dialog)."""

@@ -28,6 +28,11 @@ def logic():
         check(f"{wide} wide at {size:.0%}: read in {len(asked)} sizes, nothing lost and nothing twice", sorted(r.wide) == asked and sorted(w[0] for line in got for w in line) == ["File", "Save", "draft"] and r.most == len(asked), (r.wide, r.most, got))
         check("  and each word is where it is in the picture", all(abs(w[1] - x) < .01 and abs(w[2] - y) < .01 for line in got for w in line for n, x, y in [("Save", 10, 10), ("draft", 44, 10), ("File", 10, 50)] if n == w[0]), got)
 
+    for gone in ("Save", "draft", "now"):        # the larger picture shows two words of three: they are still one label, in their order
+        class Part(Loses):
+            def words(self, picture): k, e = (1, 0) if cv2.imdecode(np.frombuffer(picture, np.uint8), 1).shape[1] == 800 else (2, 40); return [[(t, e + x * k, e + y * k, 30 * k, 12 * k) for t, x, y in line if k == 1 or t != gone] for line in ([("Mail", 10, 50)], [("Save", 10, 10), ("draft", 44, 11), ("now", 78, 10)])]
+        got = sight.pieces(sight.lines_in(np.zeros((400, 800, 3), np.uint8), Part(), 1)); check(f"only the plain picture shows {gone!r}: it stays in its label", sorted(t for t, _ in got) == ["Mail", "Save draft now"], got)
+
     class Fails(Loses):
         def words(self, picture): raise RuntimeError("no text recognition")
     r = Fails(); r.real = 800

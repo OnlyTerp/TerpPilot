@@ -69,11 +69,19 @@ KINDS = ("shows", "gone", "changes", "still", "number", "title", "closes", "ends
 NUM = re.compile(r"(?<![\w.,])[-+\u2212]?[$\u20ac\u00a3]?\s?\d[\d,]*(?:\.\d+)?(?:\s?[kmb](?![a-z]))?", re.I)
 AGO = re.compile(r"\b(?:a|an|\d+)\s?(?:s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|d|days?) ago\b|\bjust now\b|\b\d{1,2}:\d\d(?::\d\d)?(?:\s?[ap]\.?m\b\.?)?", re.I)
 # He has to have asked for it. A page that says "create a routine" has not.
+_NOT_WHEN = r"^(?!(?:(?:and|so|hey|ok|okay) )?(?:what|who|whose|which|when (?:is|are|does|do|did|will|was)|where|why|how|did|does|do (?:i|we|you|they)|is|are|am|was|were|has|have|had|should)\b)(?:.*\b)?"      # not in a question: "who won on Saturday evening?"
+_MONTH = r"(?:january|february|march|april|may|june|july|august|september|october|november|december)"
 ASKED = dict(
-    routine=re.compile(r"\b(?:when(?:ever)? i say|routine|mode|macro|shortcut|call (?:it|that|this)|save|remember|add|remove|take|drop|delete|forget|change|edit|make|create|set ?up|teach|learn|instead|every time i)\b"),
-    watch=re.compile(r"\b(?:(?:tell|notify|ping|alert|warn|remind|call|wake) me|let me know|every (?:new )?(?:message|mail|email|text)|watch|watching|keep an eye|say (?:so|something)|when|once|as soon as|wait (?:for|until|till)|stop|cancel|forget)\b"),
-    schedule=re.compile(r"\b(?:every|each|daily|hourly|weekdays?|weekends?|tomorrow|tonight|later|schedule|(?:in|after) (?:\w+ ){1,3}?(?:seconds?|minutes?|hours?|days?|weeks?)|(?:at|by) (?:\d|noon|midnight|half|quarter|one|two|three|four|five|six|seven|"
-                        r"eight|nine|ten|eleven|twelve)|(?:on|next|this) (?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:in|this) the (?:morning|evening|afternoon)|cancel|stop|delete|drop|remove)\b"))
+    routine=re.compile(_NOT_WHEN + r"(?:should|means?|i want (?!to\b|you\b).{1,30}? to)\b|\b(?:when(?:ever)? i say|(?:if|once) i say|each time i|when(?:ever)? i'?m saying|from now on|name (?:it|this|that)|under the name|bind|routine|mode|macro|shortcut|call (?:it|that|this)|save|remember|add|remove|take|drop|delete|forget|change|edit|make|create|set ?up|teach|learn|instead|every time i)\b"),
+    watch=re.compile(r"\b(?:(?:tell|notify|ping|alert|warn|remind|call|wake) me|let me know|every (?:new )?(?:message|mail|email|text)|watch|watching|keep an eye|say (?:so|something)|when|once|as soon as|wait (?:for|until|till)|stop|cancel|forget|"
+                     r"keep (?:me|us) (?:posted|updated|informed|up to date)|keep (?:checking|looking|reading|track)|monitor (?:this|that|the|my|it)|track (?:this|that|the|my|it)|looking out|look out for|every (?:\w+ )?(?:seconds?|minutes?|hours?)|"
+                     r"read (?:\w+ ){0,3}new (?:messages?|mails?|emails?|texts?|replies|comments)|(?:as|when) (?:it|they) comes? in|whatever \w+ (?:writes|says|sends|posts)|(?:don't|do not) let me miss|need to know if|give (?:me|us) an? (?:shout|sign|call|heads? up)|"
+                     r"(?<!check )(?<!see )(?<!out )(?<!know )(?<!wonder )(?<!me )if|after (?:it|this|that|(?:the|my) \w+|\w+) (?:\w+s|is|has|are)|follow (?:the|this|that) (?:\w+ )?(?:chat|stream|game|match|score|price|auction))\b"),
+    schedule=re.compile(r"\b(?:every|each|hourly|daily|nightly|weekly|monthly|weekdays?|weekends?|tomorrow|tonight|later|schedule|(?:once|twice) an? (?:hour|day|night|week|month)|"
+                        r"(?:in|after) (?:\w+ ){1,3}?(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?|months?)|(?:minutes?|hours?|days?|weeks?) from now|"
+                        r"(?:(?<!look )at|by|around|before|past|till|until|(?:it's|it is)) (?:\d{1,4}(?: ?\d\d)?(?: ?[ap] ?m| ?h)?|noon|midnight|half|quarter|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)|\d{1,2}(?: \d\d)? ?[ap] ?m|"
+                        rf"(?:on|next|this) (?:mon|tues|wednes|thurs|fri|satur|sun)days?|on (?:the \d{{1,2}}(?:st|nd|rd|th)?|{_MONTH} (?:the )?\d{{1,2}}(?:st|nd|rd|th)?)|in the (?:morning|evening|afternoon)s?|cancel|stop|delete|drop|remove)\b|" + _NOT_WHEN +
+                        rf"(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|this (?:morning|afternoon|evening)|mornings|evenings|afternoons|next (?:week|month)|{_MONTH} \d{{1,2}}(?:st|nd|rd|th)?)\b"))
 FREE = words.SMALL | words.FILLER | set("open close go turn put play pause set show start stop run make bring up down off out window app tab page screen monitor left right then new first his "
                                         "check whether if search find look read tell say into over again volume percent switch move".split())
 REMINDS = re.compile(r"(?i)(?:please )?(?:remind me (?=to |about |that )|tell me (?=to ))(\w+) (.+?)\W*")       # a request that only wants words: it rings until he answers, and no brain is asked then

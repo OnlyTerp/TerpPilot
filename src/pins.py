@@ -27,6 +27,7 @@ import privacy
 import reflex
 import scene
 import sent
+import tongue
 import undo
 import words
 from draw import Draw, Glue, corners, exact, frame
@@ -295,7 +296,8 @@ class Pins:
     def drop(self, on):
         with self.lock:
             hit = [x for x in self.pins if key(x["on"]) == key(on)] or self.meant(on)
-            if not TAKE.search(self.host.order or "") or not re.search(r"(?i)\bnotes?\b", self.host.order) and hit and not words.about(hit[0]["on"]) & words.about(self.host.said):         # a page may say it too
+            order = self.host.order or ""
+            if not (TAKE.search(order) or tongue.wants("routine", order) or tongue.wants("schedule", order)) or not re.search(r"(?i)\bnot(?:e|a|iz)|\bzettel", order) and hit and not words.about(hit[0]["on"]) & words.about(self.host.said):         # a page may say it too
                 raise Trouble("he did not ask to take that note off")
             if len(set(map(of, hit))) != 1:
                 raise Trouble("say which one: " + "; ".join(dict.fromkeys(x["on"] for x in hit)) if hit else "there is no note on that")

@@ -25,6 +25,8 @@ from pc import Notes, Trouble, bytes_of, keep
 WAYS, MEANT = 300, 100          # how many are kept; the ones not used for longest go first
 KEEP = re.compile(r"\b(?:remember|keep in mind|don't forget|(?:make a )?note(?: down)?)(?: (?:for (?:me|later|next time|the future)))?(?:,? that\b|:|(?= (?:my|our|i|i'm|i've|we)\b))[\s,:]*(.+?)[\s.!]*$", re.I | re.S)
 ASKS = re.compile(r"(?i)\b(?:can|could|will|would) you\b")
+THAT = re.compile(r"(?is)(?:\b(?:dass|daß|que|che)\s+|\bqu['’]|:\s*)(.+?)[\s.!]*$")      # what he wants kept, in the other languages: "Merk dir, dass ..."
+ASKING = re.compile(r"(?i)[\s¿¡]*(?:wer|wen|wem|was|wie|wo|wann|warum|wieso|welche\w*|quién|qué|cómo|dónde|cuándo|cuál\w*|cuánt\w*|qui|quoi|où|quand|comment|pourquoi|combien|quel\w*|chi|cosa|come|dove|quando|perché|qual\w*|quant\w*|quem|onde|por que|o que)\b")
 FACT = re.compile(r"\b(?:is|are|am|was|were|has|have|had|can|can't|don't|doesn't|never|always|like|likes|love|loves|hate|hates|prefer|prefers|want|wants|need|needs|live|lives|work|works|use|uses|go|goes|play|plays|mean|means|call|speak|drive|own|\w+'(?:s|m|re|ve))\b", re.I)
 # Words that point at something else, a change of mind, or a time that a timer may be meant for: the brain sorts those out.
 LOOSE = re.compile(r"\?|\b(?:this|these|those|here|it|he|she|they|him|her|his|them|their|no|wait|actually|i mean|today|tonight|tomorrow|in (?:\w+ ){1,2}(?:minutes?|hours?|seconds?)|at (?:\d|noon|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve))\b|^(?:time|day|night|one|guy|video|song|movie|when)\b", re.I)
@@ -34,7 +36,7 @@ ALL = re.compile(r"forget everything(?: (?:that )?(?:you (?:know|remember)|i(?:'
                  r"(?:clear|wipe|erase|delete|empty) (?:all (?:of )?)?your (?:whole |entire )?(?:memory|notes)")
 TELL = re.compile(r"(?:so )?(?:what (?:all )?(?:do|did|else do|have) you (?:know|remember|learned|learn|noted|remembered|saved|stored)(?: so far)?(?: about me| on me)(?: so far)?|what do you remember|(?:what's|what is) in your (?:memory|notes)|(?:show|tell|read) me (?:what|everything|all) (?:that )?you (?:know|remember|have)(?: saved)? (?:about|on) me|"
                   r"(?:do|don't) you (?:know|remember) anything about me)")
-ASKED = re.compile(r"\b(?:remember|forget|keep in mind|note|write (?:that|this|it) down|from now on|next time|in (?:the )?future|always|never|whenever|every time|stop \w+ing|i (?:like|love|hate|prefer|want|need)|call me)\b", re.I)
+ASKED = re.compile(r"\b(?:remember|forget|keep in mind|note|write (?:that|this|it) down|from now on|next time|in (?:the )?future|always|never|whenever|every time|(?:your|to) memory|memori[sz]e|mental note|in your head|(?:to|in) (?:your|my) notes|save that|set my|stop \w+ing|i (?:like|love|hate|prefer|want|need)|call me)\b", re.I)
 SAYS = set("user user's users his her their he she they has called named name name's goes lives uses works only just simply".split())     # how a planner words what he said
 RULE = re.compile(r"(?i)^(?:so|and|also|ok|okay|hey|please)?,? ?(?:when(?:ever)?|if|(?:every|any|each) time) (?:i|we|you|somebody|someone)\b")      # "When I ask for a price. Just say the number." The ears put a stop where he took a breath
 AGAINST = re.compile(r"(?i)\b(?:not|never|no|hates?|\w+n't)\b")            # "I like it" may not turn into "he never likes it"
@@ -259,11 +261,18 @@ class Memory:
             parts = [x for x in re.split(r"(?<=[.!?])\s+", rule) if x][:4]
             end = next((i for i, x in enumerate(parts) if i and (ASKED.search(x) or words.has_order(x) and i > 1)), len(parts))
             return " ".join(parts[:end]).rstrip(" .!")
-        whole = m or ASKED.search(best) or FACT.search(best) and "?" not in best and not words.has_order(best)
+        whole = m or ASKED.search(best) or FACT.search(best) and "?" not in best and not words.has_order(best) and not words.QUESTION.match(" ".join(words.clean(best)))
         if shared and whole and not re.search(r"(?i)\b(?:this|these|those|here)\b", best):
             best = one(m[1]) if m else best.rstrip(" .!")
             return best[:1].upper() + best[1:]
-        if ASKED.search(said) and self.host.approve("Remember this", note.rstrip(" .")):
+        if tongue.code != "en":                 # there the planner's words are never quite his, "er ist" for "ich bin", so it is his own sentence that is kept
+            if part := next((x for x in own if tongue.wants("keep", x)), None):
+                m = THAT.search(part)
+                if m or shared:
+                    return one(m[1])[:1].upper() + one(m[1])[1:] if m else part.rstrip(" .!")
+            elif shared and "?" not in best and not ASKING.match(best) and not words.has_order(best):
+                return best.rstrip(" .!")
+        if (ASKED.search(said) or tongue.wants("keep", said)) and self.host.approve("Remember this", note.rstrip(" .")):
             return note
         raise Trouble("he did not say that himself, so it was not kept")
 

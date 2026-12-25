@@ -16,6 +16,7 @@ import re
 import threading
 import time
 
+import cv2
 import numpy as np
 
 import page as pages                                                     # before comtypes: it sets how that starts
@@ -385,6 +386,14 @@ class Layer:
 def robot(window):
     """Is this page about proving that he is human? "Press and hold" alone can be any button here, so what it is for has to say so."""
     return overlay.HUMAN.search(re.sub(r"(?i)(?:press|click)(?: and| &) hold", "", window.text or ""))
+
+
+def drawn(new, big):
+    """Is there a line among the places that look different? Joined, and longer than a digit of a clock that goes on or the cursor that blinks."""
+    if np.count_nonzero(new) < 20:
+        return False
+    parts = cv2.connectedComponentsWithStats(cv2.dilate(new.astype(np.uint8), np.ones((3, 3), np.uint8)))[2][1:]
+    return any(p[cv2.CC_STAT_WIDTH] > 30 * big or p[cv2.CC_STAT_HEIGHT] > 90 * big for p in parts)
 
 
 def picture(hwnd):
@@ -1427,8 +1436,8 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         page = hasattr(window, "tap")
         marks = lambda: [(r["id"], r["at"], r["label"], r["value"], r["selected"], focus and r["focused"]) for r in window.steady().body] if page else (window.read().text, [(r["role"], r.get("label"), r.get("value"), r.get("selected")) for r in window.rows.values()])
         before, look, boxes = marks(), picture(window.at["window_id"]), []
-        fine = 1 if not page else 4 if native.zoom(window.at["window_id"]) > 1.3 else 3          # at scaling 100 a thin line has too few points for every fourth one. Many normal windows do not tell what a line of text says, so there one other digit has to be seen. A blinking cursor is narrow
-        moved = lambda d: np.count_nonzero(d) > 12 and (page or np.ptp(np.nonzero(d)[1]) > 4)
+        # Every fourth point of a page is enough for all but a thin line. Many normal windows do not tell what a line of text says, so there one other digit has to be seen. A blinking cursor is narrow
+        moved = lambda d: (np.count_nonzero(d[::4, ::4]) > 12 or drawn(d, native.zoom(window.at["window_id"]))) if page else np.count_nonzero(d) > 12 and np.ptp(np.nonzero(d)[1]) > 4
         if own:
             (left, top), big, f = look[1], stretch(window.at["window_id"]), own.get("frame")
             boxes = [own.get("at") or (f["x"], f["y"], f["x"] + f["w"], f["y"] + f["h"])] + [r["at"] for r in getattr(window, "body", ()) if r["focused"] and r["role"] == "Button"]
@@ -1445,10 +1454,10 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                 now = picture(window.at["window_id"])[0]
                 if now.shape != look[0].shape:
                     return False
-                other = np.abs(now[::fine, ::fine].astype(np.int16) - look[0][::fine, ::fine]).max(2) > 24
+                other = cv2.absdiff(now, look[0]).max(2) > 24
                 all_ = moved(other)
                 for x0, y0, x1, y1 in boxes:
-                    other[max(0, int((y0 - top) / big - 6) // fine):int((y1 - top) / big + 10) // fine, max(0, int((x0 - left) / big - 6) // fine):int((x1 - left) / big + 10) // fine] = False
+                    other[max(0, int((y0 - top) / big - 6)):max(0, int((y1 - top) / big + 10)), max(0, int((x0 - left) / big - 6)):max(0, int((x1 - left) / big + 10))] = False
                 if moved(other):
                     return False
                 itself = all_
