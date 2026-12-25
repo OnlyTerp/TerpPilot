@@ -133,7 +133,8 @@ def line_of(text, most=14):
 def sound(raw):
     """Is each part of a brain's line what it has to be? Small models write "on":[14] now and then. Such a line is left out like one that is no JSON, else it would end the whole guide."""
     fits = lambda k, *kinds: raw.get(k) is None or isinstance(raw[k], kinds)
-    return (fits("on", int, float, str) and fits("at", list) and all(isinstance(v, (int, float)) for v in raw.get("at") or ()) and fits("seen", list) and all(fits(k, str) for k in ("act", "way", "warn"))
+    return (fits("on", int, float, str) and fits("at", list) and all(isinstance(v, (int, float)) for v in raw.get("at") or ()) and (not raw.get("seen") or fits("seen", list, dict, str))
+            and all(fits(k, str, int, float) for k in ("act", "warn")) and (not raw.get("way") or fits("way", str))         # "warn":false, or one check that is not in a list, says less than it could and breaks nothing: the step itself is still good
             and (not isinstance(raw.get("then"), dict) or sound(raw["then"])))
 
 
@@ -252,7 +253,8 @@ class Sight(page.Page):
             a = page.client()
             try:
                 if getattr(known, "bar", None) is None:
-                    known.bar = a.ElementFromHandle(self.at["window_id"]).FindFirst(4, a.CreatePropertyCondition(KIND, 50021))
+                    window = a.ElementFromHandle(self.at["window_id"])
+                    known.bar = page.part(window, "nav-bar") if self.fox else window.FindFirst(4, a.CreatePropertyCondition(KIND, 50021))      # in Firefox the first one has the tabs
                 for part in ([known.bar] if known.bar else []) + [a.ElementFromHandle(h) for h in self.popped()]:
                     self.extra += [r for r in page.tidy(page.rows_of(part.FindAllBuildCache(4, a.visible, a.wanted), known, False)) if r["label"]]
             except page.comtypes.COMError:
@@ -325,6 +327,7 @@ class Lesson:
 
     def __init__(self, host, goal, window, one=False, video=None):
         """video: this is one step of a video he follows (follow.py): note, what it said; beside, its window; step, which one; first, what it said to press, if it did; after(say, good), who hears the end."""
+        self.phone = getattr(host, "by_phone", False)          # it was asked for there, so what is handed over is not his own word either
         self.host, self.goal, self.one, self.window, self.video = host, goal, one, window, video or {}       # one: "where is it?", a single pointer
         self.open, self.bell, self.inbox = True, threading.Event(), deque()
         self.n, self.step, self.past, self.ahead = 1, None, [], {}
@@ -1050,7 +1053,7 @@ class Lesson:
 
     def hand(self, request, s=None):
         def work():
-            r = self.host.do(request, **(dict(window=self.sight.at["window_id"]) if self.video else {})) or {}      # he may still have the video in front
+            r = self.host.do(request, **(dict(phone=self.phone) if self.phone else {}), **(dict(window=self.sight.at["window_id"]) if self.video else {})) or {}      # he may still have the video in front
             if not self.open:
                 self.lending = None             # nobody reads the inbox any more
             elif s:

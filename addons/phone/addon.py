@@ -1,154 +1,98 @@
-"""A short text to his phone, through ntfy: one request to the server he named. Nothing is ever read from there.
-
-phone.json in this add-on's own data folder says where to. It holds the NAMES of environment variables, never what is in them:
-    {"server": "https://ntfy.sh", "topic": "NTFY_TOPIC"}        and "token": "NTFY_TOKEN" for a server that wants one
-The topic is as good as a password: who knows it can read along. So it is in no message, no question and no log of ours."""
-import http.client
+"""Sends a note or a link to the user's own phone through ntfy (https://docs.ntfy.sh/publish/#publish-as-json). It only sends, and never looks into the topic."""
 import json
-import os
 import re
-import threading
-import time
-import unicodedata
-import urllib.error
-import urllib.parse
-import urllib.request
 
-MOST = 1000             # letters, at most 4 bytes each: ntfy makes a file out of more than 4096 bytes
-HELD = 24 * 3600        # so long a yes given beforehand counts
-WAIT = 10               # seconds for the server
-HERE = ("localhost", "127.0.0.1", "::1")
-HOW = "docs/PHONE.md says how to set it up"
+from .guard import secret
 
-HEAD = r"(?i)\s*(?:(?:hey|ok|okay|please|terp ?pilot|can you|could you)[, ]+)*"
-COLON = re.compile(HEAD + r"(?:send (?:(?:this|this note|this text|a note|a text|a message) )?to my phone(?: saying| that says)?|(?:tell|text) my phone)\s*:\s*(?P<text>\S.*)", re.S)
-TELL = re.compile(HEAD + r"(?:tell|text) my phone,? (?:that )?(?P<text>\S.*)", re.S)
-# "Tell my phone when ...", "to ring", "about it", "the link": there somebody has to think first
-ELSE = re.compile(r"(?i)(?:to|about|what|which|how|who|where|why|it|this|these|those|them|everything|something|again|later|please|and|or|but|then|now|at|on|today|tonight|tomorrow|(?:number|company|provider|carrier|contract|plan|bill|shop|store|repair|case|guy|app)s?)\b|the (?:link|address|page|text|picture|file)\W*$")
-LATER = re.compile(r"(?i)\b(?:when|whenever|if|once|until|till|unless|after|before|every|each|as soon as|in (?:\w+ ){1,2}(?:seconds?|minutes?|hours?|days?))\b")
-MORE = re.compile(r"(?i)(?:\band|,|\.) then\b")
-
-
-class Stay(urllib.request.HTTPRedirectHandler):
-    """The text goes where he said and nowhere else, whatever the server answers."""
-
-    def redirect_request(self, *_):
-        return None
-
-
-def tidy(text):
-    """What is sent is what the card shows: nothing hidden or turned around in it, and no empty lines."""
-    text = "".join(c for c in str(text or "").replace("\t", " ") if c == "\n" or unicodedata.category(c) not in ("Cc", "Cf", "Co", "Cs", "Zl", "Zp"))
-    return "\n".join(filter(None, (" ".join(line.split()) for line in text.split("\n"))))
-
-
-def same(text):
-    """The same words, whatever its commas and capitals. A sign counts as well: 5$ is not 5\u20ac."""
-    return " ".join(re.findall(r"[\w%.,:+-]*\w%?|[^\w\s.,:;!?'\"()\u2018-\u201e-]", text.casefold()))
+LONG = 1000                     # letters. ntfy takes 4096 bytes and turns more into a file, and the card has to show all of it
+ROOM = 8000                     # bytes of all that is sent: ntfy reads 8192, and a letter from elsewhere takes up to 12
+LINK = re.compile(r"(?i)https?://(?:\[[0-9a-f:.]+\]|[^\s/?#:@\\\"<>]+)(?::\d{1,5})?(?:[/?#][^\s\\\"<>]*)?")
+# "Text myself buy milk". Not when it points at something, says when, or may be meant for an app: the planner reads those
+SELF = re.compile(r"(?i)(?:please )?text myself[:,]? (?!(?:this|that|these|those|it|the|my|a|an|what|when|where|how|if|in|at|on|to|about|via|with|every|later|tomorrow|tonight|again|something|everything)\b)([^\n]+)")
+ELSE = re.compile(r"(?i)\b(?:and|then|also|on|via|using|through|from|whatsapp|telegram|signal|e-?mail|sms|please)\b")
 
 
 class Addon:
-    DO, WHOLE = {"phone"}, True             # with its capitals, as he said it
+    DO, WHOLE = {"phone"}, True         # WHOLE: "2.5 kg" and an address keep their marks
     PROMPT = """
-    {"do":"phone","text":"buy milk"}   "send this to my phone: buy milk". A push to his phone. He sees the text and is asked. Only his words, or what he asked to have sent
-    {"do":"phone","act":"ready","text":"The render is done"}   "tell my phone when the render is done": he says yes now to this one text, because he may be away later. Then in the same reply habit watch as always, with "then":"tell my phone the render is done", the same words
-    It cannot read his phone, and sends no pictures or files.
+    You can send a note or a link to the user's own phone, only when they ask for it:
+    {"do":"phone","text":"buy milk"}                          a note, in their words
+    {"do":"phone","link":"https://example.com/page"}          "send this address to my phone": the whole address of the page as you see it. Never guess one; if you cannot see it, ask
+    Both together is fine. TerpPilot asks the user and shows all of it. The user is told by itself: end with done and no expect.
+    It is not for other people, for a later time, or for files and pictures, and it cannot read what is on the phone. Never put a password, a code or a card number in it.
     """
 
     def __init__(self, host):
-        self.host, self.lock, self.held = host, threading.Lock(), {}         # held: what he said yes to beforehand, {(where, text): (until when, the text, since when)}. Only in memory
-
-    def serve(self, step, window):
-        act, text = str(step.get("act") or "send"), tidy(step.get("text"))
-        if act not in ("send", "ready"):
-            raise RuntimeError("I can only send something to your phone, not look at it")
-        if not text:
-            raise RuntimeError("say what your phone should get")
-        if len(text) > MOST:
-            raise RuntimeError(f"that is too long for a note to your phone, {MOST} letters is the most")
-        where = self.where()                    # before he is asked: a yes to something that cannot be sent helps nobody
-        name = urllib.parse.urlsplit(where[0]).hostname
-        if act == "send" and (ready := self.take(where, text)):
-            return self.send(where, ready)
-        reads = "the server can read it, and so can everyone who knows your topic"
-        if not self.host.approve(f"Send this to your phone {'once within 24 hours, without asking again,' if act == 'ready' else 'now'} through {name}: {reads}", text):
-            return "Not sent."
-        if act == "send":
-            return self.send(where, text)
-        with self.lock:
-            self.held[where, same(text)] = time.monotonic() + HELD, text, time.time()
-        return "That text may go to your phone once. Nothing is sent yet."
-
-    def take(self, where, text):
-        """The text he said yes to beforehand. It counts once, for the same words and the same place."""
-        with self.lock:
-            now = time.monotonic()
-            self.held = {k: v for k, v in self.held.items() if v[0] > now}
-            return self.held.pop((where, same(text)), (0, ""))[1]
-
-    def forget(self, since):
-        """ "Forget the last ten minutes": a yes given beforehand holds his text, so it goes too, and he is asked again."""
-        with self.lock:
-            self.held = {k: v for k, v in self.held.items() if v[2] < since}
+        self.host = host
 
     def where(self):
-        """(server, topic, token). What is wrong is said without what stands there: it may be the topic itself."""
-        try:
-            m = json.loads((self.host.data / "phone.json").read_text("utf-8-sig"))
-            server, names = str(m["server"]).strip().rstrip("/"), [m["topic"], *([m["token"]] if m.get("token") else [])]
-        except FileNotFoundError:
-            raise RuntimeError(f"your phone is not set up yet. {HOW}") from None
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            raise RuntimeError(f"phone.json, which says how to reach your phone, cannot be read. {HOW}") from None
-        try:
-            u = urllib.parse.urlsplit(server)
-            good = re.fullmatch(r"[!-~]+", server) and u.hostname and len(u.hostname) <= 80 and u.hostname.isascii() and (u.scheme == "https" or u.scheme == "http" and u.hostname in HERE) and not (u.username or u.password or u.query or u.fragment) and (u.port or 1)
-        except ValueError:
-            good = False
-        if not good:
-            raise RuntimeError("the server in phone.json has to be an address that begins with https, and nothing secret in it")
-        values = [os.environ.get(n, "").strip() if isinstance(n, str) and re.fullmatch(r"\w{1,100}", n) else "" for n in names]
-        if not all(values):
-            raise RuntimeError("phone.json names an environment variable that is not set. It holds the name of the variable, never the topic or the token itself. After setting one, start TerpPilot again")
-        topic, token = values[0], values[1] if len(values) > 1 else ""
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", topic) or token and not re.fullmatch(r"[!-~]+", token):
-            raise RuntimeError("the topic for your phone may only have letters, digits, - and _, 64 at most, and a token no spaces")
-        if len(topic) < 16 and not token:
-            raise RuntimeError("the topic for your phone is too easy to guess, and who guesses it can read along. Take 16 random letters and digits or more")
-        return server, topic, token
+        """(address, topic), or what the user still has to do."""
+        o = self.host.options
+        topic = o["topic"].strip()
+        if not topic:
+            raise RuntimeError("Your phone is not set up yet. Set topic under [options.phone] in data/setup.toml to the name of your ntfy topic. The add-on's addon.toml says how to make one")
+        if re.match(r"tk_\w{20}", topic):               # not repeated: it is a key
+            raise RuntimeError("What is set as topic looks like an access token. That belongs in the Windows variable NTFY_TOKEN, and topic is the name of your topic")
+        if not re.fullmatch(r"[-_A-Za-z0-9]{1,64}", topic):
+            raise RuntimeError("The name of an ntfy topic has only letters, digits, - and _ in it, 64 at most. Correct topic under [options.phone] in data/setup.toml")
+        if not o["only_me"]:
+            raise RuntimeError("In an open ntfy topic, whoever knows its name reads everything. Let only your own account read it, then set only_me = true under [options.phone] in data/setup.toml")
+        return ("own:/" if o["server"] == "own" else "https://ntfy.sh/"), topic
 
-    def send(self, where, text):
-        server, topic, token = where
-        ask = urllib.request.Request(server + "/", json.dumps(dict(topic=topic, message=text), ensure_ascii=False).encode(), {"Content-Type": "application/json", "User-Agent": "TerpPilot", **({"Authorization": f"Bearer {token}"} if token else {})})
-        unsure = "I do not know whether your phone got it. Look there before you send it again"
-        try:                                                    # ensure_ascii: ntfy takes 8192 bytes of JSON, and a smiley written as \u... has twelve
-            with urllib.request.build_opener(Stay, *[urllib.request.ProxyHandler({})] * (urllib.parse.urlsplit(server).hostname in HERE)).open(ask, timeout=WAIT) as r:
-                got = json.loads(r.read(65536))
-        except urllib.error.HTTPError as e:
-            e.close()
-            why = {401: "the server wants a token, or does not take yours", 403: "the server does not let you write to that topic", 429: "the server says it was too much for now", 413: "it was too long for the server"}
-            if e.code >= 500:
-                raise RuntimeError(f"the server had a problem ({e.code}). {unsure}") from None
-            raise RuntimeError(f"not sent: {why.get(e.code, 'the server sent me elsewhere, and I do not follow' if e.code < 400 else f'the server refused it ({e.code})')}") from None
-        except urllib.error.URLError as e:                      # it never got there, except when the time ran out
-            raise RuntimeError(unsure if isinstance(e.reason, TimeoutError) else "not sent: the server for your phone cannot be reached") from None
-        except (OSError, ValueError, RecursionError, http.client.HTTPException):       # it went out, and then no answer, or one that makes no sense
-            raise RuntimeError(unsure) from None
-        if not (isinstance(got, dict) and got.get("event") == "message" and got.get("id") and got.get("topic") == topic and got.get("message") == text):
-            raise RuntimeError(unsure)
-        return "The server has it for your phone. Whether it rang there I cannot see."
+    def note(self, step):
+        """What is to be sent, looked at: (text, link)."""
+        text, link = step.get("text") or "", step.get("link") or ""
+        if not isinstance(text, str) or not isinstance(link, str):
+            raise RuntimeError("I can only send a text or a link")
+        text, link = text.strip(), link.strip()
+        if not text and not link:
+            raise RuntimeError("Say what I should send to your phone")
+        if link and not LINK.fullmatch(link) and "@" not in link:
+            raise RuntimeError("I need the whole address of the page, beginning with https://")
+        text = "\n".join(filter(None, [text, link if link not in text else ""]))
+        if why := secret(text):
+            raise RuntimeError(why)
+        if link and not LINK.fullmatch(link):
+            raise RuntimeError("I need the whole address of the page, beginning with https://")
+        if len(text) > LONG:
+            raise RuntimeError(f"That is {len(text)} letters, and {LONG} are the most I send to your phone. Nothing was sent")
+        return text, link
+
+    def serve(self, step, window):
+        text, link = self.note(step)
+        at, topic = self.where()
+        send = dict(topic=topic, message=text, **(dict(click=link) if link else {}))       # click: what a tap on it opens
+        if len(json.dumps(send)) > ROOM:
+            raise RuntimeError("That is too long for ntfy. Nothing was sent")
+        try:
+            got = self.host.fetch(at, send=send)         # asks the user, with all of it on the card
+        except RuntimeError as e:
+            status = getattr(e, "status", 0)
+            if status in (401, 403):
+                raise RuntimeError(f"ntfy did not let me in ({status}), so nothing was sent. Look whether your access token is right and may write to your topic")
+            if status == 429:
+                raise RuntimeError("ntfy says that was too much for now (429), so nothing was sent. Try again later")
+            if 400 <= status < 500:
+                raise RuntimeError(f"ntfy did not accept it ({status}), so nothing was sent")
+            if status >= 500:
+                raise RuntimeError(f"ntfy has a problem of its own ({status}), so I do not know whether it was sent. Look at your phone before you send it again")
+            raise                                       # a no, no connection, no key: said by TerpPilot
+        try:
+            back = got.json()
+        except RuntimeError:
+            back = None
+        # ntfy gives back the message with its number. Anything else is no proof, whatever the status says
+        if not (isinstance(back, dict) and back.get("event") == "message" and back.get("topic") == topic and back.get("message") == text
+                and isinstance(back.get("id"), str) and re.fullmatch(r"[-_A-Za-z0-9]{1,64}", back["id"])):
+            raise RuntimeError("The answer was not what ntfy says when it took a message, so I do not know whether it was sent. Look at your phone before you send it again")
+        return "Sent. ntfy has taken it. I did not check whether it arrived on your phone."
 
     def quick(self, text, window):
-        if "my phone" not in text.casefold():
+        m = SELF.fullmatch(text.strip())
+        if not m or ELSE.search(m[1]):
             return None
-        if m := COLON.fullmatch(text):
-            said = m["text"]
-        elif (m := TELL.fullmatch(text)) and not ELSE.match(m["text"]) and not LATER.search(m["text"]):
-            said = re.sub(r"(?i),? (?:please|thanks|thank you)[.!]*$", "", m["text"])
-        else:
-            return None
-        said = re.sub(r"(?<!\.)\.$", "", said.strip()).strip(' "\u201c\u201d')
-        return dict(do="phone", text=said, more=True) if said and not MORE.search(said) else None           # more: he may go on, "and bread"
+        said = re.sub(r"(?<=\w)[.!]$", "", m[1].strip())
+        return dict(do="phone", text=said, more=True) if re.search(r"\w", said) else None     # more: a note has no clear end
 
-    def told(self, step):
-        return "Your phone: a note"
+    def told(self, step):               # without the text, and it does not say "sent": it may have been a no
+        return "A link for your phone" if step.get("link") else "A note for your phone"

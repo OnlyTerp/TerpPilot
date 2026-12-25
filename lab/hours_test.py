@@ -29,6 +29,6 @@ real.before = 0; fill(); how(claude="offline"); r = ask(s, "How long was I in Wo
 r = ask(s, "Where did my time go today?"); check("and all of it", "Word 20 minutes" in r[1] and "Excel 5 minutes" in r[1], r); how()
 log = "".join(p.read_text("utf-8", "replace") for p in (S.OUT / "data/calls").glob("*.jsonl")); check("what it told is in no log", "Word today" in log and "20 minutes" not in log and "winword" not in log, log[-600:])
 r = ask(s, "forget the last ten minutes"); check("forget the last ten minutes takes what was counted in them, and only that", day() == {"winword": 1200} and "Done" in r[1], (day(), r))
-forget, real.forget = real.forget, lambda since: 1 / 0; r = ask(s, "forget the last ten minutes"); check("one that cannot forget is named, and nobody says it was forgotten", "add-on hours" in r[1] and "Done" not in r[1], r); real.forget = forget
+forget, real.wipe = real.wipe, lambda since: 1 / 0; r = ask(s, "forget the last ten minutes"); check("one that cannot forget is named, and nobody says it was forgotten", "add-on hours" in r[1] and "Done" not in r[1], r); real.wipe = forget
 fill(); r = ask(s, "delete everything you have on me"); real.add("excel", 60, time.time()); real.save(); real.look(); check("delete everything takes the file and ends the count", not file.exists() and not real.on, (day(), real.on, r))
 s.host.close(); print("FAILED: " + ", ".join(S.failed) if S.failed else "hours: all good", flush=True); os._exit(bool(S.failed))

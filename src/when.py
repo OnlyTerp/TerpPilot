@@ -32,7 +32,7 @@ SIXTY = rf"(?:{any_of(reflex.TENS)})(?: (?:{any_of(list(reflex.NUMBERS)[1:10])})
 MINUTES = rf"(?:{any_of(reflex.TENS)})(?: (?:{any_of(list(reflex.NUMBERS)[1:10])}))?|{any_of(list(reflex.NUMBERS)[10:])}"       # "seven. Seven o'clock." is not 7:07: that would be "seven oh seven"
 HOUR = rf"\d\d?|{any_of(HOURS)}"
 PART = r"am|pm|in the (?:morning|afternoon|evening)|at night|tonight|this (?:morning|afternoon|evening)"
-TIME = re.compile(rf"(?:(?P<at>at|around|for) )?(?:(?P<noon>noon|midday|midnight)|(?P<h2>{HOUR}) (?P<m>[0-5]\d|(?:oh|o) (?:{any_of(list(reflex.NUMBERS)[1:10])})|{MINUTES})(?= |$)|(?P<both>\d{{3,4}})"
+TIME = re.compile(rf"(?:(?P<at>at|around|for) (?:(?:like|about|around|roughly) )?)?(?:(?P<noon>noon|midday|midnight)|(?P<h2>{HOUR}) (?P<m>[0-5]\d|(?:oh|o) (?:{any_of(list(reflex.NUMBERS)[1:10])})|{MINUTES})(?= |$)|(?P<both>\d{{3,4}})"
                   rf"|(?:(?P<off>half|a quarter|quarter|\d\d?|{SIXTY})(?: minutes?)? (?P<way>past|after|to|till|before|of) )?(?:(?P<h>{HOUR})|(?<= )(?P<twelve>noon|midday|midnight)))(?P<oc> o ?'?clock)?(?: (?P<part>{PART}))?(?= |$)")
 DATE = rf"(?P<d>\d\d?(?:st|nd|rd|th)?|{any_of(UNITS)})"
 OF_DAY = r"(?: (?P<of>morning|afternoon|evening|night))?"
@@ -48,7 +48,7 @@ CALLED = r"(?:to|about|that|for|called|named|labeled)"
 ALARMS = [re.compile(x) for x in (r"(?:wake|get) me(?: up)? (?P<rest>.+)", rf"{GO}(?:(?P<b>[a-z]+) )?alarm(?: clock)? (?P<rest>.+)", rf"{GO}(?P<when>.+?) alarm(?: clock)?(?: (?P<a>{CALLED} .+))?",
                                   r"(?P<when>.+) (?:wake|get) me(?: up)?(?: (?P<a>(?:to|for) .+))?")]
 REMINDERS = [re.compile(x) for x in (r"remind me (?P<rest>.+)", rf"{GO}reminder(?: for me)? (?P<rest>.+)", r"(?P<when>.+?) remind me (?P<a>(?:to|about|that) .+)")]
-SPAN = re.compile(rf"(?:in|for) (?P<span>{reflex.SPANS})(?: from now)?")
+SPAN = re.compile(rf"(?:in|for) {reflex.ABOUT}(?P<span>{reflex.SPANS})(?: from(?: now)?)?")        # "now" at the end is gone already, see reflex.END
 VAGUE = re.compile(r"\b(?:this|these|those|every|each|next|weekly|monthly|yearly)\b|\b(?:to|about) (?:that|it)\b")       # the brain sees what he means and can write it down
 OPEN = re.compile(r" (?:in the (?:morning|afternoon|evening)|this (?:morning|afternoon|evening)|at night)$")
 # Behind something that comes back: where it ends, starts or leaves out a day. No line of the list can hold that, and without it, it rings for ever: "for ten days", "until Friday", "except Sunday"
@@ -60,6 +60,8 @@ DATED = re.compile(rf"\b(?:(?:by|to|from|on|after|before|until|till|since)(?: th
                    rf"(?:{'|'.join(MONTHS)}) (?:the )?\d\d?(?:st|nd|rd|th)?|(?:no|not) later than|(?:on|every|each) (?:(?:{'|'.join(DAYS)}|weekday|weekend) )?(?:mornings?|afternoons?|evenings?|nights?)|in the (?:mornings|afternoons|evenings)|(?:on )?(?:week|school|work)(?:nights|days)|by|until|till|before|after)$")
 FEAST = re.compile(r"\b(?:black|good|cyber|ash|palm|easter|fat|shrove|super bowl) (?:friday|monday|tuesday|wednesday|sunday)\b")       # days with a name of their own: "about Black Friday at 9" is not "Black", on Friday
 HALF = re.compile(r"\b(?:(morning|breakfast)|evening|night|nightly|bedtime|dinner|supper)\b")
+CLOCKED = re.compile(rf"\b(?:{HOUR}|[0-5]\d) (?:am|pm|o'clock)\b|\bat (?:{HOUR})\b")
+SLIP = re.compile(rf"(?:{CLOCKED.pattern}|\b(?:at|for) .*).*\b(?:no|nope|or|sorry|wait|actually|rather|i mean)$|(?<!\w)(?:the|my|our|your|a)$")         # "6 am, no, 7 am", "at 3 or 3:30". And "about my 3 pm" is what it is about
 SPEAKS = re.compile(r"\b(?:wake|get me up|alarm|remind|reminder)\b")
 
 
@@ -87,12 +89,16 @@ def of_time(m):
         early, night = m["way"] not in ("past", "after"), m["twelve"] == "midnight"
         return None if not off or off > 59 or m["off"] == "half" and m["way"] != "past" else (23 if night else 11, 60 - off, "", True) if early else (0, off, "midnight", True) if night else (12, off, "", True)
     raw = m["h"] or m["h2"] or m["both"][:-2]
-    h, minute, exact = n(raw), n(m["m"] or (m["both"] or "")[-2:] or "0"), bool(m["m"]) and raw[0] == "0"
+    h, minute, exact = n(raw), n(m["m"] or (m["both"] or "")[-2:] or "0"), raw[0] == "0" and bool(m["m"] or m["both"] and not m["part"])        # "0605" is as sure as "06:05"
     if m["off"]:
         off = 30 if m["off"] == "half" else 15 if "quarter" in m["off"] else n(m["off"])
         if not off or off > 59 or h > 12 or m["off"] == "half" and m["way"] != "past" or off < 13 and off not in (5, 10) and m["way"] in ("to", "till") and " minute" not in m[0]:
             return None                         # "from 6 to 8 pm" is no 7:54
+        if h == 12 and m["way"] not in ("past", "after") and m["part"] in ("am", "pm"):
+            return None                         # "a quarter to 12 pm": before noon, or in the evening?
         h, minute = (h, off) if m["way"] in ("past", "after") else (h - 1 if h > 1 else 12, 60 - off)
+        if h and not n(raw):
+            h = 23                              # "quarter to 0" is before midnight, not before one
     return None if h > 23 or minute > 59 or m["oc"] and h > 12 else (h, minute, m["part"] or "", exact or h > 12 or h == 0)
 
 
@@ -237,6 +243,8 @@ def asked(said, now=None):
             return None                         # "at nine to call Ana in the evening": is that nine in the evening, or what the call is?
         if name and (read(re.sub("^to ", "", name)) or re.match(r"(?:to|through|thru) (?:" + "|".join(DAYS) + r")\b", name) or alarm and DATED.search(name)):
             return None                         # "for seven, for seven thirty", "at seven Tuesday to Friday"
+        if got and (SLIP.search(name) or "time" not in got and CLOCKED.search(name)):
+            return None                         # "about the 3 pm meeting on Friday": nine in the morning is a guess
         open_ = lambda text: re.sub(r" for the (?:day|night)$", "", text) if got and "every" in got else text        # "every night at 11 to lock up for the night" has no end, "every hour ... for the night" has one
         if got and ("every" in got or "often" in got) and (LIMIT.search(open_(name)) or re.search(r"\b(?:until|till|except|unless|for (?!every|each)\w+ (?:days?|weeks?|months?))\b", open_(said)) or "often" in got and re.search(r"\bfor (?:[\w-]+ ){1,2}hours?\b", said)):
             return None
@@ -392,8 +400,8 @@ def called(t, name):
 
 def yours(what):
     """His words, said back to him: "to call my mom" is "to call your mom"."""
-    turn = {"my": "your", "i": "you", "i'm": "you're", "i've": "you've", "i'll": "you'll", "me": "you", "mine": "yours", "myself": "yourself", "am": "are"}
-    return re.sub(r"(?i)\b(?:i'm|i've|i'll|myself|mine|my|me|i(?! am\b)|i am)\b", lambda m: "you are" if m[0].casefold() == "i am" else turn[m[0].casefold()], what)
+    turn = {"my": "your", "i": "you", "i'm": "you're", "i've": "you've", "i'll": "you'll", "me": "you", "mine": "yours", "myself": "yourself", "i am": "you are", "am i": "are you"}
+    return re.sub(rf"(?i)(?:\d|\b(?:{any_of([*reflex.NUMBERS, *reflex.TENS])}|clock)) am\b|\b(?:am i(?!')|i'm|i've|i'll|myself|mine|my|me|i(?! am\b)|i am)\b", lambda m: turn.get(m[0].casefold(), m[0]), what)        # the "am" of "7 am" stays
 
 
 # ---- a timer that runs already --------------------------------------------------

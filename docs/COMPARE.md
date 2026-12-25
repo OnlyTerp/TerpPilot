@@ -12,7 +12,7 @@ What each one is, as its maker's own pages described it on 25 December 2026. Som
 | **Can run with nothing in the cloud** | Yes, with [a model on your PC](LOCAL.md), best on a 24 GB graphics card, and the local voice | No | No | Yes, without a graphics card for it, once the language is downloaded |
 | **Languages it listens in** | Six. Five of them are new, and no native speaker has checked them. Dictation is English only | Not described | [50 in voice mode][talk], all but English in beta | [English, Spanish, French and German][faq]; its [list of updates][loose] adds Chinese and Japanese |
 | **Messages your other AI apps** | Claude, Codex and Antigravity | Not described | [Other Claude Code sessions][code]. Other makers' apps are not described | No |
-| **Works on** | Windows 11. On macOS 26 with Apple silicon, [an early version that does less](../mac/README.md) | Windows, macOS 26 | Windows, macOS 14 and newer | Windows 11, 22H2 and newer |
+| **Works on** | Windows 11. On macOS 26 with Apple silicon, [an early version that does less](../mac/README.md). On Linux, [a first version, not tried on a real PC yet](../linux/README.md) | Windows, macOS 26 | Windows, macOS 14 and newer | Windows 11, 22H2 and newer |
 | **Cost** | Free. It uses a plan, a key or a card you have | ChatGPT Pro (not in the EEA, the UK or Switzerland) or Business Premium. The smallest Pro plan is enough for [about 5 hours a week][sky]. Until January 2, Plus gets [up to an hour a week][skyhelp] to try it, not in those regions either | Claude Pro, Max or Ultra. Team and Enterprise if the owner turns it on | Part of Windows 11 |
 | **Open source** | Yes, Apache 2.0 | No | No | No |
 
@@ -26,7 +26,7 @@ What each one is, as its maker's own pages described it on 25 December 2026. Som
 
 - **you cannot use your hands** and want every single step under your own control: Windows voice access was made for that. You can also [sign in to the PC with it][login], drag, hold keys, spell, and correct a word it got wrong. TerpPilot cannot be called by voice while the PC is locked.
 - **the work is mostly picture**, such as video editing or 3D: Skydive watches the screen as live video, while TerpPilot looks at single pictures. Figma has not been tried with TerpPilot.
-- **it should go on while your PC is off**, or you want to follow it from your phone: Claude Cowork [does both][cowork], though not for work in the apps on your PC. TerpPilot's routines need it open, and to your phone it can only [send a note](PHONE.md), after a yes on the PC.
+- **it should go on while your PC is off**, or you want to follow it from your phone: Claude Cowork [does both][cowork], though not for work in the apps on your PC. TerpPilot's routines need it open, and to your phone it can only [send a note](PHONE.md#a-note-to-your-phone), after a yes on the PC.
 - **you want to find and open things by typing**: Raycast.
 - **you want a finished assistant on a Mac**: [ours there](../mac/README.md) is new, and you build it yourself.
 - **you want something that plays a game for you**: TerpPilot never presses anything in the window of a game, and plays only on web pages, such as 2048. Its [Minecraft teammate](MINECRAFT.md) is a second player, not you.

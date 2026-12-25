@@ -113,7 +113,7 @@ class Surf:
     {"do":"web","act":"no cookies"}     turns down a cookie notice. Also "close popup", and zoom with "to":"in", "out" or 150."""
 
     def __init__(self, host):
-        self.host, self.last, self.where = host, None, ""
+        self.host, self.last, self.where, self.kept = host, None, "", False
 
     def check(self):
         self.host.terppilot.check()
@@ -175,7 +175,7 @@ class Surf:
         page.steady()
         hits = places(page, text) or self.further(page, text, 6 if step.get("loose") else SPREAD)      # when it may not be meant like that, the brain should not wait long
         if not hits:
-            raise (Unsure if step.get("loose") else Trouble)(f"{text!r} is not on this page" + ", as far as Firefox has loaded it" * page.fox)
+            raise (Unsure if step.get("loose") else Trouble)(f"{text!r} is not on this page")
         way, last, at = step.get("step"), self.last, 0
         if way and last and last.text == text and last.url == page.url:
             at = (last.at + way) % len(hits)
@@ -192,7 +192,7 @@ class Surf:
     def further(self, page, text, most):
         """A page that loads more when its end comes up: go on until the words come, or nothing more does. Then back to where he was."""
         try:
-            p = page.doc.GetCurrentPattern(10004).QueryInterface(pages.U.IUIAutomationScrollPattern)
+            p = pages.scrolling(page.doc)
             now = lambda: (p.CurrentVerticalScrollPercent, p.CurrentVerticalViewSize)
             start, view = now()
             if start < 0:
@@ -223,7 +223,7 @@ class Surf:
         if not want or not known:
             raise Unsure("there are no tabs here")
         here = next((t for t in known if t["selected"]), None)
-        loud = [t for t in known if pages.makes_sound(t["el"].CachedName or "")] if SOUND.fullmatch(want) else []
+        loud = [t for t in known if pages.makes_sound(t["el"])] if SOUND.fullmatch(want) else []
         hit = loud[0] if len(loud) == 1 else tab_with(want, known, seen_at)
         if not hit and not SOUND.fullmatch(want):
             far = desk.elsewhere(lambda found: tab_with(want, found, seen_at), page.at["window_id"])
@@ -231,8 +231,6 @@ class Surf:
                 self.host.terppilot.window = desk.tab(far[0], far[1]["id"], page, stay=False)
                 self.where = far[1]["label"][:80]
                 return None
-        if SOUND.fullmatch(want) and not hit and page.fox:
-            raise Unsure("Firefox does not say which of its tabs makes sound. Go by their names, or ask him which one he means")
         if SOUND.fullmatch(want) and not hit:
             raise Trouble("no tab is making sound right now" if not loud else f"{len(loud)} tabs are making sound: " + ", ".join(repr(t["label"][:40]) for t in loud[:4]))
         if hit:
@@ -294,7 +292,10 @@ class Surf:
     # ---- what lies over the page --------------------------------------------
     def away(self, page, cookies):
         page.read()
-        found = overlay.notice(page.body)
+        self.kept, notice = False, lambda: overlay.notice(page.body, page.url) or {}
+        found = notice()
+        if not cookies and not found.get("yes") and not found.get("no"):
+            found = {}                          # only something to save: that can be his own settings, and "close this" is no word for switching them off
         if not found:
             pressed = page.clear_way() if not cookies else None
             if pressed:
@@ -304,44 +305,56 @@ class Surf:
                 raise Trouble("there is no cookie notice on this page")
             raise Unsure("nothing here has a button that closes it")
         no = found.get("no")
-        if not no and found.get("more"):        # the no is one step further in
-            page.click(found["more"])
+        if not no and found.get("more") and not (found.get("save") and any(map(overlay.switch, page.body))):        # the no is one step further in
+            self.pressed(page, found["more"])
             end = time.perf_counter() + 4
             while time.perf_counter() < end:
                 time.sleep(.1)
-                now = overlay.notice(page.steady().body) or {}
+                page.steady()
+                now = notice()
                 if now.get("no") or now.get("save"):
                     time.sleep(.2)              # it may still be sliding in
-                    found, no = overlay.notice(page.steady().body) or now, now.get("no")
+                    page.steady()
+                    found = notice() or now
+                    no = found.get("no")
                     break
-            no = no or self.switched_off(page, found)
-        no = no or found.get("close")
+        no = no or self.switched_off(page, found) or found.get("close")
         if not no:
-            raise Trouble("this cookie notice only lets you accept, so I left it alone")
-        what = self.host.terppilot.risk(dict(do="click", id=no["id"]), page) if no["id"] in page.rows else None
-        if what and not self.host.approve(what + ", with everything optional switched off"):
-            raise Trouble("I left the cookie notice as it is")
-        self.check()
-        page.click(page.steady().rows.get(no["id"]) or no)
-        end = time.perf_counter() + 2.5
-        while time.perf_counter() < end:
-            time.sleep(.06)
-            if no["id"] not in page.steady().rows and not (overlay.notice(page.body) or {}).get("yes"):
-                self.where = no["label"]
-                return None
+            raise Trouble("this cookie notice only lets you accept" + (" or pay" if overlay.paid(page.body) else "") + ", so I left it alone")
+        for again in (True, False):
+            self.kept = overlay.claims(page.body)
+            self.pressed(page, no, ", with everything optional switched off")
+            end = time.perf_counter() + 2.5
+            while time.perf_counter() < end:
+                time.sleep(.06)
+                if no["id"] not in page.steady().rows and not notice().get("yes"):
+                    self.where = no["label"]
+                    return None
+            # some only move all their switches, and want it saved as well
+            no = self.switched_off(page, notice()) if again and overlay.kind(no["label"]) == "no" else None
+            if not no:
+                break
         raise Trouble("the cookie notice is still there")
 
-    def still_on(self, page, save):
-        """The optional switches of the notice that are on, also those one has to scroll to: what stands between the first words about cookies and the button.
-        If a switch that is on stands anywhere else near it, it cannot be told whose it is, and nothing is touched."""
+    def pressed(self, page, row, more=""):
+        page.rows.setdefault(row["id"], row)    # a switch further down than one sees is asked about like any other
+        what = self.host.terppilot.risk(dict(do="click", id=row["id"]), page)
+        if what and not self.host.approve(what + more):
+            raise Trouble("I left the cookie notice as it is")
+        self.check()
+        page.click(page.steady().rows.get(row["id"]) or row)
+
+    def whole(self, page):
+        """What is on the page, also what one has to scroll to."""
         a = pages.client()
-        rows = pages.rows_of(page.doc.FindAllBuildCache(4, a.kinds, a.wanted), pages.Known.of(page.at["window_id"]), True)
-        at = next((n for n, r in enumerate(rows) if r["id"] == save["id"]), None)
-        top = at and next((n for n in range(max(0, at - 150), at) if rows[n]["role"] == "Text" and overlay.NOTICE.search(rows[n]["label"])), None)
-        on = lambda some: [r for r in some if r["role"] in ("CheckBox", "Button") and r["selected"] and r["enabled"] and not overlay.NEEDED.search(r["label"])]
-        if not top and top != 0 or on(rows[at + 1:at + 40]):
+        return pages.rows_of(page.doc.FindAllBuildCache(4, a.kinds, a.wanted), pages.Known.of(page.at["window_id"]), True)
+
+    def still_on(self, page, save):
+        """The optional switches of the notice that are on. If it cannot be told which ones are its own, nothing is touched."""
+        on = overlay.optional(self.whole(page), save)
+        if on is None:
             raise Trouble("I cannot tell which switches belong to this cookie notice, so I left it open")
-        return on(rows[top:at])
+        return on
 
     def switched_off(self, page, found):
         """Everything optional off, then the button that keeps it so."""
@@ -350,8 +363,7 @@ class Surf:
             on = self.still_on(page, save)
             if not on:
                 return page.steady().rows.get(save["id"]) or save
-            self.check()
-            page.click(on[0])
+            self.pressed(page, on[0])
             end = time.perf_counter() + .8
             while (still := any(r["id"] == on[0]["id"] for r in self.still_on(page, save))) and time.perf_counter() < end:
                 time.sleep(.04)
@@ -363,7 +375,8 @@ class Surf:
     def level(self, page):
         """The browser says how far it is zoomed, beside the address, as soon as that is not the usual size."""
         a = pages.client()
-        e = a.ElementFromHandle(page.at["window_id"]).FindFirst(4, a.CreateAndCondition(a.CreatePropertyConditionEx(pages.NAME, "%", 2), a.CreatePropertyCondition(pages.CLASS, "PageActionView")))
+        there = a.CreatePropertyCondition(pages.AUTO, "urlbar-zoom-button") if page.fox else a.CreateAndCondition(a.CreatePropertyConditionEx(pages.NAME, "%", 2), a.CreatePropertyCondition(pages.CLASS, "PageActionView"))
+        e = a.ElementFromHandle(page.at["window_id"]).FindFirst(4, there)
         m = e and re.search(r"(\d+) ?%", e.CurrentName or "")
         return int(m[1]) if m else None
 
@@ -381,8 +394,6 @@ class Surf:
             page.steady()
         if not page.doc:
             raise Trouble("there is no page to zoom here")
-        if page.fox:                            # it does not say its size the way Chrome does, and the wheel would turn whatever lies under his own pointer
-            raise Unsure("Firefox does not say how far it is zoomed, so nothing was done. Press its own keys instead: ctrl+plus, ctrl+minus, or ctrl+0 for the normal size")
 
         def shows(test, wait):
             end = time.perf_counter() + wait
@@ -390,6 +401,9 @@ class Surf:
                 time.sleep(.05)
             self.where = f"{self.level(page) or 100} percent"
             return ok
+        if page.fox:
+            return self.by_keys(page, size, shows)
+
         def at():
             now = self.level(page) or 100       # asked once: it searches the whole window
             return ZOOMS.index(min(ZOOMS, key=lambda z: abs(z - now)))
@@ -408,6 +422,28 @@ class Surf:
             raise Unsure("the page did not change its size")        # a drawing board, perhaps, that zooms by itself
         raise Trouble("the page did not change its size")
 
+    def by_keys(self, page, size, shows):
+        """Firefox has steps of its own, other ones in each version, and does not hear the wheel of a window that is not in front. So one key after the other, until it is there."""
+        now = lambda: self.level(page) or 100
+        before = last = now()
+        want = {"in": 501, "out": 0, "normal": 100}.get(size, size)
+        for _ in range(1 if size in ("in", "out") else 40):
+            up = want > last
+            if want == last:
+                break
+            page.chord("ctrl+plus" if up else "ctrl+minus")
+            if not shows(lambda size: (size or 100) != last, .8):
+                break                           # as far as it goes, or the page kept the key for itself
+            gone, last = last, now()
+            if min(gone, last) < want < max(gone, last):
+                if abs(gone - want) < abs(last - want):
+                    page.chord("ctrl+minus" if up else "ctrl+plus")
+                    shows(lambda size: (size or 100) == gone, .8)
+                break
+        if now() == before != want:
+            raise (Unsure if size in ("in", "out") else Trouble)("the page did not change its size")
+        return undo.setting(self.host, "setting", "the zoom", before, now, lambda old: self.zoom(page, old)) and None
+
     # ---- the rest of what an add-on has -------------------------------------
     def around(self):
         return ""
@@ -415,7 +451,8 @@ class Surf:
     def told(self, step):
         act, where = str(step.get("act") or "").replace("_", " "), self.where
         return (dict(find=f"Went to {json.dumps(where, ensure_ascii=False)}", tab=f"Switched to {where}", zoom=f"Zoomed to {where}").get(act) or
-                ("Turned the cookies down" if act == "no cookies" and overlay.kind(where) != "close" else "Closed it"))
+                ("Closed it" if act != "no cookies" or overlay.kind(where) == "close" else
+                 "Turned the cookies down" + (". What it calls \"legitimate interest\" is on a page of its own, and I did not look there" if self.kept else "")))
 
     def stop(self):
         pass                                    # it asks before every move whether he said stop

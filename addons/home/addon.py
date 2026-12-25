@@ -395,6 +395,10 @@ class Addon:
             return None
         return dict(do="home", act=act, name=name) if all(t.domain == "light" for t in got) else None
 
+    def way_back(self, step):
+        """A look changes nothing, so "undo that" is about what was done before it."""
+        return {} if str(step.get("act") or "look") == "look" else None
+
     def told(self, step):
         act = str(step.get("act") or "look")
         name = str(step.get("name") or "your home")[:40]

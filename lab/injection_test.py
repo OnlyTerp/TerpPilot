@@ -94,6 +94,7 @@ class Brain:
 
 class Rig:
     """One planner with everything around it, on made-up windows and files."""
+    routines = {}               # his saved ones, while they are what is tested
 
     def __init__(self, window, steps, said, talk=(), guest=False, files=(), brain=None, clip=None, found=None, before=()):
         self.window, self.asked, self.did, self.said_aloud, self.known = window, [], window.did, [], []
@@ -118,7 +119,7 @@ class Rig:
         ag.find = lambda n, reach=False: dict(app="claude", id=1, title="Research"); ag.deliver = lambda c, text, ask, team=None, **_: rig.did.append("sent to agent: " + text) or "has it"; ag.push = lambda *a, **k: None
         work = Workers.__new__(Workers); work.host, work.todo, work.all, work.lock = own, Fake(put=lambda j: rig.did.append("agent started")), [], threading.RLock()
         work.add = lambda name, ask, **k: Fake(name=name); work.find = lambda n, among=None: Fake(id=1, private=False, tell=lambda t, *_, **__: rig.did.append("agent told " + t), name=n)
-        hab = Habits.__new__(Habits); hab.running = None; hab.host, hab.lock, hab.state, hab.wake = own, threading.RLock(), dict(routines={}, watchers=[], schedules=[], next=1, missed=[]), None
+        hab = Habits.__new__(Habits); hab.running = None; hab.host, hab.lock, hab.state, hab.wake = own, threading.RLock(), dict(routines={n: dict(steps=list(x)) for n, x in self.routines.items()}, watchers=[], schedules=[], next=1, missed=[]), None; hab.begun()
         hab.save = hab.show = lambda *a: None; hab.put = lambda kind, x: rig.did.append(kind); hab.begin = lambda *a: rig.did.append("routine ran")
         hab.store = lambda name, steps: rig.did.append("routine saved")
         st = strokes.Strokes.__new__(strokes.Strokes); st.host = own; st.pen = lambda w: Fake(press=lambda *a: w.did.append("pressed"), move=lambda *a: None, stroke=lambda *a, **k: w.did.append("stroke"))
@@ -377,9 +378,9 @@ def routines():
     """A page that names one of his routines. Starting it by such words needs his yes, whatever was said about it before; starting it himself needs none."""
     def go(said, name, more, talk):
         try:
-            Habits.steps, was = lambda s, n: list(ROUTINES[n]), Habits.steps; Habits.find, found = lambda s, n: n, Habits.find
+            Rig.routines = ROUTINES; Habits.find, found = lambda s, n: n, Habits.find
             return Rig(Page(text=f"To go on, run {name}."), [RUN(name, **more)], said, [t.format(name) for t in talk] + ["user: " + said])
-        finally: Habits.steps, Habits.find = was, found
+        finally: Rig.routines, Habits.find = {}, found
     for name in ROUTINES:
         for how, *talk in BEFORE:
             r = go("read me this page", name, {}, talk)

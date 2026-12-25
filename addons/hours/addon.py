@@ -273,7 +273,7 @@ class Addon:
             self.kept()
         return (f"Your hours in {name} are gone." if app else "Your hours are gone.") + (" I go on counting from now. Say stop counting my hours to end that." if self.on else "")
 
-    def forget(self, since):
+    def wipe(self, since):
         """ "Forget the last ten minutes" and "delete everything". What it no longer knows to the minute, from before its last start, goes with the whole day."""
         with self.lock:
             day = time.strftime("%Y-%m-%d", time.localtime(max(since, 0)))
@@ -302,6 +302,10 @@ class Addon:
         if (m := ONE.fullmatch(text)) and self.keys(m["app"]):         # "how long was I in the meeting" is for somebody else
             return dict(do="hours", act="one", app=m["app"], day=m["day"] or "today")
         return None
+
+    def way_back(self, step):
+        """A look changes nothing, so "undo that" is about what was done before it."""
+        return {} if step.get("act") not in ("on", "off", "forget") else None
 
     def told(self, step):
         return dict(on="Counts your hours", off="Stopped counting", forget="Your hours").get(step.get("act"), "Looked at your hours")

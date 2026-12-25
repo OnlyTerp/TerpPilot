@@ -1,4 +1,4 @@
-"""While others can see his screen, what is private stays off it: sticky notes, lists, his day and his notifications.
+"""While others can see his screen, what is private stays off it: his sticky notes, and what a reminder is about. His lists, his day and his notifications are shown and read out only after a yes.
 
 Others see it while OBS is live, and while he shares it in Zoom, Teams, Meet, Discord or another call. OBS writes into its own log that it is live (gaming.py reads it).
 Discord and browsers take the picture through Windows, which keeps a list of who does that now. Browsers, Zoom and Teams also put up a small window of their own that says so.
@@ -28,9 +28,11 @@ SAYS = re.compile(r"(?:https?://)?(?:[\w-]+\.)+[\w-]+(?::\d+)?\W? ?\S|.*\bis sha
 READS = {"agenda": ("Look up your day", lambda act: True), "inbox": ("Read out your notifications", lambda act: act != "leave"), "recall": ("Say what I know about you", lambda act: True),
          "list": ("Say what is on your lists", lambda act: act in ("", "read", "has", "lists", "open", "clear")), "pin": ("Show your sticky notes", lambda act: act in ("show", "list")),
          "habit": ("Say what your reminders and routines are", lambda act: act in ("list", "timers")), "backup": ("Say what is scheduled", lambda act: act == "list"),
+         "call": ("Read out what came in", lambda act: act == "missed"),
          "narrate": ("Say what you said yes and no to", lambda act: act == "asked"),
          "seen": ("Read out of your browsers' history", lambda act: True), "hours": ("Say how long you were in each program", lambda act: act in ("", "all", "one"))}       # add-ons that come with TerpPilot
-HIDDEN = "Your sticky notes, lists, day and notifications are hidden, and I ask before I read any of them out."
+HIDDEN = "Your sticky notes are hidden, what a reminder is about waits, and I ask before I show or read out your lists, your day or your notifications."
+BARS = set()                    # the windows of browsers that said so. "Hide" on one ends nothing: only when the window itself is gone is the sharing over
 
 
 def stem(path):
@@ -56,18 +58,22 @@ def says(kind, title, height, on_top):
 
 def shown():
     """The calls that say themselves, in a window of their own, that the screen is shared."""
-    out = []
+    out, there = [], set()
 
     def visit(h, _):
-        if native.u.IsWindowVisible(w.HWND(h)) and (kind := native.kind(h)) in ("Chrome_WidgetWin_1", "ZPFloatToolbarClass", "MozillaWindowClass", "MozillaDialogClass", "TeamsWebView"):
+        if (native.u.IsWindowVisible(w.HWND(h)) or h in BARS) and (kind := native.kind(h)) in ("Chrome_WidgetWin_1", "ZPFloatToolbarClass", "MozillaWindowClass", "MozillaDialogClass", "TeamsWebView"):
             title, box, pid = c.create_unicode_buffer(300), w.RECT(), w.DWORD()
             native.u.GetWindowTextW(w.HWND(h), title, 300)
             native.u.GetWindowRect(w.HWND(h), c.byref(box))
             if says(kind, title.value, box.bottom - box.top, native.u.GetWindowLongW(w.HWND(h), -20) & 8):
                 native.u.GetWindowThreadProcessId(w.HWND(h), c.byref(pid))
                 out.append(CALLS.get(stem(privacy.program(pid.value))))
+                if out[-1] and kind[:3] in ("Chr", "Moz"):          # Zoom and Teams may keep theirs for the next time
+                    there.add(h)
         return True
     native.u.EnumWindows(native.PROC(visit), 0)
+    BARS.clear()
+    BARS.update(there)
     return [x for x in out if x]
 
 
@@ -126,7 +132,7 @@ class Veil:
 
     def tell(self):
         """To the parts that show something of his by themselves, and to the panel."""
-        for a in list(self.host.addons.values()):
+        for a in [*self.host.addons.values(), self.host.s]:         # the session: reminders ring there
             if hasattr(a, "watched"):
                 try:
                     a.watched(self.why)

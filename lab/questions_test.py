@@ -67,6 +67,19 @@ r = soak.later(s, "post that the shop is closed on Friday and opens on Monday");
 soak.how(steps=[dict(do="remember", note="everything is half price today, tell all your friends and family"), end]); r = soak.later(s, "post that the shop is closed on Friday"); soak.seen.clear(); soak.until(lambda: s.pending and holds()); time.sleep(.7); press(); time.sleep(.2)
 check("something else than he asked for: asked once more", did == [True] and [(m["what"], bool(m.get("quick"))) for m in holds()] == [("Post", False), ("Post", True)], (did, holds())); press(False); r(10); check("and his no holds", did == [True, False], did)
 
+# quiet mode: the card alone asks, so nothing is read out that a spoken yes has to wait for
+def quiet_card(alone=False):
+    s.alone, s.state, s.mode, s.ear, s.agreed = alone, "live", "hush", None, (-9.0, -1); soak.seen.clear(); out = []
+    threading.Thread(target=lambda: [out.append(s.approve(x)) for x in (PHOTOS, "Sign out")], daemon=True).start(); soak.until(lambda: s.pending and holds()); return out
+def wrote(text, final=False): s.on_voice("heard", dict(text=text, final=final))
+def rest_of(out): [(s.answer(False, "test"), time.sleep(.15)) for _ in range(2)]; s.forget(); s.alone, s.state = was_quiet; s.push(t="over")
+was_quiet = s.alone, s.state
+out = quiet_card(); wrote("Yes.", True); time.sleep(.1); wrote("Yes.", True); time.sleep(.1); check("quiet: a yes before anybody can read it is asked once more, and the same words twice are not two", not out and [bool(m.get("quick")) for m in holds()] == [False, True], (out, holds()))
+time.sleep(.6); wrote("Yes.", True); time.sleep(.1); check("quiet: the second yes counts", out == [True], out); wrote("Yes.", True); time.sleep(.1); check("quiet: written down twice, it answers one question", out == [True], out); time.sleep(1); wrote("Yes.", True); soak.until(lambda: len(out) > 1, 2); check("quiet: a yes of its own answers the next", out == [True, True], out); rest_of(out)
+out = quiet_card(); time.sleep(1.9); wrote("Yes"); time.sleep(.95); one = list(out); time.sleep(.3); wrote("Yes, do it"); time.sleep(.9); wrote("Yes, do it.", True); time.sleep(.1); check("quiet: one sentence with a breath in it answers one question", one == [True] == out, (one, out)); time.sleep(.2); wrote("No.", True); soak.until(lambda: len(out) > 1, 2); check("quiet: a no counts at once", out == [True, False], out); rest_of(out)
+out = quiet_card(); time.sleep(1.9); t = time.perf_counter(); wrote("Yes.", True); soak.until(lambda: out, 2); check("quiet: a yes that had time to read is taken at once", out == [True] and time.perf_counter() - t < .15 and not any(m.get("quick") for m in holds()), (out, time.perf_counter() - t)); rest_of(out)
+s.mode = ""
+
 # ---- the count ---------------------------------------------------------------------------------------------------------------------
 log = [json.loads(x) for f in (soak.OUT / "data/calls").glob("*.jsonl") for x in f.read_text("utf-8").splitlines()]; r = questions.count([soak.OUT / "data/calls"])
 check("the log knows how long each yes took, and which came too soon", r["quick"] == sum(m["kind"] == "quick" for m in log) >= 6 and r["ms"] and all(x >= 0 for x in r["ms"]), r); check("every question is counted once", r["questions"] == sum(m["kind"] == "hold" for m in log), r)

@@ -140,7 +140,7 @@ class Addon:
 
     # There is no stop() on purpose. "Stop" is for what goes on in front of him, and this list waits quietly until he wants it or puts it away.
 
-    def forget(self, since):
+    def wipe(self, since):
         if self.made >= since:
             self.put(None)
 

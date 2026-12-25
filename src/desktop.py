@@ -7,9 +7,12 @@ import contextlib
 import difflib
 import json
 import re
+import subprocess
 import threading
 import time
 from urllib.parse import urlsplit
+
+import psutil
 
 import gaming
 import handover
@@ -20,15 +23,20 @@ import privacy
 import reflex
 import sent
 import went
+import webstate
 import words
 from fresh import changes, owner
-from hands import MISSING
+from hands import Handless
 from pilot import TABLE, Private, Stop, Window
 
 BROWSERS = reflex.BROWSERS
+# How each browser is told to open an address in a private window: in the one that is open, or in another private one. Arc is not known to have a word for it, and Tor Browser takes no address from outside
+PRIVATELY = {"chrome.exe": "--incognito", "chromium.exe": "--incognito", "brave.exe": "--incognito", "vivaldi.exe": "--incognito", "msedge.exe": "--inprivate", "opera.exe": "--private", **dict.fromkeys(reflex.FOXES, "-private-window")}
+PROFILE = re.compile(r"--?(?:user-data-dir|profile-directory|profile|p)(?:=.*)?", re.I)         # which of his browsers it is
+SLOW = 33               # seconds more for an app that is visibly still starting
 FOLDERS = {k: "shell:" + v for k, v in dict(downloads="Downloads", documents="Personal", desktop="Desktop", pictures="My Pictures", videos="My Video",
                                             music="My Music").items()}
-HIDDEN = {"cua-driver.exe", "textinputhost.exe", "shellexperiencehost.exe", "searchhost.exe", "startmenuexperiencehost.exe", "lockapp.exe"}
+HIDDEN = {"cua-driver.exe", "textinputhost.exe", "shellexperiencehost.exe", "searchhost.exe", "searchapp.exe", "shellhost.exe", "startmenuexperiencehost.exe", "lockapp.exe"}      # searchapp is the search of Windows 10, shellhost the quick settings since 24H2
 
 
 def plain(name):
@@ -45,18 +53,27 @@ def looked(window):
         return window
 
 
+def arguments(pid):
+    """What a program was started with."""
+    try:
+        return psutil.Process(pid).cmdline()[1:]
+    except (psutil.Error, OSError):
+        return []
+
+
 def site(host):
     return handover.site((host or "").casefold().removeprefix("www.")).replace("twitter.com", "x.com")
 
 
 class Desktop:
+    quit = staticmethod(lambda: False)      # did he say stop? Then what starts slowly is not waited for any longer
     behind = None                   # the window that kept the keyboard when Windows refused to bring another one to the front
+    listed = [], [], 0.0            # the last list of windows: what Windows said then, what the driver said, and when
 
     def __init__(self, hands, memory=None, eyes=None, mine=lambda pid: False, only=None):
         self.hands, self.memory, self.eyes, self.mine = hands, memory, eyes, mine
         self.only = only            # tests: the only processes that may be seen or touched, and then nothing else is started either
         self.front, self.numbers, self.apps, self.counting = None, {}, None, threading.Lock()
-        self.listed = [], [], 0.0           # the last list of windows: what Windows said then, what the driver said, and when
         self.rolling = lambda: False    # is a page scrolling by itself right now
         self.seen = {}              # when each title was last in front, to know which of two Twitch tabs he means
         self.watching, self.opener = True, self.start
@@ -204,15 +221,16 @@ class Desktop:
             out += [t["label"] for t in page.tabs(hwnd)[:40]]
         return out + list(self.seen)[-30:] + [a["name"] for a in (self.apps or {}).values()]
 
-    def windows(self):
-        """Windows itself says within a few milliseconds which windows there are, in which order, where and with which titles. The driver's list takes 40 to 180, so it is only asked for again when that changed."""
+    def windows(self, age=2):
+        """Windows itself says within a few milliseconds which windows there are, in which order, where and with which titles. The driver's list takes 40 to 180, so it is only asked for again when that changed.
+        age: seconds after which it is asked for in any case. Whoever waits for a new window wants less, in case the driver notices something that Windows did not tell."""
         now, (names, listed, when) = [(*x, *native.shape(x[0])) for x in native.titles()], self.listed
-        if now != names or not listed or time.perf_counter() - when > 2 or not {x["window_id"] for x in listed} <= {x[0] for x in now}:        # a driver that is only just starting knows of none
+        if now != names or not listed or time.perf_counter() - when > age or not {x["window_id"] for x in listed} <= {x[0] for x in now}:        # a driver that is only just starting knows of none
             when = time.perf_counter()
             try:
                 r = self.hands.call("list_windows")
             except RuntimeError as e:
-                if str(e) != MISSING:
+                if not isinstance(e, Handless) and getattr(self.hands, "version", "") != "?":         # "?": it has never started, because security software stops it, for one. That is as good as missing
                     raise
                 r = dict(ok=True, data=dict(windows=[]))         # without the driver no window can be worked in, but a question, a timer and his lists need none
             if not r["ok"]:
@@ -295,29 +313,78 @@ class Desktop:
             time.sleep(.05)
         raise Stop(f"the tab {hit['label'][:60]!r} did not come up")
 
+    def veiled(self, current=None):
+        """The private window of a browser that he is in, as (window, process), or nothing."""
+        for hwnd in dict.fromkeys(((getattr(current, "at", None) or {}).get("window_id"), self.front)):
+            if hwnd and privacy.program(pid := owner(hwnd)).casefold() in BROWSERS and sent.BOOK.shut(hwnd):
+                return hwnd, pid
+        return None
+
+    def privately(self, url, pid):
+        """Opens an address in a private window of this browser. Windows itself would take the normal one, and there it stays in the history."""
+        exe = privacy.file(pid)
+        word = PRIVATELY.get(privacy.program(pid).casefold())
+        if not word or re.search(r"(?i)\btor browser\b", exe):
+            raise Stop("a private window is in front, and this browser cannot be told to open a page there. I did not open it in the normal one, where it would stay in the history. Open a new tab there yourself, or go to a normal window first")
+        his = arguments(pid)
+        same = [x for i, x in enumerate(his) if PROFILE.fullmatch(x) or i and PROFILE.fullmatch(his[i - 1]) and "=" not in his[i - 1] and not x.startswith("-")]
+        self.start(f'"{exe}" ' + subprocess.list2cmdline([*same, word, url]))
+
+    def starting(self, since):
+        """Is something that began after that still at work? An app that has not been open for days comes from a hard disk in 20 to 40 seconds, and reads all that time.
+        Looks twice, a second apart. An app that is up, and only has no window to show, stands still by then."""
+        def work():
+            done = 0
+            for p in psutil.process_iter():
+                try:
+                    if p.create_time() >= since and self.allowed(p.pid):
+                        m, t = p.memory_info(), p.cpu_times()
+                        done += getattr(m, "num_page_faults", 0) + 50 * (t.user + t.system)
+                except (psutil.Error, OSError):         # gone again, or not for us to see
+                    pass
+            return done
+        was = work()
+        time.sleep(1)
+        return work() - was > 30
+
+    def waits(self, since):
+        """For a window to come up: 12 seconds, and longer only while something is still starting. There is always one more look after the last wait."""
+        end, on = time.perf_counter() + 12, True
+        while time.perf_counter() < end:
+            yield
+        while on and time.perf_counter() < end + SLOW and not self.quit():
+            on = self.starting(since)
+            yield
+
     def go(self, url, stay=True, current=None):
-        """Open an address in the user's own browser and wait for the page. A new tab, unless this site is the one in front."""
+        """Open an address in the user's own browser and wait for the page. A new tab, unless this site is the one in front. From a private window it stays in private ones."""
         parts = urlsplit(url if "//" in url else "https://" + url)
         if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password or re.search(r"[\s\"<>|^`]", parts.geturl()):
             raise Stop("that is not a web address I can open")
         browsers = lambda: [x for x in self.windows() if x["app_name"].casefold() in BROWSERS]
-        if current is not None and hasattr(current, "visit") and current.app.casefold() in BROWSERS:
+        veil = self.veiled(current)
+        if current is not None and hasattr(current, "visit") and current.app.casefold() in BROWSERS and (not veil or current.at["window_id"] == veil[0]):
             looked(current)
             if site(urlsplit(current.url).hostname) == site(parts.hostname):        # already on this site: stay in the same tab
                 with contextlib.suppress(page.NoBar):       # then in a new tab
                     current.visit(parts.geturl())
-                    return current.settle(1.2) if stay else current
+                    current.retried = False
+                    stay and current.settle(1.2)
+                    webstate.again(current, parts.geturl())
+                    return current
         open_ = [(x, page.tabs(x["window_id"])) for x in browsers()]
         before, tells = {(x["window_id"], t["id"]) for x, ts in open_ for t in ts}, {x["app_name"] for x, ts in open_ if ts}
         shows = lambda x: (x["title"], page.address(x["window_id"]) if page.modern(x["window_id"]) else None)
         mute = {x["window_id"]: shows(x) for x, ts in open_ if not ts}       # some do not tell their tabs: Vivaldi draws them itself, an older Firefox. Where the others of a program do, it is a site opened as an app
         import deck
         deck.leave(current)
-        self.opener(parts.geturl())
-        end = time.perf_counter() + 12
-        while time.perf_counter() < end:
+        since = time.time()
+        self.privately(parts.geturl(), veil[1]) if veil else self.opener(parts.geturl())
+        for _ in self.waits(since):
             time.sleep(.05)
             for x in browsers():
+                if veil and not sent.BOOK.shut(x["window_id"]):
+                    continue                    # a normal window that did something of its own
                 known = page.tabs(x["window_id"])
                 new = [t for t in known if (x["window_id"], t["id"]) not in before]
                 if not new and (known or x["app_name"] in tells or not self.came(parts, *shows(x), mute.get(x["window_id"]))):
@@ -327,19 +394,27 @@ class Desktop:
                     return looked(made)
                 if new and not any(t["selected"] for t in new):     # a browser that just started may bring old tabs back, too
                     made.click(new[-1])
-                while time.perf_counter() < end:        # the address appears once the site has answered
+                end = time.perf_counter() + 12
+                while time.perf_counter() < end or time.perf_counter() < end + 13 and not self.quit() and getattr(made, "loading", bool)():        # the address appears once the site has answered
                     try:
                         made.read()
                     except Private:
                         return made             # it is open, and that is all there is to know
                     except Stop:
                         pass
+                    if made.failed:             # first: Firefox shows its own page for that under the address that was asked for
+                        raise Stop(f"{parts.hostname} did not load")
                     if made.url.startswith("http") and (len(made.body) > 1 or not stay):
                         if page.A_VIDEO.match(made.url):
                             deck.begun(made)
-                        return made.settle(1.2) if stay else made
+                        stay and made.settle(1.2)
+                        webstate.again(made, parts.geturl())
+                        return made
                     if made.url.startswith(page.ERRORS):
-                        raise Stop(f"{parts.hostname} did not load")
+                        if webstate.again(made, parts.geturl()):
+                            end = max(end, time.perf_counter() + 4)
+                            continue
+                        raise Stop(f"{parts.hostname} did not load. {webstate.wrong(made)}".strip())
                     time.sleep(.08)
                 raise Stop(f"{parts.hostname} is taking too long to load")
         raise Stop("the browser did not open a new tab")
@@ -351,15 +426,38 @@ class Desktop:
             return (title, url) != was and site(urlsplit(url).hostname) == site(parts.hostname)
         return title != (was or [""])[0] and words.site(title) != title
 
+    def arriving(self, before, seconds, since=None):
+        """The list of windows again and again, while one that was not there before is on its way. Windows is looked at every 20 ms. The driver, whose list takes 40 to 180, is asked
+        when a window that is new, or the one in front, looks different, and every 150 ms in any case: a title that counts or blinks does not keep it busy. Neither does "Loading 37%",
+        nor one that was there all along and is no window of his, such as one kept out of sight: of that it only matters whether it can be seen now.
+        since: an app was started then, and it gets longer, as in `waits`, but only while something is still starting. There is always one more look after the last wait."""
+        end, seen, asked, on, old = time.perf_counter() + seconds, None, 0.0, since is not None, {x[0] for x in self.listed[0] or ()}
+        while time.perf_counter() < end or on and time.perf_counter() < end + SLOW and not self.quit():
+            if time.perf_counter() >= end:
+                on, asked = self.starting(since), 0.0
+            new = [(*x, *native.shape(x[0])) for x in native.titles() if x[0] not in before]
+            now = native.u.GetForegroundWindow(), [(x[0], *x[-2:]) if x[0] in old else (*x[:2], re.sub(r"\d+", "0", x[2]), *x[3:]) for x in new]
+            if now != seen or time.perf_counter() - asked > .15:
+                yield self.windows(.15)
+                seen, asked = now, time.perf_counter()
+            time.sleep(.02)
+
+    def met(self, x):
+        """Bring a window to the front that has just come up. Nothing, if it is gone already: the first picture of an app that starts is, and its real window is still to come."""
+        try:
+            return self.front_of(x)
+        except Stop:
+            if any(h == x["window_id"] for h, *_ in native.titles()):
+                raise
+            return None
+
     def folder(self, name):
         before = {x["window_id"] for x in self.windows()}
         self.start(FOLDERS[name])
-        end = time.perf_counter() + 6
-        while time.perf_counter() < end:
-            for x in self.windows():
-                if x["app_name"].casefold() == "explorer.exe" and (x["window_id"] not in before or x["window_id"] == native.u.GetForegroundWindow()):
-                    return self.front_of(x)
-            time.sleep(.1)
+        for there in self.arriving(before, 6):
+            for x in there:
+                if x["app_name"].casefold() == "explorer.exe" and (x["window_id"] not in before or x["window_id"] == native.u.GetForegroundWindow()) and (it := self.met(x)) is not None:
+                    return it
         raise Stop(f"the {name} folder did not open")
 
     def installed(self, hands=None):
@@ -421,12 +519,11 @@ class Desktop:
         if not near:
             raise Stop(f"no installed app is called {name!r}")
         app, before = self.apps[near[0]], {x["window_id"] for x in self.windows()}
+        since = time.time()
         self.start(app["launch_path"])           # five times faster than the driver, which waits for the app to settle
-        end = time.perf_counter() + 12
-        while time.perf_counter() < end:
-            for x in self.windows():
+        for there in self.arriving(before, 12, since):
+            for x in there:
                 if x["window_id"] not in before and (want in plain(x["title"]) or want in plain(x["app_name"]) or
-                                                     near[0] in plain(x["title"])):
-                    return self.front_of(x)
-            time.sleep(.15)
+                                                     near[0] in plain(x["title"])) and (it := self.met(x)) is not None:
+                    return it
         raise Stop(f"{app['name']} was started, but its window did not appear")

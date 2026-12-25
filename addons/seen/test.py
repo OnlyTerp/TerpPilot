@@ -128,7 +128,7 @@ private.rmdir()
 
 # what was named goes when he has it forgotten, or puts something on the list before he says "open it"
 ask("wärmepumpe")
-assert a.forget(0) and not a.around() and not real.found
+assert a.wipe(0) and not a.around() and not real.found
 ask("wärmepumpe")
 private.write_text("forum.example.org\n", "utf-8")
 assert not a.around()

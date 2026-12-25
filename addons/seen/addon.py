@@ -177,7 +177,7 @@ class Addon:
         except RuntimeError:
             self.found = []
 
-    def forget(self, since):
+    def wipe(self, since):
         self.found = []
 
     def around(self):
@@ -191,6 +191,10 @@ class Addon:
         if not m or not [x for x in flat(said["words"]).split() if x not in FILLER] or re.fullmatch(WHEN, said["words"]) or re.search(r"\b(?:and|then) (?:open|read|send|tell|save|copy|show)\b", said["words"]):
             return None
         return dict(do="seen", act="find", words=said["words"], more=True, **({"when": when} if when else {}))       # more: he may still be talking
+
+    def way_back(self, step):
+        """It only looks, so "undo that" is about what was done before it."""
+        return {}
 
     def told(self, step):
         return "Looked up a page in the browser history" if step.get("act") == "open" else "Looked through the browser history"

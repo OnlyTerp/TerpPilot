@@ -1,150 +1,126 @@
-"""Against a pretend ntfy on this PC. Nothing goes to the internet, and no phone is there."""
-import http.server
-import json
-import os
-import socket
+"""Nothing is really sent: host.web plays ntfy."""
 import sys
-import threading
-import time
 from pathlib import Path
 
 sys.path.insert(0, str(next(p / "kit" for p in Path(__file__).resolve().parents if (p / "kit" / "practice.py").is_file())))
 from practice import load
 
-TOPIC, TOKEN = "pretend-topic-9f3kq27", "tk_pretend"
-os.environ.update(PHONE_TEST_TOPIC=TOPIC, PHONE_TEST_TOKEN=TOKEN, PHONE_TEST_SHORT="phone", PHONE_TEST_BAD="a topic/with more", no_proxy="*", NO_PROXY="*")
-got, how = [], {}
+SET = dict(topic="my-topic", only_me=True)
+AT = "POST https://ntfy.sh/"
 
 
-class Ntfy(http.server.BaseHTTPRequestHandler):
-    def answer(self):
-        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        got.append((self.command, self.path, dict(self.headers), body))
-        time.sleep(how.get("slow", 0))
-        if how.get("cut"):
-            return self.connection.close()
-        m = json.loads(body or b"{}")
-        out = how.get("says", json.dumps(dict(id="hwQ2YpKdmg", time=1, expires=2, event="message", topic=m.get("topic"), message=m.get("message"), **how.get("more", {}))).encode())
-        if how.get("raw"):
-            self.wfile.write(how["raw"])
-            return self.connection.close()
-        self.send_response(how.get("code", 200))
-        if how.get("to"):
-            self.send_header("Location", how["to"])
-        self.send_header("Content-Length", str(len(out)))
-        self.end_headers()
-        self.wfile.write(out)
-    do_POST = do_GET = do_PUT = answer
-    log_message = lambda *a: None
+def new(**options):
+    a, host = load(__file__, **(SET | options))
+    host.shown_cards = []
+    ask = host.approve
+    host.approve = lambda what, item="", who="": host.shown_cards.append((what, item)) or ask(what, item, who)
+    host.yes = True
+    return a, host
 
 
-server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Ntfy)
-threading.Thread(target=server.serve_forever, daemon=True).start()
-HERE = f"http://127.0.0.1:{server.server_port}"
-a, host = load(__file__)
-file = host.data / "addons-data" / "phone" / "phone.json"
-file.parent.mkdir(parents=True, exist_ok=True)
+def took(text, topic="my-topic", **more):
+    return dict(id="xE73Iyuabi", time=1673542291, event="message", topic=topic, message=text) | more
 
 
-def setup(**more):
-    file.write_text(json.dumps(dict(dict(server=HERE, topic="PHONE_TEST_TOPIC"), **more)), "utf-8")
+def go(a, **step):
+    return a.serve(dict(do="phone", **step), None)
 
 
-def do(text="buy milk", **more):
-    return a.serve(dict(do="phone", text=text, **more), None)
-
-
-def fails(says, *what, **more):
-    n = len(got)
+def fails(part, a, **step):
     try:
-        r = do(*what, **more)
+        said = go(a, **step)
     except RuntimeError as e:
-        assert says in str(e) and TOPIC not in str(e) and TOKEN not in str(e), e
-        return len(got) - n
-    raise SystemExit(f"{what} {more} should not have worked: {r}")
+        assert part in str(e), f"{step}: {e}"
+        assert "mistake in it" not in str(e), e
+        return str(e)
+    raise SystemExit(f"{step} should have failed with {part!r}, and said: {said}")
 
 
-# a server on this PC is reached directly: a proxy of the network would get the note and the topic in plain text
-os.environ["http_proxy"] = os.environ["HTTP_PROXY"] = "http://127.0.0.1:9"
-os.environ.pop("no_proxy", None); os.environ.pop("NO_PROXY", None)
+# ---- it works, and says no more than it knows
+a, host = new()
+host.web[AT] = took("buy milk")
+said = go(a, text=" buy milk ")
+assert said == "Sent. ntfy has taken it. I did not check whether it arrived on your phone.", said
+assert host.fetched == [dict(how="POST", url="https://ntfy.sh/", send=dict(topic="my-topic", message="buy milk"))], host.fetched
+assert len(host.shown_cards) == 1 and host.shown_cards[0][0] == "Send this to ntfy.sh" and '"buy milk"' in host.shown_cards[0][1], host.shown_cards
+url = "https://example.com/a?b=1&c=caf%C3%A9#d"
+host.web[AT] = took(url)
+assert go(a, link=url).startswith("Sent.") and host.fetched[-1]["send"] == dict(topic="my-topic", message=url, click=url)
+host.web[AT] = took(f"read this\n{url}")
+assert go(a, text="read this", link=url).startswith("Sent.") and url in host.shown_cards[-1][1]
+long = "Grüße 🥛 " * 125
+host.web[AT] = took(long.strip())
+assert go(a, text=long).startswith("Sent.") and long.strip() in host.shown_cards[-1][1], "the card has to show all of it"
+assert not host.logged and not host.aloud and not host.shown and not host.known, "nothing of it goes anywhere else"
 
-# not set up, or set up wrong: said before anybody is asked, and nothing goes out
-fails("not set up")
-file.write_text("{", "utf-8"); fails("cannot be read")
-file.write_text("[]", "utf-8"); fails("cannot be read")
-for bad in ("http://ntfy.example", "ftp://127.0.0.1", "https://me:secret@ntfy.example", "ntfy.sh", "https://", "https://x:port", "https://ntfy.example/a b", "https://ntfy.example/?a=1", "http://127.0.0.1.example.com"):
-    setup(server=bad); fails("begins with https")
-setup(topic=TOPIC); fails("not set")                     # the topic itself in the file: not used, and not said either
-setup(topic="PHONE_TEST_NOBODY"); fails("not set")
-setup(topic=5); fails("not set")
-setup(token="PHONE_TEST_NOBODY"); fails("not set")
-setup(topic="PHONE_TEST_SHORT"); fails("easy to guess")
-setup(topic="PHONE_TEST_BAD"); fails("only have letters")
-setup()
-fails("say what", "  \n\u200b "); fails("too long", "x" * 1001)
-fails("only send", act="read")
-assert not host.asked and not got
-
-# no yes, nothing sent. The question says where it goes and who can read it, not the topic
-assert do() == "Not sent." and not got
-assert len(host.asked) == 1 and "127.0.0.1" in host.asked[0] and "everyone who knows your topic" in host.asked[0] and TOPIC not in host.asked[0] and len(host.asked[0]) <= 200, host.asked
-seen = []
-host.approve = lambda what, item="", who="": seen.append((what, item, len(got))) or host.asked.append(what) or host.yes
+# ---- a no
+host.yes, n = False, len(host.fetched)
+fails("Nothing was sent", a, text="buy milk")
+assert len(host.fetched) == n, "it was sent after a no"
+assert len(host.shown_cards) == 5, "it asked again after a no"
 host.yes = True
 
-# a yes: exactly what the card showed, once, and in the body, so the topic is in no address
-assert "The server has it" in do("buy\u202e milk \n\n and\tbread\u200b")
-way, path, head, body = got.pop()
-assert not got and (way, path) == ("POST", "/") and json.loads(body) == dict(topic=TOPIC, message="buy milk\nand bread") and seen[-1][1:] == ("buy milk\nand bread", 0), (body, seen)
-assert "Authorization" not in head
-do("Grüße 👋 \"1\" {it}"); assert json.loads(got.pop()[3])["message"] == 'Grüße 👋 "1" {it}'
-do("\U0001f44b" * 1000); assert len(got[-1][3]) <= 8192 and json.loads(got.pop()[3])["message"] == "\U0001f44b" * 1000, "ntfy takes no more JSON than that"
-setup(token="PHONE_TEST_TOKEN"); do(); assert got.pop()[2]["Authorization"] == "Bearer " + TOKEN
-setup()
+# ---- ntfy says no, or nothing that proves it
+for status, part in {429: "too much for now (429), so nothing was sent", 401: "did not let me in", 403: "did not let me in", 400: "did not accept it (400)", 413: "did not accept it (413)", 500: "do not know whether it was sent", 503: "do not know whether"}.items():
+    host.web[AT] = status
+    fails(part, a, text="buy milk")
+host.web[AT] = RuntimeError("ntfy.sh did not answer in time. It is not known whether it took what was sent")
+fails("not known whether", a, text="buy milk")
+good = took("buy milk")
+for odd in [{}, [], [good], "", "ok", "<html>Sign in to the hotel wifi</html>", "null", "7", '{"id": "x', {k: v for k, v in good.items() if k != "id"}, good | dict(id=""), good | dict(id=7), good | dict(id=None), good | dict(id="a b"),
+            good | dict(event="open"), good | dict(topic="other"), good | dict(message="buy"), good | dict(message="You received a file: attachment.txt", attachment={}), dict(success=True), dict(code=42901, http=429, error="limit reached")]:
+    host.web[AT] = odd
+    fails("do not know whether it was sent", a, text="buy milk")
 
-# the server says no, or something strange: never told as sent, never sent twice, never followed elsewhere
-for h, says in ((dict(code=401), "token"), (dict(code=403), "does not let you"), (dict(code=429), "too much"), (dict(code=404), "refused it (404)"), (dict(code=503), "do not know"), (dict(says=b"<html>Welcome to the hotel</html>"), "do not know"), (dict(says=b"[]"), "do not know"),
-                (dict(says=json.dumps(dict(id="x", event="message", topic=TOPIC, message="something else")).encode()), "do not know"), (dict(cut=True), "do not know"), (dict(raw=b"what is this\r\n\r\n"), "do not know"), (dict(says=b"[" * 60000), "do not know"), *((dict(code=c, to=HERE + "/elsewhere"), "do not follow") for c in (301, 302, 303, 307, 308))):
-    how = h
-    assert fails(says) == 1, h
-how = dict(slow=1.5); a.module.WAIT = .5
-assert fails("do not know") == 1
-how, a.module.WAIT = {}, 10
-with socket.socket() as s:
-    s.bind(("127.0.0.1", 0)); setup(server=f"http://127.0.0.1:{s.getsockname()[1]}"); fails("cannot be reached")
-setup(); got.clear()
+# ---- what is never sent, and not even asked about
+host.web.clear()
+n = len(host.shown_cards)
+CODE, CARD, WORD, LINK = "one-time code", "card number", "password or a key", "link has a password or a key"
+for text, why in {
+    "482913": CODE, "482 913": CODE, "G-482913": CODE, "Your code is 482913": CODE, "482913 is your verification code": CODE, "the pin is 4821": CODE, "the code is four eight two nine one three": CODE, "otp: 482913": CODE,
+    "４８２９１３": CODE, "482\u200d913": CODE, "4111 1111 1111 1111": CARD, "my card is 4111-1111-1111-1111 until 12/30": CARD, "4111111111111111": CARD, "378282246310005": CARD,
+    "the wifi password is hunter2": WORD, "the wifi password's swordfish": WORD, "the wifi password\u2019s swordfish": WORD, "das Passwort ist Sommer": WORD, "le mot de passe est soleil": WORD, "password: swordfish": WORD, "Password for the wifi at home is swordfish": WORD, "log in with password hunter2": WORD, "Kennwort: Sommer": WORD, "Tr0ub4dor&3": WORD, "wifi Tr0ub4dor&3 upstairs": WORD,
+    "ghp_" + "a1" * 12: WORD, "tk_" + "a1" * 14: WORD, "https://me:pw@example.com/": LINK, "look https://example.com/reset?token=abc": LINK, "https://example.com/j/1?pwd=abc": LINK}.items():
+    said = fails(why, a, text=text)
+    assert text not in said and "\n" not in said and said.count(".") == 0, said
+for url in ("https://me:pw@example.com/", "https://example.com/reset?x=1&token=abc"):
+    fails(LINK, a, link=url)
+fails(CODE, a, text="482913", link="https://example.com/")
+for url in ("example.com", "javascript:alert(1)", "file:///C:/x", "https://", "https://exa mple.com/", "https://example.com/a b", "https://example.com/\nhttps://evil.example/", "this page"):
+    fails("beginning with https://", a, link=url)
+fails("1001 letters", a, text="a" * 1001)
+fails("too long for ntfy", a, text="🥛" * 900)
+for odd in ({}, dict(text=""), dict(text="  \n "), dict(text=None)):
+    fails("Say what", a, **odd)
+for odd in (dict(text=5), dict(text=["buy milk"]), dict(link={"a": 1})):
+    fails("only send a text", a, **odd)
+assert len(host.shown_cards) == n and not host.web, "it asked about something it never sends"
 
-# "tell my phone when the render is done": the yes comes first, counts once, and only for these words and this place
-host.asked.clear(); host.yes = False
-assert do("The render is done", act="ready") == "Not sent."
-do("the render is done"); assert not got and len(host.asked) == 2, "a no beforehand counted as a yes"
-host.yes = True
-assert "Nothing is sent yet" in do("The render is done.", act="ready") and not got and "once within 24 hours" in host.asked[-1]
-host.yes, n = False, len(host.asked)
-assert do("the render is done, and the PIN is 4711") == "Not sent." and do("the render is not done") == "Not sent." and not got and len(host.asked) == n + 2
-setup(server=HERE + "/other"); assert do("the render is done") == "Not sent." and not got; setup()
-assert "The server has it" in do("the render is done") and json.loads(got.pop()[3])["message"] == "The render is done." and len(host.asked) == n + 3
-assert do("the render is done") == "Not sent." and not got and len(host.asked) == n + 4, "it counted twice"
-for x, y in (("10%", "1.0%"), ("-5", "5"), ("3:10", "310"), ("5$", "5\u20ac"), ("\U0001f44d", "\U0001f525")):
-    host.yes = True; do(f"it is at {x}", act="ready"); host.yes = False; assert do(f"it is at {y}") == "Not sent." and not got, (x, y)
-host.yes = True; do("old", act="ready"); host.yes = False; a.module.HELD = 0
-a.real.held = {k: (time.monotonic() - 1, *v[1:]) for k, v in a.real.held.items()}
-assert do("old") == "Not sent." and not got, "a yes from yesterday counted"
+# ---- and what only sounds like it goes through
+for text in ("Change my wifi password", "the password is in the drawer", "the password's in the drawer", "buy 2.5 kg flour, 12 eggs", "error code 404 on the printer", "zip code 10115", "call 030 1234567", "gate B12, boarding 9:40", "write to Sam.Lee12@example.com",
+             "order 4111111111111112 came", "code review on Monday", "pay rent 1250 by the 3rd", "https://example.com/item/4111111111111111"):
+    host.web[AT] = took(text)
+    assert go(a, text=text).startswith("Sent."), text
 
-a.module.HELD = 60; host.yes = True; do("from before", act="ready"); time.sleep(.05); then = time.time(); do("from now", act="ready"); host.yes = False
-assert a.forget(then) and [v[1] for v in a.real.held.values()] == ["from before"] and do("from now") == "Not sent.", "it kept what he had it forget"
-assert a.forget(0) and not a.real.held and do("from before") == "Not sent." and not got
+host.web[AT] = took("buy \u202eklim")
+assert go(a, text="buy \u202eklim").startswith("Sent.") and "\\u202e" in host.shown_cards[-1][1] and "\u202e" not in host.shown_cards[-1][1], "a letter that turns the text round has to be seen on the card"
 
-# nothing of it is kept, logged or said by itself
-assert [p.name for p in file.parent.iterdir()] == ["phone.json"] and not host.logged and not host.aloud and not host.known and TOPIC not in file.read_text("utf-8")
-assert "milk" not in a.told(dict(do="phone", text="buy milk"))
+# ---- not set up: said before anything is asked
+for options, part in ((dict(topic=""), "not set up yet"), (dict(topic="my topic"), "only letters, digits"), (dict(topic="x" * 65), "only letters, digits"), (dict(topic="a/b"), "only letters, digits"),
+                      (dict(topic="tk_" + "a1" * 14), "looks like an access token"), (dict(only_me=False), "whoever knows its name")):
+    b, other = new(**options)
+    said = fails(part, b, text="buy milk")
+    assert not other.shown_cards and not other.fetched and "a1a1" not in said
+a2, own = new(server="own")
+own.web["POST own:/"] = took("buy milk")
+assert go(a2, text="buy milk").startswith("Sent.") and own.fetched[0]["url"] == "own:/"
 
-SURE = {"Send this to my phone: buy milk.": "buy milk", "Hey TerpPilot, send to my phone: Call Anna when you are home": "Call Anna when you are home", "send a note to my phone saying: gate 14": "gate 14", "Tell my phone the render is done": "the render is done",
-        "Tell my phone that the meeting moved to three, please.": "the meeting moved to three", "text my phone: buy milk": "buy milk", "please send this to my phone: \u201cEggs\u201d": "Eggs"}
-for said, text in SURE.items():
-    r = a.quick(said, None); assert (r or {}).get("text") == text and (not r or r["more"]), (said, r)
-for said in ("Tell my phone when the render is done.", "Tell my phone the render is done when it is done.", "Send this to my phone.", "Send this to my phone, please.", "send this to my phone:", "send the PDF to my phone", "tell my phone to ring", "tell my phone about it", "tell my phone the link",
-             "tell my phone in ten minutes the pasta is done", "Send this to my phone: buy milk, and then open Spotify", "Tell me when the render is done", "find my phone", "send this to my phone number", "send this to Sam", "text my phone number to Sam", "tell my phone company that the bill is wrong", "tell my phone at six to buy milk", "tell my phone tomorrow to buy milk", "what is on my phone", "She said, tell my phone the truth"):
-    assert not a.quick(said, None), (said, a.quick(said, None))
-server.shutdown()
+# ---- quick
+assert a.quick("text myself buy milk", None) == dict(do="phone", text="buy milk", more=True)
+assert a.quick("Text myself, call mum", None)["text"] == "call mum"
+assert a.quick("Text myself buy 2.5 kg flour.", None)["text"] == "buy 2.5 kg flour"
+for text in ("text sam buy milk", "text myself", "text myself this address", "text myself the shopping list", "text myself at nine to call Sam", "text myself buy milk and open YouTube", "text myself buy milk on whatsapp", "send this address to my phone",
+             "send it to my phone", "open phone link", "call my phone", "find my phone", "write text myself", "the text myself wrote it", "text myself ...", "read my phone's notifications", "don't text myself buy milk", "text myself tomorrow"):
+    assert a.quick(text, None) is None, f"it took: {text}"
+assert "milk" not in a.told(dict(do="phone", text="buy milk")) and "ent" not in a.told(dict(do="phone", text="x"))
 print("ok")

@@ -3,6 +3,8 @@
 It is read once, at the start, from data/setup.toml. Without that file everything is as the owner has it: Claude and ChatGPT on his own
 plans, no keys. setup.example.toml shows every choice. A key itself never goes in the file, only the name of the variable that holds it.
 """
+import ipaddress
+import math
 import os
 import re
 import tomllib
@@ -30,6 +32,40 @@ def version():
     return "unknown"
 
 
+def stopped(e):
+    """Did Windows' app control or security software keep a program or a library from starting? That is theirs to decide: it is said, and never worked around.
+    225, 226: a scanner took it for a virus. 1260: a rule of whoever manages the PC. 4551: Smart App Control and the like. Python passes on only the words when a library does not load, and those are in Windows' language."""
+    import ctypes
+    codes = 225, 226, 1260, 4551
+    return getattr(e, "winerror", None) in codes or isinstance(e, ImportError) and any(len(x) > 20 and x.rstrip(" .") in str(e) for x in map(ctypes.FormatError, codes))
+
+
+def trusted():
+    """What a connection to the internet is checked against. The libraries behind a key trust only a list of their own. Virus scanners and companies that look into connections sign them anew,
+    with a certificate that they put into Windows: what Windows trusts counts as well, as in every browser. Each certificate is checked as strictly as before."""
+    import httpx
+    trust = httpx.create_ssl_context()
+    try:
+        trust.load_default_certs()
+    except (OSError, ValueError):               # one that is broken in there spoils all of them. Then it is their own list, as before
+        pass
+    return trust
+
+
+def unsealed(e, name="the service", own=False):
+    """Something answers, but not as `name` would: what to do about that, or "" when it was something else. The words are those of Claude Code, Codex and Python. own: a server of his, with no Wi-Fi page or filter before it."""
+    said, seen = "" if isinstance(e, BaseException) else str(e), set()
+    while isinstance(e, BaseException) and id(e) not in seen:           # the libraries wrap it several times
+        seen.add(id(e))
+        said, e = f"{said} {e}", e.__cause__ or e.__context__
+    if re.search(r"(?i)certificate:? (?:certificate )?(?:is )?(?:not yet valid|not valid yet|NotValidYet|(?:has )?expired)|CERT_(?:NOT_YET_VALID|HAS_EXPIRED)", said):
+        return f"The secure connection to {name} fails. The date or time of this PC may be wrong: look in Windows Settings, Time and language."
+    if re.search(r"(?i)self[- ]signed certificate|CERTIFICATE_VERIFY_FAILED|certificate verif|invalid peer certificate|SELF_SIGNED_CERT|UNABLE_TO_(?:GET_ISSUER|VERIFY)|unable to (?:get local issuer|verify the first) certificate|does not match certificate's altnames|hostname mismatch|sign in to network or proxy", said):
+        return f"This PC does not trust the certificate of {name}." if own else \
+            f"Something else answers in place of {name}. If this Wi-Fi has a sign-in page, sign in there first. If not, Windows does not trust a filter or virus scanner on the way."
+    return ""
+
+
 class Wrong(RuntimeError):
     """The file says something that cannot be. The text is for him."""
 
@@ -43,22 +79,29 @@ def read(path=None, said=None):
         said = {}
     except (OSError, ValueError) as e:
         raise Wrong(f"{path.name} cannot be read: {str(e)[:120]}")
+    except RecursionError:
+        raise Wrong(f"{path.name} cannot be read: it has too many brackets inside each other")
     for table, fields in said.items():
         if table == "servers":
             servers(fields, path)
             continue
+        if table == "options":
+            options(fields, path)
+            continue
         if table not in FIELDS or not isinstance(fields, dict):
-            raise Wrong(f"{path.name}: there is no part called [{table}]. There are {', '.join([*FIELDS, 'servers.NAME'])}")
+            raise Wrong(f"{path.name}: there is no part called [{table}]. There are {', '.join([*FIELDS, 'servers.NAME', 'options.NAME'])}")
         for name, value in fields.items():
             kind = FIELDS[table].get(name)
             if kind is None:
                 raise Wrong(f"{path.name}: [{table}] has no setting called {name}. It has {', '.join(FIELDS[table])}")
             if type(value) is not kind:
                 raise Wrong(f"{path.name}: {name} in [{table}] should be {dict(str='text in quotes', int='a number', bool='true or false', list='a list', dict='a table')[kind.__name__]}")
+            if table == "addons" and not all(isinstance(x, str) for x in value):
+                raise Wrong(f"{path.name}: {name} in [addons] should be a list of names in quotes")
             choices = CHOICES.get((table, name))
             if choices and value not in choices:
                 raise Wrong(f"{path.name}: {name} in [{table}] can be {', '.join(choices)}, not {value}")
-    out = {t: dict(said.get(t, {})) for t in [*FIELDS, "servers"]}
+    out = {t: dict(said.get(t, {})) for t in [*FIELDS, "servers", "options"]}
     out["brain"] = mind(out["brain"], 0, path)
     out["thinker"] = mind(out["thinker"], 1, path) if out["thinker"].get("use") else thinks(out["thinker"], out["brain"], path)
     out["voice"].setdefault("use", "chatgpt")
@@ -83,6 +126,18 @@ def web(address):
         return False
 
 
+# "hf_token_for_terppilot", "MYCOMPANYOPENROUTERKEY2026": a name says what it is, and has its digits in one place at most. The first word can be how a key begins.
+CALLED = re.compile(r"(?i)^(?!sk[-_])(?=(?:[a-z]+[-_])(?:[a-z\d]+[-_])*(?:key|token|secret|api)\d{0,8}(?:[-_]|$)|[a-z\d]*(?:key|token|secret))[a-z_-]*\d{0,8}[a-z_-]*$")
+
+
+def is_key(text):
+    """Is this a key itself, where the name of the variable that holds it belongs? By how the known ones begin, or by a long run of letters and digits. What Windows has a variable of that name for is a name."""
+    if text in os.environ or CALLED.search(text):
+        return False
+    return len(text) >= 20 and "-" in text or bool(re.match(r"sk[-_]|(?:AIza|AQ\.)(?=.{16})|(?:[gprw]sk|pk|xai|hf|gh[pousr]|github_pat|xox[a-z]|glpat|ntn|secret)_?-?(?=.{16})[\w-]*[a-z\d]$", text)
+                                           or any(re.search(r"\d", run) and re.search(r"[A-Za-z]", run) for run in re.findall(r"[A-Za-z\d]{20,}", text)))
+
+
 def servers(said, path):
     """Other people's MCP servers, see servers.py."""
     for name, s in said.items() if isinstance(said, dict) else [("", None)]:
@@ -94,8 +149,69 @@ def servers(said, path):
             raise Wrong(f"{path.name}: [servers.{name}] does not say its command")
         if any(not isinstance(s.get(k, []), list) or not all(isinstance(x, str) for x in s.get(k, [])) for k in ("args", "keys")):
             raise Wrong(f"{path.name}: args and keys in [servers.{name}] should be lists of texts in quotes")
-        if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", k) or re.match(r"(?:sk|gh[pousr]|github_pat|xox[a-z]|glpat|ntn|secret)_?-?(?=.{16})[\w-]*[a-z\d]$", k) for k in s.get("keys", [])):
+        if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", k) or is_key(k) for k in s.get("keys", [])):
             raise Wrong(f"{path.name}: keys in [servers.{name}] are names of environment variables, never a key itself")
+
+
+SHAPE = re.compile(r"(?:sk|pk|rk|gsk|csk|hf|xai|pplx|nvapi|r8|fw|tgp|gh[pousr]|github_pat|glpat)[-_](?=[\w-]*\d)[\w-]{12,}|AIza[\w-]{20,}|AQ\.[\w-]{12,}|A(?:KIA|SIA)[A-Z\d]{16}|eyJ[\w.-]{16,}")       # how the keys of the known services begin
+
+
+def as_meant(value):
+    """A key as it was meant: many are copied with quotes or the end of the line."""
+    return str(value).strip(" \t\r\n\"'\u201c\u201d")
+
+
+def looked_up(name=""):
+    """What Windows itself has in this variable, for him or for the whole PC. Without a name: what his own variables are called."""
+    import winreg
+    out = []
+    for root, at in ((winreg.HKEY_CURRENT_USER, "Environment"), (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")):
+        try:
+            with winreg.OpenKey(root, at) as k:
+                if name and (found := as_meant(winreg.QueryValueEx(k, name)[0])):
+                    return found
+                while not name:
+                    out.append(winreg.EnumValue(k, len(out))[0])
+        except OSError:                         # no such variable, or the end of the list
+            pass
+        if not name:
+            return out
+    return ""
+
+
+def key(name, fresh=False):
+    """The key in this variable, or "". A program that runs is not told what he sets in Windows meanwhile, so it is looked up there: nobody has to start anything again.
+    fresh: Windows comes first, because he has just put another one there. It is only for the service: it is never shown, written down or logged."""
+    had = os.environ.get(name, "")
+    value = (fresh or not had.strip()) and looked_up(name) or had
+    value = as_meant(value)
+    if value and value != had:
+        os.environ[name] = value
+    return value
+
+
+def has(name):
+    """Is there a key in this variable, here or in Windows by now? Only looked at. key() takes it over into this program, and what it starts from then on has it too: Claude Code would go on at that key's cost."""
+    return bool(as_meant(os.environ.get(name, "")) or looked_up(name))
+
+
+def variables():
+    """Windows' own window for his environment variables, where he puts a key in himself. The program behind it, or None."""
+    import subprocess
+    try:
+        return subprocess.Popen([os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "rundll32.exe"), "sysdm.cpl,EditEnvironmentVariables"])
+    except OSError:
+        return None
+
+
+def options(said, path):
+    """What the user set for add-ons that others wrote. Only its shape: which options there are, the add-on says itself, see options.py."""
+    plain = lambda v: isinstance(v, (str, bool, int)) or isinstance(v, float) and math.isfinite(v)
+    for name, own in said.items() if isinstance(said, dict) else [("", None)]:
+        if not isinstance(own, dict) or not re.fullmatch(r"[a-z][a-z0-9_]{1,23}", name):
+            raise Wrong(f"{path.name}: what you set for an add-on is a part of its own, called [options.NAME], with the add-on's name in small letters")
+        if odd := next((k for k, v in own.items() if not plain(v) and not (isinstance(v, list) and all(isinstance(x, str) for x in v))), None):
+            raise Wrong(f"{path.name}: {odd} in [options.{name}] should be a text in quotes, a number, true or false, or a list of texts in quotes")
 
 
 def thinks(own, brain, path):
@@ -123,7 +239,7 @@ def mind(m, at, path):
         m.setdefault("model", known[at])
     if not m.get("model"):
         raise Wrong(f"{path.name}: say which model to use, as model = \"...\"")
-    if use == "api" and m["key"].startswith(("sk-", "sk_")):
+    if is_key(m.get("key", "")):
         raise Wrong(f"{path.name}: that is a key itself. Put it in an environment variable, and only the variable's name here")
     m.setdefault("sees", True)
     m.setdefault("effort", "low" if use != "local" else "")
@@ -163,9 +279,51 @@ def cloud(m):
     return m["use"] == "local" and bool(re.search(r"(?i)[:-]cloud$", m.get("model", "")))
 
 
+def here(host):
+    return host in ("127.0.0.1", "localhost", "::1")
+
+
 def at_home(m):
     """Does this model run on this PC itself, not just on one nearby?"""
-    return (urlsplit(m.get("address", "")).hostname or "") in ("127.0.0.1", "localhost", "::1")
+    return here(urlsplit(m.get("address", "")).hostname or "")
+
+
+def beside(host):
+    """Is it this PC, or one in his own network, by its number or its name? No proxy is asked for such a one: a company's cannot reach it, and it is nobody's business there."""
+    import ipaddress
+    host = (host or "").lower().rstrip(".")
+    try:
+        return not ipaddress.ip_address(host).is_global
+    except ValueError:
+        return "." not in host or host.endswith((".local", ".lan", ".home.arpa"))
+
+
+def near(address):
+    """Is this on this PC or in the home network? By a name without a dot or one that only a network of its own has, or by an address that the internet does not lead to."""
+    try:
+        host = (urlsplit(address if "://" in address else "//" + address).hostname or "").rstrip(".")
+    except ValueError:
+        return False
+    try:
+        ip = ipaddress.ip_address(host.partition("%")[0])
+        return ip.is_private or ip.is_loopback or ip.is_link_local or ip.version == 4 and ip in ipaddress.ip_network("100.64.0.0/10")         # the last ones are Tailscale's
+    except ValueError:
+        return bool(host) and "." not in host and not re.fullmatch(r"\d+|0x[\da-f]+", host) or bool(re.search(r"\.(?:local|lan|home|internal|intranet|corp|localdomain|home\.arpa|fritz\.box|ts\.net)$", host))
+
+
+def full(address):
+    """An address the way people type it, with how it is reached in front. Out on the internet that is never without encryption by itself."""
+    address = address.strip()
+    return address if "://" in address else ("http://" if near(address) else "https://") + address
+
+
+def bare(m):
+    """To whom a key, and all that is asked with it, goes without encryption: a service outside the home whose address begins with http://. A gateway at home is his own business."""
+    address = redirected(m)[1] or (m.get("address", "") if m.get("maker") != "anthropic" else "") if m["use"] == "api" else ""
+    return (urlsplit(address).hostname or "") if address.lower().startswith("http://") and not near(address) else ""
+
+
+BARE = "Your key and all you ask go there without encryption, so anybody on the way can read them. Its address begins with http://: if the service has one with https://, use that."
 
 
 def stays(setup=None):
@@ -181,8 +339,21 @@ def served(s):
     return dict(ears="ElevenLabs" if ears.get("use") == "elevenlabs" else far(ears, ears.get("use") == "server"), voice=far(s["voice"], s["voice"]["use"] == "local" and s["voice"].get("engine") == "server"))
 
 
+def redirected(m):
+    """The variable in Windows that sends every program's requests for this service somewhere else, such as a gateway, and that address. Claude Code and the makers' libraries go by it. Mostly there is none."""
+    claude = m["use"] == "claude" or m["use"] == "api" and m.get("maker") == "anthropic"
+    if not claude and (m["use"] != "api" or m.get("address")):
+        return "", ""
+    name, usual = ("ANTHROPIC_BASE_URL", "api.anthropic.com") if claude else ("OPENAI_BASE_URL", "api.openai.com")
+    address = re.sub(r"[?#].*", "", os.environ.get(name, "").strip())       # whatever hangs on it, the requests go there
+    return (name, address) if web(re.sub(r"(?<=//)[^/@]*@", "", address)) and urlsplit(address).hostname != usual else ("", "")
+
+
 def goes(m):
     """Who gets to see what this model is asked. Nothing if it runs on this PC."""
+    by, address = redirected(m)
+    if by:
+        return f"{urlsplit(address).hostname}, as {by} in Windows says"
     if cloud(m):
         return "Ollama's cloud"
     if m["use"] == "local":
@@ -199,8 +370,10 @@ def leaves(setup=None):
     """What goes out of this PC with these parts, in plain words."""
     s = setup or now()
     to, live = list(dict.fromkeys(x for x in (goes(s["brain"]), goes(s["thinker"])) if x)), s["voice"]["use"] == "chatgpt"
-    if "Anthropic" not in to and "workers" in addons(["workers"], s):
-        to.append("Anthropic, for your background agents")
+    claude = goes(dict(use="claude"))          # Anthropic, or the address that stands in Windows' variables
+    agents = claude not in to and "workers" in addons(["workers"], s)
+    if agents and to:
+        to.append(claude + ", for your background agents")
     sky = " If you ask for the weather, the town goes to Open-Meteo.com." if addons(["weather"], s) else ""
     if any(x.startswith("MartLLM ") for x in to):          # a sentence of its own: in the list it would hide who comes behind it. Not offered anywhere, but whoever types the address in has to know
         sky += ' By its own account MartLLM can pass what it gets on to sellers that it has not verified, unless "Verified providers only" is on for your key there.'
@@ -210,11 +383,12 @@ def leaves(setup=None):
     ran = list(s.get("servers") or {}) if "servers" in addons(["servers"], s) else []
     theirs += f" A server you connected gets what you have it look up or do, and what it sends on is up to its maker: {', '.join(ran)}." if ran else ""
     other, far = other or ran, served(s)
-    if not to and not live and not any(far.values()):
+    if not to and not live and not agents and not any(far.values()):
         return ("TerpPilot sends nothing you say, and nothing in your windows, out of this PC." if other else "Nothing you say, and nothing in your windows, leaves this PC.") + " Websites you open and messages you send still do." + sky + theirs
-    asked = "What you ask, the text or a picture of the window it is about, passages of your own documents when you ask about those, which windows are open, and what Terp remembers about you go to " + " and to ".join(to) + "." if to else "Planning and thinking stay on this PC."
+    asked = "What you ask, the text or a picture of the window it is about, passages of your own documents when you ask about those, which windows are open, and what Terp remembers about you go to " + " and to ".join(to) + "." if to else "Planning and thinking stay on this PC." + f" What you give your background agents, and the files of their jobs, go to {claude}." * agents
+    asked += "".join(f" Careful with {host}: {BARE[0].lower() + BARE[1:]}" for host in dict.fromkeys(bare(s[role]) for role in ("brain", "thinker")) if host)
     mine = "What you dictate" if s["voice"]["use"] == "none" else "Your voice"
-    hears = f" In a call your voice goes to ElevenLabs{', as well' if live else ''}, with up to a hundred short names from the window in front." if s.get("ears", {}).get("use") == "elevenlabs" else \
+    hears = f" In a call your voice goes to ElevenLabs{', as well' if live else ''}, with up to a hundred short names from the window in front and from Your words in the settings." if s.get("ears", {}).get("use") == "elevenlabs" else \
         f" {mine} goes to your speech server, {far['ears']}{', as well' if live else ''}." if far["ears"] else " Your voice stays on this PC." if s["voice"]["use"] == "local" else ""
     says = f" What it says aloud goes to {'that server' if far['voice'] == far['ears'] else 'your speech server, ' + far['voice']}, to be spoken." if far["voice"] else ""
     return asked + (" During a call your voice goes to OpenAI, live from your microphone, with the title of the window in front, what Terp remembers about you and what it answers." if live else "") + hears + says + sky + theirs
@@ -254,8 +428,9 @@ def where(m):
     if m["use"] == "chatgpt":
         return VOICE
     if m["use"] == "claude" or m.get("maker") == "anthropic":
-        return "Claude", "api.anthropic.com", 443
-    u = urlsplit(m.get("address") or "https://api.openai.com")
+        u = urlsplit(redirected(m)[1] or "https://api.anthropic.com")
+        return "Claude", u.hostname, u.port or (443 if u.scheme == "https" else 80)
+    u = urlsplit(m.get("address") or redirected(m)[1] or "https://api.openai.com")
     port = u.port or (443 if u.scheme == "https" else 80)
     return f"{u.hostname}:{port}" if m["use"] == "local" else u.hostname, u.hostname, port
 
@@ -269,25 +444,131 @@ def reaches(setup=None):
     return list(dict.fromkeys(out))
 
 
+def nearest(address):
+    """The same address, with "localhost" as the one of its two numbers where somebody answers. Windows tries ::1 first and takes two seconds to say that nobody is there, for every new
+    connection, and Ollama is only at 127.0.0.1. Nobody at either yet: the usual one."""
+    import socket
+    try:
+        u = urlsplit(address)
+        port = u.port or (443 if u.scheme == "https" else 80)
+    except ValueError:
+        return address
+    if u.hostname != "localhost" or u.scheme == "https":        # a certificate is made out to the name
+        return address
+    for at in "127.0.0.1", "::1":
+        try:
+            socket.create_connection((at, port), .5).close()
+            break
+        except OSError:
+            at = "127.0.0.1"
+    return u._replace(netloc=(f"[{at}]" if ":" in at else at) + (f":{u.port}" if u.port else "")).geturl()
+
+
+SCRIPT, KEPT, RUN = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings", {}, 3         # KEPT: what a script said, for a minute; RUN: seconds it gets
+
+
+def scripted(host, port=443):
+    """The proxy for this host on a PC where a script says which one (a PAC file, as many companies have it), or "". Windows fetches and runs the script itself, as it does for a browser.
+    At home the company's script cannot be reached, and finding that out takes long, so nobody waits for more than a moment. This PC itself is never asked for through a proxy, whatever the script says."""
+    import threading, time, winreg
+    if here(host):
+        return ""
+    try:
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, SCRIPT)
+        try:
+            script = str(winreg.QueryValueEx(key, "AutoConfigURL")[0] or "")
+        finally:
+            key.Close()
+    except OSError:
+        return ""
+    if not script.lower().startswith(("http://", "https://")):
+        return ""
+    ask = script, host, port
+    said, at, t = KEPT.get(ask, ("", 0, None))
+    if time.monotonic() - at > 60 or not at:
+        def run():
+            KEPT[ask] = by_script(script, f"{'https' if port == 443 else 'http'}://{host}{'' if port in (80, 443) else f':{port}'}/"), time.monotonic(), None
+        t, at = threading.Thread(target=run, daemon=True), time.monotonic()
+        KEPT[ask] = said, at, t
+        t.start()
+    if t:                       # also for who asks meanwhile: at the start several do at once, and "no proxy" would send them where nobody answers
+        t.join(max(0, at + RUN - time.monotonic()))
+    return KEPT[ask][0]
+
+
+def by_script(script, url):
+    """Asks Windows (WinHttpGetProxyForUrl). Of several proxies the first one counts."""
+    import ctypes
+    from ctypes import wintypes as w
+
+    class Options(ctypes.Structure):
+        _fields_ = [("flags", w.DWORD), ("detect", w.DWORD), ("script", w.LPCWSTR), ("kept", ctypes.c_void_p), ("zero", w.DWORD), ("logon", w.BOOL)]
+
+    class Info(ctypes.Structure):
+        _fields_ = [("kind", w.DWORD), ("proxy", ctypes.c_void_p), ("bypass", ctypes.c_void_p)]
+    http, k = ctypes.WinDLL("winhttp"), ctypes.WinDLL("kernel32")
+    http.WinHttpOpen.restype, http.WinHttpOpen.argtypes = ctypes.c_void_p, [w.LPCWSTR, w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD]
+    http.WinHttpGetProxyForUrl.argtypes = [ctypes.c_void_p, w.LPCWSTR, ctypes.POINTER(Options), ctypes.POINTER(Info)]
+    http.WinHttpCloseHandle.argtypes = k.GlobalFree.argtypes = [ctypes.c_void_p]
+    on, got = http.WinHttpOpen("TerpPilot", 1, None, None, 0), Info()          # 1: straight there, for the script itself
+    try:
+        if not on or not http.WinHttpGetProxyForUrl(on, url, Options(2, 0, script, None, 0, False), got):          # 2: the script at this address. False: his Windows password is offered to nobody
+            return ""
+        first = re.split(r"[;\s]+", ctypes.wstring_at(got.proxy).strip())[0] if got.kind == 3 and got.proxy else ""       # 3: there is a proxy. 1: straight there
+        return first and (first if "://" in first else "http://" + first)
+    finally:
+        [k.GlobalFree(p) for p in (got.proxy, got.bypass) if p]
+        on and http.WinHttpCloseHandle(on)
+
+
+def anew():
+    """Nobody got through: the scripts are asked again, however short ago that was. The laptop may be in another network by now."""
+    for ask, (said, _, t) in list(KEPT.items()):
+        KEPT[ask] = said, 0, t
+
+
+def proxy(host, port=443, kind=""):
+    """The proxy on the way to this host, as an address, or "" when it goes straight there: from the variables, from Windows' settings, or from the script that stands in them."""
+    import urllib.request
+    if beside(host):
+        return ""
+    way = urllib.request.getproxies().get(kind or ("https" if port == 443 else "http"), "")
+    if way:
+        return "" if urllib.request.proxy_bypass(host) else way if "://" in way else "http://" + way
+    return scripted(host, port)
+
+
+def through():
+    """For urllib's build_opener: every request goes the way that proxy() says, also after it was sent on to another host. By itself urllib does not know the script."""
+    import urllib.request
+
+    class Through(urllib.request.ProxyHandler):
+        def __init__(self):
+            super().__init__(dict(http="", https=""))
+
+        def proxy_open(self, req, _, kind):
+            u = urlsplit(req.full_url)
+            way = proxy(u.hostname, u.port or (443 if u.scheme == "https" else 80), u.scheme)
+            return super().proxy_open(req, way, kind) if way else None
+    return Through()
+
+
 def door(host, port):
     """Where to knock to see whether it is there: at the address itself, or at the proxy that everything has to go through on a company's PC."""
-    import urllib.request
-    way = "" if at_home(dict(address=f"//{host}")) else urllib.request.getproxies().get("https" if port == 443 else "http", "")
-    if not way or urllib.request.proxy_bypass(host):
-        return host, port
-    u = urlsplit(way if "://" in way else "http://" + way)
-    return u.hostname, u.port or 80
+    u = urlsplit(proxy(host, port))
+    return (u.hostname, u.port or 80) if u.hostname else (host, port)
 
 
-def way_out():
-    """The proxy that stands in Windows' settings, as the variables Claude Code goes by: it does not look into those settings, and behind a company's proxy or a VPN program it would reach
-    nobody. Nothing where he set the variables himself, or when that proxy does not answer: a VPN that was closed leaves its address behind."""
+def way_out(host="api.anthropic.com"):
+    """The proxy that stands in Windows' settings, or that a script names there for this host, as the variables that Claude Code, Codex and others go by. Claude Code does not look into those
+    settings, and behind a company's proxy or a VPN program it would reach nobody. The others know the settings, but not the script. Nothing where he set the variables himself, or when that
+    proxy does not answer: a VPN that was closed leaves its address behind."""
     import socket, urllib.request
     if os.environ.get("HTTPS_PROXY") or os.environ.get("ALL_PROXY"):
         return {}
-    way = urllib.request.getproxies_registry().get("https", "")
+    way = urllib.request.getproxies_registry().get("https", "") or scripted(host)
     u = urlsplit(way)
-    if u.scheme not in ("http", "https") or not u.hostname or urllib.request.proxy_bypass_registry("api.anthropic.com"):
+    if u.scheme not in ("http", "https") or not u.hostname or urllib.request.proxy_bypass_registry(host):
         return {}
     try:
         socket.create_connection((u.hostname, u.port or 80), 1).close()

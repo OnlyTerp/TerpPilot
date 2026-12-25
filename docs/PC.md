@@ -22,8 +22,6 @@
 - Make the pictures you marked smaller, turn them into JPG, or "Make a PDF out of these pictures." That goes for the HEIC files of a phone too. Smaller means 1 MB at most, unless you say how much. The originals stay as they are, so it only asks when there are more than eight and you did not mark them.
 - "Take a screenshot of this window." "Zip this folder." "Unzip it."
 
-With the add-on **ports**, off until you switch it on in the settings: "Why can't I delete report.docx?" and "What's on port 3000?" name the program. A file it looks for in Desktop, Documents and Downloads, or where you say. "Free port 3000" closes it after your yes, and forcing it takes a second one. It asks the window to close as its X does, so the program can still ask you about saving; forced, what is not saved is lost. It never closes Windows' own programs, services or TerpPilot. It was only tried with a stand-in for Windows so far.
-
 Deleting always asks, and goes to the Recycle Bin. Emptying the bin asks too, and that is for good. If a file would replace another one, it asks too.
 
 ## Look after the PC

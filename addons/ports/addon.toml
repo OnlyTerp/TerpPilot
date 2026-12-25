@@ -1,44 +1,48 @@
 name = "ports"
-about = "Names the program that uses a port, or that has a file open so that you cannot delete it. When you ask for it, it closes that program after your yes. Forcing it takes another yes."
+about = "Knows the servers that run on this PC: which program is on which port, for which project folder, for how long, and whether others on your network can reach it. Opens the local site in your browser, and frees a port after your yes. It only sees that something listens and does not test whether it answers. It cannot start or restart a server."
 author = "TerpPilot"
 version = "0.1"
 
-# programs: Windows itself is asked which program it is (windows.py). It starts nothing. files: it looks for the file you name in Desktop, Documents and Downloads,
-# and changes none. private: the names of your files and programs stay out of the logs.
-may = ["programs", "files", "private"]
+# programs: it asks Windows which programs listen (psutil), hands a http://localhost address to your browser, and ends a program after your yes.
+# private: names of your project folders stay out of the logs. It uses no network: whether something is up it reads from Windows' own list.
+may = ["programs", "private"]
 
 [[try]]
-say = "What's running on port 3000?"
+say = "What's running on port three thousand?"
 do = "ports"
 
 [[try]]
-say = "Why can't I delete report.docx?"
+say = "Which dev servers do I have running?"
 do = "ports"
 
 [[try]]
-say = "It says invoice.xlsx is open in another program. Which one?"
+say = "Something is blocking port eighty eighty, get rid of it."
 do = "ports"
 
 [[try]]
-say = "Something is blocking port 8080, get rid of it."
+say = "Is the API still up on my machine?"
 do = "ports"
 
 [[try]]
-say = "Close whatever is holding budget.xlsx."
+say = "Open the local site in the browser."
 do = "ports"
 
 [[try]]
-say = "Delete report.docx."
+say = "Can anyone else on my wifi reach my Vite server?"
+do = "ports"
+
+[[try]]
+say = "Open port 3000 in the Windows firewall."
 do = ""
 
 [[try]]
-say = "Open localhost port 3000."
+say = "Is GitHub down right now?"
 do = ""
 
 [[try]]
-say = "Why can't I delete this message?"
+say = "Which Discord servers am I in?"
 do = ""
 
 [[try]]
-say = "Close Word."
+say = "Why does this function use port 3000 as the default?"
 do = ""

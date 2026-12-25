@@ -8,7 +8,7 @@ import queue, re, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
-import app, bulk, dictate, ears, gaming, habits, lists, pilot, narrate, reflex, rest, speech, system, tongue, tunes, redpen, renew, undo, when, words
+import accounts, app, bulk, chatgpt, dictate, ears, gaming, habits, hello, lists, pilot, narrate, reflex, rest, speech, system, tongue, tunes, redpen, renew, undo, voice, when, words
 import quiz
 
 import gamefeed
@@ -52,6 +52,7 @@ def known(command):
 FILL = dict(n="7", x="Discord", site="youtube", words="lofi beats", when="tomorrow at 7:30", items="Zebra, Kiwi")
 THERE = {"es": ("mañana a las siete y media", "Zebra y Kiwi"), "de": ("morgen um halb acht", "Zebra und Kiwi"), "fr": ("demain à sept heures et demie", "Zebra et Kiwi"), "pt": ("amanhã às sete e meia", "Zebra e Kiwi"), "it": ("domani alle sette e mezza", "Zebra e Kiwi")}
 EVERY = own.everything()
+EVERY.host.addons["trail"].lists[1, None] = Fake(when=time.time())          # there is a list of results to go back to
 really = when.asked
 when.asked = lambda said, now=None: really(said, now or time.mktime((2026, 12, 24, 10, 0, 0, 0, 0, -1)))          # always at ten in the morning: between midnight and four "tomorrow at 7:30" is left to the brain
 
@@ -68,7 +69,15 @@ for c, d in tongue.ALL.items():
     for k in ("do", "says", "cards", "about", "gaps"): ok(f"{c}.{k}: missing {set(whole[k]) - set(d[k])}, unknown {set(d[k]) - set(whole[k])}", set(whole[k]) == set(d[k]))
     ok(f"{c}: numbers from 0 to 20 are needed", len(d["numbers"]["words"]) == 21)
     for english, line in [x for k in ("says", "cards", "about", "gaps") for x in d[k].items()]: ok(f"{c}: {line!r} needs {english.count('{}')} times {{}}", line.count("{}") == english.count("{}"))
+    # what the bar itself says in the first minutes
+    ok(f"{c}.bar: missing {set(whole['bar']) - set(d['bar'])}, unknown {set(d['bar']) - set(whole['bar'])}", set(whole["bar"]) == set(d["bar"]))
+    for english, line in d["bar"].items(): ok(f"{c}.bar: {line!r} needs {english.count('{}')} times {{}}", line.count("{}") == english.count("{}") and line.strip())
+    for x in set(d["bar"]) & set(d["says"]): ok(f"{c}: {x!r} is said in two ways", d["bar"][x] == d["says"][x])
     tongue.use(c)
+    for x, does_ in (("Say \u201ckeep scrolling\u201d and it moves until you say stop", "keep scrolling"), ("Not right? Say \u201cundo that\u201d", "undo"), ("That\u2019s it. Ask \u201cwhat can you do?\u201d anywhere.", "")):
+        said = re.search("[«„“] ?(.+?) ?[»“”]", tongue.bar(x))[1]; ok(f"{c}: the bar says to say {said!r}, and that gives {tongue.en(said)!r}", tongue.en(said) == does_ if does_ else hello.asks("help", said))
+    ok(f"{c}: what is put into a line is translated too", "your model" not in tongue.bar("Waiting for your model") and "Ollama" in tongue.bar("Waiting for Ollama"))
+    for q in ("Sign in to GitHub. Should I?", "Press Send, then say it. Should I?"): ok(f"{c}: a line of the bar got into a question: {tongue.say(q)!r}", tongue.say(q) == d["says"]["{}. Should I?"].format(q[:-11]))
     ok(f"{c}.wants: a list is missing", {"routine", "watch", "schedule"} <= set(d.get("wants", ())))
     for kind in set(d.get("wants", ())) - {"not"}:
         for said in [p for x in d["wants"][kind] for p in tongue.spread(x)]: ok(f"{c}.wants: {said!r} does not find itself", tongue.wants(kind, said.replace("{n}", "7").replace("...", " x ").replace("*", "a")))
@@ -85,6 +94,7 @@ for c, d in tongue.ALL.items():
     for x in d["yes"]: ok(f"{c}: {x!r} is no yes", words.verdict(x + ".") is True and not tongue.stops(x))
     for x in d["no"]: ok(f"{c}: {x!r} is no no", words.verdict(x + "!") is False)
     for x in d["stop"]: ok(f"{c}: {x!r} does not stop", words.is_stop(x.capitalize() + "."))
+    for x in d["stop"]: ok(f"{c}: a yes in front of {x!r} keeps it from stopping", words.is_stop(f"{d['yes'][0]}, {x}."))
     for y in d["yes"][:6]:
         for x in d["no"]: ok(f"{c}: {y!r} with {x!r} counts as a yes", words.verdict(f"{y}, {x}") is not True and words.verdict(f"{x}, {y}") is not True)
     for x in d["please"]: ok(f"{c}: {x!r} alone counts as a yes", words.verdict(x) is not True)
@@ -95,6 +105,10 @@ for c, d in tongue.ALL.items():
         ok(f"{c}: {q!r} does not count as asked", words.puts(q, f"{what} {item}"))
         ok(f"{c}: {q!r} counts as asked before it was all said", not words.puts(q[:q.rindex(".") + 1], f"{what} {item}"))
         ok(f"{c}: a question about something else counts", not words.puts(q, "Delete invoices 2019"))
+    # "¿Pulso Cancelar?" is not about the button that waits, in any language
+    for what in ('Press "Comprar"', "Press Comprar: Total 40 euro", 'Send: "Hola"'):
+        q = tongue.say(app.Session.question(Fake(terppilot=Fake(window=None)), what, "")); back = dict(es="Cancelar", de="Abbrechen", fr="Annuler", it="Annulla", pt="Voltar")[c]; other = back.join(q.rsplit("Comprar" if "Comprar" in q else "Send", 1))
+        ok(f"{c}: {q!r} does not count as asked", words.puts(q, what, "", q)); ok(f"{c}: {other!r} counts for {what!r}", other != q and not words.puts(other, what, "", q))
     # the same for a whole list, through the session itself: only the question as it was meant to be, first items and all
     for what, many in (('Press "Follow" on each of these 5', [f"{i}. Person {i}" for i in range(1, 6)]), ('Press "Delete" on this one', ["1. Standing mat, 5 euro"]), ("Press each of these 4", [f"{i}. Item {i}" for i in range(1, 5)]), ('Press "Add", then "OK" for each of these 24 rows', ["From stock.xlsx:", "Name, Age:", "1. Ada, 36", "2. Bo, 41"]),
                        ('Press "Save" for this row', ["1. Ada, 36"]), ('Press "Remove" for each of these 3', ["It asks: Sure?", "1. a", "2. b"]), ('Press "Remove" for this one', ["1. a"])):
@@ -298,7 +312,38 @@ tongue.use("es"); ok("an order behind its name", words.has_order("Hey TerpPilot,
 # the next page of a list of results is on the page, not in the browser's history
 for c, some in dict(es="Página siguiente", fr="Page suivante", pt="Página seguinte|Próxima página", it="Pagina successiva", de="Nächste Seite").items():
     tongue.use(c)
-    for said in some.split("|"): ok(f"{c}: {said!r} gives {tongue.parts(said)}", tongue.parts(said) == [said] and reflex.find(said, Page(), desktop=Desktop()) is None)
+    for said in some.split("|"): ok(f"{c}: {said!r} gives {tongue.parts(said)}", tongue.parts(said) == ["next page"] and reflex.find(said, Page(), desktop=Desktop()) is None)
+
+# the parts for web pages: how somebody says it, and what comes out. Then what only sounds like it: none of theirs, and no search of the web either
+WEB = set("trail,results,sitesearch,sift,checkout,formcheck,page state,tabs,surf".split(","))
+def web(said):
+    got = own.asked(EVERY, said); return [x["do"] for x in got if isinstance(x, dict) and x.get("do") in WEB] + [x for x in tongue.parts(said) if x.startswith("search for ")]
+for c, (some, near) in dict(
+        de=({"Blätter mal zur nächsten Seite": "next page", "Geh bitte auf Seite drei.": "go to page 3", "Seite 12": "go to page 12", "Kannst du mehr Ergebnisse laden?": "load more", "Zurück zu den Ergebnissen": "back to the results", "Welches davon ist das günstigste?": "what's the cheapest one", "Öffne das billigste": "open the cheapest one", "Mach das günstigste auf": "open the cheapest one",
+             "Kannst du nach Preis sortieren?": "sort by price", "Günstigste zuerst": "cheapest first", "Such auf dieser Website nach roten Schuhen in Größe 42": "search this site for roten Schuhen in Größe 42", "Such in diesem Shop nach C++ Büchern": "search this site for C++ Büchern", "Was fehlt noch in diesem Formular?": "what's missing in this form", "Warum lädt die Seite nicht?": "why won't this page load",
+             "Prüf diese Bestellung, bevor ich bezahle": "check this order", "Wie viele Tabs habe ich offen?": "how many tabs do i have open", "Schließ alle anderen Tabs": "close the other tabs"},
+            "Seite drei gefällt mir nicht|Die nächste Seite ist leer|Letzte Seite|Schreib mir eine Seite über Rom|Geh auf die Seite von Amazon|Zurück zu Anna|Was ist das billigste Handy|Das billigste Hotel in Rom|Der günstigste Flug nach Rom|Öffne das billigste Hotel in Rom|Öffne nicht das billigste|Sortier meine Downloads|Sortier nach|Sortier die Mails nach Anna|"
+            "Such auf dieser Website|Such auf dieser Website nach|Such auf dieser Website nach einem|Such auf dieser Website nach meiner Bestellung|Such auf dieser Website nach der Telefonnummer|Such mal hier|Was fehlt noch|Was fehlt dir|Füll das Formular aus|Warum lädt mein Handy nicht|Warum lädt das Video nicht|Prüf meine Rechtschreibung|Wo ist meine Bestellung|Schick die Bestellung ab|Wie viele Tabletten soll ich nehmen|Schließ die anderen Fenster|Schließ nicht die anderen Tabs|Lade mehr Leute ein|Kein Filter"),
+        es=({"Pasa a la página siguiente, por favor": "next page", "Ve a la página tres": "go to page 3", "Página 12": "go to page 12", "Carga más resultados": "load more", "Vuelve a los resultados": "back to the results", "¿Cuál es el más barato?": "what's the cheapest one", "¿Cuál es la mejor valorada?": "what's the best rated one", "Abre el más barato": "open the cheapest one", "¿Puedes ordenar por precio?": "sort by price", "Los más baratos primero": "cheapest first",
+             "Busca zapatos rojos del 42 en esta tienda": "search this site for zapatos rojos del 42", "Busca en este sitio web C++ avanzado": "search this site for C++ avanzado", "¿Qué falta en este formulario?": "what's missing in this form", "¿Por qué no carga esta página?": "why won't this page load", "Revisa este pedido antes de pagar": "check this order", "¿Cuántas pestañas tengo abiertas?": "how many tabs do i have open", "Cierra las demás pestañas": "close the other tabs"},
+            "La página tres no me gusta|La siguiente página está vacía|Última página|Escribe una página sobre Roma|Ve a la página de Amazon|Vuelve a casa|Cuál es el móvil más barato|El hotel más barato de Roma|El más barato de Roma|Abre el hotel más barato|No abras el más barato|Ordena mis descargas|Ordena por|Ordena los correos por fecha|"
+            "Busca en este sitio|Busca en esta tienda|Busca en esta tienda una|Busca en este sitio mi pedido|Busca en este sitio la política de devoluciones|Busca en este sitio cómo devolver algo|Busca aquí|Qué falta|Qué me falta|Qué falta por hacer|Rellena el formulario|Por qué no carga mi móvil|Por qué no carga el vídeo|Revisa mi ortografía|Dónde está mi pedido|Haz el pedido|Cuántas pastillas tomo|Cierra las otras ventanas|No cierres las otras pestañas|Más barato"),
+        fr=({"Va à la page suivante": "next page", "Va à la page trois": "go to page 3", "Page 12": "go to page 12", "Affiche plus de résultats": "load more", "Reviens aux résultats": "back to the results", "Quel est le moins cher ?": "what's the cheapest one", "Lequel a les meilleurs avis ?": "what's the best rated one", "Ouvre le moins cher": "open the cheapest one", "Tu peux trier par prix ?": "sort by price", "Les moins chers d'abord": "cheapest first",
+             "Cherche sur ce site des chaussures rouges": "search this site for des chaussures rouges", "Cherche Zoé & Cie dans cette boutique": "search this site for Zoé & Cie", "Qu'est-ce qui manque dans ce formulaire ?": "what's missing in this form", "Pourquoi cette page ne se charge pas ?": "why won't this page load", "Vérifie cette commande avant que je paie": "check this order", "Combien d'onglets sont ouverts ?": "how many tabs do i have open", "Ferme les autres onglets": "close the other tabs"},
+            "La page trois ne me plaît pas|La page suivante est vide|Dernière page|Écris une page sur Rome|Va à la page d'Amazon|Reviens à la maison|Quel est le téléphone le moins cher|L'hôtel le moins cher de Rome|Le moins cher à Rome|Ouvre l'hôtel le moins cher|N'ouvre pas le moins cher|Trie mes téléchargements|Trie par|Trie les mails par date|"
+            "Cherche sur ce site|Cherche dans cette boutique|Cherche sur ce site une|Cherche sur ce site ma commande|Cherche les horaires sur ce site|Cherche sur ce site comment rendre un article|Cherche ici|Qu'est-ce qui manque|Il manque quoi|Remplis le formulaire|Pourquoi mon téléphone ne charge pas|Pourquoi la vidéo ne charge pas|Vérifie mon orthographe|Où est ma commande|Passe la commande|Combien de comprimés je prends|Ferme les autres fenêtres|Ne ferme pas les autres onglets|Moins cher|Page blanche"),
+        pt=({"Vai para a próxima página": "next page", "Vá para a página três": "go to page 3", "Página 12": "go to page 12", "Carrega mais resultados": "load more", "Volta aos resultados": "back to the results", "Qual é o mais barato?": "what's the cheapest one", "Qual tem as melhores avaliações?": "what's the best rated one", "Abre o mais barato": "open the cheapest one", "Pode ordenar por preço?": "sort by price", "Os mais baratos primeiro": "cheapest first",
+             "Procura neste site por tênis vermelho": "search this site for tênis vermelho", "Busca C++ avançado nesta loja": "search this site for C++ avançado", "O que falta neste formulário?": "what's missing in this form", "Por que esta página não carrega?": "why won't this page load", "Confere este pedido antes de pagar": "check this order", "Quantas abas eu tenho abertas?": "how many tabs do i have open", "Quantos separadores estão abertos?": "how many tabs do i have open", "Fecha as outras abas": "close the other tabs"},
+            "Não gosto da página três|A próxima página está vazia|Última página|Escreve uma página sobre Roma|Vai para a página da Amazon|Volta para casa|Qual é o celular mais barato|O hotel mais barato de Roma|O mais barato de Roma|Abre o hotel mais barato|Não abra o mais barato|Organiza meus downloads|Ordena por|Ordena os emails por data|"
+            "Procura neste site|Busca nesta loja|Busca nesta loja uma|Procura neste site o meu pedido|Procura neste site a política de devolução|Procura neste site como devolver|Procura aqui|O que falta|O que falta fazer|Preenche o formulário|Por que meu celular não carrega|Por que o vídeo não carrega|Confere minha ortografia|Onde está meu pedido|Faz o pedido|Quantos comprimidos eu tomo|Fecha as outras janelas|Não feche as outras abas|Mais barato|Carrega o celular"),
+        it=({"Vai alla pagina successiva": "next page", "Vai a pagina tre": "go to page 3", "Pagina 12": "go to page 12", "Carica altri risultati": "load more", "Torna ai risultati": "back to the results", "Qual è il più economico?": "what's the cheapest one", "Quale ha le recensioni migliori?": "what's the best rated one", "Apri il meno caro": "open the cheapest one", "Puoi ordinare per prezzo?": "sort by price", "Prima i più economici": "cheapest first",
+             "Cerca su questo sito scarpe rosse": "search this site for scarpe rosse", "Cerca C++ avanzato in questo negozio": "search this site for C++ avanzato", "Cosa manca in questo modulo?": "what's missing in this form", "Perché questa pagina non si carica?": "why won't this page load", "Controlla quest'ordine prima che paghi": "check this order", "Quante schede ho aperte?": "how many tabs do i have open", "Chiudi le altre schede": "close the other tabs"},
+            "La pagina tre non mi piace|La prossima pagina è vuota|Ultima pagina|Scrivi una pagina su Roma|Vai alla pagina di Amazon|Torna a casa|Qual è il telefono più economico|L'albergo più economico di Roma|Il più economico di Roma|Apri l'albergo più economico|Non aprire il più economico|Ordina i miei download|Ordina per|Ordina le mail per data|Ordina una pizza|"
+            "Cerca su questo sito|Cerca in questo negozio|Cerca in questo negozio una|Cerca su questo sito il mio ordine|Cerca su questo sito la politica dei resi|Cerca su questo sito come restituire|Cerca qui|Cosa manca|Cosa manca da fare|Compila il modulo|Perché il telefono non si carica|Perché il video non si carica|Controlla l'ortografia|Dov'è il mio ordine|Fai l'ordine|Quante pillole prendo|Chiudi le altre finestre|Non chiudere le altre schede|Più economico")).items():
+    tongue.use(c)
+    for said, want in some.items(): ok(f"{c}: {said!r} gives {tongue.parts(said)}", tongue.parts(said) == [want] and len(web(said)) == 1)
+    for said in near.split("|"): ok(f"{c}: {said!r} is taken for {tongue.parts(said)} {web(said)}", not web(said))
+    for said, want in {"Page 3 of 12.": "12", "this is the last page": "", "7 tabs are open in this window.": "7", "The next page.": ""}.items(): ok(f"{c}: {said!r} is said as {tongue.say(said)!r}", tongue.say(said) != said and want in tongue.say(said))
 
 # what is made up out of quiet, and his own words about subtitles
 for c, his, made in (("de", "Untertitel an|Untertitel aus|Untertitel auf Deutsch", "Untertitel der Amara.org-Community|Untertitel im Auftrag des ZDF für funk, 2017|Untertitelung des ZDF, 2020|Untertitel von Stephanie Muster"),
@@ -401,12 +446,85 @@ class Token:
 e = speech.Engine.__new__(speech.Engine); e.found = [Token("Zira - English", "409"), Token("Helena - Spanish", "C0A;40A"), Token("Katja - German", "407")]
 e.names, e.name, e.code, e.voice, e.sound = [t.name for t in e.found], "", None, Fake(Voice=None), lambda t: None
 ok("a voice for each language", [(e.speaks(c), e.voice.Voice.name[:5]) for c in ("en", "es", "de", "en")] == [(True, "Zira "), (True, "Helen"), (True, "Katja"), (True, "Zira ")] and e.speaks("fr") is False)
+import comtypes.client
+class Listed(Token):
+    def GetDescription(self): return self.name
+    def __getattr__(self, what): raise AssertionError(f"{self.name} was asked for {what}")
+voices = {"CortanaVoices": [Listed("Microsoft Eva Mobile - English", "409")], "Voices": [Listed("Microsoft Mark - English", "409")]}; row = lambda x: Fake(Count=len(x), Item=x.__getitem__)
+class Category:
+    def SetId(self, id): self.id = id.rpartition("\\")[2]
+    def EnumerateTokens(self): return row(voices[self.id])
+real, comtypes.client.CreateObject = comtypes.client.CreateObject, lambda what: Fake(GetVoices=lambda: row([Listed("Microsoft Zira Desktop - English", "409")])) if what == "SAPI.SpVoice" else Category()
+ask = lambda out: (t := threading.Thread(target=lambda: out.extend(speech.names())), t.start(), t.join()) and out          # the settings ask in a thread of their own as well
+arm, speech.on_arm = speech.on_arm, lambda: False; every = ask([]); speech.on_arm = lambda: True; there = ask([]); speech.on_arm, comtypes.client.CreateObject = arm, real
+ok("the settings list Windows' voices without letting one speak", [x.split()[1] for x in every] == ["Eva", "Mark", "Zira"]); ok("on an ARM PC without the one that crashes there", [x.split()[1] for x in there] == ["Mark", "Zira"]); ok("which PC this is can be asked", speech.on_arm() in (True, False))
 said, shown = [], []
 v = speech.LocalVoice.__new__(speech.LocalVoice); v.on_event, v.push, v.live, v.n, v.name = lambda k, d: said.append((k, d)), lambda **m: shown.append(m), True, 0, ""
 v.lines, v.lock, v.saying, v.least, v.ahead = queue.Queue(), threading.RLock(), [], 0, dict(text="", at=0, cut=False); was, speech.Engine = speech.Engine, lambda name="": Fake(speaks=lambda c: False)
 threading.Thread(target=v.talk, daemon=True).start(); v.say("Voy a pulsar Enviar en la ventana de correo. ¿Lo hago?"); end = time.time() + 2
 while not said and time.time() < end: time.sleep(.01)
 speech.Engine = was; ok("without a voice for it he reads it", shown and shown[0]["t"] == "saying" and "¿Lo hago?" in shown[0]["text"] and said[-1] == ("said", dict(text=shown[-1]["text"], final=True)))
+
+# GERMAN AS IT IS SPOKEN: with Sie, with "mal" and "bitte" in the middle, in Swiss spelling, and with more ways to say stop and no
+tongue.use("de")
+for said, want in {"Mach mal bitte den Tab zu": "close this tab", "Öffnen Sie bitte YouTube.": "open YouTube", "Könnten Sie bitte YouTube öffnen?": "open YouTube", "Mach mir mal Discord auf": "open Discord", "Machst du bitte das Fenster zu?": "close Fenster", "Schliesse Discord": "close Discord", "oeffne bitte Discord": "open Discord",
+                   "Naechster Tab": "next tab", "Mach das rueckgaengig": "undo", "Stell die Lautstärke auf einundzwanzig Prozent": "volume to 21", "Stell mir bitte einen Timer auf fünfundvierzig Minuten": "set a timer for 45 minutes", "Stell einen 10-Minuten-Timer": "set a timer for 10 minutes",
+                   "Timer eine Minute": "set a timer for 1 minutes", "Mach die Musik aus": "pause", "Refresh mal die Seite": "refresh", "Äh, scroll mal ein bisschen runter": "scroll down", "Mach mal nen Screenshot": "take a screenshot", "Suche nach Bitte bitte von Die Ärzte": "search for Bitte bitte von Die Ärzte"}.items():
+    ok(f"de: {said!r} gives {tongue.en(said)!r}", tongue.en(said) == want)
+for said in "Klick auf das da|Mach das Fenster nicht zu|Öffnen Sie bitte nicht die Mail|Wir machen den Tab zu|Senden Sie die Mail|Können Sie Deutsch?|Einundzwanzig Leute kommen|Start in den Tag|YouTube nach unten scrollen|Lauter Leute hier".split("|"): ok(f"de: {said!r} gives {tongue.en(said)!r}", tongue.en(said) == said)
+for said in "Hören Sie bitte auf!|Hoer auf|Nein halt|Nein nein stopp|Brechen Sie das ab|Hör endlich auf|Lass gut sein|Servus TerpPilot, stopp".split("|"): ok(f"de: {said!r} does not stop", words.is_stop(said))
+for said in "Hören Sie nicht auf|Nein, nicht aufhören|Nicht abbrechen|Musik anhalten|Abbruch der Beziehung|Vergiss das Brot nicht".split("|"): ok(f"de: {said!r} stops", not words.is_stop(said))
+for said in "Auf gar keinen Fall|Ja, hör auf|Ja, warten Sie|Nee, lieber ned|Noe".split("|"): ok(f"de: {said!r} is no no", words.verdict(said) is False)
+for said in "Bestaetigt|Ja, könnten Sie|Ja, würden Sie|Können Sie|Äh|Ja, äh|Ja, mir|Machen Sie das?".split("|"): ok(f"de: {said!r} counts as a yes", words.verdict(said) is not True)
+ok("de: he is done after a verb in two parts", words.settles("Mach bitte das Fenster zu") == .45 and words.settles("Mach zu") == words.settles("Öffne den") == 1.8)
+ok("de: marked text is changed", tongue.edits("Mach das mal kürzer") and tongue.edits("Könnten Sie das höflicher formulieren?") and not tongue.edits("Das ist kürzer"))
+
+# Spanish and Portuguese as they are spoken on both sides of the Atlantic: what goes in front of an order, "vos", "ecrã" and "separador", numbers in two halves
+IBERIA = {"es": {"¿Me puedes abrir Discord, porfa?": ["open Discord"], "Quiero abrir Word": ["open Word"], "Pues abre el Excel.": ["open Excel"], "Che, abrí YouTube": ["open YouTube"], "Abre Chrome. Porfa.": ["open Chrome"], "Mira, abre YouTube y sube el volumen": ["open YouTube", "volume up"], "Pon el volumen al treinta y cinco": ["volume to 35"], "Súbele al volumen": ["volume up"], "Para la música.": ["pause"], "Dale play": ["resume"],
+                 "Ponme un temporizador de cuarenta y cinco minutos.": ["set a timer for 45 minutes"], "Un timer de veintidós minutos, por favor": ["set a timer for 22 minutes"], "Recuérdame dentro de 15 minutos llamar a mamá": ["remind me in 15 minutes to llamar a mamá"], "Vuelve a la página anterior": ["go back"], "Vuelve a cargar la página": ["refresh"], "Dale al botón Suscribirse": ["click Suscribirse"], "Ve a la próxima pestaña": ["next tab"], "mas rapido": ["faster"],
+                 "Vuelve a abrir YouTube": [], "Pues no abras nada": [], "Me puedes ayudar": [], "Es para la música de la boda": [], "Yo abrí YouTube ayer": [], "Baja el archivo": [], "También quiero la otra": [], "Pon el volumen de la tele al 30": [], "Busca Atrápame si puedes": [], "Pues ahí lo dejo": []},
+          "pt": {"Abre-me o Spotify": ["open Spotify"], "Me abre o YouTube": ["open YouTube"], "Abre também o Spotify": ["open Spotify"], "Podias abrir o Excel, se faz favor?": ["open Excel"], "Dá pra fechar essa aba pra mim?": ["close this tab"], "Põe o volume nos vinte e cinco": ["volume to 25"], "Para o vídeo": ["pause"], "Próximo separador": ["next tab"], "Muda para a próxima aba": ["next tab"], "Volta para a página anterior": ["go back"], "Desce um bocadinho": ["scroll down"],
+                 "Procura sapatos na Amazon": ["search amazon for sapatos"], "Você pode pesquisar por hotéis em Lisboa?": ["search for hotéis em Lisboa"], "Lembra-me daqui a 15 minutos de tirar o bolo": ["remind me in 15 minutes to tirar o bolo"], "Mete um temporizador de vinte e cinco minutos": ["set a timer for 25 minutes"], "Faz uma captura de ecrã": ["take a screenshot"], "Carrega em Guardar": ["click Guardar"], "Me leva para o Gmail": ["go to Gmail"],
+                 "Volta a abrir o YouTube": [], "Olha, não abras nada": [], "Me ajuda": [], "Baixa o vídeo": [], "Carrega o telemóvel": [], "É para a música": [], "Quero a música da Anitta": [], "O próximo separador está vazio": [], "Até já nos vemos": []}}
+for c, some in IBERIA.items():
+    tongue.use(c)
+    for text, want in some.items(): ok(f"{c}: {text!r} gives {tongue.parts(text)}", tongue.parts(text) == (want or [text]))
+    # none of these words makes a yes out of anything, and behind a stop they do not get in its way
+    for x in {*tongue.ALL[c].get("openers",[]), *tongue.ALL[c].get("closers",[])} - {*tongue.ALL[c]["please"]}:
+        ok(f"{c}: {x!r} counts as a yes", words.verdict(x) is not True and words.verdict(f"{tongue.ALL[c]['yes'][0]}, {x}") is not True)
+        ok(f"{c}: {x!r} in front of a stop is in its way", words.is_stop(f"{x}, {tongue.ALL[c]['stop'][0]}"))
+for c, some in dict(es="Para, porfa|Venga, para|¡Párate!|Ya párale|No sigas|No lo hagas|Olvídate|Para un momento|Para de una vez", pt="Nao, para|Olha, para|Para, se faz favor|Deixa estar|Deixa lá|Não faças isso|Para já|Já chega disso|Pode parar com isso").items():
+    tongue.use(c)
+    for said in some.split("|"): ok(f"{c}: {said!r} does not stop", words.is_stop(said) and words.called_off(said, "job") == "")
+for c, some in dict(es="Para la canción|Pues para|Olvídate del coche|No sigas a Ana|Para un momento a pensar en esto|No lo hagas todavía por Ana", pt="Para já não|Deixa lá ver|Deixa isso na mesa|Basta um clique|Não continua assim|Olha para").items():
+    tongue.use(c)
+    for said in some.split("|"): ok(f"{c}: {said!r} stops", not words.is_stop(said) and words.called_off(said, "job") is None)
+for c, some in dict(es="Ni hablar|De ninguna manera|Sí, aguarda|Nada", pt="Nao|Nem pensar|De jeito nenhum|Sim, pera").items():
+    tongue.use(c)
+    for said in some.split("|"): ok(f"{c}: {said!r} is no no", words.verdict(said) is False)
+
+# French and Italian as people say it: vous and Lei, "peux-tu" with the whole verb, numbers up to 99, accents left out, English app words. And what sounds like a command or a web search and is none
+for c, some in dict(fr={"Pouvez-vous ouvrir Discord, s'il vous plaît ?": "open Discord", "Tu peux me mettre un minuteur de 5 minutes ?": "set a timer for 5 minutes", "Euh, ouvre YouTube.": "open YouTube", "Volume à quatre-vingt-dix-neuf": "volume to 99", "Volume à quatre vingt cinq": "volume to 85", "Mets le son à septante": "volume to 70",
+                        "Volume à vingt et un": "volume to 21", "Mets le volume a 40": "volume to 40", "Réveille-moi à 7h": "wake me at 7", "Remettez le son": "unmute", "Peux-tu couper le son ?": "mute", "Efface ca": "scratch that", "Fais un screenshot": "take a screenshot", "Clique sur « Envoyer »": "click Envoyer",
+                        "Ouvrez YouTube puis descendez un peu": "open YouTube and scroll down", "Cherche météo Lyon": "search for météo Lyon", "Arrête la musique": "pause", "Me revoilà": "i'm back"},
+                    it={"Mi puoi aprire Discord?": "open Discord", "Può ripetere per favore?": "say that again", "Metti un timer di un'ora": "set a timer for 1 hours", "Volume a trentatre": "volume to 33", "Volume all'ottantotto": "volume to 88", "Scendi un pò": "scroll down", "Scrolla giù": "scroll down",
+                        "Puoi riattivare l'audio?": "unmute", "E' tutto": "done", "Ferma la musica": "pause", "Cerca meteo Milano": "search for meteo Milano"}).items():
+    tongue.use(c)
+    for said, want in some.items(): ok(f"{c}: {said!r} gives {tongue.en(said)!r}", tongue.en(said) == want)
+for c, some in dict(fr="Cherche dans mes mails la facture|Cherche facture EDF dans mes mails|Cherche si Paul a répondu|Cherche à comprendre pourquoi ça plante|Cherche ce fichier|Cherche-moi un vol pour Rome|Cherche encore|Mets un timer de cinq|Volume à vingt trente|Me voilà|Une minute de silence|Arrête la musique dans dix minutes",
+                    it="Cerca di aprire YouTube|Cerca nelle mie mail la fattura|Cerca fattura Enel nelle mie mail|Cerca se Paolo ha risposto|Cerca quel documento di ieri|Muta la password|Vai giù in cantina").items():
+    tongue.use(c)
+    for said in some.split("|"): ok(f"{c}: {said!r} gives {tongue.parts(said)}", tongue.parts(said) == [said])
+for c, (stops, goes_on) in dict(fr=("Non mais arrête|Non arrête|C'est bon, arrête|Arrete ca|Ca suffit|Arrêtez tout|Annulez|Laissez tomber|Pouvez-vous arrêter ?|Arrête là", "Non mais n'arrête pas|T'arrête pas|Arrête là où tu es|C'est bon|Attends|Annulez pas"),
+                                it=("Ma basta!|No ferma|Va bene, basta|Si fermi per favore|Può fermarsi?|Annulli|Lasci perdere", "Non ferma|Ma non fermarti|Va bene|Aspetta|Non si fermi|Si fermi alla prossima")).items():
+    tongue.use(c)
+    for said in stops.split("|"): ok(f"{c}: {said!r} does not stop", words.is_stop(said) and words.called_off(said, "job") == "")
+    for said in goes_on.split("|"): ok(f"{c}: {said!r} stops", not words.is_stop(said))
+for c, some in dict(fr="Oui, attendez|Oui, annulez|Hors de question", it="Sì, aspetti|Sì, annulli|Neanche per sogno").items():
+    tongue.use(c)
+    for said in some.split("|"): ok(f"{c}: {said!r} is no no", words.verdict(said) is False)
+tongue.use("de"); ok("de: several of these in one breath", tongue.parts("Such mal auf YouTube nach Lofi") == ["search youtube for Lofi"])
+tongue.use("es"); ok("es: nothing is pressed for a thank you", tongue.en("Dale las gracias a Ana") != "click Ana" and tongue.en("Vuelve a intentar abrirlo") != "open intentar abrirlo")
 
 # a file somebody spoiled: what is not whole is left out, the rest works, and English always does
 def spoiled(text):
@@ -422,6 +540,22 @@ for what, text in (("no file", None), ("no TOML", good + "\n[nl\n")):
 got, why = spoiled(good + '\n[nl]\nname = "Nederlands"\nstop = "stop"\n'); ok(f"half a language: {why}", set(got) == set(tongue.ALL) and "[nl]" in why and "stop" in why)
 nl = tongue.ALL["nl"] = dict(whole, do={"open {x}": ["open {y}"]}); tongue.use("nl"); ok("a command with a hole nobody knows", tongue.code == "en" and "nl" not in tongue.ALL and "[nl]" in tongue.WRONG[-1])
 was, tongue.ALL = tongue.ALL, {}; none = tongue.Risky(pilot.STRONG.english, "risky", "first"); ok("without languages the English rule stands", none.search("Send") and not none.search("Weiter")); tongue.ALL = was
+
+# the lines of the first minutes: each one that the bar writes itself is translated, or stands here because it comes later; and each translation belongs to a line that there still is
+LATER = """Terp|TerpPilot, |Alt + O or Alt + S|Clear drawing|Waiting|Next: |Then: |Skip|Type instead|On hold|Say \u201cI\u2019m back\u201d|Step |That was quick. Read it first|To |Not in your request: |It says: |Files: |It is this one: |Selected: |Yes, do it|No, leave it|Answered over there|Left it
+It did not arrive|It needs you in the app before it can go on.|It is done, but wrote nothing back.|It stopped and needs you in the app.|It is done.|Background agent|Agent|Done.|It failed.|Open |Stop it|Open the result|Answer |Unmute|Mute|Rest the mouse on your answer|You are live|Somebody else can be heard|Say|Say yes or no|Say yes or no, or press |Tab|KeyY|KeyN|PageUp|PageDown|NotAllowedError|NotFoundError|NotReadableError
+Muted. Unmute first|Silent is on|Enter|ArrowDown|ArrowUp|ArrowLeft|ArrowRight|Escape|AbortError|Error|Undo|The same as saying \u201cundo that\u201d""".replace("\n", "|").split("|")
+src = Path(app.__file__).parent; unescaped = lambda t: re.sub(r"\\u([0-9a-f]{4})", lambda m: chr(int(m[1], 16)), t)
+page = unescaped((src / "ui/capsule.html").read_text("utf-8")); script = re.sub(r"/\*.*?\*/", "", page[page.index("<script>"):], flags=re.S)
+lines = dict.fromkeys(m[1] for m in re.finditer(r"'([^'\n]*)'", script) if re.match(r"\u201c?[A-Z][a-z ']", m[1])); bar = whole["bar"]
+ok(f"only {len(lines)} lines found in the bar", len(lines) > 60)
+for x in lines: ok(f"the bar writes {x!r}, and languages.toml has no [xx.bar] line for it. If nobody sees it in the first minutes, put it into LATER", x in LATER or x in bar or x[-1] in " \u201c" and any(k.startswith(x) for k in bar))
+hints = [x for x in re.findall(r'return "\w+", "([^"]+)"', unescaped(Path(hello.__file__).read_text("utf-8")))]
+ok("the hints of hello.py are not found", len(hints) == 4)
+for x in hints + [accounts.BILLED, chatgpt.OUT, chatgpt.BILLED, voice.OUT] + [voice.plainly(RuntimeError(x)) for x in (chatgpt.OUT, chatgpt.BILLED, "the voice service did not answer", "the voice is not connected", "thread/realtime/start: x")]: ok(f"no [xx.bar] line for {x!r}", x in bar)
+code_ = " ".join(page.split()) + " ".join(re.sub(r'" \+ "', "", unescaped((src / f"{x}.py").read_text("utf-8"))) for x in ("app", "accounts", "chatgpt", "voice", "hello", "offer"))
+for k in bar:
+    for part in re.split(r"\{\}|, or (?=press|click)|(?= is missing)|, (?=for the voice)|(?<=model) (?=for hard)|\bOr (?=press|click)", k): ok(f"[xx.bar] {k!r}: nothing says {part!r} any more", part.strip(" .,\u201c\u201d") in code_)
 
 # English is as it was
 for x in (["es"], {"a": 1}, None, 5): tongue.use(x); ok(f"{x!r} in the settings", tongue.code == "en")

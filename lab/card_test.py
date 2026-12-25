@@ -64,7 +64,7 @@ def session(server):
     """The app's own session, without a voice, a microphone or a model."""
     s = app.Session.__new__(app.Session); s.told = []
     s.push, s.log, s.speak, s.mode, s.state, s.pending, s.asking, s.answered = server.push, lambda *a, **k: None, s.told.append, "", "live", None, threading.Lock(), 0.0
-    s.own, s.host, s.alone, s.traced = set(), Fake(clicked=lambda d: None), False, []; server.session = s
+    s.own, s.host, s.alone, s.traced, s.ear = set(), Fake(clicked=lambda d: None), False, [], 0.0; server.session = s
     return s
 
 

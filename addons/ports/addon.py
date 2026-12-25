@@ -1,280 +1,511 @@
-"""What is on this port, and what has this file open? It names the program. Closing it is a step of its own: after a yes, the way its X does it.
-By force only after another yes, and never Windows' own programs or TerpPilot."""
-import os
+"""The servers a developer has running on this PC: what is on a port, for which project, since when, who can reach it, and freeing a port.
+
+It reads Windows' own list of what listens. It never connects to any of them, so it can say that something listens, not that it answers.
+"""
+import ctypes
 import re
 import threading
 import time
+import unicodedata
+from ctypes import wintypes
 
-from .windows import PC
+import psutil
 
-WINDOWS = set("system registry csrss wininit winlogon lsass services smss dwm svchost explorer fontdrvhost sihost audiodg wudfhost spoolsv taskhostw".split()) | {"memory compression", "system idle process"}
-HIS = {"notepad", "mspaint"}                    # they lie in Windows' folder, and still they are the user's own work
-NICE = dict(winword="Word", excel="Excel", powerpnt="PowerPoint", code="VS Code", msedge="Edge", node="Node.js", acrord32="Acrobat Reader", acrobat="Acrobat", mspaint="Paint", soffice="LibreOffice")
-WAIT, SETTLE, LOOK = 6, .7, 2                   # seconds: for it to close, before believing that it stays free, and for finding a file
-PORT = r"port (?P<port>\d{1,5})"
-FILE = r"(?:the file |my file |my |the )?(?P<file>(?:[a-z]:[\\/])?[^\"<>|?*:]{1,150}?(?:\.| dot )(?!com\b|org\b|net\b|io\b)[a-z][a-z0-9]{1,4})"
-SITE = re.compile(r"(?i)[\w.-]+\.(?:de|uk|ai|dev|app|co|eu|fr|nl|tv|me|gg)|(?:node|next|vue|react|express|three)\.js")          # "who is using claude.ai", "what's using node.js"
-HOLDS = r"(?:holding|using|locking|blocking)(?: on to| up)?"
-POLITE = re.compile(r"(?i)^(?:(?:hey|ok|okay|please|so|terp ?pilot|can you|could you|tell me|check)[,\s]+)*|[\s,]*(?:please|thanks|thank you|right now|now)?[\s.!?]*$")
-SAYS = [(re.compile(f"(?i){p}"), step) for p, step in (
-    (rf"(?:what|who|which (?:program|app|process))(?:'s| is|s)? (?:(?:running|listening) on|on|{HOLDS}|taking) {PORT}", dict(act="look")),
-    (rf"is (?:anything|something|any program) (?:(?:running|listening) )?(?:on|using) {PORT}", dict(act="look")),
-    (rf"why (?:can't|can not|cannot|won't it let me) (?:i )?(?:delete|remove|move|rename) {FILE}", dict(act="look")),
-    (rf"(?:what|who|which (?:program|app|process))(?:'s| is|s)? {HOLDS} {FILE}", dict(act="look")),
-    (rf"(?:what|who|which (?:program|app|process)) has {FILE} open", dict(act="look")),
-    (rf"(?:free(?: up)?|(?:close|kill|end|stop) (?:what|whatever|what ever)(?:'s| is|s)? (?:running )?(?:on|{HOLDS})) {PORT}", dict(act="close")),
-    (rf"(?:close|kill|end|stop) (?:what|whatever|what ever)(?:'s| is|s)? {HOLDS} {FILE}", dict(act="close")),
-    (rf"force {PORT} free", dict(act="close", force=True)),
-    (rf"force {FILE} free", dict(act="close", force=True)))]
+from .kinds import kind, language, bare, SPAWNED
+from .spoken import port as spoken
+
+DEV, DEBUG = ("site", "web", "code", "data", "model", "box"), {*range(9229, 9240), 24678, 5678}       # the second: ports for debuggers and live reload, where no page is
+# Without these Windows does not run, or he loses his screen. Everything else in the Windows folder is refused as well.
+VITAL = set("system registry smss csrss wininit winlogon services lsass lsaiso svchost dwm explorer fontdrvhost sihost spoolsv taskhostw runtimebroker ctfmon audiodg msmpeng securityhealthservice memcompression".split()) | {"system idle process", "memory compression"}
+USUAL = dict(postgres=5432, postgresql=5432, mysql=3306, redis=6379, mongo=27017, mongodb=27017, ollama=11434)       # where they are when Docker holds the port and nobody can see what is in it
+FILLER = set("a an the my our this that is it of on in for local localhost dev development server servers site sites website page web app application program process project folder thing one running".split())
+LEAF = set("src app apps api web www server client backend frontend packages services public dist build site ui core main".split())       # says little without the folder around it
+GENTLE = 5                                      # seconds a program with a window has to close by itself
 
 
-def listed(names):
-    names = list(dict.fromkeys(names))
-    return " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
+# ---- Windows (the test puts pretend ones in the place of these) ------------------
+def windows_of(pid):
+    """The windows of this program that can be seen. A server in a terminal has none: that window is the terminal's."""
+    u, found = ctypes.WinDLL("user32"), []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(handle, _):
+        whose = wintypes.DWORD()
+        u.GetWindowThreadProcessId(wintypes.HWND(handle), ctypes.byref(whose))
+        if whose.value == pid and u.IsWindowVisible(wintypes.HWND(handle)):
+            found.append(handle)
+        return True
+    u.EnumWindows(each, 0)
+    return found
 
 
-def loose(name):
-    """"My report dot docx" is how "My-Report.docx" is said."""
-    return re.sub(r"[\W_]+", "", re.sub(r"(?i) dot (?=\w+$)", ".", name)).casefold()
+def shut(handle):
+    """The same as pressing its X: it can still save, ask or say no."""
+    ctypes.WinDLL("user32").PostMessageW(wintypes.HWND(handle), 0x10, 0, 0)
+
+
+def browse(address):
+    shell = ctypes.WinDLL("shell32")
+    shell.ShellExecuteW.argtypes, shell.ShellExecuteW.restype = [wintypes.HWND, *[wintypes.LPCWSTR] * 4, ctypes.c_int], ctypes.c_ssize_t
+    return shell.ShellExecuteW(None, "open", address, None, None, 1) > 32
+
+
+# ---- words -----------------------------------------------------------------------
+def clean(text, n=30):
+    """A name from the PC as one short line: no control or invisible characters, no quotes that could end ours."""
+    text = "".join(" " if unicodedata.category(c)[0] in "CZ" else c for c in str(text) if c not in "\"“”`")
+    text = " ".join(text.split())
+    return text if len(text) <= n else text[:n - 1] + "…"
+
+
+def pieces(path):
+    return [x for x in re.split(r"[\\/]+", str(path or "")) if x and x != "?"]
+
+
+def project(cwd):
+    """The project a folder stands for: "shop", or "the api folder of shop". Nothing for a drive, for Windows, for Program Files and for his home folder."""
+    parts = pieces(cwd)
+    if len(parts) < 2 or parts[1].casefold() in ("windows", "program files", "program files (x86)", "programdata") or parts[1].casefold() in ("users", "home") and len(parts) < 4:
+        return ""
+    home, name = 3 if parts[1].casefold() in ("users", "home") else 1, clean(parts[-1])
+    if parts[-1].casefold() in LEAF:
+        above = next((x for x in reversed(parts[home:-1]) if x.casefold() not in LEAF), "")
+        return f"the {name} folder of {clean(above)}" if above else name
+    return name
+
+
+def ago(seconds):
+    m = int(max(0, seconds) // 60)
+    n, unit = (m, "minute") if m < 60 else (m // 60, "hour") if m < 48 * 60 else (m // 1440, "day")
+    return f"{n} {unit}{'s' * (n != 1)}" if m else "less than a minute"
+
+
+def listed(names, most=None):
+    names = list(map(str, names))
+    if most is not None and len(names) > most:
+        names = names[:most] + [f"{len(names) - most} more"]
+    return ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else "".join(names)
+
+
+def ports(numbers, most=None):
+    return f"port{'s' * (len(numbers) != 1)} {listed(sorted(numbers), most)}"
+
+
+def loopback(ip):
+    return re.fullmatch(r"(?:::ffff:)?127\.\d+\.\d+\.\d+|::1", str(ip).split("%")[0]) is not None
+
+
+def ask(what, other=None):
+    """What Windows says about a program, or `other` when it does not say."""
+    try:
+        return what()
+    except (psutil.Error, OSError):
+        return other
 
 
 class Program:
-    """One that uses the port or the file."""
+    """One that listens, as it is right now. p is None when it has ended and only its port is left."""
 
-    def __init__(self, pc, pid, windows_own=False):
-        self.pid, seen = pid, pc.who(pid) if pid else ("", 0, "")
-        self.gone = seen is None
-        self.exe, self.began, script = seen or ("", 0, "")
-        stem = re.sub(r"(?i)\.exe$", "", re.split(r"[\\/]", self.exe)[-1]).casefold()
-        root = os.environ.get("SystemRoot", r"C:\Windows").casefold().rstrip("\\") + "\\"
-        self.name = NICE.get(stem) or stem[:1].upper() + stem[1:]
-        self.name += f" ({script})" if script else ""
-        self.why = ""                           # why it is not closed here
-        if stem == "explorer":
-            self.name, self.why = "File Explorer", "it is a part of Windows. If it is the preview of the file, click another file"
-        elif pid <= 4 or stem in WINDOWS or self.exe.casefold().startswith(root) and stem not in HIS:
-            self.name, self.why = f"Windows itself ({self.name or 'System'})", "Windows needs it"
-        elif not self.exe:
-            self.name, self.why = f"a program that Windows does not name (process {pid})", "I cannot see what it is"
-        elif windows_own or pc.service(pid):
-            self.why = "it runs as a service. You can stop it in Windows' Services"
+    def __init__(self, pid):
+        self.pid, self.p = pid, ask(lambda: psutil.Process(pid))
+        self.at = {}                            # port: the addresses it listens on
+        p = self.p
+        self.born, self.file, self.exe = (ask(p.create_time), ask(p.name, ""), ask(p.exe, "")) if p else (None, "", "")
+        self.cwd = ask(p.cwd, "") if p and pid > 4 else ""
+        self.kind, self.sort = self.what() if p else ("", "")
+        self.folder = project(self.cwd) if self.sort in ("site", "web", "code") else ""        # a database or Spotify is no project of his
 
-    same = property(lambda self: (self.pid, self.began))
+    def what(self):
+        started = ask(self.p.cmdline, []) if self.sorted_by_start() else []          # looked at in kinds.py and forgotten
+        if language(self.file) == "python" and SPAWNED.search(" ".join(started[:6])):
+            boss = above(self.p)
+            if boss and language(ask(boss.name, "")) == "python":
+                started = ask(boss.cmdline, [])
+        return kind(self.file, self.exe, started)
+
+    def sorted_by_start(self):
+        return bool(language(self.file))
+
+    @property
+    def name(self):
+        return self.kind or clean(re.sub(r"(?i)\.exe$", "", self.file)) or ("a program that has ended" if not self.p else "a program Windows does not name")
+
+    @property
+    def called(self):
+        return self.name + (f" in {self.folder}" if self.folder else "")
+
+    @property
+    def open(self):
+        return {n for n, ips in self.at.items() if not all(map(loopback, ips))}
+
+    @property
+    def id(self):
+        return self.pid, self.born
+
+
+def above(p):
+    """The program that started this one, if it still runs. A number that was given to a later program is not it."""
+    boss = ask(lambda: psutil.Process(p.ppid()))
+    return boss if boss and boss.pid != p.pid and (ask(boss.create_time) or 0) <= (ask(p.create_time) or 0) else None
+
+
+def line(p):
+    """Everything that started this one, the nearest first."""
+    out = []
+    while p and len(out) < 40 and (p := above(p)) and p.pid not in [x.pid for x in out]:
+        out.append(p)
+    return out
 
 
 class Addon:
-    DO, WHOLE = {"ports"}, True                 # WHOLE: a file's name needs its dot
+    DO = {"ports"}
     PROMPT = """
-    {"do":"ports","act":"look","port":3000}            which program uses a port on this PC
-    {"do":"ports","act":"look","file":"report.docx"}   which program has a file open, so that it cannot be deleted, moved or renamed. file: its name, or its full path if you know it
-    {"do":"ports","act":"close","port":3000}           closes that program, or "file" as above. Only when the user asked to close or free it: a question is look. It asks for their yes itself. "force":true only when closing it was tried and the user now wants it forced
-    End with done and no expect.
+    Servers a developer runs on this PC. Not for websites on the internet, Discord servers, or the firewall.
+    {"do":"ports","act":"list"}                  which dev servers and databases run. "all":true adds every other program that listens
+    {"do":"ports","act":"who","port":3000}       what is on that port, which project, how long, and whether others on the network can reach it
+    {"do":"ports","act":"up","name":"api"}       is it running and how long, by the user's word for it: a project, vite, postgres, database
+    {"do":"ports","act":"open","port":5173}      the local site in the browser. Without a port or "name" it takes the only one
+    {"do":"ports","act":"free","port":8080}      stops what holds that port. The user is asked by it. No port known: list first
+    It cannot start or restart anything: say so. End with done and no expect.
     """
 
     def __init__(self, host):
-        self.host, self.pc, self.halt, self.tried = host, PC(), threading.Event(), {}
+        self.host, self.halt = host, threading.Event()
+        self.root = re.split(r"[\\/](?:data[\\/])?addons[\\/]", str(host.here))[0]
 
-    def quick(self, text, window):
-        if len(text) > 220:
+    # ---- looking
+    def programs(self):
+        """Every program that listens for TCP, by its number."""
+        try:
+            found = psutil.net_connections("tcp")
+        except (psutil.Error, OSError):
+            raise RuntimeError("Windows did not tell me which programs listen")
+        out = {}
+        for c in found:
+            if c.status == psutil.CONN_LISTEN and c.laddr:
+                pid = c.pid or 0
+                out[pid] = out.get(pid) or Program(pid)
+                out[pid].at.setdefault(c.laddr.port, set()).add(c.laddr.ip)
+        return out
+
+    def on(self, n, all_=None):
+        return [x for x in (self.programs() if all_ is None else all_).values() if n in x.at]
+
+    def port(self, step, need=True):
+        said = step.get("port")
+        if said in (None, ""):
+            if need:
+                raise RuntimeError("say which port")
             return None
-        said = POLITE.sub("", text.replace("\u2019", "'"))
-        for rule, step in SAYS:
-            if m := rule.fullmatch(said):
-                got = m.groupdict()
-                if re.search(r"(?i) (?:on|in|from|about|and|with) ", got.get("file") or "") or SITE.fullmatch(got.get("file") or ""):
-                    return None                 # "my comment about node.js" is no file, and the planner can tell
-                return dict(step, do="ports", **({"port": int(got["port"]), **({} if step.get("force") else {"more": True})} if got.get("port") else {"file": got["file"]}))
-        return None
+        n = spoken(said)
+        if n is None:
+            raise RuntimeError("that is no port number. They go from 1 to 65535")
+        return n
+
+    def about(self, x, which=None, age=True):
+        """One program in one line. which: the ports that are asked about, or all."""
+        which = set(x.at if which is None else which)
+        old = f", up for {ago(time.time() - x.born)}" if age and x.born and x.pid > 4 else ""
+        return f"{x.called} on {ports(which, 4)}{old}" + (", open to your network" if which & x.open else "")
+
+    def fits(self, name, all_):
+        """The programs somebody means by "the api", "vite" or "my shop project"."""
+        said = re.sub(r"\bfront[ -]?end\b", "frontend", re.sub(r"\bback[ -]?end\b", "backend", re.sub(r"\bmy (?:sequel|sql)\b", "mysql", re.sub(r"\bdata base\b", "database", str(name).casefold()))))
+        want = [w for w in re.findall(r"\w+", said) if w not in FILLER]
+        dev = [x for x in all_ if x.sort in DEV]
+        if not want:
+            return [x for x in dev if x.sort in ("site", "web", "code")]
+
+        def hits(x):
+            has = [re.sub(r"\W", "", x.kind.casefold())] + re.findall(r"[^\W_]+", " ".join([x.kind, bare(x.file), *(pieces(x.cwd)[-3:] if x.folder else [])]).casefold())
+            return all(any(h == w or len(w) > 2 and h.startswith(w) for h in has) for w in want)
+        found = [x for x in all_ if hits(x)]
+        if not found and len(want) > 1:         # "mongo db", "fast api", "post gres"
+            want = ["".join(want)]
+            found = [x for x in all_ if hits(x)]
+        if not found and len(want) == 1:
+            sort = dict(frontend="site", api="web", backend="web", database="data", databases="data", db="data").get(want[0])
+            found = [x for x in dev if x.sort == sort] or [x for x in dev if USUAL.get(want[0]) in x.at]
+        return found
+
+    # ---- what can be asked
+    def serve(self, step, window):
+        self.halt.clear()
+        act = str(step.get("act") or ("who" if step.get("port") else "list"))
+        if act == "restart":
+            raise RuntimeError("I can stop a server, but not start it again")
+        if act not in ("list", "who", "up", "open", "free"):
+            raise RuntimeError(f"ports cannot {clean(act)}")
+        return getattr(self, "find" if act == "list" else act)(step)
+
+    def find(self, step):
+        all_ = self.programs().values()
+        order = lambda x: (DEV.index(x.sort) if x.sort in DEV else 9, min(x.at))
+        dev = sorted((x for x in all_ if x.sort in DEV), key=order)
+        servers = sum(x.sort in ("site", "web", "code") for x in dev)
+        out = [f"{servers} dev server{'s' * (servers != 1)} {'is' if servers == 1 else 'are'} running." if servers else "No dev server is running."]
+        lines = [self.about(x) for x in dev[:6]]
+        out += [f"{s[0].upper()}{s[1:]}." for s in lines] + [f"And {len(dev) - 6} more."] * (len(dev) > 6)
+        if step.get("all") is True:
+            rest = sorted((x for x in all_ if x.sort not in DEV), key=order)
+            his = [x for x in rest if x.pid > 4 and x.p and not self.windows(x)]
+            out += [f"Also listening: {listed([f'{x.name} on {ports(x.at, 2)}' for x in his], 6)}."] * bool(his)
+            out += [f"{len(rest) - len(his)} part{'s' * (len(rest) - len(his) != 1)} of Windows listen{'s' * (len(rest) - len(his) == 1)} too."] * (len(rest) > len(his))
+        return "\n".join(out)
+
+    def who(self, step):
+        n = self.port(step)
+        found = self.on(n)
+        if not found:
+            return f"Nothing is listening on port {n}."
+        out = []
+        for x in found:
+            more = set(x.at) - {n}
+            what = "Windows itself, perhaps for a web server such as IIS," if x.pid <= 4 else x.called
+            out.append(f"{what[0].upper()}{what[1:]} is on port {n}" + (f", up for {ago(time.time() - x.born)}" if x.born and x.pid > 4 else "") + ". "
+                       + ("Others on your network can reach it unless the firewall stops them." if n in x.open else "Only this PC can reach it.") + (f" It is on {ports(more, 3)} as well." if more and x.pid > 4 else ""))
+        return "\n".join(out)
+
+    def up(self, step):                         # no yes or no in front: he may have asked whether it is down
+        n, all_ = self.port(step, need=False), list(self.programs().values())
+        name = clean(step.get("name") or "dev server")
+        found = [x for x in all_ if n in x.at] if n else self.fits(name, all_)
+        if not found:
+            dev = [x for x in all_ if x.sort in ("site", "web", "code")]
+            return (f"Not running: nothing is listening on port {n}." if n else f"Not running: I see nothing on this PC that looks like {name}.") + (f" What runs: {listed([f'{x.called} on {ports(x.at, 2)}' for x in dev], 3)}." if dev else " No dev server is running.")
+        return f"Running: {'. '.join(self.about(x, n and {n}) for x in found[:3])}." + f" And {len(found) - 3} more." * (len(found) > 3) + " I see that it is listening, not whether it answers."
+
+    def open(self, step):
+        n, all_ = self.port(step, need=False), list(self.programs().values())
+        if n:
+            found = {n: x for x in sorted(all_, key=lambda x: any(map(loopback, x.at.get(n, ())))) if n in x.at}       # of two, the one on localhost
+            if not found:
+                raise RuntimeError(f"nothing is listening on port {n}, so there is no page to open")
+        else:
+            some = self.fits(step["name"], all_) if step.get("name") else all_
+            some = next((s for sort in ("site", "web", "code") if (s := [x for x in some if x.sort == sort])), [])      # with Vite and an API running, the site is Vite
+            found = {k: x for x in some for k in x.at if k not in DEBUG}
+            if not found:
+                raise RuntimeError("I see no local site running on this PC")
+            if len(found) > 1:
+                raise RuntimeError(f"there are {len(found)}: {listed([f'{x.called} on port {k}' for k, x in sorted(found.items())], 4)}. Say which port")
+        (n, x), = found.items()
+        if x.sort == "data":
+            raise RuntimeError(f"port {n} is {x.name}, a database. There is no page to open")
+        if not any(loopback(ip) or ip in ("0.0.0.0", "::") for y in all_ for ip in y.at.get(n, ())):
+            raise RuntimeError(f"what is on port {n} does not listen on localhost, only on a network address")
+        if not browse(f"http://localhost:{n}"):
+            raise RuntimeError("Windows did not open the browser")
+        return f"Your browser has localhost {n}: {x.called}."
+
+    # ---- freeing a port
+    def windows(self, x):
+        parts = [p.casefold() for p in pieces(x.exe)]
+        return bare(x.file) in VITAL or len(parts) > 1 and parts[1] == "windows"
+
+    def never(self, x):
+        """Why this one is not ended, in a sentence, or nothing."""
+        if x.pid <= 4:
+            return "Windows itself holds it, perhaps for a web server such as IIS. That has to be stopped where it was started"
+        if not x.p:
+            return "the program that opened it has ended, and something it started still holds the port. I cannot see what, so close that yourself"
+        if x.sort == "box":
+            return "Docker holds it for a container. Stop the container instead" if x.kind == "Docker" else "it belongs to a program inside Linux on this PC. Stop it there"
+        if self.windows(x):
+            return f"{x.name} is a part of Windows"
+        return self.others(x.p, x.name) or self.mine(x)
+
+    def others(self, p, name):
+        """Not his own program, or one that nobody can say it of."""
+        me, whose = ask(psutil.Process().username), ask(p.username)
+        if not whose or not me or ask(p.create_time) is None or not ask(p.exe):
+            return f"Windows does not let me see whose program {name} is. It may run as administrator"
+        return f"{name} belongs to another user of this PC or to Windows" if whose.casefold() != me.casefold() else ""
+
+    def mine(self, x):
+        me, up = psutil.Process(), line(x.p)
+        ours = [me.pid, *(p.pid for p in line(me))]
+        inside = lambda path: f"{path}\\".replace("/", "\\").casefold().startswith(f"{self.root}\\".replace("/", "\\").casefold())
+        if x.pid in ours or inside(x.exe) or inside(x.cwd) and me.pid in [p.pid for p in up]:
+            return "that is TerpPilot itself or a program it runs in"
+        for p in up:
+            name = bare(ask(p.name, ""))
+            if name == "svchost" or p.pid in ours:      # the first also starts ordinary programs, and from the second on it is where TerpPilot comes from too
+                break
+            if name == "services":
+                return f"{x.name} runs as a Windows service. Stop it in Windows' Services, or it comes back"
+        return ""
+
+    def tree(self, x):
+        """The programs it started, and theirs. Windows' own helper for text windows ends by itself.
+        One with a window of its own, such as the browser that a server opened, is his and stays, with all that belongs to it."""
+        kids = ask(lambda: x.p.children(recursive=True))
+        if kids is None:
+            raise RuntimeError(f"Windows does not tell me what {x.name} started, so I left it alone")
+        out, below = [], {x.pid}
+        for p in kids:                          # the nearest first
+            boss = above(p)                     # looked at once more: psutil also counts an old program whose starter's number was given to a later one
+            if not boss or boss.pid not in below or windows_of(p.pid):
+                continue
+            below.add(p.pid)
+            name = ask(p.name)
+            if name is None and not p.is_running() or name and bare(name) == "conhost":
+                continue
+            why = f"{clean(name)} is a part of Windows" if name and bare(name) in VITAL else self.others(p, clean(name or "one of them"))
+            if why:
+                raise RuntimeError(f"I left it alone. {x.name} started other programs, and {why}")
+            out.append(p)
+        return out
+
+    def state(self, n, x, all_):
+        """All that the question is about. When any of it is different after the yes, the yes was for something else."""
+        kids = self.tree(x)
+        family = {x.pid, *(p.pid for p in kids)}
+        return dict(id=x.id, file=x.file, kind=x.kind, folder=x.folder, kids={(p.pid, ask(p.create_time)) for p in kids}, ports=frozenset(k for y in all_.values() if y.pid in family for k in y.at)), kids, [y for y in all_.values() if y.pid in family]
+
+    def question(self, n, x, kids, family, window):
+        """What the yes is for, short enough that nothing of it is cut off. The rest of a long list stands below it on the card."""
+        others, names = sorted({k for y in family for k in y.at} - {n}), [clean(ask(p.name, "?"), 20) for p in kids]
+        data = "data" in [y.sort for y in family] + [kind(ask(p.name, ""), "", [])[1] for p in kids]
+        end = f"It gets {GENTLE} seconds to close, then it is ended by force" if window else "It is ended by force"
+        end += ". DATABASE: its data can be damaged" if data else ". Your local AI stops" if x.sort == "model" else ", unsaved work is lost"
+        for most, long in ((3, 40), (2, 30), (1, 20), (0, 14)):
+            also = f" and also {ports(others, most)}" if most and others else f" and {len(others)} other port{'s' * (len(others) != 1)}" if others else ""
+            some = f" ({listed(list(dict.fromkeys(names)), most)})" if most and names else ""
+            what = f'Stop {clean(x.name, 24)} ({clean(x.file, 24)})' + (f' in "{clean(x.folder, long)}"' if x.folder else "") + f" on port {n}{also}" + (f", with {len(kids)} program{'s' * (len(kids) != 1)} it started{some}" if kids else "") + f". {end}"
+            if len(what) <= 200:
+                break
+        else:
+            raise RuntimeError("too much hangs on that program to ask about it in one question. Stop it where you started it")
+        if len(others) <= most and len(set(names)) <= most and len(x.folder) <= long:
+            return what, f"Port {n}"
+        return what, f"All its ports: {', '.join(map(str, [n, *others]))}" + (f". Project: {x.folder}" if x.folder else "") + (f". Programs it started: {', '.join(names)}" if names else "")
+
+    def free(self, step):
+        n = self.port(step)
+        all_ = self.programs()
+        found = self.on(n, all_)
+        if not found:
+            return f"Port {n} is free already."
+        for x in found:                         # all of them first: ending one of two would free nothing
+            if why := self.never(x):
+                raise RuntimeError(f"I left port {n} alone: {why}")
+        ids = {x.pid for x in found}
+        found = [x for x in found if not ids & {p.pid for p in line(x.p)}]         # one that another one of them started goes with it
+        ended = []
+        try:
+            for x in found:
+                if ended and n not in getattr((all_ := self.programs()).get(x.pid), "at", ()):
+                    continue                    # it ended along with the one before
+                if told := self.one(n, x, all_):
+                    return told + f" I had stopped {listed(ended)} before." * bool(ended)
+                ended.append(x.called)
+        except RuntimeError as e:
+            raise RuntimeError(f"{e}. I had stopped {listed(ended)} before") if ended else e
+        return self.freed(n, ended, {x.pid for x in found})
+
+    def one(self, n, x, all_):
+        """Ask about one program and end it. Says why when it was not ended."""
+        seen, kids, family = self.state(n, x, all_)
+        if self.host.approve(*self.question(n, x, kids, family, bool(windows_of(x.pid)))) is not True:
+            return f"Left it. {x.called} is still on port {n}."
+        if self.halt.is_set():
+            raise RuntimeError(f"stopped, and {x.name} was not ended")
+        all_ = self.programs()
+        now = all_.get(x.pid)
+        if now is None or n not in now.at or now.id != x.id:
+            if not self.on(n, all_):
+                return f"Port {n} is free. {x.name} had ended by itself."
+            raise RuntimeError(f"port {n} belongs to another program now, so I did not end that. Ask me again")
+        again, kids, _ = self.state(n, now, all_)
+        if self.never(now) or again != seen:
+            raise RuntimeError(f"{x.name} changed while I asked, so I did not end it. Ask me again")
+        self.end(now, kids)
+
+    def end(self, x, kids):
+        shown = windows_of(x.pid) if x.p.is_running() else []
+        for handle in shown:
+            shut(handle)
+        until = time.monotonic() + GENTLE
+        while shown and x.p.is_running() and time.monotonic() < until:
+            if self.halt.wait(.05):
+                raise RuntimeError(f"stopped. I had asked {x.name} to close, but forced nothing")
+        for p in [x.p, *kids]:                  # itself first, so that it does not start the others again
+            try:
+                p.kill()                        # psutil looks once more whether the number still belongs to the same program
+            except psutil.NoSuchProcess:
+                pass
+            except (psutil.Error, OSError):
+                if p is x.p:                    # Windows also refuses for one that is just ending
+                    ask(lambda: psutil.wait_procs([p], timeout=1))
+                    if ask(p.is_running, True):
+                        raise RuntimeError(f"Windows did not let me end {x.name}, so everything is still running")
+        ask(lambda: psutil.wait_procs([x.p, *kids], timeout=3))
+        still = [clean(ask(p.name, "one program")) for p in [x.p, *kids] if ask(p.is_running, True)]
+        if still:
+            raise RuntimeError(f"{listed(dict.fromkeys(still), 3)} did not end, Windows did not let me")
+
+    def freed(self, n, ended, old):
+        """Look again, and for a moment: some programs are started again at once by the one that watches them."""
+        until, clear = time.monotonic() + 3, 0
+        while time.monotonic() < until and clear < 7:
+            found = self.on(n)
+            clear = 0 if found else clear + 1
+            if [x for x in found if x.pid not in old and x.p]:
+                break
+            if self.halt.wait(.15):
+                break
+        found = self.on(n)
+        if not found:
+            return f"Port {n} is free. I stopped {listed(ended)}."
+        back = next((x for x in found if x.pid not in old and x.p), None)
+        raise RuntimeError(f"I stopped {listed(ended)}, but port {n} is taken again, now by {back.called}. Something starts it again by itself" if back else f"I stopped {listed(ended)}, but port {n} is not free yet")
+
+    # ---- the user's words
+    def quick(self, text, window):
+        if len(text) > 90 or not GATE.search(text):
+            return None
+        for rule, act in ON:
+            if m := rule.fullmatch(text):
+                n = spoken(m[1])
+                return dict(do="ports", act=act, port=n) if n and n > 79 else None        # "port five" may be the beginning of "five one seven three"
+        if LIST.fullmatch(text):
+            return dict(do="ports", act="list")
+        if ALL.fullmatch(text):
+            return dict(do="ports", act="list", all=True)
+        if SITE.fullmatch(text):
+            return dict(do="ports", act="open")
+        m = UP.fullmatch(text)
+        return dict(do="ports", act="up", name=m[1] or m[2]) if m else None
 
     def told(self, step):
-        on = f"port {step['port']}" if step.get("port") else os.path.basename(str(step.get("file") or "a file"))
-        return f"Asked to free {on}" if step.get("act") == "close" else f"Looked who uses {on}"
+        n = spoken(step.get("port"))
+        at = f"port {n}" if n else ""
+        return dict(who=f"Looked at {at or 'the ports'}", up=f"Looked whether {at or clean(step.get('name') or 'it')} is up", open=f"Opened {at or 'the local site'}", free=f"Freeing {at or 'a port'}").get(step.get("act"), "Looked at what is running")
 
     def stop(self):
         self.halt.set()
 
-    # ---- which one ----------------------------------------------------------
-    def serve(self, step, window):
-        self.halt.clear()
-        act = str(step.get("act") or "look")
-        if act not in ("look", "close"):
-            raise RuntimeError(f"ports cannot {act}")
-        if step.get("port"):
-            port = str(step["port"]).strip()
-            if not port.isdecimal() or not 1 <= int(port) <= 65535:
-                raise RuntimeError("a port is a number from 1 to 65535")
-            what = Port(self.pc, int(port))
-        elif step.get("file"):
-            what = File(self.pc, self.find(str(step["file"])))
-        else:
-            raise RuntimeError("I need the number of the port or the name of the file")
-        return self.free(what, step.get("force") is True) if act == "close" else self.look(what)
-
-    def find(self, said):
-        """The full path of the file he means."""
-        said = said.strip().strip('"')
-        if re.match(r"[\\/]{2}", said):          # asking for it would already sign in at the other PC
-            raise RuntimeError("I can only look at files on this PC")
-        if os.path.isabs(said):
-            if os.path.isdir(said):
-                raise RuntimeError(f"{os.path.basename(said) or said} is a folder. I can only say it for one file")
-            if not os.path.isfile(said):
-                raise RuntimeError(f"there is no file {said}")
-            return os.path.normpath(said)
-        exact, near, end, late = [], [], time.monotonic() + LOOK, False
-        for top in self.pc.places():
-            if re.match(r"[\\/]{2}", top):
-                continue
-            for folder, inside, files in os.walk(top):
-                inside[:] = [d for d in inside if d[:1] not in ".$" and d != "node_modules"]
-                exact += [os.path.join(folder, f) for f in files if f.casefold() == said.casefold()]
-                near += [os.path.join(folder, f) for f in files if loose(f) == loose(said)]
-                late = time.monotonic() > end or self.halt.is_set()
-                if late:
-                    break
-            if late:
-                break
-        found = list(dict.fromkeys(exact or near))
-        if len(found) > 1:                      # the one that is open is the one that makes trouble
-            held = [p for p in found[:20] if self.pc.on_file(p)]
-            if len(held) != 1:
-                raise RuntimeError(f"there are {len(found)} files called {os.path.basename(found[0])}, in {listed(os.path.basename(os.path.dirname(p)) for p in found[:4])}. Say it with the whole path")
-            found = held
-        if not found:
-            raise RuntimeError(f"I did not find {said} " + ("in the time I had" if late else "in Desktop, Documents or Downloads") + ". Say it with the whole path")
-        return found[0]
-
-    def look(self, what):
-        those = what.programs()
-        if not those:
-            return what.nobody()
-        text = f"{listed(p.name for p in those)} {what.uses(len({p.name for p in those}))}."
-        kept = next((p.why for p in self.guarded(those)), "")
-        return text + (f" I do not close it: {kept}." if kept else f' To close it, say "{what.order}".')
-
-    def guarded(self, those):
-        """Those of them that stay, with the reason."""
-        ours = self.pc.ours()
-        for p in those:
-            if p.pid in ours:
-                p.name, p.why = f"{p.name}, which belongs to TerpPilot or was started by it,", "that could end TerpPilot"
-        return [p for p in those if p.why]
-
-    # ---- closing it ---------------------------------------------------------
-    def free(self, what, force):
-        those = what.programs()
-        if not those:
-            return what.nobody()
-        if kept := self.guarded(those):
-            raise RuntimeError(f"{listed(p.name for p in kept)} {what.uses(len(kept))}. I do not close that: {kept[0].why}")
-        names, now = listed(p.name for p in those), time.monotonic()
-        if not (force and all(now - self.tried.get(p.same, -9999) < 600 for p in those)):       # force is only for one that was asked nicely before
-            before = {p.pid: what.pick(self.pc.windows(p.pid)) for p in those}
-            n = sum(map(len, before.values()))
-            if not self.host.approve(f"Close {names}, which {what.uses(len(those))}", f"This closes {n} of its windows. " * (n > 1) + "If it asks about unsaved work, you answer that yourself"):
-                return f"{names} was left open."
-            self.still(what, those)
-            shown = [(p, [x for x in self.pc.windows(p.pid) if x[0] in {h for h, _ in before[p.pid]}]) for p in those]         # none that he was not asked about
-            for p, _ in shown:
-                self.tried[p.same] = time.monotonic()
-            if any(ws for _, ws in shown):
-                if not any([self.pc.close(h) for _, ws in shown for h, _ in ws]):
-                    raise RuntimeError(f"Windows does not let me close {names}. It may run as administrator")
-                if self.waited(what, those):
-                    return self.over(what, names)
-            if self.halt.is_set():
-                return f"I stopped waiting. {names} was asked to close, and nothing was forced."
-            left = [p for p, ws in shown if ws and p.same in {x.same for x in what.programs()}]
-            if left:                            # it may show "Save changes?" right now, so this is no moment for a question about force
-                raise RuntimeError(f"I asked {names} to close, but it still {what.uses(1)}. Look whether it asks you about saving. If it hangs, say \"{what.push}\"")
-            those = [p for p in what.programs() if p.same in {x.same for x in those}]
-            if not those:
-                return self.over(what, names)
-            names = listed(p.name for p in those)
-            why = "It has no window that could be closed. "
-        else:
-            why = "It was asked to close and did not. "
-        if not self.host.approve(f"Force {names} to end", why + "Anything unsaved in it is lost"):
-            return f"{names} was not forced, so it still {what.uses(1)}."
-        self.still(what, those)
-        for p in those:
-            self.pc.end(*p.same)
-        if not self.waited(what, those):
-            raise RuntimeError(f"{names} still {what.uses(1)}")
-        return self.over(what, names)
-
-    def still(self, what, those):
-        """The yes was about these. Time went by since: other ones need another yes."""
-        if self.halt.is_set():
-            raise RuntimeError("stopped, nothing was closed")
-        if {p.same for p in what.programs()} != {p.same for p in those}:
-            raise RuntimeError(f"meanwhile something else happened with {what.name}, so I closed nothing. Ask me again")
-
-    def waited(self, what, those):
-        """Did all of them let go of it?"""
-        end, ids = time.monotonic() + WAIT, {p.same for p in those}
-        while any(p.same in ids for p in what.programs()):
-            if time.monotonic() > end or self.halt.wait(.15):
-                return False
-        return True
-
-    def over(self, what, names):
-        """Read again, a moment later: some programs are started again at once by another one."""
-        self.halt.wait(SETTLE)
-        if again := what.programs():
-            raise RuntimeError(f"{names} let go of {what.name}, but {listed(p.name for p in again)} {what.uses(len(again))} now. Something may have started it again")
-        return what.is_free(names)
+    def close(self):
+        self.halt.set()
 
 
-class Port:
-    def __init__(self, pc, port):
-        self.pc, self.port, self.name = pc, port, f"port {port}"
-        self.order, self.push = f"free port {port}", f"force port {port} free"
-
-    def programs(self):
-        return [p for pid in sorted(self.pc.on_port(self.port)) if not (p := Program(self.pc, pid)).gone]
-
-    def uses(self, n):
-        return f"use{'s' * (n == 1)} {self.name}"
-
-    def pick(self, windows):
-        return windows
-
-    def nobody(self):
-        return f"No program is using {self.name} on this PC."
-
-    def is_free(self, names):
-        return f"{names} let go of it. Port {self.port} is free now."
-
-
-class File:
-    def __init__(self, pc, path):
-        self.pc, self.path, self.name = pc, path, os.path.basename(path)
-        self.order, self.push = f"close whatever is holding {self.name}", f"force {self.name} free"
-
-    def programs(self):
-        return [p for pid, own in sorted(self.pc.on_file(self.path).items()) if not (p := Program(self.pc, pid, own)).gone]
-
-    def uses(self, n):
-        return f"{'has' if n == 1 else 'have'} {self.name} open"
-
-    def pick(self, windows):
-        """Only the window with this file in it, when its title says so. The other documents stay open."""
-        either = "|".join(re.escape(x) for x in (self.name, os.path.splitext(self.name)[0]))
-        return [x for x in windows if re.match(rf"(?i)[\s*\u25cf]*(?:{either})(?!\w)", x[1])] or windows
-
-    def nobody(self):
-        code = self.pc.deletable(self.path)
-        if code == 32:
-            return f"Something has {self.name} open, but Windows does not say which program. It may belong to another user or to Windows."
-        if code == 5:
-            return f"No program has {self.name} open. Windows says your account may not delete it."
-        if code in (2, 3):
-            return f"{self.name} is not there any more."
-        return f"I found no program that has {self.name} open" + (", and nothing stops you from deleting it that I can see. Try it again." if not code else f". Windows gives error {code} for it.")
-
-    def is_free(self, names):
-        code = self.pc.deletable(self.path)
-        if code == 0:
-            return f"{names} let go of it. {self.name} is not in use any more."
-        return f"{names} let go of it. " + self.nobody()
+# What is certain without a model. Everything else is for the planner: "open port 3000" can also mean the firewall, "stop the server" does not say which.
+GATE = re.compile(r"\bports?\b|\blocal ?host\b|\bservers?\b|\blocal (?:web ?)?site\b|\b(?:api|back ?end|front ?end|database|postgres|redis|mongo|mysql)\b")
+P, L, IS = r"port (?:number )?", r"(?:https? )?(?:colon )?(?:slash slash )?local ?host (?:colon )?(?:port )?", r"(?:is|'s)"
+SEE = r"(?:tell me |show me |check |see |look (?:at )?)?"
+THING = r"((?:the |my )(?:(?:local )?(?:api|back ?end|front ?end|database)(?: server)?|(?:local )?dev(?:elopment)? server|local server|(?:vite|django|flask|node|next(?: js)?|rails) server)|postgres|redis|mongo(?: ?db)?|mysql)"
+ON = [(re.compile(rule), act) for rule, act in (
+    (rf"{SEE}(?:what(?: ?{IS}|s)?|who(?: ?{IS}|s)?|which (?:program|process|app|server) is)(?: (?:using|blocking|holding|hogging|occupying|taking(?: up)?)| (?:(?:running|listening|sitting) )?on) (?:{P}|{L})(.+?)", "who"),
+    (rf"(?:is (?:there )?(?:anything|something) (?:(?:running|listening) )?(?:on|using) |check (?:on )?|look at ){P}(.+?)", "who"),
+    (rf"(?:is ){P}(.+?) (?:free|in use|taken|used|available|busy|blocked|occupied)", "who"),
+    (rf"how long has {P}(.+?) been (?:up|running|in use|open)", "who"),
+    (rf"(?:free|free up|clear|release|unblock) {P}(.+?)", "free"),
+    (rf"(?:kill|stop|end|quit|shut down) (?:(?:the (?:server|program|process|app|thing)|whatever(?: is|'s)?|what(?: is|'s)|everything|anything)(?: that is| that's)? (?:(?:running |listening |sitting )?on |using |blocking |holding ))?{P}(.+?)", "free"),
+    (rf"(?:open|go to|show me|visit) (?:up )?{L}(.+?)(?: in (?:the|my) browser)?", "open"),
+    (rf"open (?:the |my )?(?:local )?(?:site|page|app|website) on {P}(.+?)(?: in (?:the|my) browser)?", "open"))]
+LIST = re.compile(r"(?:tell me |show me )?(?:what|which|list|show|show me)(?: all)?(?: of)?(?: the| my)? (?:dev(?:elopment)?|local) servers(?: (?:are|do i have))?(?: (?:currently|still))?(?: (?:running|up|on))?|(?:do i have|are there) any (?:dev|development|local) servers(?: still)? (?:running|up)|"
+                  r"(?:what|which) servers are (?:still )?(?:running|up) on (?:this|my) (?:pc|computer|machine)")
+ALL = re.compile(r"(?:tell me |show me )?(?:what|which) (?:local )?ports are (?:open|in use|taken|being used|used|busy|listening)(?: on (?:this|my) (?:pc|computer|machine))?|(?:list|show)(?: me)?(?: all)?(?: the| my)? (?:open|used|listening) ports|what(?: is|'s) listening on (?:this|my) (?:pc|computer|machine)")
+SITE = re.compile(r"(?:open|show me|go to) (?:up )?(?:the|my) (?:local (?:dev )?(?:web ?)?site|local ?host|dev site)(?: in (?:the|my) browser)?")
+UP = re.compile(rf"(?:is|check if) {THING}(?: is)?(?: still)? (?:up|running|up and running|down|alive)(?: on (?:this|my) (?:pc|computer|machine))?|how long has {THING} been (?:up|running)")

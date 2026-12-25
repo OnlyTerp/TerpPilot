@@ -202,6 +202,8 @@ def way():
     mics = lambda: (o.inputs["Mic/Aux"][1], o.inputs["Zweites Mikrofon"][1]); o.inputs["Zweites Mikrofon"][1] = False
     r = said("mute my mic in obs"); check("mute: every microphone, also one added as a source", mics() == (True, True) and r[1] == "Muted your microphone in OBS.", (r, mics())); said("unmute my mic in obs"); check("unmute: those it muted", mics() == (False, False), mics())
     o.inputs["Zweites Mikrofon"][1] = True; said("mute my mic in obs"); said("unmute my mic in obs"); check("one that he had muted himself stays muted", mics() == (False, True), mics())
+    o.inputs["Zweites Mikrofon"][1] = False; said("mute my mic in obs"); o.inputs["Mic/Aux"][1] = False; said("mute my mic in obs"); said("unmute my mic in obs"); check("he opened one in OBS and had it muted again: unmute opens both, not only that one", mics() == (False, False), mics())
+    said("mute my mic in obs"); said("undo that"); o.inputs["Zweites Mikrofon"][1] = True; said("mute my mic in obs"); said("unmute my mic in obs"); check("muted here, undone, then muted by himself: that one stays muted", mics() == (False, True), mics())
     r = said("am i live"); check("am I live: no", r[1] == "You are not live. The scene is Gaming.", r); r = said("am i recording"); check("am I recording: no", "not recording" in r[1], r); check("nothing of all this asked him", not cards())
 
     # the stream: every way asks
@@ -236,7 +238,8 @@ def way():
 
     # recording, as system.py asks for it
     import system; sys_ = system.System.__new__(system.System); sys_.host, sys_.button = s.host, lambda n: 1 / 0
-    check("recording goes over the remote control once it is set up", sys_.do_record(dict(to="start"), None) is None and o.rec); check("already recording", "already" in sys_.do_record(dict(to="start"), None)); sys_.do_record(dict(to="pause"), None); check("pause and resume", o.paused and sys_.do_record(dict(to="resume"), None) is None and not o.paused)
+    check("recording goes over the remote control once it is set up", sys_.do_record(dict(to="start"), None) is None and o.rec); check("already recording", "already" in sys_.do_record(dict(to="start"), None)); sys_.do_record(dict(to="pause"), None); check("start while it is paused: it does not say that it is recording", o.paused and "is paused" in (sys_.do_record(dict(to="start"), None) or ""))
+    check("pause and resume", o.paused and sys_.do_record(dict(to="resume"), None) is None and not o.paused)
     check("stop: the very file", sys_.do_record(dict(to="stop"), None) == "Stopped. The recording is 2026-12-23 10-00-00.mkv, 2 MB." and not o.rec); check("pause without a recording", refuses(lambda: sys_.do_record(dict(to="pause"), None), "not recording"))
 
     # it goes away and comes back; what is written down
