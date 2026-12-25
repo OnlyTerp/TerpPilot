@@ -57,7 +57,8 @@ def web(h):
             data = (HTML if path == "/book.html" else OTHER).encode(); self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
     lab.server.RequestHandlerClass = functools.partial(Own, directory=LAB + "/pages")
     s = lab.Site(h); h.front = 0            # the browser came to the front when it opened, and that is not the question here
-    app = dict(name="Practice notes", says=["practice notes"], site=["127.0.0.1"], do=DO, place=[dict(say=["orders"], url=lab.AT + "orders.html")], find=[dict(say=["orders"], url=lab.AT + "orders.html?q={}")])
+    AT = lab.AT.replace("http://", "https://")          # the book takes nothing else. The practice site has no certificate, so the last step to the browser takes the s off again
+    app = dict(name="Practice notes", says=["practice notes"], site=["127.0.0.1"], do=DO, place=[dict(say=["orders"], url=AT + "orders.html")], find=[dict(say=["orders"], url=AT + "orders.html?q={}")])
     program = dict(name="Practice program", exe=["practice.exe"], do=DO[:1])
     here = lambda: s.js("[document.getElementById('out').textContent, note.value, did, wrote]")
 
@@ -67,7 +68,7 @@ def web(h):
         g.tap(*g.point(r)); ok = wait(lambda: s.js("document.activeElement.id === 'note'") is cursor); time.sleep(.2); g.read(); return g, ok
 
     try:
-        d = Desktop(h, only={s.pid}); d.front = s.hwnd; opened = []; d.opener = lambda url: (opened.append(url), lab.lc.tab(url))
+        d = Desktop(h, only={s.pid}); d.front = s.hwnd; opened = []; d.opener = lambda url: (opened.append(url), lab.lc.tab(url)); real = d.go; d.go = lambda url, *a, **k: real(url.replace("https://", "http://"), *a, **k)
         if "page" in only:
             for cursor, where in ((False, "on the page"), (True, "with the cursor in a text box")):
                 for text, keys, shows in (("Open the search", "ctrl+k", "The search is open."), ("Toggle the side bar", "ctrl+shift+e", "The side bar is open.")):

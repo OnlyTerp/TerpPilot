@@ -135,6 +135,8 @@ def file():
     text = (OUT / "file/usage.json").read_text(); check("the file has numbers only", list(json.loads(text).values()) == [was], text)
     b = meter.Book(); b.open(OUT / "file"); check("after a restart today goes on from there", b.today().by == was["by"], b.today().told()); add(b); check("and counts on", b.today().by["X"][0] == 51 and b.now.by["X"][0] == 1)
     old = {meter.day(time.time() - 86400 * d): dict(call=60, by=dict(X=[1, 1, 0, 1])) for d in range(12)}; (OUT / "file/usage.json").write_text(json.dumps(old)); b.open(OUT / "file"); check("seven days are counted, older ones go", b.week().call == 420, b.week().told())
+    b.days = {meter.day(time.time() - 86400 * 7 * d): meter.Count(dict(call=60, by=dict(X=[1, 1, 0, 1]))) for d in range(6)}; week = b.look()["week"]; b.dirty = True; b.save()
+    check("used once a week and never closed: this week is this week, not the last seven days it was used", week["call"] == 60 and len(json.loads((OUT / "file/usage.json").read_text())) == 1, week)
     for bad in ("", "[1]", '{"2099-01-01": 3}', '{"2099-01-01": {"call": 1, "by": {"X": [1]}}}'):
         (OUT / "file/usage.json").write_text(bad); b = meter.Book(); b.open(OUT / "file"); add(b); check(f"a damaged file is no trouble: {bad[:28]!r}", b.today().by["X"][0] == 1 and b.aloud())
     b.live(); b.forget(); u = b.look(); check("delete everything: nothing is left, and nothing breaks", not u["week"]["by"] and u["week"]["call"] < 1 and u["live"], u)

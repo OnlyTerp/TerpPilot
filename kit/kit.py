@@ -30,6 +30,7 @@ import pilot
 import parts
 import practice
 import reflex
+import steps
 
 EXAMPLES, OWN = ROOT / "kit" / "examples", extras.PLACES
 extras.PLACES += (EXAMPLES,)                                    # only here: TerpPilot itself never looks among the examples
@@ -50,6 +51,8 @@ def new(name, like=""):
         sys.exit(f"There is an add-on called {name} already.")
     if name in hosts.ADDONS:
         sys.exit(f"TerpPilot has a part called {name} of its own. Take another name.")
+    if name in taken()[0]:                      # its step gets the same name, and then it could not be loaded
+        sys.exit(f"TerpPilot has a step called {name} already. Take another name.")
     ready = sorted(p.parent.name for p in EXAMPLES.glob("*/addon.toml"))
     like = like or (name if name in ready else "")
     if like and like not in ready:
@@ -199,7 +202,8 @@ def score(x, own, tries, reps):
         try:
             for t in tries:
                 r = b.ask(f'Goal: {json.dumps(t["say"])}\n\nNo window is open in front.\nOpen windows:\n{{"window": 1, "app": "chrome.exe", "title": "New Tab"}}\nNow: Tuesday, 2:10 PM')
-                step = next((json.loads(line) for line in r["text"].splitlines() if line.strip().startswith("{")), {})
+                read = steps.Steps()            # as TerpPilot reads it: a short "click 3" is a step too, and one that is badly written is no reason to break off
+                step = next(iter(read.add(r["text"]) + read.end()), {})
                 ok = step.get("do") == t["do"] if t["do"] else step.get("do") not in x.DO
                 right, total = right + ok, total + 1
                 if not ok:

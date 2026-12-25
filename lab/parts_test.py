@@ -4,7 +4,7 @@
     python lab/parts_test.py live claude,chatgpt the real ones, on the owner's own plans
     python lab/parts_test.py live http://HOST:PORT/v1=MODEL        a real model that runs somewhere at home
 """
-import base64, io, json, os, sys, tempfile, threading, time
+import base64, io, json, os, re, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace as Fake
@@ -48,9 +48,10 @@ def rules():
     example = parts.read(Path(parts.HERE).parent / "setup.example.toml")
     check("the example file changes nothing until somebody edits it", example == own, example)
     for text, says in [('[brain]\nuse="gemini"', "can be claude, chatgpt, api, local"), ('[brains]\nuse="claude"', "no part called [brains]"), ('[brain]\nmodle="x"', "no setting called modle"),
-                       ('[brain]\nuse="local"', "say which model"), ('[brain]\ncontext="8k"', "a number"), ('[brain]\nuse="api"\nkey="sk-abc"', "that is a key itself"), ("[brain", "cannot be read"), ('[voice]\nuse="local"\n[ears]\nuse="off"', "needs this PC's ears")]:
+                       ('[brain]\nuse="local"', "say which model"), ('[brain]\ncontext="8k"', "a number"), ('[brain]\nuse="api"\nkey="sk-abc"', "that is a key itself"), ("[brain", "cannot be read"), ('[brain]\nuse="local"\nmodel="x"\naddress="localhost:11434/v1"', "localhost:11434/v1 is no address of a model"), ('[brain]\nuse="local"\nmodel="x"\naddress="http://localhost:114x4/v1"', "is no address of a model"), ('[voice]\nuse="local"\n[ears]\nuse="off"', "needs this PC's ears")]:
         got = raises(parts.Wrong, lambda: setup(text))
         check(f"a mistake is told plainly: {says}", says in got and "sk-abc" not in got, got)
+    gate = "http://me:word@nas:11434/v1"; check("a server behind a gate, with a name and password in its address, still counts", raises(parts.Wrong, lambda: setup(f'[brain]\nuse="local"\nmodel="x"\naddress="{gate}"')) in (None, ""))
     s = setup('[brain]\nuse="local"\nmodel="qwen"\naddress="http://127.0.0.1:1234/v1"')
     check("a local model thinks as well, unless told otherwise", s["thinker"]["use"] == "local" and s["thinker"]["model"] == "qwen" and s["thinker"]["address"].endswith("1234/v1"), s["thinker"])
     s = setup('[brain]\nuse="local"\nmodel="qwen"\neffort="none"'); t = setup('[brain]\nuse="local"\nmodel="qwen"\nextra={temperature=0.7, top_k=20}\n[thinker]\neffort="none"')
@@ -101,12 +102,17 @@ class Pretend(BaseHTTPRequestHandler):
             put(dict(id="1", object="chat.completion.chunk", created=1, model="m", choices=[], usage=dict(prompt_tokens=plan.get("read", 9999), completion_tokens=2, total_tokens=3)))
             return put(b"[DONE]")
         put(dict(type="message_start", message=dict(id="m", type="message", role="assistant", model="m", content=[], stop_reason=None, stop_sequence=None, usage=dict(input_tokens=1, output_tokens=1))), "message_start")
+        if plan.get("nothing"):
+            put(dict(type="message_delta", delta=dict(stop_reason="end_turn", stop_sequence=None), usage=dict(output_tokens=2)), "message_delta")
+            return put(dict(type="message_stop"), "message_stop")
         put(dict(type="content_block_start", index=0, content_block=dict(type="thinking", thinking="", signature="")), "content_block_start")
         put(dict(type="content_block_delta", index=0, delta=dict(type="signature_delta", signature="sig")), "content_block_delta")
         put(dict(type="content_block_stop", index=0), "content_block_stop")
         put(dict(type="content_block_start", index=1, content_block=dict(type="text", text="")), "content_block_start")
         for w in words:
             put(dict(type="content_block_delta", index=1, delta=dict(type="text_delta", text=w)), "content_block_delta")
+            if plan.get("breaks"):
+                return put(dict(type="error", error=dict(type=plan["breaks"], message="Overloaded")), "error")
         put(dict(type="content_block_stop", index=1), "content_block_stop")
         put(dict(type="message_delta", delta=dict(stop_reason=plan.get("end", "end_turn"), stop_sequence=None), usage=dict(output_tokens=2)), "message_delta")
         put(dict(type="message_stop"), "message_stop")
@@ -128,6 +134,9 @@ def pretend():
     P.plan.clear(); P.plan.update(read=5)
     check("a server that silently drops the rules is noticed", "Give it a longer context" in raises(brain.Down, lambda: local().ask("x" * 4000)))
     P.plan.clear()
+    c = local(); P.plan.update(read=300); why = raises(brain.Down, lambda: [c.ask("What is this?", picture="AAAA") for _ in range(4)])
+    check("a picture that is only a few tokens to this model is not taken for rules that were dropped", not why and len(c.talk) == 9, (why, len(c.talk)))
+    P.plan.update(read=5); check("and with a picture dropped rules are still noticed", "Give it a longer context" in raises(brain.Down, lambda: local().ask("x" * 4000, picture="AAAA"))); P.plan.clear()
     n = len(b.talk); P.plan.update(status=404)
     check("no such model", "has no model called qwen" in raises(brain.Down, lambda: b.ask("Hi")))
     check("and the question does not stay behind", len(b.talk) == n, b.talk[n:])
@@ -164,10 +173,31 @@ def pretend():
     check("Claude with a key", r["final"] == "Hello." and heard == ["Hel", "lo."], (r, heard))
     check("what it thought goes back unchanged", [c["type"] for c in sent["messages"][1]["content"]] == ["thinking", "text"] and sent["messages"][1]["content"][0]["signature"] == "sig", sent["messages"][1])
     check("low effort, and the rules are kept ready", sent["output_config"] == dict(effort="low") and sent["system"][0]["cache_control"]["ttl"] == "1h" and "thinking" not in sent and "tools" not in sent, sent)
+    P.plan.update(nothing=True); r = a.ask("Hi"); P.plan.clear(); a.ask("Again"); sent = P.got[-1][2]["messages"]
+    check("Claude ends without a word: no empty answer goes back, which the service would refuse from then on", r["final"] == "" and all(m["content"] and all(c.get("text", "x") for c in m["content"]) for m in sent), sent)
     P.plan.update(end="refusal"); n = len(a.talk); check("Claude refuses", raises(brain.Refused, lambda: a.ask("Hi")) == "Claude turned that one down" and len(a.talk) == n, len(a.talk) - n)
     P.plan.clear(); P.plan.update(status=401, kind="authentication_error"); check("a wrong Claude key", "did not accept the key" in raises(brain.Down, lambda: a.ask("Hi")))
     P.plan.update(status=400, kind="invalid_request_error", why="Your credit balance is too low"); check("no credit left", "no credit left" in raises(brain.Down, lambda: a.ask("Hi"))); P.plan.clear()
+    P.plan.update(breaks="overloaded_error"); n, app = len(a.talk), (Path(brain.__file__).with_name("app.py")).read_text("utf-8")
+    busy = re.compile(re.search(r're\.search\(r"(\S.*?)", str\(broke\.get\("brain"\)\)\)', app)[1])          # a new version that meets this at its start is not taken back for it
+    why = raises(brain.Down, lambda: a.ask("Hi")); check("Claude is overloaded in the middle of an answer: that is what he hears, and not a number that means all is well", "is overloaded" in why and busy.search(why) and len(a.talk) == n, why)
+    P.plan.update(breaks="api_error"); why = raises(brain.Down, lambda: a.ask("Hi")); check("or it breaks there", "problem (500)" in why and busy.search(why), why)
+    P.plan.update(breaks="rate_limit_error"); why = raises(brain.Down, lambda: a.ask("Hi")); check("or that was too much for the key", "too much for this key" in why, why); P.plan.clear()
     os.environ.pop("TERP_NO_KEY", None); check("no key set", "There is no key in TERP_NO_KEY" in raises(brain.Down, lambda: brain.AnthropicBrain("m", "r", "TERP_NO_KEY")))
+
+
+def marked():
+    """Codex's config.toml as Windows' own editors save it, with a byte order mark in front."""
+    import chatgpt
+    was, chatgpt.HOME = chatgpt.HOME, Path(tempfile.mkdtemp())
+    rpc = lambda method, params: dict(data=[dict(hooks=[], errors=[])])
+    try:
+        (chatgpt.HOME / "config.toml").write_text('[mcp_servers.files]\ncommand = "x"\n', "utf-8-sig")
+        got = []; why = raises(ValueError, lambda: got.extend(chatgpt.servers()))
+        check("Codex's settings with a mark in front, as Notepad saves them, are read", got == ["files"], why or got)
+        check("and do not count as hooks of his own", not chatgpt.hooked(rpc, "t"))
+    finally:
+        chatgpt.HOME = was
 
 
 def slips():
@@ -198,6 +228,7 @@ def slips():
         ("a line break inside a value", '{"do":"set","id":3,"value":"two\nlines"}\n' + line(c), [dict(do="set", id=3, value="two\nlines"), c]),
         ("a slip in the middle", line(a) + '\n{"do":"done","expect":["shows":"x"],"say":"ok"}', [a, dict(do="done", expect=[dict(shows="x")], say="ok")]),
         ("a missing bracket at the end", '{"do":"click","id":3\n' + line(c), [a, c]),
+        ("braces that came double", line(a) + '\n{"do":"done","expect":{{"shows":"x"}}}\n', [a, dict(do='unreadable {"do":"done","expect":{{"shows":"x"}}}')]),
         ("no steps at all", "I would rather talk about {it}.", [])]:
         for size in (1, 7, 1000):
             s = Steps(); got = [x for i in range(0, len(wrote), size) for x in s.add(wrote[i:i + size])] + s.end()
@@ -228,12 +259,13 @@ def short_ones(Steps):
     for name, wrote, want in [
         ("mixed with JSON", 'click 3\n{"do":"set","id":8,"value":"Ada"}\ndone shows "Ada" "ok"', [a, b, c]), ("in a code block, with words", 'Sure.\n```\nclick 3\nset 8 "Ada"\ndone shows "Ada" say "ok"\n```\nThat is all.', [a, b, c]),
         ("written a little differently", 'click [3]\nset 8 = Ada\ndone [{"shows":"Ada"}] "ok"', [a, b, c]), ("a line break inside the quotes", 'set 8 "one\ntwo"\nclick 3', [dict(do="set", id=8, value="one\ntwo"), a]),
+        ("a comma too many behind the last check", 'click 3\nset 8 "Ada"\ndone shows "Ada",\n', [a, b, dict(do="done", expect=[dict(shows="Ada")])]),
         ("words that only look like a step", "Click the button, then look around.\nDone with that.\nclick 3", [a])]:
         for size in (1, 7, 1000):
             s = Steps(); got = [x for i in range(0, len(wrote), size) for x in s.add(wrote[i:i + size])] + s.end()
             if got != want: break
         check(f"short steps: {name}", got == want, got)
-    for wrong in ("click the row", 'set 8 "Ada', "set the name to Ada", "key all of them", "done and dusted", 'click 3 and 4'):
+    for wrong in ("click the row", 'set 8 "Ada', "set the name to Ada", "key all of them", "done and dusted", "done and", 'click 3 and 4'):
         s = Steps(); got = s.add(wrong + "\n" + "click 7\n") + s.end()
         check(f"not a step, and said so: {wrong}", got and str(got[0]["do"]).startswith("unreadable"), got)
     s = Steps(); check("half a number is not a number yet", s.add("click 1") == [] and s.add("2\n") == [dict(do="click", id=12)])
@@ -263,6 +295,21 @@ def recover():
     check("nothing was done, so it may start over", r["status"] == "error" and r["untouched"] and "signed out" in r["say"], r)
     l.brain = Broken('{"do":"nonsense"}\n'); r = l.run("do something odd", window)
     check("a step was tried, so it may not", r["status"] == "error" and not r["untouched"], r)
+    class Writes:
+        long = 10 ** 9
+        def __init__(self, *said): self.said = list(said)
+        def ask(self, text, on_text=None, picture=None): on_text(self.said.pop(0) + "\n"); return {}
+    window.holds = lambda x: False; l.brain = Writes('done shows "Saved",', 'fail "enough"'); r = l.run("do something odd", window); check("a comma too many at the end of an answer is not a brain that broke", r["status"] != "error", r)
+    window.holds = lambda x: isinstance(x, dict) and "Saved" in str(x.get("shows"))
+    for name, wrote, want, say in [("a number", dict(do="answer", say=42), "answer", "42"), ("two sentences in a list", dict(do="ask", say=["Which?", "A or B?"]), "ask", "Which? A or B?"), ("nothing", dict(do="answer", say=None), "answer", ""),
+                                   ("a check that is only true", dict(do="done", expect=True, say="ok"), "fail", "enough"), ("a control in brackets", dict(do="click", id=[3]), "fail", "enough"), ("two controls", dict(do="click", id=[3, 4]), "fail", "enough")]:
+        l.brain = Writes(json.dumps(wrote), 'fail "enough"')
+        try: r = l.run("do something odd", window, 5, Fake(describe=lambda w: "", known=lambda h: None))
+        except Exception as e: r = dict(status=repr(e), say="")
+        check(f"another form than asked for ends no request: {name}", (r["status"], r["say"]) == (want, say), r)
+    from steps import proper
+    for wrote, want in ((dict(shows="Saved"), [dict(shows="Saved")]), ("Saved", ["Saved"]), (True, []), ([dict(id=[3], value="x"), 5], [dict(id=3, value="x")])): got = proper(dict(do="done", expect=wrote)); check(f"checks written as {wrote}", got["expect"] == want, got)
+    check("[3] is 3, as the window writes it, and an add-on's own step stays as it is", proper(dict(do="click", id=[3])) == dict(do="click", id=3) and proper(dict(do="agent", say=[1], id=[2])) == dict(do="agent", say=[1], id=[2]))
 
 
 def red():
@@ -292,7 +339,7 @@ def live(what):
 if "live" in sys.argv:
     live(sys.argv[2].split(","))
 else:
-    rules(); pretend(); slips(); recover()
+    rules(); marked(); pretend(); slips(); recover()
 # ---- a menu in a window that Windows does not let come to the front -------
 def menus(path, layers, fails=()):
     """layers: what can be read before each press. Gives what was pressed, and whether it went well."""

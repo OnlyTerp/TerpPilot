@@ -32,7 +32,7 @@ These are matched against what is really on your screen, so they work the moment
 | Search | "Search for lofi hip hop." "Google best pizza in Miami." "Play the second video." |
 | Scroll | "Scroll down." "Scroll to the top." "Keep scrolling until I say stop." "Doom scroll for me." Then "faster", "slower" or "that's good" |
 | Apps and windows | "Open Discord." "Put Discord on the left screen." "Move this to my other monitor." "Full screen it." "Close the calculator." |
-| Sound | "Volume to thirty." "Turn it down a bit." "Pause." "Next song." |
+| Sound | "Volume to thirty." "Volume up ten" makes it ten louder than it is now. "Turn it down a bit." "Pause." "Next song." |
 | Videos on YouTube | "Skip ahead 30 seconds." "Rewind." "Jump to 2:30." "Start it over." "Skip the ad." "Mute it." |
 | Timers | "Set a timer for ten minutes for the pasta." "Remind me in half an hour to call Sam." |
 | Alarms | "Wake me at half past six." "Set an alarm for every weekday at 6:45." |
@@ -72,7 +72,7 @@ Sending, posting, buying and deleting wait for your yes. Say it, or click it. [W
 
 **Point while you talk.** "Copy this." "Delete these three." "Put this there." Each word means what your mouse was on when you said it. TerpPilot outlines what it understood first, and asks when two things are equally near.
 
-**Change your mind any time.** "No wait, make that four." "Stop."
+**Change your mind any time.** "No wait, make that four." "Stop." If you correct yourself in the same breath, what you took back is not done first.
 
 **Take it back.** "Undo that" puts back all of your last request: text, files, windows, sound, drawings. Also "undo the last three", "undo everything" and "undo the rename". [What it cannot take back](APPS.md#undo).
 
@@ -191,7 +191,7 @@ More: [Windows, files and clips](PC.md).
 | Say | It |
 |---|---|
 | "Quiet mode." | keeps working and stops talking. "You can talk again" ends it |
-| "Hold on a second." | ignores everything until "I'm back". While a test waits for your answer it only gives you more time, so say "be right back" there |
+| "Hold on a second." | ignores everything until "I'm back". While it is doing something for you, it stops that instead and goes on listening, so say it once more. While a test waits for your answer it only gives you more time, so say "be right back" there |
 | "Type everything I say." | writes down your words where the cursor is, until "done" |
 | "What can you do?" | names a few things that fit the window in front. "Skip the tips" ends the first hints |
 | "Goodbye." | hangs up |
