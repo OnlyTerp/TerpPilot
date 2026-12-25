@@ -540,7 +540,7 @@ class Rest:
     PROMPT = ""                             # around() says it, and only while he shows one
 
     def __init__(self, host):
-        self.host, self.plan, self.open, self.kept, self.fixed, self.warned, self.other, self.mine, self.served, self.line = host, None, None, None, {}, 0, 0.0, False, False, ""
+        self.filler, self.host, self.plan, self.open, self.kept, self.fixed, self.warned, self.other, self.mine, self.served, self.line = None, host, None, None, None, {}, 0, 0.0, False, False, ""
         # plan: what is left to do; open: what it asked him; kept: what he showed before it stopped watching; fixed: his answers; other: when he last asked for something else
 
     # ---- the host's side -------------------------------------------------------
@@ -603,8 +603,11 @@ class Rest:
     def close(self):
         pass
 
+    def lasting(self):
+        return self.filler.lasting() if self.filler else ""
+
     def serve(self, step, window=None):
-        act = step.get("act")
+        self.filler, act = None, step.get("act")
         if act not in ("show", "pick", "go"):
             raise Trouble(f"{act!r} is not something I can do with the rows")
         self.host.private()                 # what stands in the rows is his business, not the log's
@@ -688,7 +691,7 @@ class Rest:
         L, filler = self.host.terppilot, None
         plan.at = time.time()
         try:
-            filler = Filler(self.host, self.form(plan.spot, plan.site), plan)
+            filler = self.filler = Filler(self.host, self.form(plan.spot, plan.site), plan)
             filler.serve(dict(rows=True), filler.window)
             return L.report
         except pilot.No:
