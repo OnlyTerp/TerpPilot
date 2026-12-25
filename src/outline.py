@@ -308,9 +308,10 @@ class Tree:
         if not el:
             return True
         high = self.view[3] - self.view[1]
-        if not item["off"] and (item["kind"] in ("link", "button") or item["at"] and item["at"][1] < self.view[1] + .6 * high):
+        if not item["off"] and (item["kind"] in ("link", "button") or item["at"] and self.view[1] - 2 <= item["at"][1] < self.view[1] + .6 * high):
             return True
-        there = lambda: not el.CurrentIsOffscreen
+        tall = not item["off"] and item["at"] and item["at"][1] < self.view[1] - 2          # he is in the middle of it, such as the main part, and its beginning is further up
+        there = lambda: not el.CurrentIsOffscreen and (not tall or el.CurrentBoundingRectangle.top >= self.view[1] - 2)
         self.window.stir()
         for way in ((lambda: self.range(item).ScrollIntoView(True)) if self.doc else None, lambda: el.GetCurrentPattern(10017).QueryInterface(U.IUIAutomationScrollItemPattern).ScrollIntoView()):
             with contextlib.suppress(page.comtypes.COMError, ValueError, AttributeError):
@@ -322,7 +323,7 @@ class Tree:
                             self.window.stir()
                             return True
                         time.sleep(.025)
-        return False
+        return bool(tall)
 
     def link_in(self, item):
         """The link that a heading has in it, or stands in: the way news and search results are made."""
