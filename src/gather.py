@@ -347,7 +347,7 @@ class Gather:
                     raise Trouble(bad.rstrip("."))
                 try:
                     here = self.read(page, start.keys)
-                    sheets = [here] if scope == "first" and start.number > most else [start, here]
+                    sheets = [here] if scope == "first" and start.number > most and not than else [start, here]
                     compared(sheets, want)
                 except Unsure as e:             # a page was turned already, so this is no longer for somebody who begins with nothing done
                     raise Trouble(f"the first page cannot be compared: {e}") from None

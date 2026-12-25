@@ -6,7 +6,7 @@
 from here import LAB, ROOT
 import re, sys, time, types
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import gather, page as pages, pilot, reflex, results, sent, surf, trail
+import gather, page as pages, pilot, reflex, results, surf, trail
 from pc import Trouble
 from pilot import Unsure
 bad, clock = [], time.perf_counter
@@ -82,14 +82,14 @@ class Shop:
     def link(self, n): return f"https://{self.instead[n][2] if len(self.instead.get(n, ())) > 2 else 'a.example'}/lamps" + (f"?page={n}" if n > 1 else "")
     def here(self):
         out = []
-        def row(role, label, *at, value="", **more): out.append(dict(dict(id=len(out) + 1, role=role, label=label, value=value, at=at, enabled=True, selected=None, is_password=False, web=True, el=None), **more))
+        def row(kind, label, *at, value="", **more): out.append(dict(dict(id=len(out) + 1, role=kind, label=label, value=value, at=at, enabled=True, selected=None, is_password=False, web=True, el=None), **more))
         row("Hyperlink", "Lamps and more", 10, 10, 130, 30, value="https://a.example/"); row("Hyperlink", "Cart (2)", 200, 10, 260, 30, value="https://a.example/cart")
         if self.n in self.instead and self.instead[self.n][1] is not None:
             for k, (role, label, *more) in enumerate(self.instead[self.n][1]): row(role, label, 300, 100 + 60 * k, 700, 140 + 60 * k, **(more[0] if more else {}))
             return out
         y = 100
         for name, price, stars, *more in self.stock[self.n - 1]:
-            if "ad" in more: row("Text", "Sponsored", 300, y - 16, 360, y - 2)
+            if "ad" in more: row("Text", "Sponsored", 400, y + 26, 470, y + 46)
             row("Hyperlink", name, 300, y, 700, y + 24, value="https://a.example/lamp/" + re.sub(r"\W+", "-", name.lower()))
             if price: row("Text", price, 300, y + 26, 380, y + 46)
             if stars: row("Text", f"{stars} out of 5 stars", 300, y + 48, 420, y + 66)
