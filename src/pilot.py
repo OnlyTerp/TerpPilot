@@ -450,7 +450,7 @@ class Window(Fresh):
     def describe(self):
         """Every word less is read sooner: a model at home takes most of a second for a window of 1000 words."""
         lines, far, fields, trees, (skip, first, more, spans) = [], [], set(), False, knobs.crowd(self)
-        told = {i: e for i, e in sorted(self.rows.items(), key=lambda x: x[0] not in first) if not (e.get("is_password") or i in skip or self.spare(e) or e["role"] == "Icon" and not self.sees)}
+        told = {i: e for i, e in sorted(self.rows.items(), key=lambda x: x[0] not in first) if not (e.get("is_password") or i in skip or self.spare(e) or e["role"] == "Icon" and not (self.sees or self.guessed(e)))}
         apart = alike.context(getattr(self, "tree", ""), self.rows, told, order=not first)         # which "Edit" is that? Said only where there are several
         for i, e in told.items():
             if e["role"] in ("Edit", "ComboBox", "Spinner"):
@@ -460,6 +460,8 @@ class Window(Fresh):
             for k in ("value", "range", "open", "selected"):
                 if e.get(k) not in (None, ""):
                     row[k] = e[k][:300] if isinstance(e[k], str) else e[k]
+            if e["role"] == "Icon" and not self.sees:
+                row["looks_like"] = e["guess"]
             if e.get("enabled") is False:
                 row["enabled"] = False
             if i in self.options:
@@ -488,15 +490,30 @@ class Window(Fresh):
                 "\nOther text: " + json.dumps([t for t in self.labels if t not in fields], ensure_ascii=False)[:8000] +      # a field's name stands on the field
                 "".join("\nMenu command: " + json.dumps(p, ensure_ascii=False) for p in self.known()))
 
+    def same_shape(self, row):
+        """How many icons look like the same thing as this one. With two bins, the guess does not say which."""
+        return sum(r["role"] == "Icon" and r.get("guess") == row["guess"] for r in self.painted.values())
+
+    def guessed(self, row):
+        """An icon that can be told by words alone: something is known by its shape (glyphs.py), and no other looks like that."""
+        return bool(row.get("guess")) and self.same_shape(row) == 1
+
     def about_painted(self):
         """What the brain has to know about rows that were found in a picture."""
         if not self.painted:
             return ""
         point = lambda **where: (brief if self.short else json.dumps)(dict(do="point", target="the arrow that sends", **where))
+        icons = [r for r in self.painted.values() if r["role"] == "Icon" and r.get("guess")]
+        same = list(dict.fromkeys(f"{n} icons look like {r['guess']}" for r in icons if (n := self.same_shape(r)) > 1))
+        blind = " Icons are not listed, because you cannot see the picture."
+        if icons:
+            blind = ((" An Icon has no words. What it looks like is only a guess from its shape and can be wrong. If it fits what he wants, write " +
+                      point(id=12).replace("the arrow that sends", "the gear that opens the settings") + ", always with what it does." if len(icons) > sum(self.same_shape(r) > 1 for r in icons) else "") +
+                     (f" {', '.join(same)}: they are not listed, because nothing tells which is which. If he means one of them, ask him to press it." if same else "") + " Other icons are not listed, because you cannot see the picture.")
         return ("\nWhat was painted was read from its picture. click works on what has words, set writes into an empty painted Edit, type writes where the cursor is." +
                 (f" An Icon has no words: write {point(id=12)}, always with what it does. " +
                  (f"{'The picture comes with this' if self.shown == 'now' else 'You have the picture'}, with the number of each thing without words beside it, or at the end of a line in the same colour. Where a frame has no number, and for anything else in it, give the place of its middle in pixels: {point(at=[412, 300])}." if self.shown else "look sends you the picture.")
-                 if self.sees else " Icons are not listed, because you cannot see the picture."))
+                 if self.sees else blind))
 
     def above(self, me, rows):
         """The lines of text that stand closely above a control. "Next" or "Done" does not take a question that has its own OK right there, with other words below: there the next part begins.
@@ -937,11 +954,14 @@ class TerpPilot:
             return self.pressing(step["id"], window) or self.beyond(window, window.rows[step["id"]])
         if do == "point":
             from sight import RISKY
-            name, text, there = str(step["target"]), self.waiting(), read_as((getattr(window, "painted", None) or {}).get(step.get("id")) or {})
+            name, text, there = str(step["target"]), self.waiting(), read_as(on := (getattr(window, "painted", None) or {}).get(step.get("id")) or {})
+            guess = on.get("guess") or ""       # by its shape, see glyphs.py. It can only add a question, never take one away
             if (self.guest or STRONG.search(there) or FIRST.search(there) or effects.effect(there) or
                     any(RISK.search(x) or RISKY.search(x) or GUARDS.search(x) or effects.icon(x) or self.unasked(x, True) or text and re.search(r"(?i)arrow|\btick\b|check ?mark", x) for x in words.readings(name))):
                 return whole(words.plain(name), 160) + (f' ("{there}")' if there and there.casefold() not in name.casefold() else "") + (f': "{whole(text)}"' if text else "")
-            return self.beyond(window, dict(role="Button", label=name))
+            if guess and (RISKY.search(guess) or not getattr(window, "sees", False) and (guess == "minus" or text or RISK.search(self.goal) or effects.wants(self.goal))):       # it goes by another name here. Without eyes nobody else has looked: a minus may take away what it stands beside, and any arrow may send
+                return f"{whole(words.plain(name), 160)} (it looks like {guess})" + (f': "{whole(text)}"' if text else "")
+            return self.beyond(window, dict(role="Button", label=name)) or (self.beyond(window, dict(role="Button", label=guess)) if guess in ("save", "upload") else None)
         if do == "menu":                        # with one space between words and without the & that menus mark letters with, as they are compared later
             path = [step["path"]] if isinstance(step["path"], str) else [str(x) for x in step["path"]]
             said, row = [knobs.flat(p) for p in path], window.rows.get(step.get("id"))
@@ -1692,6 +1712,12 @@ class TerpPilot:
         if step["do"] == "point":
             if not window.painted:
                 raise Stop("this window has readable controls, so use click with the number of one" if window.rows else "there is nothing to point at")
+            if not getattr(window, "sees", False):                 # all it knows of an icon is the guess
+                if step.get("id") is None and step.get("at") is None and (icon := reflex.pictured(str(step.get("target") or ""), window.painted.values())):
+                    step = dict(step, id=icon["id"])
+                on = window.painted.get(step.get("id")) or {}
+                if on.get("guess") and not window.guessed(on):
+                    raise Stop(f"{window.same_shape(on)} icons look like {on['guess']}, and nothing tells which is which. Ask him to press it")
             try:
                 row = window.sight.spot(step, window.painted, window.eyes)
             except (ValueError, TypeError) as e:
@@ -2168,6 +2194,8 @@ class TerpPilot:
             if eyes and w.painted and w.sees and (peek or w.bare()):       # with enough readable controls the picture waits until it is asked for, because it takes longer to read
                 key = self.brain, getattr(self.brain, "cut", 0), w.sight, w.sight.reads
                 w.shown, self.sheet = "before" if key == self.pictured else "now", key
+            if eyes and w.painted and not w.sees:
+                w.sight.told(w.painted)
             own = [door.ask(self.host, n, "seen", w, other="", right=door.text) for n in ("gdocs", "mailweb") if not self.guest and hasattr(w, "tap")]
             return w.describe() + knobs.named(w, goal) + "".join(own) + (door.ask(self.host, "across", "more", w, named=dict(still=bool(head)), wait=15, other="", right=door.text) if self.near else "")
 
@@ -2953,8 +2981,11 @@ class TerpPilot:
                 if not hit:
                     return None
             if hit is None and page is not None and (getattr(page, "canvas", None) or page.blind) and reflex.aims(goal):         # painted words can be pressed by name as well
-                hit = reflex.find(goal, page, lambda: list(page.look().painted.values()), None)
+                drawn = []
+                hit = reflex.find(goal, page, lambda: drawn.clear() or drawn.extend(page.look().painted.values()) or drawn, None)
                 hit = hit if hit and hit.kind == "click" else None
+                if hit is None and (icon := reflex.pictured(goal, drawn, True)):
+                    hit = reflex.Reflex("click", icon, f"the {icon['guess']} icon")
             if hit is None and web and reflex.aims(goal) and page.snapshot:     # not there: perhaps the page is still coming up
                 had = [r["label"] for r in page.body]
                 hit = reflex.find(goal, page) if had != [r["label"] for r in page.filled()] else None
@@ -2965,7 +2996,7 @@ class TerpPilot:
                 self.roll.stop()                # something else now
             if hit.kind in LATER:
                 return self.later(hit, page, desktop, end, spent)
-            step = (dict(do="click", id=hit.value["id"]) if hit.kind in ("click", "tab") else dict(do="scroll", way=hit.value) if hit.kind == "scroll" else
+            step = (dict(do="point", id=hit.value["id"], target=hit.name) if hit.kind == "click" and hit.value["role"] == "Icon" else dict(do="click", id=hit.value["id"]) if hit.kind in ("click", "tab") else dict(do="scroll", way=hit.value) if hit.kind == "scroll" else
                     dict(do="open", name=hit.value) if hit.kind == "app" else dict(do="go", url=hit.value) if hit.kind == "go" else
                     dict(do="tab", window=hit.value[0], id=hit.value[1]) if hit.kind == "far tab" else dict(hit.value, do="timer") if hit.kind == "timer" else
                     dict(dict(do="pc"), **(hit.value if isinstance(hit.value, dict) else dict(act=hit.value))))

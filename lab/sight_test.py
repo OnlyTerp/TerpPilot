@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import cv2, numpy as np
-import lab_chrome as lc, native, sight
+import lab_chrome as lc, native, reflex, sight
 from desk import Desk
 from desktop import Desktop
 from eyes import Eyes, Reader
@@ -277,6 +277,75 @@ class Screens:
         return far, s.size
 
 
+def guesses():
+    """Icons that are named by their shape (glyphs.py), for a brain without eyes: told as a guess, never instead of words, never one of two, and no way around a yes."""
+    with np.load(Path(LAB) / "glyphs_test.npz") as z: packed, known = z["pictures"], [x.split()[0] + ":" + x.split()[1] for x in str(z["icons"]).split("\n")]
+    def paste(page, name, x, y):
+        a = packed[known.index("heroicons:" + name)]; ink = (np.stack([a >> 4, a & 15], -1).reshape(24, 24) / 15)[..., None]; part = page[y:y + 24, x:x + 24]; part[:] = (part * (1 - ink)).astype(np.uint8)
+    class Painted(sight.Sight):
+        size, k, corner = 1.0, 1.0, (0, 0)
+        def shot(self, window):
+            page = np.full((400, 700, 3), 250, np.uint8)
+            for name, x, y in self.icons: paste(page, name, x, y)
+            return page
+    count = itertools.count(1)
+    def shown(icons, words=(), sees=False, kind=Window, w=None):
+        w = w or kind(None, 0, 0); w.at, w.app, w.title, w.sees, w.short, w.blind, w.options, w.number = dict(window_id=0), "x", "Paint", sees, False, True, {}, lambda n: next(count); w.labels = []
+        w.sight = getattr(w, "sight", None) or Painted(); w.sight.icons = icons
+        w.sight.look(w, Fake(words=lambda png: [[(t, x, y, 10 * len(t), 14)] for t, x, y in words])); w.painted = w.rows = dict(w.sight.rows); w.ocr = w.sight.words
+        return w
+    L = TerpPilot(None, None, None); L.typed = None; L.goal = L.spoken = "x"
+    of = lambda w, guess: next((i for i, r in w.painted.items() if r.get("guess") == guess), None)
+    ask = lambda w, guess, target: L.risk(dict(do="point", id=of(w, guess), target=target), w)
+    def refused(w, **step):
+        try: return L.spot(dict(dict(do="point", target="it"), **step), w, None)[0]["id"] and ""
+        except Exception as e: return str(e)
+    tools = [("cog-6-tooth", 40, 40), ("magnifying-glass", 140, 40), ("trash", 240, 40), ("beaker", 340, 40)]
+    w = shown(tools, [("Hello", 40, 200)]); told = w.describe(); gear, glass, bin_, none = (of(w, g) for g in ("settings", "search", "bin", ""))
+    check("icons get a guess by their shape, and one that is not known gets none", None not in (gear, glass, bin_, none) and w.painted[none]["role"] == "Icon", {i: (r["role"], r["guess"]) for i, r in w.painted.items()})
+    check("a brain without eyes is told what an icon looks like, as a guess", f'{{"id":{gear},"role":"Icon","name":"","looks_like":"settings"}}' in told and "only a guess" in told, told)
+    check("and not of the one that nothing is known about", f'"id":{none},' not in told and "Other icons are not listed" in told, told)
+    blank = shown([("beaker", 340, 40)], [("Hello", 40, 200)]).describe()
+    check("where no icon has a guess, everything is as it was", '"Icon"' not in blank and "looks" not in blank and " Icons are not listed, because you cannot see the picture." in blank, blank)
+    eyes = shown(tools, [("Hello", 40, 200)], True).describe(); check("a brain that sees is told nothing of it", "looks" not in eyes and eyes.count('"Icon"') == 4, eyes)
+    check("the gear is pressed without a question", not ask(w, "settings", "the gear") and not refused(w, id=gear) and not refused(w, target="the gear icon"), (ask(w, "settings", "the gear"), refused(w, id=gear)))
+    check("a bin asks, whatever the brain calls it, with eyes or without", all("looks like bin" in (ask(x, "bin", "the gear") or "") for x in (w, shown(tools, (), True))), ask(w, "bin", "the gear"))
+    check("a name that asks by itself still does, and says no more than before", ask(w, "settings", "the bin") == "the bin" and ask(w, "bin", "the bin") == "the bin", ask(w, "bin", "the bin"))
+    for guess in ("send", "share"): w.painted[gear]["guess"] = guess; check(f"so does what looks like {guess}", ask(w, guess, "the star")); w.painted[gear]["guess"] = "settings"
+    w.painted[gear]["guess"] = "minus"; asks = bool(ask(w, "minus", "the minus")); w.sees = True; check("without eyes a minus asks too, because it may take something away", asks and not ask(w, "minus", "the minus")); w.sees = False
+    w.painted[gear]["guess"] = "up"; L.typed = "Message", "hello"; check("and any arrow while a text waits to be sent", ask(w, "up", "the up button")); L.typed = None; w.painted[gear]["guess"] = "settings"
+    two = shown([("trash", 40, 40), ("trash", 40, 140), ("cog-6-tooth", 240, 40)], [("Hello", 340, 200)]); told = two.describe(); same = [i for i, r in two.painted.items() if r["guess"] == "bin"]
+    check("of two that look the same none is offered, and it is said", len(same) == 2 and not any(f'"id":{i},' in told for i in same) and "2 icons look like bin" in told and '"looks_like":"settings"' in told, told)
+    check("nor pressed", "2 icons look like bin" in refused(two, id=same[0]), refused(two, id=same[0]))
+    find = lambda x, text: (r := reflex.pictured(text, x.painted.values(), True)) and r["guess"]
+    check("a short command finds the one icon that looks like it", [find(w, t) for t in ("click the gear", "press search", "click the settings icon", "press the magnifying glass")] == ["settings", "search", "settings", "search"], [find(w, t) for t in ("click the gear", "press search", "click the settings icon", "press the magnifying glass")])
+    check("not what throws away, not what nobody sees, and only when a press is asked for", not any(find(w, t) for t in ("click the bin", "press delete", "click the trash", "press share", "click the star", "open settings", "show me the gear", "press the second gear")))
+    more = shown(tools + [("cog-6-tooth", 440, 40)]); check("not one of two", more.same_shape(more.painted[of(more, "settings")]) == 2 and not find(more, "click the gear") and find(more, "press search") == "search")
+    text = shown(tools, [("Settings", 40, 200)]); check("and not where words say the same: what was read counts more than a guess", of(text, "settings") and not find(text, "click the gear") and not find(text, "press settings") and find(text, "press search") == "search")
+    def says(goal, sees=False, pictures=tools):           # all of the way that needs no model, up to the press
+        x, did = shown(pictures, [("Hello", 40, 200)], sees), []; x.look = x.read = lambda: x; x.snapshot = None
+        L.window, L.goal, L.spoken, L.steps, L.first, L.act = x, goal, goal, [], None, lambda step, window: (did.append((L.spot(step, window, None)[0]["do"], window.painted[step["id"]]["guess"])), L.steps.append(step))
+        try: L.reflex(goal, time.perf_counter())
+        finally: L.goal = L.spoken = "x"; del L.act
+        return did
+    got = {(t, sees): says(t, sees) for t in ("click the gear", "press search", "click the bin", "click the star") for sees in (True, False)}
+    check("it presses the gear without a model, and leaves the bin to the long way with its question", all(v == dict(gear=[("point", "settings")], search=[("point", "search")]).get(t.split()[-1], []) for (t, _), v in got.items()), got)
+    import page as pages
+    tab = pages.Page.__new__(pages.Page); tab.title, tab.url, tab.tabs, tab.body, tab.blind, tab.sees, tab.short, tab.painted = "Board", "", [], [], False, False, True, dict(w.painted); told = tab.describe()
+    check("and on a web page it is told the same", f"[{gear}] icon, looks like settings" in told and f"[{none}] icon" not in told and 'point "the gear that opens the settings" 12' in told, told)
+    runs, real = [], sight.glyphs.named; sight.glyphs.named = lambda *a: runs.append(1) or real(*a)
+    try:
+        shown(tools, [("Hello again", 40, 200)], w=w); again = len(runs); shown([("star", 40, 40)] + tools[1:], [("Hello again", 40, 200)], w=w); changed = len(runs) - again
+    finally: sight.glyphs.named = real
+    check("an icon that still looks the same is not looked up again, one that changed is", again == 0 and changed == 1 and of(w, "star") and not of(w, "settings"), (again, changed))
+    turned = shown(tools); turned.sight.told(turned.painted); was = of(turned, "settings"); shown([("star", 40, 40)] + tools[1:], w=turned)
+    check("a number that belongs to another icon by now is not pressed, also when nobody saw the picture", refused(turned, id=was) and not refused(turned, id=of(turned, "search")), refused(turned, id=was))
+    full = [(n, 20 + 48 * x, 20 + 60 * y) for y, x in itertools.product(range(5), range(12)) for n in [("cog-6-tooth", "trash", "star", "beaker")[x % 4]]]
+    many = shown(full); icons = [r["box"] for r in many.painted.values() if r["role"] == "Icon"]; page = many.sight.read; t = time.thread_time(); [real(page, b) for b in icons]; ms = 1000 * (time.thread_time() - t)          # its own work: other tests may run beside it
+    t = time.perf_counter(); shown(full, [("New", 20, 370)], w=many); print(f"      {len(icons)} icons: {ms:.0f} ms the first time, {1000 * (time.perf_counter() - t):.0f} ms for the whole next look")
+    check("quick enough for sixty", len(icons) == 60 and ms < 300, (len(icons), ms))
+
+
 def screens():
     spots, places = ((.13, .15), (.5, .5), (.9, .9)), dict(plain=(100, 80, 940, 680), left_of_the_main_screen=(-1900, -300, -1200, 240), partly_off=(-333, -7, 401, 577), maximised=(-8, -8, 1288, 728), odd=(101, 83, 714, 602))
     wrong, n = {}, 0
@@ -488,7 +557,7 @@ def main():
         check("a button that says something else by now is not pressed", r["S"]["drafts"] == old and "changed since" in r["heard"][-1][0], r)
         open_()
         r = run("Settings please, the gear up there", 'fail "I cannot see icons."', sees=False)
-        check("a brain that cannot see gets the words, and no picture", r["heard"][0][1] is None and '"Save draft"' in r["heard"][0][0] and "] icon" not in r["heard"][0][0], r["heard"][0][0])
+        check("a brain that cannot see gets the words, and no picture", r["heard"][0][1] is None and '"Save draft"' in r["heard"][0][0] and all(", looks like " in x for x in r["heard"][0][0].split("\n") if "] icon" in x), r["heard"][0][0])
         r = run("Open the one from Priya, if it is there", 'click <Priya Nair>\ndone shows "with Priya" "Here."', sees=False)
         check("and presses them like any other brain", r["status"] == "done" and r["S"]["tab"] == "Priya Nair", r)
         t = time.perf_counter(); r = run("click save draft"); quick = round(1000 * (time.perf_counter() - t))
@@ -575,7 +644,7 @@ def with_model(brain, L, d, hwnd, url):
 
 
 if __name__ == "__main__":
-    "claude" in sys.argv or rules() or screens()
+    "claude" in sys.argv or rules() or guesses() or screens()
     "claude" in sys.argv or (rules(), lines())
     "rules" in sys.argv or main()
     print(f"{good} good, {bad} bad"); sys.exit(bool(bad))

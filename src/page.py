@@ -1067,8 +1067,8 @@ class Page(Window):
             body.append("Passwords, codes and proof that he is human are his to give. If the goal needs one, do what comes before it, then end with fail and \"Your turn: \" and what he has to do. You go on after that.")
         if self.painted:
             body.append("Painted part, read from its picture:")
-            body += [f"[{i}] {r['role'].lower()}" + (f" {q(r['label'])}" if r["label"] else "") + (f" = {q(r['value'])}" if r["value"] else "")
-                     for i, r in self.painted.items() if self.sees or r["role"] != "Icon"]
+            body += [f"[{i}] {r['role'].lower()}" + (f" {q(r['label'])}" if r["label"] else "") + (f" = {q(r['value'])}" if r["value"] else "") + (f", looks like {r['guess']}" if r["role"] == "Icon" and not self.sees else "")
+                     for i, r in self.painted.items() if self.sees or r["role"] != "Icon" or self.guessed(r)]
         size = 0
         for n, line in enumerate(body):
             size += len(line)

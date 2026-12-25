@@ -19,6 +19,7 @@ import cv2
 import numpy as np
 
 import effects
+import glyphs
 import native
 import terminal
 import tk
@@ -656,11 +657,14 @@ class Sight:
             self.rows = {}
             for i, (role, label, value, box) in enumerate(found):
                 n = left[same[i]] if i in same else window.number(next(self.count))
-                row = dict(id=n, role=role, label=label, value=value, at=self.outer(box), seen=True, enabled=True, is_password=False, focused=False, selected=None, web=True, hint="", plain=False, look=0, box=box, read=self.reads + 1)
+                row = dict(id=n, role=role, label=label, value=value, at=self.outer(box), seen=True, enabled=True, is_password=False, focused=False, selected=None, web=True, hint="", plain=False, look=0, box=box, read=self.reads + 1, guess="")
                 if i in same:
                     was = old[n]
                     still = other is not None and was["box"] == box and not self.part(other, box).any()
                     row["look"] = was["look"] + (not still)
+                if role == "Icon":              # what it may show, by its shape. Half a millisecond each, so not again for one that looks the same, with what is right beside it
+                    rim = round(.22 * max(box[2] - box[0], box[3] - box[1])) + 6
+                    row["guess"] = was["guess"] if i in same and np.array_equal(self.part(had, was["box"], rim), self.part(now, box, rim)) else glyphs.named(now, box)
                 self.rows[n] = row
             self.place, self.late = (self.corner, self.k, self.size), None
             self.image, self.read, self.cursor, self.reads = now, now, cursor, self.reads + 1
@@ -679,6 +683,10 @@ class Sight:
         return {i: r for i, r in self.rows.items() if not any(holds(t, middle(r["at"])) for t in taken)}
 
     # ---- for the brain ----------------------------------------------------
+    def told(self, rows):
+        """A brain without eyes got these: a number has to look as it did then, or what was said about it is about another icon."""
+        self.meant = {i: self.part(self.read, r["box"]) for i, r in rows.items()}
+
     def drawn(self, rows):
         """The picture for a brain that sees, with a number beside everything that words do not tell apart. Base64."""
         self.given = given = self.read

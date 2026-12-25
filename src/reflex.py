@@ -519,6 +519,28 @@ def called(want, rows):
     return any(r["role"] in PRESSABLE and label(r) in names(want) for r in rows)
 
 
+# What he may call an icon that glyphs.py knows by its shape. Not what throws away, sends or shares, and not "mute": the crossed out speaker can mean that it is off, or turn it off
+SHAPES = {"close": "close|x|cross", "menu": "menu|hamburger", "settings": "settings|gear|cog|gear wheel|cogwheel", "search": "search|magnifying glass|magnifier", "plus": "plus", "minus": "minus", "back": "back", "forward": "forward", "up": "up", "down": "down",
+          "home": "home|house", "edit": "edit|pencil|pen", "save": "save|floppy|floppy disk", "download": "download", "upload": "upload", "print": "print|printer", "pause": "pause", "next": "next", "previous": "previous", "volume": "volume|speaker",
+          "microphone": "microphone|mic", "camera": "camera", "star": "star", "heart": "heart", "bell": "bell|notifications", "user": "user|person|profile", "mail": "mail|email|envelope", "attach": "attach|paperclip|paper clip", "link": "link|chain", "copy": "copy",
+          "refresh": "refresh|reload", "undo": "undo", "redo": "redo", "more": "more|three dots|dots", "filter": "filter|funnel", "calendar": "calendar", "lock": "lock|padlock", "eye": "eye", "folder": "folder"}
+
+
+def pictured(text, rows, press=False):
+    """The one painted icon that looks like that: "click the gear". Only a guess, so nothing if two look like it, or if any words there say it. press: only when he asks for a press, because "open settings" can be another thing."""
+    said, rows = plain(text), list(rows)
+    m = AIM.fullmatch(said)
+    if press and not (m and m[1]):
+        return None
+    want = KINDWORD.sub("", re.sub(r"^(?:the|my) ", "", m[2] if m else said))
+    guess = next((g for g, x in SHAPES.items() if want in x.split("|")), None)
+    hits = [r for r in rows if r["role"] == "Icon" and r.get("guess") == guess] if guess else []
+    known = {want, guess, *SHAPES[guess].split("|")} if guess else ()
+    if len(hits) != 1 or any(f" {x} " in f" {' '.join(words.clean(r.get(k) or ''))} " for r in rows for k in ("label", "value") for x in known):
+        return None
+    return hits[0]
+
+
 AD = re.compile(r"googleadservices\.com/|doubleclick\.net/|/aclk\?")
 
 
