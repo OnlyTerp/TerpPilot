@@ -99,6 +99,10 @@ TESTS.append("offline_test.py")
 TESTS.append("spare_voice_test.py"); STRICT.add("spare_voice")          # who may say yes in a call that this PC's own voice took over
 TESTS.insert(20, "java_test.py plain"); ELSEWHERE["tk"] = "a hidden desktop"
 
+# One run for all 31 languages takes longer than a test may. The groups are about as long as each other
+LANGUAGES = "es de fr pt it", "nl pl sv", "da no fi", "cs sk hu", "ro tr", "ru uk", "el bg hr", "id vi", "ca he", "ar hi", "ja zh", "ko", "th"
+for t in ("tongue_test.py", "ends_test.py", "longtalk_test.py"): TESTS[TESTS.index(t):TESTS.index(t) + 1] = [f"{t} {x}" for x in LANGUAGES]
+TESTS.append("longtalk_test.py rules en")
 TESTS.append("gathered_test.py")
 TESTS.append("start_test.py")
 TESTS.insert(8, "renew_test.py"); STRICT.add("renew")
@@ -240,7 +244,7 @@ TESTS.append("questions_test.py")       # a yes that comes too soon
 TESTS.append("everypc_test.py")
 TESTS.insert(1, "nearby_test.py")          # with "window" it clicks through the settings page in a Chrome
 TESTS.append("setup_questions_test.py")
-TESTS.append("barmic_test.py")          # the bar while the microphone is blocked, held or silent, in a Chrome without a window
+TESTS += ["barmic_test.py", "barmic_test.py nl pl sv da no fi cs sk hu", "barmic_test.py ro tr ru uk el bg hr id vi", "barmic_test.py ca he ar hi ja zh ko th"]          # the bar while the microphone is blocked, held or silent, in a Chrome without a window
 
 
 def name(test): return re.sub(r"_test$", "", Path(test.split()[0]).stem)
@@ -676,7 +680,7 @@ def main(words):
             picked = share(TESTS, *part) if part else longest(t for t in TESTS if not words or name(t) in words)          # shared out before anything is left out: every machine has to come to the same
             if part: print(f"Share {part[0]} of {part[1]}: {len(picked)} of {len(TESTS)} tests", flush=True)
             if not CHROME and "sheet_test.py startup" in picked: picked.remove("sheet_test.py startup"); print("LOOK  no Chrome here, so lab/sheet_test.py was left out")
-            if not CHROME and not os.environ.get("TERPPILOT_CHROMIUM") and "barmic_test.py" in picked: picked.remove("barmic_test.py"); print("LOOK  no Chrome here, so lab/barmic_test.py was left out")
+            if not CHROME and not os.environ.get("TERPPILOT_CHROMIUM") and "barmic_test.py" in {x.split()[0] for x in picked}: picked = [x for x in picked if x.split()[0] != "barmic_test.py"]; print("LOOK  no Chrome here, so lab/barmic_test.py was left out")
             if not shutil.which("node") and "mate_test.py" in picked: picked.remove("mate_test.py"); print("LOOK  no Node.js here, so lab/mate_test.py was left out")
             if CI and "bell_test.py" in picked: picked.remove("bell_test.py"); print("LOOK  nobody has tried yet whether Windows keeps timers for programs on GitHub's machines, so lab/bell_test.py was left out")
             failed = tests(picked, tmp, once)

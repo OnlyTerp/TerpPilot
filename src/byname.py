@@ -64,7 +64,7 @@ def same(said, name, loose=False):
 
 def bare(name):
     """Does it only answer a question, without a word about what happens then? For that one the question has to be read first."""
-    return any(effects.vague(x) == "no" or effects.PLAIN_YES.fullmatch(x) for n in {flat(name), *less(name)} for x in (n, LETTER.sub("", n)))
+    return any(effects.vague(x) == "no" or effects.PLAIN_YES.fullmatch(x) or effects.agrees(x) for n in {flat(name), *less(name)} for x in (n, LETTER.sub("", n)))
 
 
 def dialogs(tree, whole=False):

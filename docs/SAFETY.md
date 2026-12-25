@@ -22,7 +22,7 @@ Code decides, not the AI model, and there is no switch to turn it off. It asks b
 - empties cells, deletes rows or columns, or replaces more than ten filled cells of a spreadsheet, or puts in a formula that reaches outside the file
 - uses a tool of a [server you connected](PRIVACY.md#only-when-you-ask-for-it): every time if the tool may change or send something or would be given something private you did not say, and now and then if it only looks something up. It has to believe what a server says about its own tools, so connect only servers you trust
 
-It knows the words on such buttons in the six languages it can listen in.
+It knows the words on such buttons in English and in the 31 other languages of its settings, whichever you chose. No native speaker has checked them. Of a plain OK or Yes it goes by the question above it: [more about that](LANGUAGES.md#risky-buttons).
 
 **A whole list, one yes.** For "unsubscribe from all of these", the question shows every item. Your yes counts for those and no others. If it presses a button for each of them, it shows up to 30 at a time and asks for each part. What a single press would do without asking, a list does without asking too, up to 200 times, if the button says something harmless such as "Like" or "Save". Before it presses many buttons whose words it does not know, it asks.
 

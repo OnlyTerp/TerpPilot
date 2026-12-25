@@ -127,7 +127,7 @@ The scores of the 48 jobs are the last of six runs: what went wrong in the ones 
 - Whole lists, copying between windows and drag and drop were tried on practice pages only.
 - Opening a menu can take the keyboard away for up to a second.
 - Watches and planned routines work only while TerpPilot is open, unless you add "even when you are closed" to a plan. Timers and planned backups work anyway.
-- Spanish, German, French, Portuguese and Italian are new, and no native speaker has checked them. The settings page is English only. Dictation writes in the language you chose, but corrections such as "no, make that Thursday" work only in English.
+- English works best. No native speaker has checked the 31 other languages: [what works in them](docs/LANGUAGES.md). The settings page is English only. Dictation writes in the language you chose, but corrections such as "no, make that Thursday" work only in English.
 - API keys were tested against a pretend service only, the start phrase with computer voices only, and no real screen reader has been tried.
 - The local voice is plainer than the live one, and after a third to half a second of quiet it can take a sentence as finished.
 - It depends on programs of others: [Cua Driver](https://cua.ai/docs/cua-driver) for the clicks, Claude Code and Codex for your plans, and the apps you use. When one of them changes, something here can stop working until it is mended.

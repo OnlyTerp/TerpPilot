@@ -374,7 +374,7 @@ class Kokoro(Reader):
             raise LookupError(f"Kokoro has no voice called {name}")
         self.name = name or ("af_heart" if "af_heart" in have else have[0])
         self.title, self.english = f"Kokoro, {self.name}", self.name[0] in "ab"
-        self.language = self.TONGUES.get(self.name[0], "en")[:2]
+        self.language = self.TONGUES.get(self.name[0], "en")[:2].replace("cm", "zh")         # "cmn" is what the voice is told, "zh" what the rest of the program calls Chinese
 
     def pace(self, speed):
         self.speed = max(50, min(200, speed)) / 100         # it refuses anything else

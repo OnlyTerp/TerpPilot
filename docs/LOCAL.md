@@ -141,6 +141,8 @@ Or `--speaker piper`. With both on your PC, Kokoro talks, unless you write `engi
 
 **When your speech server is off,** this PC's own voice and ears take over with that very sentence, and TerpPilot tells you once. It looks every 20 seconds whether the server is back.
 
+**In another language than English,** this PC's ears need one more model, and Windows a voice for it: [Other languages](LANGUAGES.md#hearing-you).
+
 ## Fine-tuning the settings
 
 Everything is in `data/setup.toml`:

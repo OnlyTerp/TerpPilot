@@ -621,7 +621,7 @@ def trails(text, sure=False):
     if (STRANDED.match(text.strip()) or ALL_SAID.search(text.strip())) and not re.search(r"(?:\.\.|\u2026)\W*$", text):
         return False
     aloud = ALOUD.match(text)                   # "open the, you know"
-    return any(TRAILS.search(t) or TOWARDS.search(t) or not sure and HALFWAY.search(t) for t in (text.strip(), aloud[1] if aloud and not sure else "")) or tongue.has("more", text)
+    return tongue.code not in tongue.FILES and any(TRAILS.search(t) or TOWARDS.search(t) or not sure and HALFWAY.search(t) for t in (text.strip(), aloud[1] if aloud and not sure else "")) or tongue.has("more", text)
 
 
 def breaks_off(text):
@@ -1047,7 +1047,7 @@ def instead(text):
         if not said or STAYS.match(said) or only_answer(part) or tongue.en(part) in SOON:
             continue
         begins = part == parts[n].strip() and not (n and parts[n - 1] == ",")         # there every word has a capital
-        if has_order(part) or ELSE.match(said) or AT.fullmatch(said) or A_NAME.fullmatch(part) and not begins or tongue.instead(part, begins):
+        if has_order(part) or ELSE.match(said) or tongue.code not in tongue.FILES and AT.fullmatch(said) or A_NAME.fullmatch(part) and not begins or tongue.instead(part, begins):
             return True
     return False
 

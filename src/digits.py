@@ -148,10 +148,19 @@ def beside(row, line):
     return {(r["label"], round((r["at"][1] - top) / 3)) for r in line if r["label"] != row["label"] and r["at"][1] < row["at"][3] and r["at"][3] > top}
 
 
+def alike(a, b):
+    """The same words, or a button beside it that he has just pressed: "Like Maya's post" is "Liked Maya's post" now."""
+    if a == b:
+        return True
+    (x, _, more), (y, _, rest) = a.partition(" "), b.partition(" ")
+    x, y = sorted((x, y), key=len)
+    return more == rest and len(x) > 2 and x.isalpha() and y.isalpha() and y.startswith(x) and len(y) - len(x) < 4
+
+
 def swapped(was, now):
     """Is it in another line of the list now? Then most words beside it are others. What slides past at its side stands at another height, and does not count."""
     now = {x for x in now if any(abs(x[1] - y[1]) < 2 for y in was)}
-    return bool(now) and 2 * sum(any(a == b and abs(h - k) < 2 for b, k in now) for a, h in was) < len(was)
+    return bool(now) and 2 * sum(any(alike(a, b) and abs(h - k) < 2 for b, k in now) for a, h in was) < len(was)
 
 
 def title(row):

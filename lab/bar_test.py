@@ -309,7 +309,7 @@ def main():
         check("a dead microphone is told", js("$('line').textContent+'|'+$('sub').textContent") == "Your microphone is silent|Is it muted or switched off?", js("$('line').textContent")); shot("no-sound"); js("ear=null;mic=null;say('','','quiet');1")
         # whose turn it is, by the outline of the mark alone: the middle against the two ends
         sound, tall = "({level:()=>%s,bands:()=>new Uint8Array(256).fill(200)})", "(()=>{const h=[...document.querySelectorAll('#mark i')].map(b=>b.offsetHeight);return [h[2],h[0],h[4]]})()"; js("pc={};busy='';held=false;1"); seen = {}
-        for name, you, her in (("rest", 0, 0), ("his", .2, 0), ("its", 0, .3), ("both", .1, .3), ("after", 0, 0)): js(f"ear={sound % you};mouth={sound % her};1"); time.sleep(1.2); seen[name] = js(tall)
+        for name, you, her in (("rest", 0, 0), ("his", .2, 0), ("its", 0, .3), ("both", .1, .3), ("after", 0, 0)): js(f"ear={sound % you};mouth={sound % her};stir();1"); time.sleep(1.2); seen[name] = js(tall)
         js("ear=null;mouth=null;1"); check("the mark: his voice is tall in the middle, its own at both ends, and it rests when nothing sounds", seen["his"][0] > 1.5 * max(seen["his"][1:]) and all(1.5 * seen[k][0] < min(seen[k][1:]) for k in ("its", "both")) and seen["rest"] == seen["after"] and len(set(seen["rest"])) == 1, seen)
         # a screen reader
         js("$('aloud').textContent='';1"); push(t="heard", text="and this is me talking", final=False); time.sleep(.6); quiet = js("$('aloud').textContent"); js("pc=null;1"); push(t="saying", text="It is four."); time.sleep(.6)

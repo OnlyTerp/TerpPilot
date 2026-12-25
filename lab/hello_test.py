@@ -277,7 +277,7 @@ def tongues(server):
             check(f"{c}: asks for help and gets it", got == ["ideas"] * 4 + ["around"] or c not in asked, got)
             check(f"{c}: also by its name", c != "de" or asking(H, "Hey Terp, was kannst du?").get("act") == "ideas"); check(f"{c}: English still works", asking(H, "what can you do"))
             a, b = H.serve(dict(do="hello", act="ideas"), None), H.serve(dict(do="hello", act="more"), None); print("  ", a, "\n  ", b)
-            check(f"{c}: the answer is in his language", w["try"]["open YouTube"] in a and a != b and not any(f"\u201c{x}" in a + b for x in w["try"]), a)
+            check(f"{c}: the answer is in his language", w["try"]["open YouTube"] in a and a != b and not any(f"\u201c{x}" in a + b for x, own in w["try"].items() if own != x), a)
             H.clicked(dict(t="open")); check(f"{c}: the welcome and the tip too", w["try"]["open YouTube"] in h.said_[0] and h.said_[0].startswith(w["lines"]["hi"][:8]) and h.pushed[0]["text"] == w["try"]["open YouTube"], h.said_)
             H.noted(w["try"]["open YouTube"], dict(status="done", steps=[])); check(f"{c}: doing it counts", H.lesson())
             at[0] = 3; check(f"{c}: later 'what now' is no question about it", c not in asked or not asking(H, asked[c][2]))
