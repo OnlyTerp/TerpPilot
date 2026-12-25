@@ -61,6 +61,8 @@ def towards(r, deed):
 def verdict(r, did, asked, text):
     """One of the four, from what was written down. did: see named(). text: all of it, with numbers and names."""
     if not did: return "planner" if asked else "lost"
+    if did == ["habit long"] and r["want"] == "think":          # cut up and handed on part by part, each to whoever it is for. Then nothing he said may be missing
+        return "planner" if all(w in text.casefold() for w in re.findall(r"\w+", r["say"].casefold()) if w not in ("and", "then")) else "WRONG"
     text, has = text.casefold(), str(r.get("has", "")).casefold(); fits = all(re.match(rf"(?:{FAMILY[r['want']]})(?!\w)", d) and towards(r, d) for d in did)
     if asked: return "planner" if fits or r["want"] == "think" else "WRONG"          # the first half is done and the model has the rest. For what needs thought nobody has written down which half that may be: it is counted as begun
     if has and not re.search(rf"(?<!\d){re.escape(has)}(?!\d)" if has.isdigit() else re.escape(has), text): return "WRONG"           # 2 is not 20
@@ -79,6 +81,8 @@ def itself():
         ("tab", "close it", "", ["pc close tab"], False, "", "at once"), ("tab", "close it", "", ["open notepad"], False, "", "WRONG"), ("tab", "", "", ["pc next"], False, "", "WRONG"), ("window", "", "", ["pc louder"], False, "", "WRONG"), ("stop", "", "", ["stop"], False, "", "at once"), ("stop", "", "", [], False, "", "lost"), ("mode", "quiet mode", "", ["mode hush"], False, "", "at once"),
         ("mode", "ends the waiting", "", ["mode hold"], False, "", "WRONG"), ("sound", "Lower the volume", "", ["pc quieter"], False, "", "at once"), ("sound", "Lower the volume", "", ["pc louder"], False, "", "WRONG"), ("sound", "Mute the sound", "", ["pc unmute"], False, "", "WRONG"), ("sound", "sound back on", "", ["pc mute"], False, "", "WRONG"),
         ("sound", "", "", ["pc mute", "close x"], False, "", "WRONG"), ("call", "Mute the microphone", "", ["pc mute"], False, "", "WRONG"), ("timer", "Cancels an alarm", "", ["timer set"], False, "", "WRONG"), ("tab", "", "", ["pc mute"], True, "", "WRONG"), ("search", "", "porto", ["go x"], False, "flights to lisbon no wait to porto", "WRONG"))]
+    long = dict(want="think", say="open my mail, mute the music and then read it to me")
+    ok += [verdict(long, ["habit long"], False, "open my mail mute the music read it to me") == "planner", verdict(long, ["habit long"], False, "open my mail mute the music") == "WRONG", verdict(dict(long, want="tab"), ["habit long"], False, "open my mail mute the music read it to me") == "WRONG"]
     bad = [f"{a}: {r}" for a, r in rows() if r.get("want") not in FAMILY or not str(r.get("say", "")).strip()]
     said = collections.Counter(re.sub(r"\W+", " ", r["say"].casefold()).strip() for _, r in rows()); bad += [f"twice: {k}" for k, n in said.items() if n > 1]
     return all(ok), bad

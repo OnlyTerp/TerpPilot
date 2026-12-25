@@ -210,8 +210,10 @@ def turned(text):
 
 def opposite(a, b):
     """Is a word of the one turned around in the other? "mute" and "unmute", "move" and "remove" are nearly the same letters, and "on" is too small a word to be missed."""
+    if "".join(a) == "".join(b):            # "re-open" and "reopen", "in to" and "into" are only written apart
+        return False
     a, b = set(a) - set(b), set(b) - set(a)
-    undone = lambda x, y: any(x.startswith(p) and (x[len(p):] == y or len(y) > 3 and x[len(p):][:4] == y[:4]) for p in ("un", "dis", "de", "re", "in"))
+    undone = lambda x, y: {x, y} != {"to", "into"} and any(x.startswith(p) and (x[len(p):] == y or len(y) > 3 and x[len(p):][:4] == y[:4]) for p in ("un", "dis", "de", "re", "in"))
     return any({x, y} in PAIRS or undone(x, y) or undone(y, x) for x in a for y in b)
 
 

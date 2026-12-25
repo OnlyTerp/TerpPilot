@@ -175,12 +175,12 @@ if len(sys.argv) < 2 or sys.argv[1] == "plain":         # no sound, no model, no
         T.halted, H.s.active = False, "read it"; looked.clear(); t = threading.Thread(target=T.serve, args=(step, window), daemon=True); t.start(); looked.wait(5); time.sleep(.05); T.halted = True; T.roll.stop(); H.stop(); t.join(9); H.s.active = None
     H.voice.said.clear(); stopped(dict(do="listen", act="read"), page_); time.sleep(.4)
     check("stop while the page is still being opened: it is not read out afterwards", lambda: not L.reading and not H.voice.said); L.stop(); L.open = opened; L.book = None
-    far = types.SimpleNamespace(fox=False, at=dict(window_id=0), body=[], n=0, doc=types.SimpleNamespace(CurrentBoundingRectangle=types.SimpleNamespace(left=0, top=0, right=9, bottom=9)))
+    far = types.SimpleNamespace(fox=False, leaving=lambda: lambda: False, at=dict(window_id=0), body=[], n=0, doc=types.SimpleNamespace(CurrentBoundingRectangle=types.SimpleNamespace(left=0, top=0, right=9, bottom=9)))
     def steady(): looked.set(); time.sleep(.3); far.n += 1; far.body = [dict(id=1, at=(0, far.n))]; return far
-    far.steady = steady; was = pages.depth, pages.nudge, roll.Roll.run; pages.depth, pages.nudge, roll.Roll.run = lambda doc: 50.0, lambda doc: None, lambda *a: None
+    far.steady = steady; was = pages.depth, pages.nudge, roll.Roll.run, pages.turns_at; pages.depth, pages.nudge, roll.Roll.run, pages.turns_at = lambda doc: 50.0, lambda doc: None, lambda *a: None, lambda *a: True
     T.services["pc"] = lambda step, window: T.roll.start(window); stopped(dict(do="pc", act="keep scrolling"), far)
     check("nor does a page begin to scroll by itself after it", lambda: far.n > 1 and not T.roll.on); T.halted = False; T.serve(dict(do="pc", act="keep scrolling"), far)
-    check("without a stop it does", lambda: T.roll.on); T.roll.stop(); pages.depth, pages.nudge, roll.Roll.run = was
+    check("without a stop it does", lambda: T.roll.on); T.roll.stop(); pages.depth, pages.nudge, roll.Roll.run, pages.turns_at = was
 
     # ---- a video that stands still: Windows sends nothing at all then
     class Still:
