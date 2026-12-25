@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / "release" / "public"        # before the export the guides lie in two places, afterwards in one
 PLACES = [PUBLIC, ROOT] if PUBLIC.is_dir() else [ROOT]
 sys.path[:0] = [str(ROOT / "src" if (ROOT / "src").is_dir() else ROOT)]; sys.stdout.reconfigure(encoding="utf-8")
-import reflex, words
+import hello, reflex, words
 
 MADE = {"requirements.txt", "lab/requirements.txt", "src"}                 # the export writes these
 # Written for people who build TerpPilot itself. They do not go out
@@ -91,6 +91,10 @@ def at_once(said):
 table = PAGES["docs/COMMANDS.md"].split("## At once")[1].split("\n## ")[0]
 said = [s for row in table.splitlines() if row.startswith("| ") for s in re.findall(r'"([^"]+)"', row.split(" Then ")[0])]
 bad += [("docs/COMMANDS.md", repr(s), "is said to work without a model, and does not") for s in said if not at_once(s)]
+first = dict(re.findall(r"^(\d+)\. (.+)$", PAGES["docs/FIRST.md"], re.M))                    # "Ten things to say first" says which of them need no model, and how the introduction comes back
+quick = re.search(r"No AI model.*\| (\d(?:, \d)*), and the timer in (\d)", PAGES["docs/FIRST.md"])
+bad += [("docs/FIRST.md", n, "is said to work without a model, and does not") for n in (quick[1].split(", ") + [quick[2]] if quick else "0") if not (say := re.findall(r'"([^"]+)"', first.get(n, ""))) or not at_once(say[0])]
+bad += [("docs/FIRST.md", "does not say", s) for s, rule in (("show me around again", hello.AROUND), ("help", hello.CAN), ("what now?", hello.NEW)) if f'"{s}"' not in PAGES["docs/FIRST.md"] or not rule.fullmatch(s.strip("?"))]
 for s, mode in {"Quiet mode.": "hush", "You can talk again": "loud", "Hold on a second.": "hold", "I'm back": "back", "Type everything I say.": "dictate"}.items():
     if s not in PAGES["docs/COMMANDS.md"] or words.mode(s) != mode:
         bad.append(("docs/COMMANDS.md", s, "should be", mode))

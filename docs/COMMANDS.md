@@ -181,7 +181,7 @@ More: [Windows, files and clips](PC.md).
 | "Quiet mode." | keeps working and stops talking. "You can talk again" ends it |
 | "Hold on a second." | ignores everything until "I'm back". While a test waits for your answer it only gives you more time, so say "be right back" there |
 | "Type everything I say." | writes down your words where the cursor is, until "done" |
-| "What can you do?" | names a few things that fit the window in front. "Skip the tips" ends the first hints |
+| "What can you do?" | names a few things that fit the window in front. "Skip the tips" ends the first hints, "show me around again" brings them back |
 | "Goodbye." | hangs up |
 
 **Other languages.** Settings, Language: English, Spanish, German, French, Portuguese, Italian, or Detect. Then "Abre YouTube y baja un poco", "Weck mich morgen um halb acht" and "Mets du lait sur la liste de courses" work at once too, and what it asks you a yes for is in your language. Some PCs need another speech model for it, and Settings says so. No native speaker has checked it yet. The settings page and most other words on the bar stay English, and so does "type everything I say".
