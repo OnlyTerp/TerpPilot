@@ -274,7 +274,7 @@ def clean(text):
     who = {os.environ.get("USERNAME"), Path.home().name, os.environ.get("COMPUTERNAME"), os.environ.get("USERDOMAIN"), platform.node()} - {None, ""}
     for name in sorted(who, key=len, reverse=True):             # before the folders: an apostrophe in a name would cut one in two
         text = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", "\ue000", text, flags=re.I)
-    text = re.sub(r"(?i)\bbearer\s+\S+|\b(?:sk|pk|gh[pousr]|github_pat|hf|xox[abpr]|AIza)[-_]?[\w-]{12,}|\b(?=\w*\d)(?=\w*[a-z])[a-z\d]{24,}\b", "<key>", text)
+    text = re.sub(r"(?i)\bbearer\s+\S+|(?<![a-z\d])(?:(?:[gprw]?sk|pk|xai|gh[pousr]|github_pat|glpat|ntn|hf|xox[a-z]|AIza)[-_]?|AQ\.)[\w-]{12,}|(?<![a-z\d])(?=[a-z]*\d)(?=\d*[a-z])[a-z\d]{24,}(?![a-z\d])", "<key>", text)
     text = re.sub(r"(?i)\b(https?://)(?!(?:127\.0\.0\.1|localhost|\[::1\]|aka\.ms|cua\.ai|openrouter\.ai|api\.openai\.com|api\.anthropic\.com|huggingface\.co)(?![\w.@-]))[^\s/'\"]+", r"\1<address>", text)
     text = re.sub(r"(?i)(?<![a-z])(?:file:/+)?(?:[a-z]:|\\{2,4}[^\\/\s]+)[\\/]+(?:[^\\/:*?\"<>|']+[\\/]+)*", "<folder>/", text)
     text = re.sub(r"(?<![\d.])(?<!driver )(?!127\.)(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])", "<address>", text)

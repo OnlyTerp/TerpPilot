@@ -561,6 +561,10 @@ def choosing():
     check("an AI/ML API key goes to AI/ML API", (s["brain"].get("address"), s["brain"].get("maker"), s["brain"].get("key")) == ("https://api.aimlapi.com/v1", "openai", "AIMLAPI_API_KEY"), s)
     s = go("--brain", "api", "--voice", "none", answer=["sk-or-v1-0123"])
     check("a key itself is never taken", isinstance(s, SystemExit) and "sk-or" not in file.read_text("utf-8"), s)
+    had, body = file.read_text("utf-8"), "aB3dE5fG7hJ9" * 3
+    for named, one in ("Groq", "gs" + "k_" + body), ("Google", "AI" + "za" + body), ("one without a beginning of its own", body[:32]), ("Hugging Face", "h" + "f_" + body):
+        s = go("--brain", "api", "--voice", "none", "--key", one, "--address", "https://api.example.com/v1", "--model", "m", "--yes")
+        check(f"  nor one of another maker, {named}: not kept and not shown", isinstance(s, SystemExit) and file.read_text("utf-8") == had and any("NAME of an environment variable" in x for x in said) and body[:12] not in " ".join(said), (s, said))
     file.write_text("[brain\n", "utf-8")
     s = go("--yes")
     check("a settings file with a mistake is not written over", isinstance(s, parts.Wrong) and file.read_text("utf-8") == "[brain\n", s)
@@ -665,6 +669,8 @@ def the_health_check():
     seen = [d.clean(x) for x in (users + r"\Pat O'Brien\Divorce\m.gguf", "Cannot connect to host tower:8080", "tower.local:8080", "fe80::1c2d:3e4f:5a6b:7c8d", "at 12:30:45, qwen3:8b on [::1]:8080")]
     os.environ.clear(), os.environ.update(had)
     check("  an apostrophe in a name, a computer at home, a long address", seen == ["<folder>/m.gguf", "Cannot connect to host <address>:8080", "<address>:8080", "<address>", "at 12:30:45, qwen3:8b on [::1]:8080"], seen)
+    bare = "aB3dE5fG7hJ9" * 3; seen = [d.clean(f"Error 401: {x} given") for x in ("gs" + "k_" + bare, "xa" + "i-" + bare, "old_" + bare, "gl" + "pat-" + bare[:20])]
+    check("  keys of other makers, and one with a word in front", not any(bare[:12] in x for x in seen) and all(x.endswith(" given") for x in seen), seen)
     seen = [d.clean(f"nothing answers at {x}") for x in ("proxy.acme.example, port 8080", "webproxy, port 3128", "fd00::12, port 8080", "127.0.0.1, port 9", "localhost, port 8080", "http://127.0.0.1:11434/v1")]
     check("  a proxy by its name; one on this PC gives nothing away", seen == ["nothing answers at " + x for x in ("<address>, port 8080", "<address>, port 3128", "<address>, port 8080", "127.0.0.1, port 9", "localhost, port 8080", "http://127.0.0.1:11434/v1")], seen)
     check("  nothing was sent, and the address to go to holds nothing about this PC", "Nothing was sent" in out and re.findall(r"https?://github\S+", out) == ["https://github.com/OnlyTerp/TerpPilot/issues/new?template=problem.yml"], out)

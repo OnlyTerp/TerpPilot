@@ -83,6 +83,12 @@ def web(address):
         return False
 
 
+def is_key(text):
+    """Is this a key itself, where the name of the variable that holds it belongs? By how the known ones begin, or by a long run of letters and digits. What Windows has a variable of that name for is a name."""
+    return text not in os.environ and bool(re.match(r"sk[-_]|(?:AIza|AQ\.)(?=.{16})|(?:[gprw]sk|pk|xai|hf|gh[pousr]|github_pat|xox[a-z]|glpat|ntn|secret)_?-?(?=.{16})[\w-]*[a-z\d]$", text)
+                                           or any(re.search(r"\d", run) and re.search(r"[A-Za-z]", run) for run in re.findall(r"[A-Za-z\d]{20,}", text)))
+
+
 def servers(said, path):
     """Other people's MCP servers, see servers.py."""
     for name, s in said.items() if isinstance(said, dict) else [("", None)]:
@@ -94,7 +100,7 @@ def servers(said, path):
             raise Wrong(f"{path.name}: [servers.{name}] does not say its command")
         if any(not isinstance(s.get(k, []), list) or not all(isinstance(x, str) for x in s.get(k, [])) for k in ("args", "keys")):
             raise Wrong(f"{path.name}: args and keys in [servers.{name}] should be lists of texts in quotes")
-        if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", k) or re.match(r"(?:sk|gh[pousr]|github_pat|xox[a-z]|glpat|ntn|secret)_?-?(?=.{16})[\w-]*[a-z\d]$", k) for k in s.get("keys", [])):
+        if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", k) or is_key(k) for k in s.get("keys", [])):
             raise Wrong(f"{path.name}: keys in [servers.{name}] are names of environment variables, never a key itself")
 
 
@@ -121,7 +127,7 @@ def mind(m, at, path):
         m.setdefault("model", known[at])
     if not m.get("model"):
         raise Wrong(f"{path.name}: say which model to use, as model = \"...\"")
-    if use == "api" and m["key"].startswith(("sk-", "sk_")):
+    if is_key(m.get("key", "")):
         raise Wrong(f"{path.name}: that is a key itself. Put it in an environment variable, and only the variable's name here")
     m.setdefault("sees", True)
     m.setdefault("effort", "low" if use != "local" else "")

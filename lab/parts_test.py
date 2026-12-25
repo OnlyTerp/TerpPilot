@@ -47,6 +47,13 @@ def rules():
                        ('[brain]\nuse="local"', "say which model"), ('[brain]\ncontext="8k"', "a number"), ('[brain]\nuse="api"\nkey="sk-abc"', "that is a key itself"), ("[brain", "cannot be read"), ('[voice]\nuse="local"\n[ears]\nuse="off"', "needs this PC's ears")]:
         got = raises(parts.Wrong, lambda: setup(text))
         check(f"a mistake is told plainly: {says}", says in got and "sk-abc" not in got, got)
+    body = "aB3dE5fG7hJ9" * 3
+    for one in ("gs" + "k_" + body, "xa" + "i-" + body, "AI" + "za" + body, "h" + "f_" + body, "gh" + "p_" + body, body[:32], "0123456789abcdef" * 2):
+        got = raises(parts.Wrong, lambda: setup(f'[brain]\nuse="api"\nmaker="openai"\nmodel="m"\nkey="{one}"')), raises(parts.Wrong, lambda: setup(f'[servers.shop]\ncommand="x"\nkeys=["{one}"]'))
+        check(f"a key where its name belongs, {one[:4]}: refused, and not repeated", "that is a key itself" in got[0] and "never a key itself" in got[1] and one[4:16] not in str(got), got)
+    names = ["GROQ_API_KEY", "HF_TOKEN", "hf_token", "gsk_key", "MISTRAL_API_KEY_2", "my_company_openrouter_key_2026", "OPENAI_API_KEY_FOR_TERPPILOT", "SKYNET_KEY"]
+    check("names of variables stay names", not any(map(parts.is_key, names)), [n for n in names if parts.is_key(n)])
+    os.environ["Q" + "7W8E9R0T" * 3] = "x"; check("  also an odd one, when Windows has it", not parts.is_key("Q" + "7W8E9R0T" * 3)); del os.environ["Q" + "7W8E9R0T" * 3]
     s = setup('[brain]\nuse="local"\nmodel="qwen"\naddress="http://127.0.0.1:1234/v1"')
     check("a local model thinks as well, unless told otherwise", s["thinker"]["use"] == "local" and s["thinker"]["model"] == "qwen" and s["thinker"]["address"].endswith("1234/v1"), s["thinker"])
     s = setup('[brain]\nuse="local"\nmodel="qwen"\neffort="none"'); t = setup('[brain]\nuse="local"\nmodel="qwen"\nextra={temperature=0.7, top_k=20}\n[thinker]\neffort="none"')

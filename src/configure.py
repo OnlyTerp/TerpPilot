@@ -189,7 +189,7 @@ def local(a):
 
 def api(a):
     key = a.key or (input("\n    Name of the environment variable that holds your key, never the key itself [ANTHROPIC_API_KEY]: ").strip() if not a.yes else "") or "ANTHROPIC_API_KEY"
-    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{2,60}", key) or key.startswith("sk"):
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{2,60}", key) or key.startswith("sk") or parts.is_key(key):
         stop("That has to be the NAME of an environment variable, such as OPENROUTER_API_KEY. Never put the key itself here.")
     maker = a.maker or ("openai" if a.address or "ANTHROPIC" not in key.upper() else "anthropic")
     out = dict(use="api", maker=maker, key=key)
