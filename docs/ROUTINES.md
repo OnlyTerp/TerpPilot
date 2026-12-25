@@ -36,6 +36,12 @@ They ring for up to ten minutes and stay on the bar until you say "okay", "snooz
 
 Timers and reminders ring even when TerpPilot is closed: Windows shows them. One that comes back is on Windows' list for the next 14 times. If the PC is asleep, it wakes for an alarm only where Windows' power settings allow wake timers. Things to **do** at a time, such as opening your calendar, happen only while TerpPilot is open. If its time went by while the PC slept, TerpPilot was closed or a question stood open, it asks you once about everything that is late ("Should I still do it?"). Only what just shows or reads something is done by itself, up to half an hour late. "What's waiting?", "skip that one" and "do the last one first" work for what stands in line.
 
+## What it noticed
+
+If you do the same thing at about the same time on four days, or the same few things one right after the other, TerpPilot can offer to do it for you. It never does it by itself and never brings it up. Ask "what have you noticed?", or look in the panel under **Memory**: **Set it up** makes a routine or a schedule out of it, **No** ends that offer for good.
+
+It counts only plain requests: opening an app or a site it knows, the volume, dark mode, a window's place, the weather. "Stop noticing" switches it off and deletes what it counted, also which offers you settled. "Start noticing" switches it back on.
+
 ## Memory
 
 "Remember that my dog is called Biscuit." It keeps what you tell it to remember, as plain text on your PC. Ask "what do you remember about me?" or "what do you know about my dog?", and take things back with "forget that my dog is called Biscuit" or "forget everything about my dog".

@@ -131,6 +131,7 @@ More: [Routines and reminders](ROUTINES.md).
 - "Make a skill out of what we just did, and call it weekly report." You see it before it is saved. Claude Code and Codex can use it too. TerpPilot uses the skills they have, also those of your plugins and of the project you have open, after a yes for each new one.
 - "Remember that my dog is called Biscuit." "What do you know about me?"
 - "Remember that when I say the den I mean Discord." "Remember that my browser is Brave." Then "open the den" and "bring up my browser" are understood. [More](ROUTINES.md#your-names-and-your-apps)
+- "What have you noticed?" What you do again and again, as an offer. "Stop noticing" ends that.
 
 ## Your day and your papers
 
