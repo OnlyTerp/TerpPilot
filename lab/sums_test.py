@@ -2,7 +2,7 @@
 
     python lab/sums_test.py
 """
-import datetime as dt, re, sys, time
+import datetime as dt, os, re, sys, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 LAB = Path(__file__).resolve().parent
@@ -82,6 +82,7 @@ how many days between January 5 and March 3|what day is it in this calendar|what
 how long until 5|how long until the timer rings|how long until it's done|how long until sunset|how long is left|how long from 9 to 5|how long is it from 11:30 to 2:15|how long until 2030|how long until 25:30|what time is it in Tokyo|what time is it in New York|what time is 5 pm in London|what time is the meeting|what time is it on this clock|what time will it be there in 3 hours
 how many people live in Berlin|what's the year on this coin|when is it|what year is this car|what month is it due|what week is the exam|is it a week|is 2028 a good year|in three weeks|tomorrow|today|what's new today|what's on today|half of it|a third|double it|double 45|triple 20|twice|double click the first row|set a timer for 10 minutes|wake me at 5:30
 read me 5 plus 3|say 17 times 23|what's the answer to 5 plus 3 on the quiz|"17 times 23"|he said 5 plus 3|what's 5 plus 3. Write it in C7.|what's 5 plus 3, and write it down|what's 5 plus 3 or 4|is 5 plus 3 8|why is 5 plus 3 8|five guys|one plus|open one plus one|catch 22|route 66 minus|7 eleven|formula 1|windows 11
+what's two million and a half times 2|what's a hundred and a half times 2|what's two dozen and a half plus 1|a hundred and a half miles in km|how many MB in a Gb|how many Mb are in a GB
 was ist 17 mal 23|wie viel ist 15 Prozent von 80|cu\u00e1nto es 5 por 3|combien font 5 fois 3|quanto fa 5 per 3|wie viele Tage bis Ostern|qu\u00e9 d\u00eda es hoy""".replace("\n", "|").split("|")
 
 
@@ -112,6 +113,12 @@ def lands():
     for now, text, want in ((dt.datetime(2027, 1, 31, 9), "what's the date in a month", None), (dt.datetime(2027, 1, 1, 9), "what week number is it", "It's week 53, counted the ISO way, with weeks that begin on Monday."), (dt.datetime(2027, 1, 1, 9), "how many days until Christmas", "358 days until Christmas."),
                             (dt.datetime(2026, 12, 24, 9), "how many days until Christmas", "1 day until Christmas."), (dt.datetime(2026, 12, 31, 9), "how many days are left in the year", "None, today is the last day of the year."), (dt.datetime(2026, 12, 25, 17, 30), "how long until 5:30", "12 hours until 5:30 AM.")):
         got = sums.answer(text, now, "-US"); check(f"{text}, on {now}", got == want, got)
+
+    if hasattr(time, "tzset"):                      # Windows cannot change its zone for one program
+        was = os.environ.get("TZ"); os.environ["TZ"] = "America/New_York"; time.tzset()
+        for now, text, want in ((dt.datetime(2027, 3, 14, 1), "how long until 2:30 am", None), (dt.datetime(2027, 3, 14, 1), "how long until 6 am", "4 hours until 6:00 AM."), (dt.datetime(2026, 11, 1, 0, 30), "how long until 6 am", "6 hours and 30 minutes until 6:00 AM.")):
+            got = sums.answer(text, now, "-US"); check(f"the clocks change: {text}, on {now}", got == want, got)
+        os.environ.pop("TZ") if was is None else os.environ.update(TZ=was); time.tzset()
 
 
 def guide():
