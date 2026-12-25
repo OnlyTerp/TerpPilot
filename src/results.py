@@ -76,14 +76,16 @@ IS_UNIT = re.compile(r"\d\s*(?:kg|g|l|ml|oz|lb|m|st|stück)\s*=\s*$", re.I)
 WAS = re.compile(r"(?:\bwas|list(?: price)?|\brrp|\bmsrp|\buvp|\bstatt|\bbefore|\bregular(?: price)?|\breg\.?|original(?:ly)?(?: price)?|typical(?: price)?|old price|previous(?: price)?|instead of|compared? (?:at|to)|avant|au lieu de|antes|\bwar|alter preis|niedrigster preis|lowest price in \d+ days|lowest \d+.days? price)\s*:?\s*$", re.I)
 ASIDE = re.compile(r"(?:\bsave|\bspare|\bcoupon|\boff|discount|cash ?back|rabatt|\bover|\babove|\babout \d+ x|\bab einem bestellwert von|orders? of|\bdeposit|\btax(?:es)?|\bfees?|\bplus|\btrade.?in|used(?: from)?|new from|refurbished|renewed|offers? from|buying (?:options|choices)|other sellers|bids? of|"
                    r"payments? of|install?ments? of|\d+ ?[x×]|\b(?:any |buy )?\d+ for|\bmembers?(?: price| pay)?|\w*club\w*(?: price)?|\bprime(?: price)?|\bwith (?:a |your )?(?:coupon|code|card|voucher)|\b(?:checked |cabin |hand )?(?:bags?|baggage|luggage)|\bbonus|\bor|\bvalue|worth|\+)\s*(?:from|up to|of|at|bis zu|:)?\s*$|(?:^|\n)\s*[-–−]\s*$", re.I)
-BEHIND = re.compile(r"\s*(?:\)?\s*(?:off|discount|coupon|cash ?back|rabatt|saved|cheaper|in fees|in taxes|taxes|deposit|günstiger|gespart|moins|saving|bonus|up ?front|due today|sign.?on|more used|with (?:a |your |the )?(?:\w+ )?(?:coupon|code|voucher|membership|member|prime|\w*card|\w*club\w*)|for (?:\w+ )?members|members?(?: price)?)\b|\s*[x×] ?\d|\s*\(?\d+\+? (?:used|new)\b|\s*in \d+ (?:payments|instal))", re.I)
+BY_ITSELF = rf"[^\S\n]*(?:$|\n(?!\s*\+?\s*(?:{SIGN})?\s?\d))"            # the rest of the line is empty, and no sum comes in the next: "Members" and "$15" below it belong together
+LESS = r"(?:off|discount|coupon|cash ?back|rabatt|saved|cheaper|in fees|in taxes|taxes|deposit|günstiger|gespart|moins|saving|bonus|up ?front|due today|sign.?on|more used|with (?:a |your |the )?(?:\w+ )?(?:coupon|code|voucher|membership|member|prime|\w*card|\w*club\w*)|for (?:\w+ )?members|members?(?: price)?)"
+BEHIND = re.compile(rf"[^\S\n]*\)?[^\S\n]*{LESS}\b|\s*{LESS}{BY_ITSELF}|[^\S\n]*(?:[x×] ?\d|\(?\d+\+? (?:used|new)\b|in \d+ (?:payments|instal))", re.I)
 WAS_BEHIND = re.compile(r"[^\S\n]*(?:rrp|msrp|uvp|list price|retail)\b", re.I)
-SINGLE = re.compile(r"\s*(?:/|per|pro|je|an?\b)?\s*(?:each|ea|bottle|can|flasche|dose)\b", re.I)            # beside the price of all of them, it is the price of one
+SINGLE = re.compile(rf"(?:[^\S\n]*(?:/|per|pro|je|an?\b)?[^\S\n]*(?:each|ea|bottle|can|flasche|dose)\b|\s*(?:each|(?:per|pro|je|an?) (?:bottle|can|flasche|dose)){BY_ITSELF})", re.I)            # beside the price of all of them, it is the price of one
 # what may stand on the line of a price without making it the price of something else. "Business $560", "Large $24" and "$500 sign-on" are not this
 PLAIN = re.compile(r"\b(?:now|only|just|from|to|up|at|starting|prices?|sale|deal|special|today|total|ab|bis|jetzt|nur|preis|our|unser|new|final|current|or|best|offer|obo|ono|firm|vb|incl?|inkl|including|excl?|vat|mwst|tax|approx|ca|round|return|one|way|trip|per|a|an|je|pro|each|off|was|reg|regular|seller|limited|time|free|delivery|shipping|save|sold|out|in|stock|"
                    + "|".join(rule for _, rule in SPAN) + r")\b\.?|\d+ ?%", re.I)
 POSTS = r"(?:delivery|shipping|postage|p&p|versand(?:kosten)?|lieferung|livraison|envío|spedizione|verzending|to ship)"
-BY_POST = re.compile(rf"[^\S\n]*(?:for |für )?{POSTS}\b|\s*(?:for |für )?{POSTS}(?: (?:fee|costs?))?[^\S\n]*(?:$|\n(?!\s*\+?\s*(?:{SIGN})?\s?\d))", re.I)      # "$49.99" with "Shipping $5" below it is not the shipping
+BY_POST = re.compile(rf"[^\S\n]*(?:for |für )?{POSTS}\b|\s*(?:for |für )?{POSTS}(?: (?:fee|costs?))?{BY_ITSELF}", re.I)      # "$49.99" with "Shipping $5" below it is not the shipping
 FOR_POST = re.compile(r"(?:delivery|shipping|postage|versand(?:kosten)?|lieferung|livraison|envío|spedizione)\s*(?:costs?|fee|charge|is)?\s*(?:from|ab|:|\+|for)?\s*$", re.I)
 FROM = re.compile(r"(?:\bfrom|\bab|\bstarting (?:at|from)|\bdès|\bà partir de|\bdesde|\bda|\bvon)\s*:?\s*$", re.I)
 TO = re.compile(r"\s*(?:-|–|—|to|bis|à|a)\s*", re.I)
@@ -499,6 +501,9 @@ def cut_up(rows, heads):
     column = max(rows[n]["at"][0] for n in heads) - min(rows[n]["at"][0] for n in heads) < 5
     spans = [box([r["at"] for r in rows[a:b]]) for a, b in zip(cuts, cuts[1:])] or [box([r["at"] for r in rows[heads[0]:cuts[0]]])]
     wide, high = 9999 if column else max(b[2] - b[0] for b in spans), statistics.median_high([b[3] - b[1] for b in spans])
+    # as wide as they are on the page, not only as what is written in them: the last one may say more than the others
+    at = sorted({rows[n]["at"][0] for n in heads})
+    wide = max(wide, min((b - a for a, b in zip(at, at[1:]) if b - a > 100), default=0) - 12)
     while begin and h[1] - usual - 4 <= rows[begin - 1]["at"][1] and rows[begin - 1]["at"][0] >= h[0] - wide and rows[begin - 1]["at"][2] <= h[0] + wide + 8 and rows[begin - 1]["at"][3] <= h[1] + high:
         begin -= 1
     end, h = heads[-1] + 1, rows[heads[-1]]["at"]
