@@ -2407,10 +2407,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         try:
             import pynvml as n
             n.nvmlInit()
-            h = n.nvmlDeviceGetHandleByIndex(0)
+            h = max(map(n.nvmlDeviceGetHandleByIndex, range(n.nvmlDeviceGetCount())), key=lambda h: n.nvmlDeviceGetMemoryInfo(h).total)      # of two cards the large one: the other only holds screens
             m, use, heat = n.nvmlDeviceGetMemoryInfo(h), n.nvmlDeviceGetUtilizationRates(h).gpu, n.nvmlDeviceGetTemperature(h, 0)
         except Exception:
-            raise Trouble("I cannot read the graphics card here")
+            raise Trouble("I can only read NVIDIA's graphics cards, and none answers here. Task Manager shows yours under Performance")
         try:
             top = [x for x in self.most([(program(p.pid) or "something else", p.smUtil) for p in n.nvmlDeviceGetProcessUtilization(h, int((time.time() - 2) * 1e6)) if p.smUtil <= 100], 2) if x[1] >= 2]
         except n.NVMLError:                     # nothing used it in the last moment
