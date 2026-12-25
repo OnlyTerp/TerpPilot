@@ -422,6 +422,7 @@ class Book:
 
     def __init__(self, title, url, blocks):
         self.title, self.url, self.at, self.rows, self.heads, self.starts = title, url, 0, [], {}, []
+        self.keys = set()                                   # the sentences that are part of a key
         self.last, self.span, self.when, self.hwnd, self.piecemeal = 0, None, 0.0, 0, False        # the sentence he heard last; the part he asked for alone; when it was read; its window; is it only what he marked, or was at his cursor
         for head, text in blocks:
             self.starts.append(len(self.rows))
@@ -988,11 +989,12 @@ More: jump in the video, read on or from a part.'''
     @staticmethod
     def spoken(book, at, end):
         """A password or a key is not said out loud, and in a call the voice would take it off this PC. What he pointed at is not read at all then. In a long text that goes on, only that is left out."""
-        inside, key = False, set()              # a key of many lines, and only its first line looks like one
+        inside, key = False, set(book.keys)     # a key of many lines, and only its first line looks like one. What was left out before stays out, although its lines are gone by now
         for n, row in enumerate(book.rows):
-            if inside or re.search(r"-----BEGIN [\w ]*PRIVATE KEY", row):
+            if inside or re.search(r"(?i)-----BEGIN [\w ]*PRIVATE KEY", row):
                 key.add(n)
-                inside = not re.search(r"-----END\b", row)
+                inside = not re.search(r"(?i)-----END\b", row)
+        book.keys = key
         if at in key or end is not None and (key & set(range(at, end)) or privacy.secret(" ".join(book.rows[at:end]))):
             raise Trouble(HIDDEN)
         book.rows = [privacy.GONE * (n - 1 not in key) if n in key else privacy.scrub(x) for n, x in enumerate(book.rows)]

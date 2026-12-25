@@ -245,6 +245,8 @@ def buttons():
     hand, sent = dwell.Hand(), []; hand.send = lambda events: sent.append([("key", e.of.key.key, e.of.key.flags) if e.kind else ("mouse", e.of.mouse.flags, e.of.mouse.x, e.of.mouse.y) for e in events]) or True
     x, y, wide, high = (dwell.u.GetSystemMetrics(n) for n in (76, 77, 78, 79)); lands = lambda e: (x + e[2] * wide // 65536, y + e[3] * high // 65536)
     check("a place on the screen is met to the point", all(lands(("mouse", 0, e.of.mouse.x, e.of.mouse.y)) == p for p in ((x, y), (x + 7, y + 13), (x + wide - 1, y + high - 1), (x + wide // 3, y + high // 2)) for e in [hand.to(p)]))
+    for kind, n in (("left", 3), ("right", 3), ("double", 5), ("drag", 2)):
+        hand.press(kind, (300, 200)); check(f"after a yes it goes to the place itself: {kind}", len(sent) == 1 and lands(sent[0][0]) == (300, 200) and len(sent[0]) == n, sent); sent.clear()
     hand.drop((300, 200)); check("a drop goes to the place and lets go there, in one go", len(sent) == 1 and lands(sent[0][0]) == (300, 200) and len(sent[0]) == 2, sent); sent.clear()
     for carried in (False, True):
         hand.carries = lambda hwnd: carried; hand.back(1, False, 1.0, (300, 200)); events = sent.pop()
