@@ -29,7 +29,7 @@ KEEP = 30                       # days a log stays, unless settings.json says "k
 # Everything that is written into data/, what it is, and whether "delete everything you have on me" takes it.
 FILES = [("calls", "call logs", True), ("agents.jsonl", "what other programs did", True), ("agents.old.jsonl", "what other programs did before", True),
          ("feedback.md", "complaints written down", True), ("memory.md", "things to remember", True), ("dictation.toml", "saved texts and how dictation writes", True), ("memory", "what I learned from how you ask, what I noticed you ask for often, and your sticky notes", True), ("lists", "your lists and notes", True), ("tests.json", "what you missed when I tested you", True), ("agents_open.json", "agents that are not finished", True), ("timers.json", "timers", True), ("timers.unreadable.json", "a damaged copy of the timers", True),
-         ("papers.db", "a copy of the text of your documents, to find answers in", True), ("habits.json", "routines, watches and schedules", True), ("habits.unreadable.json", "a damaged copy of the routines", True),
+         ("papers.db", "a copy of the text of your documents, to find answers in", True), ("habits.json", "routines, how far the last one got, watches and schedules", True), ("habits.unreadable.json", "a damaged copy of the routines", True),
          ("calendar.json", "calendars I can read", True), ("media.json", "names of the clips made", True), ("usage.json", "how much was used, in numbers", True), ("system.json", "window layouts and the last file changes", True), ("winget.txt", "what winget wrote about the last program", True), ("menus", "menus of apps", True), ("addons-data", "what added add-ons and connected servers keep, and which skills you agreed to", True),
          ("agents", "an empty folder where new Codex chats start", False), ("settings.json", "the switches in the settings", False), ("settings.unreadable.json", "a damaged copy of them", False), ("setup.toml", "which parts it runs on", False), ("setup.before.toml", "the same, before the settings page changed it", False), ("choices.json", "what each choice on the settings page was set to", False),
          ("private.txt", "apps and sites to leave alone", False), ("agents.key", "the key for other programs, while that switch is on", False), ("callers.json", "which programs you let in", True), ("addons-read.json", "how each added add-on was when you switched it on", False), ("claude.key", "the key with which Claude Code asks him something, while that switch is on", False), ("obs.key", "the password of OBS", True), ("stream.json", "where you stream", True), ("words.txt", "your own list of words", False), ("games.txt", "programs you called a game, or not one", False), ("gaming.json", "how loud a game was, and whether pop-ups were on, before I changed it", False), ("choices.json", "which model each source last used", False),
@@ -432,7 +432,7 @@ class Privacy:
         data, s, out = Path(self.host.data), self.host.s, []
         habits = getattr(self.host.addons.get("habits"), "state", {})
         count = dict(zip(("memory.md", "timers.json", "calendar.json", "calls", "habits.json"), (len(s.notes.all()), len(s.timers.list) + len(s.timers.ringing), len(getattr(self.host.addons.get("agenda"), "feeds", "?")), len(list(data.glob("calls/*.jsonl"))),
-                                                                                    sum(len(habits.get(x, ())) for x in ("routines", "watchers", "schedules")))))
+                                                                                    sum(len(habits.get(x, ())) for x in ("routines", "watchers", "schedules")) + bool(habits.get("course")))))
         for name, what, goes in FILES:
             n = count.get(name)
             if goes and (data / name).exists() and n != 0:
@@ -452,9 +452,12 @@ class Privacy:
         lost, _ = self.agents(0)                # the file goes below
         s.timers.put([])                        # Windows' own reminders for them go as well
         if habits:
+            habits.stop()                       # a routine that is going on ends here, and the lesson with it
             habits.late.drop()
             with habits.lock:
-                habits.state.update(routines={}, watchers=[], schedules=[], missed=[], late=[])
+                habits.lesson.end()
+                habits.which, habits.lately = None, ("", 0)
+                habits.state.update(routines={}, watchers=[], schedules=[], missed=[], late=[], course={})
                 habits.names, habits.live = {}, {}
             pc.k.SetEvent(habits.wake)          # and those for what was planned, at once
             habits.show()
@@ -579,6 +582,11 @@ class Privacy:
         for name, a in self.host.addons.items():
             if name == "habits":
                 a.recent = [r for r in a.recent if r[0] < since]
+                if a.state["course"].get("when", 0) >= since and not a.running:       # how far the last run got, with his words in it
+                    a.state["course"] = {}
+                    with a.lock:
+                        a.jot()
+                    a.followed()                # an open panel still shows it
             elif name == "system":
                 a.clip.past.clear()             # it does not know when something was copied
                 a.pulse.forget(since)
