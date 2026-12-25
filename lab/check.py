@@ -129,6 +129,9 @@ def files(top=TOP):
     return sorted(p for p in set(found) if p.is_file())
 
 
+TESTS.append("pc_paths_test.py")
+
+
 TESTS.append("byname_test.py"); STRICT.add("byname")
 TESTS.append("lesson_test.py"); STRICT.add("lesson")          # its page, desk and whole parts need Chrome and a hidden desktop
 
