@@ -13,7 +13,7 @@ import time
 from fractions import Fraction as F
 
 from . import recipe
-from .amounts import WORDS, scaled, told
+from .amounts import WORDS, scaled, told, value
 from .store import Store
 
 AWAY = 3 * 3600                                 # seconds after the last word about it until "next step" is not surely about the recipe any more
@@ -60,7 +60,7 @@ def many(n, what):
 
 
 def sound(data):
-    return all(fits(x) for x in data["recipes"].values()) and (data["now"] is None or fits(data["now"]["recipe"]) and type(data["now"]["at"]) is int and 0 <= data["now"]["at"] <= len(data["now"]["recipe"]["steps"]) and F(data["now"]["by"]) > 0)
+    return all(fits(x) for x in data["recipes"].values()) and (data["now"] is None or fits(data["now"]["recipe"]) and type(data["now"]["at"]) is int and 0 <= data["now"]["at"] <= len(data["now"]["recipe"]["steps"]) and (value(data["now"]["by"]) or 0) > 0)
 
 
 def fits(r):
@@ -72,14 +72,13 @@ def fits(r):
 class Addon:
     DO = {"cook"}
     PROMPT = """
-    Goes through one recipe with the user, step by step. It finds none on the internet. A video is "follow", a shopping list is "list".
-    {"do":"cook","act":"open"}  the recipe in the window in front. With "name":"pancakes" a saved one, with "text":"..." one they typed: every line of it as they wrote it
-    {"do":"cook","act":"next"}  also "back", "again", "goods" (reads the ingredients), "close", and "go" with "n":3
+    Goes through a recipe step by step. It searches none. A video is "follow", a step's timer is "timer".
+    {"do":"cook","act":"open"}  the one in the window. "name":"pancakes": a saved one. "text": one they typed, every line as written
+    {"do":"cook","act":"next"}  or back, again, goods (the ingredients), close, list (saved ones), "go" with "n":3
     {"do":"cook","act":"amount","what":"flour"}
-    {"do":"cook","act":"scale","people":6}  it does the sums, never you. "serves":4 if the user says for how many the recipe is and it does not, "makes":24 for pieces, "times":2 for double, 1 for as written
-    {"do":"cook","act":"save","name":"pancakes"}  keeps the recipe that is open here, so open the one in the window first. Also "drop" with a name, and "list"
-    A timer for a step is TerpPilot's own: {"do":"timer","minutes":12,"for":"step 3"}
-    To open it for six people: open, then scale. The answer is told by itself. End with done and no expect.
+    {"do":"cook","act":"scale","people":6}  it does the sums. Or "times":2, "makes":24 pieces. "serves":4 only if the user says what the recipe does not
+    {"do":"cook","act":"save","name":"pancakes"}  the one that is open here: open it first. Also "drop"
+    The answer is told by itself: done, no expect.
     """
 
     def __init__(self, host):

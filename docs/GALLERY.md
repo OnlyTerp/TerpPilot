@@ -9,12 +9,28 @@ They are all off until you switch them on. [Add-ons that others wrote](ADDONS.md
 
 Switch them on in TerpPilot's settings, under **Add-ons**.
 
+### care
+
+Knows when you last did the things that come round again at home: water the plants, change a filter, have the car serviced. It counts from the day you did it, and says what is due when you ask. It does not ring: for that there are TerpPilot's own reminders. Not for medicine. All of it lies in a plain file on this PC, data/addons-data/care/care.json.
+
+- **Say:** *The furnace filter has to be changed every three months, I did it last on the first of December. Keep track of that.* *Keep track of when I water the plants, it should be about every ten days.*
+- **It may:** keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 1\.0
+
 ### convert
 
 Converts units exactly, without a model: lengths, weights, temperatures, cooking measures, speed, area, fuel use, data sizes, pressure, energy, power and time. It says which gallon, cup, ton or ounce it took. No currencies.
 
 - **Say:** *How many ounces is 250 grams?* *The oven wants 350 Fahrenheit, what do I set on my Celsius one?*
 - **It may:** nothing but keep things in a folder of its own
+- **By:** TerpPilot, version 1\.0
+
+### cook
+
+Goes through a recipe with you, one step at a time, and works out the amounts for more or fewer people. The recipe is one that is open in front of you, that you type in, or that you saved. It looks up nothing on the internet. Saved recipes lie in a plain file on this PC, data/addons-data/cook/recipes.json.
+
+- **Say:** *Walk me through the recipe on this page, one step at a time.* *I'm cooking the recipe that's open here, but for six people instead of four.*
+- **It may:** read the window in front and work in it
 - **By:** TerpPilot, version 1\.0
 
 ### define

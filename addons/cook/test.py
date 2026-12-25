@@ -110,6 +110,15 @@ back = a.way_back(dict(do="cook", act="scale"))
 do("go", n=2)
 fails("something else", **{k: v for k, v in back.items() if k != "do"})
 
+do("scale", people=5)
+back = a.way_back(dict(do="cook", act="scale"))
+data = json.loads(file.read_text("utf-8"))
+data["now"]["recipe"]["title"] = "By hand"
+file.write_text(json.dumps(data), "utf-8")
+fails("something else", **{k: v for k, v in back.items() if k != "do"})
+data["now"]["recipe"]["title"] = "Fluffy Pancakes"
+file.write_text(json.dumps(data), "utf-8")
+
 # ---- saving, and a no
 assert "Saved Fluffy Pancakes" in (said := do("save", name="My Pancakes")) and "as pancakes" in said, said
 assert "already" in do("save", name="pancakes") and not host.asked
