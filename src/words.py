@@ -686,7 +686,7 @@ KINDLY = r"(?:please|terp|terppilot|man|bro|thanks|thank you)\b"
 # He may be looking for a word in the middle, but nothing ends with "yes, and", "yes, well", "go ahead and"
 WHOLE = re.compile(rf"(?:(?:{KINDLY}|(?:uh|um|er|hey|oh|well|just|so|and)\b) )*{YES_ON}(?: (?:(?:uh|um|er|oh|well) )*(?:{KINDLY}|(?:(?:and|so|just|hey) (?:(?:uh|um|er|please|terp|terppilot) )*)*(?:{YES_ON}|thanks\b|thank you\b)))*$")
 # A long sentence is a no if it begins with one: "No, please don't delete those files, I still need them". Not "no problem, ...", and not if there is a yes behind it
-LONG_NO = re.compile(r"(?i)^\W*(?:(?:um|uh|er|oh|well|please|terp|terp ?pilot|god)\b\W*)*(?:(?:no|nope|nah)\b(?:\W+(?:no|nope|nah|please|thanks|thank you|wait)\b)*(?:\s*[,.;:!\u2014\u2026]|\W+(?:don't|dont|do not)\b)|"
+LONG_NO = re.compile(r"(?i)^\W*(?:(?:um|uh|er|oh|well|please|terp|terp ?pilot|god)\b\W*)*(?:(?:no|nope|nah)\b(?:\W+(?:no|nope|nah|please|thanks|thank you|wait)\b)*(?:\s*[,.;:!\u2014\u2026]|\W+(?:don't|dont|do not|i|i'm|i'd|i'll|we|you|let|leave|stop|wait|keep)\b)|"
                      r"(?:don't|dont|do not) (?!worry|mind|bother|forget|stop|hesitate|care|you (?!dare)|we |they |i )(?!.*\?))(?!.*\b(?:yes|yeah|yep|sure|okay|ok|fine|go ahead|go on|keep going)\b)")
 
 
