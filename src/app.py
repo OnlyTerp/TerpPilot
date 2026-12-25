@@ -1075,10 +1075,11 @@ class Session:
         if self.mode == "hush" and self.quiet_till == till:     # he has not asked for something else since. While he dictates it stays as it is: see dictated()
             self.set_mode("", "Talking again")
 
-    def alongside(self, text):
-        """What he wants done in the same breath as "be quiet". While a question is open only a no counts there: an answer that lets something happen is a sentence of its own."""
+    def alongside(self, text, source):
+        """What he wants done in the same breath as "be quiet". While a question is open, a spoken one counts only if it is a no or something else altogether:
+        an answer that lets something happen is a sentence of its own. What he types answers no question."""
         more, p = words.besides(text), self.pending
-        return more if not p or more and (words.is_stop(more) or self.verdict(p, more) is False) else ""
+        return more if not p or source == "typed" or more and (words.is_stop(more) or self.verdict(p, more) is False or self.wants_else(more)) else ""
 
     def moded(self, text, source):
         """Words that change how it listens, or that belong to the mode it is in. True when they are dealt with."""
@@ -1122,11 +1123,11 @@ class Session:
                 t.start()
             if ask == "dictate" and (rest := words.behind(text)):       # "type what I say: dear Anna ..."
                 self.dictation.add(rest)
-            self.besides = self.alongside(text)
+            self.besides = self.alongside(text, source)
             return True
         if ask == "loud" and self.mode == "hush":
             self.set_mode("", "Talking again")
-            self.besides = self.alongside(text)
+            self.besides = self.alongside(text, source)
             return True
         return False
 
