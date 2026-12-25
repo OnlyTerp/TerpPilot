@@ -1,7 +1,7 @@
 """Setting up with a model on his own PC: the card, and what is said and offered while no server has a model yet. The servers are pretend ones on this PC. Nothing is installed,
 started or downloaded, and no real setup file is touched.
 
-    python lab/homemodel_test.py [part ...]      parts: graphics
+    python lab/homemodel_test.py [part ...]      parts: graphics guided pulling elsewhere
 """
 import builtins, json, os, sys, tempfile, threading, types
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -92,6 +92,65 @@ def graphics():
     check("  and what is too big for both is called that", heard("Too big for your 2 cards with 16 GB together", "does not fit into your 2 cards"), said); s.shutdown()
 
 
+ENTER = "I look again"
+
+
+def nobody(*_, **__): raise AssertionError("nobody said yes to that")
+
+
+def guided():
+    """Three ways to have nothing yet, and what each one is told."""
+    configure.SERVERS = (); exes = {}; configure.program = lambda name: exes.get(name, ""); real = configure.started, configure.pull; configure.started = configure.pull = nobody
+    machine([24]); r = go(); check("nothing installed: what to run, and which model comes after it", isinstance(r, EOFError) and heard("winget install Ollama.Ollama", "qwen3.8:27b-q4_K_M, 18 GB"), (r, said))
+    machine([12]); go(); check("  for a card of 12 GB the smaller one", heard("gemma4:12b-it-qat, 7.2 GB"), said)
+    machine([8]); go(); check("  for one of 8 GB none, and that is said before he installs anything", heard("Your NVIDIA card has 8 GB", "none for less", "needs no card") and not heard("ollama pull"), said)
+    machine(); go(); check("  without a card too", heard("No graphics card was found", "none for less"), said)
+    machine([], [("AMD Radeon RX 7900 XTX", 24)]); go(); check("  a card of AMD's counts by its memory, and he hears that nobody measured it", heard("AMD Radeon RX 7900 XTX, 24 GB", "nobody has measured", "qwen3.8:27b") and not heard("No graphics card"), said)
+    machine([], [("Intel(R) Arc(TM) A770 Graphics", None)]); go(); check("  one that does not say how much it has is not called too small", heard("not how much memory it has") and not heard("needs no card"), said)
+    r = go(yes=True); check("  with --yes it stops and asks nothing", isinstance(r, SystemExit) and not asked and heard("winget install"), (r, asked))
+    exes["LM Studio"] = "lms"; go(); check("LM Studio is there, but off: how to start its server", heard("LM Studio is installed", "lms server start --port 1234") and not heard("winget"), said)
+    exes["Ollama"] = "ollama"; r = go(yes=True); check("Ollama is there, but off: with --yes it is not started", isinstance(r, SystemExit) and heard("installed, but it is not running") and not asked, (r, said))
+    r = go("n"); check("  a no does not start it either", isinstance(r, EOFError) and "Start it now?" in asked[0] and ENTER in asked[1], (r, asked))
+    s = ollama({"small:4b": 3}); up = configure.SERVERS; configure.SERVERS = (); exe = []; machine([24])
+    def start(x): exe.append(x); configure.SERVERS = up; return True
+    configure.started = start; r = go(""); check("  Enter starts it, and it goes on by itself", isinstance(r, dict) and r["model"] == "terppilot-small-4b" and exe == ["ollama"] and len(asked) == 1, (r, asked, said))
+    configure.started = real[0]; configure.SERVERS = up; ran = []; was = configure.subprocess; configure.subprocess = types.SimpleNamespace(run=lambda a, **k: ran.append((a, k)), DEVNULL=was.DEVNULL, TimeoutExpired=was.TimeoutExpired)
+    try: ok = configure.started("o.exe", 1); configure.SERVERS = (("Ollama", 9),); check("  its own command line starts it, and holds none of our pipes", ok and ran[0][0] == ["o.exe", "list"] and {ran[0][1][x] for x in ("stdin", "stdout", "stderr")} == {was.DEVNULL} and not configure.started("o.exe", 1), ran)
+    finally: configure.subprocess = was
+    s.shutdown(); s = serve({"/v1/models": dict(data=[])}); configure.SERVERS = (("LM Studio", s.port),); configure.started = nobody; go(); check("LM Studio runs without a model: how to load one", heard("no model is loaded", "--context-length 32768"), said); s.shutdown()
+    s = serve({"/v1/models": b"SSH-2.0-nothing\r\n"}); configure.SERVERS = (("vLLM", s.port),); exes.clear(); r = go(); check("something else at one of the ports does not end the setup", isinstance(r, EOFError) and heard("winget"), (r, said)); s.shutdown()
+    configure.started, configure.pull = real
+
+
+def pulling():
+    """Ollama runs and is empty. Its own download, line by line."""
+    have, more = {}, {}; line = lambda **k: (json.dumps(k) + "\n").encode()
+    def stream(*lines, end=b""): return lambda sent: b"HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nTransfer-Encoding: chunked\r\n\r\n" + b"".join(b"%x\r\n%s\r\n" % (len(x), x) for x in lines) + end
+    big = [line(status="pulling manifest"), line(status="pulling a", digest="a", total=7_000_000_000), line(status="pulling a", digest="a", total=7_000_000_000, completed=3_500_000_000), line(status="pulling a", digest="a", total=7_000_000_000, completed=7_000_000_000)]
+    def works(sent): have[sent["model"]] = 7.2; return stream(*big, line(status="verifying sha256 digest"), line(status="success"), end=b"0\r\n\r\n")(sent)
+    more["/api/pull"] = works; s = ollama(have, more); machine([12]); asks = lambda: [x for x in s.got if x[0] == "/api/pull"]
+    r = go(yes=True); check("--yes never downloads a model", isinstance(r, SystemExit) and not asks() and not asked and heard("7.2 GB", "ollama pull gemma4:12b-it-qat"), (r, said))
+    for no in ("", "n", "what"): r = go(no); check(f"  nor does {no!r}", isinstance(r, EOFError) and not asks() and heard("Nothing was downloaded") and ENTER in asked[1], (r, asked))
+    machine([8]); r = go(); check("  and for a small card none is offered", isinstance(r, EOFError) and not asks() and len(asked) == 1 and heard("Your NVIDIA card has 8 GB"), (asked, said))
+    machine([12]); go(model="mine:7b"); check("  nor when he has named his own", not asks() and heard("ollama pull mine:7b"), said)
+    r = go("y"); check("a yes gets it, with progress, and it is chosen", isinstance(r, dict) and r["model"] == "terppilot-gemma4-12b-it-qat" and asks()[0][1] == dict(model="gemma4:12b-it-qat") and heard("Ollama would download 7.2 GB") and heard("50 percent", "100 percent", "checking what came", "It is here"), (r, said))
+    have.clear(); s.got.clear(); tries = iter((stream(*big[:3]), stream(*big[:2], line(error="max retries exceeded: no space left on device"), end=b"0\r\n\r\n"), works)); more["/api/pull"] = None; s.RequestHandlerClass.plan["/api/pull"] = lambda sent: next(tries)(sent)
+    r = go("y", "", "y", "", "y"); check("one that breaks off or fails says why, asks again, and goes on", isinstance(r, dict) and len(asks()) == 3 and heard("no space left on device", "stays") and sum("That did not work" in x for x in said) == 2, (r, said)); s.shutdown()
+
+
+def elsewhere():
+    """A server on another PC. Here it is 127.0.0.1 under a name."""
+    configure.program = lambda name: ""; machine([24]); configure.SERVERS = (); home = configure.parts.at_home; s = serve({"/v1/models": dict(data=[dict(id="m")])})
+    r = go(s.at.removesuffix("/v1").removeprefix("http://")); check("nothing here: he types the address of the other PC instead", isinstance(r, dict) and r["address"] == s.at and r["model"] == "m", (r, asked))
+    configure.SERVERS = (("Ollama", 9), ("llama.cpp", s.port)); r = go(address="127.0.0.1"); check("a name without a port: the usual ones are tried", isinstance(r, dict) and r["address"] == s.at, (r, said))
+    configure.parts.at_home = lambda m: False
+    try:
+        r = go(address="127.0.0.1:9"); check("nothing answers there: what that PC needs", isinstance(r, EOFError) and heard("On that PC", "OLLAMA_HOST=0.0.0.0", "firewall"), said)
+        s2 = serve({"/v1/models": dict(data=[]), "/api/version": dict(version="1")}); go(address=s2.at); check("it answers without a model: nothing is offered for a PC that is not this one", heard("answers, but it has no model yet") and len(asked) == 1, (said, asked)); s2.shutdown()
+    finally: configure.parts.at_home = home
+    r = go(address="http://pc:80a/v1"); check("an address that is none does not end in a traceback", isinstance(r, EOFError) and heard("No model answers"), (r, said)); s.shutdown()
+
+
 if __name__ == "__main__":
-    for part in [globals()[n] for n in sys.argv[1:] if n in globals()] or (graphics,): part()
+    for part in [globals()[n] for n in sys.argv[1:] if n in globals()] or (graphics, guided, pulling, elsewhere): part()
     print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))

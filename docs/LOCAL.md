@@ -8,6 +8,8 @@ With a local brain and the local voice, what you say and what is on your screen 
 .\install.cmd -Brain local -Voice local
 ```
 
+**Nothing there yet?** Run that line all the same. It says what is missing: no program for models, Ollama that is not running, or Ollama without a model. It can start Ollama, and have it download the model for your card, after you said yes to the size. With `-Yes` it does neither, and only says what to do.
+
 ## 1. Pick a model
 
 TerpPilot reads the names of the buttons and fields in a window and writes short JSON steps. So it needs a model that follows rules well. It does not need to see pictures.
@@ -17,6 +19,10 @@ TerpPilot reads the names of the buttons and fields in a window and writes short
 - **24 GB or more:** a 27B to 32B model at Q4. This is where it gets good.
 - **12 to 16 GB:** a 12B to 14B model with thinking **on**. Gemma 4 12B needs about 10 GB with a 32k context. It gets most things right, and you wait for it.
 - **Less than that:** models under 7B fit on an 8 to 12 GB card, but none of the ones measured is reliable enough to be trusted alone yet because they too often change things you did not ask for ([small-model results in MODELS.md](MODELS.md#small-models-under-7b-25-december-2026)). Short commands such as "scroll down" or "open Discord" need no model and are quick on any PC.
+
+**A card from AMD or Intel?** Ollama, LM Studio and llama.cpp can use many of them, and what fits depends on the memory in the same way. The setup reads from Windows which card you have. The two models named here were measured on NVIDIA cards only, so nobody can say yet how quick yours is. The speech recognition of this PC uses only NVIDIA cards, and the processor otherwise.
+
+**Several cards?** Ollama puts a model on one of them if it fits there, and spreads it over all of them if not. The setup recommends a model for the biggest one, and counts all of them when it says that a model is too big.
 
 Leave room for speech recognition: about 2.5 GB on the card, or use `-Gpu off` to hear on the processor. A [better voice](#4-give-it-a-better-voice-or-other-ears) wants 1 to 3 GB more. The settings page says what is free.
 
@@ -30,9 +36,17 @@ Leave room for speech recognition: about 2.5 GB on the card, or use `-Gpu off` t
 
 ```powershell
 winget install Ollama.Ollama
-ollama pull MODEL
-.\install.cmd -Brain local -Voice local -Model MODEL
+.\install.cmd -Brain local -Voice local
 ```
+
+If Ollama has no model yet, the setup offers the one for your card. To get it yourself:
+
+| Your card | Command | Download |
+|---|---|---|
+| 24 GB or more | `ollama pull qwen3.8:27b-q4_K_M` | 18 GB |
+| 12 to 16 GB | `ollama pull gemma4:12b-it-qat` | 7.2 GB |
+
+Sizes from Ollama's library, December 2026. For another model, `ollama pull MODEL`, and add `-Model MODEL` to the line above.
 
 Nothing else to set. Ollama gives a model only 4,000 tokens on cards under 24 GB and silently cuts off the rest, which here means the rules. So the installer makes a second name for your model, `terppilot-MODEL`, with room for 32,768. It uses the same files and takes no more disk space. Choosing the model on the settings page does the same. `ollama rm terppilot-MODEL` removes it.
 
@@ -72,6 +86,8 @@ Start the server there so that your network can reach it (`--host 0.0.0.0` for l
 ```powershell
 .\install.cmd -Brain local -Voice local -Address http://OTHER-PC:8080/v1
 ```
+
+Without a port, as in `-Address OTHER-PC`, it tries the usual ones. You can also type the address when the setup finds no model on this PC. If nothing answers, the firewall of the other PC may be in the way.
 
 The text of your windows then travels over your network without encryption, and these servers have no password. Do this only at home.
 

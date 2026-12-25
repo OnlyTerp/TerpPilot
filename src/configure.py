@@ -11,21 +11,26 @@
 --key takes the NAME of an environment variable, never the key. What you do not name stays as it was. An older setup.toml is kept as setup.before.toml.
 """
 import argparse
+import http.client
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import time
 import tomllib
 import urllib.error
 import urllib.request
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import parts
 
 SERVERS = (("Ollama", 11434), ("LM Studio", 1234), ("llama.cpp", 8080), ("vLLM", 8000))
 ROOM = 32768                    # tokens. The rules alone are about 12,000
+BEST = ((23, "qwen3.8:27b-q4_K_M", 18, "the best one measured so far"),          # from so many GB on the card: which one, how many GB to download, what it is like. docs/LOCAL.md says the same
+        (12, "gemma4:12b-it-qat", 7.2, "it gets most things right, and you wait for it"))
 OWN = "terppilot-"              # what the copies that this program makes in Ollama are called
 SERVICES = dict(OPENROUTER="https://openrouter.ai/api/v1", GROQ="https://api.groq.com/openai/v1", MISTRAL="https://api.mistral.ai/v1",
                 DEEPSEEK="https://api.deepseek.com/v1", GEMINI="https://generativelanguage.googleapis.com/v1beta/openai", AIMLAPI="https://api.aimlapi.com/v1")      # by the name of the key
@@ -51,7 +56,7 @@ def models(address):
     try:
         got = get(address + "/models")
         return [m["id"] for m in got.get("data") or [] if not re.search(r"(?i)embed|rerank|whisper", m["id"])]
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException):       # the last one: something else lives at that port, or it is no address
         return None
 
 
@@ -166,26 +171,156 @@ def stop(text):
     raise SystemExit(1)
 
 
-def waited(look, yes, text):
-    """What look() finds. If that is nothing, there is time to start the server first."""
-    while not (found := look()):
-        if yes:
+def agreed(question, at="n"):
+    return (input(f"    {question} y or n [{at}]: ").strip().lower() or at) in ("y", "yes")
+
+
+def program(name):
+    """Where Ollama or LM Studio is on this PC, or nothing. The PATH of this window does not know yet what was installed a minute ago."""
+    exe, usual = {"Ollama": ("ollama", Path(os.environ.get("LOCALAPPDATA") or "none", "Programs/Ollama/ollama.exe")), "LM Studio": ("lms", Path.home() / ".lmstudio/bin/lms.exe")}[name]
+    return shutil.which(exe) or (str(usual) if usual.is_file() else "")
+
+
+def started(exe, wait=30):
+    """Starts Ollama the way its own command line does: any command brings up its app when nothing answers. Nothing of ours may hang on to what it writes, because the app keeps that open."""
+    try:
+        subprocess.run([exe, "list"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=wait, creationflags=0x08000000)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    end, address = time.monotonic() + wait, f"http://127.0.0.1:{dict(SERVERS)['Ollama']}/v1"
+    while not (there := models(address) is not None) and time.monotonic() < end:
+        time.sleep(.5)
+    return there
+
+
+def pull(root, model):
+    """Has Ollama download a model, which goes on by itself where it broke off. What went wrong, or nothing."""
+    ask = urllib.request.Request(root + "/api/pull", json.dumps(dict(model=model)).encode(), {"Content-Type": "application/json"})
+    here, shown, live = {}, "", sys.stdout.isatty()
+    try:
+        with DIRECT.open(ask, timeout=900) as r:                # it says nothing for minutes while it checks many gigabytes
+            for line in r:
+                got = json.loads(line) if line.strip() else {}
+                if got.get("error"):
+                    return str(got["error"])[:300]
+                if got.get("status") == "success":
+                    print("\n    It is here")
+                    return ""
+                if got.get("total"):
+                    here[got.get("digest")] = got.get("completed", 0), got["total"]
+                done, whole = (sum(x) / 1e9 for x in zip(*here.values())) if here else (0, 0)
+                now = "checking what came" if "verifying" in got.get("status", "") else f"{done:.1f} of {whole:.1f} GB" if live else f"{done / whole * 10 // 1 * 10:.0f} percent" if whole else ""
+                if now and now != shown:
+                    print(f"\r    {model}: {now:<20}" if live else f"    {model}: {now}", end="" if live else "\n", flush=True)
+                    shown = now
+        return "It broke off"
+    except urllib.error.HTTPError as e:
+        try:
+            return str(json.loads(e.read())["error"])[:300]
+        except (OSError, ValueError, KeyError, TypeError):
+            return str(e)
+    except (OSError, ValueError, AttributeError, http.client.HTTPException) as e:
+        return str(e)[:300] or type(e).__name__
+    except KeyboardInterrupt:
+        print("\n    What came so far stays. The next time it goes on from there")
+        raise
+
+
+def fitting():
+    """Which of BEST is for this PC, or None, and what is known about its card."""
+    own = cards()
+    name, gb = ("", max(own)) if own else next(iter(others()), ("", 0))
+    if own:
+        text = f"Your NVIDIA card has {gb} GB."
+    elif gb:
+        text = f"Windows lists this card: {name}, {gb} GB. Ollama can use many of AMD's and Intel's cards, but how quick TerpPilot is on yours, nobody has measured. While it answers, ollama ps should say 100% GPU."
+    elif name:
+        text = f"Windows lists this card: {name}, " + ("but not how much memory it has." if gb is None else "with next to no memory of its own.")
+    else:
+        text = "No graphics card was found."
+    best = next((b for b in BEST if gb and gb >= b[0]), None)
+    if not best:
+        text += f" docs/LOCAL.md recommends a model from {BEST[-1][0]} GB on, and none for less." + (" A Claude or ChatGPT plan needs no card: run install.cmd again for that." if gb is not None else "")
+    return best, text
+
+
+def step(seen, a):
+    """No server on this PC has a model yet. What is the one thing to do? If this program can do it, it asks, does it and returns nothing. With --yes it never does: nobody reads how much that is."""
+    empty = {name: address for name, address, _ in seen}
+    best, about = fitting()
+    if "Ollama" in empty:
+        if a.model:
+            return f"Ollama runs, but it has no model yet. Get yours in a second window: ollama pull {a.model}"
+        if not best:
+            return f"Ollama runs, but it has no model yet. {about} To get one: ollama pull MODEL, in a second window."
+        _, model, size, like = best
+        if a.yes:
+            return f"Ollama runs, but it has no model yet. {about} docs/LOCAL.md recommends {model}, {size} GB: {like}. To get it: ollama pull {model}"
+        print(f"\n    Ollama runs, but it has no model yet. {about}\n    docs/LOCAL.md recommends {model}: {like}. Ollama would download {size} GB from ollama.com")
+        if agreed("Download it now?"):
+            wrong = pull(empty["Ollama"].removesuffix("/v1"), model)
+            return wrong and f"That did not work. Ollama says: {wrong}\n    What came so far stays. Press Enter and say y, and it goes on from there."
+        return "Nothing was downloaded. To get another one: ollama pull MODEL, in a second window. docs/LOCAL.md says what fits."
+    if "LM Studio" in empty:
+        return f"LM Studio runs, but no model is loaded. Get one in its window, if you have none, then load it in a second PowerShell window: lms load MODEL --context-length {ROOM} --gpu max"
+    if empty:
+        name, address = next(iter(empty.items()))
+        return f"{name} answers at {address}, but it has no model. Start it again with one: docs/LOCAL.md shows how."
+    if exe := program("Ollama"):
+        if a.yes:
+            return "Ollama is installed, but it is not running. Start it from the Start menu."
+        print("\n    Ollama is installed, but it is not running")
+        if not agreed("Start it now?", "y"):
+            return "Start Ollama from the Start menu, or another model server: docs/LOCAL.md shows how."
+        print("    Starting it. That can take half a minute", flush=True)
+        return "" if started(exe) else "Ollama does not answer yet. Open it from the Start menu, and wait until its icon stands beside the clock."
+    if program("LM Studio"):
+        return f"LM Studio is installed, but its server is off. In a second PowerShell window: lms load MODEL --context-length {ROOM} --gpu max, and then lms server start --port 1234"
+    return ("No program for models runs on this PC. The easiest one is Ollama. Open a second PowerShell window and run: winget install Ollama.Ollama. Or get it from https://ollama.com/download\n    " + about +
+            (f" Then: ollama pull {a.model}" if a.model else f" For that, docs/LOCAL.md recommends {best[1]}, {best[2]} GB to download" + (f": ollama pull {best[1]}" if a.yes else ". I ask about it once Ollama is here.") if best else ""))
+
+
+def reach(said):
+    """What he typed, as an address, and the models there: None if nothing answers. People know the name of their other PC, not the port, so without one the usual ones are tried."""
+    address = base(said)
+    have = models(address)
+    if have is None and re.fullmatch(r"[\w.-]+", said):
+        for _, port in SERVERS:
+            if (more := models(at := base(f"{said}:{port}"))) is not None:
+                return at, more
+    return address, have
+
+
+def found_at(a):
+    """The address of a server, and its models. While there is none, he hears what is missing, and gets time to do it."""
+    while True:
+        if a.address:
+            address, have = reach(a.address)
+            if have:
+                return address, have
+            home = parts.at_home(dict(address=address))
+            if have is not None:
+                text = step([("Ollama", address, [])], a) if home and ollama(address) else f"{address} answers, but it has no model yet. Get or load one there: docs/LOCAL.md shows how."
+            else:
+                text = f"No model answers at {address}. " + ("Start your model server with a model in it: docs/LOCAL.md shows how for each one." if home else
+                       "On that PC, start the server so that your network can reach it: OLLAMA_HOST=0.0.0.0 for Ollama, --host 0.0.0.0 for llama.cpp. Its firewall has to let this PC in, too.")
+        else:
+            seen = servers()
+            if full := [s for s in seen if s[2]]:
+                address = choose("Which one?", [(s[1], f"{s[0]}, {len(s[2])} model{'s' * (len(s[2]) != 1)}") for s in full], a.yes)
+                return address, next(s[2] for s in full if s[1] == address)
+            text = step(seen, a)
+        if not text:
+            continue
+        if a.yes:
             stop(text)
         print(f"\n    {text}")
-        input("    Then press Enter, and I look again. Ctrl+C stops: ")
-    return found
+        a.address = input("    Then press Enter, and I look again. Is the model on another PC? Type the address of that one. Ctrl+C stops: ").strip() or a.address
 
 
 def local(a):
     """Which model, where. Returns the [brain] table."""
-    if a.address:
-        address = base(a.address)
-        have = waited(lambda: models(address), a.yes, f"No model answers at {address}. Start your model server with a model in it. docs/LOCAL.md shows how for each one.")
-    else:
-        found = waited(lambda: [s for s in servers() if s[2]], a.yes,
-                       "No model server with a model in it answers on this PC. Start Ollama, LM Studio, llama.cpp or vLLM with a model: docs/LOCAL.md shows how.")
-        address = choose("Which one?", [(s[1], f"{s[0]}, {len(s[2])} model{'s' * (len(s[2]) != 1)}") for s in found], a.yes)
-        have = next(s[2] for s in found if s[1] == address)
+    address, have = found_at(a)
     shown = [m for m in have if not m.startswith(OWN)] or have
     if a.model and a.model not in have and a.model + ":latest" not in have:
         stop(f"{address} has no model called {a.model}. It has: {', '.join(shown) or 'none'}")
