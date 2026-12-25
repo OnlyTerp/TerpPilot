@@ -8,7 +8,7 @@
 The test clip is played at 0.00003 of full loudness (-90 dB) by a program of its own. Nobody hears that, but Windows hands it on whole.
 """
 from here import LAB, ROOT, SCRATCH
-import http.server, inspect, json, os, re, subprocess, sys, threading, time, types, wave
+import http.client, http.server, inspect, io, json, os, re, subprocess, sys, threading, time, types, wave
 from pathlib import Path
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import numpy as np
@@ -165,6 +165,16 @@ if len(sys.argv) < 2 or sys.argv[1] == "plain":         # no sound, no model, no
     check("a question in between: it waits for him", lambda: cut("Who is Dr. Weiss?") == (False, False) and L.book.at); time.sleep(.3)
     H.voice.dumb = True; read(); check("the voice stays silent: it lets go", lambda: until(lambda: not L.reading, 20) and H.notes); H.voice.dumb = False
     H.live = False; check("no call, no voice", lambda: refuses(L.serve, dict(act="read"), page_)); L.book = None
+
+    # ---- the line breaks while YouTube sends its captions
+    class Half:
+        def makefile(s, *a): return io.BytesIO(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n400\r\n{\"events\":[")
+    def half(url, timeout=0): r = http.client.HTTPResponse(Half()); r.begin(); return r
+    info = json.dumps(dict(subtitles=dict(en=[dict(ext="json3", url="https://www.youtube.com/api/timedtext")]))).encode(); B = Host().listen; B.panel = lambda window: [[0, "from the page itself"]]
+    was = listen.subprocess, listen.urllib.request.urlopen, listen.parts.stays; listen.parts.stays = lambda: False; listen.urllib.request.urlopen = half
+    listen.subprocess = types.SimpleNamespace(Popen=lambda *a, **k: types.SimpleNamespace(communicate=lambda timeout: (info, None), kill=lambda: None), PIPE=0, DEVNULL=0, TimeoutExpired=subprocess.TimeoutExpired)
+    check("captions that break off half way: the page's own transcript does", lambda: B.captions(types.SimpleNamespace(tap=1, url="https://www.youtube.com/watch?v=jNQXAC9IVRw")) == [[0, "from the page itself"]])
+    listen.subprocess, listen.urllib.request.urlopen, listen.parts.stays = was; B.close()
 
     # ---- what needs no model
     L.tube = lambda window: getattr(window, "video", False); tube, site = types.SimpleNamespace(tap=1, video=True), types.SimpleNamespace(tap=1); L.ring.loud = time.monotonic()
