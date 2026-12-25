@@ -982,6 +982,7 @@ def the_health_check():
         d.rows.clear()
         d.packages, d.hands, d.microphone, d.ears, d.mind = lambda: True, lambda: None, lambda s: None, lambda s: None, lambda *a: None
         d.disk, d.window, d.running, d.sound = lambda: None, lambda: None, lambda: False, lambda s: None
+        d.its_parts = lambda s: None             # they need the packages, which the Python that runs this may not have
         d.signed_in = lambda use: d.row(f"Signed in to {use}", not wrong.get("sign"))
         d.hands = lambda: d.row("Cua Driver", not wrong.get("hands"))
         out, end = [], os._exit
