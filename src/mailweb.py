@@ -541,7 +541,7 @@ class Mailweb:
     def by(self, window, name):
         """The mails that show from this sender, and none that only has the name in its text."""
         want = set(words.clean(name))
-        return [m for m in self.search(window, f"from:({name})") if want <= set(words.clean(re.split(r" ?, ", m["label"])[0][:90]))]
+        return [m for m in self.search(window, f"from:({name})") if want <= set(words.clean((m["label"].split(" , ") if " , " in m["label"] else re.split(r" ?, ", m["label"]))[0][:90]))]          # Gmail ends the sender with " , ", and "Ortiz, Maya" goes on after its own comma
 
     def marked(self, window):
         """What a press on Delete is about: every mail that is ticked, also those further down, or the one that is open."""

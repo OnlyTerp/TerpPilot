@@ -183,6 +183,8 @@ def words(_=None):
     def binned(who, *labels): w = Listed(*labels); said = m.serve(dict(do="mail", act="delete", **{"from": who}), w); return [x for _, x in w.all], said
     receipt = "Uber , Your receipt, Dec 3, Thanks for riding"; got = binned(["Uber"], receipt, "Uber , Your trip, Dec 2, Hello", receipt, "Theo , Rent, Dec 1, About Uber")
     check("two mails that look exactly the same are deleted together with the others", got == (["Theo , Rent, Dec 1, About Uber"], "3 emails are in the trash."), got)
+    got = binned(["Maya Ortiz", "Nike, Inc."], "Ortiz, Maya , Lunch, Dec 3, Hi", "Nike, Inc. , Sale, Dec 2, Shoes", "Ortiz, Ben , Maya, Dec 1, She says hi")
+    check("a sender with a comma in the name is found, and nobody who only has the name in the subject", got == (["Ortiz, Ben , Maya, Dec 1, She says hi"], "2 emails are in the trash."), got)
     check("nobody to be read above the box is no fault", m.to(Fake(fox=False, body=[line(1, "Text", "bob@x.com"), line(5, "Edit", "Message Body", 85)], lines=lambda r: r["id"] == 5)) == "")
     box = lambda fox, *b: (m.editor(Fake(fox=fox, at=dict(window_id=0), body=list(b), lines=lambda r: not fox and r["id"] == 5)) or {}).get("id")
     got = box(True, line(1, "Edit", high=48), line(5, "Edit", high=85)), box(True, line(1, "Edit", high=92)), box(True, line(1, "ComboBox"), line(4, "Edit", "Subject"), line(5, "Edit", high=85), line(6, "ComboBox", high=92)), box(False, line(1, "Edit", high=92), line(5, "Edit", high=30))
