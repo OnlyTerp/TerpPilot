@@ -20,7 +20,7 @@ import re
 import threading
 import time
 import urllib.parse
-from urllib.parse import parse_qsl, unquote, urlsplit
+from urllib.parse import parse_qsl, quote, unquote, urlsplit
 
 import brain as brains
 import byname
@@ -672,6 +672,14 @@ def pastes(step, window):
         return key == "v" and "ctrl" in held or key == "insert" and "shift" in held
     name = step["path"] if step["do"] == "menu" else (window.rows.get(step.get("id")) or {}).get("label") if step["do"] == "click" else ""
     return any(PASTE.match(str(x or "")) for x in (name if isinstance(name, list) else [name]))      # "Edit > Paste special > Formula only"
+
+
+def web_address(url):
+    """The address as it will be opened, so that whoever judges it sees the very same: with https:// if it names no scheme, and "?q=red shoes" the way a browser writes it."""
+    url = url.strip()
+    url = url if re.match(r"(?:[a-z][\w+.-]*:)?//", url, re.I) else "https://" + url
+    at = re.match(r"[^/]*//[^/?#]*", url).end()              # nothing is mended in the name of a site
+    return url[:at] + re.sub(r"[\s\"<>|^`]", lambda m: quote(m[0]), url[at:])
 
 
 def key_name(keys, page):
@@ -2549,7 +2557,7 @@ class TerpPilot:
                     # "Looking it up in the contacts." once ended a job there. The second time in a row it means it
                     onward = (kind in ("window", "tab") and not THERE.match(goal) or (bool(RESULTS.search(str(ending.get("url"))) and OPENS_ONE.match(tongue.en(goal))) if kind == "go" else bool(words.more_to_do(goal)))) and {k: v for k, v in (self.steps or [{}])[-1].items() if k != "ms"} != {k: v for k, v in ending.items() if k != "say"}
                     if kind == "go":
-                        url = str(ending.get("url"))
+                        url = web_address(str(ending.get("url")))
                         host, here = (urlsplit(x if "//" in x else "//" + x).hostname for x in (url, getattr(self.window, "url", "") or ""))
                         seen = self.window.text if self.window and host != here else ""       # this site knows what it shows
                         new = [] if self.was_there(url) else self.carries(url, self.spoken, seen) or not (seen and (url.partition("//")[2] or url).rstrip("/") in seen) and self.hidden((parts := disguise.packed(url))[0], seen, host, also=parts[1])
@@ -2559,7 +2567,7 @@ class TerpPilot:
                         if what and not agrees(what, far):
                             return finish("declined", "Okay, I left that page alone.")
                         self.emit("doing", step=ending, name=host)
-                        self.window = desktop.go(str(ending.get("url")), not ending.get("say"), self.window)
+                        self.window = desktop.go(url, not ending.get("say"), self.window)
                         name = self.window.title
                     elif kind == "tab":
                         self.window = desktop.tab(ending.get("window"), ending.get("id"), self.window, onward or not ending.get("say"), behind=bool(self.near) and (onward or not ending.get("say")))
@@ -2584,8 +2592,11 @@ class TerpPilot:
                         return finish("done", ending["say"], proof=[kind])
                 except Halt:
                     return finish("stopped", "")
-                except (Stop, OSError, ValueError) as e:
-                    trouble, self.stuck = str(e), (ending, "", e)
+                except (Stop, OSError, ValueError, knobs.COMError) as e:
+                    if self.halted:
+                        return finish("stopped", "")
+                    trouble = "the window changed while I was doing that" if isinstance(e, knobs.COMError) else str(e)
+                    self.stuck = ending, "", trouble if isinstance(e, knobs.COMError) else e
             if kind == "done" and not trouble and not halves and (rest := self.undone(goal)):      # "type it and save it", and only the typing was done
                 halves, trouble = True, f"only one step was done so far, and he also wanted: {json.dumps(rest, ensure_ascii=False)}. Do that now. If that step was all of it, end the same way again"
                 asked = trouble
@@ -2823,6 +2834,8 @@ class TerpPilot:
 
     def sorry(self, e):
         """How it ended when a step did not go and no brain looks at it: whether he said no to it, and what he is told."""
+        if self.halted and str(e).startswith("he said stop "):         # see visit() in page.py
+            return "stopped", ""
         if isinstance(e.__cause__, pc.Declined) and not plain.refused(e):       # it says itself what became of it
             return "declined", f"Okay, {str(e).rstrip('.')}."
         if isinstance(e, PermissionError) and not e.errno and not plain.refused(e):        # what he was asked

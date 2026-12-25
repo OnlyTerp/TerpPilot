@@ -16,6 +16,7 @@ import re
 import sys
 import threading
 import time
+import unicodedata
 from collections import Counter
 from urllib.parse import urlsplit
 
@@ -53,6 +54,9 @@ MODERN = "Chrome_WidgetWin_"
 ERRORS = ("chrome-error", "about:neterror", "about:certerror")          # where a browser is when a page did not load
 VIVALDI = "chrome-extension://mpognobbkildjkofajifpdfhcoklimli/"        # its own window is a page as well, with the name of the page in it
 BARS = re.compile(r"Omnibox|^AddressTextfieldView$|^UrlBar-UrlField\b")
+# What Chrome's and Edge's reload button calls itself while a page loads, in the languages they speak. None of it is in what it says at rest
+STOPS = re.compile(r"stop|nicht weiter|abbrechen|beenden|anhalten|interr[ou]mp|\barrêter|\bdetener|\bparar\b|zatrzymaj|přerušit|zastavi|\bsluta\b|avbryt|afbryd|pysäytä|durdur|останов|припинити|"
+                   r"oprește|leállít|διακοπή|停止|中止|중지|وقف|\bdừng|\bberhenti|रोकें|หยุด|\bспира|\batura|\bpeata|\bihinto|prekini|nutraukti|pārtraukt|ustavi|прекин", re.I)
 GONE = "0x80040201"                             # Windows: that part of the window is not there any more
 LIVELY = 20                              # seconds a page counts as one that changes by itself, after it was seen to
 THIN = 6                                # fewer things than this on a web page: probably not described yet
@@ -303,6 +307,19 @@ def size(pane):
     return (r.right - r.left) * (r.bottom - r.top)
 
 
+def host_of(url):
+    """The name of a site, however it is written: without www, and münchen.de as it is for a browser's xn--mnchen-3ya.de."""
+    def letters(part):
+        with contextlib.suppress(UnicodeError):
+            return unicodedata.normalize("NFC", part[4:].encode("ascii").decode("punycode")).casefold() or part if part.startswith("xn--") else part
+        return part
+    try:
+        host = urlsplit(url if "//" in url else "//" + url).hostname or ""
+    except ValueError:
+        return ""
+    return ".".join(map(letters, unicodedata.normalize("NFC", host.casefold()).removeprefix("www.").split(".")))
+
+
 def address_of(doc):
     return doc.GetCurrentPropertyValue(VALUE) or ""
 
@@ -388,11 +405,12 @@ def row_of(tab, root):
     return first if first.CurrentControlType != 50030 else None
 
 
-def tabs(window_id):
+def tabs(window_id, again=True):
     """The open tabs of a browser window, in order. Fast after the first time."""
     a, known, frame = client(), Known.of(window_id), frame_of(window_id)
     if known.strip is None and known.frame != frame:
         known.looked = False
+    kept = known.strip
     try:
         if known.strip is None and not known.looked:
             root = a.ElementFromHandle(window_id)
@@ -416,7 +434,7 @@ def tabs(window_id):
         found = rows_of(known.strip.FindAllBuildCache(4, a.tab, a.wanted), known, False)
     except comtypes.COMError:
         known.strip, known.looked = None, False
-        return []
+        return tabs(window_id, False) if kept is not None and again else []         # the browser has built its row anew: that is not a window without tabs
     shut = privacy.names.shut(window_id)
     for t in found:
         t["label"] = tab_name(t["label"])
@@ -1383,7 +1401,7 @@ class Page(Window):
         try:
             if known.reload is None:
                 known.reload = client().ElementFromHandle(self.at["window_id"]).FindFirst(4, client().reload) or False
-            return bool(known.reload) and bool(re.match(r"stop\b", known.reload.GetCurrentPropertyValue(ABOUT) or "", re.I))
+            return bool(known.reload) and bool(STOPS.search(known.reload.GetCurrentPropertyValue(ABOUT) or ""))
         except comtypes.COMError:
             known.reload = None
             return False
@@ -1403,6 +1421,12 @@ class Page(Window):
                 return False
             time.sleep(.03)
         return False
+
+    def select(self, tab):
+        """Show a tab by asking for that very one, wherever it is by now."""
+        with contextlib.suppress(comtypes.COMError, ValueError, AttributeError):
+            self.stir()
+            tab["el"].GetCurrentPattern(10010).QueryInterface(U.IUIAutomationSelectionItemPattern).Select()
 
     def close_tab(self):
         """Close the tab that is showing. Never the window: with one tab left, that is a different request."""
@@ -2102,7 +2126,7 @@ class Page(Window):
             raise NoBar("this window has no address bar")
         if self.fox and u.GetForegroundWindow() != self.at["window_id"]:
             raise NoBar("Firefox takes an address only while it is in front")          # behind other windows it does not say whether the letters would go there or to the page
-        b, was, old = bars[0].CurrentBoundingRectangle, (self.url, self.title), self.which()
+        b, was, old, over = bars[0].CurrentBoundingRectangle, (self.url, self.title), self.which(), self.quit()       # a stop from before is not about this
         if A_VIDEO.match(url):
             import deck
             deck.begun(self)
@@ -2122,25 +2146,28 @@ class Page(Window):
         self.key("delete")                      # drop what the browser would like to add to it
         self.key("enter")
         began, came = time.perf_counter(), False
-        while time.perf_counter() < began + 10 or time.perf_counter() < began + 25 and not self.quit() and self.loading():
+        while time.perf_counter() < began + 10 or time.perf_counter() < began + 25 and self.loading():
             time.sleep(.05)
+            if self.quit() and not over:
+                raise Stop("he said stop while the page was on its way")
             try:
                 self.steady()
             except Stop:
                 continue
             if self.asks:
                 raise Stop(f"the page asks something first: {self.asks[:160]!r}")
-            if self.url.startswith("http") and ((self.url, self.title) != was or self.another(old)):       # asked for the address that is showing already, or one that leads back to it, only the page itself is another one
-                return
-            if self.url.startswith(ERRORS):
-                raise Stop("the page did not load")
             on = self.loading()
+            fresh = self.url != was[0] or self.another(old) or self.title != was[1] and not on       # asked for the address that is showing already, or one that leads back to it, only the page itself is another one. A name alone may be the old page counting its news
+            if self.url.startswith("http") and fresh:
+                return
+            if self.url.startswith(ERRORS) and (fresh or came and not on):          # not the error that was there before he tried again
+                raise Stop("the page did not load")
             came = came or on
             try:
                 came = came or time.perf_counter() > began + 1.5 and not there()        # it came so fast that nobody saw it: the bar shows the page's own address again
             except comtypes.COMError:
                 pass
-            if came and not on and (self.url, self.title) == was and urlsplit(self.url).netloc == urlsplit(url if "//" in url else "//" + url).netloc:
+            if came and not on and (self.url, self.title) == was and host_of(self.url) == host_of(url):
                 return True                     # it came, and it is the page he was on already, also where a page has no number of its own
         raise Stop("the page is taking too long to load")
 

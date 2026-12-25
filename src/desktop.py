@@ -25,7 +25,7 @@ import sent
 import went
 import words
 from fresh import changes, owner
-from pilot import TABLE, Private, Stop, Window
+from pilot import TABLE, Private, Stop, Window, web_address
 
 BROWSERS = reflex.BROWSERS
 FOLDERS = {k: "shell:" + v for k, v in dict(downloads="Downloads", documents="Personal", desktop="Desktop", pictures="My Pictures", videos="My Video",
@@ -75,7 +75,7 @@ def looked(window):
 
 
 def site(host):
-    return handover.site((host or "").casefold().removeprefix("www.")).replace("twitter.com", "x.com")
+    return handover.site(page.host_of(f"[{host}]" if ":" in (host or "") else host or "")).replace("twitter.com", "x.com")
 
 
 class Desktop:
@@ -301,17 +301,23 @@ class Desktop:
             deck.leave(current)
         made = self.at(x) if behind else self.front_of(x)
         made.click(hit)
-        end = time.perf_counter() + 3
+        end, slid = time.perf_counter() + 3, time.perf_counter() + 1
         while time.perf_counter() < end:
-            if next((t["selected"] for t in page.tabs(x["window_id"]) if t["id"] == id), False):
+            hit = next((t for t in page.tabs(x["window_id"]) if t["id"] == id), hit)
+            if hit["selected"]:
                 return made.settle(1.5) if stay else looked(made)
+            if slid and time.perf_counter() > slid:         # the row moved under the press, as it does while another tab opens or closes. Showing a tab once more does no harm
+                slid = made.select(hit)
             time.sleep(.05)
         raise Stop(f"the tab {hit['label'][:60]!r} did not come up")
 
     def go(self, url, stay=True, current=None):
         """Open an address in the user's own browser and wait for the page. A new tab, unless this site is the one in front."""
-        parts = urlsplit(url if "//" in url else "https://" + url)
-        if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password or re.search(r"[\s\"<>|^`]", parts.geturl()):
+        try:
+            parts = urlsplit(web_address(url))
+        except ValueError:                      # half a number in brackets
+            raise Stop("that is not a web address I can open") from None
+        if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password or re.search(r"[\s\"<>|^`]", parts.geturl()) or "\\" in parts.netloc:
             raise Stop("that is not a web address I can open")
         browsers = lambda: [x for x in self.windows() if x["app_name"].casefold() in BROWSERS]
         if current is not None and hasattr(current, "visit") and current.app.casefold() in BROWSERS:
@@ -324,30 +330,41 @@ class Desktop:
         before, tells = {(x["window_id"], t["id"]) for x, ts in open_ for t in ts}, {x["app_name"] for x, ts in open_ if ts}
         shows = lambda x: (x["title"], page.address(x["window_id"]) if page.modern(x["window_id"]) else None)
         mute = {x["window_id"]: shows(x) for x, ts in open_ if not ts}       # some do not tell their tabs: Vivaldi draws them itself, an older Firefox. Where the others of a program do, it is a site opened as an app
+        quit = getattr(current, "quit", None) or (lambda: False)
+        over = quit()                           # a stop from before is not about this
         import deck
         deck.leave(current)
         self.opener(parts.geturl())
         end = time.perf_counter() + 12
         while time.perf_counter() < end:
             time.sleep(.05)
+            if quit() and not over:
+                raise Stop("he said stop before the browser had opened it")
             for x in browsers():
                 known = page.tabs(x["window_id"])
+                if known and (old := mute.pop(x["window_id"], None)) and x["title"] == old[0] and (not old[1] or page.address(x["window_id"]) == old[1]):
+                    before |= {(x["window_id"], t["id"]) for t in known}        # it only now tells its tabs, and shows what it did before: none of them is new
                 new = [t for t in known if (x["window_id"], t["id"]) not in before]
                 if not new and (known or x["app_name"] in tells or not self.came(parts, *shows(x), mute.get(x["window_id"]))):
                     continue
                 made = self.front_of(x)
+                made.quit = quit
                 if not hasattr(made, "visit"):  # its page cannot be read from here, only its window
                     return looked(made)
                 if new and not any(t["selected"] for t in new):     # a browser that just started may bring old tabs back, too
                     made.click(new[-1])
-                while time.perf_counter() < end:        # the address appears once the site has answered
+                shown = 0
+                while time.perf_counter() < end or time.perf_counter() < end + 13 and made.loading():        # the address appears once the site has answered
+                    if quit() and not over:
+                        raise Stop("he said stop while the page was on its way")
                     try:
                         made.read()
                     except Private:
                         return made             # it is open, and that is all there is to know
                     except Stop:
                         pass
-                    if made.url.startswith("http") and (len(made.body) > 1 or not stay):
+                    shown = made.url.startswith("http") and (shown or time.perf_counter())
+                    if shown and (len(made.body) > 1 or not stay or time.perf_counter() > shown + 2 and not made.loading()):        # a picture, or one line of text, can be all there is
                         if page.A_VIDEO.match(made.url):
                             deck.begun(made)
                         return made.settle(1.2) if stay else made

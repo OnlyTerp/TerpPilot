@@ -51,4 +51,18 @@ l = ready('{"do":"ask","say":"Which Kim?"}', '{"do":"answer","say":"Three seats 
 r = l.run("Change Kim's seats to three.", people, 8, desk); r = l.run("Kim Osei.", people, 8, desk, ["user: Change Kim's seats to three.", "assistant: Which Kim?"])
 check("but not when it answers a question", not pressed and r["say"] == "Three seats for Kim Osei.", (r, pressed))
 r = l.run("Kim Osei.", people, 8, desk); check("and once that is settled it is pressed again", pressed == [1], (r, pressed))
+
+for goal, answers in (("What is new over there?", ('{"do":"go","url":"https://news.example/a"}', '{"do":"answer","say":"no"}')), ("Go to youtube.", ())):
+    l = ready(*answers)
+    def slow(*a): l.halted = True; raise pilot.Stop("he said stop while the page was on its way")
+    desk.go = slow; r = l.run(goal, people, 8, desk); check(f"{goal!r}, and he says stop while the page loads: it is stopped, and not a failure", r and r["status"] == "stopped" and len(l.brain.asked) == len(answers[:1]), (r, l.brain.asked))
+went = []; desk.go = lambda url, *a: went.append(url) or letter; seen = []; real, pilot.envelope.where = pilot.envelope.where, lambda url, *a: seen.append(url) or ""
+for url, want in (("https://shop.example/search?q=red shoes", "https://shop.example/search?q=red%20shoes"), ("shop.example/away?to=https://news.example/a", "https://shop.example/away?to=https://news.example/a")):
+    went.clear(); seen.clear(); l = ready('{"do":"go","url":"%s","say":"There."}' % url); r = l.run("Look for red shoes in that shop", people, 8, desk); check(f"what is judged is what is opened: {url}", went == seen == [want], (went, seen, r))
+pilot.envelope.where = real
+def torn(*a): raise pilot.knobs.COMError(-2147220991, "gone", (None,) * 5)
+desk.go = torn; l = ready('{"do":"go","url":"https://news.example/a"}', '{"do":"fail","say":"It went away."}'); r = None
+try: r = l.run("What is new over there?", people, 8, desk)
+except pilot.knobs.COMError as e: r = repr(e)
+check("a window that goes away in the middle of going there is told to the brain, and ends nothing", isinstance(r, dict) and r["say"] == "It went away." and len(l.brain.asked) == 2, r)
 print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))
