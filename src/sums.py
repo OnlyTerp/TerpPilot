@@ -82,7 +82,7 @@ def digits(w):
             n = whole + (now or 0)
             if w[k:k + 1] == ["dozen"] and last > 10 ** 9:
                 n, k = n * 12, k + 1
-            if w[k:k + 3] in (["and", "a", "half"], ["and", "a", "quarter"]) and w[k + 3:k + 4] != ["of"]:
+            if w[k:k + 3] in (["and", "a", "half"], ["and", "a", "quarter"]) and w[k + 3:k + 4] != ["of"] and not {*SCALE, "dozen"} & {*w[i:k]}:         # "two million and a half" is 2,500,000
                 n, k = n + F(1, 2 if w[k + 2] == "half" else 4), k + 3
         if n is None:
             out.append(w[i])
@@ -101,7 +101,7 @@ def plain(n):
 
 def words_of(text):
     """His sentence in one form: small letters, numbers as digits, no politeness. Nothing when it is not over, or has something in it that is not known here."""
-    if len(text) > LONG or re.search(r"\d ?[KMGT]b(?:it)?s?\b", text):          # "Gb" is a gigabit
+    if len(text) > LONG or re.search(r"(?:\d|\b)[KMGT]b(?:it)?s?\b", text):          # "Gb" is a gigabit
         return None
     text = " ".join(text.casefold().replace("\u2019", "'").replace("\u2212", "-").split())
     for a, b in ((r"\b([ap])\.m\b\.?", r"\1m"), (r"(\d)([ap]m)\b", r"\1 \2"), (r"\bfl\.? oz\b\.?", "floz"), (r"\bsq\.? ", "square "), (r"\bkm/h\b", "kmh"), (r"\bm/s\b", "mps"), (r"\u00b0", " degrees "), (r"\u00d7", " * "), (r"\u00f7", " / "),
@@ -567,7 +567,7 @@ DAYS = [(name, re.compile(rule)) for name, rule in (
     ("weekday", rf"(?:what|which) (?:day(?: of the week)?|weekday)(?: (?P<how>is|was|will|does|did))? (?:it on |it be on |on )?{DATE}(?: (?:be|be on|fall on|fall|on|land on))?"),
     ("when", r"(?:when|what (?:date|day)) (?P<how>is|was|will) " + DATE.replace("(?P<mon>", "(?P<mon>(?!)", 1).replace("(?P<mon2>", "(?P<mon2>(?!)", 1) + "(?: be)?"),
     ("when", r"when's (?P<how>)" + DATE.replace("(?P<mon>", "(?P<mon>(?!)", 1).replace("(?P<mon2>", "(?P<mon2>(?!)", 1)),
-    ("between", rf"how many (?P<in>days|weeks)(?: are)?(?: there)? (?:between|from) {DATE} (?:and|to|until|till) {re.sub('<([a-z0-9]+)>', r'<x\1>', DATE)}"),
+    ("between", rf"how many (?P<in>days|weeks)(?: are)?(?: there)? (?:between|from) {DATE} (?:and|to|until|till) {DATE.replace('P<', 'P<x')}"),
     ("away", rf"(?:what (?:date|day)(?: of the week)?|what's the (?:date|day)|what is the (?:date|day)|what will the date)(?: (?:is it|is|will it be|will be|be|it will be))? (?:in {SPAN}|{SPAN.replace('P<', 'P<y')} from (?:now|today))"),
     ("away", rf"what (?:date|day)(?: of the week)? was(?: it)? (?P<ago>){SPAN} ago"),
     ("after", rf"(?:what (?:date|day) is|what is|what's|when is) (?P<n>\d+|an?) (?P<unit>days?|weeks?) (?P<way>after|before) {DATE}"),
@@ -758,6 +758,8 @@ def clocks(t, now):
         h, minute, sure = got
         ways = [h] if sure else [h % 12, h % 12 + 12]
         at = min(x for k in (0, 1) for hour in ways if (x := dt.datetime.combine(now.date() + dt.timedelta(k), dt.time(hour, minute)).timestamp()) > stamp)
+        if (dt.datetime.fromtimestamp(at).hour, dt.datetime.fromtimestamp(at).minute) not in [(x, minute) for x in ways]:
+            return None                         # 2:30 in the night the clocks go forward: there is none
         return f"{lasts(at - stamp, m['in'])} until {when.clock(at, False)}.".capitalize().replace(" am.", " AM.").replace(" pm.", " PM.")
     if m := RANGE.fullmatch(t):
         a, b = hands(m["a"]), hands(m["b"])
