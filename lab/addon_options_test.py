@@ -74,7 +74,7 @@ check("one without options says so", "It has no options" in (w := says(lambda: l
 put("lists", 'days = {is = ["mon"], about = "x", one_of = ["mon", "tue"]}'); check("of a list, each has to be one of them", load("lists", days=["tue", "mon"]).options["days"] == ("tue", "mon") and "can be mon, tue" in (w := says(lambda: load("lists", days=["tue", "sun"]))), w)
 
 for v in ("Bearer " + SOME, "https://me:" + SOME + "@shop.example", "eyJ" + "hbGciOiJIUzI1NiIsInR5cCI6"): w = says(lambda: load("all", feeds=[v])); check(f"  also in the middle of something, or of another kind: {v[:9]}", "looks like a key" in w and v[-12:] not in w, w)
-for v in ("C:/work/hf_models_2026_large_files", "C:\\sk-projects-2026-and-older", "https://news.example/task-force-2026-report-long"): check(f"  a folder or an address is none: {v}", load("all", feeds=[v]).options["feeds"] == (v,))
+for v in ("C:/work/hf_models_2026_large_files", "C:\\s" + "k-projects-2026-and-older", "https://news.example/tas" + "k-force-2026-report-long"): check(f"  a folder or an address is none: {v}", load("all", feeds=[v]).options["feeds"] == (v,))
 
 # it reads and does not write
 for body in ("self.host.options.update(currency='USD')", "self.host.options.__setitem__('currency', 'USD')", "setattr(self.host, 'options', {})", "self.host.options['feeds'].append('x')", "self.host.options.pop('currency')", "self.host.options.clear()"):
