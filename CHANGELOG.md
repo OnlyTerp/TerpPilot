@@ -33,6 +33,10 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **What it did is compared with what you said before "done".** Half of it done, Friday chosen when you said Monday, or a field changed that you never mentioned: it looks once more and puts it right, or tells you what is missing.
 - **A video, a stream or another PC in the room cannot say yes for you.** When TerpPilot is not sure that it was you, it asks you to say it again or to click. A "stop" that a stream alert reads out stops nothing, and yours still does.
 - **While you are live in OBS or share your screen, notes, lists, your day and your notifications are hidden,** and it asks before it reads any of them out. While you are live in OBS, anything that cannot be taken back also needs a click or a key, not a spoken yes. You can switch both off in Settings.
+- **Stop is understood the way people say it:** "What are you doing? Stop!", "stop you're deleting the wrong ones", "hang on", and "nein stopp", "mais arrête" or "para tío" in the other languages. The reason you give is passed on.
+- **"Be quiet and open YouTube" does both.** And "shut up Kyle" is not taken as meant for it.
+- **Corrections and lists of orders.** "Open Word, open Excel, open Spotify" opens all three, "close Notepad, don't close the calculator" leaves the calculator open, and "volume up ten" is ten more, not ten.
+- **Reminders and notes.** "Dentist on Tuesday the 29th at 3" does not ring today, "every day until Friday" does not ring for ever, and "take a note, never mind" saves nothing. Where it is not sure, a model reads the sentence.
 - **What you had copied is still there** after it draws or pastes for you: text, pictures, files and Excel cells, also when you stop it halfway.
 - **Short commands start sooner,** "set the copies to twelve" and "check the gift wrap box" need no model any more, and the bar says at once what it is opening.
 - **Its name can stand in front of anything, and an uh in the middle does no harm.** "Hey TerpPilot, uh, next song."
@@ -49,6 +53,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - Asked for something that was so already, like a window that is on that monitor, it now tells you. Before, nothing moved and nothing was said.
 - "Pause the music", "next song" and "louder" work at once while something else is being done, instead of after it.
 - "Doom scroll for me" and "scroll through my feed" begin at once, without asking a model.
+- The guides were checked against the program sentence by sentence, above all what leaves your PC and what needs your yes. A page plays four recorded test runs again, one of them a mistake: [docs/demo](docs/demo/index.html).
 
 ### Known gaps
 
@@ -84,6 +89,7 @@ One press of enter counts once, what is yours is no longer looked for on website
 
 - **"Search my files for the lease" is no longer typed into a website.** With a page open that has a search box, such as YouTube or X, your words went into that box, "my files for the lease" and all. What is yours, your files, mails, notes, a chat or a program on this PC, is now looked for there. And "search the web for ..." searches the web, not the site you are on.
 - **One press of enter counted twice in a browser.** A page got the letter of the key a second time, so a form could be sent twice, a button pressed twice, and a box ticked and unticked again. The same happened with space, and with a key that is held down.
+- **Half a sentence is no yes.** "Yes, and ...", "yeah, right" and "yes, delete one" counted as leave for what it had just asked you, such as sending or deleting. It asks again now. "Delete it" is no answer to a question about sending any more, and a long "Nooo" is a no.
 - **"Be quiet when I'm in a game"** made it quiet at once, and for good. When, if and after are for later now.
 - **"Go to the tab with my mail" when no mail is open.** TerpPilot looked into every tab and stopped at the first page that has a box for an e-mail address. Now it says that none of your tabs is your mail.
 - **Moving a read-only file to another drive** copied it and then ended with an error, because Windows does not remove a file with that mark. It moves now, as it does in Explorer. If the old file is in use, you hear that the copy is there and the old one still is, too.
