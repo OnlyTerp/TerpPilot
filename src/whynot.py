@@ -85,13 +85,18 @@ def when(text):
     return m[1].strip() if m else ""
 
 
+def let_in(where):
+    """A hotel's page opens in the browser. A company's proxy (407) lets the browser in by itself, so nothing he does there helps: only whoever runs it can, and has to know for which addresses."""
+    return f"Your network wants you to sign in first. In a hotel or a cafe, do that in the browser. At work, ask IT to let this PC reach {where} without it."
+
+
 def of_plan(kind, who, text=""):
     """For what runs on his plan, through Claude Code or Codex. "" if nobody knows better."""
     program, back = PROGRAM[who], when(text)
     part = who == "Claude" and re.search(r"(?i)your (opus|sonnet|haiku|fable)\b", text)
     return dict(
         certificate=f"This PC does not trust the connection to {who}. Check that its date and time are right. If they are, ask whoever runs your network or your virus scanner.",
-        proxy="Your network wants you to sign in first. Do that in the browser, then ask me again.",
+        proxy=let_in("anthropic.com and claude.ai" if who == "Claude" else "chatgpt.com and openai.com"),
         missing=f"{program} is missing on this PC. Run install.cmd again, then start me.",
         old=f"{program} on this PC is too old. Update it, then start me again.",
         git="Claude Code needs Git for Windows. Install that, then start me again.",
@@ -131,7 +136,7 @@ def of_service(kind, who, model="", key="", home=False):
         off=f"{Who} cannot be reached. Check the internet, then ask me again.")
     return {**dict(
         certificate=f"This PC does not trust the connection to {who}. Check that its date and time are right" + (", and the certificate of that server." if home else ". If they are, ask whoever runs your network or your virus scanner."),
-        proxy="Your network wants you to sign in first. Do that in the browser, then ask me again.",
+        proxy=let_in(next((host for host, name in NAMES.items() if name == who), who).removeprefix("api.")),
         credit=f"There is no credit left for this key at {who}. Add some on its website, or choose another brain in the settings.",
         region=f"{Who} does not work in this country. Choose another brain in the settings.",
         memory=f"There is not enough memory for {model or 'the model'}. Close other programs, or choose a smaller model.",
