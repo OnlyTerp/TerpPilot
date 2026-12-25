@@ -1231,9 +1231,13 @@ class Choices:
             threading.Thread(target=again, daemon=True).start()
 
     def replace(self, new, said, redo=()):
-        old, was, server = parts.shown(), self.said(), self.server
+        old, was, server, held = parts.shown(), self.said(), self.server, parts.NOW
         s = server.session
+        new = s.standin.keep(new, was, said) if s and s.standin else new
         swap, undo = refit(s, new, self.halt, redo) if s else (lambda: None, lambda: None)
+        if parts.NOW is not held:               # another brain took over or went back while this was built, see fallback.py
+            undo()
+            raise No("Your brain changed just now, so nothing was changed here. Choose it once more.")
         try:
             before = parts.FILE.read_text("utf-8-sig", errors="replace") if parts.FILE.is_file() else ""          # an editor may have saved it in another writing. That is a mistake like any other, and what he wrote is copied below
             if before and (raw() is None or not before.startswith(OURS)):        # what he wrote himself is never the one that is lost
@@ -1250,6 +1254,7 @@ class Choices:
         except pc.Trouble:
             pass                                # only a convenience
         parts.NOW = new
+        s and s.standin and s.standin.chosen(was, said)
         if s and s.active:
             self.say("Takes over when this request is done")
         swap()

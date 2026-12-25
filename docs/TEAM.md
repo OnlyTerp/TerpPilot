@@ -53,6 +53,7 @@ In Claude it reaches your Claude Code sessions, not the usual chats. If a sessio
 | "Let me answer Claude here." | When Claude Code asks for a permission, you can also say yes or no here. You see the lines this adds to its settings file first |
 | "What are my agents doing?" | Who is working, finished, or waiting for you |
 | "Tell me when Codex is done." | So you can stop looking |
+| "What did the login one change?" | Two sentences from git in its folder, not from what it says: files, lines, tests, and what is not committed. Git cannot say who did it, so it tells you that somebody else may have |
 | "What did you tell Codex?" | What was sent to it. **History** on the Agents page has the exact words and the answers, until you close TerpPilot |
 
 It also tells you by itself, once, when one of these apps has waited for you for two minutes or has written nothing for twenty, or three times as long if its window is in front. The bar shows it, and in a call you hear it. "Say when an agent waits" in Settings switches that off.

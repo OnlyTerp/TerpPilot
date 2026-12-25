@@ -5,6 +5,7 @@ import re
 import time
 from collections import namedtuple
 
+import manytabs
 import overlay
 import page as pages
 import reflex
@@ -108,6 +109,7 @@ class Surf:
     WHEN = re.compile(r"(?i)\b(?:clos|shut|get rid|kill)\w*\b.*\btabs\b")          # his words that need all of PROMPT at once: closing the others is told there
     PROMPT = """
     {"do":"web","act":"tab","text":"invoice"}     the open tab with this on its page, when no tab's name says so.
+    {"do":"web","act":"close tabs","of":"duplicates"}     or of a site, "youtube": he sees the list and says yes there, so do not ask yourself.
     {"do":"web","act":"no cookies"}     turns down a cookie notice. Also "close popup", and zoom with "to":"in", "out" or 150."""
 
     def __init__(self, host):
@@ -128,6 +130,8 @@ class Surf:
         m = ZOOM.fullmatch(text)
         if m and (m[0] != "zoom" and not (m["b"] and number(m["b"]) is None and not re.fullmatch(r"[1-5]\d\d", m["b"]))):
             return go("zoom", to=m["b"] or {"bigger": "in", "larger": "in", "smaller": "out"}.get(m["a"], m["a"]) or "normal")
+        if of := manytabs.meant(text):
+            return go("close tabs", of=of)
         m = TAB.fullmatch(text)
         if m:
             return go("tab", text=m["w"] or m["x"])
@@ -152,6 +156,11 @@ class Surf:
             was = undo.spot(window)
             self.tab(str(step.get("text") or ""), window)
             return undo.went(self.host.terppilot, self.host.desktop, was)
+        if act == "close tabs":
+            of = " ".join(str(step.get("of") or "").casefold().split())
+            if of != "duplicates" and not (of in reflex.SITES and of in reflex.HOMES):
+                raise Unsure('"of" is "duplicates" or the name of a well-known site. Other tabs are closed one at a time')
+            return manytabs.Closer(self, window).run(of)
         if act in ("no cookies", "close popup"):
             return self.away(window, act == "no cookies")
         if act == "zoom":

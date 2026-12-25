@@ -46,9 +46,9 @@ AT_ONCE = {"Go to home.": ("click", 1), "Can you go home for me?": ("click", 1),
            'search for "rainy" piano': ("search", "rainy piano"), 'Search for cats on "YouTube"': ("site", TUBE + "cats"), 'Search "YouTube" for "cats and open boxes"': ("site", TUBE + "cats+and+open+boxes"), 'search for "cats" on "YouTube"': ("site", TUBE + "cats"), 'Search for "cats on YouTube"': ("search", "cats on YouTube"),
            "Go to the, um, go to the YouTube tab.": ("tab", 21)}
 # these need somebody who understands them, or a yes
-FOR_THE_BRAIN = ["like", "click like", "open Twitter for me and search for cats", "What's on my home page?", "I'm going home", "show me a joke", "delete the post", "how do I go back in time", "go to bed", "open the sales report",
+FOR_THE_BRAIN = ["like", "what did I say yes to today", "what did I say no to yesterday", "Send this to my phone: buy milk.", "Tell my phone when the render is done.", "tell my phone the render is done", "find my phone", "click like", "open Twitter for me and search for cats", "What's on my home page?", "I'm going home", "show me a joke", "delete the post", "how do I go back in time", "go to bed", "open the sales report",
                  "search in the search box for some...", "search the search bar", "volume", "keep the page from scrolling", "continue without scrolling", "start scrolling when I say go", "start scrolling in ten minutes", "Start scrolling at eight.", "keep the scroll bar visible", "keep scrolling to a minimum", "yes", "no", "close it", "read the first post", "what does the first headline say",
-                 "Draw me a diagram of how a rocket gets to orbit.", "Show me how to turn on dark mode here.", "add an order for Ada, two brass gears, high priority, gift wrapped"]          # from the front page
+                 "Draw me a diagram of how a rocket gets to orbit.", "Show me how to turn on dark mode here.", "Show me how to do this with the keyboard.", "with the keyboard", "add an order for Ada, two brass gears, high priority, gift wrapped"]          # from the front page
 # he is not done yet
 UNFINISHED = ["Open the", "Go to", "Go to the", "click on", "Turn the volume to", "open Twitter and"]
 TIMERS = {"Set a timer for 8 seconds for the pasta.": (8, "pasta"), "Set a ten minute timer.": (600, None), "set a 10-minute timer for the chicken": (600, "chicken"), "start a pasta timer for ten minutes": (600, "pasta"),
@@ -64,13 +64,16 @@ NO_TIMER_LENGTHS = ["Set a timer for five minutes, ten minutes", "set a timer fo
                     "set a timer for ten minutes for the pasta at five", "set a timer for ten minutes for tomorrow", "remind me to call mom at five in ten minutes", "remind me in an hour or two to call"]
 TIMERS |= TIMERS_LENGTHS
 NO_TIMER = ["set a timer", "set a timer for eight", "set a timer for ten minutes and open YouTube", "remind me to send the video in the morning", "set two timers for five minutes", "cancel the timer",
-            "remind me in ten minutes to check the page and tell me what it says", "set a timer for ten minutes for the pasta and five minutes for the eggs", "how long is left on the timer"]
+            "remind me in ten minutes to check the page and tell me what it says", "set a timer for ten minutes for the pasta and five minutes for the eggs", "how long is left on the timer",
+            "five more minutes on the pasta", "add five minutes to the timer", "take two minutes off", "pause the timer", "carry on with the timer", "pause"]
 NO_TIMER += NO_TIMER_LENGTHS
 REQUESTS = {"Open Hacker News and tell me the top story.": 2, "Open Discord. Click general.": 2, "Refresh the page and then read me the headline": 2, "search for salt and pepper": 1,
             "Write a note that says see you on Friday, but leave it unsent.": 1, "My sister moves on Monday. Write her a card.": 1,
             "Two things. One, go mute the radio. And then open my notes.": 2,
             "Search rainy piano in the search bar and select a song": 2, "Good. Can you search? Rainy piano in the search bar and then choose one.": 2, "search for pick and roll": 1, "search for the, um, search for rainy piano": 1,
             'Search for "compare and select the best plan"': 1, "Search for \u201ccompare and open the best plan\u201d and play the first one": 2}
+FOR_THE_BRAIN += ["mark that: great fight", "mark that as read"]           # a chapter only while OBS records, see obs_test.py
+
 # where one request ends and the next begins, to the word: what is cut wrongly is searched for, pressed or left out
 SPLITS = {"Search for running shoes and then close the other tab": ["Search for running shoes and then close the other tab"], "Search for shoes on Amazon and show me the cheapest one": ["Search for shoes on Amazon and show me the cheapest one"],
           "Search YouTube for cat videos, click the second one.": ["Search YouTube for cat videos", "click the second one."], "Search for Adele and turn it up": ["Search for Adele and turn it up"],
@@ -86,6 +89,9 @@ SPLITS = {"Search for running shoes and then close the other tab": ["Search for 
 LEFT = {"open the invoice and print it": "print it", "open Paint and, um, draw me a mouse": "draw me a mouse", "open the post and like it": "like it", "open Spotify and after that play jazz": "play jazz", "open Mix and Match": "", "open the file and print queue": "", "open the thing, like the big folder": ""}
 GOODBYE = ["hang up", "okay goodbye", "thanks, that's all, bye"]
 NO_GOODBYE = ["turn it off", "say goodbye to Sam for me", "shut down the PC", "thank you", "that's it"]
+
+
+FOR_THE_BRAIN += ["close the duplicate tabs", "close all the YouTube tabs", "close all tabs but this one"]          # manytabs.py takes the first two
 
 
 def does(text):

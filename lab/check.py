@@ -35,10 +35,12 @@ TESTS.append("harms_test.py")
 STRICT.add("browsers")          # which windows are private
 TESTS.insert(9, "terminal_test.py"); STRICT.add("terminal")
 TESTS.insert(20, "sentences_test.py")
+TESTS.append("phonenote_test.py")          # the add-on phonenote against a pretend server, alone and in the app
 TESTS += ["runs_test.py", "once_test.py", "course_test.py", "course_ui_test.py", "amend_test.py", "cues_test.py", "fields_test.py", "split_test.py", "tutor_test.py", "abroad_test.py", "runsafe_test.py", "runstress_test.py", "runsquiet_test.py", "runsfuzz_test.py"]          # routines by voice
 STRICT |= {"runs", "runsafe"}
 TESTS.insert(9, "account_test.py"); STRICT.add("account")
 TESTS.insert(9, "mailweb_test.py words")
+TESTS.append("timers_test.py")
 TESTS.insert(9, "livetab_test.py"); STRICT.add("livetab")          # with "window" it opens a real Chrome
 TESTS.insert(9, "sent_test.py"); STRICT.add("sent")
 TESTS[9:9] = ["driver_test.py", "bin_test.py", "letters_test.py"]; STRICT |= {"driver", "bin", "letters"}          # what the hands are told when the driver under them has changed, and that nothing is deleted past the Recycle Bin
@@ -53,6 +55,9 @@ ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Dr
 TESTS.append("planes_test.py")
 TESTS.append("deck_test.py plain"); ELSEWHERE["deck"] = "Chrome and a hidden desktop"
 TESTS.append("quiz_test.py")
+TESTS.append("fallback_test.py"); STRICT.add("fallback")          # another brain when his plan is used up
+TESTS.append("seen_test.py")
+TESTS.append("whatchanged_test.py")
 TESTS.append("reasons_test.py")
 TESTS.append("stirred_test.py")
 TESTS.append("staysin_test.py")
@@ -65,6 +70,7 @@ TESTS += ["devaddons_test.py " + x for x in ("code snippets editor", "git", "tra
 ELSEWHERE["board"] = "excalidraw.com in a Chrome"
 TESTS.append("broken_test.py held_habits held_settings half_emoji left_out held_layouts held_calendar full_disk")
 TESTS.append("pointat_test.py")
+TESTS.append("longjob_test.py")
 TESTS.append("tablepic_test.py"); STRICT.add("tablepic")
 ELSEWHERE["drops"] = "Chrome and a hidden desktop"
 ELSEWHERE["yourown"] = "a hidden desktop"
@@ -73,6 +79,7 @@ TESTS.insert(9, "donation_test.py plain"); STRICT.add("donation")
 TESTS.insert(8, "captions_test.py")
 TESTS.append("cost_test.py")            # how much text a request is: whoever makes it longer hears of it
 TESTS.append("spoken_test.py")
+TESTS.append("manytabs_test.py"); STRICT.add("manytabs")
 TESTS.append("echo_test.py")
 TESTS.append("countdeep_test.py")
 TESTS.insert(2, "takeover_test.py"); STRICT.add("takeover")
@@ -103,16 +110,19 @@ TESTS.append("fresh_test.py plain")
 TESTS.append("doctor_test.py")
 
 TESTS.append("held_test.py plain")
+TESTS.append("home_addon_test.py")
 TESTS.append("jab_test.py")
 TESTS.append("pages_test.py")          # the pages of src/ui in a Chrome or Edge without a window
 TESTS.append("gecko_test.py"); ELSEWHERE["tour"] = "Chrome or Edge, and a hidden desktop"
 ELSEWHERE["firefox"] = "Firefox and a hidden desktop. The other tests that open a Chrome run in it as well, with TERPPILOT_BROWSER=firefox"
 TESTS.append("deaf_test.py plain"); STRICT.add("deaf")
+TESTS.append("steps_test.py")
 TESTS.insert(10, "forgetdeep_test.py"); STRICT.add("forgetdeep")
 TESTS.append("realgate_test.py"); STRICT.add("realgate"); ELSEWHERE["real"] = "a Windows that is thrown away afterwards; it has a workflow of its own"
 ELSEWHERE["mailweb"] = "Chrome and a hidden desktop"
 ELSEWHERE["camera"] = "ffmpeg and a hidden desktop"
 TESTS.append("backup_test.py")
+TESTS.append("hours_test.py"); STRICT.add("hours")
 TESTS.append("checkout_test.py"); STRICT.add("checkout")
 TESTS.append("users_dictate_test.py")
 TESTS.append("privately_test.py")
@@ -124,6 +134,7 @@ PRIVATE = {"a path on somebody's PC": r"(?<![A-Za-z\\])[ABD-Zabd-z]:[\\/]{1,2}(?
 TESTS.insert(8, "callers_test.py"); STRICT.add("callers")
 TEXT = {".py", ".md", ".toml", ".json", ".js", ".cjs", ".mjs", ".html", ".css", ".ps1", ".cmd", ".yml", ".txt", ".svg", ".java", ".cs", ""}
 TESTS.append("sums_test.py")
+TESTS.append("bykeys_test.py")          # a window made of a list, and a scripted brain
 TESTS.append("gamefeed_test.py")
 TESTS.append("form_bench.py check")          # no model: are the small jobs fair, and is each kind of mistake noticed
 TESTS.append("handsgate_test.py"); STRICT.add("handsgate")          # which built-in parts press past pilot.act, and who asks before they do
@@ -198,6 +209,7 @@ TESTS.insert(12, "addon_sites_test.py"); STRICT.add("addon_sites")
 TESTS.append("typing_sim_test.py")          # whole dictations into an editor with faults of its own
 TESTS.append("users_twice_test.py"); STRICT.add("users_twice")          # one name for two rules, and the first is off
 TESTS.append("far_test.py")
+TESTS.append("reckon_test.py")          # the add-on, and Windows' own clock for other places
 TESTS.append("whynot_test.py")
 TESTS.append("questions_test.py")       # a yes that comes too soon
 TESTS.insert(1, "nearby_test.py")          # with "window" it clicks through the settings page in a Chrome
@@ -302,6 +314,7 @@ def scripts(path, text):
 
 TESTS.append("connect_test.py")
 TESTS.append("digits_test.py")
+TESTS.append("receipts_test.py"); STRICT.add("receipts")          # what he said yes and no to
 TESTS.append("glyphs_test.py")
 TESTS.append("odd_windows_test.py")
 TESTS.append("given_back_test.py")

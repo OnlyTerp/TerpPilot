@@ -961,6 +961,7 @@ class TerpPilot:
         self.goal, self.card = "", {}       # what the job is about; what the card tells him beside the question
         self.saw = None, {}                 # the controls by the numbers the brain knows them by: which window, and role and name of each
         self.out = ["", ""]                 # what this request has carried out of the window so far, in addresses, searches and messages; and only the values of the addresses
+        self.brought = []                   # what add-ons told: (when, text). Not in lately, or a few harmless answers push a mail out of it
         self.lately = []                    # the last windows the brain has read: (window, site, text)
         self.names = None                   # the same window, for steps that give a name instead, see byname.py
         self.box_then = None, None          # where the cursor was in it, and after how many steps
@@ -1140,6 +1141,7 @@ class TerpPilot:
         going, host, old = host, host or urlsplit(getattr(self.window, "url", "") or "").hostname, ""
         if not NUMBER.search(self.order or self.spoken):
             old = "\n".join(t for at, site, t in self.lately if (site != host if site else at != (self.window and self.window.at["window_id"])))
+        old = "\n".join([old, *(t for _, t in self.brought)])              # also when he speaks of a number: that is about a window
         old += "\n" + getattr(self.brain, "knows", "")        # nor did he say that one
         short = 5 if KNOWN.search(host or "") or any(len(x) > 3 and x in disguise.flat(self.spoken) for x in (host or "").split(".")[-2:-1]) else 4
         bits = "" if going or talk else " ".join(str(s.get("value") or s.get("text") or "") for s in self.steps[-40:] if s.get("do") in ("set", "type"))         # as it was typed, one bit after the other
@@ -2065,6 +2067,8 @@ class TerpPilot:
             getattr(window, "stir", int)()
             if isinstance(back, str) and back:
                 self.told.append(back[:6000])
+                if hasattr(extra, "real"):           # what an add-on found counts as read before: no address carries it away without a yes
+                    self.brought = [x for x in self.brought if x[1] != back[:6000]][-63:] + [(time.time(), back[:6000])]
                 self.unseen = self.unseen or getattr(extra, "UNSEEN", False)
             self.left = " ".join(x for x in (step["do"] == "tweak" and self.left, back) if x) if isinstance(back, str) and (step["do"] in ("pick", "tweak") or step["do"] == "agent" and step.get("act") in ("brief", "check")) else ""
         except (Halt, No, Unsure):
@@ -2403,8 +2407,8 @@ class TerpPilot:
         little = self.little(view + place)
         prompt = (f"Goal: {json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said}\n" + (little + points() if little else f"\n{view}{points()}{place}") if goal else
                   'He has just begun to say something. This is how it looks now, so that you know it when he is done. Reply with look only.\n' + (little or "\n" + view + place))
-        twice = lambda: small.Guard(lambda: goal, talk, Hint, lambda text: self.emit("note", text=text), self.check, self.window, self.steps, self.switches) if getattr(self.brain, "careful", False) else None
-        guard = twice()
+        watched = lambda: small.Guard(lambda: goal, talk, Hint, lambda text: self.emit("note", text=text), self.check, self.window, self.steps, self.switches) if getattr(self.brain, "careful", False) else None
+        guard = watched()
         repairs = calls = readings = 0          # readings: how often the brain read up on an ability
         tried = None                            # how many steps had run when a check failed last
         mended, broke, came = 0, None, self.came        # how often the brain was replaced during this goal, why this time, and what its steps brought back so far
@@ -2703,7 +2707,9 @@ class TerpPilot:
                 prompt = ("Now he said it. Goal: " if new else "The goal was misheard, and nothing was done for it yet. The goal is really: ") + f"{json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said if new else ''}{now}"
                 continue
             if broke:                       # a new brain knows nothing of this goal: it is told all of it, and what is done already
-                broke, calls, guard = None, calls - 1, guard or twice()          # the new one can be a small spare
+                broke, calls = None, calls - 1
+                if bool(guard) != bool(getattr(self.brain, "careful", False)):       # another kind of brain goes on with it, such as a small spare
+                    guard = watched()
                 try:
                     view = look()
                 except Stop as e:
@@ -2767,7 +2773,7 @@ class TerpPilot:
                         url = str(ending.get("url"))
                         host, here = (urlsplit(x if "//" in x else "//" + x).hostname for x in (url, getattr(self.window, "url", "") or ""))
                         seen = self.window.text if self.window and host != here else ""       # this site knows what it shows
-                        new = [] if self.was_there(url) else self.carries(url, self.spoken, seen) or not (seen and (url.partition("//")[2] or url).rstrip("/") in seen) and self.hidden((parts := disguise.packed(url))[0], seen, host, also=parts[1])
+                        new = [] if self.was_there(url) else self.carries(url, self.spoken, "\n".join([seen, *(t for _, t in self.brought)])) or not (seen and (url.partition("//")[2] or url).rstrip("/") in seen) and self.hidden((parts := disguise.packed(url))[0], seen, host, also=parts[1])
                         acts = disguise.acts(url, self.order or self.spoken)
                         far = "" if self.guest else envelope.where(url, self.spoken, goal, [w for w in (self.window, *first_look.values()) if w], here)
                         what = f'Open {host} with "{whole(" ".join(new), 200)}" in the address' if new else f"Open {whole(url, 200)}, which can sign you out" if effects.LEAVES.search(url) else f"Open {whole(url, 200)}, which can {acts.casefold()} something by itself" if acts else f"Open {whole(url, 200)}" if far else ""

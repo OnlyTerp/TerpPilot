@@ -35,6 +35,14 @@ QUOTES = {
     "what counts only while a certain app is in front, see appbook_test.py": "Jump to a channel|Show the word count|Next unread channel.",
     "what he counts into a table, see count_test.py": "blue mugs, fourteen, tea towels, six, no, sixteen",
     "what it does not do": "Remember my password",
+    "what the add-on home is told, which is off here: lab/home_addon_test.py has it": "Turn off the office lights|Dim the desk lamp to 40 percent|Is the garage door open?|Set the bedroom to 20 degrees|Lower the blinds in the living room|Unlock the front door",
+    "what the add-on reckon is asked, which is off here: its own test in addons/reckon has it": "What's 18 percent of 240?|72 Fahrenheit in Celsius.|3 PM in Tokyo, my time.|2 plus 3 times 4",
+    "what the add-on phonenote is told, which is off here: lab/phonenote_test.py has it": "Send this to my phone: buy milk.|Tell my phone when the render is done.|send this to my phone: hello|Sent",
+    "what the add-on seen is asked, which is off here: lab/seen_test.py has it": "Where did I see that article about heat pumps?|Which page did I read on Tuesday about sourdough?",
+    "what the add-on hours is told, which is off here: lab/hours_test.py has it": "Count my hours.|How long was I in Excel today?|Where did my time go today?|Forget my hours",
+    "what the add-on steps is told, which is off here: lab/steps_test.py has it": "Break this down, I can't start: tidy the kitchen.|smaller|skip the step|what was I doing?|stop the steps",
+    "what it says or shows itself": "Go on with your own model?|Still on it. Last finished: clicked Add.|not described|use my mouse|clicked a link",
+    "another word for a sentence beside it, see receipts_test.py": "yesterday|this week",
     "it counts only right behind a request that opened the wrong app, see tastes_test.py": "no, I meant OBS",
     "half a sentence, as an example": "my editor|my music app|send the invoice|in Paint|This|these three|there|even when you are closed",
     "needs a list of results that he saw before, or one with several pages: see trail_test.py and gather_test.py": "Next result|Back to the results|Go through all the pages and find the cheapest",
@@ -46,7 +54,7 @@ QUOTES = {
     "what counts only while a video is followed, see follow_test.py": "go back a step|which step is this?|let it play",
     "what counts only while a test runs, see quiz_test.py": "Give me a hint|skip it|stop the quiz",
     "what was said in the clip on top of the README": "On my right monitor, draw me a diagram of how a rocket gets to orbit.",
-    "what needs OBS, which is not here: obs_test.py has one": "Switch to the gaming scene.|Hide the webcam in OBS.|Mute my mic in OBS.|Start the replay buffer|Clip that|Clip that and make it vertical with subtitles|Any dropped frames?|Go live|End the stream|Start recording.|Stop recording.",
+    "what needs OBS, which is not here: obs_test.py has one": "Switch to the gaming scene.|Hide the webcam in OBS.|Mute my mic in OBS.|Start the replay buffer|Clip that|Clip that and make it vertical with subtitles|Any dropped frames?|Go live|End the stream|Start recording.|Pause the recording.|Stop recording.",
     "what counts only in or after a call, see meetings_test.py": "What came in?|Talk anyway",
     "what counts only once there is a timer, a backup, a note or a lesson: alarms_test.py, backup_test.py, pins_test.py, lesson_test.py": "Cancel the timer.|Run my backup now.|Stop my backup.|Hide my sticky notes.|Forget the note on Maria Lopez|Copy the lesson|open the lesson",
     "what the Minecraft teammate is told, which is off here: its own tests in addons/mate have it": "Build a wall from here to there, three high.|a bridge over this water|a house like that one, over there|make the roof from spruce|copy this side to the other side|tear that down|here|Higher|not there|a bit to the left|follow me|Get us ready for the night|Put 20 cobblestone in my chest|take two dirt out of my chest|Guard me",
@@ -223,6 +231,12 @@ def quicklist(s): s.host.hello.level = lambda: 0
 def calendar(s): s.host.agenda.feeds = [Fake(home="cal.example", key="k", secret="s")]
 def notices(s): s.host.inbox.on = lambda: True
 def obs(s): s.host.obs.there = lambda: True
+def filming(s):
+    """OBS answers: two scenes, a webcam, music and a chat overlay, and it streams and records."""
+    items = [dict(sourceName=n, sceneItemId=i, sceneItemEnabled=True, inputKind=k) for i, (n, k) in enumerate((("Webcam", "dshow_input"), ("Chat overlay", "browser_source"), ("Music", "ffmpeg_source")))]
+    says = dict(GetSceneList=dict(scenes=[dict(sceneName="Game", sceneIndex=1), dict(sceneName="BRB", sceneIndex=0)], currentProgramSceneName="Game"), GetSceneItemList=dict(sceneItems=items),
+                GetInputList=dict(inputs=[dict(inputName=x["sourceName"], inputKind=x["inputKind"]) for x in items]))
+    obs(s); s.host.obs.reach = lambda: Fake(ask=lambda what, **k: says.get(what, dict(outputActive=True)))
 def skill(s):
     d = soak.OUT / "skills/release-notes"; d.mkdir(parents=True, exist_ok=True); (d / "SKILL.md").write_text("---\nname: release-notes\ndescription: Writes release notes from a list of changes.\n---\nWrite them short.\n", "utf-8")
     s.host.skills.there = lambda: [skills.Skill(d)]
@@ -235,6 +249,9 @@ SCENES = [      # the page, what else is there, and the sentences
     ("orders", talk("add an order for Ada, two brass gears", "Added Ada's order for two brass gears."), "No wait, make that four."),
     ("social", after("set a timer for ten minutes for the pasta", "Okay, ten minutes, for the pasta."), "No wait, make that twelve."),
     ("social", calendar, "What does my day look like?|When is my next meeting?"), ("social", notices, "What did I miss?|Tell me when Sam writes.|When Sam writes, read it to me.|Anything from Sam?"),
+    ("social", filming, "Switch to the BRB scene.|Go back to the previous scene.|What scenes do I have in OBS?|Hide my webcam on stream.|Show the chat overlay in OBS.|Mute my mic in OBS.|Mute the music on stream.|Start the replay buffer.|Clip that.|"
+                        "clip that and make it vertical with subtitles|Go live.|End the stream.|Am I live, and how many dropped frames?|Mark that: great fight.|mark that"),
+    ("social", lambda s: timer(s, "the pasta"), "Five more minutes on the pasta.|Take two minutes off.|Pause the timer.|Carry on with the timer.|pause all timers"),
     ("social", obs, "Am I live?"), ("social", skill, "Use my release notes skill on this page."), ("social", quicklist, "Skip the tips"),
     ("social", talk("I am making a video course for streamers", "Nice. What will be in it?", "forty short lessons about editing"), "Ask Claude and Codex what we should charge, and tell me where they disagree."),
     ("social", talk("find the newest file in my downloads", "The newest is lease.pdf."), "Ask Codex what we did last"),
@@ -309,7 +326,7 @@ def world():
     pc.frame = pc.shift = pc.sound = pc.media = lambda *a, **k: None; pc.covers = lambda *a: False
     app.Session.no_ears, app.Session.dictate = lambda s: None, lambda s, key=False: DID.append("type what he says")
     talk = lambda app_, *names: agents_test.App(app_, [(f"{app_}{n}", name, agents_test.IDLE, 30 + n, "") for n, name in enumerate(names)])
-    agents.Hub = lambda: agents_test.Hub(dict(claude=talk("claude", "Website", "Video edit"), codex=talk("codex", "Shop")))
+    agents.Hub = lambda: agents_test.Hub(dict(claude=talk("claude", "Website", "Video edit"), codex=talk("codex", "Shop", "Login page")))
     pins.Pins.front, workers.Workers.ready, workers.WORK = lambda s: None, lambda s: None, soak.OUT / "work"
     native.launch = os.startfile = lambda *a: DID.append("started " + str(a))
     listen.Listen.keep, studio.Obs.reach, studio.there = lambda s: None, lambda s: None, lambda: False         # what this PC plays is not listened to here, and nobody knocks at his OBS
@@ -354,7 +371,7 @@ def before(s, page="social", what=None):
     tongue.use("en"); silent.on = False; h = s.host; s.state, s.mode, s.active, s.recent, s.terppilot.open, s.terppilot.roll.on, s.timers.ringing = "live", "", None, [], False, False, []
     h.agenda.feeds, h.draw.script, h.tunes.last, h.gamefeed.last, h.gamefeed.tells = [], None, None, {}, []; [vars(h.gamefeed).pop(n, None) for n in ("front", "open")]
     h.onair.state, h.onair.on, h.hearsay.clip, s.rest = {}, None, None, None; vars(h.chores).pop("near", None); vars(s.line).pop("rows", None); vars(s.line).pop("act", None)
-    [vars(a).pop(n, None) for a, n in ((h.inbox, "on"), (h.obs, "there"), (h.listen, "on"), (h.hello, "level"), (h.skills, "there"))]
+    [vars(a).pop(n, None) for a, n in ((h.inbox, "on"), (h.obs, "there"), (h.obs, "reach"), (h.listen, "on"), (h.hello, "level"), (h.skills, "there"))]
     s.terppilot.past, h.guide.lesson, h.listen.book, h.listen.reading, h.agents.latest, h.workers.all = undo.Past(), None, None, False, None, []
     h.system.found, h.system.every, h.system.kept, h.draw.made, h.teach.watch, h.teach.draft = [], [], dict(layouts={}, done=[]), [], None, None
     h.habits.state.update(routines={}, watchers=[], schedules=[], course={}); h.habits.names, h.habits.lately = {}, ("", 0); h.habits.running = set(); h.habits.lesson.end()
@@ -443,7 +460,7 @@ def spoken(said, now):
     if re.search(r"\b[1-9]\d?\b(?!:)", low): yield "a number as a word", re.sub(r"\b[1-9]\d?\b(?!:)", lambda m: NUMBERS.get(m[0], m[0]), low)
 
 
-same = lambda: (list(DID), re.sub(r', "more": (?:true|false)|"more": (?:true|false),? ?', "", json.dumps(STEP, default=str).lower()))          # more: whether it waits a moment for the rest of the sentence
+same = lambda: (list(DID), re.sub(r', "more": (?:true|false)|"more": (?:true|false),? ?', "", re.sub(r'"ids": \[[^]]*\], ', "", json.dumps(STEP, default=str).lower())))          # more: whether it waits a moment for the rest of the sentence
 
 
 def tries(s, every):

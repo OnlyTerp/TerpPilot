@@ -7,6 +7,8 @@ What it asks before it does it, what goes where, and what it does with your acco
 Code decides, not the AI model, and there is no switch to turn it off. It asks before it
 
 - sends, posts, replies, buys, deletes, installs or allows something, or signs you out
+- goes on with another brain when your plan is used up
+- sends a [note to your phone](PHONE.md#a-note-to-your-phone), with the add-on for it
 - presses a button on a web page that books, rents, starts a trial, cancels an order or a booking, applies for something, signs, or goes on with an account such as Google
 - types into a terminal, because there every line can run
 - opens a web address with a code, a long text or several words from your screen in it that you did not say, because an address can carry things out
@@ -14,6 +16,7 @@ Code decides, not the AI model, and there is no switch to turn it off. It asks b
 - turns off Wi-Fi or Bluetooth, or changes which programs start with Windows
 - repairs something on the PC, such as the printer or the Wi-Fi. Where that takes an administrator, Windows asks you as well, or for the password of one, and only you can answer that
 - replaces a file, puts one in the Recycle Bin, or copies, moves or renames many
+- closes several browser tabs at once, or unlocks, opens or closes a door through [your Home Assistant](HOME.md#what-it-does-and-does-not)
 - drops a file on a page, or uploads one you did not name
 - empties cells, deletes rows or columns, or replaces more than ten filled cells of a spreadsheet, or puts in a formula that reaches outside the file
 - uses a tool of a [server you connected](PRIVACY.md#only-when-you-ask-for-it): every time if the tool may change or send something or would be given something private you did not say, and now and then if it only looks something up. It has to believe what a server says about its own tools, so connect only servers you trust

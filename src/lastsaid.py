@@ -17,6 +17,7 @@ HERE = r"(?: (?:again|here|in here|back|back in))*"
 PASTE = re.compile(rf"{undo.FRONT}(?:(?:paste|type|insert|put|put back|put in|write out) {WHAT}{HERE}|(?:bring|get|give me) (?:{WHAT}|my (?:dictated )?(?:text|words|dictation)) back|(?:bring|get|give me) back (?:{WHAT}|my (?:dictated )?(?:text|words|dictation))){undo.END}")
 AGAIN = re.compile(rf"{undo.FRONT}(?:type|paste) that again{undo.END}")
 WHERE = re.compile(rf"{undo.FRONT}(?:where (?:did (?:{MINE}|{WHAT}) go|(?:is|are|has) (?:{MINE}|{WHAT})(?: gone)?|(?:has|have) (?:{MINE}) gone)|what happened to (?:{MINE}|{WHAT})){undo.END}")
+FORGET = re.compile(rf"{undo.FRONT}forget (?:everything (?:that )?(?:i|i've|i have) (?:just )?dictated|{WHAT}|(?:all )?(?:of )?my (?:last )?dictations){undo.END}")
 said, lock = [], threading.Lock()
 
 
@@ -64,6 +65,8 @@ def asked(text, typing=False):
 
 def quick(host, text):
     """In a call. When something else was typed for him since, "type that again" is about that."""
+    if FORGET.fullmatch(text):
+        return dict(do="saved", act="forget")
     one = asked(text)
     past = one and undo.past(host)
     if not one or past and AGAIN.fullmatch(text) and any(d.kind == "text" and d.at > one.at for d in past.done):
@@ -79,6 +82,9 @@ def bring(host, step, window):
     import reflex
     import signs
     import styles
+    if step.get("act") == "forget":
+        forget(0, getattr(host, "s", None))
+        return "Done, I keep nothing of what you dictated. What is typed already stays where it is."
     one, words = last(), reflex.plain(getattr(host, "order", None) or host.said or "")
     if not one:
         return "I do not have it any more. What you dictate is only kept for ten minutes, and never what goes into a password box."

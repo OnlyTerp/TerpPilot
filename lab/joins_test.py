@@ -193,6 +193,7 @@ def again():
     p = Page("Well. "); s, d = call(p, on=False); asked = []; past = undo.Past()
     host = Fake(said="Where did my text go?", order=None, hands=None, terppilot=Fake(risk=lambda *a: None, past=past), system=s.host.system, approve=lambda *a: asked.append(a) or False); kind = styles.Styles.__new__(styles.Styles); kind.host = host; one = styles.kept.look; styles.kept.look = lambda: styles.kept
     try:
+        lastsaid.keep("The tea is cold."); check("forget what I dictated", (kind.quick("forget what i dictated"), kind.serve(dict(do="saved", act="forget"), None)[:4], lastsaid.said), (dict(do="saved", act="forget"), "Done", []))
         check("nothing there: not for here", kind.quick("where did my text go"), None); lastsaid.keep("The tea is cold.", True); step = kind.quick("where did my text go"); check("in a call", step, dict(do="saved", act="where")); kind.serve(step, p); check("  it is typed", p.text, "Well. The tea is cold.")
         check("  and can be taken back", len(past.done), 1); past.done[0].back(); check("  all of it", p.text, "Well. "); check("  asked again: it was typed, and is copied", (kind.serve(step, p), s.copied()), ("It was typed where your cursor was then. I copied it as well.", ["The tea is cold."]))
         past.add("text", "x"); check("something else was typed for him since: that is meant", kind.quick("type that again"), None); host.said = "What is on this page?"

@@ -60,9 +60,10 @@ QUIET["lesson"] = None              # the file it makes is noted down by itself
 QUIET["captions"] = {"", "on", "off", "bigger", "smaller", "higher", "lower", "top", "bottom", "both", "single", "place"}
 PICKS = {"ListItem", "TabItem", "TreeItem", "DataItem", "RadioButton", "Text"}      # one of several: pressing it again changes nothing
 # The two names of one switch. "Save" that became "Saved" is none: pressed again, it saves again.
+QUIET["web"].add("close tabs")          # manytabs.py says itself which ones it closed
 QUIET["meter"] = {"used", "show"}; QUIET["work"].add("used")
 SIDES = [("like", "liked"), ("follow", "following"), ("star", "starred"), ("bookmark", "bookmarked"), ("upvote", "upvoted"), ("show", "hide"), ("expand", "collapse"), ("play", "pause"), ("on", "off"), ("enable", "disable"), ("add", "remove")]
-QUIET |= {"hearsay": None, "quiz": None, "his turn": None, "call": {"muted", "muted mic", "seen", "missed"}, "renew": {"look", "news"}, "saved": {"list", "how"}}       # they only look, listen or ask
+QUIET |= {"hearsay": None, "quiz": None, "his turn": None, "call": {"muted", "muted mic", "seen", "missed"}, "renew": {"look", "news"}, "saved": {"list", "how", "forget"}}       # they only look, listen or ask
 # What each kind of step leaves behind. A new one has to be put here, lab/undone_test.py sees to that. What QUIET names of a kind is only a look, whatever stands here.
 # reads: nothing. notes: the part notes what it changes, so without an entry nothing was changed. final: what the part has not noted is noted here, as done and not to be taken back, or something older would go back instead.
 # unknown: it can change something without an entry, and "undo that" passes over it.

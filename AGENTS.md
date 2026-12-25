@@ -63,6 +63,9 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/busy.py` | a model server that is busy, loading or set up a little wrong: whether to ask once more, and what to say. Keeps a model in Ollama loaded while it is used |
 | `src/offline.py` | started without its model: short commands work, and the brain joins when it is back |
 | `src/spare.py` | the second model that takes over while the first cannot be reached or its limit is used up |
+| `src/fallback.py` | another brain for a while, after a yes, when a plan is used up |
+| `src/receipts.py` | what the user said yes and no to, read back from the call logs |
+| `src/manytabs.py`, `src/bykeys.py` | closing several tabs at once, and "show me how" with the keyboard alone |
 | `src/steps.py` | reads what a model writes, step by step and while it is still writing: short lines from Claude and ChatGPT, JSON from the rest |
 | `src/small.py`, `src/line.py` | help for small local models, and noticing that the internet or a model server went away |
 | `src/effects.py`, `src/envelope.py`, `src/disguise.py`, `src/toolrisk.py` | what the approval rules ask: what a press does, what the user never named, hidden tricks, tools of MCP servers |

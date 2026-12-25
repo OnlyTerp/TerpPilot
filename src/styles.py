@@ -509,7 +509,7 @@ class Styles:
 
     def serve(self, step, window):
         kept.look()
-        if step.get("act") in ("again", "where"):
+        if step.get("act") in ("again", "where", "forget"):
             import lastsaid
             return lastsaid.bring(self.host, step, window)
         do = dict(put=self.put, keep=self.keep, drop=self.drop, list=self.list, style=self.style, how=self.how, writing=self.writing).get(str(step.get("act") or "put"))
@@ -668,7 +668,7 @@ class Styles:
         return f'Saved texts, typed at the cursor by {{"do":"saved","name":"..."}}: {names}' if names else ""
 
     def told(self, step):
-        return dict(keep="Saved it", drop="Deleted it", list="Your saved texts", style="Changed how dictation writes there", writing="Changed how dictation writes", how="How dictation writes here", again="Typed what you dictated", where="Looked for your text").get(str(step.get("act")), f"Typed {step.get('name')}")
+        return dict(keep="Saved it", drop="Deleted it", list="Your saved texts", style="Changed how dictation writes there", writing="Changed how dictation writes", how="How dictation writes here", again="Typed what you dictated", where="Looked for your text", forget="Forgot what you dictated").get(str(step.get("act")), f"Typed {step.get('name')}")
 
     def stop(self):
         pass

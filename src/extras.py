@@ -62,7 +62,7 @@ DRAWS = {"show", "put", "erase", "clear", "paint", "touch", "untouch", "screens"
 SHELL = {"show-overlay", "hide-overlay", "open-panel", "close-panel"}         # the others end TerpPilot, or let other programs film it
 ENDLESS = re.compile(rb"(?:\.(?:[ \t\f]|\\(?:\r\n?|\n))*[\w\x80-\xff]+(?:[ \t\f]|\\(?:\r\n?|\n))*){51}")
 SECRET = {"eval", "exec", "compile", "__import__", "globals", "locals", "vars", "breakpoint", "input"}
-PARTS = dict(serve=2, quick=2, told=1, way_back=1, around=0, busy=0, there=0, stop=0, close=0)         # what the app calls on an Addon, and with how many things
+PARTS = dict(serve=2, quick=2, told=1, way_back=1, around=0, busy=0, there=0, wipe=1, stop=0, close=0)         # what the app calls on an Addon, and with how many things
 
 
 class Bad(RuntimeError):
@@ -694,6 +694,15 @@ class Extra:
         try:
             return bool(hasattr(self.real, what) and getattr(self.real, what)())
         except (Exception, SystemExit):         # one that cannot say is not: nothing waits for it
+            return False
+
+    def wipe(self, since):
+        """ "Forget the last ten minutes": what it kept from then on goes. False when it could not."""
+        try:
+            hasattr(self.real, "wipe") and self.real.wipe(since)
+            return True
+        except Exception as e:
+            self.host.log("addon", name=self.name, what="wipe", went=place(e, self.folder))
             return False
 
     def stop(self):

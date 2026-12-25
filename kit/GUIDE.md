@@ -167,6 +167,7 @@ If all you want is a page, a search or a shortcut of an app by name, that is no 
 | `stop()` | the user said stop, to you or to anything else that is going on. End what happens in front of them. Something they started for later, such as a timer, goes on: then leave `stop` out |
 | `busy()` | is it working on something by itself, long after `serve` came back? Then "stop" ends that when nothing else is going on. With a job on the PC running, "stop" ends the job and leaves this alone; "stop, everybody" ends both |
 | `there()` | is somebody or something of yours still there that the user talks to now and then, such as a teammate in a game? Then a call stays open though nobody speaks, two hours at most, and what `quick` is certain about is done at once, also while a job on the PC runs |
+| `wipe(since)` | the user said "forget the last ten minutes", or had everything deleted. What you kept from that moment on goes, on disk and in memory; `since` is a time as `time.time()` gives it, 0 for everything. Needed as soon as you keep anything about them |
 | `close()` | the program ends or the user switched it off: stop your threads and helpers, put back what you changed |
 
 A step is written by a model, so anything can stand in it: check numbers and names before you use them.

@@ -76,7 +76,7 @@ def ask(s, text): r = s.errand(text, 20); return r.get("status"), r.get("say")
 def case(s, name, way):
     """Everything he does in a day, with this part broken that way. Gives what went wrong."""
     seen.clear(); over.clear(); wrong, ok = [], lambda what, got, right: right or wrong.append((what, got)); good = "java" if name != "java" else "meter"; mod, was = importlib.import_module(name), importlib.import_module(good)
-    keep = getattr(mod, REAL[name]), getattr(was, REAL[good]); setattr(mod, REAL[name], broken(name, way)); setattr(was, REAL[good], Practice); parts.NOW["addons"]["use"] = []
+    keep = getattr(mod, REAL[name]), getattr(was, REAL[good]); setattr(mod, REAL[name], broken(name, way)); setattr(was, REAL[good], Practice); parts.NOW["addons"]["use"] = []; parts.NOW["servers"] = dict(practice={}) if name == "servers" else {}          # that part is only there when one is connected
     try:
         h = host.Host(s); t = time.time(); r = within(6, h.load, [name, good]); ok("the others are loaded", r, r is h and isinstance(h.addons.get(good), Practice)); s.host = s.terppilot.host = h; p = h.addons.get(good); s.epoch += 1
         if not p: return wrong
