@@ -86,7 +86,7 @@ OWN = re.compile(r"\b(?:e-?mail|phone|mobile|tel|address|street|zip|post(?:al)? 
 TO = re.compile(r"\W*(?:to|recipients?|an|à|para|a|destinatari[oa]s?)\W*|(?:to|recipients?)\b.{0,24}", re.I)
 FOR = re.compile(r"(?:message(?: to)?|(?:type |write |send )?(?:a )?message to|reply to|write to|chat with|direct message|nachricht an|(?:envoyer un )?message \u00e0|(?:enviar )?mensaje a|messaggio a|mensagem para|bericht aan)\s+"
                  r"(?!(?:body|text|here|content|box|field|subject|input|us|history|\(?optional\)?|this|the|your|all|everyone in)\b)(.{2,60}?)[\s.\u2026]*", re.I)
-SEARCHY = re.compile(r"\bsearch|\bfind\b|\blook ?up|\bfilter|address bar|\bjump to\b|suchen?\b", re.I)
+SEARCHY = re.compile(r"\bsearch|\bfind\b|\blook ?up|\bfilter|address bar|\bjump to\b|suchen?\b|^\W*(?:recherche[rz]?|chercher|buscar|b[u\u00fa]squeda|pesquisar?|procurar|cerca(?! de\b)|ricerca)\b", re.I)          # in French, Spanish, Portuguese and Italian only where the name begins with it
 TALKS = re.compile(r"\b(?:message|reply|comment|post|chat|write|compose|send|say|ask|tell|answer|e-?mail|mail|tweet)\b", re.I)
 LEAVES = re.compile(r"/(?:[\w-]*[-_])?(?:log|sign)[-_]?(?:out|off)\b|/unsubscribe\b", re.I)
 
@@ -325,9 +325,13 @@ def sentences(text):
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+|(?<=[\u3002！？])|\n", str(text)) if s.strip()]
 
 
+# In a box with one of these words anywhere, Enter may send: "Nachricht an #suche", "Rechercher ou envoyer un message". Only for searchy(): that somebody said one is no order to send.
+SENDS = re.compile(r"(?<!\w)(?:(?:an|zu|dans|a|\u00e0|para) #|(?:nachricht|antwort|kommentar) an\b|(?:senden|schreiben|envoyer|\u00e9crire|r\u00e9pondre|enviar|escribir|escrever|responder|inviare|invia|scrivi|scrivere|rispondi)\b)", re.I)
+
+
 def searchy(box):
     """Does Enter in this box only look something up, however its name is read? "Search messages" does. "Message #search-team" and "Search or send a message" send."""
-    return all((m := SEARCHY.search(x)) and not (TALKS.search(x) and (m.start() or " or " in x)) for x in words.readings(box))
+    return all((m := SEARCHY.search(x)) and not (TALKS.search(x) and (m.start() or " or " in x)) and not SENDS.search(x) for x in words.readings(box))
 
 
 def form(rows, row):

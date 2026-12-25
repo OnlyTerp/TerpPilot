@@ -179,7 +179,7 @@ def risky(name):
     return bool(STRONG.search(name) or FIRST.search(name) or effects.effect(name))
 
 
-SEARCHY = re.compile(r"search|\bfind\b|look ?up|filter|address bar|jump to|suche", re.I)
+SEARCHY = re.compile(r"search|\bfind\b|look ?up|filter|address bar|jump to|suche|^\W*(?:recherche[rz]?|chercher|buscar|b[u\u00fa]squeda|pesquisar?|procurar|cerca(?! de\b)|ricerca)\b", re.I)
 LINK_DOES = re.compile(r"^\W*(send|pay|transfer|authorize|approve|accept|allow|agree|withdraw|sell|submit|publish|grant)\b", re.I)      # as all there is to it: "Send", not "Send in the clowns tonight"
 # Switches that keep him safe, and those that open a door for others.
 GUARDS = re.compile(r"firewall|\b(?:virus|threat|tamper|real-?time|cloud-delivered|ransomware)\b.*\bprotection|two-factor|2-step|two-step|\b2fa\b|passkey|forwarding|recovery (?:e-?mail|phone)|"
