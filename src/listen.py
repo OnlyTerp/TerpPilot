@@ -714,7 +714,7 @@ More: jump in the video, read on or from a part.'''
         a = page.client()
         try:
             found = window.doc.FindAll(4, a.CreatePropertyCondition(page.KIND, 50015))
-            hit = next((e for e in (found.GetElement(i) for i in range(min(found.Length, 12))) if re.search(r"(?i)\bseek\b", e.CurrentName or "")), None)
+            hit = next((e for e in (found.GetElement(i) for i in range(min(found.Length, 12))) if "ytp-progress-bar" in (e.CurrentClassName or "") or re.search(r"(?i)\bseek\b", e.CurrentName or "")), None)        # its name is in his language
             return hit and (hit, hit.GetCurrentPattern(10003).QueryInterface(U.IUIAutomationRangeValuePattern))
         except (comtypes.COMError, ValueError):
             return None
@@ -767,7 +767,8 @@ More: jump in the video, read on or from a part.'''
                 window.tap(x, y)
                 if self.arrived(window, at, max(3, 3 * (high - low) / wide), 1.5):
                     return
-        window.visit(f"https://www.youtube.com/watch?v={video_id(window.url)}&t={int(at)}s")
+        rest = "".join(f"&{k}={v[0]}" for k, v in parse_qs(urlsplit(window.url).query).items() if k in ("list", "index") and re.fullmatch(r"[\w-]+", v[0]))         # else his playlist would be over
+        window.visit(f"https://www.youtube.com/watch?v={video_id(window.url)}{rest}&t={int(at)}s")
         if not self.arrived(window, at, 6, 6):
             raise Trouble("the video did not go there; an ad may be playing")
 

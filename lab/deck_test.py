@@ -203,6 +203,24 @@ def next_seen():
     finally: listen.invoke, deck.native.title, deck.where, deck.time = kept
 
 
+def moved():
+    """"Ahead 30 seconds" finds the line under the video in any language, and a playlist stays when the address has to do it."""
+    import page
+    of = __import__("types").SimpleNamespace
+    value = of(CurrentValue=61.0); value.QueryInterface = lambda i: value
+    slider = lambda name, kind: of(CurrentName=name, CurrentClassName=kind, GetCurrentPattern=lambda n: value)
+    def page_with(*rows): return of(doc=of(FindAll=lambda n, c: of(Length=len(rows), GetElement=lambda i: rows[i])))
+    kept, page.client, listen.U = (page.client, listen.U), lambda: of(CreatePropertyCondition=lambda *a: None), of(IUIAutomationRangeValuePattern=None); L = listen.Listen.__new__(listen.Listen)
+    volume = slider("Lautst\u00e4rke", "ytp-volume-panel")
+    try:
+        for name, w, wanted in (("English", page_with(volume, line := slider("Seek slider", "ytp-progress-bar")), line), ("German", page_with(volume, line := slider("Schieberegler f\u00fcr die Wiedergabe", "ytp-progress-bar")), line), ("a page without one", page_with(volume), None)):
+            hit = L.bar(w); check(f"the line under the video: {name}", (hit[0] if hit else None) is wanted)
+        went = []; w = of(url="https://www.youtube.com/watch?v=abcDEF12_-9&list=PLx_1-2&index=4&t=5s", hover=lambda *a: None, visit=went.append)
+        L.bar, L.arrived = lambda w: None, lambda *a: True; L.seek(w, 90); check("by its address: the playlist stays", went == ["https://www.youtube.com/watch?v=abcDEF12_-9&list=PLx_1-2&index=4&t=90s"], went)
+        went.clear(); w.url = "https://www.youtube.com/watch?v=abcDEF12_-9"; L.seek(w, 90); check("and without one nothing is added", went == ["https://www.youtube.com/watch?v=abcDEF12_-9&t=90s"], went)
+    finally: page.client, listen.U = kept
+
+
 def gives_way():
     """He asks for another video that is open in another tab. Two at once are none: the one he came from is paused, but only when the new one is seen to play."""
     import comtypes, time
@@ -303,7 +321,7 @@ def on_a_page():
         lc.stop(); hands.close(); server.shutdown(); time.sleep(1); shutil.rmtree(lc.HOME, ignore_errors=True)
 
 
-plain(); adverts(); begun(); pressed_once(); next_seen(); gives_way()
+plain(); adverts(); begun(); pressed_once(); next_seen(); moved(); gives_way()
 if "plain" not in sys.argv and os.environ.get("TERPPILOT_LAB"): on_a_page()
 elif "plain" not in sys.argv: print("The rest needs: python lab/aside.py lab/deck_test.py")
 print(f"{sum(good)} of {len(good)}" + ("" if all(good) else ", NOT GOOD")); sys.stdout.flush(); os._exit(not all(good))
