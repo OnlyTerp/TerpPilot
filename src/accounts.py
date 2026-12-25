@@ -128,6 +128,11 @@ def getter(who):
     return shutil.which(GET[who][0])
 
 
+def whose(why):
+    """Which sign-in would help against this trouble, or "". The sentences are from brain.py, chatgpt.py and voice.py."""
+    return "claude" if why.startswith("Claude is signed out") else "chatgpt" if why.startswith(("ChatGPT is signed out", "Codex is signed in with a key")) else ""
+
+
 def login(who):
     return [program(who), *(("auth", "login") if who == "claude" else ("login",))]
 

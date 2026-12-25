@@ -61,7 +61,6 @@ import gaming
 import page             # first: it sets up Windows' accessibility before anything else loads comtypes its own way
 import access
 import silent
-import chatgpt
 import choices
 import deck
 import deaf
@@ -3177,7 +3176,8 @@ class Server:
         self.others, self.latest = {}, {}                      # the other pages and what each is for; the newest state, for a page that opens late
         self.holds = None                       # the key for dictation, once it works
         self.button = self.began = False         # the mouse: is it down, and did that begin over the bar
-        self.shelled, self.signing, self.waits = False, set(), ""         # what it waits for, before there is a session
+        self.shelled, self.signing, self.waits = False, {}, ""            # when he last clicked which sign-in; what it waits for, before there is a session
+        self.under, self.hurry = {}, threading.Event()         # what the bar says under a sign-in that is going on; that it has to look again now
         self.first = {}                         # what the start has to know before it goes on, asked ahead: the question -> its answer on the way
         self.early = None                       # reminders that came while the session was still being made
         self.data = Path(logs).parent
@@ -3524,8 +3524,8 @@ class Server:
                 try:
                     await ws.send_json(dict(t="answer", sdp=await run(None, s.start, d["sdp"], d.get("voice"))))
                 except Exception as e:
-                    out = str(e) in (chatgpt.OUT, chatgpt.BILLED)
-                    self.push(t="failed", why=str(e)[:300], **(dict(fix="chatgpt") if out else {}))
+                    who = accounts.whose(str(e))
+                    self.push(t="failed", why=str(e)[:300], **(dict(fix=who) if who else {}))
             elif d["t"] == "ear":           # the user's microphone went loud or quiet
                 now = time.perf_counter()
                 if d.get("on"):
@@ -3704,26 +3704,72 @@ class Server:
             raise trouble[0]
 
     def sign_in(self, who):
-        """He clicked "Sign in". The program itself does it, in a window of its own; here it is only noticed when it is done."""
-        if who not in (*accounts.NAMES, "key") or who in self.signing:
+        """He clicked "Sign in". The program itself does it, in a window of its own; here it is only noticed when it is done, or when he closed it. Another click after a moment opens it again."""
+        if who not in (*accounts.NAMES, "key") or time.time() - self.signing.get(who, 0) < 5:
             return
-        self.signing.add(who)
+        self.signing[who] = mine = time.time()
         if who == "key":                        # Windows' own window for it. prepare() sees when it is there
-            window = parts.variables()
-            return threading.Thread(target=lambda: (window and window.wait(), self.signing.discard(who)), daemon=True).start()
+            parts.variables()
+            return
 
         def wait():
             try:
-                end = time.time() + 600
-                if accounts.start(who) and self.session:         # before there is a session, prepare() is watching already
-                    while time.time() < end and not self.closed.wait(3):
-                        if accounts.state(who) == "in":
-                            return self.push(t="signed in", who=accounts.NAMES[who])
-                else:
-                    self.closed.wait(5)
-            finally:
-                self.signing.discard(who)
+                p = accounts.start(who)
+            except OSError:
+                p = None
+            starts = not (self.session or self.stuck)           # prepare() is watching already
+            self.sign_said(who, "Finish it in its window or your browser. Nothing there? Click again" if p else f"{accounts.PROGRAMS[who]} did not open. Click to try again")
+            over, out = lambda: getattr(p, "poll", lambda: None)(), False
+            while p and self.signing[who] is mine and time.time() < mine + 600 and not self.closed.is_set():
+                code = over()                   # before it is asked: what it wrote down last counts
+                now = "" if starts else accounts.state(who)
+                if now == "in" and (out or code == 0) or now == "unknown" and code == 0:         # one that ChatGPT or Claude refuses still looks like a sign-in, so "in" alone says nothing
+                    return self.signed(who)
+                out = out or now in ("out", "key", "missing")
+                if code is not None:
+                    return self.sign_said(who, "It was not finished. Click to try again" if code else "")
+                for _ in range(15):
+                    if self.closed.wait(.2) or over() is not None:
+                        break
         threading.Thread(target=wait, daemon=True).start()
+
+    def sign_said(self, who, text):
+        """What the bar says under "Sign in" from now on, while the start waits for that."""
+        self.under[who] = text
+        self.hurry.set()
+        if self.stuck and text:                 # nothing looks again there
+            self.push(t="broken", head=accounts.words(who, "out")[0], why=text, waiting=True, fix=who)
+
+    def signed(self, who):
+        again, self.stuck = self.stuck, None
+        if again:                               # the start had failed because of it
+            self.push(t="warming")
+            return again()
+        self.push(t="signed in", who=accounts.NAMES[who])
+
+    def pause(self, seconds):
+        """Between two looks at what the start waits for. Over at once when he chose something else, or a sign-in ended."""
+        setup, end = parts.NOW, time.time() + seconds
+        while time.time() < end and parts.NOW is setup and not self.hurry.is_set() and not self.closed.wait(.1):
+            pass
+        self.hurry.clear()
+
+    def failed(self, e, again):
+        """The start did not work out. It is tried again once he has chosen something else, or has signed in if it was that."""
+        self.stuck = again
+        why = f"{Path(e.filename).name} is missing, in {Path(e.filename).absolute().parent}" if isinstance(e, FileNotFoundError) and e.filename else str(e)[:300]
+        if who := accounts.whose(why):
+            line, under, _ = accounts.words(who, "key" if "with a key" in why else "out")
+            return self.push(t="broken", head=line, why=under, waiting=True, fix=who)
+        self.push(t="broken", why=why)
+
+    def voiceless(self, how, after=0):
+        """Only the voice needs ChatGPT, and that sign-in is missing: everything else works, so he can type meanwhile. after: seconds for what stands on the bar to be read first."""
+        if self.closed.wait(after) or after and (parts.now()["voice"]["use"] != "chatgpt" or accounts.state("chatgpt") == "in"):
+            return
+        click, key = accounts.words("chatgpt", how)[2], access.beside.write
+        need = "Sign in to ChatGPT to talk" if how != "missing" else "Talking needs Codex. Sign in gets it, and asks first" if click else "Talking needs Codex. Quit me and run install.cmd, or pick another voice in Settings"
+        self.push(t="failed", why=f"{need}. {f'Or press {key} and type' if key else 'You can type already'}", **(dict(fix="chatgpt") if click else {}))
 
     def ahead(self):
         """What the start waits for, and only other programs or the disk are busy with, happens while the windows open."""
@@ -3742,26 +3788,30 @@ class Server:
             except parts.Wrong as e:
                 self.waits = f"{e}."
                 self.push(t="broken", head="The setup file has a mistake", why=re.sub(r"^(\S+) cannot be read: (.*?) \(at line (\d+).*", r"\1, line \3: \2", str(e)), waiting=True)
-                self.closed.wait(2)
+                self.pause(2)
         while not self.closed.is_set() and (m := parts.now()["brain"])["use"] == "api" and not parts.key(m["key"]):         # it goes on by itself once he has set it, or chosen something else
             self.waits = f"Your key is missing. Set {m['key']} in Windows."
             self.push(t="broken", head="Your key is missing", why=f"Click New there, name it {m['key']}", waiting=True, fix="key")
-            self.closed.wait(2)
+            self.pause(2)
         while not self.closed.is_set() and (gone := self.answer(missing)):         # it starts by itself once there is a connection
             at, host, port = gone[0]
             name, own = choices.SERVERS.get(f"http://{host.replace('localhost', '127.0.0.1')}:{port}/v1"), all(":" in label for label, _, _ in gone)         # only a model server of his own is called by its port
             hard = own and parts.where(parts.now()["brain"]) not in gone         # planning is fine, it is the other one
             self.push(t="broken", why=f"Start {name or 'the one at ' + at}, or pick another model" + " for hard questions" * hard if own else "I start by myself when it is back", waiting=True, head=f"Waiting for {name or 'your model'}" if own else "", page="settings/" + ("thinker" if hard else "brain"))
-            self.closed.wait(4)
+            self.pause(4)
             self.first.clear()                  # asked before that wait
         wanting = []
         while not self.closed.is_set() and (wanting := self.answer(accounts.wanting)):       # a new PC: he signs in once, and it goes on by itself
-            line, under, click = accounts.words(*wanting[0])
-            if wanting[0][0] == "chatgpt" and not {parts.now()[x]["use"] for x in ("brain", "thinker")} & {"chatgpt"}:
-                under = "Only the voice needs it. To type: Silent in Settings" if click else "Run install.cmd again. Or to type: Silent in Settings"
+            needs = {parts.now()[role]["use"] for role in ("brain", "thinker")}
+            if not (first := [x for x in wanting if x[0] in needs]):
+                break                           # the voice alone does not hold up the rest
+            who, how = first[0]
+            line, under, click = accounts.words(who, how)
+            if how == "out" and (then := next((x for x, _ in wanting if x != who), None)):          # so that the second one is no surprise
+                under = f"First of two, in its own window. {accounts.NAMES[then]} is next" + ", for the voice" * (then not in needs)
             self.waits = line + "."
-            self.push(t="broken", head=line, why=under, waiting=True, fix=wanting[0][0] if click else "")
-            self.closed.wait(3)
+            self.push(t="broken", head=line, why=click and self.under.get(who) or under, waiting=True, fix=who if click else "")
+            self.pause(3)
         if self.closed.is_set():
             return
         self.early = []
@@ -3775,8 +3825,11 @@ class Server:
         early, self.early = self.early, None
         if early:                               # what came due while it was closed. "Ready" has just wiped it off the bar
             self.push(**dict(getattr(self.session, "rings", dict)() or dict(t="ring"), text=" ".join(early)))
-        for text in filter(None, (self.lost, accounts.billed() and accounts.BILLED, *getattr(getattr(self.session, "host", None), "unsaid", ()))):         # and what could not start
+        notes = [x for x in (self.lost, accounts.billed() and accounts.BILLED, *getattr(getattr(self.session, "host", None), "unsaid", ())) if x]         # and what could not start
+        for text in notes:
             self.push(t="note", text=text)
+        if wanting:
+            self.callers.submit(self.voiceless, wanting[0][1], 8 if notes else 0)
 
     @property
     def url(self):
@@ -3960,8 +4013,7 @@ def main(server=None, data=DATA, more=(), ready=None):
                 if ready:
                     threading.Thread(target=ready, args=(server,), daemon=True).start()
             except Exception as e:
-                server.stuck = begin            # tried again once he has chosen something else
-                server.push(t="broken", why=f"{Path(e.filename).name} is missing, in {Path(e.filename).absolute().parent}" if isinstance(e, FileNotFoundError) and e.filename else str(e)[:300])
+                server.failed(e, begin)
         begin()
         full = None
         while window.poll() is None and not server.closed.is_set():
