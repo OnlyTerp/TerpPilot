@@ -245,7 +245,7 @@ def more(p, d, x):
     d.shot = None; r = x("POST", "/picture", {}); check("something that breaks is a plain sentence", r[0] == 500 and r[1] == dict(why="Something broke on the PC."), r)
     x.state(-1); wait = later(lambda: x.comes(lambda s: s["locked"], 4)); d.shut = True; check("a phone hears that the PC is locked", wait()[0]["locked"])
     r = [x("POST", "/ask", dict(text="hi"))[0], x("POST", "/hear", bytes(32000), **raw)[0], x("POST", "/picture", {})[0]]; check("locked: nothing is done", r == [423] * 3 and d.asks[-1][0] != "hi" and len(d.heard) == 1, r); d.shut = False
-    x.state(-1); x.n = x.state(-1)["n"]; polls = [later(lambda: x("GET", f"/state?since={x.n}")) for _ in range(6)]; got = sorted(q()[0][0] for q in polls); check("a phone has only a few long polls", got[-1] == 429 and got.count(200) >= 3, got)
+    x.comes(lambda s: not s["locked"], 4); x.n = x.state(-1)["n"]; polls = [later(lambda: x("GET", f"/state?since={x.n}")) for _ in range(6)]; got = sorted(q()[0][0] for q in polls); check("a phone has only a few long polls", got[-1] == 429 and got.count(200) >= 3, got)
 
 
 def crowd(p, x):
