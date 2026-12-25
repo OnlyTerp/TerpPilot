@@ -2309,15 +2309,22 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
 
         class Lamp(c.Structure):
             _fields_ = [("h", P), ("name", w.WCHAR * 128)]
+
+        class Held:                             # Windows keeps each of these open until it is given back: done when nobody can set that screen with it any more
+            def __init__(self, h):
+                self.h = h
+
+            def __del__(self):
+                d.DestroyPhysicalMonitor(P(self.h))
         for s in pc.screens():
             n = w.DWORD()
             d.GetNumberOfPhysicalMonitorsFromHMONITOR(P(s[0]), c.byref(n))
             every = (Lamp * n.value)()
             d.GetPhysicalMonitorsFromHMONITOR(P(s[0]), n.value, every)
-            for x in every:
+            for x in [Held(x.h) for x in every]:
                 lo, now, hi = w.DWORD(), w.DWORD(), w.DWORD()
                 if d.GetMonitorBrightness(P(x.h), c.byref(lo), c.byref(now), c.byref(hi)) and hi.value:
-                    out.append((now.value, hi.value, lambda v, h=x.h: d.SetMonitorBrightness(P(h), v)))
+                    out.append((now.value, hi.value, lambda v, x=x: d.SetMonitorBrightness(P(x.h), v)))
         return out
 
     def do_brightness(self, step, window):

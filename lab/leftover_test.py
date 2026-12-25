@@ -37,4 +37,18 @@ why = back(); check("undo: the one before hears him again", S.sound.now == ["spe
 S.do_mic(dict(to="webcam"), None); S.sound.use("desk"); S.sound.use("phones"); why = back(); check("he went back himself: nothing to undo, whatever plays the sound", S.sound.now == ["phones", "desk"] and "already" in str(why), why)
 S.do_output(dict(to="speakers"), None); why = back(); check("where the sound plays goes back as before", S.sound.now == ["phones", "desk"], why); undo.note = real
 
+print("--- the brightness of a screen: what Windows opened for it is given back")
+class Screen:                       # stands in for dxva2.dll
+    level, made, open_, wrong = 50, 0, set(), []
+    def GetNumberOfPhysicalMonitorsFromHMONITOR(s, h, n): n._obj.value = 2
+    def GetPhysicalMonitorsFromHMONITOR(s, h, n, every):
+        for x in every: Screen.made += 1; x.h = s.made; s.open_.add(s.made)
+    def GetMonitorBrightness(s, h, low, now, high): s.used(h); now._obj.value, high._obj.value = s.level, 100; return 1
+    def SetMonitorBrightness(s, h, v): s.used(h); Screen.level = v; return 1
+    def DestroyPhysicalMonitor(s, h): s.used(h); s.open_.discard(h.value); return 1
+    def used(s, h): h.value in s.open_ or s.wrong.append(h.value)
+real = system.c, pc.screens, undo.note; system.c, pc.screens, undo.note = like(system.c, WinDLL=lambda name: Screen()), lambda: [(1,)], lambda host, kind, said, back=None, **more: notes.append((said, back))
+S.do_brightness(dict(to=80), None); check("it is set", Screen.level == 80); back(); check("and undone", Screen.level == 50)
+check("nothing stays open, and nothing was used after it was given back", Screen.made and not Screen.open_ and not Screen.wrong, (Screen.made, Screen.open_, Screen.wrong)); system.c, pc.screens, undo.note = real
+
 print(f"{len(bad)} failed: {'; '.join(bad)}" if bad else "all good"); import os; os._exit(bool(bad))
