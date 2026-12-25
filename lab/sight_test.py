@@ -159,6 +159,14 @@ def rules():
     cells = [T(t) for row in files for t in row]
     everywhere("the cells of a table row are pressed one by one", table, cells)
     everywhere("also with lines between the columns", lambda d: table(d, True), cells)
+    rack = Drawn(1.0, (199, 197, 195), 200, 200)
+    for n, name in enumerate(("Gate", "Comp", "", "")): rack.box(6, 68 + 17 * n, 69, 14, (165, 162, 159), (214, 213, 211)); name and rack.words.append((name, (11, 72 + 17 * n, 30, 79 + 17 * n)))
+    check("a small slot with its words close to the left end is a thing of its own, and not what lies around several of them", rack.seen()[:2] == [B("Gate"), B("Comp")], rack.seen())
+    def tiles(d):
+        for n, name in enumerate(("Teas", "Cake", "Milk", "Send")): d.box(20 + 150 * n, 40, 120, 86, None, (210, 170, 120)); [d.text(t, 80 + 150 * n - cv2.getTextSize(t, cv2.FONT_HERSHEY_SIMPLEX, .42, 1)[0][0] / 2, y) for t, y in ((name, 62), ("2.60", 86))]
+    everywhere("four large tiles of one size are buttons with all their words", tiles, [B(f"{t} 2.60") for t in ("Teas", "Cake", "Milk", "Send")])
+    many = Drawn(1.0); [cv2.circle(many.page, (20 + 40 * x, 20 + 40 * y), 8, (60, 60, 60), 2) for x in range(15) for y in range(8)]
+    check("120 icons are all found, not the largest 60", sum(t[0] == "Icon" for t in many.things()) == 120, len(many.things()))
     def bin_row(d): table(d); d.text("Delete", 480, 77)
     everywhere("a word that deletes stays a button in a row", bin_row, cells[:4] + [B("Delete")] + cells[4:])
     def chosen(d):

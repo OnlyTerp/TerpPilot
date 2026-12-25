@@ -169,7 +169,7 @@ def things(image, words, s, sure=()):
     """What there is to press: [(role, label, value, box)], in reading order. words: pieces(). s: how large the display makes everything. sure: boxes that are known."""
     high, wide = image.shape[:2]
     edge = strongest(cv2.morphologyEx(image, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)))
-    out, used, boxes = [], set(), []
+    out, used, boxes, snug, large = [], set(), [], set(), set()
     at = np.array([b for _, b in words], np.float64).reshape(-1, 4)
     # Boxes are flat areas with an edge all around; what is written in them is a hole. Some are only a shade lighter or darker than what they lie on.
     for faint in (14, 5):
@@ -178,14 +178,33 @@ def things(image, words, s, sure=()):
             cv2.rectangle(flat, b[:2], (b[2] - 1, b[3] - 1), 1, -1)
         for shape in cv2.findContours(flat, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)[0]:
             x, y, bw, bh = cv2.boundingRect(shape)
-            if 9 * s <= bh <= (72 if bw < 180 * s else 170) * s and 9 * s <= bw and (bw <= .92 * wide or x < 2 and x + bw > wide - 2) and cv2.contourArea(shape) > (.74 if max(bw, bh) > 26 * s else .69) * (bw - 1) * (bh - 1):         # a small round one has fewer pixels than a circle should
+            if 9 * s <= bh <= (110 if bw < 180 * s else 170) * s and 9 * s <= bw and (bw <= .92 * wide or x < 2 and x + bw > wide - 2) and cv2.contourArea(shape) > (.74 if max(bw, bh) > 26 * s else .69) * (bw - 1) * (bh - 1):         # a small round one has fewer pixels than a circle should
                 b = x - 1, y - 1, x + bw + 1, y + bh + 1
                 r, touch = roomy(b, s), (at[:, 0] < b[2]) & (b[0] < at[:, 2]) & (at[:, 1] < b[3]) & (b[1] < at[:, 3])
-                if not (touch & ((at[:, 0] < r[0]) | (at[:, 1] < r[1]) | (at[:, 2] > r[2]) | (at[:, 3] > r[3]))).any():      # not the outline of a word itself, or of a part of one
+                tight = touch & ((at[:, 0] < r[0]) | (at[:, 1] < r[1]) | (at[:, 2] > r[2]) | (at[:, 3] > r[3]))
+                if tight.any():                 # words close to one end of a small slot, with much room at the other, are in it
+                    t = at[tight]
+                    tight = (t[:, 0] < b[0] + 3 * s) | (t[:, 1] < b[1] + 2 * s) | (t[:, 2] > b[2] - 20 * s) | (t[:, 3] > b[3] - 2 * s)
+                    if not tight.any() and bw > 36 * s:
+                        snug.add(b)
+                    continue
+                if bh > 72 * s and bw < 180 * s:
+                    large.add(b)
+                else:
                     boxes.append(b)
+    tiles = {}                                  # the large buttons of a till: at least four of one size, and in the middle of each a line of words or two
+    for b in large:
+        t = at[(at[:, 0] > b[0]) & (at[:, 1] > b[1]) & (at[:, 2] < b[2]) & (at[:, 3] < b[3])]
+        if 0 < len(t) < 4 and (np.abs(t[:, 0] + t[:, 2] - b[0] - b[2]) < 10 * s).all():
+            tiles.setdefault((round((b[2] - b[0]) / (4 * s)), round((b[3] - b[1]) / (4 * s))), []).append(b)
+    large = {b for same in tiles.values() if len(same) > 3 for b in same}
+    boxes += large
     sure = [(max(0, b[0]), max(0, b[1]), min(wide, b[2]), min(high, b[3])) for b in sure]           # one can lie half outside of the window
     boxes += [b for b in sure if 9 * s <= b[3] - b[1] <= 48 * s and b[2] - b[0] >= 9 * s]           # with letters right at the edge, no outline is found
-    boxes = sorted(set(boxes), key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
+    known = np.array(boxes, np.float64).reshape(-1, 4)
+    twin = lambda b: ((known[:, 0] <= b[0] + 1) & (known[:, 1] <= b[1] + 1) & (known[:, 2] >= b[2] - 1) & (known[:, 3] >= b[3] - 1) & (known[:, 3] - known[:, 1] - b[3] + b[1] < 12 * s)).any()
+    snug = {b for b in snug if not twin(b)}     # the outside of the same outline is known better
+    boxes = sorted(snug.union(boxes), key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
     outer, all_ = [], np.zeros((len(boxes), 4))
     for b in boxes:                             # an outline has an inside and an outside: one box
         o, n = all_[:len(outer)], len(outer)
@@ -273,6 +292,13 @@ def things(image, words, s, sure=()):
         if len(marks) and (end := marks[marks > marks[-1] - 16 * s])[0] > rest.shape[1] - 26 * s and (not had or end[0] + b[0] + 4 * s >= at[had, 2].max() - 2):
             ys = np.flatnonzero(rest[:, end[0]:].any(axis=1))
             arrow = 6 * s <= end[-1] - end[0] + 1 <= 16 * s and 1.2 < (end[-1] - end[0] - 1) / max(1, ys[-1] - ys[0] - 1) < 3.4 and abs(ys[0] + ys[-1] + 1 - rest.shape[0]) < 8 * s         # wide and low, in the middle of the right end: it opens a list
+        if b in large:
+            cell = ((np.abs(all_[:, [0, 0]] - [b[0], b[2]]) < 4 * s) & (np.abs(all_[:, [1, 1]] - b[1]) < 3) | (np.abs(all_[:, [1, 1]] - [b[1], b[3]]) < 4 * s) & (np.abs(all_[:, [0, 0]] - b[0]) < 3)).sum()
+            if had and not lies[had, :n].any() and not (row and cell > 2):          # the cells of a table touch each other
+                out.append(("Button", " ".join(words[i][0] for i in sorted(had, key=lambda i: at[i, 1])), "", b))
+                used.update(had)
+                icons = [i for i in icons if not inside(i, b, round(4 * s))]
+            continue
         if bh > 72 * s:                         # room for several lines: one to write in is empty, or has a few words at its top. Anything else is a part of the window
             if field and not row and bw > 1.6 * bh and not len(marks) and not ((all_[:, 0] > b[0]) & (all_[:, 1] > b[1]) & (all_[:, 2] < b[2]) & (all_[:, 3] < b[3])).any() and \
                     (len(had) == 1 and left < 24 * s and at[had[0], 3] < b[1] + min(.45 * bh, 40 * s) and len(words[had[0]][0].split()) < 6 or not had and beside(b)):
@@ -287,6 +313,10 @@ def things(image, words, s, sure=()):
             if listed or parts > 2 or parts == 2 and bw >= 260 * s and not (field and at[first, 2] < b[0] + .6 * bw and right < 40 * s):
                 apart(had)
                 continue
+            if b in snug and ((np.abs(all_[:, 1] - b[1]) < 3) & (np.abs(all_[:, 3] - b[3]) < 3) & ((np.abs(all_[:, 0] - b[2]) < 6 * s) | (np.abs(all_[:, 2] - b[0]) < 6 * s))).any() or \
+                    bh > 44 * s and (sum(inside(i, b) for i in icons) > 2 or ((all_[:n, 0] > b[0]) & (all_[:n, 1] > b[1]) & (all_[:n, 2] < b[2]) & (all_[:n, 3] < b[3])).sum() > 2):
+                apart(had)                      # a part of a ruler or of the bar at the bottom, or a group of icons with its name
+                continue
             had = [i for i in had if i not in used]
             if not had:
                 continue
@@ -294,7 +324,7 @@ def things(image, words, s, sure=()):
                 right = b[2] - at[first, 2]
             roomier = right > 2.5 * left + 10 * s or not len(marks) and left < 16 * s and right > left + 10 * s
             certain = outlined and left < .2 * bw and right > 2.5 * left + 10 * s
-            if field and not arrow and left < max(.2 * bw, 38 * s) and roomier and (certain or not acts(text) and len(text.split()) < 6):
+            if b not in snug and field and not arrow and left < max(.2 * bw, 38 * s) and roomier and (certain or not acts(text) and len(text.split()) < 6):
                 out.append(("Edit", beside(b), text, b))        # words at the left end: a box that has something in it. In doubt a button, because that asks before it deletes
             elif parts == 1 or bw < 260 * s:
                 out.append(("Button", text, "", b))
@@ -326,9 +356,10 @@ def things(image, words, s, sure=()):
             out.append(("Edit", beside(b), "", b))
         else:
             continue
-        icons = [i for i in icons if not inside(i, b, round(4 * s))]
+        if not (single and bw > 240 * s and sum(inside(i, b) for i in icons) > 2):         # a wide bar with several icons in it: each of them can be pressed
+            icons = [i for i in icons if not inside(i, b, round(4 * s))]
     out += [("Text", t, "", b) for i, (t, b) in enumerate(words) if i not in used]
-    out += [("Icon", "", "", i) for i in icons[:60]]
+    out += [("Icon", "", "", i) for i in icons[:240]]        # a mixer has 91, in a line of ten letters each
     out.sort(key=lambda t: middle(t[3])[1])     # row by row, and from left to right in each
     rows, last = [], None
     for t in out:
