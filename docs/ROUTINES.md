@@ -36,6 +36,8 @@ They ring for up to ten minutes and stay on the bar until you say "okay", "snooz
 
 Timers and reminders ring even when TerpPilot is closed: Windows shows them. One that comes back is on Windows' list for the next 14 times. If the PC is asleep, it wakes for an alarm only where Windows' power settings allow wake timers. Things to **do** at a time, such as opening your calendar, happen only while TerpPilot is open. If its time went by while the PC slept, TerpPilot was closed or a question stood open, it asks you once about everything that is late ("Should I still do it?"). Only what just shows or reads something is done by itself, up to half an hour late. "What's waiting?", "skip that one" and "do the last one first" work for what stands in line.
 
+While you are live in OBS or share your screen, a reminder still rings, but the bar and the voice only say that there is one. What it is about appears when nobody else sees your screen any more. Your sticky notes are hidden as long, and TerpPilot asks before it shows or reads out your lists, your day or your notifications.
+
 ## Memory
 
 "Remember that my dog is called Biscuit." It keeps what you tell it to remember, as plain text on your PC. Ask "what do you remember about me?", and take things back with "forget that my dog is called Biscuit".

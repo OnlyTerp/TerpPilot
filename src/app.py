@@ -89,6 +89,7 @@ from speakers import Speakers
 from whose import Whose
 import tongue
 import undo
+import veil
 import wake
 import when
 import words
@@ -238,6 +239,7 @@ class Session:
     """Everything behind one call window."""
     wake, idle, soon = None, 0, -99         # see wake.py; the seconds of silence for this call if it is a short one, and when one was begun that is not up yet
     lastly, rest = "", None         # the last thing it was given to say, for "say that again"; what he did not hear of it because he cut in
+    unseen = ()                         # what rang while others saw his screen and what it was about, for when that is over
     mouth = None                        # this PC's own voice beside the live one, see count.py
     speakers = Speakers()               # what else this PC plays. Knows of nothing until it is started below
     whose = Whose()                     # how he sounds, and who else is heard. It knows of nobody until this PC's ears tell it
@@ -536,6 +538,8 @@ class Session:
     def ring(self, what, late, t={}):
         self.rang = time.perf_counter()
         text = self.call_out(what, late, t)
+        if text != (full := self.call_out(what, late, t, True)):
+            self.unseen = (*(x for x in self.unseen if x[0].get("what") != what), (t or dict(what=what), full))[-20:]
         shut = self.state == "live" and pc.held(self.host, text)       # written, and said when his video call is over
         if (card := self.rings()) or not shut:
             self.push(**(card or dict(t="ring", text=text)))
@@ -543,8 +547,12 @@ class Session:
         if self.state == "live" and not shut and not self.pending:       # the question waits for his answer, and stays the last thing he heard
             self.speak(text)
 
-    def call_out(self, what, late, t):
-        """What it says when something rings."""
+    def call_out(self, what, late, t, full=False):
+        """What it says when something rings. While others see his screen that it is a reminder, and not what it is about: that waits in unseen. full: all of it all the same."""
+        if not full and veil.why(self.host) and what not in ("Timer", "Alarm", "Reminder"):
+            what = "Alarm" if t.get("kind") == "alarm" else "A reminder" if t.get("kind") or what.startswith("to ") else "Timer"
+            if what == "A reminder" and not (late > 90 and t.get("rang", time.time()) - time.time() + late > 90):
+                return tongue.say("You have a reminder.")
         to, due, what = what.startswith("to "), time.time() - late, when.yours(what)
         if late > 90 and t.get("rang", time.time()) - due > 90:         # nothing of this was there when it was due
             return tongue.say(f"{'You wanted ' if to else ''}{what}{' at' if to else ' was due at'} {pc.clock(due)}. {'I was closed then' if due < self.timers.up else 'The PC was asleep then'}.")
@@ -558,6 +566,24 @@ class Session:
         card = some and dict(t="ring", on=True, text=" ".join(self.call_out(t["what"], now - t["at"], t) for t in some), alarm=any(t.get("kind") == "alarm" for t in some),
                            loud=max(0, round(max(t["at"] for t in some) + self.timers.LONG - now)))
         return dict(card, quiet=True, loud=0) if card and not card["alarm"] and pc.others(self.host) else card        # in his video call only an alarm is heard: that one has to wake him
+
+    def hides(self, text, instead):
+        """What he is told unasked, or instead of it, while others see his screen, only that there is something."""
+        if not veil.why(self.host):
+            return text
+        self.unseen = (*self.unseen, (dict(what=text), text))[-20:]
+        return instead
+
+    def watched(self, why):
+        """Others began to see his screen, or that is over: what rings changes its words, and what he has answered meanwhile without seeing it is shown to him."""
+        if card := self.rings():
+            self.push(**card)
+        if why or not self.unseen:
+            return
+        some, self.unseen = self.unseen, ()
+        if some := [text for t, text in some if not (self.timers and any(t is x for x in self.timers.ringing))]:
+            self.push(t="ring", text=tongue.say(f"While others saw your screen: {' '.join(some)}"))
+            self.log("ring", text=" ".join(some))
 
     def rung(self, text, began=None, sure=True):
         """Is this his answer to what rings, "okay", "snooze" or "stop"? A yes or a no is for the question on the card, if there is one, and a stop goes on to whatever else is running."""
@@ -603,8 +629,10 @@ class Session:
 
     def quieted(self, later=0):
         """He has heard what rings. later: he wants it again in so many seconds."""
-        if not self.timers.answer(later):
+        if not (rang := self.timers.answer(later)):
             return
+        if later:                               # it rings once more, and says it then
+            self.unseen = tuple(x for x in self.unseen if not any(x[0] is t for t in rang))
         self.silenced, text = (time.perf_counter(), later), f"Okay, again at {pc.clock(time.time() + later)}." if later else ""
         self.log("rung", later=later)
         self.push(t="rung", text=tongue.say(text) if text else "")
@@ -3251,7 +3279,7 @@ class Server:
         if m["t"] != "captions":                # what others say is kept nowhere but in captions.py
             self.saw(m)
         if self.early is not None and (m["t"] == "ring" or m["t"] == "habit" and m.get("do") in ("missed", "fired", "lost")):
-            self.early.append(m["text"])
+            self.early.append((m["text"], veil.why(getattr(self.session, "host", None))))
         if m["t"] == "ready" or m.get("waiting"):       # it is up, or knows what it waits for: a new version that was put in place stays
             renew.up()
         if m["t"] == "renewed":                 # the new version is there, and waits for this one to end
@@ -3771,7 +3799,11 @@ class Server:
         self.waits_for()
         early, self.early = self.early, None
         if early:                               # what came due while it was closed. "Ready" has just wiped it off the bar
-            self.push(**dict(getattr(self.session, "rings", dict)() or dict(t="ring"), text=" ".join(early)))
+            card, hid = getattr(self.session, "rings", dict)(), veil.why(getattr(self.session, "host", None))
+            if hid:                             # others see his screen by now
+                for x, was in early:
+                    was or self.session.hides(x, "")
+            self.push(**dict(card or dict(t="ring"), text=card["text"] if hid and card else tongue.say("You have a reminder.") if hid else " ".join(x for x, _ in early)))
         for text in filter(None, (self.lost, accounts.billed() and accounts.BILLED, *getattr(getattr(self.session, "host", None), "unsaid", ()))):         # and what could not start
             self.push(t="note", text=text)
 

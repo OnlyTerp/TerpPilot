@@ -80,7 +80,7 @@ PARTS = dict(tunes=("Music", "Finds music and plays it, without leaving what you
              skills=("Your skills", "Works by the skills of Claude Code and Codex on this PC, when you name one"),
              java=("Java programs", "Switches Java's own bridge on when you ask for something in a Java program. Asks first"),
              gaming=("Games and streams", "Quieter games while it talks, and no pop-ups while you are live"),
-             veil=("Private while others watch", "Hides sticky notes, lists and your day while you are live or share your screen, and asks before it reads them out"),
+             veil=("Private while others watch", "While you are live or share your screen: sticky notes are hidden, a reminder does not say what it is about, and it asks before it shows or reads out lists, your day or notifications"),
              gamefeed=("Your numbers in a game", "Health, money and score from Counter-Strike 2 and Dota 2 themselves"),
              handover=("Your part", "Waits while you sign in or type a code, then goes on by itself"))
 PARTS["mailweb"] = "Web mail and calendar", "Finds, answers and clears mail in Gmail or Outlook in the browser, and adds to your calendar. Asks before anything is deleted or ended"

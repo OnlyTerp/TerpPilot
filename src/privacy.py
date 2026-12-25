@@ -418,6 +418,7 @@ class Privacy:
         if s.timers.ringing:                    # what nobody has answered yet stands in the same file
             s.timers.ringing = []
             self.host.push(t="rung", text="")
+        s.unseen = ()
         lost, _ = self.agents(0)                # the file goes below
         s.timers.put([])                        # Windows' own reminders for them go as well
         if habits:
