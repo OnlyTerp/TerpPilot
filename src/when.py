@@ -387,7 +387,7 @@ def yours(what):
 
 
 # ---- a timer that runs already --------------------------------------------------
-MORE = re.compile(r"\b(more|extra|additional) (hours?|minutes?|mins?|seconds?|secs?)\b")
+EXTRA = re.compile(r"\b(more|extra|additional) (hours?|minutes?|mins?|seconds?|secs?)\b")
 ANOTHER = re.compile(rf"\b(?:another|an (?:extra|additional)) (?:(?=(?:hour|minute|min|second|sec)\b)|({reflex.SPAN}))")
 S, WHO = reflex.SPANS.replace("(", "(?P<span>", 1), r"(?P<who>[\w']+(?: [\w']+){0,6})"
 LONGER = [re.compile(x) for x in (rf"add {S}(?: more)?(?: (?:on|to|onto|for) {WHO})?", rf"(?:(?:put|set|give me|i need|just) )?{S} more (?:on|to|onto|for|with) {WHO}", rf"put {S} (?:on|onto) {WHO}", rf"give {WHO} {S} more",
@@ -402,8 +402,8 @@ ALL = re.compile(r"(?:all|both)(?: of)?(?: (?:the|my))?|every")
 def change(said):
     """said: his words, clean. Gives {act: more, less, pause or on; seconds; name; every}, or nothing. Pausing needs the word timer: "pause" and "pause the video" are for what plays.
     more and less without it are for one that has just this name, and it is the caller who knows whether there is any."""
-    said = MORE.sub(r"\2 more", ANOTHER.sub(lambda m: f"{m[1]} more " if m[1] else "one more ", said))
-    said = " ".join(MORE.sub(r"\2 more", said).split())
+    said = EXTRA.sub(r"\2 more", ANOTHER.sub(lambda m: f"{m[1]} more " if m[1] else "one more ", said))
+    said = " ".join(EXTRA.sub(r"\2 more", said).split())
     for act, rules in (("more", LONGER), ("less", SHORTER), ("pause", HOLD), ("on", GO_ON)):
         for m in filter(None, (rule.fullmatch(said) for rule in rules)):
             d = m.groupdict()
