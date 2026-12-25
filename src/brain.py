@@ -568,9 +568,15 @@ class Web(Warm):
 
 
 def outward(lib, address):
-    """The way out for a service with a key. The libraries know the proxy in Windows' settings, but not the one that a script names there."""
-    u = urlsplit(address)
-    return lib.DefaultHttpxClient(proxy=not urllib.request.getproxies() and parts.scripted(u.hostname, u.port or (443 if u.scheme == "https" else 80)) or None)
+    """The way out for a service with a key. The libraries know the proxy in Windows' settings, but not the one that a script names there.
+    And they trust only a list of their own. Virus scanners and companies that look into connections sign them anew, with a certificate that they put into Windows: what Windows trusts counts as well."""
+    import httpx
+    u, trust = urlsplit(address), httpx.create_ssl_context()
+    try:
+        trust.load_default_certs()
+    except (OSError, ValueError):               # one that is broken in there spoils all of them. Then it is their own list, as before
+        pass
+    return lib.DefaultHttpxClient(verify=trust, proxy=not urllib.request.getproxies() and parts.scripted(u.hostname, u.port or (443 if u.scheme == "https" else 80)) or None)
 
 
 class AnthropicBrain(Web):

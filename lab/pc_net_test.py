@@ -85,6 +85,26 @@ def script():
     web.shutdown()
 
 
+def signed():
+    """A virus scanner or a company that looks into connections and signs them itself. Its certificate is in Windows, and in no list that came with a library."""
+    import ssl
+    read = []
+    class Trust(ssl.SSLContext):
+        def load_default_certs(self, *a): read.append(self); return ssl.SSLContext.load_default_certs(self, *a)
+        def broken(self, *a): raise ssl.SSLError("nested asn1 error")
+    import httpx
+    os.environ["PC_NET_KEY"], real = "none", httpx.create_ssl_context
+    def context(*a, **k): c = real(*a, **k); c.__class__ = Trust; return c
+    makes = lambda: (brain.AnthropicBrain("claude-x", "You plan.", "PC_NET_KEY"), brain.OpenBrain("x", "You plan.", "https://openrouter.ai/api/v1", "PC_NET_KEY"))
+    with swapped(httpx, create_ssl_context=context):
+        for name, b in zip(("Anthropic", "OpenRouter"), makes()):
+            its = b.client._client._transport._pool._ssl_context
+            check(f"{name} with a key: what Windows trusts counts, beside the library's own list, and it is checked as strictly", its in read and its.verify_mode == ssl.CERT_REQUIRED and its.check_hostname and its.cert_store_stats()["x509_ca"] > 50, (read, its)); b.kill()
+    with swapped(Trust, load_default_certs=Trust.broken), swapped(httpx, create_ssl_context=context):
+        got = [b.client._client._transport._pool._ssl_context.cert_store_stats()["x509_ca"] > 50 for b in makes()]
+    check("a broken certificate in Windows: their own list, as before", got == [True, True], got)
+
+
 if __name__ == "__main__":
-    for part in (localhost, script): part()
+    for part in (localhost, script, signed): part()
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)
