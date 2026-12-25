@@ -6,7 +6,7 @@ from here import LAB, ROOT, SCRATCH
 import os, subprocess, sys, time, types
 from pathlib import Path
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import dwell, native, page
+import carry, dwell, native, page
 import pages as lab
 from hands import Hands
 bad, hand = [], dwell.Hand()
@@ -62,9 +62,11 @@ folder = Path(SCRATCH) / "rest here"; folder.mkdir(exist_ok=True); (folder / "se
 subprocess.Popen(["explorer.exe", str(folder)]); h = window("rest here", "CabinetWClass")
 if not h: print("SKIP this PC opens no folder window here")
 else:
+    was = carry.shows           # on a desktop without a taskbar Windows does not say which folder a window shows. There the test says it, and what lies under the mouse is still read from the window
+    if not was(h, "")[0]: print("this desktop does not tell the folder: the test does"); check("  unknown, so even a letter asks", (at := middle(h, "letter") or middle(h, "letter.txt")) and d.risky(at, "double") == "Open letter", at); carry.shows = lambda top, name: (str(folder), []) if top == h else ("", [])
     try:
         for name in ("setup", "letter"):
             at = middle(h, name + (".cmd" if name == "setup" else ".txt")) or middle(h, name); what = at and d.risky(at, "double")
             check(f"a double click on {name}: {'asks' if name == 'setup' else 'no question'}", at and (what.startswith("Run setup") if name == "setup" else not what), (at, what, at and hand.lies(at)))
-    finally: native.u.PostMessageW(native.w.HWND(h), 0x10, 0, 0)
+    finally: carry.shows = was; native.u.PostMessageW(native.w.HWND(h), 0x10, 0, 0)
 print("all good" if not bad else f"{len(bad)} failed: {bad}"); os._exit(bool(bad))
