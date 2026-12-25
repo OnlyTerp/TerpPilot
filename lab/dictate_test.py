@@ -230,6 +230,8 @@ def onward():
         check("a word that stands in what is written for it is put in once, however often he goes on", said("I work at acme in the usa.", "Write to my mail.", "See you.", words="acme = Acme Corp\nusa = USA\nmy mail = my mail sam@example.com\ncloud code = Cloud"),
               "I work at Acme Corp in the USA. Write to my mail sam@example.com. See you.")
         check("a word of his that ends in signs does not get more of them with every sentence", said("I write C++ on my MV7+ at Yahoo!", "See you.", "Bye.", words="C++\nMV7+\nYahoo!"), "I write C++ on my MV7+ at Yahoo! See you. Bye. ".strip())
+        check("nor of signs in front of it, or when they were heard small", said("I use .NET at @home.", "And c++ and mv7+.", "Bye.", words=".NET\n@home\nC++\nMV7+"), "I use .NET at @home. And C++ and MV7+. Bye.")
+        check("two words of his that differ in their signs stay two", said("I write C++ and C#.", "Bye.", words="C++\nC#"), "I write C++ and C#. Bye.")
         check("a list that he begins with keeps its first dash", said("Bullet point milk.", "Next bullet point eggs."), "- Milk.\n- Eggs.")
         check("and also when he takes a breath behind it", said("Bullet point.", "Milk.", "Next bullet point.", "Eggs."), "- Milk.\n- Eggs.")
         check("a new paragraph as the first thing he says stays", said("New paragraph.", "See you."), "\n\nSee you.")
