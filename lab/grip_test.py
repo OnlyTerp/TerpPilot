@@ -166,6 +166,21 @@ def anew():
         did, why, *_ = act(step, later, url or "https://a.example/"); check("not taken for the same one: " + what, not did and "gone" in why, (did, why))
     send = [dict(r, label="Send") if r["id"] == 1 else r for r in here]; did, why, *_ = act(click, [dict(r, id=r["id"] + 10, el=live(r["label"])) for r in send], old=send); check("what needs care is looked at again first", not did and "gone" in why, (did, why))
 
+    # one answer that fills in a whole form, on a site that draws the form anew after each box
+    form = lambda n, said="", **more: [row(n + i, role, label, el=live(label), at=(10, 10 + 40 * i, 200, 30 + 40 * i), **more) for i, (role, label) in enumerate((("Edit", "Name"), ("Edit", "City"), ("Button", "Next"), *([("Text", said)] if said else ())))]
+    def fill_in(after, answer='set 1 "Ada"\nset 2 "Oslo"\nclick 3\nlook'):
+        did, turn, P = [], [0], page.Page.__new__(page.Page); P.at = dict(window_id=5, pid=5)
+        def show(): body = after(turn[0]); P.__dict__.update(body=body, rows={r["id"]: r for r in body if r["role"] != "Text"}, options={}, labels=[], text="", title="", url="https://a.example/", tabs=[], doc=None, snapshot=True, blind=False, painted={}, canvas=None, asks="", app="chrome.exe", eyes=None); return P
+        def step(*what): did.append(what); turn[0] += 1; show()
+        show(); P.read = P.recent = P.steady = lambda *_: show(); P.feel = P.loading = P.settle = lambda *_: None; P.describe = lambda: "A form"; P.gist = lambda: ""; P.outdated = lambda *_: False; P.coming = P.bare = lambda *_: False; P.typing = lambda: True; P.lines = lambda r: False; P.reach = lambda r: (1, 1); P.value_of = lambda r: r["value"]
+        P.click = lambda r: step("click", r["label"]); P.set = lambda r, v: step("set", r["label"], v)
+        brain = Fake(long=10 ** 9, name="script", short=True, slow=False, sees=False, ask=lambda text, on_text=None, picture=None, n=[0]: (n.append(0), on_text(answer + "\n" if len(n) == 2 else 'fail "stop"\n'), dict(text="", final=""))[2], drop=lambda: True, gone=lambda: False); why = []
+        L = pilot.TerpPilot(Fake(), brain, lambda *_: False, lambda kind, **f: kind == "repair" and why.append(f["why"])); L.run("fill in the form", P, 3); return did, why
+    whole = [("set", "Name", "Ada"), ("set", "City", "Oslo"), ("click", "Next")]
+    did, why = fill_in(lambda n: form(1)); check("a form is filled in with one answer", did == whole, (did, why))
+    did, why = fill_in(lambda n: form(1 + 10 * n)); check("  also where the site draws it anew after each box", did == whole, (did, why))
+    did, why = fill_in(lambda n: form(1 + 10 * n, "Please check the name" * (n > 0))); check("  but not when something else came up with that", did == whole[:1] and "no control" in why[0], (did, why))
+
 
 gliding(); masks(); listed(); picked(); anew()
 print(f"{len(bad)} wrong: {bad}" if bad else "grip: all good"); sys.stdout.flush(); os._exit(bool(bad))

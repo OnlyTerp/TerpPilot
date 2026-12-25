@@ -1791,6 +1791,17 @@ class TerpPilot:
         if press:
             self.follow(save, press)
 
+    def redrawn(self, step):
+        """Filling in one box can make a site draw its whole form anew. The step with the number that its control has now, if that is certain, or the step as it is."""
+        id, window, then = step.get("id"), self.window, self.names
+        if not hasattr(window, "tap") or id is None or id in window.rows or window.blind or not then or then.at != window.at["window_id"] or not (row := then.rows.get(id)):
+            return step
+        new = self.anew.get(id) if self.anew.get(id) in window.rows else redrawn(window, row, (then.url, then.body, then.rows))
+        if new is None:
+            return step
+        self.anew = {**self.anew, id: new}
+        return dict(step, id=new)
+
     def inside(self, id):
         """Is the cursor in this box? It was clicked, and nothing since then took the cursor out of it, or the page says so."""
         last = next((s for s in reversed(self.steps) if s["do"] != "type" and not (s["do"] == "key" and STAYS.fullmatch(s["keys"]))), {})
@@ -2559,7 +2570,7 @@ class TerpPilot:
                     elif step.get("do") in ACTIONS:
                         if self.window is None:
                             raise Stop("there is no window in front; open an app first")
-                        knew = None
+                        step, knew = self.redrawn(step), None
                         if step["do"] == "type" and step.get("id") is not None and not self.inside(step["id"]):
                             raise Stop(f'type has no id: it writes where the cursor is. To write into {step["id"]} use set, with "add":true if what is in it should stay')
                         if step["do"] in ("click", "set") and step.get("id") is None and step.get("name") and self.names and not (guard and not self.names.opened(self.steps)):

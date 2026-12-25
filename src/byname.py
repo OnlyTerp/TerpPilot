@@ -66,6 +66,7 @@ class Names:
 
     def __init__(self, window, ran):
         self.at, self.rows, self.tree, self.url = window.at["window_id"], window.rows, getattr(window, "tree", ""), getattr(window, "url", "")
+        self.body = getattr(window, "body", ())
         self.ran, self.inside = ran, set()                  # how many steps had run by then; the dialogs in which something was filled in by its name
 
     def opened(self, steps):
