@@ -122,6 +122,7 @@ def language():
         s.offer.clicked(True); check("yes: German, kept", tongue.code == "de" and kept(s)["language"] == "de" and s.offer.told()["lines"]["Sign in"] == "Anmelden" and not told(s), kept(s))
         check("and not asked again", not told(new(s.home))); tongue.use("en")
         s = new(); s.offer.clicked(False); check("no: English, and never asked again", tongue.code == "en" and kept(s)["language"] == "en" and not told(s) and not told(new(s.home)))
+        s.offer.begin(s.new); check("  nor when the start failed and is tried again", not told(s))
         s.offer.clicked(True); check("a second click on a button that is gone does nothing", tongue.code == "en")
         s = new(); s.set(steps=True); check("whoever has changed a setting is not asked at the next start", not told(new(s.home)))
         old = Path(tempfile.mkdtemp()); (old / "calls").mkdir(); (old / "calls/2026.jsonl").write_text("{}", "utf-8"); check("nor is anybody who has used it before", not told(new(old)))
@@ -141,6 +142,8 @@ def language():
         check("English while it loads: called off for good", jobs[2].over == 1 and not told(s) and kept(s)["coming"] == "" and tongue.code == "en" and not told(new(s.home)))
         s = new(); s.offer.clicked(True); until(lambda: len(jobs) == 4); s.closed.set(); check("closed in the middle: it stops", until(lambda: jobs[3].over == 1))
         n = len(jobs); again = new(s.home); check("and the next start goes on with it, because he said yes", until(lambda: len(jobs) == n + 1) and "480 MB" in told(again)["text"]); again.closed.set()
+        s = new(); s.offer.clicked(True); until(lambda: len(jobs) == n + 2); s.offer.begin(s.new); time.sleep(.3); check("a start that is tried again does not fetch it a second time", len(jobs) == n + 2, len(jobs))
+        s.set(language="en"); check("he settles it in Settings while it loads: it stops, and the next start does not change his language", until(lambda: jobs[-1].over == 1) and kept(s)["coming"] == "", kept(s))
         on["ears"]["use"] = "off"; check("ears that he switched off: nothing is offered for them", not told(new()))
     finally:
         os.environ.pop("HF_HUB_OFFLINE", None); tongue.use("en")
@@ -268,6 +271,7 @@ def refused():
     s.failed(RuntimeError("The brain took too long to start."), begin); check("other trouble keeps its words, and no button that does not help", "fix" not in last("broken") and last("broken")["why"].startswith("The brain took"), last("broken"))
     accounts.start = lambda who: (_ for _ in ()).throw(OSError("blocked")); s.signing.clear(); s.sign_in("claude"); check("it cannot be opened: he is told", until(lambda: "did not open" in last("broken")["why"], 2), last("broken"))
     n = len(seen); s.sign_in("claude"); check("  and another click tries again at once", until(lambda: len(seen) > n, 2), seen[n:])
+    s.stuck, s.session = None, Fake(); s.signing.clear(); s.sign_in("claude"); check("  told as well when TerpPilot is up already", until(lambda: "did not open" in (last("note") or {}).get("text", ""), 2), seen[-2:]); s.session = None
 
 
 def crossed():
