@@ -46,19 +46,19 @@ button{cursor:default;transition:background .12s,color .12s,transform .12s}butto
 .ended #line{color:var(--ink)}
 #sub{color:var(--dim);font-size:13px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#sub:empty{display:none}.near:not(.long,.ask) #words{padding:8px 0}.near #sub,.ask #sub{white-space:pre-line;overflow-wrap:anywhere;max-height:108px;overflow:auto;user-select:text}
 /* why it did not start: two lines of it without a mouse, all of it with one */
-.why #words{padding:8px 0}.why:not(.near,.ask) #sub{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}.why:not(.near,.ask) #sub:empty{display:none}
+.why #words{padding:8px 0}.why #sub{text-wrap:pretty}.why:not(.near,.ask) #sub{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}.why:not(.near,.ask) #sub:empty{display:none}
 /* it goes on by itself, so it is not red and its button does not call for him */
 .heals #mark i{background:var(--off)}@media(forced-colors:active){.heals #mark i{background:GrayText}}
 #time{flex:none;color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}#time:empty{display:none}
 #main{grid-area:main;height:36px;margin-right:10px;min-width:58px;padding:0 15px;border-radius:18px;background:var(--soft);font-weight:550}#main:hover{background:rgba(255,255,255,.16)}
-.off #main,.typed #main{background:var(--lime);color:#11160a;font-weight:650}.off #main:hover,.typed #main:hover{background:#c8ff6e}
+.off #main,.broken #main,.typed #main{background:var(--lime);color:#11160a;font-weight:650}.off #main:hover,.broken #main:hover,.typed #main:hover{background:#c8ff6e}
 #main:disabled,#main:disabled:hover{background:var(--soft);color:var(--dim);font-weight:550}      /* not yet: grey, as lime is what works */
 #tools{grid-area:tools;display:flex;align-items:center;gap:2px;padding:9px 10px 0 45px}.inline #tools{padding:0 10px 0 0}
 #tools button{height:36px;border-radius:18px}
 .icon{width:36px;height:36px;border-radius:18px;color:var(--dim);display:grid;place-items:center}.icon:hover{background:var(--soft);color:var(--ink)}.icon[aria-pressed=true]{color:var(--ink);background:var(--soft)}
 #end{padding:0 14px;margin-left:auto;background:var(--soft);font-weight:550}#end:hover{background:rgba(255,255,255,.16)}
 /* how much of it is done, where that is known: one thin line under the words. It moves only when the count does */
-#far{position:absolute;left:54px;right:28px;bottom:5px;height:2px;border-radius:1px;overflow:hidden;background:var(--hair)}#far i{display:block;height:100%;border-radius:1px;background:var(--lime);transition:width .24s var(--ease)}
+#far{position:absolute;left:54px;right:86px;bottom:5px;height:2px;border-radius:1px;overflow:hidden;background:var(--hair)}#far i{display:block;height:100%;border-radius:1px;background:var(--lime);transition:width .24s var(--ease)}
 /* waiting: only the mark is left, until he speaks or comes near */
 .tiny #row{min-height:42px;padding:0;justify-content:center}.tiny #words,.tiny #time{display:none}
 /* with the mouse on it: what he asked and the steps before the one that stands there now. It is the top row, so the bar grows upwards and no button moves when a step comes in */
@@ -79,6 +79,8 @@ button{cursor:default;transition:background .12s,color .12s,transform .12s}butto
 .working.near #sub{white-space:nowrap;overflow:hidden}
 /* judged in a second: what it does and to whom reads as easily as the question, the price before all, and grey is only where it is, who asks and which keys there are */
 .ask #sub{line-height:20px}#sub b{color:var(--ink);font-size:15px;font-weight:550}#sub b.sum{font-size:17px;font-weight:650;font-variant-numeric:tabular-nums}
+/* the five stand beside the question itself, also when it is short */
+.ask:not(.long):has(#sub:not(:empty)) #row{align-items:flex-start}.ask:not(.long):has(#sub:not(:empty)) #mark{margin-top:8px}
 #sub .place{display:inline-block}.ask.long #line{font-weight:600}.ask #line .who{color:var(--dim);font-weight:400}
 #ask{position:relative}#rest{position:absolute;right:22px;bottom:70px;padding:0 9px;border-radius:10px;background:var(--solid);box-shadow:0 0 0 1px var(--hair);font-size:12px;line-height:20px;pointer-events:none}
 /* something rings: what, and the two answers to it, until he gives one */
@@ -97,7 +99,7 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
 /* his agents: a small box while there is something new, else one dot on the pill */
 #chips{display:flex;gap:6px;justify-content:center;max-width:100%}#chips:empty{display:none}
 .chip{display:flex;align-items:center;gap:9px;height:34px;padding:0 14px 0 12px;border-radius:17px;background:var(--solid);box-shadow:var(--shade);font-size:13px;max-width:330px;min-width:0;animation:in .2s var(--ease)}
-.chip:hover{background:#1d1f19}.chip span{display:flex;gap:7px;min-width:0}.chip b,.chip em{font:inherit;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chip b{flex-shrink:999}.chip em{color:var(--dim)}      /* too narrow for both: what it is doing stays */
+.chip:hover{background:#1d1f19}.chip span{display:flex;gap:7px;min-width:0}.chip b,.chip em{font:inherit;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chip b{flex-shrink:99999}.chip em{color:var(--dim)}      /* too narrow for both: what it is doing stays */
 .state{flex:none;width:8px;height:8px;border-radius:50%;background:var(--off)}
 .state.waiting{background:none;box-shadow:inset 0 0 0 2px var(--lime)}.state.replied{background:var(--lime)}.state.needs{background:var(--amber)}.state.failed{background:var(--red)}
 @keyframes in{from{opacity:0;transform:translateY(4px)}}
@@ -107,9 +109,9 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
 .tiny #dot{top:-13px;right:-11px}
 #queue{display:flex;flex-direction:column;align-items:center;gap:6px}#queue em{flex:none}#queue .chip:hover em{color:var(--ink)}#queue i{animation:none;background:var(--dim)}
 #ears span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}#ears em{flex:none}#ears:hover em{color:var(--ink)}
-#wipe{padding:0 14px;color:var(--dim);white-space:nowrap}#wipe:hover{color:var(--ink)}#wrap #wipe{position:absolute;bottom:11px;left:calc(100% + 8px)}#wrap #wipe.left{left:auto;right:calc(100% + 8px)}.tiny #wrap #wipe{bottom:4px}
+#wipe{padding:0 14px;white-space:nowrap}#wrap #wipe{position:absolute;bottom:11px;left:calc(100% + 8px)}#wrap #wipe.left{left:auto;right:calc(100% + 8px)}.tiny #wrap #wipe{bottom:4px}
 /* what was just done can be taken back: it stands where the other one does, and never both */
-#undo{padding:0 14px;color:var(--dim)}#undo:hover{color:var(--ink)}#undo.taken{opacity:.45}#wrap #undo{position:absolute;bottom:11px;left:calc(100% + 8px)}#wrap #undo.left{left:auto;right:calc(100% + 8px)}.tiny #wrap #undo{bottom:4px}
+#undo{padding:0 14px}#undo.taken{opacity:.45}#wrap #undo{position:absolute;bottom:11px;left:calc(100% + 8px)}#wrap #undo.left{left:auto;right:calc(100% + 8px)}.tiny #wrap #undo{bottom:4px}
 /* what one of them wrote */
 #card{width:440px;max-width:100%;background:var(--solid);border-radius:var(--round);box-shadow:var(--shade);overflow:hidden;animation:in .2s var(--ease)}
 #card header{display:flex;align-items:center;gap:8px;padding:12px 10px 0 10px}
@@ -135,7 +137,7 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
  #ask p{border:1px solid CanvasText}::-webkit-scrollbar-thumb{forced-color-adjust:none;background:CanvasText}
  #mark i,.ask #mark i,.state,#dot i{forced-color-adjust:none;background:Highlight}.off #mark i,.stopped #mark i{background:GrayText}.broken #mark i,.state,#dot i{background:CanvasText}.state.replied,.state.needs,#dot i{background:Highlight;color:HighlightText}.state.waiting,#dot.waiting i{background:Canvas;box-shadow:inset 0 0 0 2px Highlight}
  #mark #ends,.failed #mark #ends{forced-color-adjust:none;color:CanvasText}.did #mark #ends{color:Highlight}.halted #mark #ends{color:GrayText}
- #pick #yes,#rang #okay,.off #main:enabled,.typed #main{forced-color-adjust:none;background:Highlight;color:HighlightText}}
+ #pick #yes,#rang #okay,.off #main:enabled,.broken #main:enabled,.typed #main{forced-color-adjust:none;background:Highlight;color:HighlightText}}
 @media (forced-colors:active){.yours #mark i{background:Highlight}#mark svg{color:CanvasText}.seen #cap{outline:3px solid Highlight}#tabs button[aria-selected=true]{outline:2px solid Highlight;outline-offset:-2px}#reply{border:1px solid CanvasText}#reply:focus-within{outline:2px solid Highlight}
  :focus-visible{outline-color:CanvasText!important}#tabs button:focus-visible{outline:2px solid CanvasText;outline-offset:2px}#pick kbd{opacity:1}.resting:not(#yes,#okay){forced-color-adjust:none;background-color:Canvas!important;color:CanvasText!important}}
 @media (forced-colors:active){#far{forced-color-adjust:none;height:4px;bottom:4px;background:Canvas;box-shadow:inset 0 0 0 1px CanvasText}#far i{background:Highlight}}
@@ -247,7 +249,7 @@ function paint(){
  steps(tools);
  $('tools').hidden=!tools;$('mute').hidden=$('end').hidden=!live();$('ask').hidden=!holding;$('rang').hidden=!rings;$('by').textContent=!byHand()?'':typing?'Alt + O or Alt + S':writeKey?writeKey+', then Alt + O or Alt + S':'';$('type').hidden=!typing||holding;$('words').hidden=typing&&!holding||swap;$('write').setAttribute('aria-pressed',typing);
  const m=$('main');m.hidden=!main;m.textContent=busy?'Stop':typing&&ready?'Send':yours?'Stop':own?'Done':fix?'Sign in':retry?'Try again':helps()?helper(helps()):cure?'Settings':byHand()?'Type':'Talk';m.disabled=!fix&&!cure&&!own&&!live()&&!busy&&!yours&&!retry&&(!ready||mood==='calling')||stopping();
- $('time').textContent=typing||holding?'':time;$('sub').textContent=text[1]+(detail&&over&&mood==='broken'?'\n'+detail:'');if(holding)weigh();
+ $('time').textContent=typing||holding?'':time;$('sub').textContent=text[1]+(detail&&over&&mood==='broken'?'\n'+detail:'');if(holding)weigh();else if(mood==='broken')folders();
  const beside=16+26+12+(main?m.offsetWidth+20:20)+Math.max($('time').textContent?$('time').offsetWidth+12:0,busy&&!holding?wide('88 s',13)+12:0),px=holding&&big?17:15,need=Math.max(wide(line,px),wide(text[1],13))+beside+(inline&&!swap?$('tools').offsetWidth:0);
  let w=tiny?58:stacked&&live()&&need<HANDS&&!busy&&!holding&&!typing&&!rings&&!spoken?STEPS.find(s=>s>=HANDS):holding||rings||typing||busy||spoken&&(live()||need>320)?WORDS:STEPS.find(s=>s>=need)||WORDS;
  if(tiny||inline||!live()&&resting())width=0;else w=width=Math.max(w,width);
@@ -260,7 +262,7 @@ function paint(){
  else{const newest=spoken&&live()&&!busy,some=!newest?all.slice(0,most):most>1?all.slice(-most):[tail(line,w-beside)];if(!newest&&all.length>most){const e=some[most-1];some[most-1]=(wide(e+'\u2026',15)>w-beside?e.replace(/\s*\S+$/,''):e).replace(/[\s.,;:]+$/,'')+'\u2026'};
   if(box.firstChild&&!box.querySelector('div'))box.replaceChildren();while(box.childNodes.length>some.length)box.lastChild.remove();
   some.forEach((s,i)=>{const d=box.childNodes[i]||box.appendChild(document.createElement('div'));if(d.textContent!==s)d.textContent=s})}
- if(holding)byWhom();more();grow();fit()}
+ if(holding)byWhom(),undot();more();grow();fit()}
 /* How far a list, a routine or a lesson is. Only a count with a known end, which the program sends as n and of, never read from words; everything else has the seconds.
    n is the one it is at, so what the line shows is the n - 1 before it. A routine goes on through the requests it is made of; a list is over with the next step, a lesson with its words. */
 let count=null;
@@ -314,9 +316,13 @@ function steps(near){const box=$('trail'),rows=trailed(near);if(rows.length&&!bo
 function above(){const fresh=answer&&now()-answer.at<120000,note=quiet&&late&&now()-late.at<120000&&!(answer&&answer.at>late.at),       // nobody says a note or some news aloud, so with Silent on it shows over the box as well
   [a,b]=!typing||holding?[]:!ready?text[1]?text:['',text[0]]:busy?[wanted===text[0]?'':wanted,text[0]]:note?['',late.text]:fresh?[answer.ask,answer.text]:[],box=$('told');
  box.hidden=!b;[a,b].forEach((t,i)=>{if(box.children[i].textContent!==(t||''))box.children[i].textContent=t||''})}
+/* A long path goes on in the next line after a slash. What he copies stays the same */
+function folders(){const s=$('sub'),all=s.textContent.split(/(?<=[\\/])(?=[^\\/\s])/);if(all.length>1)s.replaceChildren(...all.flatMap((t,i)=>i?[document.createElement('wbr'),t]:[t]))}
 /* The question as the program told it, word for word; only the weight differs. parts: those that count, in the order in which they stand there. Nothing is judged from the words */
 let parts=[],whom='';
 function weigh(){const s=$('sub'),all=text[1],out=[];let at=0;for(const[as,t]of parts){const i=t?all.indexOf(t,at):-1;if(i<0)continue;const b=document.createElement(as==='place'||as==='by'?'span':'b');b.className=as;b.textContent=t;out.push(all.slice(at,i),b);at=i+t.length}s.replaceChildren(...out,all.slice(at))}
+/* no room beside the rest: where it is goes to a line of its own, and the dot between them is not seen */
+function undot(){const p=$('sub').querySelector('.place'),d=p&&p.previousSibling,e=p&&p.previousElementSibling;if(!e||d.nodeType!==3||d.data!==' \u00b7 '||p.offsetTop<e.offsetTop+e.offsetHeight-4)return;const s=document.createElement('span');s.style.visibility='hidden';s.textContent=d.data;d.replaceWith(s)}
 function byWhom(){const l=$('line'),n=(l.firstElementChild&&!l.className?l.firstElementChild:l).firstChild;if(!whom||!n||n.nodeType!==3||!n.data.startsWith(whom))return;const e=document.createElement('span');e.className='who';e.textContent=whom;n.data=n.data.slice(whom.length);n.before(e)}
 function unread(){const i=$('item'),left=i.scrollHeight-i.clientHeight-i.scrollTop,n=Math.max(1,Math.ceil((left-12)/parseFloat(getComputedStyle(i).lineHeight)));$('rest').hidden=!i.classList.contains('more');$('rest').textContent=n+' more line'+(n>1?'s':'')}
 function more(){for(const b of[$('line'),$('sub'),$('item')])b.classList.toggle('more',b.scrollHeight-b.clientHeight-b.scrollTop>4&&(b.id==='item'||b.id==='sub'&&holding||b.className.includes('all')));unread()}
