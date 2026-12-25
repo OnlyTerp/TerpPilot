@@ -41,8 +41,8 @@ FIRST_UM = re.compile(rf"(^|[.!?]\s+|\n)(?:{UM}[,.]?\s*)+(\w?)", re.I)
 MORE_UM = re.compile(rf"(?:[,.]?\s+{UM})+[,.]?(?=\s|$)", re.I)
 # "To, to go" is one "to". But "the people I live with, with no exception" and "is it for, for example, Sam?" are whole, "vitamin A a day" has a letter in it, and "he, he said" two people
 TWICE = re.compile(r"\b(?!(?<=[\w,;:] )(?-i:A)\b)(the|a|an|to|of|and|i|we|my|your)(?:,? \1\b)+|\b(for|with)(?: \2\b)+|\b(he|she|they|i['\u2019]m)(?: \3\b)+(?= [a-z])", re.I)
-# "B-b-because". Once is not enough: "t-test" and "C-clamp" are words
-BROKEN = re.compile(r"(?<![\w-])((?:[a-z]|[cstw]h)-)\1+(?=(\w))", re.I)
+# "B-b-because". Once is not enough: "t-test" and "C-clamp" are words. And it goes on with a word: "L-L-O-Y-D" is a name he spells
+BROKEN = re.compile(r"(?<![\w-])((?:[a-z]|[cstw]h)-)\1+(?=\w['\u2019\w]|(?<=i-)i\b(?!-))", re.I)
 TAKE_BACK = re.compile(r"(?:^|(?<=[.,!?;:\n]))\s*(?:(?:no|wait|oh|actually|okay),? )*(?:scratch|strike) that(?=\s*(?:[.,!?;]|$))[.,!?;]*\s*", re.I)
 NOT_THIS = r"(?<!\ba )(?<!\ban )(?<!\bthe )(?<!\bthis )(?<!\bthat )(?<!\bour )(?<!\bmy )(?<!\byour )(?<!\bhis )(?<!\bher )(?<!\btheir )(?<!\bits )(?<!\bone )(?<!\bwhole )(?<!\bword )(?<!\bbrand )(?<!\bin )(?<!\bper )(?<!\beach )(?<!\bevery )"
 NOT_THIS += "".join(rf"(?<!\b{a} {how} )" for a in ("a", "the") for how in ("big", "huge", "large", "giant", "massive", "complete", "sudden", "trailing", "missing", "serial")) + r"(?<!\ban abrupt )(?<!\ban extra )(?<!\boxford )"       # "it's a big question mark for us". Not after any word: "is that a good idea question mark"
