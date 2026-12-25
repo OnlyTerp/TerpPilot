@@ -6,6 +6,7 @@
     host.asked, host.aloud, host.shown, host.steps, host.logged, host.known     what the add-on wanted from TerpPilot
     host.yes = True                              from now on every question is answered with yes. Without it every one is a no
     host.answer = "blue"                         what the pretend model says
+    load(__file__, currency="USD")               the same with an option set, as the user would in data/setup.toml. Without it, each is what addon.toml says
     a.real, a.module                             the Addon itself and its addon.py, to put pretend things into them
 
 Nothing here is real: no voice, no model, no window, and a folder that is gone afterwards.
@@ -104,11 +105,11 @@ def own_clipboard():
     sys.exit(code.value)
 
 
-def load(where):
-    """where: the add-on's folder, or a file in it. Ends the test with the reason when TerpPilot would not take the add-on."""
+def load(where, /, **options):
+    """where: the add-on's folder, or a file in it. options: what the user set for it. Ends the test with the reason when TerpPilot would not take the add-on."""
     where, host = Path(where).resolve(), Host()
     try:
-        a = extras.Extra(host, where if where.is_dir() else where.parent)
+        a = extras.Extra(host, where if where.is_dir() else where.parent, options)
     except extras.Bad as e:
         sys.exit(f"TerpPilot would not load it: {e}")
     a.module = sys.modules[type(a.real).__module__]

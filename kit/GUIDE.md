@@ -81,7 +81,7 @@ Rules that matter more than the rest:
 
 | `may` | gives you |
 |---|---|
-| (always) | `host.approve(what, item)`, `host.log(kind, ...)`, `host.data` (a folder of its own, a `Path`), `host.here` (where its files are, a text) |
+| (always) | `host.approve(what, item)`, `host.log(kind, ...)`, `host.data` (a folder of its own, a `Path`), `host.here` (where its files are, a text), `host.options` (what the user set, [below](#what-the-user-can-set)) |
 | `windows` | the `window` in `serve` and `quick`, `host.desktop`, `host.screens()`, and `host.step(step, window)` |
 | `words` | `host.said`, `host.talk()` |
 | `speak` | `host.say(text)`, `host.know(text)`, `host.live`, and `host.waiting`: a question waits for his yes, so say nothing now |
@@ -95,6 +95,29 @@ Rules that matter more than the rest:
 With `windows`: `window.read()` reads it again, `window.rows` is `{id: {"role", "label", "value", "selected", "enabled"}}`, `window.text` is all its text. To press or type, use `self.host.step({"do":"click","id":5}, window)`. The user is then asked as always, with the add-on's name and in TerpPilot's words, not in yours. `window.click(...)` and its kind go around that, so the check refuses them, and the window you get is only for looking: the rows are copies, and what presses is not in it.
 
 Only packages that TerpPilot already has. An add-on that needs another one is refused.
+
+## What the user can set
+
+A currency, a unit, a folder, a list of feeds: what differs from one person to the next is an option. Declare it in `addon.toml`, below `may` and above the first `[[try]]`:
+
+```toml
+[options]
+currency = {is = "EUR", about = "What prices are turned into", one_of = ["EUR", "USD", "GBP"]}
+shops = {is = [], about = "Which shops to look at"}
+```
+
+- `is` is what it is until the user says otherwise. It also decides the kind: a text, a whole number (`6`), any number (`6.0`), `true` or `false`, or a list of texts. `about` is one line for the user. `one_of` can be left out; for a list it says what may be in it.
+- The add-on reads `self.host.options["currency"]`. It needs nothing in `may`, it is always there, and always of that kind. A list comes as a tuple. Nothing in it can be changed, and options of other add-ons are not in it.
+- The user sets it in `data/setup.toml`, and reads what is in force on the settings page, under the add-on:
+  ```toml
+  [options.NAME]
+  currency = "USD"
+  ```
+  It counts from the next start, or once they switch the add-on off and on again.
+- If they set something that cannot be, the add-on is left out and TerpPilot says why. So you need no check of your own for the kind or for `one_of`. Whether a folder is there, or an address answers, you still have to look.
+- **Never a key or a password.** Names such as `api_key`, `token` or `password` are refused. The user puts it in an environment variable, and the add-on reads it with `os.environ`, which needs `files` in `may`. An option may hold the variable's name: call it something like `variable`, and say "environment variable" in its `about`.
+
+In a test `load(__file__, currency="USD")` sets them, as often as you like. `check` finds an option that is declared and never read, and one that is read and not declared.
 
 ## How your test may work
 

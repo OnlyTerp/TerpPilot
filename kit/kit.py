@@ -13,6 +13,7 @@ The last lines are the score card that belongs in the pull request. Ends with 0 
 All of it works on a Mac or Linux PC too. Only the test of an add-on with "windows" or "programs" is left for a Windows PC, and the score card says so.
 """
 import argparse
+import ast
 import importlib
 import json
 import re
@@ -113,6 +114,32 @@ def taken():
     return pilot.ACTIONS | pilot.MOVES | pilot.HOST | {"look", "done", "ask", "fail", "more"} | {d for a in own for d in a.DO}, own
 
 
+def optional(folder, has):
+    """Which options its code reads that addon.toml does not declare, and which are declared and never read. test.py does not count."""
+    odd, read, words, whole = [], set(), set(), False
+    for path in sorted(folder.rglob("*.py")):
+        if path == folder / "test.py":
+            continue
+        tree = ast.parse(path.read_text("utf-8-sig"))
+        called = lambda n: getattr(n, "attr", getattr(n, "id", ""))
+        ours = lambda n: isinstance(n, ast.Attribute) and n.attr == "options" and called(n.value) == "host"
+        names = {(type(t), called(t)) for n in ast.walk(tree) if isinstance(n, ast.Assign) and ours(n.value) for t in n.targets if isinstance(t, (ast.Name, ast.Attribute))}
+        it = lambda n: ours(n) or isinstance(getattr(n, "ctx", None), ast.Load) and (type(n), called(n)) in names
+        seen = set()                            # where it is read by name, or only given another one
+        for n in ast.walk(tree):
+            at = n.slice if isinstance(n, ast.Subscript) and it(n.value) else n.args[0] if isinstance(n, ast.Call) and n.args and called(n.func) == "get" and it(getattr(n.func, "value", None)) else None
+            if isinstance(at, ast.Constant) and isinstance(at.value, str):
+                seen.add(id(n.value if isinstance(n, ast.Subscript) else n.func.value))
+                read.add(at.value)
+                odd += [f"{path.name}:{n.lineno} reads {at.value}, which addon.toml does not declare"] * (at.value not in has)
+            elif isinstance(n, ast.Assign) and ours(n.value) and all(isinstance(t, (ast.Name, ast.Attribute)) for t in n.targets):
+                seen.add(id(n.value))
+            elif isinstance(n, ast.Constant) and isinstance(n.value, str):
+                words.add(n.value)
+        whole = whole or any(it(n) and id(n) not in seen for n in ast.walk(tree))
+    return odd + [f"{k} is declared and never read" for k in has if k not in read and not (whole and k in words)]       # handed on whole, or read in a loop: then its name stands somewhere
+
+
 def check(name, live, reps):
     rows = []
 
@@ -130,7 +157,10 @@ def check(name, live, reps):
         row("asks for everything it uses", not more, "; ".join(more))
         idle = [p for p in m["may"] if p not in used and p != "private"]
         row("asks for nothing it does not use", not idle, ", ".join(idle))
-        if never or more:
+        odd = optional(folder, m.get("options", {}))
+        if odd or m.get("options"):
+            row("its options are declared and used", not odd, "; ".join(odd[:4]) or ", ".join(m["options"]))
+        if never or more or odd:
             return card(name, rows, live)
         have, own = taken()
         t = time.perf_counter()

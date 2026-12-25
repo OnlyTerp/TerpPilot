@@ -22,6 +22,7 @@ import traceback
 from pathlib import Path
 
 import door
+import options
 import pc
 
 HERE = Path(__file__).resolve().parent
@@ -37,7 +38,7 @@ MAY = dict(
     programs=("start programs and use Windows directly", set()),
     network=("use the internet", set()),
     private=("keep what it finds out of TerpPilot's own logs", set()))
-ALWAYS = {"approve", "log", "data", "here", "name"}
+ALWAYS = {"approve", "log", "data", "here", "name", "options"}
 PLAIN = set("""__future__ abc array base64 bisect calendar collections colorsys contextlib copy dataclasses datetime decimal difflib enum fractions functools hashlib heapq html
     itertools json locale logging math numbers operator queue random re secrets statistics string struct textwrap threading time tomllib traceback typing unicodedata uuid zoneinfo numpy""".split())
 WANTS = {**dict.fromkeys("csv fnmatch glob gzip io os pathlib shutil sqlite3 tarfile tempfile zipfile PIL".split(), "files"),
@@ -140,7 +141,19 @@ def manifest(folder):
         raise Bad(f"{folder.name}: it asks for {', '.join(map(str, unknown))}. There are {', '.join(MAY)}")
     if "show" in m["may"] and m["name"] in heard():
         raise Bad(f"{folder.name}: the bar has messages of that name. Take another name")
+    try:
+        options.declared(m.get("options", {}))
+    except options.Off as e:
+        raise Bad(f"{folder.name}: {e}")
     return m
+
+
+def settled(m, said):
+    """Its options, as the user set them or as it brought them. said: his [options.NAME]. Nobody can write into what comes back."""
+    try:
+        return options.chosen(m["name"], m.get("options", {}), said or {})
+    except options.Off as e:
+        raise Bad(str(e))
 
 
 def needs(folder):
@@ -245,11 +258,12 @@ class Pen:
 class Lent:
     """The host as an add-on sees it: only what it asked for."""
 
-    def __init__(self, host, m, folder):
+    def __init__(self, host, m, folder, settings):
         own = lambda k, v: object.__setattr__(self, k, v)
         own("_host", host)
         own("_may", ALWAYS.union(*(MAY[p][1] for p in m["may"])))
         own("name", m["name"])
+        own("options", settings)                # its own and nobody else's
         own("here", str(folder))                # where its own files are. A text and no Path: reading them still needs "files"
 
     def __getattr__(self, what):
@@ -324,8 +338,9 @@ class Extra:
     """One of them, as the host uses it. It cannot be slow, loud or in the way."""
     OPEN = ()
 
-    def __init__(self, host, folder):
+    def __init__(self, host, folder, said=None):
         self.about = manifest(folder)
+        self.options = settled(self.about, said)
         self.name, self.host, self.late = self.about["name"], host, 0
         self.prints = prints(folder)
         why = changed(host.data, self.name, self.prints)
@@ -352,7 +367,7 @@ class Extra:
             spec.loader.exec_module(module)
             if not hasattr(module, "Addon"):
                 raise Bad(f"{self.name}: addon.py has no class Addon")
-            self.real = module.Addon(Lent(host, self.about, folder))
+            self.real = module.Addon(Lent(host, self.about, folder, self.options))
         except Bad:
             raise
         except (Exception, SystemExit) as e:
@@ -446,11 +461,11 @@ def those(host, what):
     return [a for a in list(getattr(host, "addons", {}).values()) if isinstance(a, Extra) and getattr(a, what)()]
 
 
-def load(host, name, taken, parts=()):
-    """Build one. taken: the step names that exist already. parts: the add-ons that do."""
+def load(host, name, taken, parts=(), said=None):
+    """Build one. taken: the step names that exist already. parts: the add-ons that do. said: what the user set for it."""
     if name in parts:
         raise Bad(f"there is a part called {name} already")
-    x = Extra(host, find(name))
+    x = Extra(host, find(name), said)
     twice = x.DO & set(taken)
     if twice:
         x.close()

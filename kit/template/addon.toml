@@ -11,6 +11,11 @@ version = "0.1"
 #   private   keep what it finds out of TerpPilot's own logs, for things that are nobody else's business
 may = []
 
+# What the user can set, if there is anything. Each is there from the start, with what "is" says. The add-on reads self.host.options["sides"].
+# They set it in data/setup.toml, under [options.NAME]. Never a key or a password.
+# [options]
+# sides = {is = 6, about = "How many sides a die has when you do not say", one_of = [4, 6, 8, 12, 20]}
+
 # Sentences to score it with. do is the step the planner should choose first, or "" when this add-on should stay out of it.
 [[try]]
 say = "Flip a coin for me."
