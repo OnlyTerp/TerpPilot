@@ -149,6 +149,13 @@ SCREENS = [
         "click the star button next to Priya Shah": "Star#2", "click the 2nd archive button": "Archive#2", "click the last archive": BRAIN, "click old": BRAIN, "click label": BRAIN, "click one": BRAIN, "click that one": BRAIN, "click 2": "2", "click the one next to Tom": BRAIN, "click the calendar tab": "tab Calendar - June", "switch to the fourth tab": BRAIN,
         "click cent": BRAIN, "click send": BRAIN, "click the star to the right of Tom": BRAIN, "click the star icon for Tom": "Star#3", "open inbox and archive": BRAIN}),
 ]
+SCREENS += [
+    (window("l:Shipping | l:Exports | l:Tracking | l:Testing | l:Adoption | l:Loading", "l:Theatre | l:Centre | l:Favourites | l:Weather", "l:Peterson | l:Müller | l:Ian McDonald | l:Advisor | l:Dependents | l:Filling | l:Dinner", tabs=("Words",)), {
+        "open shopping": BRAIN, "click experts": BRAIN, "click trucking": BRAIN, "click tasting": BRAIN, "click adaption": BRAIN, "click leading": BRAIN, "click filing": BRAIN, "click diner": BRAIN, "click Miller": BRAIN, "open theater": "Theatre", "click center": "Centre", "open favorites": "Favourites", "click whether": "Weather",
+        "open Petersen": "Peterson", "open Muller": "Müller", "open Ian MacDonald": "Ian McDonald", "click adviser": "Advisor", "click dependants": "Dependents"}),
+    (window("b:Log out | b:Check out | b:OK | b:Sign up | b:Check | b:Check now | b:Not now | l:About", "b:1 | b:2 | b:9 | b:18", "l:Alerts 5 | l:Alerts settings | i:Notes 3 | i:Notes draft", tabs=("Shop",)), {
+        "click logout": "Log out", "click checkout": "Check out", "click signup": "Sign up", "click okay": "OK", "Click. Okay.": BRAIN, "okay": BRAIN, "go okay": BRAIN, "check now": "Check now", "check": "Check", "not now": BRAIN, "about": "About",
+        "click two": "2", "click nine": "9", "click eighteen": "18", "click one": BRAIN, "click that one": BRAIN, "click eight": BRAIN, "select nine": BRAIN, "open alerts": "Alerts 5", "open notes": BRAIN})]
 COVERED = window("b:Hide", "b:Hide", "b:Hide")          # the first one lies under a bar at the edge, so he counts from the one below it
 COVERED.lands = lambda box, x, y: y > 40 or [(0, 0, 900, 40)]
 SCREENS.append((COVERED, {"click the second hide button": BRAIN, "click the first hide button": BRAIN}))

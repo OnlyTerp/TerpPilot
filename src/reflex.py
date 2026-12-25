@@ -7,6 +7,7 @@ import difflib
 import re
 import unicodedata
 from collections import namedtuple
+from functools import lru_cache
 from urllib.parse import quote_plus, urlsplit
 
 import effects
@@ -374,38 +375,65 @@ UNREAD = re.compile(r"\(\s*\d[\d,.]*[kmb+]*(?:\s+(?:unread|new|notifications?|me
 
 
 def lead(row):
+    return _lead(row.get("label") or "")
+
+
+@lru_cache(8192)                        # a page has hundreds of names, and each is asked for many times over
+def _lead(text):
     """The name itself, where a control says more than that: "Robin (direct message), Offline"."""
-    return next((" ".join(words.clean(p)) for p in re.split(r"\s*[(,]\s*", row.get("label") or "") if set(words.clean(p)) - NOISE and not COUNT.fullmatch(p.strip())), "")
+    return next((" ".join(words.clean(p)) for p in re.split(r"\s*[(,]\s*", text) if set(words.clean(p)) - NOISE and not COUNT.fullmatch(p.strip())), "")
 
 
+@lru_cache(8192)
+def bald(word):
+    """Without its accents: "Müller" is written "muller" as well."""
+    return "".join(c for c in unicodedata.normalize("NFD", word) if not unicodedata.combining(c))
+
+
+@lru_cache(8192)
 def sound(word):
-    """Its consonants, with an "a" for whatever vowels stand between them, and its last letter: the same for "Anderson" and "Andersen", "Organisation" and "Organization"."""
-    x = "".join(c for c in unicodedata.normalize("NFD", word) if not unicodedata.combining(c))
-    x = re.sub(r"(?<=.)h", "", re.sub(r"[ck]+|q", "k", re.sub(r"c(?=[eiy])", "s", x.replace("ph", "f").replace("z", "s"))))
-    return re.sub(r"(.)\1+", r"\1", re.sub(r"[aeiouy]", "a", x)), x[-1:]
+    """How it is said: the same for "Anderson" and "Andersen", "Organisation" and "Organization", "Theatre" and "Theater". A vowel counts, "Shipping" is not "Shopping" and "Exports" are no "experts":
+    only one that is swallowed near the end or before an r, l or n in the middle, as in "Advisor" and "Katherine", may be another."""
+    if re.fullmatch(r"[^aeiou]*[aeiou]([^aeiou])\1(?:ing|er|ed)", word):
+        return word                             # "Filling" is not "Filing", nor "Dinner" a "diner"
+    x = re.sub(r"(?<=[bct])re$", "er", re.sub(r"^mac(?=[a-z]{4})", "mc", word).replace("ph", "f").replace("z", "s"))
+    x = re.sub(r"(?<=.)h", "", re.sub(r"[ck]+|q", "k", re.sub(r"c(?=[eiy])", "s", x)))
+    x = re.sub(r"[ae]e|ea", "e", re.sub(r"oe", "e", re.sub(r"ou", "o", re.sub(r"[ei]i|ie|y", "i", re.sub(r"(.)\1+", r"\1", x)))))
+    return re.sub(r"(?<=[aeiou])([^aeiou]+)[aeiou](?=[nrl](?:s?$|[aeiou])|n[tds])", r"\1a", x)
 
 
 def alike(want, name):
     """The same name in another spelling, "Robin" and "Robin". Not "follow" and "unfollow", "subscribe" and "subscribed", "on" and "off". What only sounds nearly like it is a word of its own,
     "contracts" and "Contacts", "installer" and "Installed", and so is every other number."""
-    a, b = want.split(), name.split()
+    a, b = bald(want).split(), bald(name).split()
     return len(a) == len(b) and all(x == y or min(len(x), len(y)) > 4 and x[0] == y[0] and not x.startswith(y) and not y.startswith(x) and not re.search(r"\d", x + y) and sound(x) == sound(y)
-                                    and difflib.SequenceMatcher(None, x, y).ratio() >= .84 for x, y in zip(a, b))
+                                    and (difflib.SequenceMatcher(None, x, y).ratio() >= .84 or x[-2:] in ("re", "er") and sorted(x) == sorted(y)) for x, y in zip(a, b))
 
 
 def label(row):
+    return _label(row.get("label") or "")
+
+
+@lru_cache(8192)
+def _label(text):
     """"Notifications (3 unread)" is the Notifications button, "Pull requests 1k+" the pull requests one. "new" on its own is a name, and "New message" is not the messages."""
-    whole = words.clean(row.get("label") or "")
-    said = words.clean(UNREAD.sub(" ", row.get("label") or ""))
+    whole = words.clean(text)
+    said = words.clean(UNREAD.sub(" ", text))
     left = [w for w in said if not COUNT.fullmatch(w)]
     fresh = NOISE if len(left) < len(whole) else NOISE - {"new"}
     return " ".join([w for w in left if w not in fresh] or left)
 
 
+@lru_cache(8192)
+def bare_words(text):
+    """The words of a name, and the same with its numbers as digits."""
+    return " ".join(words.clean(text)), " ".join(words.numbers(text))
+
+
 def literally(want, row):
     """Is it called exactly that? "Step two" is Step 2, but "that one" is not the page called 1."""
-    said = want.split()
-    return words.clean(row.get("label") or "") == said or len(said) > 1 and words.numbers(row.get("label") or "") == words.numbers(want)
+    plainly, counted = bare_words(row.get("label") or "")
+    return plainly == want or " " in want and counted == bare_words(want)[1]
 
 
 def usable(row):
@@ -418,11 +446,14 @@ def on_page(want, rows, going=False, kind=""):
     wanted = names(want)
     able = [r for r in rows if usable(r)]
     hits = [r for r in able if label(r) in wanted or literally(want, r)] or [r for r in able if lead(r) == want] or [r for r in able if alike(want, label(r)) or alike(want, lead(r))]
+    hits = hits or [r for r in able if len(want) > 4 and " " not in want and label(r).replace(" ", "") == want]         # "logout" is Log out
     exact = [r for r in hits if literally(want, r)] or [r for r in hits if label(r) == want] or hits
     if exact and not literally(want, exact[0]):
         if any(r.get("enabled") is False and r["role"] in PRESSABLE and literally(want, r) for r in rows):
             return None                         # the one he means cannot be pressed now, and "Submit (draft)" is another one
-        if not UNREAD.search(exact[0]["label"]) and re.search(r"\d$", exact[0]["label"]) and any(r not in exact and " ".join(words.clean(r["label"])).startswith(want + " ") for r in able):
+        more = [x for r in able if r not in exact and (x := bare_words(r["label"])[0]).startswith(want + " ")]
+        counts = re.search(r"(?:^| )(?:inbox|cart|spam|drafts|messages|notifications|alerts|issues|pull requests|comments)$", want) and not re.search(r"\b(?:19|20)\d\d$", exact[0]["label"]) and not any(re.search(r"\d", x) for x in more)       # "Alerts 5" beside "Alerts settings". "Notes 3" can be a file
+        if more and not counts and not UNREAD.search(exact[0]["label"]) and re.search(r"\d$", exact[0]["label"]):
             return None                         # "Report 2025" beside "Report March 2026": the number is no count, and either can be the report
     if not going and not kind and any(r["role"] in ("Edit", "ComboBox", "CheckBox") and r.get("enabled") is not False and literally(want, r) for r in rows):
         return None                             # the box called Email, or the button of that name beside it?
@@ -466,8 +497,10 @@ def in_full(text, said, rows):
     for x in (START.sub("", " ".join(words.clean(text)) + " ").strip(), said):
         m = AIM.fullmatch(x)
         tries += [x, *([re.search(r"(?:^| )((?:the |my |that |this |a )?" + re.escape(m[2]) + ")$", x)[1], m[2]] if m else [])]
+        if m and m[1] and (m[2] == "okay" and re.search(r"(?i)\w okay\W*$", text) or words.DIGITS.get(m[2], "1") != "1"):       # "click okay", "click nine". "Click that one" is not the page called 1, and in "Click. Okay." he only broke off
+            tries.append(words.DIGITS.get(m[2], "ok"))
     there = [r for r in rows if r["role"] in PRESSABLE and (r.get("label") or "").count(" ") < 12]
-    exact, counted = {" ".join(words.clean(r["label"] or "")) for r in there}, {" ".join(words.numbers(r["label"] or "")) for r in there}       # as in literally(), for all of them at once
+    exact, counted = {bare_words(r["label"])[0] for r in there}, {bare_words(r["label"])[1] for r in there}       # as in literally(), for all of them at once
     return next((x for x in dict.fromkeys(tries) if x and (x in exact or " " in x and " ".join(words.numbers(x)) in counted)), None)
 
 
@@ -488,7 +521,7 @@ def one_of(want, rows, page):
     middle, across = lambda r: (r["at"][1] + r["at"][3]) / 2, lambda a, b: a["at"][1] <= middle(b) <= a["at"][3]
     if beside:
         what = f" {beside[3] or beside[6]} "
-        by = [r for r in rows if r not in same and "at" in r and what in f" {' '.join(words.clean(r['label']))} "]
+        by = [r for r in rows if r not in same and "at" in r and what in f" {bare_words(r['label'])[0]} "]
         there = [r for r in same if any(across(x, r) or across(r, x) for x in by)]
         tall = max((r["at"][3] - r["at"][1] for r in by), default=0) > 2.5 * min(r["at"][3] - r["at"][1] for r in same)
         return True, there[0] if len(there) == 1 and not tall and all(across(x, there[0]) or across(there[0], x) for x in by) else None
@@ -501,7 +534,7 @@ def one_of(want, rows, page):
     column = all(a["at"][3] <= b["at"][1] and a["at"][0] < b["at"][2] and b["at"][0] < a["at"][2] for a, b in pairs)
     line = n[1] != "top" and all(across(a, b) and across(b, a) and a["at"][2] <= b["at"][0] for a, b in pairs)
     links = [r["value"] for r in same if r["role"] == "Hyperlink" and r.get("value")]
-    other = any(r not in same and r["role"] != "Text" and f" {name} " in f" {' '.join(words.clean(r['label']))} " for r in rows)       # "Edit profile" may count for him
+    other = any(r not in same and r["role"] != "Text" and f" {name} " in f" {bare_words(r['label'])[0]} " for r in rows)       # "Edit profile" may count for him
     if k >= len(same) or not (column or line) or len(set(links)) < len(links) or other or not hasattr(page, "lands"):
         return True, None
     for r in same[:k + 1]:                      # one that lies under a bar at the edge is in the list, and he does not count it
@@ -850,7 +883,8 @@ def find(text, page, look=None, desktop=None):
     titled = getattr(desktop, "titled", lambda name: None)
     if not aim:                                     # just "notifications", or "no, the home button"
         alone = KINDWORD.sub("", re.sub(r"^(?:the|my) ", "", said))
-        r = on_page(in_full(said, said, look()) or alone, look()) if len(alone.split()) <= 2 else None
+        whole = in_full(text, said, look()) if len(alone.split()) <= 2 and said != "not" else None         # "check now" is not Check if there is a Check now. "Not now" is said to us
+        r = on_page(whole or alone, look()) if len((whole or alone).split()) <= 2 else None
         if r:
             return Reflex("click", r, r["label"])
         return Reflex("app", alone, alone) if titled(alone) and not called(alone, look()) else None
