@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, ROOT)
+sys.coinit_flags = 0        # like the app's own threads: otherwise the Recycle Bin's part, loaded first here, sets it up another way and page.py cannot be loaded after it
 import psutil
 
 import pc
@@ -187,12 +188,12 @@ def gate():
     check("moved inside the folder he named, and written down", (named / "sorted/del.txt").exists() and "sorted" in (w.own / "moved.jsonl").read_text())
     host.yes = True
     check("deleted after a yes", "checked" in w.do_delete([str(named / "sorted")]) and not (named / "sorted").exists())
-    from win32com.shell import shell
-    stick, went, kinds, bin_, n = named / "stick.jpg", [], W.k.GetDriveTypeW, shell.SHFileOperation, len(host.asked); stick.write_text("x")
-    W.k.GetDriveTypeW, shell.SHFileOperation = lambda d: 2, went.append
+    from win32com.shell import shell; import system         # it asks through a kernel32 of its own
+    stick, went, kinds, bin_, n = named / "stick.jpg", [], system.k.GetDriveTypeW, shell.SHFileOperation, len(host.asked); stick.write_text("x")
+    system.k.GetDriveTypeW, shell.SHFileOperation = lambda d: 2, went.append
     try: w.do_delete([str(stick)]); said = "deleted"
     except pc.Trouble as e: said = str(e)
-    W.k.GetDriveTypeW, shell.SHFileOperation = kinds, bin_
+    system.k.GetDriveTypeW, shell.SHFileOperation = kinds, bin_
     check("a drive without a Recycle Bin: nothing is deleted, and he is not asked", "no Recycle Bin" in said and not went and len(host.asked) == n, (said, went))
     two = [named / "scan.pdf", SCRATCH / "taxes" / "scan 2.pdf"]; two[1].parent.mkdir(exist_ok=True); [p.write_text("x") for p in two]; host.yes = False
     try: w.do_delete([str(p) for p in two])
@@ -239,7 +240,7 @@ def gate():
     left = lambda: "".join(f.read_text("utf-8") for f in (W.WORK / ".jobs").glob("*")); before, held, now = left(), p.lately(time.time() - 600), left()
     check("forget the last ten minutes: what he told an agent since, and what it found, is in no note and on no list", all(x in before for x in ("knee clinics", "There are three", "lift broken")) and not held and not any(x in now for x in ("knee clinics", "There are three", "lift broken")) and late not in t.all and not any(f"work/{x.id}" in W.agentlog.BOOK.all for x in (late, told)) and f"work/{old.id}" in W.agentlog.BOOK.all, (held, now[-600:]))
     check("an older one and those at work stay", "It opens at seven" in now and "ferry times" in now and t.all == [old, still_, told] and still_.state == told.state == "working", [x.name for x in t.all])
-    told.save(); note = next((W.WORK / ".jobs").glob("*.json")); held = open(note, "rb"); real, W.Path.unlink = W.Path.unlink, lambda s, *a, **m: (_ for _ in ()).throw(PermissionError("in use")) if s == note else real(s, *a, **m)
+    told.save(); note = W.WORK / ".jobs" / f"{old.id}.json"; held = open(note, "rb"); real, W.Path.unlink = W.Path.unlink, lambda s, *a, **m: (_ for _ in ()).throw(PermissionError("in use")) if s == note else real(s, *a, **m)
     check("one that another program holds is named", note.name in p.notes(0), note.name); W.Path.unlink = real; held.close()
     told.private = False; told.save(); p.host.addons.clear(); note = W.WORK / ".jobs" / f"{told.id}.json"; note.write_text(json.dumps(dict(json.loads(note.read_text("utf-8")), ended=time.time() - 3600)), "utf-8"); p.lately(time.time() - 600); stays = bool(left()); p.lately(0); check("agents that are switched off: their notes go all the same", stays and not left(), left()[-600:]); p.host.addons["workers"] = t
     told.private = False; told.save(); t.close(); p.lately(0); check("delete everything: no note is left", not left() and not t.all, left()[-600:])
