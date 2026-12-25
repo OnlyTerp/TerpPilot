@@ -160,6 +160,65 @@ def trying():
     check("  and no key stands in it", RIGHT not in json.dumps(doctor.rows))
 
 
+def together():
+    """What he has already, what he names, and where a key goes. Every address here is this PC under other names; what would be sent is written down instead."""
+    sent = []; real, look = configure.fetched, configure.look; configure.look = lambda *a, **k: dict(claude="in", chatgpt="in", card=0, keys=[], servers=[])
+    configure.fetched = lambda url, key, maker: sent.append((url, key)) or dict(data=[dict(id="m1"), dict(id="m2")])
+    names = "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GROQ_API_KEY", "GOOGLE_API_KEY", "WORK_KEY"; HIS.clear(); os.environ.update({n: "v-" + n for n in names})
+    def run(*args, had="", answer=()):
+        answer, out, was = list(answer), io.StringIO(), builtins.input; sent.clear(); parts.FILE.unlink(missing_ok=True); had and parts.FILE.write_text(had, "utf-8")
+        def ask(q=""):
+            out.write(q)
+            if not answer: raise EOFError
+            return answer.pop(0)
+        builtins.input, sys.argv = ask, ["configure.py", "--voice", "none", *args]
+        try:
+            with contextlib.redirect_stdout(out): configure.main(); r = parts.tomllib.loads(parts.FILE.read_text("utf-8"))["brain"]
+        except (SystemExit, EOFError) as e: r = e
+        finally: builtins.input = was
+        return r, out.getvalue(), {(configure.urlsplit(u).hostname, k.removeprefix("v-")) for u, k in sent if k}
+    groq = configure.SERVICES["GROQ"]; his = f'[brain]\nuse = "api"\nmaker = "openai"\nkey = "WORK_KEY"\naddress = "{groq}"\nmodel = "m2"\neffort = "high"\nrules = "short"\nextra = {{ top_p = 0.5 }}\nsees = false\n'
+    r, said, to = run("--brain", "api", "--address", groq, "--model", "m1", "--yes")
+    check("an address and no key, with --yes: never Anthropic's key", to == {("api.groq.com", "GROQ_API_KEY")}, (r, to))
+    r, said, to = run("--brain", "api", "--address", "https://api.example.com/v1", "--model", "m1", "--yes"); check("  one that nobody knows: it stops, and sends nothing", isinstance(r, SystemExit) and not to and "-Key" in said, (r, to))
+    r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--model", "m1", "--yes"); check("a key that nobody knows and no address: the same", isinstance(r, SystemExit) and not to and "-Address" in said, (r, to))
+    r, said, to = run("--brain", "api", "--address", "https://api.example.com/v1", "--model", "m1", answer=["WORK_KEY"]); check("  and Enter would not take OpenAI's key there", "[EXAMPLE_API_KEY]" in said and to == {("api.example.com", "WORK_KEY")}, (said, to))
+    r, said, to = run("--brain", "api", "--model", "m1", answer=["GOOGLE_API_KEY"]); check("Google's key by its other name goes to Google", to == {("generativelanguage.googleapis.com", "GOOGLE_API_KEY")}, (r, said, to))
+    r, said, to = run("--key", "OPENAI_API_KEY", "--model", "m1", "--yes", had=his); check("another service's key does not go to the old address", to == {("api.openai.com", "OPENAI_API_KEY")} and "address" not in r and "extra" not in r, (r, to))
+    r, said, to = run("--address", "https://api.mistral.ai/v1", "--model", "m1", "--yes", had=his); check("  nor the old key to another address", ("api.mistral.ai", "WORK_KEY") not in to, (r, to))
+    r, said, to = run("--key", "GROQ_API_KEY", "--model", "m1", "--yes", had='[brain]\nuse = "api"\nmaker = "anthropic"\nkey = "ANTHROPIC_API_KEY"\n'); check("  nor another one's key to Anthropic", to == {("api.groq.com", "GROQ_API_KEY")}, (r, to))
+    old = parts.tomllib.loads(his)["brain"]
+    r, said, to = run("--model", "m1", "--yes", had=his); check("only another model: all that he set stays", r == dict(old, model="m1"), r)
+    r, said, to = run("--brain", "api", "--yes", had=his); check("  the same brain once more: nothing is lost", r == old, r)
+    r, said, to = run(had=his, answer=["1", ""]); check("  no question about it, with a voice alone", r == old and not to, r)
+    r, said, to = run("--brain", "api", had=his, answer=["", ""]); check("chosen again: what he has stands first, and Enter keeps it", r == old and "1  Groq, with WORK_KEY. This is what you have now" in said and to == {("api.groq.com", "WORK_KEY")}, (r, said, to))
+    r, said, to = run("--brain", "api", had='[brain]\nuse = "api"\nmaker = "anthropic"\nkey = "WORK_KEY"\n', answer=[""]); check("  Anthropic's under a name of his own too", to == {("api.anthropic.com", "WORK_KEY")}, (r, to))
+    r, said, to = run("--brain", "claude", "--yes", had='[brain]\nuse = "claude"\nmodel = "claude-opus-5-6"\neffort = "high"\n'); check("  and a plan keeps its model", (r["model"], r["effort"]) == ("claude-opus-5-6", "high"), r)
+    # ---- without a lock ----
+    r, said, to = run("--brain", "api", "--key", "GROQ_API_KEY", "--address", groq.replace("https", "http"), "--model", "m1", "--yes"); check("http to a known service becomes https", r["address"] == groq and all(u.startswith("https://") for u, _ in sent), (r, sent))
+    r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--address", "http://api.example.com/v1", "--model", "m1", answer=[""]); check("  to another one out there: Enter locks it", r["address"] == "https://api.example.com/v1" and all(u.startswith("https://") for u, _ in sent), (r, sent))
+    r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--address", "http://api.example.com/v1", "--model", "m1", "--yes"); check("  with --yes it is said, and nothing asked", isinstance(r, dict) and "without a lock" in said, (r, said))
+    check("  in his own network it stays", [configure.outside(x) for x in ("http://192.168.1.5:4000/v1", "http://pc:1/v1", "http://127.0.0.1/v1", "http://nas.local/v1", "http://[::1]/v1", "http://8.8.8.8/v1", "http://api.example.com/v1")] == [False] * 5 + [True] * 2)
+    r, said, to = run("--brain", "api", "--key", "WORK_KEY", "--address", "https://me:hidden1@api.example.com/v1/chat/completions?key=hidden2", "--model", "m1", "--yes"); check("a key inside the address is not kept", r["address"] == "https://api.example.com/v1" and "hidden" not in said + parts.FILE.read_text("utf-8"), (r, said))
+    r, said, to = run("--brain", "local", "--address", RIGHT, "--yes"); check("a key where the address of a model on his PC belongs: not looked up, not shown", isinstance(r, SystemExit) and RIGHT not in said, r)
+    configure.fetched, configure.look = real, look
+    # ---- addresses that are none ----
+    for at in ("https://my server/v1", "http://127.0.0.1:80a/v1", "http://[bad/v1"): check(f"no traceback from {at}", configure.tried(dict(maker="openai", key="WORK_KEY", address=configure.locked(at, True)))[1] in ("address", "silent"), at)
+    import socket; odd = socket.create_server(("127.0.0.1", 0))
+    def answers():
+        while True: c, _ = odd.accept(); c.recv(4000); c.sendall(b"SSH-2.0-nothing\r\n"); c.close()
+    threading.Thread(target=answers, daemon=True).start(); at = f"http://127.0.0.1:{odd.getsockname()[1]}/v1"
+    check("  nor from something that speaks no HTTP", configure.tried(dict(maker="openai", key="WORK_KEY", address=at))[1] == "address" and configure.ollama(at) is None and configure.can(at, "x") == [])
+    # ---- the file from before the setup ----
+    sys.modules["faster_whisper"] = types.SimpleNamespace(download_model=lambda n: None); mine = '# mine\n[brain]\nuse = "claude"\n[voice]\nuse = "none"\n'; kept = parts.FILE.with_name("setup.before.toml")
+    parts.FILE.write_text(mine, "utf-8")
+    with contextlib.redirect_stdout(io.StringIO()): sys.argv = ["configure.py", "--voice", "local"]; configure.main(); configure.ears("gpu", True)
+    check("the setup writes twice, and his own file is still the one that is kept", kept.read_text("utf-8") == mine and parts.read()["ears"]["use"] == "auto", kept.read_text("utf-8"))
+    parts.FILE.write_text(mine, "utf-8"); kept.unlink()
+    with contextlib.redirect_stdout(io.StringIO()): configure.ears("cpu", True)
+    check("  also when only the ears are new", kept.read_text("utf-8") == mine); parts.FILE.unlink(); [os.environ.pop(n, None) for n in names]
+
+
 def starting():
     HIS.clear(); os.environ.pop("LATE_API_KEY", None); seen, opened = [], []
     accounts.used, app.missing, app.Session = lambda s=None: [], lambda *_: [], lambda *a: types.SimpleNamespace(own=set(), wake=types.SimpleNamespace(use=lambda *a: None), host=types.SimpleNamespace(addons={}))
@@ -176,6 +235,6 @@ def starting():
     HIS["LATE_API_KEY"] = RIGHT; check("he sets it: it starts by itself", until(lambda: bool(last("ready"))), seen[-2:]); check("  and shows it to nobody", RIGHT not in repr(seen)); parts.variables = had
 
 
-for part in found, shapes, setting_up, trying, starting: part()
+for part in found, shapes, setting_up, trying, together, starting: part()
 print(f"{good}/{good + bad}", flush=True)
 os._exit(bool(bad))

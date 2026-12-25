@@ -15,6 +15,7 @@ that the same command gives the same setup on every PC.
 """
 import argparse
 import http.client
+import ipaddress
 import json
 import os
 import re
@@ -41,37 +42,41 @@ SERVICES = dict(OPENROUTER="https://openrouter.ai/api/v1", GROQ="https://api.gro
 WEIGHT = {"distil-large-v3": "1.5 GB", "small.en": "480 MB", "base.en": "145 MB", "tiny.en": "75 MB",
           "large-v3-turbo": "1.6 GB", "small": "480 MB", "tiny": "75 MB"}
 DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))           # a company's proxy cannot reach this PC itself
+ODD = OSError, ValueError, LookupError, TypeError, AttributeError, http.client.HTTPException          # whatever comes back from an address where something else lives, or that is no address
 
 
 def get(url, send=None, wait=2):
     ask = urllib.request.Request(url, json.dumps(send).encode() if send is not None else None, {"Content-Type": "application/json"})
     with (DIRECT.open if parts.at_home(dict(address=url)) else urllib.request.urlopen)(ask, timeout=wait) as r:
-        return json.loads(r.read() or b"{}")
+        return json.loads(r.read(1 << 24) or b"{}")
 
 
 def base(address):
     """What people type, as the address of an OpenAI-style service."""
     address = address if "://" in address else "http://" + address
+    try:
+        urlsplit(address)
+    except ValueError:                          # half a pair of [ ]
+        address = re.sub(r"[][]", "", address)
     return address.rstrip("/") if urlsplit(address).path.strip("/") else address.rstrip("/") + "/v1"
 
 
-def models(address):
+def models(address, wait=2):
     """The chat models a server has, or None if nothing answers."""
     try:
-        got = get(address + "/models")
+        got = get(address + "/models", wait=wait)
         return [m["id"] for m in got.get("data") or [] if not re.search(r"(?i)embed|rerank|whisper", m["id"])]
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException):       # the last one: something else lives at that port, or it is no address
+    except ODD:
         return None
 
 
 def servers():
-    out = []
-    for name, port in SERVERS:
-        address = f"http://127.0.0.1:{port}/v1"
-        have = models(address)
-        if have is not None:
-            out.append((name, address, have))
-    return out
+    """All asked at once: Windows takes two seconds to say that nobody is at a port. One that never finishes its answer is left."""
+    have, until = {}, time.monotonic() + 6
+    threads = [threading.Thread(target=lambda at: have.update({at: models(at)}), args=(f"http://127.0.0.1:{port}/v1",), daemon=True) for _, port in SERVERS]
+    [t.start() for t in threads]
+    [t.join(max(0, until - time.monotonic())) for t in threads]
+    return [(name, at, have[at]) for name, port in SERVERS if have.get(at := f"http://127.0.0.1:{port}/v1") is not None]
 
 
 def ollama(address):
@@ -79,7 +84,7 @@ def ollama(address):
     root = address.removesuffix("/v1")
     try:
         return root if "version" in get(root + "/api/version") else None
-    except (OSError, ValueError):
+    except ODD:
         return None
 
 
@@ -97,7 +102,7 @@ def can(root, model):
     """What Ollama says about it: vision, thinking, ..."""
     try:
         return get(root + "/api/show", dict(model=model)).get("capabilities") or []
-    except (OSError, ValueError):
+    except ODD:
         return []
 
 
@@ -105,7 +110,7 @@ def sizes(root):
     """How big Ollama's models are, in GB."""
     try:
         return {m["name"]: m["size"] / 1e9 for m in get(root + "/api/tags")["models"]}
-    except (OSError, ValueError, KeyError, TypeError):
+    except ODD:
         return {}
 
 
@@ -117,7 +122,7 @@ def loaded(address, model):
             its = {i["id"]: int(i["config"]["context_length"]) for i in m["loaded_instances"]}
             if model in its or model == m["key"]:
                 return its.get(model) or max(its.values(), default=0)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException):
+    except ODD:
         pass
     return None
 
@@ -165,7 +170,7 @@ def quick(address, model):
         got = get(address + "/chat/completions", dict(model=model, messages=[dict(role="user", content="Reply with the one word: ready")], max_tokens=30, reasoning_effort="none"), wait=180)
         said = got["choices"][0]["message"]
         return "ready" in (said.get("content") or "").lower() and "<think" not in said["content"] and not (said.get("reasoning_content") or said.get("reasoning"))
-    except (OSError, ValueError, KeyError, IndexError, TypeError):
+    except ODD:
         return False
 
 
@@ -177,7 +182,7 @@ def choose(question, choices, yes, at=0):
     for i, (_, text) in enumerate(choices, 1):
         print(f"      {i}  {text}")
     while True:
-        said = input(f"    Number [{at + 1}]: ").strip() or str(at + 1)
+        said = typed(f"    Number [{at + 1}]: ") or str(at + 1)
         if said.isdigit() and 0 < int(said) <= len(choices):
             return choices[int(said) - 1][0]
         print(f"    A number from 1 to {len(choices)}, please. Enter alone takes the one in brackets")
@@ -204,11 +209,16 @@ def look(brain=True, wait=6):
             do(*about)
         except Exception:
             pass
-    jobs = [(plan, "chatgpt")] + ([(plan, "claude"), (lambda: found.update(card=card()),), *((server, name, port) for name, port in SERVERS)] if brain else [])
+
+    def graphics():
+        found.update(card=card())
+        if not found["card"] and (more := others()):
+            found["other"] = more[0]
+    keys = [k for n in ("ANTHROPIC", "OPENAI", *SERVICES) for k in (f"{n}_API_KEY", *ALSO.get(n, [])) if parts.key(k)]         # before the sign-ins: Claude Code bills one that this window does not know yet, too
+    jobs = [(plan, "chatgpt")] + ([(plan, "claude"), (graphics,), *((server, name, port) for name, port in SERVERS)] if brain else [])
     threads, until = [threading.Thread(target=quietly, args=job, daemon=True) for job in jobs], time.monotonic() + wait
     [t.start() for t in threads]
     [t.join(max(0, until - time.monotonic())) for t in threads]
-    keys = [k for k in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", *(f"{s}_API_KEY" for s in SERVICES)) if os.environ.get(k)]
     return dict(found, keys=keys, servers=[(name, have) for name, have in (answers.get(port, ("", None)) for _, port in SERVERS) if have is not None])
 
 
@@ -226,7 +236,10 @@ def thinking(found, now=""):
     here = {name: len([m for m in have if not m.startswith(OWN) and not parts.cloud(dict(use="local", model=m))]) for name, have in found.get("servers", [])}
     full = [f"{name} is running with {n} model{'s' * (n != 1)}" for name, n in here.items() if n]
     runs = ", ".join(full) or (f"{next(iter(here))} is running, but has no model on this PC yet" if here else "No model server is running yet")
-    fits = f"Your {gb} GB card is enough for a good one" if gb >= 23 else f"With your {gb} GB card it works, but slowly" if gb else "Needs a good graphics card, and no NVIDIA card was found"
+    name, size = found.get("other") or ("", 0)              # AMD's or Intel's
+    fits = (f"Your {gb} GB card is enough for a good one" if gb >= 23 else f"With your {gb} GB card it works, but slowly" if gb else "Needs a good graphics card" + (
+            "" if "card" not in found else ", and none was found" if not name else f". Yours is {name}{f', {size} GB' if size else ''}, " + (
+            "and how quick TerpPilot is on it, nobody has measured" if size is None or size >= BEST[-1][0] else "and that is too small")))
     how = {"in": 0, "unknown": 2, "out": 3, "key": 4, "missing": 6}
     return ordered([
         (how.get(claude, 6), "claude", "Your Claude plan. Best tested, fastest" + (". But Windows has a key in ANTHROPIC_API_KEY, and Claude Code bills that one, not your plan" if claude == "key" else f". {SIGNED[claude].format('Claude Code')}" if claude in SIGNED else "")),
@@ -250,7 +263,7 @@ def stop(text):
 
 
 def agreed(question, at="n"):
-    return (input(f"    {question} y or n [{at}]: ").strip().lower() or at) in ("y", "yes")
+    return (typed(f"    {question} y or n [{at}]: ").lower() or at) in ("y", "yes")
 
 
 def program(name):
@@ -393,7 +406,7 @@ def found_at(a):
         if a.yes:
             stop(text)
         print(f"\n    {text}")
-        a.address = input("    Then press Enter, and I look again. Is the model on another PC? Type the address of that one. Ctrl+C stops: ").strip() or a.address
+        a.address = typed("    Then press Enter, and I look again. Is the model on another PC? Type the address of that one. Ctrl+C stops: ") or a.address
 
 
 def local(a):
@@ -426,7 +439,7 @@ def local(a):
             first, model = model, roomy(root, model)
             if model != first:
                 print(f"    Ollama now also has {model}: the same files, with room for {ROOM:,} tokens")
-        except (OSError, ValueError) as e:
+        except ODD as e:
             print(f"    Ollama could not make room by itself ({str(e)[:80]}). Set its context length to {ROOM} in its settings.")
     elif (has := loaded(address, model)) is not None and has < ROOM:
         print(f"\n    LM Studio {f'gives {model} only {has:,} tokens' if has else f'has not loaded {model} yet, and by itself it may give it too little room'}. TerpPilot needs {ROOM:,}. {'In a second PowerShell window' if parts.at_home(dict(address=address)) else 'On that PC, in PowerShell'}:" +
@@ -490,28 +503,79 @@ def far(address):
     return base(address if "://" in address or "." not in host or re.fullmatch(r"[\d.]+", host) else "https://" + address)
 
 
-def whose():
-    """Which service his key is from: (the name of the variable, the address or ""). What is set on this PC already comes first."""
+def belongs(key):
+    """The service that the name of a variable speaks of, or nothing."""
+    return next((n for n in (*SERVICES, "ANTHROPIC", "OPENAI") if n in key.upper() or key.upper() in ALSO.get(n, [])), "")
+
+
+def lives(address):
+    """The service at this address, or nothing. By its host: people type the rest in many ways."""
+    host = urlsplit(base(address)).netloc.lower()
+    return next((n for n, at in dict(ANTHROPIC="https://api.anthropic.com", OPENAI="https://api.openai.com", **SERVICES).items() if urlsplit(at).netloc == host), "")
+
+
+def outside(address):
+    """Is this out on the internet, and not on this PC or in a network of his own?"""
+    host = urlsplit(address).hostname or ""
+    try:
+        return ipaddress.ip_address(host).is_global
+    except ValueError:
+        return "." in host and not re.search(r"\.(?:local|lan|home|internal|corp|localhost|test|arpa)$", host)
+
+
+def locked(address, yes):
+    """The address as it goes into the setup. A key in it is not kept, and none goes out over the internet for everybody on the way to read, unless he wants just that."""
+    address = far(address)
+    u = urlsplit(address)
+    if u.query or u.fragment or "@" in u.netloc:
+        address = far(f"{u.scheme}://{u.netloc.rpartition('@')[2]}{u.path}")
+        print("    Only the address itself was taken. What stood in it besides, such as a key or a password, is not kept")
+    if address.lower().startswith("http://") and outside(address):
+        safe = "https" + address[4:]
+        if lives(address):
+            return safe
+        print(f"\n    {address} begins with http, so your key would travel without a lock, and others on the way could read it.")
+        if yes:
+            print("    If that service has an address with https, set it up again with that one")
+        elif agreed("Use https instead?", "y"):
+            return safe
+    return address
+
+
+def named(address, question):
+    """The name of the variable with the key for this address. What Enter takes speaks of that service: another one's key would go to the wrong place."""
+    word = lives(address) or (re.sub(r"[^A-Za-z0-9.-]", "", urlsplit(far(address)).hostname or "").split(".")[-2:] or [""])[0].upper().replace("-", "_")
+    usual = f"{word}_API_KEY" if re.fullmatch(r"[A-Z][A-Z0-9_]+", word) else "MY_API_KEY"
+    while not re.fullmatch(NAME, name := typed(f"{question} [{usual}]: ") or usual):
+        print("    Letters, numbers and _ only, please")
+    return name
+
+
+def whose(was=None):
+    """Which service his key is from: (the name of the variable, the address or ""). What he has now comes first, then what is set on this PC already."""
     known = [(n, [f"{n}_API_KEY", *ALSO.get(n, [])]) for n in ("ANTHROPIC", "OPENAI", *SERVICES)]
     there = [(n, k) for n, names in known for k in names if parts.key(k)]
     rows = there + [(n, names[0]) for n, names in known if n not in dict(there)]
+    now = was and was.get("use") == "api" and (was["key"], was.get("address", ""))
     print("\n    Where is your key from?")
+    if now:
+        rows.insert(0, now)
+        print(f"      1  {service(was)}, with {was['key']}. This is what you have now")
     for i, (n, k) in enumerate(rows, 1):
-        print(f"      {i}  {LABELS.get(n, n.title())}{f'. {k} is set on this PC' if (n, k) in there else ''}")
+        if (n, k) != now:
+            print(f"      {i}  {LABELS.get(n, n.title())}{f'. {k} is set on this PC' if (n, k) in there else ''}")
     print(f"      {len(rows) + 1}  Another service")
     while True:
         said = typed("    Number, or the name of the variable that holds it [1]: ") or "1"
         if said.isdigit() and 0 < int(said) <= len(rows):
+            if now and said == "1":
+                return now
             return rows[int(said) - 1][1], SERVICES.get(rows[int(said) - 1][0], "")
         if said == str(len(rows) + 1):
             while not (address := typed("    Address of the service, such as https://api.example.com/v1: ")):
                 pass
-            word = (re.sub(r"[^A-Za-z0-9.-]", "", urlsplit(far(address)).hostname or "").split(".")[-2:] or [""])[0].upper().replace("-", "_")
-            usual = f"{word}_API_KEY" if re.fullmatch(r"[A-Z][A-Z0-9_]+", word) else "MY_API_KEY"
-            while not re.fullmatch(NAME, name := typed(f"    A name for the variable that holds your key [{usual}]: ") or usual):
-                print("    Letters, numbers and _ only, please")
-            return name, address
-        if row := next((r for r in rows if said.lower() == LABELS.get(r[0], r[0]).lower()), None):
+            return named(address, "\n    A name for the variable that holds your key"), address
+        if row := next((r for r in rows if r != now and said.lower() == LABELS.get(r[0], r[0]).lower()), None):
             return row[1], SERVICES.get(row[0], "")
         if re.fullmatch(NAME, said) and not said.isdigit():
             return said, ""
@@ -576,7 +640,7 @@ def tried(m):
             try:
                 fetched(at + "/models", "", maker)
                 return have, "open"
-            except (OSError, ValueError):
+            except ODD:
                 pass
         return have, ""
     except urllib.error.HTTPError as e:
@@ -589,14 +653,14 @@ def tried(m):
         return None, "address" if e.code in (404, 405, 410) else "unsure"
     except OSError:
         return None, "silent"
-    except (ValueError, KeyError, TypeError, AttributeError):       # something answers, but not a service with models
+    except ODD:       # something answers, but not a service with models
         return None, "address"
 
 
-def which(have, name):
-    """Which model. Hundreds are not listed: he types a part of the name."""
-    usual, shown, before = next((m for want in TESTED for m in have if re.search(rf"(?:^|/){want}$", m)), ""), have if len(have) <= 15 else [], ""
-    print(f"\n    Which model? {name} has {len(have)}." + ("" if shown else " Type a part of its name, and I show what fits") + (f". Enter takes {usual}: that one was tested" if usual else "") if have else "")
+def which(have, name, now=""):
+    """Which model. Hundreds are not listed: he types a part of the name. now: the one he has."""
+    usual, shown, before = next((m for want in TESTED for m in have if re.search(rf"(?:^|/){want}$", m)), "") if not now else now, have if len(have) <= 15 else [], ""
+    print(f"\n    Which model? {name} has {len(have)}." + ("" if shown else " Type a part of its name, and I show what fits") + (f". Enter takes {usual}: that {'is what you have now' if now else 'one was tested'}" if usual else "") if have else "")
     while True:
         for i, m in enumerate(shown, 1):
             print(f"      {i}  {m}")
@@ -611,24 +675,43 @@ def which(have, name):
             print(f"    {len(fits)} fit, these are the first 15. More of the name shows fewer" if len(fits) > 15 else "" if fits else f"    {name} lists none like that. Type it once more to take it all the same")
 
 
-def api(a):
-    key, address = a.key, a.address
-    for value, what in (key, "-Key"), (address, "-Address"), (a.model, "-Model"):
+def carried(a, was, model=""):
+    """The same kind of brain, with something else about it: what he did not name stays. But a key belongs to its service, so neither goes along when only the other one is new."""
+    lived = lives(was["address"]) if was.get("address") else was["maker"].upper()
+    if a.key and (a.address or belongs(a.key) not in ("", lived)) or a.maker not in ("", was["maker"]):
+        return
+    if a.address and urlsplit(far(a.address)).netloc != urlsplit(was.get("address", "")).netloc:
+        return
+    a.address, a.key, a.maker, a.model = a.address or was.get("address", ""), a.key or was["key"], was["maker"], a.model or model
+
+
+def itself(a, brain):
+    """Is what stands behind -Key, -Address or -Model a key? Then nothing goes on with it."""
+    for value, what in (a.key, "-Key"), (a.address, "-Address"), (brain == "api" and a.model, "-Model"):
         if value and keyish(value) or what == "-Key" and value and not re.fullmatch(NAME, value):
             stop(f"{what} was given something that looks like a key itself. It was not kept. -Key wants the NAME of an environment variable, such as OPENROUTER_API_KEY.\n"
                  "    PowerShell may have written that line into its history. This shows the file, so that you can delete it there: notepad (Get-PSReadLineOption).HistorySavePath")
-    if not key and address and not a.yes:
-        while not re.fullmatch(NAME, key := typed("\n    Name of the environment variable that holds your key, never the key itself [OPENAI_API_KEY]: ") or "OPENAI_API_KEY"):
-            print("    Letters, numbers and _ only, please")
+
+
+def api(a, was=None):
+    """Which service, with which key. Returns the [brain] table. was: the one he has now."""
+    key, address = a.key, a.address
+    if not key and address:
+        if a.yes and not lives(address):
+            stop("Say which key is for that address, with -Key and the NAME of the environment variable that holds it.")
+        key = f"{lives(address)}_API_KEY" if a.yes else named(address, "\n    Name of the environment variable that holds your key, never the key itself")
     elif not key:
-        key, address = ("ANTHROPIC_API_KEY", address) if a.yes else whose()
-    maker = a.maker or ("openai" if address or "ANTHROPIC" not in key.upper() else "anthropic")
+        key, address = ("ANTHROPIC_API_KEY", address) if a.yes else whose(was)
+    mine = bool(was) and not a.key and (key, address) == (was["key"], was.get("address", ""))            # he has just chosen what he has now
+    if a.yes and not address and not a.maker and not belongs(key):
+        stop(f"Say which service {key} is for, with -Address, such as https://api.openai.com/v1. Otherwise it could go to the wrong one.")
+    maker = a.maker or (was["maker"] if mine else "openai" if address or belongs(key) != "ANTHROPIC" else "anthropic")
     out = dict(use="api", maker=maker, key=key)
-    address = address or next((at for name, at in SERVICES.items() if maker == "openai" and name in key.upper()), "")
-    if not address and maker == "openai" and "OPENAI" not in key.upper() and not a.yes:
+    address = address or (SERVICES.get(belongs(key), "") if maker == "openai" else "")
+    if not address and maker == "openai" and belongs(key) != "OPENAI" and not a.yes and not mine and not a.maker:
         address = typed("    Address of the service [https://api.openai.com/v1]: ")
     if address:
-        out["address"] = far(address)
+        out["address"] = locked(address, a.yes)
     if not parts.key(key):
         print(f"    {key} is not set on this PC yet. " + (set_it(key) if a.yes else "It is the name under which Windows keeps your key. TerpPilot writes down only that name"))
         if not a.yes:
@@ -639,7 +722,7 @@ def api(a):
         if have and a.model not in have:
             print(f"    {service(out)} does not list a model called {a.model}. If it does not answer later, check that name")
     elif maker == "openai":
-        stop("Say which model as well, with -Model.") if a.yes else out.update(model=which(have or [], service(out)))
+        stop("Say which model as well, with -Model.") if a.yes else out.update(model=which(have or [], service(out), was["model"] if was and was.get("address") == out.get("address") and was["maker"] == maker else ""))
     return out
 
 
@@ -664,7 +747,7 @@ def settled(a, out):
         if said.lower() in ("n", "no"):
             return None
         if said:
-            out["address"] = far(said)
+            out["address"] = locked(said, a.yes)
 
 
 def set_it(key):
@@ -684,18 +767,22 @@ def toml(v):
     return "{ " + ", ".join(f"{json.dumps(k)} = {toml(x)}" for k, x in v.items()) + " }" if isinstance(v, dict) else json.dumps(v, ensure_ascii=False)
 
 
-def write(tables):
-    text = "# Written by install.cmd. setup.example.toml shows everything that can stand here.\n" + "".join(
+def written(tables):
+    return "# Written by install.cmd. setup.example.toml shows everything that can stand here.\n" + "".join(
         f"\n[{name}]\n" + "".join(f"{k} = {toml(v)}\n" for k, v in table.items()) for name, table in tables.items() if table)
+
+
+def write(tables, keep=True):
+    """keep: the file as it was becomes setup.before.toml."""
     parts.FILE.parent.mkdir(parents=True, exist_ok=True)
     new = parts.FILE.with_name("setup.new.toml")
-    new.write_text(text, "utf-8")
+    new.write_text(written(tables), "utf-8")
     try:
         parts.read(new)                         # the program itself has to accept it
     except parts.Wrong as e:
         new.unlink()
         stop(str(e).replace("setup.new.toml", "setup.toml"))
-    if parts.FILE.is_file():
+    if keep and parts.FILE.is_file():
         shutil.copyfile(parts.FILE, parts.FILE.with_name("setup.before.toml"))
     os.replace(new, parts.FILE)
 
@@ -709,7 +796,7 @@ def ears(device, said, languages=False):
     if said:
         own["device"] = "cpu" if device == "cpu" else "auto"
     if own != had.get("ears", {}):
-        write({**had, "ears": own})
+        write({**had, "ears": own}, not had or parts.FILE.read_text("utf-8-sig") != written(had))           # setup calls this right after it wrote the file: his older one has to stay in setup.before.toml
     want = parts.read()["ears"]["use"]
     names = dict(large=["distil-large-v3"], small=["small.en"], tiny=["tiny.en"], off=[]).get(want) or (["distil-large-v3", "base.en"] if device == "gpu" else ["base.en"])
     if want == "off":
@@ -762,6 +849,17 @@ def speaker(which, yes):
     print("    Start TerpPilot again, and it talks with it" + ("" if parts.read()["voice"]["use"] == "local" else ' once [voice] in data/setup.toml says use = "local"'))
 
 
+def kept(was, now, table):
+    """The new [brain] with what he set in the old one by hand. was: as it stood in the file. now: the same with everything filled in. What is known of one model or service says nothing about another."""
+    if table["use"] in ("claude", "chatgpt"):
+        return {**was, **table}
+    alike = all(now.get(k) == table.get(k) for k in (("address", "model") if table["use"] == "local" else ("address", "maker")))
+    out = {**{k: was[k] for k in ("rules", *(("effort", "extra") if alike else ())) if k in was}, **table}
+    if alike and not table.get("model", "").startswith(OWN):          # of its own copies in Ollama this program knows both better
+        out.update({k: was[k] for k in ("sees", "context") if k in was})
+    return out
+
+
 def uses():
     s = parts.read()
     out = {s[r]["use"] for r in ("brain", "thinker")} & {"claude", "chatgpt"}
@@ -799,12 +897,18 @@ def main():
         print("\n    Looking at what is on this PC already. That takes a few seconds", flush=True)
         found = look(asked)
     brain = a.brain or (source if not asked else "claude" if a.yes else choose("Who should do the thinking?", thinking(found, source if had else ""), False))
-    if more and not a.brain and had:                        # the same service, with something else about it
-        a.address, a.key, a.maker = a.address or was.get("address", ""), a.key or was.get("key", ""), a.maker or was.get("maker", "")
+    itself(a, brain)
+    now = parts.read()["brain"] if had and brain == source else None                        # the same source: what he does not name about it stays
+    if now and brain == "api" and (more or a.yes):
+        carried(a, now, was.get("model", ""))
+    elif now and brain == "local" and more and not a.brain:
+        a.address = a.address or was.get("address", "")
     stays = had and (brain != "local" or source == "local")                 # a model of his own is new: then the voice at home is the likelier one
     voice = a.voice or (spoke if not talk else ("local" if brain == "local" else spoke) if a.yes else choose("How do you want to talk to it?", talking(found, brain, spoke if stays else ""), False))
     same = had and not a.brain and not more and not asked                  # only the voice is new
-    table = dict(was) if same else local(a) if brain == "local" else api(a) if brain == "api" else dict(use=brain, **(dict(model=a.model) if a.model else {}))
+    table = dict(was) if same else local(a) if brain == "local" else api(a, now) if brain == "api" else dict(use=brain, **(dict(model=a.model) if a.model else {}))
+    if now and not same:
+        table = kept(was, now, table)
     hears = had.get("ears") or (dict(use="small") if voice == "local" else {})
     if voice == "local" and hears.get("use") == "off":
         hears = dict(hears, use="small")
@@ -816,7 +920,7 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     try:
         main()
     except parts.Wrong as e:
