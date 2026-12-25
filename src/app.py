@@ -316,7 +316,7 @@ class Session:
         def call_up():                      # without it he can still type; Talk tries again
             self.voiced()
             return True
-        builds = dict(voice=offline.unless(gone, "voice", call_up), brain=offline.unless(gone, "brain", lambda: self.spare.first(self.new_brain)), thinker=offline.unless(gone, "thinker", self.new_thinker))
+        builds = dict(voice=offline.unless(gone, "voice", call_up), brain=lambda: self.spare.first(offline.unless(gone, "brain", self.new_brain)), thinker=offline.unless(gone, "thinker", self.new_thinker))
         threads = [threading.Thread(target=make, args=kv, daemon=True) for kv in builds.items()]
         [t.start() for t in threads]
         end = time.time() + (300 if "local" in (parts.now()[r].get("use") for r in ("brain", "thinker", "spare") if parts.now().get(r)) else 60)      # a model on his own PC is loaded from disk first
@@ -2874,10 +2874,12 @@ class Session:
             self.push(t="step", text=text, ok=True)
             aloud and threading.Thread(target=self.speak, args=(text,), daemon=True).start()
 
-    def wait_for(self, e, end=None, failed=0):
+    def wait_for(self, e, end=None, failed=0, passes=False):
         """The model cannot be reached. The request waits for it, until he says stop. Gives whether it is back.
-        failed: how often something answered there and it was still no use, as in a hotel's network before the sign-in. Then it tries less and less often."""
-        end, stopped = end or time.monotonic() + LATE, lambda: self.terppilot.halted
+        failed: how often something answered there and it was still no use, as in a hotel's network before the sign-in. Then it tries less and less often.
+        passes: it is only a question, nothing is half done, so it ends as soon as he asks for something else: a timer must not stand in line behind it for ten minutes."""
+        other = lambda: passes and any(not (getattr(j[3], "waits", False) or isinstance(j[3], outside.Job) or not j[1]) for j in list(self.jobs.queue))
+        end, stopped = end or time.monotonic() + LATE, lambda: self.terppilot.halted or other()
         if failed < 3 and e.back(.5, stopped):              # it was only a moment
             return True
         if failed <= 3:
@@ -2897,6 +2899,8 @@ class Session:
             if failed < 3:
                 self.push(t="step", text="It is back. Going on", ok=True)
             return True
+        if not self.terppilot.halted and other():
+            raise brains.Down(f"{e} You asked for something else, so I let the question before it go. Ask me again later.")
         if not stopped():
             raise brains.Down(f"{e} I waited ten minutes and let it go. Ask me again if you still want it.")
         return False
@@ -3153,7 +3157,7 @@ class Session:
                     return ""
                 why = self.spare.gave_up(role, e, brain)
                 if not (again and self.spare.thinks(role, why, again < 2)):
-                    if not again or not (self.wait_for(why) if isinstance(why, line.Away) else brain and brains.lost(brain, why)):
+                    if not again or not (self.wait_for(why, passes=True) if isinstance(why, line.Away) else brain and brains.lost(brain, why)):
                         raise why
                 brain and brain.kill()
 
@@ -3167,7 +3171,11 @@ class Session:
             if self.searcher is None or self.searcher.gone():
                 self.searcher = self.search_brain()
         elif self.thinker is None or self.thinker.gone():
-            self.thinker = self.new_thinker()
+            was, new = self.thinker, self.new_thinker()
+            if self.thinker is was:
+                self.thinker = new
+            else:                           # offline.py has brought one meanwhile: two would stay alive
+                new.close()
         return self.searcher if look else self.thinker
 
     def thought(self, brain, question, talk, needs):
@@ -3217,10 +3225,13 @@ class Session:
         old, self.searcher = self.searcher, None        # that one is started again when it is needed
         if old and not old.gone():
             old.close()
-        setup, seat, new = parts.now(), spare.setup("thinker"), self.new_thinker()
-        while parts.now() is not setup or spare.setup("thinker") != seat:         # he chose another one meanwhile
-            new.close()
+        try:
             setup, seat, new = parts.now(), spare.setup("thinker"), self.new_thinker()
+            while parts.now() is not setup or spare.setup("thinker") != seat:         # he chose another one meanwhile
+                new.close()
+                setup, seat, new = parts.now(), spare.setup("thinker"), self.new_thinker()
+        except Exception as e:                  # nobody is there: it is tried again when it is needed
+            return self.log("note", text=f"no thinker yet: {e!r}"[:200])
         old, self.thinker = self.thinker, new
         if old:
             old.close()
