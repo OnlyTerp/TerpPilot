@@ -164,6 +164,8 @@ class Book:
             return
         if kind == "fault":                             # for the report. Only the code is kept, and it is made here, so that nothing else can get in
             f = dict(code=fault.code(f.get("error")))
+            if not f["code"]:
+                return
         with self.lock:
             r = self.list[-1] if self.list else None
             if r and (not r.over or time.perf_counter() - r.over < LATER) and len(r.marks) < CALLS + 10 * (kind == "fault"):          # why it ended is at the end, also of a long request

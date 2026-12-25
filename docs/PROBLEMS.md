@@ -78,7 +78,7 @@ Put it into Settings, "Your words", one to a line.
 ## Doing things
 
 **It pressed the wrong thing.**
-Say "undo that", which puts back your whole last request. Then say "that was wrong, you should have ...". For a second look, open **History** from the icon next to the clock: it lists each step. **Last request**, below it, shows what the model was sent, what it answered and how long each part took. If it happens again, please [report it](https://github.com/OnlyTerp/TerpPilot/issues/new/choose) with the app's name, and paste what **Copy for a report** gives you: times, sizes and kinds of steps, without names, addresses or typed text.
+Say "undo that", which puts back your whole last request. Then say "that was wrong, you should have ...". For a second look, open **History** from the icon next to the clock: it lists each step. **Last request**, below it, shows what the model was sent, what it answered and how long each part took. If it happens again, please [report it](https://github.com/OnlyTerp/TerpPilot/issues/new/choose) with the app's name, and paste what **Copy for a report** gives you: the version, times, sizes and kinds of steps, and in which function of TerpPilot it failed, without names, addresses or typed text.
 
 **It does not see what is in my app.**
 Apps that paint themselves are read from their picture, so small or unusual text can be missed. In programs made with Tk it cannot choose from menus and drop-down lists. Programs that run as administrator cannot be worked by one that does not. Firefox is read like Chrome from version 143 on; in an older one it does not know the tabs or the address. Nobody has tried it in the real Firefox yet, so [tell us](https://github.com/OnlyTerp/TerpPilot/issues/new/choose) how it goes.
