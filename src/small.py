@@ -230,13 +230,17 @@ def sane(step, owner=None):
     flags(step, {"add"})
     for k in ("id", "window"):
         if k in step:
-            step[k] = whole(step[k])
+            v = step[k][0] if isinstance(step[k], list) and len(step[k]) == 1 else step[k]
+            if isinstance(v, (list, dict)):
+                return dict(do=f"unreadable {do}: {k} is one number, so write a step for each")
+            step[k] = int(v) if isinstance(v, float) and v.is_integer() else whole(v)
     if do == "menu" and isinstance(step.get("path"), str):
         step["path"] = [p for p in re.split(r"\s*[>\u2192]\s*", step["path"].strip()) if p]
     elif do == "key" and isinstance(step.get("keys"), list):
         step["keys"] = "+".join(map(str, step["keys"]))
-    elif do == "done" and isinstance(step.get("expect"), (list, dict, str)):
-        step["expect"] = [{k: whole(v) if k in ("id", "changed") else v for k, v in c.items()} if isinstance(c, dict) else c for c in (step["expect"] if isinstance(step["expect"], list) else [step["expect"]])]
+    elif do == "done" and step.get("expect"):          # one check that is not in a list: its letters were looked for, one by one, and nearly always found
+        checks = step["expect"] if isinstance(step["expect"], list) else [step["expect"]]
+        step["expect"] = [{k: whole(v) if k in ("id", "changed") else v for k, v in c.items()} if isinstance(c, dict) else str(c) for c in checks]
     return step
 
 

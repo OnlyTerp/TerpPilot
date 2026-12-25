@@ -1429,6 +1429,8 @@ class TerpPilot:
         self.check()
         if do == "set" and step.get("value") is None:           # else "None" is written into it
             raise Stop('set needs a value. "" empties the field')
+        if do in ("set", "type") and (what := dict(set="value", type="text")[do]) in step and (step[what] is None or isinstance(step[what], (list, dict))):       # as above, or with its brackets
+            raise Stop(f"{do} needs {what} as one text")
         if shut := gaming.closed(window.at["window_id"]):       # also what goes to the window itself and not through the driver
             raise Private(shut)
         if do == "menu":

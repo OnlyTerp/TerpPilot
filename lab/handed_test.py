@@ -84,6 +84,21 @@ check("typing into a certain box does not go wherever the cursor is", not [x for
 w = Desk(); b = Brain(False, '{"do":"key","key":"enter"}'); pilot.TerpPilot(w, b, lambda *a: False).run("press enter", w, 5); told = b.asked[1] if len(b.asked) > 1 else ""
 check("what a step lacks is said in words", "Problem: key needs 'keys'" in told, told[:200])
 
+def goes(answer):
+    """In the window with two boxes: (how it ended, what was done in it, what the model was told)."""
+    w = Desk(); b = Brain(False, answer); r = pilot.TerpPilot(w, b, lambda *a: False).run("do it", w, 5); return r["status"], w.did, (b.asked[1:] or [""])[0]
+
+
+for name, step in (("nothing at all", dict(do="type", text=None)), ("a list", dict(do="set", id=1, value=["a", "b"])), ("an object", dict(do="set", id=1, value=dict(a=1)))):
+    end, did, told = goes(json.dumps(step)); check(f"{name} is not written into his window", not did and "Problem: " in told and "as one text" in told, (did, told[:200]))
+end, did, told = goes('{"do":"click","id":[0,2]}'); check("two controls in one step do not end the request", not did and "a step for each" in told, (end, did, told[:200]))
+check("  and one in a list is that one", goes('{"do":"click","id":[2]}')[1] == goes('{"do":"click","id":2.0}')[1] == [("click", "s:2", None)])
+check("keys in a list", handed(dict(do="key", keys=["ctrl", "s"])) == dict(do="key", keys="ctrl+s"))
+for expect in ("Kyoto", dict(shows="Kyoto")):         # every letter of it stands in the window, the word does not
+    w = Desk(); had = w.read; w.read = lambda w=w, had=had: (had(), setattr(w, "text", "Name City OK" + " Kyo to" * bool(w.did)))[0]; b = Brain(False, '{"do":"click","id":2}\n' + json.dumps(dict(do="done", say="Done.", expect=expect)))
+    r = pilot.TerpPilot(w, b, lambda *a: False).run("press ok", w, 5); check(f"a check that is not in a list is one check: {expect!r}", r["status"] != "done" and "Kyoto" in (b.asked[1:] or [""])[0].partition("Steps that")[0], (r["status"], r["say"], (b.asked[1:] or [""])[0][:200]))
+check("  and a number as a check ends nothing", goes('{"do":"click","id":2}\n{"do":"done","expect":[5]}')[0] == "fail")
+
 
 def why(f, *a):
     try: f(*a); return ""
