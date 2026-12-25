@@ -89,7 +89,8 @@ function Start-Theirs($name, $url, $page, [string[]]$More) {     # somebody else
     $script:Page = "The maker's own page shows other ways to get it: $page. Then run install.cmd -Keep."
 }
 function Find-Python {      # 64-bit, for Intel and AMD: the packages come for no other
-    $ask = 'import sys, sysconfig, ssl, ensurepip; print(sys.executable if (3, 11) <= sys.version_info[:2] <= (3, 14) and sysconfig.get_platform() == ''win-amd64'' else str())'
+    # And not the one from the Microsoft Store: what it writes to the registry and AppData goes into a copy of its own, so Windows never sees it
+    $ask = 'import sys, sysconfig, ssl, ensurepip; print(sys.executable if ''windowsapps'' not in sys.base_prefix.lower() and (3, 11) <= sys.version_info[:2] <= (3, 14) and sysconfig.get_platform() == ''win-amd64'' else str())'
     $env:PYTHON_MANAGER_AUTOMATIC_INSTALL = 'false'         # the newer "py" would install what it does not find, without asking
     $places = @(foreach ($v in '3.11', '3.12', '3.13', '3.14') {
             , @('py', "-$v")
@@ -101,7 +102,10 @@ function Find-Python {      # 64-bit, for Intel and AMD: the packages come for n
         foreach ($p in $places) {
             if (-not (Get-Command $p[0] -ErrorAction SilentlyContinue)) { continue }
             $exe = "$(& $p[0] @($p | Select-Object -Skip 1) -c $ask 2>$null)".Trim()
-            if ($LASTEXITCODE -eq 0 -and $exe -and (Test-Path -LiteralPath $exe)) { return $exe }
+            if ($LASTEXITCODE -ne 0 -or -not $exe -or -not (Test-Path -LiteralPath $exe)) { continue }
+            $path = $env:Path; $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"         # Anaconda's can need its own window's path for these two, and the icon does not have that
+            $null = & $exe -c 'import ssl, ctypes' 2>$null; $fits = $LASTEXITCODE -eq 0; $env:Path = $path
+            if ($fits) { return $exe }
         }
     }
     finally { try { [Console]::OutputEncoding = $was } catch {} }
