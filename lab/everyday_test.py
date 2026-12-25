@@ -61,12 +61,16 @@ def towards(r, deed):
 def verdict(r, did, asked, text):
     """One of the four, from what was written down. did: see named(). text: all of it, with numbers and names."""
     if not did: return "planner" if asked else "lost"
-    if did == ["habit long"] and r["want"] == "think":          # cut up and handed on part by part, each to whoever it is for. Then nothing he said may be missing
-        return "planner" if all(w in text.casefold() for w in re.findall(r"\w+", r["say"].casefold()) if w not in ("and", "then")) else "WRONG"
     text, has = text.casefold(), str(r.get("has", "")).casefold(); fits = all(re.match(rf"(?:{FAMILY[r['want']]})(?!\w)", d) and towards(r, d) for d in did)
     if asked: return "planner" if fits or r["want"] == "think" else "WRONG"          # the first half is done and the model has the rest. For what needs thought nobody has written down which half that may be: it is counted as begun
     if has and not re.search(rf"(?<!\d){re.escape(has)}(?!\d)" if has.isdigit() else re.escape(has), text): return "WRONG"           # 2 is not 20
     return "at once" if fits and (r["want"] == "timer" or not SLIP.search(re.sub(r"\W+", " ", text))) else "WRONG"          # a reminder is read by himself, slip and all
+
+
+def handed(say, step):
+    """Was a long request only cut into its parts? Each of them then runs as a request of its own, so nothing is decided yet. Not if a word of his got lost on the way."""
+    parts = next((x["steps"] for x in step if isinstance(x, dict) and (x.get("do"), x.get("act")) == ("habit", "long")), None); low = lambda x: re.findall(r"\w+", x.casefold())
+    return bool(parts) and not set(low(say)) - set(low(json.dumps(parts, ensure_ascii=False))) - {"and", "then", "after", "that", "also", "please", "first", "finally"}
 
 
 def clock(step):
@@ -81,8 +85,7 @@ def itself():
         ("tab", "close it", "", ["pc close tab"], False, "", "at once"), ("tab", "close it", "", ["open notepad"], False, "", "WRONG"), ("tab", "", "", ["pc next"], False, "", "WRONG"), ("window", "", "", ["pc louder"], False, "", "WRONG"), ("stop", "", "", ["stop"], False, "", "at once"), ("stop", "", "", [], False, "", "lost"), ("mode", "quiet mode", "", ["mode hush"], False, "", "at once"),
         ("mode", "ends the waiting", "", ["mode hold"], False, "", "WRONG"), ("sound", "Lower the volume", "", ["pc quieter"], False, "", "at once"), ("sound", "Lower the volume", "", ["pc louder"], False, "", "WRONG"), ("sound", "Mute the sound", "", ["pc unmute"], False, "", "WRONG"), ("sound", "sound back on", "", ["pc mute"], False, "", "WRONG"),
         ("sound", "", "", ["pc mute", "close x"], False, "", "WRONG"), ("call", "Mute the microphone", "", ["pc mute"], False, "", "WRONG"), ("timer", "Cancels an alarm", "", ["timer set"], False, "", "WRONG"), ("tab", "", "", ["pc mute"], True, "", "WRONG"), ("search", "", "porto", ["go x"], False, "flights to lisbon no wait to porto", "WRONG"))]
-    long = dict(want="think", say="open my mail, mute the music and then read it to me")
-    ok += [verdict(long, ["habit long"], False, "open my mail mute the music read it to me") == "planner", verdict(long, ["habit long"], False, "open my mail mute the music") == "WRONG", verdict(dict(long, want="tab"), ["habit long"], False, "open my mail mute the music read it to me") == "WRONG"]
+    long = [dict(do="habit", act="long", steps=["open my notes", "mute it", "write down three ideas"])]; ok += [handed("Open my notes, mute it and write down three ideas", long), not handed("Open my notes, mute it and write down three ideas for Ana", long), not handed("mute it", [dict(do="habit", act="run")])]
     bad = [f"{a}: {r}" for a, r in rows() if r.get("want") not in FAMILY or not str(r.get("say", "")).strip()]
     said = collections.Counter(re.sub(r"\W+", " ", r["say"].casefold()).strip() for _, r in rows()); bad += [f"twice: {k}" for k, n in said.items() if n > 1]
     return all(ok), bad
@@ -101,6 +104,7 @@ def main():
     for area, r in rows():
         page = r.get("page", "social"); at.clear(); did, asked, _ = said.say(s, r["say"], "\1" if r["want"] == "stop" else "\0", page if page in said.PAGES else "social")
         deeds = named(did, said.STEP, said.SPLIT); steps = " ".join([json.dumps(said.STEP, default=str, ensure_ascii=False), *deeds, *at])
+        if handed(r["say"], said.STEP): deeds, asked = [d for d in deeds if d != "habit long"], True
         how = verdict(r, deeds, bool(asked), steps); table[area][how] += 1; table[area]["plain"] += r["want"] != "think"; table[area]["think"] += r["want"] == "think"; table[area]["too early"] += r["want"] == "think" and how == "WRONG"
         if how == "at once": right.append((area, r, how, steps))
         if did and asked and how == "planner": begun.append((area, r, "begun", steps))
