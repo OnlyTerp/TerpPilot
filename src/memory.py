@@ -14,6 +14,7 @@ import threading
 import time
 
 import effects
+import recalls
 import reflex
 import sent
 import tongue
@@ -193,6 +194,8 @@ class Memory:
     # ---- what he told it ---------------------------------------------------
     def quick(self, text, window=None):
         """What needs no model: "remember that ...", "forget ...", "what do you know about me"."""
+        if step := recalls.quick(self, text):   # about one thing, or what it learned from him
+            return step
         if TELL.fullmatch(text):
             return dict(do="recall")
         if ALL.fullmatch(text):
@@ -213,6 +216,8 @@ class Memory:
         return dict(do="forget", note=hits[0]) if len(hits) == 1 else None      # with several, the brain asks which
 
     def serve(self, step, window=None):
+        if step.get("look") in ("topic", "learned") and step["do"] != "remember":
+            return recalls.serve(self, step)
         return dict(remember=self.keep, forget=self.drop, recall=self.tell)[step["do"]](step)
 
     def change(self, step, add, drop, since=None, bare=False, whole=None):
@@ -315,6 +320,8 @@ class Memory:
         return " ".join(turned(n) for n in notes[-6:]) + (f" And {more} more thing{'s' * (more > 1)}. All of it is in the panel, under Memory." if more > 0 else "")
 
     def told(self, step):
+        if step.get("look") and step["do"] != "remember":
+            return recalls.told(step)
         if step["do"] == "remember":
             return f"Noted: {str(step.get('note')).rstrip('.')}" + (f" (it was: {step['instead']})" if step.get("instead") else "")
         return f"Forgot: {step.get('note')}" if step["do"] == "forget" else "What I know about you"
@@ -608,7 +615,9 @@ class Memory:
         """His own click in the panel, so nothing is asked."""
         do, note, to = d.get("do"), one(d.get("note")), one(d.get("to"))
         with self.lock:
-            if do == "change" and note:         # an empty line is a note he deleted
+            if do == "forget all":
+                recalls.clicked(self, d)
+            elif do == "change" and note:         # an empty line is a note he deleted
                 self.notes.save([x for x in (to if one(n) == note else n for n in self.notes.all(True)) if x])
                 self.host.know("They changed what you know about them. " + (f"It is now: {to}" if to else f"Forget this: {note}"))
             elif do == "add" and to:

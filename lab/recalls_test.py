@@ -1,0 +1,119 @@
+"""What he can ask about what it knows, by topic, and what he can have forgotten: which notes are meant, what the card shows, what goes and what stays. No window, no model.
+
+    python lab/recalls_test.py
+"""
+from here import LAB, ROOT, SCRATCH
+import shutil, sys, time
+from pathlib import Path
+from types import SimpleNamespace as Fake
+sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
+import host as hosts, memory, pc, pilot, undo
+HOME = Path(SCRATCH + "/recalls-test"); shutil.rmtree(HOME, ignore_errors=True); HOME.mkdir(parents=True)
+good = bad = 0
+
+
+def check(name, ok, seen=""):
+    global good, bad
+    good, bad = good + bool(ok), bad + (not ok)
+    print("PASS" if ok else "FAIL", name, "" if ok else f"| {str(seen)[:600]}", flush=True)
+
+
+def refused(f):
+    try: f()
+    except pc.Trouble as e: return str(e)
+
+
+class Room:
+    """The real host with only the memory in it, and a stand-in for the rest of the app."""
+    def __init__(self, name, *notes, yes=True):
+        self.asked, self.known, self.pushed, self.yes, self.meanwhile = [], [], [], yes, None
+        l = pilot.TerpPilot(None, None, lambda *a: False); s = Fake(push=lambda **k: self.pushed.append(k), log=lambda *a, **k: None, approve=self.approve, hands=None, desktop=Fake(current=lambda: None), data=HOME / name, terppilot=l, hush=False, voice=Fake(know=self.known.append))
+        self.l, self.host = l, hosts.Host(s); self.m = self.host.addons["memory"] = l.memory = memory.Memory(self.host); l.host = self.host
+        if notes: self.m.notes.save(list(notes))
+    def approve(self, what, item="", who="", many=()):
+        self.asked.append((what, item, list(many))); self.meanwhile and self.meanwhile(); return self.yes
+    def quick(self, text): self.l.goal = self.l.spoken = text; return self.host.quick(text, None)
+    def says(self, text):
+        """What is done and said for these words, if no model is needed."""
+        step = self.quick(text); self.l.past.begin(); return step and self.m.serve(step)
+    def back(self): return undo.take(self.l, {})
+    def learn(self, *meant, ways=0):
+        self.m.meant = [dict(said=a, then=b, at=1) for a, b in meant]
+        self.m.ways = {f"x.com\topen thing{i}": dict(said=f"open thing{i}", place="x.com", path=[dict(role="Button", name="B", on=False)], shows=[], worked=1, failed=0, last=float(i)) for i in range(ways)}
+        self.m.save(); self.m.close()
+
+
+HOME_NOTES = ["My dog is called Rex", "My dog is afraid of thunder", "Rex is allergic to chicken", "My sister hates dogs", "I like hot dogs", "My sister's name is Ada", "My editor's name is Priya", "My editor is on holiday in May", "My wife's birthday is on 3 May",
+              "I live in Berlin", "I work at Harbor", "I own a boat", "My usual coffee order is an oat flat white", "I like jazz", "My mouse doesn't work well on glass"]
+
+
+def asking():
+    r = Room("asking", *HOME_NOTES); DOG = HOME_NOTES[:3]
+    for said, want in (("What do you know about my dog?", DOG), ("what do you remember about my dogs", DOG), ("Hey Terp, tell me what you know about my dog please", DOG), ("What have I told you about my dog?", DOG), ("read me the notes about my dog", DOG),
+                       ("what did I tell you about work", ["I work at Harbor"]), ("What do you know about my work?", ["I work at Harbor"]), ("Do you remember my editor's name?", ["My editor's name is Priya"]), ("what is my editor's name", ["My editor's name is Priya"]), ("do you know what my dog is called", DOG[:1]),
+                       ("Do you remember where I live?", ["I live in Berlin"]), ("what do you know about my boat", ["I own a boat"]), ("Do you remember my usual coffee order?", ["My usual coffee order is an oat flat white"]), ("did I ever tell you my wife's birthday", ["My wife's birthday is on 3 May"]),
+                       ("what did I tell you about jazz", ["I like jazz"]), ("Which notes do you have about my sister?", ["My sister hates dogs", "My sister's name is Ada"])):
+        s = r.quick(said) or {}; check(f"from his notes: {said}", s.get("do") == "recall" and s.get("notes") == want, s)
+    for said in ("What do you know about whales?", "What do you know about dogs?", "what do you know about jazz", "What do you know about Berlin?", "Tell me what you know about work", "What do you know about Priya's email?", "What do you remember about the French Revolution?", "do you know my birthday", "What do you know about my cat?",
+                 "Do you remember my cat's name?", "do you remember my sister's birthday", "Do you remember the video", "Do you remember what I was working on yesterday?", "What do you have on my calendar?", "what do you know about that dog", "what did I tell you about this", "what do you know about my last message", "Who is Ada?", "What did I learn yesterday?",
+                 "What have you learned about whales?", "What does this page know about me?", "what do you know about my dog, and open YouTube"):
+        s = r.quick(said); check(f"left to the brain: {said}", s is None, s)
+    said = r.says("What do you know about my dog?"); check("said back to him, as his", said == "Your dog is called Rex. Your dog is afraid of thunder. Rex is allergic to chicken.", said); check("asking changes nothing, and no card comes up", r.m.notes.all() == HOME_NOTES and not r.asked)
+    check("it may go on, so it waits for a longer pause", not r.host.shaped("What do you know about my dog?") and not r.host.shaped("Forget everything about my dog"))
+    r = Room("nothing"); check("with no note there is nothing to say", r.quick("What do you know about my dog?") is None and r.quick("Forget everything about my dog") is None)
+    r = Room("two names", "My dog is called Rex", "My dog's name is Max, short for Maximilian"); check("two names for one dog: the brain sorts it out", r.quick("do you remember my dog's name") is None)
+    r = Room("lots", *[f"My garden has a corner number {i}" for i in range(9)]); said = r.says("what do you know about my garden"); check("many: the newest six, and where the rest is", said.count("corner") == 6 and "3 more things" in said and "panel" in said, said)
+    r = Room("fast", *[f"My thing{i} is in the cellar beside shelf {i}" for i in range(200)], "My dog is called Rex")
+    for said in ("open the billing page", "what do you know about my dog", "forget everything about my dog"):
+        r.quick(said); t = time.perf_counter(); [r.quick(said) for _ in range(100)]; ms = (time.perf_counter() - t) * 10; check(f"under 2 ms with 200 notes: {said}", ms < 2, f"{ms:.2f} ms")
+
+
+def forgetting():
+    r = Room("forgetting", *HOME_NOTES, yes=False); had, DOG = r.m.notes.all(), HOME_NOTES[:3]
+    said = r.says("Forget everything about my dog"); check("the card has every one that would go, and no other", r.asked == [("Forget these 3 notes about your dog", "", DOG)], r.asked); check("no keeps them all", r.m.notes.all() == had and "kept" in said, said); check("and nothing of that can be undone", not r.back() and r.m.notes.all() == had, r.m.notes.all())
+    r.yes = True; step = r.quick("Forget everything you know about my dog"); r.l.past.begin(); said = r.m.serve(step); check("yes takes these and leaves the others", r.m.notes.all() == HOME_NOTES[3:], r.m.notes.all()); check("he hears how many, the bar shows which, and the voice forgets them", "3 notes" in said and all(n in r.m.told(step) for n in DOG) and "Rex" in r.known[-1], (said, r.known))
+    r.back(); check("undo brings all of them back", sorted(r.m.notes.all()) == sorted(had), r.m.notes.all())
+    for said, want in (("Delete all your notes about my dog.", 3), ("forget everything I told you about my dog", 3), ("Erase everything you know about my dog from your memory", 3), ("Can you forget everything about my dog please?", 3)): s = r.quick(said) or {}; check(f"the same in other words: {said}", s.get("do") == "forget" and len(s.get("notes", ())) == want, s)
+    n = len(r.asked); r.says("forget everything you know about my boat"); check("one note goes as it always did, with undo and no card", "I own a boat" not in r.m.notes.all() and len(r.asked) == n, r.asked); r.back(); check("and is back", "I own a boat" in r.m.notes.all())
+    r.says("forget everything about jazz"); check("he did not say that it is his: also one note is shown first", r.asked[-1][2] == ["I like jazz"] and r.asked[-1][0] == "Forget this note about jazz", r.asked[-1])
+    for said in ("Forget about my dog", "Forget what I said about my dog", "Delete everything about my dog", "Delete the photos of my dog", "Forget everything about that tab", "Don't forget everything about my dog", "Forget everything about my cat", "Forget everything you know about my dog and my sister", "forget everything about it", "Why did you forget everything about my dog?"):
+        s = r.quick(said); check(f"not without a word with the brain: {said}", s is None, s)
+    r.meanwhile = lambda: r.m.notes.save([x for x in r.m.notes.all() if x != "Rex is allergic to chicken"] + ["My dog is seven"]); r.says("forget everything about my dog"); r.meanwhile = None
+    check("what came in while the card was up stays: he has not seen it there", "My dog is seven" in r.m.notes.all() and "My dog is called Rex" not in r.m.notes.all(), r.m.notes.all()); r.back(); check("undo brings back what this took, not what he took himself", "My dog is called Rex" in r.m.notes.all() and "Rex is allergic to chicken" not in r.m.notes.all(), r.m.notes.all())
+    r.l.spoken = "What does this page say?"; had = r.m.notes.all(); n = len(r.asked); why = refused(lambda: r.m.serve(dict(do="forget", look="topic", note="work", notes=had))); check("a page cannot bring up such a card", why and len(r.asked) == n and r.m.notes.all() == had, why)
+    why = refused(lambda: r.m.serve(dict(do="forget", look="learned", what="all"))); check("nor for what it learned", why and len(r.asked) == n, why)
+
+
+def learned():
+    r = Room("learned", "I own a boat"); said = r.says("What did you learn from me?"); check("nothing learned yet: it says so", said.startswith("Nothing yet"), said); said = r.says("forget what you learned"); check("and there is nothing to ask", "nothing" in said and "still there" in said and not r.asked, said)
+    r.learn(("play some lofi", "no, the one on Spotify"), ("open the den", "no, the trading one"), ways=5); m = r.m
+    for said in ("What did you learn from me?", "what have I corrected?", "What have you learned from my corrections?", "Show me the corrections you remember", "which shortcuts have you learned", "what have you learned from watching how I work"): s = r.quick(said) or {}; check(f"what it learned: {said}", s.get("look") == "learned" and s["do"] == "recall", s)
+    said = r.says("what have I corrected?"); check("told briefly, in his words", "twice" in said and "the one on Spotify" in said and "5 quick ways" in said and "open thing4" in said and "open thing1" not in said and len(said) < 420, said)
+    for said, what in (("Forget what you learned", "all"), ("Clear what you've learned but keep my notes.", "all"), ("Reset what you learned from me", "all"), ("forget all my corrections", "meant"), ("Forget what you learned from my corrections.", "meant"), ("Forget the shortcuts you learned.", "ways"), ("forget the quick ways", "ways")): s = r.quick(said) or {}; check(f"only what it learned: {said}", (s.get("do"), s.get("what")) == ("forget", what), s)
+    for said in ("Delete my corrections in the document.", "delete my corrections", "undo my last correction", "Forget what I corrected.", "Forget everything you learned about me.", "forget what you just learned", "accept all corrections in this document", "What did you learn in school?", "delete the shortcuts", "show me my corrections"): s = r.quick(said); check(f"left to the brain: {said}", s is None, s)
+    r.yes = False; said = r.says("Forget what you learned"); check("asked first, and no keeps it", "2 corrections and 5 quick ways" in r.asked[-1][1] and "stays" in r.asked[-1][1] and len(m.ways) == 5 and len(m.meant) == 2 and "kept" in said, (r.asked, said))
+    r.yes = True; said = r.says("forget the quick ways"); check("just the ways", not m.ways and len(m.meant) == 2, (m.ways, m.meant)); r.back(); check("back again", len(m.ways) == 5)
+    said = r.says("Forget what you learned from me"); check("yes clears both, and the notes stay", not m.ways and not m.meant and m.notes.all() == ["I own a boat"] and "2 corrections and 5 quick ways" in said, said); m.close(); x = memory.Memory(r.host); check("in the file as well", not x.ways and not x.meant)
+    m.meant = [dict(said="open the club", then="no, the other one", at=2)]; r.back(); check("undo brings them back, and what came since stays", len(m.ways) == 5 and [x["said"] for x in m.meant] == ["play some lofi", "open the den", "open the club"], m.meant); m.close()
+
+
+def panel():
+    r = Room("panel", "My dog is called Rex", "I own a boat", "I like jazz"); m = r.m; r.learn(("a", "no, b"), ("c", "no, d"), ways=3)
+    m.clicked(dict(t="memory", do="forget all", what="notes", ids=["My dog is called Rex", "I own a boat"])); check("the notes he saw go, one he did not see stays, and the voice hears it", m.notes.all() == ["I like jazz"] and "Rex" in r.known[-1] and r.pushed[-1]["notes"] == ["I like jazz"], m.notes.all()); check("what it learned is not touched", len(m.ways) == 3 and len(m.meant) == 2)
+    m.clicked(dict(t="memory", do="forget all", what="meant", ids=["a", "c"])); check("the corrections alone", not m.meant and len(m.ways) == 3 and m.notes.all()); m.clicked(dict(t="memory", do="forget all", what="ways", ids=[x["id"] for x in r.pushed[-1]["ways"]][:2])); check("the ways that were shown", len(m.ways) == 1 and m.notes.all())
+    for d in (dict(what="notes"), dict(what="notes", ids=None), dict(what="ways", ids=[]), dict(ids=["I like jazz"]), dict(what="everything", ids=["I like jazz"])): m.clicked(dict(t="memory", do="forget all", **d))
+    check("half a message takes nothing", m.notes.all() == ["I like jazz"] and len(m.ways) == 1); m.close()
+
+
+def whole_way():
+    """The way a request really goes, with everything that is asked on the way."""
+    r = Room("whole", "My dog is called Rex", "My dog is afraid of thunder", "I own a boat"); r.l.approve = r.approve; r.learn(("a", "no, b"), ways=2)
+    def go(text): r.l.goal = r.l.spoken = text; r.l.steps, r.l.waited, r.l.served, r.l.first, r.l.halted, r.l.window = [], 0, 0, None, False, None; r.asked.clear(); r.l.past.begin(); return r.l.reflex(text, time.perf_counter())
+    x = go("What do you know about my dog?"); check("asked: his notes, and no model", x and x["status"] == "done" and x["calls"] == 0 and x["say"] == "Your dog is called Rex. Your dog is afraid of thunder." and not r.asked, x)
+    x = go("Forget everything about my dog"); check("forgotten after one card, not two", x and "2 notes" in x["say"] and len(r.asked) == 1 and r.m.notes.all() == ["I own a boat"], (x, r.asked))
+    x = go("Undo that"); check("and back with undo that", len(r.m.notes.all()) == 3 and not r.asked, (x, r.m.notes.all()))
+    x = go("Reset what you learned from me"); check("what it learned: one card as well", x and len(r.asked) == 1 and not r.m.ways and len(r.m.notes.all()) == 3, (x, r.asked)); go("Undo that"); check("and that comes back too", len(r.m.ways) == 2 and len(r.m.meant) == 1, r.m.ways); r.m.close()
+
+
+asking(); forgetting(); whole_way(); learned(); panel()
+print(f"{good}/{good + bad}"); sys.exit(bool(bad))
