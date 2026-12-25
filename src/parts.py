@@ -116,7 +116,7 @@ def mind(m, at, path):
         m.setdefault("context", 32768)
         m.setdefault("sees", False)
         m["extra"] = {"temperature": .3, **m.get("extra", {})}          # steps, not stories
-    if use in ("api", "local") and m.get("address") and not web(m["address"]):       # without http:// in front, the name of the PC is lost, and "None:80 cannot be reached" helps nobody
+    if use in ("api", "local") and m.get("address") and not web(re.sub(r"(?<=://)[^/?#@]*@", "", m["address"])):       # a name and password for a server behind a gate may stand in it. Without http:// in front, the name of the PC is lost, and "None:80 cannot be reached" helps nobody
         raise Wrong(f"{path.name}: {m['address']} is no address of a model. It looks like address = \"http://127.0.0.1:1234/v1\"")
     known = MODELS.get(m.get("maker") if use == "api" else use)
     if known:
