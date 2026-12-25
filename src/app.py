@@ -86,6 +86,7 @@ import sheet
 import speech
 from speakers import Speakers
 from whose import Whose
+import terppilot
 import tongue
 import undo
 import wake
@@ -3577,7 +3578,7 @@ class Server:
         beats = asyncio.create_task(self.beat(ws)) if role == "shell" else None         # kept in a name, or it might be cleared away while it runs
         if role == "panel":
             hears = await asyncio.get_running_loop().run_in_executor(None, self.other_ears)       # the first look loads the speech library, and that takes seconds
-            await ws.send_json(dict(t="settings", **self.settings, tongues=tongue.choices(), wrong=tongue.WRONG, ears=hears, client=str(HERE / "terppilot.py")))
+            await ws.send_json(dict(t="settings", **self.settings, tongues=tongue.choices(), wrong=tongue.WRONG, ears=hears, connect=terppilot.connect()))
             for m in list(self.latest.values()):
                 await ws.send_json(m)
         async for m in ws:

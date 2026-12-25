@@ -4,7 +4,7 @@
     python lab/outside_test.py rules        only who may do what: no window, no app
 """
 from here import LAB, ROOT, SCRATCH
-import asyncio, json, os, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+import asyncio, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 from pathlib import Path
 from types import SimpleNamespace as Fake
 ROOT = Path(ROOT)
@@ -52,6 +52,23 @@ def rules():
     except outside.Stop as e: told = str(e)
     del outside.privacy.names.shut
     check("a window on his private list is not named to them", "Northbank" not in told and '"todo"' in told, told)
+
+    adding()
+
+
+def adding():
+    """The line that adds it to Claude Code or Codex: whole paths in quotes, and the Python that has the packages. In a folder with a space in its name."""
+    root = HOME / "Program Files/Terp Pilot"; (root / "src").mkdir(parents=True); client, own = root / "src/terppilot.py", root / ".venv/Scripts/python.exe"; shutil.copyfile(terppilot.__file__, client)
+    run = lambda *a: subprocess.run([sys.executable, *a], capture_output=True, text=True, encoding="utf-8", env=dict(os.environ, PYTHONUTF8="1")); lines = lambda r: re.findall(r"(?m)^ *((?:claude|codex) mcp add .+)$", r.stdout + r.stderr)
+    r = run(str(client), "--help"); paths = [re.findall('"([^"]+)"', x) for x in lines(r)]; check("without a .venv: this Python, never a bare name", len(paths) == 2 and all(len(p) == 2 and Path(p[0]).is_file() and Path(p[1]).samefile(client) for p in paths), r)
+    own.parent.mkdir(parents=True); own.write_text(""); r = run(str(client), "--help"); want = f'-- "{own.resolve()}" "{client.resolve()}" mcp'
+    check("--help shows both lines as they are to be copied", lines(r) == [f"{who} mcp add terppilot {want}" for who in ("claude", "codex")], lines(r))
+    r = run("-S", str(client), "mcp"); check("another Python, without the packages: it says so, with the line that works", r.returncode == 1 and "Traceback" not in r.stderr and "is missing" in r.stderr and lines(r) == [f"claude mcp add terppilot {want}"], r)
+    exe, sys.executable = sys.executable, str(own.with_name("pythonw.exe")); had, terppilot.__file__ = terppilot.__file__, str(HOME / "none/src/terppilot.py")
+    try: said = terppilot.connect()
+    finally: sys.executable, terppilot.__file__ = exe, had
+    check("TerpPilot runs in pythonw, and that has no way to answer: python.exe beside it is named", f'"{own}"' in said, said)
+    page = (Path(app.__file__).parent / "ui/panel.html").read_text("utf-8"); check("the settings page shows that line", "line=set.connect||" in page and "connect=terppilot.connect()" in Path(app.__file__).read_text("utf-8"))
 
 
 def main():
