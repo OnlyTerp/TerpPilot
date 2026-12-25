@@ -87,6 +87,7 @@ class Warm:
     careful = False                             # does each of its steps get a second look before it runs? See Guard in small.py
     slow = False                                # does it take seconds to read a window? Then it gets one ahead of time, and after that only what changed
     hurry = ""                                  # said behind a request for steps, to one that likes to think first
+    patience = None                             # seconds a question may stay open after it was dropped, before the program behind it is ended, see lease.py. None: it finishes in its own time
     late = False                                # its last answer was complete, but the program behind it has not said so yet
     home = False                                # does it run on his own hardware? Then it was told what it can do in short, and hears the rest when that is needed, see host.py
     knows = ""                                  # what the program behind it tells the model about him, though nobody here did
@@ -228,7 +229,7 @@ class ClaudeBrain(Numbered):
                 raise
         while True:
             got = self.p.stdout.readline()
-            if not got and fresh:       # it now and then dies at the start, when another Claude is just writing the shared settings file
+            if not got and fresh and not self.dropped:       # it now and then dies at the start, when another Claude is just writing the shared settings file. A dropped question is not worth asking again
                 fresh = False
                 with self.door:
                     self.up()
@@ -330,6 +331,7 @@ class CodexBrain(Numbered):
     To cut an answer off would skip the hooks he has set up in Codex, and they belong to its end. So with hooks there are up to three threads that are told the same: while one writes
     to its end unseen, or his hooks run behind its answer, another one takes the next question. Telling costs no question, only that each of them reads what is new for itself."""
     long, hooks, several, turn, over, sides = LONG, True, False, (0, None, ""), False, ()     # hooks: are there any of his own; several: may there be more than one thread; turn: which question is asked, where, and what Codex calls it; over: Codex has ended
+    patience = property(lambda self: None if self.hooks else 10)       # with hooks a dropped answer is let go at once, or runs to its end so that they do too, and that may take long
     FINE, MOST = {"userMessage", "agentMessage", "reasoning"}, 3
     CUT = "(That was cut off here, because he went on or changed his mind. Nothing more of it was carried out.)"
     PAST = "(Nobody read that answer to its end, because he went on or changed his mind. No more of it was carried out than %s.)"
