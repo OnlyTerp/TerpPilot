@@ -37,7 +37,7 @@ def rules():
         check(f"behind the phrase in {text!r}", wake.behind(text, "Hey Terp"), want)
     # what he wants begins like the phrase, or the model wrote the phrase its own way
     for phrase, text, want in (("Hey Terp", "Hey Terp, heat up the soup.", "Heat up the soup."), ("Hey Terp", "Hey Terp. Hey, turn it up", "Hey, turn it up"), ("Hey Terp", "Hey Terp, trip to Rome, find flights", "Trip to Rome, find flights"), ("Hey Terp", "Hey Terp, hey there Delilah on Spotify", "Hey there Delilah on Spotify"),
-                               ("Hey Terp", "Hey Turb! Hey Terb, turn it up.", "Turn it up."), ("Hey Terp", "Hey, turn it up", "Turn it up"), ("Hey Terp", "Hey Turn, open YouTube", "Open YouTube"), ("Hey Terp", "Hey Tap.", ""), ("Pilot, wake up", "Pilot, wakeup, pile it up on the left", "Pile it up on the left"),
+                               ("Hey Terp", "Hey Turb! Hey Terb, turn it up.", "Turn it up."), ("Hey Terp", "Hey, turn it up", "Turn it up"), ("Hey Terp", "Hey Turn, open YouTube", "Open YouTube"), ("Hey Terp", "Hey, turn open YouTube", "Open YouTube"), ("Hey Terp", "Hey, turn stop.", "Stop."), ("Hey Terp", "Hey, turn turn it up", "Turn it up"), ("Hey Terp", "Hey, turn scroll down.", "Scroll down."), ("Hey Terp", "Hey, turn off the light", "Turn off the light"), ("Hey Terp", "Hey, turn Bluetooth off please.", "Turn Bluetooth off please."), ("Hey Terp", "Hey Tap.", ""), ("Pilot, wake up", "Pilot, wakeup, pile it up on the left", "Pile it up on the left"),
                                ("Hey Stella", "Hey Stella, hey, stop.", "Hey, stop."), ("Hey Stella", "Hey, stop.", "Hey, stop.")):
         check(f"behind {phrase!r} in {text!r}", wake.behind(text, phrase), want)
     import likely

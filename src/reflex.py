@@ -364,15 +364,15 @@ def plain(text):
 
 
 # How the ears write the words of these commands when he has an accent: "wolume up", "scroll don", "mood it", "close dis tap". In a command of that shape they can only mean one thing.
-# Real words count only in the place given here. Left out is what may mean something else: "on mute", "tone it down", "go pack", "escape this", "lost tab", "scroll to the button", and "close this tap", which can be about water.
+# Real words count only in the place given here. Left out is what may mean something else: "on mute", "tone it down", "go pack", "the Nest tab", "rezoom", "escape this", "lost tab", "scroll to the button", and "close this tap", which can be about water.
 MISHEARD = [(re.compile(p), right) for p, right in (
     (r"\b(?:de|da|ze|za|zee|duh)\b(?= \w)", "the"), (r"\b(?:dis|zis|dees)\b", "this"), (r"\b(?:dat|zat)\b", "that"),
     (r"\b(?:wolume|bolume|folume|volum|wolum|volumn|wolumn)\b|^valium(?= (?:up|down|op|don)\b)", "volume"), (r"\b(?:wideo|bideo|fideo|widio|vidio)\b", "video"), (r"\b(?:musik|muzik|moosic|muzic)\b", "music"),
     (r"^(?:scrawl|scrol|skroll|scroal|escroll)\b(?= \w)", "scroll"), (r"^((?:scroll|volume|turn)(?: (?:it|that|this|(?:the|my) (?:volume|music|sound|video)))?) (?:don|done|dawn|dun|dunn|dow|dune|town)\b", r"\1 down"),
     (r"^((?:scroll|volume|turn)(?: (?:it|that|this|(?:the|my) (?:volume|music|sound|video)))?) (?:op|ap|ub|hup)\b", r"\1 up"), (r"^(?:tern|tarn|toorn)(?= (?:it|that|this|up|down|(?:the|my) (?:volume|music|sound|video))\b)", "turn"),
-    (r"^(?:pose|boss)(?= (?:the|my) (?:video|music|song|movie|track|podcast|stream)$)|^(?:paws|pauze|pawz|poz)(?= \w)", "pause"), (r"^(pause|mute|unmute) (?:eat|id|et)$", r"\1 it"), (r"^(?:rezume|rezoom|resoom|rezum)\b", "resume"),
+    (r"^(?:pose|boss)(?= (?:the|my) (?:video|music|song|movie|track|podcast|stream)$)|^(?:paws|pauze|pawz|poz)(?= \w)", "pause"), (r"^(pause|mute|unmute) (?:eat|id|et)$", r"\1 it"), (r"^(?:rezume|resoom|rezum)\b", "resume"),
     (r"^(?:mood|moot|mewt|myut|miut)(?= (?:it|this|that|the (?:sound|volume|pc|computer|video|stream|music))$)", "mute"), (r"^(?:un ?(?:mewt|myut|moot|mood)|un mute)\b", "unmute"),
-    (r"^((?:go to |switch to )?(?:the )?)(?:nex|nekst|nest|neck)(?= ta[bp]$)", r"\1next"), (r"\b(?:prewious|prefious|prebious|previus)\b", "previous"), (r"\b(next|previous|last) tap$", r"\1 tab"),
+    (r"^((?:go to |switch to )?(?:the )?)(?:nex|nekst|neck)(?= ta[bp]$)", r"\1next"), (r"\b(?:prewious|prefious|prebious|previus)\b", "previous"), (r"\b(next|previous|last) tap$", r"\1 tab"),
     (r"^go (?:beck|bek|bec|bak|bach)\b", "go back"), (r"\b(?:forvard|forwart|forvart|vorward|foward)\b|(?<=^go )foreword\b", "forward"),
     (r"^(?:refrech|refres|reefresh|rifresh|re fresh|refrash)\b", "refresh"), (r"^(?:relod|re load|riload|reeload)\b", "reload"), (r"\bpaige$", "page"), (r"^(?:skeep|eskip)\b", "skip"),
     (r"^((?:scroll|volume|turn)\b.*) (?:a|ah|uh|eh) (?:bit|beat|beet|bid|bet)$", r"\1 a bit"), (r"^(scroll\b.*) (?:two|too|tu|ta) the (?=top$|bottom$)", r"\1 to the "),

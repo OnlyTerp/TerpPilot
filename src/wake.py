@@ -41,6 +41,7 @@ def usable(phrase):
 
 
 VERB = re.compile(r"(?i)(?:turn|type|tap|tell|try|take|play|open|close|put)$")      # "Hey, turn it up" is his phrase with half of it lost, and what he wants begins at "turn"
+TURNS = re.compile(r"(?i)(?!turn\b)|turn (?:(?:it|this|that|these|those|them|the|my|off|on|up|down|left|right|to|back|around|over|everything|all)\b|(?!(?:turn|scroll|put|pile|page|tell|what)\b).*\b(?:on|off|up|down)(?:,? please)?\W*$)")     # "Hey, turn open Discord" and "Hey, turn stop" is the whole phrase, written down wrong
 AGAIN = .2              # how far the phrase may be off where it is only looked for a second time: "Hey Terp! Hey Turb, what time is it?"
 
 
@@ -51,7 +52,7 @@ def behind(text, phrase):
         far, n = min(((float(one.near(likely.sound(" ".join(said[:k])))[0]), k) for k in range(1, min(len(said), len(phrase.split()) + 2) + 1) if not words.is_stop(" ".join(said[:k]))), default=(1, 0))       # a stop is never part of it: "Hey Stella, hey, stop"
         if far > most:
             break
-        said = said[n - (far > AGAIN and n < len(said) and bool(VERB.match(said[n - 1]))):]
+        said = said[n - (far > AGAIN and n < len(said) and bool(VERB.match(said[n - 1]) and TURNS.match(" ".join(said[n - 1:])))):]
     rest = re.sub(r"^\W+", "", " ".join(said))
     return rest[:1].upper() + rest[1:]
 

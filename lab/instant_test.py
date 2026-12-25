@@ -153,11 +153,11 @@ print(f"     {sum(got == [want] for _, want, got in done)} of {len(done)} loose 
 # ---- an accent, the way the ears write it --------------------------------------------------------
 ACCENTS = {"close dis tap": "close this tab", "clothes this tab": "close this tab", "Can you scroll don a bit?": "scroll down", "scrawl down": "scroll down", "scroll op": "scroll up", "scroll to ze bottom of ze page": "scroll to the bottom",
            "Pose the video, please.": "pause", "paws it": "pause", "pause eat": "pause", "mood it": "mute", "un mute": "unmute", "Wolume up.": "volume up", "turn the wolume don": "volume down", "turn it op": "volume up", "set de wolume to forty": "volume to 40",
-           "Go to the next tap.": "next tab", "nest tab": "next tab", "prewious tab": "previous tab", "go beck": "go back", "re fresh dis page": "refresh", "exit full scream": "exit full screen"}
+           "Go to the next tap.": "next tab", "neck tab": "next tab", "prewious tab": "previous tab", "go beck": "go back", "re fresh dis page": "refresh", "exit full scream": "exit full screen"}
 for text, meant in ACCENTS.items():
     got = at_once(text, Elsewhere); check(f"meant as {meant!r}: " + text, any(got) and got == at_once(meant, Elsewhere) and reflex.shaped(text), got)
 for text in ("close this tap", "close the tap", "close the clothes tab", "on mute", "mood", "it's moot", "mood music", "pose", "pose this question", "boss it", "tone it down", "go pack", "go town", "go done", "page done", "I need a valium", "lost tab", "go to the previews tab",
-             "last tap dance", "scroll to the button", "scroll town hall", "volume app", "turn dis on", "don't mood it", "did you pose the video", "foreword", "scrawl", "da vinci", "neck pain"):
+             "last tap dance", "scroll to the button", "scroll town hall", "volume app", "turn dis on", "don't mood it", "did you pose the video", "foreword", "scrawl", "da vinci", "neck pain", "go to the Nest tab", "nest tab", "rezoom"):
     check("no accent, or not certain: " + text, not any(at_once(text, Elsewhere)), at_once(text, Elsewhere))
 for text in ("delete dis", "erase dat", "clear dis", "send dis", "send dat message", "buy dis", "post dis", "undo dat", "yes dis", "do dat", "close dis"):
     check("nothing that erases, sends or answers is mended: " + text, not any(at_once(text, Elsewhere)) and reflex.plain(text).split()[-1] != "this" and words.verdict(text) == words.verdict(reflex.plain(text)), reflex.plain(text))

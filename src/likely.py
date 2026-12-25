@@ -245,6 +245,8 @@ class Likely(Sounds):
                     break                               # never over a comma, and never a yes or a no
                 if not inside & odd and not (inside & beside and j - i > 1) or any(w in words.SMALL and sure[k] >= UNSURE for w, k in ((run[0], i), (run[-1], j - 1))):
                     continue
+                if j - i == 1 and re.search(r"'(?!s$)", run[0]):
+                    continue                            # "I'll be there" is not "Isla be there". Beside another word it may be: "we'll son" is Wilson
                 for heard, end in [(run, "")] + ([(run[:-1] + [re.sub(r"'?s$", "", run[-1])], re.search(r"'?s$", run[-1])[0])] if len(run[-1]) > 3 and run[-1].endswith("s") else []):
                     far = self.near(sound(" ".join(heard)))
                     for at in far.argsort()[:3]:
