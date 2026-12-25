@@ -2,16 +2,16 @@
 /* A small made-up world to try the thinking in: seeds, tool rules, day and night, lava, water, sand that falls, one skeleton, one creeper, digging that never comes back, and for the evening cows, sheep, a furnace, chests, beds and doors.
    It counts what was mined and every death itself, so nobody has to believe the body. It is not Minecraft and proves nothing about playing it.
    A body in the real game takes the place of this file: the same look, report, find, route, begin and cancel. */
-const { FROM, RECIPES, ANY, makeable, best, fuel } = require('./plan'), { FLAG, house } = require('./house')
+const { named, FROM, RECIPES, ANY, makeable, best, fuel } = require('./plan'), { FLAG, house } = require('./house')
 
 const W = 40, H = 34, TICKS = 20, DAY = 24000
-const AIR = 0, DIRT = 1, STONE = 2, LOG = 3, COAL = 4, IRON = 5, LAVA = 6, WATER = 7, SAND = 8, ROCK = 9, COBBLE = 10, TABLE = 11, TORCH = 12, PLANK = 13, FURNACE = 14, CHEST = 15, BED = 16, DOOR = 17, AJAR = 18
-const NAMES = ['air', 'dirt', 'stone', 'log', 'coal_ore', 'iron_ore', 'lava', 'water', 'sand', 'bedrock', 'cobblestone', 'crafting_table', 'torch', 'planks', 'furnace', 'chest', 'bed', 'door', 'open_door']
+const AIR = 0, DIRT = 1, STONE = 2, LOG = 3, COAL = 4, IRON = 5, LAVA = 6, WATER = 7, SAND = 8, ROCK = 9, COBBLE = 10, TABLE = 11, TORCH = 12, PLANK = 13, FURNACE = 14, CHEST = 15, BED = 16, DOOR = 17, AJAR = 18, WOOL = 19
+const NAMES = ['air', 'dirt', 'stone', 'log', 'coal_ore', 'iron_ore', 'lava', 'water', 'sand', 'bedrock', 'cobblestone', 'crafting_table', 'torch', 'planks', 'furnace', 'chest', 'bed', 'door', 'open_door', 'wool']
 const CODE = Object.fromEntries(NAMES.map((n, i) => [n, i]))
 const OPEN = NAMES.map((_, i) => i === AIR || i === LAVA || i === WATER || i === TORCH || i === AJAR)
 const WHAT = NAMES.map((_, i) => (OPEN[i] ? FLAG.OPEN : 0) | (i === AIR || i === WATER ? FLAG.FREE : 0) | (i === LAVA ? FLAG.LAVA : i === WATER ? FLAG.WATER : i === SAND ? FLAG.FALLS : 0) | ([DIRT, STONE, COAL, IRON, SAND].includes(i) ? FLAG.WILD : 0) | (i === DOOR || i === AJAR ? FLAG.DOOR | FLAG.NOFLOOR : 0))          // for the house
-const DROPS = { [DIRT]: 'dirt', [STONE]: 'cobblestone', [LOG]: 'log', [COAL]: 'coal', [IRON]: 'raw_iron', [SAND]: 'sand', [COBBLE]: 'cobblestone', [TABLE]: 'crafting_table', [TORCH]: 'torch', [PLANK]: 'planks', [FURNACE]: 'furnace', [CHEST]: 'chest', [BED]: 'bed', [DOOR]: 'door', [AJAR]: 'door' }
-const HARD = { [STONE]: [150, 23, 12], [COBBLE]: [200, 30, 15], [COAL]: [300, 45, 23], [IRON]: [300, 45, 23], [LOG]: [60, 60, 60], [TABLE]: [50, 50, 50], [PLANK]: [60, 60, 60], [TORCH]: [1, 1, 1], [FURNACE]: [350, 53, 26], [CHEST]: [75, 75, 75], [BED]: [6, 6, 6], [DOOR]: [90, 90, 90], [AJAR]: [90, 90, 90] }       // ticks: by hand, with wood, with stone
+const DROPS = { [DIRT]: 'dirt', [STONE]: 'cobblestone', [LOG]: 'log', [COAL]: 'coal', [IRON]: 'raw_iron', [SAND]: 'sand', [COBBLE]: 'cobblestone', [TABLE]: 'crafting_table', [TORCH]: 'torch', [PLANK]: 'planks', [FURNACE]: 'furnace', [CHEST]: 'chest', [BED]: 'bed', [DOOR]: 'door', [AJAR]: 'door', [WOOL]: 'wool' }
+const HARD = { [STONE]: [150, 23, 12], [COBBLE]: [200, 30, 15], [COAL]: [300, 45, 23], [IRON]: [300, 45, 23], [LOG]: [60, 60, 60], [TABLE]: [50, 50, 50], [PLANK]: [60, 60, 60], [TORCH]: [1, 1, 1], [FURNACE]: [350, 53, 26], [CHEST]: [75, 75, 75], [BED]: [6, 6, 6], [DOOR]: [90, 90, 90], [AJAR]: [90, 90, 90], [WOOL]: [24, 24, 24] }       // ticks: by hand, with wood, with stone
 const USES = { wooden_pickaxe: 59, stone_pickaxe: 131, stone_sword: 131, iron_pickaxe: 250, iron_sword: 250 }
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 const ROUND = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]
@@ -27,7 +27,7 @@ class World {
     this.r = dice(seed * 7919 + 13); this.hang = hang; this.sloppy = sloppy
     this.time = clock ?? Math.floor(this.r() * 12000); this.age = 0
     this.map = new Uint8Array(W * W * H); this.hot = new Uint8Array(W * W * H); this.where = Object.fromEntries([LOG, COAL, IRON, LAVA, WATER, TABLE, TORCH, FURNACE, CHEST, BED].map(c => [c, new Set()]))
-    this.mined = {}; this.deaths = 0; this.killed = 0; this.how = ''; this.due = []; this.call = null; this.evening = evening; this.placed = new Set(); this.oven = null; this.house = null; this.sleeping = false; this.chests = {}; this.kept = {}
+    this.mined = {}; this.deaths = 0; this.killed = 0; this.how = ''; this.due = []; this.call = null; this.evening = evening; this.placed = new Set(); this.given = new Set(); this.oven = null; this.house = null; this.sleeping = false; this.chests = {}; this.kept = {}
     this.make()
     this.me = { ...this.spawn, hp: 20, food: 20, air: 20, fire: 0 }; this.fell = 0; this.bag = {}; this.left = {}
     this.him = { ...this.spawn, x: this.spawn.x + 2, hp: 20, got: {} }; this.him.y = this.top(this.him.x, this.him.z) + 1
@@ -40,7 +40,7 @@ class World {
   open (x, y, z) { return OPEN[this.get(x, y, z)] }
   put (x, y, z, c) {
     const i = at(x, y, z), was = this.map[i]
-    this.where[was]?.delete(i); this.map[i] = c; this.where[c]?.add(i); if (c === AIR || c === WATER) this.placed.delete(i)
+    this.where[was]?.delete(i); this.map[i] = c; this.where[c]?.add(i); if (c === AIR || c === WATER) { this.placed.delete(i); this.given.delete(`${x},${y},${z}`) }
     if (was === LAVA || c === LAVA) for (const [a, b, d] of ROUND) if (y + b >= 0 && y + b < H) this.hot[at(x + a, y + b, z + d)] += (c === LAVA) - (was === LAVA)
     if (this.age && c === AIR) {                            // what was behind it comes down or in
       if (this.get(x, y + 1, z) === SAND) this.due.push([this.age + 4, 'fall', x, y + 1, z])
@@ -159,12 +159,13 @@ class World {
   own (kind) { let hit = null; for (const i of this.placed) { const p = cell(i); if (this.map[i] === CODE[kind] && !(hit && hit.far <= far(this.me, p))) hit = { ...p, far: far(this.me, p) } } return hit }
   stock (what) { return this.bag[what] || 0 }
   hisChest () { return [...this.where[CHEST]].filter(i => !this.placed.has(i)).map(cell).filter(p => far(p, this.him) <= 5)[0] || null }
+  block (of) { const c = CODE[named(of)]; return c > 0 && !OPEN[c] && ![TABLE, FURNACE, CHEST, BED, DOOR].includes(c) }
   /* Where he looks: him.look is a place over the ground. Without one it is eight steps to the east. */
   gaze () { const h = this.him, l = h.look || { x: Math.min(W - 3, h.x + 8), z: h.z }, y = l.y ?? this.top(l.x, l.z) + 1, a = l.x - h.x, b = l.z - h.z; return { at: l.at || { x: l.x, y: y - 1, z: l.z }, free: { x: l.x, y, z: l.z }, way: h.way || (Math.abs(a) >= Math.abs(b) ? [Math.sign(a) || 1, 0] : [0, Math.sign(b)]) } }
   stock (of) { return this.bag[of] || 0 }
   fits (p, what) { return OPEN[this.get(p.x, p.y, p.z)] && !(/^(crafting_table|furnace|chest)$/.test(what) && this.plot?.has(`${p.x},${p.y},${p.z}`)) && (!this.wet(p.x, p.y, p.z) || this.plot?.has(`${p.x},${p.y},${p.z}`)) && ROUND.some(([a, b, c]) => !this.open(p.x + a, p.y + b, p.z + c)) && (what !== 'chest' || !SIDES.some(([a, b]) => this.get(p.x + a, p.y, p.z + b) === CHEST)) }
   taken (p) { return [this.him, ...this.beasts].some(e => !e.gone && e.x === p.x && e.z === p.z && (e.y === p.y || e.y + 1 === p.y)) }
-  prey (kind, skip) { return this.beasts.filter(e => !e.gone && !e.kept && (kind !== 'wool' || e.name === 'sheep') && !skip.has('a' + e.id)).map(e => ({ id: e.id, x: e.x, y: e.y, z: e.z, far: far(this.me, e) })).sort((a, b) => a.far - b.far)[0] || null }
+  prey (kind, skip) { return this.beasts.filter(e => !e.gone && !e.kept && (kind !== 'wool' || e.name === 'sheep' && (!this.only || (e.dye || 'white') === this.only)) && !skip.has('a' + e.id)).map(e => ({ id: e.id, x: e.x, y: e.y, z: e.z, far: far(this.me, e) })).sort((a, b) => a.far - b.far)[0] || null }
   foe (skip) { return this.mobs.filter(x => !x.gone && x.name !== 'creeper' && !skip.has('a' + x.id) && far(x, this.him) < 12 && this.sees(x, this.him)).map(x => ({ id: x.id, x: x.x, y: x.y, z: x.z, far: far(x, this.me) }))[0] || null }
   bed () { return this.own('bed') }
   lie () { const m = this.me; for (const [a, b] of SIDES) { const at = { x: m.x + a, y: m.y, z: m.z + b }, head = { x: m.x + 2 * a, y: m.y, z: m.z + 2 * b }; if ([at, head].every(p => this.get(p.x, p.y, p.z) === AIR && this.floor(p.x, p.y - 1, p.z))) return { at, head } } return null }

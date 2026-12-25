@@ -111,6 +111,7 @@ def unproven(line):
     if not files or not all(files):
         return "has no record beside it" if not files else "names a record that is not there"
     kept = [d if isinstance(d, dict) else dict(results=d) for d in (json.loads(f.read_text("utf-8")) for f in files)]
+    for d in kept: d["results"] = [r for r in d["results"] if r.get("what") != "TerpPilot's own rights"]          # the first record of real_test.py has it as right that a normal user's rights could not be tried
     rows = [r for d in kept for r in d["results"]]
     minutes = [r["seconds"] / 60 for r in rows if "seconds" in r]
     if minutes:

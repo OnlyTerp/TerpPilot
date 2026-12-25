@@ -7,6 +7,7 @@ const { far, TICKS } = require('./pretend')
 const { OPEN, WILD, NOFLOOR, FREE, DOOR } = FLAG, SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 const MEAT = new Set(['cow', 'pig', 'sheep', 'chicken', 'rabbit', 'mooshroom'])
 const KEPT = /fence|_wall$|glass|_planks$|_door$|bricks|hay_block|water_cauldron|_slab$|_stairs$/              // where an animal can walk up to one of these, it may be somebody's
+const DYES = ['white', 'orange', 'magenta', 'light_blue', 'yellow', 'lime', 'pink', 'gray', 'light_gray', 'cyan', 'purple', 'blue', 'brown', 'green', 'red', 'black']          // as the game numbers them
 const nap = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 class Home extends Real {
@@ -51,6 +52,8 @@ class Home extends Real {
 
   /* How many it has of exactly that. */
   stock (of) { this.count(); return this.one[of] || (this.R.itemsByName[of] ? 0 : this.sum.bag[of] || 0) }
+  /* Can that be set down and stay, as a wall or a roof? of: a block's name, or planks, log, wool of any kind. */
+  block (of) { const R = this.R, b = R.blocksByName[of]; return /^(planks|log|wool)$/.test(of) || Object.hasOwn(R.blocksByName, of) && Object.hasOwn(R.itemsByName, of) && !(this.flags[b.minStateId] & (OPEN | DOOR)) && !/_(bed|door|trapdoor)$|^(crafting_table|furnace|chest)$/.test(of) }
   kindOf (p) { return this.name(p).replace(/^stripped_|_(log|wood|planks|stem|hyphae)$/g, '') }
   /* The wood it has most of, or that of the nearest tree. */
   wood () { this.count(); const all = Object.entries(this.one).filter(([k]) => /_(planks|log)$/.test(k)).map(([k, n]) => [k.replace(/^stripped_|_(planks|log)$/g, ''), k.endsWith('_log') ? 4 * n : n]).sort((a, b) => b[1] - a[1])[0]; if (all?.[1] >= 8) return all[0]; const p = this.find('log'); return p ? this.kindOf(p) : all?.[0] || 'oak' }
@@ -77,8 +80,8 @@ class Home extends Real {
     for (const e of Object.values(this.bot.entities)) {
       if (!(kind === 'wool' ? e.name === 'sheep' : MEAT.has(e.name)) || skip.has('a' + e.id)) continue
       const m = e.metadata || [], c = this.cell(e.position), f = far(this.me, c), dye = e.name === 'sheep' ? m[this.fleece] ?? 0 : 0
-      if (f > 90 || m[this.called] || m[this.young] === true || this.led.has(e.id) || e.vehicle || e.passengers?.length || e.equipment?.some(Boolean) || this.wet(c.x, c.y, c.z) || kind === 'wool' && dye & 16) continue
-      all.push({ id: e.id, ...c, far: f, cost: f + (kind === 'wool' && colour && !colour.startsWith(['white', 'orange', 'magenta', 'light_blue', 'yellow', 'lime', 'pink', 'gray', 'light_gray', 'cyan', 'purple', 'blue', 'brown', 'green', 'red', 'black'][dye & 15] + '_') ? 40 : 0) })
+      if (f > 90 || m[this.called] || m[this.young] === true || this.led.has(e.id) || e.vehicle || e.passengers?.length || e.equipment?.some(Boolean) || this.wet(c.x, c.y, c.z) || kind === 'wool' && (dye & 16 || this.only && DYES[dye & 15] !== this.only)) continue
+      all.push({ id: e.id, ...c, far: f, cost: f + (kind === 'wool' && colour && !colour.startsWith(DYES[dye & 15] + '_') ? 40 : 0) })
     }
     return all.sort((a, b) => a.cost - b.cost).slice(0, 8).find(p => !this.kept(p)) || null
   }

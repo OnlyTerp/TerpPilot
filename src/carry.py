@@ -48,7 +48,7 @@ for f, args, back in ((u.CreateWindowExW, [w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWOR
                       (u.PeekMessageW, [c.POINTER(Msg), w.HWND, w.UINT, w.UINT, w.UINT], w.BOOL), (u.DispatchMessageW, [c.POINTER(Msg)], c.c_ssize_t), (u.SetLayeredWindowAttributes, [w.HWND, w.DWORD, w.BYTE, w.DWORD], w.BOOL),
                       (u.SetWindowPos, [w.HWND, w.HWND, c.c_int, c.c_int, c.c_int, c.c_int, w.UINT], w.BOOL), (u.DestroyWindow, [w.HWND], w.BOOL), (u.WindowFromPoint, [w.POINT], w.HWND), (u.GetCursorPos, [c.POINTER(w.POINT)], w.BOOL),
                       (u.PostMessageW, [w.HWND, w.UINT, w.WPARAM, w.LPARAM], w.BOOL), (u.GetGUIThreadInfo, [w.DWORD, c.POINTER(Input)], w.BOOL), (u.GetWindowThreadProcessId, [w.HWND, c.POINTER(w.DWORD)], w.DWORD),
-                      (u.RealChildWindowFromPoint, [w.HWND, w.POINT], w.HWND), (u.ScreenToClient, [w.HWND, c.POINTER(w.POINT)], w.BOOL), (k.GetModuleHandleW, [w.LPCWSTR], c.c_void_p), (reg.RegOpenKeyExW, [c.c_void_p, w.LPCWSTR, w.DWORD, w.DWORD, c.c_void_p], c.c_long), (k.CreateEventExW, [c.c_void_p, w.LPCWSTR, w.DWORD, w.DWORD], w.HANDLE),
+                      (u.RealChildWindowFromPoint, [w.HWND, w.POINT], w.HWND), (u.SendMessageTimeoutW, [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, c.c_void_p], c.c_ssize_t), (u.ScreenToClient, [w.HWND, c.POINTER(w.POINT)], w.BOOL), (k.GetModuleHandleW, [w.LPCWSTR], c.c_void_p), (reg.RegOpenKeyExW, [c.c_void_p, w.LPCWSTR, w.DWORD, w.DWORD, c.c_void_p], c.c_long), (k.CreateEventExW, [c.c_void_p, w.LPCWSTR, w.DWORD, w.DWORD], w.HANDLE),
                       (k.VirtualProtect, [c.c_void_p, c.c_size_t, w.DWORD, c.POINTER(w.DWORD)], w.BOOL)):
     f.argtypes, f.restype = args, back
 
@@ -425,12 +425,15 @@ class Trip:
                 self.release()
 
     def release(self):
-        """The app's own carrying ends: over our window if it was taken, else given up as with the escape key. On a full PC it can miss that, and would let go later over whatever he points at: so it is told again."""
-        for _ in range(4):
+        """The app's own carrying ends: over our window if it was taken, else given up as with the escape key. On a full PC it can miss that, and would let go later over whatever he points at: so it is told again.
+        But not while it answers nobody: then the first one still waits there, and the others would come to the page behind it, where escape closes what is open."""
+        gone = lambda: not carried(self.hwnd)
+        for again in range(4):
             self.follow()
-            taken = self.came and self.pump(self.safe, .3)
-            u.PostMessageW(self.hwnd, *((0x202, 0, 0) if taken else (0x100, 27, 1)))
-            if self.pump(lambda: not carried(self.hwnd), 1.5):
+            if not again or u.SendMessageTimeoutW(self.hwnd, 0, 0, 0, 2, 300, None) and not self.pump(gone, .3):         # asked overtakes posted, so a moment more
+                taken = self.came and self.pump(self.safe, .3)
+                u.PostMessageW(self.hwnd, *((0x202, 0, 0) if taken else (0x100, 27, 1)))
+            if self.pump(gone, 1.5):
                 break
 
     def where(self):
