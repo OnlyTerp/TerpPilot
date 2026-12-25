@@ -46,7 +46,7 @@ button{cursor:default;transition:background .12s,color .12s,transform .12s}butto
 .ended #line{color:var(--ink)}
 #sub{color:var(--dim);font-size:13px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#sub:empty{display:none}.near:not(.long,.ask) #words{padding:8px 0}.near #sub,.ask #sub{white-space:pre-line;overflow-wrap:anywhere;max-height:108px;overflow:auto;user-select:text}
 /* why it did not start: two lines of it without a mouse, all of it with one */
-.why #words{padding:8px 0}.why:not(.near,.ask) #sub{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}.why:not(.near,.ask) #sub:empty{display:none}
+.why #words{padding:8px 0}.why #sub{text-wrap:pretty}.why:not(.near,.ask) #sub{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}.why:not(.near,.ask) #sub:empty{display:none}
 /* it goes on by itself, so it is not red and its button does not call for him */
 .heals #mark i{background:var(--off)}@media(forced-colors:active){.heals #mark i{background:GrayText}}
 #time{flex:none;color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}#time:empty{display:none}
