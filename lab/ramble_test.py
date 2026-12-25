@@ -12,7 +12,7 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parents[1] / "src"
 sys.path[:0] = [str(SRC)]; sys.stdout.reconfigure(encoding="utf-8")
 LONG, LIMIT = 3000, .4          # letters, and seconds of work. It aims at 50 ms; a busy PC gets some slack, and what goes wrong here takes minutes
-MODULES = "words tongue reflex when lists dictate digits pins weather".split()
+MODULES = "words tongue reflex when lists dictate digits pins weather count".split()
 FIRST = {"text", "said", "goal", "heard", "first", "want", "line", "phrase"}
 GIVEN = dict(said="open the browser", what="open the browser", then="open the browser", second="and play it", whole="open the browser", name="shopping", n=3, seen="", own=(), ordinary=lambda w: False,
              label={"open"}, need={"open"}, rows=[], tabs=[], page=None, look=lambda: [], recent={}, desktop=None, alarm=True, text="open the browser", got=["open", "the"])
@@ -21,7 +21,7 @@ STORY = ("um so basically what I was thinking is that you know we could maybe um
 CLAUSES = "Okay, so, uh, can you please, like, scroll down a bit and, um, click on the, the, the second one, no, the third one, and then, you know, write in the box that I don't want it any more, thanks, and stop the video. "
 ESTORY = "pues mira yo estaba pensando que ayer fui al mercado y compré unas manzanas y luego vino mi hermano y me dijo que tenía hambre y que no quería cocinar y entonces nos fuimos a comer y a pasear un rato y "
 UNITS = ["um ", "um, ", "no ", "no no wait ", "stop. ", "stop, ", "okay ", "please ", "can you ", "and ", "and then ", "for ", "the ", "a ", "7 ", "twenty ", "5 minutes and ", "! ", "!", ". ", ", ", "... ", "\u2026 ", "\"", "' ", "don't ", "word ", "aa-", "7.", "x y ", "  ", "\n",
-         "there is already a tab open ", "some more ", "a little bit more ", "scroll it down a bit more ", "right now ", "thank you ", "turn it up and ", "set a timer for ten minutes and ", "the first of ", "remind me to ", "scratch that. ", "new line ", "quote ", "in the tab ", "yes no "]
+         "there is already a tab open ", "some more ", "a little bit more ", "scroll it down a bit more ", "right now ", "thank you ", "turn it up and ", "set a timer for ten minutes and ", "the first of ", "remind me to ", "scratch that. ", "new line ", "quote ", "in the tab ", "yes no ", "please dear ", "thank you dear ", "by the way ", "aa.aa "]
 TEXTS = [(u * LONG)[:LONG] for u in UNITS] + [f"{a}{(u * LONG)[:LONG - 40]}{b}" for a, u, b in (("scroll down", " some more", " x"), ("open it", " there is already a tab open", " x"), ("", "no ", "write it instead"), ("add milk", " please", " x"), ("my printer is not working", " right now", " x"), ("yes", " ! ", "x"), ("cancel", " . ", "x"))] + \
         [f(t) for t in (STORY, CLAUSES) for f in (str, str.upper, lambda t: t * 3, lambda t: (t * 20)[:LONG], lambda t: re.sub(r"\W+", "", t * 20)[:LONG], lambda t: re.sub(r"[^\w']+", " ", t * 20)[:LONG])]
 
@@ -57,7 +57,7 @@ def part(which):
     import tongue
     if which != "en":
         tongue.use(which)
-    texts = TEXTS if which == "en" else [(t * 20)[:LONG] for t in (ESTORY, "y ", "no ", ". ", ", ", "por favor ")]
+    texts = TEXTS if which == "en" else [(t * 20)[:LONG] for t in (ESTORY, "y ", "no ", ". ", ", ", "por favor ")] + [f"{a} {(b + ' ') * 40}!" for a, b in (("recuérdame", "cero uno"), ("no", "y luego"), ("", "me puedes"), ("despiértame", "mañana a las siete y media"))]
     for name, f, more in functions():
         say("at", name)
         slow, text = max((took(lambda t: f(t, **more), t), t) for t in texts)
