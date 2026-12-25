@@ -110,6 +110,12 @@ def going_on():
     s, doc = session(ONE, THREE), Doc(OLD, 0, len(OLD)); say(s, doc, "More formal."); say(s, doc, "No, warmer."); check("\"no, warmer\" starts from the text before that change", (OLD in s.asked[1], ONE in s.asked[1], "<request>warmer</request>" in s.asked[1]), (True, False, True))
     s, doc = session(ONE, TWO), Doc(OLD, 0, len(OLD)); say(s, doc, "Shorter."); say(s, doc, "No, even shorter."); check("\"no, even shorter\" goes on with it", (OLD in s.asked[1], ONE in s.asked[1]), (False, True))
     s, doc = session(ONE, TWO), Doc(OLD, 0, len(OLD)); say(s, doc, "Shorter."); say(s, doc, "Undo that."); check("undone, and on from there", (say(s, doc, "More formal."), doc.text, OLD in s.asked[1]), (CHANGED, TWO, True))
+    s, doc = session(ONE, TWO), Doc(OLD, 0, len(OLD)); say(s, doc, "Shorter."); say(s, doc, "Undo that."); check("undone, and try again: the same order in other words", (say(s, doc, "Try again."), doc.text, f"<text_before>\n{ONE}\n</text_before>" in s.asked[1]), (CHANGED, TWO, True))
+    s, doc = session(), Doc("a \U0001f600", 2, 3); say(s, doc, "Remove the emojis."); check("nothing is left of it, so there is nothing to go on with", (doc.text, s.changed, say(s, doc, "Shorter.")), ("a ", None, "typed"))
+    s, doc = session(ONE, "The lamp broke.", "Lamp broke."), Doc(OLD + "\nThe lamp is broken now.", 0, len(OLD)); say(s, doc, "Shorter."); doc.a, doc.z = len(ONE) + 1, len(doc.text); say(s, doc, "Shorter.")
+    check("a second marked text: they go on with that one", (say(s, doc, "Even shorter."), doc.text), (CHANGED, ONE + "\nLamp broke.")); say(s, doc, "The original."); check("and its original is its own", doc.text, ONE + "\nThe lamp is broken now.")
+    s, doc = session(ONE, TWO, THREE), Doc(OLD, 0, len(OLD)); [say(s, doc, x) for x in ("Shorter.", "Even shorter.", "Undo that.", "More formal.")]; check("undone in the middle, and on from what stands there", (doc.text, ONE in s.asked[2], TWO in s.asked[2]), (THREE, True, False))
+    s, doc = session(ONE, TWO), Doc(OLD, 0, len(OLD)); say(s, doc, "Shorter."); two = Doc("x " + ONE); check("another window with the same text: a word", (say(s, two, "Even shorter.", window_id=9), two.text), ("typed", "x " + ONE + "Even shorter."))
     s, doc = session(ONE, TWO), Doc(OLD, 0, len(OLD)); say(s, doc, "Shorter."); doc.a = 0; check("marked by hand, it can go on as well", (say(s, doc, "Try again."), doc.text), (CHANGED, TWO))
     # what must not happen
     def after(*do, said="Even shorter.", **how):
