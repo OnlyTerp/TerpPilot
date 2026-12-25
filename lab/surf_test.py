@@ -58,6 +58,26 @@ def words_alone():
         except surf.Trouble as e: said.append(str(e))
     check("no tab is his mail: it says so, and does not stop at a page that asks for an address", said == ["none of your tabs is your mail"] * 3 and not pressed, (said, pressed))
     x = types.SimpleNamespace(tap=1, tabs=[dict(t, role="TabItem") for t in tabs], body=[], at=dict(window_id=1)); r = reflex.find("go to the billing tab", x); check("go to the billing tab", bool(r) and r.kind == "tab" and r.value["id"] == 1)
+    loading_tab()
+
+
+def loading_tab():
+    """Looking for words in one tab after the other, while one of them is just being loaded again. No window: the tabs are made up."""
+    gone, real = surf.comtypes.COMError(-2147220991, "gone", (None,) * 5), (surf.places, surf.seen)
+    for what, bad_looks, on, want in (("for good: the tabs after it are looked into", 9, "Papers", "Papers"), ("for a moment: it is looked into again", 1, "Notes", "Notes"), ("and the words are nowhere: back where he was", 9, None, "Mail")):
+        tabs, left = [dict(label=x, id=n, selected=not n, el=None) for n, x in enumerate(("Mail", "Notes", "Papers"))], [bad_looks]
+        up = lambda: next(t["label"] for t in tabs if t["selected"])
+        page = types.SimpleNamespace(tabs=tabs, at=dict(window_id=1), url="", doc=1, body=[1], fox=False, click=lambda t: [x.update(selected=x is t) for x in tabs])
+        page.glance = page.steady = lambda: page
+        host = types.SimpleNamespace(terppilot=types.SimpleNamespace(check=lambda: None, touch=lambda at: None), desktop=types.SimpleNamespace(seen={}, elsewhere=lambda pick, here: None))
+        def places(p, text):
+            if up() == "Notes" and left[0]: left[0] -= 1; raise gone
+            return [dict(at=(0, 0, 9, 9))] if up() == on else []
+        surf.places, surf.seen, said = places, lambda p, row: row["at"], ""
+        try: surf.Surf(host).tab("lighthouse", page)
+        except Exception as e: said = f"{type(e).__name__}: {e}"
+        finally: surf.places, surf.seen = real
+        check(f"a tab that is being loaded again {what}", up() == want and bool(said) == (on is None) and "gone" not in said, f"{up()} {said}")
 
 
 def pages_too(only):
