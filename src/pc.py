@@ -318,8 +318,12 @@ def pick_screen(all_, now, where):
         raise Trouble(str(e))
 
 
+SHIFTED = {}            # window: (where it went, where it was, the monitor it was on)
+
+
 def shift(window_id, where):
-    """Put a window on another monitor: in the same half or corner if it was in one, full size if it was that. The keyboard stays where it is."""
+    """Put a window on another monitor: in the same half or corner if it was in one, full size if it was that. Back again, untouched meanwhile, it is exactly where it was.
+    The keyboard stays where it is."""
     import system                               # here, because it needs this file
     h, all_ = w.HWND(window_id), screens()
     old = next((s for s in all_ if s[0] == screen_of(window_id)), None) or screen_at(frame_of(window_id), all_)
@@ -333,7 +337,10 @@ def shift(window_id, where):
     if old[0] != to[0]:
         k, fixed = scale_of(to) / scale_of(old), not u.GetWindowLongW(h, -16) & 0x40000        # no edge to pull: its size is its own
         try:
-            system.put(window_id, edges(to[1]) if whole else monitors.land(system.rect(window_id, True), edges(old[2]), edges(to[2]), k, fixed), to)
+            was, (went, back, home) = tuple(system.rect(window_id, True)), SHIFTED.pop(window_id, (None, None, None))
+            system.put(window_id, edges(to[1]) if whole else back if went == was and home == edges(to[2]) else monitors.land(was, edges(old[2]), edges(to[2]), k, fixed), to)
+            if not whole:
+                SHIFTED[window_id] = tuple(system.rect(window_id, True)), was, edges(old[2])
         except Trouble:
             if screen_of(window_id) != to[0]:
                 full and u.ShowWindowAsync(h, 3)
