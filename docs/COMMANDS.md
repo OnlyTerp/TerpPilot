@@ -46,6 +46,7 @@ In Counter-Strike 2 and Dota 2 it knows your numbers the same way: "How much hea
 - "Show numbers." Everything that can be pressed gets a small number: "click 14", "type hello into 7". Where a window shows no buttons, say "grid".
 - "Mute me." "Camera off." "Leave the call." In Zoom, Teams, Meet, Discord or Slack, whatever window is in front.
 - "Say that again." "Go on." "What did you just do?" "What time is it?"
+- "What's 18 percent of 240?" "72 Fahrenheit in Celsius." "3 PM in Tokyo, my time." In English, worked out on this PC, once you switch the add-on **sums** on in the settings. Gallons, pints and cups are American. No currencies, and "2 plus 3 times 4" goes to the brain, because which comes first is a guess.
 
 ## It plans the steps
 
@@ -57,6 +58,8 @@ More about this: [Working in your apps](APPS.md).
 - "What is this page about?" "What does this error mean?"
 
 Sending, posting, buying and deleting wait for your yes. Say it, or click it. [What else asks](SAFETY.md).
+
+**To your phone.** "Send this to my phone: buy milk." "Tell my phone when the render is done." You see the text and say yes first. It needs an add-on and [a few minutes to set up](PHONE.md), which also says who can read along.
 
 **Point while you talk.** "Copy this." "Delete these three." "Put this there." Each word means what your mouse was on when you said it. TerpPilot outlines what it understood first, and asks when two things are equally near.
 
@@ -91,6 +94,7 @@ Sending, posting, buying and deleting wait for your yes. Say it, or click it. [W
 - "Find refund policy on this page." "Zoom in." "Go to the tab with the invoice."
 - "Sum this page up." "Explain the part I marked." "What changed since I last looked?"
 - "What is this error and how do I fix it?"
+- "Where did I see that article about heat pumps?" "Which page did I read on Tuesday about sourdough?" With the add-on **seen**, off until you switch it on in the settings. It looks in the history that Chrome, Edge, Brave and Firefox keep anyway, by title and address and not by what stood on the page, and offers to open the best match. [What it reads](PRIVACY.md#apps-and-sites-it-leaves-alone).
 - "Press Claim the moment it appears." "Play this 2048." It watches the page and presses by itself until you say stop, for ten minutes at most.
 - "Hit the target every time it shows up." "Press the green ones, not the red ones." "Press the odd numbers." One after another, without an AI model. In a normal window it works for what has a name there.
 
@@ -102,6 +106,7 @@ More: [Drawing and teaching](DRAW.md).
 - "Circle the subscribe button."
 - "Explain how a candlestick chart works, draw it."
 - "Show me how to turn on dark mode here." It points at one step at a time and waits for you.
+- "Show me how to change the theme with the keyboard." One key at a time, in words: where the focus is, what to press, and nothing more until the window says that it moved. [How](DRAW.md#with-the-keyboard-alone)
 - "Where is the export button?"
 - "Erase that."
 
@@ -140,6 +145,7 @@ More: [Routines and reminders](ROUTINES.md).
 - "What did I miss?" "Tell me when Sam writes." Switch on "Read my notifications" first.
 - "Check this before I send it." It underlines a wrong weekday, a total that does not add up, a missing attachment. It changes and sends nothing.
 - "Add milk to my shopping list." "What's on my shopping list?"
+- "Break this down, I can't start: tidy the kitchen." A few small steps, one at a time: "done", "smaller", "skip", "what was I doing?", "stop the steps". It never reminds you, and the list is gone two hours after you last spoke of it. An add-on, off until you switch **steps** on in the settings.
 - "Whenever Maria Lopez comes up, remind me she pays cash." A small note appears beside her name.
 - "Do I need an umbrella tomorrow?" "When is sunset?" It asks for your town once and keeps it on your PC. The weather service, Open-Meteo, gets the town, and [so does a web search](PRIVACY.md#only-when-you-ask-for-it).
 - Mark your address and say "save this as a snippet called my address". From then on "insert my address" types it.
