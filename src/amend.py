@@ -81,6 +81,9 @@ def which(text):
     return ORDER.get(text, text) or None
 
 
+TELLS = re.compile(r"(?:that|which|who|where|because|about|of|in) \w", re.I)          # "the word that fits best", "the last word of the title": these tell which one it is, and stand nowhere themselves
+
+
 def targets(t):
     """What he can mean by "the last three words", "the word invoice", "from hello to goodbye": [(target, how plain it is)]. 2: it can only be about text. 1: named by nothing but the words themselves."""
     t = t.strip(" ,")
@@ -101,7 +104,7 @@ def targets(t):
         return [(["span", t[5:m.start()].strip(" ,"), t[m.end():].strip(" ,")], 2) for m in re.finditer(r",? (?:up )?(?:to|through|until|till) ", t) if m.start() > 5 and t[m.end():].strip()]
     if m := QUOTED.fullmatch(t):
         return [(["words", m[1], None], 2)]
-    out = [(["words", m[2].strip("\"\u201c\u201d"), which(m[1])], 2)] if (m := SAID.fullmatch(t)) else []
+    out = [(["words", m[2].strip("\"\u201c\u201d"), which(m[1])], 2)] if (m := SAID.fullmatch(t)) and not TELLS.match(m[2]) else []
     if len(t.split()) < 9 and not re.match(r"(?:my|your|this|that|these|those) ", t, re.I):
         out += [(["words", t, None], 1)]
         out += [(["words", m[2], which(m[1])], 1)] if (m := SOME.fullmatch(t)) else [(["words", t[4:], None], 1)] if t[:4].casefold() == "the " else []
@@ -150,7 +153,7 @@ def readings(said, dictating=False):
     elif m := GO.fullmatch(t):
         if e := EDGE.fullmatch(m[1]):
             if e[2] or " of " in e[0] or e[1].casefold() not in ("top", "bottom", "front") or "cursor" in t.casefold():
-                add("edge", bool(e[2]) or "cursor" in t.casefold(), what="end" if e[1].casefold() in ("end", "bottom") else "start", unit=(e[2] or "").casefold())
+                add("edge", bool(e[2]) or "cursor" in t.casefold(), not e[2], what="end" if e[1].casefold() in ("end", "bottom") else "start", unit=(e[2] or "").casefold())
     elif m := MAKE.fullmatch(t):
         how, last = m[2].casefold(), m[2].casefold().split()[0]
         for what, plain in aims(m[1], dictating):
@@ -181,11 +184,11 @@ def readings(said, dictating=False):
             if dictating and re.match("(?:mark|highlight) (?:the|this|that) ", t, re.I) and what[2:3] == ["this"]:         # "Mark the word."
                 continue
             if plain > 1 or what[0] == "all" and re.match("select ", t, re.I) and not dictating:
-                what[0] == "that" or add("select", plain > 1, what[0] in ("words", "span"), what=what)
+                what[0] == "that" or add("select", plain > 1, what[0] in ("words", "span", "unit"), what=what)          # "the last word" may go on: "of the title"
     elif m := DELETE.fullmatch(t):
         for what, plain in aims(m[1], dictating):
             if plain > 1 or what[0] == "that":
-                add("delete", plain > 1, what[0] in ("words", "span"), what=what)
+                add("delete", plain > 1, what[0] in ("words", "span", "unit"), what=what)
     elif m := INSERT.fullmatch(t):
         for a, b, side in reversed(cuts(m[2], "before", "after", "behind", "in front of")):
             a = re.sub(r"^the words? ", "", a, flags=re.I)
@@ -866,7 +869,7 @@ class Amend:
         if not steps:
             return None
         sure = next((s for s in steps if s.get("sure")), None)
-        if getattr(window, "hasty", False):             # nothing is read for it. "Replace Tuesday with Thursday" may go on, "select the last word" not
+        if getattr(window, "hasty", False):             # nothing is read for it. "Replace Tuesday with Thursday" may go on, "delete the last word" too, "unselect" not
             return dict(sure, more=True) if sure and sure.get("open") else sure
         if re.match(r"https?://docs\.google\.com/", getattr(window, "url", "") or ""):          # there the text is a picture: gdocs.py knows it
             return None

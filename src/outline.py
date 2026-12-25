@@ -389,26 +389,26 @@ class Outline:
         t = COUNTED.sub(lambda m: f"{m[1]} {' '.join(words.numbers(m[2]))}{' ' * m[2].endswith(' ')}", reflex.plain(text))
         go = lambda act, **more: dict({k: v for k, v in more.items() if v}, do="outline", act=act, aloud=True)
         if m := LIST.fullmatch(t):
-            return go("list", kind=self.sort(re.search(SOME, t)[0]), here=bool(m["here"]))
+            return go("list", kind=self.sort(re.search(SOME, t)[0]), here=bool(m["here"]), more=not m["here"])         # more: he may go on, "in this section", or "what links the two"
         fresh, now = self.fresh(window), self.places.get(window.at["window_id"])
         if fresh and words.clean(text)[:1] != ["no"] and (hit := self.after(t, now, go)):       # "no more" is not "more"
             return hit
         web = hasattr(window, "tap") or native.kind(window.at["window_id"]) == FIREFOX
         if WHERE.fullmatch(t):
-            return go("where") if web else None
+            return go("where", more=True) if web else None
         if web and (m := TABLE.fullmatch(t)):
-            return go("table", nth=(m["a"] or m["b"] or m["c"] or "").strip())
+            return go("table", nth=(m["a"] or m["b"] or m["c"] or "").strip(), more=True)
         if m := MOVE.fullmatch(t):
             way = dict(following="next", prior="previous").get(m["way"], m["way"])
             if m["kind"] == "button" and not fresh or m["kind"] in ("link", "button") and way in ("first", "last") or not web and m["kind"] != "heading":
                 return None                     # "next button" is mostly one that is called Next
-            return go("move", way=way, kind=self.sort(m["kind"]), level=int(m["level"] or m["deep"] or 0), read=(m["verb"] or "").startswith("read") and m["kind"] == "section")
+            return go("move", way=way, kind=self.sort(m["kind"]), level=int(m["level"] or m["deep"] or 0), read=(m["verb"] or "").startswith("read") and m["kind"] == "section", more=m["kind"] == "heading" and not (m["level"] or m["deep"]))           # "level two" may follow
         if m := BACK.fullmatch(t):
             return go("move", way="next" if m["skip"] else "previous", kind=m["kind"] or "section") if web else None
         if not web or AFTER.search(t):
             return None
         if THIS.fullmatch(t):
-            return go("section")
+            return go("section", more=True)            # "read the section about refunds"
         if m := MAIN.fullmatch(t):
             return go("part", part="main" if m["main"] else "contentinfo" if m["foot"] else "navigation")
         if (m := ROW.fullmatch(t)) and now and now.get("table"):

@@ -114,7 +114,7 @@ def asked(text):
         return None                             # "go down three lines" is about the cursor, "go left" about anything
     if not where and way not in ("left", "right") and (not much or much.get("pages") == 1 or much.get("far")) and any(kind == "scroll" and rule.fullmatch(reflex.plain(text)) for rule, kind, _ in reflex.FIXED):
         return None                             # reflex.py does these
-    return dict(do="scrolls", way=way or ("up" if "back" in got else "down"), **much, **where, **(dict(more=True) if until or where and not way and not much else {}))
+    return dict(do="scrolls", way=way or ("up" if "back" in got else "down"), **much, **where, **(dict(more=True) if until or not much or not way and "back" not in got else {}))          # "scroll right" may go on: "a bit", and "scroll half a page": "up"
 
 
 def place(m):

@@ -89,6 +89,7 @@ TEXT = {".py", ".md", ".toml", ".json", ".js", ".cjs", ".mjs", ".html", ".css", 
 TESTS.append("gamefeed_test.py")
 TESTS.insert(9, "veil_test.py"); STRICT.add("veil")          # with "window" it opens a real Chrome and a real Edge
 TESTS.append("amend_test.py")
+TESTS.append("ordinarytalk_test.py")
 TESTS.append("keys_test.py"); STRICT.add("keys")
 TESTS.append("fields_test.py")
 TESTS.append("readalong_test.py")

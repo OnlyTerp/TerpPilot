@@ -56,7 +56,7 @@ class Barsize:
             return dict(do="barsize", size=200)
         for rule, way in STEP:
             if rule.fullmatch(t):
-                return dict(do="barsize", size=way)
+                return dict(do="barsize", size=way, more=True)         # more: he may go on, "so that more fits in"
         for rule, way in ((STRONG, "strong"), (WEAK, "usual")):
             if rule.fullmatch(t):
                 return dict(do="barsize", contrast=way)

@@ -125,13 +125,13 @@ class Keys:
             if rule.fullmatch(t):
                 if act != "paste" and pilot.runs(window) or act == "save" and hasattr(window, "tap") or act == "all" and self.named(dict(name=t, keys="select all", verb="select", loose=False), window):
                     return None                 # ctrl+c ends what runs in a terminal, on a page ctrl+s saves the page itself, and a list can have a box of its own for all
-                return dict(do="keyboard", act=act, **(dict(more=True) if " " not in t else {}))
+                return dict(do="keyboard", act=act, **(dict(more=True) if " " not in t or act == "cut" else {}))           # "cut that" may be "cut that out"
         it = read(t)
         if not it or not it["sure"] and self.named(it, window):
             return None
-        more = not it["times"] and ("+" not in it["keys"] or not it["verb"])         # "press tab" may go on: "three times"
+        more = not it["times"] and (not it["verb"] or "+" not in it["keys"] or bool(MOVES.fullmatch(it["keys"])))         # "press tab" may go on: "three times", and "press control z" as well
         if not it["times"] and (act := BY_KEY.get(it["keys"])) and not pilot.runs(window) and (act != "save" or not hasattr(window, "tap")):
-            return dict(do="keyboard", act=act, exact=True, **({} if it["verb"] else dict(more=True)))
+            return dict(do="keyboard", act=act, exact=True, **(dict(more=True) if more else {}))
         return dict(do="keyboard", act="press", keys=it["keys"], times=it["times"] or 1, **(dict(more=True) if more else {}))
 
     def named(self, it, window):

@@ -197,6 +197,8 @@ class Pointer:
         t = time.monotonic()
         if on() and words.is_enough(text):
             return dict(do="pointer", act="stop")
+        if words.clean(text)[:1] == ["no"] and MORE.fullmatch(reflex.plain(text)):         # "no more" is not "more"
+            return None
         return said(reflex.plain(text), t - self.spoken < WARM, on(), bool(self.dragging()))
 
     def dragging(self):

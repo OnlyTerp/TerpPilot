@@ -58,7 +58,7 @@ PREVIOUS = re.compile(rf"(?:the )?(?:previous field|field before(?: (?:that|this
 ENDS = re.compile(rf"(?:(?:go|jump) to )?(?:the )?(?P<which>first|last) field(?: (?:in|of|on) (?:the|this) (?:form|page))?|(?:go|jump) to the (?P<box>first|last) {FIELD}(?: (?:in|of|on) (?:the|this) (?:form|page))?")
 WHATS = re.compile(rf"(?:what(?:'s| is| does it say)|read(?: me)?(?: what(?:'s| is))?)(?: written)? in (?:(?:this|that) {FIELD}|the field)|what does (?:(?:this|that) {FIELD}|the field) say|read (?:me )?(?:this|that) {FIELD}|(?:what|which) {FIELD} is (?:this|that|it)")
 CLEAR = re.compile(rf"(?:clear|empty) (?:out )?{THIS} (?:(?P<name>.+?) )?(?:field|text box)|(?:delete|erase|remove) (?:everything|what(?:'s| is)|all the text|the text) in (?:this|the|that) {FIELD}")
-TICK = re.compile(r"(?P<how>tick|untick|uncheck) (?:it|this|that)(?: (?:one|box|check ?box|tick ?box))?|(?P<how2>tick|check|untick|uncheck) (?:(?:this|that) (?:box|check ?box|tick ?box)|(?:the |my )?(?P<name>.+?) (?:box|check ?box|tick ?box))")
+TICK = re.compile(r"(?P<how>tick|untick|uncheck) (?:it|this|that)(?: (?:one|box|check ?box|tick ?box))?|(?P<how2>tick|check|untick|uncheck) (?:(?:this|that|the) (?:box|check ?box|tick ?box)|(?:the |my )?(?P<name>(?!(?:the|my) (?:check |tick )?box$).+?) (?:box|check ?box|tick ?box))")
 CHOICES = re.compile(r"(?:what|which) (?:are|were) (?:the|my) (?:choices|options)(?: here| there| in (?:this|the) (?:field|box|list))?|(?:read|tell|give) (?:me )?(?:the|my) (?:choices|options)|(?:what|which one) can i (?:choose|pick|select)(?: (?:here|from))?|what is there to choose(?: from)?")
 CHOOSE = re.compile(rf"(?:(?:choose|pick|take|select|go for|i(?:'ll| will) take) )?(?:{WHICH})")
 BY_NAME = re.compile(r"(?:choose|pick|take|select|go for|i(?:'ll| will) take) (?:the )?(.+)")
@@ -495,7 +495,7 @@ class Fields:
         act = lambda act, **more: dict(do="field", act=act, **{k: v for k, v in more.items() if v})
         for do, rule in (("next", NEXT), ("previous", PREVIOUS), ("what", WHATS), ("choices", CHOICES), ("empty", EMPTY), ("wrong", FAULTS), ("walk", THROUGH)):
             if rule.fullmatch(text):
-                return act(do)
+                return act(do, more=do == "choices")            # "what are the options for lunch"
         if BARE.fullmatch(text) and LETS.search(getattr(self.host, "asked", "") or ""):
             return act("walk")
         if m := ENDS.fullmatch(text):
@@ -503,7 +503,7 @@ class Fields:
         if m := CLEAR.fullmatch(text):
             return act("clear", name=m["name"])
         if (m := TICK.fullmatch(text)) and not re.fullmatch(r"(?:next|previous|first|last|search|text|this|that)", m["name"] or ""):
-            return act("tick" if (m["how"] or m["how2"]) in ("tick", "check") else "untick", name=m["name"])
+            return act("tick" if (m["how"] or m["how2"]) in ("tick", "check") else "untick", name=m["name"], more=text.endswith((" the box", " the checkbox", " the check box", " the tickbox", " the tick box")))         # "about marketing" may follow
         if m := GO.fullmatch(text):
             return act("go", name=m[1] or m[2])
         when, hwnd, _, names = self.offered

@@ -286,9 +286,9 @@ class Ease:
         for id, on, off, turn, asks in SWITCHES:
             to = "on" if on.fullmatch(t) else "off" if off.fullmatch(t) else m[1] if (m := turn.fullmatch(t)) else "?" if asks.fullmatch(t) else ""
             if to:
-                return dict(do="ease", what=id, to=to)
+                return dict(do="ease", what=id, to=to, more=True)          # more: "turn on the narrator" may go on, "voice in the game"
         t = " ".join(words.numbers(t))
-        return next((dict(do="ease", what=what, to=m.expand(to)) for rule, what, to in SAID if (m := rule.fullmatch(t))), None)
+        return next((dict(do="ease", what=what, to=m.expand(to), more=True) for rule, what, to in SAID if (m := rule.fullmatch(t))), None)
 
     @staticmethod
     def find(what):

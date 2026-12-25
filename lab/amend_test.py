@@ -97,7 +97,9 @@ def rules():
     check("a change is found again", (g("a b NEW c d", "a b ", "NEW", " c d"), g("x a b NEW c d", "a b ", "NEW", " c d"), g("a b OLD c d", "a b ", "NEW", " c d"), g("one two", "one", "", " two"), g("", "", "", ""), g("x", "", "", ""), g("one three", "one", "", " two")), (4, 6, None, 3, 0, None, None))
     long = "The lamp is broken. " * 1000; t = time.perf_counter(); after("replace the first word lamp with chair", long); after("select the paragraph", long); after("delete the last sentence", long); check("20,000 letters take no time", time.perf_counter() - t < 1.5)
     d = amend.Amend(Fake()); q = lambda t, w: d.quick(t, w); w = Fake(hasty=True, at=dict(window_id=1))
-    check("while he still speaks nothing is read, and an open end is waited for", (q("select the last word", w).get("more"), q("select the word invoice", w).get("more"), q("bold it", w), q("click ok", w), q("delete the last word", None)), (None, True, None, None, None))
+    check("while he still speaks nothing is read, and an open end is waited for", (q("select the last word", w).get("more"), q("select the word invoice", w).get("more"), q("delete the last word", w).get("more"), q("bold it", w), q("click ok", w), q("delete the last word", None)), (True, True, True, None, None, None))
+    check("a word he only describes is no word to look for", [amend.readings(t) for t in ("select the word that fits best in this sentence", "delete the first word of the title in the email to Sam", "delete the last word of the second verse")], [[], [], []])
+    check("but it is when he says just that", amend.readings("select the word that")[0]["what"], ["words", "that", None])
 
 
 # ---- a pretend box that counts like Windows ------------------------------------------

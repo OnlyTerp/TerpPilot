@@ -45,7 +45,7 @@ class Unhurried:
         if LESS.fullmatch(text):
             return dict(do="patience", to=NAMES[max(0, at - 1)])
         if LONGER.fullmatch(text):
-            return dict(do="patience", to=NAMES[min(2, at + 1)], most=at == 2)
+            return dict(do="patience", to=NAMES[min(2, at + 1)], most=at == 2, **(dict(more=True) if text == "be more patient" else {}))         # more: "be more patient" may go on, "with your brother"
         return None
 
     def serve(self, step, window=None):

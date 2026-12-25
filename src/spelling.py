@@ -393,7 +393,7 @@ class Spelling:
             return dict(do="spell", act="type", text=got, more=True)                 # there may be more letters to come
         m = SAY.fullmatch(reflex.plain(text))
         if m and (m[0].startswith("spell") or "letter" in (m["by"] or "")):
-            return dict(do="spell", act="say", **(dict(what="word") if m["word"] else {}))
+            return dict(do="spell", act="say", **(dict(what="word") if m["word"] else dict(more=True)))         # "spell that" may go on: "word", or "out for me"
         return None
 
     def serve(self, step, window):

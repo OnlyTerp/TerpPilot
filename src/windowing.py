@@ -19,6 +19,7 @@ import privacy
 import reflex
 import system
 import undo
+import words
 from pc import Declined, Trouble
 from pilot import Stop
 from reader import PRIVATE
@@ -141,11 +142,11 @@ class Windowing:
         fresh = time.time() - self.at < FRESH
         counted = lambda rule, one: fresh and self.told_ and (rule.fullmatch(t) or self.here == (window and window.at["window_id"]) and one.fullmatch(t))       # in another window by now, "the second one" is something in that one
         if LIST.fullmatch(t):
-            return do("list", aloud=True)
-        if fresh and MORE.fullmatch(t):
+            return do("list", aloud=True, more=True)           # "what apps are open source"
+        if fresh and MORE.fullmatch(t) and words.clean(getattr(self.host, "asked", "") or "")[:1] != ["no"]:         # "no more" is not "more"
             return do("more", aloud=True)
         if LAST.fullmatch(t) or NEXT.fullmatch(t):
-            return do("next" if NEXT.fullmatch(t) else "last", aloud=True)
+            return do("next" if NEXT.fullmatch(t) else "last", aloud=True, more=True)           # "next window seat"
         if (m := counted(PICK, PICK_ONE)) and (n := self.nth(m)):
             return do("to", n=n, aloud=True)
         if BACK.fullmatch(t):
@@ -169,7 +170,7 @@ class Windowing:
         if m := SHUT_ALL.fullmatch(t):
             name = next((x for x in m.groups() if x), "")
             who = NAMES.get(name, name)
-            return do("close all", of=who, aloud=True) if who in ("", "browser", "other") or self.runs(who) else None
+            return do("close all", of=who, aloud=True, more=True) if who in ("", "browser", "other") or self.runs(who) else None
         return None
 
     @staticmethod

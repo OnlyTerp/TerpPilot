@@ -42,7 +42,7 @@ def words_alone():
         check(t, q(t) == want, q(t))
     for t in ALIKE: check("left alone: " + t, q(t) is None and q(t, PAGE) is None, q(t))
     check("words on a web page are looked for by surf.py", q("scroll down until you see Pricing", PAGE) is None and q("scroll down until you see Pricing") == dict(way="down", until="pricing"))
-    check("a name may go on", s.quick("scroll the list", APP).get("more") and s.quick("scroll the list down until you see Kim", APP).get("more") and not s.quick("scroll the list down", APP).get("more"))
+    check("a name may go on", s.quick("scroll the list", APP).get("more") and s.quick("scroll the list down until you see Kim", APP).get("more") and s.quick("scroll the list down", APP).get("more") and not s.quick("scroll the list down a bit", APP).get("more"))
     for t in ("scroll down", "scroll up a page", "scroll to the top"): check("a plain one stays with reflex.py: " + t, q(t) is None and reflex.shaped(t))
     # right after a scroll
     was = dict(way="down", part="sidebar", pages=2); after = lambda t, w=PAGE: strip(s.quick(t, w)); s.last = scrolls.Last(1, was, time.time())

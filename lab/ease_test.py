@@ -91,7 +91,7 @@ class Session:
     def approve(s, what, item="", who="", many=()): s.asked.append((what, "\n".join(many) or item)); return s.yes() if callable(s.yes) else s.yes
     def go(s, text, *turns): s.terppilot.brain.lines = [list(t) for t in turns]; r = s.terppilot.run(text, None, 8, s.desktop); s.said.append(r["say"]); return r
 S = Session(); go = S.go; end = dict(do="done", say="ok"); step = lambda what, to: dict(do="ease", what=what, to=to)
-q = lambda t, window=None: S.ease.quick(reflex.plain(t), window)
+q = lambda t, window=None: (s := S.ease.quick(reflex.plain(t), window)) and {k: v for k, v in s.items() if k != "more"}
 
 # ---- his words ------------------------------------------------------------------------
 start()
@@ -114,7 +114,7 @@ OTHER = ["zoom in", "zoom out", "bigger", "make the text bigger", "make your tex
 check("ordinary talk and other parts' phrases are left alone", lambda: not (hits := [(t, q(t)) for t in OTHER if q(t)]) or print("     ", hits))
 check("animations in PowerPoint are those of his slides", not q("turn off animations", types.SimpleNamespace(app="POWERPNT.EXE")) and q("turn off animations", types.SimpleNamespace(app="notepad.exe")))
 t = time.perf_counter(); [q(x) for x in OTHER * 20]; ms = (time.perf_counter() - t) * 1000 / len(OTHER) / 20; check(f"{ms:.3f} ms to look at a sentence", ms < 3)
-T = S.host.addons["tweaks"]; check("Sticky Keys itself is ours, the question after five times Shift stays with tweaks.py", lambda: all(S.host.quick(t, None) == step("sticky", to) for t, to in (("turn on sticky keys", "on"), ("turn off sticky keys", "off"), ("disable the sticky keys", "off")))
+T = S.host.addons["tweaks"]; check("Sticky Keys itself is ours, the question after five times Shift stays with tweaks.py", lambda: all(S.host.quick(t, None) == step("sticky", to) | dict(more=True) for t, to in (("turn on sticky keys", "on"), ("turn off sticky keys", "off"), ("disable the sticky keys", "off")))
       and all(S.host.quick(t, None)["do"] == "tweak" for t in ("turn off the sticky keys popup", "disable the sticky keys question", "turn off the sticky keys shortcut", "turn on the sticky keys pop up")) and T.find("sticky keys") == ([], False) and T.find("sticky keys popup") == (["sticky"], False))
 
 # ---- there and back ---------------------------------------------------------------------
