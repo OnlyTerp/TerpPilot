@@ -71,12 +71,18 @@ h2+.say{margin:4px 0 6px}.item+.b+.b{margin-left:6px}
 @media (forced-colors:active){header .b[aria-pressed=true]{border:2px solid Highlight}}
 main:focus-visible{outline:0}::placeholder{color:var(--low)}.agent>summary{padding:2px 0}
 /* a step that failed: not only in red */
-.steps>div.no:after{content:" \00b7 did not work";color:var(--red)}
+.steps>div.no:after{content:" \00b7  did not work";color:var(--red)}
 /* larger letters (Ctrl and +): what stood side by side goes under each other, and the pages can be scrolled to */
 nav{overflow:hidden auto}nav>*{flex:none}.tight nav{margin-top:44px;padding-top:12px}header{flex-wrap:wrap}.tight .plan{grid-template-columns:1fr;gap:6px}.tight main{padding:0 22px 40px}.tight #app{grid-template-columns:150px 1fr}.tight .pick .side{grid-column:2/4;flex-wrap:wrap}.tight .item .do{flex-wrap:wrap}
+input,select{min-width:0;max-width:100%}.tight header .do{flex-wrap:wrap;min-width:0}
+/* twice the size, or a small window with it: what a row says is on top, what he can press is under it */
+.slim #app{grid-template-columns:124px minmax(0,1fr)}.slim nav{padding:12px 6px}.slim nav button{height:auto;min-height:36px;padding:4px 8px;flex-wrap:wrap;column-gap:6px}.slim nav p{padding:0 8px}.slim main{padding:0 12px 40px 16px}.slim h1{font-size:24px}.slim h2{flex-wrap:wrap;gap:0 10px}
+.slim .head{grid-template-columns:1fr auto 12px;gap:0 10px}.slim .row.part{grid-template-columns:1fr auto;gap:0 10px}.slim :is(.head,.row.part)>:nth-child(2){grid-row:2;grid-column:1/-1;min-width:0}.slim .how{display:inline;margin-left:8px}.slim .steps{margin:6px 0 2px}
+.slim .item:has(.do>:nth-child(2)){grid-template-columns:10px minmax(0,1fr);gap:8px 13px}.slim .item.plain:has(.do>:nth-child(2)){grid-template-columns:minmax(0,1fr)}.slim .item>.do:has(>:nth-child(2)){grid-column:-2/-1}.slim .item>:is(.say,.past){grid-column:1/-1}
+.slim .set{grid-template-columns:minmax(0,1fr) auto;gap:0 12px}.slim .set.list .b{padding:0 9px}.slim .set>.b{white-space:normal;height:auto;min-height:32px;padding:5px 10px;max-width:104px}.slim .pick{grid-template-columns:10px minmax(0,1fr) auto}.slim .more{padding-left:0}.slim .code{flex-wrap:wrap}.slim .limit{flex-wrap:wrap;gap:4px 16px}.slim .sums{font-size:12px}.slim .sums :is(td,th)+td{padding-left:8px}.slim .sums tr:first-child td{font-size:11px}
 /* a Windows contrast theme takes all colours away: what is chosen, on, new or written in comes back in the colours of that theme */
-@media (forced-colors:active){.b,input,textarea,select,kbd,.fill{border:1px solid ButtonText!important}.b:disabled{border-color:GrayText!important}:focus-visible{outline:2px solid Highlight!important;outline-offset:2px!important}
- nav button[aria-current=page],.voices .b[aria-pressed=true],.b.go,.b.ask,.fill i,#name i b,.steps>div:not(.do):before{forced-color-adjust:none;background:Highlight;color:HighlightText}nav button[aria-current=page] em{color:inherit}
+@media (forced-colors:active){.b,input,textarea,select,kbd,.fill{border:1px solid ButtonText!important}.b:disabled{border-color:GrayText!important;padding-left:13px}:focus-visible{outline:2px solid Highlight!important;outline-offset:2px!important}
+ nav button[aria-current=page],.voices .b[aria-pressed=true],.b.go,.b.ask,.fill i,.near .fill i,#name i b,.steps>div:not(.do):before{forced-color-adjust:none;background:Highlight;color:HighlightText}nav button[aria-current=page] em{color:inherit}
  .sw{forced-color-adjust:none;background:Canvas;border:1px solid CanvasText}.sw:after{background:CanvasText;left:2px;top:2px}.sw[aria-checked=true]{background:Highlight}.sw[aria-checked=true]:after{background:HighlightText}
  .dot{forced-color-adjust:none;background:GrayText}.dot.needs_you,.dot.new,.dot.on{background:Highlight}.dot.failed{background:CanvasText}.dot.working{background:Canvas;box-shadow:inset 0 0 0 2px Highlight}.go-on{color:CanvasText}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -452,7 +458,7 @@ addEventListener('keydown',e=>{const near=e.target.closest?.('.picks');if(near&&
  if(page==='history'&&(e.key==='ArrowDown'||e.key==='ArrowUp')&&e.target.matches('.head,#find')){const all=[...document.querySelectorAll('.head')],n=e.target.id?e.key==='ArrowDown'&&all[0]:all[all.indexOf(e.target)+(e.key==='ArrowDown'?1:-1)]||(e.key==='ArrowUp'&&$('find'));if(n){e.preventDefault();n.focus()}}
  if((page==='history'&&e.ctrlKey&&!e.altKey&&!e.shiftKey&&e.key==='f'||e.key==='/'&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName))){e.preventDefault();location.hash='history';setTimeout(()=>$('find')?.focus(),30)}});
 /* Larger letters: Ctrl with +, - and 0, as in a browser. The zoom of Electron itself would take the bar along, it has the same address. */
-let size=+localStorage.size||1;function sized(){document.documentElement.style.zoom=size;document.body.classList.toggle('tight',innerWidth/size<760)}
+let size=+localStorage.size||1;function sized(){document.documentElement.style.zoom=size;document.body.classList.toggle('tight',innerWidth/size<760);document.body.classList.toggle('slim',innerWidth/size<560)}
 addEventListener('resize',sized);addEventListener('keydown',e=>{const by={'+':.1,'=':.1,'-':-.1,'0':0}[e.key];if(by==null||!e.ctrlKey||e.altKey||e.metaKey)return;e.preventDefault();size=by?Math.round(10*Math.min(2,Math.max(1,size+by)))/10:1;localStorage.size=size;sized()});sized();
 function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=${encodeURIComponent(key)}&role=panel`);ws.onopen=()=>{n=0;ask();usedNow()};ws.onmessage=e=>on(JSON.parse(e.data));ws.onclose=()=>{busy_.clear();if(n>3)$('foot').textContent='Not connected';setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
 if(K.has('preview')){window.on=on}else connect();visit(location.hash.slice(1)||'history');
