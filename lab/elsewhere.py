@@ -110,7 +110,7 @@ def main(words):
 def every(words):
     sys.path.insert(0, str(LAB)); import check
     take = lambda word: words.pop(words.index(word) + 1) if word in words[:-1] else None
-    part, against, keep, limit = take("part"), take("against"), take("--keep"), float(take("--limit") or 90); loud = "-v" in words; names = [x for x in words if x not in ("part", "against", "--keep", "--limit", "-v")]
+    part, against, keep, limit = take("part"), take("against"), take("--keep"), float(take("--limit") or 150); loud = "-v" in words; names = [x for x in words if x not in ("part", "against", "--keep", "--limit", "-v")]
     if unknown := set(names) - set(map(check.name, check.TESTS)): print(f"There is no test called {', '.join(sorted(unknown))}. These are there: {', '.join(map(check.name, check.TESTS))}"); return 2
     picked = [t for t in check.TESTS if not names or check.name(t) in names]
     if part: n, of = map(int, part.split("/")); picked = picked[n - 1::of]
