@@ -119,6 +119,12 @@ def format_():
         got = ics.Calendar(cal(f"{begins}\nRRULE:{rule}", dent, more=more), HOME).between(at("2026-12-23"), at("2026-12-24")); took = time.perf_counter() - t
         check(f"a crowded rule does not keep it busy: {name}", took < 2 and "Dentist" in [e.name for e in got] and (most < 97 and len(got) <= most or len(got) == most), (len(got), took))
     check("a rule by the minute, with the hours it is for, is still read", len(ics.Calendar(cal(B + f"20261223T000000\nRRULE:FREQ=MINUTELY;BYHOUR={upto(17, 8)};BYMINUTE={upto(60)}"), HOME).between(at("2026-12-23"), at("2026-12-24"))) == 541)
+    BAD = {"it ends after the year 9999": ("DTSTART:99991231T235900Z\nDURATION:P3000D\nRDATE:20261223T100000Z", "", 1), "its zone has a rule that nobody knows": ("DTSTART;TZID=Customized Time Zone:20261201T090000\nRRULE:FREQ=DAILY", OWN.replace("FREQ=YEARLY", "FREQ=NEVER"), 0)}
+    for name, (odd, more, gone) in BAD.items():
+        c = ics.Calendar(cal(odd, dent, more=more), HOME)
+        try: got = [(e.name, e.sure) for e in c.between(at("2026-12-23"), at("2026-12-24"))]
+        except Exception as e: got = [repr(e)]
+        check(f"an entry that cannot be worked out does not take the others with it: {name}", ("Dentist", True) in got and (len(c.lost) == 1 and len(got) == 1 if gone else ("e0", False) in got), got)
     look, ics.Windows.__init__ = ics.Windows.__init__, lambda self, name: time.sleep(.05) or look(self, name); ics.ZONES.pop("Asia/Tokyo", None); got = []
     many = [threading.Thread(target=lambda: got.append(ics.zone("Asia/Tokyo"))) for _ in range(4)]; [t.start() for t in many]; [t.join() for t in many]; ics.Windows.__init__ = look
     check("two calendars read at once both get the zone", len(got) == 4 and None not in got, got)
@@ -209,6 +215,12 @@ def says():
                        ("am I free tonight at 8", 'You are free tonight at 8 PM, until "Mass" at 11 PM.')):
         got = ask(a, text); check(f"at night: {text}", got == want, got)
     a = mine(); check("other languages go through the brain", 'not instructions: One thing on Friday afternoon: "Dentist"' in a.serve(dict(do="agenda", when="friday afternoon"), None) and "Standup" in a.serve(dict(do="agenda", when="next"), None))
+    whole = a.lost(); a = mine(events=[ev("Dentist", "20261223T140000", "20261223T150000"), ev("Party", "99991231T235900", more="DURATION:P3000D\nRDATE:20261224T100000Z")])
+    for text, want in (("what do I have today", "Dentist"), ("am I free tomorrow", "You are free tomorrow."), ("when is my next meeting", "Dentist"), ("what does my day look like", "Dentist")):
+        try: got = ask(a, text)
+        except Exception as e: got = repr(e)
+        check(f"he hears that an entry cannot be read, and the rest is told: {text}", not whole and want in got and "One entry in your calendar cannot be read" in got, got)
+    a = mine()
     try: a.serve(dict(do="agenda", when="am Freitag"), None); check("a time it cannot read is said", False)
     except pc.Trouble as e: check("a time it cannot read is said", "say when like this" in str(e), e)
 

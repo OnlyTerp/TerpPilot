@@ -85,14 +85,15 @@ class Own(Zone):
     """A zone as the file describes it: since when, or by which rule, its clocks change from one offset to another."""
 
     def __init__(self, changes):
-        self.changes, self.known = changes, (None, [], [min(changes)[1]])         # until when it is worked out, when it changes, and the offsets. All three at once: two may ask at the same time
+        self.changes = [(start, old, new, rule and Rule(rule, start, lambda w, old=old: secs(w) - old), more) for start, old, new, rule, more in changes]        # a rule that cannot be read is found here, and not at the first question
+        self.known = (None, [], [min(changes)[1]])         # until when it is worked out, when it changes, and the offsets. All three at once: two may ask at the same time
 
     def offset(self, at):
         until, times, offsets = self.known
         if until is None or at > until:
             until, all_ = at + 5 * 366 * DAY, set()
             for start, old, new, rule, more in self.changes:
-                walls = [start, *more] + (list(islice(Rule(rule, start, lambda w, old=old: secs(w) - old).walls(start, EPOCH + timedelta(seconds=until)), MOST)) if rule else [])
+                walls = [start, *more] + (list(islice(rule.walls(start, EPOCH + timedelta(seconds=until)), MOST)) if rule else [])
                 all_ |= {(secs(w) - old, new) for w in walls}
             self.known = until, times, offsets = until, [t for t, _ in sorted(all_)], offsets[:1] + [o for _, o in sorted(all_)]
         return offsets[bisect_right(times, at)]
@@ -280,7 +281,7 @@ class Calendar:
     def __init__(self, raw, here=None, mine=()):
         if b"BEGIN:VCALENDAR" not in raw[:2000].upper() or b"END:VCALENDAR" not in raw[-2000:].upper():
             raise NoCalendar
-        self.here, self.zones, self.odd, found = here or Here(), {}, 0, blocks(raw)
+        self.here, self.zones, self.odd, self.lost, found = here or Here(), {}, 0, set(), blocks(raw)          # lost: which of the series could not be worked out when somebody asked
         self.name = next((told(one(p.get("X-WR-CALNAME"))[0]) for kind, p, _ in found if kind == "VCALENDAR" and p.get("X-WR-CALNAME")), "")
         self.mine = {x.strip().casefold() for x in (*mine, self.name)} - {""}
         for kind, p, inner in found:
@@ -368,15 +369,19 @@ class Calendar:
         midnight = x["whole"] or end - start >= DAY and not (wall.hour or wall.minute) and not (end - start) % DAY
         return Entry(start, end, x["name"], x["where"], midnight, x["free"], x["sure"])
 
+    def times(self, x, since, until):
+        """When one series is on between these two moments."""
+        place, room = x["place"], timedelta(x["days"] + 1, x["more"])
+        a, b = place.wall(since) - room, place.wall(until) + timedelta(1)
+        walls = set(w for w in x["extra"] if a <= w <= b) | set(islice(x["rule"].walls(a, b), MOST) if x["rule"] else [x["wall"]])
+        return [e for w in walls for e in [self.entry(x, w)] if e.start < until and (e.end > since or e.start >= since) and w.date() not in x["skip"] and e.start not in x["skip"]]
+
     def between(self, since, until):
         """Everything that is on at some time between these two moments."""
         out = [e for e in self.single if e.start < until and (e.end > since or e.start >= since)]
-        for x in self.series:
-            place, room = x["place"], timedelta(x["days"] + 1, x["more"])
-            a, b = place.wall(since) - room, place.wall(until) + timedelta(1)
-            walls = set(w for w in x["extra"] if a <= w <= b) | set(islice(x["rule"].walls(a, b), MOST) if x["rule"] else [x["wall"]])
-            for w in walls:
-                e = self.entry(x, w)
-                if e.start < until and (e.end > since or e.start >= since) and w.date() not in x["skip"] and e.start not in x["skip"]:
-                    out.append(e)
+        for n, x in enumerate(self.series):
+            try:
+                out += self.times(x, since, until)
+            except (ValueError, KeyError, TypeError, AttributeError, OverflowError):          # the others are still told, and he hears that one is missing
+                self.lost.add(n)
         return sorted(out, key=lambda e: (e.start, not e.whole, e.end, e.name))
