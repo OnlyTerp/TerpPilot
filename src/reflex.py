@@ -30,7 +30,8 @@ TENS = {w: 10 * n for n, w in enumerate("twenty thirty forty fifty sixty seventy
 SONG = r"(?: (?:it|this|that|the (?:music|song|video|track|stream|podcast|movie|show)|my music|music|(?:this|that) (?:song|video|stream)))?"
 VERB = r"(?:open|go|close|click|play|search|scroll|switch|turn|pause|show|move|drag|put|bring|refresh|reload)"
 AGAIN = re.compile(rf"({VERB})\b(?: (?!and\b|then\b|but\b)[\w']+){{0,3}}? (?=\1\b(?!(?<=search) (?:bar|box|field)\b))")        # "go to the, um, go to the YouTube tab": he started over. "Search Marlo in the search bar" is no new start
-ASKED = re.compile(r"^(?:(?!\b(?:and|then|but)\b).)*\b(?:can|could|would) you\b.*(?<!\band )(?<!\bthen )\b(?=(?:can|could|would) you\b)")
+ASKED = re.compile(r"^(?:(?!\b(?:and|then|but)\b).)*?\b(?:can|could|would) you\b(.*)(?<!\band )(?<!\bthen )\b(?=(?:can|could|would) you\b)")
+MENDS = {"no", "wait", "sorry", "actually", "mean", "meant", "rather", "oops", "okay", "ok", "well", "so"}
 FIXED = [(re.compile(p), kind, value) for p, kind, value in (
     (r"(?:go |take me |navigate )?back(?: (?:a|one) page| to the (?:last|previous) page)?", "page", "back"),
     (r"(?:go |take me |navigate )?forward(?: (?:a|one) page)?", "page", "forward"),
@@ -53,7 +54,7 @@ FIXED = [(re.compile(p), kind, value) for p, kind, value in (
     (r"close (?:this|that|the) tab", "pc", "close tab"),
     (r"(?:go to (?:the )?|switch to (?:the )?|the )?next tab", "next tab", 1), (r"(?:go to (?:the )?|switch to (?:the )?|the )?(?:previous|last) tab", "next tab", -1))]
 WHOSE = r"(?:(?:whole |entire )?(?:pc|computer|system|windows|laptop|master)(?:'s|s)? )"
-LEVEL = re.compile(rf"(?:(?:set|turn|put) )?(?:the |my )?{WHOSE}?(?:volume|sound) (?:up |down |back )?(?:to |at |but |too )?([a-z0-9 ]+?)(?: percent)?|"
+LEVEL = re.compile(rf"(?:(?:set|turn|put) )?(?:the |my )?{WHOSE}?(?:volume|sound) (?:back |(?:up|down) (?=(?:to|at|but|too|max|full|half|halfway)\b))?(?:to |at |but |too )?([a-z0-9 ]+?)(?: percent)?|"       # "volume up ten" is ten more, not ten
                    r"turn (?:it|that|this|the (?:volume|sound|music|video|song|stream)) (?:up |down |back )?(?:to |at )([a-z0-9 ]+?)(?: percent)?")
 MUCH = r"((?:[a-z]+|\d+)(?:[ -](?!more\b|seconds?\b|secs?\b|minutes?\b|mins?\b)[a-z]+)?|a|half a)(?: more)? (seconds?|secs?|minutes?|mins?)"
 FILM = r"(?: (?:the|this|that) (?:video|song|clip|movie|one)| it| this| that)?"
@@ -103,7 +104,7 @@ JOINED = re.compile(r"\b(?:and|then|but)\b")
 LISTED = re.compile(r"(?:(?:chat|dms?|conversation|messages) with )(.+)|(?!(?:new|group|voice|video|live|private|direct|next|last|first|other|same|this|that) \w+$)(.+) (?:channel|chat|dms?|conversation|playlist)")
 THINGS = {"file", "folder", "document", "picture", "photo", "image", "video", "screenshot", "recording", "pdf"}      # "open that file" means one of his, not the File menu; "click file" does mean the menu
 NAMED = {"me"}              # words of the names here, see half()
-NO_SEARCH = re.compile(r"(?:(?:on|in|up|the|for) )*(?:it|this|that|these|those|him|her|them|one|something|anything|stuff|things?|up|on|here|bar|box|field|web|internet|(?:this|that|these|those) \w+)?(?: (?:up|on|here|else))*")
+NO_SEARCH = re.compile(r"(?:(?:on|in|up|the|for) )*(?:it|this|that|these|those|him|her|them|one|again|the same(?: (?:thing|one))?|something|anything|stuff|things?|up|on|here|bar|box|field|web|internet|(?:this|that|these|those) \w+)?(?: (?:up|on|here|else|again))*")
 KINDWORD = re.compile(r" (button|link|icon|page|section|option|menu|feed|timeline|screen)$")
 SAME = [{"home", "homepage", "home page"}, {"messages", "dms", "direct messages", "my dms", "chat", "inbox"}, {"notifications", "notifs", "alerts"},
         {"settings", "preferences"}, {"profile", "account", "my profile"}, {"explore", "search and explore"}, {"subs", "subscriptions"}, {"lists", "list"}]
@@ -213,12 +214,22 @@ def thanked(text):
     return re.sub(r"(?i)(?<!\bsay)(?<!\bsays)(?<!\bsaid)(?<!\bsaying)(?<!\bis)(?<!\bwrite)(?<!\bto)(?<!\bwith)(?<!\band)(?<!\bor)(?<!\ba)(?:,? (?:please|thanks|thank you))+[\s.!]*$", "", text)
 
 
+def dropped(first, then):
+    """Did he break this off and begin again? "Go to the, um, go to the YouTube tab" and "open Twit, open Twitter": yes. "Open Notepad, open Calculator" is two things, and the first one counts as well."""
+    a, b = first.split(), then.split()
+    if not a or a[-1] in MENDS | UNFINISHED - {"this", "that", "new"} and (a[-1], a[0]) not in (("on", "turn"), ("in", "turn"), ("like", "click")):
+        return a != ["search", "for"] or bool(b[1:2]) and b[1] in {"for", "on", "up", "in", *ENGINES}         # "search for search engines"
+    return set(a) <= set(b) or len(a) <= len(b) and all(x == y or len(x) > 2 and not (x.isdigit() or x in NUMBERS) and (y.startswith(x) or difflib.SequenceMatcher(None, x, y).ratio() > .7) for x, y in zip(a, b))
+
+
 def plain(text):
     """The command without the politeness around it, and without a false start."""
     text = re.sub(r"\bvolume (?:but|too|two) (?=\w)", "volume to ", " ".join(words.clean(words.pluses(smooth(text)))))        # how "volume to 30" is often misheard
-    text = START.sub("", ASKED.sub("", text) + " ").strip()
-    while AGAIN.match(text):
-        text = text[AGAIN.match(text).end():]
+    if (m := ASKED.match(text)) and dropped(m[1], re.sub(r"^\w+ you ", "", text[m.end():])):
+        text = text[m.end():]
+    text = START.sub("", text + " ").strip()
+    while (m := AGAIN.match(text)) and dropped(m[0], text[m.end():]):
+        text = text[m.end():]
     said = casual(END.sub("", text).strip())
     easy = casual(eased(said))
     return easy if easy != said and any(rule.fullmatch(easy) for rule, *_ in FIXED) else said
@@ -298,13 +309,18 @@ HELD = "thewordsinquotes"
 QUOTED = re.compile(r'"[^"]*"|\u201c[^\u201d]*\u201d')
 
 
+FIRST = re.compile(r"(?i)(?<!\bthe )\b(?:first|beforehand|before (?:that|you do(?: (?:it|that|this))?))\W*$")          # "Close Word. Save it first.": what comes second has to be done before
+
+
 def parts(text):
     """"Open Hacker News and tell me the top story" is two requests, "search for salt and pepper" is one."""
     if WHOLE.match(text):
         return [text]
     said = [p for p in re.split(r"(?<=[.!?\u2026])\s+", text.strip()) if words.clean(p)]
-    if len(said) > 1 and all(words.has_order(p) or shaped(p) for p in said) and not any(CORRECTS.match(" ".join(words.clean(p))) for p in said[1:]):
+    if len(said) > 1 and all(words.has_order(p) or shaped(p) for p in said) and not any(FIRST.search(p) for p in said[1:]) and not any(CORRECTS.match(" ".join(words.clean(p))) for p in said[1:]):
         return [p for s in said for p in parts(s)]          # "Open Discord. Click general." is two as well
+    if len(said) > 1 and any(FIRST.search(p) for p in said[1:]):
+        return [text]
     out, at, hunting, quoted = [], 0, bool(HUNT.match(plain(text))), [m.span() for m in QUOTED.finditer(text)]
     for m in THEN.finditer(text):
         if m.start() > at and not any(a < m.start() < b for a, b in quoted) and not (hunting and not out and m[1].casefold() not in AFTER_SEARCH):
@@ -502,7 +518,7 @@ def moves(said):
         return dict(to=60 * int(n[0]) if len(n) == 1 else sum(int(x) * 60 ** k for k, x in enumerate(reversed(n))))
     if m := SEEK.fullmatch(said):
         way, n = m[2] or m[5] or "", {"a": 1, "half a": .5}.get(m[3]) or number(m[3])
-        if n is None or m[1] in ("go", "move", "jump", "seek") and way in ("", "in"):
+        if n is None or way == "in" or m[1] in ("go", "move", "jump", "seek") and not way:
             return None
         back = way.startswith("back") or m[1] == "rewind"
         return dict(by=(-1 if back else 1) * n * (60 if m[4].startswith("m") else 1))
@@ -573,6 +589,27 @@ COMMENTS = re.compile(r"(?:(?:scroll|go)(?: (?:all the way|right|on))?(?: down)?
 SECTION = re.compile(r"\s*(?:[\d.,][\d.,\s]*[kmb]?\s*)?comments(?:\s*[\d.,]+[kmb]?|\s+are turned off.*)?\s*", re.I)      # how that part of the page is headed. A video called "Reading your comments" is not it
 
 
+# Where to look and not what for: "my emails for the invoice", "the web for cats", "anna in my contacts", "cats on Google and YouTube".
+SPOT = (r"(?:web|internet|net|page|site|website|documents?|docs?|files?|folders?|computer|pc|laptop|phone|desktop|drive|downloads?|e ?mails?|mail|inbox|messages|dms|chats?|channel|server|contacts|calendar|notes?|notepad|photos|pictures|history|bookmarks|tabs?|"
+        r"windows?|repo|repository|code|app|list|table|sheet|spreadsheet|pdf|settings)")
+PLACED = re.compile(rf"(?:(?:in|on|through|across|inside) )?(?:(?:all )?(?:the|my|this|that|our|these|those) (?:\w+ )?{SPOT}|online|downloads|everywhere) for .+|.+ (?:in|on|from|inside|through|across) (?:all )?(?:my|this|that|our|these|those|the) (?:\w+ )?{SPOT}|"
+                    rf".+ (?:on|in) (?:{WHERE})(?: .+)?")
+# The words after "and" are an order about what is found: "and add them to cart", "and buy the cheapest one"
+THEREUPON = re.compile(r".+ (?:and|then) (?:(?:then|also|just|please) )*(?:add|buy|order|book|send|save|download|copy|paste|delete|remove|share|write|put|show|check|compare|sort|filter|message|text|call|email|reply|follow|like|close|start|go|find) "
+                       r"(?:it|them|that|this|those|these|one|the|a|an|me|him|her|to|by|all)\b.*")
+GOOGLES = set("meet chat play home chrome classroom cloud ads analytics earth news lens voice one pay wallet search scholar forms sites store tasks contacts account books finance flights images".split())          # "Google Meet" is a place, and no search for "meet"
+
+
+def placed(what, site, desktop):
+    """Is more in it than what to search for: a place that is not known here, or something to do with what is found? In the search box of the page in front those words would find nothing."""
+    if THEREUPON.fullmatch(what) or re.search(r"\b(?:in (?:a|another) (?:new |private |incognito )?(?:tab|window)|but|not)$|\bwithout (?:opening|leaving|closing)\b", what):
+        return True
+    if site:
+        return site == "google" and (what in GOOGLES or any(name.startswith("google ") and f"google {what}".startswith(name + " ") for name in HOMES))
+    m, known = re.fullmatch(r".+ (?:on|in) ([\w ]+?)", what), lambda name: name in HOMES or name == "wikipedia" or name.startswith("google ") and name[7:] in GOOGLES or bool(desktop and desktop.has(name))
+    return bool(PLACED.fullmatch(what) or m and known(m[1]) or " for " in what and known(what.partition(" for ")[0]))
+
+
 def hunt(text, page, look, tabs, recent, desktop):
     """Search where he is, in the page's own box, or on the site he named."""
     text, exact = held(text)
@@ -592,6 +629,10 @@ def hunt(text, page, look, tabs, recent, desktop):
         if not tabs or look() is None or not wiki():
             return None                             # it is not in front, and it is none of the sites that are known here
         what = named[1]
+    if placed(what, site, desktop) or (m := AGAIN.match(said)) and m[0] != "search for ":
+        return None                                 # "search for cats, search for dogs" is two
+    if any(words.is_stop(p) or CORRECTS.match(" ".join(words.clean(p))) for p in re.split(r"(?<=[.!?\u2026])\s+", text.strip())[1:]):
+        return None                                 # "Search for cats. Never mind." and "... Actually, dogs."
     if exact and HELD in what:
         what = what.replace(HELD, exact)
     elif re.fullmatch(r"(?:(?:the|this|that) )?search (?:bar|box|field)", what) or words.QUESTION.match(what) or len(what.split()) > 12 or NO_SEARCH.fullmatch(what) or words.trails(what) or words.trails(text):
@@ -711,7 +752,7 @@ def find(text, page, look=None, desktop=None):
         return Reflex("app", alone, alone) if titled(alone) and not called(alone, look()) else None
     want, press, tab = aim[2].removesuffix(" tab"), bool(aim[1]), aim[2].endswith(" tab")
     name = re.sub(r" (?:app|website|site)$", "", want)
-    if not press and want in THINGS:
+    if not press and (want in THINGS or tab and want in ("new", "another", "a new", "empty", "blank")):          # "open a new tab" is not the link called New
         return None
     if not press:
         named = name in SITES or tab

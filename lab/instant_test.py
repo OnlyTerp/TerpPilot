@@ -145,6 +145,28 @@ for text, name in {"follow": "Follow", "can you subscribe": "Subscribe", "please
 for text in ("You can look at Chase again", "you should run my morning routine", "maybe remind me", "we can write that down"):
     check("the add-ons get every word: " + text, reflex.plain(text) == " ".join(words.clean(text)), reflex.plain(text))
 
+# ---- a part of it is not the whole, and some of it is not the opposite ----------------------------
+class Shop(Page):
+    url, tabs = "https://shop.example/", [tab(20, "Lamps - Shop", True), tab(22, "Home / X")]
+    body = [row(1, "Edit", "Search"), row(2, "Hyperlink", "New", "https://shop.example/new"), row(3, "Button", "Like"), row(4, "Button", "Save"), row(5, "Hyperlink", "Orders", "https://shop.example/orders")]
+for text in ("Volume up 10.", "turn the volume down 10", "turn volume up ten percent", "volume down 20"): check("ten more is not ten: " + text, at_once(text) == [None], at_once(text))
+for text, to in {"turn the volume up to 40": 40, "volume down to ten": 10, "volume up max": 100, "volume 25": 25, "turn the volume back to 30": 30}.items(): check("a volume he names: " + text, at_once(text) == [("pc", f"volume {to}")], at_once(text))
+for text in ("Open Discord, open Calculator.", "Can you open Discord, can you open the calculator?", "Click like, click save.", "Search for cats, search for dogs.", "Go to X, go to orders."):
+    check("two things are not only one of them: " + text, not any(at_once(text, Shop)), at_once(text, Shop))
+for text in ("Close Word. Save it first.", "Refresh the page. Copy the text before you do that."): check("what has to be done before is not left for later: " + text, len(reflex.parts(text)) == 1, reflex.parts(text))
+check("and the first one is only the first one", len(reflex.parts("Open Gmail. Open the first.")) == 2, reflex.parts("Open Gmail. Open the first."))
+for text, got in {"Open the, um, open Discord.": ("app", "discord"), "open Disc, open Discord": ("app", "discord"), "Click like, no, click save.": ("click", "Save"), "Can you open, uh, can you open Discord?": ("app", "discord"), "scroll down, scroll down": ("scroll", "down")}.items():
+    check("he only began again: " + text, at_once(text, Shop) == [got], at_once(text, Shop))
+for text in ("open a new tab", "Open new tab.", "go to a new tab"): check("a new tab is not the link called New: " + text, at_once(text, Shop) == [None], at_once(text, Shop))
+check("which is still pressed by its name", at_once("click new", Shop) == [("click", "New")] == at_once("go to new", Shop), at_once("go to new", Shop))
+for text in ("search my emails for the invoice", "search the web for cats", "search this document for total", "search Spotify for drake", "search for drake on Spotify", "search Google Drive for the report", "search for a job on LinkedIn", "search for Anna in my contacts",
+             "search downloads for the pdf", "search for cats on Google and YouTube", "search for shoes on Amazon under fifty dollars", "search for cats but not on YouTube", "search for headphones and buy the cheapest one", "search for spam and delete it", "search for cats in a new tab",
+             "Search for cats. Never mind.", "Search for cats. Actually, dogs.", "search again", "search for the same thing on YouTube", "Google Meet", "search for Anna in Discord"):
+    check("not only the words for the box in front: " + text, not any(at_once(text, Shop)), at_once(text, Shop))
+for text, what in {"search for search engines": "search engines", "search for iced tea and lemonade": "iced tea and lemonade", "search for hotels in paris for two people": "hotels in paris for two people", "search YouTube for the best apps on my phone": "the best apps on my phone", "google pizza": "pizza"}.items():
+    got = at_once(text, Shop); check("and these are words to search for: " + text, got[0] and got[0][1].endswith("results for " + what), got)
+check("five minutes in is a place in the video, and not five minutes further", at_once("skip five minutes in") == [None] and at_once("skip five minutes") == [("pc", "ahead 300 seconds")], at_once("skip five minutes in"))
+
 # ---- a drawing of ours, and something of his -----------------------------------------------------
 q = lambda text, d: (d.quick(reflex.plain(text), None) or {})
 check("nothing of ours is up: these words are about something else", not any(q(x, drawing()) for x in ("get rid of that", "take it off my screen", "hide that", "close it", "get rid of the arrow", "make it go away", "delete everything")))

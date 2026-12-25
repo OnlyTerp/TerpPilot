@@ -65,4 +65,8 @@ desk.go = torn; l = ready('{"do":"go","url":"https://news.example/a"}', '{"do":"
 try: r = l.run("What is new over there?", people, 8, desk)
 except pilot.knobs.COMError as e: r = repr(e)
 check("a window that goes away in the middle of going there is told to the brain, and ends nothing", isinstance(r, dict) and r["say"] == "It went away." and len(l.brain.asked) == 2, r)
+# "Which address?" "The second one." In front is a page whose second post would open
+feed, opened = window(3, "Home"), []; feed.__dict__.update(tap=lambda *a: None, glance=lambda: feed, url="https://x.com/home", tabs=[], body=[dict(id=n, role="Hyperlink", label=f"Post {n}", value=f"https://x.com/ada/status/10{n}", selected=False) for n in range(3)])
+def second(asked): l = ready(); l.window, l.open, l.goal, l.later = feed, asked, "The second one.", lambda hit, *a: opened.append(hit.name); opened.clear(); l.reflex("The second one.", 0, desk); return opened
+check("the second one of a page is opened at once", second(False) == ["Post 1"], opened); check("but not when it answers a question", not second(True), opened)
 print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))
