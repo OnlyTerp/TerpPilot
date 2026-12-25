@@ -2,6 +2,7 @@
 
     python kit/kit.py new NAME                 a small working add-on in data/addons/NAME, to change into yours
     python kit/kit.py new NAME --like clips    the same, from one of kit/examples. "new clips" takes the example as it is
+    python kit/kit.py new NAME --like proofread  one without Python: only an addon.toml that says in words what to do
     python kit/kit.py try NAME flip a coin     what it does with that sentence, and everything it asks TerpPilot for
     python kit/kit.py try NAME sides=6 n=2     the same with a step, as the planner would write it. Your [options.NAME] in data/setup.toml count
     python kit/kit.py check NAME               everything that needs no model
@@ -34,6 +35,7 @@ import host as hosts
 import pilot
 import parts
 import practice
+import recipe
 import reflex
 
 EXAMPLES, OWN = ROOT / "kit" / "examples", extras.PLACES
@@ -63,6 +65,9 @@ def new(name, like=""):
     shutil.copytree(EXAMPLES / like if like else ROOT / "kit" / "template", to, ignore=shutil.ignore_patterns("__pycache__"))
     for p in to.rglob("*.*"):
         p.write_text(p.read_text("utf-8").replace(f'"{old}"', f'"{name}"'), "utf-8", newline="\n")
+    if recipe.is_one(extras.manifest(to)) and name != like:
+        print(f"{to}\n\nAll of it stands in addon.toml: what the user says, and the steps in words. Change those into yours.\n\n    python kit/kit.py try {name}                   what the planner gets to read\n    python kit/kit.py check {name}                 is all well?")
+        return
     print(f"{to}\n" + (f"\n    python kit/kit.py check {name}      is all well?\n" if name == like else f"""
 It works already. Change addon.toml, test.py and addon.py into yours; kit/GUIDE.md says how.
 
@@ -75,6 +80,12 @@ def attempt(name, words):
     """Run it once by hand. It really does what it does; only TerpPilot around it is pretend, and that says no to every question."""
     said = parts.read().get("options", {}).get(name, {})        # as the user set it
     a, host = practice.load(extras.find(name), **said)
+    if a.recipe:
+        a.serve(dict(do=name), None)
+        print("When the user says something like: " + " | ".join(a.about["say"]) + f"\nthe planner opens this, and works by it. Nothing was done here.\n{a.recipe.page}")
+        return True
+    if not words:
+        sys.exit('try needs a sentence or a step, such as: try dice "flip a coin", or: try dice sides=6')
     host.pretend = None                         # sites are really asked. Nothing is sent, for that needs a yes
     if all(re.match(r"\w+=", x) for x in words):
         step = dict(x.split("=", 1) for x in words)
@@ -183,6 +194,8 @@ def check(name, live, reps):
         folder = extras.find(name)
         m = extras.manifest(folder)
         row("addon.toml", True, "may: " + (", ".join(m["may"]) or "nothing") + (f" ({', '.join(m['sites'])})" if "sites" in m else ""))
+        if recipe.is_one(m):
+            return worded(name, folder, m, rows, row, live, reps)
         used, never = extras.needs(folder)
         row("uses nothing that add-ons cannot use", not never, "; ".join(never[:4]))
         more = [f"{p}: {where}" for p, where in used.items() if p not in m["may"]]
@@ -256,6 +269,27 @@ def check(name, live, reps):
     return card(name, rows, live)
 
 
+def worded(name, folder, m, rows, row, live, reps):
+    """One without Python. Nothing of it runs here, so this can be asked of somebody else's as well."""
+    row("its steps are words, and it has no Python", True, f"{len(m['say'])} sentences, {len(m['steps'])} steps")
+    if m.get("options"):
+        idle = [k for k in m["options"] if k not in recipe.used(m)]
+        row("its options are declared and used", not idle, "; ".join(f"no step has {{{k}}}" for k in idle) or ", ".join(m["options"]))
+    have, own = taken()
+    x = extras.load(practice.Host(), name, have)
+    row("loads", True, f"{len(x.PROMPT.split())} words for the planner, and {len(x.recipe.sheet().split())} when it is meant")
+    tries, plain = recipe.tries(m), lambda said: reflex.plain(said)
+    others = {plain(s) for s in ORDINARY + [t["say"] for t in tries if not t.get("do")]}
+    row("the sentences are not somebody else's", not (same := [s for s in m["say"] if plain(s) in others]), ", ".join(same))
+    strange = sorted({str(t["do"]) for t in tries if t.get("do")} - x.DO)
+    row("sentences to score it with", sum(bool(t.get("do")) for t in tries) >= 3 and sum(not t.get("do") for t in tries) >= 2 and not strange,
+        f"{', '.join(strange)} is not its name" if strange else f"{len(tries)}, at least 3 that are its own (say counts) and 2 that are not ([[try]] with do = \"\")")
+    x.close()
+    if live and all(ok is not False for _, ok, _ in rows):
+        row(*score(x, own, tries, reps))
+    return card(name, rows, live)
+
+
 def everyone():
     """Those that come with TerpPilot, each in a program of its own, so that none can lean on what another one loaded.
     Never one from data/addons: a check runs the add-on and its test, and that one may be a stranger's that nobody has read yet."""
@@ -313,8 +347,6 @@ if __name__ == "__main__":
     p.add_argument("--live", action="store_true")
     p.add_argument("--reps", type=int, default=1)
     a = p.parse_args()
-    if a.do == "try" and not a.words:
-        p.error('try needs a sentence or a step, such as: try dice "flip a coin", or: try dice sides=6')
     try:
         done = new(a.name, a.like) if a.do == "new" else attempt(a.name, a.words) if a.do == "try" else everyone() if a.name == "all" else check(a.name, a.live, a.reps)
     except (extras.Bad, parts.Wrong) as e:

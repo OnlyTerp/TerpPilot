@@ -50,6 +50,7 @@ try:
     import host as hosts
     import options
     import parts
+    import recipe
 except ModuleNotFoundError as e:
     sys.exit(f"No: {e.name} is missing. This needs TerpPilot's own Python. In the TerpPilot folder, type: {ME} list")
 
@@ -437,7 +438,7 @@ def inspect(folder):
         raise Bad(f"its files are written in a way that cannot be read ({type(e).__name__})")
     wrong = [*never] + [f"it can {extras.MAY[k][0]} ({k}: {at}), and its addon.toml does not say so" for k, at in used.items() if k not in m["may"]]
     wrong += [f"{x.relative_to(folder).as_posix()} is Python with a name that is not in plain letters, so it can look like another file" for x in sorted(folder.rglob("*")) if x.suffix.casefold() == ".py" and not x.relative_to(folder).as_posix().isascii()]
-    if not (folder / "addon.py").is_file():
+    if not recipe.is_one(m) and not (folder / "addon.py").is_file():
         wrong.append("it has no addon.py")
     files = {x.relative_to(folder).as_posix(): x.stat().st_size for x in sorted(folder.rglob("*")) if x.is_file()}
     unread = [f for f in files if not f.casefold().endswith(".py") and f != "addon.toml" or f == "test.py"]
@@ -472,11 +473,17 @@ def describe(p, wrong):
     if m["may"]:
         tell("When it is on, it may:")
         for k, says in asks(m).items():
-            tell(f"  {says} ({k})" + (f": {clean(p.used[k], 160)}" if k in p.used else "" if k == "private" else ": nothing in its Python shows what for"), True)
+            tell(f"  {says} ({k})" + (f": {clean(p.used[k], 160)}" if k in p.used else "" if k == "private" or recipe.is_one(m) else ": nothing in its Python shows what for"), True)
             if k == "programs":
                 tell("      With that it can do nearly everything on this PC that you can.")
     else:
         tell("It asks for nothing: it can only answer, and ask you things.")
+    if recipe.is_one(m):
+        tell()
+        tell("It has no Python, only words for your AI model. That does this when you say something like")
+        some([f"{clean(x)}" for x in m["say"]])
+        tell("and what needs your yes still asks for it:")
+        some([clean(x, 600) for x in recipe.lines(m)])
     if p.runs:
         tell()
         tell(f"PROGRAMS OR SCRIPTS beside it, {len(p.runs)}, which were NOT read. Look at them yourself, or leave it alone:")

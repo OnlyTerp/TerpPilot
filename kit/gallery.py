@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 import elsewhere                                                # noqa: F401  before all of TerpPilot: on a Mac or Linux it stands in for Windows
 import extras
+import recipe
 
 PAGE = ROOT / "docs" / "GALLERY.md"
 TOP = """<!-- Made by `python kit/gallery.py` from the addon.toml files. Do not change it by hand. -->
@@ -47,7 +48,7 @@ def may(m):
 
 
 def entry(m):
-    says = [t["say"] for t in m.get("try", []) if t.get("do") and t.get("say")][:2]
+    says = [t["say"] for t in recipe.tries(m) if t.get("do") and t.get("say")][:2]
     allowed = may(m)
     return "\n".join([f"### {m['name']}", "", plain(m["about"]), "",
                       *["- **Say:** " + " ".join(f"*{plain(s)}*" for s in says)] * bool(says),

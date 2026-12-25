@@ -32,6 +32,7 @@ import nearby
 import options
 import parts
 import pc
+import recipe
 import scribe
 import silent
 import speech
@@ -695,7 +696,7 @@ class Choices:
             now = runs.options if m is getattr(runs, "about", None) else extras.settled(m, file.get("options", {}).get(name))
         except extras.Bad as e:
             return [str(e)]
-        return [f"{k}: {options.shown(v)}. {m['options'][k]['about']}" for k, v in now.items()]
+        return ["What it does then, in its author's words:", *recipe.lines(m, now)] * recipe.is_one(m) + [f"{k}: {options.shown(v)}. {m['options'][k]['about']}" for k, v in now.items()]
 
     def at_key(self, key):
         """Where a key goes: to the address he gave for it, such as a gateway of his own, or else to the usual one of that service. Nothing for Anthropic."""

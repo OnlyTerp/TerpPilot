@@ -30,6 +30,7 @@ import door
 import fence
 import options
 import pc
+import recipe
 import sites
 
 HERE = Path(__file__).resolve().parent
@@ -174,6 +175,8 @@ def manifest(folder):
     except options.Off as e:
         raise Bad(f"{folder.name}: {e}")
     if why := sites.wrong(m):
+        raise Bad(f"{folder.name}: {why}")
+    if recipe.is_one(m) and (why := recipe.wrong(m, folder)):
         raise Bad(f"{folder.name}: {why}")
     return m
 
@@ -527,7 +530,7 @@ def off(lent, how=2):
 
 class Extra:
     """One of them, as the host uses it. It cannot be slow, loud or in the way."""
-    OPEN = ()
+    OPEN, recipe = (), None                     # recipe: what it is made of when it has no Python, see recipe.py
 
     def __init__(self, host, folder, said=None):
         self.about = manifest(folder)
@@ -537,6 +540,10 @@ class Extra:
         why = changed(host.data, self.name, self.prints)
         if why:
             raise Bad(f"{why}. It stays off until you switch it on again in the settings")
+        if recipe.is_one(self.about):
+            self.folder, self.lent = folder, Lent(host, self.about, folder, self.options)
+            self.real = self.recipe = recipe.Recipe(host, self.about, self.options)
+            return self.fits()
         used, never = needs(folder, self.prints)
         missing = [f"{p} ({where})" for p, where in used.items() if p not in self.about["may"]]
         if never:
