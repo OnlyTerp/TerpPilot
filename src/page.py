@@ -2100,19 +2100,32 @@ class Page(Window):
         """It draws its own window, so it takes some things only the way a keyboard asks for them."""
         return bool(self.tabs) and str(getattr(self.tabs[0].get("el"), "CurrentClassName", "") or "").startswith("tab-wrapper")
 
+    def dead_end(self, way):
+        """Does the browser say that there is no page before this one, or after it? Its own button cannot be pressed then. They stand beside the one that loads again, back first; one alone may be either."""
+        bar = Known.of(self.at["window_id"]).reload             # loading() has looked for it
+        with contextlib.suppress(comtypes.COMError, ValueError, AttributeError):
+            up = bar and way != "reload" and client().ControlViewWalker.GetParentElement(bar)
+            two = up and up.FindAll(2, client().CreatePropertyCondition(CLASS, "BackForwardButton"))
+            return bool(two) and two.Length == 2 and not two.GetElement(int(way == "forward")).CurrentIsEnabled
+        return False
+
     def travel(self, way):
         """Back, forward or reload, the way a keyboard's own buttons ask for it. Works in the background."""
         self.steady()
         self.stir()
         mark = lambda: (self.url, self.title, [r["id"] for r in self.body[:60]])      # an address alone can lag behind the page
-        was, self.left = mark(), (self.url, self.loading(), overlay.waiting(self.body))
+        was, self.left, over = mark(), (self.url, self.loading(), overlay.waiting(self.body)), self.quit()
+        if self.dead_end(way):                  # a page with a clock on it would look as if it had gone somewhere
+            raise Stop(f"there is no page to go {way} to")
         if self.vivaldi:
             self.chord(dict(back="alt+left", forward="alt+right", reload="ctrl+r")[way])
         else:
             u.PostMessageW(self.at["window_id"], 0x319, self.at["window_id"], dict(back=1, forward=2, reload=3)[way] << 16)
         began = time.perf_counter()
-        while time.perf_counter() < began + (2.5 if way != "reload" else .3) or way != "reload" and time.perf_counter() < began + 10 and self.coming():
+        while time.perf_counter() < began + (2.5 if way != "reload" else .3) or way != "reload" and time.perf_counter() < began + 25 and self.coming():
             time.sleep(.04)
+            if self.quit() and not over:
+                raise Stop("he said stop while the page was on its way")
             try:
                 self.steady()
             except Stop:
@@ -2122,6 +2135,8 @@ class Page(Window):
             if self.doc and mark() != was:
                 return
         if way != "reload":
+            if not self.left[1] and self.loading():
+                raise Stop("the page is taking too long to load")
             raise Stop(f"there is no page to go {way} to")
 
     @staticmethod

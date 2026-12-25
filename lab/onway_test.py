@@ -140,6 +140,47 @@ def went(url="https://news.example/a", current=None, stay=True, **how):
     finally: page.tabs, page.address, page.modern, desktop.time, page.time = was
 
 
+def travelled(plot, ways=(True, False), quit=None, way="back"):
+    """travel() for real, on a page with a clock on it that always changes. ways: can Chrome's own buttons for back and forward be pressed; none if they are not known."""
+    now, P, sent, n = Clock(), page.Page.__new__(page.Page), [], [0]; plot = list(plot)
+    P.at, P.url, P.title, P.asks, P.doc, P.tabs, P.busy = dict(window_id=84), "https://a.example/", "A", "", 1, [dict(el=Fake(CurrentClassName="Tab"))], False
+    def steady():
+        n[0] += 1; P.body = [dict(id=n[0], role="Text", label=str(n[0]), at=(0, 0, 9, 9))]
+        while sent and plot and now.t - sent[0] >= plot[0][0]: vars(P).update(plot.pop(0)[1])
+        return P
+    P.steady, P.stir, P.loading = steady, lambda: None, lambda: P.busy
+    if quit: P.quit = lambda: bool(sent) and now.t - sent[0] > quit
+    found = [Fake(CurrentIsEnabled=x) for x in ways or ()]; bar = Fake(FindAll=lambda how, rule: Fake(Length=len(found), GetElement=found.__getitem__) if how == 2 and rule == (page.CLASS, "BackForwardButton") else 1 / 0)
+    was = page.time, page.client, page.u.PostMessageW, page.gecko.ours; k = page.Known.of(84); k.reload = Fake()
+    page.time, page.gecko.ours, page.u.PostMessageW = now, lambda _: False, lambda *a: sent.append(now.t) or 1
+    page.client = lambda: Fake(ControlViewWalker=Fake(GetParentElement=lambda el: bar if el is k.reload else None), CreatePropertyCondition=lambda *a: a)
+    t = now.t
+    try: got = said(lambda: P.travel(way)); return got, round(now.t - t, 1), P, len(sent)
+    finally: page.time, page.client, page.u.PostMessageW, page.gecko.ours = was; page.Known.windows.pop(84, None)
+
+
+def back():
+    there = dict(url="https://b.example/", title="B", busy=False)
+    got, took, P, n = travelled([], (False, False)); check("nothing to go back to on a page that changes by itself: that is said, and not that it went", "no page to go back" in str(got) and took < 1 and n == 0, (got, took, n))
+    got, took, P, n = travelled([], (True, False), way="forward"); check("  nor forward", "no page to go forward" in str(got) and n == 0, (got, took, n))
+    got, took, P, n = travelled([(.2, there)]); check("back where there is a page", got is None and n == 1, (got, took, n))
+    for ways in ((), (False,)): got, took, P, n = travelled([(.2, there)], ways); check(f"a browser that shows {len(ways)} such buttons is asked all the same", got is None and n == 1, (got, took, n))
+    got, took, P, n = travelled([], (False, False), way="reload"); check("loading again needs no page before it", got is None and n == 1, (got, took, n))
+
+
+def back_slowly():
+    """The same with a page that stands still until the next one comes."""
+    real = page.Page.travel
+    def still(self, way): go = self.steady; self.steady = lambda: (go(), setattr(self, "body", []))[0]; return real(self, way)
+    page.Page.travel = still
+    try:
+        got, took, P, n = travelled([(.2, dict(busy=True)), (15, dict(url="https://b.example/", busy=False))]); check("back on a slow connection: it is waited for", got is None and 15 <= took < 16 and n == 1, (got, took, n))
+        got, took, P, n = travelled([(.2, dict(busy=True))]); check("  what does not come is slow, and not a page that is not there", "too long" in str(got), (got, took))
+        got, took, P, n = travelled([(.2, dict(busy=True))], quit=3); check("  stop is heard", "said stop" in str(got) and took < 4, (got, took))
+        got, took, P, n = travelled([], ()); check("nothing comes at all: there was no page", "no page to go back" in str(got) and took < 3, (got, took))
+    finally: page.Page.travel = real
+
+
 def new_tabs():
     new = lambda url="https://news.example/a", **k: dict(names=["Mail", "News"], on=1, url=url, **k)
     got, took, d = went(plot=[(.4, new())]); check("a new tab", getattr(got, "url", "") == "https://news.example/a" and took < 2, (got, took))
@@ -203,5 +244,5 @@ def folders():
     got = ask((9, {}, 77), front=77); check("  and when none comes up, that is said", "did not open" in str(got[0]), got)
 
 
-loading(); folders(); addresses(); new_tabs(); one_tab(); strips()
+loading(); folders(); addresses(); back(); back_slowly(); new_tabs(); one_tab(); strips()
 print(f"onway: {bad or 'all good'}"); sys.exit(bool(bad))
