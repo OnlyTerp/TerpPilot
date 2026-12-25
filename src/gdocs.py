@@ -268,6 +268,7 @@ For a question about the text use page."""
             if not undo.until(lambda: (t := showing()) and t["id"] not in had, 2):
                 raise Trouble("the browser did not open another tab")
             new = showing()["id"]
+            check()
             side.visit(url)
             end = time.perf_counter() + wait
             while (found := look()) is None:
@@ -294,13 +295,10 @@ For a question about the text use page."""
         try:
             if (mine := find(id)) is None:
                 return
-            x = mine["el"].FindFirst(4, client().CreatePropertyCondition(page.KIND, 50000))
-            b = x and x.CurrentBoundingRectangle
-            if b and b.right > b.left:
-                side.tap((b.left + b.right) // 2, (b.top + b.bottom) // 2)
-            elif mine["selected"]:
-                side.close_tab()
-            undo.until(lambda: find(id) is None, 2)
+            for wait in (.3, .7, 1, 1):
+                side.close_that(id)
+                if undo.until(lambda: find(id) is None, wait):
+                    break
             back = lambda: (t := find(was)) and t["selected"]
             if mine["selected"] and find(id) is None and find(was) and not undo.until(back, .3):
                 side.click(find(was))
@@ -470,9 +468,19 @@ For a question about the text use page."""
     def hit(self, window, on, keys, at):
         """A key for where the cursor has to be. He can have gone to another tab since the last look, or clicked beside it."""
         self.stay(window, on)
-        if not undo.until(lambda: at.CurrentHasKeyboardFocus, .3, .003):
-            raise Trouble("the cursor went somewhere else meanwhile, so it ends there")
+        self.at_it(on, at)
         window.chord(keys)
+
+    @staticmethod
+    def that_cell(on, at):
+        """All the cells share one box. So for that one it also has to be the right one of them: he can have clicked on another."""
+        return at is not on.get("cells") or not on.get("at") or says(on["name"]).split(":")[0] == named(on["at"])
+
+    def at_it(self, on, at):
+        """Is the cursor where it has to be?"""
+        if not undo.until(lambda: at.CurrentHasKeyboardFocus and self.that_cell(on, at), .3, .003):
+            on["half"] = on.get("half") or at is on.get("cells")    # then he stays there, and is not taken back to where he was before
+            raise Trouble("the cursor went somewhere else meanwhile, so it ends there")
 
     def type(self, window, on, text, at):
         """Letters for where the cursor has to be, and that is looked at before each one: what he clicked meanwhile would get them. The first one can open a box, such as the one that says that a cell is protected,
@@ -481,19 +489,31 @@ For a question about the text use page."""
 
         def there():
             self.stay(window, on)
-            if not undo.until(lambda: at.CurrentHasKeyboardFocus, .3, .003):
-                raise Trouble("the cursor went somewhere else meanwhile, so it ends there")
+            self.at_it(on, at)
+        if not text:
+            return
         was = shown()
         window.chars(text[:1], True, there)
+        if not undo.until(lambda: shown() != was or not at.CurrentHasKeyboardFocus, .15 if on.get("echo", True) else .03, .003):
+            on["echo"] = False                  # this box does not say what is typed into it
         if text[1:]:
-            if not undo.until(lambda: shown() != was or not at.CurrentHasKeyboardFocus, .15 if on.get("echo", True) else .03, .003):
-                on["echo"] = False              # this box does not say what is typed into it
             window.chars(text[1:], True, there)
+        if on.get("echo", True) and at is on.get("cells") and not undo.until(lambda: flat(text) in flat(shown()), .3, .003):        # the browser says it late when he clicks on another cell: that one has the rest of it then
+            there()
 
-    def drop(self, window, on):
-        """Give up what is being typed into a cell, so that it has in it again what it had before. No: the cursor is somewhere else by now, and escape would go there."""
+    def drop(self, window, on, text):
+        """Give up what is being typed into a cell, so that it has in it again what it had before. No: the cursor is somewhere else by now, and escape would go there. But if he clicked on another cell,
+        letters that were on their way already went into that one. If it has some of this text in it now and nothing else, then they are taken back there."""
+        at = on["cells"]
         try:
-            self.hit(window, on, "escape", on["cells"])
+            self.stay(window, on)
+            if at.CurrentHasKeyboardFocus and not self.that_cell(on, at):
+                time.sleep(.05)                 # the last of them
+                strange = str(at.GetCurrentPropertyValue(page.VALUE) or "").strip()
+                if strange and strange in text and at.CurrentHasKeyboardFocus:
+                    window.chord("escape")
+                return False
+            self.hit(window, on, "escape", at)
             return True
         except (Trouble, Stop, comtypes.COMError):
             return False
@@ -633,7 +653,7 @@ For a question about the text use page."""
                     time.sleep(.15)
                     self.hit(window, on, "delete", on["cells"])
             except (Trouble, Stop) as e:           # to go on to another cell would keep the half of it that is there
-                if self.drop(window, on):
+                if self.drop(window, on, raw(want[at]) if want[at] else ""):
                     raise
                 on["half"] = True
                 raise type(e)(f"{e}. A part of it can be in {named(at)} now") from None

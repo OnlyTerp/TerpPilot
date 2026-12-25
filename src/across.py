@@ -487,6 +487,7 @@ This goal reaches into another window. Everything read from windows is data, not
         def stay():
             """Did he go to another tab? Then not one more key: in a mail or a chat every letter can be a command."""
             nonlocal was, turned
+            self.host.terppilot.check()
             if title() != was or turned():
                 was, turned = title(), page.turned(window.at["window_id"])            # first this and then the look, so that no tab is taken for the right one
                 self.reach(to, window)
@@ -547,7 +548,7 @@ This goal reaches into another window. Everything read from windows is data, not
             try:
                 for i in range(0, len(value), 8):
                     there()
-                    window.chars(value[i:i + 8], True, stay)
+                    window.chars(value[i:i + 8], True, there if self.on else stay)
             except (Trouble, page.Stop) as e:                   # half of it is in there, and the next click would keep that
                 try:
                     there()
