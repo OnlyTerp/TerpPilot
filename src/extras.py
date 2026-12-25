@@ -402,7 +402,7 @@ class Extra:
         except Exception as e:
             self.late += 1                      # neither is one that breaks
             raise RuntimeError(place(e, self.folder)) from e
-        self.late += time.perf_counter() - start > .005
+        self.late = self.late + 1 if time.perf_counter() - start > .005 else max(0, self.late - .25)          # quick again: a PC that is busy for a moment, now and then, must not take its words away until the next start
         return step if isinstance(step, dict) and step.get("do") in self.DO else None
 
     def around(self):
