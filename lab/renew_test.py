@@ -187,7 +187,8 @@ def download():
     SITE["/store/0.3.1.zip"] = whole_[:-500], len(whole_); bad("the download breaks off", "broke off")
     fresh(data=whole_[:2000]); bad("a ZIP that is broken, with the right sum", "is broken")
     fresh(data=b"MZ no zip"); bad("no ZIP at all, with the right sum", "is broken")
-    fresh(); SITE[f"{base}latest/download/SHA256SUMS.txt"] = 404; bad("a release without its checksum", "without its checksum")
+    fresh(); SITE[f"{base}latest/download/SHA256SUMS.txt"] = 404; bad("a release without its checksum", "shows no checksum")
+    fresh(); k = f"{base}latest/download/SHA256SUMS.txt"; was = SITE[k]; SITE[k] = 404; threading.Timer(1.5, SITE.__setitem__, (k, was)).start(); r = says(renew.newest); check("GitHub's way to it leads nowhere for a moment: it looks once more", r[0] == "0.3.1", r)
     fresh(sums=b"<html>please sign in to this network</html>"); bad("a hotel's sign-in page instead", "no list of checksums")
     fresh(); SITE[f"{base}latest/download/SHA256SUMS.txt"] = 503; bad("GitHub has trouble", "error, 503")
     for where, to in (("another server", OTHER + "/store/0.3.1.zip"), ("another project", HUB + "/Somebody/Else/releases/download/v0.3.1/x.zip"), ("a way around", HUB + "/OnlyTerp/TerpPilot/releases/../../../Somebody/x.zip"), ("the same, hidden", HUB + "/store/%2e%2e/x.zip")):

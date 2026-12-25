@@ -58,6 +58,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **With a model on your own PC the first answer after a start comes in about half the time.**
 - **One broken part no longer takes anything else down.** It costs its own answer only. You are told once which part it is, and `doctor.py` names it with what is wrong.
 - **You can talk sooner after a start, and what is over gives its memory back.** Talk no longer waits for the model for hard questions. A speech model you swapped for another one, the settings window you closed and old steps of undo are let go, and the installer leaves out about 70 MB that nothing uses.
+- **The line that installs TerpPilot, and "update yourself", work also in the first minutes after a release.** GitHub needs a moment until it shows the newest one everywhere. They told you that it had no checksum.
 - **It can stay open for days.** After your PC slept it comes back by itself, and a question that was open is asked again.
 - Words added to a long mail or note leave its links, its pictures and its end alone, also when you click somewhere else while they are being typed.
 - "Stop" counts from the first moment. Said while it was still pressing on the box, the whole text was typed all the same, and an address could still be opened.

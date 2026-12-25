@@ -99,9 +99,13 @@ def get(url, most=1_000_000, going=lambda: None):
 
 def newest(version=""):
     """(version, SHA-256 of its ZIP) of the newest release, or of this one. Both stand in one small file."""
-    found = get(f"{SITE}/releases/" + (f"download/v{version}" if version else "latest/download") + "/SHA256SUMS.txt")
+    at = f"{SITE}/releases/" + (f"download/v{version}" if version else "latest/download") + "/SHA256SUMS.txt"
+    found = get(at)
+    if found is None:                           # in the first minutes after a release GitHub's way to it can lead nowhere
+        time.sleep(3)
+        found = get(at)
     if found is None:
-        raise Trouble("the newest release came without its checksum, and without that I take nothing")
+        raise Trouble("GitHub shows no checksum for the newest release, and without that I take nothing. If it came out just now, try again in a few minutes")
     m = re.search(r"(?m)^([0-9a-f]{64}) [ *]TerpPilot-(\d+(?:\.\d+)+)\.zip\s*$", found.decode("utf-8", "replace"))
     if not m or version and m[2] != version:
         raise Trouble("what GitHub answered is no list of checksums")
