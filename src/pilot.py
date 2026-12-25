@@ -587,34 +587,34 @@ class Window(Fresh):
 
     def holds(self, check):
         """One check, decided from what the window shows now."""
-        flat = lambda x: " ".join(str(x).split()).casefold()
+        flat = proof.flat
         new = self.heard() if isinstance(self, Window) else None       # in a terminal only what the command itself said proves anything: "passed" may stand there from the last time
-        seen = flat(self.text if new is None else "\n".join(new))
+        seen = self.text if new is None else "\n".join(new)
         if getattr(self, "ocr", "") and isinstance(check, dict) and ("shows" in check or "gone" in check):
             from sight import stands_in
             text = str(check.get("shows", check.get("gone")))
-            there = flat(text) in seen or stands_in(text, self.ocr if new is None else "\n".join(new))       # text recognition takes 0 for O and loses spaces
+            there = proof.stands_in(text, seen) or stands_in(text, self.ocr if new is None else "\n".join(new))       # text recognition takes 0 for O and loses spaces
             return there == ("shows" in check) and ("shows" in check or new is None or not self.busy())
         if isinstance(check, str):
             check = dict(shows=check)
         if "shows" in check and check.get("id") is not None:       # "0 is selected and says Harbour lights": all of it has to be true of that one
             row = self.rows.get(check["id"]) or {}
-            return flat(check["shows"]) in flat(f"{row.get('label') or ''} {row.get('value') or ''}") and ("selected" not in check or bool(row.get("selected")) == bool(check["selected"]))
+            return proof.stands_in(check["shows"], f"{row.get('label') or ''} {row.get('value') or ''}") and ("selected" not in check or bool(row.get("selected")) == bool(check["selected"]))
         if "shows" in check:
-            return flat(check["shows"]) in seen or new is None and in_a_row(self, str(check["shows"]))
+            return proof.stands_in(check["shows"], seen) or new is None and in_a_row(self, str(check["shows"]))
         if "address" in check:
-            return str(check["address"]).casefold() in getattr(self, "url", "").casefold()
+            return proof.leads_to(check["address"], getattr(self, "url", ""))
         if "gone" in check:
-            return flat(check["gone"]) not in seen and not (self.busy() if new is not None else in_a_row(self, str(check["gone"])))
+            return not proof.stands_in(check["gone"], seen) and not (self.busy() if new is not None else in_a_row(self, str(check["gone"])))
         row = self.rows.get(check.get("id"))
         if row is None:
             return False
         if "selected" in check:
             return bool(row.get("selected")) == bool(check["selected"])
-        has, want = flat(row.get("value") or row.get("label") if row["role"] in ROWS else row.get("value") or ""), flat(check.get("value"))       # a row of a list is what it says
-        if want != has and row.get("selected") is not None and row["role"] in SWITCHES and want in small.ON | small.OFF:       # a switch that is on, asked for by that word
+        has, want = row.get("value") or row.get("label") if row["role"] in ROWS else row.get("value") or "", flat(str(check.get("value")))       # a row of a list is what it says
+        if want != flat(has) and row.get("selected") is not None and row["role"] in SWITCHES and want in small.ON | small.OFF:       # a switch that is on, asked for by that word
             return bool(row["selected"]) == (want in small.ON)
-        return want == has or row["role"] == "Edit" and reshaped(want, has)
+        return proof.same_value(str(check.get("value")), has) or row["role"] == "Edit" and reshaped(want, flat(has))
 
 
 def reshaped(want, now):
@@ -643,7 +643,7 @@ def reshaped(want, now):
 
 def in_a_row(window, text):
     """Is there a line with exactly these cells? A brain names a row of a table as one text, "Rice, D1, 31", and the window gives each cell by itself."""
-    flat, box = lambda x: " ".join(str(x or "").split()).casefold(), lambda r: r.get("at") or (f := r.get("frame")) and (f["x"], f["y"], f["x"] + f["w"], f["y"] + f["h"]) or ()
+    flat, box = proof.flat, lambda r: r.get("at") or (f := r.get("frame")) and (f["x"], f["y"], f["x"] + f["w"], f["y"] + f["h"]) or ()
     want = [flat(x) for x in re.split(r"[,;|\u00b7]\s+|\s[-\u2013\u2014|]\s", text) if x.strip()]
     if len(want) < 2 or not (seen := flat(window.text)) or any(w not in seen for w in want):
         return False

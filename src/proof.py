@@ -5,6 +5,7 @@ brain. What came up is passed on word for word; what it means is for the brain t
 """
 import re
 import time
+import unicodedata
 from urllib.parse import unquote, urlsplit
 
 import effects
@@ -32,8 +33,14 @@ PAIRS = [[x.split("|") for x in p.split(" > ")] for p in (
     "open > close", "more|mehr > less|weniger", "join > leave", "folgen > folge ich|gefolgt|nicht mehr folgen", "seguir > siguiendo|dejar de seguir|seguindo|deixar de seguir", "suivre > abonné|abonnée|suivi|suivie|ne plus suivre", "segui > segui già|seguito|seguita|non seguire più", "add > remove", "enter > exit", "send > sent", "connect > disconnect", "enable > disable")]
 ACTS = {"click", "key", "set", "type", "menu", "point", "pick"}
 ELSEWHERE = re.compile(r"\b(?:log|sign)[ _-]?in\b|\b(?:signin|login|captcha|40[134]|not found|error|expired)\b", re.I)       # an address or a page like that is never where he wanted to go
+NOT = "not", "not yet", "nicht", "noch nicht", "non", "niet", "não"        # a line that starts so and says one thing more says the opposite of that
+TURNS = re.compile(r"(?:^|[\W\d_])(?:un|dis|in|de)$")
 OPENS = ("Hyperlink", "ListItem", "TabItem", "TreeItem", "DataItem")        # these open something to read
-flat = lambda t: " ".join(str(t or "").split()).casefold()
+# Word makes ’ out of ', and Windows puts signs nobody sees into its dates. To a check that is the same text.
+SIGNS = str.maketrans({**dict.fromkeys("\u2018\u2019\u201a\u201b", "'"), **dict.fromkeys("\u201c\u201d\u201e\u201f", '"'), **dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2212", "-"), "\u2026": "...",
+                       **dict.fromkeys([0xad, 0x61c, 0xfeff, *range(0x200b, 0x2010), *range(0x202a, 0x202f), *range(0x2060, 0x206a)])})
+signs = lambda t: t if t.isascii() else unicodedata.normalize("NFC", t).translate(SIGNS)
+flat = lambda t: " ".join(signs(str(t or "")).split()).casefold()
 bare = lambda t: re.findall(r"[^\W\d_]+", flat(t))                    # its words, without numbers and signs
 plain = lambda t: " ".join(re.findall(r"[^\W_]+", flat(t)))           # with the numbers
 numbers = lambda t: [int(re.sub(r"\D", "", n)) for n in re.findall(r"\d+(?:[.,]\d{3})*", flat(t))]
@@ -46,6 +53,43 @@ def around(text, typed):
     for t in typed:
         text = text.replace(t, " ")
     return text
+
+
+def stands_in(text, there):
+    """Does this text stand there, as a check means it? 1 is not in "Row 10", "connected" not in "Disconnected", and not in a line that only says "Not connected"."""
+    want = flat(str(text))
+    want = want[:-3].rstrip() if len(want) > 40 and want.endswith("...") else want         # a long name is told to the brain cut off like that
+    seen = flat(there)
+    if not want or want not in seen:
+        return not want
+    if want[0].isalpha() and any(f"{no} {want}" in seen for no in NOT):
+        seen = flat(re.sub(rf"(?im)(^|[,;:(]|\s-\s)\s*(?:{'|'.join(NOT)})\s+{re.escape(want)}\W*$", r"\1", signs(str(there))))
+    first, last, at = re.match(r"\d{1,4}(?!\d)", want), re.search(r"(?<!\d)\d{1,4}$", want), seen.find(want)       # in a longer number a country code or the like may stand before it
+    while at >= 0:
+        end = at + len(want)
+        if not (first and re.search(r"\d*$", seen[max(0, at - 20):at])[0].strip("0") or last and seen[end:end + 1].isdigit() or want[0].isalpha() and TURNS.search(seen[max(0, at - 6):at])):
+            return True
+        at = seen.find(want, at + 1)
+    return False
+
+
+def same_value(want, has):
+    """Does a box hold what was put in? It may write a number its own way: 5 as "5.00" or "5 %", 1200 as "1,200". 0012 that became 12 is another one, and so is 1.5 that became 15."""
+    a, b = flat(want), flat(has)
+    if a == b:
+        return True
+    a, b = re.fullmatch(r"(-?)(0|[1-9]\d*)(?:\.(\d+))?", a), re.fullmatch(r"(-?)[$€£]? ?(\d{1,3}(?:([.,' ])\d{3})(?:\3\d{3})*|0|[1-9]\d*)(?:[.,](\d{1,2}))? ?[%$€£]?", b)
+    return bool(a and b) and (a[1], a[2], (a[3] or "").rstrip("0")) == (b[1], re.sub(r"\D", "", b[2]), (b[4] or "").rstrip("0"))
+
+
+def leads_to(want, url):
+    """Is this in the address? However its letters are written there, but not where a sign-in page only notes where it will go on to, and x.com is not in netflix.com."""
+    def clear(x):
+        x = re.sub(r"(?i)([?&](?:continue|next|follow\w*|goto|service|target|\w*(?:return|redirect|callback)\w*)=)(?:https?(?::|%3a)|/|%2f|[\w-]+\.)[^&#]*", r"\1", str(x))
+        return flat(unquote(re.sub(r"(?i)%2f", "%252f", x.replace("+", " "))))
+    want = re.sub(r"^(?:https?://)?(?:www\.)?(?=.)", "", clear(want))
+    want = want.rstrip("/") or want
+    return bool(re.search((r"(?<![\w-])" if re.match(r"[\w-]+\.\w", want) else "") + re.escape(want), clear(url)))
 
 
 def turned_on(was, now):
