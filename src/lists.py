@@ -97,8 +97,9 @@ UNIT = (r"(?:bottles?|cans?|bags?|box(?:es)?|packs?|packets?|packages?|cartons?|
 # "2 inch nails" and "9 am standup" are no two or nine of something: that number belongs to the name. "3 meters of rope" is an amount
 SIZE = (r"(?! ?(?:inch(?:es)?|mm|cm|km|m(?! and\b)|(?:milli|centi|kilo)?met(?:er|re)s?|miles?|feet|foot|ft|yards?|by|gauge|grit|ply|mg|watts?|volts?|amps?|gb|tb|gigabytes?|terabytes?|percent|degrees?|"
         r"am|pm|a\.m|p\.m|o'?clock|minutes?|mins?|hours?|days?|weeks?|months?|years?)\b(?! of\b))")
+DOT = r"(?<!\b(?i:dr|mr|ms|st|mt))(?<!\b(?i:mrs))\."         # the end of a sentence, and not the one in "Dr. Pepper"
 _ONES = "|".join([*reflex.NUMBERS][1:10])
-_NUM = rf"(?:\d+(?:[.,]\d+)?|(?:{'|'.join(reflex.TENS)})[ -](?:{_ONES})\b|(?:{'|'.join(reflex.TENS)})(?![ -](?:{_ONES})\b)|{'|'.join(reflex.NUMBERS)})"
+_NUM = rf"(?:\d{{1,3}}(?:,\d{{3}})+(?![.,]?\d)|\d+(?:[.,]\d+)?|(?:{'|'.join(reflex.TENS)})[ -](?:{_ONES})\b|(?:{'|'.join(reflex.TENS)})(?![ -](?:{_ONES})\b)|{'|'.join(reflex.NUMBERS)})"
 HALF = rule(rf"\b(?:{_NUM}|an? {UNIT}) and a half\b")          # "two and a half pounds" and "a pound and a half", but "eggs and a half gallon of milk" are two things
 AMOUNT = rule(rf"(?P<n>half a dozen|a dozen|a couple(?: of)?|(?:half )?an?(?= {UNIT}\b)|{_NUM}(?: and a half)?(?! and a half\b){SIZE})(?:(?P<more> more)?(?: (?P<unit>{UNIT})(?: of)?(?= ))?|(?P<short>kg|g|l|ml|oz|lbs?)(?: of)?) (?P<thing>.+)")
 WORTH = {"half a dozen": 6, "a dozen": 12, "a couple": 2, "a couple of": 2, "a": 1, "an": 1, "half a": .5, "half an": .5, **reflex.NUMBERS, **reflex.TENS}
@@ -133,7 +134,7 @@ def single(word):
 
 def worth(said):
     """"Twenty-four" is 24, "two and a half" is 2.5."""
-    said, half = said.casefold().replace("-", " "), 0
+    said, half = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", said.casefold().replace("-", " ")), 0          # "1,000 g" is a thousand
     if said not in WORTH and said.endswith(" and a half"):
         said, half = said.removesuffix(" and a half"), .5
     return (WORTH[said] if said in WORTH else sum(WORTH[w] for w in said.split()) if said[0].isalpha() else float(said.replace(",", "."))) + half
@@ -204,11 +205,11 @@ def pieces(text, name):
     if ABOUT.search(text):
         return None
     if shop:                                    # he paused, and it was written down as sentences: "Milk. Eggs."
-        text = re.sub(r"\.\s+[A-Z](?=[a-z])", lambda m: m[0].lower(), text)
+        text = re.sub(DOT + r"\s+[A-Z](?=[a-z])", lambda m: m[0].lower(), text)
     hold = text
     for both in (TWO, HALF):
         hold = both.sub(lambda m: re.sub(r"(?i) and ", "\0", m[0]).replace(" & ", "\1"), hold)
-    gap = r"(?:\s*[,;]\s+(?:and (?:also |then )?|also |then |plus )?" + r"|\.\s+(?:and |also )*" * shop + r"|\s+(?:and(?: also| then)?|plus|as well as)\s+)" + r"|\s+&\s+(?=(?-i:[a-z\d]))" * shop         # "milk & eggs", but "Procter & Gamble"
+    gap = r"(?:\s*[,;]\s+(?:and (?:also |then )?|also |then |plus )?" + ("|" + DOT + r"\s+(?:and |also )*") * shop + r"|\s+(?:and(?: also| then)?|plus|as well as)\s+)" + r"|\s+&\s+(?=(?-i:[a-z\d]))" * shop         # "milk & eggs", but "Procter & Gamble"
     if not shop and DOER.match(hold):
         gap += rf"(?={DOER.pattern})"           # "call mom and dad, and pay the rent" are two things to do
     out = [clean(FILLS.sub("", x) if shop else x, shop) for x in re.split(gap, hold, flags=re.I)]

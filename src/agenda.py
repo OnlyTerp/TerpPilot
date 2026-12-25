@@ -282,7 +282,7 @@ class Feed:
                 way = [urllib.request.ProxyHandler({})] if parts.at_home(dict(address=self.secret)) else [parts.through()]
                 with urllib.request.build_opener(Straight, *way).open(ask, timeout=8) as r:
                     raw = bytearray()
-                    while more := r.read(2 ** 16):
+                    while more := r.read1(2 ** 16):          # what is there: read waits until it is full, and a server that drips would hold this for hours
                         raw += more
                         if len(raw) > BIG or time.time() - asked > 30:
                             raise Trouble("That calendar is too large, or it comes too slowly")

@@ -271,7 +271,7 @@ def write(path, d):
     """The old file or the new one, never half of one."""
     new = path.with_suffix(".new")
     with open(new, "w", encoding="utf-8") as f:
-        f.write(json.dumps(d, ensure_ascii=False))
+        f.write(json.dumps(d))                  # as plain letters: half an emoji in a name could not be written, and the backup would stop there
         f.flush()
         os.fsync(f.fileno())                    # on the disk, and not only on its way there: else a power cut leaves the new name with nothing in it
     for again in range(10):

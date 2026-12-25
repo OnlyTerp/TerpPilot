@@ -37,7 +37,7 @@ BIG = 5                         # so many times the old number is asked about
 END = 'Say "done" to end'
 ONE = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
 TEN = {w: 10 * n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
-SCALE = dict(hundred=100, thousand=1000, dozen=12)
+SCALE = dict(hundred=100, thousand=1000, million=1000000, dozen=12)
 SAID = {n: w for w, n in {**ONE, **TEN}.items()}
 NONE = {"none", "nothing", "nil"}
 UNITS = dict(gram="g", gramme="g", kilo="kg", kilogram="kg", milligram="mg", lb="lb", pound="lb", foot="ft", feet="ft", ounce="oz", liter="l", litre="l", centiliter="cl", centilitre="cl", milliliter="ml", millilitre="ml",
@@ -145,7 +145,7 @@ def number(t, i):
     (now, i), whole = got, 0
     while i < len(t) and t[i] in SCALE:
         now, big, i = now * SCALE[t[i]], t[i], i + 1
-        if big == "thousand":
+        if big in ("thousand", "million"):
             whole, now = whole + now, 0
         rest = small(t, i + (t[i:i + 1] == ["and"])) if big != "dozen" else None
         if rest and isinstance(rest[0], int) and rest[0] < SCALE[big]:

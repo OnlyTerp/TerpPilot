@@ -194,7 +194,9 @@ class Wake:
                     self.hand(text)
                 self.over()
             return
-        self.at, x = x
+        was, (self.at, x) = self.at, x
+        if not self.mode and self.kept and self.at - was > 1:       # a call or a dictation had the microphone meanwhile: what he began before it is no part of what he says now
+            self.fresh()
         if self.mode == "held" and self.at < self.pressed:      # from before the key, and still here because this PC's own model took long to load. Read in one go, it would reach his speech server
             return
         self.rest = np.concatenate((self.rest, np.frombuffer(x, np.int16).astype(np.float32) / 32768))
