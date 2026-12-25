@@ -260,7 +260,7 @@ function paint(){
  else{const newest=spoken&&live()&&!busy,some=!newest?all.slice(0,most):most>1?all.slice(-most):[tail(line,w-beside)];if(!newest&&all.length>most){const e=some[most-1];some[most-1]=(wide(e+'\u2026',15)>w-beside?e.replace(/\s*\S+$/,''):e).replace(/[\s.,;:]+$/,'')+'\u2026'};
   if(box.firstChild&&!box.querySelector('div'))box.replaceChildren();while(box.childNodes.length>some.length)box.lastChild.remove();
   some.forEach((s,i)=>{const d=box.childNodes[i]||box.appendChild(document.createElement('div'));if(d.textContent!==s)d.textContent=s})}
- if(holding)byWhom();more();grow();fit()}
+ if(holding)byWhom(),undot();more();grow();fit()}
 /* How far a list, a routine or a lesson is. Only a count with a known end, which the program sends as n and of, never read from words; everything else has the seconds.
    n is the one it is at, so what the line shows is the n - 1 before it. A routine goes on through the requests it is made of; a list is over with the next step, a lesson with its words. */
 let count=null;
@@ -317,6 +317,8 @@ function above(){const fresh=answer&&now()-answer.at<120000,note=quiet&&late&&no
 /* The question as the program told it, word for word; only the weight differs. parts: those that count, in the order in which they stand there. Nothing is judged from the words */
 let parts=[],whom='';
 function weigh(){const s=$('sub'),all=text[1],out=[];let at=0;for(const[as,t]of parts){const i=t?all.indexOf(t,at):-1;if(i<0)continue;const b=document.createElement(as==='place'||as==='by'?'span':'b');b.className=as;b.textContent=t;out.push(all.slice(at,i),b);at=i+t.length}s.replaceChildren(...out,all.slice(at))}
+/* no room beside the rest: where it is goes to a line of its own, and the dot between them goes */
+function undot(){const p=$('sub').querySelector('.place'),d=p&&p.previousSibling,e=p&&p.previousElementSibling;if(e&&d.nodeType===3&&d.data===' \u00b7 '&&p.offsetTop>=e.offsetTop+e.offsetHeight-4)d.data='\n'}
 function byWhom(){const l=$('line'),n=(l.firstElementChild&&!l.className?l.firstElementChild:l).firstChild;if(!whom||!n||n.nodeType!==3||!n.data.startsWith(whom))return;const e=document.createElement('span');e.className='who';e.textContent=whom;n.data=n.data.slice(whom.length);n.before(e)}
 function unread(){const i=$('item'),left=i.scrollHeight-i.clientHeight-i.scrollTop,n=Math.max(1,Math.ceil((left-12)/parseFloat(getComputedStyle(i).lineHeight)));$('rest').hidden=!i.classList.contains('more');$('rest').textContent=n+' more line'+(n>1?'s':'')}
 function more(){for(const b of[$('line'),$('item')])b.classList.toggle('more',b.scrollHeight-b.clientHeight-b.scrollTop>4&&(b.id==='item'||b.className.includes('all')));unread()}
