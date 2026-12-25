@@ -366,7 +366,7 @@ class Sitesearch:
             page.visit(address)
             went = self.came(page, text, was, 3) or carrying(text, page.url)
         if went:
-            return self.outcome(page, site, self.was)
+            return self.ending(page, site, self.was)
         self.human(page)
         if box:
             moved = page.url != was.url
@@ -495,7 +495,7 @@ class Sitesearch:
             time.sleep(.06)
         return False
 
-    def outcome(self, page, site, was):
+    def ending(self, page, site, was):          # not "outcome": that name is a sentence for pilot.py, see plainly() there
         """Nothing to say if results are there, else what the site says itself. Asked once the page has come to rest: many say "no results" for a moment while they look."""
         end, last, since = time.perf_counter() + 5, None, time.perf_counter()
         while time.perf_counter() < end:

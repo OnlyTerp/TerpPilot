@@ -3387,7 +3387,8 @@ class TerpPilot:
     def plainly(self):
         """What the last step of an add-on did, in its own words."""
         extra = self.steps and self.host and self.host.owner(self.steps[-1]["do"])
-        return getattr(extra, "outcome", "") or door.told(self.host, self.steps[-1]) + "." if extra else "Done."        # outcome: it has said the outcome itself
+        said = getattr(extra, "outcome", "")    # a part may have something else under that name
+        return said if said and isinstance(said, str) else door.told(self.host, self.steps[-1]) + "." if extra else "Done."        # outcome: it has said the outcome itself
 
     def more(self, *names):
         """The full instructions of these abilities, each only once in a conversation. Only for a brain that was told them in short."""

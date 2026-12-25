@@ -181,6 +181,13 @@ def pretended():
         undo.went = kept
 
 
+def heard():
+    """What he hears after a search went through is asked for by pilot.py, from the part itself and by the name of its attributes."""
+    web = ss.Sitesearch(None); web.where = "a.example for red shoes"; me = types.SimpleNamespace(steps=[dict(do="sitesearch")], host=types.SimpleNamespace(owner=lambda do: web))
+    r = pilot.TerpPilot.plainly(me); check("after a search that worked he hears a sentence", r == "Searched a.example for red shoes.", repr(r))
+    web.outcome = lambda: 1; r = pilot.TerpPilot.plainly(me); check("also when a part keeps something else under that name", r == "Searched a.example for red shoes.", repr(r))
+
+
 def pages_too(only):
     from hands import Hands
     import pages as lab
@@ -208,5 +215,5 @@ def pages_too(only):
 
 if __import__("os").environ.get("TERPPILOT_LAB") == "hidden" and "page" not in sys.argv: sys.argv.append("page")         # lab/hidden.py wants the part with a browser
 if "page" in sys.argv: pages_too(sys.argv[sys.argv.index("page") + 1:])
-else: words_alone(); boxes(); addresses(); outcomes(); pretended()
+else: words_alone(); boxes(); addresses(); outcomes(); pretended(); heard()
 print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.exit(bool(bad))
