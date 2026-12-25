@@ -91,6 +91,9 @@ module.exports = {
     return all
   },
 
+  /* What it built for him is not for digging afterwards either, neither for a way nor for stone. Its pillars and the corners that were only there to show him are. */
+  keeps (g) { const w = this.w; for (const [k, c] of g.plan.cells) if (c.of !== 'air' && (g.laid.has(k) && !g.marked.has(k) || this.is(c) && w.placed.has(w.key(c)))) w.given.add(k) },
+
   /* "Higher", "not there", "a bit to the left": the same thing, only so. What stands already and has no place in it any more goes away again. Gives why it cannot be, or nothing. */
   change (m, g = this.goal) {
     const w = this.w, how = String(m.how), stop = () => { w.cancel(); this.call = null; this.todo = [] }

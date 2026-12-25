@@ -161,6 +161,16 @@ test('it gets nowhere, whatever it tries: it comes to an end and says so', () =>
   assert.equal(r.last.is, r.last.n ? 'done' : 'failed'); assert.ok(r.last.why === 'reach' || r.last.why === 'no way there', r.last.why)
 })
 
+test('what it built for him stays whole when it goes somewhere afterwards, also when he stopped it halfway or it died since', () => {
+  const across = { before: w => { w.him.look = { x: 22, z: 20 } }, on: leaves }, wall = { do: 'build', shape: 'wall', high: 3 }
+  const come = r => { Object.assign(r.w.him, { x: 18, z: 15 }); Object.assign(r.w.me, { x: 18, y: Y, z: 24 }); const had = count(r, [14, 22], [Y, Y + 2], [20, 20], 'cobblestone'); for (let x = 0; x < 40; x++) for (let y = 0; y < 34; y++) if (r.what(x, y, 20) !== 'cobblestone') r.w.put(x, y, 20, CODE.bedrock)          // the only way is through it
+    r.go({ do: 'come' }, 2); return [had, count(r, [14, 22], [Y, Y + 2], [20, 20], 'cobblestone')] }
+  assert.deepEqual(come(play(4, wall, across)), [27, 27])
+  let at = 0; const half = come(play(4, wall, { ...across, each: (w, b) => { if (!at && b.goal.laid.size >= 9) { at = 1; b.halt(1) } } })); assert.ok(half[0] >= 9 && half[0] < 27); assert.equal(half[1], half[0])
+  const r = play(4, wall, across); r.w.placed.clear(); assert.ok(r.w.ours(18, Y, 20)); r.w.put(18, Y, 20, CODE.air); assert.ok(!r.w.ours(18, Y, 20), 'he took it away: what comes there next is not its own')
+  assert.ok(!r.w.ours(18, Y, 21) && r.w.may(18, Y - 1, 24))
+})
+
 test('nonsense from the planner ends in a word, never in a crash', () => {
   const bad = [{}, { parts: 3 }, { parts: [] }, { parts: [null] }, { parts: [{ box: 'x' }] }, { parts: [{ box: [0, 0] }] }, { parts: [{ box: [0, 0, 0, 900, 900, 900] }] }, { parts: [{ ball: [1, 2, 3] }] }, { shape: 'wall', high: 'many', long: 1e9 }, { parts: [{ air: [0, 0, 0, 3, 3, 3] }] }]
   for (const x of bad) { const r = play(4, { do: 'build', ...x }, { minutes: .2, yes: null }); assert.ok(r.b.goal || r.last.is === 'failed' && r.last.why, JSON.stringify(x)) }

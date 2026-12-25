@@ -27,7 +27,7 @@ class World {
     this.r = dice(seed * 7919 + 13); this.hang = hang; this.sloppy = sloppy
     this.time = clock ?? Math.floor(this.r() * 12000); this.age = 0
     this.map = new Uint8Array(W * W * H); this.hot = new Uint8Array(W * W * H); this.where = Object.fromEntries([LOG, COAL, IRON, LAVA, WATER, TABLE, TORCH, FURNACE, CHEST, BED].map(c => [c, new Set()]))
-    this.mined = {}; this.deaths = 0; this.killed = 0; this.how = ''; this.due = []; this.call = null; this.evening = evening; this.placed = new Set(); this.oven = null; this.house = null; this.sleeping = false; this.chests = {}; this.kept = {}
+    this.mined = {}; this.deaths = 0; this.killed = 0; this.how = ''; this.due = []; this.call = null; this.evening = evening; this.placed = new Set(); this.given = new Set(); this.oven = null; this.house = null; this.sleeping = false; this.chests = {}; this.kept = {}
     this.make()
     this.me = { ...this.spawn, hp: 20, food: 20, air: 20, fire: 0 }; this.fell = 0; this.bag = {}; this.left = {}
     this.him = { ...this.spawn, x: this.spawn.x + 2, hp: 20, got: {} }; this.him.y = this.top(this.him.x, this.him.z) + 1
@@ -40,7 +40,7 @@ class World {
   open (x, y, z) { return OPEN[this.get(x, y, z)] }
   put (x, y, z, c) {
     const i = at(x, y, z), was = this.map[i]
-    this.where[was]?.delete(i); this.map[i] = c; this.where[c]?.add(i); if (c === AIR || c === WATER) this.placed.delete(i)
+    this.where[was]?.delete(i); this.map[i] = c; this.where[c]?.add(i); if (c === AIR || c === WATER) { this.placed.delete(i); this.given.delete(`${x},${y},${z}`) }
     if (was === LAVA || c === LAVA) for (const [a, b, d] of ROUND) if (y + b >= 0 && y + b < H) this.hot[at(x + a, y + b, z + d)] += (c === LAVA) - (was === LAVA)
     if (this.age && c === AIR) {                            // what was behind it comes down or in
       if (this.get(x, y + 1, z) === SAND) this.due.push([this.age + 4, 'fall', x, y + 1, z])
