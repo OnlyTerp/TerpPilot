@@ -809,18 +809,25 @@ class Box:
         A second look is essential: selection is asynchronous and focus can move in the meantime."""
         back = len(self.typed) - same
         if self.typed or self.caret:
-            cursor = self.at_end(self.typed)
-            if not cursor or not self.caret or not self.stands(self.caret, cursor):
-                raise NoBox(STAYS)
-            self.caret = cursor
-            if back:
-                found = ending(cursor, visible(self.typed), back)
-                if not found or not self.still_marked(cursor, ""):
-                    raise NoBox(STAYS)
-                part, old = found
-                same = len(self.typed) - len(old)
-                if not self.select(part, old):
-                    raise NoBox(STAYS)
+            for more in (2, 1, 0):              # the page may draw itself again in the middle of this, for a new font for example. Then all of it is looked at once more
+                try:
+                    cursor = self.at_end(self.typed)
+                    if not cursor or not self.caret or not self.stands(self.caret, cursor):
+                        raise NoBox(STAYS)
+                    self.caret = cursor
+                    if back:
+                        found = ending(cursor, visible(self.typed), back)
+                        if not found or not self.still_marked(cursor, ""):
+                            raise NoBox(STAYS)
+                        part, old = found
+                        if not self.select(part, old):
+                            raise NoBox(STAYS)
+                        same = len(self.typed) - len(old)
+                    break
+                except NoBox:
+                    if not more or not self.here(self.session):
+                        raise
+                    time.sleep(.05)
         if not back and self.initial and not self.still_marked(*self.initial):
             raise NoBox(STAYS)
         if not back and self.caret and not self.still_marked(self.caret, ""):

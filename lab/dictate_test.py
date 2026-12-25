@@ -526,14 +526,14 @@ def boxes():
         tab.js("document.getElementById('rich').removeEventListener('input', own)")
         # Many editors put new text nodes in place of the old ones whenever something changes, and set the cursor again
         again = lambda to=-1: tab.js(f"""(b => {{ const at = {to} < 0 ? getSelection().focusOffset : {to}, n = document.createTextNode(b.textContent); b.replaceChildren(n); getSelection().collapse(n, at) }})(document.getElementById('rich'))""")
-        s, d = middle("rich", "Hi. ", " And the rest."); box = dictate.Box(s); began = box.begin_at(); again(); time.sleep(.3)
+        s, d = middle("rich", "Hi. [", "] And the rest."); box = dictate.Box(s); began = box.begin_at(); again(); time.sleep(.3)
         check("the box was drawn again while he spoke, and it is the same place", (bool(box.at_start()), box.show("Call Ada")), (True, True))
         again(); time.sleep(.3)
-        check("and again between two readings", (box.show("Call Ada today"), later(lambda: tab.js("document.getElementById('rich').textContent"), "Hi. Call Ada today And the rest.")), (True, "Hi. Call Ada today And the rest."))
-        s, d = middle("rich", "Ada here. ", " Ada here. "); box = dictate.Box(s); box.show("Ada here."); again(9); time.sleep(.3)
+        check("and again between two readings", (box.show("Call Ada today"), later(lambda: tab.js("document.getElementById('rich').textContent"), "Hi. [Call Ada today] And the rest.")), (True, "Hi. [Call Ada today] And the rest."))
+        s, d = middle("rich", "(Ada here.) (", ") (Ada here.)"); box = dictate.Box(s); box.show("Ada here."); again(10); time.sleep(.3)
         try: went = box.show("Ada there.")
         except dictate.NoBox: went = False
-        check("but the same words further up are another place", (went, tab.js("document.getElementById('rich').textContent")), (False, "Ada here. Ada here. Ada here. "))
+        check("but the same words further up are another place", (went, tab.js("document.getElementById('rich').textContent")), (False, "(Ada here.) (Ada here.) (Ada here.)"))
         for name in ("body", "rich"):           # a look at the page after every letter made five seconds of this
             s, d = middle(name, "", ""); t = time.perf_counter(); d.box = box = dictate.Box(s); box.show(" ".join([long] * 3)); took = time.perf_counter() - t
             check(f"sixty words stand there at once, {name}: {1000 * took:.0f} ms", took < 1.5)
