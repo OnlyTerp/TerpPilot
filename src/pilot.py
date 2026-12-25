@@ -491,7 +491,7 @@ class Window(Fresh):
         point = lambda **where: (brief if self.short else json.dumps)(dict(do="point", target="the arrow that sends", **where))
         return ("\nWhat was painted was read from its picture. click works on what has words, set writes into an empty painted Edit, type writes where the cursor is." +
                 (f" An Icon has no words: write {point(id=12)}, always with what it does. " +
-                 (f"{'The picture comes with this' if self.shown == 'now' else 'You have the picture'}, with the number beside each thing without words. For anything else in it give its place in pixels: {point(at=[412, 300])}." if self.shown else "look sends you the picture.")
+                 (f"{'The picture comes with this' if self.shown == 'now' else 'You have the picture'}, with the number of each thing without words beside it, or at the end of a line in the same colour. Where a frame has no number, and for anything else in it, give the place of its middle in pixels: {point(at=[412, 300])}." if self.shown else "look sends you the picture.")
                  if self.sees else " Icons are not listed, because you cannot see the picture."))
 
     def above(self, me, rows):

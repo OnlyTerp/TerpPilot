@@ -13,6 +13,7 @@ import json
 import re
 import threading
 import time
+from collections import Counter
 
 import cv2
 import numpy as np
@@ -337,6 +338,54 @@ def things(image, words, s, sure=()):
     return [t for r in rows for t in sorted(r, key=lambda t: t[3][0])]
 
 
+NUMBER_COLOURS = (255, 0, 200), (0, 0, 205), (0, 120, 0), (190, 80, 0), (0, 85, 165)        # neighbours get different ones, and white can be read on each
+
+
+def put_numbers(page, boxes, keep):
+    """Draws a frame around each of the boxes {number: box}, and its number close by: over no other number, over nothing in keep, and over as little else as possible. In a full toolbar that place is a little away.
+    Then a line leads to it, across nothing. Where there is no such place the frame stays alone: a number that hides an icon, or could belong to two, is worse than none. Gives the numbers that are there."""
+    (high, wide), marks, taken = page.shape[:2], [], np.zeros((0, 4), int)
+    edges = cv2.integral((strongest(cv2.morphologyEx(page, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8))) > 40).astype(np.uint8))
+    full = np.zeros((high, wide), np.uint8)
+    for x0, y0, x1, y1 in keep:
+        full[max(0, y0):y1, max(0, x0):x1] = 1
+    full = cv2.integral(full)
+    under = lambda what, b: what[b[3], b[2]] - what[b[1], b[2]] - what[b[3], b[0]] + what[b[1], b[0]]
+    def both(b):
+        l, t, r, o = b[:, :, None]
+        return ((np.minimum(r, taken[:, 2]) - np.maximum(l, taken[:, 0])).clip(0) * (np.minimum(o, taken[:, 3]) - np.maximum(t, taken[:, 1])).clip(0)).sum(axis=1)
+    for (i, (x0, y0, x1, y1)), colour in zip(boxes.items(), itertools.cycle(NUMBER_COLOURS)):
+        cv2.rectangle(page, (x0 - 1, y0 - 1), (x1, y1), colour, 1)
+        (tw, th), _ = cv2.getTextSize(str(i), cv2.FONT_HERSHEY_SIMPLEX, .4, 1)
+        tw, th = tw + 3, th + 5
+        if tw > wide or th > high:
+            continue
+        x, y = np.array([(x, y) for n in range(5) for y in (y0 - 1 - th - n * (th + 1), y1 + 1 + n * (th + 1)) for x in (x0 - 1, (x0 + x1 - tw) // 2, x1 + 1 - tw)] +
+                        [(x, (y0 + y1 - th) // 2) for n in range(3) for x in (x1 + 1 + n * (tw + 1), x0 - 1 - tw - n * (tw + 1))]).T
+        x, y = x.clip(0, wide - tw), y.clip(0, high - th)
+        spot = np.stack([x, y, x + tw, y + th])
+        # The line between the two, one pixel wide: straight down or across, because they always share some of their height or width.
+        level = (y < y1) & (y + th > y0)
+        mx, my = ((np.maximum(x, x0) + np.minimum(x + tw, x1)) // 2).clip(0, wide - 1), ((np.maximum(y, y0) + np.minimum(y + th, y1)) // 2).clip(0, high - 1)
+        line = np.where(level, [np.minimum(x + tw, x1), my, np.maximum(x, x0), my + 1], [mx, np.minimum(y + th, y1), mx + 1, np.maximum(y, y0)])
+        away = np.where(level, line[2] - line[0], line[3] - line[1]).clip(0)
+        line[2:] = np.maximum(line[2:], line[:2])
+        line = line.clip(0, np.array([[wide], [high]] * 2))
+        lost = 50 * (both(spot) + both(line)) + under(full, spot) + 10 * under(full, line)
+        best = np.argmin(20 * lost + 10 * under(edges, spot) + 40 * under(edges, line) + 4 * away)
+        if lost[best] > 48:                     # an eighth of a small icon does no harm
+            continue
+        spot, line = spot[:, best], line[:, best]
+        taken = np.vstack([taken, spot, line])
+        marks.append((i, spot.tolist(), line.tolist() if away[best] > 3 else None, colour))
+    for i, (l, t, r, b), line, colour in marks:             # on top of all frames
+        if line:
+            cv2.rectangle(page, line[:2], (line[2] - 1, line[3] - 1), colour, -1)
+        cv2.rectangle(page, (l, t), (r - 1, b - 1), colour, -1)
+        cv2.putText(page, str(i), (l + 2, b - 3), cv2.FONT_HERSHEY_SIMPLEX, .4, (255, 255, 255), 1, cv2.LINE_AA)
+    return [m[0] for m in marks]
+
+
 def differ(a, b):
     """Where two pictures of the same place are different."""
     return strongest(cv2.absdiff(a, b)) > 24
@@ -415,6 +464,7 @@ class Sight:
     def __init__(self):
         self.image = self.read = self.given = None      # the last picture, the one that was read, and the one the brain got
         self.rows, self.words, self.lock, self.sent = {}, "", threading.RLock(), 1.0
+        self.meant = {}                         # what was in the picture that the brain got: how each number looked there
         self.reads = 0                          # how many different pictures were read
         self.cursor = None                      # where it stood in the picture of a Git Bash that was read
 
@@ -500,35 +550,42 @@ class Sight:
     # ---- for the brain ----------------------------------------------------
     def drawn(self, rows):
         """The picture for a brain that sees, with a number beside everything that words do not tell apart. Base64."""
-        self.given, (high, wide) = self.read, self.read.shape[:2]
+        self.given = given = self.read
+        high, wide = given.shape[:2]
         self.sent = f = min(1.0, 1400 / max(high, wide), (1.3e6 / (high * wide)) ** .5)
-        page = cv2.resize(self.read, None, fx=f, fy=f, interpolation=cv2.INTER_AREA) if f < 1 else self.read.copy()
-        names = [r["label"] for r in rows.values()]
-        for i, r in rows.items():
-            if r["label"] and names.count(r["label"]) == 1:
-                continue
-            x0, y0, x1, y1 = (round(v * f) for v in r["box"])
-            cv2.rectangle(page, (x0 - 1, y0 - 1), (x1, y1), (255, 0, 200), 1)
-            (tw, th), _ = cv2.getTextSize(str(i), cv2.FONT_HERSHEY_SIMPLEX, .4, 1)
-            tx, ty = min(max(0, x0 - 1), page.shape[1] - tw - 3), y0 - 2 if y0 > th + 5 else y1 + th + 4
-            cv2.rectangle(page, (tx, ty - th - 3), (tx + tw + 2, ty + 1), (255, 0, 200), -1)
-            cv2.putText(page, str(i), (tx + 1, ty - 1), cv2.FONT_HERSHEY_SIMPLEX, .4, (255, 255, 255), 1, cv2.LINE_AA)
+        self.meant = {i: self.part(given, r["box"]) for i, r in rows.items()}
+        page = cv2.resize(given, None, fx=f, fy=f, interpolation=cv2.INTER_AREA) if f < 1 else given.copy()
+        names = Counter(r["label"] for r in rows.values())
+        small = {i: tuple(round(v * f) for v in r["box"]) for i, r in rows.items()}
+        put_numbers(page, {i: small[i] for i, r in rows.items() if not r["label"] or names[r["label"]] > 1},
+                    [b for i, r in rows.items() if (b := small[i]) and (b[2] - b[0]) * (b[3] - b[1]) < 4000 and (r["label"] or r["value"] or r["role"] in ("Icon", "CheckBox"))])         # of something large, only what is written in it counts
         return base64.b64encode(cv2.imencode(".png", page)[1]).decode()
+
+    def still(self, row):
+        """Is it what the brain saw under this number? One with words has lost its number if it says something else now. An icon keeps it by its place alone, so it has to look the same."""
+        if row["id"] not in self.meant or row["label"]:
+            return row["id"] in self.meant
+        was, now = self.meant[row["id"]], self.part(self.read, row["box"])
+        high, wide = (min(a, b) for a, b in zip(was.shape[:2], now.shape[:2]))
+        return max(abs(a - b) for a, b in zip(was.shape, now.shape)) <= 3 and differ(was[:high, :wide], now[:high, :wide]).mean() <= .12
 
     def spot(self, step, rows, eyes=None):
         """What "point" means: a number, a place in the picture that was sent, or only words, which need the pointing model."""
-        said, n, at = " ".join(str(step.get("target") or "").split()), step.get("id"), step.get("at")
+        said, n, at, told = " ".join(str(step.get("target") or "").split()), step.get("id"), step.get("at"), False
         if not said:
             raise ValueError("say in words what it is that you point at")
         if n is not None:
             if n not in rows:
                 raise ValueError(f"there is nothing with the number {n} in the picture any more")
+            if n in self.meant and not self.still(rows[n]):
+                raise ValueError(f"number {n} looks different by now; look again")
             return dict(rows[n], called=said)
         if at is None and eyes is not None:
             at = eyes.find(said, self.read)     # nothing where that model is not installed
             if at is None:
                 raise ValueError(f"nothing on screen matches {json.dumps(said)}; give its number, or its place in the picture")
         elif at is not None:
+            told = True
             if not (isinstance(at, (list, tuple)) and len(at) == 2):
                 raise ValueError('the place is two numbers, "at":[x,y]')
             at, was = [float(v) / self.sent for v in at], self.given
@@ -539,9 +596,17 @@ class Sight:
                 raise ValueError("the picture has changed there since; look again")
         if at is None or not (0 <= at[0] < self.read.shape[1] and 0 <= at[1] < self.read.shape[0]):
             raise ValueError("that place is outside the picture")
-        near = lambda r: max(r["box"][0] - at[0], at[0] - r["box"][2], r["box"][1] - at[1], at[1] - r["box"][3])
-        hit = min((r for r in rows.values() if near(r) < 5 * self.size), key=lambda r: (r["box"][2] - r["box"][0]) * (r["box"][3] - r["box"][1]), default=None)
-        if hit:                                 # a little beside a small icon still means the icon
+        far = lambda r: max(r["box"][0] - at[0], at[0] - r["box"][2], r["box"][1] - at[1], at[1] - r["box"][3], 0)
+        room = lambda r: (r["box"][2] - r["box"][0]) * (r["box"][3] - r["box"][1])
+        hit = min((r for r in rows.values() if not far(r)), key=room, default=None)
+        # A little beside a small icon still means the icon, but not from inside another thing, only from inside one that it lies in.
+        near = sorted((r for r in rows.values() if 0 < far(r) < 5 * self.size and (hit is None or inside(r["box"], hit["box"]))), key=far)
+        if len(near) > 1 and far(near[1]) - far(near[0]) < 1.5 * max(self.size, 1 / self.sent):
+            raise ValueError(f"that place is between {near[0]['id']} and {near[1]['id']}; give the number of the one you mean, or a place in the middle of it")
+        hit = near[0] if near else hit
+        if hit:
+            if told and not self.still(hit):
+                raise ValueError("the picture has changed there since; look again")
             return dict(hit, called=said)
         e = 12 * self.size
         box = tuple(round(v) for v in (at[0] - e, at[1] - e, at[0] + e, at[1] + e))

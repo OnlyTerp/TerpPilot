@@ -199,6 +199,7 @@ def rules():
     big = Drawn(1.0, wide=2560, high=1440); [big.box(40 + 250 * x, 20 + 46 * y, 200, 30).text("Open it", 90 + 250 * x, 30 + 46 * y) for x in range(10) for y in range(30)]
     t = time.perf_counter(); n = len(big.things()); ms = 1000 * (time.perf_counter() - t)
     check("300 buttons in a picture of 2560 x 1440 are found, and not one after the other", n == 300 and ms < 1500, (n, round(ms)))
+    numbers_and_places()
     out = []; w.at = dict(window_id=ctypes.windll.user32.GetDesktopWindow())
     t = threading.Thread(target=lambda: out.append(Gone().after(w, (np.zeros((90, 90, 3), np.uint8), np.zeros((90, 90), bool)), wait=.3)), daemon=True); t.start(); t.join(5)
     check("a window that gives no picture any more is not waited for without end", out == ["elsewhere"], out)
@@ -288,6 +289,50 @@ def screens():
                           ("follows, at 150 %", Screens(places["plain"], 144), (1, 1.5))):
         with x.there(): got = native.stretch(7), native.zoom(7)
         check(f"enlarged by Windows, and how large it is: an app that {what}", max(abs(a - b) for a, b in zip(got, want)) < .001, (got, want))
+def numbers_and_places():
+    """The numbers in the picture for the brain, and what a number or a place in it means."""
+    def seen(page, boxes, size=1.0, labels={}):
+        s = sight.Sight(); s.read, s.size, s.k, s.corner, s.reads = page, size, 1.0, (0, 0), 1
+        return s, {n: dict(id=n, role="Text" if n in labels else "Icon", label=labels.get(n, ""), value="", box=b, at=b, look=0, read=1) for n, b in boxes.items()}
+    def refused(s, rows, **step):
+        try: return s.spot(dict(target="it", **step), rows)["id"] and ""
+        except ValueError as e: return str(e)
+    def numbers(page, boxes, size=1.0, labels={}):          # where they are: every filled rectangle that is as high as a number
+        (s, rows), out, real = seen(page, boxes, size, labels), [], cv2.rectangle
+        def draw(image, a, b, colour, thick=1, *more):
+            if thick == -1 and b[0] - a[0] > 5 and b[1] - a[1] > 8: out.append((a[0], a[1], b[0] + 1, b[1] + 1))
+            return real(image, a, b, colour, thick, *more)
+        cv2.rectangle = draw
+        try: got = cv2.imdecode(np.frombuffer(base64.b64decode(s.drawn(rows)), np.uint8), 1)
+        finally: cv2.rectangle = real
+        return out, [tuple(v * s.sent for v in b) for b in boxes.values()], got.shape
+    common = lambda a, b: max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
+    grid = lambda wide, high, pitch, icon: {1001 + i: (4 + x * pitch, 4 + y * pitch, 4 + x * pitch + icon, 4 + y * pitch + icon) for i, (y, x) in enumerate(itertools.product(range(high), range(wide)))}
+    for name, shape, boxes, size, least in (("one row", (300, 700, 3), grid(28, 1, 24, 20), 1.0, 28), ("four rows", (300, 700, 3), grid(15, 4, 32, 24), 1.0, 15),
+                                            ("two rows on a 4K screen", (2100, 3840, 3), grid(30, 2, 64, 48), 2.0, 30), ("a window as small as its icons", (62, 200, 3), grid(7, 2, 28, 24), 1.0, 0)):
+        at, icons, (high, wide, _) = numbers(np.full(shape, 250, np.uint8), boxes, size)
+        clash, hidden = sum(common(a, b) > 0 for a, b in itertools.combinations(at, 2)), sum(sum(common(a, i) for a in at) > .15 * (i[2] - i[0]) * (i[3] - i[1]) for i in icons)
+        check(f"numbers in a full toolbar, {name}: none over another, none over an icon, all in the picture", not clash and not hidden and len(at) >= least and all(a[0] >= 0 and a[1] >= 0 and a[2] <= wide and a[3] <= high for a in at), (len(at), clash, hidden))
+    at, _, _ = numbers(np.full((200, 200, 3), 250, np.uint8), {1: (50, 50, 70, 70), 2: (45, 30, 90, 47)}, labels={2: "Send"})
+    check("a number does not hide the words above its icon", len(at) == 1 and not common(at[0], (45, 30, 90, 47)), at)
+
+    page = np.full((200, 300, 3), 250, np.uint8); cv2.line(page, (52, 52), (72, 72), (0, 0, 0), 2)
+    s, rows = seen(page, {1: (50, 50, 80, 80), 2: (82, 54, 102, 74), 3: (150, 40, 290, 90), 4: (260, 55, 280, 75)}, labels={3: "Search"}); s.drawn(rows)
+    which = lambda x, y: s.spot(dict(target="it", at=[x, y]), rows)["id"]
+    check("a place in one icon is that icon, also right beside a smaller one", which(78, 64) == 1, which(78, 64))
+    check("a little beside an icon still means it, also in the box that it lies in", which(47, 60) == 1 and which(257, 60) == 4 and which(200, 60) == 3 and which(130, 150) is None, [which(47, 60), which(257, 60), which(200, 60)])
+    s, rows = seen(page, {1: (50, 50, 80, 80), 2: (86, 54, 106, 74)}); s.drawn(rows)
+    check("a place right between two things is asked about, not guessed", "between 1 and 2" in refused(s, rows, at=[83, 64]) and which(81, 64) == 1 and which(85, 64) == 2, refused(s, rows, at=[83, 64]))
+    check("a place outside the picture is refused", all("outside" in refused(s, rows, at=a) for a in ([300, 50], [-1, 50], [50, 200])))
+    big, rows = seen(np.full((2100, 3840, 3), 250, np.uint8), {1: (3780, 2040, 3828, 2088)}, 2.0); big.drawn(rows)
+    check("a place in a shrunken picture is that place in the window", big.spot(dict(target="it", at=[3804 * big.sent, 2064 * big.sent]), rows)["id"] == 1 and big.sent < .5)
+    s, rows = seen(page, {1: (50, 50, 80, 80), 2: (100, 50, 220, 80)}, labels={2: "Save"}); s.drawn(rows)
+    s.read = page.copy(); cv2.rectangle(s.read, (54, 54), (76, 76), (0, 0, 0), 3)       # another icon at the same place keeps the number
+    check("a number whose icon is another one by now is not pressed", "look again" in refused(s, rows, id=1), refused(s, rows, id=1))
+    s.read = page.copy(); cv2.line(s.read, (52, 52), (55, 55), (90, 90, 90), 1)
+    check("one that changed a little is still the same", not refused(s, rows, id=1), refused(s, rows, id=1))
+    s.read = page.copy(); cv2.rectangle(s.read, (190, 60), (210, 70), (0, 0, 0), -1); rows[5] = dict(rows.pop(2), id=5, label="Close")      # other words, another number
+    check("nor is a place on a button that says something else by now, though it is the same right there", "changed" in refused(s, rows, at=[110, 65]), refused(s, rows, at=[110, 65]))
 
 
 def main():
