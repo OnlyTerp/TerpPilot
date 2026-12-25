@@ -67,6 +67,9 @@ Ask me what it should run on, then keep going until the health check passes.
 
 ## What it can do
 
+<p align="center"><img src="docs/media/replay.gif" alt="Two recorded test runs. One sentence fills in and saves a sign-up form. Then a request to delete an order: the bar turns amber, asks, and deletes only after a yes" width="720"></p>
+<p align="center"><sub>Two recorded test runs in practice windows, drawn again in a browser. The wait for the yes is shortened. <a href="docs/demo/index.html">The page it comes from</a> has two more, one of them a mistake: download it and open it.</sub></p>
+
 | | Say | More |
 |---|---|---|
 | **Work in your apps** | "Add an order for Ada, two brass gears, high priority." "I'll do the first one, you do the rest." "Like every post about cats on this page." "Check this before I send it." | [Your apps](docs/APPS.md) |
