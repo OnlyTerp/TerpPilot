@@ -148,19 +148,19 @@ class Clock:
     def __getattr__(self, name): return getattr(time, name)
 when.time = pc.time = Clock()
 file = Path(sys.argv[3]); file.parent.mkdir(parents=True, exist_ok=True); file.unlink(missing_ok=True); t = pc.Timers(file, lambda *a: None, waits=True)
-t.set(dict(at="07:00", on="2027-03-02", alarm=True)); t.set(dict(at="09:00", days="daily")); t.add(3600, "pasta"); was = t.list[2]["at"]
+t.set(dict(at="07:00", on="2027-03-02", alarm=True)); t.set(dict(at="09:00", days="daily")); t.add(3600, "pasta"); was = t.list[2]["at"]; t.thread.start(); time.sleep(.5); t.close()
 Path(sys.argv[4]).write_bytes(file.read_bytes()); Path(sys.argv[4] + "2").write_bytes(file.read_bytes())
 t = pc.Timers(file, lambda *a: None, waits=True)            # from the file, as after a start
 real = dt.datetime.fromtimestamp
 class There(dt.datetime):
-    # three hours further west: Windows takes a new zone while a program runs, Python here does not
+    west = 3 * 3600           # Windows takes a new zone while a program runs, Python here does not
     @classmethod
-    def fromtimestamp(cls, at, *a): return real(at - 10800, *a)
-    def timestamp(self): return dt.datetime(*self.timetuple()[:6]).timestamp() + 10800
+    def fromtimestamp(cls, at, *a): return real(at - cls.west, *a)
+    def timestamp(self): return dt.datetime(*self.timetuple()[:6]).timestamp() + self.west
     @classmethod
     def combine(cls, d, x): return cls(d.year, d.month, d.day, x.hour, x.minute)
 when.dt = type("dt", (), dict(datetime=There, date=dt.date, time=dt.time, timedelta=dt.timedelta))
-local = time.localtime; Clock.localtime = lambda self, at: local(at - 10800)
+local = time.localtime; Clock.localtime = lambda self, at: local(at - There.west)
 t.moved(); print([There.fromtimestamp(x["at"]).strftime("%d %H:%M") for x in t.list[:2]], t.list[2]["at"] == was)
 Clock.at = dt.datetime(2027, 3, 2, 8).timestamp()          # there it is five in the morning, and by the old clock seven is over
 rang = []; t = pc.Timers(Path(sys.argv[4]), lambda *a: rang.append(a), waits=True); t.thread.start(); time.sleep(.5); print([There.fromtimestamp(x["at"]).strftime("%d %H:%M") for x in t.list], len(rang)); t.close()
@@ -171,8 +171,16 @@ class Bell:
     def __init__(self, listed): self.listed = [pc.Timers.name(dict(at=x)) for x in listed]
     def shown(self): return self.listed
     def keep(self, rows): return True
+def start(listed, rows=None):
+    Path(sys.argv[4]).write_text(json.dumps(rows or json.loads(Path(sys.argv[4] + "2").read_text("utf-8"))), "utf-8"); rang = []; t = pc.Timers(Path(sys.argv[4]), lambda what, late, *a: rang.append((what, round(late / 60))), Bell(listed), waits=True)
+    t.thread.start(); time.sleep(.5); t.close(); return sorted(x for x, _ in rang), dict(rang), [There.fromtimestamp(x["at"]).strftime("%d %H:%M") for x in t.list]
 for listed in ((), old):
-    Path(sys.argv[4]).write_bytes(Path(sys.argv[4] + "2").read_bytes()); rang = []; t = pc.Timers(Path(sys.argv[4]), lambda what, late, *a: rang.append(what), Bell(listed), waits=True); t.thread.start(); time.sleep(.5); print(sorted(rang), [There.fromtimestamp(x["at"]).strftime("%d %H:%M") for x in t.list]); t.close()
+    some, _, next_ = start(listed); print(some, next_)
+Clock.at = dt.datetime(2027, 3, 2, 10, 1).timestamp(); print(start(())[1]["Alarm"])          # a minute past seven there
+# two days later, and where he came from the clocks had changed in between: Windows rang an hour before it would have by days of 24 hours
+rows = json.loads(Path(sys.argv[4] + "2").read_text("utf-8")); rows[1]["listed"] = [[x - 3600 * (day > "2027-03-02"), day] for x, day in rows[1]["listed"]]
+Clock.at = dt.datetime(2027, 3, 4, 14).timestamp(); print(start([x for x, day in rows[1]["listed"] if day == "2027-03-04"], rows[1:2])[::2], start((), rows[1:2])[::2])
+There.west = 17 * 3600; Clock.at = dt.datetime(2027, 3, 2, 10).timestamp(); print(start((), rows[1:2])[::2])      # Tokyo to Los Angeles: nine on the 2nd was four in the afternoon of the 1st there
 """
 
 
@@ -180,6 +188,9 @@ def moved_():
     r = subprocess.run([sys.executable, "-c", MOVED, ROOT, LAB_DIR, str(HOME / "moved.json"), str(HOME / "moved too.json")], capture_output=True, text=True, encoding="utf-8"); out, _, later = r.stdout.strip().partition("\n")
     ok("he travelled west while the PC was off, and the alarm for seven is over by the old clock only: it does not ring at five", later.split("\n")[0].strip() == "['02 07:00', '02 09:00'] 1", later or r.stderr[-300:])
     more = [x.strip() for x in later.split("\n")[1:]]; ok("  what is over by both clocks rings now, and the daily one goes on", more[:1] == ["['Alarm', 'Reminder', 'pasta'] ['03 09:00']"], later or r.stderr[-300:]); ok("  but not what Windows rang for by the old clock", more[1:2] == ["[] ['03 09:00']"], later or r.stderr[-300:])
+    ok("  a minute after seven there it is a minute late, not three hours, so it rings on", more[2:3] == ["1"], later or r.stderr[-300:])
+    ok("  what Windows rang for is known by its day, also when the clocks changed at home", more[3:4] == ["([], ['05 09:00']) (['Reminder'], ['05 09:00'])"], later or r.stderr[-300:])
+    ok("  seventeen hours west it is still the day before: nothing rings that afternoon", more[4:5] == ["([], ['02 09:00'])"], later or r.stderr[-300:])
     ok("another time zone: the alarm for seven tomorrow rings at seven there, and the pasta stays", out == "['02 07:00', '02 09:00'] True" or out == "['02 07:00', '01 09:00'] True", out or r.stderr[-300:])
 
 
