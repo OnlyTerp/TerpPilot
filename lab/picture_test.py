@@ -75,5 +75,10 @@ check("a timeline also takes what is written without its at", {"2019", "2021", "
 p = make("title Pack", "steps", "  card a: Make a list", "  yes: Passport", "  no: Knife", "  item: Shoes")
 arrows = [(e["a"], e["b"]) for e in p.arrows]
 check("a yes, a no or an item can be a step, with its arrows", {"Make a list", "Passport", "Knife", "Shoes"} <= set(words(p)) and len(set(arrows)) == 3 and all(a and b and a != b for a, b in arrows), (words(p), arrows))
+def empty(form):
+    try: return len(make(form).parts)
+    except Exception as e: return repr(e)
+got = {form: empty(form) for form in ("cycle", "layers", "sequence", "versus", "row", "steps", "grid")}
+check("a form with nothing in it is an empty picture", got == dict.fromkeys(got, 0), got)
 print("all good" if not bad else f"{len(bad)} wrong: {bad}")
 sys.exit(bool(bad))
