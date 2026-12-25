@@ -839,8 +839,8 @@ class TerpPilot:
             self.window.quit = lambda: self.halted or door.left()      # a page that waits for something hears it too
 
     # ---- gate -------------------------------------------------------------
-    def risk(self, step, window, shown=""):
-        """What to ask the user first, or nothing. shown: what of it stood on a card that he said yes to."""
+    def risk(self, step, window, shown="", mail=True):
+        """What to ask the user first, or nothing. shown: what of it stood on a card that he said yes to. mail: is the address of his account looked for as well?"""
         do, page = step["do"], hasattr(window, "tap")
         if self.guest and (what := self.guest.risk(step, window)):
             return what
@@ -850,7 +850,9 @@ class TerpPilot:
             return what
         if do in ("set", "key", "type"):
             typed = str(step.get(dict(set="value", key="keys", type="text")[do]))
-            if TerpPilot.account(self, typed if do != "key" or len(typed) == 1 else "", shown or getattr(window, "text", "")):
+            if mail and TerpPilot.account(self, typed if do != "key" or len(typed) == 1 else "", shown or getattr(window, "text", "")):
+                if what := TerpPilot.risk(self, step, window, shown, mail=False):         # all that is refused or asked without the address comes first: that it runs, and what it does
+                    return f"{what}. It has the address of your Claude account in it"
                 return f'Type "{whole(typed)}" in {window.app or "this window"}, which has the address of your Claude account in it'
             at = window.rows.get(step.get("id")) or (window.read().cursor() if page and do != "set" else None)      # without an id it goes where the cursor is
             if do != "key" and secret(at, window):
