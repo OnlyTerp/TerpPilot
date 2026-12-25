@@ -241,6 +241,11 @@ def whole():
     try: [t.start() for t in both]; [t.join() for t in both]
     finally: pc.os.fsync = real
     check("two that write the same small file at once: both get through, and it is always whole", not wrong and not list(HOME.glob("both.json.new")), (len(wrong), wrong[:2]))
+    go, real = threading.Event(), pc.os.fsync; pc.os.fsync = lambda fd: (go.wait(5) if threading.current_thread().name == "asleep" else None, real(fd))         # a lesson goes to his documents, and the drive they are on has to wake up first
+    slow = threading.Thread(target=pc.keep, args=(HOME / "far" / "lesson.html", "x"), name="asleep"); slow.start(); time.sleep(.2); rang = []; x = pc.Timers(HOME / "alarm.json", lambda *a: rang.append(time.time())); at = time.time() + 1; x.again(dict(at=at, what="tea"))
+    try: end = time.time() + 3; [time.sleep(.05) for _ in range(60) if not rang and time.time() < end]; held_up = not rang
+    finally: go.set(); slow.join(); pc.os.fsync = real; x.close()
+    check("a timer rings on time while another file waits for a slow drive", not held_up and rang[0] - at < 1.5, [round(y - at, 2) for y in rang])
 
 
 def broken_off():
