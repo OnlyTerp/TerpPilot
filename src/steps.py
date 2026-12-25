@@ -490,7 +490,8 @@ class Steps:
                     return out
                 size = size if not self.goes_on(body[:size]) else len(body)
                 raw, step = body[:size].strip().strip("`").strip(), None
-                for way in (lambda: whole_object(mend(raw))[0], lambda: whole_object(mend(proper(raw)))[0], lambda: loosely(mend(raw))):
+                cut = last and size == len(body) and re.search(r":\s*\d+$", raw)         # it broke off in a number: that was 1, or 12
+                for way in () if cut else (lambda: whole_object(mend(raw))[0], lambda: whole_object(mend(proper(raw)))[0], lambda: loosely(mend(raw))):
                     try:
                         step = way()
                         break
