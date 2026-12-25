@@ -106,6 +106,9 @@ import TerpCore
         services.changed = { [weak self] in Task { @MainActor in self?.refresh() } }
         pilot.emit = { [weak self] e in DispatchQueue.main.async { MainActor.assumeIsolated { self?.on(e) } } }          // in this order, and all of them before the job counts as over
         pilot.approve = { [weak self] what in await self?.ask(what) ?? false }
+        // A job that broke off is still known after the app was closed, so "continue" goes on with it.
+        pilot.unfinished = store.load("task", [Pilot.Unfinished]()).first
+        pilot.kept = { [store] in store.save("task", $0.map { [$0] } ?? []) }
         pilot.room = { [weak self] w in await MainActor.run { self.map { $0.watches.count < 12 || $0.watches.contains { $0.same(as: w) } } ?? false } }
         ears.heard = { [weak self] t, age in Task { @MainActor in if age == self?.ears.age { self?.hear(t) } } }
         ears.broke = { [weak self] why in Task { @MainActor in self?.hangUp(); self?.tell(why, bad: true) } }
@@ -546,7 +549,7 @@ import TerpCore
     func remove(_ a: Alarm) { services.remove(alarm: a.id) }
     func keep(_ r: Routine) { services.put(r) }
     func run(_ r: Routine) { guard !busy, job == nil else { return }; if waiting.isEmpty { voice.hush(); put(r.name.capital) }; waiting += steps(of: r); next() }          // after what is still to be done
-    func clearHistory() { history = []; talk = []; brains.reset(); store.save("history", history) }
+    func clearHistory() { history = []; talk = []; pilot.unfinished = nil; store.save("task", [Pilot.Unfinished]()); brains.reset(); store.save("history", history) }
     func renew() { brains.reset() }
     func test() async -> String? {
         let server = prefs.serverAddress + prefs.serverModel
