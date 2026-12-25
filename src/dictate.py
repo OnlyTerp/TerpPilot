@@ -668,6 +668,7 @@ class Dictation:
         self.where, self.before_that, self.lock = None, None, threading.RLock()     # the window he is in, and the one before it; add() and watch() are two threads
         self.kept = ""                              # all of it up to the last sentence that had to wait
         self.cur, self.now = [], []                 # the sound of the last sentences, one piece per breath: [quiet frames before it, sound]; and of the piece he is saying
+        self.due = False                            # an order after a tap, that ends with his next long pause
         self.shut = False                           # the call dropped, and the microphone went with it. What he has said is still written
         self.speller, self.heard = spelling.Speller(self), ""         # "spell t e r p", and what the last reading made of all of it
         self.picked, self.amend, self.inner = False, None, None         # see amend.py: he selected something by voice; the last change by voice, for "undo that"; what goes behind his words when they are put into the middle of a sentence
@@ -807,7 +808,7 @@ class Dictation:
 
     def command(self, text):
         """Words said on their own, between two pauses, that are meant for the dictation and not for the box."""
-        said, word = " ".join(words.clean(tongue.en(text))), new_word(text)
+        said, word = " ".join(words.clean(tongue.en(words.steadied(text)))), new_word(text)
         ends = re.sub(r"\b(\w+)(?: \1\b)+", r"\1", re.sub(r"\b(\w) (?=\1)", "", said))         # "stop stop", "s-stop"
         back = self.looked and not (self.old or self.raw) and undo.asked(said) or dict(n=0)
         if "n" not in back and "undo" not in said:      # "put it back" can be an answer to somebody, unless a text was changed just now
@@ -992,6 +993,7 @@ class Dictation:
     def follow(self):
         before, rest = collections.deque(maxlen=8), np.zeros(0, np.float32)
         lately, everything = collections.deque(maxlen=110), []          # how loud the last 3.5 s were; and with a key, all of it, for a voice too soft to stand out
+        longer = round(words.extra() * RATE / FRAME)                      # quiet frames that he gets on top, if he asked for time
         loud, quiet, still, last, read_at, took, ended = 0, 0, 0, "", 0.0, .15, False
         while self.on and not ended:
             self.again()
@@ -1011,8 +1013,11 @@ class Dictation:
                     before.append(frame)
                     loud, still = loud + 1 if talking else 0, still + 1
                     if loud >= 2:
-                        self.now, quiet = list(before), 0
-                    elif self.raw and not self.key and still > (94 if self.box and self.box.reads else REST):
+                        self.now, quiet, self.due = list(before), 0, False
+                    elif self.due and still > longer:
+                        self.asked = self.text
+                        self.finish()
+                    elif self.raw and not self.key and not self.due and still > (94 if self.box and self.box.reads else REST) + longer:
                         self.settle()                                   # a long rest: these sentences are finished
                         last = ""
                     elif still > IDLE and not self.key:                 # he forgot it: the microphone closes
@@ -1072,6 +1077,9 @@ class Dictation:
             self.cur, self.raw = left, hear(self.model, np.concatenate([p[1] for p in left]))
         self.text = self.all(self.raw)
         if not self.key and not self.box and self.order(self.text):         # after a tap nobody lets go, so the first breath ends the order
+            if words.extra():
+                self.due = True
+                return self.tell(newest(self.text), "Go on, or wait a moment")
             self.asked = self.text
             return self.finish()
         self.show(self.text, True)

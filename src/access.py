@@ -1,4 +1,4 @@
-"""For people who do not see the bar, or cannot aim at it: a screen reader that runs beside TerpPilot, and a yes or no with one key or a resting mouse.
+"""For people who do not see the bar, or cannot aim at it: a screen reader that runs beside TerpPilot, and a yes or no with one key or a resting mouse. And for those who need longer to say something.
 
 Beside a screen reader only one of the two may talk. "text": TerpPilot is silent, and every finished text goes to the screen reader, once and whole.
 "voice": TerpPilot talks, and the screen reader is given nothing while a call is open. "auto" is "text" for as long as one runs.
@@ -15,11 +15,13 @@ import psutil
 
 import dictate
 import native
+import words
 
 READERS = {"nvda.exe": "NVDA", "narrator.exe": "Narrator", "jfw.exe": "JAWS"}
 CHOICES = dict(reader=("auto", "text", "voice", "off"), answer=("usual", "key", "rest"), pace=(1, 2, 3, 4, 6),       # pace: seconds an answer is lit, or the mouse has to rest on it
-               size=(100, 125, 150, 200), contrast=("usual", "strong"))        # how big TerpPilot itself is, in percent, and how clearly it stands out; see barsize.py
-wants = dict(reader="auto", answer="usual", pace=2, press="F9", size=100, contrast="usual")
+               size=(100, 125, 150, 200), contrast=("usual", "strong"),        # how big TerpPilot itself is, in percent, and how clearly it stands out; see barsize.py
+               patience=tuple(words.LONGER))           # how long he is waited for when he pauses, see words.extra
+wants = dict(reader="auto", answer="usual", pace=2, press="F9", size=100, contrast="usual", patience="usual")
 LAB = bool(os.environ.get("TERPPILOT_LAB") or os.environ.get("TERPPILOT_LAB"))       # a test takes no key away from whoever uses this PC
 HOTKEY, QUIET, PATIENCE = 8, .4, 600        # the number of the one key; the pauses in speech; seconds a question stays open for somebody who needs longer
 
@@ -37,7 +39,8 @@ def fits(name, value):
 
 
 def use(settings):
-    wants.update({k: settings[k] for k in wants if fits(k, settings[k])})
+    wants.update({k: settings[k] for k in wants if k in settings and fits(k, settings[k])})
+    words.unhurried(wants["patience"])
 
 
 def mode():
@@ -52,7 +55,7 @@ def reads():
 
 def slow():
     """Does he need longer for an answer than somebody who looks at the card and says yes?"""
-    return bool(mode()) or wants["answer"] != "usual"
+    return bool(mode()) or wants["answer"] != "usual" or wants["patience"] != "usual"
 
 
 def large():

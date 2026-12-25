@@ -165,6 +165,9 @@ ADDONS = dict(digits="Digits", **ADDONS)         # before the others: while its 
 ADDONS = dict(digits=ADDONS["digits"], pointer="Pointer", **{k: v for k, v in ADDONS.items() if k != "digits"})       # and while the mouse glides, "down" and "faster" mean the mouse
 
 
+ADDONS["unhurried"] = "Unhurried"
+
+
 def hears(addon, name):
     """Has it a function of this name that takes his words? An add-on may keep something else under it: a time, or a function of its own."""
     f = getattr(addon, name, None)

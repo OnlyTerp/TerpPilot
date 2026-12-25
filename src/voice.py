@@ -62,6 +62,7 @@ About yourself. When they ask whether you can do something, answer from this lis
 - You ask before anything is posted, sent to people, bought or deleted.
 """
 RUNS_ON = "- What you run on, if they ask: your voice is OpenAI's live voice, on their own ChatGPT sign-in. The work on the screen is planned by %(brain)s. The hard thinking is done by %(thinker)s. Short commands are heard and done right on this PC."
+SLOWLY = "\nThe user asked for more time to speak: they may talk slowly, stutter, or stop for seconds in the middle of a sentence. After a pause in half a sentence say nothing and wait for the rest. Never finish a sentence for them, never hurry them, and never remark on how they speak."
 CAN = {
     "amend": "You edit the text they are writing by their word: select, delete, replace, capitalize, move the cursor, new line. Hand it over word for word.",
     "keys": "You press keys for them: press enter, press tab three times, press control shift T, save, copy that, paste, select all. Hand all of that over word for word, also a single key.",
@@ -71,6 +72,7 @@ CAN = {
     "pointer": "You move their real mouse when they say so: mouse left, faster, stop, up a little, to the top right corner, then click, double click, right click, drag from here and drop it here. Where is the mouse tells what lies under it. Hand each of these over at once, also a bare left, down or click.",
     "dwell": "For somebody who can aim the mouse but not press it: when they say click when I rest the mouse, a pointer that rests clicks by itself until they say stop clicking by itself. Next one is a right click, a double click or a drag works too. Hand all of that over.",
     "spelling": "When they say spell and then letters, or spell mode, those are typed letter by letter, and spell that says a marked word letter by letter. Hand all of that over as they said it.",
+    "unhurried": "When they ask for more time to speak, or to be answered faster again, hand that over: it is a setting on the PC.",
     "draw": "You draw anywhere on the screen: circle or point at things, and explain a topic with diagrams, charts and formulas while you talk.",
     "menuing": "You open a menu by name and read out what is in it, take the third one, right-click a thing by its name, open and close a tree, and go through a list or select the first three in it. Hand all of that over, also just the third one or next item.",
     "strokes": "You drag, move sliders, pan, and draw inside apps such as Excalidraw, with a pointer of your own.",

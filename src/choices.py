@@ -104,6 +104,9 @@ PARTS["digits"] = ("Numbers on buttons", "Say show numbers, then click 14. Grid 
 PARTS["barsize"] = "Its own size", "Say make your text bigger, normal size again, or stronger contrast on the bar"
 
 
+PARTS["unhurried"] = "More time to speak", "Waits longer when you pause, once you say give me more time to speak"
+
+
 def part(name):
     """What the settings call an add-on. A new one without a line above is not a reason for an empty page."""
     return PARTS.get(name, (name.capitalize(), ""))

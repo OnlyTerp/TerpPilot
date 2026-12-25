@@ -367,8 +367,9 @@ def ended(said):
 
 
 def plain(text):
-    """The command without the politeness around it, and without a false start."""
+    """The command without the politeness around it, and without a false start or a stuttered one."""
     text = NONE_OF_IT.sub(r"\1i do not want any ", ADDED.sub("", text))
+    text = words.steadied(text)
     text = re.sub(r"\bvolume (?:but|too|two) (?=\w)", "volume to ", " ".join(words.clean(words.pluses(once(smooth(text))))))        # how "volume to 30" is often misheard
     text = anew(re.sub(r"\byou tube\b", "youtube", text))
     said = casual(ended(text).strip())
@@ -490,6 +491,7 @@ def gist(text):
     """The request itself, for the commands here: "Gotcha. We're going to fix that. Can you open Hacker News?" asks for one thing.
     What is left out is chatter in front, a request he broke off and began again, and one he then said again with more in it.
     The brain still gets every word, because for it "My mom turns 60 tomorrow" may matter."""
+    text = words.steadied(text)
     if WHOLE.match(text):
         return text
     text = LEFT_OFF.sub(r"\1", text) if tongue.code == "en" and len(text) < 500 else text
