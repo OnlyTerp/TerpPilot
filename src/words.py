@@ -20,11 +20,46 @@ AFTER_YES = {"yes", "yeah", "yep", "do", "it", "go", "ahead", "for", "that", "th
              "im", "sure", "delete", "send", "remove", "them", "this", "one", "now", "ok", "okay"}
 AGAINST = {"no", "nope", "nah", "not", "don't", "dont", "stop", "cancel", "never", "wait", "hold", "actually", "but", "leave", "skip",
            "forget", "abort", "undo", "instead", "naw", "nevermind"}
-# Names that every listener gets wrong in the same few ways. Mended before anything else looks at the words.
+# Some of what is heard is also an ordinary word: "cloud", "codecs", "this cord". Those are mended only where nothing but an app fits: opened, asked for something, greeted, or in a row with another one.
+_AI = r"(?:claude|cloud code|codex|codecs|chat[ -]?gpt|grok(?:bot)?|grock|gemini|antigravity|copilot)"
+_OPEN = r"((?:^\W*|[.!?,;:]\s*|\b(?:you|please|and|then|just|now|terp|terppilot|hey|ok|okay|um|uh|so|no|wait|actually|well) )(?:open(?: up)?|launch|close|quit|pull up|bring up|go to|take me to) )"
+_ASK = r"(\b(?:ask|tell|message|brief|ping|prompt) )"
+_SHUT = r"(?=\s*[.!?,;](?!\w)|\s+(?:for me|please|again|now|and (?:then )?(?:tell|ask|type|start|search|find|look|go|open|click|play|make|write|check|show|see|say|create|paste|mute|send|read|text|message|call|turn)\b))"        # the name ends here. "Open cloud" may still become "open cloud storage"
+_OVER = rf"(?:{_SHUT}|(?=\s*$))"
+_FOR = rf"(?=\s*[.!?](?!\w)|\s*$|\s+(?:to(?! be\b)|that|about|if|whether|what|why|how|when|where|which|who|for)\b|(?:,| and| or) {_AI}\b)"
+_HEY = r"(?=\s*[,.!?]|\s*$|\s+(?:can|could|would|will|what|how|why|are|is|do|did|please|check|open|write|make|look|help)\b)"
+_DID = r"(?= (?:say|said|think|want|know|answer|answered|finish|finished|done|stuck|asking|waiting)\b)"
+_CLOUD = r"(?:cloud|clod|clawed|clawd)"
+
+
+def _app(wrong, right):
+    """An ordinary word that is an app when it is opened, asked or greeted."""
+    return [(_OPEN + wrong + _SHUT, r"\1" + right), (_ASK + wrong + _FOR, r"\1" + right), (r"(\bhey,? )" + wrong + _HEY, r"\1" + right), (r"(\b(?:did|does|has|is|let) )" + wrong + _DID, r"\1" + right)]
+
+
+# Names that every listener gets wrong in the same few ways. Mended before anything else looks at the words, also in what is dictated: so only what nobody says in earnest.
 NAMES = [(re.compile(p, re.I), n) for p, n in (
-    (r"\b(?:(?:ex|x)[ -]?)?(?:c|k|sc|sk|g)ali?(?:e|i)?[ -]?draw\b|\b(?:a )?scal[ae] ?draw\b|\bexcal(?:i|a|e)?[ -]?(?:draw|dra|drawl)\b|\bex(?:tra)? cali ?draw\b", "Excalidraw"),
-    (r"\bgr(?:o|ou|aw)(?:k|ck|g|c)[ -]?(?:bot|bott|but|bought)\b", "Grokbot"), (r"\banti[ -]gravity\b", "Antigravity"),
-    (r"\bco(?:dex|decs|decks|dacks|-dex)\b|\bcode ?x\b", "Codex"), (r"\b(?:terp|turp|turb|terb|tirp|tirb|tarp|terra|tera|tara|terror|derp)[ -]?pilot\b", "TerpPilot"), (r"\bhey,? (?:tarp|derp|turf)\b", "Hey Terp"), (r"\b(?:turp|turb|terb|tirp|tirb)\b", "Terp"),
+    (r"\b(?!scale draw (?:the|a|an|my|our|this|that|it)\b)(?:(?:ex|x)[ -]?)?(?:c|k|sc|sk|g)(?:ali?|all(?=[ie]))(?:e|i)?[ -]?draw\b|\b(?:a )?scal[ae] ?draw\b(?! (?:the|a|an|my|our|this|that|it)\b)|\bexcal(?:i|a|e)?[ -]?(?:draw|dra|drawl)\b|\bex(?:tra)? cali ?draw\b", "Excalidraw"),
+    (r"\bgr(?:o|ou|aw)(?:k|ck|g|c)[ -]?bott?\b", "Grokbot"), (r"(\b(?:ask|tell|message|open|launch|close|hey) )gr(?:o|ou|aw)(?:k|ck)[ -]?(?:but|bought)\b(?=\s*[.!?](?!\w)|\s+(?:to(?! be\b)|that|about)\b)", r"\1Grokbot"),       # "I like Grok but it's slow"
+    (r"\bgrock\b", "Grok"), *_app("grog", "Grok"),
+    (r"\bco[ -]?dex\b|\bco(?:decks|dacks| decks)\b|\bkode(?:x|cs)\b", "Codex"), (_OPEN + r"(?:codecs|code ?x)\b" + _OVER, r"\1Codex"), *_app(r"(?:codecs|code x)\b", "Codex"), (r"(\b(?:in|into|with|from|switch to|back to) )code x\b" + _OVER, r"\1Codex"),
+    (r"(?<!which )(?<!what )(?<!with )(?<!of )(?<!about )(?<!audio )(?<!video )\bcodecs(?= (?:is|says|said|has|was|wants|thinks|agent|session|chat|app|window|thread)\b)|(?<=\bdid )codecs(?= (?:do|find|change|write)\b)", "Codex"),
+    *_app("anti[ -]gravity", "Antigravity"), (_OPEN + "anti[ -]gravity" + _OVER, r"\1Antigravity"), (r"\banti[ -]gravity(?= (?:session|chat|app|window|agent|says|said)\b)", "Antigravity"),
+    (r"\b(?:chat|chad|chap|jack)[ -]?g[. ]?(?:p[. ]?t|b[. ]?t|t[. ]?p)\b\.?(?!\w)(?<!\.)|\bchat[ -]?g\.p\.t\b|\bchat[ -]?jpt\b", "ChatGPT"),
+    (r"\b(?:clod|clawed|clawd|claud|klaud|cloude) code\b", "Claude Code"), (r"\b(?:cloud|clod|clawed) (opus|sonnet|haiku)\b", r"Claude \1"), (r"\b(?:claud|cloude|klaud)\b", "Claude"),
+    (r"(\b(?:open(?: up)?|launch|start|close|quit|ask|tell|message|use|using|hey|let|have|run|restart|update|install|in|into|inside|(?:switch|go|over|back) to) |^\W*)cloud code\b(?! (?:reviews?|bases?|quality|that (?:runs|we|i)|we|i|for (?:aws|azure|gcp)|examples?|samples?|formation)\b)", r"\1Claude Code"),
+    (r"\bcloud code(?= (?:session|window|terminal|chat|agent)\b)", "Claude Code"), (r"(\b(?:open(?: up)?|go to|on|visit) )cloud(?:\.| dot )ai\b", r"\1claude.ai"),
+    *_app("cloud code", "Claude Code"), *_app(_CLOUD, "Claude"), (rf"(?<!the )\bcloud(?=(?:,? (?:and|or|versus|vs\.?)) {_AI}\b)", "Claude"), (rf"(\b{_AI},? (?:and|or) )codecs\b", r"\1Codex"), (rf"(\b{_AI},? (?:and|or|versus|vs\.?) )cloud\b{_OVER}", r"\1Claude"),
+    (r"\b(?:terp|turp|turb|terb|tirp|tirb|tarp|terra|tera|tara|terror|derp|twerp|chirp)[ -]?pilot\b|\b(?:ter|tur|tir) ?pilot\b", "TerpPilot"),
+    (r"\bhey,? (?:tarp|derp|derb|turf|twerp|chirp)\b(?! (?:wars?|is|was|needs?|looks|toe|covers?|guys?)\b)", "Hey Terp"), (r"\b(?!(?-i:TURP\b))(?:turp|turb|terb|tirp|tirb)\b", "Terp"),       # TURP is an operation
+    (r"\bdis+ cord\b", "Discord"), (_OPEN + r"(?:this|disc) cord\b" + _OVER, r"\1Discord"), (_OPEN + "discard" + _SHUT, r"\1Discord"),
+    (r"\b(?:spott?i ?fy|spotify|spott?ifi|spotti?fly|spotifly|sportify)\b", "Spotify"), (rf"(\b(?:open|launch|on) )(?<!the )spot (?:a fly|if i|of fly)\b{_OVER}", r"\1Spotify"),
+    (r"\bfig(?: ma|mar|gma)\b", "Figma"), (r"\b(?:v s|v\.s\.?) ?code\b", "VS Code"), (rf"({_OPEN[1:-1]}|\b(?:in|into|with) )(?:vs\.|versus|vis|bs) code\b{_OVER}", r"\1VS Code"),
+    (r"\b(?:obsidi?on|obsidien|obsideon|obsydian|absidian)\b", "Obsidian"), (r"\bredit\b", "Reddit"), (_OPEN.replace("|go to|take me to", "") + r"read it\b" + _OVER, r"\1Reddit"), (r"(\bsearch(?: on)? )read it(?= for\b)", r"\1Reddit"), (r"(\bsearch(?: up)?(?: for)? [^.!?,]{1,60} on )read it\b" + _OVER, r"\1Reddit"),
+    (r"\bgit hub\b", "GitHub"), (r"\byou[ -]tube\b(?! (?:feed|fed)\b)", "YouTube"), (r"\bg(?:ee)?[ -]mail\b", "Gmail"), (r"\btik[ -]tok\b", "TikTok"), (rf"({_OPEN[1:-1]}|\bon )ti[ck]k? to[ck]k?\b{_OVER}", r"\1TikTok"),
+    (r"\bnet ?(?:flix|flicks)\b", "Netflix"), (rf"({_OPEN[1:-1]}|\bon )linked in\b{_OVER}", r"\1LinkedIn"), (r"\binsta gram\b", "Instagram"), (rf"({_OPEN[1:-1]}|\b(?:on|via) )what'?s app\b{_OVER}", r"\1WhatsApp"),
+    (rf"({_OPEN[1:-1]}|\bon )sound cloud\b{_OVER}", r"\1SoundCloud"), (r"\bstack over flow\b", "Stack Overflow"), (r"\bver(?:sel|cell)\b", "Vercel"), (r"\bcalshi\b|\bkal shi\b", "Kalshi"), (rf"({_OPEN[1:-1]}|\bon )poly market\b{_OVER}", r"\1Polymarket"),
+    (r"\bdecks? screener\b", "Dexscreener"), (r"\bro blox\b", "Roblox"), (r"\bt ?l draw\b", "tldraw"), (r"\bphoto pea\b", "Photopea"),
     (r"(?<=play )(?:some )?(?:x+ ?x+ ?|x )(?:extension|tentacion|tentation)\b|\bx+ ?tentac?t?ion\b", "XXXTentacion"), (r"\bskydrive\b(?= (?:can|does|is|did|has))", "Skydive"), (r"\bo ?b ?s\b", "OBS"))]
 
 
