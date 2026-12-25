@@ -40,7 +40,7 @@ def _app(wrong, right):
 # Names that every listener gets wrong in the same few ways. Mended before anything else looks at the words, also in what is dictated: so only what nobody says in earnest.
 NAMES = [(re.compile(p, re.I), n) for p, n in (
     (r"\b(?!scale draw (?:the|a|an|my|our|this|that|it)\b)(?:(?:ex|x)[ -]?)?(?:c|k|sc|sk|g)(?:ali?|all(?=[ie]))(?:e|i)?[ -]?draw\b|\b(?:a )?scal[ae] ?draw\b(?! (?:the|a|an|my|our|this|that|it)\b)|\bexcal(?:i|a|e)?[ -]?(?:draw|dra|drawl)\b|\bex(?:tra)? cali ?draw\b", "Excalidraw"),
-    (r"\bgr(?:o|ou|aw)(?:k|ck|g|c)[ -]?bott?\b", "Grokbot"), (r"(\b(?:ask|tell|message|open|launch|close|hey) )gr(?:o|ou|aw)(?:k|ck)[ -]?(?:but|bought)\b(?=\s*[.!?](?!\w)|\s+(?:to(?! be\b)|that|about)\b)", r"\1Grokbot"),       # "I like Grok but it's slow"
+    (r"\bgr(?:o|ou|aw)(?:k|ck|g|c)[ -]?bott?\b", "Grokbot"), (r"(\b(?:ask|tell|message|open|launch|close|hey) )gr(?:o|ou|aw)(?:k|ck)[ -]?(?:but|bought)\b(?=\s*[.!?](?!\w)|\s+(?:to(?! be\b)|that|about|please)\b)", r"\1Grokbot"),       # "I like Grok but it's slow"
     (r"\bgrock\b", "Grok"), *_app("grog", "Grok"),
     (r"\bco[ -]?dex\b|\bco(?:decks|dacks| decks)\b|\bkode(?:x|cs)\b", "Codex"), (_OPEN + r"(?:codecs|code ?x)\b" + _OVER, r"\1Codex"), *_app(r"(?:codecs|code x)\b", "Codex"), (r"(\b(?:in|into|with|from|switch to|back to) )code x\b" + _OVER, r"\1Codex"),
     (r"(?<!which )(?<!what )(?<!with )(?<!of )(?<!about )(?<!audio )(?<!video )\bcodecs(?= (?:is|says|said|has|was|wants|thinks|agent|session|chat|app|window|thread)\b)|(?<=\bdid )codecs(?= (?:do|find|change|write)\b)", "Codex"),
@@ -60,7 +60,7 @@ NAMES = [(re.compile(p, re.I), n) for p, n in (
     (r"\bnet ?(?:flix|flicks)\b", "Netflix"), (rf"({_OPEN[1:-1]}|\bon )linked in\b{_OVER}", r"\1LinkedIn"), (r"\binsta gram\b", "Instagram"), (rf"({_OPEN[1:-1]}|\b(?:on|via) )what'?s app\b{_OVER}", r"\1WhatsApp"),
     (rf"({_OPEN[1:-1]}|\bon )sound cloud\b{_OVER}", r"\1SoundCloud"), (r"\bstack over flow\b", "Stack Overflow"), (r"\bver(?:sel|cell)\b", "Vercel"), (r"\bcalshi\b|\bkal shi\b", "Kalshi"), (rf"({_OPEN[1:-1]}|\bon )poly market\b{_OVER}", r"\1Polymarket"),
     (r"\bdecks? screener\b", "Dexscreener"), (r"\bro blox\b", "Roblox"), (r"\bt ?l draw\b", "tldraw"), (r"\bphoto pea\b", "Photopea"),
-    (r"(?<=play )(?:some )?(?:x+ ?x+ ?|x )(?:extension|tentacion|tentation)\b|\bx+ ?tentac?t?ion\b", "XXXTentacion"), (r"\bskydrive\b(?= (?:can|does|is|did|has))", "Skydive"), (r"\bo ?b ?s\b", "OBS"))]
+    (r"(?<=play )(?:some )?(?:x+ ?x+ ?|x )(?:extension|tentacion|tentation)\b|\bx+ ?tentac?t?ion\b", "XXXTentacion"), (r"\bskydrive\b(?= (?:can|does|is|did|has))", "Skydive"), (r"(?<!\b\w )(?<!\bhis )(?<!\bher )(?<!\brepeat )(?<!\bhourly )\bo ?b ?s\b(?! \w \w\b| (?:at|are|were|every|stable|due|done|taken|normal|hourly|rounds?|charts?)\b)", "OBS"))]
 
 
 # A mark that belongs to the word behind it: .NET, and the end of a file's name
@@ -70,7 +70,7 @@ DOTTED = r"\.(?:NET|Net|PDF|DOCX?|XLSX?|PPTX?|TXT|CSV|JSON|XML|HTML|CSS|EXE|ZIP|
 def names(text):
     for wrong, right in NAMES:
         text = wrong.sub(right, text)
-    return re.sub(rf"\s++(?!{DOTTED})([.,!?])(?=[A-Z\s]|$)\s*", r"\1 ", re.sub(rf"^(?:(?!{DOTTED})[\s.,;:!?\u2014-])+(?!\d)", "", text)).rstrip(" ")      # the voice service writes ". And then .So": the marks go where they belong
+    return re.sub(rf"\s++(?!{DOTTED})([.,!?])(?=[A-Z](?![A-Z])|\s|$)\s*", r"\1 ", re.sub(rf"^(?:(?!{DOTTED})[\s.,;:!?\u2014-])+(?!\d)", "", text)).rstrip(" ")      # the voice service writes ". And then .So": the marks go where they belong. But " .NET" and " .PDF" are names
 
 
 # What people say in front of a stop without thinking, and behind it. "Yeah, stop" is one, "yeah, cancel it" can be the answer to a question

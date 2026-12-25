@@ -140,6 +140,7 @@ TESTS.append("said_test.py"); STRICT.add("said")         # every sentence the do
 TESTS.insert(21, "monitors_test.py")
 
 
+TESTS.append("typing_sim_test.py")          # whole dictations into an editor with faults of its own
 TESTS.append("users_twice_test.py"); STRICT.add("users_twice")          # one name for two rules, and the first is off
 TESTS.append("far_test.py")
 TESTS.append("questions_test.py")       # a yes that comes too soon
@@ -383,11 +384,26 @@ def whole():
 # ---- the tests ---------------------------------------------------------------------
 GOING = set()
 TESTS.append("oneword_test.py")
+TESTS.append("signs_test.py")
+TESTS.append("figures_test.py")
 TESTS += ["launch_test.py", "sight_test.py rules", "strokes_test.py rules"]
 TESTS += ["idle_test.py", "field_test.py"]
 TESTS += ["been_test.py", "scribe_test.py", "truth_test.py"]
+TESTS.append("plaintalk_test.py")
+TESTS.append("formboxes_test.py")
+TESTS.append("joins_test.py")
 TESTS.append("agentlog_test.py"); STRICT.add("agentlog")
 TESTS.append("elsewhere_test.py")          # the stand-in for Windows: it is for Linux, and here it only says so
+TESTS.append("restart_test.py")
+TESTS.append("whole_test.py")
+TESTS.append("dictabroad_test.py")
+TESTS.append("onward_test.py"); STRICT.add("onward")
+TESTS.append("facts_test.py"); STRICT.add("facts")
+TESTS.append("outline_test.py")
+TESTS.append("mixed_test.py")
+TESTS.append("writing_safe_test.py"); STRICT.add("writing_safe")
+TESTS.append("marked_test.py")
+TESTS.append("shapes_test.py")
 TESTS += [p.name for p in LAB.glob("publicgate_*.py")]          # only in the workshop: the public copy has no copy to build
 ELSEWHERE["guardrun"] = "up to three minutes of its own, and only who changes lab/guardrun.py needs it"
 

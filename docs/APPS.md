@@ -69,12 +69,19 @@ Lists, forms and copying between windows have been tried on practice pages, not 
 
 Hold **Ctrl+Alt+D**, speak, let go. Your words are typed where the cursor is. No call is needed, and your voice stays on this PC, unless you chose ears on another one. In a call, "type everything I say" does the same until you say "done". The live voice gets silence meanwhile. Only words in the same breath as that sentence go to OpenAI.
 
-On the way: "new line", "new paragraph", "scratch that", "no, make that Thursday". If there is no box to type in, the text waits on the clipboard. Names it always gets wrong go into Settings, "Your words". Dictation is made for English: with another language chosen in Settings it writes in that one, but types corrections such as "no, make that Thursday" as you say them. It never goes into a terminal, because there every line can run.
+**Say it as you would to a person.** "Tuesday, no, make that Thursday", "to the marketing team, no, to the sales team" and "scratch that" put it right. False starts and words said twice are left out. Spell a name right behind it: "Catherine, that's K-A-T-H-R-Y-N". If something could be meant as you said it, it usually stays.
 
-- **Marks and lists.** "All caps urgent", "quote no way unquote" and "bullet point eggs" are written the way you mean them.
-- **It fits the program.** In a chat the last full stop is left out, and in a mail the greeting gets a line of its own. Say "use the casual style here" when you are not dictating, and it writes small letters in that app; "use the plain style here" writes as you say it. The same is in Settings, "Dictation fits the program".
-- **A new name.** Say "add Katrin to my words" on its own while you dictate, or spell it: "add Y-A-V-U-Z to my words".
-- **Mend it afterwards.** "Tidy that up", said on its own while you dictate, mends grammar and slips. To have it every time, switch on "Tidy up after dictating" in Settings; it is off at first. Either way that text goes to your brain.
+**Numbers, signs and lists** are written the way you would type them, and [the table below](#dictating-numbers-signs-and-lists) shows how. In a sentence about them they stay words.
+
+**It fits the place.** A chat, a mail, a search box, a sheet and a code editor are each written in their way, and so are boxes for an e-mail address, a number, a date or a subject. New words get the right space, capital and full stop on both sides of the cursor. Say "use the casual style here" when you are not dictating, and it writes small letters in that app; "use the plain style here" writes as you say it. Settings, "Dictation fits the program", has the other choices. Numbers as digits, signs, lists and mended slips each have a switch there too, or say "write numbers as words when I dictate" in a call.
+
+**Nothing is lost.** If there is no box to type in, or it took only part, the text waits on the clipboard. "Paste what I said" brings back the last one, for ten minutes.
+
+**Change what is written.** Mark it, hold the key and say how: [Changing text you marked](#changing-text-you-marked).
+
+Names it always gets wrong go into Settings, "Your words". Or say "add Katrin to my words" on its own while you dictate, or spell it: "add Y-A-V-U-Z to my words". Dictation is made for English: with another language chosen in Settings it writes in that one, but types corrections, signs and numbers as you say them. It never goes into a terminal, because there every line can run.
+
+**Mend it afterwards.** "Tidy that up", said on its own while you dictate, mends grammar and slips. To have it every time, switch on "Tidy up after dictating" in Settings; it is off at first. Either way that text goes to your brain.
 
 ## Changing your mind
 
@@ -83,6 +90,44 @@ On the way: "new line", "new paragraph", "scratch that", "no, make that Thursday
 | "No wait, make that four." | What is running takes the change along |
 | "Stop." or Escape twice | It ends right there |
 | "Undo that." | Your whole last request is put back |
+
+## Dictating numbers, signs and lists
+
+While you [dictate](#dictation) in English, these are written the way you would type them:
+
+| You say | It types |
+|---|---|
+| "We meet at three thirty pm." | `We meet at 3:30 PM.` |
+| "It costs twenty five dollars and fifty cents." | `It costs $25.50.` |
+| "I need twenty five chairs and two tables." | `I need 25 chairs and two tables.` |
+| "Write to sam dot lee at example dot com." | `Write to sam.lee@example.com.` |
+| "Smith ampersand Sons" | `Smith & Sons` |
+| "Bring milk and slash or eggs." | `Bring milk and/or eggs.` |
+| "The plan, open parenthesis, see page 4, close parenthesis, is good." | `The plan (see page 4) is good.` |
+| "Snake case user name" | `user_name` |
+| "Number one, buy milk. Number two, call the bank." | `1. Buy milk`<br>`2. Call the bank` |
+| "Bullet point fruit, sub bullet apples, next bullet bread." | `- Fruit`<br>`  - Apples`<br>`- Bread` |
+| "Send it to the marketing team, no, to the sales team." | `Send it to the sales team.` |
+
+- **Numbers.** Counts up to twelve and a number that begins a sentence stay words, and so does what can be read in two ways, like "nineteen ninety nine". To have words everywhere, switch off "Numbers as digits" in Settings.
+- **Signs.** Many more go by their names, also "thumbs up emoji". To get the word and not the sign, say "literal comma".
+- **Lists.** "Numbered list" begins one, "next item" goes on and "end list" ends it. "To-do item" makes a check box and "heading" a heading, but only where Markdown is read, as in Obsidian, GitHub and Discord, and in code editors. Elsewhere they are a plain point and a plain line. Word, Slack, Notion and Gmail get the marks `1)` and `•`, so that they do not start a list of their own on top. In a box of one line the whole list goes on one line.
+- **In the middle of a text.** Put the cursor there and dictate: the spaces, the first capital and the last full stop fit what stands around it. This needs a box that tells TerpPilot what stands in it.
+- **Boxes of a form and sheets.** In a box called Email or Phone an address or a number is written in one piece, and in a cell of a sheet a number is in digits. You can switch that off in Settings, under Dictation fits the program.
+- **Lost it?** Say "paste what I said" in a call, or on its own while you dictate. The last text is kept for ten minutes, only in memory. What you say into a password box is not kept.
+
+## Changing text you marked
+
+Mark some text, hold **Ctrl+Alt+D**, say what should be different, and let go.
+
+- **For your brain:** "shorter", "more polite", "in Spanish", "make the last sentence friendlier". The marked text and your words go to it. If a number, a link or a name would get lost, it tries once more, then leaves your text as it is and says why. A summary may leave such things out, and so may a change where it is not sure that a word is a name: then the bar says what is gone. Read it before you send it.
+- **Done on this PC, without a model:** "all caps", "title case", "sort them alphabetically", "number these lines", "remove the emojis". "How many words is this?" is answered in the bar.
+- **In steps.** For two minutes you can go on without marking it again: hold the key and say "even shorter", "no, warmer", "try again" or "back to the original". Leave the cursor behind the new text. If TerpPilot cannot find that text there any more, it changes nothing and says so.
+- "Undo that", said the same way, brings your old text back.
+
+Anything that is not such an order is typed over the marked text. The steps and the changes without a model are for English only.
+
+The rules behind both parts were tested with written sentences and test boxes, not yet with a real voice in the programs named here.
 
 ## Undo
 

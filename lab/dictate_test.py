@@ -109,6 +109,23 @@ PROSE = """Thanks for the call yesterday. I went over the numbers again and I th
 measure them, no matter how long it takes. My sister is coming on Sunday and we will make it a long weekend. If you want, I can change it to two rooms. That's all right for me, either way. No worries if not, I mean, we have time.
 The new line at the airport was very long. We were told to make that turn at the bridge, and in quotes from the paper they said the same. The period after the war was hard. She is not only right, but also kind."""
 
+# the words of the commands, where nobody gives a command
+WRITTEN |= {stays: stays for stays in (
+    "There is still a big question mark over the funding.", "The missing question mark at the end changes the meaning.", "He drew a red question mark on the wall.", "There is no question mark in that sentence.", "An odd exclamation point here and there does no harm.",
+    "What a big full stop that is.", "The first semicolon is fine, the other one is not.", "That tattoo is a small semicolon on her wrist.",
+    "We use the Oxford comma in all our letters.", "A missing comma cost the company a lot of money.", "The file is comma separated.", "Save it as comma-separated values, please.", "It is a classic comma splice.", "I would drop the second comma.", "Remove the extra comma from the last line.",
+    "Comma after the city, no comma after the street.", "The parser stops at the first colon.", "Cancer of the liver and colon.", "Tests of the breast, liver, colon, and lung came back clean.", "The pain is in the lower colon.",
+    "The first bullet point on slide 3 is wrong.", "On to the next bullet point, then.", "Bullet point lists are easy to scan.", "There was no new paragraph in the story of his life.", "The song's next line always makes me cry.", "New line managers get two days of training.",
+    "Why is the word fresh in quotes?", "She said it in quotes, with her fingers in the air.", "I sent a quote on Monday and they said the end quote was too high.", "Open quote requests are on page 2. Close quotes with the same mark.",
+    "All caps must be tightened by hand.", "All caps on the shelf are from last year.", "Uh-oh, I think I broke it.", "Uh-huh, that's what she told me too.", "Uh huh, I heard you.",
+    "So do I, I think.", "You and I, I believe, are the only ones left.", "Neither do we, we just hide it better.", "Who do I talk to to cancel a transfer?", "There's nothing I look forward to, to be honest.", "That is what friends are for, for better or worse.", "The things I'm proud of, of course, are not for sale.",
+    "He got an A, a B and two Cs.", "Plan A, a picnic in the park, is off.", "My, my, look at you!", "I have to go to to-do lists for that.", "See Vol. 12, No. 4, page 30.", "Yahoo! mail is down.",
+    "Only Owen ever saw it, and he was a real whaleman. I mean Captain Hardy.", "We use a .NET service and a small .PDF viewer.", "I like grok but it is slow.", "My name is j a c o b s.", "- Milk\n- Eggs")}
+WRITTEN |= {        # and these are still commands
+    "Is that the last question mark": "Is that the last?", "Should I take the red one or the blue question mark": "Should I take the red one or the blue?", "Is anything missing question mark": "Is anything missing?", "Monday the second full stop we meet at noon": "Monday the second. We meet at noon",
+    "I like the red comma the green comma and the blue.": "I like the red, the green, and the blue.", "The answer is no comma we can't": "The answer is no, we can't", "What we need colon, milk": "What we need: milk", "Thanks. And then .So": "Thanks. And then. So",
+    "So I, I think we should go.": "So I think we should go.", "And we, we went for for a walk with with Tom.": "And we went for a walk with Tom.", "I want to to go.": "I want to go.", "We need to, to go.": "We need to go.", "Open grok but please.": "Open Grokbot please.", "Start o b s now.": "Start OBS now.",
+}
 
 def rules():
     for heard, want in WRITTEN.items():
@@ -139,6 +156,8 @@ def rules():
                  "The file is linked in the footer.", "What's app development like?", "Tick tock goes the clock.", "I need to scale draw the kitchen.", "a short-term pilot"):
         check(f"no app name: {said}", words.names(said), said)
     slow = time.perf_counter(); words.names("search for a on " * 190); words.names("x " * 1500); check("app names: a very long text takes no time", time.perf_counter() - slow < 1)
+    d = dictate.Dictation(Fake()); d.old = "- Milk\n- " + flat + "\n- Eggs"; check("a list goes on: no point loses its dash", d.all("and bread"), d.old + " and bread")
+    d.old = ""; check("a dash the listener puts in front is still taken away", d.all("- Hello there."), "Hello there.")
     for word, heard, want in (("Yavuz", "Yavuz is here.", "Yavuz is here."), ("Kubernetes", "Kubernetes is down in Kubernetes on Azure.", "Kubernetes is down in Kubernetes on Azure."), ("Astrid", "I see it as Astrid does.", "I see it as Astrid does."), ("Kubernetes", "The kubernete is down.", "The Kubernetes is down."),
                               ("Anna Berg", "Tell Anna Berg to call me, and Anna Burg as well.", "Tell Anna Berg to call me, and Anna Berg as well."), ("Excalidraw", "Open Excali draw to sketch.", "Open Excalidraw to sketch."), ("Yavuz", "Ask Yovuz to come.", "Ask Yavuz to come.")):
         check("no small word beside his own is swallowed: " + heard, written(heard, dictate.word_list(word)), want)
@@ -287,13 +306,14 @@ def onward():
         check("a word of his that ends in signs does not get more of them with every sentence", said("I write C++ on my MV7+ at Yahoo!", "See you.", "Bye.", words="C++\nMV7+\nYahoo!"), "I write C++ on my MV7+ at Yahoo! See you. Bye. ".strip())
         check("nor of signs in front of it, or when they were heard small", said("I use .NET at @home.", "And c++ and mv7+.", "Bye.", words=".NET\n@home\nC++\nMV7+"), "I use .NET at @home. And C++ and MV7+. Bye.")
         check("two words of his that differ in their signs stay two", said("I write C++ and C#.", "Bye.", words="C++\nC#"), "I write C++ and C#. Bye.")
-        check("a list that he begins with keeps its first dash", said("Bullet point milk.", "Next bullet point eggs."), "- Milk.\n- Eggs.")
-        check("and also when he takes a breath behind it", said("Bullet point.", "Milk.", "Next bullet point.", "Eggs."), "- Milk.\n- Eggs.")
+        check("a list that he begins with keeps its first dash", said("Bullet point milk.", "Next bullet point eggs."), "- Milk\n- Eggs")
+        check("and also when he takes a breath behind it", said("Bullet point.", "Milk.", "Next bullet point.", "Eggs."), "- Milk\n- Eggs")
         check("a new paragraph as the first thing he says stays", said("New paragraph.", "See you."), "\n\nSee you.")
         points = [f"Next bullet point {w} is a fairly long point about the lamp and the table in the kitchen." for w in "Anna Ben Carl Dora Emil Fay Gus Hal".split()]
         check("a long list keeps its dashes, however far back they are", [x[:2] for x in said("To do:", *points).split("\n")[1:]], ["- "] * 8)
-        check("a scratched point leaves nothing of it", said("Bullet point milk.", "Scratch that.", "Hello Sam."), "Hello Sam.")
-        check("marks at the start of what was only heard still go", said(". And then", "- we go."), "And then - we go.")
+        check("what is said for a scratched point takes its place", said("Bullet point milk.", "Scratch that.", "Bread."), "- Bread")
+        check("and with the list ended nothing of it is left", said("Bullet point milk.", "Scratch that.", "End list.", "Hello Sam."), "Hello Sam.")
+        check("marks at the start of what was only heard still go", said(". And then", "- we go."), "And then we go.")
     finally:
         dictate.Box.untouched = was
 

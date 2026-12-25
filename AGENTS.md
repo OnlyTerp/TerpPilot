@@ -79,6 +79,22 @@ Do not edit `src/` for a new ability. Make an add-on: `.venv\Scripts\python kit/
 | `src/tongue.py`, `src/languages.toml` | languages other than English. The words themselves are all in the second file |
 | `src/likely.py`, `src/speakers.py`, `src/whose.py`, `src/wake.py`, `src/aloud.py` | names on the screen as a help for hearing, telling the PC's own sound from the user, whether a yes came from another voice, the start phrase, how text is read out |
 | `src/desktop.py`, `src/page.py`, `src/hands.py` | windows, web pages, clicks and typing |
+| `src/dictate.py` | writing by voice: from what was heard to what stands in the box. The files below down to `src/lastsaid.py` each do one part of it, by rules and without a model |
+| `src/meant.py` | is a word a command here, or only itself: "comma", and "the the" |
+| `src/restart.py` | sentences begun twice, and slips put right |
+| `src/figures.py` | numbers, dates, money and addresses in digits |
+| `src/signs.py` | symbols and emoji by their names |
+| `src/outline.py` | lists, check boxes and headings |
+| `src/formboxes.py` | boxes of a form, and comments in code |
+| `src/joins.py` | how new words join the text on both sides of the cursor |
+| `src/shapes.py` | ages, blood pressure and times of day, written the usual way |
+| `src/lastsaid.py` | what was dictated last, for "paste what I said" |
+| `src/asks.py` | rewriting marked text (`src/rewrite.py`): the orders that people say |
+| `src/plainly.py` | orders about marked text that need no model |
+| `src/facts.py` | does the new text still have the numbers, names and dates of the old one |
+| `src/placed.py` | what kind of place the marked text stands in, for the model |
+| `src/onward.py` | "even shorter", "the first version": going on without marking again |
+| `src/lazy.py` | patterns that are only built when they are first used, so that the program starts sooner |
 | `src/native.py`, `src/fresh.py`, `src/byname.py` | small Windows calls, whether a window changed since it was read, and controls that are not there yet |
 | `src/pointat.py`, `src/went.py` | what the mouse was on when the user said "this", and whether they went to a window themselves or it just came up |
 | `src/borrow.py` | using the clipboard for a moment and giving it back as it was |
@@ -98,7 +114,7 @@ Do not edit `src/` for a new ability. Make an add-on: `.venv\Scripts\python kit/
 | `src/draw.py`, `src/diagram.py`, `src/script.py`, `src/scene.py`, `src/guide.py`, `src/follow.py` | marks and diagrams on the screen, pointing the way step by step, following a video |
 | `src/agents.py`, `src/agent_connect/`, `src/workers.py`, `src/waits.py`, `src/deeds.py`, `src/agentlog.py` | messages to the user's Claude, Codex and Antigravity apps, background agents, agents that wait for an answer, what an agent really did, and what each was told and answered |
 | `src/outside.py`, `src/callers.py`, `src/terppilot.py`, `src/servers.py` | other programs using this PC through TerpPilot, and TerpPilot using MCP servers |
-| `src/dictate.py`, `src/rewrite.py`, `src/styles.py`, `src/digits.py`, `src/access.py`, `src/narrate.py` | dictation, changing marked text, saved texts, numbers on controls, screen readers, saying again what happened |
+| `src/rewrite.py`, `src/styles.py`, `src/digits.py`, `src/access.py`, `src/narrate.py` | changing marked text, saved texts, numbers on controls, screen readers, saying again what happened |
 | `src/media.py`, `src/tunes.py`, `src/listen.py`, `src/captions.py`, `src/hearsay.py`, `src/meetings.py`, `src/obs.py`, `src/onair.py`, `src/gaming.py`, `src/gamefeed.py` | editing recordings, music, what the PC plays, live captions, listening for a name, calls, OBS and streams, games |
 | `src/configure.py`, `src/doctor.py`, `src/install.ps1`, `get.ps1` | setup, update and health check |
 | `src/renew.py`, `src/swap.py` | "update yourself": it fetches and checks a release, and puts it in place or back |
