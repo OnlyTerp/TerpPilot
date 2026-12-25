@@ -531,6 +531,7 @@ class Sift:
     PROMPT = """
     {"do":"sift","act":"sort","by":"price","down":false}     a shop's or site's own sort order: price, date, rating, popular, name.
     {"do":"sift","act":"filter","text":"blue","group":"colour"}     its own filters. Also {"act":"price","low":10,"high":50}, {"act":"rating","least":4,"up":true}, "off" with text, "clear"."""
+    SHORT = '''sift: {"do":"sift","act":"sort","by":"price"} or "act":"filter","text":"blue": the site's own.'''
 
     def __init__(self, host):
         self.host, self.last, self.outcome, self.opened = host, None, "", []

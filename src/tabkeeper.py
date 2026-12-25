@@ -327,6 +327,7 @@ class Tabkeeper:
     DO, WHOLE = {"tabs"}, True                  # quick() gets his words as they came
     PROMPT = """
     {"do":"tabs","act":"close","which":"YouTube"}   closes several tabs, asks for the yes itself. which: a site, "others", "right", "left", "duplicates", "all but", or tab ids [14,16]. "but":["mail","this"]: these stay. Also "act":"list", "count", "open again" (the tab closed last). "where":"all" only if he says all windows."""
+    SHORT = '''tabs: {"do":"tabs","act":"close","which":"YouTube"} or "others", "duplicates". Asks by itself.'''
 
     def __init__(self, host):
         self.host, self.done, self.moved = host, 0, False

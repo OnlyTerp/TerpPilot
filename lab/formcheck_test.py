@@ -109,6 +109,9 @@ def whole_pages():
         check(f"{name}: all of it, in the order of the page", got == all_, got)
     s = look(SNAPS["signup"], (0, 0, 1280, 900)); say = formcheck.spoken(s)
     check("signup: as he hears it", say == 'Still missing: Last name, Country and your tick at "I agree to the Terms of service and the...". Not right yet: Email address: "Please enter a valid email address"; Password still needs "One capital letter".', say)
+    real = [x for x in SNAPS["signup"] if x[2] not in ("Met:", "Not met:", "At least 8 characters", "One capital letter", "One number")]
+    marks = iter(("Met:At least 8 characters", "Not met:One capital letter", "Met:One number")); real = [(x[0], x[1], next(marks)) if x[0] == "ListItem" else x for x in real]
+    check("signup: as Chrome tells it on Windows, a mark and its rule in one", 'still needs "One capital letter"' in (got := str([f.why for f in look(real).finds])), got)
     tiny = [(x[0], (0, 0, 0, 0), *x[2:]) if x[2] in ("Met:", "Not met:") else x for x in SNAPS["signup"]]
     check("signup: with marks that have no size", 'still needs "One capital letter"' in (got := str([f.why for f in look(tiny).finds])), got)
     check("signup: neither the trap for robots, the search nor the letter in the footer", "Website" not in say and "Search" not in say and "Your email" not in say and s.button == "Create account" and s.grey)
@@ -189,7 +192,7 @@ def not_complete():
 
 
 def kinds_of_values():
-    for name, value, odd in (("E-mail", "ada.example.com", True), ("Email address", "ada@example", True), ("E-Mail-Adresse", "ada@example.com", False), ("Email or username", "ada", False), ("Emails", "a@b.com, c@d.com", False), ("Email subject", "Hello", False), ("Correo electrónico", "ada", True)):
+    for name, value, odd in (("E-mail", "ada.example.com", True), ("Email address", "ada@example", True), ("E-Mail-Adresse", "ada@example.com", False), ("Email or username", "ada", False), ("Emails", "a@example.com, c@example.com", False), ("Email subject", "Hello", False), ("Correo electrónico", "ada", True)):
         got = tells((E, name, dict(value=value)), (E, "A", dict(value="x")), SEND); check(f"{name}: {value}", bool(got) == odd, got)
     for note, value, odd in (("DD/MM/YYYY", "23/04/1988", False), ("DD/MM/YYYY", "04/23/1988", True), ("MM/DD/YYYY", "04/23/1988", False), ("MM/DD/YYYY", "23/04/1988", True), ("TT.MM.JJJJ", "1988-04-23", True), ("TT.MM.JJJJ", "23.4.1988", False), ("JJ/MM/AAAA", "23/04/1988", False), ("JJ/MM/AAAA", "1988/04/23", True), ("YYYY-MM-DD", "1988-04-23", False), ("YYYY-MM-DD", "23-04-1988", True), ("GG/MM/AAAA", "23/04/1988", False), ("DD/MM/YYYY", "23/04/88", True), ("DD/MM/YYYY", "05/06/1988", False), ("DD-MM-YYYY", "next week", False)):
         got = tells((E, "Date", dict(value=value, note=note)), (E, "A", dict(value="x")), SEND); check(f"{note}: {value}", bool(got) == odd, got)

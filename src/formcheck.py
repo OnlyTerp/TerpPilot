@@ -339,6 +339,9 @@ def message_of(rows, boxes, start, end):
     return loose
 
 
+MARK = re.compile(r"^(?:(?:not |un)?met|(?:nicht )?erfüllt|(?:not )?(?:passed|fulfilled|satisfied)|missing|failed)\s*:\s*", re.I)
+
+
 def rules_left(rows, box):
     """The rules listed under a password: (those that are not met yet, is it shown at all which are). The password itself is not looked at."""
     found = []
@@ -351,13 +354,14 @@ def rules_left(rows, box):
         if r["role"] not in ("Text", "ListItem", "CheckBox", "Image") or len(r["label"]) > 90:
             continue
         text = flat(r["label"])
-        if not RULE.search(text.lstrip(SIGNS)) and not re.match(r"[\u2717\u2718\u2716\u274c]\s*\w", text) or said(text) == "empty":
+        rule = MARK.sub("", text).strip(SIGNS)       # Chrome tells Windows of a hidden mark and its rule as one: "Not met:One capital letter"
+        if not RULE.search(rule) and not re.match(r"[\u2717\u2718\u2716\u274c]\s*\w", text) or said(text) == "empty":
             continue
         by = [flat(rows[i]["label"]) for i in (n - 1, n + 1) if 0 <= i < len(rows) and rows[i]["role"] in ("Text", "Image") and on_line(rows[i]["at"], r["at"]) and not RULE.search(rows[i]["label"])]
         state = r["selected"] if r["role"] == "CheckBox" else None
         for x in [text] + by[:1]:
             state = state if state is not None else False if UNMET.search(x) else True if MET.search(x) else None
-        found.append((re.sub(r"^(?:not met|met|unmet|nicht erfüllt|erfüllt)\s*:\s*", "", text, flags=re.I).strip(SIGNS), state))
+        found.append((rule, state))
     shown = any(s is not None for _, s in found)
     return [t for t, s in found if s is False or shown and s is None and not any(x is False for _, x in found)], shown
 
@@ -507,6 +511,7 @@ class Formcheck:
     DO, WHOLE = {"formcheck"}, True         # quick() gets his words as they came, because "on this page" matters here
     PROMPT = """
     {"do":"formcheck"}     what is still empty, not ticked or wrong in the web form in front, also further down than you see. Use it when a form does not go through, or he asks what it still needs. It fills in nothing."""
+    SHORT = '''formcheck: {"do":"formcheck"} what this form still needs. Fills in nothing.'''
 
     def __init__(self, host):
         self.host, self.last = host, None

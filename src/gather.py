@@ -178,7 +178,7 @@ class Gather:
     DO = {"gather"}
     PROMPT = """
     {"do":"gather","by":"price","scope":"all"}     goes through several pages of results and says the best one with its page. "scope": all, others, "first" or "next" with "pages":3. "by" and limits as in results. "than":true when he wants a cheaper or better one than here."""
-    SHORT = '''gather: {"do":"gather","by":"price","scope":"all"} the cheapest on all pages of results, or "scope":"next","pages":3,"under":50.'''
+    SHORT = '''gather: {"do":"gather","by":"price","scope":"all"} the same on all pages.'''
     WHEN = re.compile(r"(?i)\b(?:all|other|next|first|every|each)\b.*\bpages?\b")
 
     def __init__(self, host):

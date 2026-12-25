@@ -513,6 +513,7 @@ class Checkout:
     DO, WHOLE = {"checkout"}, True
     PROMPT = """
     {"do":"checkout","act":"check"}     on a cart or checkout page: reads the items, fees and total, and says what to look at twice (ticked extras, a trial, a price that comes back). "act":"extras" says only that. It buys nothing."""
+    SHORT = '''checkout: {"do":"checkout","act":"check"} reads an order before he buys. Buys nothing.'''
 
     def __init__(self, host):
         self.host = host

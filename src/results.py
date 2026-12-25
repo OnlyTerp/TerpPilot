@@ -82,7 +82,7 @@ ASIDE = re.compile(r"(?:\bsave|\bspare|\bcoupon|\boff|discount|cash ?back|rabatt
                    r"payments? of|install?ments? of|\d+ ?[x×]|\b(?:any |buy )?\d+ for|\bmembers?(?: price| pay)?|\w*club\w*(?: price)?|\bprime(?: price)?|\bwith (?:a |your )?(?:coupon|code|card|voucher)|\b(?:checked |cabin |hand )?(?:bags?|baggage|luggage)|\bbonus|\bor|\bvalue|worth|\+)\s*(?:from|up to|of|at|bis zu|de|:)?\s*$|(?:^|\n)\s*[-–−]\s*$", re.I)
 BY_ITSELF = rf"[^\S\n]*(?:$|\n(?!\s*\+?\s*(?:{SIGN})?\s?\d))"            # the rest of the line is empty, and no sum comes in the next: "Members" and "$15" below it belong together
 LESS = r"(?:off|discount|coupon|cash ?back|rabatt|saved|cheaper|in fees|in taxes|taxes|deposit|günstiger|gespart|moins|saving|bonus|up ?front|due today|sign.?on|more used|with (?:a |your |the )?(?:\w+ )?(?:coupon|code|voucher|membership|member|prime|\w*card|\w*club\w*)|for (?:\w+ )?members|members?(?: price)?)"
-BEHIND = re.compile(rf"[^\S\n]*\)?[^\S\n]*{LESS}\b|\s*{LESS}{BY_ITSELF}|[^\S\n]*(?:[x×] ?\d|(?:em |en |in )?\d+ ?(?:x\b|×|fois\b|raten\b)|\(?\d+\+? (?:used|new)\b|in \d+ (?:payments|instal)|of (?:items|eligible|qualifying)\b|includes? buyer)|\s*\(\d+\+? (?:used|new)\b|\s*incl\.?{BY_ITSELF}", re.I)
+BEHIND = re.compile(rf"[^\S\n]*(?:\)[^\S\n]*)?{LESS}\b|\s*{LESS}{BY_ITSELF}|[^\S\n]*(?:[x×] ?\d|(?:em |en |in )?\d+ ?(?:x\b|×|fois\b|raten\b)|\(?\d+\+? (?:used|new)\b|in \d+ (?:payments|instal)|of (?:items|eligible|qualifying)\b|includes? buyer)|\s*\(\d+\+? (?:used|new)\b|\s*incl\.?{BY_ITSELF}", re.I)
 WAS_BEHIND = re.compile(r"[^\S\n]*(?:rrp|msrp|uvp|list price|retail)\b", re.I)
 SINGLE = re.compile(rf"(?:[^\S\n]*(?:/|per|pro|je|an?\b)?[^\S\n]*(?:each|ea|bottle|can|flasche|dose|used|refurbished|pre-?owned)\b|\s*(?:each|(?:per|pro|je|an?) (?:bottle|can|flasche|dose)){BY_ITSELF})", re.I)            # beside the price of all of them, it is the price of one
 # what may stand on the line of a price without making it the price of something else. "Business $560", "Large $24" and "$500 sign-on" are not this
@@ -250,7 +250,7 @@ def strange(text, m, spots):
             a = spots[n - 1][0]
         if n + 1 < len(spots) and one_line(spots[n + 1][1], at) and -3 <= spots[n + 1][1][0] - at[2] < 12:
             b = text.index("\n", spots[n + 1][0]) if "\n" in text[spots[n + 1][0]:] else len(text)
-    return worded(text[a:b])
+    return worded(text[max(a, m.start() - 300):min(b, m.end() + 300)])          # a line of thousands of prices would be read once for each of them
 
 
 def costs(found):
@@ -1037,6 +1037,7 @@ class Results:
     DO, WHOLE = {"results"}, True
     PROMPT = """
     {"do":"results","act":"best","by":"price"}     finds the best in a list of results (shop, flights, stays) and says it. "by": price, dear, rating, reviews, time. Limits: "under":100, "stars":4, "free":true (delivery), "ad":false. "act" also: open, list or compare with "n":3, count."""
+    SHORT = '''results: {"do":"results","act":"best","by":"price"} in this list; or rating. "under":100.'''
 
     def __init__(self, host):
         self.host, self.opened = host, ""
