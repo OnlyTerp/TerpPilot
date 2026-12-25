@@ -671,7 +671,8 @@ class Obs:
             port = int(d["port"]) if str(d.get("port") or "").isdecimal() and 0 < int(d["port"]) < 65536 else port
             pc.keep(self.file, json.dumps(dict(port=port, password=password)))
         try:
-            ok, say = True, f"Connected. {len(self.scenes(self.wire())[0])} scenes"
+            n = len(self.scenes(self.wire())[0])
+            ok, say = True, f"Connected. {n} scene{'s' * (n != 1)}"
         except Trouble as e:
             ok, say = False, str(e) if there() or d.get("do") != "key" else "Saved. OBS is not open, so I could not try it yet"
         self.shut, (port, password) = 0, self.key()

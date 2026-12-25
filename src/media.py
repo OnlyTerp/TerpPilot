@@ -1407,7 +1407,7 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         self.swap(there, True)
         self.kept["renames"].pop()
         self.keep()
-        return f"{len(there)} files have their old names back" + (f"; {len(pairs) - len(there)} are gone" if len(there) < len(pairs) else "")
+        return f"{f'{len(there)} files have their old names' if len(there) != 1 else 'One file has its old name'} back" + (f"; {len(pairs) - len(there)} {'is' if len(pairs) - len(there) == 1 else 'are'} gone" if len(there) < len(pairs) else "")
 
     # ---- the rest of what the host asks -------------------------------------------
     def quick(self, text, window):

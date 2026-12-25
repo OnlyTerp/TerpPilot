@@ -52,4 +52,19 @@ def dotted():
     return [os.path.basename(tidy.unzip(str(OUT / "release-1.2.zip"))[0]) for _ in range(2)] == ["release-1.2", "release-1.2 (2)"]
 check("a zip with a dot in its name, unpacked a second time: the number comes behind the whole name", dotted)
 
+
+def one_of_them():
+    """What he hears when it was a single one: no "1 files"."""
+    import media, obs, workers
+    with zipfile.ZipFile(OUT / "single.zip", "w") as z: z.writestr("a.txt", "a")
+    s = system.System.__new__(system.System); s.found, s.fresh, s.files, s.newer = [str(OUT / "single.zip")], 0, Fake(dirty=set()), lambda: None
+    zipped = s.do_file(dict(how="unzip"), None)
+    m = media.Media.__new__(media.Media); m.swap = lambda *a: None; m.keep = lambda: None; m.kept = dict(renames=[[(str(OUT / "old.mp4"), str(put("new.mp4")))], [(str(OUT / "old.mp4"), str(put("new.mp4"))), (str(OUT / "b.mp4"), str(OUT / "not there.mp4"))]])
+    named = [m.do_undo({}, None) for _ in range(2)]
+    seen = []; o = obs.Obs.__new__(obs.Obs); o.key, o.wire, o.scenes, o.host = lambda: (4455, ""), lambda: None, lambda w: (["Scene"], "Scene"), Fake(push=lambda **d: seen.append(d["say"])); o.clicked(dict(do="look"))
+    agent = workers.Worker.words(Fake(), "mcp__pc__move", dict(moves=[["a", "b"]]))
+    got = [zipped, *named, *seen, agent]; print("    ", got)
+    return got == ["Unpacked 1 file into single.", "One file has its old name back; 1 is gone", "One file has its old name back", "Connected. 1 scene", "Moving 1 file"]
+check("one file, one scene, one name: told as one", one_of_them)
+
 shutil.rmtree(OUT, True); print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))

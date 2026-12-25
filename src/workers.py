@@ -829,7 +829,7 @@ class Worker:
         if name == "WebFetch":
             return f"Reading {urlsplit(str(a.get('url'))).netloc.removeprefix('www.')}"
         return {"WebSearch": f"Searching for {a.get('query')}", "Read": f"Reading {file}", "Write": f"Writing {file}", "Edit": f"Changing {file}", "Glob": "Looking through files",
-                "Grep": f"Looking for {a.get('pattern')}", "mcp__pc__run": str(a.get("why") or "Running a command"), "mcp__pc__move": f"Moving {len(a.get('moves') or [])} files",
+                "Grep": f"Looking for {a.get('pattern')}", "mcp__pc__run": str(a.get("why") or "Running a command"), "mcp__pc__move": f"Moving {len(a.get('moves') or [])} file{'s' * (len(a.get('moves') or []) != 1)}",
                 "mcp__pc__delete": "Asking about deleting files", "mcp__pc__split": f"Handing out {len(a.get('parts') or [])} parts", "mcp__pc__finish": "Checking the result"}.get(name)
 
     def kill(self):
