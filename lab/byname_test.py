@@ -192,6 +192,10 @@ def on_pages():
             ("a page that only moved", Site(base, [(1, "Button", "Open", False, (10, -200)), (7, "Button", "Reply", False, (10, 90))]), "Reply", [1]), ("a page that does not stop loading", Site(base, base + box, slow=99), "Save", [1])):
         r, _, b, said = job(page, None, f'click 1\nclick "{answer}"\nlook'); check(f"on a page, {name}: {'pressed' if len(want) > 1 else 'nothing is pressed'}", page.did == want, (page.did, said))
 
+    pager = lambda *n: [(1, "Button", "Open", False, (10, 10))] + [(20 + i, "Button", str(x), False, (10 + 90 * i, 50)) for i, x in enumerate(n)]
+    for name, then, want in (("the page numbers moved on, and the button of 5 is the one of 6 now: nothing is pressed", pager(4, 5, 6), [1]), ("a count that went up is still the same button", pager(3, 4, 6), [1, 22]), ("nothing moved", pager(3, 4, 5), [1, 22])):
+        page = Site(pager(3, 4, 5), then); r, _, b, said = job(page, None, "click 1\nclick 22\nlook"); check(f"on a page, {name}", page.did == want, (page.did, said))
+
 
 # ---- the real thing -----------------------------------------------------------------
 PAGE = """<!doctype html><title>Practice</title><style>body{font:16px sans-serif;height:3000px}dialog,[role=dialog]{padding:20px}[role=dialog]{position:fixed;top:200px;left:300px;background:#fff;border:1px solid}</style><script>did=[];d=x=>did.push(x);

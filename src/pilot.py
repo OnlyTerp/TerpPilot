@@ -1462,6 +1462,8 @@ class TerpPilot:
                 says = window.named(row) if hasattr(window, "named") else row.get("label")
                 if wording(row) != wording(was) or wording(dict(row, label=says)) != wording(row):     # the second: a reading that was not made anew can be wrong about it
                     raise Stop(f"that control now says {says!r}")
+                if meant and says != meant[1] and wording(row) == wording(dict(role=meant[0], label=meant[1])) and any(i != step["id"] and (r["role"], r.get("label")) == tuple(meant) != self.saw[1].get(i) for i, r in now.items()):
+                    raise Stop(f"that control now says {says!r}")       # a count may move on, but where the page numbers did, or the lines of a list, another button says now what was meant
         if page and do == "key" and re.fullmatch(r"(?i)enter|return", step["keys"]) and (offers := window.picking()):
             raise Stop("a list is open over the box, and enter would pick " + json.dumps((next((r for r in offers if r["selected"]), offers[0]))["label"][:80], ensure_ascii=False) + " from it instead of sending. Click the entry that is meant, or press escape, and then press enter")
         if self.pressed and self.pressed.again(step, row if do == "click" else None, window):
