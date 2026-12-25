@@ -56,6 +56,11 @@ def to(n, **more): return "pc", dict(act="volume", to=n, **more)
 
 # "volume up ten" made it ten, which is nearly silent
 goes(by("louder", 10), "volume up ten", "volume up 10 percent", "Turn the volume up ten.", "turn it up 10", "turn it up by ten", "volume up by ten", "raise the volume by 10 percent")
+# "volume up seventy" is up to seventy as often as not, and seventy more would be very loud
+goes(None, "volume up seventy", "volume up 70", "volume down 80", "turn it up fifty", "brightness down 70", "brightness up seventy", "turn the volume up at eight", "turn it down at 10")
+goes(None, "bring Discord up", "bring Spotify up please", "play Yellow by Coldplay from the start"); goes(("tunes", "from the start by laufey"), "play From the Start by Laufey"); goes(("tunes", "songs from the big chair by tears for fears"), "play Songs from the Big Chair by Tears for Fears"); goes(("tunes", "adele"), "play songs by Adele", "play some songs from Adele"); goes(("sys", dict(act="app", app="Spotify", to="quieter")), "bring Spotify down"); goes(("sys", dict(act="app", app="Spotify", to=30)), "bring Spotify up to 30")
+goes(by("louder", 30), "volume up thirty"); goes(by("louder", 60), "increase the volume by 60"); goes(to(70), "volume up to seventy", "volume at seventy", "volume 70"); goes(to(100), "volume up a hundred")
+goes(("sys", dict(act="brightness", to="down", by=70)), "brightness down by 70"); goes(("sys", dict(act="brightness", to="up", by=10)), "brightness up ten")
 goes(by("quieter", 5), "volume down 5", "turn it down 5 percent", "Could you turn the volume down five percent please?", "lower the volume by five")
 goes(by("louder", 10, of="pc"), "turn the pc volume up ten")
 goes(to(10), "volume ten", "volume to ten", "volume up to ten", "turn the volume down to ten", "turn it down to 10", "volume at ten", "turn it down to like ten")

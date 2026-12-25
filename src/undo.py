@@ -73,6 +73,14 @@ class Left(Exception):
     """It is not as it was left, so it stays. The message says why."""
 
 
+class Begun(str):
+    """What was to be typed somewhere when it ended in the middle. Perhaps only the beginning of it is there."""
+
+    def left(self, seen):
+        """Is that what is there now? A sheet can have put a mark before it."""
+        return bool(seen) and (self.startswith(seen) or seen[0] == "'" and self.startswith(seen[1:]))
+
+
 class Held(Left):
     """Another program does not let go of it. "Undo that" once more tries it again."""
 
@@ -85,6 +93,7 @@ def gone(text):
     """The way back for something that changed nothing: he hears that, and the next "undo that" is about what came before it."""
     def back():
         raise Gone(text)
+    back.nothing = True             # so the bar offers no button for it
     return back
 
 
@@ -172,6 +181,19 @@ class Past:
             if now - d.at < (DAY if kinds and d.kind == "files" else AGE) and (d.kind in kinds if kinds else not d.waits()):
                 out.setdefault(d.job, []).append(d)
         return [out[job] for job in sorted(out, reverse=True) if who in (None, self.names.get(job, ""))]      # what an agent did belongs to the request that started it
+
+    def offer(self, job):
+        """Would "undo that" put something back right now, and is it something of this request? Then the bar may show a button for it.
+        Only where he is, a page or a window, is no reason for one. Nor is something that lies behind a press that stays: take() does not go past that either."""
+        deeds, stuck = next(iter(self.jobs()), []), False
+        for d in deeds if deeds and deeds[0].job == job else []:
+            if d.kind == "went" or stuck and d.kind not in LOOSE:
+                continue
+            if d.back is None or d.kind == "page":
+                stuck = True
+            elif not getattr(d.back, "nothing", False):
+                return True
+        return False
 
     def meant(self, text, goal):
         """The step for "undo what Codex did", or for his answer to which one he means. Nothing if it is neither."""
