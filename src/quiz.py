@@ -34,6 +34,7 @@ from slips import say
 FEW, MOST = 5, 12           # words in one test
 ROOM = 6000                 # letters of the text that are asked about: about three screens, from what shows on
 PLACES = 8                  # a word that stands in more places than this is not covered: it would black out the page
+LEFT = 900                  # seconds after which a test without covers is over: nothing on the screen ends that one
 WAITS = 120                 # seconds after a question in which anything short he says is taken for an answer. The right word counts as long as the test is on
 DAYS = 1, 3, 7              # what he missed comes back after so many days
 KEPT = 500
@@ -270,7 +271,8 @@ class Quiz:
         return "Missed in the test just now (data): " + json.dumps([dict(sentence=i.gap, right=i.word, said=i.said) for i in missed[:8]], ensure_ascii=False) if missed and time.monotonic() - ended < 600 else ""
 
     def busy(self):
-        return bool(self.test)
+        t = self.test
+        return bool(t) and not self.left(t)
 
     def stop(self):
         t, self.test = self.test, None
@@ -284,9 +286,17 @@ class Quiz:
         self.stop()
 
     # ---- the test -----------------------------------------------------------------
+    def left(self, t):
+        """Has he gone away from a test that has no covers? put is 0 until the first question."""
+        return bool(not t.covers and not self.asking and t.put and time.monotonic() - t.put > LEFT)
+
     def open(self):
-        """The test that is on. It is over when its covers are gone: he cleared them, or left the page."""
+        """The test that is on. It is over when its covers are gone: he cleared them, or left the page. One without covers is over when he has said nothing to it for a while."""
         t = self.test
+        if t and self.left(t):
+            self.stop()
+            self.past = t.put, *self.past[1:]           # that was then, and not just now
+            return None
         if t and t.covers and not self.asking and (left := [i for i in t.items if not i.state]) and (draw := self.host.addons.get("draw")):
             up = {m["id"] for m in list(draw.made)}
             if not any(m["id"] in up for i in left for m in i.marks):

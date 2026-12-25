@@ -194,7 +194,7 @@ THERE = re.compile(r"(?:\W*(?:okay|ok|hey|so|now|please|can you|could you|would 
 OPENS_ONE = re.compile(r"\W*(?:(?:okay|ok|hey|yo|so|now|nah|no|actually|please|can you|could you|would you|just|go to \w+ and|open \w+ and|pull up \w+ and)\b\W*)*(?:open|play|put on|start|watch|click|throw on)\b(?!.*\b(?:search|results?|find|look)\b)", re.I)
 # He wants to be somewhere, or to have something opened, played or looked up: whether that came can be told by the address. For "follow him" or "turn on dark mode" it cannot
 GOES = re.compile(r"\W*(?:(?:okay|ok|hey|yo|so|now|nah|no|then|and|actually|please|can you|could you|would you|will you|just|go ahead and|i want to|i'd like to|let's|let me)\b\W*)*(?:open|go|show|switch|bring|take me|pull up|jump|return|back|play|put on|throw on|start(?! \w+ing\b)|watch|click|pick|choose|select|scroll|search|look up|find)\b", re.I)
-SEES = re.compile(r"(?i)\W*(?:(?:and|then|please|just) )*(?:look up|search for|find|open|pull up|show me)\s+(.+?)(?:\s+(?:on|in) \w+)?\W*")
+SEES = re.compile(r"(?i)\W*(?:(?:and|then|please|just) )*(?:look up|search for|find|open|pull up|show me)\s+(.+?)\W*")
 # He wanted a tab gone, and one is gone
 SHUTS = re.compile(r"\W*(?:(?:okay|ok|hey|yo|so|now|then|and|please|can you|could you|just)\b\W*)*(?:close|shut|get rid of) (?:that|this|it|(?:that|this|the) (?:tab|page|site))\W*", re.I)
 shuts = lambda step: step.get("do") == "pc" and str(step.get("act")).replace("_", " ") == "close tab"
@@ -839,8 +839,8 @@ class TerpPilot:
             self.window.quit = lambda: self.halted or door.left()      # a page that waits for something hears it too
 
     # ---- gate -------------------------------------------------------------
-    def risk(self, step, window, shown=""):
-        """What to ask the user first, or nothing. shown: what of it stood on a card that he said yes to."""
+    def risk(self, step, window, shown="", mail=True):
+        """What to ask the user first, or nothing. shown: what of it stood on a card that he said yes to. mail: is the address of his account looked for as well?"""
         do, page = step["do"], hasattr(window, "tap")
         if self.guest and (what := self.guest.risk(step, window)):
             return what
@@ -850,7 +850,9 @@ class TerpPilot:
             return what
         if do in ("set", "key", "type"):
             typed = str(step.get(dict(set="value", key="keys", type="text")[do]))
-            if TerpPilot.account(self, typed if do != "key" or len(typed) == 1 else "", shown or getattr(window, "text", "")):
+            if mail and TerpPilot.account(self, typed if do != "key" or len(typed) == 1 else "", shown or getattr(window, "text", "")):
+                if what := TerpPilot.risk(self, step, window, shown, mail=False):         # all that is refused or asked without the address comes first: that it runs, and what it does
+                    return f"{what}. It has the address of your Claude account in it"
                 return f'Type "{whole(typed)}" in {window.app or "this window"}, which has the address of your Claude account in it'
             at = window.rows.get(step.get("id")) or (window.read().cursor() if page and do != "set" else None)      # without an id it goes where the cursor is
             if do != "key" and secret(at, window):
@@ -1107,6 +1109,16 @@ class TerpPilot:
             if r["role"] in ("Button", "SplitButton", "Hyperlink", "CheckBox")[:4 if keys in ("space", "enter") else 2] and name not in CAPTION and (keys in ("space", "enter") or any(x.startswith(keys) for x in name.casefold().split())) and (what := self.risk(dict(do="click", id=i), window)):
                 return f"Press {keys}: {what}"
         return None
+
+    def struck(self, step, window):
+        """The same for a text, where it arrives as keys: "add milk" has a space in it. Not in risk(), because a paste and what he dictates go in another way."""
+        if step["do"] != "type" or hasattr(window, "tap") or runs(window) or any(r["role"] == "Document" for r in window.rows.values()) or not deaf.pressed(window.at["window_id"]):
+            return None
+        text = str(step.get("text") or "")
+        keys = ["space"] if " " in text else dict.fromkeys(re.findall("[a-z0-9]", text.lower()))        # the space can press whatever a letter can
+        if what := next(filter(None, (self.by_key(k, window) for k in keys)), None):
+            name = what.partition(": ")[2].partition(': "')[0]
+            return f'Type "{whole(text)}" in {window.app or "this window"}, where that can press {name}'
 
     @staticmethod
     def asks(name, window):
@@ -1365,7 +1377,7 @@ class TerpPilot:
             if page:
                 return window.read().signature(step), has() and window.look().painted and window.sight.around(window)
             return (window.look if has() else window.read)().describe(), window.text
-        what = None if flow else self.risk(step, window) or step.get("careful")     # careful: an add-on knows that this one needs a yes
+        what = None if flow else self.risk(step, window) or self.struck(step, window) or step.get("careful")     # careful: an add-on knows that this one needs a yes
         if anew and not what:                       # it asked before, so by now it is about something else
             raise Stop("the window changed while waiting for approval, so the approval was dropped")
         if what and page and do == "click" and not painted:
@@ -1417,7 +1429,7 @@ class TerpPilot:
             self.check()                        # "yes", and "stop" right after it
             if (do in ("click", "set") or do == "menu" and step.get("id") is not None) and step["id"] not in window.rows:
                 raise Stop("that control is gone")
-            if not there or now != seen or (do in ("key", "type") or what.startswith("Press ") or pastes(step, window)) and (self.risk(step, window) or step.get("careful")) != what or (by_now := self.beside(step, window, what)).get("names") != told.get("names") or effects.asked(by_now) != effects.asked(told):       # a yes covers what was on screen when it was asked, nothing else
+            if not there or now != seen or (do in ("key", "type") or what.startswith("Press ") or pastes(step, window)) and (self.risk(step, window) or self.struck(step, window) or step.get("careful")) != what or (by_now := self.beside(step, window, what)).get("names") != told.get("names") or effects.asked(by_now) != effects.asked(told):       # a yes covers what was on screen when it was asked, nothing else
                 self.meant = what, chosen
                 why, same = "the window changed while waiting for approval, so the approval was dropped", twins(window, row) if row else []
                 if painted or has() or term:    # no card can tell him what changed in a picture: another conversation, the same Send. In a terminal "y" was the answer to another question. The brain looks again first
@@ -2717,7 +2729,7 @@ class TerpPilot:
         has = bare(urllib.parse.unquote(str(page.url or "")).split("?")[0] + " " + str(page.title or ""))
         for part in left:
             m = SEES.fullmatch(tongue.en(part))
-            wants = bare(m[1]) - {"the", "a", "an", "page", "article", "about"} if m else set()
+            wants = bare(m[1]) - {"the", "a", "an", "page", "article", "about", "on", "in"} if m else set()
             if not wants or not wants <= has:
                 return False
         return True

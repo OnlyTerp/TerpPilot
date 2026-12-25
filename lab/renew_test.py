@@ -377,6 +377,12 @@ def git():
         root = OUT / name; g(OUT, "clone", "-q", str(src), str(root)); g(root, "checkout", "-q", "-B", "main", "v0.3.0"); shutil.copytree(VENV, root / ".venv") if VENV.exists() else None; lay(root, {"data/memory.md": "He has a dog\n", "addons/mine.py": "x = 'his'\n"}); return root
     VENV.exists() or install("for the environment"); root = clone("Klon ü"); h = Him(root); r = h.ask("update yourself"); over(root)
     check("a git clone without changes: updated, and git knows it", until(lambda: ran(root) == ["0.3.1"]) and g(root, "rev-parse", "HEAD") == g(src, "rev-parse", "v0.3.1^{commit}") and not g(root, "status", "--porcelain", "--untracked-files=no") and not (root / "src/only_0_3_0.py").exists(), (r, ran(root), g(root, "status", "--porcelain"))); h.end()
+    root = clone("Klon busy"); home, lock, new = root / ".update", root / ".git/index.lock", g(src, "rev-parse", "v0.3.1^{commit}"); home.mkdir(); plan = lambda git: dict(state="trying", to="0.3.1", commit=new, git=git, note=""); at = lambda: (swap.read(home)["state"], g(root, "rev-parse", "HEAD") == new, "git reset " + new[:10] in swap.read(home)["note"])
+    lock.write_text(""); wait = time.sleep; got = []
+    with mock.patch.object(swap.time, "sleep", lambda s: None): swap.finish(home, plan(shutil.which("git"))); got.append(at()); swap.finish(home, plan("")); got.append(at())
+    check("another git program does not let go, or git is gone: the update counts, and he hears what to do", got == [("done", False, True)] * 2, got)
+    with mock.patch.object(swap.time, "sleep", lambda s: lock.unlink(missing_ok=True) or wait(s)): swap.finish(home, plan(shutil.which("git")))
+    check("it lets go after a moment: git knows it", at() == ("done", True, False), at())
     root = clone("Klon changed"); (root / "src/one.py").write_text("V = 'mine'\n"); h = Him(root); r = h.ask("update yourself"); check("one with his own changes is left alone, and it says how to do it there", "git stash" in r and "update.cmd" in r and not h.cards and (root / "src/one.py").read_text() == "V = 'mine'\n" and not (root / ".update").exists(), r); h.end()
     root = clone("Klon ahead"); (root / "mine.txt").write_text("x"); g(root, "add", "mine.txt"); g(root, "commit", "-qm", "mine"); h = Him(root); r = h.ask("update yourself"); check("one with commits of his own as well", "commits that the release does not have" in r and is_old(root) and not (root / ".update").exists(), r); h.end()
 
