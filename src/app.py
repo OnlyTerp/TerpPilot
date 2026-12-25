@@ -2963,6 +2963,8 @@ class Session:
                     self.goals = FRESH
                 if early and self.trying and self.dealt is not self.job:
                     self.tried_it(goal, upto, r)
+                if "hello" in self.host.addons:
+                    r = self.host.hello.easier(r)
             slow.cancel()
             start = head and head.sure or start
             stopped, turn = r["status"] == "stopped" or epoch != self.epoch or bool(errand and errand.over), r.pop("turn", None)
@@ -3255,6 +3257,9 @@ class Server:
             return self.set(silent=m["on"])
         if m["t"] == "say steps":
             return self.set(steps=m["on"])
+        if m["t"] == "tour":                    # "show me around again"
+            self.learned = 0
+            return self.learn(0)
         if m["t"] == "leave out":
             return self.set(skip="\n".join(x for x in (self.settings["skip"].strip(), m["name"]) if x))
         if m["t"] == "result":

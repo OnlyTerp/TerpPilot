@@ -125,6 +125,225 @@ schedule = ["el {n} de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septie
     "(cancela|cancelar|cancélalo|cancele|detén|detener)", "(para|parar|deja|deje|dejar) de", "(quita|quitar|quítalo|elimina|eliminar|elimínalo|borra|borrar|bórralo)"]
 not = ["(esta|ayer por la) mañana", "(cambia|cambiar) (a|al)"]
 
+# ---- the first minute (hello), see hello.py ----
+# May be left out: then the help, the tips and the welcome are in English. The patterns are written like the ones in "do".
+#   help: he asks what it can do. more: "what else", right after that. new: means the same, but only while he is new. around: he wants the introduction again. skip: he wants no tips
+#   lines: what it says, with {} for the things to try. try: those things, in English and as he can say them. What is done without a model must be a sentence that "do" knows
+[es.hello]
+help = ["qué (puedes|sabes) hacer [aquí|por mí|con esto]", "qué (puedo|podría) (decirte|pedirte|preguntarte) [aquí]", "ayuda", "enséñame lo que (puedes|sabes) hacer", "(muéstrame|dime) qué (puedes|sabes) hacer", "en qué (puedes|me puedes) (ayudarme|ayudar)", "cómo te (uso|utilizo)", "qué más (puedes|sabes) hacer"]
+more = ["qué más", "y qué más", "algo más", "más ejemplos", "otros ejemplos"]
+new = ["qué (puedo|debo|tengo que) (decir|hacer|pedir) [ahora|aquí]", "y ahora [qué]", "ahora qué", "qué hago [ahora]", "cómo funciona (esto|esta cosa)", "cómo funcionas", "cómo empiezo", "ayúdame", "no sé qué (decir|hacer)"]
+around = ["(enséñame|muéstrame) [otra vez|de nuevo] (la introducción|los consejos|los primeros pasos) [otra vez|de nuevo]", "(repite|reinicia|empieza) (la introducción|el recorrido) [otra vez|de nuevo]", "guíame [otra vez|de nuevo]"]
+skip = ["(sin|no más|basta de) consejos", "(salta|omite|quita) (la introducción|los consejos)"]
+[es.hello.lines]
+hi = "Hola, soy Terp. Prueba con: {}. Yo hago el resto."
+ideas = "Prueba con «{}», «{}» o «{}». O dilo a tu manera."
+more = "Prueba también «{}», «{}» o «{}». O dilo a tu manera."
+around = "Claro, tres cosas para probar, una tras otra. Primero: «{}»."
+example = "Por ejemplo: {}. O pregunta qué puedo hacer."
+easy = "Una fácil para empezar: «{}»."
+[es.hello.try]
+"open YouTube" = "abre YouTube"
+"play the second video" = "pon el segundo video"
+"search for lofi beats" = "busca lofi"
+"make it full screen" = "pantalla completa"
+"turn it down a bit" = "baja un poco el volumen"
+"next song" = "siguiente canción"
+"set a timer for ten minutes" = "pon un temporizador de diez minutos"
+"take a screenshot" = "haz una captura de pantalla"
+"search for space news" = "busca noticias del espacio"
+"search for receipts" = "busca recibos"
+"search for chess" = "busca ajedrez"
+"search for desk lamps" = "busca lámparas de escritorio"
+"type everything I say" = "escribe lo que digo"
+"what am I looking at?" = "¿qué estoy viendo?"
+"what is this video about?" = "¿de qué trata este video?"
+"sum up what people say here" = "resume lo que dice la gente aquí"
+"which ones need an answer?" = "¿cuáles necesitan respuesta?"
+"tell me the top story" = "dime la noticia principal"
+"what is this project for?" = "¿para qué es este proyecto?"
+"sum this up in two sentences" = "resume esto en dos frases"
+"what stands out here?" = "¿qué llama la atención aquí?"
+"what does this error mean?" = "¿qué significa este error?"
+"explain what this code does" = "explica qué hace este código"
+"what did I miss here?" = "¿qué me he perdido aquí?"
+"find my last download" = "encuentra mi última descarga"
+"draw me how a rocket flies" = "dibuja cómo vuela un cohete"
+"have an agent compare laptops" = "que un agente compare portátiles"
+"show me how to turn on dark mode" = "enséñame a activar el modo oscuro"
+
+[de.hello]
+help = ["was (kannst|könntest) du [alles|hier|hier alles|denn alles|für mich tun|noch|sonst noch]", "was (kann|könnte) ich (dir|dich|zu dir) [hier|alles] (sagen|fragen)", "hilfe", "zeig mir was du [alles] kannst", "sag mir was du [alles] kannst", "wobei kannst du [mir] helfen", "wie (benutze|bediene) ich dich"]
+more = ["was noch", "und was noch", "noch mehr", "(mehr|andere) (beispiele|ideen)"]
+new = ["was (kann|soll|muss) ich [jetzt|hier] (sagen|tun|machen|fragen)", "was jetzt", "und jetzt", "was nun", "wie (funktioniert|geht) das [hier]", "wie funktionierst du", "wie fange ich an", "hilf mir", "ich weiß nicht was ich (sagen|tun|machen) soll"]
+around = ["(führ|führe) mich [noch mal|nochmal|noch einmal|wieder] herum", "(zeig|zeige) mir (die einführung|die tipps|die ersten schritte) [noch mal|nochmal|noch einmal|wieder]", "(wiederhole|wiederhol) die einführung [noch mal|nochmal|noch einmal]", "(die einführung|die tipps) (noch mal|nochmal|noch einmal)"]
+skip = ["keine tipps [mehr]", "genug tipps", "(überspring|überspringe) die (tipps|einführung)"]
+[de.hello.lines]
+hi = "Hallo, ich bin Terp. Sag zum Beispiel: {}. Den Rest mache ich."
+ideas = "Sag zum Beispiel „{}“, „{}“ oder „{}“. Oder sag es auf deine Art."
+more = "Es geht auch „{}“, „{}“ oder „{}“. Oder sag es auf deine Art."
+around = "Gern, drei Dinge zum Ausprobieren, eins nach dem anderen. Zuerst: „{}“."
+example = "Zum Beispiel: {}. Oder frag, was ich kann."
+easy = "Etwas Leichtes für den Anfang: „{}“."
+[de.hello.try]
+"open YouTube" = "öffne YouTube"
+"play the second video" = "spiel das zweite Video"
+"search for lofi beats" = "such nach Lofi"
+"make it full screen" = "Vollbild"
+"turn it down a bit" = "mach es etwas leiser"
+"next song" = "nächstes Lied"
+"set a timer for ten minutes" = "stell einen Timer auf zehn Minuten"
+"take a screenshot" = "mach einen Screenshot"
+"search for space news" = "such nach Neuigkeiten vom Mars"
+"search for receipts" = "such nach Rechnungen"
+"search for chess" = "such nach Schach"
+"search for desk lamps" = "such nach Schreibtischlampen"
+"type everything I say" = "schreib alles was ich sage"
+"what am I looking at?" = "was sehe ich hier?"
+"what is this video about?" = "worum geht es in diesem Video?"
+"sum up what people say here" = "fass zusammen, was die Leute sagen"
+"which ones need an answer?" = "welche brauchen eine Antwort?"
+"tell me the top story" = "sag mir die wichtigste Meldung"
+"what is this project for?" = "wofür ist dieses Projekt?"
+"sum this up in two sentences" = "fass das in zwei Sätzen zusammen"
+"what stands out here?" = "was fällt hier auf?"
+"what does this error mean?" = "was bedeutet dieser Fehler?"
+"explain what this code does" = "erklär, was dieser Code macht"
+"what did I miss here?" = "was habe ich hier verpasst?"
+"find my last download" = "finde meinen letzten Download"
+"draw me how a rocket flies" = "zeichne, wie eine Rakete fliegt"
+"have an agent compare laptops" = "lass einen Agenten Laptops vergleichen"
+"show me how to turn on dark mode" = "zeig mir, wie der Dunkelmodus angeht"
+
+[fr.hello]
+help = ["(qu'est-ce que tu|que) (peux|sais)[ -tu] faire [ici|pour moi]", "tu (peux|sais) faire quoi [ici|pour moi]", "(qu'est-ce que je|que) (peux|puis)[ -je] te (dire|demander) [ici]", "aide", "à l'aide", "montre-moi ce que tu (peux|sais) faire", "dis-moi ce que tu (peux|sais) faire", "comment (je t'utilise|t'utiliser)", "que peux-tu faire d'autre", "qu'est-ce que tu (peux|sais) faire d'autre"]
+more = ["quoi d'autre", "et quoi d'autre", "(d'autres|plus d') (exemples|idées)", "autre chose"]
+new = ["qu'est-ce que je (dois|peux) (dire|faire|demander) [maintenant|ici]", "je (dis|fais) quoi [maintenant]", "et maintenant", "comment ça (marche|fonctionne)", "comment tu (marches|fonctionnes)", "comment (je commence|commencer)", "aide-moi", "je ne sais pas quoi (dire|faire)"]
+around = ["(montre-moi|remontre-moi) (l'introduction|les conseils|les premiers pas) [encore|à nouveau|encore une fois]", "(recommence|répète|relance) (l'introduction|la visite)", "fais-moi [encore|à nouveau] (faire le tour|la visite)"]
+skip = ["(pas|plus|assez) de conseils", "(passe|saute|enlève) (l'introduction|les conseils)"]
+[fr.hello.lines]
+hi = "Bonjour, je suis Terp. Essaie : {}. Je fais le reste."
+ideas = "Essaie « {} », « {} » ou « {} ». Ou dis-le à ta façon."
+more = "Essaie aussi « {} », « {} » ou « {} ». Ou dis-le à ta façon."
+around = "Bien sûr, trois choses à essayer, l'une après l'autre. D'abord : « {} »."
+example = "Par exemple : {}. Ou demande ce que je sais faire."
+easy = "Une facile pour commencer : « {} »."
+[fr.hello.try]
+"open YouTube" = "ouvre YouTube"
+"play the second video" = "mets la deuxième vidéo"
+"search for lofi beats" = "cherche lofi"
+"make it full screen" = "mets la vidéo en plein écran"
+"turn it down a bit" = "baisse un peu le son"
+"next song" = "chanson suivante"
+"set a timer for ten minutes" = "mets un minuteur de dix minutes"
+"take a screenshot" = "fais une capture d'écran"
+"search for space news" = "cherche actualités de l'espace"
+"search for receipts" = "cherche reçus"
+"search for chess" = "cherche échecs"
+"search for desk lamps" = "cherche lampes de bureau"
+"type everything I say" = "écris ce que je dis"
+"what am I looking at?" = "qu'est-ce que je regarde ?"
+"what is this video about?" = "de quoi parle cette vidéo ?"
+"sum up what people say here" = "résume ce que disent les gens ici"
+"which ones need an answer?" = "lesquels attendent une réponse ?"
+"tell me the top story" = "dis-moi la première nouvelle"
+"what is this project for?" = "à quoi sert ce projet ?"
+"sum this up in two sentences" = "résume ça en deux phrases"
+"what stands out here?" = "qu'est-ce qui ressort ici ?"
+"what does this error mean?" = "que veut dire cette erreur ?"
+"explain what this code does" = "explique ce que fait ce code"
+"what did I miss here?" = "qu'est-ce que j'ai raté ici ?"
+"find my last download" = "trouve mon dernier téléchargement"
+"draw me how a rocket flies" = "dessine comment vole une fusée"
+"have an agent compare laptops" = "qu'un agent compare des portables"
+"show me how to turn on dark mode" = "montre-moi comment activer le mode sombre"
+
+[pt.hello]
+help = ["o que (você|tu|) (pode|podes|consegue|sabe|sabes) fazer [aqui|por mim]", "o que (eu|) posso te (dizer|pedir|perguntar) [aqui]", "o que posso (dizer|pedir|perguntar) a você", "ajuda", "(me mostra|me mostre|mostra-me) o que (você|) (pode|podes|sabe|sabes) fazer", "como (eu|) (uso|utilizo) você", "o que mais (você|) (pode|sabe) fazer"]
+more = ["o que mais", "e o que mais", "(mais|outros) exemplos", "mais alguma coisa"]
+new = ["o que (eu|) (posso|devo|tenho que) (dizer|falar|fazer|pedir) [agora|aqui]", "e agora", "o que (eu|) faço [agora]", "como (isso|isto) funciona", "como funciona isso", "como você funciona", "como (eu|) começo", "me ajuda", "me ajude", "ajuda-me", "não sei o que (dizer|fazer)"]
+around = ["(me mostra|me mostre|mostra-me|mostra) (a introdução|as dicas|os primeiros passos) [de novo|outra vez]", "(repete|repita|reinicia|começa) (a introdução|o tour) [de novo|outra vez]"]
+skip = ["(sem|chega de) dicas", "(pula|pule) (a introdução|as dicas)"]
+[pt.hello.lines]
+hi = "Oi, eu sou o Terp. Experimente: {}. Eu faço o resto."
+ideas = "Experimente “{}”, “{}” ou “{}”. Ou diga do seu jeito."
+more = "Experimente também “{}”, “{}” ou “{}”. Ou diga do seu jeito."
+around = "Claro, três coisas para experimentar, uma de cada vez. Primeiro: “{}”."
+example = "Por exemplo: {}. Ou pergunte o que eu sei fazer."
+easy = "Uma fácil para começar: “{}”."
+[pt.hello.try]
+"open YouTube" = "abre o YouTube"
+"play the second video" = "abre o segundo vídeo"
+"search for lofi beats" = "procura lofi"
+"make it full screen" = "tela cheia"
+"turn it down a bit" = "abaixa um pouco o volume"
+"next song" = "próxima música"
+"set a timer for ten minutes" = "coloca um timer de dez minutos"
+"take a screenshot" = "tira um print da tela"
+"search for space news" = "procura novidades do espaço"
+"search for receipts" = "procura recibos"
+"search for chess" = "procura xadrez"
+"search for desk lamps" = "procura luminárias de mesa"
+"type everything I say" = "escreve o que eu digo"
+"what am I looking at?" = "o que estou vendo?"
+"what is this video about?" = "sobre o que é este vídeo?"
+"sum up what people say here" = "resume o que as pessoas dizem aqui"
+"which ones need an answer?" = "quais precisam de resposta?"
+"tell me the top story" = "me diz a notícia principal"
+"what is this project for?" = "para que serve este projeto?"
+"sum this up in two sentences" = "resume isto em duas frases"
+"what stands out here?" = "o que chama atenção aqui?"
+"what does this error mean?" = "o que significa este erro?"
+"explain what this code does" = "explica o que este código faz"
+"what did I miss here?" = "o que eu perdi aqui?"
+"find my last download" = "encontra o meu último download"
+"draw me how a rocket flies" = "desenha como um foguete voa"
+"have an agent compare laptops" = "peça a um agente para comparar notebooks"
+"show me how to turn on dark mode" = "me mostra como ativar o modo escuro"
+
+[it.hello]
+help = ["[che] cosa (puoi|sai) fare [qui|per me]", "che (puoi|sai) fare", "[che] cosa posso (dirti|chiederti) [qui]", "aiuto", "(mostrami|fammi vedere|dimmi) [che] cosa (puoi|sai) fare", "come ti (uso|utilizzo)", "cos'altro (puoi|sai) fare"]
+more = ["cos'altro", "e cos'altro", "che altro", "(altri|più) esempi"]
+new = ["[che] cosa (posso|devo) (dire|fare|chiedere) [adesso|ora|qui]", "e (adesso|ora)", "cosa faccio [adesso|ora]", "come funziona [questo|questa cosa]", "come funzioni", "come (comincio|inizio)", "aiutami", "non so [che] cosa (dire|fare)"]
+around = ["(mostrami|fammi vedere) [di nuovo|ancora] (l'introduzione|i consigli|i primi passi) [di nuovo|ancora]", "(ripeti|ricomincia|riavvia) (l'introduzione|il tour)"]
+skip = ["(niente|basta) consigli", "(salta|togli) (l'introduzione|i consigli)"]
+[it.hello.lines]
+hi = "Ciao, sono Terp. Prova con: {}. Al resto penso io."
+ideas = "Prova con “{}”, “{}” o “{}”. Oppure dillo a modo tuo."
+more = "Prova anche “{}”, “{}” o “{}”. Oppure dillo a modo tuo."
+around = "Certo, tre cose da provare, una alla volta. Per prima: “{}”."
+example = "Per esempio: {}. Oppure chiedi cosa so fare."
+easy = "Una facile per cominciare: “{}”."
+[it.hello.try]
+"open YouTube" = "apri YouTube"
+"play the second video" = "apri il secondo video"
+"search for lofi beats" = "cerca lofi"
+"make it full screen" = "schermo intero"
+"turn it down a bit" = "abbassa un po' il volume"
+"next song" = "prossima canzone"
+"set a timer for ten minutes" = "imposta un timer di dieci minuti"
+"take a screenshot" = "fai uno screenshot"
+"search for space news" = "cerca novità dallo spazio"
+"search for receipts" = "cerca ricevute"
+"search for chess" = "cerca scacchi"
+"search for desk lamps" = "cerca lampade da scrivania"
+"type everything I say" = "scrivi quello che dico"
+"what am I looking at?" = "cosa sto guardando?"
+"what is this video about?" = "di cosa parla questo video?"
+"sum up what people say here" = "riassumi cosa dice la gente qui"
+"which ones need an answer?" = "quali aspettano una risposta?"
+"tell me the top story" = "dimmi la notizia principale"
+"what is this project for?" = "a cosa serve questo progetto?"
+"sum this up in two sentences" = "riassumi questo in due frasi"
+"what stands out here?" = "cosa salta all'occhio qui?"
+"what does this error mean?" = "cosa significa questo errore?"
+"explain what this code does" = "spiega cosa fa questo codice"
+"what did I miss here?" = "cosa mi sono perso qui?"
+"find my last download" = "trova il mio ultimo download"
+"draw me how a rocket flies" = "disegna come vola un razzo"
+"have an agent compare laptops" = "fai confrontare portatili a un agente"
+"show me how to turn on dark mode" = "mostrami come attivare il tema scuro"
+
 [de.wants]
 routine = ["wenn ich...sage", "(immer|jedes mal) wenn ich", "wann immer ich", "(routine|routinen)", "*modus", "(makro|makros)", "(kürzel|abkürzung)", "(nenn|nenne) (es|das|sie|ihn)", "(speichere|speichern|abspeichern)", "speicher (das|es|sie|ihn|die|den|mir)", "(merk|merke) dir", "dir [das |bitte ]merken", "(hinzu|hinzufügen|hinzuzufügen)", "(ergänz|ergänze|ergänzen)", "(entfern|entferne|entfernen)", "(nimm|streich|streiche|streichen)",
     "(lösch|lösche|löschen)", "(vergiss|vergessen)", "(bearbeite|bearbeiten)", "(erstell|erstelle|erstellen)", "einrichten", "(bringe|bring) dir...bei", "(dir beibringen|beibringen)", "(lern|lerne|lernen)", "(stattdessen|anstatt)"]
