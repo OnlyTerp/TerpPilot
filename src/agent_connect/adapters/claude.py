@@ -72,7 +72,7 @@ def _tail_lines(path: str, max_bytes: int = _TAIL_BYTES) -> List[str]:
         size = f.tell()
         f.seek(max(0, size - max_bytes))
         data = f.read().decode("utf-8", "replace")
-    lines = data.splitlines()
+    lines = data.split("\n")            # not splitlines: that also cuts at U+2028 and U+0085, which stand in JSON as they are
     if size > max_bytes and lines:
         lines = lines[1:]  # first line may be partial
     return lines

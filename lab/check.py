@@ -171,6 +171,7 @@ def scripts(path, text):
             if x[2].strip() and "src=" not in x[1] and not re.search(r"type=[\"']?(?!module|text/javascript)", x[1])]
 
 
+TESTS.append("connect_test.py")
 TESTS.append("digits_test.py")
 TESTS.append("order_test.py")
 
