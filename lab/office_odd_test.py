@@ -8,7 +8,7 @@ Microsoft documents it. It says that office.py does the right thing with such an
 from here import LAB, ROOT
 import datetime as dt, sys, time, types
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import across, native, office, office_stand as stand, pc, undo
+import across, count, native, office, office_stand as stand, pc, undo
 import pythoncom
 good, DEVICE = [], types.SimpleNamespace(at=dict(window_id=77, pid=0))
 
@@ -142,6 +142,20 @@ def slow():
     got = x.do(put=5, at="B2"); check("a change that takes long is waited for, and not said to have failed", got == "Filled in B2.", got); x.close()
 
 
+def counted():
+    """The list he counts into, in an Excel that is saving at that moment, and one that was made where 8,5 is eight and a half."""
+    x, turned, wrote = Excel([["Item", "Count"], ["Mugs", 4.0], ["Pens", 9.0]]), [0], []; was = x.opened; x.host.office = x.o; book = count.Book(x.host, DEVICE); book.load()
+    def opened():
+        turned[0] += 1
+        if turned[0] in (1, 2, 4): raise Refused(BUSY)
+        return was()
+    x.opened = opened; got = said(lambda: book.write(1, 1, "14")); check("a number counted while Excel is busy for a moment goes in", got == "14" and x.sheet.raw[2, 2] == 14, (got, turned))
+    class Once(office.Excel):
+        def write(self, box, rows): wrote.append(box); raise Refused(BUSY)
+    x.opened = lambda: Once(x.book); got = said(lambda: book.write(1, 1, "15")); check("  and one that was turned away while it was written is not written again", len(wrote) == 1 and got.startswith("NO:"), (got, wrote)); x.close()
+    for text, n in (("8,5", 8.5), ("1.200,50", 1200.5), ("1,200", 1200), ("$1,200.50", 1200.5), ("14", 14), ("5%", None), ("ill", None), ("", None)): check(f"{text!r} in a list counts as {n}", count.amount(text) == n, count.amount(text))
+
+
 def quotes():
     """Word makes curly quotes and French spaces while he types, and a model writes the plain ones."""
     for app, text in ((office.Word, "It\u2019s \u201cdone\u201d.\rIt's here.\rPrix\u00a0: 5\u00a0\u20ac\r"),):
@@ -168,7 +182,7 @@ def times():
     got = office.Excel(x.book).values((0, 0, 0, 2)); check("a time of day is told as a time, not as a day in 1899", got == [["08:30", "2026-03-02 08:30", "2026-03-02"]], got); x.close()
 
 
-for part in (merged, filtered, forms, sheets, picked, busy, slow, quotes, numbers, times):
+for part in (merged, filtered, forms, sheets, picked, busy, slow, counted, quotes, numbers, times):
     try: part()
     except Exception as e: check(f"{part.__name__} ran to its end", False, e)
 print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); raise SystemExit(not all(good))

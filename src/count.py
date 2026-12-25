@@ -288,7 +288,7 @@ def written(value):
 
 def amount(text):
     try:
-        return float(re.sub(r"[\s,$\u20ac\u00a3]", "", str(text)))
+        return None if "%" in str(text) else float(across.digits(str(text)))
     except ValueError:
         return None
 
@@ -486,6 +486,7 @@ class Book:
                 raise Trouble("I cannot see the list any more")
             app.on(self.sheet)
             return f(app)
+        work.begun, self.work = False, work     # until something is written, a program that is busy for a moment is asked again
         return self.office.ask(self.window, work)
 
     @staticmethod
@@ -518,6 +519,7 @@ class Book:
         def go(app):
             if str(app.formulas((r, c, r, c))[0][0])[:1] == "=":
                 raise Trouble("there is a formula in that cell")
+            self.work.begun = True
             with app.turn("TerpPilot: count"):
                 app.write((r, c, r, c), [[office.cooked(text)[0]]])
         self.ask(go)
