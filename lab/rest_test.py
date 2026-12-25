@@ -131,6 +131,10 @@ def test_choices():
     got = others(Form("Normal", True, True), rows("High", "Low", "", "High"), "High"); ok("the same where a button opens the form", got[0] == both and "Skipped A3: it has nothing for Priority" in got[2], got)
     form = Form("", True); form.refuses = "Low"; got = others(form, rows("", "High", "Low", "")); ok("the row before was not taken: what still stands there is from the one before that", got[0] == [["A2", "Rome", "High"]] and "Skipped A4: it has nothing for Priority" in got[2], got)
     got = others(Form("Normal", False), rows("High", "Low", "", "High"), "High"); ok("a form that goes back to its own choice takes that row", got[0] == [both[0], ["A3", "Lyon", "Normal"], both[1]], got)
+    got = others(Form("Normal", False), rows("High", "Low", "", "High"), "High", [["A3", "Lyon", "Normal"]]); ok("it is in the form's list with the form's own choice: not a second time", got[0] == both and "Left out: A3 is in the form's own list already" in got[1], got)
+    gap = rows("High", "Low", "Low", "High"); gap[2][1] = ""; got = others(Form("Normal", False), gap, "High", [["A3", "", "Low"]]); ok("nor one with any other empty cell", got[0] == both and "Left out: A3 is in the form's own list already" in got[1], got)
+    gap[2][0], gap[2][1] = "", "Rome"; got = others(Form("Normal", False), gap, "High", [["", "Rome", "Low"]]); ok("two rows can be that one: the one with the empty cell is not sent on a guess", got[0] == both and "Left out: Rome may be in the form's own list already" in got[1], got)
+    got = others(Form("Normal", False), gap, "High", [["A2", "Rome", "Low"]]); ok("and what is another row's entry holds nobody up", got[0] == [["", "Rome", "Low"], both[1]] and "Left out: A2 is in" in got[1], got)
 
 
 def test_words():

@@ -766,7 +766,7 @@ class Rest:
         out, doubt = [], []
         for n, row in enumerate(above + rest):
             cells = [f.way.make(row) if f.way else f.said for f in fields]
-            why = self.unfit(row, fields, cells, range(len(fields)) if stays else kept - set(idle)) or in_it(taken(row)) and "is in the form's own list already"
+            why = self.unfit(row, fields, cells, range(len(fields)) if stays else kept - set(idle)) or in_it(taken(row))
             if not any(x for f, x in zip(fields, cells) if f.way):
                 continue
             cells = [x or idle.get(n) or x for n, x in enumerate(cells)]
@@ -795,20 +795,25 @@ class Rest:
 
     @staticmethod
     def already(shelf, spot, book, his, others):
-        """Is a row in the list that stands next to the form? What that list shows of a row, his own one there tells. Each entry stands for one row."""
+        """Is a row in the list that stands next to the form? What that list shows of a row, his own one there tells. Each entry stands for one row.
+        Gives what to ask about each row: that gives why it is left out, or nothing."""
         near = [s for s in shelf if s.spot == spot and s.book.rows != book.rows]
         there = [" | ".join(r).casefold() for s in near if s.at == max(x.at for x in near) for r in s.book.rows]
         shows = lambda x, line: x.casefold() in line and bool(re.search(rf"(?<!\w){re.escape(x.casefold())}(?!\w)", line))
         mine = max(there, key=lambda line: sum(bool(x) and shows(x, line) for x in his[0]), default="")
         used = [i for i, x in enumerate(his[0]) if x and shows(x, mine)]
         if not used or len(used) == 1 and len({r[used[0]] for r in his + others}) < len(his + others):
-            return lambda values: False     # nothing there tells one row from another
+            return lambda values: ""        # nothing there tells one row from another
 
         def one(values):
-            hit = next((line for line in there if all(values[i] and shows(values[i], line) for i in used)), None)
-            if hit:
-                there.remove(hit)
-            return bool(hit)
+            own = [i for i in used if values[i]]        # an empty cell can show there as anything: the form has put its own choice in, or a line
+            hits = [line for line in there if own and all(shows(values[i], line) for i in own)]
+            if own != used:                 # one that is another row's to the last cell is not this one
+                hits = [line for line in hits if not any(all(r[i] and shows(r[i], line) for i in used) for r in his + others)]
+            if hits and (own == used or sum(all(r[i] == values[i] for i in own) for r in his + others) == 1):
+                there.remove(hits[0])
+                return "is in the form's own list already"
+            return "may be in the form's own list already" if hits else ""
         for r in his:
             one(r)
         return one
