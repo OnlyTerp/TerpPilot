@@ -352,7 +352,7 @@ class Backup:
         old = next((p for p in self.plans.values() if (p.get("days") if at.get("days") else not self.ahead(p)) and again(p) and p["root"] == root), None)        # the same with another time takes its place, and so does one that did not work
         usual = {os.path.realpath(x): n for n in CAN_MOVE for x in self.host.addons["system"].files.places.get(n, [])[:1]}
         p = dict(id=int(old["id"]) if old else max([int(x) for x in {*self.plans, *self.unread}] or [0]) + 1, what=what, where=where, root=root, below=below, drive=drive, made=time.time(), bell=bool(self.bell), usual={f: usual[f] for f in folders if f in usual}, **{"from": pairs}, **at)
-        p.update({x: old[x] for x in ("told", "good", "cloud") if old and x in old})        # what he has heard about it already
+        p.update({x: old[x] for x in ("told", "good", "cloud", "newer") if old and x in old})        # what he has heard about it already
         old = old if old and self.ahead(old) else None
         far = [f for f in folders if f not in self.usual()]
         item = [f"From {listed(far)}"] * bool(far) + [f"The copies go into {base}", "Nothing you have there is deleted, and of a file that changes the version before is kept"] + ["It also runs while TerpPilot is closed"] * bool(at)
@@ -520,14 +520,15 @@ class Backup:
         text = f"{name} copied {some(n, 'file')}, {size(r['bytes'])}" if n else f"{name} found nothing new" if m or r["same"] or r["cloud"] or r["newer"] else f"{name} found no files in it"
         if m:
             text += f", but {some(m, 'file')} could not be copied: " + "; ".join(f"{os.path.basename(f)}, {why}" for f, why in r["left"][:2]) + f"; and {m - 2} more" * (m > 2)
-        return text + "." + f" {some(r['cloud'], 'file is', 'files are')} only in the cloud and not in it." * bool(r["cloud"]) + f" {some(r.get('links', 0), 'link in it leads', 'links in it lead')} somewhere else, and what is there was left out. Name that place if you want it backed up too." * bool(r.get("links")) + f" {some(r['newer'], 'copy is', 'copies are')} newer than the file here and stayed." * bool(r["newer"])
+        return text + "." + f" {some(r['cloud'], 'file is', 'files are')} only in the cloud and not in it." * bool(r["cloud"]) + f" {some(r.get('links', 0), 'link in it leads', 'links in it lead')} somewhere else, and what is there was left out. Name that place if you want it backed up too." * bool(r.get("links")) + f" {some(r['newer'], 'copy is', 'copies are')} newer than the file here and stayed" * bool(r["newer"]) + (": " + ", ".join(os.path.basename(f) for f in r["stayed"][:2]) + f", and {r['newer'] - 2} more" * (r["newer"] > 2) if r.get("stayed") else "") + "." * bool(r["newer"])
 
     def heard_of(self, p, r):
         """One run in words, and the plan notes that he knows of it."""
         p["told"], have = r["ended"], sum(r.get(x, 0) for x in ("new", "changed", "same", "newer"))
         if not r.get("trouble"):
+            p["newer"] = r.get("newer", 0)
             p["cloud"] = r.get("cloud", 0) if copies.cloudy(p, r) else min(r.get("cloud", 0), p.get("cloud", 0))
-        if not self.bad(r) and r.get("cloud", 0) < have and not self.moved(p):        # more left out than there, or a place he does not use any more: that is no good one
+        if not self.bad(r) and not r.get("newer") and r.get("cloud", 0) < have and not self.moved(p):        # a file whose copy says something else, more left out than there, or a place he does not use any more: that is no good one
             p["good"] = r["ended"]
         return self.words(p, r)
 
@@ -555,7 +556,7 @@ class Backup:
                     copies.write(self.dir / f"{p['id']}.result.json", r)
             new, ring = r.get("ended") and r["ended"] != p.get("told"), True          # ring: Windows has no notification of it yet
             moved = self.moved(p) if new or windows else {}
-            news, must = moved and moved != p.get("moved"), self.bad(r) or copies.cloudy(p, r)
+            news, must = moved and moved != p.get("moved"), self.bad(r) or copies.cloudy(p, r) or copies.behind(p, r)
             if new and (here or not (must or news or p.get("asked") or not self.ahead(p))):          # only one that went well and will run again is told to an empty room
                 asked = p.pop("asked", False)
                 said, loud, ring = self.heard_of(p, r), must or asked, "pid" in r         # with that it broke off, and had no time to tell Windows
