@@ -29,7 +29,7 @@ WRITTEN = {
     "Bring the A, a B and a C.": "Bring the A, a B and a C.", "He had had enough.": "He had had enough.", "I think that that is fine.": "I think that that is fine.", "It was very very good.": "It was very very good.",
     "He said, he said it.": "He said, he said it.", "What it is is a mess.": "What it is is a mess.", "I told you you could.": "I told you you could.",
     # twice, and not meant
-    "I, I, I want to, to go.": "I want to go.", "the the parcel": "the parcel", "it is for for Sam": "it is for Sam", "Set an alarm for for.": "Set an alarm for.", "B-b-because he he said no": "Because he said no", "The c-c-cat sat.": "The cat sat.", "I'm I'm fine": "I'm fine", "W-w-we go": "We go", "I-I-I think so": "I think so",
+    "I, I, I want to, to go.": "I want to go.", "the the parcel": "the parcel", "it is for for Sam": "it is for Sam", "Set an alarm for for.": "Set an alarm for.", "B-b-because he he said no": "Because he said no", "The c-c-cat sat.": "The cat sat.", "I'm I'm fine": "I'm fine", "W-w-we go": "We go", "I-I-I think so": "I think so", "I saw a-a-a dog.": "I saw a dog.", "Two A-A-A batteries.": "Two A-A-A batteries.",
     "My name is L-L-O-Y-D.": "My name is L-L-O-Y-D.", "It is A-A-R-O-N Smith.": "It is A-A-R-O-N Smith.",
     "Take the t-test and wear a t-shirt.": "Take the t-test and wear a t-shirt.", "She got an x-ray on D-Day.": "She got an x-ray on D-Day.", "Do the cha-cha-cha": "Do the cha-cha-cha",
     # spelled out is no stutter, and neither is what belongs to two halves
