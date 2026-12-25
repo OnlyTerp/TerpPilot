@@ -177,7 +177,13 @@ def hears(addon, name):
         return False
 
 
+# In these a few words ("more", "the third one", "faster", "down", "click") mean what he did last, so the one he used last is asked first, before the order above.
+LATELY, LASTS = ("quiz", "pointat", "digits", "pointer", "scrolls", "outline", "menuing", "windowing", "fields", "listen", "captions"), 120        # seconds
+
+
 class Host:
+    lately = ()                                 # the parts of LATELY he used, the last one first: [(name, when)]
+
     def __init__(self, session):
         self.s, self.push, self.log, self.approve = session, session.push, session.log, session.approve
         self.hands, self.desktop, self.data = session.hands, session.desktop, session.data
@@ -366,7 +372,7 @@ class Host:
             return None
         self.asked = said = reflex.smooth(text); plainly = reflex.plain(said)
         steps = door.each(self, "quick", own=lambda a: (said if getattr(a, "WHOLE", False) else plainly, window), enough=bool, wait=wait or 2 * door.WAIT,
-                          right=lambda step: not step or isinstance(step, reflex.Reflex) or isinstance(step, dict) and isinstance(step.get("do"), str))
+                          first=[name for name, at in getattr(self, "lately", ()) if time.monotonic() - at < LASTS] if len(plainly.split()) < 6 else (), right=lambda step: not step or isinstance(step, reflex.Reflex) or isinstance(step, dict) and isinstance(step.get("do"), str))
         return steps and steps[-1][1] or None
 
     def doing(self, text):
@@ -403,6 +409,10 @@ class Host:
 
     def noted(self, goal, r):
         """A request is finished. Habits keeps the last ones, for "remember what I just did"."""
+        do = next((s.get("do") for s in reversed(r.get("steps") or [])), None)
+        name = "scrolls" if do == "scroll" else next((n for n in LATELY if do and n in self.addons and do in self.addons[n].DO), None)
+        if name:
+            self.lately = [(name, time.monotonic()), *(x for x in self.lately if x[0] != name)]
         door.each(self, "noted", goal, r)
 
     def busy(self):

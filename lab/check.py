@@ -104,6 +104,7 @@ TESTS.append("saves_test.py")
 TESTS.append("users_yes_test.py"); STRICT.add("users_yes")
 TESTS.append("users_route_test.py")       # half a list lost, a second thought typed into a search box
 TESTS.append("users_sound_test.py")
+TESTS.append("handsfree_clash_test.py")
 TESTS.append("barsize_test.py")
 ELSEWHERE["amend"] = ELSEWHERE["scrolls"] = ELSEWHERE["digits"] = "Chrome and a hidden desktop"; ELSEWHERE["windowing"] = "a hidden desktop"          # their windows: lab/hidden.py says which part of them that is
 TESTS.append("scrolls_test.py")

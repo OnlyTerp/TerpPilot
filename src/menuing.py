@@ -150,7 +150,7 @@ class Menuing:
             return None
         if (m := NTH_ONE.fullmatch(t)) and not ENDS.fullmatch(t):
             return do("step" if m["verb"] in ("go to", "highlight", "mark") else "choose", n=ORD[m["nth"]] if m["nth"] else number(m["n"]))
-        if m := STEP.fullmatch(t):
+        if (m := STEP.fullmatch(t)) and m["said"] != "song":           # that one is the player's, whatever is read out
             return do("step", way=self.way(m))
         if OPEN.fullmatch(t):
             return do("choose") if now.at is not None else None
@@ -163,7 +163,7 @@ class Menuing:
         do = lambda act, **k: dict(do="menuing", act=act, **k)
         if MORE.fullmatch(t):
             return do("more") if now.told < len(now.names) else None
-        if (m := STEP.fullmatch(t)) and not SONG.fullmatch(t):
+        if (m := STEP.fullmatch(t)) and not SONG.fullmatch(t)) and m["said"] != "song":
             return do("step", way=self.way(m))
         if m := OPEN.fullmatch(t):
             return do("open" if m["verb"] == "open" else "select") if now.at is not None else None
