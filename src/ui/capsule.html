@@ -41,6 +41,8 @@ button{cursor:default;transition:background .12s,color .12s,transform .12s}butto
 #sub{color:var(--dim);font-size:13px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#sub:empty{display:none}.near:not(.long,.ask) #words{padding:8px 0}.near #sub,.ask #sub{white-space:pre-line;overflow-wrap:anywhere;max-height:108px;overflow:auto;user-select:text}
 /* why it did not start: two lines of it without a mouse, all of it with one */
 .why #words{padding:8px 0}.why:not(.near,.ask) #sub{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}.why:not(.near,.ask) #sub:empty{display:none}
+/* it goes on by itself, so it is not red and its button does not call for him */
+.heals #mark i{background:var(--off)}@media(forced-colors:active){.heals #mark i{background:GrayText}}
 #time{flex:none;color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}#time:empty{display:none}
 #main{grid-area:main;height:36px;margin-right:10px;min-width:58px;padding:0 15px;border-radius:18px;background:var(--soft);font-weight:550}#main:hover{background:rgba(255,255,255,.16)}
 .off #main,.typed #main{background:var(--lime);color:#11160a;font-weight:650}.off #main:hover,.typed #main:hover{background:#c8ff6e}
@@ -173,9 +175,18 @@ function beside(m){const other=m.answer!==A.answer||m.pace!==A.pace;A=m;for(cons
 function hear(){if(mic)mic.getAudioTracks()[0].enabled=!muted&&!A.shut;if(pc&&pc.sound)pc.sound.muted=!!way||A.mode==='text'}
 /* A few widths, and while there are words it only ever gets wider: nothing jumps about. */
 const STEPS=[208,264,320,380],WORDS=380;
+/* What went wrong, and the button for just that. It stands there as long as those words do. to: his Windows' page for the microphone, a page of the settings, or 'type' */
+let aid={why:'',to:''},retry=false,heals=false,detail='';
+const offer=(why,to)=>{aid={why,to};return why},helps=()=>aid.to&&!live()&&!busy&&text[0]&&(aid.why===text[0]||aid.why.startsWith(text[0]+'. '))?aid.to:'',helper=to=>to==='type'?'Type':'Settings';
+/* What happened on the first line and what helps under it, if each has room beside its button */
+function parted(why,button='Talk'){const m=/^(.+?)\. (.+?)\.?$/.exec(why),room=WORDS-108-wide(button,15);return m&&wide(m[1],15)<=room&&wide(m[2],13)<=room?[m[1],m[2]]:[why,'']}
+function happened(why,as=''){say(...parted(why,fix?'Sign in':aid.to&&aid.why===why?helper(aid.to):'Talk'),as)}
+function assist(){const to=helps();aid={why:'',to:''};if(to==='type')return write(true);send(to==='windows'?{t:'microphone'}:{t:'panel',page:to});if(to==='windows')say(text[0],'Switch it on there, then press Talk',kind);else paint()}
+/* Pressed once is enough. If it takes long, he can press again */
+const stopping=()=>!!busy&&flash==='stopped'&&text[0]==='Stopping'&&now()-last<4000;
 function paint(){
- const state=holding?'ask':flash==='stopped'?'stopped':busy?'working':way==='hold'?'stopped':mood==='broken'&&!fix?'broken':yours?'yours':live()||own||catching?'on':'off';
- const idle=live()&&!busy&&!holding&&way!=='hold'&&!text[0]&&!typing,awaits=waiting&&!pc&&!muted,tiny=(idle||full&&awaits&&(resting()||kind==='tip')&&!busy&&!holding&&!typing)&&!over&&!ringer,main=!holding&&!tiny&&(!!busy||!!yours||!live()&&(mood!=='broken'||!!fix||cure)||typing),line=text[0]||(keyed&&muted&&keyName?'Hold '+keyName+' to talk':muted?'Muted':'Listening');
+ const state=holding?'ask':flash==='stopped'?'stopped':busy?'working':way==='hold'?'stopped':mood==='broken'&&!fix?heals?'heals':'broken':yours?'yours':live()||own||catching?'on':'off';
+ const idle=live()&&!busy&&!holding&&way!=='hold'&&!text[0]&&!typing,awaits=waiting&&!pc&&!muted,tiny=(idle||full&&awaits&&(resting()||kind==='tip')&&!busy&&!holding&&!typing)&&!over&&!ringer,main=!holding&&!tiny&&(!!busy||!!yours||!live()&&(mood!=='broken'||!!fix||cure||retry)||typing),line=text[0]||(keyed&&muted&&keyName?'Hold '+keyName+' to talk':muted?'Muted':'Listening');
  const spoken=kind==='you'||kind==='it',tools=over&&!holding,rings=!!ringer&&!holding,inline=tools&&!rings&&!typing&&!spoken&&!busy&&!text[1]&&wide(line,15)<130;
  /* at rest and without a call it has no business over a film or a game: gone until the key, or until there is something to tell */
  const away=full&&!awaits&&!yours&&!ringer&&!live()&&!own&&!busy&&!holding&&!typing&&!cur&&!inked&&!hears.text&&mood!=='calling'&&(kind==='quiet'||kind==='tip'||mood==='broken');$('wrap').hidden=$('chips').hidden=away;
@@ -183,11 +194,11 @@ function paint(){
  if(!queue.children.length)queue.remove();else if(!queue.isConnected)$('chips').append(queue);
  if(!hears.text)ears.remove();else if(!ears.isConnected)$('chips').prepend(ears);
  const swap=inline&&!live()&&resting();        // resting: the two buttons take the place of the name, so Talk stays under the mouse that is on its way to it
- $('cap').ariaLabel='TerpPilot, '+(muted?'muted':{ask:'needs your yes or no',yours:'waits for you',working:'working',stopped:way==='hold'?'on hold':'stopped',broken:'not running',on:own?'dictating':'listening',off:awaits?'waiting for '+phrase:'no call'}[state]);
+ $('cap').ariaLabel='TerpPilot, '+(muted?'muted':{ask:'needs your yes or no',yours:'waits for you',working:'working',stopped:way==='hold'?'on hold':'stopped',broken:'not running',heals:'waiting for the internet',on:own?'dictating':'listening',off:awaits?'waiting for '+phrase:'no call'}[state]);
  B.className=[state,awaits&&'waits',tools&&'near',(kind==='quiet'||idle)&&'quiet',muted&&'muted',tiny&&'tiny',main&&'acts',typing&&!busy&&'typed',rings&&'rings',inline&&'inline',keys&&'keys',mood==='broken'&&'why',holding&&big&&'big',rings&&quiet&&'seen'].filter(Boolean).join(' ');
  $('tools').hidden=!tools;$('mute').hidden=$('end').hidden=!live();$('ask').hidden=!holding;$('rang').hidden=!rings;$('by').textContent=!byHand()?'':typing?'Alt + O or Alt + S':writeKey?writeKey+', then Alt + O or Alt + S':'';$('type').hidden=!typing||holding;$('words').hidden=typing&&!holding||swap;$('write').setAttribute('aria-pressed',typing);
- const m=$('main');m.hidden=!main;m.textContent=busy?'Stop':typing&&ready?'Send':yours?'Stop':own?'Done':fix?'Sign in':cure?'Settings':byHand()?'Type':'Talk';m.disabled=!fix&&!cure&&!own&&!live()&&!busy&&!yours&&(!ready||mood==='calling');
- $('time').textContent=typing||holding?'':time;$('sub').textContent=text[1];
+ const m=$('main');m.hidden=!main;m.textContent=busy?'Stop':typing&&ready?'Send':yours?'Stop':own?'Done':fix?'Sign in':retry?'Try again':helps()?helper(helps()):cure?'Settings':byHand()?'Type':'Talk';m.disabled=!fix&&!cure&&!own&&!live()&&!busy&&!yours&&!retry&&(!ready||mood==='calling')||stopping();
+ $('time').textContent=typing||holding?'':time;$('sub').textContent=text[1]+(detail&&over&&mood==='broken'?'\n'+detail:'');
  const beside=16+26+12+(main?m.offsetWidth+20:20)+($('time').textContent?$('time').offsetWidth+12:0),px=holding&&big?17:15,need=Math.max(wide(line,px),wide(text[1],13))+beside+(inline&&!swap?$('tools').offsetWidth:0);
  let w=tiny?58:holding||rings||typing||busy||spoken&&(live()||need>320)?WORDS:STEPS.find(s=>s>=need)||WORDS;
  if(tiny||inline||!live()&&resting())width=0;else w=width=Math.max(w,width);
@@ -241,7 +252,7 @@ function fit(){if(window.shell)return;const h=Math.ceil($('stage').getBoundingCl
 new ResizeObserver(fit).observe($('stage'));
 /* what was said or done stays for a moment, then only the mark is left */
 setInterval(()=>{const age=now()-last;if(yours&&text[0]===yours);else if(live()&&!busy&&!holding&&!over&&way!=='hold'&&way!=='dictate'&&text[0]&&kind!=='tip'&&age>(kind==='you'?2600:Math.max(3200,1200+text[0].length*55)))rest();
- else if(!live()&&!own&&!busy&&!holding&&!over&&ready&&!resting()&&kind!=='tip'&&age>Math.max(6000,1200+text[0].length*55))rest();
+ else if(!live()&&!own&&!busy&&!holding&&!over&&ready&&!resting()&&kind!=='tip'&&age>Math.max(helps()&&kind!=='quiet'?20000:6000,1200+text[0].length*55))rest();
  if(busy&&!holding){const s=Math.floor((now()-since)/1000),t=s>2?s+' s':'';if(t!==time){time=t;paint()}}crews();drafts()},300);
 /* Words that stand in the box or in an answer and are not sent yet: the program does not close under them to make way for a new version of itself */
 let unsent=false;function drafts(){const on=!!((typing?$('box').value:'')+(cur?$('back').value:'')).trim();if(on!==unsent)send({t:'drafting',on:unsent=on})}
@@ -254,22 +265,22 @@ function heard(m){const t=m.text||'';if(t.length<turn-12)from=0;else if(now()-sp
 /* ---- messages from the program ------------------------------------------------------------------------------------- */
 /* When the PC goes to sleep the browser cuts every connection, so that alone says nothing: it connects again, and only when that fails for four seconds the program is gone. */
 function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=${encodeURIComponent(key)}`);ws.onopen=()=>{n=0;told='';fit();send({t:'draw bar'})};ws.onmessage=e=>on(JSON.parse(e.data));
- ws.onclose=()=>{if(!n){ringer=null;replay({stop:1});hears.text='';queue.replaceChildren();hang();ready=inked=false;fix=cure='';mood='warming';paint()}else if(n===4){mood='broken';say('TerpPilot stopped','Open it again from its shortcut')}setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
+ ws.onclose=()=>{if(!n){ringer=null;replay({stop:1});hears.text='';queue.replaceChildren();hang();ready=inked=retry=false;fix=cure='';mood='warming';paint()}else if(n===4){mood='broken';say('TerpPilot stopped','Open it again from its shortcut')}setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
 function on(m){switch(m.t){
  case'warming':mood='warming';say(m.local?'Loading your model':'Waking up',m.local?'The first time takes longest':'','quiet');break;
- case'ready':ready=true;unsent=null;how=m.voice||'';learned=m.learned??LESSONS;fix=cure='';mood='idle';rest();arm();break;
+ case'ready':ready=true;unsent=null;how=m.voice||'';learned=m.learned??LESSONS;fix=cure='';retry=false;mood='idle';rest();arm();break;
  case'silent':silence(m);break;
  case'key':keyName=m.name||'';writeKey=m.write||'';$('main').title=keyName;$('write').title='Type instead'+(writeKey?' ('+writeKey+')':'');if(kind==='tip'&&!live())rest();break;
  case'tip':trying=m.text;if(kind==='tip')rest();break;
  case'learned':done=learned===LESSONS-1&&m.n===LESSONS;learned=m.n;if(kind==='tip')rest();break;        // what was just done is shown first; whoever skips the tips gets no more of them
- case'broken':ready=false;mood='broken';fix=m.fix||'';cure=fix?'':m.page||'settings/brain';say(m.waiting?m.head||'Waiting for the internet':'Could not start',cut(m.why,300));break;
+ case'broken':ready=false;mood='broken';heals=!!m.waiting&&!m.head;retry=!!m.again;detail=m.more||'';fix=m.fix||'';cure=fix?'':m.page||'settings/brain';say(m.head||(m.waiting?'Waiting for the internet':'Could not start'),cut(m.why,300));break;
  case'drawn':if(m.on)ink(true);else{clearTimeout(wiping);wiping=setTimeout(ink,150,false)}break;      // one mark that takes the place of another is no reason to go and come back
  case'hears':listens(m.text);break;
  case'line':lined(m.rows);break;
  case'replay':replay(m);break;
  case'speak':m.stop?hushed():m.go?goOn():aloud(m);break;
  case'answer':if(pc&&pc.here){tries=0;mood='listening';if(!catching)say('Listening','','quiet');send({t:'open'});listen();break}pc&&pc.setRemoteDescription({type:'answer',sdp:m.sdp}).catch(fail);break;
- case'failed':fail(m.why);fix=m.fix||'';paint();break;
+ case'failed':fix=m.fix||'';if(m.page)offer(m.why,m.page);fail(m.why);break;
  case'signed in':fix='';say('Signed in to '+m.who,byHand()?'':'Click Talk and go on','it');break;
  case'again':if(quiet)break;if(m.back){if(shy)say('The connection is back','Press Talk to go on');else call();break}send({t:'end'});recall();say('One second, reconnecting',m.fresh?'With a clean memory':'Please say that again');break;
  case'toggle':pc?end():call();break;
@@ -298,7 +309,7 @@ function on(m){switch(m.t){
  case'stopping':flash='stopped';say('Stopping');break;
  case'ring':if(!m.on){chime();say(m.text);break}if(!ringer||ringer.text!==m.text){asking=now();host.front()}ringer={at:0,n:ringer&&ringer.text===m.text?ringer.n:m.quiet?1:0,skipped:0,text:m.text,alarm:m.alarm,end:now()+1000*m.loud};$('bell').textContent=m.text;if(!A.mode)$('aloud').textContent=m.text;else if(!live()||A.mode==='text')tellReader(m.text,true);strike();paint();break;
  case'rung':ringer=null;if(m.text&&!holding&&!busy)say(m.text,'','quiet');else paint();break;
- case'note':if(!holding&&!busy){late={text:m.text,at:now()};say(m.text,'','quiet')}break;
+ case'note':if(!holding&&!busy){late={text:m.text,at:now()};if(m.page)offer(m.text,m.page);say(m.text,'','quiet')}break;
  case'hold':{const here=has(),made=!!m.head,p=m.many||made?null:/^Press ([^"]+?): ([^"][\s\S]*)$/.exec(m.what),q=m.many||made?'':p?p[2]:quoted(m.what);     // what it does, to whom and where under the question; what goes out, all of it, in the box
   const h=(m.who?m.who+': ':'')+(made?m.head:m.many?m.what+'?':p?'Press '+p[1]+'?':head(m.what,m.told?'\u2026':'this')),lines=m.lines||[],first=x=>/^(?:To|Cc|Bcc|Subject|Title)\b/i.test(x);
   holding=false;hand=m.press||false;if(!m.again&&!m.quick)next=null;asking=now();close();host.front();facts=[m.quick&&'That was quick. Read it first',m.by,made?(m.sub||[]).map(x=>/[\u0590-\u08ff]/.test(x)?'\u2068'+x+'\u2069':x).join(' \u00b7 '):[m.cost?m.does+', '+m.cost:m.does,m.to&&'To '+m.to,m.place].filter(Boolean).join(' \u00b7 ')].filter(Boolean).join('\n');         // by: who is behind it, first and on a line of its own
@@ -392,7 +403,10 @@ $('back').oninput=()=>{$('go').disabled=!$('back').value.trim()};
 $('reply').onsubmit=e=>{e.preventDefault();const a=crew.get(cur),v=$('back').value.trim();if(!a||!v)return;$('back').value=a.draft='';$('go').disabled=true;
  note(a,'me',v);a.log[a.log.length-1].sending=true;a.state='waiting';a.step='answering';a.until=now()+LONG;send({t:'agent',do:'send',app:a.app,id:a.id,text:v});crews(1)};
 /* ---- clicks -------------------------------------------------------------------------------------------------------- */
-$('main').onclick=()=>busy?send({t:'stop'}):typing&&(ready||!fix&&!cure)?$('type').requestSubmit():yours?send({t:'stop'}):own?send({t:'dictate',do:'end'}):fix?send({t:'signin',who:fix}):cure?send({t:'panel',page:cure}):call();$('end').onclick=()=>end();
+$('main').onclick=()=>busy?send({t:'stop'}):typing&&(ready||!fix&&!cure)?$('type').requestSubmit():yours?send({t:'stop'}):own?send({t:'dictate',do:'end'}):fix?signs():retry?again():helps()?assist():cure?send({t:'panel',page:cure}):call();$('end').onclick=()=>end();
+/* Before there was a call or a model nobody watches whether he is signed in by now, so after that click he can try again himself */
+function signs(){send({t:'signin',who:fix});if(retry){fix='';paint()}}
+function again(){send({t:'retry'});retry=false;cure='';paint()}
 /* The card opens under a mouse that may be on its way to something else, Stop for one: a click that comes sooner than anybody can read is not a yes. */
 $('yes').onclick=()=>!tooSoon()&&send({t:'answer',yes:true});$('no').onclick=()=>send({t:'answer',yes:false});
 $('okay').onclick=()=>!tooSoon()&&send({t:'rung'});$('later').onclick=()=>!tooSoon()&&send({t:'rung',later:true});
@@ -461,14 +475,16 @@ async function call(still=false){if(pc||opening||own||!ready)return;if(deaf&&!qu
   if(how==='local'){pc={here:1,close:hushed};out=ctx.createMediaStreamDestination();mouth=meter(out.stream);hearing();cutIn();send({t:'offer',sdp:'here'});return}
   pc=new RTCPeerConnection();const me=pc;pc.addTrack(mic.getAudioTracks()[0],mic);voiced();
   const dc=pc.createDataChannel('oai-events');dc.onopen=()=>{if(me===pc){tries=0;mood='listening';if(!catching)pass(muted?'':'Listening');send({t:'open'});listen()}};
-  setTimeout(()=>{if(me!==pc||dc.readyState==='open')return;send({t:'slow',ice:pc.iceConnectionState,state:pc.connectionState,answered:!!pc.remoteDescription});if(tries++){tries=0;fail('The voice did not connect. Try again.')}else{lost();recall('',true)}},8000);
+  setTimeout(()=>{if(me!==pc||dc.readyState==='open')return;send({t:'slow',ice:pc.iceConnectionState,state:pc.connectionState,answered:!!pc.remoteDescription});if(tries++){tries=0;fail('The voice did not connect. Press Talk to try again')}else{lost();recall('',true)}},8000);
   pc.ontrack=e=>{const a=new Audio();a.muted=!!way||A.mode==='text';a.srcObject=e.streams[0];a.play();pc.sound=a;mouth=meter(e.streams[0]);hearing()};
-  pc.onconnectionstatechange=()=>{const s=me.connectionState,gone=()=>{if(me===pc&&['failed','disconnected'].includes(me.connectionState)){lost(!muted);hang('The connection dropped',true)}};if(s==='failed')gone();else if(s==='disconnected')setTimeout(gone,5000)};      // a short gap in the wireless heals by itself
+  pc.onconnectionstatechange=()=>{const s=me.connectionState,gone=()=>{if(me===pc&&['failed','disconnected'].includes(me.connectionState)){lost(!muted);hang('The connection dropped'+(muted?'. Press Talk to go on':''),true)}};if(s==='failed')gone();else if(s==='disconnected')setTimeout(gone,5000)};      // a short gap in the wireless heals by itself
   await pc.setLocalDescription(await pc.createOffer());
   await new Promise(r=>{if(pc.iceGatheringState==='complete')r();pc.onicegatheringstatechange=()=>pc&&pc.iceGatheringState==='complete'&&r();setTimeout(r,1500)});
   send({t:'offer',sdp:pc.localDescription.sdp,voice:localStorage.voice||null})
  }catch(e){fail(deafWhy(e))}finally{opening=false}}
-const deafWhy=e=>e.name==='NotAllowedError'?'Windows blocked the microphone. Allow it in Settings, then try again.':e.name==='NotFoundError'?'No microphone found. Plug one in, or '+(writeKey?'press '+writeKey+' and type':'click the keyboard here and type'):e.name==='NotReadableError'?'Another program holds the microphone. Close it, then try again.':String(e.message||e);
+const deafWhy=e=>e.name==='NotAllowedError'?offer('The microphone is blocked. Allow it in Windows','windows'):e.name==='NotFoundError'?(deaf=true,'No microphone found. Plug one in, or click Type'):e.name==='NotReadableError'||e.name==='AbortError'?'The microphone is busy. Close the program that has it':e.name==='Error'&&e.message?e.message:odd(e);
+/* What the browser says about it helps nobody, so that goes into the log */
+const odd=e=>{send({t:'shell trouble',why:String(e&&e.name||'')+': '+String(e&&e.message||e).slice(0,300)});return 'That did not start. Try once more'};
 /* Dictation. In a call the voice service gets silence meanwhile; without one the microphone opens for just as long, for this PC's own ears alone. False while it is still opening. */
 let aside=false,newest={};
 let apart=false;      // "hold on a second": he talks to somebody else, and this PC's own ears wait for "I'm back"
@@ -478,7 +494,7 @@ function voiced(){const s=pc&&pc.getSenders&&pc.getSenders()[0];if(s&&mic)s.repl
 let phrase='',waiting=false,arming=false,catching=false,quietly=false;      // quietly: he had muted it when the PC was locked
 async function arm(){if(quiet||!phrase||!ready||mic||pc||own||opening||arming)return;arming=true;
  try{const s=await mike();if(!phrase||mic||pc||own||opening)s.getTracks().forEach(t=>t.stop());else{mic=s;if(quietly)hush(true);quietly=false;near=tap(s);waiting=true;known();if(resting()||kind==='tip')rest();else paint()}}
- catch(e){if(resting())say(deafWhy(e),'','quiet')}finally{arming=false}}
+ catch(e){if(resting())happened(deafWhy(e),'quiet')}finally{arming=false}}
 function unwait(on){if(!on)quietly=false;if(waiting){quietly=!!on&&muted;if(muted)host.muted(false);waiting=muted=false;shut();if(resting())rest()}}
 /* The call key, held: he is heard for as long as it is down. A tap starts and ends a call as always. */
 let keyed=false,talking=false,was=false;
@@ -494,7 +510,7 @@ function take(on,m){
  if(!holding)say('One moment','','quiet');(async()=>{let s;try{sound().catch(none);s=await mike()}catch(e){if(own)send({t:'dictate',do:'drop',why:deafWhy(e)});return}
   if(!own||pc||mic)return s.getTracks().forEach(t=>t.stop());mic=s;ear=meter(mic);near=tap(mic);known();if(!holding)say(newest.text||'Listening',newest.sub||'')})();return false}
 function shut(){if(mic)mic.getTracks().forEach(t=>t.stop());if(near)near.close();near=mic=ear=null}
-function fail(why){if(quiet)return hang('',true);lost();hang(cut(String(why&&why.message||why),140),true)}
+function fail(why){if(quiet)return hang('',true);lost();hang(cut(typeof why==='string'?why:deafWhy(why),140),true)}
 /* It was not him who ended it, so what he asked for goes on. back: the program may ring again once the connection is there. */
 function lost(back=false){send({t:'end',dropped:true,back})}
 function pass(s){if(!busy&&!holding)say(s,'','quiet')}
@@ -516,7 +532,7 @@ if(navigator.mediaDevices){navigator.mediaDevices.addEventListener('devicechange
 function end(){send({t:'end'});hang()}
 function recall(...how){const k=keyed,m=muted;hang(...how);keyed=k;call(m)}      // somebody who holds the key, or had muted it, does not find the microphone open afterwards
 function hang(why,kept){if(!kept){busy='';holding=keys=false}if(pc)shy=muted||keyed;if(muted)host.muted(false);muted=keyed=waiting=catching=false;flash='';way='';from=turn=0;B.dataset.way='';$('mute').setAttribute('aria-pressed','false');$('slash').setAttribute('visibility','hidden');
- shut();own=aside=apart=false;if(pc){pc.sound&&(pc.sound.srcObject=null);const p=pc;pc=null;p.close()}mouth=null;mood=ready?'idle':'warming';if(!kept||why||!busy&&!holding)say(why||(ready?calmed=quiet?'Silent':'Terp':'Waking up'),'',why?'':'quiet');else paint();setTimeout(arm)}
+ shut();own=aside=apart=false;if(pc){pc.sound&&(pc.sound.srcObject=null);const p=pc;pc=null;p.close()}mouth=null;mood=ready?'idle':'warming';if(why)happened(why);else if(!kept||!busy&&!holding)say(ready?calmed=quiet?'Silent':'Terp':'Waking up','','quiet');else paint();setTimeout(arm)}
 /* speech made on this PC, one sentence after the other. The moment you talk it is quiet; if that was only a cough, it goes on from a little before */
 let how='',out=null,line=Promise.resolve(),round=0,play=null,held=false,wake=.04,fooled=0;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));

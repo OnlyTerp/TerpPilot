@@ -116,6 +116,14 @@ def stuck(js, push, server):
         check(f"{name}: all of the reason, and one button", got[0] == m["why"] and got[1] is True and got[2] <= 2 and got[3] == button, got)
     push(t="broken", why="The model could not be read"); n = len(went(server, t="shell", do="open-panel")); js("$('main').click();1"); time.sleep(.2); check("that button opens the settings, at the model, with nothing else running", [m["page"] for m in went(server, t="shell", do="open-panel")[n:]] == ["settings/brain"])
     js("$('write').click();1"); time.sleep(.2); check("typing meanwhile: the button is still Settings", js("[$('main').textContent,$('main').disabled].join()") == "Settings,false"); js("write(false);1"); push(t="ready", learned=9)
+    now = lambda: js("[$('line').textContent,$('sub').textContent,$('main').textContent,$('main').disabled].join('|')")
+    push(t="broken", why="I start by myself when it is back", waiting=True); check("waiting for the internet is not shown as broken: it heals by itself", js("document.body.classList.contains('heals')&&!document.body.classList.contains('broken')"))
+    push(t="broken", why="model.bin is missing. Put it back, or quit me and run install.cmd", more="It belongs in the folder models", again=True); far = now(); js("near_(true);1"); near = now(); js("near_(false);1"); check("a file is missing: where it belongs stands there only with the mouse", "folder" not in far and "folder" in near and far.endswith("Try again|false"), (far, near))
+    n = len(went(server, t="retry")); js("$('main').click();1"); time.sleep(.2); check("Try again asks for that, once", len(went(server, t="retry")) == n + 1 and "Try again" not in now(), now()); push(t="ready", learned=9)
+    opened, real = [], app.native.launch; app.native.launch = opened.append
+    try: js("fail({name:'NotAllowedError'});1"); one = now(); js("$('main').click();1"); time.sleep(.3); check("a blocked microphone: Windows' page for it, then Talk", one == "The microphone is blocked|Allow it in Windows|Settings|false" and opened == ["ms-settings:privacy-microphone"] and now() == "The microphone is blocked|Switch it on there, then press Talk|Talk|false", (one, opened, now()))
+    finally: app.native.launch = real
+    push(t="job", text="Stop me"); push(t="stopping"); time.sleep(.1); one = js("$('main').disabled"); push(t="step", text="Clicked Search"); time.sleep(.1); check("Stop is pressed once, and is there again if the work goes on", one is True and js("$('main').disabled") is False); push(t="result", status="stopped", text="Stopped.", ms=10); js("rest();1")
 
 
 def main():

@@ -100,7 +100,7 @@ from likely import Around
 from hands import Hands
 from pilot import Halt, TerpPilot, Stop, full
 from memory import Memory
-from voice import ABOUT, CAN, RUNS_ON, VOICES, plainly
+from voice import ABOUT, CAN, EARS, HELP, RUNS_ON, VOICES, plainly
 
 EDGE = [Path(os.environ.get(v, "")) / "Microsoft/Edge/Application/msedge.exe" for v in ("ProgramFiles(x86)", "ProgramFiles")]
 KEPT = {"agent", "work", "habit", "settings", "key", "access", "news", "veil"}       # what a panel that opens later still needs to know
@@ -812,7 +812,7 @@ class Session:
         voice = voice if voice in VOICES else None
         try:
             if self.alone and not self.ears.model:
-                raise RuntimeError("This PC's own ears could not start. Type to me instead.")
+                raise RuntimeError(EARS)
             try:
                 answer = self.voice.start(sdp, voice, before)
             except RuntimeError as e:
@@ -897,7 +897,7 @@ class Session:
         gone = lambda: self.state != "live" and self.call == call
         while again and gone():
             if not self.ringing:
-                return silent.on or self.push(t="ended", why="I stay off. Press Talk to go on", kept=True)
+                return silent.on or self.push(t="ended", why="I do not call back now. Press Talk to go on", kept=True)
             if time.monotonic() > end:
                 self.ringing = False
                 return self.push(t="ended", why="The connection did not come back. Press Talk to go on", kept=True)
@@ -3501,7 +3501,7 @@ class Server:
             if d["t"] == "size":
                 self.wanted = int(d["w"]), int(d["h"])
                 self.fit()
-            elif d["t"] in ("signin", "panel"):     # these have to work also while nothing else does
+            elif d["t"] in ("signin", "panel", "retry", "microphone"):     # these have to work also while nothing else does
                 self.asks(d)
                 continue
             if s is None:
@@ -3513,8 +3513,8 @@ class Server:
                 try:
                     await ws.send_json(dict(t="answer", sdp=await run(None, s.start, d["sdp"], d.get("voice"))))
                 except Exception as e:
-                    out = str(e) in (chatgpt.OUT, chatgpt.BILLED)
-                    self.push(t="failed", why=str(e)[:300], **(dict(fix="chatgpt") if out else {}))
+                    why = plainly(e)
+                    self.push(t="failed", why=why[:300], **HELP.get(why, {}))
             elif d["t"] == "ear":           # the user's microphone went loud or quiet
                 now = time.perf_counter()
                 if d.get("on"):
@@ -3651,6 +3651,14 @@ class Server:
             return threading.Thread(target=lambda: asyncio.run_coroutine_threadsafe(self.send(dict(self.told(d), t="sent")), self.loop), daemon=True).start()
         if kind == "signin":
             return self.sign_in(d.get("who"))
+        if kind == "microphone":                # always this one page of Windows, whatever else the message says
+            return threading.Thread(target=self.microphone, daemon=True).start()
+        if kind == "retry":                     # the start did not work out, and he wants it tried again
+            begin, self.stuck = self.stuck, None
+            if begin:
+                self.push(t="warming")
+                threading.Thread(target=begin, daemon=True).start()
+            return
         if kind == "choose":
             return threading.Thread(target=self.choices.asked, args=(d,), daemon=True).start()
         if s is None:
@@ -3691,6 +3699,13 @@ class Server:
         up.wait(10)
         if trouble:
             raise trouble[0]
+
+    def microphone(self):
+        """Windows' own page where he allows it. The switch there is his."""
+        try:
+            native.launch("ms-settings:privacy-microphone")
+        except OSError:
+            self.push(t="note", text="Windows did not open that page. Look for Microphone in its settings")
 
     def sign_in(self, who):
         """He clicked "Sign in". The program itself does it, in a window of its own; here it is only noticed when it is done."""
@@ -3733,7 +3748,7 @@ class Server:
             at, host, port = gone[0]
             name, own = choices.SERVERS.get(f"http://{host.replace('localhost', '127.0.0.1')}:{port}/v1"), all(":" in label for label, _, _ in gone)         # only a model server of his own is called by its port
             hard = own and parts.where(parts.now()["brain"]) not in gone         # planning is fine, it is the other one
-            self.push(t="broken", why=f"Start {name or 'the one at ' + at}, or pick another model" + " for hard questions" * hard if own else "I start by myself when it is back", waiting=True, head=f"Waiting for {name or 'your model'}" if own else "", page="settings/" + ("thinker" if hard else "brain"))
+            self.push(t="broken", why=f"Hard questions need {name or 'the one at ' + at}" if hard else f"Start {name or 'the one at ' + at}, or pick another model" if own else "I start by myself when it is back", waiting=True, head=f"Waiting for {name or 'your model'}" if own else "", page="settings/" + ("thinker" if hard else "brain"))
             self.closed.wait(4)
             self.first.clear()                  # asked before that wait
         wanting = []
@@ -3742,7 +3757,7 @@ class Server:
             if wanting[0][0] == "chatgpt" and not {parts.now()[x]["use"] for x in ("brain", "thinker")} & {"chatgpt"}:
                 under = "Only the voice needs it. To type: Silent in Settings" if click else "Run install.cmd again. Or to type: Silent in Settings"
             self.waits = line + "."
-            self.push(t="broken", head=line, why=under, waiting=True, fix=wanting[0][0] if click else "")
+            self.push(t="broken", head=line, why=under, waiting=True, fix=wanting[0][0] if click else "", page="settings" if "Silent" in under else "")
             self.closed.wait(3)
         if self.closed.is_set():
             return
@@ -3758,7 +3773,7 @@ class Server:
         if early:                               # what came due while it was closed. "Ready" has just wiped it off the bar
             self.push(**dict(getattr(self.session, "rings", dict)() or dict(t="ring"), text=" ".join(early)))
         for text in filter(None, (self.lost, accounts.billed() and accounts.BILLED, *getattr(getattr(self.session, "host", None), "unsaid", ()))):         # and what could not start
-            self.push(t="note", text=text)
+            self.push(t="note", text=text, **(dict(page="settings/brain") if text == accounts.BILLED else {}))
 
     @property
     def url(self):
@@ -3772,6 +3787,23 @@ def missing(needed=None):
     [t.start() for t in threads]
     [t.join(4) for t in threads]
     return [n for n in needed if n not in found]
+
+
+def unstarted(e):
+    """What the bar says when the start did not work out: why, the button that helps, and in `more` what stands there only while the mouse is on it."""
+    text = str(e)
+    if isinstance(e, FileNotFoundError) and e.filename:
+        file = Path(e.filename).absolute()
+        return dict(why=f"{file.name} is missing. Put it back, or quit me and run install.cmd", more=f"It belongs in {file.parent}", again=True)
+    if not isinstance(e, RuntimeError):         # what Python says is for whoever mends it
+        return dict(why="Something in me broke. If it stays, quit me and run install.cmd", more=f"{type(e).__name__}: {text}"[:300], again=True)
+    if text.startswith("Claude is signed out"):
+        return dict(head="Claude is signed out", why="Sign in once, then try again", fix="claude", again=True)
+    if text in (chatgpt.OUT, chatgpt.BILLED):
+        return dict(head="ChatGPT is signed out" if text == chatgpt.OUT else "Codex runs on an API key", why="Sign in once, then try again", fix="chatgpt", again=True)
+    if text.startswith(("My brain stopped", "The brain took too long")):
+        return dict(why="The model took too long" if "too long" in text else "The model gave no answer", again=True)
+    return dict(why=text[:300])
 
 
 def edge(url, profile, *extra):
@@ -3943,7 +3975,7 @@ def main(server=None, data=DATA, more=(), ready=None):
                     threading.Thread(target=ready, args=(server,), daemon=True).start()
             except Exception as e:
                 server.stuck = begin            # tried again once he has chosen something else
-                server.push(t="broken", why=f"{Path(e.filename).name} is missing, in {Path(e.filename).absolute().parent}" if isinstance(e, FileNotFoundError) and e.filename else str(e)[:300])
+                server.push(t="broken", **unstarted(e))
         begin()
         full = None
         while window.poll() is None and not server.closed.is_set():
