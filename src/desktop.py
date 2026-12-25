@@ -208,7 +208,7 @@ class Desktop:
             try:
                 r = self.hands.call("list_windows")
             except RuntimeError as e:
-                if str(e) != MISSING:
+                if str(e) != MISSING and getattr(self.hands, "version", "") != "?":         # "?": it has never started, because security software stops it, for one. That is as good as missing
                     raise
                 r = dict(ok=True, data=dict(windows=[]))         # without the driver no window can be worked in, but a question, a timer and his lists need none
             if not r["ok"]:
