@@ -49,6 +49,14 @@ Tells you what waits for you on GitHub: pull requests that want your review, whe
 - **It may:** use the internet, only api.github.com (which gets your key from TERPPILOT\_GITHUB\_TOKEN); keep what it finds out of TerpPilot's own logs
 - **By:** TerpPilot, version 0\.1
 
+### loans
+
+Remembers who has what: things you lent, things you borrowed and parcels on their way, with the day they are due.
+
+- **Say:** *I lent Sam my drill until Friday.* *Who still has something of mine?*
+- **It may:** keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 0\.1
+
 ### mate
 
 A Minecraft teammate you talk to: it gets wood, stone and iron, follows, smelts, cooks, guards you, builds walls, bridges and houses where you look, and gets the two of you ready for the night. Early version: it lives in a small made-up practice world, or in a private Minecraft server on this PC that you set up yourself. It joins no other server. Needs Node.js.

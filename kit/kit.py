@@ -88,6 +88,8 @@ def attempt(name, words):
         step.setdefault("do", *a.DO)
         if step["do"] not in a.DO:
             sys.exit(f"{step['do']} is not one of its steps. It has {', '.join(sorted(a.DO))}")
+    elif re.match(r"(act|do)=", words[0]):       # a step with a loose word in it is no sentence
+        sys.exit("A step is only key=value. Put quotes around one with spaces in it, such as: " + f'python kit/kit.py try {name} {words[0]} "due=in two weeks"')
     else:
         host.said = " ".join(words)
         step = a.quick(host.said if a.WHOLE else reflex.plain(host.said), None)
@@ -110,6 +112,8 @@ def attempt(name, words):
             print(what, x)
     if a.around():
         print("planner sees", a.around())
+    if kept := sorted(p.name for p in (host.data / "addons-data" / name).glob("*")):
+        print("kept       ", ", ".join(kept), "(gone now: each try begins with an empty folder, and the real one is left alone)")
     return good is True
 
 
@@ -186,7 +190,8 @@ def check(name, live, reps):
         used, never = extras.needs(folder)
         row("uses nothing that add-ons cannot use", not never, "; ".join(never[:4]))
         more = [f"{p}: {where}" for p, where in used.items() if p not in m["may"]]
-        row("asks for everything it uses", not more, "; ".join(more))
+        row("asks for everything it uses", not more, "; ".join(more) + (". Do without it, or put it in may in addon.toml. For a file of its own there is host.keep and host.data, without files" * any(x.startswith("files:") for x in more)
+                                                                        or ". Do without it, or put it in may in addon.toml") * bool(more))
         idle = [p for p in m["may"] if p not in used and p != "private"]
         code = "".join(p.read_text("utf-8-sig") for p in folder.glob("**/*.py") if p != folder / "test.py").casefold()
         idle += [s for s in m.get("sites", {}) if s not in code]
@@ -293,7 +298,7 @@ def score(x, own, tries, reps):
         b = brain.make("brain", system).warm('Warm up. Reply with {"do":"look"} only.')
         try:
             for t in tries:
-                r = b.ask(f'Goal: {json.dumps(t["say"])}\n\nNo window is open in front.\nOpen windows:\n{{"window": 1, "app": "chrome.exe", "title": "New Tab"}}\nNow: Tuesday, 2:10 PM')
+                r = b.ask(f'Goal: {json.dumps(t["say"])}\n\nNo window is open in front.\nOpen windows:\n{{"window": 1, "app": "chrome.exe", "title": "New Tab"}}\nNow: Tuesday, June 09, 2026, 02:10 PM')
                 step = next((json.loads(line) for line in r["text"].splitlines() if line.strip().startswith("{")), {})
                 ok = step.get("do") == t["do"] if t["do"] else step.get("do") not in x.DO
                 right, total = right + ok, total + 1
