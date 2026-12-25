@@ -39,7 +39,7 @@ IDLE = 5600                                 # quiet frames, three minutes, until
 UM = r"(?:um+|uh+|uhm+|erm+)\b"
 FIRST_UM = re.compile(rf"(^|[.!?]\s+|\n)(?:{UM}[,.]?\s*)+(\w?)", re.I)
 MORE_UM = re.compile(rf"(?:[,.]?\s+{UM})+[,.]?(?=\s|$)", re.I)
-TWICE = re.compile(r"\b(the|a|an|to|of|and|i|we|my|your|for|with)(?:,? \1\b)+", re.I)
+TWICE = re.compile(r"(?!(?<=[\w,;:] )(?-i:A)\b)\b(the|a|an|to|of|and|i|we|my|your|for|with)(?:,? \1\b)+", re.I)         # a capital A inside a sentence is the letter: "vitamin A, a good one"
 TAKE_BACK = re.compile(r"(?:^|(?<=[.,!?;:\n]))\s*(?:(?:no|wait|oh|actually|okay),? )*(?:scratch|strike) that(?=\s*(?:[.,!?;]|$))[.,!?;]*\s*", re.I)
 NOT_THIS = r"(?<!\ba )(?<!\ban )(?<!\bthe )(?<!\bthis )(?<!\bthat )(?<!\bour )(?<!\bmy )(?<!\byour )(?<!\bhis )(?<!\bher )(?<!\btheir )(?<!\bits )(?<!\bone )(?<!\bwhole )(?<!\bword )(?<!\bbrand )(?<!\bin )(?<!\bper )(?<!\beach )(?<!\bevery )"
 LINE = re.compile(rf"([,.]?)\s*{NOT_THIS}\b(new paragraph|new line|next line|(?:next )?bullet point)\b(?! (?:of|for|from|is|was|has)\b)[,.:]?\s*", re.I)
