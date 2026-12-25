@@ -564,6 +564,8 @@ class Privacy:
                 a.plan = a.kept = a.open = None
             elif name == "weather" and not a.lately(since):
                 held.append("weather.json")
+            elif name == "notices":
+                held += a.lately(since)
             elif name == "teach":
                 a.draft = a.fresh = None        # what he showed and has not kept
             elif name == "servers":

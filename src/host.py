@@ -48,6 +48,7 @@ ADDONS["react"] = "React"
 
 ADDONS["renew"] = "Renew"           # its own new versions
 ADDONS["java"] = "Java"
+ADDONS["notices"] = "Notices"       # after habits: it offers what those can do
 ADDONS["pdfform"] = "Pdfform"
 ADDONS["inbox"] = "Inbox"           # after the others: what they understand comes first
 ADDONS["hearsay"] = "Hearsay"

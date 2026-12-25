@@ -3183,6 +3183,7 @@ class Server:
         self.settings, path = dict(record=True, listen=False, name="", agents=False, hold="Ctrl+Alt+D", words="", tidy=False, nudge=True, language="en", steps=False, keep=privacy.KEEP, talk=False, wake=False, phrase="Hey Terp", **dict.fromkeys(gaming.wants | gaming.live, True), **access.wants), self.data / "settings.json"
         self.lost = ""                                         # what could not be read at the start, for him
         self.settings.update(meter.LIMITS)
+        self.settings.update(notice=True)                      # may it count what he does often, see notices.py
         self.settings.update(inbox=False, skip="")             # may his notifications be read, and whose never
         self.settings.update(silent=False)                     # no microphone and no sound, see silent.py
         self.settings.update(news=True)                        # may it look for a new version of itself, see renew.py
@@ -3255,6 +3256,8 @@ class Server:
             return self.set(silent=m["on"])
         if m["t"] == "say steps":
             return self.set(steps=m["on"])
+        if m["t"] == "say notice":
+            return self.set(notice=m["on"])
         if m["t"] == "leave out":
             return self.set(skip="\n".join(x for x in (self.settings["skip"].strip(), m["name"]) if x))
         if m["t"] == "result":

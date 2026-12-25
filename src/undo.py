@@ -102,6 +102,7 @@ def big(text):
     return text[:1].upper() + text[1:]
 
 
+QUIET["notice"] = None              # what he takes is a habit, and habits.py notes that itself
 QUIET["numbers"] = None         # what was pressed by its number counts by itself
 
 
