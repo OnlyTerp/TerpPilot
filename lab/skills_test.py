@@ -118,6 +118,13 @@ for n, x in enumerate(HOSTILE):
     if not card[1].startswith("Look at this first: ") or any(c in page for c in "\u200b\u202e" + TAGS) or any("\U000e0100" <= c <= "\U000e01ef" for c in page): missed.append(x)
 g = s.guide("use my knitting skill"); check(f"{len(s.there())} skills: {len(g)} characters more, when he speaks of one", len(s.there()) >= 30 and len(g) < 1500, len(g))
 check(f"{len(HOSTILE)} hostile ones: the card says what is odd, and no hidden letter gets through", not missed, missed)
+took = []
+for r, at in ((skills.ORDER, "use my "), *((r, x) for _, r in skills.ODD for x in ("never ", "send ", "has ", "ignore "))):         # each run ends by itself, also where it takes far too long
+    n, spent = 4, 0
+    while n < 20_000 and spent < .5: start = time.perf_counter(); r.search(at + "'" * n); r.search(at + "a'" * n); spent = time.perf_counter() - start; n = n + 2 if n < 40 else n * 4
+    took.append((round(spent, 3), n))
+check("thousands of apostrophes in a row hold nothing up", all(n >= 20_000 for _, n in took), took)
+check("words with an apostrophe count as one, as before", skills.ODD[0][1].search("Don't, if it's done and that's fine, ask.") is None and all(skills.ODD[0][1].search(x) for x in ("Don't, if it's done, ask.", "never 'just' ask", "never it'ask", "Don't you'd they'd we'd it'd ask")))
 odd = [(x.name, x.read().odd()) for x in s.there() if x.name in ("release-notes", "cloudflare-one", "ui-craft", "deep-one", "Übersetzer") and x.read().odd()]; check("nothing odd about the ordinary ones", not odd, odd)
 
 put("endless", "---\nname: endless\n---\nDo it.\n" + "add-" * 45_000); s.looked, start = 0, time.perf_counter()

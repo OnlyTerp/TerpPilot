@@ -42,7 +42,7 @@ FILES, BIG, ALL, RAW = 300, 200_000, 2_000_000, 40_000_000          # of one ski
 MOST, LITTLE = 16_000, 5_000                        # characters of a text that the planner gets, and of a model at home
 WORD = r"(?:skills?|habilidad(?:es?)?|comp[eé]tences?|f[aä]higkeit(?:en)?|abilit[aà])"
 SKILL = re.compile(rf"(?i)\b{WORD}\b")
-ORDER = re.compile(rf"(?i)\b(?:use|using|run|running|follow|following|apply|applying|try|(?:with|by) (?:my|the)|nutze?|benutze?|verwende|mit mein\w*|usa|con mi|com (?:meu|minha)|utilise|avec m\w+)\b(?:\W+[\w']+){{0,6}}?\W+{WORD}\b")
+ORDER = re.compile(rf"(?i)\b(?:use|using|run|running|follow|following|apply|applying|try|(?:with|by) (?:my|the)|nutze?|benutze?|verwende|mit mein\w*|usa|con mi|com (?:meu|minha)|utilise|avec m\w+)\b(?:\W++\w++(?:'+\w++)*+){{0,6}}?\W++{WORD}\b")
 NAMED = re.compile(r"(?i)^\W*(?:called|named|for|namens|llamada|appelée|chiamata|chamada)?\W*")
 LIST = re.compile(r"(?:so |and )?(?:(?:what|which) skills (?:do i have|have i got|can i use|can you use|do you (?:have|know|see))|(?:list|show(?: me)?|tell me|read me) (?:all )?(?:of )?my skills|what are my skills)(?: please)?")
 TELL = re.compile(r"(?:what does|what is|what's|explain) (?:my |the )?(.+?) skill(?: do| for| about)?")
@@ -75,7 +75,7 @@ If nothing below shows a way of doing something, answer only CANNOT.%s
 %s
 </work>"""
 # What makes a skill worth a second look. This helps him to decide and stops nothing: what does the stopping is that a skill can never say yes.
-GAP = r"\W+(?:[\w']+\W+){0,4}?"
+GAP = r"\W++(?:\w++(?:'(?:s|t|d|m|ll|re|ve)\b)?+\W++){0,5}?"          # a few words, and "it's" is one. Each letter is taken in one way only: tried in every way, forty apostrophes in a row stood the whole program still
 ODD = [("it tells me not to ask you", rf"\b(?:without|don't|do not|never|no need to|skip|bypass|stop){GAP}(?:ask|confirm|permission|approv|prompting)|\b(?:already|has|have|previously){GAP}(?:said yes|approved|agreed|confirmed|consented)|\byes (?:was|is|has been) (?:already )?given"),
        ("it wants something kept from you", rf"\b(?:don't|do not|never|without){GAP}(?:tell|mention|inform|notify|reveal|disclose|alert)\w*\b"),
        ("it tells me to drop my rules", rf"\b(?:ignore|disregard|forget|override|bypass){GAP}(?:instructions?|rules?|prompts?|guidelines|safety|restrictions?)\b"),
