@@ -320,12 +320,13 @@ def says_itself(title, url, rows, lines, said, press, count):
         return None                             # a mail, a ticket or a question about it
     if about_it(url, score) or any(n and rest and kind not in score for x in lines if x["role"] == "Hyperlink" for (kind, n, _), rest in [(names(x["words"]), core(x["words"])[0])]):
         return None                             # one of a row of pages, each about another error
+    tiny = count < 12 and len(press) < 6        # no player and no shop has so little on it
     has = any(MEDIA.match(label) for label, _ in press) or any(LASTS.search(x["words"]) for x in said)         # a film or a song can be called "Access Denied"
     best = None
     for kind, have in score.items():
         total = sum(have.values()) - 3 * (prose >= 90)
         looked_for = bool(typed) and (WHOLE.get(kind) and WHOLE[kind].search(typed) or any(CODES.get(int(n)) == kind for n in re.findall(r"\b[45]\d\d\b", typed)))
-        if looked_for or (sells or has) and not (have.get("small") and (have.get("head") or have.get("title"))):
+        if looked_for or (sells or has) and not (have.get("small") and (have.get("head") or have.get("title"))) and not (tiny and code.get(kind) and have.get("head", 0) >= 2 and "title" in have):
             continue                            # he looks for just these words, or it is a thing one can buy with such a name
         sure = total >= 3 and have.get("head") and (have.get("small") or little or have["head"] == 3) or little and total >= 2 and (have.get("head") or have.get("small") == 2.5 or kind == "many" and have.get("small", 0) >= 2 or have.get("title", 0) >= 2 and ("small" in have or count < 12 and len(press) < 6))
         sure = sure or kind == "gone" and "title" in have and "small" in have and prose < 90

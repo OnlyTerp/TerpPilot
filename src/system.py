@@ -1129,7 +1129,8 @@ CERTAIN = [(re.compile(p), step) for p, step in (
 SNAP = re.compile(rf"(?:snap|put|move|dock|stick|throw|tile) (.+?) ?(?:over )?(?:to |on |in |at |into |onto )?(?:the )?({WHERE}|top half|bottom half)(?: (?:side|half|corner))?(?: of (?:the |my )?(?:screen|monitor))?|snap (left|right)|(cent(?:er|re)) (.+)")
 SIDES = re.compile(r"(?:(?:put|place|have|show|i want|snap|open) )?(.+?) on (?:the )?(left|right)(?: (?:side|half))?(?: and)? (?:put )?(.+?) on (?:the )?(left|right)(?: (?:side|half))?")
 BESIDE = re.compile(r"(?:put|place|show|open|tile|snap|have) (.+?) (?:and|next to|beside|with) (.+?)(?: side by side| next to each other)?|split (?:the |my )?screen (?:between|with) (.+?) and (.+)")
-TURN = re.compile(r"(?:turn|bring) (.+?) (up|down)(?: (?:a (?:little|bit)|a little bit|some))?|(mute|unmute) (.+)|(?:set|turn|put|bring) (.+?)(?:'s)?(?: volume)? (?:down |up )?(?:to|at) (.+?)(?: percent)?|turn (?P<way>up|down) (?P<app>.+?)(?:'s volume)?(?: (?:a (?:little|bit)|a little bit|some))?")
+# "Bring Discord up" shows it, as "bring up Discord" does
+TURN = re.compile(r"(?:turn|bring(?! .*\bup(?! to\b))) (.+?) (up|down)(?: (?:a (?:little|bit)|a little bit|some))?|(mute|unmute) (.+)|(?:set|turn|put|bring) (.+?)(?:'s)?(?: volume)? (?:down |up )?(?:to|at) (.+?)(?: percent)?|turn (?P<way>up|down) (?P<app>.+?)(?:'s volume)?(?: (?:a (?:little|bit)|a little bit|some))?")
 USES = re.compile(r"what(?:'s| is) (?:using|eating|hogging|taking(?: up)?)(?: up)?(?: all)?(?: of)?(?: (?:my|the|so much|that much))? (cpu|processor|memory|ram|gpu|graphics card|graphics|disk)(?: (?:usage|power|space))?|"
                   r"(?:what(?:'s| is)|how(?:'s| is|'s)) (?:my|the) (cpu|processor|memory|ram|gpu)(?: (?:usage|use|load|doing|at|temperature|temp))*|how much (memory|ram|cpu|gpu)(?: (?:am i|is|do i|are we))?(?: (?:using|used|in use|being used|have left|left|free))?")
 OUTPUT = re.compile(r"(?:switch|change|set|move|put|send) (?:the |my )?(?:sound|audio|output|speakers?)(?: output| device)? (?:over )?(?:to|through|on) (?:the |my )?(.+)|(?:use|switch to) (?:the |my )?((?:\w+ )?(?:headphones|headset|speakers|earbuds|airpods))")
@@ -2623,7 +2624,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             by, to = reflex.number(m["by"] or ""), reflex.number(exact) if exact else way
             if to is not None and (by or not m["by"]):
                 return dict(do="sys", act="brightness", to=to, **(dict(by=by) if by else {}))
-        if (m := BRIGHTER.fullmatch(t)) and (by := reflex.number(m["by"])) and m["by"] not in ("half", "halfway"):
+        if (m := BRIGHTER.fullmatch(t)) and (by := reflex.number(m["by"])) and m["by"] not in ("half", "halfway") and (by <= 30 or " by " in t):       # "down seventy" would be nearly black
             return dict(do="sys", act="brightness", to=m["way"], by=by)
         if (m := SETTING.fullmatch(t)) and (name := next((x for x in (m[2], m[2].removesuffix("s")) if x in PAGES), None)) and (m[1] or name in PLAIN):
             return dict(do="sys", act="settings", to=m[2])

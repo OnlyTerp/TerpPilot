@@ -43,6 +43,9 @@ def pages_told():
     check("in a moment", sorted(slow)[len(slow) // 2] < 3, f"{sorted(slow)[len(slow) // 2]:.1f} ms")
     many = [row("Text", "Harbour line number %d is late today" % n, n=n) for n in range(900)]; began = clock(); webstate.state("Times", "https://a.example/", many); check("a long page as well", clock() - began < .06, clock() - began)
     s = webstate.state
+    small = [row("Text", "404 Not Found", 8, 120, 300, 157, n=1), row("Text", "Some words about the harbour", n=2), row("Hyperlink", "Home", n=3), row("Button", "Like", n=4)]
+    check("a small error page with a button to like it", (t := s("404", "https://a.example/x", small)) and t.kind == "gone", str(t))
+    check("and a song of that name is a song", s("404 Not Found", "https://a.example/x", small + [row("Hyperlink", f"Song {n}", n=n) for n in range(5, 30)]) is None)
     check("no page, no state", s("New tab", "chrome://newtab/", []) is None and s("Settings", "edge://settings", [row("Text", "Page not found")]) is None and s("", "", []) is None and s("App", "vscode-file://x", []) is None)
     check("the browser's own question is not the page", s("Shop", "https://a.example/", [row("Text", "Access denied", win=5), row("Button", "Buy lamp")]) is None)
     t = s("", "chrome-error://chromewebdata/", [row("Text", "Dangerous site"), row("Button", "Back to safety", n=1)]); check("a site that the browser warns about", t.kind == "unsafe" and "not click past" in t.help)
@@ -165,7 +168,7 @@ def planner():
 
 
 def in_chrome():
-    """Real errors in a real Chrome. Written on a PC without Windows: it has never run so far."""
+    """Real errors in a real Chrome."""
     import http.server, threading
     from hands import Hands
     import desktop, pages as lab
@@ -185,7 +188,9 @@ def in_chrome():
         for where, want in ((at + "/404", "gone"), (at + "/502/always", "server"), ("http://127.0.0.1:1/", "failed"), ("http://nowhere.invalid/", "name")):
             try: g.visit(where)
             except pilot.Stop as e: print("   ", e)
-            time.sleep(.6); check(f"{where}: {want}", kind(g) == want, str(webstate.of(g)))
+            end = time.time() + 12              # a name that does not exist can take a machine some seconds to give up on
+            while (got := kind(g)) != want and time.time() < end: time.sleep(.3)
+            check(f"{where}: {want}", got == want, f"{got} {g.title!r} {g.url!r} {[(r['role'], r['label'][:60]) for r in g.body[:12]]}")
         d = desktop.Desktop.__new__(desktop.Desktop); s.show("arrived.html"); g = lab.page.Page(h, s.pid, s.hwnd); g.app = lab.APP; g.read(); g.visit(at + "/200"); g = d.go(at + "/502/once", True, g); check("a 502 is loaded once more by itself", tries["/502/once"] == 2 and kind(g) is None, tries)
         g = d.go(at + "/502/more", True, g); check("and only once", tries["/502/more"] == 2 and kind(g) == "server", tries)
     finally: s.tab.close(); lab.lc.stop(); h.close()

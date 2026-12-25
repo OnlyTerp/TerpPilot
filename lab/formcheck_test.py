@@ -109,6 +109,8 @@ def whole_pages():
         check(f"{name}: all of it, in the order of the page", got == all_, got)
     s = look(SNAPS["signup"], (0, 0, 1280, 900)); say = formcheck.spoken(s)
     check("signup: as he hears it", say == 'Still missing: Last name, Country and your tick at "I agree to the Terms of service and the...". Not right yet: Email address: "Please enter a valid email address"; Password still needs "One capital letter".', say)
+    tiny = [(x[0], (0, 0, 0, 0), *x[2:]) if x[2] in ("Met:", "Not met:") else x for x in SNAPS["signup"]]
+    check("signup: with marks that have no size", 'still needs "One capital letter"' in (got := str([f.why for f in look(tiny).finds])), got)
     check("signup: neither the trap for robots, the search nor the letter in the footer", "Website" not in say and "Search" not in say and "Your email" not in say and s.button == "Create account" and s.grey)
     say = formcheck.for_planner(s); check("signup: the planner is told that the tick is not its own", '"Last name" is empty' in say and "only he can agree" in say, say)
     s = look(SNAPS["kasse"], (0, 0, 1280, 900)); check("kasse: the coupon is nobody's duty, and the step is known", s.step == (2, 4) and s.free == ["Adresszusatz"] and s.grey, s)
@@ -318,7 +320,8 @@ def pages_too():
     try:
         for name, some in (("signup", ("Last name", "Country", "I agree", "Email address", "One capital letter")), ("permit", ("Full name", "Year", "What kind of boat")), ("kasse", ("Straße", "Ort", "Land", "Anrede", "AGB", "PLZ", "TT.MM.JJJJ")), ("devis", ("E-mail", "Votre projet", "Date souhaitée", "robot"))):
             g = s.show(f"formcheck-{name}.html"); s.js("scrollTo(0, 0)"); time.sleep(.4); t = time.perf_counter(); say = f.serve(dict(do="formcheck"), g); ms = 1000 * (time.perf_counter() - t)
-            check(f"page: {name}, {ms:.0f} ms", all(x in say for x in some), say); check(f"page: {name} was only read", s.did == [], s.did)
+            near = [(r["role"], r["at"], r["label"][:40]) for r in g.body if re.search("(?i)met|capital|characters|password", r["label"])] if name == "signup" else ""
+            check(f"page: {name}, {ms:.0f} ms", all(x in say for x in some), f"{say} {near}"); check(f"page: {name} was only read", s.did == [], s.did)
     finally:
         s.tab.close(); lab.lc.stop(); h.close()
 
