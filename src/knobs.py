@@ -54,22 +54,24 @@ def flat(text):
 
 # "Pin (Ctrl+Shift+P)", "Pin Ctrl+Shift+P": many programs that are made of a web page write the shortcut into the name. One key alone counts only if nobody would name a thing like that
 MOD = r"(?:ctrl|control|strg|alt|altgr|option|shift|umschalt|maj|cmd|command|win|windows|super|meta)"
-SHORTCUT = re.compile(rf"\s*(?:[(\[](?:(?:{MOD}\s?\+\s?)+[^\s()\[\]]+|f\d{{1,2}}|del|entf|suppr)[)\]]|\s(?:{MOD}\+)+[^\s+]+)$")
+KEY = r"(?:\S|f\d{1,2}|enter|return|esc|escape|tab|space|spacebar|backspace|del|delete|ins|insert|home|end|pgup|pgdn|page ?(?:up|down)|(?:arrow ?)?(?:up|down|left|right)|plus|minus|entf|einfg|eingabe|leertaste|pos1|ende|suppr|entr\u00e9e)"
+SHORTCUT = re.compile(rf"\s*(?:[(\[](?:(?:{MOD}\s?\+\s?)+{KEY}|f\d{{1,2}}|del|entf|suppr)[)\]]|\s(?:{MOD}\+)+{KEY})$")
+bare = lambda name: name if re.search(r"(?:ctrl|control|strg)\s?\+\s?alt\s?\+\s?(?:del|entf)", name) else re.sub(r"(?:\.{3}|\u2026)$", "", SHORTCUT.sub("", name))       # "Send Ctrl+Alt+Del" sends just that
 
 
 def one(want, names, what="here", loose=False):
     """Which of these names is meant. Loose also takes the only one that begins with the words, holds them or is one of what they are many of: right for a list of countries, never for a menu,
     where he is asked about the words that were given and not about the entry they happen to fit."""
     want, have = flat(want), [flat(n) for n in names]
-    for fits in (lambda n: n == want, lambda n: SHORTCUT.sub("", n) == want, lambda n: n.startswith(want), lambda n: want in n, lambda n: words.stem(n) == words.stem(want) != [])[:5 if loose else 2]:
+    for fits in (lambda n: n == want, lambda n: bare(n) == want, lambda n: n.startswith(want), lambda n: want in n, lambda n: words.stem(n) == words.stem(want) != [])[:5 if loose else 2]:
         hits = [i for i, n in enumerate(have) if want and n and fits(n)]
         if len(hits) == 1:
             return hits[0]
         if hits:
             raise ValueError(f"{len(hits)} entries fit {want!r} {what}: " + ", ".join(names[i] for i in hits[:12]))
     if loose:                               # "Price: low to high" for "Price, low to high"
-        bare = lambda n: " ".join(re.sub(r"[,;:](?=\s|$)|\s[-\u2013\u2014](?=\s)", " ", n).split())        # only these: "A-" is not "A+", and "C" is not "C++"
-        hits = [i for i, n in enumerate(have) if bare(want) and bare(n) == bare(want)]
+        only = lambda n: " ".join(re.sub(r"[,;:](?=\s|$)|\s[-\u2013\u2014](?=\s)", " ", n).split())        # only these: "A-" is not "A+", and "C" is not "C++"
+        hits = [i for i, n in enumerate(have) if only(want) and only(n) == only(want)]
         if len(hits) == 1:
             return hits[0]
     raise ValueError(f"{want!r} is not {what}. There is: " + ", ".join(json.dumps(n, ensure_ascii=False) if "," in n else n for n in names if n)[:900])

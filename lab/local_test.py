@@ -75,9 +75,9 @@ for want, names, loose in (("Price", kinds, True), ("save as", ["Save, as"], Fal
     try: knobs.one(want, names, loose=loose); check(f"{want!r} is not clear", False)
     except ValueError as e: check(f"{want!r} is not clear, and where one entry ends can be seen", "2 entries" in str(e) or '"Save, as"' in str(e), e)
 
-keyed = ["Find", "Pin thread (Ctrl+Shift+P)", "Settle Ctrl+Shift+S", "Rename (F2)", "Delete (Del)", "Paste (Ctrl+V)", "Paste (Ctrl+Shift+V)", "Copy (A)", "Go to (Home)", "New Alt + N"]
-check("an entry with its shortcut behind it is found by its name", [knobs.one(x, keyed) for x in ("Pin thread", "settle", "Rename", "Delete", "Pin thread (Ctrl+Shift+P)")] == [1, 2, 3, 4, 1])
-for want in ("Pin", "Paste", "Copy", "Go to"):
+keyed = ["Find", "Pin thread (Ctrl+Shift+P)", "Settle Ctrl+Shift+S", "Rename (F2)", "Delete (Del)", "Paste (Ctrl+V)", "Paste (Ctrl+Shift+V)", "Copy (A)", "Go to (Home)", "New Alt + N", "Save as... (Ctrl+Shift+S)", "Zoom in Ctrl++", "Send Ctrl+Alt+Del", "Open Windows+Linux", "Toggle Shift+Click", "Next page (Ctrl+Page Down)"]
+check("an entry with its shortcut behind it is found by its name", [knobs.one(x, keyed) for x in ("Pin thread", "settle", "Rename", "Delete", "Pin thread (Ctrl+Shift+P)", "Save as", "zoom in", "next page")] == [1, 2, 3, 4, 1, 10, 11, 15])
+for want in ("Pin", "Paste", "Copy", "Go to", "Send", "Open", "Toggle"):
     try: check(f"  {want!r} is not", False, knobs.one(want, keyed))
     except ValueError as e: check(f"  {want!r} is not", "2 entries" in str(e) if want == "Paste" else "is not here" in str(e), e)
 
