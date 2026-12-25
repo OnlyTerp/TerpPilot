@@ -40,14 +40,18 @@ def usable(phrase):
         return "That already means something. Take other words"
 
 
+VERB = re.compile(r"(?i)(?:turn|type|tap|tell|try|take|play|open|close|put)$")      # "Hey, turn it up" is his phrase with half of it lost, and what he wants begins at "turn"
+AGAIN = .2              # how far the phrase may be off where it is only looked for a second time: "Hey Terp! Hey Turb, what time is it?"
+
+
 def behind(text, phrase):
     """What he said after the phrase, however the model wrote the phrase down."""
     one, said = likely.Sounds([phrase]), text.split()
-    for _ in range(2):                          # some say it twice
-        far, n = min(((float(one.near(likely.sound(" ".join(said[:k])))[0]), k) for k in range(1, min(len(said), len(phrase.split()) + 2) + 1)), default=(1, 0))
-        if far > .45:
+    for most in (.45, AGAIN):                   # some say it twice. But the first time it is known to be there, and "heat up the soup" behind it is a request
+        far, n = min(((float(one.near(likely.sound(" ".join(said[:k])))[0]), k) for k in range(1, min(len(said), len(phrase.split()) + 2) + 1) if not words.is_stop(" ".join(said[:k]))), default=(1, 0))       # a stop is never part of it: "Hey Stella, hey, stop"
+        if far > most:
             break
-        said = said[n:]
+        said = said[n - (far > AGAIN and n < len(said) and bool(VERB.match(said[n - 1]))):]
     rest = re.sub(r"^\W+", "", " ".join(said))
     return rest[:1].upper() + rest[1:]
 
@@ -75,7 +79,7 @@ class Phrase:
         said = self.tokens.decode(got.sequences_ids[0]).split()
         said = said[:1] if len(set(words.clean(" ".join(said)))) == 1 else said         # the small model writes a single word twice
         far, n = min(((float(self.names.near(likely.sound(" ".join(said[:k])))[0]), k) for k in range(1, min(len(said), len(self.phrase.split()) + 1) + 1)), default=(1, 0))
-        if n == len(said) < len(self.phrase.split()) and self.starts.near(likely.sound(" ".join(said))).min() < .45:
+        if n == len(said) < len(self.phrase.split()) and self.starts.near(likely.sound(" ".join(said))).min() < min(.45, far):       # "Pilot, wakeup" is two words and yet all of it
             return None
         if far > .45:
             return False
