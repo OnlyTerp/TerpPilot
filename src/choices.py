@@ -91,6 +91,7 @@ PARTS["scrolls"] = "Scrolling", "Half a page or three, sideways, or only the sid
 PARTS["react"] = "The right moment", "Presses something the moment it appears, one target after another if you like, and plays 2048"
 PARTS["spelling"] = ("Spelling", "Say spell and the letters, or spell mode. Spell that says a word letter by letter")
 PARTS["amend"] = "Editing by voice", "Select the last sentence, replace Tuesday with Thursday, all caps that. Also while you dictate"
+PARTS["fields"] = "Forms, field by field", "Next field, what is still empty, or go through this form with me. It never sends the form"
 
 
 PARTS["pointer"] = ("The mouse by voice", "Say mouse left, then stop, then click. Also drag from here, and where is the mouse")

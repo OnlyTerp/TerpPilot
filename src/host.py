@@ -75,6 +75,7 @@ ADDONS = dict(backup="Backup") | ADDONS         # before the routines: "what's s
 ADDONS["onair"] = "Onair"
 ADDONS["keys"] = "Keys"             # late: the numbers, a canvas and a held key come before a plain "press"
 ADDONS["menuing"] = "Menuing"       # after the others: "add" and "open" mean other things first
+ADDONS["fields"] = "Fields"
 
 
 def screens():

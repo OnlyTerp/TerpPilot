@@ -120,6 +120,7 @@ CAN = {
     "guide": "You show them how to do something themselves, pointing at each control and waiting until they did it.",
     "follow": "You follow a YouTube tutorial or recipe together with them: it stops after each step until they did it, and you point at the place in their own window. Hand over next, again and back.",
 }
+CAN["fields"] = "You go through a form with them field by field: next field, what is in it, what is still empty, what is wrong with it, or go through this form with me. Hand that over. You never send a form that way."
 
 
 OUT = "ChatGPT is signed out. Sign in once, then press Talk."

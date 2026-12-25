@@ -734,7 +734,7 @@ class Session:
             f = {k: "(not kept)" if isinstance(v, str) and k not in ("status",) else v for k, v in f.items()}
         if self.mode == "dictate" and kind in ("here", "heard"):
             f["text"] = "(dictated)"
-        if self.mode == "count" and kind == "here" and door.ask(self.host, "count", "held", broke=True):
+        if self.mode == "count" and kind == "here" and door.ask(self.host, *self.taker("held"), broke=True):
             f["text"] = "(not kept)"                    # he talks to somebody else
         line = json.dumps(dict(at=round(time.time(), 2), kind=kind, **privacy.clean(f)), ensure_ascii=False, default=str) + "\n"
         try:
@@ -868,8 +868,8 @@ class Session:
         if self.state != "live":
             return
         self.state, self.desktop.eager, self.goes_on = "idle", False, kept
-        if count := getattr(self.host, "count", None):          # also when he dictates in the middle of it
-            count.stop()
+        for one in filter(None, (getattr(self.host, x, None) for x in ("count", "fields"))):          # also when he dictates in the middle of it
+            one.stop()
         p = self.pending
         if p and kept:                          # it was heard in this call. In the next one a yes may be about anything, so it is asked again first
             p.update(put=None, heard=None, anew=True)
@@ -1043,6 +1043,11 @@ class Session:
         threading.Thread(target=fresh, daemon=True).start()
 
     # ---- ways of listening ------------------------------------------------
+    def taker(self, what):
+        """Who takes his words while the mode is "count": the way through a form, if he is on one, or else the count. As door.ask wants it."""
+        fields = getattr(self.host, "fields", None)
+        return ("fields", "walk." + what) if fields and (fields.walk.on or not getattr(self.host, "count", None)) else ("count", what)
+
     def set_mode(self, to, line="", sub=None):
         """"" as always; hush: works, says nothing; hold: he is talking to somebody else; dictate: what he says is typed."""
         was, self.mode, self.turned = self.mode, to, time.time()
@@ -1059,14 +1064,14 @@ class Session:
             self.voice.know(dict(hush="The user wants quiet. Pass on requests as always, but say nothing at all until they say you can talk again.",
                                  hold="The user is talking to somebody else now. Say nothing and pass nothing on until told that they are back.",
                                  dictate="The user is dictating text that is typed for them. Say nothing and pass nothing on until told that they are done.",
-                                 count="The user is calling out numbers for a list. Say nothing and pass nothing on until told that they are done.").get(
+                                 count="The user is calling out what goes into a list or a form. Say nothing and pass nothing on until told that they are done.").get(
                 to, "You may talk again, and requests are passed on as always. Do not mention this."))
         except RuntimeError as e:
             self.log("note", text=str(e))
 
     def counts(self, text, began, **how):
         """What he says while it counts is for that part. One that cannot take it must not keep him in there."""
-        if door.ask(self.host, "count", "listen", text, began, named=how, broke="broke") == "broke":
+        if door.ask(self.host, *self.taker("listen"), text, began, named=how, broke="broke") == "broke":
             self.set_mode("", "Listening")
         return True
 
@@ -1770,7 +1775,7 @@ class Session:
         if (self.speaking and left and not self.far() and not words.is_nod(left, True) and not words.is_um(left)
                 and (len(words.clean(left)) > 1 or words.is_stop(left) or words.says_no(left)) and not self.speakers.surely(self.ears.since, time.perf_counter())):
             self.cut = time.perf_counter()
-            door.ask(self.host, "count", "hush") if self.mode == "count" else self.voice.hush()
+            door.ask(self.host, *self.taker("hush")) if self.mode == "count" else self.voice.hush()
 
     def went_on(self, head):
         """The brain has a step ready. Many a pause is as long as it thinks, so this is the last moment to notice that he went on: then it starts over with all of it,
@@ -2733,7 +2738,7 @@ class Session:
         self.moved = self.his = time.time()
         live, at_work = self.state == "live", words.is_stop(text) and self.at_work()       # asked before its voice is quiet: that counts as well
         if self.alone:
-            door.ask(self.host, "count", "hush") if self.mode == "count" else self.voice.hush()         # he is doing something else now, so it does not go on talking
+            door.ask(self.host, *self.taker("hush")) if self.mode == "count" else self.voice.hush()         # he is doing something else now, so it does not go on talking
         if self.rung(text):
             return
         if self.ends(text):
