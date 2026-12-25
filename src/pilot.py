@@ -687,18 +687,67 @@ def twins(window, row):
 
 
 def as_it_was(window):
-    """A normal window, to see after his yes whether it is still the same one: all that has to stay, and the lines of its lists, where one more may come."""
-    listed, stays, rows = lambda e: e and (e["role"] in ("ListItem", "DataItem", "TreeItem") or listed(window.rows.get(e.get("parent_index")))), [], Counter()
-    for e in window.rows.values():
+    """A normal window, to see after his yes whether it is still the same one: all that has to stay, the lines of its lists, each with what stands in it, where one more may come, and its words. All in their order."""
+    def line(i):
+        while (e := window.rows.get(i)) and e["role"] not in ("ListItem", "DataItem", "TreeItem"):
+            i = e.get("parent_index")
+        return i if e else None
+    stays, rows = [], {}
+    for i, e in window.rows.items():
         what = e["role"], e.get("label"), e.get("value"), e.get("selected"), e.get("enabled"), e.get("open"), str(e.get("range"))
-        rows.update([what]) if listed(e) else stays.append(what)
-    return stays, rows, Counter(effects.lines("\n".join([getattr(window, "title", "") or ""] + list(getattr(window, "labels", ())))))
+        (stays if (at := line(i)) is None else rows.setdefault(at, [])).append(what)
+    return stays, list(map(tuple, rows.values())), effects.lines("\n".join([getattr(window, "title", "") or ""] + list(getattr(window, "labels", ()))))
+
+
+def added(was, now):
+    """What came in between, if all that was there still is, in the same order. Else nothing, not even an empty list."""
+    left, came = list(reversed(was)), []
+    for x in now:
+        if left and left[-1] == x:
+            left.pop()
+        else:
+            came.append(x)
+    return None if left else came
 
 
 def only_more(was, now):
-    """Nothing is different but a clock, or a line or two that came into a list. They are not selected, and no other words came with them. A list that fills up is another list."""
-    came = now[1] - was[1]
-    return was[0] == now[0] and not was[1] - now[1] and (not came or was[1] and sum(came.values()) < 4) and not any(x[3] for x in came) and not was[2] - now[2] and all(any(text in str(x[1]) for x in came) for text in now[2] - was[2])
+    """Nothing is different but a clock, or a line or two that came into a list. They are not selected, and no other words came with them. A list that fills up is another list.
+    The order counts: another line selected, or two amounts that changed places, are the same words in another order."""
+    lines, words = added(was[1], now[1]), added(was[2], now[2])
+    if was[0] != now[0] or lines is None or words is None:
+        return False
+    came = [x for line in lines for x in line]
+    return (not came or bool(was[1]) and len(came) < 4) and not any(x[3] for x in came) and all(any(text in str(x[1]) for x in came) for text in words)
+
+
+def beside(rows, same):
+    """For every control that has the same name (same: their numbers): what stands in its line, or in its part of the window. That goes as far up as there is no other one of that name."""
+    above, out = {}, {}
+    for n in rows:
+        way, up = [], n
+        while up in rows and up not in way:
+            way.append(up)
+            up = rows[up].get("parent_index")
+        above[n] = way
+    many = Counter(x for n in same for x in above[n])
+    for n in same:
+        top = next((x for x in reversed(above[n]) if many[x] == 1), n)
+        out[n] = [(r["role"], r.get("label"), r.get("value")) for i, r in rows.items() if top in above[i]]
+    return out
+
+
+def moved(had, now, i, name):
+    """Several controls have the same name, the brain gave the number of one of them, and the window was read again since. Which number has it now? Nothing if that is not certain.
+    had, now: the controls as the brain was told them, and as they are; name: gives role and name of one, to compare."""
+    old, new = ([n for n, r in rows.items() if name(r) == name(had[i])] for rows in (had, now))
+    was, is_ = beside(had, old), beside(now, new)
+    alone, level = list(was.values()).count(was[i]) == 1, len(old) == len(new)
+    if is_[i] == was[i] and (alone or level) and all(name(r) == name(now.get(n)) for n, r in had.items() if n < i):
+        return i                                # nothing came or went above it, so no number up to there has moved
+    fits = [n for n in new if is_[n] == was[i]]
+    if alone and len(fits) == 1:
+        return fits[0]
+    return i if level and not fits and is_[i] not in was.values() else None        # what stands beside it says something else now, as a number does after a press on its plus
 
 
 def looks(row):
@@ -1248,6 +1297,11 @@ class TerpPilot:
         if step["id"] in same:
             if len(same) > 1 and self.names and self.names.mixed(window, meant, step):
                 raise Stop(f"the dialog that came up has a {meant[1]!r} too, so it is not certain which one that number means")
+            if len(same) > 1 and "called" not in step and self.names and window.at["window_id"] == self.names.at and (had := self.names.rows) is not window.rows and had.get(step["id"]) and name(had[step["id"]]["role"], had[step["id"]].get("label")) == name(*meant):
+                id = moved(had, window.rows, step["id"], lambda r: r and name(r["role"], r.get("label")))
+                if id is None:
+                    raise Stop(f"the window has changed since, so it is not certain which {meant[1]!r} that number means")
+                return step if id == step["id"] else dict(step, id=id)
             return step
         if len(same) != 1:
             raise Stop(f"that control now says {now[step['id']][1]!r}" if step["id"] in now else "that control is gone")
@@ -1380,7 +1434,7 @@ class TerpPilot:
                 return window.look().sight.scene(step, window)
             if page:
                 return window.read().signature(step), has() and window.look().painted and window.sight.around(window)
-            return (window.look if has() else window.read)().describe(), window.text
+            return (window.look if has() else window.read)().describe(), window.text, [(r.get("selected"), r.get("enabled")) for r in window.rows.values()]       # the last: of a very full window not every line is described
         what = None if flow else self.risk(step, window) or self.struck(step, window) or step.get("careful")     # careful: an add-on knows that this one needs a yes
         if anew and not what:                       # it asked before, so by now it is about something else
             raise Stop("the window changed while waiting for approval, so the approval was dropped")
