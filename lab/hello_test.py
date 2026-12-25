@@ -138,7 +138,7 @@ def rules():
             if line: return line.pop()
             raise Over
         real = Fake(jobs=Fake(get=get), epoch=1, state="live", active=None, alone=False, pending=None, asked=(0, 0), wrote=0, goals=0, only_shown=False, offers=lambda *a: {}, push=lambda **m: None, log=lambda *a, **k: None, desktop=Fake(current=lambda: None),
-                    lane=threading.RLock(), refresh=lambda: None, rests=lambda: None, terppilot=Fake(run=lambda *a, **k: dict(r), sent=0, brain=Fake(long=9)), host=Fake(addons=dict(hello=H), hello=H, noted=lambda *a: None, shown=0), done_quietly=lambda *a: told.append("shown"), tell=lambda x: told.append("said"))
+                    lane=threading.RLock(), refresh=lambda: None, rests=lambda: None, takes=lambda goal, early: None, halfway=lambda n: "Stopped.", terppilot=Fake(run=lambda *a, **k: dict(r), sent=0, brain=Fake(long=9)), host=Fake(addons=dict(hello=H), hello=H, noted=lambda *a: None, shown=0), done_quietly=lambda *a: told.append("shown"), tell=lambda x: told.append("said"))
         try: app.Session.carry_out(real)
         except Over: return told
     check("asked for help out loud, it answers out loud", all(spoken(x, dict(do="hello", act="ideas")) == ["said"] for x in ("help", "Help me out", "Show me what you can do.")), spoken("help", dict(do="hello", act="ideas")))
