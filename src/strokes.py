@@ -112,7 +112,8 @@ class Pen:
         """Posted, unless keys are to be held with it, or he holds one that must not count: then the window is told so for that moment only. A trip has told it already."""
         if self.trip or not hold and not self.stuck and not any(u.GetAsyncKeyState(m) & 0x8000 for m in MODS[:3]):
             for m in messages:
-                u.PostMessageW(self.hwnd, *m)
+                if m[0] != 0x102:               # from a key that waits in its queue the window makes the letter by itself. Only one that is sent past the queue needs it
+                    u.PostMessageW(self.hwnd, *m)
             return
         them, me, out = u.GetWindowThreadProcessId(self.hwnd, None), k.GetCurrentThreadId(), c.c_size_t()
         was = (c.c_ubyte * 256)()
