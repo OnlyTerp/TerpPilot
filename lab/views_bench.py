@@ -50,7 +50,7 @@ TRUTH = r"""() => {
     const top = e.tagName == "TEXTAREA" ? r.top + parseFloat(s.paddingTop) : r.top + (r.height - high) / 2
     for (const word of text.split(/\s+/).filter(Boolean)) { const wide = pen.measureText(word).width; if (x + wide < r.right) add(word, {left: x, top, width: wide, height: high}); x += wide + pen.measureText(" ").width }
   }
-  const words = e => e.innerText.trim().replace(/\s+/g, " ")
+  const words = e => (e.innerText ?? e.textContent ?? "").trim().replace(/\s+/g, " ")
   const things = [...document.querySelectorAll("[data-is]")].map(e => ({e, r: e.getBoundingClientRect()})).filter(({r}) => seen(r)).map(({e, r}) =>
     ({role: e.dataset.is, name: e.dataset.name ?? words(e), also: e.dataset.name ? words(e) : "", box: [r.left, r.top, r.right, r.bottom]}))
   const may = [...document.querySelectorAll("[data-may]")].map(e => ({role: e.dataset.may, r: e.getBoundingClientRect()})).filter(({r}) => seen(r)).map(({role, r}) => ({role, box: [r.left, r.top, r.right, r.bottom]}))

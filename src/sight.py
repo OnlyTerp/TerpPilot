@@ -36,6 +36,17 @@ def loose(text):
     return re.sub(r"[\W_]+", "", str(text).casefold().translate(LOOSE).replace("1", "l"))
 
 
+def stands_in(text, read):
+    """Does the picture say this? A number has to be the whole number: loosely, "10" is also in "Reload", and "1" in every l."""
+    want = loose(text)
+    ends = [x for x in str(text).casefold() if x.isalnum()]
+    if not want or not (ends and (ends[0].isdigit() or ends[-1].isdigit())):
+        return bool(want) and want in loose(read)
+    begin, end = (r"(?:(?<![^\W_])|(?<=[^\W\d_])(?=\d))", r"(?:(?![^\W_])|(?<=\d)(?=[^\W\d_]))")          # "Page10" has lost its space
+    body = r"[\W_]*".join({"o": "[o0]", "l": "[l1|!ı]"}.get(x, re.escape(x)) for x in want)
+    return bool(re.search((begin if ends[0].isdigit() else "") + body + (end if ends[-1].isdigit() else ""), str(read).casefold()))
+
+
 def capture(window):
     """The window as it looks, also behind others, as (picture, where its corner is on the screen, screen pixels to one of its own, size of the text)."""
     hwnd, k = window.at["window_id"], 1.0

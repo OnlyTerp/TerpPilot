@@ -572,9 +572,9 @@ class Window(Fresh):
         new = self.heard() if isinstance(self, Window) else None       # in a terminal only what the command itself said proves anything: "passed" may stand there from the last time
         seen = flat(self.text if new is None else "\n".join(new))
         if getattr(self, "ocr", "") and isinstance(check, dict) and ("shows" in check or "gone" in check):
-            from sight import loose
+            from sight import stands_in
             text = str(check.get("shows", check.get("gone")))
-            there = flat(text) in seen or bool(loose(text)) and loose(text) in loose(self.ocr if new is None else "\n".join(new))       # text recognition takes 0 for O and loses spaces
+            there = flat(text) in seen or stands_in(text, self.ocr if new is None else "\n".join(new))       # text recognition takes 0 for O and loses spaces
             return there == ("shows" in check) and ("shows" in check or new is None or not self.busy())
         if isinstance(check, str):
             check = dict(shows=check)
