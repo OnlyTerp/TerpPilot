@@ -15,7 +15,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **It notices what you ask for again and again,** such as the same app at nine on four days, and has a routine or a time for it ready when you ask. It never brings it up and never does it by itself. It keeps counts on your PC for 30 days, and "stop noticing" deletes them. Try this: "What have you noticed?"
 - **Ask about one thing it knows, or erase just that.** One question shows every note that would go. The Memory page has a search. Try this: "What do you know about my dog?"
 - **It presses what moves.** One target after another as they appear, without a model. Try this: "Press the green ones, not the red ones."
-- **Firefox, and browsers made from it.** From about version 143 on. Tabs, pages and scrolling work much as they do in Chrome. What is missing there is under Known gaps. Try this: "Go to the tab with my mail."
+- **Firefox, and browsers made from it.** From about version 143 on. Tabs, pages, forms, web mail, dragging, videos and reading along work much as they do in Chrome, also while Firefox lies behind another window. What is missing there is under Known gaps. Try this: "Go to the tab with my mail."
 - **Your terminals.** It types into Git Bash and into the Windows Terminal tab you see while you work in another window, and shows you the text first. Never into vim, less or a question for a password. Try this: "Paste that into the terminal."
 - **Drag and drop that arrives.** It holds on until the page shows the thing over its target, also when that is far down the list, and tells you where it really ended up. Try this: "Put the film card under Doing."
 - **Count into a Google sheet.** Every number is said back. A name you said without its number is asked for at the end. Try this: "Let me count into this sheet."
@@ -58,6 +58,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **One broken part no longer takes anything else down.** It costs its own answer only. You are told once which part it is, and `doctor.py` names it with what is wrong.
 - **You can talk sooner after a start, and what is over gives its memory back.** Talk no longer waits for the model for hard questions. A speech model you swapped for another one, the settings window you closed and old steps of undo are let go, and the installer leaves out about 70 MB that nothing uses.
 - **It can stay open for days.** After your PC slept it comes back by itself, and a question that was open is asked again.
+- Words added to a long mail or note leave its links, its pictures and its end alone, also when you click somewhere else while they are being typed.
 - Undo brings back deleted files also when you have deleted a lot since, and while another program is using the Recycle Bin.
 - **Stop always frees the model.** If Claude or ChatGPT was running but said nothing any more, every later request waited behind it. After ten seconds it is replaced now.
 - "Undo that" says what cannot be taken back, such as forms that went out, and no longer undoes something older instead.
@@ -106,7 +107,8 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - It asks a little more often than before, above all while something else is speaking on the PC. A voice much like yours, as loud as you, can still pass for you.
 - No native speaker has checked the five languages yet, and most words on the bar and in Settings stay English.
 - Firefox, Brave, Vivaldi and Opera were tried in their newest versions, each with a new profile on a fresh Windows. Not tried: tabs in groups, pinned tabs, a split view, Zen and Arc. Please [tell us](https://github.com/OnlyTerp/TerpPilot/issues) how it does in yours.
-- In Firefox it cannot keep a page scrolling by itself, find words that a page only loads further down, or tell which tab makes sound. To a box with links or pictures in it, it adds words only while Firefox is in front. Your stream title and whole Google sheets need Firefox in front too: it comes up for a moment, but not over a game or while others see your screen. In a low, empty box "new line" becomes a space.
+- While you work in one window of Firefox, it does not type into another one: Firefox would give you those letters. Whole texts for a box, presses and scrolling still work there, and it tells you what has to wait. For your stream title and a whole Google sheet, the window it needs comes to the front for a moment, but not while others see your screen.
+- In Firefox, a PDF on a website is read only as far as Firefox has drawn it, and YouTube's live chat cannot be read. What you had marked there before TerpPilot looked at the window for the first time is not known to it: mark it once more.
 - Windows Terminal was tried with a stand-in. Git Bash is read from its picture, so a letter can be wrong.
 - Screen sharing was tried for real in Chrome only. Zoom, Teams, Discord and Firefox are recognised by their windows, and it takes about two seconds.
 - Counting cannot tell voices apart: what somebody else in the room says clearly is counted too.
@@ -119,10 +121,11 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - It cannot change the brightness of a laptop's own screen, only of a screen on a cable that allows it. It tells you so when you ask.
 - Missed plans and long sleeps were tried with a made-up clock and Windows' own messages, not with a PC that really slept.
 - The new kinds of steps in a routine were tried in code with a made-up PC, not yet by voice on a real one. Nobody who grew up with the other five languages has checked their words.
+- The phone page was tried in a browser made to look like a phone, not yet on a real iPhone or Android phone, and nobody has spoken into one. Windows may ask once whether Python may be reached from your network: without a yes there, the phone cannot find the PC.
 
 ### Thanks
 
-- [giBiLatoR](https://github.com/giBiLatoR) for keys that arrive once and as they were meant, also while you hold ctrl or shift for something else, and for measuring ten small local models and publishing the bad results as well.
+- [giBiLatoR](https://github.com/giBiLatoR) for Firefox, which is worked like Chrome now, for keys that arrive once and as they were meant, also while you hold ctrl or shift for something else, for lists that stay as you wrote them in chats and editors, and for measuring ten small local models and publishing the bad results as well.
 
 ## 0.4.19
 
@@ -135,7 +138,7 @@ Setup works on PCs with an ARM chip and on a new Windows, opening the settings n
 - **Setup for typing only** did not install Microsoft's Visual C++ runtime where it was missing, and then ended with an error. It installs it now, as it does with a voice.
 - **"Press Ctrl+Alt+L and talk"** was the last line of setup with the voice off as well. Then it says now: press Ctrl+Alt+K and type.
 - **A script that ran `start.cmd` and read its output** waited until TerpPilot was closed. It goes on at once now.
-- **The line that adds TerpPilot to Claude Code** named any Python, and most lack the packages for it. The settings and `python src/terppilot.py --help` give it with TerpPilot's own Python and the whole paths. If you added it before and it does not start, remove it and add it again with the new line. Started with another Python, it says that and shows the line.
+- **The line that adds TerpPilot to Claude Code** named any Python, and most lack the packages for it. The settings and `python src/terppilot.py --help` give it with TerpPilot's own Python and the whole paths. That also works for a folder with a `$` or with letters of another alphabet in its name. If you added it before and it does not start, remove it and add it again with the new line. Started with another Python, it says that and shows the line.
 - **`act open Notepad` from another program** failed when no window was open, or all were minimized. It opens the app now. A step that needs a window still says that there is none.
 
 ### Known gaps

@@ -81,7 +81,7 @@ It does not look at the shared picture or at anything in the call. None of this 
 ## Never read, never written down
 
 - **Password boxes.** Not read, in normal windows and on pages. What you tell it to type into one is not shown on the bar and not logged.
-- **Password managers.** 1Password, Bitwarden, KeePass, LastPass, Dashlane, Proton Pass, NordPass, Enpass, RoboForm, Keeper, and the password pages of Chrome and Edge. Not read, not pictured, nothing is clicked or typed there. What they copy to the clipboard is skipped.
+- **Password managers.** 1Password, Bitwarden, KeePass, LastPass, Dashlane, Proton Pass, NordPass, Enpass, RoboForm, Keeper, and the password pages of Chrome, Edge and Firefox. Not read, not pictured, nothing is clicked or typed there. What they copy to the clipboard is skipped.
 - **Secrets in logs.** Passwords, API keys, card numbers, one-time codes, seed phrases and the like are replaced by `(not kept)` before a line is written. What you dictate is not logged either. "Remember my password" is refused, and a timer keeps its name without them. Passwords and codes are known by the words for them in English, German, French, Spanish, Italian and Portuguese; keys by how those of the common services look, and the key your own setup uses by itself.
 
 This goes by patterns. A password in the middle of a sentence that does not say it is one cannot be recognized. And what you *say* to a cloud voice or brain has been sent by then: type passwords yourself.

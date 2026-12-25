@@ -25,6 +25,7 @@ Ends with 0 when it is done, 1 when it is not, 2 when TerpPilot cannot be reache
 """
 import argparse
 import base64
+import contextlib
 import json
 import os
 import re
@@ -45,7 +46,8 @@ def connect(who="claude"):
     """The line that adds this to Claude Code or Codex, with the paths as they are here. The MCP packages are only in TerpPilot's own Python, and not in whatever "python" means elsewhere."""
     here, now = Path(__file__).resolve(), Path(sys.executable)
     own = next((p for p in (here.parents[1] / ".venv/Scripts/python.exe", now.with_name("python.exe")) if p.is_file()), now)       # never pythonw, which TerpPilot itself runs in
-    return f'{who} mcp add terppilot -- "{own}" "{here}" mcp'
+    quoted = lambda p: "'" + str(p).replace("'", "''") + "'" if set("$`") & set(str(p)) else f'"{p}"'          # between double quotes PowerShell takes "$Work" in a folder's name for something of its own
+    return f"{who} mcp add terppilot -- {quoted(own)} {quoted(here)} mcp"
 
 
 def port():
@@ -238,6 +240,9 @@ WORDS = dict(click="name", set="name", type="text", key="keys", scroll="way", me
 def main():
     if sys.argv[1:] == ["hook"]:
         return hook()
+    for out in (sys.stdout, sys.stderr):        # first of all: --help shows where this is installed, and that name can have letters that Windows' old code page lacks
+        with contextlib.suppress(AttributeError):
+            out.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description=re.sub(r"(?m)^( +)(\w+) mcp add .+$", lambda m: m[1] + connect(m[2]), __doc__), formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("verb", choices=["look", "act", "check", "task", "stop", "mcp"])
     p.add_argument("what", nargs="*", help="the steps for act (one in words, or a JSON list, or - to read that from the input), the goal for task")
@@ -254,7 +259,6 @@ def main():
     a = p.parse_intermixed_args()
     if a.verb == "mcp":
         return mcp()
-    sys.stdout.reconfigure(encoding="utf-8")
     more = {k: v for k, v in dict(window=a.window, find=a.find, shows=a.shows, gone=a.gone, name=a.name, seconds=a.seconds, job=a.job, picture=bool(a.picture)).items() if v}
     said = " ".join(a.what)
     if a.verb == "act":

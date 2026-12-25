@@ -21,14 +21,18 @@ class Box(page.Page):
         if self.typed is None: return self.had
         text, at, before = self.typed; k = min(self.most, len(text), max(0, int((clock[0] - at - self.late) / .002 + 1e-6))); return before + text[:k]
     def value_of(self, r): return self.shown()
-    def write(self, text, many, more=False): self.typed = (text, clock[0], self.had if self.adding else ""); self.arrived_at = clock[0] + self.late + .002 * len(text)
+    def write(self, text, many, more=False, **k): self.typed = (text, clock[0], self.had if self.adding else ""); self.arrived_at = clock[0] + self.late + .002 * len(text)
     def chord(self, keys): pass
     def tap(self, *a, **k): pass
     def reach(self, r): return 1, 1
     def lines(self, r): return False
     def pictures(self, r): return 0
-    def mark(self, r, had, again=False): pass
+    def mark(self, r, had, mine, again=False): pass
     def elsewhere(self, r, wait=1): return False
+    def got_it(self, r): return True
+    def waits(self, r, had): return False
+    def so_far(self, r, had): return ""
+    def mixed(self, r): return False
     adding = False
 
 

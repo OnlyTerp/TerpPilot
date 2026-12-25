@@ -50,11 +50,14 @@ try:
     g = page.Page(h, p.pid, hwnd); g.app = "chrome.exe"; g.read(); g.click(next(r for r in g.rows.values() if r.get("web") and r["role"] in ("Edit", "ComboBox"))); time.sleep(.4)
     js = lambda what: json.loads(tab.js(f"JSON.stringify({what})"))
 
-    def seen(do, want):
+    fox = g.fox                 # Firefox shows an emoji to the page as a key of its own, and makes the letter of a key by itself
+    keys_ = lambda: [k for k in js("LOG") if not fox or k != "\U0001F600"]
+
+    def seen(do, want, letters=0):
         """What the page got. It is asked until that is there, or for a second."""
-        tab.js("LOG.length = 0; a.value = ''; a.focus(); 1"); do(); end = time.time() + 1
-        while js("LOG.length") < want and time.time() < end: time.sleep(.02)
-        time.sleep(.05); return js("LOG"), js("a.value")
+        tab.js("LOG.length = 0; a.value = ''; a.focus(); 1"); do(); end = time.time() + 1 + letters / 60
+        while (len(keys_()) < want or letters and js("a.value.length") < letters) and time.time() < end: time.sleep(.02)
+        time.sleep(.05); return keys_(), js("a.value")
 
     for name, keys in KEYS.items():
         posted = []; holds(keys, posted)
@@ -118,7 +121,7 @@ try:
         try: got = "" ; g.chars(many_)
         except page.Stop as e: got = str(e)
         finally: page.Page.held = real; holds([], [])
-        now = js("a.value"); check("he goes away in the middle of a text: he hears that the beginning of it is there", "Only the beginning" in got and now == many_[:20], (got, now))
+        now = js("a.value"); check("he goes away in the middle of a text: he hears that the beginning of it is there", "Only the beginning" in got and now == many_[:1 if fox else 20], (got, now))
         # An address: it is right that the cursor is in the address field then
         back(); said = meanwhile(lambda: None, lambda: g.visit(at + "?two")); check("he holds ctrl while an address is opened, and stays: it opens", not said and js("location.search") == "?two", (said, js("location.href")))
         time.sleep(.3); g.read(); new = lambda: urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{lc.PORT}/json/new?{at}other", method="PUT"), timeout=5).read()
@@ -140,6 +143,7 @@ try:
         except page.Stop as e: return f"{type(e).__name__}: {e}"
     # It is only busy for a moment, and longer than a key is waited for: what it did not take in that time is dropped, so that is said as well
     for name, what, do, want in (("a key", 0x100, lambda: g.key("enter"), [[], ""]), ("the letter of a key", 0x102, lambda: g.key("enter"), [["Enter"], ""]), ("a shortcut", 0x100, lambda: g.chord("ctrl+a"), [[], ""])):
+        if fox and what == 0x102: continue
         tab.js("LOG.length = 0; a.value = ''; a.focus(); 1"); send = u.SendMessageTimeoutW
         def slow(h_, m, *more):
             if m == what: whole.suspend(); threading.Timer(.85, whole.resume).start()
@@ -157,6 +161,7 @@ try:
     send = u.SendMessageTimeoutW
     def hangs_at(what): return lambda h_, m, *more: (m == what and whole.suspend(), send(h_, m, *more))[1]
     for name, what, want in (("before the key", 0x100, [[], 0, 0, ""]), ("before its letter", 0x102, [["Enter"], 1, 0, ""])):
+        if fox and what == 0x102: continue
         tab.js("LOG.length = UPS = LETTERS = 0; a.value = ''; a.focus(); 1"); u.SendMessageTimeoutW = hangs_at(what)
         try: got = told(lambda: g.key("enter"))
         finally: u.SendMessageTimeoutW = send; whole.resume()
@@ -168,10 +173,10 @@ try:
         for n in range(12):
             tab.js("a.value = b.value = ''; a.focus(); 1"); g.chars("A", True); do(); g.chars("B", True); time.sleep(.12); got = js("[a.value, b.value]"); got == ["A", "B"] or lost.append((who, got))
     check("a click by another part of the app is not overtaken by the next letter", not lost, lost)
-    # A shortcut from another part of the app, while this one types
+    # A shortcut from another part of the app, while this one types. After ctrl+shift+end at the end of a box Firefox takes no letter there until the cursor has moved, also from a real keyboard
     for n in range(3):
-        text = "".join(chr(97 + x % 26) for x in range(300)); ends = threading.Event(); beside = threading.Thread(target=lambda: [(g.chord("ctrl+shift+end"), pen.key("end", ("ctrl",))) for _ in iter(ends.is_set, True)])
-        beside.start(); got = seen(lambda: (other.chars(text, True), ends.set(), beside.join()), 0)[1]; got == text or lost.append((n, len(got)))
+        text = "".join(chr(97 + x % 26) for x in range(300)); ends = threading.Event(); beside = threading.Thread(target=lambda: [(g.chord("ctrl+end" if fox else "ctrl+shift+end"), pen.key("end", ("ctrl",))) for _ in iter(ends.is_set, True)])
+        beside.start(); got = seen(lambda: (other.chars(text, True), ends.set(), beside.join()), 0, 300)[1]; got == text or lost.append((n, len(got)))
     check("shortcuts of another part of the app at the same time: no letter is lost", not lost, lost)
     me, them, now = page.c.windll.kernel32.GetCurrentThreadId(), u.GetWindowThreadProcessId(hwnd, None), (page.c.c_ubyte * 256)()
     u.AttachThreadInput(me, them, True); u.GetKeyboardState(now); now[17] = now[0xA2] = 0x80; u.SetKeyboardState(now); u.AttachThreadInput(me, them, False)
