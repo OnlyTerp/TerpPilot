@@ -2,6 +2,7 @@
 
     python lab/hidden.py                  which ones there are, and what each needs
     python lab/hidden.py carry drops      these two. One that fails gets a second try
+    python lab/hidden.py looks            pictures of the bar in every state, for eyes: it checks nothing
     python lab/hidden.py jobs [name ...]  shared out over the machines, for .github/workflows/windows.yml
 
 On your own PC nothing of it shows up, but it takes the better part of an hour and the PC is slower meanwhile. GitHub does it on machines of its own.
@@ -14,6 +15,7 @@ SITES = {"diagram", "board", "strokes"}                 # these open excalidraw.
 THERE = {k for k, needs in check.ELSEWHERE.items() if ("hidden desktop" in needs or "Cua Driver" in needs) and not any(x in needs for x in ("speech", "voices", "Electron", "ffmpeg", "Claude", "clips")) and (check.LAB / f"{k}_test.py").is_file()} | SITES
 LONG = {"flow": 3, "drops": 3, "ordinary": 3, "teach": 3, "screenreader": 3, "bar": 3, "undo": 3, "day": 3, "carry": 2, "card": 2, "sight": 2, "reader": 2, "guide": 2, "controls": 2, "deck": 2, "strokes": 2}          # minutes, about. The others take one
 MACHINES, LIMIT = 12, 600
+LOOKS = {"looks": ["bar_looks.py", "1.5"]}              # only when asked for
 
 
 def jobs(names):
@@ -41,7 +43,7 @@ def about():
 def once(name):
     """(is it good, the lines that say what is not, seconds)"""
     start = time.time()
-    p = subprocess.Popen([sys.executable, str(check.LAB / "aside.py"), str(check.LAB / f"{name}_test.py")], cwd=check.TOP, env=dict(os.environ, TERPPILOT_LAB="hidden", TEMP=TEMP, TMP=TEMP, PYTHONUNBUFFERED="1", LAB_STUCK="420"), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+    p = subprocess.Popen([sys.executable, str(check.LAB / "aside.py"), *[str(check.LAB / x) if x.endswith(".py") else x for x in LOOKS.get(name, [f"{name}_test.py"])]], cwd=check.TOP, env=dict(os.environ, TERPPILOT_LAB="hidden", TEMP=TEMP, TMP=TEMP, PYTHONUNBUFFERED="1", LAB_STUCK="420"), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
     try:
         said, good = p.communicate(timeout=LIMIT)[0], p.returncode == 0
     except subprocess.TimeoutExpired:
@@ -58,7 +60,7 @@ def main(words):
     if not words:
         for n in sorted(THERE): print(f"{n:16}{check.ELSEWHERE[n]}")
         return 0
-    if odd := [n for n in words if n not in THERE]:
+    if odd := [n for n in words if n not in THERE and n not in LOOKS]:
         print(f"There is no {', '.join(odd)} here. These there are: {', '.join(sorted(THERE))}"); return 2
     failed, rows = [], []; print(about(), flush=True)
     for n in words:
