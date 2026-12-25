@@ -16,7 +16,7 @@ import pc
 
 SKIP = {"next": "ytp-next-button", "previous": "ytp-prev-button"}
 VIDEO = re.compile(r"youtube\.com/(?:watch|shorts/|live/)")
-TITLE = re.compile(r".\s-\sYouTube(?:\s-\s|$)")            # while a page is drawn anew its address can be missing
+TITLE = listen.TUBE                                     # while a page is drawn anew its address can be missing
 PLAIN = re.compile(r"(?i)(play|pause)(?: video| \(k\)| \(space\))?")       # a site's own button, when it has just the one
 WINDOWS = "windows"
 TEST = os.path.basename(os.path.dirname(os.path.abspath(sys.argv[0]))) == "lab"      # a test never presses anything in a browser window that is not its own
@@ -226,10 +226,12 @@ def stopped():
 
 
 def windows(act):
+    """Gives whether it did something. When it was so already, "play" still goes on with what was really stopped last."""
     global last
-    pc.media(act)
-    if act not in SKIP:
+    did = not (pc.media(act) or {}).get("idle")
+    if did and act not in SKIP:
         last = act, WINDOWS, False
+    return did
 
 
 def media(act, window=None, skips="", halted=bool):
@@ -244,6 +246,8 @@ def media(act, window=None, skips="", halted=bool):
             return
         try:
             return windows(act)                 # the video in front stands still: then the music is meant
+        except pc.Sent:
+            raise
         except pc.Trouble:
             if d and not d.playing and skip(d, act):
                 return
@@ -258,16 +262,19 @@ def media(act, window=None, skips="", halted=bool):
         return
     if d and (d.playing != play and press([d], play) or play and d.playing):
         return
+    why = None
     try:
-        return windows(act)
-    except pc.Trouble:
-        d = deck(window)                        # the player was being drawn anew a moment ago. It is never pressed blindly, only while it says the other thing
-        if d and d.playing != play and press([d], play):
+        if windows(act) or play:
             return
-        on = [] if play else [x for x in others(window) if x.playing]
-        if on and press(on, False, True) or not on and d and d.playing == play:
-            return
-        raise
+    except pc.Trouble as e:
+        why = e
+    d = deck(window)                            # the player was being drawn anew a moment ago. It is never pressed blindly, only while it says the other thing
+    if d and d.playing != play and press([d], play):
+        return
+    on = [] if play else [x for x in others(window) if x.playing]        # also when Windows says that nothing plays: it does not know every video
+    if on and press(on, False, True) or not on and (d.playing == play if d else not why):
+        return
+    raise why or pc.Trouble("a video plays on, its button did nothing")
 
 
 def playing(window):

@@ -37,6 +37,10 @@ class Declined(Trouble):
     """He was asked and said no. That ends the request: the brain does not get to try the same thing again."""
 
 
+class Sent(Trouble):
+    """The order reached the player, and nobody saw it work. So it is not given a second time, there or anywhere else: that might skip two."""
+
+
 def keep(path, text):
     """Writes a small file as a whole or not at all: the old one stays until the new one is complete."""
     new = path.with_name(path.name + ".new")
@@ -164,16 +168,17 @@ class Player:
                 r = json.loads(self.lines.get(timeout=wait))
             except (OSError, ValueError, TypeError, queue.Empty):
                 self.p.kill()
+                self.p = None                   # it can take a moment to be gone, and must not get the next order
                 self.silent = time.monotonic()
                 raise Trouble("Windows' media controls did not answer")
             self.silent = time.monotonic() if r.get("why") == "no answer" else None
         if not r.pop("ok"):
-            raise Trouble(r.get("why") or "that did not work")
+            raise (Sent if r.get("sent") else Trouble)(r.get("why") or "that did not work")
         return r
 
     def close(self):
-        if self.p:
-            self.p.kill()
+        if p := self.p:
+            p.kill()
 
 
 player = Player()
@@ -188,7 +193,8 @@ def playing():
 
 
 def media(act):
-    player.ask(act)
+    """Gives what came of it. idle: it was so already, nothing was done."""
+    return player.ask(act, 12)                  # the next song may have to load
 
 
 def speaker():

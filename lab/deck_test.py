@@ -33,6 +33,7 @@ class Music:
     def __init__(self, playing=None): self.playing = playing
     def media(self, act):
         if self.playing is None: raise pc.Trouble(SILENT)
+        if act in ("play", "pause") and self.playing == (act == "play"): return dict(idle=True)
         log.append(("music", act))
         if act in ("play", "pause"): self.playing = act == "play"
     def now(self): return {} if self.playing is None else dict(title="Slow river", by="Mara", playing=self.playing)
@@ -116,6 +117,15 @@ def plain():
     new(); scene(); check("nothing plays anywhere: it says so", say("pause") == SILENT and say("play") == SILENT, log)
     new(); scene(Video("video", True, works=False)); check("its button does nothing and Windows is silent: it says so", say("pause") == SILENT, log)
     new(); scene(Video("video", True, works=False), music=True); check("its button does nothing: Windows does it", not say("pause") and log[-1] == ("music", "pause"), log)
+    new(); v = Video("video", True); scene(v, music=False); say("pause"); check('"pause" said twice, with music that stood before: nothing more is pressed', not say("pause") and not log, log)
+    check("and play is for the video, not for that music", not say("play") and log == [("video", "play")], log)
+    new(); far = Video("far", True); scene(None, [far], music=False); check("Windows knows only of music that stands, and a video plays elsewhere: that one stops", not say("pause") and log == [("far", "pause")], log)
+    new(); scene(Video("video", True, works=False), music=False); check("its button does nothing, and Windows knows only of music that stands: it says so", "plays on" in say("pause"), log)
+    new(); m = scene(Video("video", False), music=True)
+    def unseen(act): log.append(("music", act)); raise pc.Sent("I pressed next, and the song did not change")
+    pc.media = unseen; check("the player took next and nobody saw a new song: the video in front is not skipped as well", "did not change" in say("next") and log == [("music", "next")], log)
+    for title, yes in (("One - YouTube", 1), ("One - YouTube - Google Chrome", 1), ("One - YouTube and 3 more pages - Personal - Microsoft Edge", 1), ("One - YouTube und 1 weitere Seite - Microsoft Edge", 1), ("One - YouTube Music - Google Chrome", 0), ("How YouTube works - Blog", 0)):
+        check(f"{title}: {'a video' if yes else 'no video'}", bool(deck.TITLE.search(title)) == bool(yes))
     # what "undo that" asks first: is it still as it was left
     new(); v = Video("video", True); m = scene(v, music=True); say("pause"); check("undo looks at the video it stopped, not at the music", deck.playing(object()) is False)
     v.playing = True; check("he let it go on himself: undo sees that", deck.playing(object()) is True)

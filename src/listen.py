@@ -40,6 +40,7 @@ CLOCK = re.compile(r"(?:(\d+):)?(\d{1,2}):(\d\d)")
 SPELLED = re.compile(r"(?=\d)(?:(\d+) hours?)?(?:,? ?(\d+) minutes?)?(?:,? ?(\d+) seconds?)?")       # how a transcript writes its times today
 MORE = "...more", "...more ", "more ", "\u2026more", "\u2026more "        # what unfolds the text under a video; YouTube shows two kinds of page at the moment
 PAUSES = re.compile(r"(?i)^(?:pau|anhalten|wstrzym|пауза|приостан|一時停止|暂停|暫停|일시중지|duraklat|pozastav|szünet)")      # what the button says while it plays, in YouTube's larger languages
+TUBE = re.compile(r".\s-\sYouTube(?:\s-\s|\s(?:\w+\s){1,2}\d+\s|$)")            # a window with a video of YouTube. Edge writes "and 3 more pages" behind it, in its own language
 END = re.compile(r"(?i)(?:references|see also|notes|external links|further reading|related (?:articles|stories|posts|reading)|comments(?: \(\d+\))?|\d+ comments|"
                  r"more (?:from|stories|on|in) .{2,40}|read next|recommended(?: for you)?|sign up for .*|about the author|share this .*|filed under.*|tags?:.*)")
 BY_THE_WAY = re.compile(r"(?:ok|okay|yeah|yes|yep|mhm|uh huh|right|sure|cool|nice|wow|haha|lol|damn|interesting|true|good|great|"
@@ -940,7 +941,7 @@ More: jump in the video, read on or from a part.'''
         if window is None or not hasattr(window, "tap"):
             return False
         u.GetWindowTextW(w.HWND(window.at["window_id"]), name, 300)
-        return re.search(r".\s-\sYouTube(?:\s-\s|$)", name.value) is not None
+        return TUBE.search(name.value) is not None
 
     def quick(self, text, window):
         go, hit = lambda act, **more: dict(do="listen", act=act, **more), None
