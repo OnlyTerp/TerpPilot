@@ -39,6 +39,10 @@ LONG = 160_000                                 # characters after which a conver
 BUSY = False                                   # has Claude Code said that the service turns it away and that it tries again? It does that for minutes before it gives up
 
 
+class Repeated(Down):
+    """A planner stream went in circles. This conversation has to end."""
+
+
 class Refused(RuntimeError):
     """The model turned the request down. That conversation is over, and the same request is not tried again some other way."""
 
@@ -843,7 +847,7 @@ class OpenBrain(Web):
                         if self.plans and (m := ENDING.search("".join(t.out))):       # it wrote its ending and then again and again: up to the first one it is a good answer, and nothing runs after that
                             t.out[:] = [m.string[:m.end()]]
                             return
-                        raise Down(f"{self.name} got stuck repeating itself. Ask me once more. If it happens often, use a larger model.")
+                        raise Repeated(f"{self.name} got stuck repeating itself. Ask me once more. If it happens often, use a larger model.")
                 if time.perf_counter() - t.start > self.most:
                     self.stream.close()
                     raise Down(f"{self.name} took too long to answer.")
