@@ -70,6 +70,12 @@ LASTS = re.compile(rf"(?:(?:quick|short|long) )?(?P<span>(?:an? )?half(?: an)? h
 
 def iso(text):
     """"2027-01-05", "2027-01-05 10:30" and "2027-01-05 10:30-11:15"."""
+    if re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:Z|[+-]\d\d:\d\d)", text):       # the end of it is a time zone, and not when it is over
+        try:
+            start = dt.datetime.fromisoformat(text).astimezone().replace(tzinfo=None)
+            return start, start + dt.timedelta(hours=1), False
+        except (ValueError, OverflowError, OSError):
+            return None
     m = re.fullmatch(r"(\d{4}-\d\d-\d\d)(?:[ T](?:at )?(\d\d?:\d\d)(?::\d\d)?)?(?: ?(?:-|to|until) ?(\d\d?:\d\d))?", text)
     try:
         at = lambda clock: dt.datetime.strptime(f"{m[1]} {clock}", "%Y-%m-%d %H:%M")

@@ -119,6 +119,9 @@ def words(_=None):
     for text, start, end in (("Tuesday, January 5, 2027 at 10:30", "2027-01-05 10:30", "2027-01-05 11:30"), ("January 5, 2027, 10:30 AM - 11:15 AM", "2027-01-05 10:30", "2027-01-05 11:15"), ("2027-01-05T10:30", "2027-01-05 10:30", "2027-01-05 11:30"), ("Thu, Jan 7 at 9:00 pm", "2027-01-07 21:00", "2027-01-07 22:00"),
                              ("11:30 pm to 1 am tomorrow", "2026-12-24 23:30", "2026-12-25 01:00")):
         got = mailweb.timed(text, NOW); check(f"as a planner or a mail writes it: {text}", got and got[:2] == (at(start), at(end)), got)
+    here = dt.datetime(2027, 1, 5, 10, 30).astimezone(); far = here.astimezone(dt.timezone(dt.timedelta(hours=-5)))       # the same moment, as his clock and as one five hours behind London says it
+    got = [mailweb.timed(x, NOW) for x in (here.isoformat(), far.isoformat(), here.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))]
+    check("a time zone behind the time is no end of it, and the hour is the one on his clock", all(x and x[:2] == (at("2027-01-05 10:30"), at("2027-01-05 11:30")) for x in got), got)
     check("nonsense is no time", not any(mailweb.timed(x, NOW) for x in ("2027-02-30 10:00", "soon", "", None, "at 25:00", "Thursday at 3 or 4")))
     check("a link inside a mail is no button of the mail app, also when it only leads to an address", [mailweb.ends(dict(role="Hyperlink", label="Unsubscribe", value=v)) for v in ("", None, "https://x.example/end", "mailto:end@x.example")] == [True, True, False, False])
     def refused(text):
