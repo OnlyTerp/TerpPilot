@@ -69,7 +69,7 @@ For your plans you also need [Claude Code](https://code.claude.com/docs) and [Co
 Give it a moment after the start: the first time, models have to load. If another program owns that key, TerpPilot takes **Ctrl+Alt+J**; Settings shows which one it is, or "Taken by another program" when both are gone. "Talk" on the bar does the same.
 
 **It does not hear me.**
-In Windows Settings, Privacy and security, Microphone, allow desktop apps to use it. Then choose the right microphone under System, Sound. If the bar says "Another program holds the microphone", close that program. If it says "No sound from your microphone", look for a mute switch on the microphone or headset.
+In Windows Settings, Privacy and security, Microphone, allow desktop apps to use it. Then choose the right microphone under System, Sound. If the bar says "Another program holds the microphone", close that program. If it says "Your microphone is silent", look for a mute switch on the microphone or headset.
 
 **It mishears me.**
 With an NVIDIA card, run `.\install.cmd -Keep -Gpu on`: the larger speech model is the more accurate one. Without one, you can write `use = "large"` under `[ears]` in `data/setup.toml` and then run `.\install.cmd -Keep`, which downloads that model (1.5 GB). It is slower on the processor. If it is mostly names, two things help: write them into Settings, "Your words", one to a line, or let [ElevenLabs](PRIVACY.md#elevenlabs-as-the-ears) be the ears, which is told the names in the window in front.

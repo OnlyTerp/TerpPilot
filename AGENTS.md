@@ -71,6 +71,7 @@ Do not edit `src/` for a new ability. Make an add-on: `.venv\Scripts\python kit/
 | `src/voice.py`, `src/speech.py`, `src/ears.py` | live voice, local voice, speech recognition |
 | `src/scribe.py` | ElevenLabs as the ears: what is sent, and when this PC hears by itself |
 | `src/nearby.py` | speech servers: hearing and talking with models that run in another program or on another PC |
+| `src/deck.py` | pause, play, next, ads, and moving a video: which player is meant, the one in front first |
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
 | `src/tongue.py`, `src/languages.toml`, `src/offer.py` | languages other than English: what is understood and said, and the offer to somebody new. The words themselves are all in the second file |
 | `src/likely.py`, `src/speakers.py`, `src/whose.py`, `src/wake.py`, `src/aloud.py` | names on the screen as a help for hearing, telling the PC's own sound from the user, whether a yes came from another voice, the start phrase, how text is read out |

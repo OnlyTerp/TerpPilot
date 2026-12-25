@@ -434,7 +434,7 @@ was, tongue.ALL = tongue.ALL, {}; none = tongue.Risky(pilot.STRONG.english, "ris
 # the lines of the first minutes: each one that the bar writes itself is translated, or stands here because it comes later; and each translation belongs to a line that there still is
 LATER = """Terp|TerpPilot, |Alt + O or Alt + S|Clear drawing|Waiting|Next: |Then: |Skip|Type instead|On hold|Say \u201cI\u2019m back\u201d|Step |That was quick. Read it first|To |Not in your request: |It says: |Files: |It is this one: |Selected: |Yes, do it|No, leave it|Answered over there|Left it
 It did not arrive|It needs you in the app before it can go on.|It is done, but wrote nothing back.|It stopped and needs you in the app.|It is done.|Background agent|Agent|Done.|It failed.|Open |Stop it|Open the result|Answer |Unmute|Mute|Rest the mouse on your answer|You are live|Somebody else can be heard|Say|Say yes or no|Say yes or no, or press |Tab|KeyY|KeyN|PageUp|PageDown|NotAllowedError|NotFoundError|NotReadableError
-Muted. Unmute first|Silent is on|Enter|ArrowDown|ArrowUp|ArrowLeft|ArrowRight|Escape""".replace("\n", "|").split("|")
+Muted. Unmute first|Silent is on|Enter|ArrowDown|ArrowUp|ArrowLeft|ArrowRight|Escape|AbortError|Error|Undo|The same as saying \u201cundo that\u201d""".replace("\n", "|").split("|")
 src = Path(app.__file__).parent; unescaped = lambda t: re.sub(r"\\u([0-9a-f]{4})", lambda m: chr(int(m[1], 16)), t)
 page = unescaped((src / "ui/capsule.html").read_text("utf-8")); script = re.sub(r"/\*.*?\*/", "", page[page.index("<script>"):], flags=re.S)
 lines = dict.fromkeys(m[1] for m in re.finditer(r"'([^'\n]*)'", script) if re.match(r"\u201c?[A-Z][a-z ']", m[1])); bar = whole["bar"]
