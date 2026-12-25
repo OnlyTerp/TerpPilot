@@ -105,6 +105,8 @@ for label in ("Accept only necessary", "Accetta solo i necessari", "Aceptar solo
     got = pressed(ask, "[Accept all]", f"[{label}]"); check(f"{label!r} accepts something, so it is not pressed on the way", got is None, got)
 for label in ("Decline invitation", "Reject offer", "Decline call", "Reject changes", "Deny request", "Einladung ablehnen", "Refuser l'invitation", "Rechazar solicitud", "Rifiuta invito", "Uitnodiging weigeren", "Odrzuć zaproszenie", "Recusar convite", "招待を拒否"):
     got = pressed(ask, "[OK]", f"[{label}]"); check(f"{label!r} answers something else than the notice", got is None, got)
+for label in ("Accept only necessary and analytics", "Accepter tous les cookies, pas seulement les nécessaires", "Accetta solo cookie tecnici e analitici", "Nur notwendige und Statistik-Cookies", "Solo necesarias y publicidad", "Alleen functionele en analytische cookies", "Tylko niezbędne i statystyczne"):
+    check(f"{label!r} agrees to more, so it is no no", overlay.kind(label) != "no", overlay.kind(label))
 # ---- the word "no" of something else beside a notice
 got = pressed("Sam invites you to lunch", "[Accept]", "[Decline]", ask, "[Accept all]", "[Cookie settings]", "[Reject all]"); check("an invitation above the notice is not turned down", got == "Reject all", got)
 got = pressed("Sam invites you to lunch", "[Accept]", "[Decline]", ask, "[Accept all]", "[Cookie settings]"); check("nor when the notice has no no", got is None, got)
@@ -120,6 +122,11 @@ for own in OWN:
 for label in ("Accept all", "Buy", "Buy now", "Subscribe", "Sign up", "Continue to payment", "Continue", "Discard", "Send", "Yes", "OK", "Confirm", "Delete", "Join now", "Get 10% off", "Allow notifications", "Sign in", "Skip to checkout", "Close account", "Close and subscribe", "Skip trial and buy", "Enable notifications", "Kaufen", "Jetzt kaufen", "Acheter", "Comprar", "Acquista", "Kopen", "Kup teraz", "購入する"):
     got = pressed("Join our newsletter", f"[{label}]"); check(f"{label!r} is never pressed on the way", got is None, got)
     got = pressed(ask, "[Cookie settings]", f"[{label}]"); check(f"{label!r} neither, beside words about cookies", got is None, got)
+# ---- a letter to subscribe to may speak of subscriptions, sessions and payments, and is closed all the same
+for text in ("You can cancel your subscription at any time.", "Cancel your membership anytime.", "Cancel your plan whenever you like.", "Book your free session today", "Sign up for the next session", "Are you sure you don't want 10% off?", "The payment crisis explained"):
+    got = pressed("Join our newsletter", text, "[Subscribe]", "[No thanks]"); check(f"a letter with {text!r} is closed", got == "No thanks", got)
+for text in ("Do you want to cancel your subscription?", "Cancel your subscription? You can come back at any time.", "Your session has timed out", "Continue your session?", "Your current session will end in 2 minutes", "Are you sure you don't want to save this?", "Are you sure?", "The payment is being made"):
+    got = pressed(text, "[Yes]", "[Close]"); check(f"{text!r} is left to him", got is None, got)
 # ---- letters to subscribe to
 for text, out in (("Join our newsletter and get 10% off", "No thanks"), ("Subscribe to our newsletter", "Close"), ("Get 10% off your first order", "No thanks"), ("Save 20% on your first order", "Close"), ("Newsletter abonnieren", "Nein, danke"), ("Newsletter abonnieren", "Schließen"), ("Inscrivez-vous à notre newsletter", "Non merci"), ("Inscrivez-vous à notre newsletter", "Fermer"), ("Suscríbete a nuestro boletín", "No, gracias"), ("Suscríbete a nuestro boletín", "Cerrar"),
                   ("Iscriviti alla newsletter", "No, grazie"), ("Iscriviti alla newsletter", "Chiudi"), ("Schrijf je in voor de nieuwsbrief", "Nee, bedankt"), ("Schrijf je in voor de nieuwsbrief", "Sluiten"), ("Zapisz się do newslettera", "Nie, dziękuję"), ("Zapisz się do newslettera", "Zamknij"), ("Assine a nossa newsletter", "Não, obrigado"), ("Assine a nossa newsletter", "Fechar"), ("メールマガジンに登録", "閉じる"), ("Turn on notifications?", "Not now"), ("Enjoying the article?", "Maybe later")):
@@ -134,6 +141,10 @@ for text in ("Loading docks of Rotterdam and their history since 1950", "Searchi
 check("every notice gets past the quick look", all(overlay.tells(t) for says, *_ in NOTICES.values() for t in says), [t for says, *_ in NOTICES.values() for t in says if not overlay.tells(t)])
 got = does("We use", "(cookies)", "and similar tools. Our partners use cookies too.", "[Accept]", "[Reject]").get("no"); check("a sentence with a link in it", got == "Reject", got)
 # ---- no notice at all
-for text in (("Chocolate chip cookies", "[Save recipe]", "Bake for ten minutes.", "[Print]"), ("Cookies au chocolat", "[Enregistrer la recette]"), ("Kekse und Cookies backen", "[Speichern]"), ("クッキーの作り方", "[保存]"), ("Galletas y cookies", "[Guardar]"), ("Sam invites you", "[Accept]", "[Decline]"), ("Einladung von Sam", "[Zustimmen]", "[Ablehnen]"), ("招待", "[同意する]", "[拒否]"), ("Friend request", "[Accept]", "[Decline]", "(Cookie policy)")):
+for text in (("Chocolate chip cookies", "[Save recipe]", "Bake for ten minutes.", "[Print]"), ("Cookies au chocolat", "[Enregistrer la recette]"), ("Kekse und Cookies backen", "[Speichern]"), ("クッキーの作り方", "[保存]"), ("Galletas y cookies", "[Guardar]"), ("Sam invites you", "[Accept]", "[Decline]"), ("Einladung von Sam", "[Zustimmen]", "[Ablehnen]"), ("招待", "[同意する]", "[拒否]"), ("We and our partners invite you to the summer party", "[Accept]", "[Decline]"), ("Friend request", "[Accept]", "[Decline]", "(Cookie policy)")):
     check(f"{text[0]!r} is no notice", not does(*text), does(*text))
+# ---- a page can hold very long texts, and those with nothing but spaces after "cookie" once took a second and a half for 8000 letters
+import time
+for text in ("cookie" + " " * 20000, "cookie（" * 4000, "we and our partners " * 1000, "your session " * 1500):
+    start = time.perf_counter(); overlay.NOTICE.search(text); overlay.HIS_OWN.search(text); took = time.perf_counter() - start; check(f"{text[:20]!r} and so on, {len(text)} letters, is read at once", took < 1, took)
 print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))

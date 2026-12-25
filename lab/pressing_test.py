@@ -24,8 +24,8 @@ class Box:
     """One thing on the page, as UI Automation and the older interface show it. parts: where it really is, when that is less than its whole box."""
     scroll = 0
 
-    def __init__(self, role, name="", at=SEEN, *kids, parts=None, stuck=False, stays=False):
-        self.role, self.name, self.box, self.kids, self.parts, self.stuck, self.stays, self.up = role, name, at, kids, parts or [at], stuck, stays, None
+    def __init__(self, role, name="", at=SEEN, *kids, parts=None, stuck=False, stays=False, to=""):
+        self.to, self.role, self.name, self.box, self.kids, self.parts, self.stuck, self.stays, self.up = to, role, name, at, kids, parts or [at], stuck, stays, None
         for k in kids: k.up = self
 
     def all(self): return [self] + [x for k in self.kids for x in k.all()]
@@ -54,6 +54,7 @@ class Box:
     def accLocation(self, _): l, t, r, b = self.at; return l, t, r - l, b - t
     def accRole(self, _): return KINDS[self.role][1]
     def accName(self, _): return self.name
+    def accValue(self, _): return self.to
     accParent = property(lambda s: s.up)
 
 
@@ -62,7 +63,7 @@ class Sight(page.Page):
     known_page = property(lambda s: Fake(view=1))
     def __init__(self, doc):
         self.at, self.doc, self.url, self.tabs, self.painted, self.moves = dict(window_id=1, pid=1), doc, "https://example.com", (), {}, 0
-        self.body = [dict(id=n, role=b.role, label=b.name, value="", at=b.at, web=True, el=b, enabled=True, focused=False, selected=None, hint="") for n, b in enumerate(doc.all()[1:], 1)]
+        self.body = [dict(id=n, role=b.role, label=b.name, value=b.to, at=b.at, web=True, el=b, enabled=True, focused=False, selected=None, hint="") for n, b in enumerate(doc.all()[1:], 1)]
         self.rows = {r["id"]: r for r in self.body}
     def guess(self, x, y): return self.doc
     def loading(self): return False
@@ -106,6 +107,9 @@ def layouts():
     paint = B("Group", "", (498, 398, 515, 415)); got = press(page_(tick, paint), tick); check("the drawn part of a tick box may lie over it", got is paint, got)
     twin = B("Hyperlink", "News", (110, 210, 390, 290)); outer = B("Hyperlink", "News", (100, 200, 400, 300), twin)
     got = press(page_(outer), outer); check("the same link twice, one in the other: the inner one is as good", got is twin, got)
+    for name, to, want in (("to the same address", "https://example.com/red", True), ("to another address", "https://example.com/blue", False), ("that stays on the page", "https://example.com#", False)):
+        under = B("Hyperlink", "Red shoes", (110, 210, 290, 240), to="https://example.com#" if to.endswith("#") else "https://example.com/red"); above = B("Hyperlink", "Red shoes, 49 euros", (100, 200, 300, 250), to=to)
+        got = press(page_(under, above), under); check(f"a link of another name over the whole of a link, {name}: {'as good' if want else 'not pressed'}", got is above if want else isinstance(got, str) and got != "outside", got)
     box = B("Edit", "City", (110, 210, 290, 240)); combo = B("ComboBox", "City", (100, 200, 330, 250), box, B("Button", "Open", (295, 210, 325, 240)))
     got = press(page_(combo), combo); check("a list with a box in it takes the press in the box", got is box, got)
     text = lambda: B("Text", "Words before the link and words after it", (100, 200, 700, 240))

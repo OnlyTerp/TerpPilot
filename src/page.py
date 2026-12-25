@@ -1215,9 +1215,12 @@ class Page(Window):
         return out or True
 
     def other(self, r, hits):
-        """Is one of these a control of its own, with another name than this one? "Save" on a card that is a link as a whole takes the press for itself."""
+        """Is one of these a control of its own, with another name than this one? "Save" on a card that is a link as a whole takes the press for itself.
+        A link to the very same address does the same whatever it is called: the picture, the title and "Red shoes, 49 euros" over both of them."""
         names = {"", r["label"].strip(), self.named(r)}
-        return any(h.accRole(0) in PRESSED and (h.accName(0) or "").strip() not in names for h in hits)
+        to = str(r.get("value") or "") if r["role"] == "Hyperlink" else ""
+        to = to if to.startswith("http") and to.partition("#")[0] != (self.url or "").partition("#")[0] else None     # one that stays on this page is a button in disguise
+        return any((role := h.accRole(0)) in PRESSED and (h.accName(0) or "").strip() not in names and not (to and role == 30 and h.accValue(0) == to) for h in hits)
 
     def owns(self, r, box):
         """After lands() said yes: does this control get the press, or something else that lies within its box? Only asked for what is a button or a link as a whole."""
