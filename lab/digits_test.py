@@ -20,7 +20,7 @@ def check(what, ok, more=""):
 
 def words_alone():
     d = digits.Digits(types.SimpleNamespace(said="")); q = lambda t: d.quick(t, None) or {}
-    for t, n in {"14": 14, "fourteen": 14, "twenty three": 23, "one hundred and twelve": 112, "one twelve": 112, "a hundred": 100, "two hundred": 200, "one hundred twenty three": 123, "a": None, "hundred": None, "one two": None, "and": None}.items(): check(f"number {t}", digits.number(t) == n, digits.number(t))
+    for t, n in {"14": 14, "fourteen": 14, "twenty three": 23, "one hundred and twelve": 112, "one twelve": 112, "a hundred": 100, "two hundred": 200, "one hundred twenty three": 123, "a": None, "hundred": None, "one two": None, "one four": None, "and": None, "for teen": 14, "four teen": 14, "eight teen": 18, "one oh four": 104, "one zero four": 104, "1 0 4": 104, "one oh": None}.items(): check(f"number {t}", digits.number(t) == n, digits.number(t))
     for t in ("Show numbers.", "show me numbers", "can you show the numbers please", "put numbers on everything", "numbers on"): check(t, q(t).get("act") == "show")
     for t in ("Show me the numbers.", "show the numbers for March", "what are the numbers", "click 14", "open 3", "4", "type hello into 7", "click"): check(f"nothing while no numbers are up: {t}", not q(t), q(t))
     for t in ("grid", "show the grid"): check(t, q(t).get("act") == "grid")
@@ -29,8 +29,12 @@ def words_alone():
     for t, (n, v) in {"Type Hello World into 7": (7, "Hello World"), "Please type hello in number seven.": (7, "hello"), "choose High from 9": (9, "High"), "set 9 to Very High.": (9, "Very High"), "write see you at 5 into 12": (12, "see you at 5")}.items(): check(t, (q(t).get("n"), q(t).get("value")) == (n, v), q(t))
     for t in ("14", "don't click 14", "don't type hello into 7", "click the red button", "open 3 tabs", "what is 14", "press enter", "click", "scroll down", "I got 14 of them"): check(f"left alone: {t}", not q(t), q(t))
     check("click twenty waits for the three", q("click twenty").get("more") and q("click 1").get("more") and not q("click 23").get("more") and not q("click 7").get("more"))
+    check("four after the word number, but it may go on", all((q(f"click number {w}").get("n"), q(f"click number {w}").get("more")) == (n, True) for w, n in dict(to=2, ate=8, **{"for": 4}).items()))
+    d.host.said = "Click for."; s.marks = {i: dict(role="Button", label=f"B{i}") for i in range(1, 60)}
+    check("click for is not pressed at once, the brain is told what 4 is", not q("click for") and "4 is button" in d.around(), d.around()); d.host.said = ""
+    check("a number over 999 only if there is one", not q("open 2024") and not q("put milk into 2024")); s.marks = {1: 0, 1004: 0}; check("and then it can be pressed", q("click 1004").get("n") == 1004 and not q("open 2024")); s.marks = {i: 0 for i in range(1, 60)}
     s.grid = [1]
-    for t, a in {"4": ("in", "4"), "four two": ("in", "42"), "click": ("press", ""), "click five": ("press", "5"), "back": ("back", None)}.items(): check(f"grid: {t}", (q(t).get("act"), q(t).get("way")) == a, q(t))
+    for t, a in {"4": ("in", "4"), "four two": ("in", "42"), "click": ("press", ""), "click five": ("press", "5"), "back": ("back", None), "for": ("in", "4"), "to": ("in", "2")}.items(): check(f"grid: {t}", (q(t).get("act"), q(t).get("way")) == a, q(t))
     check("grid: the browser's go back stays that", not q("go back"))
     check("the same words twice are one press", words.same_request("click 14", "Click fourteen.") and not words.same_request("click 14", "click 40"))
     d.shown = None; d.gone = time.time(); check("click 14 is answered when they have just gone", q("click 14").get("n") == 14); d.gone -= 99; check("and not much later", not q("click 14"))
@@ -56,6 +60,27 @@ def words_alone():
     d.hide(); check("hidden", sent[-1]["marks"] == [] and d.sent == {} and not d.busy())
     try: d.serve(dict(do="numbers", act="hide"), None); check("hide without any", False)
     except Trouble as e: check("hide without any", "no numbers" in str(e))
+
+
+def which_ones():
+    """What gets a number, and whether a number can come to mean something else. The readings are made up, the rest is the add-on itself."""
+    d = digits.Digits(types.SimpleNamespace(screens=lambda: [dict(id=0, x=0, y=0, w=1000, h=800, scale=1.0)], said=""))
+    def shown():
+        s = digits.Shown.__new__(digits.Shown); s.__dict__.update(hwnd=1, frame=(0, 0, 1000, 800), numbers={}, marks={}, last={}, pressed=(0, 0.0), grid=None, busy=False); return s
+    def row(id, role, label, at, web=True): return dict(id=id, role=role, label=label, at=at, web=web, enabled=True, selected=None, value="", hint="", el=types.SimpleNamespace(CurrentBoundingRectangle=types.SimpleNamespace(left=at[0], top=at[1], right=at[2], bottom=at[3])))
+    def take(s, *rows): d.take(s, types.SimpleNamespace(rows={r["id"]: r for r in rows if r["role"] != "Text"}, body=list(rows), doc=1, tabs=[], url="", at_=0.0, his=lambda r: False)); return {m["id"]: n for n, m in s.marks.items()}
+    n = take(shown(), row(1, "Hyperlink", "Buy", (10, 100, 90, 130)), row(2, "Button", "Buy", (12, 102, 88, 128)), row(3, "Button", "Buy", (200, 100, 280, 130)), row(4, "Hyperlink", "Help", (300, 100, 400, 130)), row(5, "Button", "Close help", (380, 102, 398, 128)))
+    check("a link around a button is one thing, and has one number", set(n) == {2, 3, 4, 5}, n)
+    n = take(shown(), row(1, "TabItem", "Mail", (10, 100, 90, 130)), row(2, "Hyperlink", "Mail", (10, 100, 90, 130)), row(3, "CheckBox", "Mail", (200, 100, 280, 130)), row(4, "Button", "Mail", (200, 100, 280, 130))); check("a tab around a link too, but not a tick box", set(n) == {2, 3, 4}, n)
+    n = take(shown(), row(1, "Button", "Close", (950, 4, 990, 34), False), row(2, "Button", "Close", (850, 740, 950, 770), False)); check("the Close of a dialog has a number, that of its frame has none", set(n) == {2}, n)
+    line = lambda i, y, *t: [row(100 * i + j, "Text", x, (20 + 150 * j, y + dy, 120 + 150 * j, y + dy + 16)) for j, (x, dy) in enumerate(t)] + [row(i, "Button", "Delete", (600, y, 680, y + 24))]
+    late = lambda s, n: time.time() - s.marks[n]["changed"] < digits.KEEN
+    s = shown(); take(s, *line(1, 100, ("Holiday photos", 4), ("Open", 4), ("12:04", 4)), *line(2, 130, ("Tax papers", 4), ("Open", 4), ("12:09", 4)))
+    take(s, *line(1, 100, ("Holiday photos", 4), ("Open", 4), ("12:05", 4)), *line(2, 130, ("Tax papers", 4), ("Open", 4), ("12:10", 4))); check("only a clock went on: the same", not late(s, 1) and not late(s, 2))
+    take(s, *line(1, 90, ("Holiday photos", 4), ("Open", 4), ("Side", 14)), *line(2, 120, ("Tax papers", 4), ("Open", 4))); check("it slid: the same", not late(s, 1) and not late(s, 2))
+    take(s, *line(1, 90, ("Tax papers", 4), ("In use", 4)), *line(2, 120, ("Tax papers", 4), ("Open", 4))); check("the list gave this Delete to another line: not what he read the number on", late(s, 1) and not late(s, 2))
+    s = shown(); take(s, row(1, "Button", "Keep", (10, 100, 90, 130)), row(2, "Button", "Help", (200, 100, 280, 130))); take(s, row(2, "Button", "Help", (200, 100, 280, 130))); take(s, row(1, "Button", "Remove", (10, 100, 90, 130)), row(2, "Button", "Help", (200, 100, 280, 130)))
+    check("away for a moment and back as something else: not what he read the number on", late(s, 1) and not late(s, 2))
 
 
 def windows_too(only):
@@ -212,5 +237,5 @@ def windows_too(only):
 
 
 if __name__ == "__main__":
-    windows_too(set(sys.argv[2:])) if sys.argv[1:2] == ["window"] else words_alone()
+    windows_too(set(sys.argv[2:])) if sys.argv[1:2] == ["window"] else (words_alone(), which_ones())
     print("all good" if not bad else f"{len(bad)} failed: {bad}"); os._exit(bool(bad))

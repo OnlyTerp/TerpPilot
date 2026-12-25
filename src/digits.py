@@ -30,7 +30,7 @@ STALE = "The numbers changed, say show numbers again"
 KEEN = 1.5              # seconds: a control that said something else so short ago is not the one he read the number on
 AFTER = 30              # seconds in which "click 14" still means the numbers that have just gone
 
-N = r"(?:number |box |button |link |field )*(\d{1,3}|(?:(?:a|and|hundred|" + "|".join(words.DIGITS) + r")\b[ -]?)+)"
+N = r"(?:number |box |button |link |field )*(\d{1,4}|(?:(?:a|and|hundred|oh|o|teen|for(?=[ -]teen)|" + "|".join(words.DIGITS) + r")\b[ -]?)+)"
 SHOW = re.compile(r"(?!show me the numbers$)(?:show|put|turn on|display|give me)(?: me)?(?: the)? numbers(?: (?:on|for|over) (?:everything|the (?:screen|page|window|buttons)))?(?: again| here)?|numbers on|number everything")        # "the numbers" can be those of his business
 GRID = re.compile(r"(?:(?:show|put|open|turn on|give me)(?: me)? )?(?:the |a )?(?:mouse )?grid(?: on| again)?")
 HIDE = re.compile(r"(?:hide|remove|clear|turn off|get rid of|take away|close)(?: all)?(?: the| these| those)? (?:numbers|grid)|(?:numbers|grid) off|no more numbers")
@@ -39,18 +39,24 @@ FILLS = re.compile(r"(?:type|write|enter|put|choose|pick|select|set|change|fill)
 TYPE = re.compile(r"(?i)\b(?:type|write|enter|put|choose|pick|select)\s+(.+?)\s+(?:in|into|from)\s+(?:the )?" + N + r"\W*(?:please\W*)?$")
 SET = re.compile(r"(?i)\b(?:set|change|fill|fill in)\s+(?:the )?" + N + r"\s*(?:to|with)\s+(.+?)\W*$")
 IN = re.compile(r"(?:(?:number|square) )?((?:[1-9] ?)+)")
+TEEN = re.compile(r"\b(for|four|six|seven|eight|nine)[ -]teen\b")
+NAMED = re.compile(r"(?<= number )(for|to|won|ate)$")            # after "number" it can only be one, whatever it was written as
+MAYBE = re.compile(r"(?:click|press|tap|hit|push|select|choose|pick)(?: on)? (for|to|too|won|ate)")
 HERE = re.compile(r"(?:click|press|tap)(?: (?:it|here|there|that|on it))?(?: (?:(?:number|square) )?((?:[1-9] ?)+))?")
 BACK = re.compile(r"back|(?:go )?(?:back )?(?:one|a) step(?: back)?|zoom out|bigger")
 
 
 def number(text):
-    """"14", "fourteen", "one hundred and twelve", "one twelve"."""
+    """"14", "fourteen", "one hundred and twelve", "one twelve", "one oh four", and "for teen"."""
+    text = TEEN.sub(lambda m: words.SOUNDS.get(m[1], m[1]).removesuffix("t") + "teen", text)
     x = [t for t in words.numbers(text.replace("-", " ")) if t != "and"]
     x = ["1"] + x[1:] if x[:2] == ["a", "hundred"] else x
     if len(x) in (2, 3) and x[1] == "hundred" and x[0].isdigit():
         x = [str(int(x[0]) * 100 + int(x[2] if len(x) == 3 and x[2].isdigit() else 0))] if len(x) == 2 or x[2].isdigit() else x
     elif len(x) == 2 and all(t.isdigit() for t in x) and len(x[0]) == 1 and len(x[1]) == 2:
         x = [x[0] + x[1]]
+    elif len(x) == 3 and x[1] in ("0", "oh", "o") and all(re.fullmatch("[1-9]", t) for t in x[::2]):
+        x = [x[0] + "0" + x[2]]
     return int(x[0]) if len(x) == 1 and x[0].isdigit() else None
 
 
@@ -81,6 +87,7 @@ class Shown:
         self.hwnd, self.app, self.front, self.grid = window.at["window_id"], getattr(window, "app", "") or "", front, None         # grid: the squares he went into, the whole window first
         self.frame = frame(self.hwnd)
         self.numbers, self.marks, self.place = {}, {}, None         # control -> number; number -> what it is on, as last seen; the page
+        self.last = {}                      # number -> what it was on whenever it was last seen, also if it was away in between
         self.sight, self.at, self.laid, self.busy = None, [], None, False       # the last reading; where some of them were; what the numbers were put by; something is being pressed
         self.pressed, self.read = (0, 0.0), 0.0        # what was pressed last, and when; when it was read
 
@@ -102,6 +109,18 @@ class Shown:
 
 def says(row):
     return row["role"], row["label"]
+
+
+def beside(row, line):
+    """The words in its line, with how much higher or lower each stands: of ten buttons that all say Edit, they tell which is which. Without clocks and counters."""
+    top = row["at"][1]
+    return {(r["label"], round((r["at"][1] - top) / 3)) for r in line if r["label"] != row["label"] and r["at"][1] < row["at"][3] and r["at"][3] > top}
+
+
+def swapped(was, now):
+    """Is it in another line of the list now? Then most words beside it are others. What slides past at its side stands at another height, and does not count."""
+    now = {x for x in now if any(abs(x[1] - y[1]) < 2 for y in was)}
+    return bool(now) and 2 * sum(any(a == b and abs(h - k) < 2 for b, k in now) for a, h in was) < len(was)
 
 
 def title(row):
@@ -178,18 +197,20 @@ class Digits:
         if not s and time.time() - self.gone > AFTER:
             return None
         if s and s.grid:
-            if m := IN.fullmatch(" ".join(words.numbers(t))):
+            if m := IN.fullmatch(" ".join(words.numbers(" ".join(words.SOUNDS.get(x, x) for x in t.split())))):      # into a square and back costs nothing, so "for" is four
                 return dict(do="numbers", act="in", way=m[1].replace(" ", ""), more=True)
             if m := HERE.fullmatch(" ".join(words.numbers(t))):
                 return dict(do="numbers", act="press", way=(m[1] or "").replace(" ", ""), more=True)
             return dict(do="numbers", act="back") if BACK.fullmatch(t) else None
-        if (m := PRESS.fullmatch(t)) and (n := number(m[2])) is not None:
-            return dict(do="numbers", act="press", n=n, verb=m[1], **self.more(n))
+        far = lambda n: n is None or n > 999 and not (s and n in s.marks)       # "open 2024" is a folder, unless there is such a number
+        loose = NAMED.search(t)
+        if (m := PRESS.fullmatch(NAMED.sub(lambda m: words.SOUNDS[m[1]], t))) and not far(n := number(m[2])):
+            return dict(do="numbers", act="press", n=n, verb=m[1], **(dict(more=True) if loose else self.more(n)))
         if not FILLS.match(t):
             return None
-        if (m := TYPE.search(text)) and (n := number(m[2])) is not None:
+        if (m := TYPE.search(text)) and not far(n := number(m[2])):
             return dict(do="numbers", act="fill", n=n, value=m[1].strip(' "\u201c\u201d'), **self.more(n))
-        if (m := SET.search(text)) and (n := number(m[1])) is not None:
+        if (m := SET.search(text)) and not far(n := number(m[1])):
             return dict(do="numbers", act="fill", n=n, value=m[2].strip(' "\u201c\u201d'), more=True)
         return None
 
@@ -200,9 +221,12 @@ class Digits:
         return dict(more=True) if s and any(m != n and (str(m).startswith(str(n)) or 0 < m - n < far) for m in s.marks) else {}
 
     def around(self):
-        s, said = self.shown, words.numbers(getattr(self.host, "said", "") or "")
+        s, text = self.shown, getattr(self.host, "said", "") or ""
+        said = words.numbers(text)
         if not s or s.grid:
             return ""
+        if m := MAYBE.fullmatch(" ".join(words.clean(text))):         # it may also be the beginning of a sentence, so this is nothing to press at once
+            said.append(words.DIGITS[words.SOUNDS[m[1]]])
         lines = [f'{n} is {m["role"].lower()} {json.dumps(title(m)[:60], ensure_ascii=False)}' for n, m in list(s.marks.items()) if str(n) in said]
         return "Small numbers lie over the controls of this window, and he goes by them. They are not your ids: " + "; ".join(lines) if lines else ""
 
@@ -274,8 +298,8 @@ class Digits:
         now, box, k, combos = time.time(), s.frame, self.scale(s), [r["at"] for r in sight.rows.values() if r["role"] in ("ComboBox", "Spinner")]
 
         def counts(r):
-            x, y = middle(r["at"])
-            if r["role"] not in COUNT or not r["enabled"] or sight.his(r) or not r["web"] and r["label"] in CAPTION or r["web"] and r["role"] in ROWS and r["selected"] is None:
+            x, y = middle(r["at"])              # a window's own Close stands at its top, that of a dialog further down
+            if r["role"] not in COUNT or not r["enabled"] or sight.his(r) or not r["web"] and r["label"] in CAPTION and y < box[1] + 48 * k or r["web"] and r["role"] in ROWS and r["selected"] is None:
                 return False
             if r["at"][2] - r["at"][0] < 5 or r["at"][3] - r["at"][1] < 5 or not (box[0] <= x < box[2] and box[1] <= y < box[3]):
                 return False
@@ -284,14 +308,27 @@ class Digits:
             top = u.WindowFromPoint(w.POINT(int(x), int(y)))        # another window may lie over it
             return not top or u.GetAncestor(top, 2) == s.hwnd or u.GetWindow(w.HWND(u.GetAncestor(top, 2)), 4) == s.hwnd
         rows = sorted((r for r in sight.rows.values() if "at" in r and counts(r)), key=lambda r: (bool(sight.doc) and not r["web"], round(middle(r["at"])[1] / (14 * k)), r["at"][0]))
+        same, lines = {}, {}
+        for r in rows:
+            same.setdefault(r["label"], []).append(r)
+        # A link that holds a button, or a tab that holds a link, with one name for both is one thing. The inner one stays: pressing it presses both
+        order = {r["id"]: i for i, r in enumerate(sight.body)}         # a page lists what holds something before what is in it
+        double = {o["id"] for group in same.values() if len(group) > 1 for o in group if o["label"] and o["web"] and o["role"] in ("Hyperlink", "Button", "TabItem", "MenuItem")
+                  and any(r["role"] in ("Hyperlink", "Button") and r["role"] != o["role"] and order.get(o["id"], 0) < order.get(r["id"], 0) and (page.inside(r["at"], o["at"]) or page.inside(o["at"], r["at"])) for r in group)}
+        rows, high = [r for r in rows if r["id"] not in double], 40 * k
+        for r in sight.body:
+            if "at" in r and re.search(r"[^\W\d_]{3}", r["label"]) and r["at"][3] - r["at"][1] < high:
+                for j in range(int(r["at"][1] // high), int(r["at"][3] // high) + 1):
+                    lines.setdefault(j, []).append(r)
         marks = {}
         for r in rows:                          # what the page says first, then the browser's own
             n = s.numbers.setdefault(r["id"], len(s.numbers) + 1)
-            was = s.marks.get(n)
+            was = s.last.get(n)
+            near = beside(r, [t for j in range(int(r["at"][1] // high), int(r["at"][3] // high) + 1) for t in lines.get(j, ())]) if len(same[r["label"]]) > 1 and r["at"][3] - r["at"][1] < high else set()
             changed = was["changed"] if was else 0.0
-            if was and says(was) != says(r) and not s.his(n):
+            if was and (says(was) != says(r) and not s.his(n) or says(was) == says(r) and swapped(was["near"], near)):       # lists hand their buttons on to the next row
                 changed = now
-            marks[n] = dict(r, changed=changed, tight=bool(sight.doc) and not r["web"])         # in a browser's own bar "in front" is on top of the next button
+            s.last[n] = marks[n] = dict(r, near=near, changed=changed, tight=bool(sight.doc) and not r["web"])         # in a browser's own bar "in front" is on top of the next button
         s.marks, s.place = dict(sorted(marks.items())), (sight.url.split("#")[0], next((t["id"] for t in sight.tabs if t["selected"]), None))
         s.at, s.read = s.spots(), sight.at_
         return s.marks
