@@ -101,6 +101,14 @@ for s, mode in {"Quiet mode.": "hush", "You can talk again": "loud", "Hold on a 
 bad += [("docs/COMMANDS.md", "speaks of his town, and not of who gets it") for line in PAGES["docs/COMMANDS.md"].splitlines() if "your town" in line and "Open-Meteo" not in line]
 bad += [("CHANGELOG.md", "has something to try with the Minecraft teammate, and not that it is off until set up") for line in PAGES["CHANGELOG.md"].splitlines() if "teammate" in line and "Try this" in line and "MINECRAFT.md" not in line]
 
+# ---- what the guide quotes from the bar, somebody looks up word for word ----
+code = re.sub(r"\s+", " ", "\n".join(p.read_text("utf-8", "replace") for at in PLACES for d in (at / "src", at) for pattern in ("*.py", "ui/*.html") for p in d.glob(pattern)))
+cells = [line.split("|")[1] for line in PAGES["docs/PROBLEMS.md"].split("## When it says why it cannot answer")[1].split("\n## ")[0].splitlines() if line.startswith('| "')]
+quoted = [q for cell in cells for q in re.findall(r'"([^"]+)"', cell)]
+bad += [("docs/PROBLEMS.md", "quotes", repr(q), "which TerpPilot does not say") for q in quoted if q not in code]
+if len(quoted) < 30:
+    bad.append(("this check has nothing to look at:", len(quoted)))
+
 # ---- scores stand in two places, and only there ----
 scored = {n for n, t in PAGES.items() if re.search(r"\b\d+ of \d+\b", t)}
 bad += [(n, "has scores. They belong in README.md and docs/MODELS.md") for n in sorted(scored - {"README.md", "docs/MODELS.md"})]
