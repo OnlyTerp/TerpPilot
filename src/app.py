@@ -1603,7 +1603,7 @@ class Session:
             if head.idle and self.head is head and (not self.jobs.empty() or self.terppilot.has_read()):
                 self.no_head()
             text, ended = self.piece
-        step = text and text == head.text and self.head is head and not self.ears.talking and self.terppilot.coming()
+        step = text and text == head.text and self.head is head and not self.ears.talking and not self.pending and self.terppilot.coming()
         if step and step.get("do") != "ask":        # it asks back when something is missing, and that may be on its way
             own, sure = self.slowly(), getattr(self.ears, "sure", None); wait = words.patience(text, sure)
             told = sure is None and wait == 1.4 and not own and not words.lacks(text)       # "the total looks wrong" could be the start of a story, but the brain knows what to do about it
@@ -1820,6 +1820,8 @@ class Session:
             if self.piece != (text, ended):
                 return
             if self.pending and epoch == self.epoch and self.state == "live" and time.perf_counter() - ended < 60 and not words.only_answer(text):
+                if self.wants_else(text):
+                    self.answer(False, "later")     # nobody of his own work waits for that question, as in takes_turn()
                 return self.later(.3)           # a question of the job before it came up while he was talking. That goes first, and his words are not lost
             head, self.head = self.head, None
             if epoch != self.epoch or self.state != "live" or self.pending:
@@ -2352,7 +2354,7 @@ class Session:
     def stop(self, quiet=False, everybody=False):
         """With a job on the PC, an add-on that works by itself beside it goes on, unless he means everybody or the call is over."""
         beside = extras.those(self.host, "busy")
-        if self.active or self.pending or beside or self.his_part():
+        if self.active or self.pending or beside or self.his_part() or not self.jobs.empty():        # what only stood in line as well: the slower listener writes the same stop down a second later, and by then the next request may be running
             self.over = time.perf_counter()
             self.off = self.over, self.active or self.his_part() or self.off[1]
         job = self.active or self.pending or self.his_part() or self.trying or not self.jobs.empty()
@@ -2539,6 +2541,8 @@ class Session:
 
     def put_aloud(self, question, p):
         """The question is said. A voice service in trouble takes up to 25 s to take it, and his answer to the card must not wait for that."""
+        if p["done"].is_set():                  # stopped in the moment in which the card came up
+            return
         if self.alone:
             return self.speak(question)
         t = threading.Thread(target=self.speak, args=(question,), daemon=True)

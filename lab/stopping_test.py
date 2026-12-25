@@ -84,4 +84,18 @@ early, late, out = between(lambda s: says(s, "no", .1)); check("after a no as we
 early, late, out = between(lambda s: says(s, "stop", .1)); check("a stop drops both", not late and out == [False], (early, late, out))
 early, late, out = between(lambda s: s.answer(False, "click"), "yes"); check("a yes from before the question is neither an answer nor a request", not late and out == [False], (early, late, out))
 
+def lent(s, ask="Run the tests"):
+    s.outside = Fake(now=None)
+    out, gone = [], threading.Event(); threading.Thread(target=lambda: out.append(s.wanted(ask, "", "Codex", gone=gone, once=True)), daemon=True).start(); until(lambda: s.pending); return out
+s = session(); says(s, "Open the invoice folder", .1); out = lent(s); check("a question of another program, which can wait, does not hold up what he had just asked for himself", until(lambda: lined(s), 4) == ["Open the invoice folder"] and until(lambda: out, 1) == [None], (lined(s), out))
+s = session(); s.wants_else = lambda text: False; says(s, "Open the invoice folder", .1); lent(s); s.head = head = app.Head("Open the invoice folder"); s.terppilot.coming = lambda: dict(do="click", id=1)
+end, n = now() + 2.5, threading.active_count()
+while now() < end: s.rested(head); time.sleep(.01)
+check("while a question is open and the brain has its first step, the wait is one timer and not a new one with every look", threading.active_count() - n < 6, threading.active_count() - n); s.epoch += 1
+
+# ---- two listeners write down the same stop, the slower one a second later ----------------------------------------------------------------------------
+for name, late_ in (("a whole phrase", lambda s, at: s.settled("stop", at)), ("a stop with a new request", lambda s, at: s.called_off("cancel that and open the mail", at))):
+    s = session(alone=False); s.jobs.put((s.epoch, "send the report to Priya", [], None)); began = now() - .3; s.here("stop", began, now() - .1); gone = not lined(s)
+    s.terppilot.halted, s.active, epoch = False, "open the mail", s.epoch; late_(s, began + .1); check(f"the same stop, written down once more, does not end the request after it ({name})", gone and s.epoch == epoch and not s.terppilot.halted, (gone, s.epoch, epoch))
+
 print(f"{len(bad)} failed" if bad else "All good.", flush=True); os._exit(bool(bad))
