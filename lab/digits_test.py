@@ -26,7 +26,7 @@ def words_alone():
     for t in ("grid", "show the grid"): check(t, q(t).get("act") == "grid")
     s = d.shown = types.SimpleNamespace(grid=None, marks={i: 0 for i in range(1, 60)})
     for t, n in {"Click 14.": 14, "click fourteen": 14, "can you click on number 14 please": 14, "press 7": 7, "open 3": 3, "tick box 9": 9, "Go to number 21": 21}.items(): check(t, q(t).get("n") == n, q(t))
-    for t, (n, v) in {"Type Hello World into 7": (7, "Hello World"), "Please type hello in number seven.": (7, "hello"), "choose High from 9": (9, "High"), "set 9 to Very High.": (9, "Very High"), "write see you at 5 into 12": (12, "see you at 5")}.items(): check(t, (q(t).get("n"), q(t).get("value")) == (n, v), q(t))
+    for t, (n, v) in {"Type Hello World into 7": (7, "Hello World"), "Please type hello in number seven.": (7, "hello"), "choose High from 9": (9, "High"), "set 9 to Very High.": (9, "Very High"), "Set 9 to 50%.": (9, "50%"), "set 9 to C++": (9, "C++"), "write see you at 5 into 12": (12, "see you at 5")}.items(): check(t, (q(t).get("n"), q(t).get("value")) == (n, v), q(t))
     for t in ("14", "don't click 14", "don't type hello into 7", "click the red button", "open 3 tabs", "what is 14", "press enter", "click", "scroll down", "I got 14 of them"): check(f"left alone: {t}", not q(t), q(t))
     check("click twenty waits for the three", q("click twenty").get("more") and q("click 1").get("more") and not q("click 23").get("more") and not q("click 7").get("more"))
     s.grid = [1]

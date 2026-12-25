@@ -212,7 +212,7 @@ class Turn:
 
 
 class Handover:
-    DO, PROMPT = {"his turn"}, ""
+    DO, PROMPT, PAGE = {"his turn"}, "", ("draw bar",)       # the bar's page has just begun, or found its way back after the PC slept
 
     def __init__(self, host):
         self.host, self.turn, self.back, self.lock = host, None, None, threading.Lock()
@@ -302,6 +302,11 @@ class Handover:
 
     def busy(self):
         return self.turn is not None
+
+    def clicked(self, d):
+        """What the bar was told last may have got lost on the way, and it would ask for his part for ever."""
+        with self.lock:
+            self.host.push(t="turn", text=self.turn.say if self.turn else "")
 
     def stop(self):
         self.end(STOPPED)

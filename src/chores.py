@@ -573,7 +573,7 @@ def is_picture(path):
 
 def write(to, fill):
     """A new file, whole or not at all, and never over one that is there. Gives what fill gives."""
-    part = f"{to}.part"
+    part = tidy.free(f"{to}.part")              # one that a crash left behind must not keep this name shut for good
     with open(part, "xb") as f:
         try:
             back = fill(f)

@@ -31,6 +31,8 @@ KEEP = 30.0                             # seconds of the mouse's way
 STILL, THAT = 10.0, 4.0                 # a mouse that has not moved for so long only lies there. "That" is as often what was just spoken of, so there the hand has to be livelier
 SLOW = 400.0                            # pixels a second: faster than that it is on its way somewhere
 NEAR = 26                               # so far beside a thing, at 100 %, still means it
+PAUSE = 2.0                             # seconds without a word: what was said before that was another sentence
+RESTS, STAYS = .6, .2                   # so long on the last of several things means that his hand is done, and so long on one that he means it and does not only pass over it
 LATE, GONE = 4.0, 15.0                  # seconds after his last word in which his words are done without asking a model, and in which they still mean that place at all
 ROOT, PARAGRAPH, UNITS = 2, 4, dict(word=2, line=3)
 u.WindowFromPoint.restype, u.GetAncestor.restype = w.HWND, w.HWND
@@ -41,6 +43,7 @@ MORE = {50025: "Custom", 50030: "Document", 50032: "Window", 50033: "Pane", 5003
 PRESS = {"Button", "Hyperlink", "CheckBox", "RadioButton", "MenuItem", "TabItem", "SplitButton", "ListItem", "TreeItem", "ComboBox", "Edit", "Slider", "DataItem", "HeaderItem"}
 ROWS = {"ListItem", "DataItem", "TreeItem"}
 CALLED = dict(Button="button", SplitButton="button", Hyperlink="link", Image="picture", Edit="box", ComboBox="box", CheckBox="box to tick", ListItem="entry", DataItem="entry", TreeItem="entry", TabItem="tab", MenuItem="menu entry", Text="text")
+WORDS = set("word sentence paragraph line text heading headline title number link".split())         # a part of what is written: the Delete near it is for all of it, as Discard is for the whole mail
 PUSH = {"Button", "SplitButton", "MenuItem"}
 DELETE, SHUTTING = "delete|remove|trash|erase|discard|löschen|entfernen|eliminar|borrar|supprimer|excluir|remover|elimina|verwijderen", "schlie(?:ß|ss)en|fermer|cerrar|fechar|chiudi"
 DELETES = re.compile(rf"(?i)\b(?:{DELETE})\b|^\W*bin(?: (?:this|it|item|entry|message|post))?\W*$|\bto (?:the )?(?:recycle |recycling )?bin\b")        # "Ich bin morgen nicht da" deletes nothing
@@ -128,12 +131,20 @@ def command(text):
 # ---- when each word was said -------------------------------------------------------
 def matched(said, heard):
     """The time of each word of his request, from what these ears heard. The voice service may have written some of it another way."""
-    names, out = [(bare(x[0]) or [""])[0] for x in heard], {}
-    n, m = len(names), len(said)
-    for a, b, size in difflib.SequenceMatcher(None, names[::-1], said[::-1], False).get_matching_blocks():        # from the end, because the last time he said it counts
-        for i in range(size):
-            out[m - 1 - b - i] = heard[n - 1 - a - i][1:3]
-    return out
+    names, m = [(bare(x[0]) or [""])[0] for x in heard], len(said)
+
+    def same(first, end):
+        """[(which word he said, which one was heard)], from the end, because the last time he said it counts."""
+        blocks = difflib.SequenceMatcher(None, names[first:end][::-1], said[::-1], False).get_matching_blocks()
+        return [(m - 1 - b - i, end - 1 - a - i) for a, b, size in blocks for i in range(size)]
+    if not (every := same(0, len(names))):
+        return {}
+    first = end = max(k for _, k in every)      # the last word that fits is in this sentence. One before it may fit better, but not for this one
+    while first and heard[first][1] - heard[first - 1][2] <= PAUSE:
+        first -= 1
+    while end + 1 < len(names) and heard[end + 1][1] - heard[end][2] <= PAUSE:
+        end += 1
+    return {i: heard[k][1:3] for i, k in same(first, end + 1)}
 
 
 def when(times, first, last):
@@ -251,9 +262,7 @@ class Trail:
     def heard(self, said):
         """[(word, from, to)] from the ears."""
         old = time.perf_counter() - KEEP
-        self.words.extend(said)
-        while self.words and self.words[0][2] < old:
-            self.words.popleft()
+        self.words = collections.deque((x for x in [*self.words, *said] if x[2] >= old), maxlen=self.words.maxlen)          # a new one each time: the watch below may be looking at the old one
 
     def run(self):
         last, asked, spoke, at = None, 0.0, -9.0, None
@@ -268,7 +277,8 @@ class Trail:
                     self.path.popleft()
                 if self.talks():
                     spoke = now
-                late = self.words and now - self.words[-1][2] < 1.6         # his hand may still arrive. After any other sentence nothing is looked up, so that it is not slowed down
+                words = self.words
+                late = words and now - words[-1][2] < 1.6         # his hand may still arrive. After any other sentence nothing is looked up, so that it is not slowed down
                 if now - spoke < (1 if late else .1) and (now - asked > .25 or self.spots and here != self.spots[-1][1:3] and now - asked > .055 or not self.spots):       # what is under it can move as well, when the page scrolls
                     fresh = now - asked > 1
                     asked = now
@@ -570,7 +580,7 @@ class Pointat:
             if act != "open" or entry:
                 return [t] if act == "open" and (t := self.thing(entry, it)).id is not None else []        # a drive, a folder in Home: Explorer opens it by itself
         if act == "delete":
-            return self.beside(up, it, DELETES)
+            return [] if noun in WORDS else self.beside(up, it, DELETES)
         if act == "close":
             tab = next((a for a in up if a.role == "TabItem"), None)
             if tab:                             # only a browser closes its own tabs by their number. Elsewhere a click on one just goes there
@@ -697,13 +707,23 @@ class Pointat:
 
     def now(self, t, window):
         """The same thing as it is by the time he has answered. Meanwhile it can have moved, and in many windows its number is another one's then."""
-        if not t.el:
+        it = None if t.ours else self.win(t.top, window)
+        if t.ours or not t.el and t.id is None and it:          # our own drawing, or all of a window
             return t
-        here, it = fresh(t.el), self.win(t.top, window)
-        if not here or it is None and (t.id is not None or t.role != "File") or t.id is not None and (id := self.number(Bag(key=t.key, name=here.name, at=here.at), it)) is None:
+        if not t.el:                            # a row of a normal window has only its number, so it is looked for: the only one of its name, or as many as before and one in its place
+            same = self.twins(t, it) if it else []
+            hits = same if len(same) == 1 else [r for r in same if all(abs(a - b) < 4 for a, b in zip(box_of(r), t.at))]
+            if len(same) != t.twins or len(hits) != 1:
+                raise Trouble(f"{t.label[:60]!r} is gone meanwhile")
+            here, id = Bag(at=box_of(hits[0])), hits[0]["id"]
+        elif not (here := fresh(t.el)) or it is None and (t.id is not None or t.role != "File") or t.id is not None and (id := self.number(Bag(key=t.key, name=here.name, at=here.at), it)) is None:
             raise Trouble(f"{t.label[:60]!r} is gone meanwhile")
         dx, dy = here.at[0] - t.at[0], here.at[1] - t.at[1]
         return Bag(**{**vars(t), "at": here.at, "point": (t.point[0] + dx, t.point[1] + dy), "id": None if t.id is None else id})
+
+    def twins(self, t, it):
+        """The rows of a window with the role and the name of this one."""
+        return [r for r in self.rows(it) if (r["role"], r.get("label") or "") == (t.role, t.label)]
 
     def marked(self, window):
         """Is there a selection in this window?"""
@@ -788,18 +808,22 @@ class Pointat:
         first, ref, L = min(x[1] for x in matched(cmd.said, list(self.trail.words)).values()), got.refs[0], self.host.terppilot
         end = time.perf_counter() + (1.2 if time.perf_counter() - ref.span[1] < 1.5 else 0)
         while True:
-            path, spots, order = list(self.trail.path), list(self.trail.spots), {}
-            for s, n in zip(spots, spots[1:] + [(time.perf_counter(),)]):
-                if s[0] < first - .4 or speed(path, s[0] + .02) > SLOW:
-                    continue
-                key = s[3].top, s[3].leaf and s[3].leaf.key, tuple(s[3].ours)
-                order.setdefault(key, [s, 0.0])[1] += min(n[0] - max(s[0], first - .4), .3)
-            things = {}
+            path, spots, stops, order, now = list(self.trail.path), list(self.trail.spots), [], {}, time.perf_counter()
+            for s, n in zip(spots, spots[1:] + [(now,)]):
+                key = None if speed(path, s[0] + .02) > SLOW else (s[3].top, s[3].leaf and s[3].leaf.key, tuple(s[3].ours))
+                if stops and stops[-1][0] == key:
+                    stops[-1][3] = n[0]
+                else:
+                    stops.append([key, s, s[0], n[0]])
+            for key, s, came, went in stops:
+                if key and went > ref.span[0]:          # what it was on before "these" is none of them. One he came to as he began to speak is, or one where he stays for a while after that word
+                    order.setdefault(key, [s, 0.0])[1] += max(0.0, went - (came if came >= first - .4 else ref.span[0] + .15))
+            things, done = {}, bool(stops and stops[-1][0]) and now - stops[-1][2] >= RESTS
             for s, stayed in order.values():
-                if stayed >= .1:
+                if stayed >= STAYS:
                     for t in self.meant(s, cmd.act, cmd, None)[:1]:
                         things.setdefault(t.key, t)
-            if cmd.n and len(things) >= cmd.n or time.perf_counter() > end:
+            if cmd.n and len(things) >= cmd.n and done or time.perf_counter() > end:
                 break
             L.check()                           # his words are done sooner than his hand
             time.sleep(.05)
@@ -814,6 +838,8 @@ class Pointat:
                         t.top, t.point = top, ((a + x) / 2, (b + y) / 2)
                         things.setdefault(t.key, t)
         out = list(things.values())
+        if cmd.n and len(out) == cmd.n and not done:
+            return []                           # still on its way: one more may come, and then the first was none of them
         kinds = {"ours" if t.ours else t.role if t.role == "File" else cmd.act == "delete" and t.top for t in out}       # one Delete works in one window, and a file is not deleted like a line
         return out if len(kinds) == 1 and (len(out) == cmd.n or not cmd.n and len(out) > 1) else []
 
@@ -852,11 +878,13 @@ class Pointat:
                 pass
         return CALLED.get(t.role, t.role.lower() or "thing")
 
-    def ask(self, plan):
+    def ask(self, plan, window):
         """The question which of two or three he means. His answer picks one, and only the next thing he says is an answer."""
         kinds, names = [self.kind(t) for t in plan.what], [short(t.line or t.label, 50) for t in plan.what]
         if len(set(kinds)) < len(kinds) and len(set(names)) < len(names):
             raise Trouble("two things there have the same name, so I left them alone")
+        for t in plan.what + [plan.to] * bool(plan.to):         # for now(), once he has answered
+            t.twins = len(self.twins(t, it)) if not t.el and t.id is not None and (it := self.win(t.top, window)) else 0
         says = [f"the {k}" for k in kinds] if len(set(kinds)) == len(kinds) else [f'"{n}"' for n in names]
         self.question = Bag(plan=plan, until=time.perf_counter() + 30, says=[set(bare(f"{k} {n}")) for k, n in zip(kinds, names)])
         text = ", ".join(says[:-1]) + " or " + says[-1] + "?"
@@ -905,7 +933,7 @@ class Pointat:
             raise Trouble("only his own words and his own mouse do this")
         L, one = self.host.terppilot, plan.what[0]
         if len(plan.what) > 1 and not plan.many:
-            return self.ask(plan)
+            return self.ask(plan, window)
         it = self.win(one.top, window) or window
         name = f'"{short(one.line or one.label or one.role)}"'
         if plan.act == "copy":

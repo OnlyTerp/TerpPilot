@@ -25,12 +25,18 @@ NEW = dict(right_click=lambda a: ("click", dict(a, button="right")), double_clic
 STUCK = 60              # seconds after which it is not slow any more but stuck. The longest real call takes ten
 DRIVER = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Cua/cua-driver/bin/cua-driver.exe"
 
+MISSING = "Cua Driver is missing, which presses and types for me. Run install.cmd -Keep in the TerpPilot folder"
+
 
 class Hands:
     def __init__(self, session="terppilot", driver=DRIVER):
         self.session, self.driver, self.lock, self.n = session, driver, threading.Lock(), 0
         self.begun, self.closed, self.started, self.cursor = None, False, 0.0, None        # begun: since when a call is running
-        self.start()
+        self.p, self.version = None, "?"
+        try:
+            self.start()
+        except (EOFError, OSError):         # he left it out at setup, or security software took it away: talking works without it, and every press says why it does not, see again()
+            pass
         threading.Thread(target=self.watch, daemon=True).start()
 
     def start(self):
@@ -61,6 +67,9 @@ class Hands:
             self.start()
             if self.cursor:
                 self.trade("tools/call", self.cursor)
+        except FileNotFoundError:
+            self.started = 0.0              # nothing ran, so the next one need not wait
+            raise RuntimeError(MISSING)
         except (EOFError, OSError) as e:
             raise RuntimeError(f"the driver does not start: {e}")
 
@@ -70,7 +79,7 @@ class Hands:
 
     def rpc(self, method, params):
         with self.lock:
-            if self.p.poll() is not None:
+            if not self.p or self.p.poll() is not None:
                 self.again()
             try:
                 return self.trade(method, params)
@@ -109,7 +118,7 @@ class Hands:
             self.send(dict(jsonrpc="2.0", id=self.n, method=method, params=params))
             while True:
                 line = self.p.stdout.readline()
-                if not line:
+                if not line.endswith(b"\n"):        # nothing, or half an answer: it ended while it was writing a long one
                     raise EOFError("driver exited")
                 reply = json.loads(line)
                 if reply.get("id") == self.n:
@@ -144,6 +153,8 @@ class Hands:
 
     def close(self):
         self.closed = True
+        if not self.p:                      # there never was one
+            return
         try:
             self.p.stdin.close()
             self.p.wait(5)
