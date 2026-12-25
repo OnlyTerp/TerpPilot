@@ -482,7 +482,7 @@ def the_window():
     check("  an update brings the newer one", (dist / "version").read_text() == "44.13.3", said)
     (dist / "version").write_text("44.0.0")
     said, _, _ = setup(root, "-Keep", "-Yes")
-    check("  and without internet the old one stays", (dist / "electron.exe").is_file() and "Not there" not in said, said)
+    check("  and without internet the old one stays", (dist / "electron.exe").is_file() and "Not there" not in said and "The one from before stays" in said, said)
     server.shutdown()
 
 

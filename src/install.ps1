@@ -455,7 +455,10 @@ if ($window) {
     }
     catch { Warn "$($_.Exception.Message)" }
     Remove-Item -LiteralPath "$electron\new" -Recurse -Force -ErrorAction SilentlyContinue
-    if (Test-Path -LiteralPath "$electron\dist\electron.exe") { Note 'done' }
+    if (Test-Path -LiteralPath "$electron\dist\electron.exe") {
+        if ("$(Get-Content -LiteralPath "$electron\dist\version" -ErrorAction SilentlyContinue)".Trim().TrimStart('v') -eq $want) { Note 'done' }
+        else { Note 'The one from before stays, and works. install.cmd -Keep tries again.' }
+    }
     else { Note 'Not there. TerpPilot opens in Edge instead: it works, but without drawing on the screen. install.cmd -Keep tries again.'; if (Test-Path -LiteralPath $zip) { Note 'What has come of it so far stays, and it goes on from there.' } }
 }
 
