@@ -117,6 +117,27 @@ def slow():
     check("a form that does nothing is not waited for any longer than before", "did not react" in a and time.perf_counter() - t < 5, (a, time.perf_counter() - t))
 
 
+def reloads():
+    """A page that is loaded anew by every save: for a moment there is no form at all."""
+    def told(*then, needs=("Name is required",)):
+        """then: what is there a little later, as (what the box holds, texts), or None for a page without the form."""
+        b = object.__new__(bulk.Bulk); b.terppilot, b.web, start = Fake(check=lambda: None), True, time.perf_counter(); box = lambda n, x: dict(id=n, role="Edit", label="Name", text=x)
+        first = {1: box(1, "ada@x.example"), **{n: dict(id=n, role="Text", label=x) for n, x in enumerate(needs, 50)}}
+        def page():
+            t = time.perf_counter() - start
+            if t < .1: return first
+            if t < .3 or not then or then[0] is None: return {n: dict(id=n, role="Text", label=x) for n, x in enumerate(then[1] if t >= .3 and then else (), 200)}
+            return {100: box(100, then[0]), **{n: dict(id=n, role="Text", label=x) for n, x in enumerate((*needs, *then[1]), 101)}}
+        b.seen, b.whole, b.text_in = page, lambda: list(page().values()), lambda row: row.get("text", "")
+        return b.saved([(first[1], "ada@x.example")], dict(parts=["ada@x.example"]), first)
+    got = told("ada@x.example", ("This e-mail already exists",)); check("it comes back with the row in it and says why: that is not saved", got == "This e-mail already exists", got)
+    got = told("", ("ada@x.example already exists",)); check("or it comes back empty and says why", got == "ada@x.example already exists", got)
+    got = told("", ("Thank you",)); check("it comes back empty: saved, and what always stands there is no mistake", got is None, got)
+    got = told(None, ("Thank you",)); check("another page thanks him: saved", got is None, got)
+    got = told(None, ("Something went wrong",)); check("another page says that it went wrong", got == "Something went wrong", got)
+    got = told(); check("a box that closes: saved", got is None, got)
+
+
 def tables():
     form = Form("Name", "City"); r = Room(form, "\tName\tCity\n1\tAda\tBern\n2\tBo\tGraz\n"); a = r.go()
     check("copied with a column of numbers that has no heading: nothing moves over by one", form.saved == [("Ada", "Bern"), ("Bo", "Graz")], (form.saved, a))
@@ -134,5 +155,5 @@ def ticks():
 
 
 if __name__ == "__main__":
-    for part in (again, ticking, writes, slow, tables, ticks): print("--", part.__name__); part()
+    for part in (again, ticking, writes, slow, reloads, tables, ticks): print("--", part.__name__); part()
     print(f"{good}/{good + bad}"); sys.exit(bool(bad))

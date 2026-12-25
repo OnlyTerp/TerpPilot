@@ -1064,20 +1064,25 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         return any(any(re.search(word(x), t) for t in texts) and any(re.search(word(name), re.sub(word(x), " ", t)) for t in texts) for x in more if sure(x))
 
     def saved(self, here, item, before):
-        """Did the form take it? It empties itself, goes away, or shows the row somewhere else."""
-        start, full = time.perf_counter(), [(row, value) for row, value in here if value and row["role"] == "Edit"]
+        """Did the form take it? It empties itself, goes away, or shows the row somewhere else. A page that every save loads anew has no form for a moment, and what went wrong is said on the new one."""
+        gone, start, full = None, time.perf_counter(), [(row, value) for row, value in here if value and row["role"] == "Edit"]
         old = {r.get("label") for r in before.values() if r}
         label = flat((item.get("row") or {}).get("label"))
         had = any(r and r["role"] in PRESS and flat(r["label"]) == label for r in before.values())
         while True:
             said = [r["label"] for i, r in self.seen().items() if i not in before and r["role"] in ("Text", "ListItem", "DataItem") and r["label"]]
-            why, t = next((x for x in said if bad(x)), None), time.perf_counter() - start
+            why, t = next((x for x in said if bad(x) and not (gone and x in old)), None), time.perf_counter() - start
             if why and t > .25:
                 return why[:100]
             if not why:
                 rows = self.whole()
-                if any(not (r := self.now(row, rows)) or not self.holds(r, value) for row, value in full) or self.listed(item, [x for x in said if not ASKS.search(x)]):
+                there = [(self.now(row, rows), value) for row, value in full]
+                if any(r and not self.holds(r, value) for r, value in there) or self.listed(item, [x for x in said if not ASKS.search(x)]):
                     return None
+                if not all(r for r, _ in there):
+                    gone = gone or time.perf_counter()
+                    if not self.web or time.perf_counter() - gone > .6:
+                        return None
             if t > 3 and (why or t > SLOW or not had or any(r["role"] in PRESS and flat(r["label"]) == label and r.get("enabled") is not False for r in rows)):       # its button is off or says "Saving...": then it is still at it
                 return next((x[:100] for x in said if x not in old and ASKS.search(x)), "the form did not react")
             self.terppilot.check()
