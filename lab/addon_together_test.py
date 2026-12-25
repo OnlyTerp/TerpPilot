@@ -338,7 +338,7 @@ SAMPLES = dict(score="a point for alex", rounds="how many rounds are left", stre
 def owner(h, text, name):
     for a in h.addons.values(): a.late = 0 if a.name != "faulty" else a.late          # a busy PC is no fault of theirs
     step = h.quick(text, None); return step and next((n for n, a in h.addons.items() if step["do"] in a.DO), step["do"])
-s, h = together(["faulty", *NAMES], Fake(addons={}, failed={})); LINK[id(h)] = real(h, "mate").link; check("a broken one stands before all others", list(h.addons) == ["faulty", *NAMES], h.failed); f = h.addons["faulty"]; G = vars(f.module) if hasattr(f, "module") else sys.modules[type(f.real).__module__].__dict__
+s, h = together(["faulty", *NAMES], Fake(addons={}, failed={})); LINK[id(h)] = real(h, "mate").link; check("a broken one stands before all others", list(h.addons) == ["faulty", *NAMES], h.failed); f = h.addons["faulty"]; G = vars(f.module) if hasattr(f, "module") else extras.fence.inside(sys.modules[type(f.real).__module__])
 sound = h.prompt()
 for way in ("raises", "fails", "ends", "nonsense", "number", "slow", "hangs"):
     for a in h.addons.values(): isinstance(a, extras.Extra) and extras.off(a.lent, 0)         # "close" below ended them all. Here they begin again

@@ -26,12 +26,14 @@ class Bad(RuntimeError):
 # From a thing to what is behind it: the object of a method, the globals of a function, the frames of an error, the real host of a lent one.
 LEADS = set("""__self__ __func__ __globals__ __closure__ __code__ __dict__ __class__ __base__ __bases__ __mro__ __subclasses__ __builtins__ __getattribute__ __setattr__ __delattr__
     __traceback__ __context__ __cause__ __wrapped__ __loader__ __spec__ __import__ __reduce__ __reduce_ex__ __getstate__ __setstate__ __match_args__ __annotations__ __annotate__
-    __objclass__ __array_interface__ __array_struct__ __defaults__ __kwdefaults__ __thisclass__ __self_class__ __weakref__ mro cell_contents exc_traceback tb_frame tb_next f_globals f_locals f_builtins f_back f_code
+    __instancecheck__ __subclasscheck__ __prepare__ __objclass__ __array_interface__ __array_struct__ __defaults__ __kwdefaults__ __thisclass__ __self_class__ __weakref__ mro cell_contents exc_traceback tb_frame tb_next f_globals f_locals f_builtins f_back f_code
     gi_frame gi_code gi_yieldfrom cr_frame cr_code cr_await ag_frame ag_code ag_await _ctypes _host _sites obj""".split())
 # Inside a module that is allowed, these are something else: {module.name: what it needs}. For every module below the same one as well.
 GIVES = {f"{top}.{x}": need for top, need, names in (
     ("numpy", "files", "load save savez savez_compressed loadtxt savetxt genfromtxt recfromtxt recfromcsv fromfile tofile dump memmap open_memmap fromregex DataSource"),
     ("logging", "files", "FileHandler handlers"),
+    ("logging", "network", "SocketHandler DatagramHandler SysLogHandler SMTPHandler HTTPHandler"),
+    ("numpy", "programs", "as_strided DummyArray"),              # these take an address in the memory
     ("urllib", "files", "urlretrieve FileHandler"),
     ("os", "programs", "system popen startfile kill killpg abort _exit putenv unsetenv fork forkpty posix_spawn posix_spawnp add_dll_directory " + " ".join(f"{a}{b}" for a in ("exec", "spawn") for b in "l le lp lpe v ve vp vpe".split())),
     ("asyncio", "programs", "create_subprocess_exec create_subprocess_shell subprocess"),
@@ -46,6 +48,7 @@ BARRED = {f"{top}.{x}": why for top, names, why in (
     ("threading", "settrace setprofile settrace_all_threads setprofile_all_threads", "which watches other people's code"),
     ("traceback", "walk_stack walk_tb StackSummary TracebackException", "which looks into other people's code. traceback.format_exc() gives the text of an error"),
     ("locale", "setlocale", "which changes the language of all of TerpPilot")) for x in names.split()}
+KINDS = {x.__name__: x for x in (int, str, dict, list, tuple, float, bool, bytes, set)}        # what a pattern may ask for: case str(x)
 SUBS = re.compile(r"collections\.abc|json\.(?:decoder|encoder)|html\.(?:parser|entities)|numpy\.(?:random|linalg|fft|ma|polynomial|char|strings|typing|dtypes|exceptions|emath|lib|lib\.stride_tricks|lib\.scimath)(?:\.[a-z]\w*)?")
 PATHS = {"posixpath", "ntpath", "genericpath"}         # what os.path is really called
 
@@ -161,6 +164,33 @@ class Sealed(Shut):
         return super().__getattribute__(name)
 
 
+KEPT = {"__builtins__", "__dict__", "__class__"}
+
+
+class File(ModuleType, metaclass=Shut):
+    """A file of an add-on, as a module. Which builtins it runs with is not for the add-on to say, so what is asked for all of its names gets a copy."""
+
+    @property
+    def __dict__(self):
+        them = dict(inside(self))
+        return {**them, "__builtins__": dict(them.get("__builtins__") or {})}
+
+    def __setattr__(self, name, value):
+        if name in KEPT or not str.isidentifier(name):
+            raise Bad(f"add-ons cannot change {name} of a file")
+        super().__setattr__(name, value)
+
+    def __delattr__(self, name):
+        if name in KEPT:
+            raise Bad(f"add-ons cannot change {name} of a file")
+        super().__delattr__(name)
+
+
+def inside(module):
+    """The names of a file themselves, for the one that loads it."""
+    return vars(ModuleType)["__dict__"].__get__(module)
+
+
 OPENED = Path.open
 SEALED = []                                     # something in it: all of ours are there, see the end of extras.py
 
@@ -196,7 +226,8 @@ class Module(Closed):
             raise Bad(f"{real.__name__}.{name} needs \"{need}\" in addon.toml, under may")
         if a_module(got):
             return room.module(got)
-        made = CAREFUL.get(f"{real.__name__}.{name}")
+        top = real.__name__.split(".")[0]
+        made = CAREFUL.get(f"{top if top == 'numpy' else real.__name__}.{name}")          # its parts have the same ones
         return made(got, room) if made else got
 
 
@@ -207,7 +238,7 @@ def getter(real, room):
             room.writes(names[0])
         for n in names[:1] if real.__name__ == "methodcaller" else names:
             for x in str(n).split("."):
-                fair(x)
+                room.leads(fair(x))
         return real(*names, **more)
     return careful
 
@@ -261,6 +292,25 @@ def asked(real, room):
     return careful
 
 
+def loaded(real, room):
+    """What numpy reads a table with takes an address as well as a file."""
+    def careful(*a, **k):
+        def plain(x):                           # looked at once, so that numpy gets the same text
+            x = os.fspath(x) if hasattr(x, "__fspath__") else x
+            x = flat(x) if isinstance(x, (str, bytes)) else x
+            if isinstance(x, (str, bytes)) and "://" in re.sub(r"\s", "", x if isinstance(x, str) else x.decode("latin-1")) and not {"network", "programs"} & room.may:
+                raise Bad("numpy reads an address from the internet, and that needs \"network\" in addon.toml, under may")
+            return x
+        return real(*map(plain, a[:1]), *a[1:], **{n: plain(x) if n in ("fname", "file") else x for n, x in k.items()})
+    return careful
+
+
+def source(real, room):
+    if not {"network", "programs"} & room.may:
+        raise Bad("numpy.DataSource fetches addresses, and that needs \"network\" in addon.toml, under may")
+    return real
+
+
 class Thread(Closed):
     """A thread that is not the add-on's. The real one carries what TerpPilot is working with."""
     __slots__ = ("name", "ident")
@@ -298,11 +348,11 @@ def fields(real, room):
     return careful
 
 
-CAREFUL = {**{f"threading.{x}": threads for x in ("current_thread", "main_thread", "enumerate")}, "dataclasses.make_dataclass": fields, "os.environ": variables, "os.environb": variables, "functools.wraps": copied, "functools.update_wrapper": copied, "operator.attrgetter": getter, "operator.methodcaller": getter, "webbrowser.open": opened, "webbrowser.open_new": opened, "webbrowser.open_new_tab": opened, "urllib.request.urlopen": asked}
+CAREFUL = {**{f"numpy.{x}": loaded for x in "loadtxt genfromtxt recfromtxt recfromcsv fromregex".split()}, "numpy.DataSource": source, **{f"threading.{x}": threads for x in ("current_thread", "main_thread", "enumerate")}, "dataclasses.make_dataclass": fields, "os.environ": variables, "os.environb": variables, "functools.wraps": copied, "functools.update_wrapper": copied, "operator.attrgetter": getter, "operator.methodcaller": getter, "webbrowser.open": opened, "webbrowser.open_new": opened, "webbrowser.open_new_tab": opened, "urllib.request.urlopen": asked}
 
 
 # ---- what the running code gets ---------------------------------------------------
-OWN, TEXT = "what it changes", "what it fills in"        # two more builtins, under names that no code can write. See watched()
+OWN, TEXT, MADE, KIND = "what it changes", "what it fills in", "what it makes", "the kind "        # more builtins, under names that no code can write. See watched()
 WRITES = {"tofile", "dump"}                     # of the lists of numpy
 ROOMS = {}                                      # {name of the add-on's package: Room}
 
@@ -326,7 +376,30 @@ def watched(tree):
             n.value = asks(ask, n.value)
         elif isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "super" and n.args:       # what a class of ours inherits is not the add-on's to call
             n.args[0] = asks(OWN, n.args[0])
+        elif isinstance(n, ast.Call) and (len(n.args) > 2 or any(isinstance(a, ast.Starred) for a in n.args)):       # type(name, bases, names) makes a class
+            n.func = asks(MADE, n.func)
+        elif isinstance(n, ast.MatchClass):     # Python's own kind, also where the add-on has something else of that name
+            if not plain(n):
+                raise Bad(f"add-ons cannot use the pattern {ast.unparse(n)[:60]}")
+            n.cls.id = KIND + n.cls.id
     return tree
+
+
+def plain(n):
+    """Is this pattern only one of Python's own kinds: case str(), case str(x)?"""
+    return isinstance(n.cls, ast.Name) and n.cls.id in KINDS and len(n.patterns) < 2 and not n.kwd_attrs
+
+
+def bound(n):
+    """The names that a piece of code gives to something without a plain x = 1 or x.name: def, class, import, except, case, a word in a call."""
+    if not isinstance(n, (ast.Name, ast.Attribute, ast.Constant)):
+        for _, v in ast.iter_fields(n):
+            yield from (x for x in (v if isinstance(v, list) else [v]) if isinstance(x, str))
+
+
+def lasting(name):
+    """What a class or a file may not have, however it comes to it. Three that a class may have for itself are left."""
+    return name.startswith("__") and hidden(name) and name not in ("__setattr__", "__delattr__", "__getattribute__")
 
 
 class Text(Closed):
@@ -355,10 +428,10 @@ class Room:
 
     def __init__(self, package, may, without):
         self.may, self.modules, self.package = set(may), {}, package
-        keep = {k: v for k, v in vars(builtins).items() if k not in without and k != "help" and (k != "open" or {"files", "programs"} & self.may)}
+        keep = {k: v for k, v in vars(builtins).items() if k not in without and k not in ("help", "license", "copyright", "credits") and (k != "open" or {"files", "programs"} & self.may)}
 
         def get(thing, name, *other):
-            name = fair(name)
+            name = self.leads(fair(name))
             if name in WRITES and (np := sys.modules.get("numpy")) and isinstance(thing, (np.ndarray, np.generic)):
                 self.writes(name)
             return getattr(filled(thing) if name in ("format", "format_map") else thing, name, *other)
@@ -371,7 +444,27 @@ class Room:
 
         def drop(thing, name):
             delattr(self.own(thing), fair(name))
-        self.builtins = dict(keep, getattr=get, hasattr=has, setattr=put, delattr=drop, __import__=self.bring, **{OWN: self.own, TEXT: filled})
+        self.builtins = dict(keep, getattr=get, hasattr=has, setattr=put, delattr=drop, __import__=self.bring, **{OWN: self.own, TEXT: filled, MADE: self.made}, **{KIND + k: v for k, v in KINDS.items()})
+
+    def made(self, does):
+        """What is about to be called with three things or more. Where that makes a class, the names in it are looked at."""
+        if not (isinstance(does, type) and issubclass(does, type)):
+            return does
+
+        def careful(*a, **k):
+            if len(a) == 3 and isinstance(a[2], dict):
+                them = {flat(n): v for n, v in dict.items(a[2])}
+                if lead := next(filter(lasting, them), ""):
+                    raise Bad(f"add-ons cannot make a class with {lead}")
+                a = *a[:2], {"__module__": self.package, **them}
+            return does(*a, **k)
+        return careful
+
+    def leads(self, name):
+        """The way from a list of numpy to the memory it lies in."""
+        if name == "ctypes" and "programs" not in self.may:
+            raise Bad("ctypes needs \"programs\" in addon.toml, under may")
+        return name
 
     def own(self, thing):
         if isinstance(thing, type) and str(thing.__module__).split(".")[0] != self.package:

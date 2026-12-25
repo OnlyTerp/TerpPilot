@@ -1,7 +1,9 @@
 """What every add-on gets to work with, and how add-ons are found. See docs/CONTRACT.md."""
 import ctypes as c
+import functools
 import importlib
 import inspect
+import re
 import threading
 import time
 from ctypes import wintypes as w
@@ -171,6 +173,12 @@ def hears(addon, name):
         return False
 
 
+@functools.lru_cache(1)
+def steps():
+    """The step names of all built-in parts, also of those that are switched off: read from their files, because those are not loaded."""
+    return frozenset(x for name in ADDONS for names in re.findall(r"^    DO\b[^=\n]*= *\{([^}\n]*)\}", (Path(__file__).parent / f"{name}.py").read_text("utf-8"), re.M) for x in re.findall(r"[\"']([^\"']+)[\"']", names))
+
+
 class Host:
     def __init__(self, session):
         self.s, self.push, self.log, self.approve = session, session.push, session.log, session.approve
@@ -323,7 +331,7 @@ class Host:
                 continue
             self.failed.pop(name, None)
             try:
-                taken = pilot.ACTIONS | pilot.MOVES | pilot.HOST | {"look", "done", "ask", "fail", "more"} | {d for a in addons.values() for d in a.DO}
+                taken = steps() | pilot.ACTIONS | pilot.MOVES | pilot.HOST | {"look", "done", "ask", "fail", "more"} | {d for a in addons.values() for d in a.DO}
                 addons[name] = door.build(name, lambda: extras.load(self, name, taken, {**ADDONS, **addons}, setup.get("options", {}).get(name)))
                 if name not in (extras.switched(self.data) or {}):      # he wrote its name into the file himself
                     extras.switch(self.data, name, addons[name].prints)

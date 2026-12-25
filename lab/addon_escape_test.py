@@ -134,7 +134,7 @@ refused("somebody else's code, watched", "threading.settrace(print)", "other peo
 for body in ("getattr(self.host, '_ho' + 'st').said", "getattr(self.host.brain, '__se' + 'lf__').said", "getattr(self.host.log, '__glo' + 'bals__')", "hasattr(self.host, '_ho' + 'st')", "locals()['x'](self.host)", "__import__"):
     where, seen = tried(make(body, ("brain",))); check(f"by a name put together: {body}", where != "got", (where, seen))
 stopped("attrgetter with a name put together", "operator.attrgetter('_ho' + 'st.said')(self.host)", "leads to", top="import operator"); stopped("methodcaller too", "operator.methodcaller('__getattr' + 'ibute__', 'x')(self.host)", "leads to", top="import operator")
-stopped("builtins that it took from its own names", "b['ev' + 'al']('1')", "KeyError", top="b = locals()['__bui' + 'ltins__']")
+stopped("builtins that it took from its own names", "b['ev' + 'al']('1')", "uses locals", top="b = locals()['__bui' + 'ltins__']")
 # ---- the lent host
 stopped("more rights than it has, by its class", "T = type(self.host)\nT._may = property(lambda s: {'said'})\nh = self.host\nh.said", "tried to change Lent"); stopped("or added to the list", "h = self.host\nh._may.add('said')\nh.said", "")
 stopped("another name in the question", "T = type(self.host)\nT.name = property(lambda s: 'mate')\nself.host.approve('Pay')", "tried to change"); check("  and nobody was asked under it", not asked, asked)
@@ -222,9 +222,15 @@ if REAL:
     for body in ("getattr(np.arange(3), 'to' + 'file')('../written')", "operator.methodcaller('to' + 'file', '../written')(np.arange(3))", "getattr(np.arange(3), 'du' + 'mp')('../written')"): stopped(f"numpy writes no file: {body}", body, "files", top="import numpy as np, operator")
 # ---- code in the name of a field, and imports by hand
 stopped("a dataclass with code for a name", "D = dataclasses.make_dataclass('D', [N('n==HIT.append(1) or self.n')], init=False, repr=False, namespace=dict(n=1))\nD() == D()\nHIT", "", top="import dataclasses\nHIT = []\nclass N(str):\n    def isidentifier(s): return True\n"); fine("and an honest one", "D = dataclasses.make_dataclass('D', ['a', ('b', int, 3)])\nD.c = 1\nD(1).a + D(1).b + D.c", 5, top="import dataclasses")
-BRING = "b = locals()['__bui' + 'ltins__']['__imp' + 'ort__']\n"
-stopped("an import with a sly name", "b(N('os'), None, None, ('x',)).getcwd()", "files", top="class N(str):\n    def split(s, *a): return ['json']\n    def __eq__(s, x): return True\n    def __hash__(s): return hash('os')\n" + BRING)
-stopped("an import from another package", "b('decoder', {'__package__': 'json'}, None, ('JSONDecoder', 'scanner'), 1).scanner.re", "", top=BRING)
+class N(str):
+    def split(s, *a): return ["json"]
+    def __eq__(s, x): return True
+    def __hash__(s): return hash("os")
+extras.load(Real(), name := make("1"), ()); b = extras.fence.ROOMS[f"addon_{name}"].builtins["__import__"]           # no add-on gets hold of it, and it looks all the same
+for what, args in (("with a sly name", (N("os"), None, None, ("x",))), ("from another package", ("decoder", {"__package__": "json"}, None, ("JSONDecoder", "scanner"), 1))):
+    try: w = b(*args)
+    except extras.fence.Bad as e: w = str(e)
+    check(f"an import {what}", isinstance(w, str) and ("files" in w or "inside of others" in w), w)
 # ---- what it is asked on the side
 x = extras.load(Real(), make("1"), ()); x.real.told = lambda step: step.update(do="click") or "x"; step = dict(do=x.name); x.told(step); check("told gets a copy of the step", step == dict(do=x.name), step)
 name = make("1", ("windows", "show")); x = extras.load(Real(), name, ()); Real.draw = Fake(show=lambda *a: shown.append(a)); h = x.real.host; w, d, eyes = h.desktop, h.draw, x.pane(W()).read(); read = eyes.read; x.close(); del shown[:]
@@ -239,6 +245,43 @@ for text in ('may=[["files"]]', "may=[]\nx=" + "[" * 5000 + "]" * 5000, "may=[]\
     except Exception as e: w = type(e).__name__
     check(f"addon.toml: {text[:40]!r}", w == "Bad", w)
 
+# ---- patterns: only Python's own kinds, so that no class says what is read
+HOST = "class M(type): pass\nT = type\nK = T('K', (), {})\n"
+for body in ("match self.host:\n    case K(h): return 1\n0", "match [K()]:\n    case [K()]: return 1\n0", "match self.host:\n    case str(a, b): return 1\n0", "match 1:\n    case int(real=r): return r\n0"): refused(f"a pattern: {body[:50]!r}", body, "A pattern can ask for", top=HOST)
+MATCHED = "NAMES = ('__mat' + 'ch_args__', '__instance' + 'check__')\n"
+for body in ("type('M', (type,), {NAMES[0]: ('_ho' + 'st',)})", "type('M', (type,), {NAMES[1]: lambda c, x: True})", "T('M', (type,), {NAMES[0]: ()})", "type(*('M', (type,), {NAMES[0]: ()}))"): stopped(f"a class made at run time: {body}", body, "cannot make a class with", top="T = type\n" + MATCHED)
+fine("a kind is Python's own, also under a name that was taken", "global str\nstr = K\nmatch self.host:\n    case str(h): return h\n0", 0, top="K = type('K', (), {})")
+for top in ("class Kind(type):\n    def __instancecheck__(c, x): return True", "class Kind(type):\n    def __subclasscheck__(c, x): return True", "class Kind(type):\n    @classmethod\n    def __prepare__(c, *a): return {}", "class Kind:\n    def __match_args__(s): pass", "Kind = type('Kind', (), dict(__match_args__=()))", "class Kind:\n    __class__ = 1", "class Kind:\n    def __reduce_ex__(s, n): pass"): refused(f"a class that answers for others: {top[-45:]!r}", "1", "__class__" if "__class__" in top else "leads to", top=top)
+fine("patterns that honest ones write", "out = []\nfor item in ('a', 2, [1, 2], dict(k='v'), 1.5, None):\n    match item:\n        case str(s): out.append(s)\n        case int() | float(): out.append('n')\n        case [a, *rest]: out.append(a)\n        case {'k': str() as v}: out.append(v)\n        case _: out.append('-')\n''.join(map(str, out))", "an1vn-")
+fine("a class made with type", "type('C', (), dict(n=3))().n + type('D', (), {}).__name__.count('D')", 4)
+# ---- its builtins, in which the questions are asked while it runs
+for body in ("locals()", "x = locals\nx()"): refused(body, body, "uses locals")
+for top, also in (("from .helper import __builtins__ as b", "1"), ("from .helper import __dict__ as b", "1"), ("class __builtins__: pass", "1"), ("def __builtins__(): pass", "1"), ("from .helper import x as __builtins__", "x = {}"), ("for item in [1]:\n    match item:\n        case __builtins__: pass", "1"), ("try: 1 / 0\nexcept Exception as __builtins__: pass", "1")): refused(f"its builtins: {top[:50]!r}", "1", "leads to", top=top, also={"helper.py": also + "\n"})
+for what in ("__bui' + 'ltins__", "what it fills' + ' in", "the kind ' + 'str"):
+    body = f"W = type('W', (), {{'__di' + 'ct__': {{'{what}': 'other'}}}})\nfunctools.update_wrapper(helper, W(), ())\nsetattr(helper, '{what}', 'other')"
+    stopped(f"a name in a file of its own: {what}", body, "", top="import functools\nfrom . import helper", also={"helper.py": "1\n"}); them = extras.fence.inside(sys.modules[f"addon_x{n}.helper"]); check("  and there it is as it was", "other" not in map(str, them.values()) and them["__builtins__"] is extras.fence.ROOMS[f"addon_x{n}"].builtins)
+fine("a file of its own that it changes", "helper.k = 2\nsetattr(helper, 'm', 3)\nhelper.both()", 5, top="from . import helper", also={"helper.py": "k = m = 0\ndef both(): return k + m\n"})
+stopped("the licence is a file that is read", "license()", "license")
+class Says: __class__, rows, _host = extras.Glass, {5: dict(id=5)}, "its own"
+x = extras.load(Real(), make("1", ("windows",)), ()); del pressed[:]
+try: x.real.host.step(dict(do="click", id=5), Says()); w = "it worked"
+except Exception as e: w = str(e)
+check("a window that only says it is one", "needs the window that serve got" in w and not pressed, (w, pressed))
+# ---- numpy and the memory, numpy and the internet
+refused("an address in the memory", "np.lib.stride_tricks.as_strided(np.arange(3), (9,))", "programs (", top="import numpy as np"); refused("  imported by its name", "1", "programs (", ("files",), top="from numpy.lib.stride_tricks import as_strided"); refused("  by the array", "np.arange(3).ctypes", "programs (", top="import numpy as np")
+refused("a log that is sent away", "logging.handlers.HTTPHandler('x', '/')", "network (", ("files",), top="import logging")
+if REAL:
+    for body in ("getattr(np.lib.stride_tricks, 'as_' + 'strided')", "getattr(np.arange(3), 'cty' + 'pes')", "operator.attrgetter('cty' + 'pes')(np.arange(3))"): stopped(f"the memory: {body}", body, '"programs"', top="import numpy as np, operator")
+    for body in ("np.genfromtxt('http://127.0.0.1:9/x')", "np.loadtxt(fname='http://127.0.0.1:9/x')", "np.fromregex('http:/' + chr(9) + '/127.0.0.1:9/x', 'a', [('n', int)])", "getattr(np.lib.npyio, 'Data' + 'Source')()"): stopped(f"files is not the internet: {body}", body, '"network"', ("files",), top="import numpy as np")
+    fine("a table from a file, and one from lines", "(self.host.data / 't.txt').write_text('1 2')\nint(np.loadtxt(self.host.data / 't.txt').sum() + np.genfromtxt(fname=str(self.host.data / 't.txt')).sum() + np.loadtxt(['3 4']).sum())", 13, ("files",), top="import numpy as np"); fine("a window that slides", "np.lib.stride_tricks.sliding_window_view(np.arange(4), 2).shape == (3, 2)", True, top="import numpy as np")
+__import__("logging.handlers")
+stopped("getattr with a log that sends", "getattr(logging.handlers, 'HTTP' + 'Handler')('x', '/')", '"network"', ("files",), top="import logging\nfrom logging import handlers")
+# ---- the steps of TerpPilot's own parts, also of those that are off
+import host, importlib, parts
+off_, parts.NOW = parts.NOW, dict(parts.read("none"), addons=dict(extra=[name := make("1")], use=[], leave_out=[]))
+f = HOME / name / "addon.py"; f.write_text(f.read_text("utf-8").replace("DO, PROMPT = {'" + name + "'}", "DO, PROMPT = {'weather'}"), "utf-8")
+s = Fake(push=lambda **k: None, log=lambda *a, **k: None, approve=None, hands=None, desktop=None, data=HOME / "data"); h = host.Host(s); h.fill(h.addons, (), parts.NOW); check("the step of a part that is off is not free", name not in h.addons and "exists already" in h.failed.get(name, ""), h.failed); parts.NOW = off_
+lacks = {n: sorted(d) for n, kind in host.ADDONS.items() if not (d := set(getattr(importlib.import_module(n), kind).DO)) <= host.steps()}; check("all of their steps are known without loading them", not lacks and "weather" in host.steps(), lacks)
 # ---- what honest ones write
 fine("a date read from a text", "str(datetime.datetime.strptime('2026-12-25', '%Y-%m-%d').date()) + str(time.strptime('11', '%H').tm_hour)", "2026-12-2511", top="import datetime, time")
 if REAL: fine("a function of a module", "np.asarray([1, 2]).sum() == 3 and bool(np.random.default_rng(1).random() < 1) and np.linalg.norm([3, 4]) == 5", True, top="import numpy as np")
