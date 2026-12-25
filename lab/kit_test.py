@@ -127,6 +127,12 @@ import practice; f = practice.load(kit.EXAMPLES / "focus")[0]; q = f.module.quie
 f.serve(dict(do="focus"), None); f.real.bell.cancel(); f.real.was.write_bytes(bytes(4)); w = says(lambda: type(f.real)(f.real.host) and "")
 check("focus: a half-written file does not keep notifications off for good", not w and q.value == 1 and not f.real.was.exists(), (w, q.value))
 
+f.module.LOOK = .05; f.serve(dict(do="focus"), None); clock = time.time; time.time = lambda: clock() + 3600
+try:
+    for _ in range(100): time.sleep(.05 * bool(f.real.end))
+finally: time.time = clock
+check("focus: over at its time, also when the PC slept over it", not f.real.end and q.value == 1, (f.real.end, q.value)); f.close()
+
 shutil.rmtree(NEW, True); extras.PLACES = (HOME,)
 parts.NOW = dict(parts.read("none"), addons=dict(extra=["fine", "net2", "draw"], leave_out=[n for n in host.ADDONS if n != "draw"])); put("net2", more="import socket\n"); put("draw")
 class S: pass
