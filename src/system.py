@@ -2303,21 +2303,42 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             for x in every:
                 lo, now, hi = w.DWORD(), w.DWORD(), w.DWORD()
                 if d.GetMonitorBrightness(P(x.h), c.byref(lo), c.byref(now), c.byref(hi)) and hi.value:
-                    out.append((now.value, hi.value, lambda v, h=x.h: d.SetMonitorBrightness(P(h), v)))
-        return out
+                    out.append((now.value, hi.value, lambda v, h=x.h: d.SetMonitorBrightness(P(h), v) and None))
+        return out + System.panels()
+
+    @staticmethod
+    def panels():
+        """The same for the built-in screen of a laptop: that one does not answer on the cable, only Windows itself. Setting gives the step it really has."""
+        import win32com.client
+        page.client()
+        try:
+            wmi = win32com.client.GetObject("winmgmts:root/wmi")
+            seen = [(int(x.CurrentBrightness), list(x.Level)[:x.Levels], x.InstanceName) for x in wmi.ExecQuery("select * from WmiMonitorBrightness where Active=true")]
+            ways = {x.InstanceName: x for x in wmi.ExecQuery("select * from WmiMonitorBrightnessMethods where Active=true")}
+        except Exception:                       # "not supported": there is no such screen
+            return []
+
+        def put_(way, steps, v):
+            v, given = min(steps or [v], key=lambda x: abs(x - v)), way.Methods_.Item("WmiSetBrightness").InParameters.SpawnInstance_()
+            given.Properties_.Item("Timeout").Value, given.Properties_.Item("Brightness").Value = 0, v
+            way.ExecMethod_("WmiSetBrightness", given)
+            return v
+        return [(now, 100, lambda v, way=ways[name], steps=steps: put_(way, steps, v)) for now, steps, name in seen if name in ways]
 
     def do_brightness(self, step, window):
         every, to = self.lamps(), str(step.get("to") or "")
         if not every:
-            raise Trouble("I cannot change the brightness of these screens. The built-in one of a laptop only follows its own keys and the Windows quick settings; one on a cable may need DDC/CI switched on in its own menu")
+            raise Trouble("none of these screens lets me change its brightness. One on a cable may need DDC/CI switched on in its own menu; the built-in one of a laptop may need its own graphics driver from Windows Update")
         if not to:
             return "Your screens are at " + listed(f"{100 * now / top:.0f} percent" for now, top, _ in every) + "."
         want = []
         for now, top, put_ in every:
             at = 100 * now / top
             want.append(round(max(0, min(100, at + 20 if to in ("up", "louder", "brighter") else at - 20 if to in ("down", "quieter", "darker") else float(to.strip("% ")))) * top / 100))
-            put_(want[-1])
-        if not until(lambda: all(abs(x[0] - v) <= 1 for x, v in zip(self.lamps(), want)), 1, .08):
+            if type(step_ := put_(want[-1])) is int:      # it only has so many steps
+                want[-1] = step_
+        took = lambda seen: len(seen) == len(want) and all(abs(x[0] - v) <= 1 for x, v in zip(seen, want))       # one that does not answer just now has not said yes
+        if not until(lambda: took(self.lamps()), 2, .08):
             raise Trouble("the screen did not take the new brightness")
         undo.setting(self.host, "setting", "the brightness", [now for now, *_ in every], lambda: [now for now, *_ in self.lamps()], lambda old: [x[2](v) for x, v in zip(self.lamps(), old)],
                      lambda a, b: len(a) == len(b) and all(abs(x - y) <= 1 for x, y in zip(a, b)), now=want)
