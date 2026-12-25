@@ -227,6 +227,17 @@ def whole():
     try: pc.keep(HOME / "k.txt", "a"); pc.keep(HOME / "k.txt", b"b")
     finally: pc.os.fsync, Path.replace = real
     check("a file is on the disk before it gets its name, so a power cut leaves the old one or the new one", seen == ["disk", "name"] * 2 and (HOME / "k.txt").read_bytes() == b"b", seen)
+    f, wrong, real, two = HOME / "both.json", [], pc.os.fsync, threading.Barrier(2); pc.os.fsync = lambda fd: (real(fd), time.sleep(.01))         # his click in the settings and what he says, both at once
+    def often(x):
+        for _ in range(8):
+            two.wait(5)
+            try: pc.keep(f, json.dumps(x)); json.loads(f.read_text("utf-8"))
+            except (pc.Trouble, ValueError) as e: wrong.append(repr(e))
+            except OSError: pass                # Windows: the other one is just giving it its name
+    both = [threading.Thread(target=often, args=(x,)) for x in ("a" * 9000, "b")]
+    try: [t.start() for t in both]; [t.join() for t in both]
+    finally: pc.os.fsync = real
+    check("two that write the same small file at once: both get through, and it is always whole", not wrong and not list(HOME.glob("both.json.new")), (len(wrong), wrong[:2]))
 
 
 def broken_off():

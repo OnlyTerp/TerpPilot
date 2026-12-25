@@ -41,26 +41,30 @@ class Busy(Trouble):
     """A small file could not be read or written just now, because another program holds it or the disk is full. A moment later it may work."""
 
 
+KEEPS = threading.Lock()            # one small file at a time: two that write the same one at once share its .new, and one takes it away from under the other
+
+
 def keep(path, text):
     """Writes a small file as a whole or not at all: the old one stays until the new one is complete."""
-    new = path.with_name(path.name + ".new")
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with open(new, "wb") if isinstance(text, bytes) else open(new, "w", encoding="utf-8", errors="replace") as f:         # a name on the screen can be cut off in the middle of an emoji. That half cannot be written, and must not cost all the rest
-            f.write(text)
-            f.flush()
-            os.fsync(f.fileno())                # on the disk, and not only on its way there: else a power cut leaves the new name with nothing in it
-        for left in range(9, -1, -1):
-            try:
-                return new.replace(path)
-            except PermissionError:             # a virus scanner or an editor is looking at it
-                if not left:
-                    raise
-                time.sleep(.03)
-    except OSError as e:
-        with contextlib.suppress(OSError):
-            new.unlink()                        # half of it, or all of it under a name that nobody looks for
-        raise Busy("the disk is full" if e.errno == 28 or getattr(e, "winerror", 0) in (39, 112) else f"{path.name} cannot be written")
+    with KEEPS:
+        new = path.with_name(path.name + ".new")
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(new, "wb") if isinstance(text, bytes) else open(new, "w", encoding="utf-8", errors="replace") as f:         # a name on the screen can be cut off in the middle of an emoji. That half cannot be written, and must not cost all the rest
+                f.write(text)
+                f.flush()
+                os.fsync(f.fileno())                # on the disk, and not only on its way there: else a power cut leaves the new name with nothing in it
+            for left in range(9, -1, -1):
+                try:
+                    return new.replace(path)
+                except PermissionError:             # a virus scanner or an editor is looking at it
+                    if not left:
+                        raise
+                    time.sleep(.03)
+        except OSError as e:
+            with contextlib.suppress(OSError):
+                new.unlink()                        # half of it, or all of it under a name that nobody looks for
+            raise Busy("the disk is full" if e.errno == 28 or getattr(e, "winerror", 0) in (39, 112) else f"{path.name} cannot be written")
 
 
 def bytes_of(path, tries=10):
