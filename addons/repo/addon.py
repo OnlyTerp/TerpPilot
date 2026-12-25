@@ -9,7 +9,7 @@ import threading
 import time
 from pathlib import Path
 
-from .look import Cannot, Git, clean, network
+from .look import Cannot, Git, clean, leads, leads_away, network
 
 DEEP, FOLDERS, REPOS, PLACES = 4, 20_000, 200, 20       # how far down it looks, how many folders at most, and how many repositories
 SKIP = {"node_modules", "venv", "__pycache__", "appdata", "$recycle.bin", "system volume information"}
@@ -23,12 +23,6 @@ def bare(name):
 
 def many(n, one, more=""):
     return f"{n} {one if n == 1 else more or one + 's'}"
-
-
-def leads_away(entry):
-    """A link or junction: behind it lies a folder that the user did not name."""
-    st = entry.stat(follow_symlinks=False)
-    return entry.is_symlink() or getattr(st, "st_reparse_tag", 0) in (0xA000000C, 0xA0000003)
 
 
 def day(text):
@@ -100,6 +94,10 @@ class Addon:
         path = self.path(step)
         if os.path.dirname(path) == path:
             raise RuntimeError("That is a whole drive. Name the folder your projects are in")
+        try:
+            leads(path)                         # before anything looks at it
+        except Cannot:
+            raise RuntimeError("That folder leads to the network, and I only look on this PC")
         if not os.path.isdir(path):
             raise RuntimeError(f"There is no folder {clean(path, 150)}")
         if network(os.path.realpath(path)):
@@ -136,7 +134,11 @@ class Addon:
         """Every repository in there, the one worked in last first, and what the user should know about the search."""
         found, notes, seen = {}, [], 0
         for place in places:
-            if not os.path.isdir(place):
+            try:
+                here = os.path.isdir(leads(place))
+            except Cannot:                      # it became a link since they named it
+                here = False
+            if not here:
                 notes.append(f"{clean(place, 150)} is not there right now.")
                 continue
             todo = [(place, 0)]
@@ -165,8 +167,8 @@ class Addon:
             times = []
             for name in ("index", "HEAD", "logs/HEAD"):
                 try:
-                    times.append(os.lstat(os.path.join(folder, ".git", name)).st_mtime)
-                except OSError:
+                    times.append(os.lstat(leads(os.path.join(folder, ".git", name))).st_mtime)
+                except (OSError, Cannot):
                     pass
             return max(times, default=0)
         return sorted(found.values(), key=touched, reverse=True)

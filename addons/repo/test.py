@@ -83,6 +83,10 @@ fails("Say which folder", "add")
 fails("whole drive", "add", path=Path(code.anchor).as_posix() if os.name == "nt" else "/")
 for far in ("\\\\nas\\code", "//nas/code", "\\\\?\\UNC\\nas\\code"):
     fails("on the network", "add", path=far)
+for far in ("//./UNC/nas/code", "\\\\.\\UNC\\nas\\code", "\\??\\UNC\\nas\\code", "\\\\?\\GLOBALROOT\\Device\\Mup\\nas", "\\/nas/code"):
+    assert sys.modules[type(a.real.git).__module__].network(far), far
+for near in ("C:\\code", "\\\\?\\C:\\code", "\\\\?\\Volume{12ab-34}\\x", "/home/x", "\\code"):
+    assert not sys.modules[type(a.real.git).__module__].network(near), near
 
 pilot = make("TerpPilot")
 site = make("site")
@@ -211,6 +215,65 @@ sub.mkdir()
 (sub / ".git").write_text("gitdir: //far/away/.git\n", "utf-8")
 fails("leads to another PC", "changes", name="pointer")
 shutil.rmtree(sub)
+(trap / ".git" / "objects" / "info" / "alternates").unlink()
+assert "nothing changed" in do("changes", name="trap")
+
+
+def hidden(part, put, take):
+    """One more way out, and afterwards it is taken away and all is well again."""
+    put(), fails(part, "changes", name="trap"), take()
+    assert "could not" not in do("changes", name="trap")
+
+
+def wrote(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return lambda: path.write_text(text, "utf-8", newline=""), path.unlink
+
+
+info, more = trap / ".git" / "objects" / "info" / "alternates", TMP / "more"
+hidden("cannot make out", *wrote(info, '"\\057\\057far/away/objects"\n'))      # codes for letters
+(more / "info").mkdir(parents=True)
+(more / "info" / "alternates").write_text("//far/away/objects\n", "utf-8")
+hidden("leads to another PC", *wrote(info, f"{more.as_posix()}\n"))           # one that names the next one
+for line in ("[core]\n\texcludesFile =\r//far/x\n", "[extensions]\n\trefStorage = files:////far/x\n"):
+    hidden("leads to another PC", lambda: config.write_text(plain + line, "utf-8", newline=""), lambda: config.write_text(plain, "utf-8"))
+within = trap / "sub" / "within"                # git looks where the .git of a folder inside leads, also when it is no submodule
+hidden("leads to another PC", *wrote(within / ".git", "gitdir: //far/away/.git\n"))
+hidden("leads to another PC", *wrote(within / ".git" / "commondir", "//far/away\n"))
+shutil.rmtree(trap / "sub")
+packages = trap / "node_modules"
+hidden("leads to another PC", *wrote(packages / "x" / ".git", "gitdir: //far/away/.git\n"))
+(packages / "x" / ".git").write_text("gitdir: //far/away/.git\n", "utf-8")
+(trap / ".gitignore").write_text("node_modules/\n!.env.example\n", "utf-8")
+assert "1 new" in do("changes", name="trap"), "an ignored one is not gone through"
+hidden("leads to another PC", *wrote(packages / ".git", "gitdir: //far/away/.git\n"))
+hidden("leads to another PC", lambda: (trap / ".gitignore").write_text("node_modules/\n!node_*\n", "utf-8"), lambda: (trap / ".gitignore").write_text("node_modules\n", "utf-8"))
+git(trap, "update-index", "--add", "--cacheinfo", f"160000,{git(trap, 'rev-parse', 'HEAD')},node_modules/x")       # as a submodule git looks at it all the same
+fails("leads to another PC", "changes", name="trap")
+git(trap, "update-index", "--force-remove", "node_modules/x")
+shutil.rmtree(packages), (trap / ".gitignore").unlink()
+if os.name != "nt":                             # making a link needs a right on Windows that not everybody has
+    for at, to in ((trap / ".git" / "refs" / "heads" / "far", "//far/away/x"), (trap / ".git" / "objects" / "ab", "//far/away/ab"), (trap / ".git" / "commondir", "//far/away/x"), (trap / ".git" / "info" / "hop", TMP / "hop")):
+        (TMP / "hop").is_symlink() or (TMP / "hop").symlink_to("//far/away")
+        hidden("leads to another PC", lambda: at.symlink_to(to), at.unlink)
+    fails("leads to the network", "add", path=str(TMP / "hop" / "code"))
+    (code / "linked").mkdir()
+    (code / "linked" / ".git").symlink_to("//far/away/.git")
+    asked, was = [], os.lstat
+    os.lstat = lambda p, *x, **y: asked.append(str(p)) or was(p, *x, **y)
+    fails("leads to another PC", "changes", name="linked")
+    os.lstat = was
+    assert not any("linked/.git/" in x for x in asked), "it looked behind the link only to put the projects in order"
+    shutil.rmtree(code / "linked")
+    (TMP / "round").symlink_to(TMP / "round")
+    hidden("round in circles", lambda: (trap / ".git" / "refs" / "x").symlink_to(TMP / "round"), (trap / ".git" / "refs" / "x").unlink)
+bare_one = code / "both"                        # a damaged .git, and beside it all that git needs to take the folder itself for a repository
+git(TMP, "init", "-q", "--bare", str(bare_one))
+(bare_one / ".git").mkdir()
+fails("is damaged", "changes", name="both")
+shutil.rmtree(bare_one, ignore_errors=True)
+around = a.real.git.around("", {})
+assert {around[f"GIT_CONFIG_KEY_{n}"]: around[f"GIT_CONFIG_VALUE_{n}"] for n in range(int(around["GIT_CONFIG_COUNT"]))}.items() >= {"safe.bareRepository": "explicit", "core.fsmonitor": "false", "core.virtualFilesystem": ""}.items()
 
 # ---- the hostile one --------------------------------------------------------
 bad, marks = make("hostile"), TMP / "marks"
@@ -337,7 +400,6 @@ assert "1 of them goes through a filter" in said and "may only look changed" in 
 # settings too long to switch off
 with open(trap / ".git" / "config", "a", encoding="utf-8") as f:
     f.writelines(f'[filter "{"y" * 200}{n}"]\n\tclean = x\n' for n in range(100))
-(trap / ".git" / "objects" / "info" / "alternates").unlink()
 fails("too odd", "changes", name="trap")
 
 # ---- huge, slow, stopped, gone ----------------------------------------------
@@ -376,6 +438,11 @@ look.find = lambda: None
 assert fails("not installed", "changes") == "Git is not installed on this PC, so I cannot look at repositories"
 look.find = there
 runs = a.real.git.run
+a.real.git.run = lambda *x: runs(*x) if x[0] != ["--version"] else (True, "git version 2.44.0.windows.1", False)
+a.real.git.exe = None
+fails("it is a partial copy", "changes", name="hollow")     # that git would look at the server's address first
+assert "on main" in do("branch", name="big")
+a.real.git.exe = None
 a.real.git.run = lambda *x: (True, "git version 2.30.1.windows.1", False)
 fails("too old", "changes")
 a.real.git.run = runs
