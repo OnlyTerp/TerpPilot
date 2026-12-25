@@ -56,6 +56,14 @@ STATES = [                                   # name, in a call?, mouse on it?, m
     ("agents-many", 1, 0, [dict(t="ready", learned=9)] + [dict(t="agent", app=a, id=n, name=n, do="answer", text="Done.", ok=True, why="") for a, n in (("Codex", "Fix the flaky upload test on Windows"), ("Claude Code", "Release notes"), ("Grok Bot", "Research"), ("Codex", "Docs"))], CALL),
     ("card-tabs", 1, 0, [], "card('Codex/Docs');1"), ("card-work", 1, 0, [dict(t="work", do="card", id="w1", name="Microphones under 200 dollars", state="working", step="Reading three reviews", result="", files=[])], "close();card('work/w1');1"),
     ("card-failed", 1, 0, [dict(t="agent", app="Codex", id="Docs", name="Docs", do="sent", ok=False, why="Codex is not open", text="Is it done?")], "close();card('Codex/Docs');1"),
+    # questions side by side: a harmless one, one that loses something, one that costs money, one that is final, and one that came up a second time
+    ("ask-post", 1, 0, [dict(t="job", text="Post it"), dict(t="hold", what="Post", does="Others will see it", place="Practice Chat", item="", who="")], "close();1"),
+    ("ask-delete", 1, 0, [dict(t="held", yes=False), dict(t="hold", what="Press Remove folder", does="Something is deleted or lost", place="Files", item="", who="")], ""),
+    ("ask-undo", 1, 0, [dict(t="held", yes=False), dict(t="hold", what="Press OK: Apply this to all?", does="It may not be possible to undo this", place="Practice", item="", who="")], ""),
+    ("ask-gone", 1, 0, [dict(t="held", yes=False), dict(t="hold", what="Press shift+delete", does="Something is deleted or lost", place="Files", head="Delete 3 items?", yes="Delete 3 items", no="Keep", sub=["For good, not to the Recycle Bin", "Files"], picked="a.docx, b.docx, c.docx", item="", who="")], ""),
+    ("ask-prices", 1, 0, [dict(t="held", yes=False), dict(t="hold", what="Place order", does="This costs money", place="Lamp shop", head="Place order?", yes="Order", no="Don't order", sub=["The window names $49.00 and $5.00", "Lamp shop"], item="", who="")], ""),
+    ("ask-quick", 1, 0, [dict(t="held", yes=False), dict(t="hold", what="Place your order", does="This costs money", cost="$49.00", place="Lamp shop", item="", who="", quick=True)], ""),
+    ("ask-add-on", 0, 0, [dict(t="held", yes=False), dict(t="hold", what="Send a nice greeting", item="", who="The add-on Lights", by="Somebody else wrote it, and these are its own words. It may use the internet")], ""), ("_", 1, 0, [dict(t="held", yes=False)], ""),
 ]
 
 

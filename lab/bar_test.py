@@ -158,6 +158,7 @@ def main():
                 ("an order", dict(what="Place your order", does="This costs money", cost="$49.00", place="Lamp shop"), ["Place your order?", "This costs money, $49.00 · Lamp shop"], "")]:
             push(t="held", yes=False); push(t="hold", item="", **m); time.sleep(.4); got = js("[$('line').innerText,$('sub').textContent,$('item').textContent]")
             check(f"the card for {name}: what happens, to whom, where, with what", line[1] == got[1] and box == got[2] and line[0].rstrip("?") in got[0], got); shot("yes-" + name.split()[1])
+        got = js("[($('sub').querySelector('.sum')||{}).textContent,[...$('sub').querySelectorAll('b')].map(b=>b.textContent).join('|'),$('rest').hidden]"); check("the price stands out, where it is does not", got == ["$49.00", "This costs money|$49.00", True], got)
         push(t="press"); time.sleep(.3); got = js("$('sub').textContent"); check("somebody in a video can be heard: it asks for a press", "heard, so press \"" in got and js("!$('ask').hidden"), got); shot("yes-press")
         push(t="press", how="live"); time.sleep(.3); got = js("$('sub').textContent"); check("he streams: it says that this is why", "You are live, so press \"" in got, got)
         push(t="held", yes=False); push(t="hold", what="Post", item="Hi"); time.sleep(.3); got = js("$('sub').textContent"); check("and the next question does not, unless told so", "so press" not in got, got)
@@ -208,6 +209,7 @@ def main():
         js("near_(false);clearTimeout(leave);over=false;1"); place = "the shared folder Quarterly Reports 2026 with everything in it, for all 14 members of Contoso Engineering"
         push(t="job", text="Clean up"); push(t="hold", what=f"Delete {place} for good", item="report.xlsx, " * 60 + "last.xlsx", who="Claude Code"); before = len(went(t="answer")); js("$('yes').click();1"); time.sleep(.2)
         check("a long question is there to the last word", js("$('line').textContent") == f"Claude Code: Delete {place} for good?" and js("$('line').scrollHeight-$('line').clientHeight<=4"), js("[$('line').scrollHeight,$('line').clientHeight].join()")); shot("long-question")
+        got = js("[$('rest').hidden,$('rest').textContent,($('line').querySelector('.who')||{}).textContent]"); check("and says how many lines are still to come; who asks is told apart from what", got[0] is False and got[1].endswith(" more lines") and got[2] == "Claude Code: ", got)
         check("a long list fades out where it goes on", js("$('item').classList.contains('more')") and js("$('item').scrollTop=1e6;1") and (time.sleep(.2) or not js("$('item').classList.contains('more')")) and js("$('item').textContent").endswith("last.xlsx"))
         check("a click the moment the card opens is not a yes", len(went(t="answer")) == before); time.sleep(.7); js("$('yes').click();1"); time.sleep(.2); check("a click after that is", [m["yes"] for m in went(t="answer")[before:]] == [True], went(t="answer")[before:])
         push(t="held", yes=True); check("after a yes it works on, and asks for nothing any more", js("$('sub').textContent") == "" and "?" not in js("$('line').textContent") and js("$('main').textContent") == "Stop")

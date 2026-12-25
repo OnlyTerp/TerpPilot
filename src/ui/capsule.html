@@ -57,6 +57,10 @@ button{cursor:default;transition:background .12s,color .12s,transform .12s}butto
 #ask p:empty{display:none}#ask p span{color:var(--dim)}#ask p.code{font:13px/19px "Cascadia Mono",Consolas,monospace}#ask p.many{font-size:12px;line-height:16px;max-height:calc(var(--room,900px) - 240px)}
 #pick{display:flex;gap:8px}#pick button{flex:1 1 auto;width:0;min-width:fit-content;padding:0 12px;height:44px;border-radius:14px;white-space:nowrap;background:var(--soft);font-weight:550}
 #pick button:hover{background:rgba(255,255,255,.16)}#pick #yes{background:var(--amber);color:#1c1200;font-weight:650}#pick #yes:hover{background:#ffc569}
+/* judged in a second: what it does and to whom reads as easily as the question, the price before all, and grey is only where it is, who asks and which keys there are */
+.ask #sub{line-height:20px}#sub b{color:var(--ink);font-size:15px;font-weight:550}#sub b.sum{font-size:17px;font-weight:650;font-variant-numeric:tabular-nums}
+#sub .place{display:inline-block}.ask.long #line{font-weight:600}.ask #line .who{color:var(--dim);font-weight:400}
+#ask{position:relative}#rest{position:absolute;right:22px;bottom:70px;padding:0 9px;border-radius:10px;background:var(--solid);box-shadow:0 0 0 1px var(--hair);font-size:12px;line-height:20px;pointer-events:none}
 /* something rings: what, and the two answers to it, until he gives one */
 #rang{grid-area:more;padding:0 14px 14px}#rang p{padding:0 4px 12px;font-size:16px;line-height:23px;max-height:115px;overflow:auto;overflow-wrap:anywhere;user-select:text}
 #bell::first-letter{text-transform:uppercase}#rang div{display:flex;gap:8px}#rang button{flex:1;height:44px;border-radius:14px;background:var(--soft);font-weight:550}#rang button:hover{background:rgba(255,255,255,.16)}
@@ -69,7 +73,7 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
 /* over the box: what he asked last and what came of it, so nobody needs a mouse to read all of it */
 #told::-webkit-scrollbar-track{margin:20px 0 14px}#told{grid-area:told;max-height:200px;overflow:auto;padding:14px 18px 16px;margin-bottom:-12px;mask-image:linear-gradient(#000 calc(100% - 18px),transparent);user-select:text;white-space:pre-wrap;overflow-wrap:anywhere}
 #told p:first-child{color:var(--dim);font-size:13px;line-height:18px;margin-bottom:3px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}#told p:empty{display:none}
-#pick kbd{font:inherit;font-size:12px;font-weight:500;opacity:.62;margin-left:9px;display:none}.keys #pick kbd{display:inline}
+#pick kbd{font:inherit;font-size:12px;font-weight:500;opacity:.62;margin-left:9px;display:none}.keys #pick kbd{display:inline;opacity:.8}
 /* his agents: a small box while there is something new, else one dot on the pill */
 #chips{display:flex;gap:6px;justify-content:center;max-width:100%}#chips:empty{display:none}
 .chip{display:flex;align-items:center;gap:9px;height:34px;padding:0 14px 0 12px;border-radius:17px;background:var(--solid);box-shadow:var(--shade);font-size:13px;max-width:330px;min-width:0;animation:in .2s var(--ease)}
@@ -105,6 +109,7 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
 .unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* a Windows contrast theme takes all colours and shadows away: edges and states come back in the colours of that theme */
 @media (forced-colors:active){#cap,#card,.chip{outline:1px solid CanvasText;outline-offset:-1px}.ask #cap{outline:3px solid Highlight}button:not(.icon,.chip,#dot),.icon:hover,.icon[aria-pressed=true]{border:1px solid ButtonText}button:disabled{border-color:GrayText}
+ #rest{outline:1px solid CanvasText}
  #ask p{border:1px solid CanvasText}::-webkit-scrollbar-thumb{forced-color-adjust:none;background:CanvasText}
  #mark i,.ask #mark i,.state,#dot i{forced-color-adjust:none;background:Highlight}.off #mark i,.stopped #mark i{background:GrayText}.broken #mark i,.state,#dot i{background:CanvasText}.state.replied,.state.needs,#dot i{background:Highlight;color:HighlightText}.state.waiting,#dot.waiting i{background:Canvas;box-shadow:inset 0 0 0 2px Highlight}
  #pick #yes,#rang #okay,.off #main:enabled,.typed #main{forced-color-adjust:none;background:Highlight;color:HighlightText}}
@@ -137,7 +142,7 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
     <span id="time"></span>
    </div>
    <button id="main" disabled>Talk</button>
-   <div id="ask" data-still hidden tabindex="-1" role="alertdialog" aria-labelledby="line" aria-describedby="sub item"><p id="item"></p><div id="pick"><button id="no" aria-keyshortcuts="Alt+N">No, leave it<kbd>Alt + N</kbd></button><button id="yes" aria-keyshortcuts="Alt+Y">Yes, do it<kbd>Alt + Y</kbd></button></div></div>
+   <div id="ask" data-still hidden tabindex="-1" role="alertdialog" aria-labelledby="line" aria-describedby="sub item"><p id="item"></p><span id="rest" aria-hidden="true" hidden></span><div id="pick"><button id="no" aria-keyshortcuts="Alt+N">No, leave it<kbd>Alt + N</kbd></button><button id="yes" aria-keyshortcuts="Alt+Y">Yes, do it<kbd>Alt + Y</kbd></button></div></div>
    <div id="rang" data-still hidden role="alertdialog" aria-labelledby="bell"><p id="bell"></p><p id="by"></p><div><button id="later" aria-keyshortcuts="Alt+S">Snooze 10 min</button><button id="okay" aria-keyshortcuts="Alt+O">Okay</button></div></div>
   </section>
   <button id="dot" data-solid hidden><i></i></button>
@@ -187,7 +192,7 @@ function paint(){
  B.className=[state,awaits&&'waits',tools&&'near',(kind==='quiet'||idle)&&'quiet',muted&&'muted',tiny&&'tiny',main&&'acts',typing&&!busy&&'typed',rings&&'rings',inline&&'inline',keys&&'keys',mood==='broken'&&'why',holding&&big&&'big',rings&&quiet&&'seen'].filter(Boolean).join(' ');
  $('tools').hidden=!tools;$('mute').hidden=$('end').hidden=!live();$('ask').hidden=!holding;$('rang').hidden=!rings;$('by').textContent=!byHand()?'':typing?'Alt + O or Alt + S':writeKey?writeKey+', then Alt + O or Alt + S':'';$('type').hidden=!typing||holding;$('words').hidden=typing&&!holding||swap;$('write').setAttribute('aria-pressed',typing);
  const m=$('main');m.hidden=!main;m.textContent=busy?'Stop':typing&&ready?'Send':yours?'Stop':own?'Done':fix?'Sign in':cure?'Settings':byHand()?'Type':'Talk';m.disabled=!fix&&!cure&&!own&&!live()&&!busy&&!yours&&(!ready||mood==='calling');
- $('time').textContent=typing||holding?'':time;$('sub').textContent=text[1];
+ $('time').textContent=typing||holding?'':time;$('sub').textContent=text[1];if(holding)weigh();
  const beside=16+26+12+(main?m.offsetWidth+20:20)+($('time').textContent?$('time').offsetWidth+12:0),px=holding&&big?17:15,need=Math.max(wide(line,px),wide(text[1],13))+beside+(inline&&!swap?$('tools').offsetWidth:0);
  let w=tiny?58:holding||rings||typing||busy||spoken&&(live()||need>320)?WORDS:STEPS.find(s=>s>=need)||WORDS;
  if(tiny||inline||!live()&&resting())width=0;else w=width=Math.max(w,width);
@@ -195,11 +200,11 @@ function paint(){
  if(tiny||typing&&!holding)return $('line').replaceChildren(),grow(),fit();
  /* two lines at most: of what is being said the newest two, of anything else the first two; all of it when he comes to read it, when no call is open and nobody says it, and always of a question */
  const all=wrap(line,w-beside,px),most=text[1]?1:2,box=$('line'),whole=(holding||yours&&line===yours||(over||(mine||!live())&&kind==='it')&&!busy&&kind!=='you')&&all.length>most;box.className=whole?'all':'';B.classList.toggle('long',whole);
- if(whole){if(box.textContent!==line||box.firstElementChild)box.textContent=line}
+ if(whole){if(box.textContent!==line||box.querySelector('div'))box.textContent=line}
  else{const newest=spoken&&live()&&!busy,some=!newest?all.slice(0,most):most>1?all.slice(-most):[tail(line,w-beside)];if(!newest&&all.length>most){const e=some[most-1];some[most-1]=(wide(e+'\u2026',15)>w-beside?e.replace(/\s*\S+$/,''):e).replace(/[\s.,;:]+$/,'')+'\u2026'};
-  if(box.firstChild&&!box.firstElementChild)box.replaceChildren();while(box.childNodes.length>some.length)box.lastChild.remove();
+  if(box.firstChild&&!box.querySelector('div'))box.replaceChildren();while(box.childNodes.length>some.length)box.lastChild.remove();
   some.forEach((s,i)=>{const d=box.childNodes[i]||box.appendChild(document.createElement('div'));if(d.textContent!==s)d.textContent=s})}
- more();grow();fit()}
+ if(holding)byWhom();more();grow();fit()}
 /* Something is drawn on his screen. The way to put it away stands beside the bar: in it, the bar would open up under the mouse that is on its way; over it, it would lie on the drawing. Only the drawing goes, work goes on. */
 let inked=false,wiping=0;const wipe=document.createElement('button');wipe.id='wipe';wipe.className='chip';wipe.dataset.solid='';wipe.textContent='Clear drawing';
 wipe.onclick=()=>{send({t:'draw clear'});ink(false)};
@@ -217,7 +222,12 @@ function ink(on){clearTimeout(wiping);if(inked!==on){inked=on;paint()}}
 function above(){const fresh=answer&&now()-answer.at<120000,note=quiet&&late&&now()-late.at<120000&&!(answer&&answer.at>late.at),       // nobody says a note or some news aloud, so with Silent on it shows over the box as well
   [a,b]=!typing||holding?[]:!ready?text[1]?text:['',text[0]]:busy?[wanted===text[0]?'':wanted,text[0]]:note?['',late.text]:fresh?[answer.ask,answer.text]:[],box=$('told');
  box.hidden=!b;[a,b].forEach((t,i)=>{if(box.children[i].textContent!==(t||''))box.children[i].textContent=t||''})}
-function more(){for(const b of[$('line'),$('item')])b.classList.toggle('more',b.scrollHeight-b.clientHeight-b.scrollTop>4&&(b.id==='item'||b.className.includes('all')))}
+/* The question as the program told it, word for word; only the weight differs. parts: those that count, in the order in which they stand there. Nothing is judged from the words */
+let parts=[],whom='';
+function weigh(){const s=$('sub'),all=text[1],out=[];let at=0;for(const[as,t]of parts){const i=t?all.indexOf(t,at):-1;if(i<0)continue;const b=document.createElement(as==='place'||as==='by'?'span':'b');b.className=as;b.textContent=t;out.push(all.slice(at,i),b);at=i+t.length}s.replaceChildren(...out,all.slice(at))}
+function byWhom(){const l=$('line'),n=(l.firstElementChild&&!l.className?l.firstElementChild:l).firstChild;if(!whom||!n||n.nodeType!==3||!n.data.startsWith(whom))return;const e=document.createElement('span');e.className='who';e.textContent=whom;n.data=n.data.slice(whom.length);n.before(e)}
+function unread(){const i=$('item'),left=i.scrollHeight-i.clientHeight-i.scrollTop,n=Math.max(1,Math.ceil((left-12)/parseFloat(getComputedStyle(i).lineHeight)));$('rest').hidden=!i.classList.contains('more');$('rest').textContent=n+' more line'+(n>1?'s':'')}
+function more(){for(const b of[$('line'),$('item')])b.classList.toggle('more',b.scrollHeight-b.clientHeight-b.scrollTop>4&&(b.id==='item'||b.className.includes('all')));unread()}
 for(const b of['line','item'])$(b).addEventListener('scroll',more);
 const pen=document.createElement('canvas').getContext('2d');
 function wide(t,px){pen.font=(px>16?'600 ':'')+px+'px "Segoe UI Variable Text","Segoe UI Variable","Segoe UI",system-ui';return Math.ceil(pen.measureText(t).width)+2}
@@ -302,6 +312,7 @@ function on(m){switch(m.t){
  case'hold':{const here=has(),made=!!m.head,p=m.many||made?null:/^Press ([^"]+?): ([^"][\s\S]*)$/.exec(m.what),q=m.many||made?'':p?p[2]:quoted(m.what);     // what it does, to whom and where under the question; what goes out, all of it, in the box
   const h=(m.who?m.who+': ':'')+(made?m.head:m.many?m.what+'?':p?'Press '+p[1]+'?':head(m.what,m.told?'\u2026':'this')),lines=m.lines||[],first=x=>/^(?:To|Cc|Bcc|Subject|Title)\b/i.test(x);
   holding=false;hand=m.press||false;if(!m.again&&!m.quick)next=null;asking=now();close();host.front();facts=[m.quick&&'That was quick. Read it first',m.by,made?(m.sub||[]).map(x=>/[\u0590-\u08ff]/.test(x)?'\u2068'+x+'\u2069':x).join(' \u00b7 '):[m.cost?m.does+', '+m.cost:m.does,m.to&&'To '+m.to,m.place].filter(Boolean).join(' \u00b7 ')].filter(Boolean).join('\n');         // by: who is behind it, first and on a line of its own
+  whom=m.who?m.who+': ':'';parts=[['b',m.quick&&'That was quick. Read it first'],['by',m.by],...made?(m.sub||[]).map(x=>[x===m.place?'place':'b',x]):[['b',m.does],['sum',m.cost],['b',m.to&&'To '+m.to],['place',m.place]]];
   $('item').className=[m.many&&'many',m.code&&'code'].filter(Boolean).join(' ');
   /* the headline is TerpPilot's own (effects.py). What the window or he himself wrote stands in the box, and in front of it in grey what it is */
   if(made)boxed([['Not in your request: ',m.new],['It says: ',m.about||m.says],...lines.filter(first).map(cells),['',m.body],...lines.filter(x=>!first(x)).map(cells),m.picked?['Files: ',h.includes(m.picked)?'':m.picked]:[m.line?'It is this one: ':'Selected: ',m.item]]);
