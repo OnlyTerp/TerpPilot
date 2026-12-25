@@ -73,12 +73,16 @@ NOW = dt.datetime(2026, 12, 24, 10, 0)
 for x, want in {"add a 30 minute call with Dana to my calendar tomorrow at two": ("call with dana", 14, 30), "put a 90 minute review on my calendar Tuesday at nine": ("review", 9, 90), "add a half hour call with Dana to my calendar tomorrow at two": ("call with dana", 14, 30),
                 "put a 2 hour block on my calendar Tuesday at nine": ("block", 9, 120), "put a quick 10 minute sync on my calendar Tuesday at nine": ("sync", 9, 10), "add an event tomorrow at three called budget review": ("budget review", 15, 60),
                 "add a workshop to my calendar on Tuesday at nine for 90 minutes": ("workshop", 9, 90), "put happy hour with Sam on my calendar Friday at five": ("happy hour with sam", 17, 60), "put flight UA 312 on my calendar Tuesday at nine": ("flight ua 312", 9, 60),
-                "put morning run on my calendar Tuesday at 7 am": ("morning run", 7, 60), "add an event called half year review on Tuesday at three": ("half year review", 15, 60), "put dentist on Thursday at 3 in my calendar": ("dentist", 15, 60)}.items():
+                "put morning run on my calendar Tuesday at 7 am": ("morning run", 7, 60), "add an event called half year review on Tuesday at three": ("half year review", 15, 60), "put dentist on Thursday at 3 in my calendar": ("dentist", 15, 60),
+                "put evening walk on my calendar tomorrow at 7": ("evening walk", 19, 60), "put night shift on my calendar tomorrow at 10": ("night shift", 22, 60), "put morning run on my calendar tomorrow at 6": ("morning run", 6, 60), "put date night on my calendar tomorrow at 7:30": ("date night", 19, 60),
+                "schedule event table for 4 on Saturday at 7": ("table for 4", 19, 60), "schedule event lunch at Studio 54 tomorrow at 1": ("lunch at studio 54", 13, 60), "put gym on my calendar tomorrow from 5 to 6": ("gym", 17, 60), "put last minute shopping on my calendar tomorrow at 10": ("last minute shopping", 10, 60),
+                "put wait for the plumber on my calendar tomorrow at 9": ("wait for the plumber", 9, 60), "put no knead bread class on my calendar Saturday at 2": ("no knead bread class", 14, 60)}.items():
     e = mailweb.heard(reflex.plain(x), NOW)
     got = e and (e["title"], e["start"].hour, (e["end"] - e["start"]).total_seconds() / 60)
     check(x, got == want, got)
 for x in ("add an event tomorrow at half three called budget review|add an event tomorrow at 3ish called budget review|create an event Tuesday morning called budget review|schedule an appointment Friday afternoon with the auditor|add an event tomorrow after lunch called budget review|"
-          "add an event on Friday at 2|add an event on January 5th at noon|put a 2 hour block on my calendar Tuesday|add a 30 minute call to my calendar tomorrow from 2 to 4").split("|"):
+          "add an event on Friday at 2|add an event on January 5th at noon|put a 2 hour block on my calendar Tuesday|add a 30 minute call to my calendar tomorrow from 2 to 4|"
+          "schedule event lunch with Sam at 1 at Nando's tomorrow|put movie at 7:30 on my calendar tomorrow|schedule event lunch at 12:30 for two|schedule event lunch Saturday at ten to one|mark Friday as busy on my calendar|mark Friday off on my calendar|add the ten minute play festival to my calendar Saturday at 7|add a 24 hour race to my calendar Saturday at 10").split("|"):
     check(f"left to the model: {x}", mailweb.heard(reflex.plain(x), NOW) is None, mailweb.heard(reflex.plain(x), NOW))
 
 # ---- what to remember --------------------------------------------------------------
