@@ -33,9 +33,13 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
         try { Get-Web $(if ($want) { "$repo/releases/download/v$want/SHA256SUMS.txt" } else { "$repo/releases/latest/download/SHA256SUMS.txt" }) $sums }
         catch [IO.FileNotFoundException] {
             if ($want) { throw [ApplicationException]"There is no release $want. All of them: $repo/releases" }
+            # In the first minutes after a release GitHub's short way to the newest one can lead nowhere, and one day it may lead to one for the Mac. The list says which there are
             Get-Web 'https://api.github.com/repos/OnlyTerp/TerpPilot/releases' (Join-Path $temp 'all.txt')
-            if ("$(Get-Content -LiteralPath (Join-Path $temp 'all.txt'))" -notmatch '^\s*\[\s*\]\s*$') { throw [ApplicationException]"The newest release has no checksum, so it was not taken. Please tell us: $repo/issues" }
-            return @{ version = 'main' }            # only before the very first release
+            try { $all = @(ConvertFrom-Json "$(Get-Content -LiteralPath (Join-Path $temp 'all.txt') -Raw -Encoding UTF8)" | ForEach-Object { $_ }) } catch { throw [ApplicationException]$offline }
+            if (-not $all) { return @{ version = 'main' } }         # only before the very first release
+            $tag = $all | Where-Object { "$($_.tag_name)" -match '^v\d{1,6}(\.\d{1,6}){1,3}$' -and -not $_.draft -and -not $_.prerelease } | ForEach-Object { $_.tag_name } | Sort-Object { [version]$_.Substring(1) } | Select-Object -Last 1
+            try { Get-Web $(if ($tag) { "$repo/releases/download/$tag/SHA256SUMS.txt" } else { throw [IO.FileNotFoundException]'none' }) $sums }
+            catch [IO.FileNotFoundException] { throw [ApplicationException]"The newest release has no checksum, so it was not taken. Please tell us: $repo/issues" }
         }
         $line = [regex]::Match("$(Get-Content -LiteralPath $sums -Raw)", '(?m)^([0-9a-f]{64}) [ *]TerpPilot-(\d+(?:\.\d+)+)\.zip\s*$')
         if (-not $line.Success -or ($want -and $line.Groups[2].Value -ne $want)) { throw [ApplicationException]"The list of checksums cannot be read, so nothing was taken. Please tell us: $repo/issues" }
