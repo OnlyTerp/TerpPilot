@@ -73,7 +73,7 @@ def asked_for(said):
 
 # ---- the page -------------------------------------------------------------------
 LOOKS = (r"\bsearch(?:ing)?\b|\blooking for\b|\bfind\b|\bsuch(?:e|en|st|begriff\w*|wort|feld)\b|\bsuchanfrage|durchsuch|\bfinden\b|\brecherch\w*|\bcherche\w*|\btrouver\b|\bbusc(?:a|ar|as|ando|ador)\b|\bb[\u00fau]squeda|\bencuentra\b|"
-         r"\bcerc(?:a|are|hi|ando)\b(?! de\b)|\bricerca\w*|\btrova\b|\bpesquis\w*|\bprocur\w+|\bzoek\w*|\bszuka\w*|\u043f\u043e\u0438\u0441\u043a|\u641c\u7d22|\u641c\u5c0b|\u691c\u7d22|\uac80\uc0c9|\U0001f50d|\U0001f50e")
+         r"\b(?:quer|deseja) encontrar\b|\bcerc(?:a|are|hi|ando)\b(?! de\b)|\bricerca\w*|\btrova\b|\bpesquis\w*|\bprocur\w+|\bzoek\w*|\bszuka\w*|\u043f\u043e\u0438\u0441\u043a|\u641c\u7d22|\u641c\u5c0b|\u691c\u7d22|\uac80\uc0c9|\U0001f50d|\U0001f50e")
 FINDS = re.compile(LOOKS, re.I)
 IDS = re.compile(r"(?i)(?<!re)search|such(?:e|feld|begriff)|recherche|buscar|busqueda|ricerca|pesquis|zoek|(?:^|[\W_])(?:q|s|kw|query|keywords?)(?:$|[\W_])")       # what its maker called it, where its name says nothing
 # Every one of these is a box that looks something up, too, but not on the whole site

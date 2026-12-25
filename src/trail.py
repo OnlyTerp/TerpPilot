@@ -431,7 +431,7 @@ def results(rows, here):
 def reads(row):
     """Is this a name, and not a price, a number or a word such as Share?"""
     text = row["label"]
-    return len(re.findall(r"[^\W\d_]", text)) >= 5 and not re.match(r"\W*(?:[$\u20ac\u00a3]|\d+[.,]\d\d|\d[.,]\d (?:out of|of|von|sur|de|su) \d)", text) and not re.fullmatch(r"[\d.,k]+ \w+(?: ago)?", text.strip()) and not re.match(r"(?i)(?:(?:user|customer|average) )?rating,? \d|price, product page|[+] ?\d", text)
+    return len(re.findall(r"[^\W\d_]", text)) >= 5 and not re.match(r"\W*(?:[$\u20ac\u00a3]|\d+[.,]\d\d|\d[.,]\d (?:out of|of|von|sur|de|su) \d)", text) and not re.fullmatch(r"[\d.,k]+ \w+(?: ago)?", text.strip()) and not re.match(r"(?i)(?:(?:user|customer|average) )?rating,? \d|scored \d|price, product page|[+] ?\d", text)
 
 
 def even(group):

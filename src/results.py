@@ -76,7 +76,7 @@ SPANS = dict(AFTER)
 UNIT = re.compile(r"\s*(?:/|per|pro|je|par|por|an?\s)\s*(?:\d+(?:[.,]\d+)?\s*)?(?:fl\.? ?oz|oz|ounce|lbs?|pound|kg|g|gram|mg|ml|cl|l|lit(?:er|re)|count|ct|units?|pieces?|pcs?|stück|stk|st|sheets?|loads?|tabs?|m²|m2|sq\.? ?ft|qm|km|mi|100)\b", re.I)
 IS_UNIT = re.compile(r"\d\s*(?:kg|g|l|ml|oz|lb|m|st|stück)\s*=\s*$", re.I)
 WAS = re.compile(r"(?:\bwas|list(?: price)?|\brrp|\bmsrp|\buvp|\bstatt|\bbefore|\bregular(?: price)?|\breg\.?|original(?:ly)?(?: price)?|typical(?: price)?|old price|previous(?: price)?|instead of|compared? (?:at|to)|comp(?:arable)?\.? value(?: is)?|ursprünglich|avant|au lieu de|antes|\bwar|alter preis|niedrigster preis|lowest price in \d+ days|lowest \d+.days? price)\s*:?\s*$", re.I)
-ASIDE = re.compile(r"(?:\bsave|\bspare|\bcoupon|\boff|discount|cash ?back|rabatt|\bover|\babove|\babout \d+ x|\bab einem bestellwert von|orders? of|\bdeposit|\btax(?:es)?|\bfees?|\bplus|\btrade.?in|\bprice (?:cut|drop|reduced)(?: by)?|\bopen.?box|\bsavings? (?:for|on) this item is|used(?: from)?|new from|refurbished|renewed|offers? from|buying (?:options|choices)|other sellers|bids? of|"
+ASIDE = re.compile(r"(?:\bsave|\bspare|\bcoupon|\boff|discount|cash ?back|rabatt|\bover|\babove|\babout \d+ x|\bab einem bestellwert von|orders? of|\bdeposit|\btax(?:es)?|\bfees?|\bplus|\btrade.?in|\bprice (?:cut|drop|reduced)(?: by)?|\bopen.?box:?|\bsavings? (?:for|on) this item is|used(?: from)?|new from|refurbished|renewed|offers? from|buying (?:options|choices)|other sellers|bids? of|"
                    r"payments? of|install?ments? of|\d+ ?[x×]|\b(?:any |buy )?\d+ for|\bmembers?(?: price| pay)?|\w*club\w*(?: price)?|\bprime(?: price)?|\bwith (?:a |your )?(?:coupon|code|card|voucher)|\b(?:checked |cabin |hand )?(?:bags?|baggage|luggage)|\bbonus|\bor|\bvalue|worth|\+)\s*(?:from|up to|of|at|bis zu|de|:)?\s*$|(?:^|\n)\s*[-–−]\s*$", re.I)
 BY_ITSELF = rf"[^\S\n]*(?:$|\n(?!\s*\+?\s*(?:{SIGN})?\s?\d))"            # the rest of the line is empty, and no sum comes in the next: "Members" and "$15" below it belong together
 LESS = r"(?:off|discount|coupon|cash ?back|rabatt|saved|cheaper|in fees|in taxes|taxes|deposit|günstiger|gespart|moins|saving|bonus|up ?front|due today|sign.?on|more used|with (?:a |your |the )?(?:\w+ )?(?:coupon|code|voucher|membership|member|prime|\w*card|\w*club\w*)|for (?:\w+ )?members|members?(?: price)?)"
@@ -111,6 +111,7 @@ NAMES = re.compile(r"(?:new|top|popular|sale|deal|free|price|photo|image|under|o
 # what is written on a link for those who hear the page and do not see it, and is no part of the name
 NEW_TAB = r"\(?(?:opens (?:in )?(?:an? )?new (?:window|tab)(?: or (?:window|tab))?|(?:wird in|öffnet) (?:einem |ein |einen )?neue[mns]? (?:fenster|tab)(?: geöffnet)?)\)?"
 HEARD = re.compile(rf"^(?:sponsored ad|gesponserte anzeige)\s*[-–]\s*|^full details of (?=\w)|\s*[-–,(]?\s*{NEW_TAB}\.?$", re.I)
+ADVERT = re.compile(r"/aclk\?|/sspa/", re.I)
 GHOST = re.compile(r"shop on \w+", re.I)         # an auction site puts such a thing with a price before the first one, and hides it
 SURELY = re.compile(r"(?:add to (?:cart|basket|bag|wish ?list|list|compare)|in den warenkorb|buy(?: it)? now|select(?: (?:flight|room|dates|options?))?|view (?:deal|details|item|offer|all)|see (?:more|details|options|availability|all).*|show (?:more|all).*|quick (?:view|look|shop)|save|compare|details|book(?: now)?|apply(?: now)?|easy apply|new|sale|"
                     r"best ?seller|sponsored|ad|anzeige|guest favou?rite|overall pick|more info|learn more|read more|next|previous|\d+(?:[.,]\d+)*[km]?\+? (?:reviews?|ratings?|bought.*)|\d stars? (?:& up|and up).*|price, product page.*|\+ ?\d+ (?:(?:more|other) )?(?:colou?rs?|sizes?|styles?|patterns?|options?)\b.*|(?:(?:user|customer|average) )?rating,? \d.*|(?:mon|tue|wed|thu|fri|sat|sun)\w*,? [a-z]{3,9}\.? \d{1,2}|" + NEW_TAB + r"|non-?stop|direct|\d (?:stops?|changes?|umstiege?)|\W*)", re.I)
@@ -261,6 +262,9 @@ def costs(found):
     for p in found:
         if p["kind"] == "now" and (p["money"], p["value"], p["per"]) not in seen and not (any(o["value"] == p["value"] and o["money"] == p["money"] for o in olds) and any(q["kind"] == "now" and q["money"] == p["money"] and q["value"] < p["value"] for q in found)):     # "149 €, lowest price in 30 days: 149 €" is what it costs
             seen.add((p["money"], p["value"], p["per"]))
+            plain.append(p)
+        elif p["kind"] == "now" and not p["odd"] and (twin := next((q for q in plain if q["odd"] and (q["money"], q["value"], q["per"]) == (p["money"], p["value"], p["per"])), None)):
+            plain.remove(twin)                  # in the long name of its link it stood among other words, and here by itself
             plain.append(p)
     # the same amount once with "a night" behind it and once without is one price
     plain = [p for p in plain if p["per"] or not any(q is not p and q["per"] and q["value"] == p["value"] and q["money"] == p["money"] for q in plain)]
@@ -426,7 +430,7 @@ def read_card(rows, title=None, edge=None):
     address = str(link.get("value") or "") if link is not None and leads(link) else next((r["value"] for r in rows if leads(r)), "")
     around = box([r["at"] for r in rows])
     item = Item(home(address) if address else "", name, address, at=edge or around, row=link,
-                rating=stars, scale=scale, reviews=votes, free=free, post=post, ad=any(AD.fullmatch(x) or re.match(r"(?:Sponsored|Promoted|Ad|Anzeige)\s*[·•|:]", x) for x, _ in parts), sold=bool(SOLD.search(text)),
+                rating=stars, scale=scale, reviews=votes, free=free, post=post, ad=bool(ADVERT.search(address)) or any(AD.fullmatch(x) or re.match(r"(?:Sponsored|Promoted|Ad|Anzeige)\s*[·•|:]", x) for x, _ in parts), sold=bool(SOLD.search(text)),
                 minutes=int(takes[1]) * 60 + int(takes[2] or 0) if takes and timed else None, stops=(0 if stops[1] else int(stops[2])) if stops else None, when=" ".join(clocks[0].split()) if clocks else "",
                 unit=next((p["text"] for p in found if p["kind"] == "unit"), ""))
     if price:
@@ -529,6 +533,9 @@ def cut_up(rows, heads):
     cuts = []
     for (a, b), t, cut in zip(zip(heads, heads[1:]), tables, first):
         near = [n for n in range(len(t)) if t[n] <= 1.25 * min(t)] if t else []
+        if near and rows[b]["at"][0] >= rows[a]["at"][2] - 4 and abs(rows[b]["at"][1] - rows[a]["at"][1]) < 60:      # beside each other: what stands in the column of the next one is not of this one
+            other = next((n for n in range(len(t) - 1) if rows[a + 1 + n]["at"][0] >= rows[b]["at"][0] - 4), len(t))
+            near = [n for n in near if n <= other] or near
         cuts.append(a + 1 + min(near, key=lambda n: (abs(lift(b, a + 1 + n) - usual) > 14, t[n])) if near else cut)
     begin, h = heads[0], rows[heads[0]]["at"]
     column = max(rows[n]["at"][0] for n in heads) - min(rows[n]["at"][0] for n in heads) < 5
@@ -576,7 +583,7 @@ def tried(rows, groups, known=None):
     for i, ok in zip(items, clear):
         full = i.name and (i.price is not None or not priced and (i.rating is not None or i.minutes is not None))
         good += bool(full and ok)
-        unpaid = not full and i.name and priced and jobs and i.row is not None and i.row["role"] != "Text"          # many jobs do not say what they pay
+        unpaid = not full and i.name and priced and jobs         # many jobs do not say what they pay
         good += .5 * bool(unpaid)
         bad += .4 if full and not ok else 0 if full or unpaid else .25 if i.name else 1
     # two names that lead to pages of the same form are two things, and one of them has no price and hides in the other
@@ -608,6 +615,25 @@ def tried(rows, groups, known=None):
     return points * abs(points) / len(items), items            # one that comes out even is better than one with more in it
 
 
+PAGING = re.compile(r"(?:(?:go to|current(?:ly on)?|results?|search|to|ir para a|zur) )*(?:(?:page|seite|página|pagina),? )?(\d{1,4})\b(?:,? (?:current|page).*)?|(?:(?:go to|zur|to) )?(?:the )?(?:next|previous|nächste|vorherige|suivant|précédent|seguinte|siguiente|anterior)\b[^\n]{0,24}|[\W_]*", re.I)
+
+
+def unpaged(rows):
+    """Without the numbers of the pages under the list: they would be taken for a part of the last thing in it."""
+    end = max((r["at"][3] for r in rows if r["role"] == "Text" and MONEY.search(r["label"])), default=None)
+    if end is None:
+        return rows
+    level, drop = {}, set()
+    for r in rows:
+        if r["at"][1] >= end - 4 and (m := PAGING.fullmatch(" ".join(r["label"].split()))):
+            level.setdefault((r["at"][1] + r["at"][3]) // 24, []).append((r, m[1] and r["role"] in ("Hyperlink", "Button") and int(m[1])))
+    for some in level.values():
+        ns = {n for _, n in some if n}
+        if any(n + 1 in ns for n in ns):
+            drop |= {id(r) for r, _ in some}
+    return [r for r in rows if id(r) not in drop]
+
+
 def cards(rows, view=None):
     """The things in the biggest list on this page, in the order of the page: [Item]. None if there is none, or it is not clear what belongs together.
     rows: Page.body, or every() for all of the page. view: (left, top, right, bottom) of what can be seen; left out, it is as large as the rows. () means that nothing is cut off."""
@@ -621,6 +647,7 @@ def cards(rows, view=None):
     # a dot or a heart that leads somewhere is no name, whatever it is called: "Red", "Save"
     rows = [dict(r, label="") if leads(r) and n + 1 < len(rows) and rows[n + 1]["role"] == "Text" and pages.inside(rows[n + 1]["at"], r["at"]) and re.fullmatch(r"[\W_]+", rows[n + 1]["label"]) and
             not (n + 2 < len(rows) and pages.inside(rows[n + 2]["at"], r["at"])) else r for n, r in enumerate(rows)]
+    rows = unpaged(rows)
     # "Customers also bought" is another list, however much its things look the same
     parts, now = [], []
     for r in rows:
@@ -640,7 +667,7 @@ def cards(rows, view=None):
         had = {(i.name, i.price) for i in items}
         form = {shape(i.address) for i in items if i.address}
         for more_points, more in sorted(tries, key=lambda x: len(x[1])):         # the same ones, and at the end one more that has no price: sold out, or cut off
-            if more_points > 0 and len(more) > len(items) and len(form) == 1 and had <= {(i.name, i.price) for i in more} and all(i.address for i in more) and {shape(i.address) for i in more} == form:
+            if more_points > 0 and len(more) > len(items) and len(form) == 1 and had <= {(i.name, i.price) for i in more} and all(i.address for i in more) and {shape(i.address) for i in more} == form and len({home(i.address) for i in more}) == len(more):
                 items = more
         best.append((points, items))
     if not best:
@@ -649,6 +676,9 @@ def cards(rows, view=None):
     if len(best) > 1 and best[1][0] > .8 * best[0][0]:
         return None                             # two lists of one size: which does he mean?
     items = best[0][1]
+    for r in rows:                              # the word can stand right under the link that is all of it
+        if AD.fullmatch(r["label"]) and (i := next((i for i in items if i.at[0] - 4 <= r["at"][0] < i.at[2] and 0 <= r["at"][1] - i.at[3] < 40), None)):
+            i.ad = True
     if view != ():
         view = view or box([r["at"] for r in rows])
         full = [i for i in items if i.price is not None or i.rating is not None]
