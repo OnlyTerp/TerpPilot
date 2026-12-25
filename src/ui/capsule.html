@@ -13,7 +13,9 @@ html,body{background:transparent;overflow:hidden;height:100%}
 body{color:var(--ink);font-size:15px;line-height:20px;user-select:none;-webkit-font-smoothing:antialiased}
 button,input,textarea{font:inherit;color:inherit;border:0;background:none;padding:0}
 button{cursor:default;transition:background .12s,color .12s,transform .12s}button:active{transform:scale(.97)}
-:focus-visible{outline:2px solid var(--lime);outline-offset:2px}input:focus-visible,textarea:focus-visible,#talk:focus-visible,#ask:focus-visible{outline:0}
+:focus-visible{outline:2px solid var(--lime);outline-offset:2px}input:focus-visible,textarea:focus-visible,#ask:focus-visible{outline:0}
+/* these reach the edge of what cuts them off, so their ring stands inside */
+#told:focus-visible,#talk:focus-visible{outline-offset:-4px;border-radius:16px}
 /* everything hangs from the bottom middle, so it grows upwards and the words stay where they are */
 #stage{position:absolute;left:0;right:0;bottom:0;padding:18px 28px var(--shell-pad,34px);display:flex;flex-direction:column;align-items:center;gap:8px}
 #wrap{position:relative}
@@ -99,7 +101,7 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
 #talk .them p{white-space:pre-wrap}#talk .them .li{margin-top:3px;padding-left:14px;text-indent:-14px}#talk .them>*+*{margin-top:9px}
 #talk pre{padding:10px 12px;border-radius:10px;background:var(--softer);font:13px/19px "Cascadia Mono",Consolas,monospace;white-space:pre-wrap}#talk code{font:13px "Cascadia Mono",Consolas,monospace;background:var(--softer);border-radius:5px;padding:1px 5px}
 #talk b{font-weight:650}#talk .note{color:var(--dim)}#talk .bad{color:var(--red)}
-#reply{display:flex;gap:6px;margin:0 12px 12px;padding:4px 4px 4px 14px;border-radius:21px;background:var(--softer)}#reply:focus-within{box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+#reply{display:flex;gap:6px;margin:0 12px 12px;padding:4px 4px 4px 14px;border-radius:21px;background:var(--softer)}#reply:focus-within{box-shadow:inset 0 0 0 1px rgba(255,255,255,.45)}
 #reply input{flex:1;min-width:0;height:34px}
 #go{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--lime);color:#11160a}#go:disabled{background:var(--soft);color:var(--off)}
 .unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -108,8 +110,10 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
  #ask p{border:1px solid CanvasText}::-webkit-scrollbar-thumb{forced-color-adjust:none;background:CanvasText}
  #mark i,.ask #mark i,.state,#dot i{forced-color-adjust:none;background:Highlight}.off #mark i,.stopped #mark i{background:GrayText}.broken #mark i,.state,#dot i{background:CanvasText}.state.replied,.state.needs,#dot i{background:Highlight;color:HighlightText}.state.waiting,#dot.waiting i{background:Canvas;box-shadow:inset 0 0 0 2px Highlight}
  #pick #yes,#rang #okay,.off #main:enabled,.typed #main{forced-color-adjust:none;background:Highlight;color:HighlightText}}
+@media (forced-colors:active){.yours #mark i{background:Highlight}#mark svg{color:CanvasText}.seen #cap{outline:3px solid Highlight}#tabs button[aria-selected=true]{outline:2px solid Highlight;outline-offset:-2px}#reply{border:1px solid CanvasText}#reply:focus-within{outline:2px solid Highlight}
+ :focus-visible{outline-color:CanvasText!important}#tabs button:focus-visible{outline:2px solid CanvasText;outline-offset:2px}#pick kbd{opacity:1}.resting:not(#yes,#okay){forced-color-adjust:none;background-color:Canvas!important;color:CanvasText!important}}
 /* one key for yes and no: the answer it would give now. The mouse that rests: how much is left */
-.marked{outline:3px solid var(--ink)!important;outline-offset:2px}.resting{background-image:linear-gradient(rgba(255,255,255,.38),rgba(255,255,255,.38))!important;background-repeat:no-repeat!important;background-size:var(--rest,0%) 100%!important}
+.marked{outline:3px solid var(--ink)!important;outline-offset:2px}.resting{background-image:linear-gradient(currentColor,currentColor)!important;background-repeat:no-repeat!important;background-position:0 100%!important;background-size:var(--rest,0%) 5px!important}      /* a line under the words: over them it took their contrast, and on Yes nobody saw it */
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head>
 <body class="off">
@@ -117,7 +121,7 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
  <section id="card" data-solid hidden role="dialog" aria-label="Your agents">
   <header><div id="tabs"></div><button class="icon" id="shut" aria-label="Close" title="Close"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l8 8M13 5l-8 8"/></svg></button></header>
   <div id="meta"><span id="when"></span><button id="open"></button></div>
-  <div id="talk" tabindex="-1"></div>
+  <div id="talk" tabindex="0" role="region" aria-label="What was written"></div>
   <form id="reply"><input id="back" maxlength="4000" autocomplete="off" spellcheck="false"><button id="go" aria-label="Send" title="Send" disabled><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14V4M4.8 8.2 9 4l4.2 4.2"/></svg></button></form>
  </section>
  <div id="chips"></div>
@@ -129,7 +133,7 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
     <button class="icon" id="mute" aria-label="Mute" title="Mute" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.6" y="1.9" width="4.8" height="8.6" rx="2.4"/><path d="M3.8 8.6a5.2 5.2 0 0 0 10.4 0M9 13.8v2.4"/><path id="slash" d="M2.6 2.6l12.8 12.8" visibility="hidden"/></svg></button>
     <button id="end">End</button>
    </div>
-   <div id="told" data-still hidden aria-live="polite"><p></p><p></p></div>
+   <div id="told" data-still hidden><p></p><p></p></div>
    <div id="row">
     <div id="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><svg width="20" height="20" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.6" y="1.9" width="4.8" height="8.6" rx="2.4"/><path d="M3.8 8.6a5.2 5.2 0 0 0 10.4 0M9 13.8v2.4"/><path d="M2.6 2.6l12.8 12.8"/></svg></div>
     <div id="words"><div id="line"></div><div id="sub"></div></div>
@@ -167,6 +171,7 @@ let reading=0,part=false,passed={text:'',at:-1e9};function read(){const t=text.f
 /* Beside a screen reader, see access.py. Some read all that stands there and some only what is new, so only the newest text stands there, and each for long enough to be noticed. */
 let A={mode:'',talks:false,shut:false,answer:'usual',pace:2,press:''};
 const WAITING={'aloud':[],'ask-aloud':[]};
+for(const k of document.querySelectorAll('#pick kbd'))k.ariaHidden='true';      // the button says its keys itself (aria-keyshortcuts)
 function tellReader(t,ask){if(ask!=='card'&&t===passed.text&&now()-passed.at<1500)return;passed={text:t,at:now()};const where=ask?'ask-aloud':'aloud',all=WAITING[where];if(all.push(t)>1)return;
  const next=()=>{if(!all.length)return;const p=document.createElement('p');p.textContent=all[0];$(where).replaceChildren(p);setTimeout(()=>{all.shift();next()},A.mode?400:0)};next()}
 function beside(m){const other=m.answer!==A.answer||m.pace!==A.pace;A=m;for(const b of['ask','rang'])$(b).setAttribute('role',m.mode?'dialog':'alertdialog');hear();if(other){mark();rested()}}      // a dialog reads itself out only when the keyboard is in it
@@ -407,6 +412,8 @@ $('type').onsubmit=e=>{e.preventDefault();const v=$('box').value.trim();if(!v)re
 /* ---- without a mouse ------------------------------------------------------------------------------------------------
    One key from anywhere puts the cursor here, or takes it away again. Enter only ever sends what is in the box. A yes is Alt + Y, or Tab to the button:
    a question can come up in the middle of a word, so no key that is used for writing may answer it, and nothing counts in its first 0.7 seconds. */
+/* Where Tab stops: what can be pressed or written in, and what can be scrolled, or nobody without a mouse reads a long text to its end */
+const stops=()=>[...document.querySelectorAll('button,input,textarea,#talk,#told,#line,#sub,#item,#bell')].filter(x=>x.offsetParent&&!x.disabled&&(x.tabIndex>=0||x.scrollHeight>x.clientHeight&&getComputedStyle(x).overflowY==='auto'));
 let keys=false,hand=false,asking=0,past=[],at=0,draft='',seeded=false,wanted='',wrote='',mine=false,answer=null,late=null,leaving=0,gone=false;const down=new Set(),has=()=>document.hasFocus()&&!gone,tooSoon=()=>now()-asking<700;
 function keepIt(t){if(/(?:webcals?|https?):\S*(?:\.ics\b|\/ical\/|\/published\/2\/)/i.test(t))return at=past.length;past=past.filter(x=>x!==t).slice(-49);past.push(t);at=past.length}
 function grab(el){clearTimeout(leaving);leaving=0;gone=false;Promise.resolve(host.typing(true)).then(()=>setTimeout(()=>el.focus(),30))}
@@ -421,7 +428,7 @@ function earlier(e,by){const b=$('box'),same=b.value===past[at];if(b.clientHeigh
 $('box').oninput=()=>{draft=$('box').value;at=past.length;grow()};
 addEventListener('keydown',e=>{down.add(e.code);if(leaving){e.preventDefault();return back()}
  if(e.key==='Tab'){if(!over){over='tab';paint();crews()}       // round and round: past the last button Windows would take the keyboard away
-  const all=[...document.querySelectorAll('button,input,textarea')].filter(x=>x.offsetParent&&!x.disabled),i=all.indexOf(document.activeElement);
+  const all=stops(),i=all.indexOf(document.activeElement);
   if(e.shiftKey?i<1:i===all.length-1){e.preventDefault();all.at(e.shiftKey?-1:0)?.focus()}}
  if(holding){const k=e.key.toLowerCase(),is=(l,code)=>e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.repeat&&(k===l||k>'\x7f'&&e.code===code);
   if(is('y','KeyY')){e.preventDefault();if(!tooSoon())send({t:'answer',yes:true})}else if(is('n','KeyN')||e.key==='Escape'){e.preventDefault();send({t:'answer',yes:false})}return}

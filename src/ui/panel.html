@@ -6,7 +6,7 @@
 *{box-sizing:border-box;margin:0}[hidden]{display:none!important}
 html,body{height:100%;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45;overflow:hidden;-webkit-font-smoothing:antialiased}
 button,input,textarea{font:inherit;color:inherit}button{border:0;background:none;cursor:default;padding:0;text-align:left}
-:focus-visible{outline:2px solid var(--lime);outline-offset:2px}input:focus-visible,textarea:focus-visible{outline:1px solid rgba(255,255,255,.3);outline-offset:-1px}
+:focus-visible{outline:2px solid var(--lime);outline-offset:2px}input:focus-visible,textarea:focus-visible{outline:1px solid rgba(255,255,255,.5);outline-offset:-1px}
 #bar{position:fixed;inset:0 0 auto 0;height:44px;-webkit-app-region:drag;z-index:5}
 #app{display:grid;grid-template-columns:196px 1fr;height:100%}
 nav{padding:56px 12px 16px;border-right:1px solid var(--hair);display:flex;flex-direction:column;gap:2px;user-select:none}
@@ -60,6 +60,16 @@ kbd{font:inherit;font-weight:550;background:var(--soft);border-radius:8px;paddin
 .plan{display:grid;grid-template-columns:minmax(0,1fr) 120px minmax(0,1.3fr);gap:16px;align-items:center;padding:10px 0;border-top:1px solid var(--hair)}.fill{height:5px;border-radius:3px;background:var(--soft);overflow:hidden}.fill i{display:block;height:100%;border-radius:3px;background:var(--lime)}.near .fill i{background:var(--amber)}.near .ms{color:var(--amber)}
 .limit{grid-column:1/3;display:flex;justify-content:space-between;align-items:center;gap:16px;max-width:460px;margin-top:8px;color:var(--ink)}.limit select{font:inherit;height:32px;border:0;border-radius:10px;background:var(--soft);padding:0 10px;width:130px;color:var(--ink)}.limit option{background:var(--up)}.used{color:var(--low);font-variant-numeric:tabular-nums}
 @media (max-width:760px){main{padding:0 22px 40px}#app{grid-template-columns:150px 1fr}}
+main:focus-visible{outline:0}::placeholder{color:var(--low)}.agent>summary{padding:2px 0}
+/* a step that failed: not only in red */
+.steps>div.no:after{content:" \00b7 did not work";color:var(--red)}
+/* larger letters (Ctrl and +): what stood side by side goes under each other, and the pages can be scrolled to */
+nav{overflow:hidden auto}nav>*{flex:none}.tight nav{margin-top:44px;padding-top:12px}header{flex-wrap:wrap}.tight .plan{grid-template-columns:1fr;gap:6px}.tight main{padding:0 22px 40px}.tight #app{grid-template-columns:150px 1fr}.tight .pick .side{grid-column:2/4;flex-wrap:wrap}.tight .item .do{flex-wrap:wrap}
+/* a Windows contrast theme takes all colours away: what is chosen, on, new or written in comes back in the colours of that theme */
+@media (forced-colors:active){.b,input,textarea,select,kbd,.fill{border:1px solid ButtonText!important}.b:disabled{border-color:GrayText!important}:focus-visible{outline:2px solid Highlight!important;outline-offset:2px!important}
+ nav button[aria-current=page],.voices .b[aria-pressed=true],.b.go,.b.ask,.fill i,#name i b,.steps>div:not(.do):before{forced-color-adjust:none;background:Highlight;color:HighlightText}nav button[aria-current=page] em{color:inherit}
+ .sw{forced-color-adjust:none;background:Canvas;border:1px solid CanvasText}.sw:after{background:CanvasText;left:2px;top:2px}.sw[aria-checked=true]{background:Highlight}.sw[aria-checked=true]:after{background:HighlightText}
+ .dot{forced-color-adjust:none;background:GrayText}.dot.needs_you,.dot.new,.dot.on{background:Highlight}.dot.failed{background:CanvasText}.dot.working{background:Canvas;box-shadow:inset 0 0 0 2px Highlight}.go-on{color:CanvasText}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head>
 <body>
@@ -362,7 +372,14 @@ function look(){send({t:'sent',n:back,when:(back||open.has('report'))&&sees?sees
 function came(m){if(m.agent){whole.set(m.agent.id,m.agent);if(page==='last')soon();return}if(page!=='last')return;for(const a of m.agents||[])if(open.has('agent/'+a.id)&&(!a.live||Date.now()-(fetched.get(a.id)||0)>5000)){fetched.set(a.id,Date.now());send({t:'sent',agent:a.id})}if(sees&&sees.when!==m.when){typed.delete('report');open.delete('report')}sees=m;back=m.n;draw()}
 /* Copied from a text he can see. The other way to copy needs a permission, and this window gives none */
 function copyReport(){open.add('report');draw();const a=$('report');a.focus();a.select();a.scrollTop=0;const ok=document.execCommand('copy');$('told').textContent=ok?'Copied':'Press Ctrl and C to copy';const b=document.querySelector('.b.go');b.textContent=ok?'Copied':'Press Ctrl + C';setTimeout(()=>b.textContent='Copy for a report',2000)}
-function draw(){const top=$('main').scrollTop,was=document.activeElement,k=was?.dataset?.k,at=k&&/INPUT|TEXTAREA/.test(was.tagName)?[was.selectionStart,was.selectionEnd]:null;$('main').replaceChildren(air&&SHY[page]&&!open.has('shown')?shy():V[page]());$('main').scrollTop=top;count();
+/* A button in a row says whose it is: "Stop" alone could be any of them */
+function named(){for(const b of document.querySelectorAll('#main .item>.do button:not([aria-label])')){const t=b.closest('.item').querySelector('.t');if(t)b.ariaLabel=b.textContent+': '+t.textContent.slice(0,80)}for(const t of document.querySelectorAll('.sums tr:first-child td:not(:empty)'))t.setAttribute('role','columnheader')}
+/* The page was drawn anew under the keyboard: it goes back to the same button. If that one is gone, to the row that is there now and not to its button, so a second Enter removes nothing. */
+const ROWS='.item,.row,.set',said=e=>e.ariaLabel||e.textContent,like=e=>[...document.querySelectorAll('#main button,#main summary,#main '+ROWS.replaceAll(',',',#main '))].filter(x=>x.tagName===e.tagName&&said(x)===said(e));
+function placed(e){if(!e||!e.closest||!e.closest('#main')||e.id==='main'||e.dataset.k||/INPUT|TEXTAREA|SELECT/.test(e.tagName))return null;const n=like(e).indexOf(e),row=[...document.querySelectorAll('#main :is('+ROWS+')')].indexOf(e.closest(ROWS));
+ return()=>{const all=like(e);let to=all[Math.min(n,all.length-1)];if(!to){const rows=document.querySelectorAll('#main :is('+ROWS+')');to=rows[Math.min(row,rows.length-1)]||$('main');to.tabIndex=-1}to.focus({preventScroll:true})}}
+function draw(){const again=placed(document.activeElement);redraw();named();again&&again()}
+function redraw(){const top=$('main').scrollTop,was=document.activeElement,k=was?.dataset?.k,at=k&&/INPUT|TEXTAREA/.test(was.tagName)?[was.selectionStart,was.selectionEnd]:null;$('main').replaceChildren(air&&SHY[page]&&!open.has('shown')?shy():V[page]());$('main').scrollTop=top;count();
  if(k){const all=[...document.querySelectorAll('[data-k]')],e=all.find(e=>e.dataset.k===k)||all.find(e=>e.dataset.k===k.replace(/^sure /,'sw '));if(e){e.focus({preventScroll:true});at&&e.setSelectionRange(...at)}}}      // the keyboard stays where it was
 function count(){const run=[...work.values()],n=run.filter(w=>w.state==='working'||w.state==='queued').length,a=run.filter(w=>w.state==='needs_you').length+(apps||[]).flatMap(x=>x.agents||[]).filter(g=>g.state==='needs_you').length,f=run.filter(fresh).length,e=$('n-agents');e.textContent=a?a+' waiting':n||(f?f+' new':'');e.className=a?'ask':'on';
  const r=$('n-routines'),t=habits&&habits.timers&&habits.timers[0],w=habits&&habits.watchers?habits.watchers.length:0;if(t){r.dataset.at=t.at;r.title='Until the next one rings'}else{delete r.dataset.at;r.title='';r.textContent=w?w+' on':''}tick()}
@@ -377,7 +394,8 @@ function metered(m){
  const line=n||c.call?(m.live?'This call: ':'Today: ')+[c.call>=1&&lasts(c.call),n+(n===1?' question':' questions'),t&&num(t)+' tokens'].filter(Boolean).join(', '):'';if($('foot').textContent!==line)$('foot').textContent=line;
  const other=shown(U)!==shown(m);if(other&&!getSelection().toString()){U=m;if(page==='usage')draw()}}
 let later;const soon=()=>{clearTimeout(later);later=setTimeout(()=>{if(!writing&&document.activeElement?.id!=='find')draw();else count()},60)};
-function on(m){if(m.t==='result'&&page!=='last'){sees=null;back=0}switch(m.t){
+function on(m){if(m.t==='agent'&&m.do==='sent'&&m.ok!==false&&sent.get(m.app+'/'+m.id)==='Sending')$('told').textContent='Delivered'+(m.name?' to '+m.name:'');
+ if(m.t==='result'&&page!=='last'){sees=null;back=0}switch(m.t){
  case'sent':typeof m.agent==='string'?booked(m):came(m);break;
  case'veil':air=m.why;open.delete('shown');if(SHY[page])draw();break;
  case'news':{const n=$('news'),ask=text=>()=>send({t:'type',text});n.hidden=!m.to;n.replaceChildren('Version '+m.to+' is out',el('div','do',btn('Update',ask('update yourself'),'b'),btn("What's new",ask("what's new in the new version"))));break}
@@ -401,6 +419,9 @@ function visit(p){const[to,...rest]=decodeURIComponent(p).split('/'),part=rest.j
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{location.hash=b.dataset.page});addEventListener('hashchange',()=>visit(location.hash.slice(1)));
 addEventListener('keydown',e=>{const near=e.target.closest?.('.picks');if(near&&(e.key==='ArrowDown'||e.key==='ArrowUp')&&e.target.matches('.use,.sw')){const all=[...near.querySelectorAll('.use,.sw')],n=all[all.indexOf(e.target)+(e.key==='ArrowDown'?1:-1)];if(n){e.preventDefault();n.focus()}}
  if(e.key==='/'&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();location.hash='history';setTimeout(()=>$('find')?.focus(),30)}});
+/* Larger letters: Ctrl with +, - and 0, as in a browser. The zoom of Electron itself would take the bar along, it has the same address. */
+let size=+localStorage.size||1;function sized(){document.documentElement.style.zoom=size;document.body.classList.toggle('tight',innerWidth/size<760)}
+addEventListener('resize',sized);addEventListener('keydown',e=>{const by={'+':.1,'=':.1,'-':-.1,'0':0}[e.key];if(by==null||!e.ctrlKey||e.altKey||e.metaKey)return;e.preventDefault();size=by?Math.round(10*Math.min(2,Math.max(1,size+by)))/10:1;localStorage.size=size;sized()});sized();
 function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=${encodeURIComponent(key)}&role=panel`);ws.onopen=()=>{n=0;ask();usedNow()};ws.onmessage=e=>on(JSON.parse(e.data));ws.onclose=()=>{if(n>3)$('foot').textContent='Not connected';setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
 if(K.has('preview')){window.on=on}else connect();visit(location.hash.slice(1)||'history');
 </script></body></html>
