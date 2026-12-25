@@ -154,6 +154,92 @@ def rules():
     check("a window that gives no picture any more is not waited for without end", out == ["elsewhere"], out)
 
 
+class Screens:
+    """What Windows does with one window on screens of different scaling, as its documentation has it, asked by a program that follows every screen (v2), as TerpPilot does.
+    An app that does not follow is drawn at the scaling it knows and enlarged: learn.microsoft.com/windows/win32/hidpi/high-dpi-desktop-application-development-on-windows.
+    GetDpiForWindow: 96 for one that ignores scaling (0), the main screen's for one that looks once (1), the window's screen for one that follows (2).
+    MapWindowPoints turns the two corners of a rectangle round when the window is laid out from right to left, ClientToScreen does not.
+    driver: 83 gives the picture of an enlarged app small, in a black one, 85 enlarges it. Both cut off the frame nobody sees and one pixel more, and count a press from there."""
+
+    def __init__(self, box, screen, aware=2, main=96, own=None, head=30, border=7, rtl=False, driver=85, ground=235, spots=()):
+        self.box, self.screen, self.aware, self.rtl, self.driver, self.taps = box, screen, aware, rtl, driver, []
+        self.dpi = (96, main, own or screen)[aware]; self.k = 1 if aware == 2 else screen / self.dpi
+        edge = lambda v: round(v * screen / 96)
+        l, t, r, b = box; self.dwm = l + edge(border), t, r - edge(border), b - edge(border)
+        self.client = self.dwm[0], t + edge(head), self.dwm[2], self.dwm[3]
+        self.wide, self.high = round((r - l) / self.k), round((b - t) / self.k)
+        page = np.zeros((self.high, self.wide, 3), np.uint8); put = lambda b, c: cv2.rectangle(page, tuple(int(np.ceil((v - (l, t)[i % 2]) / self.k)) for i, v in enumerate(b[:2])), tuple(int((v - (l, t)[i % 2]) / self.k) - 1 for i, v in enumerate(b[2:])), c, -1)
+        put(self.dwm, (90, 90, 90)); put(self.client, (ground,) * 3); self.spots = []
+        for fx, fy in spots:                    # things to press, 16 x 16 at 100 %, by where they are in the window
+            x, y = self.client[0] + fx * (self.client[2] - self.client[0]), self.client[1] + fy * (self.client[3] - self.client[1]); e = 8 * self.dpi / 96 * self.k
+            put((x - e, y - e, x + e, y + e), (40, 40, 200)); self.spots.append((x, y))
+        self.page = page
+        fill = lambda p, *v: [setattr(p._obj, n, x) for n, x in zip(("left", "top", "right", "bottom"), v)] and 1
+        def paper(dc, head, a, bits, b, d): self.sheet = np.zeros((2 ** 32 - head[2], head[1], 4), np.uint8); bits._obj.value = self.sheet.ctypes.data; return 1
+        def draw(*_): h, v = min(self.high, len(self.sheet)), min(self.wide, self.sheet.shape[1]); self.sheet[:h, :v, :3] = page[:h, :v]; return 1
+        def monitor(h, n, x, y): x._obj.value = y._obj.value = screen; return 0
+        def one(h, p): p._obj.x, p._obj.y = self.client[2] - p._obj.x if rtl else self.client[0] + p._obj.x, self.client[1] + p._obj.y; return 1
+        def both(h, to, p, n): r = p._obj; w, x = r.right, self.client[0]; return fill(p, x, self.client[1], x + w, self.client[1] + r.bottom)
+        self.u = Fake(GetWindowRect=lambda h, p: fill(p, *box), GetClientRect=lambda h, p: fill(p, 0, 0, self.client[2] - self.client[0], self.client[3] - self.client[1]), ClientToScreen=one, MapWindowPoints=both, MonitorFromWindow=lambda h, n: 1,
+                      GetDpiForWindow=lambda h: self.dpi, GetWindowDpiAwarenessContext=lambda h: 1, GetAwarenessFromDpiAwarenessContext=lambda x: aware, GetWindowDC=lambda h: 1, PrintWindow=draw, ReleaseDC=lambda *a: 1)
+        self.g = Fake(CreateCompatibleDC=lambda d: 1, CreateDIBSection=paper, SelectObject=lambda *a: 1, DeleteObject=lambda *a: 1, DeleteDC=lambda *a: 1)
+        self.dll = Fake(shcore=Fake(GetDpiForMonitor=monitor), dwmapi=Fake(DwmGetWindowAttribute=lambda h, n, p, s: fill(p, *self.dwm) and 0))
+
+    def call(self, name, x=0, y=0, max_image_dimension=0, **_):
+        l, t, r, b = self.dwm[0] + 1, self.dwm[1] + 1, self.dwm[2] - 1, self.dwm[3] - 1
+        if name == "click": self.taps.append((l + x, t + y)); return dict(ok=True, text="")
+        wide, high = self.box[2] - self.box[0], self.box[3] - self.box[1]; full = np.zeros((high, wide, 3), np.uint8)
+        if self.driver >= 84: full = cv2.resize(self.page, (wide, high), interpolation=cv2.INTER_LINEAR)
+        else: h, v = min(high, self.high), min(wide, self.wide); full[:h, :v] = self.page[:h, :v]
+        full = full[t - self.box[1]:b - self.box[1], l - self.box[0]:r - self.box[0]]
+        if max_image_dimension and max(full.shape) > max_image_dimension: f = max_image_dimension / max(full.shape); full = cv2.resize(full, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
+        return dict(ok=True, text="", image=base64.b64encode(cv2.imencode(".png", full)[1]).decode())
+
+    def there(self):
+        import contextlib, strokes; from unittest.mock import patch
+        out = contextlib.ExitStack()
+        for a in (patch.object(native, "u", self.u), patch.object(strokes, "u", self.u), patch.object(strokes, "g", self.g), patch.object(sight, "u", self.u), patch.object(ctypes, "windll", self.dll)): out.enter_context(a)
+        return out
+
+    def off(self, web):
+        """Every thing found in the picture and pressed: how many pixels of the screen the worst press is beside its middle. Nothing found counts as 999."""
+        s, w, far = sight.Sight(), Fake(at=dict(window_id=7), canvas=None, hands=self), 0
+        if web: w.tap = lambda x, y: self.taps.append((x, y))
+        with self.there():
+            page = s.shot(w); n, _, stats, _ = cv2.connectedComponentsWithStats(cv2.inRange(page, (0, 0, 140), (100, 100, 255)))
+            found = [(x, y, x + a, y + b) for x, y, a, b, _ in stats[1:n].tolist()]
+            for x, y in self.spots:
+                self.taps.clear(); [s.press(w, dict(box=b)) for b in found]
+                far = max(far, min((max(abs(tx - x), abs(ty - y)) for tx, ty in self.taps), default=999))
+        return far, s.size
+
+
+def screens():
+    spots, places = ((.13, .15), (.5, .5), (.9, .9)), dict(plain=(100, 80, 940, 680), left_of_the_main_screen=(-1900, -300, -1200, 240), partly_off=(-333, -7, 401, 577), maximised=(-8, -8, 1288, 728), odd=(101, 83, 714, 602))
+    wrong, n = {}, 0
+    for (where, box), screen, (aware, main), how, (head, ground) in itertools.product(places.items(), (96, 120, 144, 192, 288), ((0, 96), (1, 120), (1, 144), (2, 96)), (83, 85, 0), ((30, 235), (0, 235), (0, 20))):
+        web, driver = not how, how or 85
+        if aware == 1 and main > screen and (web or driver < 84): continue        # shrunk: the picture is too large for its frame there, see the report of what is not solved
+        x = Screens(box, screen, aware, main, head=head, driver=driver, ground=ground, spots=spots); far, size = x.off(web); n += 1
+        if far > .5 * x.k + 1.5: wrong.setdefault((aware, "page" if web else driver), []).append((round(far, 1), where, screen, main, head, ground, round(x.k, 2)))
+    check(f"what is seen is what is pressed, on {n} mixtures of screen, scaling, place and kind of app", n > 700 and not wrong, {a: (len(b), sorted(b)[-4:]) for a, b in wrong.items()})
+    red = lambda page: [round(v, 3) for v in np.argwhere(np.abs(page.astype(int) - (40, 40, 200)).max(2) < 60).mean(0) / page.shape[:2]]
+    for screen, driver in ((144, 83), (288, 83), (144, 85), (288, 85)):
+        x = Screens(places["plain"], screen, 0, driver=driver, spots=[(.3, .3)]); (px, py), (l, t, r, b) = x.spots[0], x.dwm
+        with x.there(): page = cv2.imdecode(np.frombuffer(base64.b64decode(native.photo(x, dict(window_id=7), 700)), np.uint8), 1)
+        want = [(py - t) / (b - t), (px - l) / (r - l)]; check(f"a place in the picture of all of a window is that place in the window: enlarged to {screen / 96:.0%}, driver 0.{driver}", max(abs(a - b) for a, b in zip(red(page), want)) < .006, (red(page), want))
+    x = Screens(places["plain"], 144, 0, head=0, border=0, spots=[(.3, .3)]); far = x.off(False)[0]
+    check("a window without a title bar, plain white at its right and below, is not taken for a small picture", far < 2.3, far)
+    x = Screens((500, 100, 1500, 900), 96, rtl=True)
+    with x.there(): got = native.inside(7)
+    check("the inside of a window laid out from right to left is in the window", got == x.client, (got, x.client))
+    for what, x, want in (("ignores scaling, screen at 150 %", Screens(places["plain"], 144, 0), (1.5, 1.5)), ("made for a main screen at 150 %, now on one at 200 %", Screens(places["plain"], 192, 1, 144), (4 / 3, 2)),
+                          ("made for a main screen at 150 %, now on one at 100 %", Screens(places["plain"], 96, 1, 144), (1, 1)), ("follows, and lies mostly on a screen at 200 % but still has the 100 % of the other", Screens(places["plain"], 192, 2, own=96), (1, 1)),
+                          ("follows, at 150 %", Screens(places["plain"], 144), (1, 1.5))):
+        with x.there(): got = native.stretch(7), native.zoom(7)
+        check(f"enlarged by Windows, and how large it is: an app that {what}", max(abs(a - b) for a, b in zip(got, want)) < .001, (got, want))
+
+
 def main():
     real = "claude" in sys.argv
     quiet = type("Quiet", (http.server.SimpleHTTPRequestHandler,), dict(log_message=lambda *a: None))
@@ -305,6 +391,6 @@ def with_model(brain, L, d, hwnd, url):
 
 
 if __name__ == "__main__":
-    "claude" in sys.argv or rules()
+    "claude" in sys.argv or rules() or screens()
     "rules" in sys.argv or main()
     print(f"{good} good, {bad} bad"); sys.exit(bool(bad))

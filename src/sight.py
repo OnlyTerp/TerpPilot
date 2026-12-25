@@ -37,9 +37,7 @@ def loose(text):
 def capture(window):
     """The window as it looks, also behind others, as (picture, where its corner is on the screen, screen pixels to one of its own, size of the text)."""
     hwnd, k = window.at["window_id"], 1.0
-    x, y = w.UINT(), w.UINT()
-    c.windll.shcore.GetDpiForMonitor(w.HMONITOR(u.MonitorFromWindow(hwnd, 2)), 0, c.byref(x), c.byref(y))
-    size = (x.value or 96) / 96
+    size, stretch, lost = native.zoom(hwnd), native.stretch(hwnd), (0, 0)
     if hasattr(window, "tap"):
         from strokes import Trouble, picture
         try:
@@ -50,14 +48,16 @@ def capture(window):
         r = window.hands.call("get_window_state", **window.at, include_accessibility_tree=False, max_image_dimension=0)
         if not r["ok"] or not r["image"]:
             raise OSError(r["text"][:200])
-        image, box, stretch = cv2.imdecode(np.frombuffer(base64.b64decode(r["image"]), np.uint8), 1), w.RECT(), native.stretch(hwnd)
+        image, box = cv2.imdecode(np.frombuffer(base64.b64decode(r["image"]), np.uint8), 1), w.RECT()
         c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(hwnd), 9, c.byref(box), c.sizeof(box))
         corner = box.left, box.top
-        if stretch > 1.01:                      # an app that ignores display scaling is captured small, in the top left corner
-            high, wide = (round(v / stretch) for v in image.shape[:2])
-            rest = image[:, wide + 4:]
-            if rest.size and (rest == rest[0, 0]).all():
-                image, k, size = image[:high, :wide], stretch, 1.0
+        if stretch > 1.01:
+            lost = native.missing(hwnd, stretch)
+    if stretch > 1.01:                          # an app that ignores display scaling can be captured small, in the top left corner
+        if small := native.corner_of(*image.shape[:2], stretch, lambda b: not image[b[1]:b[3], b[0]:b[2]].any()):
+            (high, wide), (x, y) = small, lost
+            image = cv2.copyMakeBorder(image[:high - y, :wide - x], y, 0, x, 0, cv2.BORDER_CONSTANT)
+            k, size = stretch, size / stretch
     return image, corner, k, size
 
 
