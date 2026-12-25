@@ -1,0 +1,27 @@
+name: how heavy it is
+on:
+  push:
+    branches: ['claude/project-thread-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+jobs:
+  weigh:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+      - run: pip install -r lab/requirements.txt
+      - run: python lab/weigh.py load
+      - run: python lab/weigh.py first
+        if: always()
+      - run: python lab/weigh.py disk
+        if: always()
+      - run: python lab/weigh.py idle
+        if: always()
