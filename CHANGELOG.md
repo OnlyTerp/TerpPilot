@@ -34,6 +34,8 @@ The biggest step so far. It understands what you point at, speaks five more lang
 
 ### Fixed
 
+- **A message to an AI chat counts as sent when it stands there.** TerpPilot waited until the answer was complete, or for ten seconds. In the practice chat it says "Sent" after a little over one second now.
+- **"Go back" and "go forward" at once in apps that are no browser,** when the window has exactly one such button. The model had to look for it before.
 - **"Saved" is only said when it is true.** It looks at the file on the disk or at what the window itself says. If it cannot tell, or the program refused, it says that and why.
 - **What it did is compared with what you said before "done".** Half of it done, Friday chosen when you said Monday, or a field changed that you never mentioned: it looks once more and puts it right, or tells you what is missing.
 - **A video, a stream or another PC in the room cannot say yes for you.** When TerpPilot is not sure that it was you, it asks you to say it again or to click. A "stop" that a stream alert reads out stops nothing, and yours still does.
@@ -131,7 +133,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 
 ### Thanks
 
-- [giBiLatoR](https://github.com/giBiLatoR) for Firefox, which is worked like Chrome now, for keys that arrive once and as they were meant, also while you hold ctrl or shift for something else, for lists that stay as you wrote them in chats and editors, and for measuring ten small local models and publishing the bad results as well.
+- [giBiLatoR](https://github.com/giBiLatoR) for Firefox, which is worked like Chrome now, for keys that arrive once and as they were meant, also while you hold ctrl or shift for something else, for lists that stay as you wrote them in chats and editors, for messages to an AI that count as sent once they stand there, for going back at once in other apps, and for measuring ten small local models and publishing the bad results as well.
 
 ## 0.4.20
 
