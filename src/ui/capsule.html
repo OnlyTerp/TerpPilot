@@ -123,6 +123,7 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
 #card:has(#talk[hidden]) #meta{margin-bottom:10px}#meta button{height:28px;color:var(--ink);border-radius:8px}#meta button:hover{text-decoration:underline;text-underline-offset:3px}
 #talk{padding:10px 18px 18px;mask-image:linear-gradient(#000 calc(100% - 18px),transparent);max-height:min(330px,calc(var(--room,900px) - 230px));overflow:auto;display:flex;flex-direction:column;gap:12px;line-height:22px;user-select:text;overflow-wrap:anywhere}
 #talk>*{flex:none}
+.rings.long #talk{max-height:min(330px,calc(var(--room,900px) - 560px))}      /* under it a long answer and what rings: all of it still fits in the window */
 #talk .me{align-self:flex-end;max-width:86%;padding:8px 13px;border-radius:16px 16px 5px 16px;background:var(--soft);white-space:pre-wrap}
 #talk .them p{white-space:pre-wrap}#talk .them .li{margin-top:3px;padding-left:14px;text-indent:-14px}#talk .them>*+*{margin-top:9px}
 #talk pre{padding:10px 12px;border-radius:10px;background:var(--softer);font:13px/19px "Cascadia Mono",Consolas,monospace;white-space:pre-wrap}#talk code{font:13px "Cascadia Mono",Consolas,monospace;background:var(--softer);border-radius:5px;padding:1px 5px}
@@ -238,7 +239,7 @@ function paint(){
  const state=holding?'ask':flash==='stopped'?'stopped':busy?'working':way==='hold'?'stopped':mood==='broken'&&!fix?heals?'heals':'broken':yours?'yours':live()||own||catching?'on':'off';
  const end=!(typing&&$('box').value)&&!busy&&!holding&&!own&&!catching&&!yours&&state!=='broken'&&way!=='hold'&&way!=='dictate'?ended:'';if(end)$('ends').firstChild.setAttribute('d',SHAPE[end]);
  const idle=live()&&!busy&&!holding&&way!=='hold'&&!text[0]&&!typing,awaits=waiting&&!pc&&!muted,tiny=(idle||full&&awaits&&(resting()||kind==='tip')&&!busy&&!holding&&!typing)&&!over&&!ringer,main=!holding&&!tiny&&(!!busy||!!yours||!live()&&(mood!=='broken'||!!fix||cure||retry)||typing),line=text[0]||(keyed&&muted&&keyName?'Hold '+keyName+' to talk':muted?'Muted':'Listening');
- const spoken=kind==='you'||kind==='it',tools=over&&!holding,rings=!!ringer&&!holding,inline=tools&&!rings&&!typing&&!spoken&&!busy&&!text[1]&&!trailed(tools).length&&wide(line,15)<130&&!stacked;stacked=!!over&&(stacked||tools&&!inline);
+ const spoken=kind==='you'||kind==='it',tools=over&&!holding,rings=!!ringer&&!holding,inline=tools&&!rings&&!typing&&!spoken&&!busy&&!(yours&&live())&&!text[1]&&!trailed(tools).length&&wide(line,15)<130&&!stacked;stacked=!!over&&(stacked||tools&&!inline);
  /* at rest and without a call it has no business over a film or a game: gone until the key, or until there is something to tell */
  const away=full&&!awaits&&!yours&&!ringer&&!live()&&!own&&!busy&&!holding&&!typing&&!cur&&!inked&&!hears.text&&mood!=='calling'&&(kind==='quiet'||kind==='tip'||mood==='broken');$('wrap').hidden=$('chips').hidden=away;
  if(inked&&!holding){wipe.classList.toggle('left',screenX+innerWidth/2+310>screen.availLeft+screen.availWidth);wipe.isConnected||(window.shell?$('wrap').append(wipe):$('chips').prepend(wipe))}else wipe.remove();
@@ -281,7 +282,7 @@ wipe.onclick=()=>{send({t:'draw clear'});ink(false)};
    for Stop would undo. It goes with the words it is about, waits for a mouse that is near, and nothing in its first 0.7 seconds counts. Over a film, and for what another program did, it comes only with the mouse. */
 let offer=null,undoAt=0;const undo=document.createElement('button');undo.id='undo';undo.className='chip';undo.dataset.solid='';undo.textContent='Undo';undo.title='The same as saying \u201cundo that\u201d';
 function offers(m){if(offer)clearInterval(offer.tick);offer=m&&m.undo?{n:m.undo,theirs:!!m.theirs,at:now(),until:now()+8000,said:'',tick:setInterval(offered,300)}:null;if(offer){undo.classList.remove('taken');undoAt=now()}if(m)paint()}
-function offered(){const t=now(),near=undo.isConnected&&(over||undo.matches(':hover')||document.activeElement===undo);if(near){offer.until=Math.max(offer.until,t+2500);last=t}if(t>offer.until||t-offer.at>60000){offers();paint()}}
+function offered(){const t=now(),near=undo.isConnected&&(over||undo.matches(':hover')||document.activeElement===undo&&has());if(near){offer.until=Math.max(offer.until,t+2500);last=t}if(t>offer.until||t-offer.at>60000){offers();paint()}}
 /* What he says next, and what is said about the result, does not make it older. Anything else that comes up on the bar does. */
 function about(line,as){if(as==='you')return true;if(as!=='it'||now()-offer.at>(live()?4000:1500)&&!line.startsWith(offer.said||'\n'))return false;offer.said=offer.said||line.slice(0,12);return true}
 function undoes(){if(undo.classList.contains('taken'))return;const on=!!offer&&ready&&!holding&&!ringer&&!inked&&!$('wrap').hidden&&(!!over||!offer.theirs&&!full);if(on===undo.isConnected)return;if(!on)return undone();
@@ -398,7 +399,7 @@ function on(m){counted(m);switch(m.t){
  case'said':if(m.text&&!holding)say(m.text,'','it',busy&&time,!m.final);else if(m.text&&m.final&&A.mode==='text')tellReader(m.text);break;
  case'saying':if((!live()||way||m.quiet)&&!holding){late={text:m.text,at:now()};say(m.text,'','it')}break;
  case'mode':way=m.to;if(apart!==(way==='hold'&&!!m.here)){apart=!apart;voiced()}if(!take(way==='dictate'||way==='count'&&!!(pc&&pc.getSenders),m))break;hear();B.dataset.way=way;if(way==='hold')say('On hold','Say \u201cI\u2019m back\u201d','quiet');else if(m.text)say(m.text,m.sub??'','','',way==='count'&&A.mode==='text');else if(!holding)rest();break;      // the count comes as a sentence of its own, and the reader need not have both
- case'job':blip();flash='';if(!busy)wanted=m.text;mine=m.text===wrote;if(live())keepIt(m.text);      // also what he said: a misheard one is quicker to mend than to say again
+ case'job':blip();flash='';if(busy==='watching')busy='';if(!busy)wanted=m.text;mine=m.text===wrote;if(live())keepIt(m.text);      // also what he said: a misheard one is quicker to mend than to say again
   if(!busy){begun(m.text);busy='working';since=now()}from=turn;asked={text:plain(m.text),at:now()};say(m.text);break;
  case'working':begun(m.text);wanted=m.text;busy='working';since=now();say(m.text);break;
  case'thinking':busy='thinking';say(m.web?'Checking the web':m.picture?'Looking at it':'Thinking it through','','',time);break;
@@ -667,7 +668,7 @@ function strike(){const r=ringer,t=now();if(!r||t<r.at||r.n&&t>=r.end)return;if(
  r.skipped=0;r.at=t+1000*(r.alarm?5:[5,5,10,20,20][r.n]||60);chime(Math.min(.5,.16+(r.alarm?.05:.02)*r.n++))}
 setInterval(strike,200);
 /* Everything that sounds goes through here. A quarter of a minute after the last of it the machinery rests: left on, it takes some of the processor all day long. */
-let nap=0;function sound(){ctx=ctx||new AudioContext();clearTimeout(nap);nap=setTimeout(()=>pc||opening||once||mic&&!waiting?sound():ctx.suspend(),15000);return ctx.resume()}
+let nap=0;function sound(){ctx=ctx||new AudioContext();clearTimeout(nap);nap=setTimeout(()=>pc||opening||once||mic&&!waiting?sound():ctx?.suspend(),15000);return ctx.resume()}
 function chime(v=.16){if(quiet)return;sound();const c=ctx;for(let k=0;k<3;k++)for(const[f,d]of[[880,0],[1175,.13],[1568,.26]]){const t=c.currentTime+k*1.1+d,o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g).connect(c.destination);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.6);o.start(t);o.stop(t+.62)}}
 function blip(){if(!ctx||quiet)return;sound();const t=ctx.currentTime,g=ctx.createGain();g.connect(ctx.destination);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.05,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+.16);for(const[f,d]of[[660,0],[990,.05]]){const o=ctx.createOscillator();o.frequency.value=f;o.connect(g);o.start(t+d);o.stop(t+.17)}}
 /* For somebody whose eyes are on a game: it needs him, it is done, it did not work. Family of blip(), and like it never a reason to open the loudspeakers: only where a call or a dictation had opened them before.
@@ -690,7 +691,7 @@ function tap(stream){const c=new AudioContext({sampleRate:16000}),n=c.createScri
 /* tests only: computer-made clips instead of the microphone */
 function pretend(){const d=ctx.createMediaStreamDestination(),g=ctx.createGain();g.gain.value=0;const o=ctx.createOscillator();o.connect(g).connect(d);pretend.was?.stop();pretend.was=o;o.start();
  feed=async n=>{const b=await ctx.decodeAudioData(await(await fetch(`/clip/${n}?k=${encodeURIComponent(key)}`)).arrayBuffer());const s=ctx.createBufferSource();s.buffer=b;s.connect(d);s.onended=()=>send({t:'clip end',clip:n});s.start();send({t:'clip start',clip:n})};return d.stream}
-function hearing(){let loud=false,q=0;const t=setInterval(()=>{if(!mouth)return clearInterval(t);if(held||mouth.level()>.03){q=0;if(!loud){loud=true;send({t:'sound on'})}}else if(loud&&++q>50){loud=false;send({t:'sound off'})}},10)}
+function hearing(){let loud=false,q=0;const mine=mouth,t=setInterval(()=>{if(mouth!==mine||!mouth)return clearInterval(t);if(held||mouth.level()>.03){q=0;if(!loud){loud=true;send({t:'sound on'})}}else if(loud&&++q>50){loud=false;send({t:'sound off'})}},10)}
 /* tells the program when you are talking and when you are not */
 function listen(){let on=false,q=0,dead=0,off=0,told_=false,mine=ear;const t=setInterval(()=>{if(!ear||ear!==mine)return clearInterval(t);const v=ear.level();
   /* not one bit of sound since the call began, or Windows says that the microphone is off, also later on: a switch on the headset. A quiet room is never that quiet.

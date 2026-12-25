@@ -115,6 +115,7 @@ def clearing(server, js, push):
         by = "document.querySelector('#undo')?document.querySelector('#undo').textContent:''"; js("ink(false);full=false;1"); push(t="job", text="Move it"); push(t="result", status="done", text="Done: Moved it.", ms=5); time.sleep(.2); none = js(by)
         push(t="job", text="Move it"); push(t="result", status="done", text="Done: Moved it.", ms=5, undo=7); time.sleep(.2); check("something to take back: Undo beside the bar, and only then", none == "" and js(by) == "Undo"); n = len(went(server, t="undo")); js("undo.click();1"); time.sleep(.2); early = len(went(server, t="undo")) - n; time.sleep(.6); js("undo.click();undo.click();1"); time.sleep(.2)
         check("a click as it comes up does nothing, and two later ones are one", early == 0 and len(went(server, t="undo")) == n + 1); time.sleep(.6); check("then it is gone", js(by) == "")
+        push(t="teach", do="on", text="Watching you", end="done"); push(t="job", text="Save it"); push(t="teach", do="off", text="Stopped watching"); time.sleep(.2); check("it stops watching in the middle of a request: Stop is still there", js("$('main').hidden?'':$('main').textContent") == "Stop"); push(t="result", status="done", text="Done: Saved it.", ms=5)
         D.close(); time.sleep(.5); check("drawing switched off in the settings meanwhile: neither the drawing nor the button is left behind", js(there) == "" and not ask(server, window="overlay 0", js=over))
     finally: D.close(); server.session = None
 
