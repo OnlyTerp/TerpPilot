@@ -6,7 +6,7 @@ import threading
 import time
 from typing import Any, Callable
 
-from . import __version__
+from . import __version__, login
 from .core import Trouble
 from .app import Assistant, sentence, trace
 
@@ -21,6 +21,8 @@ class Names:
         self.real, self.key = settings, key
 
     def get(self, name: str, default: Any = None) -> Any:
+        if name == "login":                                                             # the file that does it is what counts
+            return login.is_on()
         return name == "hotkey" and self.key() or self.real.get(name, default)          # the key that works: the chosen one may be taken
 
     def set(self, name: str, value: Any) -> None:
@@ -99,7 +101,7 @@ class Face:
                 if s["failed"]:
                     ui.show("trouble", text=line)
                 else:
-                    ui.show("done", text=line, took=float(s["took"].split()[0]) if s["took"] else 0, undo=s["undoable"], speaking=s["speaking"])
+                    ui.show("done", text=line, took=float(s["took"].split()[0]) if s["took"] else None, undo=s["undoable"], speaking=s["speaking"])
             text = ""
         else:
             now = ("off",)
@@ -136,9 +138,15 @@ class Face:
             threading.Thread(target=self.fetch, args=(key, value[len(FETCH):]), daemon=True).start()
             return
         try:
+            if key == "login":
+                login.set_on(bool(value))
             self.names.set(key, value)
         except Trouble as e:
-            self.ui.note(sentence(e))
+            self.ui.show("trouble", text=sentence(e))
+            self.ui.refresh()                           # the switch goes back to what is true
+            return
+        if key == "login" and value and login.hint():
+            self.ui.show("done", text=login.hint(), stay=20)
 
     def look(self, what: str) -> Any:
         app, sv = self.app, self.app.parts.services

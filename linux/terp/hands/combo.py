@@ -154,7 +154,7 @@ def keysym_of_char(ch: str) -> int:
     if ch == "\t":
         return 0xff09
     n = ord(ch)
-    if 0x20 <= n < 0x7f or 0xa0 <= n < 0x100:
+    if 0x20 <= n < 0x7f or 0xa0 <= n < 0x100 or n == 0x20ac:           # the euro: older libraries give a number that no keyboard has
         return n
     return (l.xkb_utf32_to_keysym(n) if (l := _xkb()) else 0) or 0x01000000 | n
 

@@ -285,20 +285,19 @@ def brain(ask: bool = False) -> list[dict]:
             out.append(row("Your model", False, "the server has none", "Load one in the server, then try again"))
     if use == "anthropic" or use == "server" and s.get("server_key"):
         key = s.get("anthropic_key" if use == "anthropic" else "server_key") or "ANTHROPIC_API_KEY"
-        out.append(row(f"Key in {key}", has_key(key), "", f"Enter it in TerpPilot's settings, which puts it into your desktop's keyring, or set the variable {key} yourself. Never write the key into a chat"))
+        out.append(row(f"Key in {key}", key_of(key), "", f"Enter it in TerpPilot's settings, which puts it into your desktop's keyring, or set the variable {key} yourself. Never write the key into a chat"))
     if ask and all(r["ok"] for r in out):
         out.append(answer(s))
     return out
 
 
-def has_key(name: str) -> bool:
-    if os.environ.get(name):
-        return True
+def key_of(name: str) -> str:
+    """From the environment or the desktop's keyring, "" if it is in neither."""
     try:
-        from .brains.keys import key_where
-        return bool(within(6, lambda: key_where(name)))
+        from .brains.keys import key_get
+        return within(6, lambda: key_get(name))
     except Exception:
-        return False
+        return ""
 
 
 def signed_codex(at: str) -> bool:
@@ -308,15 +307,22 @@ def signed_codex(at: str) -> bool:
         return False
 
 
+class Stay(urllib.request.HTTPRedirectHandler):
+    """Python would take the key along to wherever a server sends it."""
+    def redirect_request(self, *_: Any) -> None:
+        return None
+
+
 def models_at(address: str, key: str = "") -> list[str] | None:
     """What a server offers, or None if there is none. A key goes only over https, or to this PC."""
     if not re.match(r"https?://", address):
         return None
     near = re.match(r"(?i)https?://(?:localhost|127\.\d+\.\d+\.\d+|\[::1\])(?=[:/]|$)", address)
-    head = {"Authorization": "Bearer " + os.environ[key]} if key and os.environ.get(key) and (near or address.startswith("https://")) else {}
+    held = key_of(key) if key and (near or address.lower().startswith("https://")) else ""
+    head = {"Authorization": "Bearer " + held} if held else {}
     try:
         # A model at home is not behind the company's proxy
-        way = urllib.request.build_opener(urllib.request.ProxyHandler({})) if near else urllib.request.build_opener()
+        way = urllib.request.build_opener(Stay, urllib.request.ProxyHandler({})) if near else urllib.request.build_opener(Stay)
         with way.open(urllib.request.Request(address.rstrip("/") + "/models", headers=head), timeout=3) as r:
             return [str(m.get("id")) for m in json.loads(r.read(4 << 20)).get("data") or [] if isinstance(m, dict)]
     except (OSError, ValueError, AttributeError):
@@ -327,7 +333,8 @@ def answer(s: Any) -> dict:
     one = None
     try:
         from . import brains
-        one = brains.pick(s)
+        from .wiring import brain_settings
+        one = brains.pick(brain_settings(s))
         said = within(120, lambda: one.ask("The word for today is MANGO. Answer with that one word and nothing else."))
         return row("The brain answers", "MANGO" in said.upper(), said[:60], "Choose another model in TerpPilot's settings")
     except Exception as e:
@@ -496,12 +503,12 @@ def this_pc() -> list[str]:
             return ""
     version = next((p.read_text("utf-8").strip() for p in (HERE.parent / "VERSION", HERE / "VERSION") if p.is_file()), "")
     git = run("git", "-C", str(HERE), "rev-parse", "--short", "HEAD") if shutil.which("git") else ""
-    ram = first("/proc/meminfo", r"^MemTotal:\s*(\d+)")
+    ram, cpu = first("/proc/meminfo", r"^MemTotal:\s*(\d+)"), first("/proc/cpuinfo", r"^model name\s*:\s*(.+)")
     cards = [re.sub(r"^\S+ (?:VGA compatible controller|3D controller|Display controller): ", "", x) for x in run("lspci").splitlines() if re.search(r"VGA|3D contr|Display contr", x)]
     shell = run("gnome-shell", "--version") if re.search(r"(?i)gnome", desktop()) else run("plasmashell", "--version") if re.search(r"(?i)kde", desktop()) else ""
     return [f"TerpPilot for Linux {version}{', git ' + git if git else ''}", f"{distribution()}, kernel {platform.release()}, {platform.machine()}",
             f"Desktop: {desktop() or 'unknown'}, {'Wayland' if wayland() else 'X11' if os.environ.get('DISPLAY') else 'none'}{', ' + shell if shell else ''}",
-            f"Processor: {first('/proc/cpuinfo', r'^model name\s*:\s*(.+)') or platform.machine()}, {os.cpu_count()} threads", f"Memory: {int(ram or 0) / 2 ** 20:.0f} GB",
+            f"Processor: {cpu or platform.machine()}, {os.cpu_count()} threads", f"Memory: {int(ram or 0) / 2 ** 20:.0f} GB",
             *(f"Graphics: {c}" for c in cards), f"Python {platform.python_version()}"]
 
 

@@ -106,6 +106,26 @@ def test_server_brain(server):
     assert "nothing answers" in d.brain()[0]["detail"]
 
 
+def test_a_key_does_not_follow_to_another_server(server, monkeypatch):
+    address, seen = server
+    monkeypatch.setenv("SOME_KEY", "geheim-geheim")
+
+    class Elsewhere(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(302)
+            self.send_header("Location", address + "/models")
+            self.end_headers()
+
+        def log_message(self, *a):
+            pass
+    s = HTTPServer(("127.0.0.1", 0), Elsewhere)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    try:
+        assert d.models_at(f"http://127.0.0.1:{s.server_port}/v1", "SOME_KEY") is None and not seen
+    finally:
+        s.shutdown()
+
+
 def test_a_key_does_not_travel_in_the_open(server, monkeypatch):
     address, seen = server
     monkeypatch.setenv("SOME_KEY", "geheim-geheim")
@@ -122,6 +142,30 @@ def test_a_key_does_not_travel_in_the_open(server, monkeypatch):
     d.models_at("https://example.com/v1", "SOME_KEY")
     d.models_at("http://localhost.example.com/v1", "SOME_KEY")
     assert [bool(r.headers) for r in asked] == [False, True, False]
+
+
+def test_a_key_in_the_keyring_counts(server, monkeypatch):
+    from terp.brains import keys
+    address, seen = server
+    monkeypatch.delenv("RING_KEY", raising=False)
+    monkeypatch.setattr(keys, "key_get", lambda name: "geheim-geheim" if name == "RING_KEY" else "")
+    d.choose([f"address={address}", "brain=local", "model=qwen:8b", "key=RING_KEY"])
+    assert all(r["ok"] for r in d.brain()) and seen[-1] == "Bearer geheim-geheim"
+
+
+@pytest.mark.parametrize("brain,use", [("server", "local"), ("anthropic", "api"), ("claude", "claude")])
+def test_the_question_goes_to_the_chosen_brain(monkeypatch, brain, use):
+    from terp import brains
+    asked = []
+
+    class One:
+        def ask(self, text):
+            return "mango."
+
+        def close(self): ...
+    monkeypatch.setattr(brains, "pick", lambda s: asked.append(s) or One())
+    assert d.answer(dict(brain=brain, server_address="http://127.0.0.1:9/v1", server_model="m"))["ok"]
+    assert asked[0]["brain"]["use"] == use and (brain != "server" or asked[0]["brain"]["address"] == "http://127.0.0.1:9/v1")
 
 
 def test_choose_api():

@@ -208,3 +208,35 @@ def test_places(monkeypatch):
     f = portal.PortalHands._places
     assert f([(1, {"size": (100, 50)}), (2, {"size": (100, 50)})]) == [(1, (0, 0, 100, 50)), (2, (100, 0, 100, 50))]
     assert f([(1, {"size": (9, 9), "position": (-9, 0)})]) == [(1, (-9, 0, 9, 9))] and f([(3, {})]) == [(3, None)]
+
+
+def test_a_bus_that_says_nothing(tmp_path, monkeypatch):
+    import socket
+    s = socket.socket(socket.AF_UNIX)
+    s.bind(str(tmp_path / "bus"))
+    s.listen(5)
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", f"unix:path={tmp_path / 'bus'}")
+    monkeypatch.setattr(portal.Bus, "_one", None)
+    out = []
+
+    def go():
+        try:
+            portal.Bus.get()
+        except Trouble as e:
+            out.append(str(e))
+    t = threading.Thread(target=go, daemon=True)
+    t.start()
+    t.join(8)
+    s.close()
+    assert out and "D-Bus" in out[0]
+
+
+def test_a_new_line_ends_the_thread_of_the_old_one(mock):
+    old = portal.Bus.get()
+    old.con.close_sync(None)
+    new = portal.Bus.get()
+    assert new is not old
+    end = time.monotonic() + 3
+    while old.loop.is_running() and time.monotonic() < end:
+        time.sleep(.02)
+    assert not old.loop.is_running() and new.loop.is_running()

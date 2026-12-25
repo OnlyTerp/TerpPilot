@@ -12,6 +12,7 @@ import atexit
 import functools
 import os
 import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -75,8 +76,14 @@ def _run(cmd: list[str], give: bytes | None = None, timeout: float = 1.5, read: 
         out, _ = p.communicate(give, timeout=timeout)
         return p.returncode, out or b""
     except subprocess.TimeoutExpired:
-        p.kill()
-        p.communicate()
+        try:
+            os.killpg(p.pid, signal.SIGKILL)        # it may be a script, and what it started holds the pipe
+        except (ProcessLookupError, PermissionError):
+            p.kill()
+        try:
+            p.communicate(timeout=.5)
+        except subprocess.TimeoutExpired:
+            pass
         return -1, b""
 
 
@@ -132,8 +139,14 @@ def get() -> str:
         return (_read(t, kind) or b"").decode("utf-8", "replace") if kind else ""
 
 
+def _whole(text: str) -> str:
+    """Half an emoji cannot be sent, and what comes back is compared with this."""
+    return text.encode("utf-8", "replace").decode()
+
+
 def put(text: str) -> None:
     global _lent, _restored
+    text = _whole(text)
     with _lock:
         _stop()
         _lent = _restored = None            # what was there before is not wanted back any more
@@ -148,6 +161,7 @@ def put(text: str) -> None:
 def lend(text: str, seconds: float = 1.5) -> Callable[[], bool]:
     """Gives a way to ask whether somebody has fetched it by now. Where that can't be known it says yes."""
     global _lent, _timer
+    text = _whole(text)
     with _lock:
         _stop()
         # Two in a row: the user's own is still the one from before the first.

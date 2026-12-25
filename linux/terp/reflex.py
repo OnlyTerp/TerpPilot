@@ -867,6 +867,21 @@ def _search_key(at: _Look) -> bool:
     return any(len(p) > 1 and clean(p[-1]).startswith(("find", "search")) for p in at.menu())
 
 
+_TICK = re.compile(r"(un)?(?:tick|check|mark) (?:the |my )?(.+?)(?: (?:check)?box)?")
+_TURN = re.compile(r"(?:set|change|switch) (?:the |my )?(.+?) to (?:the )?(.+)")
+
+
+def _chosen(said: str, text: str, rows) -> dict | None:
+    """ "Tick gift wrap", "set country to Spain": a box or a list that is called exactly that."""
+    if m := _TICK.fullmatch(said):
+        hits = [r for r in rows() if r.kind == "checkbox" and r.enabled and clean(r.label) == m[2]]
+        return dict(do="set", id=hits[0].id, value="off" if m[1] else "on") if len(hits) == 1 else None
+    if m := _TURN.fullmatch(said):
+        hits = [r for r in rows() if r.kind == "popup" and r.enabled and clean(r.label) == m[1]]
+        return dict(do="set", id=hits[0].id, value=words.original(m[2], text)) if len(hits) == 1 else None
+    return None
+
+
 def _find(text: str, at: _Look, full: bool = False) -> list[dict] | None:
     said = plain(text)
     w = said.split()
@@ -895,7 +910,7 @@ def _find(text: str, at: _Look, full: bool = False) -> list[dict] | None:
             return [dict(do="watch", shows=words.original(m[1], text))]
         if _FINISHED.fullmatch(said):
             return [dict(do="watch", progress=True)]
-        if step := _typed(text, at.screen, at.rows):
+        if step := _typed(text, at.screen, at.rows) or _chosen(said, text, at.rows):
             return [step]
     if got := _timer(said, text, ctx.get("now") or dt.datetime.now(), full):
         return [got]
@@ -1065,6 +1080,11 @@ def _find(text: str, at: _Look, full: bool = False) -> list[dict] | None:
     hits = [rows_named(x, rows, going=going) for x in dict.fromkeys((want, bare))]
     if r := next((x[0] for x in hits if len(x) == 1), None):
         return _click(r)
+    if press and not any(hits) and at.screen is not None and not _SHELLS.search(f"{at.screen.app} {at.screen.bundle}"):
+        # In a window that is only read in its picture, a menu or a flat button has no box around it. All of the words have to be the same.
+        seen = [r for r in rows if r.kind == "text" and r.hint == "seen" and clean(r.label) in (want, bare)]
+        if len(seen) == 1:
+            return _click(seen[0])
     if press and (keys := _keys(said)) and not hits[0]:
         return keys if at.there else None
     several = next((x for x in hits if len(x) > 1), [])

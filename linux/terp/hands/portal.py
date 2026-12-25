@@ -46,6 +46,9 @@ class Bus:
     def get(cls) -> "Bus":
         with cls._lock:
             if cls._one is None or cls._one.con.is_closed():
+                if cls._one:
+                    cls._one.loop.quit()
+                    cls._one = None
                 cls._one = cls()
             return cls._one
 
@@ -58,12 +61,18 @@ class Bus:
             raise Trouble("the desktop can't be asked, because PyGObject (python3-gi) is not installed") from None
         self.Gio, self.GLib = Gio, GLib
         self.cx = GLib.MainContext.new()
+        stop = Gio.Cancellable()
+        guard = threading.Timer(3, stop.cancel)         # a bus that takes the connection and then says nothing
+        guard.daemon = True
+        guard.start()
         try:
-            address = Gio.dbus_address_get_for_bus_sync(Gio.BusType.SESSION, None)
+            address = Gio.dbus_address_get_for_bus_sync(Gio.BusType.SESSION, stop)
             flags = Gio.DBusConnectionFlags
-            self.con = Gio.DBusConnection.new_for_address_sync(address, flags.AUTHENTICATION_CLIENT | flags.MESSAGE_BUS_CONNECTION, None, None)
+            self.con = Gio.DBusConnection.new_for_address_sync(address, flags.AUTHENTICATION_CLIENT | flags.MESSAGE_BUS_CONNECTION, None, stop)
         except GLib.Error:
             raise Trouble("this session has no D-Bus, so the desktop can't be asked") from None
+        finally:
+            guard.cancel()
         self.con.set_exit_on_close(False)
         self.loop = GLib.MainLoop.new(self.cx, False)
         threading.Thread(target=self._turn, daemon=True, name="portal").start()

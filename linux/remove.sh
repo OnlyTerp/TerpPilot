@@ -35,7 +35,7 @@ forget() {                                      # off GNOME's list of extensions
 }
 
 # Anything of it that still runs, by its own Python
-running() { local p; for p in /proc/[0-9]*; do [[ -O $p && $p != "/proc/$$" ]] && tr '\0' '\n' <"$p/cmdline" 2>/dev/null | head -n1 | grep -qxF "$venv/bin/python" && return 0; done; return 1; }
+running() { local p x; for p in /proc/[0-9]*; do [[ -O $p && $p != "/proc/$$" ]] || continue; x=''; { IFS= read -r -d '' x <"$p/cmdline"; } 2>/dev/null; [[ $x != "$venv/bin/python" ]] || return 0; done; return 1; }
 if running; then
     timeout 5 "$here/terppilot" quit >/dev/null 2>&1; sleep 1
     if running; then echo 'TerpPilot is running. Quit it with its icon next to the clock, then run this again.' >&2; exit 1; fi
@@ -53,8 +53,10 @@ if [[ -f $venv/pyvenv.cfg ]]; then rm -rf "$venv"; fi
 rm -rf "$mine/installers"
 for f in "$config"/systemd/user/terppilot-*; do        # what rings a timer while TerpPilot is closed
     [[ -f $f ]] || continue
-    timeout 10 systemctl --user disable --now "${f##*/}" >/dev/null 2>&1; rm -f "$f"
+    timeout 10 systemctl --user disable --now "${f##*/}" >/dev/null 2>&1
 done
+rm -f "$config"/systemd/user/terppilot-* "$config"/systemd/user/default.target.wants/terppilot-*
+! command -v systemctl >/dev/null || timeout 10 systemctl --user stop 'terppilot-bell-*.timer' >/dev/null 2>&1 || true
 ! command -v update-desktop-database >/dev/null || update-desktop-database -q "$data/applications" 2>/dev/null || true
 note 'done'
 

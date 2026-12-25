@@ -181,7 +181,8 @@ class Talk:
             try:
                 job()
             except Exception as e:
-                self._note(f"The sound did not work: {core.cut(core.flat(str(e)), 120)}.")
+                self.failed = repr(e)[:300]
+                self._note(f"The sound did not work: {core.flat(str(e)).rstrip('.')}." if isinstance(e, core.Down) else "The sound did not work. Look at the sound settings, then call me again.")
 
     def _note(self, text: str) -> None:
         self._send("note", text)
@@ -220,6 +221,11 @@ class Talk:
     @property
     def speaking(self) -> bool:
         return self.tongue.speaking
+
+    @property
+    def pending(self) -> bool:
+        """There is something to say, although it may not be heard yet."""
+        return bool(self.tongue.waiting)
 
     def warm(self) -> None:
         """Loads the models. The microphone stays closed."""

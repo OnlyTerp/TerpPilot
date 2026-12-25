@@ -5,6 +5,7 @@ import math
 import time
 
 from ..core import Rect
+from ..numbers import place
 from . import look
 from .look import u
 
@@ -146,7 +147,12 @@ class Overlay:
         frames = list(frames)
         if any(frames):
             self._ready()                               # knows the scale
-        self.badges = [dict(n=i, rect=self._place(r)) for i, r in enumerate(frames, 1) if r]
+        rects = [Rect(*map(round, self._place(r))) if r else None for r in frames]
+        areas = [g for _, g in self.panes]
+        self.badges = []
+        for g in areas:                                 # each screen by itself: none may stand half on the next one
+            here = [r if r and g.x <= r.middle[0] < g.x + g.width and g.y <= r.middle[1] < g.y + g.height else None for r in rects]
+            self.badges += [dict(n=i, rect=at) for i, at in enumerate(place(here, Rect(g.x + 2, g.y + 2, g.width - 4, g.height - 4), u(1)), 1) if at]
         self.counting = now
         self.until = now + min(60, 15 + len(self.badges) / 2)
         self._run()
@@ -331,12 +337,10 @@ class Overlay:
         return lay
 
     def _badge(self, cr, b, g, a, hard) -> None:
-        x, y, w, h = b["rect"]
+        x, y, bw, bh = b["rect"]
         lay = self._text(cr, str(b["n"]), 13, 700)
         tw, th = lay.get_pixel_size()
-        bw, bh = max(u(22), tw + u(12)), u(20)
-        # On its left edge, so that the name stays readable.
-        cx, cy = max(g.x + bw / 2 + 2, min(g.x + g.width - bw / 2 - 2, x)), max(g.y + bh / 2 + 2, min(g.y + g.height - bh / 2 - 2, y + 10 if h > 44 else y + h / 2))
+        cx, cy = x + bw / 2, y + bh / 2
         if not hard:
             look.rounded(cr, cx - bw / 2 - 1, cy - bh / 2 + .5, bw + 2, bh + 2, u(7) + 1)
             cr.set_source_rgba(0, 0, 0, .3 * a)

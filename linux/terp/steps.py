@@ -14,6 +14,7 @@ import ast
 import json
 import re
 import threading
+import time
 from typing import Callable, Iterator
 
 from .core import Step, cut, flat, quote
@@ -226,6 +227,7 @@ def read(body: str) -> list[dict] | None:
 class Flow:
     """A long text that is still being written. It can go into the window while it comes in, instead of a silence and then all of it at once."""
     LONG = 60                                       # letters; anything shorter is finished before the box is ready for it
+    QUIET = 170                                     # seconds: a brain that has gone silent is not waited for
 
     def __init__(self, text: str = ""):
         self.text, self.over, self.bad, self.news = text, False, "", threading.Condition()
@@ -242,7 +244,7 @@ class Flow:
 
     def pieces(self, check: Callable[[], None] = lambda: None) -> Iterator[str]:
         """What is new, again and again, until it is over. `check` raises when nobody wants it any more. Broken if the text broke off."""
-        at = 0
+        at, since = 0, time.monotonic()
         while True:
             with self.news:
                 if len(self.text) == at and not self.over:
@@ -252,10 +254,13 @@ class Flow:
             if piece:
                 at += len(piece)
                 yield piece
+                since = time.monotonic()
             elif over:
                 if self.bad:
                     raise Broken(self.bad)
                 return
+            elif time.monotonic() - since > self.QUIET:
+                raise Broken("the rest of the text never came")
 
     def whole(self, check: Callable[[], None] = lambda: None) -> str:
         return "".join(self.pieces(check))

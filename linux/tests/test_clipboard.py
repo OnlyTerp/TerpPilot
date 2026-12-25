@@ -133,3 +133,18 @@ def test_nothing_here(monkeypatch):
     monkeypatch.setattr(shutil, "which", lambda n: None)
     with pytest.raises(Trouble, match="wl-clipboard"):
         c.put("a")
+
+
+def test_a_tool_that_hangs_with_a_child(tmp_path):
+    """Many are a small script around the real program: then that one holds the pipe."""
+    f = tmp_path / "xclip"
+    f.write_text("#!/bin/sh\nsleep 6\necho late\n")
+    f.chmod(0o755)
+    at = time.monotonic()
+    assert c._run([str(f)], timeout=.2) == (-1, b"")
+    assert time.monotonic() - at < 2
+
+
+def test_half_a_character(board):
+    c.put("a\ud83d b")                              # a brain may cut an emoji in two
+    assert c.get() == "a? b"

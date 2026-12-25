@@ -5,6 +5,7 @@ A picture only goes to a brain if the user allowed that. Private windows and pas
 from __future__ import annotations
 
 import io
+import re
 import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable, NamedTuple
@@ -15,7 +16,7 @@ from .core import Desktop, Rect, Row, Screen, Trouble, cut, quote
 from .ocr import Missing, Reader, Word, edges
 
 SEEN = "seen"                           # the hint of a row that was only read in the picture
-_FIRST = 90_001                         # ids of such rows. Those of real controls stay far below
+_FIRST = 90_001                         # ids of such rows. Those of real controls stay far below. gate.py knows both, without this file
 
 
 class Line(NamedTuple):
@@ -134,6 +135,10 @@ class Sight:
 
     def differs(self, other: "Sight") -> bool:
         return bool(compare(other, self))
+
+
+def _meet(a: Rect, b: Rect) -> bool:
+    return a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h
 
 
 def _around(ws) -> Rect:
@@ -352,6 +357,10 @@ def rows_from_picture(sight: Sight, before: list[Row] | None = None) -> list[Row
     return out
 
 
+def is_drawn(r: Row) -> bool:
+    return r.hint == SEEN and r.id >= _FIRST
+
+
 def _box(lie: np.ndarray, stand: np.ndarray, b: tuple[int, int, int, int]) -> tuple[int, int, int, int] | None:
     """The button around these words: an edge on all four sides, with nothing between it and them, and as much room on the left as on the right."""
     x0, y0, x1, y1 = b
@@ -373,11 +382,25 @@ def _box(lie: np.ndarray, stand: np.ndarray, b: tuple[int, int, int, int]) -> tu
     return (left, up, right, down) if abs(l - r) < max(6, .5 * h) or l < r < 3 * h and r - l < 1.6 * h else None         # with a little arrow or icon at one end, too
 
 
+_SECRET = re.compile(r"(?i)pass ?(?:word|code|phrase|wort)|kennwort|mot de passe|contraseña|senha\b|^\W*(?:enter |your )*pin(?: code)?\W*$|\b(?:cvv|cvc)\b|one.time code|verification code")
+
+
 class Painted:
     """A window with what is only drawn in it as rows as well. Everything else goes to the window itself."""
 
-    def __init__(self, screen: Screen, eyes: Eyes):
-        self._screen, self._eyes, self._drawn, self.sight = screen, eyes, [], None
+    def __init__(self, screen: Screen, eyes: Any, covered: Callable[[], list[Rect]] = list):
+        """`eyes`: whatever gives sight(screen), as Eyes does. `covered`: where TerpPilot's own windows are, whose words are not those of this window."""
+        self._screen, self._eyes, self._covered, self._drawn, self._lost, self.sight = screen, eyes, covered, [], [], None
+
+    @property
+    def bare(self) -> Screen:
+        """The window itself."""
+        return self._screen
+
+    def now(self, screen: Screen) -> "Painted":
+        """The desktop made this window anew. What was drawn in it keeps its numbers."""
+        self._screen = screen
+        return self
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self.__dict__["_screen"], name)
@@ -396,30 +419,50 @@ class Painted:
         self._look()
 
     def _look(self) -> None:
+        """Without a picture it is a window that tells nothing, as before."""
         s = self._eyes.sight(self._screen)
         if s is None:
-            raise Trouble(self._eyes.why or "there is no picture of that window")
-        if self.sight is None or compare(self.sight, s):
-            self._drawn = rows_from_picture(s, self._drawn)
+            self.sight = None
+            self._keep([])
+            return
+        if self.sight is None or self.sight.frame != s.frame or compare(self.sight, s):
+            over = self._covered()
+            self._keep([r for r in rows_from_picture(s, self._drawn + self._lost) if not any(_meet(r.frame, o) for o in over)])
         self.sight = s
 
+    def _keep(self, rows: list[Row]) -> None:
+        """Something may lie over a button for a moment. When it is back, it is still the same one."""
+        have = {r.id for r in rows}
+        self._drawn, self._lost = rows, [r for r in self._drawn + self._lost if r.id not in have][:300]
+
     def press(self, row: Row) -> None:
-        if row.hint != SEEN:
+        if not is_drawn(row):
             return self._screen.press(row)
+        self._screen.raise_()           # or it would be a window in front of it that is seen and pressed
         self._look()                    # a picture is old at once
-        now = next((r for r in self._drawn if r.id == row.id and loose(r.label) == loose(row.label)), None)
+        now = next((r for r in self._drawn if r.id == row.id and r.label == row.label), None)
         if now is None:
             raise Trouble(f"“{cut(row.label, 40)}” is not there any more")
         x, y = now.frame.middle
         self._screen.touch({"do": "point", "x": x, "y": y})
 
     def focus(self, row: Row) -> None:
-        self.press(row) if row.hint == SEEN else self._screen.focus(row)
+        if is_drawn(row):
+            raise Trouble("that is only drawn there, so the cursor can't be put on it without pressing it")
+        self._screen.focus(row)
+
+    def type(self, text: str) -> None:
+        """Nobody tells where the cursor is, so words about a password are enough to leave the typing to the user. In a terminal those in the last line."""
+        from .gate import HIS, is_shell
+        seen = [r.label for r in self._drawn]
+        if any(_SECRET.search(t) for t in (seen[-1:] if is_shell(self._screen) else seen)):
+            raise Trouble(HIS)
+        self._screen.type(text)
 
     def set(self, row: Row, value: str, add: bool = False) -> None:
-        if row.hint == SEEN:
+        if is_drawn(row):
             raise Trouble("that is only drawn there. Press it, then use type")
         self._screen.set(row, value, add)
 
     def twin(self) -> "Painted":
-        return Painted(self._screen.twin(), self._eyes)
+        return Painted(self._screen.twin(), self._eyes, self._covered)

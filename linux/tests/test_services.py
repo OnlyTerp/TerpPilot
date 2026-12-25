@@ -722,3 +722,47 @@ def test_no_notification_service_is_said_and_not_raised(tmp_path):
     finally:
         p.terminate()
         p.wait(5)
+
+
+# ---- found when it was read once more ----
+
+def test_next_friday_is_not_today(made, clock):
+    t = made()                                      # 2026-12-25 is a Friday
+    assert t.set(Step(at="18:00", on="next friday")) == "Set for 18:00 on 1 January 2027."
+    assert t.set(Step(at="18:00", on="friday")) == "Set for 18:00."
+    assert t.set(Step(at="18:00", on="next monday")) == "Set for 18:00 on Monday."
+
+
+def test_the_hour_that_comes_twice(tmp_path):
+    clock = FakeClock("2026-10-25 01:00")
+    clock.go(minutes=130)                           # 02:10 for the second time
+    t = T.Timers(Store(tmp_path), clock, T.Later(tmp_path, Shell()))
+    assert t.local(clock.now()).strftime("%H:%M") == "02:10"
+    t.set(Step(at="02:30", every="day"))
+    assert not t.due()                              # 02:30 is still to come, and not 40 minutes ago
+    assert t.all()[0]["at"] - clock.now() == 1200
+    clock.go(minutes=20)
+    assert len(t.due()) == 1 and t.says(t.all()[0]["at"]) == "02:30 tomorrow"
+    t.set(Step(minutes=10, every="day"))
+    assert min(x["at"] for x in t.all()) - clock.now() == 600
+
+
+def test_a_bus_that_says_nothing_holds_up_no_bell(tmp_path, monkeypatch):
+    import socket
+    pytest.importorskip("gi")
+    s = socket.socket(socket.AF_UNIX)
+    s.bind(str(tmp_path / "bus"))
+    s.listen(5)
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", f"unix:path={tmp_path / 'bus'}")
+    out = []
+    bell = T.Bell(lambda: False)
+    w = threading.Thread(target=lambda: out.append(bell.show(T.Rung(dict(id="", what="", kind="timer"), 0, "x"), None, threading.Event(), 1)), daemon=True)
+    w.start()
+    w.join(8)
+    s.close()
+    assert out == [False] and bell.trouble
+
+
+def test_a_quarter_to_midnight():
+    from terp import when
+    assert when.asked("remind me at quarter to 0 to sleep", datetime(2026, 12, 25, 10)) == {"at": "23:45", "on": "2026-12-25", "for": "to sleep"}

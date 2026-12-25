@@ -170,7 +170,7 @@ class ClaudeBrain:
                         settled = True
                         p.send(message, off)
                         p.owed += 1
-                        self._spare()
+                        self._spare(off)
                         return self._answer(p, out, on_text, off)
                     except Gone as e:
                         self._drop(p)
@@ -183,9 +183,9 @@ class ClaudeBrain:
             finally:
                 self.at = 0
 
-    def _spare(self) -> None:
-        with self.lock:
-            if not (self.spare and self.spare.running):
+    def _spare(self, off: Callable[[], bool] = lambda: False) -> None:
+        with self.lock:                                         # close() may have been here a moment ago, and nobody would end this one
+            if not off() and not (self.spare and self.spare.running):
                 try:
                     self.spare = self._make()
                 except core.Down:

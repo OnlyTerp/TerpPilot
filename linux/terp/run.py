@@ -3,15 +3,17 @@ from __future__ import annotations
 
 import logging
 import os
+import re
+import resource
 import signal
 import sys
 import threading
 import time
 from typing import Any, Callable
 
-from . import __version__, ipc
+from . import __version__, guests, ipc
 from .app import Assistant, sentence
-from .core import Outcome
+from .core import Outcome, Trouble, cut, flat
 
 log = logging.getLogger("terp")
 OFF = "Other programs may not use this PC through TerpPilot. The user can allow it in the settings: Let other agents use this PC."
@@ -23,6 +25,15 @@ class Desk:
 
     def __init__(self, app: Assistant, window: Callable[[], bool] = lambda: False):
         self.app, self.window, self.seen = app, window, 0.0
+        self.guests, self.theirs = guests.Guests(), []              # what other agents were let do, and their jobs that go on now
+        if hear := getattr(app.settings, "on_change", None):
+            hear(self.changed)
+
+    def changed(self, names: set[str]) -> None:
+        if "agents" in names and not self.app.settings.get("agents"):               # switched off: everybody is locked out at once
+            self.guests.forget()
+            for n in list(self.theirs):
+                self.app.cancel(n)
 
     def allowed(self, peer: ipc.Peer) -> bool:
         """May it start something? The user at a terminal may, and other programs if the user said so."""
@@ -62,6 +73,8 @@ class Desk:
             a.show(str(m.get("page") or "home")[:20])
         elif cmd in ("do", "say", "undo"):
             return self.do(m, peer, tell)
+        elif cmd in ("look", "act", "check"):
+            return self.guest(cmd, m, peer, tell)
         elif cmd in ("question", "yes", "no"):
             return self.answer(cmd, m, peer)
         else:
@@ -103,28 +116,87 @@ class Desk:
         if not m.get("wait") and self.app.state()["phase"] == "holding":
             return dict(ok=False, error="TerpPilot waits for a yes or a no first.")
         source = "you" if hand else (str(m.get("source") or "")[:30] or "a script")
+        more: dict[str, Any] = {}
+        if m.get("agent"):
+            who, program, key = self.known(m, peer)
+            try:
+                self.guests.guest(key)
+            except Trouble as e:
+                return dict(ok=False, error=sentence(e))
+            source, more = who, dict(enter=self.guests.enter(who, program))
+        if not m.get("wait"):
+            self.app.request(text, source=source, **more)
+            return dict(ok=True)
+        o = self.follow(text, source, tell, **more)
+        if more:
+            guests.note(who, program, "do", o)
+        return dict(ok=o.status in ("done", "answer"), outcome=dict(status=o.status, say=o.say, steps=o.steps, ms=o.ms, used_model=o.used_model))
+
+    def follow(self, text: str, source: str, tell: Callable[[dict], bool], **more: Any) -> Outcome:
+        """One request to its end, or until whoever asked is gone."""
         over, got = threading.Event(), []
 
-        def told(what: str, more: dict) -> None:
-            tell(dict(event=what, **more))
+        def told(what: str, more_: dict) -> None:
+            tell(dict(event=what, **more_))
 
         def done(o: Outcome) -> None:
             got.append(o)
             over.set()
-        n = self.app.request(text, source=source, told=told if m.get("wait") else None, done=done if m.get("wait") else None)
-        if not m.get("wait"):
-            return dict(ok=True)
-        while not over.wait(1):
-            if not tell(dict(event="still")):               # whoever asked is gone
-                self.app.cancel(n)
-                over.wait(5)
-                break
-        o = got[0] if got else Outcome("stopped", "Stopped")
-        return dict(ok=o.status in ("done", "answer"), outcome=dict(status=o.status, say=o.say, steps=o.steps, ms=o.ms, used_model=o.used_model))
+        n = self.app.request(text, source=source, told=told, done=done, **more)
+        if source != "you":
+            self.theirs.append(n)
+        try:
+            while not over.wait(1):
+                if not tell(dict(event="still")):               # whoever asked is gone
+                    self.app.cancel(n)
+                    over.wait(5)
+                    break
+        finally:
+            if source != "you":
+                self.theirs.remove(n)
+        return got[0] if got else Outcome("stopped", "Stopped")
+
+    def known(self, m: dict, peer: ipc.Peer) -> tuple[str, str, str]:
+        """Who asks: what it calls itself, the program that is behind it, and which of its sessions."""
+        program = guests.program(getattr(peer, "pid", 0))
+        who = cut(flat(re.sub(r"[^\w .-]", "", str(m.get("source") or ""))), 30) or cut(os.path.basename(program), 30) or "a script"
+        return who if who != "you" else "a script", program, f"{program}|{str(m.get('client') or '')[:40]}"
+
+    def guest(self, cmd: str, m: dict, peer: ipc.Peer, tell: Callable[[dict], bool]) -> dict:
+        """Another agent looks, acts or checks. Also one that is started by hand in a terminal needs the switch: what it is told may go to a model."""
+        if not self.app.settings.get("agents"):
+            return dict(ok=False, error=OFF)
+        who, program, key = self.known(m, peer)
+        try:
+            for k in ("window", "find", "shows", "gone", "name"):
+                if not isinstance(m.get(k), (str, int, type(None))) or len(str(m.get(k))) > 400:
+                    raise Trouble(f"“{k}” has to be a short text")
+            steps = guests.steps_of(m.get("steps")) if cmd == "act" else []
+            g = self.guests.guest(key)
+        except Trouble as e:
+            return dict(ok=False, status="error", error=sentence(e))
+        if len(self.theirs) >= 8:
+            return dict(ok=False, status="error", error="Too many requests of other programs are waiting already. Wait until one has ended.")
+        window, at = m.get("window"), []
+
+        def work(p: Any) -> Outcome:
+            if not self.app.settings.get("agents"):
+                raise Trouble(OFF)
+            w = guests.Work(p, g)
+            try:
+                return w.look(window, str(m.get("find") or ""), bool(m.get("picture"))) if cmd == "look" else w.act(steps, window) if cmd == "act" else \
+                    w.check(window, m.get("shows"), m.get("gone"), m.get("name"), guests.seconds(m.get("seconds")))
+            finally:
+                at.append(getattr(p.screen, "app", ""))
+        where = f" in {cut(flat(str(window)), 40)}" if isinstance(window, str) and not window.isdigit() else ""
+        o = self.follow(dict(look="looks at a window", check="checks a window").get(cmd, f"{len(steps)} step{'s' * (len(steps) > 1)}") + where, who, tell, enter=self.guests.enter(who, program), work=work)
+        guests.note(who, program, cmd, o, at[0] if at else "", [s.act for s in steps])
+        return dict(ok=o.status in ("done", "answer"), **guests.answer(o))
 
 
 def run(window: bool = True, quiet: bool = False, fake: str = "") -> int:
     from .wiring import Parts
+    resource.setrlimit(resource.RLIMIT_CORE, (0, resource.getrlimit(resource.RLIMIT_CORE)[1]))      # a crash must not leave what was said, typed and read on the disk
     face: Any = None
     # The socket comes first: whoever finds it taken ends here, before anything has been touched.
     box: dict[str, Desk] = {}
@@ -141,6 +213,7 @@ def run(window: bool = True, quiet: bool = False, fake: str = "") -> int:
         return 1
     app = Assistant(Parts(fake=fake))
     box["desk"] = Desk(app, lambda: face is not None and face.up)
+    app.unseen = lambda: face is None or not face.up or getattr(face.ui, "kind", "") == "wayland"       # GNOME lets no window stay on top
     log.info("start %s window=%s", __version__, window)
     for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(s, lambda *_: app.quit())

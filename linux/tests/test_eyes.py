@@ -69,6 +69,7 @@ class Win:
     app, bundle, title, url, key, pid, is_browser, host = "Game", "game", "Game", "", 1, 5, False, ""
     def __init__(self, rows=(), frame=Rect(100, 50, 900, 600)): self.rows, self.frame, self.done = list(rows), frame, []
     def read(self): pass
+    def raise_(self): pass
     def touch(self, act): self.done.append(act)
 
 

@@ -205,6 +205,48 @@ def test_not_the_other_window_of_the_same_program(desk, monkeypatch):
     assert isinstance(desk.current(), D.BlindScreen)
 
 
+def test_a_dialog_with_the_title_of_its_parent(desk, monkeypatch):
+    known = [("parent", 77, "Alpha", "Notes", True)]
+    monkeypatch.setattr(Spi, "windows", classmethod(lambda c: list(known)))
+    monkeypatch.setattr(Spi, "find", classmethod(lambda c, pid, title="", app="": known[0][0]))
+    parent = desk.comp.add("Alpha", "Notes", pid=77)
+    assert desk.current().node == "parent"
+    dialog = desk.comp.add("Alpha", "Notes", pid=77)
+    assert isinstance(desk.current(), D.BlindScreen)            # accessibility does not know it yet: never the parent in its place
+    known[:] = [("parent", 77, "Alpha", "Notes", False), ("dialog", 77, "Alpha", "Notes", True)]
+    desk._made = {k: (s, at - 10) for k, (s, at) in desk._made.items()}
+    assert desk.current().node == "dialog"
+    desk.comp.front(parent.handle)
+    assert desk.current().node == "parent"
+    desk.comp.act(dialog.handle, "close")
+    assert desk.current().node == "parent"
+
+
+def test_two_new_windows_with_one_title(desk, monkeypatch):
+    known = [("a", 77, "Alpha", "Notes", False), ("b", 77, "Alpha", "Notes", True)]
+    monkeypatch.setattr(Spi, "windows", classmethod(lambda c: list(known)))
+    monkeypatch.setattr(Spi, "find", classmethod(lambda c, pid, title="", app="": "a"))
+    first, second = desk.comp.add("Alpha", "Notes", pid=77), desk.comp.add("Alpha", "Notes", pid=77)
+    assert desk.current().node == "b" and desk.screen(desk.same(first)).node == "a"
+    third = desk.comp.add("Alpha", "Notes", pid=77, front=False)
+    known += [("c", 77, "Alpha", "Notes", False), ("d", 77, "Alpha", "Notes", False)]
+    desk.comp.add("Alpha", "Notes", pid=77, front=False)
+    assert isinstance(desk.screen(desk.same(third)), D.BlindScreen)     # c or d?
+    known[1:3] = [("b", 77, "Alpha", "Notes", False), ("c", 77, "Alpha", "Notes", True)]
+    desk.comp.front(third.handle)
+    assert desk.current().node == "c"                           # in front it is clear, and that is not put off
+    assert desk.screen(desk.same(second)).node == "b"
+
+
+def test_an_app_that_makes_its_accessibility_anew(desk):
+    Spi.speaks = {"one": ""}
+    desk.comp.add("Alpha", "one")
+    s = desk.current()
+    s.lost = True
+    again = desk.current()
+    assert again is not s and again.key == s.key and again is desk.current()
+
+
 def test_blind_keys_and_mouse(desk):
     a = desk.comp.add("Alpha", at=Rect(10, 10, 80, 80))
     s = desk.current()

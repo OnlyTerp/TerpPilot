@@ -501,6 +501,8 @@ class Apps:
             self._heard.clear()
             self._pids.clear()
             self._stamp, self._scanned = self._look(), time.monotonic()
+            if time.time_ns() - max((x[1] for x in self._stamp[9:]), default=0) < 20_000_000:
+                self._stamp = ("",) * 9                                     # the clock of files goes in steps: what comes right after this could bear the same time
 
     @staticmethod
     def _read(path: str, key: str, langs: list[str], here: list[str], which) -> tuple[App | None, bool]:

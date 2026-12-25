@@ -70,7 +70,10 @@ class Commands:
         return c
 
     def run(self, command: str, cwd: str | Path | None = None, limit: float = 180) -> str:
+        from ..gate import refuse
         c = self.check(command)
+        if why := refuse(c):                                    # once more right before it runs, whoever asked for it
+            raise Trouble(f"I don't run that, because {why}")
         at = Path(cwd).expanduser() if cwd else Path.home()
         if not at.is_dir():
             raise Trouble("the folder for that command is not there")
@@ -113,7 +116,8 @@ class Commands:
         seen.wait(.2)               # something it left running may keep the pipe open
         text = re.sub(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\r(?=\n)", "", (bytes(got) + bytes(tail)).decode(errors="replace")).strip()
         if p.returncode:            # what was to come after it may need what it did not do
-            why = f"the command ended with error {p.returncode}" if p.returncode > 0 else f"the command was ended from outside ({signal.Signals(-p.returncode).name})"
+            by = next((s.name for s in signal.Signals if s == -p.returncode), f"signal {-p.returncode}")        # not all of them have a name
+            why = f"the command ended with error {p.returncode}" if p.returncode > 0 else f"the command was ended from outside ({by})"
             raise Failed(why, text[:400] + " … " + text[-1000:] if len(text) > 1500 else text)
         return "The command worked." + (" It printed: " + (text[:2000] + " … " + text[-1400:] if len(text) > 3500 else text) if text else "")
 

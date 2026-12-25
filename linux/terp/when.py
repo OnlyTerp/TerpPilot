@@ -153,7 +153,7 @@ def of_time(m):
         off = 30 if m["off"] == "half" else 15 if "quarter" in m["off"] else n(m["off"])
         if not off or off > 59 or h > 12 or m["off"] == "half" and m["way"] != "past":
             return None
-        h, minute = (h, off) if m["way"] in ("past", "after") else (h - 1 if h > 1 else 12, 60 - off)
+        h, minute = (h, off) if m["way"] in ("past", "after") else (h - 1 if h > 1 else 12 if h else 23, 60 - off)
     return None if h > 23 or minute > 59 or m["oc"] and h > 12 else (h, minute, m["part"] or "", exact or h > 12 or h == 0)
 
 

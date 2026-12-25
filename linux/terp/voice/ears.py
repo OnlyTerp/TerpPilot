@@ -224,7 +224,12 @@ class Line:
         u = urlsplit(address.rstrip("/"))
         if u.scheme not in ("http", "https") or not u.hostname:
             raise core.Down("The address of the speech server is not a web address")
-        near = u.hostname in ("localhost", "::1") or u.hostname.startswith("127.")
+        from ..brains.web import is_home, is_here                        # the same rule as for a brain
+        near = is_here(address)
+        if u.scheme == "http" and not is_home(address):
+            raise core.Down(f"I will not send your voice or my answers to {u.hostname} without https")
+        if u.scheme == "http" and not near and key and os.environ.get(key):
+            raise core.Down(f"I will not send your key to {u.hostname} without https")
         self.make = (lambda: http.client.HTTPSConnection(u.hostname, u.port, timeout=10, context=ssl.create_default_context())) if u.scheme == "https" else (lambda: http.client.HTTPConnection(u.hostname, u.port, timeout=1 if near else 4))
         self.host, self.path, self.key, self.on, self.lock = u.netloc.rpartition("@")[2], u.path, key, None, threading.Lock()
 
@@ -316,7 +321,7 @@ def load(settings: dict):
     except core.Down:
         raise
     except Exception as e:
-        raise core.Down(f"The speech model did not load: {core.cut(core.flat(str(e)), 120)}") from e
+        raise core.Down("The speech model did not load. Fetch it again in the settings window") from e
 
 
 # ---- when somebody talks ----
@@ -440,7 +445,8 @@ class Ears:
                 self.note(str(e) + ".")
                 done("")
             except Exception as e:
-                self.note(f"I could not make out what you said: {core.cut(core.flat(str(e)), 100)}.")
+                self.failed_to_tell = repr(e)[:300]
+                self.note("The speech model stopped in the middle of that. Say it again, please.")
                 done("")
         for m in (self.model, self.spare):
             if m:

@@ -20,6 +20,9 @@ terppilot status [--json]
 terppilot doctor [--json]         is everything there that it needs?
 terppilot bind                    how to bind a key by hand
 terppilot mcp                     tools for other agents. Off until you allow it in the settings
+terppilot look [--window W] [--find WORDS] [--picture FILE]      what a window shows, as other agents see it
+terppilot act click "Save"        one step: click, set, type, key, scroll, menu, open, go, wait. Or a list of steps as JSON
+terppilot check --shows "Saved" [--gone T] [--name N] [--seconds 5]      all three take --window and --json
 terppilot version"""
 PLAIN = ("talk", "hold", "release", "stop", "type", "undo", "mute", "quit")
 
@@ -80,6 +83,86 @@ def do(words: list[str]) -> int:
     return 0 if a["ok"] else 1
 
 
+FORMS = dict(click="name", set="name", type="text", key="keys", scroll="way", menu="path", open="app", go="url", wait="shows", window="window", pc="act")
+
+
+def step(said: list[str]) -> list | None:
+    """The steps of `terppilot act`: click "Save order", set Quantity 5, or JSON. A number is an id."""
+    if len(said) == 1 and said[0].lstrip()[:1] in "[{":
+        try:
+            got = json.loads(said[0])
+        except (ValueError, RecursionError):
+            return None
+        return got if isinstance(got, list) else [got]
+    do_, rest = (said or [""])[0], said[1:]
+    if do_ not in FORMS or not rest or do_ == "set" and len(rest) < 2:
+        return None
+    of = lambda x: dict(id=int(x)) if x.isdecimal() else dict(name=x)
+    if do_ == "click":
+        return [dict(of(" ".join(rest)), do=do_)]
+    if do_ == "set":
+        return [dict(of(rest[0]), do=do_, value=" ".join(rest[1:]))]
+    return [{"do": do_, FORMS[do_]: rest if do_ == "menu" else " ".join(rest)}]
+
+
+def hand(verb: str, words: list[str]) -> int:
+    """look, act and check: the same as over MCP."""
+    import argparse
+    p = argparse.ArgumentParser(prog=f"terppilot {verb}", allow_abbrev=False)
+    p.add_argument("--window")
+    p.add_argument("--json", action="store_true")
+    if verb == "look":
+        p.add_argument("--find")
+        p.add_argument("--picture", metavar="FILE")
+    elif verb == "check":
+        for x in ("--shows", "--gone", "--name"):
+            p.add_argument(x)
+        p.add_argument("--seconds", type=float, default=0)
+    else:
+        p.add_argument("step", nargs="+")
+    try:
+        a = vars(p.parse_args(words))
+    except SystemExit as e:
+        return 1 if e.code else 0
+    as_json, file = a.pop("json"), a.get("picture")
+    message = {k: v for k, v in a.items() if v is not None and k != "step"} | dict(cmd=verb, agent=True)
+    if file:
+        message["picture"] = True
+    if verb == "act":
+        message["steps"] = step(a["step"])
+        if message["steps"] is None:
+            say('Say one step, such as: terppilot act click "Save order", or terppilot act set Quantity 5. Or a list of steps as JSON.', bad=True)
+            return 1
+
+    def on(m: dict) -> None:
+        if m.get("event") == "hold":
+            say(f"Waiting for the user's yes on their screen: {m['question']}", bad=True)
+        elif m.get("event") == "waiting":
+            say("Waiting for its turn", bad=True)
+    try:
+        got = ask(message, on, timeout=7200)
+    except KeyboardInterrupt:
+        say("Stopped.", bad=True)
+        return 1
+    if got is None:
+        return 2
+    if shot := got.pop("picture", None):
+        import base64
+        try:
+            with os.fdopen(os.open(file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
+                f.write(base64.b64decode(shot))
+        except OSError as e:
+            say(f"The picture could not be written ({e.strerror}).", bad=True)
+    if as_json:
+        say(json.dumps(got, ensure_ascii=False, indent=1))
+    elif "error" in got:
+        say(got["error"], bad=True)
+    else:
+        from .guests import words as text
+        say(text(got))
+    return 0 if got["ok"] else 1
+
+
 def answer(yes: bool) -> int:
     from . import ipc
     try:
@@ -129,6 +212,8 @@ def main(argv: list[str] | None = None) -> int:
         return simple(dict(cmd=word))
     if word == "do":
         return do(more)
+    if word in ("look", "act", "check"):
+        return hand(word, more)
     if word in ("yes", "no") and not more:
         return answer(word == "yes")
     if word == "status":

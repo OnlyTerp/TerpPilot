@@ -127,16 +127,24 @@ class Win:
         self.out = tempfile.mktemp(suffix=".json", dir=os.environ["XDG_RUNTIME_DIR"])
         self.title = title
         cmd = ["xterm", "-T", title, "-u8", "-e", "sh", "-c", f"stty -echo; cat > {self.out}"] if kind == "xterm" else [sys.executable, HERE, "--window", kind, title, self.out, *more]
-        self.p = subprocess.Popen(cmd, stderr=subprocess.DEVNULL)
+        with open(self.out + ".said", "wb") as said:
+            self.p = subprocess.Popen(cmd, stderr=said)
         end = time.time() + 15
         while time.time() < end and self.p.poll() is None:
             if got := [w for w in X.windows() if w.title == title]:
                 self.info, self.h = got[0], got[0].handle
                 time.sleep(.25)
-                X.activate(self.h)
+                try:
+                    X.activate(self.h)
+                except Trouble as e:
+                    raise AssertionError(f"{title}: {e}, {self._how()}") from e
                 return
             time.sleep(.05)
-        raise AssertionError(f"{title} did not open")
+        raise AssertionError(f"{title} did not open, {self._how()}")
+
+    def _how(self) -> str:
+        """How its program is, for the one who reads a failure."""
+        return f"exit {self.p.poll()}, and it said: {Path(self.out + '.said').read_text(errors='replace')[-600:]}"
 
     @property
     def log(self) -> dict:

@@ -130,7 +130,7 @@ class X11:
         self._root = d.screen().root
         self._atoms: dict[str, int] = {}
         self._names: dict[int, str] = {}
-        self._who: dict[int, tuple] = {}            # window -> (app, bundle, pid): these don't change
+        self._who: dict[int, tuple] = {}            # window -> (app, bundle, pid), and what they were found by
         self._before: dict[int, Rect] = {}
         self._clock = self._root.create_window(-5, -5, 1, 1, 0, X.CopyFromParent, X.InputOnly, event_mask=X.PropertyChangeMask, override_redirect=True)
 
@@ -219,9 +219,10 @@ class X11:
         return self._first(w, "_NET_WM_PID") or 0
 
     def _about(self, w: Any) -> tuple[str, str, int]:
-        if w.id in self._who:
-            return self._who[w.id]
-        both = [p for p in self._text(w, "WM_CLASS").split("\0") if p]
+        cls_, told = self._text(w, "WM_CLASS"), self._first(w, "_NET_WM_PID")
+        if (was := self._who.get(w.id)) and was[1:] == (cls_, told) and os.path.exists(f"/proc/{was[0][2]}"):        # the X server gives the number of a closed window to the next program
+            return was[0]
+        both = [p for p in cls_.split("\0") if p]
         cls, pid = (both or [""])[-1], self._pid(w)
         ident = self._text(w, "_GTK_APPLICATION_ID") or self._text(w, "_KDE_NET_WM_DESKTOP_FILE") or _flatpak(pid) or cls or _comm(pid)
         ident = re.sub(r"\.desktop$", "", os.path.basename(ident.strip("\0")))
@@ -231,11 +232,24 @@ class X11:
         name = re.sub(r"[-_]+", " ", name).strip()
         got = (name[:1].upper() + name[1:], ident.lower(), pid)
         if both or pid:
-            self._who[w.id] = got
+            self._who[w.id] = got, cls_, told
         return got
 
     def _own(self, w: Any) -> bool:
         return self._about(w)[2] in self.own or "terppilot" in self._text(w, "WM_CLASS").lower().split("\0")
+
+    @_quiet
+    def own_frames(self) -> list[Rect]:
+        """TerpPilot's own windows, also those that no window manager knows. Not the one for its marks, which is as large as the screen and lets clicks through."""
+        from Xlib import X, error
+        whole, out = self._root.get_geometry(), []
+        for w in [*self._root.query_tree().children, *(self._d.create_resource_object("window", n) for n in self._list())]:
+            try:
+                if w.get_attributes().map_state == X.IsViewable and self._own(w) and (r := self._inside(w)) and r.w * r.h < .5 * whole.width * whole.height:
+                    out.append(r)
+            except error.XError:
+                continue
+        return out
 
     def _states(self, w: Any) -> set[str]:
         return {self._called(a) for a in self._get(w, "_NET_WM_STATE") or []}
@@ -322,14 +336,18 @@ class X11:
 
     def _front(self, w: Any) -> bool:
         """It is in front, or a dialog of it is, that has to be answered first."""
+        from Xlib import error
         on, seen = self._active(), 0
         while on and seen < 5:
             if on == w.id:
                 return True
             v = self._d.create_resource_object("window", on)
-            up = self._first(v, "WM_TRANSIENT_FOR")
-            if up in (None, 0, self._root.id):
-                return "_NET_WM_STATE_MODAL" in self._states(v) and self._about(v)[2] == self._about(w)[2] != 0
+            try:
+                up = self._first(v, "WM_TRANSIENT_FOR")
+                if up in (None, 0, self._root.id):
+                    return "_NET_WM_STATE_MODAL" in self._states(v) and self._about(v)[2] == self._about(w)[2] != 0
+            except error.BadWindow:                 # the one that was in front has just been closed, and the window manager still names it
+                return False
             on, seen = up, seen + 1
         return False
 

@@ -23,7 +23,7 @@ def socket_path() -> str:
     run = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
     for base in (run, "/tmp"):                  # /tmp until 0.40
         p = Path(base) / "hypr" / his / ".socket.sock"
-        if p.exists():
+        if p.exists() and p.stat().st_uid == os.getuid():      # everybody may write in /tmp
             return str(p)
     return ""
 
@@ -120,7 +120,9 @@ class Hyprland:
             bundle = str(c.get("class") or c.get("initialClass") or "")
             if ours(c.get("pid") or 0, bundle):
                 continue
-            out.append(WindowInfo(len(out) + 1, bundle, str(c.get("title") or ""), c["address"] == front, bundle.lower(), max(0, c.get("pid") or 0), c["address"], plan.real(*c["at"], *c["size"]), self._away(c)))
+            i = WindowInfo(len(out) + 1, bundle, str(c.get("title") or ""), c["address"] == front, bundle.lower(), max(0, c.get("pid") or 0), c["address"], plan.real(*c["at"], *c["size"]), self._away(c))
+            i.scale = i.frame.w / c["size"][0] if c["size"][0] > 0 else 1.0     # what the program counts as one, in real pixels
+            out.append(i)
         return out
 
     def screens(self) -> list[tuple[str, Rect, float]]:

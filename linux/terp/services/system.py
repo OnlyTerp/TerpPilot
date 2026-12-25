@@ -206,7 +206,7 @@ class System:
             return None
 
     def set_volume(self, n: int) -> None:
-        self.speaker.volume(n)
+        self.speaker.volume(min(100, n))
 
     def _volume(self, a: str, step: Step, _s) -> str:
         app = flat(str(step.get("app") or ""))
@@ -222,26 +222,24 @@ class System:
             return "It is as loud as it goes."
         self.speaker.volume(to, box, mic)
         def back() -> None:
-            self.speaker.volume(now, None, mic)
+            self.speaker.volume(now, self.speaker.again(box, mic), mic)
             if box.muted:
-                self.speaker.mute(True, None, mic)
+                self.speaker.mute(True, self.speaker.again(box, mic), mic)
         self.keep(back)
         return ""
 
     @staticmethod
     def _aim(a: str, step: Step, now: int) -> int:
-        to = step.number("to")
+        def number(key: str) -> int | None:
+            m = re.fullmatch(r"\s*(\d{1,9})\s*(?:%|percent)\s*", str(step.get(key) or ""))
+            return int(m[1]) if m else step.number(key)
+        to = number("to")
         if a in ("volume", "brightness") and to is None:
-            m = re.fullmatch(r"\s*(\d+)\s*(?:%|percent)\s*", str(step.get("to") or ""))
-            if not m:
-                raise Trouble(f"the {a} needs a number from 0 to 100")
-            to = int(m[1])
-        if a in ("volume", "brightness"):
-            return min(100, max(0, to))
+            raise Trouble(f"the {a} needs a number from 0 to 100")
         if to is not None:
             return min(100, max(0, to))
-        by = abs(step.number("by") or 10)
-        return min(100, max(0, now + (by if a in ("louder", "brighter") else -by)))
+        by = abs(number("by") or 10)
+        return min(max(100, now), max(0, now + (by if a in ("louder", "brighter") else -by)))          # some let it go above 100. From there it goes down in steps, too
 
     def _app_sound(self, a: str, step: Step, app: str) -> str:
         """Only this app. It has a volume of its own while it makes a sound."""
@@ -259,7 +257,8 @@ class System:
                 if s.muted and aims[s.id]:
                     back.stream_mute(s, False)
                 back.stream_louder(s, aims[s.id])
-            good = lambda: all(abs((s.volume or 0) - aims.get(s.id, s.volume or 0)) <= 3 for s in self.speaker.streams(app))
+            was = {s.id: s.volume or 0 for s in some}
+            good = lambda: all(s.id not in aims or abs((s.volume or 0) - aims[s.id]) <= (3 if s.volume != was[s.id] else 1) for s in self.speaker.streams(app))
         if not self._wait(good, .5):
             raise Trouble(f"the sound of {some[0].app} did not change")
         def undo() -> None:
@@ -279,7 +278,7 @@ class System:
         box = self.speaker.box(mic)
         if box.muted != on:
             self.speaker.mute(on, box, mic)
-            self.keep(lambda: self.speaker.mute(not on, None, mic))
+            self.keep(lambda: self.speaker.mute(not on, self.speaker.again(box, mic), mic))
         return ""
 
     def _output(self, a: str, step: Step, _s) -> str:
@@ -367,7 +366,7 @@ class System:
             put(to)
         except Refused as e:
             raise Trouble("the brightness could not be changed: " + str(e)) from None
-        if not self._wait(lambda: abs(read() - to) <= 7, .6):
+        if not self._wait(lambda: abs((n := read()) - to) <= (7 if n != now else 1), .6):
             raise Trouble("the brightness did not change")
         self.keep(lambda: put(now))
         return ""
@@ -660,13 +659,20 @@ class System:
                 raise Trouble(f"Wi-Fi did not change: {e}") from None
         try:                                # iwd alone
             all = [(path, d["net.connman.iwd.Device"]) for path, d in s.call("net.connman.iwd", "/", "org.freedesktop.DBus.ObjectManager.GetManagedObjects").items() if "net.connman.iwd.Device" in d]
-            for path, d in all:
-                if d.get("Powered") != on:
-                    s.set("net.connman.iwd", path, "net.connman.iwd.Device.Powered", "b", on)
+            other = [path for path, d in all if d.get("Powered") != on]
+            def put(v: bool) -> None:
+                for path in other:
+                    s.set("net.connman.iwd", path, "net.connman.iwd.Device.Powered", "b", v)
+            put(on)
+            if not self._wait(lambda: not any(s.get("net.connman.iwd", path, "net.connman.iwd.Device.Powered") != on for path in other), 3):
+                raise Trouble("Wi-Fi did not change")
+            if other:
+                self.keep(lambda: put(not on))
             if all:
                 return ""
-        except Refused:
-            pass
+        except Refused as e:
+            if not e.absent:
+                raise Trouble(f"Wi-Fi did not change: {e}") from None
         self._rfkill("wlan", on, "Wi-Fi")
         return ""
 

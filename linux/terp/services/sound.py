@@ -303,11 +303,11 @@ class Sound:
         box = box or self.box(mic)
         if box.volume is None:
             raise Trouble("this sound device has no volume of its own")
-        to = min(100, max(0, to))
+        to = max(0, to)                    # whoever asks keeps it to 100. Above that is only what was there before
         if to > 0 and box.muted:
             self.back.mute(box, False, mic)
         self.back.louder(box, to, mic)
-        got = self._until(lambda: self.find(box.name, mic), lambda b: b and b.volume is not None and abs(b.volume - to) <= 7 and (not to or not b.muted))
+        got = self._until(lambda: self.find(box.name, mic), lambda b: b and b.volume is not None and abs(b.volume - to) <= (7 if b.volume != box.volume else 1) and (not to or not b.muted))      # some devices have coarse steps
         if not got:
             raise Trouble("the volume did not change")
         return got.volume
@@ -317,6 +317,15 @@ class Sound:
         self.back.mute(box, on, mic)
         if not self._until(lambda: self.find(box.name, mic), lambda b: b and b.muted == on):
             raise Trouble("this microphone cannot be muted" if mic else "this sound device cannot be muted")
+
+    def again(self, box: Box, mic: bool = False) -> Box:
+        """The same box as it is now, also when another one is in use by now. With its old balance, which is lost at 0."""
+        got = self.find(box.name, mic)
+        if not got:
+            raise Trouble("the sound device that was changed is not there any more")
+        if len(got.channels) == len(box.channels):
+            got.channels = box.channels
+        return got
 
     def find(self, name: str, mic: bool = False) -> Box | None:
         return next((b for b in self.back.boxes(mic) if b.name == name), None)

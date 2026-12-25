@@ -26,7 +26,7 @@ class App:
     def state(self):
         return dict(phase=self.phase, busy=False, question="Send it", asked=1.0, notes=["I like tea"], line="secret line")
 
-    def request(self, text, source="you", told=None, done=None):
+    def request(self, text, source="you", told=None, done=None, **more):
         self.asked.append((text, source))
         if told and "slow" not in text:
             told("step", dict(text="Opened Files", ok=True))
@@ -88,7 +88,7 @@ def test_talks_the_protocol(both):
     m, _ = c.ask("initialize", protocolVersion="1999-01-01")
     assert m["result"]["protocolVersion"] >= "2025-06-18" and "tools" in m["result"]["capabilities"]
     tools = c.ask("tools/list")[0]["result"]["tools"]
-    assert {"do", "status", "stop"} <= {t["name"] for t in tools} and not any(w in t["name"] for t in tools for w in ("yes", "approve", "answer"))
+    assert {"look", "act", "check", "task", "status", "stop"} == {t["name"] for t in tools} and not any(w in t["name"] for t in tools for w in ("yes", "approve", "answer"))
     assert c.ask("nonsense")[0]["error"]["code"] == -32601 and c.ask("ping")[0]["result"] == {}
 
 
@@ -134,6 +134,38 @@ def test_stopping_the_call_stops_the_job(both):
         end.wait(.1)
     c.raw(json.dumps(dict(jsonrpc="2.0", method="notifications/cancelled", params=dict(requestId=n))))
     assert app.gone.wait(8)
+
+
+def test_an_answer_after_the_input_has_ended(tmp_path, monkeypatch):
+    """`echo ... | terppilot mcp`: whoever closes the input still reads what comes back."""
+    monkeypatch.setenv("TERPPILOT_HOME", str(tmp_path))
+    app = App()
+    app.request = lambda text, source="you", told=None, done=None: threading.Timer(.7, lambda: done(Outcome("done", "Late", [], 5))).start()
+    server = ipc.Server(Desk(app).handle)
+    c = Client(tmp_path)
+    n = c.send("tools/call", name="do", arguments=dict(request="open Files"))
+    c.p.stdin.close()
+    m = c.got.get(timeout=8)
+    assert m["id"] == n and "Late" in m["result"]["content"][0]["text"] and c.p.wait(5) == 0
+    server.close()
+
+
+def test_a_client_that_is_gone_ends_its_job(tmp_path, monkeypatch):
+    monkeypatch.setenv("TERPPILOT_HOME", str(tmp_path))
+    app = App()
+    server = ipc.Server(Desk(app).handle)
+    p = subprocess.Popen([sys.executable, "-c", "import sys; from terp import mcp; sys.exit(mcp.main())"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env={**os.environ, "PYTHONPATH": str(LINUX), "TERPPILOT_HOME": str(tmp_path)})
+    p.stdin.write(json.dumps(dict(jsonrpc="2.0", id=1, method="tools/call", params=dict(name="do", arguments=dict(request="slow one")))) + "\n")
+    p.stdin.close()
+    end = threading.Event()
+    for _ in range(80):
+        if app.asked:
+            break
+        end.wait(.1)
+    assert app.asked and p.poll() is None
+    p.stdout.close()
+    assert app.gone.wait(8) and p.wait(5) is not None
+    server.close()
 
 
 def test_not_running(tmp_path):

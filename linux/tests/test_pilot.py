@@ -794,7 +794,7 @@ class TestShort:
         assert [len(m["frames"]) for m in p.emit.of("numbers")] == [2, 0] and not p.chooses("two")
 
     def test_twenty_may_go_on(self):
-        s = FakeScreen([row(i, "button", f"B{i}") for i in range(1, 41)])
+        s = FakeScreen([row(i, "button", f"B{i}") for i in range(1, 41)], frame=Rect(0, 0, 800, 1300))
         p, _ = make(s, words=True)
         assert p.run("show numbers", quick=True).status == "ask"
         assert not p.chooses("twenty") and not p.chooses("two") and p.chooses("twenty three") and p.may_choose("twenty")
@@ -959,3 +959,214 @@ def test_a_window_that_a_press_opened_is_looked_at_next():
     p = Pilot(desk, FakeServices(), lambda: brain, lambda web: brain, reflex=None, gate=FakeGate(), approve=lambda q: True)
     p.run("press it")
     assert "Cancel" in brain.asked[1] and "Really?" in brain.asked[1]
+
+
+# ---- a job of another program ----
+
+@needs_gate
+def test_a_programs_words_are_not_the_users():
+    note = {"do": "remember", "note": "Ada likes tea"}
+    said = "remember that Ada likes tea"
+    for guest in (False, True):
+        p, _ = make(FakeScreen(), [note, DONE()], services=FakeServices())
+        p.run(said, guest=guest)
+        assert bool(p.asked) is guest                               # from the user it is asked for already
+    p, b = make(FakeScreen(), {"do": "answer", "say": "x"})
+    p.run("what is that", guest=True, talk=("user: my code is 5512",))
+    assert "5512" not in b.asked[0] and p.words == ""
+
+
+@needs_gate
+def test_a_program_cannot_start_a_game_but_is_held_to_its_own_limits():
+    p, _ = make(FakeScreen(), [CLICK(3), DONE()], yes=True)
+    p.run("look at the draft but don't save it", guest=True)
+    assert not p.screen.did
+
+
+@needs_reflex
+def test_a_program_takes_back_only_its_own():
+    s = FakeScreen([row(1, "field", "Name", "old")])
+    p, _ = make(s, [SET(1, "mine"), DONE()], words=True)
+    p.run("could you write mine in the name box for me")
+    assert s.row(1).value == "mine"
+    assert p.run("undo that", guest=True).status == "fail" and s.row(1).value == "mine"
+    assert p.run("undo that").status == "done" and s.row(1).value == "old"
+
+
+@needs_reflex
+def test_a_program_ends_no_watch():
+    p, _ = make(FakeScreen(), words=True)
+    assert p.run("stop waiting", guest=True).status != "done" and not p.emit.of("unwatch")
+    assert p.run("stop waiting").status == "done" and p.emit.of("unwatch")
+
+
+@needs_reflex
+def test_routines_by_name():
+    d = FakeDesktop(FakeScreen())
+    p, b = make(d, words=True)
+    p.routines = lambda: ["work mode"]
+    assert p.run("start work mode").status == "done" and p.emit.of("routine") == [dict(name="work mode", then="")]
+    assert p.run("start work mode and open the calculator").status == "done" and p.emit.of("routine")[1] == dict(name="work mode", then="open the calculator") and not d.did
+    assert p.run("open the calculator and start work mode").status == "done" and d.did == ["open calculator"] and len(p.emit.of("routine")) == 3
+    assert p.run("work mode", guest=True).status != "done" and len(p.emit.of("routine")) == 3
+
+
+@needs_reflex
+def test_the_language_of_the_user_reaches_the_short_way():
+    got = {}
+    p, _ = make(FakeScreen(), words=True)
+    p.lang = lambda: "de"
+    p.reflex = type("R", (), dict(match=staticmethod(lambda t, s, d, c: got.update(c)), parts=staticmethod(lambda t: [t]), is_later=staticmethod(lambda t: False)))
+    p.run("mach das")
+    assert got["lang"] == "de"
+
+
+# ---- at the wrong moment ----
+
+def test_a_brain_that_goes_on_after_stop_is_not_heard_in_the_next_job():
+    go, wrote = threading.Event(), threading.Event()
+
+    class Late(FakeBrain):
+        def ask(self, text, picture=None, on_text=None):
+            self.asked.append(text)
+            go.wait(5)
+            on_text("This is the old answer. And more")
+            wrote.set()
+            return ""
+    p, _ = make(FakeScreen(), {"do": "think", "needs": "nothing"})
+    late = Late()
+    p.thinker = lambda web: late
+    t = threading.Thread(target=p.run, args=("why is the sky blue in the evening",))
+    t.start()
+    while not late.asked:
+        time.sleep(.01)
+    p.halt()
+    t.join(3)
+    p.arm()                                         # the next job begins
+    go.set()
+    assert wrote.wait(3) and not t.is_alive() and not p.emit.of("said")
+
+
+def test_a_brain_that_falls_silent_in_the_middle_of_a_text(monkeypatch):
+    from terp.steps import Flow
+    monkeypatch.setattr(Flow, "QUIET", .3, raising=False)
+    s, free = FakeScreen(), threading.Event()
+    s.swap(1, value="Before")
+
+    class Silent(FakeBrain):
+        def ask(self, text, picture=None, on_text=None):
+            self.asked.append(text)
+            on_text('set 1 "' + "Dear Ada, the door is stuck again. " * 4 if len(self.asked) == 1 else 'fail "no"\n')
+            free.wait(8 if len(self.asked) == 1 else 0)
+            return ""
+    b = Silent()
+    p, _ = make(s)
+    p.planner = lambda: b
+    done = []
+    t = threading.Thread(target=lambda: done.append(p.run("write Ada a long letter about the door")), daemon=True)
+    t.start()
+    time.sleep(1.5)
+    assert s.rows[0].value == "Before"              # what broke off is taken out again
+    free.set()
+    t.join(4)
+    assert done
+
+
+def test_a_window_that_stops_taking_a_long_text():
+    s, n = FakeScreen(), []
+    s.swap(1, value="Before")
+    p, b = make(s, 'set 1 "' + "Dear Ada, the door of the workshop is stuck again. " * 8 + '"\ndone "ok"', {"do": "fail", "say": "no"}, by=20, pause=.02)
+    put = s.set
+
+    def some(row, value, add=False):
+        n.append(1)
+        if len(n) == 3:
+            raise Trouble("the window did not take it")
+        put(row, value, add)
+    s.set = some
+    p.run("write Ada a long letter about the door")
+    assert s.rows[0].value == "Before" and "did not take it" in b.asked[1]
+
+
+def test_undo_does_not_reach_behind_what_was_typed():
+    s = FakeScreen()
+    s.swap(1, value="Before")
+    p, _ = make(s, [SET(1, "After"), DONE({"id": 1, "value": "After"})], [{"do": "type", "text": "more"}, {"do": "fail", "say": "no"}])
+    p.run("put after into the message for me")
+    p.run("type more where the cursor is somehow")
+    o = p.undo()
+    assert o.status == "fail" and "more" in o.say and s.rows[0].value == "After"
+
+
+def test_undo_does_not_reach_behind_what_may_have_happened():
+    s = FakeScreen()
+    s.swap(1, value="Before")
+    p, _ = make(s, [SET(1, "After"), DONE({"id": 1, "value": "After"})], [CLICK(3)])
+    p.run("put after into the message for me")
+    s.failing = Unsure("nobody can tell whether it was pressed")
+    assert p.run("keep this one for later somehow").status == "unproven"
+    assert p.undo().status == "fail" and s.rows[0].value == "After"
+
+
+def test_what_a_stop_left_can_still_be_taken_back():
+    s = two()
+    p, _ = make(s, TWO)
+    p.run("fill both of these in for me")
+    put = s.set
+
+    def slow(row, value, add=False):
+        put(row, value, add)
+        p.halt()
+    s.set = slow
+    assert p.undo().status == "stopped" and [r.value for r in s.rows[:2]] == ["A", "y"]
+    s.set = put
+    assert p.undo().status == "done" and [r.value for r in s.rows[:2]] == ["x", "y"]
+
+
+@needs_reflex
+def test_the_done_part_of_a_short_command_is_not_done_again():
+    d = FakeDesktop(FakeScreen())
+    v = FakeServices()
+    d.quit = lambda app: (_ for _ in ()).throw(Trouble("it does not quit"))
+    p, b = make(d, {"do": "fail", "say": "no"}, services=v, words=True)
+    o = p.run("mute and quit music", quick=True)            # None would mean that nothing happened, and it would be done a second time
+    assert [s.act for s in v.did] == ["pc"] and o is not None and o.status == "fail" and "quit" in o.say
+
+
+# ---- the prompt and the pilot know the same steps ----
+
+def test_the_prompt_offers_what_the_pilot_knows():
+    import re
+
+    from terp import prompts
+    from terp.steps import steps
+    known = P.ACTIONS | P.HOSTED | P.GOING | P.REACHING | P.ENDINGS
+    assert set(re.findall(r'"do":"(\w+)"', prompts.PLANNER)) == known
+    brief = prompts.PLANNER_BRIEF.split("\nSteps:\n")[1].split("\nRules:")[0]
+    offered = set(re.findall(r'"do":"(\w+)"', brief)) | set(re.findall(r"^(\w+)(?= )", brief, re.M)) & known
+    assert offered == known
+    assert set(re.findall(r'"do":"(\w+)"', prompts.SMALL)) <= known
+    for text in (prompts.PLANNER, prompts.PLANNER_BRIEF, prompts.SMALL):            # every example can be read
+        for x in re.findall(r'^(\{"do".*?\})(?=\s|$)', text, re.M):
+            for step in steps(x.replace("[...]", '["x"]').replace("[[x,y],[x,y],...]", "[[1,2],[3,4]]")):
+                assert step.act in known, x
+    for line in brief.split("\n"):
+        if (m := re.match(r"((\w+)(?: .*?)?)(?:  +|$)", line)) and m[2] in known:
+            got = steps(m[1] + "\n")
+            assert [g.act for g in got] == [m[2]], line
+
+
+def test_the_prompt_offers_only_what_the_system_can_do():
+    import re
+
+    from terp import prompts
+    from terp.services.system import System
+    line = next(x for x in prompts.PLANNER.split("\n") if x.startswith('{"do":"pc"')).partition("also ")[2]
+    line = re.sub(r"\((?:[^()]|\([^()]*\))*\)", "", line).replace(" or ", ", ").replace("In a browser:", ",").replace("For the current window:", ",")
+    acts = {a.strip(" .") for a in line.split(",")} - {""}
+    system = System()
+    try:
+        odd = {a for a in acts if a not in System.ACTS and getattr(system, "known", lambda a: a)(a) not in System.ACTS}
+    finally:
+        system.close()
+    assert len(acts) > 40 and not odd

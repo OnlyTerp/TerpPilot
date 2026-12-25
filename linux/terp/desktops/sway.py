@@ -169,7 +169,10 @@ class Sway:
             if ours(pid, bundle):
                 continue
             hidden = space.get("name") == "__i3_scratch"
-            out.append(WindowInfo(len(out) + 1, n.get("app_id") or p.get("class") or "", n.get("name") or "", bool(n.get("focused")), bundle, pid, n["id"], plan.real(*self._inside(n)), hidden))
+            place = self._inside(n)
+            i = WindowInfo(len(out) + 1, n.get("app_id") or p.get("class") or "", n.get("name") or "", bool(n.get("focused")), bundle, pid, n["id"], plan.real(*place), hidden)
+            i.scale = i.frame.w / place[2] if place[2] > 0 else 1.0     # what the program counts as one, in real pixels
+            out.append(i)
         return out
 
     def _pid(self, n: dict) -> int:

@@ -88,7 +88,7 @@ class Brains:
 
 class FakeBrain:
     """For tests and demos: answers from a file. {"answers": [{"if": "words in the question", "say": "what it writes"}], "else": "...", "delay": 0}
-    {Name} in it becomes the id of the control called Name. With "once": true it is given only once."""
+    {Name} in it becomes the id of the control called Name. With "once": true it is given only once, with "each": .5 it takes that long to write every further line."""
     name, room, sees, near = "fake", 48_000, False, False
 
     def __init__(self, file: str):
@@ -112,7 +112,9 @@ class FakeBrain:
         got = got if isinstance(got, str) else "\n".join(core.quote(s) for s in got)
         got = re.sub(r"\{([A-Z][\w ]*)\}", lambda m: (re.search(r"\[(\d+)\] (?!text)\w+ \"" + re.escape(m[1]) + r"\"", text) or [0, "0"])[1], got)
         if on_text:
-            for line in got.splitlines(True):
+            for n, line in enumerate(got.splitlines(True)):
+                if n and self.halted.wait(float((a or {}).get("each", 0))):
+                    raise core.Halt()
                 on_text(line)
         return got
 
@@ -178,6 +180,7 @@ class Parts:
         self.eyes: Any = None
         self.brains = self.made.get("brains") or Brains(self._brain)
         self.problems: dict[str, str] = {}
+        self.asking = 0                                     # the notification of the question that is open
         self.events = {n: threading.Event() for n in ("services", "desktop", "pilot", "voice", "keys")}
         self.begun = time.monotonic()
         self.took: dict[str, float] = {}
@@ -201,25 +204,29 @@ class Parts:
         self._part("desktop", self._desktop)
         self._part("pilot", self._pilot)
         threading.Thread(target=self._part, args=("voice", self._voice), name="start-voice", daemon=True).start()
-        self.later(self._ready)
+        from . import words
+        self.later(words.warm)
         if not self.tests:
-            self.later(self.brains.warm)
             try:
                 from .away import Away
                 self.away = Away(self.app.away)
             except Exception as e:
                 log.error("away: %s", type(e).__name__)
+            self.later(self.brains.warm)
+        self.later(self._ready)
+        if not self.tests:
             self.later(self.app_names)
 
     def _ready(self) -> None:
         """What the first request would wait for: rules that are read once, and the first look at the window in front."""
-        from . import reflex, words
-        s = self.desktop.current() if self.desktop else None
+        from . import reflex
+        if self.away:
+            self.away.ready.wait(3)
+        s = self.desktop.current() if self.desktop and not (self.away and self.away.now()) else None
         if s and not self.shut(s):
             s = s.twin()
             s.read()
             reflex.match("scroll down", s, self.desktop)
-        words.warm()
 
     def _part(self, name: str, make: Callable[[], Any]) -> None:
         from .app import trace
@@ -268,6 +275,8 @@ class Parts:
             raise Trouble(self.why("desktop"))
         p = Pilot(self.desktop, self.services, self.brains.planner, self.brains.thinker, sight=self._sight, approve=self.app.approve, emit=self.app.tell)
         p.room = self.app.room
+        p.lang = lambda: voice_settings(self.settings)["language"].lower()
+        p.routines = lambda: [r.name for r in self.services.routines.all()] if self.services and self.app.job and self.app.job.of is None else []      # one that starts another could go round for ever
         sv = self.services
         if sv:
             sv.keep, sv.stopped, sv.changed, sv.app = p.keep, lambda: p.halted, self.app.refresh, self._app
@@ -405,6 +414,21 @@ class Parts:
         system = getattr(self.services, "system", None)
         if system and self.settings.get("sounds", True):
             self.later(system.sound, name)
+
+    def notify(self, title: str, text: str = "", urgent: bool = False) -> None:
+        """For when nobody may see the bar. Only a question stays until it is answered."""
+        system = None if getattr(self.services, "practice", True) else self.services.system
+        if system:
+            try:
+                id_ = system.notify(title, core.cut(text, 600), urgent=urgent)
+                self.asking = id_ if urgent else self.asking
+            except Trouble as e:
+                log.info("notify: %s", core.cut(str(e), 120))
+
+    def unnotify(self) -> None:
+        id_, self.asking = self.asking, 0
+        if id_:
+            self.services.system.unnotify(id_)
 
     def hush(self) -> None:
         """A timer that rings."""

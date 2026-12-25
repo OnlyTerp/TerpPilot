@@ -136,16 +136,37 @@ class Dispatcher:
 
     def talk(self, text: str, speed: float, over: Callable[[], bool]) -> bool:
         """Gives whether it got to the end of it."""
-        self.job = p = subprocess.Popen(["spd-say", "-w", "-N", "TerpPilot", "-r", str(max(-100, min(100, round((speed - 1) * 100)))), *(["-l", self.language] if self.language else []), "--", text], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.job = p = subprocess.Popen(["spd-say", "-e", "-w", "-N", "TerpPilot", "-r", str(max(-100, min(100, round((speed - 1) * 100)))), *(["-l", self.language] if self.language else [])], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:                                    # not on its command line, which everybody on this PC can read
+            p.stdin.write((" " + core.flat(text) + "\n").encode())             # "!-!" at the beginning would be an order to it
+            p.stdin.close()
+        except OSError:
+            pass
         until = time.monotonic() + 10 + len(text) * .2 / speed
         while p.poll() is None:
             if over() or time.monotonic() > until:
                 p.kill()
                 p.wait()
-                subprocess.run(["spd-say", "-C"], capture_output=True, timeout=2, stdin=subprocess.DEVNULL)
-                return False
+                try:
+                    subprocess.run(["spd-say", "-C"], capture_output=True, timeout=2, stdin=subprocess.DEVNULL)
+                except (OSError, subprocess.SubprocessError):       # it hangs where no sound can be played
+                    pass
+                if over():
+                    return False
+                raise core.Down("the desktop's own voice does not answer. Look at the sound settings")
             time.sleep(.01)
         return p.returncode == 0
+
+
+def plainly(e: Exception) -> str:
+    """Why nobody talks, for the user. What the exception itself says is for programmers."""
+    if isinstance(e, core.Down):
+        return str(e)
+    if isinstance(e, subprocess.TimeoutExpired):
+        return "the voice does not answer"
+    if isinstance(e, ImportError):
+        return f"the Python package {e.name or 'for it'} is missing. Run install.sh again"
+    return "a file of the voice is missing. Fetch it again in the settings window" if isinstance(e, FileNotFoundError) else "the voice stopped working"
 
 
 def samples(data: bytes) -> tuple[bytes, int]:
@@ -188,7 +209,7 @@ def pick(settings: dict, note: Callable[[str], None] = lambda t: None):
         except core.Down as e:
             why = why or (str(e) if way in ways else "")
         except Exception as e:                          # a package that is missing, a file that is broken
-            why = why or (f"the voice did not start: {core.cut(core.flat(str(e)), 100)}" if way in ways else "")
+            why = why or (plainly(e) if way in ways else "")
     return None
 
 
@@ -454,7 +475,7 @@ class Tongue:
                             self._rest()
                             continue
             except Exception as e:                      # a server that is gone, a voice that broke: somebody else says this very sentence
-                why = str(e) if isinstance(e, core.Down) else core.cut(core.flat(repr(e)), 120)
+                why = plainly(e)
                 first = spare is None or time.monotonic() >= self.fell and self.fell
                 self.fell = time.monotonic() + (30 if isinstance(self.engine, Server) else 1e9)
                 spare = spare or pick({**self.settings, "voice": "local", "voice_name": "" if isinstance(self.engine, Server) else "espeak-ng"})
@@ -464,7 +485,7 @@ class Tongue:
                     ahead.clear()
                     self._again(job)
                     continue
-                self.note(f"I cannot talk: {why}.")
+                self.note(f"I cannot talk: {why.rstrip('.')}.")
                 self.hush()
                 self._rest()
                 continue

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ast
 import importlib.util
+import io
 import json
 import os
 import re
@@ -20,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tokenize
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -47,13 +49,27 @@ def files() -> list[Path]:
 
 # ---- what is found by reading ----
 
+def older(text: str) -> list[tuple[int, str]]:
+    """What only Python 3.12 allows between the braces of an f-string, and ast lets through there: a backslash, and the quote that the string itself has."""
+    out, inside = [], []
+    for t in tokenize.generate_tokens(io.StringIO(text).readline):
+        kind, quote = tokenize.tok_name[t.type], t.string.lstrip("rRfFbBuU")[:3]
+        if inside and kind in ("STRING", "FSTRING_START") and ("\\" in t.string or quote[0] == inside[-1]):
+            out.append((t.start[0], "Python 3.10 cannot read this f-string: put what is in the braces into a variable first"))
+        if kind == "FSTRING_START":
+            inside.append(quote)                        # one character, or three
+        elif kind == "FSTRING_END":
+            inside.pop()
+    return out
+
+
 def lint(path: Path, text: str) -> list[tuple[int, str]]:
     """Only what is certainly wrong. An import that is there for its effect says so in a comment on its line."""
     try:
         tree = ast.parse(text, feature_version=(3, 10))
     except SyntaxError as e:
         return [(e.lineno or 0, f"does not compile: {e.msg}")]
-    out, lines = [], text.splitlines()
+    out, lines = older(text), text.splitlines()
     for x in ast.walk(tree):
         if isinstance(x, ast.Call):
             named = {k.arg: k.value for k in x.keywords}
@@ -162,7 +178,7 @@ def run(words: list[str], tmp: Path, limit: float = LIMIT, own: bool = True) -> 
     """One program with a home and a runtime folder of its own: (exit code, seconds, what it printed)."""
     at = Path(tempfile.mkdtemp(prefix="", dir=tmp))                     # short names all the way: a socket's may have 107 letters
     (at / "run").mkdir(mode=0o700)
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUNBUFFERED="1", TMPDIR=str(at))
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUNBUFFERED="1", TMPDIR=str(at), PYTEST_ADDOPTS=f"--basetemp={at / 'p'}")
     if own:
         env = {k: v for k, v in env.items() if not k.startswith(("TERPPILOT_", "XDG_")) and k not in ("DISPLAY", "WAYLAND_DISPLAY", "SWAYSOCK", "I3SOCK", "HYPRLAND_INSTANCE_SIGNATURE", "DBUS_SESSION_BUS_ADDRESS")}
         env.update(HOME=str(at), XDG_RUNTIME_DIR=str(at / "run"))

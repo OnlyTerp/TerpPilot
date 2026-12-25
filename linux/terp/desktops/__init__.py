@@ -99,6 +99,7 @@ class BlindScreen:
     url = host = ""
     partial = False
     dialog = None
+    blind = True                                                    # the pilot adds what is drawn in it (eyes.Painted)
 
     def __init__(self, desk: "LinuxDesktop", info: WindowInfo, key: int):
         self._desk, self._info, self.key = desk, info, key
@@ -232,6 +233,8 @@ def touch(hands: Hands, act: dict, inside: Rect | None, lost: str = "") -> None:
 
 class WholeScreen(BlindScreen):
     """A whole display, for what belongs to no window: a panel, or something dragged from one app to another."""
+    blind = False
+
     def __init__(self, desk: "LinuxDesktop", number: int, at: Rect):
         self._desk, self.key, self.frame, self.rows = desk, -1_000_000 - number, at, []
         self.app, self.bundle, self.pid, self.is_browser = "Linux", "", 0, False
@@ -422,8 +425,9 @@ class LinuxDesktop:
         if made:
             s, at = made
             if not isinstance(s, BlindScreen):
-                return s
-            if patience <= 0 and time.monotonic() - at < 3:         # asking again and again takes time, too
+                if not getattr(s, "lost", False):
+                    return s
+            elif patience <= 0 and time.monotonic() - at < 3 and w.current <= s._info.current:      # asking again and again takes time, too. But one that has just come to the front can be told from its twins now
                 s._info, s.title, s.frame = w, w.title, w.frame
                 return s
         node, program = None, w.bundle or w.app
@@ -457,19 +461,36 @@ class LinuxDesktop:
             return w.handle
         try:
             node = self._spi.find(w.pid, w.title, w.app)
+            stack = self.stack()
             if node is None:                                        # it has no title there, or this window manager does not tell the process: its app has to do
                 mine = self.app_of(w)
-                if mine and sum(self.app_of(x) is mine for x in self.stack()) == 1:
+                if mine and sum(self.app_of(x) is mine for x in stack) == 1:
                     fits = [n for n, pid, app, _, _ in self._spi.windows() if self.apps.owner(pid, app) is mine]
                     return fits[0] if len(fits) == 1 else None
-            others = [x.title for x in self.stack() if x.pid == w.pid and self._id(x) != self._id(w)] if node is not None else []
+                return None
+            others = [x for x in stack if x.pid == w.pid and self._id(x) != self._id(w)]
             if others:                                              # another window of the same program must not be taken for this one
-                title = next((t for n, _, _, t, _ in self._spi.windows() if n == node), "")
-                if flat(title) != flat(w.title) and title in others:
+                known = self._spi.windows()
+                title = next((flat(t) for n, _, _, t, _ in known if n == node), "")
+                if title != flat(w.title) and title in [flat(x.title) for x in others]:
                     return None
+                twins = [x for x in others if flat(x.title) == flat(w.title)]
+                if twins:
+                    return self._which(w, twins, node, known)
             return node
         except Exception:                                           # it hangs, or accessibility is off: then it is a window that tells nothing
             return None
+
+    def _which(self, w: WindowInfo, twins: list[WindowInfo], node: Any, known: list) -> Any:
+        """Two windows of one program with the same title, such as a dialog and its parent. None as long as nothing tells them apart: better a window that tells nothing than the wrong one."""
+        with self._lock:
+            taken = [getattr(self._made.get(self._id(x), (None,))[0], "tied", None) for x in twins]
+        pid = next((p for n, p, _, _, _ in known if n == node), 0)
+        same = [(n, active) for n, p, _, t, active in known if p == pid and flat(t) == flat(w.title)]
+        fits = [f for f in same if f[0] not in taken]
+        if len(same) <= len(twins) or len(fits) > 1:                # one of them is not known there yet, or both are new
+            fits = [f for f in fits if f[1] == w.current]
+        return fits[0][0] if len(fits) == 1 else None
 
     def _speaking(self, node: Any, w: WindowInfo, id_: Any, key: int) -> Screen:
         def now() -> WindowInfo:
@@ -479,10 +500,10 @@ class LinuxDesktop:
             return got
         more: dict[str, Any] = {"hands": self.hands}
         if self.comp:
-            more.update(activate=lambda: self.front(now()), act=lambda what: self.act(now(), what), move=lambda to: self.move(now(), to), frame=lambda: getattr(self.same(w), "frame", None))
+            more.update(activate=lambda: self.front(now()), act=lambda what: self.act(now(), what), move=lambda to: self.move(now(), to), frame=lambda: self.same(w))
         more["is_private"] = lambda *a, **k: shut.why_not(a[0] if a else None, self.closed) is not None
         s = _spoken(self._spi.AtspiScreen)(node, **more)
-        s.key, s.stopped = key, lambda: self._stop()
+        s.key, s.stopped, s.tied = key, lambda: self._stop(), node
         if self.comp:
             s.said = lambda: getattr(self.same(w), "title", "")
             s.pid, s.bundle = w.pid or s.pid, w.bundle or s.bundle
@@ -715,6 +736,14 @@ class LinuxDesktop:
             raise Trouble(f"there is no screen {number}")
         return WholeScreen(self, number, all_[number - 1][1])
 
+    def own_frames(self) -> list[Rect]:
+        """Where TerpPilot's own windows are, as far as the desktop tells it."""
+        get = getattr(self.comp, "own_frames", None)
+        try:
+            return get() if get else []
+        except Trouble:
+            return []
+
     def hidden(self) -> list[Rect]:
         """Where the windows are that nobody may picture."""
         return [w.frame for w in self.stack() if w.frame and not w.minimized and (off_limits(w) or self.private(w))]
@@ -780,6 +809,14 @@ def _spoken(kind: type) -> type:
     """An AtspiScreen that keeps its number in its twin. Some apps, such as Qt's, give their window no name: then it has the one that the window manager shows."""
     class Spoken(kind):
         said: Callable[[], str] = staticmethod(lambda: "")
+        lost = False                            # the app has made what it tells anew, so this has to be looked for again
+
+        def _read(self, *a):
+            try:
+                super()._read(*a)
+            except Trouble as e:
+                self.lost = str(e) == "that window is gone"
+                raise
 
         @property
         def title(self) -> str:

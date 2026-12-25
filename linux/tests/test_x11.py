@@ -24,8 +24,8 @@ def server():
     r, w = os.pipe()
     p = subprocess.Popen(["Xvfb", "-displayfd", str(w), "-screen", "0", "640x480x24", "-nolisten", "tcp", "-noreset"], pass_fds=(w,), stderr=subprocess.DEVNULL)
     os.close(w)
-    number = os.read(r, 20).decode().strip()
-    os.close(r)
+    with open(r) as told:                           # the whole line: Xvfb gives up when nobody is there for the end of it
+        number = told.readline().strip()
     if not number:
         pytest.skip("Xvfb does not start")
     old = {k: os.environ.pop(k, None) for k in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_SESSION_TYPE", "XAUTHORITY")}
@@ -60,6 +60,8 @@ def open_window(x, title, at=(50, 60, 200, 100), **props):
     for name, (kind, v) in props.items():
         w.change_property(x._atom(name), kind, 32, v)
     w.change_property(x._atom("WM_STATE"), x._atom("WM_STATE"), 32, [1, 0])
+    if not hasattr(x._d, "res_query_client_ids"):                      # python-xlib before 0.31 cannot ask the server whose window it is
+        w.change_property(x._atom("_NET_WM_PID"), Xatom.CARDINAL, 32, [os.getpid()])
     w.map()
     x._d.sync()
     x._root.change_property(x._atom("_NET_CLIENT_LIST_STACKING"), Xatom.WINDOW, 32, (x._get(x._root, "_NET_CLIENT_LIST_STACKING") or []) + [w.id])
@@ -124,6 +126,31 @@ def test_windows(x, clean):
     assert len(x.windows()) == 2
     with pytest.raises(Trouble, match="gone"):
         x.activate(small.id)
+
+
+def test_a_window_number_that_is_used_again(x, clean):
+    from Xlib import Xatom
+    w = open_window(x, "first", _NET_WM_PID=(Xatom.CARDINAL, [os.getpid()]))
+    x._pid = lambda w: x._first(w, "_NET_WM_PID") or 0
+    x.own = set()
+    assert x.windows()[0].pid == os.getpid()
+    w.set_wm_class("second", "Second")
+    w.change_property(x._atom("_NET_WM_PID"), Xatom.CARDINAL, 32, [os.getppid()])
+    x._d.sync()
+    now = x.windows()[0]
+    assert (now.app, now.pid) == ("Second", os.getppid())
+    x._who[w.id] = ("First", "first", 999_999_999), *x._who[w.id][1:]       # the same program again, that tells no process: the old one has ended
+    assert x.windows()[0].pid == os.getppid()
+
+
+def test_the_one_in_front_was_just_closed(x, clean):
+    from Xlib import Xatom
+    w, old = open_window(x, "stays"), open_window(x, "goes")
+    x._root.change_property(x._atom("_NET_ACTIVE_WINDOW"), Xatom.WINDOW, 32, [old.id])
+    old.destroy()
+    x._d.sync()
+    with pytest.raises(Trouble, match="Stays does not come to the front"):      # there is no window manager here. But it is not gone
+        x.activate(w.id)
 
 
 def test_shadow_is_not_the_window(x, clean):

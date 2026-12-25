@@ -721,3 +721,47 @@ def test_keys(home, monkeypatch):
     with pytest.raises(core.Down) as e:
         keys.key_get(SECRET)
     assert SECRET not in str(e.value)
+
+
+# ---- found when it was read once more ----
+
+def test_a_model_that_thinks_for_ever(monkeypatch):
+    b = web.OpenBrain("http://127.0.0.1:9/v1", "m", "", local=True)
+    b.most = .3
+
+    def write(job, *_):
+        while not job.dead:
+            job.q.put(("alive", None))
+            time.sleep(.02)
+        raise core.Halt()
+    monkeypatch.setattr(b, "write", write)
+    out = []
+
+    def go():
+        try:
+            b.ask("x")
+        except core.Down as e:
+            out.append(str(e))
+    t = threading.Thread(target=go, daemon=True)
+    t.start()
+    t.join(4)
+    b.stop()
+    assert out and "too long" in out[0]
+
+
+def test_claude_no_spare_after_the_end(cl, monkeypatch):
+    settle, make, made = cl._spare, cl._make, []
+    monkeypatch.setattr(cl, "_make", lambda: made.append(make()) or made[-1])
+
+    def late(*a):
+        threading.Timer(.0, cl.close).start()       # the program is closed just between the question and the spare one
+        time.sleep(.2)
+        settle(*a)
+    monkeypatch.setattr(cl, "_spare", late)
+    with pytest.raises(core.Halt):
+        cl.ask("hello")
+    time.sleep(.3)
+    left = [p for p in made if p.running]
+    for p in left:
+        p.kill()
+    assert not left

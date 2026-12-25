@@ -37,7 +37,7 @@ def pc(tmp_path):
         for name, body in dict(apt={"apt-get": ":", "apt-cache": 'echo "$2:"; echo "  Candidate: 1.0"'}, dnf={"dnf": '[[ "$*" == *repoquery* ]] && echo x; true'}, pacman={"pacman": ":"}, zypper={"zypper": ":"},
                                apk={"apk": '[[ $1 == search ]] && echo x; true'}).get(manager, {}).items():
             stand_in(name, body)
-        stand_in("sudo", '"$@"')
+        stand_in("sudo", '[[ $1 != -n ]] || shift; "$@"')
         if before:
             before(root, stand_in)
         env = {"PATH": str(bin_), "HOME": str(home), "TERPPILOT_SYSROOT": str(root), "LANG": "C.UTF-8", "XDG_CURRENT_DESKTOP": desktop, "XDG_SESSION_TYPE": "wayland" if wayland else "x11", **({"WAYLAND_DISPLAY": "wayland-9"} if wayland else {"DISPLAY": ":99"}), **(extra or {})}
@@ -166,10 +166,16 @@ def test_in_and_out_again(tmp_path):
     kept = real("remove.sh", tmp_path)                                  # nobody there
     assert "Nothing was removed" in kept.stdout and entry.exists()
     (share / "applications/other.desktop").write_text("[Desktop Entry]\n")
+    units = tmp_path / ".config/systemd/user"                           # as services/timers.py leaves them while a timer is set
+    (units / "default.target.wants").mkdir(parents=True)
+    (units / "terppilot-bell-1.service").write_text("[Service]\n")
+    (units / "default.target.wants/terppilot-bell-1.service").symlink_to(units / "terppilot-bell-1.service")
+    (units / "other.service").write_text("[Service]\n")
     gone = real("remove.sh", tmp_path, "--yes")
     assert gone.returncode == 0, gone.stderr
     assert not entry.exists() and not link.is_symlink() and not (share / "terppilot/venv").exists() and (share / "applications/other.desktop").exists()
     assert (tmp_path / ".config/terppilot/settings.json").exists()      # what is theirs stays
+    assert sorted(p.name for p in units.rglob("*") if not p.is_dir()) == ["other.service"]
     real("remove.sh", tmp_path, "--yes", "--mine")
     assert not (tmp_path / ".config/terppilot").exists() and not (share / "terppilot").exists()
 

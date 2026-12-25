@@ -88,6 +88,9 @@ def test_kde(tmp_path, monkeypatch):
     (tmp_path / "kglobalshortcutsrc").write_text("[ksmserver]\n_k_friendly_name=Session Management\nLock Session=Meta+L\\tCtrl+Alt+L\\tScreensaver,Meta+L\\tScreensaver,Lock Session\n[kwin]\nOverview=Meta+W,Meta+W,Toggle Overview\n")
     got = h.used("kde")
     assert got["ctrl+alt+l"] == got["super+l"] == "locks the screen" and "super+w" in got
+    (tmp_path / "kglobalshortcutsrc").write_text("[terppilot]\n_k_friendly_name=TerpPilot\ntalk=Ctrl+Alt+L,none,Talk\n[kwin]\nOverview=Meta+W,Meta+W,Toggle Overview\n")
+    got = h.used("kde")
+    assert "ctrl+alt+l" not in got and "super+w" in got                 # what TerpPilot had last time does not stand in its own way
 
 
 def fake(tmp_path, monkeypatch, name, out):

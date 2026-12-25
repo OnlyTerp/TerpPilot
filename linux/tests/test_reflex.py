@@ -730,3 +730,12 @@ def test_fast():
         at = time.perf_counter()
         do(t, s), reflex.shaped(t), reflex.parts(t)
         assert time.perf_counter() - at < .5, t[:30]
+
+
+def test_ticks_and_lists_by_their_names():
+    s = FakeScreen([row(1, "checkbox", "Gift wrap", selected=False), row(2, "popup", "Country", "Germany"), row(3, "button", "Order")])
+    for said, want in (("tick gift wrap", (1, "on")), ("untick the gift wrap box", (1, "off")), ("check Gift Wrap", (1, "on")), ("set the country to Spain", (2, "Spain")), ("change country to New Zealand", (2, "New Zealand"))):
+        got = match(said, s, FakeDesktop(s))
+        assert [(g["do"], g["id"], g["value"]) for g in got] == [("set", *want)], said
+    for said in ("check the order", "check my mail", "set the order to fast"):
+        assert not any(g["do"] == "set" for g in match(said, s, FakeDesktop(s)) or []), said

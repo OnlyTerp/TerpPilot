@@ -19,6 +19,7 @@ from typing import Callable, Iterator
 from . import core
 
 MOST = 256 * 1024                       # the longest line that is read
+ANSWER = 12 * 1024 * 1024               # the longest answer: a picture may be in it
 GUESTS = 32                             # connections at once
 
 
@@ -180,7 +181,7 @@ class Server:
         os.close(self.lock)
 
 
-def lines(c: socket.socket, timeout: float | None) -> Iterator[bytes]:
+def lines(c: socket.socket, timeout: float | None, most: int = MOST) -> Iterator[bytes]:
     c.settimeout(timeout)
     kept = b""
     while True:
@@ -190,7 +191,7 @@ def lines(c: socket.socket, timeout: float | None) -> Iterator[bytes]:
             if line.strip():
                 yield line
             continue
-        if len(kept) > MOST:
+        if len(kept) > most:
             raise ValueError("too long")
         more = c.recv(65536)
         if not more:
@@ -219,7 +220,7 @@ class Line:
         try:
             self.sock.settimeout(5)
             self.sock.sendall(json.dumps(message, ensure_ascii=False).encode() + b"\n")
-            for line in lines(self.sock, timeout):
+            for line in lines(self.sock, timeout, ANSWER):
                 m = json.loads(line)
                 if "ok" in m and "event" not in m:
                     return m

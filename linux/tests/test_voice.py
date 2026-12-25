@@ -7,6 +7,7 @@ import tarfile
 import threading
 import time
 import wave
+from pathlib import Path
 
 import pytest
 
@@ -213,6 +214,24 @@ def test_server(server, monkeypatch):
     assert seen[0][0] == "/v1/audio/transcriptions" and b"parakeet" in seen[0][1] and b"RIFF" in seen[0][1] and seen[0][2] == "Bearer abc"
     raw, rate = tongue.Server(at, "kokoro").sound("Hello.", 1)
     assert rate == 24000 and len(raw) == 4800 and set(np.frombuffer(raw, "<i2")) == {1000}
+
+
+def test_speech_does_not_travel_in_the_open(monkeypatch):
+    monkeypatch.setenv("MY_KEY", "geheim")
+    for address, key in (("http://speech.example.com/v1", ""), ("http://192.168.1.5:8000/v1", "MY_KEY")):
+        with pytest.raises(core.Down, match="without https"):
+            ears.Line(address, key)
+    ears.Line("https://speech.example.com/v1", "MY_KEY"), ears.Line("http://192.168.1.5:8000/v1"), ears.Line("http://127.0.0.1:8000/v1", "MY_KEY")
+
+
+def test_the_words_are_not_on_a_command_line(monkeypatch, tmp_path):
+    """Everybody on this PC can read those."""
+    said, tool = tmp_path / "said", tmp_path / "spd-say"
+    tool.write_text(f'#!/bin/sh\n[ "$1" = -O ] && printf "OUTPUT MODULES\\nespeak-ng\\n" && exit\necho "$@" >{said}.args\ncat >{said}\n')
+    tool.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    assert tongue.Dispatcher().talk("!-!SET your code is 4711", 1, lambda: False)
+    assert "4711" not in Path(f"{said}.args").read_text() and said.read_text() == " !-!SET your code is 4711\n"
 
 
 def test_server_is_away():

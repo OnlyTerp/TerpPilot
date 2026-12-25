@@ -132,9 +132,12 @@ def used(where: str | None = None) -> dict[str, str]:
             text = base.read_text(errors="replace")[:400_000]
         except OSError:
             text = ""
+        group = ""
         for line in text.splitlines():
+            if line.startswith("["):
+                group = line.strip("[] ")
             name, eq, value = line.partition("=")
-            if eq and not name.startswith("_k"):
+            if eq and not name.startswith("_k") and group != "terppilot":           # our own from last time are free for us
                 fields = re.split(r"(?<!\\),", value)
                 for combo in re.split(r"\\t|\t", fields[0]):
                     if "+" in combo or re.fullmatch(r"F\d+", combo):
@@ -152,6 +155,8 @@ def used(where: str | None = None) -> dict[str, str]:
     elif where == "hyprland":
         try:
             for b in json.loads(_out(["hyprctl", "binds", "-j"]) or "[]"):
+                if str(b.get("arg", "")).startswith("terppilot-"):
+                    continue                            # our own
                 m = int(b.get("modmask", 0))
                 put("+".join([n for bit, n in ((4, "ctrl"), (8, "alt"), (1, "shift"), (64, "super")) if m & bit] + [str(b.get("key", ""))]), f"{b.get('dispatcher', '')} {b.get('arg', '')}")
         except (ValueError, TypeError, AttributeError):

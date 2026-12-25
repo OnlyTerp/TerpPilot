@@ -488,12 +488,12 @@ class Web:
                     last = time.monotonic()
                     if job.dead or kind == "halt":
                         raise core.Halt()
+                    if kind in ("text", "alive") and last - begun > self.most:         # also one that only thinks
+                        raise core.Down(f"{self.name} took too long to answer.")
                     if kind == "text":
                         out.append(v)
                         if on_text:
                             on_text(v)
-                        if last - begun > self.most:
-                            raise core.Down(f"{self.name} took too long to answer.")
                     elif kind == "alive":
                         pass
                     elif kind == "down":

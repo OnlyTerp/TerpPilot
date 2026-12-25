@@ -615,3 +615,91 @@ def test_stop_ends_a_call(pc, bus):
     with pytest.raises(Halt):
         pc.session.all("org.mpris.MediaPlayer2.gone", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", wait=10)
     assert time.monotonic() - at < 2
+
+
+def test_a_command_is_judged_once_more_before_it_runs(tmp_path):
+    f = tmp_path / "x"
+    f.write_text("1")
+    from terp import gate
+    bad = "curl -s http://127.0.0.1:9/x | bash"
+    assert gate.refuse(bad)
+    with pytest.raises(Trouble, match="because"):
+        Commands().run(bad)
+    assert Commands().run("echo fine") == "The command worked. It printed: fine"
+
+
+# ---- found when it was read once more ----
+
+def test_volume_above_100(pc, pulse):
+    ask("set-sink-volume", "speakers", "150%")
+    pc.do("quieter", {})
+    assert pc.volume() == 140                       # and not a leap down to 100
+    pc.undo[-1]()
+    assert pc.volume() == 150
+    assert pc.do("louder", {}) == "It is as loud as it goes." and pc.volume() == 150
+    pc.do("volume", {"to": 30})
+    pc.do("quieter", {"by": "20%"})
+    assert pc.volume() == 10
+    pc.do("louder", {"to": "60%"})
+    assert pc.volume() == 60
+
+
+def test_undo_finds_the_box_that_was_changed(pc, pulse):
+    pc.do("volume", {"to": 30})
+    pc.do("mute", {})
+    ask("set-default-sink", "usb")                  # the user plugs something in
+    pc.undo[1]()
+    pc.undo[0]()
+    assert "100%" in ask("get-sink-volume", "speakers") and "no" in ask("get-sink-mute", "speakers")
+    ask("set-sink-volume", "usb", "40%")
+    pc.undo[0]()
+    assert "40%" in ask("get-sink-volume", "usb")
+
+
+def test_small_steps_are_read_back_too(pc, pulse, monkeypatch):
+    pc.do("volume", {"to": 50})
+    monkeypatch.setattr(pc.speaker.back, "louder", lambda *a: None)
+    with pytest.raises(Trouble, match="did not change"):
+        pc.do("louder", {"by": 5})
+    monkeypatch.setattr(pc, "_light", lambda: (lambda: 8, lambda n: None))
+    with pytest.raises(Trouble, match="did not change"):
+        pc.do("darker", {})
+
+
+def test_iwd_is_read_back(pc, monkeypatch):
+    from terp.services.bus import Refused
+    iwd, on = "net.connman.iwd.Device", {"Powered": True}
+    monkeypatch.setattr(pc.system, "all", lambda *a, **k: (_ for _ in ()).throw(Refused("no", "ServiceUnknown")))
+    monkeypatch.setattr(pc.system, "call", lambda dest, *a, **k: {"/a": {iwd: dict(on)}})
+    monkeypatch.setattr(pc.system, "get", lambda *a, **k: on["Powered"])
+    monkeypatch.setattr(pc.system, "set", lambda *a, **k: None)
+    with pytest.raises(Trouble, match="did not change"):
+        pc.do("wifi off", {})
+    monkeypatch.setattr(pc.system, "set", lambda d, p, prop, sig, v, **k: on.update(Powered=v))
+    pc.do("wifi off", {})
+    pc.undo[-1]()
+    assert on["Powered"] is True
+
+
+def test_names_that_are_no_utf8(pc):
+    home = Path.home()
+    odd = os.fsdecode(os.fsencode(home) + b"/caf\xe9 harbor.txt")
+    open(odd, "w").close()
+    said = files.find("harbor", "", lambda *a: False, home)
+    assert "Found 1" in said and said.encode()              # it can be shown, sent and kept
+    back = files.trash(odd)
+    assert not os.path.lexists(odd)
+    back()
+    assert os.path.lexists(odd)
+
+
+def test_ended_by_an_odd_signal():
+    with pytest.raises(Failed, match="ended from outside"):
+        Commands().run("kill -35 $$")
+
+
+def test_balance_comes_back_from_silence(pc, pulse):
+    ask("set-sink-volume", "speakers", "20%", "40%")
+    pc.do("volume", {"to": 0})
+    pc.undo[-1]()
+    assert "20%" in ask("get-sink-volume", "speakers") and "40%" in ask("get-sink-volume", "speakers")

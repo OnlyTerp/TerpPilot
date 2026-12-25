@@ -23,7 +23,7 @@ import json
 import re
 import time
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable
 from urllib.parse import parse_qsl, unquote, unquote_plus, urlsplit
 
@@ -51,6 +51,9 @@ class Context:
     seen: list[str] = field(default_factory=list)   # what is drawn at the place of a point or a drag, the best first
     wanted: str = ""                                # the goal alone, for "don't send it". Without it, `spoken` counts
     closed: Any = None                              # closed.Closed
+    links: Iterable[str] = ()                       # addresses that stood as links in the windows of this job: opening one is no more than pressing it
+    gone: str = ""                                  # the addresses opened in this job: what goes out word by word counts together
+    under: list = field(default_factory=list)       # on the whole screen: the windows at the places of a point or a drag
 
 
 # ---- how a name reads ----------------------------------------------------------------------------------------------
@@ -337,7 +340,7 @@ def _leaks(text: str, spoken: str, s: Screen | None, but: Row | None = None, kno
     if not new:
         return False
     there = new & set(private.words(_text_of(s, but) + " " + known))
-    return len(there) > 1 or any(len(w) > 7 for w in there)
+    return len(there) > 1 or any(len(w) > 7 or re.search(r"\d", w) and re.search(r"[^\W\d_]", w) for w in there)          # "hunter2" is short, and no word
 
 
 def _disguised(text: str, spoken: str, s: Screen | None, known: str) -> list[str]:
@@ -365,9 +368,14 @@ def _disguised(text: str, spoken: str, s: Screen | None, known: str) -> list[str
     return out + [w for w in there if len(w) > 7 and (w in glued or w in rest)]
 
 
-def carries(url: str, spoken: str, seen: Screen | None = None, known: str | Callable[[], str] = "") -> list[str]:
+def _tells(new: list[str], spoken: str, s: Screen | None, known: str) -> bool:
+    """Is one of these a word from a window or from what TerpPilot knows? One short word alone gives little away, but several addresses can take one each."""
+    return bool({w for w in private.words(" ".join(new)) if len(w) > 3} - set(private.words(spoken)) & set(private.words(_text_of(s) + " " + known)))
+
+
+def carries(url: str, spoken: str, seen: Screen | None = None, known: str | Callable[[], str] = "", links: Iterable[str] = (), gone: str = "") -> list[str]:
     """A web address can carry things out. Which words in it did the user not say?"""
-    if seen is not None and any(r.url and r.url == url for r in seen.rows):
+    if url in links or seen is not None and any(r.url and r.url == url for r in seen.rows):
         return []                               # a link that stands in the page
     u = _split(url)
     if u is None:
@@ -380,7 +388,7 @@ def carries(url: str, spoken: str, seen: Screen | None = None, known: str | Call
     raw = [unquote(unquote(u.path)), unquote(unquote(u.fragment)), *(u.hostname or "").split(".")[:-2]]
     text = " ".join(own + raw)
     new = [w for w in _WORDISH.findall(text.lower()) if _fold(w) not in said]
-    if any(_is_odd(w) for w in new) or len(new) > 6 or new and _leaks(" ".join(new), spoken, seen, None, known):
+    if any(_is_odd(w) for w in new) or len(new) > 6 or new and _leaks(" ".join(new) + " " + (gone if _tells(new, spoken, seen, known) else ""), spoken, seen, None, known):
         return new
     hidden = _disguised(" ".join(own + raw), spoken, seen, known)           # base64 cares about capitals
     if hidden:
@@ -389,13 +397,13 @@ def carries(url: str, spoken: str, seen: Screen | None = None, known: str | Call
     return new if len("".join(digits)) > 3 and any(len(w) == 1 for w in digits) else []
 
 
-def going(url: str, spoken: str, screen: Screen | None = None, known: str | Callable[[], str] = "") -> str | None:
+def going(url: str, spoken: str, screen: Screen | None = None, known: str | Callable[[], str] = "", links: Iterable[str] = (), gone: str = "") -> str | None:
     """What to ask before an address is opened. Raises Trouble for what is none."""
     good = address(url)
     if good is None:
         raise Trouble("that is not a web address I can open")
     host = (_split(good).hostname or "")
-    if new := carries(good, spoken, screen, known):
+    if new := carries(good, spoken, screen, known, links, gone):
         return f"Open {host} with “{whole(' '.join(new), 300)}” in the address"
     if does(good):
         return f"Open {whole(good, 300)}"
@@ -738,6 +746,45 @@ def _selected(s: Screen) -> str:
     return "; ".join(_name(r.label, 80) for r in chosen[:3]) + (f" and {len(chosen) - 3} more" if len(chosen) > 3 else "")
 
 
+# ---- what was only read in a picture ----
+
+_LETTERS = str.maketrans("0|!ı1ij5$8", "ollllllssb")
+
+
+def _blur(w: str) -> str:
+    """Words as text recognition may have got them: 0 for O, 1 or I for l, rn for m."""
+    return "".join(c for c in w.casefold().translate(_LETTERS) if c.isalnum()).replace("rn", "m").replace("vv", "w").replace("cl", "d")
+
+
+def _near(a: str, b: str) -> bool:
+    """One letter other, missing or too many."""
+    if abs(len(a) - len(b)) > 1:
+        return False
+    n = next((n for n, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    return a[n + 1:] == b[n + 1:] or a[n:] == b[n + 1:] or a[n + 1:] == b[n:]
+
+
+_FEARED = {_blur(w): w for w in ("delete remove erase discard uninstall send publish purchase checkout withdraw submit transfer install confirm accept agree subscribe unsubscribe donate format overwrite replace authorize approve empty reset restart deploy merge post share reply allow invite block order wipe revoke permanently "
+                                 "löschen entfernen senden kaufen bezahlen bestellen installieren supprimer envoyer acheter eliminar enviar comprar pagar excluir elimina invia acquista").split()}
+
+
+def drawn(r: Row | None) -> bool:
+    """A row that eyes.py read in a picture of the window."""
+    return r is not None and r.id > 90_000 and r.hint == "seen"
+
+
+def _drawn_risk(name: str, s: Screen, box: bool) -> str | None:
+    """What a press on these words would do that needs a yes. Nobody but the picture says what they are, and it may have been read wrong, so it is asked sooner than for a real control."""
+    said, words = shown(name), shown(name).split()
+    if label(name) or _guards(name) or not box and len(words) <= 8 and any(_FIRST.match(" ".join(words[i:])) for i in range(len(words))):
+        return _name(name)
+    if len(words) <= 8:
+        for w in map(_blur, words):
+            if w in _FEARED and w or len(w) > 5 and w not in ("remote", "summlt") and any(len(f) > 5 and _near(w, f) for f in _FEARED):
+                return f"{_name(name)} (read in a picture, so I am not sure of the words)"
+    return _dialog(said, [x.label for x in s.rows if drawn(x)]) if _STEPS.search(plain(name)) else None
+
+
 def risk(step: Step, s: Screen, typed: tuple[str, str] | None = None, spoken: str | None = None, known: str | Callable[[], str] = "", picked: bool = False) -> str | None:
     """What to ask before this step in this window, or None."""
     app, act = _app(s), step.act
@@ -752,6 +799,9 @@ def risk(step: Step, s: Screen, typed: tuple[str, str] | None = None, spoken: st
             return _key(what, s, box, typed, spoken, known, picked)
         if act == "type" and box is not None and box.kind == "menu":
             return f"Type “{whole(what)}” while a menu is open, where each letter is a command"
+        # Tab goes to the next control, and a space presses it. The same without a tab, if the cursor is on a button now.
+        if act == "type" and not (box is not None and box.kind == "area" and not box.web) and (re.search(r"\t[ \t\r\n]*[ \r\n]", what) or re.match(r"\s", what) and (box is None or not box.holds_text) and _key("space", s, box, typed, spoken, known, picked)):
+            return f"Type “{whole(what.replace(chr(9), ' ⇥ ').replace(chr(10), ' ⏎ ')) or 'a space'}” in {app}, where it can press a button" + (f" such as “{_name(r, 120)}”" if (r := box.name if box is not None and box.pressable else _somewhere(s)) else "")
         # Without a box, letters are commands of the page: "#" deletes a mail in Gmail.
         if act == "type" and box is not None and not box.holds_text and (s.is_browser or box.web) and not _YOUTUBE.match(s.url or ""):
             return f"Type “{whole(what)}” in {app}, where no text box is chosen. A page can take letters for commands"
@@ -776,7 +826,9 @@ def risk(step: Step, s: Screen, typed: tuple[str, str] | None = None, spoken: st
             return None
         if s.dialog is not None and r.kind == "button" and (why := _dialog(r.name, s.dialog)):
             return why
-        what = press(r, None)
+        what = _drawn_risk(r.label, s, r.kind == "button") if drawn(r) else press(r, None)
+        if drawn(r) and r.kind == "text":
+            r = replace(r, kind="button")       # plain words that are pressed are a button somebody drew
         if what is None and not shown(r.name) and typed and typed[1] and r.kind == "button" and not searches(typed[0]):
             what = "Press a button that has no name"
         if what is None and _is(_FILES, s) and r.kind in ("row", "text", "image", "button") and not r.web and _PROGRAM.search(shown(r.name)):
@@ -819,6 +871,11 @@ def risk(step: Step, s: Screen, typed: tuple[str, str] | None = None, spoken: st
     return None
 
 
+def _somewhere(s: Screen) -> str | None:
+    """A control here that needs a yes. If nobody can tell where the cursor is, space may press it."""
+    return next((r.name for r in s.rows if r.enabled and r.pressable and press(r)), None)
+
+
 def _key(keys: str, s: Screen, at: Row | None, typed: tuple[str, str] | None, spoken: str | None, known: Any, picked: bool) -> str | None:
     if _reads(keys, s):
         return None
@@ -849,6 +906,8 @@ def _key(keys: str, s: Screen, at: Row | None, typed: tuple[str, str] | None, sp
         if c.key == "enter" and _PROGRAM.search(what):
             return f"Open “{_name(what, 120)}”, which can run as a program"
     presses, bare = c.key in ("enter", "space"), c.mods <= {"shift", "alt", "altgr"}            # a page takes shift and enter for a press, too
+    if c.key == "space" and bare and at is None and (r := _somewhere(s)):
+        return f"Press {said} in {app}. I can't tell where the cursor is, and it may be on “{_name(r, 120)}”"
     if presses and bare and at is not None and not at.holds_text:
         q = (_dialog(at.name, s.dialog) if s.dialog is not None else None) or press(at, typed) or _opens(at, s)
         if not q and _protects(s) and at.kind == "button" and not _HARMLESS.fullmatch(shown(at.name)):
@@ -961,6 +1020,10 @@ _KEEPS = re.compile(r"\b(?:remember\w*|memori[sz]e|note|notes|keep in mind|don['
 _SMALL = {"the", "and", "has", "are", "was", "for", "user", "user's", "their", "they", "that", "this", "with", "have", "name", "likes"}
 
 
+_DROPS = re.compile(r"\b(?:forget\w*|delet\w*|remov\w*|cancel\w*|stop\w*|clear\w*|dismiss\w*|drop|scrap|kill|end|erase|undo|rid of|turn(?:ed)? (?:it |that |them )?off|switch (?:it |that |them )?off|no (?:more|longer)|not? .*need\w*|(?:don['’]?t|do not) .*(?:need|remember|remind|wake|want)|never ?mind|change|move|instead|replace|"
+                    r"vergiss|vergessen|lösch\w*|entfern\w*|abbrech\w*|stopp\w*|beend\w*|oubli\w*|supprim\w*|annul\w*|arrêt\w*|olvid\w*|borr\w*|elimin\w*|cancel\w*|par[ae]\w*|esque[cç]\w*|apag\w*|remov\w*|dimentic\w*|cancell\w*|ferm\w*)\b", I)
+
+
 def planted(step: Step, spoken: str) -> str | None:
     """Gives the question for a note, a routine or a private name that the user did not ask for, or None."""
     said, wanted = set(private.words(spoken)), bool(_KEEPS.search(spoken))
@@ -968,10 +1031,21 @@ def planted(step: Step, spoken: str) -> str | None:
     def new(t: str) -> bool:
         w = {x for x in private.words(t) if len(x) > 2 and x not in _SMALL}
         return not wanted or len(w - said) > max(1, len(w) // 3) or any("@" in x or "://" in x for x in flat(t).split() if x.lower() not in spoken.lower())
+    yes = lambda k: step.get(k) is True or str(step.get(k)).strip().lower() in ("true", "yes", "1")             # as the services read it
+    if yes("list") and step.act in ("remember", "routine", "private"):
+        return None
+    drops = bool(_DROPS.search(spoken))
+    if step.act == "forget" and not drops:
+        return "Forget everything I know about you" if yes("all") else f"Forget “{_name(str(step.get('note') or ''), 200)}”"
+    if step.act == "routine" and step.get("remove"):
+        return None if drops and set(private.words(str(step["remove"]))) & said else f"Delete the routine “{_name(str(step['remove']), 60)}”"
+    if step.act == "timer" and step.get("cancel") not in (None, False, "") and not step.get("list") and not drops:
+        what = shown(str(step["cancel"]))
+        return "Cancel all timers and alarms" if what.lower() in ("all", "true", "everything") else f"Cancel the timer or alarm “{_name(what, 100)}”"
     if step.act == "remember":
         n = str(step.get("note") or "")
         return f"Remember “{whole(n, 300)}”" if new(n) else None
-    if step.act == "private" and not step.get("off") and not step.get("list"):
+    if step.act == "private" and not step.get("off"):
         n = str(step.get("name") or "")
         return None if set(private.words(n)) <= said else f"Never look at {_name(n, 60)} again"
     if step.act == "routine":
@@ -982,6 +1056,10 @@ def planted(step: Step, spoken: str) -> str | None:
 
 
 # ---- all of it -----------------------------------------------------------------------------------------------------
+
+def _binned(act: str, seen: Iterable[str], on: str) -> str | None:
+    return f"Drag {_name(on, 120) or 'this'} to the trash" if act == "drag" and re.search(r"\b(?:trash|bin|papierkorb|corbeille|papelera|lixeira|cestino)\b", " ".join([*seen, on]), I) else None
+
 
 def _holding(step: Step, s: Screen, spoken: str, x: Context) -> str | None:
     """Keys that only play are free in a game, also with shift, ctrl and alt, which many games use. In front of something that can be sent they are judged like anywhere else."""
@@ -1013,14 +1091,24 @@ def question(step: Step, screen: Screen | None, spoken: str = "", context: Conte
     if screen is not None and (why := ruled_out(step, screen, x.wanted or spoken, x.seen)):
         raise Trouble(why)
     if act == "go":
-        return going(str(step.get("url") or ""), spoken, screen, x.known)
+        return going(str(step.get("url") or ""), spoken, screen, x.known, x.links, x.gone)
     if act == "open":
         name = str(step.get("app") or step.get("name") or "")
         return f"Start “{_name(name, 200)}”, which is a program file" if _PROGRAM.search(name) and ("/" in name or not re.search(r"\s", name.strip())) else None
     if q := grave(step) or planted(step, spoken):
         return q
     if screen is None:
-        return None
+        if act not in ("point", "drag") or step.get("how") == "hover":
+            return None                                     # the whole screen has a mouse, but no controls: judged by what is drawn there, and by the windows that are there
+        on, how = str(step.get("on") or ""), str(step.get("how") or "")
+        for w in x.under:
+            if why := off_limits(w, x.closed):
+                raise Trouble(why)
+            if _is(_SHELL, w) and (act == "drag" or how in ("middle", "right")):
+                return f"{'Drag' if act == 'drag' else how.capitalize() + ' click'} in {_app(w)}, which can paste something, and that can run"
+        if hit := _hit(_barred(x.wanted or spoken), [on, *x.seen]):
+            raise Trouble(f"the user said not to do that ({hit}). Leave it out and end with done")
+        return _binned(act, x.seen, on) or reach(x.seen, on)
     if act == "play":
         if is_shell(screen, None):
             raise Trouble(f"{_app(screen)} is no game, so I don't play in it")
@@ -1035,10 +1123,12 @@ def question(step: Step, screen: Screen | None, spoken: str = "", context: Conte
             return f"{'Drag' if act == 'drag' else how.capitalize() + ' click'} in {_app(screen)}, which can paste something, and that can run"
         if not x.playing and not x.seen and not flat(on):
             raise Trouble('say in "on" what is at that place')
+        if not x.playing and (q := _binned(act, x.seen, on)):
+            return q
         if q := reach(x.seen, on, x.playing, screen.dialog):
             return q
-        if act == "drag" and not x.playing and re.search(r"\b(?:trash|bin|papierkorb|corbeille|papelera|lixeira|cestino)\b", " ".join([*x.seen, on]), I):
-            return f"Drag {_name(on, 120) or 'this'} to the trash"
+        if not x.playing and any(map(drawn, screen.rows)) and (q := next((q for t in (x.seen or [on]) if (q := _drawn_risk(t, screen, True))), None)):
+            return q
         if _is(_FILES, screen) and how == "double" and (p := next((t for t in [*x.seen, on] if _PROGRAM.search(shown(t))), None)):
             return f"Open “{_name(p, 120)}”, which can run as a program"
         return None
@@ -1066,6 +1156,9 @@ def _title(t: str) -> str:
     return flat(t)
 
 
+_CLOCK = re.compile(r"\W*\d{1,2}[:.]\d\d(?:[:.]\d\d)?\W*(?:[ap]\.?m\.?)?\W*", I)
+
+
 def fingerprint(step: Step, s: Screen | None, context: Context | None = None) -> str:
     """What a yes covers: this step, this window and page, this control as it reads now, everything written or chosen in it, and what is selected."""
     x, mine = context or Context(), json.dumps(step, sort_keys=True, ensure_ascii=False, default=str)
@@ -1084,6 +1177,8 @@ def fingerprint(step: Step, s: Screen | None, context: Context | None = None) ->
         parts += [[f.id, f.wording] if f else None, s.selection() or ""]
     if act in ("point", "drag"):
         parts += [x.seen, s.frame]
+    if words := [b.label for b in s.rows if drawn(b) and not _CLOCK.fullmatch(b.label)]:
+        parts.append(words)                     # nobody knows what belongs to what in a picture, so all of it has to be the same. Only a clock may go on
     return json.dumps(parts, ensure_ascii=False, default=str)
 
 

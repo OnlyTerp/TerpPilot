@@ -105,7 +105,7 @@ def find(said: str, kind: str, show: Callable[[str, bool], bool], home: Path | N
     goes = folder and (exact == 1 or len(hits) == 1)            # going into a folder changes nothing. A file is only shown
     shown = show(best[0], goes)
     where = "" if not shown else "The first is open in the file manager." if goes else "The first has exactly that name and is shown in the file manager." if exact else "The newest is shown in the file manager."
-    return f"Found {len(hits)}. " + (where + " " if where else "") + ", ".join(quote(p.replace(str(home), "~", 1)) for p in best)
+    return f"Found {len(hits)}. " + (where + " " if where else "") + ", ".join(quote(os.fsencode(p.replace(str(home), "~", 1)).decode("utf-8", "replace")) for p in best)
 
 
 # ---- the trash, as the freedesktop rules want it ----
@@ -119,7 +119,7 @@ def mounts() -> list[str]:
     """Disks that a person put in, and other places with files of theirs."""
     out = []
     try:
-        lines = Path("/proc/self/mounts").read_text().splitlines()
+        lines = os.fsdecode(Path("/proc/self/mounts").read_bytes()).splitlines()
     except OSError:
         return out
     for line in lines:
@@ -236,12 +236,12 @@ def trash(path: str | Path) -> Callable[[], None]:
 
 def _origin(info: Path, t: Path) -> Path | None:
     try:
-        m = re.search(r"^Path=(.*)$", info.read_text(), re.M)
+        m = re.search(r"^Path=(.*)$", os.fsdecode(info.read_bytes()), re.M)
     except OSError:
         return None
     if not m:
         return None
-    at = urllib.parse.unquote(m[1])
+    at = os.fsdecode(urllib.parse.unquote_to_bytes(os.fsencode(m[1])))
     top = t.parent if t.name.startswith(".Trash-") else t.parent.parent
     return Path(at) if at.startswith("/") else top / at
 

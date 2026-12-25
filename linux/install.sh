@@ -211,7 +211,7 @@ admin=()                                        # how to become root
 if [[ $EUID -ne 0 ]]; then if have sudo; then admin=(sudo); elif have doas; then admin=(doas); fi; fi
 known() {                                       # does this distribution have a package of that name? One wrong name would stop all of them
     case $manager in
-        apt) apt-cache policy "$1" 2>/dev/null | grep -q 'Candidate: [^(]' ;;
+        apt) [[ $(apt-cache policy "$1" 2>/dev/null) =~ Candidate:\ [^\(] ]] ;;
         dnf) [[ -n $(dnf -q repoquery --qf '%{name}\n' "$1" 2>/dev/null) || -n $(dnf -q repoquery --whatprovides "$1" 2>/dev/null) ]] ;;
         pacman) pacman -Si "$1" >/dev/null 2>&1 ;;
         zypper) zypper -n --no-refresh search --match-exact --provides "$1" >/dev/null 2>&1 ;;
@@ -301,8 +301,8 @@ if ! usable; then
     if ((!dry)); then
         [[ ! -e $venv || -e $venv/pyvenv.cfg ]] || stop "$venv is there and is no Python environment. Nothing was changed. Move it away, or choose another place with TERPPILOT_VENV."
         mkdir -p "$(dirname "$venv")" "$mine"
-        "$py" -m venv --clear "${flags[@]}" "$venv" || stop 'That did not work. The lines above say why.'
-    else note "It would run: $py -m venv ${flags[*]} $venv"; fi
+        "$py" -I -m venv --clear "${flags[@]}" "$venv" || stop 'That did not work. The lines above say why.'
+    else note "It would run: $py -I -m venv ${flags[*]} $venv"; fi
 fi
 if ((!dry)); then
     mkdir -p "$mine" && chmod 700 "$mine"; : >"$half"
@@ -314,9 +314,9 @@ fi
 need_file=$here/requirements.txt
 if [[ $voice != none ]] && grep -q '^[a-zA-Z]' "$need_file"; then
     say 'Python packages for speech, from pypi.org, checked against the list in this folder'
-    if ((dry)); then note "It would run: $venv/bin/python -m pip install --require-hashes -r $need_file"
+    if ((dry)); then note "It would run: $venv/bin/python -I -m pip install --require-hashes -r $need_file"
     else
-        if log=$(PIP_DISABLE_PIP_VERSION_CHECK=1 "$venv/bin/python" -m pip install --progress-bar off --only-binary :all: --require-hashes -r "$need_file" 2>&1); then note 'done'
+        if log=$(PIP_DISABLE_PIP_VERSION_CHECK=1 "$venv/bin/python" -I -m pip install --progress-bar off --only-binary :all: --require-hashes -r "$need_file" 2>&1); then note 'done'
         else
             grep -i error <<<"$log" | tail -n 6 | while IFS= read -r x; do note "$x"; done
             warn "$(why "$log")"; note 'It goes on without them: typing works, and speech does once ./install.sh --keep gets them.'
@@ -331,7 +331,7 @@ official() {                                    # somebody else's own installer:
     mkdir -p "${file%/*}"
     if ! curl -fsSL --proto '=https' --max-time 120 -o "$file" "$2"; then warn 'The download did not get through.'; return 1; fi
     note "$2 is saved as $file and runs from there"
-    if head -n1 "$file" | grep -q bash; then bash "$file"; else sh "$file"; fi
+    if [[ $(head -n1 "$file") == *bash* ]]; then bash "$file"; else sh "$file"; fi
     hash -r; PATH=$PATH:$HOME/.local/bin
 }
 plan() {                                        # program, name, its installer, the maker's page

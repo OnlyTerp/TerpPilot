@@ -118,7 +118,7 @@ def day_of(text: Any, today: datetime) -> datetime:
     if t == "tomorrow":
         return start + timedelta(days=1)
     if (d := weekday(t.removeprefix("on ").removeprefix("next "))) is not None:
-        return start + timedelta(days=(d - start.weekday()) % 7)
+        return start + timedelta(days=(d - start.weekday()) % 7 or 7 * ("next " in t))         # said on a Friday, "next Friday" is not today
     try:
         return datetime.strptime(t, "%Y-%m-%d")
     except ValueError:
@@ -265,10 +265,14 @@ class Timers:
         self.arm()
         self.changed()
 
+    def _moment(self, wall: datetime, second: bool = False) -> float:
+        """In autumn one hour comes twice. `second`: the later one is meant."""
+        return wall.replace(tzinfo=self.clock.zone(), fold=int(second)).timestamp()
+
     def when(self, t: dict) -> float:
         """The moment it rings, by the PC's clock as it is set now."""
         if t.get("wall"):
-            return datetime.fromisoformat(t["wall"]).replace(tzinfo=self.clock.zone()).timestamp()
+            return self._moment(datetime.fromisoformat(t["wall"]), t.get("fold") == 1)
         if t.get("boot") and t["boot"] == self.clock.boot():
             return self.clock.now() + t["up"] - self.clock.up()
         return float(t["at"])
@@ -332,7 +336,7 @@ class Timers:
             t.update(at=now + s)
             if e and e.get("unit") != "minute":         # "in an hour, and then every day"
                 wall = self.local(now + s).replace(microsecond=0)
-                t.update(wall=wall.isoformat())
+                t.update(wall=wall.isoformat(), fold=int(self._moment(wall) < now + s - 1))
             else:
                 t.update(boot=self.clock.boot(), up=self.clock.up() + s)
         if e:
@@ -400,10 +404,12 @@ class Timers:
                 wall = after(wall, e, now)
             else:
                 raise Trouble("that time is over already")
-        at = wall.replace(tzinfo=self.clock.zone()).timestamp()
+        at, fold = self._moment(wall), 0
+        if at <= self.clock.now():              # it was that late already, but the clock was set back since
+            at, fold = self._moment(wall, True), 1
         if at - self.clock.now() > FAR + 86400:
             raise Trouble("that is more than a year away")
-        return dict(wall=wall.isoformat(), at=at)
+        return dict(wall=wall.isoformat(), at=at, fold=fold)
 
     def cancel(self, which: Any) -> str:
         all_, want = self.all(), "" if which is True else named(which)
@@ -494,7 +500,7 @@ class Timers:
             to = at + gap * (math.floor((now - at) / gap) + 1)
             return {**t, "at": to, "boot": self.clock.boot(), "up": self.clock.up() + to - now}
         wall = after(datetime.fromisoformat(t["wall"]), e, self.local(now))
-        return {**t, "wall": wall.isoformat(), "at": wall.replace(tzinfo=self.clock.zone()).timestamp()}
+        return {**t, "wall": wall.isoformat(), "fold": 0, "at": self._moment(wall)}
 
     def _words(self, t: dict, at: float, now: float) -> str:
         w = t["what"]
@@ -602,7 +608,7 @@ class Later:
         return at / f"{self.name}.service", at / "default.target.wants" / f"{self.name}.service"
 
     def env(self) -> dict[str, str]:
-        env = {"TERPPILOT_FOLDER": str(self.at), "PYTHONPATH": str(Path(__file__).resolve().parents[2])}
+        env = {"TERPPILOT_FOLDER": str(self.at), "PYTHONPATH": str(Path(__file__).resolve().parents[2]), "PYTHONSAFEPATH": "1"}
         return env | {k: os.environ[k] for k in ("TERPPILOT_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "LANG", "TZ") if os.environ.get(k)}
 
     def lasts(self, on: bool) -> bool:
@@ -749,11 +755,13 @@ class Bell:
             code, _ = command(["notify-send", "-a", "TerpPilot", "-u", "critical", "--", "TerpPilot", r.words])
             return code == 0
         name, path = "org.freedesktop.Notifications", "/org/freedesktop/Notifications"
+        from .bus import Bus, Refused
+        own = Bus()                             # gives up on a bus that says nothing, and does not end the program with the bus
         ctx = GLib.MainContext.new()
         ctx.push_thread_default()                # the answers come to this thread
         subs, bus, done, got = [], None, [], []
         try:
-            bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            bus = own.link()
             ask = lambda what, args, to: bus.call_sync(name, path, name, what, args, GLib.VariantType(to), 0, 4000, None).unpack()
             caps = ask("GetCapabilities", None, "(as)")[0]
 
@@ -786,12 +794,16 @@ class Bell:
                     break
                 time.sleep(.1)
             return True
+        except Refused as e:
+            self.trouble = f"no notification could be shown: {e}"
+            return False
         except GLib.Error as e:
             self.trouble = f"no notification could be shown ({Gio.DBusError.get_remote_error(e) or 'no answer'})"
             return False
         finally:
             for s in subs:
                 bus.signal_unsubscribe(s)
+            own.close()
             ctx.pop_thread_default()
 
 

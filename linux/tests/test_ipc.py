@@ -163,7 +163,7 @@ class App:
     def answer(self, yes, asked): self.did.append(("answer", yes))
     def stop(self): self.did.append("stop")
     def cancel(self, n): self.cancelled.append(n)
-    def request(self, text, source="you", told=None, done=None):
+    def request(self, text, source="you", told=None, done=None, **more):
         self.did.append((text, source))
         if done and text != "for ever":
             told("step", dict(text="Did it", ok=True))
@@ -249,7 +249,7 @@ def test_mcp_without_the_program(home):
     assert p.wait(10) == 0
     assert got[1]["result"]["protocolVersion"] == "2025-06-18" and got[4]["error"]["code"] == -32601
     names = [t["name"] for t in got[2]["result"]["tools"]]
-    assert names == ["do", "wait", "status", "stop"]                        # and nothing that answers a question
+    assert names == ["look", "act", "check", "task", "status", "stop"]                        # and nothing that answers a question
     assert got[3]["result"]["isError"] and "not running" in got[3]["result"]["content"][0]["text"]
 
 
