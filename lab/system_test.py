@@ -230,6 +230,10 @@ try:
     was = os.path.getsize
     for name, child in (("lease.txt", "."), ("Site v1.2", "x")):
         theirs = D / "Pictures" / name; os.path.getsize = late; check(f"somebody else takes the name in that moment: theirs stays, {name}", lambda: refuses(lambda: S.carry(str(down / name), str(theirs), False), says="exists") and (theirs / child).read_bytes() == b"theirs"); os.path.getsize = was
+    os.makedirs(down / "Harbor/plans/Harbor"); (down / "Harbor/a.txt").write_text("a"); (down / "Harbor/plans/Harbor/b.txt").write_text("b"); asked = len(H.asked)
+    for move in (False, True): check(f"a folder into a folder of its own: said, and nothing happens, move={move}", lambda: refuses(lambda: S.carry(str(down / "Harbor"), str(down / "Harbor/plans/deep/Harbor"), move), says="inside Harbor itself") and not (down / "Harbor/plans/deep").exists() and (down / "Harbor/a.txt").exists())
+    for move in (False, True): check(f"a folder in the place of the one it lies in: both stay, move={move}", lambda: refuses(lambda: S.carry(str(down / "Harbor/plans/Harbor"), str(down / "Harbor"), move), says="left both") and (down / "Harbor/plans/Harbor/b.txt").exists() and len(H.asked) == asked)
+    check("beside itself it still gets a name of its own", lambda: S.carry(str(down / "Harbor"), str(down / "Harbor"), False) or len([x for x in down.iterdir() if x.name.startswith("Harbor")]) == 2)
     S.halt = True; check("a stop halfway takes away the half copy and nothing else", lambda: refuses(lambda: S.carry(str(down / "lease.txt"), str(D / "Pictures/half.txt"), False), says="stopped") and not (D / "Pictures/half.txt").exists() and (down / "lease.txt").exists()); S.halt = False
     os.rmdir(D / "linked"); [shutil.rmtree(p) if p.is_dir() else p.unlink() for x in ("lease*", "Site*") for d in (down, D / "Pictures") for p in d.glob(x)]; S.found, S.every = kept
     H.asked = []; check("replacing asks, and no keeps both", lambda: refuses(lambda: do("file", how="copy", to="pictures"), says="already exists") and H.asked == ["Replace New name.pdf in Pictures"])

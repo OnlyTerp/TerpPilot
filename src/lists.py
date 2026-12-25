@@ -566,7 +566,7 @@ class Lists:
 
     def lately(self, since):
         """He wants the last minutes forgotten, and with them what he had written down in them. Gives the files that could not follow."""
-        late, held = {k for k, past in self.new.items() if past[-1][0] >= since}, []
+        late, held = {k for k, past in self.new.items() if past[-1][0] >= since}, {}
 
         def before(name, line):                 # "eggs" from last week that he made "a dozen eggs" just now are eggs again
             x = self.item(line)
@@ -576,9 +576,9 @@ class Lists:
             try:
                 self.save(name, lambda lines, end: [y for x in lines if (y := before(name, x))], back=False)
             except (Trouble, OSError):
-                held.append(self.path(name).name)
-        self.near, self.new = None, {k: past for k, past in self.new.items() if k not in late}
-        return held
+                held[name] = self.path(name).name
+        self.near, self.new = None, {k: past for k, past in self.new.items() if k not in late or k[0] in held}         # those that could not follow are there still, for when he says it again
+        return list(held.values())
 
     def told(self, step):
         return str(step.get("said") or "Looked at the list").rstrip(".")

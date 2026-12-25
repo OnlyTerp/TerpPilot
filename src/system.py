@@ -2020,6 +2020,11 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         same = os.path.normcase(a) == os.path.normcase(b) or os.path.exists(b) and real(a) == real(b)       # the second: one of them is said through a short name or a linked folder
         if same and not move:                   # it lies there already: the copy gets a name of its own beside it
             b, same = tidy.free(b, folder=os.path.isdir(a)), False
+        within = lambda x, y: real(x).startswith(real(y).rstrip(os.sep) + os.sep)
+        if os.path.isdir(a) and within(b, a):   # the copy would find itself and never end
+            raise Trouble(f"{os.path.basename(b)} would end up inside {os.path.basename(a)} itself")
+        if os.path.exists(b) and not same and within(a, b):       # Harbor in Harbor: the old one takes along what was to come in its place
+            raise Trouble(f"{os.path.basename(a)} is inside the {os.path.basename(b)} that it would replace, so I left both as they are")
         if os.path.exists(b) and not same:
             bin_takes([b])
             if not self.host.approve(f"Replace {os.path.basename(b)} in {os.path.basename(os.path.dirname(b))}", "The old one goes to the Recycle Bin"):
