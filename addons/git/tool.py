@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 
 LOOK, CHANGE, LONG = 20, 120, 600           # seconds. Long is for what waits for a server or for the project's own tests
 MOST = 40_000_000                           # letters of an answer
-KEEP = {"GIT_SSH", "GIT_SSH_COMMAND", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM"}     # of what is set for Git around us. The rest could lead it to another repository
+KEEP = {"GIT_CEILING_DIRECTORIES", "GIT_SSH", "GIT_SSH_COMMAND", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM"}     # of what is set for Git around us. The rest could lead it to another repository
 ALWAYS = {"core.fsmonitor": "false", "safe.bareRepository": "explicit", "core.quotePath": "false", "color.ui": "false", "gc.auto": "0", "maintenance.auto": "false", "submodule.recurse": "false", "fetch.recurseSubmodules": "false",
           "push.recurseSubmodules": "no", "push.followTags": "false", "log.showSignature": "false", "merge.autoStash": "false", "user.useConfigOnly": "true", "core.pager": ""}
 STARTS = re.compile(r"(?is)(?:filter\..*\.(?:clean|smudge|process)|merge\..*\.driver|core\.(?:sshcommand|askpass|gitproxy|alternaterefscommand)|credential\.(?:.*\.)?helper|gpg\.(?:.*\.)?program|remote\..*\.(?:uploadpack|receivepack|vcs)|hook\..*\.command)")

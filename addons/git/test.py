@@ -36,7 +36,7 @@ BASE = "[init]\n\tdefaultBranch = main\n[core]\n\tautocrlf = false\n[protocol \"
 SET.write_text(WHO + BASE, "utf-8")
 for k in [k for k in os.environ if k.upper().startswith("GIT_")]:
     del os.environ[k]
-os.environ |= dict(GIT_CONFIG_GLOBAL=str(SET), GIT_CONFIG_NOSYSTEM="1")
+os.environ |= dict(GIT_CONFIG_GLOBAL=str(SET), GIT_CONFIG_NOSYSTEM="1", GIT_CEILING_DIRECTORIES=str(ROOT))        # lab/check.py puts temporary folders into its own project: without the last one every folder here is in that
 GIT = shutil.which("git")
 if not GIT:
     print("PASS  nothing tried: there is no Git here")
@@ -214,7 +214,7 @@ def which():
     ok("until an editor has had it open", "deep project" in do("status", project="deep project"), lambda: do("status", project="deep project"))
     shutil.rmtree(ROOT / "apps")
     ok("a folder with projects in it", "It has 1 project: deep project" in do("add", path=str(ROOT / "elsewhere")), lambda: do("add", path=str(ROOT / "elsewhere")))
-    ok("no project at all", "no Git project" in do("add", path=str(ROOT / "server")) or "It has" in do("add", path=str(ROOT / "server")))
+    ok("no project at all", "no Git project" in do("add", path=str(ROOT / "server")), lambda: do("add", path=str(ROOT / "server")))
     ok("the list", "I know" in do("projects") and "deep project" in do("projects"), lambda: do("projects"))
     again = where.Places(real.places.file.parent)
     ok("it is kept", again.known == real.places.known and again.folders == real.places.folders)
@@ -559,9 +559,12 @@ def words():
         ok(f"quick leaves alone: {text}", got is None and a.quick(text, None) is None, got)
     slowest = 0
     for text in [*taken, *only, "a" * 5000, "switch to " + "x " * 40]:
-        begun = time.perf_counter()
-        a.quick(text, code)
-        slowest = max(slowest, time.perf_counter() - begun)
+        took = []
+        for _ in range(5):                  # the best of five: a busy PC takes time away in between
+            begun = time.perf_counter()
+            a.quick(text, code)
+            took.append(time.perf_counter() - begun)
+        slowest = max(slowest, min(took))
     ok("quick is quick", slowest < .002, f"{slowest * 1000:.2f} ms")
     ok("the bar has words for it", all(a.told(dict(act=x)) for x in ("status", "commit", "nonsense", None)))
 
