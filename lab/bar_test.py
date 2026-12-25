@@ -63,6 +63,15 @@ def moves(server, js, push):
     press(server, "capsule", x, y); time.sleep(.2); check("a click on No while the card is still opening counts", [m["yes"] for m in went(server, t="answer")[before:]] == [False], went(server, t="answer")[before:]); push(t="held", yes=False)
     n = len(went(server, t="answer")); js(f"on({hold});1"); x, y = js("(()=>{const n=$('yes').getBoundingClientRect();return [n.x+n.width/2,n.y+n.height/2]})()"); press(server, "capsule", x, y); time.sleep(.9); early = len(went(server, t="answer")) - n
     press(server, "capsule", x, y); time.sleep(.2); check("on Yes it does not, only when there was time to read", early == 0 and [m["yes"] for m in went(server, t="answer")[n:]] == [True], (early, went(server, t="answer")[n:])); push(t="held", yes=False)
+    # Yes comes up where Stop was: a mouse that lay there does not say yes, and hears why
+    spot = lambda i: js("(()=>{const r=$('%s').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()" % i); lies = lambda came=False: (press(server, "capsule", x, y, came), time.sleep(.2))
+    for name, card, id, kind, why in (("a question", MAIL, "yes", "answer", "sub"), ("a bell", dict(t="ring", on=True, text="tea is ready", loud=60), "okay", "rung", "by")):
+        js(RESTS); push(t="job", text="Send it"); time.sleep(.5); x, y = spot("main"); ask(server, window="capsule", keys=[dict(type="mouseMove", x=round(x) + k, y=round(y), globalX=round(st["at"]["x"] - 380 + x) + k, globalY=round(st["at"]["y"] + 64 - 760 + y)) for k in (-20, 0)]); time.sleep(.4)
+        n = len(went(server, t=kind)); push(**card); time.sleep(1); on = js(f"document.elementFromPoint({x},{y}).id"); lies()
+        check(f"{name} comes up under the mouse that lies on Stop: a click there is none, and it says why", on == id and len(went(server, t=kind)) == n and "Move it a little" in js(f"$('{why}').textContent"), (on, went(server, t=kind)[n:], js(f"$('{why}').textContent")))
+        lies(True); check("  moved a little, it is one", len(went(server, t=kind)) == n + 1, went(server, t=kind)[n:]); push(t="held", yes=False); push(t="rung", text="")
+    js(RESTS[:-1] + "pc=null;mood='idle';window.calls=0;window.real=call;call=()=>{calls++};1"); push(t="job", text="Send it"); time.sleep(.4); push(t="result", status="done", text="Done: Sent.", ms=900); js("0"); x, y = spot("main"); lies(); early = js("$('main').textContent+calls")
+    time.sleep(.7); lies(); check("the work ends as he clicks on Stop: Talk there opens no call, a moment later it does", early == "Talk0" and js("calls") == 1, (early, js("calls"))); js("call=real;1")
     js(RESTS); ask(server, cursor=dict(x=5, y=5)); time.sleep(.4); ask(server, window="capsule", media=[dict(name="prefers-reduced-motion", value="reduce")]); one("less movement asked for in Windows: one step", "near_(true)", 0); ask(server, window="capsule", media=[]); js(RESTS); time.sleep(.4)
     rows = film(f"on({hold})"); check("a question over the small mark: one height from the first frame on, no overshoot", len({r[3] for r in rows[1:]}) == 1, sorted({r[3] for r in rows[1:]})); js(RESTS); time.sleep(.4)
     left = "(()=>{const r=$('%s').getBoundingClientRect();return [r.left,r.right,r.top,r.bottom].map(Math.round)})()"
@@ -80,8 +89,11 @@ def moves(server, js, push):
 def went(server, **f): return [m for _, m in list(server.seen.queue) if all(m.get(k) == v for k, v in f.items())]
 
 
-def press(server, window, x, y):
-    ask(server, window=window, keys=[dict(type=t, x=round(x), y=round(y), button="left", clickCount=1) for t in ("mouseMove", "mouseDown", "mouseUp")])
+def press(server, window, x, y, came=True):
+    """A real click. came: the mouse comes from beside it, as a hand does it; without, it lies there already. Where it is on the screen is told as well: the bar goes by that."""
+    at = ask(server, state=True)["at"] if window == "capsule" else dict(x=380, y=696); there = lambda t, x: dict(type=t, x=round(x), y=round(y), globalX=round(at["x"] - 380 + x), globalY=round(at["y"] + 64 - 760 + y))
+    if came: ask(server, window=window, keys=[there("mouseMove", x - 20)]); time.sleep(.05)          # two moves within one picture are one for the page
+    ask(server, window=window, keys=[there("mouseMove", x)] + [dict(there(t, x), button="left", clickCount=1) for t in ("mouseDown", "mouseUp")])
 
 
 def clearing(server, js, push):
@@ -102,7 +114,7 @@ def clearing(server, js, push):
         check("the bar lies over the board", order.index(server.windows["capsule"]) < order.index(server.windows["overlays"][0]["hwnd"]))
         push(t="job", text="Open the mail"); time.sleep(.4); x, y = js("(()=>{const r=document.querySelector('#wipe').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()"); st = ask(server, state=True); ask(server, cursor=dict(x=round(st["at"]["x"] - 380 + x), y=round(st["at"]["y"] + 64 - 760 + y))); time.sleep(.25)
         check("the mouse on it: a click lands, and the bar stays as it is", ask(server, state=True)["solid"] is True and js("[$('cap').offsetHeight,over].join()") == "56,false", js("[$('cap').offsetHeight,over].join()"))
-        t = time.perf_counter(); press(server, "capsule", x, y)
+        t = time.perf_counter(); press(server, "capsule", x, y, False)
         while ask(server, window="overlay 0", js=over) and time.perf_counter() - t < 2: time.sleep(.005)
         ms = round(1000 * (time.perf_counter() - t)); time.sleep(.3); check("one click: the screen is clear, the button is gone, the work goes on", ms < 300 and not D.made and js(there) == "" and js("!!busy&&$('main').textContent") == "Stop" and not went(server, t="stop"), f"{ms} ms")
         push(t="result", status="done", text="Done: Opened it.", ms=5); ask(server, cursor=dict(x=5, y=5)); D.serve(flow, None); time.sleep(.3); push(**MAIL); check("a question comes first", js(there) == ""); push(t="held", yes=False); check("and after it the button is back", js(there) == "Clear drawing")

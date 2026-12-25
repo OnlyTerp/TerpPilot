@@ -96,6 +96,9 @@ STATES = [                                   # name, in a call?, mouse on it?, m
     # a step that failed, without the mouse; and the microphone rests while a screen reader talks
     ("step-failed", 1, 0, [dict(t="job", text="Buy it"), dict(t="step", text="Clicked Buy", ok=False, do="click")], ""), ("reader-talks", 1, 0, [dict(t="result", status="answer", text="", ms=100)], "mic={getAudioTracks:()=>[{}],getTracks:()=>[]};on({t:'access',mode:'voice',talks:true,shut:true,answer:'usual',pace:2,press:''});say('Listening','','quiet');1"),
     ("reader-quiet", 1, 0, [dict(t="access", mode="", talks=False, shut=False, answer="usual", pace=2, press="")], "mic=null;1"),
+    # a click where the mouse lay already, as Yes and Okay come up where Stop was
+    ("yes-lain", 1, 0, [dict(t="job", text="Send it"), dict(t="hold", what='Send: "Noon at the usual place?"', does="It is sent", to="ada@practice.test", place="Inbox - Mail", item="", who="")], "lain={x:9,y:9};lying({detail:1,screenX:9,screenY:9});1"),
+    ("okay-lain", 0, 0, [dict(t="held", yes=False), dict(t="result", status="stopped", text="Left it.", ms=900)], "quiet=true;on({t:'ring',on:true,text:'tea is ready',loud:60});quiet=false;lain={x:9,y:9};lying({detail:1,screenX:9,screenY:9});1"),
 ]
 
 
