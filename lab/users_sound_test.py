@@ -89,7 +89,7 @@ goes(("pc", "pause"), "turn the music off", "turn off the music", "music off", "
 goes(("pc", "mute"), "turn the sound off", "turn off the sound", "sound off", "mute", "mute it"); goes(("pc", "unmute"), "turn the sound back on", "Un-mute.", "unmute it")
 goes(("pc", "next"), "skip this song", "skip the song", "play the next song", "play next song", "go to the next song", "next song", "skip this"); goes(("pc", "previous"), "play the previous song", "previous song")
 goes(("unfull", None), "turn off full screen", "exit full screen", "stop full screen"); goes(("full", None), "No, full screen.", "full screen")
-goes(None, "no full screen", "okay no full screen", "no scrolling", "no mute", "turn the heat up", "make it louder in the video edit", "lower it", "make it bigger", "turn down the offer", "play the last song")
+goes(None, "no full screen", "okay no full screen", "no scrolling", "no mute", "turn the heat up", "make it louder in the video edit", "lower it", "make it bigger", "turn down the offer", "play the last song", "turn the volume up a lot")
 goes(("sys", dict(act="app", app="Discord", to="quieter")), "turn down discord", "turn discord down", "turn the discord volume down", "turn down discord a bit"); goes(("sys", dict(act="app", app="Spotify", to=30)), "turn spotify down to 30")
 goes(("sys", dict(act="theme", to="light")), "turn dark mode off", "dark mode off", "disable dark mode", "turn off dark mode", "switch off dark mode", "turn light mode on"); goes(("sys", dict(act="theme", to="dark")), "turn dark mode on", "dark mode on", "turn on dark mode", "dark mode")
 # one program, and not the whole PC

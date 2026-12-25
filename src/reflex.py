@@ -29,7 +29,7 @@ NUMBERS = {w: n for n, w in enumerate("zero one two three four five six seven ei
 TENS = {w: 10 * n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
 SONG = r"(?: (?:it|this|that|the (?:music|song|video|track|stream|podcast|movie|show)|my music|music|(?:this|that) (?:song|video|stream)))?"
 PITCH = r"(?:it|that|this|(?:(?:the|my|this|that) )?(?:(?:pc|computer|system) )?(?:volume|music|sound|audio|video|song|track|podcast|stream|movie|film|show))"          # what can be turned up. "Turn the heat up" is no such thing
-LITTLE = r"(?:(?:just )?(?:(?:a )?(?:(?:little|tiny|wee) )?(?:bit|tad|notch|touch|little)(?: more)?|a lot|slightly|some more|more))"
+LITTLE = r"(?:(?:just )?(?:(?:a )?(?:(?:little|tiny|wee) )?(?:bit|tad|notch|touch|little)(?: more)?|slightly|some more|more))"
 VERB = r"(?:open|go|close|click|play|search|scroll|switch|turn|pause|show|move|drag|put|bring|refresh|reload)"
 AGAIN = re.compile(rf"({VERB})\b(?: (?!and\b|then\b|but\b)[\w']+){{0,3}}? (?=\1\b(?!(?<=search) (?:bar|box|field)\b))")        # "go to the, um, go to the YouTube tab": he started over. "Search Marlo in the search bar" is no new start
 ASKED = re.compile(r"^(?:(?!\b(?:and|then|but)\b).)*\b(?:can|could|would) you\b.*(?<!\band )(?<!\bthen )\b(?=(?:can|could|would) you\b)")
