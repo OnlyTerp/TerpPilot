@@ -558,9 +558,11 @@ class Rest:
 
     def answer(self, said):
         """Which of the things it asked about he means, or nothing."""
-        said = re.sub(r"^(?:(?:it's|its|it is|from|take|use|the|i mean|um|uh|column) )+|(?: (?:one|column|please))+$", "", said)
-        order = {"first": 0, "1": 0, "second": 1, "2": 1, "third": 2, "3": 2, "fourth": 3, "4": 3, "last": len(self.open.options) - 1}
+        said = re.sub(r"^(?:(?:it's|its|it is|from|take|use|the|i mean|um|uh|column|number|option) )+|(?: (?:one|column|please))+$", "", said)
+        order = {"first": 0, "1": 0, "one": 0, "1st": 0, "second": 1, "2": 1, "two": 1, "2nd": 1, "third": 2, "3": 2, "three": 2, "3rd": 2, "fourth": 3, "4": 3, "four": 3, "4th": 3, "last": len(self.open.options) - 1}
         names = [key(x).split() for x in self.open.options]
+        if order.get(said, 9) < len(names) and [said] not in names and any(said in x for x in names) and said not in names[order[said]]:
+            return None                     # "Last name or First name?" - "the last one": that can be either
         hits = [n for n, x in enumerate(names) if said.split() == x] or ([order[said]] if order.get(said, 9) < len(names) else []) or [n for n, x in enumerate(names) if said and set(said.split()) <= set(x)]
         return hits[0] if len(hits) == 1 else None
 
