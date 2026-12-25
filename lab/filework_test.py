@@ -64,4 +64,8 @@ while j.state != "needs_you" and time.time() < end: time.sleep(.01)
 j.stop(); gate.set(); done()
 check("stopped while it asked: the clips can still be made afterwards", lambda: j.state == "stopped" and not m.planned["busy"] and m.waiting()[1] == [1] and m.serve(dict(act="clips", go=True)) == "On it"); done()
 
+# ---- the names it can put back, when the disk is full or the power goes while they are written
+m.kept = dict(made=["a.mp4"], renames=[["old", "new"]]); m.keep(); (RUN / "before").unlink(missing_ok=True); os.link(m.book, RUN / "before"); was = m.book.read_bytes(); m.kept["made"].append("b.mp4"); m.keep()
+check("the list of what it made and renamed is replaced as a whole, never written over", lambda: (RUN / "before").read_bytes() == was and media.Media(host, RUN / "obs").kept["made"] == ["a.mp4", "b.mp4"])
+
 print(f"{sum(good)} of {len(good)}"); sys.exit(sum(good) != len(good))

@@ -553,7 +553,8 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
 
     def keep(self):
         self.kept = dict(made=self.kept["made"][-300:], renames=self.kept["renames"][-10:])
-        self.book.write_text(json.dumps(self.kept), "utf-8")
+        import pc
+        pc.keep(self.book, json.dumps(self.kept))       # whole or not at all: from half a list no name could be put back, and every video made here would count as a recording
 
     # ---- which file ---------------------------------------------------------------
     @property
