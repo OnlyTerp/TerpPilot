@@ -241,6 +241,7 @@ def spoken(text, whole=False):
     sub(r"\b([A-Za-z_]\w*)\(\)", r"\1")
     sub(r"(?<![\w-])--?(?=[A-Za-z][\w-]*)" if whole else r"(?<![\w-])--?(?=[A-Za-z][\w-]+)", "dash " if whole else "")
     sub(r"(?<!\w)_*[A-Za-z0-9]+(?:_+[A-Za-z0-9]+)+_*(?!\w)|(?<!\w)__\w+__(?!\w)|\b(?!mac[A-Z])[a-z]{2,}(?:[A-Z][a-z0-9]+)+\b", lambda m: name(m[0]))
+    sub(r"(?<![\w.,/$€£-])[$€£]?\d[\d.,]*%?(?: [-−–+*×x/÷] [$€£]?\d[\d.,]*%?)+(?= = [-−]?[$€£]?\d)", lambda m: re.sub(r" ([-−–+*×x/÷]) ", lambda s: dict(zip("+*×x/÷", (" plus ", *[" times "] * 3, *[" divided by "] * 2))).get(s[1], " minus "), m[0]))        # a sum: "10 - 7 = 3" is not "10, 7 equals 3"
     # money, dates, times
     sub(rf"({NUM})\s?([€£])(?!\d)", r"\2\1")
     sub(rf"([$€£])({NUM})(\s?[kKmMbB])?\s?[-–]\s?\1?(?={NUM})", r"\2\3 to \1")
@@ -263,10 +264,11 @@ def spoken(text, whole=False):
     sub(r"(?<!\w)#(?=\d)", "number ")
     sub(r"(?<!\w)#(?=[A-Za-z])", "hashtag ")
     sub(r"(?<![\w/])24/7(?![\w/])", "24 7")
+    sub(r"(?<![\w/.,])(\d{1,3}) (?=(?:1/[234]|2/3|3/4)(?![\w/]))", r"\1 and ")      # 1 1/2 cups: "one one half cups" is no amount
     sub(r"(?<![\w/])([123])/([234])(?![\w/])", lambda m: {"1/2": "one half", "1/3": "one third", "2/3": "two thirds", "1/4": "one quarter", "3/4": "three quarters"}.get(m[0], f"{m[1]} out of {m[2]}"))
     sub(r"(?<![\w/.])(\d+)/(\d+)(?![\w/])", lambda m: f"{m[1]} out of {m[2]}" if int(m[1]) <= int(m[2]) else m[0])
     sub(r"(?<![\w.,-])(\d{1,4}(?:\.\d+)?)\s?[-–]\s?(\d{1,4}(?:\.\d+)?)(?![\d-])", lambda m: f"{m[1]} to {m[2]}" if float(m[1]) < float(m[2]) and (len(m[1]), len(m[2])) != (3, 4) else m[0])
-    sub(r"(?i)\b(\d+)\s?h\s?(\d+)\s?m(?:in)?\b", lambda m: f"{m[1]} hour{'s' * (m[1] != '1')} and {m[2]} minutes")
+    sub(r"(?i)\b(\d+)\s?h\s?(\d+)\s?m(?:in)?\b", lambda m: f"{m[1]} hour{'s' * (m[1] != '1')} and {m[2]} minute{'s' * (m[2] != '1')}")
     sub(rf"(?<![\w.])({NUM})\s?({'|'.join(UNITS)})\b", unit)
     sub(r"(?i)(\d)\s?[x×]\s?(?=\d)", r"\1 by ")
     sub(r"(?i)(?<![\w.])(\d+(?:\.\d+)?)[x×](?!\w)", lambda m: m[1] + (" time" if m[1] == "1" else " times"))
