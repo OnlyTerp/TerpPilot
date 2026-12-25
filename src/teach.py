@@ -595,7 +595,7 @@ class Watch:
 
 
 class Teach:
-    DO = {"teach"}
+    DO, PAGE = {"teach"}, ("draw bar",)            # the bar's page has just begun, or found its way back after the PC slept
     SHORT = '''teach: {"do":"teach","act":"watch"} "watch me do this", "let me show you how": he does it, you learn it.'''
     PROMPT = '''{"do":"teach","act":"watch","name":"send the weekly report to Sam"}   "watch me do this", "let me show you how": he does it once and it becomes a routine. name: only if he said one. Then done, no expect'''
 
@@ -670,6 +670,14 @@ class Teach:
 
     def busy(self):
         return bool(self.watch)
+
+    def clicked(self, d):
+        """The bar says that he is watched for as long as he is, and not longer."""
+        with self.lock:
+            if self.watch:
+                self.host.push(t="teach", do="on", text="Watching you", **(dict(end="you do the rest") if self.watch.rows else {}))
+            else:
+                self.host.push(t="teach", do="off", text="Stopped watching")
 
     def stop(self):
         """Nothing is watched any more. What he showed so far waits for a name."""

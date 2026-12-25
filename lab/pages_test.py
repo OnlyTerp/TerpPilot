@@ -1,11 +1,12 @@
 """The pages of src/ui in a browser that nobody sees: what they do when the program, Windows or he himself comes at a bad moment. No window, no microphone, no model.
     python lab/pages_test.py"""
-from here import LAB, ROOT
-import os, sys
+from here import LAB, ROOT, SCRATCH
+import os, shutil, socket, sys, time
 from pathlib import Path
+from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 from playwright.sync_api import Error, sync_playwright
-UI, bad, count = Path(ROOT) / "ui", [], [0]
+UI, OUT, bad, count = Path(ROOT) / "ui", Path(SCRATCH) / "pages-test", [], [0]
 
 
 def check(name, ok, seen=""):
@@ -49,7 +50,33 @@ def link(b):
     rows = g.evaluate("(()=>{const t='aW.%i'.repeat(80);const r=wrap(t,300);return [r.join('')===t,r.every(x=>wide(x,15)<=300),r.slice(0,-1).every((x,i)=>wide(x+r[i+1][0],15)>300),wrap('i',20),wrap('two words',300)]})()"); check("each line of it is as full as it can be, and nothing is left out", rows == [True, True, True, ["i"], ["two words"]], rows); g.close()
 
 
-PARTS = [tray, boxes, link]
+def again(b):
+    """The real program behind the real page, and the line between them cut, as with every sleep of the PC."""
+    import app, handover, teach, type_test
+    logs = OUT / "calls"; shutil.rmtree(OUT, ignore_errors=True); logs.mkdir(parents=True)
+    with socket.socket() as s: s.bind(("127.0.0.1", 0)); free = s.getsockname()[1]
+    server = app.Server(port=free, logs=logs); server.run(); s = type_test.session(server, []); h = s.host; h.push, h.log, h.live, h.s = server.push, lambda *a, **k: None, False, s
+    his = handover.Handover(h); his.watch = lambda turn: None; eyes = teach.Teach(h); h.addons = dict(handover=his, teach=eyes); h.clicked = lambda d: app.Host.clicked(h, d); server.session = s
+    say = "Your turn: sign in, then I go on"; wait = lambda: his.wait(Fake(rounds=1, say=say, steps=[], kind="password", page=False, window=None), "Show me my invoice", "", Fake(put=lambda r: None), 1)
+    g = opened(b); g.goto(f"http://127.0.0.1:{free}/?k={server.key}"); line = lambda: g.evaluate("$('line').textContent")
+    def until(ok, most=5):
+        end = time.time() + most
+        while time.time() < end and not ok(): g.wait_for_timeout(40)
+        return ok()
+    def there(): check("the page is there", until(lambda: g.evaluate("ready"), 10))
+    def cut(meanwhile=lambda: None): g.evaluate("ready=false;ws.close();1"); until(lambda: server.socket is None); meanwhile(); there(); g.wait_for_timeout(500)
+    there(); wait(); check("it is his turn, and the bar says so", until(lambda: line() == say), line())
+    cut(); check("the line was cut, and he has not done it yet: it still says so", until(lambda: line() == say), line())
+    cut(his.take); check("it was over while the line was cut: the bar does not wait for him for ever", until(lambda: "Your turn" not in line()), line())
+    wait(); g.reload(); there(); check("a page that begins anew says it as well", until(lambda: line() == say), line()); his.take()
+    for rows, end in ((False, "say done"), (True, "say you do the rest")):
+        eyes.watch = Fake(on=True, rows=rows, steps=[], end=lambda: []); h.push(t="teach", do="on", text="Watching you", **(dict(end="you do the rest") if rows else {})); until(lambda: line() == "Watching you")
+        cut(); check("he is watched, and the bar says so after a cut as well", until(lambda: line() == "Watching you") and end in g.evaluate("text[1]"), (line(), g.evaluate("text[1]")))
+        cut(eyes.end); server.push(t="result", status="done", text="Done: Opened.", ms=5); g.wait_for_timeout(300); check("nobody watches any more: the bar does not say so after the next request", "Watching" not in line(), line())
+    check("no error in the page", not g.wrong, g.wrong); g.close()
+
+
+PARTS = [tray, boxes, link, again]
 
 if __name__ == "__main__":
     with sync_playwright() as play:
