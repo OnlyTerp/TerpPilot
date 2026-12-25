@@ -1,6 +1,6 @@
 """One part of the program is broken, and everything else goes on. Each part is broken on purpose, one after the other, in every way there is. No model, no window, no sound.
 
-    python lab/broken_test.py [every | NAME ... | WAY ... | safe | start | files | doctor | speed]        without a word: every sixth part and the rest. every: all of them, a quarter of an hour
+    python lab/broken_test.py [every | NAME ... | WAY ... | safe | start | files | held_habits | doctor | speed]        without a word: every sixth part and the rest. every: all of them, a quarter of an hour
 """
 import importlib.util, json, os, sys, threading, time
 from pathlib import Path
@@ -191,6 +191,42 @@ def files():
         if good: s.timers.add(1, "tea"); check("  a timer rings", until(lambda: [m for m in seen if m["t"] == "ring"], 6), seen[-2:]); within(5, s.quieted); within(20, s.close)
 
 
+def out_of_reach(name, tries):
+    """As while a virus scanner or an editor has that file open: Windows says no to whoever wants to read or move it, so many times."""
+    left, was = [tries], {k: getattr(Path, k) for k in ("read_bytes", "read_text", "replace")}
+    def way(k):
+        def f(p, *a, **more):
+            if p.name == name and left[0]: left[0] -= 1; raise PermissionError(13, "Permission denied", str(p))
+            return was[k](p, *a, **more)
+        return f
+    for k in was: setattr(Path, k, way(k))
+    return lambda: [setattr(Path, k, f) for k, f in was.items()]
+
+
+def bare(name):
+    """What a part needs of the host to be started alone."""
+    data = OUT / "reach" / name; data.mkdir(parents=True, exist_ok=True); [p.unlink() for p in data.iterdir() if p.is_file()]
+    return Fake(data=data, said="", logs=[], s=Fake(real=False, refresh=lambda: None), terppilot=Fake(), addons={}, live=False, log=lambda *a, **k: None, push=lambda **k: None, say=lambda *a, **k: None, approve=lambda *a: True)
+
+
+def held_habits():
+    """The PC has just started, and a virus scanner has his routines open."""
+    import habits
+    text = json.dumps(dict(routines={"stream mode": dict(steps=["open OBS"])}, watchers=[], schedules=[], missed=[], late=[], next=4))
+    for tries, name in (1, "for a moment"), (10**6, "all the time"):
+        h = bare("habits"); (h.data / "habits.json").write_text(text, "utf-8"); back = out_of_reach("habits.json", tries)
+        try: x = within(20, lambda: habits.Habits(h))
+        finally: back()
+        good = isinstance(x, habits.Habits); check(f"his routines are held {name} at the start: the file stays what it is", good and (h.data / "habits.json").exists() and json.loads((h.data / "habits.json").read_text("utf-8"))["routines"], x)
+        if not good: continue
+        if tries == 1: check("  and they are there", list(x.names.values()) == ["stream mode"], x.state)
+        else:
+            try: x.put("schedules", dict(request="tea", next=time.time() + 9999)); r = "kept"
+            except pc.Trouble as e: r = str(e)
+            check("  he hears that nothing new is kept, and nothing is written over them", "could not be read" in r and (h.data / "habits.json").read_text("utf-8") == text, r)
+        x.close()
+
+
 def doctor():
     """doctor.py names a part that cannot be used, and one whose shape is wrong."""
     at = next(p for p in (Path(app.__file__).parent / "doctor.py", Path(app.__file__).parent / "release/public/src/doctor.py") if p.is_file()); spec = importlib.util.spec_from_file_location("doctor", at); d = importlib.util.module_from_spec(spec); spec.loader.exec_module(d); d.SHORT = True
@@ -209,7 +245,7 @@ def speed():
     mid = [sorted(x)[3] for x in zip(*rows)]; print("7 rounds of 400, middle one, ms: 45 parts asked directly %.3f, through the door %.3f, busy %.3f, one part %.3f" % tuple(mid)); check("a round of all parts costs less than 5 ms", mid[1] < 5, mid); return s
 
 
-ALL = dict(safe=safe, start=start, files=files, doctor=doctor, speed=speed)
+ALL = dict(safe=safe, start=start, files=files, held_habits=held_habits, doctor=doctor, speed=speed)
 if __name__ == "__main__":
     args = sys.argv[1:]; mine, ways = [a for a in args if a in REAL], [a for a in args if a in WAYS]
     if mine or ways or not args or "every" in args: every(mine or list(REAL) if "every" in args or mine else [n for i, n in enumerate(REAL) if i % 6 == 0], ways or WAYS)

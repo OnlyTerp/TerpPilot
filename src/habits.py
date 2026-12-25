@@ -41,7 +41,7 @@ import when
 import words
 from pilot import No
 from native import u
-from pc import Alarm, Declined, Trouble, clock, held, news
+from pc import Alarm, Declined, Trouble, bytes_of, clock, held, news
 
 k = c.WinDLL("kernel32", use_last_error=True)
 for f, args, out in ((k.CreateEventW, [c.c_void_p, w.BOOL, w.BOOL, w.LPCWSTR], w.HANDLE), (k.SetEvent, [w.HANDLE], w.BOOL), (k.CloseHandle, [w.HANDLE], w.BOOL),
@@ -403,6 +403,7 @@ After these, end with done and no expect.'''
         self.state = dict(routines={}, watchers=[], schedules=[], missed=[], late=[], next=1)
         self.names, self.recent, self.touched, self.turn, self.running, self.runs, self.closed = {}, [], False, 0, set(), 0, False
         self.going, self.slow = {}, set()       # what repeats and is on its way right now: [how often it came up again, was a question open then]; which of them were too slow for their own clock, as he was told
+        self.unread = False                     # another program held the file at the start
         self.load()
         if self.timers:
             self.timers.changed = self.show
@@ -420,12 +421,17 @@ After these, end with done and no expect.'''
     # ---- the file ----------------------------------------------------------
     def load(self):
         try:
-            kept = json.loads(self.path.read_text("utf-8"))
+            if (raw := bytes_of(self.path, 30)) is None:        # tries for a moment: a virus scanner looks at it just when the PC starts
+                raise FileNotFoundError
+            kept = json.loads(raw.decode("utf-8"))
             if odd := [k for k, v in self.state.items() if type(kept.get(k, v)) is not type(v)] if isinstance(kept, dict) else ["all of it"]:
                 raise ValueError(f"not what belongs there: {', '.join(odd)}")
             self.state.update(kept)
         except FileNotFoundError:
             pass
+        except Trouble as e:                    # nothing is wrong with it: it stays where it is, and nothing goes over it
+            self.unread = True
+            self.host.log("habit", trouble=f"habits.json is held by another program: {e}"[:200])
         except (OSError, ValueError, TypeError) as e:   # never write over something he may still want to repair
             self.host.log("habit", trouble=f"habits.json cannot be read: {e!r}"[:200])
             self.path.replace(self.path.with_name("habits.unreadable.json"))
@@ -435,6 +441,8 @@ After these, end with done and no expect.'''
         for x in self.state["schedules"]:
             if x.get("at"):
                 x["wall"] = dt.datetime.fromtimestamp(x["next"]).isoformat()       # nine o'clock stays nine o'clock in another time zone, see moved
+        if self.unread:
+            raise Trouble("the habits file could not be read when I started, so I keep nothing new until I am started again")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         new = self.path.with_suffix(".new")
         with open(new, "w", encoding="utf-8") as f:
@@ -1046,7 +1054,7 @@ After these, end with done and no expect.'''
 
     def tell_windows(self):
         """What is planned is on Windows' list too, in case this program is closed by then. Only the words: Windows does not do it."""
-        if not self.bell:
+        if not self.bell or self.unread:        # what stands there is from the file that nobody could read
             return
         with self.lock:
             rows = {f"{x['id']}-{int(x['next'])}"[-16:]: (x["next"] + GRACE + 5, short(x["request"], 100), f"Planned for {clock(x['next'])}. TerpPilot was not running, so it was not done.", False)
@@ -1057,6 +1065,8 @@ After these, end with done and no expect.'''
 
     def wakers(self):
         """The same for those he wants done although this program is closed: each is a task that starts it (scheduler.py). Then it does what is planned as always."""
+        if self.unread:                         # nobody knows which of them he still wants, so none is taken off
+            return
         with self.clock:                        # a new one is put there while the thread looks as well
             with self.lock:
                 want = {str(x["id"]): x for x in self.state["schedules"] if x.get("wakes")}
