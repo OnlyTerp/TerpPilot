@@ -119,6 +119,7 @@ class Brain:
 
 class Page(injection_test.Page):
     tabs = [dict(id=20 + n, label=label, selected=not n, role="TabItem") for n, label in enumerate(("Home / X", "lofi hip hop - YouTube", "Invoice 2231 - Billing"))]
+    snapshot = None         # nothing here is still loading
     def links(s): return set()
     def aloud(s): return None
 
