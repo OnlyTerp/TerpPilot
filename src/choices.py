@@ -834,7 +834,7 @@ class Choices:
                 self.follow.add(k)
                 self.lists = {at: have for at, have in self.lists.items() if at[0] != k}
                 if k == scribe.KEY and (self.found or {}).get("ears"):
-                    self.found["ears"]["elevenlabs"] = True
+                    self.found["ears"].update(elevenlabs=True)
         return came
 
     def open(self, id):

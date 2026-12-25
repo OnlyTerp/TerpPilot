@@ -99,7 +99,7 @@ def together():
     names = ["Windows", "Python", "Settings", "hands", "sign chatgpt", "sign claude", "ears"]
     def run(brain="claude"):
         s = parts.read("none"); s["voice"]["use"] = "chatgpt"; s["brain"]["use"] = s["thinker"]["use"] = brain; out = []; d.rows.clear(); order.clear()
-        with Swap(d, ARGS=types.SimpleNamespace(report=False, json=True, ask=False), OUT=sys.stdout, disk=lambda: None, packages=lambda: True, hands=one("hands"), signed_in=one("sign"), ears=one("ears"), window=lambda: None, running=lambda: False,
+        with Swap(d, ARGS=types.SimpleNamespace(report=False, json=True, ask=False), OUT=sys.stdout, disk=lambda: None, packages=lambda: True, hands=one("hands"), signed_in=one("sign"), ears=one("ears"), window=lambda: None, running=lambda: False, its_parts=lambda s: None,
                   rights=lambda: None, the_way=lambda s: None, mind=lambda *a: order.append("mind"), microphone=lambda s: None, sound=lambda s: None), Swap(parts, now=lambda: s, told=lambda s: dict(brain="b", voice="v")), Swap(d.os, _exit=out.append), Swap(d, print=lambda *a, **k: None):
             t = time.perf_counter(); d.main(); return time.perf_counter() - t
     d.SHORT = True; d.ARGS = d.OUT = d.print = None; had = getattr(sys, "getwindowsversion", None); sys.getwindowsversion = lambda: types.SimpleNamespace(build=26100)
