@@ -293,6 +293,12 @@ def doing():
 
         t, w = world(A); r = does(t, w, "open", n=3); check("the first three", [u for u, _ in opened] == [f"https://b1{n}.example/story" for n in range(3)] and all(x is None for _, x in opened) and r.startswith("Opened 3 in new tabs") and w.now == 1, repr(r))
         r = does(t, w, "open", n=9); check("fewer than he wants", "only 5 here" in r, repr(r)); t, w = world(A); r = does(t, w, "open", n=11); check("never more than ten", type(r) is Trouble and not opened, repr(r))
+        t, w = world(A); look, click, gone = w.steady, w.click, [0]
+        def pressed(r): click(r); gone[0] = 2
+        def steady():
+            if gone[0]: gone[0] -= 1; raise pilot.Stop("cannot read the window (0x80131505)")
+            return look()
+        w.click, w.steady = pressed, steady; r = does(t, w, "next"); check("nothing to read between two pages is no failure", w.url.endswith("page=2") and r == "Page 2.", repr(r))
         t, w = world(A); risky[0] = "lamp 11"; r = does(t, w, "open", n=2); check("a link that would need a yes is left out", [u for u, _ in opened] == ["https://b10.example/story", "https://b12.example/story"] and not asked, repr(r)); risky[0] = None
         t, w = world(A); halt[0] = 2; r = does(t, w, "open", n=5); check("stop in the middle", isinstance(r, pilot.Halt) and len(opened) == 2 and w.now == 1); halt[0] = False; broken[0] = "b11"
         t, w = world(A); r = does(t, w, "open", n=4); check("one that does not load is said", "1 did not load" in r and r.startswith("Opened 3") and w.now == 1, repr(r)); broken[0] = ""

@@ -566,7 +566,7 @@ class Trail:
                     return True
             except pages.Private:
                 raise
-            except Unsure:                      # it changed in the middle of being read
+            except Stop:                        # it changed in the middle of being read, or there is no page to read between two of them
                 pass
             now = time.perf_counter()
             if now > late or now > end and not page.coming():

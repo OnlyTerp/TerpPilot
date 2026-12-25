@@ -10,7 +10,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 import reflex
 import undo
-from pilot import Unsure
+from pilot import Private, Stop, Unsure
 from pc import Trouble
 
 any_of = lambda *x: "|".join(x)
@@ -658,7 +658,13 @@ class Sift:
         end, last = time.perf_counter() + most, None
         while time.perf_counter() < end:
             self.check()
-            rows = self.read(page)
+            try:
+                rows = self.read(page)
+            except Private:
+                raise
+            except Stop:                        # between two pages there is nothing to read
+                time.sleep(.06)
+                continue
             now = seen_in(rows, page.url)
             if test(rows, now) and now == last:
                 return rows

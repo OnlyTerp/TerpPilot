@@ -196,6 +196,12 @@ def on_paper():
     p = Shop("turns"); r = go(p, "cheapest first"); check("one that turns round is pressed until the prices go up", p.sort == "up" and r == "Sorted by Price, low to high, 8 results", (r, p.did))
     p = Shop("turns"); r = go(p, "most expensive first"); check("and once when once is right", p.did == ["Price"] and "high to low" in r, (r, p.did))
     p = Shop("lies"); r = go(p, "cheapest first"); check("a page that says low to high and shows the dearest first is not believed", r.startswith("Trouble"), r)
+    p = Shop(); look, put, gone = p.steady, p.set, [0]
+    def written(r, value): put(r, value); gone[0] = 2
+    def steady():
+        if gone[0]: gone[0] -= 1; raise pilot.Stop("cannot read the window (0x80131505)")
+        return look()
+    p.set, p.steady = written, steady; r = go(p, "cheapest first"); check("nothing to read between two pages is no failure", r.startswith("Sorted by Price: Low to High"), r)
     p = Shop("dead"); r = go(p, "cheapest first"); check("a list that does not change is told", r.startswith("Trouble"), r)
     p = Shop(); r = go(p, "sort by distance"); check("an order it does not have goes to the planner", r.startswith("Unsure") and p.did == [], r)
     r = go(p, "only the blue ones"); check("only the blue ones", p.on == {"Blue"} and r == "Filtered by Blue, 3 results", r)

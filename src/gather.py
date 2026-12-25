@@ -16,7 +16,7 @@ import undo
 import webstate
 from page import comtypes                   # through there, because it first says how this program uses threads
 from pc import Declined, Trouble
-from pilot import Halt, Stop, Unsure
+from pilot import Halt, Private, Stop, Unsure
 
 MOST, FURTHEST = 10, 50                     # pages, when he says none, and whatever he says
 APART = 1.0                                 # seconds between two pages, so that no site is hammered
@@ -106,7 +106,14 @@ def things(rows):
 
 def compared(sheets, want):
     """(all the things once, those that fit, the best ones first, the sign of their money). Raises Unsure where the pages cannot be compared."""
-    base, some, sign = results.sorted_out(results.merge(*[s.items for s in sheets]), want)
+    low, all_ = {}, results.merge(*[s.items for s in sheets])
+    for i in (i for s in sheets for i in s.items if i.price is not None and not i.sold):
+        low[i.key] = min(low.get(i.key, i), i, key=lambda i: i.price)
+    for n, i in enumerate(all_):                # the same thing at two prices: merge() keeps the one it saw first, but the lower one is the answer
+        x = low.get(i.key)
+        if x and i.price is not None and (x.money, x.per) == (i.money, i.per) and x.price < i.price:
+            all_[n] = replace(i, **{k: getattr(x, k) for k in ("price", "low", "upto", "old", "sure", "row")})
+    base, some, sign = results.sorted_out(all_, want)
     return base, some, results.pick(some, want["by"], len(some) or 1), sign
 
 
@@ -194,12 +201,22 @@ class Gather:
                 return
             self.sleep(min(left, .1))
 
+    @staticmethod
+    def look(page):
+        """The page as it is now. Between two pages there is nothing to read for a moment."""
+        try:
+            page.steady()
+        except Private:
+            raise
+        except Stop:
+            pass
+
     def blocked(self, page):
         """What stands in place of the results, in a sentence, or nothing. A page that is still coming gets a moment."""
         end = self.clock() + 4
         while (it := webstate.of(page)) and it.kind in ("loading", "blank") and self.clock() < end:
             self.nap(.25)
-            page.steady()
+            self.look(page)
         return f"{it.text} {it.help}".strip() if it and it.kind != "soldout" else ""
 
     def read(self, page, before=frozenset()):
@@ -220,6 +237,8 @@ class Gather:
                 break
             had = sheet.keys
             self.nap(.25)
+            if not rows:                        # the page itself can be another one by now
+                self.look(page)
         if not items:                           # not clear as a whole: then what can be seen of it
             sheet.items, sheet.whole = results.Results(self.host).read(page)
         sheet.pager = trail.pager(rows, page.url)
@@ -273,6 +292,21 @@ class Gather:
             except (Stop, Trouble, comtypes.COMError):
                 press = False
         return False
+
+    def returned(self, page, start, e):
+        """It ended before anything was compared: he is brought back from where that was, and the error says so."""
+        why = "the page changed while I read it" if isinstance(e, comtypes.COMError) else str(e).rstrip(".")
+        try:
+            page.steady()
+            if self.shows(page, start, None):
+                return e                        # nothing was turned
+        except (Stop, comtypes.COMError):
+            pass
+        try:                                    # a wall is the better reason
+            why = self.blocked(page).rstrip(".") or why
+        except (Stop, comtypes.COMError):
+            pass
+        return Trouble(why + (". You are back where you started" if self.reach(page, start, [start]) else ". I could not get back to where you started"))
 
     def visit(self, page, sheet, item):
         """Open the address of a page he was on a moment ago."""
@@ -342,15 +376,18 @@ class Gather:
             if scope != "next" and start.number != 1 and (start.number or start.pager.previous):
                 if not start.number:
                     raise Unsure("it is not to be seen which page this is")
-                self.turn(page, "page", 1)
-                if bad := self.blocked(page):
-                    raise Trouble(bad.rstrip("."))
                 try:
-                    here = self.read(page, start.keys)
-                    sheets = [here] if scope == "first" and start.number > most and not than else [start, here]
-                    compared(sheets, want)
-                except Unsure as e:             # a page was turned already, so this is no longer for somebody who begins with nothing done
-                    raise Trouble(f"the first page cannot be compared: {e}") from None
+                    self.turn(page, "page", 1)
+                    if bad := self.blocked(page):
+                        raise Trouble(bad.rstrip("."))
+                    try:
+                        here = self.read(page, start.keys)
+                        sheets = [here] if scope == "first" and start.number > most and not than else [start, here]
+                        compared(sheets, want)
+                    except Unsure as e:         # a page was turned already, so this is no longer for somebody who begins with nothing done
+                        raise Trouble(f"the first page cannot be compared: {e}") from None
+                except (Stop, Trouble, comtypes.COMError) as e:
+                    raise self.returned(page, start, e) from None
             why = self.walk(page, here, sheets, want, most + (scope == "next"), scope)
         except Halt:                            # he hears what there is so far
             me.report = f"Stopped. So far: {self.told_so_far(sheets, want, than)}"

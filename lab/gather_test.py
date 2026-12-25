@@ -176,6 +176,24 @@ def walking():
     s = stock(3); s[0] = [(n, p, "") for n, p, _ in s[0]]; g, w, L, _ = world(s); r = does(g, w, "find the best rated one on all pages"); check("no ratings here: the planner's, before anything is pressed", isinstance(r, Unsure) and not w.did, repr(r))
     s = [[x + (("free",) if i % 2 else ()) for i, x in enumerate(p)] for p in stock(3)]; g, w, L, _ = world(s); r = does(g, w, "find the cheapest with free delivery on all pages"); check("what fits, and what does not say", ends(r, "9 come with free delivery", "1 is cheaper, but does not clearly say"), r)
 
+    s = stock(4); s[3] = [("Copper lamp model 10", "$41.00", "3.1")] + s[3]; g, w, L, _ = world(s); r = does(g, w, all_); check("the same lamp for less further on: the lower price is the answer", ends(r, "4 pages, 24 things.", "The cheapest is Copper lamp model 10, $41", "on page 4", "Page 4 is open now") and w.n == 4, r)
+    s = stock(4); s[0] = [(n, p.replace("$", "€"), x) for n, p, x in s[0]]; g, w, L, _ = world(s, first=3); r = does(g, w, all_); check("page one in another currency: he is brought back", type(r) is Trouble and "currency" in str(r).replace("not all of one kind", "currency") and "back where you started" in str(r) and w.n == 3, (repr(r), w.did))
+    g, w, L, _ = world(stock(4), first=3, instead={1: ("Sign in", wall)}); r = does(g, w, all_); check("page one is a wall: he is brought back", type(r) is Trouble and "sign in" in str(r).casefold() and "back where you started" in str(r) and w.n == 3, (repr(r), w.did))
+    g, w, L, asked = world(stock(4), first=3); L.risky = "1"; r = does(g, w, all_); check("page one needs a yes he does not give: nothing turned, nothing claimed", isinstance(r, Trouble) and "back" not in str(r) and w.n == 3, repr(r))
+    # Windows says for a moment that the page is gone, and only a new look finds the next one
+    g, w, L, _ = world(stock(3, p2=mini)); gone_ = [0]; look, turned = w.steady, w.go
+    def turns(n): turned(n); gone_[0] = 2
+    def whole(page):
+        if gone_[0] > 1: raise Unsure("the page changed while I read it")
+        return page.here()
+    def steady():
+        if gone_[0]:
+            gone_[0] -= 1
+            if gone_[0]: raise pilot.Stop("cannot read the window (0x80040201)")
+        return look()
+    def until(page, test, wait): look(); return test(page.here())
+    w.go, w.steady, g.turner.whole, g.turner.until = turns, steady, whole, until; r = does(g, w, all_); check("a page that is gone for a moment is looked at again", ends(r, "3 pages, 19 things.", "on page 2"), (r, w.did))
+
     for n in (0, 1, 2):
         g, w, L, _ = world(stock(6, p2=mini)); L.halt = lambda: len(w.did) > n; r = does(g, w, all_)
         check(f"stop after {n + 1} turned: no other page, and what there is so far", isinstance(r, pilot.Halt) and len(w.did) == n + 1 and L.report.startswith(f"Stopped. So far: {gather.plural(n + 1, 'page')}, ") and ("Tiny" in L.report) == (n > 0), (repr(r), w.did, L.report))
