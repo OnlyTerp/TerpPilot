@@ -12,7 +12,7 @@ import privacy
 import reflex
 import undo
 import words
-from pc import Declined, Trouble, keep
+from pc import Busy, Declined, Trouble, bytes_of, keep
 
 NEAR, AGAIN = 600, 60           # seconds that "the list" means the one just spoken of; that "add bread" alone does
 SHOPPING, TODO, NOTES = "shopping", "to-do", "notes"
@@ -237,7 +237,7 @@ class Lists:
             except UnicodeEncodeError:
                 raw = "".join(new).encode("utf-8-sig")
             keep(path, raw)
-            if path.read_bytes() != raw:
+            if bytes_of(path) != raw:
                 raise Trouble(f"{path.name} did not take that")
             olds, news = list(map(self.item, lines)), list(map(self.item, new))
             had = set(olds)
@@ -248,9 +248,12 @@ class Lists:
 
         def put_back():
             with self.lock:
-                if not path.exists() or path.read_bytes() != raw:
+                if bytes_of(path) != raw:
                     raise undo.Left(f"{cap(self.his(name))} changed since, so I left that alone.")
-                path.unlink() if was is None else keep(path, was)
+                try:
+                    path.unlink() if was is None else keep(path, was)
+                except OSError:                 # it is open in another program. A PermissionError would be taken for his no
+                    raise Busy(f"{path.name} cannot be deleted right now")
             self.show()
         if back:
             past = undo.past(self.host)         # a click in the panel is one thing by itself, whatever he asked for last or is still being done

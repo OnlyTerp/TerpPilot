@@ -151,6 +151,14 @@ def checked():
     try: said = r.says("add tea to my shopping list")
     finally: Path.read_bytes = real
     check("another list that is locked does not turn it into a failure", r.r["status"] == "done" and said == "Added tea to your shopping list.", r.r)
+    for was in (None, "eggs\r\n"):              # undo while another program has the list open: the first time it is a file to delete, the second time one to write
+        r = Room(**({"shopping": was} if was else {})); r.says("add milk to my shopping list"); path, real = r.file("shopping"), (Path.unlink, Path.replace)
+        def shut(f): return lambda self, *to, **k: (_ for _ in ()).throw(PermissionError(13, "in use", str(path))) if path in (self, *to) else f(self, *to, **k)
+        Path.unlink, Path.replace = map(shut, real)
+        try: ok, said = r.back()
+        finally: Path.unlink, Path.replace = real
+        check(f"undo while the list is open elsewhere ({was!r}): he hears which file, and not that he said no", not ok and path.name in said and "said no" not in said, said)
+        check("and undo that once more does it", r.back() and r.k.items("shopping") == (["eggs"] if was else []), r.k.items("shopping"))
     r = Room(shopping="milk\r\neggs\r\ntea\r\n", yes=False)
     for said, item, asks in (("check my shopping list", "milk", True), ("take milk off my shopping list", "eggs", True), ("turn off the lights and read my shopping list", "tea", True), ("I bought the milk, so take it off my shopping list", "milk", False)):
         r.asked.clear(); r.l.spoken = said

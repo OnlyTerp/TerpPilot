@@ -37,6 +37,10 @@ class Declined(Trouble):
     """He was asked and said no. That ends the request: the brain does not get to try the same thing again."""
 
 
+class Busy(Trouble):
+    """A small file could not be read or written just now, because another program holds it or the disk is full. A moment later it may work."""
+
+
 def keep(path, text):
     """Writes a small file as a whole or not at all: the old one stays until the new one is complete."""
     new = path.with_name(path.name + ".new")
@@ -56,7 +60,7 @@ def keep(path, text):
     except OSError as e:
         with contextlib.suppress(OSError):
             new.unlink()                        # half of it, or all of it under a name that nobody looks for
-        raise Trouble("the disk is full" if e.errno == 28 or getattr(e, "winerror", 0) in (39, 112) else f"{path.name} cannot be written")
+        raise Busy("the disk is full" if e.errno == 28 or getattr(e, "winerror", 0) in (39, 112) else f"{path.name} cannot be written")
 
 
 def bytes_of(path, tries=10):
@@ -68,7 +72,7 @@ def bytes_of(path, tries=10):
             return None
         except OSError:                         # another program is looking at it, or puts a new one in its place
             if not left:
-                raise Trouble(f"{path.name} cannot be read right now")
+                raise Busy(f"{path.name} cannot be read right now")
             time.sleep(.03)
 
 

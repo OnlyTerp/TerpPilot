@@ -246,6 +246,9 @@ def take(me, step):
                 continue
             except Left as e:
                 bad += [] if away else [str(e)]         # it was on the page that he has just left again
+            except pc.Busy as e:            # as with Held: the file is as it was, and the way back is still good
+                bad.append(f"I could not put back {'it' if d.said.endswith('.') else d.said}: {e}.")
+                continue
             except PermissionError:
                 bad.append("You said no, so I left it.")
                 continue                # he may still want it later, as after a stop in the middle
