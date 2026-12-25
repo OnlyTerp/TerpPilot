@@ -88,8 +88,8 @@ def of_time(m):
     h, minute, exact = n(raw), n(m["m"] or (m["both"] or "")[-2:] or "0"), bool(m["m"]) and raw[0] == "0"
     if m["off"]:
         off = 30 if m["off"] == "half" else 15 if "quarter" in m["off"] else n(m["off"])
-        if not off or off > 59 or h > 12 or m["off"] == "half" and m["way"] != "past":
-            return None
+        if not off or off > 59 or h > 12 or m["off"] == "half" and m["way"] != "past" or off < 13 and off not in (5, 10) and m["way"] in ("to", "till") and " minute" not in m[0]:
+            return None                         # "from 6 to 8 pm" is no 7:54
         h, minute = (h, off) if m["way"] in ("past", "after") else (h - 1 if h > 1 else 12, 60 - off)
     return None if h > 23 or minute > 59 or m["oc"] and h > 12 else (h, minute, m["part"] or "", exact or h > 12 or h == 0)
 

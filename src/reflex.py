@@ -161,8 +161,8 @@ def number(text):
 SPAN = r"(?:[\w.]+(?: [\w.]+)? and a half (?:hours?|minutes?|mins?)|(?:a |three )?quarters? of an hour|(?:half an|an?|[\d.]+|\w+(?: \w+)?) (?:hours?|minutes?|mins?|seconds?|secs?)(?: and a half)?)"
 SPANS = rf"({SPAN}(?:(?: and)? {SPAN}){{0,2}})"
 CLOCK = [re.compile(x) for x in (
-    rf"(?:(?:set|start|make|put on|give me|add|create) )?(?:me )?(?:(?:an?|another|the|my) )?(?:(?P<b>[a-z]+(?: [a-z]+)?) )?timer (?:(?:for|of|to) )?{SPANS}(?: (?:for|called|named|labeled) (?:the |my |an? )?(?P<a>.+))?",
-    rf"(?:(?:set|start|make|put on|give me|add|create) )?(?:me )?(?:(?:an?|another) )?{SPANS} timer(?: (?:for|called|named|labeled) (?:the |my |an? )?(?P<a>.+))?",
+    rf"(?:(?:set(?: up)?|start|make|put on|give me|add|create) )?(?:me )?(?:(?:an?|another|the|my) )?(?:(?P<b>[a-z]+(?: [a-z]+)?) )?timer (?:(?:for|of|to) )?{SPANS}(?: (?:for|called|named|labeled) (?:the |my |an? )?(?P<a>.+))?",
+    rf"(?:(?:set(?: up)?|start|make|put on|give me|add|create) )?(?:me )?(?:(?:an?|another) )?{SPANS} timer(?: (?:for|called|named|labeled) (?:the |my |an? )?(?P<a>.+))?",
     rf"remind me in {SPANS} (?:to |about |that )(?P<a>.+)", rf"remind me (?:to |about )(?P<a>.+) in {SPANS}")]
 # "Cancel the timer for ten minutes", "change the timer to fifteen", "set a set a timer": these are no names of a new one
 NO_NAME = re.compile(r"\b(?:\w|the|my|an|this|that|your|no|not|don't|never|cancel|delete|remove|stop|end|kill|clear|drop|disable|enable|dismiss|silence|mute|skip|forget|move|push|shift|missed|miss|check|pause|resume|unpause|snooze|change|adjust|edit|reset|restart|extend|"
@@ -170,11 +170,11 @@ NO_NAME = re.compile(r"\b(?:\w|the|my|an|this|that|your|no|not|don't|never|cance
 # He takes it back or says it again in the same breath: "to call mom, no, at six", "for the pasta, make that twelve", "never mind". "To say no to the raffle", "for the no knead bread" and "I mean it" are what it is about
 TURNED = re.compile(r"\b(?:never ?mind|scratch that|on second thought|i meant|i mean(?! it\b)|actually|no don't|or rather|make (?:it|that)(?= (?:\d|at\b|for\b|in\b|a (?:quarter|half)\b|half\b|quarter\b|" + "|".join([*NUMBERS, *TENS]) + r"\b)))\b|\b(?:forget|cancel) (?:it|that|about it)$|"
                     r"(?<!\bsay)(?<!\bsays)(?<!\bsaid)(?<!\bsaying)(?<!\bthe)(?<!\ba)(?<!'s)(?<!\bis)(?<!\bare)(?<!\bhas)(?<!\bhave)(?<!\bwith)(?<!\bmy)(?<!\bi'm)(?<!\bam)(?<!\bso)(?<!\bfeel) (?:no|nope|sorry|oops)\b|(?<!\bto)(?<!\bthe)(?<!\ba)(?<!'t)(?<!\bi)(?<!'ll)(?<!\bwill)(?<!\bcan)(?<!\bshould) (?:wait|hold on)(?! (?:for|in|at|on|by|until|till|with|here|there|times?|list)\b)\b|"
-                    r"\b(?:to to|the the|a a)\b")
+                    r"\b(?:to to|the the|a a)\b|\b(?:or|not) at (?=\d|(?:" + "|".join(NUMBERS) + r")\b)")
 # A second one without its unit: "for the soup, twelve for the rice", "to pick up Emma, at five to pick up Liam"
 SECOND = re.compile(r"\b(?:\d+|" + "|".join([*NUMBERS, *TENS]) + r") for the\b|\b(?:at|in) (?:\d[\d ]*|(?:(?:" + "|".join([*NUMBERS, *TENS]) + r") ?){1,3})(?:o'?clock |[ap]m )?(?<= )(?:to|about) (?!(?:\d|noon|midnight|" + "|".join([*NUMBERS, *TENS]) + r")\b)")
 # The time behind it is not the reminder's when the words before it want it: "to tell Sam the meeting is at five", "to ask Ken if he can work on Saturday"
-WANTS = re.compile(r"^that\b|\b(?:is|are|was|were|am|be|starts?|starting|begins?|leaves|leaving|closes?|opens|ends|arrives?|arriving|departs?|lands?|due|happens|(?:he|she|it|that|there|who|what|where|when|dinner|lunch|mom|dad|everyone|meeting|call|party|game|show)'s)$|"
+WANTS = re.compile(r"^that\b|\b(?:is|are|was|were|am|be|starts?|starting|begins?|leaves|leaving|closes?|opens|ends|arrives?|arriving|departs?|lands?|due|happens|(?:he|she|it|that|there|who|what|where|when|dinner|lunch|mom|dad|everyone|meeting|call|party|game|show)'s|(?:is|are|he|she|they|we|you) (?:not )?\w+ing)$|"
                    r"\b(?:if|whether|because|when|who|which|why|i'm|i'll|he's|she's|we're|we'll|they're|you're)\b.* |\b(?:trip|meeting|flight|train|book|game|show|shift|flights|trains|class|one|email|bill) that .+")
 
 
