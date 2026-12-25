@@ -112,6 +112,11 @@ class LocalVoice(Silent):
             pass
         while True:
             n, line, whole = self.lines.get()
+            if n is None:                       # close(): a voice like Kokoro holds hundreds of megabytes, and he may choose another one many times
+                if isinstance(engine, Server):  # it may have come up only after that
+                    engine.close()
+                self.engine = None
+                return
             with self.lock:
                 before = next((self.saying[i - 1][1] if i else "" for i, s in enumerate(self.saying) if s[0] == n), None)
             if before is None:                  # hushed meanwhile
@@ -191,8 +196,9 @@ class LocalVoice(Silent):
 
     def close(self):
         self.hang_up()
-        if isinstance(self.engine, Server):
-            self.engine.close()
+        if isinstance(engine := self.engine, Server):
+            engine.close()
+        self.lines.put((None, "", False))
 
 
 # ---- the voices -----------------------------------------------------------

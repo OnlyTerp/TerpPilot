@@ -50,6 +50,29 @@ def rows():
     check("what is private is taken out of the long form too", got[6]["again"] is False and "hunter2" not in json.dumps(got[6]), got[6])
 
 
+def cut_lines():
+    """Copied from a page or a document, a text can have line ends in it that are none in the file."""
+    logs = OUT / "cut"; logs.mkdir(); said = ["find a\u2028b", "find a\u0085b", "find a\u20285\u2028b", "open weather"]; line = lambda kind, **f: json.dumps(dict(at=time.time(), kind=kind, **f), ensure_ascii=False) + "\n"
+    (logs / "a.jsonl").write_text("".join(line("result", status="done", say="Done.", ms=9) + line("trace", goal=g, way="brain") for g in said), "utf-8")
+    try: got = [x["goal"] for x in app.Server.history(types.SimpleNamespace(logs=logs))][::-1]
+    except Exception as e: got = repr(e)
+    check("a request with another kind of line end in it is in the history, and does not take the list with it", got == said, got)
+
+
+def order():
+    """What he typed on a day is in one file, and each call in its own."""
+    logs = OUT / "order"; logs.mkdir(); day, base = time.strftime("%Y-%m-%d"), time.time() - 600
+    line = lambda at, kind, **f: json.dumps(dict(at=base + at, kind=kind, **f)) + "\n"
+    ran = lambda at, goal: line(at, "step", text="Did " + goal, ok=True) + line(at + 1, "result", status="done", say="Done.", ms=9) + line(at + 1, "trace", goal=goal, way="brain")
+    (logs / f"{day}_typed.jsonl").write_text(ran(0, "open one") + line(30, "step", text="Began four", ok=True) + ran(200, "open five"), "utf-8")
+    (logs / f"{day}_100000.jsonl").write_text(ran(10, "open two") + ran(20, "open three") + line(40, "step", text="Did open four", ok=True) + line(41, "result", status="done", say="Done.", ms=11000) + line(41, "trace", goal="open four", way="brain"), "utf-8")
+    (logs / f"{day}_090000.jsonl").write_text(line(-300, "step", text="Did what was never finished", ok=True), "utf-8")
+    got = app.Server.history(types.SimpleNamespace(logs=logs)); seen = [(x["goal"], [s["text"] for s in x["steps"]]) for x in got]
+    check("typed and spoken requests of one day stand in the order in which he asked, the newest first", [g for g, _ in seen] == ["open five", "open four", "open three", "open two", "open one"], seen)
+    check("one that was typed before a call and ended in it has all its steps, and the next one has only its own", dict(seen)["open four"] == ["Began four", "Did open four"] and dict(seen)["open five"] == ["Did open five"], seen)
+    check("TerpPilot was closed in the middle of a request: its steps do not stand under the first one after that", dict(seen)["open one"] == ["Did open one"], seen)
+
+
 def answers():
     s = Quiet(); of = ("Run this on your PC", "npm install"); t, got = ask(s, *of); until(lambda: s.pending); shown = list(s.sent); first = s.pending
     check("Answer: the same question, word for word, once more", s.ask_again(of) is True and s.sent[-1] == dict(shown[0], again=True), s.sent)
@@ -98,6 +121,32 @@ def jobs():
     check("a video job that waits has the same button", j.step == "Make 3 clips: from game.mp4" and s.sent and s.sent[-1]["t"] == "hold" and s.pending, (j.step, s.sent)); s.answer(False, "click"); t.join(3)
 
 
+def coming_up():
+    """A call that is coming up can take half a minute when the voice service does not answer. The bar has only this one connection."""
+    import asyncio, aiohttp, socket
+    with socket.socket() as x: x.bind(("127.0.0.1", 0)); port = x.getsockname()[1]
+    server, did, go = app.Server(port=port, logs=OUT / "coming/calls"), [], threading.Event(); server.shelled = True
+    def start(sdp, voice): did.append("dials"); go.wait(5); did.append("call"); return "sdp"
+    s = server.session = types.SimpleNamespace(call=0, wake=None, drafting=False, line=types.SimpleNamespace(shown=[]), rings=lambda: None, back_again=lambda: None, start=start, end=lambda why="", call=None: did.append(f"end {why or call}"), stop=lambda: did.append("stop"), clicked=lambda yes: did.append(yes),
+                                               sound=lambda data: did.append("sound"), written=lambda text: did.append(text), host=None, dictation=types.SimpleNamespace(drop=lambda: None))
+    server.run()
+
+    async def page():
+        async with aiohttp.ClientSession() as c, c.ws_connect(f"http://127.0.0.1:{port}/live?k={server.key}", headers=dict(Origin=f"http://127.0.0.1:{port}")) as ws:
+            says = lambda **m: ws.send_json(m)
+            async def until(ok, wait=3):
+                end = time.time() + wait
+                while time.time() < end and not ok(): await asyncio.sleep(.01)
+                return ok()
+            await says(t="offer", sdp="x"); await until(lambda: did); await ws.send_bytes(b"12"); await says(t="stop"); await says(t="answer", yes=False); await says(t="type", text="close it"); await says(t="end"); await until(lambda: "close it" in did, 1.5)
+            check("Stop, a no and what he types count at once while a call is coming up", sorted(map(str, did)) == ["False", "close it", "dials", "stop"], did); go.set(); await until(lambda: "end 1" in did)
+            check("what belongs to the call waits for it and keeps its order", [x for x in did if x in ("call", "sound", "end 1")] == ["call", "sound", "end 1"], did); did.clear(); go.clear(); await says(t="offer", sdp="x"); await until(lambda: did)
+        await asyncio.sleep(.3); early = list(did); go.set(); end = time.time() + 3
+        while time.time() < end and "end the window closed" not in did: await asyncio.sleep(.01)
+        check("the window closed while it was coming up: it ends once it is there, and not before", early == ["dials"] and did == ["dials", "call", "end the window closed"], (early, did))
+    asyncio.run(page())
+
+
 def timers():
     at = time.time() + 720; h = types.SimpleNamespace(lock=threading.RLock(), state=dict(routines={}, watchers=[], schedules=[]), live={}, timers=types.SimpleNamespace(list=[dict(at=at, what="tea")], name=pc.Timers.name, often=pc.Timers.often))
     got = habits.Habits.listed(h)["timers"][0]; check("a timer comes with the moment it rings", got["at"] == at and got["text"] == "Tea" and got["about"].startswith("Rings at "), got); h.timers.list[0].update(what="take my pills", days=[0, 1, 2, 3, 4, 5, 6])
@@ -114,4 +163,4 @@ def pages():
 
 
 if __name__ == "__main__":
-    pages(); rows(); answers(); again(); jobs(); timers(); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))
+    pages(); rows(); cut_lines(); order(); answers(); again(); jobs(); coming_up(); timers(); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))

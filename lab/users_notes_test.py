@@ -106,7 +106,7 @@ check("a layout and one more thing to do are two", saved("save this layout as my
 check("a name with an and in it", (saved("save this layout as my work setup"), saved("save this layout as research and writing")) == ("work", "research and writing"), saved("save this layout as research and writing"))
 G = guide.Guide(HOST); window = Fake(rows={})
 check("go back, without a guide, is not the guide's", G.quick("go back", window) is None)
-G.lesson = Fake(open=True, lending=None)
+G.lesson = Fake(open=True, lending=None, past=["a step before this one"])
 for x, act in (("go back", "back"), ("back", "back"), ("go back a step", "back"), ("go back please", "back"), ("skip this", "skip"), ("go back to the calendar", None)):
     check(f"in a guide: {x}", (G.quick(x, window) or {}).get("act") == act, G.quick(x, window))
 

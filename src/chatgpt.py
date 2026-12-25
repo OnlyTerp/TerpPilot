@@ -18,9 +18,9 @@ BILLED = "Codex is signed in with a key, so this would be billed. Sign in with C
 
 
 def servers():
-    """Names of the tool servers set up in Codex, so each can be switched off for this process only."""
+    """Names of the tool servers set up in Codex, so each can be switched off for this process only. Notepad and PowerShell may put a mark in front of the file, which Codex skips as well."""
     try:
-        return list(tomllib.loads((HOME / "config.toml").read_text("utf-8")).get("mcp_servers", {}))
+        return list(tomllib.loads((HOME / "config.toml").read_text("utf-8-sig")).get("mcp_servers", {}))
     except FileNotFoundError:
         return []
 
@@ -50,7 +50,7 @@ def hooked(rpc, thread):
     """Does he have programs of his own that Codex runs at some point of an answer? If that cannot be found out: yes. One he has not trusted yet, or that changed since, never runs."""
     try:
         config, found = HOME / "config.toml", rpc("hooks/list", dict(threadId=thread))["data"]
-        return any(d.get("errors") or any(h.get("enabled", True) and h.get("trustStatus") not in ("untrusted", "modified") for h in d["hooks"]) for d in found) or config.exists() and "notify" in tomllib.loads(config.read_text("utf-8"))
+        return any(d.get("errors") or any(h.get("enabled", True) and h.get("trustStatus") not in ("untrusted", "modified") for h in d["hooks"]) for d in found) or config.exists() and "notify" in tomllib.loads(config.read_text("utf-8-sig"))
     except (RuntimeError, LookupError, TypeError, OSError, ValueError):
         return True
 
