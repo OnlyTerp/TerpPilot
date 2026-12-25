@@ -66,4 +66,6 @@ check("copied with nothing over the first column: each heading stays over its ow
 check("  empty lines and spaces in front are still nothing", lambda: rows("\r\n \r\n  Name,Town\r\nAda,Rome\r\n\r\n"), [["Name", "Town"], ["Ada", "Rome"]])
 check("one copied column: a comma in a name or a price parts nothing", lambda: rows("Name\r\nSmith, John\r\nLee, Ann\r\n"), [["Name"], ["Smith, John"], ["Lee, Ann"]])
 check("  and quotes around it are still taken off", lambda: rows('Name\r\n"Smith, John"\r\n'), [["Name"], ["Smith, John"]])
+check("a file that Excel saved as Unicode Text can be read", lambda: rows(raw="Name\tTown\r\nZo\u00eb\tK\u00f6ln\r\n".encode("utf-16")), [["Name", "Town"], ["Zo\u00eb", "K\u00f6ln"]])
+check("  and the others as before", lambda: (rows(raw="Name;Town\r\nZo\u00eb;K\u00f6ln".encode("utf-8-sig")), rows(raw="Name;Town\r\nZo\u00eb;K\u00f6ln".encode("cp1252"))), ([["Name", "Town"], ["Zo\u00eb", "K\u00f6ln"]],) * 2)
 sys.stdout.flush(); print(f"{len(failed)} failed"); sys.exit(bool(failed))
