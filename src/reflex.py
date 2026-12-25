@@ -656,13 +656,20 @@ def hunt(text, page, look, tabs, recent, desktop):
     return Reflex("search", (box, what, address), f"results for {what}") if box or address else None
 
 
+IN_TAB = re.compile(r"\b(?:in|on) (?:the|my|that) (?!(?:current|same|active|open|browser|chrome)\b)(\w+) tab\b")         # plain() leaves that out
+ONLINE = re.compile(r"\b(?:in|on|from|using|with) (?:the browser|my browser|(?:google )?chrome)\b|\b(?:web ?site|site)\b")
+
+
 def find(text, page, look=None, desktop=None):
     """What to do for these words in this window, or nothing. look() reads the window and gives what is visible; it is only called
     when the words are about something in it, because the tabs alone are ten times faster to read. desktop knows the
     installed apps and the tabs of other browser windows."""
     said = plain(text)
     look, tabs, web = look or (lambda: getattr(page, "body", [])), getattr(page, "tabs", ()), hasattr(page, "tap")
-    recent = getattr(desktop, "seen", {})
+    recent, raw = getattr(desktop, "seen", {}), " ".join(words.clean(text))
+    if (m := IN_TAB.search(raw)) and not said.endswith(" tab") and not (m[1] in SITES and (t := tab_for(m[1], tabs, recent)) and t["selected"]):
+        return None                                 # "go back in the GitHub tab", and another one is in front
+    online = bool(ONLINE.search(raw))               # "open Spotify in my browser" is not the app
     if QUOTED.search(text) and HUNT.fullmatch(plain(held(text)[0])):
         return hunt(text, page, look, tabs, recent, desktop)
     if desktop and spelled(text):
@@ -742,6 +749,8 @@ def find(text, page, look=None, desktop=None):
         return Reflex("click", r, r["label"]) if r else Reflex("site", (t, HOMES[site], None if t else far_from(site, page, desktop)), f"{site} home")
     m = CLOSE.fullmatch(said)
     if m:
+        if online and not m[1].endswith(" tab"):
+            return None
         if m[1].endswith(" tab"):
             t = tab_for(m[1].removesuffix(" tab"), tabs, recent)
             return Reflex("close tab", t, t["label"]) if t and len(tabs) > 1 else None
@@ -767,7 +776,9 @@ def find(text, page, look=None, desktop=None):
         far = desktop.elsewhere(lambda found: tab_for(name, found, recent), page and page.at["window_id"]) if named and desktop else None
         if far:                                     # already open in another window: never open it twice
             return Reflex("far tab", (far[0], far[1]["id"]), far[1]["label"])
-        if desktop and not tab and not any(name in group for group in SAME) and desktop.has(name):
+        if online and desktop and not tab and name not in HOMES and desktop.has(name):
+            return None
+        if desktop and not tab and not (online and name in HOMES) and not any(name in group for group in SAME) and desktop.has(name):
             return Reflex("app", name, name)
         if desktop and not tab and name in HOMES:
             return Reflex("go", HOMES[name], name)
