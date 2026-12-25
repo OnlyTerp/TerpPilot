@@ -252,12 +252,13 @@ class Notices:
                 self.empty()
                 self.unread = False             # nothing in it is wanted any more
             elif self.unread:
-                mine, self.gone = self.rows, (min(since, self.gone[0] if self.gone else since), time.time())
+                mine, no, self.gone = self.rows, self.no, (min(since, self.gone[0] if self.gone else since), time.time())
                 try:
                     self.load()
                 except Trouble:
+                    self.stuck = True
                     return [self.path.name]     # and what is in it goes as soon as it can be read
-                self.rows, self.unread, self.gone = sorted([*self.rows, *mine], key=lambda x: x[0]), False, None
+                self.rows, self.no, self.unread, self.gone = sorted([*self.rows, *mine], key=lambda x: x[0]), [*self.no, *no], False, None
             self.save()
         if not self.written():
             return [self.path.name]
@@ -330,7 +331,7 @@ class Notices:
         if r.get("status") != "done" or not steps or not all(map(plain, steps)) or getattr(getattr(self.host, "s", None), "hush", False):
             return
         ask = understood(goal)
-        if not ask or privacy.secret(goal) or self.asked() or not self.his() or sent.BOOK.here() or self.private() or ask.name and not self.known(ask.name) or not self.habits() or not self.on():
+        if not ask or privacy.secret(goal) or self.asked() or not self.his() or self.private() or ask.name and not self.known(ask.name) or not self.habits() or not self.on():
             return
         with self.lock:
             if turn != self.turn:               # he said "forget" or "stop noticing" meanwhile

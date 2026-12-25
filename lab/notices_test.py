@@ -1,7 +1,7 @@
 """What it notices and offers: which requests count, when an offer is made, what a click or his words make of it, and how it is forgotten. No window, no model.
     python lab/notices_test.py [months]         months: more made-up months than the 40 of each kind, to choose the numbers at the top of src/notices.py"""
 from here import LAB, ROOT, SCRATCH
-import collections, datetime as dt, json, os, random, shutil, sys, time
+import collections, datetime as dt, json, os, random, shutil, sys, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
@@ -76,6 +76,11 @@ def counts():
     h.addons["habits"].running.add("x"); tell(n, "open Discord"); h.addons["habits"].running.clear(); check("nor what a schedule, a routine or another program asked for", not n.rows)
     was, privacy.names = privacy.names, privacy.Names(OUT / "private.txt"); privacy.names.add("Chase"); tell(n, "open Chase"); check("nor an app he keeps private", not n.rows, texts(n)); privacy.names = was
     h.terppilot.window = Fake(at=dict(window_id=77)); sent.BOOK.veiled[77] = True; tell(n, "open Discord"); h.terppilot.window = None; check("nor what he does in a private window", not n.rows)
+    was, sent.BOOK.here = sent.BOOK.here, lambda *a: True; tell(n, "open Discord"); sent.BOOK.here = was; check("nor a request that began in one, wherever he is now", not n.rows, texts(n))
+    look = [notices.understood(x) for x in ("switch to dark mode", "open dark mode")]; tell(n, "switch to dark mode", [dict(do="sys", act="theme")]); check("switch to dark mode is a look, and not an app of that name", look[0].kind == "look" and not look[0].name and look[1].kind == "open" and texts(n) == ["switch to dark mode"], (look, n.rows))
+    for what, do in (("forget", lambda: n.lately(time.time() - 600)), ("stop noticing", lambda: n.switch(False))):
+        n.lately(0); on = n.on; n.on = lambda: (setattr(n, "on", on), do(), True)[-1]; tell(n, "open Discord"); check(f"{what}, while a request is being counted: it is not written behind that", n.written() and not n.rows and not n.path.exists(), n.rows)
+    n.switch(True)
     tell(n, "open Discord"); tell(n, "undo that", []); check("what he takes back at once does not count", not n.rows, texts(n))
     tell(n, "open Discord"); check("what is kept: the minute and those words, nothing else", file(n) == dict(rows=[[int(time.time()) // 60 * 60, "open Discord"]], no=[]) or abs(file(n)["rows"][0][0] - time.time()) < 120, file(n))
     t = time.perf_counter(); [n.quick("play the next song on spotify") for _ in range(1000)]; check("it costs nothing while he speaks", time.perf_counter() - t < 1)
@@ -152,6 +157,19 @@ def offers():
     n.no = []; hb.state["routines"] = {"evening": dict(steps=["go to OBS", "mute", "open Discord", "volume 5"])}; hb.state["schedules"] = [dict(id=1, request="show me my calendar", at="10:00", days=[1], next=time.time() + 999)]
     check("nor is what he has already, under another name", not n.offers(), n.offers()); hb.state["routines"], hb.state["schedules"] = {}, []
 
+    hb.write({"Notepad++ routine": dict(steps=["volume 5"])}); fill(n, (["open Notepad++", "open OBS", "mute"], 19)); o = n.offers()[0]; n.show(); n.take(o["id"]); r = hb.state["routines"]
+    check("a routine of his own with that name is not replaced", len(r) == 2 and r["Notepad++ routine"]["steps"] == ["volume 5"] and r[o["name"]]["steps"] == ["open Notepad++", "open OBS", "mute"], r); hb.write(dict.fromkeys(r)); n.no = []
+    two = lambda: (fill(n, (["open Discord", "open OBS", "mute"], 19), (["open my calendar"], 9)), n.serve(n.quick("what have you noticed")))
+    was, privacy.names = privacy.names, privacy.Names(OUT / "later.txt"); two(); privacy.names.add("Discord"); got = n.offers(); check("an app he made private later is not offered any more, and what was counted of it goes", [o["kind"] for o in got] == ["routine", "schedule"][-len(got):] and "iscord" not in str(got) + str(n.rows) + str(file(n)) and "open my calendar" in texts(n), (got, n.rows)); privacy.names = was
+    two(); id = n.offers()[1]["id"]; n.rows = sorted([x[0] + 7200 * (x[1] == "open my calendar"), x[1]] for x in n.rows); why = refused(lambda: n.serve(n.quick("set up the second one"))); check("an offer that changed since he saw it is not taken", "changed" in str(why) and made() == ([], []), why)
+    n.clicked(dict(t="notice", do="take", id=id)); check("but once he has seen the new one", [x["at"] for x in hb.state["schedules"]] == ["11:00"], hb.state["schedules"]); hb.state["schedules"], n.no = [], []
+
+    two(); put, hb.put = hb.put, lambda *a: (time.sleep(.2), put(*a)); both = [threading.Thread(target=n.clicked, args=(dict(t="notice", do="take", id=id),)) for _ in range(2)]; [t.start() for t in both]; [t.join() for t in both]; hb.put = put; check("two clicks at once are one schedule", len(hb.state["schedules"]) == 1, hb.state["schedules"]); hb.state["schedules"], n.no = [], []
+    two(); past, back = h.terppilot.past, []; past.done.clear(); past.begin(); past.add("window", "the window", lambda: back.append(1)); n.clicked(dict(t="notice", do="take", id=id)); had = len(hb.state["schedules"]); me = Fake(past=past, goal="undo that", check=lambda: None)
+    undo.take(me, dict(do="undo")); check("undo after a click takes back that, and not what he had asked for before it", had == 1 and not hb.state["schedules"] and not back, (had, back)); undo.take(me, dict(do="undo")); check("which is what the next undo is about", back == [1], back); n.no = []
+    two(); step = n.quick("set up the first one"); n.serve(step); tell(n, "set up the first one", [step]); h.s.job = (1, "", [], Fake(waits=True)); tell(n, "volume 30"); h.s.job = (1, "", [], None); step = n.quick("set up the second one"); said = step and n.serve(step)
+    check("the second one after the first, also when a schedule finished in between", said and len(hb.state["routines"]) == len(hb.state["schedules"]) == 1, (step, made())); hb.write(dict.fromkeys(hb.state["routines"])); hb.state["schedules"], n.no = [], []; two(); h.asked.clear()
+
     for o in n.offers(): n.clicked(dict(t="notice", do="no", id=o["id"]))
     check("no ends an offer", not n.offers() and made() == ([], []), n.offers()); kept = file(n)["no"]; check("and leaves a mark without words", kept and all(len(x) == 16 for x in kept), kept)
     fill(n, (["open Discord", "open OBS"], 20), (["open my calendar"], 11)); check("for good: not at another time and not as a part of it", not n.offers(), n.offers())
@@ -169,6 +187,12 @@ def files():
     a.rows = [[now - 5 * i, "mute"] for i in range(5000)][::-1]; tell(a, "mute"); check("and never more than so many", len(a.rows) == notices.MOST and len(file(a)["rows"]) == notices.MOST and a.path.stat().st_size < 60000, len(a.rows))
     old = [now - 7200, "open Discord"]; a.rows = [old, [now - 400, "mute"], [now // 60 * 60, "open OBS"]]; a.lately(now - 600); check("forget the last ten minutes: gone here and on the disk, the rest stays", a.rows == [old] and file(a) == dict(rows=[old], no=["a" * 16]), file(a))
     keep, pc.keep = pc.keep, lambda *x: (_ for _ in ()).throw(Trouble("held")); a.rows.append([now, "mute"]); held = a.lately(now - 60); pc.keep = keep; check("a file that is held by another program is named", held == ["noticed.json"], held)
+    now = int(time.time()); kept = dict(rows=[old, [now - 60, "mute"]], no=["a" * 16]); read, stuck = pc.bytes_of, lambda p: (_ for _ in ()).throw(Trouble("held")) if Path(p).name == "noticed.json" else read(p)
+    for then in ("the next request", "the end of the app"):
+        n.path.write_text(json.dumps(kept), "utf-8"); pc.bytes_of = stuck; c = notices.Notices(h); c.no = ["c" * 16]; held = c.lately(now - 600); same = json.loads(n.path.read_text("utf-8")) == kept; pc.bytes_of = read
+        tell(c, "open OBS") if then == "the next request" else None; c.written(); c.close(); got = json.loads(n.path.read_text("utf-8"))
+        check(f"held from the start while he says forget: named, not written over, and cleaned with {then}", held == ["noticed.json"] and same and got["rows"][0] == old and "mute" not in str(got) and set(got["no"]) == {"a" * 16, "c" * 16}, (held, same, got))
+    n.path.write_text(json.dumps(kept), "utf-8"); pc.bytes_of = stuck; c = notices.Notices(h); pc.bytes_of = read; c.no = ["c" * 16]; held = c.lately(now - 600); check("and at once when it is free again", not held and file(c)["rows"] == [old] and set(file(c)["no"]) == {"a" * 16, "c" * 16}, (held, file(c))); c.close()
     a.lately(0); check("everything: the file is gone", not a.path.exists() and not a.rows and not a.no)
 
     a.rows, a.no = [old], ["b" * 16]; a.save(); a.written(); said = a.serve(a.quick("stop noticing")); check("stop noticing empties it", not a.path.exists() and not a.rows and not a.no and "deleted" in said, said)
