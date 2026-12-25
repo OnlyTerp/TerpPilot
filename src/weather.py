@@ -263,7 +263,8 @@ class Sky:
         days = {}
         for h in hours:
             days.setdefault(h.at.date(), []).append(h)
-        name = lambda d: "today" if d == self.now().date() else d.strftime("%A")
+        called = lambda d: d.strftime("%A") + (f" the {nth(d.day)}" if (d - min(days)).days > 6 else "")         # in ten days there are two Fridays
+        name = lambda d: "today" if d == self.now().date() else called(d)
         both = lambda hs: self.deg(min(h.warm for h in hs), max(h.warm for h in hs))
         lead = f"{label[0].upper()}{label[1:]}{there}: "
         if about in ("rain", "snow", "umbrella"):
@@ -279,7 +280,7 @@ class Sky:
             return lead + "; ".join(out) + "."
         likely = [d for d, hs in days.items() if self.wet(hs)[0] >= 60]
         what = "Snow" if likely and all(self.wet(days[d])[1].code in SNOW for d in likely) else "Rain"
-        return f"{lead}{both(hours)}. " + (f"{what} is likely {'nearly every day' if len(likely) > len(days) - 2 else 'on ' + listed([d.strftime('%A') for d in likely])}." if likely else "No day with much rain.")
+        return f"{lead}{both(hours)}. " + (f"{what} is likely {'nearly every day' if len(likely) > len(days) - 2 else 'on ' + listed([called(d) for d in likely])}." if likely else "No day with much rain.")
 
 
 class Weather:
