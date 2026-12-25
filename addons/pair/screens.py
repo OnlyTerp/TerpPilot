@@ -21,7 +21,9 @@ YESNO = re.compile(r"(?i)^(?:yes|no|allow|deny|reject|accept|decline|approve|don
 TYPED = re.compile(r"(?i)\(y\)es/\(n\)o.*\]:?\s*\S{0,12}$|[\[(]y(?:es)?/n(?:o)?(?:/\w+)*[\])]\s*(?:\[\w+\])?\s*[:?>]?\s*\S{0,5}$")       # the letters are typed: aider, and what installers ask
 SECRET = re.compile(r"(?i)(?:pass(?:word|phrase|code)|\bpin|token|api key|(?:verification|security|2fa) code)\b[^\n]{0,60}[:?>]\s*$")
 WAITS = re.compile(r"(?i)\b(?:enter to (?:select|submit|confirm)|enter (?:select|choose|confirm|submit|toggle)|esc (?:to cancel(?!, ?\d)|back|skip|dismiss|to exit|to go back))\b|⇆ ?select")       # how a dialog without numbers ends
-WORK = re.compile(r"(?i)esc (?:again )?(?:to )?interrupt|\(esc to cancel, ?\d|^\s*(?:[^\w\s] )?thinking\b.*esc to cancel|^\s?[^\w\s●⏺•⎿└├│┃>❯›✦$#-]\s+[^\s(].{0,90}…\s*(?:\(.*)?$|^[░█ ]*\s*(?:waiting for|updating repo map)\b")
+WORK = re.compile(r"(?i)esc (?:again )?(?:to )?interrupt|\(esc to cancel, ?\d|^\s*(?:[^\w\s] )?thinking\b.*esc to cancel|^\s?[^\w\s●⏺•⎿└├│┃>❯›✦$#-]\s+[^\s(].{0,90}…\s*(?:\(.*)?$|^\s?[^\w\s]\s+waiting for \d+ |^[░█ ]*\s*(?:waiting for|updating repo map)\b")
+CANCEL = re.compile(r"(?i)^ ?[^\w\s] .{0,90}\(esc to cancel\b")          # Copilot at work: the sign in front turns, and is now and then the one of an answer
+SPINS = re.compile(r"^[\u2801-\u28ff] |^✦ +Working\b")                    # the name of the window while Claude Code, Codex and Gemini work
 DONE = re.compile(r"(?i)^\s?[^\w\s●⏺•⎿>❯›$#-]\s+\w+ for (?:\d+[hms] ?)+\b|^\s*[─━ ]*worked for \d")
 LIMIT = re.compile(r"(?i)^\W*(?:(?:api )?error:? *)?(?:you(?:['’]ve| have) (?:hit|reached) your\b.{0,40}\blimit|(?:claude|codex|usage|session|weekly|5-hour|daily|rate|quota)\b.{0,30}\blimit (?:reached|exceeded)|usage limit reached|quota exceeded|you exceeded your current quota)")
 WRONG = re.compile(r"^\W*(?:API Error|(?:\[API )?Error:|stream disconnected|stream error|unexpected status|Connection (?:error|closed)|Unable to connect|litellm\.\w+)")
@@ -86,9 +88,9 @@ def place(rows, who, at=None):
             under = [x for x in rows[last + 1:] if not nothing(x)]
             if who == "claude" and not (n and rule(rows[n - 1])):          # it always has a line over it. A lone ❯ is what he said before, or part of a question
                 return ()
-            if len(under) > 6 or any(re.match(r"\W*\d{1,2}[.)]\s", x) or WAITS.search(x) or TYPED.search(x) or re.search(r"(?i)allow (?:once|always)|\breject\b", x) or ASKED.search(x) and not FOOT.search(x) for x in under):
+            if len(under) > 6 or any(re.match(r"\W*\d{1,2}[.)]\s", x) or WAITS.search(x) or TYPED.search(x) or re.search(r"(?i)allow (?:once|always)|\breject\b", x) or (ASKED.search(x) or YESNO.match(bare(x))) and not FOOT.search(x) for x in under):
                 return ()
-            if who == "aider" and under:
+            if who == "aider" and last < end or who == "codex" and rows[n][0] == " ":            # Codex has it at the left edge
                 return ()
             return n, last
     return ()
@@ -179,6 +181,23 @@ def answer(rows, who, end):
     return "", not top and not any(his.match(x) for x in rows[:end]) and any(x.startswith("  ") and x.strip() for x in rows[:end])
 
 
+def inside(rows, first, who):
+    """Does a question begin above this box that did not end? Then the box is drawn into it: its real choices can be too mangled to be told, its upper edge stands at the left."""
+    for n in range(first - 2, -1, -1):
+        x = rows[n]
+        if re.match(r"^ ?[⏺●•✦❯›>] \S" if who == "gemini" else r"^[⏺●•✦❯›>] \S|^Tokens: ", x) and not (x.strip()[0] in ("❯›>●" if who == "gemini" else "❯›>") and OPTION.match(x)):          # that one can be a choice
+            return False
+        if who == "codex" and re.match(r"^  (?:Would you like to (?:run|make|grant)|Do you want to approve|Question \d+/\d|Implement this plan)", x):
+            return True
+        if who == "claude" and re.match(r"^─{40,}", x) and not any(re.match(rf"^{BOX[who]}(?:\s|$)", y) for y in (rows[n - 1] if n else "", rows[n + 1])):      # not what is left of an older box
+            return True
+        if who == "gemini" and re.match(r"^\w.*\?$", x):         # its answers stand further to the right
+            return True
+        if who in ("gemini", "copilot", "aider") and re.match(r"^ ?[╭│╰└]", x):
+            return x.strip()[0] in "╭│"
+    return False
+
+
 def ended(rows, at, before):
     """Is the shell back? Then all that stands above is only what was."""
     return bool(SHELL.match(bare(rows[-1])) and (at is None or at >= len(rows) - 1) or SHELL.match(before.strip()))
@@ -224,17 +243,22 @@ def look(lines, title="", at=None, before="", known=None):
     seen.box = box
     seen.draft = " ".join(re.sub(rf"^{BOX[who]}\s?", "", bare(x)) if i == 0 else bare(x) for i, x in enumerate(rows[first:last + 1])).strip()
     seen.draft = "" if HINT.match(seen.draft) else seen.draft
-    over = [bare(x) for x in rows[:first] if not nothing(x)][-5:]
-    yesno = [bool(YESNO.match(re.sub(r"^(?:[^\w\s]\s*)?(?:\d{1,2}[.)]\s*)?", "", x))) for x in over]
-    seen.near = (bool(picks) and all(nothing(x) or FOOT.search(x) or WAITS.search(x) for x in rows[picks[-1] + 1:first]) or
-                 any(TYPED.search(x) or WAITS.search(x) for x in over) or any(x and y for x, y in zip(yesno, yesno[1:])))
+    since = next((n for n in range(first - 1, -1, -1) if re.match(r"^[⏺●•✦] \S", rows[n]) and not OPTION.match(rows[n])), 0)          # what stood before its last words is over
+    over = [bare(x) for x in rows[since:first] if not nothing(x)][-5:]
+    yesno = [m and m[0].casefold() for m in (YESNO.match(re.sub(r"^(?:[^\w\s]\s*)?(?:\d{1,2}[.)]\s*)?", "", x)) for x in over)]       # two different ones: "No test failed" and "No warnings" are no choice
+    said = who in ("claude", "copilot") and picks and re.match(r"^[⏺●] ", rows[picks[0]])         # an answer that begins with a list
+    seen.near = (inside(rows, first, who) or bool(picks) and not said and all(nothing(x) or FOOT.search(x) or WAITS.search(x) for x in rows[picks[-1] + 1:first]) or
+                 any(TYPED.search(x) or WAITS.search(x) and not (who == "copilot" and CANCEL.match(x)) for x in over) or any(x and y and x != y for x, y in zip(yesno, yesno[1:])))
     seen.state = "ready"
     end = first
     if any(WORK.search(x) for x in rows[last + 1:]):
         seen.state = "working"
     for n in range(first - 1, max(-1, first - 30), -1):         # what it is doing stands under the last thing it said
         x = rows[n]
-        if DONE.match(x) or re.match(r"^ ?[⏺●✦] ", x) or re.match(r"^[•] ", x) and not WORK.search(x) and not re.match(r"^• (?:Queued|Messages to)", x) or re.match(r"^ ?[❯›>] \S", x):
+        if who == "copilot" and CANCEL.match(x):
+            seen.state, end = "working", n
+            break
+        if DONE.match(x) or re.match(r"^ ?[⏺●✦] ", x) or re.match(r"^[•] ", x) and not WORK.search(x) and not re.match(r"^• (?:Queued|Messages to)", x) or who != "claude" and re.match(r"^ ?[❯›>] \S", x):        # in Claude Code what he said meanwhile waits below that line
             break
         if WORK.search(x):
             seen.state, end = "working", n
@@ -245,6 +269,8 @@ def look(lines, title="", at=None, before="", known=None):
             for what, how in (("limit", LIMIT), ("error", WRONG), ("broken off", BROKE)):
                 if how.match(x):
                     seen.state, seen.why = what, re.sub(r"^\W+", "", x)
+    if seen.state == "ready" and SPINS.match(title):            # while Codex writes its answer, only the name of the window says that it goes on
+        seen.state = "working"
     return seen
 
 

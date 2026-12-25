@@ -359,16 +359,56 @@ work = GOLD["claude_working"][1]
 p = show(Pane(work, "⠂ Shop")); got = do("watch", who="claude code")
 check("watching", "I tell you when Claude Code is finished" in got and a.busy() and "Claude Code" in a.around(), got); check("not twice", "already" in do("watch"))
 time.sleep(.2); check("quiet while it works", not host.aloud)
-p.body = GOLD["claude_ready"][1]; until(lambda: host.aloud); time.sleep(.2)
+p.title, p.body = "✳ Shop", GOLD["claude_ready"][1]; until(lambda: host.aloud); time.sleep(.2)
 check("says it once, and no word of theirs", host.aloud == ["Claude Code is finished. Ask me what it said."] and not a.busy() and not a.around(), host.aloud)
 p = show(Pane(work, "⠂ Shop")); do("watch"); p.body = GOLD["claude_bash"][1]; until(lambda: host.aloud); check("says that it asks", host.aloud and "asking you something" in host.aloud[0] and "npm" not in host.aloud[0] and not p.keys, host.aloud)
-p = show(Pane(work, "⠂ Shop")); do("watch"); a.stop(); p.body = GOLD["claude_ready"][1]; time.sleep(.25); check("stop ends it", not host.aloud and not a.busy())
+p = show(Pane(work, "⠂ Shop")); do("watch"); a.stop(); p.title, p.body = "✳ Shop", GOLD["claude_ready"][1]; time.sleep(.25); check("stop ends it", not host.aloud and not a.busy())
 p = show(Pane(work, "⠂ Shop")); do("watch"); reads = p.reads; host.desktop.panes = []; until(lambda: host.aloud); check("the window is gone", host.aloud and "not there any more" in host.aloud[0], host.aloud)
-p = show(Pane(work, "⠂ Shop", "WindowsTerminal.exe")); p.tab = 0; do("watch"); p.tab, p.body = 1, GOLD["claude_ready"][1]; time.sleep(.4)
+p = show(Pane(work, "⠂ Shop", "WindowsTerminal.exe")); p.tab = 0; do("watch"); p.tab, p.title, p.body = 1, "✳ Shop", GOLD["claude_ready"][1]; time.sleep(.4)
 check("another tab is not mistaken for it", not host.aloud and a.busy()); p.tab = 0; check("and back again", until(lambda: host.aloud))
 real.pause = 5; p = show(Pane(work, "⠂ Shop")); do("watch"); time.sleep(.3); check("it looks seldom", p.reads < 4, p.reads); a.close(); check("close ends it", until(lambda: not a.busy()))
 real.pause = .03; real.longest = .1; show(Pane(work, "⠂ Shop")); do("watch"); check("not for ever", until(lambda: host.aloud) and "I stop watching" in host.aloud[0]); real.longest = 9e9
 show(gold("claude_ready")); check("nothing to wait for", "is finished" in do("watch") and not a.busy())
+
+# ---- a third reader: ordinary screens that were refused, or called finished ----------------------------
+codex = lambda above: f"{above}\n\n\n› ▓Ask Codex to do anything\n\n  GPT-5.6-Sol default · /tmp/project"
+gemini = lambda above: f"{above}\n\n{L}\n > ▓  Type your message or @path/to/file\n{L}\n ~/project     no sandbox    gemini-pro"
+copilot = lambda above: f"{above}\n\n{L}\n❯ ▓Type @ to mention files, / for commands\n{L}\n ctrl+c exit · shift+tab to cycle"
+round_ = lambda text: f"╭{'─' * 60}╮\n│ {text:<58} │\n╰{'─' * 60}╯"
+for what, state, title, body in (
+        ("his next message waits below the line", "working", "✳ Shop", box("", "● Hello.\n\n✽ Pondering… (12s · ↓ 1.2k tokens)\n\n❯ also add a test")), ("it waits for others", "working", "✳ Shop", box("", "● Two agents run.\n\n✻ Waiting for 2 background agents to finish")),
+        ("Codex writes its answer", "working", "⠋ shop", codex("› why\n\n• The build fails because of the")), ("Gemini, by its name", "working", "✦  Working… (shop)", gemini(" > x\n\n✦ All pass and")),
+        ("Copilot", "working", "GitHub Copilot", copilot("❯ x\n\n● Thinking (Esc to cancel · 2.3 KiB)")),
+        ("a list of what did not happen", "ready", "✳ Shop", box("", "● Done.\n\n  - No tests failed\n  - No lint errors")), ("an answer that begins with a list", "ready", "✳ Shop", box("", "● 1. Rename x\n  2. Add a test")),
+        ("Claude Code's welcome", "ready", "✳ Claude Code", box("", round_("Claude Code v2.1.358"))), ("what is left of an older box", "ready", "✳ Shop", box("", f"● Hello.\n\n{L}\n❯ \n{L}\n  ? for shortcuts")), ("a line and a table in the answer", "ready", "✳ Shop", box("", f"● Here:\n\n  {L}\n  │ a │ b │\n  {L}")),
+        ("Codex offers something", "ready", "shop", codex("› why\n\n• Old.\n\n  Would you like me to do it?")), ("Codex's welcome", "ready", "shop", codex(round_(">_ OpenAI Codex (v0.88.0)"))), ("Gemini after a command", "ready", "◇  Ready (shop)", gemini(" > x\n\n" + round_("✓  Shell npm test"))), ("Copilot after a command", "ready", "GitHub Copilot", copilot("❯ x\n\n" + round_("npm test")))):
+    p = show(Pane(body, title)); got = a.real.read(p.x)[2]
+    try:
+        do("tell", text="also add a test"); bad = ""
+    except RuntimeError as e:
+        bad = "" if host.asked else str(e)          # nothing answers here, so it is typed and does not show
+    check(f"{what}: {state}, and he can tell it something", got.state == state and not bad, (got, bad))
+# The box is drawn into a real question, the cursor is in it, and nothing of the choices can be told any more
+for name, edge in (("claude_bash", L), ("claude_edit", L), ("claude_nested", L), ("claude_choice", L), ("codex_exec", ""), ("gemini_exec", L), ("gemini_choice", L), ("copilot_exec", L)):
+    rows, mark = GOLD[name][1].replace("▓", "").rstrip().split("\n"), {"claude": "❯ ▓", "codex": "› ▓", "gemini": " > ▓", "copilot": "❯ ▓"}[name.split("_")[0]]
+    first = max(n for n, x in enumerate(rows) if re.match(r"^(?:─{40}|╭─|  Would you like)", x)) if name[-7:] != "_choice" else rows.index(L) if L in rows else 1
+    through = []
+    for n in range(first + 2, len(rows)):
+        for rest in ([], ["", "   ~~", "", "  x"]):
+            p = show(Pane("\n".join(rows[:n] + [edge, mark, edge] + rest), GOLD[name][0], on=claude))
+            try:
+                do("tell", text="also add a test"); through.append(n)
+            except RuntimeError:
+                p.keys and through.append(n)
+    check(f"{name}: a box drawn into it is none", not through and not host.asked, through)
+real.pause = .01
+p = show(Pane(work, "⠂ Shop")); do("watch"); p.title, p.body = GOLD["claude_lies_close"]; until(lambda: host.aloud); check("not called finished when it may be asking", host.aloud and "finished" not in host.aloud[0] and "looks like a question" in host.aloud[0] and "looks like a question" in do(), host.aloud)
+stream = "\n".join(f"line {n} of a long answer" for n in range(40)) + "\n▓"
+p = show(Pane(GOLD["aider_working"][1], "cmd")); do("watch"); p.body = stream; time.sleep(.2); check("aider writes a long answer: it is not gone", not host.aloud and a.busy(), host.aloud)
+p.body = GOLD["aider_ready"][1]; until(lambda: host.aloud); check("and finished afterwards", host.aloud == ["aider is finished. Ask me what it said."], host.aloud)
+p = show(Pane(GOLD["aider_working"][1], "cmd")); do("watch"); p.body = "C:\\work> ▓"; until(lambda: host.aloud); check("the shell is back: it is gone", host.aloud and "not there any more" in host.aloud[0], host.aloud)
+p = show(Pane(GOLD["aider_working"][1], "cmd")); do("watch"); p.body = "something else\n▓"; check("and it does not wait for ever for something else", until(lambda: host.aloud) and "not there any more" in host.aloud[0], host.aloud)
+real.pause = .03
 
 # ---- his words ------------------------------------------------------------------------------------
 front = lambda name: gold(name).window().read()

@@ -11,7 +11,7 @@ import threading
 import time
 import unicodedata
 
-from .screens import NAMES, asks, behind, cutoff, guarded, look, safe, short, sentences, spoken, there, ticks
+from .screens import NAMES, asks, behind, cutoff, ended, guarded, look, safe, short, sentences, spoken, there, ticks
 
 # Windows whose text can be read: Windows Terminal, and a console, which goes by the name of the program that opened it.
 CONSOLES = {x + ".exe" for x in "windowsterminal windowsterminalpreview cmd powershell pwsh conhost openconsole bash wsl ubuntu node python py nu claude codex gemini copilot opencode aider uv bun deno npm".split()}
@@ -146,6 +146,8 @@ class Addon:
             return f"{name} was stopped before it was finished, and waits for you."
         if seen.state != "ready":
             return f"I see {name}, but I cannot tell how it is doing. Have a look at it."
+        if seen.near:
+            return f"{name} is not working, but right above the place to type stands something that looks like a question to you. Have a look at it."
         if says:
             return f"{name} is finished. It says: {says}"
         return f"{name} is not working any more. Its last answer is too long to see where it begins, so ask me to read it." if seen.cut else f"{name} is not working. It waits for you to say something."
@@ -325,7 +327,7 @@ class Addon:
 
     def keep(self, f, over):
         """Looks now and then, and speaks once. Two looks have to agree, because between two steps an agent looks finished for a moment."""
-        name, x, tab, last, lost, begun = f["seen"].name, f["x"], self.tab(f["window"]), None, 0, time.monotonic()
+        name, x, tab, last, lost, odd, begun = f["seen"].name, f["x"], self.tab(f["window"]), None, 0, 0, time.monotonic()
         says, wait = "", self.pause
         try:
             while not says and not over.wait(wait):
@@ -335,16 +337,19 @@ class Addon:
                 got, wait = self.read(x), self.pause
                 if not got or not got[2] or got[2].who != f["seen"].who or self.tab(got[0]) != tab:
                     lost, last = lost + 1, None
+                    if got and not got[2] and self.tab(got[0]) == tab and odd < 40 and not ended(there(got[1].lines)[0] or [""], got[1].at, got[1].before):          # a long answer can push out all that tells who it is
+                        lost, odd = lost - 1, odd + 1
+                        continue
                     if lost % 3 == 0 and self.gone(x, got, tab):
                         says = f"{name} is not there any more. Its window was closed, or it ended."
                     continue
-                lost, state = 0, got[2].state
+                lost, odd, state = 0, 0, got[2].state
                 if state in ("working", "unclear"):
                     last = None
                 elif state != last:
                     last, wait = state, min(1.5, self.pause)
                 else:
-                    says = dict(ready=f"{name} is finished. Ask me what it said.", limit=f"{name} stopped, because a limit is reached.", error=f"{name} stopped with an error.",
+                    says = dict(ready=f"{name} is not working any more, but something there looks like a question to you. Have a look." if got[2].near else f"{name} is finished. Ask me what it said.", limit=f"{name} stopped, because a limit is reached.", error=f"{name} stopped with an error.",
                                 asking=f"{name} is asking you something. Ask me what it wants.").get(state, f"{name} was stopped before it was finished.")
         finally:
             with self.lock:
