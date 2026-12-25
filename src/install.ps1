@@ -35,12 +35,21 @@ function Say($text) { Write-Host ''; Write-Host "  $text" -ForegroundColor Green
 function Note($text) { Write-Host "    $text" -ForegroundColor DarkGray }
 function Warn($text) { Write-Host "    $text" -ForegroundColor Yellow }
 function Stop-Here($text) { Write-Host ''; Write-Host "  $text" -ForegroundColor Yellow; Write-Host ''; exit 1 }
-function Ask-Yes($text) {
+function Ask-Yes($text) {       # Enter alone is a yes, as the big Y says. Anything else that is not one, "stop" or a word in his language, never counts as one: it asks again
     if ($Yes) { return $true }
-    if (-not [Console]::IsInputRedirected) { return (Read-Host "    $text [Y/n]") -notmatch '^\s*n' }
-    $said = [Console]::In.ReadLine()            # nobody there is a no
-    Write-Host "    $text [Y/n] $(if ($null -eq $said) { 'nobody is here to answer, so no' } else { $said })"
-    return $null -ne $said -and $said -notmatch '^\s*n'
+    foreach ($time in 1..3) {
+        if ([Console]::IsInputRedirected) {
+            $said = [Console]::In.ReadLine()            # nobody there is a no
+            Write-Host "    $text [Y/n] $(if ($null -eq $said) { 'nobody is here to answer, so no' } else { $said })"
+            if ($null -eq $said) { return $false }
+        }
+        else { $said = Read-Host "    $text [Y/n]" }
+        if ("$said" -match '^\s*(y|yes|yeah|yep|ok|okay|sure|j|ja|o|oui|s|si|s\u00ed|sim|da|tak)?\s*[.!]?\s*$') { return $true }
+        if ("$said" -match '^\s*n') { return $false }
+        if ($time -lt 3) { Note 'Please type y for yes or n for no.' }
+    }
+    Note 'That was neither, so it counts as a no.'
+    return $false
 }
 function Get-Why($text) {       # what usually stands behind a failed download, and what to do about it
     switch -Regex ($text) {

@@ -157,6 +157,11 @@ def by_hand():
     check("every question comes before the long wait", 0 < said.rfind("official installer") < said.find("Python packages"), said)
     check("a no is taken, and it says what that costs", "Left out. Without it" in said and "Left out. TerpPilot cannot start" in said and "web" not in called, said + called)
     check("only the sign-in missing: ready, an icon, and it starts when you say so", code == 0 and "Ready, except for signing in" in said and "icon TerpPilot.lnk" in called and "start " in called and "start.py" in called, said + called)
+    said, code, called = setup(root, *LOCAL, answers="stop\nnyet\nJA\n\nn\nn\nn\n", STAND_AWAY="winget,npm.cmd")
+    check("a word that is neither yes nor no is no yes: it asks again", said.count("Run its official installer, https://cua.ai") == 2 and "type y for yes" in said and "Left out. Without it" in said, said)
+    check("  a yes in another language is one", "Left out. TerpPilot cannot start" not in said and "web https://claude.ai/install.ps1" in called and "cua.ai" not in called, said + called)
+    said, code, called = setup(root, *LOCAL, answers="stop\n" * 6)
+    check("  the third time it is a no", said.count("counts as a no") == 2 and "web" not in called and "winget" not in called, said + called)
 
 
 def cut_off():
