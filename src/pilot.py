@@ -311,12 +311,13 @@ TABLE = 1500        # rows in a classic table: with more, the driver gives up af
 
 class Window(Fresh):
     """What the driver sees in one window, as rows the brain can address."""
-    kept, most = "title rows tree options labels text snapshot blind canvas app term cut".split(), 250       # most: so many controls are always given, further on only what is in view
+    kept, most = "title rows tree options labels text snapshot blind canvas app term cut read_out".split(), 250       # most: so many controls are always given, further on only what is in view
 
     ticks = ()                          # which entries of the menu that was opened last are on, see knobs.menu
     title = ""                          # until it is read. A private window or a game never is
     canvas = None                       # the part of a page that paints itself
     cut = 0, 0, False                   # what of it is not even in rows: lines of lists, other controls, and whether there was more than the driver gives
+    read_out = True                     # did the driver get to the end of it, or was its time up, or its room?
     term, ran = None, ""                # what a terminal shows, see terminal.py; what was typed there last, with the prompt before it
     short = sees = shown = False        # the brain it is described to: writes the short way, sees pictures, gets the picture this time
 
@@ -352,7 +353,7 @@ class Window(Fresh):
         self.snapshot, self.tree, all_ = d["snapshot_id"], d.get("tree_markdown", ""), d.get("elements", [])
         self.rows, *cut = knobs.kept_rows(all_, self.most)
         self.rows, self.cut = {i: dict(e, value="") if e.get("is_password") else e for i, e in self.rows.items()}, (*cut, len(all_) >= ALL)
-        self.title = d.get("window_title", "")
+        self.read_out, self.title = d.get("elements_complete") is not False and not self.cut[2], d.get("window_title", "")
         self.app = d.get("app_name", "")
         self.home = native.home(self.at["window_id"])
         self.options = native.options(self.at["window_id"], self.rows) | {i: e["options"] for i, e in self.rows.items() if e.get("options")}
@@ -452,7 +453,7 @@ class Window(Fresh):
         """Every word less is read sooner: a model at home takes most of a second for a window of 1000 words."""
         lines, far, fields, trees, (skip, first, more, spans) = [], [], set(), False, knobs.crowd(self)
         told = {i: e for i, e in sorted(self.rows.items(), key=lambda x: x[0] not in first) if not (e.get("is_password") or i in skip or self.spare(e) or e["role"] == "Icon" and not (self.sees or self.guessed(e)))}
-        apart = alike.context(getattr(self, "tree", ""), self.rows, told, order=not first)         # which "Edit" is that? Said only where there are several
+        apart = alike.context(getattr(self, "tree", ""), self.rows, told, order=not first, whole=self.read_out)         # which "Edit" is that? Said only where there are several
         for i, e in told.items():
             if e["role"] in ("Edit", "ComboBox", "Spinner"):
                 fields.add(e.get("label"))

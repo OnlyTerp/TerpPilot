@@ -89,11 +89,17 @@ for blank, least in ((False, .95), (True, .84)):          # icons with the names
 def tree(*lines):
     """A window from what the driver writes down: "    Button Edit" is a control with a number, "    - Text Ada" a line without one. {x,y,w,h} its place, #id what the program calls it, = its value."""
     w, out = pilot.Window(None, 1, 1), ['- Window "People"']; w.title, w.options, w.snapshot, w.rows = "People", {}, "s", {}
+    up = []
     for x in lines:
-        deep, x = len(x) - len(x.lstrip()) + 2, x.strip(); bare = x.startswith("- "); m = re.match(r"(\w+) ?(.*?)(?: \{([\d,]+)\})?(?: #(\S+))?$", x.removeprefix("- "))
+        deep, x = len(x) - len(x.lstrip()) + 2, x.strip(); up = [u for u in up if u[0] < deep]
+        if re.fullmatch(r"- \w+", x): continue          # the driver leaves out what has no name, but what is in it keeps its depth
+        bare = x.startswith("- "); m = re.match(r"(\w+) ?(.*?)(?: \{([\d,]+)\})?(?: #(\S+))?$", x.removeprefix("- "), re.S)
         n = len(w.rows); role, name, at, own = m.groups()
-        if not bare: w.rows[n] = dict(role=role, label=name, value="", enabled=True, is_password="secret" in name, **(dict(frame=dict(zip("xywh", map(int, at.split(","))))) if at else {}), **(dict(automation_id=own) if own else {}))
+        if not bare and up: x = dict(parent_index=up[-1][1], depth=deep // 2)
+        else: x = dict(depth=deep // 2)
+        if not bare: w.rows[n] = dict(role=role, label=name, value="", enabled=True, is_password="secret" in name, **x, **(dict(frame=dict(zip("xywh", map(int, at.split(","))))) if at else {}), **(dict(automation_id=own) if own else {}))
         out.append(" " * deep + "- " + ("" if bare else f"[{n}] ") + role + (f' "{name}"' if name else "") + (f" [id={own}]" if own else "" if bare else " [actions=[invoke]]"))
+        if not bare: up.append((deep, n))
     w.tree = "\n".join(out); w.labels = re.findall(r'^\s*- Text "(.*?)"(?: \[|$)', w.tree, re.M); return w
 def extra(w, key="in"): return [r.get(key) for r in map(json.loads, (x for x in w.describe().split("\n") if x.startswith("{"))) if r["role"] not in ("ListItem", "DataItem", "TabItem")]
 def tells(name, lines, want, key="in"): w = tree(*lines); got = extra(w, key); check(name, got == want, (got, w.describe()))
@@ -107,7 +113,7 @@ tells("questions with the same answers", ["- Text Do you smoke?", "RadioButton Y
 tells("Browse belongs to the box on its line", ["Edit Input file {10,10,200,20}", "Button Browse... {220,10,60,20}", "Edit Output file {10,40,200,20}", "Button Browse... {220,40,60,20}", "ComboBox Format {10,70,200,20}"], [None, "Input file", None, "Output file", None])
 tells("rows that are told with their names need no more words", ["ListItem Ada Lovelace", "  Button Edit", "  Button Delete", "ListItem Grace Hopper", "  Button Edit", "  Button Delete"], [None] * 4)
 tells("but they do when one of that name stands outside of the list", ["ListItem Ada Lovelace", "  Button Delete", "ListItem Grace Hopper", "  Button Delete", "Button Delete"], ["Ada Lovelace", "Grace Hopper", None])
-w = tree(*[x for n in range(103) for x in (f"ListItem Person {n:03}", "  Button Edit")]); got = extra(w); check("and those whose row is left out of a long list", got == [None] * 100 + [f"Person {n}" for n in (100, 101, 102)], got[-5:])
+w = tree(*[x for n in range(103) for x in (f"ListItem Person {n:03}", "  Button Edit")]); w.rows = {i: {k: x for k, x in r.items() if k not in ("depth", "parent_index")} for i, r in w.rows.items()}; got = extra(w); check("and those whose row is left out of a long list", got == [None] * 100 + [f"Person {n}" for n in (100, 101, 102)], got[-5:])
 w = tree("ListItem App.Person", "  - Text Ada Lovelace", "  Button Edit", "ListItem App.Person", "  - Text Grace Hopper", "  Button Edit"); rows_ = [json.loads(x) for x in w.describe().split("\n") if x.startswith("{")]
 check("rows a program names after its own code say what is written in them", [r.get("in") for r in rows_] == ["Ada Lovelace", None, "Grace Hopper", None], rows_)
 w = tree(*[x for n in "Ada Bo Cy Di".split() for x in (f"- Text {n}", "- Text Oslo", "Button Edit")]); w.rows = {i: w.rows[i] for i in (0, 3)}
@@ -123,6 +129,88 @@ tells("also one alone", ["- Text Search for", "Edit", "Button Go"], ["Search for
 tells("and with more text behind the last, when they end with a colon", ["- Text Weight:", "Edit", "- Text kg"], ["Weight:"], "after")
 tells("all the texts first, then all the fields: nothing is said", ["- Text First name", "- Text City", "Edit", "Edit"], [None, None], "after")
 tells("texts behind their fields: nothing is said", ["- Text Your data", "Edit", "- Text First name", "Edit", "- Text City"], [None, None], "after")
+# Windows of every kind, with what each control belongs to behind "=>". "- Group" is a box without a name: the driver leaves it out, and what is in it keeps its depth
+ALIKE = {
+"settings, text before the switch": "- Text Wi-Fi|Button Change => Wi-Fi|- Text Bluetooth|Button Change => Bluetooth",
+"settings, the text in a box of its own": "- Group|  - Text Wi-Fi|Button Change => Wi-Fi|- Group|  - Text Bluetooth|Button Change => Bluetooth|- Group|  - Text Sound|Button Change => Sound",
+"settings, the button in a box of its own": "- Text Wi-Fi|- Group|  Button Change => Wi-Fi|- Text Bluetooth|- Group|  Button Change => Bluetooth",
+"settings with a line under each": "- Text Wi-Fi|- Text Connected|Button Change => Wi-Fi|- Text Bluetooth|- Text Off|Button Change => Bluetooth",
+"settings with the line behind": "- Text Wi-Fi|Button Change => Wi-Fi|- Text Connected|- Text Bluetooth|Button Change => Bluetooth|- Text Off",
+"names behind the buttons": "Button Edit => Ada|- Text Ada|Button Edit => Bo|- Text Bo",
+"names behind the buttons, the buttons in boxes": "- Text People|- Group|  Button Edit => Ada|- Text Ada|- Group|  Button Edit => Bo|- Text Bo",
+"names behind the buttons, the names in boxes": "- Text People|Button Edit => Ada|- Group|  - Text Ada|Button Edit => Bo|- Group|  - Text Bo",
+"names behind the buttons, a heading in a box": "- Group|  - Text People|- Group|  Button Edit => Ada|- Group|  - Text Ada|- Group|  Button Edit => Bo|- Group|  - Text Bo",
+"tick boxes with the text behind": "- Text Send me|CheckBox => News|- Text News|CheckBox => Offers|- Text Offers",
+"tick boxes in boxes, the text behind": "- Text Send me|- Group|  CheckBox => News|- Text News|- Group|  CheckBox => Offers|- Text Offers",
+"cards in boxes, name first": "- Group|  - Text Ada|  Button Edit => Ada|- Group|  - Text Bo|  Button Edit => Bo",
+"cards in boxes, button first": "- Group|  Button Edit => Ada|  - Text Ada|- Group|  Button Edit => Bo|  - Text Bo",
+"cards with a line between, the button first and the name in a box": "- Group|  Button Edit => Ada|- Text -|- Group|  - Text Ada|- Group|  Button Edit => Bo|- Text -|- Group|  - Text Bo",
+"cards with a picture between": "- Group|  Button Edit => Ada|- Image Photo|- Group|  - Text Ada|- Group|  Button Edit => Bo|- Image Photo|- Group|  - Text Bo",
+"cards in deeper boxes": "- Group|  - Group|    - Text Ada|    - Text London|  - Group|    Button Edit => Ada|- Group|  - Group|    - Text Bo|    - Text Rome|  - Group|    Button Edit => Bo",
+"cards that are rows": "ListItem App.Person|  - Text Ada|  Button Edit => Ada|ListItem App.Person|  Button Edit => Bo|  - Text Bo",
+"a name of two lines": "ListItem Ada|  Button Edit => Ada|ListItem Bo\nRome|  Button Edit => Bo|Button Edit",
+"names of two lines, all": "ListItem Ada\nLondon|  Button Edit => Ada|ListItem Bo\nRome|  Button Edit => Bo|ListItem Cy|  Button Edit => Cy|Button Edit",
+"a text of two lines": "- Text Ada\nLondon|Button Edit => Ada|- Text Bo\n- Rome|Button Edit => Bo",
+"names with quotes": '- Text The "big" one|Button Edit => big|- Text The "small" one|Button Edit => small',
+"two groups": "- Group Bill|  Edit Name => Bill|  Edit City => Bill|- Group Parcel|  Edit Name => Parcel|  Edit City => Parcel",
+"two groups, one without a name": "- Group Bill|  Edit Name => Bill|- Group|  Edit Name",
+"groups in boxes": "- Group|  - Group Bill|    - Group|      Edit Name => Bill|- Group|  - Group Parcel|    - Group|      Edit Name => Parcel",
+"headings with the parts in boxes": "- Text Bill|- Group|  Edit Name => Bill|  Edit City => Bill|- Text Parcel|- Group|  Edit Name => Parcel|  Edit City => Parcel",
+"headings in boxes": "- Group|  - Text Bill|- Group|  Edit Name => Bill|- Group|  - Text Parcel|- Group|  Edit Name => Parcel",
+"headings and names on the fields": "- Text Bill|- Text Name|Edit Name => Bill|- Text Parcel|- Text Name|Edit Name => Parcel",
+"right to left, as the program orders it": "- Text חיוב|Edit שם => חיוב|- Text משלוח|Edit שם => משלוח",
+"right to left, Browse left of its box": "Edit קלט {300,10,200,20}|Button עיון {230,10,60,20} => קלט|Edit פלט {600,10,200,20}|Button עיון {530,10,60,20} => פלט",
+"Browse beside its box": "Edit Input {10,10,200,20}|Button Browse {220,10,60,20} => Input|Edit Output {10,40,200,20}|Button Browse {220,40,60,20} => Output",
+"Browse beside a box without a name": "Edit From {10,10,50,20}|Edit  {70,10,50,20}|Button Clear {125,10,20,20}|Edit To {10,40,50,20}|Edit  {70,40,50,20}|Button Clear {125,40,20,20}",
+"Show beside a password": "Edit User {10,10,80,20}|Edit secret {95,10,80,20}|Button Show {180,10,20,20} => secret|Edit Mail {10,40,80,20}|Edit secret {95,40,80,20}|Button Show {180,40,20,20} => secret",
+"a toolbar with names": "- ToolBar File|  Button Open => File|- ToolBar Picture|  Button Open => Picture",
+"a toolbar with texts under the parts": "- Group|  Button More => Font|  - Text Font|- Group|  Button More => Style|  - Text Style",
+"buttons that contain their text": "- Text Ada|Button Edit => Ada|  - Text Edit|- Text Bo|Button Edit => Bo|  - Text Edit",
+"a table": "DataItem 1|  - Text Ada|  - Text Open|  Button Pay => Ada|DataItem 2|  - Text Bo|  - Text Open|  Button Pay => Bo",
+"a table without rows": "- Text Ada|- Text 12|Button Pay => Ada|- Text Bo|- Text 15|Button Pay => Bo",
+"a table without rows, button first": "- Text Pay|- Text Name|Button Pay => Ada|- Text Ada|Button Pay => Bo|- Text Bo",
+"a tree": "TreeItem Work|  Button New => Work|TreeItem Home|  Button New => Home|Button New",
+"rows, and their buttons beside them": "ListItem Ada|- Group|  Button Edit => Ada|ListItem Bo|- Group|  Button Edit => Bo|Button Edit",
+"buttons in front of their rows": "- Group|  Button Edit => Ada|ListItem Ada|- Group|  Button Edit => Bo|ListItem Bo|- Group|  Button Edit => Cy|ListItem Cy",
+"questions": "- Text Smoke?|RadioButton Yes => Smoke|RadioButton No => Smoke|- Text Drive?|RadioButton Yes => Drive|RadioButton No => Drive",
+"questions in boxes with a footer": "- Text Smoke?|- Group|  RadioButton Yes => Smoke|- Text Drive?|- Group|  RadioButton Yes => Drive|- Text Page 1",
+"a form": "- Text First|Edit => First|- Text City|Edit => City|Button Save",
+"a form, the names in boxes": "- Group|  - Text First|Edit => First|- Group|  - Text City|Edit => City|Button Save",
+"a form, the names behind, in boxes": "- Text About you|Edit => First|- Group|  - Text First|Edit => City|- Group|  - Text City",
+"a form, the names behind, with colons": "- Text Address:|Edit => City|- Text City:|Edit => Zip|- Text Zip:",
+"a form in reverse, as Windows Forms can have it": "Edit => City|- Text City:|Edit => First|- Text First:",
+"a form in rows": "- Group|  - Text First|  Edit => First|- Group|  - Text City|  Edit => City",
+"a tick box with its text, then a field": "CheckBox|- Text Accept|Edit => Coupon|- Group|  Button Coupon",
+"a title, and a line that the first one does not have": "- Text People|- Text Ada|Button Edit => Ada|- Text Bo|- Text Active|Button Edit => Bo|- Text Cy|- Text Active|Button Edit => Cy",
+"names in boxes, with a line at the foot": "- Group|  - Text Ada|  Button Edit => Ada|- Group|  - Text Bo|  Button Edit => Bo|- Text 2 people",
+"cards whose fields have the same text in front": "- Group|  - Text Ada|  - Text Note|  Edit => Ada|- Group|  - Text Bo|  - Text Note|  Edit => Bo",
+"a note of two lines that looks like the tree": "- Text Ada|Button Edit => Ada|- Text Shopping\n  - Milk\n  - Eggs|- Text Bo|Button Edit => Bo",
+"units": "- Text Weight:|Edit => Weight|- Text kg|- Text Height:|Edit => Height|- Text cm",
+"fields that the program calls something": "- Text First|Edit  #txt1 => First|- Text City|Edit  #txt2 => City",
+}
+def judged():
+    """How many are told rightly, not at all and wrongly. A row told right before its button is as good as a word."""
+    right, none, wrong = 0, 0, []
+    for name, lines in ALIKE.items():
+        truth, shown, n = {}, [], 0
+        for x in lines.split("|"):
+            x, _, want = x.partition(" => ")
+            if want: truth[n] = want
+            shown.append(x); n += not x.lstrip().startswith("- ")
+        rows = {r["id"]: r for r in map(json.loads, (x for x in tree(*shown).describe().split("\n") if x.startswith('{"id')))}; others = set(truth.values())
+        for i, r in rows.items():
+            said = ", ".join(r[k] for k in ("in", "after") if k in r)
+            if r["role"] in ("ListItem", "DataItem", "TreeItem"): continue
+            if not said: none += i in truth
+            elif i in truth and truth[i] in said and not any(x in said for x in others - {truth[i]}): right += 1
+            else: wrong.append((name, i, said, truth.get(i)))
+    return right, none, wrong
+right_, none_, wrong_ = judged(); print(f"     {len(ALIKE)} windows: {right_} controls told rightly, {none_} not, {len(wrong_)} wrongly")
+check("no control is said to belong to another one's row or name", not wrong_, wrong_)
+w = tree("- Text Ada", "Button Edit", "- Text Bo", "Button Edit"); all_of_it = extra(w); w.read_out = False
+check("where the driver did not get to the end, nobody knows what would have come behind", (all_of_it, extra(w)) == (["Ada", "Bo"], [None, None]), (all_of_it, w.describe()))
+w = tree("- Group Bill", "  Edit Name", "- Group Parcel", "  Edit Name"); w.read_out = False; check("what has a box with a name is told there, too", extra(w) == ["Bill", "Parcel"], w.describe())
+check("and most of them do say where they belong", right_ >= 68, (right_, none_))
 w = tree("ListItem Ada - Lamp x2", "ListItem Bo - Chair x1", "- Text Customer", "Edit Customer", "ComboBox Priority", "Button Save", "Button Cancel"); told = w.describe()
 check("an ordinary window costs no word more", not any(k in told for k in ('"in"', '"after"', '"called"')), told)
 import fresh
