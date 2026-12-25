@@ -110,6 +110,32 @@ $Root = $env:ROOT; $User = $env:ME; $Venv = $env:VENV
     said = go(cloud, ROOT=r"C:\me\OneDrive tools\TerpPilot", **work); check("  not next to it", "WARN" not in said, said)
 
 
+def cards():
+    """The question about hearing with the NVIDIA card, with a stand-in for nvidia-smi."""
+    ask = piece("src/install.ps1", "function Ask-Card", "function Get-Why").replace("$seconds = 20", "$seconds = 5"); part = piece("src/install.ps1", "    elseif ($Gpu -eq 'auto' -and -not $Keep", "    if (-not (Test-Path \"$env:SystemRoot").replace("    elseif", "if", 1)
+    stand = """function Say($t) {}
+function Note($t) { "NOTE $t" }
+function Ask-Yes($t) { Write-Host "ASK $t" }
+$Gpu = 'auto'; $Keep = $false; $uses = $env:USES
+function Get-Command { [pscustomobject]@{ Source = $env:SMI } }
+"""
+    nt = os.name == "nt"; smi = HOME / ("smi.cmd" if nt else "smi.sh")
+    def go(new, old=None, uses="ears"):
+        """new: its answer when it is asked about the kind of card too. None: it hangs. old: when it is only asked about the memory."""
+        for name, said in ("new", new), ("old", old): (HOME / name).write_text(said or "", "ascii")
+        if nt: smi.write_text("@echo off\n" + ("ping -n 15 127.0.0.1 >nul" if new is None else f'echo %* | findstr compute_cap >nul && (type "{HOME / "new"}") || (type "{HOME / "old"}")') + "\n", "ascii")
+        else: smi.write_text("#!/bin/sh\n" + ("exec sleep 40" if new is None else f'case "$*" in *compute_cap*) cat "{HOME}/new";; *) cat "{HOME}/old";; esac') + "\n"); smi.chmod(0o755)
+        return ps(stand + ask + part + '\n"went on, $mb"', SMI=str(smi), USES=uses)[0]
+    no = 'Field "compute_cap" is not a valid field to query.\n\n'
+    for name, new, old in ("an RTX card", "8.9, 24564\n", None), ("a GTX 1060", "6.1, 6144\n", None), ("a driver that does not know the kind", no, "24564\r\n"), ("a card that does not say its kind", "[N/A], 8192\n", None), ("a small old one first, a large new one second", "5.2, 2048\n12.0, 16303\n", None):
+        said = go(new, old); check(f"{name}: hearing with it is offered", "ASK Hear with your NVIDIA card" in said and "NOTE" not in said, said)
+    said = go("5.2, 12288\n"); check("a Titan X from before the GTX 10: no 1.3 GB for nothing, and he hears why", "ASK" not in said and "older than the GTX 10" in said and "went on" in said, said)
+    said = go("7.5, 4096\n"); check("4 GB: not offered, as before", "ASK" not in said and "NOTE" not in said and "went on, 4096" in said, said)
+    said = go("8.9, 12288\n", uses="home"); check("a model at home needs all of 12 GB, as before", "ASK" not in said and "has 12 GB" in said, said)
+    said = go("NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver.\n", "NVIDIA-SMI has failed\n"); check("a broken driver: goes on without it", "ASK" not in said and "went on, 0" in said, said)
+    said = go(None); check("a driver that hangs: the setup says so and goes on", "ASK" not in said and "does not answer" in said and "went on" in said, said)
+
+
 def downloads():
     line = next((x for x in text("src/install.ps1").splitlines() if "SecurityProtocol" in x), "")
     now = lambda first: ps(f"[Net.ServicePointManager]::SecurityProtocol = {first}\n{line}\n\"now $([int][Net.ServicePointManager]::SecurityProtocol)\"")[0]
@@ -121,6 +147,6 @@ if __name__ == "__main__":
     try: REAL = ps("'{0}' -f 42")[0].strip() == "42"
     except (OSError, subprocess.TimeoutExpired): REAL = False
     if not REAL: print("LOOK  no PowerShell here, so only the question to each Python was tried")
-    for part in (rules, pasted, pythons, places, downloads) if REAL else (pythons,): part()
+    for part in (rules, pasted, pythons, places, cards, downloads) if REAL else (pythons,): part()
     shutil.rmtree(HOME, ignore_errors=True)
     print(f"\n{good} of {good + bad}"); sys.exit(bool(bad))

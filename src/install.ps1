@@ -42,6 +42,29 @@ function Ask-Yes($text) {
     Write-Host "    $text [Y/n] $(if ($null -eq $said) { 'nobody is here to answer, so no' } else { $said })"
     return $null -ne $said -and $said -notmatch '^\s*n'
 }
+function Ask-Card($exe, $what, $seconds = 20) {     # what nvidia-smi says, or nothing when it does not come back: with a driver that hangs it never does
+    try {
+        $how = New-Object Diagnostics.ProcessStartInfo $exe, "--query-gpu=$what --format=csv,noheader,nounits"
+        $how.UseShellExecute = $false; $how.CreateNoWindow = $how.RedirectStandardOutput = $true
+        $it = [Diagnostics.Process]::Start($how)
+        $said = $it.StandardOutput.ReadToEndAsync()
+        if ($said.Wait($seconds * 1000)) { return ,@($said.Result -split '\r?\n') }
+        $it.Kill()
+    }
+    catch {}
+}
+function Find-Card($exe) {      # memory in MB of the largest card that can hear, whether there is only one too old for it, and whether nvidia-smi answered
+    $mb = 0; $old = $false
+    $said = Ask-Card $exe 'compute_cap,memory.total'
+    if ($said -and -not ($said -match ',\s*\d+\s*$')) { $said = Ask-Card $exe 'memory.total' }         # an older driver does not know the first word; a broken one writes a sentence
+    foreach ($line in $said) {
+        if ($line -notmatch '^\s*(?:(?<kind>[^,]*),)?\s*(?<mb>\d+)\s*$') { continue }
+        $has = [int]$Matches.mb; $kind = "$($Matches.kind)".Trim()
+        if ($kind -match '^\d+\.\d+$' -and [version]$kind -lt [version]'6.1') { if ($has -ge 6000) { $old = $true }; continue }        # 6.1 is the GTX 10 series. Those before it cannot count the way the speech model needs
+        if ($has -gt $mb) { $mb = $has }
+    }
+    return @{ mb = $mb; old = $old -and $mb -lt 6000; silent = $null -eq $said }
+}
 function Get-Why($text) {       # what usually stands behind a failed download, and what to do about it
     switch -Regex ($text) {
         'No space left|ENOSPC|WinError 112|not enough space' { return 'The disk is full. Make room and run this again.' }
@@ -232,10 +255,11 @@ $card = $Gpu -eq 'on'
 if ($uses -contains 'ears') {
     if ($Gpu -eq 'auto' -and (Test-Path -LiteralPath (Join-Path $Venv 'Lib\site-packages\nvidia'))) { $card = $true }          # as it was
     elseif ($Gpu -eq 'auto' -and -not $Keep -and (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
-        $mb = 0         # of several cards the largest; a broken driver writes a sentence instead
-        foreach ($line in @(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>$null)) { $one = 0; if ([int]::TryParse("$line".Trim(), [ref]$one) -and $one -gt $mb) { $mb = $one } }
+        $has = Find-Card (Get-Command nvidia-smi).Source; $mb = $has.mb
         if ($uses -contains 'home' -and $mb -ge 6000 -and $mb -lt 14000) { Say 'Speech recognition'; Note "Your card has $([Math]::Round($mb / 1024)) GB, and the model needs all of it. So the processor does the hearing. -Gpu on changes that." }
         elseif ($mb -ge 6000) { Say 'Speech recognition'; $card = Ask-Yes 'Hear with your NVIDIA card? More accurate, about 1.3 GB more to download and 2.5 GB of its memory' }
+        elseif ($has.old) { Say 'Speech recognition'; Note 'Your NVIDIA card is older than the GTX 10 series and cannot do it. So the processor does the hearing.' }
+        elseif ($has.silent) { Say 'Speech recognition'; Note 'The driver of your NVIDIA card does not answer. So the processor does the hearing. Restart the PC, then install.cmd -Keep -Gpu on changes that.' }
     }
     if (-not (Test-Path "$env:SystemRoot\System32\msvcp140_1.dll")) {        # speech recognition is built with it, and a new Windows does not have it
         Say "Microsoft's Visual C++ runtime: speech recognition needs it"
