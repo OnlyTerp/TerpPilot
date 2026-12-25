@@ -49,14 +49,17 @@ def text_of(hwnd):
 
 def flat(text):
     """A menu entry's or an option's words, without its shortcut, its underlined letter and its three dots."""
-    return " ".join(re.sub(r"(?:\t.*|\.{3}|\u2026)$", "", str(text or "")).replace("&", "").split()).casefold()
+    return " ".join(re.sub(r"(?:\.{3}|\u2026)?(?: ?\t.*)?$", "", str(text or "").rstrip()).replace("&", "").split()).casefold()
 
 
 # "Pin (Ctrl+Shift+P)", "Pin Ctrl+Shift+P": many programs that are made of a web page write the shortcut into the name. One key alone counts only if nobody would name a thing like that
 MOD = r"(?:ctrl|control|strg|alt|altgr|option|shift|umschalt|maj|cmd|command|win|windows|super|meta)"
 KEY = r"(?:\S|f\d{1,2}|enter|return|esc|escape|tab|space|spacebar|backspace|del|delete|ins|insert|home|end|pgup|pgdn|page ?(?:up|down)|(?:arrow ?)?(?:up|down|left|right)|plus|minus|entf|einfg|eingabe|leertaste|pos1|ende|suppr|entr\u00e9e)"
 SHORTCUT = re.compile(rf"\s*(?:[(\[](?:(?:{MOD}\s?\+\s?)+{KEY}|f\d{{1,2}}|del|entf|suppr)[)\]]|\s(?:{MOD}\+)+{KEY})$")
-bare = lambda name: name if re.search(r"(?:ctrl|control|strg)\s?\+\s?alt\s?\+\s?(?:del|entf)", name) else re.sub(r"(?:\.{3}|\u2026)$", "", SHORTCUT.sub("", name))       # "Send Ctrl+Alt+Del" sends just that
+# "\u4fdd\u5b58(S)": where the words have no letters, the one to press with Alt stands behind them
+ALT = re.compile(r"(?<=\S)\s?[(\uff08][a-z][)\uff09]$")
+unlettered = lambda name: ALT.sub("", name) if re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", name) else name
+bare = lambda name: name if re.search(r"(?:ctrl|control|strg)\s?\+\s?alt\s?\+\s?(?:del|entf)", name) else re.sub(r"(?:\.{3}|\u2026)$", "", unlettered(SHORTCUT.sub("", name)))       # "Send Ctrl+Alt+Del" sends just that
 
 
 def one(want, names, what="here", loose=False):
