@@ -62,6 +62,7 @@ for name, body in [("alias", "(lambda w: w.tap(1))(window)"), ("spelled", "getat
 x = extras.load(H, put("looks", "window.rows[1]['label'] + str(len(window.read().rows))", '"windows"'), ()); check("and looking still works", x.serve(dict(do="looks"), W()) == "Send1")
 got = []; x = extras.load(H, put("blind"), ()); x.real.serve = lambda s, w: got.append(w); x.serve(dict(do="blind"), "his window"); check("without windows it does not see one", got == [None], got)
 x = extras.load(H, put("slow"), ()); n = []; x.real.quick = lambda t, w: n.append(1) or time.sleep(.01); [x.quick("a", None) for _ in range(20)]; check("a slow quick is not asked for long", len(n) == 4, len(n))
+n = []; x.late = 0; x.real.quick = lambda t, w: n.append(1) or time.sleep(.01 * (len(n) % 5 == 0)); [x.quick("a", None) for _ in range(40)]; check("a quick that a busy PC held up now and then goes on being asked", len(n) == 40, len(n))
 x.late = 0; x.real.quick = lambda t, w: dict(do="click", id=1); check("quick cannot hand in somebody else's step", x.quick("a", None) is None)
 # mistakes say where they are, and what to write instead
 def also(name, file, text): (HOME / name / file).write_text(text, "utf-8"); return name
@@ -118,6 +119,31 @@ def told():
     finally: brain.make = make
 r, w = told(); check("it is scored with all that the planner is told in the program", r[1] and all("- " + line in w for need, line in host.FITS if need in host.ADDONS) and "coin2" in w, (r, w[-600:]))
 for name in ("player", "clips", "focus"): r, w = run(kit.check, name, False, 1); check(f"the example {name} holds", r, w[-1500:])
+
+# the score: a planner that writes as real ones do, the short form and the slips with it
+import brain
+class Says:
+    long = 0
+    def warm(self, *_): return self
+    def ask(self, text): return dict(text=next(a for q, a in SAID.items() if q in text))
+    def kill(self): pass
+SAID = {"flip it": '{"do":"dice","sides":2}\ndone', "over lines": '{"do":"dice",\n "sides":2}\ndone', "row three": 'click 3\n{"do":"dice"}', "a slip": '{"do":"look",,}\ndone "No."', "mine": 'click 3\n{"do":"dice"}'}
+make, brain.make = brain.make, lambda *_: Says()
+r, w = run(kit.score, Fake(name="dice", DO={"dice"}, PROMPT="x"), {}, [dict(say=k, do="dice" if k in ("flip it", "over lines", "mine") else "") for k in SAID], 1); brain.make = make
+check("the score reads the planner as TerpPilot does", r and r[2] == '4/5; "mine" gave click', (r, w))
+
+# the focus timer, with a pretend Windows setting: the power goes, and the PC sleeps
+import practice; f = practice.load(kit.EXAMPLES / "focus")[0]; q = f.module.quiet = Fake(value=None); q.setting = lambda: q.value; q.put = lambda v: setattr(q, "value", v); q.off = lambda: q.value == 0
+f.serve(dict(do="focus"), None); f.real.bell.cancel(); f.real.was.write_bytes(bytes(4)); w = says(lambda: type(f.real)(f.real.host) and "")
+check("focus: a half-written file does not keep notifications off for good", not w and q.value == 1 and not f.real.was.exists(), (w, q.value))
+
+f.module.LOOK = .05; f.serve(dict(do="focus"), None); clock = time.time; time.time = lambda: clock() + 3600
+try:
+    for _ in range(100): time.sleep(.05 * bool(f.real.end))
+finally: time.time = clock
+check("focus: over at its time, also when the PC slept over it", not f.real.end and q.value == 1, (f.real.end, q.value)); f.close()
+
+r, w = run(kit.new, "timer"); check("new does not take the name of a step, which could never be loaded", "a step called timer" in w and not (NEW / "timer").exists(), w)
 
 shutil.rmtree(NEW, True); extras.PLACES = (HOME,)
 parts.NOW = dict(parts.read("none"), addons=dict(extra=["fine", "net2", "draw"], leave_out=[n for n in host.ADDONS if n != "draw"])); put("net2", more="import socket\n"); put("draw")

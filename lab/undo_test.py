@@ -154,6 +154,21 @@ def agent():
     P, to = S.terppilot.past, D / "Documents/song.mp3"; P.begin(); order, busy = P.job, [True]; os.rename(D / "Downloads/song.mp3", to); undo.files(S.host, [(D / "Downloads/song.mp3", to)], "1 file that tidy moved", "Put back 1 file that tidy moved", job=order, waits=lambda: busy[0])
     r = go("put the files back"); early = to.exists() and "still working" in r["say"]; busy[0] = False; go("volume to 60"); go("undo that"); first = his[0] == 20 and to.exists(); asked.clear(); go("undo that"); return early and first and asked == ["Put back 1 file that tidy moved"] and names() == start
 check("what an agent moved: not while it works, after his newer request, and it asks", agent)
+def still_open(far):
+    """The file is open in another program. Here the refusal is played, as Windows gives it, so that it is the same everywhere. far: its old place is on another drive."""
+    P, was, to, rename, unlink = S.terppilot.past, D / "Downloads/song.mp3", D / "Documents/song.mp3", os.rename, os.unlink; P.begin(); os.rename(was, to); undo.files(S.host, [(was, to)], "1 file that Codex moved", "Put it back")
+    def shut(real):
+        def do(path, *a, **k):
+            if real is rename and far and os.path.normcase(path) == os.path.normcase(to): raise OSError(18, "another drive")
+            if os.path.normcase(path) == os.path.normcase(to): e = PermissionError(13, "in use"); e.winerror = 32; raise e
+            return real(path, *a, **k)
+        return do
+    os.rename, os.unlink = shut(rename), shut(unlink)
+    try: r = go("undo that")
+    finally: os.rename, os.unlink = rename, unlink
+    ok = "open in another program" in r["say"] and to.exists() and not was.exists(); go("undo that"); return ok and names() == start
+check("a moved file that is open: no second copy of it, and once closed it goes back", lambda: still_open(False))
+check("the same, from another drive", lambda: still_open(True))
 def silent(): S.terppilot.past = undo.Past(); go("volume to 60"); r = S.steps(sysdo(act="file", n=9, how="open")); S.steps(dict(do="pc", act="pause")); r = go("undo that"); return his[0] == 60 and r["say"]
 pc.media = lambda act: played.append(act); pc.playing = lambda: dict(playing=not played or played[-1] == "play"); played = []
 check("pause, undo that: it plays on, and nothing older is touched", lambda: silent() and played == ["pause", "play"])
@@ -217,6 +232,28 @@ def saved_in(sub): (sub / "draft.txt").write_text("one and an hour of work")
 def renamed(sub): os.rename(sub / "draft.txt", sub / "final.txt")
 def added_in(sub): (sub / "new.txt").write_text("")
 check("a copied folder he has worked in since: left alone, and he hears why", lambda: all([worked_in(x) for x in (saved_in, renamed, added_in)]))
+
+# Undo on the bar: only for the result it stands beside, once, and by the way his own words go
+def button():
+    import app, queue
+    for change, want in (
+            (lambda p: p.add("files", "a.txt", lambda: None), True), (lambda p: None, False), (lambda p: p.add("click", "I pressed Send"), False), (lambda p: p.add("went", "Went back to where you were.", lambda: None), False), (lambda p: p.add("page", "Went back to the page before.", lambda: None), False),
+            (lambda p: p.add("setting", "", undo.gone("It was like that already.")), False), (lambda p: (p.add("text", "the text", lambda: None), p.add("click", "I pressed Send")), False), (lambda p: (p.add("files", "a.txt", lambda: None), p.add("click", "I pressed Send")), True), (lambda p: p.add("files", "a.txt", lambda: None, waits=lambda: True), False)):
+        p = undo.Past(); p.begin(); p.add("files", "older", lambda: None); p.begin(); change(p)
+        if p.offer(p.job) is not want: return print("    ", want, [(d.kind, d.said) for d in p.done])
+    p = undo.Past(); p.begin(); first = p.job; p.add("files", "a.txt", lambda: None); wrote, sent, between = [], [], []
+    s = types.SimpleNamespace(host=types.SimpleNamespace(terppilot=types.SimpleNamespace(past=p)), lane=threading.RLock(), jobs=queue.Queue(), active=None, pending=None, mode="", offered=None, push=lambda **m: sent.append(m))
+    s.written = lambda text, still: ([f() for f in between], still() and wrote.append(text)); offers, click = lambda *a: app.Session.offers(s, *a), lambda n: app.Session.unwanted(s, n)
+    out = [offers(0) == dict(undo=first), offers(0, True) == dict(undo=first, theirs=True), offers(first) == {}, offers(None) == {}]
+    offers(0); click(first + 5); click(None); click(True); out.append(wrote == [])
+    offers(0); click(first); click(first); out.append(wrote == ["undo that"] and not sent)
+    offers(0); s.active = "something else"; click(first); s.active = None; click(first); out.append(len(wrote) == 1)
+    s.mode = "count"; out.append(offers(0) == {}); s.mode = ""
+    offers(0); between.append(lambda: (p.begin(), p.add("files", "b.txt", lambda: None))); click(first); out.append(len(wrote) == 1 and "nothing back" in sent[-1]["text"])
+    return all(out) or print("    ", out, wrote, sent)
+check("Undo on the bar: offered only for what this request left, taken once, and never for something else", button)
+def carried(): go("volume to 60"); P = S.terppilot.past; n = P.job; there = P.offer(n); go("undo that"); return there and P.job != n and not P.offer(n) and not P.offer(P.job) and his[0] == 20
+fresh(); his[:] = [20, False]; check("  after a request there is something, after undo that there is not", carried); fresh()
 
 if "plain" in sys.argv:
     print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); os._exit(0 if all(good) else 1)

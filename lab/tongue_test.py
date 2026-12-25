@@ -52,6 +52,10 @@ def known(command):
 FILL = dict(n="7", x="Discord", site="youtube", words="lofi beats", when="tomorrow at 7:30", items="Zebra, Kiwi")
 THERE = {"es": ("mañana a las siete y media", "Zebra y Kiwi"), "de": ("morgen um halb acht", "Zebra und Kiwi"), "fr": ("demain à sept heures et demie", "Zebra et Kiwi"), "pt": ("amanhã às sete e meia", "Zebra e Kiwi"), "it": ("domani alle sette e mezza", "Zebra e Kiwi")}
 EVERY = own.everything()
+really = when.asked
+when.asked = lambda said, now=None: really(said, now or time.mktime((2026, 12, 24, 10, 0, 0, 0, 0, -1)))          # always at ten in the morning: between midnight and four "tomorrow at 7:30" is left to the brain
+
+
 def does(command):
     """The same with the add-ons, and with what may be going on: something rings, a request waits for him, OBS is open."""
     tongue.use("en")
@@ -176,7 +180,7 @@ for c, some in dict(es="a las 12 de la noche apagar el horno|a las 9 de la noche
                     pt="a 15 de março de pagar a renda|a 15 de pagar a renda|às 8 de amanhã de ligar pro João|às 9 de ligar pro João à noite", it="alle 8 di domani di chiamare Anna|alle 2 di notte di controllare il server|alle 11 di notte di spegnere tutto",
                     fr="à 9 heures d'appeler Anna le 15 mars|à 9 heures d'appeler Anna demain|à 2 heures de la nuit de vérifier le serveur", de="um 9 an den Anruf morgen|um 9 an den Anruf am 15. März").items():
     for x in some.split("|"): said = dict(es="Recuérdame ", pt="Lembra-me ", it="Ricordami ", fr="Rappelle-moi ", de="Erinnere mich ")[c] + x; ok(f"{c}: {said!r} rings {rings(c, said)}", rings(c, said) == [None])
-for c, said in (("es", "Pon una alarma para el 15"), ("it", "Svegliami alle 5 di notte")): ok(f"{c}: {said!r} rings {rings(c, said)}", rings(c, said) == [None])
+for c, said in (("es", "Pon una alarma para el 15"), ("it", "Svegliami alle 5 di notte"), ("de", "Wecker um 5 vor 0"), ("fr", "Réveille-moi à 0 heures moins 10"), ("es", "Despiértame a las 0 menos 10")): ok(f"{c}: {said!r} rings {rings(c, said)}", rings(c, said) == [None])
 # "às vinte e duas" is ten in the evening, and with something behind it that is not in the list the brain takes it
 for said, at in {"Me acorda às vinte e duas": "22:00", "Coloca um alarme para as vinte e uma": "21:00", "Me lembra às vinte e duas de tomar o remédio": "22:00", "Me acorda às vinte e três horas": "23:00", "Me acorda às vinte": "20:00", "Me acorda às vinte e cinco": "20:05",
                  "Me acorda às vinte e duas e meia": None, "Me acorda às vinte e duas e trinta": None}.items(): got = rings("pt", said); ok(f"pt: {said!r} rings {got}", [x and x[0] for x in got] == [at])
@@ -231,12 +235,14 @@ for c, some in dict(de="Nein|nicht aufhören|Nein, nicht aufhören|Morgen, stopp
     tongue.use(c)
     for said in some.split("|"): ok(f"{c}: {said!r} stops", not words.is_stop(said) and words.called_off(said, "job") is None)
 # in one breath, without a mark, where that can only be a stop
-for c, some in dict(de="Nein stopp|Nein halt!|Nein hör auf|Warte stopp|Äh nein stopp", fr="Non arrête !|Attends arrête", it="No fermati!|Aspetta fermati").items():
+for c, some in dict(de="Nein stopp|Nein halt!|Nein hör auf|Warte stopp|Äh nein stopp", fr="Non arrête !|Attends arrête|Non stop", it="No fermati!|Aspetta fermati").items():
     tongue.use(c)
     for said in some.split("|"): ok(f"{c}: {said!r} does not stop", words.is_stop(said) and words.called_off(said, "job") == "")
-for c, some in dict(de="Nein nicht aufhören|Nein stopp die Musik|Warte halt kurz", fr="Non n'arrête pas|Non stop", it="Non fermati|Non fermarti|No non fermarti", es="No para", pt="Não para").items():
+for c, some in dict(de="Nein nicht aufhören|Nein stopp die Musik", fr="Non n'arrête pas", it="Non fermati|Non fermarti|No non fermarti", es="No para", pt="Não para").items():
     tongue.use(c)
     for said in some.split("|"): ok(f"{c}: {said!r} stops", not words.is_stop(said) and words.called_off(said, "job") is None)
+tongue.use("de"); ok("de: the sentence that stands in the changelog", does(tongue.en("Weck mich morgen um halb acht.")))
+tongue.use("de"); ok("de: 'Warte halt kurz' is a moment, and no stop", not words.is_stop("Warte halt kurz") and words.mode("Warte halt kurz") == "hold" and words.is_stop("Warte halt"))
 # a photo is one of the camera, unless he says that it is of the screen
 tongue.use("pt")
 for said, shot in {"Tira uma foto": False, "Faz uma foto": False, "Tira uma foto da tela": True, "Tira um print": True, "Faz uma captura de ecrã": True}.items(): ok(f"pt: {said!r} gives {tongue.en(said)!r}", (tongue.en(said) == "take a screenshot") is shot)

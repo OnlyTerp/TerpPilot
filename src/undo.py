@@ -5,6 +5,7 @@ changed it himself since, and it is his. What cannot be taken back is said, neve
 """
 import bisect
 import contextlib
+import errno
 import os
 import re
 import shutil
@@ -63,6 +64,14 @@ class Left(Exception):
     """It is not as it was left, so it stays. The message says why."""
 
 
+class Begun(str):
+    """What was to be typed somewhere when it ended in the middle. Perhaps only the beginning of it is there."""
+
+    def left(self, seen):
+        """Is that what is there now? A sheet can have put a mark before it."""
+        return bool(seen) and (self.startswith(seen) or seen[0] == "'" and self.startswith(seen[1:]))
+
+
 class Held(Left):
     """Another program does not let go of it. "Undo that" once more tries it again."""
 
@@ -75,6 +84,7 @@ def gone(text):
     """The way back for something that changed nothing: he hears that, and the next "undo that" is about what came before it."""
     def back():
         raise Gone(text)
+    back.nothing = True             # so the bar offers no button for it
     return back
 
 
@@ -163,6 +173,19 @@ class Past:
                 out.setdefault(d.job, []).append(d)
         return [out[job] for job in sorted(out, reverse=True) if who in (None, self.names.get(job, ""))]      # what an agent did belongs to the request that started it
 
+    def offer(self, job):
+        """Would "undo that" put something back right now, and is it something of this request? Then the bar may show a button for it.
+        Only where he is, a page or a window, is no reason for one. Nor is something that lies behind a press that stays: take() does not go past that either."""
+        deeds, stuck = next(iter(self.jobs()), []), False
+        for d in deeds if deeds and deeds[0].job == job else []:
+            if d.kind == "went" or stuck and d.kind not in LOOSE:
+                continue
+            if d.back is None or d.kind == "page":
+                stuck = True
+            elif not getattr(d.back, "nothing", False):
+                return True
+        return False
+
     def meant(self, text, goal):
         """The step for "undo what Codex did", or for his answer to which one he means. Nothing if it is neither."""
         (at, step, who, only), self.asked = self.asked or (0, None, "", False), None
@@ -246,6 +269,9 @@ def take(me, step):
                 continue
             except Left as e:
                 bad += [] if away else [str(e)]         # it was on the page that he has just left again
+            except pc.Busy as e:            # as with Held: the file is as it was, and the way back is still good
+                bad.append(f"I could not put back {'it' if d.said.endswith('.') else d.said}: {e}.")
+                continue
             except PermissionError:
                 bad.append("You said no, so I left it.")
                 continue                # he may still want it later, as after a stop in the middle
@@ -802,6 +828,21 @@ def known(host, moved, folders):
         s.files.dirty |= set(folders)
 
 
+def carry(b, a):
+    """From b to a: whole, or not at all. shutil.move alone would copy a file that is open in another program and then fail to take the first one away: he had it twice, and of a folder half was gone."""
+    try:
+        return os.rename(b, a)
+    except OSError as e:
+        if e.errno != errno.EXDEV:      # another drive: only there it has to be copied
+            raise
+    try:
+        shutil.move(b, a)
+    except OSError:
+        if os.path.isfile(b) and os.path.isfile(a):         # it could not go from there, so the copy is one too many
+            os.remove(a)
+        raise
+
+
 def files(host, pairs, said, ask=None, **more):
     """Moved or renamed: [(from, to)]. ask: the question for files that he did not move himself."""
     pairs = [(str(a), str(b)) for a, b in pairs]
@@ -812,7 +853,7 @@ def files(host, pairs, said, ask=None, **more):
             his_order(host, f"Put back {said}")
         elif not host.approve(ask, ", ".join(sorted({place(b) for _, b in pairs}))[:180]):
             raise PermissionError(said)
-        bad, moved = [], {}
+        bad, moved, held, count = [], {}, [], len(pairs)
         for a, b in reversed(pairs):
             if not os.path.exists(b):
                 bad += [] if os.path.exists(a) else [f"{name(b)} is not in {place(b)} any more."]
@@ -821,11 +862,16 @@ def files(host, pairs, said, ask=None, **more):
             else:
                 try:
                     os.makedirs(os.path.dirname(a), exist_ok=True)
-                    shutil.move(b, a)
+                    carry(b, a)
                     moved[os.path.normcase(b)] = a
                 except OSError as e:
                     bad.append(f"{name(b)} stays in {place(b)}: " + ("it is open in another program." if getattr(e, "winerror", 0) == 32 else f"Windows said no, {e.strerror or e}."))
+                    if isinstance(e, PermissionError):
+                        held.insert(0, (a, b))
         known(host, moved, {os.path.dirname(p) for pair in pairs for p in pair})
+        if held:
+            pairs[:] = held             # only these are left to do
+            raise Held((f"Put back {len(moved)} of {count} files. " if moved else "") + " ".join(bad[:3]))
         if not moved:
             raise Left(" ".join(bad[:3])) if bad else Gone(f"{big(said)} {'is' if len(pairs) == 1 else 'are'} back already.")
         return bad
