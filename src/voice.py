@@ -65,6 +65,7 @@ RUNS_ON = "- What you run on, if they ask: your voice is OpenAI's live voice, on
 CAN = {
     "amend": "You edit the text they are writing by their word: select, delete, replace, capitalize, move the cursor, new line. Hand it over word for word.",
     "keys": "You press keys for them: press enter, press tab three times, press control shift T, save, copy that, paste, select all. Hand all of that over word for word, also a single key.",
+    "outline": "They can move through a page by its structure: read the headings, next heading, go to the heading Pricing, read this section, list the links, more, open the third one, what does the table say, next row, read column Price, where am I. Hand all of that over, and never answer it from memory.",
     "digits": "When they say show numbers, you put a small number on everything that can be pressed, and click 14, or just 14, presses that one. Right click 14, double click 14, hover over 14 and drag 5 to 12 work too, and keep the numbers on. Grid does it for windows without buttons. Hand all of that over.",
     "barsize": "You can be bigger yourself: your bar, your panel and what you write on the screen, up to twice the size, and with stronger contrast. Hand that over.",
     "pointer": "You move their real mouse when they say so: mouse left, faster, stop, up a little, to the top right corner, then click, double click, right click, drag from here and drop it here. Where is the mouse tells what lies under it. Hand each of these over at once, also a bare left, down or click.",

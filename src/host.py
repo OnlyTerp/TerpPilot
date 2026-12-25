@@ -61,6 +61,7 @@ ADDONS["gamefeed"] = "Gamefeed"
 ADDONS["veil"] = "Veil"
 ADDONS["scrolls"] = "Scrolls"
 ADDONS["amend"] = "Amend"           # late: what another part does with these words comes first
+ADDONS["outline"] = "Outline"         # after the others: "next section" belongs to the reading out loud while that goes on
 
 
 def craft():
