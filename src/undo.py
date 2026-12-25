@@ -226,7 +226,7 @@ def take(me, step):
     n = 1000 if n == "all" else max(1, int(n))
     for deeds in jobs:
         theirs, had = past.names.get(deeds[0].job, ""), (len(good), len(bad))
-        before, away, stuck = len(good) + len(bad), False, False
+        before, away, stuck, alone = len(good) + len(bad), False, False, ""
         for d in deeds:
             me.check()
             if stuck and d.kind not in LOOSE:
@@ -255,6 +255,7 @@ def take(me, step):
                 raise
             except Gone as e:
                 bad += [str(e)] if str(e) else []
+                alone = alone or getattr(e, "alone", "")
             except Held as e:
                 bad.append(str(e))
                 continue
@@ -266,6 +267,8 @@ def take(me, step):
             except Exception as e:
                 bad.append(f"I could not put back {'it' if d.said.endswith('.') else d.said}: {str(e).rstrip('.')[:160]}.")
             past.drop(d)
+        if alone and len(good) + len(bad) == before:
+            bad.append(alone)           # there was nothing else in that request: he hears it, and an older one is not put back in its place
         if theirs:                      # he hears whose it was
             done, things = good[had[0]:], [x for x in good[had[0]:] if x and not x.endswith(".")]
             good[had[0]:] = [f"Put back what {theirs} changed: {listed(things)}." for _ in things[:1]] + [f"That was {theirs}'s. {x}" for x in done if x.endswith(".")] or done
@@ -850,7 +853,9 @@ def folder(host, path):
         try:
             os.rmdir(path)
         except OSError:
-            raise Gone
+            e = Gone()
+            e.alone = "The folder I made is gone or has something in it, so I left it."
+            raise e
     note(host, "files", "", back)
 
 

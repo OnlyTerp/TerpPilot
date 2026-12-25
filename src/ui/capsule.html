@@ -250,7 +250,7 @@ function paint(){
  if(!queue.children.length)queue.remove();else if(!queue.isConnected)$('chips').append(queue);
  if(!hears.text)ears.remove();else if(!ears.isConnected)$('chips').prepend(ears);
  const swap=inline&&!live()&&resting();        // resting: the two buttons take the place of the name, so Talk stays under the mouse that is on its way to it
- $('cap').ariaLabel='TerpPilot, '+(end?SAYS[end]+', ':'')+(muted?'muted':{ask:'needs your yes or no',yours:'waits for you',working:'working',stopped:way==='hold'?'on hold':'stopped',broken:'not running',heals:'waiting for the internet',on:own?'dictating':'listening',off:awaits?'waiting for '+phrase:'no call'}[state]);
+ $('cap').ariaLabel='TerpPilot, '+(end&&!(end==='halted'&&state==='stopped')?SAYS[end]+', ':'')+(muted?'muted':{ask:'needs your yes or no',yours:'waits for you',working:'working',stopped:way==='hold'?'on hold':'stopped',broken:'not running',heals:'waiting for the internet',on:own?'dictating':'listening',off:awaits?'waiting for '+phrase:'no call'}[state]);
  B.className=[state,end&&'ended '+end,awaits&&'waits',tools&&'near',(kind==='quiet'||idle)&&'quiet',muted&&'muted',A.shut&&mic&&(awaits||state==='on')&&'shut',tiny&&'tiny',main&&'acts',typing&&!busy&&'typed',rings&&'rings',inline&&'inline',keys&&'keys',mood==='broken'&&'why',holding&&big&&'big',rings&&quiet&&'seen'].filter(Boolean).join(' ');
  steps(tools);
  $('tools').hidden=!tools;$('mute').hidden=$('end').hidden=!live();$('ask').hidden=!holding;$('rang').hidden=!rings;$('by').textContent=stuck?LAIN:!byHand()?'':typing?'Alt + O or Alt + S':writeKey?writeKey+', then Alt + O or Alt + S':'';$('type').hidden=!typing||holding;$('words').hidden=typing&&!holding||swap;$('write').setAttribute('aria-pressed',typing);
@@ -284,7 +284,7 @@ wipe.onclick=()=>{send({t:'draw clear'});ink(false)};
 /* The last request can be taken back, says the program with its result. The button does what "undo that" does. It stands beside the bar and not on it: there Stop was a moment ago, and a click that was meant
    for Stop would undo. It goes with the words it is about, waits for a mouse that is near, and nothing in its first 0.7 seconds counts. Over a film, and for what another program did, it comes only with the mouse. */
 let offer=null,undoAt=0;const undo=document.createElement('button');undo.id='undo';undo.className='chip';undo.dataset.solid='';undo.textContent='Undo';undo.title='The same as saying \u201cundo that\u201d';
-function offers(m){if(offer)clearInterval(offer.tick);offer=m&&m.undo?{n:m.undo,theirs:!!m.theirs,at:now(),until:now()+8000,said:'',tick:setInterval(offered,300)}:null;if(offer){undo.classList.remove('taken');undoAt=now()}if(m)paint()}
+function offers(m){if(offer)clearInterval(offer.tick);offer=m&&m.undo?{n:m.undo,theirs:!!m.theirs,at:now(),until:now()+8000,said:'',tick:setInterval(offered,300)}:null;if(offer){undo.classList.remove('taken');undoAt=now();undo.title=undo.ariaLabel='Undo: '+cut(m.text.replace(/^Done: /,''),80)}if(m)paint()}
 function offered(){const t=now(),near=undo.isConnected&&(over||undo.matches(':hover')||document.activeElement===undo&&has());if(near){offer.until=Math.max(offer.until,t+2500);last=t}if(t>offer.until||t-offer.at>60000){offers();paint()}}
 /* What he says next, and what is said about the result, does not make it older. Anything else that comes up on the bar does. */
 function about(line,as){if(as==='you')return true;if(as!=='it'||now()-offer.at>(live()?4000:1500)&&!line.startsWith(offer.said||'\n'))return false;offer.said=offer.said||line.slice(0,12);return true}
@@ -511,7 +511,7 @@ $('back').oninput=()=>{$('go').disabled=!$('back').value.trim()};
 $('reply').onsubmit=e=>{e.preventDefault();const a=crew.get(cur),v=$('back').value.trim();if(!a||!v)return;$('back').value=a.draft='';$('go').disabled=true;
  note(a,'me',v);a.log[a.log.length-1].sending=true;a.state='waiting';a.step='answering';a.until=now()+LONG;send({t:'agent',do:'send',app:a.app,id:a.id,text:v});crews(1)};
 /* ---- clicks -------------------------------------------------------------------------------------------------------- */
-$('main').onclick=()=>busy?send({t:'stop'}):typing&&(ready||!fix&&!cure)?$('type').requestSubmit():yours?send({t:'stop'}):own?send({t:'dictate',do:'end'}):fix?signs():retry?again():helps()?assist():cure?send({t:'panel',page:cure}):call();$('end').onclick=()=>end();
+$('main').onclick=()=>busy?send({t:'stop'}):typing&&(ready||!fix&&!cure&&!retry)?$('type').requestSubmit():yours?send({t:'stop'}):own?send({t:'dictate',do:'end'}):fix?signs():retry?again():helps()?assist():cure?send({t:'panel',page:cure}):call();$('end').onclick=()=>end();
 /* The work can end while he is on his way to Stop, and then Talk or Send stands there. In its first 0.7 seconds a click of the mouse was still meant for Stop, and there is nothing left to stop. */
 let stopWas=false,stopGone=-1e9;function stopGoes(is){if(stopWas&&!is)stopGone=now();stopWas=is}
 $('main').addEventListener('click',e=>{if(e.detail&&!stopWas&&now()-stopGone<700)e.stopImmediatePropagation()},true);

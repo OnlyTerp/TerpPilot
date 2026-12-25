@@ -35,6 +35,7 @@ Start TerpPilot, press **Ctrl+Alt+L** and talk. No special words, and no need to
 **Worth knowing from the start**
 
 - "Stop" stops it. **Escape twice** does the same from anywhere.
+- A check, a question mark or a cross on the bar? [What the bar shows](COMMANDS.md#what-the-bar-shows).
 - "Quiet mode" keeps it working without talking. "Hold on a second" makes it ignore you until "I'm back".
 - Rather type? **Ctrl+Alt+K**, or the keyboard on the bar.
 - Not sure what fits here? "What can you do?"

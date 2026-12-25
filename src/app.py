@@ -2709,11 +2709,13 @@ class Session:
 
     def unwanted(self, job):
         """A click on Undo beside a result. It is what he would say, word for word, and goes the same way; only that the button is about that one result and nothing else.
-        A second click finds nothing offered any more. While something runs, or he counts or dictates, "undo that" would be about that, so then the button does nothing."""
+        A second click finds nothing offered any more. While something runs, or he counts or dictates, "undo that" would be about that, so then the button only says that it did nothing."""
         with self.lane:
             ours, self.offered = job == self.offered, None if job == self.offered else self.offered
-        if not ours or type(job) is not int or self.mode or self.active or self.pending or not self.jobs.empty():
+        if not ours or type(job) is not int:
             return
+        if self.mode or self.active or self.pending or not self.jobs.empty():
+            return self.push(t="note", text="I was busy, so I took nothing back")
         late = []
 
         def still():                            # asked when its turn comes: something else can have been in between
