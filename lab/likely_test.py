@@ -76,6 +76,8 @@ def said_aloud():
         text = Likely([label, "Inbox", "Billing", "Mike Johnson", "Overview"]).mend(f"Add a chair for {heard}, please", Willing()); check(f"{label} is heard in {heard}", text == f"Add a chair for {label}, please", text)
     for label, said in (("Files changed", "change the colour of the title"), ("Share folders", "I shared it"), ("Sign out", "he works at a bank")):
         text = Likely([label]).mend(said, Everyday()); check(f"{label} on the screen does not touch: {said}", text == said, text)
+    for label, said in (("Isla", "I'll be there soon"), ("Will", "we'll go now"), ("Yves", "I've got it")):
+        text = Likely([label]).mend(said, Everyday()); check(f"a contraction is no name, {label}: {said}", text == said, text)
     # many labels and a long request on a slow PC: the matching itself keeps to the time there is
     see = Likely([f"{a}{b} {c}ing{d}" for a in ("Mar", "Bel", "Tor", "Kin", "Sol") for b in ("ta", "vo", "nis", "dek") for c in ("Pan", "Rov", "Lod") for d in ("ton", "er", "ham", "sby", "low")])
     long = "um so could you maybe look through the letters from last week and tell me which of them still need an answer because I think we forgot a few of them " * 3
