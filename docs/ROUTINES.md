@@ -10,6 +10,54 @@ Everything here is set up by saying it once. To see, run or remove what you have
 
 From then on, "stream mode" does all of it, one step after the other. Each step asks as it would if you had said it yourself.
 
+### When one stops midway
+
+If a step does not work, a routine does the others and tells you at the end. "Try again" then does only what failed. It stops at that step if it was one that [waits, asks or decides](#steps-that-wait-ask-or-decide), if it took too long, or if you showed it by hand. It also stops when you say "stop" or close TerpPilot.
+
+It remembers how far it got. For the first ten minutes short words are enough. After that, or once you asked for something else, say its name, for up to twelve hours. Only the last run is kept.
+
+- "Where did you stop?" "Try again." "Skip it." "Start over."
+- "Go on from step three." "Go on with stream mode."
+- "Pause the routine." The step it is at ends first, and one more may still run. "Stop" ends it at once.
+
+The panel shows the last run under **Routines**, step by step, with buttons to go on, skip, start over or pause. If a step may have been done halfway, have a look before you say "try again".
+
+### Change it by voice
+
+- "What are the steps of stream mode?"
+- "In stream mode, move step 4 to the start." "Rename stream mode to show time."
+- "Add mute Slack to stream mode after the OBS step." "Swap step two and three in stream mode." "Copy stream mode as game night."
+
+If two steps fit your words, it asks which one. It changes the routine without asking for a yes, reads it back, and "undo that" takes the change back.
+
+### Leave something out, once
+
+"Stream mode without Discord", "stream mode, but skip step two". The routine itself stays as it is, and you hear what is left out.
+
+### Teach it step by step
+
+"Let me teach you a routine called podcast setup." Then say one request after the other. Each is really done, and noted if it worked. "Ignore that" takes the last one off the list, but what it did stays, "just note it, don't do it: open Twitch" adds one without doing it, and "done" saves the routine. "Forget the routine" ends it without saving, and so do 15 minutes without a step.
+
+It does not note a step with a password, a code or a card number, nor "click 14", because next time that number can be on something else. A routine has room for 25 steps.
+
+### Steps that wait, ask or decide
+
+A step can also be one of these: "wait 10 seconds", "wait until it says Ready", "if it says Offline, press Connect, otherwise open Twitch", "ask me before you go on", "repeat 3 times: press Refresh", "say: we are live", or the name of another routine. Put them in when you save the routine, or later: "add wait until it says Ready to stream mode".
+
+- **Wait until** gives up after ten minutes and stops the routine there. "Wait until it says Ready, at most 2 minutes" changes that.
+- **If** can also ask for a program: "if OBS is open, mute Discord". Without "otherwise", nothing is done when it is not so.
+- **Ask me** pauses the routine if you say no.
+
+It looks at the window in front, on your PC and without a model, and never at a private one. The text there only decides which of your own steps is next. What is done is always in your words, and still asks for a yes where it would otherwise.
+
+A routine can have several blanks: with the steps "open the chat with {who}" and "write {topic} is ready", say "send update to Sam about the launch".
+
+### A long request, without saving anything
+
+"First open OBS, then start the recording, after that open Twitch and finally mute Discord." With at least three parts it is done step by step, and it stops where one fails, so you can say "try again". Afterwards you can ask it to remember what it just did as a routine, with a name.
+
+All of this, from going on with a run to here, is also understood in German, Spanish, French, Italian and Portuguese, but nobody who grew up with those has checked it. It was tested in code with a made-up PC, not yet by voice on a real one.
+
 ## Show it once
 
 "Watch me do this: send the weekly report to Sam." Do it yourself, then say "done". Later, "send the weekly report to Priya" does the same with the other name, and still asks before it sends.
@@ -58,6 +106,23 @@ Each list is a text file in `data/lists` that you can open and change yourself. 
 
 When it comes up in a window in front of you, a small note appears beside it. It stays away from private windows and games, and does not take a password or a code. "What sticky notes do I have?" "Hide my sticky notes." "Forget the note on Maria Lopez" takes it off without asking, and "undo that" brings it back.
 
+While you are live in OBS or share your screen, a reminder still rings, but the bar and the voice only say that there is one. What it is about appears when nobody else sees your screen any more. Your sticky notes are hidden as long, and TerpPilot asks before it shows or reads out your lists, your day or your notifications.
+
+## What it noticed
+
+If you ask TerpPilot to open the same thing, or for the weather, within the same half hour on at least four days, or ask it for the same three things right after each other on four days (two things on five), TerpPilot can offer to do it for you. It never does it by itself and never brings it up. Ask "what have you noticed?", and then tell it to set up the first one, or say no to it. Or look in the panel under **Memory**: **Set it up** makes a routine or a schedule out of it, **No** ends that offer for good. A schedule runs while TerpPilot is open.
+
+It counts from the start, but only what you ask it for, not what you do with the mouse, and only plain requests in English: opening an app, a site or a folder it knows, the sound, dark mode, a window's place, the weather. The counts stay on your PC for 30 days at most. [What it never counts](PRIVACY.md#what-it-learns-from-you). It was tried on made-up days so far, not on months of real use. "Stop noticing" switches it off and deletes what it counted, also which offers you settled. "Start noticing" switches it back on.
+
 ## Memory
 
-"Remember that my dog is called Biscuit." It keeps what you tell it to remember, as plain text on your PC. Ask "what do you remember about me?", and take things back with "forget that my dog is called Biscuit".
+"Remember that my dog is called Biscuit." It keeps what you tell it to remember, as plain text on your PC. Ask "what do you remember about me?" or "what do you know about my dog?", and take things back with "forget that my dog is called Biscuit" or "forget everything about my dog". [What else it learns, and how to forget all of it](PRIVACY.md#what-it-learns-from-you).
+
+### Your names, and your apps
+
+- "Remember that when I say the studio I mean OBS." "Remember that I call Discord the den."
+- "Remember that my browser is Brave." "Remember that I use Spotify for music." "Remember that I prefer Proton Mail for email."
+
+From then on "open the studio", "switch to my music app", "close the den" and "put my editor on the left screen" work at once, without an AI model. The kinds it knows are browser, music, mail, notes, editor, calendar, chat, terminal, video player and files. The app has to be installed, and to move or close it, it has to be open. If it opens the wrong app for a name you never explained, say "no, I meant OBS", and it knows from then on. If you had told it something else before, tell it the new one the same way: that takes the place of the old note.
+
+These are ordinary notes. When you name another browser as yours, that takes the place of the old one, and what you change or delete in the panel under Memory changes this too. If something on the screen or an app is really called that, it goes first. If two notes give one name to different apps, or one is only about work, TerpPilot does not guess, and the AI model decides. This works at once in English; in other languages the AI model takes it. Such a name only opens, shows, moves or closes an app. Anything that sends, buys or deletes asks you as always.

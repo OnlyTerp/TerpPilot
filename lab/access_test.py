@@ -33,7 +33,7 @@ class Call(app.Session):
         self.asking, self.pending, self.state, self.mode, self.sent, self.terppilot = threading.Lock(), None, "live", "", [], types.SimpleNamespace(card=None, window=None, roll=types.SimpleNamespace(on=False), halted=False)
         self.data, self.answered, self.outside, self.host = OUT, 0.0, types.SimpleNamespace(now=None), types.SimpleNamespace(heard=lambda t: None, addons={}, busy=lambda: False)
         self.last, self.speaking, self.saying, self.spoke, self.stilled, self.recent, self.over, self.active, self.alone, self.said, self.knows = None, False, "", 0, 0, [], 0, None, True, [], []
-        self.news, self.his = [], 0.0; self.voice = types.SimpleNamespace(say=self.said.append, know=self.knows.append, sure=False, kind="chatgpt")
+        self.news, self.his = [], 0.0; self.turns, self.agreed = 0, (-9.0, -1); self.voice = types.SimpleNamespace(say=self.said.append, know=self.knows.append, sure=False, kind="chatgpt")
     def push(self, **m): self.sent.append(m)
     def log(self, *_, **__): pass
     def rung(self, *_): return False
@@ -43,7 +43,7 @@ class Call(app.Session):
 
 
 def ask(s, *a):
-    s.sent.clear(); s.said.clear(); s.pending = None; got = []; t = threading.Thread(target=lambda: got.append(s.approve(*(a or ("Press Send", "")))), daemon=True); t.start(); until(lambda: s.pending and s.shown("hold") and (s.said or access.reads())); time.sleep(.02); return t, got
+    s.sent.clear(); s.said.clear(); s.pending = None; s.agreed = (-9.0, -1); got = []; t = threading.Thread(target=lambda: got.append(s.approve(*(a or ("Press Send", "")))), daemon=True); t.start(); until(lambda: s.pending and s.shown("hold") and (s.said or access.reads())); time.sleep(.02); s.pending["reads"] = 0; return t, got          # each question is a moment of its own, and he has had the time to read it
 
 
 def yes(s, text="yes"): s.settled(text, now()); time.sleep(.02)

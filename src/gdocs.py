@@ -91,7 +91,7 @@ def held(want, got):
         return "".join(want.split()).casefold() == "".join(got.split()).casefold()
     if DAYS.fullmatch(want) and KEPT.fullmatch(got):
         there = [int(x) for x in re.findall(r"\d+", got)]
-        return all(int(x) in there or int(x) + 2000 in there for x in re.findall(r"\d+", want))
+        return all(int(x) in there or int(x) + (1900 if len(x) == 2 and int(x) > 29 else 2000) in there for x in re.findall(r"\d+", want))
     return False
 
 
@@ -261,13 +261,14 @@ For a question about the text use page."""
             quiet[0] = False
             try:
                 return got(side.steady())
-            except comtypes.COMError:
+            except (comtypes.COMError, ValueError):         # ValueError: there is nothing any more where the table was
                 quiet[0] = True
         try:
             side.chord("ctrl+t")
             if not undo.until(lambda: (t := showing()) and t["id"] not in had, 2):
                 raise Trouble("the browser did not open another tab")
             new = showing()["id"]
+            check()
             side.visit(url)
             end = time.perf_counter() + wait
             while (found := look()) is None:
@@ -276,11 +277,12 @@ For a question about the text use page."""
                     raise Trouble("another tab was opened meanwhile, so it was not read to the end")
                 if side.url.startswith("http") and not side.url.startswith(HOST):
                     raise Trouble("Google wants a sign-in for that first")
-                if time.perf_counter() > end:
+                if time.perf_counter() > end + wait * quiet[0]:         # a large sheet is still being built then. Firefox needs twice as long for it as Chrome
                     raise Trouble("the browser does not answer" if quiet[0] else "Google does not give a plain copy of this file. Its owner may have switched that off")
                 time.sleep(.04)
             return found
         except (Stop, comtypes.COMError) as e:
+            check()                             # he said stop while the address was typed: then that is all
             raise Trouble(str(e) if isinstance(e, Stop) else "the browser does not answer")
         finally:
             if late := new or next((t["id"] for t in page.tabs(hwnd) if t["id"] not in had and t["selected"]), None):
@@ -293,13 +295,10 @@ For a question about the text use page."""
         try:
             if (mine := find(id)) is None:
                 return
-            x = mine["el"].FindFirst(4, client().CreatePropertyCondition(page.KIND, 50000))
-            b = x and x.CurrentBoundingRectangle
-            if b and b.right > b.left:
-                side.tap((b.left + b.right) // 2, (b.top + b.bottom) // 2)
-            elif mine["selected"]:
-                side.close_tab()
-            undo.until(lambda: find(id) is None, 2)
+            for wait in (.3, .7, 1, 1):
+                side.close_that(id)
+                if undo.until(lambda: find(id) is None, wait):
+                    break
             back = lambda: (t := find(was)) and t["selected"]
             if mine["selected"] and find(id) is None and find(was) and not undo.until(back, .3):
                 side.click(find(was))
@@ -453,17 +452,86 @@ For a question about the text use page."""
         if self.of != key:                      # a big sheet is slower than a small one
             self.of = key
             self.lags.clear()
-        return dict(key=key, name=name, bar=bar, cells=None, title=title_of(window), was=says(name), same=0, calm=time.perf_counter() - self.ended > .5, hasty=[])
+        return dict(key=key, name=name, bar=bar, cells=None, title=title_of(window), turned=page.turned(window.at["window_id"], window.tabs, window.doc), was=says(name), same=0, calm=time.perf_counter() - self.ended > .5, hasty=[],
+                    least=.1 if window.fox else .02)          # Firefox tells most changes at once, and one in twenty two pictures later
 
     def stay(self, window, on):
         """Is it still the same sheet that shows? If not, not one more key: in a mail or a chat every letter can be a command."""
         def same():
             try:
-                return title_of(window) == on["title"] and self.key(window.doc.GetCurrentPropertyValue(page.VALUE)) == on["key"]
+                return title_of(window) == on["title"] and not on["turned"]() and self.key(window.doc.GetCurrentPropertyValue(page.VALUE)) == on["key"]
             except comtypes.COMError:
                 return False
         if not undo.until(same, .3):                # a busy browser says nothing for a moment
             raise Trouble("another tab or sheet was opened meanwhile, so it ends there")
+
+    def hit(self, window, on, keys, at):
+        """A key for where the cursor has to be. He can have gone to another tab since the last look, or clicked beside it."""
+        self.stay(window, on)
+        self.at_it(on, at)
+        window.chord(keys)
+
+    @staticmethod
+    def that_cell(on, at):
+        """All the cells share one box. So for that one it also has to be the right one of them: he can have clicked on another."""
+        return at is not on.get("cells") or not on.get("at") or says(on["name"]).split(":")[0] == named(on["at"])
+
+    @staticmethod
+    def astray(on, at):
+        """What is in the cell that he clicked on meanwhile, so soon after it that he cannot have written it: letters that were on their way already. A busy browser says that a moment later."""
+        if on.get("stray") is None:
+            undo.until(lambda: str(at.GetCurrentPropertyValue(page.VALUE) or "").strip(), .08, .01)
+            time.sleep(.02)
+            on["stray"] = str(at.GetCurrentPropertyValue(page.VALUE) or "").strip()
+        return on["stray"]
+
+    def at_it(self, on, at):
+        """Is the cursor where it has to be?"""
+        on["stray"] = None
+        if at is on.get("cells") and not self.that_cell(on, at):
+            self.astray(on, at)
+        if not undo.until(lambda: at.CurrentHasKeyboardFocus and self.that_cell(on, at), .3, .003):
+            on["half"] = on.get("half") or at is on.get("cells")    # then he stays there, and is not taken back to where he was before
+            raise Trouble("the cursor went somewhere else meanwhile, so it ends there")
+
+    def type(self, window, on, text, at):
+        """Letters for where the cursor has to be, and that is looked at before each one: what he clicked meanwhile would get them. The first one can open a box, such as the one that says that a cell is protected,
+        and that takes the cursor. So it is waited for until it shows."""
+        shown = lambda: str(at.GetCurrentPropertyValue(page.VALUE) or "")
+
+        def there():
+            self.stay(window, on)
+            self.at_it(on, at)
+            on["sent"] = text[:len(on["sent"]) + 1]          # one more goes out now
+        on["sent"] = ""
+        if not text:
+            return
+        was = shown()
+        window.chars(text[:1], True, there)
+        if not undo.until(lambda: shown() != was or not at.CurrentHasKeyboardFocus, .15 if on.get("echo", True) else .03, .003):
+            on["echo"] = False                  # this box does not say what is typed into it
+        if text[1:]:
+            window.chars(text[1:], True, there)
+        if on.get("echo", True) and at is on.get("cells") and not undo.until(lambda: flat(text) in flat(shown()) or not self.that_cell(on, at), .3, .003) or not self.that_cell(on, at):
+            there()                             # the browser says it late when he clicks on another cell: that one has the rest of it then
+
+    def drop(self, window, on):
+        """Give up what is being typed into a cell, so that it has in it again what it had before. No: the cursor is somewhere else by now, and escape would go there. But if he clicked on another cell,
+        letters that were on their way already went into that one. If it has the end of what was typed so far in it now and nothing else, then they are taken back there. Anything else in it is his."""
+        at, value, sent = on["cells"], lambda: str(on["cells"].GetCurrentPropertyValue(page.VALUE) or "").strip(), on["sent"].strip()
+        try:
+            self.stay(window, on)
+            if at.CurrentHasKeyboardFocus and not self.that_cell(on, at):
+                stray = self.astray(on, at)
+                undo.until(lambda: sent.endswith(value()), .1, .01)                 # the last of them may still be on its way
+                now = value()                   # one letter could be his by now, but not two or more that are just the end of this
+                if now and sent.endswith(now) and (now == stray or len(now) > 1) and at.CurrentHasKeyboardFocus:
+                    window.chord("escape")
+                return False
+            self.hit(window, on, "escape", at)
+            return True
+        except (Trouble, Stop, comtypes.COMError):
+            return False
 
     def go(self, window, on, ref):
         """To a cell or a range, by its name."""
@@ -486,14 +554,14 @@ For a question about the text use page."""
         window.tap(*window.point(name))
         if not undo.until(lambda: name["el"].CurrentHasKeyboardFocus, 1.5):
             raise Trouble("the box with the cell's name does not take the cursor")
-        window.chord("ctrl+a")
-        Across.letters(window.at["window_id"], ref)
+        self.hit(window, on, "ctrl+a", name["el"])
+        self.type(window, on, ref, name["el"])
         if not undo.until(lambda: says(name) == ref, 1, .003):        # any other name would be given to the cells instead
             back("the box with the cell's name did not take it")
         if "gone" in on:                        # leaving the last cell can have led to one beside it. The bar has to have that one's text by now, or it is taken for this one's
             time.sleep(max(0, on.pop("gone") + (2 * max(self.lags) if self.lags else .4) - time.perf_counter()))
         on["before"] = says(on["bar"])
-        window.chord("enter")
+        self.hit(window, on, "enter", name["el"])
         if not undo.until(arrived, 1.5, .003):
             back(f"there is no cell {ref} of its own in this sheet")
 
@@ -508,9 +576,8 @@ For a question about the text use page."""
 
         def away(at, key):
             """Leave a cell, so that what was typed into it is kept."""
-            self.stay(window, on)
             on["before"] = says(on["bar"])
-            window.chord(key)
+            self.hit(window, on, key, on["cells"])
             undo.until(lambda: says(on["name"]) != named(at), .3, .003)
             on["gone"] = time.perf_counter()
 
@@ -537,7 +604,7 @@ For a question about the text use page."""
             raise Trouble("the sheet went away meanwhile")
         finally:
             try:
-                if last and re.fullmatch(r"[A-Z]+\d+(?::[A-Z]+\d+)?", on["was"]):
+                if last and not on.get("half") and re.fullmatch(r"[A-Z]+\d+(?::[A-Z]+\d+)?", on["was"]):        # to go on from half a word would keep it
                     self.go(window, on, on["was"])
             except (Trouble, Stop, comtypes.COMError):
                 pass
@@ -550,7 +617,7 @@ For a question about the text use page."""
         After three of them in a row it goes on faster, and tour reads those again if the bar turns out to be later than that."""
         last, since, new, start, late = None, 0, False, time.perf_counter(), max(self.lags, default=0)
         hasty = not late and on["same"] > 2
-        wait = min(.4, max(.02, 3 * late)) if late else .1 if hasty else .4
+        wait = min(.4, max(on["least"], 3 * late)) if late else .1 if hasty else .4
         while True:
             now, at = says(on["bar"]), time.perf_counter()
             if now != last:
@@ -581,7 +648,7 @@ For a question about the text use page."""
             raise Trouble(f"that is more than the {MOST} cells I type into in one go")
         if any(r["hint"] == "docs-access-level-indicator" for r in window.body):
             raise Trouble("this sheet is only there to be read")
-        h, now = window.at["window_id"], dict(was)
+        now = dict(was)
 
         def one(on, at, slow):
             seen = self.shows(on, now[at])
@@ -589,16 +656,25 @@ For a question about the text use page."""
                 raise Trouble(f"{named(at)} has {seen[:60]!r} in it now, so it ends there")
             if "disabled-input" in (on["bar"]["el"].CurrentClassName or ""):
                 raise Trouble(f"{named(at)} is locked")
+            kept[at], on["sent"] = undo.Begun(want[at]), ""
+            try:
+                if not want[at]:
+                    self.hit(window, on, "delete", on["cells"])
+                for n, line in enumerate(raw(want[at]).split("\n") if want[at] else ()):
+                    if n:
+                        self.hit(window, on, "alt+enter", on["cells"])
+                    self.type(window, on, line, on["cells"])
+                if slow and want[at]:                   # a sheet likes to finish a word from the cells above it: take that away again
+                    time.sleep(.15)
+                    self.hit(window, on, "delete", on["cells"])
+            except (Trouble, Stop) as e:           # to go on to another cell would keep the half of it that is there
+                if self.drop(window, on):
+                    raise
+                on["half"] = True
+                raise type(e)(f"{e}. A part of it can be in {named(at)} now") from None
             kept[at] = want[at]
             if not want[at]:
-                return window.chord("delete")
-            for n, line in enumerate(raw(want[at]).split("\n")):
-                if n:
-                    window.chord("alt+enter")
-                Across.letters(h, line, lambda: self.stay(window, on))
-            if slow:                                    # a sheet likes to finish a word from the cells above it: take that away again
-                time.sleep(.15)
-                window.chord("delete")
+                return
             if not self.lags:                           # what was typed has to be in the bar before he goes on, or how late it is cannot be measured
                 time.sleep(.4)
                 on["calm"] = True
@@ -686,7 +762,7 @@ For a question about the text use page."""
             raise undo.Left("That sheet is not showing any more, so its cells stay as they are.")
         seen = self.walk(window, kept)
         other = {c for c, x in seen.items() if not held(was[c], x)}         # not as it was
-        mine = {c: was[c] for c in kept if c in other and held(now.get(c, kept[c]), seen[c])}
+        mine = {c: was[c] for c in kept if c in other and (held(now.get(c, kept[c]), seen[c]) or isinstance(kept[c], undo.Begun) and kept[c].left(seen[c]))}
         if not mine:
             raise undo.Left("You changed those cells since, so I left them.") if other else undo.Gone("Those cells are as they were already.")
         self.kept.pop(window.at["window_id"], None)
@@ -730,30 +806,27 @@ For a question about the text use page."""
             raise Trouble('at is "end" or "start"' if words(text).strip() else "there is no text to write")
         if "docs-file-menu" in hints and "docs-insert-menu" not in hints:
             raise Trouble("this document is only there to be read")
-        key, on = self.fits(window), dict(title=title_of(window), key=self.fits(window))
+        key, on = self.fits(window), dict(title=title_of(window), turned=page.turned(window.at["window_id"], window.tabs, window.doc), key=self.fits(window))
         before = self.whole(window)
         had = words(before.text).count(words(text))
         if self.loose and self.loose[:2] == (key, text) and had > self.loose[2]:      # typed a moment ago, and Google had not saved it yet
             self.loose = None
             return "It is in the document now."
-        self.focus(window)
-        self.stay(window, on)
-        window.chord("ctrl+end" if atend else "ctrl+home")
+        at, on["echo"] = self.focus(window), False
+        self.hit(window, on, "ctrl+end" if atend else "ctrl+home", at)
         time.sleep(.1)
         deed = undo.note(self.host, "text", "the text in the document", undo.gone("I typed into the document. Ctrl+Z there takes it out."))
         self.loose = key, text, had
         for n, part in enumerate(parts):
             self.host.terppilot.check()
-            self.stay(window, on)
             if n or atend and before.lines:
-                window.chord("enter")
-            Across.letters(window.at["window_id"], part, lambda: self.stay(window, on))
+                self.hit(window, on, "enter", at)
+            self.type(window, on, part, at)
             if re.search(r"(?:^|\s)@\S", part):              # that can open a list of people, and enter would put the first of them in
                 time.sleep(.3)
-                window.chord("escape")
+                self.hit(window, on, "escape", at)
         if not atend and before.lines:
-            self.stay(window, on)
-            window.chord("enter")
+            self.hit(window, on, "enter", at)
         after = self.whole(window, lambda paper: words(paper.text).count(words(text)) > had)
         if words(after.text).count(words(text)) <= had:
             raise Trouble("it was typed, but Google's copy of the document does not have it yet. Do not type it again; look at the document")
@@ -769,8 +842,9 @@ For a question about the text use page."""
         """The cursor has to be in the text. The box that takes the letters is out of sight; one that can be seen is the title, a comment or a search."""
         x0, y0, x1, y1 = window.canvas or page.box_of(window.doc)
         window.tap((x0 + x1) // 2, (y0 + y1) // 2)              # also when it seems to be there: after a tab was closed, the keys can still go to the browser itself
-        if not undo.until(lambda: window.steady().cursor() is None and window.typing(), 1):
+        if not undo.until(lambda: window.steady().cursor() is None and window.typing(), 1) or not (at := window.doc.FindFirst(4, client().CreatePropertyCondition(page.FOCUS, True))):
             raise Trouble("the text does not take the cursor")
+        return at
 
     @alone
     def unwrite(self, window, on, before, after, typed, atend):
@@ -781,13 +855,11 @@ For a question about the text use page."""
         self.kept.pop(window.at["window_id"], None)
         if self.whole(window).lines != after:
             raise undo.Left("The document was changed since, so I left it. Ctrl+Z there takes it back step by step.")
-        self.focus(window)
-        self.stay(window, on)
-        window.chord("ctrl+end" if atend else "ctrl+home")
+        at = self.focus(window)
+        self.hit(window, on, "ctrl+end" if atend else "ctrl+home", at)
         time.sleep(.1)
-        for _ in range(typed):
-            self.stay(window, on)
-            window.chord("backspace" if atend else "delete")
+        for _ in range(typed):                  # each one takes a letter, wherever the cursor is
+            self.hit(window, on, "backspace" if atend else "delete", at)
         if self.whole(window, lambda paper: paper.lines == before).lines != before:
             raise Trouble("it is not as it was before. Ctrl+Z in the document goes back step by step")
 

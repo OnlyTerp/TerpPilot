@@ -2,7 +2,9 @@
 import base64
 import contextlib
 import ctypes as c
+import functools
 import io
+import itertools
 import os
 import sys
 import threading
@@ -13,7 +15,8 @@ u, k = c.WinDLL("user32", use_last_error=True), c.WinDLL("kernel32", use_last_er
 PROC = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
 u.SendMessageTimeoutW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, c.POINTER(c.c_size_t)]
 u.EnumChildWindows.argtypes = [w.HWND, PROC, w.LPARAM]
-u.GetForegroundWindow.restype = w.HWND
+u.GetForegroundWindow.restype = u.GetLastActivePopup.restype = w.HWND
+u.GetLastActivePopup.argtypes = u.IsWindowEnabled.argtypes = [w.HWND]
 for f in (u.SetForegroundWindow, u.IsWindow, u.GetWindowThreadProcessId):
     f.argtypes = [w.HWND] + ([c.POINTER(w.DWORD)] if f is u.GetWindowThreadProcessId else [])
 u.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, c.c_int]
@@ -23,6 +26,25 @@ CB_GETCOUNT, CB_GETLBTEXT, CB_GETLBTEXTLEN = 0x146, 0x148, 0x149
 
 
 LOOKS, PRESSES, TOLD = threading.Lock(), {}, {}
+HANDS = (16, 17, 18, 91, 92, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5)          # shift, ctrl, alt and the Windows key, on either side
+FED = {}                        # window: when it last took a key that was handed over to it. Whoever posts something there takes it out, because what is handed over overtakes that
+JOINED = threading.RLock()      # while a browser shares its keyboard with one of our threads. A second one would press its keys with the ctrl of the first
+
+
+def single(do):
+    """One of these at a time."""
+    @functools.wraps(do)
+    def alone(*a, **more):
+        with JOINED:
+            return do(*a, **more)
+    return alone
+
+
+def as_held(state):
+    """This state of a keyboard, with shift, ctrl, alt and the Windows key as his own hands have them now."""
+    for k in HANDS:
+        state[k] = 0x80 if u.GetAsyncKeyState(k) & 0x8000 else 0
+    return state
 
 
 def since(key, who, ask=None):
@@ -276,9 +298,15 @@ def shape(window_id):
 def free(window_id, box, tall=.6):
     """A spot in this part of a window over which no other window lies, because a page gives the turn of a wheel to what can be seen there: a video that floats
     over it, a note, the pill. If it is covered all over, or nothing is known, the usual one."""
-    u.WindowFromPoint.restype, u.GetAncestor.restype = w.HWND, w.HWND
     spots = [(round(box[0] + x * (box[2] - box[0])), round(box[1] + y * (box[3] - box[1]))) for x, y in ((.5, tall), (.5, .3), (.5, .85), (.3, .6), (.7, .6), (.15, .5), (.85, .5))]
-    return next((p for p in spots if u.GetAncestor(w.HWND(u.WindowFromPoint(w.POINT(*p)) or 0), 2) == window_id), spots[0])
+    more = ((round(box[0] + (i + .5) / 20 * (box[2] - box[0])), round(box[1] + (j + .5) / 20 * (box[3] - box[1]))) for i in range(20) for j in range(20))        # of most of it only a strip can show
+    return next((p for p in itertools.chain(spots, more) if at(*p) == window_id), spots[0])
+
+
+def at(x, y):
+    """The window that can be seen at this spot of the screen."""
+    u.WindowFromPoint.restype, u.GetAncestor.restype = w.HWND, w.HWND
+    return u.GetAncestor(w.HWND(u.WindowFromPoint(w.POINT(x, y)) or 0), 2)
 
 
 def under_mouse(window_id):
@@ -296,7 +324,7 @@ def locked():
     t, p, n = c.WinDLL("wtsapi32"), c.c_void_p(), w.DWORD()
     t.WTSQuerySessionInformationW.argtypes, t.WTSFreeMemory.argtypes = [w.HANDLE, w.DWORD, c.c_int, c.c_void_p, c.c_void_p], [c.c_void_p]
     if not t.WTSQuerySessionInformationW(None, 0xFFFFFFFF, 25, c.byref(p), c.byref(n)):
-        return False
+        return None                             # Windows does not say. Most take that for no, and phonedesk.py for yes
     try:
         return n.value >= 20 and c.cast(p, c.POINTER(c.c_int32))[4] == 0            # level, (nothing), session, state, flags: 0 locked, 1 not
     finally:

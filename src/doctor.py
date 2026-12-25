@@ -87,7 +87,7 @@ def the_way(s):
             socket.create_connection((u.hostname, port), 3).close()
             row("The proxy on the way to the internet", True, "it answers")
         except (OSError, ValueError):
-            row("The proxy on the way to the internet", False, f"nothing answers at {u.hostname}, port {port}" if port else f"its address is not complete: {plain}", "Start the program it belongs to, often a VPN or a filter. Is that gone? " +
+            row("The proxy on the way to the internet", False, f"nothing answers at {u.hostname}, port {port}" if port else f"its address is not complete: {plain}", "Signs such as # / ? or [ in its password have to be written as %23 %2F %3F %5B" if not port else "Start the program it belongs to, often a VPN or a filter. Is that gone? " +
                 ("Then delete the variable HTTPS_PROXY: search Windows for 'environment variables'" if his else "Then switch it off: Windows Settings, Network and internet, Proxy"), needed=bool(his) and uses)
     elif uses:
         try:
@@ -147,6 +147,8 @@ def mind(role, m, ask):
     name = dict(brain="Brain", thinker="Thinker")[role] + f", {parts.called(m['model'])}"
     if m["use"] == "api" and not row(f"Key in {m['key']}", os.environ.get(m["key"]), "", configure.set_it(m["key"]) + ". Never write the key into a file here"):
         return
+    if parts.bare(m):
+        row(f"{name}: its key goes out encrypted", False, "", parts.BARE + " It stands in data/setup.toml", needed=False)
     if m["use"] == "local":
         have = configure.models(m["address"])
         if not row(f"Model server at {m['address']}", have is not None, "", "Start it. docs/LOCAL.md shows how for Ollama, LM Studio, llama.cpp and vLLM"):
@@ -277,7 +279,7 @@ def clean(text):
     who = {os.environ.get("USERNAME"), Path.home().name, os.environ.get("COMPUTERNAME"), os.environ.get("USERDOMAIN"), platform.node()} - {None, ""}
     for name in sorted(who, key=len, reverse=True):             # before the folders: an apostrophe in a name would cut one in two
         text = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", "\ue000", text, flags=re.I)
-    text = re.sub(r"(?i)\bbearer\s+\S+|\b(?:sk|pk|gh[pousr]|github_pat|hf|xox[abpr]|AIza)[-_]?[\w-]{12,}|\b(?=\w*\d)(?=\w*[a-z])[a-z\d]{24,}\b", "<key>", text)
+    text = re.sub(r"(?i)\bbearer\s+\S+|(?<![a-z\d])(?:(?:[gprw]?sk|pk|xai|gh[pousr]|github_pat|glpat|ntn|hf|xox[a-z]|AIza)[-_]?|AQ\.)[\w-]{12,}|(?<![a-z\d])(?=[a-z]*\d)(?=\d*[a-z])[a-z\d]{24,}(?![a-z\d])", "<key>", text)
     text = re.sub(r"(?i)\b(https?://)(?!(?:127\.0\.0\.1|localhost|\[::1\]|aka\.ms|cua\.ai|openrouter\.ai|api\.openai\.com|api\.anthropic\.com|huggingface\.co)(?![\w.@-]))[^\s/'\"]+", r"\1<address>", text)
     text = re.sub(r"(?i)(?<![a-z])(?:file:/+)?(?:[a-z]:|\\{2,4}[^\\/\s]+)[\\/]+(?:[^\\/:*?\"<>|']+[\\/]+)*", "<folder>/", text)
     text = re.sub(r"(?<![\d.])(?<!driver )(?!127\.)(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])", "<address>", text)

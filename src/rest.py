@@ -82,6 +82,10 @@ def number(text, mark):
     if not m:
         return None
     before, _, cents = m[2].rpartition(mark) if m[2].count(mark) == 1 else (m[2], "", "")
+    if re.search(r"(?:^|\W)[.,]$", m[1]):    # .75 is no 75
+        if m[1][-1] != mark or not m[2].isdigit():
+            return None
+        before, cents = "0", m[2]
     if not re.fullmatch(r"\d+|\d{1,3}(?:([^\d])\d{3})(?:\1\d{3})*", before) or not re.fullmatch(r"\d*", cents):
         return None
     minus = re.search(r"(?:^|[^\w\s]|\s)[-\u2212]\W*$", m[1]) or m[1].endswith("(") and m[3].startswith(")") or m[3][:1] in ("-", "\u2212")
@@ -142,6 +146,8 @@ def days(text):
             out[order] = datetime.date(*day)
         except ValueError:
             del out[order]
+    if not re.search(r"\d{4}", text):       # 85 is 1985 in every sheet and 2085 in none, but a lease can end in 35. So both, and what he typed tells
+        out = {**{f"{order} near": day.replace(year=day.year - 100 * (day.year > 2029)) for order, day in out.items()}, **out}
     return out
 
 
@@ -189,7 +195,7 @@ def alone(typed, cell, column, role):
     for order, day in days(cell).items():
         for form in DATES:                  # with or without a 0 in front: the first way that fits
             if dated(day, form) == typed:
-                kinds.setdefault(f"date {order} {form.replace('D', 'd').replace('M', 'm')}", lambda x, order=order, form=form: (day := days(x).get(order)) and dated(day, form))
+                kinds.setdefault(f"date {order} {form.replace('D', 'd').replace('M', 'm')}", lambda x, order=order, form=form: (day := days(x).get(order) or days(x).get(order.removesuffix(" near"))) and dated(day, form))
     found += [(2, kind, f) for kind, f in kinds.items()]
     if found:
         return found
@@ -345,6 +351,8 @@ class Filler(bulk.Bulk):
     """bulk.py's way of filling in a form, for the fields and buttons he showed."""
     DO, PROMPT, last, swift, look = set(), "", None, True, (0, [])
 
+    numbers = False                             # it goes on in forms whose address is a new one after every save, see place()
+
     def __init__(self, host, window, plan):
         super().__init__(host)
         self.terppilot, self.window, self.web, self.plan, self.silent = host.terppilot, window, hasattr(window, "tap"), plan, False
@@ -406,7 +414,11 @@ class Filler(bulk.Bulk):
                         return
                     time.sleep(.004)
                 if not self.held(row):
-                    w.chars(value)
+                    try:
+                        w.write(value, False, still=lambda: w.cursor_in(row, None)) if getattr(w, "fox", False) else w.chars(value)          # there he can have gone to another box
+                    except pilot.Stop:
+                        self.swift = False
+                        return
 
     def put(self, row, value, item=None):
         self.look = 0, []
@@ -445,6 +457,9 @@ class Filler(bulk.Bulk):
         super().tap(box)
         time.sleep(.05)
         self.terppilot.check()
+        w = self.window
+        if getattr(w, "fox", False) and not w.took_cursor(box, None, {r["id"] for r in w.body}):         # enter would send what he is writing somewhere else
+            raise pilot.Stop("the box to press Enter in did not take the cursor")
         self.window.key("enter")
 
     def fill(self, step):
@@ -452,12 +467,13 @@ class Filler(bulk.Bulk):
         labels = [called(d) for d in plan.first + plan.then]
         items = [dict(row=dict(label=labels[-1]), n=n, cells=cells, parts=tuple(x for f, x in zip(plan.fields, cells) if x and f.way) or ("(empty)",)) for n, cells in plan.items]
         self.total, self.where, self.wrong = len(items), self.place(), 0
+        self.booked(items, where, labels[-len(plan.then):])
         self.notes = [f"{plan.out} {'was' if plan.out == 1 else 'were'} left out, as the card said."] if plan.out else []
         self.notes += [Rest.besides(plan).strip()] * bool(Rest.besides(plan))
         for at in range(0, len(items), CARD):
             group = items[at:at + CARD]
             some = [f"Rows {at + 1} to {at + len(group)} of {len(items)}. I ask again before the next ones"] * (len(items) > CARD)
-            self.ask_all("Press " + ", then ".join(f'"{pilot.whole(x, 200)}"' for x in labels) + (f" for each of these {len(group)} rows" if len(group) > 1 else " for this row"), group, labels, some + plan.notes + [plan.head])
+            self.ask_all("Press " + ", then ".join(f'"{pilot.whole(x, 200)}"' for x in labels) + (f" for each of these {len(group)} rows" if len(group) > 1 else " for this row"), group, labels, some + self.earlier(items, at) + plan.notes + [plan.head])
             for x in group:
                 self.ahead(self.called(x))
                 before, why = len(self.pressed), "stopped"
@@ -530,7 +546,7 @@ class Filler(bulk.Bulk):
 
     def saved(self, here, item, before):
         why = super().saved(here, item, before)
-        if why == "the form did not react" and self.plan.stays:         # it keeps what was typed, so nothing tells
+        if why == bulk.SILENT and self.plan.stays:         # it keeps what was typed, so nothing tells
             self.silent, why = True, None
         return why
 
@@ -540,7 +556,7 @@ class Rest:
     PROMPT = ""                             # around() says it, and only while he shows one
 
     def __init__(self, host):
-        self.host, self.plan, self.open, self.kept, self.fixed, self.warned, self.other, self.mine, self.served, self.line = host, None, None, None, {}, 0, 0.0, False, False, ""
+        self.filler, self.host, self.plan, self.open, self.kept, self.fixed, self.warned, self.other, self.mine, self.served, self.line = None, host, None, None, None, {}, 0, 0.0, False, False, ""
         # plan: what is left to do; open: what it asked him; kept: what he showed before it stopped watching; fixed: his answers; other: when he last asked for something else
 
     # ---- the host's side -------------------------------------------------------
@@ -603,8 +619,11 @@ class Rest:
     def close(self):
         pass
 
+    def lasting(self):
+        return self.filler.lasting() if self.filler else ""
+
     def serve(self, step, window=None):
-        act = step.get("act")
+        self.filler, act = None, step.get("act")
         if act not in ("show", "pick", "go"):
             raise Trouble(f"{act!r} is not something I can do with the rows")
         self.host.private()                 # what stands in the rows is his business, not the log's
@@ -688,7 +707,7 @@ class Rest:
         L, filler = self.host.terppilot, None
         plan.at = time.time()
         try:
-            filler = Filler(self.host, self.form(plan.spot, plan.site), plan)
+            filler = self.filler = Filler(self.host, self.form(plan.spot, plan.site), plan)
             filler.serve(dict(rows=True), filler.window)
             return L.report
         except pilot.No:

@@ -256,6 +256,8 @@ SCRIPTS = SPAWNERS | {".mjs", ".cjs", ".ts", ".sh", ".wsf"}         # what an ag
 
 def copied(a, b):
     """A read-only file gives a copy that can be written: else the next fresh copy could not go over it, and it would stay when the folder is emptied."""
+    if os.path.exists(b):                       # one from before this was so
+        os.chmod(b, 0o600)
     shutil.copy2(a, b)
     os.chmod(b, 0o600)
 
@@ -827,7 +829,7 @@ class Worker:
         if name == "WebFetch":
             return f"Reading {urlsplit(str(a.get('url'))).netloc.removeprefix('www.')}"
         return {"WebSearch": f"Searching for {a.get('query')}", "Read": f"Reading {file}", "Write": f"Writing {file}", "Edit": f"Changing {file}", "Glob": "Looking through files",
-                "Grep": f"Looking for {a.get('pattern')}", "mcp__pc__run": str(a.get("why") or "Running a command"), "mcp__pc__move": f"Moving {len(a.get('moves') or [])} files",
+                "Grep": f"Looking for {a.get('pattern')}", "mcp__pc__run": str(a.get("why") or "Running a command"), "mcp__pc__move": f"Moving {len(a.get('moves') or [])} file{'s' * (len(a.get('moves') or []) != 1)}",
                 "mcp__pc__delete": "Asking about deleting files", "mcp__pc__split": f"Handing out {len(a.get('parts') or [])} parts", "mcp__pc__finish": "Checking the result"}.get(name)
 
     def kill(self):
@@ -1155,6 +1157,8 @@ class Worker:
         if over():                                      # stopped while they were made: whoever stopped it did not see them yet, and they would work on for nobody
             for kid in kids:
                 kid.stop()
+            if self.state in BUSY and self.kids is kids:         # it was not he who stopped it, Claude Code ended: the new one hands the parts out again
+                self.kids = []
             raise pc.Trouble("Stopped.")
         self.resting = True                             # it only waits now, so its place goes to one of its agents
         self.team.pump()
@@ -1322,7 +1326,7 @@ After a start say in a few words that an agent is on it, never that the job is d
                 x.card()
 
     def ready(self):
-        self.prepare()                                  # first, so his next job does not wait for old ones
+        threading.Thread(target=self.ahead, daemon=True).start()        # beside the rest, so his next job does not wait for old ones
         try:
             self.recall()
         except Exception as e:
@@ -1332,6 +1336,14 @@ After a start say in a few words that an agent is on it, never that the job is d
         except Exception as e:
             self.log(f"no toolbox: {e!r}")
         self.tools.set()
+
+    def ahead(self):
+        """The first one, once the planner is up. A job that comes before that starts its own, see take."""
+        def one():
+            self.prepare()
+            for claude in self.warm[:1]:
+                claude.ready.wait(20)                   # until it has started, so that the next thing to get ready does not start beside it
+        getattr(self.host, "when_up", lambda warm, over: warm())(one, lambda: self.closed)
 
     def log(self, text, **f):
         try:
