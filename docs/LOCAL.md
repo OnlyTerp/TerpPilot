@@ -62,6 +62,8 @@ lms server start --port 1234
 .\install.cmd -Brain local -Voice local
 ```
 
+LM Studio also lists models that are not loaded, and loads one when the first question comes ("just-in-time loading"). Then it takes the context length that is set for that model, which is often far less than 32768, and it takes the model out again after an hour without a question. So load it yourself as above, or set the context length for good: **My Models**, the gear beside the model. The setup tells you when the model you choose is not loaded or has too little room.
+
 ### llama.cpp
 
 ```powershell

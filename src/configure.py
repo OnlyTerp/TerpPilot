@@ -105,6 +105,19 @@ def sizes(root):
         return {}
 
 
+def loaded(address, model):
+    """LM Studio lists every model he has, and loads one with the first question, with the room that is set for it there: often far too little. How many tokens this one has now,
+    0 if it is not loaded, None if this is not LM Studio, or an older one that does not say."""
+    try:
+        for m in get(address.removesuffix("/v1") + "/api/v1/models")["models"]:
+            its = {i["id"]: int(i["config"]["context_length"]) for i in m["loaded_instances"]}
+            if model in its or model == m["key"]:
+                return its.get(model) or max(its.values(), default=0)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException):
+        pass
+    return None
+
+
 def cards():
     """Memory of each NVIDIA card in GB."""
     try:
@@ -342,6 +355,11 @@ def local(a):
                 print(f"    Ollama now also has {model}: the same files, with room for {ROOM:,} tokens")
         except (OSError, ValueError) as e:
             print(f"    Ollama could not make room by itself ({str(e)[:80]}). Set its context length to {ROOM} in its settings.")
+    elif (has := loaded(address, model)) is not None and has < ROOM:
+        print(f"\n    LM Studio {f'gives {model} only {has:,} tokens' if has else f'has not loaded {model} yet, and by itself it may give it too little room'}. TerpPilot needs {ROOM:,}. {'In a second PowerShell window' if parts.at_home(dict(address=address)) else 'On that PC, in PowerShell'}:" +
+              (f"\n      lms unload {model}" if has else "") + f"\n      lms load {model} --context-length {ROOM} --gpu max\n    So that it stays that way: My Models in LM Studio, the gear beside the model, Context Length {ROOM}")
+        if not a.yes:
+            input("    Press Enter when it is loaded, or to go on as it is: ")
     out = dict(use="local", address=address, model=model, context=ROOM, sees="vision" in look)
     if quick(address, model):
         out["effort"] = "none"

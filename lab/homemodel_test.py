@@ -1,7 +1,7 @@
 """Setting up with a model on his own PC: the card, and what is said and offered while no server has a model yet. The servers are pretend ones on this PC. Nothing is installed,
 started or downloaded, and no real setup file is touched.
 
-    python lab/homemodel_test.py [part ...]      parts: graphics guided pulling elsewhere
+    python lab/homemodel_test.py [part ...]      parts: graphics guided pulling elsewhere studio
 """
 import builtins, json, os, sys, tempfile, threading, types
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -151,6 +151,17 @@ def elsewhere():
     r = go(address="http://pc:80a/v1"); check("an address that is none does not end in a traceback", isinstance(r, EOFError) and heard("No model answers"), (r, said)); s.shutdown()
 
 
+def studio():
+    """LM Studio with just-in-time loading: a model on its list need not be loaded, nor have enough room."""
+    its = lambda *rooms: [dict(type="llm", key="maker/m", loaded_instances=[dict(id="maker/m" + (f":{n + 1}" if n else ""), config=dict(context_length=x)) for n, x in enumerate(rooms)])]
+    now = dict(models=its()); s = serve({"/v1/models": dict(data=[dict(id="maker/m")]), "/api/v1/models": lambda _: now}); configure.SERVERS = (("LM Studio", s.port),); machine([24])
+    r = go(""); check("LM Studio has not loaded it: how to, before anything is asked of it", isinstance(r, dict) and len(asked) == 1 and heard("has not loaded maker/m yet", "lms load maker/m --context-length 32768") and not heard("lms unload") and not any("chat" in x[0] for x in s.got), (r, said))
+    now["models"] = its(4096); r = go(""); check("  loaded with too little room: out with it first", isinstance(r, dict) and heard("only 4,096 tokens", "lms unload maker/m"), said)
+    r = go(yes=True); check("  with --yes it says so and goes on", isinstance(r, dict) and not asked and heard("only 4,096 tokens"), (r, said))
+    now["models"] = its(32768); go(); check("  with enough room there is nothing to say", not said and not asked, (said, asked)); s.shutdown()
+    s = serve({"/v1/models": dict(data=[dict(id="maker/m")])}); configure.SERVERS = (("llama.cpp", s.port),); r = go(); check("another server is not asked about it any further", isinstance(r, dict) and not said and not asked, (r, said)); s.shutdown()
+
+
 if __name__ == "__main__":
-    for part in [globals()[n] for n in sys.argv[1:] if n in globals()] or (graphics, guided, pulling, elsewhere): part()
+    for part in [globals()[n] for n in sys.argv[1:] if n in globals()] or (graphics, guided, pulling, elsewhere, studio): part()
     print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))
