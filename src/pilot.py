@@ -661,6 +661,16 @@ def wording(row):
     return row["role"], re.sub(r"\d+", "", row.get("label") or "")
 
 
+NUMBERED = re.compile(r"(?i)\b(?:page|chapter|part|step|order|invoice|ticket|case|room|day|week|version|level|lesson|episode|season|tab|option|slot|line|table|unit|no|nr|seite|kapitel|teil|schritt|auftrag|rechnung|tag|woche)\W{0,3}\d|"
+                      r"\d[:/-]\d|\d[.,](?!\d{3}\b|\d*\s?[kmb]\b)\d|\d{4}|[$\u20ac\u00a3%]\s?\d|\d\s?[$\u20ac\u00a3%]")
+
+
+def renumbered(was, now, strict=False):
+    """The same words with another number: is that another thing? "Page 3" is not "Page 2", and "1043" not "1042", but "Inbox (12)" is "Inbox (3)". strict: every number outside of brackets counts."""
+    a, b = (re.sub(r"\([^)]*\)", " ", str(x or "")) for x in (was, now))
+    return re.findall(r"\d+", a) != re.findall(r"\d+", b) and bool(strict or NUMBERED.search(a) or NUMBERED.search(b) or not re.search(r"[^\W\d_]", a + b))
+
+
 def place(window):
     """Where he is: the site, or the app."""
     u = urlsplit(getattr(window, "url", "") or "")

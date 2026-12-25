@@ -25,7 +25,7 @@ import sent
 import tongue
 from guide import Sight
 from habits import cap, foreign, key, one, short
-from pilot import CAPTION, FIRST, RISKY_LINK, SEARCHY, SHELL_APP, SHELL_WINDOW, STRONG, risky, wording
+from pilot import CAPTION, FIRST, RISKY_LINK, SEARCHY, SHELL_APP, SHELL_WINDOW, STRONG, renumbered, risky, wording
 from native import u, w
 from outside import PRIVATE
 from pc import Trouble
@@ -100,14 +100,11 @@ def swap(text, blanks, values):
 SMALL = set("now this that it the a an my your to and required optional".split())       # "Send" is "Send now" today. "Reply all" is not "Reply", nor "Don't save" "Save"
 TURNS = set("all everyone everything not don t no never stop un without other another later delete remove cancel".split())      # with these it does something else, also when the page still calls it the same inside
 MADE = re.compile(r"\d|^[:_]|^$")        # an id that the page counts through, "input-3" or ":r5:": once a box is added, the next one has it
-NUMBERED = re.compile(r"(?i)\b(?:page|chapter|part|step|order|invoice|ticket|case|room|day|week|version|level|lesson|episode|season|tab|option|slot|line|table|unit|no|nr|seite|kapitel|teil|schritt|auftrag|rechnung|tag|woche)\W{0,3}\d|"
-                      r"\d[:./,-]\d|\d{4}|[$\u20ac\u00a3%]\s?\d|\d\s?[$\u20ac\u00a3%]")
 
 
 def another(d, label):
     """The same words with another number: is that another thing? "Page 3" is not "Page 2", and "Inbox (12)" is "Inbox (3)"."""
-    a, b = (re.sub(r"\([^)]*\)", " ", str(x or "")) for x in (d["name"], label))
-    return re.findall(r"\d+", a) != re.findall(r"\d+", b) and bool(d["of"] > 1 or d["asks"] or NUMBERED.search(a) or NUMBERED.search(b))      # one of several, or one that needs a yes: there every number counts
+    return renumbered(d["name"], label, d["of"] > 1 or d["asks"])       # one of several, or one that needs a yes: there every number counts
 
 
 def owned(row, rows, alike):
