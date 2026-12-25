@@ -142,6 +142,7 @@ def offers():
     fill(n, (["open Discord", "open OBS", "mute"], 19), (["open my calendar"], 9)); got = n.offers()
     check("both kinds are offered", [(o["kind"], o.get("steps") or o["request"]) for o in got] == [("routine", ["open Discord", "open OBS", "mute"]), ("schedule", "open my calendar")] and got[1]["at"] == "09:00", got)
     tell(n, "volume 30"); n.show(); check("and nothing is set up or said by itself", made() == ([], []) and not h.asked and not h.did and {m["t"] for m in h.pushed} <= {"notice"}, h.pushed)
+    long = [n.name([x, "mute"], Fake(names=names)) for x in ("open Microsoft SQL Server Management Studio", "open Discord") for names in ({}, {"discord routine": 1, "microsoft sql server management routine": 1})]; check("a long name still fits a routine", all(len(x.split()) <= 6 for x in long) and len(set(long)) == 4 and long[2] == "Discord routine", long)
     said = n.serve(n.quick("what have you noticed"), None); check("he is told when he asks", "open my calendar" in said.lower() and "Discord routine" in said and made() == ([], []), said); print("    ", said)
     for step in (dict(do="notice", act="take", id=got[0]["id"]), dict(do="notice", act="stop")): check(f"a model or a page cannot: {step['act']}", refused(lambda: n.serve(step)) and made() == ([], []))
     step = n.quick("set up the second one"); h.terppilot.guest = object(); check("nor another program", refused(lambda: n.serve(step)) and made() == ([], [])); h.terppilot.guest = None

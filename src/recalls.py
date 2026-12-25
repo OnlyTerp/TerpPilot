@@ -173,6 +173,16 @@ def unlearn(m, step):
     with m.lock:
         meant, ways = (list(m.meant) if what != "ways" else []), (dict(m.ways) if what != "meant" else {})
     names = both([x for x in (meant and many(len(meant), "correction"), ways and many(len(ways), "quick way")) if x] or ["nothing"])
+    if not meant and not ways and m.unread:
+        step["shown"] = "Nothing forgotten"
+        return f"I could not read {m.path.name} when I started, so I cannot forget what is in it. Close the program that holds it, start me again and say it once more."
+    if not meant and not ways and m.stuck:      # said again, because another program held the file
+        with m.lock:
+            m.save()
+        m.writing.join(5)
+        gone = not (m.stuck or m.writing.is_alive())
+        step["shown"] = "Forgot what I learned" if gone else "Not deleted yet"
+        return f"Now it is gone from {m.path.name} as well." if gone else f"{m.path.name} is still held by another program, so it still stands in there. Say it again in a moment."
     if not meant and not ways:
         step["shown"] = "Nothing of that to forget"
         return "There is nothing of that to forget. What you told me to remember is still there." if m.notes.all() else "There is nothing of that to forget."

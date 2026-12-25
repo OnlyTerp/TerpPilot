@@ -128,8 +128,21 @@ def at_a_time(days, seen, now):
     return f"{at // 60:02}:{at % 60 // 5 * 5:02}", list(on), len(best)
 
 
+def older(path, since):
+    """For privacy.py, while this part is switched off: only what was counted before then stays, and the marks of settled offers. Broken goes as a whole. Trouble if another program holds it."""
+    try:
+        kept = json.loads((pc.bytes_of(path) or b"{}").decode("utf-8-sig"))
+        rows, no = [x for x in kept.get("rows", []) if max(0, time.time() - AGE) <= x[0] <= since - 60], kept.get("no", [])
+    except (ValueError, AttributeError, TypeError, LookupError, RecursionError):
+        rows, no = [], []
+    if since > 0 and (rows or no):
+        pc.keep(path, json.dumps(dict(rows=rows, no=no), ensure_ascii=False))
+    else:
+        path.unlink(missing_ok=True)
+
+
 def found(rows, now=None):
-    """Everything worth an offer in these rows of [second, request], the longest routine first. Whether he wants it or has it already is not asked here."""
+    """Everything worth an offer in these rows of [second, request], the longest routine first. Whether he wants it or has it already is not asked here: a routine he said no to also ends the offers for its parts."""
     now, asks = dt.datetime.fromtimestamp(now or time.time()), []
     for at, text in rows:
         if ask := understood(text):
@@ -361,6 +374,8 @@ class Notices:
     def name(steps, habits):
         """What the routine is called until he calls it something else: by the first app in it."""
         app = next(as_said(ask.name, x) for x in steps if (ask := understood(x)).kind == "open")
+        while len(key(f"{app} routine 99").split()) > 6 and " " in app:         # habits.py takes no longer name
+            app = app.rsplit(" ", 1)[0]
         return next(n for n in (f"{app} routine", *(f"{app} routine {i}" for i in range(2, 99))) if key(n) not in habits.names)
 
     @staticmethod

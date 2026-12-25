@@ -94,6 +94,8 @@ def learned():
     r.yes = False; said = r.says("Forget what you learned"); check("asked first, and no keeps it", "Corrections: 2. Quick ways: 5" in r.asked[-1][1] and "stays" in r.asked[-1][1] and len(m.ways) == 5 and len(m.meant) == 2 and "kept" in said, (r.asked, said))
     r.yes = True; said = r.says("forget the quick ways"); check("just the ways", not m.ways and len(m.meant) == 2, (m.ways, m.meant)); r.back(); check("back again", len(m.ways) == 5)
     said = r.says("Forget what you learned from me"); check("yes clears both, and the notes stay", not m.ways and not m.meant and m.notes.all() == ["I own a boat"] and "2 corrections and 5 quick ways" in said, said); m.close(); x = memory.Memory(r.host); check("in the file as well", not x.ways and not x.meant)
+    r.yes = True; keep, memory.keep = memory.keep, lambda *x: (_ for _ in ()).throw(pc.Trouble("held")); m.meant = [dict(said="open the attic", then="no, the other one", at=2)]; one = r.says("Forget what you learned"); two = r.says("Forget what you learned"); memory.keep = keep
+    three = r.says("Forget what you learned"); x = memory.Memory(r.host); check("held by another program: said again, it is told until it is gone from the file", "held" in one and "still held" in two and "Now it is gone" in three and not x.meant, (one, two, three, x.meant)); r.back(); m.ways = {}
     m.meant = [dict(said="open the club", then="no, the other one", at=2)]; r.back(); check("undo brings them back, and what came since stays", len(m.ways) == 5 and [x["said"] for x in m.meant] == ["play some lofi", "open the den", "open the club"], m.meant); m.close()
 
 

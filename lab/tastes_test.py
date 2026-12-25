@@ -190,6 +190,11 @@ def nearly():
     r = Room("nearly", "When I say the studio I mean OBS", "My chat app is Discord", "I keep all my notes in Obsidian")
     got = r.does("close the studio", Desk(windows=[("WINWORD.EXE", "My thesis about OBS")])); check("a document about OBS is not closed", got == (None, [], []), got)
     got = r.does("close the studio", Desk(windows=[("obs64.exe", "Scenes - OBS")])); check("OBS is", got[2] == [("close", 10)], got)
+    both = lambda first=("studio64.exe", "Project - Android Studio"): Desk(windows=[first, ("obs64.exe", "Scenes - OBS")])
+    got = r.does("close the studio", both()); check("a window that only ends with that word is not the one to close", got[2] == [("close", 11)], got)
+    got = r.does("put the studio on the left screen", both()); check("nor to move", got[1] == ["obs"] and [x[0] for x in got[2]] == [50], got)
+    got = r.does("close the studio", Desk(windows=[("studio64.exe", "Project - Android Studio")])); check("and with OBS closed nothing is", not got[2], got)
+    got = r.does("close the studio", both(("x.exe", "Studio"))); check("one that is called just that is", got[2] == [("close", 10)], got)
     got = r.does("open messenger"); check("messenger alone is an app of its own", got == (None, [], []), got); got = r.does("open messenger", Desk([*APPS, "messenger"])); check("and opens where it is", got[1] == ["messenger"], got)
     got = r.does("open my messenger"); check("my messenger is his chat app", got[1] == ["discord"], got)
     # a page that is still coming up: its button is only there at the second look
