@@ -25,7 +25,7 @@ codefind: open main dot py|open the file main dot py|go to user service dot py|o
 build: build it|run the tests
 snippets: create a class called user with name and email|import path from pathlib
 : close the editor|close this tab|undo that|delete that|open the file|open the terminal|go to the top|npm test|format my essay|add a comment|find my keys""",
-    "a terminal": """shell: npm run dev|run npm install express|git commit dash m fix the login|get push|cargo test|cd dot dot|which shell is this
+    "a terminal": """shell: npm run dev|run npm install express|git commit dash m fix the login|get push|get branch|cargo test|cd dot dot|which shell is this
 build: run the tests|lint this
 git: what changed|check out main
 : cd into source|cd back|go to line 42|clear that|stop it|next error|run a mile|what went wrong""",
@@ -42,6 +42,8 @@ hub: is the build green
     "an editor, later": """editor: next error
 build: what is the next error
 review: go to the next change""",
+    "a terminal, later": """codefind: open the second one
+: number two|the first one""",
     "a browser, later": """: open the second one|the first one|next|open number three"""}
 DEVELOPERS = "code snippets editor git review codefind build shell pair hub trace ports".split()
 picked, bad = sys.argv[1:] or [*DEVELOPERS, "together"], 0
