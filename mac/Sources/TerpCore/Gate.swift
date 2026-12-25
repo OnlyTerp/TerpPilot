@@ -263,6 +263,8 @@ public enum Gate {
             // Nobody knows what an app does with a shortcut that is in none of its menus.
             if path == nil, !c.isPlain, c.key != "return", !c.erases { return "Press \(keys) in \(s.app)" }
         }
+        // The cursor is in the helper of macOS that draws the window for files. Its boxes do not always tell their names ("Save As:", the box "go to the folder"), and return there saves, opens or goes to a place, in a box as on the list of files: nothing is sent to anybody. Asked about only as Save is, when the window says something would be lost.
+        if c.key == "return", c.mods.isEmpty, at?.web != true, !s.isBrowser, s.fileWindow, !s.rows.contains(where: { $0.kind == .button && !$0.web && (label($0.name) || sends.has($0.name)) }) { return s.dialog.flatMap { dialog("Save", $0) } }
         let presses = c.key == "return" || c.key == "space", plain = c.mods.isSubset(of: [.shift, .alt])         // a page takes shift and return for a press, too
         if presses, plain, let r = at, !r.kind.holdsText { return s.dialog.flatMap { dialog(r.name, $0) } ?? press(r, typed) ?? opens(r, s) ?? (c.key == "space" || s.isBrowser && !r.label.isEmpty && r.label != AXScreen.hidden ? nil : "Press \(keys)") }
         // A page has commands on single letters, and no menu says which. Where text is written they are letters, and those of a video are known.
@@ -277,8 +279,8 @@ public enum Gate {
             let buttons = s.rows.filter { $0.kind == .button && !$0.web }
             if buttons.contains(where: { $0.label == "Cancel" }), buttons.contains(where: { $0.label == "New Folder" }), !buttons.contains(where: { label($0.name) || sends.has($0.name) }) { return dialog("Save", said) }
         }
-        // The cursor is in the helper of macOS that draws the window for files. Its boxes do not always tell their names ("Save As:", the box "go to the folder"), and return there saves, opens or goes to a place: nothing is sent to anybody. Asked about only as Save is, when the window says something would be lost.
-        if c.key == "return", c.mods.isEmpty, let r = at, r.kind == .field, !r.web, !s.isBrowser, s.fileWindow, !s.rows.contains(where: { $0.kind == .button && !$0.web && (label($0.name) || sends.has($0.name)) }) { return s.dialog.flatMap { dialog("Save", $0) } }
+        // The Finder's own box "go to the folder" has no name either. A place on this Mac is in it, and return opens that place in the Finder.
+        if c.key == "return", c.mods.isEmpty, at.map({ $0.kind.holdsText && !$0.web }) ?? true, s.bundle == "com.apple.finder", isPath(text), !text.contains(" ") { return nil }          // the Finder's window always has Share and Delete in its bar; they are not this box's buttons
         if c.key == "return" {
             // A new line. In a page a box of one line has none: there every return sends the form.
             if at.map({ $0.kind.holdsText && (!$0.web || $0.kind == .area) }) ?? !s.isBrowser, c.mods == [.alt] || c.mods == [.shift] && at?.web == true { return nil }
