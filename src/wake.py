@@ -196,9 +196,7 @@ class Wake:
         while len(self.rest) >= FRAME:
             frame, self.rest = self.rest[:FRAME], self.rest[FRAME:]
             if self.mode == "held":
-                self.kept.append(frame)
-                if len(self.kept) >= LONG:
-                    self.said, self.kept = [self.read()], []
+                self.holds(frame)
             elif self.mode == "said":
                 self.goes_on(frame)
             elif self.told and self.s.state != "live":
@@ -212,6 +210,21 @@ class Wake:
         elif self.kept:
             self.said.append(ears.read(self.s.ears.model, np.concatenate(self.kept), self.s.names))
         return " ".join(x for x in self.said if x)
+
+    def holds(self, frame):
+        """While the key is down. People stop talking a moment before they let go: that moment is enough to read what he said, and if nothing more comes it need not be read again."""
+        self.kept.append(frame)
+        on, level = self.talking(frame)
+        self.loud, self.quiet = self.loud + on, 0 if on else self.quiet + 1
+        if on or self.voiced or level > .25 * self.top:         # anything that may be a word, or is only a bump: then all of it is read when he lets go
+            self.guess = None
+        self.ahead = self.ahead and not on      # once for each pause
+        if len(self.kept) >= LONG:
+            self.said = [self.read()]
+            self.kept, self.guess, self.ahead, self.loud = [], None, False, 0
+        elif not self.ahead and self.quiet >= EARLY and self.loud > 3:
+            self.ahead = True
+            self.guess = ears.read(self.s.ears.model, np.concatenate(self.kept), self.s.names)
 
     def since_first(self):
         return self.at - len(self.kept) * FRAME / RATE
