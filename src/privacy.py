@@ -307,8 +307,10 @@ class Privacy:
                     self.host.log("tidy", gone=n)
             except OSError as e:
                 self.host.log("note", text=f"tidy: {e!r}"[:200])
-            if self.off.wait(86400):
-                return
+            done = time.monotonic()         # this clock runs on while the PC sleeps, and a wait does not: one of a whole day took a week on a laptop that is used three hours a day
+            while time.monotonic() - done < 86400:
+                if self.off.wait(1800):
+                    return
 
     def days(self):
         try:
