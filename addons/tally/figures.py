@@ -43,7 +43,8 @@ MANY = re.compile(r"(?i)\s?(?:x|\u00d7) ?\d+\b")
 
 # What stands right in front of a price and says that it is none to be counted
 OLD = re.compile(r"(?i)\b(?:was|list(?: price)?|rrp|msrp|uvp|statt|instead of|old price|reg(?:ular)?(?: price)?|before|previous(?:ly)?|original(?:ly)?(?: price)?|typical(?: price)?|avant|antes|bisher|zuvor)[\s:.]*$")
-SAVED = re.compile(r"(?i)\b(?:saves?|you saved?|savings?|discount|rabatt|ersparnis|gutschein|coupon|voucher)[\s:.]*(?:of |up to )?$")
+SAVED = re.compile(r"(?i)\b(?:saves?|you saved?|savings?|discount|rabatt|ersparnis|gutschein|coupon|voucher)[\s:.\u2212\u2013-]*(?:of |up to )?$")
+BACK = re.compile(r"(?i)\b(?:refund(?:ed)?|returned|cash ?back|erstattung|rückerstattung|gutschrift|remboursement|reembolso|rimborso|less)[\s:.\u2212\u2013-]*$")
 OFF = re.compile(r"(?i)\s?(?:off|discount|rabatt|saved|cheaper)\b")
 LIMIT = re.compile(r"(?i)\b(?:over|above|under|below|more than|less than|up to|at least|minimum|min\.|mindestens|unter|über|bis zu|bis)[\s:]*$")
 LEAST = re.compile(r"(?i)\s?(?:& (?:above|up|under)|and (?:above|up|under|over)|or (?:more|less))\b")
@@ -65,7 +66,7 @@ class Figure:
     kind: tuple                 # ("money", "EUR"), ("rating", 5), ("percent", ""), ("unit", "kg"), ("plain", "")
     said: str                   # as it stands there
     other: Decimal = None       # the second way to read it
-    why: str = ""               # why it is left out: total, old, saving, limit, range, unit, held, balance, bracket, twice, button, box
+    why: str = ""               # why it is left out: total, old, saving, refund, limit, range, unit, held, balance, bracket, twice, button, box
     also: set = field(default_factory=set)      # what is worth telling though it counts: rough, from, sending, tax, times, DR, CR
     every: str = ""             # month, night ...
     lone: bool = False          # nothing else stands in its text
@@ -126,7 +127,7 @@ def figures(text):
         front = text[used:a]
         pre = BEFORE.search(front)
         code = currency(pre["cur"])
-        far = pre["far"] and (pre.start("far") or not used) and (not pre["room"] or not text[:used + pre.start("far")].strip())        # "mug - €5" has a dash in it and no minus
+        far = pre["far"] and (pre.start("far") or not used) and (not pre["room"] or pre["far"][0] == "\u2212" or not text[:used + pre.start("far")].strip())        # "mug - €5" has a dash in it and no minus
         minus = bool(far or pre["near"] and (code or used + pre.start("near") == 0 or text[used + pre.start("near") - 1:][:1] in " ("))
         lead = front[:pre.start("far") if far else pre.start("cur") if code else pre.start("near") if minus else len(front)]
         end = b + bool(m := re.compile(r"[.,][-\u2013\u2014]{1,2}(?!\d)").match(text, b)) * (len(m[0]) if m else 0)          # 12,- and 12.-
@@ -210,6 +211,8 @@ def why(x, whole, lead, since, rest):
                 return name
         if x.value > 0 and (SAVED.search(lead) or OFF.match(rest)):
             return "saving"
+        if x.value > 0 and BACK.search(lead):
+            return "refund"
         if LEAST.match(rest):
             return "limit"
     return ""

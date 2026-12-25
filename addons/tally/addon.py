@@ -31,7 +31,7 @@ AMOUNT = re.compile(r"(?i)\b(?:qty|quantity|menge|anzahl|pcs|units)\b")
 KINDS = dict(price="money", cost="money", amount="money", money="money", payment="money", expense="money", rating="rating", star="rating", score="rating", review="rating",
              percent="percent", percentage="percent", number="plain", figure="plain", value="plain")
 SPOKEN = dict(euro="EUR", eur="EUR", dollar="USD", usd="USD", buck="USD", pound="GBP", gbp="GBP", quid="GBP", franc="CHF", yen="JPY", rupee="INR")
-LEFT = dict(total=("total", "totals"), balance=("balance", "balances"), old=("old price", "old prices"), saving=("saving", "savings"), limit=("price limit", "price limits"), range=("end of a range", "ends of ranges"),
+LEFT = dict(total=("total", "totals"), balance=("balance", "balances"), old=("old price", "old prices"), saving=("saving", "savings"), refund=("refund, which can be plus or minus", "refunds, which can be plus or minus"), limit=("price limit", "price limits"), range=("end of a range", "ends of ranges"),
             unit=("unit price", "unit prices"), held=("tax that is already in the prices", "taxes that are already in the prices"), bracket=("number in brackets, which can mean minus", "numbers in brackets, which can mean minus"),
             twice=("price written twice", "prices written twice"), button=("price that a button repeats", "prices that buttons repeat"), box=("number in a box to type in", "numbers in boxes to type in"),
             sending=("delivery cost", "delivery costs"), tax=("tax", "taxes"), minus=("amount below zero", "amounts below zero"), code=("number that only names something, such as an order", "numbers that only name something, such as an order"), apart=("one outside the columns", "others outside the columns"))
@@ -307,7 +307,9 @@ class Seen:
         cols = [c for c in self.columns if sum(id(x) in ids and not x.why for x, _ in c.all) > 1]
         if any(sum(any(a.level(b) for _, b in cols[0].all[:40]) for _, a in c.all[:40]) > 1 for c in cols[1:]):            # a table with several columns of money: price, and price times how many. Each by itself
             inside = {id(x) for c in cols for x, _ in c.all}
-            return self.split(cols, kinds), [x for x in real if id(x) not in inside]
+            apart = [x for x in real if id(x) not in inside]
+            if any(c.head for c in cols) or not any(not x.why for x in apart):              # else a page of products, each with its old price beside the new one
+                return self.split(cols, kinds), apart
         return [("", k, [x for x in real if x.kind == k]) for k in kinds], []
 
     def sides(self, used):
@@ -435,6 +437,11 @@ class Addon:
                              f"The last one, {told(rest, kind)}, is exactly the others together, so I took it for their total and left it out.")
             elif want == "sum":                 # 1, 2 and 3 can be chance
                 notes.append(f"The last one is exactly the others together. If it is their total, the answer is {told(rest, kind)}.")
+        elif want == "sum" and kind[0] == "money" and not totals:       # what was paid, and then the change of 0.00
+            for n in range(2, len(keep) - 1):
+                if keep[n].value == (rest := sum(x.value for x in keep[:n])) > 0:
+                    notes.append(f"One of them, {told(rest, kind)}, is exactly those before it together. If it is their total, it is counted twice.")
+                    break
         if want == "sum" and totals and (tax := sum(x.value for x in keep if "tax" in x.also)) and sum(x.value for x in keep) - tax == totals[-1].value:
             keep = [x for x in keep if "tax" not in x.also]
             notes.append(f"The tax of {told(tax, kind)} is in the prices already, so I left it out.")

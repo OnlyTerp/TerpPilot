@@ -70,6 +70,7 @@ for text, want in {
     "€3.20 / kg": [("3.20", "EUR", "unit")], "Free delivery over €50": [("50", "EUR", "limit")], "You save €5": [("5", "EUR", "saving")], "€9 €9": [("9", "EUR", ""), ("9", "EUR", "twice")],
     "Total (3 items): €30.00": [("3", "plain", "total"), ("30.00", "EUR", "total")], "Total War: Warhammer €40": [("40", "EUR", "")], "€30 in total": [("30", "EUR", "total")], "Gesamtsumme 30,00 €": [("30.00", "EUR", "total")],
     "₹2.5 lakh": [("250000.0", "INR", "")], "₹1.2 crore": [("12000000.0", "INR", "")], "€2 millions": [("2000000", "EUR", "")], "1,2 k€": [("1200.0", "EUR", "")], "2k€": [("2000", "EUR", "")], "$1.2T": [("1200000000000.0", "USD", "")], "$5 T-shirt": [("5", "USD", "")],
+    "Refund $4.00": [("4.00", "USD", "refund")], "Discount - €5": [("5", "EUR", "saving")], "Coupon \u2212 €5.00": [("-5.00", "EUR", "")], "Pan \u2013 €6.00": [("6.00", "EUR", "")],
     "USD (45.10)": [("45.10", "USD", "bracket")], "Refund (€30)": [("30", "EUR", "bracket")], "（€5.00）": [("5.00", "EUR", "bracket")], "Items (2): $30.00": [("2", "plain", ""), ("30.00", "USD", "total")], "Total TTC 30,00 €": [("30.00", "EUR", "total")],
     "Total before tax: $30.00": [("30.00", "USD", "total")], "You pay: $30.00": [("30.00", "USD", "total")], "Amount paid $30.00": [("30.00", "USD", "total")], "☆ 4.2": [("4.2", "rating", "")],
     "4.5 out of 5 stars": [("4.5", 5, "")], "4,5 von 5 Sternen": [("4.5", 5, "")], "page 2 of 5": [("2", "plain", ""), ("5", "plain", "")], "25%": [("25", "percent", "")],
@@ -123,6 +124,13 @@ says(table(["Date", "Amount", "Balance"], ["01/02", "€5.00", "€15.00"], ["01
 says(table(["Order", "Amount"], ["10234", "12.00"], ["10235", "15.00"]), "2 numbers, 27 together.", "2 numbers that only name something", no="20,469")
 # it counts, but the user has to hear why it may be too much or too little
 says(["Mug", "$20.00", "$12.99", "Pan", "$8.00"], "In 1 place several prices stand together")
+says(table(["Mug", "$10.00"], ["Pan", "$5.00"], ["Card ending 1234", "$15.00"], ["Change", "$0.00"]), "One of them, 15 dollars, is exactly those before it together")
+shop = []                                       # two beside two, each with its old price beside the new one
+for n, (now, old) in enumerate((("$15.00", "$20.00"), ("$25.00", "$30.00"), ("$8.00", "$9.00"), ("$11.00", "$12.00"))):
+    x, y = 300 * (n % 2), 300 * (n // 2)
+    shop += [("Item " + "abcd"[n], x, y), (now, x, y + 100), (old, x + 70, y + 100)]
+says(shop, 'cheapest of 8 prices is 8 dollars, next to "Item c"', want="min")
+says(shop, "8 prices, 130 dollars together.", "In 4 places several prices stand together")
 says(["Price", "$20.00", "$12.99", "$8.00"], no="stand together")
 says(["Coffee €3.50", "Coffee €3.50", "Tea €2.00"], "9 euros", "1 line stands there twice")
 says([("Hyperlink", "Mug $12.99"), "Mug", "$12.99", ("Hyperlink", "Pan $20.00"), "Pan", "$20.00"], "2 prices, 32.99 dollars together.", "2 prices written twice")
