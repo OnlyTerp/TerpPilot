@@ -13,7 +13,7 @@ import whynot
 
 QUIET, AGAIN = 2.5, 5             # seconds without a word before somebody looks, and between two looks
 BROKEN = re.compile(r"(?i)unable to connect|connection (error|refused|reset|closed|aborted)|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|getaddrinfo|socket hang up|fetch failed|error sending request")
-STAYS = re.compile(r"(?i)certificate|\bssl error|sign in to network or proxy")       # the other end is there, and waiting does not help
+STAYS = re.compile(r"(?i)certificate|cert_|unable_to_verify|\bssl error|sign in to network or proxy|proxy authentication")       # the other end is there, and waiting does not help
 HOME = ("127.0.0.1", "localhost", "::1")
 
 

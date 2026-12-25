@@ -132,9 +132,9 @@ def plainly(e):
     if text == "the voice is not connected":
         return "The voice is not ready yet. Wait a moment, then press Talk."
     kind = whynot.kind(text)
-    if kind in ("missing", "old", "tools", "region", "certificate", "proxy", "denied", "busy", "broken"):
-        return whynot.of_plan(kind, "ChatGPT").replace("ask me again", "press Talk again").replace("Ask me again", "Press Talk again")
-    return "The voice did not start. Press Talk to try again." if "http" in text or len(text) > 110 or re.match(r"\w+/\w|the voice service", text) else text
+    if kind in ("missing", "old", "tools", "region", "certificate", "proxy", "denied", "credit", "busy", "broken"):
+        return whynot.of_plan(kind, "ChatGPT").replace("ask me again", "press Talk again").replace("Ask me again", "Press Talk again").replace("another brain", "another voice")
+    return "The voice did not start. Press Talk to try again." if "http" in text or len(text) > 110 or re.match(r"\w+/\w|initialize:|the voice service", text) else text
 
 
 class Voice:
@@ -208,7 +208,7 @@ class Voice:
         except queue.Empty:
             raise RuntimeError("the voice service did not answer")
         if kind == "error":
-            raise RuntimeError(value)
+            raise RuntimeError(f"thread/realtime/error: {value}")          # the service's own words, so they are not read out
         self.live = True
         return value
 

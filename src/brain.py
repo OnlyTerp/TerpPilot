@@ -509,7 +509,7 @@ class CodexBrain(Numbered):
                     turn = params.get("turn", {})
                     if turn.get("status") == "failed":
                         why = turn.get("error") or {}
-                        if re.search(r"(?i)policy|safety|cyber", str(why.get("codexErrorInfo") or "")):
+                        if re.search(r"(?i)(?:policy|safety|cyber)(?!_?capacity)", str(why.get("codexErrorInfo") or "")):
                             raise Refused(str(why.get("message"))[:600], "ChatGPT")
                         raise RuntimeError(str(why)[:600])
                     break

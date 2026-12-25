@@ -81,14 +81,14 @@ It says what happened and what to do. Here is a little more, by the words you se
 
 | What it says | What to do |
 |---|---|
-| "is signed out on this PC" | Click **Sign in** on the bar, or run `claude auth login` or `codex login` yourself. Then ask again |
+| "is signed out on this PC" | Click **Sign in** on the bar, or run `claude auth login`, `codex login` or `ollama signin` yourself. Then ask again |
 | "plan is used up for now" | It is your plan's own limit, shared with everything else you use it for. Wait for the time it names, or choose another brain in the settings |
 | "has no credit left", "There is no credit left for this key" | Add credit where the account or the key is from. A spending limit that you set there counts as well |
 | "did not accept the key" | The key is wrong, old or was deleted. Put a new one into the variable it names (search Windows for "environment variables"), then quit TerpPilot and start it again. If it says to delete `ANTHROPIC_API_KEY`: Claude Code takes that key before your plan |
 | "does not have the model I use", "has no model called" | Choose another model on the settings page. For Ollama, `ollama list` shows what you have |
 | "that is too much right now", "is overloaded right now", "has a problem of its own right now" | Nothing is wrong on your PC. Wait a few minutes |
 | "That was too much at once" | Ask for a smaller part. With a local model, load it with a longer context: [LOCAL.md](LOCAL.md#when-it-does-not-work) |
-| "cannot be reached" | The internet is gone, or something blocks it. Your request waits up to ten minutes and goes on by itself |
+| "cannot be reached" | The internet is gone, or something blocks it. If it is your own model server on another PC, see whether that one is on. Your request waits up to ten minutes and goes on by itself |
 | "Nothing answers at", "does not answer. Is it running?" | Start Ollama, LM Studio or your own server. The request goes on by itself when it was waiting |
 | "is still loading" | A model on your own PC can take a minute the first time |
 | "There is not enough memory" | Close games and other programs that use the graphics card, or choose a smaller model |

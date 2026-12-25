@@ -13,7 +13,7 @@ STATUS = re.compile(r"(?i)(?:api error|unexpected status|last status|httpstatusc
 
 # The first that fits counts. The status alone comes last
 KINDS = [(kind, re.compile("(?i)" + rule)) for kind, rule in (
-    ("certificate", r"certificate|cert_|\bssl error|sslerror|tls handshake"),
+    ("certificate", r"certificate|cert_|unable_to_verify|\bssl error"),        # a handshake that breaks off says nothing about trust
     ("proxy", r"proxy authentication required|sign in to network or proxy|\b407\b.{0,30}proxy"),
     ("missing", r"codex app is not installed"),
     ("old", r"needs an update|requires a newer version|unknown option|unexpected argument"),
@@ -21,17 +21,20 @@ KINDS = [(kind, re.compile("(?i)" + rule)) for kind, rule in (
     ("tools", r"codex still offers tools"),
     ("billed", r"signed in with a key, so"),
     ("extern", r"external api key"),
-    ("rate", r"not your usage limit|rate_limit_exceeded|slow_down"),
+    ("unfit", r"no endpoints found (?:that support|matching)"),               # the model is there, but not for this
+    ("long", r"request too large for|tokens must be reduced"),               # called a rate limit as well, but no waiting helps
+    ("rate", r"not your usage limit|rate_limit_exceeded|slow_down|rate.?limit reached|retry in [\d.]+ ?s\b"),
     ("credit", r"insufficient[_ ](?:quota|credits)|current quota|quota exceeded|credit[_ ]balance|out of (?:usage )?credits|billing_error|spend[_ ]?(?:limit|cap)|out of usage\b"),
     ("limit", r"you.{1,3}ve (?:hit|reached) your|you have (?:hit|reached) your|out of extra usage|usage.?limit|limit reached"),
     ("region", r"unsupported_country|country, region"),
     ("long", r"context[_ ]?(?:length|window|size)|maximum context|prompt is too long|too many total text bytes|request.too.large|n_keep|input length"),
-    ("memory", r"out[- ]of[- ](?:device )?memory|more system memory|malloc failed|failed to allocate|allocation failed"),
+    ("memory", r"out[- ]of[- ](?:device )?memory|more system memory|malloc failed|failed to allocate|allocation failed|insufficient system resources"),
+    ("broken", r"error loading model|(?:failed|unable) to load"),
     ("loading", r"loading model"),
     ("template", r"jinja|chat template"),
     ("model", r"model_?not_?found|issue with the selected model|does not exist or you|not available with the claude|not supported when using codex|\bmodel\b.{0,120}(?:not found|does not exist)"),
     ("out", r"/login|oauth token|authentication_error|invalid api key|failed to authenticate|unauthori[sz]ed|not (?:signed|logged) in|signed out|sign in again|could not be refreshed|token_(?:revoked|expired|invalidated)|invalidated oauth"),
-    ("busy", r"overloaded|at capacity|capacity (?:is )?unavailable|high demand|server busy|no slots available"),
+    ("busy", r"overloaded|at capacity|capacity ?(?:is )?unavailable|high demand|server busy|no slots available"),
     ("rate", r"rate_limit_error|rate limit"),
     ("late", r"timed out|timeout|too long to answer"),
     ("gone", r"^\w+ exited|voice service stopped|process has terminated|broken pipe"),
@@ -114,7 +117,7 @@ def of_service(kind, who, model="", key="", home=False):
     """For what is asked over HTTP: with a key, or a model of his own."""
     Who = who[:1].upper() + who[1:]
     own = dict(
-        out=f"{Who} did not accept the key. " + (f"Put the right one into {key}, then start me again." if key else "Switch the key off there, or give me its variable in the setup."),
+        out="Ollama is signed out on this PC, and this model runs in its cloud. Sign in to Ollama, then ask me again." if who == "Ollama" and not key else f"{Who} did not accept the key. " + (f"Put the right one into {key}, then start me again." if key else "Switch the key off there, or give me its variable in the setup."),
         denied=f"{Who} does not let me in. Look at its own settings, then ask me again.",
         busy=f"{Who} is busy with something else. Ask me again in a minute.",
         broken=f"{Who} could not run {model or 'the model'}. Start it again, then ask me once more.",

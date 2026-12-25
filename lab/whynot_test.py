@@ -2,7 +2,7 @@
 
     python lab/whynot_test.py
 """
-import json, re, sys, threading
+import json, queue, re, ssl, sys, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace as Fake
@@ -56,6 +56,8 @@ PLANS = [
     ("ChatGPT", codex(dict(responseTooManyFailedAttempts=dict(httpStatusCode=429)), "exceeded retry limit, last status: 429 Too Many Requests"), "Wait a minute"),
     ("ChatGPT", codex(dict(httpConnectionFailed=dict(httpStatusCode=403)), "unexpected status 403 Forbidden:"), "does not let this account in"),
     ("ChatGPT", codex(dict(responseStreamDisconnected=dict(httpStatusCode=None)), "stream disconnected before completion:"), "broke off in the middle"),
+    ("Claude", "API Error: Rate limit reached", "Wait a minute"), ("Claude", "Unable to connect to API (UNABLE_TO_VERIFY_LEAF_SIGNATURE)", "does not trust the connection"),
+    ("ChatGPT", codex(None, "stream disconnected before completion: tls handshake eof"), "broke off in the middle"), ("ChatGPT", codex("policyCapacityUnavailable", "x"), "ChatGPT is overloaded"),
     ("ChatGPT", "the codex app is not installed", "Codex is missing on this PC. Run install.cmd again"), ("ChatGPT", chatgpt.BILLED, chatgpt.BILLED), ("ChatGPT", "codex exited", "Codex stopped by itself"),
     ("ChatGPT", "Codex still offers tools to its own agent: a, b", "Switch them off in Codex")]
 for who, text, want in PLANS:
@@ -98,12 +100,15 @@ CLAUDE = [(401, claude("authentication_error", "invalid x-api-key"), "Anthropic 
 OPEN = [(401, says("Incorrect API key provided:", code="invalid_api_key"), "Example.com did not accept the key. Put the right one into MY_KEY"), (402, says("Insufficient credits", code=402), "no credit left"), (403, says("no", code="unsupported_country_region_territory"), "does not work in this country"),
         (403, says("flagged", code=403), "does not let this key"), (404, says("The model does not exist", code="model_not_found"), "has no model called m."), (400, says("too many", code="context_length_exceeded"), "smaller part"), (408, says("no"), "took too long"),
         (429, says("Rate limit reached", code="rate_limit_exceeded"), "Wait a minute"), (429, says("You exceeded your current quota, please check your plan", code="insufficient_quota"), "no credit left"), (429, says("x", code="credit_balance_exhausted"), "no credit left"),
-        (429, says("x", code="project_spend_limit_exceeded"), "no credit left"), (500, says("x"), "problem of its own"), (502, says("x", code=502), "problem of its own"), (503, says("x", code="server_is_overloaded"), "overloaded"), (400, says("x"), "does not take what I send")]
+        (429, says("x", code="project_spend_limit_exceeded"), "no credit left"), (500, says("x"), "problem of its own"), (502, says("x", code=502), "problem of its own"), (503, says("x", code="server_is_overloaded"), "overloaded"), (400, says("x"), "does not take what I send"),
+        (429, says("Rate limit reached for requests"), "Wait a minute"), (429, says("Request too large for m on tokens per min (TPM): Limit 3, Requested 4.", code="rate_limit_exceeded"), "smaller part"), (413, says("Request too large for model m", code="rate_limit_exceeded"), "smaller part"),
+        (429, says("You exceeded your current quota. Please retry in 28.1s."), "Wait a minute"), (404, says("No endpoints found that support image input", code=404), "does not take what I send")]
 LOCAL = [(404, says('model "m" not found, try pulling it first'), "has no model called m. Choose another one"), (500, says("model requires more system memory (9 GiB) than is available (4 GiB)"), "not enough memory for m"),
          (500, says("llama-server process has terminated: CUDA error: out of memory"), "not enough memory"), (503, says("server busy, please try again.  maximum pending requests exceeded"), "busy with something else"),
          (503, says("Loading model", type="unavailable_error", code=503), "still loading m"), (400, says("request (9 tokens) exceeds the available context size (8 tokens)", type="exceed_context_size_error", code=400), "longer context"),
          (400, says("This model's maximum context length is 8 tokens."), "longer context"), (400, says("Cannot truncate prompt with n_keep >= n_ctx"), "longer context"), (400, says("Error rendering prompt with jinja template:"), "cannot use the chat template"),
-         (404, says("The model `m` does not exist.", code=404), "has no model called m."), (401, says("Unauthorized"), "did not accept the key"), (500, says("x"), "could not run m")]
+         (404, says("The model `m` does not exist.", code=404), "has no model called m."), (401, says("Unauthorized"), "did not accept the key"), (500, says("x"), "could not run m"),
+         (500, says("error loading model: unknown model architecture"), "could not run m"), (400, says("Error loading model. (Exit code: 18)"), "could not run m"), (404, says("Failed to load model. Error: Model loading was stopped due to insufficient system resources."), "not enough memory")]
 
 
 def wrong(b):
@@ -131,7 +136,7 @@ def under(e):
     try: raise openai.APIConnectionError(request=request) from e
     except openai.APIConnectionError as x: return x
 for e, want in ((httpx2.ConnectError("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed"), "does not trust the connection"), (httpx2.ProxyError("407 Proxy Authentication Required"), "network wants you to sign in"),
-                (httpx2.ConnectError("[Errno 11001] getaddrinfo failed"), "cannot be reached. Check the internet"), (httpx2.ConnectTimeout("timed out"), "cannot be reached"), (httpx2.ReadTimeout("timed out"), "took too long")):
+                (httpx2.ConnectError("[Errno 11001] getaddrinfo failed"), "cannot be reached. Check the internet"), (httpx2.ConnectTimeout("timed out"), "cannot be reached"), (ssl.SSLError(1, "[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred"), "cannot be reached"), (httpx2.ReadTimeout("timed out"), "took too long")):
     said = whynot.from_service(under(e), "OpenAI", "m", "K")[0]; check(f"beneath: {e}", want in said, said); speakable(f"beneath: {e}", said)
 check("nothing runs at home", wrong(brain.OpenBrain("m", "Rules.", "http://127.0.0.1:9/v1"))[0] == "Your model server does not answer. Is it running?", wrong(brain.OpenBrain("m", "Rules.", "http://127.0.0.1:9/v1"))[0])
 
@@ -146,15 +151,32 @@ def through(text, who="Claude"):
     try: line.guard(Fake(ask=ask, kill=lambda: None), (who, "api.anthropic.com", 443)).ask("Hi")
     except Exception as e: return e
 check("a certificate is told at once and not waited for", not isinstance(e := through("Unable to connect to API: SSL certificate has expired"), line.Away) and "does not trust" in brain.plainly(e), e)
+for text in ("(SELF_SIGNED_CERT_IN_CHAIN)", "(UNABLE_TO_VERIFY_LEAF_SIGNATURE)"): check(f"nor under another name: {text}", not isinstance(e := through("Unable to connect to API " + text), line.Away), e)
 check("a broken line still is", isinstance(through("Unable to connect to API (ConnectionRefused)"), line.Away))
 check("whoever was asked is named", brain.plainly(through("API Error: 401", "ChatGPT")).startswith("ChatGPT") and brain.plainly(through("API Error: 401")).startswith("Claude")); line.reaches = real
 check("for a report: out of credit ran out, a long question did not", sent.wrong(brain.Down(whynot.of_service("credit", "OpenAI"))) == "It ran out" == sent.wrong(brain.Down(whynot.of_service("rate", "OpenAI"))) != sent.wrong(brain.Down(whynot.of_service("long", "OpenAI"))))
 
+check("nor is a network that wants a sign-in", sent.wrong(brain.Down(whynot.of_service("proxy", "OpenAI"))) == "It broke off" and sent.wrong(RuntimeError("Not signed in")) == "It is signed out")
+check("Ollama without a key: its cloud wants him to sign in", whynot.of_service("out", "Ollama", "m", home=True).startswith("Ollama is signed out on this PC") and "the key" in whynot.of_service("out", "Ollama", "m", "K", home=True))
+def told(info):
+    b = object.__new__(brain.CodexBrain); vars(b).update(sides=(s := brain.Side(1),), several=False, news=threading.Condition(), effort="low", number=1)
+    def rpc(*a): s.news.append(dict(method="turn/completed", params=dict(turn=dict(status="failed", error=dict(message="x", codexErrorInfo=info))))); return {}
+    b.rpc = rpc
+    try: b.answer("Hi", None, None)
+    except Exception as e: return e
+check("a full service is no refusal", not isinstance(e := told("policyCapacityUnavailable"), brain.Refused) and "overloaded" in brain.plainly(e), e)
+check("a refusal still is one", all(isinstance(told(x), brain.Refused) for x in ("cyberPolicy", "safetyBlocked")))
+
 # ---- the live voice --------------------------------------------------------------
 for text, want in (("thread/realtime/start: unexpected status 429 Too Many Requests", "used up for now"), ("thread/realtime/start: You\u2019ve hit your usage limit. Try again at 3:45 PM.", "until 3:45 PM. Type to me meanwhile"), ("the codex app is not installed", "Codex is missing on this PC"),
                    ("account/read: no answer", "ChatGPT's voice did not answer. Press Talk"), ("the voice service did not answer", "ChatGPT's voice did not answer"), ("the voice is not connected", "not ready yet"), ("the voice service stopped", "The voice did not start. Press Talk"),
-                   ("thread/realtime/start: " + MARK, "The voice did not start. Press Talk"), ("thread/start: unexpected status 503 Service Unavailable", "Press Talk again in a few minutes"), (chatgpt.BILLED, "calls would be billed")):
+                   ("thread/realtime/start: " + MARK, "The voice did not start. Press Talk"), ("thread/start: unexpected status 503 Service Unavailable", "Press Talk again in a few minutes"), (chatgpt.BILLED, "calls would be billed"),
+                   ("initialize: " + MARK, "The voice did not start. Press Talk"), ("thread/realtime/error: " + MARK, "The voice did not start. Press Talk"), ("thread/realtime/start: unexpected status 403 Forbidden", "choose another voice"), ("thread/realtime/start: Your workspace is out of credits", "choose another voice")):
     said = voice.plainly(RuntimeError(text)); check(f"voice: {text}", want in said, said); speakable(f"voice: {text}", said)
+v = object.__new__(voice.Voice); vars(v).update(thread="t", answers=(a := queue.Queue()), about="", rpc=lambda *_: a.put(("error", MARK)))
+try: v.start("sdp"); e = None
+except RuntimeError as x: e = x
+check("voice: what the service says about a failed call is not read out", MARK not in voice.plainly(e) and MARK in str(e), e)
 own_ = "This PC's own ears could not start. Type to me instead."; check("voice: our own words pass", voice.plainly(RuntimeError(own_)) == own_)
 
 # ---- the guide answers what he really hears, word for word -------------------------------
