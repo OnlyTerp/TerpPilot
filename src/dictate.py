@@ -89,8 +89,8 @@ TITLE = re.compile(r"\b(?:Dr|Mr|Mrs|Ms|Prof|St|vs|e\.g|i\.e)\.$")
 
 def cut_last(text):
     """Without its last sentence."""
-    text = text.rstrip()
-    found = [m for m in re.finditer(r"(?<=[.!?])(?!(?<=\.\.) [a-z])\s+|\n", text) if not TITLE.search(text[:m.start()]) and not outline.marker(text, m)]
+    text, english = text.rstrip(), tongue.code == "en"
+    found = [m for m in re.finditer(r"(?<=[.!?])(?!(?<=\.\.) [a-z])\s+|\n" if english else r"(?<=[.!?])\s+|\n", text) if not english or not TITLE.search(text[:m.start()]) and not outline.marker(text, m)]
     return text[:found[-1].end()].rstrip(" ") if found else ""
 
 
@@ -1008,8 +1008,9 @@ class Dictation:
 
     def tripped(self):
         """Rules that broke are in the log, each once: what kind of mistake and where, and nothing of what was said."""
-        while slips:
-            if (what := slips.pop()) not in self.noted:
+        for what in list(slips):                # two of them can do this at once, and pop() breaks when the other one was quicker
+            slips.discard(what)
+            if what not in self.noted:
                 self.noted.add(what)
                 self.s.log("note", text=f"dictate: a rule broke, {what}")
 

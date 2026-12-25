@@ -8,6 +8,8 @@ in a list, and nothing has to be remembered from one reading to the next. What i
 """
 import re
 
+import tongue
+
 ONES = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split()
 FIRSTS = "first second third fourth fifth sixth seventh eighth ninth tenth".split()
 COUNT = {w: n for n, w in enumerate(ONES, 1)}
@@ -358,6 +360,8 @@ def quiet(text):
 
 def laid(text, lead="", before="", many=True, sort=""):
     """(what goes before it, the text) as it goes into a box. before: what stands on the line of the cursor. many: it takes several lines."""
+    if tongue.code != "en":                     # lists are said in English only so far, and "Wir kommen am" with "3. Mai" behind it is none
+        return lead, text
     lines = text.split("\n")
     if sum(bool(ITEM.fullmatch(x)) for x in lines) == 1 and not before.strip() and re.match(r"(?!1\.)\d{1,3}\. ", text):          # "12. That's all": a number that was said, and no list begins with it
         return lead, text
