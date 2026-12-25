@@ -51,7 +51,11 @@ class Addon:
             return False
         ours = quiet.setting() == 0
         if ours:
-            quiet.put(json.loads(self.was.read_text("utf-8")))
+            try:
+                was = json.loads(self.was.read_text("utf-8"))
+            except ValueError:                  # the power went while it was written. It is only there when notifications were on
+                was = 1
+            quiet.put(was)
         self.was.unlink()
         return ours
 

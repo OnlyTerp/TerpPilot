@@ -122,6 +122,11 @@ make, brain.make = brain.make, lambda *_: Says()
 r, w = run(kit.score, Fake(DO={"dice"}, PROMPT="x"), [], [dict(say=k, do="dice" if k in ("flip it", "over lines", "mine") else "") for k in SAID], 1); brain.make = make
 check("the score reads the planner as TerpPilot does", r and r[2] == '4/5; "mine" gave click', (r, w))
 
+# the focus timer, with a pretend Windows setting: the power goes, and the PC sleeps
+import practice; f = practice.load(kit.EXAMPLES / "focus")[0]; q = f.module.quiet = Fake(value=None); q.setting = lambda: q.value; q.put = lambda v: setattr(q, "value", v); q.off = lambda: q.value == 0
+f.serve(dict(do="focus"), None); f.real.bell.cancel(); f.real.was.write_bytes(bytes(4)); w = says(lambda: type(f.real)(f.real.host) and "")
+check("focus: a half-written file does not keep notifications off for good", not w and q.value == 1 and not f.real.was.exists(), (w, q.value))
+
 shutil.rmtree(NEW, True); extras.PLACES = (HOME,)
 parts.NOW = dict(parts.read("none"), addons=dict(extra=["fine", "net2", "draw"], leave_out=[n for n in host.ADDONS if n != "draw"])); put("net2", more="import socket\n"); put("draw")
 class S: pass
