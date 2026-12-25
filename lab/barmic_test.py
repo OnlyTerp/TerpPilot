@@ -4,7 +4,7 @@ from here import ROOT
 import os, re, sys, tomllib
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-good = bad = 0; PAGE = Path(ROOT) / "ui/capsule.html"; MAIN = (Path(ROOT) / "shell/main.js").read_text("utf-8"); SHOTS = sys.argv[1] if len(sys.argv) > 1 else ""
+good = bad = 0; PAGE = Path(ROOT) / "ui/capsule.html"; MAIN = (Path(ROOT) / "shell/main.js").read_text("utf-8"); ONLY = [x for x in sys.argv[1:] if len(x) == 2]; SHOTS = "".join(x for x in sys.argv[1:] if len(x) != 2)         # languages of src/languages/, then only their lines are looked at; and a folder for pictures
 FAKE = """window.OUT=[];window.ASKED=[];window.STATUS='granted';window.WRONG='';
 window.shell={typing:async()=>true,muted(){},on(){},front(){},settings:p=>ASKED.push(p),mic:async()=>STATUS};
 window.WebSocket=class{constructor(){window.S=this;this.readyState=1;setTimeout(()=>this.onopen&&this.onopen({}),20)}send(x){typeof x==='string'&&OUT.push(JSON.parse(x))}close(){}};
@@ -136,7 +136,7 @@ def reader(chrome):
 
 def spoken(chrome):
     """The same trouble in each language, and the line that offers one. Every line is longer there, and has to be readable all the same."""
-    for c, d in {k: v for f in (Path(ROOT) / "languages.toml", *sorted((Path(ROOT) / "languages").glob("*.toml"))) for k, v in tomllib.loads(f.read_text("utf-8")).items() if isinstance(v, dict) and "bar" in v}.items():
+    for c, d in {k: v for f in (Path(ROOT) / "languages.toml", *sorted((Path(ROOT) / "languages").glob("*.toml"))) for k, v in tomllib.loads(f.read_text("utf-8")).items() if isinstance(v, dict) and "bar" in v and (k in ONLY if ONLY else f.stem == "languages")}.items():
         bar = d["bar"]; of = dict(of=c, text=bar["Shall we speak English?"], more=bar["That downloads {} once."].format("480 MB"), yes=bar["Yes, download"], no="English"); fill = lambda x, *w: bar[x].format(*w)
         b = Bar(chrome, 0).say(t="tongue", lines={}, offer=of).say(t="broken", head="Sign in to Claude", why="Once, in its own window. Then I start", waiting=True, fix="claude"); b.picture(f"{c}-offer")
         check(f"{c}: the offer stands over the bar, and the bar is still English", b.js("$('tongue').innerText.replace(/\\s+/g,' ')") == " ".join((of["text"], of["more"], of["yes"], "English")) and b.seen()[0] == "Sign in to Claude", b.js("$('tongue').innerText")); b.js("$('tongue').querySelector('.yes').click()")
@@ -171,6 +171,6 @@ def window(chrome):
 if __name__ == "__main__":
     with sync_playwright() as play:
         exe = os.environ.get("TERPPILOT_CHROMIUM"); chrome = play.chromium.launch(**(dict(executable_path=exe) if exe else dict(channel="chrome")), args=["--autoplay-policy=no-user-gesture-required", "--mute-audio"])
-        for part in (blocked, held, silent, waiting, refused, early, stuck, twice, reader, spoken, window): part(chrome)
+        for part in (spoken,) if ONLY else (blocked, held, silent, waiting, refused, early, stuck, twice, reader, spoken, window): part(chrome)
         chrome.close()
     print(f"{good} good, {bad} bad"); sys.exit(bool(bad))
