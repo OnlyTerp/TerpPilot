@@ -354,8 +354,30 @@ def ended(said):
     return said if not m or HUSHES.match(EASY.sub("", said)) and re.search(r"\b(?:chrome|browser)\b", m[0]) else said[:m.start()]
 
 
+# "Turn it down, I can't hear myself think": why he wants it, and nothing that changes what he wants. Only what is all understood: "turn it down, it's fine", "mute it, my phone I mean" and "pause it, I'm kidding" are something else
+FEELS = r"(?:(?:way|far|just|so|too|a bit|a little|kind of|kinda|really|pretty|super|very|quite|all) )*(?:loud|quiet|noisy|boring|awful|terrible|annoying|much|horrible|bad|amazing|great|awesome|blaring)"
+WHY = re.compile(rf"(?:(?:because|cause|cuz|since|sorry) )?(?:(?:it's|that's|this is|this song's|this song is|this one's) {FEELS}|(?:it's|that's|this is) (?:hurting my ears|killing my ears|my (?:jam|song|favou?rite(?: song| part)?))|"
+                 r"i (?:(?:really|just) )?(?:love|like|hate|adore) (?:this|that|it)(?: (?:song|one|track|part|bit|tune|band))?|i (?:can't|cannot|can barely|can hardly) (?:even )?(?:hear|think|sleep|focus|concentrate|see)(?: (?:it|a thing|anything|myself(?: think)?|myself over (?:it|this|that)|the rest|them|him|her|what (?:he|she|they)(?:'s|'re| is| are) saying))?|"
+                 r"i(?:'m| am) (?:(?:on|in|about to take|about to join) (?:a|the|my) (?:call|phone|meeting)|(?:so )?(?:sick|tired) of (?:it|this|that)(?: (?:song|one))?|trying to (?:sleep|think|focus|concentrate|work|read))|i(?:'ve| have) (?:got )?(?:a|this) (?:headache|call)|i (?:gotta|need to|have to|have got to) (?:take (?:a|this) call|pee|answer (?:the door|this|the phone))|"
+                 r"my (?:ears|head) (?:hurts?|(?:is|are) (?:hurting|killing me))|(?:my|the) (?:\w+ ){0,2}?\w+(?:'s| is| are) (?:asleep|sleeping|ringing|calling|starting|here|at the door|on the phone)|(?:someone|somebody)(?:'s| is) (?:at (?:the|my) door|calling(?: me)?|here|on the phone))")
+SAFE = {"pause", "play", "next", "louder", "quieter", "mute", "unmute"}
+
+
+def reasoned(text):
+    """The order in front of a reason, for what can be taken back with a word: sound, playing, scrolling. Else nothing."""
+    if tongue.code != "en" or '"' in text:
+        return None
+    for m in re.finditer(r"[,.!;]\s+", text):
+        if WHY.fullmatch(" ".join(words.clean(text[m.end():]))):
+            said = plain(text[:m.start()])
+            return said if loudness(said) or any(rule.fullmatch(said) and (kind == "scroll" or kind == "pc" and value in SAFE) for rule, kind, value in FIXED) else None
+    return None
+
+
 def plain(text):
-    """The command without the politeness around it, and without a false start."""
+    """The command without the politeness around it, without a false start and without the reason behind it."""
+    if why := reasoned(text):
+        return why
     text = NONE_OF_IT.sub(r"\1i do not want any ", ADDED.sub("", text))
     text = re.sub(r"\bvolume (?:but|too|two) (?=\w)", "volume to ", " ".join(words.clean(words.pluses(once(smooth(text))))))        # how "volume to 30" is often misheard
     text = anew(re.sub(r"\byou tube\b", "youtube", text))
@@ -379,6 +401,8 @@ LOOSE_SCROLL = set("scroll the this that for page screen website site thing it m
 TUNE = r"music|song|track|tune|podcast"
 PLAYING = rf"(?:it|this|that|(?:(?:the|this|that|my) )?(?:{TUNE}|video|vid|movie|film|show|episode|clip|stream|audio|playback|playing|thing)|(?:the )?(?:whatever|what)(?:'s| is) (?:playing|on))"
 LOOSE = [(re.compile(p), says) for p, says in (
+    (r"(?:crank (?:it|this|that|the (?:volume|sound|music))|(?:bring|put) the (?:volume|sound|music)) up(?: (?:a (?:little|bit|little bit|touch|notch|tad)))?|crank up the (?:volume|sound|music)", "volume up"),
+    (r"(?:bring|put) the (?:volume|sound|music) down(?: (?:a (?:little|bit|little bit|touch|notch|tad)))?", "volume down"),
     (r"(?:go|scroll|take me|bring me|get me|head|jump)(?: right| straight)?(?: back)? all the way(?: back)? down", "scroll to the bottom"),
     (r"(?:go|scroll|take me|bring me|get me|head|jump)(?: right| straight)?(?: back)? all the way(?: back)? up", "scroll to the top"),
     (r"(?:go|scroll|take me|bring me|get me|head|jump)(?: (?:right|straight|all the way))?(?: back)?(?: down)? to the (?:very )?bottom(?: of (?:the|this) page)?", "scroll to the bottom"),
