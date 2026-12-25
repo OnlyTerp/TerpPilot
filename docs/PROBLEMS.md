@@ -8,7 +8,7 @@ In a terminal, also when it does not run, in TerpPilot's folder:
 .venv\Scripts\python src\doctor.py
 ```
 
-It opens nothing and changes nothing. Every line says PASS, or FIX with what to do. Running `.\install.cmd -Keep` puts back what is missing and leaves your settings alone.
+It opens nothing and changes nothing. Every line says PASS, or FIX with what to do. NEXT is a sign-in that is still yours to make. Running `.\install.cmd -Keep` puts back what is missing and leaves your settings alone.
 
 ## Setting it up
 
@@ -100,7 +100,7 @@ It says what happened and what to do. Here is a little more, by the words you se
 | "There is not enough memory" | Close games and other programs that use the graphics card, or choose a smaller model |
 | "cannot use the chat template" | That model file does not fit your server. Update the server, or choose another model |
 | "does not trust the connection" | Set the date and time in Windows. If they are right, a virus scanner or your company's network looks into the traffic: ask whoever runs it. Do not switch protection off for this |
-| "Your network wants you to sign in first" | Open any page in your browser and sign in there, as in a hotel |
+| "Your network wants you to sign in first" | In a hotel: open any page in your browser and sign in there. At work a proxy wants a name and password, and the browser cannot do that for TerpPilot. Ask IT to let this PC reach these without them: for Claude `api.anthropic.com`, `claude.ai` and `platform.claude.com`, for ChatGPT `chatgpt.com` and `auth.openai.com`, for a key the address of that service |
 | "is missing on this PC", "is too old" | For a missing one, quit TerpPilot, run `install.cmd` again and start it. To update: `claude update`, or Codex the way you installed it |
 | "stopped by itself", "took too long to answer", "broke off in the middle" | Ask once more. If it keeps happening, run the health check at the top of this page |
 | "does not take what I send it" | That model or service does not fit. Choose another one on the settings page |

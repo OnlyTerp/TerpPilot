@@ -138,6 +138,8 @@ def under(e):
 for e, want in ((httpx2.ConnectError("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed"), "does not trust the connection"), (httpx2.ProxyError("407 Proxy Authentication Required"), "network wants you to sign in"),
                 (httpx2.ConnectError("[Errno 11001] getaddrinfo failed"), "cannot be reached. Check the internet"), (httpx2.ConnectTimeout("timed out"), "cannot be reached"), (ssl.SSLError(1, "[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred"), "cannot be reached"), (httpx2.ReadTimeout("timed out"), "took too long")):
     said = whynot.from_service(under(e), "OpenAI", "m", "K")[0]; check(f"beneath: {e}", want in said, said); speakable(f"beneath: {e}", said)
+for said, where in ((whynot.of_plan("proxy", "Claude"), "reach anthropic.com and claude.ai"), (whynot.of_plan("proxy", "ChatGPT"), "reach chatgpt.com and openai.com"), (whynot.of_service("proxy", "OpenRouter"), "reach openrouter.ai"), (whynot.of_service("proxy", "OpenAI"), "reach openai.com"), (whynot.of_service("proxy", "example.com"), "reach example.com")):
+    check(f"a company's proxy: who can help, and for which address: {where}", "ask IT" in said and where in said, said); speakable(f"a proxy: {where}", said)
 check("nothing runs at home", wrong(brain.OpenBrain("m", "Rules.", "http://127.0.0.1:9/v1"))[0] == "Your model server does not answer. Is it running?", wrong(brain.OpenBrain("m", "Rules.", "http://127.0.0.1:9/v1"))[0])
 
 # ---- names, waiting, and who is asked -----------------------------------------------
