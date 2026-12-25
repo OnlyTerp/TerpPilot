@@ -44,6 +44,8 @@ TRUTH = r"""() => {
     const text = e.tagName == "SELECT" ? e.selectedOptions[0]?.text : e.value || e.placeholder, r = e.getBoundingClientRect(), s = getComputedStyle(e)
     if (!text || /checkbox|radio|range|password/.test(e.type) || !seen(r)) continue
     pen.font = s.font; let x = r.left + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft); const high = parseFloat(s.fontSize) * 1.17
+    const free = r.right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight) - x - pen.measureText(text.trim().replace(/\s+/g, " ")).width
+    if (e.tagName == "INPUT" && free > 0) x += /right|end/.test(s.textAlign) ? free : s.textAlign == "center" ? free / 2 : 0      // numbers often stand at the right
     const top = e.tagName == "TEXTAREA" ? r.top + parseFloat(s.paddingTop) : r.top + (r.height - high) / 2
     for (const word of text.split(/\s+/).filter(Boolean)) { const wide = pen.measureText(word).width; if (x + wide < r.right) add(word, {left: x, top, width: wide, height: high}); x += wide + pen.measureText(" ").width }
   }
@@ -62,7 +64,8 @@ def tight(image, line):
         l, t, r, b = max(0, int(x)), max(0, int(y)), int(x + wide + 1), int(y + high + 1)
         part = image[t:b, l:r].astype(np.int16)
         if part.size:
-            ink = np.abs(part - np.median(part.reshape(-1, 3), axis=0)).max(axis=2) > 60
+            ink = np.abs(part - np.median(part.reshape(-1, 3), axis=0)).max(axis=2)
+            ink = ink > max(12, min(60, .5 * ink.max()))        # small grey letters have less than 60 in them, and are read all the same
             rows, cols = np.flatnonzero(ink.any(axis=1)), np.flatnonzero(ink.any(axis=0))
             if len(rows) and len(cols):
                 out.append((text, l + int(cols[0]), t + int(rows[0]), int(cols[-1] - cols[0] + 1), int(rows[-1] - rows[0] + 1)))
