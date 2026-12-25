@@ -24,7 +24,7 @@ ALL = r"(?!.*\b(?:all|everything|alles?|tous|tout(?:es)?|tod[oa]s?|tutt[oie]|tud
 AGREE = r"accept|allow|agree|akzept|zustimm|zulassen|erlaub|autoris|acept|permit|accett|consent|toestaan|akceptuj|zezw|aceit|同意|許可|受け入れ"
 AGREES = re.compile(rf"\W*(?:(?:yes|ja|oui|sí|sì|tak|sim),? )?(?:i |ik |ich |je )?(?:za)?(?:{AGREE})", re.I)          # "Accetta solo i necessari" says yes to something, as "Accept only necessary" does
 # In this order: "Accept selected" saves a choice, "Accept only necessary" is a no.
-KINDS = [(kind, re.compile(rule, re.I)) for kind, rule in (
+KINDS = [(kind, re.compile(rf"\A(?:{rule})", re.I)) for kind, rule in (        # each only at the beginning: a long text is not looked through from every word on
     ("save", ALL + r"(?:save\b|confirm\b|(?:accept|allow|use) (?:my |the )?(?:selected|selection|choices)|allow selection|(?:meine )?auswahl|ausgewählte|(?:einstellungen |präferenzen )?speichern|enregistrer|(?:accepter|autoriser) la sélection|(?:confirmer|valider) (?:mes|la|ma) |"
              r"guardar|(?:aceptar|permitir) (?:la )?selec|confirmar (?:mis|as|minhas|la) |salva[r]?\b|(?:accetta(?:re)?|consenti) (?:la )?sele[zc]ion|conferma (?:le|la) |(?:\w+ )?opslaan|(?:selectie|geselecteerde) (?:toestaan|accepteren)|(?:mijn )?keuzes? bevestigen|"
              r"zapisz|(?:zaakceptuj|akceptuj|zezwól na) (?:wybór|wybrane)|(?:aceitar|permitir) sele|(?:設定|選択)(?:内容)?を保存|保存(?:する)?$|選択したもの)"),
