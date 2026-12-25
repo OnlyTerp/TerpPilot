@@ -154,11 +154,16 @@ class Past:
             self.count += 1
             deed.n = self.count
             self.done = self.done[-499:] + [deed]
+        self.expire()
+        return deed
+
+    def expire(self):
+        """Lets go of what jobs() gives no more: the way back holds whole windows, documents and pictures. Asked now and then too, because he may do nothing more for hours."""
+        with self.lock:
             for d in () if self.busy else self.done:        # not while some of it is being put back
-                if d.kind != "files" and deed.at - d.at > AGE:      # jobs() gives it no more, and the way back holds whole windows, documents and pictures
+                if d.kind != "files" and time.time() - d.at > AGE:
                     d.back = d.settle = d.was = None
                     d.waits = bool          # no longer
-        return deed
 
     def drop(self, deed):
         with self.lock:

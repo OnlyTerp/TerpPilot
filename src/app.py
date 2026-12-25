@@ -969,6 +969,7 @@ class Session:
                 self.limits()
                 meter.book.save(30)
                 self.wake and self.wake.look()
+                self.terppilot.past.expire()
                 self.follow_account()           # last: whatever goes wrong there, a call that nobody uses has ended
             except Exception as e:
                 self.survive("watch_idle", e)

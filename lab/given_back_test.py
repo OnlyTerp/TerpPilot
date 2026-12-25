@@ -61,6 +61,8 @@ def ways_back():
         check("  files can still be put back all day", file() and [d.said for job in past.jobs("files") for d in job] == ["the file"]); check("  and what was done is still known", len(past.done) == 4 and len(past.jobs()) == 2, past.done)
         held = Window(); d = past.add("text", "late", lambda: held); now[0] += undo.AGE + 1; past.busy = True; past.add("files", "an agent's", job=99); check("nothing is let go while things are being put back", d.back is not None)
         past.busy = False; past.add("click", "a click"); check("  but after it", d.back is None)
+        w = Window(); held = weakref.ref(w); past.add("text", "the last one", lambda w=w: w); del w; past.expire(); gc.collect(); early = held(); now[0] += undo.AGE + 1; del early; past.expire(); gc.collect()
+        check("he does nothing more: it is let go all the same", held() is None)
     finally: undo.time = was
 
 
