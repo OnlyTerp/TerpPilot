@@ -559,6 +559,7 @@ FEASTS = {"christmas": (12, 25), "christmas day": (12, 25), "christmas eve": (12
 MOVING = {"easter": 0, "easter sunday": 0, "good friday": -2, "easter monday": 1, "thanksgiving": None, "black friday": None}
 FEAST = rf"(?:{either({*FEASTS, *MOVING})})"
 DATE = rf"(?:(?P<mon>{either(MONTHS)}) (?:the )?(?P<d>\d\d?)(?: th)?|(?:the )?(?P<d2>\d\d?)(?: th)?(?: of)? (?P<mon2>{either(MONTHS)})|(?P<feast>{FEAST}))(?: (?:in |of )?(?P<y>{YEAR}|this year|next year|last year))?"
+DATE2 = DATE.replace("(?P<", "(?P<x")          # the second one in a sentence, with names of its own
 SPAN = r"(?P<n>\d+|an?|a couple of) (?P<unit>days?|weeks?|months?|years?)"
 DAYS = [(name, re.compile(rule)) for name, rule in (
     ("until", rf"how (?:many (?P<in>days|weeks)|long|much time)(?: (?:is it|is there|are there|are left|left|do i have|do we have|is left))?(?: from (?:now|today))? (?:until|till|til|to|before) {DATE}"),
@@ -567,7 +568,7 @@ DAYS = [(name, re.compile(rule)) for name, rule in (
     ("weekday", rf"(?:what|which) (?:day(?: of the week)?|weekday)(?: (?P<how>is|was|will|does|did))? (?:it on |it be on |on )?{DATE}(?: (?:be|be on|fall on|fall|on|land on))?"),
     ("when", r"(?:when|what (?:date|day)) (?P<how>is|was|will) " + DATE.replace("(?P<mon>", "(?P<mon>(?!)", 1).replace("(?P<mon2>", "(?P<mon2>(?!)", 1) + "(?: be)?"),
     ("when", r"when's (?P<how>)" + DATE.replace("(?P<mon>", "(?P<mon>(?!)", 1).replace("(?P<mon2>", "(?P<mon2>(?!)", 1)),
-    ("between", rf"how many (?P<in>days|weeks)(?: are)?(?: there)? (?:between|from) {DATE} (?:and|to|until|till) {re.sub('<([a-z0-9]+)>', r'<x\1>', DATE)}"),
+    ("between", rf"how many (?P<in>days|weeks)(?: are)?(?: there)? (?:between|from) {DATE} (?:and|to|until|till) {DATE2}"),
     ("away", rf"(?:what (?:date|day)(?: of the week)?|what's the (?:date|day)|what is the (?:date|day)|what will the date)(?: (?:is it|is|will it be|will be|be|it will be))? (?:in {SPAN}|{SPAN.replace('P<', 'P<y')} from (?:now|today))"),
     ("away", rf"what (?:date|day)(?: of the week)? was(?: it)? (?P<ago>){SPAN} ago"),
     ("after", rf"(?:what (?:date|day) is|what is|what's|when is) (?P<n>\d+|an?) (?P<unit>days?|weeks?) (?P<way>after|before) {DATE}"),
