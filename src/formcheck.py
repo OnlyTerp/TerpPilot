@@ -79,7 +79,6 @@ def on_line(a, b):
     return min(a[3], b[3]) - max(a[1], b[1]) > .5 * min(a[3] - a[1], b[3] - b[1])
 
 
-unseen = lambda a: a[2] - a[0] < 3 or a[3] - a[1] < 3       # "Not met:" in front of a rule is often only there for a screen reader, and then it has no size
 over = lambda a, b: min(a[2], b[2]) - max(a[0], b[0]) > 0
 touches = lambda a, b: over(a, b) and min(a[3], b[3]) - max(a[1], b[1]) > 2
 
@@ -88,9 +87,12 @@ def ready(rows, left=None, right=None):
     """The rows of the whole page without what nobody sees: boxes beside the page, which are traps for robots, and words that are there twice.
     A tick box that the page draws by itself is often only a dot in the code, and stays."""
     out = []
-    for r in rows:
+    for n, r in enumerate(rows):
         x0, y0, x1, y1 = r["at"]
-        if r.get("win") or not (r["role"] == "Text" and not any(r["at"])) and (left is not None and x1 <= left or right is not None and x0 >= right):
+        if r["role"] == "Text" and (x1 - x0 < 3 or y1 - y0 < 3) and n + 1 < len(rows) and rows[n + 1]["role"] == "Text" and (UNMET.search(flat(r["label"])) or MET.search(flat(r["label"]))):
+            x0, y0 = rows[n + 1]["at"][:2]; x1, y1 = x0 + 3, y0 + 3          # "Not met:" in front of a rule is often only there for a screen reader, and has no size
+            r = dict(r, at=(x0, y0, x1, y1))
+        if r.get("win") or left is not None and x1 <= left or right is not None and x0 >= right:
             continue
         if r["role"] in ("CheckBox", "RadioButton") and (x1 - x0 < 3 or y1 - y0 < 3) and r["label"]:
             r = dict(r, at=(x0, y0, x0 + 3, y0 + 3))
@@ -351,7 +353,7 @@ def rules_left(rows, box):
         text = flat(r["label"])
         if not RULE.search(text.lstrip(SIGNS)) and not re.match(r"[\u2717\u2718\u2716\u274c]\s*\w", text) or said(text) == "empty":
             continue
-        by = [flat(rows[i]["label"]) for i in (n - 1, n + 1) if 0 <= i < len(rows) and rows[i]["role"] in ("Text", "Image") and (on_line(rows[i]["at"], r["at"]) or i < n and unseen(rows[i]["at"])) and not RULE.search(rows[i]["label"])]
+        by = [flat(rows[i]["label"]) for i in (n - 1, n + 1) if 0 <= i < len(rows) and rows[i]["role"] in ("Text", "Image") and on_line(rows[i]["at"], r["at"]) and not RULE.search(rows[i]["label"])]
         state = r["selected"] if r["role"] == "CheckBox" else None
         for x in [text] + by[:1]:
             state = state if state is not None else False if UNMET.search(x) else True if MET.search(x) else None
