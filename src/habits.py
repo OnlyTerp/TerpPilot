@@ -874,13 +874,11 @@ After these, end with done and no expect.'''
                 raise Trouble("that is not a time I can set")
             x.update(next=now + 60 * minutes, **(dict(every=minutes) if step.get("every") else {}))
         else:
-            m = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", str(step.get("at") or ""))
-            if not m:
+            x["at"] = when.on_clock(step.get("at"))
+            if not x["at"]:
                 raise Trouble("it needs a time, such as 09:00")
-            x["at"] = f"{int(m[1]):02}:{m[2]}"
             if days:
-                named = [str(d).casefold()[:3] for d in ([days] if isinstance(days, str) else days)]
-                x["days"] = SPANS.get(days) if isinstance(days, str) and days in SPANS else sorted({DAYS.index(d) for d in named if d in DAYS})
+                x["days"] = when.week(days)
                 if not x["days"]:
                     raise Trouble("it needs days, such as weekdays or mon")
             try:
