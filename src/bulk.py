@@ -61,6 +61,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         self.fresh()
 
     def fresh(self):
+        self.before = 0                     # as many presses are from the steps before this one
         self.done, self.left, self.total, self.unfit, self.notes, self.pressed = [], [], 0, 0, [], []       # left: (name, why)
         self.was = {}                       # how each button was before its press
         self.himself = {}                   # was this row in already, because he did it by hand? What he said to that
@@ -87,7 +88,13 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         pass
 
     # ---- one request ------------------------------------------------------
+    def lasting(self):
+        """What the last step pressed, for undo.py: that stays, unless back() has a way for it."""
+        n = len(names := [label for _, label in self.pressed[self.before:]])
+        return f"I pressed {', '.join(chr(34) + pilot.whole(x, 60) + chr(34) for x in list(dict.fromkeys(names))[:3])}{f' {n} times' * (n > 1)}" if n else ""
+
     def serve(self, step, window):
+        self.before = len(self.pressed)
         if window is None or getattr(window, "blind", False):
             raise Trouble("there is no window here with controls that can be read")
         L = self.terppilot = self.host.terppilot

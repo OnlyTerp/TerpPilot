@@ -1851,8 +1851,9 @@ class TerpPilot:
             if not yes:
                 raise (Unheard if getattr(getattr(self.host, "s", None), "unanswered", False) else PermissionError)(what)
         try:
-            self.serving = extra
+            self.serving, went = extra, False
             back = call(step, window)
+            went = True
             if step["do"] == "pick":
                 self.saves = {}                 # a file window: it has looked for the file itself
             getattr(window, "stir", int)()
@@ -1871,6 +1872,8 @@ class TerpPilot:
             raise Stop(str(e)[:200])
         finally:
             self.serving = None
+            if not went:
+                undo.sent(self, step, known)    # stopped or broken off, and some of it may be out already
         ms = round(1000 * (time.perf_counter() - start), 1)
         undo.after(self, step, window, known)
         self.emit("step", step=step, ok=True, ms=ms, name=None)
