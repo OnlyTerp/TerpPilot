@@ -44,7 +44,7 @@ class Hands:
         except OSError as e:                    # Windows' own words for it do not name the file
             if isinstance(e, FileNotFoundError):
                 raise RuntimeError("Cua Driver is gone, and it does the clicks and the typing. Run install.cmd -Keep in the TerpPilot folder. If it goes again, look in the history of your security software") from e
-            raise RuntimeError("The security software on this PC does not let Cua Driver start, and it does the clicks and the typing. Its history says why" if parts.stopped(e) else f"Cua Driver, which does the clicks and the typing, does not start: {e.strerror or e}") from e
+            raise RuntimeError(stage.refusal(e) or "The security software on this PC does not let Cua Driver start, and it does the clicks and the typing. Its history says why" if parts.stopped(e) else f"Cua Driver, which does the clicks and the typing, does not start: {e.strerror or e}") from e
         r = self.trade("initialize", dict(protocolVersion="2025-06-18", capabilities={},
                                     clientInfo=dict(name="terppilot", version=parts.version())))
         self.version = str((r.get("serverInfo") or {}).get("version") or "?")

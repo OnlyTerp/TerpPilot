@@ -17,7 +17,7 @@ def refusal(e):
     """What to tell him if a rule on this PC did not let one of our files run, or nothing. A library that is refused has no number, only Windows' own words for it."""
     said = str(e)
     if getattr(e, "winerror", None) in RULED or any((x := ctypes.FormatError(n).strip(" .")) and not x.startswith("<") and x in said for n in RULED):
-        return ("Windows did not let a part of TerpPilot run, because a rule on this PC allows only programs it knows. Installing it again does not change that. "
+        return ("Windows did not let a part of TerpPilot run, because a rule on this PC allows only programs it knows. Installing it again does not change that, and TerpPilot does not work around it. "
                 "On a PC from work or school, whoever manages it can tell you whether TerpPilot is allowed. On your own, the rule is Windows' Smart App Control.")
     return ""
 

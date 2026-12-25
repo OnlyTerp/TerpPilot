@@ -4,7 +4,7 @@ one that takes seconds to begin, an output that goes in the middle of a call.
     python lab/pc_mic_test.py          stand-ins only: no microphone is opened, nothing is played and no setting of this PC is changed
     python lab/pc_mic_test.py page     only what the bar does, which needs Node.js"""
 from here import LAB, ROOT, SCRATCH
-import json, os, re, shutil, subprocess, sys, types
+import json, shutil, subprocess, sys, types
 from pathlib import Path
 SRC = Path(__file__).resolve().parent.parent / "src"
 SRC = SRC if SRC.is_dir() else SRC.parent

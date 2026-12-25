@@ -114,7 +114,7 @@ def taken():
     virus, policy = OSError(22, "contains a virus", None, 225), OSError(22, "blocked by policy", None, 4551)
     for e in virus, policy:
         with mock.patch.object(hands.subprocess, "Popen", side_effect=e):
-            said = failed(lambda: hands.Hands("test")); check(f"Cua Driver is stopped ({e.winerror}): said who did it, and nothing about getting round it", "security software" in said and not WEAKER.search(said), said)
+            said = failed(lambda: hands.Hands("test")); check(f"Cua Driver is stopped ({e.winerror}): said who did it, and nothing about getting round it", ("security software" if e is virus else "a rule on this PC") in said and not WEAKER.search(said), said)
             with mock.patch.object(hands, "DRIVER", put("cua-driver.exe")): last = rows(doctor.hands)[-1]
             check("  the health check says the same", not last["ok"] and "does not work around" in last["fix"] and not WEAKER.search(last["fix"]), last)
             stage.AWAKE.clear()
