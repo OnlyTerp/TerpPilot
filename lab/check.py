@@ -174,6 +174,9 @@ def private(path, text, public=True):
     return [(n, kind) for n, line in enumerate(text.splitlines(), 1) for kind, r in PRIVATE.items() if re.search(r, line)]
 
 
+TESTS.append("pc_lang_test.py")
+
+
 def scripts(path, text):
     """The JavaScript in a file: (first line, ending, code)."""
     if path.suffix != ".html": return [(1, path.suffix, text)]

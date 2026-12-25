@@ -1446,7 +1446,7 @@ class Page(Window):
         a = client()
         found = self.doc.FindAll(4, a.CreatePropertyCondition(KIND, 50015))
         hits = [found.GetElement(i) for i in range(min(found.Length, 12))]
-        hits = [e for e in hits if re.search(r"\bvolume\b", e.CurrentName or "", re.I)]
+        hits = [e for e in hits if re.search(r"\bvolumen?\b|\blautst\u00e4rke\b", e.CurrentName or "", re.I) or "ytp-volume" in (e.CurrentClassName or "")]        # YouTube's is known by its class in every language
         return hits[0] if len(hits) == 1 and (re.search(r"youtube\.com/(?:watch|shorts|live)|twitch\.tv/\w|vimeo\.com/\d|netflix\.com/watch", self.url or "") or self.sounding()) else None
 
     def sounding(self):

@@ -706,7 +706,7 @@ More: jump in the video, read on or from a part.'''
         a = page.client()
         try:
             found = window.doc.FindAll(4, a.CreatePropertyCondition(page.KIND, 50015))
-            hit = next((e for e in (found.GetElement(i) for i in range(min(found.Length, 12))) if re.search(r"(?i)\bseek\b", e.CurrentName or "")), None)
+            hit = next((e for e in (found.GetElement(i) for i in range(min(found.Length, 12))) if re.search(r"(?i)\bseek\b", e.CurrentName or "") or "ytp-progress-bar" in (e.CurrentClassName or "")), None)       # the class is the same in every language
             return hit and (hit, hit.GetCurrentPattern(10003).QueryInterface(U.IUIAutomationRangeValuePattern))
         except (comtypes.COMError, ValueError):
             return None
