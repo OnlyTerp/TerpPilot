@@ -45,9 +45,9 @@ from brain import DEFAULT, THINKER
 from pilot import whole
 
 NOWINDOW = 0x08000000
-WORK = Path.home() / "TerpPilot"
+HOME = Path(os.path.realpath(Path.home()))      # where it really is: some have moved it to another drive and left a link, and real() below follows that. What is private is told by this
+WORK = HOME / "TerpPilot"
 TOOLS = WORK / ".tools"
-HOME = Path.home()
 CAP, KEEP, LINGER = 6, 2, 600       # working at once; finished ones kept awake for a follow-up, and for how many seconds
 LONGEST = 3600                      # seconds that one command of an agent may take. How long the whole job may take is a setting, see LIMITS in meter.py
 SHOWN = 2 * 86400           # seconds: how long results stay known
@@ -238,6 +238,7 @@ def toolbox():
 
 # ---- what is his alone --------------------------------------------------------
 PRIVATE = [HOME / n for n in ("AppData", ".ssh", ".aws", ".azure", ".gnupg", ".kube", ".docker", ".config", ".claude", ".claude.json", ".codex", ".gemini", ".grok", ".omp")] + [Path(__file__).resolve().parents[1] / "data"]
+PRIVATE += [x for p in PRIVATE if (x := Path(os.path.realpath(p))) != p]          # one of them alone can be such a link too
 SECRET = re.compile(r"(?i)^(\.env(?!\.(example|sample|template)$).*|.*\.(pem|key|pfx|p12|kdbx|ppk|jks|keystore)|id_(rsa|dsa|ecdsa|ed25519).*|\.?credentials?(\..*)?|(client_)?secrets?(\..*)?|(auth|access|refresh)?[-_]?tokens?(\.(json|txt|yaml|yml))?|"
                     r"cookies(\.\w+)?|login data.*|web data|\.netrc|_netrc|\.npmrc|\.pypirc|\.git-credentials|wallet\.dat|passwords?(\..*)?|seed[-_ ]?phrase.*)$")
 SPAWNERS = {".exe", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".msi", ".lnk", ".reg", ".scr", ".com", ".hta", ".jar", ".py", ".pyw", ".url"}
@@ -885,7 +886,7 @@ class Worker:
             if name == "Glob" and re.search(r":|\.\.|^[/\\~]", str(a.get("pattern"))):
                 return "deny", "Put the folder in path and only a relative pattern in pattern.", a, None
         path = real(a[key])
-        if name == "Read" and self.claude and self.claude.session in path.parts and "tool-results" in path.parts and inside(path, HOME / ".claude/projects"):
+        if name == "Read" and self.claude and self.claude.session in path.parts and "tool-results" in path.parts and inside(path, os.path.realpath(HOME / ".claude/projects")):
             return "allow", "", a, None                 # a long answer Claude Code set aside for this very worker
         if inside(path, self.own):
             return "allow", "", a, None

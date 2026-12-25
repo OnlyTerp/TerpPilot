@@ -236,16 +236,16 @@ class Used:
 def windows_own(folder):
     """Is this a drive itself, or a place where Windows and the programs live?"""
     folder = Path(os.path.realpath(folder))
-    return folder.parent == folder or any(folder.is_relative_to(os.environ[x]) for x in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "APPDATA", "LOCALAPPDATA") if os.environ.get(x))
+    return folder.parent == folder or any(folder.is_relative_to(os.path.realpath(os.environ[x])) for x in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "APPDATA", "LOCALAPPDATA") if os.environ.get(x))
 
 
 def off_limits(folder, usual=()):
     """Why this folder is not one to tidy, or nothing. usual: his Downloads and the like. A package.json lies in there by chance."""
-    folder = Path(os.path.realpath(folder))
-    if folder == Path.home() or windows_own(folder):
+    folder, home = Path(os.path.realpath(folder)), Path(os.path.realpath(Path.home()))         # his user folder can be a link to another drive
+    if folder == home or windows_own(folder):
         return "Windows and your programs live there"
     for d in (folder, *folder.parents):         # a folder somewhere inside a project belongs to it as well
-        if d.parent == d or Path.home().is_relative_to(d):
+        if d.parent == d or home.is_relative_to(d):
             break
         if any((d / x).exists() for x in ({".git", ".svn"} if d in usual else PROJECT)):
             return "that is a project, and its files have to stay where they are"
