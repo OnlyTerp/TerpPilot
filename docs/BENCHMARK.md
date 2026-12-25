@@ -178,3 +178,23 @@ What it does not do: the windows are the same as in the first set, and 12 jobs g
 - The people who made TerpPilot made this test. The tasks were finished before any model was run on them, and everything it got wrong is in the results. But they know what it can do, and that shapes what they think of. Tasks from others are welcome: `lab/practice/tasks.py` is one list, and each entry says in plain words what has to be true at the end.
 - One screen, one Windows language, one time each. How it does on a small laptop or in another language is not tested.
 - No other assistant has taken it yet. The two ways to run one were only tried with small stand-ins.
+
+## Said the way people say it
+
+`lab/bench.py` asks whether the job got done. This one asks something earlier: what happens in the first moment after somebody has spoken? 800 requests in 20 areas, from sound and timers to mail, games, German, Spanish and French, were written by 20 Claude agents who had been given a list of what TerpPilot can do, and not its code, its rules or its tests. At least 14 of every 40 are traps: they hold the words of a command and mean something else ("remind me why we stopped using Slack").
+
+```powershell
+.venv\Scripts\python lab\everyday_test.py
+.venv\Scripts\python lab\everyday_test.py show timers
+```
+
+It needs no model, no window and no microphone. The real session runs with stand-ins for the hands, the screen and the planner. Each request ends as one of four:
+
+| | |
+|---|---|
+| at once | the right kind of thing was done without waiting for a model |
+| planner | it was handed to the model. That is right for what needs thought, and only slower for the rest |
+| WRONG | something was done at once, and it was not what was meant |
+| lost | nothing was done and nobody was asked |
+
+What the model makes of a request afterwards is not measured here. The labels are the opinion of the agents who wrote them, and no native speaker has checked the other languages. A rule that is written to please one row makes the number worth less: look at the kind of sentence, not at the sentence. `keep` writes the score down in `lab/everyday/score.json`, and from then on nothing that was right may become wrong.

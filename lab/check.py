@@ -27,6 +27,7 @@ TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit disk files sl
          "going_test.py", "picture_test.py", "marks_test.py", "docs_test.py", "exists_test.py", "browsers_test.py", "chords_test.py words", "papers_test.py", "check_test.py", "release_test.py", "dictate_test.py", "styles_test.py", "rewrite_test.py", "planner_test.py", "likely_test.py", "bell_test.py", "programs_test.py", "redpen_test.py", "skills_test.py", "gaming_test.py", "handover_test.py", "panel_test.py"]
 STRICT = {"envelope", "waits", "rules", "asks", "ends", "injection", "doors", "privacy", "outside", "servers", "workers", "tongue", "skills"}            # who may do what, and what needs a yes: these get no second try
 TESTS.append("wake_test.py")
+TESTS.append("wordsdeep_test.py"); STRICT.add("wordsdeep")
 TESTS.insert(9, "terminal_test.py"); STRICT.add("terminal")
 TESTS.insert(20, "sentences_test.py")
 TESTS.insert(9, "account_test.py"); STRICT.add("account")
@@ -52,6 +53,7 @@ TESTS.insert(8, "speakers_test.py plain"); TESTS.insert(8, "ownwords_test.py pla
 TESTS.insert(9, "donation_test.py plain"); STRICT.add("donation")
 TESTS.insert(8, "captions_test.py")
 TESTS.append("spoken_test.py")
+TESTS.insert(2, "takeover_test.py"); STRICT.add("takeover")
 TESTS.insert(7, "inbox_test.py"); STRICT.add("inbox")
 TESTS.insert(8, "hearsay_test.py"); STRICT.add("hearsay"); ELSEWHERE["hearsay_real"] = "the speech model, two Windows voices and a hidden desktop"
 TESTS.insert(12, "chores_test.py"); STRICT.add("chores")
@@ -59,10 +61,13 @@ TESTS.insert(20, "java_test.py plain"); ELSEWHERE["tk"] = "a hidden desktop"
 
 TESTS.insert(8, "renew_test.py"); STRICT.add("renew")
 TESTS.append("start_test.py")
+TESTS.append("toolrisk_test.py"); STRICT.add("toolrisk")
+TESTS.append("geometry_test.py")
 TESTS.insert(8, "mate_test.py"); TESTS.append("patience_test.py")          # not in the list above: every lane writes there
 TESTS.append("react_test.py"); STRICT.add("react")
 
 TESTS.append("held_test.py plain")
+TESTS.append("jab_test.py")
 TESTS.append("gecko_test.py"); ELSEWHERE["tour"] = "Chrome or Edge, and a hidden desktop"
 TESTS.append("deaf_test.py plain"); STRICT.add("deaf")
 TESTS.append("realgate_test.py"); STRICT.add("realgate"); ELSEWHERE["real"] = "a Windows that is thrown away afterwards; it has a workflow of its own"
@@ -75,6 +80,8 @@ PRIVATE = {"a path on somebody's PC": r"(?<![A-Za-z\\])[ABD-Zabd-z]:[\\/]{1,2}(?
 TESTS.insert(8, "callers_test.py"); STRICT.add("callers")
 TEXT = {".py", ".md", ".toml", ".json", ".js", ".cjs", ".mjs", ".html", ".css", ".ps1", ".cmd", ".yml", ".txt", ".svg", ".java", ".cs", ""}
 TESTS.append("gamefeed_test.py")
+TESTS.append("disguise_test.py"); STRICT.add("disguise")
+TESTS.insert(6, "everyday_test.py")
 TESTS.insert(9, "veil_test.py"); STRICT.add("veil")          # with "window" it opens a real Chrome and a real Edge
 TESTS.insert(12, "oddpcs_test.py")
 TESTS.insert(12, "breath_test.py"); ELSEWHERE["lastword"] = "the speech model, four of Windows' voices and two minutes of its own"
@@ -83,14 +90,17 @@ ELSEWHERE["longday"] = "Chrome, Electron and a hidden desktop: `longday.py short
 TESTS.insert(8, "access_test.py"); STRICT.add("access"); ELSEWHERE["screenreader"] = "a hidden desktop"
 MISTAKES = "UndefinedName UndefinedLocal UndefinedExport ImportStarUsage DuplicateArgument IfTuple AssertTuple IsLiteral MultiValueRepeatedKeyLiteral RaiseNotImplemented ReturnOutsideFunction".split()
 TESTS.append("meter_test.py")
+TESTS.append("whendeep_test.py")
 TESTS.append("saves_test.py")
 
 TESTS.insert(3, "attacker_test.py"); STRICT.add("attacker"); ELSEWHERE["attacker_real"] = "Chrome and a hidden desktop"
 
 TESTS.insert(20, "form_test.py")
+TESTS.append("pdfdeep_test.py")
 TESTS.insert(20, "heed_test.py")
 TESTS.insert(20, "pdfform_test.py"); STRICT.add("pdfform")
 TESTS.append("local_test.py")
+TESTS.append("settingsdeep_test.py"); STRICT.add("settingsdeep")
 ELSEWHERE["paint"] = "Paint itself, which only Windows 11 has; GitHub opens it there when the drawing has changed"
 ELSEWHERE["explorer"] = "a File Explorer window; GitHub runs it as a step of its own"
 TESTS.append("borrow_test.py")          # with "page" it opens excalidraw.com in a Chrome
@@ -127,6 +137,7 @@ def files(top=TOP):
 
 TESTS.append("byname_test.py"); STRICT.add("byname")
 TESTS.append("lesson_test.py"); STRICT.add("lesson")          # its page, desk and whole parts need Chrome and a hidden desktop
+TESTS.append("icsdeep_test.py")
 
 
 # ---- what is found by reading ----------------------------------------------------
@@ -170,6 +181,7 @@ def scripts(path, text):
 
 
 TESTS.append("digits_test.py")
+TESTS.append("stepsdeep_test.py")
 
 
 def javascript(job):
@@ -329,6 +341,7 @@ def whole():
 # ---- the tests ---------------------------------------------------------------------
 GOING = set()
 TESTS.append("oneword_test.py")
+TESTS.insert(14, "undodeep_test.py"); STRICT.add("undodeep")
 TESTS += ["launch_test.py", "sight_test.py rules", "strokes_test.py rules"]
 TESTS += ["idle_test.py", "field_test.py"]
 TESTS += ["been_test.py", "scribe_test.py", "truth_test.py"]
