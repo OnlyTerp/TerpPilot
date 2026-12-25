@@ -233,6 +233,28 @@ def renamed(sub): os.rename(sub / "draft.txt", sub / "final.txt")
 def added_in(sub): (sub / "new.txt").write_text("")
 check("a copied folder he has worked in since: left alone, and he hears why", lambda: all([worked_in(x) for x in (saved_in, renamed, added_in)]))
 
+# Undo on the bar: only for the result it stands beside, once, and by the way his own words go
+def button():
+    import app, queue
+    for change, want in (
+            (lambda p: p.add("files", "a.txt", lambda: None), True), (lambda p: None, False), (lambda p: p.add("click", "I pressed Send"), False), (lambda p: p.add("went", "Went back to where you were.", lambda: None), False), (lambda p: p.add("page", "Went back to the page before.", lambda: None), False),
+            (lambda p: p.add("setting", "", undo.gone("It was like that already.")), False), (lambda p: (p.add("text", "the text", lambda: None), p.add("click", "I pressed Send")), False), (lambda p: (p.add("files", "a.txt", lambda: None), p.add("click", "I pressed Send")), True), (lambda p: p.add("files", "a.txt", lambda: None, waits=lambda: True), False)):
+        p = undo.Past(); p.begin(); p.add("files", "older", lambda: None); p.begin(); change(p)
+        if p.offer(p.job) is not want: return print("    ", want, [(d.kind, d.said) for d in p.done])
+    p = undo.Past(); p.begin(); first = p.job; p.add("files", "a.txt", lambda: None); wrote, sent, between = [], [], []
+    s = types.SimpleNamespace(host=types.SimpleNamespace(terppilot=types.SimpleNamespace(past=p)), lane=threading.RLock(), jobs=queue.Queue(), active=None, pending=None, mode="", offered=None, push=lambda **m: sent.append(m))
+    s.written = lambda text, still: ([f() for f in between], still() and wrote.append(text)); offers, click = lambda *a: app.Session.offers(s, *a), lambda n: app.Session.unwanted(s, n)
+    out = [offers(0) == dict(undo=first), offers(0, True) == dict(undo=first, theirs=True), offers(first) == {}, offers(None) == {}]
+    offers(0); click(first + 5); click(None); click(True); out.append(wrote == [])
+    offers(0); click(first); click(first); out.append(wrote == ["undo that"] and not sent)
+    offers(0); s.active = "something else"; click(first); s.active = None; click(first); out.append(len(wrote) == 1)
+    s.mode = "count"; out.append(offers(0) == {}); s.mode = ""
+    offers(0); between.append(lambda: (p.begin(), p.add("files", "b.txt", lambda: None))); click(first); out.append(len(wrote) == 1 and "nothing back" in sent[-1]["text"])
+    return all(out) or print("    ", out, wrote, sent)
+check("Undo on the bar: offered only for what this request left, taken once, and never for something else", button)
+def carried(): go("volume to 60"); P = S.terppilot.past; n = P.job; there = P.offer(n); go("undo that"); return there and P.job != n and not P.offer(n) and not P.offer(P.job) and his[0] == 20
+fresh(); his[:] = [20, False]; check("  after a request there is something, after undo that there is not", carried); fresh()
+
 if "plain" in sys.argv:
     print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); os._exit(0 if all(good) else 1)
 

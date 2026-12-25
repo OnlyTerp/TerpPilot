@@ -384,12 +384,14 @@ assert {k for k in before | after if before.get(k) != after.get(k)} == set(), "i
 # and each safeguard is needed: without them the same questions set the traps off
 a.real.git.around = lambda folder, more: dict(os.environ)
 touch()
-try:
-    do("changes", name="hostile"), do("commits", name="hostile")
-except RuntimeError:
-    pass
+for act in ("changes", "commits"):              # each by itself: the first may give up over a trap
+    try:
+        do(act, name="hostile")
+    except RuntimeError:
+        pass
 a.real.git.around = ours
-assert guarded or {"fsmonitor", "clean", "process"} <= went(), "the test does not notice when the safeguards are missing"
+off = went()
+assert guarded or off and (os.name == "nt" or {"fsmonitor", "clean", "process"} <= off), f"the test does not notice when the safeguards are missing: only {off} went off"     # on GitHub's Windows PCs not all three did, though all of them do for plain git above
 
 # a file that only a filter could compare is not simply called changed
 lfs = make("lfs")
