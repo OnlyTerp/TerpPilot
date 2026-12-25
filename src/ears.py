@@ -109,6 +109,8 @@ def load(use="auto", device="auto", other=False, want=None, tell=None):
             raise
         model = WhisperModel((many(use, "cpu", english) or many(use, "auto", english)) if other else whisper(use, "cpu"), device="cpu", compute_type="int8", cpu_threads=hands_free())
         model.many = other
+        if not other and whisper(use, "cpu") in BRISK:
+            brisk(model)
     try:
         model.judge = Judge(model)
     except Exception:                           # another version of the speech model's program: he is heard all the same, only without the names
@@ -116,20 +118,27 @@ def load(use="auto", device="auto", other=False, want=None, tell=None):
     return model
 
 
-SHORT, ROOM = 1000, 200                   # hundredths of a second the English models are given at least, and how much silence behind his last word
+SHORT, ROOM = 1500, 200                   # hundredths of a second the model is given at least, and how much silence behind his last word
+BRISK = {"base.en", "small.en"}           # measured with 354 and 244 spoken sentences: as many words right as with all of the filling. Not so tiny.en and distil-large-v3, and with ten seconds none of them
 
 
 def brisk(model):
     """The model takes in thirty seconds of sound for every phrase, and behind his words that is nothing but filling. Without a graphics card reading the filling is most of the
-    time he waits. So most of it is left out: a phrase of two seconds is ten seconds long then and not thirty. Measured for the English models only."""
-    whole = model.encode
+    time he waits. So half of it is left out while take() asks for that; whoever else listens with this model gets it as it always was."""
+    whole, model.short = model.encode, threading.local()
 
     def encode(features):
-        if getattr(features, "ndim", 0) == 2 and features.shape[1] == 3000:
+        if getattr(model.short, "on", False) and getattr(features, "ndim", 0) == 2 and features.shape[1] == 3000:
             filled = np.flatnonzero(features.any(0))
             features = features[:, :min(3000, max(SHORT, (int(filled[-1]) + 1 if len(filled) else 0) + ROOM + 49) // 50 * 50)]
         return whole(features)
     model.encode = encode
+
+
+def over_again(said):
+    """Is it the same words two times or more? With less filling a model now and then writes a phrase down twice. He may also have said it twice: that is for all of the filling to tell."""
+    said = words.clean(said)
+    return any(all(x == y for x, y in zip(said, said[n:])) for n in range(1, len(said) // 2 + 1))
 
 
 def take(model, sound):
@@ -138,6 +147,14 @@ def take(model, sound):
         return there(model, sound)
     write = lambda language: model.transcribe(sound, language=language, beam_size=1, without_timestamps=True, condition_on_previous_text=False, temperature=0)
     if not getattr(model, "many", False):
+        if short := getattr(model, "short", None):
+            short.on = True
+            try:
+                found = list(write("en")[0])
+            finally:
+                short.on = False
+            if not over_again(" ".join(p.text for p in found)):
+                return found, "en"
         return list(write("en")[0]), "en"
     if tongue.pick == "any" and not tongue.asked and len(sound) > 1.2 * RATE:       # which language that is; a word or two are too little to tell
         found, about = write(None)

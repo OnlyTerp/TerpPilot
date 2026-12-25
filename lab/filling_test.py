@@ -17,10 +17,12 @@ def phrase(seconds): f = np.zeros((80, 3000), np.float32); f[:, :int(100 * secon
 
 bad = []
 m = Model(); ears.brisk(m)
-for seconds, most in ((.6, 1000), (2, 1000), (7.9, 1000), (9, 1100), (14, 1600), (27.9, 3000), (30, 3000)):
+m.encode(phrase(2)); m.given[-1] == 3000 or bad.append("cut, though take() did not ask for it")
+m.short.on = True
+for seconds, most in ((.6, 1500), (2, 1500), (12.9, 1500), (14, 1600), (27.9, 3000), (30, 3000)):
     f = phrase(seconds); m.encode(f); got = m.given[-1]
     if got != most or not np.array_equal(m.last, f[:, :got]) or f[:, got:].any(): bad.append(f"{seconds} s: given {got}, not {most}")
-m.encode(np.zeros((80, 3000), np.float32)); m.given[-1] == 1000 or bad.append("nothing at all was said")
+m.encode(np.zeros((80, 3000), np.float32)); m.given[-1] == 1500 or bad.append("nothing at all was said")
 for odd in (np.zeros((80, 500), np.float32), np.zeros((1, 80, 3000), np.float32)):         # the start phrase cuts it by itself, and several at once are left alone
     m.encode(odd); m.given[-1] == odd.shape[-1] or bad.append(f"{odd.shape} was cut")
 
@@ -42,5 +44,18 @@ was = ears.os.cpu_count
 for cores, want in ((2, 2), (4, 4), (6, 6), (16, 6), (None, 6)):
     ears.os.cpu_count = lambda: cores; ears.hands_free() == want or bad.append(f"{cores} cores: {ears.hands_free()} threads, not {want}")
 ears.os.cpu_count = was
+for said, want in (("Next tab. Next tab. Next tab", True), ("stop stop", True), ("Open it. Open it. Open", True), ("Go to home.", False), ("", False), ("Stop.", False), ("no no wait make that four", False)):
+    ears.over_again(said) == want or bad.append(f"{said!r}: said over again? {not want}")
+
+
+class Writer(Model):
+    """Writes a phrase down twice when it gets less filling."""
+    many, wrong = False, True
+    def transcribe(self, sound, **how): return (Fake(text="Next tab. Next tab." if self.encode(phrase(1)).shape[1] < 3000 and self.wrong else "Next tab.") for _ in range(1)), None
+
+
+w = Writer(); ears.brisk(w); found, _ = ears.take(w, np.zeros(16000, np.float32)); (found[0].text, w.given) == ("Next tab.", [1500, 3000]) or bad.append(f"written twice: {found[0].text} {w.given}")
+w.wrong, w.given = False, []; ears.take(w, np.zeros(16000, np.float32)); w.given == [1500] or bad.append(f"read again without a reason: {w.given}")
+w.short.on and bad.append("the others get less filling as well")
 for b in bad: print("WRONG", b)
 print("good" if not bad else "not good"); sys.exit(bool(bad))
