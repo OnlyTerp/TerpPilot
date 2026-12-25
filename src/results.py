@@ -75,30 +75,30 @@ AFTER = [(name, re.compile(rf"(?:[^\S\n]*(?:(?:/|per|an?|each|pro|par|por|al?|je
 SPANS = dict(AFTER)
 UNIT = re.compile(r"\s*(?:/|per|pro|je|par|por|an?\s)\s*(?:\d+(?:[.,]\d+)?\s*)?(?:fl\.? ?oz|oz|ounce|lbs?|pound|kg|g|gram|mg|ml|cl|l|lit(?:er|re)|count|ct|units?|pieces?|pcs?|stück|stk|st|sheets?|loads?|tabs?|m²|m2|sq\.? ?ft|qm|km|mi|100)\b", re.I)
 IS_UNIT = re.compile(r"\d\s*(?:kg|g|l|ml|oz|lb|m|st|stück)\s*=\s*$", re.I)
-WAS = re.compile(r"(?:\bwas|list(?: price)?|\brrp|\bmsrp|\buvp|\bstatt|\bbefore|\bregular(?: price)?|\breg\.?|original(?:ly)?(?: price)?|typical(?: price)?|old price|previous(?: price)?|instead of|compared? (?:at|to)|avant|au lieu de|antes|\bwar|alter preis|niedrigster preis|lowest price in \d+ days|lowest \d+.days? price)\s*:?\s*$", re.I)
-ASIDE = re.compile(r"(?:\bsave|\bspare|\bcoupon|\boff|discount|cash ?back|rabatt|\bover|\babove|\babout \d+ x|\bab einem bestellwert von|orders? of|\bdeposit|\btax(?:es)?|\bfees?|\bplus|\btrade.?in|used(?: from)?|new from|refurbished|renewed|offers? from|buying (?:options|choices)|other sellers|bids? of|"
+WAS = re.compile(r"(?:\bwas|list(?: price)?|\brrp|\bmsrp|\buvp|\bstatt|\bbefore|\bregular(?: price)?|\breg\.?|original(?:ly)?(?: price)?|typical(?: price)?|old price|previous(?: price)?|instead of|compared? (?:at|to)|comp(?:arable)?\.? value(?: is)?|ursprünglich|avant|au lieu de|antes|\bwar|alter preis|niedrigster preis|lowest price in \d+ days|lowest \d+.days? price)\s*:?\s*$", re.I)
+ASIDE = re.compile(r"(?:\bsave|\bspare|\bcoupon|\boff|discount|cash ?back|rabatt|\bover|\babove|\babout \d+ x|\bab einem bestellwert von|orders? of|\bdeposit|\btax(?:es)?|\bfees?|\bplus|\btrade.?in|\bprice (?:cut|drop|reduced)(?: by)?|\bopen.?box|\bsavings? (?:for|on) this item is|used(?: from)?|new from|refurbished|renewed|offers? from|buying (?:options|choices)|other sellers|bids? of|"
                    r"payments? of|install?ments? of|\d+ ?[x×]|\b(?:any |buy )?\d+ for|\bmembers?(?: price| pay)?|\w*club\w*(?: price)?|\bprime(?: price)?|\bwith (?:a |your )?(?:coupon|code|card|voucher)|\b(?:checked |cabin |hand )?(?:bags?|baggage|luggage)|\bbonus|\bor|\bvalue|worth|\+)\s*(?:from|up to|of|at|bis zu|de|:)?\s*$|(?:^|\n)\s*[-–−]\s*$", re.I)
 BY_ITSELF = rf"[^\S\n]*(?:$|\n(?!\s*\+?\s*(?:{SIGN})?\s?\d))"            # the rest of the line is empty, and no sum comes in the next: "Members" and "$15" below it belong together
 LESS = r"(?:off|discount|coupon|cash ?back|rabatt|saved|cheaper|in fees|in taxes|taxes|deposit|günstiger|gespart|moins|saving|bonus|up ?front|due today|sign.?on|more used|with (?:a |your |the )?(?:\w+ )?(?:coupon|code|voucher|membership|member|prime|\w*card|\w*club\w*)|for (?:\w+ )?members|members?(?: price)?)"
-BEHIND = re.compile(rf"[^\S\n]*\)?[^\S\n]*{LESS}\b|\s*{LESS}{BY_ITSELF}|[^\S\n]*(?:[x×] ?\d|(?:em |en |in )?\d+ ?(?:x\b|×|fois\b|raten\b)|\(?\d+\+? (?:used|new)\b|in \d+ (?:payments|instal))", re.I)
+BEHIND = re.compile(rf"[^\S\n]*\)?[^\S\n]*{LESS}\b|\s*{LESS}{BY_ITSELF}|[^\S\n]*(?:[x×] ?\d|(?:em |en |in )?\d+ ?(?:x\b|×|fois\b|raten\b)|\(?\d+\+? (?:used|new)\b|in \d+ (?:payments|instal)|of (?:items|eligible|qualifying)\b|includes? buyer)|\s*\(\d+\+? (?:used|new)\b|\s*incl\.?{BY_ITSELF}", re.I)
 WAS_BEHIND = re.compile(r"[^\S\n]*(?:rrp|msrp|uvp|list price|retail)\b", re.I)
 SINGLE = re.compile(rf"(?:[^\S\n]*(?:/|per|pro|je|an?\b)?[^\S\n]*(?:each|ea|bottle|can|flasche|dose|used|refurbished|pre-?owned)\b|\s*(?:each|(?:per|pro|je|an?) (?:bottle|can|flasche|dose)){BY_ITSELF})", re.I)            # beside the price of all of them, it is the price of one
 # what may stand on the line of a price without making it the price of something else. "Business $560", "Large $24" and "$500 sign-on" are not this
-PLAIN = re.compile(r"\b(?:now|only|just|from|to|up|at|starting|prices?|sale|deal|special|today|total|ab|bis|jetzt|nur|preis|our|unser|new|final|current|or|best|offer|obo|ono|firm|vb|incl?|inkl|including|excl?|vat|mwst|tax|approx|ca|round|return|one|way|trip|per|a|an|je|pro|each|off|was|reg|regular|seller|limited|time|free|delivery|shipping|save|sold|out|in|stock|"
+PLAIN = re.compile(r"\b(?:now|only|just|from|to|up|at|starting|prices?|sale|deal|special|today|total|ab|bis|jetzt|nur|preis|our|unser|new|final|current|or|best|offer|obo|ono|firm|vb|incl?|inkl|including|excl?|vat|mwst|tax|approx|ca|round|return|one|way|trip|per|a|an|je|pro|each|off|was|reg|regular|seller|limited|time|free|delivery|shipping|save|sold|out|in|stock|your|for|this|item|is|the|previous|product|page|ursprünglich|antes|por|ou|no pix|[àa] vista|"
                    + "|".join(rule for _, rule in SPAN) + r")\b\.?|\d+ ?%", re.I)
-POSTS = r"(?:delivery|shipping|postage|p&p|versand(?:kosten)?|lieferung|livraison|envío|spedizione|verzending|to ship)"
+POSTS = r"(?:delivery|shipping|postage|p&p|versand(?:kosten)?|lieferung|livraison|envío|spedizione|verzending|frete|to ship)"
 BY_POST = re.compile(rf"[^\S\n]*(?:for |für )?{POSTS}\b|\s*(?:for |für )?{POSTS}(?: (?:fee|costs?))?{BY_ITSELF}", re.I)      # "$49.99" with "Shipping $5" below it is not the shipping
-FOR_POST = re.compile(r"(?:delivery|shipping|postage|versand(?:kosten)?|lieferung|livraison|envío|spedizione)\s*(?:costs?|fee|charge|is)?\s*(?:from|ab|:|\+|for)?\s*$", re.I)
+FOR_POST = re.compile(r"(?:delivery|shipping|postage|versand(?:kosten)?|lieferung|livraison|envío|spedizione|frete)\s*(?:costs?|fee|charge|is)?\s*(?:from|ab|:|\+|for)?\s*$", re.I)
 FROM = re.compile(r"(?:\bfrom|\bab|\bstarting (?:at|from)|\bdès|\bà partir de|\bdesde|\bda|\bvon)\s*:?\s*$", re.I)
 TO = re.compile(r"\s*(?:-|–|—|to|bis|à|a)\s*", re.I)
-FREE = re.compile(r"\bfree (?:\w+[ -]){0,2}?(?:delivery|shipping|postage|p&p)\b|\bships? (?:for )?free|\b(?:delivery|shipping|postage)\s*:?\s*free\b|(?:kostenlose[rn]?|gratis|gratuite?s?)[ -]?(?:versand|lieferung|envío|livraison|verzending)|versandkostenfrei|(?:livraison|envío|spedizione|verzending) (?:gratuite?|gratis)|portofrei", re.I)
-CONDITION = re.compile(r"\b(?:over|above|spend|if you|with (?:a |your )?(?:\w+ )?(?:member\w*|subscription|plus|prime|code)|members|first order|eligible|orders? (?:of|from)|ab \d|dès)\b", re.I)
-SOLD = re.compile(r"\b(?:sold ?out|out of stock|(?:currently |temporarily )?unavailable|no longer available|not available|fully booked|ausverkauft|nicht (?:mehr )?(?:verfügbar|lieferbar)|vergriffen|épuisé|indisponible|rupture de stock|agotado|esaurito|uitverkocht|notify me when)\b", re.I)
-AD = re.compile(r"\W*(?:sponsored(?: (?:ad|result|listing|product))?|ads?|advert(?:isement)?|promoted|gesponsert|anzeige|sponsorisé|annonce|patrocinado|sponsorizzato|gesponsord|publicité|publicidad)\W*", re.I)
+FREE = re.compile(r"\bfree (?:\w+[ -]){0,2}?(?:delivery|shipping|postage|p&p)\b|\bships? (?:for )?free|\b(?:delivery|shipping|postage)\s*:?\s*free\b|(?:kostenlose[rn]?|gratis|gratuite?s?)[ -]?(?:versand|lieferung|envío|livraison|verzending)|versandkostenfrei|(?:livraison|envío|spedizione|verzending) (?:gratuite?|gratis)|portofrei|\b(?:frete|envio|entrega) gr[áa]tis", re.I)
+CONDITION = re.compile(r"\b(?:over|above|spend|if you|with (?:a |your )?(?:\w+ )?(?:member\w*|subscription|plus|prime|code)|members|first order|eligible|orders? (?:of|from)|ab \d|dès)\b|\bon (?:US ?)?[$€£] ?\d|\bacima de\b", re.I)
+SOLD = re.compile(r"\b(?:sold ?out|out of stock|(?:currently |temporarily )?unavailable|no longer available|not available|fully booked|ausverkauft|nicht (?:mehr )?(?:verfügbar|lieferbar)|vergriffen|épuisé|indisponible|rupture de stock|agotado|esgotado|esaurito|uitverkocht|notify me when)\b", re.I)
+AD = re.compile(r"\W*(?:sponsored(?: (?:ad|result|listing|product))?|ads?|advert(?:isement)?|promoted|gesponsert|anzeige|sponsorisé|annonce|patrocinado|sponsorizzato|gesponsord|publicité|publicidad|(?:ad|advert(?:isement)?) (?:by|from) [^\n]{1,50})\W*", re.I)
 RATED = [re.compile(x, re.I) for x in (
     r"(?P<r>\d{1,2}(?:[.,]\d{1,2})?)\s*(?:out of|von|sur|de|van|su|/)\s*(?P<o>5|10)\b(?!\s*(?:€|\$|£|%|/|[.,]?\d))", r"(?:\brated|\brating(?: of)?:?|\bscored?|\bbewertung:?)\s*(?P<r>\d{1,2}(?:[.,]\d{1,2})?)(?![\d%])", r"[★⭐]\s*(?P<r>[0-5](?:[.,]\d{1,2})?)(?![\d%])",
     r"(?<![\d.,$€£])(?P<r>[0-5](?:[.,]\d{1,2})?)\s*[★⭐]", r"(?<![\d.,$€£-])(?P<r>[0-5][.,]\d{1,2})\s*stars?\b", r"(?:^|\n)(?P<r>[0-5][.,]\d{1,2})\s*(?=\(\s*\d[\d.,]*\s*[kKmM]?\+?(?: \w+)?\s*\))", r"(?:^|\n)(?P<r>(?:10|\d)(?:[.,]\d)?)\s*(?=[^\n]{0,24}\n?[^\n]{0,24}?\b[\d.,]+ (?:reviews|ratings|bewertungen|avis)\b)")]
-VOTES = re.compile(r"(?<![\d.,$€£])(?P<n>\d{1,3}(?:[., ]\d{3})+|\d+(?:[.,]\d)?)\s*(?P<k>[kKmM])?\+?\s*(?:global |customer |verified |guest )*(?:ratings?|reviews?|bewertungen|bewertung|rezensionen|avis|reseñas|opiniones|recensioni|beoordelingen|votes)\b", re.I)
+VOTES = re.compile(r"(?<![\d.,$€£])(?P<n>\d{1,3}(?:[., ]\d{3})+|\d+(?:[.,]\d)?)\s*(?P<k>[kKmM])?\+?\s*(?:global |customer |verified |guest )*(?:ratings?|reviews?|bewertungen|bewertung|rezensionen|avis|reseñas|opiniones|opini(?:ões|ão)|avalia(?:ções|ção)|recensioni|beoordelingen|votes)\b", re.I)
 IN_BRACKETS = re.compile(r"\(\s*(?P<n>\d{1,3}(?:[., ]\d{3})+|\d+(?:[.,]\d)?)\s*(?P<k>[kKmM])?\+?\s*\)")
 TAKES = re.compile(r"(?<![\w:])(?:(\d{1,2}) ?(?:h|hrs?|hours?|std\.?)(?: ?(\d{1,2}) ?(?:m|mins?|minutes?|min\.)?)?)(?![\w/])", re.I)
 STOPS = re.compile(r"\b(non-?stop|direct(?: flight)?|direktflug)\b|\b(\d) (?:stops?|changes?|transfers?|layovers?|stopps?|umstiege?)\b", re.I)
@@ -108,12 +108,16 @@ NOISE = re.compile(r"(?:add(?:ed)? to|save|saved|select|view|see|show|quick|comp
                    r"only \d+|\d+\+? (?:bought|sold|people|left|watching|views?)|free|posted|just posted|today|in stock|options?|from|under|over|up to|list|price|was|now|save up|ships?|delivery|get it|arrives|round trip|one way|per|an? (?:night|month|year|week|day|hour|person)|total|sponsored|ad|anzeige|exclusive|♡)\b[^\n]{0,40}|\W*", re.I)
 # of those, what a link says that is a name all the same: "New Balance 574", "Top hat"
 NAMES = re.compile(r"(?:new|top|popular|sale|deal|free|price|photo|image|under|over|from|now|today|total|delivery|book|slide|exclusive|limited|share|list|check|watch|shop)\b(?: [^\n]*)?", re.I)
+# what is written on a link for those who hear the page and do not see it, and is no part of the name
+NEW_TAB = r"\(?(?:opens (?:in )?(?:an? )?new (?:window|tab)(?: or (?:window|tab))?|(?:wird in|öffnet) (?:einem |ein |einen )?neue[mns]? (?:fenster|tab)(?: geöffnet)?)\)?"
+HEARD = re.compile(rf"^(?:sponsored ad|gesponserte anzeige)\s*[-–]\s*|^full details of (?=\w)|\s*[-–,(]?\s*{NEW_TAB}\.?$", re.I)
+GHOST = re.compile(r"shop on \w+", re.I)         # an auction site puts such a thing with a price before the first one, and hides it
 SURELY = re.compile(r"(?:add to (?:cart|basket|bag|wish ?list|list|compare)|in den warenkorb|buy(?: it)? now|select(?: (?:flight|room|dates|options?))?|view (?:deal|details|item|offer|all)|see (?:more|details|options|availability|all).*|show (?:more|all).*|quick (?:view|look|shop)|save|compare|details|book(?: now)?|apply(?: now)?|easy apply|new|sale|"
-                    r"best ?seller|sponsored|ad|anzeige|guest favou?rite|overall pick|more info|learn more|read more|next|previous|\d+(?:[.,]\d+)*[km]?\+? (?:reviews?|ratings?|bought.*)|\d stars? (?:& up|and up).*|non-?stop|direct|\d (?:stops?|changes?|umstiege?)|\W*)", re.I)
+                    r"best ?seller|sponsored|ad|anzeige|guest favou?rite|overall pick|more info|learn more|read more|next|previous|\d+(?:[.,]\d+)*[km]?\+? (?:reviews?|ratings?|bought.*)|\d stars? (?:& up|and up).*|price, product page.*|\+ ?\d+ (?:(?:more|other) )?(?:colou?rs?|sizes?|styles?|patterns?|options?)\b.*|(?:(?:user|customer|average) )?rating,? \d.*|(?:mon|tue|wed|thu|fri|sat|sun)\w*,? [a-z]{3,9}\.? \d{1,2}|" + NEW_TAB + r"|non-?stop|direct|\d (?:stops?|changes?|umstiege?)|\W*)", re.I)
 ELSE = re.compile(r"(?:(?:customers|people|others|shoppers) (?:\w+ )*?also|(?:recommended|more|picked|inspired|suggested|chosen) (?:for you|by your|to consider|like this|items like)|(?:products |items )?related(?: to| items| products| searches)?|you (?:may|might) (?:also )?like|(?:your )?recently viewed|similar (?:items|products|listings|jobs|homes|stays)|"
                   r"frequently bought|(?:das könnte|kunden|ähnliche|zuletzt angesehen)|vous aimerez|también te puede)[^\n]{0,60}", re.I)
 FOUND = re.compile(r"(?:(?:all |search |your |more )?results(?: for .+)?|(?:suchergebnisse|ergebnisse|résultats|resultados)\b.*|\d[\d.,]* (?:results|items|products|treffer|homes|jobs|flights)\b.*)", re.I)
-IGNORED = re.compile(r"(?:utm_\w+|ref_?\w*|qid|sr|sprefix|crid|pf_rd_\w+|pd_rd_\w+|_encoding|gclid|fbclid|msclkid|dib\w*|spm|scm|algo_\w+|trk\w*|tracking\w*|from|src|source|position|pos|_trk\w*|hash|amdata|itmprp|itmmeta|epid|psc|th|sp_csd|click\w*|impression\w*|session\w*|search_id|federated\w*)$", re.I)
+IGNORED = re.compile(r"(?:utm_\w+|ref_?\w*|qid|sr|sprefix|crid|pf_rd_\w+|pd_rd_\w+|_encoding|gclid|fbclid|msclkid|dib\w*|spm|scm|algo_\w+|trk\w*|tracking\w*|from|src|source|position|pos|_trk\w*|hash|amdata|itmprp|itmmeta|epid|_skw|psc|th|sp_csd|click\w*|impression\w*|session\w*|search_id|federated\w*)$", re.I)
 TAG = re.compile(r"\b(?:price|preis|prix|precio|from|ab|now|only|just|total|sale|bid|deal|was|list|save|over|above|orders?|delivery|shipping|versand|starting|payments?|offers?|options?)\b", re.I)
 BOXES = {"ListItem", "DataItem", "TreeItem", "Group"}
 
@@ -255,7 +259,7 @@ def costs(found):
     seen, plain = set(), []
     olds = [p for p in found if p["kind"] == "old"]
     for p in found:
-        if p["kind"] == "now" and (p["money"], p["value"], p["per"]) not in seen and not any(o["value"] == p["value"] and o["money"] == p["money"] for o in olds):
+        if p["kind"] == "now" and (p["money"], p["value"], p["per"]) not in seen and not (any(o["value"] == p["value"] and o["money"] == p["money"] for o in olds) and any(q["kind"] == "now" and q["money"] == p["money"] and q["value"] < p["value"] for q in found)):     # "149 €, lowest price in 30 days: 149 €" is what it costs
             seen.add((p["money"], p["value"], p["per"]))
             plain.append(p)
     # the same amount once with "a night" behind it and once without is one price
@@ -294,9 +298,13 @@ def beside(a, b):
 
 def rated(text):
     """(rating, out of, how many people), each None if it is not there."""
-    m = next((m for rule in RATED for m in [rule.search(text)] if m), None)
+    all_ = [rule.search(text) for rule in RATED]
+    m = next((m for m in all_ if m), None)
     if not m:
         return None, 5, None
+    # the four stars of a hotel are its class: "4 out of 5", and "Scored 8.7" from its guests
+    if m is all_[0] and m["r"].isdigit():
+        m = all_[1] or next((x for x in all_[2:] if x and not x["r"].isdigit()), m)
     value = float(m["r"].replace(",", "."))
     out_of = int(m.groupdict().get("o") or (5 if value <= 5 and "." in m["r"].replace(",", ".") or value <= 5 and re.search("[★⭐]", m[0]) else 10))
     if value > out_of:
@@ -404,6 +412,8 @@ def read_card(rows, title=None, edge=None):
     free, m = None, FREE.search(text)
     if m:
         line = text[m.start():(text + "\n").index("\n", m.end())]
+        more = re.match(r"(?:\n[^\n]{0,24})?\n(?:on|over|for|ab|with) [^\n]*", text[m.start() + len(line):])
+        line += more[0].replace("\n", " ") if more and MONEY.search(more[0]) else ""        # "FREE delivery", "Thu, Dec 31" and "on $35 of items" stand below each other
         limit = next(iter(prices(line)), None)
         free = True if not CONDITION.search(line) else (True if limit and price and limit["money"] == price["money"] and price["value"] >= limit["value"] else None)
     elif post is not None:
@@ -562,10 +572,13 @@ def tried(rows, groups, known=None):
     coins = {(i.money, i.per) for i in items if i.price}
     items = [replace(i, money=next(iter(coins))[0], per=next(iter(coins))[1]) if i.price == 0 and not i.money and len(coins) == 1 else i for i in items]        # "Free" among prices in pounds
     good = bad = 0
+    jobs = all(g[2] for g in groups) and priced and all(i.per in ("hour", "year") for i in items if i.price)
     for i, ok in zip(items, clear):
         full = i.name and (i.price is not None or not priced and (i.rating is not None or i.minutes is not None))
         good += bool(full and ok)
-        bad += .4 if full and not ok else 0 if full else .25 if i.name else 1
+        unpaid = not full and i.name and priced and jobs and i.row is not None and i.row["role"] != "Text"          # many jobs do not say what they pay
+        good += .5 * bool(unpaid)
+        bad += .4 if full and not ok else 0 if full or unpaid else .25 if i.name else 1
     # two names that lead to pages of the same form are two things, and one of them has no price and hides in the other
     for some, _, _ in groups:
         links = [(home(r["value"]), r) for r in some if leads(r)]
@@ -602,7 +615,8 @@ def cards(rows, view=None):
     if len(rows) < 4 or not any(says(r["label"]) for r in rows):
         return None
     # a sum in what a link is called is no price where the same words stand once more without the link: headings do that
-    links = {r["label"] for r in rows if leads(r) and MONEY.search(r["label"])}
+    rows = [dict(r, label=HEARD.sub("", r["label"])) if HEARD.search(r["label"]) else r for r in rows]
+    links = {r["label"] for r in rows if leads(r) and MONEY.search(r["label"]) and proper(r["label"])}
     rows = [dict(r, label=MONEY.sub("", r["label"])) if r["role"] == "Text" and r["label"] in links else r for r in rows]
     # a dot or a heart that leads somewhere is no name, whatever it is called: "Red", "Save"
     rows = [dict(r, label="") if leads(r) and n + 1 < len(rows) and rows[n + 1]["role"] == "Text" and pages.inside(rows[n + 1]["at"], r["at"]) and re.fullmatch(r"[\W_]+", rows[n + 1]["label"]) and
@@ -646,7 +660,7 @@ def cards(rows, view=None):
                 i.cut = True
             elif short > 12 and i.at[3] > view[3] - 30:             # the price that shows may be the old one, and the new one is right below
                 i.cut = True
-    return numbered([i for i in items if i.name])
+    return numbered([i for i in items if i.name and not GHOST.fullmatch(i.name)])
 
 
 def numbered(items):
