@@ -1808,8 +1808,7 @@ class Session:
     def turn_over(self, text, ended, epoch):
         """He is quiet, so that was all of it. Somebody has to answer, so everything goes to the brain, small talk too."""
         while self.ears.talking and self.piece == (text, ended) and not self.far():
-            time.sleep(.03)
-        time.sleep(.03)                         # what he just added is on its way
+            time.sleep(.01)                     # the ears hand over his words before they call him quiet, so once he is, nothing is still on its way
         with self.lane:
             if self.piece != (text, ended):
                 return
@@ -1950,7 +1949,7 @@ class Session:
                 got = written if words.clean(written) == heard else " ".join(heard)
             if enough and not short or time.perf_counter() > end:
                 break
-            time.sleep(.03)
+            time.sleep(.01)
         got = self.meant(got)
         return got if n and enough and not short and words.heard_better(reflex.gist(goal), reflex.gist(got)) else None
 
