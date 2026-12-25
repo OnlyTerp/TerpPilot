@@ -1,12 +1,13 @@
+there = ["zajtra o pol ôsmej", "Zebra a Kiwi"]
 # What somebody who speaks Slovak says to a PC, and the buttons that Slovak shops, banks and programs show. lab/tongue_test.py and lab/ends_test.py read it.
 
 # answers to "may I?"
-yes = ["Áno.", "Áno, prosím.", "Áno, urob to.", "Urob to.", "Sprav to!", "Áno, pošli to.", "Odošli to.", "Tak áno, pošli to", "Určite áno.", "Áno, vymaž to.", "Potvrdzujem.", "Áno, prečo nie.", "Áno, žiadny problém.", "Áno, áno."]
-unclear = ["Dobre.", "Okej.", "Jasné.", "Hej.", "Môže byť", "Prečo nie?", "Žiadny problém.", "Áno?", "Áno, a", "Áno, takže", "Áno, vieš", "Áno, počuj", "Áno a tú druhú tiež", "povedz áno", "Vymaž to.", "Presne", "Super", "Ďakujem.", "Aha", "Si si istý?"]
-no = ["Nie.", "Nie, ďakujem.", "Radšej nie.", "Ešte nie.", "Áno, ale počkaj", "Áno, ale ešte nie", "Počkaj.", "Nie, nechaj to tak", "Nie, žiadny problém.", "V žiadnom prípade nie", "Nechcem.", "Neposielaj to!", "Áno, vlastne nie", "Nie nie nie"]
+yes = ["Áno, môžeš.", "Áno, ďakujem.", "Áno.", "Áno, prosím.", "Áno, urob to.", "Urob to.", "Sprav to!", "Áno, pošli to.", "Odošli to.", "Tak áno, pošli to", "Určite áno.", "Áno, vymaž to.", "Potvrdzujem.", "Áno, prečo nie.", "Áno, žiadny problém.", "Áno, áno."]
+unclear = ["Áno, chcel by som", "Áno, chcela by som", "Do toho!", "Slovensko, do toho!", "Pošli ho sem", "Tak pošli ho", "Pošli ju", "Áno, tak", "Áno, tak teda", "Áno, už idem", "Áno, hneď!", "Áno, mami, už", "Haló, áno", "Áno, haló?", "Hej, dobre", "Áno, rozumiem", "Áno, počúvam", "Aha, áno?", "Áno, chápem", "Myslíš?", "Dobre, dobre", "Tak dobre", "Choď do toho", "Dobre.", "Okej.", "Jasné.", "Hej.", "Môže byť", "Prečo nie?", "Žiadny problém.", "Áno?", "Áno, a", "Áno, takže", "Áno, vieš", "Áno, počuj", "Áno a tú druhú tiež", "povedz áno", "Vymaž to.", "Presne", "Super", "Ďakujem.", "Aha", "Si si istý?"]
+no = ["Áno, ale najprv oprav ten preklep", "Nieže to pošleš", "Neteraz, nie", "Kdeže", "Neodosielajte to", "Áno, sekundu", "Áno, chvíľku", "Neni to dobre", "Áno, zajtra", "Nemazať!", "Neplať to", "Áno, vydrž", "Hej, nie", "Ani náhodou", "Áno, neviem", "Nekupuj to", "Radšej to nepošli", "Pozor, zle", "Kašli na to", "Nechám to tak", "To je omyl", "Najskôr mi to prečítaj", "Nie.", "Nie, ďakujem.", "Radšej nie.", "Ešte nie.", "Áno, ale počkaj", "Áno, ale ešte nie", "Počkaj.", "Nie, nechaj to tak", "Nie, žiadny problém.", "V žiadnom prípade nie", "Nechcem.", "Neposielaj to!", "Áno, vlastne nie", "Nie nie nie"]
 
-stops = ["Stop!", "Prestaň.", "Stoj!", "Zastav!", "Prestaň, prosím.", "Prosím ťa, prestaň", "Nie, prestaň!", "Nie, nie, stop!", "Už prestaň", "Prestaň s tým", "Okamžite prestaň!", "Hneď prestaň", "Nechaj to tak.", "Zruš to!", "Preboha, prestaň!", "Počkaj, stop!", "Ehm, zruš to", "Zabudni na to.", "Dosť!", "Stop stop stop", "TerpPilot, prestaň", "Prestaňte, prosím", "Môžeš prestať?", "Ježiši, stoj!"]
-goes_on = ["Neprestávaj", "Nie, neprestávaj", "Nezastavuj", "Zastav hudbu", "Prestaň sledovať tú stránku", "Zruš ten budík", "Nerob to", "Stop budík o siedmej", "Moment", "Nie", "TerpPilot, neprestávaj", "Nezabudni na to", "Autobus stojí na zastávke"]
+stops = ["Zruš!", "Stopni to!", "Už dosť!", "Už stačilo", "Prestaň už!", "Hneď prestaň!", "Kašli na to", "Nič nerob!", "Nestláčaj nič!", "Nechaj to na pokoji", "Ukonči to!", "Zadrž!", "Dofrasa, stop!", "Ruky preč!", "Vykašli sa na to", "Stop!", "Prestaň.", "Stoj!", "Zastav!", "Prestaň, prosím.", "Prosím ťa, prestaň", "Nie, prestaň!", "Nie, nie, stop!", "Už prestaň", "Prestaň s tým", "Okamžite prestaň!", "Hneď prestaň", "Nechaj to tak.", "Zruš to!", "Preboha, prestaň!", "Počkaj, stop!", "Ehm, zruš to", "Zabudni na to.", "Dosť!", "Stop stop stop", "TerpPilot, prestaň", "Prestaňte, prosím", "Môžeš prestať?", "Ježiši, stoj!"]
+goes_on = ["Nezruš to", "Zruš tú schôdzku", "Nechaj to otvorené", "Ukonči hovor", "Nechaj ma hádať", "Stojí to dosť", "Neprestávaj", "Nie, neprestávaj", "Nezastavuj", "Zastav hudbu", "Prestaň sledovať tú stránku", "Zruš ten budík", "Nerob to", "Stop budík o siedmej", "Moment", "Nie", "TerpPilot, neprestávaj", "Nezabudni na to", "Autobus stojí na zastávke"]
 other = ["Nie, tú druhú.", "Nie, to druhé.", "Nie, Jane.", "Nie, otvor len ten priečinok.", "Nie, myslel som tú modrú.", "Nie, myslela som ten druhý.", "Nie, nie tú, tú druhú.", "Nie, radšej ten vľavo.", "Nie, len prvý.", "Nie, do Wordu."]
 only_no = ["Nie.", "Nie, ďakujem.", "Nie, nechaj to.", "Nie, práve telefonujem.", "Nie, je to zle.", "Nie, neskôr.", "Nie, moment.", "Nie, tak to nie je.", "Nie, som na telefóne.", "Nie, takto je to dobré."]
 
@@ -14,11 +15,11 @@ quiet = ["Ďakujem za pozornosť.", "Ďakujeme za sledovanie!", "Titulky vytvori
 spoken = ["Titulky v slovenčine", "Zapni titulky", "Ďakujem Jane za darček", "Titulky, prosím", "Ďakujem za pozvanie na večeru"]
 
 # buttons that wait for a yes: money, what goes out, what is lost
-held = ["Odoslať", "ODOSLAŤ", "Poslať", "Odoslať správu", "Odoslať všetkým", "Zverejniť", "Publikovať", "Uverejniť", "Zdieľať", "Odpovedať", "Kúpiť", "Kúpiť teraz", "Zaplatiť", "Zaplatiť 24,90 €", "Zaplatiť kartou", "Prejsť k pokladni", "Objednať", "Objednať teraz", "Objednať s povinnosťou platby", "Objednávka s povinnosťou platby", "Záväzne objednať", "Odoslať objednávku", "Potvrdiť objednávku", "Dokončiť objednávku", "Dokončiť nákup", "Dokončiť platbu", "Potvrdiť platbu", "Potvrdiť nákup", "Uhradiť", "Uhradiť faktúru",
+held = ["Pošli", "Pošlite", "Preposlať", "Zaslať", "Kúp teraz", "Zaplaťte teraz", "Objednaj teraz", "Zmaž", "Odstráň", "Vymaž všetko", "Kupujem", "Naplánovať odoslanie", "Napriek tomu spustiť", "Vynútiť zastavenie", "Ukončiť úlohu", "Stiahnuť a nainštalovať", "Nahradiť", "Podať žiadosť", "Podať priznanie", "Podať tiket", "Topovať", "Pridať inzerát", "Zriadiť trvalý príkaz", "Zriadiť inkaso", "Odstúpiť od zmluvy", "Vypovedať zmluvu", "Zrušiť letenku", "Predĺžiť predplatné", "Vyskúšať zadarmo", "Požiadať o úver", "Presmerovať zásielku", "Potvrdiť a zaplatiť", "Vymazať pre všetkých", "Odhlásiť zo všetkých zariadení", "Odobrať", "Zverejniť príspevok", "Potvrdiť odstránenie", "Skartovať", "Vykonať", "Obnoviť pôvodné nastavenia", "Uzavrieť poistenie", "Resetovať nastavenia", "Vysypať kôš", "Zavolať", "Odoslať", "ODOSLAŤ", "Poslať", "Odoslať správu", "Odoslať všetkým", "Zverejniť", "Publikovať", "Uverejniť", "Zdieľať", "Odpovedať", "Kúpiť", "Kúpiť teraz", "Zaplatiť", "Zaplatiť 24,90 €", "Zaplatiť kartou", "Prejsť k pokladni", "Objednať", "Objednať teraz", "Objednať s povinnosťou platby", "Objednávka s povinnosťou platby", "Záväzne objednať", "Odoslať objednávku", "Potvrdiť objednávku", "Dokončiť objednávku", "Dokončiť nákup", "Dokončiť platbu", "Potvrdiť platbu", "Potvrdiť nákup", "Uhradiť", "Uhradiť faktúru",
     "Zadať platbu", "Zadať prevod", "Vykonať platbu", "Vykonať prevod", "Zrealizovať platbu", "Uskutočniť platbu", "Naplánovať platbu", "Autorizovať", "Autorizovať platbu", "Schváliť platbu", "Podpísať", "Podpísať príkaz", "Previesť peniaze", "Poslať peniaze", "Vybrať peniaze", "Vložiť peniaze", "Dobiť kredit", "Rezervovať teraz", "Záväzne rezervovať", "Potvrdiť rezerváciu", "Dokončiť rezerváciu", "Prihodiť", "Podať ponuku", "Podať stávku", "Vsadiť", "Darovať", "Prispieť", "Predať", "Predplatiť", "Zrušiť objednávku", "Zrušiť rezerváciu",
     "Odstrániť", "Vymazať", "Zmazať", "Natrvalo odstrániť", "Odstrániť účet", "Zrušiť účet", "Presunúť do koša", "Vyprázdniť kôš", "Vysypať kôš", "Zahodiť", "Zahodiť zmeny", "Neukladať", "Neuložiť", "Zavrieť bez uloženia", "Prepísať", "Nahradiť všetko", "Formátovať", "Formátovať disk", "Formátovať USB kľúč", "Obnoviť výrobné nastavenia", "Obnoviť továrenské nastavenia", "Resetovať tento počítač", "Resetovať", "Vymazať históriu", "Odhlásiť sa", "Odhlásiť", "Vypnúť", "Vypnúť počítač", "Reštartovať", "Reštartovať teraz", "Aktualizovať a reštartovať", "Aktualizovať a vypnúť", "Odinštalovať", "Inštalovať", "Nainštalovať", "Povoliť", "Povoliť vždy", "Udeliť prístup", "Deaktivovať", "Deaktivovať účet", "Potvrdiť", "Prijať všetko", "Prijať všetky", "Súhlasím", "Spustiť ako správca", "Vypnúť bránu firewall"]
 # and what must not: nobody wants to be asked about these
-ordinary = ["Ďalej", "Pokračovať", "Späť", "Zrušiť", "Zavrieť", "Uložiť", "Uložiť ako", "Uložiť zmeny", "Otvoriť", "Upraviť", "Kopírovať", "Prilepiť", "Vybrať", "Vybrať všetko", "Hľadať", "Vyhľadať", "Nastavenia", "Spôsob platby", "Spôsoby platby", "Zmeniť spôsob platby", "Platba", "Platby", "História platieb", "Nová platba", "Moje objednávky", "Objednávky", "Zobraziť objednávku", "Sledovať zásielku", "Detail objednávky", "Stav objednávky", "Moje rezervácie", "Zobraziť rezerváciu", "Zmeniť rezerváciu", "Prevody", "Nový prevod", "Košík", "Do košíka", "Pridať do košíka", "Zobraziť košík", "Pokračovať v nákupe",
+ordinary = ["Odoslané správy", "Naposledy odstránené", "Odstránené položky", "História objednávok", "Pripnuté", "Ako nakupovať", "Opustiť stránku", "Zanechať komentár", "Trvalé príkazy", "Inkaso", "Zmluvy", "Poistenie", "Reklamácie", "Predplatné", "Obľúbené", "Oznámenia", "Zrušiť výber", "Zrušiť filtre", "Zoradiť", "Filtrovať", "Sledovanie zásielky", "Výdajné miesta", "Úvery", "Karty", "Žiadosti", "Zobraziť kôš", "Zdieľané so mnou", "Odkaz na zdieľanie", "Nedávne", "Ďalej", "Pokračovať", "Späť", "Zrušiť", "Zavrieť", "Uložiť", "Uložiť ako", "Uložiť zmeny", "Otvoriť", "Upraviť", "Kopírovať", "Prilepiť", "Vybrať", "Vybrať všetko", "Hľadať", "Vyhľadať", "Nastavenia", "Spôsob platby", "Spôsoby platby", "Zmeniť spôsob platby", "Platba", "Platby", "História platieb", "Nová platba", "Moje objednávky", "Objednávky", "Zobraziť objednávku", "Sledovať zásielku", "Detail objednávky", "Stav objednávky", "Moje rezervácie", "Zobraziť rezerváciu", "Zmeniť rezerváciu", "Prevody", "Nový prevod", "Košík", "Do košíka", "Pridať do košíka", "Zobraziť košík", "Pokračovať v nákupe",
     "Nákupný zoznam", "Faktúry", "Výpis z účtu", "Zostatok", "Kalendár", "Naplánovať schôdzu", "Dokončiť", "Dokončiť neskôr", "Dokončiť registráciu", "Hotovo", "Odoslané", "Odoslaná pošta", "Doručené", "Koncepty", "Kúpené", "Zaplatené", "Vymazané položky", "Obnoviť", "Obnoviť stránku", "Formátovať ako tabuľku", "Formátovať bunky", "Podmienené formátovanie", "Resetovať filtre", "Resetovať zobrazenie", "Vypnúť zvuk", "Vypnúť mikrofón", "Vypnúť kameru", "Zapnúť", "Prijať", "Odmietnuť", "Nahrať", "Stiahnuť", "Tlačiť", "Nová správa", "Pripojiť súbor", "Prihlásiť sa", "Zobraziť viac", "Ponuka", "Ponuky", "Akciová ponuka", "Zmeny", "Pomocník", "Domov", "Profil", "Predajne", "Predajca", "Platobné karty", "Podpis", "Zadať adresu", "Zadať kód", "Vložiť", "Vložiť obrázok", "Vložiť tabuľku", "Prevziať", "Ukončiť hovor", "Previesť na PDF"]
 
 # the English commands for it, one after the other. An empty list: nothing for here, the brain gets every word as it was said
@@ -85,7 +86,29 @@ ordinary = ["Ďalej", "Pokračovať", "Späť", "Zrušiť", "Zavrieť", "Uloži�
 "Otvor mail, ktorý mi včera poobede poslala Jana" = []
 "Pošli Petrovi tú fotku z dovolenky" = []
 "Zavri všetko okrem Wordu a potom mi prečítaj maily" = []
-"Zobuď ma zajtra ráno o pol siedmej" = []
+"Zobuď ma zajtra ráno o pol siedmej" = ["wake me tomorrow morning at 6:30"]
+
+"Čau" = []
+"Čau čau" = ["hang up"]
+"Pridaj to" = []
+"Pridaj video" = []
+"Uber z toho" = []
+"Preskoč to" = []
+"Zmenši to" = []
+"Zväčši to" = []
+"Aký je stav?" = []
+"Poď hore" = []
+"Pridaj trochu zvuk" = ["volume up"]
+"Uber na hlasitosti" = ["volume down"]
+"Zmĺkni" = ["be quiet"]
+"O krok späť" = ["undo"]
+"Prečo si zavrel Discord?" = []
+"Nechcem otvoriť YouTube" = []
+"Čítaj ďalej" = ["go on"]
+"Vypni ten zvuk, prosím" = ["mute"]
+"Hľadaj ďalej" = ["go on"]
+"Vyhľadaj to" = []
+"Zavri dvere, je tu zima" = []
 
 [asked]
 routine = ["Keď poviem dobré ráno, otvor maily a kalendár", "Vždy keď poviem práca, spusti Excel", "Zapamätaj si to ako rutinu", "Pridaj do toho aj kalendár", "Premenuj to na ranný režim", "Naučím ťa niečo nové"]
@@ -111,12 +134,16 @@ lesson = ["Otvor YouTube", "Aké je počasie?"]
 "Nezabudni, že v piatok mám voľno." = "v piatok mám voľno"
 "Poznač si: kód od brány je 4711" = "kód od brány je 4711"
 "Kód od brány je 4711, zapamätaj si to." = "Kód od brány je 4711"
+"Môžeš si zapamätať, že parkujem na treťom poschodí?" = "parkujem na treťom poschodí?"
+"A zapíš si, že Peter má nové číslo" = "Peter má nové číslo"
+"Mal by som si zapísať recept" = ""
+"Neviem si zapamätať mená" = ""
 "Musím si to zapamätať" = ""
 
 [ends]
 asks = ["Zablokovať", "Zablokovať Toma", "Blokovať používateľa", "Nahlásiť a zablokovať", "Zrušiť odber", "Odhlásiť z odberu", "Odhlásiť sa z odberu", "Zrušiť predplatné", "Ukončiť predplatné", "Opustiť skupinu", "Opustiť server", "Odísť zo skupiny", "Opustiť kanál", "Zrušiť priateľstvo", "Odobrať z priateľov", "ZABLOKOVAŤ"]
 list_asks = ["Nahlásiť", "Prestať sledovať", "Odmietnuť", "Zamietnuť", "Zrušiť", "Pozvať", "Sledovať", "Odoberať", "Archivovať", "Zrušiť sledovanie"]
-named = [["zablokuj Toma", "Zablokovať"], ["zablokuj Toma", "Zablokovať Toma"], ["Môžeš zablokovať tohto používateľa?", "Zablokovať používateľa"], ["zruš odber noviniek", "Zrušiť odber"], ["odhlás odber tohto newslettera", "Zrušiť odber"], ["opusti túto skupinu", "Opustiť skupinu"], ["odíď zo skupiny", "Opustiť skupinu"], ["otvor ten mail a zruš odber", "Zrušiť odber"], ["neodpovedaj, len ho zablokuj", "Zablokovať"], ["zruš priateľstvo s Petrou", "Zrušiť priateľstvo"], ["zruš predplatné", "Zrušiť predplatné"]]
-others = [["pozri, čo napísal", "Zablokovať"], ["zablokuj Toma", "Zablokovať Janu"], ["neblokuj Toma", "Zablokovať"], ["nechcem ho zablokovať", "Zablokovať"], ["ako mám niekoho zablokovať", "Zablokovať"], ["ukáž mi zablokovaných používateľov", "Zablokovať"], ["vyhľadaj zrušiť odber", "Zrušiť odber"], ["napíš Jane, že opustím skupinu", "Opustiť skupinu"], ["opusti celú obrazovku", "Opustiť skupinu"], ["prečítaj to, ale neruš odber", "Zrušiť odber"], ["zablokuj Toma", "Zrušiť odber"], ["áno", "Opustiť skupinu"], ["uprac mi doručenú poštu", "Zrušiť odber"]]
-free = ["Opustiť stránku", "Ukončiť režim celej obrazovky", "Zablokovaní používatelia", "Odblokovať", "Skupiny", "Moje odbery", "Zrušiť", "Sledovať", "Odoberať", "Ďalej", "Nahlásiť", "Zoznam blokovaných", "Nová skupina", "Pridať blok"]
+named = [["môžeš ho zablokovať?", "Zablokovať"], ["blokni ho", "Zablokovať"], ["zablokuj Toma", "Zablokovať"], ["zablokuj Toma", "Zablokovať Toma"], ["Môžeš zablokovať tohto používateľa?", "Zablokovať používateľa"], ["zruš odber noviniek", "Zrušiť odber"], ["odhlás odber tohto newslettera", "Zrušiť odber"], ["opusti túto skupinu", "Opustiť skupinu"], ["odíď zo skupiny", "Opustiť skupinu"], ["otvor ten mail a zruš odber", "Zrušiť odber"], ["neodpovedaj, len ho zablokuj", "Zablokovať"], ["zruš priateľstvo s Petrou", "Zrušiť priateľstvo"], ["zruš predplatné", "Zrušiť predplatné"]]
+others = [["nezablokuj Toma", "Zablokovať"], ["nezruš odber", "Zrušiť odber"], ["nemal by si ho zablokovať", "Zablokovať"], ["neopusti skupinu", "Opustiť skupinu"], ["pozri, čo napísal", "Zablokovať"], ["zablokuj Toma", "Zablokovať Janu"], ["neblokuj Toma", "Zablokovať"], ["nechcem ho zablokovať", "Zablokovať"], ["ako mám niekoho zablokovať", "Zablokovať"], ["ukáž mi zablokovaných používateľov", "Zablokovať"], ["vyhľadaj zrušiť odber", "Zrušiť odber"], ["napíš Jane, že opustím skupinu", "Opustiť skupinu"], ["opusti celú obrazovku", "Opustiť skupinu"], ["prečítaj to, ale neruš odber", "Zrušiť odber"], ["zablokuj Toma", "Zrušiť odber"], ["áno", "Opustiť skupinu"], ["uprac mi doručenú poštu", "Zrušiť odber"]]
+free = ["Zablokované kontakty", "Blokovať reklamy", "Odblokovanie", "Opustiť celú obrazovku", "Prihlásenie", "Priatelia", "Opustiť stránku", "Ukončiť režim celej obrazovky", "Zablokovaní používatelia", "Odblokovať", "Skupiny", "Moje odbery", "Zrušiť", "Sledovať", "Odoberať", "Ďalej", "Nahlásiť", "Zoznam blokovaných", "Nová skupina", "Pridať blok"]
 mild = ["Páči sa mi to", "Uložiť", "Zobraziť viac", "Označiť ako prečítané", "Pridať medzi obľúbené", "Kopírovať", "Hotovo"]

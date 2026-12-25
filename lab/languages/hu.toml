@@ -1,10 +1,11 @@
+there = ["holnap fél nyolckor", "Zebra és Kiwi"]
 # What somebody who speaks Hungarian says, and what has to come of it. Read by lab/tongue_test.py and lab/ends_test.py.
 
-yes = ["Igen.", "Igen, kérlek.", "Igen, csináld!", "Igen, küldd el.", "Mehet.", "Igen, mehet!", "Oké, csináld.", "Igen, igen.", "Persze, igen.", "Tedd meg, kérlek.", "Igen, töröld.", "Igen, köszönöm.", "Igen, miért ne.", "Igen, semmi akadálya.", "Megerősítem.", "Na jó, csináld meg."]
-unclear = ["Oké.", "Jó.", "Ja.", "Aha.", "Persze.", "Rendben.", "Jól van.", "Igen?", "Igen, és", "Igen, és a másikat is", "Köszönöm.", "Miért ne?", "Semmi gond.", "Biztos?", "Töröld!", "Értem.", "Ühüm.", "Igaz.", "Igen, a bal oldali van nyitva", "Naná."]
-no = ["Nem.", "Ne!", "Nem, köszi.", "Mégse.", "Mégsem.", "Igen, de várj!", "Igen, de előbb nézd át", "Még ne.", "Dehogy!", "Hagyjuk.", "Inkább ne.", "Várj egy kicsit.", "Semmiképp.", "Eszedbe ne jusson!", "Nem, nem gond.", "Igen, vagyis nem.", "Ne küldd el!", "Majd később."]
-stops = ["Állj!", "Állj le!", "Stop!", "Hagyd abba!", "Nem, állj!", "Jaj, állj!", "Elég!", "Mégse!", "Állj, állj, állj!", "Hagyd abba, kérlek.", "Kérlek, hagyd abba!", "TerpPilot, állj!", "Hé TerpPilot, állj le!", "Ne, ne, hagyd abba!", "Várj, állj!", "Úristen, állj!", "Azonnal hagyd abba!", "Állítsd le!", "Felejtsd el.", "Basszus, stop!", "Fejezd be!", "Öö, állj."]
-goes_on = ["Ne állj le", "Ne hagyd abba", "Nem kell abbahagyni", "Állítsd le a zenét", "Állj neki a levélnek", "TerpPilot, ne állj meg", "Nem elég hangos", "Állítsd meg a videót", "Nem", "Várj, ne hagyd abba", "Ne felejtsd el", "Hagyd abba a görgetést, ha látsz egy macskát", "Hé TerpPilot"]
+yes = ["Igen.", "Igen, kérlek.", "Igen, csináld!", "Igen, küldd el.", "Mehet.", "Igen, mehet!", "Oké, csináld.", "Igen, igen.", "Persze, igen.", "Tedd meg, kérlek.", "Igen, töröld.", "Igen, köszönöm.", "Igen, miért ne.", "Igen, semmi akadálya.", "Megerősítem.", "Na jó, csináld meg.", "Igen, csináld csak.", "Megteheted.", "Igen, tedd!", "Igen, persze.", "Igen, fizesd ki.", "Jó, mehet."]
+unclear = ["Oké.", "Jó.", "Ja.", "Aha.", "Persze.", "Rendben.", "Jól van.", "Igen?", "Igen, és", "Igen, és a másikat is", "Köszönöm.", "Miért ne?", "Semmi gond.", "Biztos?", "Töröld!", "Értem.", "Ühüm.", "Igaz.", "Igen, a bal oldali van nyitva", "Naná.", "Tedd!", "Ühüm, igen.", "Igen, mondjuk", "Igen, talán", "Csináld, ahogy akarod", "Mehet a másik", "Hogyne.", "Fizesd ki!"]
+no = ["Nem.", "Ne!", "Nem, köszi.", "Mégse.", "Mégsem.", "Igen, de várj!", "Igen, de előbb nézd át", "Még ne.", "Dehogy!", "Hagyjuk.", "Inkább ne.", "Várj egy kicsit.", "Semmiképp.", "Eszedbe ne jusson!", "Nem, nem gond.", "Igen, vagyis nem.", "Ne küldd el!", "Majd később.", "Hát igen.", "Na igen...", "Szóval igen.", "Akkor igen.", "Igen, szeretném, ha", "Igen, jó lenne, ha", "Ácsi!", "Nehogy!", "Nemigen.", "Várjunk!", "Lassan!", "Kizárt.", "Ne már!", "Még meggondolom.", "Igen, egy pillanat.", "Várj csak.", "Ki van zárva."]
+stops = ["Állj!", "Állj le!", "Stop!", "Hagyd abba!", "Nem, állj!", "Jaj, állj!", "Elég!", "Mégse!", "Állj, állj, állj!", "Hagyd abba, kérlek.", "Kérlek, hagyd abba!", "TerpPilot, állj!", "Hé TerpPilot, állj le!", "Ne, ne, hagyd abba!", "Várj, állj!", "Úristen, állj!", "Azonnal hagyd abba!", "Állítsd le!", "Felejtsd el.", "Basszus, stop!", "Fejezd be!", "Öö, állj.", "Állj már!", "Elég már!", "Elég ebből!", "Ne tovább!", "Ácsi!", "Hagyd ezt abba!", "Ne csinálj semmit!", "Ne nyúlj hozzá!", "Inkább ne!", "Inkább hagyd!", "Állíts le mindent!", "Azonnal fejezd be!", "Fejezd be azonnal!", "Hagyd már!", "Hagyd a fenébe!", "Nem, inkább hagyd.", "Állj, ne azt!", "Menj a fenébe!", "Hagyd abba az egészet!"]
+goes_on = ["Ne állj le", "Ne hagyd abba", "Nem kell abbahagyni", "Állítsd le a zenét", "Állj neki a levélnek", "TerpPilot, ne állj meg", "Nem elég hangos", "Állítsd meg a videót", "Nem", "Várj, ne hagyd abba", "Ne felejtsd el", "Hagyd abba a görgetést, ha látsz egy macskát", "Hé TerpPilot", "Nem kell", "Várj!", "Zene állj", "Menj a Facebookra", "Ne nyúlj a leveleimhez"]
 other = ["Nem, a másikat.", "Nem, Annának.", "Nem, csak a mappát nyisd meg.", "Nem, nyisd meg inkább a mappát.", "Nem, a pénteki kell.", "Nem, úgy értettem, a másikat.", "Nem, inkább a kéket.", "Nem, küldd el Péternek.", "Nem, az elsőt."]
 only_no = ["Nem.", "Nem, köszönöm.", "Nem, hagyjuk.", "Nem, telefonálok.", "Nem, ez rossz.", "Nem, majd később.", "Nem, egy pillanat.", "Nem, ne azt.", "Nem, jó így.", "Nem, mégse."]
 quiet = ["Köszönöm, hogy megnézted a videót!", "Köszönöm a figyelmet!", "Feliratok az Amara.org közösségtől", "Iratkozz fel a csatornára!", "Köszönöm szépen.", "Köszönjük, hogy velünk tartottak!"]
@@ -13,10 +14,10 @@ spoken = ["Feliratok magyarul", "Kapcsold be a feliratot", "Köszönöm Annának
 held = ["Küldés", "Küldés most", "Elküldés", "Elküldöm", "E-mail küldése", "Üzenet elküldése", "Válasz", "Közzététel", "Bejegyzés közzététele", "Posztolás", "Megosztás", "Megosztom", "Törlés", "Törlöm", "Fiók törlése", "Végleges törlés", "Végleg törlöm", "Eltávolítás", "Alkalmazás eltávolítása", "Áthelyezés a Lomtárba", "Lomtár ürítése", "Kuka ürítése",
     "Változtatások elvetése", "Módosítások elvetése", "Bezárás mentés nélkül", "Ne mentse", "Mentés mellőzése", "Meghajtó formázása", "Gyári beállítások visszaállítása", "Alaphelyzetbe állítás", "Felülírás", "Összes cseréje", "Fizetés", "Fizetés most", "Fizetek", "Kifizetem", "Fizetés bankkártyával", "Fizetés 12 990 Ft", "Fizetés jóváhagyása", "Megveszem", "Megvásárlás", "Megvásárlom", "Vásárlás", "Vásárlás most", "Vásárlás befejezése",
     "Megrendelem", "Megrendelés", "Rendelés leadása", "Megrendelés elküldése", "Rendelés véglegesítése", "Megrendelés fizetési kötelezettséggel", "Tovább a fizetéshez", "Tovább a pénztárhoz", "Pénztár", "Utalás indítása", "Átutalás indítása", "Átutalás", "Utalás jóváhagyása", "Tranzakció jóváhagyása", "Pénz küldése", "Egyenleg feltöltése", "Befizetés", "Licitálok", "Ajánlat leadása", "Fogadás megtétele",
-    "Foglalás véglegesítése", "Foglalás megerősítése", "Lefoglalom", "Foglalás most", "Előfizetek", "Előfizetés indítása", "Adományozás", "Támogatom", "Kijelentkezés", "Kilépés", "Leállítás", "Újraindítás", "Telepítés", "Futtatás", "Engedélyezés", "Hozzáférés engedélyezése", "Jóváhagyás", "Jóváhagyom", "Megerősítés", "Megerősítem", "Összes elfogadása", "Elfogadom a feltételeket", "Kikapcsolás", "Feliratkozás", "Beküldés", "Szerződés megkötése", "Aláírás", "Aláírom", "Eladás"]
+    "Foglalás véglegesítése", "Foglalás megerősítése", "Lefoglalom", "Foglalás most", "Előfizetek", "Előfizetés indítása", "Adományozás", "Támogatom", "Kijelentkezés", "Kilépés", "Leállítás", "Újraindítás", "Telepítés", "Futtatás", "Engedélyezés", "Hozzáférés engedélyezése", "Jóváhagyás", "Jóváhagyom", "Megerősítés", "Megerősítem", "Összes elfogadása", "Elfogadom a feltételeket", "Kikapcsolás", "Feliratkozás", "Beküldés", "Szerződés megkötése", "Aláírás", "Aláírom", "Eladás", "Vásárlom", "Rendelek", "Rendelés és fizetés", "Megrendelés és fizetés", "Fizess most", "Vedd meg most", "Rendeld meg", "Töröld", "Oszd meg", "Tedd közzé", "Jelentkezz ki", "Csomag feladása", "Hirdetés feladása", "Kérelem benyújtása", "Benyújtás", "Nyilatkozat benyújtása", "Beadás", "Jelentkezés leadása", "Időpont foglalása", "Foglalok", "Foglalás", "Időpont lemondása", "Foglalás lemondása", "Szerződés felmondása", "Fiók megszüntetése", "Kártya letiltása", "Kártya zárolása", "Üzenet visszavonása", "Élő közvetítés indítása", "Frissítés és újraindítás", "Frissítés és leállítás", "Program telepítése", "Fájlok cseréje a célhelyen", "Átutalás rögzítése", "Azonnali utalás", "Pénzküldés", "Kosár kiürítése", "Jegyek vásárlása", "Hitel igénylése", "Szavazat leadása", "Ingyenes próba indítása", "Véglegesítés", "Posztolj", "Eszköz visszaállítása", "Vétel most", "Megvesz", "Eladok", "Történet megosztása", "Erősítsd meg", "Törlés mindenkinél"]
 ordinary = ["Mégse", "Mégsem", "OK", "Tovább", "Vissza", "Bezárás", "Mentés", "Mentés másként", "Megnyitás", "Szerkesztés", "Fájl", "Nézet", "Beszúrás", "Formázás", "Keresés", "Menü", "Beállítások", "Letöltések", "Letöltés", "Feltöltés", "Kosár", "Kosárba", "Kosárba teszem", "Kosár megtekintése", "Rendeléseim", "Rendelés részletei", "Rendelések", "Rendelés követése", "Fizetési módok", "Fizetési előzmények",
     "Számlák", "Számláim", "Utalások", "Átutalások", "Számlatörténet", "Foglalásaim", "Foglalás részletei", "Előfizetéseim", "Előfizetések kezelése", "Üzenetek", "Elküldött üzenetek", "Beérkezett üzenetek", "Piszkozatok", "Értesítések", "Profil", "Profil szerkesztése", "Súgó", "Névjegy", "Másolás", "Beillesztés", "Kivágás", "Visszavonás", "Új lap", "Új mappa", "Új üzenet", "Kész", "Befejezés", "Továbbiak", "Részletek", "Összes megjelenítése",
-    "Rendezés ár szerint", "Szűrés", "Bejelentkezés", "Csatolás", "Fájl csatolása", "Nyomtatás", "Hozzászólások", "Tetszik", "Válaszok megjelenítése", "Törölt elemek", "Megosztott fájlok", "Küldemények", "Telepített alkalmazások", "Szállítási cím", "Naptár", "Időpontok", "Ajánlatok"]
+    "Rendezés ár szerint", "Szűrés", "Bejelentkezés", "Csatolás", "Fájl csatolása", "Nyomtatás", "Hozzászólások", "Tetszik", "Válaszok megjelenítése", "Törölt elemek", "Megosztott fájlok", "Küldemények", "Telepített alkalmazások", "Szállítási cím", "Naptár", "Időpontok", "Ajánlatok", "Letiltás feloldása", "Tamás letiltásának feloldása", "Elküldött elemek", "Elküldve", "Törölt üzenetek", "Fizetési mód kiválasztása", "Fizetés módja", "Pénztárca", "Vásárlási előzmények", "Rendelési előzmények", "Bevásárlólista", "Hirdetések letiltása", "Szűrők törlése", "Keresés törlése", "Törlés visszavonása", "Mikrofon kikapcsolása", "Kitűzött üzenetek", "Kitűzés feloldása", "Hozzászólás írása", "Küldés részletei", "Folytatás fizetés nélkül", "Utalási sablonok", "Foglalások", "Időpontfoglalás", "Eladó lakások", "Rendelés állapota"]
 
 [said]
 "Nyisd meg a YouTube-ot!" = ["open YouTube"]
@@ -90,11 +91,23 @@ ordinary = ["Mégse", "Mégsem", "OK", "Tovább", "Vissza", "Bezárás", "Menté
 "Kattints ide" = []
 "Következő oldal" = []
 "Lépj be a Gmailbe" = []
-"Foglald össze ezt a cikket" = []
+"Foglald össze ezt a cikket" = ["summarize this"]
 "Mennyi az idő?" = []
 "Törölj minden levelet Pétertől" = []
 "Zárj be mindent, kivéve a YouTube-ot" = []
 "Tegnap megnyitottam a YouTube-ot" = []
+"Zene állj" = ["pause"]
+"Állítsd húszra a hangerőt" = ["volume to 20"]
+"Hangerőt húszra" = ["volume to 20"]
+"Nyisd meg azt a mappát" = []
+"Ébressz fel fél hétkor" = ["wake me at 6:30"]
+"Zárj be mindent" = []
+"A Discordot be ne zárd" = []
+"Eszedbe ne jusson bezárni a Discordot" = []
+"Miért nyitod meg a YouTube-ot?" = []
+"Kész a vacsora" = []
+"Előre is köszönöm" = []
+"Tedd le a telefont" = []
 
 [asked]
 routine = ["Ha azt mondom, munka, nyisd meg az Outlookot", "Valahányszor azt mondom, szünet, állítsd meg a zenét", "Mentsd el rutinként", "Csinálj egy játék módot", "Töröld a reggeli rutint", "Add hozzá a Spotify-t is", "Jegyezd meg ezt a lépést"]
@@ -116,11 +129,14 @@ keep = ["Nyisd meg a jegyzeteket"]
 "Kérlek, jegyezd meg, hogy Anna vegetáriánus." = "Anna vegetáriánus"
 "A kapukód 4711, jegyezd meg." = "A kapukód 4711"
 "Ne felejtsd el, hogy hétfőn zárva a bolt." = "hétfőn zárva a bolt"
+"Meg tudnád jegyezni, hogy Anna vegetáriánus?" = "Anna vegetáriánus?"
+"És jegyezd meg a kapukódot" = "a kapukódot"
+"A tanár szerint jegyezd meg a képletet" = ""
 
 [ends]
 asks = ["Leiratkozás", "Leiratkozás a hírlevélről", "Letiltás", "Felhasználó letiltása", "Tamás letiltása", "Blokkolás", "Kilépés a csoportból", "Csoport elhagyása", "Szerver elhagyása", "Beszélgetés elhagyása", "Ismerős törlése", "Törlés az ismerősök közül", "Előfizetés lemondása"]
 list_asks = ["Követés leállítása", "Kikövetés", "Bejelentés", "Elutasítás", "Mégse", "Lemondás", "Archiválás", "Követés", "Meghívás", "Ismerősnek jelölés"]
 named = [["tiltsd le Tamást", "Letiltás"], ["tiltsd le Tamás profilját", "Tamás letiltása"], ["Le tudnád tiltani ezt az embert?", "Letiltás"], ["iratkozz le erről a hírlevélről", "Leiratkozás"], ["lépj ki a csoportból", "Kilépés a csoportból"], ["hagyd el a csoportot", "Csoport elhagyása"], ["Hagyd el a szervert, kérlek", "Szerver elhagyása"], ["blokkold Tamást", "Blokkolás"]]
 others = [["ne tiltsd le Tamást", "Letiltás"], ["hogyan tudok letiltani valakit", "Letiltás"], ["tiltsd le Tamást", "Anna letiltása"], ["nézd meg, mit írt", "Letiltás"], ["mutasd a letiltott felhasználókat", "Letiltás"], ["írd meg Annának, hogy lépj ki a csoportból", "Kilépés a csoportból"], ["iratkozz le", "Csoport elhagyása"], ["lépj ki a teljes képernyőből", "Leiratkozás"], ["miért kéne kilépni a csoportból", "Csoport elhagyása"]]
-free = ["Letiltott felhasználók", "Tiltólista", "Kilépés a teljes képernyőből", "Oldal elhagyása", "Feliratkozások", "Csoportok", "Tovább", "Ismerősök", "Csoport létrehozása", "Blokk beszúrása", "Kódblokk"]
+free = ["Letiltott felhasználók", "Tiltólista", "Kilépés a teljes képernyőből", "Oldal elhagyása", "Feliratkozások", "Csoportok", "Tovább", "Ismerősök", "Csoport létrehozása", "Blokk beszúrása", "Kódblokk", "Letiltás feloldása", "Blokkolás feloldása", "Hirdetések letiltása", "Felugró ablakok letiltása", "Értesítések letiltása", "Hirdetések blokkolása", "Webhely elhagyása", "Hozzászólás írása"]
 mild = ["Tetszik", "Kedvenc", "Mentés", "Megjelölés olvasottként", "Több megjelenítése", "Kijelölés", "Megnyitás", "Másolás", "Hozzáadás", "Kész"]
