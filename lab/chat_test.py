@@ -47,6 +47,17 @@ class Serve(http.server.BaseHTTPRequestHandler):
 
 MSG = "Explain how merge sort works"
 DUP = "Summarize the quarterly report"
+WHY = "Why does my upload stop halfway"
+GOES = {"tab-other": "http://localhost:{}/chat/8?note", "chat-other": "http://127.0.0.1:{}/chat/9?note"}
+
+
+class Other:
+    """Another program that may press and type."""
+    now = None
+    def barred(self, step): return None
+    def risk(self, step, window): return None
+
+
 CASES = [
     # (name, path, msg, send_step, expect, want_done, max_s, want_heard)
     ("a-shows", "/chat/new?a", MSG, "click <Send>", f'shows "{MSG}"', True, 4.0, None),
@@ -73,6 +84,13 @@ CASES = [
     ("back7-late", "/chat/1?back7", MSG, "click <Send>", '<Message> = ""', "late", 4.0, "in its box again"),
     ("kept-late", "/chat/1?kept", MSG, "click <Send>", f'shows "{MSG}"', "late", 4.0, "was not sent"),
     ("nope-late", "/chat/1?nope", MSG, "click <Send>", f'shows "{MSG}"', "late", 4.0, "Message refused"),
+    # an answer about errors is the answer, whether the page announces what is written in the chat or not
+    *((f"{x}-{how}", f"/chat/1?{x}", WHY, "click <Send>", expect, True, 4.0, None) for x in ("why", "whylive", "whyfast") for how, expect in (("shows", f'shows "{WHY}"'), ("empty", '<Message> = ""'))[:1 + (x == "why")]),
+    # he goes to another tab before the ten seconds are over, or to another chat of the same site: what stands there is not about his message
+    ("tab-other", "/chat/1?b", MSG, "click <Send>", f'shows "{MSG}"', True, 4.0, None),
+    ("chat-other", "/chat/1?b", MSG, "click <Send>", f'shows "{MSG}"', True, 4.0, None),
+    # another program gets its answer as soon as the box is empty, as before
+    ("guest-empty", "/chat/1?draft", MSG, "click <Send>", '<Message> = ""', True, 0.8, None),
 ]
 
 
@@ -101,10 +119,13 @@ def main():
             try:
                 asked.clear(); pressed[0] = 0.0
                 brain.answers, brain.asked, brain.ids = [f'set <Message> "{msg}"\n{send_step}\ndone {expect} "Sent."'], [], {}
+                L.guest = Other() if name.startswith("guest") else None
                 start = time.perf_counter()
                 r = L.run(f'Send "{msg}"', d.current(), 6, d, [])
+                L.guest = None
                 took = time.perf_counter() - (pressed[0] or start)
-                late = L.late(lambda: True) if r["status"] == "done" and want_done in (True, "late") else ""
+                if name in GOES: lc.tab(GOES[name].format(PORT), False)
+                late = L.late(lambda: True) if r["status"] == "done" and (want_done == "late" or want_done is True and expect.startswith("shows")) else ""      # ten seconds each, and what he expects makes no difference there
                 s = t.js("Object.assign({}, S, {box: (document.getElementById('box')||{}).value||''})")
                 heard = " ".join(brain.asked[1:] + [r["say"], str(L.told), late])
                 once = s["presses"] == 1 and len(asked) == ("Send" in send_step or "enter" in send_step)         # to upload something, nobody is asked here

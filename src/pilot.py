@@ -1964,17 +1964,18 @@ class TerpPilot:
             now = time.perf_counter()
             busy = bool(missing) and getattr(window, "busy", bool)() and now - begun < 10         # a command in a terminal takes its time
             if press:
-                self.no, busy = press.complaint(window), busy or press.busy(window)
+                there = page and not self.guest and press.sent(window)      # then what an AI writes about an error is its answer
+                self.no, busy = press.complaint(window, "alert" if there else ""), busy or press.busy(window)
                 press.idle = not press.moved(window)
                 if self.no:
                     return missing
-                sent = page and not lost and not self.guest and press.arrived(window)       # another program gets one answer, and nothing after it: there it waits as long as it can
+                sent = page and not lost and not self.guest and press.arrived(window, there)       # another program gets one answer, and nothing after it: there it waits as long as it can
                 right = [] if busy and not sent or lost else [x for x in expect if press.meant(x, window, self.goal)]
                 missing, press.right = [x for x in missing if x not in right], bool(right)
                 busy = (busy or bool(press.since)) and (not sent or busy and bool(missing))         # what is to come with the answer needs its time
                 if right and not missing:
                     return missing
-            if not missing and not (press and (press.old and (press.idle or busy) or (busy or press.since) and not press.answered and any(press.clears(x) for x in expect))):
+            if not missing and not (press and (press.old and (press.idle or busy) or not self.guest and (busy or press.since) and not press.answered and any(press.clears(x) for x in expect))):
                 return missing
             self.check()
             if busy:
@@ -2708,7 +2709,7 @@ class TerpPilot:
             self.lap("settle")
             try:
                 while self.pressed and self.window is not None and self.pressed.window == self.window.at["window_id"] and self.pressed.busy(self.window) and not self.halted \
-                        and not (hasattr(self.window, "tap") and self.pressed.arrived(self.window)):
+                        and not (not self.guest and hasattr(self.window, "tap") and self.pressed.arrived(self.window)):
                     time.sleep(.1)              # "Saving...": what comes after that is what counts
                     self.window.read()
                 view = look()
@@ -2863,19 +2864,20 @@ class TerpPilot:
         chat = press.sends() and press.emptied(window) and not press.returned(window)
         if press.answered:                      # he heard "Sent" while it was still at work, so it is looked on for as long as it would have been waited
             chat, end = True, max(end, (press.since or time.perf_counter()) + 10)
-        turned = press.turned(window)
+        turned, site = press.turned(window), lambda: urlsplit(window.url)[:2]
+        home = site()
         while time.perf_counter() < end and not self.halted:
             time.sleep(.3)
             if self.began != began or not free():
                 return ""
             try:
-                window.read()
-                if chat and (no := press.returned(window)):
-                    return f"The message may not have arrived after all: {no}"
-                if window.url != place:             # he went on to something else, or a new chat got its address
-                    if press.answered:
-                        continue
+                moved = window.read().url != place
+                if moved and (not press.answered or site() != home):        # he went on to something else. A new chat gets an address of its own, on the same site
                     return ""
+                if chat and (no := press.returned(window, moved)):
+                    return f"The message may not have arrived after all: {no}"
+                if moved:
+                    continue
                 no = press.complaint(window, "loud")
             except Stop:
                 return ""
