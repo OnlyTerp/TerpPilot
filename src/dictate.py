@@ -241,20 +241,28 @@ def mended(text, own, ordinary):
         if heard or not key:
             continue
         parts = [m for m in re.finditer(r"[\w][\w'’.-]*[\w]|\w", text)]
+
+        def near(i, n):
+            """How much these n words are like his: 1 is the same letters, 0 is something else."""
+            was = re.sub(r"['’]s$", "", text[parts[i].start():parts[i + n - 1].end()])
+            got = flat(was)
+            if re.search(r"[^\w\s'’-]", was) or not got:                # not across a comma
+                return 0
+            if got == key:
+                return 1
+            if n > size and {parts[i][0].casefold(), parts[i + n - 1][0].casefold()} & words.SMALL:            # "Kubernete is" is that word and an "is"
+                return 0
+            like = len(key) > 4 and got[0] == key[0] and abs(len(got) - len(key)) < 3 and not all(ordinary(w) for w in was.split()) and difflib.SequenceMatcher(None, got, key).ratio()
+            return like if like >= .77 else 0
         i, out, last = 0, [], 0
         while i < len(parts):
-            for n in range(min(size + 1, len(parts) - i), 0, -1):
+            most = min(size + 1, len(parts) - i)
+            n = max(range(1, most + 1), key=lambda n: near(i, n))           # the nearest, not the longest: a little word beside his own is no part of it
+            like = near(i, n)
+            if like and not (n > 1 and near(i + 1, n - 1) >= like):         # nor is one before it
                 a, b = parts[i].start(), parts[i + n - 1].end()
-                was = re.sub(r"['’]s$", "", text[a:b])
-                got = flat(was)
-                if re.search(r"[^\w\s'’-]", was) or not got:            # not across a comma
-                    continue
-                alike = got == key or (len(key) > 4 and got[0] == key[0] and abs(len(got) - len(key)) < 3 and not all(ordinary(w) for w in was.split())
-                                       and difflib.SequenceMatcher(None, got, key).ratio() >= .77)
-                if alike:
-                    out += [text[last:a], right]
-                    last, i = a + len(was), i + n - 1
-                    break
+                out += [text[last:a], right]
+                last, i = a + len(re.sub(r"['’]s$", "", text[a:b])), i + n - 1
             i += 1
         text = "".join(out) + text[last:]
     return text
