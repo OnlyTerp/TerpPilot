@@ -94,6 +94,56 @@ def says(do):
     except (Trouble, rest.Ask) as e: return e
 
 
+class Form:
+    """An order form in memory. keeps: a choice stays after a save. opens: a button opens it, and a save closes it. refuses: a choice it does not take."""
+    refuses = None; HEADS = ["Order", "City", "Priority"]
+    def __init__(self, begins, keeps, opens=False): self.begins, self.keeps, self.opens, self.now, self.up, self.saved, self.at, self.snapshot, self.url = begins, keeps, opens, dict(Order="", City="", Priority=begins), not opens, [], dict(window_id=1), 1, ""
+    def read(self):
+        some = [("Button", "New", None)] * self.opens + [("Edit", "Order", self.now["Order"]), ("Edit", "City", self.now["City"]), ("ComboBox", "Priority", self.now["Priority"]), ("Button", "Save", None)] * self.up
+        self.rows = {i: dict(role=role, label=k, value=v, automation_id="", hint="", frame=dict(x=0, y=30 * i, w=100, h=20), enabled=True, selected=None) for i, (role, k, v) in enumerate(some)}; self.labels = [x for r in self.saved for x in r if x]; return self
+    def call(self, do, element_token, value=None, **more):
+        name = self.read().rows[int(element_token.split(":")[1])]["label"]
+        if do == "set_value": self.now[name] = value if value != self.refuses else self.now[name]
+        elif name == "New": self.up = True
+        else: self.saved.append(list(self.now.values())); self.now.update(Order="", City="", **{} if self.keeps else dict(Priority=self.begins)); self.up = not self.opens
+        return dict(ok=True, text="")
+
+
+def others(form, rows, chose="", had=()):
+    """He does the first row by hand, and the others follow. had: what the list beside the form shows already. Gives what was saved for them, what was on the card, and what he hears."""
+    import page; was, cards, at = (page.modern, rest.gaming.closed), [], dict(hwnd=1, tab=None, url=""); page.modern = rest.gaming.closed = lambda h: False
+    try:
+        host = Plain(); host.addons, host.hands, host.push = {}, form, lambda **k: None; host.terppilot.__dict__.update(risk=lambda *a: None, waited=0, first=1, began=0); host.approve = lambda what, item="", many=(): cards.append(list(many)) or True
+        host.desktop = types.SimpleNamespace(windows=lambda: [dict(window_id=1, minimized=False, app_name="x")], at=lambda x: form); form.up = True; form.now.update(Order=rows[0][0], City=rows[0][1])
+        steps = [press("New", **at)] * form.opens + [step("Order", rows[0][0], **at), step("City", rows[0][1], **at)] + [step("Priority", chose, "ComboBox", **at)] * bool(chose) + [press("Save", **at)]
+        watch = types.SimpleNamespace(books={}, outset={((1, None), "", "Priority", "", 0): form.begins}, forms={(1, None): [dict(r, id=i, at=(0, 30 * i, 100, 30 * i + 20)) for i, r in form.read().rows.items()]})
+        if chose: form.now["Priority"] = chose
+        form.saved = [list(x) for x in had]; form.call("click", f"1:{len(form.read().rows) - 1}"); own = rest.Book(Table(Form.HEADS, *form.saved), "form", seen=set()); r = rest.Rest(host)
+        r.shelf = lambda *a: ([types.SimpleNamespace(spot=spot, been=True, at=1, book=b) for spot, b in (((2, None), book(Form.HEADS, *rows)), ((1, None), own))], {})
+        n = len(form.saved); said = says(lambda: r.run(r.learn(steps, watch))); return form.saved[n:], str(cards), str(said)
+    finally: page.modern, rest.gaming.closed = was
+
+
+def test_choices():
+    """A row that says nothing for a choice, or that the form has already: it is never sent with the choice of another row, nor a second time."""
+    rows = lambda *some: [[f"A{i}", city, how] for i, (city, how) in enumerate(zip(("Oslo", "Rome", "Lyon", "Bonn"), some), 1)]; both = [["A2", "Rome", "Low"], ["A4", "Bonn", "High"]]
+    got = others(Form("", True), rows("", "Low", "", "High")); ok("the choice begins empty and then stays: a row without one is left out and named", got[0] == both and "Skipped A3: it has nothing for Priority" in got[2], got)
+    got = others(Form("Normal", True, True), rows("High", "Low", "", "High"), "High"); ok("the same where a button opens the form", got[0] == both and "Skipped A3: it has nothing for Priority" in got[2], got)
+    form = Form("", True); form.refuses = "Low"; got = others(form, rows("", "High", "Low", "")); ok("the row before was not taken: what still stands there is from the one before that", got[0] == [["A2", "Rome", "High"]] and "Skipped A4: it has nothing for Priority" in got[2], got)
+    got = others(Form("Normal", False), rows("High", "Low", "", "High"), "High"); ok("a form that goes back to its own choice takes that row", got[0] == [both[0], ["A3", "Lyon", "Normal"], both[1]], got)
+    got = others(Form("Normal", False), rows("High", "Normal", "", ""), "High"); ok("also behind a row that said that very choice", got[0] == [["A2", "Rome", "Normal"], ["A3", "Lyon", "Normal"], ["A4", "Bonn", "Normal"]], got)
+    got = others(Form("Normal", False), rows("High", "Low", "", "High"), "High", [["A3", "Lyon", "Normal"]]); ok("it is in the form's list with the form's own choice: not a second time", got[0] == both and "Left out: A3 is in the form's own list already" in got[1], got)
+    gap = rows("High", "Low", "Low", "High"); gap[2][1] = ""; got = others(Form("Normal", False), gap, "High", [["A3", "", "Low"]]); ok("nor one with any other empty cell", got[0] == both and "Left out: A3 is in the form's own list already" in got[1], got)
+    gap[2][0], gap[2][1] = "", "Rome"; got = others(Form("Normal", False), gap, "High", [["", "Rome", "Low"]]); ok("two rows can be that one: the one with the empty cell is not sent on a guess", got[0] == both and "Left out: Rome may be in the form's own list already" in got[1], got)
+    got = others(Form("Normal", False), gap, "High", [["A2", "Rome", "Low"]]); ok("and what is another row's entry holds nobody up", got[0] == [["", "Rome", "Low"], both[1]] and "Left out: A2 is in" in got[1], got)
+    import across; watch = object.__new__(rest.Look); watch.outset, watch.books, watch.forms, watch.sheets, watch.steps, watch.snap = {}, {}, {}, {}, [], {}; was, across.tables = (across.tables, rest.gaming.closed), lambda *a: []; rest.gaming.closed = lambda h: False
+    try:
+        row = lambda i, name, value: dict(id=i, role="ComboBox", label=name, value=value, hint="", at=(0, 30 * i, 100, 30 * i + 20)); boxes = [row(0, "Size 1", "M"), row(1, "Colour", "Red"), row(2, "Size 2", "L")]
+        sight = watch.snap[1] = types.SimpleNamespace(body=boxes, extra=[], url="", title="Form", tabs=[]); watch.app = lambda h: "x"; watch.keep(1, sight); said = [teach.Watch.about(watch, r, 1) for r in boxes]
+        got = [watch.outset.get(((1, None), "", d["name"], d["auto"], d["nth"])) for d in said]; ok("lists with a number in their name are known again by what they began with", got == ["M", "Red", "L"], (got, watch.outset))
+    finally: across.tables, rest.gaming.closed = was
+
+
 def test_words():
     for said, want in (("do this for everybody in that sheet", 1), ("do the same for everyone else in the sheet", 1), ("okay now do it for all of them", 1), ("do that for every row in this google sheet please", 1), ("you do the rest", 1), ("do the same for me", 0), ("do this for everybody who asked", 0), ("do it", 0), ("read this for everybody in that sheet", 0)):
         ok(f"{said!r} {'goes on with the others' if want else 'is something else'}", bool(rest.GO.fullmatch(said)) == bool(want))
@@ -155,7 +205,9 @@ def test_words():
     r.open.options = ["Last name", "First name"]; ok("'the last one' where one is called Last name and another is the last: that is for the brain", [(r.quick(x) or {}).get("n") for x in ("the last one", "the first one", "last name", "the second one")] == [None, None, 0, 1]); r.open = None
     t0 = time.perf_counter(); [r.quick("play the next song on spotify") for _ in range(1000)]; ok("quick is quick", time.perf_counter() - t0 < .2, time.perf_counter() - t0)
     ok("a page cannot start it", "himself" in str(says(lambda: r.show({"act": "show"}))) and "not shown" in str(says(lambda: r.ready())) and not r.teach.watch)
-    r.plan = types.SimpleNamespace(items=[], above=[], at=time.time()); ok("said again when all are done: nobody is watched again", line("you do the rest") == "go" and "All rows" in r.ready(himself=True)[1]); r.plan = None
+    r.plan = types.SimpleNamespace(items=[], above=[], at=time.time()); ok("said again when all are done: nobody is watched again", line("you do the rest") == "go" and "All rows" in r.ready(himself=True)[1])
+    import gdocs; s = object.__new__(gdocs.Sheet); lines = [["Name", "City"], ["Ada", "Graz"], ["", ""], ["", ""], ["Cy", "Rome"]]; s.cells, s.wide, s.high, s.part = {(n, c): dict(text=x) for n, row in enumerate(lines, 1) for c, x in enumerate(row) if x}, 2, 6, False
+    r.plan.beyond = rest.Book(s, "People").beyond; ok("rows of the sheet that are not in the list are told", "1 more row, from row 5 on" in r.ready(himself=True)[1], r.ready(himself=True)); r.plan = None
     big = book(["Order", "Name", "Day", "Sum"], *[[str(1000 + i), f"Maya {i}", f"2026-01-{1 + i % 28:02}", f"${i}.50"] for i in range(1500)]); t0 = time.perf_counter()
     n = big.fits([("1700", "Edit"), ("Maya 700", "Edit"), ("29.01.2026", "Edit"), ("700.50", "Edit")]); ok("1,500 rows in less than a second", n[1] == [700] and time.perf_counter() - t0 < 1, (n, time.perf_counter() - t0))
     class Long(Table):                          # as across.py reads a long one: the first 40 rows, and the others when they are asked for
@@ -387,7 +439,7 @@ def test_app():
 
 if __name__ == "__main__":
     import faulthandler; faulthandler.dump_traceback_later(int(os.environ.get("HANG", 580)), exit=True)
-    for name, part in (("words", test_words), ("page", test_page), ("sheet", test_sheet), ("desk", test_desk), ("app", test_app)):
+    for name, part in (("words", test_words), ("words", test_choices), ("page", test_page), ("sheet", test_sheet), ("desk", test_desk), ("app", test_app)):
         if name in PARTS:
             try: part()
             except Exception: import traceback; traceback.print_exc(); ok(name + " ran to its end", False)

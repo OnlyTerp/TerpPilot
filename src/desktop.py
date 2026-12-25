@@ -83,12 +83,12 @@ class Desktop:
 
     def __init__(self, hands, memory=None, eyes=None, mine=lambda pid: False, only=None):
         self.hands, self.memory, self.eyes, self.mine = hands, memory, eyes, mine
-        self.only = only            # tests: the only processes that may be seen or touched
+        self.only = only            # tests: the only processes that may be seen or touched, and then nothing else is started either
         self.front, self.numbers, self.apps, self.counting = None, {}, None, threading.Lock()
         self.listed = [], [], 0.0           # the last list of windows: what Windows said then, what the driver said, and when
         self.rolling = lambda: False    # is a page scrolling by itself right now
         self.seen = {}              # when each title was last in front, to know which of two Twitch tabs he means
-        self.watching, self.opener = True, native.launch
+        self.watching, self.opener = True, self.start
         self.eager, self.warmed = False, None       # during a call: get each page read as soon as it is in front
         self.talking, self.idle = lambda: False, lambda: True       # is he saying something right now; is nothing being done or thought about for him
         self.spoke, self.ahead, self.next = 0.0, threading.Lock(), 0.0      # when he last did; one reader ahead at a time, and not before then
@@ -98,6 +98,12 @@ class Desktop:
         self.begun, self.said = 0.0, -9.0       # when he began to say something, and when he was last heard
         self.more = None            # anything else worth knowing, added by the call
         threading.Thread(target=self.watch, daemon=True).start()
+
+    def start(self, command):
+        """Hand a program or an address to Windows. An address opens in the browser somebody uses every day, so a test that lost its practice browser stops here."""
+        if self.only is not None:
+            raise Stop("a test may only use its own windows, so nothing else is started")
+        native.launch(command)
 
     def allowed(self, pid):
         return pid in self.only if self.only is not None else not self.mine(pid)
@@ -384,7 +390,7 @@ class Desktop:
 
     def folder(self, name):
         before, front = {x["window_id"]: x["title"] for x in self.windows()}, native.u.GetForegroundWindow()
-        native.launch(FOLDERS[name])
+        self.start(FOLDERS[name])
         began = time.perf_counter()
         while time.perf_counter() < began + 6:
             up = native.u.GetForegroundWindow()
@@ -504,13 +510,13 @@ class Desktop:
             return self.front_of(up[0])
         before = {x["window_id"] for x in there}
         try:
-            native.launch(app["launch_path"])           # five times faster than the driver, which waits for the app to settle
+            self.start(app["launch_path"])           # five times faster than the driver, which waits for the app to settle
         except OSError:                         # an update may have moved it since the list was made
             self.apps, was = None, app["launch_path"]
             app = self.installed().get(near)
             if not app or app["launch_path"] == was:
                 raise
-            native.launch(app["launch_path"])
+            self.start(app["launch_path"])
         begun, splash = time.perf_counter(), 0.0
         while (now := time.perf_counter()) < begun + 20 or now < splash + 3 and now < begun + 45:           # while it shows that it is starting, it gets longer
             for x in self.windows():

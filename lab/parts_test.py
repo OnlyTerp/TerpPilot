@@ -41,6 +41,10 @@ def rules():
     check("and it names no key", "key" not in json.dumps(own), own)
     check("AI/ML API is named by its own host, and only that one", [parts.goes(dict(use="api", maker="openai", address=a)) for a in ("https://api.aimlapi.com/v1", "https://api.aimlapi.com.example.test/v1", "https://openrouter.ai/api/v1")]
           == ["AI/ML API (aimlapi.com), and through it to whoever runs the model", "api.aimlapi.com.example.test", "OpenRouter (openrouter.ai), and through it to whoever runs the model"], 0)
+    mart = dict(use="api", maker="openai", address="https://api.martllm.com/v1")
+    two = parts.leaves({**own, "brain": {**own["brain"], **mart}, "thinker": {**own["thinker"], "use": "claude"}})
+    check("MartLLM's address, typed in by hand: who may read it, who else gets it, and that sellers can be unverified", "independent seller who may be able to read it and to Anthropic." in two and "has not verified" in two
+          and parts.goes({**mart, "address": "https://api.martllm.com.example.test/v1"}) == "api.martllm.com.example.test" and "MartLLM" not in parts.leaves(own), two)
     example = parts.read(Path(parts.HERE).parent / "setup.example.toml")
     check("the example file changes nothing until somebody edits it", example == own, example)
     for text, says in [('[brain]\nuse="gemini"', "can be claude, chatgpt, api, local"), ('[brains]\nuse="claude"', "no part called [brains]"), ('[brain]\nmodle="x"', "no setting called modle"),

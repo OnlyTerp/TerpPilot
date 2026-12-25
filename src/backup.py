@@ -324,19 +324,25 @@ class Backup:
         if not step.get("to") and not at and (same := [p for p in self.plans.values() if set(folders) <= {f for f, _ in p["from"]}]):
             return self.go(same[0])             # "back up my documents": as it is set up
         root, drive, where = self.target(step.get("to"))
-        who = os.environ.get("USERNAME")
-        below = f"Backup of {platform.node() or 'this PC'}" + (f" ({who})" if who else "") if Path(root).parent == Path(root) or root.startswith("\\\\") else ""        # two PCs can share a drive and a folder in the network, and so can two people on one PC
+        net = lambda path: path.startswith("\\\\")
+        who, whole = os.environ.get("USERNAME"), Path(root).parent == Path(root) or net(root)
+        place = lambda number, path: f"{number}|{os.path.normcase(path if net(path) else path[2:])}|"          # one place for copies: the drive by its number, because another one can come with the same letter
+        here = [p for p in self.plans.values() if place((p.get("drive") or [0])[0], p["root"]) == place(drive[0], root)]
+        # two PCs can share a drive or a folder, and so can two people on one PC. A plan that was made without a folder of its own there keeps its place
+        below = min(here, key=lambda p: not {f for f, _ in p["from"]} & set(folders))["below"] if here else f"Backup of {platform.node() or 'this PC'}" + (f" ({who})" if who else "")
         base, names, pairs = os.path.join(root, below) if below else root, {copies.EARLIER.casefold()}, []
+        spot = place(drive[0], base)
         try:
-            ever = json.loads((self.dir / "names").read_text("utf-8"))          # {folder: what its copy is called}, also of backups that are over: their copies are still there
+            ever = json.loads((self.dir / "names").read_text("utf-8"))          # {folder: what its copy is called}, also of backups that are over: their copies are still there. And {place|folder: the same}, for where it really is
         except (OSError, ValueError):
             ever = {}
-        known = {**ever, **{f: n for p in self.plans.values() if p["root"] == root for f, n in p["from"]}}         # two folders of one name must not end up in one, also when they come from two plans
-        names |= {n.casefold() for n in known.values()}
+        ours = {**{x[len(spot):]: n for x, n in ever.items() if x.startswith(spot)}, **{f: n for p in here if p["below"] == below for f, n in p["from"]}}         # what this program has put there
+        names |= {n.casefold() for n in [*ever.values(), *ours.values()]}         # two folders of one name must not end up in one, also when they come from two plans
+        free = lambda x: not any(copies.look(os.path.join(base, *way, x)) for way in ((), (copies.EARLIER,)))          # what lies there and is not ours is never touched, whoever it belongs to
         for f in folders:
-            if Path(base).is_relative_to(f) or Path(f).is_relative_to(base):
+            if Path(base).is_relative_to(f) or Path(f).is_relative_to(base if whole else root):
                 raise Trouble(f"{os.path.basename(f)} and its copies would be in one another. Name another place for the copies")
-            name = known.get(f) or next(x for n in range(1, 99) if (x := os.path.basename(f) + f" {n}" * (n > 1)).casefold() not in names)
+            name = ours.get(f) or (x if (x := ever.get(f)) and free(x) else next(x for n in range(1, 99) if (x := os.path.basename(f) + f" {n}" * (n > 1)).casefold() not in names and free(x)))
             names.add(name.casefold())
             pairs.append([f, name])
         what = ", ".join(n for _, n in pairs[:-1]) + " and " * (len(pairs) > 1) + pairs[-1][1]
@@ -344,7 +350,7 @@ class Backup:
         old = next((p for p in self.plans.values() if (p.get("days") if at.get("days") else not self.ahead(p)) and again(p) and p["root"] == root), None)        # the same with another time takes its place, and so does one that did not work
         usual = {os.path.realpath(x): n for n in CAN_MOVE for x in self.host.addons["system"].files.places.get(n, [])[:1]}
         p = dict(id=int(old["id"]) if old else max([int(x) for x in {*self.plans, *self.unread}] or [0]) + 1, what=what, where=where, root=root, below=below, drive=drive, made=time.time(), bell=bool(self.bell), usual={f: usual[f] for f in folders if f in usual}, **{"from": pairs}, **at)
-        p.update({x: old[x] for x in ("told", "good", "cloud") if old and x in old})        # what he has heard about it already
+        p.update({x: old[x] for x in ("told", "good", "cloud", "newer") if old and x in old})        # what he has heard about it already
         old = old if old and self.ahead(old) else None
         far = [f for f in folders if f not in self.usual()]
         item = [f"From {listed(far)}"] * bool(far) + [f"The copies go into {base}", "Nothing you have there is deleted, and of a file that changes the version before is kept"] + ["It also runs while TerpPilot is closed"] * bool(at)
@@ -357,7 +363,7 @@ class Backup:
         with self.lock:
             before = "" if at else self.before(p)
             self.put(p)
-            copies.write(self.dir / "names", {**ever, **dict(pairs)})
+            copies.write(self.dir / "names", {**ever, **dict(pairs), **{spot + f: n for f, n in pairs}})
         undo.note(self.host, "setting", f"{what}: {'backed up as before' if old else 'not backed up any more'}. The copies that are there stay.", lambda: self.back(p, old))
         if not at:
             return before + self.go(p)
@@ -512,14 +518,15 @@ class Backup:
         text = f"{name} copied {some(n, 'file')}, {size(r['bytes'])}" if n else f"{name} found nothing new" if m or r["same"] or r["cloud"] or r["newer"] else f"{name} found no files in it"
         if m:
             text += f", but {some(m, 'file')} could not be copied: " + "; ".join(f"{os.path.basename(f)}, {why}" for f, why in r["left"][:2]) + f"; and {m - 2} more" * (m > 2)
-        return text + "." + f" {some(r['cloud'], 'file is', 'files are')} only in the cloud and not in it." * bool(r["cloud"]) + f" {some(r.get('links', 0), 'link in it leads', 'links in it lead')} somewhere else, and what is there was left out. Name that place if you want it backed up too." * bool(r.get("links")) + f" {some(r['newer'], 'copy is', 'copies are')} newer than the file here and stayed." * bool(r["newer"])
+        return text + "." + f" {some(r['cloud'], 'file is', 'files are')} only in the cloud and not in it." * bool(r["cloud"]) + f" {some(r.get('links', 0), 'link in it leads', 'links in it lead')} somewhere else, and what is there was left out. Name that place if you want it backed up too." * bool(r.get("links")) + f" {some(r['newer'], 'copy is', 'copies are')} newer than the file here and stayed" * bool(r["newer"]) + (": " + ", ".join(os.path.basename(f) for f in r["stayed"][:2]) + f", and {r['newer'] - 2} more" * (r["newer"] > 2) if r.get("stayed") else "") + "." * bool(r["newer"])
 
     def heard_of(self, p, r):
         """One run in words, and the plan notes that he knows of it."""
         p["told"], have = r["ended"], sum(r.get(x, 0) for x in ("new", "changed", "same", "newer"))
         if not r.get("trouble"):
+            p["newer"] = r.get("newer", 0)
             p["cloud"] = r.get("cloud", 0) if copies.cloudy(p, r) else min(r.get("cloud", 0), p.get("cloud", 0))
-        if not self.bad(r) and r.get("cloud", 0) < have and not self.moved(p):        # more left out than there, or a place he does not use any more: that is no good one
+        if not self.bad(r) and not r.get("newer") and r.get("cloud", 0) < have and not self.moved(p):        # a file whose copy says something else, more left out than there, or a place he does not use any more: that is no good one
             p["good"] = r["ended"]
         return self.words(p, r)
 
@@ -547,7 +554,7 @@ class Backup:
                     copies.write(self.dir / f"{p['id']}.result.json", r)
             new, ring = r.get("ended") and r["ended"] != p.get("told"), True          # ring: Windows has no notification of it yet
             moved = self.moved(p) if new or windows else {}
-            news, must = moved and moved != p.get("moved"), self.bad(r) or copies.cloudy(p, r)
+            news, must = moved and moved != p.get("moved"), self.bad(r) or copies.cloudy(p, r) or copies.behind(p, r)
             if new and (here or not (must or news or p.get("asked") or not self.ahead(p))):          # only one that went well and will run again is told to an empty room
                 asked = p.pop("asked", False)
                 said, loud, ring = self.heard_of(p, r), must or asked, "pid" in r         # with that it broke off, and had no time to tell Windows

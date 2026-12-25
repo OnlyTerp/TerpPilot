@@ -231,14 +231,14 @@ class Book:
     """A table he may have copied from: its headings and its rows."""
 
     def __init__(self, table, title, seen=None):
-        self.table, self.title, self.seen = table, title, seen          # seen: the rows it had before he typed anything, for a table that stands next to the form
+        self.table, self.title, self.seen, self.beyond = table, title, seen, ""          # beyond: what a Google sheet has besides this list; seen: the rows it had before he typed anything, for a table that stands next to the form
         self.fill()
 
     def fill(self):
         t = self.table
         if isinstance(t, gdocs.Sheet):      # its list can begin further down, under a title
             (_, self.heads), *every = t.block() or [(0, [])]
-            self.spare, self.part, self.rows = None, t.part, [r for _, r in every]
+            self.spare, self.part, self.rows, self.beyond = None, t.part, [r for _, r in every], t.beyond
             self.columns = list(zip(*self.rows)) or [()] * len(self.heads)
             return
         every = [[t.text(t.row(n), c) for c in range(t.wide)] for n in t.rows]
@@ -312,9 +312,9 @@ class Look(teach.Watch):
             count = {}
             for r in sight.body:
                 if r["role"] == "ComboBox":
-                    name = flat(r["label"])[:99]
-                    count[name] = count.get(name, -1) + 1
-                    self.outset.setdefault((spot, teach.address(sight.url), name, r["hint"], count[name]), flat(r.get("value")))
+                    name, twin = flat(r["label"])[:99], teach.flat(r["label"])        # teach.py counts without numbers: "Size 1" and "Size 2" are two of one name
+                    count[twin] = count.get(twin, -1) + 1
+                    self.outset.setdefault((spot, teach.address(sight.url), name, r["hint"], count[twin]), flat(r.get("value")))
         at = (*spot, teach.address(sight.url))
         old, begun = self.books.get(at), any(d["do"] == "set" for d in self.steps)
         if old and time.time() - old["at"] < 3:
@@ -452,6 +452,7 @@ class Filler(bulk.Bulk):
         items = [dict(row=dict(label=labels[-1]), n=n, cells=cells, parts=tuple(x for f, x in zip(plan.fields, cells) if x and f.way) or ("(empty)",)) for n, cells in plan.items]
         self.total, self.where, self.wrong = len(items), self.place(), 0
         self.notes = [f"{plan.out} {'was' if plan.out == 1 else 'were'} left out, as the card said."] if plan.out else []
+        self.notes += [Rest.besides(plan).strip()] * bool(Rest.besides(plan))
         for at in range(0, len(items), CARD):
             group = items[at:at + CARD]
             some = [f"Rows {at + 1} to {at + len(group)} of {len(items)}. I ask again before the next ones"] * (len(items) > CARD)
@@ -491,10 +492,25 @@ class Filler(bulk.Bulk):
                 raise Trouble("another page is showing now, so I stopped" if all(here) and not old else "the form did not come up")
             self.terppilot.check()
             time.sleep(.04)
+        end = time.perf_counter() + 1
+        while name := self.leftover(rows, item["cells"]):       # some forms go back to their own choice only a moment later
+            if time.perf_counter() > end:
+                self.plan.open = bool(self.plan.first)          # nothing was typed, so the next row can go into this one
+                raise pilot.Stop(f"it has nothing for {name[:30]}, and the form still shows a choice of another row")
+            self.terppilot.check()
+            time.sleep(.04)
+        self.plan.chose = [old | {x} if x else old for x, old in zip(item["cells"], self.plan.chose)]        # it can break off halfway: then either one can stand there
         if self.web and self.swift:
             self.swiftly(here, item["cells"])
         self.plan.open, self.last = False, item["cells"]
-        return super().enter(item, [(r, None) for r in rows], then)
+        why = super().enter(item, [(r, None) for r in rows], then)
+        self.plan.chose = [{x} if x else old for x, old in zip(item["cells"], self.plan.chose)]
+        return why
+
+    def leftover(self, rows, cells):
+        """A choice that this row says nothing about, and the form shows what was chosen for another one: it would be saved with that. Gives the name of the field, or nothing."""
+        there = self.whole()
+        return next((f.name for f, r, x, old, own in zip(self.plan.fields, rows, cells, self.plan.chose, self.plan.own) if x is None and any(flat(c) != own and (now := self.now(dict(r, want=c), there)) and self.holds(now, c) for c in old)), None)
 
     def first(self, item, label):
         """What he pressed before he typed. Without it some programs write over the row before."""
@@ -652,7 +668,7 @@ class Rest:
         elif self.left():
             steps = None
         elif self.through():
-            return None, "All rows of that list are done."
+            return None, "All rows of that list are done." + self.besides(self.plan)
         elif not himself:
             raise Trouble("he has not shown how one is done")
         else:
@@ -666,7 +682,7 @@ class Rest:
         if above:
             plan.items, plan.above, plan.notes = plan.above + plan.items, [], [x for x in plan.notes if x != plan.over]
         if not plan.items:
-            return None, "There is no row left below that one." + f" There {'are' if len(plan.above) > 1 else 'is'} {len(plan.above)} above it: say, the ones above too." * bool(plan.above)
+            return None, "There is no row left below that one." + f" There {'are' if len(plan.above) > 1 else 'is'} {len(plan.above)} above it: say, the ones above too." * bool(plan.above) + self.besides(plan)
         return plan, None
 
     def run(self, plan):
@@ -688,6 +704,7 @@ class Rest:
         finally:
             plan.at = time.time()
 
+    besides = staticmethod(lambda plan: f" {plan.beyond}." if getattr(plan, "beyond", "") else "")
     many = staticmethod(lambda plan: f"{len(plan.items)} {'are' if len(plan.items) > 1 else 'is'}")
 
     def form(self, spot, site=""):
@@ -743,13 +760,15 @@ class Rest:
             if f.way and f.d["role"] in CHOSEN and there[n] and not stays and (not f.said or n in kept and f.said == began.get((spot, teach.address(f.d.get("url") or ""), flat(f.d["name"])[:99], f.d["auto"], f.d["nth"]))):
                 idle[n] = f.said or flat(filler.held(there[n]))
         over = f"Not in this list: the {len(above)} above it" if len(above) > 1 else "Not in this list: the one above it"
-        plan = Plan(spot=spot, site=site, fields=fields, first=first, then=then, open=opened, stays=stays, items=[], above=[], out=0, at=time.time(), over=over)
+        plan = Plan(spot=spot, site=site, fields=fields, first=first, then=then, open=opened, stays=stays, items=[], above=[], out=0, at=time.time(), over=over, beyond=book.beyond,
+                    chose=[{f.said} if f.said and f.d["role"] in CHOSEN else set() for f in fields],        # chose: for each list to choose from, what the form can still show of the rows before
+                    own=[flat(filler.held(there[n])) if f.said and f.d["role"] == "ComboBox" and there[n] and n not in kept else None for n, f in enumerate(fields)])        # own: what it goes back to by itself, seen after his row. That is no other row's
         taken = lambda row: [(f.way.make(row) or "") if f.way.make(row) != "" else idle.get(n, "") for n, f in enumerate(fields) if f.way and f.d["role"] != "CheckBox"]        # as it would be sent
         in_it = self.already(shelf, spot, book, [taken(book.rows[n]) for n in at], list(map(taken, above + rest)))
         out, doubt = [], []
         for n, row in enumerate(above + rest):
             cells = [f.way.make(row) if f.way else f.said for f in fields]
-            why = self.unfit(row, fields, cells, range(len(fields)) if stays else kept - set(idle)) or in_it(taken(row)) and "is in the form's own list already"
+            why = self.unfit(row, fields, cells, range(len(fields)) if stays else kept - set(idle)) or in_it(taken(row))
             if not any(x for f, x in zip(fields, cells) if f.way):
                 continue
             cells = [x or idle.get(n) or x for n, x in enumerate(cells)]
@@ -761,7 +780,7 @@ class Rest:
         plan.out = len(out)
         notes += [f"Left out: {'; '.join(out[:8])}" + f"; and {len(out) - 8} more" * (len(out) > 8)] * bool(out)
         notes += [f"Look at the names with three words: {', '.join(doubt[:6])}"] * bool(doubt)
-        plan.notes = notes + [over] * bool(plan.above)
+        plan.notes = notes + [over] * bool(plan.above) + [book.beyond] * bool(book.beyond)
         plan.head = ", ".join(f.name + (f" from {' and '.join(map(book.head, f.way.cols))}" if [name_of(book.heads[c]) for c in f.way.cols] != [name_of(f.name)] else "") for f in fields if f.way) + ":"
         return plan
 
@@ -778,20 +797,25 @@ class Rest:
 
     @staticmethod
     def already(shelf, spot, book, his, others):
-        """Is a row in the list that stands next to the form? What that list shows of a row, his own one there tells. Each entry stands for one row."""
+        """Is a row in the list that stands next to the form? What that list shows of a row, his own one there tells. Each entry stands for one row.
+        Gives what to ask about each row: that gives why it is left out, or nothing."""
         near = [s for s in shelf if s.spot == spot and s.book.rows != book.rows]
         there = [" | ".join(r).casefold() for s in near if s.at == max(x.at for x in near) for r in s.book.rows]
         shows = lambda x, line: x.casefold() in line and bool(re.search(rf"(?<!\w){re.escape(x.casefold())}(?!\w)", line))
         mine = max(there, key=lambda line: sum(bool(x) and shows(x, line) for x in his[0]), default="")
         used = [i for i, x in enumerate(his[0]) if x and shows(x, mine)]
         if not used or len(used) == 1 and len({r[used[0]] for r in his + others}) < len(his + others):
-            return lambda values: False     # nothing there tells one row from another
+            return lambda values: ""        # nothing there tells one row from another
 
         def one(values):
-            hit = next((line for line in there if all(values[i] and shows(values[i], line) for i in used)), None)
-            if hit:
-                there.remove(hit)
-            return bool(hit)
+            own = [i for i in used if values[i]]        # an empty cell can show there as anything: the form has put its own choice in, or a line
+            hits = [line for line in there if own and all(shows(values[i], line) for i in own)]
+            if own != used:                 # one that is another row's to the last cell is not this one
+                hits = [line for line in hits if not any(all(r[i] and shows(r[i], line) for i in used) for r in his + others)]
+            if hits and (own == used or sum(all(r[i] == values[i] for i in own) for r in his + others) == 1):
+                there.remove(hits[0])
+                return "is in the form's own list already"
+            return "may be in the form's own list already" if hits else ""
         for r in his:
             one(r)
         return one

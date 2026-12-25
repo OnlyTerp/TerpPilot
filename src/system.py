@@ -902,6 +902,16 @@ def poured(a, b, stopped):
     return b
 
 
+def cleared(folder):
+    """Takes the half copy of a folder away again, also files that are marked as read-only, as in every git repository. Is all of it gone?"""
+    def again(do, path, _):
+        with contextlib.suppress(OSError):
+            os.chmod(path, stat.S_IWRITE)
+            do(path)
+    shutil.rmtree(folder, onerror=again)
+    return not os.path.lexists(folder)
+
+
 def round_and_round(top, to):
     """For copying a folder: which links in it to leave out, because they lead back to a folder they lie in, or into the copy, and there would be no end."""
     real = lambda p: os.path.normcase(os.path.realpath(p))
@@ -914,7 +924,7 @@ def round_and_round(top, to):
             try:
                 kind = os.lstat(path).st_file_attributes
             except OSError:
-                continue
+                kind = 0x410                    # nobody knows, so it is taken for a link to a folder: that one is looked at closest
             at = real(path) if kind & 0x400 else os.path.join(here, os.path.normcase(name))          # only a link can lead anywhere else
             if at in above:
                 out.append(name)
@@ -2137,6 +2147,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             else:
                 undo.recycled(self.host, [b])
         size_, far = os.path.getsize(a), not same and os.path.splitdrive(a)[0].casefold() != os.path.splitdrive(b)[0].casefold()
+        folder = os.path.isdir(a)               # asked now: a stick that is pulled out halfway takes the answer along
         try:
             if move and not far:
                 try:
@@ -2149,14 +2160,15 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 ours = not os.path.lexists(b)
                 shutil.copytree(a, b, ignore=round_and_round(a, b), copy_function=bring) if os.path.isdir(a) else bring(a, b)
         except (OSError, Trouble) as e:
-            if ours and not isinstance(e, FileExistsError):         # only the half copy that was begun here goes away again, never what was there before
-                shutil.rmtree(b, True) if os.path.isdir(b) else os.path.exists(b) and os.remove(b)
+            # only the half copy of a folder that was begun here goes away again, never what was there before. Of a single file Windows takes the half away itself: one that lies there now is somebody else's
+            stays = ours and folder and not isinstance(e, FileExistsError) and not cleared(b)
             if isinstance(e, shutil.Error):     # a folder: all that did not work, with both names and why
                 bad = [os.path.basename(x[0]) for x in e.args[0]]
-                raise Trouble(f"{bad[0]} could not be copied" + f", and {len(bad) - 1} more" * (len(bad) > 1) + ", so I took the half copy away again")
+                raise Trouble(f"{bad[0]} could not be copied" + f", and {len(bad) - 1} more" * (len(bad) > 1) + (f". Part of the copy is still in {os.path.basename(b)}, because Windows did not let me take it away" if stays else ", so I took the half copy away again"))
             if isinstance(e, FileExistsError):
                 raise Trouble(f"{os.path.basename(b)} already exists there by now, so I left both as they are")
-            raise e if isinstance(e, Trouble) else Trouble("another program has that file open" if getattr(e, "winerror", 0) == 32 else f"Windows said no: {e.strerror or e}")
+            why = str(e) if isinstance(e, Trouble) else "another program has that file open" if getattr(e, "winerror", 0) == 32 else f"Windows said no: {e.strerror or e}"
+            raise Trouble(f"{why}. Part of the copy is still in {os.path.basename(b)}, because Windows did not let me take it away") if stays else e if isinstance(e, Trouble) else Trouble(why)
         if not os.path.exists(b) or os.path.isfile(b) and os.path.getsize(b) != size_ or move and not far and not same and os.path.exists(a):
             raise Trouble("it did not arrive as it should")
         if move and far:
