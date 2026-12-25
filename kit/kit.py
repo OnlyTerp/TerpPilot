@@ -51,6 +51,8 @@ def new(name, like=""):
     if not re.fullmatch(r"[a-z][a-z0-9_]{1,23}", name):
         better = re.sub(r"\W+", "_", name.casefold()).strip("_0123456789")[:24]
         sys.exit("The name has to be one word in small letters" + (f", such as {better}" if re.fullmatch(r"[a-z][a-z0-9_]{1,23}", better) else "") + ".")
+    if re.fullmatch(r"con|prn|aux|nul|(com|lpt)\d", name):
+        sys.exit(f"Windows keeps the name {name} for itself. Take another name.")
     if any((p / name).exists() for p in OWN):
         sys.exit(f"There is an add-on called {name} already.")
     if name in hosts.ADDONS or name == "all":
@@ -261,7 +263,7 @@ def everyone():
     Never one from data/addons: a check runs the add-on and its test, and that one may be a stranger's that nobody has read yet."""
     bad = []
     for name in sorted({p.parent.name for place in (OWN[0], EXAMPLES) for p in place.glob("*/addon.toml")}):
-        r = subprocess.run([sys.executable, __file__, "check", name], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        r = subprocess.run([sys.executable, __file__, "check", "--shipped", "--", name], capture_output=True, text=True, encoding="utf-8", errors="replace")
         wrong = [x for x in r.stdout.split("\n###")[0].splitlines() if not x.startswith("PASS")]
         print("PASS" if not r.returncode else "FAIL", name, *("\n     " + x for x in wrong + r.stderr.splitlines() * bool(r.returncode)), flush=True)
         bad += [name] * bool(r.returncode)
@@ -312,7 +314,10 @@ if __name__ == "__main__":
     p.add_argument("--like", default="", help="for new: which example to start from")
     p.add_argument("--live", action="store_true")
     p.add_argument("--reps", type=int, default=1)
+    p.add_argument("--shipped", action="store_true", help="for check: never one from data/addons, also if it has the same name")
     a = p.parse_args()
+    if a.shipped:
+        extras.PLACES = (OWN[0], EXAMPLES)
     if a.do == "try" and not a.words:
         p.error('try needs a sentence or a step, such as: try dice "flip a coin", or: try dice sides=6')
     try:
