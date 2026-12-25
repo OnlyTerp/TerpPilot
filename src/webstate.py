@@ -85,7 +85,7 @@ WHOLE = {kind: re.compile("(?:" + "|".join(rules) + ")") for kind, rules in dict
           r"(?:la |cette )?page (?:est )?(?:non trouvée|introuvable|inexistante)", r"(?:la |cette )?page (?:demandée )?n'(?:existe (?:pas|plus)|est (?:pas|plus) disponible|a pas été trouvée)", r"(?:non trouvé|introuvable)",
           r"(?:la |esta )?página (?:no (?:encontrada|ha sido encontrada|fue encontrada|se (?:ha )?(?:encontró|encontrado|encuentra|puede encontrar)|existe|disponible|está disponible)|(?:que buscas|solicitada) no existe)", r"no (?:se )?(?:ha )?(?:encontr\w+|podido encontrar|hemos encontrado) (?:la|esta) página", r"no encontrad[ao]",
           r"(?:la |questa )?pagina (?:non (?:è stata trovata|trovata|esiste(?: più)?|disponibile|è disponibile)|inesistente)", r"non trovat[ao]", r"(?:a |esta |essa )?página não (?:encontrada|existe(?: mais)?|disponível|está disponível|foi encontrada)", r"não encontrad[ao]"),
-    forbidden=(r"access (?:is |was |has been )?(?:denied|forbidden|restricted|blocked)", r"forbidden", r"(?:permission denied|not authorized|unauthorized access)", r"you(?:'ve| have) been blocked", r"you (?:don't|do not) have (?:access|permission)(?: to (?:this|the) \w+)?", r"you need (?:access|permission)", r"request access",
+    forbidden=(r"access (?:is |was |has been )?(?:denied|forbidden|restricted|blocked)", r"forbidden", r"(?:permission denied|not authorized|unauthorized access)", r"you(?:'ve| have) been blocked", r"you (?:don't|do not) have (?:access|permission)(?: to (?:this|the) \w+)?", r"you need (?:access|permission)",
                r"zugriff (?:verweigert|nicht erlaubt)|zugang verweigert|kein zugriff", r"accès (?:refusé|interdit)", r"acceso (?:denegado|prohibido|restringido)", r"accesso (?:negato|vietato|non consentito)", r"acesso (?:negado|proibido|bloqueado)"),
     many=(r"too many requests", r"(?:you(?:'re| are) being )?rate[- ]?limited", r"rate limit(?: exceeded| reached)?", r"zu viele anfragen", r"trop de requêtes", r"demasiadas (?:solicitudes|peticiones)", r"troppe richieste", r"(?:muitas|demasiadas) (?:solicitações|requisições|pedidos)"),
     server=(r"(?:internal )?server error", r"bad gateway", r"backend fetch failed", r"gateway time-?out", r"(?:service|site|website) (?:is )?(?:temporarily )?unavailable", r"web server received an invalid response.*", r"web server is (?:down|returning an unknown error)", r"(?:connection timed out|origin is unreachable|host error)", r"application error", r"this page is taking too long to load", r"something went wrong(?: on our (?:end|side))?", r"an error (?:has )?occurred",
@@ -136,10 +136,15 @@ SOLD = re.compile(r"(?:(?:this|the) (?:item|product|listing|event|show|size|arti
                   r"(?:leider |derzeit |zurzeit |momentan )*(?:ausverkauft|nicht (?:lieferbar|auf lager|mehr verfügbar)|vergriffen)|(?:actuellement |temporairement )?(?:épuisé|en rupture de stock|rupture de stock)|actuellement indisponible|(?:temporalmente )?(?:agotad[oa]|sin stock|sin existencias)|actualmente no disponible|(?:temporaneamente |attualmente )?esaurit[oa]|attualmente non disponibile|(?:temporariamente )?(?:esgotado|sem estoque)|atualmente indisponível)[.!]?")
 IS_ON = re.compile(r"(?:this|the) \w+ is (?:currently |now )*available[.!]?")
 BUY = re.compile(r"(?:add to|in den|ajouter au|añadir (?:al|a la)|agregar al|aggiungi al|adicionar ao)\b.{0,6}\b(?:cart|bag|basket|warenkorb|panier|carrito|cesta|carrello|carrinho)|(?:buy|order|book|pre-?order|get tickets|jetzt kaufen|acheter|comprar|acquista)\b")
-TALK = re.compile(r"(?:(?:leave a |add a |post a )?(?:comment|reply|answer)|antworten|kommentieren|répondre|commenter|responder|comentar|rispondi|commenta|close issue|forward|send|senden|envoyer|enviar|invia)\b(?!.{12})")
-MEDIA = re.compile(r"(?:play|watch|listen|like|rate|trailer|abspielen|ansehen|regarder|écouter|reproducir|ver|guarda|ascolta|assistir|ouvir)\b(?!.{25})")
+TALK = re.compile(r"(?:(?:leave a |add a |post a )?(?:comment|reply|answer)|antworten|kommentieren|répondre|commenter|responder|comentar|rispondi|commenta|close issue|edit|publish|preview|bearbeiten|veröffentlichen|modifier|publier|editar|publicar|modifica|pubblica|forward|send|senden|envoyer|enviar|invia)\b(?!.{12})")
+MEDIA = re.compile(r"(?:play|shuffle|start game|new game|notify me|watch|listen|like|rate|trailer|abspielen|ansehen|regarder|écouter|reproducir|ver|guarda|ascolta|assistir|ouvir)\b(?!.{25})")
+LASTS = re.compile(r"\b\d+ ?h(?:rs?)? ?\d+ ?m(?:in)?\b|\b\d+ (?:min|songs?|tracks?|episodes?|titel|titres|canciones|brani|faixas)\b")         # how long a film is, how many songs
+# It explains the error, or somebody asks or reports it: a page of help, a ticket, the site that tells how a service is doing
+EXPLAINS = re.compile(r"\b(?:status code|error|message|warning) (?:\w+ ){0,3}(?:indicates|means|appears when|is (?:shown|returned|displayed))|\bthis (?:message|error|warning) (?:appears (?:when|if|because)|means|is shown)|\byou(?:'ll| will)? (?:may |might )?(?:see|get) this (?:when|if|message|error)|^common causes|^how to (?:fix|solve|resolve)|^(?:was|is) this (?:page |article |answer )?helpful|\b(?:opened|closed) this (?:issue|ticket)|^(?:asked|reported|opened) by\b|^assignee\b|"
+                      r"\bdiese (?:fehler)?meldung (?:erscheint|bedeutet)|^war (?:das|dieser artikel) hilfreich|\bce message (?:s'affiche|apparaît|signifie)|\beste (?:mensaje|error) (?:aparece|significa)|\bquesto (?:messaggio|errore) (?:appare|compare|significa)|\besta mensagem (?:aparece|significa)|"
+                      r"^(?:all systems|(?:.{2,30} )?)(?: )?operational$|^next maintenance|\bwill be (?:undergoing|performing|doing) .{0,20}maintenance")
 PRICE = re.compile(r"[$€£]\s?\d|\d\s?(?:€|eur\b|usd\b|zł)")
-WAIT = re.compile(r"(?:(?:the )?page (?:is )?)?(?:loading|please wait|wird geladen|lädt|laden|bitte warten|chargement(?: en cours)?|veuillez patienter|cargando|espere(?: por favor)?|caricamento(?: in corso)?|attendere(?: prego)?|carregando|aguarde|a carregar)(?: (?:your|the (?:page|data|content|results)|more|data|content|results|messages|page|ihre|deine|daten)\b.{0,16})?[.… ]*|(?:loading )?spinner")
+WAIT = re.compile(r"(?:(?:the )?page (?:is )?)?(?:loading|please wait|wird geladen|lädt|laden|bitte warten|chargement(?: en cours)?|veuillez patienter|cargando|espere(?: por favor)?|caricamento(?: in corso)?|attendere(?: prego)?|carregando|aguarde|a carregar)(?: (?:your|the (?:page|data|content|results)|data|content|results|messages|page|ihre|deine|daten)\b.{0,16})?[.… ]*|(?:loading )?spinner")
 
 OOPS = re.compile(r"^(?:(?:oops|ooops|whoops|uh[- ]?oh|oh no|ouch|sorry|we're sorry|ups|hoppla|entschuldigung|leider|oups|désolée?s?|vaya|lo sentimos|ops|spiacenti|siamo spiacenti|desculpe)\b[\s!.,:;…-]*(?:but |the |aber )?)+")
 WORD = r"(?:error|status|fehler|erreur|errore|erro)"
@@ -199,22 +204,24 @@ def made(kind, code=None):
     return State(kind, text if text.endswith(".") else f"{text} ({code})." if code else text + ".", helps, code)
 
 
-def browsers_own(own, title, lines, busy):
+def browsers_own(own, title, url, lines, busy):
     """The page that the browser itself shows in place of the one he wanted."""
     if not own and (sum(len(x["words"].split()) for x in lines) > 130 or busy > 14):        # an article about ERR_CONNECTION_RESET
         return None
     found = next((m[1].casefold() for x in lines for m in [CODE.fullmatch(x["words"])] if m), None)
     head = next((k for x in sorted(lines, key=lambda x: -x["size"])[:3] for k, rule in HEADLINE if rule.fullmatch(x["words"].strip(" ."))), None)
     crashed = any(CRASH.fullmatch(x["words"]) for x in lines)
-    if found and (own or head):
+    # without its own address, the title has to fit as well: a page of help about "Unable to connect" has another one
+    named, host = plain_line(title), urlsplit(url).hostname or ""
+    fits = re.match(r"(?:privacy error|datenschutzfehler|error de privacidad|errore di privacy|erro de privacidade|security error|problem loading page|server not found|seiten-ladefehler)(?: [-\u2013\u2014|]|$)|erreur liée|warning: potential|fehler: ", named)
+    if found and (own or head and (fits or not url or host and host in named)):
         return made(next((k for k, rule in OF_CODE if rule.search(found)), "failed"))
     if crashed and (own or head == "crash"):
         return made("crash")
     if own:
         number = next((n for x in lines for rest, n, called in [core(x["words"])] if n and called and not rest), None)
         return made(CODES[number], number) if number in CODES else made(head or "failed")
-    # without its own address, the title has to fit as well: a page of help about "Unable to connect" has another one
-    return made(head) if head and head != "crash" and re.match(r"privacy error|datenschutzfehler|erreur liée|error de privacidad|errore di privacy|erro de privacidade|security error|problem loading page|server not found|warning: potential|fehler: |seiten-ladefehler", plain_line(title)) else None
+    return made(head) if head and head != "crash" and fits else None
 
 
 def state(title, url, rows, loading=False):
@@ -226,7 +233,7 @@ def state(title, url, rows, loading=False):
         return None                             # settings, a new tab, an app
     lines = lines_of(rows[:400])
     press = [(plain_line(r["label"]), r.get("enabled") is not False) for r in rows if r["role"] in overlay.PRESS]
-    if it := browsers_own(own, title, lines, len(press)):
+    if it := browsers_own(own, title, url, lines, len(press)):
         return it
     if not url:
         return None
@@ -244,11 +251,19 @@ def state(title, url, rows, loading=False):
         return it
     if wall and (handover.about(seen) or count < 60 and len(press) < 8):
         return made("signin")
-    if it := shop(url, title, rows, said, press):
+    if it := shop(url, title, rows, lines, said, press):
         return it
     if count < 40 and len(press) < 25 and any(WAIT.fullmatch(x["words"]) for x in text) or loading and count < 40:
         return made("loading")
     return None if any(r.get("label") or r["role"] not in ("Text", "Group") for r in rows) else made("loading" if loading else "blank")
+
+
+def about_it(url, kinds):
+    """Is the address that of a page about this error? "/http/404", "/wiki/Access_denied". A site's own error page lies at the top, in a language, or under "error"."""
+    way = [x for x in unquote_plus(urlsplit(url).path).casefold().split("/") if x]
+    if len(way) < 2 or re.search(r"err|fehler|^(?:pages?|static|public|[a-z]{2}(?:[-_][a-z]{2})?)$", way[-2]) or re.search(r"\.\w+$", way[-1]):
+        return False
+    return names(re.sub(r"[-_+]+", " ", way[-1]))[0] in kinds
 
 
 def says_itself(title, url, rows, lines, said, press, count):
@@ -271,7 +286,7 @@ def says_itself(title, url, rows, lines, said, press, count):
     for x in heads:
         kind, number, sure = names(x["words"])
         if not sure and len(x["words"]) <= 90:
-            kind, sure = next((k for k in SAYS if k not in ("gone", "server", "upkeep", "expired", "many", "queue") and SAYS[k].search(x["words"])), None), 2       # those say it in the small print of other pages too
+            kind, sure = next((k for k in SAYS if k not in ("gone", "server", "upkeep", "expired", "many", "queue") and SAYS[k].search(x["words"]) and x["words"] != "request access"), None), 2       # those say it in the small print of other pages too
             sure = 2 if kind else 0
         if len(x["words"]) <= 120 and SURE.match(x["words"]):
             kind, sure = "gone", 3
@@ -300,9 +315,11 @@ def says_itself(title, url, rows, lines, said, press, count):
         add("queue", "title", 3)
     typed = " ".join([plain_line(r.get("value")) for r in rows if r["role"] == "Edit"] + [plain_line(unquote_plus(urlsplit(url).query))] * bool(ASK.search(url)))
     sells = any(ok and BUY.match(label) for label, ok in press)
-    if any(TALK.match(label) for label, _ in press):
+    if any(TALK.match(label) for label, _ in press) or any(EXPLAINS.search(x["words"]) for x in said):
         return None                             # a mail, a ticket or a question about it
-    has = any(MEDIA.match(label) for label, _ in press)         # a film or a song can be called "Access Denied"
+    if about_it(url, score) or any(n and rest and kind not in score for x in lines if x["role"] == "Hyperlink" for (kind, n, _), rest in [(names(x["words"]), core(x["words"])[0])]):
+        return None                             # one of a row of pages, each about another error
+    has = any(MEDIA.match(label) for label, _ in press) or any(LASTS.search(x["words"]) for x in said)         # a film or a song can be called "Access Denied"
     best = None
     for kind, have in score.items():
         total = sum(have.values()) - 3 * (prose >= 90)
@@ -342,7 +359,7 @@ def closed_off(said, press, count, many):
     return None
 
 
-def shop(url, title, rows, said, press):
+def shop(url, title, rows, lines, said, press):
     """Nothing found, or the one thing on this page cannot be had."""
     words = [x["words"] for x in said if len(x["words"]) <= 200]
     looks = ASK.search(url) or re.search(r"\bsearch\b|\bsuche\b|\brecherche\b|\bbúsqueda\b|\bricerca\b|\bbusca\b", plain_line(title))
@@ -351,7 +368,8 @@ def shop(url, title, rows, said, press):
     off = [x for x in words + [label for label, _ in press] if SOLD.fullmatch(x) and not IS_ON.fullmatch(x)]
     # one thing, not a list where some are sold out, and nothing on it to buy after all
     tops = {r["at"][1] for r in rows if r["role"] == "Text" and SOLD.fullmatch(plain_line(r["label"]))}
-    if off and len(tops) < 2 and not looks and not any(ok and BUY.match(label) for label, ok in press) and sum(bool(PRICE.search(plain_line(r["label"]))) for r in rows if r["role"] in ("Text", "Hyperlink")) < 5:
+    whose = next((lines[n - 1] for n, x in enumerate(lines) if n and x["role"] == "Text" and SOLD.fullmatch(x["words"])), None)         # "Bee Band", a link, and "Sold out" behind it: one of several
+    if off and not (whose and whose["role"] == "Hyperlink") and len(tops) < 2 and not looks and not any(ok and BUY.match(label) for label, ok in press) and sum(bool(PRICE.search(plain_line(r["label"]))) for r in rows if r["role"] in ("Text", "Hyperlink")) < 5:
         return made("soldout")
     return None
 
@@ -369,7 +387,7 @@ def note(page):
         return ""
     if it.kind == "unsafe":
         return it.text + " Never go past it. End with fail and say so."
-    return it.text + (" So what he wants is not here, and nothing is done yet: try another way, or end with fail and say this." + " If a form was just sent, do not send it again: nobody knows whether it went through." * (it.kind in NETWORK | {"server"}) if it.kind in BROKEN else " Do not load it again." if it.kind == "queue" else "")
+    return it.text + (" Unless that is what he wanted, such as after deleting it, he does not have what he asked for: try another way, or end with fail and say this." + " If a form was just sent, do not send it again: nobody knows whether it went through." * (it.kind in NETWORK | {"server"}) if it.kind in BROKEN else " Do not load it again." if it.kind == "queue" else "")
 
 
 UNKNOWN = "If that sent something, I cannot tell whether it went through."

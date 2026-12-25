@@ -136,7 +136,15 @@ def planner():
     r, b = run("Open the old kettle page on kettle.example", "home", "gone", [dict(do="click", id=2), done("moved")]); check("a press that led to an error, with a check that holds", r["status"] == "fail" and "does not exist" in r["say"], r)
     r, b = run("Send my kettle review", "home", "bad", [dict(do="click", id=2), done("nginx")]); check("a site that broke after a press: nobody knows whether it was sent", r["status"] == "fail" and "cannot tell whether it went through" in r["say"] and "Try again" not in r["say"] and b.saw and "reload" not in str(r["steps"]), r)
     r, b = run("Show me the 404 page of kettle.example", "home", "gone", [go], [done("Page not found")]); check("unless it is the error that he wants", r["status"] == "done", r)
+    r, b = run("Delete my kettle review", "home", "gone", [dict(do="click", id=3), done("moved")], [done("moved")]); check("what he had deleted is gone, and that is what he wanted", r["status"] == "done", r)
     r, b = run("Sign me out of kettle.example", "home", "bye", [dict(do="click", id=2), done("signed out")]); check("signed out is what he wanted", r["status"] == "done", r)
+
+
+    def astray(goal, step, role="Button", name="", start="home"):
+        first = tab(start); return pilot.TerpPilot.astray(Fake(steps=[dict(step, name=name)], window=tab("gone"), goal=goal, touched={name: role}), {1: first})
+    check("a press that led to a page that is missing", astray("open the old kettle", dict(do="click", id=2), "Hyperlink", "Old kettle") and astray("send it", dict(do="key", keys="enter")))
+    check("the tab behind the one he closed, or another tab, is no news", not astray("put that tab away", dict(do="key", keys="ctrl+w")) and not astray("the next tab please", dict(do="key", keys="ctrl+tab")) and not astray("the other one", dict(do="click", id=90), "TabItem", "Old kettle"))
+    check("what he had deleted is gone", not astray("Get rid of my review", dict(do="click", id=3), "Button", "Delete") and not astray("delete my review", dict(do="click", id=3), "Button", "Yes") and not astray("lösch das", dict(do="click", id=3), "Button", "Löschen"))
 
 
 def in_chrome():
