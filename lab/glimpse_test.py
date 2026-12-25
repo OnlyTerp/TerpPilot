@@ -43,11 +43,13 @@ for do in ("set", "add"):
     b = Box(.02, "old words", most=5); b.adding = do == "add"
     try: getattr(b, do)(row, "Ada Lovelace"); check(f"{do}: half of the text is not all of it", False)
     except Stop as e: check(f"{do}: half of the text is not all of it", True, str(e)[:60])
+for do, had, text in (("add", "yes yes", "yes"), ("add", "go go", "go go go"), ("set", "Ada", "Ada")):
+    b = Box(0, had); b.adding = do == "add"; getattr(b, do)(row, text); check(f"{do} {text!r} where {had!r} stood: the old text could pass for it, so not before 30 ms", clock[0] - b.typed[1] > .0299, f"{1000 * (clock[0] - b.typed[1]):.0f} ms")
 
 waits = []
 for ms in range(5, 200, 7):
     b, gone = Box(0), [None]
-    rect = types.SimpleNamespace(left=0, right=9, top=0, bottom=9); el = types.SimpleNamespace(FindFirst=lambda *a: types.SimpleNamespace(CurrentBoundingRectangle=rect))
+    rect = types.SimpleNamespace(left=0, right=9, top=0, bottom=9); cross = types.SimpleNamespace(CurrentBoundingRectangle=rect, CurrentClassName="TabCloseButton"); el = types.SimpleNamespace(FindAll=lambda *a: types.SimpleNamespace(Length=1, GetElement=lambda i: cross))
     page.client = lambda: types.SimpleNamespace(CreatePropertyCondition=lambda *a: None)
     b.tap = lambda *a, ms=ms: gone.__setitem__(0, clock[0] + ms / 1000)
     page.tabs = lambda hwnd: [dict(id=1, selected=True, el=el)] * (gone[0] is None or clock[0] < gone[0]) + [dict(id=2, selected=False, el=el)]
@@ -56,4 +58,7 @@ check("close_tab: seen soon after it is gone, not before", -1e-6 < min(waits) an
 page.tabs = lambda hwnd: [dict(id=1, selected=True, el=el), dict(id=2, selected=False, el=el)]
 try: b.close_tab(); check("a tab that stays is not called closed", False)
 except Stop as e: check("a tab that stays is not called closed", "still open" in str(e))
+blink = iter([0, 1]); page.tabs = lambda hwnd: [dict(id=1, selected=True, el=el), dict(id=2, selected=False, el=el)] if next(blink, 0) != 1 else []
+try: b.close_tab(); check("tabs that cannot be read for a moment are not a tab that closed", False)
+except Stop as e: check("tabs that cannot be read for a moment are not a tab that closed", "still open" in str(e))
 print(f"{n - bad}/{n}"); sys.exit(bool(bad))

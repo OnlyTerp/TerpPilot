@@ -784,7 +784,7 @@ class Lift:
             self.wheel(-far, .15)               # the keys that say stop may still be down
 
 
-GLIMPSE = .01               # between two looks for all of a typed text, or for a tab that is to go. A look is cheap, and what it has to see is the same however often it is asked
+GLIMPSE = .01               # between two looks for all of a typed text, or for a tab that is to go. A look is cheap. What the old text of the box could pass for is looked for less often: see pause()
 
 
 def bubbles(hwnd):
@@ -1398,7 +1398,8 @@ class Page(Window):
         end = time.perf_counter() + 2
         while time.perf_counter() < end:
             time.sleep(GLIMPSE)
-            if now["id"] not in [t["id"] for t in tabs(self.at["window_id"])]:
+            left = [t["id"] for t in tabs(self.at["window_id"])]
+            if left and now["id"] not in left:              # there were two at least, so none at all means that they could not be read just now
                 return
         raise Stop("the tab is still open; the page may be asking something first")
 
@@ -1718,6 +1719,10 @@ class Page(Window):
         except comtypes.COMError:
             return True
 
+    def pause(self, r, had, text):
+        """Seconds between two looks for a text typed after `had`. "yes" after "yes yes" seems to be there before a letter has arrived, so that one is given longer."""
+        return .03 if self.took(r, text, had + text.rstrip()[:-1], True) else GLIMPSE
+
     def add(self, r, value):
         """Type after what is already in the box."""
         had = self.value_of(r)
@@ -1733,9 +1738,9 @@ class Page(Window):
             time.sleep(.15)
             value = ("" if had[-1:].isspace() or value[:1] in "\n ,.;:!?" else "\n" if many else " ") + value
         self.write(value, many)
-        end = time.perf_counter() + 1.2 + len(value) / 1000
+        end, pause = time.perf_counter() + 1.2 + len(value) / 1000, self.pause(r, had, value)
         while time.perf_counter() < end:
-            time.sleep(GLIMPSE)
+            time.sleep(pause)
             now = " ".join(self.value_of(r).split())
             if self.took(r, value, now, True) and len(now) >= len(" ".join(had.split())):
                 return
@@ -1782,12 +1787,12 @@ class Page(Window):
                 self.write(bit, many, True)
             gap = ""
         text = flow.text
-        end = time.perf_counter() + 1.2 + len(text) / 1000
+        end, pause = time.perf_counter() + 1.2 + len(text) / 1000, self.pause(r, had, text)
         while not lost and time.perf_counter() < end:
             now = flat(self.value_of(r))
             if self.took(r, text, now, True) and (add or len(now) <= len(flat(text)) + 2 or self.took(r, text, now)):
                 return
-            time.sleep(GLIMPSE)
+            time.sleep(pause)
         if here:
             raise Stop("not all of the text arrived where the cursor was")
         before = "" if not add or not had else had + ("" if had[-1:].isspace() else "\n" if many else " ")
@@ -1898,8 +1903,9 @@ class Page(Window):
             elif had or self.pictures(r):
                 self.key("backspace")
             now, since, end = None, 0, time.perf_counter() + 1 + len(flat) / 1000
+            again = .03 if not want or self.took(r, want, had) else GLIMPSE        # the same text once more, or none: what stood there, or a box that cannot be read just now, looks like it
             while time.perf_counter() < end:
-                time.sleep(GLIMPSE)
+                time.sleep(again)
                 seen = text()
                 if seen == want or self.took(r, want, seen):
                     return
