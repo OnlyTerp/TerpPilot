@@ -9,6 +9,14 @@ They are all off until you switch them on. [Add-ons that others wrote](ADDONS.md
 
 Switch them on in TerpPilot's settings, under **Add-ons**.
 
+### air
+
+Air quality, UV index and pollen, now, today or tomorrow. A forecast by CAMS, through Open-Meteo, which gets the name of the town and roughly where it is.
+
+- **Say:** *How is the air in Lisbon right now?* *Will I need sunscreen tomorrow?*
+- **It may:** use the internet, only geocoding-api.open-meteo.com and air-quality-api.open-meteo.com
+- **By:** TerpPilot, version 1\.0
+
 ### convert
 
 Converts units exactly, without a model: lengths, weights, temperatures, cooking measures, speed, area, fuel use, data sizes, pressure, energy, power and time. It says which gallon, cup, ton or ounce it took. No currencies.
