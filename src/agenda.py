@@ -60,8 +60,12 @@ def clock(text, part, floor=None):
 
 
 def stretch(a, b, part, floor=None):
-    """The same for "from nine to five": where it begins and ends."""
+    """The same for "from nine to five": where it begins and ends. An a.m. or p.m. behind the second one is about the first one too: "from six to ten am" is no evening."""
     x = clock(a, part, floor)
+    if re.search(r"[ap] ?m$", b) and not re.search(r"[ap] ?m$|noon|midnight", a):
+        y = clock(b, part)
+        y += 86400 * (y <= x % 43200)                   # "from ten to two am"
+        return range(x % 43200, y, 43200)[-1], y
     y = clock(b, part, x)
     if y <= x:                                          # "from ten to two"
         y += 43200 if x < y + 43200 else 86400

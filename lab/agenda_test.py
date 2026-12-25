@@ -327,6 +327,9 @@ def spans():
     for said, want in (("from 9 to 5", "today from 9 AM to 5 PM, 10:05 to 17:00"), ("between 10 and 2", "today from 10 AM to 2 PM, 10:05 to 14:00"), ("from 9 to 12", "today from 9 AM to noon, 10:05 to 12:00"),       # it is still going on
                        ("from 7 to 8", "today from 7 to 8 PM, 19:00 to 20:00"), ("from 9 to 10", "today from 9 to 10 PM, 21:00 to 22:00"), ("from 10 to 11 tonight", "tonight from 10 to 11 PM, 22:00 to 23:00"), ("tomorrow from 9 to 5", "tomorrow from 9 AM to 5 PM, 09:00 to 17:00")):       # it is over, or he says which one
         s = span(said, datetime(2026, 12, 23, 10, 5)); got = s and f"{s.label}, {s.since:%H:%M} to {s.until:%H:%M}"; check(f"at five past ten, {said!r}", got == want, got)
+    for said, want in (("tomorrow from 6 to 10 am", "tomorrow from 6 to 10 AM"), ("tomorrow from 10 to 11 pm", "tomorrow from 10 to 11 PM"), ("tomorrow from 10 to 2 am", "tomorrow from 10 PM to 2 AM"), ("from 10 to 11 am", "today from 10 to 11 AM"),
+                       ("tomorrow from 9 to 5 pm", "tomorrow from 9 AM to 5 PM"), ("tomorrow from 12 to 1 pm", "tomorrow from noon to 1 PM"), ("tomorrow from quarter to 9 to 10 am", "tomorrow from 8:45 to 10 AM"), ("friday night from 12 to 2 am", "on Friday night from midnight to 2 AM")):
+        s = span(said, datetime(2026, 12, 23, 10, 5)); check(f"one am or pm for both: {said!r}", s and s.label == want, s)
 
 
 ALL = dict(format=format_, zone=zone_, spans=spans, says=says, address=address, brief=brief, session=session, speed=speed)
