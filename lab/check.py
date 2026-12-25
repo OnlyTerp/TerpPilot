@@ -30,6 +30,7 @@ TESTS.append("wake_test.py")
 TESTS.insert(17, "abroad_test.py")
 TESTS.insert(9, "terminal_test.py"); STRICT.add("terminal")
 TESTS.insert(20, "sentences_test.py")
+TESTS.append("knobs_test.py")
 TESTS.insert(9, "account_test.py"); STRICT.add("account")
 TESTS.insert(9, "mailweb_test.py words")
 TESTS.insert(9, "livetab_test.py"); STRICT.add("livetab")          # with "window" it opens a real Chrome

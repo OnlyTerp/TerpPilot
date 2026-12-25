@@ -261,7 +261,7 @@ def digits(value):
     said, marks = m[1], re.findall("[.,]", m[1])
     if len(set(marks)) == 2:                        # the last one is where the fraction begins
         said = said.replace("," if marks[-1] == "." else ".", "")
-    elif len(marks) > 1 or re.fullmatch(r"-?[1-9]\d{0,2},\d{3}", said):
+    elif re.fullmatch(r"-?[1-9]\d{0,2}(?:,\d{3}|(?:[.,]\d{3}){2,})", said):
         said = re.sub("[.,]", "", said)
     said = said.replace(",", ".")
     if said.count(".") > 1:
@@ -335,14 +335,22 @@ def put(window, row, value):
         date(h, value)
         return True
     if row["role"] in ("Edit", "Spinner") and (h := own(window, row, "edit")) and uia()[0].ElementFromHandle(u.GetParent(h)).CurrentControlType == SPINNER:
-        for text in spellings(value, text_of(h)):
+        def write(text):
             r = window.hands.call("set_value", **window.at, element_token=f"{window.snapshot}:{row['element_index']}", value=text)
             if not r["ok"]:
                 raise ValueError(r["text"][:240])
             send(h, 0x100, ENTER, 1, SLOW)          # sent to the box alone, so no button of the window hears it. Until then the app does not know the number
-            if flat(says := text_of(h)) == flat(text) or holds(says, value):
-                return True
-        raise ValueError(f"the box now says {says!r}")
+            says = text_of(h)
+            return flat(says) == flat(text) or holds(says, value), says
+        had = text_of(h)
+        first, *other = spellings(value, had)
+        took, says = write(first)
+        if not took and other and (flat(says) == flat(had) or holds(says, re.sub("[.,]", "", first))):       # it was not read at all, or without its comma
+            took, says = write(other[0])
+            says = says if took else write(had)[1]  # a box for whole numbers: what came of that may be ten times as much
+        if not took:
+            raise ValueError(f"the box now says {says!r}")
+        return True
     cell = window.rows.get(row.get("parent_index")) if row["role"] == "Edit" else None
     if cell and cell["role"] == "DataItem":         # the box that opens in the cell of a table. What is typed there is not kept before enter, but what the cell itself is given is
         return bool(window.hands.call("set_value", **window.at, element_token=f"{window.snapshot}:{cell['element_index']}", value=value)["ok"])
