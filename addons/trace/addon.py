@@ -30,7 +30,7 @@ FRESH = 600                             # so long "take me to it" means the erro
 class Addon:
     DO = {"trace"}
     PROMPT = """
-    An error or stack trace that a program printed in the terminal or code editor in front, told without a model. Errors on web pages and in documents: page.
+    An error or stack trace that a program printed in the terminal or code editor in front. Errors on web pages and in documents: page.
     {"do":"trace","act":"explain"}  what went wrong, why, and in which line
     {"do":"trace","act":"where"}    only the file and line
     {"do":"trace","act":"read"}     the error's own words
