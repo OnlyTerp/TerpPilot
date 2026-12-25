@@ -72,6 +72,7 @@ def notes():
     m.clicked(dict(t="memory", do="change", note=had[0], to="My sister is Ana")); check("changed in the panel", n.all()[0] == "My sister is Ana" and r.pushed[-1]["notes"][0] == "My sister is Ana", n.all())
     m.clicked(dict(t="memory", do="change", note="My sister is Ana", to="")); check("deleted in the panel", "Ana" not in str(n.all()) or had[0] not in n.all())
     n.save(["- a line he wrote himself"]); check("his own edits count", "a line he wrote himself" in n.all()[0])
+    n.path.write_text("- My dog is Rex\n- I live in Bonn\n- " + "a long story " * 200 + "\n", "utf-8"); check("one_endless_line: a page pasted into the file as one line does not hide the other notes", n.fit() == ["My dog is Rex", "I live in Bonn"] and n.fit(room=20) == ["I live in Bonn"], n.fit())
     for raw in (b"\xef\xbb\xbf# Notes\r\n- My caf\xc3\xa9 is closed\r\n\r\nI own a boat\r\n", "- My café is closed\nI own a boat\n".encode("cp1252")): n.path.write_bytes(raw); check("from any editor, with or without the dash", n.all() == ["My café is closed", "I own a boat"], n.all())
     r.says("Remember that my dog is called Rex"); check("and what he wrote is still there after the next one", n.all() == ["My café is closed", "I own a boat", "My dog is called Rex"], n.all())
     r.yes = False; s, _ = r.says("Forget everything you know about me"); had = n.all(); r.back(); check("he said no: undo has nothing of that to put back", n.all() == had[:-1], n.all())
@@ -203,6 +204,7 @@ def whole():
     r.says("Call me Theo", dict(do="remember", note="Call me Theo")); check("what somebody is called and what she is allergic to are two facts, and so with a car, a job, a home and a name", n.all() == facts, n.all())
     q = Room("states"); [q.says("Remember that " + x) for x in ("my favourite restaurant is Lamplight", "my favourite restaurant is closed on Mondays", "my main bank is not open on Saturdays", "my main bank is Harbor", "my email is theo@example.com", "my address is not the one on my licence")]; got = q.m.notes.all()
     check("how a thing is just now does not take the place of which one it is", len(got) == 6, got); q.says("Remember that my favourite restaurant is Harbor House"); got = q.m.notes.all(); check("another favourite does", len(got) == 6 and "My favourite restaurant is Lamplight" not in got, got)
+    [q.says("Remember that my favorite " + x) for x in ("movie is Heat", "movie is Gone with the Wind", "song is Halo", "song is Never Gonna Give You Up", "color is lime", "color is off-white")]; got = [x for x in q.m.notes.all() if "favorite" in x]; check("also one whose name begins like that", len(got) == 3 and "Wind" in str(got) and "Never" in str(got) and "off-white" in str(got), got)
     r.says("Remember that I work at Lamplight"); r.says("Remember that I live in Rome"); check("a new job and a new city take the place of the old ones", not {"I work at Harbor", "I live in Oslo"} & set(n.all()) and len(n.all()) == len(facts), n.all())
     r = Room("sorted"); n = r.m.notes; n.path.parent.mkdir(); n.path.write_text("# Family\n- My wife is Ana\n\n# Work\nI own a boat\n", "utf-8"); r.says("Remember that my dog is called Rex"); n.drop("My wife is Ana"); r.says("Remember that my dog is called Max")
     check("his headings, empty lines and lines without a dash stay as he wrote them", n.path.read_text("utf-8") == "# Family\n\n# Work\nI own a boat\n- My dog is called Max\n", n.path.read_text("utf-8"))
@@ -212,10 +214,15 @@ def whole():
     r.back(); check("undone twice: gone again, with the headings", not n.path.read_bytes() and not r.m.ways, (n.path.read_bytes(), r.m.ways)); r.says("Remember that my cat is called Tom"); r.back(); r.back(); check("in between he told something new: that is not written over", n.all()[0] in ("My cat is called Tom", "My dog is called Rex"), n.all())
     r = Room("held"); m, n = r.m, r.m.notes; n.save(["My wife is Ana", "I own a boat"]); had = n.all(); t = held(n.path, .1); r.says("Remember that my dog is called Rex"); t.join(); check("another program has the notes for a moment: none is lost", n.all() == [*had, "My dog is called Rex"], n.all())
     t = held(n.path, .8); why = refused(lambda: r.says("Remember that my cat is called Tom")); t.join(); check("and for longer: he hears it, and none is lost", "cannot be read" in str(why) and len(n.all()) == 3, (why, n.all()))
+    q = Room("way back", yes=True); q.m.notes.save(["My wife is Ana", "I own a boat"]); q.says("Forget everything you know about me"); t = held(q.m.notes.path, .8); said = q.back(); t.join(); check("everything was forgotten, and the undo fails while another program has the notes: he hears it", not said[0] and "memory.md cannot be" in said[1] and not q.m.notes.all(), (said, q.m.notes.all()))
+    q.back(); check("and the next undo brings all of them back", q.m.notes.all() == ["My wife is Ana", "I own a boat"], q.m.notes.all())
     import privacy; p = privacy.Privacy.__new__(privacy.Privacy); p.host, p.fresh = r.host, lambda s: None; r.s.file, r.s.outside, r.s.notes = None, Fake(now=True), n; forget = lambda: p.lately(time.time() - 60)
     r.did("open the porch", "More", "Porch"); m.close(); t = held(n.path, .8); got = forget(); t.join(); check("forget the last minutes: it names the notes when they could not follow", got == ["memory.md"] and len(n.all()) == 3, (got, n.all()))
     r.did("open the porch", "More", "Porch"); m.close(); f = open(m.path); got = forget(); f.close(); check("and the ways it learned", got == ["learned.json"] and "porch" in m.path.read_text("utf-8") and not n.all(), (got, n.all())); got = forget(); check("said once more when nobody has them: gone", got == [] and "porch" not in m.path.read_text("utf-8"), got)
     r.did("open the porch", "More", "Porch"); m.close(); t = held(m.path, .1); x = memory.Memory(r.host); t.join(); check("held for a moment at the start: it knows what it learned", len(x.ways) == 1, x.ways)
+    e = Room("emoji"); e.did("open the porch", "Porch \ud83d"); e.m.close(); e.did("open the attic", "Attic"); e.m.close(); x = memory.Memory(e.host); check("a name cut off in the middle of an emoji does not cost what it learned", len(e.m.ways) == len(x.ways) == 2 and not list(x.path.parent.glob("*.new")), (e.m.ways, x.ways))
+    n = pc.Notes(HOME / "wide" / "memory.md"); n.path.parent.mkdir()
+    for code in ("utf-16-le", "utf-16-be"): n.path.write_bytes("\ufeff# Notes\r\n- My café is closed\r\nI own a boat\r\n".encode(code)); had = n.all(); n.add("I like tea"); check(f"notes written with PowerShell or as Unicode ({code}): read, and still whole after the next one", had == ["My café is closed", "I own a boat"] and n.all() == had + ["I like tea"], (had, n.path.read_bytes()))
     t = held(m.path, .8); r.m = memory.Memory(r.host); t.join(); r.did("open the attic", "Attic"); r.m.close(); check("and for longer: nothing goes over it", len(r.m.ways) == 1 and "porch" in m.path.read_text("utf-8"), m.path.read_text("utf-8"))
     f = HOME / "timers.json"; f.write_text(json.dumps([dict(at=time.time() + 5000, what="oven")]), "utf-8"); t = held(f, .2); x = pc.Timers(f, print); t.join(); x.close(); check("so with the timers", [y["what"] for y in x.list] == ["oven"], x.list)
     lists = []; t = held(f, 1.6); x = pc.Timers(f, print, Fake(on=True, shown=lambda: (), keep=lambda y: lists.append(y) or True)); t.join(); x.add(900, "tea"); time.sleep(.3); x.close(); check("and for longer: the file and Windows' own list stay, and he hears that the new one is not in there", "oven" in f.read_text("utf-8") and not lists and "could not be read" in str(x.trouble), (f.read_text("utf-8"), lists, x.trouble))
@@ -223,6 +230,17 @@ def whole():
     try: pc.keep(HOME / "k.txt", "a"); pc.keep(HOME / "k.txt", b"b")
     finally: pc.os.fsync, Path.replace = real
     check("a file is on the disk before it gets its name, so a power cut leaves the old one or the new one", seen == ["disk", "name"] * 2 and (HOME / "k.txt").read_bytes() == b"b", seen)
+    f, wrong, real, two = HOME / "both.json", [], pc.os.fsync, threading.Barrier(2); pc.os.fsync = lambda fd: (real(fd), time.sleep(.01))         # his click in the settings and what he says, both at once
+    def often(x):
+        for _ in range(8):
+            two.wait(5)
+            try: pc.keep(f, json.dumps(x)); json.loads(f.read_text("utf-8"))
+            except (pc.Trouble, ValueError) as e: wrong.append(repr(e))
+            except OSError: pass                # Windows: the other one is just giving it its name
+    both = [threading.Thread(target=often, args=(x,)) for x in ("a" * 9000, "b")]
+    try: [t.start() for t in both]; [t.join() for t in both]
+    finally: pc.os.fsync = real
+    check("two that write the same small file at once: both get through, and it is always whole", not wrong and not list(HOME.glob("both.json.new")), (len(wrong), wrong[:2]))
 
 
 def broken_off():

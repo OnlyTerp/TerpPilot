@@ -918,7 +918,8 @@ class Scene:
         e, (X, Y, W, H), kind, parts = self.e, self.area(s, .8, .74), str(s.get("type") or "bar").casefold(), []
         data = s.get("data")
         data = list(data.items()) if isinstance(data, dict) else [d if isinstance(d, (list, tuple)) else (d.get("label", d.get("name", "")), d.get("value", d.get("y"))) if isinstance(d, dict) else ("", d) for d in data]
-        data = [(str(d[0]), [num(v, 0) for v in d[1:]], next((TONE_WORDS[str(t)] for t in d[2:] if str(t) in TONE_WORDS), None)) for d in data if len(d) > 1 and num(d[1]) is not None][:40]
+        num_ = lambda v, other=None: num(v.strip().rstrip("%") if isinstance(v, str) else v, other)          # for a place "40%" is 400 of 1000, but here it is 40
+        data = [(str(d[0]), [num_(v, 0) for v in d[1:]], next((TONE_WORDS[str(t)] for t in d[2:] if str(t) in TONE_WORDS), None)) for d in data if len(d) > 1 and num_(d[1]) is not None][:40]
         if not data:
             return None
         if s.get("title") or s.get("text"):
@@ -938,7 +939,9 @@ class Scene:
         else:
             every = [v for d in data for v in (d[1][:4] if kind.startswith("candle") else d[1][:1])]
             low, high = min(every), max(every)
-            low = min(0, low) if kind == "bar" else low - .12 * ((high - low) or 1)
+            if kind == "bar":                   # they stand on zero, so that has to be in the picture when there are only losses too, and below a loss is room for its number
+                low, high = min(0, low), max(0, high)
+            low -= .12 * ((high - low) or 1) if kind != "bar" or low < 0 else 0
             high += .06 * ((high - low) or 1)
             step, foot, small = W / len(data), Y + H - 34 * e, 20 * e
             yy = lambda v: foot - (v - low) / ((high - low) or 1) * (foot - Y - 20 * e)

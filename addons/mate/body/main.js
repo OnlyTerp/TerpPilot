@@ -25,6 +25,7 @@ class Body {
   }
 
   drop (goal) {
+    if (this.goal?.plan) this.keeps(this.goal)
     this.goal = goal; this.w.plot = null; this.todo = []; this.aim = null; this.call = null; this.since = 0; this.skip = new Set(); this.shun = []; this.by = 0
     this.fails = 0; this.tries = 0; this.driven = 0; this.round = 0; this.met = {}; this.moved = this.w.age; this.told = 0; this.began = this.w.age; this.deaths = this.w.deaths; this.resting = false; this.legs = 0; this.routed = 0; this.extra = 0; this.at = ''; this.packed = 0; this.lost = 0; this.back = false; this.backs = 0; this.napping = false
   }

@@ -662,7 +662,7 @@ class Extra:
         except Exception as e:
             self.late += 1                      # neither is one that breaks
             raise RuntimeError(place(e, self.folder)) from e
-        self.late += time.perf_counter() - start > .005
+        self.late = self.late + 1 if time.perf_counter() - start > .005 else 0          # in a row: once in a while the PC is what is slow, and four of those in a week must not switch it off
         return step if isinstance(step, dict) and step.get("do") in self.DO else None
 
     def around(self):

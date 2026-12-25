@@ -38,6 +38,7 @@ import parts
 import practice
 import recipe
 import reflex
+import steps
 
 KINDS = dict(says=("says something", ROOT / "kit" / "template"), keeps=("keeps data, and takes back its last change", ROOT / "kit" / "kinds" / "keeps"),
              site=("asks a site on the internet", ROOT / "kit" / "kinds" / "site"), acts=("works in a window, looks whether it took, and can be undone", ROOT / "kit" / "kinds" / "acts"))
@@ -62,6 +63,8 @@ def new(name, like="", kind=""):
         sys.exit(f"There is an add-on called {name} already.")
     if name in hosts.ADDONS or name == "all":
         sys.exit(f"TerpPilot has a part called {name} of its own. Take another name.")
+    if name in taken()[0]:                      # its step gets the same name, and then it could not be loaded
+        sys.exit(f"TerpPilot has a step called {name} already. Take another name.")
     ready = sorted(p.parent.name for p in EXAMPLES.glob("*/addon.toml"))
     like = like or (name if name in ready else "")
     if like and like not in ready:
@@ -139,9 +142,9 @@ def attempt(name, words):
 
 
 def taken():
-    """Every step name that exists without it."""
-    own = [getattr(importlib.import_module(n), c) for n, c in hosts.ADDONS.items()]
-    return pilot.ACTIONS | pilot.MOVES | pilot.HOST | {"look", "done", "ask", "fail", "more"} | {d for a in own for d in a.DO}, own
+    """Every step name that exists without it, and TerpPilot's own parts by their names."""
+    own = {n: getattr(importlib.import_module(n), c) for n, c in hosts.ADDONS.items()}
+    return pilot.ACTIONS | pilot.MOVES | pilot.HOST | {"look", "done", "ask", "fail", "more"} | {d for a in own.values() for d in a.DO}, own
 
 
 def optional(folder, has):
@@ -201,8 +204,9 @@ def check(name, live, reps):
     rows = []
 
     def row(what, ok, more=""):
-        rows.append((what, bool(ok), more))
-        print("PASS" if ok else "FAIL", what, more and f"| {more}", flush=True)
+        """ok None: it was not tried. That is no mistake of the add-on, but the card does not hold with it either."""
+        rows.append((what, ok if ok is None else bool(ok), more))
+        print("PASS" if ok else "LOOK" if ok is None else "FAIL", what, more and f"| {more}", flush=True)
         return ok
     try:
         folder = extras.find(name)
@@ -266,10 +270,11 @@ def check(name, live, reps):
         away = not elsewhere.WINDOWS and {"windows", "programs"} & set(m["may"])
         if there and away and not portable:         # it says what it found out and what not, and never that all is well
             print("LEFT its own test | it uses Windows itself, so this one only counts on a Windows PC")
-            rows.append(("its own test", None, "not run: it needs Windows"))
+            rows.append(("its own test", "later", "not run: it needs Windows"))
         elif there:
             r = subprocess.run(run, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600, cwd=ROOT)
-            row("its own test", r.returncode in (0, 75), "not tried: another test has the spare clipboard" if r.returncode == 75 else "\n".join((r.stdout + r.stderr).strip().splitlines()[-8:]).strip() if r.returncode else "not on Windows, as addon.toml says it can" if away else "")
+            here = "not on Windows, as addon.toml says it can" if away else ""
+            row("its own test", None if r.returncode == 75 else r.returncode == 0, "another test has the spare clipboard. Run this check again" if r.returncode == 75 else "\n".join((r.stdout + r.stderr).strip().splitlines()[-8:]).strip() if r.returncode else here)
         strange = sorted({str(t["do"]) for t in tries if t.get("do")} - x.DO)
         row("sentences to score it with", sum(bool(t.get("do")) for t in tries) >= 3 and sum(not t.get("do") for t in tries) >= 2 and not strange,
             f"{', '.join(strange)} is not one of its steps" if strange else f"{len(tries)}, at least 3 that are its own and 2 that are not")
@@ -320,10 +325,10 @@ def everyone():
 
 def card(name, rows, live):
     """What belongs in the pull request, and what comes next."""
-    good = all(ok is not False for _, ok, _ in rows)
+    good = all(ok for _, ok, _ in rows)
     print(f"\n### {name}\n\n| Check | | |\n|---|---|---|")
     for what, ok, more in rows:
-        print(f"| {what} | {'yes' if ok else 'later' if ok is None else '**no**'} | {' '.join(more.split())[:200].replace('|', '/')} |")
+        print(f"| {what} | {'later' if ok == 'later' else 'yes' if ok else '**not tried**' if ok is None else '**no**'} | {' '.join(more.split())[:200].replace('|', '/')} |")
     if not live:
         print("\nNot scored with a real planner yet: add --live.")
     if good and any((p / name).is_dir() for p in OWN):
@@ -336,14 +341,15 @@ def card(name, rows, live):
 def score(x, own, tries, reps):
     """Does the planner choose it when it should, and leave it alone when it should not?"""
     import brain
-    system = hosts.instructions(dict(enumerate([*own, x])))
+    system = hosts.instructions({**own, x.name: x})          # by name, as in the program: some lines are only told when the part of that name is there
     right, wrong, total = 0, [], 0
     for _ in range(reps):
         b = brain.make("brain", system).warm('Warm up. Reply with {"do":"look"} only.')
         try:
             for t in tries:
                 r = b.ask(f'Goal: {json.dumps(t["say"])}\n\nNo window is open in front.\nOpen windows:\n{{"window": 1, "app": "chrome.exe", "title": "New Tab"}}\nNow: Tuesday, June 09, 2026, 02:10 PM')
-                step = next((json.loads(line) for line in r["text"].splitlines() if line.strip().startswith("{")), {})
+                read = steps.Steps()            # as TerpPilot reads it: a short "click 3" is a step too, and one that is badly written is no reason to break off
+                step = next(iter(read.add(r["text"]) + read.end()), {})
                 ok = step.get("do") == t["do"] if t["do"] else step.get("do") not in x.DO
                 right, total = right + ok, total + 1
                 if not ok:

@@ -112,7 +112,9 @@ class Tasks:
 
 
 def wake(port=PORT, start=subprocess.Popen):
-    """Starts TerpPilot. If it runs, nothing happens: it does what is planned by itself, and must not come to the front for it."""
+    """Starts TerpPilot. If it runs, nothing happens: it does what is planned by itself, and must not come to the front for it. Nor while its packages are being replaced: start.cmd does not start it then either."""
+    if (HERE.parent / ".venv/unfinished").exists():
+        return False
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
     try:
         c.request("GET", "/")

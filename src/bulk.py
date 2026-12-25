@@ -25,7 +25,8 @@ NAMED = {"CheckBox", "RadioButton", "ListItem", "DataItem", "TreeItem"}         
 FIELDS = {"Edit", "ComboBox", "Spinner", "Slider", "CheckBox"}
 WRONG = re.compile(r"\b(?:error|wrong|failed|try again|too (?:many|fast|often)|limit|invalid|required|must|cannot|can't|could not|couldn't|not (?:allowed|complete|valid|found)|(?:was|were) not (?:saved|sent|added|created)|already (?:exists?|registered|taken|been|in use|used|booked|a member)|exists already|duplicate (?:entry|record|value)|(?:name|e-?mail|address|number) is taken|session (?:has |is )?expired)\b", re.I)
 BAD = tongue.Risky(WRONG, "wrong")        # these words tell that a step went wrong, in every language: a page can be in another one than its user
-bad = lambda text: bool(BAD.search(text))
+FINE = re.compile(r"\b(?:no|zero|0|without(?: any)?|keine?|ohne|aucune?|sans|sin|ning[u\u00fa]n|nessun|senza|nenhum|sem)\s+(?:(?:other|further|new|hay|hubo|weiteren?|autres?|altr[io]|h\u00e1)\s+)?(?:errors?|fehler|erreurs?|error(?:es|e|i)|erros?)\b", re.I)          # "Saved. No errors"
+bad = lambda text: bool(BAD.search(FINE.sub(" ", text)))
 SHEET = re.compile(r"(?i)(?:google )?sheet(?:[: ]+((?!.*\.(?:csv|tsv|txt)$).*))?")         # "sheet music.csv" is a file. An Excel file that is open in Google Sheets keeps its .xlsx
 LISTS = re.compile(r"\b(?:(?:spread)?sheets?|lists?|tables?|rows?|every(?:body|one)|each|tabellen?|listen?|zeilen?|alle[ns]?|jede[nmrs]?|hojas?|listas?|tablas?|filas?|tod[oa]s|cada|feuilles?|tableaux?|lignes?|tous|toutes|chaque|planilhas?|tabelas?|linhas?|fogli[oa]?|tabell[ae]|rig(?:a|he)|tutt[ie]|ogni)\b", re.I)
 ASKS = re.compile(r"\b(?:please (?:enter|fill (?:in|out)|provide|include|choose|select)|too (?:short|long)|(?:is|are) full)\b", re.I)       # what a form says when it did not take a row. Many have such a line all the time
@@ -44,7 +45,7 @@ flat = lambda text: " ".join(str(text or "").split()).casefold()
 
 
 class Bulk:
-    DO = {"each"}
+    DO, stood = {"each"}, None
     SHORT = '''each: "all of these", "every ...", "the first three": one step, never single clicks. {"do":"each","id":12,"only":"about cats"} this button on every item that fits, also further down; "most":3. {"do":"each","rows":"clipboard","then":[14]} a form filled once per row, 14 saves it. No say.
 More: certain ids, a second button after each, columns by hand, rows he did himself.'''
     WHEN = re.compile(r"(?i)\b(?:(?:delete|remove|archive|mark|like|unlike|follow|unfollow|unsubscribe|(?:un)?tick|check|uncheck|accept|decline|mute|add|star|report)\b.*\b(?:all|every\w*|each|these|those|(?:first|last|next) (?:\d+|two|three|four|five|six|ten|dozen)))\b")          # his words that need all of PROMPT at once
@@ -63,6 +64,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         self.done, self.left, self.total, self.unfit, self.notes, self.pressed = [], [], 0, 0, [], []       # left: (name, why)
         self.was = {}                       # how each button was before its press
         self.himself = {}                   # was this row in already, because he did it by hand? What he said to that
+        self.stood = None                   # what the form said before the first row was saved: its own words, whatever they are
         self.usual = {}                     # what a list to choose from shows when nobody has chosen, by its field
         self.begun, self.kept, self.beyond = 0, [], 0           # what the lists before this one in the same request came to, and what there is to say about them; beyond: not even looked at
 
@@ -96,7 +98,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         elif self.broke:                    # what it had not got to yet is counted when it is found again
             self.total, self.again = len(self.done) + len(self.left), True
         else:                               # "like those five and follow these two": a list of its own
-            self.begun, self.kept, self.again = self.total, self.notes, False
+            self.begun, self.kept, self.again, self.stood = self.total, self.notes, False, None
         self.half, self.broke = "", False
         self.window, self.web, self.where = window, hasattr(window, "tap"), None
         self.yes, self.dialog, L.report = (set(), set()), None, ""      # yes: the items and the buttons it was given for; dialog: the question that came after a press, and its words
@@ -713,6 +715,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
     def table(self, source):
         """The rows he means, as lists of texts."""
         system, self.source = getattr(self.host, "system", None), ""        # source: the file they came from, for the card
+        self.beyond_it = ""                 # what that sheet has besides its list
         if isinstance(source, list):
             rows = [list(r.values()) if isinstance(r, dict) else r if isinstance(r, list) else [r] for r in source]
             if source and isinstance(source[0], dict):
@@ -723,7 +726,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         g = getattr(self.host, "gdocs", None)
         if g and (m := SHEET.fullmatch(name)):
             rows, title = g.rows(m[1] or "")
-            self.source = f"{title} (Google)"
+            self.source, self.beyond_it = f"{title} (Google)", getattr(g, "beyond", "")
             wide = [c for c, x in enumerate(rows[0][1]) if x] if rows else []         # a column without a heading belongs to no field
             return [r for r in ([texts[c] for c in wide] for _, texts in rows) if any(r)]
         if name in ("clipboard", "marked"):
@@ -748,12 +751,14 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                 raise Trouble("that file is too big for this")
             raw = path.read_bytes()
             try:
-                text = raw.decode("utf-8-sig")
+                text = raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")         # "Unicode Text" out of Excel is the first one
             except UnicodeDecodeError:
                 text = raw.decode("cp1252", "replace")
-        first = text.strip().partition("\n")[0]
+        text = re.sub(r"\A(?:\s*\n)?[^\S\t]*", "", text).rstrip()             # a tab in front stays: it is an empty first cell, and without it every heading moves over by one
+        first = text.partition("\n")[0]
         mark = "\t" if "\t" in first else max(",;|", key=first.count)
-        rows = [[x.strip() for x in r] for r in csv.reader(io.StringIO(text.strip()), delimiter=mark)]
+        mark = mark if mark in first else "\t"          # one column under one heading: the comma in "Smith, John" parts nothing
+        rows = [[x.strip() for x in r] for r in csv.reader(io.StringIO(text), delimiter=mark)]
         if mark == "|":                     # a table as it stands in notes and chats
             rows = [r[bool(r and not r[0]):len(r) - bool(r and not r[-1]) or None] for r in rows if not all(re.fullmatch(r":?-*:?", x) for x in r)]
         return [r for r in rows if any(r)]
@@ -813,11 +818,13 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             out, items = [one], [x for x in items if x is not one]
         left = f"Left out: {pilot.whole(', '.join(self.called(x) for x in out), 200)}."
         self.notes += [left] * (bool(out) and left not in self.notes)
+        beyond = self.beyond_it + "."
+        self.notes += [beyond] * (bool(self.beyond_it) and beyond not in self.notes)
         self.total += len(items)
         self.where, self.wrong = self.place(), 0
         for at in range(0, len(items), CARD):
             group = items[at:at + CARD]
-            self.ask_all(line(len(group)), group, then, [f"From {self.source}:"] * bool(self.source) + [left] * bool(out) + [", ".join(r["label"] or r.get("hint") or "field" for r, _ in where) + ":"])
+            self.ask_all(line(len(group)), group, then, [f"From {self.source}:"] * bool(self.source) + [beyond] * bool(self.beyond_it) + [left] * bool(out) + [", ".join(r["label"] or r.get("hint") or "field" for r, _ in where) + ":"])
             for x in group:
                 self.ahead(self.called(x))
                 try:
@@ -844,6 +851,8 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         words = rest.key(reflex.plain(reflex.smooth(reflex.gist(getattr(self.terppilot, "goal", "") or ""))))
         if not items or not self.source.endswith(" (Google)") or not rest.GO.fullmatch(words):
             return None
+        if known := next((x for x in items if self.himself.get(x["parts"])), None):          # another try after one that broke: another row can stand in the form by now
+            return known
         one = stood or items[0]
         if one["parts"] not in self.himself:
             if self.pressed or stood and not self.listed(one, [r["label"] for r in self.seen().values() if r["role"] in ("Text", "ListItem", "DataItem") and r.get("label")]):
@@ -1013,9 +1022,11 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         """Did the form take it? It empties itself, goes away, or shows the row somewhere else."""
         start, full = time.perf_counter(), [(row, value) for row, value in here if value and row["role"] == "Edit"]
         old = {r.get("label") for r in before.values() if r}
+        if self.stood is None:              # what came up later can be why the row before this one was not taken, and it can say the same about this one
+            self.stood = old
         while True:
             said = [r["label"] for i, r in self.seen().items() if i not in before and r["role"] in ("Text", "ListItem", "DataItem") and r["label"]]
-            why, t = next((x for x in said if bad(x)), None), time.perf_counter() - start
+            why, t = next((x for x in said if x not in self.stood and bad(x)), None), time.perf_counter() - start
             if why and t > .25:
                 return why[:100]
             if not why:

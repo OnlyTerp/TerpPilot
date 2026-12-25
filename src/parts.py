@@ -130,6 +130,8 @@ def mind(m, at, path):
         m.setdefault("context", 32768)
         m.setdefault("sees", False)
         m["extra"] = {"temperature": .3, **m.get("extra", {})}          # steps, not stories
+    if use in ("api", "local") and m.get("address") and not web(re.sub(r"(?<=://)[^/?#@]*@", "", m["address"])):       # a name and password for a server behind a gate may stand in it. Without http:// in front, the name of the PC is lost, and "None:80 cannot be reached" helps nobody
+        raise Wrong(f"{path.name}: {m['address']} is no address of a model. It looks like address = \"http://127.0.0.1:1234/v1\"")
     known = MODELS.get(m.get("maker") if use == "api" else use)
     if known:
         m.setdefault("model", known[at])
@@ -203,7 +205,8 @@ def goes(m):
         return "Anthropic"
     host = urlsplit(m.get("address", "")).hostname or "api.openai.com"
     return {"api.openai.com": "OpenAI", "openrouter.ai": "OpenRouter (openrouter.ai), and through it to whoever runs the model",
-            "api.aimlapi.com": "AI/ML API (aimlapi.com), and through it to whoever runs the model"}.get(host, host)
+            "api.aimlapi.com": "AI/ML API (aimlapi.com), and through it to whoever runs the model",
+            "api.martllm.com": "MartLLM (martllm.com), and through it to an independent seller who may be able to read it"}.get(host, host)
 
 
 def leaves(setup=None):
@@ -213,6 +216,8 @@ def leaves(setup=None):
     if "Anthropic" not in to and "workers" in addons(["workers"], s):
         to.append("Anthropic, for your background agents")
     sky = " If you ask for the weather, the town goes to Open-Meteo.com." if addons(["weather"], s) else ""
+    if any(x.startswith("MartLLM ") for x in to):          # a sentence of its own: in the list it would hide who comes behind it. Not offered anywhere, but whoever types the address in has to know
+        sky += ' By its own account MartLLM can pass what it gets on to sellers that it has not verified, unless "Verified providers only" is on for your key there.'
     sky += " Once a day it asks GitHub for the newest version of TerpPilot, unless you turned that off, and nothing about you goes along." if addons(["renew"], s) and not stays(s) else ""           # see renew.py: with every part here it only looks when he asks
     other = s["addons"].get("extra", [])
     theirs = f" What somebody else's add-on sends is up to its author: {', '.join(other)}." if other else ""

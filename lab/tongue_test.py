@@ -8,7 +8,7 @@ import queue, re, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
-import app, bulk, dictate, ears, gaming, lists, pilot, narrate, reflex, rest, speech, system, tongue, tunes, redpen, renew, undo, when, words
+import app, bulk, dictate, ears, gaming, habits, lists, pilot, narrate, reflex, rest, speech, system, tongue, tunes, redpen, renew, undo, when, words
 import quiz
 
 import gamefeed
@@ -44,6 +44,7 @@ def known(command):
     """Does the program do something for this English sentence, without a model?"""
     if any(p.fullmatch(reflex.plain(command)) for p in (quiz.START, quiz.COVER, quiz.MISSED, *(r for _, r in quiz.IN))): return True
     said = reflex.plain(command)
+    if reflex.SKIP_IT.fullmatch(said) or reflex.moves(said) or habits.LEFT.fullmatch(said) or habits.OFF.fullmatch(said): return True         # while a video or a timer runs
     if any(p.fullmatch(said) for p in (gamefeed.HAVE, gamefeed.TELL, *gamefeed.ASKS.values())): return True
     return bool(reflex.find(command, Page(), desktop=Desktop()) or words.mode(command) or words.is_enough(command) or words.is_goodbye(command) or words.SCRATCH.match(said) or words.DONE.match(said)
                 or gaming.SAID.fullmatch(said) or undo.SAID.match(said) or narrate.AGAIN.fullmatch(said) or redpen.ASKS.fullmatch(said) or reflex.PICK.fullmatch(said) or rest.GO.fullmatch(said) or any(r.fullmatch(said) for r in (renew.LOOK, renew.NEWS, renew.UPDATE)) or rest.START.fullmatch(said) or any(p.fullmatch(said) for p, _ in system.CERTAIN)) or command.startswith("click ")
@@ -51,6 +52,10 @@ def known(command):
 FILL = dict(n="7", x="Discord", site="youtube", words="lofi beats", when="tomorrow at 7:30", items="Zebra, Kiwi")
 THERE = {"es": ("mañana a las siete y media", "Zebra y Kiwi"), "de": ("morgen um halb acht", "Zebra und Kiwi"), "fr": ("demain à sept heures et demie", "Zebra et Kiwi"), "pt": ("amanhã às sete e meia", "Zebra e Kiwi"), "it": ("domani alle sette e mezza", "Zebra e Kiwi")}
 EVERY = own.everything()
+really = when.asked
+when.asked = lambda said, now=None: really(said, now or time.mktime((2026, 12, 24, 10, 0, 0, 0, 0, -1)))          # always at ten in the morning: between midnight and four "tomorrow at 7:30" is left to the brain
+
+
 def does(command):
     """The same with the add-ons, and with what may be going on: something rings, a request waits for him, OBS is open."""
     tongue.use("en")
@@ -68,7 +73,7 @@ for c, d in tongue.ALL.items():
     for kind in set(d.get("wants", ())) - {"not"}:
         for said in [p for x in d["wants"][kind] for p in tongue.spread(x)]: ok(f"{c}.wants: {said!r} does not find itself", tongue.wants(kind, said.replace("{n}", "7").replace("...", " x ").replace("*", "a")))
     for english, patterns in d["do"].items():                               # every way of saying it, through to what is done
-        fill = FILL | dict(x={"play {x}": "Jazz", "play {x} on spotify": "Jazz", "switch to the {x} scene": "Gaming"}.get(english, FILL["x"]))
+        fill = FILL | dict(x={"play {x}": "Jazz", "play {x} on spotify": "Jazz", "switch to the {x} scene": "Gaming", "close the {x} tab": "Hacker News"}.get(english, FILL["x"]))
         want = english.format(**fill)
         ok(f"{c}: nothing happens for {want!r}", does(want) or numbered(want))
         for p in patterns:
@@ -120,6 +125,26 @@ SAID = {"es": {"¿Puedes abrir YouTube, por favor?": ["open YouTube"], "Oye, sub
 for c, said in SAID.items():
     tongue.use(c)
     for text, want in said.items(): ok(f"{c}: {text!r} gives {tongue.parts(text)}", tongue.parts(text) == (want or [text]))
+# an order, and then he takes it back or puts something before it: nothing is done at once, the brain hears all of it
+for c, (orders, backs, sooner) in dict(
+        de=("Schließ Word|Lösch das|Sperr den PC|Mach das Mikro an|Streich Milch von der Einkaufsliste|Aktualisiere dich", "Nein, doch nicht.|Ach nein.|Warte, doch nicht|Warte.|Moment!|Doch nicht.|Stopp.|Okay, lieber nicht.|Äh, ich meinte das andere.|Mach das nicht.|Ich hab's mir anders überlegt.|Aber erst wenn ich fertig bin.", "speicher vorher|speicher bitte zuerst"),
+        es=("Cierra Word|Borra eso|Bloquea el ordenador", "No, espera, no he guardado.|Ay, no.|Espera, mejor no|Un momento.|En realidad no.|Para.|No lo hagas.|He cambiado de idea.", "guarda antes|guarda primero el documento"),
+        fr=("Ferme Word|Efface ça|Ferme l'onglet", "Non, attends, je n'ai pas enregistré.|Ah non.|Attends, finalement non|Un instant.|En fait non.|Ne le fais pas.|J'ai changé d'avis.", "enregistre avant|enregistre d'abord"),
+        pt=("Fecha o Word|Apaga isso|Bloqueia o computador", "Não, espera, não salvei.|Ah não.|Espera, melhor não|Um momento.|Pensando bem, não.|Para.|Mudei de ideia.", "salva antes|salva primeiro"),
+        it=("Chiudi Word|Cancella questo|Blocca il computer", "No, aspetta, non ho salvato.|Oh no.|Aspetta, meglio di no|Un attimo.|Anzi no.|Non farlo.|Ho cambiato idea.", "salva prima|prima salva")).items():
+    tongue.use(c); also = dict(de="und", es="y", fr="et", pt="e", it="e")[c]
+    for order in orders.split("|"):
+        ok(f"{c}: {order!r} alone is no command", tongue.en(order) != order)
+        for said in [f"{order}. {x}" for x in backs.split("|")] + [f"{order} {also} {x}" for x in sooner.split("|")]: ok(f"{c}: {said!r} gives {tongue.parts(said)}", tongue.parts(said) == [said])
+# and what only looks like it: two things one after the other, the first of them at once
+for c, some in dict(de=["Öffne Discord und sag Anna, dass ich heute nicht komme", "Öffne Hacker News. Dann lies mir die erste Überschrift vor.", "Schließ Word. Mach YouTube auf."], es=["Abre Discord y escribe para Ana que llego tarde", "Abre Discord. Luego, escribe hola a Ana."],
+                    fr=["Ouvre Hacker News et lis le premier titre", "Ouvre YouTube. Descends un peu."], pt=["Abre o Discord e lê o primeiro email", "Fecha o Word. Abre o YouTube."], it=["Apri Discord e leggi la prima email", "Chiudi Word. Apri YouTube."]).items():
+    tongue.use(c)
+    for said in some: got = tongue.parts(said); ok(f"{c}: {said!r} gives {got}", len(got) == 2 and got[0] != said and got[0].split()[0] in ("open", "close"))
+# and a word of thanks holds nothing up
+for c, some in dict(de=["Mach lauter. Danke.", "Schließ Word. Bitte."], es=["Pausa. Gracias.", "Cierra Word. Por favor."], fr=["Ferme Word. S'il te plaît.", "Ferme Word. Merci."], pt=["Fecha o Word. Obrigado."], it=["Chiudi Word. Grazie."]).items():
+    tongue.use(c)
+    for said in some: got = tongue.parts(said); ok(f"{c}: {said!r} gives {got}", got[0] in ("volume up", "pause", "close Word"))
 SHORT = {"es": (["sí", "Sí, hazlo.", "Sí, bórralo.", "Vale, hazlo", "sí por favor"], ["si", "Vale.", "Claro.", "¿sí o qué?", "sí, el de la izquierda está abierto", "Si quieres", "gracias", "¿Sí?", "Sí, y...", "Bórralo."], ["No.", "No, déjalo", "sí, pero espera"]),
          "de": (["Ja.", "Ja, bitte.", "Okay, mach das."], ["Okay.", "Gut.", "Klar?", "Ja und das andere auch", "ja sagen", "Genau", "Ja?", "Ja, und", "Lösch es!"], ["Nein.", "Nee, lass mal", "Ja, aber noch nicht", "Bloß nicht"]),
          "fr": (["Oui.", "Oui, vas-y.", "Bon, vas-y"], ["D'accord.", "Bon.", "OK", "Oui et l'autre aussi", "Oui ?", "Supprime-le."], ["Non.", "Non merci", "Oui mais attends", "Surtout pas"]),
@@ -155,7 +180,14 @@ for c, some in dict(es="a las 12 de la noche apagar el horno|a las 9 de la noche
                     pt="a 15 de março de pagar a renda|a 15 de pagar a renda|às 8 de amanhã de ligar pro João|às 9 de ligar pro João à noite", it="alle 8 di domani di chiamare Anna|alle 2 di notte di controllare il server|alle 11 di notte di spegnere tutto",
                     fr="à 9 heures d'appeler Anna le 15 mars|à 9 heures d'appeler Anna demain|à 2 heures de la nuit de vérifier le serveur", de="um 9 an den Anruf morgen|um 9 an den Anruf am 15. März").items():
     for x in some.split("|"): said = dict(es="Recuérdame ", pt="Lembra-me ", it="Ricordami ", fr="Rappelle-moi ", de="Erinnere mich ")[c] + x; ok(f"{c}: {said!r} rings {rings(c, said)}", rings(c, said) == [None])
-for c, said in (("es", "Pon una alarma para el 15"), ("it", "Svegliami alle 5 di notte")): ok(f"{c}: {said!r} rings {rings(c, said)}", rings(c, said) == [None])
+for c, said in (("es", "Pon una alarma para el 15"), ("it", "Svegliami alle 5 di notte"), ("de", "Wecker um 5 vor 0"), ("fr", "Réveille-moi à 0 heures moins 10"), ("es", "Despiértame a las 0 menos 10")): ok(f"{c}: {said!r} rings {rings(c, said)}", rings(c, said) == [None])
+# "às vinte e duas" is ten in the evening, and with something behind it that is not in the list the brain takes it
+for said, at in {"Me acorda às vinte e duas": "22:00", "Coloca um alarme para as vinte e uma": "21:00", "Me lembra às vinte e duas de tomar o remédio": "22:00", "Me acorda às vinte e três horas": "23:00", "Me acorda às vinte": "20:00", "Me acorda às vinte e cinco": "20:05",
+                 "Me acorda às vinte e duas e meia": None, "Me acorda às vinte e duas e trinta": None}.items(): got = rings("pt", said); ok(f"pt: {said!r} rings {got}", [x and x[0] for x in got] == [at])
+# without a word between them, a number behind the hour may be the first word of what it is about
+for said, *want in (("Recuérdame a las ocho una reunión",), ("Recuérdame mañana a las ocho una cita con Ana",), ("Recuérdame a las ocho diez minutos de estiramientos",), ("Recuérdame a las 8 10 minutos de yoga",), ("Recuérdame a las 8:30 llamar a Ana", "20:30", "to llamar a ana"),
+                    ("Recuérdame a las ocho y diez llamar a Ana", "20:10", "to llamar a ana"), ("Recuérdame a las ocho diez que llame a Ana", "20:10", "to llame a ana"), ("Recuérdame a las ocho llamar a Ana", "20:00", "to llamar a ana")):
+    got = rings("es", said); ok(f"es: {said!r} rings {got}", [x and [x[0], x[2]] for x in got] == [want or None])
 # alarms set in the afternoon, at three: where the evening is "18 Uhr 45" a bare 6:45 is the next morning and 12 is noon. English says 6:45 for both and stays as it was
 for c, some in dict(de={"Stell den Wecker auf 6 Uhr 45": "06:45", "Stell einen Wecker auf 7 Uhr": "07:00", "Weck mich um 6 Uhr 45": "06:45", "Wecker auf 11 Uhr": "11:00", "Wecker auf 12 Uhr 30": "12:30", "Stell den Wecker für morgen früh auf 6 Uhr 45": "06:45"}, es={"Pon la alarma a las 6:45": "06:45", "Pon la alarma a las 12": "12:00"},
                     fr={"Mets le réveil à 6h45": "06:45", "Mets un réveil pour le matin à 6h45": "06:45"}, pt={"Coloca o despertador para as 6h45": "06:45"}, it={"Metti la sveglia alle 7": "07:00"}).items():
@@ -202,6 +234,17 @@ for c, some in dict(de="Nein, stopp!|Nein, nein, hör auf|Warte, stopp|Nein. Sto
 for c, some in dict(de="Nein|nicht aufhören|Nein, nicht aufhören|Morgen, stopp", es="No para|no pares|No basta|No, para mañana", fr="n'arrête pas|Non, n'arrête pas", pt="Não para|Não pare|Não esquece|Não cancela", it="non fermarti|Non basta").items():
     tongue.use(c)
     for said in some.split("|"): ok(f"{c}: {said!r} stops", not words.is_stop(said) and words.called_off(said, "job") is None)
+# in one breath, without a mark, where that can only be a stop
+for c, some in dict(de="Nein stopp|Nein halt!|Nein hör auf|Warte stopp|Äh nein stopp", fr="Non arrête !|Attends arrête|Non stop", it="No fermati!|Aspetta fermati").items():
+    tongue.use(c)
+    for said in some.split("|"): ok(f"{c}: {said!r} does not stop", words.is_stop(said) and words.called_off(said, "job") == "")
+for c, some in dict(de="Nein nicht aufhören|Nein stopp die Musik", fr="Non n'arrête pas", it="Non fermati|Non fermarti|No non fermarti", es="No para", pt="Não para").items():
+    tongue.use(c)
+    for said in some.split("|"): ok(f"{c}: {said!r} stops", not words.is_stop(said) and words.called_off(said, "job") is None)
+tongue.use("de"); ok("de: 'Warte halt kurz' is a moment, and no stop", not words.is_stop("Warte halt kurz") and words.mode("Warte halt kurz") == "hold" and words.is_stop("Warte halt"))
+# a photo is one of the camera, unless he says that it is of the screen
+tongue.use("pt")
+for said, shot in {"Tira uma foto": False, "Faz uma foto": False, "Tira uma foto da tela": True, "Tira um print": True, "Faz uma captura de ecrã": True}.items(): ok(f"pt: {said!r} gives {tongue.en(said)!r}", (tongue.en(said) == "take a screenshot") is shot)
 # the same behind an "oh" or "äh", and more than once
 for c, some in dict(de="Oh nein, stopp!|Äh, stopp|Äh stopp|Ach, vergiss es.|Oh Gott, hör auf!|Moment, stopp!|Stopp stopp stopp!|Hör sofort auf.", es="¡Ay no, para!|Ay, para.|Eh, no, cancela.|Un momento, para.|¡Para para para!|¿Puedes parar?", fr="Oh non, arrête !|Euh, stop.|Mince, arrête ça !|Tu peux arrêter ?|Arrête tout de suite.",
                     pt="Ai não, para!|Ah, esquece.|Meu Deus, para!|Para para para!|Pare com isso.", it="Oh no, fermati!|Ehm, stop.|Oddio, ferma!|Puoi fermarti?|Ferma ferma!").items():

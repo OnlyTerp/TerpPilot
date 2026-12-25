@@ -130,6 +130,8 @@ print("     his own clipboard was not touched by this:", before == u.GetClipboar
 now = dt.datetime(2026, 12, 22, 4, 40); T = lambda *a: dt.datetime(2026, 12, *a).timestamp(); inside = lambda when, *a, at=now: (lambda s: s[0] <= T(*a) <= s[1])(system.span(when, at))
 check("times, at 4:40 in the morning", lambda: inside("last night", 22, 2) and inside("today", 21, 22) and inside("yesterday", 21, 15) and not inside("last night", 21, 9) and inside("sunday", 20, 12) and inside("2 days ago", 20, 9) and inside("last week", 16, 1))
 check("times, in the afternoon", lambda: (lambda n: inside("last night", 21, 23, at=n) and not inside("last night", 22, 13, at=n) and not inside("today", 21, 23, at=n) and inside("last 3 hours", 22, 14, at=n))(dt.datetime(2026, 12, 22, 16)))
+check("February 29 is the last one there was, also in a year without one", lambda: [dt.datetime.fromtimestamp(system.span(t, dt.datetime(y, 7, 1, 12))[0]).strftime("%Y-%m-%d") for y, t in ((2026, "february 29"), (2027, "last february 29"), (2028, "29 feb"))] == ["2024-02-29", "2024-02-29", "2028-02-29"])
+check("and there is no February 31, nor a 29th in 2023", lambda: refuses(system.span, "february 31") and refuses(system.span, "february 29 2023"))
 check("a time nobody understands", lambda: refuses(system.span, "the before times"))
 
 D = ROOT / "files"; shutil.rmtree(D, True)
@@ -238,7 +240,22 @@ try:
     check("a folder with a link back to itself, and one to where the copy goes: copied once, and it ends", lambda: S.carry(str(ring), str(D / "Pictures/Ring"), False) or sorted(str(x.relative_to(D / "Pictures/Ring")) for x in (D / "Pictures/Ring").rglob("*.txt") if "away" not in x.parts) == ["a.txt", "b.txt", "in\\c.txt"] and not (D / "Pictures/Ring/in/back").exists() and not (D / "Pictures/Ring/away/Ring").exists(), 2000)
     pours, seen = system.poured, []
     def then_stop(x, y, stopped): seen.append(1); S.halt = len(seen) > 1; return pours(x, y, stopped)
-    system.poured = then_stop; check("a stop while a folder is copied: it ends there, and the half copy goes", lambda: refuses(lambda: S.carry(str(ring), str(D / "Pictures/Ring 2"), False), says="stopped") and len(seen) == 2 and not (D / "Pictures/Ring 2").exists() and (ring / "a.txt").exists()); S.halt, system.poured = False, pours
+    os.chmod(ring / "a.txt", 0o444)         # as in every git repository: Windows deletes such a file only when the mark is off
+    system.poured = then_stop; check("a stop while a folder is copied: it ends there, and the half copy goes, also a read-only file in it", lambda: refuses(lambda: S.carry(str(ring), str(D / "Pictures/Ring 2"), False), says="stopped") and len(seen) == 2 and not (D / "Pictures/Ring 2").exists() and (ring / "a.txt").exists()); S.halt = False; seen.clear(); keeps = []
+    def pulled(x, y, stopped):
+        seen.append(1)
+        if len(seen) < 2: return pours(x, y, stopped)
+        os.rename(ring, down / "Gone"); raise OSError(22, "the device is gone")
+    system.poured = pulled; check("the stick is pulled out halfway: the half copy goes as well", lambda: refuses(lambda: S.carry(str(ring), str(D / "Pictures/Ring 5"), False), says="could not be copied") and not (D / "Pictures/Ring 5").exists()); os.rename(down / "Gone", ring); system.poured = pours; seen.clear()
+    def grabs(x, y, stopped): keeps or keeps.append(c.windll.kernel32.CreateFileW(str(pours(x, y, stopped)), 0x80000000, 1, None, 3, 0, None)); seen.append(1); raise pc.Trouble("stopped; the original is untouched")
+    c.windll.kernel32.CreateFileW.restype = w.HANDLE; system.poured = grabs; check("and what another program does not let go of is said, not called gone", lambda: refuses(lambda: S.carry(str(ring), str(D / "Pictures/Ring 6"), False), says="untouched. Part of the copy is still in Ring 6") and (D / "Pictures/Ring 6/a.txt").exists()); c.windll.kernel32.CloseHandle(w.HANDLE(keeps[0])); os.chmod(ring / "a.txt", 0o666); system.cleared(str(D / "Pictures/Ring 6"))
+    def rival(x, y, stopped): Path(y).write_text("theirs"); raise pc.Trouble("stopped; the original is untouched")
+    system.poured = rival; check("a stop in the moment somebody else takes the name of a file: theirs stays", lambda: refuses(lambda: S.carry(str(ring / "b.txt"), str(D / "Pictures/rival.txt"), False), says="stopped") and (D / "Pictures/rival.txt").read_text() == "theirs"); (D / "Pictures/rival.txt").unlink(); system.poured = pours
+    looks = os.lstat
+    def blind(path, *a, **k):
+        if os.path.basename(str(path)) == "in": raise PermissionError(13, "no")
+        return looks(path, *a, **k)
+    os.lstat = blind; leave = system.round_and_round(str(ring), str(D / "Pictures/Ring 7")); check("a folder that does not say what it is: its turn comes all the same", lambda: leave(str(ring), ["a.txt", "in"]) == [] and "c.txt" not in leave(str(ring / "in"), ["c.txt"])); os.lstat = looks
     shut = c.windll.kernel32.CreateFileW(str(ring / "b.txt"), 0x80000000, 0, None, 3, 0, None); check("one file in it is held by another program: its name is said, and no half copy stays", lambda: refuses(lambda: S.carry(str(ring), str(D / "Pictures/Ring 3"), False), says="b.txt could not be copied, so I took") and not (D / "Pictures/Ring 3").exists()); c.windll.kernel32.CloseHandle(shut)
     S.halt = True; check("the stop of an earlier task does not hold up what has a stop of its own, such as dragging", lambda: S.carry(str(ring), str(D / "Pictures/Ring 4"), False, stopped=lambda: False) or (D / "Pictures/Ring 4/in/c.txt").exists()); S.halt = False
     (ring / "b.txt:from").write_text("the internet"); os.utime(ring / "b.txt", (1.7e9, 1.7e9)); there = lambda p: (p.parent / (p.name + ":from")).read_text() == "the internet" and abs(p.stat().st_mtime - 1.7e9) < 3

@@ -207,7 +207,7 @@ What it gets is cleaned up, and that can cost you something:
 - **Never print, log or send** keys, passwords or what stands in the user's windows. What you give back is told to the user, read by the planner's model, and logged. For what is nobody else's business ask for `private`: then it stays out of the logs. The model still reads it.
 - **Change it, put it back.** Write down in `host.data` how a setting was before you change it for a while. Put it back in `close()` and at the next start, because a program can be cut off in the middle.
 - **Raise `RuntimeError("the player is not running")` when it did not work.** Those words are what the user hears. A mistake in your code, such as a `KeyError`, is told with its file and line instead.
-- Slow things go into a thread, and `stop()` ends them.
+- Slow things go into a thread, and `stop()` ends them. A step that is still not back eight seconds after "stop" is given up, and can no longer ask or say anything.
 
 ## What it may do
 
