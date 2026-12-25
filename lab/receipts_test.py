@@ -109,6 +109,33 @@ def said():
     html = (Path(ROOT) / "ui" / "panel.html").read_text("utf-8"); check("and the page it stands on is one of those that hide", "SHY={history:" in html and "asks=m.asks||[]" in html)
 
 
-kept(); private(); said()
+def mixed_up():
+    """Lines that stand beside each other in a log and do not belong together, and names that hide in other ways."""
+    s, T = Asker(), time.time(); hold = lambda at, what, item="", job=True, **k: dict(at=at, kind="hold", what=what, item=item, who="" if job else "Codex", job=job, **k); yes = lambda at, **k: dict(at=at, kind="answer", yes=True, how="click", ms=1, **k)
+    def put(*lines, name="a.jsonl"): (LOGS / name).write_text("".join(json.dumps(x) + "\n" for x in lines), "utf-8")
+    def clear(): [p.unlink() for p in LOGS.glob("*.jsonl")]
+    clear(); after = [dict(at=T - 100, kind="step", text="Opened Spotify", ok=True, ms=1), dict(at=T - 99, kind="result", status="done", say="Done.", ms=1500), dict(at=T - 99, kind="trace", goal="open Spotify", way="brain")]
+    put(hold(T - 900, "Press Pay"), yes(T - 899), *after); x = page()[0]; check("it broke off after the yes: what the next request did is not what came of it", "Spotify" not in x["came"] and "not in the log" in x["came"], x)
+    check("nor does the question stand under that request", [x.get("ask") for x in history()[0]["steps"]] == [None], history()[0])
+    put(hold(T - 104, "Press Play"), yes(T - 102), after[0], dict(after[1], ms=6000), after[2]); check("control: a yes of the same request keeps it", page()[0]["came"] == "Opened Spotify." and history()[0]["steps"][0].get("ask") == "Press Play", page()[0])
+    put(hold(T - 900, "Run it", job=False, asked=1), yes(T - 90, asked=2)); check("a yes to a question of another log is not taken for the one left open here", page()[0]["yes"] is None, page()[0])
+    clear(); s.ask("Press Send"); lines = [json.loads(x) for p in LOGS.glob("*.jsonl") for x in p.read_text("utf-8").splitlines()]; check("the question and its answer carry the same number", lines[0].get("asked", 0) == lines[1].get("asked") and page()[0]["yes"] is True, lines)
+    clear(); [put(hold(T - 5, f"Press {i}"), yes(T - 4), name=f"{i:03}.jsonl") for i in range(70)]; check("many short calls: none is left out", len(page()) == 70, len(page())); clear()
+    s.secrets = [(time.time(), {*"meet alraune at the old harbour at nine".split()})]; s.ask('Send "Meet Alraune at the old harbour at nine" to Bo'); s.ask("Send this to Bo", "Meet Alraune at the old harbour at nine"); s.ask("Press Pay", "$40"); s.secrets = ()
+    text = "".join(p.read_text("utf-8") for p in LOGS.glob("*.jsonl")); check("what was read out of his notifications is not kept with a question", "Alraune" not in text + flat(page()) and "Press Pay: $40" in flat(page()), page())
+    names, privacy.names = privacy.names, privacy.Names(OUT / "private.txt")
+    try:
+        privacy.names.add("Enzian Bank")
+        for what, item in (("Send it to Enzian", "Bank account"), ("Send this", "to Enzian\nBank"), ("Open https://enzianbank.com/pay", "")): put(hold(T - 5, what, item), yes(T - 4)); check(f"private by now, also written like this: {what}", "nzian" not in flat(page()) + receipts.told(LOGS), page()[0])
+        put(hold(T - 5, "Open https://example.com/pay"), yes(T - 4)); check("control: another site stays", "example.com" in flat(page()), page()[0])
+        put(*(x for i in range(20) for x in (hold(T - i, "Delete 600 files", "\n".join(f"report number {j}.txt" for j in range(600))), yes(T - i)))); n, call = [], sent.Cover.__call__; sent.Cover.__call__ = lambda self, line: n.append(1) or call(self, line)
+        try: page()
+        finally: sent.Cover.__call__ = call
+        check("a long list is looked at once, and not line by line again and again", len(n) < 100, len(n))
+    finally: privacy.names = names; clear(); (OUT / "private.txt").unlink(missing_ok=True)
+    html = (Path(ROOT) / "ui" / "panel.html").read_text("utf-8"); check("an open page looks again after each request, so what was forgotten goes from it", "if(m.t==='result'){if(page==='history')ask();else{rows=null;asks=[]}}" in html)
+
+
+kept(); private(); said(); mixed_up()
 shutil.rmtree(OUT, ignore_errors=True)
 print(f"{good} good, {bad} bad"); sys.exit(bool(bad))
