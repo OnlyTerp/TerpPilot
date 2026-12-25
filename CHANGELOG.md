@@ -35,8 +35,6 @@ The biggest step so far. It understands what you point at, speaks five more lang
 
 ### Fixed
 
-- **A "no" with a price is not pressed.** On a cookie notice, "Reject and subscribe for €3" or "Ablehnen und abonnieren" counted as the no. Only a no that says nothing else counts now.
-- **A wide button with many words asks first.** In windows that paint themselves, such as a remote desktop, "Permanently delete this project and all files" was taken for a box with text in it and pressed without a question.
 - **"Saved" is only said when it is true.** It looks at the file on the disk or at what the window itself says. If it cannot tell, or the program refused, it says that and why.
 - **What it did is compared with what you said before "done".** Half of it done, Friday chosen when you said Monday, or a field changed that you never mentioned: it looks once more and puts it right, or tells you what is missing.
 - **A video, a stream or another PC in the room cannot say yes for you.** When TerpPilot is not sure that it was you, it asks you to say it again or to click. A "stop" that a stream alert reads out stops nothing, and yours still does.
@@ -104,6 +102,8 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - "What came in" shows all of it, without what is settled by now. The Usage page counts no night with the lid closed as a call.
 - Dictation: ".NET", "C++" and "vitamin A" stay as you said them, and a word of your own beside a small one no longer swallows it.
 - Undo, or an agent, that moved a file which was open in another program left a second copy of it.
+- A slider with two handles, such as "price from ... to ...": a handle that is held up by the other one is no longer pulled the wrong way for a moment.
+- "Envoyer Ctrl+Alt+Suppr" in a French menu is a name of its own, not "Envoyer" with a shortcut behind it.
 - Without Cua Driver, the part that clicks and types, TerpPilot did not start at all. Now it talks, and says what is missing when a window is needed.
 - The guides were checked against the program sentence by sentence, above all what leaves your PC and what needs your yes. A page plays four recorded test runs again, one of them a mistake: [docs/demo](docs/demo/index.html).
 
@@ -131,6 +131,24 @@ The biggest step so far. It understands what you point at, speaks five more lang
 ### Thanks
 
 - [giBiLatoR](https://github.com/giBiLatoR) for Firefox, which is worked like Chrome now, for keys that arrive once and as they were meant, also while you hold ctrl or shift for something else, for lists that stay as you wrote them in chats and editors, and for measuring ten small local models and publishing the bad results as well.
+
+## 0.4.20
+
+Two presses that should have asked first, and three small things for other programs that use TerpPilot.
+
+### Fixed
+
+- **A wide button with many words asks first.** In windows that paint themselves, such as a remote desktop, "Permanently delete this project and all files" was taken for a box with text in it and pressed without a question.
+- **A "no" with a price is not pressed.** On a cookie notice, "Reject and subscribe for €3" or "Ablehnen und abonnieren" counted as the no, and so did "Allow essential and optional cookies". Only a no that says nothing else counts now. If there is none, TerpPilot says so and leaves the notice alone.
+- **Half an emoji in a window title** ended the connection to Claude Code and Codex until they were started again. Windows and many apps cut long names, and that can be in the middle of an emoji.
+- **Steps that another program pipes to `terppilot.py act -`** keep their umlauts. "Zürich" arrived as "ZÃ¼rich".
+- **The line that adds TerpPilot to Claude Code** did not work from a folder with both a curly apostrophe and a $ or ` in its name.
+
+### Known gaps
+
+- When a list is sorted anew between looking and pressing, and two rows share a word such as the city, a button like "Edit" can belong to the other row. Deleting, sending and paying show you the name first. That is being repaired.
+- Painted letters of 10 pixels on a dark background are still hard to read: about one in five is missed.
+- If you hold shift, ctrl or alt in another program just when TerpPilot presses a key in a browser, the page can take it for shift+enter or the like, and letters can get lost. That is being repaired for the next larger version.
 
 ## 0.4.19
 

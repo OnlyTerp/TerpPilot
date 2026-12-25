@@ -64,7 +64,7 @@ SHORTCUT = re.compile(rf"\s*(?:[(\[](?:(?:{MOD}\s?\+\s?)+{KEY}|f\d{{1,2}}|del|en
 # "\u4fdd\u5b58(S)": where the words have no letters, the one to press with Alt stands behind them
 ALT = re.compile(r"(?<=\S)\s?[(\uff08][a-z][)\uff09]$")
 unlettered = lambda name: ALT.sub("", name) if re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", name) else name
-bare = lambda name: name if re.search(r"(?:ctrl|control|strg)\s?\+\s?alt\s?\+\s?(?:del|entf)", name) else re.sub(r"(?:\.{3}|\u2026)$", "", unlettered(SHORTCUT.sub("", name)))       # "Send Ctrl+Alt+Del" sends just that
+bare = lambda name: name if re.search(r"(?:ctrl|control|strg)\s?\+\s?alt\s?\+\s?(?:del|entf|suppr)", name) else re.sub(r"(?:\.{3}|\u2026)$", "", unlettered(SHORTCUT.sub("", name)))       # "Send Ctrl+Alt+Del" sends just that
 
 
 def one(want, names, what="here", loose=False):

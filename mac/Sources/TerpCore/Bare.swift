@@ -17,7 +17,7 @@ final class Bare: Screen, @unchecked Sendable {
         let w = Front.largest(pid)
         key = w.map { -$0.number } ?? 0; frame = w?.at ?? .zero; heading = w?.title ?? ""
     }
-    private var no: Trouble { Trouble(AXIsProcessTrusted() ? "\(app) shows no window I can read" : "Terp needs Accessibility access to work in \(app)") }
+    private var no: Trouble { Trouble(Trust.why(app, bundle) ?? "\(app) shows no window I can read") }
     private func check() throws { if stopped() { throw Halt() }; if AXScreen.vaults.contains(bundle) { throw Trouble("I stay out of password managers") }; if isClosed { throw Closed.no } }
     /// Always this one window, wherever it is now.
     private func now() -> Front.Shown? { Front.list().first { $0.number == -key && $0.pid == pid } }
@@ -26,11 +26,11 @@ final class Bare: Screen, @unchecked Sendable {
     private init(_ a: NSRunningApplication, _ k: Int, _ t: String, _ f: CGRect, _ c: Closed) { closed = c; app = a.localizedName ?? "the app"; bundle = a.bundleIdentifier ?? ""; pid = a.processIdentifier; of = a; key = k; heading = t; frame = f }
     func read() throws {
         try check()
-        guard AXIsProcessTrusted(), let w = now() else { throw no }
+        guard Trust.covers(bundle), let w = now() else { throw no }
         frame = w.at; heading = w.title
         if isClosed { throw Closed.no }
     }
-    func touch(_ t: Touch) throws { guard AXIsProcessTrusted() else { throw no }; try Front.touch(t, pid, app, closed, check) }
+    func touch(_ t: Touch) throws { guard Trust.covers(bundle) else { throw no }; try Front.touch(t, pid, app, closed, check) }
     func called(_ at: CGPoint) -> String? { Front.name(at) }
     func key(_ combo: String) throws {
         guard Chord(combo) != nil, let all = Fingers.keys(combo) else { throw Trouble("there is no key called \(combo.json)") }
