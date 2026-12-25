@@ -687,6 +687,8 @@ if __name__ == "__main__":
             if m["do"] == "card":
                 by.setdefault(m["id"], []).append(at)
         check("cards: two a second at most", all(b - a > 0.45 for x in by.values() for a, b in zip(x, x[1:])), f"{sum(map(len, by.values()))} cards")
+    except Exception:                               # the exit below would say that all is right
+        import traceback; traceback.print_exc(); bad.append("it broke off")
     finally:
         t = time.perf_counter()
         team.close()
