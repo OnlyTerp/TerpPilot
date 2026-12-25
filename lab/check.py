@@ -157,6 +157,8 @@ def lint(path, text):
                 if isinstance(x, ast.Attribute) and isinstance(x.ctx, ast.Store) and isinstance(x.value, ast.Name) and x.value.id == "self" and x.attr in methods]
     return out
 
+TESTS.append("pc_shell_test.py")
+
 
 TESTS.append("pc_inst_test.py")          # the pieces of the installer; without PowerShell only a few of them
 
