@@ -972,7 +972,7 @@ class Session:
                 return self.end("Nobody spoke, so I hung up.")
             elif (over := still - 60 * n) > 10 or over > 0 and time.perf_counter() - self.wrote > 4:     # he may be in the middle of a sentence. A television talks on for ever
                 heard = time.time() - self.his < 60 * n                 # somebody talks, or a television does
-                return self.end(f"Nobody {'asked me anything' if heard else 'spoke'} for {'three' if n == 3 else f'{n:g}'} minute{'s' * (n != 1)}, so I hung up.", kept=self.routine())       # "wait ten minutes" is silence that he asked for
+                return self.end(f"Nobody {'asked me anything' if heard else 'spoke'} for {'three' if n == 3 else f'{n:g}'} minute{'s' * (n != 1)}, so I hung up.", **(dict(kept=True) if self.routine() else {}))       # "wait ten minutes" is silence that he asked for
             self.ask_plan(180)
             gone = time.monotonic() - self.counted
             if self.pending:
