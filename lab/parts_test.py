@@ -194,6 +194,7 @@ def slips():
         ("a line break inside a value", '{"do":"set","id":3,"value":"two\nlines"}\n' + line(c), [dict(do="set", id=3, value="two\nlines"), c]),
         ("a slip in the middle", line(a) + '\n{"do":"done","expect":["shows":"x"],"say":"ok"}', [a, dict(do="done", expect=[dict(shows="x")], say="ok")]),
         ("a missing bracket at the end", '{"do":"click","id":3\n' + line(c), [a, c]),
+        ("braces that came double", line(a) + '\n{"do":"done","expect":{{"shows":"x"}}}\n', [a, dict(do='unreadable {"do":"done","expect":{{"shows":"x"}}}')]),
         ("no steps at all", "I would rather talk about {it}.", [])]:
         for size in (1, 7, 1000):
             s = Steps(); got = [x for i in range(0, len(wrote), size) for x in s.add(wrote[i:i + size])] + s.end()
@@ -224,12 +225,13 @@ def short_ones(Steps):
     for name, wrote, want in [
         ("mixed with JSON", 'click 3\n{"do":"set","id":8,"value":"Ada"}\ndone shows "Ada" "ok"', [a, b, c]), ("in a code block, with words", 'Sure.\n```\nclick 3\nset 8 "Ada"\ndone shows "Ada" say "ok"\n```\nThat is all.', [a, b, c]),
         ("written a little differently", 'click [3]\nset 8 = Ada\ndone [{"shows":"Ada"}] "ok"', [a, b, c]), ("a line break inside the quotes", 'set 8 "one\ntwo"\nclick 3', [dict(do="set", id=8, value="one\ntwo"), a]),
+        ("a comma too many behind the last check", 'click 3\nset 8 "Ada"\ndone shows "Ada",\n', [a, b, dict(do="done", expect=[dict(shows="Ada")])]),
         ("words that only look like a step", "Click the button, then look around.\nDone with that.\nclick 3", [a])]:
         for size in (1, 7, 1000):
             s = Steps(); got = [x for i in range(0, len(wrote), size) for x in s.add(wrote[i:i + size])] + s.end()
             if got != want: break
         check(f"short steps: {name}", got == want, got)
-    for wrong in ("click the row", 'set 8 "Ada', "set the name to Ada", "key all of them", "done and dusted", 'click 3 and 4'):
+    for wrong in ("click the row", 'set 8 "Ada', "set the name to Ada", "key all of them", "done and dusted", "done and", 'click 3 and 4'):
         s = Steps(); got = s.add(wrong + "\n" + "click 7\n") + s.end()
         check(f"not a step, and said so: {wrong}", got and str(got[0]["do"]).startswith("unreadable"), got)
     s = Steps(); check("half a number is not a number yet", s.add("click 1") == [] and s.add("2\n") == [dict(do="click", id=12)])
@@ -259,6 +261,11 @@ def recover():
     check("nothing was done, so it may start over", r["status"] == "error" and r["untouched"] and "signed out" in r["say"], r)
     l.brain = Broken('{"do":"nonsense"}\n'); r = l.run("do something odd", window)
     check("a step was tried, so it may not", r["status"] == "error" and not r["untouched"], r)
+    class Writes:
+        long = 10 ** 9
+        def __init__(self, *said): self.said = list(said)
+        def ask(self, text, on_text=None, picture=None): on_text(self.said.pop(0) + "\n"); return {}
+    window.holds = lambda x: False; l.brain = Writes('done shows "Saved",', 'fail "enough"'); r = l.run("do something odd", window); check("a comma too many at the end of an answer is not a brain that broke", r["status"] != "error", r)
 
 
 def red():

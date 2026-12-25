@@ -31,6 +31,10 @@ def checks(s):
     out, say = [], None
     while s:
         s = re.sub(r"^(?:[,;]|and\b)\s*", "", s)
+        if not s:                           # a comma too many at its end, or it goes on in the next line
+            if out:
+                break
+            raise ValueError(s)
         if m := re.match(r"(shows|gone|address)\s*(?=[\"“])", s):
             value, s = text_at(s[m.end():])
             out.append({m[1]: value})
@@ -416,7 +420,8 @@ class Steps:
                 except ValueError:
                     try:
                         step = loosely(mend(body[:size].strip().strip("`").strip()))
-                    except (ValueError, SyntaxError, MemoryError):
+                        json.dumps(step)                    # {{"shows": "x"}} is a set to Python, and nothing after this could write that down
+                    except (ValueError, SyntaxError, MemoryError, TypeError):
                         step = None
             self.text = self.text[m.start() + size:]
             if isinstance(step, dict) and "do" not in step:         # {"steps": [...]}
