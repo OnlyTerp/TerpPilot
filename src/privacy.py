@@ -504,8 +504,11 @@ class Privacy:
 
     def elsewhere(self):
         import spare                            # here, because it needs brain.py, which needs this file
-        who = sorted({dict(Anthropic="Claude", OpenAI="ChatGPT").get(to, "your model service") for to in (*(parts.goes(parts.now()[r]) for r in ("brain", "thinker", "helper") if parts.now().get(r)), *spare.USED, "OpenAI" if parts.now()["voice"]["use"] == "chatgpt" else "") if to})
-        return f" What already went to {' and '.join(who)} is there under their rules, I cannot take that back." if who else ""
+        name = lambda to: dict(Anthropic="Claude", OpenAI="ChatGPT").get(to, "your model service")
+        who = sorted({name(to) for to in (*(parts.goes(parts.now()[r]) for r in ("brain", "thinker", "helper") if parts.now().get(r)), *spare.USED, "OpenAI" if parts.now()["voice"]["use"] == "chatgpt" else "") if to})
+        then = parts.now().get("spare") and parts.goes(parts.now()["spare"])         # it may have stood in before the last start, and nobody wrote that down
+        maybe = f" If your spare model ever stood in, what it got went to {name(then)} and is there under their rules as well." if then and then not in spare.USED and name(then) not in who else ""
+        return (f" What already went to {' and '.join(who)} is there under their rules, I cannot take that back." if who else "") + maybe
 
     def lately(self, since):
         """Everything from then on: on disk, in memory, and in the conversations with the models. Gives the files that another program would not let go of."""

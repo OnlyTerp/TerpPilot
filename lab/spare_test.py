@@ -1,13 +1,13 @@
 """The second model that takes over: when it does, when it must not, and that nothing is done twice. Stand-ins only: no model, no window, no sound, no internet.
 
-    python lab/spare_test.py [part ...]         parts: file words table away limit never think back broken small start
+    python lab/spare_test.py [part ...]         parts: file words table away limit never think back broken both small start
 """
 import itertools, json, os, sys, threading, time, tomllib, traceback
 from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]
 import parts; WHERE = parts.where               # soak_test.py puts another one there
 import soak_test as soak
-import app, brain, choices, line, meter, privacy, small, spare
+import app, brain, choices, helper, line, meter, privacy, small, spare
 parts.where, parts.VOICE = WHERE, ("ChatGPT", "chatgpt.com", 443)
 check, until, texts = soak.check, soak.until, soak.texts
 UP, HOW, ASKED, ALIVE = {}, {}, [], []          # which places answer; how each model behaves; what each was asked; the conversations that are open
@@ -135,6 +135,16 @@ def broken():
     s = day(); HOW.update(claude=dict(wrong=LIMIT), local=dict(wrong=brain.Down("Nothing answers at 127.0.0.1:11434. Is it running?"))); r = soak.ask(s); check("a limit, and a spare that does not start: the limit is what he hears", r[0] == "error" and "resets 3pm" in r[1] and not spare.OUT, r); HOW["claude"] = {}; check("and the next request works", soak.ask(s)[1] == "From claude."); return s
 
 
+def both():
+    """A helper and a spare at once, another program's request, and the wipe."""
+    s = day(said=dict(use="chatgpt"), helper=dict(use="local", model="h")); UP.update({CLAUDE: False, HOME: False}); HOW.update(claude=dict(wrong=OFFLINE), local=dict(wrong=brain.Down("Nothing answers at 127.0.0.1:11434."))); fine = lambda t: bool(t)
+    check("helper and usual one down: the spare has the request", soak.ask(s)[1] == "From chatgpt." and list(spare.OUT) == ["brain"], spare.OUT)
+    check("  and the small job, after one try with the helper", [helper.ask(s.host, "tidy", fine)["final"] for _ in range(2)] == 2 * ["Thought by chatgpt."] and len([u for u, *_ in ASKED if u == "local"]) == 1, [x[:2] for x in ASKED]); r = soak.ask(s, "why is the sky blue"); check("  and what it is asked goes to nobody else", r[1] == "From chatgpt.", r)
+    HOW["claude"] = dict(wrong=LIMIT); UP[CLAUDE] = True; HOW["chatgpt"] = dict(wrong="You've hit your usage limit."); n = len(asked("claude")); r = soak.ask(s); check("the spare is at its limit: told, not asked round and round", r[0] in ("error", "answer") and len(asked("claude")) - n <= 1 and not spare.OUT, (r, len(asked("claude")) - n))
+    s.close(); s = day(brain=dict(use="local", model="m"), said=dict(use="claude")); say = lambda: privacy.Privacy.elsewhere(None); check("the wipe: a spare may have got something before the last start", "If your spare model ever stood in, what it got went to Claude" in say(), say())
+    spare.USED.add("Anthropic"); check("  and has, when it stood in", say() == " What already went to Claude is there under their rules, I cannot take that back.", say()); return s
+
+
 def small_():
     made = []; real = small.Guard; small.Guard = lambda *a, **k: made.append(1) or real(*a, **k)
     try: s = day(); HOW["claude"] = dict(wrong=LIMIT); soak.ask(s); check("a small spare gets its second look from its first step on", made == [1], made)
@@ -171,7 +181,7 @@ def table():
 
 
 
-ALL = dict(file=file_, words=words, table=table, away=away, limit=limit, never=never, think=think, back=back, broken=broken, small=small_, start=start)
+ALL = dict(file=file_, words=words, table=table, away=away, limit=limit, never=never, think=think, back=back, broken=broken, both=both, small=small_, start=start)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True); s = None

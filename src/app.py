@@ -1045,7 +1045,7 @@ class Session:
             m.close()
 
         def fresh():                                # so that the first request of the morning does not wait for it
-            if not isinstance(self.terppilot.brain, brains.Web) and line.Away(parts.where(parts.now()["brain"])).back(LATE):
+            if not isinstance(self.terppilot.brain, brains.Web) and line.Away(parts.where((spare.setup("brain") or parts.now())["brain"])).back(LATE):
                 self.refresh()
         threading.Thread(target=fresh, daemon=True).start()
 

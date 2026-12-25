@@ -28,7 +28,7 @@ class Model:
     long, slow = brain.LONG, False
     made = []
 
-    def __init__(s, role, system): s.role, s.asked, s.dropped, s.dead = role, [], False, False; Model.made.append(s)
+    def __init__(s, role, system, setup=None): s.role, s.asked, s.dropped, s.dead = role, [], False, False; Model.made.append(s)
     def warm(s): return s
     def gone(s): return s.dead
     def close(s): s.dead = True
@@ -94,6 +94,11 @@ def jobs():
     h = fresh(HOMELY, helper="rubbish"); check("an answer that is no use: the usual model", helper.ask(h, "Do it.", fine)["final"] == "usual" and who() == (1, 1, 0) and NOTES, who())
     h = fresh(HOMELY, helper=line.Away(("x", "127.0.0.1", 1))); got = [helper.ask(h, "Do it.", fine)["final"] for _ in range(3)]
     check("it does not answer: the usual model, and it is left alone for a while", got == ["usual"] * 3 and who() == (1, 3, 0), who())
+    n = fresh(HOMELY, helper=brain.Refused("no"))
+    try: helper.ask(n, "Do it.", fine); no = False
+    except brain.Refused: no = True
+    check("it turned the question down: that is not put to another model", no and who() == (1, 0, 0), who())
+    h = fresh(HOMELY, helper=line.Away(("x", "127.0.0.1", 1))); helper.ask(h, "Do it.", fine)
     h.brain("help").rests = 0; ANSWERS["helper"] = "small"; check("  and asked again after that", helper.ask(h, "Do it.", fine)["final"] == "small")
     h = fresh(HOMELY); check("too long for it: whole to the usual one", helper.ask(h, "x" * 30_000, fine)["final"] == "usual" and who() == (0, 1, 0), who())
     h = fresh(HOMELY); helper.ask(h, "One.", fine); parts.NOW = setup(HOMELY.replace("small-one", "other")); helper.ask(h, "Two.", fine); check("another helper chosen: a new conversation", len(Model.made) == 2 and Model.made[0].dead)
@@ -157,6 +162,10 @@ def pages():
     r.serve(dict(do="page", ask="how long?"), F(blind=False, body=[], at=dict(window_id=0))); check("  a question after it goes to the usual model, with the page", who() == (1, 1, 0) and "runs for a year" in asked("brain")[0], who())
     h = fresh(HOMELY, helper=reader.NOTHING + " nothing. At all.", brain="It is a lease. It runs a year."); r = page(h); check("  it found nothing: not said, and the usual model reads it", r.outcome == "It is a lease. It runs a year." and h.s.spoken == ["It is a lease."] and who() == (1, 1, 0), (r.outcome, h.s.spoken))
     h = fresh(HOMELY, helper=line.Away(("x", "127.0.0.1", 1)), brain="It is a lease. It runs a year."); r = page(h); r = page(h); check("  it does not answer: the usual model, and it is left alone", r.outcome == "It is a lease. It runs a year." and who() == (1, 2, 0), who())
+    h = fresh(HOMELY, helper=brain.Refused("no"))
+    try: page(h)
+    except brain.Refused: pass
+    check("  nor is a page it turned down", who() == (1, 0, 0), who())
     h = fresh(HOMELY, brain="It is a lease. It runs a year."); page(h, text="The lease runs for a year. " * 2000); check("  too long for a model on this PC: the usual one", who() == (0, 1, 0), who())
     h = fresh(brain="It is a lease. It runs a year."); page(h); check("  without a helper as before", who() == (0, 1, 0), who())
 

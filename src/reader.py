@@ -22,6 +22,7 @@ import brain as brains
 import helper
 import native
 import sent
+import spare
 import words
 import parts
 from pilot import SHELL_WINDOW, Stop
@@ -460,7 +461,7 @@ class Reader:
         """start: False when another model answers. Then this one is not started, which takes seconds and a question to it, only to hear how much it takes."""
         mind = self.host.brain("read")
         if mind.real is None and not start:
-            long, slow = brains.holds(parts.now()["brain"])
+            long, slow = brains.holds((spare.setup("brain") or parts.now())["brain"])
             return SMALL if slow else min(MOST, int(.8 * long))
         if mind.real is None:                   # only a model that is there can tell how much it takes
             mind.warm()
@@ -531,7 +532,7 @@ class Reader:
             return None
         try:
             done = self.write(text, turn, None, True, "help")
-        except (Trouble, helper.Halt):
+        except (Trouble, helper.Halt, brains.Refused):
             raise
         except Exception as e:
             if getattr(e, "said", ""):          # half of it is said already, and another model would begin anew
