@@ -223,7 +223,7 @@ def same(want, now, part=False):
     typed, (want, now) = want, (" ".join(x.split()) for x in (want, now))
     if want.casefold() == now.casefold() or part and (now.casefold().startswith(want.casefold()) if part == "start" else want.casefold() in now.casefold()):
         return want or " "
-    letters = lambda t: r"\s*+".join(map(re.escape, "".join(t.split())))        # a picture leaves empty lines where it is. "+": what is behind a gap never changes how long it was, and to try that out takes for ever with a long list
+    letters = lambda t: r"\s++".join(r"\s*+".join(map(re.escape, x)) for x in t.split())        # a picture leaves empty lines where it is. "+": what is behind a gap never changes how long it was, and to try that out takes for ever with a long list
     rule, at, kinds = "", 0, []
     for m in AS_SHOWN.finditer(heads):
         rule = r"\s*+".join(filter(None, (rule, letters(heads[at:m.start()]))))
@@ -2565,6 +2565,7 @@ class Page(Window):
                 raise Astray("the cursor went somewhere else while I was typing, so I stopped there")
             if self.further_up(box):
                 raise Stop(HIS)
+            seen, end = self.value_of(box), time.perf_counter() + .6
             self.chord("shift+home")
             sign = self.only_a_sign(box)
             if self.astray(box):                # he can have clicked somewhere else since, and there a letter of his would go
@@ -2574,6 +2575,10 @@ class Page(Window):
                 raise Stop(HIS)
             self.key("backspace")
             time.sleep(.05)
+            while READY.search(seen) and self.value_of(box) == seen:             # a page can be late to show it, and a second backspace would take a line of his
+                if time.perf_counter() > end:
+                    raise Stop("the box did not show that the sign of the list went away, so I stopped there")
+                time.sleep(.01)
         self.signs = None
 
     def marked(self, box):
