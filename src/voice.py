@@ -21,6 +21,7 @@ import door
 import meter
 import parts
 import sent
+import whynot
 
 VOICES = ("cove", "arbor", "breeze", "ember", "juniper", "maple", "sol", "spruce", "vale")
 
@@ -124,8 +125,16 @@ def plainly(e):
     if text == chatgpt.BILLED:
         return "Codex is signed in with a key, so calls would be billed. Sign in with ChatGPT, then press Talk."
     if re.search(r"(?i)\b429\b|usage.?limit|rate.?limit", text):
-        return "ChatGPT says this plan's voice is used up for now."
-    return "The voice did not start. Press Talk to try again." if "http" in text or len(text) > 110 else text
+        back = whynot.when(text)
+        return "ChatGPT says this plan's voice is used up for now" + (f", until {back}. " if back else ". ") + "Type to me meanwhile."
+    if text.endswith(("the voice service did not answer", ": no answer", ": not sent")):
+        return "ChatGPT's voice did not answer. Press Talk to try again."
+    if text == "the voice is not connected":
+        return "The voice is not ready yet. Wait a moment, then press Talk."
+    kind = whynot.kind(text)
+    if kind in ("missing", "old", "tools", "region", "certificate", "proxy", "denied", "busy", "broken"):
+        return whynot.of_plan(kind, "ChatGPT").replace("ask me again", "press Talk again").replace("Ask me again", "Press Talk again")
+    return "The voice did not start. Press Talk to try again." if "http" in text or len(text) > 110 or re.match(r"\w+/\w|the voice service", text) else text
 
 
 class Voice:

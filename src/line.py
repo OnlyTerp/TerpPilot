@@ -9,9 +9,11 @@ import threading
 import time
 
 import parts
+import whynot
 
 QUIET, AGAIN = 2.5, 5             # seconds without a word before somebody looks, and between two looks
 BROKEN = re.compile(r"(?i)unable to connect|connection (error|refused|reset|closed|aborted)|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|getaddrinfo|socket hang up|fetch failed|error sending request")
+STAYS = re.compile(r"(?i)certificate|\bssl error|sign in to network or proxy")       # the other end is there, and waiting does not help
 HOME = ("127.0.0.1", "localhost", "::1")
 
 
@@ -24,7 +26,8 @@ class Away(Down):
 
     def __init__(self, where):
         name, self.host, self.port = where
-        super().__init__(f"Nothing answers at {name}." if self.host in HOME else f"{name} cannot be reached.")
+        name = name if name in whynot.PROGRAM else whynot.called(self.host, self.port)
+        super().__init__(f"Nothing answers at {name}." if self.host in HOME else f"{name[:1].upper() + name[1:]} cannot be reached.")
 
     def back(self, wait, enough=lambda: False):
         """Waits until it answers again. Gives up after so many seconds, or as soon as enough() says so."""
@@ -121,7 +124,8 @@ def guard(brain, where):
         try:
             return ask(text, heard, picture)
         except Exception as e:
-            if q.missed > 1 or not getattr(e, "who", None) and (BROKEN.search(str(e)) or not reaches(*where[1:], asking=True)):       # a refusal is an answer
+            e.asked = where[0]                  # so that he is told the right name
+            if q.missed > 1 or not getattr(e, "who", None) and (BROKEN.search(str(e)) and not STAYS.search(str(e)) or not reaches(*where[1:], asking=True)):       # a refusal is an answer
                 raise Away(where) from e
             raise
         finally:
