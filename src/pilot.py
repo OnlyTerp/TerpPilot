@@ -1390,6 +1390,16 @@ class TerpPilot:
                 time.sleep(.04)
         return now
 
+    @staticmethod
+    def moved(then, window, id):
+        """A normal window was read anew. The number its control has now, or a stop if that is not certain. then: its rows before that."""
+        at, same = line_mate(then, window.rows, id), twins(window, then[id])
+        if at is None and same:                 # nothing tells them apart, so it is the only one, or the one with the same number
+            at = id if id in same else same[0] if len(same) == 1 else False
+        if at is None or at is False:
+            raise Stop("the lines moved, and it is not certain any more which one that number means" if same else "that control is gone")
+        return at
+
     def again(self, id, window, row, was):
         """He said yes, and the page may have moved meanwhile. The number of the control it was for, or nothing if that is not certain."""
         whose, alone, dialog = was
@@ -1542,7 +1552,10 @@ class TerpPilot:
             getattr(window, "reach", bool)(row)     # raises if something lies over it: then there is nothing to ask him yet
         if what:
             time.sleep(.06)
+            then = window.rows
             seen = shown()
+            if row and not page and not painted and not getattr(window, "term", None):       # that was a new look, and its numbers are not those of the last one: without this he says yes to Send, and what stands there by now is pressed
+                step = dict(step, id=self.moved(then, window, step["id"]))
             chosen = [e.get("label") for e in window.rows.values() if e.get("selected") and e["role"] in ("ListItem", "DataItem", "TreeItem")]
             if page and do == "click" and effects.effect(row.get("label")) == "delete":
                 chosen = door.ask(self.host, "mailweb", "marked", window, wait=6, broke=[*chosen, "whatever else is ticked: I cannot read that just now"], right=lambda x: isinstance(x, list)) or chosen          # also the ticked mails that do not show
