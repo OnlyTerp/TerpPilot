@@ -136,6 +136,43 @@ The biggest step so far. It understands what you point at, speaks five more lang
 
 - [giBiLatoR](https://github.com/giBiLatoR) for Firefox, which is worked like Chrome now, for keys that arrive once and as they were meant, also while you hold ctrl or shift for something else, for lists that stay as you wrote them in chats and editors, for messages to an AI that count as sent once they stand there, for going back at once in other apps, and for measuring ten small local models and publishing the bad results as well.
 
+## 0.4.21
+
+A yes that could count for the wrong question, and a row of small faults that did harm without a word.
+
+### Fixed
+
+- **A yes counts only for the question about this button.** While "Buy now" waited for your yes, the voice could ask "Should I press Cancel?" or "Should I keep the order?", and a yes to that pressed "Buy now". It does not count any more, and the question is asked again. "Yes, delete it" is no yes to a payment either.
+- **"No dark mode", "no wifi", "no captions" and "no screenshot"** switched the thing on or took the picture. They are a no now.
+- **A plan for "Monday and Thursday"** could run on Mondays only. And one broken row in `habits.json` stopped all your plans. Now that row is left out, and the file as it was is kept beside it.
+- **Saving a text of yours** cut the texts you had written into the file yourself: every one after 5000 letters, and all behind the 200th.
+- **Numbers.** "1.234,5" in a slider or a box became 1.2345, "two million" was counted as 2, and "1,000 g" on a list as one gram.
+- **Tables.** A 0 in a cell was read as empty, the column "Age" could be taken for "Package", and a CSV file with old line ends could not be read.
+- **"Dr. Pepper" and "St. Louis ribs"** became two things on the shopping list.
+- **"Install Spotify tomorrow"** looked for a program called "Spotify tomorrow" at once. It is for the schedule.
+- **Undo and alarms.** You asked again for an alarm that was set already, then said "undo that", and the alarm was gone. What was set before stays now.
+- **Undo and a file that is open elsewhere.** It said that you had said no, though nobody had asked. Now it tells you to close the file in the other program and to say "undo that" again.
+- **A reminder with a Turkish "İ" in it** never rang.
+- **"What came in", typed without a call,** showed only its own title. It shows all of it.
+- **Half an answer.** When the line to a local model or another server broke off, the half counted as the whole answer. It is asked again now.
+- **"Weather in Lisbon, I mean Porto"** was looked up as one town, and a game that did not say whether you live was told as "you are dead".
+- **A slider with two handles,** such as a price from and to: when one handle is held up by the other, it is not moved the other way any more.
+- **"Envoyer Ctrl+Alt+Suppr"** in a French menu keeps its whole name, so it can be found.
+- **Tools you connected** refused "show issue 5" when they take a number or a text there.
+- **Cleaning up the log** after 30 days could also drop new lines, when a line had an odd character in it.
+- **The install line** could fail in the first minutes after a new version came out, because GitHub did not name it yet. It looks the version up in the list then.
+
+### Known gaps
+
+- When a list is sorted anew between looking and pressing, and two rows share a word such as the city, a button like "Edit" can belong to the other row. Deleting, sending and paying show you the name first. That is being repaired.
+- In a chat with an AI, "Sent" can come only when the answer is complete, or after ten seconds. That is repaired in the next larger version.
+- Painted letters of 10 pixels on a dark background are still hard to read: about one in five is missed.
+- If you hold shift, ctrl or alt in another program just when TerpPilot presses a key in a browser, the page can take it for shift+enter or the like, and letters can get lost. That is being repaired for the next larger version.
+
+### Thanks
+
+- [giBiLatoR](https://github.com/giBiLatoR) for the slider with two handles and the French key.
+
 ## 0.4.20
 
 Two presses that should have asked first, and three small things for other programs that use TerpPilot.
