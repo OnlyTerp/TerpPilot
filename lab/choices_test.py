@@ -211,6 +211,11 @@ def rules():
     write('[brain]\nmodle = "x"\n'); page.asked(dict(do="look")); check("a mistake in the file is on the page", "no setting called modle" in w.last["wrong"], w.last["wrong"])
     page.asked(dict(do="use", what="brain", id="at " + b, model="only-one")); check("and a click there repairs it, with the old one beside", w.last["wrong"] == "" and parts.now()["brain"]["model"] == "only-one" and "modle" in FILE.with_name("setup.before.toml").read_text("utf-8"), FILE.read_text("utf-8"))
     # what is chosen at a bad moment
+    quick, accounts.state = accounts.state, lambda who: (time.sleep(1), "missing")[1]; typed = choices.Choices(w); seen = []
+    for _ in range(2):
+        looks = threading.Thread(target=typed.asked, args=(dict(do="look"),)); looks.start(); time.sleep(.2); typed.asked(dict(do="address", what="brain", id=c)); seen.append(w.last["last"]); looks.join(); typed.found["places"].pop(c, None) if "at " + c not in [r["id"] for r in w.last["brains"]] else seen.append("there")
+        if _ == 0: typed.found["places"].pop(c, None); typed.found.pop(c, None)
+    accounts.state = quick; check("an address typed while it is still looking stays on the page, the first time and later", seen == [{}, "there"] * 2, seen)
     write(f'[brain]\nuse = "local"\naddress = "{a}"\nmodel = "small-one"\n[voice]\nuse = "none"\n'); parts.now(); page.asked(dict(do="look")); FILE.write_text("[brain\n# his note\n", "utf-8"); page.asked(dict(do="look")); check("a mistake made while it runs is said as well", "cannot be read" in w.last["wrong"], w.last["wrong"])
     page.asked(dict(do="use", what="addons", id="media", on=False)); page.asked(dict(do="use", what="addons", id="draw", on=False)); check("and the next click does not turn the rest back to the cloud", (parts.now()["brain"]["use"], parts.read()["brain"]["model"], parts.now()["voice"]["use"]) == ("local", "small-one", "none"), FILE.read_text("utf-8"))
     check("two clicks later his own file is still there", "# his note" in FILE.with_name("setup.before.toml").read_text("utf-8"), FILE.with_name("setup.before.toml").read_text("utf-8"))

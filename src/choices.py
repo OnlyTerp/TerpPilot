@@ -768,8 +768,9 @@ class Choices:
             raise No(f"Nothing answers at {address}")
         if not self.found:
             self.look()
-        self.found["places"].setdefault(address, "")
-        self.found[address] = have
+        with self.looks:                        # one that is still looking has no list yet, or would put its own over this one, without this address
+            self.found["places"].setdefault(address, "")
+            self.found[address] = have
 
     def serve(self, what, typed):
         """A speech server, by its address. What it can do shows when it is tried."""
