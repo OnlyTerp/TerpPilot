@@ -346,6 +346,9 @@ def hooks():
     ok("the question names the hook", "its pre-commit hook" in host.asked[0] and not os.path.exists(mark), host.asked)
     r = do("commit", at, message="x", yes=True)
     ok("a hook that says no: all is as before", "pre-commit hook stopped it" in r and "the tests fail" in r and (head(at), now(at)) == was and os.path.exists(mark), (r, now(at)))
+    hook(at, "pre-commit", "echo 'secret_test: Connection refused' >&2; exit 1")
+    r = do("commit", at, message="x", yes=True)
+    ok("what a hook says is not taken for the server's words", "pre-commit hook stopped it" in r and "server" not in r, r)
     p.unlink(), os.unlink(mark)
     for name in ("post-index-change", "post-checkout", "reference-transaction"):
         hook(at, name, f"echo ran > '{mark}'")

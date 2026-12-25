@@ -80,12 +80,12 @@ def why(err, hook=""):
                        (r"non-fast-forward|fetch first|stale info", "there are commits over there that you do not have. Pull first"), (r"Not possible to fast-forward|Diverging", "both sides have new commits, so it takes a merge"),
                        (r"already (?:checked out|used by worktree)", "that branch is open in another folder already"), (r"gpg failed|failed to sign|signing failed", "it could not be signed with your key"),
                        (r"transport '.*' not allowed", "it uses a kind of connection that I do not start")):
-        if re.search(sign, err, re.I):
+        if re.search(sign, err, re.I) and (hook in ("", "pre-push") or re.search(r"index\\.lock|gpg", sign)):       # a commit asks no server: there it is only what the project's tests print
             return says
     if re.search(r"would be overwritten|already exists, no checkout", err):
         names = [x.strip() for x in re.findall(r"^\t(.+)$", err, re.M)] or [m[1] for m in re.finditer(r"^(.+) already exists, no checkout", err, re.M)]
         return f"your own version of {some(names) if names else 'some files'} would be overwritten. Commit or stash first"
-    lines = [tidy(x, 140) for x in err.splitlines() if x.strip() and not re.match(r"hint:|error: failed to push some refs|Not committing merge|To |Done$", x)]
+    lines = [tidy(x, 140) for x in err.splitlines() if x.strip() and not re.match(r"hint:|warning: .*(?:LF|CRLF) will be|error: failed to push some refs|Not committing merge|To |Done$", x)]
     said = next((re.sub(r"^(?:error|fatal): ", "", x) for x in lines if re.match(r"(?:error|fatal): ", x)), "")
     if hook and not said:
         return f"the project's own {hook} hook stopped it" + (f". It said: {lines[-1]}" if lines else "")
