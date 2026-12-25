@@ -50,21 +50,26 @@ NAME = r"terp?[ -]?pilot|terp"          # its own name, however the ears write i
 def use(choice):
     """His choice on the settings page. Anything unknown is English."""
     global code, pick
-    for c in [c for c in ALL if choice in (c, "any")]:             # made ready now, not with the first command
-        try:
-            known(c)
-        except Exception as e:
-            WRONG.append(f"languages.toml: [{c}] is left out, because of {e!r}"[:200])
-            del ALL[c]
+    for c in [c for c in ALL if choice in (c, "any" if c not in FILES else None)]:             # made ready now, not with the first command. The others when he speaks one of them: all at once would take many seconds
+        ready(c)
     pick = choice if choice in (*ALL, "any") else "en"
     code = "en" if pick == "any" else pick
+
+
+def ready(c):
+    """Can this one be used? One that cannot is left out for good."""
+    try:
+        return bool(c == "en" or known(c))
+    except Exception as e:
+        WRONG.append(f"languages.toml: [{c}] is left out, because of {e!r}"[:200])
+        ALL.pop(c, None)
 
 
 def heard(chances):
     """The language of what was just said, by what the ears think of it. Another one than before only if they are sure."""
     global code
     best = max((p, c) for c, p in chances if c in ALL or c == "en")
-    if best[0] >= SURE and pick == "any" and not asked:
+    if best[0] >= SURE and pick == "any" and not asked and ready(best[1]):
         code = best[1]
     return code
 
@@ -81,6 +86,7 @@ MARKED = str.maketrans({"\u2019": "'", "\u02bc": "'", "\u05f3": "'", "\u200c": "
                          "\u3000": " ", **dict.fromkeys("\u0640\u0670\u200d\u200e\u200f" + "".join(map(chr, [*range(0x64B, 0x653), *range(0x591, 0x5BE), 0x5BF, 0x5C1, 0x5C2, 0x5C4, 0x5C5, 0x5C7])))})         # the last ones: vowels that are hardly ever written
 
 
+@functools.lru_cache(20000)
 def fold(word):
     """Without capitals and accents, letter by letter, so that it stays as long as it was. Short words keep their accents: "s\u00ed" is a yes, "si" is an if."""
     word = "".join(SAME.get(x) or SIGNS.get(x) or (x if len(x) == 1 else SAME.get(c, c)) for c in word for x in [c.casefold()])
@@ -125,7 +131,11 @@ def literal(bit, first=True, last=True, apart=True):
 def row(phrases):
     """The same for what can stand several times in a row. Without those that are only others of them in a row, "halt stopp" beside "halt" and "stopp": with each of these the time to find out that it is something else doubles."""
     every = {plain(x) for x in phrases} - {""}
-    return either(p for p in every if not re.fullmatch(rf"(?:(?:{either(every - {p})})(?: |$))+", p))
+
+    def made(words, whole):             # out of others of them, one behind the other
+        return not words or any(words[:n] in lists and not (whole and n == len(words)) and made(words[n:], False) for n in range(1, len(words) + 1))
+    lists = {tuple(x.split()) for x in every}
+    return either(p for p in every if not made(tuple(p.split()), True))
 
 
 class Words:
@@ -181,7 +191,7 @@ class Words:
                     self.fixed.setdefault(plain(p), english)
                 else:
                     ways.setdefault("".join(bits[1:]), []).append(bits[0])
-            self.open += [(re.compile(f"(?:{'|'.join(fronts)}){rest}"), english) for rest, fronts in ways.items()]
+            self.open += [(re.compile(f"(?:{'|'.join(fronts)}){rest}"), english) for rest, fronts in (sorted(ways.items(), key=lambda x: -len(x[0])) if self.own else ways.items())]         # what stands behind a gap first, or the gap takes it
 
     def peel(self, said):
         """Without the politeness around it, and how much of that was in front."""

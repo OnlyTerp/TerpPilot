@@ -82,7 +82,9 @@ for c, labels in ENDS.items():
         for way, ask in WAYS.items():
             if way == "a menu made of a list" and len(x.split()) > 4: continue
             check(f"{way}: {x} ({c}) does not ask", ask(x))
-for c, its in MORE.items():         # asks: one press ends something. list_asks: only a long list of them. named, others: [what he said, the button]. free: must not ask
+# asks: one press ends something. list_asks: only a long list of them. named, others: [what he said, the button]. free: must not ask
+for c, its in MORE.items():
+    tongue.use(c)
     check(f"lab/languages/{c}.toml needs [ends] with asks (4), list_asks (5), named (4), others (4), free (5) and mild (4)", all(len(its.get(k, ())) >= n for k, n in dict(asks=4, list_asks=5, named=4, others=4, free=5, mild=4).items()))
     for x in its.get("asks", ()):
         for way, ask in WAYS.items():
@@ -92,6 +94,7 @@ for c, its in MORE.items():         # asks: one press ends something. list_asks:
     for said, x in its.get("others", ()): check(f"{c}: {said!r}: {x} does not ask", risk(Page(x), said))
     for x in its.get("free", ()): check(f"{c}: one press on {x} asks", not (what := risk(Page(x))), what)
     for x in its.get("mild", ()): check(f"{c}: a long list of {x} asks", not effects.unknown(x) and not listed(x))
+tongue.use("en")
 
 # ---- 3. what always asked asks on the ways that knew fewer languages ---------------------------------------------------------------------
 for x in ("Usuń", "Wyślij", "Verwijderen", "Betalen", "Gönder", "Satın al", "削除", "送信", "Удалить", "삭제", "发送", "Löschen", "Enviar", "Delete", "Send"):

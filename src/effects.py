@@ -193,9 +193,11 @@ def about(label):
 def named(kind, label, said):
     """Did he ask for this himself, in so many words? "Block Tom" is that for Block and for Block Tom, not for Block Ana. "Don't block him" and "how do I block somebody" are not."""
     mine = tongue.known(tongue.code) if tongue.code in tongue.FILES else None
-    if mine and (hears("never", said or "") or hears("writes", said or "")):         # "\u4e0d\u8981\u62c9\u9ed1\u738b\u4f1f", or something to write or to search for: that is no order to press, and asking once more costs little
-        return False
-    orders = [part for x in CLAUSE.split(QUOTED.sub(" ", said or "")) if mine or not NEVER.search(x) for part in ([x] if mine else AND.split(x))]
+    quiet = QUOTED.sub(" ", said or "")
+    if mine:                # "\u4e0d\u8981\u62c9\u9ed1\u738b\u4f1f", or something to write or to search for: that is no order to press, and asking once more costs little
+        orders = [x for x in re.split(r"[.,;:!?\u2026\u3001\u3002\uff01\uff1f\uff0c\u060c\u061f\u0964\n]+", quiet) if not hears("never", x) and not hears("writes", x)]
+    else:
+        orders = [part for x in CLAUSE.split(quiet) if not NEVER.search(x) for part in AND.split(x)]
     said = [x for x in orders if (m := SAYS[kind].search(x)) and not TELLS.search(x[:m.start()])]
     if mine:
         left = {tongue.fold(w) for w in re.findall(rf"[^\W\d_{tongue.PACKED}][\w{tongue.MARKS}]+|[{tongue.PACKED}]+", PLAIN.sub(" ", ANYWHERE[kind].sub(" ", label))) if w[0].isupper() or not w.isascii()}

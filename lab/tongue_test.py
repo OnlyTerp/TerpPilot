@@ -406,7 +406,7 @@ good = Path(tongue.__file__).with_name("languages.toml").read_text("utf-8")
 for what, text in (("no file", None), ("no TOML", good + "\n[nl\n")):
     got, why = spoiled(text); ok(f"{what}: {why}", got == {} and "cannot be read" in why)
 got, why = spoiled(good + '\n[nl]\nname = "Nederlands"\nstop = "stop"\n'); ok(f"half a language: {why}", set(got) == {"es", "de", "fr", "pt", "it"} and "[nl]" in why and "stop" in why)
-nl = tongue.ALL["nl"] = dict(whole, do={"open {x}": ["open {y}"]}); tongue.use("nl"); ok("a command with a hole nobody knows", tongue.code == "en" and "nl" not in tongue.ALL and "[nl]" in tongue.WRONG[-1])
+tongue.ALL["zz"] = dict(whole, do={"open {x}": ["open {y}"]}); tongue.use("zz"); ok("a command with a hole nobody knows", tongue.code == "en" and "zz" not in tongue.ALL and "[zz]" in tongue.WRONG[-1])
 was, tongue.ALL = tongue.ALL, {}; none = tongue.Risky(pilot.STRONG.english, "risky", "first"); ok("without languages the English rule stands", none.search("Send") and not none.search("Weiter")); tongue.ALL = was
 
 # English is as it was
