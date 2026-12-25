@@ -106,6 +106,13 @@ def rules():
     plain = lambda w: w in common
     check("his own words", written("I showed it to Yvuz and Yovuz's friend, in Excaladr and cloud code, on kubernetes.", own, plain), "I showed it to Yavuz and Yavuz's friend, in Excalidraw and Claude Code, on Kubernetes.")
     check("his own words leave others alone", written(flat + " Is this yours? The cloud is an extra drawer.", own, plain), flat + " Is this yours? The cloud is an extra drawer.")
+    file_too = dictate.both_lists(dictate.word_list("shivaun = Siobhan\nYavuz"), dictate.word_list("Shivaun\nyavuz\nsiobhan = Shivon\nYAVUZ = Yavus\nZsofia\nmarlo = Marlow"))
+    check("words.txt adds to his words and never turns one of them back", file_too, [("shivaun", "Siobhan"), ("", "Yavuz"), ("", "Zsofia"), ("marlo", "Marlow")])
+    def with_file(model, text, more=dictate.word_list("Zsofia\nWill\nTerp Lab\ncloud code = Claude Code")):
+        s, d, _ = pad(); d.drop(); d = dictate.Dictation(s); d.begin = lambda *a: None; d.start(True, dict(words="Yavuz"), model, None, more); d.on = False; return written(text, d.own, d.ordinary)
+    knows = Fake(hf_tokenizer=Fake(encode=lambda w, **k: Fake(ids=[1] if w.strip() in ("will", "I", "ask", "about", "and") else [1, 2]))); said = "I will ask Zsofya and Yavus about cloud code and terp lab."
+    check("a name from words.txt is written right, and his Will is not put into I will", with_file(knows, said), "I will ask Zsofia and Yavuz about Claude Code and Terp Lab.")
+    check("nobody can tell what is an everyday word: no single word from that file", with_file(None, said), "I will ask Zsofya and Yavuz about Claude Code and Terp Lab.")
     check("a word spelled out", [dictate.new_word(t) for t in ("Add Y-A-V-U-Z to my words.", "add Terp Pilot to my word list", "Add milk to the list.")], ["Yavuz", "Terp Pilot", None])
     said, same = "so i think we should not pay the 40 dollars because the lamp is broken", dictate.same_meaning
     check("tidying may mend", same("so i think we we should not pay the 40 dollars because the lamp is broke", "I think we should not pay the 40 dollars because the lamp is broken."))

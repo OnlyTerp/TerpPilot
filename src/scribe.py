@@ -1,7 +1,7 @@
 """ElevenLabs Scribe v3 Live as the ears: the best listener he can choose, told what is on the screen while he speaks.
 
 ears.py still decides on this PC when somebody talks. Only those moments are sent, never the rest of the microphone. With them go up to 100 short names
-from the window in front, so that "click Kubek" is not "click back". What he typed into boxes, his notes and anything that looks like a secret stay here.
+from the window in front and from "Your words" in the settings, so that "click Kubek" is not "click back". What he typed into boxes, his notes and anything that looks like a secret stay here.
 No answer in time, no key or no internet: the model on this PC has heard the same sound and is used instead, so he is never left without ears.
 """
 import asyncio

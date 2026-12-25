@@ -58,9 +58,33 @@ def plain():
     with tempfile.TemporaryDirectory(dir=SCRATCH) as d:
         s.data = Path(d); s.notes = app.pc.Notes(s.data / "memory.md"); check("no list of his own yet", s.own_words() == [])
         (s.data / "words.txt").write_text("# names\nZsofia\n\nRespan\n", "utf-8"); s.notes.add("My dog is called Biscuit"); check("his list, then what he asked to be remembered", s.own_words() == ["Zsofia", "Respan", "My dog is called Biscuit"], s.own_words())
+    one_list_of_words(s)
     desk = Fake(front=7, names=lambda front: ["Priya Nair"]); s.names = Around(desk); s.names.look(); time.sleep(.1); text = s.names.mend("Add a lamp for pre and air", Willing(), 1)
     s.head = head = app.Head(text); s.better("Add a lamp for Prya Nare."); check("the voice service's spelling does not go over it", head.text == "Add a lamp for Priya Nair", head.text)
     s.better("Add a lamp for Priya Nair, and two chairs."); check("but what it has more than the ears does", "two chairs" in head.text, head.text)
+
+
+def one_list_of_words(s):
+    """A name taught for dictation is known in a call, and the other way round. Neither file is touched."""
+    import app, dictate, json, scribe, tempfile
+    from pathlib import Path
+    with tempfile.TemporaryDirectory(dir=SCRATCH) as d:
+        s.data = Path(d); s.notes = app.pc.Notes(s.data / "memory.md"); files = {"settings.json": json.dumps(dict(words="Yavuz\ncloud code = Claude Code\nshivaun = Siobhan")), "words.txt": "\ufeff# names\nZsofia\nyavuz\nShivaun\n  # another remark\npre and air = Priya Nair\n"}
+        for name, text in files.items(): (s.data / name).write_text(text, "utf-8")
+        s.notes.add("My dog is called Biscuit"); got = s.own_words(); check("a call knows both lists, only as they are written right", got == ["Yavuz", "Claude Code", "Siobhan", "Zsofia", "Priya Nair", "My dog is called Biscuit"], got)
+        a = Around(Fake(front=7, names=lambda front: []), s.own_words); a.look(); time.sleep(.1); text = a.mend("Add a lamp for Yavooz", Willing(), 1); check("a name from the settings is heard in a call", text == "Add a lamp for Yavuz", text)
+        check("what is only heard wrong is no name to listen for", not {"cloud code", "shivaun", "pre and air"} & {n.casefold() for n in a.likely.names}, a.likely.names)
+        hidden, shut, own = [], [], list(scribe.OWN); desk = Fake(front=7, names=lambda front: [], private=lambda front: bool(hidden), inside=lambda front: ["Kubek"])
+        def told(words=lambda: [right for _, right in s.taught_words()], far=True):
+            a = Around(desk, s.own_words, lambda: shut, words); a.far = far; a.look(); time.sleep(.1); return a.hints()
+        check("ElevenLabs is told the words from the settings and the window's names, no notes and nothing of words.txt", told() == own + ["Siobhan", "Claude Code", "Yavuz", "Kubek"], told())
+        hidden.append(1); check("none of them while he is in a private app", told() == own); hidden.clear(); shut.append(1); check("nor while a yes is waited for", told() == own); shut.clear(); check("nor with ears on this PC", "Yavuz" not in told(far=False))
+        many = [f"Berg{chr(97 + n // 26)}{chr(97 + n % 26)}{'olin' * (n % 4)}" for n in range(300)]; got = told(lambda: many); check("a long list leaves room for the window, and the newest go first", "Kubek" in got and got[2] == many[-1] and len(got) <= 60 and sum(map(len, got)) <= 600, got)
+        check("a password in the list is not sent", told(lambda: ["sk-ant-api03-" + "a" * 40]) == own + ["Kubek"])
+        check("both files are as they were", {n: (s.data / n).read_text("utf-8") for n in files} == files)
+        for text in ("{", "[]", '{"words": 5}'):
+            (s.data / "settings.json").write_text(text, "utf-8"); check(f"settings that cannot be read, {text}: the rest still counts", "Zsofia" in s.own_words())
+        (s.data / "words.txt").write_bytes(b"Zo\xeb\n"); check("a file in another alphabet costs nothing", dictate.words_file(s.data / "words.txt") == [])
 
 
 class Everyday(Willing):
