@@ -2011,6 +2011,7 @@ class TerpPilot:
         self.out = ["", ""]
         self.before = bool(went and went.ran)       # some of it was done before he had to do his part
         self.filled, self.agreed = {}, set()
+        self.names, self.box_then = None, (None, None)      # what the brain saw for an earlier request says nothing about a step that is taken without it
         self.form, self.heed = proof.Form(), heed.Heed(talk)
         self.spoken, self.told, self.left = "" if self.guest else spoken, [], ""       # another program's words are never his
         self.order = "" if self.guest else words.order(goal, talk)
