@@ -2741,7 +2741,7 @@ class Session:
                 self.push(t="result", status="stopped", text=f"Stopped before it began: {text}"[:200], ms=0)
                 return dict(status="stopped", say="Stopped before it began.")
         if not (waits and (self.active or self.pending)):       # otherwise the bar would show it as if it were being done, see late.Line
-            self.push(t="job", text=text)
+            self.push(t="job", text=text, **(dict(waits=True) if waits else {}))
         if not self.alone:
             self.no_head()
         self.asked = (time.perf_counter(),) * 2
