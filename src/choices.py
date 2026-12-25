@@ -26,7 +26,6 @@ import accounts
 import brain as brains
 import ears
 import extras
-import light
 import line
 import nearby
 import parts
@@ -198,15 +197,7 @@ def heard_by(use):
     """Is the speech model for this on the PC? None are downloaded here. ElevenLabs needs his key instead."""
     if use == "elevenlabs":
         return bool(os.environ.get(scribe.KEY))
-    download_model = light.whisper(".utils").download_model
-    os.environ.setdefault("HF_HUB_OFFLINE", "1")
-    for name in dict(auto=("distil-large-v3", "base.en")).get(use) or (ears.MODELS[use],):
-        try:
-            download_model(name, local_files_only=True)
-            return True
-        except Exception:
-            pass
-    return False
+    return any(map(ears.kept, dict(auto=("distil-large-v3", "base.en")).get(use) or (ears.MODELS[use],)))
 
 
 def together(**jobs):

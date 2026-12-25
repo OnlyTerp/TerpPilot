@@ -22,6 +22,7 @@ import tongue
 
 ONECORE = r"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Speech_OneCore"
 BEST = ("natural", "eva", "mark")               # the ones that sound least like a machine, best first
+ONLINE = re.compile(r"(?i)\bonline\b")          # "Microsoft Aria Online (Natural)": some programs put Microsoft's web voices among Windows' own. Those send every sentence out, and are silent without internet
 VOICES = parts.HERE.parent / "data" / "voices"
 ASKS = re.compile(r"(?s)\bShould I\b.*\?$")       # a question that waits for his yes, see question() in app.py: read out in full
 heard = lambda text, share: share >= .85 and (1 - share) * len(text) < 15       # whoever cuts in on the last word has heard the sentence. Of a very long one the last seventh is many words
@@ -245,7 +246,7 @@ class Engine(Reader):
             return self.able
         rank = lambda v: next((i for i, b in enumerate(BEST) if re.search(rf"\b{b}\b", v[1].lower())), len(BEST))
         every = list(zip(self.found, self.names))
-        fits = sorted((v for v in every if ("english" in v[1].lower() if code == "en" else tongue.ALL[code]["windows"] in tongue.spoken(v[0].GetAttribute("Language")))), key=rank)
+        fits = sorted((v for v in every if not ONLINE.search(v[1]) and ("english" in v[1].lower() if code == "en" else tongue.ALL[code]["windows"] in tongue.spoken(v[0].GetAttribute("Language")))), key=rank)
         named = [v for v in (every if code == "en" else fits) if self.name and self.name.lower() in v[1].lower()]
         self.code, self.able = code, code == "en"
         for v, title in named + fits:
