@@ -469,7 +469,8 @@ class Session:
             deck.seek(window, step.get("by"), step.get("to"), self.host.addons.get("listen"), lambda: self.terppilot.halted)
         elif act in pc.SOUND:
             slider = window.player() if step.get("of") != "pc" and hasattr(window, "player") else None
-            window.loud(slider, act, step.get("to")) if slider else pc.sound(act, step.get("to"))     # with a video in front he means that one
+            by = dict(by=step["by"]) if isinstance(step.get("by"), int) and act in ("louder", "quieter") else {}         # "volume up ten"
+            window.loud(slider, act, step.get("to"), **by) if slider else pc.sound(act, step.get("to"), **by)     # with a video in front he means that one
         elif act.replace("_", " ") in ("keep scrolling", "stop scrolling"):
             if act.startswith("stop"):
                 self.terppilot.roll.stop()
@@ -1923,7 +1924,7 @@ class Session:
 
     def sounded(self, step):
         try:
-            deck.media(step["act"]) if step["act"] in pc.MEDIA else pc.sound(step["act"], step.get("to"))
+            deck.media(step["act"]) if step["act"] in pc.MEDIA else pc.sound(step["act"], step.get("to"), **(dict(by=step["by"]) if step.get("by") else {}))
             now = pc.volume() if step["act"] in pc.SOUND else None
             back, ok = ("The sound is off." if now[1] else f"Volume {now[0]}.") if now else dict(pause="Paused.", play="It plays again.", next="The next one.", previous="The one before.").get(step["act"], "Done."), True
         except Exception as e:
