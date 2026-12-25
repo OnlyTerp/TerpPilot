@@ -86,9 +86,9 @@ load = [sum(c.SECONDS.get(t, 9) for t in c.share(c.TESTS, n, 3)) + 120 * (n == 1
 order = [c.SECONDS.get(t, 9) for t in c.longest(c.TESTS)]; check("without a share all of them run, the longest first", sorted(c.longest(c.TESTS)) == sorted(c.TESTS) and order == sorted(order, reverse=True), order)
 WORKS = c.TOP / ".github/workflows/tests.yml"
 if WORKS.is_file():
-    text = WORKS.read_text("utf-8"); shares = c.re.findall(r"'(\d+)/(\d+)'", c.re.search(r"^ +share: \[(.*)\]", text, c.re.M)[1]); of = len(shares)
-    check("GitHub runs every share, on every Python", shares == [(str(n), str(of)) for n in range(1, of + 1)] and "exclude:" not in text and "python lab/check.py share=${{ matrix.share }}\n" in text, shares)
-    check("and the last job fails unless all of them are good", all(x in text for x in ("needs: shares", "if: always()", '"${{ needs.shares.result }}" = success')))
+    text = WORKS.read_text("utf-8"); line = c.re.search(r"^ +share: \[(.*)\]", text, c.re.M); shares = c.re.findall(r"'(\d+)/(\d+)'", line[1]) if line else []; of = len(shares)
+    check("GitHub runs everything on every Python: in one piece, or in all the shares there are", "exclude:" not in text and ("python lab/check.py share=${{ matrix.share }}\n" in text and shares == [(str(n), str(of)) for n in range(1, of + 1)] if line else "run: python lab/check.py\n" in text), shares)
+    check("and where it is shared out, the last job fails unless all of them are good", not line or all(x in text for x in ("needs: shares", "if: always()", '"${{ needs.shares.result }}" = success')))
 # main() with everything that takes time put aside: what would it read, and what would it run?
 kept = {x: getattr(c, x) for x in ("tests", "files", "read", "whole", "loaded", "TOP", "CHROME", "CI", "subprocess")}; ran, looked = [], []
 c.tests = lambda picked, tmp, once=False: ran.append(picked) or []; c.files = lambda: looked.append(1) or []; c.read = lambda *a: []; c.whole = lambda: []; c.loaded = lambda src: []; c.TOP = JS; c.subprocess = type("Idle", (), dict(run=lambda *a, **k: None))

@@ -9,15 +9,13 @@ concurrency:                  # a newer push makes the older run pointless
 permissions:
   contents: read
 jobs:
-  shares:                     # lab/check.py shares its tests out over the machines, so nobody waits for one machine to do them all
-    name: Python ${{ matrix.python }}, share ${{ matrix.share }}
+  tests:
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         python: ['3.11', '3.13']
-        share: ['1/3', '2/3', '3/3']          # all of them, or tests are left out: lab/check_test.py looks
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -25,15 +23,8 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
       - run: pip install -r lab/requirements.txt
-      - run: python lab/check.py share=${{ matrix.share }}
+      - run: python lab/check.py
       - name: File Explorer itself
-        if: always() && matrix.share == '3/3'
+        if: always()
         timeout-minutes: 5
         run: python lab/explorer_test.py
-  tests:                      # the one name to ask for in a branch rule: good only when every share is
-    needs: shares
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - run: test "${{ needs.shares.result }}" = success
