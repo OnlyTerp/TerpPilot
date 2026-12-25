@@ -319,11 +319,14 @@ def leads(row):
     return row["role"] == "Hyperlink" and bool(to) and not re.match(r"(?:javascript|mailto|tel):", to) and not to.endswith("#")
 
 
+MEASURE = re.compile(r"\d[\d.,]* ?(?:pts|points|m?g|kg|[mc]?l|oz|lbs?|pcs|pieces|st|stück|miles|km|bids?|beds?)\.?", re.I)
+
+
 def proper(label):
     """Can this be what a thing is called?"""
     text = " ".join(label.split())
     bare = MONEY.sub("", text)
-    return len(re.findall(r"[^\W\d_]", bare)) > 1 and len(text) < 300 and not SURELY.fullmatch(text) and not AD.fullmatch(text) and not SOLD.fullmatch(text) and not re.fullmatch(r"(?:under|over|from|to|up to|and up|unter|bis|ab|von|about|\W)+", bare.strip(), re.I)
+    return len(re.findall(r"[^\W\d_]", bare)) > 1 and len(text) < 300 and not SURELY.fullmatch(text) and not AD.fullmatch(text) and not SOLD.fullmatch(text) and not MEASURE.fullmatch(text) and not re.fullmatch(r"(?:under|over|from|to|up to|and up|unter|bis|ab|von|about|\W)+", bare.strip(), re.I)
 
 
 def says(label):
@@ -359,7 +362,7 @@ def named(rows, title):
         label = " ".join(r["label"].split())
         ends = [m.start() for rule in (MONEY, TAKES, *RATED[:5]) for m in [rule.search(label)] if m]
         name = re.sub(r"(?:\W|\b(?:from|ab|sponsored|was|now|rated|rating)\b)+$", "", label[:min(ends, default=len(label))], flags=re.I)
-        name = re.sub(r"^(?:sponsored|ad|new)\W+", "", name, flags=re.I)
+        name = re.sub(r"^(?:sponsored\W+|(?:ad|new)\s*[·•|:!–-]\s*)", "", name, flags=re.I)
         if proper(name):
             return name[:200], r
     return "", None
@@ -389,7 +392,9 @@ def read_card(rows, title=None, edge=None):
     elif post is not None:
         free = post == 0
     timed = bool(clocks or stops)
-    if not found and any(re.fullmatch(r"(?:for )?free|gratis|kostenlos|umsonst|zu verschenken|gratuite?", x.strip(), re.I) and not any(at is not other and one_line(at, other) and other[0] - at[2] < 12 and at[0] - other[2] < 12 for _, other in parts) for x, at in parts):
+    given = any(re.fullmatch(r"(?:for )?free|gratis|kostenlos|umsonst|zu verschenken|gratuite?", x.strip(), re.I) and not any(at is not other and one_line(at, other) and other[0] - at[2] < 12 and at[0] - other[2] < 12 for _, other in parts) for x, at in parts)
+    clear = clear and not (given and price)     # "Free", and a price: of its neighbour, perhaps
+    if given and not found:
         price = dict(value=0.0, money="", per="", upto=None, start=False, kind="now")
     address = str(link.get("value") or "") if link is not None and leads(link) else next((r["value"] for r in rows if leads(r)), "")
     around = box([r["at"] for r in rows])
