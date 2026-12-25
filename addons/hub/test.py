@@ -118,6 +118,9 @@ ACTIONS = url("/repos/octocat/TerpPilot/actions/runs", head_sha=SHA, per_page=50
 STATUS = url(f"/repos/octocat/TerpPilot/commits/{SHA}/status", per_page=50, page=1)
 host.web[LAST] = found(item(pull_request=dict(url=PULL)), n=40)
 host.web[PULL] = dict(number=1347, state="open", title="Amazing new feature", merged=False, head=dict(ref="new-topic", sha=SHA), base=dict(ref="master"))
+host.web[LAST] = found(item(pull_request=dict(url=PULL)), part=True)
+no("which is the last one", "checks")
+host.web[LAST] = found(item(pull_request=dict(url=PULL)), n=40)
 run = lambda name="build", end="success", status="completed": dict(id=4, head_sha=SHA, name=name, status=status, conclusion=end, output=dict(title="", summary=""))
 runs = lambda *some, n=None: dict(total_count=len(some) if n is None else n, check_runs=list(some))
 none = dict(state="pending", statuses=[], sha=SHA, total_count=0)       # "pending", though there is nothing to wait for
