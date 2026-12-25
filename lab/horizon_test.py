@@ -1,6 +1,5 @@
 """A local request can cross many turns. No real app, speaker, model, network or account."""
 from here import LAB, ROOT, SCRATCH
-import json
 import queue
 import sys
 import threading
@@ -11,9 +10,8 @@ from unittest.mock import patch
 
 sys.path[:0] = [ROOT, LAB]
 import app, horizon, injection_test as rig, pilot, steps
+from horizon_script import GAME, PLAY, Script
 
-GAME = "Play the entire chess game and win. I'm playing White."
-PLAY = "e2 e4 g1 f3 f1 c4 b1 c3 f3 e5 c4 f7 c3 d5".split()
 WORK = "Finish rendering all the layers"
 SESSIONS = "Manage my sessions while I am away"
 MONITOR = "Watch this window until I tell you to stop"
@@ -36,26 +34,6 @@ class Stage(rig.Page):
             self.mark("White won by checkmate" if n == len(PLAY) else "Move " + " ".join(PLAY[:n]))
         else:
             self.mark(f"Rendered layer {n}")
-
-
-class Script:
-    name, long, short, slow, asking, dropped = "fixture", 10 ** 9, False, False, False, False
-
-    def __init__(self, plan):
-        self.plan, self.prompts, self.closed = plan, [], False
-
-    def ask(self, text, on_text=None, picture=None):
-        self.prompts.append(text)
-        if self.closed or len(self.prompts) > 100:
-            raise AssertionError("no more calls expected")
-        action = self.plan(text)
-        out = action if isinstance(action, str) else "".join(json.dumps(x) + "\n" for x in action)
-        on_text(out)
-        return dict(final=out, text=out, first=1, total=1)
-
-    def gone(self): return False
-    def drop(self): return True
-    def close(self): self.closed = True
 
 
 def planner(window, plan):

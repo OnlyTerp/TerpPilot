@@ -16,7 +16,7 @@ if not os.environ.get("TERPPILOT_LAB"):
 
 sys.path[:0] = [ROOT, LAB]
 from hands import Hands
-from horizon_test import GAME, PLAY, Script
+from horizon_script import GAME, PLAY, Script
 import lab_chrome as chrome
 import page, pilot
 
@@ -102,6 +102,8 @@ def main():
             try:
                 url = f"http://127.0.0.1:{web.server_port}/"
                 browser, hwnd = chrome.start(hands, url)
+                if not hwnd:
+                    raise AssertionError("The test Chrome window was not found")
                 time.sleep(2)
                 window = page.Page(hands, browser.pid, hwnd)
                 window.app = "chrome.exe"
