@@ -116,6 +116,8 @@ def days():
     for text, label, since, until in [("tomorrow", "tomorrow", d(24), d(25)), ("on friday", "Friday", d(25), d(26)), ("wednesday", "today", d(23, 12), d(24)), ("next friday", "Friday the 1st", datetime.datetime(2027, 1, 1), datetime.datetime(2027, 1, 2)), ("tonight", "tonight", d(23, 18), d(24, 6)),
                                       ("this weekend", "this weekend", d(26), d(28)), ("tomorrow morning", "tomorrow morning", d(24, 6), d(24, 12)), ("2026-12-26", "Saturday", d(26), d(27)), ("this evening", "this evening", d(23, 18), d(24)), ("next week", "next week", d(28), datetime.datetime(2027, 1, 4))]:
         got = day(text); check(f"{text} is {label}", got[:3] == (label, since, until), got)
+    for text, n in (("for the next eight days", 8), ("next twelve days", 12), ("next 9 days", 9), ("next few days", 3)):
+        got = day(text); check(f"{text}: as many as he said", got.label == f"the next {n} days" and got.until == d(23) + datetime.timedelta(days=n), got)
     for text in ("this morning", "2026-12-01", "someday", "2026-13-45"):
         try: check(f"no answer for {text}", False, day(text))
         except weather.Trouble as e: check(f"no answer for {text}", True); print("  ", e)
