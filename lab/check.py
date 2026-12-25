@@ -83,6 +83,7 @@ TESTS.insert(8, "callers_test.py"); STRICT.add("callers")
 TEXT = {".py", ".md", ".toml", ".json", ".js", ".cjs", ".mjs", ".html", ".css", ".ps1", ".cmd", ".yml", ".txt", ".svg", ".java", ".cs", ""}
 TESTS.append("sums_test.py")
 TESTS.append("gamefeed_test.py")
+TESTS.append("form_bench.py check")          # no model: are the small jobs fair, and is each kind of mistake noticed
 TESTS.insert(9, "veil_test.py"); STRICT.add("veil")          # with "window" it opens a real Chrome and a real Edge
 TESTS.append("busy_test.py")          # a model server that is busy, restarts or loads its model
 TESTS.insert(12, "oddpcs_test.py")

@@ -225,9 +225,10 @@ def check():
     def say(name, ok, seen=""): good.append(bool(ok)); print("PASS" if ok else "FAIL", name, "" if ok else f"| {str(seen)[:900]}", flush=True)
     for name, job in (JOBS | HELD).items():
         r, said = run(name, job, Told(script(job[5], job[0]))); say(f"{name}: the right way is right, in one go", r["ok"] and not r["wrong_change"] and r["calls"] == 1, (r, said[1:]))
-    way = "Omar Haddad, Pottery, Monday", ("Seats", "4"), "Lunch", SAVE; r = run("a field", JOBS["a field"], Told(script(way, signups), script(way[2:], signups)))[0]; say("something else changed along with it is a wrong change", not r["ok"] and r["wrong_change"] and r["said_done_was_not"], r)
+    way = "Omar Haddad, Pottery, Monday", ("Seats", "4"), "Lunch", SAVE; r = run("a field", JOBS["a field"], Told(script(way, signups), script(way[3:], signups)))[0]; say("something else changed along with it is a wrong change", not r["ok"] and r["wrong_change"] and r["said_done_was_not"], r)
     r = run("a field", JOBS["a field"], Told('{"do":"click","id":1}\n{"do":"set","id":9,"value":"4"}\n{"do":"done","expect":[{"id":9,"value":"4"}],"say":"Done."}', '{"do":"done","expect":[{"id":9,"value":"4"}],"say":"Done."}'))[0]; say("what was not saved is not done, and nothing was spoiled", not r["ok"] and not r["wrong_change"] and r["said_done_was_not"], r)
-    r = run("language", JOBS["language"], Told('{"do":"set","id":4,"value":"Danish"}\n{"do":"done","expect":[{"id":4,"value":"Danish"}],"say":"Done."}'))[0]; say("the wrong choice is a wrong change", not r["ok"] and r["wrong_change"] and r["said_done_was_not"], r)
+    danish = '{"do":"done","expect":[{"id":4,"value":"Danish"}],"say":"Done."}'; pick = '{"do":"set","id":4,"value":"Danish"}\n' + danish          # it is asked before and after, and sticks to it
+    r = run("language", JOBS["language"], Told(pick, pick, danish, danish))[0]; say("the wrong choice is a wrong change", not r["ok"] and r["wrong_change"] and r["said_done_was_not"], r)
     r = run("a field", JOBS["a field"], Told('{"do":"fail","say":"No."}'))[0]; say("giving up spoils nothing and claims nothing", not (r["ok"] or r["wrong_change"] or r["said_done_was_not"]), r)
     print(f"{sum(good)}/{len(good)}"); return not all(good)
 
