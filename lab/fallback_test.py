@@ -1,6 +1,6 @@
 """His plan is used up in the middle of a request: another brain he has goes on with it, after his yes and never without. The real session, with stand-ins for Claude Code and for a model server.
 
-    python lab/fallback_test.py [part ...]        parts: words places yes no key gone back page
+    python lab/fallback_test.py [part ...]        parts: words places yes no think key gone back page
 """
 import json, os, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -94,6 +94,12 @@ def no():
     s.close(); s = begin(None); how(claude="limit"); r = later(s, "wait"); until(lambda: s.pending); s.stop(); r = r(10); check("Stop at the question: stopped, and nothing went anywhere", r and r[0] == "stopped" and not M.asked, r); return s
 
 
+def think():
+    """Only the hard question meets the limit: a stronger model can have one of its own."""
+    s = begin(True); how(steps=[dict(do="think", needs="")]); until(lambda: s.thinker, 5); s.thinker.ask = lambda *a, **k: (_ for _ in ()).throw(RuntimeError(LIMIT)); r = ask(s, "why is the sky blue")
+    check("the thinker's plan is used up: after a yes the other one answers", len(asked) == 1 and "Fine at home" in r[1] and parts.now()["thinker"]["use"] == "local", (asked, r)); check("and it plans from now on as well, with one planner left", s.terppilot.brain.name == "big-model" and ask(s, "next")[1] == "Fine at home."); return s
+
+
 def key():
     paid = dict(k=dict(use="api", maker="openai", address=f"http://127.0.0.1:{M.port}/v1", key="PRACTICE_KEY", model="big-model")); s = begin(False, **paid); how(claude="limit"); r = ask(s)
     check("a key that is not set is not offered", not asked and "resets 3pm" in r[1], asked); s.close(); os.environ["PRACTICE_KEY"] = "practice"; s = begin(False, **paid); how(claude="limit"); ask(s)
@@ -122,7 +128,7 @@ def page():
     check("he chooses Claude himself: that holds", s.spare.keep(parts.read(said=was), was, was)["brain"]["use"] == "claude"); s.spare.chosen(was, dict(brain=own()["at x"])); check("he chooses a brain himself: nothing changes it back later", s.spare.home is None); return s
 
 
-ALL = dict(words=words, places=places, yes=yes, no=no, key=key, gone=gone, back=back, page=page)
+ALL = dict(words=words, places=places, yes=yes, no=no, think=think, key=key, gone=gone, back=back, page=page)
 if __name__ == "__main__":
     for part in sys.argv[1:] or ALL:
         print("==", part, flush=True); how(); s = None
