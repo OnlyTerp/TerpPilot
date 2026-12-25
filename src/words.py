@@ -446,6 +446,9 @@ def is_goodbye(text):
 TRAILS = re.compile(r"(?:\.\.+|\u2026)\W*$|\b(?:for|some|a|an|the|to|and|or|but|because|if|like|uh|um|uhm|with|of|my|your|our|their|saying|says|called|named|titled)\W*$|"
                     r"(?:^|[.,!?;]|\b(?:you|then|and|just|please|now|to|hey|okay|ok)\b)\s*search (?:up|on|in|through|(?:(?:on|in|through) )?(?:youtube|google|twitter|x|reddit|github|twitch|amazon))\W*$|"
                     r"\b(?:tell|remind|say|write|note|ask|text|message)\b.*\bthat\W*$|\b(?:they|we|whose|every|each|very)\W*$|^\W*(?:can|could|would|will) you (?:please )?(?:add|send|write|open|make|set|find|search|tell|put|change|move|create|show|draw)\W*$", re.I)
+# "Tell Bob I'm", "check whether", "ask her if she", "open the file I". Not "World War I" and not "what does he"
+HALFWAY = re.compile(r"\b(?:whether|unless|except|(?:i|you|we|they)['\u2019](?:m|ll|ve|re)|(?:he|she|it|there)['\u2019]ll|there['\u2019]s|(?:that|which|what|if|whether|because|where|when|until) (?:i|he|she|we|they)|me what you|(?:from|since) last|"
+                    r"(?:the|that|this|my) (?!(?:\w+ )?(?:war|part|act|chapter|volume|type|phase|level|section|elizabeth)\b)\w+ i(?: was|['\u2019]ve)?)\W*$", re.I)
 
 
 SOUNDS = dict([("for", "four"), ("to", "two"), ("too", "two"), ("won", "one"), ("ate", "eight")])
@@ -461,8 +464,16 @@ def ended(text, before=""):
 # "The invoice in", "the email from". Not "turn it on" and not "what is this about?".
 TOWARDS = re.compile(r"(?i)^(?!\W*(?:what|who|where|which|how|when)\b)(?!.*\b(?:(?:turn|switch|leave|keep|sign|log|zoom|hop|plug)(?: \w+){0,3}|(?:put|hold|move|carry|come|is|are|be|was|go|jump|join|type|paste|stand|stop|that's|it's)(?: \w+){0,2}) (?:in|on|by|at|about)\W*$).*\w \W*"
                      r"(?:in|on|at|from|by|about|into|between|under|next to)\W*$")
+# "The tab I'm on", "the project we talked about", "what you're looking for", "what is it made of", "what does it look like", "fill it in", "click on About": all of it, though such a word ends it. In a message
+# it proves nothing: "tell Ann I'm in" may go on with "Paris".
+STRANDED = re.compile(r"(?i)^(?!.*\b(?:type|write|say|tell (?!me\b)|send|message|text|email|reply|answer|post|ask|note|remember|remind)\b)(?:"
+                      r".*\b(?:(?:the|this|that|my|these|those) (?:\w+ ){1,3}|what )(?:i|you|we|he|she|they|it)(?:['\u2019](?:m|re|s|ve)| am| are| is| was| were| have)?(?: just| been| currently)* "
+                      r"(?:(?:(?<=m )|(?<=re )|(?<=['\u2019]s )|(?<=is )|(?<=was ))(?:in|on|at)|(?:talk(?:ed|ing)|spoke|told (?:you|me|him|her|them)) about|work(?:ed|ing) (?:on|in|with)|look(?:ed|ing) (?:at|for)|listen(?:ed|ing) to|wait(?:ed|ing) for|live in)|"
+                      r"\W*(?:what|who|where)(?:['\u2019]s| is| are| was| were) (?:this|that|it|these|those|he|she|they|you)(?: (?:made|look(?:ing)?|wait(?:ing)?|work(?:ing)?|talking|listening))? (?:for|of|with|from|to|about|on|at)|"
+                      r"\W*what(?:['\u2019]s| is| was) (?:it|this|that|he|she|(?:the )?\w+) like|\W*(?:what|how) (?:does|do|did) (?:the )?\w+ (?:look|sound|feel|taste|smell) like|"
+                      r".*\bfill (?:it|this|that|them|these|those) in|\W*(?:please )?(?:read|hang) on|.*\b(?:click|press|tap|hit|select|choose)(?: on)?(?: the)? about)\W*$")
 # He asks himself, in the middle of a sentence.
-ALOUD = re.compile(r"(?i)^(.*\w)\W+(?:what(?:'s| is| was) (?:(?:his|her|its|the|their) (?:name|word)|(?:it|he|she|that) called)(?: again)?|let me (?:think|see)|how do (?:you|i) (?:say|call) (?:it|that|this)|who was it)\W*$")
+ALOUD = re.compile(r"(?i)^(.*\w)\W+(?:what(?:'s| is| was) (?:(?:his|her|its|the|their) (?:name|word)|(?:it|he|she|that) called)(?: again)?|let me (?:think|see)|how do (?:you|i) (?:say|call) (?:it|that|this)|who was it|you know|i mean|hmm+|erm)\W*$")
 
 
 # The same last words, and it is all of it: "tell me what it says", "what does my day look like", "how do you spell because?". Not "what to do if it says", and with dots behind it he is still thinking.
@@ -472,15 +483,16 @@ ALL_SAID = re.compile(rf"(?i)(?:\bwhat(?:'s| is| are| was| were)? {OPENS}{{1,4}}
                    r"\bhow (?:do|would|should) (?:you|i|we) (?:spell|pronounce) (?!(?:the|a|an|my|your|um|uh|uhm)\W?$)[\w']+)[.!?]?$")
 
 
-def trails(text):
-    """"Can you search for some...": the rest is still to come."""
+def trails(text, sure=False):
+    """"Can you search for some...": the rest is still to come. sure: only what can hardly be anything else, for "That's what I. Stop!", where a stop must not be lost."""
     if tongue.finished(text):
         return False                            # "mach den Tab zu" ends there
     if re.match(r"(?i)\W*(?:what|who|where|which)\b.* (?:for|like|with|of|to|called|named)\?$", re.split(r"(?<=[.!?])\s+", text.strip())[-1]):
         return False                            # "what is this for?" is all of it
-    if ALL_SAID.search(text.strip()):
+    if (STRANDED.match(text.strip()) or ALL_SAID.search(text.strip())) and not re.search(r"(?:\.\.|\u2026)\W*$", text):
         return False
-    return bool(TRAILS.search(text.strip()) or TOWARDS.search(text.strip()) or tongue.has("more", text))
+    aloud = ALOUD.match(text)                   # "open the, you know"
+    return any(TRAILS.search(t) or TOWARDS.search(t) or not sure and HALFWAY.search(t) for t in (text.strip(), aloud[1] if aloud and not sure else "")) or tongue.has("more", text)
 
 
 def breaks_off(text):
@@ -765,8 +777,7 @@ def instead(text):
 
 def settles(text):
     """How many seconds of quiet mean that he is done. After half a sentence, or a sentence that only tells something, more is likely to come."""
-    aloud = ALOUD.match(text)
-    if trails(text) or aloud and trails(aloud[1]) or re.search(r"(?i)\b(?:so|then)\W*$", text):
+    if trails(text) or re.search(r"(?i)\b(?:so|then)\W*$", text):
         return 1.8
     if "?" in text or re.match(r"(?i)\W*i(?:'d like| want| need| would like)\b", text):
         return .5
@@ -782,9 +793,10 @@ LACKS = re.compile(LEAD + r"(?:"
     r"(?:move|drag|rename|change|turn|switch|set) (?!.*\b(?:to|into|as|up|down|on|off|in|out|left|right|back|over|above|below|under|behind|next|away|for|at|around|by|\d+)\b)(?!(?:the )?(?:page|tabs|windows|sides)$)|"
     r"put (?!.*\b(?:in|on|at|into|onto|next|under|below|above|behind|between|beside|before|after|to|back|away|up|down|off|over|here|there|together|first|last|side)\b)|"
     r"(?:put|move|drag) (?!(?:it|this|that|them) \w+$).+ (?:in|at|by|next|behind)$|"
-    r"make (?:it|this|that|them|(?:the|my|these|those) \w+)$|"
-    r"(?:tell|ask|warn|text|message|email|dm)(?: (?!an?\b|yes\b|no\b|hi\b|hello\b|thanks\b|more\b|again\b|everything\b)\w+){1,2}$|"
-    r"remind me\b(?!.*\b(?:to|about|that|of|when|if)\b)|"
+    r"make (?:it|this|that|them|(?:the|my|these|those) \w+)(?: (?:a (?:little )?bit|a little|slightly|much|way)(?: more| less)?)?$|"
+    r"replace (?:the word|every|each|all the) (?!.*\b(?:with|by)\b)|call it$|"
+    r"(?!(?<!you )tell me (?:why|how|where|who)$)(?:tell|ask|warn|text|message|email|dm)(?: (?!an?\b|yes\b|no\b|hi\b|hello\b|thanks\b|more\b|again\b|everything\b)\w+){1,2}$|"
+    r"remind me\b(?!.*\b(?:to|about|that|of|when|if)\b)|remind me (?:\w+ ){0,3}to (?:call|buy|get|send|pay|email|text|bring|pick up)$|let me know when$|"
     r"(?:reply|respond|get back|write|(?:write|draft|compose|start|send) (?:an?|the) (?:\w+ )?(?:mail|email|message|note|text|letter|reply)) to(?: \w+){1,3}$|"
     r"add (?!(?:an?|another|the|it|this|that|these|those|them|my|\d+)\b)(?!.*\b(?:to|in|on|for|and|at|with|as)\b)|"
     r"(?:book|schedule|reserve) (?!.*\b(?:for|at|on|from|to|today|tonight|tomorrow|next)\b)|"
@@ -794,7 +806,10 @@ LACKS = re.compile(LEAD + r"(?:"
 BIDS = re.compile(LEAD + r"(?:archive|merge|assign|star|shuffle|forward|duplicate|write|take|give|set|change|make|swap|replace|join|check|use|enter|fill|remove|share|print|save|download|upload|rate|pin|group|sort|order|buy|book|count|list|insert|"
                   r"attach|calculate|convert|call|add|send|move|put|open|close|play|show|find|delete|tell|turn|switch|start|stop|go|look|read|search|copy|paste|rename|reply|keep|leave|let|bring|pick|choose|select|mark|hide|try) \w")
 # "The keys are", "I think we should". Not "show me what you have".
-HANGS = re.compile(r"^(?!.*\b(?:(?:you|i) c(?:an|ould)$|what|where|who|how|which|that|it|there|here|than|as|everything|all|one|yes)\b).*\b(?:are|is|was|were|will|would|can|could|should|must|has|have|had)$|\b(?:any|every|another|between|than|which|whose|per|by|near|onto|without|against|during|until|(?:the|an?|my) (?!day|night|week|month|year|time|one)\w+ (?:before|after|when|where|who|that))$")
+HANGS = re.compile(r"^(?!.*\b(?:(?:you|i) c(?:an|ould)$|what|where|who|how|which|that|it|there|here|than|as|everything|all|one|yes)\b).*\b(?:are|is|was|were|will|would|can|could|should|must|has|have|had)$|\b(?:any|every|another|between|than|which|whose|per|by|near|onto|without|against|during|until|(?:the|an?|my) (?!day|night|week|month|year|time|one)\w+ (?:before|after|when|where|who|that)|"
+                   r"(?:i'm|we're|he's|she's|they're) going to be|(?:i|we|he|she|they|it)'ll be|\bwhat i(?:'d like| want| need| mean| meant) (?:is|was)|\bthat (?:the|my|our) \w+ (?:is|are|was|were)|until (?:i|you|we) (?:see|find|reach)|a(?:ny)? way (?:i|we|you)(?: can| could)?|"
+                   # "Could you please", "what did you", "why does it": the beginning of a question
+                   r"^(?:(?:hey|um|uh|so|and|okay|ok) )*(?:(?:can|could|would|will) you(?: (?:please|just|maybe|mind))+|(?:can|could) you|(?:what|where|when|(?:what|which) \w+) (?:do|does|did|can|could|should|would|will) (?:i|you|we|he|she|it|they)|(?:how|why) (?:do|does|did) (?:i|you|we|he|she|it|they)|why don't (?:you|we)))$")
 UNTIL = re.compile(r"^(?:(?:and|then|but|so) )*(?:if|unless|once|after|before|whenever|while|until|as (?:soon|long) as|when (?!do|does|did|is|are|was|were|will|can|could|should|would|has|have))\b")      # and what then?
 
 
@@ -921,7 +936,7 @@ def called_off(text, doing="", asked=False, amiss=False):
             return rest if re.search(rf"(?i)\b{WRITES}", rest) else re.sub(r"(?i)[\s,]+instead(?=\W*$)", "", rest)
     *front, end = [x for x in re.split(r"(?<=[.!?\u2026])\s+", text.strip()) if clean(x)] if whole else [""]
     before = " ".join(front)
-    if front and len(clean(before)) <= 10 and is_stop(end) and not has_order(before, PLAINEST) and not re.search(rf"(?i)\b{WRITES}", before) and not STORY.match(" ".join(clean(front[-1]))) and not any(trails(x) for x in front):
+    if front and len(clean(before)) <= 10 and is_stop(end) and not has_order(before, PLAINEST) and not re.search(rf"(?i)\b{WRITES}", before) and not STORY.match(" ".join(clean(front[-1]))) and not any(trails(x, True) for x in front):
         return ""                               # "I don't like this at all. Stop!"
     m = not asked and len(text) < 500 and RATHER.match(" ".join(clean(text)))
     rest = re.sub(r"(?i)[\s,]+instead(?=\W*$)", "", tail(text, len(clean(text)) - len(m[1].split()))) if m else ""
