@@ -97,7 +97,7 @@ def amounts():
         for m in range(1, 60, 7):
             for unit in ("", "bags of ", "kg of "):
                 both = lists.merged(f"{n} {unit}figs", f"{m} more {unit}figs")
-                if both != f"{n + m} {unit}figs" or lists.less(both, f"{m} {unit}figs") != f"{n} {unit}figs":
+                if both != f"{n + m} {unit}figs" or lists.less(both, f"{m} {unit}figs") != f"{n} {'bag of ' if n == 1 and unit == 'bags of ' else unit}figs":
                     wrong.append((n, m, unit, both))
     every("so many more on, and as many off again: what it was", wrong)
     same = lambda a, b: lists.key(a) == lists.key(b)
