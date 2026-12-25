@@ -168,12 +168,13 @@ fails("cannot dance", act="dance")
 
 # ---- too late to call? Berlin, one in the afternoon
 says("It is 11 at night in Sydney, so it is rather late to call Sam. From 10 at night here it is 8 in the morning there.", act="call", who="Sam", there="Sydney")
-says("It is noon in London, so it is not too late to call Sam.", act="call", who="Sam", there="London")
+says("It is noon in London, so it is neither too early nor too late to call Sam.", act="call", who="Sam", there="London")
 says("It is 7 in the morning in New York, so it is rather early to call. From 2 in the afternoon here it is 8 in the morning there.", act="call", there="New York")
 says("It is 4 in the morning in Los Angeles, so it is rather late to call Sam. From 5 in the afternoon here it is 8 in the morning there.", act="call", who="Sam", there="LA")
 noon("2026-12-29 22:30")
-says("It is 9:30 in the morning tomorrow in Sydney, so it is not too late to call Sam.", act="call", who="Sam", there="Sydney")
+says("It is 9:30 in the morning tomorrow in Sydney, so it is neither too early nor too late to call Sam.", act="call", who="Sam", there="Sydney")
 says("It is 10:30 at night in London, so it is rather late to call Sam. From 9 in the morning tomorrow here it is 8 in the morning there.", act="call", who="Sam", there="London")
+says("It is 11:30 at night in Rome, so it is rather late to call Ana. Better after 8 in the morning tomorrow.", act="call", who="Ana", there="Rome")            # the same clock here and there
 fails("I do not know where Sam is", act="call", who="Sam")
 fails("say who", act="call")
 
@@ -270,6 +271,10 @@ MINE = {"what time is it in tokyo": now("tokyo"), "what's the time in new york r
         "if it's 15 00 in berlin what time is it in d c": when("15:00", "berlin", "d c"), "when it's noon here what time is it in tokyo": when("12:00", "here", "tokyo"), "what time is 3pm new york time here": when("15:00", "new york", "here"),
         "is it too late to call sam in sydney": call("Sam", there="sydney"), "is it too late to call sam": call("Sam"), "is it too early to call my sister in london": call("your sister", there="london"),
         "find a time that is within 9 to 5 for me london and singapore": dict(do="worldclock", act="meet", between=["09:00", "17:00"], **{"in": ["here", "london", "singapore"]}),
+        "is it too late to call back my sister in the uk": call("your sister", there="the uk"), "is it too late to call sam back": call("Sam"),
+        "what time is it in the philippines": now("the philippines"), "what time is it in the uk and india": now("the uk", "india"), "what time is it in singapore hong kong and perth": now("singapore", "hong kong", "perth"),
+        "what's 3 pm eastern time in london": when("15:00", "eastern", "london"), "when it's noon in new york what time is it": dict(when("12:00", "new york", "here"), more=True),
+        "find a slot between 11 and 1 for me and london": dict(do="worldclock", act="meet", between=["11:00", "13:00"], **{"in": ["here", "london"]}),
         "find a time between ten am and four pm for sam and me": dict(do="worldclock", act="meet", between=["10:00", "16:00"], **{"in": ["sam", "here"]})}
 for text, want in MINE.items():
     assert a.quick(text, None) == want, f"{text}\n  gave {a.quick(text, None)}\n  want {want}"
@@ -277,7 +282,10 @@ for text, want in MINE.items():
 for text in ("what time is it", "what time is it now", "what time is it here", "what time is it for me", "what time is it in the game", "what time is it in portland", "what time is it in atlantis", "what time is it in tokyo and atlantis",
              "what time is it in tokyo tomorrow", "what time is the call in london", "what time is my flight to tokyo", "what time does the shop in london open", "what time is sunset in tokyo", "when it's 3 in new york what time is it here",
              "when it's 3 pm in new york remind me to call sam", "what time is 3 pm in new york", "is it too late to call ana", "is it too late to order pizza in rome", "is it too late to cancel", "call sam in sydney", "wake me at 7 in the morning",
-             "find a time for me and sam", "find a time between 8 and 10 for me and london", "find a time within 9 to 5 for me and atlantis", "find the time in this video", "what is the time limit in tokyo", "sam is in sydney", "set a timer in london", "",
+             "find a time for me and sam", "find a time between 8 and 10 for me and london", "find a time within 9 to 5 for me and atlantis",
+             "what time is it in perth scotland", "what time is it in dublin california", "what time is it in dublin california and london", "what time is it in rome new york", "what time is it in tokyo and",             # one place, or not all said yet
+             "is it too late to call in sick in paris", "is it too late to call it a day in paris", "is it too late to call sam tomorrow in paris", "is it too late to call for a taxi in rome",
+             "find a time between 5 and 4 for me and london", "find a time between 10 pm and 4 pm for me and london", "when it's 3 pm here what time is it", "find the time in this video", "what is the time limit in tokyo", "sam is in sydney", "set a timer in london", "",
              "what time is it in " + "tokyo " * 40, "what time is it in and"):
     assert a.quick(text, None) is None, f"it took a sentence that is not its own: {text!r} as {a.quick(text, None)}"
 a.real.know({f"person {n}": "Rome" for n in range(500)})

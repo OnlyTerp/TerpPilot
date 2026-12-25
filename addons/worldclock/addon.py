@@ -7,7 +7,7 @@ import json
 import re
 import time
 
-from .places import CITIES, FROM, LONGEST, NAMES, TWINS, WIDE, ahead, fold
+from .places import CITIES, FROM, LANDS, LONGEST, NAMES, TWINS, WIDE, ahead, fold
 
 HERE = {"", "here", "me", "my time", "my place", "local", "local time", "for me"}
 EARLY, LATE = 8, 21                             # from 8 in the morning to 9 in the evening nobody minds a call
@@ -20,9 +20,10 @@ NOW = [re.compile(x) for x in (
     r"(?:tell me |do you know )?what time it is (?:right now |now )?(?:over )?(?P<how>in|for) (?P<where>.+?)(?: right now| now)?",
     r"(?:what's|whats|what is|tell me) the (?:current |local )?time (?:right now |now )?(?:over )?(?P<how>in|for) (?P<where>.+?)(?: right now| now)?")]
 WHEN = [re.compile(x) for x in (
-    rf"(?:when|if) (?:it's|its|it is) (?P<at>{CLOCK}) (?:(?P<me>here)|(?:over )?(?:in|for) (?P<there>.+?)) (?:then )?what time is it (?:then )?(?:(?P<me2>here|for me)|(?:over )?(?:in|for) (?P<where>.+))",
+    rf"(?:when|if) (?:it's|its|it is) (?P<at>{CLOCK}) (?:(?P<me>here)|(?:over )?(?:in|for) (?P<there>.+?)) (?:then )?what time is it(?: then)?(?: (?:(?P<me2>here|for me)|(?:over )?(?:in|for) (?P<where>.+)))?",
     rf"(?:what's|whats|what is|what time is) (?P<at>{CLOCK}) (?:in )?(?P<there>.+?)(?: time)? (?:(?P<me2>here|for me|in my time|my time)|in (?P<where>.+))")]
-CALL = re.compile(r"(?:is it|would it be|is it now) (?:too|very) (?:late|early) (?:now )?to (?:call|ring|phone|text|message) (?P<who>.+?)(?: in (?P<where>.+?))?(?: now| right now)?")
+CALL = re.compile(r"(?:is it|would it be|is it now) (?:too|very) (?:late|early) (?:now )?to (?:call|ring|phone|text|message) (?:back )?(?P<who>.+?)(?: back)?(?: in (?P<where>.+?))?(?: now| right now)?")
+NOBODY = set("in it for off out on up to about with again today tonight tomorrow".split())         # "call in sick", "call it a day", "call Sam tomorrow": with one of these it is no name
 MEET = re.compile(rf"find (?:me |us )?(?:a|some) (?:good )?(?:time|slot|hour)(?: (?:that's|that is|which is))? (?:within|between|from|in) (?P<a>{CLOCK}) (?:to|and|till|until) (?P<b>{CLOCK}) (?:that works |that is good )?for (?P<where>.+)")
 
 
@@ -214,12 +215,14 @@ class Addon:
         today, where = Place().at(stamp).date(), "here" if x.city is None else f"in {x.city}"
         text = f"It is {on_day(spoken(t), t, '' if t.date() == today else dated(t.date(), today))} {where}"
         if EARLY <= t.hour < LATE:
-            return f"{text}, so it is not too late{whom}."
+            return f"{text}, so it is neither too early nor too late{whom}."
         day = t.date() + dt.timedelta(t.hour >= LATE)
         text += f", so it is rather {'early' if 5 <= t.hour < EARLY else 'late'}{whom}."
         if x.city is None:
             return text
         ok = Place().at(x.moments(dt.datetime.combine(day, dt.time(EARLY)))[0])                # no clock is set at 8 in the morning
+        if (ok.date(), ok.hour, ok.minute) == (day, EARLY, 0):          # the same clock here and there
+            return f"{text} Better after {spoken(ok)}{'' if day == today else ' ' + dated(day, today)}."
         return f"{text} From {spoken(ok)}{'' if ok.date() == today else ' ' + dated(ok.date(), today)} here it is {EARLY} in the morning there."
 
     def do_meet(self, step):
@@ -342,24 +345,26 @@ class Addon:
 
     # ---- without a model
     def split(self, text):
-        """"me london and new york" as its places. There are no commas in what is heard, so the longest name that fits is taken. None unless all of it is understood."""
-        words, out = text.split(), []
+        """"me london and new york" as its places. There are no commas in what is heard, so the longest name that fits is taken. None unless all of it is understood.
+        Two names with no "and" in front of the last may be one place, such as Rome New York, so the planner has those."""
+        words, out, joined = text.split(), [], True
         while words:
-            if words[0] == "and" and out:
-                words = words[1:]
-                continue
+            joined = not out or words[0] == "and"
+            words = words[1:] if out and joined else words
             for n in range(min(LONGEST, len(words)), 0, -1):
                 name = " ".join(words[:n])
+                if out and not joined and fold(name) in LANDS:
+                    return None
                 if name in ("me", "here") or fold(name) in NAMES and fold(name) not in TWINS or self.person(name):
                     out.append("here" if name == "me" else name)
                     words = words[n:]
                     break
             else:
                 return None
-        return out if 0 < len(out) <= MOST else None
+        return out if joined and 0 < len(out) <= MOST else None
 
     def quick(self, text, window):
-        if len(text) > 160 or not re.search(r"\btime\b|\btoo (?:late|early)\b", text):
+        if len(text) > 160 or not re.search(r"\b(?:time|slot|hour)\b|\btoo (?:late|early)\b", text):
             return None
         for rule in NOW:
             if m := rule.fullmatch(text):
@@ -370,9 +375,12 @@ class Addon:
         for rule in WHEN:
             if m := rule.fullmatch(text):
                 d, at = m.groupdict(), hour(m["at"])
-                there, to = ["here"] if d.get("me") else self.split(d["there"]), ["here"] if d["me2"] else self.split(d["where"])
-                return dict(do="worldclock", act="when", at=f"{at[0] // 60:02}:{at[0] % 60:02}", there=there[0], **{"in": to}) if at and at[1] and at[0] < 1440 and there and len(there) == 1 and to and there != to else None
+                there, to = ["here"] if d.get("me") else self.split(d["there"]), ["here"] if d["me2"] or not d["where"] else self.split(d["where"])
+                last = {} if d["me2"] or d["where"] else {"more": True}          # "what time is it" with nothing behind it means here, and may go on: "in Tokyo"
+                return dict(do="worldclock", act="when", at=f"{at[0] // 60:02}:{at[0] % 60:02}", there=there[0], **{"in": to}, **last) if at and at[1] and at[0] < 1440 and there and len(there) == 1 and to and there != to else None
         if m := CALL.fullmatch(text):
+            if NOBODY & set(m["who"].split()):
+                return None
             if m["where"]:
                 there = self.split(m["where"])
                 return dict(do="worldclock", act="call", who=self.person(m["who"]) or named(m["who"]), there=there[0]) if there and len(there) == 1 and len(m["who"].split()) < 4 and there != ["here"] else None
@@ -381,10 +389,12 @@ class Addon:
             a, b, some = hour(m["a"]), hour(m["b"]), self.split(m["where"])
             if not a or not b or not some or len(some) < 2:
                 return None
-            if a[0] and b[0] <= a[0] < 720 and not a[1] and not b[1]:           # "nine to five"
+            if b[0] <= a[0] and 360 <= a[0] < 720 and not a[1] and not b[1]:           # "nine to five"
                 b = b[0] + 720, True
             elif not a[1] or not b[1]:
                 return None                     # "eight to ten" could be either half of the day
+            if a[0] >= (b[0] or 1440):
+                return None
             return dict(do="worldclock", act="meet", between=[f"{x // 60:02}:{x % 60:02}" for x in (a[0], b[0])], **{"in": some})
         return None
 

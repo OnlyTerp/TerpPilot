@@ -24,6 +24,9 @@ def below(words):
         return ONES.get(words[0], TENS.get(words[0]))
     if len(words) == 2 and words[0] in TENS and 0 < ONES.get(words[1], 0) < 10:
         return TENS[words[0]] + ONES[words[1]]
+    if len(words) == 3 and words[1] in ("oh", "o"):              # "one oh one" is 101
+        words = [words[0], "hundred", words[2]] if 0 < ONES.get(words[2], 0) < 10 else []
+        return below(words) if words else None
     if len(words) in (2, 3) and 0 < ONES.get(words[0], 0) < 10 and words[1] in TENS and (rest := below(words[1:])) is not None:
         return 100 * ONES[words[0]] + rest
     return None
@@ -59,7 +62,7 @@ def cardinal(words):
         return n if len(words) < 3 else None
     if "point" in words:
         at = words.index("point")
-        front, rest = whole(words[:at]) if at else 0, words[at + 1:]
+        front, rest = whole(words[:at]) if at else 0, ["zero" if w in ("oh", "o") else w for w in words[at + 1:]]
         if front is None or not 0 < len(rest) < 13 or any(ONES.get(w, 10) > 9 for w in rest):
             return None
         return front + F(int("".join(str(ONES[w]) for w in rest)), 10 ** len(rest))
@@ -114,12 +117,12 @@ def digits(n, places):
 
 
 def given(n):
-    """What he said himself comes back as he said it, never rounded: 2.5, 1/3, 1 and 1/3."""
+    """What the user said comes back as they said it, never rounded: 2.5, 1/3, 1 and 1/3. The voice reads 1/3 as "one third", and has no words for 1/7."""
     for places in range(13):
         if (n * 10**places).denominator == 1:
             return digits(n, places)
     whole, rest = divmod(abs(n), 1)
-    return ("minus " if n < 0 else "") + (f"{int(whole):,} and " if whole else "") + f"{rest.numerator}/{rest.denominator}"
+    return ("minus " if n < 0 else "") + (f"{int(whole):,} and " if whole else "") + f"{rest.numerator}{'/' if rest.denominator == 3 else ' over '}{rest.denominator}"
 
 
 def told(n, places=None, exact=False):

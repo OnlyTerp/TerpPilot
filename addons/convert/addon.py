@@ -1,6 +1,6 @@
 """Converts units by arithmetic instead of asking a model: "how many ounces is 250 grams", "350 F in Celsius", "5 foot 11 in centimetres".
 
-quick() takes a sentence only when every word of it is understood, and hands on his own words. serve() reads them again with the same code, so what the
+quick() takes a sentence only when every word of it is understood, and hands on the words as they were said. serve() reads them again with the same code, so what the
 planner writes goes the same way. Where a word has more than one meaning (gallon, cup, ton, ounce) the answer says which it took, and what the others give.
 """
 import re
@@ -28,7 +28,7 @@ class Unsure(RuntimeError):
 
 
 def words(text):
-    """His words in one way of writing: "5'11\\"" is 5 foot 11 inches, "100km/h" is 100 km per h. What is no part of a conversion stays, and then nothing fits."""
+    """The words in one way of writing: "5'11\\"" is 5 foot 11 inches, "100km/h" is 100 km per h. What is no part of a conversion stays, and then nothing fits."""
     text = re.sub(r"\b([KMGTkmgt])B(?:ps|/s)\b", lambda m: f" {BITS[m[1].lower()]}bytes per second ", text)       # here the capital letter is all there is
     text = re.sub(r"(?<![A-Za-z])([KMGTkmgt])(?:b|bit)(?:ps|/s)\b", lambda m: f" {BITS[m[1].lower()]}bits per second ", text)
     text = re.sub(r"(?<![A-Za-z])([KMGT])b\b", r"\1?b", text)      # Mb is a megabit to one and a megabyte to the next
@@ -39,6 +39,7 @@ def words(text):
     text = re.sub(r"(?<![0-9,.])([0-9]{1,3}(?:,[0-9]{3})+)(?![0-9]|,[0-9])", lambda m: m[1].replace(",", ""), text)
     text = re.sub(r"(?<=[a-z]),(?=\s|$)|(?<=[0-9]),(?= [a-z])|(?<=[a-z])\.(?=\s|$)|[.?!]+\s*$", " ", text)
     text = re.sub(r"(^|\s)-(?=[0-9.])", r"\1minus ", text)
+    text = re.sub(r"(?<![0-9.])(?:([0-9]+) )?\bpoint (?=[0-9]+(?![0-9.]| [0-9]))", r"\1.", text)       # "98 point 6"
     text = re.sub(r"(?<=[0-9])-?(?=[a-z])|(?<=[a-z])-(?=[a-z])", " ", text)
     text = re.sub(r"\b(mm|cm|km|m|ft|in|yd|mi)\^?([23])(?![0-9a-z])", lambda m: f"{'square' if m[2] == '2' else 'cubic'} {m[1]}", text)
     return re.sub(r"(?<=[a-z]) ?/ ?(?=[a-z0-9])", " per ", text).split()
@@ -71,7 +72,7 @@ def quantity(tokens, bare=False):
 
 
 def wanted(tokens):
-    """The unit he wants, or two that go together: "feet and inches". None when a word is left over."""
+    """The unit wanted, or two that go together: "feet and inches". None when a word is left over."""
     found = at(tokens)
     if found and found[0] == len(tokens):
         return [found[1]]
@@ -114,7 +115,7 @@ def name(key, n):
 
 
 def has(n, key):
-    """What he said, with its unit. A third is of one cup, not of "cups"."""
+    """What was said, with its unit. A third is of one cup, not of "cups"."""
     return f"{given(n)} {UNITS[key].one if 0 < n <= 1 else UNITS[key].many}"
 
 
@@ -145,7 +146,7 @@ def convert(what, to):
     first = UNITS[rows[0][0]]
     if len(amounts) > 1 and (first.dim in ("temperature", "fuel use") or any(UNITS[a].factor <= UNITS[b].factor for a, b in zip(rows[0], rows[0][1:-1]))):
         raise Unsure(f"I do not understand \"{' '.join(what)[:60]}\" as one amount")
-    out = []                                    # one row for each meaning: what he has, the exact result, the unit
+    out = []                                    # one row for each meaning: what there is, the exact result, the unit
     for *have, key in rows:
         base = 0
         for n, k in zip(amounts, have):
@@ -160,10 +161,10 @@ def convert(what, to):
     return answer(out, rows, amounts, want)
 
 
-def result(n, key):
-    """(the number, with its unit)"""
+def result(n, key, fine=False):
+    """(the number, with its unit). fine: a temperature to two places, because kelvin and Celsius lie 273.15 apart."""
     dim = UNITS[key].dim
-    n = told(n, 1 if dim == "temperature" else None, dim == "data")
+    n = told(n, 1 + fine if dim == "temperature" else None, dim == "data")
     n = "0" if n == "minus 0" else n
     return n, f"{n} {name(key, n)}"
 
@@ -174,11 +175,12 @@ def answer(out, rows, amounts, want):
         small = next(k for m in want[1] for k in m.values() if k == PARTS.get(key))
         return " ".join(f"{have} is {split(n, key, small)[0]}." for have, n, key in out)
     if len(out) == 1:
-        said = f"{have}{' by weight' * (rows[0][0] == 'oz' and len(amounts) == 1)} is {result(n, key)[1]}"
-        if key in ALONE and n.denominator != 1 and 1 <= abs(n) < (10 if key == "ft" else 1000):
+        said = f"{have}{' by weight' * (rows[0][0] == 'oz' and len(amounts) == 1)} is {result(n, key, 'K' in rows[0])[1]}"
+        if key in ALONE and n.denominator != 1 and 1 <= abs(n) < (10 if key == "ft" else 1000) and not CALENDAR & set(rows[0]):
             both, whole = split(n, key, PARTS[key])
-            said += f", or {both}" if whole else ""
-        return said + "." + calendar(rows[0])
+            if whole:                           # never "11 stone, or 11 stone 0.3 pounds"
+                said = f"{said}, or {both}" if "." in result(n, key)[0] else f"{have} is {both}"
+        return said + "." + calendar(rows[0], amounts)
     if UNITS[key].dim == "data":                # MB as the maker of the disk has it, and as Windows writes it
         some = [result(n, key) for _, n, key in out]
         return f"{have} is {some[0][1]}" + (f", or {some[1][0]} the way Windows counts." if some[0][0] != some[1][0] else ".")
@@ -192,10 +194,13 @@ def answer(out, rows, amounts, want):
     return " ".join([f"{have} is {result(n, key)[1]}."] + [f"{h} is {result(m, k)[0 if same else 1]}." for h, m, k in out[1:]])
 
 
-def calendar(keys):
-    """A year that is no whole number of days: say what was taken for it."""
-    long = {k for k in keys if k in CALENDAR}
-    return " A year is counted as 365 days." if long and set(keys) - CALENDAR else ""
+def calendar(keys, amounts):
+    """Years and months are not all equally long: say what was taken for one."""
+    if not CALENDAR & set(keys) or not set(keys) - CALENDAR:
+        return ""
+    if "month" in keys:
+        return " That is for months of average length."
+    return " A leap year has one more." if keys == ("year", "day") and amounts == [1] else " A year is counted as 365 days."
 
 
 def never(a, b, many):
@@ -250,7 +255,7 @@ class Addon:
         except Unsure:
             return None
         step, last = dict(do="convert", what=" ".join(what), to=" ".join(to)), amount[-1]
-        ends = last if tokens[:2] == ["how", "many"] else (99, want[-1])           # what he said last may go on: "5 foot" with "11", "a mile" with "and a half", "in feet" with "and inches"
+        ends = last if tokens[:2] == ["how", "many"] else (99, want[-1])           # what was said last may go on: "5 foot" with "11", "a mile" with "and a half", "in feet" with "and inches"
         return dict(step, more=True) if next(iter(ends[1][0].values())) in PARTS or ends[0] < 13 or not rows else step
 
     def told(self, step):

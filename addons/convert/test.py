@@ -84,6 +84,16 @@ for text, right in {
         "how many seconds in a day": "1 day is 86,400 seconds.",
         "1000 minutes in hours": "1,000 minutes is 16.7 hours, or 16 hours 40 minutes.",
         "how many days in 2 years": "2 years is 730 days. A year is counted as 365 days.",
+        "how many days in a year": "1 year is 365 days. A leap year has one more.",
+        "how many days are in a month": "1 month is 30.4 days. That is for months of average length.",
+        "how much is 70 kilos in stone": "70 kilograms is 11 stone 0.3 pounds.",
+        "what's 0 kelvin in celsius": "0 kelvin is minus 273.15 degrees Celsius.",
+        "what's 98 point 6 Fahrenheit in Celsius": "98.6 degrees Fahrenheit is 37 degrees Celsius.",
+        "what's point 5 miles in feet": "0.5 mile is 2,640 feet.",
+        "what's one oh one fahrenheit in celsius": "101 degrees Fahrenheit is 38.3 degrees Celsius.",
+        "what's one point oh five kilos in pounds": "1.05 kilograms is 2.31 pounds.",
+        "what's 60 m p h in k p h": "60 miles per hour is 96.6 kilometers per hour.",
+        "what's 1/7 of a mile in feet": "1 over 7 mile is 754.3 feet.",
         "how many months in 3 years": "3 years is 36 months.",
         "35 psi in bar": "35 pounds per square inch is 2.41 bar.",
         "200 calories in kilojoules": "200 food calories is 836.8 kilojoules.",
@@ -119,7 +129,7 @@ for text, right in {
 for text in ("how many hours is 200 miles", "how many calories in 100 grams", "how many grams in a cup of flour", "how many ounces in a cup of flour", "how many ml in a cup of coffee", "how many pounds in a ton of feathers", "5 miles north in km", "how many miles is it to Boston", "how many minutes until five", "how many days in march",
              "five pounds in dollars", "£20 in euros", "convert this to a pdf", "convert 5 files to jpg", "move it 5 cm to the left", "put 5 miles in km into the cell", "type 5 miles in km", "set a timer for ten minutes",
              "skip 10 seconds", "go back 30 seconds in the video", "5 miles in", "how many ounces is 250", "inches to cm", "5 miles in a car", "ten to one", "two in one", "a second to go", "in a minute",
-             "5-10 miles in km", "5, 6 miles in km", "2,5 miles in km", "1/0 miles in km", "1e9 miles in km", "5 miles 3 miles in km", "minus minus 5 f in c", "1.2.3 miles in km", "3 inches 5 feet in cm",
+             "5-10 miles in km", "5, 6 miles in km", "2,5 miles in km", "1/0 miles in km", "1e9 miles in km", "5 miles 3 miles in km", "2 point 5 4 cm in inches", "one oh ten feet in cm", "1.2 point 3 miles in km", "minus minus 5 f in c", "1.2.3 miles in km", "3 inches 5 feet in cm",
              "1 Gb in megabytes", "20 degrees to kelvin", "convert 100 degrees to degrees", "remind me in 5 minutes to call mom", "zoom in to 5 feet", "9" * 40 + " miles in km", "٥ miles in km", "", "in", "how many", "to to to"):
     assert ask(text) is None, f"it took {text!r}: {ask(text)}"
 for text in ("how many cm is 5 foot", "how many feet is a mile", "180 cm in feet"):
@@ -128,7 +138,7 @@ assert not a.quick("72 f in celsius", None).get("more")
 
 # ---- numbers as they are said
 for text, right in {"seven": 7, "twenty five": 25, "one hundred and twelve": 112, "twelve hundred": 1200, "two thousand five hundred": 2500, "a hundred": 100, "one million two hundred thousand and six": 1200006, "2.5 million": 2500000,
-                    "three point one four": F("3.14"), "point five": F(1, 2), "half a": F(1, 2), "half an": F(1, 2), "a quarter of a": F(1, 4), "two thirds of a": F(2, 3), "1 1/2": F(3, 2), "one and a half": F(3, 2),
+                    "three point one four": F("3.14"), "one oh one": 101, "two point oh five": F("2.05"), "point five": F(1, 2), "half a": F(1, 2), "half an": F(1, 2), "a quarter of a": F(1, 4), "two thirds of a": F(2, 3), "1 1/2": F(3, 2), "one and a half": F(3, 2),
                     "two and three quarters": F(11, 4), "minus four": -4, "zero": 0, "one eighty": 180, "a 9": 9, ".5": F(1, 2)}.items():
     assert figures.number(text.split()) == right, f"{text}: {figures.number(text.split())}"
 for text in ("", "and", "five six", "twenty twelve", "hundred", "ten hundred hundred", "two thousand three thousand", "five thousand million", "half half", "one and", "one and one", "point", "point ten", "minus", "3/0", "1 3/2", "5 and 5", "a a", "2 a", "nineteen five"):

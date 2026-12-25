@@ -23,10 +23,10 @@ RULES = dict(
 
 TABLE = """
 UTC=GMT=Greenwich Mean Time=Universal Time * | 0 | - | UTC
-Eastern Time=US Eastern Time * | -5 | us | Eastern Time
+Eastern Time=US Eastern Time=Eastern * | -5 | us | Eastern Time
 Central Time=US Central Time * | -6 | us | Central Time
 Mountain Time=US Mountain Time * | -7 | us | Mountain Time
-Pacific Time=US Pacific Time * | -8 | us | Pacific Time
+Pacific Time=US Pacific Time=Pacific * | -8 | us | Pacific Time
 United States=USA=US=U S=U S A=America | -5 | us | New York=New York City=NYC=Manhattan=Brooklyn, Washington DC=Washington D C=D C, Boston, Philadelphia, Miami, Atlanta, Orlando, Tampa, Charlotte, Detroit, Pittsburgh, Cleveland, Portland Maine
 United States=USA=US=U S=U S A=America | -6 | us | Chicago, Houston, Dallas, Austin, San Antonio, New Orleans, Minneapolis, Nashville, Memphis, Milwaukee, Kansas City, Birmingham Alabama
 United States=USA=US=U S=U S A=America | -7 | us | Denver, Salt Lake City, Albuquerque
@@ -162,9 +162,9 @@ TWINS = {"portland": "Portland Oregon or Portland Maine", "san jose": "San Jose 
 
 
 def fold(name):
-    """A name as it is compared: small letters, no accents, no dots, no commas. "São Paulo" and "sao paulo" are one."""
+    """A name as it is compared: small letters, no accents, no dots, no commas, no "the" in front. "São Paulo" and "sao paulo" are one, and so are "the UK" and "UK"."""
     name = "".join(c for c in unicodedata.normalize("NFKD", str(name).casefold()) if not unicodedata.combining(c) and c not in "'’")
-    return " ".join("".join(c if c.isalnum() else " " for c in name).split())
+    return " ".join("".join(c if c.isalnum() else " " for c in name).split()).removeprefix("the ")
 
 
 def read():
@@ -186,7 +186,10 @@ def read():
 
 
 CITIES, NAMES, WIDE = read()
-LONGEST = max(len(x.split()) for x in NAMES)
+LONGEST = max(len(x.split()) for x in NAMES) + 1         # and "the" in front
+# Behind a city these say where it is, and are no second place: "Perth Scotland" is not Perth and Scotland. Singapore is both, so it is not here.
+LANDS = {fold(x) for line in TABLE.strip().splitlines() for land, *_, towns in [line.split(" | ")] if land.endswith("*") for x in land.rstrip(" *").split("=")} - {fold(x) for x in CITIES}
+LANDS |= {"california", "hawaii", "scotland", "wales", "newfoundland"}
 
 
 @functools.lru_cache(400)

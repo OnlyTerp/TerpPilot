@@ -118,8 +118,8 @@ WORDS["degrees"] = WORDS["degree"] = [{"": "F"}, {"": "C"}]          # the one t
 
 # ---- speed, in metres per second
 HOUR = ("per hour", "an hour", "a hour", "per hr", "per h")
-unit("kmh", "speed", F(1000, 3600), "kilometer per hour", "kilometers per hour", ",".join(f"{w} {h}" for w in metre("kilo", "km").split(",") for h in HOUR) + ",kmh,kph")
-unit("mph", "speed", MILE / 3600, "mile per hour", "miles per hour", ",".join(f"{w} {h}" for w in ("mile", "miles", "mi") for h in HOUR) + ",mph")
+unit("kmh", "speed", F(1000, 3600), "kilometer per hour", "kilometers per hour", ",".join(f"{w} {h}" for w in metre("kilo", "km").split(",") for h in HOUR) + ",kmh,kph,k p h")
+unit("mph", "speed", MILE / 3600, "mile per hour", "miles per hour", ",".join(f"{w} {h}" for w in ("mile", "miles", "mi") for h in HOUR) + ",mph,m p h")
 SECOND = ("per second", "a second", "per sec", "per s")
 unit("mps", "speed", 1, "meter per second", "meters per second", ",".join(f"{w} {s}" for w in metre("", "m").split(",") for s in SECOND) + ",mps")
 unit("fps", "speed", FOOT, "foot per second", "feet per second", ",".join(f"{w} {s}" for w in ("foot", "feet", "ft") for s in SECOND))
@@ -130,7 +130,7 @@ say({"": "kmh"}, metre("kilo", "km,kms"))
 # ---- fuel use, in kilometres per litre. Litres per 100 km go the other way round
 unit("usmpg", "fuel use", MILE / 1000 / USGAL, "mile per US gallon", "miles per US gallon")
 unit("ukmpg", "fuel use", MILE / 1000 / UKGAL, "mile per imperial gallon", "miles per imperial gallon")
-kinds("mpg,miles per gallon,miles to the gallon,miles a gallon,mile per gallon", us="usmpg", uk="ukmpg")
+kinds("mpg,m p g,miles per gallon,miles to the gallon,miles a gallon,mile per gallon", us="usmpg", uk="ukmpg")
 for system, key, countries in (("us", "usmpg", US), ("uk", "ukmpg", UK)):
     say({system: key}, ",".join(x for c in countries for x in (f"mpg {c}", f"miles per {c} gallon", f"miles to the {c} gallon")))
 unit("kml", "fuel use", 1, "kilometer per liter", "kilometers per liter", ",".join(f"{w} {p} {l}" for w in metre("kilo", "km").split(",") for p in ("per", "a", "to the") for l in ("liter", "litre", "l")) + ",kmpl")
@@ -158,7 +158,7 @@ unit("kPa", "pressure", 1000, "kilopascal", said="kilopascal,kilopascals,kpa")
 unit("MPa", "pressure", 10**6, "megapascal", said="megapascal,megapascals,mpa")
 unit("bar", "pressure", 100000, "bar", "bar", "bar,bars")
 unit("mbar", "pressure", 100, "millibar", said="millibar,millibars,mbar")
-unit("psi", "pressure", PSI, "pound per square inch", "pounds per square inch", "psi,pound per square inch,pounds per square inch")
+unit("psi", "pressure", PSI, "pound per square inch", "pounds per square inch", "psi,p s i,pound per square inch,pounds per square inch")
 unit("atm", "pressure", 101325, "atmosphere", said="atmosphere,atmospheres,atm")
 unit("mmHg", "pressure", F("133.322387415"), "millimeter of mercury", "millimeters of mercury", "mmhg,mm hg," + ",".join(w + " of mercury" for w in metre("milli", "mm").split(",")))
 unit("inHg", "pressure", F("133.322387415") * F("25.4"), "inch of mercury", "inches of mercury", "inhg,inch of mercury,inches of mercury")
@@ -198,7 +198,7 @@ unit("century", "time", 100 * YEAR, "century", "centuries", "century,centuries")
 
 LONGEST = max(len(w.split()) for w in WORDS)
 PARTS = dict(ft="in", st="lb", lb="oz", h="min", min="s", day="h", week="day", year="month", yd="ft")       # what a rest is counted in: 5 feet 11 inches
-ALONE = {"ft", "st", "h", "min", "day"}         # nobody measures himself in 5.91 feet, so these always say both
+ALONE = {"ft", "st", "h", "min", "day"}         # nobody gives a height in 5.91 feet, so these always say both
 CALENDAR = {"month", "year", "decade", "century"}
 
 
