@@ -190,7 +190,7 @@ class Kept(list):
 def translated():
     """What the bar said in all of these starts: a line that somebody new reads is there in each language."""
     s, seen, last, _ = rig([], {}, dict(brain=dict(use="api", key="NO_SUCH_KEY_HERE"))); s.pause = lambda n: s.closed.set(); s.prepare()
-    for gone in ([("http://127.0.0.1:11434/v1", "127.0.0.1", 11434)], [("http://127.0.0.1:9/v1", "127.0.0.1", 9)], [("the internet", "x", 443)]):
+    for gone in ([("http://127.0.0.1:11434/v1", "127.0.0.1", 11434)], [("http://127.0.0.1:9/v1", "127.0.0.1", 9)], [("Claude", "api.anthropic.com", 443)]):
         for brain in ("local", "claude"):
             s, *_ = rig([], {}, dict(brain=dict(use=brain, model="x"))); app.missing = lambda *_, gone=gone: gone; s.pause = lambda n, s=s: s.closed.set(); s.prepare()
     for how in ("missing", "key", "out"):
@@ -292,6 +292,26 @@ def crossed():
     windows[0].code = 1; time.sleep(.6); check("signed in, and he closed that window himself: nothing says that it was not finished", not s.under["claude"], s.under); hold.set()
 
 
+def no_way():
+    """The internet, or what of it can be seen from here."""
+    away, own = ("Claude", "api.anthropic.com", 443), ("127.0.0.1:9", "127.0.0.1", 9); wait = app.Server.pause
+    s, seen, last, _ = rig([], {}, dict(brain=dict(use="claude"), voice=dict(use="none"))); app.missing = lambda *_: [away]; s.pause = lambda n: wait(s, .05)
+    threading.Thread(target=s.prepare, daemon=True).start(); until(lambda: last("broken").get("fix"))
+    first = next(m for m in seen if m["t"] == "broken"); check("no internet: at first it only says that it starts by itself", first["why"] == "I start by myself when it is back" and "fix" not in first, first)
+    check("  after a while it says who does not answer, and lets him try anyway", last("broken")["why"].startswith("No answer from Claude yet") and last("broken")["fix"] == "anyway" and "Claude" in s.waits, (last("broken"), s.waits)); SHOWN.append(last("broken"))
+    app.missing = lambda *_: [] if app.line.reaches(*away[1:]) else [away]; real, app.line.socket.create_connection = app.line.socket.create_connection, lambda *a, **k: (_ for _ in ()).throw(TimeoutError())
+    time.sleep(.3); early = last("ready"); s.sign_in("anyway"); check("  a click: it starts, and nothing here says any more that there is no way", not early and until(lambda: bool(last("ready")), 5) and app.line.reaches(*away[1:]) and not app.line.reaches("127.0.0.1", 9, .2), seen[-2:])
+    app.line.socket.create_connection, app.line.blind = real, False
+    s, seen, last, _ = rig([], {}, dict(brain=dict(use="local", model="m", address="http://127.0.0.1:9/v1"), thinker=dict(use="claude"), voice=dict(use="chatgpt"))); app.missing = lambda *_: [away, parts.VOICE]; s.pause = lambda n: s.closed.set(); s.prepare()
+    check("the model that plans is on this PC: no internet for the rest holds it up", bool(last("ready")) and not last("broken"), seen)
+    s, seen, last, _ = rig([], {}, dict(brain=dict(use="local", model="m", address="http://127.0.0.1:9/v1"), thinker=dict(use="claude"))); app.missing = lambda *_: [parts.where(parts.now()["brain"]), away]; s.pause = lambda n: s.closed.set(); s.prepare()
+    check("  and when that model is off, it is what he is asked to start", last("broken")["head"] == "Waiting for your model", last("broken"))
+    for why, passes in ((app.whynot.of_plan("certificate", "Claude"), True), ("Claude cannot be reached.", True), ("Your network wants you to sign in first. Do that in the browser, then ask me again.", True), ("The brain took too long to start.", False)):
+        s, seen, last, _ = rig([], {}, {}); tries = []; again = lambda: tries.append(1); s.closed = Fake(wait=lambda t: False, is_set=lambda: False); s.failed(RuntimeError(why), again); time.sleep(.2)
+        check(f"it could not start: {why[:30]}: {'tried again by itself' if passes else 'left alone'}", tries == [1] * passes and next(m for m in seen if m["t"] == "broken").get("fix") == ("again" if passes else None), (tries, seen))
+    s, seen, last, _ = rig([], {}, {}); tries = []; again = lambda: tries.append(1); s.failed(RuntimeError("Claude cannot be reached."), again); s.sign_in("again"); s.sign_in("again"); time.sleep(.2); check("  or at once with a click, and two clicks are one", tries == [1], tries); s.closed.set()
+
+
 def other_plan():
     """What was asked ahead was about the brain he had chosen before."""
     now, key = dict(claude="out"), parts.key; s, seen, last, windows = rig([], now, dict(brain=dict(use="api"), voice=dict(use="none")))
@@ -308,6 +328,7 @@ voice()
 refused()
 crossed()
 other_plan()
+no_way()
 translated()
 print(f"{good}/{good + bad}", flush=True)
 os._exit(bool(bad))

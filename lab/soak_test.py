@@ -94,6 +94,9 @@ def net_():
     def busy(*a, **k): raise TimeoutError("the model has the whole PC")
     def empty(*a, **k): raise ConnectionRefusedError("nobody listens there")
     for way, host, asking in ((empty, "localhost", True), (busy, "127.0.0.1", True), (busy, "192.0.2.1", True), (busy, "127.0.0.1", False)): line.socket.create_connection = way; on.append(line.reaches(host, 443, asking=asking))
+    looked, line.socket.getaddrinfo = line.socket.getaddrinfo, lambda *a, **k: [(0, 0, 0, "", ("2001:db8::1", 443, 0, 0)), (0, 0, 0, "", ("192.0.2.1", 443))]
+    def one(at, wait): return Fake(close=lambda: None) if at[0] == "192.0.2.1" else time.sleep(wait) or busy()
+    line.socket.create_connection = one; t = time.time(); up = line.reaches("api.anthropic.com", 443, 2); line.socket.getaddrinfo = looked; check("an address of the new kind that leads nowhere does not hide the old one", up and time.time() - t < 1, (up, round(time.time() - t, 1)))
     line.socket.create_connection = real; check("an empty port on this PC is a missing model, and a PC too busy to answer is not", on == [False, True, False, False], on); return s
 
 

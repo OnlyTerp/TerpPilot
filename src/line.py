@@ -46,9 +46,14 @@ class Away(Down):
         return found.is_set() and not enough()
 
 
+blind = False           # he said to try anyway: there is a way out that is not seen from here, so only what Claude or ChatGPT itself says about the connection counts
+
+
 def reaches(host, port, wait=4, asking=False):
     """Looking up a name in vain can take far longer than `wait`, and nothing ends that early, so it happens beside."""
     found, refused = [], []
+    if host not in HOME:
+        return blind or outside(host, port, wait)
 
     def look():
         for way in dict.fromkeys((parts.door(host, port), (host, port))):       # a proxy that is gone may still stand in Windows' settings
@@ -64,6 +69,38 @@ def reaches(host, port, wait=4, asking=False):
     here = asking and host in HOME
     t.join(wait + 2 * here)             # localhost is two addresses, and each takes two seconds to refuse
     return bool(found) or here and not refused          # asking: it has a question of ours. An empty port here refuses, so no word at all means that the model keeps the whole PC busy
+
+
+def outside(host, port, wait):
+    """Every way and every address at the same time: an address of the new kind (IPv6) that leads nowhere, or a proxy that is gone, would use up the whole wait before the one that works got its turn."""
+    over, there = threading.Event(), threading.Event()
+
+    def each(do, what):
+        ts = [threading.Thread(target=do, args=(x,), daemon=True) for x in what]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+
+    def knock(at):
+        try:
+            socket.create_connection(at, wait).close()
+            there.set()
+            over.set()
+        except OSError:
+            pass
+
+    def named(way):
+        try:
+            at = way()
+            each(knock, dict.fromkeys(x[4][:2] for x in socket.getaddrinfo(*at, type=socket.SOCK_STREAM)))
+        except (OSError, ValueError):           # no such name
+            pass
+
+    def look():
+        each(named, (lambda: (host, port), lambda: parts.door(host, port)))
+        over.set()
+    threading.Thread(target=look, daemon=True).start()
+    over.wait(wait)
+    return there.is_set()
 
 
 class Question:
