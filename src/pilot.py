@@ -1896,6 +1896,14 @@ class TerpPilot:
         start, new, all_, last, r = time.perf_counter(), "", "", 0.0, None           # all_: what was looked at, flow.text may be further already
         had = str((window.rows.get(step.get("id")) or {}).get("value") or "") if step.get("add") else ""
         had += " " if had and not had[-1].isspace() else ""
+        home = step["do"] == "type" and chords.focus(window.at["window_id"])
+
+        def write():
+            if step["do"] == "set":
+                return self.put(step, window, had + all_)
+            if home and chords.focus(window.at["window_id"]) not in (None, home):        # letters go where the cursor is, and he may have clicked into the search box
+                return dict(ok=False, ms=0, text="the cursor went to another box while I was typing, so I stopped. Look how far the text came")
+            return self.send(window, "type_text", **window.at, text=new)
         try:
             for piece in flow.pieces(self.check):
                 new, all_ = new + piece, all_ + piece
@@ -1903,12 +1911,12 @@ class TerpPilot:
                 if now - last < (.35 if step["do"] == "set" else .12):
                     continue
                 self.first, last = self.first or round(1000 * (now - self.began - self.waited)), now
-                r = self.put(step, window, had + all_) if step["do"] == "set" else self.send(window, "type_text", **window.at, text=new)
+                r = write()
                 if not r["ok"]:
                     return r
                 new = ""
             if new or not r:
-                r = self.put(step, window, had + all_) if step["do"] == "set" else self.send(window, "type_text", **window.at, text=new)
+                r = write()
         except ValueError as e:
             return dict(ok=False, ms=round(1000 * (time.perf_counter() - start), 1), text=str(e))
         return dict(r, ms=round(1000 * (time.perf_counter() - start), 1))

@@ -255,6 +255,22 @@ def windows():
     check("one that can only be read is left as it is", native_box(Edit(his, style=0x800), "Call me."), (his, ["That box can only be read. It is copied"], ["Call me."]))
 
 
+def streams():
+    """A long text goes into a usual window while it is still being written, and he may click somewhere else in that window meanwhile."""
+    import pilot, steps
+    real, text = pilot.chords.focus, "Dear Ada, the lamp is here and it works. " * 6
+    def typed(focus):
+        """focus: the box with the cursor, for each look at it."""
+        got, seen = {}, []; pilot.chords.focus = lambda hwnd: (seen.append(1), focus[min(len(seen), len(focus)) - 1])[1]
+        flow = steps.Flow(""); flow.pieces = lambda check=None: ((time.sleep(.13), text[i:i + 40])[1] for i in range(0, len(text), 40))
+        send = lambda window, tool, **a: (got.update({focus[min(len(seen), len(focus)) - 1]: got.get(focus[min(len(seen), len(focus)) - 1], "") + a["text"]}), dict(ok=True, text="", ms=1))[1]
+        r = pilot.TerpPilot.pour(Fake(check=lambda: None, send=send, first=None, began=0.0, waited=0.0), dict(do="type", text=flow), Fake(at=dict(window_id=5), rows={}), flow); return got, r["ok"]
+    try:
+        check("a usual window: a text that is still being written goes in piece by piece", typed([7]), ({7: text}, True)); check("  also in one that does not say where its cursor is", typed([None]), ({None: text}, True))
+        got, ok = typed([7, 7, 7, 8]); check("he clicks into another box of it meanwhile: nothing lands there, and it is no success", (8 in got, bool(got.get(7)) and text.startswith(got[7]), ok), (False, True, False))
+    finally: pilot.chords.focus = real
+
+
 def pages():
     """Letters are posted and a chord is sent, and Windows gives a window what was sent first."""
     import threading, collections, page
@@ -434,7 +450,7 @@ def main():
     if "speech" in sys.argv: speech()
     elif "boxes" in sys.argv: boxes()
     elif "bar" in sys.argv: bar()
-    else: rules(); go(); windows(); pages()
+    else: rules(); go(); windows(); streams(); pages()
     print(f"{n - len(bad)} of {n}" + ("" if not bad else "   FAILED")); sys.stdout.flush(); os._exit(bool(bad))
 
 
