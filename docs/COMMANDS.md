@@ -91,6 +91,7 @@ Sending, posting, buying and deleting wait for your yes. Say it, or click it. [W
 - "Find refund policy on this page." "Zoom in." "Go to the tab with the invoice."
 - "Sum this page up." "Explain the part I marked." "What changed since I last looked?"
 - "What is this error and how do I fix it?"
+- "Where did I see that article about heat pumps?" "Which page did I read on Tuesday about sourdough?" With the add-on **seen**, off until you switch it on in the settings. It looks in the history that Chrome, Edge, Brave and Firefox keep anyway, by title and address and not by what stood on the page, and offers to open the best match. [What it reads](PRIVACY.md#apps-and-sites-it-leaves-alone).
 - "Press Claim the moment it appears." "Play this 2048." It watches the page and presses by itself until you say stop, for ten minutes at most.
 - "Hit the target every time it shows up." "Press the green ones, not the red ones." "Press the odd numbers." One after another, without an AI model. In a normal window it works for what has a name there.
 

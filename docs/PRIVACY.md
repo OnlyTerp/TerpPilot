@@ -80,6 +80,8 @@ From then on it does not read that window, take its picture, click or type in it
 
 The list is `data/private.txt`, one name per line, and you can edit it. A name covers the app, its site and every window with that word in its title; `chase.com` works too. A line `not Bitwarden` lets it look at that password manager.
 
+The add-on **seen**, which finds pages in your browsers' history, keeps to the list too. An add-on is not handed the list, so it reads the file itself, by a rule that rather leaves out more: a name counts wherever it stands in a title or an address, and a browser on the list is not looked into at all. If it cannot read the list, it looks at nothing. For each question it copies the history file into `data/addons-data/seen`, because the browser holds its own, and deletes the copy at once. Your brain gets the titles, sites and times of the best three, and an address only when you want that page opened. Keys in an address are cut out. Tried with made-up histories, not with a running browser.
+
 Three limits. A page is known by its title or its address, and the address is only seen once the page has been in front during a request or a call. Until then a page that does not have the name in its title is listed among the open windows like any other. If you have the live voice on, it hears what you say about a private window. And a screenshot *you* ask for is taken, whatever is on the screen; it goes to your Screenshots folder and your clipboard, not to a model.
 
 ## What is on your disk
