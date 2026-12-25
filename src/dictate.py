@@ -20,6 +20,7 @@ import numpy as np
 
 import gaming
 import native
+import nearby
 import privacy
 import styles
 import tongue
@@ -612,7 +613,11 @@ def agreed(first, then):
 
 def hear(model, sound):
     """One reading of all of it. Dictation takes "Thank you." at its word; a short command may not."""
-    parts = [p for p in take(model, sound)[0] if p.no_speech_prob <= .6 and p.avg_logprob >= -1]
+    all_ = take(model, sound)[0]
+    good = [p.no_speech_prob <= .6 and p.avg_logprob >= -1 for p in all_]
+    # A "Do not" that was hardly heard stays with what it is about: without it, the text says the opposite. So does the first half of a sentence
+    parts = [p for n, p in enumerate(all_) if good[n] or any(good[max(n - 1, 0):n + 2]) and not NOTHING.fullmatch(p.text.strip())
+             and (nearby.NOT.search(p.text) or p.avg_logprob >= -1 and good[n + 1:n + 2] == [True] and re.search(r"\w\s*$", p.text) and re.match(r"\s*[a-z]", all_[n + 1].text))]
     return " ".join(p.text.strip() for p in parts).strip()
 
 
