@@ -34,7 +34,7 @@ class Whisper:
     def transcribe(self, sound, **k): return iter(()), None
 
 
-def hears(can, libraries=("cudnn_ops64_9.dll",), torch=None, nvidia=None, here=("distil-large-v3", "base.en"), **how):
+def hears(can, libraries=("cudnn_ops64_9.dll",), torch=None, nvidia=None, its=None, here=("distil-large-v3", "base.en"), **how):
     """What ears.load() makes on a PC with a card that can do this, and these of NVIDIA's libraries on its PATH."""
     import ctranslate2
     folder = Path(tempfile.mkdtemp(dir=HOME)); [(folder / x).write_bytes(b"") for x in libraries]
@@ -42,7 +42,7 @@ def hears(can, libraries=("cudnn_ops64_9.dll",), torch=None, nvidia=None, here=(
     def download(name, local_files_only):
         if name in here: return name
         raise OSError("not here")
-    at = dict(torch=torch, nvidia=nvidia); spec = lambda name: Fake(submodule_search_locations=[str(at[name])]) if at.get(name) else None
+    at = dict(torch=torch, nvidia=nvidia, ctranslate2=its); spec = lambda name: Fake(submodule_search_locations=[str(at[name])]) if at.get(name) else None
     with mock.patch.object(light, "whisper", lambda part="": Fake(WhisperModel=Whisper, download_model=download)), mock.patch.object(ears.importlib.util, "find_spec", spec), \
          mock.patch.object(ctranslate2, "get_supported_compute_types", lambda *a: can), mock.patch.dict(os.environ, PATH=str(folder)):
         return attempt(lambda: ears.load(**how)), list(Whisper.made)
@@ -55,6 +55,7 @@ m, made = hears(gtx9); check("an older one leaves it to the processor, and it is
 m, made = hears(new, libraries=("cublas64_12.dll",)); check("the CUDA Toolkit without cuDNN: the card is not even tried, because that would end the program", made == [("base.en", "cpu", "int8")] and "cuDNN" in getattr(m, "why", ""), (m, made))
 (HOME / "torch/lib").mkdir(parents=True); (HOME / "nvidia/cudnn/bin").mkdir(parents=True); (HOME / "nvidia/cudnn/bin/cudnn_ops64_9.dll").write_bytes(b"")
 m, made = hears(new, (), torch=HOME / "torch", nvidia=HOME / "nvidia"); check("a torch for the processor only does not hide NVIDIA's own packages", made[-1][1] == "cuda" and str(HOME / "nvidia") in Whisper.path, (m, made, Whisper.path))
+m, made = hears(new, (), its=HOME / "nvidia/cudnn/bin"); check("cuDNN in the speech program's own folder, where people copy it by hand: the card hears, as before", made == [("distil-large-v3", "cuda", "float16")], (m, made))
 m, made = hears(new, device="cpu"); check("switched off, the card is left alone", made == [("base.en", "cpu", "int8")], made)
 m, made = hears(new, device="cpu", other=True, here=("large-v3-turbo",)); check("switched off, and the only model for other languages is the large one: that one, on the processor", made == [("large-v3-turbo", "cpu", "int8")], (m, made))
 

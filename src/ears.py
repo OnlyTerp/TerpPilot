@@ -96,7 +96,8 @@ def load(use="auto", device="auto", other=False, want=None, tell=None):
             for lib in Path(place).glob("*/bin"):
                 os.add_dll_directory(str(lib))
                 os.environ["PATH"] = str(lib) + os.pathsep + os.environ["PATH"]
-        whole = bool(ctypes.util.find_library("cudnn_ops64_9.dll"))
+        its = importlib.util.find_spec("ctranslate2")       # some put the libraries into the speech program's own folder, and it takes them from there
+        whole = bool(ctypes.util.find_library("cudnn_ops64_9.dll")) or any((Path(x) / "cudnn_ops64_9.dll").is_file() for x in (its and its.submodule_search_locations or ()))
     WhisperModel = light.whisper().WhisperModel
     english = other == "translate"
     if other and not (many(use, device, english) or many(use, "auto", english)):
