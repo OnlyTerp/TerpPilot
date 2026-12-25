@@ -367,7 +367,32 @@ ts|const x equals y as string|const x = y as string
 cs|if open paren x is not null close paren|if (x is not null)
 cs|string name equals string sam end string semicolon|string name = "sam";
 cs|public int count open brace get semicolon close brace|public int count { get; }
-java|public static void main open paren string open close bracket args close paren open brace|public static void main(string[] args) {
+java|string open close bracket names|String[] names
+java|string open bracket close bracket names equals new string open bracket five close bracket|String[] names = new String[5]
+java|private string name semicolon|private String name;
+java|list open angle string close angle names|list<String> names
+java|string dot format open paren x close paren|String.format(x)
+java|name dot equals open paren other close paren|name.equals(other)
+java|query string equals x|queryString = x
+java|int open close bracket nums|int[] nums
+cs|string open close bracket names|string[] names
+go|user dot first name|user.FirstName
+shell|get dash child item|Get-ChildItem
+shell|get dash child item dash recurse|Get-ChildItem -recurse
+shell|set dash location dot dot|Set-Location ..
+shell|ls pipe select dash object name|ls \| Select-Object name
+shell|write dash host quote hi quote|Write-Host "hi"
+shell|set dash e|set -e
+shell|sort dash n|sort -n
+shell|test dash f x|test -fx
+shell|npx create-react-app my-app|npx create-react-app my-app
+python|snake case version two point one|version_2_1
+python|snake case twenty one items|_21_items
+python|camel case HTTPServer|httpServer
+python|snake case straße|straße
+c|snake case größe|grosse
+c|version two point one equals x|version_2_1 = x
+java|public static void main open paren string open close bracket args close paren open brace|public static void main(String[] args) {
 go|for i colon equals zero semicolon i less than ten semicolon i plus plus open brace|for i := 0; i < 10; i++ {
 go|type user struct open brace|type User struct {
 go|for underscore comma x colon equals range items open brace|for _, x := range items {
@@ -446,7 +471,7 @@ js|const is active equals true|const isActive = true
 js|x dot delete open paren y close paren|x.delete(y)
 js|delete x dot y|delete x.y
 go|return nil comma err|return nil, err
-go|defer file dot close open close paren|defer file.close()
+go|defer file dot close open close paren|defer file.Close()
 rust|self dot x|self.x
 rust|x double equals y|x == y
 cs|for each open paren var x in items close paren|foreach (var x in items)
@@ -618,6 +643,17 @@ typing(lambda step, real: did.append(step))
 full = window(text="userName")
 check("cannot see it" in a.serve(dict(do="code", say="camel case user name"), full), "what stood there before is no proof")
 
+# the terminal inside an editor: the title still says main.py, and the box says where the cursor is
+for box, want in (("Terminal 1, powershell", "git status"), ("Terminal 2, bash", "git status"), ("terminal.py, Editor Group 1", "get_status"), ("main.py, Editor Group 1", "get_status")):
+    for more in (dict(rows={1: dict(role="Edit", label=box, focused=True)}), dict(cursor=lambda box=box: dict(label=box))):
+        t = window("main.py - shop - Visual Studio Code")
+        t.__dict__.update(more)
+        a.serve(dict(do="code", say="get status"), t)
+        check(did[-1]["text"] == want, f"the cursor is in {box}", did[-1])
+t.cursor = lambda: (_ for _ in ()).throw(Stop("cannot say it"))
+a.serve(dict(do="code", say="get status"), t)
+check(did[-1]["text"] == "get_status", "a window that cannot say where the cursor is", did[-1])
+
 # a terminal: its own rules, and TerpPilot asks there by itself
 for t in (window("main.py", "WindowsTerminal.exe"), window("Windows PowerShell", "powershell.exe", term=SimpleNamespace(before="PS C:\\> "))):
     a.serve(dict(do="code", say="get commit dash m string first try end string"), t)
@@ -653,7 +689,8 @@ in this case use a dash|just in case write it down|a dash of salt|he equals trou
 for said in TAKEN.replace("\n", "|").split("|"):
     step = a.quick(said, None)
     check(step and step["do"] == "code" and step["act"] == "type" and step["more"], "quick takes: " + said, step)
-LEFT += """write code with less than ten lines|write code using snake case|write code with camel case names|write code where x equals five|write code to check if x equals y|write code for open bracket matching|type code with open brackets on new lines|write code using a fat arrow function
+LEFT += """camel case user name stop|camel case user name wait|camel case user name enter|camel case user name, stop please|snake case user id hold on|type code x equals five semicolon stop|camel case user name press enter
+write code with less than ten lines|write code using snake case|write code with camel case names|write code where x equals five|write code to check if x equals y|write code for open bracket matching|type code with open brackets on new lines|write code using a fat arrow function
 write code so user name equals admin|write code checking whether open parens match|write code comparing greater than and less than|code is law and less than perfect|code smells are greater than bugs|code names greater than ten letters are banned|code words for greater than usual danger
 code signing equals trust|code review equals pain|code quality equals speed|code coverage greater than eighty percent|code red equals evacuate|code camp equals fun|codex equals five people working|codex equals one more agent|codex equals two engineers|codex equals true genius|codex equals new problems|codex plus equals ten hours saved
 title case dismissed|title case went to court|title case law|path case closed|dot case closed|dot case study|path case study|constant case load|constant case backlog|title case study draft|pascal case sensitive|camel case converter|snake case converter online|camel case explained|camel case meaning

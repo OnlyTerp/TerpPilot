@@ -17,7 +17,7 @@ CHAT = re.compile(r"^(?:is|was|are|were|or|and|vs|versus|to|than|a|an|for(?! eac
                   r"conventions?|style|closed|dismissed|sensitive|convert(?:er|ers|ing)|explained|meaning|(?:current |selected )?selection|selected|every|each|any|please|here|rules?|instead|again|everybody|people|function names?|class names?|file names?|one|it's|its)\b")
 TALK = re.compile(r"\b(?:the|this|that|these|those|it|my|your|our|them|please|instead|you|me|i'm|we|(?<!greater )(?<!less )than)\b|"
                   r"\b(?:and|then) (?:then |also )?(?:press|hit|save|run|open|close (?:the|this|it)|send|go|click|copy|paste|delete|type|write|scroll|switch|tell|show|undo|make|put|commit|stop|new)\b|\b(?:in|into|on) (?:a|line|every|all|python|javascript|typescript|java|go|rust|sql)\b|\bhere$|\bpress enter\b|\?$|"
-                  r"\band (?:then )?(?:tab|call|explain|look|search|find|replace|rename|add (?:a|an|some))\b|\b(?:hit enter|no wait|scratch that|undo that|never mind|everywhere|only|are weird)$")
+                  r"\band (?:then )?(?:tab|call|explain|look|search|find|replace|rename|add (?:a|an|some))\b|\b(?:hit enter|no wait|scratch that|undo that|never mind|everywhere|only|are weird|stop|wait|enter|hold on)$")            # "stop" at the end is far more often meant for TerpPilot than for the name
 # "Title case dismissed", "path case study": these are words of every day too
 CASES = re.compile(r"(?:title|path|dot|flat|constant) case[ ,:]+(?:law|laws|study|studies|load|loads|backlog|went|agreed|settled|pending|files?|(?:first |last |next )?(?:paragraph|sentence|line))\b")
 # "Write code with less than ten lines": code he wants thought up. "with open open paren" and "for x in" begin code
@@ -29,6 +29,7 @@ WHOLE = re.compile(r"x (?:(?:double |plus |minus )?equals|is equal to) (?:(?:\d[
 GOES = set("plus minus times divided dash star slash percent modulo comma semicolon semi colon close dot point double triple greater less equals not and or if else is for in new newline caret pipe question space".split())
 CODEX = re.compile(OPENING + r"(?:type )?code(?=x (?:(?:double |plus |minus )?equals|is equal to) (?:\d|(?:open|string|quote|true|false|none|null|new|" + "|".join([*spoken.ONES, *spoken.TENS]) + r")\b))")
 SIGNS = re.compile(r"(?!^)\b(?:equals|(?:open|close|left|right) (?:paren|bracket|brace|curly|square|angle|parenthes[ie]s)\w*|semi ?colon|under ?score|dunder|end string|fat arrow|dash dash|(?:greater|less) than|not equal|back ?tick|plus plus|(?:camel|pascal|snake|kebab) case)\b")
+SHELL_BOX = re.compile(r"\bterminal\b|powershell|\bpwsh\b|command prompt", re.I)
 BOTTOM = re.compile(r"[ ,.!]+(?:please|thanks|thank you|terp)?[ ,.!]*$")
 MOST = 2000
 
@@ -63,8 +64,18 @@ class Addon:
             raise RuntimeError("I did not hear what to write")
         return f"That is {code}" if act == "say" else self.type(code, window)
 
+    @staticmethod
+    def inside(window):
+        """Is the cursor in the terminal of an editor? Its box says so. "terminal.py, Editor Group 1" is a file."""
+        ask, rows = getattr(window, "cursor", None), getattr(window, "rows", None) or {}
+        try:
+            box = str(((ask() if callable(ask) else next((r for r in rows.values() if r.get("focused")), None)) or {}).get("label") or "")
+        except Exception:                       # a window that cannot say it right now
+            return False
+        return bool(SHELL_BOX.search(box) and not spoken.FILE.match(box) and not re.match(r"[^\s,]+\.[a-z]\w{0,9}\b", box, re.I))
+
     def terminal(self, window):
-        return bool(window and (getattr(window, "term", None) or re.search(r"(?i)windowsterminal|wezterm|alacritty|putty|mintty", str(getattr(window, "app", "") or ""))))
+        return bool(window and (getattr(window, "term", None) or self.inside(window) or re.search(r"(?i)windowsterminal|wezterm|alacritty|putty|mintty", str(getattr(window, "app", "") or ""))))
 
     def type(self, code, window):
         if window is None:

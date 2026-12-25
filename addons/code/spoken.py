@@ -50,6 +50,8 @@ def together(parts):
 def named(parts, style):
     """["user", "id"] in camel is userId."""
     parts = together(parts)
+    if style in ("camel", "pascal", "snake", "constant"):       # "version two point one": a dot would end the name
+        parts = [Kept(p.replace(".", "_")) if re.fullmatch(r"\d+\.\d+", p) else p for p in parts]
     if style in ("camel", "pascal", "snake", "constant", "kebab") and len(parts) > 1 and parts[0] in WORDY:
         parts[0] = WORDY[parts[0]]
     up = lambda p: p if isinstance(p, Kept) else p[:1].upper() + p[1:]
@@ -102,24 +104,25 @@ INSIDE = {tuple(s.split()): t for says, t in (("comma", ", "), ("exclamation mar
 PY = "if elif else while for def class return import from with try except finally raise pass break continue lambda not async await yield assert del global nonlocal match"
 JS = "if else while for do function const let var class return import export default from try catch finally throw new async await yield break continue switch case typeof delete extends static"
 CS = "if else while for foreach do class struct enum interface record namespace using return try catch finally throw new async await break continue switch case public private protected internal static readonly const var void override virtual abstract sealed string int bool double float long char decimal object"
-START = dict(python=PY, js=JS, ts=JS + " interface type enum implements public private protected readonly declare namespace abstract", cs=CS, java=CS.replace(" string", "") + " import package final extends implements", go="if else for func return import package type struct interface go defer var const range switch case break continue select chan map default",
+START = dict(python=PY, js=JS, ts=JS + " interface type enum implements public private protected readonly declare namespace abstract", cs=CS, java=CS + " import package final extends implements", go="if else for func return import package type struct interface go defer var const range switch case break continue select chan map default",
              rust="if else while for loop fn let mut pub struct enum impl trait use mod return match async await move static const type unsafe where break continue", c="if else while for do return struct enum typedef const static void int char bool break continue switch case class public private namespace using new delete unsigned",
              **{"": "if elif else while for def function const let var class return import from try except raise throw new async await break continue not"})
 START = {k: set(v.split()) for k, v in START.items()}
 SQL = ("left join|right join|inner join|outer join|full outer join|cross join|left outer join|order by|group by|insert into|delete from|create table|alter table|drop table|create index|if exists|if not exists|primary key|foreign key|not null|is not null|is null|union all|is not|not in|not like|not exists|"
        "select|distinct|from|join|on|where|and|or|not|having|limit|offset|insert|into|values|update|set|delete|create|drop|alter|as|in|is|like|between|exists|union|case|when|then|else|end|null|true|false|default|desc|asc|returning|references|unique|with|begin|commit|rollback|using")
 SQL = sorted((tuple(x.split()) for x in SQL.split("|")), key=len, reverse=True)
-MEMBER = {"cs": "pascal"}
-USUAL = {**dict.fromkeys(("js", "ts", "cs", "java", "go", "c"), "camel"), **dict.fromkeys(("python", "rust", "sql", "", "shell"), "snake")}
+MEMBER = {"cs": "pascal", "go": "pascal"}              # Go: what another package may use begins with a capital
+USUAL = {**dict.fromkeys(("js", "ts", "cs", "java", "go"), "camel"), **dict.fromkeys(("python", "rust", "sql", "c", "", "shell"), "snake")}
 TYPES = {"class", "struct", "enum", "interface", "trait", "impl", "extends", "implements", "new", "record", "raise", "except", "throw", "type"}         # a name behind these begins with a capital
 DECLARES = {"const", "let", "var", "static", "if", "elif", "while", "type", "public", "private", "protected", "readonly", "mut", "pub", "export", "final", "int", "char", "bool", "unsigned", "assert", "else", "and", "or", "string", "double", "float", "long", "decimal", "object"}        # "let x equals" has the word in front, "return code equals" is a name
 ASKS = {"if", "elif", "while", "assert", "return", "until"}     # "equals" behind these compares
 HEADS = {"if", "for", "foreach", "while", "switch", "catch"}
 TIGHT = {"func", "fn", "super"}
 ONLY = dict(python=dict(true="True", false="False", none="None"), cs=dict(string="string"))
+SIMPLE = {"string", "String", "int", "bool", "boolean", "double", "float", "long", "char", "byte", "object"}      # types with a small letter: int[] and not int []
 KNOWN = dict(python={"is instance": "isinstance", "is subclass": "issubclass", "get attr": "getattr", "set attr": "setattr", "has attr": "hasattr", "data class": "dataclass", "static method": "staticmethod", "class method": "classmethod", "default dict": "defaultdict"},
              go={"println": "Println", "print line": "Println", "printf": "Printf", "print f": "Printf", "sprintf": "Sprintf", "errorf": "Errorf"})
-OBJECTS = dict.fromkeys(("js", "ts"), dict(json="JSON", jason="JSON", math="Math", object="Object", promise="Promise", array="Array", number="Number", date="Date"))       # only in front of a dot
+OBJECTS = dict(java=dict(string="String")) | dict.fromkeys(("js", "ts"), dict(json="JSON", jason="JSON", math="Math", object="Object", promise="Promise", array="Array", number="Number", date="Date"))       # only in front of a dot
 COMMANDS = set("cd ls cat rm cp mv mkdir del copy move rd rmdir xcopy taskkill ipconfig touch less more tail head vim nano code dir type echo grep find du chmod chown source python node bash sh open start tar sudo git ssh scp curl".split())
 GIT = set("status add commit push pull fetch checkout switch branch merge rebase log diff stash clone init reset restore show tag remote bisect blame".split())
 
@@ -156,7 +159,7 @@ def heard(text):
                 if b == ".":
                     out.append(("dot", "\0."))          # \0: in a string it stands there without a space, as it was written
                 elif b != "-":
-                    out.append((b.casefold().replace("’", "'"), ("\0-" if n and bits[n - 1] == "-" else "\0" if n else "") + (b if n < len(bits) - 1 else b + raw[raw.rfind(b) + len(b):].rstrip("\"”"))))
+                    out.append((b.lower().replace("’", "'"), ("\0-" if n and bits[n - 1] == "-" else "\0" if n else "") + (b if n < len(bits) - 1 else b + raw[raw.rfind(b) + len(b):].rstrip("\"”"))))
     return out
 
 
@@ -414,9 +417,9 @@ class Line:
             if n := number(self.words, j):
                 parts, j = parts + [n[0]], j + n[1]
                 continue
-            raw = re.sub(r"\W", "", self.pairs[j][1]) if not w.isascii() or "_" in w or re.search(r"[a-z][A-Z]", self.pairs[j][1]) else ""
+            raw = re.sub(r"\W", "", self.pairs[j][1]) if not w.isascii() or "_" in w or re.search(r"[a-z][A-Z]|[A-Z]{2}[a-z]{2}", self.pairs[j][1]) else ""
             if raw and said:
-                parts += [x.casefold() for x in re.findall(r"[A-Z]?[^\W_A-Z]+|[A-Z]+(?![a-z])", raw)]
+                parts += [x.lower() for x in re.findall(r"[A-Z]?[^\W_A-Z]+|[A-Z]+(?![a-z])", raw)]
             else:
                 parts.append(Kept(raw) if raw else re.sub(r"\W", "", w))
             j += 1
@@ -433,11 +436,16 @@ class Line:
             return True
         plain, before = " ".join(parts), self.words[self.i:self.i + 1] == ["dot"]
         kind = style or ("pascal" if (self.once or self.begun == "class" and self.lang == "python" and self.stack and not dot) and len(plain) > 1 else MEMBER.get(self.lang) if dot or self.begun == "using" else "") or self.style
+        if self.lang in ("c", "sql") and not dot:           # these do not take every letter there is
+            parts = [type(p)(re.sub(r"[^A-Za-z0-9_.]", "", unicodedata.normalize("NFKD", p.replace("ß", "ss")))) for p in parts]
+            parts = [p for p in parts if p] or ["name"]
         text = named(parts, kind)
+        if text[:1].isdigit() and not dot and self.lang and kind != "kebab" and not text.isdigit():
+            text = "_" + text                   # no name begins with a digit
         if not style:
             text = text if dot else ONLY.get(self.lang, {}).get(plain, text)
             text = KNOWN.get(self.lang, {}).get(plain, text)
-            text = OBJECTS.get(self.lang, {}).get(plain, text) if before and not dot else text
+            text = OBJECTS.get(self.lang, {}).get(plain, text) if (before or self.lang == "java" and self.words[self.i:self.i + 2] == ["close", "angle"]) and not dot else text
         self.once = ""
         self.put(text, "word", not (prev and prev[3] in ("under", "word") and (prev[3] == "under")))
         return True
@@ -505,8 +513,9 @@ class Line:
                 self.put("!", "pre", True, False)
                 self.i += 1
                 return True
-            if text not in self.keys() or not self.kind_of(self.i + n, text):
+            if text not in self.keys() or not self.kind_of(self.i + n, text) or lang == "java" and w == "string" and words[self.i + 1:self.i + 2] in ([], ["builder"], ["buffer"], ["comma"], ["utils"]):
                 return False
+            text = "String" if lang == "java" and w == "string" else text
             self.once = "yes" if text in TYPES and not (text == "type" and lang not in ("ts", "rust", "go")) else ""
         if self.kind in ("", "line") or self.out[-1][0] == "}":
             self.begun = text
@@ -563,7 +572,7 @@ class Line:
 
     def sign(self):
         m = self.meant(self.i, self.full)
-        if not m or self.kind == "dot" and (tuple(self.words[self.i:self.i + m[2]]) in WEAK and m[0] not in "/*"):         # "dot hash", but "dot slash"
+        if not m or self.kind == "dot" and (m[1] == "eq" or tuple(self.words[self.i:self.i + m[2]]) in WEAK and m[0] not in "/*"):         # "dot hash" and "name dot equals", but "dot slash"
             return False
         text, kind, n, lang, full = *m, self.lang, self.full
         js = lang in ("js", "ts")
@@ -574,7 +583,7 @@ class Line:
         if lang == "sql" and text == "*" and (not full or self.kind == "dot"):
             self.put("*", "word", self.kind != "dot")
         elif kind == "open":
-            call = text in "([<" and (full and not (lang == "sql" and self.out[-2:-1] and self.out[-2][0].endswith("INTO")) or self.kind == "dot" or self.kind == "key" and self.out[-1][0] in TIGHT or self.out and self.out[-1][0] == "!" and lang == "rust")
+            call = text in "([<" and (full and not (lang == "sql" and self.out[-2:-1] and self.out[-2][0].endswith("INTO")) or self.kind == "dot" or self.kind == "key" and self.out[-1][0] in (TIGHT | SIMPLE if text != "<" else TIGHT) or self.out and self.out[-1][0] == "!" and lang == "rust")
             self.stack.append(text + ("!" if call else "?" if self.kind == "key" and self.out[-1][0] in HEADS else ""))
             self.put(text, "open", not call, text == "{" and lang in ("js", "ts", "cs", "rust", "java") and self.kind != "pre")
         elif kind == "close":
@@ -584,7 +593,7 @@ class Line:
             self.asks = self.asks and not (js or lang in ("cs", "java", "c")) or self.asks and bool(self.stack)
             self.put(text, "head" if was == "(?" and lang in CURLY else "close", wide)        # behind "if (x)" something new begins
         elif kind == "both":
-            self.put(text, "close", not (full and text != "{}" or self.kind == "dot" or self.kind == "key" and self.out[-1][0] in TIGHT))
+            self.put(text, "close", not (full and text != "{}" or self.kind == "dot" or self.kind == "key" and text != "{}" and self.out[-1][0] in TIGHT | SIMPLE))
         elif kind == "eq":
             if lang == "python" and self.stack[-1:] == ["(!"]:
                 self.put("=", "op", False, False)
@@ -652,6 +661,22 @@ class Line:
         return True
 
 
+VERBS = "get set new remove add copy move rename clear test start stop restart wait write read out select where sort group measure import export invoke install uninstall update enable disable format resolve join split compare".split()
+VERBS = {**{(v,): v.title() for v in VERBS}, ("for", "each"): "ForEach", ("foreach",): "ForEach", ("convert", "to"): "ConvertTo", ("convert", "from"): "ConvertFrom"}
+NOUNS = {tuple(x.split()): "".join(w.title() for w in x.split()) for x in ("child item|item|item property|content|location|process|service|host|output|error|warning|object|module|variable|command|help|member|date|history|string|null|path|expression|"
+         "job|random|unique|computer info|execution policy|package|alias|sleep|table|list|event log|acl|credential|file|command").split("|")} | {("web", "request"): "WebRequest", ("rest", "method"): "RestMethod", ("csv",): "Csv", ("json",): "Json", ("childitem",): "ChildItem"}
+
+
+def cmdlet(words, i):
+    """"get dash child item" is Get-ChildItem: (the command, how many words). Only those everybody has: "sort dash n" is another program."""
+    for v in (2, 1):
+        if (verb := VERBS.get(tuple(words[i:i + v]))) and words[i + v:i + v + 1] in (["dash"], ["hyphen"]):
+            for n in (2, 1):
+                if noun := NOUNS.get(tuple(words[i + v + 1:i + v + 1 + n])):
+                    return f"{verb}-{noun}", v + 1 + n
+    return None
+
+
 def shell(pairs):
     """A line for a terminal: words with spaces between them, and what sticks to what. "git commit dash m string first try end string"."""
     words, out, i, flag, first = [w for w, _ in pairs], "", 0, False, True
@@ -665,7 +690,10 @@ def shell(pairs):
     while i < len(words):
         w, nxt = words[i], words[i + 1] if i + 1 < len(words) else ""
         q, c, m = quoted(words, i), cue(words, i, False) or (cue(words, i, True) if w in ("snake", "kebab", "camel", "pascal") and nxt else None), mark(words, i)
-        if q:
+        if first and (known := cmdlet(words, i)):
+            put(known[0])
+            i, first, flag = i + known[1], False, False
+        elif q:
             put(string(pairs[q[1]:q[2]], q[0] if q[0] != "f" else "", ""))
             i, flag = q[3], False
         elif c:
@@ -712,7 +740,7 @@ def shell(pairs):
         elif m and m[0] in (".", "..", "//", "...", "/", "\\", "~", ":", "::", "@", "$", "=", "#", "*", ",") and not (m[0] in "@" and w == "at" and m[2] == 1):
             text, own = m[0], first or bool(re.search(r"(?:^|[|;&] ?)(?:\w+)$", out)) and (out.split() or [""])[-1] in COMMANDS
             i += m[2]
-            own = own or bool(re.search(r" --?[\w-]+$", out)) and (text in ("/", "..") or text == "." and bool(after := mark(words, i)) and after[0] == "/")         # "rm -rf ./build": behind a flag a path begins
+            own = own or bool(re.search(r"(?:^|[|;&] ?)[A-Z]\w+-[A-Z]\w+$", out)) or bool(re.search(r" --?[\w-]+$", out)) and (text in ("/", "..") or text == "." and bool(after := mark(words, i)) and after[0] == "/")         # "rm -rf ./build": behind a flag a path begins
             last = i >= len(words) or words[i] in ("pipe", "semicolon", "newline", "and", "ampersand", "double", "greater")
             if text == "@" and not first and not re.search(r"(?:^| )(?:install|add|i|remove|uninstall|update|npx|-\w+)$", out):         # me@host, but npm install @types/node
                 put("@", False, False)
@@ -732,9 +760,9 @@ def shell(pairs):
                 continue
         else:
             n = number(words[:i + 1] if out.endswith("kill -") else words, i)         # kill -9 1234
-            raw = pairs[i][1].replace("\0", "")
+            raw, joined = pairs[i][1].replace("\0", ""), pairs[i][1][:2] == "\0-"            # joined: "Get-ChildItem", "my-app" came in one piece
             text = "git" if first and w in ("get", "git") and nxt in GIT else n[0] if n else re.sub(r"[,.?!;:]+$", "", "HEAD" if w == "head" and re.search(r"(?:^|[|&;] ?)git [^|&;]*$", out) else raw if "_" in raw or raw.startswith("HEAD") or re.search(r"[a-z][A-Z]", raw) or raw[:1] == "/" else raw.casefold())
-            put(text)
+            put("-" + text.lstrip("-") if joined else text, not joined)
             i, first = i + (n[1] if n else 1), False
     return out.strip(" ") if not out.startswith("    ") else out
 
