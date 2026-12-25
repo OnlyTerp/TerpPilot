@@ -63,6 +63,9 @@ Give it a moment after the start: the first time, models have to load. If anothe
 **It does not hear me.**
 In Windows Settings, Privacy and security, Microphone, allow desktop apps to use it. Then choose the right microphone under System, Sound. Over Remote Desktop, the microphone stays on the PC you sit at until you allow it: close the connection, and in Remote Desktop Connection choose Show Options, Local Resources, Remote audio, Settings, Record from this computer.
 
+**My Bluetooth headphones sound like a telephone.**
+Most Bluetooth headsets cannot play music in full quality while their own microphone is open: Windows switches them over for the length of a call, and with "Start with a phrase" for as long as the bar shows the phrase. Choose another microphone, such as the one in your laptop, under Windows Settings, System, Sound, Input. The headphones then stay as they are.
+
 **It mishears me.**
 With an NVIDIA card (GTX 10 series or newer), run `.\install.cmd -Keep -Gpu on`: the larger speech model is the more accurate one. Or write `use = "large"` under `[ears]` in `data/setup.toml`. If it is mostly names, two things help: write them in `data/words.txt`, one to a line, or let [ElevenLabs](PRIVACY.md#elevenlabs-as-the-ears) be the ears, which is told the names in the window in front.
 
