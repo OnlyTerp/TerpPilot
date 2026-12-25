@@ -273,6 +273,8 @@ def put(text, kind, unstopped):
             new = signs(re.sub(rf"(?i)\s+dot\s+({ENDINGS})(?=\W*$)", lambda m: "." + m[1].lower(), unstopped(text)), {"underscore": "_", "hyphen": "-"})
         if kind == "user" or kind == "contact" and not new:
             new = email(text) or signs(unstopped(text), {k: SIGNS[k] for k in ("dot", "underscore", "hyphen", "dash")})
+        elif kind == "line" and (spelled := re.sub(r"[.!]+$", "", text)) and re.fullmatch(r"\w(?:[ -]\w){2,}", spelled) and re.search(r"\d", spelled):       # a postcode or an order number, said one by one
+            new = re.sub(r"[ -]", "", spelled)
         if new:
             return new
     elif kind in ("email", "people", "contact") and EMAIL.fullmatch(text.rstrip(".")):

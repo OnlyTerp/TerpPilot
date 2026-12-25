@@ -92,7 +92,7 @@ def middle():
             ("It ends at 5 |p.m. today", "Or 6,", "It ends at 5 or 6, |p.m. today"), ("We buy pens |and paper", "Ink, etc.", "We buy pens Ink, etc. |and paper"), ("I was |so tired", "Really?", "I was really? |so tired"),
             ("Will it rain |tomorrow", "In the U.S.", "Will it rain in the U.S. |tomorrow"), ("They need |now", "IT.", "They need IT |now"), ("See |\u201cthe paper\u201d", "The end of.", "See the end of. |\u201cthe paper\u201d")):
         check(f"{box}  +  {said}", say(box, said), want)
-    check("a marked word is said anew: it stands where the old one stood", say("We need [five] chairs.", "Six."), "We need Six| chairs."); check("  a small word gets no capital", say("We need [five] chairs.", "The."), "We need the| chairs.")
+    check("a marked word is said anew: it stands where the old one stood", say("We need [five] chairs.", "Six."), "We need six| chairs."); check("  a small word gets no capital", say("We need [five] chairs.", "The."), "We need the| chairs.")
     check("  and with the space marked as well, as a double click does it", say("We need [five ]chairs.", "The."), "We need the |chairs.")
     check("said in pieces: it still reads as one", say("I think |we should go.", "That on Monday", "or on Tuesday."), "I think that on Monday or on Tuesday |we should go.")
     p = Page("I think |we should go."); s, d = call(p); d.add("That on Monday."); d.add("No, make that Friday."); check("put right behind the space that was added", p.shown(), "I think that on Friday |we should go."); d.add("Scratch that."); check("  and taken back with it", p.shown(), "I think |we should go.")
