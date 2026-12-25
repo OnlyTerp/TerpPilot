@@ -19,12 +19,25 @@ class Down(RuntimeError):
     """The model cannot be used right now. The text is for him."""
 
 
-class Away(Down):
-    """Nothing answers there. That passes, so whoever asked may wait for back()."""
+def mistrust(e, name):
+    """Something answers, but not as `name` would: what to do about that, or "". The words are those of Claude Code and of Python."""
+    said, seen = "", set()
+    while e is not None and id(e) not in seen:
+        seen.add(id(e))
+        said, e = f"{said} {e}", e.__cause__ or e.__context__
+    if re.search(r"(?i)certificate (?:is not yet valid|has expired)|CERT_(?:NOT_YET_VALID|HAS_EXPIRED)", said):
+        return f"The secure connection to {name} fails. The date or time of this PC may be wrong: look in Windows Settings, Time and language."
+    if re.search(r"(?i)self[- ]signed certificate|CERTIFICATE_VERIFY_FAILED|certificate verif|SELF_SIGNED_CERT|UNABLE_TO_(?:GET_ISSUER|VERIFY)|unable to (?:get local issuer|verify the first) certificate|does not match certificate's altnames|hostname mismatch|sign in to network or proxy", said):
+        return f"Something else answers in place of {name}. If this Wi-Fi has a sign-in page, sign in there first. If not, Windows does not trust a filter or virus scanner on the way."
+    return ""
 
-    def __init__(self, where):
+
+class Away(Down):
+    """Nothing answers there, or something that is not it. That passes, so whoever asked may wait for back()."""
+
+    def __init__(self, where, e=None):
         name, self.host, self.port = where
-        super().__init__(f"Nothing answers at {name}." if self.host in HOME else f"{name} cannot be reached.")
+        super().__init__(mistrust(e, name) or (f"Nothing answers at {name}." if self.host in HOME else f"{name} cannot be reached."))
 
     def back(self, wait, enough=lambda: False):
         """Waits until it answers again. Gives up after so many seconds, or as soon as enough() says so."""
@@ -121,8 +134,8 @@ def guard(brain, where):
         try:
             return ask(text, heard, picture)
         except Exception as e:
-            if q.missed > 1 or not getattr(e, "who", None) and (BROKEN.search(str(e)) or not reaches(*where[1:], asking=True)):       # a refusal is an answer
-                raise Away(where) from e
+            if q.missed > 1 or not getattr(e, "who", None) and (not isinstance(e, Down) and mistrust(e, where[0]) or BROKEN.search(str(e)) or not reaches(*where[1:], asking=True)):       # a refusal is an answer
+                raise Away(where, e) from e
             raise
         finally:
             OPEN.remove(q)

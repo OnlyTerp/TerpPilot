@@ -109,6 +109,7 @@ BRIEF = 45          # seconds of silence before a call ends that a phrase or a h
 MINE = "What the user just said was a request for the PC, and it is being done now. Ask nothing about it and add nothing. You are told how it went."
 THINKS = "What the user is asking right now goes to the stronger thinker, already and without you. Say nothing about it and give no view of your own. You are given the answer to say in a few seconds."
 LATE = 600          # seconds a request may wait for the internet. After that nobody expects it any more
+ANEW = 15           # seconds until a start that did not reach the model is tried again
 BACK = 120          # seconds in which a call that dropped comes back by itself
 AGAIN = 2.5         # seconds of thinking after which what he says still goes on with his request
 FRESH = 24          # goals before the planner gets a clean memory; long memories make it slower
@@ -321,6 +322,11 @@ class Session:
                 x and x.close()
             if "brain" not in broke and brains.BUSY or re.search(r"(?i)(?:hit|reached) your|usage limit|limit reached|rate.?limit|out of (?:extra )?usage|credit balance|no credit|overloaded|too much .*right now|internal server|problem \(5", str(broke.get("brain"))):
                 renew.up()                      # a plan that is used up or a busy service is no fault of a new version, so that one stays
+            e = broke.get("brain")
+            if e is None and not brains.BUSY and parts.now()["brain"]["use"] != "local":         # Claude Code goes on trying in silence for three minutes when it cannot get through, and says so when it is the service that is busy
+                e = line.Away(parts.where(parts.now()["brain"]))
+            if isinstance(e, line.Away):        # that passes, so prepare() tries again
+                raise e
             raise RuntimeError(brains.plainly(broke["brain"]) if "brain" in broke else "The brain took too long to start.")
         self.thinker, self.searcher = up.get("thinker"), None       # without this one the short things still work; it is tried again when needed
         self.terppilot, self.goals = TerpPilot(self.hands, up["brain"], self.approve, self.on_step), 0
@@ -3745,17 +3751,25 @@ class Server:
             self.first.clear()                  # asked before that wait
         wanting = []
         while not self.closed.is_set() and (wanting := self.answer(accounts.wanting)):       # a new PC: he signs in once, and it goes on by itself
-            line, under, click = accounts.words(*wanting[0])
+            head, under, click = accounts.words(*wanting[0])
             if wanting[0][0] == "chatgpt" and not {parts.now()[x]["use"] for x in ("brain", "thinker")} & {"chatgpt"}:
                 under = "Only the voice needs it. To type: Silent in Settings" if click else "Run install.cmd again. Or to type: Silent in Settings"
-            self.waits = line + "."
-            self.push(t="broken", head=line, why=under, waiting=True, fix=wanting[0][0] if click else "")
+            self.waits = head + "."
+            self.push(t="broken", head=head, why=under, waiting=True, fix=wanting[0][0] if click else "")
             self.closed.wait(3)
         if self.closed.is_set():
             return
         self.early = []
-        with self.choices.starts:               # what he chooses while this is built comes after it, not half into it
-            self.session = Session(self.push, self.only, self.logs, window_pid)
+        while not self.session:
+            try:
+                with self.choices.starts:       # what he chooses while this is built comes after it, not half into it
+                    self.session = Session(self.push, self.only, self.logs, window_pid)
+            except line.Away as e:              # something answers there and still it is no use, as in a hotel's network before the sign-in, or while the clock is wrong
+                self.push(t="broken", why=f"{e} I try again by myself", waiting=True, head="Waiting for your model" if e.host in line.HOME else "")
+                end, was = time.monotonic() + ANEW, parts.now()
+                while time.monotonic() < end and parts.now() is was:           # or he chose another brain
+                    if self.closed.wait(.5):
+                        return
         if window_pid and "listen" in self.session.host.addons:
             self.session.host.listen.skip = window_pid          # the voice comes out of that window; it must not hear itself
         door.ask(self.session.host, "hello", "begin", lambda: self.learned, lambda: self.learn(3))

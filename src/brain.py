@@ -640,7 +640,7 @@ class AnthropicBrain(Web):
         except a.APIStatusError:
             return Down("The key's account has no credit left." if "credit balance" in str(e) else f"Anthropic had a problem ({e.status_code}).")
         except a.APIConnectionError:
-            return Down("Anthropic cannot be reached.")
+            return Down(line.mistrust(e, "Anthropic") or "Anthropic cannot be reached.")
         except Exception:
             return e
 
@@ -783,7 +783,7 @@ class OpenBrain(Web):
         except o.APIConnectionError as e:
             if self.dead:
                 raise RuntimeError("stopped") from e
-            raise Down(f"Nothing answers at {self.where}. Is it running?") from e
+            raise Down(line.mistrust(e, self.where) or f"Nothing answers at {self.where}. Is it running?") from e
         finally:
             self.stream = None
         if self.dead:

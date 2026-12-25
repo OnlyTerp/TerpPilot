@@ -105,6 +105,49 @@ def signed():
     check("a broken certificate in Windows: their own list, as before", got == [True, True], got)
 
 
+def certificates():
+    """Something answers, but it is not Claude: the clock is wrong, a Wi-Fi shows its sign-in page, a filter is in between."""
+    import ssl
+    import app
+    where = "Claude", "api.anthropic.com", 443
+    def fails(e):
+        def ask(*a): raise e
+        with swapped(line, reaches=lambda *a, **k: True):
+            try: line.guard(Fake(ask=ask, kill=lambda: None), where).ask("hi")
+            except Exception as x: return x
+    for text, word in (("API Error: Unable to connect to API: SSL certificate is not yet valid", "date or time"), ("API Error: Unable to connect to API: SSL certificate has expired", "date or time"),
+                       ("API Error: Unable to connect to API: Self-signed certificate detected", "sign-in page"), ("API Error: Unable to connect to API: SSL certificate hostname mismatch", "sign-in page"), ("API Error: Unable to connect to API", "Claude cannot be reached.")):
+        e = fails(RuntimeError(text)); check(f"Claude Code says {text[35:] or 'only that'!r}: he is told what it is, and the request waits", isinstance(e, line.Away) and word in str(e), e)
+    e = fails(line.Down("Claude Code is not installed")); check("what has a reason of its own keeps it", str(e) == "Claude Code is not installed", e)
+    import anthropic, httpx, openai
+    os.environ["PC_NET_KEY"] = "none"
+    def client(lib, why):
+        def send(request):
+            try: raise ssl.SSLCertVerificationError(f"[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: {why} (_ssl.c:1006)")
+            except ssl.SSLError as e: raise httpx.ConnectError(str(e)) from e
+        return dict(http_client=lib.DefaultHttpxClient(transport=httpx.MockTransport(send)), api_key="none", max_retries=0)
+    for why, word in ("certificate is not yet valid", "date or time"), ("self-signed certificate in certificate chain", "sign-in page"):
+        said = []
+        for b in (brain.AnthropicBrain("claude-x", "You plan.", "PC_NET_KEY", client=anthropic.Anthropic(**client(anthropic, why))), brain.OpenBrain("x", "You plan.", "https://openrouter.ai/api/v1", "PC_NET_KEY", client=openai.OpenAI(base_url="https://openrouter.ai/api/v1", **client(openai, why)))):
+            try: b.ask("hi")
+            except Exception as e: said.append(e)
+        check(f"the same with a key, {why}", len(said) == 2 and all(isinstance(e, line.Down) and word in str(e) for e in said), said)
+
+    tries, server = [], app.Server(logs=Path(SCRATCH) / "pc-net" / "calls")
+    class Hotel:
+        """The third start gets through."""
+        def __init__(self, push, *_):
+            tries.append(1)
+            if len(tries) < 3: raise line.Away(where)
+            self.host, self.wake = Fake(addons={}), Fake(use=lambda *_: None)
+    trouble = ""
+    with swapped(app, Session=Hotel, missing=lambda: [], ANEW=.2), swapped(app.accounts, wanting=lambda: []):
+        try: server.prepare()
+        except Exception as e: trouble = repr(e)
+    got = [m for _, m in list(server.seen.queue)]
+    check("started in a hotel before the sign-in: it says so, tries again and starts by itself", len(tries) == 3 and got[-1]["t"] == "ready" and [m["waiting"] for m in got if m["t"] == "broken"] == [True, True] and "by myself" in got[0]["why"], (trouble, len(tries), got))
+
+
 if __name__ == "__main__":
-    for part in (localhost, script, signed): part()
+    for part in (localhost, script, signed, certificates): part()
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)
