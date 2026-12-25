@@ -608,8 +608,12 @@ class Privacy:
                 a.draft = a.fresh = None        # what he showed and has not kept
             elif name == "servers":
                 a.forget()
-        if "notices" not in self.host.addons and not self.gone(data / "memory" / "noticed.json"):         # switched off, so nobody else empties it
-            held.append("noticed.json")
+        if "notices" not in self.host.addons:   # switched off, so nobody else empties it
+            import notices                      # here, because that one needs this file
+            try:
+                notices.older(data / "memory" / "noticed.json", since)
+            except (Trouble, OSError):
+                held.append("noticed.json")
         held += self.notes(since)
         out = s.outside                         # what other programs asked for, and what they saw
         if not out.now:

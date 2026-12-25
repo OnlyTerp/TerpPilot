@@ -93,11 +93,11 @@ def rules():
     except pc.Trouble: no = True
     check("a model cannot forget for him, whatever words he used", no and len(s.asked) == 1 and "just now" in text(), s.asked); s.asked.clear(); s.answer_ = True
     ask = lambda said: (setattr(s.host, "said", said), p.serve(p.quick(reflex.plain(said), object()), None))[1]
-    seen = s.data / "memory/noticed.json"; seen.parent.mkdir(exist_ok=True); seen.write_text("{}", "utf-8")        # nobody here has the add-on notices, as when he left it out
+    seen = s.data / "memory/noticed.json"; seen.parent.mkdir(exist_ok=True); rows = [[int(time.time()) - 86400, "open OBS"], [int(time.time()) - 60, "mute"]]; seen.write_text(json.dumps(dict(rows=rows, no=["a" * 16])), "utf-8")        # nobody here has the add-on notices, as when he left it out
     told = ask("Forget the last ten minutes.")
     left = text()
     check("forget the last ten minutes: gone everywhere", not re.search("just now|new b|only new|agent new|Rome", left) and not (s.logs / "c.jsonl").exists() and not s.recent and len(s.terppilot.past.done) == 1, left)
-    check("also what was noticed, with the add-on for that switched off", "notices" not in s.host.addons and not seen.exists())
+    check("also what was noticed, with the add-on for that switched off", "notices" not in s.host.addons and json.loads(seen.read_text("utf-8")) == dict(rows=rows[:1], no=["a" * 16]), seen.read_text("utf-8"))
     check("and what is older stays", all(x in left for x in ("long ago", "old b", "agent old", "He has a dog")), left)
     check("he said it himself, so it did not ask", not s.asked and s.goals >= app.FRESH, s.asked)
     check("it says what it cannot take back", "ChatGPT and Claude" in told, told)

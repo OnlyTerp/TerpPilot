@@ -275,14 +275,14 @@ GOES = {"app", "app on", "move", "close", "tab", "far tab", "go"}           # ne
 
 
 def hit(goal, found, page, look, desktop, memory):
-    """What to do for "open the studio", for pilot.reflex. found: what the plain words gave. That stays, unless it is nothing, or an app that only ends like it."""
-    if not desktop or found and found.kind not in ("app", "app on"):
+    """What to do for "open the studio", for pilot.reflex. found: what the plain words gave. That stays, unless it is nothing, or an app or a window that only ends like it."""
+    if not desktop or found and found.kind not in ("app", "app on", "close", "move"):
         return found
     got = swapped(goal, memory if isinstance(memory, dict) else of(memory))
     if not got:
         return found
     text, own, app = got
-    if found and exact(desktop, own):
+    if found and (exact(desktop, own) or found.kind in ("close", "move") and any(flat(x["title"]) == flat(own) for x in desktop.windows())):
         return found
     if not found and (reflex.called(own, look()) or desktop.has(own) and exact(desktop, own)):       # two buttons of that name, or an app that is not open: he may well mean those
         return None
