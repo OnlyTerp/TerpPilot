@@ -768,6 +768,20 @@ def line_mate(then, now, id):
     return None
 
 
+def redrawn(window, row, before):
+    """Many sites draw a part of themselves anew at any moment, and then the same control has another number. Gives that one if it is certain: nothing else on the page is different,
+    it is the only one of its name, and it stands where it stood. before: address, body and controls of the page as it was when the control was chosen."""
+    url, body, rows = before
+    says = lambda body: Counter((r["role"], r.get("label")) for r in body)
+    here = lambda rows: [i for i, r in rows.items() if (r["role"], r.get("label")) == (row["role"], row.get("label"))]
+    was, now = here(rows), here(window.rows)
+    if not row.get("web") or not row.get("label") or risky(row["label"]) or len(was) != 1 or len(now) != 1 or window.url != url or says(window.body) != says(body):
+        return None
+    new = window.rows[now[0]]
+    same = all(new.get(k) == row.get(k) for k in ("enabled", "selected", "is_password", "win", "web")) and (row["role"] != "Hyperlink" or new.get("value") == row.get("value"))
+    return now[0] if same and max(abs(a - b) for a, b in zip(new["at"], row["at"])) < 12 else None
+
+
 def as_it_was(window):
     """A normal window, to see after his yes whether it is still the same one: all that has to stay, and the lines of its lists, where one more may come."""
     listed, stays, rows = lambda e: e and (e["role"] in ("ListItem", "DataItem", "TreeItem") or listed(window.rows.get(e.get("parent_index")))), [], Counter()
@@ -867,6 +881,7 @@ class TerpPilot:
     report = ""                             # what an add-on counted itself, see run()
     unseen = False                          # see run(); a single step can be done without one
     been = []                               # the addresses that were open in his browser during this call, as the host itself saw them
+    anew = {}                               # numbers of controls that a page drew anew, and the ones they have now
     opened, leads, sound = 0, None, (0, 0, 0)           # how many presses led to another address; the latest one, while nobody knows that yet; how many steps, how many of those that were served and how many parts of the request the quick way has seen work itself. See arrived()
 
     def __init__(self, hands, brain, approve, emit=lambda kind, **f: None):
@@ -1454,16 +1469,24 @@ class TerpPilot:
         elif page and do == "click":
             getattr(window, "feel", bool)(row)
         if page and do in ("click", "key", "menu"):     # pages change by themselves: judge the button as it is now, not as the brain last saw it
+            before = getattr(window, "url", ""), getattr(window, "body", ()), window.rows
             now = getattr(window, "recent", window.read)().rows
             if do == "click" or do == "menu" and step.get("id") is not None:
                 if step["id"] not in now:
-                    raise Stop("that control is gone")
+                    if (new := redrawn(window, row, before)) is None:
+                        raise Stop("that control is gone")
+                    self.anew, step = {**self.anew, step["id"]: new}, dict(step, id=new)
                 row, was = now[step["id"]], row
                 says = window.named(row) if hasattr(window, "named") else row.get("label")
                 if wording(row) != wording(was) or wording(dict(row, label=says)) != wording(row):     # the second: a reading that was not made anew can be wrong about it
                     raise Stop(f"that control now says {says!r}")
                 if meant and says != meant[1] and wording(row) == wording(dict(role=meant[0], label=meant[1])) and any(i != step["id"] and (r["role"], r.get("label")) == tuple(meant) != self.saw[1].get(i) for i, r in now.items()):
                     raise Stop(f"that control now says {says!r}")       # a count may move on, but where the page numbers did, or the lines of a list, another button says now what was meant
+        elif page and do == "set" and row.get("web") and getattr(window, "lost", lambda _: False)(row):
+            before = window.url, window.body, window.rows
+            if (new := redrawn(window.read(), row, before)) is None:
+                raise Stop("that control is gone")
+            self.anew, step, row = {**self.anew, step["id"]: new}, dict(step, id=new), window.rows[new]
         if page and do == "key" and re.fullmatch(r"(?i)enter|return", step["keys"]) and (offers := window.picking()):
             raise Stop("a list is open over the box, and enter would pick " + json.dumps((next((r for r in offers if r["selected"]), offers[0]))["label"][:80], ensure_ascii=False) + " from it instead of sending. Click the entry that is meant, or press escape, and then press enter")
         if self.pressed and self.pressed.again(step, row if do == "click" else None, window):
@@ -2028,6 +2051,9 @@ class TerpPilot:
                 if there.get(x["id"]) != name and len(same) == 1:
                     x = dict(x, id=same[0])
             key = "changed" if isinstance(x, dict) and "changed" in x else "id"
+            for new in (self.anew, getattr(window, "swapped", {})) if page and isinstance(x, dict) else ():       # drawn anew before the step or during it, see redrawn()
+                if x.get(key) not in window.rows and x.get(key) in new:
+                    x = dict(x, **{key: new[x[key]]})
             if page and press and isinstance(x, dict) and x.get(key) not in window.rows and (drawn := press.now(x.get(key), window)):       # a site may draw a button anew once it was pressed
                 x = dict(x, **{key: drawn["id"]}, was=x[key])
             if isinstance(x, dict) and "changed" in x:      # the control itself looks different, or went away

@@ -916,7 +916,7 @@ def choose(page, r, value):
             last, got = got, options()
         except COMError:                            # it is being drawn right now
             last, got = got, []
-        if got and [g[0] for g in got] == [g[0] for g in last]:
+        if got and [g[0] for g in got] == [g[0] for g in last] and (not typed or any(flat(g[0]) == flat(value) for g in got)):        # typed: until the answer from its server is there, the list shows what it had before
             break
         time.sleep(.025)
     if typed:
@@ -949,7 +949,17 @@ def choose(page, r, value):
         pick = pattern(hit, 10010, U.IUIAutomationSelectionItemPattern)
         pick.Select() if pick else invoke(hit)
     done = lambda: flat(name) in (flat(page.value_of(r)), flat(r["el"].CurrentName)) or flat(name) in flat(r["el"].CurrentName)
-    if not until(done, 1):
+
+    def among():
+        """One that takes several things says "Red, Blue", or empties itself and puts what was chosen beside it as a small button."""
+        now = page.value_of(r)
+        if flat(now):
+            return flat(name) in [flat(x) for x in re.split(r"[,;]", now)]
+        body = page.steady().body
+        lists = [x["at"] for x in body if x["role"] in ("ListItem", "MenuItem", "TreeItem", "RadioButton")]
+        within = lambda a, b: a[0] >= b[0] - 3 and a[1] >= b[1] - 3 and a[2] <= b[2] + 3 and a[3] <= b[3] + 3
+        return typed and any(x["id"] not in had and x["role"] in ("Text", "Button") and flat(x["label"]) == flat(name) and not any(within(x["at"], b) for b in lists) for x in body)
+    if not until(lambda: done() or among(), 1):
         raise ValueError(f"{r['label']!r} shows {page.value_of(r)!r}, not {name!r}")
     if not isinstance(hit, dict):
         shut()

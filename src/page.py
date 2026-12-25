@@ -849,6 +849,7 @@ class Page(Window):
     quit = staticmethod(lambda: False)      # did he say stop? Then a slow page is not waited for any longer
     asks, left, felt = "", None, None       # the browser's own question over the page; how it was before the last press; the spot that was just looked at
     cleared = ""                # what was closed on the way to a control
+    swapped = {}                # boxes that the page replaced while they were filled, and the new ones
 
     @property
     def fox(self):
@@ -1234,6 +1235,28 @@ class Page(Window):
         except (comtypes.COMError, ValueError, AttributeError):
             pass
         return spot
+
+    @staticmethod
+    def lost(r):
+        """Has the page thrown this control away since it was read?"""
+        try:
+            return "el" in r and r["el"].CurrentControlType is None
+        except AttributeError:
+            return False
+        except comtypes.COMError:
+            return True
+
+    def renewed(self, r):
+        """Some sites put another box in the place of the one that was pressed, as Wikipedia does with its search. The new one, if it is certain, or else the old one."""
+        end = time.perf_counter() + .5
+        while True:
+            same = [x for x in self.steady().body if (x["role"], x["label"], x.get("is_password")) == (r["role"], r["label"], r.get("is_password")) and abs(x["at"][0] - r["at"][0]) < 24 and abs(x["at"][1] - r["at"][1]) < 24]
+            if len(same) == 1 and not self.lost(same[0]):
+                self.swapped = {**self.swapped, r["id"]: same[0]["id"]}
+                return same[0]
+            if time.perf_counter() > end:
+                return r
+            time.sleep(.04)
 
     def named(self, r):
         """What the control says at this very moment, however old the reading is."""
@@ -1867,7 +1890,7 @@ class Page(Window):
         if here:
             raise Stop("not all of the text arrived where the cursor was")
         before = "" if not add or not had else had + ("" if had[-1:].isspace() else "\n" if many else " ")
-        self.set(r, before + text)
+        self.set(self.renewed(r) if self.lost(r) else r, before + text)
 
     def aimed(self):
         """Letters without a box are shortcuts on many sites, and a Firefox behind other windows does not say where they would go."""
@@ -1971,6 +1994,11 @@ class Page(Window):
                         raise
             if not r["el"].CurrentHasKeyboardFocus:
                 raise Stop(f"{r['label']!r} did not take the text")
+        if self.lost(r):
+            r = self.renewed(r)
+            if not self.lost(r) and not self.has_cursor(r["el"], .3):
+                self.tap(*self.reach(r))
+                time.sleep(.06)
         text = lambda: " ".join(self.value_of(r).split())
         want, first, now = " ".join(flat.split()), text(), None
         if self.elsewhere(r):                   # the page moved the cursor on by itself: what is typed now would end up in another box
@@ -1990,7 +2018,9 @@ class Page(Window):
             now, since, end = None, 0, time.perf_counter() + 1 + len(flat) / 1000
             while time.perf_counter() < end:
                 time.sleep(.03)
-                seen = text()
+                if not (seen := text()) and self.lost(r):
+                    r = self.renewed(r)
+                    seen = text()
                 if seen == want or self.took(r, want, seen) or reshaped(want, seen):
                     return
                 if seen != now:
