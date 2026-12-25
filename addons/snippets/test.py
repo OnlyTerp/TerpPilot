@@ -59,13 +59,13 @@ STRICT = ["path", dict(name="strict", default=True)]
 for said, lang, kind, want in (("parse config", "python", "fn", "parse_config"), ("parse config", "javascript", "fn", "parseConfig"), ("parse config", "csharp", "fn", "ParseConfig"), ("parse config", "powershell", "fn", "Parse-Config"),
                                ("parse config", "go", "fn", "parseConfig"), ("parse config", "rust", "fn", "parse_config"), ("parse config", "java", "fn", "parseConfig"), ("parse config", "bash", "fn", "parse_config"), ("main menu", "css", "type", "main-menu"),
                                ("user account", "python", "type", "UserAccount"), ("parseConfig", "python", "fn", "parse_config"), ("HTTPServer", "python", "fn", "http_server"), ("class", "python", "var", "class_"), ("class", "java", "var", "class_"), ("type", "go", "var", "type_"), ("order", "sql", "var", "order_"),
-                               ("order", "python", "var", "order"), ("2 factor", "python", "var", "_2_factor"), ("dunder init", "python", "fn", "__init__"), ("Größe", "python", "var", "größe"), ("Größe", "c", "var", "grosse"), ("user's name", "javascript", "var", "usersName"), ("path", "bash", "var", "path"),
+                               ("order", "python", "var", "order"), ("2 factor", "python", "var", "two_factor"), ("user u r l", "javascript", "var", "userUrl"), ("h t t p server", "python", "type", "HttpServer"), ("user two", "python", "var", "user_2"), ("x one", "java", "var", "x1"), ("version two point one", "python", "var", "version_2_1"), ("version two point one", "java", "var", "version2_1"), ("version two point one", "sql", "var", "version_2_1"), ("twenty one items", "python", "var", "_21_items"), ("image URLs", "python", "var", "image_urls"), ("dunder init", "python", "fn", "__init__"), ("Größe", "python", "var", "größe"), ("Größe", "c", "var", "grosse"), ("user's name", "javascript", "var", "usersName"), ("path", "bash", "var", "path"),
                                ("a; rm -rf /", "bash", "fn", "a_rm_rf"), ("x\nimport os", "python", "fn", "x_import_os"), ("true", "python", "type", "True_"), ("args", "powershell", "var", "args_")):
     same(f"{said} in {lang}", names.name(said, lang, kind), want)
 for said, lang, want in (("user id", "python", "user_id"), ("user dot first name", "javascript", "user.firstName"), ("user.name", "csharp", "user.Name"), ("user id", "powershell", "$userId"), ("self dot name", "javascript", "this.name"), ("cfgItems", "python", "cfgItems"), ("MAX_SIZE", "go", "MAX_SIZE"),
                          ("items[0]", "python", "items[0]"), (5, "java", "5"), ("none", "go", "nil")):
     same(f"{said} there already in {lang}", names.thing(said, lang), want)
-for said in ("", "...", "\u202e", "one two three four five six seven eight nine", None):
+for said in ("", "...", "\u202e", "red orange yellow green blue purple black white grey", None):
     fails(f"no name: {said!r}", "name", lambda: names.name(said or "", "c"))
 for said, want in (("Python", "python"), ("java script", "javascript"), ("C sharp", "csharp"), ("c++", "cpp"), ("TS", "typescript"), ("power shell", "powershell"), ("golang", "go"), ("cobol", None), (None, None)):
     same(f"language {said}", names.language(said), want)
@@ -79,7 +79,7 @@ fails("a list that is not empty is no default", "only write", lambda: names.lite
 for said, lang, want in (("list of strings", "python", "list[str]"), ("list of numbers", "java", "List<Integer>"), ("optional int", "rust", "Option<i32>"), ("user or none", "typescript", "User | null"), ("a dictionary", "go", "map[string]any"), ("list of user profiles", "csharp", "List<UserProfile>"), ("dict[str, int]", "python", "dict[str, int]"), ("list of strings", "c", "const char **"), ("nothing", "java", "void")):
     same(f"type {said} in {lang}", names.type_(said, lang), want)
 for said, lang, want in (("count is greater than five", "python", "count > 5"), ("user is not none", "python", "user is not None"), ("user is none", "rust", "user.is_none()"), ("status equals 'active' and not done", "javascript", "status === 'active' && !done"), ("x > 5 && y", "java", "x > 5 && y"), ("a or b", "powershell", "$a -or $b"),
-                         ("count is at least 3", "powershell", "$count -ge 3"), ("count is less than 5", "bash", '[[ "$count" -lt 5 ]]'), ("name is none", "bash", '[[ -z "$name" ]]'), ("age is at most 18 and name is not none", "sql", "age <= 18 AND name IS NOT NULL"), (None, "python", "condition"), ("a\nb", "python", "a_b")):
+                         ("count is at least 3", "powershell", "$count -ge 3"), ("count is less than 5", "bash", '[[ "$count" -lt 5 ]]'), ("name is none", "bash", '[[ -z "$name" ]]'), ("age is at most 18 and name is not none", "sql", "age <= 18 AND name IS NOT NULL"), (None, "python", "condition"), ("first\nsecond", "python", "first_second")):
     same(f"condition {said} in {lang}", names.condition(said, lang), want)
 for word, want in (("users", "user"), ("categories", "category"), ("boxes", "box"), ("matches", "match"), ("children", "child"), ("data", "row"), ("status", "item"), ("user names", "user name"), ("addresses", "address")):
     same(f"one of {word}", names.singular(word), want)
@@ -386,6 +386,7 @@ real.saved = {}
 for box in ("Chat Input", "Search: Type Search Term", "Find", "Message (Ctrl+Enter to commit on \"main\")", "Source Control Input"):
     fails(box, "not in the file", lambda: do(Editor(box=box), "try"))
 ok("a file may be called search.py", do(Editor(title="search.py - x", box="search.py, Editor Group 1"), "try").startswith("Wrote"))
+ok("and terminal.py too", do(Editor(title="terminal.py - x", box="terminal.py, Editor Group 1"), "try").startswith("Wrote"))
 fails("no window", "no window", lambda: do(None, "try"))
 e = Editor()
 read, e.read = e.read, lambda: (setattr(e, "box", "Terminal 1, bash"), e)[1]

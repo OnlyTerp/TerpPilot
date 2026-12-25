@@ -55,11 +55,67 @@ def language(said):
     return said if said in SPOKEN else ALSO.get(said) or next((k for k, v in SPOKEN.items() if v.casefold() == said), None)
 
 
+# The add-on code writes names as well, and the same words have to give the same name there: its number() and together() are these. An add-on cannot use another one's files.
+ONES = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
+TENS = {w: 10 * n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+WORDY = {str(n): w for w, n in ONES.items()}
+
+
+def number(words, i):
+    """The number that begins at i, and how many words it takes. "one hundred and five" is 105, "four two" is 42."""
+    w = words[i]
+    if re.fullmatch(r"\d+(?:\.\d+)?", w):
+        text, j = w, i + 1
+    elif w in ONES or w in TENS:
+        total, group, j, text, last = 0, 0, i, "", None
+        while j < len(words):
+            w = words[j]
+            if w in ONES and last in (None, "hundred", "thousand") or w in ONES and last == "tens" and 0 < ONES[w] < 10:
+                group, last = group + ONES[w], "ones"
+            elif w in TENS and last in (None, "hundred", "thousand"):
+                group, last = group + TENS[w], "tens"
+            elif w == "hundred" and last == "ones":
+                group, last = group * 100, "hundred"
+            elif w in ("thousand", "million") and last not in (None, "thousand"):
+                total, group, last = total + group * (1000 if w == "thousand" else 1_000_000), 0, "thousand"
+            elif w == "and" and last in ("hundred", "thousand") and j + 1 < len(words) and (words[j + 1] in ONES or words[j + 1] in TENS):
+                pass
+            elif w in ONES and last in ("ones", "tens") or w in TENS and last in ("ones", "tens"):       # "one two three", "nineteen eighty four", "eighty eighty"
+                text, total, group, last = text + str(total + group), 0, ONES.get(w, TENS.get(w)), "ones" if w in ONES else "tens"
+            else:
+                break
+            j += 1
+        text += str(total + group)
+    else:
+        return None
+    if j + 1 < len(words) and words[j] == "point":
+        k, after = j + 1, ""
+        while k < len(words) and (words[k] in ONES and ONES[words[k]] < 10 or words[k].isdigit()):
+            after, k = after + str(ONES.get(words[k], words[k])), k + 1
+        if after:
+            return f"{text}.{after}", k - i
+    return text, j - i
+
+
+def together(words):
+    """Numbers as digits, and "u r l" as one word."""
+    out, run, i = [], "", 0
+    while i < len(words):
+        if n := number(words, i):
+            out, run, i = [*out, *[run] * bool(run), n[0].replace(".", "_")], "", i + n[1]
+        elif len(words[i]) == 1 and words[i].isalpha():
+            run, i = run + words[i], i + 1
+        else:
+            out, run, i = [*out, *[run] * bool(run), words[i]], "", i + 1
+    return out + [run] * bool(run)
+
+
 def parts(text):
     """The words of a name, also of one that is written as code already: parseConfig is "parse config"."""
     text = unicodedata.normalize("NFC", clean(text)).replace("'", "").replace("\u2019", "")
+    text = re.sub(r"\b[A-Z]{2,}s\b", lambda m: m[0].lower(), text)          # URLs
     text = re.sub(r"(?<=[^\W\d_])(?=[^\W\d_])(?:(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]))", " ", text)
-    return re.sub(r"[\W_]+", " ", text).lower().split()
+    return together(re.sub(r"(?<!\d)\.|\.(?!\d)|[^\w.]+|_", " ", text).lower().split())
 
 
 def name(text, lang, kind="var", notes=None, old=False):
@@ -70,14 +126,16 @@ def name(text, lang, kind="var", notes=None, old=False):
     dunder = lang == "python" and re.fullmatch(r"(?:dunder |__)(\w[\w ]*?)(?:__)?", text)
     words = parts(dunder[1] if dunder else text)
     if lang in ("c", "cpp", "sql", "bash", "powershell", "css", "html"):              # these do not take every letter there is
-        words = [w for w in (re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", w.replace("ß", "ss"))) for w in words) if w]
+        words = [w for w in (re.sub(r"[^a-z0-9_]", "", unicodedata.normalize("NFKD", w.replace("ß", "ss"))) for w in words) if w]
     if not words:
         raise RuntimeError("that needs a name with letters in it, so say what it should be called")
+    if len(words) > 1 and words[0] in WORDY:    # no name begins with a digit: "2 factor" is twoFactor
+        words[0] = WORDY[words[0]]
     if len(words) > 8 or len("".join(words)) > 60:
         raise RuntimeError("that name is too long. Say a shorter one")
     way = STYLE[lang].split()[dict(fn=0, var=1, type=2, field=3)[kind]]
     big = [w[0].upper() + w[1:] for w in words]
-    out = {"snake": "_".join(words), "kebab": "-".join(words), "pascal": "".join(big), "camel": words[0] + "".join(big[1:]), "verb": big[0] + "-" * (len(big) > 1) + "".join(big[1:])}[way]
+    out = {"snake": "_".join(words) if len(words) != 2 or len(words[0]) > 1 or not words[1].isdigit() else "".join(words), "kebab": "-".join(words), "pascal": "".join(big), "camel": words[0] + "".join(big[1:]), "verb": big[0] + "-" * (len(big) > 1) + "".join(big[1:])}[way]
     if dunder:
         return f"__{out}__"
     if out[0].isdigit():

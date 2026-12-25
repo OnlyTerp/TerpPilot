@@ -107,11 +107,12 @@ class Addon:
         if window is None:
             raise RuntimeError("there is no window in front to write into")
         box = str(self.focus(window, fast).get("label") or "")
-        if getattr(window, "term", None) or SHELL.search(str(getattr(window, "app", "") or "")) or SHELL_BOX.search(box):
+        file = bool((m := FILE.match(box)) and m[1].casefold() in names.ENDS)        # "search.py, Editor Group 1" and "terminal.py, ..." are files
+        if getattr(window, "term", None) or SHELL.search(str(getattr(window, "app", "") or "")) or SHELL_BOX.search(box) and not file:
             raise RuntimeError("the cursor is in a terminal, where code would run at once. Click into the file first")
         if self.focus(window, fast).get("role") in PRESSED:
             raise RuntimeError("the cursor is not in the file. Click into the file first")
-        if OTHER_BOX.search(box) and not ((m := FILE.match(box)) and m[1].casefold() in names.ENDS):       # "search.py, Editor Group 1" is a file
+        if OTHER_BOX.search(box) and not file:
             raise RuntimeError(f"the cursor is in {flat(box)[:40]} and not in the file. Click into the file first")
 
     @staticmethod
