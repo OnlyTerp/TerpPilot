@@ -10,6 +10,7 @@ Ends with 0 when nothing that is needed is missing, 2 when only a sign-in is, an
 import argparse
 import ctypes
 import ctypes.wintypes
+import http.client
 import importlib
 import json
 import os
@@ -37,6 +38,17 @@ def row(name, ok, seen="", fix="", needed=True):
     return bool(ok)
 
 
+def disk():
+    """A full disk breaks everything after it, each time in other words."""
+    for at in dict.fromkeys(p.anchor for p in (HERE, Path.home())):
+        try:
+            free = shutil.disk_usage(at).free / 2 ** 30
+        except OSError:
+            continue
+        if free < 2:            # setup itself asks for 3, and an update brings the new parts before the old ones go
+            row("Room on the disk", False, f"{free:.1f} GB left on {at.rstrip(chr(92))}", "Make room: Windows Settings, System, Storage, Temporary files" + ("" if free < .3 else ". An update or a speech model needs 2 GB or more"), needed=free < .3)
+
+
 def packages():
     missing = []
     for name in "aiohttp anthropic comtypes cv2 faster_whisper mcp numpy openai PIL psutil pycaw pynvml pypdf win32api winrt.windows.media.ocr".split():
@@ -56,7 +68,11 @@ def packages():
 
 def hands():
     import hands as h
-    if not row("Cua Driver, for clicks and typing", h.DRIVER.is_file(), "", AGAIN + ". Was it there before? Then security software may have taken it away. The maker's own page: https://cua.ai/docs/cua-driver"):
+    here = h.DRIVER.is_file()
+    gone = not here and (h.DRIVER.parent.exists() or h.DRIVER.parent.parent.exists())          # its folder without it: it was here
+    if not row("Cua Driver, for clicks and typing", here, "its folder is here, the program is not" if gone else "",
+               AGAIN + (". Gone again after that? Then your security software takes it away: look in its history, leave the protection on, and tell us what it said: https://github.com/OnlyTerp/TerpPilot/issues" if gone else
+                        ". The maker's own page: https://cua.ai/docs/cua-driver")):
         return
     one = None
     try:
@@ -64,7 +80,7 @@ def hands():
         n = len(one.call("list_windows")["data"]["windows"])
         row("Cua Driver answers", n > 0, f"version {one.version}, sees {n} windows", "Sign in to Windows normally (not over SSH), then try again")
     except Exception as e:
-        row("Cua Driver answers", False, repr(e)[:160], "Run: cua-driver doctor")
+        row("Cua Driver answers", False, repr(e)[:160], "Restart the PC and check again. Still the same? Then run: cua-driver doctor")
     finally:
         if one:
             one.close()
@@ -107,9 +123,26 @@ def rights():
             "This window has them. Start TerpPilot with its icon or start.cmd, not 'as administrator': what it opens would have all rights too", needed=False)
 
 
+OLDEST = 2, 1, 41               # of Claude Code: the first one with `claude auth`, which the sign-in goes through. It has the options that brain.py starts it with, too
+
+
+def too_old(said):
+    """The version in what `claude --version` says, if that is too old for us, or nothing."""
+    m = re.match(r"\s*(\d+)\.(\d+)\.(\d+)", said or "")
+    return m[0].strip() if m and tuple(map(int, m.groups())) < OLDEST else ""
+
+
 def signed_in(use):
     import accounts
     name, app = accounts.NAMES[use], accounts.PROGRAMS[use]
+    if use == "claude" and (exe := accounts.program(use)):
+        try:
+            old = too_old(subprocess.run([exe, "--version"], capture_output=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=20, env=accounts.env(), creationflags=0x08000000).stdout)
+        except (OSError, subprocess.TimeoutExpired):
+            old = ""
+        if old:                 # it does not know the question whether somebody is signed in either
+            row(app, False, f"version {old} is too old", "Open a new PowerShell window and run: claude update. If Windows does not know claude there: https://code.claude.com/docs/en/setup")
+            return
     how = accounts.state(use)
     if use == "claude" and accounts.billed():
         row("Claude runs on your plan", False, "", accounts.HOW, needed=False)
@@ -207,6 +240,11 @@ print(json.dumps([model.model.device, time.perf_counter() - t]), flush=True)
 os._exit(0)"""
 
 
+def unheard(why):
+    """The error in words, when it only means that the model's files are missing or that the download was cut off. Then the folder is there, and what is in it is not all."""
+    return "the speech model is not here, or only a part of it" if re.search(r"model\.bin|LocalEntryNotFound|local_files_only|snapshot folder|outgoing traffic", why) else why
+
+
 def ears(s):
     want = s["ears"]["use"]
     if want == "off" or s["voice"]["use"] == "none":
@@ -240,7 +278,90 @@ def ears(s):
         if where != "cuda" and s["ears"]["device"] != "cpu" and shutil.which("nvidia-smi") and not parts.at_home(s["brain"]):       # a model at home needs the card more
             row("It could use your NVIDIA card", False, "", "Run in the TerpPilot folder: .\\install.cmd -Keep -Gpu on", needed=False)
     except Exception as x:
-        row("Speech recognition on this PC", False, repr(x)[:160], AGAIN + ". It gets the speech models", needed=s["voice"]["use"] == "local")
+        row("Speech recognition on this PC", False, unheard(repr(x))[:160], AGAIN + ". It gets the speech models", needed=s["voice"]["use"] == "local")
+
+
+def silent(level, mute):
+    """What makes a device silent, or nothing. level: from 0 to 1."""
+    return "it is muted" if mute else "its volume is at zero" if level < .01 else ""
+
+
+def sound(s):
+    """Muted, or turned down to nothing? Windows' own settings say so. Nothing is opened, played or heard. Many keyboards have a key for it, and then a call looks broken."""
+    if s["voice"]["use"] == "none":
+        return
+    from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
+    winmm = ctypes.windll.winmm
+    for name, get, there, side, sign in (("Microphone volume", AudioUtilities.GetMicrophone, winmm.waveInGetNumDevs, "Input", "microphone"), ("Speakers", AudioUtilities.GetSpeakers, winmm.waveOutGetNumDevs, "Output", "speaker")):
+        if not there():
+            if side == "Output":                # that there is no microphone is said already
+                row(name, False, "Windows sees none", "Plug in speakers or a headset, or you will not hear it", needed=False)
+            continue
+        try:
+            one = get()
+            v = one.EndpointVolume if hasattr(one, "EndpointVolume") else one.Activate(IAudioEndpointVolume._iid_, 23, None).QueryInterface(IAudioEndpointVolume)
+            why = silent(v.GetMasterVolumeLevelScalar(), v.GetMute())
+        except Exception:                       # a device that does not say it
+            continue
+        row(name, not why, why, f"Windows Settings, System, Sound, {side}: turn the volume up, and click the {sign} sign if it is crossed out. A keyboard or a headset can have a switch for it too", needed=False)
+
+
+def ours(port):
+    """Is it TerpPilot that has this port? As in app.py."""
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=1)
+    try:
+        c.request("GET", "/")
+        return b"TerpPilot" in c.getresponse().read(200)
+    except (OSError, http.client.HTTPException):
+        return False
+    finally:
+        c.close()
+
+
+def is_free(port):
+    try:
+        with socket.socket() as one:
+            one.bind(("127.0.0.1", port))
+        return True
+    except OSError:                             # in use, or kept by Windows for Hyper-V, WSL or Docker
+        return False
+
+
+def is_taken(key):
+    """Has another program Ctrl+Alt and this key? Windows only says so when one asks for it, so it is asked for and given back at once."""
+    u = ctypes.windll.user32
+    if not u.RegisterHotKey(None, 0x7E51, 0x4003, ord(key)):
+        return True
+    u.UnregisterHotKey(None, 0x7E51)
+    return False
+
+
+def running():
+    """Does it run right now? If not: is what it takes at the start still to be had? True when it runs."""
+    ports = int(os.environ.get("TERPPILOT_PORT") or 47615), 48615, 38615          # as in app.py
+    full = [p for p in ports if not is_free(p)]
+    if any(map(ours, full)):                    # then it has its keys, and nobody else can ask for them
+        return row("TerpPilot is running", True)
+    if len(full) == len(ports):
+        row("A free port on this PC", False, f"{', '.join(map(str, ports))} are all taken", "Restart the PC, then start TerpPilot before the other programs")
+    taken = [k for k in "LJ" if is_taken(k)]
+    row("Ctrl+Alt+L, to start a call", len(taken) < 2, {(): "", ("L",): "another program has it, so it is Ctrl+Alt+J", ("J",): ""}.get(tuple(taken), "other programs have it, and Ctrl+Alt+J too"),
+        "Click Talk on the bar instead. Or close the program that uses these keys, often one for the graphics card, for recording or for chat, and start TerpPilot again", needed=False)
+    return False
+
+
+def window():
+    """What shows it. Without either there is nothing to see, and it does not start."""
+    import stage
+    edge = any((Path(os.environ.get(v) or "-") / "Microsoft/Edge/Application/msedge.exe").is_file() for v in ("ProgramFiles(x86)", "ProgramFiles"))        # as in app.py
+    here = stage.ELECTRON.is_file()
+    row("Window", here, "" if here else "it will open in Edge, without drawing on the screen" if edge else "it is missing, and so is Microsoft Edge, which could stand in for it", AGAIN, needed=not edge)
+
+
+def allow_it(build):
+    """The switches have other names in Windows 10, and the page is somewhere else."""
+    return ("Windows Settings, Privacy and security, Microphone: switch on 'Microphone access' and 'Let desktop apps access your microphone'" if build >= 22000 else
+            "Windows Settings, Privacy, Microphone: click Change and switch it on, then switch on 'Allow apps to access your microphone' and 'Allow desktop apps to access your microphone'")
 
 
 def microphone(s):
@@ -255,7 +376,7 @@ def microphone(s):
                 off += [1] if winreg.QueryValueEx(key, "Value")[0] == "Deny" else []
         except OSError:
             pass
-    if row("Programs may use the microphone", not off, "", "Windows Settings, Privacy and security, Microphone: switch on 'Microphone access' and 'Let desktop apps access your microphone'"):
+    if row("Programs may use the microphone", not off, "", allow_it(sys.getwindowsversion().build)):
         row("Microphone", ctypes.windll.winmm.waveInGetNumDevs() > 0, "", "Windows sees none. Plug one in, or a headset, and start the call again", needed=False)
 
 
@@ -415,6 +536,8 @@ def main():
         print("Looking at everything once. That can take a minute.", flush=True)
     row("Windows", sys.platform == "win32" and sys.getwindowsversion().build >= 19041, f"build {sys.getwindowsversion().build}" if sys.platform == "win32" else sys.platform, "TerpPilot needs Windows 10 (2004) or newer. It was built on Windows 11")
     row("Python", v >= (3, 11) and sys.maxsize > 2 ** 32, sys.version.split()[0], "Delete the folder .venv and run install.cmd. It brings a Python that fits")
+    disk()
+    runs = False
     if packages():
         import parts
         try:
@@ -426,8 +549,8 @@ def main():
             s = None
         hands()
         rights()
-        import stage
-        row("Window", stage.ELECTRON.is_file(), "" if stage.ELECTRON.is_file() else "it will open in Edge, without drawing on the screen", AGAIN, needed=False)
+        window()
+        runs = running()
         if s:
             the_way(s)
             minds = {json.dumps(m, sort_keys=True, default=str): (r, m) for r, m in (("thinker", s["thinker"]), ("brain", s["brain"]))}
@@ -437,6 +560,7 @@ def main():
                 mind(r, m, ARGS.ask)
             its_parts(s)
             microphone(s)
+            sound(s)
             ears(s)
             if s["voice"]["use"] == "local":
                 voice()
@@ -446,9 +570,9 @@ def main():
     if ARGS.report:
         report(ok)
     if ARGS.json:
-        print(json.dumps(dict(ok=ok, checks=rows, next=first(rows)), indent=1, ensure_ascii=False))
+        print(json.dumps(dict(ok=ok, checks=rows, next=first(rows, runs)), indent=1, ensure_ascii=False))
     if not SHORT:
-        print("\n" + textwrap.indent(last_words(rows), "    "))
+        print("\n" + textwrap.indent(last_words(rows, runs), "    "))
     sys.stdout.flush()
     only = all(r["ok"] or r["name"].startswith("Signed in to ") for r in rows if r["needed"])
     os._exit(0 if ok else 2 if only else 1)                    # some libraries keep a thread running

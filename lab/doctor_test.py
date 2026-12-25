@@ -2,7 +2,7 @@
 
     python lab/doctor_test.py [first ...]
 """
-import sys
+import re, socket, sys, tempfile, types
 from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 import doctor as d
@@ -37,9 +37,61 @@ def first():
     check("the words at the end: what, how, and how many are left", "for: Cua Driver, Claude Code" in text and again in text and "1 more waits" in text, text)
 
 
+def rows(do, *a):
+    d.rows.clear(); do(*a)
+    return d.rows[:]
+
+
+class Swap:
+    """Something else in the place of a name, for a moment."""
+    def __init__(self, on, **to): self.on, self.to = on, to
+    def __enter__(self): self.had = {k: getattr(self.on, k) for k in self.to}; [setattr(self.on, k, v) for k, v in self.to.items()]
+    def __exit__(self, *a): [setattr(self.on, k, v) for k, v in self.had.items()]
+
+
+def unseen():
+    """What a call or the start would trip over later."""
+    d.SHORT = True
+    room = lambda gb: Swap(d.shutil, disk_usage=lambda at: types.SimpleNamespace(free=gb * 2 ** 30))
+    with room(.1): r = rows(d.disk)
+    with room(1): r += rows(d.disk)
+    with room(50): some = rows(d.disk)
+    check("a full disk stops it, little room is advice, plenty is not worth a line", [x["needed"] for x in r] == [True, False] and not some and "0.1 GB" in r[0]["seen"], (r, some))
+    check("Claude Code from before it had a sign-in to ask for", [d.too_old(x) for x in ("2.1.40 (Claude Code)", "1.0.120 (Claude Code)", "2.1.41 (Claude Code)", "2.2.0", "3.0.1 (Claude Code)", "", "error: x", None)] == ["2.1.40", "1.0.120"] + [""] * 6)
+    import accounts
+    for said, want in ("2.0.30 (Claude Code)", ["Claude Code"]), ("2.1.358 (Claude Code)", ["Claude Code", "Signed in to Claude"]):
+        with Swap(accounts, program=lambda who: "claude", state=lambda who: "out", billed=lambda: False), Swap(d.subprocess, run=lambda *a, said=said, **k: types.SimpleNamespace(stdout=said)):
+            r = rows(d.signed_in, "claude")
+        check(f"  {said}: {'not asked for a sign-in that it cannot do' if len(want) == 1 else 'asked as before'}", [x["name"] for x in r] == want and (len(want) > 1 or "claude update" in r[0]["fix"] and "2.0.30" in r[0]["seen"]), r)
+    check("half a speech model is said in words, anything else as it is", all("only a part" in d.unheard(x) for x in ("RuntimeError(\"RuntimeError: Unable to open file 'model.bin' in model 'x'\")", "To enable repo look-ups and downloads online, pass 'local_files_only=False' as input.")) and d.unheard("CUDA out of memory") == "CUDA out of memory")
+    check("muted, or turned down to nothing", [d.silent(*x) for x in ((.8, 1), (0, 0), (.004, 0), (.02, 0))] == ["it is muted"] + ["its volume is at zero"] * 2 + [""])
+    check("the microphone's switches as each Windows calls them", "Let desktop apps" in d.allow_it(26100) and "Allow desktop apps" in d.allow_it(19045) and "Privacy, Microphone" in d.allow_it(19045))
+    with socket.create_server(("127.0.0.1", 0)) as other:
+        port = other.getsockname()[1]
+        check("a port that another program has, and one that is free again", not d.is_free(port) and not d.ours(port))
+    check("  now it is", d.is_free(port))
+    cases = (("nothing in the way", [], None, "", [True]), ("the first key taken: which one it is now", [], None, "L", [True]), ("both keys taken: advice", [], None, "LJ", [False]),
+             ("every port taken", [47615, 48615, 38615], None, "", [False, True]), ("the first port taken: it goes to another one", [47615], None, "", [True]), ("it runs: its own port and keys are no trouble", [48615], 48615, "LJ", [True]))
+    for name, full, its, taken, want in cases:
+        with Swap(d, is_free=lambda p: p not in full, ours=lambda p: p == its, is_taken=lambda k: k in taken):
+            r = rows(d.running)
+        check(name, [x["ok"] for x in r] == want and (taken != "L" or "Ctrl+Alt+J" in r[0]["seen"]) and (r[0]["name"] == "TerpPilot is running") == bool(its), r)
+    app = (Path(d.HERE) / "app.py").read_text("utf-8")
+    check("  the ports and keys are the ones that the app takes", re.search(r'or 47615\), \(48615, 38615\)', app) and '"L", "J", talk' in app)
+    import hands, stage
+    with tempfile.TemporaryDirectory() as home:
+        gone = Path(home) / "cua-driver/bin/cua-driver.exe"
+        with Swap(hands, DRIVER=gone): never = rows(d.hands)[0]; gone.parent.mkdir(parents=True); taken = rows(d.hands)[0]
+        check("Cua Driver's folder without it: somebody took it away, and nobody is told to switch protection off", "security software" not in never["fix"] and "security software" in taken["fix"] and "leave the protection on" in taken["fix"] and taken["fix"].startswith(d.AGAIN), (never, taken))
+        edge = Path(home) / "Microsoft/Edge/Application/msedge.exe"; edge.parent.mkdir(parents=True)
+        with Swap(stage, ELECTRON=Path(home) / "none"), Swap(d, os=types.SimpleNamespace(environ={"ProgramFiles": home})): neither = rows(d.window)[0]; edge.touch(); one = rows(d.window)[0]
+        check("no window: advice while Edge can stand in, and needed without it", neither["needed"] and not one["needed"] and not one["ok"], (neither, one))
+    d.SHORT = False
+
+
 if __name__ == "__main__":
     want = sys.argv[1:]
-    for part in (first,):
+    for part in (first, unseen):
         if not want or part.__name__ in want:
             part()
     print(f"\n{good} of {good + bad}")

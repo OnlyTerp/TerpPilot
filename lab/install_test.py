@@ -867,7 +867,7 @@ def the_health_check():
     had = winreg.OpenKey, winreg.QueryValueEx
     winreg.OpenKey, winreg.QueryValueEx = lambda *a: contextlib.nullcontext(), lambda *a: ("Deny", 1)
     d.microphone(dict(voice=dict(use="chatgpt")))
-    check("Windows keeps the microphone from programs: said before the first call", d.rows[-1]["needed"] and not d.rows[-1]["ok"] and "Let desktop apps" in d.rows[-1]["fix"], d.rows[-1])
+    check("Windows keeps the microphone from programs: said before the first call", d.rows[-1]["needed"] and not d.rows[-1]["ok"] and "desktop apps" in d.rows[-1]["fix"], d.rows[-1])
     winreg.QueryValueEx = lambda *a: ("Allow", 1)
     n = len(d.rows)
     d.microphone(dict(voice=dict(use="none")))
@@ -958,9 +958,10 @@ def the_health_check():
         """How it ends when only this is wrong."""
         d.rows.clear()
         d.packages, d.hands, d.microphone, d.ears, d.mind = lambda: True, lambda: None, lambda s: None, lambda s: None, lambda *a: None
+        d.disk, d.window, d.running, d.sound = lambda: None, lambda: None, lambda: False, lambda s: None
         d.signed_in = lambda use: d.row(f"Signed in to {use}", not wrong.get("sign"))
         d.hands = lambda: d.row("Cua Driver", not wrong.get("hands"))
-        sys.modules["stage"], out, end = types.SimpleNamespace(ELECTRON=HOME / "x"), [], os._exit
+        out, end = [], os._exit
         os._exit = out.append
         try:
             d.main()
