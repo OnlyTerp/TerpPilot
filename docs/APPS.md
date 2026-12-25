@@ -26,6 +26,25 @@ Say what you want done, not where to click. TerpPilot reads the window in front,
 | Certain apps and sites, such as GitHub, Gmail and Discord | It also knows their pages, searches and shortcuts by name: [which ones, and what to say](KNOWN.md). Not tried in the real apps yet |
 | Windows and pages that paint themselves | It reads their picture: words, buttons and icons. It presses in the background and looks whether the picture changed |
 
+### Pages, searches and shortcuts by name
+
+For certain apps and sites it knows the way already, so it goes there at once, without an AI model: [the whole list](KNOWN.md).
+
+| | Say |
+|---|---|
+| Pages, from any window | "Open my GitHub pull requests." "Show me my YouTube watch history." |
+| Searches, from any window | "Search GitHub issues for memory leak." "Search Netflix for Dark." "Directions to the airport." |
+| Shortcuts, only while that app is in front | "Jump to a channel" in Slack. "Show the word count" in Google Docs. |
+
+- **What it asks.** Nothing before it opens a page or a search. No shortcut in the list is meant to send, delete, call or close something, and each goes through [the same rules](SAFETY.md) as every other key.
+- **Where it opens.** In your own browser, with your sign-in there: in the same tab if that site is in front, else in a new one.
+- **If nothing happens.** A shortcut you changed in the app does not work here. If nothing in the window changes, it says so. A request with more in it goes to your brain, as before.
+- **Hints for the brain.** While one of these apps is in front, your brain also gets a few lines about it, such as what Enter does there.
+
+To switch all of this off: Settings, **Add-ons**, "Knowing your apps".
+
+The addresses and shortcuts come from help pages and from the code of other programs; each file in `src/book` names its sources. Nobody has tried any of them in the real apps yet. If one is wrong or your app is missing, [you can add it](../CONTRIBUTING.md#add-an-app) without programming.
+
 ### Which browser is tried how
 
 | | |

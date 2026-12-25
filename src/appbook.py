@@ -3,6 +3,7 @@
     [[place]]   a page of a site that has a fixed address: "open my GitHub pull requests", from anywhere, without a model
     [[find]]    a site's own search by its address: "search GitHub issues for memory leak". main = true: also "search SITE for it".
                 asks: whole ways to say it without the site, "directions to {}"
+    here        in place of url, for sites where every company has an address of its own: "/issues/" on the NAME.atlassian.net in front, and only there
     [[do]]      a shortcut the app itself documents: "jump to a channel" while Slack is in front, without a model. only = "app" or "site" where the two differ
     note        what the planner should know about the app, told only while that app is in front
 
@@ -29,7 +30,7 @@ ONWARD = re.compile(r"\b(?:and|then) (?:then |also |please |just )*(?:send|e ?ma
 ABOUT_US = re.compile(r"\b(?:i|we|he|she|they|you) (?:was|were|had|have|has|sent|made|got|saw|wrote|did|am|are|is|meet|need|worked|opened|bought)\b|\b(?:sent|gave|showed|told) (?:me|us)\b")
 WAY = re.compile(r"\b(?:from|via|by|avoiding|without|through|starting|then|and|on|using|with a stop|after|before)\b|^(?:where|my next|my last|how|this|that|the next|the first|an? .* near|assemble|use|make|do|fix|install|change|build|set|get|follow|cook|play|open|write|draw|create|connect|clean|tie|wash|apply|start|put|turn)\b")
 NAMES = r"[a-z0-9][a-z0-9 .&+'-]*"
-FIELDS = dict(top={"name", "says", "exe", "site", "note", "sources", "tried", "place", "find", "do"}, place={"say", "url"}, find={"say", "url", "asks", "main"}, do={"say", "keys", "told", "toggle", "only"})
+FIELDS = dict(top={"name", "says", "exe", "site", "note", "sources", "tried", "place", "find", "do"}, place={"say", "url", "here"}, find={"say", "url", "here", "asks", "main"}, do={"say", "keys", "told", "toggle", "only"})
 # What a shortcut here may not be about, whatever the app calls it. Such things stay with the planner, which asks first.
 STAKES = re.compile(r"(?i)\b(?:delet\w*|remov\w*|eras\w*|discard\w*|trash|junk|spam|archiv\w*|send\w*|sent|submit\w*|post(?:ing)?|publish\w*|shar(?:e|es|ing)|pay\w*|buy\w*|order now|purchas\w*|check ?out|call(?:s|ing)?|dial(?:s|ing|led|ed|ler)?|"
                     r"answer\w*|accept\w*|declin\w*|leave|leaves|hang up|quit\w*|clos(?:e|es|ing)|exit\w*|log ?out|sign ?out|merge\w*|approv\w*|reset\w*|clear\w*|empty|format|overwrit\w*|replace all|cut|paste\w*|run|execut\w*|"
@@ -130,6 +131,11 @@ def wrong(app, stem=""):
                     out.append(f"{name}: it goes both ways, so nobody may be told {hit[0]!r}. Say toggle or switch")
             else:
                 url = x.get("url")
+                if "here" in x:                 # judged as if it were on the first site of the file
+                    if "url" in x or not app.get("site") or not re.fullmatch(r"/(?!/)\S*", str(x["here"])):
+                        out.append(f"{name}: here is a path such as /issues/, in place of url, in a file with a site")
+                        continue
+                    url = "https://" + app["site"][0].partition("/")[0] + x["here"]
                 if not isinstance(url, str) or not re.fullmatch(r"https://[^\s\"<>|^`\\]+", url) or "@" in urlsplit(url).netloc:
                     out.append(f"{name}: url is a whole https address")
                     continue
@@ -232,6 +238,11 @@ class Book:
         return max(fits, key=lambda a: max(map(len, a.get("site", [""])), default=0), default=None)
 
 
+def target(x, here):
+    """The address of a place or a search. One with here is on the host of the page in front."""
+    return x["url"] if "url" in x else "https://" + (urlsplit(here).hostname or "") + x["here"]
+
+
 def filled(url, said):
     """His words in the address: a space is %20 in its path and + behind the question mark."""
     return url.replace("{}", quote(said, safe="") if "?" not in url.partition("{}")[0] else quote_plus(said))
@@ -275,14 +286,23 @@ class Appbook:
 
     def quick(self, text, window):
         t = reflex.plain(text)
-        if not reflex.home_of(t) and (hit := self.book.place(t)) and not self.runs(hit[0], window):
-            return Sure(do="appbook", go=hit[1]["url"], told=f"Opened {hit[0]['name']}: {hit[1]['say'][0]}", more=True)
+        if not reflex.home_of(t) and (hit := self.book.place(t)) and not self.runs(hit[0], window) and (url := self.address(*hit, window)):
+            return Sure(do="appbook", go=url, told=f"Opened {hit[0]['name']}: {hit[1]['say'][0]}", more=True)
         if hit := self.book.find(t):
             app, x, said = hit
-            return Sure(do="appbook", go=filled(x["url"], self.as_said(said)), told=f"Searched {app['name']} for {self.as_said(said)}", more=True)
+            if not (url := self.address(app, x, window)):
+                return None
+            return Sure(do="appbook", go=filled(url, self.as_said(said)), told=f"Searched {app['name']} for {self.as_said(said)}", more=True)
         if window is not None and t in self.book.keys and (hit := self.book.key(t, getattr(window, "app", ""), self.where(window))):
             return Sure(do="appbook", keys=hit[1]["keys"], told=hit[1]["told"], more=True)
         return None
+
+    def address(self, app, x, window):
+        """Where it leads, or nothing: a path of the company's own site needs that site in front."""
+        if "url" in x:
+            return x["url"]
+        here = hasattr(window, "tap") and getattr(window, "app", "").casefold() in BROWSERS and self.where(window)() or ""
+        return target(x, here) if here.startswith("https://") and any(on(here, s) for s in app["site"]) else None
 
     def runs(self, app, window):
         """Is the program itself in front? Then "open my Spotify queue" means the one in there, and not a page."""

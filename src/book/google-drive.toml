@@ -2,7 +2,7 @@ name = "Google Drive"
 says = ["google drive", "gdrive"]
 site = ["drive.google.com"]
 tried = false
-sources = ["https://github.com/nwjs/chromium.src/blob/HEAD/chrome/browser/ash/file_manager/file_manager_string_util.cc", "https://github.com/cliffordfajardo/cato/blob/HEAD/app/plugins/fallback-web-searches/index.js", "https://support.google.com/drive/answer/2563044?hl=en&co=GENIE.Platform%3DDesktop", "https://support.google.com/drive/answer/2375114?hl=en", "https://support.google.com/a/users/answer/14300711?hl=en", "https://www.makeuseof.com/how-to-search-google-drive-google-chrome-address-bar/"]
+sources = ["https://github.com/nwjs/chromium.src/blob/HEAD/chrome/browser/ash/file_manager/file_manager_string_util.cc", "https://github.com/cliffordfajardo/cato/blob/HEAD/app/plugins/fallback-web-searches/index.js", "https://support.google.com/drive/answer/2563044?hl=en&co=GENIE.Platform%3DDesktop", "https://support.google.com/drive/answer/2375114?hl=en", "https://www.makeuseof.com/how-to-search-google-drive-google-chrome-address-bar/"]
 note = "Searching is quickest by address: /drive/u/0/search?q=WORDS (keep the /u/ number in front, it is the account), with title:, owner:me, to:me, type:folder, before:2026-01-31 or after: (last change) added. Shortcuts work on the selected items, so select the file first and look that it is the right one. Enter opens it. The Delete key and # remove it."
 
 [[place]]

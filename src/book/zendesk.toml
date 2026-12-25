@@ -8,4 +8,4 @@ sources = [
   "https://raw.githubusercontent.com/alphagov/govuk-developer-docs/main/source/manual/zendesk.html.md",
   "https://raw.githubusercontent.com/grigrigri1235/knowledge_graphs/main/handbook/content/handbook/eta/css/zendesk/agent-workspace/_index.md",
 ]
-note = "Fixed addresses on the company's own host: /agent/tickets/ID, /agent/filters/ID for a view, /agent/users/ID, and a search as /agent/search/1?type=ticket&q=WORDS, where commenter:me and cc:me also work; type=user finds people. The reply box can be a public reply, which the customer gets, or an internal note: look which one is chosen before you type."
+note = "Fixed addresses on the company's own host: /agent/tickets/ID, /agent/filters/ID for a view, /agent/users/ and the ID, and a search as /agent/search/1?type=ticket&q=WORDS, where commenter:me and cc:me also work; type=user finds people. The reply box can be a public reply, which the customer gets, or an internal note: look which one is chosen before you type."

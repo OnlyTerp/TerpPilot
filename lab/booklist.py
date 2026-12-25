@@ -116,8 +116,8 @@ def in_front(app):
 def page(apps):
     book = appbook.Book(apps)
     tried = sum(app["tried"] for app in apps)
-    out = INTRO.format(tried="**These files have not been tried in the real apps yet.** They were written from the makers' own help pages." if not tried else
-                       "**All of these were tried in the real apps.**" if tried == len(apps) else "**Most of these files have not been tried in the real apps yet.** They were written from the makers' own help pages. The last column says which were tried." if tried * 2 < len(apps) else
+    out = INTRO.format(tried="**These files have not been tried in the real apps yet.** They were written from help pages and from the code of other programs; each file names its sources." if not tried else
+                       "**All of these were tried in the real apps.**" if tried == len(apps) else "**Most of these files have not been tried in the real apps yet.** They were written from help pages and from the code of other programs; each file names its sources. The last column says which were tried." if tried * 2 < len(apps) else
                        "**Some of these files have not been tried in the real apps yet.** The last column says which.")
     files = {app["name"]: f.stem for f in appbook.BOOK.glob("*.toml") for app in [tomllib.loads(f.read_text("utf-8"))]}
     for app in sorted(apps, key=lambda a: a["name"].casefold()):

@@ -10,7 +10,7 @@ sources = [
   "https://github.com/force4u/AppleScript/blob/bd94e2056127ee4baf54ea673e962c528781620f/Script%20Menu/Applications/Microsoft%20Edge/Set/com.microsoft.edgemac.ManagedFavorites.mobileconfig",
   "https://github.com/vierisid/jarvis/blob/dbd21f6c92c1da313b547d6997e587f44504d440/webapp-templates/dropbox.yaml",
 ]
-note = "A folder has a fixed address: /home/FOLDER/SUBFOLDER, with %20 for a space. A go step there is quicker than clicking down. /events is a log of all file activity: an event there can be undone or restored. Deleted files stay on /deleted_files, usually for 30 days. In the file list / jumps to the search and enter opens the selected file."
+note = "A folder has a fixed address: www.dropbox.com/home/FOLDER/SUBFOLDER, with %20 for a space. A go step there is quicker than clicking down. /events is a log of all file activity: an event there can be undone or restored. Deleted files stay on /deleted_files, usually for 30 days. In the file list / jumps to the search and enter opens the selected file."
 
 [[place]]
 say = ["files", "all files", "file list"]

@@ -36,10 +36,10 @@ for stem, app in apps.items():
         for x in app.get("place", []):
             for s in x["say"]:
                 for text in (f"Open my {name} {s}.", f"Can you go to {s} on {name}, please?"):
-                    hit = book.place(reflex.plain(text)); check(f"  {text}", hit and hit[1]["url"] == x["url"], (stem, text, reflex.plain(text), hit and hit[1]))
+                    hit = book.place(reflex.plain(text)); check(f"  {text}", hit and hit[1] is x, (stem, text, reflex.plain(text), hit and hit[1]))
         for x in app.get("find", []):
             for s in x["say"]:
-                text = f"Search {name} {s} for blue mugs"; hit = book.find(reflex.plain(text)); check(f"  {text}", hit and hit[1]["url"] == x["url"] and hit[2] == "blue mugs", (stem, text, hit))
+                text = f"Search {name} {s} for blue mugs"; hit = book.find(reflex.plain(text)); check(f"  {text}", hit and hit[1] is x and hit[2] == "blue mugs", (stem, text, hit))
     for x in app.get("do", []):
         for s in x["say"]:
             check(f"  {s!r} is not one of the commands that work everywhere", not any(rule.fullmatch(s) for rule, *_ in reflex.FIXED), (stem, s))
@@ -59,7 +59,7 @@ check("a good one is good", not appbook.wrong(do()) and not appbook.wrong(place(
 for name, app in {"a letter alone types": do(keys="e"), "enter sends": do(keys="ctrl+enter"), "delete deletes": do(keys="ctrl+delete"), "alt and a letter presses any button": do(keys="alt+s"), "ctrl+w closes": do(keys="ctrl+w"),
                   "ctrl+v pastes": do(keys="ctrl+v"), "alt+f4 closes": do(keys="alt+f4"), "ctrl+n is the browser's own": do(keys="ctrl+n"), "only without two places": do(only="app"), "a question of one word": dict(base, find=[dict(say=["orders"], url="https://thing.com/{}", asks=["orders {}"])]), "a sign does not arrive on a page": do(keys="ctrl+/"), "archiving is for the planner": do(say=["archive this mail"]), "so is what it tells": do(told="Sent the message"),
                   "a call": do(say=["start a call"]), "one word": do(say=["search"]), "a toggle has no direction": do(say=["mute the track"], told="Muted", toggle=True), "another site": place("https://evil.com/orders"), "a site that only ends like it": place("https://notthing.com/"),
-                  "a name before the site": place("https://thing.com@evil.com/"), "not encrypted": place("http://thing.com/"), "an address that signs out": place("https://thing.com/logout"), "a hole in a place": place("https://thing.com/{}"),
+                  "a name before the site": place("https://thing.com" + "@evil.com/"), "not encrypted": place("http://thing.com/"), "an address that signs out": place("https://thing.com/logout"), "a hole in a place": place("https://thing.com/{}"),
                   "a search without one": dict(base, find=[dict(say=["orders"], url="https://thing.com/s")]), "a search that chooses the site": dict(base, find=[dict(say=["orders"], url="https://{}.thing.com/")]), "a browser": dict(base, exe=["chrome.exe"]),
                   "no source": dict(do(), sources=[]), "not said whether it was tried": {k: v for k, v in do().items() if k != "tried"}, "a long note": dict(do(), note="x" * 601), "something unknown": dict(do(), run="calc")}.items():
     check("refused: " + name, appbook.wrong(app), app)
@@ -113,6 +113,11 @@ check("a trick address", not any(appbook.on(x, "github.com") for x in ("https://
 check("the Wikipedia in front keeps its language", appbook.account("https://en.wikipedia.org/w/index.php?search=x", "https://de.wikipedia.org/wiki/A") == "https://de.wikipedia.org/w/index.php?search=x")
 check("the program in front is not left for a page", not appbook.Appbook(Fake(asked="", log=None)).runs(github, SL) and A.runs(slack, SL))
 hasty = Window("chrome.exe"); hasty.hasty = True; check("his ears do not wait for a browser", A.where(hasty)() == "")
+
+firm = appbook.Appbook(Fake(asked="", log=None)); firm.book = appbook.Book([dict(base, site=["thing.com"], place=[dict(say=["orders"], here="/orders")], find=[dict(say=["orders"], here="/s?q={}")])])
+AT = Window("chrome.exe", "https://acme.thing.com/x?y=1#z"); check("a path on the company's own site", firm.quick("open my thing orders", AT)["go"] == "https://acme.thing.com/orders" and firm.quick("search thing orders for mugs", AT)["go"] == "https://acme.thing.com/s?q=mugs")
+check("only while it is in front", not firm.quick("open my thing orders", GH) and not firm.quick("open my thing orders", PAD) and not firm.quick("open my thing orders", None) and not firm.quick("open my thing orders", Window("chrome.exe", "http://acme.thing.com/")))
+check("a path and nothing else", all(appbook.wrong(dict(base, place=[dict(say=["orders"], here=x)])) for x in ("//evil.com/", "orders", "https://evil.com/", "/logout", "/a b")) and not appbook.wrong(dict(base, place=[dict(say=["orders"], here="/orders")])))
 
 # ---- doing it, and telling the planner --------------------------------------------------
 def fails(f):

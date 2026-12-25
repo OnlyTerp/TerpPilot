@@ -104,7 +104,6 @@ Sending, posting, buying and deleting wait for your yes. Say it, or click it. [W
 - "What is this error and how do I fix it?"
 - "Press Claim the moment it appears." "Play this 2048." It watches the page and presses by itself until you say stop, for ten minutes at most.
 - "Hit the target every time it shows up." "Press the green ones, not the red ones." "Press the odd numbers." One after another, without an AI model. In a normal window it works for what has a name there.
-- "Open my GitHub notifications." "Search Google Drive for budget." "Directions to the airport." No AI model needed. [Which apps and sites it knows](APPS.md#pages-searches-and-shortcuts-by-name).
 
 ## It draws and shows
 

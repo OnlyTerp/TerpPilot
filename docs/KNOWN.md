@@ -7,7 +7,7 @@ For these, TerpPilot has a small file with their pages, their searches and their
 - These are examples. Click a name to see all of its file.
 - A file can open a page or press a harmless shortcut. Sending, buying and deleting are never in it and [wait for your yes](SAFETY.md).
 
-**These files have not been tried in the real apps yet.** They were written from the makers' own help pages.
+**These files have not been tried in the real apps yet.** They were written from help pages and from the code of other programs; each file names its sources.
 
 | App | From anywhere | While it is in front | Tried in the real app |
 |---|---|---|---|
