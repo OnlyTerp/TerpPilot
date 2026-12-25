@@ -762,6 +762,7 @@ class Session:
         self.taken, self.since, self.handed = 0, [], []         # words not yet part of a request, and the last request
         self.raw, self.kept, self.recent = "", "", []           # the open turn as written, a request left over from the last one, who said what lately
         self.wrote = self.spoke = self.closed = 0.0             # when the last word came in, the voice began a reply, the turn closed
+        self.turns, self.agreed = 0, (-9.0, -1)                 # how many turns have closed; when he last said yes, and in which of them
         self.breaths = collections.deque(maxlen=6)      # how long he paused after words that sounded finished, before he went on; 0 for a request said in one go
         self.loud, self.heard_from, self.moved_by = 0.0, 0.0, None      # seconds of speech at the microphone; the first sign of life
         self.dealt = None                       # the short command that goes on for minutes, see under_way
@@ -2168,6 +2169,7 @@ class Session:
             left = self.without(self.unsaid())
             self.kept = left if (words.has_order(left) or reflex.shaped(left)) and not self.played(left) else ""
             self.turn, self.taken, self.phrase, self.began = [], 0, 0, None
+            self.turns += 1
 
     def pause(self, phrase, began, end):
         self.settled(phrase, began)
@@ -2272,6 +2274,8 @@ class Session:
         p = self.pending
         yes = self.verdict(p, text) if p else None
         if yes is not None and (p["put"] and began > p["put"] or yes is False and p.get("full") and began > p["at"]):         # only words that began after the question was heard. A long one he need not hear out to say no
+            if yes and self.stale(p, began):
+                return
             others = yes and (self.speakers.others() or self.live(p) or self.played(text))
             if yes and (why := access.doubt(p["at"], began, others)):
                 p["doubts"] = p.get("doubts", 0) + 1
@@ -2279,7 +2283,18 @@ class Session:
             why = yes and not others and self.whose.doubt(p["at"], began)
             if others or why:
                 return self.by_hand(p, why)
+            if yes and p.get("unread") and self.hurried(p, began):       # nobody read it to him, so it is as with a click
+                return
+            if yes:
+                self.agreed = time.perf_counter(), self.turns
             self.answer(yes, "voice")
+
+    def stale(self, p, began):
+        """Was that yes said before he can have known of this question? began: with the live voice that is when it was written down, up to a second or two after he said it."""
+        if not self.alone and self.ear and self.ear - .3 < p["put"] and began - self.ear < 3:        # the microphone has been quiet since before the question. Later than that, it only missed a soft word
+            return True
+        at, turn = self.agreed                  # with the card alone the next question is there at once, and "yes ... do it" was all for the last one
+        return bool(p.get("unread")) and (began - at < 1 or not self.alone and turn == self.turns and began - at < 3)
 
     def verdict(self, p, text):
         """Is that a yes or a no to this question, or neither?"""
@@ -2457,7 +2472,7 @@ class Session:
                                      f"{getattr(self.terppilot, 'goal', '')} {getattr(self.terppilot, 'spoken', '')}" if p["job"] and not who else "") if p["final"] else 0
         p["aside"] = aside = bool(pc.others(self.host) if who or lent else p["job"] and self.aside())       # what another program asks, or work that started by itself, is not said into his video call: the card has it, and only a click answers it
         if (self.mode == "hush" or reads) and not aside:    # it asks with the card alone, so a spoken yes counts from now on
-            p["put"] = p["at"]
+            p["put"], p["unread"] = p["at"], True
         by = lent and lent["by"] or self.behind(who, own)
         if tongue.code != "en" and "head" not in card and not who:
             names = names | {k: tongue.say(x) for k, x in dict(yes="Yes, do it", no="No, leave it").items()}
@@ -2508,19 +2523,25 @@ class Session:
         p, now = self.pending, time.perf_counter()
         if not p:
             return
-        if yes and not p["done"].is_set():
-            took = now - p["shown"]
-            if p["quick"] and took < .7:
-                return                          # the second half of a double click
-            if not p["quick"] and took < p["reads"]:
-                p["quick"], p["shown"] = True, now
-                self.log("quick", ms=round(1000 * took), needs=round(1000 * p["reads"]))
-                with self.showing:
-                    if self.pending is not p:
-                        return
-                    self.push(**p["card"], quick=True)
-                return None if p.get("aside") else self.speak("That was quick. Read it first, and then yes once more.")
-        self.answer(yes, "click", p)
+        if not (yes and not p["done"].is_set() and self.hurried(p, now)):
+            self.answer(yes, "click", p)
+
+    def hurried(self, p, now):
+        """Did this yes come too soon? The first time the card is shown once more, and he is told."""
+        took = now - p["shown"]
+        if p["quick"]:
+            return took < .7                    # the second half of a double click
+        if took >= p["reads"]:
+            return False
+        p["quick"], p["shown"] = True, time.perf_counter()
+        self.log("quick", ms=round(1000 * took), needs=round(1000 * p["reads"]))
+        with self.showing:
+            if self.pending is not p:
+                return True
+            self.push(**p["card"], quick=True)
+        if not p.get("aside"):
+            self.speak("That was quick. Read it first, and then yes once more.")
+        return True
 
     def ask_again(self, of):
         """He clicked Answer in the panel: the question that is open comes up in the bar once more, and only there it is answered. False if it is somebody else's turn."""
