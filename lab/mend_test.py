@@ -32,6 +32,7 @@ def boxes():
     check("  and nothing with & or % in it reaches cmd", "&" not in str(yes[1][1]) and "%" not in str(yes[1][1]), yes)
     no = start(7); check("No: nothing is run", [x[0] for x in no] == ["box", "over"], no)
     again = start(6, TERPPILOT_REPAIRED="1"); check("the repair ran and did not help: it is not offered over and over, and he reads what does help", [x[0] for x in again] == ["box", "over"] and "did not help" in again[0][1] and "doctor.py" in again[0][1] and again[0][2] & 0xF == 0, again)
+    (src / "app.py").write_text("import os\nprint(__import__('json').dumps(['at', os.getcwd()]))\n"); at = start(7); check("called from another folder, one full of downloads: it works in its own, where Python looks first for the programs it starts", Path(at[0][1]).resolve() == src.parent.resolve(), at)
     (src / "app.py").write_text("import os, start\nprint(__import__('json').dumps(['env', 'TERPPILOT_REPAIRED' in os.environ, start.REPAIRED]))\nstart.sorry('x')\n"); late = start(6, TERPPILOT_REPAIRED="1")
     check("  the same for trouble later in the start, and what TerpPilot opens does not inherit it", late[0] == ["env", False, "1"] and "did not help" in late[1][1] and late[-1] == ["over"], late)
     import app, start as begin

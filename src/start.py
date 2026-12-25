@@ -35,6 +35,7 @@ if __name__ == "__main__":
     for name in "PYTHONHOME", "PYTHONPATH":      # another Python's. The icon starts this one with -E, which makes it blind to them; the helpers it starts are not
         os.environ.pop(name, None)
     sys.modules["start"] = sys.modules[__name__]        # app.py takes sorry() from there, and it has to be this one, which knows about the repair
+    os.chdir(HERE.parent)                       # as the icon does. start.cmd may be called from a folder full of downloads, and Python looks there first for claude, codex or winget
     plan = HERE.parent / ".update/plan.json"    # a new version was being put in place. If that was cut off, all files go back first, see swap.py
     try:
         if not plan.exists() or runpy.run_path(str(plan.with_name("swap.py")))["settle"](plan.parent):

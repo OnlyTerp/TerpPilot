@@ -48,8 +48,9 @@ def says():
     check("  yes: it is fetched, and its sign-in follows", accounts.get("claude") and ran[:2] == [["winget", "install", "-e", "--source", "winget", "--id", "Anthropic.ClaudeCode"], ["claude.exe", "auth", "login"]], ran)
     check("  and whoever has terms asks him himself", not any("accept" in x for line in accounts.GET.values() for x in line))
     ran.clear(); asked.clear(); there[:] = [None]; check("  that did not work: it says what else to do, and nobody is signed in to anything", not accounts.get("claude") and len(ran) == 1 and "install.cmd" in asked[-1], (ran, asked))
-    began, popen, accounts.subprocess.Popen = [], accounts.subprocess.Popen, lambda line, **k: began.append((line, k["creationflags"])) or "p"
+    began, popen, accounts.subprocess.Popen = [], accounts.subprocess.Popen, lambda line, **k: began.append((line, k["creationflags"], k["cwd"])) or "p"
     check("  it all happens in a window that he sees", accounts.start("claude") == "p" and began[0][0][1:] == [str(Path(accounts.__file__).resolve()), "claude", "--get"] and began[0][0][0].endswith("python.exe") and began[0][1] == 0x10, began)
+    check("  and does not begin in a folder of his, where Python would look for winget first", Path(began[0][2]) == Path(accounts.__file__).resolve().parent, began)
     accounts.subprocess.Popen = popen; del accounts.input, accounts.print
     accounts.subprocess.run, accounts.program, accounts.getter = real, had, getter
     import brain, chatgpt, voice

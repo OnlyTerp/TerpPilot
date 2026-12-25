@@ -139,13 +139,15 @@ def login(who):
 
 def start(who):
     """Its own sign-in, in a window he can see. It opens his browser. A program that is missing is fetched there first, after his yes. Gives what runs in that window, or None."""
+    at = Path.home()
     if program(who):
         do = login(who)
     elif getter(who):
         do = [str(Path(sys.executable).with_name("python.exe")), str(Path(__file__).resolve()), who, "--get"]        # pythonw has no window to ask in
+        at = Path(__file__).resolve().parent            # Python looks for winget and npm in the folder it stands in first, and in here nobody puts one
     else:
         return None
-    return subprocess.Popen(do, cwd=Path.home(), env=os.environ | parts.way_out(), creationflags=0x10)
+    return subprocess.Popen(do, cwd=at, env=os.environ | parts.way_out(), creationflags=0x10)
 
 
 def get(who):
@@ -153,9 +155,9 @@ def get(who):
     print(f"\n  {PROGRAMS[who]} is missing. TerpPilot reaches your {NAMES[who]} plan through it.\n")
     if input(f"  Install it now with {GET[who][0].removesuffix('.cmd')}, {GET[who][-1]}? [y/N] ").strip().lower() not in ("y", "yes"):
         return False
-    subprocess.run([getter(who), *GET[who][1:]])
+    subprocess.run([getter(who), *GET[who][1:]], cwd=Path.home())
     if program(who):
-        subprocess.run(login(who))
+        subprocess.run(login(who), cwd=Path.home())
         return state(who) == "in"
     input("\n  That did not work. The lines above say why.\n  Other way: right-click TerpPilot's icon next to the clock, choose Quit, and run install.cmd again.\n  Press Enter to close this window. ")
     return False

@@ -347,6 +347,10 @@ def wrong_places():
     check("  a powershell.cmd in the folder he stands in is not started instead", r.returncode == 7 and "TAKEN" not in r.stdout, r.stdout + r.stderr)
     r = cmd(root / "start.cmd", cwd=mess)
     check("  nor a choice.cmd by start.cmd, before it is set up", r.returncode == 1 and "Run it now" in r.stdout and "TAKEN" not in r.stdout, r.stdout + r.stderr)
+    for name, script in ("update.cmd", "get.ps1"), ("remove.cmd", "src/remove.ps1"):            # remove.cmd goes to TEMP by itself, and that is such a folder too
+        (root / script).write_text("'it is me'; exit 7", "utf-8-sig")
+        r = cmd(root / name, cwd=mess, env=dict(os.environ, TEMP=str(mess)))
+        check(f"  nor a powershell.cmd by {name}", r.returncode == 7 and "it is me" in r.stdout and "TAKEN" not in r.stdout, (r.returncode, r.stdout, r.stderr))
     r = cmd(root / "install.cmd", "hello", env={**{k: v for k, v in os.environ.items() if k.upper() != "PATH"}, "PATH": str(HOME / "Tools (x86) & more")})
     check("  also where the PATH has lost Windows' own folders, instead of blaming whoever manages the PC", r.returncode == 7 and "manages this PC" not in r.stdout, (r.returncode, r.stdout, r.stderr))
 
