@@ -288,7 +288,7 @@ def pages_():
 
 def tabs():
     t, *_ = maker(); T = lambda n, label, loud=False: dict(id=n, label=label, selected=False, el=Fake(CachedName="loud" if loud else "")); had, real = (tunes.pages.tabs, tunes.pages.makes_sound), t.browsers
-    t.browsers = lambda: [dict(window_id=1), dict(window_id=2)]; tunes.pages.makes_sound = lambda tab: tab.CachedName == "loud"; there = {1: [T(1, "Mail"), T(2, "Cats - YouTube"), T(3, "Song - YouTube Music")], 2: [T(4, "YouTube"), T(5, "Dogs - YouTube", True)]}; tunes.pages.tabs = lambda w: there[w]
+    t.browsers = lambda: [dict(window_id=1), dict(window_id=2)]; tunes.pages.makes_sound = lambda el: el.CachedName == "loud"; there = {1: [T(1, "Mail"), T(2, "Cats - YouTube"), T(3, "Song - YouTube Music")], 2: [T(4, "YouTube"), T(5, "Dogs - YouTube", True)]}; tunes.pages.tabs = lambda w: there[w]
     try:
         pick = lambda name: (lambda f: f and (f[0]["window_id"], f[1]["id"]))(t.tab(name)); one = pick("youtube"), pick("youtube music"), pick("spotify"); there[2][1]["el"].CachedName = ""; two = pick("youtube"); t.last = Fake(on="youtube", tab=(2, 4)); three = pick("youtube"), pick("youtube music")
         t.last = Fake(on="youtube", tab=(1, 1)); four = pick("youtube"); t.last = Fake(on="youtube", tab=(1, 99)); five = pick("youtube")
