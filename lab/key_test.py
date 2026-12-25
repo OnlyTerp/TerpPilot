@@ -176,6 +176,6 @@ def starting():
     HIS["LATE_API_KEY"] = RIGHT; check("he sets it: it starts by itself", until(lambda: bool(last("ready"))), seen[-2:]); check("  and shows it to nobody", RIGHT not in repr(seen)); parts.variables = had
 
 
-for part in found, starting: part()
+for part in found, shapes, setting_up, trying, starting: part()
 print(f"{good}/{good + bad}", flush=True)
 os._exit(bool(bad))

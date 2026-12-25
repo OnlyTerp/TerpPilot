@@ -142,8 +142,18 @@ def mind(role, m, ask):
     import configure
     import parts
     name = dict(brain="Brain", thinker="Thinker")[role] + f", {parts.called(m['model'])}"
-    if m["use"] == "api" and not row(f"Key in {m['key']}", os.environ.get(m["key"]), "", configure.set_it(m["key"]) + ". Never write the key into a file here"):
-        return
+    if m["use"] == "api":
+        if not row(f"Key in {m['key']}", parts.key(m["key"]), "", configure.set_it(m["key"]) + ". Never write the key into a file here"):
+            return
+        (have, wrong), who = configure.tried(m), configure.service(m) if m.get("address") in (None, *configure.SERVICES.values()) else "The service"         # only asks for its list of models. The name of a company's own stays out of the report
+        if wrong in ("", "key") and not row(f"{who} accepts the key", not wrong, "", f"Copy the key from {who} once more, or make a new one there. Then search Windows for 'environment variables', and put it into {m['key']}"):
+            return
+        if wrong == "silent":
+            row(f"{who} answers", False, "", "Check the internet connection, then try again", needed=False)
+        if wrong == "address":
+            row(f"A model service at {m.get('address') or who}", False, "it answers, but not with a list of models", "Check the address in the settings", needed=False)
+        if have:
+            row(f"{who} has {m['model']}", m["model"] in have, "", "Check the name of the model in the settings, under Brain", needed=False)
     if m["use"] == "local":
         have = configure.models(m["address"])
         if not row(f"Model server at {m['address']}", have is not None, "", "Start it. docs/LOCAL.md shows how for Ollama, LM Studio, llama.cpp and vLLM"):

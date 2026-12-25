@@ -787,6 +787,7 @@ def choosing():
         configure.ollama, configure.sizes, configure.can, configure.roomy = lambda a: "x" if sizes else None, lambda r: sizes, lambda *a: [], lambda r, m: m
         configure.cards, configure.others, configure.program = lambda: [card] if card else [], lambda: [], lambda name: ""
         configure.print = lambda *a, **k: said.append(" ".join(map(str, a)))
+        configure.given = lambda key, again=False: key          # Windows' own window for a key: lab/key_test.py
 
         def ask(question=""):
             asked.append(question)
@@ -797,7 +798,9 @@ def choosing():
         try:
             configure.main()
             return parts.read()
-        except (SystemExit, EOFError, parts.Wrong) as e:
+        except EOFError:
+            return SystemExit(1)                # as the program itself does it
+        except (SystemExit, parts.Wrong) as e:
             return e
         finally:
             builtins.input = real

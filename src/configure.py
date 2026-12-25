@@ -440,28 +440,235 @@ def local(a):
     return out
 
 
+LABELS = dict(ANTHROPIC="Anthropic", OPENAI="OpenAI", OPENROUTER="OpenRouter", MISTRAL="Mistral", DEEPSEEK="DeepSeek", GEMINI="Google Gemini", AIMLAPI="AI/ML API")       # where the name of the key does not say it well
+ALSO = dict(GEMINI=["GOOGLE_API_KEY"])          # other names that a key of theirs often has
+TESTED = r"claude-sonnet-5[.-]6", r"gpt-6\.2-sol"        # docs/MODELS.md. Offered where the service has one of them
+NAME = r"[A-Za-z_][A-Za-z0-9_]{2,60}"
+
+
+def keyish(text):
+    """Is this a key itself, put where a name belongs? A name that is set in Windows is a name, whatever it looks like."""
+    return bool(text.startswith(("sk-", "sk_")) or parts.SHAPE.match(text) or re.fullmatch(r"(?=(?:\D*\d){3})[A-Za-z0-9]{24,}|[0-9a-f]{32}\.\w+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", text)) and not (re.fullmatch(NAME, text) and parts.key(text))
+
+
+def wipe(question, said):
+    """Takes what he has just typed off the screen again."""
+    if not sys.stdout.isatty():
+        return
+    if os.name == "nt":                         # an older console has to be told that it can do this
+        import ctypes
+        k, mode = ctypes.WinDLL("kernel32"), ctypes.c_ulong()
+        k.GetStdHandle.restype = ctypes.c_void_p
+        out = ctypes.c_void_p(k.GetStdHandle(-11))
+        if not k.GetConsoleMode(out, ctypes.byref(mode)) or not k.SetConsoleMode(out, mode.value | 4):
+            return
+    rows = (len(question.rpartition("\n")[2]) + len(said)) // shutil.get_terminal_size().columns + 1
+    print(f"\x1b[{rows}A\x1b[J", end="", flush=True)
+
+
+def typed(question):
+    """His answer. A key that he pastes is not taken, whatever was asked, and does not stay on the screen."""
+    while True:
+        said = input(question)
+        if not keyish(said.strip().strip("\"'")):
+            return said.strip()
+        wipe(question, said)
+        print("    That was a key itself. It is not kept anywhere here: a key goes into Windows only, and I open the right window for that. Answer without it, please")
+
+
+def service(m):
+    """What to call the service of this brain."""
+    at = m.get("address", "")
+    word = "ANTHROPIC" if m.get("maker") == "anthropic" else next((n for n, a in SERVICES.items() if a == at), "" if at else "OPENAI")
+    return LABELS.get(word, word.title()) or urlsplit(at).hostname or at
+
+
+def far(address):
+    """An address out on the internet that was typed without its beginning: a key never goes there unlocked. The ends that guides show with it come off."""
+    address = re.sub(r"/(?:chat/completions|completions|responses|models)/*$", "", address.strip())
+    host = urlsplit("//" + address).hostname or ""
+    return base(address if "://" in address or "." not in host or re.fullmatch(r"[\d.]+", host) else "https://" + address)
+
+
+def whose():
+    """Which service his key is from: (the name of the variable, the address or ""). What is set on this PC already comes first."""
+    known = [(n, [f"{n}_API_KEY", *ALSO.get(n, [])]) for n in ("ANTHROPIC", "OPENAI", *SERVICES)]
+    there = [(n, k) for n, names in known for k in names if parts.key(k)]
+    rows = there + [(n, names[0]) for n, names in known if n not in dict(there)]
+    print("\n    Where is your key from?")
+    for i, (n, k) in enumerate(rows, 1):
+        print(f"      {i}  {LABELS.get(n, n.title())}{f'. {k} is set on this PC' if (n, k) in there else ''}")
+    print(f"      {len(rows) + 1}  Another service")
+    while True:
+        said = typed("    Number, or the name of the variable that holds it [1]: ") or "1"
+        if said.isdigit() and 0 < int(said) <= len(rows):
+            return rows[int(said) - 1][1], SERVICES.get(rows[int(said) - 1][0], "")
+        if said == str(len(rows) + 1):
+            while not (address := typed("    Address of the service, such as https://api.example.com/v1: ")):
+                pass
+            word = (re.sub(r"[^A-Za-z0-9.-]", "", urlsplit(far(address)).hostname or "").split(".")[-2:] or [""])[0].upper().replace("-", "_")
+            usual = f"{word}_API_KEY" if re.fullmatch(r"[A-Z][A-Z0-9_]+", word) else "MY_API_KEY"
+            while not re.fullmatch(NAME, name := typed(f"    A name for the variable that holds your key [{usual}]: ") or usual):
+                print("    Letters, numbers and _ only, please")
+            return name, address
+        if row := next((r for r in rows if said.lower() == LABELS.get(r[0], r[0]).lower()), None):
+            return row[1], SERVICES.get(row[0], "")
+        if re.fullmatch(NAME, said) and not said.isdigit():
+            return said, ""
+        print(f"    A number from 1 to {len(rows) + 1}, please, or a name such as OPENROUTER_API_KEY")
+
+
+def given(key, again=False):
+    """Opens Windows' own window for his variables and waits until the key is in there. Returns the name it has then: he may have called it something else. again: there is one, but a wrong one."""
+    if not again and typed("    Press Enter, and I open Windows' own window for it. Or type n to do that later: ").lower() in ("n", "no"):
+        print(f"    Later, then: {set_it(key)}")
+        return key
+    had = parts.key(key) if again else ""
+    there = lambda: (now := parts.key(key, fresh=True)) and now != had
+    try:
+        while True:
+            names, window = set(parts.looked_up()), parts.variables()
+            if window:
+                print(f"    In the upper half: {f'click {key}, then Edit' if again else 'click New'}.{'' if again else f' Name: {key}.'} Value: your key. Then OK, and OK once more. I wait here. Ctrl+C goes on without it")
+            else:
+                print(f"    That window did not open. {set_it(key)}")
+            while window and window.poll() is None and not there():
+                time.sleep(.5)
+            new = [n for n in parts.looked_up() if n not in names]
+            if there():
+                print(f"    {key} is there")
+                return key
+            if any(map(keyish, new)):
+                print("    The key went into the box for the name. Delete that new line there, and put the key under Value")
+            elif len(new) == 1 and re.fullmatch(NAME, new[0]) and parts.key(new[0]):
+                print(f"    You called it {new[0]}. That is fine, I use that name")
+                return new[0]
+            said = typed(f"    {key} is {'still the same' if again else 'not there yet'}. Press Enter to look again, or type n to go on without it: ").lower()
+            if said in ("n", "no") or there():
+                return key
+    except KeyboardInterrupt:
+        print()
+        return key
+
+
+def fetched(url, key, maker):
+    ask = urllib.request.Request(url, headers={"User-Agent": "TerpPilot"} | ({"anthropic-version": "2023-06-01"} if maker == "anthropic" else {}))       # some services turn Python's own name away
+    if key:                                     # a redirect to somewhere else does not take the key along
+        ask.add_unredirected_header(*(("x-api-key", key) if maker == "anthropic" else ("Authorization", "Bearer " + key)))
+    with (DIRECT.open if parts.at_home(dict(address=url)) else urllib.request.urlopen)(ask, timeout=8) as r:
+        return json.loads(r.read(1 << 24))
+
+
+def tried(m):
+    """Do this key and this address work together? Asks only for the list of models, which costs nothing. Returns (the models or None, what is wrong):
+    "" nothing, "open" the list is there for everybody, so it says nothing about the key, "key", "address", "silent" nobody answers, "unsure"."""
+    key, maker = parts.key(m["key"]), m["maker"]
+    own = os.environ.get("ANTHROPIC_BASE_URL", "").rstrip("/")
+    at = f"{own or 'https://api.anthropic.com'}/v1" if maker == "anthropic" else (m.get("address") or os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com/v1").rstrip("/")
+    if not re.fullmatch("[!-~]+", key):         # a space or a letter that no key has
+        return None, "key"
+    try:
+        got = fetched(at + "/models" + ("?limit=1000" if maker == "anthropic" else ""), key, maker)
+        have = list(dict.fromkeys(x["id"] for x in got.get("data") or [] if not re.search(r"(?i)embed|rerank|whisper|moderation|dall-e|tts|image|sora", x["id"])))
+        if urlsplit(at).hostname == "openrouter.ai":        # its list is there for everybody
+            fetched(at + "/key", key, maker)
+        elif maker != "anthropic" and urlsplit(at).hostname != "api.openai.com":
+            try:
+                fetched(at + "/models", "", maker)
+                return have, "open"
+            except (OSError, ValueError):
+                pass
+        return have, ""
+    except urllib.error.HTTPError as e:
+        try:
+            says = e.read(4000).decode("utf-8", "replace")
+        except OSError:
+            says = ""
+        if e.code == 401 and not re.search(r"(?i)scope|permission", says) or e.code in (400, 403) and re.search(r"(?i)valid (?:api|x-api)[ _-]?key|(?:api|x-api)[ _-]?key.{0,40}(?:valid|expired|incorrect)|incorrect api[ _-]?key", says):
+            return None, "key"
+        return None, "address" if e.code in (404, 405, 410) else "unsure"
+    except OSError:
+        return None, "silent"
+    except (ValueError, KeyError, TypeError, AttributeError):       # something answers, but not a service with models
+        return None, "address"
+
+
+def which(have, name):
+    """Which model. Hundreds are not listed: he types a part of the name."""
+    usual, shown, before = next((m for want in TESTED for m in have if re.search(rf"(?:^|/){want}$", m)), ""), have if len(have) <= 15 else [], ""
+    print(f"\n    Which model? {name} has {len(have)}." + ("" if shown else " Type a part of its name, and I show what fits") + (f". Enter takes {usual}: that one was tested" if usual else "") if have else "")
+    while True:
+        for i, m in enumerate(shown, 1):
+            print(f"      {i}  {m}")
+        said = typed(f"    {'Number or name' if shown else 'Name' if have else f'Model name, as {name} writes it'}{f' [{usual}]' if usual else ''}: ") or usual
+        if said.isdigit() and 0 < int(said) <= len(shown):
+            return shown[int(said) - 1]
+        if said and (said in have or not have or said == before):
+            return said
+        fits = [m for m in have if said and all(w in m.lower() for w in said.lower().split())]
+        shown, before = fits[:15] or shown, said
+        if said:
+            print(f"    {len(fits)} fit, these are the first 15. More of the name shows fewer" if len(fits) > 15 else "" if fits else f"    {name} lists none like that. Type it once more to take it all the same")
+
+
 def api(a):
-    key = a.key or (input("\n    Name of the environment variable that holds your key, never the key itself [ANTHROPIC_API_KEY]: ").strip() if not a.yes else "") or "ANTHROPIC_API_KEY"
-    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{2,60}", key) or key.startswith("sk"):
-        stop("That has to be the NAME of an environment variable, such as OPENROUTER_API_KEY. Never put the key itself here.")
-    maker = a.maker or ("openai" if a.address or "ANTHROPIC" not in key.upper() else "anthropic")
+    key, address = a.key, a.address
+    for value, what in (key, "-Key"), (address, "-Address"), (a.model, "-Model"):
+        if value and keyish(value) or what == "-Key" and value and not re.fullmatch(NAME, value):
+            stop(f"{what} was given something that looks like a key itself. It was not kept. -Key wants the NAME of an environment variable, such as OPENROUTER_API_KEY.\n"
+                 "    PowerShell may have written that line into its history. This shows the file, so that you can delete it there: notepad (Get-PSReadLineOption).HistorySavePath")
+    if not key and address and not a.yes:
+        while not re.fullmatch(NAME, key := typed("\n    Name of the environment variable that holds your key, never the key itself [OPENAI_API_KEY]: ") or "OPENAI_API_KEY"):
+            print("    Letters, numbers and _ only, please")
+    elif not key:
+        key, address = ("ANTHROPIC_API_KEY", address) if a.yes else whose()
+    maker = a.maker or ("openai" if address or "ANTHROPIC" not in key.upper() else "anthropic")
     out = dict(use="api", maker=maker, key=key)
-    address = a.address or next((at for name, at in SERVICES.items() if maker == "openai" and name in key.upper()), "")
+    address = address or next((at for name, at in SERVICES.items() if maker == "openai" and name in key.upper()), "")
     if not address and maker == "openai" and "OPENAI" not in key.upper() and not a.yes:
-        address = input("    Address of the service [https://api.openai.com/v1]: ").strip()
+        address = typed("    Address of the service [https://api.openai.com/v1]: ")
     if address:
-        out["address"] = base(address)
-    if not os.environ.get(key):
-        print(f"    {key} is not set on this PC yet. {set_it(key)}")
+        out["address"] = far(address)
+    if not parts.key(key):
+        print(f"    {key} is not set on this PC yet. " + (set_it(key) if a.yes else "It is the name under which Windows keeps your key. TerpPilot writes down only that name"))
+        if not a.yes:
+            key = out["key"] = given(key)
+    have = settled(a, out) if parts.key(key) else None
     if a.model:
         out["model"] = a.model
+        if have and a.model not in have:
+            print(f"    {service(out)} does not list a model called {a.model}. If it does not answer later, check that name")
     elif maker == "openai":
-        stop("Say which model as well, with -Model.") if a.yes else out.update(model=input("    Model name: ").strip())
+        stop("Say which model as well, with -Model.") if a.yes else out.update(model=which(have or [], service(out)))
     return out
 
 
+def settled(a, out):
+    """Tries the key and the address, and lets him put right what is wrong. Returns the models, if the service says which it has."""
+    while True:
+        (have, wrong), name = tried(out), service(out)
+        if wrong in ("", "open", "unsure"):
+            print(f"    {name} accepts the key" if not wrong else f"    {name} answers. Whether it accepts the key shows with your first request")
+            return have
+        if wrong == "key":
+            print(f"    {name} does not accept the key in {out['key']}")
+            if a.yes or not choose("What now?", [(True, "Put another key there. Windows' own window opens"), (False, "Go on with this one")], False):
+                return None
+            out["key"] = given(out["key"], again=True)
+            continue
+        print(f"    Nothing answers at {name}. Check the internet connection" + (" and the address" if out.get("address") not in (None, *SERVICES.values()) else "") if wrong == "silent" else
+              f"    {out.get('address', name)} answers, but there is no list of models. The address may be wrong")
+        if a.yes:
+            return None
+        said = typed("    Type the address again, press Enter to try once more, or type n to go on: ")
+        if said.lower() in ("n", "no"):
+            return None
+        if said:
+            out["address"] = far(said)
+
+
 def set_it(key):
-    return f"Press the Windows key, type environment variables, open 'Edit environment variables for your account', and add one called {key} with your key as its value. Then start TerpPilot again"
+    return f"Press the Windows key, type environment variables, open 'Edit environment variables for your account', and add one called {key} with your key as its value. TerpPilot sees it by itself then"
 
 
 def before():
