@@ -504,8 +504,9 @@ def keyish(text, new=False):
     if "://" not in text and len(words := re.split(r"[\s=]+", text.strip("\"'; "))) > 1:
         return keyish(words[-1].strip("\"'"), new)
     new = new or bool(re.fullmatch(NAME, text) and re.fullmatch(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+", parts.key(text)))          # what it holds is a name: the two boxes were mixed up before
-    mixed = new and re.fullmatch(r"(?=.*[a-z])(?=.*[A-Z])\w{20,}", text) and len(parts.key(text)) < 20          # small and capital letters all over the place, also with few digits. A name of his own can look like that, but then it holds a key
-    return bool(mixed or text.startswith(("sk-", "sk_")) or parts.SHAPE.match(text) or re.fullmatch(r"(?=(?:\D*\d){3})[A-Za-z0-9]{24,}|[0-9a-f]{32}\.\w+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", text)) and (new or not (re.fullmatch(NAME, text) and parts.key(text)))
+    sure = lambda x: x.startswith(("sk-", "sk_")) or parts.SHAPE.match(x) or re.fullmatch(r"(?=(?:\D*\d){3})[A-Za-z0-9]{24,}|[0-9a-f]{32}\.\w+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", x)
+    mixed = new and re.fullmatch(r"(?=.*[a-z])(?=.*[A-Z])\w{20,}", text) and not sure(parts.key(text))          # small and capital letters all over the place, also with few digits. A name of his own can look like that, but then what it holds is a key for certain
+    return bool(mixed or sure(text) and (new or not (re.fullmatch(NAME, text) and parts.key(text))))
 
 
 def wipe(question, said):
