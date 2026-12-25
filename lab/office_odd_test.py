@@ -8,7 +8,7 @@ Microsoft documents it. It says that office.py does the right thing with such an
 from here import LAB, ROOT
 import datetime as dt, sys, time, types
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import across, count, native, office, office_stand as stand, pc, undo
+import across, count, gdocs, native, office, office_stand as stand, pc, undo
 import pythoncom
 good, DEVICE = [], types.SimpleNamespace(at=dict(window_id=77, pid=0))
 
@@ -156,6 +156,25 @@ def counted():
     for text, n in (("8,5", 8.5), ("1.200,50", 1200.5), ("1,200", 1200), ("$1,200.50", 1200.5), ("14", 14), ("5%", None), ("ill", None), ("", None)): check(f"{text!r} in a list counts as {n}", count.amount(text) == n, count.amount(text))
 
 
+def abroad():
+    """A Google sheet from a country that writes 8,5. There 8.5 is the eighth of May."""
+    def typed(texts, want):
+        g, out = gdocs.Gdocs(Host()), []; window = types.SimpleNamespace(at=DEVICE.at, body=[], url="https://docs.google.com/spreadsheets/d/abc/edit#gid=0", chord=lambda k: None); g.lags.append(.01)
+        g.kept[77] = gdocs.Gdocs.key(window.url), time.time(), None, types.SimpleNamespace(cells={(n, 0): dict(text=x) for n, x in enumerate(texts)}); getattr(g, "note", lambda *a: None)(g.kept[77][0], g.kept[77][3])
+        on = dict(bar=dict(el=types.SimpleNamespace(CurrentClassName=""))); g.shows = lambda on, want=None: ""; g.tour = lambda window, cells, do, leave=None: {at: do(on, at) for at in cells}; g.walk = lambda window, cells, want=None: {at: want[at] for at in cells}
+        was, across.Across.letters = across.Across.letters, staticmethod(lambda h, text, stay=None: out.append(text))
+        try: g.write(window, {(2, n): x for n, x in enumerate(want)}, {(2, n): "" for n in range(len(want))}, {})
+        finally: across.Across.letters = staticmethod(was)
+        return out
+    german = ["Preis", "12,50", "1.200,00 \u20ac", "7"]
+    got = typed(german, ["8.5", "-0.25", "12", "A 8.5", "2026-03-31"]); check("numbers go into a sheet that writes 8,5 the way it writes them", got == ["8,5", "-0,25", "12", "A 8.5", "2026-03-31"], got)
+    for name, texts in (("one that writes 8.5", ["12.50", "1,200.00", "7"]), ("one that has both", [*german, "3.75"]), ("one with a single such word", ["Page", "3,4"]), ("one that tells nothing", ["Name", "7"]), ("one with thousands", ["1,200", "3,400"])):
+        got = typed(texts, ["8.5"]); check(f"  and into {name} as they are", got == ["8.5"], got)
+    g = gdocs.Gdocs(Host()); window = types.SimpleNamespace(at=DEVICE.at, url="https://docs.google.com/spreadsheets/d/abc/edit#gid=0"); g.whole = lambda *a: types.SimpleNamespace(text=lambda r, c: "#ERROR!")
+    plain = said(lambda: g.sums(window, [(2, 1)])); g.commas.add(g.key(window.url)[0]); got = said(lambda: g.sums(window, [(2, 1)]))
+    check("a formula that fails there: it says what such a sheet wants", plain == "NO: the formula in B2 gives #ERROR!" and got.startswith(plain) and "want ;" in got, (plain, got))
+
+
 def quotes():
     """Word makes curly quotes and French spaces while he types, and a model writes the plain ones."""
     for app, text in ((office.Word, "It\u2019s \u201cdone\u201d.\rIt's here.\rPrix\u00a0: 5\u00a0\u20ac\r"),):
@@ -182,7 +201,7 @@ def times():
     got = office.Excel(x.book).values((0, 0, 0, 2)); check("a time of day is told as a time, not as a day in 1899", got == [["08:30", "2026-03-02 08:30", "2026-03-02"]], got); x.close()
 
 
-for part in (merged, filtered, forms, sheets, picked, busy, slow, counted, quotes, numbers, times):
+for part in (merged, filtered, forms, sheets, picked, busy, slow, counted, abroad, quotes, numbers, times):
     try: part()
     except Exception as e: check(f"{part.__name__} ran to its end", False, e)
 print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); raise SystemExit(not all(good))
