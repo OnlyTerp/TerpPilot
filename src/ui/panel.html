@@ -67,6 +67,8 @@ kbd{font:inherit;font-weight:550;background:var(--soft);border-radius:8px;paddin
  .sw{border:1px solid ButtonText}.sw:after{left:2px;top:2px}#name i b,.sw:after,.fill i,.steps>div:not(.do):before{forced-color-adjust:none;background:CanvasText}.fill{outline:1px solid CanvasText}::-webkit-scrollbar-thumb{forced-color-adjust:none;background:CanvasText}
  .sw[aria-checked=true],.voices .b[aria-pressed=true]{forced-color-adjust:none;background:Highlight;color:HighlightText}.sw[aria-checked=true]:after{background:HighlightText}
  .dot{forced-color-adjust:none;background:Canvas;border:1px solid CanvasText}.dot:is(.needs_you,.new,.on){background:Highlight;border-color:Highlight}.dot.failed{background:CanvasText}.dot.working{box-shadow:inset 0 0 0 2px Highlight}}
+/* a tablet without a mouse: what a finger has to hit is 40 high. Where words are the button, only the room around them that is there already belongs to it. With a mouse or a touchpad nothing changes */
+@media (pointer:coarse){nav button,.b,#news .b,.find,.say input,.pick select,.pick input,.more input,.limit select{height:40px}.sw:before{content:"";position:absolute;inset:-7px 0}.head,.pick .use{margin:-10px 0;padding:10px 0}.pick .use{margin:-7px 0}.bit summary,.past summary,.past>details>summary{padding:10px 0}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head>
 <body>

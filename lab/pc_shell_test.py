@@ -101,6 +101,12 @@ def pages():
     check("and the open page, the chosen voice and the dots can be told apart", all(x in theme for x in ("button[aria-current=page]", ".voices .b[aria-pressed=true]", ".dot:is(")), theme)
     low = re.search(r"@media \(max-height:480px\)\{((?:[^{}]*\{[^{}]*\})*)\}", page)
     check("a low window: the list of pages scrolls, so Settings can be reached", low and "overflow-y:auto" in low[1], low and low[1])
+    for name, text, some in ("bar", bar, ("#main", "#tools button", ".chip", "#dot", "#go", "#meta button")), ("panel", page, ("nav button", ".b", ".find", ".pick select", "#news .b")):
+        finger = re.search(r"@media \(pointer:coarse\)\{((?:[^{}]*\{[^{}]*\})*)\}", text)
+        high = {x.strip() for rule, does in re.findall(r"([^{}]+)\{([^{}]*)\}", finger[1] if finger else "") if re.search(r"(?<![\w-])height:40px", does) for x in rule.split(",")}
+        check(f"a tablet without a mouse: what a finger presses in the {name} is 40 high", high >= set(some), set(some) - high)
+    small = re.search(r"#talk\{max-height:min\(330px,calc\(var\(--room,900px\) - (\d+)px", bar.split("(pointer:coarse)")[-1])
+    check("  and the card gives up the room that its larger buttons take", small and int(small[1]) >= 275 + 12 + 6 + 6, small and small[1])
 
 
 if __name__ == "__main__":

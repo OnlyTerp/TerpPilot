@@ -112,6 +112,9 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
  #pick #yes,#rang #okay,.off #main:enabled,.typed #main{forced-color-adjust:none;background:Highlight;color:HighlightText}}
 /* one key for yes and no: the answer it would give now. The mouse that rests: how much is left */
 .marked{outline:3px solid var(--ink)!important;outline-offset:2px}.resting{background-image:linear-gradient(rgba(255,255,255,.38),rgba(255,255,255,.38))!important;background-repeat:no-repeat!important;background-size:var(--rest,0%) 100%!important}
+/* a tablet without a mouse: what a finger has to hit is 40 high, as Windows asks for. On a PC with a mouse or a touchpad, also one with a touchscreen, nothing changes. The dot stays where it is, there is only more around it */
+@media (pointer:coarse){#main,#tools button,#tabs button,.chip,#meta button,#reply input{height:40px}#main,#tools button,.chip,#tabs button{border-radius:20px}.icon,#go{width:40px;height:40px}.long #main{margin-bottom:8px}#wrap #wipe{bottom:8px}.tiny #wrap #wipe{bottom:1px}#reply{border-radius:24px}
+ #dot{width:40px;height:40px;top:-22px;right:-20px;place-items:end start;padding:0 0 7px 7px}#dot i.n{margin:0 0 -3px -3px}.tiny #dot{top:-25px;right:-23px}#talk{max-height:min(330px,calc(var(--room,900px) - 305px))}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head>
 <body class="off">
