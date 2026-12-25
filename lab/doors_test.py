@@ -87,7 +87,7 @@ def formulas():
     held("set", into, True); held("type", types, True); held("another program", into, guest=True)
     for name, step in (("paste", sys_("paste")), ("ctrl+v", key("ctrl+v"))):
         for kind, w in SHEETS.items(): door(f"{name}, {kind}", lambda f: (lambda r: r[0] and not r[1])(rig(w(cell()), [step], Clip("text", "Rent\t900\n" + f))))
-    book = Fake(formulas=lambda at: [[""]])
+    book = Fake(formulas=lambda at: [[""]], shut=lambda: False)
     door("the cells step", lambda f: office.Office.cells_put(office.Office, book, [[f]], dict(at="A5"))[0], [f for f in BAD if f[0] not in "+\uff1d"], plain)        # those two it writes as text
     door("fill, rows from the planner", lambda f: filled(f, True), fine=plain); door("fill, from a table", lambda f: filled(f, False))
     door("Google Sheets", googled, fine=plain)
