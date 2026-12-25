@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 from . import editor, places, scan
-from .match import Names
+from .match import Names, spoken
 
 KINDS = {"function": {"function"}, "method": {"function"}, "class": {"class", "struct", "interface", "module"}, "struct": {"struct", "class"}, "interface": {"interface", "type"}, "trait": {"interface"}, "enum": {"enum"}, "type": {"type", "interface", "class", "struct", "enum"},
          "constant": {"constant", "variable"}, "variable": {"variable", "constant"}, "table": {"table", "view"}, "view": {"view"}, "trigger": {"trigger"}, "index": {"index"}, "module": {"module"}, "file": {"file"}, "component": {"function", "class", "constant"}, "procedure": {"function"}}
@@ -396,7 +396,7 @@ class Addon:
     def open(self, folder, name, kind, rel, line, window):
         path = Path(folder) / rel
         says = f"{show(base(rel))}{inside(rel)}" + (f", line {line}" if kind != "file" else "")
-        if not scan.real(path) or not Path(os.path.realpath(path)).is_relative_to(os.path.realpath(folder)):
+        if not scan.real(path) or not Path(scan.lies(path)).is_relative_to(scan.lies(folder)):
             raise RuntimeError(f"{show(base(rel))} is not there any more")
         if kind not in ("file", "use"):         # lines may have moved since it was read
             try:
@@ -480,8 +480,15 @@ class Addon:
                     return None                 # "youtube dot com"
                 if not coding and name and " " not in name:
                     return None                 # "where is love defined", "which files mention the lease": one word alone is code only when code is in front
+                if coding and name and (" " not in name or re.match(r"(?:who|what) (?:calls|uses|imports) ", text)) and not self.knows(name):
+                    return None                 # people ask that while their editor is open as well
                 return dict(do="codefind", **{**step, **got})
         return None
+
+    def knows(self, name):
+        """Is something called that in a project that was read already? It costs nothing, so it is asked before a sentence that anybody could say is taken for code."""
+        said = {q.flat for x in (name, name + " file") for q, _ in spoken(x)}
+        return any(x in of.flat for p in list(self.projects.values()) if (now := p.now) for of in (now.names, now.file_names, now.folder_names) for x in said)
 
     def around(self):
         return f'codefind told {len(self.hits)} numbered places a moment ago; {{"do":"codefind","act":"open","n":1}} opens one.' if len(self.hits) > 1 and time.monotonic() - self.when < 300 else ""

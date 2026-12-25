@@ -249,7 +249,13 @@ real.hits = []
 took = [(x, w and w.app) for x in LEFT for w in (None, desk, page) if a.quick(x, w)]
 ok(f"left alone: {len(LEFT)} other sentences", not took, took)
 lone = [x for x in "where is love defined|where is success defined|tell me where marriage is defined|which files mention the lease|which files mention john|what files import easily|find the wedding function|find the table called kitchen|jump to the main function".split("|") if a.quick(x, None) or a.quick(x, win("x", "WindowsTerminal.exe"))]
-ok("one everyday word alone is no code while no editor is in front", not lone and a.quick("where is success defined", desk), lone)
+ok("one everyday word alone is no code while no editor is in front", not lone, lone)
+lone = [x for x in "where is love defined|where is success defined|where do i declare income|what uses electricity|who calls the police|who uses chat g p t|who uses tik tok|where is garlic used|where is the kitchen table|where is the class reunion|open the tax file|go to the london file|what's in the glove folder|what's in the inbox folder|which files mention the wedding|jump to the cooking method".split("|") if a.quick(x, desk)]
+ok("nor with one in front, as long as nothing in the project is called that", not lone, lone)
+ok("and what is called that is taken at once", all(a.quick(x, desk) for x in ("where is login defined", "open the login file", "what's in the off folder", "where is the docker file", "who uses the session store")))
+kept, real.projects = real.projects, {}
+ok("before a project was read, one word alone is left to the planner", a.quick("where is login defined", desk) is None and a.quick("where is parse config defined", desk))
+real.projects = kept
 ok("open the read me file", (a.quick("open the read me file", desk) or {}).get("name") == "read me")
 ok("on a web page it takes nothing", not any(a.quick(x, page) for x in {**TAKEN, **EDITOR}))
 slow = 0
@@ -310,7 +316,9 @@ write(SHOP, {"src/api/a.py": "# one\n# two\n" + files["src/api/a.py"]})
 ok("where something is used is looked up again too", "line 6" in do("open", n=spot) and started[-1][0][-1].endswith("a.py:6"), started[-1][0][-1])
 write(SHOP, {"src/api/a.py": files["src/api/a.py"]})
 write(SHOP, {"zoo.code-workspace": "{}"})
+real.projects[SHOP].thread.join(30)             # on a busy PC one look may still be on its way, and it began before that file was there
 real.projects[SHOP].at = 0
+real.projects[SHOP].fresh(30)
 n = len(started)
 ok("a workspace file would take the project away, so it is only told", "did not open it" in do("open", name="zoo", kind="file") and len(started) == n)
 (SHOP / "zoo.code-workspace").unlink()
@@ -381,6 +389,14 @@ p.at = 0
 got = p.fresh(30)
 scan.text_of = was
 ok("only what changed is read again", len(reads) == 1 and "brand_new_thing" in got.places and "MAX_LOGINS_OLD" not in got.places, reads)
+seen = []
+for turn in range(4):                           # one new thing after the other, and nothing goes away
+    write(SHOP, {f"src/api/d{turn}.py": f"def later_thing_{turn}(): pass\n", "src/api/d0.py": "def later_thing_0(): pass\n" + "".join(f"def grown_{n}(): pass\n" for n in range(turn + 1))})
+    p.at = 0
+    seen.append((f"later_thing_{turn}" in p.fresh(30).places, f"grown_{turn}" in p.now.places, f"d{turn}" in p.now.stems))
+ok("what is new is found every time, not only the first", seen == [(True, True, True)] * 4, seen)
+for turn in range(4):
+    (SHOP / f"src/api/d{turn}.py").unlink()
 write(ROOT, {"secret/keys.py": "def outside_secret():\n    pass\n"})
 try:
     os.symlink(ROOT / "secret", SHOP / "linked", True)
@@ -390,8 +406,22 @@ except OSError:
 else:
     p.at = 0
     ok("links out of the project are not followed", "outside_secret" not in p.fresh(30).places and "src/link.py" not in p.now.files)
-    os.unlink(SHOP / "src" / "link.py")
-    (os.rmdir if os.name == "nt" else os.unlink)(SHOP / "linked")
+    (SHOP / "src" / "link.py").unlink(missing_ok=True)
+    if os.path.lexists(SHOP / "linked"):        # a Windows that is only played has lost it with the other one
+        (os.rmdir if os.name == "nt" else os.unlink)(SHOP / "linked")
+
+DEEP = HOME / "projects" / "deep"
+write(DEEP, {"top.py": "def top_one(): pass\n"})
+there = str(DEEP) + (os.sep + "a_folder_with_a_long_name_" + "x" * 24) * 6
+prefix = "\\\\?\\" if os.name == "nt" else ""
+os.makedirs(prefix + there)
+with open(os.path.join(prefix + there, "far_down.py"), "w", encoding="utf-8") as f:
+    f.write("\ndef far_down_one(): pass\n")
+here = win("top.py - deep - Visual Studio Code")
+ok(f"a file {len(there)} letters away is read like every other", len(there) > 300 and "far_down_one is a function in far_down.py, line 2" in do("find", here, name="far down one"))
+ok("and it is found again to open it", "far_down.py" in do("open", here, n=1))
+ok("and in what uses it", "only defined" in do("uses", here, name="far down one"))
+shutil.rmtree(prefix + str(DEEP))
 
 GIT = HOME / "projects" / "tracked"
 marker = ROOT / "ran"

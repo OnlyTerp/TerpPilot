@@ -126,9 +126,20 @@ def ext(rel):
     return name.rsplit(".", 1)[-1].casefold() if "." in name[1:] else ""
 
 
+def long(path):
+    """The same place as Windows takes it when it has more than 260 letters. Written the usual way, such a file is as good as not there on most PCs."""
+    path = str(path)
+    return "\\\\?\\" + os.path.normpath(path) if os.name == "nt" and len(path) > 240 and re.match(r"[A-Za-z]:[\\/]", path) else path
+
+
+def lies(path):
+    """Where it really lies, with every link followed."""
+    return os.path.realpath(long(path)).removeprefix("\\\\?\\")
+
+
 def text_of(path):
     """What is in it. PowerShell and SQL programs like to save as UTF-16. "" when it is no text."""
-    with open(path, "rb") as f:
+    with open(long(path), "rb") as f:
         data = f.read(BIG + 1)
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return data.decode("utf-16", "replace")
@@ -198,7 +209,7 @@ def listed(folder, halted=lambda: False):
     if not tool or Path(tool).resolve().is_relative_to(Path(folder).resolve()):
         return None
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")} | dict(GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", GIT_PAGER="", LC_ALL="C", GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="none")          # a list that is not whole makes git fetch the rest, with a program the project's settings may choose
-    run = [tool, "--no-pager", "-C", str(folder), "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "safe.bareRepository=explicit", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate"]
+    run = [tool, "--no-pager", "-C", str(folder), "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "core.longpaths=true", "-c", "safe.bareRepository=explicit", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate"]
     p = subprocess.Popen(run, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, cwd=str(Path(tool).parent), **(dict(creationflags=HIDE) if os.name == "nt" else dict(start_new_session=True)))
     over = threading.Event()
 
@@ -230,7 +241,7 @@ def listed(folder, halted=lambda: False):
 def real(path):
     """Its stat when it is a plain file here, or None. What is only a link can lead anywhere, so it is not followed."""
     try:
-        s = os.lstat(path)
+        s = os.lstat(long(path))
     except (OSError, ValueError):
         return None
     return s if s.st_mode & 0o170000 == 0o100000 and getattr(s, "st_reparse_tag", 0) not in (0xA000000C, 0xA0000003) else None
@@ -247,7 +258,7 @@ def walked(folder, halted=lambda: False):
     while todo and not halted():
         here = todo.pop()
         try:
-            with os.scandir(os.path.join(folder, here)) as rows:
+            with os.scandir(long(os.path.join(folder, here))) as rows:
                 rows = sorted(rows, key=lambda e: e.name)
                 for e in rows:
                     rel = f"{here}/{e.name}" if here else e.name
@@ -327,6 +338,7 @@ class Project:
         why = [] if all_ and len(rows) <= FILES else [f"only its first {FILES:,} files"]
         rows, files, total, defs, big = rows[:FILES], {}, 0, 0, 0
         self.seen, self.of, top, inside = 0, len(rows), os.path.realpath(self.folder), {}
+        self.known = dict(self.known)           # a copy: the one from last time belongs to what is known now, and would look as if nothing were new
         part = set()                            # not read, or not all that is in it was kept: the next look may not take it for known
         for n, rel in enumerate(rows):
             if halt.is_set():
@@ -337,7 +349,7 @@ class Project:
                 continue
             up = os.path.dirname(path)
             if up not in inside:                # a folder on the way to it can be a link as well
-                inside[up] = Path(os.path.realpath(up)).is_relative_to(top)
+                inside[up] = Path(lies(up)).is_relative_to(top)
             if not inside[up]:
                 continue
             was, defined_ = self.known.get(rel), []
@@ -363,7 +375,9 @@ class Project:
                 part.add(rel)
                 f"only the first {DEFS:,} definitions" in why or why.append(f"only the first {DEFS:,} definitions")
             defs += len(defined_)
-            files[rel] = self.known[rel] = (s.st_mtime_ns, s.st_size, defined_)
+            files[rel] = (s.st_mtime_ns, s.st_size, defined_)
+            if rel not in part:                 # also when it is stopped halfway: that much need not be read again
+                self.known[rel] = files[rel]
         if big:
             why.append(f"not the {big} files of more than a megabyte" if big > 1 else "not one file of more than a megabyte")
         old = self.now
