@@ -73,6 +73,7 @@ opens("Photoshop is Adobe Photoshop, the newer one", "Photoshop", shop, r"C:\Ado
 studio = [exe("Visual Studio Code", r"C:\VS\Code.exe"), exe("Visual Studio 2022", r"C:\VS\devenv.exe")]
 opens("Visual Studio is not Visual Studio Code", "Visual Studio", studio, r"C:\VS\devenv.exe", win(7, "devenv.exe", "Microsoft Visual Studio"))
 opens("VS Code is", "VS Code", studio, r"C:\VS\Code.exe", win(7, "Code.exe", "Welcome - Visual Studio Code"))
+opens("a window layout names it by its program", "Devenv", studio, r"C:\VS\devenv.exe", win(7, "devenv.exe", "Microsoft Visual Studio"))
 opens("a small slip of the ear is still understood", "power point", [exe("PowerPoint", r"C:\o\POWERPNT.EXE")], r"C:\o\POWERPNT.EXE", win(7, "POWERPNT.EXE", "PowerPoint"))
 
 def none(what, name, apps):
