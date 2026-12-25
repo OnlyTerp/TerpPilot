@@ -3,6 +3,7 @@
     .venv/Scripts/python src/doctor.py            looks only. Costs nothing, opens nothing, never listens
     .venv/Scripts/python src/doctor.py --ask      also asks the chosen model one small question
     .venv/Scripts/python src/doctor.py --json     the same for a program: {"ok": ..., "checks": [{"name", "ok", "needed", "seen", "fix"}]}
+    .venv/Scripts/python src/doctor.py --offline  something else: what of the setup in force works without the internet, see offline.py. Goes with --json
     .venv/Scripts/python src/doctor.py --report   a short text for asking for help: the checks and what kind of PC this is, without names, folders, addresses or keys. It is sent nowhere
 
 Ends with 0 when nothing that is needed is missing, 2 when only a sign-in is, and 1 otherwise. A local model is always asked, because it costs nothing.
@@ -422,8 +423,15 @@ if __name__ == "__main__":
     how = p.add_mutually_exclusive_group()
     how.add_argument("--json", action="store_true")
     how.add_argument("--report", action="store_true")
+    p.add_argument("--offline", action="store_true")
     p.add_argument("--patience", type=float, default=180, metavar="SECONDS", help="how long a model may take for its first two answers")
     ARGS = p.parse_args()
+    if ARGS.offline:
+        if ARGS.ask or ARGS.report:
+            p.error("--offline goes with --json, and with nothing else")
+        sys.stdout.reconfigure(encoding="utf-8")
+        import offline
+        offline.show(ARGS.json)
     SHORT, OUT = ARGS.json or ARGS.report, sys.stdout
     sys.stdout.reconfigure(encoding="utf-8")
     if SHORT:

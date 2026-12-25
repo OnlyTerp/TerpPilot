@@ -83,6 +83,8 @@ The text of your windows then travels over your network without encryption, and 
 
 It sends your model a request as long as a real one and checks that it saw the beginning. That catches the usual problem: a context that is too short.
 
+**Going on a plane?** `.venv\Scripts\python src\doctor.py --offline` says which parts work without internet, and what is still missing. [On a plane](OFFLINE.md) has the rest.
+
 ## 4. Give it a better voice, or other ears
 
 Windows' own voice needs nothing and is quick, but plain. A voice model on your graphics card sounds better, and the small ones fit beside the model that plans. It runs in a program of its own, a speech server. TerpPilot looks for one on this PC and shows it in **Settings** under **Voice** and **Ears**. Press **Hear it** or **Try**, then click the row.
