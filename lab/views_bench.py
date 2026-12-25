@@ -4,19 +4,22 @@
     python lab/views_bench.py files 1.5 dark     only these
     python lab/views_bench.py misses             and what was missed
     python lab/views_bench.py json               one line of JSON, to compare two versions
+    python lab/views_bench.py ocr                the words are read from the picture, the way it is in use, and not taken from the page
 
 In a page, data-is on an element says what it is (Button, Edit, CheckBox, Icon or Text) and data-name what it is called; without data-name its own words count, an empty one is never compared.
 With a name that is only part of its words ("Dentist" of "Dentist 8:30"), all of its words are right as well: that is how one box is read. Where two say it equally well, data-is has both, the usual one first:
 "Text Button" is a tab, a heading of a table or a selected row that has a box of its own, and a press takes either. data-may="Edit" is a place that is right to find without a name, like an empty cell, but not missed.
-The words come from the page, so this measures the finding and not the text recognition, and it needs no Windows. A thing counts as
+The words come from the page, so this measures the finding and not the text recognition, and it needs no Windows. With ocr sight.lines_in() reads them, on Windows with Windows' own recognition.
+Elsewhere tesseract stands in, if it is there: it makes other mistakes, so that number is only good to see what loose boxes and lost or torn words do. "read" is how many of the page's words came out right. A thing counts as
     found     if something in sight.things() has its middle in it, so that a press on that lands on it
     named     if that also has its name
     role      if that is also said to be what it is. For a list row or a link "Text" is right: that is how it can be pressed
     extra     is what was found where the page has nothing
 """
 from here import LAB, ROOT          # noqa: F401
-import json, sys, time
+import json, os, shutil, subprocess, sys, time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 sys.path[:0] = [ROOT, LAB]
 import cv2, numpy as np
@@ -74,6 +77,35 @@ def tight(image, bare, line):
     return out
 
 
+class Tesseract:
+    """Stands where eyes.Reader stands on Windows: the same lines of (text, x, y, w, h)."""
+    def words(self, picture):
+        said = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "11", "tsv"], input=picture, capture_output=True, check=True, env=dict(os.environ, OMP_THREAD_LIMIT="1")).stdout.decode()
+        lines = {}
+        for row in said.splitlines()[1:]:
+            level, page, block, part, line, _, x, y, wide, high, sure, text = row.split("\t", 11)
+            if level == "5" and text.strip() and float(sure) > 30:         # below that it is what it sees in icons
+                lines.setdefault((block, part, line), []).append((text, *map(float, (x, y, wide, high))))
+        return list(lines.values())
+
+
+def recognition():
+    """(what reads, its name)"""
+    if sys.platform == "win32":
+        from eyes import Reader
+        return Reader(), "Windows' own text recognition"
+    if not shutil.which("tesseract"):
+        sys.exit("ocr needs Windows, or tesseract as a stand-in")
+    return Tesseract(), "tesseract, a stand-in for Windows' own"
+
+
+def heard(lines, got):
+    """How many of the page's words were read, letter by letter and at their place. (all, right)"""
+    words, seen = [w for line in lines for w in line if sight.loose(w[0])], [w for line in got for w in line]
+    near = lambda a, b: abs(a[1] + a[3] / 2 - b[1] - b[3] / 2) < a[3] / 2 + 2 and abs(a[2] + a[4] / 2 - b[2] - b[4] / 2) < a[4]
+    return len(words), sum(any(sight.loose(w[0]) == sight.loose(g[0]) and near(w, g) for g in seen) for w in words)
+
+
 def score(truth, found, may=()):
     """What of the truth was found. Of things that lie in each other, the smaller one is meant. may: what is right to find, and not missed."""
     n, missed, used = Counter(), [], set()
@@ -122,23 +154,30 @@ def shots(names, scales, themes):
 def main(args):
     names = [p for p in sorted(VIEWS.glob("*.html")) if not {x.stem for x in VIEWS.glob("*.html")} & set(args) or p.stem in args]
     scales, themes = [s for s in SCALES if str(s) in args or f"{s:g}" in args] or SCALES, [t for t in ("light", "dark") if t in args] or ("light", "dark")
-    total, by, took = Counter(), {}, []
+    total, by, by_scale, took = Counter(), {}, {}, []
+    reader, who = recognition() if "ocr" in args else (None, "the page itself")
+    aside = ThreadPoolExecutor(1)               # Playwright keeps an event loop going in this thread, and Windows' recognition needs one of its own
     for name, scale, theme, image, lines, truth, may in shots(names, scales, themes):
+        if reader:
+            page, lines = lines, aside.submit(sight.lines_in, image, reader, scale).result()
+            total.update(dict(zip(("words", "read"), heard(page, lines))))
         begun = time.perf_counter()
         found = sight.things(image, sight.pieces(lines), scale)
         took.append(1000 * (time.perf_counter() - begun))
         n, missed, extra = score(truth, found, may)
         total += n
         by.setdefault(name, Counter()).update(n)
+        by_scale.setdefault(f"at {scale:.0%}", Counter()).update(n)
         if "misses" in args:
             for m in missed:
                 print(f"{name} {scale:g} {theme}: {m[0]} {m[1]!r} at {m[2]} was {m[3] or 'not found'}")
             for f in extra:
                 print(f"{name} {scale:g} {theme}: extra {f[0]} {f[1]!r} at {f[3]}")
     if "json" in args:
-        return print(json.dumps(dict(total=total, pages=by, ms=round(float(np.median(took)), 1))))
-    for name, n in [*by.items(), ("ALL", total)]:
+        return print(json.dumps(dict(words=who, total=total, pages=by, scales=by_scale, ms=round(float(np.median(took)), 1))))
+    for name, n in [*by.items(), *by_scale.items(), ("ALL", total)]:
         print(f"{name:12} found {n['found'] / n['all']:6.1%}  named {n['named'] / max(1, n['names']):6.1%}  role {n['role'] / n['all']:6.1%}  extra {n['extra']:4}  of {n['all']}")
+    print(f"the words are from {who}" + (f": {total['read'] / max(1, total['words']):.1%} of {total['words']} read right" if reader else ""))
     print(f"{np.median(took):.0f} ms for one picture, {max(took):.0f} at most")
 
 
