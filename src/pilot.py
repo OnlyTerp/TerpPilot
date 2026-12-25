@@ -22,6 +22,7 @@ import time
 import urllib.parse
 from urllib.parse import parse_qsl, unquote, urlsplit
 
+import alike
 import brain as brains
 import byname
 import disguise
@@ -309,7 +310,7 @@ TABLE = 1500        # rows in a classic table: with more, the driver gives up af
 
 class Window(Fresh):
     """What the driver sees in one window, as rows the brain can address."""
-    kept, most = "title rows options labels text snapshot blind canvas app term cut".split(), 250       # most: so many controls are always given, further on only what is in view
+    kept, most = "title rows tree options labels text snapshot blind canvas app term cut".split(), 250       # most: so many controls are always given, further on only what is in view
 
     ticks = ()                          # which entries of the menu that was opened last are on, see knobs.menu
     title = ""                          # until it is read. A private window or a game never is
@@ -449,12 +450,13 @@ class Window(Fresh):
     def describe(self):
         """Every word less is read sooner: a model at home takes most of a second for a window of 1000 words."""
         lines, far, fields, trees, (skip, first, more, spans) = [], [], set(), False, knobs.crowd(self)
-        for i, e in sorted(self.rows.items(), key=lambda x: x[0] not in first):
-            if e.get("is_password") or i in skip or self.spare(e) or e["role"] == "Icon" and not self.sees:
-                continue
+        told = {i: e for i, e in sorted(self.rows.items(), key=lambda x: x[0] not in first) if not (e.get("is_password") or i in skip or self.spare(e) or e["role"] == "Icon" and not self.sees)}
+        apart = alike.context(getattr(self, "tree", ""), self.rows, told, order=not first)         # which "Edit" is that? Said only where there are several
+        for i, e in told.items():
             if e["role"] in ("Edit", "ComboBox", "Spinner"):
                 fields.add(e.get("label"))
             row = dict(id=i, role=e["role"], name=(e.get("label") or "")[:160])         # JSON, unlike a page: a 27B model makes far fewer mistakes with it
+            row.update(apart.get(i, {}))
             for k in ("value", "range", "open", "selected"):
                 if e.get(k) not in (None, ""):
                     row[k] = e[k][:300] if isinstance(e[k], str) else e[k]

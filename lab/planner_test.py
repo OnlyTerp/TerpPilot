@@ -4,6 +4,7 @@
 """
 import io
 import json
+import re
 import sys
 import threading
 import time
@@ -40,6 +41,53 @@ check("what the app itself put into the title bar or a drop-down is told", {12, 
 check("what is left out can still be found by its number", 11 in w.rows)
 check("a field's name is said once, on the field, and the rest of the text stays", 'Other text: ["Ready", "Password"]' in told, told)
 check("a password is never told", "hunter2" not in told, told)
+
+
+# ---- several that say the same ----------------------------------------------
+def tree(*lines):
+    """A window from what the driver writes down: "    Button Edit" is a control with a number, "    - Text Ada" a line without one. {x,y,w,h} its place, #id what the program calls it, = its value."""
+    w, out = pilot.Window(None, 1, 1), ['- Window "People"']; w.title, w.options, w.snapshot, w.rows = "People", {}, "s", {}
+    for x in lines:
+        deep, x = len(x) - len(x.lstrip()) + 2, x.strip(); bare = x.startswith("- "); m = re.match(r"(\w+) ?(.*?)(?: \{([\d,]+)\})?(?: #(\S+))?$", x.removeprefix("- "))
+        n = len(w.rows); role, name, at, own = m.groups()
+        if not bare: w.rows[n] = dict(role=role, label=name, value="", enabled=True, is_password="secret" in name, **(dict(frame=dict(zip("xywh", map(int, at.split(","))))) if at else {}), **(dict(automation_id=own) if own else {}))
+        out.append(" " * deep + "- " + ("" if bare else f"[{n}] ") + role + (f' "{name}"' if name else "") + (f" [id={own}]" if own else "" if bare else " [actions=[invoke]]"))
+    w.tree = "\n".join(out); w.labels = re.findall(r'^\s*- Text "(.*?)"(?: \[|$)', w.tree, re.M); return w
+def extra(w, key="in"): return [r.get(key) for r in map(json.loads, (x for x in w.describe().split("\n") if x.startswith("{"))) if r["role"] not in ("ListItem", "DataItem", "TabItem")]
+def tells(name, lines, want, key="in"): w = tree(*lines); got = extra(w, key); check(name, got == want, (got, w.describe()))
+
+
+tells("two groups with the same fields: each says in which it is", ["- Group Billing address", "  Edit Name", "  Edit City", "- Group Parcel", "  Edit Name", "  Edit City", "Button Save"], ["Billing address"] * 2 + ["Parcel"] * 2 + [None])
+tells("the same where only headings part them, with texts on the fields", ["- Text Your order", "- Text Billing address", "- Text Name", "Edit Name", "- Text Street:", "Edit Street", "- Text Parcel", "- Text Name", "Edit Name", "- Text Street:", "Edit Street", "Button Save"], ["Billing address"] * 2 + ["Parcel"] * 2 + [None])
+tells("cards with the name as text", ["- Group", "  - Text Ada Lovelace", "  - Text Active", "  Button Edit", "- Group", "  - Text Grace Hopper", "  - Text Active", "  Button Edit"], ["Ada Lovelace", "Grace Hopper"])
+tells("two cards that begin the same: as many words as it takes", ["- Group", "  - Text Ada", "  - Text London", "  Button Edit", "- Group", "  - Text Ada", "  - Text Rome", "  Button Edit", "- Group", "  - Text Bo", "  - Text Rome", "  Button Edit"], ["Ada, London", "Ada, Rome", "Bo, Rome"])
+tells("questions with the same answers", ["- Text Do you smoke?", "RadioButton Yes", "RadioButton No", "- Text Do you drive?", "RadioButton Yes", "RadioButton No"], ["Do you smoke?"] * 2 + ["Do you drive?"] * 2)
+tells("Browse belongs to the box on its line", ["Edit Input file {10,10,200,20}", "Button Browse... {220,10,60,20}", "Edit Output file {10,40,200,20}", "Button Browse... {220,40,60,20}", "ComboBox Format {10,70,200,20}"], [None, "Input file", None, "Output file", None])
+tells("rows that are told with their names need no more words", ["ListItem Ada Lovelace", "  Button Edit", "  Button Delete", "ListItem Grace Hopper", "  Button Edit", "  Button Delete"], [None] * 4)
+tells("but they do when one of that name stands outside of the list", ["ListItem Ada Lovelace", "  Button Delete", "ListItem Grace Hopper", "  Button Delete", "Button Delete"], ["Ada Lovelace", "Grace Hopper", None])
+w = tree(*[x for n in range(103) for x in (f"ListItem Person {n:03}", "  Button Edit")]); got = extra(w); check("and those whose row is left out of a long list", got == [None] * 100 + [f"Person {n}" for n in (100, 101, 102)], got[-5:])
+w = tree("ListItem App.Person", "  - Text Ada Lovelace", "  Button Edit", "ListItem App.Person", "  - Text Grace Hopper", "  Button Edit"); rows_ = [json.loads(x) for x in w.describe().split("\n") if x.startswith("{")]
+check("rows a program names after its own code say what is written in them", [r.get("in") for r in rows_] == ["Ada Lovelace", None, "Grace Hopper", None], rows_)
+w = tree(*[x for n in "Ada Bo Cy Di".split() for x in (f"- Text {n}", "- Text Oslo", "Button Edit")]); w.rows = {i: w.rows[i] for i in (0, 3)}
+check("what stands before one that is out of view is not said of the next one", extra(w) == ["Ada", "Di"], w.describe())
+# Two ways to read it: nothing is said, because the wrong one would be worse
+tells("names that stand behind their buttons are not given to the next one", ["- Text People", "Button Edit", "- Text Ada", "Button Edit", "- Text Grace"], [None, None])
+tells("nor said when it is the same for all", ["- Group One", "  Button Open", "  Button Open"], [None, None])
+tells("what the program calls them, if nothing else tells them apart", ["Edit Name #txtBillingName", "Edit Name #txtParcelName", "Edit Zip #1001", "Edit Zip #1002"], ["txtBillingName", "txtParcelName", None, None], "called")
+tells("a button without a name says what the program calls it", ["Button  #btnRefresh", "Button  #1007", "Button Save #btnSave"], ["btnRefresh", None, None], "called")
+# A field without a name
+tells("a field without a name has the text in front of it", ["- Text First name", "Edit", "- Text City", "Edit", "Button Save"], ["First name", "City", None], "after")
+tells("also one alone", ["- Text Search for", "Edit", "Button Go"], ["Search for", None], "after")
+tells("and with more text behind the last, when they end with a colon", ["- Text Weight:", "Edit", "- Text kg"], ["Weight:"], "after")
+tells("all the texts first, then all the fields: nothing is said", ["- Text First name", "- Text City", "Edit", "Edit"], [None, None], "after")
+tells("texts behind their fields: nothing is said", ["- Text Your data", "Edit", "- Text First name", "Edit", "- Text City"], [None, None], "after")
+w = tree("ListItem Ada - Lamp x2", "ListItem Bo - Chair x1", "- Text Customer", "Edit Customer", "ComboBox Priority", "Button Save", "Button Cancel"); told = w.describe()
+check("an ordinary window costs no word more", not any(k in told for k in ('"in"', '"after"', '"called"')), told)
+import fresh
+mark, fresh.changes.mark = fresh.changes.mark, lambda *_: (1, 1, 0, 0)
+first_, then_ = tree("- Window Delete", "  - Text Delete all 40 orders?", "  Button OK"), pilot.Window(None, 1, 1); first_.at = then_.at = dict(pid=1, window_id=4711)
+began = time.perf_counter(), (1, 1, 0, 0), fresh.frame_of(4711); first_.keep(began); took = then_.still(4); fresh.changes.mark = mark
+check("a reading that is taken over brings its tree along, so what a question asks is not lost", took and then_.around(0) == first_.around(0) and "40 orders" in then_.around(0)[0], (took, then_.around(0)))
 
 
 def asked(meanwhile):
