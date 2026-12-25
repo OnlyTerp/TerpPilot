@@ -3378,7 +3378,7 @@ class Server:
             if time.time() - path.stat().st_mtime > days * 86400 or found >= limit:
                 break
             here = []
-            for entry in path.read_text("utf-8", "replace").splitlines():
+            for entry in path.read_text("utf-8", "replace").split("\n"):          # not splitlines: that also cuts at U+2028 and U+0085, which stand in JSON as they are
                 try:
                     e = json.loads(entry)
                 except ValueError:

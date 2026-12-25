@@ -50,6 +50,15 @@ def rows():
     check("what is private is taken out of the long form too", got[6]["again"] is False and "hunter2" not in json.dumps(got[6]), got[6])
 
 
+def cut_lines():
+    """Copied from a page or a document, a text can have line ends in it that are none in the file."""
+    logs = OUT / "cut"; logs.mkdir(); said = ["find a\u2028b", "find a\u0085b", "find a\u20285\u2028b", "open weather"]; line = lambda kind, **f: json.dumps(dict(at=time.time(), kind=kind, **f), ensure_ascii=False) + "\n"
+    (logs / "a.jsonl").write_text("".join(line("result", status="done", say="Done.", ms=9) + line("trace", goal=g, way="brain") for g in said), "utf-8")
+    try: got = [x["goal"] for x in app.Server.history(types.SimpleNamespace(logs=logs))][::-1]
+    except Exception as e: got = repr(e)
+    check("a request with another kind of line end in it is in the history, and does not take the list with it", got == said, got)
+
+
 def order():
     """What he typed on a day is in one file, and each call in its own."""
     logs = OUT / "order"; logs.mkdir(); day, base = time.strftime("%Y-%m-%d"), time.time() - 600
@@ -142,4 +151,4 @@ def pages():
 
 
 if __name__ == "__main__":
-    pages(); rows(); order(); answers(); jobs(); coming_up(); timers(); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))
+    pages(); rows(); cut_lines(); order(); answers(); jobs(); coming_up(); timers(); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))
