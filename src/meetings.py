@@ -21,6 +21,7 @@ import privacy
 import reflex
 import tongue
 import undo
+import veil
 from native import u, w
 from system import OBS, procs, program, rect, until
 
@@ -28,7 +29,7 @@ APPS = {"zoom.exe": "Zoom", "ms-teams.exe": "Teams", "teams.exe": "Teams", "disc
 OTHERS = {"webex.exe": "Webex", "ciscocollabhost.exe": "Webex", "skype.exe": "Skype", "whatsapp.exe": "WhatsApp", "telegram.exe": "Telegram", "signal.exe": "Signal"}     # calls too, but their buttons are not known here
 WEB = {**{x: x[:-4].capitalize() for x in reflex.BROWSERS}, "msedge.exe": "Edge", "firefox.exe": "Firefox"}
 # the address of the page, and the title of its tab when another one is showing
-SITES = [("Meet", r"https?://meet\.google\.com/\w", r"Meet(?: [-\u2013] .+)?$"), ("Teams", r"https?://teams\.(?:microsoft|live|cloud)\.\w", r".*\bMicrosoft Teams$"),
+SITES = [("Meet", r"https?://meet\.google\.com/\w", r"Meet(?: [-\u2013] .+)?$"), ("Teams", r"https?://teams\.(?:microsoft\.(?:com|us)|live\.com|cloud\.microsoft)(?:[/:?#]|$)", r".*\bMicrosoft Teams$"),
          ("Zoom", r"https?://(?:[\w-]+\.)*zoom\.us/(?:wc|j)/", r".*\bZoom\b"), ("Discord", r"https?://(?:\w+\.)?discord\.com/", r".*\bDiscord\b"), ("Slack", r"https?://app\.slack\.com/", r".*\bSlack$")]
 USES = re.compile(r" [-\u2013] (?:Camera|Microphone)[\w ]* recording\b")        # Chrome and Edge write that behind the title of a tab
 
@@ -525,9 +526,12 @@ class Meetings:
             clear = 0 if self.others() else clear + 1
         with self.lock:
             self.waiting, some = False, self.kept[:]
-            if len(some) == 1:
+            shy = some and some[0][1] and veil.why(self.host)       # somebody else's words are not for whoever sees his screen
+            if len(some) == 1 and not shy:
                 self.kept.clear()
-        if len(some) > 1:
+        if len(some) == 1 and shy:
+            self.host.say("Something came in meanwhile. Say \u201cwhat came in\u201d to hear it.")
+        elif len(some) > 1:
             self.host.say(f"{NUMBERS.get(len(some), len(some))} things came in meanwhile. Say \u201cwhat came in\u201d to hear them.")
         elif some:
             self.say("Meanwhile this came in: " + some[0][0], *some[0][1:])
@@ -548,6 +552,10 @@ class Meetings:
     def write(self):
         self.save([])
         return "All right, I only write while you are in a call."
+
+    def forget(self):
+        """Everything about him is deleted: where it may talk as well, else the next save writes it down again."""
+        self.aloud, self.kept = [], []
 
     def save(self, aloud):
         self.aloud = aloud

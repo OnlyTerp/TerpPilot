@@ -85,6 +85,7 @@ for c, d in tongue.ALL.items():
     for x in d["yes"]: ok(f"{c}: {x!r} is no yes", words.verdict(x + ".") is True and not tongue.stops(x))
     for x in d["no"]: ok(f"{c}: {x!r} is no no", words.verdict(x + "!") is False)
     for x in d["stop"]: ok(f"{c}: {x!r} does not stop", words.is_stop(x.capitalize() + "."))
+    for x in d["stop"]: ok(f"{c}: a yes in front of {x!r} keeps it from stopping", words.is_stop(f"{d['yes'][0]}, {x}."))
     for y in d["yes"][:6]:
         for x in d["no"]: ok(f"{c}: {y!r} with {x!r} counts as a yes", words.verdict(f"{y}, {x}") is not True and words.verdict(f"{x}, {y}") is not True)
     for x in d["please"]: ok(f"{c}: {x!r} alone counts as a yes", words.verdict(x) is not True)

@@ -58,6 +58,8 @@ Each list is a text file in `data/lists` that you can open and change yourself. 
 
 When it comes up in a window in front of you, a small note appears beside it. It stays away from private windows and games, and does not take a password or a code. "What sticky notes do I have?" "Hide my sticky notes." "Forget the note on Maria Lopez" takes it off without asking, and "undo that" brings it back.
 
+While you are live in OBS or share your screen, a reminder still rings, but the bar and the voice only say that there is one. What it is about appears when nobody else sees your screen any more. Your sticky notes are hidden as long, and TerpPilot asks before it shows or reads out your lists, your day or your notifications.
+
 ## Memory
 
 "Remember that my dog is called Biscuit." It keeps what you tell it to remember, as plain text on your PC. Ask "what do you remember about me?", and take things back with "forget that my dog is called Biscuit".

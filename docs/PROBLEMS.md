@@ -122,7 +122,7 @@ That needs [ffmpeg](https://ffmpeg.org) on this PC. Say "install ffmpeg", or ins
 
 **How do I change what it runs on?** On the settings page: it looks for what you have, tries your choice, and switches while it runs. Or run `install.cmd` again, or edit `data/setup.toml`.
 
-**How do I get rid of it?** Run `remove.cmd`. It asks about each thing: the program, your settings and calls, the speech models, the second names in Ollama, and Cua Driver. Python, Claude Code and Codex stay, because other programs may need them. Windows Settings, Apps lists what can be uninstalled there.
+**How do I get rid of it?** Run `remove.cmd`. It asks about each thing: the program (with the copies of Python and Node in `TerpPilot/.tools` in your user folder), your settings and calls, the speech models, the second names in Ollama, and Cua Driver. Python, Claude Code and Codex stay, because other programs may need them. Windows Settings, Apps lists what can be uninstalled there.
 
 **Where is what I said?** In the `data` folder, as plain text. Call logs go after 30 days, and "forget the last ten minutes" works at once. [Everything about it](PRIVACY.md).
 

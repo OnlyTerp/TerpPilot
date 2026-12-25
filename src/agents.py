@@ -248,8 +248,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
             self.pool.submit(self.warm)
 
     def warm(self):
-        self.hub.warm()
-        self.look()
+        self.look()                             # opens every connection, but not to an app he wants left alone
         self.resume()
         threading.Thread(target=self.keep_noticing, daemon=True).start()
 
@@ -262,10 +261,18 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         self.hub["codex"].close()
 
     # ---- who there is -----------------------------------------------------
+    @staticmethod
+    def private(app, title=""):
+        """The name on his private list that this app or this chat is, or nothing."""
+        return privacy.names.hides(APPS.get(app, app), title)
+
     def look(self, wait=5.0, only=None):
-        got = self.hub.list(limit=80, wait=wait, only=only)
+        asked = list(only or self.hub.apps)
+        free = [n for n in asked if not self.private(n)]        # an app he wants left alone is not even asked
+        got = self.hub.list(limit=80, wait=wait, only=free) if free else []
         for a in got:
-            a["rows"] = [r for r in a["rows"] if r.get("kind") not in self.HIDDEN]
+            a["rows"] = [r for r in a["rows"] if r.get("kind") not in self.HIDDEN and not self.private(a["app"], r["title"])]
+        got += [dict(app=n, ok=False, why=privacy.CLOSED.format(self.private(n) or APPS.get(n, n)), rows=[]) for n in asked if n not in free]
         if not only:
             self.known, self.fresh = got, time.time()
         return got
@@ -704,7 +711,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
             out.append(count(len(work), more=bool(need)) + " working")
         if done and not need:
             out.append(f"{count(len(done), more=bool(work)).rsplit(' ', 1)[0]} finished in the last hour")
-        lost = [APPS[a["app"]] for a in got if not a["ok"] and "not open" not in a["why"]]
+        lost = [APPS[a["app"]] for a in got if not a["ok"] and "not open" not in a["why"] and not self.private(a["app"])]
         if lost:
             out.append(f"I could not reach {' or '.join(lost)}")
         out += [x.rstrip(".") for x in (self.unheard(), self.held()) if x]
@@ -750,7 +757,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
             out.append(f"{self.name(r)}{' asks: ' + asks.removeprefix('It asks: ') if asks.startswith('It asks: ') else ' needs you.' if not asks else ': ' + asks}")
         if len(need) > 3:
             out.append(f"The others are {' and '.join(short(r['title']) for r in need[3:5])}{' and more' if len(need) > 5 else ''}.")
-        lost = [APPS[a["app"]] for a in got if not a["ok"] and "not open" not in a["why"]]
+        lost = [APPS[a["app"]] for a in got if not a["ok"] and "not open" not in a["why"] and not self.private(a["app"])]
         if lost:
             out.append(f"I could not reach {' or '.join(lost)}.")
         return " ".join(x for x in out + [self.unheard(), self.held()] if x)
@@ -791,7 +798,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
 
     def held(self):
         with self.lock:
-            names = [k["name"] for k in self.kept if time.time() - k["at"] < KEEP]
+            names = [k["name"] for k in self.kept if time.time() - k["at"] < KEEP and not self.private(k["app"], k["name"])]
         return f"I still have a message for {' and '.join(names[:2])}." if names else ""
 
     # ---- an answer, piece by piece ------------------------------------------
@@ -1424,10 +1431,10 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
         if time.time() - self.fresh > 30 and not parts.stays():       # for the next request; this one takes what is known
             self.fresh = time.time()
             self.pool.submit(self.look)
-        rows = sorted((r for a in self.known for r in a["rows"]), key=lambda r: -when(r.get("updated")))
+        rows = sorted((r for a in self.known for r in a["rows"] if not self.private(r["app"], r["title"])), key=lambda r: -when(r.get("updated")))      # here too: he may have named it since the last look
         names = [f"{json.dumps(r['title'][:40], ensure_ascii=False)} ({APPS[r['app']]}, {self.word(r)})" for r in rows[:14]]
-        waits = [f"{self.name(x['conv'])}, {int(time.time() - x['since']) // 60} min{', it said it is on it' * bool(x.get('owed'))}" for x in list(self.open.values())]
-        new = [self.name(a["conv"]) for a in list(self.answers.values()) if not a["heard"]]
+        waits = [f"{self.name(x['conv'])}, {int(time.time() - x['since']) // 60} min{', it said it is on it' * bool(x.get('owed'))}" for x in list(self.open.values()) if not self.private(x["conv"]["app"], x["conv"]["title"])]
+        new = [self.name(a["conv"]) for a in list(self.answers.values()) if not a["heard"] and not self.private(a["conv"]["app"], a["conv"]["title"])]
         return "\n".join(x for x in ("His agents, latest first: " + "; ".join(names) if names else "",
                                      "Still waiting for: " + "; ".join(waits) if waits else "",
                                      "Answered, and he has not heard it: " + "; ".join(new) if new else "", self.held()) if x)

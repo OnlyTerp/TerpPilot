@@ -28,6 +28,7 @@ TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit handless disk
 STRICT = {"envelope", "waits", "rules", "asks", "ends", "injection", "doors", "privacy", "outside", "servers", "workers", "tongue", "skills"}            # who may do what, and what needs a yes: these get no second try
 TESTS.append("wake_test.py")
 TESTS.append("wakeahead_test.py")
+TESTS.append("scrub_test.py")
 STRICT.add("browsers")          # which windows are private
 TESTS.insert(9, "terminal_test.py"); STRICT.add("terminal")
 TESTS.insert(20, "sentences_test.py")
@@ -48,6 +49,7 @@ TESTS.append("deck_test.py plain"); ELSEWHERE["deck"] = "Chrome and a hidden des
 TESTS.append("quiz_test.py")
 TESTS.append("reasons_test.py")
 TESTS.append("stirred_test.py")
+TESTS.append("staysin_test.py")
 TESTS.append("filework_test.py")
 TESTS.append("stepback_test.py")
 ELSEWHERE["board"] = "excalidraw.com in a Chrome"

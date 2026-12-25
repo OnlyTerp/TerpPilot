@@ -525,16 +525,22 @@ class Timers:
             out.append(t)
         return out
 
+    @staticmethod
+    def bare(what):
+        """Its name without a password or a card number in it, because it stands in a file and on Windows' own list. It rings all the same."""
+        import privacy                          # here, because it needs this file
+        return privacy.scrub(str(what))
+
     def add(self, seconds, what, kind=None):
         seconds = float(seconds)
         if not 1 <= seconds <= 30 * 86400:
             raise Trouble("that is not a time I can set")
-        return self.again(dict(at=time.time() + seconds, what=str(what or kind or "Timer")[:120].encode("utf-8", "ignore").decode(), **({"kind": kind} if kind else {})))
+        return self.again(dict(at=time.time() + seconds, what=self.bare(what or kind or "Timer")[:120].encode("utf-8", "ignore").decode(), **({"kind": kind} if kind else {})))
 
     def set(self, step):
         """At a time on the clock, once or again and again, see when.py. The same one twice is still one."""
         try:
-            new = when.row(step, time.time())
+            new = when.row(dict(step, **{"for": self.bare(step["for"])}) if step.get("for") else step, time.time())
         except (ValueError, TypeError, OverflowError) as e:
             raise Trouble(str(e))
         with self.lock:

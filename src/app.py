@@ -89,6 +89,7 @@ from speakers import Speakers
 from whose import Whose
 import tongue
 import undo
+import veil
 import wake
 import when
 import words
@@ -251,6 +252,7 @@ class Session:
     waking, gone = None, False              # the thread that fetches the thinker; is all of this over
     wake, idle, soon = None, 0, -99         # see wake.py; the seconds of silence for this call if it is a short one, and when one was begun that is not up yet
     lastly, rest = "", None         # the last thing it was given to say, for "say that again"; what he did not hear of it because he cut in
+    unseen = ()                         # what rang while others saw his screen and what it was about, for when that is over
     mouth = None                        # this PC's own voice beside the live one, see count.py
     speakers = Speakers()               # what else this PC plays. Knows of nothing until it is started below
     whose = Whose()                     # how he sounds, and who else is heard. It knows of nobody until this PC's ears tell it
@@ -575,6 +577,8 @@ class Session:
     def ring(self, what, late, t={}):
         self.rang = time.perf_counter()
         text = self.call_out(what, late, t)
+        if text != (full := self.call_out(what, late, t, True)):
+            self.unseen = (*(x for x in self.unseen if x[0].get("what") != what), (t or dict(what=what), full))[-20:]
         shut = self.state == "live" and pc.held(self.host, text)       # written, and said when his video call is over
         if (card := self.rings()) or not shut:
             self.push(**(card or dict(t="ring", text=text)))
@@ -582,8 +586,12 @@ class Session:
         if self.state == "live" and not shut and not self.pending:       # the question waits for his answer, and stays the last thing he heard
             self.speak(text)
 
-    def call_out(self, what, late, t):
-        """What it says when something rings."""
+    def call_out(self, what, late, t, full=False):
+        """What it says when something rings. While others see his screen that it is a reminder, and not what it is about: that waits in unseen. full: all of it all the same."""
+        if not full and veil.why(self.host) and what not in ("Timer", "Alarm", "Reminder"):
+            what = "Alarm" if t.get("kind") == "alarm" else "A reminder" if t.get("kind") or what.startswith("to ") else "Timer"
+            if what == "A reminder" and not (late > 90 and t.get("rang", time.time()) - time.time() + late > 90):
+                return tongue.say("You have a reminder.")
         to, due, what = what.startswith("to "), time.time() - late, when.yours(what)
         if late > 90 and t.get("rang", time.time()) - due > 90:         # nothing of this was there when it was due
             return tongue.say(f"{'You wanted ' if to else ''}{what}{' at' if to else ' was due at'} {pc.clock(due)}. {'I was closed then' if due < self.timers.up else 'The PC was asleep then'}.")
@@ -597,6 +605,24 @@ class Session:
         card = some and dict(t="ring", on=True, text=" ".join(self.call_out(t["what"], now - t["at"], t) for t in some), alarm=any(t.get("kind") == "alarm" for t in some),
                            loud=max(0, round(max(t["at"] for t in some) + self.timers.LONG - now)))
         return dict(card, quiet=True, loud=0) if card and not card["alarm"] and pc.others(self.host) else card        # in his video call only an alarm is heard: that one has to wake him
+
+    def hides(self, text, instead):
+        """What he is told unasked, or instead of it, while others see his screen, only that there is something."""
+        if not veil.why(self.host):
+            return text
+        self.unseen = (*self.unseen, (dict(what=text), text))[-20:]
+        return instead
+
+    def watched(self, why):
+        """Others began to see his screen, or that is over: what rings changes its words, and what he has answered meanwhile without seeing it is shown to him."""
+        if card := self.rings():
+            self.push(**card)
+        if why or not self.unseen:
+            return
+        some, self.unseen = self.unseen, ()
+        if some := [text for t, text in some if not (self.timers and any(t is x for x in self.timers.ringing))]:
+            self.push(t="ring", text=tongue.say(f"While others saw your screen: {' '.join(some)}"))
+            self.log("ring", text=" ".join(some))
 
     def rung(self, text, began=None, sure=True):
         """Is this his answer to what rings, "okay", "snooze" or "stop"? A yes or a no is for the question on the card, if there is one, and a stop goes on to whatever else is running."""
@@ -642,8 +668,10 @@ class Session:
 
     def quieted(self, later=0):
         """He has heard what rings. later: he wants it again in so many seconds."""
-        if not self.timers.answer(later):
+        if not (rang := self.timers.answer(later)):
             return
+        if later:                               # it rings once more, and says it then
+            self.unseen = tuple(x for x in self.unseen if not any(x[0] is t for t in rang))
         self.silenced, text = (time.perf_counter(), later), f"Okay, again at {pc.clock(time.time() + later)}." if later else ""
         self.log("rung", later=later)
         self.push(t="rung", text=tongue.say(text) if text else "")
@@ -807,6 +835,7 @@ class Session:
         self.taken, self.since, self.handed = 0, [], []         # words not yet part of a request, and the last request
         self.raw, self.kept, self.recent = "", "", []           # the open turn as written, a request left over from the last one, who said what lately
         self.wrote = self.spoke = self.closed = 0.0             # when the last word came in, the voice began a reply, the turn closed
+        self.turns, self.agreed = 0, (-9.0, -1)                 # how many turns have closed; when he last said yes, and in which of them
         self.breaths = collections.deque(maxlen=6)      # how long he paused after words that sounded finished, before he went on; 0 for a request said in one go
         self.loud, self.heard_from, self.moved_by = 0.0, 0.0, None      # seconds of speech at the microphone; the first sign of life
         self.dealt = None                       # the short command that goes on for minutes, see under_way
@@ -2238,6 +2267,7 @@ class Session:
             left = self.without(self.unsaid())
             self.kept = left if (words.has_order(left) or reflex.shaped(left)) and not self.played(left) else ""
             self.turn, self.taken, self.phrase, self.began = [], 0, 0, None
+            self.turns += 1
 
     def pause(self, phrase, began, end):
         self.settled(phrase, began)
@@ -2349,6 +2379,8 @@ class Session:
         p = self.pending
         yes = self.verdict(p, text) if p else None
         if yes is not None and (p["put"] and began > p["put"] or yes is False and p.get("full") and began > p["at"]):         # only words that began after the question was heard. A long one he need not hear out to say no
+            if yes and self.too_early(p, began):
+                return
             others = yes and (self.speakers.others() or self.live(p) or self.played(text))
             if yes and (why := access.doubt(p["at"], began, others)):
                 p["doubts"] = p.get("doubts", 0) + 1
@@ -2356,7 +2388,18 @@ class Session:
             why = yes and not others and self.whose.doubt(p["at"], began)
             if others or why:
                 return self.by_hand(p, why)
+            if yes and p.get("unread") and self.hurried(p, began):       # nobody read it to him, so it is as with a click
+                return
+            if yes:
+                self.agreed = time.perf_counter(), self.turns
             self.answer(yes, "voice")
+
+    def too_early(self, p, began):
+        """Was that yes said before he can have known of this question? began: with the live voice that is when it was written down, up to a second or two after he said it."""
+        if not self.alone and self.ear and self.ear - .3 < p["put"] and began - self.ear < 3:        # the microphone has been quiet since before the question. Later than that, it only missed a soft word
+            return True
+        at, turn = self.agreed                  # with the card alone the next question is there at once, and "yes ... do it" was all for the last one
+        return bool(p.get("unread")) and (began - at < 1 or not self.alone and turn == self.turns and began - at < 3)
 
     def verdict(self, p, text):
         """Is that a yes or a no to this question, or neither?"""
@@ -2545,7 +2588,7 @@ class Session:
                                      f"{getattr(self.terppilot, 'goal', '')} {getattr(self.terppilot, 'spoken', '')}" if p["job"] and not who else "") if p["final"] else 0
         p["aside"] = aside = bool(pc.others(self.host) if who or lent else p["job"] and self.aside())       # what another program asks, or work that started by itself, is not said into his video call: the card has it, and only a click answers it
         if (self.mode == "hush" or reads) and not aside:    # it asks with the card alone, so a spoken yes counts from now on
-            p["put"] = p["at"]
+            p["put"], p["unread"] = p["at"], True
         by = lent and lent["by"] or self.behind(who, own)
         if tongue.code != "en" and "head" not in card and not who:
             names = names | {k: tongue.say(x) for k, x in dict(yes="Yes, do it", no="No, leave it").items()}
@@ -2596,19 +2639,25 @@ class Session:
         p, now = self.pending, time.perf_counter()
         if not p:
             return
-        if yes and not p["done"].is_set():
-            took = now - p["shown"]
-            if p["quick"] and took < .7:
-                return                          # the second half of a double click
-            if not p["quick"] and took < p["reads"]:
-                p["quick"], p["shown"] = True, now
-                self.log("quick", ms=round(1000 * took), needs=round(1000 * p["reads"]))
-                with self.showing:
-                    if self.pending is not p:
-                        return
-                    self.push(**p["card"], quick=True)
-                return None if p.get("aside") else self.speak("That was quick. Read it first, and then yes once more.")
-        self.answer(yes, "click", p)
+        if not (yes and not p["done"].is_set() and self.hurried(p, now)):
+            self.answer(yes, "click", p)
+
+    def hurried(self, p, now):
+        """Did this yes come too soon? The first time the card is shown once more, and he is told."""
+        took = now - p["shown"]
+        if p["quick"]:
+            return took < .7                    # the second half of a double click
+        if took >= p["reads"]:
+            return False
+        p["quick"], p["shown"] = True, time.perf_counter()
+        self.log("quick", ms=round(1000 * took), needs=round(1000 * p["reads"]))
+        with self.showing:
+            if self.pending is not p:
+                return True
+            self.push(**p["card"], quick=True)
+        if not p.get("aside"):
+            self.speak("That was quick. Read it first, and then yes once more.")
+        return True
 
     def ask_again(self, of):
         """He clicked Answer in the panel: the question that is open comes up in the bar once more, and only there it is answered. False if it is somebody else's turn."""
@@ -3097,9 +3146,9 @@ class Session:
                      calls=r.get("calls"), why=r.get("why"))
             quiet, came = self.asked
             since = lambda t: round(1000 * (t - quiet))
-            self.log("trace", goal=goal[:80], **(dict(whole=goal) if len(goal) > 80 else {}), way="here" if early and upto < 0 else "early" if early else "reflex" if r.get("calls") == 0 else "brain", last_word=since(self.wrote), passed_on=since(came), started=since(start),
+            self.log("trace", goal=privacy.scrub(goal)[:80], **(dict(whole=goal) if len(goal) > 80 else {}), way="here" if early and upto < 0 else "early" if early else "reflex" if r.get("calls") == 0 else "brain", last_word=since(self.wrote), passed_on=since(came), started=since(start),
                      acted=since(start + r["first_action_ms"] / 1000) if r.get("first_action_ms") else None, finished=since(start + took / 1000), status=r["status"], **(dict(rounds=self.terppilot.clock) if r.get("calls") else {}))
-            self.active, self.outcome = None, (time.time(), sent.SHUT if (shut := sent.BOOK.here()) else goal[:200], sent.SHUT if shut else "(not kept)" if self.hush else str(r["say"])[:200], took)
+            self.active, self.outcome = None, (time.time(), sent.SHUT if (shut := sent.BOOK.here()) else privacy.scrub(goal)[:200], sent.SHUT if shut else "(not kept)" if self.hush else privacy.scrub(str(r["say"]))[:200], took)
             self.moved = self.moved if errand else time.time()          # quiet begins after his work, not during it
             self.latest = (goal, more.ended if more else self.asked[0]) if r["status"] in ("done", "unproven", "unverified", "answer") and not stopped and not errand else None
             self.goals += 1
@@ -3382,7 +3431,7 @@ class Server:
         if m["t"] != "captions":                # what others say is kept nowhere but in captions.py
             self.saw(m)
         if self.early is not None and (m["t"] == "ring" or m["t"] == "habit" and m.get("do") in ("missed", "fired", "lost")):
-            self.early.append(m["text"])
+            self.early.append((m["text"], veil.why(getattr(self.session, "host", None))))
         if m["t"] == "ready" or m.get("waiting"):       # it is up, or knows what it waits for: a new version that was put in place stays
             renew.up()
         if m["t"] == "renewed":                 # the new version is there, and waits for this one to end
@@ -3954,7 +4003,11 @@ class Server:
         self.waits_for()
         early, self.early = self.early, None
         if early:                               # what came due while it was closed. "Ready" has just wiped it off the bar
-            self.push(**dict(getattr(self.session, "rings", dict)() or dict(t="ring"), text=" ".join(early)))
+            card, hid = getattr(self.session, "rings", dict)(), veil.why(getattr(self.session, "host", None))
+            if hid:                             # others see his screen by now
+                for x, was in early:
+                    was or self.session.hides(x, "")
+            self.push(**dict(card or dict(t="ring"), text=card["text"] if hid and card else tongue.say("You have a reminder.") if hid else " ".join(x for x, _ in early)))
         for text in filter(None, (self.lost, accounts.billed() and accounts.BILLED, *getattr(getattr(self.session, "host", None), "unsaid", ()))):         # and what could not start
             self.push(t="note", text=text, **(dict(page="settings/brain") if text == accounts.BILLED else {}))
 

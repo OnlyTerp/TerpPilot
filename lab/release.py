@@ -8,7 +8,7 @@
 The next one: put its number into VERSION, write its part at the top of CHANGELOG.md, commit both on main, and run the first line instead of pushing.
 Stopped halfway, or no internet? Run it again: it goes on where it was, and nothing goes out twice.
 """
-import hashlib, http.client, io, re, subprocess, sys, time, urllib.request, zipfile
+import hashlib, http.client, io, re, subprocess, sys, time, urllib.request, zipfile, zlib
 from pathlib import Path
 
 TOP = Path(__file__).resolve().parents[1]
@@ -59,10 +59,20 @@ def ready(top):
     return version, notes_of(text)[0][1]
 
 
+def packed(top, at="HEAD"):
+    """The ZIP of a commit. autocrlf: the files as they are committed, whatever this PC does to them."""
+    return git("-c", "core.autocrlf=false", "archive", "--format=zip", "--prefix=TerpPilot/", at, top=top)
+
+
+def inside(data):
+    """What is in a ZIP: [(name, its SHA-256)]. The ZIP itself can differ from PC to PC, the files in it cannot."""
+    with zipfile.ZipFile(io.BytesIO(data)) as z: return sorted((i.filename, hashlib.sha256(z.read(i)).hexdigest()) for i in z.infolist())
+
+
 def make(top, out):
     """What a release consists of. The folder inside the ZIP is always called TerpPilot: get.ps1 counts on that, and on the names of the files."""
-    version, notes = ready(top); out = Path(out); out.mkdir(parents=True, exist_ok=True); name = f"TerpPilot-{version}.zip"            # autocrlf: the files as they are committed, whatever this PC does to them
-    data = git("-c", "core.autocrlf=false", "archive", "--format=zip", "--prefix=TerpPilot/", "HEAD", top=top)
+    version, notes = ready(top); out = Path(out); out.mkdir(parents=True, exist_ok=True); name = f"TerpPilot-{version}.zip"
+    data = packed(top)
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         if missing := {f"TerpPilot/{n}" for n in WHOLE} - set(z.namelist()): raise SystemExit(f"Not in the ZIP: {', '.join(sorted(missing))}")
     (out / name).write_bytes(data)
@@ -80,11 +90,16 @@ def fetch(url):
     except (OSError, http.client.HTTPException): return None
 
 
-def published(version, repo):
-    """Is it out, whole and right? Read back from where everybody gets it."""
+def published(version, repo, top, commit):
+    """Is it out, whole and right, and exactly this commit? Read back from where everybody gets it."""
     at = f"{repo}/releases/download/v{version}"
     if not (sums := fetch(f"{at}/SHA256SUMS.txt")) or not (data := fetch(f"{at}/TerpPilot-{version}.zip")): return False
     if sums.decode().split() != [hashlib.sha256(data).hexdigest(), f"*TerpPilot-{version}.zip"]: raise SystemExit(f"v{version} is out, but its ZIP and its checksum do not belong together, so get.ps1 refuses it. main was not changed. Look at {repo}/releases")
+    try: theirs = inside(data)
+    except (zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError, OSError, EOFError): theirs = []
+    if theirs != (ours := inside(packed(top, commit))):
+        other = sorted({n for n, _ in set(theirs) ^ set(ours)})[:5]
+        raise SystemExit(f"v{version} is out, but its ZIP is not what this commit holds: {', '.join(other)}. main was not changed. Do not install it. Look at {repo}/releases, and at who can get into the project")
     return True
 
 
@@ -108,14 +123,14 @@ def publish(top=TOP, repo=REPO, ask=input, wait=60, most=90):
         if git("rev-parse", f"{tag}^{{commit}}", top=top).decode().strip() != mine: raise SystemExit(f"There is a tag {tag} in this folder, on another commit. It never went out. Take it away: git tag -d {tag}. Then run this again")
         git("push", "--quiet", "origin", f"refs/tags/{tag}", top=top)
     # main last: get.ps1 comes from there, and it must not look for a release that is not there yet
-    if out := published(version, repo): print("It is published already.")
+    if out := published(version, repo, top, mine): print("It is published already.")
     else: print(f"GitHub runs the tests and sets it up on a clean Windows now, and publishes it only if both go well: {repo}/actions\nThat can take half an hour. Ctrl+C is fine: run this again later and it goes on from here.", flush=True)
     end = time.monotonic() + most * 60
     while not out:
         if time.monotonic() >= end:
             raise SystemExit(f"Not published yet, and main was not changed. Look at {repo}/actions. A hiccup: 'Re-run failed jobs' there, then run this again. "
                              f"A real mistake: git push --delete origin {tag}; git tag -d {tag}; repair it, commit, and run this again.")
-        time.sleep(wait); out = published(version, repo)
+        time.sleep(wait); out = published(version, repo, top, mine)
     git("push", "--quiet", "origin", f"{mine}:refs/heads/main", top=top)
     print(f"{tag} is out: {repo}/releases/tag/{tag}")
 

@@ -12,6 +12,8 @@ seen, mode, bad = [], dict(way="good"), 0
 
 async def server(request):
     ws = web.WebSocketResponse()
+    if mode["way"] == "sent on" and "again" not in request.query:
+        return web.Response(status=302, headers={"Location": f"http://localhost:{mode['port']}/?again=1"})
     if mode["way"] == "refused":
         return web.Response(status=401)
     await ws.prepare(request); seen.append(("open", request.headers.get("xi-api-key"), dict(request.query))); size = 0
@@ -76,6 +78,7 @@ mode["way"] = "leaves"; once(s); time.sleep(.6); mode["way"] = "good"; seen.clea
 mode["way"] = "tells"; once(s); time.sleep(.6); mode["way"] = "good"; check("or it said that the time is up, and then hung up", (got := once(s)) == "Click Kubek.", (got, s.failed)); mode["way"] = "falls"; once(s); time.sleep(.6); mode["way"] = "good"; check("or the connection was gone without a word", (got := once(s)) == "Click Kubek.", (got, s.failed))
 mode["way"] = "quota"; check("no credits: None", once(s) is None); t = time.perf_counter(); check("then it is not asked at every sentence", once(s) is None and time.perf_counter() - t < .1)
 mode["way"] = "refused"; s = new(); check("wrong key: None, and it says so", once(s) is None and "does not accept the key" in s.trouble() and "test-key" not in s.failed + s.trouble(), s.failed)
+seen.clear(); mode["way"] = "sent on"; s = new(); check("sent on to another address: neither the key nor his voice goes there", once(s) is None and not seen and "another address" in (s.failed or ""), (seen, s.failed))
 mode["way"] = "good"
 
 

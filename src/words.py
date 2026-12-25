@@ -609,7 +609,7 @@ def verdict(text):
     noes = {drawn(w) for w in said}
     if AGAINST & (noes if said[0] in AGAINST else noes - tongue.harmless()):
         return False
-    if "?" in text or not WHOLE.match(" ".join(clean(text))):
+    if "?" in text or not WHOLE.match(re.sub(r"\b(definitely|absolutely) so$", r"\1", re.sub(r"\bdo so$", "do it", " ".join(clean(text))))):
         return None
     for n in (3, 2, 1):
         if " ".join(said[:n]) in YES and set(said[n:]) <= AFTER_YES:

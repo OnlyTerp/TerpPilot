@@ -152,7 +152,10 @@ class Scribe:
                 return self.line[0]
         await self.hang_up()
         ask = dict(model_id=MODEL, audio_format=f"pcm_{RATE}", commit_strategy="manual", no_verbatim="true", language_code=self.language, keepalive_interval_ms=5000)
-        web = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None, sock_connect=3))
+        async def elsewhere(*_):
+            raise ConnectionError("ElevenLabs sent me to another address")
+        watch = aiohttp.TraceConfig(); watch.on_request_redirect.append(elsewhere)         # aiohttp would take the key and his voice along to wherever that is
+        web = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None, sock_connect=3), trace_configs=[watch])
         try:
             ws = await asyncio.wait_for(web.ws_connect(f"{self.where}?{urlencode(ask)}", headers={"xi-api-key": self.key}), 4)
         except BaseException:

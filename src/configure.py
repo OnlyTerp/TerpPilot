@@ -46,7 +46,7 @@ def get(url, send=None, wait=2):
 
 def base(address):
     """What people type, as the address of an OpenAI-style service."""
-    address = address if "://" in address else "http://" + address
+    address = parts.full(address)
     return address.rstrip("/") if urlsplit(address).path.strip("/") else address.rstrip("/") + "/v1"
 
 
@@ -191,17 +191,32 @@ def local(a):
     return out
 
 
+def host(address):
+    """Whose address this is. Without one it is OpenAI's."""
+    try:
+        return urlsplit(base(address)).hostname if address else "api.openai.com"
+    except ValueError:
+        return ""
+
+
 def api(a):
-    key = a.key or (input("\n    Name of the environment variable that holds your key, never the key itself [ANTHROPIC_API_KEY]: ").strip() if not a.yes else "") or "ANTHROPIC_API_KEY"
-    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{2,60}", key) or key.startswith("sk"):
+    usual = "ANTHROPIC_API_KEY" if not a.address or a.maker == "anthropic" else next((name + "_API_KEY" for name, at in dict(SERVICES, OPENAI="").items() if host(at) == host(a.address)), "")       # a key goes to nobody but its own service
+    key = a.key or (input(f"\n    Name of the environment variable that holds your key, never the key itself{f' [{usual}]' if usual else ''}: ").strip() if not a.yes else "") or usual
+    if not key:
+        stop("Say as well which key belongs to that address, with -Key and the name of the environment variable that holds it.")
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{2,60}", key) or key.startswith("sk") or parts.is_key(key):
         stop("That has to be the NAME of an environment variable, such as OPENROUTER_API_KEY. Never put the key itself here.")
     maker = a.maker or ("openai" if a.address or "ANTHROPIC" not in key.upper() else "anthropic")
     out = dict(use="api", maker=maker, key=key)
     address = a.address or next((at for name, at in SERVICES.items() if maker == "openai" and name in key.upper()), "")
-    if not address and maker == "openai" and "OPENAI" not in key.upper() and not a.yes:
+    if not address and maker == "openai" and "OPENAI" not in key.upper():
+        if a.yes:
+            stop(f"Say as well where {key} belongs, with -Address and the address of its service.")
         address = input("    Address of the service [https://api.openai.com/v1]: ").strip()
     if address:
         out["address"] = base(address)
+        if to := parts.bare(out):
+            print(f"    Careful with {to}: {parts.BARE[0].lower() + parts.BARE[1:]}")
     if not os.environ.get(key):
         print(f"    {key} is not set on this PC yet. {set_it(key)}")
     if a.model:
@@ -347,9 +362,10 @@ def main():
     rest = {}
     if more and not a.brain and had:                        # the same service, with something else about it. What he did not name stays
         moved = a.address and base(a.address) != was.get("address", "") or a.maker and a.maker != parts.read()["brain"]["maker"]
-        if source == "api" and not (a.address or a.maker):              # and so does the model, which another service may not have
+        if source == "api" and not (a.address or a.maker) and a.key in ("", was.get("key", "")):              # and so does the model, which another service may not have
             a.model, a.maker = a.model or was.get("model", ""), parts.read()["brain"]["maker"]
-        a.address, a.key, a.maker = a.address or was.get("address", ""), a.key or was.get("key", ""), a.maker or was.get("maker", "")
+        if a.key in ("", was.get("key", "")) and (a.key or not a.address or host(a.address) == host(was.get("address", ""))):       # another key, or another service: the old one of the other two does not belong to it
+            a.address, a.key, a.maker = a.address or was.get("address", ""), a.key or was.get("key", ""), a.maker or was.get("maker", "")
         rest = {k: v for k, v in was.items() if k in ("effort", "rules", *(() if moved else ("sees", "context", "extra"))) and (brain, k, v) != ("local", "effort", "none")}         # that one was measured, for the model he had. And what one service wants to be sent, another may refuse, every time
     voices = [("chatgpt", "Live voice, on your ChatGPT plan. Sounds best"), ("local", "On this PC only: Whisper hears you, Windows' own voice answers"), ("none", "Typing only")]
     voice = a.voice or (spoke if had and not a.brain and not asked else

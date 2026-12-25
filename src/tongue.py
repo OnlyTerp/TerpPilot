@@ -465,7 +465,7 @@ def stops(text):
         return False
     said, last = w.lead.sub("", said), w.lead.sub("", last)         # "äh stopp", and "nein stopp", "mais arrête" where that cannot be "don't stop"
     kept = lambda x: ends(x) or bool(w.behind.search(x)) and ends(w.behind.sub("", x))        # "para tío"
-    return kept(said) or kept(last) and all(map(w.before.fullmatch, front))
+    return kept(said) or kept(last) and all(w.before.fullmatch(x) or w.yes.fullmatch(x) for x in front)         # "ja, stopp" as well: English has "yeah, stop"
 
 
 def reason(rest, front=""):
