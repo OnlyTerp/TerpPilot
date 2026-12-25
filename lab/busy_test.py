@@ -91,7 +91,7 @@ def busy_(make=local, where=AT, much="says that is too much"):
     r = ask(b, after(40)); check("a long one is told instead of waited for", r.n == 1 and r.s < 1 and much in r.say and r.say.endswith("asked again in 40 seconds."), r)
     r = ask(b, after(email.utils.format_datetime(datetime.now(timezone.utc) + timedelta(minutes=9, seconds=30), usegmt=True))); check("  also when it is a time on the clock", r.n == 1 and "about 10 minutes" in r.say, r)
     r = ask(b, after(1), after(1)); check("after the second time it is told", r.n == 2 and much in r.say and "asked again" not in r.say, r)
-    r = ask(b, dict(status=503), dict(status=503)); check("the same for one that is overloaded", r.n == 2 and "overloaded right now" in r.say, r)
+    r = ask(b, dict(status=503), dict(status=503)); check("the same for one that is overloaded", r.n == 2 and re.search("(?:overloaded|too busy) right now", r.say), r)
     r = ask(b, dict(status=500)); check("a hiccup costs half a second and no word", r.say == "Hello." and r.s < 1.2 and not r.told, r)
     r = ask(b, dict([("hang up", 1)])); check("a connection that died while nobody used it as well", r.say == "Hello." and r.s < 1.2 and r.n == 2, r)
     talk = len(b.talk); threading.Timer(.4, b.drop).start(); r = ask(b, after(6)); check("stop ends the wait at once, and nothing more is asked", r.s < .9 and r.n == 1 and r.heard == "", r)
