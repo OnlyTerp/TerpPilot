@@ -5,6 +5,7 @@ happens here, without a model. Where a press is something that asks for a yes, t
 is good for exactly these items and these buttons: whatever is not on the list, or no longer says what it said there, asks again or is left out.
 """
 import csv
+import decimal
 import io
 import json
 import re
@@ -48,15 +49,31 @@ tokens = lambda text: re.findall(r"(?:[^\W\d_]|')+", str(text).casefold().replac
 flat = lambda text: " ".join(str(text or "").split()).casefold()
 
 
-def rewritten(value, got):
-    """Is that what was typed, only written the form's own way? 1200 as 1,200.00, but not 2.000, which can be two thousand, as 2.00. And a long number with brackets and dashes in it."""
-    from across import alike            # that one is built on this file's neighbours, and starts slower
-    bare, either = lambda x: re.sub(r"[\s()/+-]", "", x), lambda x: re.fullmatch(r"-?[1-9]\d{0,2}\.\d{3}", re.sub(r"[\s$€£]", "", x))        # two, or two thousand
-    return alike(value, got) and not either(value) and not either(got) or bool(PHONE.fullmatch(value) and PHONE.fullmatch(got)) and len(bare(value)) > 5 and bare(value) == bare(got) and not re.fullmatch(r"\(\d+\)", got)
+def numbers(text):
+    """Every number this can be, to the last digit: 1,200.00 and 1\u2019200 are one, 2.000 can be two or two thousand. 0012 is none, that is a code."""
+    text, out = re.sub(r"[\s$\u20ac\u00a3%]", "", text), set()
+    for mark, other in (".", ","), (",", "."):
+        if (m := re.fullmatch(rf"([-+]?)([1-9]\d{{0,2}}([{other}'\u2019])(?:\d{{2,3}}\3)*\d{{3}}|0|[1-9]\d*|)(?:[{mark}](\d+))?", text)) and (m[2] or m[4]):
+            out.add(decimal.Decimal(f"{m[1]}{re.sub(r'[^0-9]', '', m[2]) or 0}.{m[4] or 0}"))
+    return out
+
+
+def rewritten(value, got, typed=True):
+    """Is that what was typed, only written the form's own way? 1200 as 1,200.00, and a long number with brackets and dashes in it. typed: the box says something else since, so what stands there came from it."""
+    bare, signs = lambda x: re.sub(r"[\s()/+-]", "", x), lambda x: set(re.findall(r"[$\u20ac\u00a3]", x))
+    if PHONE.fullmatch(value) and PHONE.fullmatch(got) and len(bare(value)) > 5 and bare(value) == bare(got) and not re.fullmatch(r"\(\d+\)", got):
+        return True
+    if ("%" in value) != ("%" in got) or signs(value) and signs(got) and signs(value) != signs(got):
+        return False
+    a, b = numbers(value), numbers(got)
+    if len(a) == 2 and "," in value:            # 1,200 is twelve hundred. 2.000 can be two as well, and nobody knows which the form took it for
+        a = {max(a, key=abs)}
+    return len(a) == 1 and (a <= b if typed else a == b)
 
 
 class Bulk:
     DO, stood, window, slow = {"each"}, None, None, SLOW
+    took = {}                               # what the form made of what was typed for this row, by the field: (typed, shown)
     SHORT = '''each: "all of these", "every ...", "the first three": one step, never single clicks. {"do":"each","id":12,"only":"about cats"} this button on every item that fits, also further down; "most":3. {"do":"each","rows":"clipboard","then":[14]} a form filled once per row, 14 saves it. No say.
 More: certain ids, a second button after each, columns by hand, rows he did himself.'''
     WHEN = re.compile(r"(?i)\b(?:(?:delete|remove|archive|mark|like|unlike|follow|unfollow|unsubscribe|(?:un)?tick|check|uncheck|accept|decline|mute|add|star|report)\b.*\b(?:all|every\w*|each|these|those|(?:first|last|next) (?:\d+|two|three|four|five|six|ten|dozen)))\b")          # his words that need all of PROMPT at once
@@ -958,7 +975,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
 
     def enter(self, item, where, then):
         """One row: every field, then the button that saves, then what the form makes of it. A row that did not go in is never saved twice."""
-        L, end, tries = self.terppilot, time.perf_counter() + 4, 0
+        L, end, tries, self.took = self.terppilot, time.perf_counter() + 4, 0, {}
         cells = list(zip((row for row, _ in where), item["cells"]))
         while True:                         # some forms are built anew after every save, or empty themselves only a moment later
             rows = self.whole()
@@ -1020,7 +1037,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         return row["id"] if self.web else (row["label"], row.get("hint"))
 
     def holds(self, row, value):
-        """Is this in the field?"""
+        """Is this in the field? To the letter, or as the form wrote it when it was typed. What only looks like the same number can stand there from the row before."""
         if value is None:                   # it stays as the form has it
             return True
         if row["role"] == "CheckBox":
@@ -1029,7 +1046,14 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                 raise pilot.Stop(f"{value[:40]!r} is neither yes nor no for {row['label'][:40] or 'a box to tick'}")
             return on == (flat(value) in YES)
         got = self.text_in(row)
-        return flat(got) == flat(value) or row["role"] in ("Edit", "Spinner") and bool(value and got) and rewritten(value, got)
+        return flat(got) == flat(value) or bool(got) and self.took.get(self.key_of(row)) == (value, got)
+
+    def shows(self, row, value, old=None):
+        """Does it say this, in the form's own way of writing? old: what it said before this was typed."""
+        if self.holds(row, value):
+            return True
+        got = self.text_in(row)
+        return row["role"] in ("Edit", "Spinner") and bool(value and got) and rewritten(value, got, got != old)
 
     def put(self, row, value, item=None):
         """One field, and a look whether it took."""
@@ -1041,6 +1065,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             what = self.terppilot.risk(step, w, value)         # his address stood on the card, so it had its yes
         if what:
             raise pilot.Stop("it has the address of your Claude account in it, and the card had no room for that" if what.endswith("Claude account in it") else f"I do not put {value[:40]!r} in from a list")
+        old = "" if row["role"] == "CheckBox" else self.text_in(row)
         if row["role"] == "CheckBox":
             self.tap(row)
         elif not self.web:
@@ -1052,13 +1077,15 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             try:
                 w.set(row, value)
             except pilot.Stop:              # it does not show the very same letters, and may still have taken it
-                if not self.holds(row, value):
+                if not self.shows(row, value, old):
                     raise
         end = time.perf_counter() + 1
-        while not self.holds(row if self.web else self.now(row) or row, value):
+        while not self.shows(here := row if self.web else self.now(row) or row, value, old):
             if time.perf_counter() > end:
                 raise pilot.Stop(f"{row['label'] or 'a field'} did not take {value[:40]!r}")
             time.sleep(.03)
+        if row["role"] != "CheckBox":
+            self.took[self.key_of(here)] = value, self.text_in(here)
 
     @staticmethod
     def listed(item, texts):
@@ -1090,7 +1117,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             if not why:
                 rows = self.whole()
                 there = [(self.now(row, rows), value) for row, value in full]
-                if any(r and not self.holds(r, value) for r, value in there) or self.listed(item, [x for x in said if not ASKS.search(x)]):
+                if any(r and not (self.shows(r, value) or numbers(value) & numbers(self.text_in(r))) for r, value in there) or self.listed(item, [x for x in said if not ASKS.search(x)]):
                     return None
                 gone = None if all(r for r, _ in there) else gone or time.perf_counter()
                 still = time.perf_counter() if gone and self.web and loading() else still

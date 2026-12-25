@@ -121,9 +121,13 @@ def writes():
     for old in ("", "2"):
         form = Form("Name", "Price", write=german); form.now["Price"] = old; g = Room(form); b = g.go([["Name", "Price"], ["Ada", "2.000"]])
         check(f"two thousand as a German writes it, 2.000, is not 2.00, and not the {old!r} that was there", g.form.saved == [] and "did not take" in b, (g.form.saved, b))
-    for value, old, write, kept in ("0.05", "0.05%", lambda label, x: x, "0.05"), ("1,200.00", "", lambda label, x: x.replace(",", "") if label == "Price" else x, "1200.00"), ("2", "2.000", lambda label, x: x, "2"):
+    for value, old, write, kept in ("0.05", "0.05%", lambda label, x: x, "0.05"), ("1,200.00", "", lambda label, x: x.replace(",", "") if label == "Price" else x, "1200.00"), ("2", "2.000", lambda label, x: x, "2"), ("2,500", "2500", lambda label, x: x, "2,500"), ("$1200", "\u20ac1200", lambda label, x: x, "$1200"), \
+            ("123456789012345679", "123456789012345678", lambda label, x: x, "123456789012345679"), ("1200", "", lambda label, x: "1\u2019200.00" if label == "Price" else x, "1\u2019200.00"), ("5", "", lambda label, x: "5.000" if label == "Price" else x, "5.000"), ("1200", "", lambda label, x: "\u20ac1.200,00" if label == "Price" else x, "\u20ac1.200,00"):
         form = Form("Name", "Price", write=write); form.now["Price"] = old; g = Room(form); b = g.go([["Name", "Price"], ["Ada", value]])
         check(f"{value} where {old!r} stood is saved as {kept}", g.form.saved == [("Ada", kept)], (g.form.saved, b))
+    for value, shown in ("$1200", "\u20ac1200"), ("5", "5%"), ("1200", "1\u201920.00"), ("123456789012345679", "123456789012345680"), ("0012", "12"):
+        g = Room(Form("Name", "Price", write=lambda label, x: shown if label == "Price" else x)); b = g.go([["Name", "Price"], ["Ada", value]])
+        check(f"{value} that became {shown} was not taken", g.form.saved == [] and "did not take" in b, (g.form.saved, b))
     check("one that makes 12.00 out of it has not", r.form.saved == [] and "did not take" in a, (r.form.saved, a))
     def late(form):                         # what was typed is tidied up by the press itself, and what is wrong comes a moment later
         form.now["Price"] = f"{float(form.now['Price']):,.2f}"

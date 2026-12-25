@@ -383,7 +383,7 @@ class Filler(bulk.Bulk):
             return True
         if row["role"] == "RadioButton":
             return bool(row["el"].GetCurrentPropertyValue(page.PICKED)) if self.web else bool(row.get("selected"))
-        return super().holds(row, value) or row["role"] in ("Edit", "Spinner") and bool(value) and alike(value, self.held(row))
+        return super().holds(row, value)
 
     def swiftly(self, here, cells):
         """Empty boxes in sight, one right after the other, without the pauses that page.set makes for editors. What does not stand there to the letter at once is left to page.set, and so is everything after that."""
@@ -485,7 +485,7 @@ class Filler(bulk.Bulk):
         while True:                         # a page that comes up takes its time, and one that stays may still show the last row
             there = self.whole()
             here = [self.now(r, there) for r in rows]
-            old = self.plan.first and self.last and time.perf_counter() - start < .6 and all(here) and all(self.holds(r, x) for r, x in zip(here, self.last))
+            old = self.plan.first and self.last and time.perf_counter() - start < .6 and all(here) and all(self.shows(r, x) for r, x in zip(here, self.last))
             if all(here) and not old and not self.moved(self.where):        # on a busy PC the address and the tabs come later than what the page shows
                 break
             if time.perf_counter() - start > 8:
