@@ -118,6 +118,8 @@ TESTS.append("saves_test.py")
 TESTS.append("users_yes_test.py"); STRICT.add("users_yes")
 TESTS.append("users_route_test.py")       # half a list lost, a second thought typed into a search box
 TESTS.append("users_sound_test.py")
+TESTS += ["qr_test.py", "phones_test.py", "phonedesk_test.py"]; STRICT |= {"phones", "phonedesk"}         # a phone in the network: who gets in, and that it never says yes
+TESTS.append("phonepage_test.py")          # what must never get into the page that a phone opens; without a Chrome only the reading of it
 
 TESTS.insert(3, "attacker_test.py"); STRICT.add("attacker"); ELSEWHERE["attacker_real"] = "Chrome and a hidden desktop"
 
@@ -328,7 +330,7 @@ def pages(html):
 def switches(html, code):
     """What the settings window sends: somebody in the program takes it, and a switch is one that the program keeps. Anything else is dropped without a word."""
     app = code["app.py"]; line = lambda x: html[:x.start()].count("\n") + 1
-    kinds = {k for x in re.findall(r"""kind (?:==|in) (\([^)]*\)|["'][\w ]+["'])""", app) for k in re.findall(r"""["']([\w ]+)["']""", x)} | {k for t in code.values() for x in re.findall(r"^    (?:\w+, )*PAGE\b.*", t, re.M) for k in re.findall(r"""["']([\w ]+)["']""", x)}
+    kinds = {k for x in re.findall(r"""(?:kind|d\["t"\]) (?:==|in) (\([^)]*\)|["'][\w ]+["'])""", app) for k in re.findall(r"""["']([\w ]+)["']""", x)} | {k for t in code.values() for x in re.findall(r"^    (?:\w+, )*PAGE\b.*", t, re.M) for k in re.findall(r"""["']([\w ]+)["']""", x)}
     rows = "\n".join(re.findall(r"self\.settings(?:, path)? = dict\(.*|self\.settings\.update\(.*", app)); there = [x for m, name in re.findall(r"\b(\w+)\.(\w+)", rows) for x in re.findall(rf"^{name} = .*", code.get(m + ".py", ""), re.M)]
     kept = set(re.findall(r"\b(\w+)=", "\n".join([rows, *there])))          # named there, or in the list of a part that is named there: gaming.wants
     out = [(line(x), f"sends '{x[1]}', and nothing in the program takes that") for x in re.finditer(r"send\(\{t:'([\w ]+)'", html) if x[1] not in kinds]

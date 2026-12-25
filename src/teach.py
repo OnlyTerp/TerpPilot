@@ -664,7 +664,7 @@ class Teach:
 
     def noted(self, request, result):
         """What he asked for in words while he showed the rest by hand is a step as well."""
-        if self.watch and not self.watch.rows and (result or {}).get("status") == "done" and not any(s.get("do") in ("teach", "lesson") for s in result.get("steps") or []) and not sent.BOOK.here():
+        if self.watch and not getattr(self.host, "by_phone", False) and not self.watch.rows and (result or {}).get("status") == "done" and not any(s.get("do") in ("teach", "lesson") for s in result.get("steps") or []) and not sent.BOOK.here():
             self.watch.steps.append(dict(do="ask", text=one(request, 300), name="", role="", when=time.time(), asks=False, hwnd=None))
             self.watch.show(cap(request))
 
@@ -691,6 +691,8 @@ class Teach:
             self.watch.todo.put("end")
 
     def serve(self, step, window=None):
+        if getattr(self.host, "by_phone", False):         # what is kept here runs later as his own word
+            raise Trouble("showing me something is done at the PC")
         do = dict(watch=self.begin, done=self.done, drop=self.drop, undo=self.undo, name=self.name, blank=self.blank, less=self.less, step=self.step).get(str(step.get("act")))
         if not do:
             raise Trouble(f"{step.get('act')!r} is not something I can do with what he shows me")

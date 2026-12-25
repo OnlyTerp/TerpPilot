@@ -721,7 +721,8 @@ After these, end with done and no expect.'''
         if not wanted(kind, self.host.said or ""):
             raise Trouble("he did not ask for this himself, so it was not done")
         now = getattr(self.host, "order", "") or self.host.said             # "tell me when the pasta is done" was about the pasta
-        if (not wanted(kind, now) or any(foreign(t, said) for t in texts) or what and kind == "watch" and only_told(now)) and not self.host.approve(what, "; ".join(texts)):
+        later = getattr(self.host, "by_phone", False) and texts and not (kind == "schedule" and self.only_words(texts[0]))         # what runs later runs as his own word, so a phone needs his yes for it. A reminder only rings
+        if (later or not wanted(kind, now) or any(foreign(t, said) for t in texts) or what and kind == "watch" and only_told(now)) and not self.host.approve(what, "; ".join(texts)):
             raise Declined("he said no, so nothing was saved")
 
     # ---- routines ----------------------------------------------------------
@@ -787,6 +788,8 @@ After these, end with done and no expect.'''
         old, hit = self.steps(name), self.which_step(name, step.get("step"))
         if len(old) == 1:
             raise Trouble("that is its only step; delete the routine instead")
+        if getattr(self.host, "by_phone", False) and not self.host.approve(f"Take this out of {name}", hit):
+            raise Declined("he said no, so it stays as it is")
         return self.store(name, [x for x in old if x is not hit])
 
     def which_step(self, name, words_):
@@ -806,7 +809,7 @@ After these, end with done and no expect.'''
     def keep(self, step, _):
         """What he did last, up to the last long pause, becomes a routine."""
         name = one(step.get("name"))
-        self.his("routine", f"Save {name}", name)
+        self.his("routine", f"Save {name}", *([] if getattr(self.host, "by_phone", False) else [name]))
         got, last = [], time.time()
         for at, text, counted in reversed(self.recent):
             if last - at > 300:
@@ -817,6 +820,8 @@ After these, end with done and no expect.'''
         got = [x for n, x in enumerate(got) if not n or key(x) != key(got[n - 1])][-int(step.get("last") or 25):]
         if not got:
             raise Trouble("there is nothing recent to remember")
+        if getattr(self.host, "by_phone", False) and not self.host.approve(f"Save {name}", "; ".join(got)):         # only now it is known what it would be
+            raise Declined("he said no, so nothing was saved")
         self.replaces(name, got)
         return self.store(name, got)
 

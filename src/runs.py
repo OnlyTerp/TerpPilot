@@ -107,6 +107,7 @@ class Runs:
         self.lesson, self.which, self.lately, self.sign = tutor.Lesson(), None, ("", 0), secrets.token_hex(8)
         self.errands = []               # what a schedule or a watcher has handed in and is not through yet
         self.pausing, self.since_run, self.own, self.doing = False, False, False, ""        # doing: the step of a run that is being done. since_run: he asked for something else after the run. own: this request was about a routine
+        self.started = threading.local()        # phone: the run in this thread was started from his phone
 
     # ---- his words ---------------------------------------------------------
     def sure(self, act, **more):
@@ -253,7 +254,8 @@ class Runs:
         self.watched = None
         if name:
             self.lately = name, time.time()
-        threading.Thread(target=self.go, args=(name, asks, self.turn, todo, run), daemon=True).start()
+        phone = getattr(self.host, "by_phone", False)          # it was started there, so no step of it counts as his own word
+        threading.Thread(target=self.go, args=(name, asks, self.turn, todo, run, phone), daemon=True).start()
 
     # ---- running -----------------------------------------------------------
     def written(self, run):
@@ -277,10 +279,11 @@ class Runs:
             return self.host.push(t="habit", do="course", steps=[])
         self.host.push(t="habit", do="course", name=s["name"], steps=[dict(text=x, state=y or "todo") for x, y in zip(s["steps"], s["state"])], at=s["at"], how=s["how"], why=s["why"], going=going, can=course.can(run, going))
 
-    def go(self, name, asks, turn, todo, run):
+    def go(self, name, asks, turn, todo, run, phone=False):
         """Every step is a request of its own, so each one is read back, and asked about if it sends or deletes something."""
         bad, start, shown, late, ask, n, ended = [], time.perf_counter(), any(seen for _, seen, _ in asks), False, "", 0, False
         title, on = sentence(name) or "Your request", lambda: self.turn == turn and not self.closed
+        self.started.phone = phone
         try:
             for at in todo:
                 ask, seen, cue = asks[at]
@@ -365,7 +368,8 @@ class Runs:
         """One step, as a request of its own."""
         self.doing, hwnd, self.watched = " ".join(words.clean(text)), self.watched, None
         try:                                    # he may be in another window by now, and "type hello" is not for that one
-            return self.host.do(text, **(dict(window=hwnd) if hwnd and self.front() != hwnd else {}))
+            phone = getattr(self.started, "phone", False)
+            return self.host.do(text, **(dict(window=hwnd) if hwnd and self.front() != hwnd else {}), **(dict(phone=phone) if phone else {}))
         finally:
             self.doing = ""
 
@@ -610,6 +614,8 @@ class Runs:
         except ValueError as e:
             raise trouble(e)
         shown = {k: v for k, v in self.state["routines"][name].items() if k != "steps"}
+        if getattr(self.host, "by_phone", False) and not self.host.approve(f"Change {name}", "; ".join([*([edit["new"]] if edit["act"] in ("rename", "copy") else []), *new])):       # what runs later runs as his own word
+            raise Declined("he said no, so it stays as it is")
         if edit["act"] in ("rename", "copy"):
             self.store(edit["new"], new, shown=shown, instead=name if edit["act"] == "rename" else None, also=self.callers(name, edit["new"]) if edit["act"] == "rename" else {})
             if edit["act"] == "rename" and self.state["course"].get("name") == name and name not in self.running:
@@ -627,6 +633,8 @@ class Runs:
         self.own = True
         if not self.certain(step):
             raise Trouble("he did not ask for this himself, so it was not done")
+        if getattr(self.host, "by_phone", False):              # what he teaches runs later as his own word
+            raise Trouble("a routine is taught at the PC, not from the phone")
         if "start" in step:
             return self.aloud(step, self.lesson.begin(step["start"]))
         text = self.lesson.do(step["edit"])

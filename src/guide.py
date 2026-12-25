@@ -315,6 +315,7 @@ class Lesson:
 
     def __init__(self, host, goal, window, one=False, video=None):
         """video: this is one step of a video he follows (follow.py): note, what it said; beside, its window; step, which one; first, what it said to press, if it did; after(say, good), who hears the end."""
+        self.phone = getattr(host, "by_phone", False)          # it was asked for there, so what is handed over is not his own word either
         self.host, self.goal, self.one, self.window, self.video = host, goal, one, window, video or {}       # one: "where is it?", a single pointer
         self.open, self.bell, self.inbox = True, threading.Event(), deque()
         self.n, self.step, self.past, self.ahead = 1, None, [], {}
@@ -1040,7 +1041,7 @@ class Lesson:
 
     def hand(self, request, s=None):
         def work():
-            r = self.host.do(request, **(dict(window=self.sight.at["window_id"]) if self.video else {})) or {}      # he may still have the video in front
+            r = self.host.do(request, **(dict(phone=self.phone) if self.phone else {}), **(dict(window=self.sight.at["window_id"]) if self.video else {})) or {}      # he may still have the video in front
             if not self.open:
                 self.lending = None             # nobody reads the inbox any more
             elif s:

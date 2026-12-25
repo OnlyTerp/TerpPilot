@@ -89,6 +89,7 @@ input,select{min-width:0;max-width:100%}.tight header .do{flex-wrap:wrap;min-wid
 /* one run of a routine, step by step */
 .run .do{flex-wrap:wrap;margin:8px 0 0 23px}.run ol{list-style:none;padding:0;margin:10px 0 0 23px;font-size:13px}.run li{display:grid;grid-template-columns:2.2ch 10px minmax(0,1fr) auto;gap:0 10px;padding:4px 0;align-items:baseline;color:var(--dim)}
 .run li .n,.run li .is{color:var(--low);font-variant-numeric:tabular-nums}.run li .n{text-align:right}.run li .t{font-size:13px;font-weight:400}.run li.now,.run li.here{color:var(--ink)}.run li.now .is{color:var(--lime)}.run li.failed .is{color:var(--red)}.run .item{padding-bottom:0;grid-template-columns:10px minmax(0,1fr)}.run .dot.todo{background:none;box-shadow:inset 0 0 0 1px var(--low)}
+.pair{grid-column:1/3;display:flex;flex-wrap:wrap;gap:18px;margin-top:10px;align-items:flex-start}.pair svg{width:196px;height:196px;border-radius:10px;flex:none}.pair>div{flex:1 1 250px;display:grid;gap:7px}.pair+.code,.code+.do,.set>div+.do{margin-top:10px}.pair .t b{font:600 19px/1.4 Consolas,monospace;letter-spacing:.06em;user-select:text}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head>
 <body>
@@ -132,7 +133,7 @@ const empty=(b,t)=>el('div','empty',el('b','',b),ty(t));
 /* A formatter is dear to make, and a long history needs hundreds of times. One serves for all that is drawn in one go, and no longer: he may change his clock or his language. */
 let forms={};const form=(d,how)=>isNaN(d)?'Invalid Date':(forms[how]||(setTimeout(()=>forms={}),forms[how]=new Intl.DateTimeFormat([],HOW[how]))).format(d),HOW={time:{hour:'2-digit',minute:'2-digit',hour12:false},day:{weekday:'long',day:'numeric',month:'long'},weekday:{weekday:'long'}};
 const secs=ms=>ms==null?'':ms<100?'under 0.1 s':ms<9950?(ms/1000).toFixed(1)+' s':Math.round(ms/1000)+' s';
-function go(p){writing=null;if(page==='agents')seen(...work.values());page=['history','last','agents','routines','lists','memory','usage','settings'].includes(p)?p:'history';document.querySelectorAll('nav button').forEach(b=>b.dataset.page===page?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));$('main').scrollTop=0;ask();draw()}
+function go(p){writing=null;if(code&&p!=='settings'){send({t:'phone',do:'cancel'});uncode(true)}if(page==='agents')seen(...work.values());page=['history','last','agents','routines','lists','memory','usage','settings'].includes(p)?p:'history';document.querySelectorAll('nav button').forEach(b=>b.dataset.page===page?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));$('main').scrollTop=0;ask();draw()}
 function ask(){if(page==='history')send({t:'history'});if(page==='last')look();if(page==='agents'){book();send({t:'agent',do:'list'});send({t:'work',do:'list'});if(!apps)setTimeout(()=>{if(!apps){apps=[];soon()}},10000)}if(page==='routines')send({t:'habit',do:'list'});if(page==='lists')send({t:'lists',do:'list'});if(page==='memory'){send({t:'memory',do:'list'});send({t:'pin',do:'list'})}if(page==='settings'){send({t:'choose',do:'look'});send({t:'agent',do:'hook'});send({t:'agenda',do:'look'});send({t:'styles',do:'list'});send({t:'obs',do:'look'});send({t:'skills',do:'list'})}}
 function head(title,...right){return el('header','',el('div','',el('h1','',title)),...right)}
 let notices=null;
@@ -263,6 +264,7 @@ settings(){const out=el('div','page',head('Settings')),P=C?parts():{},group=(tit
   obs&&obsBox(set_),
   cal&&calendar(set_),
   set_('Let other agents use this PC','Claude Code, Codex or a script can work in your windows. You let each program in once, and anything risky still waits for your yes.','It is let in by the name Windows has for it, and that name is on the question. Switching this off forgets who you let in. When you want something yourself, they stop.',flip('Let other agents use this PC',!!set.agents,on=>{on&&open.add('more Let other agents use this PC');set.agents=on;send({t:'set',agents:on});draw()}),set.agents&&open.has('more Let other agents use this PC')&&el('div','code',el('code','',line),copy)),
+  phoneBox(set_),
   set_('Say when an agent waits','Once, when one of your AI apps has waited for you for two minutes, or has written nothing for twenty.','',sw('Say when an agent waits','nudge',set.nudge!==false)),
   hook&&set_('Answer Claude Code here','When it asks for a permission, you are asked here too and can say yes or no.','It goes on asking in its own window. This adds a few lines to its settings file; you see them first.',flip('Answer Claude Code here',hook.on,on=>send({t:'agent',do:'hook',on})),hook.why&&el('p','',hook.why+'.')));
  group('Limits',set_('So that nothing uses up your plan','For a call that was forgotten, and an agent that goes in circles.','A call also ends when a television goes on talking: only what you ask counts.',null,
@@ -350,6 +352,23 @@ function texts(){const form=(was,text)=>{const k='text '+was,n=keyed(el('input')
 function skills(){const n=craft.rows.filter(x=>x.on).length;
  return fold('skills','Skills',craft.rows.length?n+' of '+craft.rows.length+' on.'+(n?' Say "use my '+craft.rows.find(x=>x.on).name+' skill".':''):'None yet. Say "make a skill out of what we just did".','Yours, those of your Claude Code plugins, and those of the project in front. Each is shown to you before it is used for the first time. Off means it is never used and never named to a model.',()=>[...craft.rows.map(x=>{const s=flip(x.name,x.on,on=>send({t:'skills',do:'switch',id:x.id,on}));s.dataset.k='skill '+x.id;
   return el('div','pick',el('i'),el('div','',el('div','t',x.name),el('div','o',x.about||'It does not say what it is for')),el('div','side',s),x.of?el('div','r','From '+x.of):null)}),craft.more?el('div','more','And '+craft.more+' more'):null])}
+/* His phone as a remote control: phones.py. The code is only ever here, and goes when its time is up, when it was used and when he leaves the page */
+let phone={},code=null;
+function qr(rows){const at='http://www.w3.org/2000/svg',n=rows.length+8,s=document.createElementNS(at,'svg'),add=(tag,all)=>{const e=document.createElementNS(at,tag);for(const[k,v]of Object.entries(all))e.setAttribute(k,v);s.append(e)};
+ s.setAttribute('viewBox','0 0 '+n+' '+n);s.setAttribute('role','img');s.setAttribute('aria-label','QR code with the address and the code beside it');s.setAttribute('shape-rendering','crispEdges');add('rect',{width:n,height:n,fill:'#fff'});
+ add('path',{fill:'#000',d:rows.map((r,y)=>[...r].map((x,i)=>x==='1'?'M'+(i+4)+' '+(y+4)+'h1v1h-1z':'').join('')).join('')});return s}
+function uncode(quiet){if(!code)return;code=null;if(!quiet&&page==='settings')soon()}
+function phoneBox(row){const name='Use it from your phone',more=open.has('more '+name),all=phone.phones||[],box=[];
+ if(set.phone){if(phone.why)box.push(el('p','no',phone.why+(/[.?!]$/.test(phone.why)?'':'.')));else if(!phone.on)box.push(el('p','','Opening'));
+  if(code){const time=el('span','ms',left(code.until));time.dataset.at=code.until;const[where]=code.url.split('/#');
+   box.push(el('div','pair',qr(code.qr),el('div','',el('p','','Point the camera of your phone at this. Or open the address there and type the code.'),el('div','t',where),el('div','t',el('b','',code.code.replace(/^(.{5})/,'$1 '))),
+    el('p','','The phone warns you once that it cannot check this PC. The certificate was made here, so that is expected: go on, under Advanced or Show details.'),el('p','','Then the phone shows three digits, and the bar here asks you. Press Allow only if they are the same. Here a spoken yes does not count.'),
+    el('div','do',keyed(btn('Cancel',()=>{send({t:'phone',do:'cancel'});uncode()}),'phone cancel'),time))))}
+  if(more&&phone.print)box.push(el('div','code',el('code','',phone.print)));
+  for(const x of all){const off=keyed(btn('Remove',()=>send({t:'phone',do:'remove',id:x.id})),'phone '+x.id);off.style.marginLeft='auto';off.setAttribute('aria-label','Remove '+x.name);box.push(el('div','code',el('span','',x.name+', last used '+(d=>/^(Today|Yesterday)$/.test(d)?d.toLowerCase():d)(label(new Date(x.seen*1000)))),off))}
+  if(phone.on&&!code)box.push(el('div','do',keyed(btn('Pair a phone',()=>send({t:'phone',do:'pair'}),'b go'),'phone pair')))}
+ return row(name,'A phone in the same network can ask for things, by voice or in writing, and see the steps. It can never say yes: that stays on this PC.','No app and no server in between: the phone opens a page from this PC, over a door that is only open while this is on. It can also stop its own request, say no, and ask for a picture of the window in front. While the PC is locked it takes nothing new from a phone, but a request that already runs goes on. Switching this off forgets every phone.'+(set.phone&&phone.print?' To be sure that a phone talks to this PC, compare the SHA-256 fingerprint of the certificate it shows you:':''),
+  flip(name,!!set.phone,on=>{set.phone=on;if(!on){phone={};code=null}send({t:'set',phone:on});draw()}),...box)}
 /* OBS: the password goes one way, from here to its file, and never comes back */
 function obsBox(row){const box=(k,name,hint,type)=>{const i=keyed(el('input'),'obs '+k);i.type=type;i.placeholder=hint;i.setAttribute('aria-label',name);i.autocomplete='off';i.value=typed.get('obs '+k)??(k==='port'?obs.port:'');i.oninput=()=>typed.set('obs '+k,i.value);return i};
  const p=box('password','Password of OBS',obs.has?'Saved. Paste another one':'Server password','password'),n=box('port','Port of OBS','4455','text');n.style.maxWidth='76px';
@@ -479,6 +498,8 @@ function on(m){if(m.t==='agent'&&m.do==='sent'&&m.ok!==false&&sent.get(m.app+'/'
  case'access':{const was=beside;beside=m;if(page==='settings'&&(was.name!==m.name||was.mode!==m.mode)&&!inBox())draw();break}
  case'skills':craft=m;if(page==='settings')soon();break;
  case'obs':obs=m;if(page==='settings')soon();break;
+ case'phones':if(code&&(!m.on||(m.phones||[]).length!==(phone.phones||[]).length))code=null;phone=m;if(page==='settings')soon();break;
+ case'phone code':code=m;setTimeout(()=>code===m&&uncode(),Math.max(0,m.until*1000-Date.now()));if(page==='settings')soon();break;
  case'lists':lists=m.lists;wrong='';if(page==='lists')soon();break;
  case'note':if(page==='lists'){wrong=$('told').textContent=m.text;soon()}break;
  case'agenda':cal={...m,busy:false};if(m.added)typed.delete('calendar');if(page==='settings')soon();break;

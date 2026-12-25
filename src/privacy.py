@@ -39,6 +39,8 @@ FILES.append(("weather.json", "your town, for the weather", True))
 FILES.append(("deaf.json", "which programs hear keys only in a way of their own", True))
 FILES.append(("games.key", "the key with which your games tell me your numbers", True))
 FILES.append(("backups", "the plans for your backups, which stop with them", True))
+FILES.append(("phones.json", "which phones you paired", True))
+FILES.append(("phone.pem", "the certificate of the page for your phone, while that switch is on", False))
 FILES.append(("trouble.txt", "what went wrong in the window of the bar, and where a part of me broke off", True))
 FILES += [("rows.log", "which rows went into a form lately, as fingerprints", True), ("rows.key", "the key those fingerprints are made with", True)]
 
@@ -473,6 +475,13 @@ class Privacy:
             agenda.forget()
         if stream := self.host.addons.get("onair"):
             stream.state, stream.on = {}, None
+        line = getattr(s, "phones", None)
+        own = bool(line) and line.desk.mine()   # he asked for this from a phone: ending its request would end this
+        for one in line.list() if line else ():         # they are let in from memory, so the file alone is not enough
+            try:
+                line.remove(one["id"], halt=not own)
+            except Exception:
+                pass                            # it is out already, and a file that stays is told below
         for name in ("skills", "meetings"):
             if a := self.host.addons.get(name):
                 a.forget()
@@ -527,7 +536,7 @@ class Privacy:
         else:
             raise Trouble("say how far back, in minutes or hours")
         told = "today" if what == "today" else "this call" if what in ("call", "conversation") else "the last " + re.sub(r"^(?:the )?(?:last|past) ", "", what)
-        if (not isinstance(step, Sure) or since < now - 86400) and not self.host.approve(f"Forget {told}", "It goes out of every log and cannot be undone"):
+        if (not isinstance(step, Sure) or since < now - 86400 or self.host.s.from_phone()) and not self.host.approve(f"Forget {told}", "It goes out of every log and cannot be undone"):
             raise Trouble("nothing was forgotten")
         s = self.host.s
         undated = since < self.began and [n for n in s.notes.all() if n not in s.notes.new]
