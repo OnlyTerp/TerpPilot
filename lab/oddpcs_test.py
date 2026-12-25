@@ -112,6 +112,11 @@ def rules():
         check("  and so does a service with a key", all(used) and ran[2:] == ["openrouter.ai"], (used, ran))
         parts.SCRIPTED.clear(); parts.run_script = lambda *a: ""; check("  it says to go straight there: nothing is told", parts.way_out() == {} and parts.door("api.anthropic.com", 443) == ("api.anthropic.com", 443))
         parts.SCRIPTED.clear(); parts.run_script = lambda *a: time.sleep(5); t = time.time(); check("  a script that does not come holds nothing up", parts.way_out() == {} and time.time() - t < 4, time.time() - t); parts.SCRIPTED.clear(); parts.run_script = run; door.close()
+        class Script(http.server.BaseHTTPRequestHandler):
+            def do_GET(self): body = b'function FindProxyForURL(url, host) { return host == "api.anthropic.com" ? "PROXY proxy.example:3128; PROXY two.example:8080" : "DIRECT"; }'; self.send_response(200); self.send_header("Content-Type", "application/x-ns-proxy-autoconfig"); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+            def log_message(self, *a): pass
+        web_ = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Script); threading.Thread(target=web_.serve_forever, daemon=True).start(); script = f"http://127.0.0.1:{web_.server_port}/proxy.pac"
+        got = [parts.run_script(script, host) for host in ("api.anthropic.com", "elsewhere.example")]; web_.shutdown(); check("Windows itself runs such a script", parts.ways(got[0])[:1] == ["proxy.example:3128"] and not got[1], got)
         check("what Windows gives back is read in all its forms", parts.ways("a.example:8080;http=b.example;https=http://c.example:3128/ socks=d.example:1 [2001:db8::1]:80") == ["a.example:8080", "b.example:80", "c.example:3128", "[2001:db8::1]:80"], parts.ways("a.example:8080;http=b.example;https=http://c.example:3128/ socks=d.example:1 [2001:db8::1]:80"))
         winreg.OpenKey, winreg.QueryValueEx = real
 
