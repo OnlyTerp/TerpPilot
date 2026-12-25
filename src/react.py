@@ -51,6 +51,8 @@ GROUPS = [re.compile(x) for x in (              # several of a kind, and what is
     rf"{PICK}(?P<numbers>odd|even) (?:numbers?|ones){WHEN}{BUT}(?:odd|even)(?: (?:numbers?|ones))?)?{SPAN}",
     rf"{PICK}(?:(?P<many>\d+|[a-z]+(?: [a-z]+)?) )?(?P<name>target|dot|circle|ball|bubble|balloon|mole)s(?P<fast> (?:as (?:fast|quickly|quick) as (?:you can|possible)|one after (?:the other|another)))?{SPAN}")]
 PLAY = re.compile(rf"(?:play|solve|beat|win|finish)(?: (?P<what>this|it|2048|the game|this game|(?:this |the |a |a game of |a round of |some )2048)(?: (?:game|page))?)?(?: (?:until|till|up to|to)(?: (?:you (?:get|reach|have|hit)|i have|we have))?(?: (?:the|a))? (?P<goal>\d+)(?: tile)?)?{SPAN}")
+GAME = re.compile(r"(?<!\d)2048(?!\d)")
+PRESSED = {12, 30, 31, 37, 43, 44, 45, 46, 56, 57, 58, 62}         # what a click does something to, by the numbers Windows gives them: menu entry, link, tabs, button, box to tick, choice, list, and buttons that open one
 ASKS = re.compile(r"\b(?:moment|instant|second|as soon as|whenever|(?:every|each) time|when (?:it|the|that)|once (?:it|the|that)|2048|reaction)\b", re.I)
 POINTS = {"it", "that", "this", "there", "here", "the screen", "screen", "anywhere", "the page", "them", "one"}
 KEYS = re.compile(r"(?:me|him|her|us)\b.*|(?:the )?(?:enter|return|space(?: ?bar)?|esc(?:ape)?|tab|backspace|f\d+|(?:ctrl|control|alt|shift|windows?)\b.*|(?:(?:up|down|left|right) )?arrow)(?: key)?|(?:first|last|other|\w+ one)\b.*")      # "hit me up when it's ready", "press enter when ...": no name of a button
@@ -854,7 +856,7 @@ class React:
         return out
 
     def find_board(self, page):
-        """A few pushes show where the fields are. The page hears no keys before something on it was clicked, and a number on the board is harmless to click."""
+        """A few pushes show where the fields are. The page hears no keys before something on it was clicked, and a number on the board is harmless to click: one that is part of a button or a link is not on a board."""
         seen = [list(self.numbers(page).values())]
         if not seen[0]:
             raise Trouble("this page does not tell me the numbers on its board")
@@ -867,10 +869,29 @@ class React:
             if same and n == 5:                 # its numbers are only a picture
                 break
             if same and n == 2:
-                page.tap(*map(round, max(seen[0], key=lambda s: s[1])[:2]))
+                spot = tuple(map(round, max(seen[0], key=lambda s: s[1])[:2]))
+                if not self.idle_spot(page, *spot):
+                    raise Trouble("the numbers on this page are on things that can be pressed, so I leave them alone")
+                page.tap(*spot)
             if n > 4 and (at := lattice(seen)):
                 return at
         raise Trouble("I cannot see a whole board of four by four numbers on this page")
+
+    @staticmethod
+    def idle_spot(page, x, y):
+        """Is there nothing here that a click would press? What does not answer counts as something."""
+        top = page.guess(x, y)
+        hit = top and top.accHitTest(x, y)
+        if not hit or isinstance(hit, int):
+            return False
+        for _ in range(12):                     # up to the page itself
+            hit = hit.QueryInterface(pages.U.IAccessible)
+            if (role := hit.accRole(0)) in PRESSED:
+                return False
+            if role == 15 or not (up := hit.accParent):         # 15: the document
+                return True
+            hit = up
+        return True
 
     def field(self, page, at, x, y):
         """What this field shows. The page is asked what lies there: where it says a number is can be a push old, because numbers that glide are not told anew."""
@@ -893,6 +914,8 @@ class React:
 
     def play(self, page, goal, most):
         pilot, begun, home = self.host.terppilot, time.perf_counter(), site(page.url)
+        if not GAME.search(f"{page.title} {page.url} {pilot.order or pilot.spoken}"):          # a planner can say "play" on any page, and arrow keys and a click are not harmless on all of them
+            raise Trouble("this page is not a 2048")
         self.host.push(t="step", text="Playing 2048", ok=True)
         at, pushes, stuck, checked, why = self.find_board(page), 0, 0, 0.0, "the time was up"
         top = lambda: max(map(max, grid))

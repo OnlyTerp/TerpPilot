@@ -74,6 +74,7 @@ import line
 import meter
 import native
 import extras
+import fault
 import outside
 import parts
 import pc
@@ -2969,6 +2970,8 @@ class Session:
             pc.news(self.host, f["text"])
         elif kind in ("repair", "focus"):
             self.log(kind, **f)
+        elif kind == "fault":                   # only for "Copy for a report", which keeps no word of it
+            sent.BOOK.note(kind, f)
 
     def work(self):
         """One request after the other. Whatever goes wrong with one, the next one gets its turn."""
@@ -2978,6 +2981,7 @@ class Session:
                 self.carry_out()
             except Exception as e:
                 self.log("note", text=f"a request broke off: {e!r}"[:300])
+                sent.BOOK.note("fault", dict(error=e))
                 self.active, say = None, plain.broke(0)
                 self.push(t="result", status="error", text=say, ms=0, **({} if self.job and getattr(self.job[3], "waits", False) else dict(unsaid=True)))
                 if self.job and isinstance(self.job[3], queue.Queue):       # somebody waits for what comes of it
@@ -3132,6 +3136,7 @@ class Session:
                             slow.cancel()
                             self.active = None
                             continue
+                sent.BOOK.note("fault", dict(error=e))
                 r = dict(status="error", say=f"{e.who} turned that question down, so I have no answer to it. Put it another way if you like." if isinstance(e, brains.Refused) else brains.plainly(e) if self.pondering or isinstance(e, brains.Down) else plain.broke(len(steps) if (steps := getattr(self.terppilot, "steps", ())) is not had else 0),
                          why=(repr(e) + " " + getattr(e, "why", ""))[:500], steps=getattr(self.terppilot, "steps", []))
                 if self.pondering:                  # a broken session never gets a second question
@@ -3846,11 +3851,31 @@ class Server:
         try:
             if self.session:
                 self.session.log("note", text=text)
-            f = self.data / "trouble.txt"
-            old = f.read_text("utf-8").splitlines()[-199:] if f.exists() else []
-            f.write_text("\n".join([*old, time.strftime("%Y-%m-%d %H:%M:%S ") + text]) + "\n", "utf-8")
         except (OSError, ValueError):
             pass
+        self.note_down(text)
+
+    NOTING = threading.Lock()
+
+    def note_down(self, text):
+        try:
+            with self.NOTING:                   # a thread can die while the bar complains
+                f = self.data / "trouble.txt"
+                old = f.read_text("utf-8").splitlines()[-199:] if f.exists() else []
+                f.write_text("\n".join([*old, time.strftime("%Y-%m-%d %H:%M:%S ") + text]) + "\n", "utf-8")
+        except (OSError, ValueError):
+            pass
+
+    def watch_threads(self):
+        """A part of the program that dies leaves no trace otherwise: there is no console. Only where it was is written down, see fault.py, and each place once, however often it happens."""
+        before, told = threading.excepthook, set()
+
+        def died(a):
+            if a.exc_type is not SystemExit and (where := fault.code(a.exc_value)) not in told and len(told) < 50:
+                told.add(where)
+                self.note_down(f"a thread died: {where or 'nobody knows where'}")
+            before(a)
+        threading.excepthook = died
 
     async def beat(self, ws):
         """The bar is reminded to look where the mouse is. It does that by itself all the time; should that ever stop, it goes on after three seconds and not never."""
@@ -4147,6 +4172,8 @@ def main(server=None, data=DATA, more=(), ready=None):
     if server is None:
         argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
     server, test = server or Server(test=False), server is not None
+    if not test:                            # a test has a hook of its own
+        server.watch_threads()
     try:                                    # it may be running at another port than the usual one, which is free again by now
         noted = int((data / "port").read_text("utf-8"))
         if noted in SPARE and (hwnd := find_window()) and another(noted):

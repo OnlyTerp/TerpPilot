@@ -103,6 +103,7 @@ Plain files in the `data` folder, for you to open, change or delete.
 |---|---|---|
 | `calls/` | One log per call, and one per day for what you typed: what you said, what it said, did and how long it took. **Deleted after 30 days** | deletes it |
 | `agents.jsonl`, `agents.old.jsonl` | Which other program asked for what, and what it calls itself. No window contents. **Lines go after 30 days**, or sooner if there are very many: each of the two files holds about 2 MB | deletes it |
+| `rows.log`, `rows.key` | When it puts a list into a form: which rows went in, so that after a crash the card can say "40 of these went in earlier". Never what is in a row or which site it was, only fingerprints of both, made with a random key of this PC, the time, and whether it was taken. Whoever has both files could test a guess, but not read them. Nothing from a private window. **Lines go after 14 days** | deletes both |
 | `memory.md` | What you told it to remember | deletes it |
 | `dictation.toml` | Your saved texts, and how dictation writes in each program. Plain text: passwords, keys and card numbers are refused | deletes it |
 | `memory/` | What it learned from how you ask: which buttons, boxes, choices, menus and apps worked for which words, with what you said to put into them the last time, and your last corrections. Text you did not say yourself is not kept there. The settings page shows all of it under Memory. `pins.json` holds your sticky notes and what they wait for: a name, an error, or the address of a page | deletes it |
@@ -117,7 +118,7 @@ Plain files in the `data` folder, for you to open, change or delete.
 | `media.json` | Names of the clips it made, and old names of files it renamed | deletes it, not the clips |
 | `papers.db` | A copy of the text of your documents, so that a question about them finds its page. Made the first time you ask one, from the usual folders. Card numbers and keys are left out, and files and folders called after passwords, or on your private list, are not read | deletes it, not the documents |
 | `system.json` | Your saved window layouts with the titles of the windows in them, and what was last moved, renamed or binned, so that it can be put back | deletes it |
-| `trouble.txt` | When the bar itself misbehaves, such as a click that does not reach it: the time, what it was, and where the mouse was from the bar. At most 200 lines, nothing about other windows | deletes it |
+| `trouble.txt` | When the bar itself misbehaves, such as a click that does not reach it: the time, what it was, and where the mouse was from the bar. Also when a part of the program breaks off: the time, the kind of fault, and in which function and line of TerpPilot it was, without its message. At most 200 lines, nothing about other windows | deletes it |
 | `winget.txt` | What Windows' package manager wrote while it installed, updated or removed the last program. The next one overwrites it | deletes it |
 | `weather.json` | Your town and its position, if you told it for the weather, and that you know where the weather comes from | deletes it |
 | `tests.json` | What you missed when it tested you on a page: the word, its sentence, a short tip and the day it comes back. A word goes once you knew it three times, on three different days. Nothing from a private window | deletes it |

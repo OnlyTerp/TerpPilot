@@ -53,6 +53,11 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **You can talk sooner after a start, and what is over gives its memory back.** Talk no longer waits for the model for hard questions. A speech model you swapped for another one, the settings window you closed and old steps of undo are let go, and the installer leaves out about 70 MB that nothing uses.
 - **It can stay open for days.** After your PC slept it comes back by itself, and a question that was open is asked again.
 - Undo brings back deleted files also when you have deleted a lot since, and while another program is using the Recycle Bin.
+- **Stop always frees the model.** If Claude or ChatGPT was running but said nothing any more, every later request waited behind it. After ten seconds it is replaced now.
+- "Undo that" says what cannot be taken back, such as forms that went out, and no longer undoes something older instead.
+- After a crash in the middle of a long list, the question before the next try says how many of its rows went into that form already.
+- "Copy for a report" says where in the program it went wrong, with the version. It never holds a name, a path or a text of yours.
+- It only plays 2048 on a page that is a 2048.
 - The e-mail address of your Claude account is only typed or passed on after your yes.
 - Jobs that need several looks at a web page go on sooner. It notices when a page has stopped changing instead of waiting a fixed time, and when the page changes while it is thinking, it looks again instead of pressing on the old one.
 - On a busy PC the second half of a sentence could be put aside and never come back.

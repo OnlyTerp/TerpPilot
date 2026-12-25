@@ -1856,8 +1856,9 @@ class TerpPilot:
             if not yes:
                 raise (Unheard if getattr(getattr(self.host, "s", None), "unanswered", False) else PermissionError)(what)
         try:
-            self.serving = extra
+            self.serving, went = extra, False
             back = call(step, window)
+            went = True
             if self.halted and not self.guest:      # he said stop while it was only getting ready: that stop found nothing going, and a page would be read out, or scroll on, all the same
                 extra and self.host.stop(extra)
                 self.roll.stop()
@@ -1879,6 +1880,8 @@ class TerpPilot:
             raise Stop(str(e)[:200])
         finally:
             self.serving = None
+            if not went:
+                undo.sent(self, step, known)    # stopped or broken off, and some of it may be out already
         ms = round(1000 * (time.perf_counter() - start), 1)
         undo.after(self, step, window, known)
         self.emit("step", step=step, ok=True, ms=ms, name=None)
@@ -2324,6 +2327,7 @@ class TerpPilot:
                     if fresh:
                         mended, broke = mended + 1, item
                         break
+                    self.emit("fault", error=item)
                     return finish("error", brains.plainly(item), why=(repr(item) + " " + getattr(item, "why", ""))[:500], broke=item, untouched=calls == 1 and not self.steps and not trouble)
                 if trouble or ending or misheard or more or stale:       # drain: nothing runs after a problem or an ending
                     continue
@@ -2431,6 +2435,7 @@ class TerpPilot:
                 except small.Which as e:
                     ending = dict(do="ask", say=str(e))
                 except (Stop, KeyError, TypeError, ValueError) as e:
+                    self.emit("fault", error=e)
                     trouble = str(e)
                     there = trouble.partition(" is not in this menu. There is: ")[2]
                     fault = not isinstance(e, Unseen) and (not there or there in self.warned)       # the first miss in a menu shows it what is there. That is a look, and three of them do not end the job
@@ -2572,6 +2577,7 @@ class TerpPilot:
                 except Halt:
                     return finish("stopped", "")
                 except (Stop, OSError, ValueError) as e:
+                    self.emit("fault", error=e)
                     trouble, self.stuck = str(e), (ending, "", e)
             if kind == "done" and not trouble and not halves and (rest := self.undone(goal)):      # "type it and save it", and only the typing was done
                 halves, trouble = True, f"only one step was done so far, and he also wanted: {json.dumps(rest, ensure_ascii=False)}. Do that now. If that step was all of it, end the same way again"
@@ -3012,6 +3018,7 @@ class TerpPilot:
         except Halt:
             return end("stopped", self.report, **(dict(report=True) if self.report else {}))        # rows can have gone in before he said stop
         except Exception as e:
+            self.emit("fault", error=e)
             if not pressed or isinstance(e, (Unsure, His)):        # his: nothing was pressed yet, and the long way tells him what to do and waits
                 self.emit("repair", why=f"reflex: {e!r}"[:300])
                 return None
@@ -3159,6 +3166,7 @@ class TerpPilot:
         except Halt:
             raise
         except Exception as e:                  # also a window that went away in the middle: the brain has to hear what was pressed
+            self.emit("fault", error=e)
             self.emit("repair", why=f"the way from last time: {e!r}"[:300])
             if trying:                          # it may have gone through all the same
                 ran.append(f"{trying} (this one did not go: {str(e)[:160]})")
@@ -3332,6 +3340,7 @@ class TerpPilot:
         except Halt:
             return end("stopped", "")
         except Exception as e:
+            self.emit("fault", error=e)
             if not pressed or kind == "field" and isinstance(e, (Unsure, His)):        # his: see reflex()
                 self.emit("repair", why=f"reflex: {e!r}"[:300])
                 return None

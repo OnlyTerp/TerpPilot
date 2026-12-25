@@ -59,6 +59,15 @@ PICKS = {"ListItem", "TabItem", "TreeItem", "DataItem", "RadioButton", "Text"}  
 # The two names of one switch. "Save" that became "Saved" is none: pressed again, it saves again.
 QUIET["meter"] = {"used", "show"}; QUIET["work"].add("used")
 SIDES = [("like", "liked"), ("follow", "following"), ("star", "starred"), ("bookmark", "bookmarked"), ("upvote", "upvoted"), ("show", "hide"), ("expand", "collapse"), ("play", "pause"), ("on", "off"), ("enable", "disable"), ("add", "remove")]
+QUIET |= {"hearsay": None, "quiz": None, "his turn": None, "call": {"muted", "muted mic", "seen", "missed"}, "renew": {"look", "news"}, "saved": {"list", "how"}}       # they only look, listen or ask
+# What each kind of step leaves behind. A new one has to be put here, lab/undone_test.py sees to that. What QUIET names of a kind is only a look, whatever stands here.
+# reads: nothing. notes: the part notes what it changes, so without an entry nothing was changed. final: what the part has not noted is noted here, as done and not to be taken back, or something older would go back instead.
+# unknown: it can change something without an entry, and "undo that" passes over it.
+CONTRACT = {kind: how for how, kinds in dict(
+    reads=("agenda", "check", "hearsay", "his turn", "page", "papers", "peek", "quiz", "recall", "tools"),
+    notes=("cells", "chore", "count", "doc", "event", "fill", "fix", "forget", "gdoc", "gsheet", "list", "mail", "numbers", "pdf", "pointed", "remember", "space", "timer", "tool", "tweak", "undo"),
+    final=("agent", "call", "captions", "drag", "draw", "each", "feedback", "gaming", "habit", "inbox", "java", "media", "meter", "obs", "onair", "pc", "pick", "pin", "play", "privacy", "program", "react", "renew", "rest", "saved", "sketch", "sys", "web", "work"),
+    unknown=("backup", "follow", "gamefeed", "guide", "hello", "lesson", "listen", "narrate", "skill", "teach", "weather")).items() for kind in kinds}
 
 
 class Left(Exception):
@@ -328,12 +337,24 @@ def after(me, step, window, known):
         return
     if do in ("draw", "media", "drag") and (act == "undo" or step.get("undo") or step.get("erase") or step.get("clear")):
         past.forget("sketch" if step.get("mine") else do, bool(step.get("clear")))
+    elif sent(me, step, known):
+        pass
     elif past.count != count or do in QUIET and (QUIET[do] is None or act in QUIET[do]):
         pass
     elif do == "pc":
         on_pc(me, act, window, was)
     else:
         by_addon(me, step, window, do, act)
+
+
+def sent(me, step, known):
+    """A part that presses many times in one step counts them itself (lasting). Also after a step that was stopped or broke off: what went out is out. Says whether that settles it."""
+    part = (host := getattr(me, "host", None)) and host.owner(step["do"])
+    if me.past.busy or CONTRACT.get(step["do"]) != "final" or not hasattr(part, "lasting"):
+        return False
+    if me.past.count == known[0] and (said := part.lasting()):
+        me.past.add("other", said)
+    return True
 
 
 def by_addon(me, step, window, do, act):

@@ -458,12 +458,13 @@ class Filler(bulk.Bulk):
         labels = [called(d) for d in plan.first + plan.then]
         items = [dict(row=dict(label=labels[-1]), n=n, cells=cells, parts=tuple(x for f, x in zip(plan.fields, cells) if x and f.way) or ("(empty)",)) for n, cells in plan.items]
         self.total, self.where, self.wrong = len(items), self.place(), 0
+        self.booked(items, where, labels[-len(plan.then):])
         self.notes = [f"{plan.out} {'was' if plan.out == 1 else 'were'} left out, as the card said."] if plan.out else []
         self.notes += [Rest.besides(plan).strip()] * bool(Rest.besides(plan))
         for at in range(0, len(items), CARD):
             group = items[at:at + CARD]
             some = [f"Rows {at + 1} to {at + len(group)} of {len(items)}. I ask again before the next ones"] * (len(items) > CARD)
-            self.ask_all("Press " + ", then ".join(f'"{pilot.whole(x, 200)}"' for x in labels) + (f" for each of these {len(group)} rows" if len(group) > 1 else " for this row"), group, labels, some + plan.notes + [plan.head])
+            self.ask_all("Press " + ", then ".join(f'"{pilot.whole(x, 200)}"' for x in labels) + (f" for each of these {len(group)} rows" if len(group) > 1 else " for this row"), group, labels, some + self.earlier(items, at) + plan.notes + [plan.head])
             for x in group:
                 self.ahead(self.called(x))
                 before, why = len(self.pressed), "stopped"
@@ -536,7 +537,7 @@ class Filler(bulk.Bulk):
 
     def saved(self, here, item, before):
         why = super().saved(here, item, before)
-        if why == "the form did not react" and self.plan.stays:         # it keeps what was typed, so nothing tells
+        if why == bulk.SILENT and self.plan.stays:         # it keeps what was typed, so nothing tells
             self.silent, why = True, None
         return why
 
@@ -546,7 +547,7 @@ class Rest:
     PROMPT = ""                             # around() says it, and only while he shows one
 
     def __init__(self, host):
-        self.host, self.plan, self.open, self.kept, self.fixed, self.warned, self.other, self.mine, self.served, self.line = host, None, None, None, {}, 0, 0.0, False, False, ""
+        self.filler, self.host, self.plan, self.open, self.kept, self.fixed, self.warned, self.other, self.mine, self.served, self.line = None, host, None, None, None, {}, 0, 0.0, False, False, ""
         # plan: what is left to do; open: what it asked him; kept: what he showed before it stopped watching; fixed: his answers; other: when he last asked for something else
 
     # ---- the host's side -------------------------------------------------------
@@ -609,8 +610,11 @@ class Rest:
     def close(self):
         pass
 
+    def lasting(self):
+        return self.filler.lasting() if self.filler else ""
+
     def serve(self, step, window=None):
-        act = step.get("act")
+        self.filler, act = None, step.get("act")
         if act not in ("show", "pick", "go"):
             raise Trouble(f"{act!r} is not something I can do with the rows")
         self.host.private()                 # what stands in the rows is his business, not the log's
@@ -694,7 +698,7 @@ class Rest:
         L, filler = self.host.terppilot, None
         plan.at = time.time()
         try:
-            filler = Filler(self.host, self.form(plan.spot, plan.site), plan)
+            filler = self.filler = Filler(self.host, self.form(plan.spot, plan.site), plan)
             filler.serve(dict(rows=True), filler.window)
             return L.report
         except pilot.No:

@@ -5,7 +5,7 @@
     python lab/aside.py lab/rest_test.py [page] [desk] [app]   40 orders in one window, the form in another; a form in a desktop program; the whole session, with its queue, its card and its stop
 """
 from here import LAB, ROOT, SCRATCH
-import functools, http.server, json, os, shutil, subprocess, sys, threading, time, types
+import functools, http.server, json, os, shutil, subprocess, sys, tempfile, threading, time, types
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import pilot, reflex, rest, teach
 from pc import Trouble
@@ -109,11 +109,11 @@ class Form:
         return dict(ok=True, text="")
 
 
-def others(form, rows, chose="", had=()):
+def others(form, rows, chose="", had=(), data=None):
     """He does the first row by hand, and the others follow. had: what the list beside the form shows already. Gives what was saved for them, what was on the card, and what he hears."""
     import page; was, cards, at = (page.modern, rest.gaming.closed), [], dict(hwnd=1, tab=None, url=""); page.modern = rest.gaming.closed = lambda h: False
     try:
-        host = Plain(); host.addons, host.hands, host.push = {}, form, lambda **k: None; host.terppilot.__dict__.update(risk=lambda *a: None, waited=0, first=1, began=0); host.approve = lambda what, item="", many=(): cards.append(list(many)) or True
+        host = Plain(); host.data = data; host.addons, host.hands, host.push = {}, form, lambda **k: None; host.terppilot.__dict__.update(risk=lambda *a: None, waited=0, first=1, began=0); host.approve = lambda what, item="", many=(): cards.append(list(many)) or True
         host.desktop = types.SimpleNamespace(windows=lambda: [dict(window_id=1, minimized=False, app_name="x")], at=lambda x: form); form.up = True; form.now.update(Order=rows[0][0], City=rows[0][1])
         steps = [press("New", **at)] * form.opens + [step("Order", rows[0][0], **at), step("City", rows[0][1], **at)] + [step("Priority", chose, "ComboBox", **at)] * bool(chose) + [press("Save", **at)]
         watch = types.SimpleNamespace(books={}, outset={((1, None), "", "Priority", "", 0): form.begins}, forms={(1, None): [dict(r, id=i, at=(0, 30 * i, 100, 30 * i + 20)) for i, r in form.read().rows.items()]})
@@ -142,6 +142,13 @@ def test_choices():
         sight = watch.snap[1] = types.SimpleNamespace(body=boxes, extra=[], url="", title="Form", tabs=[]); watch.app = lambda h: "x"; watch.keep(1, sight); said = [teach.Watch.about(watch, r, 1) for r in boxes]
         got = [watch.outset.get(((1, None), "", d["name"], d["auto"], d["nth"])) for d in said]; ok("lists with a number in their name are known again by what they began with", got == ["M", "Red", "L"], (got, watch.outset))
     finally: across.tables, rest.gaming.closed = was
+
+
+def test_again():
+    """The same table once more, after a restart: the card says what went in earlier, and it goes in all the same."""
+    with tempfile.TemporaryDirectory() as data:
+        rows = [["A1", "Graz", ""], ["A2", "Linz", ""], ["A3", "Wels", ""]]; first = others(Form("Normal", False), rows, data=data); again = others(Form("Normal", False), rows, data=data)
+        ok("rows after his own: a second time the card says that they went in earlier", "earlier" not in first[1] and "2 of these went in earlier." in again[1] and len(first[0]) == len(again[0]) == 2, (first, again))
 
 
 def test_words():
@@ -443,7 +450,7 @@ def test_app():
 
 if __name__ == "__main__":
     import faulthandler; faulthandler.dump_traceback_later(int(os.environ.get("HANG", 580)), exit=True)
-    for name, part in (("words", test_words), ("words", test_choices), ("page", test_page), ("sheet", test_sheet), ("desk", test_desk), ("app", test_app)):
+    for name, part in (("words", test_words), ("words", test_choices), ("words", test_again), ("page", test_page), ("sheet", test_sheet), ("desk", test_desk), ("app", test_app)):
         if name in PARTS:
             try: part()
             except Exception: import traceback; traceback.print_exc(); ok(name + " ran to its end", False)
