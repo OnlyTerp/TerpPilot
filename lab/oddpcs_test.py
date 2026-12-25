@@ -149,6 +149,16 @@ def rules():
         try: got = [begin(n) for n in ("Блокнот", "калькулятор", "メモ帳", "paint", "Музыка")]; check("  an app with such a name is started, and only the one he named", [x.rpartition(" ")[2] for x in got[:4]] == ["Блокнот", "Калькулятор", "メモ帳", "Paint"] and "no installed app" in got[4] and D.has("Блокнот") and not D.has("Музыка"), got)
         finally: native.titles = titles
 
+        # what a command of an agent prints: dir writes the letters of the old console, Python writes UTF-8
+        import codecs, workers
+        os.name == "nt" or codecs.register(lambda name: codecs.lookup("cp850") if name == "oem" else None)
+        old, (out, into), real_k, real_end = "Angebot Müller.docx".encode("oem", "replace"), os.pipe(), workers.k, workers.end
+        os.write(into, old + "\r\nGrüße, 東京\r\n".encode()); os.close(into)
+        workers.k, workers.end = Fake(WaitForSingleObject=lambda *a: 0, GetExitCodeProcess=lambda *a: 1, CloseHandle=lambda *a: 1), lambda job: None
+        try: got = workers.follow(out, Fake(process=1, thread=2), None, 5)
+        finally: workers.k, workers.end = real_k, real_end
+        check("an agent's dir and its Python: both can be read, umlauts too", got == (0, old.decode("oem") + "\r\nGrüße, 東京\r\n"), got)
+
         # the mouse
         pressed, mouse = [], strokes.u
         for swapped in 0, 1:
