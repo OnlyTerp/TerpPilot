@@ -459,15 +459,9 @@ if ($window) {
     else { Note 'Not there. TerpPilot opens in Edge instead: it works, but without drawing on the screen. install.cmd -Keep tries again.'; if (Test-Path -LiteralPath $zip) { Note 'What has come of it so far stays, and it goes on from there.' } }
 }
 
-# ---- signing in, and the icon ----
+# ---- the icon ----
+# Signing in is not asked for here: the app does that with a button, goes on by itself when it is done, and notices when it was not
 $start = Join-Path $Root 'src\start.py'
-if (-not $Yes) {        # with -Yes nobody is there to do it. The app itself asks then, with a button
-    foreach ($who in 'claude', 'chatgpt') {
-        if ($uses -notcontains $who -or "$(& $Py $accounts $who)" -notin 'out', 'key') { continue }
-        Say "Your $($plans[$who].name) account"
-        if (Ask-Yes "Sign in to $($plans[$who].name) now? It opens your browser, and only $($plans[$who].app) sees the sign-in") { & $Py $accounts $who --sign-in }
-    }
-}
 $starts = Join-Path $Venv 'Scripts\pythonw.exe'
 function Get-Icon($folder) {        # what the icon in there starts, or nothing without one
     if (-not $folder -or -not (Test-Path -LiteralPath (Join-Path $folder 'TerpPilot.lnk'))) { return }
@@ -495,17 +489,59 @@ foreach ($where in 'Programs', 'Desktop') {
 if ($Shortcut -and -not $places.Desktop) { Warn 'The icon could not be put on your desktop.' }
 $how = if ($places.Programs) { 'press the Windows key, type TerpPilot and press Enter' } elseif ($places.Desktop) { 'double-click TerpPilot on your desktop' } else { "double-click start.cmd in $Root" }
 
-Say 'Health check'
-& $Py (Join-Path $Root 'src\doctor.py')
-$ok = $LASTEXITCODE         # 0 all there, 2 only a sign-in is missing
-Write-Host ''
-if ($ok -eq 0) { Write-Host "  Ready. To start it, $how. Then press Ctrl+Alt+L and talk." -ForegroundColor Green }
-elseif ($ok -eq 2) { Write-Host "  Ready, except for signing in. To start it, $how. Then click Sign in." -ForegroundColor Green }
-else {
-    Write-Host '  Almost. Do what stands behind FIX above. It can be repeated as often as you like.' -ForegroundColor Yellow
-    Write-Host '  Stuck? This makes a short report without private things, for asking: .venv\Scripts\python src\doctor.py --report' -ForegroundColor Yellow
+# ---- does all of it work, and what is the one next thing? ----
+function Test-Health {              # shows what doctor.py says while it says it, and gives the first thing that is missing. A sign-in is not: the app asks for that
+    $said = New-Object 'Collections.Generic.List[string]'
+    $was = [Console]::OutputEncoding
+    try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch {}
+    & $Py (Join-Path $Root 'src\doctor.py') | ForEach-Object { $said.Add("$_"); Write-Host $_ }
+    $script:ok = $LASTEXITCODE      # 0 all there, 2 only a sign-in is missing
+    try { [Console]::OutputEncoding = $was } catch {}
+    for ($i = 0; $i -lt $said.Count; $i++) {
+        if ($said[$i] -match '^\s+FIX\s+(?!Signed in to )(\S.*)') { return @{ what = $Matches[1].Trim(); fix = "$($said[$i + 1])".Trim() } }
+    }
 }
-if ($ok -in 0, 2 -and -not $Yes -and -not $Keep) { Write-Host ''; if (Ask-Yes 'Start it now?') { Start-Process (Join-Path $Venv 'Scripts\pythonw.exe') "`"$start`"" -WorkingDirectory $Root } }
+while ($true) {
+    Say 'Health check'
+    $gap = Test-Health
+    Write-Host ''
+    if ($ok -in 0, 2) { break }
+    Write-Host '  Almost. This is what to do next:' -ForegroundColor Yellow
+    $again = $gap.fix -match 'install\.cmd -Keep(?: -Gpu (on|off))?'
+    $hear = if ($again) { $Matches[1] }
+    if (-not $gap) { Warn 'Run install.cmd -Keep in this folder. If it ends here again, docs\PROBLEMS.md helps.' }
+    else {
+        Warn $gap.what
+        $held = $again -and $script:Blocked -and $gap.what -match 'Cua|Claude|Codex'            # trying the same once more is not for us to offer then
+        if ($held) { Warn "$Stopped docs\PROBLEMS.md says what you can do." }
+        else { Warn $gap.fix }
+        if ($again -and -not $held -and -not $Yes -and (Ask-Yes 'Do that now? Your settings stay')) {
+            $more = @{ Keep = $true }
+            if ($hear) { $more.Gpu = $hear }
+            & $PSCommandPath @more
+            exit $LASTEXITCODE
+        }
+        if (-not $again -and -not $Yes -and (Ask-Yes 'Is that done? Then it looks again')) { continue }
+    }
+    Note 'Later: install.cmd -Keep looks again and leaves your settings alone.'
+    Note 'Stuck? This makes a short report without private things, for asking: .venv\Scripts\python src\doctor.py --report'
+    Write-Host ''
+    exit 1
+}
+$voice = "$(& $Py -c 'import sys; sys.path.insert(0, sys.argv[1]); import parts; print(parts.read()[sys.argv[2]][sys.argv[3]])' (Join-Path $Root 'src') voice use)"
+$first = "$(if ($ok -eq 2) { 'click Sign in on it, then ' })press $(if ($voice -eq 'none') { 'Ctrl+Alt+K and type' } else { 'Ctrl+Alt+L and say' }): Open YouTube"
+Write-Host "  Ready$(if ($ok -eq 2) { ', except for signing in' })." -ForegroundColor Green
+$goes = $false
+if (-not $Yes -and (Ask-Yes 'Start it now?')) {
+    try { Start-Process $starts "`"$start`"" -WorkingDirectory $Root -ErrorAction Stop; $goes = $true }
+    catch { Warn "It did not start: $($_.Exception.Message)" }
+}
 Write-Host ''
-if ($ok -notin 0, 2) { exit 1 }
+if ($goes) {
+    Write-Host '  It is starting. In a few seconds a small bar comes up at the bottom of your screen.' -ForegroundColor Green
+    Write-Host "  When it is there, $first" -ForegroundColor Green
+    Note "Next time: $how."
+}
+else { Write-Host "  To start it, $how." -ForegroundColor Green; Write-Host "  A small bar comes up at the bottom of your screen. When it is there, $first" -ForegroundColor Green }
+Write-Host ''
 exit 0

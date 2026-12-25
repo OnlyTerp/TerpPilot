@@ -184,7 +184,7 @@ def clean_install():
 def by_hand():
     """Somebody who double-clicks install.cmd and answers."""
     root = tree("by hand", first)
-    said, code, called = setup(root, *LOCAL, answers="n\nn\ny\ny\n", DOCTOR="2")
+    said, code, called = setup(root, *LOCAL, answers="n\nn\ny\n", DOCTOR="2")
     check("every question comes before the long wait", 0 < said.rfind("official installer") < said.find("Python packages"), said)
     check("a no is taken, and it says what that costs", "Left out. Without it" in said and "Left out. TerpPilot cannot start" in said and "web" not in called, said + called)
     check("only the sign-in missing: ready, an icon, and it starts when you say so", code == 0 and "Ready, except for signing in" in said and "icon Programs\\TerpPilot.lnk" in called and "desktop?" not in said and "start " in called and "start.py" in called, said + called)
@@ -193,6 +193,35 @@ def by_hand():
     check("  a yes in another language is one", "Left out. TerpPilot cannot start" not in said and "web https://claude.ai/install.ps1" in called and "cua.ai" not in called, said + called)
     said, code, called = setup(root, *LOCAL, answers="stop\n" * 6)
     check("  the third time it is a no", said.count("counts as a no") == 2 and "web" not in called and "winget" not in called, said + called)
+    check("  after the long wait there is one question, and then what comes next", re.findall(r"(.+\?) \[Y/n\]", said[said.find("Python packages"):]) == ["    Start it now?"] and "It is starting" in said and "click Sign in on it, then press Ctrl+Alt+K and type: Open YouTube" in said, said)
+    (root / "data/setup.toml").write_text('[brain]\nuse = "claude"\n[voice]\nuse = "local"\n[ears]\nuse = "off"\n', "utf-8")
+    said, code, called = setup(root, "-Keep", answers="n\nn\nn\n")
+    check("  not started: how to do that later, and what to say", code == 0 and "start " not in called and "To start it, press the Windows key" in said and "Ctrl+Alt+L and say: Open YouTube" in said, said + called)
+    # doctor.py, once for each look: what it says and how it ends
+    looks = """import pathlib, sys
+seen = pathlib.Path(__file__).with_name("looks")
+n = seen.stat().st_size if seen.exists() else 0
+seen.write_text("x" * (n + 1))
+print("    FIX   Signed in to Claude\\n          Run start.cmd")
+said = {}
+print(*("    " + s for s in said[min(n, len(said) - 1)]), sep="\\n")
+sys.exit(int(len(said[min(n, len(said) - 1)]) > 1))
+"""
+
+    def ends(*said, answers="", args=("-Keep",)):
+        (root / "src/looks").unlink(missing_ok=True)
+        (root / "src/doctor.py").write_text(looks.replace("said = {}", f"said = {said!r}"), "utf-8")
+        return setup(root, *args, answers=answers)
+    fine, sound, driver = ("PASS  all",), ("FIX   Voice on this PC", "      Windows Settings, Speech: add a voice"), ("FIX   Cua Driver", "      Run in the TerpPilot folder: .\\install.cmd -Keep")
+    said, code, _ = ends(sound, fine, answers="n\nn\ny\nn\n")
+    after = said[said.find("Almost"):]
+    check("something is missing: the one thing to do, not the sign-in, and it looks again when that is done", code == 0 and "Windows Settings, Speech: add a voice" in after and "Signed in" not in after[:after.find("Health check")] and "Ready." in after, said)
+    said, code, _ = ends(sound, answers="n\nn\nn\n")
+    check("  a no: it ends there, and says how to look again", code == 1 and said.count("Health check") == 1 and "Later: install.cmd -Keep" in said and "--report" in said, said)
+    said, code, _ = ends(driver, fine, answers="n\nn\ny\n" + "n\n" * 3)
+    check("  what setup itself can put back, it does at once, and keeps the settings", code == 0 and "Do that now?" in said and said.count("Python packages.") == 2 and "What it runs on" not in said and "Ready." in said, said)
+    said, code, _ = ends(driver, args=("-Keep", "-Yes"))
+    check("  with -Yes it never goes round in circles", code == 1 and said.count("Health check") == 1 and "[Y/n]" not in said, said)
 
 
 def cut_off():
@@ -269,6 +298,10 @@ def no_way_through():
     said, _, _ = setup(first, "-Keep", "-Yes", more="function global:powershell { Remove-Item -LiteralPath $args[[array]::IndexOf($args, '-File') + 1]; 'gone' }")          # what it looks like when a virus scanner takes the script
     check("security software stops a step: said, with the maker's own page", "security software on this PC stopped" in said and "https://cua.ai/docs/cua-driver" in said, said)
     check("  and no other version is tried after that", "Trying the newest one" not in said, said)
+    root = tree("held back", first)
+    (root / "src/doctor.py").write_text(r'print("    FIX   Cua Driver\n          Run in the TerpPilot folder: .\\install.cmd -Keep"); raise SystemExit(1)', "utf-8")
+    said, code, _ = setup(root, "-Keep", answers="y\n" * 6, more="function global:powershell { Remove-Item -LiteralPath $args[[array]::IndexOf($args, '-File') + 1]; 'gone' }")
+    check("  nor does the end of setup offer to try it once more", code == 1 and "Do that now?" not in said and "security software" in said[said.find("Almost"):], said)
     every = "\n".join(p.read_text("utf-8") for p in [*PUBLIC.glob("*.cmd"), PUBLIC / "get.ps1", *(PUBLIC / "src").glob("*.ps1"), PUBLIC / "src/doctor.py", PUBLIC / "src/configure.py"])
     check("  and nowhere is anybody told to weaken it", not re.search(r"(?i)exclusion|whitelist|allow ?list|(?:turn|switch) off (?:your |the )?(?:antivirus|defender|security)|allow what", every))
 
