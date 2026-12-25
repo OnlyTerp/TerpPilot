@@ -1,6 +1,6 @@
 """A slow voice begins a long sentence before it has made all of it. No sound, no window: the voice here only takes its time.    python lab/opening_test.py"""
 from here import ROOT
-import base64, os, re, sys, time
+import base64, os, sys, time
 sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8")
 import numpy as np
 import aloud, speech
