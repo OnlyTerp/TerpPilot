@@ -8,7 +8,7 @@ _WORD = r"(?:pass ?word|pass ?code|pass ?phrase|passwort|kennwort|mot de passe|c
 KEYS = re.compile(r"-----BEGIN [\w ]*PRIVATE KEY|\b(?:sk|pk|rk)[-_][\w-]{16,}|\bgh[pousr]_\w{20,}|\bgithub_pat_\w{20,}|\bglpat-[\w-]{16,}|\bA(?:KIA|SIA)[A-Z0-9]{16}\b|\bxox[a-z]-[\w-]{10,}|\bAIza[\w-]{30,}|"
                   r"\beyJ[\w-]{8,}\.[\w-]{8,}|\b(?:hf|npm)_\w{20,}|\btk_\w{20,}|\b[0-9a-f]{64}\b")
 # "the wifi password is hunter2", "password: x", "password hunter2". Not "change my password" and not "the password is in the drawer"
-SAID = re.compile(rf"(?i)\b{_WORD}\b(?: (?:for|to|of|on|at) [\w' .-]{{1,40}}?)?(?: ?[:=]| is\b| was\b)\s*(?!(?:wrong|not|in|on|under|with|at|incorrect|required|too|saved|empty|missing|invalid|expired|correct|the same|still)\b)\S")
+SAID = re.compile(rf"(?i)\b{_WORD}\b(?: (?:for|to|of|on|at) [\w' .-]{{1,40}}?)?(?: ?[:=]| is\b| was\b|['’]s\b| ist\b| lautet\b| est\b| es\b)\s*(?!(?:wrong|not|in|on|under|with|at|incorrect|required|too|saved|empty|missing|invalid|expired|correct|the same|still)\b)\S")
 WITH = re.compile(rf"(?i)\b{_WORD}\s+(?=\S*\d)\S{{4,}}")
 CODE = re.compile(rf"(?i)(?<!error )(?<!exit )(?<!status )(?<!zip )(?<!area )(?<!country )(?<!post )(?<!postal )\b(?:code|otp|pin|2fa|tan)\b[^\d\n]{{0,24}}?(?<!\w)(?:[A-Z]-)?(?:\d{{4,8}}|\d{{3}}[ -]\d{{3}})\b|"
                   rf"\b(?:\d{{4,8}}|\d{{3}}[ -]\d{{3}})\b(?= is (?:your|the|my) [\w ]*(?:code|pin)\b)|\b(?:code|otp|pin)\b(?: is|:)? {_N}(?:[ -]{_N}){{3,}}\b")
