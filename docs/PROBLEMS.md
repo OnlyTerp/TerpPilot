@@ -113,6 +113,9 @@ The app has to be open. These apps have no official door for this, so an update 
 **Cutting a clip does not work.**
 That needs [ffmpeg](https://ffmpeg.org) on this PC.
 
+**It says that Controlled folder access keeps it from writing.**
+That is a part of Microsoft Defender that lets only programs it knows write into Documents, Pictures, the desktop and other folders on its list. It is off unless somebody switched it on. TerpPilot leaves it alone: say another folder, one that is not on the list, or save that one yourself. The list is in Windows Security, Virus and threat protection, Ransomware protection. If the TerpPilot folder itself lies in a guarded one, settings cannot be saved: move all of it, for example to `C:\Users\YOU\TerpPilot`, and run `install.cmd` there.
+
 ## Everything else
 
 **How do I update it?** Say "update yourself" (from 0.5.0 on). It shows one card, gets the release, checks it, tries it beside the old one and starts again. If the new one does not come up within a few minutes, the old one comes back by itself. If you changed files of TerpPilot, yours are kept in `data/changed`. Or close it, using Quit from the icon next to the clock, and run `update.cmd`: that is also the way when a version needs new parts from other makers, or when your copy is a git clone with changes of your own. Settings and history stay either way.

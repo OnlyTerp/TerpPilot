@@ -98,7 +98,7 @@ def guarded():
 
 
 if __name__ == "__main__":
-    for part in [held]:
+    for part in [held, guarded]:
         try: part()
         except Exception as e: check(f"{part.__name__} runs to its end", False, repr(e))
     [t.join() for t in KEPT]

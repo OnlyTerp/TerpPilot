@@ -488,6 +488,9 @@ class Job:
                 self.check()
                 err.seek(0)
                 said = err.read().decode(errors="replace")
+                import pc
+                if re.search(r"No such file or directory|Permission denied", said) and (why := pc.barred(PermissionError(13, ""), args[-1])):      # args[-1]: what it was to write
+                    raise trouble(why)
                 bad = RuntimeError("ffmpeg: " + said[-400:])
                 bad.said = said                 # all of it: what went wrong first stands at the top, and what fell over because of it below
                 raise bad

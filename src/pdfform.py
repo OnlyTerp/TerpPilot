@@ -20,7 +20,7 @@ import slips
 import tidy
 import undo
 from pilot import No
-from pc import Trouble, patient
+from pc import Trouble, barred, patient
 from pdfink import Tight
 from pdfpage import SIGN, Closed, Form, flat
 from system import listed
@@ -405,7 +405,7 @@ class Pdfform:
                     patient(lambda: os.rename(temp, dest))       # it fails when somebody took the name in between, and never replaces anything
                 break
             except OSError as e:
-                why = e.strerror
+                why = barred(e, temp) or e.strerror
             finally:
                 if os.path.exists(temp):
                     os.remove(temp)

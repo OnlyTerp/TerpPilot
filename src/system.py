@@ -1873,7 +1873,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if not folder.is_dir():
             if not folder.parent.is_dir():
                 raise Trouble(f"there is no folder {to!r}")
-            folder.mkdir()
+            try:
+                folder.mkdir()
+            except OSError as e:
+                raise Trouble(pc.barred(e, folder) or f"Windows does not let me make the folder {folder.name}")
             made = [str(folder)]
             if how == "copy":
                 undo.folder(self.host, folder)
@@ -2123,7 +2126,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 raise Trouble(f"{bad[0]} could not be copied" + f", and {len(bad) - 1} more" * (len(bad) > 1) + ", so I took the half copy away again")
             if isinstance(e, FileExistsError):
                 raise Trouble(f"{os.path.basename(b)} already exists there by now, so I left both as they are")
-            raise e if isinstance(e, Trouble) else Trouble("another program has that file open" if getattr(e, "winerror", 0) == 32 else f"Windows said no: {e.strerror or e}")
+            raise e if isinstance(e, Trouble) else Trouble("another program has that file open" if getattr(e, "winerror", 0) == 32 else os.path.lexists(a) and pc.barred(e, b) or f"Windows said no: {e.strerror or e}")
         if not os.path.exists(b) or os.path.isfile(b) and os.path.getsize(b) != size_ or move and not far and not same and os.path.exists(a):
             raise Trouble("it did not arrive as it should")
         if move and far:
@@ -2189,10 +2192,15 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             s = s if of == "screen" or len(at) < 2 else pc.pick_screen(at, s[0], of)
             im, name = picture(box=(s[1].left, s[1].top, s[1].right, s[1].bottom)), "Screen"
         folder = self.files.places["screenshots"][0]
-        folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{time.strftime('%Y-%m-%d %H-%M-%S')} {name}.png"
         self.clip.image(im)
-        im.save(path, "PNG", compress_level=1)
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            im.save(path, "PNG", compress_level=1)
+        except OSError as e:
+            if why := pc.barred(e, path if folder.is_dir() else folder):
+                raise Trouble(f"The picture is only on your clipboard. {why}")
+            raise
         if path.stat().st_size < 100:
             raise Trouble("the picture was not saved")
         undo.made(self.host, path, "the screenshot")

@@ -49,6 +49,29 @@ def patient(do, wait=1.0):
             time.sleep(.03)
 
 
+GUARD = r"Microsoft\Windows Defender\Windows Defender Exploit Guard\Controlled Folder Access"
+
+
+def guarding():
+    """Is Controlled folder access on? Windows then lets only programs that it knows write into Documents, Pictures, the desktop and whatever else is on its list. What an administrator has set comes first."""
+    import winreg
+    for root in "SOFTWARE\\Policies\\", "SOFTWARE\\":
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, root + GUARD) as key:
+                return winreg.QueryValueEx(key, "EnableControlledFolderAccess")[0] == 1         # 2 only writes down what it would have stopped
+        except OSError:
+            pass
+    return False
+
+
+def barred(e, path):
+    """What he is told when that is why nothing could be written to this path, or "". A program that it stops hears "access denied" or, just as often, "no such file", although the folder is there.
+    TerpPilot stays outside then: it neither asks for an exception nor looks for a way round."""
+    path, code = Path(path), getattr(e, "winerror", None) or getattr(e, "errno", None)
+    odd = code == 2 or code in (5, 13) and path.is_relative_to(Path.home()) and (not path.exists() or os.access(path, os.W_OK))        # elsewhere, or on a file that is only for reading, "denied" is nothing special
+    return f"Windows' Controlled folder access keeps me from writing in {path.parent.name or path.parent}. Its list of folders is in Windows Security, Ransomware protection" if odd and path.parent.is_dir() and guarding() else ""
+
+
 def keep(path, text):
     """Writes a small file as a whole or not at all: the old one stays until the new one is complete."""
     new = path.with_name(path.name + ".new")
@@ -62,7 +85,7 @@ def keep(path, text):
     except OSError as e:
         with contextlib.suppress(OSError):
             new.unlink()                        # half of it, or all of it under a name that nobody looks for
-        raise Trouble("the disk is full" if e.errno == 28 or getattr(e, "winerror", 0) in (39, 112) else f"{path.name} cannot be written")
+        raise Trouble("the disk is full" if e.errno == 28 or getattr(e, "winerror", 0) in (39, 112) else barred(e, path) or f"{path.name} cannot be written")
 
 
 def bytes_of(path, tries=10):

@@ -17,7 +17,7 @@ from ctypes import wintypes as w
 from pathlib import Path
 
 import page
-from pc import Trouble, patient
+from pc import Trouble, barred, patient
 
 P = c.c_void_p
 PLAIN = set("txt md csv tsv json log srt vtt html htm rtf xml ini cfg toml yaml yml tex py js ts lua css ps1 bat sql c h cpp cs java go rs".split())
@@ -453,7 +453,7 @@ def unzip(path, stopped=lambda: False):
             shutil.rmtree(to, True)             # only what this very call has made
             if (getattr(e, "winerror", 0) == 206 or isinstance(e, FileNotFoundError)) and len(os.path.join(into, x.filename)) > 247:         # Windows ends at 260 characters unless that is switched off, and a company's OneDrive is long already
                 raise Trouble("a name in it is too long for Windows in this folder. Move the zip to a folder with a short path and say it again")
-            raise e if isinstance(e, Trouble) else Trouble("the zip is damaged, or packed in a way I cannot read")
+            raise e if isinstance(e, Trouble) else Trouble(barred(e, to) or "the zip is damaged, or packed in a way I cannot read")
     return to, sum(not x.is_dir() for x in every)
 
 
