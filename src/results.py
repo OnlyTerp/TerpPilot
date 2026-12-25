@@ -246,8 +246,8 @@ def costs(found):
     if any(p["odd"] for p in plain) and not all(p["odd"] for p in plain):
         plain = [p for p in plain if not p["odd"]]              # "€189" and "Checked bag €35". What was left out still counts as the lowest one on it
     whole = [p for p in plain if not p["per"]]
-    if whole and len(whole) < len(plain) and not olds and len(whole) == 1 and len(plain) == 2 and beside(*plain) and whole[0]["value"] > next(p for p in plain if p["per"])["value"] and plain[0] is whole[0]:
-        pass                                    # "$180 $142 night": the first one is struck through
+    if whole and len(whole) < len(plain) and not olds and len(whole) == 1 and len(plain) == 2 and plain[0] is whole[0] and beside(*plain) and plain[1]["value"] < plain[0]["value"] <= 3 * plain[1]["value"] and (not plain[0]["at"] or not plain[1]["at"] or one_line(plain[0]["at"], plain[1]["at"])):
+        pass                                    # "$180 $142 night" on one line: the first one is struck through. "£600", and "£80 a month" below it, is something else
     elif whole and all(p["whole"] for p in whole) and len(whole) < len(plain):
         plain = [p for p in plain if p["per"]]  # "$92 night, $276 total"
     elif whole:
@@ -448,6 +448,9 @@ def titled(rows):
             kinds.setdefault(("form", shape(r["value"])), []).append(n)
             if leading[home(r["value"])] > 1:   # its picture leads there too. The dots for its other colours do not
                 kinds.setdefault(("form", shape(r["value"]), "twice"), []).append(n)
+        p = anchors[(anchors.index(a) if a is not None else len(anchors)) - 1] if anchors and a != anchors[0] else None
+        if p is not None and 0 < n - p < 5 and not NOISE.fullmatch(r["label"]):         # names below their prices: behind the last price stands one more
+            kinds.setdefault(("below", kind, round((r["at"][0] - rows[p]["at"][0]) / 4), round((r["at"][1] - rows[p]["at"][1]) / 40)), []).append(n)
         if a is not None and a - n < 30:
             back[kind] = back.get(kind, 0) + 1
             if back[kind] < 5:
