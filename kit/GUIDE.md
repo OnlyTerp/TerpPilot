@@ -15,7 +15,16 @@ data/addons/NAME/
 
 ## The loop
 
-1. `python kit/kit.py new NAME` makes a small working add-on. Read its three files. When `clips`, `focus` or `player` is close to your idea, start from it: `python kit/kit.py new NAME --like clips`.
+1. Look whether TerpPilot [can do it already](#is-an-add-on-the-right-thing). Then `python kit/kit.py new NAME --kind KIND` makes a small working add-on that passes `check` as it is. Read its three files: they show the hard part of that kind.
+
+   | `--kind` | For an add-on that | Read of this page as well |
+   |---|---|---|
+   | `says` | works something out and says it. This is what you get without `--kind` | [quick](#quick) |
+   | `keeps` | keeps data, and takes back its last change | [Files of its own](#files-of-its-own) |
+   | `site` | asks a site on the internet | [Sites](#sites) |
+   | `acts` | presses or writes in a window, looks whether it took, and can be undone | [Windows](#windows) |
+
+   Everybody needs [the rules](#rules-that-matter-more-than-the-rest) and the table of [addon.py](#addonpy). Look up the rest when you come to it. When `clips`, `focus` or `player` is close to your idea, start from it: `python kit/kit.py new NAME --like clips`.
 2. Write down, in `addon.toml`, five to ten sentences a person would really say: at least three that are yours, at least two that sound close but are not.
 3. Write `test.py` first. Test what comes out, and what must not happen. Then write `addon.py` until it passes.
    `python kit/kit.py try NAME some words` shows what one sentence does, and `try NAME sides=6 n=2` what one step does: what is told, what is asked, what is said. It really runs your code, with your PC under it and the options that are set in `data/setup.toml`, so give it only what may happen. Every question it asks is answered with no.
@@ -32,11 +41,13 @@ data/addons/NAME/
 
 ## Is an add-on the right thing?
 
+**Look first whether it is there.** TerpPilot saves window layouts, sets timers, keeps lists and does much more. Search [docs/COMMANDS.md](../docs/COMMANDS.md) for the words a user would say, and `about` in `addons/*/addon.toml` for what other add-ons do. Search `src/` for them too: not every ability stands in the documents. If it is there, tell the user the sentence that does it, and make nothing.
+
 Often it is not needed. TerpPilot already works any window by its buttons and fields. An add-on is worth it when it is **faster** than clicking (a call instead of six clicks), when it does something **no window shows**, or when it **knows** something the planner cannot see.
 
 ## Which example to look at
 
-Whole add-ons, each with its test. The first three are in `kit/examples`: `python kit/kit.py new player` takes one as it is. The others are in `addons` and come with TerpPilot.
+Whole add-ons, each with its test. One of them is enough: take the closest. The first three are in `kit/examples`: `python kit/kit.py new player` takes one as it is. The others are in `addons` and come with TerpPilot.
 
 | | What it does | Look here for |
 |---|---|---|
@@ -44,6 +55,7 @@ Whole add-ons, each with its test. The first three are in `kit/examples`: `pytho
 | `clips` | finds what was copied earlier by what it was, keeps texts under a name | watching something for nothing, a yes before anything is deleted, a second file, keeping out of the logs |
 | `focus` | a focus time with Windows' notifications off, and back on afterwards | changing a setting and always putting it back, speaking up later |
 | `convert` | units, exactly | `quick` that takes a sentence only when it understands every word, `more`, saying which meaning it took |
+| `boxes` | ticks or clears many check boxes at once | pressing one after the other while the window changes, leaving to the user what is theirs, names that were misheard |
 | `rounds` | an interval timer that talks | speaking on time, by a clock that only goes forward; staying quiet while a question is open; `busy` and `stop` |
 | `score` | the score of a game at the table | a conversation of many short sentences, asking back, an undo of its own, one small file that survives a restart |
 | `spending` | a list of what was spent | amounts with point and currency (`WHOLE`), a table that opens in Excel, reading back from the disk |
@@ -69,7 +81,7 @@ Whole add-ons, each with its test. The first three are in `kit/examples`: `pytho
 | `quick(text, window)` | the user's words. A step when you are certain, else `None`. See [below](#quick) |
 | `WHOLE = True` | `quick` gets the words as they were said |
 | `told(step)` | what the bar shows: "Rolled the dice" |
-| `way_back(step)` | optional, for "undo that": asked right after each `serve`. Gives a step of your own that takes back what `step` just did, such as `{"do":"NAME","act":"undo","mark":7}`, or `None` when it changed nothing or cannot. It comes to `serve` like any other; a planner cannot set `mark`, so use it to say which change is meant. Raise an error when something else has changed since |
+| `way_back(step)` | optional, for "undo that": asked right after each `serve`. Gives a step of your own that takes back what `step` just did, such as `{"do":"NAME","act":"undo","mark":7}`, or `None` when it changed nothing or cannot. It comes to `serve` like any other; a planner cannot set `mark`, so use it to say which change is meant. Raise an error when something else has changed since. Never for what you did with `host.step`: TerpPilot [takes that back by itself](#windows) |
 | `around()` | one line the planner should know right now, or `""`. It comes with every request, so keep it empty unless it matters |
 | `stop()` | the user said stop, to you or to anything else that is going on. End what happens in front of them. Something they started for later, such as a timer, goes on: then leave `stop` out |
 | `busy()` | is it working on something by itself, long after `serve` came back? Then "stop" ends that when nothing else is going on. With a job on the PC running, "stop" ends the job and leaves this alone; "stop, everybody" ends both |
@@ -153,7 +165,12 @@ There is no `os.fsync` without `files`, so after a power cut the last change can
 
 `window.read()` reads it again. `window.rows` is `{id: {"role", "label", "value", "selected", "enabled"}}`, what can be worked with. `window.labels` are the plain texts. `window.text` is all of it as one text, and **on a web page it has each plain text twice**: good for finding a word, wrong for counting or adding up. `window` can be `None`. Everything you get is a copy, so take `window.rows` once and not in a loop.
 
-To press or type, use `self.host.step({"do":"click","id":5}, window)`. The user is then asked as always, with the add-on's name and in TerpPilot's words, not in yours. `window.click(...)` and its kind go around that, so the check refuses them, and the window you get is only for looking: what presses, scrolls or opens is not in it. `host.step` takes only a window that you got from TerpPilot.
+To press or type, use `self.host.step({"do":"click","id":5}, window)`. The user is then asked as always, with the add-on's name and in TerpPilot's words, not in yours. `window.click(...)` and its kind go around that, so the check refuses them, and the window you get is only for looking: what presses, scrolls or opens is not in it. `host.step` takes only a window that you got from TerpPilot. The steps are those of the planner: `{"do":"click","id":5}`, `{"do":"set","id":8,"value":"text"}` for a field or a drop-down, `{"do":"key","keys":"ctrl+s"}`, `{"do":"menu","path":["File","Save"]}`.
+
+- **`host.step` gives nothing back.** That it raised no error does not mean that it took. Read the window again and look, for a second or so, because windows can be slow.
+- **The numbers of the rows change** when the window does. Find the row again by its role and label before each step.
+- **Undo comes by itself.** Each press and each text goes on TerpPilot's list, and "undo that" puts them all back, except what somebody changed since. So give no `way_back` for these: both together turn everything twice. A test cannot show you that, because the practice host has no undo.
+- **A no of the user's comes out of `host.step` as a `PermissionError`**, and other trouble as other errors. Let them through. A wide `except Exception` around it would press on after a no.
 
 ### Speaking up
 
@@ -221,7 +238,7 @@ In a test `load(__file__, currency="USD")` sets them, as often as you like. `che
 - **Two folders are called data.** `host.data` in the test is TerpPilot's, and the add-on's own lies in it: `host.data / "addons-data" / "NAME"`. That is `a.real.host.data`, if your `__init__` keeps the host as `self.host`.
 - `host.waiting = True` opens a question: what the add-on says is kept back, and comes when the test sets it to `False`.
 - No internet (`host.web` stands in for it, see [Sites](#sites)), and no real player, setting or device: put a pretend one in its place, through `a.real` or `a.module`.
-- `Window("Total", dict(role="Button", label="Buy"), title="Shop")` from practice.py is a pretend window to hand to `serve` and `quick`.
+- `Window("Total", dict(role="Button", label="Buy"), title="Shop")` from practice.py is a pretend window to hand to `serve` and `quick`. `host.step` works in it: a click turns a `CheckBox` or picks a `RadioButton` (give them `selected=False`), and `set` writes the value. `host.steps` has what was pressed. With `host.trouble = True` presses change nothing, and with `host.trouble = PermissionError("you said no")` the user says no. For a window that does something else, give it `window.takes = your_function`.
 - The clipboard is the user's even on an invisible desktop. `own_clipboard()` before `load` takes the test to another one.
 - With `windows` in `may`, `check` runs `test.py` on an invisible desktop. `lab/desk.py` opens a small practice program there (`Desk("NAME")`, `.pid`, `.state()`, `.close()`), and only that one may be touched.
 - Break your code once on purpose, and see that the test notices.

@@ -1,6 +1,7 @@
 """Make an add-on and check it.
 
     python kit/kit.py new NAME                 a small working add-on in data/addons/NAME, to change into yours
+    python kit/kit.py new NAME --kind acts     the same, for one of these: says (says something, the plain one), keeps (keeps data), site (asks a site), acts (works in a window)
     python kit/kit.py new NAME --like clips    the same, from one of kit/examples. "new clips" takes the example as it is
     python kit/kit.py try NAME flip a coin     what it does with that sentence, and everything it asks TerpPilot for
     python kit/kit.py try NAME sides=6 n=2     the same with a step, as the planner would write it. Your [options.NAME] in data/setup.toml count
@@ -36,6 +37,8 @@ import parts
 import practice
 import reflex
 
+KINDS = dict(says=("says something", ROOT / "kit" / "template"), keeps=("keeps data, and takes back its last change", ROOT / "kit" / "kinds" / "keeps"),
+             site=("asks a site on the internet", ROOT / "kit" / "kinds" / "site"), acts=("works in a window, looks whether it took, and can be undone", ROOT / "kit" / "kinds" / "acts"))
 EXAMPLES, OWN = ROOT / "kit" / "examples", extras.PLACES
 extras.PLACES += (EXAMPLES,)                                    # only here: TerpPilot itself never looks among the examples
 
@@ -47,7 +50,7 @@ next song|pause the music|turn it up|mute discord|paste that|what did i copy|sta
 what does he say in this video|cut the first ten seconds|show me how to do that|draw me a diagram of that|when i say stream mode open obs|bring everything back|like this post|go home""".replace("\n", "|").split("|")
 
 
-def new(name, like=""):
+def new(name, like="", kind=""):
     if not re.fullmatch(r"[a-z][a-z0-9_]{1,23}", name):
         better = re.sub(r"\W+", "_", name.casefold()).strip("_0123456789")[:24]
         sys.exit("The name has to be one word in small letters" + (f", such as {better}" if re.fullmatch(r"[a-z][a-z0-9_]{1,23}", better) else "") + ".")
@@ -59,8 +62,13 @@ def new(name, like=""):
     like = like or (name if name in ready else "")
     if like and like not in ready:
         sys.exit(f"There is no example called {like}. There are {', '.join(ready)}.")
-    to, old = OWN[-1] / name, like or "dice"
-    shutil.copytree(EXAMPLES / like if like else ROOT / "kit" / "template", to, ignore=shutil.ignore_patterns("__pycache__"))
+    if like and kind:
+        sys.exit("Take --kind or --like: an example is of a kind already." if like != name else f"{name} is an example. Take another name, or leave out --kind to get it as it is.")
+    if kind and kind not in KINDS:
+        sys.exit(f"There is no kind called {kind}. There are {', '.join(KINDS)}.")
+    start = EXAMPLES / like if like else KINDS[kind or "says"][1]
+    to, old = OWN[-1] / name, "dice" if start.name == "template" else start.name
+    shutil.copytree(start, to, ignore=shutil.ignore_patterns("__pycache__"))
     for p in to.rglob("*.*"):
         p.write_text(p.read_text("utf-8").replace(f'"{old}"', f'"{name}"'), "utf-8", newline="\n")
     print(f"{to}\n" + (f"\n    python kit/kit.py check {name}      is all well?\n" if name == like else f"""
@@ -68,7 +76,7 @@ It works already. Change addon.toml, test.py and addon.py into yours; kit/GUIDE.
 
     python kit/kit.py try {name} words to say      what it does with a sentence
     python kit/kit.py check {name}                 is all well?
-"""))
+""" + ("" if like or kind else "\nThis is the plain kind. If yours does more, delete the folder and take a start that has it:\n\n" + "".join(f"    python kit/kit.py new {name} --kind {k:6} {what}\n" for k, (what, _) in KINDS.items() if k != "says"))))
 
 
 def attempt(name, words):
@@ -310,13 +318,14 @@ if __name__ == "__main__":
     p.add_argument("name")
     p.add_argument("words", nargs="*", help="for try: a sentence, or a step as key=value")
     p.add_argument("--like", default="", help="for new: which example to start from")
+    p.add_argument("--kind", default="", choices=list(KINDS), help="for new: what it will do")
     p.add_argument("--live", action="store_true")
     p.add_argument("--reps", type=int, default=1)
     a = p.parse_args()
     if a.do == "try" and not a.words:
         p.error('try needs a sentence or a step, such as: try dice "flip a coin", or: try dice sides=6')
     try:
-        done = new(a.name, a.like) if a.do == "new" else attempt(a.name, a.words) if a.do == "try" else everyone() if a.name == "all" else check(a.name, a.live, a.reps)
+        done = new(a.name, a.like, a.kind) if a.do == "new" else attempt(a.name, a.words) if a.do == "try" else everyone() if a.name == "all" else check(a.name, a.live, a.reps)
     except (extras.Bad, parts.Wrong) as e:
         sys.exit(str(e))
     sys.stdout.flush()

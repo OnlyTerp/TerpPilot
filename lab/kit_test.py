@@ -3,7 +3,7 @@
     python lab/kit_test.py
 """
 from here import LAB, ROOT, SCRATCH
-import sys, tempfile, time
+import re, sys, tempfile, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT]; sys.stdout.reconfigure(encoding="utf-8")
@@ -207,6 +207,12 @@ r, w = run(kit.attempt, "coin", ["Flip", "a", "coin,", "please."]); check("try: 
 r, w = run(kit.attempt, "coin", ["sides=20", "n=3"]); check("try: a step", "together" in w and r, w); r, w = run(kit.attempt, "coin", ["sides=5000"]); check("  and what goes wrong", "went wrong  that is not a roll" in w and not r, w); r, w = run(kit.attempt, "coin", ["open", "the", "door"]); check("  and what it leaves alone", "the planner decides" in w, w)
 p = NEW / "coin" / "addon.py"; p.write_text(p.read_text("utf-8").replace('"n":2}', '"n":2,}'), "utf-8"); r, w = run(kit.check, "coin", False, 1); check("a comma too many in the PROMPT is shown", not r and "is not JSON" in w and '"n":2,}' in w, w)
 run(kit.new, "pomo", "focus"); r, w = run(kit.check, "pomo", False, 1); check("new --like: the example under another name", r and '"do":"pomo"' in (NEW / "pomo" / "addon.py").read_text("utf-8"), w)
+for kind in kit.KINDS:
+    run(kit.new, "my_" + kind, "", kind); r, w = run(kit.check, "my_" + kind, False, 1); check(f"new --kind {kind} passes as it is made", r and "FAIL" not in w and "NOTE" not in w and "LEFT" not in w and "| its own test | yes |" in w, w[-1500:])
+    left = [f"{f.name}:{n}" for f in (NEW / f"my_{kind}").glob("*.*") for n, line in enumerate(f.read_text("utf-8").splitlines(), 1) if re.search(rf"""(["']){'dice' if kind == 'says' else kind}\1""", line)]; check("  under its new name only", not left, left)
+r, w = run(kit.new, "plain2"); check("without a kind it is the plain one, and the others are named", (NEW / "plain2" / "addon.py").read_text("utf-8").count("dice") and all(f"new plain2 --kind {k}" in w for k in ("keeps", "site", "acts")), w)
+r, w = run(kit.new, "x1", "", "nothing"); check("a kind that is not there", "There are says, keeps, site, acts" in w and not (NEW / "x1").exists(), w)
+r, w = run(kit.new, "x1", "clips", "acts"); check("an example and a kind together", "Take --kind or --like" in w and not (NEW / "x1").exists(), w)
 for name in ("player", "clips", "focus"): r, w = run(kit.check, name, False, 1); check(f"the example {name} holds", r, w[-1500:])
 
 def edit(name, file, change): p = NEW / name / file; p.write_text(change(p.read_text("utf-8")), "utf-8")
@@ -234,6 +240,23 @@ no = mine.approve("Delete it", "a.txt"); h.yes = True; h.web["POST https://api.e
 check("practice: host.cards has the whole card, and host.asked only the words", no is False and h.asked[0] == "Delete it" and len(h.asked) == 2 and h.cards[0] == dict(what="Delete it", item="a.txt", who="The add-on voice2") and "milk" in h.cards[1]["item"] and h.cards[1]["who"] == "The add-on voice2", h.cards)
 check("practice: the add-on's folder lies in that of TerpPilot", mine.data == h.data / "addons-data" / "voice2" and mine.data.is_dir(), mine.data)
 w = a.pane(practice.Window("Total", dict(role="Button", label="Buy", el="handle"), title="Shop")); check("practice: a pretend window, seen as in TerpPilot", w.text.count("Total") == 2 and w.labels == ["Total"] and [(k, v["label"], "el" in v) for k, v in w.read().rows.items()] == [(2, "Buy", False)] and w.title == "Shop", (w.text, w.rows))
+a, h = practice.load(NEW / "my_acts"); mine, box_ = a.real.host, dict(role="CheckBox", label="A", selected=False); w = practice.Window(box_, dict(role="Edit", label="Name"), dict(role="RadioButton", label="x", selected=True), dict(role="RadioButton", label="y", selected=False)); seen = a.pane(w)
+for step in (dict(do="click", id=1), dict(do="set", id=2, value="Sam"), dict(do="click", id=4)): mine.step(step, seen)
+check("practice: a press works in the pretend window, and the texts follow", [r["selected"] for r in seen.rows.values()] == [True, False, False, True] and "Sam" in seen.text and len(h.steps) == 3 and box_["selected"] is False, seen.rows)
+h.trouble = True; mine.step(dict(do="click", id=1), seen); h.trouble = PermissionError("you said no"); no = says(lambda: mine.step(dict(do="click", id=1), seen)); check("practice: trouble changes nothing, or is raised", no == "you said no" and seen.rows[1]["selected"] and len(h.steps) == 5, (no, seen.rows))
+
+# what an add-on presses is taken back by TerpPilot itself, as the guide says, and a way_back of its own as well would turn it twice
+import undo
+extras.PLACES, there_, undo.there = (Path(__file__).resolve().parent.parent / "addons",), undo.there, lambda h: True
+for twice in (False, True):
+    p, a = his("boxes"); w = practice.Window(*(dict(role="CheckBox", label=x, selected=x == "B") for x in "ABC")); now = lambda: "".join("01"[r["selected"]] for r in w.rows.values())
+    def act(step, window): done = undo.about(p, step, w, w.rows[step["id"]]); w.takes(step); done(step)
+    p.act, was, H.terppilot = act, H.terppilot, p
+    if twice: a["boxes"].real.way_back = lambda step: dict(do="boxes", to="off")
+    p.past.begin(); p.serve(dict(do="boxes", to="on"), w); undo.finished(p); full = now(); p.told.clear(); p.past.begin(); said = says(lambda: p.serve(dict(do="undo"), w) or p.past.report[1]); H.terppilot = was
+    if twice: check("  and with a way_back as well it is wrong, which is why the guide says none", now() != "010", (said, now()))
+    else: check("boxes: undo that puts back those it ticked and leaves the one that was ticked before", full == "111" and now() == "010" and "Put back" in said, (full, said, now()))
+undo.there = there_
 
 shutil.rmtree(NEW, True); extras.PLACES = (HOME,)
 parts.NOW = dict(parts.read("none"), addons=dict(extra=["fine", "net2", "draw"], leave_out=[n for n in host.ADDONS if n != "draw"])); put("net2", more="import socket\n"); put("draw")
