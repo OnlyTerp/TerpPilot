@@ -15,6 +15,7 @@ import comtypes
 
 import effects
 import pilot
+import native
 import page
 import tongue
 import undo
@@ -750,7 +751,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             try:
                 text = raw.decode("utf-8-sig")
             except UnicodeDecodeError:
-                text = raw.decode("cp1252", "replace")
+                text = raw.decode(native.ansi(), "replace")
         first = text.strip().partition("\n")[0]
         mark = "\t" if "\t" in first else max(",;|", key=first.count)
         rows = [[x.strip() for x in r] for r in csv.reader(io.StringIO(text.strip()), delimiter=mark)]

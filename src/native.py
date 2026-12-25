@@ -42,6 +42,11 @@ def send(hwnd, message, a=0, b=0):
     return c.c_int(out.value & 0xFFFFFFFF).value
 
 
+def ansi():
+    """How editors older than UTF-8 write on this PC, and Excel its plain CSV: in Polish, Russian or Japanese ways of writing where Windows is set to that. Where Windows is set to UTF-8 there is none, and the western one is the likeliest."""
+    return "cp1252" if k.GetACP() == 65001 else "mbcs"
+
+
 def covered(hwnd):
     """Is another window over a good part of this one? Not counted: what always stays on top, what the mouse goes through, and what Windows keeps but does not show."""
     r, over, seen = w.RECT(), [], [False]

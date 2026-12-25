@@ -361,7 +361,7 @@ class Notes:
         try:                                    # he may write in it himself: with any editor, and without the dash
             return raw.decode("utf-8-sig").splitlines()
         except UnicodeDecodeError:
-            return raw.decode("cp1252", "replace").splitlines()
+            return raw.decode(native.ansi(), "replace").splitlines()
 
     @staticmethod
     def note(line):

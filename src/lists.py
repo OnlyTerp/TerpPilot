@@ -8,6 +8,7 @@ import re
 import threading
 import time
 
+import native
 import privacy
 import reflex
 import undo
@@ -213,7 +214,8 @@ class Lists:
         try:
             text = raw.decode(code)
         except UnicodeDecodeError:
-            code, text = "cp1252", raw.decode("cp1252", "replace")
+            code = native.ansi()
+            text = raw.decode(code, "replace")
         return path, raw, re.findall(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$", text), code
 
     @staticmethod
