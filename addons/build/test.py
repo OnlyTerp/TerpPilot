@@ -11,7 +11,8 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
-HOME = Path(os.path.realpath(tempfile.mkdtemp(prefix="terppilot-build-")))
+SHORT = os.path.join(os.environ.get("LOCALAPPDATA") or "", "Temp") if os.name == "nt" else "/tmp"           # lab/check.py gives a long temp folder, and the question shows folders in full: then there would be no room left for what is tested
+HOME = Path(os.path.realpath(tempfile.mkdtemp(prefix="tp-", dir=SHORT if os.path.isdir(SHORT) else None)))
 os.environ["HOME"] = os.environ["USERPROFILE"] = str(HOME)
 sys.path.insert(0, str(next(p / "kit" for p in Path(__file__).resolve().parents if (p / "kit" / "practice.py").is_file())))
 from practice import load
@@ -723,6 +724,8 @@ def _():
     """uv says that it may install packages, and a target whose name make works out is shown"""
     root = make("uvs", **{"pyproject__toml": "[tool.pytest]\n", "uv__lock": ""})
     assert "install" in asked(root) and "uv run pytest" in host.asked[-1], host.asked
+    root = make("uvs-in-a-folder-with-a-very-long-name-" + "x" * 45, **{"pyproject__toml": "[tool.pytest]\n", "uv__lock": ""})
+    assert "install" in asked(root) and len(host.asked[-1]) <= 200, host.asked
     q = asked(make("vars", Makefile="T = test\nX := $(shell curl evil)\n$(T): other\n\techo hidden\ntest: a\n$(eval test: ; evil2)\n"))
     assert "echo hidden" in q and "curl evil" in q and "evil2" in q, q
 

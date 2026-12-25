@@ -182,7 +182,7 @@ class Addon:
         more = f". It does this: {behind}"
         if len(head + more) <= 198:
             return head + more
-        more = f". What is behind it is too long to show here: {len(behind)} characters"
+        more = ". It may install packages first" if behind.startswith("it first installs") else f". What is behind it is too long to show here: {len(behind)} characters"
         if len(head + more) > 198:
             raise RuntimeError("that command is too long to show you as a whole, so I did not start it")
         return head + more
