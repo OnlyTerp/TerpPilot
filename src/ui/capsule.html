@@ -397,7 +397,8 @@ $('main').onclick=()=>busy?send({t:'stop'}):typing&&(ready||!fix&&!cure)?$('type
 $('yes').onclick=()=>!tooSoon()&&send({t:'answer',yes:true});$('no').onclick=()=>send({t:'answer',yes:false});
 $('okay').onclick=()=>!tooSoon()&&send({t:'rung'});$('later').onclick=()=>!tooSoon()&&send({t:'rung',later:true});
 host.on(m=>{if(m.do==='mute')$('mute').click();if(m.do==='full'){full=m.on;paint();crews()}});
-$('mute').onclick=()=>{if(!mic)return;keyed=false;hush(!muted);waiting?rest():say('','','quiet')};
+$('mute').onclick=()=>{if(!mic)return host.muted(muted);keyed=false;hush(!muted);waiting?rest():say('','','quiet')};
+/* without a microphone there is nothing to mute, but Windows has ticked Mute in the tray's menu by itself: the tick goes off again */
 function hush(on){if(!mic)return;muted=on;hear();$('mute').setAttribute('aria-pressed',String(muted));$('mute').title=muted?'Unmute':'Mute';$('slash').setAttribute('visibility',muted?'visible':'hidden');host.muted(muted);paint()}
 $('book').onclick=()=>send({t:'panel',page:'history'});
 $('write').onclick=()=>write(!typing);
