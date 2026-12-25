@@ -132,6 +132,7 @@ def pad(tidy=None, **settings):
         def lines(p, box): return True
         def write(p, text, many): p.text += text
         def key(p, k): p.text, p.keys = p.text[:-1], p.keys + 1
+        def through(p): pass
     page, pushed, over = Page(), [], []
     s = Fake(desktop=Fake(current=lambda: page), hands=None, terppilot=Fake(risk=lambda step, w: None), push=lambda **m: pushed.append(m), log=lambda *a, **k: pushed.append(dict(t="log", a=a, **k)), dictated=over.append, pushed=pushed, over=over,
              host=Fake(brain=lambda kind: Fake(ask=lambda text: dict(final=tidy(text))), system=Fake(clip=Fake(text=lambda t: pushed.append(dict(t="clip", text=t))))))
@@ -279,6 +280,15 @@ def halfway():
     p.write = once
     try: d.add("Dear Ada. New line. The lamp is here."); half = p.text; d.add("Call me."); check("the browser stops in the middle of a text and goes on: nothing stands there twice, and nothing is missing", (half, p.text), ("Mine. Dear Ada.", "Mine. Dear Ada.\nThe lamp is here. Call me."))
     finally: dictate.Box.before = reads; d.drop()
+    s, d, p = pad(); p.text, late, write, broke = "Mine. ", [], p.write, []; dictate.Box.before = lambda b, k: p.text[-k:] if k else ""
+    def stuck(text, many):
+        if "\n" in text and not broke: broke.append(1); late.append(text.split("\n")[0]); raise RuntimeError("the browser did not keep up")
+        through(); write(text, many)        # what waits in the browser comes before anything newer
+    def through():
+        while late: write(late.pop(), True)
+    p.write, p.through = stuck, through
+    try: d.add("Dear Ada. New line. The lamp is here."); half = p.text; d.add("Call me."); check("  also when what was typed before it stopped only shows once it goes on", (half, p.text), ("Mine. ", "Mine. Dear Ada.\nThe lamp is here. Call me."))
+    finally: dictate.Box.before = reads; d.drop()
 
 
 def streams():
@@ -310,11 +320,13 @@ def pages():
                 if b.sent: message, a, done = b.sent.popleft(); b.take(message, a, True); done.set()
                 elif b.posted: b.take(*b.posted.popleft(), False)
                 else: time.sleep(.0005)
-        def take(b, message, a, sent): b.text += "\n" if message == 0x100 and a == 13 else chr(a) if message == 0x102 and a >= 32 else ""
+        def take(b, message, a, sent): b.text = b.text[:-1] if message == 0x100 and a == 8 else b.text + "\n" if message == 0x100 and a == 13 else b.text + chr(a) if message == 0x102 and a >= 32 else b.text
         def __getattr__(b, name): return lambda *a: 1
-    def typed(text, many=True, stall=0.0):
+    def typed(text, many=True, stall=0.0, then=None):
         P = page.Page.__new__(page.Page); P.at, P.fox, P.quit, P.body, P.stir = dict(window_id=5), False, lambda: False, [], lambda: None; b = Browser(stall); real, page.u = page.u, b
-        try: P.write(text, many)
+        try:
+            P.write(text, many)
+            if then: P.chord("end"); b.until = time.perf_counter() + .3; then(P)
         finally:
             end = time.time() + 3
             while (b.sent or b.posted) and time.time() < end: time.sleep(.005)
@@ -325,6 +337,7 @@ def pages():
         text = "The first line of it, which is long enough to be posted in pieces.\nThe second one.\nAnd the third."
         check("a page takes lines as they are", typed(text), text); check("a browser that is busy for a moment gets the new lines where they belong", typed(text, stall=.3), text)
         check("a tab is no letter to a page, so the words beside it do not grow together", (typed("Name\tCity", False), typed("def f():\n\treturn 1")), ("Name City", "def f():\n    return 1"))
+        redo = lambda P: (P.key("backspace"), P.key("backspace"), P.chord("shift+enter"), P.chars("b", True)); check("letters are taken back and a new line follows while it is busy: the new line does not come first", typed("aXY", then=redo), "a\nb")
     finally: page.Page.fox = fox
 
 

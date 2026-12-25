@@ -365,6 +365,7 @@ class Box:
             raise NoBox("Not into a terminal")
         self.reads = self.before(1) is not None
         self.typed, self.whole, self.fresh, self.wrote = "", "", True, 0        # what stands in it, what that was written from, and when
+        self.broke = None                       # the typing broke off: the text it was, and from where on. See landed()
         self.due = None                         # letters were taken back, and the page has not shown it yet: see caught_up()
         self.style, self.had, self.lead, self.small, self.first = styles.kept.style(window, *self.called()), {}, "", False, True
 
@@ -533,6 +534,8 @@ class Box:
         """Make the box say this in place of what was typed so far. Only the part that differs is touched. False when his own letters may be in the way."""
         if self.due and not self.caught_up(.4):
             raise NoBox(SLOW)
+        if self.broke:
+            self.landed()
         same = next((i for i, (a, b) in enumerate(zip(self.typed, text)) if a != b), min(len(self.typed), len(text)))
         back = len(self.typed) - same
         if back:
@@ -551,10 +554,20 @@ class Box:
             try:
                 self.put(text[same:])
             except Exception:
-                self.typed = text[:same + self.arrived(text, same)]         # it is tried again with the next words, and what stands there already must not come twice
+                self.typed, self.broke = text[:same + self.arrived(text, same)], self.reads and self.page and (text, same)     # it is tried again with the next words
                 raise
         self.typed, self.wrote = text, c.windll.kernel32.GetTickCount()
         return True
+
+    def landed(self):
+        """The typing broke off, and now it goes on. What stands there already must not come twice, and a browser that was stuck shows some of it only now: what was sent waits there until it goes on."""
+        self.window.through()                   # still stuck: then nothing is typed now either
+        n, since, end = 0, time.perf_counter(), time.perf_counter() + 2
+        while n < len(self.broke[0]) - self.broke[1] and (at := time.perf_counter()) < end and at - since < .3:
+            if (now := self.arrived(*self.broke)) != n:
+                n, since = now, at
+            time.sleep(.01)
+        self.typed, self.broke = self.broke[0][:self.broke[1] + n], None
 
     def arrived(self, text, same):
         """How many letters of this text behind `same` stand before the cursor, after the typing broke off."""

@@ -844,7 +844,7 @@ class Page(Window):
     url, title, body, tabs, doc = "", "", (), (), None              # until it has been read
     home = None                 # a browser window belongs to no other, see onward() in pilot.py
     loudness = None             # what the video's sound was before it was changed, for undo
-    posted = False                          # letters went out since the last chord
+    posted = False                          # letters or keys went out since the last chord
     spaced, lists = False, True             # did the app put a space behind the name it filled in; does it offer names at all
     quit = staticmethod(lambda: False)      # did he say stop? Then a slow page is not waited for any longer
     asks, left, felt = "", None, None       # the browser's own question over the page; how it was before the last press; the spot that was just looked at
@@ -1923,7 +1923,7 @@ class Page(Window):
 
     def through(self):
         """Letters are posted and a chord is sent, and what is sent comes first. A busy browser would get the new line, or the ctrl+enter that sends, in front of the last words."""
-        hwnd, out, more = self.at["window_id"], c.c_size_t(), 3 * self.posted
+        hwnd, out, more = self.at["window_id"], c.c_size_t(), 3 if self.posted else 1        # one in any case: while it is stuck, shift would be up again before it sees the enter
         for _ in range(more):                   # each answer means that it goes on through what is waiting
             c.set_last_error(0)
             if not u.SendMessageTimeoutW(hwnd, 0, 0, 0, 2, 3000, c.byref(out)) and c.get_last_error() == 1460:
@@ -1957,6 +1957,7 @@ class Page(Window):
         wide = 1 << 24 if code in (33, 34, 35, 36, 37, 38, 39, 40, 46) else 0
         u.PostMessageW(hwnd, 0x100, code, 1 | scan << 16 | wide)       # the browser makes the letter of it by itself, as with a real key. One from here as well sent a form twice
         u.PostMessageW(hwnd, 0x101, code, 1 | scan << 16 | wide | 3 << 30)
+        self.posted = True
 
     def value_of(self, r):
         if r.get("is_password"):
