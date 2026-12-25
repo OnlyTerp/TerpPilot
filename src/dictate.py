@@ -197,7 +197,7 @@ def corrected(text):
             middle, after = "", more.rstrip() + left + after[len(more.rstrip()):] if left else after
         if kind == "name" and m[1] == "." and "mean" in cue and len(middle.split()) > 4:
             continue                                    # "Only Owen ever saw it, and he was a real whaleman. I mean the captain" explains, it does not mend
-        stop = rest[:size].endswith(".") and bool(re.match(r"\s*$|\s+[A-Z$\u20ac\u00a3(\"\u201c]|\n", after))          # "no, 6 pm. Then ...": that full stop ends the sentence as well
+        stop = rest[:size].endswith(".") and bool(re.match(r"\s*$|\s+[A-Z\d$\u20ac\u00a3(\"\u201c]|\n", after))          # "no, 6 pm. Then ...": that full stop ends the sentence as well
         if kind in (0, 1, 2) and pieced(kind, head[max(0, spot[0] - 1000):spot[0]], head[slice(*spot)], middle, rest[:size], "." + after if stop else after):
             continue
         if not cue.startswith(("make", "change", "that should")) and not swapped(head[:spot[0]], middle, "." if whole or stop else after, kind == 2):

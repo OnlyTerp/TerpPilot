@@ -36,6 +36,7 @@ MIXED = {          # as the listener writes it down -> as it should stand in the
     "On May 3 5 pm, no, 6 pm. Fifteen of them left.": "On May 3 6 pm. Fifteen of them left.",
     "She said quote we pay fifty dollars, no, sixty dollars unquote.": "She said \"we pay $60\".",
     "Let us meet at three pm, no, four. Twenty five dollars is fine.": "Let us meet at 4 PM. $25 is fine.",
+    "Let us meet at three thirty pm, no, four fifteen pm. Three thirty pm works for me.": "Let us meet at 4:15 PM. 3:30 PM works for me.",
     # lists with numbers, corrections, addresses and quotes in them
     "Bullet list. Pay fifty dollars, no, sixty dollars. Next item, call Sam on Monday, sorry, Tuesday. End list. See you then.": "- Pay $60\n- Call Sam on Tuesday\n\nSee you then.",
     "Bullet point call Sam at three thirty pm, no, four pm. Bullet point quote yes unquote.": "- Call Sam at 4 PM\n- \"yes\".",
