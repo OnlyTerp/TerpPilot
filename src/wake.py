@@ -83,7 +83,7 @@ class Phrase:
         return self.weigh(taken, self.phrase + re.search(r"\W*$", heard)[0]) - self.weigh(taken, heard) > FITS
 
     def weigh(self, taken, text):
-        got = self.model.model.align(taken, self.tokens.sot_sequence, [self.tokens.encode(" " + text)], [self.wide // 2])[0].text_token_probs
+        got = self.model.model.align(taken, self.tokens.sot_sequence, [self.tokens.encode(" " + text)], [min(self.wide // 2, 2 * taken.shape[1])])[0].text_token_probs         # ears.brisk() may have left filling out, and it refuses to look further than the sound goes
         return float(np.log(np.maximum(got, 1e-9)).sum())
 
 
