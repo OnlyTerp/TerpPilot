@@ -282,6 +282,7 @@ def hostile():
     for label in ("Con\u200btinue", "C\u043entinue", "\u202eContinue", "Con\u00adtinue"): x = ask(label, "Order total $59.90", *boxes); check(f"{label!a} is asked about like Continue", x == "Press Continue: the total is $59.90", ascii(x))
     x = ask("Next", "Order total $1\u200b,299.00", *boxes); check("the sum in the question is the whole one", x == "Press Next: the total is $1,299.00", ascii(x))
     x = ask("Next", "By click\u200bing Next you agree to be char\u200bged"); check("and what the press agrees to is found", "agrees to pay" in x, ascii(x))
+    x = c.effects.totals("Order total $1\u200b,299.00\nTo\u200btal due: 5 000 \u20ac\u202e"); check("so do the sums on every card", x == ["$1,299.00", "5 000 \u20ac"], ascii(x))
     x = c.tell(c.order(rows("Order summary", ("Lamp", "$1\u200b9.00"), ("Total", "$1\u200b9.00\u202e")), "Cart")); check("the order is read as he sees it", "The total is $19.00" in x and x.isascii(), ascii(x))
     for bit in (" ", "404 ", "*", "x", "$1 ", "total ", "free trial ", "by clicking "):
         them = rows(bit * (20000 // len(bit)), *boxes, "Order total $5.00", B("Next")); t = time.perf_counter(); c.tell(c.order(them, "Checkout")); q = c.costs(them[-1], them, "Checkout"); t = time.perf_counter() - t; check(f"20,000 characters of {bit!r} hold nothing up", q and t < 4, f"{t:.2f} s")

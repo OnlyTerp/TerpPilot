@@ -223,6 +223,12 @@ def opening():
         g = Fake(); R.surf.seen = lambda p, r: all_.__setitem__(slice(None), [x for x in all_ if "B01011" not in x["value"]]); n = len(pressed)
         check("gone meanwhile: nothing else is pressed", "not there any more" in raised(Trouble, lambda: r.serve(step, g)) and len(pressed) == n); all_[:] = rows("shop"); R.surf.seen = lambda p, r: None
         g = Fake(); risk[0], yes[0] = "Pay now", False; n = len(pressed); check("what needs his yes waits for it", raised(Trouble, lambda: r.serve(step, g)) and asked == ["Pay now"] and len(pressed) == n); risk[0] = None
+        n = len(pressed)
+        g = Fake(); yes[0] = False; asked.clear(); was = [dict(r) for r in all_]
+        for r_ in all_: r_["value"] = "https://shop.example/cart/add?id=" + r_["value"].rpartition("/")[2] if "/dp/" in str(r_["value"]) else r_["value"]
+        try: r.serve(step, g)
+        except (Trouble, Unsure): pass
+        check("an address that puts it into the basket is not opened without a question", len(pressed) == n and asked and "more than show a page" in asked[0], asked); all_[:] = was
         class Turns(Fake):                      # a page that puts something else there while the question is open
             turned = False
             def steady(self):

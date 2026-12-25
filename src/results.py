@@ -21,6 +21,7 @@ import page as pages
 import pilot
 import reflex
 import surf
+import trail
 import words
 from pc import Trouble
 from pilot import Unsure
@@ -1061,7 +1062,7 @@ class Results:
             row = next((r for r in page.body if leads(r) and home(r["value"]) == home(best.address) and r["id"] in page.rows), None)
         if row is None:
             raise Trouble(f"I found {short(best.name)}, but its link is not there any more")
-        what = me.risk(dict(do="click", id=row["id"]), page)
+        what = me.risk(dict(do="click", id=row["id"]), page) or trail.deeds(row["value"]) and f"Open {words.shown(best.name)[:80]}, though its address can do more than show a page"
         if what:
             if not self.host.approve(what):
                 raise Trouble("I left it")

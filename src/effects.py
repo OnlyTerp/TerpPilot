@@ -515,7 +515,7 @@ def follows(text):
 
 def totals(text, label=""):
     """The totals in this text and any price on the button, each once."""
-    text, out = str(text), {}
+    text, label, out = "\n".join(map(words.shown, str(text).split("\n"))), words.shown(label), {}        # "$1\u200b,299" is not $1
     def add(x): out.setdefault(re.sub(r"[.,]00(?!\d)|\s", "", x).casefold(), " ".join(x.split()))
     for m in MONEY.finditer(label):
         add(m[0])

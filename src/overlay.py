@@ -324,7 +324,7 @@ SEARCH = re.compile(r"\b(?:search|such\w*|recherch\w*|busca\w*|busqueda|cerca|ri
 def plain(label):
     """In small letters, without accents and signs, one space behind each word."""
     text = re.sub(r"n['\u2019]t\b", " not", str(label or "").replace("\u00ad", "").casefold())
-    text = "".join(c for c in unicodedata.normalize("NFKD", text.replace("\u0142", "l").replace("\u00f8", "o")) if not unicodedata.combining(c))
+    text = "".join(c for c in unicodedata.normalize("NFKD", text.replace("\u0142", "l").replace("\u00f8", "o")) if not unicodedata.combining(c) and unicodedata.category(c) != "Cf")         # what nobody sees parts no word
     return " ".join(re.findall(r"\w+|[$\u20ac\u00a3%]", text)) + " "
 
 
@@ -375,7 +375,7 @@ def switch(r):
 
 def elsewhere(rows, does, n, i):
     """Does the button i belong to another question than the button n? An invitation, a friend or an order above or below the notice has its own yes and no, and words of its own before them."""
-    words = lambda at: next((x for x in range(at - 1, -1, -1) if rows[x]["role"] == "Text"), None)
+    words = lambda at: next((x for x in range(at - 1, max(-1, at - 400), -1) if rows[x]["role"] == "Text"), None)
     mine, its = words(n), words(i)
     if mine == its or its is None or told(rows[its]["label"]):
         return False
@@ -388,6 +388,8 @@ def notice(rows, url=""):
     """The buttons of a cookie notice, by what they do: no, more, save, yes, close. Nothing if there is no notice.
     A notice is words about cookies with a yes or a no right beside them; a recipe is not."""
     does = {n: k for n, r in enumerate(rows) if r["role"] in PRESS and r.get("web", True) and r.get("enabled") is not False and not switch(r) for k in [kind(r["label"])] if k and not leaves(r, url)}
+    if sum(k in ("yes", "no", "save") for k in does.values()) > 200:           # no notice has so many, and each is held against all around it
+        return None
     soft = {n for n, k in does.items() if k == "no" and SOFT.fullmatch(plain(rows[n]["label"]))}
     for n in sorted(does, key=lambda n: (does[n] != "yes", n)):
         # what he is asked by a mere "No", or saved by "Save", may be anything: a poll, a letter, a recipe
@@ -482,7 +484,7 @@ def claims(rows):
 
 def paid(rows):
     """Is saying no something that costs money here? "Reject and subscribe"."""
-    return any(r["role"] in PRESS and not kind(r["label"]) and PAID.search(plain(r["label"])) for r in rows)
+    return any(r["role"] in PRESS and not kind(r["label"]) and PAID.match(plain(r["label"])) for r in rows)
 
 
 def closer(rows, box, url=""):

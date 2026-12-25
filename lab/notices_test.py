@@ -436,6 +436,12 @@ def quickly():
     for _ in range(20):
         t = time.perf_counter(); overlay.notice(page, URL); took.append(1000 * (time.perf_counter() - t))
     check("looking for one on a page of 660 rows costs next to nothing", sorted(took)[10] < 10, f"{sorted(took)[10]:.1f} ms")
+    # a page that wants to be misread, or to keep it busy
+    row = lambda n, role, label: dict(id=n, role=role, label=label, value="", enabled=True, selected=n % 2 == 0 if role == "CheckBox" else None, web=True, at=(0, 9 * n, 90, 9 * n + 8))
+    check("a no that costs money is seen, also with an invisible character in the word", overlay.paid([row(1, "Button", "Reject and subsc\u200bribe")]))
+    t = time.perf_counter(); overlay.paid([row(1, "Button", "sorry, " * 3000)]); t = time.perf_counter() - t; check("20,000 characters on a button hold nothing up", t < 4, f"{t:.2f} s")
+    many = [row(n, "Button" if n % 3 else "CheckBox", "Reject all" if n % 3 else "Cookies") for n in range(20000)]; t = time.perf_counter(); found = overlay.notice(many, URL); t = time.perf_counter() - t
+    check("nor do 20,000 buttons that say no", found is None and t < 4, f"{t:.2f} s")
 
 
 if __name__ == "__main__":
