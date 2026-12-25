@@ -15,11 +15,11 @@ Code decides, not the AI model, and there is no switch to turn it off. It asks b
 - replaces a file, puts one in the Recycle Bin, or copies, moves or renames many
 - drops a file on a page, or uploads one you did not name
 - empties cells, deletes rows or columns, or replaces more than ten filled cells of a spreadsheet, or puts in a formula that reaches outside the file
-- uses a tool of a [server you connected](PRIVACY.md#only-when-you-ask-for-it): every time if the tool may change or send something, going by its own name and description, or if it is given a code or several words that you did not say. A tool that only looks something up asks once an hour
+- uses a tool of a [server you connected](PRIVACY.md#only-when-you-ask-for-it): every time if the tool may change or send something or would be given something private you did not say, and now and then if it only looks something up. It has to believe what a server says about its own tools, so connect only servers you trust
 
 It knows the words on such buttons in the six languages it can listen in.
 
-**A whole list, one yes.** For "unsubscribe from all of these", the question shows every item. Your yes counts for those and no others. If it presses a button for each of them, it shows up to 30 at a time and asks for each part. What a single press would do without asking, a list does without asking too, up to 200 times, if the button says something harmless such as "Like" or "Save". With a button whose words it does not know, it asks first if there are more than ten.
+**A whole list, one yes.** For "unsubscribe from all of these", the question shows every item. Your yes counts for those and no others. If it presses a button for each of them, it shows up to 30 at a time and asks for each part. What a single press would do without asking, a list does without asking too, up to 200 times, if the button says something harmless such as "Like" or "Save". Before it presses many buttons whose words it does not know, it asks.
 
 **One thing goes out without asking:** a message to your own Claude, Codex or Antigravity app, when you named the app or the chat and the words are yours. A link, an address, a long number or more than a few words that you did not say, and you see it first. If that chat is closed, the message waits up to 12 hours. It goes out by itself only if the chat opens within ten minutes. Later it asks again.
 
