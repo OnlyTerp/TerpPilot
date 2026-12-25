@@ -10,6 +10,7 @@ from here import LAB, ROOT
 import collections, difflib, re, sys, time
 from pathlib import Path
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
+import dictate
 from dictate import written
 bad, n = [], 0
 STEADY, STEADY_ORDERS, FAR = 3, 30, 4             # far changes in 1000 readings that are still fine, and how many words from the end is far
@@ -122,4 +123,4 @@ if __name__ == "__main__":
         texts = re.split(r"\n\s*\n|(?<=[.!?])\s+(?=[A-Z])", Path(sys.argv[2]).read_text(encoding="utf-8", errors="replace"))
         for text, now, was, new, around in wrong([" ".join(t.split()) for t in texts if 10 < len(t) < 2000]): print(f"[{was}] => [{new}]   {around}")
         sys.exit()
-    start = time.perf_counter(); plain(); grows(); fast(); print(f"{n - len(bad)} of {n}" + ("   FAILED: " + ", ".join(bad) if bad else ""), f"after {time.perf_counter() - start:.0f} s"); sys.exit(bool(bad))
+    start = time.perf_counter(); plain(); grows(); fast(); check("no rule broke on the way, which dictation would only write into its log", dictate.slips, set()); print(f"{n - len(bad)} of {n}" + ("   FAILED: " + ", ".join(bad) if bad else ""), f"after {time.perf_counter() - start:.0f} s"); sys.exit(bool(bad))

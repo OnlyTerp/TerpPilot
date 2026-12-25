@@ -127,7 +127,7 @@ def ordered(said, there, deep=0):
 
 
 # ---- is everything still there? -------------------------------------------------
-LINK = re.compile(r"(?:https?://|www\.)[^\s<>\"]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<![\w.])(?:[a-z0-9][\w-]*\.)+[a-z]{2,6}(?:/[^\s<>\"]*)?(?![\w.]*\w)|(?<!\w)[@#][A-Za-z_][\w.-]+", re.A)
+LINK = re.compile(r"(?:https?://|www\.)[^\s<>\"]+|(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<![\w.])(?:[a-z0-9][\w-]*\.)+[a-z]{2,6}(?:/[^\s<>\"]*)?(?![\w.]*\w)|(?<!\w)[@#][A-Za-z_][\w.-]+", re.A)
 NAME = re.compile(r"[^\W\d_][\w'\u2019]*")
 FREE = set("i i'm i'll i've i'd ok okay am pm mr mrs ms dr sir madam regards wishes dear hi hello hey best kind thanks thank sincerely yours team all everyone both cheers god oh".split())
 NOUNS = re.compile(r"\b(?:und|der|die|das|den|dem|ist|nicht|eine?|einen|mit|für|wir|ich|sie|auf|zu)\b")          # German writes every noun like a name
