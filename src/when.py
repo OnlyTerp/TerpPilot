@@ -335,9 +335,21 @@ def there(t):
 
 def here(t, now):
     """When a line is due by the clock of the time zone the PC is in now, also if its old moment has passed: an alarm for seven in New York is not over at five in Los Angeles."""
-    if t.get("days") and abs(following(t, t["at"] - 1) - t["at"]) >= 1:
+    if not t.get("days"):
+        new = there(t)
+    elif abs(following(t, t["at"] - 1) - t["at"]) < 1:
+        return t["at"]
+    elif t["at"] > now:
         return following(t, now)
-    return there(t)
+    else:
+        day = dt.datetime.fromtimestamp(t["at"]).date()
+        new = min((at(d, t["clock"]) + t["at"] % 1 for n in (-1, 0, 1) if (d := day + dt.timedelta(n)).weekday() in t["days"]), key=lambda x: abs(x - t["at"]), default=t["at"])
+    return new if new > now or t["at"] > now else t["at"]           # over by both clocks: it keeps its moment, by which Windows' list says whether it rang
+
+
+def as_listed(t, last):
+    """The moments under which Windows can have rung for this one: its own, and that by the clock he had before he travelled."""
+    return {last, t["at"] + 86400 * round((last - t["at"]) / 86400)} if t.get("days") else {last}
 
 
 def following(t, after):

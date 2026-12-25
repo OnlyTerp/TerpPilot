@@ -149,7 +149,7 @@ class Clock:
 when.time = pc.time = Clock()
 file = Path(sys.argv[3]); file.parent.mkdir(parents=True, exist_ok=True); file.unlink(missing_ok=True); t = pc.Timers(file, lambda *a: None, waits=True)
 t.set(dict(at="07:00", on="2027-03-02", alarm=True)); t.set(dict(at="09:00", days="daily")); t.add(3600, "pasta"); was = t.list[2]["at"]
-Path(sys.argv[4]).write_bytes(file.read_bytes())
+Path(sys.argv[4]).write_bytes(file.read_bytes()); Path(sys.argv[4] + "2").write_bytes(file.read_bytes())
 t = pc.Timers(file, lambda *a: None, waits=True)            # from the file, as after a start
 real = dt.datetime.fromtimestamp
 class There(dt.datetime):
@@ -164,12 +164,22 @@ local = time.localtime; Clock.localtime = lambda self, at: local(at - 10800)
 t.moved(); print([There.fromtimestamp(x["at"]).strftime("%d %H:%M") for x in t.list[:2]], t.list[2]["at"] == was)
 Clock.at = dt.datetime(2027, 3, 2, 8).timestamp()          # there it is five in the morning, and by the old clock seven is over
 rang = []; t = pc.Timers(Path(sys.argv[4]), lambda *a: rang.append(a), waits=True); t.thread.start(); time.sleep(.5); print([There.fromtimestamp(x["at"]).strftime("%d %H:%M") for x in t.list], len(rang)); t.close()
+# started at eleven there, when both are over by either clock. listed: what Windows rang for while this program was closed
+Clock.at = dt.datetime(2027, 3, 2, 14).timestamp(); old = [x["at"] for x in json.loads(Path(sys.argv[4] + "2").read_text("utf-8"))]
+class Bell:
+    on = True
+    def __init__(self, listed): self.listed = [pc.Timers.name(dict(at=x)) for x in listed]
+    def shown(self): return self.listed
+    def keep(self, rows): return True
+for listed in ((), old):
+    Path(sys.argv[4]).write_bytes(Path(sys.argv[4] + "2").read_bytes()); rang = []; t = pc.Timers(Path(sys.argv[4]), lambda what, late, *a: rang.append(what), Bell(listed), waits=True); t.thread.start(); time.sleep(.5); print(sorted(rang), [There.fromtimestamp(x["at"]).strftime("%d %H:%M") for x in t.list]); t.close()
 """
 
 
 def moved_():
     r = subprocess.run([sys.executable, "-c", MOVED, ROOT, LAB_DIR, str(HOME / "moved.json"), str(HOME / "moved too.json")], capture_output=True, text=True, encoding="utf-8"); out, _, later = r.stdout.strip().partition("\n")
-    ok("he travelled west while the PC was off, and the alarm for seven is over by the old clock only: it does not ring at five", later.strip() == "['02 07:00', '02 09:00'] 1", later or r.stderr[-300:])
+    ok("he travelled west while the PC was off, and the alarm for seven is over by the old clock only: it does not ring at five", later.split("\n")[0].strip() == "['02 07:00', '02 09:00'] 1", later or r.stderr[-300:])
+    more = [x.strip() for x in later.split("\n")[1:]]; ok("  what is over by both clocks rings now, and the daily one goes on", more[:1] == ["['Alarm', 'Reminder', 'pasta'] ['03 09:00']"], later or r.stderr[-300:]); ok("  but not what Windows rang for by the old clock", more[1:2] == ["[] ['03 09:00']"], later or r.stderr[-300:])
     ok("another time zone: the alarm for seven tomorrow rings at seven there, and the pasta stays", out == "['02 07:00', '02 09:00'] True" or out == "['02 07:00', '01 09:00'] True", out or r.stderr[-300:])
 
 

@@ -629,7 +629,7 @@ class Timers:
                 new = [(t, *when.catch_up(t, now)) for t in self.list if t["at"] <= now]
                 if new:
                     shown = self.bell.shown() if self.bell and any(now - last > self.AFTER for _, last, _ in new) else ()
-                    rung = [dict(t, at=last, rang=now) for t, last, _ in new if self.name(dict(at=last)) not in shown]        # otherwise Windows rang, while this program was closed or the PC asleep
+                    rung = [dict(t, at=last, rang=now) for t, last, _ in new if not {self.name(dict(at=x)) for x in when.as_listed(t, last)} & set(shown)]        # otherwise Windows rang, while this program was closed or the PC asleep
                     self.list = self.apart([t for t in self.list if t["at"] > now] + [dict(t, at=next_) for t, _, next_ in new if next_])
                     if self.waits:
                         same = lambda t: (t["what"], t.get("days"), t.get("every"), t.get("clock"))
