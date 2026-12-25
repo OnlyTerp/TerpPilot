@@ -117,6 +117,33 @@ for name, make in (("OpenAI's protocol", paid), ("Claude with a key", claude)):
     b = make(); out = []; t = threading.Thread(target=lambda: out.append(tried(None, (429, "slow down", {"retry-after": "30"}), b=b))); t.start(); time.sleep(.6); b.kill(); t.join(3)
     check("and so does the end of the conversation", not t.is_alive() and out and isinstance(out[0][0], Exception) and out[0][2] == 1, out)
 
+# He talks on while the question is still on its way: whoever gave it up was told that it stays, and leaves the window out of the next one
+for what, how in (("is too busy", (429, "slow down")), ("broke", (500, "broken"))):
+    b = home(); out = []; S.next[:] = [lambda body, how=how: (time.sleep(.8), how)[1]]
+    t = threading.Thread(target=lambda: out.append(tried(None, *S.next, question="The window", b=b))); t.start(); time.sleep(.4); stays = b.drop(); t.join(4)
+    check(f"given up while it is on its way, and then the service {what}: the question is still known, as was said", stays and [m["content"] for m in b.talk[1:2]] == ["The window"] and out[0][2] == 1, (out, b.talk))
+
+
+class Paused:
+    """Claude in the middle of a search on the web: one message is over, and the next one goes on from it."""
+    def __init__(self, *plan): self.plan, self.asked, self.messages = list(plan), [], self
+    def stream(self, **k):
+        self.asked.append(len(k["messages"])); how = self.plan.pop(0)
+        if isinstance(how, Exception): raise how
+        end, *self.text_stream = how; self.now = type("M", (), dict(stop_reason=end, usage=None, content=[type("B", (), dict(type="text", text="".join(self.text_stream)))()]))(); return self
+    def __enter__(self): return self
+    def __exit__(self, *_): pass
+    def close(self): pass
+    def get_final_message(self): return self.now
+
+
+import httpx
+busy = lambda: anthropic.InternalServerError("Overloaded", response=httpx.Response(529, request=httpx.Request("POST", at)), body=None)
+c = Paused(("pause_turn", "I look. "), busy(), ("end_turn", "It is 3.")); b = brain.AnthropicBrain("m", "Rules.", client=c); heard = []
+try: r = b.ask("Hi", heard.append)["text"]
+except Exception as e: r = e
+check("a search that goes on in a second message: a hiccup before that one is asked again, and nothing is said twice", r == "I look. It is 3." == "".join(heard) and c.asked == [1, 2, 2] and len(b.talk) == 3, (r, heard, c.asked))
+
 x = tried(paid, (429, "You exceeded your current quota: insufficient_quota")); check("an account without money is not asked again and again, and it is said", "no credit" in str(x[0]) and x[2] == 1, x)
 x = tried(paid, (402, "Insufficient credits")); check("nor is one that says so with another number", "no credit" in str(x[0]) and x[2] == 1, x)
 x = tried(home, *[(503, "Loading model")] * 7); check("a model that is still loading is waited for", ok(x, 8), x)
@@ -125,6 +152,9 @@ small.FORM.clear(); b = home(); b.plans, b.form = True, dict(type="json_schema",
 x = tried(None, (503, "Loading model"), ['[{"do":"look"}]'], b=b); check("and that is not taken for a word against the form", x[2] == 2 and small.FORM.get((b.where, b.name)) is not False and "response_format" in S.got[-1], (x, small.FORM))
 small.FORM.clear(); b = home(); b.form = dict(type="json_schema", json_schema=dict(name="steps", schema={}))
 x = tried(None, (400, "the request exceeds the available context size"), b=b); check("too much at once is said as what it is, and the form is not blamed for it", x[2] == 1 and "longer context" in str(x[0]) and b.form, x)
+for what, why, picture, off in (("the picture", "image input is not supported - hint: if this is unexpected, you may need to provide the mmproj", "AAAA", lambda b: not b.sees), ("the counting", "stream_options: Extra inputs are not permitted", None, lambda b: not b.counts), ("the thinking", "unknown field reasoning_effort", None, lambda b: "reasoning_effort" not in b.more)):
+    small.FORM.clear(); b = home(); b.plans, b.form = True, dict(type="json_schema", json_schema=dict(name="steps", schema={})); b.at_once(); b.rules = small.RULES
+    x = tried(None, (500 if picture else 400, why), ['[{"do":"look"}]'], picture=picture, b=b); check(f"a service that names {what} as what it does not take: the form is not blamed for that", x[2] == 2 and off(b) and b.form and small.FORM.get((b.where, b.name)) is not False, (x, small.FORM))
 blind = lambda body: (404, "No endpoints found that support image input") if "image_url" in json.dumps(body) else ["Hel", "lo."]
 x = tried(paid, blind, blind, picture="AAAA"); check("a model that turns out to have no eyes is asked without the picture, and told so", ok(x, 2) and "cannot see pictures" in S.got[-1]["messages"][-1]["content"], x)
 x = tried(None, blind, picture="AAAA", b=x[4]); check("and the next one goes without from the start", ok(x, 1), x)
@@ -207,6 +237,9 @@ b = claude_code(event("message_start"), text("click 3\n"), event("message_start"
 check("Claude Code asks anew by itself in the middle of an answer: its first step does not come twice, and a new planner goes on", isinstance(r[0], line.Away) and r[1] == "click 3\n" and b.gone(), r)
 b = claude_code(event("message_start"), event("message_start"), text("click 3\n"), text("click 4\n"), *over); r = through(b); check("anew before the first word is no harm", r[1] == "click 3\nclick 4\n" and r[0] == r[1] and not b.gone(), r)
 b = claude_code(event("message_start"), text("I look. "), event("message_delta", delta=dict(stop_reason="tool_use")), event("message_stop"), event("message_start"), text("It is 3."), *over); r = through(b); check("nor is a second message behind a search", r[1] == "I look. It is 3." and not b.gone(), r)
+b = claude_code(event("message_start"), text("click 3\n"), text("set 4 Hel"), dict(type="result", result="click 3\nset 4 Hello\n")); r = through(b)
+check("Claude Code asks anew without writing along: half a step is not taken for a whole one", isinstance(r[0], line.Away) and b.gone(), r)
+b = claude_code(dict(type="result", result="click 3\n")); r = through(b); check("an answer that comes only as a whole is one", r[0] == "click 3\n" and not b.gone(), r)
 
 said = lambda method, **more: dict(method=method, params=dict(threadId="t", turnId="u", **more))
 delta = lambda id, x: said("item/agentMessage/delta", itemId=id, delta=x)

@@ -268,6 +268,9 @@ class ClaudeBrain(Numbered):
                 if event.get("is_error") and not self.dropped:
                     why = str(event.get("result"))[:600]
                     raise Refused(why) if "/legal/aup" in why or "can't help with this" in why else RuntimeError(why)
+                if len(t.out) > whole and not self.dropped:       # as above, only that it asked anew without writing along: what came in ends with half a step
+                    self.kill()
+                    raise Cut()
                 return t.done(event.get("result"))
             else:
                 self.aside(event)
@@ -567,6 +570,7 @@ def broken(e, lib):
 class Web(Warm):
     """What the two brains that are reached over HTTP have in common. They start nothing and keep the conversation here."""
     dead, stream, rules, asking, dropped, guess = False, None, "", False, False, False
+    whole = 0                                   # how much of what came in belongs to a message that is over: what is asked after that goes on behind it
 
     def warm(self, ask="Warm up. Reply with the word ok only."):
         """There is nothing to start. Only a long set of rules is worth sending ahead, so that it is already read."""
@@ -590,18 +594,20 @@ class Web(Warm):
         return self.keeps
 
     def patient(self, t, once):
-        """The answer of once(), asked again where that may help. Only while not one word has come in: after that a step of it may have run, and it is for the planner to go on from there.
+        """The answer of once(), asked again where that may help. Only while not one word of it has come in: after that a step of it may have run, and it is for the planner to go on from there.
         Gives nothing when nobody waits for it any more."""
-        start, tries = time.monotonic(), collections.Counter()
+        start, tries, self.whole = time.monotonic(), collections.Counter(), 0
         while True:
             try:
                 return once()
             except Exception as e:
                 if self.dead:
                     raise RuntimeError("stopped") from e
-                wait = None if t.out or self.dropped or isinstance(e, Refused) else 0 if self.without(e, tries) else self.passes(e, tries, time.monotonic() - start)
+                if self.dropped and not isinstance(e, Refused):         # whoever gave it up was told already whether the question stays
+                    return None
+                wait = None if len(t.out) > self.whole or isinstance(e, Refused) else 0 if self.without(e, tries) else self.passes(e, tries, time.monotonic() - start)
                 if wait is None:
-                    known = Cut() if t.out and not self.dropped and not isinstance(e, Down) and (broken(e, self.lib) or self.midway(e)) else self.trouble(e)
+                    known = Cut() if t.out and not isinstance(e, Down) and (broken(e, self.lib) or self.midway(e)) else self.trouble(e)
                     raise known from (e if known is not e else None)
             end = time.monotonic() + wait
             while time.monotonic() < end and not self.dead and not self.dropped:
@@ -703,6 +709,7 @@ class AnthropicBrain(Web):
             self.talk.append(dict(role="assistant", content=m.content))         # as it came, thinking included: the service checks that
             if m.stop_reason != "pause_turn":
                 break
+            self.whole = len(t.out)
         at = max((i for i, b in enumerate(m.content) if b.type.endswith("tool_result")), default=-1)      # what it says after its last search
         return "".join(b.text for b in m.content[at + 1:] if b.type == "text")
 
@@ -821,12 +828,6 @@ class OpenBrain(Web):
         code, said = getattr(e, "status_code", 0), str(e)
         if code < 400 or code in (401, 402, 408, 429, 503) or FULL.search(said):
             return False
-        if code != 404 and self.form:           # some say 400 to a form they cannot use, some 500, and that can also be a hiccup
-            tries["form"] += 1
-            if code >= 500 and tries["form"] == 1:
-                return False
-            self.unformed()
-            return True
         if self.sees and BLIND.search(said) and any(isinstance(m["content"], list) for m in self.talk):
             self.sees = False
             for m in self.talk:
@@ -835,6 +836,12 @@ class OpenBrain(Web):
             return True
         if self.counts and code in (400, 422) and "stream_options" in said:
             self.counts = False
+            return True
+        if code != 404 and self.form and not (self.guess and code in (400, 422) and "reasoning_effort" in said):       # what it names itself comes first. Some say 400 to a form they cannot use, some 500, and that can also be a hiccup
+            tries["form"] += 1
+            if code >= 500 and tries["form"] == 1:
+                return False
+            self.unformed()
             return True
         if self.guess and code in (400, 422):       # it does not take that word
             del self.more["reasoning_effort"]
