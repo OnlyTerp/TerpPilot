@@ -110,6 +110,11 @@ def order(said, text):
     return ordered(said, f" {plain(text)} ")
 
 
+def tells(said):
+    """"Could you explain that we are closed?" has a sentence of his own in it. "Say that differently" has none."""
+    return bool(re.fullmatch("(?:also )?" + asks.TELL, END.sub("", FRONT.sub("", plain(said) + " ").strip())))
+
+
 def ordered(said, there, deep=0):
     """order(), for the bare words of it. there: those of the text, with a space on both sides."""
     if asks.MADE.fullmatch(said):
