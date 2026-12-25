@@ -796,12 +796,14 @@ class Count:
         return bool(mine) and not self.asking and all(x[0] and x in said for x in mine)
 
     def behind(self, text):
-        """The end of its own line can come in after it fell silent, in front of what he says: "6.0. Napkins". A number alone counts as his, unless it is read out digit by digit."""
+        """The end of its own line can come in after it fell silent, in front of what he says: "6.0. Napkins". A number alone counts as his, unless it is read out digit by digit.
+        So does one with no pause behind it: "six napkins", right after "Mugs, six"."""
         line, m = heard_as(self.back, self.rows), DIGITS.match(text)
         if not m or not line or not isinstance(line[-1].value, (int, float)):
             return text
         said = [ONE.get(x, x) for x in re.findall(r"[a-z]+|\d+", m[1].casefold())]
-        return m[2].strip(" .,-") if "".join(map(str, said)) == written(line[-1].value) and (len(said) > 1 or re.search(r"[^\W\d_]{2}", m[2])) else text
+        pause = re.search(r"[.,]\s*$", m[1]) or re.match(r"\s*[.,]", m[2])
+        return m[2].strip(" .,-") if "".join(map(str, said)) == written(line[-1].value) and (len(said) > 1 or pause and re.search(r"[^\W\d_]{2}", m[2])) else text
 
     def his(self, text, over, quiet=False):
         """Without the words of the voice in front of his ("eleven. Storage jars"), and without its number beside his. quiet: no louder than the voice. Then a number that the voice

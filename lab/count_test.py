@@ -165,6 +165,13 @@ def names():
     c, s = counting(stock()); tell(c, "Red mugs, sixty"); took = []; c.phrases = Fake(put=lambda x: took.append(x[0])); c.loud = s.ears.peak = .5; s.stilled = now
     for text in ("6.0. Napkins.", "Six zero napkins", "60. Napkins", "6-0", "60", "Napkins, 60", "6.0 kilos"): c.back = "Red mugs, six zero."; s.voice.saying = []; c.listen(text, now + .5)
     check("the end of its own line, heard late, is no number of his", took == ["Napkins", "napkins", "Napkins", "60", "Napkins, 60", "kilos"], took); took.clear(); c.back = "Red mugs, six zero."; c.listen("6.0. Napkins.", now + 3); check("long after that it is", took == ["6.0. Napkins."], took); c.stop()
+    def after(*lines, gap=.6):
+        """Each one is said a moment after its voice fell silent."""
+        c, s = counting([[x, "", ""] for x in ("Mugs", "Napkins", "Towels", "Forks")]); c.phrases = Fake(put=lambda x: c.take(*x))
+        for text in lines: s.stilled = time.perf_counter(); c.listen(text, s.stilled + gap)
+        c.stop(); return col(c)
+    got = after("Six mugs.", "Six napkins.", "Four towels.", "Nine forks."), after("14 mugs.", "14 napkins.", "20 towels."), after("Mugs six.", "Six more."); check("two equal counts in a row: each one lands in its own row", got == ({"Mugs": "6", "Napkins": "6", "Towels": "4", "Forks": "9"}, {"Mugs": "14", "Napkins": "14", "Towels": "20"}, {"Mugs": "12"}), got)
+    got = after("Mugs 14.", "14. Napkins, three"); check("and with a pause behind it, it is still the end of its own line", got == {"Mugs": "14", "Napkins": "3"}, got)
     c, s = counting(stock()); tell(c, "Tea towels, six", "No.", "Steam", "Red mugs, five"); check("no, and then a number that nobody understood: asked at the end", col(c) == {"Red mugs": "5"} and [(d.kind, d.row.label) for d in c.doubts] == [("number", "Tea towels")], (col(c), c.doubts)); tell(c, "Napkins, six", "No.", "Sixteen"); check("no, and then the right one", col(c) == {"Red mugs": "5", "Napkins": "16"}, col(c)); c.stop()
     c, s = counting([["Kim", "3b", ""], ["Lea", "3a", ""], ["Kim", "3a", ""]]); said = tell(c, "Lea 3a, 12", "Kim 3b, 7"); check("a class is no number", col(c) == {"Lea": "12", "Kim": "7"} and not c.doubts, (said, col(c), c.doubts)); c.stop()
 
