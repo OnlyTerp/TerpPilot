@@ -355,6 +355,16 @@ def planned(*lines, careful=True):
     return pilot.TerpPilot(None, Script(), lambda *a: False).run("help me here", W(), desktop=Fake(describe=lambda w: "", known=lambda h: None))
 
 
+def ids():
+    """"id":[5] is the 5 that stands in the window as [5]. What is no number at all goes back to the brain; it used to end the whole request with an error."""
+    for id, want in ("[5]", 5), ('["5"]', 5), ("[4,5]", [4, 5]), ("{}", {}):
+        check(f"id {id} is read as {want}", (got := small.tidy(json.loads(f'{{"do":"click","id":{id}}}'))["id"]) == want, got)
+    for careful in (True, False):
+        for id in ("[4,5]", "{}", "[]"):
+            r = planned(f'{{"do":"click","id":{id}}}', '{"do":"fail","say":"stop"}', careful=careful)
+            check(f"id {id} is one more try, not the end (careful={careful})", r["status"] == "fail" and r["say"] == "stop" and r["repairs"] == 1, r)
+
+
 def answers():
     """An answer that is a bare number or a list, as JSON allows. It used to end the whole request with an error."""
     for line, want in (('{"do":"answer","say":4}', "4"), ('{"do":"answer","say":-1.5}', "-1.5"), ('{"do":"answer","say":true}', "true"), ('{"do":"ask","say":7}', "7"), ('{"do":"answer","say":"4"}', "4")):
@@ -363,6 +373,6 @@ def answers():
 
 
 if "desk" in sys.argv: desk()
-else: servers(); instructions(); nearly(); second(); whole_run(); answers()
+else: servers(); instructions(); nearly(); second(); whole_run(); ids(); answers()
 print(f"{good}/{good + bad}")
 sys.stdout.flush(); sys.exit(bad > 0)

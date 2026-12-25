@@ -2418,6 +2418,8 @@ class TerpPilot:
                     if isinstance(e, His) and not self.guest:
                         ending = dict(do="his", kind=e.kind or handover.wall(self.window) or "other")
                     elif not plain.twice(e) and not isinstance(e, Hint):
+                        if isinstance(step.get("id"), (list, dict)):      # a list or the like cannot be looked up, and that must not end the job
+                            step.pop("id", None)
                         self.stuck = step, step.get("called") or (self.saw[1].get(step.get("id")) or ("", step.get("name")))[1], e if isinstance(e, Stop) else "I did not get that step right"
                 finally:
                     self.lap("steps")
