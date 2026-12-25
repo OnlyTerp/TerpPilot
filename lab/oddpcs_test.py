@@ -108,6 +108,8 @@ def rules():
                 except Began: pass
         finally: accounts.program, subprocess.Popen = accounts_program, popen
         check("  Codex and its sign-in start with it too, asked for ChatGPT's own address", len(began) == 2 and all(e.get("HTTPS_PROXY") == want["HTTPS_PROXY"] for e in began) and ran == ["api.anthropic.com", "chatgpt.com"], ([e.get("HTTPS_PROXY") for e in began], ran))
+        import anthropic, openai; used = [brain.through(lib, host)["http_client"]._mounts for lib, host in ((openai, "openrouter.ai"), (anthropic, "api.anthropic.com"))]
+        check("  and so does a service with a key", all(used) and ran[2:] == ["openrouter.ai"], (used, ran))
         parts.SCRIPTED.clear(); parts.run_script = lambda *a: ""; check("  it says to go straight there: nothing is told", parts.way_out() == {} and parts.door("api.anthropic.com", 443) == ("api.anthropic.com", 443))
         parts.SCRIPTED.clear(); parts.run_script = lambda *a: time.sleep(5); t = time.time(); check("  a script that does not come holds nothing up", parts.way_out() == {} and time.time() - t < 4, time.time() - t); parts.SCRIPTED.clear(); parts.run_script = run; door.close()
         check("what Windows gives back is read in all its forms", parts.ways("a.example:8080;http=b.example;https=http://c.example:3128/ socks=d.example:1 [2001:db8::1]:80") == ["a.example:8080", "b.example:80", "c.example:3128", "[2001:db8::1]:80"], parts.ways("a.example:8080;http=b.example;https=http://c.example:3128/ socks=d.example:1 [2001:db8::1]:80"))

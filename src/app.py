@@ -110,7 +110,7 @@ COMPANY = 7200      # and as long as an add-on says that somebody is still there
 BRIEF = 45          # seconds of silence before a call ends that a phrase or a held key began: the next one begins as easily
 MINE = "What the user just said was a request for the PC, and it is being done now. Ask nothing about it and add nothing. You are told how it went."
 THINKS = "What the user is asking right now goes to the stronger thinker, already and without you. Say nothing about it and give no view of your own. You are given the answer to say in a few seconds."
-PASSES = re.compile(r"cannot be reached|does not trust the connection|wants you to sign in first")       # the sentences of whynot.py and line.py for what can end without him saying so here
+PASSES = re.compile(r"^(.+?) cannot be reached|does not trust the connection to (.+?)\. |network wants you to sign in first")       # the sentences of whynot.py and line.py for what can end without him saying so here
 LATE = 600          # seconds a request may wait for the internet. After that nobody expects it any more
 BACK = 120          # seconds in which a call that dropped comes back by itself
 AGAIN = 2.5         # seconds of thinking after which what he says still goes on with his request
@@ -3792,9 +3792,11 @@ class Server:
         if who := accounts.whose(why):
             line, under, _ = accounts.words(who, "key" if "with a key" in why else "out")
             return self.push(t="broken", head=line, why=under, waiting=True, fix=who)
-        if not PASSES.search(why):
+        if not (passes := PASSES.search(why)):
             return self.push(t="broken", why=why)
-        self.push(t="broken", why=why, fix="again")
+        who = passes[1] or passes[2]            # two short lines are all the room there is
+        head, under = ("", f"No answer from {who}. Hotel Wi-Fi? Sign in to it") if passes[1] else ("Check the date and time", f"No safe way to {who}. Hotel Wi-Fi? Sign in to it") if who else ("Sign in to your network", "Do that in the browser. Then I start")
+        self.push(t="broken", head=head, why=under, waiting=True, fix="again")
         self.fails += 1
         n = self.fails
 
@@ -3853,7 +3855,7 @@ class Server:
             who = whynot.called(host) if at not in whynot.PROGRAM else at
             self.waits = "" if own else f"No answer from {who} yet."
             still = not own and looks > 2       # by now it is more than a moment. What is looked at here is not all there is: he may know better
-            self.push(t="broken", why=f"Start {name or 'the one at ' + at}, or pick another model" + " for hard questions" * hard if own else f"No answer from {who} yet. In a hotel, sign in in the browser first" if still else "I start by myself when it is back", waiting=True, head=f"Waiting for {name or 'your model'}" if own else "", page="settings/" + ("thinker" if hard else "brain"), **(dict(fix="anyway") if still else {}))
+            self.push(t="broken", why=f"Start {name or 'the one at ' + at}, or pick another model" + " for hard questions" * hard if own else f"No answer from {who}. Hotel Wi-Fi? Sign in to it" if still else "I start by myself when it is back", waiting=True, head=f"Waiting for {name or 'your model'}" if own else "", page="settings/" + ("thinker" if hard else "brain"), **(dict(fix="anyway") if still else {}))
             self.pause(4)
             self.first.clear()                  # asked before that wait
         wanting = []
