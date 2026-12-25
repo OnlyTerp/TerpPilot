@@ -325,10 +325,10 @@ def months():
     return months.names
 
 
-def when(text):
-    """What a date or a time says, in parts. 3/4 is read the way this PC writes dates."""
+def when(text, dot=False):
+    """What a date or a time says, in parts. 3/4 is read the way this PC writes dates. dot: 14.30 is a time, as Finnish, Danish and Indonesian Windows write it."""
     names, out, spare = months(), {}, []
-    if m := re.search(r"(\d{1,2}):(\d{2})(?::(\d{2}))?", text):
+    if m := re.search(r"(?<![\d.])(\d{1,2})\.(\d{2})(?:\.(\d{2}))?(?![.\d])" if dot else r"(\d{1,2}):(\d{2})(?::(\d{2}))?", text):
         out.update({k: int(v) for k, v in zip(("h", "mi", "s"), m.groups()) if v})
         text = text[:m.start()] + " " + text[m.end():]
     before = None
@@ -379,6 +379,12 @@ def wish(value):
 def date(hwnd, value):
     """Windows' own box for a date or a time takes no text. Each of its fields goes up and down with the arrow keys, and what it shows tells which one that was."""
     want, have = wish(value), when(text_of(hwnd))
+    dot = "h" in want and "h" not in have and local(0x1E) == "."
+    have = when(text_of(hwnd), dot)
+    if 1000 < have.get("y", 9999) < 1700:
+        raise ValueError(f"this box counts the years in another calendar, it shows {text_of(hwnd)!r}")
+    if have.get("y", 0) > 2400 and want.get("y", 9999) < 2400:        # Thai Windows counts from the Buddha: 2569 is 2026
+        want["y"] += 543
     if not set(want) & set(have):
         raise ValueError(f"this box only holds something like {text_of(hwnd)!r}")
     if "h" in want:                                 # with or without am and pm, as the box has it
@@ -388,7 +394,7 @@ def date(hwnd, value):
     goal = {p: want.get(p, have[p]) for p in PARTS if p in have}
     if have.get("y", 9999) < 100:
         goal["y"] %= 100
-    now = lambda: when(text_of(hwnd))
+    now = lambda: when(text_of(hwnd), dot)
     for order in (PARTS, ("d", "m", "y", "h", "mi", "s", "pm")):       # the other way round when an earliest or a latest day stood in between
         for part in [p for p in order if p in goal]:
             for turn in range(2 * len(PARTS)):
