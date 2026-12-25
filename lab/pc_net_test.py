@@ -263,7 +263,39 @@ def others():
     office.close()
 
 
+def moves():
+    """A laptop: the brain with a key was made in the office, and now it is at home, where the company's proxy is not. And the other way round."""
+    import json, httpx
+    data = lambda *all: "".join(f"event: {d.get('type', 'x')}\ndata: {json.dumps(d)}\n\n" for d in all).encode()
+    claude = data(dict(type="message_start", message=dict(id="m", type="message", role="assistant", model="x", content=[], stop_reason=None, stop_sequence=None, usage=dict(input_tokens=1, output_tokens=1))),
+                  dict(type="content_block_start", index=0, content_block=dict(type="text", text="")), dict(type="content_block_delta", index=0, delta=dict(type="text_delta", text="hello")), dict(type="content_block_stop", index=0),
+                  dict(type="message_delta", delta=dict(stop_reason="end_turn", stop_sequence=None), usage=dict(output_tokens=1)), dict(type="message_stop"))
+    other = "".join(f"data: {json.dumps(dict(id='c', object='chat.completion.chunk', created=1, model='x', choices=[dict(index=0, delta=d, finish_reason=f)]))}\n\n" for d, f in ((dict(role="assistant", content="hello"), None), (dict(), "stop"))).encode() + b"data: [DONE]\n\n"
+    with socket.create_server(("127.0.0.1", 0)) as s: dead = f"http://127.0.0.1:{s.getsockname()[1]}"
+    way, looks = [dead], []
+    def scripted(host, port=443): looks.append(1); return way[0]
+    os.environ["PC_NET_KEY"], os.environ["ANTHROPIC_BASE_URL"] = "none", "http://claude.example"
+    for name, answer, make in (("Anthropic", claude, lambda: brain.AnthropicBrain("claude-x", "You plan.", "PC_NET_KEY")), ("OpenRouter", other, lambda: brain.OpenBrain("x", "You plan.", "http://openrouter.example/v1", "PC_NET_KEY"))):
+        new = Office(answer, "text/event-stream")
+        with swapped(parts, scripted=scripted):
+            way[0] = dead; b = make(); n = len(b.talk); looks.clear(); wrong = None
+            try: b.ask("hi")
+            except Exception as e: wrong = e
+            check(f"{name}, the way out is broken and still the same: it fails once, as before", isinstance(wrong, line.Down) and len(looks) == 1 and len(b.talk) == n, (wrong, looks))
+            way[0] = new.way
+            try: got = b.ask("hi")["text"]
+            except Exception as e: got = repr(e)
+            check("  the laptop is in another network: the same question is answered, without a restart", got == "hello" and len(new.asked) == 1 and len(b.talk) == n + 2, (got, new.asked, len(b.talk))); looks.clear()
+            try: got = b.ask("again")["text"]
+            except Exception as e: got = repr(e)
+            check("  and while it works, nobody looks for the way", got == "hello" and not looks, (got, looks)); b.kill()
+        new.close()
+    del os.environ["ANTHROPIC_BASE_URL"]
+    parts.KEPT[("s", "h", 443)] = "http://old:1", time.monotonic(); parts.anew(); check("the script is asked again after that, and not a minute later", parts.KEPT.pop(("s", "h", 443)) == ("http://old:1", 0))
+
+
 if __name__ == "__main__":
     for part in (localhost, script, signed, certificates, given_up, elevenlabs): part()
     for part in (localhost, script, signed, certificates, elevenlabs, others): part()
+    for part in (localhost, script, signed, certificates, elevenlabs, others, moves): part()
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)

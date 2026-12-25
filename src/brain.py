@@ -539,6 +539,23 @@ class CodexBrain(Numbered):
 class Web(Warm):
     """What the two brains that are reached over HTTP have in common. They start nothing and keep the conversation here."""
     dead, stream, rules, asking, dropped, guess = False, None, "", False, False, False
+    out, way = None, ""         # out: the library and the address, for a service with a key; way: how it went there when that was last looked at
+
+    def goes(self, lib, address):
+        self.out, self.way = (lib, address), ways(address)
+        return outward(lib, address, self.way)
+
+    def moved(self, e):
+        """Nobody got through. Is the way out another one by now, as after the laptop came home from the office? Then it takes that one, and the question can be asked again at once."""
+        if not self.out or self.dead or self.dropped or isinstance(e, self.lib.APITimeoutError) and type(e.__cause__).__name__ != "ConnectTimeout":
+            return False
+        parts.anew()
+        if ways(self.out[1]) == self.way:
+            return False
+        old, self.client = self.client, self.client.with_options(http_client=self.goes(*self.out))
+        old.close()
+        self.dead and self.client.close()       # it was stopped meanwhile
+        return not self.dead
 
     def warm(self, ask="Warm up. Reply with the word ok only."):
         """There is nothing to start. Only a long set of rules is worth sending ahead, so that it is already read."""
@@ -569,10 +586,15 @@ class Web(Warm):
         return value
 
 
-def outward(lib, address):
-    """The way out for a service with a key. The libraries know the proxy in Windows' settings, but not the one that a script names there."""
+def ways(address):
+    """The proxies in the variables or in Windows' settings, or else the one that a script names there for this address. Nothing for a PC nearby."""
     u = urlsplit(address)
-    return lib.DefaultHttpxClient(verify=parts.trusted(), proxy=not urllib.request.getproxies() and parts.scripted(u.hostname, u.port or (443 if u.scheme == "https" else 80)) or None)
+    return "" if parts.near(u.hostname) else urllib.request.getproxies() or parts.scripted(u.hostname, u.port or (443 if u.scheme == "https" else 80))
+
+
+def outward(lib, address, way):
+    """The way out for a service with a key. The libraries know the proxy in Windows' settings, but not the one that a script names there."""
+    return lib.DefaultHttpxClient(verify=parts.trusted(), proxy=way if way and isinstance(way, str) else None, trust_env=not parts.near(urlsplit(address).hostname))
 
 
 class AnthropicBrain(Web):
@@ -583,7 +605,7 @@ class AnthropicBrain(Web):
         system = wording(system, self.short)
         import anthropic
         self.lib, self.name, self.effort, self.talk = anthropic, model, effort, []
-        self.client, self.rules = client or anthropic.Anthropic(api_key=self.key(key), max_retries=1, http_client=outward(anthropic, os.environ.get("ANTHROPIC_BASE_URL") or "https://api.anthropic.com")), system
+        self.client, self.rules = client or anthropic.Anthropic(api_key=self.key(key), max_retries=1, http_client=self.goes(anthropic, os.environ.get("ANTHROPIC_BASE_URL") or "https://api.anthropic.com")), system
         self.system = [dict(type="text", text=system, cache_control=dict(type="ephemeral", ttl="1h"))]        # long, and the same all day
         self.tools = dict(tools=[dict(type="web_search_20260318", name="web_search", max_uses=2)]) if web else {}
 
@@ -616,6 +638,10 @@ class AnthropicBrain(Web):
             before = None
             return t.done("".join(b.text for b in m.content[at + 1:] if b.type == "text"))
         except Exception as e:
+            if isinstance(e, a.APIConnectionError) and not t.out and self.moved(e):
+                del self.talk[before:]
+                before = None
+                return AnthropicBrain.ask(self, text, on_text, picture)
             known = self.trouble(e)
             raise known from (e if known is not e else None)
         finally:
@@ -659,7 +685,7 @@ class OpenBrain(Web):
         import openai
         self.lib, self.name, self.sees, self.where = openai, model, sees, re.sub(r"^https?://|/v1/?$", "", address or "api.openai.com")
         self.client = client or openai.OpenAI(base_url=address, api_key=self.key(key) if key else "none", max_retries=1, timeout=openai.Timeout(180, connect=5),
-                                              http_client=outward(openai, address or os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com") if key and not parts.at_home(dict(use="api", address=address or "")) else openai.DefaultHttpxClient(verify=(address or "").startswith("http://") or parts.trusted(), trust_env=False, follow_redirects=False))      # a model at home: past every proxy, and nowhere else
+                                              http_client=self.goes(openai, address or os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com") if key and not parts.at_home(dict(use="api", address=address or "")) else openai.DefaultHttpxClient(verify=(address or "").startswith("http://") or parts.trusted(), trust_env=False, follow_redirects=False))      # a model at home: past every proxy, and nowhere else
         self.more = dict(**(dict(reasoning_effort=effort) if effort else {}), **(dict(extra_body=extra) if extra else {}))
         self.guess = bool(key and effort)       # not every service knows that word: see ask
         self.talk, self.rules, self.slow, self.cut = [dict(role="system", content=system)], system, not key, 0
@@ -775,10 +801,14 @@ class OpenBrain(Web):
                 return self.read(t)
             raise Down(f"{self.where} had a problem ({e.status_code}).") from e
         except o.APITimeoutError as e:
+            if self.moved(e):
+                return self.read(t)
             raise Down(f"{self.name} took too long to answer.") from e
         except o.APIConnectionError as e:
             if self.dead:
                 raise RuntimeError("stopped") from e
+            if self.moved(e):
+                return self.read(t)
             raise Down(parts.unsealed(e, self.where, own=self.slow) or f"Nothing answers at {self.where}. Is it running?") from e
         finally:
             self.stream = None
