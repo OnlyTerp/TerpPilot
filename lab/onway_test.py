@@ -184,5 +184,24 @@ def strips():
     finally: [setattr(page, x, y) for x, y in zip(names, was)]; page.gecko.ours = was[-1]; page.Known.windows.pop(83, None)
 
 
-loading(); addresses(); new_tabs(); one_tab(); strips()
+def folders():
+    """shell:Downloads: Explorer opens a window, a tab, or brings up the one that shows it already."""
+    def ask(plot, front=5, title="Letters", takes=99):
+        now, d = Clock(), desktop.Desktop.__new__(desktop.Desktop); wins, up, t = {5: title, 6: "Photos"}, [front], []
+        def rows():
+            if t and now.t - t[0] > plot[0]: wins.update(plot[1]); up[0] = plot[2]
+            return [dict(window_id=h, pid=1, app_name="explorer.exe", title=x) for h, x in wins.items()]
+        d.windows, d.front_of = rows, lambda x: x["window_id"]; was = desktop.time, desktop.native
+        desktop.time, desktop.native = now, Fake(launch=lambda _: t.append(now.t), u=Fake(GetForegroundWindow=lambda: up[0]))
+        try: return said(lambda: d.folder("downloads")), now.t - t[0]
+        finally: desktop.time, desktop.native = was
+    got = ask((1.2, {9: "Downloads"}, 9)); check("a folder opens while another one is in front: the new window is taken, not the one he was in", got[0] == 9, got)
+    got = ask((.6, {5: "Descargas"}, 5)); check("  as a new tab of that window", got[0] == 5 and .5 < got[1] < 1.5, got)
+    got = ask((.4, {}, 6)); check("  or the other window that shows it already", got[0] == 6 and got[1] < 1.5, got)
+    got = ask((9, {}, 5), title="Downloads - File Explorer"); check("  it is the one in front", got[0] == 5 and got[1] < .5, got)
+    got = ask((9, {}, 5), title="Descargas"); check("  also when that has another name in his language", got[0] == 5 and got[1] < 4, got)
+    got = ask((9, {}, 77), front=77); check("  and when none comes up, that is said", "did not open" in str(got[0]), got)
+
+
+loading(); folders(); addresses(); new_tabs(); one_tab(); strips()
 print(f"onway: {bad or 'all good'}"); sys.exit(bool(bad))

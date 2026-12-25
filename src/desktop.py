@@ -382,12 +382,14 @@ class Desktop:
         return title != (was or [""])[0] and words.site(title) != title
 
     def folder(self, name):
-        before = {x["window_id"] for x in self.windows()}
+        before, front = {x["window_id"]: x["title"] for x in self.windows()}, native.u.GetForegroundWindow()
         native.launch(FOLDERS[name])
-        end = time.perf_counter() + 6
-        while time.perf_counter() < end:
+        began = time.perf_counter()
+        while time.perf_counter() < began + 6:
+            up = native.u.GetForegroundWindow()
             for x in self.windows():
-                if x["app_name"].casefold() == "explorer.exe" and (x["window_id"] not in before or x["window_id"] == native.u.GetForegroundWindow()):
+                new = x["window_id"] not in before or x["window_id"] == up and (up != front or x["title"] != before[up])        # a window, another one that shows it already, or a new tab in this one
+                if x["app_name"].casefold() == "explorer.exe" and (new or x["window_id"] == up and (name in x["title"].casefold() or time.perf_counter() > began + 3)):       # the folder he was in is not the answer while the other one may still come
                     return self.front_of(x)
             time.sleep(.1)
         raise Stop(f"the {name} folder did not open")
