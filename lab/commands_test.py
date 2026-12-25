@@ -37,7 +37,7 @@ AT_ONCE = {"Go to home.": ("click", 1), "Can you go home for me?": ("click", 1),
            "Open the YouTube tab.": ("tab", 21), "switch to hacker news": ("tab", 22), "open gmail": ("tab", 23), "next tab": ("tab", 21), "previous tab": ("tab", 23), "go to reddit": ("far tab", 90),
            "open discord": ("app", "discord"), "Open Spotify for me.": ("app", "spotify"), "go to Netflix": ("go", "https://www.netflix.com/"), "Go to wikipedia dot org": ("go", "https://wikipedia.org/"),
            "go back": ("page", "back"), "refresh the page": ("page", "reload"), "close this tab": ("pc", "close tab"), "scroll down a little more": ("scroll", "down"), "scroll to the top": ("scroll", "top"),
-           "keep scrolling": ("roll", "down"), "pause the music": ("pc", "pause"), "next song": ("pc", "next"), "turn it down a bit": ("pc", "quieter"), "volume to thirty five": ("pc", 35), "set the volume to 50 percent": ("pc", 50),
+           "keep scrolling": ("roll", "down"), "Keep scrolling slowly until the video is over.": ("roll", "down"), "keep scrolling in this window for a while": ("roll", "down"), "pause the music": ("pc", "pause"), "next song": ("pc", "next"), "turn it down a bit": ("pc", "quieter"), "volume to thirty five": ("pc", 35), "set the volume to 50 percent": ("pc", 50),
            "Close the calculator.": ("close", 77), "search for salt and pepper": ("search", "salt and pepper"),
            "Search in the search box for salt and pepper.": ("search", "salt and pepper"), "Search for rainy piano in the search bar.": ("search", "rainy piano"), "Can you search um rainy piano in the search bar?": ("search", "rainy piano"),
            "search in the search bar rainy piano": ("search", "rainy piano"), "search the search bar for rainy piano": ("search", "rainy piano"),
@@ -46,7 +46,7 @@ AT_ONCE = {"Go to home.": ("click", 1), "Can you go home for me?": ("click", 1),
            "Go to the, um, go to the YouTube tab.": ("tab", 21)}
 # these need somebody who understands them, or a yes
 FOR_THE_BRAIN = ["like", "click like", "open Twitter for me and search for cats", "What's on my home page?", "I'm going home", "show me a joke", "delete the post", "how do I go back in time", "go to bed", "open the sales report",
-                 "search in the search box for some...", "search the search bar", "volume", "yes", "no", "close it", "read the first post", "what does the first headline say",
+                 "search in the search box for some...", "search the search bar", "volume", "keep the page from scrolling", "continue without scrolling", "start scrolling when I say go", "start scrolling in ten minutes", "Start scrolling at eight.", "keep the scroll bar visible", "keep scrolling to a minimum", "yes", "no", "close it", "read the first post", "what does the first headline say",
                  "Draw me a diagram of how a rocket gets to orbit.", "Show me how to turn on dark mode here.", "add an order for Ada, two brass gears, high priority, gift wrapped"]          # from the front page
 # he is not done yet
 UNFINISHED = ["Open the", "Go to", "Go to the", "click on", "Turn the volume to", "open Twitter and"]

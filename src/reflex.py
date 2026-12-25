@@ -713,10 +713,14 @@ def shaped(text):
     return bool(AIM.fullmatch(said))
 
 
+# "Keep the page from scrolling", "continue without scrolling", "start scrolling when I say go", "keep the scroll bar visible": the words are there, and it must stay where it is
+NO_ROLL = re.compile(rf"\b(?:from|without|instead|against|about|avoid|not|how|is|if|unless|when|whenever|once|before|after|tomorrow|tonight|later|every|minimum|scroll ?bars?|settings?|in (?:\w+ ){{1,3}}?(?:sec(?:ond)?|min(?:ute)?|hour|bit|moment|while)s?|at (?:\d|(?:{'|'.join([*NUMBERS, *TENS, 'noon', 'midnight'])})\b))")
+
+
 def rolls(said):
     """Does he want the page to keep moving by itself? Not when he only talks about it, or wants something else done meanwhile."""
     said = re.sub(r"\b(until|till) i (?:tell|say to) you(?: to stop)?$", r"\1 i say stop", said)
-    return bool(ROLL.match(said)) and len(said.split()) <= 18 and said.split()[-1] not in UNFINISHED and not re.search(r"\b(?:and|then|but|find|see|look|tell|don't)\b", said)
+    return bool(ROLL.match(said)) and len(said.split()) <= 18 and said.split()[-1] not in UNFINISHED and not re.search(r"\b(?:and|then|but|find|see|look|tell|don't)\b", said) and not NO_ROLL.search(said.partition(" until ")[0])
 
 
 def in_front(where, tabs, recent):
