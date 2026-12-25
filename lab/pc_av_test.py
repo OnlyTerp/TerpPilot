@@ -93,7 +93,9 @@ def guarded():
         check("a whole zip in a guarded folder is not called damaged", GUARD in said and "damaged" not in said, said)
         j = types.SimpleNamespace(start=None, check=lambda: None, note=None)
         def start(line, stderr, **more): stderr.write(b"Error opening output file: No such file or directory"); return types.SimpleNamespace(stdout=[], wait=lambda: 1)
-        j.start = start; said = failed(lambda: media.Job.ffmpeg(j, ["-i", "x", str(ROOT / "y.mp4")], 1, "Cutting")); check("a video that cannot be put there says why, and not that something broke", said.startswith("Trouble") and GUARD in said, said)
+        j.start = start
+        with mock.patch.object(Path, "home", lambda: ROOT): said = failed(lambda: media.Job.ffmpeg(j, ["-i", "x", str(ROOT / "y.mp4")], 1, "Cutting"))       # the folder for this test can be on another drive than his own ones
+        check("a video that cannot be put there says why, and not that something broke", said.startswith("Trouble") and GUARD in said, said)
     with mock.patch.object(pc, "guarding", lambda: False):
         check("where Windows guards nothing, nothing is said about it", pc.barred(no, new) == "")
     import winreg
