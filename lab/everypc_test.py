@@ -102,7 +102,7 @@ def held():
         if str(p) == str(a): raise PermissionError(13, "in use")
         return real(p, *k)
     with instead((system.os, "remove", remove)): return said(lambda: carried(a, b)), a.exists(), b.exists()
-check("the old one is open in another program: he hears that there are two now", lambda: (lambda t, a, b: "still" in t and "copied" in t and a and b)(*held()))
+check("the old one is open in another program: he hears that there are two now", lambda: (lambda t, a, b: "still there" in t and "copied" in t and a and b)(*held()))
 def shielded():
     """Write-protected, as files from a CD or a camera are: Windows refuses to delete them, and renames them without a word."""
     a, b, real = A / "shield.jpg", B / "shield.jpg", os.remove

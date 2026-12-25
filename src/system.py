@@ -2241,7 +2241,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 if (home or getattr(undo.past(self.host), "busy", False)) and os.path.exists(a) and unmade(b):       # a second one there would stop the next try. Never when the first cannot be seen any more, as on a stick that was pulled out
                     raise Trouble("another program has that file open")
                 undo.made(self.host, b, "the copy")
-                raise Trouble(f"I copied {os.path.basename(a)} there, but the old one is still where it was: another program has it open")
+                raise Trouble(f"I copied {os.path.basename(a)}, but the old one is still there: another program has it open")
         if move:
             self.found, self.every = ([b if x == a else x for x in y] for y in (self.found, self.whole()))
             if did is not None:
