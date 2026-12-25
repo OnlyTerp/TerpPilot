@@ -1704,7 +1704,8 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         self.asked(window, a, a)
         near = 40 if goal >= q.CurrentValue else -40          # how far its way is nobody knows yet, so first a little, and not past the end where it stands
         little = lambda flat, by: (a[0] + by, a[1]) if flat else (a[0], a[1] - by)
-        b, tries = spot((goal - low) / span) if whole else little(flat, near), [] if whole else [(flat, -near), (not flat, near), (not flat, -near)]       # some go from right to left, and many do not say that they go upwards
+        ended = min(q.CurrentValue - low, high - q.CurrentValue) <= tick * .75       # only there can the wrong direction do nothing. Anywhere else what does not move is held up, by the other handle of a range for example
+        b, tries = spot((goal - low) / span) if whole else little(flat, near), [] if whole else [(flat, -near)] * ended + [(not flat, near)] + [(not flat, -near)] * ended       # some go from right to left, and many do not say that they go upwards
         given = False
         for _ in range(4 + len(tries)):
             was = q.CurrentValue
