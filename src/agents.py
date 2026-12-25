@@ -580,7 +580,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
             raise pc.Trouble(f"I cannot see when {name} began")
         did = deeds.changes(folder, since)["files"]
         if not did:
-            return f"Nothing has changed in the folder {folder.name} since {time.strftime('%A %H:%M', time.localtime(since))}, so there is nothing to check"
+            return f"Nothing has changed in the folder {folder.name} since {time.strftime('%A %H:%M', time.localtime(since))}, so there is nothing to check" + ". I did not look inside its submodules" * (folder / ".gitmodules").exists()
         last = max(deeds.stamp(folder / n) for n in did)
         start = max((t for m in his if since <= (t := when(m.get("at"))) <= last), default=since)       # his last words there that something came of: not the "thanks" at the end
         claim = privacy.scrub(next((bare(x["text"]) for x in reversed(msgs) if x["role"] == "agent"), "")[:3000])

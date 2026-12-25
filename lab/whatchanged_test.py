@@ -89,6 +89,31 @@ def hostile():
     old = os.environ.get("GIT_DIR"); os.environ["GIT_DIR"] = str(d / ".git"); s = deeds.git(HOME / "shop", "log", "-1", "--format=%s"); os.environ.pop("GIT_DIR"); old and os.environ.update(GIT_DIR=old); check("another folder in the environment does not count", s and s.strip() == "Login", s)
 
 
+def moves():
+    """Counts that were wrong, and callers that a safer git must not break."""
+    d = project("moved"); os.rename(d / "login.py", d / "signin.py"); os.rename(d / "tests", d / "checks"); got = told(d)
+    check("moved files keep their old date and are counted on both sides", "4 files changed" in got and "4 lines added and 4 removed" in got, got)
+    d = project("windows"); (d / "login.py").unlink(); p = d / "signin.py"; p.write_bytes(b"a\r\nb\r\nc\r\n"); os.utime(p, (NOW - 9 * HOUR,) * 2); put(d, "his.py", "his\n", NOW - 9 * HOUR); did = deeds.changes(d, SINCE)
+    check("the same with the line endings of Windows, and his own old file is not taken for it", set(did["files"]) == {"login.py", "signin.py"} and did["before"] == 1, did)
+    d = project("twins"); put(d, "a/index.ts", "1\n" * 9); put(d, "b/index.ts", "1\n" * 8); put(d, "c.py", "1\n"); got = told(d); check("one name is not said twice", "mostly index.ts, with" in got, got)
+    d = project("large"); put(d, ".gitattributes", "*.csv filter=lfs\n", NOW - 9 * HOUR); put(d, "a.csv", "version x\noid 1\nsize 1\n", NOW - 9 * HOUR); git(d, "config", "filter.lfs.clean", ""); git(d, "config", "filter.lfs.process", ""); git(d, "config", "filter.lfs.required", "false")
+    git(d, "add", "."); git(d, "commit", "-qm", "large", at=NOW - 7 * HOUR); put(d, "a.csv", "1,2\n" * 500); got = told(d)
+    check("a file in LFS is not counted by the lines of its pointer", "1 file changed" in got and "0 lines added and 0 removed, not counting 1 file" in got, got)
+    s, d = project("inner"), project("outer"); git(d, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(s), "sub"); git(d, "commit", "-qm", "sub", at=NOW - 7 * HOUR); put(d, "sub/login.py", "a\n"); got = told(d)
+    check("work inside a submodule: it says that it did not look there", got.endswith("I did not look inside its submodules."), got)
+    git(d / "sub", "commit", "-qam", "inside"); git(d, "config", "diff.submodule", "diff"); out = deeds.git(d, "diff", "--no-ext-diff", "--no-textconv", "HEAD")
+    check("git starts no second diff inside a submodule, where nothing is switched off", "Subproject commit" in out and "login.py" not in out, out)
+    d = project("lost"); at = git(d, "rev-parse", "HEAD:login.py").strip(); put(d, "login.py", "new\n"); p = d / ".git/objects" / at[:2] / at[2:]; p.chmod(0o666); p.unlink()
+    try: got = deeds.changes(d, SINCE)
+    except pc.Trouble as e: got = str(e)
+    check("an old version is not on this PC (a partial clone): no caller hears that nothing changed", "could not compare" in str(got), got)
+    run, deeds.git = deeds.git, lambda f, *a: "\0".join(f"f{i}" for i in range(50_001)) if a[0] == "ls-files" else run(f, *a); reads, deeds.lines = deeds.lines, lambda p: 1 / 0
+    try: got = deeds.changes(HOME / "twins", 0)
+    except pc.Trouble as e: got = str(e)
+    except ZeroDivisionError: got = "it began to read them"
+    deeds.git, deeds.lines = run, reads; check("far too many files: it stops before it reads them", "too many" in str(got), str(got)[:80])
+
+
 def said():
     d = HOME / "shop"; apps = dict(claude=App("claude", [("c1", "Fix the login page", WORKING, d), ("c2", "Video edit", IDLE, "")]), codex=App("codex", [("x1", "Receipts", IDLE, d / "tests")])); a = agents.Agents(Host(), Hub(apps)); a.look()
     for text, to in (("what did the login one change", "the login one"), ("what has the login agent changed so far", "the login agent"), ("what did codex change", "codex"), ("which files did claude touch", "claude"), ("what did the login one in claude change", "the login one in claude")):
@@ -101,5 +126,5 @@ def said():
 
 
 shutil.rmtree(HOME, onerror=lambda f, p, e: (os.chmod(p, stat.S_IWRITE), f(p))) if HOME.exists() else None; HOME.mkdir(parents=True)
-for part in (answers, hostile, said): print(part.__name__); part()
+for part in (answers, hostile, moves, said): print(part.__name__); part()
 print("WRONG: " + "; ".join(bad) if bad else "whatchanged: all good", flush=True); os._exit(bool(bad))
