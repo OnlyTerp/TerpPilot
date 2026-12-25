@@ -1169,7 +1169,9 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         self.files, self.every, self.laid = Files(where or places(), wait, used=used), [], 0         # every: all that was found, not only the first few
         self.home = host.data and Path(host.data) / "system.json" if hasattr(host, "data") else None      # his layouts, and what was done to files lately
         try:
-            self.kept = dict(dict(layouts={}, done=[]), **json.loads(self.home.read_text("utf-8")))
+            self.kept = dict(dict(layouts={}, done=[]), **json.loads((pc.bytes_of(self.home, 30) or b"{}").decode("utf-8")))        # tries for a moment: a virus scanner looks at it just when the PC starts
+        except Trouble:                         # it stays out of reach: nothing is written over the layouts in it
+            self.kept, self.home = dict(layouts={}, done=[]), None
         except (AttributeError, OSError, ValueError, TypeError):
             self.kept = dict(layouts={}, done=[])
         self.layouts, self.found, self.fresh, self.exes, self.obs, self.keys, self.halt, self.down = [], [], 0, {}, ("obs64.exe", OBS), self.press, False, 0
