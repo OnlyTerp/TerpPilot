@@ -16,13 +16,22 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
     function Say($text) { Write-Host ''; Write-Host "  $text" -ForegroundColor Green }
     function Stop-Here($text) { Write-Host ''; Write-Host "  $text" -ForegroundColor Yellow; Write-Host ''; $global:LASTEXITCODE = 1 }
     $offline = 'That did not get through. Check the internet connection, and that https://github.com opens in your browser: some company networks block it. Then run this again.'
-    function Get-Web($url, $to) {
-        try { Invoke-WebRequest -UseBasicParsing $url -OutFile $to -ErrorAction Stop }
-        catch {
-            if ([int]$_.Exception.Response.StatusCode -eq 404) { throw [IO.FileNotFoundException]"$url is not there." }
-            Write-Host "    $($_.Exception.Message)" -ForegroundColor DarkGray
-            throw [ApplicationException]$offline
+    function Get-Web($url, $to) {           # a line that drops, or a hiccup at GitHub, is not the end: three tries
+        $said = 0
+        foreach ($wait in 2, 4, 0) {
+            try { return Invoke-WebRequest -UseBasicParsing $url -OutFile $to -ErrorAction Stop }
+            catch {
+                $code = [int]$_.Exception.Response.StatusCode           # 0: nobody answered
+                if ($code) { $said = $code }
+                if ($code -eq 404) { throw [IO.FileNotFoundException]"$url is not there." }
+                Write-Host "    $($_.Exception.Message)" -ForegroundColor DarkGray
+                if ($code -eq 407) { throw [ApplicationException]'The proxy of your network wants a sign-in, and the one from Windows was not enough. Ask whoever manages the network, or use another one. Then run this again.' }
+                if ($code -in 403, 429) { throw [ApplicationException]"GitHub, or your network, refused the download ($code). It can be too many downloads from one network: run this again in an hour. If it stays like this, try another network." }
+                if ($wait) { Write-Host '    Trying again in a moment' -ForegroundColor DarkGray; Start-Sleep $wait }
+            }
         }
+        if ($said -ge 500) { throw [ApplicationException]"GitHub has trouble at the moment ($said). It is not your PC. Run this again in a few minutes; https://www.githubstatus.com shows how it is." }
+        throw [ApplicationException]$offline
     }
     function Wait-Closed {                  # nothing is ever closed for him: it says what is open, and goes on by itself once that is gone. True: all is closed
         $until, $told = (Get-Date).AddSeconds($(if ($alone) { 15 } else { 1800 })), ''
@@ -56,9 +65,11 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
     }
     function Get-Zip($temp, $to) {          # its files, into $to. Nothing is unpacked before the checksum is right
         $main, $zip = ($it.version -eq 'main'), (Join-Path $temp 'it.zip')
-        Get-Web $(if ($main) { "$repo/archive/refs/heads/main.zip" } else { "$repo/releases/download/v$($it.version)/TerpPilot-$($it.version).zip" }) $zip
-        if (-not $main -and (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $it.sum) {
-            throw [ApplicationException]"What arrived is not what was released: its checksum is another one. Nothing was unpacked. Run this again, and if that does not help, please tell us: $repo/issues"
+        foreach ($last in $false, $true) {
+            Get-Web $(if ($main) { "$repo/archive/refs/heads/main.zip" } else { "$repo/releases/download/v$($it.version)/TerpPilot-$($it.version).zip" }) $zip
+            if ($main -or (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -eq $it.sum) { break }
+            if ($last) { throw [ApplicationException]"What arrived is not what was released: its checksum is another one. Nothing was unpacked. Run this again, and if that does not help, please tell us: $repo/issues" }
+            Write-Host '    It did not arrive whole. Getting it once more' -ForegroundColor DarkGray           # Windows does not always say when a download broke off
         }
         Expand-Archive -LiteralPath $zip (Join-Path $temp 'files') -ErrorAction Stop
         $null = New-Item -ItemType Directory -Force $to

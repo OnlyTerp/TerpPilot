@@ -547,7 +547,26 @@ def getting():
     main_zip()
     (site / "api").mkdir()
     (site / "api/releases").write_text("[]")
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(site)))
+    mood = []           # what goes wrong with the next downloads: a number that GitHub answers with, "cut" for one that breaks off, or "drop" for no answer at all
+
+    class Moody(Quiet):
+        def do_GET(self):
+            now = mood.pop(0) if mood else None
+            if isinstance(now, int):
+                return self.send_error(now)
+            if now == "drop":
+                self.close_connection = True
+                return
+            if now == "cut":
+                data = Path(self.translate_path(self.path)).read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data[:len(data) // 2])
+                self.close_connection = True
+                return
+            super().do_GET()
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Moody, directory=str(site)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     hub = dict(STAND_HUB=f"http://127.0.0.1:{server.server_port}")
     text = lambda p: p.read_text("utf-8") if p.is_file() else ""
@@ -574,6 +593,16 @@ def getting():
     check("  no leftovers", not to.with_name("TerpPilot.part").exists() and not list((HOME / me / "AppData/Local/Temp").glob("terppilot-*")))
     check("  a setup that failed ends as failed", code == 1, said)
     check("a broken push to main reaches nobody", "main.zip" not in called and "a bad push" not in text(to / "README.md"), called)
+    mood[:] = [503, None, "cut"]
+    said, code, called = get("a bad line")
+    check("GitHub stumbles once, and the download breaks off once: it tries again by itself", text(HOME / "a bad line/TerpPilot/README.md") == "one" and "install.ps1" in called, said + called)
+    mood[:] = [503, 503] + ["drop"] * 20           # Windows tries some of these again by itself
+    said, code, called = get("github down")
+    check("GitHub is down: says so, and that it is not this PC", code == 1 and "GitHub has trouble" in said and "internet connection" not in said and not (HOME / "github down/TerpPilot").exists(), said)
+    mood[:] = [429] * 5
+    said, code, called = get("too many")
+    check("too many downloads from one network: says so, and does not ask for more", code == 1 and "too many downloads" in said and called.count("web ") == 1, said + called)
+    mood.clear()
     whole, zipped = site / "releases/latest/download/SHA256SUMS.txt", site / "releases/download/v1.2.0/TerpPilot-1.2.0.zip"
     right = zipped.read_bytes()
     zipped.write_bytes(right[:5000] + bytes([right[5000] ^ 1]) + right[5001:])
