@@ -57,7 +57,7 @@ GONE = "0x80040201"                             # Windows: that part of the wind
 LIVELY = 20                              # seconds a page counts as one that changes by itself, after it was seen to
 THIN = 6                                # fewer things than this on a web page: probably not described yet
 KEYS = dict(enter=13, tab=9, escape=27, esc=27, space=32, backspace=8, delete=46, up=38, down=40, left=37, right=39,
-            pageup=33, pagedown=34, home=36, end=35, f5=116, f11=122, plus=187, minus=189)
+            pageup=33, pagedown=34, home=36, end=35, plus=187, minus=189, **{f"f{i}": 111 + i for i in range(1, 13)})
 u.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
 u.ScreenToClient.argtypes = [w.HWND, c.POINTER(w.POINT)]
 u.GetWindow.argtypes, u.GetWindow.restype = [w.HWND, w.UINT], w.HWND
