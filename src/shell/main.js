@@ -270,7 +270,19 @@ function up() {
 }
 
 /* ---- the panel ---- */
+const SPARE = +flag('spare', 300) * 1000       // so long after it was closed it is kept. Then its memory goes back, and it opens where he was, as long as nothing he typed would be lost
+let bye = null, stood = '', wide = false
+async function spare() {
+  const was = panel
+  if (!was || was.isVisible()) return
+  const at = await was.webContents.executeJavaScript(`[...typed].some(([k, v]) => v && !/^(voice|way)$/.test(k)) || q || writing || C?.doing || document.activeElement?.matches('input,textarea') ? null : page`).catch(() => null)
+  if (was.isDestroyed() || was !== panel || was.isVisible()) return
+  if (typeof at !== 'string') { clearTimeout(bye); bye = setTimeout(spare, SPARE); return }       // not now, so later
+  stood = at; wide = was.isMaximized(); was.destroy(); up()
+}
 function openPanel(page = '') {
+  clearTimeout(bye)
+  if (!panel) page = page || stood
   if (panel) { if (page) panel.webContents.send('shell', { do: 'page', page }); panel.show(); return }
   const a = nearest(at || place()).workArea, size = { width: Math.min(1040, a.width), height: Math.min(720, a.height) }
   let b = { x: Math.round(a.x + (a.width - size.width) / 2), y: Math.round(a.y + (a.height - size.height) / 2), ...size }
@@ -278,11 +290,13 @@ function openPanel(page = '') {
   if (p) { const w = screen.getDisplayMatching(p).workArea; if (hits({ x: p.x + 60, y: p.y, w: p.width - 120, h: 40 }, { x: w.x, y: w.y, w: w.width, h: w.height })) b = p }
   panel = make('panel', { ...b, minWidth: 720, minHeight: 480, titleBarStyle: 'hidden', titleBarOverlay: { color: BLANK, symbolColor: '#a0a69a', height: 44 }, backgroundColor: DARK },
     url('/panel') + (page ? '#' + encodeURIComponent(page) : ''))
-  panel.once('ready-to-show', () => { panel.show(); up() })
+  panel.once('ready-to-show', () => { if (wide) panel.maximize(); wide = false; panel.show(); up() })
   let wait
   const keep = () => { clearTimeout(wait); wait = setTimeout(() => panel && !panel.isMaximized() && !panel.isMinimized() && remember('panel', panel.getBounds()), 400) }
   panel.on('moved', keep); panel.on('resized', keep)
   panel.on('close', e => { if (!leaving) { e.preventDefault(); panel.hide() } })          // kept, so it opens at once the next time
+  panel.on('hide', () => { clearTimeout(bye); if (!leaving) bye = setTimeout(spare, SPARE) })
+  panel.on('show', () => clearTimeout(bye))
   panel.on('closed', () => { panel = null })
 }
 
@@ -386,6 +400,7 @@ app.on('window-all-closed', () => leave('closed'))
 app.on('web-contents-created', (_, page) => page.on('will-attach-webview', e => e.preventDefault()))
 Promise.all([secret, app.whenReady()]).then(([line]) => {
   let shown; [key, shown = +captured] = line.split(' '); captured = +shown !== 0; mark('ready')
+  session.defaultSession.setSpellCheckerLanguages([])          // or it fetches a dictionary from Google, although no page checks spelling
   const s = session.defaultSession, mic = (o, d) => { try { return new URL(o).origin === ORIGIN && d } catch { return false } }
   s.setPermissionRequestHandler((_, what, done, d) => done(what === 'media' && mic(d.securityOrigin || d.requestingUrl, d.mediaTypes?.length && d.mediaTypes.every(t => t === 'audio'))))
   s.setPermissionCheckHandler((_, what, origin, d) => what === 'media' && mic(origin, d.mediaType === 'audio'))

@@ -117,6 +117,8 @@ const read=new Set(JSON.parse(localStorage.read||'[]')),fresh=w=>['done','failed
 function seen(...some){for(const w of some)if(['done','failed','stopped'].includes(w.state))read.add(w.id);localStorage.read=JSON.stringify([...read].slice(-200))}
 const ty=t=>set&&set.silent?t.replace(/\b(s)ay(?= ")/gi,(_,s)=>s==='S'?'Type':'type').replace(/\bcan (also )?say\b/,'can $1type'):t;       // a hint, for somebody who types
 const empty=(b,t)=>el('div','empty',el('b','',b),ty(t));
+/* A formatter is dear to make, and a long history needs hundreds of times. One serves for all that is drawn in one go, and no longer: he may change his clock or his language. */
+let forms={};const form=(d,how)=>isNaN(d)?'Invalid Date':(forms[how]||(setTimeout(()=>forms={}),forms[how]=new Intl.DateTimeFormat([],HOW[how]))).format(d),HOW={time:{hour:'2-digit',minute:'2-digit',hour12:false},day:{weekday:'long',day:'numeric',month:'long'},weekday:{weekday:'long'}};
 const secs=ms=>ms==null?'':ms<100?'under 0.1 s':ms<9950?(ms/1000).toFixed(1)+' s':Math.round(ms/1000)+' s';
 function go(p){writing=null;if(page==='agents')seen(...work.values());page=['history','last','agents','routines','lists','memory','usage','settings'].includes(p)?p:'history';document.querySelectorAll('nav button').forEach(b=>b.dataset.page===page?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));$('main').scrollTop=0;ask();draw()}
 function ask(){if(page==='history')send({t:'history'});if(page==='last')look();if(page==='agents'){book();send({t:'agent',do:'list'});send({t:'work',do:'list'});if(!apps)setTimeout(()=>{if(!apps){apps=[];soon()}},10000)}if(page==='routines')send({t:'habit',do:'list'});if(page==='lists')send({t:'lists',do:'list'});if(page==='memory'){send({t:'memory',do:'list'});send({t:'pin',do:'list'})}if(page==='settings'){send({t:'choose',do:'look'});send({t:'agent',do:'hook'});send({t:'agenda',do:'look'});send({t:'styles',do:'list'});send({t:'obs',do:'look'});send({t:'skills',do:'list'})}}
@@ -135,7 +137,7 @@ last(){const s=sees,turn=n=>{typed.delete('report');open.delete('report');send({
  const out=el('div','page',head('Last request',el('div','do',off(btn('Earlier',()=>turn(s.n+1)),s.n+1>=s.of),off(btn('Later',()=>turn(s.n-1)),!s.n),btn('Copy for a report',copyReport,'b go')))),d=new Date(s.when*1000),n=x=>x.toLocaleString('en-US');
  out.append(el('p','note','What the models were sent and what they answered, for the last ten requests. It is only in memory and goes when TerpPilot closes.'));
  if(open.has('report')){const a=el('textarea','own');a.id='report';keyed(a,'report');a.spellcheck=false;a.setAttribute('aria-label','The report');a.value=typed.get('report')??s.report;a.oninput=()=>typed.set('report',a.value);out.append(el('p','note','This is all that is copied: times, sizes and kinds of steps, no names, addresses or typed text. You can fill in the first two lines here and copy again.'),a)}
- const end=s.live||!s.goal?['']:ended(s.status);out.append(el('div','row part now '+end[0],el('span','when',d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false})),el('span','',el('div','t',s.goal||(s.live?'It read ahead while you began to speak':'Nothing you asked for: something it did beside it')),el('div','o',(s.who?'Asked by '+s.who+'. ':'')+(s.live?s.goal&&'Still at work':s.say.replace(/^Done: /,'')))),took(s.ms,end[1])));
+ const end=s.live||!s.goal?['']:ended(s.status);out.append(el('div','row part now '+end[0],el('span','when',form(d,'time')),el('span','',el('div','t',s.goal||(s.live?'It read ahead while you began to speak':'Nothing you asked for: something it did beside it')),el('div','o',(s.who?'Asked by '+s.who+'. ':'')+(s.live?s.goal&&'Still at work':s.say.replace(/^Done: /,'')))),took(s.ms,end[1])));
  const plus=x=>x<0?'before':'+'+(x/1000).toFixed(1)+' s',asked=s.parts.filter(x=>x.kind==='call');
  if(!asked.length&&!s.live)out.append(el('div','row part',el('span'),el('span','',el('div','t','No model was asked'),el('div','o','This PC did it by itself.'))));
  s.parts.forEach((x,i)=>{let body,ms='',cls='row part';
@@ -257,7 +259,7 @@ const ended=s=>({done:[''],answer:[''],ask:[''],turn:[''],stopped:['stopped','St
 const took=(ms,word)=>el('span','ms',secs(ms),word&&el('div','how',word));
 function slips(){const n=(rows||[]).filter(slip).length,on=open.has('slips');if(!n&&!on)return null;const b=keyed(btn('Went wrong '+n,()=>{open[on?'delete':'add']('slips');draw()}),'slips');b.setAttribute('aria-pressed',on);return b}
 /* One request he made, or the same one several times in a row */
-function asked(all){const r=all[0],id='ask '+all.at(-1).at+r.goal,o=open.has(id),d=new Date(r.at*1000),time=x=>new Date(x.at*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false});
+function asked(all){const r=all[0],id='ask '+all.at(-1).at+r.goal,o=open.has(id),d=new Date(r.at*1000),time=x=>form(new Date(x.at*1000),'time');
  const b=keyed(el('button','head',el('span','when',time(r)),el('span','',el('div','t',r.goal,all.length>1&&el('em','',all.length+' times')),el('div','o',r.say.replace(/^Done: /,''))),took(r.ms,ended(r.status)[1]),chevron()),id);b.type='button';b.setAttribute('aria-expanded',o);b.onclick=flap(id);
  const row=el('div','row '+ended(r.status)[0],b);if(!o)return row;
  const now=redo.get(id),again=r.again?keyed(btn(now||'Do it again',()=>repeat(id,r.goal)),'again '+id):r.again===false&&el('span','note','Only part of these words was kept, so ask anew');if(now)again.disabled=true;
@@ -279,7 +281,7 @@ function booked(m){const was=JSON.stringify(m.agent?turns.get(m.agent):[...logs.
 function was(key,name){if(!logs.has(key))return null;const id='was '+key,o=open.has(id),b=keyed(btn('History',()=>{open[o?'delete':'add'](id);if(!o)send({t:'sent',agent:key});draw()}),id);b.setAttribute('aria-expanded',o);b.setAttribute('aria-label','History of '+name);return b}
 function past(key){const box=el('div','past'),all=turns.get(key),n=x=>x.toLocaleString('en-US');if(!all||!all.length){box.append(el('p','o',all?'Nothing kept about it.':'Looking'));return box}
  const fold=(k,title,more,text,start)=>{const e=el('details','',el('summary','',title+' ',more&&el('span','',more)),...[].concat(text).map(x=>x instanceof Node?x:el('p','',x)));k='was/'+key+'/'+k;e.open=open.has(k)||!!start&&!open.has('-'+k);e.ontoggle=()=>{open[e.open?'add':'delete'](k);open[e.open?'delete':'add']('-'+k)};return e};
- all.forEach((t,i)=>{const k=String(t.at),body=[],kinds={file:'Files',folder:'Folders',page:'Pages',search:'Searches',command:'Commands',agent:'Results of other agents'},time=x=>new Date(x*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false});
+ all.forEach((t,i)=>{const k=String(t.at),body=[],kinds={file:'Files',folder:'Folders',page:'Pages',search:'Searches',command:'Commands',agent:'Results of other agents'},time=x=>form(new Date(x*1000),'time');
   const said=t.said.replace(/\s+/g,' '),long=said.length>70;if(long)body.push(el('div','bit',el('b','','You said'),el('p','',t.said)));
   if(t.shut)body.push(el('div','bit',el('b','','Not shown'),el('p','','A private window was in view, or one that may be private.'+(t.chars?' '+n(t.chars)+' characters were sent.':''))));
   else if(t.lost)body.push(el('div','bit',el('b','','It was sent'),el('p','','That was before TerpPilot was started again. The exact words are not kept.')));
@@ -289,10 +291,10 @@ function past(key){const box=el('div','past'),all=turns.get(key),n=x=>x.toLocale
   if(t.answer||t.why)body.push(el('div','bit',t.answer?fold(k+'/answer','It answered',n(t.answer.length)+' characters',t.answer,t.answer.length<600):null,t.why&&el('p','',t.why)));
   box.append(fold(k,when(t.at).replace(/^at /,'')+(said?', '+(long?said.slice(0,64)+'...':said):''),[t.calls?'Only its questions':t.live?'Still at work':t.ms&&secsLong(t.ms),t.tokens&&num(t.tokens)+' tokens'].filter(Boolean).join(', '),body,!i))});return box}
 const secsLong=ms=>ms<1000?'':lasts(ms/1000);
-function tongue(){if(!set.tongues)return null;const mine=set.language||'en',chosen=set.tongues.find(t=>t[0]===mine),deaf=set.ears===false;
+function tongue(){if(!set.tongues)return null;const mine=set.language||'en',chosen=set.tongues.find(t=>t[0]===mine),deaf=set.ears===false,known='ears'in set;
  const now=(chosen?chosen[1]:'Detected from your longer sentences')+(set.ears&&chosen&&!chosen[2]?'. Windows has no voice for it here, so you read the answers in the bar':'');
  return fold('tongue','Language',now,deaf?'This PC needs another speech model for more than English. In the TerpPilot folder, run .venv\\Scripts\\python src\\configure.py --ears gpu --languages (cpu without an NVIDIA card)':
-  'What you speak, and what you are answered in.'+(set.ears&&chosen&&!chosen[2]?' You can add a '+chosen[1]+' voice in the Windows settings, under Speech.':''),()=>[el('div','voices',...[...set.tongues,['any','Detect']].map(([c,n])=>{const b=keyed(btn(n,()=>{set.language=c;send({t:'set',language:c});draw()}),'tongue '+c);b.setAttribute('aria-pressed',c===mine);b.disabled=deaf&&c!=='en';return b}))],...(set.wrong||[]).map(w=>el('p','no',w)))}
+  'What you speak, and what you are answered in.'+(set.ears&&chosen&&!chosen[2]?' You can add a '+chosen[1]+' voice in the Windows settings, under Speech.':''),()=>[el('div','voices',...[...set.tongues,['any','Detect']].map(([c,n])=>{const b=keyed(btn(n,()=>{set.language=c;send({t:'set',language:c});draw()}),'tongue '+c);b.setAttribute('aria-pressed',c===mine);b.disabled=(deaf||!known)&&c!=='en';return b}))],...(set.wrong||[]).map(w=>el('p','no',w)))}
 function calendar(row){const rows=cal.rows||[],i=keyed(el('input'),'calendar'),f=el('form','say',i,keyed(el('button','b',cal.busy?'Reading':'Add'),'calendar add'));i.type='password';i.autocomplete='off';i.placeholder='Paste the private address';i.value=typed.get('calendar')||'';i.oninput=()=>typed.set('calendar',i.value);i.setAttribute('aria-label','Private address of your calendar');
  f.style.gridColumn='1/3';f.onsubmit=e=>{e.preventDefault();if(i.value.trim()&&!cal.busy){cal.busy=true;send({t:'agenda',do:'add',address:i.value.trim()});draw()}};
  return row('Your calendar','Ask "what does my day look like?" or "am I free on Friday afternoon?". It only reads.','In Google Calendar the address is in the settings of the calendar, called "Secret address in iCal format". In Outlook publish the calendar and copy the ICS link. Anyone with that address can read it, so it is kept locked on this PC and never shown again.',null,
@@ -345,7 +347,7 @@ function pick(what,x,on,use,...side){const mark=what+' '+x.id,doing=C.doing&&C.d
  const r=doing||said?el('div','r',said,take,said&&doing?el('br'):null,doing?C.doing.say:null):got?el('div','r no',got.wrong):null;
  return el('div','pick',el('i',what==='addons'?'':'dot'+(on?' on':'')),b,el('div','side',...side),r)}
 function mind(what){const same=what==='thinker'?[pick(what,{id:'same',name:'Same as planning',about:'The same source, with its stronger model where it has one',again:0},C.thinker==='same',()=>send({t:'choose',do:'use',what,id:'same'}))]:[];
- const rows=C.brains.map(x=>{const on=C[what]===x.id,k=what+' '+x.id,at=x.model?x.model[what]:'',said=()=>typed.get(k)??at,go=how=>send({t:'choose',do:how,what,id:x.id,model:said()});let m;
+ const rows=C.brains.map(x=>{const on=C[what]===x.id,k=what+' '+x.id,at=x.model?x.model[what]:'',said=()=>typed.get(k)??at,go=how=>send({t:'choose',do:how,what,id:x.id,model:said()});let m;if(typed.get(k)===at)typed.delete(k);
   if(x.types){m=keyed(el('input'),'model '+k);m.placeholder='Model name';m.value=said();m.setAttribute('list','l '+k);m.oninput=e=>{typed.set(k,e.target.value);other(e.target)};m.onfocus=()=>x.models.length||x.asked||(x.asked=1,send({t:'choose',do:'models',id:x.id}));m.onkeydown=e=>{if(e.key==='Enter'&&!C.doing)go('use')};
    const l=el('datalist');l.id='l '+k;for(const n of x.models){const o=el('option');o.value=n;l.append(o)}m=[m,l]}
   else if(x.models&&x.models.length>1){m=keyed(el('select'),'model '+k);for(const n of !said()||x.models.includes(said())?x.models:[said(),...x.models]){const o=el('option','',n);o.value=n;o.selected=n===said();m.append(o)}m.onchange=e=>{typed.set(k,e.target.value);draw()};m=[m]}
@@ -358,7 +360,7 @@ function mind(what){const same=what==='thinker'?[pick(what,{id:'same',name:'Same
 const card=()=>C.card?el('div','more','Free on the graphics card: '+C.card[0]+' of '+C.card[1]+' GB'):null;
 /* Speech servers, for the ears or for the voice: a row for each, and the box to type an address. one: it has one model, whatever that is called */
 function server(what,no){const k='address '+what,typing=(typed.get(k)||'').trim(),a=C.tried[what+' '+typing],rows=[];
- for(const x of C.speech[what]){const key=f=>f+' '+what+' '+x.id,val=(f,list,now)=>{const t=typed.get(key(f));return t!=null&&(!list.length||list.includes(t))?t:now||list[0]||''},go=how=>send({t:'choose',do:how,what,id:x.id,model:val('model',x.models,x.model),speaker:x.voices?val('speaker',x.voices,x.speaker):''});
+ for(const x of C.speech[what]){const key=f=>f+' '+what+' '+x.id,val=(f,list,now)=>{const t=typed.get(key(f));return t!=null&&(!list.length||list.includes(t))?t:now||list[0]||''},go=how=>send({t:'choose',do:how,what,id:x.id,model:val('model',x.models,x.model),speaker:x.voices?val('speaker',x.voices,x.speaker):''});for(const f of ['model','speaker'])if(typed.get(key(f))===x[f])typed.delete(key(f));
   const box=(f,list,now,hint)=>{const v=val(f,list,now);let e;if(list.length===1&&v===list[0])return el('span','ms',v);
    if(list.length){e=el('select');for(const n of list.includes(v)||!v?list:[v,...list]){const o=el('option','',n);o.value=n;o.selected=n===v;e.append(o)}e.onchange=()=>{typed.set(key(f),e.value);draw()}}
    else{e=el('input');e.placeholder=hint;e.value=v;e.oninput=()=>{typed.set(key(f),e.value);other(e)};e.onkeydown=e=>{if(e.key==='Enter'&&!C.doing&&!no)go('use')}}
@@ -384,7 +386,7 @@ function parts(){const has=n=>C.brains.some(b=>b.id===n),use=(what,id,more)=>sen
  return out}
 function chosen(m){C=m;$('told').textContent=m.doing?m.doing.say:m.note||(m.last?m.last.wrong||m.last.said||'Changed':'');if(page==='settings'&&!inBox())draw()}
 function sample(m){if(set.silent)return;const a=new Audio(URL.createObjectURL(new Blob([Uint8Array.from(atob(m.wav),c=>c.charCodeAt(0))],{type:'audio/wav'})));a.onended=()=>URL.revokeObjectURL(a.src);a.play()}
-function label(d){const n=new Date(),day=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime(),k=Math.round((day(n)-day(d))/864e5);return k===0?'Today':k===1?'Yesterday':d.toLocaleDateString([],{weekday:'long',day:'numeric',month:'long'})}
+function label(d){const n=new Date(),day=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime(),k=Math.round((day(n)-day(d))/864e5);return k===0?'Today':k===1?'Yesterday':form(d,'day')}
 /* What the models were sent. Which one of the last ten he looks at, and what came for it */
 let sees=null,back=0,looking;
 /* What background agents were sent. Only the one he opens is fetched whole. */
@@ -414,7 +416,7 @@ function redraw(){const top=$('main').scrollTop,was=document.activeElement,k=was
 function count(){const run=[...work.values()],n=run.filter(w=>w.state==='working'||w.state==='queued').length,a=run.filter(w=>w.state==='needs_you').length+(apps||[]).flatMap(x=>x.agents||[]).filter(g=>g.state==='needs_you').length,f=run.filter(fresh).length,e=$('n-agents');e.textContent=a?a+' waiting':n||(f?f+' new':'');e.className=a?'ask':'on';
  const r=$('n-routines'),t=habits&&habits.timers&&habits.timers[0],w=habits&&habits.watchers?habits.watchers.length:0;if(t){r.dataset.at=t.at;r.title='Until the next one rings'}else{delete r.dataset.at;r.title='';r.textContent=w?w+' on':''}tick()}
 const num=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e4?Math.round(n/1e3)+'k':n>=1e3?(n/1e3).toFixed(1)+'k':String(n),lasts=s=>s<60?Math.round(s)+' s':s<3600?Math.floor(s/60)+' min':Math.floor(s/3600)+' h '+Math.floor(s%3600/60)+' min';
-const when=t=>{const d=new Date(t*1000),h=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false});return d.toDateString()===new Date().toDateString()?'at '+h:d.toLocaleDateString([],{weekday:'long'})+' at '+h};
+const when=t=>{const d=new Date(t*1000),h=form(d,'time');return d.toDateString()===new Date().toDateString()?'at '+h:form(d,'weekday')+' at '+h};
 function bar(n,label){const b=el('div','fill',el('i'));b.firstChild.style.width=Math.min(100,n)+'%';b.setAttribute('role','meter');b.setAttribute('aria-valuenow',n);b.setAttribute('aria-valuemin',0);b.setAttribute('aria-valuemax',100);b.setAttribute('aria-label',label);return b}
 /* What was used, for the line at the bottom and the page. Asked for, not pushed, so nothing is sent around while nobody looks. */
 function usedNow(){if(!document.hidden)send({t:'meter'})}
@@ -455,6 +457,6 @@ addEventListener('keydown',e=>{const near=e.target.closest?.('.picks');if(near&&
 /* Larger letters: Ctrl with +, - and 0, as in a browser. The zoom of Electron itself would take the bar along, it has the same address. */
 let size=+localStorage.size||1;function sized(){document.documentElement.style.zoom=size;document.body.classList.toggle('tight',innerWidth/size<760)}
 addEventListener('resize',sized);addEventListener('keydown',e=>{const by={'+':.1,'=':.1,'-':-.1,'0':0}[e.key];if(by==null||!e.ctrlKey||e.altKey||e.metaKey)return;e.preventDefault();size=by?Math.round(10*Math.min(2,Math.max(1,size+by)))/10:1;localStorage.size=size;sized()});sized();
-function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=${encodeURIComponent(key)}&role=panel`);ws.onopen=()=>{n=0;ask();usedNow()};ws.onmessage=e=>on(JSON.parse(e.data));ws.onclose=()=>{busy_.clear();if(n>3)$('foot').textContent='Not connected';setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
+function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=${encodeURIComponent(key)}&role=panel`);ws.onopen=()=>{n=0;ask();if(page!=='agents')send({t:'work',do:'list'});usedNow()};ws.onmessage=e=>on(JSON.parse(e.data));ws.onclose=()=>{busy_.clear();if(n>3)$('foot').textContent='Not connected';setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
 if(K.has('preview')){window.on=on}else connect();visit(location.hash.slice(1)||'history');
 </script></body></html>

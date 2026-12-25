@@ -167,6 +167,7 @@ class Host:
         self.s, self.push, self.log, self.approve = session, session.push, session.log, session.approve
         self.hands, self.desktop, self.data = session.hands, session.desktop, session.data
         self.minds, self.addons, self.failed = dict(fast=Mind(), read=Mind(limit=160_000), deep=Mind("thinker"), art=Mind("thinker", swift=True), chart=Mind("thinker", 60_000, craft())), {}, {}      # art: a picture must not wait for a lesson, and a local model can think about one until it has written nothing. read: holds a whole document and the questions about it
+        self.turn = threading.Lock()            # see when_up
         self.shown = 0.0                        # until when he has something to look at, and needs no "one moment"
         self.seen, self.asked = {}, ""          # asked: his words as he wrote them, while the add-ons look at them
 
@@ -180,6 +181,17 @@ class Host:
     timers = property(lambda self: self.s.timers)
     wanted = property(lambda self: self.s.wanted)
     engaged = property(lambda self: bool(self.s.active or self.s.pending or self.s.dictation.on or self.live and (self.s.ears.talking or self.s.speaking or self.s.playing)))      # nothing that can wait comes in between
+
+    def when_up(self, warm, over):
+        """Runs warm, which gets something ready that nobody has asked for yet: only once the planner is up, because he waits for that one, and one after the other.
+        What he does ask for never comes through here. over: has the add-on been closed."""
+        end = time.monotonic() + 600            # a start that failed. Then it gets ready when it is asked for
+        while getattr(self.s, "terppilot", True) is None:
+            if over() or time.monotonic() > end:
+                return
+            time.sleep(.1)
+        with self.turn:
+            over() or warm()
 
     def bell(self, kind):
         return self.s.bell(kind)

@@ -1322,7 +1322,7 @@ After a start say in a few words that an agent is on it, never that the job is d
                 x.card()
 
     def ready(self):
-        self.prepare()                                  # first, so his next job does not wait for old ones
+        threading.Thread(target=self.ahead, daemon=True).start()        # beside the rest, so his next job does not wait for old ones
         try:
             self.recall()
         except Exception as e:
@@ -1332,6 +1332,14 @@ After a start say in a few words that an agent is on it, never that the job is d
         except Exception as e:
             self.log(f"no toolbox: {e!r}")
         self.tools.set()
+
+    def ahead(self):
+        """The first one, once the planner is up. A job that comes before that starts its own, see take."""
+        def one():
+            self.prepare()
+            for claude in self.warm[:1]:
+                claude.ready.wait(20)                   # until it has started, so that the next thing to get ready does not start beside it
+        getattr(self.host, "when_up", lambda warm, over: warm())(one, lambda: self.closed)
 
     def log(self, text, **f):
         try:

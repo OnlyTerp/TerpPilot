@@ -203,6 +203,9 @@ def scripts(path, text):
 
 TESTS.append("connect_test.py")
 TESTS.append("digits_test.py")
+TESTS.append("given_back_test.py")
+TESTS.insert(14, "first_things_test.py")
+TESTS.insert(17, "media_left_test.py")
 TESTS.append("order_test.py")
 
 
