@@ -51,6 +51,8 @@ class Home extends Real {
 
   /* How many it has of exactly that. */
   stock (of) { this.count(); return this.one[of] || (this.R.itemsByName[of] ? 0 : this.sum.bag[of] || 0) }
+  /* Can that be set down and stay, as a wall or a roof? of: a block's name, or planks, log, wool of any kind. */
+  block (of) { const R = this.R, b = R.blocksByName[of]; return /^(planks|log|wool)$/.test(of) || Object.hasOwn(R.blocksByName, of) && Object.hasOwn(R.itemsByName, of) && !(this.flags[b.minStateId] & (OPEN | DOOR)) && !/_(bed|door|trapdoor)$|^(crafting_table|furnace|chest)$/.test(of) }
   kindOf (p) { return this.name(p).replace(/^stripped_|_(log|wood|planks|stem|hyphae)$/g, '') }
   /* The wood it has most of, or that of the nearest tree. */
   wood () { this.count(); const all = Object.entries(this.one).filter(([k]) => /_(planks|log)$/.test(k)).map(([k, n]) => [k.replace(/^stripped_|_(planks|log)$/g, ''), k.endsWith('_log') ? 4 * n : n]).sort((a, b) => b[1] - a[1])[0]; if (all?.[1] >= 8) return all[0]; const p = this.find('log'); return p ? this.kindOf(p) : all?.[0] || 'oak' }

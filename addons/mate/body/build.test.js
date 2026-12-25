@@ -171,6 +171,17 @@ test('what it built for him stays whole when it goes somewhere afterwards, also 
   assert.ok(!r.w.ours(18, Y, 21) && r.w.may(18, Y - 1, 24))
 })
 
+test('another roof that cannot stay up there, or that is no block at all: his old one is not taken away for it', () => {
+  const look = w => { hut(w, 20, 18); w.him.look = { x: 20, z: 20, y: Y + 1, at: { x: 20, y: Y + 1, z: 20 } } }, roof = (r, name) => count(r, [20, 24], [Y + 3, Y + 3], [18, 22], name), bag = { sand: 60, coal: 60, cobblestone: 200, dirt: 60 }
+  const sand = play(4, { do: 'remake', part: 'roof', of: 'sand' }, { before: look, bag }); assert.equal(roof(sand, 'air'), 0); assert.equal(roof(sand, 'sand'), 16, 'over the walls it stays'); assert.equal(roof(sand, 'planks'), 9); assert.equal(sand.last.miss, 9)
+  for (const of of ['coal', 'torch', 'door', 'chest', 'nonsense']) { const r = play(4, { do: 'remake', part: 'roof', of }, { before: look, bag }); assert.equal(r.last.why, 'does not know what that is', of); assert.equal(roof(r, 'planks'), 25) }
+  const never = play(4, { do: 'remake', part: 'roof', of: 'cobblestone' }, { bag, before: w => { look(w); const begin = w.begin.bind(w); w.begin = a => a.do === 'place' && a.at.y === Y + 3 ? { act: a, done: true, ok: false, why: 'no room for it' } : begin(a) } })
+  assert.ok(roof(never, 'planks') >= 24, `${roof(never, 'air')} holes`); assert.ok(never.last.miss >= 24)
+  const off = play(4, { do: 'remake', part: 'roof', of: 'nothing' }, { before: look, bag }); assert.equal(roof(off, 'air'), 25, 'take the roof off')
+  const { Home } = require('./home'), R = { blocksByName: { coal_block: { minStateId: 1 }, torch: { minStateId: 2 }, oak_door: { minStateId: 3 }, lava: { minStateId: 1 }, white_bed: { minStateId: 1 } }, itemsByName: { coal_block: 1, coal: 1, torch: 1, oak_door: 1, white_bed: 1 } }, real = of => Home.prototype.block.call({ R, flags: [0, 0, 1, 512] }, of)
+  assert.deepEqual(['coal_block', 'planks', 'wool', 'coal', 'torch', 'oak_door', 'lava', 'white_bed', 'constructor'].map(real), [true, true, true, false, false, false, false, false, false])
+})
+
 test('nonsense from the planner ends in a word, never in a crash', () => {
   const bad = [{}, { parts: 3 }, { parts: [] }, { parts: [null] }, { parts: [{ box: 'x' }] }, { parts: [{ box: [0, 0] }] }, { parts: [{ box: [0, 0, 0, 900, 900, 900] }] }, { parts: [{ ball: [1, 2, 3] }] }, { shape: 'wall', high: 'many', long: 1e9 }, { parts: [{ air: [0, 0, 0, 3, 3, 3] }] }]
   for (const x of bad) { const r = play(4, { do: 'build', ...x }, { minutes: .2, yes: null }); assert.ok(r.b.goal || r.last.is === 'failed' && r.last.why, JSON.stringify(x)) }

@@ -2,7 +2,7 @@
 /* A small made-up world to try the thinking in: seeds, tool rules, day and night, lava, water, sand that falls, one skeleton, one creeper, digging that never comes back, and for the evening cows, sheep, a furnace, chests, beds and doors.
    It counts what was mined and every death itself, so nobody has to believe the body. It is not Minecraft and proves nothing about playing it.
    A body in the real game takes the place of this file: the same look, report, find, route, begin and cancel. */
-const { FROM, RECIPES, ANY, makeable, best, fuel } = require('./plan'), { FLAG, house } = require('./house')
+const { named, FROM, RECIPES, ANY, makeable, best, fuel } = require('./plan'), { FLAG, house } = require('./house')
 
 const W = 40, H = 34, TICKS = 20, DAY = 24000
 const AIR = 0, DIRT = 1, STONE = 2, LOG = 3, COAL = 4, IRON = 5, LAVA = 6, WATER = 7, SAND = 8, ROCK = 9, COBBLE = 10, TABLE = 11, TORCH = 12, PLANK = 13, FURNACE = 14, CHEST = 15, BED = 16, DOOR = 17, AJAR = 18
@@ -159,6 +159,7 @@ class World {
   own (kind) { let hit = null; for (const i of this.placed) { const p = cell(i); if (this.map[i] === CODE[kind] && !(hit && hit.far <= far(this.me, p))) hit = { ...p, far: far(this.me, p) } } return hit }
   stock (what) { return this.bag[what] || 0 }
   hisChest () { return [...this.where[CHEST]].filter(i => !this.placed.has(i)).map(cell).filter(p => far(p, this.him) <= 5)[0] || null }
+  block (of) { const c = CODE[named(of)]; return c > 0 && !OPEN[c] && ![TABLE, FURNACE, CHEST, BED, DOOR].includes(c) }
   /* Where he looks: him.look is a place over the ground. Without one it is eight steps to the east. */
   gaze () { const h = this.him, l = h.look || { x: Math.min(W - 3, h.x + 8), z: h.z }, y = l.y ?? this.top(l.x, l.z) + 1, a = l.x - h.x, b = l.z - h.z; return { at: l.at || { x: l.x, y: y - 1, z: l.z }, free: { x: l.x, y, z: l.z }, way: h.way || (Math.abs(a) >= Math.abs(b) ? [Math.sign(a) || 1, 0] : [0, Math.sign(b)]) } }
   stock (of) { return this.bag[of] || 0 }
