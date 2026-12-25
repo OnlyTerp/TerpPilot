@@ -166,7 +166,7 @@ class Addon:
     {"do":"ports","act":"up","name":"api"}       is it running and how long, by the user's word for it: a project, vite, postgres, database
     {"do":"ports","act":"open","port":5173}      the local site in the browser. Without a port or "name" it takes the only one
     {"do":"ports","act":"free","port":8080}      stops what holds that port. The user is asked by it. No port known: list first
-    It cannot start or restart anything: say so. The user is told the answer by itself. End with done and no expect.
+    It cannot start or restart anything: say so. End with done and no expect.
     """
 
     def __init__(self, host):
