@@ -123,7 +123,7 @@ LISTED = re.compile(r"(?:(?:chat|dms?|conversation|messages) with )(.+)|(?!(?:ne
 THINGS = {"file", "folder", "document", "picture", "photo", "image", "video", "screenshot", "recording", "pdf"}      # "open that file" means one of his, not the File menu; "click file" does mean the menu
 NAMED = {"me"}              # words of the names here, see half()
 NO_SEARCH = re.compile(r"(?:(?:on|in|up|the|for) )*(?:it|this|that|these|those|him|her|them|one|something|anything|stuff|things?|up|on|here|bar|box|field|web|internet|(?:this|that|these|those) \w+)?(?: (?:up|on|here|else))*")
-MEANT = re.compile(r"(?i)[,.!?]\s*(?:okay|ok|yeah|yes|that's (?:it|all)|thats (?:it|all))[\s.!?]*$|^\W*(?:\w+\W+){0,4}?(?:search|look) (?:here|bing|duckduckgo|yahoo|safari|firefox) for\b")          # "for cats, okay", "search here for ...": not all of it is what is looked for
+MEANT = re.compile(r"(?i)[,.!?]\s*(?:okay|ok|yeah|yes|that's (?:it|all)|thats (?:it|all))[\s.!?]*$|^\W*(?:\w+\W+){0,4}?(?:search|look) (?:bing|duckduckgo|yahoo|safari|firefox) for\b")          # "for cats, okay", "search Bing for ...": not all of it is what is looked for
 # "Google the error on my screen": what those words are has to be read first
 POINTED = re.compile(r"(?:(?:for|up) )?(?:the|this|that|these|those|my|whatever|what) (?:.*\b(?:(?:on|in|from) (?:my|the|this) (?:screen|clipboard)|(?:i(?:'ve)?|i am|i'm) (?:just )?(?:got|get|getting|see|seeing|copied|selected|highlighted|marked))|(?:\w+ )?(?:error|warning)(?: (?:message|code|text|here))?|clipboard|(?:selected|highlighted|marked|copied) \w+|same (?:thing|one)|.*\b(?:of|on|in) (?:this|that) (?:page|video|tab|window|site|article)|.*\bplaying(?: (?:now|right now))?)")
 POINTED_TOO = {"the error", "the warning"}         # with nothing behind it that says which
@@ -755,7 +755,7 @@ THEIRS = re.compile(r"(?i)\b(?:mein(?:e[mnrs]?)?|unser(?:e[mnrs]?)?|datei(?:en)?
 def hunt(text, page, look, tabs, recent, desktop):
     """Search where he is, in the page's own box, or on the site he named."""
     text, exact = held(text)
-    said = re.sub(r"^search (?:(?:in|on|into) (?:the |that |this )?search (?:bar|box|field)(?= \w)|(?:(?:the |that |this )?search )?(?:bar|box|field)(?= for ))", "search", plain(text))      # "search in the search bar for ..."
+    said = re.sub(r"^search (?:(?:in|on|into) (?:the |that |this )?search (?:bar|box|field)(?= \w)|(?:(?:the |that |this )?search )?(?:bar|box|field)(?= for )|here(?= for ))", "search", plain(text))      # "search in the search bar for ..."
     said = re.sub(r"(?<=\w) (?:in|on|into) (?:the |that |this )?search (?:bar|box|field)$", "", said)
     if said.startswith("look up ") and re.search(r"YouTube|Wikip", next((t["label"] for t in tabs if t["selected"]), "")) and not re.search(rf" (?:on|in) (?:{WHERE}|the web|the internet)$", said):
         look()                                  # the name of a tab is anybody's words. Which site it is, its address says

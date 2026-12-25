@@ -62,7 +62,7 @@ MODEL = [
     "Search for the field trip form and print it", "search youtube for lofi and turn down the volume", "search for solana and close this tab", "search for sol, then close the youtube tab",
     # second wave: taken back with other words, at the end of two orders. Closing it first would be too late to listen
     *(f"close the calculator and open Discord{x}" for x in (", just kidding", " just kidding", ", cancel that", ", stop", " on second thought don't", ", on second thought leave it", ", keep the calculator", ", hang on, leave it open", ", hold on", " oh wait leave it open", ", ah leave it open", ". Oops, not that.")),
-    "no full screen, thanks", "Search for Rome or rather Milan", "search for cats, okay", "search for cats, that's it", "Search for cats. Stop.", "search here for refund", "search bing for cats", "search mail for invoice",
+    "no full screen, thanks", "Search for Rome or rather Milan", "search for cats, okay", "search for cats, that's it", "Search for cats. Stop.", "search bing for cats", "search mail for invoice",
     # and more that is no chatter in front
     "In a bit. Close the calculator.", "Soon. Close the calculator.", "On Friday. Open Discord.", "On weekdays. Open Discord.", "Next week. Open Discord.", "Each evening. Open Discord.", "In case it rains. Open Discord.", "At the end of the video. Close this tab.",
     "Repeat after me. Close the calculator.", "Say I say party. Open Discord.", "Let's say he calls. Close the calculator.", "I don't want you to do this. Close the calculator.", "You should never do this. Close the calculator.", "As he said. Close the calculator.",
@@ -86,7 +86,7 @@ AT_ONCE |= {
     "Like I said. Open Discord.": ["app discord"], "That's not what I said. Open Discord.": ["app discord"], "This Friday is my birthday. Open Discord.": ["app discord"], "Everybody is asleep. Turn it down.": ["pc quieter"], "I don't want this. Close the calculator.": ["close calculator"],
     "hey can you hear me, can you open Discord": ["app discord"], "close the calculator and open Discord, thanks": ["close calculator", "app discord"],
     "start Word": ["app word"], "start up the calculator": ["app calculator"], "fire up Discord please": ["app discord"], "open Discord and start Spotify": ["app discord", "app spotify"],
-    "google search cats": ["site google results for cats"], "google search for cats": ["site google results for cats"], "google for cats": ["site google results for cats"], "google search console": ["site google results for search console"], "No. Full screen.": ["full full screen"]}
+    "search here for refund": ["search results for refund"], "google search cats": ["site google results for cats"], "google search for cats": ["site google results for cats"], "google for cats": ["site google results for cats"], "google search console": ["site google results for search console"], "No. Full screen.": ["full full screen"]}
 for x in ("hold on by wilson phillips", "leave the door open", "keep the faith", "just kidding rowling", "oops I did it again", "that's it I'm done", "Yeah Yeah Yeahs", "stop",
           "show and tell", "plug and play drivers", "point and click games", "no country for old men", "No Doubt", "love actually trailer", "sorry by justin bieber", "never mind by nirvana", "wait wait don't tell me podcast", "Actually Romantic", "i mean it lyrics", "salt and pepper",
           "copy and paste in vim", "the web summit", "cats or dogs", "new tab page extension", "this is america", "the error function"):
