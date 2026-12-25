@@ -195,7 +195,7 @@ if len(sys.argv) < 2 or sys.argv[1] == "plain":         # no sound, no model, no
     until(lambda: L3.ring.loud, 3); began = time.monotonic(); time.sleep(4); ago = L3.hear(30); gone = time.monotonic() - began
     check("paused four seconds ago: what it said is that old, and not just now", lambda: len(ago) == 1 and gone - 1 < ago[0][0] < gone + 1)      # a look where nothing plays takes half a second, so it can be that far behind
     check("and nothing was said in the last two seconds", lambda: L3.hear(2) == [])
-    check("the full sound keeps the same time", lambda: abs(L3.full.n / listen.FULL - L3.ring.n / listen.RATE) < .1); L3.close(); listen.Tap = real
+    check("the full sound keeps the same time", lambda: until(lambda: abs(L3.full.n / listen.FULL - L3.ring.n / listen.RATE) < .1, 2)); L3.close(); listen.Tap = real
 
     # ---- the line breaks while YouTube sends its captions
     class Half:

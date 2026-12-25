@@ -95,7 +95,7 @@ public final class MacDesktop: Desktop, @unchecked Sendable {
     public func whole(_ number: Int) throws -> Screen {
         var ids = [CGDirectDisplayID](repeating: 0, count: 8), n = UInt32(0)
         guard only == nil, CGGetActiveDisplayList(8, &ids, &n) == .success, number > 0, number <= Int(n) else { throw Trouble("there is no screen \(number)") }
-        guard AXIsProcessTrusted() else { throw Trouble("Terp needs Accessibility access to use the mouse") }
+        guard AXIsProcessTrusted() else { throw Trouble(Trust.why("", any: false)) }
         let w = Display(number, CGDisplayBounds(ids[number - 1]), closed); w.stopped = { [weak self] in guard let self else { return true }; return self.brief.withLock { self.stopped }() }
         return w
     }
@@ -243,7 +243,7 @@ public final class MacDesktop: Desktop, @unchecked Sendable {
                 AXUIElementSetMessagingTimeout(app, 0.5)
                 if let w = AX.element(app, kAXFocusedWindowAttribute) ?? AX.element(app, kAXMainWindowAttribute) ?? listed(a.processIdentifier).first { return screen(a.processIdentifier, w) }
                 // It runs, but without access its windows cannot be seen. Opening it still worked.
-                if !AXIsProcessTrusted(), a.isFinishedLaunching { return bare(a) }
+                if !Trust.covers(bundle), a.isFinishedLaunching { return bare(a) }
             }
             Thread.sleep(forTimeInterval: 0.08)
         }

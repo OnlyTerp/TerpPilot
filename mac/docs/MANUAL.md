@@ -26,6 +26,17 @@ open /Applications/TerpPilot.app
 
 The first start walks you through two permissions, **Accessibility** and **Microphone**, and the choice of a brain.
 
+macOS has renamed the first one twice. Terp shows the name that your Mac uses, and **Allow** opens that page in System Settings, under Privacy & Security:
+
+| macOS | Name of the page |
+|---|---|
+| 26 | Accessibility |
+| 27.0 to 27.2 | Device Control and Data Access |
+| 27.3 and later | System & App Protection Override |
+
+**From macOS 27.3 on** nothing asks you, and TerpPilot is not in the list by itself. Press the plus button, pick TerpPilot, then choose **Override System Protections** for every app, or **Choose Apps** for the ones you
+pick. With chosen apps Terp works in those only, and says so when you ask for something in another one.
+
 **If you build it again,** macOS sees a new app and drops the Accessibility permission. Quit Terp, open it again, press **Allow** and switch it on
 in the list once more; Terp removes its old entry by itself. This does not happen when you sign with your own certificate: `SIGN_ID="Developer ID Application: ..." ./build.sh`. The app is not notarized, so on another
 Mac Gatekeeper blocks it until you do that.

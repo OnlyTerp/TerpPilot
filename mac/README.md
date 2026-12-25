@@ -84,13 +84,13 @@ You rarely need the window. A small bubble floats over whatever you are doing. D
 
 You need a Mac with Apple silicon and **macOS 26** or later.
 
-1. Download the DMG from [TerpPilot for Mac 0.1.0](https://github.com/OnlyTerp/TerpPilot/releases/tag/mac-v0.1.0), open it and drag TerpPilot to Applications.
+1. Download the DMG from [TerpPilot for Mac 0.1.1](https://github.com/OnlyTerp/TerpPilot/releases/tag/mac-v0.1.1), open it and drag TerpPilot to Applications.
 2. Open TerpPilot. macOS blocks it the first time, because the app is not notarized by Apple.
 3. Go to **System Settings → Privacy & Security**, scroll down to TerpPilot and click **Open Anyway**.
 
 The first start walks you through three things:
 
-1. **Accessibility**, so that Terp can read and press the buttons in your windows.
+1. **Accessibility**, so that Terp can read and press the buttons in your windows. macOS 27 calls it **Device Control and Data Access**, and from 27.3 on **System & App Protection Override**. There you add TerpPilot yourself with the plus button, see the [manual](docs/MANUAL.md#start).
 2. **Microphone**, open only while you talk to it.
 3. **A brain.** Apple's model needs no account. You can change this at any time in Settings.
 

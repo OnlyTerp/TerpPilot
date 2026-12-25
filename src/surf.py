@@ -306,7 +306,7 @@ class Surf:
             no = no or self.switched_off(page, found)
         no = no or found.get("close")
         if not no:
-            raise Trouble("this cookie notice only lets you accept, so I left it alone")
+            raise Trouble("this cookie notice has no button that only turns them down, so I left it alone")
         what = self.host.terppilot.risk(dict(do="click", id=no["id"]), page) if no["id"] in page.rows else None
         if what and not self.host.approve(what + ", with everything optional switched off"):
             raise Trouble("I left the cookie notice as it is")

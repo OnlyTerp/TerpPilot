@@ -795,6 +795,14 @@ def on_page(want, rows, going=False):
     return exact[0] if exact and len(places) == 1 else None
 
 
+def own_way(way, rows, app=""):
+    """An app that is no browser goes back and forward with a button of its own: Explorer, the Windows settings, Spotify, T3 Code. Only one that is called just that, and only if there is one of it.
+    "Forward" alone sends a mail or a message on in many apps, so that name counts in Explorer only. "Go forward" is clear anywhere."""
+    names = [f"go {way}", f"navigate {way}"] + [way] * (way == "back" or app == "explorer.exe")
+    hits = [r for r in rows or [] if r["role"] in ("Button", "SplitButton") and " ".join(words.clean(r.get("label") or "")) in names]
+    return hits[0] if len(hits) == 1 and hits[0].get("enabled") is not False else None
+
+
 FILL = re.compile(r"(?:set|change) (?:the |my )?(.+?) to (.+)")
 SIGNED = re.compile(r"(?:^|\s)[^\w\s]*[-+.,\u2010-\u2015\u2212][^\w\s]*\d")          # "-5" and ".5": what is left of them without their signs is another number
 TICK = re.compile(r"(?:(?:check|tick)|(uncheck|untick)) (?:the |my )?(.+?) (?:check ?)?box")
@@ -1157,6 +1165,10 @@ def find(text, page, look=None, desktop=None):
             if kind == "next tab":
                 at = next((i for i, t in enumerate(tabs) if t["selected"]), None)
                 return Reflex("tab", tabs[(at + value) % len(tabs)], tabs[(at + value) % len(tabs)]["label"]) if at is not None and len(tabs) > 1 else None
+            app = str(getattr(page, "app", "") or "").lower()
+            if value in ("back", "forward") and not tabs and page is not None and app not in BROWSERS | {"duckduckgo.exe", "whale.exe", "thorium.exe"}:
+                r = own_way(value, look(), app)
+                return Reflex("click", r, r["label"]) if r else None
             if kind in ("full", "unfull", "erase", "scroll") and page is None or value in ("back", "forward", "reload", "close tab") and not tabs:
                 return None
             if kind == "scroll" and moving and value in ("up", "down"):

@@ -96,3 +96,9 @@ jobs:
         env:
           TESTS: ${{ matrix.tests }}
         run: python lab\hidden.py $env:TESTS.Split(' ')
+      - uses: actions/upload-artifact@v5
+        if: ${{ always() && contains(matrix.tests, 'look') }}         # what the bar and the settings look like, for eyes
+        with:
+          name: pictures ${{ matrix.tests }}
+          path: ${{ runner.temp }}/terppilot-lab/**/*.png
+          if-no-files-found: ignore
