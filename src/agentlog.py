@@ -155,7 +155,7 @@ class Book:
         for x in rows:
             title, named = set(re.findall(r"\w+", x["name"].casefold())) - SMALL, x["called"] and re.search(rf"\b(?:{x['called']})\b", name)
             rest = said - set(re.findall(r"\w+", named[0])) if named else said
-            if rest <= title if named else rest and (rest == title or rest <= title and re.search(r"\b(?:agent|one|chat|worker|bot|session)\b", name)):       # "what did you tell Sam" is not about a chat called "Sam's bakery"
+            if rest <= title if named else rest and (rest == title and not PLACE.match(name) or rest <= title and re.search(r"\b(?:agent|one|chat|worker|bot|session)\b", name)):       # "what did you tell Sam" is not about a chat called "Sam's bakery", and "what did you write in the document" not about an agent called "document"
                 if rest or sent_to(x):
                     return x
                 asker = asker or x                      # only the app was said, and this chat has only asked him something: he means one that was sent something, if there is one
@@ -163,6 +163,7 @@ class Book:
 
 
 SMALL = set("the a an my your in on at of for one ones agent agents chat chats worker session bot s".split())
+PLACE = re.compile(r"(?:in|on|at|for)\b")
 BOOK = Book()
 
 

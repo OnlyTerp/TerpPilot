@@ -11,8 +11,8 @@ const TURNS = SIDES.flatMap(a => [1, -1].map(k => ({ a, b: [k * a[1], k * a[0]] 
 module.exports = { FLAG, PLANT, INSIDE, WALLS, GAP, house: {
   spot (h, [u, v], y = 0) { return { x: h.x + u * h.a[0] + v * h.b[0], y: h.y + y, z: h.z + u * h.a[1] + v * h.b[1] } },
   inside (p = this.me, h = this.house) { return !!h && INSIDE.some(c => { const q = this.spot(h, c); return q.x === p.x && q.z === p.z && p.y >= q.y && p.y <= q.y + 1 }) },
-  /* Its own house and the ground under it are not for digging, and neither is what it is building right now. */
-  ours (x, y, z) { const h = this.house; if (this.plot?.has(`${x},${y},${z}`)) return true; if (!h || y < h.y - 1 || y > h.y + 2) return false; const dx = x - h.x, dz = z - h.z, u = dx * h.a[0] + dz * h.a[1], v = dx * h.b[0] + dz * h.b[1]; return u >= -1 && u <= 3 && v >= -1 && v <= 2 },
+  /* Its own house and the ground under it are not for digging, and neither is what it is building right now or has built for him. */
+  ours (x, y, z) { const h = this.house; const k = `${x},${y},${z}`; if (this.plot?.has(k) || this.given.has(k)) return true; if (!h || y < h.y - 1 || y > h.y + 2) return false; const dx = x - h.x, dz = z - h.z, u = dx * h.a[0] + dz * h.a[1], v = dx * h.b[0] + dz * h.b[1]; return u >= -1 && u <= 3 && v >= -1 && v <= 2 },
 
   /* What it costs to build one there, or Infinity. Nothing somebody made is touched or built against. */
   price (h) {

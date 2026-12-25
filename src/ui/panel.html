@@ -365,7 +365,7 @@ function hired(s){if(!s||!(s.agents||[]).length)return[];const n=x=>x.toLocaleSt
   else{if(all.left)d.append(el('p','o',n(all.left)+' older messages are not kept.'));for(const x of all.rows)d.append(el('div','bit',el('b','',KIND[x.kind]+' ',el('span','',n(x.chars)+' characters')),el('p','',x.text+(x.text!=='(private)'&&x.chars>12000?'\n('+n(x.chars-12000)+' more characters are not kept)':''))))}
   return d})]}
 /* Why others can see his screen now, or nothing. Then what is private waits behind a click. */
-let air='';const SHY={history:'History',last:'Last request',memory:'Memory',lists:'Lists',routines:'Routines'};
+let air='';const SHY={history:'History',last:'Last request',agents:'Agents',memory:'Memory',lists:'Lists',routines:'Routines'};
 const shy=()=>el('div','page',head(SHY[page]),empty('Hidden while '+air,'Whoever sees your screen would see this too. It comes back by itself.'),btn('Show it anyway',()=>{open.add('shown');draw()}));
 function look(){send({t:'sent',n:back,when:(back||open.has('report'))&&sees?sees.when:0})}
 function came(m){if(m.agent){whole.set(m.agent.id,m.agent);if(page==='last')soon();return}if(page!=='last')return;for(const a of m.agents||[])if(open.has('agent/'+a.id)&&(!a.live||Date.now()-(fetched.get(a.id)||0)>5000)){fetched.set(a.id,Date.now());send({t:'sent',agent:a.id})}if(sees&&sees.when!==m.when){typed.delete('report');open.delete('report')}sees=m;back=m.n;draw()}

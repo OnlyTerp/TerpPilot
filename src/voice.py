@@ -148,15 +148,15 @@ class Voice:
 
     def connect(self):
         self.signed, self.thread = chatgpt.account(), None
-        self.p = chatgpt.app_server()
-        threading.Thread(target=self.listen, args=(self.p,), daemon=True).start()
+        self.p = mine = chatgpt.app_server()
+        threading.Thread(target=self.listen, args=(mine,), daemon=True).start()
         self.rpc("initialize", dict(clientInfo=dict(name="terppilot", title="TerpPilot", version=parts.version()),
                                     capabilities=dict(experimentalApi=True)))
         self.send(dict(method="initialized"))
         try:
             chatgpt.checked(self.rpc)
         except RuntimeError:
-            self.close()
+            self.close() if self.p is mine else self.end(mine)          # there can be a newer one by now, with a call on it
             raise
         self.new_thread()
 

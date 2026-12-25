@@ -237,7 +237,8 @@ def goes(m):
         return "Anthropic"
     host = urlsplit(m.get("address", "")).hostname or "api.openai.com"
     return {"api.openai.com": "OpenAI", "openrouter.ai": "OpenRouter (openrouter.ai), and through it to whoever runs the model",
-            "api.aimlapi.com": "AI/ML API (aimlapi.com), and through it to whoever runs the model"}.get(host, host)
+            "api.aimlapi.com": "AI/ML API (aimlapi.com), and through it to whoever runs the model",
+            "api.martllm.com": "MartLLM (martllm.com), and through it to an independent seller who may be able to read it"}.get(host, host)
 
 
 def leaves(setup=None):
@@ -247,6 +248,8 @@ def leaves(setup=None):
     if "Anthropic" not in to and "workers" in addons(["workers"], s):
         to.append("Anthropic, for your background agents")
     sky = " If you ask for the weather, the town goes to Open-Meteo.com." if addons(["weather"], s) else ""
+    if any(x.startswith("MartLLM ") for x in to):          # a sentence of its own: in the list it would hide who comes behind it. Not offered anywhere, but whoever types the address in has to know
+        sky += ' By its own account MartLLM can pass what it gets on to sellers that it has not verified, unless "Verified providers only" is on for your key there.'
     sky += " Once a day it asks GitHub for the newest version of TerpPilot, unless you turned that off, and nothing about you goes along." if addons(["renew"], s) and not stays(s) else ""           # see renew.py: with every part here it only looks when he asks
     other = s["addons"].get("extra", [])
     theirs = f" What somebody else's add-on sends is up to its author: {', '.join(other)}." if other else ""

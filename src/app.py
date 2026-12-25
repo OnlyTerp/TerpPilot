@@ -252,6 +252,7 @@ class Session:
     lined = -99.0                       # when he last said something about it
     timers, rang, silenced = None, 0.0, (-99.0, 0)      # when something rang last; when he answered it, and with how much more time
     weighed = "", 0.0, False                    # what was heard last beside the video he follows, when, and was it the video
+    besides = ""
     off, over, put_off = (0.0, ""), 0.0, []     # when he last ended something, and what that was; which of the voice service's words are done with because of it; those it has not written down yet
     counted, warned, planned = 0.0, None, -1e9      # since when this call counts against his limit; for which of those the bar said that the end is near; when the plan was looked up
     data, away, worker = "", False, None      # his folder; is a request waiting for the internet; the thread that does what is asked for
@@ -372,8 +373,10 @@ class Session:
             with self.door:
                 self.finish("", kept=True)
             self.voice.hush()
-        elif self.voice.lost(""):               # it was never fetched
-            self.voiced()
+        else:
+            with self.door:                     # Talk waits for it: two that connect at once end each other's process
+                if not silent.on and self.voice.lost(""):       # it was never fetched
+                    self.voiced()
         pc.k.SetEvent(self.timers.poke)         # Windows' own list of what is still to ring
         self.log("note", text=f"silent: {silent.on}")
 
@@ -481,7 +484,8 @@ class Session:
             deck.seek(window, step.get("by"), step.get("to"), self.host.addons.get("listen"), lambda: self.terppilot.halted)
         elif act in pc.SOUND:
             slider = window.player() if step.get("of") != "pc" and hasattr(window, "player") else None
-            window.loud(slider, act, step.get("to")) if slider else pc.sound(act, step.get("to"))     # with a video in front he means that one
+            by = dict(by=step["by"]) if isinstance(step.get("by"), int) and act in ("louder", "quieter") else {}         # "volume up ten"
+            window.loud(slider, act, step.get("to"), **by) if slider else pc.sound(act, step.get("to"), **by)     # with a video in front he means that one
         elif act.replace("_", " ") in ("keep scrolling", "stop scrolling"):
             if act.startswith("stop"):
                 self.terppilot.roll.stop()
@@ -1074,9 +1078,15 @@ class Session:
             self.set_mode("", "Listening")
         return True
 
+    quiet_till = None                   # when "be quiet for ten minutes" is over. Nothing: until he says so
+
+    def talk_again(self, till):
+        if self.mode == "hush" and self.quiet_till == till:     # he has not asked for something else since. While he dictates it stays as it is: see dictated()
+            self.set_mode("", "Talking again")
+
     def moded(self, text, source):
         """Words that change how it listens, or that belong to the mode it is in. True when they are dealt with."""
-        ask = words.mode(text)
+        ask, self.besides = words.mode(text), ""        # besides: what he wants done in the same breath as "be quiet"
         if self.mode == "count":
             return self.counts(text, time.perf_counter(), typed=True)
         if self.mode == "dictate":
@@ -1106,17 +1116,21 @@ class Session:
             if why:
                 self.speak(tongue.say(why) + ".")
                 return True
-            line = for_ and time.strftime("Quiet until %I:%M %p" if tongue.code == "en" else "Quiet until %H:%M", time.localtime(time.time() + for_)).replace(" 0", " ")
+            line = for_ and for_ <= 86400 and time.strftime("Quiet until %I:%M %p" if tongue.code == "en" else "Quiet until %H:%M", time.localtime(time.time() + for_)).replace(" 0", " ")
             self.set_mode(ask, line or dict(hush="Quiet. Still working", hold="On hold. Say \"I'm back\"", dictate="Dictating. Say \"done\" to end")[ask])
+            if ask == "hush":
+                self.quiet_till = for_ and time.time() + for_
             if for_:
-                t = threading.Timer(for_, lambda at: self.mode == "hush" and self.turned == at and self.set_mode("", "Talking again"), (self.turned,))
+                t = threading.Timer(for_, self.talk_again, (self.quiet_till,))
                 t.daemon = True
                 t.start()
             if ask == "dictate" and (rest := words.behind(text)):       # "type what I say: dear Anna ..."
                 self.dictation.add(rest)
+            self.besides = words.besides(text)
             return True
         if ask == "loud" and self.mode == "hush":
             self.set_mode("", "Talking again")
+            self.besides = words.besides(text)
             return True
         return False
 
@@ -1149,7 +1163,8 @@ class Session:
         """It is over."""
         if self.dictation.on:                   # that was the one before: he holds the key again already, so the microphone stays open
             return self.dictation.tell(line or "Listening", sub)
-        self.set_mode(self.before_it, line, sub)
+        over = self.before_it == "hush" and self.quiet_till and time.time() >= self.quiet_till
+        self.set_mode("" if over else self.before_it, line, sub)
 
     def key_held(self, down):
         """The key for dictation, from any app. Held: what he says is typed when he lets go. Only tapped: it goes on until the next tap."""
@@ -1346,7 +1361,7 @@ class Session:
         """The voice service hears the loudspeaker as well, and writes it down a second later than this PC's ears, which know where each phrase came from. The latest one like it decides,
         and one of the loudspeaker's in the middle of his talk spoils all of it."""
         said, ends = words.clean(text), words.quiets(text)
-        for at, had, theirs in reversed(self.traced if not self.alone else ()):
+        for at, had, theirs in reversed(list(self.traced) if not self.alone else ()):          # a list: this PC's ears go on writing into it meanwhile
             if time.perf_counter() - at < (4 if ends else 10) and (ends and words.quiets(" ".join(had)) or difflib.SequenceMatcher(None, said, had, autojunk=False).ratio() > .7
                                                   or theirs and len(had) > 1 and f" {' '.join(had)} " in f" {' '.join(said)} "):
                 return theirs
@@ -1412,8 +1427,13 @@ class Session:
         if self.mode == "count":
             return self.rung(text, began) or self.counts(text, began)
         own = self.playing and " ".join(words.clean(text)) in " ".join(words.clean(self.saying))
-        if not own and self.rung(text, began) or not own and self.moded(text, "here"):
+        if not own and self.rung(text, began):
             return
+        if not own and self.moded(text, "here"):
+            if not (more := self.besides):
+                return
+            self.put_off = words.clean(text)[:-len(words.clean(more))]      # "be quiet and open YouTube": the voice service still writes the first half down
+            text, earlier = more, ""
         quoted = self.quoting(began) or self.playing and " ".join(words.clean(text)) in " ".join(words.clean(self.saying))
         rest = self.called_off(text, began) if words.is_stop(text) or not quoted else None
         if rest == "":
@@ -1681,7 +1701,9 @@ class Session:
             self.near = (self.near + self.ears.level) / 2 if self.near else self.ears.level
         talked = self.speaking or self.cut > began
         if not (talked and words.is_stop(text)) and self.moded(text, "here"):       # "hold on" while it talks: only be quiet
-            return
+            if not self.besides:
+                return
+            text, earlier = self.besides, ""
         self.voice.hush()
         self.raw, self.wrote, self.his = text, now, time.time()
         rest = self.called_off(text, began) if words.is_stop(text) or not self.quoting(began) else None
@@ -1924,7 +1946,7 @@ class Session:
 
     def sounded(self, step):
         try:
-            deck.media(step["act"]) if step["act"] in pc.MEDIA else pc.sound(step["act"], step.get("to"))
+            deck.media(step["act"]) if step["act"] in pc.MEDIA else pc.sound(step["act"], step.get("to"), **(dict(by=step["by"]) if step.get("by") else {}))
             now = pc.volume() if step["act"] in pc.SOUND else None
             back, ok = ("The sound is off." if now[1] else f"Volume {now[0]}.") if now else dict(pause="Paused.", play="It plays again.", next="The next one.", previous="The one before.").get(step["act"], "Done."), True
         except Exception as e:
@@ -2309,7 +2331,17 @@ class Session:
         yes = words.verdict(text)
         if yes is None and p.get("no") and re.fullmatch(re.escape(" ".join(words.clean(p["no"]))) + "(?: it| them)?", " ".join(words.clean(text))):
             yes = False                         # he read the other button aloud: "keep it", "stay signed in"
-        return yes
+        return None if yes and self.beyond(p, text) else yes
+
+    def beyond(self, p, text):
+        """Is that a yes to something else than what was asked? "Delete it" to "Should I press Send?" wants the text gone, and "delete this one" is not all the 9 on the list."""
+        card, what = p.get("card") or {}, p.get("what") or ""
+        if card.get("many") and re.search(r"\bone\b", " ".join(words.clean(text))) and not what.endswith((" this one", " this row")):
+            return True
+        label = re.sub(r"^(?:Press|Answer) |[\"\u201c\u201d]", "", re.split(r': "|(?<=\w) "', what.replace('Press "', "Press ", 1))[0])         # not what is written in the message
+        asked, said = {card.get("does"), effects.DOES.get(effects.effect(label))}, effects.effect(text)
+        drops, sends = effects.DOES["delete"], {effects.DOES["send"], effects.DOES["post"]}
+        return said == "delete" and bool(sends & asked) and drops not in asked or said in ("send", "post") and drops in asked and not sends & asked
 
     def live(self, p):
         """Is OBS live, and can this not be taken back? Then only his hand says yes: on a stream anybody can pay to have a yes read out, and the sound need not come from this PC."""
@@ -2561,6 +2593,10 @@ class Session:
             if (p := self.pending) and not p["done"].is_set():
                 p["quick"], p["shown"] = False, time.perf_counter()
                 self.push(**p["card"])
+        told = ""                               # what only he can do. The bar forgot it with the connection, so it hears of it only if it still waits for him
+        while (say := getattr(door.ask(self.host, "handover", "turn"), "say", "")) != told:        # looked at again afterwards: it can be over in this very moment
+            self.push(t="turn", text=say)
+            told = say
 
     def answer(self, yes, how, p=None):
         p = p or self.pending
@@ -2713,7 +2749,9 @@ class Session:
         if self.in_line(text):
             return
         if live and self.mode != "dictate" and (self.mode != "hold" or words.mode(text) in ("back", "loud")) and self.moded(text, "typed"):
-            return
+            if not self.besides:
+                return
+            text = self.besides
         if self.beside(text):
             return
         r = self.errand(text, None)
@@ -2936,7 +2974,8 @@ class Session:
                     return self.terppilot.run(goal, page, 8, self.desktop, [f"{who}: {t}" for who, t in talk if t], early, **(dict(went=went) if went else {}),
                                            **(dict(head=lambda known: self.all_said(head, known, slow)) if head else {}), **(dict(late=lambda: self.went_on(more)) if more else {}),
                                            **(dict(second=lambda: self.right_words(more)) if more and not self.alone and (head or upto == "whole") else {}))
-                deck.left.clear()               # what a watch or he himself has left behind is not this request's
+                deck.left.clear()               # what a watch, another agent or he himself has left behind is not this request's
+                deck.over[:] = None, []
                 try:
                     r = go()
                 finally:

@@ -539,6 +539,7 @@ class Worker:
         self.heard = time.time()                        # when he last told it something
         self.steps, self.tokens, self.most, self.turn = 0, 0, dict(minutes=60, steps=300), None          # what it used, what it may use, and the answer that is being counted
         slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40] or "job"
+        slug = f"private-{self.id}" if self.private else slug          # the name of the folder stands in the note, and on the disk
         base = boss.own / "parts" / slug if boss else WORK / f"{datetime.date.today()}-{slug}"
         self.own, n = base, 2
         while self.own.exists():
@@ -1515,9 +1516,10 @@ After a start say in a few words that an agent is on it, never that the job is d
             self.todo.put(job)
         elif act == "tell":
             x = self.find(name)
-            x.private = x.private or sent.BOOK.here()
-            if x.private:
-                agentlog.BOOK.drop(f"work/{x.id}")
+            if x.private or sent.BOOK.here():       # his words go on to every part of a team, and what a part finds goes to its lead: all of them are private then
+                for one in ((lead := x.boss or x), *lead.kids):
+                    one.private = True
+                    agentlog.BOOK.drop(f"work/{one.id}")
             x.tell(ask)
         elif act == "stop":
             going = self.going()

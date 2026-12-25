@@ -132,6 +132,9 @@ def plain():
         check("half of the answer: he may go on. All of it, or something else: at once", lambda: on("carbon")["more"] and not on("carbon dioxide").get("more") and not on("It's nitrogen.")["more"])
         check("only the way to an answer is none", lambda: [on(x).get("act") for x in ("um", "I think it's", "It's the", "maybe")] == ["wait"] * 4 or [on(x) for x in ("um", "I think it's", "It's the", "maybe")])
         check("a stop, a yes and a request are no answers", lambda: [x for x in ("okay", "yes", "yes please", "no", "send it", "delete it", "close this tab", "open Discord", "scroll down") if on(x).get("act") == "say"] == [])
+        t.put -= quiz.LEFT - 60; check("fourteen minutes without a word: the test is still on", lambda: z.busy() and z.open() is t and "tested" in z.around() and on("the answer is carbon dioxide").get("act") == "say")
+        t.put -= 120; check("a quarter of an hour: one without covers is over by itself, and what he types is his again", lambda: not z.busy() and [x for x in ("next", "show me", "what", "again", "carbon dioxide") if on(x)] == [] and z.around() == "" and z.test is None)
+        z.test = t; t.covers = True; check("one with covers stays: they are still there to see", lambda: z.busy() and z.open() is t); t.covers, t.put = False, 0.0; check("and one that has not asked anything yet", lambda: z.busy() and z.open() is t); t.put = time.monotonic()
         check("not heard, and forgotten", lambda: [on(x)["act"] for x in ("Huh?", "What?", "Sorry, what?", "No idea.", "I forgot.", "I can't remember", "not sure")] == ["again"] * 3 + ["show"] * 4)
         h.terppilot.open = True; check("the planner has asked something since: that gets the answer, and the test only the right word", lambda: on("Kim Osei") == {} and on("okay") == {} and on("carbon dioxide")["act"] == "say"); h.terppilot.open = False
         import app, host as hosts, queue

@@ -254,7 +254,7 @@ def volume():
         return None
 
 
-def sound(act, to=None):
+def sound(act, to=None, by=None):
     s = speaker()
     if act in ("mute", "unmute"):
         s.SetMute(act == "mute", None)
@@ -262,7 +262,7 @@ def sound(act, to=None):
             raise Trouble("the sound did not change")
         return
     now = round(100 * s.GetMasterVolumeLevelScalar())
-    want = now + 10 if act == "louder" else now - 10 if act == "quieter" else int(float(to))
+    want = now + (by or 10) if act == "louder" else now - (by or 10) if act == "quieter" else int(float(to))
     want = max(0, min(100, want))
     s.SetMasterVolumeLevelScalar(want / 100, None)
     if want:

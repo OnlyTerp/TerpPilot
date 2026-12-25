@@ -622,6 +622,10 @@ def the_health_check():
     os.environ["HTTPS_PROXY"] = "http://ada:s3cret@proxy.example:port"
     d.the_way(s)
     check("  one without a number for its port: said, and the password is not shown", not d.rows[-1]["ok"] and "not complete" in d.rows[-1]["seen"] and "s3cret" not in str(d.rows[-1]), d.rows[-1])
+    for bad in ("http://ada:s3cret/x@proxy.example:8080", "http://ada:s3#cret@proxy.example:8080", "ada:s3?cret@proxy.example:8080", "http://ada:33/s3cret@proxy.example:8080", "http://[bad:1"):
+        os.environ["HTTPS_PROXY"] = bad
+        d.the_way(s)
+        check(f"  an address that ends too early shows no piece of the password either: {bad}", not d.rows[-1]["ok"] and d.rows[-1]["seen"] == f"its address is not complete: {'[bad:1' if 'bad' in bad else 'proxy.example:8080'}", d.rows[-1])
     del os.environ["HTTPS_PROXY"]
     if way is not None:
         os.environ["HTTPS_PROXY"] = way

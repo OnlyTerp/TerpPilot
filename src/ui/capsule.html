@@ -261,7 +261,7 @@ function heard(m){const t=m.text||'';if(t.length<turn-12)from=0;else if(now()-sp
 /* ---- messages from the program ------------------------------------------------------------------------------------- */
 /* When the PC goes to sleep the browser cuts every connection, so that alone says nothing: it connects again, and only when that fails for four seconds the program is gone. */
 function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=${encodeURIComponent(key)}`);ws.onopen=()=>{n=0;told='';fit();send({t:'draw bar'})};ws.onmessage=e=>on(JSON.parse(e.data));
- ws.onclose=()=>{if(!n){ringer=null;replay({stop:1});hears.text='';queue.replaceChildren();hang();ready=inked=false;fix=cure='';mood='warming';paint()}else if(n===4){mood='broken';say('TerpPilot stopped','Open it again from its shortcut')}setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
+ ws.onclose=()=>{if(!n){ringer=null;replay({stop:1});hears.text='';queue.replaceChildren();hang();ready=inked=false;fix=cure=yours='';mood='warming';paint()}else if(n===4){mood='broken';say('TerpPilot stopped','Open it again from its shortcut')}setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
 function on(m){switch(m.t){
  case'warming':mood='warming';say(m.local?'Loading your model':'Waking up',m.local?'The first time takes longest':'','quiet');break;
  case'ready':ready=true;unsent=null;how=m.voice||'';learned=m.learned??LESSONS;fix=cure='';mood='idle';rest();arm();break;
@@ -508,7 +508,7 @@ function pass(s){if(!busy&&!holding)say(s,'','quiet')}
 /* The microphone Windows uses. When it is unplugged, or he plugs in another one, the call goes on with the one that is there now. */
 const mike=async()=>{const shut=()=>{if(quiet)throw Error('Silent is on')};shut();const s=await(test?pretend():navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}));if(quiet)s.getTracks().forEach(t=>t.stop());shut();return s};
 /* Silent begins or ends. A call that is just coming up is over too: whatever still waits for the microphone gets none */
-function silence(m){const was=resting();quiet=m.on;if(quiet){replay({stop:1});hushed();if(pc||mic||opening||own)hang('',true);if(ctx){ctx.close();ctx=null}}
+function silence(m){const was=resting();quiet=m.on;if(quiet){replay({stop:1});hushed();if(pc||mic||opening||own)hang('',true);clearTimeout(nap);if(ctx){ctx.close();ctx=null}}
  if(m.text)say(m.text,'','it');else if(was&&ready)rest();else paint()}
 const chosen=async()=>{const d=(await navigator.mediaDevices.enumerateDevices()).find(d=>d.kind==='audioinput'&&d.deviceId==='default');return d?d.label+d.groupId:''};
 let using='',plugs,tried=0,shy=false;    // shy: he was muted when the call dropped, so the microphone does not open by itself
