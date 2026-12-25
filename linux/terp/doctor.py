@@ -574,7 +574,7 @@ def wanted() -> list[str]:
     strong = ram > 7 and (os.cpu_count() or 1) >= 4
     spoken = (settings().get("language") or os.environ.get("LC_ALL") or os.environ.get("LANG") or "en")[:2].lower()
     ears = "parakeet-many" if spoken != "en" and spoken in models.CATALOG["parakeet-many"].languages else "parakeet" if strong else "moonshine-tiny"
-    voice = {"de": "thorsten", "es": "davefx", "fr": "siwis"}.get(spoken, "kokoro" if strong else "alba")       # only those whose makers let everybody use them, also for work
+    voice = {"de": "thorsten", "es": "davefx", "fr": "siwis"}.get(spoken, "kokoro" if strong and (os.cpu_count() or 1) >= 16 else "alba")       # only those whose makers let everybody use them, also for work
     return [x for x, some in (("vad", False), ("stop", ears == "parakeet-many"), (ears, models.installed("ears")), (voice, models.installed("voice"))) if not some and not models.have(x)]
 
 

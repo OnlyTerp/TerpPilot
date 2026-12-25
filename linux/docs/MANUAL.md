@@ -14,7 +14,7 @@ cd TerpPilot/linux
 What it does, in this order. Each thing is said before it happens, and most of it is asked:
 
 1. **What to run on:** the brain, and talking or typing.
-2. **System packages** that are missing, from your distribution. You see the list, what each is for, and the command. This is the only thing sudo is used for.
+2. **System packages** that are missing, from your distribution. You see the list, what each is for, and the command. This is the only thing sudo is used for, unless you ask for `--uinput`.
 3. **A Python environment** in `~/.local/share/terppilot/venv`. It sees your distribution's packages. The only things that come from pypi.org are `sherpa-onnx` and its core, for speech, checked against sums that stand in `requirements.txt`.
 4. **Claude Code or Codex**, if you chose one and it is not there, by its maker's own installer. That is saved first, so you can read it.
 5. **Speech models**, from the releases of sherpa-onnx on GitHub, also checked against their sums.
@@ -23,7 +23,7 @@ What it does, in this order. Each thing is said before it happens, and most of i
 8. **An icon in the menu**, and the command `terppilot`.
 9. **A check** of all of it.
 
-Nothing outside your own home folder is changed, except for the system packages.
+Nothing outside your own home folder is changed, except for the system packages and, only if you ask for it, the rule for [uinput](#wayland-x11-and-what-terp-is-allowed).
 
 `./install.sh --help` lists all words it knows. Run it again whenever something is missing: what is there already stays. After a big upgrade of your system the Python environment may no longer fit, and
 `./install.sh --keep` makes it anew.
@@ -47,7 +47,7 @@ Nothing outside your own home folder is changed, except for the system packages.
 | `terppilot` | Starts it, or shows its window |
 
 - **At once, without a model:** open and quit apps, press a button by its name, menu commands, tabs, scrolling, volume, playing, dark mode, timers and reminders
-  ("remind me in ten minutes to call mom"), "search YouTube for lofi", "remember that …"
+  ("remind me in ten minutes to call mom"), free disk space, "search YouTube for lofi", "remember that …"
 - **Videos on YouTube:** "skip ahead 30 seconds", "go back a minute", "jump to 2:30", "skip the ad".
 - **Numbers:** "show numbers" puts a number on every control. Say the one you mean.
 - **Windows that tell nothing about themselves**, as some games and small programs do: Terp reads the words in their picture, on this PC, and clicks with the real mouse. "Click save" works there, too. It asks sooner, because it can read a word wrong, and it types nothing where the window speaks of a password.
@@ -57,10 +57,11 @@ Nothing outside your own home folder is changed, except for the system packages.
 - **Selected text:** with a model, "make this friendlier".
 - **Undo:** "undo that" takes back what your last request wrote or moved. What was sent stays sent.
 - **Routines:** "When I say stream mode, open OBS, mute the sound and turn on dark mode."
-- **Dictation:** say "start dictation", and "done" to end it.
+- **Dictation:** tap the key, say "start dictation", and "done" to end it. "Scratch that" takes back what you dictated last. It does not write into terminals or password boxes.
+- **Timers** ring while Terp is closed as well, where your session has systemd. Elsewhere it has to be running.
 - **Terminal commands:** you see each one whole, and it runs only after your yes. Never as root, and some never run at all.
 
-What exactly the short commands do is in [REFLEX.md](REFLEX.md).
+[REFLEX.md](REFLEX.md) is for people who work on the code: the steps that the short commands turn into.
 
 ### From a terminal, or a key of your own
 
@@ -73,7 +74,12 @@ What exactly the short commands do is in [REFLEX.md](REFLEX.md).
 | `terppilot yes`, `terppilot no` | Answers an open question. Only typed by hand in a terminal, so that no script or agent can agree for you |
 | `terppilot look`, `act`, `check`, `mcp` | For other agents, such as Claude Code. Off until you allow it: [AGENTS.md](AGENTS.md) |
 | `terppilot bind` | The line for your desktop's settings |
+| `terppilot type`, `terppilot settings` | The box to type in, the settings |
+| `terppilot status` | Whether it is ready, listening, working or waiting for your yes |
+| `terppilot undo`, `terppilot mute`, `terppilot quit` | What they say |
 | `terppilot doctor` | What is missing, and how to mend it |
+
+`terppilot --help` has the rest.
 
 ### The key to talk
 
@@ -87,7 +93,7 @@ Terp looks first whether your desktop uses Ctrl+Alt+L already, as some do to loc
 
 | Brain | Where the text of your window goes |
 |---|---|
-| Your own local model: Ollama, LM Studio, llama.cpp, vLLM, or a service that speaks OpenAI's protocol | The address you enter |
+| Your own local model: Ollama, LM Studio, llama.cpp, vLLM, or a service that speaks OpenAI's protocol | The address you enter. Ollama's `cloud` models run on its servers |
 | Claude Code, signed in by you | Anthropic |
 | ChatGPT, through [Codex](https://developers.openai.com/codex/cli) and your own plan | OpenAI |
 | An API key, paid per use | The service you choose |
@@ -198,9 +204,9 @@ because other programs may use them by now, and it tells you which ones came wit
 
     python3 lab/check.py             reads all files and runs the tests
     python3 lab/check.py NAME        one of them, such as steps or gate
-    python3 lab/check.py live        on virtual desktops
+    python3 lab/check.py live        on virtual desktops, those that are installed
     python3 lab/speed.py             how quick it is and what it costs: start, idle, memory, presses, on x11, sway and kwin
     python3 lab/speed.py soak x11    five minutes of windows, jobs, stops and corrections at random: does anything hang or stay behind?
     ./install.sh --list              every system package that it may ask for here
 
-Read `terp/core.py` first: it is what the parts agree on. Say what you change to `packages.txt` in all five columns. Never test on your own windows or accounts, and never open the microphone in a test.
+The tests need pytest and the system packages. Read `terp/core.py` first: it is what the parts agree on. Say what you change to `packages.txt` in all five columns. Never test on your own windows or accounts, and never open the microphone in a test.

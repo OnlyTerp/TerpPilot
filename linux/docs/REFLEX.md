@@ -1,5 +1,6 @@
 # What the short commands do
 
+For people who work on the code. What to say is in the [manual](MANUAL.md#use-it).
 
 ## reflex.match(text, screen=None, desktop=None, context=None) -> list[Step] | None
 None: a model has to do it (or it is not clear). A list: do these in order, no model. All of the words were understood, or it is None.
@@ -22,7 +23,7 @@ the first part that gives None goes with all the rest to the brain (tell it what
     {"do":"key","keys":"escape"}      escape, tab, enter, arrows, ctrl+c ... (enter can send something: the gate decides as for a brain's step)
     {"do":"mark","id":5}  {"do":"open","app":"Firefox"}  {"do":"go","url":"https://...","name":"youtube"}  {"do":"window","window":2}  {"do":"undo"} (with "n":3 or "all":true)
     {"do":"pc","act":...}  act: volume (to: 0-100), louder, quieter, mute, unmute, mute microphone, unmute microphone, play, pause, next, previous, brightness (to: 0-100), brighter, darker,
-          dark mode, light mode, screenshot, lock, sleep, screen off, restart, shut down, log out, empty trash, wifi on, wifi off, bluetooth on, bluetooth off,
+          dark mode, light mode, screenshot (with "of":"window" only the one in front), lock, sleep, screen off, restart, shut down, log out, empty trash, wifi on, wifi off, bluetooth on, bluetooth off,
           do not disturb on, do not disturb off, night light on, night light off, show desktop, overview, next workspace, previous workspace, workspace (to: 1-20), move to workspace (to: n, "next" or "previous"), airplane mode on, airplane mode off, sound output (to: "headphones"), battery, disk space, what is playing
           on the window in front: minimize, maximize, restore, full screen, leave full screen, close, left half, right half, other screen
           in a browser: back, forward, reload, new tab, close tab, next tab, previous tab (zoom and reopening a tab come as keys)

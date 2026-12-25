@@ -191,7 +191,7 @@ if ((!keep)); then
     fi
     if [[ -z $voice ]]; then
         say 'How do you want to talk to it?'
-        choose local 'local|your voice becomes text on this PC. It needs speech models, 180 to 560 MB' 'none|by typing'
+        choose local 'local|your voice becomes text on this PC. It needs speech models, 180 to 590 MB' 'none|by typing'
         voice=$answer
     fi
     if [[ $brain == api ]]; then

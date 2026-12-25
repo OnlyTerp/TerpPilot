@@ -7,7 +7,7 @@
 <p align="center">
 <img alt="X11 and Wayland" src="https://img.shields.io/badge/X11%20%2B%20Wayland-111111">
 <img alt="Python 3.10 or later" src="https://img.shields.io/badge/Python-3.10%2B-111111">
-<img alt="One package from pypi.org" src="https://img.shields.io/badge/pip-1%20package-b6ff3b?labelColor=111111">
+<img alt="Two packages from pypi.org" src="https://img.shields.io/badge/pip-2%20packages-b6ff3b?labelColor=111111">
 <a href="../LICENSE"><img alt="Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-111111"></a>
 </p>
 
@@ -76,16 +76,16 @@ cd TerpPilot/linux
 ```
 
 It asks what should do the thinking and whether you want to talk or type. Before it installs anything, it shows you the exact list of system packages, what each one is for,
-and the command. sudo is used for that and for nothing else. `./install.sh --dry-run` shows all of it and changes nothing.
+and the command. sudo is used for that and for nothing else, unless you ask for [`--uinput`](docs/MANUAL.md#wayland-x11-and-what-terp-is-allowed). `./install.sh --dry-run` shows all of it and changes nothing.
 
 It knows Ubuntu 22.04 and later, Debian 12 and later, Fedora, Arch, openSUSE, Alpine, their relatives, and Fedora's immutable kinds. On NixOS it tells you what to do.
-Speech models are 180 to 560 MB, and you are asked before they are downloaded. On Alpine you type, because there is no ready-made speech package for it.
+Speech models are about 180 to 590 MB, and you are asked before they are downloaded. On Alpine you type, because there is no ready-made speech package for it.
 
 Start it from the menu or with `terppilot`, press **Ctrl+Alt+L** and say "open Files". If something is missing, `terppilot doctor` says what, and how to mend it.
 
 | | |
 |---|---|
-| `./install.sh --brain claude --yes` | No questions. Also: `chatgpt`, `local`, `api`, `none` |
+| `./install.sh --brain claude --yes` | No questions, but sudo may want your password. Also: `chatgpt`, `local`, `none`, and `api` with `--address`, `--model` and `--key NAME` |
 | `./install.sh --keep` | Repairs a setup and leaves your settings alone |
 | `./update.sh` | Gets the newest version. Settings and history stay |
 | `./remove.sh` | Takes it off your PC. It asks about each thing |
@@ -112,6 +112,8 @@ If your desktop uses that key already, as some do to lock the screen, Terp takes
 | "Firefox left, Files right" | Arranges windows, where the desktop lets it. "Put it back" undoes it |
 | "Volume 30" · "Pause" · "Dark mode on" | The PC itself |
 | "Remind me in ten minutes to call mom" | Timers and reminders |
+| "Tell me when it says Build Succeeded" | Watches the window, and tells you |
+| "How much space is left on my disk?" | Tells you |
 | "Undo that" | Takes back what the last request wrote or moved. What was sent stays sent |
 
 ### With a brain
@@ -122,8 +124,7 @@ If your desktop uses that key already, as some do to lock the screen, Terp takes
 | "Write a note that says we're closed on Monday, but don't send it" | Writes it and leaves it there |
 | "What does this page say about returns?" | Reads the window and answers |
 | "Make this friendlier" | Rewrites the selected text |
-| "Tell me when it says Build Succeeded" | Watches the window, and tells you |
-| "How much space is left on my disk?" | Shows you the terminal command, and runs it only after your yes |
+| "How big is my Downloads folder?" | Can need a terminal command. You see it first, and it runs only after your yes |
 
 Make your own: **"When I say stream mode, open OBS, mute the sound and turn on dark mode."** The [manual](docs/MANUAL.md#use-it) has the rest.
 
@@ -161,7 +162,7 @@ Short commands need none. For everything else, you choose who plans the steps.
 
 | Brain | Needs | Where your window's text goes |
 |---|---|---|
-| **Your own local model** | Ollama, LM Studio, llama.cpp, vLLM, or anything that speaks OpenAI's protocol | To the address you enter |
+| **Your own local model** | Ollama, LM Studio, llama.cpp, vLLM, or anything that speaks OpenAI's protocol | To the address you enter. Ollama's `cloud` models run on its servers, not on your PC |
 | **Claude Code** | Claude Code, signed in by you | Anthropic |
 | **ChatGPT** | The [Codex](https://developers.openai.com/codex/cli) command line and your own plan | OpenAI |
 | **An API key** | A key, billed per use | To the service you choose |
@@ -190,7 +191,7 @@ The rules are in the app's code. No model can change them, and no text on a page
 | Your request, recent talk, the text of the window in front, the titles of your other windows, your notes, routines and timers | To the brain you chose |
 | What a terminal command prints, after your yes | To the brain you chose |
 | Pictures of windows | Off until you switch them on. Then to a brain that can see pictures |
-| History, notes, routines, timers | Plain files in `~/.local/share/terppilot` and `~/.config/terppilot`, which only your user can read |
+| History (30 days, at most 500 requests), notes, routines, timers | Plain files in `~/.local/share/terppilot` and `~/.config/terppilot`, which only your user can read |
 | Keys | In your desktop's keyring or in the environment. Terp's files hold only their names |
 
 TerpPilot has no server, no account and no statistics. `terppilot doctor --report` makes a text for asking for help, without names, folders, addresses and keys. It is not sent anywhere.
@@ -226,8 +227,10 @@ The [manual](docs/MANUAL.md#what-was-tested) has the full list.
 cd linux
 python3 lab/check.py           # reads all files and runs all tests that need no desktop
 python3 lab/check.py quick     # only reads
-python3 lab/check.py live      # on virtual desktops of its own that nobody sees
+python3 lab/check.py live      # on virtual desktops of its own that nobody sees: those of Xvfb, Sway and KWin that are installed
 ```
+
+The tests need pytest and the system packages from `packages.txt`.
 
 | | |
 |---|---|
