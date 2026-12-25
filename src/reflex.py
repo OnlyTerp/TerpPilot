@@ -307,7 +307,7 @@ def once(text):
     if tongue.code != "en" or HIS_WORDS.search(text):
         return text
     text = re.sub(r"(?i)\b((?:set|start|make|create) (?:a|an|the|my)),? (?=\1\b)", "", BROKEN.sub("", text))
-    return re.sub(r"(?i)\b(the|a|an|my|to|of),? (?:\1,? )*(?=\1\b(?! do\b))", "", text)
+    return re.sub(r"(?i)\b(the|a|an|my|to|of),? (?:\1,? )*(?=\1\b(?![ -]do\b))", "", text)
 
 
 def thanked(text):

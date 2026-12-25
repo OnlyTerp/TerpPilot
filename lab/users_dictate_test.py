@@ -29,7 +29,8 @@ WRITTEN = {
     "Bring the A, a B and a C.": "Bring the A, a B and a C.", "He had had enough.": "He had had enough.", "I think that that is fine.": "I think that that is fine.", "It was very very good.": "It was very very good.",
     "He said, he said it.": "He said, he said it.", "What it is is a mess.": "What it is is a mess.", "I told you you could.": "I told you you could.",
     # twice, and not meant
-    "I, I, I want to, to go.": "I want to go.", "the the parcel": "the parcel", "it is for for Sam": "it is for Sam", "Set an alarm for for.": "Set an alarm for.", "B-b-because he he said no": "Because he said no", "The c-c-cat sat.": "The cat sat.", "I'm I'm fine": "I'm fine", "W-w-we go": "We go",
+    "I, I, I want to, to go.": "I want to go.", "the the parcel": "the parcel", "it is for for Sam": "it is for Sam", "Set an alarm for for.": "Set an alarm for.", "B-b-because he he said no": "Because he said no", "The c-c-cat sat.": "The cat sat.", "I'm I'm fine": "I'm fine", "W-w-we go": "We go", "I-I-I think so": "I think so",
+    "My name is L-L-O-Y-D.": "My name is L-L-O-Y-D.", "It is A-A-R-O-N Smith.": "It is A-A-R-O-N Smith.",
     "Take the t-test and wear a t-shirt.": "Take the t-test and wear a t-shirt.", "She got an x-ray on D-Day.": "She got an x-ray on D-Day.", "Do the cha-cha-cha": "Do the cha-cha-cha",
     # a part of it is no correction
     "The budget is $5,000, actually $4,000 of it is spent.": "The budget is $5,000, actually $4,000 of it is spent.", "The invoice is $9,200, actually $3,000 of that is tax.": "The invoice is $9,200, actually $3,000 of that is tax.",
@@ -55,7 +56,7 @@ HALF = ["write a note saying", "tell Bob that", "make a file called", "make a no
 # what came out twice, and the same said once
 ONCE = {"open y-youtube": "open youtube", "s-s-scroll down": "scroll down", "n-n-next tab": "next tab", "p-p-pause": "pause", "volume to to thirty": "volume to thirty", "open the the calculator": "open the calculator", "set a set a timer for five minutes": "set a timer for five minutes",
         "start a start a timer for ten minutes": "start a timer for ten minutes", "set a a timer for ten minutes": "set a timer for ten minutes", "open open youtube": "open youtube",
-        "search for t-test": "search for t test", "open t-shirt": "open t shirt", "open x-ray": "open x ray", "search for the the": "search for the the", "play the the": "play the the", "write to to him": "write to to him", "go to to do": "go to to do", "search for b-b-gun": "search for b b gun",
+        "search for t-test": "search for t test", "open t-shirt": "open t shirt", "open x-ray": "open x ray", "search for the the": "search for the the", "play the the": "play the the", "write to to him": "write to to him", "go to to do": "go to to do", "switch to to-do": "switch to to do", "search for b-b-gun": "search for b b gun",
         "set a pasta timer for five minutes": "set a pasta timer for five minutes", "open d-day": "open d day"}
 
 
