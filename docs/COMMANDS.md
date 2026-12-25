@@ -87,7 +87,15 @@ Sending, posting, buying and deleting wait for your yes. Say it, or click it. [W
 
 ## It gets around on the web
 
-- "No cookies." It declines the cookie notice.
+- "No cookies." It turns the cookie notice down, also when the no is hidden in its settings.
+- "Search this site for red shoes." It uses the site's own search box.
+- "Cheapest first." "Only show size 42." "Under 50 dollars." "Clear all filters." It uses the shop's own sorting and filters.
+- "What's the cheapest one with free delivery?" "Compare the first three." "Open the best rated under 100." On a page of results. It says how many it looked at.
+- "Next page." "Load more." "Next result." "Back to the results." "Open the first three in new tabs."
+- "Check this order before I buy." It reads the items, fees and total, and says what to look at twice. It never buys by itself.
+- "What's still missing in this form?" It names the empty and wrong fields and shows the first.
+- "Why won't this page load?" "Is this site down?"
+- "How many tabs do I have open?" "Close the YouTube tabs." "Close everything except my mail and this one." You see the list before more than one is closed.
 - "Find refund policy on this page." "Zoom in." "Go to the tab with the invoice."
 - "Sum this page up." "Explain the part I marked." "What changed since I last looked?"
 - "What is this error and how do I fix it?"

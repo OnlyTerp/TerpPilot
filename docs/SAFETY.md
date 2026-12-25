@@ -33,7 +33,7 @@ Two more things to know. A file you name yourself is attached without another qu
 
 ### What this does not protect from
 
-It goes by the words on a button. For "OK", "Yes" and "Next" it also reads the question that stands above. An icon with no name is judged by what the program calls it and by the model's description, and a "Next" that sends something without a word about it is not recognised. So stay close when it matters. Do not leave it alone with accounts or files you cannot afford to lose.
+It goes by the words on a button. For "OK", "Yes" and "Next" it also reads the question that stands above. An icon with no name is judged by what the program calls it and by the model's description, and a "Next" is asked about when the part of the page that shows has card boxes, a total with a way to pay, or words such as "by clicking you agree to pay". Any other "Next" that sends something without a word about it is not recognised. So stay close when it matters. Do not leave it alone with accounts or files you cannot afford to lose.
 
 ## Privacy: what goes where
 

@@ -93,6 +93,7 @@ More last lines:
 
 # The abilities that everybody is told in one line, in a few words more for a small model. A longer one has its short form in its own file, SHORT.
 LINES = dict(
+    tabkeeper='''{"do":"tabs","act":"close","which":"YouTube"}   closes several browser tabs. which can also be "others", "right", "left", "duplicates". It asks the user by itself. act can also be count, list''',
     redpen='''{"do":"check"}   finds and marks the mistakes in the text the user is writing, and says them itself. Then done without say''',
     quiz='''{"do":"quiz"}   "test me": covers the key words of this page and asks for them itself. Then done without say''',
     papers='''{"do":"papers","ask":"what does my lease say about pets"}   answers from the user's own files on this PC and says it itself. Then done without say. {"do":"papers","file":"lease"} gives you the text of that file, then look''',

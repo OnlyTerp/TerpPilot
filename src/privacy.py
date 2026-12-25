@@ -431,6 +431,8 @@ class Privacy:
             backup.forget()                     # Windows' scheduler would go on with them
         if media:
             media.kept = dict(made=[], renames=[])
+        if trail := self.host.addons.get("trail"):
+            trail.close()                       # the lists of results he was in
         if papers := self.host.addons.get("papers"):
             papers.forget()
         if system := self.host.addons.get("system"):
