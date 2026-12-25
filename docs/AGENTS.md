@@ -19,7 +19,7 @@ The first time a program asks for something, a question on your screen asks whet
 | `task` | a whole goal in plain words. TerpPilot plans it, does it and checks it |
 | `stop` | ends what this program asked for |
 
-It works in the background: your mouse and keyboard stay yours.
+It works in the background, so your mouse and keyboard stay yours. A few programs hear a key or a click only in front: they come up for a moment, and a click there borrows your mouse.
 
 ## One call is often enough
 

@@ -13,7 +13,7 @@ It opens nothing and changes nothing. Every line says PASS, or FIX with what to 
 **My antivirus stopped the install line. Is it a virus?**
 No, but good that you ask. A line that fetches a script and runs it at once is also what malware uses, so scanners judge the line without looking at the script. On 22 December 2026 Microsoft Defender stopped it on one PC, when another program had started it as `powershell -Command "irm ... | iex"`, and called it `Trojan:Win32/Commando.C!ml`. A day later the same line, pasted, started that way and saved as a file, ran on a clean Windows at GitHub with every protection on, and nothing was reported. So we cannot promise that it stays quiet on yours.
 
-Leave your protection as it is and go the other way: [download the ZIP](https://github.com/OnlyTerp/TerpPilot/archive/refs/heads/main.zip) or clone the repository, extract it, and run `install.cmd`. You can read [get.ps1](../get.ps1), which is what the line runs, and [src/install.ps1](../src/install.ps1), which does the work, before you start anything. If a step is still stopped, [tell us which](https://github.com/OnlyTerp/TerpPilot/issues/new/choose).
+Leave your protection as it is and go the other way: get the TerpPilot ZIP of the [newest release](https://github.com/OnlyTerp/TerpPilot/releases/latest) and extract it, or clone the repository, and run `install.cmd`. You can read [get.ps1](../get.ps1), which is what the line runs, and [src/install.ps1](../src/install.ps1), which does the work, before you start anything. If a step is still stopped, [tell us which](https://github.com/OnlyTerp/TerpPilot/issues/new/choose).
 
 **Windows asks whether I trust `install.cmd`.**
 It does that with files from the internet. The file is a few lines of text: open it with Notepad and look.
@@ -28,7 +28,7 @@ Not for TerpPilot itself: it lives in one folder of yours. Windows may ask when 
 It was built and measured on Windows 11. The health check accepts Windows 10 from version 2004 on, but nobody has measured it there. For a Mac there is [a program of its own](../mac/README.md), which is new and does less. Linux: no.
 
 **Which plan do I need?**
-Any one of these: a Claude plan, a ChatGPT plan, an API key, or a graphics card that holds a good model. A Claude plan with the local voice was the quickest one measured. Background agents need Claude.
+Any one of these: a Claude plan, a ChatGPT plan, an API key, or a graphics card that holds a good model. A Claude plan with the local voice was the quickest in our spoken test calls. Background agents need Claude.
 
 **It says "Sign in".**
 Click it. That opens Claude Code's or Codex's own sign-in in your browser. TerpPilot never sees your password, and goes on by itself afterwards.
@@ -90,7 +90,7 @@ Put it into Settings, "Your words", one to a line. If it always hears something 
 Say "undo that", which puts back your whole last request. Then say "that was wrong, you should have ...". For a second look, open **History** from the icon next to the clock: it lists each step. **Last request**, below it, shows what the model was sent, what it answered and how long each part took. If it happens again, please [report it](https://github.com/OnlyTerp/TerpPilot/issues/new/choose) with the app's name, and paste what **Copy for a report** gives you: times, sizes and kinds of steps, without names, addresses or typed text.
 
 **It does not see what is in my app.**
-Apps that paint themselves are read from their picture, so small or unusual text can be missed. In programs made with Tk it cannot choose from menus and drop-down lists. Programs that run as administrator cannot be worked by one that does not. Firefox is read like Chrome from version 143 on; in an older one it does not know the tabs or the address. Nobody has tried it in the real Firefox yet, so [tell us](https://github.com/OnlyTerp/TerpPilot/issues/new/choose) how it goes.
+Apps that paint themselves are read from their picture, so small or unusual text can be missed. In programs made with Tk it cannot choose from menus and drop-down lists. Programs that run as administrator cannot be worked by one that does not. Firefox is read like Chrome from version 143 on; in an older one it does not know the tabs or the address. It was tried in the real Firefox 162, but only on practice pages, so [tell us](https://github.com/OnlyTerp/TerpPilot/issues/new/choose) how it goes on yours. [What is different there](APPS.md#which-browser-is-tried-how).
 
 **It is slow.**
 With a local model, look at [LOCAL.md](LOCAL.md#when-it-does-not-work): usually part of the model is on the processor. With a plan, the connection and the hour of the day matter. Short commands should always be quick; if they are not, run the health check.
@@ -102,7 +102,7 @@ Choose Quit from the icon next to the clock and open it again. Settings, notes a
 About 0.6 MB of logs for a thousand requests, and they go after 30 days. If you keep them for good (`"keep": 0` in `data/settings.json`), a year of a thousand requests a day is about 200 MB. The bar's own browser profile, and once 250 MB of tools for agents in `TerpPilot/.tools`, stay the same size. What agents made for you is yours: it stays in the folder `TerpPilot` in your user folder until you delete it.
 
 **It asks too often.**
-What sends, buys, deletes or installs always asks, and that cannot be turned off. If it asked about something harmless, tell us the words on the button.
+What sends, buys, deletes or installs asks, and that cannot be turned off. The one exception is [a message in your own words to your other AI apps](SAFETY.md#what-needs-your-yes). If it asked about something harmless, tell us the words on the button.
 
 **It says that Claude or ChatGPT is signed out.**
 Open Settings from the icon next to the clock. Under "What it runs on", open the part that uses that plan and click **Sign in**. Then ask again.

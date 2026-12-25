@@ -8,7 +8,7 @@ You say: *"Add an order for Ada, two brass gears."*
 2. **Is it a short command?** "Next tab" or "go to home" is matched against the names on your screen. One clear match is pressed at once, without a model.
 3. **Read.** The window tells its buttons, fields and values by name, through the interface Windows has for screen readers. This begins when you start talking, not when you stop. If a window tells nothing, its picture is read on your PC: the words, buttons and icons in it. A brain that can look at pictures gets that picture too.
 4. **Think.** The brain gets your words and that list, and writes short steps: this field, that value, this button. It never touches anything itself.
-5. **Do.** Code runs each step while the next one is still being written. It works through the window, so your mouse and keyboard stay yours. A few programs hear a key or a click only when they are in front: they come up for a moment, and then you are back where you were.
+5. **Do.** Code runs each step while the next one is still being written. It works through the window, so your mouse and keyboard stay yours. A few programs hear a key or a click only when they are in front: they come up for a moment, a click there borrows your mouse, and then you are back where you were.
 6. **Ask.** Before a step that sends, buys or deletes, code stops and waits for your yes. The model has no say in that.
 7. **Check.** Code reads the window again. "Done" means that it saw the result, not that the model believes in it.
 

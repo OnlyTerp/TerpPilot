@@ -35,15 +35,24 @@ Two more things to know. A file you name yourself is attached without another qu
 
 **A yes without aiming.** In Settings, under Privacy, "Your yes" can be **One key**: No and Yes are marked in turn, and F9, or a key you pick, takes the marked one. Or **Resting mouse**: rest it on a button to press it. With either, a spoken yes does not count.
 
-**Without looking at the screen.** Switch on "Say every step out loud" in Settings, or say it. In a call you then hear each step when it is done, and what needs your yes is read to you in full. "Stop saying every step" ends it. If NVDA, Narrator or JAWS runs, that one reads the answers and TerpPilot stays silent; you can change that in Settings, under Voice. This has not been tried with a real screen reader yet.
+**Without looking at the screen.** Switch on "Say every step out loud" in Settings, or say it. In a call you then hear each step when it is done, or how many there were and the last two if they are quicker than the voice, and what needs your yes is read to you in full. "Stop saying every step" ends it. If NVDA, Narrator or JAWS runs, that one reads the answers and TerpPilot stays silent; you can change that in Settings, under Voice. This has not been tried with a real screen reader yet.
 
 ## When others see your screen or hear you
 
-**They see it.** While you are live in OBS, or share your screen or a window in Zoom, Teams, Meet, Discord, Slack or Webex, your sticky notes are hidden, and so are your history, lists, memory and routines in TerpPilot's own window. It asks before it reads out your day, your notifications, your lists or what it remembers. All of it comes back by itself afterwards. "Show my sticky notes" brings the notes back sooner, and the window has a button "Show it anyway". The switch is in Settings, "Private while others watch", and on at first. It hides only what is TerpPilot's own: your mail and other windows stay as they are. It does not notice every program that can share a screen, so look for the line "Your screen is shared in ..." on the bar. [How it knows](PRIVACY.md#while-others-see-your-screen).
+**They see it.** While you are live in OBS, or share your screen or a window in a call, TerpPilot takes your sticky notes off the screen. In its own window it covers the pages History, Last request, Memory, Lists and Routines. It asks before it reads out your day, your notifications or your lists, and before it tells all it remembers about you. Afterwards the notes and pages come back by themselves. "Show my sticky notes" brings the notes back sooner, after your yes, and a covered page has a button "Show it anyway". The switch is "Private while others watch" in Settings, on at first.
 
-The bar itself stays visible to them. "Show in recordings and streams", under Privacy, hides it and its drawings from OBS and screen shares.
+Do not rely on it alone. What it leaves open:
 
-**They hear you.** While you are in a video call, live, recording in OBS or presenting, news that you did not just ask for, such as an agent that is done, is written on the bar and not said. Afterwards it tells you, or says how much there was: "What came in?" "Talk anyway" lets it speak while you use that program, "Don't talk during calls" takes that back.
+- **It starts late.** It takes a few seconds to notice, and until then all of it can be seen. Put away what matters before you share.
+- **It can miss that you share.** It knows Zoom, Teams, Discord, Slack, Webex and the usual browsers, by a small window they show or by Windows' own list. This was tried for real in Chrome only. In another language Firefox and Teams may go unnoticed. If you hide the small bar with which a browser says that you share, it may think the sharing is over and show your notes again. So look for "Your screen is shared in ..." on the bar, or "You are live" for a stream in OBS. If neither came up, nothing is hidden.
+- **It does not look for** other streaming programs, a recording, OBS as a camera in a call, a program for remote control, a projector, or somebody beside you.
+- **The bar stays visible,** with what you ask, what it answers and what it asks you. A reminder that is due stands there in full, and so does news from your agents. The page Agents is not covered either.
+- **An answer can still use something it remembers about you.** Only the question for all of it is held back.
+- **Everything else stays as it is:** your mail, your files and every other window.
+
+To keep TerpPilot out of the picture, switch off "Show in recordings and streams" in Settings, under Privacy. Its bar, window, notes and drawings are then left out of OBS and screen shares, and you still see them. [How it knows that others watch](PRIVACY.md#while-others-see-your-screen).
+
+**They hear you.** While you are in a video call, live, recording in OBS or presenting, news that you did not just ask for, such as an agent that is done, is written on the bar and not said. An alarm still rings, and what you ask for is still said out loud. It notices a recording only while the window of OBS is open, and a presentation only in PowerPoint and Google Slides. Afterwards it tells you, or says how much there was: "What came in?" "Talk anyway" lets it speak while you use that program, "Don't talk during calls" takes that back.
 
 ### What this does not protect from
 
@@ -51,7 +60,7 @@ It goes by the words on a button. For "OK", "Yes" and "Next" it also reads the q
 
 ## Privacy: what goes where
 
-What it reads goes to the services you chose, and to nobody else. With a brain, a voice and ears on your own PC, nothing goes anywhere, except what you send to another AI app or let another program look at. TerpPilot has no server and collects nothing. Password boxes and password managers are not read, and "never look at Chase" adds an app or a site of yours.
+What it reads goes to the services you chose, and to nobody else. With a brain, a voice and ears on your own PC, nothing goes anywhere by itself. Something goes out only when you ask for what is outside this PC, such as the weather or a message to another AI app, or let another program look: [the list](PRIVACY.md#everything-local). TerpPilot has no server and collects nothing. Password boxes and password managers are not read, and "never look at Chase" adds an app or a site of yours.
 
 **[PRIVACY.md](PRIVACY.md)** has the whole table, every file it keeps, and how to make it forget. Or ask it: "What leaves this PC?"
 

@@ -44,7 +44,7 @@ It opens right-click menus and drop-downs, picks dates, moves sliders, marks tex
 - Programs made with Java Swing are read and worked in the background through Java's own bridge for screen readers. Where it is off, TerpPilot asks you first, and after a yes it writes one line into `.accessibility.properties` in your user folder; then the program has to be opened again. That line counts for every Java program, and one with a cut-down Java may refuse to start with it. Say "switch Java's bridge off" to take it out. Newer Java programs made with JavaFX do not use this bridge. In Swing programs, right-click menus, double clicks, dragging and what is only painted do not work.
 - In programs made with Tk, as many small Python tools are, it presses and types in the background, but it cannot choose from their menus and drop-down lists.
 - Programs that run as administrator, unless TerpPilot does too.
-- Remote desktops and Figma have not been tried, and [in game programs](GAMES.md) it never presses anything; on a web page it can play 2048. Google Sheets and Docs were tried on practice pages that are built like them, and only read on real ones. Dragging in the real Trello has not been tried, only on practice boards.
+- Remote desktops and Figma have not been tried, and [in game programs](GAMES.md) it presses nothing, unless you switch that protection off; on a web page it can play 2048. Google Sheets and Docs were tried on practice pages that are built like them, and only read on real ones. Dragging in the real Trello has not been tried, only on practice boards.
 - An icon without words is known only by what the model calls it.
 
 ## Files, lists and two windows
@@ -53,7 +53,6 @@ It opens right-click menus and drop-downs, picks dates, moves sliders, marks tex
 - **A whole list.** "Like every post about cats on this page." At most 200 at a time. If it is something that needs a yes, you see every item, and your yes counts for those only.
 - **Rows into a form.** "Put the rows I copied into this form." From what you copied or marked, or from a CSV file, not from an Excel file.
 - **From one window to another.** "Copy the order numbers and totals from this page into the spreadsheet." It writes into empty cells only.
-
 - **You do one, it does the rest.** "I'll do the first one, you do the rest." Put one row into the form by hand and save it. You see every row that is left before it goes on. A form with several pages is too much for it.
 - **Count out loud.** "Let me count into this table." Say a name and its number, and it lands in that row. What is not certain is not written, and you are asked about it at the end. It needs a call you speak in, and does not work in Excel on the web.
 
@@ -61,9 +60,9 @@ Lists, forms and copying between windows have been tried on practice pages, not 
 
 ## Long pages, mail and papers
 
-- **Ask the whole document.** "How much is the deposit in this PDF?" "Sum this page up." It reads all of a page, a PDF in Chrome or Edge, a log or an error, not only what shows. Of a PDF made of pictures it reads only the page that is showing. What is long goes to your brain.
+- **Ask the whole document.** "How much is the deposit in this PDF?" "Sum this page up." It reads all of a page, a PDF in Chrome or Edge, a log or an error, not only what shows. Of a PDF made of pictures it reads only the page that is showing. The text goes to your brain, and of a very long one only a part.
 - **Your calendar.** "Put dentist on my calendar Thursday at 3." It asks with the exact day and time, then saves the entry in Google Calendar or Outlook in your browser. "Undo that" cannot take it out again.
-- **Clear out your mail.** "Delete the mails from Uber." With Gmail or Outlook open in your browser. You see the list first, and they go to the trash of your mail. It takes the mails that its search shows, so there may be more.
+- **Clear out your mail.** "Delete the mails from Uber." With Gmail or Outlook in front, in your browser. You see the list first, and they go to the trash of your mail. It takes the mails that its search shows, so there may be more.
 - **Put in your signature.** "Sign the lease with the picture ada signature." Only a picture that you name, only in a PDF form with a place to sign, and only after your yes. It is a picture, not a digital signature. The original stays as it is.
 
 ## Dictation
@@ -73,7 +72,7 @@ Hold **Ctrl+Alt+D**, speak, let go. Your words are typed where the cursor is. No
 On the way: "new line", "new paragraph", "scratch that", "no, make that Thursday". If there is no box to type in, the text waits on the clipboard. Names it always gets wrong go into Settings, "Your words". Dictation is made for English: with another language chosen in Settings it writes in that one, but types corrections such as "no, make that Thursday" as you say them. It never goes into a terminal, because there every line can run.
 
 - **Marks and lists.** "All caps urgent", "quote no way unquote" and "bullet point eggs" are written the way you mean them.
-- **It fits the program.** In a chat the last full stop is left out, and in a mail the greeting gets a line of its own. "Use the casual style here" writes small letters in that app, "use the plain style here" writes as you say it. The same is in Settings, "Dictation fits the program".
+- **It fits the program.** In a chat the last full stop is left out, and in a mail the greeting gets a line of its own. Say "use the casual style here" when you are not dictating, and it writes small letters in that app; "use the plain style here" writes as you say it. The same is in Settings, "Dictation fits the program".
 - **A new name.** Say "add Katrin to my words" on its own while you dictate, or spell it: "add Y-A-V-U-Z to my words".
 - **Mend it afterwards.** "Tidy that up", said on its own while you dictate, mends grammar and slips. To have it every time, switch on "Tidy up after dictating" in Settings; it is off at first. Either way that text goes to your brain.
 

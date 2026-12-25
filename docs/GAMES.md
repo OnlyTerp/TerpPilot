@@ -38,7 +38,7 @@ When OBS goes live, Windows' pop-ups go off, and when the stream ends they come 
 
 It knows from the log OBS writes for itself (`%APPDATA%\obs-studio\logs`). It looks there for two lines, "Streaming Start" and "Streaming Stop", and keeps nothing of it. Other streaming programs are not known to it.
 
-Your sticky notes, lists and day are hidden from viewers meanwhile: [what that covers](SAFETY.md#when-others-see-your-screen-or-hear-you).
+A few seconds after you go live your sticky notes go too, and TerpPilot's window covers your lists, memory and history. The bar stays visible: [what is hidden and what is not](SAFETY.md#when-others-see-your-screen-or-hear-you).
 
 **Title and category.** "Set my Twitch title to Ranked grind, category Valorant." It opens your own stream form in a new tab of your browser, fills it in, and asks you with exactly what viewers will see. Only your yes saves it. Then it loads the form again to see whether the site kept it, and closes the tab. YouTube (title only) and Kick work the same way. You have to be signed in there yourself; it needs no key and never signs in for you. In Firefox this works only while Firefox is in front: over a game or while you are live it does not come up by itself, so go to it first. It leaves the notification to your followers and the tags alone.
 

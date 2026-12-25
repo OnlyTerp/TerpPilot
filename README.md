@@ -9,7 +9,7 @@
 <a href="docs/PROBLEMS.md">Problems and answers</a>
 </p>
 
-TerpPilot is an open source voice assistant for Windows that uses your PC with you. Say what you want: it answers, presses the real buttons in the apps and tabs you have open, draws on your screen, and passes work on to your other AI agents. It does this in the background, so your mouse stays yours.
+TerpPilot is an open source voice assistant for Windows that uses your PC with you. Say what you want: it answers, presses the real buttons in the apps and tabs you have open, draws on your screen, and passes work on to your other AI agents. It does this in the background, so your mouse stays yours. A few programs take a click only from the real mouse: there it borrows yours for a moment and puts it back.
 
 **On a Mac?** There is a native app in [mac/](mac/README.md). It is new and does less.
 
@@ -50,7 +50,7 @@ Setup asks you this. You can change it any time on the settings page, and mix as
 | You have | It runs on | Your words and window text go to |
 |---|---|---|
 | Claude and ChatGPT plans | Claude, with ChatGPT's live voice. The most natural to talk to | Anthropic, and your voice to OpenAI |
-| Only a Claude plan | Claude, with a voice on your PC. The quickest | Anthropic. The sound of your voice stays here |
+| Only a Claude plan | Claude, with a voice on your PC. The quickest in our spoken test calls | Anthropic. The sound of your voice stays here |
 | Only a ChatGPT plan | ChatGPT for both | OpenAI |
 | **A graphics card** | **Your own model** in Ollama, LM Studio, llama.cpp or vLLM, and a voice on your PC. [Which model fits your card](docs/LOCAL.md) | **Nobody**, unless you pick one of Ollama's `cloud` models, which run on its servers |
 | An API key | The model you name, with a voice on your PC | The service of your key |
@@ -114,7 +114,7 @@ The scores of the 48 jobs are the last of six runs: what went wrong in the ones 
 
 ### What it cannot do yet
 
-- In programs made with Tk it cannot choose from menus and drop-down lists. Real Excel and Word and remote desktops have not been tried. In game programs it never presses anything; on a web page it can play 2048.
+- In programs made with Tk it cannot choose from menus and drop-down lists. Real Excel and Word and remote desktops have not been tried. In game programs it presses nothing, unless you switch that protection off; on a web page it can play 2048.
 - Google Sheets and Docs were tried on practice pages that are built like them, and only read on real ones.
 - Whole lists, copying between windows and drag and drop were tried on practice pages only.
 - Opening a menu can take the keyboard away for up to a second.

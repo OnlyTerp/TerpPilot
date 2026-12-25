@@ -44,13 +44,13 @@ Claude Code and Codex are programs of Anthropic and OpenAI. What they report abo
 
 ### While others see your screen
 
-To [hide your notes, lists and day](SAFETY.md#when-others-see-your-screen-or-hear-you) while you share your screen or stream, TerpPilot looks once a second, on this PC, at three things:
+To [hide your notes and lists](SAFETY.md#when-others-see-your-screen-or-hear-you) while you share your screen or stream, TerpPilot looks about once a second, on this PC, at three things:
 
 - **Windows' own list** of the programs that take a picture of the screen or of a window now. Only call programs and browsers on it count, and only while they run.
 - **The titles, kinds and sizes of open windows,** to find the small one with which a browser, Zoom or Teams says that you are sharing.
 - **OBS's own log,** for the two lines that say a stream began or ended.
 
-It does not look at the shared picture or at anything in the call. None of this is sent, except that your brain learns with a request that others see your screen. When hiding begins, the bar says so and why. "Private while others watch" in the settings switches it off; it is on at first. The part for games and streams reads OBS's log for itself as well.
+It does not look at the shared picture or at anything in the call. None of this is sent, except that your brain learns with a request that others see your screen. When hiding begins, the bar says so and why. "Private while others watch" in the settings switches it off; it is on at first. The part for games and streams reads OBS's log too, also with this switched off. What all this does not notice or hide [stands here](SAFETY.md#when-others-see-your-screen-or-hear-you).
 
 ### Once a day
 

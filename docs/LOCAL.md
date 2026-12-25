@@ -150,7 +150,7 @@ use = "auto"                    # "large" is the most accurate, "small" and "tin
 device = "auto"                 # "gpu" or "cpu"
 ```
 
-You can mix. A local brain with ChatGPT's live voice sounds better and keeps your screen's text at home, except for what is said about it. A local brain with a Claude thinker is quick at home and strong on hard questions.
+You can mix. A local brain with ChatGPT's live voice sounds better and keeps your screen's text at home, except for what is said about it and the title of the window in front. OpenAI also gets what you told it to remember: [the whole table](PRIVACY.md#what-goes-where). A local brain with a Claude thinker is quick at home and strong on hard questions.
 
 ## When it does not work
 
