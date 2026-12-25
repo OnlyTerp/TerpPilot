@@ -37,7 +37,7 @@ Web pages should open in Chrome, Edge, Brave, Vivaldi, Opera, Arc or Firefox 143
 **Worth knowing from the start**
 
 - "Stop" stops it. **Escape twice** does the same from anywhere.
-- "Quiet mode" keeps it working without talking. "Hold on a second" makes it ignore you until "I'm back".
+- "Quiet mode" keeps it working without talking. "Hold on a second" makes it ignore you until "I'm back". If it is just doing something for you, it stops that instead: say it once more, and then it ignores you.
 - Rather type? **Ctrl+Alt+K**, or the keyboard on the bar.
 - Not sure what fits here? "What can you do?"
 - Did it get something wrong? Tell it: "That was wrong, you should have clicked home." It writes that down in `data/feedback.md`, and the file stays on your PC.
