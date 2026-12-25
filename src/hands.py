@@ -11,8 +11,11 @@ import threading
 import time
 from pathlib import Path
 
+import psutil
+
 import gaming
 import java
+import native
 import parts
 import terminal
 import tk
@@ -23,15 +26,34 @@ GONE = re.compile(r"no reviewed risk classification|unknown tool|tool not found"
 NEW = dict(right_click=lambda a: ("click", dict(a, button="right")), double_click=lambda a: ("click", dict(a, count=2)), set_agent_cursor_enabled=lambda a: ("set_agent_cursor", a),
            hotkey=lambda a: ("press_key", dict({k: v for k, v in a.items() if k != "keys"}, key=a["keys"][-1], modifiers=list(a["keys"][:-1]))))        # Cua Driver 0.86 has dropped these four and does them this way
 STUCK = 60              # seconds after which it is not slow any more but stuck. The longest real call takes ten
+REST = 5                # seconds until one that does not start is tried once more
+FIX = r"quit TerpPilot and run .\install.cmd -Keep in its folder."
+MISSING = f"Cua Driver, which does my clicking and typing, is not on this PC. I can still talk. To add it, {FIX}"
+BROKEN = f"Cua Driver, which does my clicking and typing, does not start. I can still talk. Restart the PC. If it stays like that, {FIX}"
 DRIVER = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Cua/cua-driver/bin/cua-driver.exe"
 
 
+def program(pid):
+    try:
+        return psutil.Process(pid).name()
+    except psutil.Error:
+        return ""
+
+
 class Hands:
-    def __init__(self, session="terppilot", driver=DRIVER):
+    def __init__(self, session="terppilot", driver=DRIVER, spare=False):
+        """spare: it may be missing. Then lack says so and how to get it, every call gives that back, and it is looked for again now and then."""
         self.session, self.driver, self.lock, self.n = session, driver, threading.Lock(), 0
         self.begun, self.closed, self.started, self.cursor = None, False, 0.0, None        # begun: since when a call is running
-        self.start()
-        threading.Thread(target=self.watch, daemon=True).start()
+        self.p, self.spare, self.lack, self.version = None, spare, "", "?"
+        threading.Thread(target=self.watch, daemon=True).start()        # first, because one can hang while it starts as well
+        try:
+            self.start()
+        except (OSError, EOFError, RuntimeError, ValueError):
+            self.gave_up()
+            if not spare:
+                self.closed = True
+                raise
 
     def start(self):
         self.started, self.gone = time.monotonic(), set()            # gone: what this driver does not have any more
@@ -43,14 +65,52 @@ class Hands:
                                     clientInfo=dict(name="terppilot", version=parts.version())))
         self.version = str((r.get("serverInfo") or {}).get("version") or "?")
         self.send(dict(jsonrpc="2.0", method="notifications/initialized"))
+        self.lack = ""
+
+    def gave_up(self):
+        p, self.p = self.p, None
+        if p:
+            p.kill()
+        self.lack = BROKEN if Path(self.driver).is_file() else MISSING
+
+    def there(self):
+        """Is there a driver to ask? One that was put in meanwhile is started, so nobody has to start TerpPilot anew for it."""
+        if not self.spare or self.closed:
+            return True                         # then it is asked, and says itself what is wrong
+        with self.lock:
+            if self.p and self.p.poll() is None:
+                return True
+            if self.lack:
+                if not Path(self.driver).is_file():
+                    self.lack = MISSING
+                    return False
+                if time.monotonic() - self.started < REST:
+                    return False
+            try:
+                self.again()
+                return True
+            except (RuntimeError, ValueError):
+                self.gave_up()
+                return False
+
+    def without(self, tool):
+        """What a call gives while there is no driver. Which windows are open Windows itself knows, and web pages are read and pressed without the driver."""
+        if tool != "list_windows":
+            return dict(ok=False, text=self.lack, data={}, ms=0, image=None)
+        seen, rows = native.titles(), []
+        for n, (hwnd, pid, title) in enumerate(seen):
+            left, top, right, bottom, small, hidden = native.shape(hwnd)
+            rows.append(dict(window_id=hwnd, pid=pid, title=title, app_name=program(pid), minimized=small, is_on_screen=not small and not hidden, z_index=len(seen) - n,
+                             bounds=dict(x=left, y=top, width=right - left, height=bottom - top)))
+        return dict(ok=True, text="", data=dict(windows=rows), ms=0, image=None)
 
     def watch(self):
         """A driver that hangs would hold up everything for good. It is ended, and the next call starts a new one."""
         while not self.closed:
             time.sleep(2)
             begun = self.begun
-            if begun and time.monotonic() - begun > STUCK:
-                self.p.kill()
+            if begun and time.monotonic() - begun > STUCK and (p := self.p):
+                p.kill()
 
     def again(self):
         """It ended: a crash, an update, the PC was asleep. A new one takes a tenth of a second, but not over and over."""
@@ -136,6 +196,8 @@ class Hands:
         start, params = time.perf_counter(), dict(name=tool, arguments=dict(args, session=self.session))
         if tool == "set_agent_cursor_enabled":
             self.cursor = params                # a new driver has to be told this again
+        if not self.there():
+            return self.without(tool)
         result = self.rpc("tools/call", params)
         ms = round(1000 * (time.perf_counter() - start), 1)
         text = "\n".join(p.get("text", "") for p in result.get("content", []) if p.get("type") == "text")
@@ -144,6 +206,8 @@ class Hands:
 
     def close(self):
         self.closed = True
+        if not self.p:
+            return
         try:
             self.p.stdin.close()
             self.p.wait(5)

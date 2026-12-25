@@ -1,5 +1,5 @@
 """A long day in a few minutes: everything that goes wrong between morning and night, done to stand-ins. No model, no window, no sound, no internet.
-    python lab/soak_test.py [part ...]        parts: forgets net brain limit driver disk files sleep call lock ears start over leak"""
+    python lab/soak_test.py [part ...]        parts: forgets net brain limit driver without disk files sleep call lock ears start over leak"""
 import builtins, json, os, socket, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
@@ -118,6 +118,27 @@ def driver():
     time.sleep(1.1); how(driver="dies"); r = ask(s); how(); time.sleep(1.1); check("it keeps dying: an answer all the same, and works once it lives", r[0] and ask(s)[1] == "Fine.", r)
     n = len(got("driver")); time.sleep(1.1); how(driver="click"); r = s.hands.call("click", x=1, y=1); check("a click that may have happened is never done again by itself", not r["ok"] and [m["what"] for m in got("driver")[n:]].count("click") == 1, r["text"])
     hands.STUCK, was = 1, hands.STUCK; time.sleep(1.1); how(driver="hangs"); threading.Timer(.5, how).start(); t = time.time(); r = s.hands.call("list_windows"); hands.STUCK = was; check("it hangs: a new one takes over", r["ok"] and time.time() - t < 8, f"{time.time() - t:.1f} s"); return s
+
+
+
+def without():
+    """Cua Driver is not on this PC: he said no to it, or his virus scanner took it away."""
+    import pilot
+    at, usual, listed = OUT / "gone/cua-driver.exe", hands.DRIVER, (native.titles, native.shape); app.Hands = lambda *a, **k: hands.Hands(*a, driver=at, **k)
+    try:
+        try: hands.Hands("strict", driver=at); check("who cannot do without it is told", False)
+        except OSError: check("who cannot do without it is told", True)
+        s = session(); r = ask(s); check("no driver: it starts, and answers", r[:2] == ("answer", "Fine."), r); check("every line fits where it is cut", max(map(len, (hands.MISSING, hands.BROKEN))) <= 200)
+        native.titles, native.shape = lambda: [(7, os.getpid(), "Order Desk"), (8, os.getpid(), "Behind")], lambda h: (10, 20, 810, 620, h == 8, 0); s.desktop.only = None; s.desktop.own = None; s.desktop.mine = lambda pid: False
+        found = [(x["window_id"], x["title"], x["minimized"], bool(x["app_name"])) for x in s.desktop.windows()]; check("Windows itself says which windows are open", found == [(7, "Order Desk", False, True), (8, "Behind", True, True)], found)
+        s.desktop.current = lambda: pilot.Window(s.hands, os.getpid(), 7)
+        for step in dict(do="click", id=5), dict(do="set", name="City", value="Rome"), dict(do="key", keys="ctrl+s"), dict(do="open", app="Paint the town"):
+            n = len(got("claude")); how(steps=[step, dict(do="done", say="Done.")]); r = ask(s, "press the button"); check(f"{step['do']}: says what is missing and how to get it, at once", r[0] == "fail" and r[1].startswith(hands.MISSING) and len(got("claude")) == n + 1, r)
+        how(); r = ask(s); check("and the next question is answered", r[1] == "Fine.", r)
+        at.parent.mkdir(); at.write_text(""); os.chmod(at, 0o600); s.hands.started = -99; check("it is there and does not start: that is something else", s.hands.call("click", x=1, y=1)["text"] == hands.BROKEN, s.hands.lack)
+        hands.DRIVER = at; check("one that failed just now is not started over and over", not s.hands.call("click", x=1, y=1)["ok"]); s.hands.started = -99; r = s.hands.call("click", x=1, y=1); check("installed meanwhile: it works without a new start", r["ok"] and not s.hands.lack, r)
+        [p.kill() for p in kids("driver")]; hands.DRIVER = usual; at.unlink(); time.sleep(.2); r = s.hands.call("click", x=1, y=1); check("taken away while TerpPilot runs: said the same way", r["text"] == hands.MISSING, r); return s
+    finally: app.Hands, hands.DRIVER, (native.titles, native.shape) = hands.Hands, usual, listed
 
 
 def disk():
@@ -270,7 +291,7 @@ def forgets():
     m = threading.active_count(); team.unwatch(job); check("an agent that is done leaves no thread waiting for the end of its hour", m <= n + 2 and until(lambda: threading.active_count() <= n, 5), (n, m, threading.active_count()))
 
 
-ALL = dict(forgets=forgets, net=net_, brain=brain, limit=limit, driver=driver, disk=disk, files=files, sleep=sleep_, call=call, lock=lock, ears=ears_, start=start, over=over, leak=leak)
+ALL = dict(forgets=forgets, net=net_, brain=brain, limit=limit, driver=driver, without=without, disk=disk, files=files, sleep=sleep_, call=call, lock=lock, ears=ears_, start=start, over=over, leak=leak)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True); how(); s = None
