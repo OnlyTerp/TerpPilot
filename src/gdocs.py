@@ -246,10 +246,13 @@ For a question about the text use page."""
         raise Trouble(f"that {'sheet' if key[1] == 'spreadsheets' else 'document'} is not showing in the window you are in; go there first and look again")
 
     def note(self, key, sheet):
-        """How are numbers written in this file? 8.5 is the eighth of May where they write 8,5. Only what its own cells show counts, and only when they agree."""
+        """How are numbers written in this file? 8.5 is the eighth of May where they write 8,5. Only what its own cells show counts, and only when they agree. A sheet without such numbers says nothing about the file."""
         texts = [x["text"] for x in sheet.cells.values()]
         many = lambda mark: sum(bool(re.fullmatch(WITH % mark, x)) for x in texts)
-        (self.commas.add if many(",") > 1 and not many(r"\.") else self.commas.discard)(key[0])
+        if many(r"\."):
+            self.commas.discard(key[0])
+        elif many(",") > 1:
+            self.commas.add(key[0])
 
     def local(self, key, value):
         return value.replace(".", ",") if key and key[0] in self.commas and re.fullmatch(r"-?\d+\.\d+", value) else value

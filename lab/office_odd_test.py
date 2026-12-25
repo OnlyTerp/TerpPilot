@@ -180,6 +180,9 @@ def abroad():
     got = typed(german, ["8.5", "-0.25", "12", "A 8.5", "2026-03-31"]); check("numbers go into a sheet that writes 8,5 the way it writes them", got == ["8,5", "-0,25", "12", "A 8.5", "2026-03-31"], got)
     for name, texts in (("one that writes 8.5", ["12.50", "1,200.00", "7"]), ("one that has both", [*german, "3.75"]), ("one with a single such word", ["Page", "3,4"]), ("one that tells nothing", ["Name", "7"]), ("one with thousands", ["1,200", "3,400"])):
         got = typed(texts, ["8.5"]); check(f"  and into {name} as they are", got == ["8.5"], got)
+    g, page = gdocs.Gdocs(Host()), lambda *texts: types.SimpleNamespace(cells={(n, 0): dict(text=x) for n, x in enumerate(texts)}); key = "file", "spreadsheets", "0"
+    g.note(key, page(*german)); g.note(("file", "spreadsheets", "5"), page("Name", "7")); got = g.local(key, "8.5"); check("  an empty second sheet of that file does not make it forget", got == "8,5", got)
+    g.note(key, page("3.75", "2.50")); got = g.local(key, "8.5"); check("  one with points in its numbers does", got == "8.5", got)
     g = gdocs.Gdocs(Host()); window = types.SimpleNamespace(at=DEVICE.at, url="https://docs.google.com/spreadsheets/d/abc/edit#gid=0"); g.whole = lambda *a: types.SimpleNamespace(text=lambda r, c: "#ERROR!")
     plain = said(lambda: g.sums(window, [(2, 1)])); g.commas.add(g.key(window.url)[0]); got = said(lambda: g.sums(window, [(2, 1)]))
     check("a formula that fails there: it says what such a sheet wants", plain == "NO: the formula in B2 gives #ERROR!" and got.startswith(plain) and "want ;" in got, (plain, got))
