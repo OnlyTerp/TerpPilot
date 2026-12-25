@@ -137,7 +137,7 @@ def rules():
         def get():
             if line: return line.pop()
             raise Over
-        real = Fake(jobs=Fake(get=get), epoch=1, state="live", active=None, alone=False, pending=None, asked=(0, 0), wrote=0, goals=0, only_shown=False, offers=lambda *a: {}, only_shown=False, push=lambda **m: None, log=lambda *a, **k: None, desktop=Fake(current=lambda: None),
+        real = Fake(jobs=Fake(get=get), epoch=1, state="live", active=None, alone=False, pending=None, asked=(0, 0), wrote=0, goals=0, only_shown=False, offers=lambda *a: {}, push=lambda **m: None, log=lambda *a, **k: None, desktop=Fake(current=lambda: None),
                     lane=threading.RLock(), refresh=lambda: None, rests=lambda: None, terppilot=Fake(run=lambda *a, **k: dict(r), sent=0, brain=Fake(long=9)), host=Fake(addons=dict(hello=H), hello=H, noted=lambda *a: None, shown=0), done_quietly=lambda *a: told.append("shown"), tell=lambda x: told.append("said"))
         try: app.Session.carry_out(real)
         except Over: return told
