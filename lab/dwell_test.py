@@ -127,6 +127,15 @@ def part():
     d = rig(); d.said("click when I rest the mouse"); d.host.waiting = True; d.go(4, (300, 300)); check("while a question of ours is open nothing is clicked", not d.hand.done)
     d = rig(); d.said("click when I rest the mouse"); d.go(1, (300, 300)); d.host.s.active = "next one is a right click"; d.said("next one is a right click"); d.go(.3); d.host.s.active = None; d.go(3); check("words about the next click itself cost no new aim", d.hand.done == ["right"], d.hand.done)
     d = rig(); d.said("click when I rest the mouse"); d.go(1, (300, 300)); d.settle(); d.go(4); check("somebody else moved the pointer and says so: no click there", not d.hand.done)
+    d = rig(); d.said("click when I rest the mouse"); d.go(1.4, (300, 300)); d.settle(); d.click(d.on, (300, 300), d.now); check("  not even one that was on its way", not d.hand.done); d.go(.1); d.go(3, (500, 500)); check("  and once he has aimed himself it clicks again", d.hand.done == ["left"], d.hand.done)
+    d = rig(); d.said("click when I rest the mouse"); moving, dwell.glide.moving = dwell.glide.moving, lambda: True
+    try:
+        for n in range(40): d.go(.1, (300 + 2 * n, 300))
+        d.go(3); check("while a word makes the pointer glide nothing is clicked, however slow it is", not d.hand.done, d.hand.done); dwell.glide.moving = lambda: False; d.go(4, (460, 300)); check("  nor where it stops", not d.hand.done, d.hand.done); d.go(3, (700, 300)); check("  afterwards it goes on", d.hand.done == ["left"], d.hand.done)
+    finally: dwell.glide.moving = moving
+    d = rig(); d.host.live = True; d.said("click when I rest the mouse"); d.go(1, (300, 300)); d.host.live = False; d.go(3); check("the call is over, also when it only broke off: it is off, and he is told", not d.on and not d.hand.done and any(x.get("t") == "note" for x in d.sent if isinstance(x, dict)), (d.on, d.hand.done))
+    d = rig(); d.host.live = True; d.said("click when I rest the mouse"); d.said("next one is a drag"); d.go(3, (300, 300)); d.go(.2, (600, 600)); d.host.live = False; d.go(.1); check("  what it was dragging is let go, not dropped", not d.hand.down and "drop" not in d.hand.done, d.hand.done)
+    d = rig(); d.host.live = False; d.said("click when I rest the mouse"); d.go(3, (300, 300)); check("switched on by typing, without a call, it stays", d.on and d.hand.done == ["left"], d.hand.done)
     d = rig(); d.said("click when I rest the mouse"); d.hand.his = True; d.go(3, (300, 300)); d.hand.his = False; d.go(3); check("he holds a button himself: nothing in between, and no second click", not d.hand.done)
     d = rig(); d.said("click when I rest the mouse"); d.hand.there = None; d.go(4, (300, 300)); check("our own windows are never pressed", not d.hand.done and not [x for x in d.sent if x.get("op") == "dwell"])
     d = rig(); d.said("click when I rest the mouse"); d.go(1, (300, 300)); d.hand.window = lambda at: (2, 22); d.go(2); check("another window in the very last moment: not pressed", not d.hand.done)

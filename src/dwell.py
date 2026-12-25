@@ -18,6 +18,7 @@ import time
 from ctypes import wintypes as w
 
 import gaming
+import glide
 import handover
 import native
 import page
@@ -254,6 +255,7 @@ class Dwell:
         self.rest, self.on, self.kind = Rest(), None, "left"       # on: a mark of its own for each time it is on; kind: what the next one is
         self.drag, self.lost = None, False              # where something was picked up, in which window, when; lost: it is to be let go without dropping it
         self.ring, self.waits, self.warned, self.at = None, "", False, (0, 0)       # ring: what is on the glass; waits: why it waits; warned: he knows about windows with more rights
+        self.called, self.moved = False, False          # called: it was switched on in a call, and goes with it; moved: somebody else has moved the pointer
         self.during, self.mine, self.looked, self.drawn = None, None, -1e9, []        # during: the request that runs; mine: the last one that was only about this; drawn: the monitors
 
     # ---- his words
@@ -311,7 +313,7 @@ class Dwell:
         said = f"I click when the mouse has rested for {lasts(self.rest.hold)}. To end it, say: stop clicking by itself."
         if self.on:
             return said
-        self.waits, self.kind, self.on = self.away(), "left", object()
+        self.waits, self.kind, self.called, self.moved, self.on = self.away(), "left", bool(getattr(self.host, "live", False)), False, object()
         threading.Thread(target=self.watch, args=(self.on,), daemon=True).start()
         return said + (f" It waits as long as {self.waits}." if self.waits else "")
 
@@ -344,6 +346,8 @@ class Dwell:
 
     def turn(self, me, now):
         """One look, fifty times a second."""
+        if self.hung_up():
+            return self.stop()
         at, s = self.hand.where(), self.host.s
         if now - self.looked > .3 or now < self.looked:
             self.looked, self.waits, self.drawn = now, self.away(), self.host.screens()
@@ -351,6 +355,11 @@ class Dwell:
             self.lost = self.lost or bool(self.drag)
             self.rest.leave(at or self.at)
         self.at = at = at or self.at
+        if glide.moving():                              # his word moves the pointer, and he has not stopped it yet
+            self.moved = True
+        elif self.moved:
+            self.moved = False
+            self.rest.leave(at)
         self.rest.k = next((z["scale"] for z in self.drawn if z["x"] <= at[0] < z["x"] + z["w"] and z["y"] <= at[1] < z["y"] + z["h"]), 1.0)
         if self.drag and (self.lost or now - self.drag[2] > LONG):
             with self.lock:
@@ -362,7 +371,7 @@ class Dwell:
             self.rest.leave(at)
         elif self.hand.held(ours=bool(self.drag)):
             self.rest.leave(at)
-        elif busy := getattr(s, "active", None) or getattr(self.host, "waiting", False):         # the request may move the pointer, and a question is for him to answer
+        elif busy := getattr(s, "active", None) or getattr(self.host, "waiting", False) or self.moved:         # the request may move the pointer, and a question is for him to answer
             self.during = busy
             self.rest.over()
         elif self.during:
@@ -376,6 +385,10 @@ class Dwell:
             self.host.push(t="note", text="That window has more rights than I have, so Windows lets me click nothing there")
         self.glass(now)
 
+    def hung_up(self):
+        """The call it was switched on in is over, also one that only broke off: nobody would hear him say stop."""
+        return self.called and not self.host.live
+
     def away(self):
         """Why it waits, or nothing."""
         front = u.GetForegroundWindow()
@@ -385,7 +398,7 @@ class Dwell:
         """Once more, right before: is the pointer still there, and the same window under it? Then it is pressed."""
         thing, done = self.rest.thing, False
         with self.lock:
-            if self.on is not me:
+            if self.on is not me or self.moved or glide.moving() or self.hung_up():
                 return
             here = self.hand.where()
             if not here or math.dist(here, at) > SLACK * self.rest.k or self.hand.window(here) != thing[:2]:
@@ -413,7 +426,7 @@ class Dwell:
 
     def settle(self):
         """For whoever else moves the pointer: where it stands now he did not put it, so nothing is clicked before it has left."""
-        self.rest.leave(self.hand.where() or self.at)
+        self.moved = True                               # only the thread that watches touches the rest itself
 
     # ---- on the glass
     def glass(self, now=0.0):

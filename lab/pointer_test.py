@@ -115,6 +115,8 @@ def the_glide():
     ends = lambda text, **s: Session.ends(Fake(**{**dict(terppilot=Fake(roll=Fake(on=False)), pending=None, active=None, his_part=lambda: ""), **s}), text)
     check("the app: nothing glides, these words are not spent", not ends("stop")); go(); check("the app: stop ends the glide at once", ends("stop") and ends("that's good") and ends("wait"))
     check("the app: a question comes first, and in a job stop means all of it", not ends("stop", pending=dict(yes=None)) and not ends("stop", active="a job")); glide.let_go()
+    go(); nothing = lambda *a, **k: None; call = Fake(state="live", desktop=Fake(eager=True), host=Fake(), pending=None, no_head=nothing, dictation=Fake(on=False), held=0.0, voice=Fake(hang_up=nothing), log=nothing, push=nothing, shut=nothing)
+    Session.finish(call, "The connection dropped", kept=True); check("the app: a call that broke off ends the glide, for nobody hears his stop any more", not glide.on()); glide.let_go()
 
 
 # ---- the add-on, with a window that is made up
@@ -207,6 +209,14 @@ def the_presses():
     order.clear(); classic.app = "WindowsTerminal.exe"
     try: P.other(classic, 150, 115, "right"); check("not in a terminal", False)
     except Trouble as e: check("not in a terminal", not order and "terminal" in str(e))
+    # what has no name: a double or middle click and a drop say so, and strokes.py asks
+    page_.body.append(row(7, "Button", "", (100, 700, 200, 730)))
+    for how in ("double", "middle"): r = go(f"{how} click here", at=(150, 715)); check(f"a {how} click on a button without a name asks", did and "without a name" in did[0].get("careful", ""), did)
+    r = go("double click here", at=(150, 115)); check("  on one with a name it leaves that to its name", did and "careful" not in did[0], did)
+    go("drag from here", at=(150, 415)); r = go("drop it here", at=(150, 715)); check("so does a drop on one", did and "without a name" in did[0].get("careful", ""), (r, did))
+    page_.body.pop(); page_.blind = True; go("drag from here", at=(150, 415)); r = go("drop it here", at=(600, 700)); check("and on a spot in a picture without words", did and "no words" in did[0].get("careful", ""), (r, did)); page_.blind = False
+    # somebody who also clicks by resting the mouse
+    told = []; h.addons["dwell"] = Fake(settle=lambda: told.append(m.at)); go("move the mouse right 200", at=(500, 500)); check("a resting mouse hears that a word has moved it", told == [(700, 500)], told); del h.addons["dwell"]
     # moving
     r = go("move the mouse right 200", at=(500, 500)); check("moved", m.at == (700, 500) and r == "Moved the mouse right.", (r, m.at)); go("a bit more"); check("a bit more", m.at == (725, 500), m.at); go("move the mouse to the top right corner"); check("the corner", m.at == (1909, 10), m.at)
     r = go("move the mouse to the middle of the window"); check("the middle of the window", m.at in ((500, 500), (499, 500), (500, 499)), m.at); r = go("move the mouse up half a screen", at=(500, 900)); check("half a screen", m.at == (500, 360), m.at)

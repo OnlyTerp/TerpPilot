@@ -899,6 +899,7 @@ class Session:
             while one:                          # and the one before it, if that is still being written
                 one.shut, one = True, one.after
         held.let_go()                           # nobody hears his "stop" any more
+        glide.let_go()
         self.voice.hang_up()
         self.mode = ""
         meter.book.stop()

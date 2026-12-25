@@ -23,7 +23,7 @@ import words
 from draw import frame, u
 from fresh import changes
 from guide import Sight
-from pilot import CAPTION, His, No, Stop, Unsure, called
+from pilot import BOXES, CAPTION, FIRST, His, No, STRONG, Stop, Unsure, called
 from pc import Trouble
 
 FILL = {"Edit", "ComboBox", "Spinner", "Slider"}
@@ -618,6 +618,8 @@ class Digits:
             go = dict(do="drag", act=how, at=self.part(s, x, y))
             if how != "hover" and self.wordless(window, x, y):
                 go["careful"] = f"{how.capitalize()} click that spot, which has no words on it"
+            elif how in ("double", "middle") and (what := self.plain(sight, window, x, y, how)):
+                go["careful"] = what
             back, self.outcome = self.host.terppilot.serve(go, window), "The pointer is there." if how == "hover" else f"{how.capitalize()} clicked there."
         else:
             back = self.painted(window, x, y)
@@ -641,6 +643,17 @@ class Digits:
         """A spot in a picture that nothing is written on. Nobody can tell what lies there, so he is asked."""
         rows = getattr(window.look(), "painted", None)
         return bool(window.blind or rows) and not any(r["label"] and r["at"][0] <= x < r["at"][2] and r["at"][1] <= y < r["at"][3] for r in window.rows.values() if "at" in r)
+
+    def plain(self, sight, window, x, y, how):
+        """What to ask before such a press where no control is. Many a page makes its buttons of plain text, so the words there are weighed like a button's."""
+        there = sorted((r for r in [*sight.body, *sight.rows.values()] if "at" in r and r["at"][0] <= x < r["at"][2] and r["at"][1] <= y < r["at"][3]), key=lambda r: (r["at"][2] - r["at"][0]) * (r["at"][3] - r["at"][1]))
+        if not hasattr(window, "tap") and any(r["role"] == "Document" for r in there):          # the paper of a text program: there it marks a word
+            return None
+        text = next((" ".join(r["label"].split())[:120] for r in there if (r["label"] or "").strip() and r["role"] not in BOXES), "")
+        if not text:
+            return f"{how.capitalize()} click that spot, which has no words on it"
+        what = self.host.terppilot.risk(dict(do="point", target=text), window) if len(text.split()) <= 8 or STRONG.match(text) or FIRST.search(text) else None
+        return what and f"{how.capitalize()} click {what}"
 
     def drop(self, s, x, y, window):
         """The second half of a drag: from the marked spot to this one. What he marked has to be there still."""

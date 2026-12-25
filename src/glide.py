@@ -192,6 +192,11 @@ def on():
     return bool(now and not now.end.is_set())
 
 
+def moving():
+    """May the mouse still be put somewhere? For a moment longer than on(): the last step can be under way when it is stopped."""
+    return bool(now and now.thread.is_alive())
+
+
 def let_go():
     """The mouse stands still at once. Says whether it was moving."""
     it = now

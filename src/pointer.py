@@ -228,6 +228,8 @@ class Pointer:
             raise Unsure(str(e))
         finally:
             self.spoken = time.monotonic()
+            if rests := getattr(self.host, "addons", {}).get("dwell"):
+                rests.settle()                  # where a word has put the mouse, resting there is no click
 
     def free(self):
         """In a game the mouse is the game's."""
@@ -505,7 +507,10 @@ class Pointer:
         if not row and how != "right":          # that one only brings up a menu
             self.weigh(S, window, x, y)
         exact = not row or row.get("seen") or row["role"] in EXACT | {"Slider"}
-        self.host.terppilot.serve({"do": "drag", "act": how, "at": self.parts(window, x, y) if exact else id}, window)
+        go = {"do": "drag", "act": how, "at": self.parts(window, x, y) if exact else id}
+        if row and how != "right" and digits.nameless(row):
+            go["careful"] = f"{how.capitalize()} click a {row['role'].lower()} without a name"
+        self.host.terppilot.serve(go, window)
         self.outcome = f"{how.capitalize()}-clicked {name_of(row or {})[:60] or 'there'}."
 
     def menu(self, S, window, x, y):
@@ -557,6 +562,11 @@ class Pointer:
         if source is not target:
             raise Trouble("I can only drop that in the window it came from")
         go, L = {"do": "drag", "from": self.parts(source, *start), "to": self.parts(source, x, y)}, self.host.terppilot
+        on_ = next((r for _, r in there(self.rows(source), x, y) if r["role"] in digits.COUNT), None)
+        if on_ and digits.nameless(on_):
+            go["careful"] = f"Drop that on a {on_['role'].lower()} without a name"
+        elif not on_ and self.eye.wordless(source, x, y):
+            go["careful"] = "Drop that on a spot with no words on it"
         try:
             return L.serve(go, source)
         except Stop as e:

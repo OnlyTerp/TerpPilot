@@ -75,7 +75,7 @@ def words_alone():
 def by_hand():
     """More than a click, on a page of paper: what is asked before it, what then goes to the pen, and what brings the numbers back. The rules are the real ones of strokes.py and pilot.py."""
     import page, strokes
-    rows = lambda *q: {i: dict(id=i, role=role, label=label, value="", selected=False if role == "ListItem" else None, enabled=True, web=True, focused=False, hint="", at=(20, 40 * i, 120, 40 * i + 30), el=types.SimpleNamespace(CurrentIsOffscreen=False, at=(20, 40 * i, 120, 40 * i + 30)), frame=dict(x=20, y=40 * i, w=100, h=30)) for i, (role, label) in enumerate(q, 1)}
+    rows = lambda *q: {i: dict(id=i, role=role, label=label, value="", selected=False if role == "ListItem" else None, enabled=True, web=True, focused=False, hint="", at=(20, 40 * i, 120, 40 * i + 30), el=types.SimpleNamespace(CurrentIsOffscreen=False, CurrentName=label, at=(20, 40 * i, 120, 40 * i + 30)), frame=dict(x=20, y=40 * i, w=100, h=30)) for i, (role, label) in enumerate(q, 1)}
     class Paper:
         """A page as the hands see it."""
         url, title, app, blind, canvas, painted, tabs, doc, asks, kept, options, old, at_, since = "https://example.com/shop", "Shop", "chrome.exe", False, None, {}, [], 1, "", 0, {}, False, 5.0, 1
@@ -88,9 +88,10 @@ def by_hand():
         def cursor(self): return None
         def signature(self, step): return self.title
         def reach(self, r): return digits.middle(r["at"])
-    asked, yes, did, notes, live = [], [True], [], [], [True]; paper = Paper()
+        point = reach
+    asked, yes, did, notes, live = [], [True], [], [], [True]; paper = Paper(); paper.doc = types.SimpleNamespace(at=(0, 0, 800, 600))
     def approve(what, item=""): asked.append(what); return yes[0]
-    L = pilot.TerpPilot(None, None, approve); S = strokes.Strokes.__new__(strokes.Strokes); L.window = paper
+    L = pilot.TerpPilot(None, None, approve); S = strokes.Strokes.__new__(strokes.Strokes); L.window, L.waited = paper, 0.0
     class Stub(types.SimpleNamespace):
         live = property(lambda self: live[0])
         def owner(self, do): return d if do == "numbers" else S if do == "drag" else None
@@ -101,14 +102,16 @@ def by_hand():
     class Pen:
         queued, hwnd = False, 7
         def look(self): pass
+        def send(self, *a, **k): pass
         def move(self, x, y, *a, **k): did.append(("move", round(x), round(y)))
         def press(self, x, y, button="left", times=1, **k): did.append((button, times, round(x), round(y))); paper.title += "!"
         def stroke(self, points, *a): did.append(("drag", *(round(v) for q in points for v in q)))
     S.pen = lambda w: Pen(); S.unchanged = lambda *a, **k: lambda: False
+    still = lambda: (0, 0); still.back = lambda: None; S.rolled = lambda window, row: still; S.landed = lambda *a, **k: lambda got: None         # nothing scrolls on paper, and what a page makes of a drop is a matter for strokes_test.py
     keep = {(o, n): getattr(o, n) for o, n in ((digits, "frame"), (digits, "u"), (digits.native, "inside"), (digits.Digits, "sight"), (digits.Digits, "watch"), (digits.Shown, "spots"), (strokes.pages, "tabs"), (strokes.pages, "box_of"), (strokes.carry, "Trip"), (strokes.gaming, "closed"), (page, "client"))}
     digits.u = types.SimpleNamespace(WindowFromPoint=lambda p: 0)         # whatever really lies at that place of the screen
     digits.frame = digits.native.inside = lambda h: (0, 0, 800, 600); digits.Digits.sight = lambda me, s, first=False: (setattr(s, "sight", paper), setattr(s, "frame", digits.frame(s.hwnd)), paper)[2]; digits.Digits.watch = lambda me, s: None; digits.Shown.spots = lambda s: []
-    strokes.pages.tabs = lambda h: []; strokes.pages.box_of = lambda el: el.at; strokes.carry.Trip = lambda *a, **k: types.SimpleNamespace(set=lambda: None, end=lambda: None, began=False); strokes.gaming.closed = lambda *a, **k: None; page.client = lambda: None
+    strokes.pages.tabs = lambda h: []; strokes.pages.box_of = lambda el: el.at; strokes.carry.Trip = lambda *a, **k: types.SimpleNamespace(set=lambda: None, end=lambda: None, began=False, lost=lambda: False); strokes.gaming.closed = lambda *a, **k: None; page.client = lambda: None
     real = strokes.Strokes.find; S.find = lambda window, v: ((.8 * float(v[0]), .6 * float(v[1])), None) if isinstance(v, list) else real(S, window, v)          # there is no window whose corners could be asked for
     def go(text, answer=True):
         yes[0] = answer; asked.clear(); did.clear(); L.told = []; L.halted = False; step = d.quick(text, paper)
@@ -150,6 +153,11 @@ def by_hand():
         d.shown.grid.append((20, 80, 120, 110)); r = go("double click", False); check("grid: so does a double click on Delete", len(asked) == 1 and "Delete" in asked[0] and not did, (r, did, asked))
         go("grid"); r = go("right click"); check("grid: right click where nothing is", ("right", 1, 400, 300) in did and not asked, (r, did, asked))
         paper.blind = True; go("grid"); r = go("double click", False); check("grid: a spot in a picture without words asks", len(asked) == 1 and "no words" in asked[0] and not did, (r, did, asked)); paper.blind = False
+        text = dict(paper.rows[1], id=11, role="Text", at=(300, 250, 500, 350)); spots = Paper.body
+        for how in ("double", "middle"):        # many a page makes its buttons of plain text, which has no number
+            Paper.body = property(lambda self: [*self.rows.values(), dict(text, label="Pay now")]); go("grid"); r = go(f"{how} click", False); check(f"grid: a {how} click on plain text that pays asks", len(asked) == 1 and "Pay now" in asked[0] and not did, (r, did, asked))
+            Paper.body = property(lambda self: [*self.rows.values(), dict(text, label="Nice weather")]); go("grid"); r = go(f"{how} click", False); check(f"grid: a {how} click on ordinary words does not", not asked and did, (r, did, asked))
+            Paper.body = spots; go("grid"); r = go(f"{how} click", False); check(f"grid: a {how} click where no words are asks", len(asked) == 1 and "no words" in asked[0] and not did, (r, did, asked))
         text = dict(paper.rows[1], id=11, role="Text", label="Select all images with a bus"); paper.rows |= {11: text, 12: dict(text, id=12, role="Button", label="Verify")}; go("show numbers")
         if digits.overlay.puzzle(paper.body): r = go("drag 3 to 1"); check("a puzzle that wants a human is his", not did and "Dragged" not in r, r)
         else: check("the test's own puzzle is one", False)
