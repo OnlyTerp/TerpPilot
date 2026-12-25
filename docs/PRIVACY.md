@@ -18,7 +18,7 @@ Ask it any time: **"What leaves this PC?"** and **"What do you have on me?"**
 | What you told it to remember, and the names your sticky notes wait for when you talk about notes | stays | OpenAI, when a call opens | Anthropic, with each request | both | the service of your key, with each request |
 | The last ten lines of the call before, if it was under 12 hours ago | stays | OpenAI, when a call opens | stays | OpenAI, when a call opens | stays |
 
-With ChatGPT as the brain, read OpenAI where it says Anthropic. If you give hard questions to another model in `[thinker]`, those go there. A local model on **another** PC in your home gets everything a brain gets, over your own network. A speech server on another PC gets the sound of what you say, in calls and when you dictate, if you chose it for the ears, and the text of what TerpPilot says if you chose it for the voice. Without https neither is encrypted on the way. ElevenLabs as the ears gets your voice too: see below.
+With ChatGPT as the brain, read OpenAI where it says Anthropic. If you give hard questions to another model in `[thinker]`, those go there. A local model on **another** PC in your home gets everything a brain gets, over your own network. A speech server on another PC gets the sound of what you say, in calls and when you dictate, if you chose it for the ears, and the text of what TerpPilot says if you chose it for the voice. Without https neither is encrypted on the way. The same goes for a service of your key whose address begins with `http://`: outside your home network the settings page and the health check warn you about it, and an address without either in front gets `https://`. ElevenLabs as the ears gets your voice too: see below.
 
 ### ElevenLabs as the ears
 

@@ -3,6 +3,7 @@
 It is read once, at the start, from data/setup.toml. Without that file everything is as the owner has it: Claude and ChatGPT on his own
 plans, no keys. setup.example.toml shows every choice. A key itself never goes in the file, only the name of the variable that holds it.
 """
+import ipaddress
 import os
 import re
 import tomllib
@@ -172,6 +173,34 @@ def at_home(m):
     return (urlsplit(m.get("address", "")).hostname or "") in ("127.0.0.1", "localhost", "::1")
 
 
+def near(address):
+    """Is this on this PC or in the home network? By a name without a dot or one that only a network of its own has, or by an address that the internet does not lead to."""
+    try:
+        host = (urlsplit(address if "://" in address else "//" + address).hostname or "").rstrip(".")
+    except ValueError:
+        return False
+    try:
+        ip = ipaddress.ip_address(host.partition("%")[0])
+        return ip.is_private or ip.is_loopback or ip.is_link_local or ip.version == 4 and ip in ipaddress.ip_network("100.64.0.0/10")         # the last ones are Tailscale's
+    except ValueError:
+        return bool(host) and "." not in host and not re.fullmatch(r"\d+|0x[\da-f]+", host) or bool(re.search(r"\.(?:local|lan|home|internal|intranet|corp|localdomain|home\.arpa|fritz\.box|ts\.net)$", host))
+
+
+def full(address):
+    """An address the way people type it, with how it is reached in front. Out on the internet that is never without encryption by itself."""
+    address = address.strip()
+    return address if "://" in address else ("http://" if near(address) else "https://") + address
+
+
+def bare(m):
+    """To whom a key, and all that is asked with it, goes without encryption: a service outside the home whose address begins with http://. A gateway at home is his own business."""
+    address = m.get("address", "") if m["use"] == "api" and m.get("maker") != "anthropic" else ""
+    return (urlsplit(address).hostname or "") if address.lower().startswith("http://") and not near(address) else ""
+
+
+BARE = "Your key and all you ask go there without encryption, so anybody on the way can read them. Its address begins with http://: if the service has one with https://, use that."
+
+
 def stays(setup=None):
     """Is every part on this PC? Then nothing it does may reach out."""
     s = setup or now()
@@ -214,6 +243,7 @@ def leaves(setup=None):
     if not to and not live and not any(far.values()):
         return ("TerpPilot sends nothing you say, and nothing in your windows, out of this PC." if other else "Nothing you say, and nothing in your windows, leaves this PC.") + " Websites you open and messages you send still do." + sky + theirs
     asked = "What you ask, the text or a picture of the window it is about, passages of your own documents when you ask about those, which windows are open, and what Terp remembers about you go to " + " and to ".join(to) + "." if to else "Planning and thinking stay on this PC."
+    asked += "".join(f" Careful with {host}: {BARE[0].lower() + BARE[1:]}" for host in dict.fromkeys(bare(s[role]) for role in ("brain", "thinker")) if host)
     mine = "What you dictate" if s["voice"]["use"] == "none" else "Your voice"
     hears = f" In a call your voice goes to ElevenLabs{', as well' if live else ''}, with up to a hundred short names from the window in front." if s.get("ears", {}).get("use") == "elevenlabs" else \
         f" {mine} goes to your speech server, {far['ears']}{', as well' if live else ''}." if far["ears"] else " Your voice stays on this PC." if s["voice"]["use"] == "local" else ""

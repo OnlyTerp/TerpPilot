@@ -42,7 +42,7 @@ def get(url, send=None, wait=2):
 
 def base(address):
     """What people type, as the address of an OpenAI-style service."""
-    address = address if "://" in address else "http://" + address
+    address = parts.full(address)
     return address.rstrip("/") if urlsplit(address).path.strip("/") else address.rstrip("/") + "/v1"
 
 
@@ -198,6 +198,8 @@ def api(a):
         address = input("    Address of the service [https://api.openai.com/v1]: ").strip()
     if address:
         out["address"] = base(address)
+        if host := parts.bare(out):
+            print(f"    Careful with {host}: {parts.BARE[0].lower() + parts.BARE[1:]}")
     if not os.environ.get(key):
         print(f"    {key} is not set on this PC yet. {set_it(key)}")
     if a.model:

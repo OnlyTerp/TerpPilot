@@ -578,6 +578,12 @@ def choosing():
     check("an AI/ML API key goes to AI/ML API", (s["brain"].get("address"), s["brain"].get("maker"), s["brain"].get("key")) == ("https://api.aimlapi.com/v1", "openai", "AIMLAPI_API_KEY"), s)
     s = go("--brain", "api", "--voice", "none", answer=["sk-or-v1-0123"])
     check("a key itself is never taken", isinstance(s, SystemExit) and "sk-or" not in file.read_text("utf-8"), s)
+    known = dict(OPENROUTER_API_KEY="openrouter.ai/api/v1", OTHER_KEY="api.example.com"); s = [go("--brain", "api", "--voice", "none", "--key", k, "--address", at, "--model", "m", "--yes")["brain"]["address"] for k, at in known.items()]
+    check("an address without https in front: a key does not go out in the clear", s == ["https://openrouter.ai/api/v1", "https://api.example.com/v1"] and not any("Careful" in x for x in said), (s, said))
+    s = go("--brain", "api", "--voice", "none", "--key", "OTHER_KEY", "--address", "http://api.example.com/v1", "--model", "m", "--yes")
+    check("  with http in front it is taken, with a warning", s["brain"]["address"] == "http://api.example.com/v1" and any("Careful with api.example.com" in x for x in said), (s, said))
+    s = go("--brain", "api", "--voice", "none", "--key", "OTHER_KEY", "--address", "gateway.lan:4000", "--model", "m", "--yes")
+    check("  a gateway at home stays as it was, without one", s["brain"]["address"] == "http://gateway.lan:4000/v1" and not any("Careful" in x for x in said), (s, said))
     had, body = file.read_text("utf-8"), "aB3dE5fG7hJ9" * 3
     for named, one in ("Groq", "gs" + "k_" + body), ("Google", "AI" + "za" + body), ("one without a beginning of its own", body[:32]), ("Hugging Face", "h" + "f_" + body):
         s = go("--brain", "api", "--voice", "none", "--key", one, "--address", "https://api.example.com/v1", "--model", "m", "--yes")
@@ -701,6 +707,12 @@ def the_health_check():
     check("  nothing was sent, and the address to go to holds nothing about this PC", "Nothing was sent" in out and re.findall(r"https?://github\S+", out) == ["https://github.com/OnlyTerp/TerpPilot/issues/new?template=problem.yml"], out)
     check("  the form behind it is there", all((PUBLIC / f".github/ISSUE_TEMPLATE/{n}.yml").is_file() for n in ("problem", "worked")))
     d.HERE = HOME
+
+    d.rows.clear(); os.environ["TERP_TEST_KEY"] = "x"
+    for at in "http://api.example.com/v1", "http://gateway.lan/v1", "https://api.example.com/v1":
+        d.mind("brain", dict(use="api", maker="openai", model="m", key="TERP_TEST_KEY", address=at), False)
+    del os.environ["TERP_TEST_KEY"]; seen = [(r["ok"], r["needed"]) for r in d.rows]
+    check("a key that goes over the internet in the clear: a note about it, and only then", seen == [(True, True), (False, False), (True, True), (True, True)] and "https://" in d.rows[1]["fix"], d.rows)
 
     ended, had = [], {n: sys.modules.get(n) for n in ("brain", "configure")}
     slow = types.SimpleNamespace(ask=lambda text: time.sleep(30), kill=lambda: ended.append("kill"), close=lambda: ended.append("close"))

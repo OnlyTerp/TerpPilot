@@ -148,6 +148,8 @@ def mind(role, m, ask):
     name = dict(brain="Brain", thinker="Thinker")[role] + f", {parts.called(m['model'])}"
     if m["use"] == "api" and not row(f"Key in {m['key']}", os.environ.get(m["key"]), "", configure.set_it(m["key"]) + ". Never write the key into a file here"):
         return
+    if parts.bare(m):
+        row(f"{name}: its key goes out encrypted", False, "", parts.BARE + " It stands in data/setup.toml", needed=False)
     if m["use"] == "local":
         have = configure.models(m["address"])
         if not row(f"Model server at {m['address']}", have is not None, "", "Start it. docs/LOCAL.md shows how for Ollama, LM Studio, llama.cpp and vLLM"):

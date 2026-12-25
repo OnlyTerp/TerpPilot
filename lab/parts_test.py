@@ -63,6 +63,13 @@ def rules():
     check("it only waits for what it needs", parts.reaches(s) == [("127.0.0.1:1234", "127.0.0.1", 1234), ("ChatGPT", "chatgpt.com", 443)], parts.reaches(s))
     s = setup('[brain]\nuse="local"\nmodel="qwen"\n[thinker]\nuse="claude"\n[voice]\nuse="none"')
     check("a small model plans, Claude thinks", s["thinker"]["model"] == "claude-opus-5-6" and parts.reaches(s)[1:] == [("Claude", "api.anthropic.com", 443)], s)
+    home = ["other-pc:8080", "localhost:1234", "127.0.0.1:8000/v1", "192.168.1.20:4000", "[fd00::12]:8080", "[::1]:8080", "nas.local", "gateway.lan:4000", "den.fritz.box:80", "100.101.102.103:8080", "3dprinter:80", "decade-pc:1"]
+    out_there = ["openrouter.ai/api/v1", "api.example.com", "8.8.8.8:80", "[2606:4700::1111]:443", "192.168.1.20.example.com", "local.example.com", "nas.local.example.com", "134744072", "0x08080808", "me@api.example.com"]
+    check("an address without http or https: plain only at home", [parts.full(a) for a in home + out_there] == ["http://" + a for a in home] + ["https://" + a for a in out_there], [parts.full(a) for a in home + out_there])
+    check("  and one that says which stays so", [parts.full(a) for a in ("http://api.example.com", " https://nas.local ")] == ["http://api.example.com", "https://nas.local"], 0)
+    keyed = lambda at, use="api": setup(f'[brain]\nuse="{use}"\nmodel="m"\naddress="{at}"')
+    told = [("without encryption" in parts.leaves(keyed(*a))) for a in (("http://api.example.com/v1",), ("HTTP://8.8.8.8/v1",), ("https://api.example.com/v1",), ("http://192.168.1.20:4000/v1",), ("http://gateway.lan/v1",), ("http://api.example.com/v1", "local"))]
+    check("a key that goes over the internet in the clear: said, once, and a gateway at home is left alone", told == [True, True, False, False, False, False] and parts.leaves(keyed("http://api.example.com/v1")).count("Careful with api.example.com: your key") == 1, told)
     s = setup('[brain]\nuse="api"')
     check("a Claude key: the same two models", (s["brain"]["maker"], s["brain"]["key"], s["brain"]["model"], s["thinker"]["model"]) == ("anthropic", "ANTHROPIC_API_KEY", "claude-sonnet-5-6", "claude-opus-5-6"), s)
     s = setup('[brain]\nuse="chatgpt"')

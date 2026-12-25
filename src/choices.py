@@ -175,7 +175,7 @@ def strangers(known):
 
 def base(address):
     """What people type, as the address of an OpenAI-style service."""
-    address = address.strip() if "://" in address else "http://" + address.strip()
+    address = parts.full(address)
     u = urlsplit(address)
     if u.scheme not in ("http", "https") or not u.hostname or u.username or u.password or u.query:
         raise No("That is not an address. It looks like http://other-pc:8080")
