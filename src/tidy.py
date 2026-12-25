@@ -310,6 +310,11 @@ def unpacked(path):
         return False
 
 
+def dated(t, how):
+    """A day in numbers. Python cannot ask Windows about one before 1970, and an old photo that was scanned can have the date it was taken."""
+    return time.strftime(how, time.localtime(t)) if t >= 0 else (dt.datetime(1970, 1, 1) + dt.timedelta(seconds=t - time.timezone)).strftime(how)
+
+
 def alike(a, b):
     """The same to the last byte? One that nobody can read right now, open in another program or stopped by the virus scanner, is not said to be: and it does not hold up the rest."""
     try:
@@ -354,7 +359,7 @@ def plan(folder, kinds, by="kind", bin=True, now=None, only=None, photos=False, 
         if by == "month" and (ext in SHOTS or stem.casefold() in days):
             day = ext in SHOTS and taken(e.path) or days.get(stem.casefold()) or min(s.st_mtime, s.st_ctime)
             days.setdefault(stem.casefold(), day)
-        name, *same = FOLDERS[kind] if by != "month" else (time.strftime("%Y-%m", time.localtime(day)),)
+        name, *same = FOLDERS[kind] if by != "month" else (dated(day, "%Y-%m"),)
         name = next((there[x] for x in (name.casefold(), *same) if x in there), name)
         moves.append((e.path, free(os.path.join(folder, name, e.name), spoken)))
     return moves, out
@@ -395,7 +400,7 @@ def names(paths, to="", swap=None):
         if swap:
             new = re.sub(re.escape(swap[0]), lambda m: str(swap[1]), stem, flags=re.I)
         else:
-            day = time.strftime("%Y-%m-%d", time.localtime(min(os.path.getctime(p), os.path.getmtime(p))))
+            day = dated(min(os.path.getctime(p), os.path.getmtime(p)), "%Y-%m-%d")
             new = re.sub(r"\{(n+|name|date)\}", lambda m: str(i).zfill(len(m[1])) if m[1][0] == "n" and m[1] != "name" else stem if m[1] == "name" else day, to)
         new = new.strip().rstrip(".")
         if not new or re.search(r'[<>:"/\\|?*\x00-\x1f{}]', new) or re.fullmatch(r"(?i)con|prn|aux|nul|(?:com|lpt)\d", new):
