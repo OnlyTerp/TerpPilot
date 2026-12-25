@@ -875,7 +875,7 @@ class TerpPilot:
             if do == "set" and page and at and at["role"] == "TreeItem":        # one that has nothing to open is pressed by it
                 if what := self.pressing(step["id"], window):
                     return what
-            if do == "set" and page and at and at["role"] == "ComboBox" and ((STRONG.search if len(typed.split()) <= 4 else STRONG.match)(typed) or FIRST.search(typed) or len(typed.split()) <= 4 and (effects.effect(typed) or self.unasked(typed))):
+            if do == "set" and page and at and at["role"] == "ComboBox" and ((STRONG.search if len(typed.split()) <= 4 else STRONG.match)(typed) or FIRST.search(typed) or len(typed.split()) <= 4 and (effects.effect(typed) or effects.deed(typed) == "end" or self.unasked(typed))):
                 return f"{step['value']}: {box}"    # some pages make their menus of actions this way
             if do == "set" and at and (at["role"] in ("Slider", "CheckBox") and any(map(effects.effect, words.readings(at.get("label")))) or effects.WORDS["post"].search(typed) and step["id"] in window.options):
                 return f"Set {box or 'this'} to {whole(typed, 80)}"
@@ -885,7 +885,7 @@ class TerpPilot:
         if do == "point":
             from sight import RISKY
             name, text, there = str(step["target"]), self.waiting(), read_as((getattr(window, "painted", None) or {}).get(step.get("id")) or {})
-            if (self.guest or STRONG.search(there) or FIRST.search(there) or effects.effect(there) or
+            if (self.guest or risky(there) or page and effects.deed(there) or
                     any(RISK.search(x) or RISKY.search(x) or GUARDS.search(x) or effects.icon(x) or self.unasked(x, True) or text and re.search(r"(?i)arrow|\btick\b|check ?mark", x) for x in words.readings(name))):
                 return whole(words.plain(name), 160) + (f' ("{there}")' if there and there.casefold() not in name.casefold() else "") + (f': "{whole(text)}"' if text else "")
             return self.beyond(window, row := dict(role="Button", label=name)) or checkout.asks(window, row, whole(words.plain(name), 160))
@@ -896,7 +896,7 @@ class TerpPilot:
                 if row and row["role"] not in ("Button", "SplitButton", "MenuItem"):        # the menu of anything else comes up with a right click
                     raise Stop(RIGHT)
                 return f'{whole(" > ".join(path))} in {window.app or "the terminal"}'         # it can paste, and there that runs
-            asks = any(RISK.search(x) or GUARDS.search(x) for p in (" ".join(path), " ".join(said), " > ".join(path)) for x in words.readings(p)) or any(effects.effect(x) or self.unasked(x) for p in (path[-1:], said[-1:]) for x in words.readings("".join(p)))
+            asks = any(RISK.search(x) or GUARDS.search(x) for p in (" ".join(path), " ".join(said), " > ".join(path)) for x in words.readings(p)) or any(effects.effect(x) or page and effects.deed(x) or self.unasked(x) for p in (path[-1:], said[-1:]) for x in words.readings("".join(p)))
             if row:
                 asks = asks or any(STRONG.search(p) or FIRST.search(p) for p in said) or self.pressing(step["id"], window)
             asks = asks or saves.about(step, window) and self.beyond(window, dict(role="Button", label="Save"))
@@ -1015,17 +1015,19 @@ class TerpPilot:
             names |= {read_as(row)}
         if role in ("Edit", "ComboBox"):
             return None
+        # The last buttons of the web. In a program "Reserve" is often only the way to a form. A tab only shows something, and "I accept the terms" beside a box to tick says what the button under it will do
+        deed = effects.deed if page and role not in ("TabItem", "CheckBox", "RadioButton") else lambda x: None
         box = getattr(window, "asks", "")       # "Really delete the folder?" in the browser's own box, where the button only says OK
         if box and (RISK.search(box) or UNSAVED.search(box)) and not re.match(r"(?:cancel|no|stay)\b", name, re.I):
             return f"Press {name}: {whole(box, 300)}"
         if role in ("ListItem", "TabItem", "Image", "Text"):    # picking something, however it is worded; but web menus are made of these too, and in a picture of a window everything is text
             if role == "Text" and window.blind and some(effects.vague):
                 return self.unclear(id, window)
-            few = lambda x: len(x.split()) <= 4 and (page or window.blind or role in ("Image", "Text")) and ((STRONG.search if window.blind else STRONG.match)(x) or FIRST.search(x) or (role != "Text" or window.blind and len(x.split()) < 3) and effects.effect(x))
+            few = lambda x: len(x.split()) <= 4 and (page or window.blind or role in ("Image", "Text")) and ((STRONG.search if window.blind else STRONG.match)(x) or FIRST.search(x) or (role != "Text" or window.blind and len(x.split()) < 3) and (effects.effect(x) or deed(x)))
             ends = lambda x: role != "TabItem" and len(x.split()) <= 4 and (page or window.blind or not effects.about(x)) and self.unasked(x)       # in a normal window "Block Tom" can be the name of a file
             return name if some(few) or some(effects.alone) or some(ends) else None
         if role == "Hyperlink":
-            if effects.LEAVES.search(to) or some(lambda x: (RISKY_LINK.search if len(x) <= 60 else RISKY_LINK.match)(x) or len(x.split()) <= 3 and LINK_DOES.search(x) or len(x) <= 40 and (effects.effect(x) in ("delete", "buy", "out") or len(x.split()) <= 4 and self.unasked(x))):
+            if effects.LEAVES.search(to) or some(lambda x: not effects.titled(x) and ((RISKY_LINK.search if len(x) <= 60 else RISKY_LINK.match)(x) or len(x.split()) <= 3 and LINK_DOES.search(x) or len(x) <= 40 and (effects.effect(x) in ("delete", "buy", "out") or deed(x) == "end" or len(x.split()) <= 4 and self.unasked(x)))):
                 return name or f"Open {whole(to, 80)}"
             if to and not to.endswith("#") and not to.startswith("javascript:"):
                 return None                         # it leads somewhere; the others are buttons that look like links
@@ -1034,7 +1036,7 @@ class TerpPilot:
         named, switch = words.plain(row.get("label")), row.get("selected") is not None
         asks = self.unclear(id, window, row.get("label")) if role in ("Button", "SplitButton", "MenuItem", "Hyperlink") else None
         if named or not asks:                       # one without a name is told by what is around it, if anything is
-            if some(lambda x: risky(x) or GUARDS.search(x) or role not in ("CheckBox", "RadioButton") and self.unasked(x) or switch and effects.SWITCH.search(x) and not re.match(r"(?i)\W*(?:show|hide|see)\b", x)):
+            if some(lambda x: (risky(x) or deed(x)) and not (page and effects.titled(x)) or GUARDS.search(x) or role not in ("CheckBox", "RadioButton") and self.unasked(x) and not (page and effects.titled(x)) or switch and effects.SWITCH.search(x) and not re.match(r"(?i)\W*(?:show|hide|see)\b", x)):
                 return f'{name}: "{whole(self.typed[1])}"' if self.typed and self.typed[1] else name
             if switch and some(lambda x: disguise.SWITCH.search(x) and words.strange(x, self.wish())[0]):
                 return name
