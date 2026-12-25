@@ -60,11 +60,11 @@ function Update-Path {      # a program that was installed a moment ago is not o
     $all = (@([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User'), $env:Path) -join ';') -split ';'
     $env:Path = ($all | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') } | Select-Object -Unique) -join ';'
 }
-function Get-Program($id, $name, [string[]]$More) {
+function Get-Program($id, $name, [string[]]$More, [string[]]$Always) {
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { return }
     if (-not (Ask-Yes "$name is missing. Install it with winget?")) { return }
-    winget install -e --id $id --accept-source-agreements --accept-package-agreements @More | Out-Host
-    if ($LASTEXITCODE -ne 0 -and $More) { winget install -e --id $id --accept-source-agreements --accept-package-agreements | Out-Host }
+    winget install -e --id $id --accept-source-agreements --accept-package-agreements @More @Always | Out-Host
+    if ($LASTEXITCODE -ne 0 -and $More) { winget install -e --id $id --accept-source-agreements --accept-package-agreements @Always | Out-Host }
     Update-Path
 }
 function Get-File($url, $to) {
@@ -174,8 +174,8 @@ $good = $false
 if ((Test-Path -LiteralPath $Py) -and -not (Test-Path -LiteralPath $Half)) { $null = & $Py -c 'import pip' 2>$null; $good = $LASTEXITCODE -eq 0 }
 if (-not $good) {
     $found = Find-Python
-    if (-not $found) { Get-Program 'Python.Python.3.11' 'Python 3.11' @('--scope', 'user'); $found = Find-Python }
-    if (-not $found) { Stop-Here "Python 3.11 is needed, next to any other Python you have. Get the 'Windows installer (64-bit)' from https://www.python.org/downloads/release/python-3119/, click Install Now (no administrator needed), then run this again." }
+    if (-not $found) { Get-Program 'Python.Python.3.11' 'Python 3.11' @('--scope', 'user') @('--architecture', 'x64'); $found = Find-Python }          # on a Snapdragon PC winget would take the one for ARM, for which not all packages are made
+    if (-not $found) { Stop-Here "Python 3.11 is needed, next to any other Python you have. Get the 'Windows installer (64-bit)', also on a PC with an ARM processor, from https://www.python.org/downloads/release/python-3119/, click Install Now (no administrator needed), then run this again." }
     if (Test-Path -LiteralPath $Venv) { Say 'Its own Python was cut off halfway, or the one it came from is gone. Making it again' } else { Say 'Making a Python of its own, in .venv' }
     & $found -m venv --clear $Venv
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $Py)) { Stop-Here "That did not work. The lines above say why. If they say 'access denied': move the folder to $User\TerpPilot and try there. Windows protects some folders, such as Documents." }

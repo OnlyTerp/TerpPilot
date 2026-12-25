@@ -19,6 +19,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import sysconfig
 import threading
 import time
 import urllib.parse
@@ -34,6 +35,13 @@ def row(name, ok, seen="", fix="", needed=True):
     if not SHORT:
         print(f"    {'PASS' if ok else 'FIX ' if needed else 'NOTE'}  {name}{': ' + str(seen) if seen else ''}{'' if ok else chr(10) + '          ' + fix}", flush=True)
     return bool(ok)
+
+
+def python():
+    """The one for Intel and AMD, also on a Snapdragon PC, where Windows translates it: some packages are not made for ARM."""
+    v, made = sys.version_info, sysconfig.get_platform()
+    return row("Python", v >= (3, 11) and made == "win-amd64", sys.version.split()[0] + {"win-arm64": ", made for ARM", "win32": ", 32-bit"}.get(made, ""),
+               "TerpPilot needs the Python for Intel and AMD, which runs on this PC too. Delete the folder .venv and run install.cmd. It brings that one" if made == "win-arm64" else "Delete the folder .venv and run install.cmd. It brings a Python that fits")
 
 
 def packages():
@@ -370,11 +378,10 @@ def report(ok):
 
 
 def main():
-    v = sys.version_info
     if ARGS.report:
         print("Looking at everything once. That can take a minute.", flush=True)
     row("Windows", sys.platform == "win32" and sys.getwindowsversion().build >= 19041, f"build {sys.getwindowsversion().build}" if sys.platform == "win32" else sys.platform, "TerpPilot needs Windows 10 (2004) or newer. It was built on Windows 11")
-    row("Python", v >= (3, 11) and sys.maxsize > 2 ** 32, sys.version.split()[0], "Delete the folder .venv and run install.cmd. It brings a Python that fits")
+    python()
     if packages():
         import parts
         try:

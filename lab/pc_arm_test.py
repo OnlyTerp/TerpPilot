@@ -1,0 +1,43 @@
+"""Unusual kinds of PC: Windows on ARM, one inside another PC, one over Remote Desktop, one that somebody else is using just now.
+
+    python lab/pc_arm_test.py          all against stand-ins. Changes nothing on this PC, opens nothing and never listens
+"""
+from here import ROOT
+import ctypes, os, re, struct, sys
+from pathlib import Path
+from types import SimpleNamespace as Fake
+sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8")
+import doctor
+doctor.SHORT = True
+good = bad = 0
+
+
+def check(name, ok, seen=""):
+    global good, bad
+    good, bad = good + bool(ok), bad + (not ok)
+    print("PASS" if ok else "FAIL", name, "" if ok else f"| {seen!r}"[:900], flush=True)
+
+
+def told(do):
+    """The lines that a part of the doctor writes."""
+    doctor.rows.clear(); do(); return list(doctor.rows)
+
+
+def python():
+    real, seen = doctor.sysconfig.get_platform, {}
+    try:
+        for made in "win-amd64", "win-arm64", "win32":
+            doctor.sysconfig.get_platform = lambda made=made: made; seen[made] = told(doctor.python)[0]
+    finally: doctor.sysconfig.get_platform = real
+    check("the Python for Intel and AMD is right", seen["win-amd64"]["ok"], seen)
+    check("the one for ARM is not, and it says which one is", not seen["win-arm64"]["ok"] and "ARM" in seen["win-arm64"]["seen"] and "Intel and AMD" in seen["win-arm64"]["fix"], seen)
+    check("a 32-bit one is not either, and nobody is told about ARM", not seen["win32"]["ok"] and "Intel" not in seen["win32"]["fix"], seen)
+    text = (Path(doctor.HERE) / "install.ps1").read_text("utf-8-sig")
+    check("the installer asks winget for that one by name", re.search(r"Get-Program 'Python\.Python\.3\.11'.*'--architecture', 'x64'", text) and text.count("@Always | Out-Host") == 2)
+
+
+if __name__ == "__main__":
+    for part in [python]:
+        try: part()
+        except Exception as e: check(part.__name__, False, repr(e))
+    print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)

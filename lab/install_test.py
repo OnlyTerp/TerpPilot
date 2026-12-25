@@ -188,6 +188,7 @@ def no_python():
     check("no Python and no winget: says exactly which one to get", code == 1 and "python-3119" in said and "winget" not in called, said)
     said, code, called = setup(root, *LOCAL, "-Yes", STAND_AWAY="py,python")
     check("no Python, winget fails: for this user first, then for all", called.count("Python.Python.3.11") == 2 and called.find("--scope user") > 0 and code == 1, called)
+    check("  and both times the one for Intel and AMD, or a Snapdragon PC gets one that does not fit", called.count("--architecture x64") == 2, called)
     said, code, called = setup(root, *LOCAL, answers="n\n", STAND_AWAY="py,python")
     check("no Python and a no: winget is left alone", "winget" not in called and code == 1, called)
     said, code, called = setup(root, *LOCAL, "-Yes", more="function global:py { $global:LASTEXITCODE = 0; '' }", STAND_AWAY="python,winget")          # what it says for one that does not fit

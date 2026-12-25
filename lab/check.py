@@ -109,6 +109,8 @@ def name(test): return re.sub(r"_test$", "", Path(test.split()[0]).stem)
 
 TESTS.insert(20, "onair_test.py words")
 
+TESTS.append("pc_arm_test.py")
+
 
 TESTS.append("ways_test.py")
 TESTS.append("player_test.py"); ELSEWHERE["pill"] = ELSEWHERE["front"] = ELSEWHERE["boxes"] = "a hidden desktop"
