@@ -36,7 +36,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 
 ### Fixed
 
-- **A message to an AI chat counts as sent when it stands there.** TerpPilot waited until the answer was complete, or for ten seconds. In the practice chat it says "Sent" after a little over one second now.
+- **A message to an AI chat counts as sent when it stands there.** The chat says "Working..." while it answers, and TerpPilot waited until that was over, or for ten seconds. In the practice chat it says "Sent" after a little over one second now. "Sending..." and "Queued" are still waited for.
 - **"Go back" and "go forward" at once in apps that are no browser,** when the window has exactly one such button. The model had to look for it before. In Explorer and the Windows settings it works in every language of Windows.
 - **"Saved" is only said when it is true.** It looks at the file on the disk or at what the window itself says. If it cannot tell, or the program refused, it says that and why.
 - **What it did is compared with what you said before "done".** Half of it done, Friday chosen when you said Monday, or a field changed that you never mentioned: it looks once more and puts it right, or tells you what is missing.
@@ -44,14 +44,9 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **While you are live in OBS or share your screen, notes, lists, your day and your notifications are hidden,** and it asks before it reads any of them out. While you are live in OBS, anything that cannot be taken back also needs a click or a key, not a spoken yes. You can switch both off in Settings.
 - **Stop is understood the way people say it:** "What are you doing? Stop!", "stop you're deleting the wrong ones", "hang on", and "nein stopp", "mais arrête" or "para tío" in the other languages. The reason you give is passed on.
 - **Longer jobs.** TerpPilot used to stop after eight turns, even in the middle of a game. Now it keeps going while it can see progress. You can also ask it to [watch a window or your sessions](docs/COMMANDS.md) for changes. Say "Watch this window until I say stop."
-- **A yes only counts for the question that was asked.** If the voice had asked "Should I press Cancel?" while "Buy now" waited for you, your yes to that bought it. Now it asks about "Buy now" by name first, in all six languages.
-- **"Delete it" is no yes to a question about paying, buying or posting,** and what you take back at the end of a sentence is not done: "Close the calculator and open Spotify, just kidding."
-- "Every five minutes for an hour" no longer rings for ever, and "delete all reminders" leaves the timer for the pasta alone.
 - **"Be quiet and open YouTube" does both.** And "shut up Kyle" is not taken as meant for it.
-- **Corrections and lists of orders.** "Open Word, open Excel, open Spotify" opens all three, "close Notepad, don't close the calculator" leaves the calculator open, and "volume up ten" is ten more, not ten.
-- **Reminders and notes.** "Dentist on Tuesday the 29th at 3" does not ring today, "every day until Friday" does not ring for ever, and "take a note, never mind" saves nothing. Where it is not sure, a model reads the sentence.
+- **"Volume up ten" is ten more,** not ten.
 - **What you had copied is still there** after it draws or pastes for you: text, pictures, files and Excel cells, also when you stop it halfway.
-- **"Sent" comes as soon as your message stands in the chat.** A chat with an AI says "Working..." while it answers, and TerpPilot waited ten seconds for that to end. "Sending..." and "Queued" are still waited for.
 - **One press counts once in a browser.** Enter sent some forms twice, pressed a button twice and made two line breaks, and space wrote two spaces.
 - **You can type in another program meanwhile.** A shift, ctrl or alt that you held there changed its keys for the browser behind it: enter became ctrl+enter, which sends in many mails, and ctrl+a opened the search for tabs.
 - **Switching Firefox windows during typing.** TerpPilot checks which window will get the next letter after it waits for a key or checks the cursor. If you switched windows, it stops typing.
@@ -73,7 +68,6 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **With a model on your own PC the first answer after a start comes in about half the time.**
 - **One broken part no longer takes anything else down.** It costs its own answer only. You are told once which part it is, and `doctor.py` names it with what is wrong.
 - **You can talk sooner after a start, and what is over gives its memory back.** Talk no longer waits for the model for hard questions. A speech model you swapped for another one, the settings window you closed and old steps of undo are let go, and the installer leaves out about 70 MB that nothing uses.
-- **The line that installs TerpPilot, and "update yourself", work also in the first minutes after a release.** GitHub needs a moment until it shows the newest one everywhere. They told you that it had no checksum.
 - **It can stay open for days.** After your PC slept it comes back by itself, and a question that was open is asked again.
 - Words added to a long mail or note leave its links, its pictures and its end alone, also when you click somewhere else while they are being typed.
 - "Stop" counts from the first moment. Said while it was still pressing on the box, the whole text was typed all the same, and an address could still be opened.
@@ -105,7 +99,6 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **A hunt through the whole program for mistakes.** More than a hundred and fifty were made to happen first and then repaired, each with a test of its own. The ones you would have noticed most:
 - Settings, routines, plans, timers, calendars, window layouts and sticky notes could be gone, or start again from the first day, when a virus scanner looked at their file just as the PC started. It tries again for a moment now, and never writes over a file that it could not read.
 - "Stop", a yes or no, and what you type work while a call is still coming up. What you had asked for before a call dropped is no longer let go when the next one is slow to start.
-- "No cookies" pressed "Allow essential and optional cookies" on some pages.
 - On a PC in Russian, Japanese or another script that is not Latin, apps, windows, headphones and videos were mixed up, and the wrong file could be attached.
 - Numbers as half of the world writes them: 3,5 in a chart was drawn as 35, a right sum such as "1.25 x 1.25 = 1.5625" was marked as wrong in a letter, and a sheet that turned 1,5 into 15 was told as filled in.
 - "Tomorrow from six to ten am" is the morning, "1:20 h" of a recording is an hour and twenty minutes, and a "stop" at the very end of a job no longer slows down the next one.
@@ -115,11 +108,9 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - "Start recording" tells you when the recording is paused, and "unmute my mic" opens every microphone it had muted in OBS.
 - A backup keeps the copy it had when a virus scanner holds the new one, and undo says so when a backup's time is over.
 - A key of another service that you name to the setup moves to that service. In a hotel's Wi-Fi you are told to sign in there first, not to switch the router off.
-- "What came in" shows all of it, without what is settled by now. The Usage page counts no night with the lid closed as a call.
+- "What came in" leaves out what is settled by now. The Usage page counts no night with the lid closed as a call.
 - Dictation: ".NET", "C++" and "vitamin A" stay as you said them, and a word of your own beside a small one no longer swallows it.
 - Undo, or an agent, that moved a file which was open in another program left a second copy of it.
-- A slider with two handles, such as "price from ... to ...": a handle that is held up by the other one is no longer pulled the wrong way for a moment.
-- "Envoyer Ctrl+Alt+Suppr" in a French menu is a name of its own, not "Envoyer" with a shortcut behind it.
 - Without Cua Driver, the part that clicks and types, TerpPilot did not start at all. Now it talks, and says what is missing when a window is needed.
 - The guides were checked against the program sentence by sentence, above all what leaves your PC and what needs your yes. A page plays four recorded test runs again, one of them a mistake: [docs/demo](docs/demo/index.html).
 
