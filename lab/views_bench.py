@@ -28,7 +28,8 @@ TRUTH = r"""() => {
   const lines = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
   const add = (word, r) => {
     const last = lines.at(-1), before = last?.at(-1)
-    if (before && Math.abs(before[2] - r.top) < 3 && r.left >= before[1] + before[3] - 1 && r.left - before[1] - before[3] < 200) last.push([word, r.left, r.top, r.width, r.height])
+    if (before && Math.abs(before[2] - r.top) < 1 && Math.abs(r.left - before[1] - before[3]) < .5) { before[0] += word; before[3] += r.width }     // one word in two parts: an underlined first letter
+    else if (before && Math.abs(before[2] - r.top) < 3 && r.left >= before[1] + before[3] - 1 && r.left - before[1] - before[3] < 200) last.push([word, r.left, r.top, r.width, r.height])
     else lines.push([[word, r.left, r.top, r.width, r.height]])
   }
   while (walk.nextNode()) {
@@ -44,8 +45,8 @@ TRUTH = r"""() => {
     const text = e.tagName == "SELECT" ? e.selectedOptions[0]?.text : e.value || e.placeholder, r = e.getBoundingClientRect(), s = getComputedStyle(e)
     if (!text || /checkbox|radio|range|password/.test(e.type) || !seen(r)) continue
     pen.font = s.font; let x = r.left + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft); const high = parseFloat(s.fontSize) * 1.17
-    const free = r.right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight) - x - pen.measureText(text.trim().replace(/\s+/g, " ")).width
-    if (e.tagName == "INPUT" && free > 0) x += /right|end/.test(s.textAlign) ? free : s.textAlign == "center" ? free / 2 : 0      // numbers often stand at the right
+    const free = Math.max(0, r.width - parseFloat(s.borderLeftWidth) - parseFloat(s.borderRightWidth) - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - pen.measureText(text).width)
+    x += /right|end/.test(s.textAlign) ? free : s.textAlign == "center" ? free / 2 : 0       // amounts stand on the right
     const top = e.tagName == "TEXTAREA" ? r.top + parseFloat(s.paddingTop) : r.top + (r.height - high) / 2
     for (const word of text.split(/\s+/).filter(Boolean)) { const wide = pen.measureText(word).width; if (x + wide < r.right) add(word, {left: x, top, width: wide, height: high}); x += wide + pen.measureText(" ").width }
   }
@@ -57,15 +58,16 @@ TRUTH = r"""() => {
 }"""
 
 
-def tight(image, line):
-    """Text recognition gives the ink of a word, the page gives the room of its line."""
+BARE = "*, *::placeholder { -webkit-text-fill-color: transparent !important; text-decoration-color: transparent !important }"
+
+
+def tight(image, bare, line):
+    """Text recognition gives the ink of a word, the page gives the room of its line. bare: the same picture without its words, because a picture behind them is no ink, and pale words are."""
     out = []
     for text, x, y, wide, high in line:
         l, t, r, b = max(0, int(x)), max(0, int(y)), int(x + wide + 1), int(y + high + 1)
-        part = image[t:b, l:r].astype(np.int16)
-        if part.size:
-            ink = np.abs(part - np.median(part.reshape(-1, 3), axis=0)).max(axis=2)
-            ink = ink > max(12, min(60, .5 * ink.max()))        # small grey letters have less than 60 in them, and are read all the same
+        if r > l and b > t and image[t:b, l:r].size:
+            ink = cv2.absdiff(image[t:b, l:r], bare[t:b, l:r]).max(axis=2) > 24
             rows, cols = np.flatnonzero(ink.any(axis=1)), np.flatnonzero(ink.any(axis=0))
             if len(rows) and len(cols):
                 out.append((text, l + int(cols[0]), t + int(rows[0]), int(cols[-1] - cols[0] + 1), int(rows[-1] - rows[0] + 1)))
@@ -108,8 +110,11 @@ def shots(names, scales, themes):
                 for theme in themes:
                     page.goto(path.as_uri())
                     page.evaluate("dark => document.documentElement.classList.toggle('dark', dark)", theme == "dark")
-                    truth, image = page.evaluate(TRUTH), cv2.imdecode(np.frombuffer(page.screenshot(), np.uint8), 1)
-                    lines = [tight(image, [(t, *(v * scale for v in at)) for t, *at in line]) for line in truth["lines"]]
+                    photo = lambda: cv2.imdecode(np.frombuffer(page.screenshot(), np.uint8), 1)
+                    truth, image = page.evaluate(TRUTH), photo()
+                    page.add_style_tag(content=BARE)
+                    bare = photo()
+                    lines = [tight(image, bare, [(t, *(v * scale for v in at)) for t, *at in line]) for line in truth["lines"]]
                     yield path.stem, scale, theme, image, lines, *([dict(t, box=[v * scale for v in t["box"]]) for t in truth[k]] for k in ("things", "may"))
         browser.close()
 
