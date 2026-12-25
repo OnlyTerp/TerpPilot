@@ -248,11 +248,16 @@ def crowd(window, most=100):
 
 # ---- setting a value ------------------------------------------------------------
 def number(value):
-    m = re.fullmatch(r"\s*(-?[\d.,]+)\s*(%?).*", str(value))
+    m = re.fullmatch(r"\s*(-?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?![\d.])(?:,\d+)?|[\d.,]+))\s*(%?).*", str(value))
     if not m:
         raise ValueError(f"{value!r} is not a number")
-    said = m[1].replace(",", "." if re.fullmatch(r"-?\d+,\d\d?", m[1]) else "")        # 3,5 is three and a half
-    return float(said), bool(m[2])
+    said = re.sub(r"\s", "", m[1]).rstrip(".,")
+    if re.fullmatch(r"-?(?:\d{1,3}(?:\.\d{3})+,\d+|\d{1,3}(?:\.\d{3}){2,}|\d+,\d\d?|0,\d+)", said):      # 1.234,5 and 1.234.567 as half the world writes them, and 3,5 is three and a half
+        said = said.replace(".", "").replace(",", ".")
+    try:
+        return float(said.replace(",", "")), bool(m[2])
+    except ValueError:
+        raise ValueError(f"{value!r} is not a number") from None
 
 
 def put(window, row, value):

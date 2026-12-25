@@ -444,7 +444,7 @@ def anew(said):
 # What the speech model adds by itself when it goes quiet behind a request. Only as a sentence of its own: "search for thank you for watching" is a search
 ADDED = re.compile(r"(?i)(?<=[.!?\u2026])\s+(?:(?:thank you|thanks)(?: (?:so|very) much)? for watching|bye(?:[ -]bye)?|please subscribe)[\s.!]*$")
 # "No full screen" is not "no, full screen". The comma is all there is to tell them apart, so it is looked at before it is gone
-NONE_OF_IT = re.compile(r"(?i)^((?:\W*(?:please|okay|ok|hey|oh|and|so|terp ?pilot|terp)\b)*\W*)no (?=(?:(?:full ?screen(?: mode)?|scrolling|mute|muting|sound|music)(?:,? (?:please|thanks|thank you|now))*\W*$|(?:alarms?|timers?|reminders?)\b))")
+NONE_OF_IT = re.compile(r"(?i)^((?:\W*(?:please|okay|ok|hey|oh|and|so|terp ?pilot|terp)\b)*\W*)no (?=(?:(?:full ?screen(?: mode)?|scrolling|mute|muting|sound|music|(?:dark|light|night|airplane|flight) mode|night light|screen ?shots?|wi-?fi|bluetooth|captions?|subtitles?|dictation)(?:,? (?:please|thanks|thank you|now))*\W*$|(?:alarms?|timers?|reminders?)\b))")
 
 
 HUSHES = re.compile(r"(?:(?:turn|make|set|put) (?:it|this|that|the (?:volume|sound|music|video)) (?:up|down|to|at|(?:a (?:bit|little) )?(?:louder|quieter))|turn (?:up|down)|(?:the )?volume|louder|quieter|un ?mute|mute)\b")

@@ -592,6 +592,8 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         self.book = Path(host.data) / "media.json"
         try:
             self.kept = json.loads(self.book.read_text("utf-8"))
+            if not isinstance(self.kept, dict) or not all(isinstance(self.kept.get(x), list) for x in ("made", "renames")):
+                raise ValueError("not what belongs there")
         except (OSError, ValueError):
             self.kept = dict(made=[], renames=[])
 
