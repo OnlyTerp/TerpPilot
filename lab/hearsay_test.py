@@ -76,7 +76,7 @@ def session():
     def begin(voice, **chosen):
         soak.how(); parts.NOW = parts.read("none"); parts.NOW["voice"]["use"], parts.NOW["ears"]["use"], parts.NOW["addons"]["use"] = voice, "off", ["listen", "hearsay", "habits", "privacy"]; soak.seen.clear()
         s = soak.app.Session(soak.push, set(), soak.OUT / "data/calls"); (soak.OUT / "data").mkdir(exist_ok=True); (soak.OUT / "data/settings.json").write_text(json.dumps(chosen), "utf-8")
-        s.ears = Fake(model=1, up=Fake(wait=lambda t: True), talking=False, since=0.0, close=lambda: None, failed=None); s.host.listen.checked = 0.0; return s
+        s.ears = Fake(model=1, up=Fake(wait=lambda t: True), talking=False, since=0.0, feed=lambda data: None, close=lambda: None, failed=None); s.host.listen.checked = 0.0; return s
     def asks(text, yes=None, wait=30):
         """(what came of it, the question he got)"""
         back = soak.later(s, text, wait); hold = until(lambda: s.pending and s.pending.get("card"), 1.5 if yes is None else 8)

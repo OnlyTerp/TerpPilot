@@ -195,19 +195,23 @@ def halves():
     """A copy that does not get to its place leaves nothing behind. Runs also where there is no Windows, with a stand-in for its copying."""
     top = OUT / "halves"; src, to, half = put(top / "src/film.mkv", b"film" * 500), top / "to", "unfinished 1.terppilot"; put(to / "Documents/film.mkv", b"old"); was = copies.long, copies.k
     if os.name != "nt": copies.long, copies.k = lambda p: p, Fake(CopyFileExW=lambda a, b, *_: bool(shutil.copy2(a, b)), CreateMutexW=lambda *a: 1, WaitForSingleObject=lambda *a: 0, ReleaseMutex=lambda h: 1, CloseHandle=lambda h: 1)
-    def copied(name): copies.copy(str(src), str(to / name), str(to), name, half)
-    in_way = to / copies.EARLIER / "Documents/film.mkv/folder"; in_way.mkdir(parents=True)          # the version before has no place to go
-    check("the old one cannot be moved out of the way: no half file stays there", refuses(lambda: copied("Documents/film.mkv"), "", OSError) and (to / "Documents/film.mkv").read_bytes() == b"old" and not (to / half).exists(), os.listdir(to))
+    def copied(name): copies.copy(str(src), str(to / name), str(to), os.path.normpath(name), half)         # with Windows' own strokes, as a backup hands them over: long paths take no others
+    real_move = copies.os.replace
+    def scanned(end):
+        def move(a, b):
+            if str(a).endswith(end): raise PermissionError(13, "a virus scanner is looking at it")
+            real_move(a, b)
+        copies.os.replace = move
+    scanned("film.mkv")
+    try: said = refuses(lambda: copied("Documents/film.mkv"), "virus scanner", OSError)
+    finally: copies.os.replace = real_move
+    check("the old one cannot be moved out of the way: no half file stays there", said and (to / "Documents/film.mkv").read_bytes() == b"old" and not (to / half).exists(), os.listdir(to))
     real = copies.k; copies.k = Fake(**{x: getattr(real, x) for x in ("CreateMutexW", "WaitForSingleObject", "ReleaseMutex", "CloseHandle")}, CopyFileExW=lambda a, b, *_: real.CopyFileExW(a, b, *_) and src.open("ab").write(b"more"))
     check("a recording that is still being written: nor here", refuses(lambda: copied("Documents/new.mkv"), "being written", OSError) and not (to / "Documents/new.mkv").exists() and not (to / half).exists(), os.listdir(to))
     copies.k = real; copied("Documents/new.mkv"); check("and when it is done, it is copied", (to / "Documents/new.mkv").read_bytes() == src.read_bytes())
-    in_way.rmdir(); in_way.parent.rmdir(); real = copies.os.replace
-    def scanned(a, b):
-        if str(a).endswith(half): raise PermissionError(13, "a virus scanner is looking at the new copy")
-        real(a, b)
-    copies.os.replace = scanned
+    scanned(half)
     try: said = refuses(lambda: copied("Documents/film.mkv"), "virus scanner", OSError)
-    finally: copies.os.replace = real
+    finally: copies.os.replace = real_move
     film = to / "Documents/film.mkv"; check("the new copy cannot take its place: the one from before is back in it", said and film.is_file() and film.read_bytes() == b"old" and not (to / half).exists(), sorted(tree(to))); copies.long, copies.k = was
 
 
