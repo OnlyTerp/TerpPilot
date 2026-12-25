@@ -48,6 +48,9 @@ def held():
     a, b = put("clips/~1 Match.mp4", "video"), ROOT / "clips/Match.mp4"
     m = media.Media.__new__(media.Media); m.lock, m.kept, m.book = threading.RLock(), dict(made=[], renames=[]), ROOT / "media.json"
     scanned(a, 1.5); said = failed(lambda: m.done((a, b), "ready")); check("a scanner reads the finished video: it gets its name a moment later, and is not thrown away", said is None and b.exists(), said)
+    a, b = put("clips/~3 Long.mp4", "video"), ROOT / "clips/Long.mp4"; scanned(a, 1.5); one = threading.Thread(target=lambda: m.done((a, b), "ready")); one.start(); time.sleep(.2); t = time.time()
+    with m.lock: t = time.time() - t
+    one.join(); check("  and meanwhile the next video can be asked for", t < .5 and b.exists(), t)
     a, b, m.book = put("clips/~2 Cup.mp4", "video"), ROOT / "clips/Cup.mp4", put("media2.json", "{}"); free = locked(m.book)
     said = failed(lambda: m.done((a, b), "ready")); free(); check("  the list of videos cannot be written: the video still counts as made", said is None and b.exists(), said)
     one, two, real, n = put("trip/a.txt", "a"), put("trip/b.txt", "b"), os.rename, []

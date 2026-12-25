@@ -843,10 +843,15 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         return i
 
     def done(self, path, say):
+        import pc
+
+        def named():
+            with self.lock:                     # not for the whole wait: another video could not even be asked for meanwhile
+                to = free(path[1])              # somebody may have taken the name meanwhile
+                os.rename(path[0], to)
+                return to
+        path = path[0], pc.patient(named, 20)   # minutes of work, and a virus scanner reads such a file once it is written
         with self.lock:
-            path = path[0], free(path[1])       # somebody may have taken the name meanwhile
-            import pc
-            pc.patient(lambda: os.rename(*path), 20)        # minutes of work, and a virus scanner reads such a file once it is written
             self.kept["made"].append(str(path[1]))
             with contextlib.suppress(pc.Trouble):           # the video is there, also when the list of them cannot be written
                 self.keep()
