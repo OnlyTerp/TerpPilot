@@ -288,7 +288,8 @@ def no_way_through():
     script = (PUBLIC / "src/install.ps1").read_text("utf-8")
     body = script[script.index("$Stopped ="):script.index("$env:PYTHONUTF8")] + script[script.index("function Get-Why"):script.index("function Update-Path")]
     for text, want in [("ERROR: Could not install packages due to an OSError: [WinError 5] Access is denied", "Another program holds"), ("OSError: [Errno 28] No space left on device", "disk is full"),
-                       ("ProxyError('Cannot connect to proxy.', OSError('Tunnel connection failed: 407 Proxy Authentication Required'))", "proxy"),
+                       ("ProxyError('Cannot connect to proxy.', OSError('Tunnel connection failed: 407 Proxy Authentication Required'))", "wants a sign-in"), ("The remote server returned an error: (407) Proxy Authentication Required.", "wants a sign-in"),
+                       ("  Downloading x-1.0-py3-none-any.whl (407 kB)\nProxyError('Cannot connect to proxy.', NewConnectionError())", "HTTPS_PROXY to its address"),
                        ("SSLError(SSLCertVerificationError(1, 'CERTIFICATE_VERIFY_FAILED", "encrypted"), ("NewConnectionError: getaddrinfo failed\nERROR: No matching distribution found for x", "internet"),
                        ("ERROR: No matching distribution found for x", "Python 3.11"), ("(from versions: none)\nERROR: No matching distribution", "pypi.org did not answer"), ("NameResolutionFailure Der Remotename", "internet"), ("SendFailure Die zugrunde liegende Verbindung", "internet"),
                        ("ERROR: Could not install packages due to an OSError: [Errno 13] Permission denied: 'x'", "Another program holds"),
@@ -311,6 +312,26 @@ def no_way_through():
     check("  nor does the end of setup offer to try it once more", code == 1 and "Do that now?" not in said and "security software" in said[said.find("Almost"):], said)
     every = "\n".join(p.read_text("utf-8") for p in [*PUBLIC.glob("*.cmd"), PUBLIC / "get.ps1", *(PUBLIC / "src").glob("*.ps1"), PUBLIC / "src/doctor.py", PUBLIC / "src/configure.py"])
     check("  and nowhere is anybody told to weaken it", not re.search(r"(?i)exclusion|whitelist|allow ?list|(?:turn|switch) off (?:your |the )?(?:antivirus|defender|security)|allow what", every))
+
+
+def behind_a_company():
+    """A network that opens the encrypted connection, or wants a sign-in. Parts of the installer, with programs that only talk."""
+    script = (PUBLIC / "src/install.ps1").read_text("utf-8")
+    body = script[script.index("$Stopped ="):script.index("$env:PYTHONUTF8")] + script[script.index("function Say"):script.index("Write-Host ''\nWrite-Host \"  TerpPilot")]
+
+    def go(name, do):
+        root = HOME / f"company {name} [x]"
+        root.mkdir()
+        file = root / "do.ps1"
+        file.write_text(f"$Root = {quoted(root)}\n$Venv = Join-Path $Root '.venv'; $Half = Join-Path $Venv 'unfinished'; $Py = 'stand-pip'\n{body}\n{do}", "utf-8-sig")
+        r = subprocess.run([POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(file)], **HIDDEN)
+        return r.stdout + r.stderr
+    for version, own, twice in ("24.0", True, True), ("24.2", True, False), ("26.3", True, False), ("23.2.1", False, False):
+        said = go("pip " + version, f"""$site = Join-Path $Venv 'Lib/site-packages'; $null = New-Item -ItemType Directory -Force (Join-Path $site 'pip-{version}.dist-info'){", (Join-Path $site 'pip/_vendor/truststore')" if own else ""}
+function stand-pip {{ "pip was told: $args"; "pip was told: $args" | Out-Host; if ("$args" -like '*truststore*') {{ $global:LASTEXITCODE = 0 }} else {{ "SSLError(1, '[SSL: CERTIFICATE_VERIFY_FAILED]')"; $global:LASTEXITCODE = 1 }} }}
+"worked: $(Install-Packages @('-r', 'x.txt'))"; $Why""")
+        check(f"a company opens the encrypted connection, pip {version}: " + ("once more with the certificates of Windows" if twice else "it has done what it can, so it is said"),
+              said.count("pip was told") == 1 + twice and ("--use-feature=truststore -r x.txt" in said) == twice and ("worked: True" if twice else "worked: False") in said and "trusted-host" not in said, said)
 
 
 def wrong_places():
@@ -1070,7 +1091,7 @@ def the_proxy():
 
 if __name__ == "__main__":
     want = sys.argv[1:]
-    for part in (clean_install, by_hand, cut_off, the_ears, no_python, no_way_through, wrong_places, running, the_card, the_long_wait, the_window, starting, getting, removing, choosing, the_health_check, the_proxy):
+    for part in (clean_install, by_hand, cut_off, the_ears, no_python, no_way_through, behind_a_company, wrong_places, running, the_card, the_long_wait, the_window, starting, getting, removing, choosing, the_health_check, the_proxy):
         if part is clean_install or not want or any(w in part.__name__ for w in want):
             print(f"\n{part.__name__.replace('_', ' ')}", flush=True)
             try:

@@ -28,6 +28,7 @@ $Py = Join-Path $Venv 'Scripts\python.exe'
 $Half = Join-Path $Venv 'unfinished'            # there while packages go in. Still there at the next start: that was cut off
 $User = $env:USERPROFILE                        # not $HOME, which is a network drive on some company PCs
 $Stopped = 'The security software on this PC stopped this step. TerpPilot does not work around that.'
+$Unknown = 'The lines above say why. Run this again once that is solved: what is here already stays.'
 $env:PYTHONUTF8 = '1'
 $env:PYTHONHOME = $env:PYTHONPATH = $null         # another Python on this PC may have set these for all of them, and then none but that one starts
 
@@ -54,16 +55,17 @@ function Ask-Yes($text) {       # Enter alone is a yes, as the big Y says. Anyth
 function Get-Why($text) {       # what usually stands behind a failed download, and what to do about it
     switch -Regex ($text) {
         'No space left|ENOSPC|WinError 112|not enough space|0x80070070|0x80070027' { return 'The disk is full. Make room and run this again.' }
-        '\b407\b|ProxyError|Tunnel connection failed|ProxyNameResolution' { return 'The proxy of your network said no. Set the variable HTTPS_PROXY to its address (your IT knows it), open a new window and run this again.' }
-        'CERTIFICATE_VERIFY|SSLError|TrustFailure|SecureChannel' { return 'Something on the way opens the encrypted connection: a company network, an antivirus, or a Wi-Fi that wants you to sign in first. Open any page in your browser to see. If that is not it, try another network, or ask whoever manages this PC.' }
+        '\(407\)|failed: 407|407 Proxy' { return 'The proxy of your network wants a sign-in, and this step cannot give one. The variable HTTPS_PROXY does not help with that. Use another network, for example at home, or ask whoever manages this one to let this PC through without a sign-in. Then run this again.' }          # never with a password in that variable: everybody can read it there
+        'ProxyError|Tunnel connection failed|ProxyNameResolution' { return 'The proxy of your network said no. Set the variable HTTPS_PROXY to its address (your IT knows it), open a new window and run this again.' }
+        'CERTIFICATE_VERIFY|SSLError|TrustFailure|SecureChannel|trust relationship for the SSL' { return 'Something on the way opens the encrypted connection: a company network, an antivirus, or a Wi-Fi that wants you to sign in first. Open any page in your browser to see. If that is not it, try another network, or ask whoever manages this PC.' }
         'WinError (225|226|1260|4551)\b|0x800700E[12]|0x800704EC|0x800711C7|ScriptContainedMaliciousContent|malicious content|contains a virus|potentially unwanted' { return $Stopped }
         'WinError 206|WinError 3\]|Long Path' { return "The folder's name is too long for Windows. Move the folder to $User\TerpPilot and run install.cmd there." }
         'WinError 5\]|WinError 32\]|Errno 13\]|0x80070005|0x80070020|PermissionError|being used by another' { return 'Another program holds a file in this folder, often an antivirus that is still looking at it. Wait a minute and run this again.' }
-        'NewConnectionError|getaddrinfo|timed out|ConnectionError|NameResolution|ConnectFailure|Timeout|ConnectionReset|IncompleteRead|SendFailure|ReceiveFailure|ConnectionClosed|KeepAliveFailure' { return 'The download did not get through. Check the internet connection and run this again: what is here already stays.' }
+        'NewConnectionError|getaddrinfo|timed out|ConnectionError|NameResolution|ConnectFailure|Timeout|ConnectionReset|IncompleteRead|SendFailure|ReceiveFailure|ConnectionClosed|KeepAliveFailure|remote name could not be resolved|Unable to connect to the remote server' { return 'The download did not get through. Check the internet connection and run this again: what is here already stays.' }
         'from versions: none' { return 'pypi.org did not answer, or has nothing for this Python. Check the internet connection and run this again. If it stays like this, install Python 3.11 (64-bit), delete the folder .venv and try once more.' }
         'No matching distribution|Microsoft Visual C\+\+' { return 'There is no ready-made package for this Python. Install Python 3.11 (64-bit) next to it, delete the folder .venv and run this again.' }
     }
-    return 'The lines above say why. Run this again once that is solved: what is here already stays.'
+    return $Unknown
 }
 function Get-Codes($e) {        # Windows says it in his language, so the numbers behind it tell Get-Why what it was
     $said = "$($e.Message)"
@@ -228,6 +230,13 @@ function Start-Python($file) {          # from python.org, and only if its maker
         }
     }
 }
+function Get-Trust {        # pip 24.2 and newer goes by the certificates that Windows trusts, a company's own among them. Those since 23.3 can, when they are told to
+    $site = Join-Path $Venv 'Lib\site-packages'
+    if (-not (Test-Path -LiteralPath "$site\pip\_vendor\truststore")) { return }
+    foreach ($it in Get-ChildItem -LiteralPath $site -Filter 'pip-*.dist-info') {
+        if ($it.Name -match '^pip-(\d+\.\d+)' -and [version]$Matches[1] -lt [version]'24.2') { return '--use-feature=truststore' }
+    }
+}
 function Install-Packages([string[]]$What) {        # says what is big, so that nobody thinks it hangs, and everything if it fails
     $all = New-Object 'Collections.Generic.List[string]'
     $null = New-Item -ItemType File -Force $Half
@@ -241,6 +250,11 @@ function Install-Packages([string[]]$What) {        # says what is big, so that 
     if ($ok) { return $true }
     $all | Where-Object { $_ -match 'error' } | Select-Object -Last 6 | ForEach-Object { Note $_ }
     $script:Why = Get-Why ($all -join "`n")
+    $trust = Get-Trust
+    if ($trust -and $What -notcontains $trust -and ($all -match 'CERTIFICATE_VERIFY')) {
+        Note 'Trying once more with the certificates that Windows trusts. They are checked just as strictly'
+        return Install-Packages (@($trust) + $What)
+    }
     return $false
 }
 
