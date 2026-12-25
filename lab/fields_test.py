@@ -83,7 +83,7 @@ def typed():
         check("a saved text goes in as it is, whatever the box is called", (kept.write(texts={"my mail": "Sam.Lee@Example.com"}), into("Email", "Insert my mail."))[1], "Sam.Lee@Example.com"); kept.write(texts={})
         code = lambda before, said: into("app.py, Editor Group 1", said, app="Code.exe", url="", many=True, text=before)[len(before):]
         check("in code, and in a comment", (code("", "Loop over the users."), code("# ", "Loop over the users."), code("x = 1\n// ", "The lamp is here."), code("# Loop ", "The users."), code("x // ", "The users.")), ("loop over the users", "Loop over the users.", "The lamp is here.", "the users.", "the users"))
-        kept.write(programs={"field": "plain"}); check("switched off", into("Email", "Sam dot Lee at example dot com.", many=True), "Sam dot Lee at example dot com."); kept.path.unlink(); kept.look()
+        kept.write(programs={"field": "plain"}); check("switched off", into("Email", "Send it to sam.lee@example.com.", many=True), "Send it to sam.lee@example.com."); kept.path.unlink(); kept.look()
         half = [fields.put(" ".join("Sam dot Lee at example dot com".split()[:i]), "email", styles.unstopped) for i in range(1, 8)]; check("while they speak it only changes once it is an address", half, ["Sam", "Sam dot", "Sam dot Lee", "Sam dot Lee at", "Sam dot Lee at example", "Sam dot Lee at example dot", "sam.lee@example.com"])
     finally: dictate.Box.before = look
 

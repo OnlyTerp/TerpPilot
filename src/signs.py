@@ -107,6 +107,8 @@ def sign(kind, mark, sure, name, head, tail, pre, post):
             return head, "", mark, post + ("" if end else " ")          # the second one of two around a word
         if count and digit:
             return head, " ", mark, " "
+        if (begins or pre == "." or head.rstrip()[-1:] in tuple(".!?")) and re.match(r"\s*aside\b", tail, re.I):
+            return None
         if not end and (begins or pre == "." or re.match(r"[^.!?\n]{1,60}\basterisk\b", tail, re.I)):
             return head, "" if begins else pre.replace(",", "") + " ", mark, ""
         return None if begins else (head, "", mark, post + ("" if end else " "))

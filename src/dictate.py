@@ -213,6 +213,7 @@ def lines(m):
 
 def written(text, own=(), ordinary=lambda word: False):
     """What was heard, as it should be written."""
+    text = re.sub(r"\n{9,}", "\n" * 8, text)      # nobody wants more, and the rules below take long over hundreds
     text = outline.kept(text) + words.names(text[len(outline.kept(text)):])          # it takes stray marks from the beginning, and that of a list is none
     if tongue.code != "en":                     # the rules below are English: elsewhere "um" is a word, and "a a" as well
         text = tongue.breaks(mended(text, own, ordinary))
@@ -361,7 +362,7 @@ class NoPlace(NoBox):
 
 
 class Box:
-    own, open_end = (), ()          # words he wants written just so; the window and the end of the last text that was left without its full stop
+    el, own, open_end = None, (), ()          # words he wants written just so; the window and the end of the last text that was left without its full stop
     bars = {}                       # the address bar of each browser window
     latest = ()                     # the window and the end of what was typed last, and when: the page may not show it yet
     stood, trail, inner, sealed = "", "", False, False          # what stood before the cursor, the space behind his words, is it the middle of a sentence, is the box only to be read

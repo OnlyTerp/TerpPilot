@@ -32,7 +32,7 @@ AWAY = BEING | set("""home to out back into in for towards toward north south ea
 word = lambda text: (re.match(r"\W*([\w'\u2019-]*)", text)[1] or "").casefold().replace("\u2019", "'")
 
 NEXT = re.compile(r"\b(?:next|new) (?:list )?(?:item|bullet(?: point)?)\b|\bnext (?:point|number)\b|\banother bullet(?: point)?\b", re.I)
-POINT = re.compile(r"\b(?:(?:next|new) )?bullet[ -]?point\b", re.I)
+POINT = re.compile(r"\b(?:(?:next|new) )?bullet[ -]?point\b(?! (?:marks?|lists?|managers?|characters?|always)\b)", re.I)
 SUB = re.compile(r"\b(?:(?:next|new) )?sub[ -]?(?:bullet(?: point)?|point|item)\b|\bindent(?:ed)?(?: bullet(?: point)?)?\b", re.I)
 BOX = re.compile(r"\b(?:next )?(?:to[ -]?do item|check ?box(?: item)?)\b", re.I)
 OPEN = re.compile(r"\b(?:(?:start|begin|make|new) )?(?:a )?(?P<kind>number(?:ed)? list|bullet(?:ed|ted)?(?: point)? list|check ?list|to[ -]?do list)\b", re.I)
@@ -210,6 +210,8 @@ def made(text):
             if mark in ("", ",", ";") or not line[:size].strip():
                 continue
             follows = "\n" in rest[size:size + 2] or any(s - end <= size + 3 and w in ("open", "point") for s, _, w, _ in found[i + 1:])
+            if re.match(r"[\d,.]+ (?:miles?|met(?:er|re)s?|kilomet(?:er|re)s?|km|feet|yards|blocks|degrees)\b", rest):          # "heading 200 miles west"
+                continue
             if not (pause or word(rest) not in AWAY and len(line[:size].split()) < 11 and (m["n"] or follows)):
                 continue
             text_ = here.text.rstrip(" ")

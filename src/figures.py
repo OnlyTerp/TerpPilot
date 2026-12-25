@@ -293,6 +293,8 @@ def clock(hour, minute):
 
 def at_clock(m):
     before, after = m.string[max(0, m.start() - 25):m.start()], m.string[m.end():]
+    if m["h"].casefold() == "one" and not m["m"] and not m["h0"] and not m["dot"] and m["ap"] in "aA" and not re.search(r"\b(?:at|by|until|till|before|after|around|since|from|about|past|almost|nearly|to|is|was|it's) $", before, re.I):
+        return None                                 # "I for one am glad"
     if m["h0"] and not m["m0"] and m["to"].strip().casefold() in ("to", "till") and m["h0"].casefold() in ("five", "ten") and not re.search(r"\b(?:from|open|between|hours are|works?) $", before, re.I):
         return None                                 # "ten to five pm" is before five
     if MINUTES_TO.search(before) or m["to"] and re.search(r"\band\b", m["to"], re.I) and not re.search(r"\b(?:between|at) $", before, re.I):
@@ -429,8 +431,8 @@ def label(m):
     if m["x"]:
         return m["what"] + " " + DIGITS[m["x"].casefold()] + str(value(m["y"])) if what in ("room", "flight", "route", "suite", "apartment", "extension", "highway", "building") else None
     n = value(m["n"])
-    if n is None or n == 1 and (what in ("number", "level", "room", "floor", "question") or re.match(r" (?:of|has|is)\b", after)):
-        return None                                 # "number one", "to the question one has"
+    if n is None or n < 13 and what == "number" or n == 1 and (what in ("number", "level", "room", "floor", "question") or re.match(r" (?:of|has|is)\b", after)):
+        return None                                 # "number two" is a rank or a point in a list, "to the question one has"
     if m["to"]:
         n2 = value(m["n2"])
         return None if n2 is None or n2 == 1 else f"{m['what']} {n}{m['to'].lower()}{n2}"
