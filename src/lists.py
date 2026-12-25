@@ -87,7 +87,7 @@ TWO = rule((r"\b(?:salt and (?:pepper|vinegar)|mac(?:aroni)? and cheese|half and
 # What is heard between the things in a kitchen: "add eggs, Emma sit down, and milk", "milk or cream", "milk, not cream". And a run without commas: "eggs milk cheese". Somebody has to think about those
 _FOOD = "(?:milk|bread|butter|cheese|yogh?urt|flour|sugar|coffee|juice|bananas|apples|onions|potatoes|tomatoes|chicken|rice|pasta|ham)"
 MIXED = rule(rf"\b(?:sit|get|come|calm|settle|lie|climb) (?:down|off|out|up|back|over|away)\b|\bor\b|\bnot\b|\b{_FOOD} eggs\b|\beggs {_FOOD}\b|\b{_FOOD} {_FOOD} {_FOOD}\b")
-FILLS = rule(r"^(?:(?:also|just|maybe|perhaps|like(?= (?:an?|some|\d+|two|three|four|five|six|ten)\b))\s+)+|(?:[\s,]+(?:back|again|as well|too|also|maybe))+$")          # "put milk back on my shopping list"
+FILLS = rule(r"^(?:(?:also|just(?! (?:for|right)\b)|please(?! and\b)|maybe|perhaps|like(?= (?:an?|some|\d+|two|three|four|five|six|ten)\b))\s+)+|(?:[\s,]+(?:back|again|as well|too|also|maybe))+$")          # "put milk back on my shopping list"
 DOER = rule(r"(?:accept|answer|apply|arrange|ask|bake|book|bring|build|buy|call|cancel|change|charge|check|clean|collect|confirm|cook|defrost|delete|deliver|do|draft|drop|edit|email|empty|feed|fill|find|finish|fix|fold|follow|get|give|go|hang|install|iron|keep|learn|look|mail|"
             r"make|meet|message|mop|mow|move|order|organize|pack|paint|pay|phone|pick|plan|post|practice|prepare|print|put|rake|read|record|refill|register|remind|renew|repair|replace|reply|return|review|schedule|sell|send|set|sign|start|stop|study|submit|sweep|take|talk|tell|"
             r"test|text|throw|trim|try|unsubscribe|update|upload|vacuum|visit|walk|wash|water|wrap|write)\b")
@@ -187,7 +187,7 @@ def clean(item, shop=False):
         item = re.sub(rf"(?i)^another (?:({_NUM})|(?={UNIT}\b))(?= ?\w)", lambda m: f"{m[1] or 'one'} more" + " " * (not m[1]), item)       # "another 2 eggs" are 2 more
         item = re.sub(r"(?i)^(?:some more|some|the|buy|get)\s+(?=\w)", "", item)
         if not AMOUNT.fullmatch(item) and not re.match(r"(?i)a (?:lot|few|couple|dozen|half)\b", item):
-            item = re.sub(r"(?i)^an?\s+(?=\w)", "", item)
+            item = re.sub(r"(?i)^an?\s+(?!and\b)(?=\w)", "", item)
     return item
 
 
@@ -208,7 +208,7 @@ def pieces(text, name):
     hold = text
     for both in (TWO, HALF):
         hold = both.sub(lambda m: re.sub(r"(?i) and ", "\0", m[0]).replace(" & ", "\1"), hold)
-    gap = r"(?:\s*[,;]\s+(?:and (?:also |then )?|also |plus )?" + r"|\.\s+(?:and |also )*" * shop + r"|\s+(?:and(?: also| then)?|plus|as well as)\s+)" + r"|\s+&\s+(?=(?-i:[a-z\d]))" * shop         # "milk & eggs", but "Procter & Gamble"
+    gap = r"(?:\s*[,;]\s+(?:and (?:also |then )?|also |then |plus )?" + r"|\.\s+(?:and |also )*" * shop + r"|\s+(?:and(?: also| then)?|plus|as well as)\s+)" + r"|\s+&\s+(?=(?-i:[a-z\d]))" * shop         # "milk & eggs", but "Procter & Gamble"
     if not shop and DOER.match(hold):
         gap += rf"(?={DOER.pattern})"           # "call mom and dad, and pay the rent" are two things to do
     out = [clean(FILLS.sub("", x) if shop else x, shop) for x in re.split(gap, hold, flags=re.I)]

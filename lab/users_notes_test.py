@@ -43,22 +43,24 @@ for x, want in {"take a note the router password is on the fridge": "The router 
     check(x, on(x) == f"notes: {want}", on(x))
 
 # ---- lists ---------------------------------------------------------------------
-for x, want in {"put milk back on my shopping list": "milk", "put the milk back on my shopping list": "milk", "add milk again to my shopping list": "milk", "add milk as well to my shopping list": "milk", "add bread please to my shopping list": "bread", "add also bread to my shopping list": "bread",
+for x, want in {"put milk back on my shopping list": "milk", "add just for men to the shopping list": "just for men", "add just right cereal to the shopping list": "just right cereal", "add just milk to the shopping list": "milk", "add a and b batteries to the shopping list": "a and b batteries", "add an avocado to the shopping list": "avocado", "add milk, then eggs to the shopping list": "milk, eggs",
+                "put the milk back on my shopping list": "milk", "add milk again to my shopping list": "milk", "add milk as well to my shopping list": "milk", "add bread please to my shopping list": "bread", "add also bread to my shopping list": "bread",
                 "add like three apples to my shopping list": "three apples", "add eggs, please, to the shopping list": "eggs", "add bread, milk, please, to my shopping list": "bread, milk", "add maybe some juice to the shopping list": "juice",
                 "add baby back ribs to my shopping list": "baby back ribs", "add more milk to my shopping list": "more milk", "add half and half to my shopping list": "half and half", "also add bread to my shopping list": "bread", "add milk to the shopping list please": "milk",
                 "add um milk and uh eggs to the shopping list": "milk, eggs", "add oat milk to the shopping list": "oat milk", "add salt and vinegar chips to the shopping list": "salt and vinegar chips", "add two pints of milk to the shopping list": "two pints of milk",
                 "add extra virgin olive oil to my shopping list": "extra virgin olive oil", "add task lamp to my shopping list": "task lamp", "add two bottles of milk to my shopping list": "two bottles of milk", "add milk and eggs to my shopping list": "milk, eggs", "add M and M's to my shopping list": "M and M's"}.items():
     check(x, on(x) == f"shopping: {want}", on(x))
-for x, want in {"add P and L review to my to-do list": "P and L review", "add Q and A session to my to-do list": "Q and A session", "add profit and loss review to my to-do list": "profit and loss review", "add laundry and taxes to my to-dos": "laundry, taxes",
+for x, want in {"add pay rent, then call mom to my to-do list": "pay rent, call mom", "add P and L review to my to-do list": "P and L review", "add Q and A session to my to-do list": "Q and A session", "add profit and loss review to my to-do list": "profit and loss review", "add laundry and taxes to my to-dos": "laundry, taxes",
                 "add call Bo back to my to-do list": "call Bo back", "add following up with Sam to my to-do list": "following up with Sam"}.items():
     check(x, on(x) == f"to-do: {want}", on(x))
 check("is bread and milk on the shopping list", on("is bread and milk on the shopping list") == "has")
 
 # ---- programs ------------------------------------------------------------------
 for x in ("uninstall Steam later|uninstall Steam tomorrow|uninstall Zoom after the meeting|uninstall Steam but keep my games|uninstall Zoom no wait Teams|uninstall Zoom never mind|uninstall Zoom actually no|uninstall Discord not Spotify|uninstall Zoom instead|"
+          "uninstall VLC and install Spotify|uninstall Zoom and then open Teams|uninstall not Slack|uninstall nothing|uninstall Discord, not Slack|install Zoom and restart|"
           "install the dependencies|okay install the dependencies please|install the requirements|install the node modules|install the certificate|install my dotfiles|install the app").split("|"):
     check(f"left to the model: {x}", P.quick(x, None) is None, P.quick(x, None))
-for x, act, name in (("uninstall Steam", "remove", "Steam"), ("uninstall Zoom right now", "remove", "Zoom"), ("can you uninstall Teams and Zoom", "remove", "Teams and Zoom"), ("uninstall After Effects", "remove", "After Effects"), ("install VLC", "install", "VLC"), ("install python", "install", "python"), ("install Docker", "install", "Docker")):
+for x, act, name in (("uninstall Steam", "remove", "Steam"), ("uninstall Zoom right now", "remove", "Zoom"), ("can you uninstall Teams and Zoom", "remove", "Teams and Zoom"), ("uninstall After Effects", "remove", "After Effects"), ("install Adobe After Effects", "install", "Adobe After Effects"), ("install No Man's Sky", "install", "No Man's Sky"), ("install Never Alone", "install", "Never Alone"), ("install Command and Conquer", "install", "Command and Conquer"), ("install VLC", "install", "VLC"), ("install python", "install", "python"), ("install Docker", "install", "Docker")):
     s = P.quick(x, None) or {}
     check(x, (s.get("act"), s.get("name")) == (act, name), s)
 
@@ -73,12 +75,17 @@ NOW = dt.datetime(2026, 12, 24, 10, 0)
 for x, want in {"add a 30 minute call with Dana to my calendar tomorrow at two": ("call with dana", 14, 30), "put a 90 minute review on my calendar Tuesday at nine": ("review", 9, 90), "add a half hour call with Dana to my calendar tomorrow at two": ("call with dana", 14, 30),
                 "put a 2 hour block on my calendar Tuesday at nine": ("block", 9, 120), "put a quick 10 minute sync on my calendar Tuesday at nine": ("sync", 9, 10), "add an event tomorrow at three called budget review": ("budget review", 15, 60),
                 "add a workshop to my calendar on Tuesday at nine for 90 minutes": ("workshop", 9, 90), "put happy hour with Sam on my calendar Friday at five": ("happy hour with sam", 17, 60), "put flight UA 312 on my calendar Tuesday at nine": ("flight ua 312", 9, 60),
-                "put morning run on my calendar Tuesday at 7 am": ("morning run", 7, 60), "add an event called half year review on Tuesday at three": ("half year review", 15, 60), "put dentist on Thursday at 3 in my calendar": ("dentist", 15, 60)}.items():
+                "put morning run on my calendar Tuesday at 7 am": ("morning run", 7, 60), "add an event called half year review on Tuesday at three": ("half year review", 15, 60), "put dentist on Thursday at 3 in my calendar": ("dentist", 15, 60),
+                "put evening walk on my calendar tomorrow at 7": ("evening walk", 19, 60), "put night shift on my calendar tomorrow at 10": ("night shift", 22, 60), "put morning run on my calendar tomorrow at 6": ("morning run", 6, 60), "put date night on my calendar tomorrow at 7:30": ("date night", 19, 60),
+                "put evening shift on my calendar tomorrow from 4 to 12": ("evening shift", 16, 480), "put lunch on my calendar tomorrow from 11 to 12": ("lunch", 11, 60), "put night train on my calendar tomorrow from 10 to 6": ("night train", 22, 480), "put evening gown fitting on my calendar tomorrow at 10": ("evening gown fitting", 10, 60),
+                "schedule event table for 4 on Saturday at 7": ("table for 4", 19, 60), "schedule event lunch at Studio 54 tomorrow at 1": ("lunch at studio 54", 13, 60), "put gym on my calendar tomorrow from 5 to 6": ("gym", 17, 60), "put last minute shopping on my calendar tomorrow at 10": ("last minute shopping", 10, 60),
+                "put wait for the plumber on my calendar tomorrow at 9": ("wait for the plumber", 9, 60), "put no knead bread class on my calendar Saturday at 2": ("no knead bread class", 14, 60)}.items():
     e = mailweb.heard(reflex.plain(x), NOW)
     got = e and (e["title"], e["start"].hour, (e["end"] - e["start"]).total_seconds() / 60)
     check(x, got == want, got)
 for x in ("add an event tomorrow at half three called budget review|add an event tomorrow at 3ish called budget review|create an event Tuesday morning called budget review|schedule an appointment Friday afternoon with the auditor|add an event tomorrow after lunch called budget review|"
-          "add an event on Friday at 2|add an event on January 5th at noon|put a 2 hour block on my calendar Tuesday|add a 30 minute call to my calendar tomorrow from 2 to 4").split("|"):
+          "add an event on Friday at 2|add an event on January 5th at noon|put a 2 hour block on my calendar Tuesday|add a 30 minute call to my calendar tomorrow from 2 to 4|"
+          "schedule event lunch with Sam at 1 at Nando's tomorrow|put movie at 7:30 on my calendar tomorrow|schedule event lunch at 12:30 for two|schedule event lunch Saturday at ten to one|put party for 2 hours on my calendar tomorrow at 9|mark Friday as busy on my calendar|mark Friday off on my calendar|add the ten minute play festival to my calendar Saturday at 7|add a 24 hour race to my calendar Saturday at 10").split("|"):
     check(f"left to the model: {x}", mailweb.heard(reflex.plain(x), NOW) is None, mailweb.heard(reflex.plain(x), NOW))
 
 # ---- what to remember --------------------------------------------------------------
@@ -99,7 +106,7 @@ check("a layout and one more thing to do are two", saved("save this layout as my
 check("a name with an and in it", (saved("save this layout as my work setup"), saved("save this layout as research and writing")) == ("work", "research and writing"), saved("save this layout as research and writing"))
 G = guide.Guide(HOST); window = Fake(rows={})
 check("go back, without a guide, is not the guide's", G.quick("go back", window) is None)
-G.lesson = Fake(open=True, lending=None)
+G.lesson = Fake(open=True, lending=None, past=["a step before this one"])
 for x, act in (("go back", "back"), ("back", "back"), ("go back a step", "back"), ("go back please", "back"), ("skip this", "skip"), ("go back to the calendar", None)):
     check(f"in a guide: {x}", (G.quick(x, window) or {}).get("act") == act, G.quick(x, window))
 
