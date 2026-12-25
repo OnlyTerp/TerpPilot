@@ -222,6 +222,15 @@ public enum Gate {
         }
     }
 
+    private static let fileName = Rule(#"\W*(?:save as|export as|name|go to(?: the)? folder|go to)\W*"#, .caseInsensitive)
+    /// The window of macOS for saving or opening a file, if that is what is open here: its own button. Not in a browser, where a file that is opened goes to a site.
+    static func filePanel(_ s: Screen) -> Row? {
+        guard s.dialog != nil, !s.isBrowser else { return nil }
+        let buttons = s.rows.filter { $0.kind == .button && !$0.web }
+        guard buttons.contains(where: { $0.label == "Cancel" }) else { return nil }
+        return buttons.first { $0.enabled && ["Save", "Open", "Choose", "Export", "Go"].contains($0.label) }
+    }
+
     private static func key(_ keys: String, _ s: Screen, _ at: Row?, _ typed: (box: String, text: String)?, _ spoken: String?, _ known: () -> String, _ picked: Bool) -> String? {
         guard let c = Chord(keys) else { return nil }                       // no such key: nothing will be pressed
         // A shortcut is judged by the menu command behind it: ⇧⌘D sends the mail.
@@ -237,6 +246,10 @@ public enum Gate {
         // A page has commands on single letters, and no menu says which. Where text is written they are letters, and those of a video are known.
         if plain, c.key.count == 1, s.isBrowser || at?.web == true, at?.kind.holdsText != true, !Film.isOpen(s.url) { return "Press \(keys) in \(s.app), where no text box is chosen. A page can take letters for commands" }
         let box = at?.name ?? typed?.box ?? "", text = (at.map { s.whole($0) }).flatMap { $0.isEmpty ? nil : $0 } ?? typed?.text ?? ""
+        // In the window for saving or opening a file, return is the button of that window, and is asked about as that button is. Nothing is sent to anybody there.
+        if c.key == "return", c.mods.isEmpty, let r = at, r.kind.holdsText, r.kind != .area, !r.web, let b = filePanel(s), fileName.full(r.name) != nil || text.hasPrefix("/") || text.hasPrefix("~") {
+            return s.dialog.flatMap { dialog(b.name, $0) } ?? press(b, typed)
+        }
         if c.key == "return" {
             // A new line. In a page a box of one line has none: there every return sends the form.
             if at.map({ $0.kind.holdsText && (!$0.web || $0.kind == .area) }) ?? !s.isBrowser, c.mods == [.alt] || c.mods == [.shift] && at?.web == true { return nil }

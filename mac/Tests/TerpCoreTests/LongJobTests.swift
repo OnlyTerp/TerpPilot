@@ -89,3 +89,32 @@ private let list = "Do these six things in order: 1. write line 1. 2. write line
     @Test(arguments: ["continue to the next page", "go on to the settings", "resume the video", "finish the email to Ada", "yes", "go ahead", "the rest of the page"])
     func isNoResume(_ t: String) { #expect(!Words.resumes(t)) }
 }
+
+// The window of macOS for saving a file. Return there is its Save button, and saving a file is not sending anything.
+
+private func panel(_ field: String, _ value: String, button: String = "Save", kind: Kind = .field, texts: [String] = ["Save As:", "Tags:", "Where:"]) -> Fake {
+    let s = Fake([Row(id: 1, kind: kind, label: field, value: value), Row(id: 2, kind: .button, label: "Cancel"), Row(id: 3, kind: .button, label: button)] + texts.enumerated().map { Row(id: 10 + $0.offset, kind: .text, label: $0.element) })
+    s.dialog = texts; s.at = 1; s.app = "TextEdit"; return s
+}
+private func key(_ k: String, _ s: Fake) -> String? { Gate.risk(Step(["do": "key", "keys": k]), s, typed: nil, spoken: "save it as expenses-clean.csv in the work folder") }
+
+@Suite struct SavingAFile {
+    @Test func returnInTheNameOfAFileIsNoSending() { #expect(key("return", panel("Save As:", "expenses-clean.csv")) == nil); #expect(key("return", panel("Export As:", "report.pdf", button: "Export")) == nil) }
+    @Test func aFolderToGoTo() { #expect(key("return", panel("", "~/skybench/work", button: "Open")) == nil) }
+    @Test func replacingIsStillAskedAbout() {
+        let s = panel("Save As:", "a.txt", button: "Replace", texts: ["“a.txt” already exists. Do you want to replace it?"])
+        #expect(key("return", s) != nil); #expect(Gate.risk(Step(["do": "click", "id": 3]), s, typed: nil) != nil)
+    }
+    @Test func whatTheDialogSaysCounts() { #expect(key("return", panel("Save As:", "a.txt", texts: ["Saving will delete the older versions"])) != nil) }
+    @Test func aMessageBesideASaveButtonIsStillSent() { #expect(key("return", panel("Message", "hi all")) != nil); #expect(key("return", panel("Save As:", "hi all", kind: .area)) != nil) }
+    @Test func notInABrowser() { let s = panel("Save As:", "a.txt"); s.isBrowser = true; #expect(key("return", s) != nil) }
+    @Test func notWithoutTheWindow() { let s = panel("Save As:", "a.txt"); s.dialog = nil; #expect(key("return", s) != nil) }
+    @Test func aPageInsideAnApp() { let s = panel("Save As:", "a.txt"); s.rows[0].web = true; #expect(key("return", s) != nil) }
+}
+
+@Suite struct YesNoStopAsOnWindows {
+    @Test(arguments: ["Oh no, stop!", "oh stop", "Oh, cancel that"]) func stops(_ t: String) { #expect(Words.isStop(t)) }
+    @Test(arguments: ["Sure, why not", "Yeah, no problem", "why not", "No problem"]) func yes(_ t: String) { #expect(Words.verdict(t) == true) }
+    @Test(arguments: ["You sure?", "why not send it tomorrow", "no", "not now", "no problem with waiting, so don't"]) func isNoYes(_ t: String) { #expect(Words.verdict(t) != true) }
+    @Test func aYesToSomethingElse() { #expect(Words.verdict("sure why not", to: "Delete 3 files") == true) }
+}
