@@ -10,6 +10,7 @@ import page, results as R
 from pc import Trouble
 from pilot import Unsure
 from results_rows import MORE, PAGES, ROLES
+import bigsites_rows
 bad, clock = [], time.perf_counter
 
 
@@ -189,6 +190,33 @@ def words_alone():
     ms = 1000 * (clock() - t) / 20 / (len(AT_ONCE) + len(NOT)); check("quick enough to ask while he talks", ms < 1, f"{ms:.2f} ms each")
 
 
+def big_sites():
+    """Pages built like those of the big shops and portals, whose hidden words, side bars and numbered pages are harder than those of the others here."""
+    import sift, trail
+    some = lambda n: [dict(id=k, role=bigsites_rows.ROLES[r], at=(a, b, c, d), label=label, value=next((x for x in more if isinstance(x, str)), ""), enabled=0 not in more, selected=None, web=True, el=None) for k, (r, a, b, c, d, label, *more) in enumerate(bigsites_rows.PAGES[n])]
+    for name, here, want, pager, count in (
+            ("marketplace", "https://www.zonda.example/s?k=desk+lamp", [("Brightwell LED", 24.99, 39.99, 4.6, None, True), ("Lumora Swing", 31.49, 41.99, 4.4, True, True), ("Oakfen", 22.95, None, 4.7, None, False), ("Pellar", 17.99, None, 4.2, None, False), ("Harrowgate", 54, 60, 4.8, True, False), ("Tindle", 13.99, None, 4.1, None, False)], (1, "page=2"), 10000),
+            ("hotels", "https://www.stayo.example/searchresults.html?ss=Denver&checkin=2027-01-10", [("The Larkspur Hotel", 1312, 1640, 8.7, None, False), ("Copperline", 702, None, 7.9, None, False), ("Hotel Merriton", 2105, None, 9.2, None, False), ("Quarry Street", 498, 590, 6.8, None, False), ("Bluebird", 1010, None, 8.3, None, False)], (1, "Next page"), None),
+            ("brasil", "https://www.lojinha.example/busca/tenis", [("T\u00eanis Corredor", 1078.92, 1499, 4.7, True, True), ("Sand\u00e1lia", 49.9, None, 4.5, None, False), ("T\u00eanis Casual", 189.9, 299.9, 4.8, True, False), ("Chinelo", 39.99, None, 4.2, None, False), ("Bota", 527.2, 659, 4.6, True, False), ("T\u00eanis Infantil", 119.92, 159.9, 4.4, None, False)], (1, "Desde_49"), 4512),
+            ("kleidung", "https://www.kleidora.example/damenbekleidung-maentel/", [("Adler", 1299.99, None, None, None, True), ("NORDWIND", 89.95, 129.95, None, None, False), ("Esmera", 59.99, None, None, None, False), ("Tilda", 149, 199, None, None, False), ("NORDWIND", 74.95, None, None, None, False), ("Fjellmark", 45, 60, None, None, False)], (1, "p=2"), 12480),
+            ("jobs", "https://www.hiredeck.example/jobs?q=warehouse&l=Austin%2C+TX", [("Warehouse", 19.5, None, None, None, False), ("Night", 18, None, None, None, False), ("Forklift", 21, None, None, None, False), ("Inventory", None, None, None, None, False), ("Shipping", None, None, None, None, False)], (1, "start=10"), 1240),
+            ("auction", "https://www.gavelo.example/sch/i.html?_nkw=camera", [("Vintage", 84.99, None, None, False, True), ("Olmar", 31, None, None, False, False), ("Camera Leather", 9.99, None, None, True, False), ("Rollo", 120, 150, None, True, False), ("Fuhina", None, None, None, False, False)], (1, "_pgn=2"), 12000)):
+        page_, got = some(name), R.cards(some(name), ())
+        told = [(w[0] if i.name.startswith(w[0]) else i.name, None if R.torn(i) else i.price, i.old, i.rating, i.free, i.ad) for i, w in zip(got or [], want)]
+        check(f"like a big site: {name}", len(got or []) == len(want) and all(t[:2] == w[:2] and t[3:] == w[3:] and t[2] in (w[2], None) for t, w in zip(told, want)), told)
+        p = trail.pager(page_, here); check(f"its pages: {name}", p and p.now == pager[0] and p.next and pager[1] in f"{p.next['value']} {p.next['label']}", p and (p.now, p.next))
+        check(f"how many it says: {name}", sift.number_of(page_) == count, sift.number_of(page_))
+        links = [r["label"] for r in trail.results(page_, here)]; check(f"no filter among its results: {name}", all(any(w[0] in x for w in want) for x in links), links)
+        wrong = []
+        for top in range(0, 900, 90):
+            part = R.cards([dict(r, at=(r["at"][0], r["at"][1] - top, r["at"][2], r["at"][3] - top)) for r in page_ if r["at"][3] > top and r["at"][1] < top + 700], (0, 0, 1280, 700))
+            wrong += [(top, i.name, i.price) for i in part or [] if not i.cut and not R.torn(i) and not any(i.name.startswith(w[0]) and i.price == w[1] for w in want)]
+        check(f"scrolled: {name}", not wrong, wrong)
+    links = [r["label"] for r in trail.results(some("auction"), "https://www.gavelo.example/sch/i.html?_nkw=camera")]; check("the word for an advert at the lower end of its box is not about the next one", any("Olmar" in x for x in links) and not any("Vintage" in x for x in links), links)
+    check("a cart with nothing in it is no search that found nothing", all(sift.number_of([dict(role="Text", label=x, at=(0, 0, 90, 20))]) is None for x in ("0 items in cart", "0 items in your cart", "2 items in basket")) and sift.number_of([dict(role="Text", label="0 items found", at=(0, 0, 90, 20))]) == 0)
+    check("the button behind the one that sorts does not sort", [r["label"] for r in sift.sorters([dict(id=n, role=r, label=x, value="", at=(90 * n, 0, 90 * n + 80, 20)) for n, (r, x) in enumerate((("Button", "Sort by: Best match"), ("Text", "Sort by: Best match"), ("Button", "Save")))])] == ["Sort by: Best match"])
+
+
 def opening():
     """Everything but the window: a page that is only its rows."""
     all_, asked, pressed = rows("shop"), [], []
@@ -234,5 +262,5 @@ def pages_too():
 if __import__("os").environ.get("TERPPILOT_LAB") == "hidden" and "page" not in sys.argv: sys.argv.append("page")         # lab/hidden.py wants the part with a browser
 if "page" in sys.argv: pages_too()
 else:
-    for part in (money, keys, lists, layouts, screens, answers, words_alone, opening): part()
+    for part in (money, keys, lists, layouts, screens, answers, words_alone, big_sites, opening): part()
 print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.exit(bool(bad))
