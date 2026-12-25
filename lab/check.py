@@ -108,6 +108,7 @@ def name(test): return re.sub(r"_test$", "", Path(test.split()[0]).stem)
 
 
 TESTS.insert(20, "onair_test.py words")
+TESTS.append("pc_ver_test.py")
 
 TESTS.append("pc_arm_test.py")
 
