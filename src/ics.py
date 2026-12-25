@@ -20,6 +20,7 @@ EPOCH, DAY = datetime(1970, 1, 1), 86400
 DAYS = "MO TU WE TH FR SA SU".split()
 LONG = 3660                 # days one entry can last
 MANY, MOST = 50000, 3000    # steps of one rule at most, and times it gives. Strangers can put an invitation into a calendar, and none of them may keep this busy
+CROWDED = 96                # times that a rule gives for one day at most: every quarter of an hour
 WANTED = {b"BEGIN", b"END", b"UID", b"DTSTART", b"DTEND", b"DURATION", b"RRULE", b"RDATE", b"EXDATE", b"RECURRENCE-ID", b"SUMMARY", b"LOCATION", b"STATUS", b"TRANSP", b"SEQUENCE", b"LAST-MODIFIED",
           b"ATTENDEE", b"X-WR-CALNAME", b"X-MICROSOFT-CDO-BUSYSTATUS", b"TZID", b"TZOFFSETFROM", b"TZOFFSETTO"}
 LINE = re.compile(r'([\w-]+)((?:;[^=:;"]+=(?:"[^"]*"|[^":;])*)*):(.*)', re.S)
@@ -91,7 +92,7 @@ class Own(Zone):
         if until is None or at > until:
             until, all_ = at + 5 * 366 * DAY, set()
             for start, old, new, rule, more in self.changes:
-                walls = [start, *more] + (list(Rule(rule, start, lambda w, old=old: secs(w) - old).walls(start, EPOCH + timedelta(seconds=until))) if rule else [])
+                walls = [start, *more] + (list(islice(Rule(rule, start, lambda w, old=old: secs(w) - old).walls(start, EPOCH + timedelta(seconds=until)), MOST)) if rule else [])
                 all_ |= {(secs(w) - old, new) for w in walls}
             self.known = until, times, offsets = until, [t for t, _ in sorted(all_)], offsets[:1] + [o for _, o in sorted(all_)]
         return offsets[bisect_right(times, at)]
@@ -120,13 +121,16 @@ class Rule:
 
     def __init__(self, text, start, stamp):
         p = dict(x.split("=", 1) for x in text.upper().replace(" ", "").split(";") if "=" in x)
-        numbers = lambda name: [int(x) for x in p.get(name, "").split(",") if x]
+        numbers = lambda name: sorted({int(x) for x in p.get(name, "").split(",") if x})
         self.start, self.stamp, self.freq = start, stamp, p["FREQ"]
         self.step = dict(YEARLY=0, MONTHLY=0, WEEKLY=7 * DAY, DAILY=DAY, HOURLY=3600, MINUTELY=60, SECONDLY=1)[self.freq]
         self.every, self.count, self.first = max(1, int(p.get("INTERVAL", 1))), int(p.get("COUNT", 0)), DAYS.index(p.get("WKST", "MO"))
         self.months, self.dates, self.yeardays, self.weeks, self.pick = map(numbers, ("BYMONTH", "BYMONTHDAY", "BYYEARDAY", "BYWEEKNO", "BYSETPOS"))
         self.hours, self.minutes, self.seconds = map(numbers, ("BYHOUR", "BYMINUTE", "BYSECOND"))
-        self.days = [(int(x[:-2] or 0), DAYS.index(x[-2:])) for x in p.get("BYDAY", "").split(",") if x]
+        self.days = sorted({(int(x[:-2] or 0), DAYS.index(x[-2:])) for x in p.get("BYDAY", "").split(",") if x})
+        listed = (*self.months, *self.dates, *self.yeardays, *self.weeks, *self.pick, *self.hours, *self.minutes, *self.seconds, *(n for n, _ in self.days))
+        if not 0 < self.step < DAY and len(self.hours or [0]) * len(self.minutes or [0]) * len(self.seconds or [0]) > CROWDED or any(abs(n) > 366 for n in listed):
+            raise ValueError("too much for one day")        # all of these are worked out before one of them is counted
         self.until = p.get("UNTIL", "")
         self.end = moment(self.until)[0] if self.until else None
 
@@ -138,7 +142,7 @@ class Rule:
 
     def walls(self, since, until):
         """Its starts from one time on the wall to another. The first one is always the entry's own, also where the rule would not have it."""
-        s, n = self.start, 1
+        s, n, made = self.start, 1, 0
         if since <= s <= until:
             yield s
         k = 0
@@ -151,6 +155,9 @@ class Rule:
             except (OverflowError, ValueError):         # the year 10000
                 return
             if began > until:
+                return
+            made += len(all_)
+            if made > MANY:                             # also those count that are before the time he asked about
                 return
             all_ = sorted(set(all_))
             if self.pick:

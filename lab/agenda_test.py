@@ -112,6 +112,13 @@ def format_():
         except ics.NoCalendar: check(f"{name} is no calendar", True)
     t = time.perf_counter(); c = ics.Calendar(cal("DTSTART:19700101T000000Z\nRRULE:FREQ=SECONDLY", B + "19700101T000000\nRRULE:FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30", B + "20200101T000000\nRRULE:FREQ=DAILY;INTERVAL=0"), HOME)
     n = len(c.between(at("2026-12-23"), at("2026-12-24"))); check("a rule made to keep it busy does not", time.perf_counter() - t < 2, (n, time.perf_counter() - t))
+    upto, dent = lambda n, a=0: ",".join(map(str, range(a, n))), "SUMMARY:Dentist\n" + B + "20261223T100000"; quarters = f"BYHOUR={upto(24)};BYMINUTE=0,15,30,45"
+    for name, rule, more, most in (("many times a day, all different", f"FREQ=YEARLY;BYMONTHDAY={upto(32, 1)};BYHOUR={upto(24)};BYMINUTE={upto(60)}", "", 2), ("the same time again and again", "FREQ=DAILY;" + ";".join(f"{x}=" + ",".join("0" * 40) for x in ("BYHOUR", "BYMINUTE", "BYSECOND")), "", 2),
+                                   ("all of it counted since long ago", f"FREQ=YEARLY;COUNT=999999999;BYMONTHDAY={upto(32, 1)};{quarters}", "", 2), ("in a zone of its own", "FREQ=DAILY", OWN.replace("BYDAY=-1SU;BYMONTH=10", f"BYMONTHDAY={upto(32, 1)};{quarters}"), 2), ("every quarter of an hour is still read", f"FREQ=DAILY;{quarters}", "", 97)):
+        begins = "DTSTART;TZID=Customized Time Zone:20261201T000000" if more else B + ("00010101T000000" if "COUNT" in rule else "20261201T000000"); t = time.perf_counter()
+        got = ics.Calendar(cal(f"{begins}\nRRULE:{rule}", dent, more=more), HOME).between(at("2026-12-23"), at("2026-12-24")); took = time.perf_counter() - t
+        check(f"a crowded rule does not keep it busy: {name}", took < 2 and "Dentist" in [e.name for e in got] and (most < 97 and len(got) <= most or len(got) == most), (len(got), took))
+    check("a rule by the minute, with the hours it is for, is still read", len(ics.Calendar(cal(B + f"20261223T000000\nRRULE:FREQ=MINUTELY;BYHOUR={upto(17, 8)};BYMINUTE={upto(60)}"), HOME).between(at("2026-12-23"), at("2026-12-24"))) == 541)
     look, ics.Windows.__init__ = ics.Windows.__init__, lambda self, name: time.sleep(.05) or look(self, name); ics.ZONES.pop("Asia/Tokyo", None); got = []
     many = [threading.Thread(target=lambda: got.append(ics.zone("Asia/Tokyo"))) for _ in range(4)]; [t.start() for t in many]; [t.join() for t in many]; ics.Windows.__init__ = look
     check("two calendars read at once both get the zone", len(got) == 4 and None not in got, got)
