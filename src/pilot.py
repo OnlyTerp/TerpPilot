@@ -980,9 +980,11 @@ def moved(had, now, i, name):
     if fits or not level or i not in is_ or is_[i] in was.values():
         return None
     # what stands beside it says something else now, as a number does after a press on its plus. But where nothing is left of what only its line said, it is another line
-    says = lambda part: {re.sub(r"[\W\d_]+", "", str(x)) for row in part for x in row[1:]} - {"", "None"}
-    own = says(was[i]) - {x for n in old if n != i for x in says(was[n])}
-    return i if not own or own & says(is_[i]) else None
+    says = lambda part: list(dict.fromkeys(t for row in part for x in row[1:] if (t := re.sub(r"[\W\d_]+", "", str(x))) not in ("", "None")))
+    others, still = {x for n in old if n != i for x in says(was[n])}, says(is_[i])
+    own = [x for x in says(was[i]) if x not in others]
+    # what a line is about stands first in it, and is seldom short: with "Ned, Rome" where "Flo, Rome" was, "Rome" alone does not make it the same line
+    return i if not own or own[0] in still and 2 * sum(x in still for x in own) >= len(own) else None
 
 
 def above(then, now, id, meant):

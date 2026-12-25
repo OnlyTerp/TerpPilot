@@ -123,7 +123,7 @@ def rules():
     t = first(put(odd, [40, 240], {1}))
     check("a letter in a number, a lost point and a gap are named, and none of them is changed", {r for r, c, _ in t.doubts} == {2, 3, 7} and t.rows == odd, (t.doubts, t.rows))
     said = tablepic.report(t)
-    check("he hears which cells", "row 3, Sum ('1O.20'" in said and "12 rows" not in said and "13 rows and 2 columns" in said, said)
+    check("he hears which cells, without what stands in them: a model may read this answer later", "row 3, column 2 (" in said and not any(x in said for x in ("1O.20", "1720", "4 .10", "Sum")) and "12 rows" not in said and "13 rows and 2 columns" in said, said)
     image = np.full((200, 420, 3), 255, np.uint8)
     some = [q for q in put(rows, [40, 160, 340], {2})]
     for q in some:
@@ -150,9 +150,22 @@ def rules():
     copied, asked, yes = [], [], [True]
     host = Fake(system=Fake(copied=copied.append), approve=lambda what, chosen: asked.append(what) or yes[0])
     a, eyes = across.Across(host), Fake(lines=put(rows, [40, 160, 340], {2}), read=None, size=1.0, lock=__import__("threading").RLock())
-    w = Fake(canvas=(0, 0, 500, 400), blind=False, sight=eyes); w.look = lambda: w
-    check("copy this table is known where the window is a picture", [a.quick(x, w) for x in ("copy this table", "Copy the second table to the clipboard.")] == [dict(do="lift"), dict(do="lift", nth="second")])
-    check("and left to the brain everywhere else", a.quick("copy this table", Fake(canvas=None, blind=False)) is None and a.quick("copy this table", None) is None and a.quick("copy this table into the budget sheet", w) is None and a.quick("copy this", w) is None)
+    def win(canvas=(0, 0, 500, 400), blind=False, **more):
+        """As every new request finds it: what is a picture in it is only known once it was read."""
+        w = Fake(canvas=None, blind=False, seen=0, sight=eyes, **more)
+        def read(): w.canvas, w.blind, w.seen = canvas, blind, w.seen + 1; return w
+        w.read = w.look = read; return w
+    real, grids, plain, lift = across.tables, [], put([["Only a line"]], [40]), dict(do="lift"); across.tables = lambda *b, **k: grids
+    check("copy this table is known where the window is a picture, also before anybody has read it", [a.quick(x, win()) for x in ("copy this table", "Copy the second table to the clipboard.")] == [lift, dict(lift, nth="second")] and a.quick("copy this table", win(None, True)) == lift)
+    check("and left to the brain everywhere else", a.quick("copy this table", win(None)) is None and a.quick("copy this table", None) is None)
+    w = win(); check("no window is read for another sentence", a.quick("copy this table into the budget sheet", w) is None and a.quick("copy this", w) is None and not w.seen)
+    w = win(hasty=True); check("nor while he may still go on", a.quick("copy this table", w) is None and not w.seen)
+    grids.append("a real one"); check("a page with a large picture and a table of real cells is left to the brain", a.quick("copy this table", win()) is None); grids.clear()
+    host.gdocs = Fake(fits=lambda w: "spreadsheets"); check("so is a Google sheet, which is painted", a.quick("copy this table", win()) is None); host.gdocs = None
+    eyes.lines, was = plain, eyes.lines; check("and a picture without a table: the request goes on to the brain", a.quick("copy this table", win()) is None); eyes.lines = was
+    def shut(): raise across.page.Private("private")
+    w = win(); w.read = shut; check("nothing of a private window is told", a.quick("copy this table", w) is None)
+    across.tables = real; w = win()
     said = a.serve(dict(do="lift"), w)
     check("it is copied with tabs, and he hears how much", copied == ["\r\n".join("\t".join(r) for r in rows)] and "5 rows and 3 columns" in said, (copied, said))
     copied.clear(); one = eyes.lines

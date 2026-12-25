@@ -1824,7 +1824,7 @@ class Page(Window):
             left, up, wide, high = hit.accLocation(0)
             at = left, up, left + wide, up + high
             if inside(box, at):
-                return inside(at, box) and not self.other(r, way)       # up to the control itself, or past it: then it lies there without being part of it
+                return inside(at, box) and not self.other(r, way + [hit])       # up to the control itself, or past it: then it lies there without being part of it
             way.append(hit)
             hit = hit.accParent
             hit = hit and hit.QueryInterface(U.IAccessible)
@@ -1897,8 +1897,14 @@ class Page(Window):
                     if self.owns(r, box):
                         return spot
                     near = near or spot
-            if near:
-                return near
+            if near:                            # every spot of it is something else's
+                if knobs.clear_view(self, *near) and self.lands(box, *near) is True and self.owns(r, box):       # a bubble that the pointer had brought up
+                    return near
+                if clear and self.middle(y):    # it may only float there
+                    return self.reach(r, False)
+                self.lands(box, *near)
+                what = next((said for h in self.hits if (said := (h.accName(0) or "").strip()) and said != r["label"].strip()), "")
+                raise Stop(f"something lies over {r['label'][:60]!r}" + (f": {what[:120]!r}" if what else ""))
             holds, up, walk = [], r["el"], client().RawViewWalker
             while up := walk.GetParentElement(up):
                 q = up.CurrentBoundingRectangle
@@ -2039,7 +2045,7 @@ class Page(Window):
         now = next((t for t in open_ if t["selected"]), None)
         if now is None:
             raise Stop("this window has no tabs")
-        if only is not None and now["id"] != only:
+        if id is not None and now["id"] != id:
             raise Stop("you went to another tab")
         if len(open_) < 2:
             raise Stop("it is the only tab, so closing it closes the window; use close for that")

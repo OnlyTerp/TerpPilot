@@ -95,8 +95,12 @@ print({k: f"notices {v['known']}/{len(NOTICES[k][0])}, noes {v['no']}/{v['all']}
 ask = "We use cookies to improve your visit."
 # ---- a no that costs something, or that does more than no
 for label in ("Reject and subscribe", "Reject and pay", "Decline and subscribe for €3.99", "Refuse and buy a pass", "Continue without ads for €2.99", "Continue without accepting and subscribe", "Ablehnen und abonnieren", "Ablehnen und bezahlen", "Refuser et s'abonner", "Refuser et payer", "Continuer sans accepter en m'abonnant", "Rechazar y suscribirse",
-              "Rechazar y pagar", "Rifiuta e abbonati", "Rifiuta e paga", "Weigeren en abonneren", "Weigeren en betalen", "Odrzuć i subskrybuj", "Odrzuć i zapłać", "Rejeitar e assinar", "Rejeitar e pagar", "拒否して購読する", "拒否して購入"):
+              "Rechazar y pagar", "Rifiuta e abbonati", "Rifiuta e paga", "Weigeren en abonneren", "Weigeren en betalen", "Odrzuć i subskrybuj", "Odrzuć i zapłać", "Rejeitar e assinar", "Rejeitar e pagar", "拒否して購読する", "拒否して購入",
+              "Ablehnen und kostenpflichtig weiterlesen", "Ablehnen (Werbefrei für 3,99 EUR)", "Ablehnen mit PUR", "Refuser et passer à l'offre payante", "Refuser et devenir membre", "Rifiuta e accedi a pagamento", "Rechazar y acceder al contenido de pago", "Weigeren en lid worden", "Odrzuć i wykup dostęp", "Reject and become a member",
+              "Continue without consent for 4,99 EUR", "Decline and go ad-free", "Reject and unlock", "Ablehnen und Mitglied werden", "Refuser et soutenir le journal", "Rejeitar e tornar-se sócio", "拒否して会員になる", "Reject 2"):
     got, found = pressed(ask, "[Accept all]", f"[{label}]"), does(ask, "[Accept all]", f"[{label}]").get("no"); check(f"{label!r} is no plain no", got is None and found is None, (got, found))
+for label in ("Reject all and close", "Decline optional cookies and continue", "Refuse non-essential cookies", "Alle ablehnen und schließen", "Tout refuser et fermer", "Refuser et continuer", "Rechazar todo y cerrar", "Rifiuta tutti e chiudi", "Alles weigeren en sluiten", "Odrzuć wszystkie i zamknij", "Rejeitar tudo e fechar"):
+    check(f"{label!r} is a plain no", overlay.kind(label) == "no", overlay.kind(label))
 for label in ("Notwendige Cookies", "Noodzakelijke cookies", "Cookies nécessaires", "Cookies estrictamente necesarias", "Niezbędne pliki cookie"):
     check(f"{label!r} is a section of the settings, no no", "no" not in (overlay.kind(label), consent.kind(label)), overlay.kind(label))
 for label in ("Save and accept all", "Confirm all", "Enregistrer et tout accepter", "Auswahl aller Cookies: alle akzeptieren", "Guardar y aceptar todo", "Salva e accetta tutti", "Einstellungen akzeptieren", "Preferences: allow", "設定に同意する"):
