@@ -127,9 +127,9 @@ def writes():
             ("\u0661\u0662\u0660\u0660", "", lambda label, x: "1200" if label == "Price" else x, "1200"), ("\u0661\u066c\u0662\u0660\u0660\u066b\u0665", "", lambda label, x: "1,200.50" if label == "Price" else x, "1,200.50"):
         form = Form("Name", "Price", write=write); form.now["Price"] = old; g = Room(form); b = g.go([["Name", "Price"], ["Ada", value]])
         check(f"{value} where {old!r} stood is saved as {kept}", g.form.saved == [("Ada", kept)], (g.form.saved, b))
-    for value, shown in ("$1200", "\u20ac1200"), ("5", "5%"), ("1200", "1\u201920.00"), ("123456789012345679", "123456789012345680"), ("0012", "12"), ("1E5", "100000"):
+    for value, shown in ("$1200", "\u20ac1200"), ("5", "5%"), ("1200", "1\u201920.00"), ("123456789012345679", "123456789012345680"), ("0012", "12"), ("1E5", "100000"), ("2,500", "2.50"):
         g = Room(Form("Name", "Price", write=lambda label, x: shown if label == "Price" else x)); b = g.go([["Name", "Price"], ["Ada", value]])
-        check(f"{value} that became {shown} was not taken", g.form.saved == [] and "did not take" in b, (g.form.saved, b))
+        check(f"{value} that became {shown} was not taken, and he hears what stands there", g.form.saved == [] and f"did not take {value!r} and shows {shown!r}" in b, (g.form.saved, b))
     check("one that makes 12.00 out of it has not", r.form.saved == [] and "did not take" in a, (r.form.saved, a))
     class Leaves(Form):                     # a box is tidied up only when the cursor goes on to another one
         def call(s, what, element_token, value=None, **at):
