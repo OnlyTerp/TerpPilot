@@ -309,7 +309,7 @@ def by_rules(text, own, ordinary):
         if late := outline.latest(gone):                # "bullet point milk bullet point eggs, scratch that": only the eggs go
             head, gone = was[:len(was) - len(gone) + late].rstrip(), gone[late:]
         item = outline.opens(gone, bool(late)) if on["lists"] or re.match(r"\s*(?:\t?-|(?:next |new )?bullet)", gone, re.I) else ""
-        if item and gone[len(item):].strip(" .,") and not outline.opens(rest) and (rest.strip(" .,") or head and not outline.NUMBER.search(item) and outline.within(head)):          # "Number one, call Sam, scratch that, call Jane" is number one still
+        if item and gone[len(item):].strip(" .,") and (outline.END.match(rest) or not outline.opens(rest)) and (rest.strip(" .,") or head and not outline.NUMBER.search(item) and outline.within(head)):          # "Number one, call Sam, scratch that, call Jane" is number one still
             head = (head + (" " if head and head[-1] != "\n" else "") + item).rstrip()
         text = head + (" " if head and rest and head[-1] != "\n" else "") + rest[:1].upper() + rest[1:]
     signed, mind = lambda t: signs.put(t, on["signs"]), restart.mind if on["slips"] else str
@@ -346,36 +346,46 @@ def mended(text, own, ordinary):
     """Names and words of his that the listener writes the way they sound. An everyday word is never taken for one of them."""
     for heard, right in own:
         if heard and heard.casefold() in text.casefold():
-            text = re.sub(rf"(?<!\w){re.escape(heard)}(?!\w)", lambda _: right, text, flags=re.I)
-    flat, near, seen = lambda t: re.sub(r"[\W_]", "", t).casefold(), {}, None
-    most = max((len(right.split()) for heard, right in own if not heard), default=0) + 1
+            there = re.escape(right) + "|" if heard.casefold() in right.casefold() else ""         # "acme = Acme Corp": this is read again with every sentence, and must not grow each time
+            text = re.sub(rf"(?<!\w)(?:{there}{re.escape(heard)})(?!\w)", lambda _: right, text, flags=re.I)
+    flat, heads, seen = lambda t: re.sub(r"[\W_]", "", t).casefold(), {}, None
+    longest = max((len(right.split()) for heard, right in own if not heard), default=0) + 1
     for heard, right in own:
         key, size = flat(right), len(right.split())
         if heard or not key:
             continue
         if seen != text:                                                # what stands in the text is looked up once, not once for each of 500 words: this runs at every reading
-            seen, near, spots = text, {}, [m.span() for m in re.finditer(r"[\w][\w'’.-]*[\w]|\w", text)]
+            seen, heads, spots = text, {}, [m.span() for m in re.finditer(r"[\w][\w'’.-]*[\w]|\w", text)]
             for i in range(len(spots)):
-                for n in range(1, min(most, len(spots) - i) + 1):
+                for n in range(1, min(longest, len(spots) - i) + 1):
                     if got := flat(re.sub(r"['’]s$", "", text[spots[i][0]:spots[i + n - 1][1]])):
-                        near.setdefault(got[0], {}).setdefault(got, n)
-        if not any(n <= size + 1 and (got == key or len(key) > 4 and abs(len(got) - len(key)) < 3 and difflib.SequenceMatcher(None, got, key).quick_ratio() >= .77) for got, n in near.get(key[0], {}).items()):
+                        heads.setdefault(got[0], {}).setdefault(got, n)
+        if not any(n <= size + 1 and (got == key or len(key) > 4 and abs(len(got) - len(key)) < 3 and difflib.SequenceMatcher(None, got, key).quick_ratio() >= .77) for got, n in heads.get(key[0], {}).items()):
             continue
         parts = [m for m in re.finditer(r"[\w][\w'’.-]*[\w]|\w", text)]
+
+        def near(i, n):
+            """How much these n words are like his: 1 is the same letters, 0 is something else."""
+            was = re.sub(r"['’]s$", "", text[parts[i].start():parts[i + n - 1].end()])
+            got = flat(was)
+            if re.search(r"[^\w\s'’-]", was) or not got:                # not across a comma
+                return 0
+            if got == key:
+                return 1
+            if n > size and {parts[i][0].casefold(), parts[i + n - 1][0].casefold()} & words.SMALL:            # "Kubernete is" is that word and an "is"
+                return 0
+            like = len(key) > 4 and got[0] == key[0] and abs(len(got) - len(key)) < 3 and not all(ordinary(w) for w in was.split()) and difflib.SequenceMatcher(None, got, key).ratio()
+            return like if like >= .77 else 0
+
         i, out, last = 0, [], 0
         while i < len(parts):
-            for n in range(min(size + 1, len(parts) - i), 0, -1):
+            most = min(size + 1, len(parts) - i)
+            n = max(range(1, most + 1), key=lambda n: near(i, n))           # the nearest, not the longest: a little word beside his own is no part of it
+            like = near(i, n)
+            if like and not (n > 1 and near(i + 1, n - 1) >= like):         # nor is one before it
                 a, b = parts[i].start(), parts[i + n - 1].end()
-                was = re.sub(r"['’]s$", "", text[a:b])
-                got = flat(was)
-                if re.search(r"[^\w\s'’-]", was) or not got:            # not across a comma
-                    continue
-                alike = got == key or (len(key) > 4 and got[0] == key[0] and abs(len(got) - len(key)) < 3 and not all(ordinary(w) for w in was.split())
-                                       and difflib.SequenceMatcher(None, got, key).ratio() >= .77)
-                if alike:
-                    out += [text[last:a], right]
-                    last, i = a + len(was), i + n - 1
-                    break
+                out += [text[last:a], right]
+                last, i = a + (len(right) if text.startswith(right, a) else len(re.sub(r"['’]s$", "", text[a:b]))), i + n - 1        # "C++" is there already: its "C" alone would get two more with every sentence
             i += 1
         text = "".join(out) + text[last:]
     return text
@@ -1048,7 +1058,7 @@ class Dictation:
         if tongue.code == "en" and self.dashed and re.match(r"dash[,.:] ", raw, re.I):         # the list goes on as it began, behind a pause
             raw = "new line, " + raw
         raw = re.sub(r"^\s*-+\s+", "", raw)       # the listener begins with a dash now and then. A list begins only with the words for it
-        if self.waits and raw and not outline.opens(raw) and not LINE.match(raw) and not outline.OPEN.match(raw):          # "Two, eggs", "scratch that", "bread": that is number two now
+        if self.waits and raw and (outline.END.match(raw) or not outline.opens(raw)) and not LINE.match(raw) and not outline.OPEN.match(raw):          # "Two, eggs", "scratch that", "bread": that is number two now
             raw = self.waits + raw
         gap = " " if self.old and raw and not self.old.endswith("\n") else ""
         return self.old[:at] + written(self.old[at:] + gap + raw, self.own, self.ordinary)

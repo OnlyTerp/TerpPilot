@@ -80,6 +80,7 @@ MIXED = {          # as the listener writes it down -> as it should stand in the
     "bullet point milk bullet point eggs. scratch that. tea.": "- Milk\n- Tea.",
     "number one buy milk number two buy eggs. scratch that. buy tea.": "1. Buy milk\n2. Buy tea.",
     "Bullet point milk. Bullet point eggs. Scratch that. End list. See you.": "- Milk\n\nSee you.",
+    "Bullet point milk. Scratch that. End list. See you.": "See you.",
     "Bullet point milk. Next item, eggs. Scratch that. Scratch that. Scratch that.": "",
     # headings with numbers
     "Heading level two chapter three. The start.": "## Chapter 3\nThe start.",

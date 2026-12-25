@@ -48,6 +48,8 @@ def twice(m):
         stay = (not re.fullmatch(SMALL_TO, said) and not re.match(r" (?:the|a|an|my|your|our|their)\b", after) if comma else bool(re.fullmatch(OWN[word], said))) and (word != "of" or comma or after.startswith(" course")) and not noun
     else:
         stay = False
+    if stay and word == "a" and m[1] == "A" and len(m[0].split()) > 2:
+        return m[1] + ("," if m[0][1] == "," else "") + " a"          # "vitamin A, a a good one": the letter stays, and one of the two behind it
     return m[0] if stay else m[1]
 
 
