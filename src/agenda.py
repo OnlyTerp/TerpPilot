@@ -59,6 +59,15 @@ def clock(text, part, floor=None):
     return 3600 * h + 60 * more
 
 
+def stretch(a, b, part, floor=None):
+    """The same for "from nine to five": where it begins and ends."""
+    x = clock(a, part, floor)
+    y = clock(b, part, x)
+    if y <= x:                                          # "from ten to two"
+        y += 43200 if x < y + 43200 else 86400
+    return x, y
+
+
 def nth(text):
     if m := re.match(r"\d+", text):
         return int(m[0])
@@ -111,10 +120,10 @@ def span(said, now):
         lo, hi = PARTS.get(part, (0, 24))
         label, since, until = named(day, now, part), day + timedelta(hours=lo), day + timedelta(hours=hi)
         if how:
-            x = clock(a, part, (now - day).total_seconds() if day == today else None)
-            y = b and clock(b, part, x)
-            if b and y <= x:                            # "from ten to two"
-                y += 43200 if x < y + 43200 else 86400
+            past = (now - day).total_seconds() if day == today else None
+            x, y = stretch(a, b, part) if b else (clock(a, part, past), None)
+            if b and past is not None and y <= past:    # "from nine to five", said at ten, is the one that is still going on. Only when it is over he means the evening
+                x, y = stretch(a, b, part, past)
             t, u = day + timedelta(seconds=x), day + timedelta(seconds=y or x)
             if how == "at":
                 return Span(f"{label} at {hour(t)}", t, t, at=True)

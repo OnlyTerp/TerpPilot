@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
 import ics, pc, privacy, reflex
-from agenda import Agenda
+from agenda import Agenda, span
 HOME = ics.zone("Europe/Berlin"); ics.Here = lambda: HOME        # where the tests live, whatever this PC's clock is set to
 NOW = datetime(2026, 12, 23, 9, 0)                               # a Wednesday
 SECRET = "0123456789abcdef0123456789abcdef"; WAY = f"/ical/me%40example.com/private-{SECRET}/basic.ics"
@@ -322,7 +322,14 @@ def zone_():
     check("a zone with a rule that cannot be read takes no entry with it", got == [("Standup", False), ("Dentist", True), ("Review", False)], got)
 
 
-ALL = dict(format=format_, zone=zone_, says=says, address=address, brief=brief, session=session, speed=speed)
+def spans():
+    """From one time to another, when he does not say which half of the day."""
+    for said, want in (("from 9 to 5", "today from 9 AM to 5 PM, 10:05 to 17:00"), ("between 10 and 2", "today from 10 AM to 2 PM, 10:05 to 14:00"), ("from 9 to 12", "today from 9 AM to noon, 10:05 to 12:00"),       # it is still going on
+                       ("from 7 to 8", "today from 7 to 8 PM, 19:00 to 20:00"), ("from 9 to 10", "today from 9 to 10 PM, 21:00 to 22:00"), ("from 10 to 11 tonight", "tonight from 10 to 11 PM, 22:00 to 23:00"), ("tomorrow from 9 to 5", "tomorrow from 9 AM to 5 PM, 09:00 to 17:00")):       # it is over, or he says which one
+        s = span(said, datetime(2026, 12, 23, 10, 5)); got = s and f"{s.label}, {s.since:%H:%M} to {s.until:%H:%M}"; check(f"at five past ten, {said!r}", got == want, got)
+
+
+ALL = dict(format=format_, zone=zone_, spans=spans, says=says, address=address, brief=brief, session=session, speed=speed)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True)
