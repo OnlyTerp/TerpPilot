@@ -254,7 +254,8 @@ CLOSED = "it is private: he asked for {} to be left alone"
 def cut(path, stays):
     """Rewrite a file with only the lines that stay. Gives how many went."""
     try:
-        lines = path.read_text("utf-8", "replace").splitlines(True)
+        with open(path, encoding="utf-8", errors="replace") as f:
+            lines = f.readlines()               # not splitlines: that also cuts at U+2028 and U+0085, which stand in JSON as they are, and half a line has no time of its own and would go
     except FileNotFoundError:
         return 0
     left = [x for x in lines if stays(x)]

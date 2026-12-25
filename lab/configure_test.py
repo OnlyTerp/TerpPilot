@@ -60,6 +60,9 @@ check("  a file that names no service: the key says which one it is, and it does
 for old, named in (('maker = "anthropic"\n', "with"), ("", "without")):
     said, now = run(f'[brain]\nuse = "api"\n{old}key = "ANTHROPIC_API_KEY"\nmodel = "claude-opus-5-6"\n', "--key", "OPENAI_API_KEY", "--yes")
     check(f"  the key of another service alone, {named} a maker in the file: it asks for the model, and that key goes nowhere else", "Say which model" in said and now["brain"]["key"] == "ANTHROPIC_API_KEY", (said, now))
+for key in ("AZURE_OPENAI_KEY", "COMPANY_MISTRAL_KEY"):
+    said, now = run('[brain]\nuse = "api"\nmaker = "openai"\nkey = "COMPANY_KEY"\naddress = "https://models.company.example/v1"\nmodel = "gpt-a"\n', "--key", key, "--model", "gpt-b", "--yes")
+    check(f"  a server of his own stays the one that is asked, whatever the new key is called: {key}", (now["brain"].get("address"), now["brain"]["key"], now["brain"]["model"]) == ("https://models.company.example/v1", key, "gpt-b"), (said, now))
 said, now = run(had, "--key", "ANTHROPIC_API_KEY", "--yes")
 check("  and the other way round: a key for Anthropic is not sent to OpenRouter", now["brain"]["maker"] == "anthropic" and "address" not in now["brain"] and "extra" not in now["brain"], (said, now))
 said, now = run(had, "--key", "OPENROUTER_API_KEY_2", "--yes")

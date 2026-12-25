@@ -371,7 +371,8 @@ def main():
     if more and not a.brain and had:                        # the same service, with something else about it. What he did not name stays
         force = parts.read()["brain"]                       # with what he left out of the file filled in
         same = a.maker in ("", force.get("maker")) and (not a.address or host(a.address) == ("api.anthropic.com" if force.get("maker") == "anthropic" else host(was.get("address", ""))))        # the service it goes to now
-        other = source == "api" and a.key and a.key != force["key"] and not (a.address or a.maker) and whose(a.key) not in ("", whose(force["key"]), whose(force["key"], was.get("address", ""), force["maker"]))      # the name of the key says which service it is for, and no other one gets to see it
+        goes = source == "api" and whose(force["key"], was.get("address", ""), force["maker"])         # "elsewhere" is a server of his own or his company's: the name of a key says nothing about that, and its address stays
+        other = source == "api" and a.key and a.key != force["key"] and not (a.address or a.maker) and goes != "elsewhere" and whose(a.key) not in ("", whose(force["key"]), goes)      # the name of the key says which service it is for, and no other one gets to see it
         moved = other or a.address and base(a.address) != was.get("address", "") or a.maker and a.maker != force.get("maker")
         if source == "api" and not a.key and same:          # the usual name for that maker, which may not be the one that api() would take
             a.key = force["key"]
