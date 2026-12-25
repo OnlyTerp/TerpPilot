@@ -2283,7 +2283,7 @@ class Session:
         p = self.pending
         yes = self.verdict(p, text) if p else None
         if yes is not None and (p["put"] and began > p["put"] or yes is False and p.get("full") and began > p["at"]):         # only words that began after the question was heard. A long one he need not hear out to say no
-            if yes and self.stale(p, began):
+            if yes and self.too_early(p, began):
                 return
             others = yes and (self.speakers.others() or self.live(p) or self.played(text))
             if yes and (why := access.doubt(p["at"], began, others)):
@@ -2298,7 +2298,7 @@ class Session:
                 self.agreed = time.perf_counter(), self.turns
             self.answer(yes, "voice")
 
-    def stale(self, p, began):
+    def too_early(self, p, began):
         """Was that yes said before he can have known of this question? began: with the live voice that is when it was written down, up to a second or two after he said it."""
         if not self.alone and self.ear and self.ear - .3 < p["put"] and began - self.ear < 3:        # the microphone has been quiet since before the question. Later than that, it only missed a soft word
             return True

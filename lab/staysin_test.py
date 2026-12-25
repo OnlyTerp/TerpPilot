@@ -1,7 +1,7 @@
 """What must not go out by the way: chats of apps on the private list, the way to an AI app on this PC, programs started by opening the settings with everything local, and what "What leaves this PC?" says.
 Made-up apps and servers on this PC. Nothing goes out, no window, no microphone.    python lab/staysin_test.py"""
 from here import ROOT
-import json, os, sys, tempfile, threading, time
+import os, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace as Fake
