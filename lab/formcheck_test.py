@@ -158,6 +158,30 @@ def messages():
     got = tells((E, "Phone", dict(ok, wrong=True)), (E, "Town", ok), SEND); check("marked, and no word why", got and "does not say why" in got[0][2], got)
 
 
+def repeated():
+    """Pages repeat what he typed. His passwords, codes and card numbers go neither to his ears nor to the planner."""
+    ok = dict(value="x1")
+    hidden = lambda secret, *lines: (lambda s: (secret not in formcheck.spoken(s) + formcheck.for_planner(s) and "(hidden)" in formcheck.spoken(s), formcheck.spoken(s)))(look(column(*lines, (E, "Town", ok), SEND)))
+    for secret, *lines in (("4711", (E, "Security code*", dict(value="4711")), "4711 is not a valid code"), ("4111111111111112", (E, "Kartennummer*", dict(value="4111 1111 1111 1112")), "The number 4111111111111112 is invalid"), ("1112", (E, "Card number*", dict(value="4111 1111 1111 1112")), "Your card ending in 1112 was declined"),
+                           ("hunter2", (E, "Password*", dict(is_password=True, filled=True)), 'The password "hunter2" is not valid'), ("hunter2", (E, "Password*", dict(is_password=True, filled=True)), "hunter2 is too weak"), ("4711", (E, "PIN*", dict(is_password=True, filled=True)), "4711 is incorrect"), ("correcthorse", (E, "Password*", dict(value="correcthorse")), "correcthorse is too weak"),
+                           ("889123", (E, "Verification code*", dict(value="889123")), (E, "B", ok), "Something went wrong with 889123"), ("4711", (E, "PIN*", dict(value="4711", wrong=True, note="4711 is invalid"))), ("889123", *[(E, f"Digit {n}", dict(value=x)) for n, x in enumerate("889123")], "889123 is incorrect")):
+        got = hidden(secret, *lines); check(f"not repeated: {lines[-1][-1] if isinstance(lines[-1], str) else 'a note'} {secret}", got[0], got)
+    got = tells((E, "User name*", dict(value="ada99")), "ada99 is already taken", (E, "Password*", dict(is_password=True, filled=True)), SEND); check("what is no secret is still said", got == [("wrong", "User name", '"ada99 is already taken"')], got)
+    got = tells((E, "Password*", dict(is_password=True, filled=True)), "Password is too short, use at least 128 characters", SEND); check("nor is a rule cut", got and "128 characters" in got[0][2], got)
+
+
+def not_complete():
+    """Nothing is called complete that is not."""
+    ok = dict(value="x"); say = lambda *x: formcheck.spoken(look(column(*x))); well = "nothing is marked as wrong"
+    got = tells((S, "Birth month*", dict(value="Month")), (S, "Year of birth*", dict(value="YYYY")), (S, "Tag*", dict(value="Tag")), SEND); check("a list that still says Month", [x[:2] for x in got] == [("empty", "Birth month"), ("empty", "Year of birth"), ("empty", "Tag")], got)
+    got = say((E, "Name*", ok), "Please choose a delivery date", SEND); check("a message about something that is no box", well not in got and '"Please choose a delivery date"' in got, got)
+    got = say("There are 2 problems with your order", (E, "Name*", ok), (E, "B", ok), SEND); check("the page says there are problems, and none is found", well not in got and "There are 2 problems" in got, got)
+    got = tells((E, "Name*", ok), (T, "Over 18", dict(wrong=True)), SEND); check("a tick the page marks as wrong", got == [("tick", "Over 18")], got)
+    must = dict(required=True); some = [("Group", (80, 90, 700, 200), "Size"), ("Text", (80, 90, 130, 106), "Size"), (R, (100, 120, 114, 134), "Small", dict(must, selected=True)), (R, (100, 150, 114, 164), "Large", must), ("Group", (80, 210, 700, 320), "Colour"), ("Text", (80, 210, 130, 226), "Colour"),
+                                        (R, (100, 240, 114, 254), "Red", must), (R, (100, 270, 114, 284), "Blue", must), (E, (100, 330, 400, 350), "A", ok), (B, (100, 400, 200, 420), "Submit")]
+    got = [(f.kind, f.name) for f in look(some).finds]; check("two groups of choices that the page's code parts", got == [("empty", "Colour")], got)
+
+
 def kinds_of_values():
     for name, value, odd in (("E-mail", "ada.example.com", True), ("Email address", "ada@example", True), ("E-Mail-Adresse", "ada@example.com", False), ("Email or username", "ada", False), ("Emails", "a@b.com, c@d.com", False), ("Email subject", "Hello", False), ("Correo electrónico", "ada", True)):
         got = tells((E, name, dict(value=value)), (E, "A", dict(value="x")), SEND); check(f"{name}: {value}", bool(got) == odd, got)
@@ -283,7 +307,7 @@ def pages_too():
 
 
 if __import__("os").environ.get("TERPPILOT_LAB") == "hidden" and "page" not in sys.argv: sys.argv.append("page")         # lab/hidden.py wants the part with a browser
-for part in () if "page" in sys.argv else (whole_pages, boxes, messages, kinds_of_values, passwords, ticks, whole_forms, his_words, served, after_a_press):
+for part in () if "page" in sys.argv else (whole_pages, boxes, messages, repeated, not_complete, kinds_of_values, passwords, ticks, whole_forms, his_words, served, after_a_press):
     part()
 if "page" in sys.argv:
     pages_too()
