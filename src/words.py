@@ -826,12 +826,18 @@ GOES_ON = re.compile(r"\b(?:and|(?<!\bdo )so|just|uh|um|er)$")                # 
 SURE_IT = re.compile(r"(?i)^\W*(?:(?:oh|uh|um|er|well|so|hey|and)\b\W*)*sure (?:that's|thats|that|this)\b(?! fine)")          # "sure that's right" without a comma asks him back
 # A yes that names the opposite of what was asked: "delete it" to "should I send it?"
 SENDS, DELETES = re.compile(r"\b(?:send|post|submit|publish|reply|forward)\b"), re.compile(r"\b(?:delete|remove|erase|discard|trash|uninstall)\b")
+PAYS = re.compile(r"\b(?:buy|pay|purchase|order|check ?out|subscribe|donate|book)\b")
+
+
+def waiting(what):
+    """What waits for a yes, without what is written in the message: that can say anything."""
+    return re.sub(r'(?s): ".*"|(?<=^Send )".*"|(?<=^Type )".*"', " ", what)
 
 
 def at_odds(text, what):
     """Does he say "send it" when it is about deleting, or "delete it" when it is about sending? He has misheard the question, or means something else."""
-    said, label = " ".join(clean(text)), " ".join(clean(what.split(": ")[0].split(' "')[0]))
-    return any(mine.search(said) and theirs.search(label) and not mine.search(label) for mine, theirs in ((SENDS, DELETES), (DELETES, SENDS)))
+    said, label = " ".join(clean(text)), " ".join(clean(waiting(what).split(": ")[0]))
+    return any(mine.search(said) and theirs.search(label) and not mine.search(label) for mine, theirs in ((SENDS, DELETES), (DELETES, SENDS), (DELETES, PAYS), (PAYS, DELETES)))
 
 
 # How a yes goes on, in whole phrases. Each of these words belongs to a yes somewhere, but not in any order: "yeah, I'm fine, thanks", "yeah, go right" and "yes, delete one" are none.
@@ -902,8 +908,50 @@ def otherwise(words, what):
     return not ASKS.search(words) and bool(PAST.match(words))
 
 
+# What such a question can be put with although the words are not those of what waits: "should I go ahead", "should I remove it" for "Delete order"
+DOES = set("go do proceed continue confirm make carry finish run start take press click tap hit push choose select pick use".split())
+KIN = [set(x.split()) for x in ("delete remove erase discard trash uninstall clear empty wipe cancel drop throw", "send post submit publish reply forward share message text email mail tell answer comment tweet write",
+    "buy order purchase pay place check checkout book reserve subscribe spend", "open launch start visit load", "close quit exit end stop leave", "allow let approve accept agree grant permit give answer say yes ok",
+    "save store keep replace overwrite", "type enter write put paste fill insert", "move put drag copy", "rename call name", "turn switch shut power restart reboot", "install update download get", "sign log join", "call ring dial", "remember note save", "change set switch turn put")]
+FIRST = re.compile(r"^(?:(?:i'd|i'll|i'm|would|will|going|about|you|to|just|really|now|then|actually|still|please|also|maybe|rather|i|we|sure|want|go ahead and|go on and)\b ?)+(?!$)")
+PRESSES = {"press", "click", "tap", "hit", "push", "choose", "select", "pick", "use"}
+PLAIN_ONES = set("the a an that this it your my his her to for in on at and now then so with from of by button buttons key one please there here again".split())
+ANOTHER, NOT = re.compile(r"\b(?:other|another|instead|else|different)\b"), {"don't", "dont", "not", "no", "never", "cancel"}
+# What can stand for the thing itself: "should I send the message", "should I delete all of them"
+THINGS = set("message text mail email reply answer post tweet comment note file files folder item items entry thing things them those these all both everything order page app window program photo picture "
+             "off up out down back on over through away ahead right just really for me us is are was be will would like as well written exactly every each".split())
+FOR_WHOM = re.compile(r"(?:@|\b(?:to|for) )(?=[A-Z])([\w'-]+)")
+
+
+def foreign(said, words, what):
+    """Is this question about something else than what waits? "Should I press Cancel?" is none about "Buy now", nor is "should I send you the details?" one about the mail.
+    When in doubt it is: then a yes does not count, and what waits is asked about once more, in the program's own words."""
+    head = waiting(what)
+    named, asks = set(clean(head)), ASKS.search(words)
+    asked = re.sub(r"\bget rid of\b", "delete", FIRST.sub("", ASKS.split(words, 1)[1].strip() if asks else words))
+    if any(w not in named for w in ANOTHER.findall(asked)):
+        return True
+    verb, _, rest = asked.partition(" ")
+    if asks and verb and (rest.split()[:1] == ["you"] and "you" not in named or verb not in DOES | named and not any(verb in k and k & named for k in KIN)):
+        return True
+    if verb in PRESSES and "each of these" not in head.split('" on')[-1][:20]:
+        same = lambda x: {"ok" if w == "okay" else w for w in x} - PLAIN_ONES
+        label = re.sub(r"^(?:Press|Answer) ", "", head.split(": ")[0])
+        names, rest = same(clean(" ".join(re.findall(r'"(.*?)"', label)) or label)), same(rest.split())
+        if rest and (not names or not names <= rest or rest & NOT - names) and not rest <= same(clean(label)):
+            return True
+    elif asks and verb not in ("go", "do", ""):
+        its = [w for w in rest.split() if w not in PLAIN_ONES | THINGS and not w.isdigit()]
+        if its and not set(its) & set(clean(what)) and set(clean(what)) - KIN[0] - KIN[1] - KIN[2] - PLAIN_ONES - THINGS:
+            return True
+    whom = {x.casefold() for x in FOR_WHOM.findall(what)}
+    return bool(whom) and verb in KIN[1] and any(x.casefold() not in what.casefold() for x in FOR_WHOM.findall(said))
+
+
 def puts(said, what, own="", question=""):
     """Did the voice really ask whether to do this, or some question of its own? "Should I post it?" yes, "Where should I post it?" no. own, question: how it is asked in his language."""
+    if question and ASKS.search(" ".join(clean(question))) and f" {' '.join(clean(question))} " in f" {' '.join(clean(said))} ":
+        return True                         # to the letter
     many = tongue.code != "en" and re.match(r'(?s)Press "(.*)" (?:on|for) (?:each of these \d+(?: rows)?|this one|this row)$', what)
     what = f'Press "{many[1]}"' if many else what       # what is around the buttons of a list is said in his language, so it goes by their names
     label = set(clean(what.split(": ")[0].split(' "')[0])) - {"the", "in", "on", "to", "it", "a"}
@@ -911,13 +959,15 @@ def puts(said, what, own="", question=""):
     if many and need <= {"press"}:              # a button like "Ja"
         label = set(clean(many[1]))
     last, english = "", tongue.code == "en"
+    if not english and tongue.backs_out(said, what):
+        return False
     if tongue.puts(said, label, need, own, question):
         return True
     for part in re.findall(r"(?:[^.!?;\u2014]|\.(?=\w))+[.!?;\u2014]?", said):       # the dot in "report.docx" ends nothing
         words = " ".join(clean(part))
-        named = set(words.split()) | (set(last.split()) if len(words.split()) < 4 else set())      # "Delete the mat order. Should I?"
-        last = words
-        if OPEN.search(ASKS.split(words)[0]) or " or " in words or otherwise(words, what):
+        short, before, last = len(words.split()) < 4, last, words
+        named = set(words.split()) | (set(before.split()) if short else set())      # "Delete the mat order. Should I?"
+        if OPEN.search(ASKS.split(words)[0]) or " or " in words or otherwise(words, what) or foreign(part, words, what) or short and foreign(before, before, what):
             continue
         if ASKS.search(words) and (len(label & named) > len(label) // 5 or re.search(r"\b(?:go ahead|do (?:it|that|this))\b", words)):
             return True

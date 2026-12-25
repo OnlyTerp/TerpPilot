@@ -523,6 +523,18 @@ def asks(text):
     return code != "en" and any(p.rstrip().endswith("?") and plain(p) in known(code).go for p in ENDS.split(text))
 
 
+# The button that only leads back, as it is called in these languages. A yes to "¿Pulso Cancelar?" is none to "Comprar"
+BACK = set("cancel cancelar cancela cancelo cancele anular volver atras abbrechen abbreche abbruch zuruck behalten behalte annuler annule retour garder garde conserver annulla annullare annullo indietro mantieni mantenere conserva voltar volto manter mantenho".split())
+DROPS = re.compile(r"\b(?:delete|remove|erase|discard|cancel|borr|elimin|cancel|anul|losch|abbrech|storn|entfern|supprim|annul|effac|apag|exclu|remov)")
+PUSHES = re.compile(r"\b(?:puls|presion|apret|toc|drück|druck|klick|appuy|cliqu|prem|clicc|clic|apert)")
+
+
+def backs_out(said, what):
+    """Is this about the button that leads back, while another one waits? "Cancel the order" is also how a voice says "delete the order", so for that it has to be about pressing."""
+    its = set(plain(what).split())
+    return any(BACK & set(plain(p).split()) - its and (PUSHES.search(plain(p)) or not DROPS.search(plain(what))) for p in ENDS.split(said))
+
+
 def puts(said, label, need, own="", question=""):
     """Was this our own question, word for word, about the button with this label, or with most of the words that it has to be about?
     question: all of it as it is asked in his language. own: the words of this program in it, if they are translated: nearly all of those have to be there, with every

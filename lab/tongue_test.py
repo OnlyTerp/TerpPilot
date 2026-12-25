@@ -96,6 +96,10 @@ for c, d in tongue.ALL.items():
         ok(f"{c}: {q!r} does not count as asked", words.puts(q, f"{what} {item}"))
         ok(f"{c}: {q!r} counts as asked before it was all said", not words.puts(q[:q.rindex(".") + 1], f"{what} {item}"))
         ok(f"{c}: a question about something else counts", not words.puts(q, "Delete invoices 2019"))
+    # "¿Pulso Cancelar?" is not about the button that waits, in any language
+    for what in ('Press "Comprar"', "Press Comprar: Total 40 euro", 'Send: "Hola"'):
+        q = tongue.say(app.Session.question(Fake(terppilot=Fake(window=None)), what, "")); back = dict(es="Cancelar", de="Abbrechen", fr="Annuler", it="Annulla", pt="Voltar")[c]; other = back.join(q.rsplit("Comprar" if "Comprar" in q else "Send", 1))
+        ok(f"{c}: {q!r} does not count as asked", words.puts(q, what, "", q)); ok(f"{c}: {other!r} counts for {what!r}", other != q and not words.puts(other, what, "", q))
     # the same for a whole list, through the session itself: only the question as it was meant to be, first items and all
     for what, many in (('Press "Follow" on each of these 5', [f"{i}. Person {i}" for i in range(1, 6)]), ('Press "Delete" on this one', ["1. Standing mat, 5 euro"]), ("Press each of these 4", [f"{i}. Item {i}" for i in range(1, 5)]), ('Press "Add", then "OK" for each of these 24 rows', ["From stock.xlsx:", "Name, Age:", "1. Ada, 36", "2. Bo, 41"]),
                        ('Press "Save" for this row', ["1. Ada, 36"]), ('Press "Remove" for each of these 3', ["It asks: Sure?", "1. a", "2. b"]), ('Press "Remove" for this one', ["1. a"])):
