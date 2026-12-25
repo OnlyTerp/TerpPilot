@@ -1417,6 +1417,33 @@ class TerpPilot:
             raise Stop("the lines moved, and it is not certain any more which one that number means" if same else "that control is gone")
         return at
 
+    @staticmethod
+    def behind(window, id):
+        """Stops at a control that lies behind a window that waits for an answer: "Save changes?", an error, an update. No hand can press there, but told to it directly the program would carry it out,
+        in the middle of its own question. The controls of that window itself stand among the rest and can be pressed."""
+        at = window.at["window_id"]
+        if hasattr(window, "tap") or not (up := native.popups(at)) or native.kind(at).startswith("SunAwt"):        # java.py looks itself, control by control
+            return
+        names, waits, of = {native.title(h) for h in up}, set(), native.home(up[0])
+        while of and of != at and len(waits) < 9:       # "Save as" waits as well, while "Replace it?" is in front of it
+            waits.add(native.title(of))
+            of = native.home(of)
+        told = lambda: any(names & {t for t, _ in x} for x in byname.dialogs(window.tree, True).values())
+        says = lambda: (r := window.rows.get(id)) and (r["role"], r.get("label"), r.get("frame"))
+        was = says()
+        if not told():                          # it may have come up since the window was read
+            window.read()
+        box, r, f = {t for t, _ in byname.dialogs(window.tree, True).get(id, ())}, native.w.RECT(), was and was[2]
+        if was and says() == was:
+            if box & names:                     # a document can be a window inside this one, too, and a list that dropped down one inside the dialog
+                return
+            native.u.GetWindowRect(up[0], native.c.byref(r))
+            if not told() and not box & waits and native.home(up[0]) and f and r.left <= f["x"] and r.top <= f["y"] and f["x"] + f["w"] <= r.right and f["y"] + f["h"] <= r.bottom:
+                return                          # nothing says by name which controls are its own: then where they stand does
+        text, buttons = native.message(up[0])
+        says = " - ".join(dict.fromkeys(x for x in (native.title(up[0]), text) if x)) + f" ({', '.join(buttons[:6])})" * bool(buttons)
+        raise Stop(f"nothing was done there, because a window in front of it waits for an answer: {json.dumps(says, ensure_ascii=False)}. Ask him, unless his words answer that already")
+
     def again(self, id, window, row, was):
         """He said yes, and the page may have moved meanwhile. The number of the control it was for, or nothing if that is not certain."""
         whose, alone, dialog = was
@@ -1514,6 +1541,8 @@ class TerpPilot:
                     raise Stop(f"the menu {self.unfolded!r} is open now, and that number was chosen before it was. Pick from what is listed now")
             if row.get("enabled") is False and not (hasattr(window, "tap") and window.awake(row)):
                 raise Stop(f"{row.get('label')!r} is disabled")
+            if do != "menu":                    # before he is asked about something that cannot be pressed
+                self.behind(window, step["id"])
             if hasattr(window, "his") and window.his(row) or do == "set" and secret(row, window) or row.get("is_password"):
                 raise His()
             if do == "set" and step.get("add") and str(row.get("value") or "").strip() and not hasattr(window, "tap") and knobs.rich(window, row):
@@ -1522,6 +1551,8 @@ class TerpPilot:
                 raise Stop("do not open a drop-down; use set with one of its options")
         page, has = hasattr(window, "tap"), lambda: getattr(window, "painted", None)        # has: something was found in its picture
         painted = do == "point" or do in ("click", "set") and bool(row.get("seen"))
+        if do == "point":
+            self.behind(window, None)
         if painted:
             step, row = self.spot(step, window, row)
         elif page and do == "click":
@@ -1658,6 +1689,8 @@ class TerpPilot:
             if time.perf_counter() - t > .2:    # he said something that was no part of it, and the window had time to change
                 self.goes_on = None             # once is enough: a television that talks on and on must not keep the step waiting
                 return self.act(given, window, meant)
+        if do in ("click", "set") and what:     # it can have come up while he was asked
+            self.behind(window, step.get("id"))
         done = undo.about(self, step, window, row, bool(what))
         press = proof.Press(step, name or step.get("keys") or step.get("target") or " > ".join(step.get("path", ())), window, self.steps) if \
             do in ("key", "menu", "point") or do == "click" and row["role"] not in (("Edit",) if painted else ("Edit", "Text", "ComboBox")) else None

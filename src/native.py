@@ -397,12 +397,26 @@ def home(hwnd):
 
 
 def popups(hwnd):
-    """The windows that wait for an answer in front of this one, which cannot be used until then."""
+    """The windows that wait for an answer in front of this one, which cannot be used until then. Also "Replace it?" over its "Save as", and a message that belongs to no
+    window: .NET gives it none when its program was not in front, as after a press from here, and only switches off the other windows of its thread."""
     if u.IsWindowEnabled(hwnd):
         return []
-    found = []
-    u.EnumWindows(PROC(lambda h, _: (home(h) == hwnd and u.IsWindowVisible(h) and u.IsWindowEnabled(h) and found.append(h)) or True), 0)
-    return found
+    found, lone, thread = [], [], u.GetWindowThreadProcessId(hwnd, None)
+
+    def visit(h, _):
+        if h != hwnd and u.IsWindowVisible(h) and u.IsWindowEnabled(h):
+            of = first = home(h)
+            for _ in range(9):
+                if not of or of == hwnd or u.IsWindowEnabled(of):       # what is in between waits as well
+                    break
+                of = home(of)
+            if of == hwnd:
+                found.append(h)
+            elif not first and thread and u.GetWindowThreadProcessId(h, None) == thread and u.GetWindowLongW(h, -16) & 0xC00000 == 0xC00000:      # with a title bar, so no tooltip
+                lone.append(h)
+        return True
+    u.EnumWindows(PROC(visit), 0)
+    return found or lone
 
 
 def parts(hwnd):

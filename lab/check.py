@@ -112,6 +112,7 @@ TESTS.insert(21, "monitors_test.py")
 
 
 TESTS.append("far_test.py")
+TESTS.append("popups_test.py")          # with "window" it opens message boxes of Windows
 TESTS.append("openapp_test.py")
 TESTS.append("questions_test.py")       # a yes that comes too soon
 TESTS.append("everypc_test.py")

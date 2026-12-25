@@ -31,8 +31,8 @@ def bare(name):
     return effects.vague(flat(name)) == "no" or bool(effects.PLAIN_YES.fullmatch(flat(name)))
 
 
-def dialogs(tree):
-    """The windows inside a normal window: for every control in one, which one that is, as (its title, the how many-th with that title)."""
+def dialogs(tree, whole=False):
+    """The windows inside a normal window: for every control in one, which one that is, as (its title, the how many-th with that title). whole: all that it is in, from the outside in."""
     out, open_, count = {}, [], {}
     for n, line in enumerate(tree.split("\n")):
         deep = len(line) - len(line.lstrip())
@@ -43,7 +43,7 @@ def dialogs(tree):
             count[title] = count.get(title, 0) + 1
             open_.append((deep, (title, count[title])))
         if open_ and (m := re.match(r"\s*- \[(\d+)\] ", line)):
-            out[int(m[1])] = open_[-1][1]
+            out[int(m[1])] = [x for _, x in open_] if whole else open_[-1][1]
     return out
 
 
