@@ -85,6 +85,8 @@ STATES = [                                   # name, in a call?, mouse on it?, m
     ("far-list", 1, 0, [dict(t="job", text="Unsubscribe from all"), dict(t="bulk", text="4 of 12", item="Shop A sends you mail", n=4, of=12)], "close();1"), ("far-list-near", 1, 1, [], ""), ("far-list-last", 1, 0, [dict(t="bulk", text="12 of 12", item="Shop L sends you mail", n=12, of=12)], ""), ("far-unknown", 1, 0, [dict(t="bulk", text="3 of 5", item="Shop C sends you mail")], ""),
     ("far-routine", 1, 0, [dict(t="habit", do="run", text="Open the stream dashboard", step=3, of=5), dict(t="job", text="Open the stream dashboard"), dict(t="step", text="Clicked Go live", ok=True)], ""), ("far-ran", 1, 0, [dict(t="result", status="done", text="Done: Open the stream dashboard", ms=900), dict(t="habit", do="ran", text="Stream mode is ready.", ok=True)], ""),
     ("far-lesson", 1, 0, [dict(t="guide", do="step", n=2, of=6, say="Click Notifications, on the left")], ""), ("far-first", 1, 0, [dict(t="guide", do="step", n=1, of=6, say="Open the menu at the top")], ""),
+    ("turn-his", 1, 0, [], "close();on({t:'result',status:'stopped',text:'',ms:1});flash='';window.sound=v=>({level:()=>v,bands:()=>new Uint8Array(256).fill(215)});ear=sound(.2);" + CALL), ("turn-its", 1, 0, [], "ear=null;mouth=sound(.3);1"), ("turn-work", 1, 0, [dict(t="job", text="Open YouTube")], "mouth=null;1"), ("turn-rest", 1, 0, [], "busy='';say('','','quiet');1"),
+    ("mic-dead", 1, 0, [], "say('No sound from your microphone','Is it muted or switched off?');1"),
 ]
 
 
