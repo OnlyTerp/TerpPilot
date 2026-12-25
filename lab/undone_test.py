@@ -98,6 +98,20 @@ def forms():
     r = back(L); check("each: he said no to the card, the same", not form.saved and r and r[0] and a.exists(), r)
 
 
+def likes():
+    """Stopped right after a press that nobody saw through: two can be put back, the third stays, and nothing older is reached for."""
+    form, L, host = room(); a = moved(L)
+    def press(self, step):
+        for i in range(3): self.pressed.append(((f"post {i}",), "Like")); i < 2 and (self.did.append(dict(n=i)), self.done.append(f"post {i}"))
+        raise pilot.Halt()
+    was, put = (bulk.Bulk.press, bulk.Bulk.back), []; bulk.Bulk.press, bulk.Bulk.back = press, lambda self, items, window: put.extend(items) or []
+    try: L.serve(dict(do="each", press="Like"), form)
+    except pilot.Halt: pass
+    finally: bulk.Bulk.press = was[0]
+    L.halted = False; r = back(L); check("likes: he stopped after the third. Two go back, and he hears of the one that stays", len(put) == 2 and r and "2 back" in r[1] and "1 more" in r[1], r)
+    r = back(L); bulk.Bulk.back = was[1]; check("  once more: nothing older is reached for", not a.exists() and r and "1 more" in r[1], r)
+
+
 def rows():
     """rest.py around a stand-in for the filling in: what it learned from his hands has a test of its own."""
     def run(n, stop=False, ready=None):
@@ -124,7 +138,7 @@ def looks():
     form, L, host = room(); a = moved(L); L.serve(dict(do="newkind"), None); r = back(L); check("a kind from somebody else's add-on is said to be done, as before", r and not r[0] and "It is dry" not in r[1] and not a.exists(), r)
 
 
-for f in (table, forms, rows, looks):
+for f in (table, forms, likes, rows, looks):
     try: f()
     except Exception as e: import traceback; traceback.print_exc(); check(f"{f.__name__} ran to its end", False, repr(e))
 shutil.rmtree(D, True); print("all good" if not bad else f"{len(bad)} failed"); sys.exit(bool(bad))

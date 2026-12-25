@@ -9,6 +9,7 @@ import io
 import json
 import re
 import time
+from collections import Counter
 from pathlib import Path
 
 import comtypes
@@ -129,6 +130,8 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             raise Trouble(f"{e}. {len(self.done)} of {self.total} were done before that" if self.done else str(e))
         finally:
             if self.did:
+                if stays := len(self.pressed) - self.before - len(self.did):        # before the others, so that it does not stand in their way
+                    undo.note(self.host, "other", f"I pressed {stays} more, and {'that stays as it is' if stays == 1 else 'those stay as they are'}.")
                 undo.note(self.host, "click", f"Took {'it' if len(self.did) == 1 else f'all {len(self.did)}'} back.", lambda items=self.did: self.back(items, window))
                 self.did = []
         L.report = self.report()
@@ -818,6 +821,11 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                           f"{', '.join(f'{i} {name(r)!r}' for i, r in list(fields.items())[:20])}. Say with fill which goes where, by column name or number")
         return out, rows[1:]
 
+    @staticmethod
+    def used(went, parts):
+        went[parts] -= 1
+        return went[parts] >= 0
+
     def fill(self, step):
         L, then = self.terppilot, step.get("then") or []
         then = then if isinstance(then, list) else [then]
@@ -834,7 +842,8 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                  for cells in ([r[c] if c < len(r) else "" for _, c in where] for r in rows)]
         skip = step.get("skip") or []
         out = [self.meant(x, items) for x in (skip if isinstance(skip, list) else [skip])]
-        items = [x for x in items if not any(x is o for o in out) and not any(x["parts"] == parts for parts, _ in self.pressed)]         # already in, before something went wrong
+        went = Counter(parts for parts, _ in self.pressed)          # already in, before something went wrong: one row for each press, since a list can have the same row twice
+        items = [x for x in items if not any(x is o for o in out) and not self.used(went, x["parts"])]
         self.booked(items, where, then)     # before the empty cells get what the form shows
         stood, chose = self.empties(items, where)
         line = lambda n: f"Press {', then '.join(chr(34) + pilot.whole(t, 200) + chr(34) for t in then)} for {f'each of these {n} rows' if n > 1 else 'this row'}"
@@ -859,10 +868,12 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                     return
         L.draft = None
 
+    numbers = True                              # does a number in the address make it another form? See rowbook.where
+
     def booked(self, items, where, then):
         """Looks up which of these rows went into this form earlier, before a crash or a restart, and gets the book ready for the others. At a private window nothing is written."""
         data, fields = getattr(self.host, "data", None), [r["label"] or r.get("hint") or "" for r, _ in where]
-        self.book = rowbook.Book(data, rowbook.where(self.window, self.web, fields, then[0])) if data and not sent.BOOK.here() else None
+        self.book = rowbook.Book(data, rowbook.where(self.window, self.web, fields, then[0], self.numbers)) if data and not sent.BOOK.here() else None
         for x in items if self.book else ():
             x["mark"] = rowbook.row(fields, x["cells"])
         for x, known in zip(items, self.book.look([x["mark"] for x in items]) if self.book else ()):
