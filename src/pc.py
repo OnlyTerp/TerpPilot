@@ -363,7 +363,7 @@ class Notes:
                 raise
             return []
         try:                                    # he may write in it himself: with any editor, and without the dash
-            return raw.decode("utf-8-sig").splitlines()
+            return raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig").splitlines()         # the first is what PowerShell's > and an old Notepad's "Unicode" write
         except UnicodeDecodeError:
             return raw.decode("cp1252", "replace").splitlines()
 
