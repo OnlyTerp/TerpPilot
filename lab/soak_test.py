@@ -156,6 +156,11 @@ def call():
     net.off(); how(steps=TWO, claude="offline", codex="drops"); until(lambda: s.state == "idle"); check("the call drops: he is told", until(lambda: any("call back" in x for x in texts("ended"))), texts("ended")); time.sleep(2); check("it does not ring while nothing is there", not [m for m in seen if m["t"] == "again"])
     how(steps=TWO); net.on(); check("the internet is back: the call comes back by itself", until(lambda: [m for m in seen if m["t"] == "again" and m.get("back")], 8)); check("a new call opens", s.start("v=0", None) and s.state == "live"); r = r(30); check("and the request from before was finished", r and r[1] == "Both are written down.", r)
     seen.clear(); s.end("", s.call); check("he hangs up himself: it stays off", s.state == "idle" and time.sleep(1.5) is None and not [m for m in seen if m["t"] == "again"])
+    # it drops with two things under way, and the first try to call again fails: the second one is done all the same
+    s.start("v=0", None); s.opened -= 60; how(steps=TWO, claude="half"); seen.clear(); n = len(s.notes.all()); s.jobs.put((s.epoch, "remember one and two", [], None)); until(lambda: any(m["t"] == "step" for m in seen)); s.jobs.put((s.epoch, "what is new", [], None)); s.dropped("x", s.call, False); how(steps=TWO, claude="offline", codex="refuses")
+    try: s.start("v=0", None); came = True
+    except RuntimeError: came = False
+    how(steps=TWO); worked = lambda: [m["text"] for m in seen if m["t"] == "working"]; check("the first try to call again fails: what waited behind the running request is still done", not came and until(lambda: "what is new" in worked(), 8), worked()); until(lambda: not s.active and s.jobs.empty()); how(); s.start("v=0", None); s.end("", s.call)
     s.start("v=0", None); s.opened -= 60; s.mode = "hold"; s.dropped("x", s.call); check("on hold it does not call by itself", not [m for m in seen if m["t"] == "again"], texts("ended")); s.mode = None
     def drop(): seen.clear(); s.start("v=0", None); s.opened -= 60; threading.Thread(target=s.dropped, args=("x", s.call), daemon=True).start(); return until(lambda: s.ringing, 3)
     rang = lambda: [m for m in seen if m["t"] == "again"]

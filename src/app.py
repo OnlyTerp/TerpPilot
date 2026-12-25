@@ -796,7 +796,6 @@ class Session:
         again = self.goes_on                    # one that dropped and comes back is still the same call
         if not again:
             meter.book.begin()
-        self.goes_on = False                    # what he typed, or asked for before the call dropped, still counts: ending a call himself has dropped the rest
         self.moved = time.time()
         self.voice.hang_up()
         self.forget()
@@ -827,6 +826,7 @@ class Session:
             self.shut()
             raise RuntimeError(plainly(e))
         self.state, self.opened, self.ringing = "live", time.monotonic(), False
+        self.goes_on = False                    # not before it is live: that can take 20 s or fail, and what he asked for before the call dropped would be let go meanwhile without a word
         self.terppilot.been = self.terppilot.been if again else []           # which addresses were open is only known for one call
         self.idle, self.soon = BRIEF if time.monotonic() - self.soon < 30 else 0, -99
         self.counted, self.planned = again and self.counted or self.opened, -1e9
