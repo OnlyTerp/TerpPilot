@@ -70,7 +70,7 @@ host.approve = approve
 
 
 def rules(*pairs):
-    (TMP / "rules").write_text(json.dumps([[p, x if isinstance(x, list) and x and isinstance(x[0], Many) else [x]] if not isinstance(x, Many) else [p, x.all] for p, x in (*pairs, ("--method GET user ", dict(login="me")))]), "utf-8")
+    (TMP / "rules").write_text(json.dumps([[p, x if isinstance(x, list) and x and isinstance(x[0], Many) else [x]] if not isinstance(x, Many) else [p, x.all] for p, x in (*pairs, ("--method GET user ", dict(login="me")), ("/check-runs", []), ("/status", []), ("/branches/", {"!": 1, "err": "gh: Branch not found (HTTP 404)"}))]), "utf-8")
     (TMP / "calls").write_text("", "utf-8")
 
 
@@ -332,6 +332,12 @@ def checks():
     fresh(); rules(tip(), ("repo view", repo()), ("run list", [run(9, "success", SHB), run(5, "failure")])); got = do("checks", repo=R); assert got.startswith("No. 1 check failed"), got
     # just pushed: what is green is the commit before
     fresh(); rules(tip(SHB), ("repo view", repo()), ("run list", [run(5, "success")])); got = do("checks", repo=R); assert "No checks have shown up" in got, got
+    # checks of other services on a branch are not among the runs, and one of them is red
+    other = lambda c="failure", app="circleci-checks": dict(name="deploy", status="completed", conclusion=c, app=app, detailsUrl="https://x", startedAt="2026-01-01T00:00:00Z")
+    for extra, want in ((("/check-runs", [other()]), "No. 1 check failed: deploy"), (("/status", [dict(context="ci/x", state="pending")]), "Not yet. 1 check still running"), (("/check-runs", [other("success")]), "Yes. All 2 checks are green"), (("/check-runs", [other("failure", "github-actions")]), "Yes. The check is green"),
+                        (("/check-runs", {"!": 1, "err": "HTTP 403: Resource not accessible by personal access token"}), "Yes. The check is green, on the branch main. I could not see checks of other services.")):
+        fresh(); rules(tip(), extra, ("repo view", repo()), ("run list", [run(5, "success")])); got = do("checks", repo=R); assert got.startswith(want), (want, got)
+    fresh(); rules(tip(), ("/status", [dict(context="ci/x", state="failure")]), ("repo view", repo()), ("run list", [])); got = do("checks", repo=R); assert got.startswith("No. 1 check failed: ci/x"), got
     # two whose names differ only at the end, and two at the same moment
     long = "build and test everything on windows-latest with python 3.11, "
     for two in ([check(long + "x86", "FAILURE"), check(long + "x64", at="2026-01-01T01:00:00Z")], [check(), check(conclusion="FAILURE")]):

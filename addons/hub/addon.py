@@ -13,6 +13,7 @@ PULL = "number,title,state,isDraft,author,body,baseRefName,headRefName,headRefOi
 ISSUE = "number,title,state,author,body,comments,url"
 RUNS = "databaseId,workflowName,workflowDatabaseId,status,conclusion,headSha,event,url"
 REPO = "nameWithOwner,visibility,defaultBranchRef,isFork,parent,viewerDefaultMergeMethod,mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed,deleteBranchOnMerge"
+OTHERS = (("check-runs", "[.check_runs[] | {name, status, conclusion, app: .app.slug, detailsUrl: .details_url, startedAt: .started_at}]"), ("status", "[.statuses[] | {context, state}]"))
 NOTES = "[.[] | {by: .user.login, body, path, line: (.line // .original_line)}]"
 MOST, FRESH, ROOM = 5500, 900, 200         # letters of a text that goes out, so that the card can show all of it; how long "it" is what was looked at last; letters of a question
 FINE = {"SUCCESS", "NEUTRAL", "SKIPPED"}
@@ -202,14 +203,26 @@ class Addon:
         """The runs of a branch's newest commit, the newest of each workflow, in the shape of tests(). GitHub lists runs by the branch's name alone: a stranger's copy can
         have a "main" as well, and right after a push the newest runs are those of the commit before. So the commit is asked for."""
         xs = self.gh.json("run", "list", "--repo", repo, f"--branch={branch}", "--limit", "40", "--json", RUNS)
-        sha, seen, out = self.tip(repo, branch) if xs else "", set(), ([], [], [])
+        try:
+            sha = self.tip(repo, branch)
+        except Failed as e:
+            if xs or "404" not in e.said:
+                raise
+            return ([], [], []), "", ""         # never pushed
+        rest, note = [], ""                     # what other services say about the commit is not among the runs
+        for what, only in OTHERS:
+            try:
+                rest += [x for x in self.gh.json("api", "--method", "GET", f"repos/{repo}/commits/{sha}/{what}?per_page=100", "--jq", only) if x.get("app") != "github-actions"]
+            except Failed:
+                note = " I could not see checks of other services."
+        seen, out = set(), tests(rest, repo)
         for x in xs:
             key = x.get("workflowDatabaseId"), x.get("event")
             if x.get("headSha") == sha and key not in seen:
                 seen.add(key)
                 kind = 2 if x.get("status") != "completed" else 0 if str(x.get("conclusion") or "").upper() in FINE else 1
                 out[kind].append(dict(name=clean(x.get("workflowName") or "a check", 60), run=str(int(x["databaseId"]))))
-        return out, sha
+        return out, sha, note
 
     def checks_of(self, at, repo, kind, n):
         """(what it is called, the checks, a word about how current they are). It is "it" from now on."""
@@ -222,10 +235,10 @@ class Addon:
         branch = place.branch(n or (self.facts(repo).get("defaultBranchRef") or {}).get("name"))
         if not branch:
             raise RuntimeError("I cannot work with the name of that branch")
-        found, sha = self.runs(repo, branch)
+        found, sha, note = self.runs(repo, branch)
         self.keep(at, repo, "branch", 0, branch=branch)
         other = at["repo"] == repo and at["branch"] == branch and at["sha"] and sha and at["sha"] != sha
-        return f"the branch {branch[:60]}", found, " That is another commit than the one on this PC." if other else "", repo
+        return f"the branch {branch[:60]}", found, " That is another commit than the one on this PC." * bool(other) + note, repo
 
     # ---- asking the user -------------------------------------------------------
     def ask(self, head, text="", whole=""):
