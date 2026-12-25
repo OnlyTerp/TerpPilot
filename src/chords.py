@@ -272,12 +272,12 @@ def looks(hwnd):
 
 def number(held, last, hwnd=None):
     """The key's own number, and what is held for it on the keyboard of that window. He can have several, and Windows remembers one for each window."""
-    there = u.GetKeyboardLayout(u.GetWindowThreadProcessId(hwnd, None) if hwnd else 0)
+    there = u.GetKeyboardLayout(u.GetWindowThreadProcessId(hwnd, None) if hwnd else 0) or u.GetKeyboardLayout(0)          # some windows do not say
     code = CODES.get(last) or (ord(last.upper()) if last.isascii() and last.isalnum() else last in MARKS and u.VkKeyScanExW("c", there) == -1 and MARKS[last] or u.VkKeyScanExW(last, there))
     if code & 0xFF == 0xFF or code & 0x600:         # none, or one that takes AltGr here: ctrl+@ would be ctrl+q on a German keyboard
         raise ValueError(f"there is no key {last!r} on this keyboard")
-    if "ctrl" in held and not last.isascii() and 65 <= code & 0xFF <= 90:          # a Russian \u0432 is on the D, and ctrl+d is asked about where ctrl+\u0432 is not
-        raise ValueError(f"ctrl and {last!r} is ctrl+{chr(code & 0xFF).lower()} here. Write it with that letter")
+    if held and 65 <= code & 0xFF <= 90 and not (last.isascii() and last.isalnum()) and ("ctrl" in held or not last.isalnum()):          # a Russian \u0432 is on the D and an Arabic { on the C. ctrl+d is asked about, and ctrl+\u0432 is not
+        raise ValueError(f"{last!r} is on the key {chr(code & 0xFF).lower()} here. Write the shortcut with that letter")
     return held | ({"shift"} if code & 0x100 else set()), code & 0xFF
 
 
