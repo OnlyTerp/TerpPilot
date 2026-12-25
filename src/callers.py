@@ -58,7 +58,7 @@ def holder(port):
         wrong = u.GetExtendedTcpTable(raw, c.byref(size), False, 2, 3, 0)       # IPv4, those that listen
         if not wrong:
             rows = (Row * w.DWORD.from_buffer(raw).value).from_buffer(raw, 4)
-            return next((r.pid for r in rows if r.at in (0, socket.ntohl(0x7F000001)) and socket.ntohs(r.port & 0xFFFF) == port and r.pid), None)
+            return max(((r.at, r.pid) for r in rows if r.at in (0, socket.ntohl(0x7F000001)) and socket.ntohs(r.port & 0xFFFF) == port and r.pid), default=(0, None))[1]        # one for this very address gets what comes there, not one for all (0)
         if wrong != 122:
             break
 

@@ -3814,7 +3814,7 @@ def find_window(pid=None):
         p, title = native.w.DWORD(), ctypes.create_unicode_buffer(80)
         native.u.GetWindowThreadProcessId(hwnd, ctypes.byref(p))
         ctypes.windll.user32.GetWindowTextW(native.w.HWND(hwnd), title, 80)
-        if title.value == "TerpPilot" and ctypes.windll.user32.IsWindowVisible(native.w.HWND(hwnd)) and pid in (None, p.value):
+        if title.value == "TerpPilot" and ctypes.windll.user32.IsWindowVisible(native.w.HWND(hwnd)) and pid in (None, p.value) and native.kind(hwnd).startswith("Chrome_WidgetWin"):         # File Explorer calls its window like the folder in it
             found.append(hwnd)
         return True
     ctypes.windll.user32.EnumWindows(native.PROC(visit), 0)
@@ -3949,10 +3949,10 @@ def main(server=None, data=DATA, more=(), ready=None):
         except OSError as e:                # already running: just show it
             stage.rest()                    # or its windows, started a moment before, would find ours in the way
             hwnd, ours = find_window(), another(server.port)
-            if hwnd and ours:
+            theirs = ours and elsewhere(server.port)
+            if hwnd and ours and not theirs:
                 native.u.SetForegroundWindow(hwnd)
                 return
-            theirs = ours and elsewhere(server.port)
             if theirs and taken(data):
                 raise Settled(SHARED)
             if time.time() > end or theirs:           # until then it is just starting, or just closing and makes room in a moment
