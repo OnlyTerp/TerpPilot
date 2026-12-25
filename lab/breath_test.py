@@ -87,6 +87,7 @@ r = room((1.5, .1), (.8, .05)); check("he says the end softly: that is his as we
 r = room((1.5, .1), (.8, .05), (.5, .1), (.8, .05), (.5, .1)); check("softly in between, and it stays one", len(r) == 1, r)
 r = room((.4, .1), (1.3, .045), (.2, .08), (1.3, .045)); check("one loud word first, and the long rest at half of it stays one sentence", len(r) == 1 and r[0] > 3.2, r)
 r = room((.4, .1), (4, .055)); check("a shout, and then he talks on far softer: that may become two, but nothing of it is lost", len(r) < 3 and sum(r) > 4.4, r)
+r = room((.6, .1), (4, .055)); check("the first words are nearly twice as loud as the rest: one sentence", len(r) == 1 and r[0] > 4.4, r)
 r = room((1.5, .1), late=8); check("he is noticed late, and his first sound is there", len(r) == 1 and r[0] > 1.6, r)
 
 def odd_mic(*parts, vad=None, offset=0.0, piece=512, tail=b""):
