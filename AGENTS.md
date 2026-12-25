@@ -62,6 +62,7 @@ Do not edit `src/` for a new ability. Make an add-on: `python kit/kit.py new NAM
 | `src/deck.py` | pause, play, next, ads, and moving a video: which player is meant |
 | `src/nearby.py` | speech servers: hearing and talking with models that run in another program or on another PC |
 | `src/deck.py` | play, pause and next: the video in front first, then Windows' media controls |
+| `src/rowbook.py` | which rows went into a form, so that a list that was cut off is not entered twice without a word |
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
 | `src/desktop.py`, `src/page.py`, `src/hands.py` | windows, web pages, clicks and typing |
 | `src/host.py`, `src/extras.py` | built-in abilities, and add-ons from others |

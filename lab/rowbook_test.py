@@ -3,7 +3,7 @@
     python lab/rowbook_test.py
 """
 from here import LAB, ROOT
-import json, os, sys, tempfile, time
+import os, sys, tempfile, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB, os.path.join(ROOT, "src")]; sys.stdout.reconfigure(encoding="utf-8")
@@ -18,7 +18,6 @@ def check(name, ok, seen=""):
 
 import bulk, privacy, rowbook, sent
 from pilot import TerpPilot
-from pc import Trouble
 new = lambda: Path(tempfile.mkdtemp(prefix="rowbook-"))
 HEADS = ("Name", "Email")
 ROWS = [(f"Person {i}", f"p{i}@secret.example") for i in range(1, 46)]
