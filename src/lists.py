@@ -240,6 +240,8 @@ class Lists:
             if bytes_of(path) != raw:
                 raise Trouble(f"{path.name} did not take that")
             olds, news = list(map(self.item, lines)), list(map(self.item, new))
+            if name == self.near:               # what was read out and is gone by now does not count, or "the rest" would leave out as many that he has not heard
+                self.read_to = sum(x in news for x in [x for x in olds if x][:self.read_to])
             had = set(olds)
             for n, x in enumerate(news if back else ()):        # what lately() puts back is not new
                 if x and x not in had:          # as long as nothing was taken off, they stand in the same order. Else it is the one that went and was the same thing
@@ -404,6 +406,8 @@ class Lists:
         do = dict(add=self.add, remove=self.remove, clear=self.clear, read=self.tell, has=self.has, copy=self.copy, open=self.open, change=self.change).get(act)
         if not do:
             raise Trouble(f"there is no {act!r} for a list, only add, remove, read, clear, copy and open")
+        if name != self.near:
+            self.read_to = 0                    # "the rest" was of the other list
         out, tells = do(step, name, items, sure), act in ("read", "has")
         self.near, self.at = name, time.time()
         step["said"] = f"Looked at {self.his(name)}" if tells else out        # this goes into the call log, and what is on a list does not

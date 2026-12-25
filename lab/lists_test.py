@@ -151,6 +151,9 @@ def checked():
     try: said = r.says("add tea to my shopping list")
     finally: Path.read_bytes = real
     check("another list that is locked does not turn it into a failure", r.r["status"] == "done" and said == "Added tea to your shopping list.", r.r)
+    r = Room(shopping="".join(f"{x}\r\n" for x in "milk eggs tea bread jam rice salt soap corn ham limes figs beans oats plums kale leeks dates honey rum".split())); r.says("what's on my shopping list"); r.says("take eggs, tea and jam off my shopping list"); said = r.says("the rest")
+    check("the rest, after some of what he heard was taken off: nothing is left out", said == "kale, leeks, dates, honey and rum.", said)
+    r.says("what's on my shopping list"); r.says("add call Ada to my to-do list"); said = r.says("the rest"); check("the rest is never of another list", said != ".", said)
     for was in (None, "eggs\r\n"):              # undo while another program has the list open: the first time it is a file to delete, the second time one to write
         r = Room(**({"shopping": was} if was else {})); r.says("add milk to my shopping list"); path, real = r.file("shopping"), (Path.unlink, Path.replace)
         def shut(f): return lambda self, *to, **k: (_ for _ in ()).throw(PermissionError(13, "in use", str(path))) if path in (self, *to) else f(self, *to, **k)
