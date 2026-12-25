@@ -28,15 +28,18 @@ def twice(m):
     said, start = said[1] if said else "", not before.strip() or before.rstrip()[-1] in ".!?;:"
     if re.match(r"-\w", after):                                     # "go to to-do lists"
         stay = True
-    elif word in ("i", "we"):
-        stay = comma and bool(re.fullmatch(r"or|nor|than|as|not|do|does|did|am|are|was|were|can|could|will|would|shall|should|have|had|may|might|must|\w+n['\u2019]t", said)) \
-            or bool(re.search(r"\b(?:so|neither|nor) (?:do|did|am|are|was|were|can|could|will|would|should|have|had) $|\bthan $|\byou and $" + r"|[\w,] and $" * comma, before))
+    elif word in ("i", "we", "he", "she", "they"):
+        stay = comma and bool(re.fullmatch(r"said|says|or|nor|than|as|not|do|does|did|am|are|is|was|were|can|could|will|would|shall|should|have|has|had|may|might|must|that's|it's|\w+n['\u2019]t", said)) \
+            or bool(re.search(r"\b(?:so|neither|nor) (?:do|does|did|am|are|is|was|were|can|could|will|would|should|have|has|had) $|\bthan $|\byou and $" + r"|[\w,] and $" * comma, before)) \
+            or word == "he" and (not after.strip() or m[0].count(" ") > 1)          # "he he he" laughs
     elif word == "a":
         stay = not start and (m[1] == "A" or bool(re.fullmatch(r"an|vitamin|plan|group|option|type|grade|hepatitis|part|team|building|gate|column|case|unit|section|class", said)))
     elif word == "my":
         stay = start and bool(re.match(r",? (?:what|how|look|you|aren|isn|that|this|it)", after))
+    elif word == "if":
+        stay = said in ("big", "an", "the", "what", "no")
     elif word in OWN:
-        stay = (not re.fullmatch(SMALL_TO, said) if comma else bool(re.fullmatch(OWN[word], said))) and (word != "of" or comma or after.startswith(" course"))
+        stay = (not re.fullmatch(SMALL_TO, said) and not re.match(r" (?:the|a|an|my|your|our|their)\b", after) if comma else bool(re.fullmatch(OWN[word], said))) and (word != "of" or comma or after.startswith(" course"))
     else:
         stay = False
     return m[0] if stay else m[1]

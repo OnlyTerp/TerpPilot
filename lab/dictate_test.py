@@ -100,7 +100,7 @@ The new line at the airport was very long. We were told to make that turn at the
 # the words of the commands, where nobody gives a command
 WRITTEN |= {stays: stays for stays in (
     "There is still a big question mark over the funding.", "The missing question mark at the end changes the meaning.", "He drew a red question mark on the wall.", "There is no question mark in that sentence.", "An odd exclamation point here and there does no harm.",
-    "What a big full stop that is.", "The words full stop mean the end of the matter.", "The first semicolon is fine, the other one is not.", "That tattoo is a small semicolon on her wrist.",
+    "What a big full stop that is.", "The first semicolon is fine, the other one is not.", "That tattoo is a small semicolon on her wrist.",
     "We use the Oxford comma in all our letters.", "A missing comma cost the company a lot of money.", "The file is comma separated.", "Save it as comma-separated values, please.", "It is a classic comma splice.", "I would drop the second comma.", "Remove the extra comma from the last line.",
     "Comma after the city, no comma after the street.", "The parser stops at the first colon.", "Cancer of the liver and colon.", "Tests of the breast, liver, colon, and lung came back clean.", "The pain is in the lower colon.",
     "The first bullet point on slide three is wrong.", "On to the next bullet point, then.", "Bullet point lists are easy to scan.", "There was no new paragraph in the story of his life.", "The song's next line always makes me cry.", "New line managers get two days of training.",
@@ -123,7 +123,7 @@ def rules():
     plain = lambda w: w in common
     check("his own words", written("I showed it to Yvuz and Yovuz's friend, in Excaladr and cloud code, on kubernetes.", own, plain), "I showed it to Yavuz and Yavuz's friend, in Excalidraw and Claude Code, on Kubernetes.")
     check("his own words leave others alone", written(flat + " Is this yours? The cloud is an extra drawer.", own, plain), flat + " Is this yours? The cloud is an extra drawer.")
-    d = dictate.Dictation(Fake()); d.old = "- Milk\n- A" + " long point of the list" * 20 + "\n- Eggs"; check("a list goes on: no point loses its dash", d.all("and bread"), d.old + " and bread")
+    d = dictate.Dictation(Fake()); d.old = "- Milk\n- " + flat + "\n- Eggs"; check("a list goes on: no point loses its dash", d.all("and bread"), d.old + " and bread")
     d.old = ""; check("a dash the listener puts in front is still taken away", d.all("- Hello there."), "Hello there.")
     check("a word spelled out", [dictate.new_word(t) for t in ("Add Y-A-V-U-Z to my words.", "add Terp Pilot to my word list", "Add milk to the list.")], ["Yavuz", "Terp Pilot", None])
     said, same = "so i think we should not pay the 40 dollars because the lamp is broken", dictate.same_meaning

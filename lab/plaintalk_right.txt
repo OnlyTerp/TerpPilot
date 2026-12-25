@@ -22,3 +22,7 @@ we need four chairs, no, make that six chairs, :: four chairs, no, make that =>
 make that six chairs, for the :: chairs, => chairs
 we need four chairs no make that six chairs :: four chairs no make that =>
 it is ten euros, sorry, eleven euros :: ten euros, sorry, =>
+# fillers between two marks, once the rules for false starts are in
+so, like, i told :: so, like, => so
+it's, you know, complicated :: it's, you know, => it's
+er, who is that? :: er, who => who
