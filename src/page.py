@@ -32,6 +32,7 @@ import overlay                                                          # noqa: 
 import pc
 import privacy                                                          # noqa: E402
 import reflex                                                           # noqa: E402
+import webstate                                                         # noqa: E402
 import words                                                            # noqa: E402
 from fresh import Kept, changes, frame_of                               # noqa: E402
 from pilot import FIRST, SEARCHY, STRONG, Private, Stop, Window, risky, wording        # noqa: E402
@@ -1105,6 +1106,8 @@ class Page(Window):
             lines += [f"[{t['id']}] tab {q(t['label'], 90)}" + (" (showing)" if t["selected"] else "") for t in self.tabs]
         if self.url:
             lines.append(f"Address: {q(self.url, 200)}")
+        if state := webstate.note(self):        # "This page says it does not exist (404)." To a model an error page looks like any other
+            lines.append(state)
         lines.append("Visible part, top to bottom:")
         body, words = [], []
         for r in self.body + [dict(role="end")]:
@@ -1136,7 +1139,7 @@ class Page(Window):
             body.append(line)
         if any(r.get("win") for r in self.body):
             body.append("The last lines are a question of the browser itself.")
-        no = (overlay.notice(self.body) or {}).get("no") if self.url.startswith("http") else None
+        no = (overlay.notice(self.body, self.url) or {}).get("no") if self.url.startswith("http") else None
         if no:
             body.append(f"There is a cookie notice. [{no['id']}] turns it down; accept only if he says so.")
         if handover.wall(self):
@@ -1361,8 +1364,8 @@ class Page(Window):
         if clear and over[3] - over[1] < .45 * (box_of(self.doc)[3] - box_of(self.doc)[1]) and self.middle(y):
             return self.reach(r, False)         # a bar at the edge
         words = self.lying(over)
-        no = (overlay.notice(self.body) or {}).get("no")
-        out = [f"[{o['id']}] {o['label']}" for o in ([no] if no else []) + overlay.closer(self.body, over)][:3]
+        no = (overlay.notice(self.body, self.url) or {}).get("no")
+        out = [f"[{o['id']}] {o['label']}" for o in ([no] if no else []) + overlay.closer(self.body, over, self.url)][:3]
         raise Stop(f"something lies over {r['label'][:60]!r}" + (f": {words!r}" if words else "") + (f"; close it first, with {' or '.join(out)}" if out else ""))
 
     def lying(self, over):
@@ -1385,9 +1388,9 @@ class Page(Window):
         What needs his yes anywhere else, such as "Accept only necessary", is not pressed on the way here either."""
         if not over:
             over = box_of(self.doc) if self.doc else (0, 0, 0, 0)
-        no = (overlay.notice(self.body) or {}).get("no")
+        no = (overlay.notice(self.body, self.url) or {}).get("no")
         no = no if no and inside(no["at"], over) else None      # a notice somewhere else on the page is not what is in the way
-        for r in ([no] if no else []) + (overlay.closer(self.body, over) if popups else []):
+        for r in ([no] if no else []) + (overlay.closer(self.body, over, self.url) if popups else []):
             if FIRST.search(r["label"]) or STRONG.search(r["label"]):
                 continue
             try:
@@ -2552,7 +2555,7 @@ class Page(Window):
             if self.url.startswith("http") and ((self.url, self.title) != was or self.another(old)):       # asked for the address that is showing already, or one that leads back to it, only the page itself is another one
                 return
             if self.url.startswith(ERRORS):
-                raise Stop("the page did not load")
+                raise Stop(f"the page did not load. {webstate.wrong(self)}".strip())
             on = self.loading()
             came = came or on
             try:

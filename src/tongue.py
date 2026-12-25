@@ -168,6 +168,7 @@ class Words:
         self.unsung = re.compile(rf"\b(?:{either(d.get('unsung', []))})\b")
         alone, within = ([x for x in d.get("refers", []) if x.startswith("=") is whole] for whole in (True, False))
         self.refers = re.compile(rf"(?:{either(alone)})$|(?:.* )?(?:{either(within)})(?: |(?<=')|$)")
+        self.here = re.compile(rf"(?:{either(d.get('here', []))})(?: |$)")
         self.brings = {name: re.compile(r"\b(?:" + "|".join(".*".join(re.escape(plain(b)) + r"\w*" * b.endswith("*") for b in x.split("...")) for x in d["brings"][name]) + r")\b") for name in d.get("brings", ())}
         self.fixed, self.open = {}, []          # whole sentences, and those with something in them to fill in
         for english, patterns in d["do"].items():
@@ -273,8 +274,10 @@ class Words:
                     return None                 # "a las ocho una reunión", "a las 8 10 minutos de yoga": is the second number still the time, or what it is about?
                 elif "when" in fill and (self.join.match(got) or self.clock.left.match(got)):
                     return None                 # some of the time is still in there: "y a las 9 ...", "marzo a las 9 ...", "... mañana"
-                elif self.asking.match(got) or english == "search for {words}" and (self.the.match(got) or self.no.match(got)):
+                elif self.asking.match(got) or english in ("search for {words}", "search this site for {words}", "find {words} on this page") and (self.the.match(got) or self.no.match(got)):
                     return None                 # he wants an answer or a thing of his, not a page of results, or no search at all
+                elif english == "search for {words}" and self.here.match(got):
+                    return None                 # "busca en este sitio": the web is not where he wants it
                 elif hunts and (self.unsought.match(got) or self.refers.match(got) and len(got.split()) < 2 or self.points.match(got) and len(got.split()) < 4 or self.no.match(got) and len(got.split()) < 2):
                     return None                 # "cerca di aprire Discord" is "try to", and "cherche ça sur Google" is for who knows what "ça" is
                 elif hunts and (kind := self.nicely.search(said)) and kind[0] != got and (kind.start() <= m.start(slot) or kind.end() == m.end(slot)):

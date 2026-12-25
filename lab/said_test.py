@@ -30,11 +30,13 @@ QUOTES = {
     "what the app shows, or its name": "Say Hey Terp|failed|40 of these went in earlier|TerpPilot|Claude Code cannot run here|Could not start|Could not start. My brain stopped working on that.|Should I still do it?|saved|Waiting for Ollama|Not running here: llama.cpp|Nothing answers at ...|only read a part of what I sent|Hear it|Try|Your speech server ... does not work|TerpPilot could not start|Waiting for the internet|Claude is billed to your API key, not to your plan|Taken by another program|The microphone did not open|No sound from your microphone|Your screen is shared in ...|You are live",
     "what counts only while a certain app is in front, see appbook_test.py": "Jump to a channel|Show the word count|Next unread channel.",
     "a heading": "Dictation fits the program|Delete everything|my antivirus stopped it|it mishears me|That was wrong|It is slow",
-    "a word on a page, or a sound": "Numbers as digits|gears|um|OK|Yes|Next|Trip|Road trip|block Tom|type|environment variables|Click Kubek|Click back",
+    "a word on a page, or a sound": "Numbers as digits|gears|um|OK|Yes|Next|Trip|Road trip|block Tom|type|environment variables|by clicking you agree to pay|Click Kubek|Click back",
     "what he counts into a table, see count_test.py": "blue mugs, fourteen, tea towels, six, no, sixteen",
     "what it does not do": "Remember my password",
     "it counts only right behind a request that opened the wrong app, see tastes_test.py": "no, I meant OBS",
     "half a sentence, as an example": "my editor|my music app|send the invoice|in Paint|This|these three|there|even when you are closed",
+    "needs a list of results that he saw before, or one with several pages: see trail_test.py and gather_test.py": "Next result|Back to the results|Go through all the pages and find the cheapest",
+    "half a sentence, as an example": "send the invoice|in Paint|This|these three|there|even when you are closed",
     "a word for a kind of model": "uncensored",
     "a step inside a routine, see cues_test.py and runs_test.py": "wait 10 seconds|wait until it says Ready|Wait until it says Ready, at most 2 minutes|if it says Offline, press Connect, otherwise open Twitch|ask me before you go on|repeat 3 times: press Refresh|say: we are live|if OBS is open, mute Discord|otherwise|open the chat with {who}|write {topic} is ready",
     "what he says while he dictates, see dictate_test.py": "All caps urgent|quote no way unquote|bullet point eggs|add Katrin to my words|add Y-A-V-U-Z to my words|We meet at three thirty pm.|It costs twenty five dollars and fifty cents.|I need twenty five chairs and two tables.|Write to sam dot lee at example dot com.|Smith ampersand Sons|Bring milk and slash or eggs.|The plan, open parenthesis, see page 4, close parenthesis, is good.|Snake case user name|Number one, buy milk. Number two, call the bank.|Bullet point fruit, sub bullet apples, next bullet bread.|Send it to the marketing team, no, to the sales team.|nineteen ninety nine|thumbs up emoji|literal comma|Numbered list|next item|end list|To-do item|heading|Tuesday, no, make that Thursday|to the marketing team, no, to the sales team|Catherine, that's K-A-T-H-R-Y-N",
@@ -67,6 +69,9 @@ def documents():
     return [p for p in (PUBLIC / "README.md", PUBLIC / "CHANGELOG.md", *sorted((PUBLIC / "docs").glob("*.md"))) if p.is_file() and p.name not in ("AGENTS.md", "BENCHMARK.md", "MODELS.md", "KNOWN.md", "CODING.md")]
 
 
+CODERS = "### (?:code|terminal)"          # they need a terminal or an editor in front, so devaddons_test.py says their sentences
+
+
 def quotes(paths):
     """(file:line, sentence, is this where it promises "without an AI model") for all that stands in quotes, each sentence once."""
     out = {}
@@ -77,6 +82,7 @@ def quotes(paths):
             head = line if line.startswith("#") else head
             if p.name == "CHANGELOG.md" and re.match(r"### (?:Fixed|Known gaps|Thanks)", head): continue          # tells what went wrong, in the words it went wrong with
             if "CODING.md" in line: continue        # these too are for those add-ons
+            if p.name == "GALLERY.md" and re.fullmatch(CODERS, head): continue          # and so are these
             for m in re.finditer(r'["\u201c]([^"\u201c\u201d]+)["\u201d]', line):
                 k = key(m[1])
                 if k:

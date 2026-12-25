@@ -31,7 +31,7 @@ FITS = [
     ("strokes", 'A thing to draw "in Paint", or while Paint is the current window: sketch with picture. draw only goes over the screen, and Paint does not have it.'),
     ("workers", "Sorting files by anything but kind or month (project, client, what is in them): a background agent, at once, without asking how. Nothing is deleted that way."),
     ("system", '"This part", "this sentence", "this word" in something he wrote is the marked text: read it with sys first, then paste the new wording over it. Never rewrite the whole box.'),
-    ("surf", "Closing the other tabs: right-click the tab that is showing, look, then Close other tabs."),
+    ("tabkeeper", "Closing several tabs, the others or the doubles: tabs. Never a right-click, never one by one."),
     ("agents", "A yes, a permission or a password is never passed on to another AI. Say that he gives it himself, in that app."),
     ("draw", "Marks already stay on their words while the page scrolls or moves. If he asks for that, say so."),
     ("system", 'A file step\'s "to" can be just a folder\'s name. Never look for that folder with find: that replaces the files found before.'),
@@ -55,6 +55,9 @@ ADDONS["pdfform"] = "Pdfform"
 ADDONS["inbox"] = "Inbox"           # after the others: what they understand comes first
 ADDONS["hearsay"] = "Hearsay"
 
+# Web pages, after surf and tunes: what those understand comes first
+ADDONS |= dict(trail="Trail", sitesearch="Sitesearch", results="Results", gather="Gather", sift="Sift", checkout="Checkout", webstate="Webstate", tabkeeper="Tabkeeper")
+
 
 ADDONS["gamefeed"] = "Gamefeed"
 ADDONS["veil"] = "Veil"
@@ -70,6 +73,7 @@ ADDONS = dict(backup="Backup") | ADDONS         # before the routines: "what's s
 
 
 ADDONS["onair"] = "Onair"
+ADDONS = dict(formcheck="Formcheck", **ADDONS)         # before surf: "scroll to the first missing field" is about the form
 ADDONS["appbook"] = "Appbook"         # late: what an add-on does better than a shortcut comes first
 
 

@@ -56,6 +56,7 @@ TESTS.append("reasons_test.py")
 TESTS.append("stirred_test.py")
 TESTS.append("staysin_test.py")
 TESTS.append("shell_test.py")
+TESTS.append("trail_test.py"); STRICT.add("trail")
 TESTS.append("filework_test.py")
 TESTS.append("answersdeep_test.py")
 TESTS.append("stepback_test.py")
@@ -72,6 +73,7 @@ TESTS.append("spoken_test.py")
 TESTS.append("echo_test.py")
 TESTS.append("countdeep_test.py")
 TESTS.insert(2, "takeover_test.py"); STRICT.add("takeover")
+TESTS.append("sitesearch_test.py"); TESTS.append("sift_test.py")
 TESTS.insert(7, "inbox_test.py"); STRICT.add("inbox")
 TESTS.insert(8, "hearsay_test.py"); STRICT.add("hearsay"); ELSEWHERE["hearsay_real"] = "the speech model, two Windows voices and a hidden desktop"
 TESTS.insert(12, "chores_test.py"); STRICT.add("chores")
@@ -82,6 +84,8 @@ TESTS.append("gathered_test.py")
 TESTS.append("start_test.py")
 TESTS.append("toolrisk_test.py"); STRICT.add("toolrisk")
 TESTS.append("geometry_test.py")
+TESTS.append("results_test.py")
+TESTS.append("gather_test.py")
 TESTS.append("users_timers_test.py")
 TESTS.append("afresh_test.py")
 TESTS.insert(8, "mate_test.py"); TESTS.append("patience_test.py")          # not in the list above: every lane writes there
@@ -100,6 +104,7 @@ TESTS.append("realgate_test.py"); STRICT.add("realgate"); ELSEWHERE["real"] = "a
 ELSEWHERE["mailweb"] = "Chrome and a hidden desktop"
 ELSEWHERE["camera"] = "ffmpeg and a hidden desktop"
 TESTS.append("backup_test.py")
+TESTS.append("checkout_test.py"); STRICT.add("checkout")
 TESTS.append("users_dictate_test.py")
 TESTS.append("privately_test.py")
 TESTS.append("redpendeep_test.py")
@@ -133,8 +138,13 @@ TESTS.append("fault_test.py"); STRICT.add("fault")          # where it went wron
 TESTS.append("gallery_test.py")
 TESTS.append("whendeep_test.py")
 TESTS.append("users_langs_test.py")       # short commands in the five other languages, and what only looks like one
+TESTS.append("formcheck_test.py"); TESTS.append("webstate_test.py")
+TESTS.append("webparts_test.py"); STRICT.add("webparts")          # who of them gets which sentence
 TESTS.append("saves_test.py")
 TESTS.append("keptdeep_test.py")
+TESTS.append("tabkeeper_test.py"); STRICT.add("tabkeeper")
+ELSEWHERE |= dict.fromkeys(("results", "gather", "trail", "sitesearch", "sift", "tabkeeper", "formcheck", "webstate"), "Chrome and a hidden desktop")          # the part with a browser
+TESTS.append("users_langs_test.py")       # short commands in the five other languages, and what only looks like one
 TESTS.append("users_yes_test.py"); STRICT.add("users_yes")
 TESTS.append("users_route_test.py")       # half a list lost, a second thought typed into a search box
 TESTS.append("users_sound_test.py")
@@ -151,6 +161,7 @@ TESTS.append("local_test.py")
 TESTS.append("pace_test.py")
 TESTS.append("ontime_test.py")
 TESTS.append("settingsdeep_test.py"); STRICT.add("settingsdeep")
+TESTS.append("cookies_test.py"); STRICT.add("cookies")
 TESTS.append("leftover_test.py"); STRICT.add("leftover")
 ELSEWHERE["paint"] = "Paint itself, which only Windows 11 has; GitHub opens it there when the drawing has changed"
 ELSEWHERE["explorer"] = "a File Explorer window; GitHub runs it as a step of its own"
@@ -159,6 +170,7 @@ TESTS.append("borrow_test.py")          # with "page" it opens excalidraw.com in
 TESTS.append("grids_test.py")
 TESTS.append("scheduledeep_test.py")
 TESTS.append("asked_test.py")
+TESTS.append("webgate_test.py"); STRICT.add("webgate")
 TESTS.append("users_notes_test.py")
 TESTS.append("rowbook_test.py")          # rows that went into a form before a crash
 TESTS.append("users_stops_test.py"); STRICT.add("users_stops")          # what simulated users say to stop, hold on and be quiet

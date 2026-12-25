@@ -477,6 +477,8 @@ class Privacy:
             backup.forget()                     # Windows' scheduler would go on with them
         if media:
             media.kept = dict(made=[], renames=[])
+        if trail := self.host.addons.get("trail"):
+            trail.close()                       # the lists of results he was in
         if papers := self.host.addons.get("papers"):
             papers.forget()
         if system := self.host.addons.get("system"):
@@ -620,6 +622,8 @@ class Privacy:
                 a.forget()
             elif name in ("inbox", "hearsay", "captions"):
                 a.forget()
+            elif name == "trail":
+                a.lists = {k: x for k, x in a.lists.items() if x.when < since}        # the results he looked at
             elif name == "memory":
                 held += a.lately(since)
             elif name == "narrate":

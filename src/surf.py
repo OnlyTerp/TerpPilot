@@ -111,7 +111,7 @@ class Surf:
     {"do":"web","act":"no cookies"}     turns down a cookie notice. Also "close popup", and zoom with "to":"in", "out" or 150."""
 
     def __init__(self, host):
-        self.host, self.last, self.where = host, None, ""
+        self.host, self.last, self.where, self.kept = host, None, "", False
 
     def check(self):
         self.host.terppilot.check()
@@ -285,7 +285,8 @@ class Surf:
     # ---- what lies over the page --------------------------------------------
     def away(self, page, cookies):
         page.read()
-        found = overlay.notice(page.body)
+        self.kept, notice = False, lambda: overlay.notice(page.body, page.url) or {}
+        found = notice()
         if not found:
             pressed = page.clear_way() if not cookies else None
             if pressed:
@@ -295,44 +296,55 @@ class Surf:
                 raise Trouble("there is no cookie notice on this page")
             raise Unsure("nothing here has a button that closes it")
         no = found.get("no")
-        if not no and found.get("more"):        # the no is one step further in
-            page.click(found["more"])
+        if not no and found.get("more") and not (found.get("save") and any(map(overlay.switch, page.body))):        # the no is one step further in
+            self.pressed(page, found["more"])
             end = time.perf_counter() + 4
             while time.perf_counter() < end:
                 time.sleep(.1)
-                now = overlay.notice(page.steady().body) or {}
+                page.steady()
+                now = notice()
                 if now.get("no") or now.get("save"):
                     time.sleep(.2)              # it may still be sliding in
-                    found, no = overlay.notice(page.steady().body) or now, now.get("no")
+                    page.steady()
+                    found = notice() or now
+                    no = found.get("no")
                     break
-            no = no or self.switched_off(page, found)
-        no = no or found.get("close")
+        no = no or self.switched_off(page, found) or found.get("close")
         if not no:
-            raise Trouble("this cookie notice only lets you accept, so I left it alone")
-        what = self.host.terppilot.risk(dict(do="click", id=no["id"]), page) if no["id"] in page.rows else None
-        if what and not self.host.approve(what + ", with everything optional switched off"):
-            raise Trouble("I left the cookie notice as it is")
-        self.check()
-        page.click(page.steady().rows.get(no["id"]) or no)
-        end = time.perf_counter() + 2.5
-        while time.perf_counter() < end:
-            time.sleep(.06)
-            if no["id"] not in page.steady().rows and not (overlay.notice(page.body) or {}).get("yes"):
-                self.where = no["label"]
-                return None
+            raise Trouble("this cookie notice only lets you accept" + (" or pay" if overlay.paid(page.body) else "") + ", so I left it alone")
+        for again in (True, False):
+            self.kept = overlay.claims(page.body)
+            self.pressed(page, no, ", with everything optional switched off")
+            end = time.perf_counter() + 2.5
+            while time.perf_counter() < end:
+                time.sleep(.06)
+                if no["id"] not in page.steady().rows and not notice().get("yes"):
+                    self.where = no["label"]
+                    return None
+            # some only move all their switches, and want it saved as well
+            no = self.switched_off(page, notice()) if again and overlay.kind(no["label"]) == "no" else None
+            if not no:
+                break
         raise Trouble("the cookie notice is still there")
 
-    def still_on(self, page, save):
-        """The optional switches of the notice that are on, also those one has to scroll to: what stands between the first words about cookies and the button.
-        If a switch that is on stands anywhere else near it, it cannot be told whose it is, and nothing is touched."""
+    def pressed(self, page, row, more=""):
+        what = self.host.terppilot.risk(dict(do="click", id=row["id"]), page) if row["id"] in page.rows else None
+        if what and not self.host.approve(what + more):
+            raise Trouble("I left the cookie notice as it is")
+        self.check()
+        page.click(page.steady().rows.get(row["id"]) or row)
+
+    def whole(self, page):
+        """What is on the page, also what one has to scroll to."""
         a = pages.client()
-        rows = pages.rows_of(page.doc.FindAllBuildCache(4, a.kinds, a.wanted), pages.Known.of(page.at["window_id"]), True)
-        at = next((n for n, r in enumerate(rows) if r["id"] == save["id"]), None)
-        top = at and next((n for n in range(max(0, at - 150), at) if rows[n]["role"] == "Text" and overlay.NOTICE.search(rows[n]["label"])), None)
-        on = lambda some: [r for r in some if r["role"] in ("CheckBox", "Button") and r["selected"] and r["enabled"] and not overlay.NEEDED.search(r["label"])]
-        if not top and top != 0 or on(rows[at + 1:at + 40]):
+        return pages.rows_of(page.doc.FindAllBuildCache(4, a.kinds, a.wanted), pages.Known.of(page.at["window_id"]), True)
+
+    def still_on(self, page, save):
+        """The optional switches of the notice that are on. If it cannot be told which ones are its own, nothing is touched."""
+        on = overlay.optional(self.whole(page), save)
+        if on is None:
             raise Trouble("I cannot tell which switches belong to this cookie notice, so I left it open")
-        return on(rows[top:at])
+        return on
 
     def switched_off(self, page, found):
         """Everything optional off, then the button that keeps it so."""
@@ -406,7 +418,8 @@ class Surf:
     def told(self, step):
         act, where = str(step.get("act") or "").replace("_", " "), self.where
         return (dict(find=f"Went to {json.dumps(where, ensure_ascii=False)}", tab=f"Switched to {where}", zoom=f"Zoomed to {where}").get(act) or
-                ("Turned the cookies down" if act == "no cookies" and overlay.kind(where) != "close" else "Closed it"))
+                ("Closed it" if act != "no cookies" or overlay.kind(where) == "close" else
+                 "Turned the cookies down" + (". What it calls \"legitimate interest\" is on a page of its own, and I did not look there" if self.kept else "")))
 
     def stop(self):
         pass                                    # it asks before every move whether he said stop
