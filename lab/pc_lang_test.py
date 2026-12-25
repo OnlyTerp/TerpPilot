@@ -185,7 +185,17 @@ def marks():
         for k, v in kept.items(): setattr(knobs.months, k, v)
 
 
-for part in (old_files, commands, dates, frames, sliders, devices, explorer, marks):
+def shares():
+    import pulse
+    def far(title):
+        p = object.__new__(pulse.Pulse)
+        with With(pulse.native, kind=lambda h: "OperationStatusWindow"): got = p.jobs(dict(who={}), [(1, 1, "explorer.exe", title)])
+        return got[0][2] if got else None
+    got = [far(x) for x in ("%50 tamamlandı", "50\u202f% terminé", "50\u00a0% abgeschlossen", "% 50 osatuta", "50% complete", "50 % fertig", "%50,5 tamam")]; check("how far it is, in Turkish, French, German, Basque and English", got == [50] * 7, got)
+    got = [far(x) for x in ("resim.psd (%75)", "resim.psd @ %66,7", "image.psd @ 66,7\u202f%", "plum (75%)", "my%20file.txt", "a %20b", "%PATH%", "%500")]; check("how big a picture is shown, and other uses of the sign, are not", got == [None] * 8, got)
+
+
+for part in (old_files, commands, dates, frames, sliders, devices, explorer, marks, shares):
     try: part()
     except Exception as e:
         import traceback; traceback.print_exc(); check(part.__name__, False, repr(e))
