@@ -67,11 +67,11 @@ def adverts():
         def perf_counter(s): return s.now
         def sleep(s, t): s.now += t
         def __getattr__(s, n): return getattr(was, n)
-    def run(looks, do):
-        """looks: how often each is seen"""
+    def run(looks, do, then=(None,)):
+        """looks: how often each is seen. then: what comes after a press"""
         log.clear(); scene(v); left = list(looks); deck.time = Clock()
         deck.ad = lambda d: left.pop(0) if len(left) > 1 else left[0] if left else None
-        def press(b): log.append("skip ad"); left[:] = [None]; return True
+        def press(b): log.append("skip ad"); left[:] = [None] if len(log) > 1 else then; return True
         listen.invoke = press
         try: do(); return ""
         except pc.Trouble as e: return str(e)
@@ -80,6 +80,8 @@ def adverts():
     try:
         check('"skip" with an advert that can be skipped: only that is pressed', not run(["skip"], lambda: skip(skips="any")) and log == ["skip ad"], log)
         check('"skip" three seconds too early: it waits, and the video stays', not run([True] * 20 + ["skip"], lambda: skip(skips="any")) and log == ["skip ad"], log)
+        check("a second advert after the first: its Skip is pressed as well", not run([True] * 20 + ["skip"], lambda: skip(skips="any"), [True] * 35 + ["skip"]) and log == ["skip ad"] * 2, log)
+        check("the button stays there for a moment after the press: not pressed again", not run(["skip"], lambda: skip(skips="any"), ["skip"] * 4 + [None]) and log == ["skip ad"], log)
         check("a short advert that ends by itself: nothing is pressed", not run([True] * 20 + [None], lambda: skip(skips="any")) and not log, log)
         check('"skip" without an advert is the next video', not run([None], lambda: skip(skips="any")) and log == [("video", "next")], log)
         check('"skip the ad" without one never skips the video', "no ad" in run([None], lambda: skip(skips="ad")) and not log, log)

@@ -49,6 +49,8 @@ def words_alone():
     check("and nothing after a day", not late("play something else", 90000)); add.last = None; check("or without music", quick("something else") is None)
     t = clock(); [quick(x) for x in [*PLAY, *LEFT] * 5]; ms = 1000 * (clock() - t) / 5 / len([*PLAY, *LEFT]); check("in no time", ms < 1, f"{ms:.3f} ms each")
     m = [tunes.PLAYS.fullmatch(x) for x in ("Play Jazz Classics", "Jazz Classics abspielen", "Lire Jazz Classics", "Reproducir Jazz Classics")]; check("the buttons in other languages", all(x and (x["a"] or x["b"]) == "Jazz Classics" for x in m))
+    tab = lambda name, label: bool(tunes.PLACES[name].tab.search(label))
+    check("YouTube's own page is found, also while it counts his messages in front of its name", all(tab("youtube", x) for x in ("YouTube", "(3) YouTube", "(9+) YouTube", "One - YouTube", "(3) One - YouTube")) and not any(tab("youtube", x) for x in ("YouTube Music", "(3) YouTube Music", "How to use YouTube", "Top (5) YouTube")))
     check("a bare Play or a Playlist is none", not any(tunes.PLAYS.fullmatch(x) for x in ("Play", "Playlists", "Pause", "Add to Liked Songs")))
 
 

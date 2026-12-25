@@ -314,8 +314,10 @@ def past(d, window, halted=bool):
             raise pc.Trouble("stopped")
         if time.perf_counter() > end:
             raise pc.Trouble("an ad is playing, and YouTube does not let me skip it yet")
-        if skip_it is not True and not pressed:
-            pressed = listen.invoke(skip_it)
+        if skip_it is True:
+            pressed = False                     # its button is gone and there still is one: that is the next advert
+        elif not pressed and (pressed := listen.invoke(skip_it)):
+            end = time.perf_counter() + 8
         time.sleep(.15)
         d = deck(window) or d
     return there
