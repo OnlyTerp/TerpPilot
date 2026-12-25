@@ -74,6 +74,78 @@ function Get-File($url, $to) {
         Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue
         Note "$url : $($_.Exception.Message)"; Warn (Get-Why "$($_.Exception.Status) $($_.Exception.Message)"); return $false }
 }
+# A big file, fetched while other things go on. It runs inside this process and ends with it, and what has come so far stays for the next time
+$Fetch = {
+    param($it)
+    $out = $null
+    $wait = {           # never longer than the setup itself: PowerShell would not close before this is over
+        param($task)
+        $end = [DateTime]::UtcNow.AddMinutes(1)
+        while (-not $task.Wait(250)) {
+            if ($it.main.RunspaceStateInfo.State -ne 'Opened') { $it.over = $true; throw 'the setup was stopped' }
+            if ([DateTime]::UtcNow -gt $end) { throw 'Timeout: nothing came for a minute' }
+        }
+        $task.Result
+    }
+    try {
+        $out = [IO.FileStream]::new($it.to, 'OpenOrCreate', 'Write', 'Read')
+        $bytes = [byte[]]::new(256KB)
+        for ($try = 0; $try -lt 5 -and -not $it.ok; $try++) {
+            $ask = $web = $null
+            $had = $at = $out.Length
+            try {
+                $ask = [Net.WebRequest]::Create($it.url)
+                $ask.UserAgent = 'PowerShell'
+                if ($at) { $ask.AddRange([long]$at) }
+                $web = & $wait $ask.GetResponseAsync()
+                if ([int]$web.StatusCode -ne 206 -or -not "$($web.Headers['Content-Range'])".StartsWith("bytes $at-")) { $at = 0 }           # it sends all of it again
+                $out.SetLength($at); $null = $out.Seek($at, 'Begin')
+                $it.resumed = $at -gt 0; $it.here = $at
+                $it.all = if ($web.ContentLength -ge 0) { $at + $web.ContentLength } else { 0 }
+                $from = $web.GetResponseStream()
+                while (($n = & $wait $from.ReadAsync($bytes, 0, $bytes.Length)) -gt 0) { $out.Write($bytes, 0, $n); $it.here = $out.Position }
+                $out.Flush()
+                if ($it.here -lt $it.all) { throw 'ConnectionReset: it broke off' }
+                $it.ok = $true
+            }
+            catch {
+                $e = $_.Exception
+                while ($e.InnerException -and $e -isnot [Net.WebException]) { $e = $e.InnerException }
+                $it.why = "$($e.Status) $($e.Message)".Trim()
+                if ($had -and $e.Response -and [int]$e.Response.StatusCode -eq 416) {          # nothing after that: it was all here already, or it is another file
+                    if ("$($e.Response.Headers['Content-Range'])" -eq "bytes */$had") { $it.ok = $it.resumed = $true; $it.here = $it.all = $had } else { $out.SetLength(0) }
+                }
+                elseif ($it.over -or $out.Length -le $had) { break }         # not one byte further: once more would not help
+            }
+            finally { if ($ask -and -not $it.ok) { $ask.Abort() }; if ($web) { $web.Close() } }
+        }
+    }
+    catch { $it.ok = $false; $it.why = $_.Exception.GetBaseException().Message }
+    finally { if ($out) { $out.Dispose() } }
+}
+function Start-Fetch($url, $to) {
+    $it = [hashtable]::Synchronized(@{ url = $url; to = $to; main = [runspace]::DefaultRunspace; over = $false; here = 0; all = 0; ok = $false; resumed = $false; why = '' })
+    $it.shell = [PowerShell]::Create().AddScript($Fetch.ToString()).AddArgument($it)
+    $it.run = $it.shell.BeginInvoke()
+    return $it
+}
+function Wait-Fetch($it) {          # says how far it is: over and over in the same line, or now and then where that cannot be
+    $live = -not [Console]::IsOutputRedirected
+    $next = [DateTime]::UtcNow; $long = 0
+    while (-not $it.run.IsCompleted) {
+        if ($it.all -and [DateTime]::UtcNow -ge $next) {
+            $text = '{0:0} of {1:0} MB' -f ($it.here / 1MB), ($it.all / 1MB)
+            if ($live) { Write-Host "`r    $($text.PadRight($long))" -ForegroundColor DarkGray -NoNewline; $long = [Math]::Max($long, $text.Length) } else { Note $text }
+            $next = [DateTime]::UtcNow.AddSeconds($(if ($live) { 0.5 } else { 15 }))
+        }
+        Start-Sleep -Milliseconds 100
+    }
+    if ($long) { Write-Host "`r$(' ' * ($long + 4))`r" -NoNewline }
+    $it.shell.Dispose()
+    if ($it.ok) { return $true }
+    Note "$($it.url) : $($it.why)"; Warn (Get-Why $it.why)
+    return $false
+}
 function Start-Theirs($name, $url, $page, [string[]]$More) {     # somebody else's own installer: saved where you can read it, then run from there
     $file = Join-Path $Root "data\installers\$name.ps1"
     $null = New-Item -ItemType Directory -Force (Split-Path $file)
@@ -237,6 +309,22 @@ if ($uses -contains 'ears') {
 }
 
 # ---- and now everything that takes time ----
+$libraries = $uses -contains 'ears' -and $card -and -not (Test-Path -LiteralPath (Join-Path $Venv 'Lib\site-packages\nvidia'))
+# Its window. Straight from Electron's own releases, checked against the list next to it. ELECTRON_MIRROR is another place to get it from, as with npm
+$electron = Join-Path $Root 'src\shell\node_modules\electron'
+$want = "$((Get-Content -LiteralPath (Join-Path $Root 'src\shell\package.json') -Raw | ConvertFrom-Json).devDependencies.electron)".TrimStart('^', '~')
+$have = if (Test-Path -LiteralPath "$electron\dist\electron.exe") { "$(Get-Content -LiteralPath "$electron\dist\version" -ErrorAction SilentlyContinue)".Trim().TrimStart('v') }
+$window = $have -ne $want           # an update may ask for a newer one, for its security fixes
+
+if ($window) {          # it only waits for the network, so it comes while the rest goes in, and is unpacked at the end
+    $name = "electron-v$want-win32-x64.zip"
+    $from = "$(if ($env:ELECTRON_MIRROR) { $env:ELECTRON_MIRROR.TrimEnd('/') } else { 'https://github.com/electron/electron/releases/download' })/v$want"
+    $zip = "$electron\$name.part"
+    $null = New-Item -ItemType Directory -Force $electron
+    Get-ChildItem -LiteralPath $electron -Filter '*.part' | Where-Object { $_.Name -ne "$name.part" } | Remove-Item -Force -ErrorAction SilentlyContinue
+    $coming = Start-Fetch "$from/$name" $zip
+}
+
 Say 'Python packages. The first time that is a few hundred MB, so it takes some minutes'
 if (-not (Install-Packages @('-r', (Join-Path $Root 'requirements.txt')))) { Stop-Here $Why }
 Note 'done'
@@ -257,32 +345,6 @@ if ($cua) {
     else { Warn "It is not there yet. $Page" }
 }
 
-# Its window. Straight from Electron's own releases, checked against the list next to it. ELECTRON_MIRROR is another place to get it from, as with npm
-$electron = Join-Path $Root 'src\shell\node_modules\electron'
-$want = "$((Get-Content -LiteralPath (Join-Path $Root 'src\shell\package.json') -Raw | ConvertFrom-Json).devDependencies.electron)".TrimStart('^', '~')
-$have = if (Test-Path -LiteralPath "$electron\dist\electron.exe") { "$(Get-Content -LiteralPath "$electron\dist\version" -ErrorAction SilentlyContinue)".Trim().TrimStart('v') }
-if ($have -ne $want) {          # an update may ask for a newer one, for its security fixes
-    Say 'The window (Electron, about 160 MB)'
-    $name = "electron-v$want-win32-x64.zip"
-    $from = "$(if ($env:ELECTRON_MIRROR) { $env:ELECTRON_MIRROR.TrimEnd('/') } else { 'https://github.com/electron/electron/releases/download' })/v$want"
-    Remove-Item -LiteralPath "$electron\new" -Recurse -Force -ErrorAction SilentlyContinue
-    $null = New-Item -ItemType Directory -Force "$electron\new"
-    try {
-        if ((Get-File "$from/SHASUMS256.txt" "$electron\new\sums.txt") -and (Get-File "$from/$name" "$electron\new\it.zip")) {
-            $sum = (Get-FileHash -LiteralPath "$electron\new\it.zip" -Algorithm SHA256).Hash
-            if (-not (Select-String -LiteralPath "$electron\new\sums.txt" -SimpleMatch "$sum *$name" -Quiet)) { throw 'What came is not what Electron published. Run this again.' }
-            Add-Type -AssemblyName System.IO.Compression.FileSystem
-            [IO.Compression.ZipFile]::ExtractToDirectory("$electron\new\it.zip", "$electron\new\dist")
-            if (Test-Path -LiteralPath "$electron\dist") { Remove-Item -LiteralPath "$electron\dist" -Recurse -Force -ErrorAction Stop }
-            Move-Item -LiteralPath "$electron\new\dist" "$electron\dist" -ErrorAction Stop
-        }
-    }
-    catch { Warn "$($_.Exception.Message)" }
-    Remove-Item -LiteralPath "$electron\new" -Recurse -Force -ErrorAction SilentlyContinue
-    if (Test-Path -LiteralPath "$electron\dist\electron.exe") { Note 'done' }
-    else { Note 'Not there. TerpPilot opens in Edge instead: it works, but without drawing on the screen. install.cmd -Keep tries again.' }
-}
-
 $env:CODEX_NON_INTERACTIVE = '1'        # or its installer asks whether to start Codex right away
 foreach ($who in $get) {
     $p = $plans[$who]; $pack = $p.pack
@@ -296,7 +358,7 @@ foreach ($who in $get) {
 }
 
 if ($uses -contains 'ears') {
-    if ($card -and -not (Test-Path -LiteralPath (Join-Path $Venv 'Lib\site-packages\nvidia'))) {
+    if ($libraries) {
         Say 'Libraries for speech recognition on your NVIDIA card (about 1.3 GB)'
         $card = Install-Packages @('nvidia-cublas-cu12', 'nvidia-cudnn-cu12>=9,<10')
         if ($card) { Note 'done' } else { Warn $Why; Note 'Until then the processor does the hearing. install.cmd -Keep -Gpu on tries again.' }
@@ -304,6 +366,41 @@ if ($uses -contains 'ears') {
     Say 'Speech recognition models (from Hugging Face)'
     $more = @(if ($Gpu -ne 'auto') { '--device' })          # said outright, so it goes into the settings too
     & $Py $configure --ears $(if ($card) { 'gpu' } else { 'cpu' }) @more
+}
+
+if ($window) {
+    Say 'The window (Electron, about 160 MB). It has been downloading since the first step'
+    Remove-Item -LiteralPath "$electron\new" -Recurse -Force -ErrorAction SilentlyContinue
+    $null = New-Item -ItemType Directory -Force "$electron\new"
+    try {
+        if ((Wait-Fetch $coming) -and (Get-File "$from/SHASUMS256.txt" "$electron\new\sums.txt")) {
+            $right = {
+                $sum = (Get-FileHash -LiteralPath $zip -Algorithm SHA256 -ErrorAction Stop).Hash         # one that cannot be read has no sum, and is not right
+                $sum -and (Select-String -LiteralPath "$electron\new\sums.txt" -SimpleMatch "$sum *$name" -Quiet)
+            }
+            $fine = & $right
+            if (-not $fine -and $coming.resumed) {          # two halves that do not fit together. Once more, from the beginning
+                Note 'The part from before does not fit. Getting all of it again'
+                Remove-Item -LiteralPath $zip -Force -ErrorAction Stop
+                $coming = Start-Fetch "$from/$name" $zip
+                if (Wait-Fetch $coming) { $fine = & $right }
+            }
+            if (-not $fine) {
+                if ($coming.ok) { Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue; throw 'What came is not what Electron published. Run this again.' }
+            }
+            else {
+                Add-Type -AssemblyName System.IO.Compression.FileSystem
+                [IO.Compression.ZipFile]::ExtractToDirectory($zip, "$electron\new\dist")
+                if (Test-Path -LiteralPath "$electron\dist") { Remove-Item -LiteralPath "$electron\dist" -Recurse -Force -ErrorAction Stop }
+                Move-Item -LiteralPath "$electron\new\dist" "$electron\dist" -ErrorAction Stop
+                Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+    catch { Warn "$($_.Exception.Message)" }
+    Remove-Item -LiteralPath "$electron\new" -Recurse -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath "$electron\dist\electron.exe") { Note 'done' }
+    else { Note 'Not there. TerpPilot opens in Edge instead: it works, but without drawing on the screen. install.cmd -Keep tries again.'; if (Test-Path -LiteralPath $zip) { Note 'What has come of it so far stays, and it goes on from there.' } }
 }
 
 # ---- signing in, and the icon ----

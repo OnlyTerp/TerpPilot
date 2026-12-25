@@ -267,6 +267,90 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+class Choppy(Quiet):
+    """Sends the part that is asked for, and may break off, fall silent or know no parts."""
+    asked, cut, mute, parts = [], 0, 0, True
+
+    def do_GET(self):
+        data = Path(self.translate_path(self.path)).read_bytes()
+        at, big = 0, self.path.endswith(".zip")
+        if big:
+            Choppy.asked.append(self.headers.get("Range") or "all")
+        if self.parts and self.headers.get("Range"):
+            at = int(re.search(r"\d+", self.headers["Range"])[0])
+        self.send_response(416 if at >= len(data) else 206 if at else 200)
+        if at:
+            self.send_header("Content-Range", f"bytes */{len(data)}" if at >= len(data) else f"bytes {at}-{len(data) - 1}/{len(data)}")
+        self.send_header("Content-Length", str(max(0, len(data) - at)))
+        self.end_headers()
+        cut, Choppy.cut = (self.cut, 0) if big else (0, self.cut)
+        self.wfile.write(data[at:at + cut] if cut else data[at:])
+        if cut and self.mute:
+            self.wfile.flush()
+            time.sleep(self.mute)
+        self.close_connection = True
+
+
+def the_long_wait():
+    """The part of the installer that takes time, alone and with a pip that only talks: one thing beside the other, how far it is, and what a broken connection costs."""
+    script = (PUBLIC / "src/install.ps1").read_text("utf-8")
+    body = script[script.index("$Stopped ="):script.index("$env:PYTHONUTF8")] + script[script.index("function Say"):script.index("Write-Host ''\nWrite-Host \"  TerpPilot")]
+    body += script[script.index("# ---- and now everything that takes time"):script.index("# ---- signing in, and the icon")]
+    site, name = HOME / "slow/v44.13.3", "electron-v44.13.3-win32-x64.zip"
+    site.mkdir(parents=True)
+    with zipfile.ZipFile(site / name, "w") as z:
+        z.writestr("electron.exe", os.urandom(3_000_000))
+        z.writestr("version", "44.13.3")
+    whole = (site / name).read_bytes()
+    (site / "SHASUMS256.txt").write_text(f"{hashlib.sha256(whole).hexdigest()} *{name}\n")
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Choppy, directory=str(site.parent)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    pip = r"""function global:stand-python { "Collecting numpy"; "  Downloading numpy-2.2.0-cp311-cp311-win_amd64.whl (12.9 MB)"; "Installing collected packages: numpy, pillow, mcp"
+        for ($i = 0; $i -lt 150 -and -not (Get-ChildItem -LiteralPath $env:PARTS -Filter '*.part' | Where-Object { [IO.FileInfo]::new($_.FullName).Length -ge [int]$env:ENOUGH }); $i++) { Start-Sleep -Milliseconds 100 }
+        if ($i -lt 150) { Log 'pip: the window is coming' }
+        if ($env:NO_PIP) { 'ERROR: getaddrinfo failed' }; $global:LASTEXITCODE = [int][bool]$env:NO_PIP }"""
+
+    def go(name, part=None, more="", cut=0, mute=0, parts=True, enough=len(whole), **env):
+        root = HOME / f"wait {name} [x]"
+        shell = root / "src/shell/node_modules/electron"
+        for d in shell, root / ".venv":
+            d.mkdir(parents=True)
+        (root / "src/shell/package.json").write_text('{"devDependencies": {"electron": "^44.13.3"}}')
+        half = shell / "electron-v44.13.3-win32-x64.zip.part"
+        if part is not None:
+            half.write_bytes(part)
+        (shell / "electron-v43.0.0-win32-x64.zip.part").write_bytes(b"old")
+        Choppy.asked, Choppy.cut, Choppy.mute, Choppy.parts = [], cut, mute, parts
+        file = root / "wait.ps1"
+        file.write_text(f"$Root = {quoted(root)}\n$Venv = Join-Path $Root '.venv'; $Half = Join-Path $Venv 'unfinished'; $Py = 'stand-python'; $uses = @(); $get = @(); $cua = $card = $false\n{body}\n'the end'; exit 0\n", "utf-8-sig")
+        t = time.time()
+        said, code, called = run(file, more=pip + "\n" + more, ELECTRON_MIRROR=f"http://127.0.0.1:{server.server_port}", PARTS=str(shell), ENOUGH=str(enough), **env)
+        return types.SimpleNamespace(said=said, code=code, called=called, asked=Choppy.asked, took=time.time() - t, half=half, left=[p.name for p in shell.glob("*.part")],
+                                     ok=(shell / "dist/version").is_file() and (shell / "dist/electron.exe").stat().st_size == 3_000_000 and not (shell / "new").exists())
+    a = go("fine")
+    check("the window comes while the packages go in", a.ok and "pip: the window is coming" in a.called and a.asked == ["all"], (a.said, a.called, a.asked))
+    check("  and nothing half is left, also not of an older one", a.left == [], a.left)
+    a = go("cut", cut=1_000_000, mute=3, enough=1)
+    check("the connection breaks once: it goes on from there", a.ok and a.asked == ["all", "bytes=1000000-"], (a.said, a.asked))
+    check("  and meanwhile it says how far it is", "1 of 3 MB" in a.said, a.said)
+    a = go("last time", whole[:2_000_000])
+    check("cut off last time: only the rest is fetched", a.ok and a.asked == ["bytes=2000000-"], (a.said, a.asked))
+    a = go("all there", whole)
+    check("  all of it was here: nothing more is fetched", a.ok and a.asked == [f"bytes={len(whole)}-"], (a.said, a.asked))
+    a = go("no parts", whole[:2_000_000], parts=False)
+    check("  a server that knows no parts: all of it, and it fits", a.ok, (a.said, a.asked))
+    a = go("rubbish", b"x" * 2_000_000)
+    check("  the first half is broken: the checksum sees it, and all of it comes again", a.ok and a.asked == ["bytes=2000000-", "all"] and "Getting all of it again" in a.said, (a.said, a.asked))
+    a = go("no pip", cut=1_000_000, mute=40, enough=1, NO_PIP="1")
+    check("the packages fail while the window hangs: said at once, and what came of it stays", a.code == 1 and "internet connection" in a.said and "the end" not in a.said and a.took < 30 and a.half.is_file() and a.half.stat().st_size > 0, (a.took, a.said))
+    a = go("no sum", more="function global:Get-FileHash { }")
+    check("a file without a sum, because another program holds it: not used", not a.ok and "not what Electron published" in a.said and a.code == 0, a.said)
+    (site / "SHASUMS256.txt").write_text(f"{'1' * 64} *{name}\n")
+    a = go("another")
+    check("another file than published: not used, not kept, and the rest goes on", not a.ok and not a.left and "not what Electron published" in a.said and "Edge instead" in a.said and "the end" in a.said, (a.said, a.left))
+    server.shutdown()
+
+
 def the_window():
     """Electron, from a server on this PC that has a very small one."""
     site, name = HOME / "mirror/v44.13.3", "electron-v44.13.3-win32-x64.zip"
@@ -738,7 +822,7 @@ def the_proxy():
 
 if __name__ == "__main__":
     want = sys.argv[1:]
-    for part in (clean_install, by_hand, cut_off, the_ears, no_python, no_way_through, wrong_places, running, the_card, the_window, starting, getting, removing, choosing, the_health_check, the_proxy):
+    for part in (clean_install, by_hand, cut_off, the_ears, no_python, no_way_through, wrong_places, running, the_card, the_long_wait, the_window, starting, getting, removing, choosing, the_health_check, the_proxy):
         if part is clean_install or not want or any(w in part.__name__ for w in want):
             print(f"\n{part.__name__.replace('_', ' ')}", flush=True)
             try:
