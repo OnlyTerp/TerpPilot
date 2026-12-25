@@ -113,6 +113,7 @@ TESTS.append("pc_ver_test.py")
 TESTS.append("pc_arm_test.py")
 
 
+TESTS.append("pc_dpi_test.py")
 TESTS.append("ways_test.py")
 TESTS.append("player_test.py"); ELSEWHERE["pill"] = ELSEWHERE["front"] = ELSEWHERE["boxes"] = "a hidden desktop"
 TESTS.insert(8, "silence_test.py"); STRICT.add("silence")          # with "window" the whole way by keys, on a hidden desktop
