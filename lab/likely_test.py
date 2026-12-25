@@ -7,7 +7,7 @@ from here import LAB, ROOT, SCRATCH
 import os, sys, threading, time
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-from likely import Around, Likely, phrases
+from likely import Around, Likely, phrases, sound
 bad = 0
 
 
@@ -39,6 +39,8 @@ def plain():
     check("a sentence the model was sure of is left alone", see.mend("for pre and air", Willing(), 0) == "for pre and air")
     check("an empty screen changes nothing", Likely([]).mend("Add Priya", Willing()) == "Add Priya"); check("nothing heard", Likely(desk).mend("", Willing()) == "")
 
+    said_aloud()
+
     shut = []; desk = Fake(front=7, names=lambda front: ["Priya Nair", "Khruangbin"]); a = Around(desk, lambda: ["Biscuit"], lambda: shut)
     a.look(); time.sleep(.1)
     check("his own words come first", a.likely.names[0] == "Biscuit"); b = Around(desk, lambda: [f"Note {chr(65 + n % 26)}{'aeiou'[n % 5]}l{chr(97 + n // 26)}n Berg" for n in range(400)]); b.look(); time.sleep(.2); check("many notes do not push the screen out", "Khruangbin" in b.likely.names)
@@ -59,6 +61,27 @@ def plain():
     desk = Fake(front=7, names=lambda front: ["Priya Nair"]); s.names = Around(desk); s.names.look(); time.sleep(.1); text = s.names.mend("Add a lamp for pre and air", Willing(), 1)
     s.head = head = app.Head(text); s.better("Add a lamp for Prya Nare."); check("the voice service's spelling does not go over it", head.text == "Add a lamp for Priya Nair", head.text)
     s.better("Add a lamp for Priya Nair, and two chairs."); check("but what it has more than the ears does", "two chairs" in head.text, head.text)
+
+
+class Everyday(Willing):
+    """Knows every word, finds every sentence as good as the next a shade better or worse, and was sure of none."""
+    def __init__(self, slow=False): self.slow = slow
+    def weigh(self, said): return -.1, [.5] * len(said)
+    def rare(self, word): return 0
+
+
+def said_aloud():
+    """Names that are not said as they are written, and everyday words that only look like a label."""
+    for label, heard in (("Siobhan", "shove on"), ("Niamh", "neve"), ("Oisin", "ocean"), ("Caoimhe", "key va"), ("Notion", "know shin"), ("Xiomara", "see a mara"), ("Assignments", "a sign mints"), ("Messages", "mess a jess"), ("Oisin", "oy sin")):
+        text = Likely([label, "Inbox", "Billing", "Mike Johnson", "Overview"]).mend(f"Add a chair for {heard}, please", Willing()); check(f"{label} is heard in {heard}", text == f"Add a chair for {label}, please", text)
+    for label, said in (("Files changed", "change the colour of the title"), ("Share folders", "I shared it"), ("Sign out", "he works at a bank")):
+        text = Likely([label]).mend(said, Everyday()); check(f"{label} on the screen does not touch: {said}", text == said, text)
+    # many labels and a long request on a slow PC: the matching itself keeps to the time there is
+    see = Likely([f"{a}{b} {c}ing{d}" for a in ("Mar", "Bel", "Tor", "Kin", "Sol") for b in ("ta", "vo", "nis", "dek") for c in ("Pan", "Rov", "Lod") for d in ("ton", "er", "ham", "sby", "low")])
+    long = "um so could you maybe look through the letters from last week and tell me which of them still need an answer because I think we forgot a few of them " * 3
+    see.mend(long, Everyday(True), .05); start = time.perf_counter(); see.rows = {}; see.mend(long, Everyday(True), .05); took = time.perf_counter() - start
+    check(f"{len(see.names)} names and {len(long.split())} words: it stops when the time is over", took < .5, f"{took:.2f} s")
+    one = Likely(["Priya Nair", "Siobhan"]); first = one.near(sound("pre and air")).copy(); one.near(sound("pre and")); check("asked twice, the same answer", (one.near(sound("pre and air")) == first).all() and len(first) == len(one.names))
 
 
 def windows():
