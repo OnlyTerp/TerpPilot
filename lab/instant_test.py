@@ -227,6 +227,33 @@ check("an address is not finished while more of it can come", not any(map(reflex
 t = time.perf_counter(); [(reflex.find(x, Page(), desktop=Desktop()), reflex.shaped(x)) for x in ("go to " + "a dot " * 500, "go to a.com" + "/a" * 1500 + "?", "search " + "a on ebay " * 300, "search " + "a." * 1500)]
 check("a very long text holds nothing up", time.perf_counter() - t < 1, time.perf_counter() - t)
 
+# ---- the right button, tab or site for a name that is slightly off (aim) ---------------------------
+def aimed(text, labels, tabs=("Start page",), roles={}):
+    """What these words would press, among buttons and tabs with these names."""
+    class There(Page): url, tabs, body = "https://a.example/", [], [row(n, roles.get(x, "Button"), x) for n, x in enumerate(labels, 1)]
+    There.tabs = [tab(100 + n, x, not n) for n, x in enumerate(tabs)]; r = reflex.find(text, There(), desktop=Desktop())
+    return r and (r.kind, r.value["label"] if isinstance(r.value, dict) else r.name)
+for text, name in {"Click on Kristen.": "Kristin", "click Robin Hale": "Robyn Hale", "um, click on Micheal": "Michael", "Open Beyonce, please.": "Beyonc\u00e9", "click Theos list": "Theo's list", "Click Login.": "Log in", "press wifi": "Wi-Fi", "Open episode three.": "Episode 3"}.items():
+    check("another spelling of the same name: " + text, aimed(text, [name, "Cancel"]) == ("click", name), aimed(text, [name, "Cancel"]))
+for said, there in {"contact": "Contract", "conversions": "Conversations", "changes": "Charges", "shopping": "Shipping", "spending": "Sending", "unlock": "Unblock", "training": "Trailing", "inactive": "Interactive", "message": "Massage", "Marina": "Martina", "Fernanda": "Fernando",
+                    "Alexander": "Alexandra", "Daniel": "Danielle", "retired": "Retried", "order 1234567": "Order 1234568", "subscribe": "Subscribed", "follow": "Unfollow", "step four": "Step 3"}.items():
+    check(f"{said} is not {there}", aimed("click on " + said, [there, "Cancel"]) is None, aimed("click on " + said, [there, "Cancel"]))
+for text, labels, want in (("Show more.", ["More", "Show more"], ("click", "Show more")), ("show more", ["More", "Show more", "Show more"], None), ("show me more", ["More"], None), ("click more", ["More"], ("click", "More")), ("select all", ["All"], None), ("show all", ["All"], ("click", "All")),
+                           ("go on", ["On", "Off"], None), ("click on", ["On", "Off"], None), ("go live", ["Live"], None), ("go to the next page", ["Next page", "Next page", "Next"], None), ("go to my inbox", ["Chat", "Meet"], None), ("check my messages", ["Chat", "Meet"], ("click", "Chat"))):
+    check(f"{text!r} among {labels}", aimed(text, labels) == want, aimed(text, labels))
+about = ("Start page", "Linear algebra - Wikipedia", "The notion of time - Blog", "How I left Discord - YouTube", "Spotify stock falls | CNBC")
+for text, want in {"go to linear": ("go", "linear"), "open Notion": ("go", "notion"), "open discord": ("app", "discord"), "go to spotify": ("go", "spotify"), "go to the linear tab": ("tab", about[1]), "go to wikipedia": ("tab", about[1])}.items():
+    check("a tab about it is not the site: " + text, aimed(text, [], about) == want, aimed(text, [], about))
+real = ("Start page", "(2) WhatsApp", "Untitled \u2013 Figma", "Amazon.com: desk lamp", "Feed | LinkedIn", "ada/lamps: small lamps \u00b7 GitHub", "ChatGPT", "\u2022 Discord | Friends", "Best lamps? : r/lamps", "(3) Reports - Northbank")
+for text, n in {"open what's app": 1, "go to figma": 2, "go back to Amazon": 3, "Go to Linked In.": 4, "open git hub": 5, "open Chat GPT": 6, "switch to discord": 7, "go to reddit": 8, "go to reports": 9}.items():
+    check("the site's own tab: " + text, aimed(text, [], real) == ("tab", real[n]), aimed(text, [], real))
+strip = ("Start page", "New York Times", "First Bank - Login", "lofi - YouTube")
+for text, want in {"open a new tab": None, "go to the first tab": ("tab", strip[0]), "switch to the third tab": ("tab", strip[2]), "go to the ninth tab": None, "close the first tab": None, "close the new tab": None, "click on the YouTube tab please": ("tab", strip[3]), "close the YouTube tab": ("close tab", strip[3])}.items():
+    check("which tab: " + text, aimed(text, ["YouTube", "New"], strip) == want, aimed(text, ["YouTube", "New"], strip))
+two = ("Start page", "a - YouTube", "b - YouTube"); check("one of two is not closed by guessing, the one he is in is", aimed("close the YouTube tab", [], two) is None and aimed("close the YouTube tab", [], two[1:]) == ("close tab", two[1]))
+check("the page's own Code tab, not a tab with that word in its title", aimed("go to the code tab", ["Code"], ("Start page", "Claude Code docs")) == ("click", "Code"))
+t = time.perf_counter(); [f(x) for x in ("a" * 3000, "click " + "ab " * 1000, "th" * 1500) for f in (reflex.heard, reflex.written, reflex.plain)]; ms = 1000 * (time.perf_counter() - t); check("a very long name is no trouble", ms < 200, ms)
+
 # ---- what a yes was for ----------------------------------------------------------------------
 me = pilot.TerpPilot(None, None, lambda *a: False)
 for called, says in {"the blue one at the bottom right": "Send", "the big round one": "Delete account", "the first of the three": "Buy now", "the green box": "Place order", "the one under the text": "Post", "the left one": "Publish", "the last one": "Remove all",

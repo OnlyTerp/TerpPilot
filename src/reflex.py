@@ -5,6 +5,7 @@ that are visible right now. Anything longer, unclear or risky gives nothing here
 """
 import difflib
 import re
+import unicodedata
 from collections import namedtuple
 from urllib.parse import quote_plus, urlsplit
 
@@ -24,7 +25,7 @@ START = re.compile(r"^(?:(?:hey|hi|okay|ok|alright|all right|cool|perfect|nice|g
                    r"no(?! (?:cookies?|alarms?|reminders?|timers?)\b)|yeah|yep|yes|can you|could you|would you|will you|i want you to|i need you to|i want to|let's|lets|go ahead and|try to|try and) )+")
 END = re.compile(r"(?: (?:it's a (?:web ?)?site|the (?:web ?)?site|please|(?<=please )(?:my )?dear|(?<=thank you )dear|too|as well|for me|for now|now|right now|real quick|quickly|thanks|thank you|bro|man|dude|terp ?pilot|terp|on (?:the|this|that) (?:page|screen|site|website)|"
                  r"if you (?:can|could|don't mind|would)|if possible|(?:thank you|thanks) (?:so much|a lot)|(?:please|thank you|thanks) (?:dear|love|honey)|(?:can|could|will|would) you|real fast|mate|buddy|"
-                 r"(?:in|on) (?:the|my|that) (?:\w+ )?tab|(?:it's|its|that's|thats) (?:already )?open|there(?:'s| is) already (?:a|one) (?:tab )?open|there(?:'s| is) already a tab(?: open)?|(?:in|on|from|using|with) (?:google )?chrome|(?:in|on|from|using) (?:the|my) browser|on here|right there|over there|there|up there))+$")
+                 r"(?<!^click )(?<!^press )(?<!^tap )(?<!^hit )(?:in|on) (?:the|my|that) (?:\w+ )?tab|(?:it's|its|that's|thats) (?:already )?open|there(?:'s| is) already (?:a|one) (?:tab )?open|there(?:'s| is) already a tab(?: open)?|(?:in|on|from|using|with) (?:google )?chrome|(?:in|on|from|using) (?:the|my) browser|on here|right there|over there|there|up there))+$")
 NUMBERS = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
                                       "seventeen eighteen nineteen".split())}
 TENS = {w: 10 * n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
@@ -102,7 +103,7 @@ IT = {"it", "this", "that", "this window", "that window", "window", "this one", 
 CLOSE = re.compile(r"(?:close|quit|exit)(?: out of)? (?:the |my |this |that )?(.+?)(?: (?:app|window|program))?")
 FIRSTS = {"first": 0, "1st": 0, "top": 0, "second": 1, "2nd": 1, "third": 2, "3rd": 2, "fourth": 3, "fifth": 4}
 THING = r"one|video|result|post|tweet|link|stream|song|track|thread|clip|short"
-PICK = re.compile(rf"(?:play|open(?: up)?|click(?: on)?|watch|select|pick|choose|put on|start|show me|go to) (?:the |that )?({'|'.join(FIRSTS)})(?: (?:{THING}))?|(?:the )?({'|'.join(FIRSTS)}) (?:{THING})")
+PICK = re.compile(rf"(?:play|open(?: up)?|click(?: on)?|watch|select|pick|choose|put on|start|show me|go to) (?:the |that )?(?!top$)({'|'.join(FIRSTS)})(?: (?:{THING}))?|(?:the )?({'|'.join(FIRSTS)}) (?:{THING})")
 # On these sites a result is a link of this form. Anywhere else, which one is "the first" is for the model to say.
 ITEMS = [(re.compile(r"//(?:www\.|m\.)?youtube\.com"), re.compile(r"youtube\.com/(?:watch\?v=|shorts/)([\w-]{6,})")), (re.compile(r"//(?:x|twitter)\.com"), re.compile(r"/status/(\d+)$")),
          (re.compile(r"//(?:www\.)?reddit\.com"), re.compile(r"/comments/(\w+)"))]
@@ -133,8 +134,10 @@ POINTED_TOO = {"the error", "the warning"}         # with nothing behind it that
 # "Search for the form and print it": the second half is no part of what is looked for
 MORE = re.compile(r" (?:and(?: then)?|then) (?:(?:print|forward|send|save|make|turn|put|set|take|close|mute|pause|copy|download|share|post|email|mail|add|delete|bookmark|skip|show|find|start|stop|minimize|maximize) (?:it|them|that|this|these|those|one|the|a|an|my|me|down|up|to)|(?:mute|unmute|pause|print|minimize|maximize|full ?screen)$)\b")
 ELSEWHERE = re.compile(r"(?:in|on) (?:a|an|another|a separate) (?:new |other |separate |different |fresh |second |private |incognito )*(?:tab|window) (?:for )?.+|.+ (?:in|on) (?:a|an|another) (?:new |other |separate |different |fresh |second |private |incognito )*(?:tab|window)")
+NO_BUTTON = re.compile(r"go (?:on|off|in|out|up|down|live)|(?:click|press|tap|hit|push|check|switch|get|show(?: me)?) on|show(?: me)? (?:more|off)|select all")       # no order for a button called "On", "More", "Live" or "All"
+WHICH_TAB = {"new", "empty", "blank", "other", "another", "different", "same", "current", "right", "left", "wrong", "next", "last", "previous", "top"}       # "open a new tab" is not the tab about New York
 KINDWORD = re.compile(r" (button|link|icon|page|section|option|menu|feed|timeline|screen)$")
-SAME = [{"home", "homepage", "home page"}, {"messages", "dms", "direct messages", "my dms", "chat", "inbox"}, {"notifications", "notifs", "alerts"},
+SAME = [{"home", "homepage", "home page"}, {"messages", "dms", "direct messages", "direct massages", "my dms", "chat"}, {"messages", "dms", "direct messages", "my dms", "inbox"}, {"notifications", "notifs", "alerts"},
         {"settings", "preferences"}, {"profile", "account", "my profile"}, {"explore", "search and explore"}, {"subs", "subscriptions"}, {"lists", "list"}]
 SMALL = {"the", "a", "an", "my", "of", "for", "and", "on", "in", "to", "with", "from", "about", "that"}
 MAIL = {"mail", "mails", "email", "emails", "e", "inbox"}       # "e-mail" arrives as two words
@@ -163,13 +166,21 @@ HOMES |= {name: "https://" + place for name, place in PLACES.items() if name not
 
 def signed(name):
     """How a site's own tabs are called: its name in front or at the end, set apart. "Amazon rainforest - Wikipedia" and "How I use GitHub - YouTube" only speak of one."""
-    name = re.escape(name)
+    name = re.escape(name).replace(chr(92) + ' ', '[ .]?')
     return (rf"(?i)^(?!.*(?: - YouTube| - Wikipedia| : r/\w+| / X)$)(?:\(\d+\+?\) )?(?:\u2022 )?(?:google )?{name}(?: web)?(?:\.com|(?:\.com?)?\.[a-z]{{2}})?(?:$|[.:,]| [-\u2013\u2014|:\u00b7\u2022])|"
             rf"(?:[-\u2013\u2014|:\u00b7\u2022/]|\bon) {name}(?: web| playlist)?$")
 
 
 SITES |= {name: signed(name) for name in [*PLACES, "github", "chatgpt", "reddit"] if name not in SITES}
 SITES["reddit"] += r"|(?:^| : )r/\w"
+JOINED_UP = {name.replace(" ", ""): name for name in [*HOMES, *SITES]}
+
+
+def place(name):
+    """"Chat GPT", "Tik Tok" and "what's app" are how the names of sites are often written down."""
+    return name if name in HOMES or name in SITES else JOINED_UP.get(re.sub(r"[ ']", "", name), name)
+
+
 NAMED |= {x for name in [*HOMES, *SITES, *(x for group in SAME for x in group)] for x in name.split()}
 ENDINGS = "com|org|net|io|ai|gg|dev|app|fun|tv|xyz|co|so|us|uk|edu|gov"
 SPELLED = re.compile(r"(?i)^\W*(?:(?:hey|terp ?pilot|terp|(?:can|could|would|will) you|please|just|now|ok|okay|um|uh|so|then|and|let's|lets|i want (?:you )?to|go ahead and)[ ,]+)*(?:open|go to|take me to|bring up|pull up|navigate to)(?: up)? "
@@ -595,17 +606,34 @@ def lead(row):
     return next((" ".join(words.clean(p)) for p in re.split(r"\s*[(,]\s*", row.get("label") or "") if set(words.clean(p)) - NOISE and not COUNT.fullmatch(p.strip())), "")
 
 
-def sounds(word):
-    """The consonants of a word, and whether it ends in a vowel. Another spelling keeps them: "stationary" and "stationery", "Sophia" and "Sofia"."""
-    word = re.sub(r"(?<=[a-z])h", "", word.replace("ph", "f")).replace("ck", "k").replace("c", "k").replace("z", "s")
-    return re.sub(r"(.)\1+", r"\1", re.sub(r"[aeiouy]", "", word)), word[-1:] in "aeiouy"
+def plain_letters(text):
+    """"Beyonc\u00e9" as it is typed in a hurry. Only our own letters: in other alphabets such a mark makes another letter."""
+    return text if text.isascii() else unicodedata.normalize("NFC", re.sub("(?<=[a-z])[\u0300-\u036f]+", "", unicodedata.normalize("NFD", text)))
+
+
+def written(name):
+    """One way to write what is only spelled differently: "log in" and "login", "Theo's" and "Theos", "episode three" and "Episode 3"."""
+    return re.sub(r"(?<=[^\W\d]) (?=[^\W\d])", "", " ".join(str(NUMBERS.get(w, w)) for w in plain_letters(name).replace("'", "").split()))
+
+
+HEARD = [(re.compile(p), to) for p, to in ((r"ph", "f"), (r"t?th", "0"), (r"ch", "C"), (r"sh", "S"), (r"c(?=[eiy])|z", "s"), (r"ck|c|q", "k"), (r"x", "ks"), (r"h(?![aeiouy])", ""), (r"(.)\1+", r"\1"))]
+
+
+def heard(word):
+    """What the ear keeps of a word: its consonants and where a vowel stands between them, which vowel comes first, and which one ends it."""
+    for rule, to in HEARD:
+        word = rule.sub(to, word)
+    word = re.sub(r"(?<=[^aeiouy])(?:ie|ei|ey|ee|i)$", "y", word)
+    word = re.sub(r"(?<=[^aeiouy])e$", "", word)
+    return re.sub(r"[aeiouy]+", ".", word), re.findall(r"[aeiouy]", word)[:1], word[-1:] if word[-1:] in "aouy" else ""
 
 
 def alike(want, name):
-    """The same name in another spelling, "Robin" and "Robin". Not "follow" and "unfollow", "subscribe" and "subscribed", "on" and "off", and not another name: "Christina" and "Christian", "contacts" and "contracts"."""
+    """The same name in another spelling, "Kristen" and "Kristin". Letters alone do not tell: "contact" and "contract", "Marina" and "Martina", "shopping" and "shipping" are nearly the same
+    and mean something else, so it has to sound the same too. Nor "follow" and "unfollow", "subscribe" and "subscribed", "on" and "off", or two long numbers."""
     a, b = want.split(), name.split()
-    return len(a) == len(b) and all(x == y or min(len(x), len(y)) > 4 and x[0] == y[0] and not x.startswith(y) and not y.startswith(x)
-                                    and sounds(x) == sounds(y) and difflib.SequenceMatcher(None, x, y).ratio() >= .84 for x, y in zip(a, b))
+    return len(a) == len(b) and all(x == y or min(len(x), len(y)) > 4 and x.isalpha() and y.isalpha() and not x.startswith(y) and not y.startswith(x)
+                                    and difflib.SequenceMatcher(None, x, y).ratio() >= .8 and heard(plain_letters(x)) == heard(plain_letters(y)) for x, y in zip(a, b))
 
 
 def label(row):
@@ -620,7 +648,7 @@ def on_page(want, rows, going=False):
     of them is a link (YouTube has a Shorts page and a Shorts filter)."""
     wanted = names(want)
     able = [r for r in rows if (r["role"] in PRESSABLE or r.get("seen") and r["role"] == "Text") and r.get("web", True) and r.get("enabled") is not False]
-    hits = [r for r in able if label(r) in wanted] or [r for r in able if lead(r) == want] or [r for r in able if alike(want, label(r)) or alike(want, lead(r))]
+    hits = [r for r in able if label(r) in wanted] or [r for r in able if lead(r) == want] or [r for r in able if written(want) in (written(lead(r)), written(" ".join(words.clean(r["label"]))))] or [r for r in able if alike(want, label(r)) or alike(want, lead(r))]
     exact = [r for r in hits if " ".join(words.clean(r["label"])) == want] or [r for r in hits if label(r) == want] or hits
     links = [r for r in exact if r["role"] == "Hyperlink"]
     exact = links if going and links else exact
@@ -700,14 +728,14 @@ def bare(title):
     return re.sub(r"^\(\d+\+?\) ", "", title)
 
 
-def tab_for(want, tabs, recent={}):
-    """The one open tab of that site, or whose title starts or ends with those words. With several of a known site, the one he looked at last."""
+def tab_for(want, tabs, recent={}, sure=False):
+    """The one open tab of that site, or whose title starts or ends with those words. With several of a known site, the one he looked at last; sure: then none, unless he is in one."""
     rule = SITES.get(want)
-    fits = (lambda t: re.search(rule, t["label"])) if rule else (lambda t: len(want) > 2 and not set(want.split()) <= words.COMMON and re.search(rf"^{re.escape(want)}\b|\b{re.escape(want)}$", " ".join(words.clean(t["label"]))))
+    fits = (lambda t: re.search(rule, bare(t["label"]))) if rule else (lambda t: len(want) > 2 and not set(want.split()) <= words.COMMON and re.search(rf"^{re.escape(want)}\b|\b{re.escape(want)}$", " ".join(words.clean(bare(t["label"])))))
     address = lambda t: " " not in t["label"] and "." in t["label"] and re.search(rf"\b{re.escape(want.replace(' ', ''))}\b", t["label"].casefold())   # still loading
     hits = [t for t in tabs if fits(t) or address(t)]
     showing = [t for t in hits if t["selected"]]
-    if rule and len(hits) > 1 and not showing:
+    if rule and len(hits) > 1 and not showing and not sure:
         return max(hits, key=lambda t: recent.get(bare(t["label"]), 0))
     return showing[0] if showing else hits[0] if len(hits) == 1 else None
 
@@ -1010,7 +1038,8 @@ def find(text, page, look=None, desktop=None):
     m = CLOSE.fullmatch(said)
     if m:
         if m[1].endswith(" tab"):
-            t = tab_for(m[1].removesuffix(" tab"), tabs, recent)
+            which = place(m[1].removesuffix(" tab"))
+            t = tab_for(which, tabs, recent, True) if which not in WHICH_TAB and which not in FIRSTS else None      # a closed tab is a loss: never one of several
             return Reflex("close tab", t, t["label"]) if t and len(tabs) > 1 else None
         x = desktop.running(m[1]) if desktop and m[1] not in IT else None
         return Reflex("close", x, m[1]) if x else None        # browsers, with all their tabs, are not among these
@@ -1023,15 +1052,22 @@ def find(text, page, look=None, desktop=None):
             return Reflex("click", r, r["label"])
         return Reflex("app", alone, alone) if titled(alone) and not called(alone, look()) else None
     want, press, tab = aim[2].removesuffix(" tab"), bool(aim[1]), aim[2].endswith(" tab")
-    name = re.sub(r" (?:app|website|site)$", "", want)
+    name = place(want) if place(want) in SITES else place(re.sub(r" (?:app|website|site)$", "", want))       # "what's app" ends in app as well
     if not press and want in THINGS:
         return None
+    if tab and not press and (want in WHICH_TAB or want in FIRSTS):
+        n = FIRSTS.get(want, 99) if want != "top" else 99
+        return Reflex("tab", tabs[n], tabs[n]["label"]) if n < len(tabs) else None
+    if press and tab and name in SITES and (t := tab_for(name, tabs, recent)):
+        return Reflex("tab", t, t["label"])         # "click the YouTube tab" is no link to YouTube in the page
     online = name in HOMES and bool(re.search(r"site$", want) or ONLINE.search(" ".join(words.clean(text))))
     if not press and want.endswith(" app") and desktop and name in HOMES and desktop.has(name):
         return Reflex("app", name, name)            # he said the app, so not its tab
     if not press:
         named = name in SITES or tab
-        t = tab_for(name, tabs, recent) or tab and tab_with(name, tabs, recent) if named else None
+        t = tab_for(name, tabs, recent) if named else None
+        if not t and tab and (t := tab_with(name, tabs, recent)) and (r := on_page(want, look(), True)):
+            return Reflex("click", r, r["label"])   # a tab of the page itself is called that, and the other one only has the word somewhere in its name
         if t:
             return Reflex("tab", t, t["label"])
         far = desktop.elsewhere(lambda found: tab_for(name, found, recent), page and page.at["window_id"]) if named and desktop else None
@@ -1044,7 +1080,12 @@ def find(text, page, look=None, desktop=None):
         if name in SITES:
             return None
     rows = look()                                   # also a tab drawn by the page itself, such as "For you"
-    r = on_page(want, rows, not press) or on_page(KINDWORD.sub("", want), rows, not press)
+    if not press and called(said, rows):            # "Show more" and "Select all" are names as well, and then it is not "More" or "All"
+        r = on_page(said, rows)
+        return Reflex("click", r, r["label"]) if r else None
+    if NO_BUTTON.fullmatch(said):
+        return None
+    r = on_page(want, rows, not press) or (None if called(want, rows) else on_page(KINDWORD.sub("", want), rows, not press))       # one of two "Next page" is not "Next"
     if not r and web and not tabs and hasattr(page, "find") and (m := LISTED.fullmatch(want)):     # "the support channel" is a row that is called support
         name = m[1] or m[2]                         # not in a browser: there "the music channel" is not the Music link of the site
         r = on_page(name, rows, not press)
