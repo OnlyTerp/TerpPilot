@@ -3108,11 +3108,14 @@ class TerpPilot:
                 there = press and press.stands(hit.value, hit.value, page.url)
                 if not save:                    # that says so itself
                     self.emit("doing", step=step, name=hit.name)        # it is pressed. What came of it can take two seconds
-                moved, until = False, time.perf_counter() + (.4 if there else 1.5)
+                moved, until = False, time.perf_counter() + (.4 if there else 1.5 if hit.kind == "click" else 3)
+                slid = hit.kind == "tab" and until - 2
                 while not self.kept and not moved and (time.perf_counter() < until or web and time.perf_counter() < until + 8 and getattr(page, "coming", bool)()):
                     time.sleep(.03)
                     if hit.kind == "tab":       # the tab strip itself says which one is showing
                         moved = any(t["selected"] and t["id"] == hit.value["id"] for t in page.glance().tabs)
+                        if slid and not moved and time.perf_counter() > slid:       # the row moved under the press, see tab() in desktop.py
+                            slid = page.select(hit.value)
                     else:
                         page.steady()
                         moved = state() != was
@@ -3325,7 +3328,8 @@ class TerpPilot:
             if not tab["selected"]:
                 page.click(tab)
                 self.first = self.first or spent()
-                if not until(lambda: any(t["selected"] and t["id"] == tab["id"] for t in page.glance().tabs), 1.5):
+                up = lambda: any(t["selected"] and t["id"] == tab["id"] for t in page.glance().tabs)
+                if not until(up, 1) and (page.select(tab) or not until(up, 2)):         # the row moved under the press, see tab() in desktop.py
                     raise Stop("that tab did not come up")
         try:
             if kind == "erase":

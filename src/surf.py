@@ -266,10 +266,13 @@ class Surf:
 
     def show(self, page, tab):
         page.click(tab)
-        end = time.perf_counter() + 2
+        end = time.perf_counter() + 3
+        slid = end - 2
         while time.perf_counter() < end:
             if any(t["selected"] and t["id"] == tab["id"] for t in page.glance().tabs):
                 return
+            if slid and time.perf_counter() > slid:         # the row moved under the press, see tab() in desktop.py
+                slid = page.select(tab)
             time.sleep(.03)
         raise pages.Stop(f"the tab {tab['label'][:60]!r} did not come up")
 

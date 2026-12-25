@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
-import pilot, native
+import pilot, native, surf
 good = []
 
 
@@ -56,6 +56,15 @@ for goal, answers in (("What is new over there?", ('{"do":"go","url":"https://ne
     l = ready(*answers)
     def slow(*a): l.halted = True; raise pilot.Stop("he said stop while the page was on its way")
     desk.go = slow; r = l.run(goal, people, 8, desk); check(f"{goal!r}, and he says stop while the page loads: it is stopped, and not a failure", r and r["status"] == "stopped" and len(l.brain.asked) == len(answers[:1]), (r, l.brain.asked))
+def slides(press):
+    """A browser whose row of tabs moves while one is pressed, as when another tab is just opening: the neighbour comes up."""
+    rows = [dict(id=i, role="TabItem", label=x, selected=not i, web=False) for i, x in enumerate(("Inbox", "Invoice - Northbank Billing", "Weather"))]; asked = []
+    def on(n): [r.__setitem__("selected", r["id"] == n) for r in rows]
+    p = Fake(tap=1, visit=1, tabs=rows, body=[], rows={r["id"]: r for r in rows}, labels=[], options={}, at=dict(window_id=1, pid=1), url="https://a.test/", title="Inbox", text="Inbox", app="chrome.exe", blind=False, snapshot=1, canvas=None, describe=lambda: "", click=lambda t: on(press(t)), select=lambda t: (asked.append(t["id"]), on(t["id"])))
+    p.read = p.steady = p.glance = lambda: p; return p, asked, lambda: next(r["id"] for r in rows if r["selected"])
+for name, press, want in (("it comes up", lambda t: t["id"], []), ("the row slid, and its neighbour came up", lambda t: 2, [1])):
+    p, asked, on = slides(press); l = ready(); r = l.run("go to the billing tab", p, 8, desk, quick=True); check(f"a tab by its name: {name}", on() == 1 and asked == want and r["status"] == "done" and r["say"].startswith("Done"), (on(), asked, r))
+    p, asked, on = slides(press); surf.Surf(Fake()).show(p, p.tabs[1]) if on() == 0 else 0; check(f"  also where a tab is looked for by what is on it: {name}", on() == 1 and asked == want, (on(), asked))
 went = []; desk.go = lambda url, *a: went.append(url) or letter; seen = []; real, pilot.envelope.where = pilot.envelope.where, lambda url, *a: seen.append(url) or ""
 for url, want in (("https://shop.example/search?q=red shoes", "https://shop.example/search?q=red%20shoes"), ("shop.example/away?to=https://news.example/a", "https://shop.example/away?to=https://news.example/a")):
     went.clear(); seen.clear(); l = ready('{"do":"go","url":"%s","say":"There."}' % url); r = l.run("Look for red shoes in that shop", people, 8, desk); check(f"what is judged is what is opened: {url}", went == seen == [want], (went, seen, r))
