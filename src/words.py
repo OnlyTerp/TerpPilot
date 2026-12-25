@@ -35,19 +35,22 @@ def names(text):
 
 
 # What people say in front of a stop without thinking, and behind it. "Yeah, stop" is one, "yeah, cancel it" can be the answer to a question
-SIGHS = (r"(?:ah|uh+|um+|uhm|er+|erm|ugh|oops|whoops|whoa|yo|well|right|alright|all right|man|bro|dude|(?:my )?(?:god|gosh)|my goodness|my fucking god|omg|jesus(?: christ)?|(?:holy )?shit|crap|damn(?: it)?|dammit|goddamn(?: it)?|goddammit|fuck|fucking|"
-         r"what the (?:hell|fuck|heck)|for (?:god's|fuck's|christ's|heaven's) sake|bruh|ayo|argh|ugh+h|ew|hmm+|hm|eh|but|yeah no|hang on|hold up|wait a (?:second|sec|minute|moment)|(?:that's )?enough|(?:hey )?computer) ")
+SIGHS = (r"(?:ah|uh+|um+|uhm|er+|erm|ehm|ugh|oops|whoops|whoa|woah|yo|oi|well|right|alright|all right|man|bro|dude|mate|buddy|(?:my )?(?:god|gosh)|my goodness|my fucking god|omg|jesus(?: christ)?|(?:holy )?(?:shit|crap)|damn(?: it)?|dammit|goddamn(?: it)?|goddammit|fuck|fucking|"
+         r"what the (?:hell|fuck|heck)|for (?:god|fuck|christ|heaven|pete)'s sake|seriously|bruh|ayo|argh|ugh+h|ew|hmm+|hm|eh|but|yeah no|hang on|hold up|wait a (?:second|sec|minute|moment)|(?:that's )?enough|computer) ")
+# Behind a stop these ask for nothing: "Stop, okay?", "Stop it, will you?" and "Stop, dammit!" went on to the brain as a new request
+ANYWAY = (r"mate|buddy|okay|ok|alright|all right|(?:will|would|can|could) you|seriously|i'm serious|i mean it|that's enough|enough|(?:oh )?(?:my )?god|jesus(?: christ)?|dammit|damn(?: it)?|goddamn(?: it)?|goddammit|for (?:god|fuck|christ|heaven|pete)'s sake|no don't|"
+          r"bruh|dear|love|darling|honey|sweetie|very much|i said")
 STOP = re.compile(rf"^(?:(?:(?:no|wait|okay|ok|hey|oh|terp ?pilot|terp|please|just|whoa|yo|now|well|actually|alright|man) )*hold on(?: (?:please|terp ?pilot|terp|thanks|thank you|now|it|that|stop))*|"
-                  rf"(?:(?:no|nah|nope|wait|okay|ok|hey|oh|terp ?pilot|terp|please|just|now|sorry|actually|hold on|you know what|i mean|so|like) |{SIGHS})*(?:"
-                  r"(?:cancel|abort|(?:(?:yeah|yep|yes) )?(?:never ?mind|forget it)|cancel (?:it|that|everything)|forget (?:about )?(?:it|that)|"
-                  r"(?:(?:yeah|yep|yes|i said|i told you to|i (?:need|want) you to|you (?:need|have) to|you should|(?:(?:can|could|would|will) you|you can)(?! (?:(?:please|just|now) )*stop (?:it|that|this)\b)) (?:(?:please|just|now|fucking) )*)?"
-                  r"stop(?: (?:it|that|everything|everybody|everyone|all of (?:you|them|it)|right there|(?:for )?a (?:second|sec|minute|moment)|doing (?:it|that|this)|what(?:ever)? (?:you're|you are) doing|working(?: on (?:it|that|this))?))?)"
-                  r"(?: (?:please|terp ?pilot|terp|thanks|thank you|now|it|that|stop|cancel|right now|right away|immediately|at once|already|for now|here|no|wait|man|bro|dude|bruh|mate|dear|love|darling|honey|sweetie|buddy|okay|ok|damn it|dammit|for (?:god's|fuck's|christ's|heaven's) sake|very much|i said(?: stop)?))*))(?:(?<! stop)(?<!^stop)(?<!cancel)(?<!abort) (?:and|then))?$")
+                  rf"(?:(?:no|nah|nope|wait|okay|ok|hey|oh|terp ?pilot|terp|please|just|now|sorry|actually|hold on|you know what|i mean|so|like|look|listen|claude|everybody|everyone) |{SIGHS})*(?:"
+                  r"(?:cancel|abort|halt|abort (?:the )?mission|abort (?:it|that|everything)|emergency stop|cancel everything (?:you're|you are) doing|(?:(?:yeah|yep|yes) )?(?:never ?mind|forget it)|cancel (?:it|that|everything)|forget (?:about )?(?:it|that)|"
+                  r"(?:(?:yeah|yep|yes|i said|i told you to|i (?:need|want) you to|you (?:need|have) to|you've got to|you gotta|you should|(?:(?:can|could|would|will) you|you can)(?! (?:(?:please|just|now) )*stop (?:it|that|this)\b)) (?:(?:please|just|now|fucking) )*)?"
+                  r"(?:stop)+(?: (?:it|that|everything (?:you're|you are) doing|doing whatever (?:you're|you are) doing|fucking doing (?:it|that|this)|everything|everybody|everyone|all of (?:you|them|it)|right there|(?:for )?a (?:second|sec|minute|moment)|doing (?:it|that|this)|what(?:ever)? (?:you're|you are) doing|working(?: on (?:it|that|this))?))?)"
+                  rf"(?: (?:please|terp ?pilot|terp|thanks|thank you|now|(?<!damn )it|that|stop|cancel|right now|right away|immediately|this instant|at once|already|for now|here|no|wait|man|bro|dude|{ANYWAY}))*))(?:(?<! stop)(?<!^stop)(?<!cancel)(?<!abort) (?:and|then))?$")
 
 
 # While a page is scrolling by itself, these end it as well.
-ENOUGH = re.compile(r"^(?:(?:ok|okay|hey|um|uh|alright|all right|yeah|yep|terp ?pilot|terp|right|perfect|nice|cool|and|just|you can|please) )*(?:stop (?:the )?scroll(?:ing)?|stop there|(?:right )?there|that's (?:good|enough|fine|it|perfect)|"
-                    r"enough|hold it|hold up|pause|pause it|pause (?:the )?scroll(?:ing)?|wait|good|quit scrolling|don't scroll)(?: (?:please|now|there|terp ?pilot|terp|for now|thanks|thank you))*$")
+ENOUGH = re.compile(rf"^(?:(?:ok|okay|yeah(?! no )|yep|hey|oh|no|wait|there|stop|terp ?pilot|terp|perfect|nice|cool|and|just|(?:can|could|will|would) you|you can|please) |{SIGHS})*(?:stop (?:the )?scroll(?:ing)?|stop (?:it )?there|(?:right )?(?:there|here)|that(?:'s| is) (?:good|enough|fine|it|perfect|far enough|good enough)|that'll do|(?:good|far) enough|(?:enough|no more) scrolling|"
+                    r"enough|hold it|hold up|hang on|whoa|woah|freeze|stop|pause|pause it|pause (?:the )?scroll(?:ing)?|wait|good|quit scrolling|don't scroll(?: any ?more)?)(?: (?:please|now|there|right there|terp ?pilot|terp|for now|thanks|thank you))*$")
 
 
 def is_enough(text):
@@ -769,9 +772,16 @@ def patience(text, sure=None):
 # Taking back in other words than a stop: "scratch that", "no, forget the form", "actually, open the calculator instead".
 HEDGE = r"(?:no|nah|nope|wait|okay|ok|oh|um|uh|hey|terp ?pilot|terp|actually|sorry|hold on|you know what|i mean|please|just) "
 EVEN_SO = rf"(?:{HEDGE}|(?!(?:uh|um) ){SIGHS})"           # both of them, and each word in one place only
-DROPS = re.compile(rf"^(?:{EVEN_SO}|(?:yeah(?! no )|yep|yes|(?:can|could|would|will) you|you can) )*(?:(?:(?:scratch|drop|never ?mind|forget about) (?:it|that|this|all (?:of )?that)|don't (?:bother|do (?:it|that|this)))|"
+JOB = r"(?:the|this|that|my) (?:(?:current|last|whole) )?(?:task|job|request|operation)"
+DROPS = re.compile(rf"^(?:{EVEN_SO}|(?:yeah(?! no )|yep|yes|(?:can|could|would|will) you|you can|and|so|like|look|listen|help|there|what (?:the (?:hell|heck|fuck) )?are you doing) )*(?:(?:(?:scratch|drop|never ?mind|forget about) (?:it|that|this|all (?:of )?that)|don't (?:bother|do (?:it|that|this)))|"
                    # said while nothing runs, "cancel this" is about what is on the screen
-                   r"(?:stop|cancel) (?:it|that|this|the whole thing|all (?:of )?(?:it|that|this))(?: (?:please|now|right now|right away|already|terp ?pilot|terp|thanks|thank you))*)$")
+                   rf"(?:stop|(?:stop|cancel|kill) (?:it|that|this|the whole thing|it all|all|all (?:of )?(?:it|that|this)|{JOB})|(?:cancel|abort) what(?:ever)? (?:you're|you are) doing|"
+                   r"stop (?:the process|typing|clicking|writing|pressing (?:things|buttons|keys)|moving(?: (?:the|my) (?:mouse|cursor|pointer))?)|quit (?:it|doing (?:it|that|this))|knock it off|"
+                   r"(?:make it|let's|i want to|i'd like (?:you )?to) stop(?: (?:here|there|it|this|that))?)"
+                   rf"(?: (?:please|now|right now|right away|already|terp ?pilot|terp|thanks|thank you|make it stop|stop|{ANYWAY}))*)$")
+BESIDES = re.compile(rf"^(?:(?:please|now|{ANYWAY})(?: |$))+$")
+# The same with nothing behind it. "Don't, um, send it" would leave "send it" as his new request, and "cut it out and paste it here" is work
+SPARES = re.compile(rf"^{EVEN_SO}*(?:don't|quit|freeze|cut it out|stop there|stop and wait)(?: (?:don't|quit|freeze|cut it out|no(?! don't)|please|now|{ANYWAY}))*$")
 FORGETS = re.compile(rf"^(?:{HEDGE})*(?:never ?mind|forget|drop) (?:about )?(?:the|that|this|my) ((?:\S+ ?){{1,4}})$")
 WRITES = r"(?:type|write|say|tell|send|message|text|email|reply|answer|post|tweet|ask|note|remember|remind|dictate)\b"        # an "instead" behind these may be part of what is written
 RATHER = re.compile(rf"^((?:{HEDGE})*(?:no|nah|nope|wait|actually) (?:{HEDGE})*)(?!{WRITES}|(?:make|change|set|put|call|do) (?:it|that|them|this|those)\b).+ instead$")
@@ -785,7 +795,7 @@ WAITS = re.compile(r"(?:hold|hang|wait|give|per[ao]|esper|calma|agu|attend|aspet
 # Nothing else than a stop can be meant by these while it works
 PANIC = re.compile(rf"^(?:(?:(?:no|wait|whoa|oh) ){{2,}}(?:no|wait|whoa)|(?:(?:no|oh|wait|please) )*(?:don't|quit it)|(?:{EVEN_SO})*(?:that's enough|enough enough))(?: (?:please|now|thanks|thank you|terp ?pilot|terp))*$")
 # In front of a stop: "that's not it, stop", "wrong one, stop"
-AMISS = re.compile(rf"^{EVEN_SO}*(?:(?:that|this|it)(?:'s| is| was) (?:all |totally |so |completely |just )?(?:not|wrong|the wrong)\b.*|(?:that|this|it) (?:isn't|wasn't|doesn't|didn't)\b.*|(?:not|(?:the )?wrong) \w+(?: \w+)?)$")
+AMISS = re.compile(rf"^{EVEN_SO}*(?:(?:that|this|it)(?:'s| is| was) (?:all |totally |so |completely |just )?(?:not|wrong|the wrong)\b.*|(?:that|this|it) (?:isn't|wasn't|doesn't|didn't)\b.*|(?:not|(?:the )?wrong) \w+(?: \w+)?|wrong|(?:you're|you are) (?:doing|getting) it (?:all )?wrong)$")
 # The same: "what are you doing? Stop!", "okay, that's enough. Stop."
 FED_UP = re.compile(rf"^{EVEN_SO}*(?:(?:that's |that is |that was )?enough|i(?:'ve)? changed my mind|what (?:the (?:hell|fuck|heck) )?(?:are you|is it|is that|is this|did you)\b.*)$")
 # And without a mark in between: "that's the wrong folder stop". "That's the wrong bus stop" is about a bus
@@ -796,7 +806,7 @@ BECAUSE = re.compile(r"(?:i|i'm|i'll|i've|i'd|i didn't|you|you're|you've|it's|it
 ASIDE = re.compile(r"(?:(?:thank(?: you|s)(?: (?:so|very) much)?(?: for (?:watching|listening))?|yeah|yes|okay|ok|hello|sorry|my bad|dear|love|darling|honey|sweetie|mate|buddy|bruh|i said(?: stop)?|(?:you |damn |stupid )*(?:idiot|moron|machine|thing)|damn(?: it)?|dammit|god|jesus(?: christ)?|"
                    r"for (?:god's|fuck's|christ's|heaven's) sake|oh my god|mom|mum|mommy|mama|dad|daddy|grandma|grandpa|man|bro|dude|please|now|terp ?pilot|terp)(?: |$))+$")
 STORY = re.compile(r"^(?:(?:and|then|but|so) )*(?:if|unless|once|after|before|when|whenever|while|until|wait (?:for|until|till))\b")
-ONWARD = re.compile(r"^(?:(?:and|just|please|then|no) )*(?:keep (?:going|at it)|go on|go ahead|continue|carry on|don't stop)\b")
+ONWARD = re.compile(r"^(?:(?:and|just|please|then|no|okay|ok|yeah|actually|sorry|wait) )*(?:keep (?:going|at it)|go on|go ahead|continue|carry on|don't stop)\b")
 
 
 WORK = re.compile(rf"^(?:{EVEN_SO}|(?:can|could|would|will) you |you can )*(?:(?:stop|quit|cancel|abort) (?:the |all the |all this )?(\w{{2,}}ing)((?: \S+){{0,5}})|(?:stop|cancel|abort) (?:(?:the|this|that) )?(\w+)(?: (?:please|now))*)$")
@@ -836,7 +846,7 @@ def called_off(text, doing="", asked=False, amiss=False):
         return ""
     text = breathless(steady(text)) if len(text) < 500 else text
     whole = " ".join(clean(tongue.en(text))) if len(text) < 200 else ""
-    if HOLDS.match(whole) or WRONG_STOP.match(whole) or not asked and (MOMENT.match(whole) and (tongue.code == "en" or WAITS.match(tongue.plain(text))) or PANIC.match(whole) or "?" not in text[:-1] and same_work(whole, doing)):
+    if HOLDS.match(whole) or WRONG_STOP.match(whole) or not asked and (MOMENT.match(whole) and (tongue.code == "en" or WAITS.match(tongue.plain(text))) or PANIC.match(whole) or "?" not in text and SPARES.match(whole) or "?" not in text[:-1] and same_work(whole, doing)):
         return ""
     joint = r"and|then" if tongue.code == "en" else tongue.known(tongue.code).join.pattern
     for m in re.finditer(rf"[.!?,;:\u2026\u2014]+\s+|\s+(?:{joint})\s+|$", text, re.I):
@@ -845,13 +855,13 @@ def called_off(text, doing="", asked=False, amiss=False):
         if len(front) > 10:
             break
         thing, word = FORGETS.match(said), front[-1] if front else ""
-        if not joined and rest and not amiss and (is_complaint(said) or AMISS.match(said) or FED_UP.match(said) or tongue.amiss(text[:m.start()], m[0])) and (again := called_off(rest, doing, asked, True)) is not None:
+        if not joined and rest and not amiss and (is_complaint(said) or AMISS.match(said) or FED_UP.match(said) or tongue.amiss(text[:m.start()], m[0]) or word == "don't" and m[0].strip() in ("!", ".")) and (again := called_off(rest, doing, asked, True)) is not None:
             return again
         if joined and (word in ("cancel", "abort") or (word == "stop" or len(front) == 1) and not has_order(rest)) or word in ("stop", "cancel", "abort") and PIECE.match(" ".join(clean(rest))):
             continue                            # "cancel and refund it", "stop and think", and "Stop . the music", as the voice service writes it
         if is_stop(text[:m.start()]) and front[-2:] != ["hold", "on"] or not asked and (DROPS.match(said) or thing and set(thing[1].split()) <= set(clean(doing))):
             rest = re.sub(r"(?i)^(?:(?:and|then|so|just|instead)\b[\s,]*)+", "", rest)
-            rest = "" if set(clean(rest)) <= FILLER or ASIDE.match(" ".join(clean(rest))) else rest          # "can you stop that, please"
+            rest = "" if set(clean(rest)) <= FILLER or ASIDE.match(" ".join(clean(rest))) or BESIDES.match(" ".join(clean(rest))) else rest          # "can you stop that, please"
             if ONWARD.match(" ".join(clean(rest))):
                 return None
             again = called_off(rest, doing, asked, amiss) if len(rest) < 200 else None        # "stop, stop, stop"
@@ -870,7 +880,7 @@ def called_off(text, doing="", asked=False, amiss=False):
 def stops_all(text):
     """Not only the job on the PC, also who works on beside it: "stop, everybody". Whatever stands behind what he takes back is not looked at."""
     rest, said = called_off(text), clean(text)
-    return rest is not None and bool(re.search(r"\b(?:stop|cancel) (?:everything|everybody|everyone|all of)\b", " ".join(said[:len(said) - len(clean(rest))])))
+    return rest is not None and bool(re.search(r"\b(?:stop|cancel) (?:everything|everybody|everyone|all(?! (?:right|that|this))|it all)\b|\b(?:everybody|everyone) (?:(?:please|just|now) )*stop\b", " ".join(said[:len(said) - len(clean(rest))])))
 
 
 def quotes(text):
