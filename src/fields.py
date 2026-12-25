@@ -281,12 +281,17 @@ class Form:
     def required(self, f):
         return f.must or any(asked(r, REQUIRED) is True for r in f.rows[:1])
 
+    def ticked(self, f):
+        """Is the box ticked? None: partly, as the box over a list is when only some of the list are. Only a page tells that from an empty one."""
+        on = f.row.get("selected")
+        return None if on is None and self.page else bool(on)
+
     def value(self, f):
         """What stands in it, for him to hear. Never of a box that is his."""
         if f.his:
             return ""
         if f.kind == "tick":
-            return "ticked" if f.row.get("selected") else "not ticked"
+            return {True: "ticked", False: "not ticked", None: "partly ticked"}[self.ticked(f)]
         if f.kind == "choice":
             return next((words.shown(r.get("label")) for r in f.rows if r.get("selected")), "")
         now = self.window.value_of(f.row) if self.page and f.row.get("el") is not None else f.row.get("value")
@@ -667,7 +672,7 @@ class Fields:
             f = f or (some[0] if len(some) == 1 else None)
             if not f or f.kind != "tick":
                 raise Unsure("no tick box has the keyboard")
-        if bool(f.row.get("selected")) == on:
+        if form.ticked(f) is on:
             return f"{f.name or 'That box'} was {form.value(f)} already."
         f = put(self.host, form, f, on)
         self.outcome = f"{f.name or 'That box'} is {form.value(f)} now."
@@ -717,15 +722,21 @@ def put(host, form, f, value, ask=None):
     step = step_for(form, f, value)
     if ask and (L.risk(step, form.window) or step.get("careful")):
         ask()
+    partly = f.kind == "tick" and form.ticked(f) is None
     L.act(step, form.window)
     says = lambda g: flat(form.value(g))
     if f.kind == "tick":
-        want = lambda g: bool(g.row.get("selected")) == value
+        want = lambda g: form.ticked(g) is value
     elif f.kind == "choice":
         want = lambda g: says(g) == flat(value)
     else:                                       # the page may write it in its own way
         want = lambda g: flat(value) in says(g) and bool(says(g)) == bool(flat(value))
     now = form.later(f.key, want, 1.2 if f.kind in ("tick", "choice") else .4)
+    if partly and now and form.ticked(now) is (not value):         # the first press went the other way, so one more
+        f = form.bring(now)
+        if form.ticked(f) is (not value):
+            L.act(step_for(form, f, value), form.window)
+        now = form.later(f.key, want, 1.2)
     if now is None:
         raise Trouble("the form changed when that went in, so look at it again")
     if not want(now) and (f.kind in ("tick", "choice") or not value or says(now) == before):
@@ -1003,7 +1014,7 @@ class Walk:
         if f.his or f.kind in ("choice", "list"):
             return self.say(YOURS + "." if f.his else "A choice cannot be emptied. Say another one, or skip.")
         if f.kind == "tick":                    # a press turns it round, so one that is off is left alone
-            return self.fill(f, False, said) if f.row.get("selected") else self.move(f, 1, f"{stop(upper(spoken(self.form.value(f), f)))} ")
+            return self.fill(f, False, said) if self.form.ticked(f) is not False else self.move(f, 1, f"{stop(upper(spoken(self.form.value(f), f)))} ")
         if self.form.value(f) and not self.do(f, "", said):
             return
         self.say("It is empty now. What should go in?")
@@ -1021,7 +1032,7 @@ class Walk:
         yes = True if YES.fullmatch(raw) else False if NOT.fullmatch(raw) else words.verdict(text)
         if yes is None:
             return self.say("Yes or no?")
-        self.move(f, 1, f"{upper(self.form.value(f))}. ") if bool(f.row.get("selected")) == yes else self.fill(f, yes, text)
+        self.move(f, 1, f"{upper(self.form.value(f))}. ") if self.form.ticked(f) is yes else self.fill(f, yes, text)
 
     def answer_choice(self, f, text, raw):
         names = self.form.choices(f)

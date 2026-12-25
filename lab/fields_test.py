@@ -241,6 +241,11 @@ def way_out():
     w = Page((E, "Name", dict(value="Ada")), (E, "Name", dict(value="L")), (C, "News")); f, s, L = desk(w); said = ask(f, w, "clear the name field"); check("two of the very same name: neither", not w.done and "2 fields called Name" in said, (w.done, said))
     for on in (False, True):
         w = Page((C, "News", dict(selected=on)), (E, "Name")); f, s, L = desk(w); ask(f, w, "go through this form with me"); tell(f, "clear this field"); check(f"clear a box that is {'on: off' if on else 'off: it stays off'}", w.row("News")["selected"] is False and len(w.done) == on, w.done)
+    for stuck in (False, True):
+        w = Page((C, "All news", dict(selected=None)), (E, "Name")); f, s, L = desk(w)
+        if stuck: w.after = lambda r: r.update(selected=None)
+        said = ask(f, w, "go through this form with me"), tell(f, "clear this field"); on = w.row("All news")["selected"]
+        check(f"a box that is partly ticked: {'it stays so, and he is told' if stuck else 'cleared, and that is seen'}", (on is None and f.walk.at == 0 and "did not take it" in " ".join(said[1])) if stuck else on is False and f.walk.at == 1, (said, on, f.walk.at, w.done)); f.stop()
     w = Page((E, "Email"), (E, "Name"), (E, "Email")); f, s, L = desk(w); ask(f, w, "go through this form with me"); tell(f, "go to the email field"); check("two of one name on the way: the next one", f.walk.at == 2, f.walk.at); f.stop()
     w = signup(); f, s, L = desk(w); ask(f, w, "go to the country field"); ask(f, w, "what are the choices"); f.noted("what are the choices", {}); check("the third one is of the choices", (f.quick("the third one", w) or {}).get("name") == "New Zealand"); f.noted("find me a restaurant", dict(steps=[dict(do="answer")])); check("something else was told since: the third one is of that", f.quick("the third one", w) is None)
     p = Page((R, "Yes", dict(nth=0)), (R, "No", dict(nth=0)), (R, "Yes", dict(nth=0)), (R, "No", dict(nth=0))); g, *_ = desk(p); ask(g, p, "next field"); said = ask(g, p, "the third one"); check("two choices of one name: none is guessed", not p.done and "2 choices called Yes" in said, (p.done, said))
