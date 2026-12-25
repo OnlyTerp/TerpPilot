@@ -346,6 +346,7 @@ class NoPlace(NoBox):
 
 
 class Box:
+    inner = None                    # when it goes in front of other words: whether it gets no full stop, and what stands between them
     own, open_end = (), ()          # words he wants written just so; the window and the end of the last text that was left without its full stop
     bars = {}                       # the address bar of each browser window
 
@@ -491,6 +492,8 @@ class Box:
             text = " ".join(text.split())
             if len(re.findall(r"[.!?](?=\s|$)", text)) == 1 and text.endswith("."):
                 text = text[:-1]
+        if self.inner and text:
+            text = (re.sub(r"(?<!\.)\.$", "", text) if self.inner[0] else text) + self.inner[1]
         return spelling.real(self.lead + styles.back(text, held, self.style == "search" or self.page and not self.many)) if text else ""
 
     def owns(self, n):
@@ -667,6 +670,7 @@ class Dictation:
         self.cur, self.now = [], []                 # the sound of the last sentences, one piece per breath: [quiet frames before it, sound]; and of the piece he is saying
         self.shut = False                           # the call dropped, and the microphone went with it. What he has said is still written
         self.speller, self.heard = spelling.Speller(self), ""         # "spell t e r p", and what the last reading made of all of it
+        self.picked, self.amend, self.inner = False, None, None         # see amend.py: he selected something by voice; the last change by voice, for "undo that"; what goes behind his words when they are put into the middle of a sentence
         self.after, self.taken, self.until = None, 0, 0     # the one before it, while that is still being written; how many pieces of sound were taken from the queue, and how many he had said when he let go
 
     def start(self, key=False, settings=None, model=None, after=None):
@@ -818,6 +822,8 @@ class Dictation:
         elif "n" not in back and back.get("what", "text") == "text":
             self.asked = said                   # nothing of this one to take back, so he means the text he had changed
             self.key or self.finish()
+        elif not self.key and self.edits(text):
+            pass
         elif words.SCRATCH.match(said):
             self.settle()
             self.text = self.old = cut_last(self.old)
@@ -834,6 +840,11 @@ class Dictation:
             return False
         return True
 
+    def edits(self, text):
+        """"Delete the last word", "replace Tuesday with Thursday": is it about the text that stands there?"""
+        import amend
+        return amend.spoken(self, text)
+
     def tell(self, text, sub=None):
         if self.on and not self.shut:           # stopped in the middle of a reading, or the call is gone: this would open the microphone again
             self.s.push(t="mode", to="dictate", text=text, sub=("Let go to type it" if self.key else "Say \"done\" to end") if sub is None else sub)
@@ -843,7 +854,7 @@ class Dictation:
         """Bring the box in step. Words that cannot go anywhere yet are kept until he has clicked into a box."""
         if self.asked:
             return
-        if self.key or self.mark and not whole and not self.box:
+        if self.key or (self.mark or self.picked) and not whole and not self.box:
             return self.tell(newest(text) or "Listening", "Let go to change it" if self.key and self.order(text) else None)
         try:
             box = self.box
@@ -880,7 +891,7 @@ class Dictation:
                 self.box, self.text, self.old, self.raw, self.cur = None, text, text, "", []
             if text:
                 self.box = box = Box(self.s, self.where)
-                box.own = [right for _, right in self.own]
+                box.own, box.inner, self.inner = [right for _, right in self.own], self.inner, None
                 if whole or box.reads:
                     box.show(box.fit(text, whole=whole))
                     box.whole = text
@@ -1041,7 +1052,7 @@ class Dictation:
     def breath(self, loud):
         """He took a breath. Everything since the last settled sentence is read once more, all of it together, so a pause in the middle makes no full stop."""
         self.s.moved = time.time()              # the call stays open while he dictates
-        piece, short = self.cur[-1][1], len(self.cur[-1][1]) < 2.8 * RATE
+        piece, short = self.cur[-1][1], self.picked or len(self.cur[-1][1]) < 2.8 * RATE
         long = not short and self.speller.wants(self.heard)                # ten letters take longer than any other command
         alone = hear(self.model, piece) if short or long or len(self.cur) == 1 else None
         long = long or not short and self.speller.wants(alone)

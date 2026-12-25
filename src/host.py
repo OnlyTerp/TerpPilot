@@ -60,6 +60,7 @@ ADDONS["spelling"] = "Spelling"
 ADDONS["gamefeed"] = "Gamefeed"
 ADDONS["veil"] = "Veil"
 ADDONS["scrolls"] = "Scrolls"
+ADDONS["amend"] = "Amend"           # late: what another part does with these words comes first
 
 
 def craft():
