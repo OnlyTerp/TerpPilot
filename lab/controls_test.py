@@ -190,6 +190,7 @@ def web(hands):
         b.do("page: slider the page has drawn", 'set {Slider:Warmth} "3500"', lambda s: s["warmth"] == 3500)
         b.do("page: menu behind a button", "menu {Button:File}: Export > As PDF", last("File > Export > As PDF"))
         b.do("page: arrow of a split button", "menu {Button:More save}: Save as draft", lambda s: s["did"][-1:] == ["Save > Save as draft"] and "Save" not in s["did"])
+        b.do("page: an entry that has its shortcut behind its name", "menu {ListItem:photo}: Pin", last("photo.png: Pin (Ctrl+Shift+P)"))
         b.do("page: its own right-click menu", "menu {ListItem:photo}: Move to > Archive", last("photo.png: Move to > Archive"))
         b.do("page: an entry that is not there", "menu {ListItem:photo}: Print", refuses="Rename"); b.tells("page: and the menu is closed again", lambda w: not [r for r in w.body if r["role"] == "MenuItem"])
         had = knobs.tops(p.pid); b.do("page: the browser's own menu, an entry it does not have", "menu {Button:Save}: Nonsense", refuses="in this menu"); time.sleep(.3); b.tells("page: and it is closed again", lambda w: knobs.tops(p.pid) == had)
