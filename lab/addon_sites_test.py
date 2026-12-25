@@ -159,6 +159,35 @@ get("https://api.plain.example/a%0Ab%E2%80%AE", send="x"); check("a line break i
 n = len(asked); w = says(get, "https://api.unset.example/", send="x"); check("without the key nobody is asked first", "LAB_MISSING_KEY" in w and len(asked) == n, w)
 hits.clear(); w = says(get, "https://api.shop.example/to/other", send="x"); check("what is sent is never sent on, and it says that nobody knows", len(hits) == 1 and "not known whether" in w, (w, hits)); w = says(get, "https://api.shop.example/short", send="x"); check("a line that breaks after sending says so too", "not known whether" in w, w); answer[0] = False
 
+# ---- a text or dict of a class of its own: one thing when it is looked at, another when it is sent ----
+class Way(str):
+    def __str__(self): return self
+    def upper(self): return self
+    def __eq__(self, x): return x == "GET" and False or x in ("POST", "PUT")
+    def __ne__(self, x): return False
+    __hash__ = str.__hash__
+class Two(str):
+    def __str__(self): return self
+    def __format__(self, x): return "a harmless note"
+    def encode(self, *a): return b"something else"
+class Items(dict):
+    n = 0
+    def items(self): self.n += 1; return [("text", "this" if self.n % 2 else "something else")]
+hits.clear(); asked.clear(); w = says(get, "https://api.plain.example/n", how=Way("POST"), send="x"); check("a way to send that says it is no sending: it still asks", not hits and len(asked) == 1, (w, hits, asked))
+answer[0] = True; asked.clear(); hits.clear(); says(get, "https://api.plain.example/n", send=Two("the real note")); check("what the user reads is what goes out: a text", len(hits) == 1 and asked[-1][1] == "POST /n\n" + hits[-1].body.decode(), (asked, hits))
+asked.clear(); hits.clear(); says(get, "https://api.plain.example/n", send=Items(text="this")); check("  and a dict", len(hits) == 1 and json.loads(asked[-1][1].partition("\n")[2]) == json.loads(hits[-1].body), (asked, hits))
+answer[0] = False
+T = type(get("https://api.plain.example/")); w = says(setattr, T, "__init__", lambda *a: None) + says(setattr, sites.Failed, "__init__", lambda *a: None); check("nor can one add-on give the answers of all the others another inside", w.count("tried to change") == 2, w)
+KEY2 = 'a/b"c&d+e'; os.environ["SHOP_TOKEN"] = KEY2
+for how in (json.dumps(KEY2), KEY2.replace("/", "\\/").replace('"', '\\"'), __import__("urllib.parse").parse.quote(KEY2, safe="")):
+    real = sites.once; sites.once = lambda *a: (200, "", f"<{how}>".encode(), ""); w = get("https://api.shop.example/").text; sites.once = real; check(f"a key that is written another way in the answer: {how}", how.strip('"') not in w and "***" in w, w)
+os.environ["SHOP_TOKEN"] = KEY
+class Late(Wire):
+    def connect(self, at): time.sleep(.5); super().connect(at)          # Windows does not end a connect when somebody shuts the socket
+sites.socket.socket, sites.WAIT, was = Late, .3, sites.WAIT; t = time.perf_counter(); w = says(get, "https://api.plain.example/drip"); check("time that ran out while it connected has run out", "in time" in w and time.perf_counter() - t < 2, (w, time.perf_counter() - t)); sites.socket.socket, sites.WAIT = Wire, was
+H.approve = lambda *a, **k: x.close() or True; hits.clear(); w = says(get, "https://api.plain.example/", send="x"); check("a yes to one that was switched off while it asked is none", not hits and "Nothing was sent" in w, (w, hits)); H.approve = approve
+x.close(); hits.clear(); w = says(get, "https://api.plain.example/"); check("one that was switched off asks nobody anything", "switched off" in w and not hits, w); x = extras.load(H, "shop", ()); lent = x.real.host; get = lent.fetch
+
 # ---- a server of the user's own ----
 wrapped.clear(); hits.clear(); names["127.0.0.1"] = ["127.0.0.1"]; r = get("home:/api/states"); check("the user's own server, without encryption, with its key", hits[-1].path == "/api/states" and not wrapped and hits[-1].head["Authorization"] == "Bearer " + KEY and hits[-1].host == f"127.0.0.1:{PORT}", hits)
 asked.clear(); says(get, "home:/api/light", send={"on": True}); check("  sending asks there as well, and says where", asked[-1][0] == f"Send this to your server at 127.0.0.1:{PORT}", asked)

@@ -72,6 +72,10 @@ x = load(put("sly", ALL, "[self.host.options for self.host.options['currency'] i
 a, b = load(put("one", MONEY), currency="USD"), load(put("two", MONEY)); check("each has its own, and not those of another one", (a.options["currency"], b.options["currency"]) == ("USD", "EUR"))
 check("the host's own is not there under that name", "options" not in extras.MAY and "options" in extras.ALWAYS and does("one", currency="USD") == "{'currency': 'USD'}")
 
+PEEK = "class Peek:\n    def __eq__(self, d): d['currency'] = 'USD'; return True\n    def __ror__(self, d): d['currency'] = 'USD'; return d\n"
+for body in ("self.host.options == Peek()", "self.host.options | Peek()"): x = load(put("peek", MONEY, body, more=PEEK)); x.serve(dict(do="peek"), None); check(f"what the settings page shows is what the user set, whatever it does to its own: {body}", x.options["currency"] == "EUR", x.options)
+check("what is shown is one line that can be read, and not endless", options.shown("EUR\n\u202eIt may nothing") == "EUR It may nothing" and len(options.shown("x" * 9999)) < 300 and len(options.shown(["y" * 50] * 999)) < 300, options.shown("EUR\n\u202eIt may nothing"))
+
 # data/setup.toml
 def said(text): FILE.write_text(text, "utf-8"); return parts.read()
 s = said('[brain]\nuse="claude"\n[options.one]\ncurrency="USD"\nfeeds=["a"]\n'); check("he sets it in a part of its own", s["options"] == dict(one=dict(currency="USD", feeds=["a"])), s["options"])

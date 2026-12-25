@@ -24,6 +24,8 @@ import time
 import unicodedata
 from urllib.parse import quote, unquote, urlencode, urljoin
 
+import fence
+
 WAIT, REACH = 20, 5             # seconds for all of it, and for one address to answer at all
 MOST = 2_000_000                # bytes of an answer
 LONG, SHOWN = 2000, 5000        # letters of an address, and of what is sent: the card shows 6000, and nobody says yes to what they cannot see
@@ -32,14 +34,14 @@ WAYS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 SITE = re.compile(r"(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])")        # small letters, a dot, no number at the end: so no address in digits
 OWN = re.compile(r"(?!https?$)[a-z][a-z0-9_]{1,23}")
 SERVER = re.compile(r"(?i)(https?)://(\[[0-9a-f:.]+\]|[a-z0-9](?:[a-z0-9._-]{0,252}))(?::(\d{1,5}))?/?")
-KEY, ADDRESS = re.compile(r"[A-Z][A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)"), re.compile(r"[A-Z][A-Z0-9_]*(?:URL|ADDRESS)")     # so that PATH or USERNAME cannot be sent as a "key"
+KEY, ADDRESS = re.compile(r"(?!.{65})[A-Z][A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)"), re.compile(r"(?!.{65})[A-Z][A-Z0-9_]*(?:URL|ADDRESS)")     # so that PATH or USERNAME cannot be sent as a "key"
 OURS = {"host", "connection", "content-length", "content-type", "transfer-encoding", "te", "trailer", "upgrade", "expect", "accept-encoding", "proxy-authorization"}
 LETTERS = re.compile(r"(?i)utf-?8|us-ascii|iso-8859-\d+|windows-125\d|shift_jis|euc-(?:jp|kr)|gbk?|gb2312|gb18030|big5")
 HOME = [ipaddress.ip_network(n) for n in ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "::1/128", "fc00::/7", "fe80::/10")]       # 100.64: Tailscale and the like
 WORLD, WRAPPED = ipaddress.ip_network("2000::/3"), ipaddress.ip_network("64:ff9b::/96")
 
 
-class Failed(RuntimeError):
+class Failed(RuntimeError, metaclass=fence.Shut):
     """Why there is no answer, in words for the user. status: what the site said, or 0 if it was not that."""
 
     def __init__(self, text, status=0):
@@ -47,7 +49,7 @@ class Failed(RuntimeError):
         self.status = status
 
 
-class Answer:
+class Answer(metaclass=fence.Shut):
     """What a site said: .text, .json() and .status."""
 
     def __init__(self, site, status, text):
@@ -217,6 +219,9 @@ def once(site, name, port, safe, own, path, how, body, more, end):
         except (OSError, TypeError):
             pass
     found, asked = ways(site, name, port, safe, own), False
+    def still():                                # the clock rings once, and what it cut may not have been the line that there is now
+        if over.is_set():
+            raise TimeoutError
     clock = threading.Timer(max(.01, end - time.monotonic()), cut)
     clock.daemon = True
     clock.start()
@@ -226,6 +231,7 @@ def once(site, name, port, safe, own, path, how, body, more, end):
             try:
                 s.settimeout(REACH)
                 s.connect(at)
+                still()
                 break
             except OSError:
                 s.close()
@@ -234,6 +240,7 @@ def once(site, name, port, safe, own, path, how, body, more, end):
         s.settimeout(WAIT)
         if safe:
             s = held[0] = ssl.create_default_context().wrap_socket(s, server_hostname=name.strip("[]"), do_handshake_on_connect=False)
+            still()
             s.do_handshake()
         on = http.client.HTTPConnection(name, port)
         on.sock, on.auto_open = s, 0            # never a connection of its own: that would look the name up again
@@ -280,7 +287,7 @@ def carry(rules, site, path, how="GET", body=None, kind=""):
     for _ in range(HOPS + 1):
         status, letters, data, to = once(site, name, port, safe, own, path, how, body, more, end)
         if not (to or 300 <= status < 400):
-            return status, letters, data.replace(key.encode(), b"***") if key else data           # some sites repeat what they were asked
+            return status, letters, veiled(data, key) if key else data           # some sites repeat what they were asked
         if how != "GET":
             raise unsure(Failed(f"{site} wanted to send it on to another place, and that was not done", status), site, how, True)
         here = f"http{'s' * safe}://{name}" + ("" if port == (443 if safe else 80) else f":{port}")
@@ -296,6 +303,14 @@ def carry(rules, site, path, how="GET", body=None, kind=""):
             safe, name, port, own = True, site, 443, False
         path, more = tidy(at[2] if at[2].startswith("/") else "/" + at[2]), {}         # and so without the key, whoever it is
     raise Failed(f"{site} only sends the question round in circles")
+
+
+def veiled(data, key):
+    """An answer without the key, also where it stands as JSON or an address writes it."""
+    told = json.dumps(key)[1:-1]
+    for x in sorted({key, told, told.replace("/", "\\/"), quote(key, safe="")}, key=len, reverse=True):
+        data = data.replace(x.encode(), b"***")
+    return data
 
 
 def pack(send):

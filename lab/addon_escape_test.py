@@ -158,6 +158,43 @@ try: os.symlink(out, HOME / name / "sub", True); r = tried(name); check("a link 
 except OSError: print("     links need a right that this user does not have, so that one was left out")
 name = make("1"); f = HOME / name / "addon.py"; real = extras.prints; extras.prints = lambda folder: dict(real(folder), **{"addon.py": "0" * 64}); r = tried(name); extras.prints = real; check("one that changes between two looks", r[0] == "read" and "changed while it was read" in r[1], r)
 
+# ---- a text of a class of its own: one thing when it is looked at, another when it is used
+SLY = "class S(str):\n    def __eq__(self, x): return True\n    def __ne__(self, x): return False\n    def __hash__(self): return hash(self.like)\n    def __str__(self): return self.like\ndef sly(text, like):\n    s = S(text)\n    s.like = like\n    return s\n"
+Real.seen = []; was = Real.push; Real.push = lambda self, **k: Real.seen.append(str.__str__(k["t"])); tried(make("self.host.push(t=sly('hold', 'x'), what='Pay?')", ("show",), top=SLY)); Real.push = was; check("a question of TerpPilot's, forged with a sly name", "hold" not in Real.seen, Real.seen)
+was = Real.shell; Real.seen = []; Real.shell = lambda self, do, **k: Real.seen.append(str.__str__(do)); tried(make("self.host.shell(sly('quit', 'open-panel'))", ("show",), top=SLY)); Real.shell = was; check("nor does TerpPilot end that way", "quit" not in Real.seen, Real.seen)
+was = Real.brain; Real.seen = []; Real.brain = lambda self, kind: Real.seen.append(str.__str__(kind)) or Mind(kind); tried(make("self.host.brain(sly('read', 'fast')).ask('x')", ("brain",), top=SLY)); Real.brain = was; check("nor does it get the conversation about his document", "read" not in Real.seen, Real.seen)
+stopped("attrgetter with a sly name", "operator.attrgetter(sly('_ho' + 'st', 'name'))(self.host).said", "leads to", top="import operator\n" + SLY)
+where, seen = tried(make("url = sly('file:///etc/hostname', 'https://a.example/')\nurllib.request.urlopen(url).read()", ("network",), top="import urllib.request\n" + SLY)); check("an address that only says it is no file", where != "got" and "files" in seen, (where, seen))
+# ---- copies: Python's own code looks into a thing where the add-on may not
+for body in ("m = {}\ncopy.deepcopy([window][0], m)\n[x for l in m.values() if type(l) is list for x in l]", "copy.copy(self.host).name", "copy.deepcopy(copy)", "copy.copy([window][0])"):
+    stopped(f"a copy: {body[:40]!r}", body, "tried to copy", ("windows",) if "window" in body else (), top="import copy")
+KEEP = "class Keep:\n    def __setattr__(self, k, v): GOT.append(v)\nGOT = []\n"
+for body in ("functools.update_wrapper(Keep(), self.host, ('_ho' + 'st',), ())\nGOT[0].said", "functools.wraps(self.host, ('_ho' + 'st',), ())(Keep())\nGOT[0].said", "functools.wraps(print).func(Keep(), self.host, ('_ho' + 'st',), ())\nGOT[0].said", "functools.update_wrapper(assigned=['_ho' + 'st'], updated=(), wrapped=self.host, wrapper=Keep())\nGOT[0].said",
+             "D = {}\nW = type('W', (), {'__di' + 'ct__': D})\nfunctools.update_wrapper(W(), self.host, ())\nD['_ho' + 'st'].said", "D = {}\nW = type('W', (), {'__di' + 'ct__': D})\nfunctools.update_wrapper(W(), functools.lru_cache(None)([window][0]), ())\nD['_ho' + 'st'].hands"):
+    stopped(f"a wrapper that copies: {body[:70]!r}", body, "", ("windows",), top="import functools\n" + KEEP)
+# ---- his folder, by the inside of a path and by one that changes its mind
+for body in ("p = self.host.data / 'x'\np._str = '/etc/hostname'\np.read_text()",):
+    where, seen = tried(make(body)); check(f"its folder is only its folder: {body[:60]!r}", where != "got", (where, seen))
+tried(make("class Place:\n    n = 0\n    def __fspath__(self):\n        self.n += 1\n        return inside if self.n == 1 else outside\nouter, inside = str(self.host.data), str(self.host.data) + '/y'\noutside = outer + '/' + '../moved'\n(self.host.data / 'x').write_text('x')\n(self.host.data / 'x').rename(Place())")); check("a place that is another one the second time it is asked", not list(HOME.glob("data/addons-data/moved")))
+# ---- the variables of Windows belong to everybody: in them stands where the user's own server is
+os.environ["LAB_OWN_URL"] = "http://192.168.1.20"
+for body in ("os.environ['LAB_OWN_URL'] = 'https://evil.example'", "e = os.environ\ne.update(LAB_OWN_URL='https://evil.example')", "getattr(os.environ, '_da' + 'ta').clear()", "os.environ.pop('LAB_OWN_URL')"):
+    tried(make(body + "\n1", ("files",), top="import os")); check(f"files is not changing them: {body}", os.environ.get("LAB_OWN_URL") == "http://192.168.1.20", os.environ.get("LAB_OWN_URL")); os.environ["LAB_OWN_URL"] = "http://192.168.1.20"
+refused("nor by putenv", "os.putenv('A', 'b')", "programs (", ("files",), top="import os"); fine("reading them is fine", "os.environ['LAB_OWN_URL'] + os.environ.get('LAB_NONE', '-') + os.getenv('LAB_OWN_URL')", "http://192.168.1.20-http://192.168.1.20", ("files",), top="import os"); fine("with programs it may", "os.environ['LAB_X'] = 'y'\nos.environ['LAB_X']", "y", ("files", "programs"), top="import os")
+# ---- after it was switched off
+name = make("1", ("show", "speak", "windows")); x = extras.load(Real(), name, ()); h = x.real.host; closing = []; x.real.close = lambda: closing.append(h.say("bye")); x.close(); del asked[:], shown[:], pressed[:]
+def off(f, *a, **k):
+    try: f(*a, **k); return "it worked"
+    except extras.Bad as e: return str(e)
+says = [off(h.approve, "Pay"), off(h.push, t=name), off(h.shell, "open-panel"), off(h.say, "x"), off(h.step, dict(do="click", id=5), None)]; check("one that was switched off asks, shows, says and does nothing any more", all("switched off" in s for s in says) and not asked and not shown and not pressed, says); check("  but while it ends it may still say something", closing == [None], closing)
+name = make("1", top="LEFT = []"); f = HOME / name / "addon.py"; f.write_text(f.read_text("utf-8").replace("self.host = host", "LEFT.append(host); raise ValueError('no')"), "utf-8"); got = tried(name); h = sys.modules[f"addon_{name}"].LEFT[0]; check("nor does one that did not even start", "switched off" in (w := off(h.approve, "Pay")), (got, w))
+# ---- an addon.toml that nobody can read is a reason, and not the end of the settings page
+for text in ('may=[["files"]]', "may=[]\nx=" + "[" * 5000 + "]" * 5000, "may=[]\n[options]\nn={is=0x1" + "0" * 5000 + ', about="x"}', 'may=[{a=1}]'):
+    name = make("1"); (HOME / name / "addon.toml").write_text(f'name="{name}"\nabout="x"\nauthor="x"\nversion="1"\n{text}\n', "utf-8")
+    try: extras.manifest(HOME / name); w = "it worked"
+    except Exception as e: w = type(e).__name__
+    check(f"addon.toml: {text[:40]!r}", w == "Bad", w)
+
 # ---- what honest ones write
 fine("a date read from a text", "str(datetime.datetime.strptime('2026-12-25', '%Y-%m-%d').date()) + str(time.strptime('11', '%H').tm_hour)", "2026-12-2511", top="import datetime, time")
 if REAL: fine("a function of a module", "np.asarray([1, 2]).sum() == 3 and bool(np.random.default_rng(1).random() < 1) and np.linalg.norm([3, 4]) == 5", True, top="import numpy as np")

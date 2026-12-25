@@ -5,6 +5,7 @@ The add-on names each one in its addon.toml, under [options], with what it is un
 """
 import math
 import re
+import unicodedata
 from types import MappingProxyType
 
 FIELDS = ("is", "about", "one_of")
@@ -22,7 +23,7 @@ def kind(v):
     """How to say what it has to be, or nothing if no option can be that."""
     if isinstance(v, list):
         return "a list of texts in quotes" if all(isinstance(x, str) for x in v) else ""
-    if isinstance(v, float) and not math.isfinite(v):
+    if isinstance(v, float) and not math.isfinite(v) or isinstance(v, int) and abs(v) >= 2 ** 63:       # TOML knows no larger ones
         return ""
     return {str: "a text in quotes", bool: "true or false", int: "a whole number", float: "a number"}.get(type(v), "")
 
@@ -91,5 +92,11 @@ def chosen(name, has, said):
 def shown(v):
     """The way he reads it on the settings page."""
     if isinstance(v, (list, tuple)):
-        return ", ".join(v) or "nothing yet"
-    return str(v).lower() if isinstance(v, bool) else str(v) or "nothing yet"
+        return line(", ".join(v[:200])) or "nothing yet"
+    return str(v).lower() if isinstance(v, bool) else line(str(v)) or "nothing yet"
+
+
+def line(text, most=200):
+    """What an add-on wrote, for the settings page: one line, without letters that nobody sees or that turn the others around, and not so long that it hides what comes next."""
+    text = " ".join("".join(x for x in text[:most * 4] if x.isspace() or x == "\u200d" or unicodedata.category(x)[0] != "C").split())
+    return text if len(text) <= most else text[:most] + " ..."

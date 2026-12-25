@@ -24,6 +24,7 @@ import tokenize
 import tomllib
 import traceback
 from pathlib import Path
+from types import MappingProxyType
 
 import door
 import fence
@@ -152,14 +153,14 @@ def manifest(folder):
         m = tomllib.loads((folder / "addon.toml").read_text("utf-8-sig"))
     except OSError:
         raise Bad(f"{folder.name} has no addon.toml")
-    except ValueError as e:
+    except (ValueError, RecursionError) as e:
         raise Bad(f"{folder.name}: addon.toml cannot be read: {str(e)[:100]}")
     for field in ("name", "about", "author", "version"):
         if not isinstance(m.get(field), str) or not m[field].strip():
             raise Bad(f"{folder.name}: addon.toml does not say its {field}")
     if m["name"] != folder.name or not re.fullmatch(r"[a-z][a-z0-9_]{1,23}", m["name"]):
         raise Bad(f"{folder.name}: addon.toml says name = \"{m['name']}\". It has to be the folder's name, in small letters")
-    unknown = [x for x in m.get("may", []) if x not in MAY] if isinstance(m.get("may"), list) else None
+    unknown = [x for x in m.get("may", []) if not isinstance(x, str) or x not in MAY] if isinstance(m.get("may"), list) else None
     if unknown is None:
         raise Bad(f"{folder.name}: addon.toml has no list called may. Without needs it is may = []")
     if unknown:
@@ -309,8 +310,9 @@ def wholes(n, called):
 OURS = object()                                 # only what TerpPilot looked up itself is a window
 
 
-class Glass(metaclass=fence.Shut):
+class Glass(fence.Closed):
     """A window, or the desktop with its windows, to look at. What presses or types in it is not there, whatever name the add-on gives it."""
+    __slots__ = ("_host",)
 
     def __init__(self, real, whose=None):
         if whose is not OURS:                   # one of its own making could show him another button than the one it presses
@@ -345,8 +347,9 @@ def does(step, window):
     return f'{"Press" if press else "Type" if put else str(step.get("do")).capitalize()} "{what or on or "something without a name"}"' + (f' in "{on}"' if put and on else "")
 
 
-class Pen(metaclass=fence.Shut):
+class Pen(fence.Closed):
     """The drawing, or a conversation with a model, without the way back to everything else."""
+    __slots__ = ("_host", "_may")
 
     def __init__(self, real, what="host.draw", has=DRAWS):
         own = lambda k, v: object.__setattr__(self, k, v)
@@ -365,23 +368,24 @@ class Pen(metaclass=fence.Shut):
         raise Bad(f"an add-on tried to change {what} of the drawing")
 
 
-class Lent(metaclass=fence.Shut):
-    """The host as an add-on sees it: only what it asked for."""
+class Lent(fence.Closed):
+    """The host as an add-on sees it: only what it asked for, and only while it is switched on."""
+    __slots__ = ("_host", "_may", "_off", "name", "options", "_sites", "_quiet", "_files", "here")
 
     def __init__(self, host, m, folder, settings):
         own = lambda k, v: object.__setattr__(self, k, v)
         own("_host", host)
         own("_may", frozenset(ALWAYS).union(*(MAY[p][1] for p in m["may"])))
         own("name", m["name"])
-        own("options", settings)                # its own and nobody else's
+        own("options", MappingProxyType(dict(settings)))        # its own and nobody else's. A copy: what the settings page shows is not in its hands
+        own("_off", 0)                          # see off() below
         own("_sites", m.get("sites") or {})
         own("_quiet", "private" in m["may"])
         own("_files", bool({"files", "programs"} & set(m["may"])))
         own("here", str(folder))                # where its own files are. A text and no Path: reading them still needs "files"
 
     def __getattr__(self, what):
-        if what not in self._may:
-            raise Bad(f"{self.name} did not ask for {what}")
+        self._asks(what, what)
         got = getattr(self._host, what)
         if what in ("desktop", "draw"):
             return (Glass(got, OURS) if what == "desktop" else Pen(got)) if got is not None else None
@@ -398,28 +402,29 @@ class Lent(metaclass=fence.Shut):
         return folder if self._files else fence.folder(str(folder))
 
     def brain(self, kind="fast"):
-        if "brain" not in self._may:
-            raise Bad(f"{self.name} did not ask for brain")
+        self._asks("brain", "brain")
+        kind = fence.flat(kind)                 # here and below: the very letters that are looked at are used
         if kind not in ("fast", "deep"):        # in the others lies what somebody else is talking about, such as the document he has open
             raise Bad(f'{self.name}: there is host.brain("fast") and host.brain("deep")')
         return Pen(self._host.brain(kind), "host.brain", {"ask"})
 
     def shell(self, do, **data):
-        if "shell" not in self._may:
-            raise Bad(f"{self.name} did not ask for show")
+        self._asks("shell", "show")
+        do = fence.flat(do)
         if do not in SHELL:
             raise Bad(f"{self.name}: host.shell has no {do} for add-ons. There is {', '.join(sorted(SHELL))}")
         self._host.shell(do, **data)
 
     def approve(self, what, item=""):
         """Its own words, so they stay one line, and its name stands in front of them."""
+        self._asks("approve", "approve")
         what = " ".join(str(what).split())
         what = what if len(what) <= 200 else f"{what[:200]} ... and {len(what) - 200} more characters"
-        return self._host.approve(what, fence.flat(item), f"The add-on {self.name}")
+        return self._host.approve(what, fence.flat(item), f"The add-on {self.name}") and not self._off       # switched off while the question stood there: that is no yes
 
     def push(self, **what):
-        if "push" not in self._may:
-            raise Bad(f"{self.name} did not ask for show")
+        self._asks("push", "show")
+        what = fence.flat(what)
         if what.get("t") != self.name:
             raise Bad(f'{self.name}: host.push is for its own messages, so it needs t="{self.name}"')
         self._host.push(**what)
@@ -432,8 +437,7 @@ class Lent(metaclass=fence.Shut):
 
     def aloud(self, tell, *what):
         """Not while a question waits for his yes, for which it could pass. Then it is said afterwards, and nobody waits for it."""
-        if "say" not in self._may:
-            raise Bad(f"{self.name} did not ask for speak")
+        self._asks("say", "speak")
         asking = getattr(getattr(self._host, "s", None), "asking", None) or threading.Lock()
 
         def after():
@@ -451,8 +455,7 @@ class Lent(metaclass=fence.Shut):
 
     def step(self, step, window):
         """Do one of the planner's own steps ("click", "set", "type", "key"...) in the window. The user is asked wherever he would be asked otherwise."""
-        if "step" not in self._may:
-            raise Bad(f"{self.name} did not ask for windows")
+        self._asks("step", "windows")
         if window is not None and not isinstance(window, Glass):
             raise Bad(f"{self.name}: host.step needs the window that serve got, or one from host.desktop")
         window, step = window and object.__getattribute__(window, "_host"), fence.flat(step)
@@ -462,11 +465,11 @@ class Lent(metaclass=fence.Shut):
 
     def fetch(self, url, query=None, send=None, how=""):
         """Ask one of its sites, see sites.py. Reading is free, sending waits for the user's yes, and that question is in our words."""
-        if "fetch" not in self._may:
-            raise Bad(f"{self.name} did not ask for sites")
+        self._asks("fetch", "sites")
+        url, query, send, how = fence.flat((str(url), query, send, str(how or "")))         # or the user could read one thing, and another would be sent
         came = "nothing"
         try:
-            back = sites.fetch(self._sites, url, query, send, how, lambda what, item: self._asking(self._host.approve, what, item), vars(self._host).get("pretend"))         # only a test has one. Never by getattr: there the host answers with the add-on of that name
+            back = sites.fetch(self._sites, url, query, send, how, lambda what, item: self._asking(self._host.approve, what, item) and not self._off, vars(self._host).get("pretend"))         # only a test has one. Never by getattr: there the host answers with the add-on of that name
             came = f"{back.status}, {len(back.text)} letters"
             return back
         except sites.Failed as e:
@@ -476,6 +479,13 @@ class Lent(metaclass=fence.Shut):
             if not self._quiet:                 # which site and what came of it. The rest of the address can be about the user
                 self.log("fetch", site=re.split(r"[/?#]", str(url).removeprefix("https://"))[0].rpartition("@")[2], came=came)
 
+    def _asks(self, what, need):
+        """May it have this, now?"""
+        if self._off and (self._off > 1 or what in ("approve", "step", "fetch")):
+            raise Bad(f"{self.name} was switched off")
+        if what not in self._may:
+            raise Bad(f"{self.name} did not ask for {need}")
+
     def _asking(self, do, *what):
         """Do something of TerpPilot's. What it asks the user on the way is in its own words, and says for which add-on."""
         was, ASKING.who = getattr(ASKING, "who", ""), f"The add-on {self.name}"
@@ -483,6 +493,11 @@ class Lent(metaclass=fence.Shut):
             return do(*what)
         finally:
             ASKING.who = was
+
+
+def off(lent, how=2):
+    """A thread it started can go on when it is switched off. 1: it is ending, may still say so, and asks and does nothing any more. 2: it gets nothing at all."""
+    object.__setattr__(lent, "_off", how)
 
 
 class Extra:
@@ -514,20 +529,22 @@ class Extra:
         for old in [n for n in sys.modules if n.split(".")[0] == spec.name]:
             del sys.modules[old]
         sys.modules[spec.name] = module         # so that "from .helper import ..." finds the files beside it
-        self.folder = folder
+        self.folder, self.lent = folder, Lent(host, self.about, folder, self.options)
         try:
             spec.loader.exec_module(module)
             if not hasattr(module, "Addon"):
                 raise Bad(f"{self.name}: addon.py has no class Addon")
-            self.real = module.Addon(Lent(host, self.about, folder, self.options))
+            self.real = module.Addon(self.lent)
         except Bad:
+            off(self.lent)
             raise
         except (Exception, SystemExit) as e:
+            off(self.lent)
             raise Bad(f"{self.name} does not start. {place(e, folder)}")
         try:
             self.fits()
         except Bad:
-            hasattr(self.real, "close") and self.real.close()       # what it started already ends with it
+            self.close()                        # what it started already ends with it
             raise
 
     def fits(self):
@@ -600,7 +617,11 @@ class Extra:
         hasattr(self.real, "stop") and self.real.stop()
 
     def close(self):
-        hasattr(self.real, "close") and self.real.close()
+        off(self.lent, 1)
+        try:
+            hasattr(self.real, "close") and self.real.close()
+        finally:
+            off(self.lent)
 
 
 def find(name):

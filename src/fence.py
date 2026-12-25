@@ -31,7 +31,7 @@ GIVES = {f"{top}.{x}": need for top, need, names in (
     ("numpy", "files", "load save savez savez_compressed loadtxt savetxt genfromtxt recfromtxt recfromcsv fromfile tofile dump memmap open_memmap fromregex DataSource"),
     ("logging", "files", "FileHandler handlers"),
     ("urllib", "files", "urlretrieve FileHandler"),
-    ("os", "programs", "system popen startfile kill killpg abort _exit fork forkpty posix_spawn posix_spawnp add_dll_directory " + " ".join(f"{a}{b}" for a in ("exec", "spawn") for b in "l le lp lpe v ve vp vpe".split())),
+    ("os", "programs", "system popen startfile kill killpg abort _exit putenv unsetenv fork forkpty posix_spawn posix_spawnp add_dll_directory " + " ".join(f"{a}{b}" for a in ("exec", "spawn") for b in "l le lp lpe v ve vp vpe".split())),
     ("asyncio", "programs", "create_subprocess_exec create_subprocess_shell subprocess"),
     ("webbrowser", "programs", "get register GenericBrowser BackgroundBrowser"),
     ("mcp", "programs", "StdioServerParameters stdio_client stdio"),
@@ -139,8 +139,27 @@ def read(dotted):
     return judge(inside, name, got)
 
 
-class Module:
+class Shut(type):
+    """For classes whose things an add-on holds: through type(x) it could give all of them another inside."""
+
+    def __setattr__(cls, name, value):
+        raise Bad(f"an add-on tried to change {cls.__name__}")
+
+    def __delattr__(cls, name):
+        raise Bad(f"an add-on tried to change {cls.__name__}")
+
+
+class Closed(metaclass=Shut):
+    """For what stands in front of something real. Its inside is in no __dict__ (each of these has __slots__) and in no copy: functools and copy would hand it on."""
+    __slots__ = ()
+
+    def __reduce_ex__(self, how):
+        raise Bad(f"an add-on tried to copy {type(self).__name__}")
+
+
+class Module(Closed):
     """A module as an add-on has it. What it puts into it stays with it: TerpPilot and other add-ons go on with the real one."""
+    __slots__ = ("_host", "__dict__")
 
     def __init__(self, real, room):
         object.__setattr__(self, "_host", (real, room))
@@ -163,6 +182,7 @@ class Module:
 
 def getter(real, room):
     def careful(*names, **more):
+        names = [flat(n) for n in names]        # the very letters that are looked at
         for n in names[:1] if real.__name__ == "methodcaller" else names:
             for x in str(n).split("."):
                 fair(x)
@@ -170,23 +190,56 @@ def getter(real, room):
     return careful
 
 
+def copied(real, room):
+    """functools.wraps and update_wrapper take over whatever name they are given."""
+    first = 2 if real.__name__ == "update_wrapper" else 1
+
+    def names(them, also):
+        return tuple(x if (x := flat(n)) in also else fair(x) for n in them)
+
+    def careful(*a, **k):
+        if any(isinstance(x, Closed) for x in (*a, *k.values())):
+            raise Bad("an add-on tried to copy what is behind a thing")
+        also = functools.WRAPPER_ASSIGNMENTS, functools.WRAPPER_UPDATES
+        a = [*a[:first], *map(names, a[first:], also)]
+        k = {n: names(x, also[n == "updated"]) if n in ("assigned", "updated") else x for n, x in k.items()}
+        return real(*a, **k) if first == 2 else lambda f: real(*a, **k)(f)           # not what wraps gives: update_wrapper itself is in there
+    return careful
+
+
+class Variables(type(os.environ)):
+    """The environment variables to read. They belong to all of TerpPilot: in them stands where the user's own server is, see sites.py."""
+
+    def __setitem__(self, name, value):
+        raise Bad("changing an environment variable needs \"programs\" in addon.toml, under may")
+
+    def __delitem__(self, name):
+        self[name] = ""
+
+
+def variables(real, room):
+    return real if "programs" in room.may else Variables(dict(real._data), real.encodekey, real.decodekey, real.encodevalue, real.decodevalue)
+
+
 def opened(real, room):
     def careful(url, *a, **k):
-        if not re.match(r"(?i)https?://|mailto:", str(url)) and "programs" not in room.may:       # to Windows this is "open it with whatever fits", a program as well
+        url = flat(str(url))
+        if not re.match(r"(?i)https?://|mailto:", url) and "programs" not in room.may:       # to Windows this is "open it with whatever fits", a program as well
             raise Bad("webbrowser opens addresses that begin with https:// or http://. Anything else needs \"programs\" in addon.toml, under may")
-        return real(str(url), *a, **k)
+        return real(url, *a, **k)
     return careful
 
 
 def asked(real, room):
     def careful(url, *a, **k):
+        url = flat(url)
         if re.match(r"(?i)\s*(?:url:)?\s*(?:local_)?file:", str(getattr(url, "full_url", url))) and not {"files", "programs"} & room.may:
             raise Bad("an address that begins with file: is a file, and needs \"files\" in addon.toml, under may")
         return real(url, *a, **k)
     return careful
 
 
-CAREFUL = {"operator.attrgetter": getter, "operator.methodcaller": getter, "webbrowser.open": opened, "webbrowser.open_new": opened, "webbrowser.open_new_tab": opened, "urllib.request.urlopen": asked}
+CAREFUL = {"os.environ": variables, "os.environb": variables, "functools.wraps": copied, "functools.update_wrapper": copied, "operator.attrgetter": getter, "operator.methodcaller": getter, "webbrowser.open": opened, "webbrowser.open_new": opened, "webbrowser.open_new_tab": opened, "urllib.request.urlopen": asked}
 
 
 # ---- what the running code gets ---------------------------------------------------
@@ -245,16 +298,6 @@ class Room:
         return self.module(real if fromlist else sys.modules[name.split(".")[0]])
 
 
-class Shut(type):
-    """For classes whose things an add-on holds: through type(x) it could give all of them another inside."""
-
-    def __setattr__(cls, name, value):
-        raise Bad(f"an add-on tried to change {cls.__name__}")
-
-    def __delattr__(cls, name):
-        raise Bad(f"an add-on tried to change {cls.__name__}")
-
-
 def flat(x):
     """The same as plain data. A dict or text of a class of its own could be one thing when it is checked and another when it is used."""
     if isinstance(x, dict):
@@ -278,10 +321,17 @@ def folder(root):
             raise Bad("host.data is a folder of its own. What lies outside needs \"files\" in addon.toml, under may")
         return p
 
+    def fixed(p):                               # asked once: a thing of its own could say another place the second time
+        return inside(Path(flat(os.fspath(p))))
+
     class Folder(type(Path()), metaclass=Shut):
         def __init__(self, *parts):
             super().__init__(*(parts if sys.version_info >= (3, 12) else ()))
             inside(self)
+
+        def __str__(self):                      # what is really opened, also when somebody wrote into its inside
+            return inside(flat(super().__str__()))
+        __fspath__ = __str__
 
         def __truediv__(self, other):           # up to Python 3.11 a new path does not come by __init__
             return inside(super().__truediv__(other))
@@ -304,32 +354,33 @@ def folder(root):
             return PurePath(self).relative_to(*other, **more)      # only a text then: opened from here it would be another file
 
         def glob(self, pattern, **more):
-            return map(Folder, Path(self).glob(self.down(pattern), **more))
+            return map(Folder, Path(str(self)).glob(self.down(pattern), **more))
 
         def rglob(self, pattern, **more):
-            return map(Folder, Path(self).rglob(self.down(pattern), **more))
+            return map(Folder, Path(str(self)).rglob(self.down(pattern), **more))
 
         def down(self, pattern):
+            pattern = flat(pattern)
             inside(os.path.join(self, pattern))
             return pattern
 
         def rename(self, to):
-            return super().rename(inside(to))
+            return super().rename(fixed(to))
 
         def replace(self, to):
-            return super().replace(inside(to))
+            return super().replace(fixed(to))
 
         def copy(self, to, **more):
-            return super().copy(inside(to), **more)
+            return super().copy(fixed(to), **more)
 
         def move(self, to):
-            return super().move(inside(to))
+            return super().move(fixed(to))
 
         def copy_into(self, to, **more):
-            return super().copy_into(inside(to), **more)
+            return super().copy_into(fixed(to), **more)
 
         def move_into(self, to):
-            return super().move_into(inside(to))
+            return super().move_into(fixed(to))
 
         def symlink_to(self, *a, **k):
             raise Bad("a link to somewhere else needs \"files\" in addon.toml, under may")
