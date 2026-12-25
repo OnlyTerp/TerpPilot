@@ -1,4 +1,4 @@
-"""The bar's page alone, in a Chrome without a window, while something is missing: the microphone is blocked, held or silent. Windows and the microphone are made up here; nothing is opened and nothing is heard.
+"""The bar's page alone, in a Chrome without a window, while something is missing: the microphone is blocked, held or silent, or the program itself still waits. Windows and the microphone are made up here; nothing is opened and nothing is heard.
     python lab/barmic_test.py [folder for pictures]"""
 from here import ROOT
 import os, re, sys
@@ -64,6 +64,13 @@ def silent(chrome):
     check("another microphone in the middle of a call: the program still hears when he talks", b.wait("OUT.some(m=>m.t==='ear'&&m.on)"), b.js("OUT")); check("nothing went wrong in the page", not b.wrong, b.wrong); b.p.close()
 
 
+def waiting(chrome):
+    b = Bar(chrome); why = dict(t="broken", head="Sign in to Claude", why="Once, in its own window. Then I start", waiting=True, fix="claude"); b.js("window.READ=0;new MutationObserver(()=>READ++).observe($('aloud'),{childList:true});1")
+    for _ in range(3): b.say(**why); b.p.wait_for_timeout(1700)
+    check("the program says every few seconds what it waits for: a screen reader reads it once", b.js("READ") == 1 and "Sign in to Claude" in b.js("$('aloud').textContent"), b.js("READ")); check("and the button is there", b.seen() == ["Sign in to Claude", "Once, in its own window. Then I start", "Sign in"], b.seen())
+    b.say(**dict(why, head="Sign in to ChatGPT", fix="chatgpt")); b.p.wait_for_timeout(500); check("something else is read, and shown", b.js("READ") == 2 and b.seen()[0] == "Sign in to ChatGPT", b.seen()); b.p.close()
+
+
 def window(chrome):
     """The part of main.js that opens a page of Windows, with a made-up Windows."""
     names, act = re.search(r"^const WINDOWS = .*$", MAIN, re.M)[0], re.search(r"^  settings: (\(w, m\) => .*),$", MAIN, re.M)[1]; p = chrome.new_page()
@@ -75,6 +82,6 @@ def window(chrome):
 if __name__ == "__main__":
     with sync_playwright() as play:
         exe = os.environ.get("TERPPILOT_CHROMIUM"); chrome = play.chromium.launch(**(dict(executable_path=exe) if exe else dict(channel="chrome")), args=["--autoplay-policy=no-user-gesture-required", "--mute-audio"])
-        for part in (blocked, held, silent, window): part(chrome)
+        for part in (blocked, held, silent, waiting, window): part(chrome)
         chrome.close()
     print(f"{good} good, {bad} bad"); sys.exit(bool(bad))

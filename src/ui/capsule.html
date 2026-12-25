@@ -269,7 +269,7 @@ function on(m){switch(m.t){
  case'key':keyName=m.name||'';writeKey=m.write||'';$('main').title=keyName;$('write').title='Type instead'+(writeKey?' ('+writeKey+')':'');if(kind==='tip'&&!live())rest();break;
  case'tip':trying=m.text;if(kind==='tip')rest();break;
  case'learned':done=learned===LESSONS-1&&m.n===LESSONS;learned=m.n;if(kind==='tip')rest();break;        // what was just done is shown first; whoever skips the tips gets no more of them
- case'broken':ready=false;mood='broken';fix=m.fix||'';cure=fix?'':m.page||'settings/brain';say(m.waiting?m.head||'Waiting for the internet':'Could not start',cut(m.why,300));break;
+ case'broken':ready=false;mood='broken';fix=m.fix||'';cure=fix?'':m.page||'settings/brain';{const s=[m.waiting?m.head||'Waiting for the internet':'Could not start',cut(m.why,300)];s.join()===text.join()?paint():say(...s)}break;       // it comes again every few seconds; a screen reader reads it out once
  case'drawn':if(m.on)ink(true);else{clearTimeout(wiping);wiping=setTimeout(ink,150,false)}break;      // one mark that takes the place of another is no reason to go and come back
  case'hears':listens(m.text);break;
  case'line':lined(m.rows);break;
