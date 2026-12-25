@@ -452,7 +452,7 @@ class Writer:
         elif x == "SPACE":
             self.stick, self.apart = False, True
         elif x == "NOSPACE":
-            self.stick = True
+            self.stick = bool(self.words)
         elif x in "-" or x == "--":
             self.dash(len(x))
         elif x in (".", ".."):

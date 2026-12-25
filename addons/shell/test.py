@@ -286,7 +286,7 @@ for line in TAKEN.splitlines():
     got = a.quick(said, t)
     want = dict(do="shell", act=way, **(dict(text=text) if text else {}), **(dict(more=True) if way in ("type", "run") else {}))
     check(f"quick {said}", got == want, f"-> {got}")
-LEFT = """how do I undo the last commit|undo the last commit|git push failed again|why does npm run dev not work|docker is broken|git is confusing|python tutorial for beginners|npm is slow today|what is git|what does git do
+LEFT = """no space|no space left on device|explain no space left on device|how do I undo the last commit|undo the last commit|git push failed again|why does npm run dev not work|docker is broken|git is confusing|python tutorial for beginners|npm is slow today|what is git|what does git do
 run the tests|run my tests|commit this|commit and push|push it|what changed|what branch am I on|make a new branch|open the terminal|open a terminal|close the terminal|clear the terminal|type hello world|type this for me|write a commit message
 make it bigger|make a note|find my phone|kill the process on port 3000|start the server|stop the server|run it|run it again|code review this|echo that|set a timer for ten minutes|sort the list|copy that|move this window left|more|less|touch the button|go back|go home
 who broke the build|read the last error|what does this error mean|explain this|explain this function|explain the code|cat videos|show me the logs|find login dot py|open main dot py|go to line fifty|rename this variable|ask claude to fix the tests|tell codex to run npm test

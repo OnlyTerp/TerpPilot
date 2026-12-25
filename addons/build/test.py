@@ -715,6 +715,7 @@ def _():
     assert "all: app; echo hi" in q and "Run make in" in q, q
     fails("would deploy", do, act="run", what="build", folder=str(make("m5", Makefile="deploy:\n\tscp x\nall:\n\ty\n")))
     fails("would publish", do, act="run", what="build", folder=str(make("m6", Makefile=".DEFAULT_GOAL := publish\nall:\n\ty\npublish:\n\tz\n")))
+    fails("works out for itself", do, act="run", what="build", folder=str(make("m6v", Makefile="X = deploy\n.DEFAULT_GOAL = $(X)\nall:\n\ty\ndeploy:\n\tz\n")))
 
 
 @test

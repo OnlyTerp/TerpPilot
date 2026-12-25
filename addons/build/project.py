@@ -490,6 +490,8 @@ class Looked:
             if not goal:                            # plain make takes the target it is told to, or the first one
                 m = re.search(r"^\s*\.DEFAULT_GOAL\s*[:?]*=\s*(\S+)", body, re.M) or re.search(r"^ *(?!\.[A-Z])([^\s:#=%]+)(?: [^:=\n#%]*)?::?(?!=)", body, re.M)
                 goal = m[1] if m else there[0]
+                if "$" in goal:
+                    raise RuntimeError("this Makefile works out for itself what plain make does, so I did not start it. Say which target builds it")
                 if NEVER.search(goal):
                     raise RuntimeError(f"plain make would {' '.join(goal.split())[:40]} in this project, so I did not start it. Say which target builds it")
             does = self.recipe(body, goal, tool)
