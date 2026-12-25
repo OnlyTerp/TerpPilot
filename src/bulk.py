@@ -1139,7 +1139,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         end = time.perf_counter() + 1
         while not self.shows(here := row if self.web else self.now(row) or row, value, old):
             if time.perf_counter() > end:
-                raise pilot.Stop(f"{row['label'] or 'a field'} did not take {value[:40]!r}")
+                raise pilot.Stop(f"{row['label'] or 'a field'} did not take {value[:40]!r}" + (f" and shows {got[:40]!r}" if row["role"] != "CheckBox" and (got := self.text_in(here)) else ""))
             time.sleep(.03)
         if row["role"] != "CheckBox":
             self.took[self.key_of(here)] = value, self.text_in(here)
