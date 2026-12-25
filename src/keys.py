@@ -79,6 +79,8 @@ def read(text):
     if not key or m["n"] and not times or button and not held:         # "press the enter button": that is one in the window
         return None
     letter, named, arrow = len(key) == 1, bool(m["letter"] or m["key"]), said in ARROWS
+    if key.isdigit() and not held and not m["verb"]:
+        return None                             # "one key": he counts keys, or talks about one
     if letter and (not held and not named or held == ["shift"]) or m["letter"] and not letter or said == "a" and m["key"] and not m["letter"] and "the a " not in t:
         return None                             # "press a" may be the beginning of anything, "press a key" is any of them, and a capital letter is written, not pressed
     if (*sorted(held), key) in chords.WINDOWS:

@@ -155,10 +155,10 @@ if len(sys.argv) < 2 or sys.argv[1] == "plain":         # no sound, no model, no
     H.said = "read me this whole article"; H.voice.said.clear(); read(); until(lambda: H.voice.said); H.s.raw = "Read me this hole article."; H.s.wrote = P()
     check("the request's own words come in late: it just reads on", lambda: until(lambda: not L.reading, 20) and text() == full); H.said = ""
     page, piece, parts_ = type(L.book), type(L.book).piece, []
-    def between(book, most):        # the reader fetches the second part: the first is over, and this one has not begun
+    def between(book, most, *stop):        # the reader fetches the second part: the first is over, and this one has not begun
         parts_.append(most)
         if len(parts_) == 2: H.s.raw = "Wait, who is that?"; H.s.recent = [("user", H.s.raw)]; H.s.wrote = P()
-        return piece(book, most)
+        return piece(book, most, *stop)
     H.voice.said.clear(); page.piece = between; read()
     check("a word exactly between two parts is not missed", lambda: until(lambda: not L.reading, 15) and len(parts_) == 2 and len(H.voice.said) <= 2 and L.book.at); page.piece = piece; time.sleep(.5)
     check('"a bit louder" in between: it goes on', lambda: cut("A bit louder.") == (True, True)); L.stop(); time.sleep(.5)
