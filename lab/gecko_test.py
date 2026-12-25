@@ -448,6 +448,23 @@ def early():
     finally: gecko.active, native.u.GetWindowThreadProcessId, native.u.SendNotifyMessageW = was[:3]; gecko.told.clear(); gecko.told.update(was[3])
 
 
+def waited():
+    """While it waits for Firefox to answer, he can go to another window of it, or come back to this one."""
+    names, made = ("PeekMessageW", "AttachThreadInput", "SetActiveWindow", "GetWindowThreadProcessId", "CreateWindowExW", "DestroyWindow", "GetWindow"), []; was, kept = {n: getattr(native.u, n) for n in names}, (gecko.answers, gecko.front, gecko.state)
+    his = [0]; pid = lambda h, p: p and setattr(p._obj, "value", 77 if (h.value if hasattr(h, "value") else h) in (5, 6) else 88) or 1
+    fakes = dict(PeekMessageW=lambda *_: 0, AttachThreadInput=lambda *_: 1, SetActiveWindow=lambda h: made.append(h.value if hasattr(h, "value") else h), GetWindowThreadProcessId=pid, CreateWindowExW=lambda *_: 9, DestroyWindow=lambda *_: 1, GetWindow=lambda *_: 0)
+    for n, f in fakes.items(): setattr(native.u, n, f)
+    try:
+        gecko.front = lambda: his[0]
+        for where, to, name in ((6, None, "he goes to another window of that Firefox"), (5, None, "he comes back to this one"), (8, 5, "he is in another program")):
+            def answers(_): his[0] = where; return True
+            his[0], gecko.answers = 8, answers; made.clear(); gecko.give(5, 5); check(f"a window is made the active one, and while Firefox takes its time, {name}: {'it is' if to else 'nothing is activated'}", made == ([to] if to else []), made)
+            his[0], gecko.state = 8, lambda _: Fake(active=5); made.clear(); gecko.rest(5); check("  the same when it is given back", made == ([9] if to else []), made)
+        gecko.answers = lambda _: False; made.clear(); gecko.give(5, 5); check("one that hangs is left alone", not made, made)
+    finally:
+        [setattr(native.u, n, f) for n, f in was.items()]; gecko.answers, gecko.front, gecko.state = kept
+
+
 def lets_go():
     """He lets go of shift, or takes ctrl, while a press waits for Firefox. What is put back is what he holds then."""
     names, sets = ("AttachThreadInput", "GetKeyboardState", "SetKeyboardState", "GetAsyncKeyState", "SendMessageTimeoutW", "GetWindowThreadProcessId"), []; was = {(x, n): getattr(x, n) for x in (page.u, native.u) for n in names}
@@ -909,5 +926,5 @@ def window():
 
 
 if "window" in sys.argv: window()
-else: names(); filling(); came(); patience(); first(); ways(); adding(); keys(); opened_by_it(); lost(); pictured(); wanders(); another(); leaves(); covered(); early(); lets_go(); sleeping(); newlines(); behind(); honest(); trees(); real(); calls()
+else: names(); filling(); came(); patience(); first(); ways(); adding(); keys(); opened_by_it(); lost(); pictured(); wanders(); another(); leaves(); covered(); early(); waited(); lets_go(); sleeping(); newlines(); behind(); honest(); trees(); real(); calls()
 print(f"{len(bad)} wrong: {bad}" if bad else "gecko: all good"); sys.stdout.flush(); os._exit(bool(bad))
