@@ -17,6 +17,8 @@ If another program has one of these already, TerpPilot takes the next: Ctrl+Alt+
 
 You can also start without a key: switch on "Start with a phrase" in Settings and say **"Hey Terp, open YouTube"**. The microphone is then open all the time, except while the PC is locked or somebody else is signed in on its screen, and the bar shows that. What is heard before the phrase stays in memory on your PC for a few seconds. Anybody near your PC can say it.
 
+**What the short sounds mean**, for when you look at a game and not at the bar: one short blip, it took your request. Two equal knocks, it needs you. Three notes up, it is done, after more than four seconds of work. Two notes down, it did not work or it cannot tell, so have a look. You only hear the last three when nobody says it aloud anyway, and only once a call or a dictation was open since TerpPilot started.
+
 ### Without a microphone, without a sound
 
 Switch on **Silent** at the top of Settings, or tell it **"Be silent from now on"**. No part opens the microphone and none makes a sound, and the voice needs no sign-in. Press **Ctrl+Alt+K** and type; everything it says is on the bar, and its hints say "type". What rings shows there with a bright edge until you press **Ctrl+Alt+K**, then **Alt+O** (okay) or **Alt+S** (ten more minutes). So an alarm cannot wake you. It stays that way after a restart, until **"Talk to me again"**.

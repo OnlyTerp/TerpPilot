@@ -282,7 +282,7 @@ def panel():
         g.goto((Path(pins.__file__).resolve().parent / "ui/panel.html").as_uri() + "#memory"); g.wait_for_timeout(300); g.evaluate("go('memory')"); say = lambda m: (g.evaluate("m=>S.onmessage({data:JSON.stringify(m)})", m), g.wait_for_timeout(400))
         check("panel: asks for the notes", dict(t="pin", do="list") in g.evaluate("OUT"), g.evaluate("OUT")); say(dict(t="memory", notes=["Maria is my sister"], meant=[], ways=[])); check("panel: nothing about them while there are none", "Sticky" not in g.inner_text("main"))
         say(dict(t="pin", do="list", off=False, pins=[dict(id=2, on="Theo", note="He is late"), dict(id=1, on="Maria Lopez", note="She pays cash")])); text = g.inner_text("main"); check("panel: shows them", all(x in text for x in ("Sticky notes", "Maria Lopez", "She pays cash", "He is late")), text)
-        g.screenshot(path=str(SHOTS / "panel.png")); g.get_by_text("Forget", exact=True).last.click(); g.get_by_text("Hide them", exact=True).click(); check("panel: Forget and Hide say which", g.evaluate("OUT.slice(-2)") == [dict(t="pin", do="forget", id=1), dict(t="pin", do="hide")] and not wrong, (g.evaluate("OUT.slice(-3)"), wrong)); b.close()
+        g.screenshot(path=str(SHOTS / "panel.png")); g.get_by_text("Forget", exact=True).last.click(); check("panel: Forget asks once more", g.evaluate("OUT.at(-1)")["do"] != "forget"); g.wait_for_timeout(600); g.get_by_text("Sure?", exact=True).click(); g.get_by_text("Hide them", exact=True).click(); check("panel: Forget and Hide say which", g.evaluate("OUT.slice(-2)") == [dict(t="pin", do="forget", id=1), dict(t="pin", do="hide")] and not wrong, (g.evaluate("OUT.slice(-3)"), wrong)); b.close()
 
 
 def look():

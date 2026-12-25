@@ -113,7 +113,14 @@ CAN = {
 }
 
 
-OUT = "ChatGPT is signed out on this PC. Sign in to Codex, then press Talk."
+OUT = "ChatGPT is signed out. Sign in once, then press Talk."
+BILLED = "Codex runs on an API key now. Sign in, or each call costs"
+USED = "Your plan's voice is used up. Choose another one"
+GONE = "Codex is missing. Choose another voice"
+TOOLS = "Codex kept its own tools on. Choose another voice"
+FAILED = "The voice did not start. Press Talk to try again"
+EARS = "My ears on this PC did not start. You can type to me"
+HELP = {OUT: dict(fix="chatgpt"), BILLED: dict(fix="chatgpt"), USED: dict(page="settings/voice"), GONE: dict(page="settings/voice"), TOOLS: dict(page="settings/voice"), EARS: dict(page="type")}       # the button on the bar that helps, where Talk does not
 
 
 def plainly(e):
@@ -122,12 +129,16 @@ def plainly(e):
     if chatgpt.signed_out(e):
         return OUT
     if text == chatgpt.BILLED:
-        return "Codex is signed in with a key, so calls would be billed. Sign in with ChatGPT, then press Talk."
+        return BILLED
     if re.search(r"(?i)\b429\b|usage.?limit|rate.?limit", text):
-        return "ChatGPT says this plan's voice is used up for now."
+        return USED
+    if "codex app is not installed" in text:
+        return GONE
+    if text.startswith("Codex still offers tools"):
+        return TOOLS
     if why := parts.unsealed(text):
         return why
-    return "The voice did not start. Press Talk to try again." if "http" in text or len(text) > 110 else text
+    return text if text[:1].isupper() and len(text) <= 110 and "http" not in text else FAILED         # what a program says to a program helps nobody
 
 
 class Voice:
