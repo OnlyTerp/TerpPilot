@@ -964,7 +964,7 @@ def the_health_check():
     ended, had = [], {n: sys.modules.get(n) for n in ("brain", "configure")}
     slow = types.SimpleNamespace(ask=lambda text: time.sleep(30), kill=lambda: ended.append("kill"), close=lambda: ended.append("close"))
     quick = types.SimpleNamespace(ask=lambda text: dict(final="MANGO", total=900), kill=lambda: ended.append("kill"), close=lambda: ended.append("close"))
-    sys.modules["configure"] = types.SimpleNamespace(models=lambda address: ["tiny"])
+    sys.modules["configure"] = types.SimpleNamespace(models=lambda address, wait=2: ["tiny"])
     seen, tiny = [], dict(use="local", address="http://127.0.0.1:9/v1", model="tiny", context=32768)
     for one in slow, quick:
         sys.modules["brain"], t = types.SimpleNamespace(make=lambda *a, one=one, **k: one, Down=RuntimeError, plainly=str), time.time()

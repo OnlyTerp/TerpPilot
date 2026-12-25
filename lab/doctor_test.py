@@ -2,7 +2,7 @@
 
     python lab/doctor_test.py [first ...]
 """
-import re, socket, sys, tempfile, time, types
+import re, socket, sys, tempfile, threading, time, types
 from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 import doctor as d
@@ -76,6 +76,22 @@ def unseen():
         with Swap(d, is_free=lambda p: p not in full, ours=lambda p: p == its, is_taken=lambda k: k in taken):
             r = rows(d.running)
         check(name, [x["ok"] for x in r] == want and (taken != "L" or "Ctrl+Alt+J" in r[0]["seen"]) and (r[0]["name"] == "TerpPilot is running") == bool(its), r)
+    import parts
+    knocked = []; s = parts.read("none"); had = {k: d.os.environ.pop(k, None) for k in ("HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy")}
+    def knock(at, wait): knocked.append(at); return types.SimpleNamespace(close=lambda: None)
+    try:
+        gone = []
+        for around in "", "localhost,.anthropic.com": d.os.environ.update(HTTPS_PROXY="http://127.0.0.1:9", NO_PROXY=around); gone += [x["needed"] for x in rows(d.the_way, s)]
+        check("a dead proxy that Claude Code goes around is only advice", gone == [True, False], gone)
+        with Swap(d.socket, create_connection=knock):
+            for way in "https://proxy.example", "http://proxy.example", "proxy.example:3128": d.os.environ["HTTPS_PROXY"] = way; rows(d.the_way, s)
+    finally: [d.os.environ.pop(k, None) for k in had]; d.os.environ.update({k: v for k, v in had.items() if v})
+    check("a proxy without a port: the usual one for its kind", [p for _, p in knocked] == [443, 80, 3128], knocked)
+    slow = socket.create_server(("127.0.0.1", 0))
+    def later(): c, _ = slow.accept(); c.recv(4000); time.sleep(3); c.sendall(b'HTTP/1.0 200 OK\r\n\r\n{"data": [{"id": "other"}]}'); c.close()
+    threading.Thread(target=later, daemon=True).start()
+    r = rows(d.mind, "brain", dict(use="local", model="m", address=f"http://127.0.0.1:{slow.getsockname()[1]}/v1"), False)
+    check("a model server that is busy for three seconds is not called gone", [x["ok"] for x in r] == [True, False] and "other" in r[1]["fix"], r)
     app = (Path(d.HERE) / "app.py").read_text("utf-8")
     check("  the ports and keys are the ones that the app takes", re.search(r'or 47615\), \(48615, 38615\)', app) and '"L", "J", talk' in app)
     import hands, stage

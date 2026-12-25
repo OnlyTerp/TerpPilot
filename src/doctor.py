@@ -128,10 +128,12 @@ def the_way(s):
         return
     his, uses = os.environ.get("HTTPS_PROXY"), "claude" in (s["brain"]["use"], s["thinker"]["use"])
     way = his or urllib.request.getproxies_registry().get("https", "")
+    if his and urllib.request.proxy_bypass_environment("api.anthropic.com"):
+        uses = False                            # NO_PROXY: Claude Code goes around it
     if way:
         u, port = urllib.parse.urlsplit(way if "://" in way else "http://" + way), ""
         try:
-            port = u.port or 80                 # ValueError: no number, or none a port can have
+            port = u.port or (443 if u.scheme == "https" else 80)          # ValueError: no number, or none a port can have
             socket.create_connection((u.hostname, port), 3).close()
             row("The proxy on the way to the internet", True, "it answers")
         except (OSError, ValueError):
@@ -223,7 +225,7 @@ def mind(role, m, ask):
         if have:
             row(f"{who} has {m['model']}", m["model"] in have, "", "Check the name of the model in the settings, under Brain", needed=False)
     if m["use"] == "local":
-        have = configure.models(m["address"])
+        have = configure.models(m["address"], 10)          # one that is just answering or loading takes its time, and is not gone
         if not row(f"Model server at {m['address']}", have is not None, "", "Start it. docs/LOCAL.md shows how for Ollama, LM Studio, llama.cpp and vLLM"):
             return
         if not row(f"It has {m['model']}", not have or m["model"] in have or m["model"] + ":latest" in have, "", f"It has: {', '.join(have) or 'nothing'}. Run .\\install.cmd -Brain local, and choose one"):
@@ -628,7 +630,7 @@ if __name__ == "__main__":
     p.add_argument("--patience", type=float, default=180, metavar="SECONDS", help="how long a model may take for its first two answers")
     ARGS = p.parse_args()
     SHORT, OUT = ARGS.json or ARGS.report, sys.stdout
-    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if SHORT:
         sys.stdout = sys.stderr                 # nothing but the answer on the way out
     main()
