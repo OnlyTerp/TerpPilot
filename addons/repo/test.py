@@ -40,7 +40,8 @@ HIDE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 def git(at, *words, ok=True, put=None, **env):
-    r = subprocess.run(["git", "-C", str(at), *words], input=put, capture_output=True, encoding="utf-8", errors="replace", timeout=60, creationflags=HIDE, env=os.environ | env)
+    r = subprocess.run(["git", "-C", str(at), *words], input=put and put.encode(), capture_output=True, timeout=60, creationflags=HIDE, env=os.environ | env)       # bytes: Windows would send another line end
+    r.stdout, r.stderr = (x.decode("utf-8", "replace").replace("\r\n", "\n") for x in (r.stdout, r.stderr))
     assert r.returncode == 0 or not ok, f"git {words}: {r.stderr}"
     return r.stdout.strip()
 

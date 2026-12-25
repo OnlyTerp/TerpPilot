@@ -4,6 +4,7 @@ The add-on names each one in its addon.toml, under [options], with what it is un
 [options.NAME]. The add-on gets them as host.options, to read and not to change, and never those of another one. A key or a password is never an option.
 """
 import math
+import os
 import re
 import unicodedata
 from types import MappingProxyType
@@ -13,6 +14,7 @@ FIELDS = ("is", "about", "one_of")
 SECRET = r"(?i)(?:^|_)(?:keys?|pins?|auth|credentials?|pass|pwd)\d*(?:$|_)|(?:api|private)_?key|cookie|bearer|passw|passphrase|passcode|token|secret"
 IN_WORDS = r"(?i)\b(?:api[ -]?keys?|passwords?|passphrases?|passcodes?|secrets?|(?:access|api|bearer|bot|auth) tokens?)\b"       # the same in the line about it
 A_KEY = r"(?<![\w/\\-])(?:eyJ|sk-|sk_|gh[pousr]_|github_pat_|xox[a-z]-|glpat-|ntn_|hf_|AKIA|AIza)(?=\S*\d)[\w-]{16,}"
+A_NAME = r"(?i)\bname of [\w ]{0,40}\b(?:environment|windows) variable\b"           # an option about which this is said holds such a name, and never what the variable holds
 ELSE = "A key or a password is never an option: the user puts it in an environment variable, and the add-on reads it there"
 
 
@@ -92,6 +94,57 @@ def chosen(name, has, said):
             raise Off(f"{k} in {where} can be {line(', '.join(map(shown, some)), 600)}")
         out[k] = tuple(v) if isinstance(v, list) else float(v) if type(o["is"]) is float else v
     return MappingProxyType(out)
+
+
+def field(name, o, v):
+    """One option as the settings page shows it. v: what it is now. Numbers go there and back as they are written, because the page's own cannot hold the large ones."""
+    some, many = o.get("one_of"), isinstance(o["is"], list)
+    sort = "yes" if isinstance(o["is"], bool) else ("some" if many else "one") if some else "many" if many else "text" if isinstance(o["is"], str) else "number"
+    out = dict(id=name, name=name.replace("_", " ").capitalize(), about=line(o["about"]), kind=sort, now=plain(v), usual="" if plain(v) == plain(o["is"]) else {True: "on", False: "off"}[o["is"]] if sort == "yes" else shown(o["is"]).replace("nothing yet", "empty"))
+    if some:
+        out["of"] = [[plain(x), line(str(x)) or "Nothing chosen"] for x in some]
+    if sort == "text" and re.search(A_NAME, o["about"]):
+        out["variable"] = "there" if os.environ.get(v) else "missing" if v else "empty"
+    return out
+
+
+def plain(v):
+    return list(v) if isinstance(v, (list, tuple)) else v if isinstance(v, (bool, str)) else str(v)
+
+
+def typed(o, v):
+    """What came from a field of the settings page, as what the option has to be. Raises Off, in words for somebody who never saw the file."""
+    like, some = o["is"], o.get("one_of")
+    if isinstance(like, bool):
+        if not isinstance(v, bool):
+            raise Off("This can only be on or off")
+        return v
+    if isinstance(like, list):
+        if not isinstance(v, list) or len(v) > 200 or not all(isinstance(x, str) for x in v):
+            raise Off("This has to be a list, 200 lines at most")
+        v = list(dict.fromkeys(x if some else x.strip() for x in v if x.strip()))
+    elif not isinstance(v, str):
+        raise Off("This has to be a text")
+    elif not some:
+        v = v.strip()
+    if a_key(v):                                # the value is not said: it is one
+        raise Off("That looks like a key itself. It never goes here: put it in a Windows variable")
+    if type(like) is int:
+        if not re.fullmatch(r"[+-]?[0-9]{1,18}", v):
+            raise Off("This has to be a whole number, such as 5")
+        v = int(v)
+    elif type(like) is float:
+        if not re.fullmatch(r"[+-]?[0-9]{1,18}(\.[0-9]{1,18})?([eE][+-]?[0-9]{1,2})?", v):
+            raise Off("This has to be a number, such as 1.5")
+        v = float(v)
+    if some:
+        if not among(v, some):
+            raise Off("That is not one of the choices")
+    elif any(len(x) > 500 or not x.isprintable() for x in (v if isinstance(v, list) else [v]) if isinstance(x, str)):
+        raise Off("This has to be one line of plain text, 500 letters at most")
+    if v and re.search(A_NAME, o["about"]) and isinstance(v, str) and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,99}", v):
+        raise Off("Only the name of a Windows variable goes here, such as MY_KEY, and never the key itself")
+    return v
 
 
 def shown(v):

@@ -108,12 +108,12 @@ h, told = fill(dict(one=dict(currency="USD"))); check("the app hands each add-on
 h, told = fill(dict(one=dict(currency="YEN"))); check("a wrong one: that add-on is left out, the other one works, and he is told once", list(h.addons) == ["two"] and len(told) == 1 and told[0]["text"] == "The add-on one was left out: currency in [options.one] in data/setup.toml can be EUR, USD", told)
 
 # the settings page
-h, _ = fill(dict(one=dict(currency="USD"))); p = Fake(server=Fake(session=Fake(host=h))); look = lambda name, file={}: choices.Choices.options(p, name, extras.manifest(HOME / name), file)
+h, _ = fill(dict(one=dict(currency="USD"))); p = Fake(server=Fake(session=Fake(host=h))); p.now = lambda *a: choices.Choices.now(p, *a)
+def look(name, file={}): fields, wrong = choices.Choices.options(p, name, extras.manifest(HOME / name), file); return [f"{x['id']}: {x['now']}. {x['about']}" for x in fields] + [wrong] * bool(wrong)
 check("the settings page says what is in force, not what the file says since", look("one", dict(options=dict(one=dict(currency="EUR")))) == ["currency: USD. What prices are turned into"], look("one"))
 (HOME / "one" / "addon.toml").write_text((HOME / "one" / "addon.toml").read_text("utf-8").split("[options]")[0], "utf-8"); check("  also when its files have changed since", look("one") == ["currency: USD. What prices are turned into"], look("one"))
-check("one that is off: what it would have", look("all", dict(options=dict(all=dict(loud=True, feeds=[]))))[-2:] == ["loud: true. Aloud", "feeds: nothing yet. Where to look"], look("all"))
-check("  and what is wrong with it", "can be EUR, USD" in look("all", dict(options=dict(all=dict(currency="YEN"))))[0]); check("  and none has no line", look("none") == [])
-check("the page shows each line", "(x.options||[]).map(o=>el('div','r',o))" in (Path(ROOT) / "ui" / "panel.html").read_text("utf-8"))
+check("one that is off: what it would have", look("all", dict(options=dict(all=dict(loud=True, feeds=[]))))[-2:] == ["loud: True. Aloud", "feeds: []. Where to look"], look("all"))
+check("  and what is wrong with it, with the rest as it can be", (w := look("all", dict(options=dict(all=dict(currency="YEN", most=9)))))[:2] == ["currency: EUR. What prices are turned into", "most: 9. How many"] and "can be EUR, USD" in w[-1], w); check("  and none has no line", look("none") == [])
 
 # the kit
 a, _ = practice.load(HOME / "all"); b, _ = practice.load(HOME / "all", currency="USD", feeds=["x"]); check("a test sets them, or leaves them as they are", (a.options["currency"], b.options["currency"], b.options["feeds"]) == ("EUR", "USD", ("x",)))
