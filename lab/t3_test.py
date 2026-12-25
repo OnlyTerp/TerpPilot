@@ -128,8 +128,13 @@ def connection():
     issued = [c for c in W.calls if c[0][0] == "auth"]
     check("one sign-in for all of it, and that one can only read", len(issued) == 1 and issued[0][0][issued[0][0].index("--scope") + 1] == "orchestration:read" and "1h" in issued[0][0], issued)
     check("the address is this PC, whatever the app is told to use for others", len(W.asked) > 3)
-    W.tokens = set(); check("he took the access away: one new try, and it goes on", len(says(a.list)) == 5 and sum(c[0][0] == "auth" for c in W.calls) == 2)
-    runtime(PORT, pid=2); a.list(); check("T3 Code was started again: a new sign-in", sum(c[0][0] == "auth" for c in W.calls) == 3)
+    W.tokens = set(); calls = len(W.calls)
+    check("he took access away: no retry, including a later poll, cached projects and a pending send",
+          all("access was refused" in says(f) for f in (a.list, a.list, a.projects, lambda: a.send(rows["a1"], "Hello"))) and len(W.calls) == calls)
+    a = T.T3Adapter(str(HOME)); a._ask = lambda *args: (403, b"")
+    check("a forbidden read cannot issue a replacement session", all("access was refused" in says(a.list) for _ in range(2)) and len(W.calls) == calls + 1)
+    a = T.T3Adapter(str(HOME)); check("after a restart he can connect again", len(a.list()) == 5)
+    runtime(PORT, pid=2); a.list(); check("T3 Code was started again: a new sign-in", sum(c[0][0] == "auth" for c in W.calls) == 4)
     W.protocol = "3"; check("a version that speaks differently is told as that", "speaks differently" in says(a.list), says(a.list)); W.protocol = "2"
     msgs = a.read(rows["c3"]); check("what was said there, without what it only thought", [(m["role"], m["text"]) for m in msgs] == [("user", "What does the lamp cost?"), ("agent", "Nine dollars.")], msgs)
     check("a step that waits for his OK is no answer", a.read(rows["mcp:d4"])[-1]["role"] == "tools", a.read(rows["mcp:d4"]))

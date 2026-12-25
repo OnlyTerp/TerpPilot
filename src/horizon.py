@@ -10,7 +10,7 @@ import time
 
 PATIENCE = 8                   # calls without an advance, not calls in a job
 RECENT = 96
-MOST = 150                     # calls until it asks whether to go on. A game may take longer
+MOST = 150                     # beyond this, a changing screen alone no longer earns more calls
 CLOCK = re.compile(r"(?<!\d)(?:\d{1,2}:){1,2}\d{2}(?:[.,]\d+)?(?:\s*[ap]m)?\b|\b\d+ (?:seconds?|minutes?|hours?) (?:ago|left|remaining)\b", re.I)
 MATCH = re.compile(r"\b(?:finish|win|play(?: out)?)\s+(?:(?:me|this|the|my|a|our|current|whole|entire|online|new)\s+)*(?:chess|game\b)", re.I)
 ONE = re.compile(r"\b(?:one|single|next|first|last|a|\d+) moves?\b|\b(?:how|why|help|teach|explain|type|write|say|tell me|what|could i|can i|should i|search|find)\b", re.I)
@@ -39,7 +39,7 @@ WATCH = re.compile(r"\b(?:watch(?:ing)?|monitor(?:ing)?|keep (?:an eye|track|che
 # for a command of its own, not for a verb anywhere in the name of the job.
 CLAUSE = r"(?:^|[,;:.!?]\s*|\b(?:and|then|please|just|i want you to|i need you to|can you|could you|would you)\s+)(?:keep (?:on )?)?"
 ACTION = re.compile(CLAUSE + r"(?:click|press|tap|open|start|restart|retry|refresh|resume|continue|play|finish|close|"
-                             r"edit(?:ing)?|work(?:ing)?|going|save|change|fix|update|select|scroll)\b", re.I)
+                             r"edit(?:ing)?|work(?:ing)?|going|save|change|fix|update(?!\s+(?:me|us)\b)|select|scroll)\b", re.I)
 MANAGE = re.compile(CLAUSE + r"(?:manage|handle|run|reply|respond|answer|take care of)\b", re.I)
 REVIEW = re.compile(CLAUSE + r"(?:test|verify|review|audit)\b", re.I)
 
@@ -364,6 +364,26 @@ def scene(window):
     return hash((place, rows, labels, drawing))
 
 
+COUNTED = re.compile(r"([a-z]{3,}ed) ([a-z]{3,}) #?(\d{1,8})(?: of \d{1,8})?[.!]?", re.I)
+
+
+def counted(window, goal, standing):
+    """An app reporting 'Processed row 34' for 'process 200 rows'. Only
+    a standing job may have no total, and its words must still match."""
+    for row in window.rows.values():
+        if row.get("role") not in ("Text", "StatusBar"):
+            continue
+        if match := COUNTED.fullmatch(str(row.get("label") or "").lower()):
+            verb, unit, n = match.groups()
+            total = re.search(rf"\b(\d{{1,8}}) {unit}s?\b", goal, re.I)
+            if total:
+                if int(n) > int(total[1]):
+                    continue
+            elif not standing or not re.search(rf"\b(?:{verb[:-2]}\w*|{unit}s?)\b", goal, re.I):
+                continue
+            yield (verb, unit), int(n)
+
+
 class Progress:
     def __init__(self, window):
         self.last = scene(window)
@@ -371,6 +391,48 @@ class Progress:
         self.results = deque(maxlen=RECENT)
         self.awaiting, self.repairs, self.idle = False, 0, 0
         self.questioned = -2
+        self.limit, self.receipts = MOST, deque(maxlen=RECENT)
+
+    @staticmethod
+    def before(window, step, goal, mode):
+        """Snapshot only the action's target. Never keep field contents here."""
+        if step["do"] in ("set", "type"):
+            i = step.get("id") if step["do"] == "set" else next((i for i, r in window.rows.items() if r.get("focused")), None)
+            row = window.rows.get(i)
+            if row and not row.get("is_password"):
+                field = i, row.get("role"), row.get("label"), hash(str(row.get("value") or ""))
+                return target(window), step["do"], field
+        elif step["do"] == "click" and (mode or re.search(r"\d", goal)):
+            if counts := dict(counted(window, goal, mode)):
+                return target(window), "click", counts
+
+    def extend(self, calls, window, actions, goal, mode):
+        """After the usual allowance only a new, checked effect buys another
+        short stretch. A changing chat next to the same two edits does not."""
+        for step, (where, action, before) in actions:
+            if where != target(window) or action != step.get("do"):
+                continue
+            if action == "click":
+                receipt = next(((key, n) for key, n in counted(window, goal, mode) if before.get(key) == n - 1), None)
+            else:
+                i, role, name, old = before
+                if action == "set" and i != step.get("id"):
+                    continue
+                row = window.rows.get(i)
+                if not row or row.get("role") != role or row.get("label") != name or row.get("is_password"):
+                    continue
+                if action == "type" and not row.get("focused"):
+                    continue
+                got = str(row.get("value") or "")
+                wanted = step.get("value", step.get("text"))
+                if not isinstance(wanted, str):
+                    continue
+                if hash(got) == old or not (got == wanted or (step["do"] == "type" or step.get("add")) and wanted and got.endswith(wanted)):
+                    continue
+                receipt = window.at["window_id"], i, name, hash(got)
+            if receipt and receipt not in self.receipts:
+                self.receipts.append(receipt)
+                self.limit = max(self.limit, calls + PATIENCE)
 
     def reconsider(self, deeds, step, row):
         """One second look before playing the same line yet again. Keep the

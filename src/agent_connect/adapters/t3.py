@@ -47,6 +47,7 @@ class T3Adapter(Adapter):
     def __init__(self, home: Optional[str] = None):
         self._home = home or _home()
         self._lock = threading.Lock()
+        self._denied = False
         self._session: Optional[dict] = None        # {"id", "token", "port", "pid", "ends"}
         self._last = (0.0, None)                    # when the threads were read, and they
         self._env = ("", "")                        # (server, the id its links have)
@@ -59,8 +60,13 @@ class T3Adapter(Adapter):
     def _command(self) -> str:
         return os.path.join(self._home, "bin", "t3.cmd" if os.name == "nt" else "t3")
 
+    def _check_access(self) -> None:
+        if self._denied:
+            raise ConnectError("t3: access was refused. Restart TerpPilot to try again")
+
     def _runtime(self) -> dict:
         """Where its server listens right now."""
+        self._check_access()
         try:
             with open(os.path.join(self._home, "userdata", "server-runtime.json"), encoding="utf-8") as fh:
                 d = json.load(fh)
@@ -71,6 +77,7 @@ class T3Adapter(Adapter):
 
     def _t3(self, *args: str, text: Optional[str] = None, timeout: float = 30.0) -> dict:
         """Its own command. Only ids, fixed words and a title of plain letters may stand on the line: a .cmd file reads % and & in it as orders."""
+        self._check_access()
         if not self.available():
             raise ConnectError("t3: its command is not there yet. Open T3 Code once, so that it writes it")
         if any(not {"--model": _MODEL, "--title": _TITLE}.get(before, _ID).fullmatch(a) for before, a in zip(("", *args), args)):
@@ -102,12 +109,13 @@ class T3Adapter(Adapter):
 
     # ------------------------------------------------------------------ reads
 
-    def _signed(self, fresh: bool = False) -> dict:
+    def _signed(self) -> dict:
         """The session that can only read. A new one before the old one ends, and when T3 Code was started again."""
         now = self._runtime()
         with self._lock:
+            self._check_access()
             s = self._session
-            if s and not fresh and s["ends"] > time.time() + 60 and (s["port"], s["pid"]) == (now["port"], now["pid"]):
+            if s and s["ends"] > time.time() + 60 and (s["port"], s["pid"]) == (now["port"], now["pid"]):
                 return s
             got = self._t3("auth", "session", "issue", "--scope", "orchestration:read", "--ttl", "1h", "--label", "TerpPilot")
             if not got.get("token"):
@@ -131,11 +139,16 @@ class T3Adapter(Adapter):
             c.close()
 
     def _get(self, path: str) -> dict:
-        for again in (False, True):
-            s = self._signed(fresh=again)
-            status, body = self._ask(path, s["token"], s["port"])
-            if status not in (401, 403):
-                break                               # else the user took the access away, or its list was cleared: one new try
+        s = self._signed()
+        status, body = self._ask(path, s["token"], s["port"])
+        if status in (401, 403):
+            # Access may have been revoked. Neither this request nor a background poll should issue another session.
+            with self._lock:
+                if self._session is s:
+                    self._denied = True
+                    self._session = dict(s, token="")       # keep the id for close()
+                    self._last = 0.0, None
+        self._check_access()
         if status == 404:
             raise ConnectError("t3: that thread is gone")
         if status == 400:
@@ -149,6 +162,7 @@ class T3Adapter(Adapter):
 
     def _shell(self, old: float = 0.0) -> dict:
         """Every project and thread. old: this many seconds old is new enough. 0 asks in any case."""
+        self._check_access()
         at, got = self._last
         if got is None or not old or time.time() - at > old:
             got = self._get("/api/orchestration/shell")

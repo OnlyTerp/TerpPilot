@@ -59,6 +59,75 @@ class Turns(unittest.TestCase):
         self.assertEqual((result["status"], len(w.did)), ("ask", 12))
         self.assertIn("Should I go on?", result["say"])
 
+    def test_confirmed_work_can_cross_the_limit(self):
+        for goal, edit, status in (("Change each label", True, "done"),
+                                   ("Finish rendering all 18 layers", False, "done"),
+                                   ("Keep working on the render until I say stop", False, "waiting"),
+                                   ("Watch and click Adjust on each new layer until I say stop", False, "waiting")):
+            with self.subTest(goal=goal), patch.object(horizon, "MOST", 12):
+                w = Stage()
+                if edit:
+                    w.rows[1].update(role="Edit", label="Notes")
+                    def write(row, value):
+                        w.rows = {**w.rows, row["id"]: dict(row, value=value)}       # keep the first view intact for the final proof
+                    w.set = write
+                def plan(text):
+                    n = len(p.brain.prompts)
+                    if n <= 18:
+                        change = dict(do="set", id=1, value=f"Label {n}") if edit else dict(do="click", id=1)
+                        return [change, dict(do="look")]
+                    check = dict(id=1, value="Label 18") if edit else dict(shows="Rendered layer 18")
+                    return [dict(do="done", expect=[check])] if status == "done" else "look wait\n"
+                p, d = planner(w, plan)
+                result = p.run(goal, w, pilot.LOCAL_TURNS, d)
+                self.assertEqual((result["status"], result["calls"], len(result["steps"])), (status, 19, 18))
+                self.assertEqual(w.rows[1]["value"] if edit else w.words, "Label 18" if edit else "Rendered layer 18")
+
+    def test_only_the_recorded_action_in_the_same_field_earns_more_turns(self):
+        w = Stage()
+        w.rows[1].update(role="Edit", label="Notes", focused=True, value="old")
+        step = dict(do="type", text="new")
+        progress = horizon.Progress(w)
+        prior = progress.before(w, step, WORK, "")
+        w.rows[1]["value"] = "new"
+        extend = lambda action: progress.extend(horizon.MOST, w, [(action, prior)], WORK, "")
+        extend(dict(do="click", id=1))
+        extend(dict(do="type"))
+        w.rows[1]["focused"] = False
+        extend(step)
+        w.rows[1]["focused"] = True
+        old = w.url
+        w.url = "https://practice.invalid/elsewhere"
+        extend(step)
+        self.assertEqual(progress.limit, horizon.MOST)
+        w.url = old
+        extend(step)
+        self.assertEqual(progress.limit, horizon.MOST + horizon.PATIENCE)
+        w.rows[1]["is_password"] = True
+        self.assertIsNone(progress.before(w, step, WORK, ""))
+
+    def test_noise_does_not_turn_repeated_edits_or_presses_into_progress(self):
+        for kind in ("ignored", "toggle", "click"):
+            with self.subTest(kind=kind), patch.object(horizon, "MOST", 12):
+                w = Stage()
+                def noise(row, value=""):
+                    w.did.append(value)
+                    w.mark(f"Received message {len(w.did)}")
+                    if kind == "toggle":
+                        row["value"] = value
+                if kind == "click":
+                    w.click = noise
+                else:
+                    w.rows[1].update(role="Edit", label="Notes")
+                    w.set = noise
+                def plan(text):
+                    n = len(w.did)
+                    step = dict(do="click", id=1) if kind == "click" else dict(do="set", id=1, value=f"Label {n % 2}")
+                    return [step, dict(do="look")]
+                p, d = planner(w, plan)
+                result = p.run("Keep working on the render until I say stop", w, pilot.LOCAL_TURNS, d)
+                self.assertEqual((result["status"], len(w.did)), ("ask", 12))
+
     def test_what_began_early_is_known_to_the_next_planner(self):
         """He said "open Notion", it had opened Notepad while he talked, and the conversation filled up in the middle of the rest."""
         w, made = Stage(), []
@@ -636,7 +705,8 @@ class Calls(unittest.TestCase):
         for goal in ("Watch this window for me until I tell you to stop", "Keep an eye on my render in Premiere until I say stop",
                      "I want you to watch this tab while I'm away", "Watch for a retry button until I say stop",
                      'Monitor "Click Next" until I say stop', "Keep an eye on export and render progress while I'm gone",
-                     "Keep checking the queue until I say stop and tell me if they press a key"):
+                     "Keep checking the queue until I say stop and tell me if they press a key",
+                     "Watch the render and update me until I say stop", "Monitor this page while I am gone and update us if it changes"):
             with self.subTest(goal=goal):
                 self.assertEqual(horizon.watching(goal), "window")
                 w = Stage()
@@ -645,7 +715,8 @@ class Calls(unittest.TestCase):
                 p.run(goal, w, pilot.LOCAL_TURNS, desk)
                 self.assertFalse(w.did)
         for goal in ("Watch and click Next while I'm away", "Keep editing the video and monitor playback until I say stop",
-                     "Watch the upload until I tell you to stop and retry if it fails"):
+                     "Watch the upload until I tell you to stop and retry if it fails",
+                     "Watch this page and update the chart until I say stop", "Watch and update me, then click Next until I say stop"):
             self.assertFalse(horizon.observing("window", goal), goal)
         for goal in ("Watch my sessions for a reply while I'm away", "Monitor my sessions for a test run until I say stop",
                      'Watch my sessions for "please review and reply" until I say stop'):

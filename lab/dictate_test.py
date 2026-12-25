@@ -123,7 +123,50 @@ measure them, no matter how long it takes. My sister is coming on Sunday and we 
 The new line at the airport was very long. We were told to make that turn at the bridge, and in quotes from the paper they said the same. The period after the war was hard. She is not only right, but also kind."""
 
 
+def interrupted():
+    """The second or forty-second letter makes the page move focus, hide the text or select another word."""
+    import page
+    from contextlib import nullcontext
+    from unittest.mock import patch
+
+    def trial(fox, change, at):
+        sent, reads = [], []
+        original = "the old words" if change == "replacement" else ""
+        part = Fake(Compare=lambda other: True, CompareEndpoints=lambda *a: int(change in ("replacement", "selection") and len(sent) >= at),
+                    GetText=lambda n: original if not sent else "", GetEnclosingElement=lambda: Fake(CurrentFrameworkId="Win32"))
+        pattern = Fake(GetSelection=lambda: Fake(Length=1, GetElement=lambda i: part))
+        box = dictate.Box.__new__(dictate.Box)
+        box.initial, box.caret, box.session = None, part, Fake()
+        box.selection = lambda: (pattern, part)
+        box.here = lambda session: change != "focus" or len(sent) < at
+        box.password = lambda: change == "password" and len(sent) >= at
+        box.upto = lambda point, end, pattern: "" if end else reads.append(len(sent)) or "".join(sent)
+
+        def held(minds, stay):
+            if stay:
+                stay()
+            return nullcontext()
+
+        win = box.window = Fake(fox=fox, at=dict(window_id=1), held=held, stir=lambda: None, hears=lambda: True,
+                                had_stop=lambda: False, quit=lambda: False, ripe=lambda: None, aimed=lambda: None)
+        win.chars = lambda *args, **kw: page.Page.chars(win, *args, **kw)
+        fake = Fake(SendMessageTimeoutW=lambda hwnd, msg, unit, *a: sent.append(chr(unit)) or True)
+        with patch.object(page, "u", fake), patch.object(page.native, "FED", {}), patch.object(dictate.undo, "until", lambda f, *args: f()):
+            try:
+                box.writer((part, original) if original else None, None)("x" * 161)
+            except dictate.NoBox as e:
+                return len(sent), type(e)
+        return len(sent), reads
+
+    for fox in (False, True):
+        for change, why in (("focus", dictate.NoBox), ("password", dictate.Private), ("selection", dictate.NoBox), ("replacement", dictate.NoBox)):
+            for at in (2, 42):
+                check(f"no more letters after a change of {change} at {at}, Firefox {fox}", trial(fox, change, at), (at, why))
+        check(f"ordinary dictation reads the prefix in pieces, Firefox {fox}", trial(fox, "", 0), (161, [0, 0, 1, 41, 161]))
+
+
 def rules():
+    interrupted()
     check("the first letter goes alone, then more and more at a time, and each line break for itself", [len(x) for x in dictate.at_once("a" * 300 + "\n\nHi")], [1, 40, 120, 120, 19, 1, 1, 2])
     own = (("- milk", "milk"), ('"Hi" -- Ada', "\u201cHi\u201d \u2014 Ada"), ("a 1/2 cup", "a \u00bd cup"), ("so...", "so\u2026"), ("fine :)", "fine \U0001f642"), ("-> \U0001f642 go", "\u2192 \U0001f642 go"))
     late = (("Draft [\U0001f468\u200d\U0001f469", "Draft ["), ("call 12", "call "), ("a -- b \U0001f642", "a \u2014 b "), ("room 12 -- 4", "room 12 \u2014 "), ("Hi Ada", "Hi Bob"), ("Hi", "Hi there"), ("$5 -- $6", "$5 \u2014 "))

@@ -795,7 +795,8 @@ def on_page(want, rows, going=False):
     return exact[0] if exact and len(places) == 1 else None
 
 
-KEYS_BEHIND = re.compile(r"\([^()]*\+[^()]*\)\s*\Z")             # "Back to Photos (Alt + Left Arrow)"
+KEYS_BEHIND = re.compile(r"\(([^()]*\+[^()]*)\)\s*\Z")       # "Back to Photos (Alt + Left Arrow)"
+ALT_ARROW = re.compile(r"alt\+(?![a-z0-9]\Z)[^+]+")
 
 
 def own_way(way, rows, app=""):
@@ -807,8 +808,13 @@ def own_way(way, rows, app=""):
     inside = {"backbutton", "navigationviewbackbutton", "back"} if way == "back" else {"forwardbutton"} if app == "explorer.exe" else set()
     able = [r for r in rows or [] if r["role"] in ("Button", "SplitButton")]
     hits = [r for r in able if " ".join(words.clean(r.get("label") or "")) in names or str(r.get("automation_id") or r.get("hint") or "").lower() in inside]
-    if not hits and app == "explorer.exe" and len(keyed := [r for r in able if KEYS_BEHIND.search(r.get("label") or "")]) == 3:
-        hits = keyed[way == "forward":][:1]
+    if not hits and app == "explorer.exe":
+        # Only the old toolbar. Back and Forward are side by side, with at most Recent locations before Up.
+        keyed = [(i, "".join(m[1].split()).casefold()) for i, r in enumerate(able) if (m := KEYS_BEHIND.search(r.get("label") or ""))]
+        if len(keyed) == 3 and len({key for _, key in keyed if ALT_ARROW.fullmatch(key)}) == 3:
+            back, forward, up = (i for i, _ in keyed)
+            if forward == back + 1 and up - forward <= 2 and not any(able[i].get("automation_id") or able[i].get("hint") for i, _ in keyed):
+                hits = [able[forward if way == "forward" else back]]
     return hits[0] if len(hits) == 1 and hits[0].get("enabled") is not False else None
 
 

@@ -284,7 +284,13 @@ def place(text):
     head, _, rest = text.replace("/", "\\").removeprefix("~\\").partition("\\")
     if head.lower() in ("desktop", "documents", "downloads", "pictures", "videos", "music"):
         import win32com.shell.shell as shell, win32com.shell.shellcon as con
-        text = os.path.join(shell.SHGetKnownFolderPath(getattr(con, "FOLDERID_" + head.capitalize()), 0, None), rest)        # OneDrive may have moved it
+        from pywintypes import com_error
+        try:
+            base = shell.SHGetKnownFolderPath(getattr(con, "FOLDERID_" + head.capitalize()), 0, None)
+        except (com_error, OSError) as error:
+            # A redirected or disconnected folder must never be guessed from the profile.
+            raise pc.Trouble(f"Windows could not find {head}. Tell me the full path of the folder") from error
+        text = os.path.join(base, rest)
     try:
         path = real(os.path.expanduser(text))
     except ValueError:

@@ -77,6 +77,8 @@ It works with your threads there, whichever agent is in them, and it knows which
 
 In another window say the app as well: "Go to the login thread in T3 Code." T3 Code has to be open. A step that wants your approval there, you approve in its window.
 
+If T3 Code refuses access to the list of threads, TerpPilot stops asking until you restart TerpPilot. To keep T3 Code out of future requests, put the app on your private list.
+
 This uses parts of those apps that are not documented, so an update of theirs can break it.
 
 ## The other way round

@@ -969,8 +969,11 @@ class Box:
     def writer(self, target, left):
         """One verified selection for this whole edit. A new piece, even the start
         of another line, must continue exactly where the previous one arrived.
-        A look at the page takes as long as the page takes to draw itself, so there is one after the first letter and then one for a few words: with one for each letter sixty words took five seconds."""
+        Focus and password checks run before every letter. Replacing a selection also
+        checks its place after each letter. For ordinary dictation reading the whole
+        prefix that often took five seconds for sixty words, so read it in pieces."""
         window, check = self.window, self.guard()
+        replacing = bool(target or self.initial)
         cursor, old = target or self.initial or (self.caret, "")
         pattern, now = self.selection()
         if not cursor or not self.stands(cursor, now):
@@ -992,13 +995,23 @@ class Box:
                 raise NoBox(STAYS)
             check()
 
-        def arrived():
-            nonlocal left, last
+        def caret():
             selections = pattern.GetSelection()
             if selections.Length != 1:
                 return None
             now = selections.GetElement(0)
-            if now.CompareEndpoints(0, now, 1):
+            return None if now.CompareEndpoints(0, now, 1) else now
+
+        def between():
+            # A new selection in this very box is not ours to replace.
+            if not caret():
+                raise NoBox(STAYS)
+            check()
+
+        def arrived():
+            nonlocal left, last
+            now = caret()
+            if not now:
                 return None
             if self.password():
                 raise Private("Not into a password box")
@@ -1029,11 +1042,11 @@ class Box:
                 return
             window.aimed()
             ready = first
-            for piece in at_once(text):
+            for piece in text if replacing else at_once(text):
                 if piece == "\n":
                     window.chord("shift+enter", stay=ready)
                 else:
-                    window.chars(piece, True, stay=ready, few=len(piece))
+                    window.chars(piece, True, stay=ready, between=between)
                 left += visible(piece)
                 ready = after
             self.last_letter = cursor = after()

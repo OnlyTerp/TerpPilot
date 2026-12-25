@@ -251,7 +251,18 @@ def gate():
             check(f"not a folder to hand over: {folder}", False)
         except pc.Trouble:
             check(f"not a folder to hand over: {folder}", True)
-    check("Downloads is a folder he can name", W.place("Downloads").is_dir())
+    from unittest.mock import patch
+    from pywintypes import com_error
+    from win32com.shell import shell, shellcon
+    redirected = SCRATCH / "Moved downloads"
+    redirected.mkdir(exist_ok=True)
+    with patch.object(shell, "SHGetKnownFolderPath", return_value=str(redirected)) as known:
+        check("Downloads follows its Windows location", W.place("Downloads") == redirected.resolve())
+        known.assert_called_once_with(shellcon.FOLDERID_Downloads, 0, None)
+    with patch.object(shell, "SHGetKnownFolderPath", side_effect=com_error(-2147024894, "offline", None, None)):
+        try: W.place("Downloads")
+        except pc.Trouble as error: check("a missing redirected folder is not guessed", "Downloads" in str(error))
+        else: check("a missing redirected folder is not guessed", False)
     w.close_with("stopped", "")
     team.all.append(w)
     for text, want in (("what are the agents working on", "status"), ("how are my agents doing", "status"), ("are the agents done yet", "status"), ("stop the agents", "stop"), ("stop all the agents", "stop"),

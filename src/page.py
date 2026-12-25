@@ -2953,14 +2953,14 @@ class Page(Window):
         except comtypes.COMError:
             return False
 
-    def chars(self, text, sure=False, stay=None, few=1):
-        """sure: whoever calls has just seen the cursor in the right box. stay: looks before each letter whether it is still there, or before every so many of them: few. At most 20 go without a look at whether he said stop.
+    def chars(self, text, sure=False, stay=None, between=None):
+        """sure: whoever calls has just seen the cursor in the right box. stay: check before each letter. With between, use that check after the first letter of the piece.
         Every letter is taken before the next one goes. Left in the window's queue, they would come after the enter that is handed over behind them.
         With ctrl, alt or the Windows key down a letter is none: one that he holds, one that hangs in the browser, or the one of a shortcut that another part of the app presses there at this moment."""
         sure or self.aimed()
         self.stir()
         hwnd, out, taken, over, his = w.HWND(self.at["window_id"]), c.c_size_t(), self.hears(), self.had_stop(), self.fox
-        some = 1 if his else min(few, 20) if stay else 20
+        some = 1 if his or stay or between else 20
         for n in range(0, len(text), some):
             if self.quit() and not over:
                 raise Stop("he said stop in the middle of the text")
@@ -2970,7 +2970,7 @@ class Page(Window):
             raw = text[n:n + some].encode("utf-16-le")
             units = [raw[i] | raw[i + 1] << 8 for i in range(0, len(raw), 2)]
             try:
-                with self.held(minds=native.HANDS[1:5], stay=None if n % few else stay):
+                with self.held(minds=native.HANDS[1:5], stay=between if n and between else stay):
                     if his and units[1:]:
                         self.emoji(*units)
                     else:
