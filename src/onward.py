@@ -9,6 +9,7 @@ behind it, or in an edit box of Windows at the very place it was written to. Els
   step()      what has to be done now: which text, which order, or a version from before
 """
 import re
+import threading
 import time
 
 import asks
@@ -69,6 +70,14 @@ def remember(s, mark, old, new, said, source):
         past = Went(mark, old)
     past.put(mark, next((x for x in past.made if x[0] == new), None) or (new, said, source))
     s.changed = past
+    fades(s)
+
+
+def fades(s):
+    """It goes when its time is over, also when they never say another word."""
+    timer = threading.Timer(AGE + .5, went, (s,))
+    timer.daemon = True
+    timer.start()
 
 
 def undone(s, new, old):
@@ -77,6 +86,7 @@ def undone(s, new, old):
     if past and len(past.now) > 1 and past.text.strip() == new.strip():
         past.now.pop()
         past.stands, past.at = old, time.time()
+        fades(s)
     else:
         over(s)
 
@@ -148,7 +158,7 @@ def further(s, mark):
     if box.hwnd or past.hwnd:
         if box.hwnd != past.hwnd:
             return None
-    elif not mark.behind(past.stands) and not alike(box.el, past.el):
+    elif not alike(box.el, past.el) and not (len(past.stands) >= 20 and mark.behind(past.stands)):          # a few letters, like "ok", end other boxes as well
         return None
     return Onward(s, past, mark)
 
@@ -177,7 +187,18 @@ class Onward:
 
     def there(self):
         """Does it stand there? Nothing is touched. For an edit box that is only known once it is marked."""
-        return bool(self.mark.behind(self.past.stands)) or self.box.at_once and self.past.start is not None
+        return bool(self.behind()) or self.box.at_once and self.past.start is not None
+
+    def behind(self):
+        """The text, if it stands right before the cursor as words of its own: "ok" is not the end of "book"."""
+        spot, first = self.mark.behind(self.past.stands), self.past.stands[:1]
+        if spot and first.isalnum() and first < "\u2e80":
+            more = spot.Clone()
+            more.MoveEndpointByUnit(0, 0, -1)
+            text = more.GetText(-1)
+            if len(text) > len(spot.GetText(-1)) and text[:1].isalnum():
+                return None
+        return spot
 
     def write(self, new):
         why = self.grab()
@@ -197,7 +218,7 @@ class Onward:
             return "The cursor is not there any more"
         if mark.spot():
             return "Something else is marked now"
-        spot = mark.behind(want)
+        spot = self.behind()
         if box.at_once:
             was, size = ends(box.hwnd), box.size(want)
             start = was[1] - size if spot else self.past.start
