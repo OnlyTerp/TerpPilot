@@ -60,7 +60,21 @@ Lists, forms and copying between windows have been tried on practice pages, not 
 
 Hold **Ctrl+Alt+D**, speak, let go. Your words are typed where the cursor is. No call is needed, and your voice stays on this PC, unless you chose ears on another one. In a call, "type everything I say" does the same until you say "done". With the live voice, OpenAI hears that as well.
 
-On the way: "new line", "new paragraph", "scratch that", "no, make that Thursday". If there is no box to type in, the text waits on the clipboard. Names it always gets wrong go into Settings, "Your words". Dictation is English only, and it never goes into a terminal, because there every line can run.
+**Say it as you would to a person.** "Tuesday, no, make that Thursday", "to the marketing team, no, to the sales team" and "scratch that" put it right. False starts and words said twice are left out. Spell a name right behind it: "Catherine, that's K-A-T-H-R-Y-N". If something could be meant as you said it, it usually stays.
+
+**Numbers, dates and addresses** are written in figures: "twenty five dollars and fifty cents" is $25.50, "three thirty pm" is 3:30 PM, "sam dot lee at example dot com" is one address. Small counts, sayings and a number that begins a sentence stay words.
+
+**Signs and lines** by their names: "new line", "new paragraph", "question mark", "em dash", "open bracket", "hashtag release", "thumbs up emoji", "camel case get user name". In a sentence about them they stay words, and "literal comma" always does.
+
+**Lists:** "numbered list", then "next item", and "end list" to leave it. "Bullet point", "sub bullet", "to-do item" and "heading" work too. A box with one line gets a plain sentence.
+
+**It fits the place.** A chat, a mail, a search box, a sheet and a code editor are each written in their way, and so are boxes for an e-mail address, a number, a date or a subject. New words get the right space, capital and full stop on both sides of the cursor. Settings, "Dictation fits the program", has the choices.
+
+**Nothing is lost.** If there is no box to type in, or it took only part, the text waits on the clipboard. "Paste what I said" brings back the last one, for ten minutes.
+
+**Change what is written.** Mark it, hold the key and say how: "shorter", "more polite", "fix the typos". Then go on without marking again: "even shorter", "another version", "the first version". Capitals, sorting, lists and word counts need no model.
+
+Names it always gets wrong go into Settings, "Your words". Dictation is English only, and it never goes into a terminal, because there every line can run.
 
 ## Changing your mind
 
