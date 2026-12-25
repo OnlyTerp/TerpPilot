@@ -20,6 +20,7 @@ NATO = {w: w[0] for w in ("alpha alfa bravo charlie charley delta echo foxtrot g
                           "victor whiskey whisky xray yankee zulu").split()} | {"x ray": "x", "fox trot": "f"}
 SOUNDS = {w: x for x, all_ in dict(a="ay eh", b="be bee", c="see sea cee si", d="dee", e="ee", f="eff ef", g="gee jee", h="aitch haitch", i="eye aye", j="jay", k="kay", l="el ell elle", m="em", n="en", o="oh owe", p="pee pea",
                                    q="cue queue", r="are ar", s="ess es", t="tee tea", u="you yew", v="vee", x="ex", y="why wye", z="zee zed", **{"1": "won", "2": "to too", "4": "for fore", "8": "ate", "0": "nought naught"}).items() for w in all_.split()}
+PLAIN = {"to", "too", "for", "fore", "ate", "won"}          # "write the letter to B", "spell out A to Z": digits only for somebody who is spelling for certain
 W = {"double u": "w", "double you": "w", "double ewe": "w", "double yew": "w"}
 SIGNS = {name: sign for sign, names in {
     ".": "dot|period|point|full stop", ",": "comma", "@": "at sign|at symbol|at the rate", "-": "dash|hyphen|minus|minus sign", "_": "underscore|under score", "/": "slash|forward slash", "\\": "backslash|back slash",
@@ -155,7 +156,7 @@ def units(items, loose):
             for x in w:
                 add("digit" if x.isdigit() else "letter", x)
             i += 1
-        elif w in SOUNDS:
+        elif w in SOUNDS and (loose or w not in PLAIN):
             add("sound", SOUNDS[w])
             i += 1
         elif w in SKIP:

@@ -823,12 +823,6 @@ class Dictation:
         elif "n" not in back and back.get("what", "text") == "text":
             self.asked = said                   # nothing of this one to take back, so he means the text he had changed
             self.key or self.finish()
-        elif not self.key and self.edits(text):
-            pass
-        elif words.SCRATCH.match(said):
-            self.settle()
-            self.text = self.old = cut_last(self.old)
-            self.show(self.text, True, True)
         elif re.match(r"(?:please )?(?:tidy|clean) (?:that|it|this) up$", said):
             self.settle()
             self.tell(self.tidy() or "Nothing to tidy up here")
@@ -837,6 +831,12 @@ class Dictation:
             self.own.append(("", word))
             self.s.push(t="learn word", word=word)
             self.tell(f"{word} is in your words")
+        elif not self.key and self.edits(text):
+            pass
+        elif words.SCRATCH.match(said):
+            self.settle()
+            self.text = self.old = cut_last(self.old)
+            self.show(self.text, True, True)
         else:
             return False
         return True
@@ -907,6 +907,10 @@ class Dictation:
                 self.wrong = why
                 self.tell(why)
 
+    def waiting(self):
+        """Is an order after a tap still waiting for his long pause to be over?"""
+        return bool(words.extra() and self.raw and not self.key and not self.box and self.order(self.text))
+
     def rest(self):
         """What the box does not have yet."""
         whole = self.box.whole if self.box else ""
@@ -915,6 +919,8 @@ class Dictation:
     def finish(self):
         """All of it is in the box, or on the clipboard when there is none."""
         self.speller.word()
+        if self.waiting():                      # he ends it himself before the pause is over: an order all the same, and never words over what is marked
+            self.asked = self.asked or self.text
         self.settle()
         by_key, self.key = self.key, False
         if by_key:
@@ -1030,6 +1036,9 @@ class Dictation:
                     if loud > 4:                                        # and not a click
                         self.cur.append([still, piece])
                         self.breath(loud)
+                        self.due = self.due or self.on and self.waiting()       # a cough takes nothing from the order that waits
+                    elif self.waiting():
+                        self.due = True
                     still, loud, last = 0, 0, self.raw
                     before.clear()
             at = time.perf_counter()

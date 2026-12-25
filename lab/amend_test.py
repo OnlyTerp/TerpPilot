@@ -234,6 +234,60 @@ def dictating():
     finally: dictate.Box.untouched = was
 
 
+# A letter, a manual and a chat: every line said by itself, and none of it is an order, though the words it names stand in the text
+LETTER = """Dear Mrs. Jansen,|I have read the letter from the bank and the name of the company on it is wrong.|Please delete the last paragraph of the contract.|Select the best option.|We have a new line of products.|Go to the end of the street.|Spell check it.|Check the battery.|Replace the battery with a new one.|Listen for the beep.|
+Insert the card after the beep.|Take out the letter.|Remove the letter.|Highlight the name of the company.|Could you delete the last paragraph?|Can you please remove the last line?|Would you select the first sentence?|Go to just before the street.|Move to the front.|Spell it out for me.|I cannot spell his name.|Spell the name right.|Spell out the terms from A to Z.|Spell out A to Z.|Write the letter to B.|
+Delete the file.|Undo the damage.|Make the letter shorter.|Change the color to red.|Put the lamp before the window.|Delete all of it.|Remove the number of the old office.|Stop the car.|Go go go.|No, no, no.|Capitalize on it.|Insert coin.|Mark the word.|Mark my words.|Jump to the end of the line at the shop.|Take out the last line of the poem.|Delete Sam from the list.""".replace("\n", "").split("|")
+
+
+class Halves(Pretend):
+    """A box that counts an emoji as two signs, as Windows does."""
+    def __init__(p, text): super().__init__(text); p.raw = p.split(p.raw); p.sel = [len(p.raw)] * 2
+    split = staticmethod(lambda t: "".join(chr(int.from_bytes(t.encode("utf-16-le")[i:i + 2], "little")) for i in range(0, len(t.encode("utf-16-le")), 2)))
+    whole_ = staticmethod(lambda t: t.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass"))
+    text = property(lambda p: p.whole_(p.raw))
+    def over(p, raw): super().over(p.split(raw))
+    DocumentRange = property(lambda p: Half(p, 0, len(p.raw)))
+    def GetSelection(p): return Fake(Length=1, GetElement=lambda i: Half(p, *p.sel))
+
+
+class Half(Range):
+    def Clone(r): return Half(r.box, *r.at)
+    def GetText(r, most): return Halves.whole_(super().GetText(most))
+
+
+def kept():
+    """Nothing he dictates is swallowed, and nothing he wrote is lost."""
+    import rewrite, words
+    p = Pretend(); d = talk(p); flat = lambda t: "".join(words.clean(t))
+    for said in LETTER: was = p.text; d.add(said); check(f"typed: {said}", flat(p.text), flat(was) + flat(said))
+    def says(start, *said, page=Pretend):
+        p = page(start); d = talk(p); out = []
+        for t in said: d.add(t); out.append(p.text)
+        return out, p, d
+    check("the last sentence, twice, takes two", says("", "One here.", "Two here.", "Three here.", "Delete the last sentence.", "Delete the last sentence.", "Undo that.")[0][-3:], ["One here. Two here.", "One here.", "One here. Two here."])
+    out, p, d = says("One two three.", "Select the word two.", "Um."); check("um does not take the place of what is selected", (out[-1], p.sel, d.picked), ("One two three.", [4, 7], True)); d.add("Tidy that up."); check("nor does another order", p.text, "One two three.")
+    d.add("Undo that."); check("undo that only takes the selecting back", (p.text, p.sel[0] == p.sel[1], d.picked), ("One two three.", True, False)); d.add("Select the word two."); d.add("Delete the last sentence."); check("with a word selected the sentence is still the sentence", p.text, ""); d.add("Undo that."); check("and it comes back", p.text, "One two three.")
+    check("after undo in the middle of a sentence", says("One two three.", "Put the cursor after one.", "Replace two with five.", "Undo that.", "Again.")[0][-1], "One Again two three.")
+    faces = "\u05e9\u05dc\u05d5\u05dd \U0001f600 good \U0001f468\u200d\U0001f469\u200d\U0001f467 news.\n\u0645\u0631\u062d\u0628\u0627 lamp \U0001f389"; out, p, d = says(faces, "Replace good with fine.", "Undo that.", "Delete the last two characters.", "Undo that.", "Put the cursor before news.", "Very.", page=Halves)
+    check("emoji and other scripts", out, [faces.replace("good", "fine"), faces, faces[:-2], faces, faces, faces.replace("news", "Very news")]); p = Halves("a \U0001f600 b"); host, a = bench(p); place = amend.Place(host); place.read(); place.mark(3, 3); check("never into the middle of an emoji", p.sel, [4, 4])
+    p = Pretend(); p.GetSelection = None; d = talk(p); was, dictate.Box.untouched = dictate.Box.untouched, lambda b: True
+    try:
+        for t in ("My name is", "Spell T E R P.", "Delete the last word."): d.add(t)
+        check("what was spelled is a word, too, in a box that cannot be read", p.text, "My name is"); d.add("Undo that."); check("and back", p.text, "My name is terp")
+    finally: dictate.Box.untouched = was
+    # more time to speak: the order about marked text waits for a long pause, and he may end it before that
+    change, hear = rewrite.change, dictate.hear; dictate.hear = lambda model, sound: "Make it shorter."
+    try:
+        for how in ("done", "the key again"):
+            p = Pretend("we meet on Tuesday at noon in the hall"); p.sel = [0, len(p.raw)]; d = talk(p); d.s.dictated = lambda *said: None; d.mark = Fake(text=p.text, same=lambda: True); asked = []; rewrite.change = lambda d, mark, text: asked.append(text) or ("Done", "")
+            words.unhurried("longer"); d.raw = d.text = "Make it shorter."; d.add("I'm done.") if how == "done" else d.finish(); check(f"an order that waits, ended by {how}", (asked, p.text), (["Make it shorter."], "we meet on Tuesday at noon in the hall"))
+        p = Pretend("we meet on Tuesday at noon in the hall"); p.sel = [0, len(p.raw)]; d = talk(p); d.s.dictated = lambda *said: None; d.mark, d.model = Fake(text=p.text, same=lambda: True), object(); asked = []
+        for loud, frames in ((0, 40), (.3, 20), (0, 30), (.3, 3), (0, 250)): d.sound.put(dictate.np.full(frames * dictate.FRAME, loud, "float32"))           # the order, a pause, a click of the mouse, silence
+        threading.Timer(4, lambda: setattr(d, "on", False)).start(); d.follow(); check("a click in the pause takes nothing from the order", (asked, p.text), (["Make it shorter."], "we meet on Tuesday at noon in the hall"))
+    finally: words.unhurried("usual"); rewrite.change, dictate.hear = change, hear
+
+
 def boxes():
     """The real thing: a window with a plain and a rich box, and a page."""
     import ctypes as c, functools, http.server, json, shutil
@@ -277,5 +331,5 @@ def boxes():
 
 if __name__ == "__main__":
     if "boxes" in sys.argv: boxes()
-    else: rules(); box(); dictating()
+    else: rules(); box(); dictating(); kept()
     print(f"{n - len(bad)} of {n}"); sys.stdout.flush(); os._exit(bool(bad))

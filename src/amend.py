@@ -15,6 +15,7 @@ import dictate
 import native
 import pilot
 import rewrite
+import spelling
 import tongue
 import undo
 import words
@@ -66,6 +67,8 @@ NEW = re.compile(r"(?:(?:insert|add|start) )?(?:a )?(new line|new paragraph|line
 ONES = re.compile(rf"(?:(?:no|select|take|i mean|i meant) )*the ({ORD}|next|last|previous|other) one", re.I)
 UNIT = dict(letter="character")
 BACKWARD = {"left", "back", "backward", "backwards"}
+ASKS = re.compile(r"^(?:(?:please|okay|ok|now|and|then|just|no|actually|wait|hey)\b[,.]? +)*(?:can|could|would) you\b", re.I)
+TALK = re.compile(r"(?:(?:the|this|that)(?: (?:current|whole|entire))? )?(?:letter|character)|(?:the )?(?:(?:last|next|previous) )?(?:words?|phrase|name|number) (?:of|from|in|on|at|for|that|which|to|and|with) .+", re.I)          # "take out the letter", "highlight the name of the company"
 
 
 def number(text):
@@ -117,6 +120,13 @@ def cuts(text, *joints):
     return [(text[:m.start()].strip(" ,"), text[m.end():].strip(" ,"), m[1].casefold()) for m in re.finditer(rf",? ({'|'.join(joints)}) ", text, re.I) if m.start() and text[m.end():].strip(" ,")]
 
 
+def aims(t, dictating):
+    """targets(), and while he dictates only those that an ordinary sentence would hardly name: "replace the battery with a new one" stands in many a manual."""
+    if dictating and TALK.fullmatch(t.strip(" ,")):
+        return []
+    return [x for x in targets(t) if not dictating or x[1] > 1 or x[0][0] != "words" or not re.match(r"(?:the|an?|all|any|every|each|some|on) ", t.strip(" ,"), re.I)]
+
+
 def readings(said, dictating=False):
     """All that his words can mean, the likeliest first. sure: it can only be about text, so it is answered here also when there is none. While he dictates less counts: "delete invoice" may be a line of his list."""
     t = TAIL.sub("", LEAD.sub("", " ".join(str(said or "").replace("\u2019", "'").split())).rstrip(" .!?,"))
@@ -124,7 +134,7 @@ def readings(said, dictating=False):
 
     def add(act, sure, open_=False, **more):
         out.append(dict(do="amend", act=act, **more) | (dict(sure=True) if sure else {}) | (dict(open=True) if open_ else {}))
-    if not 0 < len(t.split()) < 40 or re.search(r"[.!?;] ", t):
+    if not 0 < len(t.split()) < 40 or re.search(r"[.!?;] ", t) or dictating and ASKS.match(str(said)):          # "Could you delete the last line?" is a question to whom he writes to
         return []
     if m := UNSELECT.fullmatch(t):
         add("unselect", not re.search(r" (?:all|everything|it|that|this)$", t))
@@ -135,50 +145,52 @@ def readings(said, dictating=False):
     elif m := NUDGE.fullmatch(t):
         add("step", True, by=-1 if m[1].casefold() in BACKWARD else 1, unit="character")
     elif m := BESIDE.fullmatch(t):
-        for what, plain in targets(m[2]):
-            add("beside", plain > 1 and "cursor" in t.casefold(), True, what=what, side="after" if m[1].casefold() in ("after", "behind") else "before")
+        for what, plain in aims(m[2], dictating):
+            (not dictating or "cursor" in t.casefold()) and add("beside", plain > 1 and "cursor" in t.casefold(), True, what=what, side="after" if m[1].casefold() in ("after", "behind") else "before")
     elif m := GO.fullmatch(t):
         if e := EDGE.fullmatch(m[1]):
             if e[2] or " of " in e[0] or e[1].casefold() not in ("top", "bottom", "front") or "cursor" in t.casefold():
                 add("edge", bool(e[2]) or "cursor" in t.casefold(), what="end" if e[1].casefold() in ("end", "bottom") else "start", unit=(e[2] or "").casefold())
     elif m := MAKE.fullmatch(t):
         how, last = m[2].casefold(), m[2].casefold().split()[0]
-        for what, plain in targets(m[1]):
+        for what, plain in aims(m[1], dictating):
             if last in LOOKS:
                 add("look", plain > 1, plain < 2, what=what, key=LOOKS[last])
             else:
                 add("case", plain > 1, plain < 2, what=what, how="lower" if last in ("lower", "lowercase", "small") else "upper")
     elif m := CASE.fullmatch(t):
-        for what, plain in targets(m[2]):
+        for what, plain in aims(m[2], dictating):
             how = CASES[m[1].casefold()]
             if plain > 1 or how == "cap" or what[0] != "words" or not dictating:       # "all caps urgent" is a word he dictates
                 add("case", plain > 1, what[0] == "words", what=what, how=how)
     elif m := LOOK.fullmatch(t):
-        for what, plain in targets(m[2]):
+        for what, plain in aims(m[2], dictating):
             if plain > 1 or not dictating or what[0] == "that":
                 add("look", plain > 1, what[0] == "words", what=what, key=LOOKS[m[1].casefold()])
     elif m := REPLACE.fullmatch(t):
         for a, b, _ in reversed(cuts(m[1], "with", "by")):          # the longest that stands there: "tea with milk"
-            for what, plain in targets(a):
+            for what, plain in aims(a, dictating):
                 add("replace", plain > 1, True, what=what, to=heard(b))
     elif m := CHANGE.fullmatch(t):
         for a, b, _ in reversed(cuts(m[1], "to", "into")):
-            for what, plain in targets(a):
+            for what, plain in aims(a, dictating):
                 if plain > 1 or not dictating and what[0] == "words" and not re.match(r"(?:the|my) ", a, re.I):
                     add("replace", plain > 1, True, what=what, to=heard(b))
     elif m := SELECT.fullmatch(t):
-        for what, plain in targets(m[1]):
+        for what, plain in aims(m[1], dictating):
+            if dictating and re.match("(?:mark|highlight) (?:the|this|that) ", t, re.I) and what[2:3] == ["this"]:         # "Mark the word."
+                continue
             if plain > 1 or what[0] == "all" and re.match("select ", t, re.I) and not dictating:
                 what[0] == "that" or add("select", plain > 1, what[0] in ("words", "span"), what=what)
     elif m := DELETE.fullmatch(t):
-        for what, plain in targets(m[1]):
+        for what, plain in aims(m[1], dictating):
             if plain > 1 or what[0] == "that":
                 add("delete", plain > 1, what[0] in ("words", "span"), what=what)
     elif m := INSERT.fullmatch(t):
         for a, b, side in reversed(cuts(m[2], "before", "after", "behind", "in front of")):
             a = re.sub(r"^the words? ", "", a, flags=re.I)
             sign = heard(a) in SIGNS.values() or heard(a) in BREAKS.values()
-            for what, plain in targets(b):
+            for what, plain in aims(b, dictating):
                 if (plain > 1 or sign or m[1].casefold() == "insert") and heard(a) and what[0] not in ("all", "that") and "cursor" not in b.casefold():
                     add("insert", plain > 1 and m[1].casefold() == "insert", True, what=what, to=heard(a), side="after" if side in ("after", "behind") else "before")
     return out
@@ -585,7 +597,9 @@ class Place:
                     break
             to = self.base.Clone()
             to.MoveEndpointByRange(1, out, end)
-            if to.GetText(-1).endswith("\r"):       # in the middle of a line break that has two signs
+            if "\ud7ff" < to.GetText(-1)[-1:] < "\udc00":           # in the middle of an emoji
+                out.MoveEndpointByUnit(end, 0, 1)
+            elif to.GetText(-1).endswith("\r"):       # in the middle of a line break that has two signs
                 wide = out.Clone()
                 wide.MoveEndpointByUnit(end, 0, 1)
                 to.MoveEndpointByRange(1, wide, end)
@@ -907,11 +921,12 @@ def spoken(d, text):
     said = tongue.en(text)
     plain, steps = " ".join(words.clean(said)), readings(said, True)
     back = undo.asked(plain)
-    if d.amend and not d.held() and d.text == d.amend[0] and not d.raw and not d.picked and (back and "n" not in back and back.get("what", "text") == "text" or words.SCRATCH.match(plain)):
+    whole = re.search(r" last (?:sentence|line)$", plain)            # "delete the last sentence", said twice, takes two of them
+    if d.amend and not whole and not d.held() and d.text == d.amend[0] and not d.raw and not d.picked and (back and "n" not in back and back.get("what", "text") == "text" or words.SCRATCH.match(plain)):
         d.show(d.text, True)
         return undone(d)
-    if d.picked and words.SCRATCH.match(plain):
-        steps = [dict(do="amend", act="delete", what=["that"])]
+    if d.picked and words.SCRATCH.match(plain) and not whole:
+        steps = [dict(do="amend", act="unselect" if re.search(r"\b(?:undo|forget)\b", plain) else "delete", what=["that"])]
     if not steps and not d.picked or d.held():
         return False
     try:
@@ -927,7 +942,10 @@ def spoken(d, text):
             if st.a == st.b:                    # he clicked somewhere else meanwhile
                 d.picked = False
                 return False
-            step = dict(do="amend", act="replace", what=["that"], to=dictate.written(text, d.own, d.ordinary), said=True)
+            to = dictate.written(text, d.own, d.ordinary)
+            if not to.strip(" .,"):             # "Um." It stays selected
+                return True
+            step = dict(do="amend", act="replace", what=["that"], to=to, said=True)
         if not step:
             return False
     except Exception as e:                      # then it is typed, as before
@@ -972,7 +990,11 @@ def undone(d):
         d.s.log("note", text=f"amend: {e!r}"[:200])
         told = "I could not put it back"
     past and past.drop(deed)
-    renew(d)
+    try:                                        # the cursor may stand in the middle of a sentence
+        now = Place(d.s, d.s.host).read()
+    except Exception:
+        now = None
+    renew(d, now)
     d.tell(told)
     return True
 
@@ -981,7 +1003,7 @@ def unread(d, steps):
     """A box that does not tell what is in it. What he dictated there is known, so that can be changed; nothing can be selected."""
     if not d.box or not d.text or d.box.whole != d.text:
         return False
-    st = State(d.text)
+    st = State(spelling.real(d.text))
     step, _ = first(steps, st)
     p = step and plan(step, st)
     if not p:
@@ -996,7 +1018,8 @@ def unread(d, steps):
         d.show(text, True, True)
         if d.text == text and not d.wrong:
             d.tell(told)
-    was, now = d.text, d.text[:p.a] + p.new + d.text[p.b:]
+    was, now = d.text, st.text[:p.a] + p.new + st.text[p.b:]
+    now = spelling.again(now, was) or now
     become(now, p.said)
     d.amend = (now, lambda: become(was, "Your old text is back")) if d.text == now else None
     return True
