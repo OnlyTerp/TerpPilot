@@ -72,6 +72,9 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/deck.py` | pause, play, next, ads, and moving a video: which player is meant |
 | `src/phones.py`, `src/phonedesk.py`, `src/qr.py`, `src/ui/phone.html` | the phone as a remote control: the door and who gets in, what a phone may do here, the code it scans, and its page |
 | `src/nearby.py` | speech servers: hearing and talking with models that run in another program or on another PC |
+| `src/alike.py` | which one of several controls with the same name: the words the brain is told beside them |
+| `src/spots.py` | "the button at the bottom left": which controls lie there, told to a brain that sees no picture |
+| `src/placed.py` | rewriting: what kind of place the marked text stands in |
 | `src/fault.py` | where something went wrong, as a code for the report: kinds and places, never a message |
 | `src/rowbook.py` | which rows went into a form, so that a list that was cut off is not entered twice without a word |
 | `src/reflex.py`, `src/words.py` | short commands that need no model |

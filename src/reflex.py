@@ -8,6 +8,7 @@ import functools
 import re
 import unicodedata
 from collections import namedtuple
+from functools import lru_cache
 from urllib.parse import quote_plus, urlsplit
 
 import disguise
@@ -139,11 +140,17 @@ POINTED_TOO = {"the error", "the warning"}         # with nothing behind it that
 # "Search for the form and print it": the second half is no part of what is looked for
 MORE = re.compile(r" (?:and(?: then)?|then) (?:(?:print|forward|send|save|make|turn|put|set|take|close|mute|pause|copy|download|share|post|email|mail|add|delete|bookmark|skip|show|find|start|stop|minimize|maximize) (?:it|them|that|this|these|those|one|the|a|an|my|me|down|up|to)|(?:mute|unmute|pause|print|minimize|maximize|full ?screen)$)\b")
 ELSEWHERE = re.compile(r"(?:in|on) (?:a|an|another|a separate) (?:new |other |separate |different |fresh |second |private |incognito )*(?:tab|window) (?:for )?.+|.+ (?:in|on) (?:a|an|another) (?:new |other |separate |different |fresh |second |private |incognito )*(?:tab|window)")
-NO_BUTTON = re.compile(r"go (?:on|off|in|out|up|down|live)|(?:click|press|tap|hit|push|check|switch|get|show(?: me)?) on|show(?: me)? (?:more|off)|select all")       # no order for a button called "On", "More", "Live" or "All"
 WHICH_TAB = {"new", "empty", "blank", "other", "another", "different", "same", "current", "right", "left", "wrong", "next", "last", "previous", "top"}       # "open a new tab" is not the tab about New York
 KINDWORD = re.compile(r" (button|link|icon|page|section|option|menu|feed|timeline|screen)$")
 SAME = [{"home", "homepage", "home page"}, {"messages", "dms", "direct messages", "direct massages", "my dms", "chat"}, {"messages", "dms", "direct messages", "my dms", "inbox"}, {"notifications", "notifs", "alerts"},
         {"settings", "preferences"}, {"profile", "account", "my profile"}, {"explore", "search and explore"}, {"subs", "subscriptions"}, {"lists", "list"}]
+# "Select all" marks everything and is not the All tab, "go live" is not the page called Live, and "click on" is only half said. Unless a control is called exactly that
+NAMELESS = re.compile(r"(?:select|check) (?:all|everything)|show(?: me)? (?:more|less)|go (?:on|in|out|off|up|down|live)|check (?:in|out|on)|(?:click|press|tap|hit|push|open) (?:on|up)|(?:switch|get|show(?: me)?) on|show(?: me)? off")
+COUNTED = {*FIRSTS, "last"}             # "the first button" is not the button called First
+PLACED = COUNTED | {"new", "next", "previous", "other", "another", "blank", "empty"}        # "a new tab" is not the tab, or the button, called New
+NTH_NAMED = re.compile(rf"({'|'.join(FIRSTS)}) (?!page$)(.+?)(?: (button|link|icon))?")
+BESIDE = re.compile(r"(.+?)(?: (button|link|icon))? (?:next to|beside) (?:the |my )?(.+)|(.+?) (button|link|icon) for (?:the |my )?(.+)")
+SIDED = re.compile(r"(?!(?:left|right)(?: hand)? (?:button|link|icon)$)(?:(.+?)(?: (button|link|icon))? (?:on|to) the (left|right)(?: side)?|(left|right)(?: hand)? (.+?)(?: (button|link|icon))?)")
 SMALL = {"the", "a", "an", "my", "of", "for", "and", "on", "in", "to", "with", "from", "about", "that"}
 MAIL = {"mail", "mails", "email", "emails", "e", "inbox"}       # "e-mail" arrives as two words
 FOXES = {"firefox.exe", "zen.exe", "librewolf.exe", "waterfox.exe", "floorp.exe"}           # see gecko.py
@@ -749,46 +756,82 @@ def written(name):
     return re.sub(r"(?<=[^\W\d]) (?=[^\W\d])", "", " ".join(str(NUMBERS.get(w, w)) for w in plain_letters(name).replace("'", "").split()))
 
 
-HEARD = [(re.compile(p), to) for p, to in ((r"ph", "f"), (r"t?th", "0"), (r"ch", "C"), (r"sh", "S"), (r"c(?=[eiy])|z", "s"), (r"ck|c|q", "k"), (r"x", "ks"), (r"h(?![aeiouy])", ""), (r"(.)\1+", r"\1"))]
+@lru_cache(8192)
+def bald(word):
+    """Without its accents: "Müller" is written "muller" as well."""
+    return "".join(c for c in unicodedata.normalize("NFD", word) if not unicodedata.combining(c))
 
 
-def heard(word):
-    """What the ear keeps of a word: its consonants and where a vowel stands between them, which vowel comes first, and which one ends it."""
-    for rule, to in HEARD:
-        word = rule.sub(to, word)
-    word = re.sub(r"(?<=[^aeiouy])(?:ie|ei|ey|ee|i)$", "y", word)
-    word = re.sub(r"(?<=[^aeiouy])e$", "", word)
-    return re.sub(r"[aeiouy]+", ".", word), re.findall(r"[aeiouy]", word)[:1], word[-1:] if word[-1:] in "aouy" else ""
+@lru_cache(8192)
+def sound(word):
+    """How it is said: the same for "Anderson" and "Andersen", "Organisation" and "Organization", "Theatre" and "Theater". A vowel counts, "Shipping" is not "Shopping" and "Exports" are no "experts":
+    only one that is swallowed near the end or before an r, l or n in the middle, as in "Advisor" and "Katherine", may be another."""
+    if re.fullmatch(r"[^aeiou]*[aeiou]([^aeiou])\1(?:ing|er|ed)", word):
+        return word                             # "Filling" is not "Filing", nor "Dinner" a "diner"
+    x = re.sub(r"(?<=[bct])re$", "er", re.sub(r"^mac(?=[a-z]{4})", "mc", word).replace("ph", "f").replace("z", "s"))
+    x = re.sub(r"(?<=.)h", "", re.sub(r"[ck]+|q", "k", re.sub(r"c(?=[eiy])", "s", x)))
+    x = re.sub(r"[ae]e|ea", "e", re.sub(r"oe", "e", re.sub(r"ou", "o", re.sub(r"[ei]i|ie|y", "i", re.sub(r"(.)\1+", r"\1", x)))))
+    return re.sub(r"(?<=[aeiou])([^aeiou]+)[aeiou](?=[nrl](?:s?$|[aeiou])|n[tds])", r"\1a", x)
+
+
+HEARD = {"massage": "message", "massages": "messages"}          # one vowel apart, and speech recognition writes the one for the other. Never the other way round
 
 
 def alike(want, name):
-    """The same name in another spelling, "Kristen" and "Kristin". Letters alone do not tell: "contact" and "contract", "Marina" and "Martina", "shopping" and "shipping" are nearly the same
-    and mean something else, so it has to sound the same too. Nor "follow" and "unfollow", "subscribe" and "subscribed", "on" and "off", or two long numbers."""
-    a, b = want.split(), name.split()
-    return len(a) == len(b) and all(x == y or min(len(x), len(y)) > 4 and x.isalpha() and y.isalpha() and not x.startswith(y) and not y.startswith(x)
-                                    and difflib.SequenceMatcher(None, x, y).ratio() >= .8 and heard(plain_letters(x)) == heard(plain_letters(y)) for x, y in zip(a, b))
-
-
-@functools.lru_cache(4096)
-def called_all(text):
-    """label() of a label, kept for the same reason."""
-    said = words.clean(UNREAD.sub(" ", text))
-    left = [w for w in said if not COUNT.fullmatch(w)]
-    return " ".join([w for w in left if w not in NOISE] or left if len(left) < len(said) else left)
+    """The same name in another spelling, "Robin" and "Robin". Not "follow" and "unfollow", "subscribe" and "subscribed", "on" and "off". What only sounds nearly like it is a word of its own,
+    "contracts" and "Contacts", "installer" and "Installed", and so is every other number."""
+    a, b = [HEARD.get(x, x) for x in bald(want).split()], bald(name).split()
+    return len(a) == len(b) and all(x == y or min(len(x), len(y)) > 4 and x[0] == y[0] and not x.startswith(y) and not y.startswith(x) and not re.search(r"\d", x + y) and sound(x) == sound(y)
+                                    and (difflib.SequenceMatcher(None, x, y).ratio() >= .84 or len(a) > 1 and x.replace("y", "i") == y.replace("y", "i") or x[-2:] in ("re", "er") and sorted(x) == sorted(y)) for x, y in zip(a, b))
 
 
 def label(row):
-    """"Notifications (3 unread)" is the Notifications button, "Pull requests 1k+" the pull requests one. "new" on its own is a name."""
-    return called_all(row.get("label") or "")
+    return _label(row.get("label") or "")
 
 
-def on_page(want, rows, going=False):
+@lru_cache(8192)
+def _label(text):
+    """"Notifications (3 unread)" is the Notifications button, "Pull requests 1k+" the pull requests one. "new" on its own is a name, and "New message" is not the messages."""
+    whole = words.clean(text)
+    said = words.clean(UNREAD.sub(" ", text))
+    left = [w for w in said if not COUNT.fullmatch(w)]
+    fresh = NOISE if len(left) < len(whole) else NOISE - {"new"}
+    return " ".join([w for w in left if w not in fresh] or left)
+
+
+@lru_cache(8192)
+def bare_words(text):
+    """The words of a name, and the same with its numbers as digits."""
+    return " ".join(words.clean(text)), " ".join(words.numbers(text))
+
+
+def literally(want, row):
+    """Is it called exactly that? "Step two" is Step 2, but "that one" is not the page called 1."""
+    plainly, counted = bare_words(row.get("label") or "")
+    return plainly == want or " " in want and counted == bare_words(want)[1]
+
+
+def usable(row):
+    return (row["role"] in PRESSABLE or bool(row.get("seen")) and row["role"] == "Text") and row.get("web", True) and row.get("enabled") is not False
+
+
+def on_page(want, rows, going=False, kind=""):
     """The one visible control with that name. Two different ones are the brain's business, unless he wants to go there and only one
-    of them is a link (YouTube has a Shorts page and a Shorts filter)."""
+    of them is a link (YouTube has a Shorts page and a Shorts filter). kind: what he called it, "button" or "link"."""
     wanted = names(want)
-    able = [r for r in rows if (r["role"] in PRESSABLE or r.get("seen") and r["role"] == "Text") and r.get("web", True) and r.get("enabled") is not False]
-    hits = [r for r in able if label(r) in wanted] or [r for r in able if lead(r) == want] or [r for r in able if written(want) in (written(lead(r)), written(" ".join(words.clean(r["label"]))))] or [r for r in able if alike(want, label(r)) or alike(want, lead(r))]
-    exact = [r for r in hits if " ".join(words.clean(r["label"])) == want] or [r for r in hits if label(r) == want] or hits
+    able = [r for r in rows if usable(r)]
+    hits = [r for r in able if label(r) in wanted or literally(want, r)] or [r for r in able if lead(r) == want] or [r for r in able if want not in NUMBERS and written(want) in (written(lead(r)), written(" ".join(words.clean(r.get("label") or ""))))] or [r for r in able if alike(want, label(r)) or alike(want, lead(r))]
+    hits = hits or [r for r in able if len(want) > 4 and " " not in want and label(r).replace(" ", "") == want]         # "logout" is Log out
+    exact = [r for r in hits if literally(want, r)] or [r for r in hits if label(r) == want] or hits
+    if exact and not literally(want, exact[0]):
+        if any(r.get("enabled") is False and r["role"] in PRESSABLE and literally(want, r) for r in rows):
+            return None                         # the one he means cannot be pressed now, and "Submit (draft)" is another one
+        more = [x for r in able if r not in exact and (x := bare_words(r["label"])[0]).startswith(want + " ")]
+        counts = re.search(r"(?:^| )(?:inbox|cart|spam|drafts|messages|notifications|alerts|issues|pull requests|comments)$", want) and not re.search(r"\b(?:19|20)\d\d$", exact[0]["label"]) and not any(re.search(r"\d", x) for x in more)       # "Alerts 5" beside "Alerts settings". "Notes 3" can be a file
+        if more and not counts and not UNREAD.search(exact[0]["label"]) and re.search(r"\d$", exact[0]["label"]):
+            return None                         # "Report 2025" beside "Report March 2026": the number is no count, and either can be the report
+    if not going and not kind and any(r["role"] in ("Edit", "ComboBox", "CheckBox") and r.get("enabled") is not False and literally(want, r) for r in rows):
+        return None                             # the box called Email, or the button of that name beside it?
     links = [r for r in exact if r["role"] == "Hyperlink"]
     exact = links if going and links else exact
     places = {(r.get("value") or r["id"]) if r["role"] == "Hyperlink" else r["id"] for r in exact}
@@ -819,12 +862,92 @@ def field(said, rows, options):
     if n is None or r["role"] not in ("Edit", "Spinner") or not re.fullmatch(r"\d+", had) or not m[2].isdigit() and re.fullmatch(r"(?:19|20)\d\d", had):
         return None                         # a number has to stand in it now, and "twenty six" where 2024 stands is most likely 2026
     return r, str(n)
+def drawn_tab(name, rows):
+    return any(r["role"] == "TabItem" and name in (label(r), lead(r)) for r in rows)
+
+
+def in_full(text, said, rows):
+    """The longest part of what he said that is the whole name of something here: "Show more" and not More, "My account" and not Account, "Start now" and not Start."""
+    tries = []
+    for x in (START.sub("", " ".join(words.clean(text)) + " ").strip(), said):
+        m = AIM.fullmatch(x)
+        tries += [x, *([re.search(r"(?:^| )((?:the |my |that |this |a )?" + re.escape(m[2]) + ")$", x)[1], m[2]] if m else [])]
+        if m and m[1] and (m[2] == "okay" and re.search(r"(?i)\w okay\W*$", text) or words.DIGITS.get(m[2], "1") != "1"):       # "click okay", "click nine". "Click that one" is not the page called 1, and in "Click. Okay." he only broke off
+            tries.append(words.DIGITS.get(m[2], "ok"))
+    there = [r for r in rows if r["role"] in PRESSABLE and (r.get("label") or "").count(" ") < 12]
+    exact, counted = {bare_words(r["label"])[0] for r in there}, {bare_words(r["label"])[1] for r in there}       # as in literally(), for all of them at once
+    return next((x for x in dict.fromkeys(tries) if x and (x in exact or " " in x and " ".join(words.numbers(x)) in counted)), None)
+
+
+def one_of(want, rows, page):
+    """Which one of several with the same name: "the second edit button", "the edit button next to Ada", "the copy button on the right". Only where it can be seen from their places alone. (whether it was said, which one)"""
+    n = NTH_NAMED.fullmatch(want)
+    beside, sided = BESIDE.fullmatch(want), SIDED.fullmatch(want)
+    if not (n or beside or sided):
+        return False, None
+    name, kind = (n[2], n[3]) if n else (beside[1] or beside[4], beside[2] or beside[5]) if beside else (sided[1] or sided[5], sided[2] or sided[6])
+    same = [r for r in rows if r["role"] in PRESSABLE - {"TabItem"} and literally(name, r)]           # tabs are also listed when they are out of sight
+    if not same:
+        return False, None                      # "Top stories" is a name
+    if len(same) < 2 or not all("at" in r and usable(r) and not r.get("seen") for r in same) or len({r["role"] for r in same}) > 1:
+        return True, None
+    if same[0]["role"] not in dict(button=("Button", "SplitButton"), link=("Hyperlink",)).get(kind, PRESSABLE):
+        return True, None
+    middle, across = lambda r: (r["at"][1] + r["at"][3]) / 2, lambda a, b: a["at"][1] <= middle(b) <= a["at"][3]
+    if beside:
+        what = f" {beside[3] or beside[6]} "
+        by = [r for r in rows if r not in same and "at" in r and what in f" {bare_words(r['label'])[0]} "]
+        there = [r for r in same if any(across(x, r) or across(r, x) for x in by)]
+        tall = max((r["at"][3] - r["at"][1] for r in by), default=0) > 2.5 * min(r["at"][3] - r["at"][1] for r in same)
+        return True, there[0] if len(there) == 1 and not tall and all(across(x, there[0]) or across(there[0], x) for x in by) else None
+    if sided:
+        same.sort(key=lambda r: r["at"][0])
+        a, b = same[0], same[-1]
+        return True, (a if (sided[3] or sided[4]) == "left" else b) if len(same) == 2 and across(a, b) and across(b, a) and a["at"][2] <= b["at"][0] else None
+    same.sort(key=lambda r: (r["at"][1], r["at"][0]))
+    pairs, k = list(zip(same, same[1:])), FIRSTS[n[1]]
+    column = all(a["at"][3] <= b["at"][1] and a["at"][0] < b["at"][2] and b["at"][0] < a["at"][2] for a, b in pairs)
+    line = n[1] != "top" and all(across(a, b) and across(b, a) and a["at"][2] <= b["at"][0] for a, b in pairs)
+    links = [r["value"] for r in same if r["role"] == "Hyperlink" and r.get("value")]
+    other = any(r not in same and r["role"] != "Text" and f" {name} " in f" {bare_words(r['label'])[0]} " for r in rows)       # "Edit profile" may count for him
+    if k >= len(same) or not (column or line) or len(set(links)) < len(links) or other or not hasattr(page, "lands"):
+        return True, None
+    for r in same[:k + 1]:                      # one that lies under a bar at the edge is in the list, and he does not count it
+        x0, y0, x1, y1 = r["at"]
+        try:
+            if page.lands(r["at"], round((x0 + x1) / 2), round((y0 + y1) / 2)) is not True:
+                return True, None
+        except Exception:                       # it cannot be told, so it is not certain
+            return True, None
+    return True, same[k]
 
 
 def called(want, rows):
     """Is anything to press here called that? Two buttons of one name are nobody's to choose from, but he may mean one of them."""
     wanted = names(want)
     return any(r["role"] in PRESSABLE and label(r) in wanted for r in rows)
+
+
+# What he may call an icon that glyphs.py knows by its shape. Not what throws away, sends or shares, and not "mute": the crossed out speaker can mean that it is off, or turn it off
+SHAPES = {"close": "close|x|cross", "menu": "menu|hamburger", "settings": "settings|gear|cog|gear wheel|cogwheel", "search": "search|magnifying glass|magnifier", "plus": "plus", "minus": "minus", "back": "back", "forward": "forward", "up": "up", "down": "down",
+          "home": "home|house", "edit": "edit|pencil|pen", "save": "save|floppy|floppy disk", "download": "download", "upload": "upload", "print": "print|printer", "pause": "pause", "next": "next", "previous": "previous", "volume": "volume|speaker",
+          "microphone": "microphone|mic", "camera": "camera", "star": "star", "heart": "heart", "bell": "bell|notifications", "user": "user|person|profile", "mail": "mail|email|envelope", "attach": "attach|paperclip|paper clip", "link": "link|chain", "copy": "copy",
+          "refresh": "refresh|reload", "undo": "undo", "redo": "redo", "more": "more|three dots|dots", "filter": "filter|funnel", "calendar": "calendar", "lock": "lock|padlock", "eye": "eye", "folder": "folder"}
+
+
+def pictured(text, rows, press=False):
+    """The one painted icon that looks like that: "click the gear". Only a guess, so nothing if two look like it, or if any words there say it. press: only when he asks for a press, because "open settings" can be another thing."""
+    said, rows = plain(text), list(rows)
+    m = AIM.fullmatch(said)
+    if press and not (m and m[1]):
+        return None
+    want = KINDWORD.sub("", re.sub(r"^(?:the|my) ", "", m[2] if m else said))
+    guess = next((g for g, x in SHAPES.items() if want in x.split("|")), None)
+    hits = [r for r in rows if r["role"] == "Icon" and r.get("guess") == guess] if guess else []
+    known = {want, guess, *SHAPES[guess].split("|")} if guess else ()
+    if len(hits) != 1 or any(f" {x} " in f" {' '.join(words.clean(r.get(k) or ''))} " for r in rows for k in ("label", "value") for x in known):
+        return None
+    return hits[0]
 
 
 AD = re.compile(r"googleadservices\.com/|doubleclick\.net/|/aclk\?")
@@ -1203,7 +1326,8 @@ def find(text, page, look=None, desktop=None):
     titled = getattr(desktop, "titled", lambda name: None)
     if not aim:                                     # just "notifications", or "no, the home button"
         alone = KINDWORD.sub("", re.sub(r"^(?:the|my) ", "", said))
-        r = on_page(alone, look()) if len(alone.split()) <= 2 else None
+        whole = in_full(text, said, look()) if len(alone.split()) <= 2 and said != "not" else None         # "check now" is not Check if there is a Check now. "Not now" is said to us
+        r = on_page(whole or alone, look()) if len((whole or alone).split()) <= 2 else None
         if r:
             return Reflex("click", r, r["label"])
         return Reflex("app", alone, alone) if titled(alone) and not called(alone, look()) else None
@@ -1221,10 +1345,14 @@ def find(text, page, look=None, desktop=None):
         return Reflex("app", name, name)            # he said the app, so not its tab
     if not press:
         named = name in SITES or tab
+        if tab and name in FIRSTS and name != "top":
+            return Reflex("tab", tabs[FIRSTS[name]], tabs[FIRSTS[name]]["label"]) if FIRSTS[name] < len(tabs) and not any(r["role"] == "TabItem" for r in look()) else None
         t = tab_for(name, tabs, recent) if named else None
         if not t and tab and (t := tab_with(name, tabs, recent)) and (r := on_page(want, look(), True)):
             return Reflex("click", r, r["label"])   # a tab of the page itself is called that, and the other one only has the word somewhere in its name
         if t:
+            if tab and name not in SITES and drawn_tab(name, look()):
+                return None                     # the page has a tab of that name as well
             return Reflex("tab", t, t["label"])
         far = desktop.elsewhere(lambda found: tab_for(name, found, recent), page and page.at["window_id"]) if named and desktop else None
         if far:                                     # already open in another window: never open it twice
@@ -1236,12 +1364,15 @@ def find(text, page, look=None, desktop=None):
         if name in SITES:
             return None
     rows = look()                                   # also a tab drawn by the page itself, such as "For you"
-    if not press and called(said, rows):            # "Show more" and "Select all" are names as well, and then it is not "More" or "All"
-        r = on_page(said, rows)
+    if (whole := in_full(text, said, rows)) and (whole != want or not NAMELESS.fullmatch(said)):
+        r = on_page(whole, rows, not press)
         return Reflex("click", r, r["label"]) if r else None
-    if NO_BUTTON.fullmatch(said):
+    bare_, kind = KINDWORD.sub("", want), (KINDWORD.search(want) or [""])[0].strip()
+    if NAMELESS.fullmatch(said) or tab and want in PLACED or bare_ in COUNTED and kind not in ("", "page"):
         return None
-    r = on_page(want, rows, not press) or (None if called(want, rows) else on_page(KINDWORD.sub("", want), rows, not press))       # one of two "Next page" is not "Next"
+    if press and (one := one_of(want, rows, page))[0]:
+        return Reflex("click", one[1], one[1]["label"]) if one[1] else None
+    r = on_page(want, rows, not press) or (None if called(want, rows) else on_page(bare_, rows, not press, kind))       # one of two "Next page" is not "Next"
     if not r and web and not tabs and hasattr(page, "find") and (m := LISTED.fullmatch(want)):     # "the support channel" is a row that is called support
         name = m[1] or m[2]                         # not in a browser: there "the music channel" is not the Music link of the site
         r = on_page(name, rows, not press)
@@ -1249,7 +1380,7 @@ def find(text, page, look=None, desktop=None):
             return Reflex("list", name, name)       # an app such as Discord shows only a part of its lists
     if r:
         return Reflex("click", r, r["label"])
-    t = None if press else tab_for(KINDWORD.sub("", want), tabs)
+    t = tab_for(want, tabs, recent) if press and tab else None if press else tab_for(bare_, tabs)
     return Reflex("tab", t, t["label"]) if t else Reflex("app", name, name) if not press and not tab and titled(name) else None
 
 

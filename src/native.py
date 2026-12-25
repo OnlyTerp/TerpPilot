@@ -169,18 +169,48 @@ u.MonitorFromWindow.argtypes, u.MonitorFromWindow.restype = [w.HWND, w.DWORD], w
 u.MonitorFromPoint.argtypes, u.MonitorFromPoint.restype = [w.POINT, w.DWORD], w.HMONITOR
 
 
-def stretch(hwnd):
-    """How much Windows enlarges an app that cannot follow the scaling of its screen itself. 1.0 for apps that can.
-    Some ignore scaling. Many others take the one Windows had when he signed in, and are blown up like those on a second screen with more, or once he changes it."""
+u.GetWindowDpiAwarenessContext.argtypes, u.GetWindowDpiAwarenessContext.restype = [w.HWND], c.c_void_p
+u.GetAwarenessFromDpiAwarenessContext.argtypes = [c.c_void_p]
+u.MapWindowPoints.argtypes = [w.HWND, w.HWND, c.c_void_p, w.UINT]
+
+
+def scaled(hwnd):
+    """How much larger than it was drawn Windows shows a window, less than 1 when it is made smaller. An app that ignores display scaling is drawn for 96, and one that
+    only looks at it once for the scaling the main screen had when he signed in: it is right there, and enlarged or shrunk on every other screen."""
     x, y = w.UINT(), w.UINT()
     c.windll.shcore.GetDpiForMonitor(w.HMONITOR(u.MonitorFromWindow(hwnd, 2)), 0, c.byref(x), c.byref(y))
     own = u.GetDpiForWindow(hwnd)               # nothing for a window that is gone
-    return max(1.0, x.value / own) if own else 1.0
+    if not own or not x.value or u.GetAwarenessFromDpiAwarenessContext(u.GetWindowDpiAwarenessContext(hwnd)) == 2:
+        return 1.0                              # 2: it follows every screen by itself, also in the moment when it lies on two and has not changed yet
+    return x.value / own
+
+
+def stretch(hwnd):
+    """How much Windows enlarges an app that does not follow the scaling of the screen it is on. 1.0 for apps that handle it themselves."""
+    return max(1.0, scaled(hwnd))
 
 
 def zoom(hwnd):
     """How much bigger than at 100% this window is on the screen, also one that Windows blows up because it cannot do that itself."""
-    return stretch(hwnd) * (u.GetDpiForWindow(hwnd) or 96) / 96
+    return scaled(hwnd) * (u.GetDpiForWindow(hwnd) or 96) / 96
+
+
+def corner_of(high, wide, k, empty):
+    """How high and wide the window is in a picture that has it small, in the top left corner, with only black to the right of it and below. Nothing when it fills the picture:
+    since 0.84 the driver enlarges it itself. A plain white or grey side is no proof, a window can look like that. empty: is this part (left, top, right, bottom) all black?"""
+    h, v = round(high / k), round(wide / k)
+    return (h, v) if wide >= v + 8 and high >= h + 8 and empty((v + 4, 0, wide, high)) and empty((0, h + 4, wide, high)) else None
+
+
+def missing(hwnd, k):
+    """What a small picture lacks at its left and top, in its own pixels. The driver cuts off the frame that nobody sees, and one pixel, as wide as they are on the screen,
+    but the picture has them k times narrower: so a part of the window goes as well, and all the rest would be taken for something further left."""
+    r, box = w.RECT(), w.RECT()
+    u.GetWindowRect(hwnd, c.byref(r))
+    c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(hwnd), 9, c.byref(box), c.sizeof(box))
+    if not (r.left <= box.left + 1 < box.right - 1 <= r.right and r.top <= box.top + 1 < box.bottom - 1 <= r.bottom):
+        return 0, 0                             # then it cuts nothing
+    return tuple(round(v * (k - 1) / k) for v in (box.left + 1 - r.left, box.top + 1 - r.top))
 
 
 def scale_at(box):
@@ -191,27 +221,31 @@ def scale_at(box):
 
 
 def photo(hands, at, most=1500):
-    """The whole window for a brain that sees, base64, or nothing. An app that ignores display scaling is captured small, in the corner of an
+    """The whole window for a brain that sees, base64, or nothing. An app that ignores display scaling can be captured small, in the corner of an
     empty picture: that part is cut off, because the brain gives places as parts of the picture and would point far beside what it means."""
     k = stretch(at["window_id"])
     r = hands.call("get_window_state", **at, include_accessibility_tree=False, max_image_dimension=round(most * k))
     if not r["ok"] or not r.get("image") or k < 1.01:
         return r["ok"] and r.get("image") or None
     from PIL import Image
-    image, out = Image.open(io.BytesIO(base64.b64decode(r["image"]))).convert("RGB"), io.BytesIO()
-    wide, high = round(image.width / k), round(image.height / k)
-    if image.width < wide + 8 or not image.crop((wide + 4, 0, image.width, image.height)).getcolors(1):
-        return r["image"]                       # the rest is not empty, so it did fill all of it
-    image.crop((0, 0, wide, high)).save(out, "PNG")
+    image, out, box = Image.open(io.BytesIO(base64.b64decode(r["image"]))).convert("RGB"), io.BytesIO(), w.RECT()
+    if not (small := corner_of(image.height, image.width, k, lambda b: not image.crop(b).getbbox())):
+        return r["image"]
+    c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(at["window_id"]), 9, c.byref(box), c.sizeof(box))
+    less = min(1.0, image.width / max(1, box.right - box.left - 2))         # the driver made it smaller to fit
+    x, y = (round(v * less) for v in missing(at["window_id"], k))
+    page = Image.new("RGB", small[::-1])
+    page.paste(image, (x, y))
+    page.save(out, "PNG")
     return base64.b64encode(out.getvalue()).decode()
 
 
 def inside(hwnd):
     """The inside of a window on the screen, without its title bar and frame: left, top, right, bottom."""
-    r, p = w.RECT(), w.POINT(0, 0)
+    r = w.RECT()
     u.GetClientRect(w.HWND(hwnd), c.byref(r))
-    u.ClientToScreen(w.HWND(hwnd), c.byref(p))
-    return p.x, p.y, p.x + r.right, p.y + r.bottom
+    u.MapWindowPoints(hwnd, None, c.byref(r), 2)            # both corners at once: in a window laid out from right to left, as in Arabic, the first one is the right edge
+    return r.left, r.top, r.right, r.bottom
 
 
 def untouched():

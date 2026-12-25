@@ -6,6 +6,10 @@ import unicodedata
 from collections import Counter
 from urllib.parse import urlsplit
 
+import consent
+from consent import AGREES, HIS_BUTTON, HIS_OWN, NOTICE, WAITING, tells          # noqa: F401  what the page looks at first, see there
+
+
 
 def _any(text):
     """These words, one of them, as a rule. "_" stands for a space inside one."""
@@ -336,7 +340,6 @@ def leaves(r, url=""):
     asks = lambda x: urlsplit(x).query          # "Skip" may lead to "?step=payment" of this same page; what only keeps his choice says so
     return bare(to) != bare(url) or bool(asks(to)) and asks(to) != asks(url) and not re.search(r"(?i)cookie|consent|gdpr|privacy|reject|declin|refus|dismiss|close|hide", asks(to)) if url else "#" not in to
 
-WAITING = re.compile(r"(?:loading|please wait|one moment|just a (?:moment|second)|fetching|searching)\b[\w ,]{0,24}[.\u2026]*", re.I)
 HUMAN = re.compile(r"\bi(?:['\u2019]m| am) (?:not a robot|(?:a )?human)\b|\b(?:verify|confirm|prove)(?: that)? (?:you(?:['\u2019]re| are) (?:a )?(?:human|not a robot)|(?:you|your) human)|\bcaptcha\b|(?:press|click)(?: and| &) hold|"
                    r"kein roboter|ein mensch (?:sind|bist)|pas un robot|\b(?:no soy|non sono) un robot|não sou um robô|geen robot|nie jestem robotem|не робот|不是机器人|不是機器人|ロボットではありません|로봇이 아닙니다", re.I)
 CHECKING = re.compile(r"(?:just a moment|attention required|robot check|are you (?:a )?(?:human|robot)|human verification|access to this page has been denied)", re.I)       # the whole page is only that
@@ -384,9 +387,7 @@ def elsewhere(rows, does, n, i):
     return sum(rows[x]["role"] in PRESS for x in range(its, min(len(rows), i + 4)) if words(x) == its) > 1
 
 
-def notice(rows, url=""):
-    """The buttons of a cookie notice, by what they do: no, more, save, yes, close. Nothing if there is no notice.
-    A notice is words about cookies with a yes or a no right beside them; a recipe is not."""
+def _known(rows, url):
     does = {n: k for n, r in enumerate(rows) if r["role"] in PRESS and r.get("web", True) and r.get("enabled") is not False and not switch(r) for k in [kind(r["label"])] if k and not leaves(r, url)}
     if sum(k in ("yes", "no", "save") for k in does.values()) > 200:           # no notice has so many, and each is held against all around it
         return None
@@ -429,6 +430,19 @@ def notice(rows, url=""):
         if "yes" in found or n in soft or "no" in found and ("more" in found or "save" in found) or "save" in found and COOKIE.search(words):
             return found
     return None
+
+
+def notice(rows, url=""):
+    """The buttons of a cookie notice, by what they do: no, more, save, yes, close. Nothing if there is no notice.
+    A notice is words about cookies with a yes or a no right beside them; a recipe is not."""
+    found = _known(rows, url) or {}
+    if "no" not in found:
+        more = consent.notice(rows) or {}       # with the words of other languages, but only where he can plainly say yes and plainly say no: a recipe that uses cookies can be saved
+        no = more.get("no")
+        # the English ones are all known here: "Reject marketing cookies" and "Do not sell my data" leave the rest on
+        if no and ("yes" in more or "yes" in found) and not SOFT.fullmatch(plain(no["label"])) and not leaves(no, url) and not re.match(r"(?:i )?(?:reject|decline|refuse|deny|do not|don t|opt|disable|turn)\b", plain(no["label"])):
+            found = {**more, **found}
+    return found or None
 
 
 def rank(label, what, soft):
@@ -493,14 +507,17 @@ def closer(rows, box, url=""):
     if any(r["role"] == "Edit" and r.get("value") and r["label"] != r["value"] and not SEARCH.search(plain(r["label"])) for r in within) or \
             any(r["role"] == "Text" and AGE.search(plain(r["label"])) and any(x["role"] == "Button" and re.match(r"(?:yes|enter|exit|i am|i m|ja|oui|si|sim|over|under|confirm)\b", plain(x["label"])) for x in within[n + 1:n + 8]) for n, r in enumerate(within)):
         return []
+    own = lambda r, said=lambda r: " ".join(r["label"].replace("\u2019", "'").split()): HIS_BUTTON.fullmatch(said(r)) if r["role"] in PRESS else HIS_OWN.search(said(r))
     out, cross = [], []
     for n, r in enumerate(within):
         if r["role"] not in PRESS or r.get("enabled") is False or leaves(r, url):
             continue
+        if any(own(within[i]) for i in range(max(0, n - 8), min(len(within), n + 9))):       # "Discard draft?": closing that would answer something of his own for him
+            continue
         text, near = plain(r["label"]), within[max(0, n - 4):n + 5]
         if CROSS.fullmatch(r["label"]):
             cross.append(r) if not any(x["role"] == "Spinner" for x in near) else None      # beside a number of things it takes one out of the basket
-        elif SHUT.fullmatch(text) or LATER.fullmatch(text) or REMARK.fullmatch(" ".join(r["label"].replace("\u2019", "'").split())) or \
+        elif consent.CLOSE.fullmatch(" ".join(r["label"].split())) or SHUT.fullmatch(text) or LATER.fullmatch(text) or REMARK.fullmatch(" ".join(r["label"].replace("\u2019", "'").split())) or \
                 TURNS.fullmatch(text) and any(x["role"] == "Text" and PUSH.search(plain(x["label"])) for x in near) and any(x["role"] in PRESS and x is not r and OFFERS.match(plain(x["label"])) for x in near):
             out.append(r)
     return out + (cross if len(cross) == 1 else [])        # one cross closes something. Several take out what he has picked

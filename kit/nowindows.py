@@ -29,6 +29,8 @@ class Nothing(types.ModuleType):
     def __getattr__(self, what):
         if what.startswith("__"):
             raise AttributeError(what)
+        if what == "_handle":                   # where a library lies in memory: ctypes takes only a number for it
+            return 0
         made = type(what, (Exception,), {}) if what.endswith(("Error", "error")) else Nothing(f"{self.__name__}.{what}")
         setattr(self, what, made)
         return made

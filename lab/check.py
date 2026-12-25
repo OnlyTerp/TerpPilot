@@ -64,6 +64,7 @@ TESTS += ["devaddons_test.py " + x for x in ("code snippets editor", "git", "tra
 ELSEWHERE["board"] = "excalidraw.com in a Chrome"
 TESTS.append("broken_test.py held_habits held_settings half_emoji left_out held_layouts held_calendar full_disk")
 TESTS.append("pointat_test.py")
+TESTS.append("tablepic_test.py"); STRICT.add("tablepic")
 ELSEWHERE["drops"] = "Chrome and a hidden desktop"
 ELSEWHERE["yourown"] = "a hidden desktop"
 TESTS.insert(8, "speakers_test.py plain"); TESTS.insert(8, "ownwords_test.py plain"); STRICT.add("ownwords")
@@ -93,6 +94,7 @@ TESTS.append("filling_test.py")
 TESTS.append("winlist_test.py")
 TESTS.append("addon_together_test.py")
 TESTS.append("react_test.py"); STRICT.add("react")
+TESTS.append("fresh_test.py plain")
 
 TESTS.append("held_test.py plain")
 TESTS.append("jab_test.py")
@@ -158,6 +160,7 @@ TESTS.append("pdfdeep_test.py")
 TESTS.insert(20, "heed_test.py")
 TESTS.insert(20, "pdfform_test.py"); STRICT.add("pdfform")
 TESTS.append("local_test.py")
+TESTS.append("pressing_test.py")
 TESTS.append("pace_test.py")
 TESTS.append("ontime_test.py")
 TESTS.append("settingsdeep_test.py"); STRICT.add("settingsdeep")
@@ -222,6 +225,7 @@ TESTS.append("pc_paths_test.py")
 
 
 TESTS.append("byname_test.py"); STRICT.add("byname")
+TESTS.append("consent_test.py"); STRICT.add("consent")          # what is pressed away on a web page, and what never is
 TESTS.append("bullets_test.py words")          # without "words" it types lists into a Chrome
 TESTS.append("addon_share_test.py")
 TESTS.append("addon_words_test.py"); STRICT.add("addon_words")          # those without Python
@@ -282,6 +286,8 @@ def scripts(path, text):
 
 TESTS.append("connect_test.py")
 TESTS.append("digits_test.py")
+TESTS.append("glyphs_test.py")
+TESTS.append("odd_windows_test.py")
 TESTS.append("given_back_test.py")
 TESTS.insert(14, "first_things_test.py")
 TESTS.insert(17, "media_left_test.py")

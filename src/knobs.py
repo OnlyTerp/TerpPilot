@@ -51,14 +51,17 @@ def text_of(hwnd):
 
 def flat(text):
     """A menu entry's or an option's words, without its shortcut, its underlined letter and its three dots."""
-    return " ".join(re.sub(r"(?:\t.*|\.{3}|\u2026)$", "", str(text or "")).replace("&", "").split()).casefold()
+    return " ".join(re.sub(r"(?:\.{3}|\u2026)?(?: ?\t.*)?$", "", str(text or "").rstrip()).replace("&", "").split()).casefold()
 
 
 # "Pin (Ctrl+Shift+P)", "Pin Ctrl+Shift+P": many programs that are made of a web page write the shortcut into the name. One key alone counts only if nobody would name a thing like that
 MOD = r"(?:ctrl|control|strg|alt|altgr|option|shift|umschalt|skift|vaihto|maj|cmd|command|win|windows|super|meta)"
 KEY = r"(?:\S|f\d{1,2}|enter|return|esc|escape|tab|space|spacebar|backspace|del|delete|ins|insert|home|end|pgup|pgdn|page ?(?:up|down)|(?:arrow ?)?(?:up|down|left|right)|plus|minus|entf|einfg|eingabe|leertaste|pos1|ende|suppr|entr\u00e9e)"
 SHORTCUT = re.compile(rf"\s*(?:[(\[](?:(?:{MOD}\s?\+\s?)+{KEY}|f\d{{1,2}}|del|entf|suppr)[)\]]|\s(?:{MOD}\+)+{KEY})$")
-bare = lambda name: name if re.search(r"(?:ctrl|control|strg)\s?\+\s?alt\s?\+\s?(?:del|entf)", name) else re.sub(r"(?:\.{3}|\u2026)$", "", SHORTCUT.sub("", name))       # "Send Ctrl+Alt+Del" sends just that
+# "\u4fdd\u5b58(S)": where the words have no letters, the one to press with Alt stands behind them
+ALT = re.compile(r"(?<=\S)\s?[(\uff08][a-z][)\uff09]$")
+unlettered = lambda name: ALT.sub("", name) if re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", name) else name
+bare = lambda name: name if re.search(r"(?:ctrl|control|strg)\s?\+\s?alt\s?\+\s?(?:del|entf)", name) else re.sub(r"(?:\.{3}|\u2026)$", "", unlettered(SHORTCUT.sub("", name)))       # "Send Ctrl+Alt+Del" sends just that
 
 
 def one(want, names, what="here", loose=False):
@@ -226,11 +229,65 @@ def fix(window):
         pass
 
 
+LINES = {"DataItem", "ListItem", "TreeItem"}
+SLIDES = {"List", "Table", "DataGrid", "Tree"}       # these cut off what is scrolled out of them, and so does what says that it can scroll
+DROPS = {"ComboBox", "Menu", "MenuBar", "MenuItem"}       # what opens from one of these lies over everything around it
+
+
+def sized(e):
+    return (f := e.get("frame")) and f["w"] > 0 and f["h"] > 0 and (f["x"], f["y"], f["x"] + f["w"], f["y"] + f["h"])
+
+
+def in_view(row, rows, sure=False):
+    """Can this control be seen where it stands, or has it been scrolled out? A list can stand in a part that scrolls as well, so not only the nearest one counts. rows: the others, by number.
+    sure: it is about to be pressed, so what stands in a part without a size counts as hidden."""
+    a, up, done, clips = sized(row), rows.get(row.get("parent_index")), {id(row)}, False
+    while a and up and id(up) not in done:
+        done.add(id(up))
+        # in a tree the box of a folder is often only its own line, with what is in it below. And a part without a size of its own hides nothing, as far as telling goes
+        b = sized(up)
+        if sure and up.get("frame") and not b and not clips:
+            return False
+        if b and (up["role"] in SLIDES or "scroll" in (up.get("actions") or []) or not clips) and not (up["role"] in LINES and (clips or row["role"] in LINES)):
+            a, clips = (max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])), True
+            if a[0] >= a[2] or a[1] >= a[3]:
+                return False
+        if up["role"] in DROPS:
+            break
+        up = rows.get(up.get("parent_index"))
+    return bool(a)
+
+
+def line_no(e):
+    """Windows Forms calls every cell of a table after its line."""
+    text = e.get("label") or ""
+    return "Row " in text and (m := re.search(r"\bRow (\d+)\b", text)) and m[1] or None         # it is asked of every control several times, and hardly any has such a name
+
+
+def kept_rows(controls, most):
+    """What of a window is kept: its first controls, all that can be seen, and the rows that are chosen. Gives them by number, and how many rows and how many other controls were left out."""
+    every, keep, rows, others = {e["element_index"]: e for e in controls}, set(), 0, 0
+    chosen = [i for i, e in every.items() if e.get("selected") and e["role"] in LINES][:20]         # after Ctrl+A it is all of them
+    chosen, inside = set(chosen), {}
+    for n, (i, e) in enumerate(every.items()):
+        if n < most or i in chosen or e["role"] == "TabItem" or in_view(e, every):       # a tab can be pressed also where the row of them has no room for it
+            while i in every and i not in keep:           # with all it stands in: whether it can be seen goes by that
+                keep.add(i)
+                i = every[i].get("parent_index")
+    for i, e in every.items():
+        own = e["role"] in LINES or bool(line_no(e))
+        inside[i] = own or inside.get(e.get("parent_index"), False)
+        if i not in keep:
+            rows += own
+            others += not inside[i] and bool(e.get("label")) and e["role"] not in ("Thumb", "ScrollBar")
+    return {i: e for i, e in every.items() if i in keep}, rows, others
+
+
 def crowd(window, most=100):
-    """Which rows not to tell, and which to tell first. Parts of scroll bars and the numbers beside a table are nothing to anybody, and of a long table or list
-    the beginning is enough: every row costs reading time. What was looked for comes first, with the rest of its line."""
-    skip, first, lines, count = set(), set(), set(), {}
-    at = {i: m[1] for i, e in window.rows.items() if "Row " in (x := e.get("label") or "") and (m := re.search(r"\bRow (\d+)\b", x))}       # once for each, because a big window has thousands of them
+    """Which rows not to tell, which to tell first, how many are not told, and which can be seen where that is not the beginning. Parts of scroll bars and the numbers beside a table are nothing
+    to anybody, and of a long table or list what he sees and the beginning are enough: every row costs reading time. What was looked for comes first, with the rest of its line."""
+    skip, first, lines, groups, spans = set(), set(), set(), {}, []
+    at = {i: no for i, e in window.rows.items() if (no := line_no(e))}       # once for each, because a big window has thousands of them
     for i, e in window.rows.items():
         if window.sought and window.sought in f"{e.get('label') or ''} {e.get('value') or ''}".casefold():
             first.add(i)
@@ -239,12 +296,25 @@ def crowd(window, most=100):
     for i, e in window.rows.items():
         if e["role"] in ("Thumb", "ScrollBar") or e["role"] == "Header" and re.fullmatch(r"Row \d+|Top Left Header Cell", e.get("label") or ""):
             skip.add(i)
-        elif i not in first and (i in at or e["role"] in ("DataItem", "ListItem", "TreeItem")):
-            group = "table" if i in at else (e.get("parent_index"), e["role"])
-            count[group] = count.get(group, 0) + 1
-            if count[group] > most and not e.get("selected"):
-                skip.add(i)
-    return skip, first, sum(max(0, n - most) for n in count.values())
+        elif i not in first and (i in at or e["role"] in LINES):
+            up, done = e.get("parent_index"), {i}         # the list, and not the folder or the day that this one stands under
+            while up not in done and (box := window.rows.get(up)) and (box["role"] in LINES | {"Group"} or line_no(box)):
+                done.add(up)                    # a tree that is read while it changes can say that a part is inside of itself
+                up = box.get("parent_index")
+            groups.setdefault((up, "table" if i in at else e["role"]), []).append(i)
+    left = set()
+    for them in groups.values():
+        if len(them) > most:
+            seen = {i for i in them if in_view(window.rows[i], window.rows)}
+            told = set(sorted(them, key=lambda i: i not in seen)[:most]) | {i for i in them if window.rows[i].get("selected")}
+            left |= set(them) - told
+            if seen and min(seen) != them[0]:
+                spans.append(f"{min(seen)} to {max(seen)}")
+    more = len(left)
+    for i, e in window.rows.items():            # the cells of a row that is not told
+        if e.get("parent_index") in left and i not in first and e["role"] not in LINES and i not in at:
+            left.add(i)
+    return skip | left, first, more + window.cut[0], spans
 
 
 # ---- setting a value ------------------------------------------------------------

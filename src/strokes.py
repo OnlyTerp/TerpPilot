@@ -1722,7 +1722,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                     if not row:
                         raise Trouble("that control is gone")
             return spot, row, (row or {}).get("win") or window.at["window_id"]
-        if row and not in_view(row, {i: r.get("frame") for i, r in window.rows.items()}):
+        if row and not in_view(row, window.rows, sure=True):
             el = knobs.element(window, row)
             p = knobs.pattern(el, 10017, knobs.uia()[1].IUIAutomationScrollItemPattern) if el else None
             if p:
@@ -1730,7 +1730,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                 time.sleep(.05)
                 window.read()
                 spot, row = self.find(window, at)
-            if not in_view(row, {i: r.get("frame") for i, r in window.rows.items()}):
+            if not in_view(row, window.rows, sure=True):
                 raise Trouble(f"{row.get('label')!r} is out of view; scroll to it first")
         top = window.at["window_id"]
         for box in popups(top):                 # nothing under a message that waits for an answer can be pressed

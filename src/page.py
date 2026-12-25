@@ -45,6 +45,8 @@ ROLES = {50000: "Button", 50002: "CheckBox", 50003: "ComboBox", 50004: "Edit", 5
          50011: "MenuItem", 50013: "RadioButton", 50015: "Slider", 50016: "Spinner", 50019: "TabItem", 50020: "Text", 50024: "TreeItem",
          50026: "Group", 50029: "DataItem", 50031: "SplitButton"}
 WRAP = {"ListItem", "Group", "DataItem", "TreeItem"}                    # often just boxes around the real controls
+PRESSES = {"Button", "Hyperlink", "MenuItem", "TabItem"}        # what gets a press as a whole. A list with a box in it, or a tick box and its picture, is made of parts, and a line of a list often works only through the link in it
+ANSWERS = {12, 30, 43, 44, 45, 46, 62}          # and what takes one for itself, as the older interface counts them: menu item, link, button, tick box, choice, list, button with a list
 RUNTIME, RECT, KIND, NAME, FOCUS, ENABLED, AUTO, PASSWORD, OFF, VALUE, PICKED, TOGGLE = \
     30000, 30001, 30003, 30005, 30008, 30010, 30011, 30019, 30022, 30045, 30079, 30086
 SCROLLS, UNFOLDED, READONLY, CLASS, ABOUT, DEEP, SHARE, LISTS = 30058, 30070, 30046, 30012, 30159, 30055, 30056, 30104
@@ -1146,8 +1148,8 @@ class Page(Window):
             body.append("Passwords, codes and proof that he is human are his to give. If the goal needs one, do what comes before it, then end with fail and \"Your turn: \" and what he has to do. You go on after that.")
         if self.painted:
             body.append("Painted part, read from its picture:")
-            body += [f"[{i}] {r['role'].lower()}" + (f" {q(r['label'])}" if r["label"] else "") + (f" = {q(r['value'])}" if r["value"] else "")
-                     for i, r in self.painted.items() if self.sees or r["role"] != "Icon"]
+            body += [f"[{i}] {r['role'].lower()}" + (f" {q(r['label'])}" if r["label"] else "") + (f" = {q(r['value'])}" if r["value"] else "") + (f", looks like {r['guess']}" if r["role"] == "Icon" and not self.sees else "")
+                     for i, r in self.painted.items() if self.sees or r["role"] != "Icon" or self.guessed(r)]
         size = 0
         for n, line in enumerate(body):
             size += len(line)
@@ -1256,8 +1258,9 @@ class Page(Window):
                     p.QueryInterface(U.IUIAutomationScrollItemPattern).ScrollIntoView()
                     time.sleep(.15)
             left, top, right, bottom = max(b.left, d.left), max(b.top, d.top), min(b.right, d.right), min(b.bottom, d.bottom)
-            if right - left > 3 and bottom - top > 3:       # it cannot be moved: the middle of what is there
+            if right > left and bottom > top:               # it cannot be moved: the middle of what is there
                 return (left + right) // 2, (top + bottom) // 2
+            raise Stop(f"{r['label']!r} is outside the part of the page that shows")        # above it are the tabs and the address, and they would get the press
         except (comtypes.COMError, ValueError, AttributeError):
             pass
         return spot
@@ -1272,22 +1275,48 @@ class Page(Window):
 
     def lands(self, box, x, y):
         """Does a press here arrive in this box? True, or the boxes that would get it, from the inside out. The page is asked itself, so it also
-        works behind other windows. Its first answer to a question is a guess, the next one, a moment later, is right."""
-        top, out, self.docs = self.felt[1] if self.felt and self.felt[0] == (x, y) else None, [], []       # docs: which of them are pages
+        works behind other windows. Its first answer to a question is a guess, the next one, a moment later, is right. self.hits: the things themselves."""
+        top, out, self.docs, self.hits = self.felt[1] if self.felt and self.felt[0] == (x, y) else None, [], [], []       # docs: which of them are pages
         if not top:
             top = self.guess(x, y)
             time.sleep(.016)
         self.felt = None
         hit = top and top.accHitTest(x, y)
+        if isinstance(hit, int) and hit == 0:   # the page itself: there is nothing at this spot
+            hit = top
         while hit and not isinstance(hit, int) and len(out) < 40:
             hit = hit.QueryInterface(U.IAccessible)
             left, up, wide, high = hit.accLocation(0)
             out.append((left, up, left + wide, up + high))
+            self.hits.append(hit)
             if inside(out[-1], box):
                 return True
             self.docs.append(hit.accRole(0) == 15)
             hit = hit.accParent
         return out or True
+
+    def other(self, r, hits):
+        """Is one of these a control of its own, with another name than this one? "Save" on a card that is a link as a whole takes the press for itself.
+        A link to the very same address does the same whatever it is called: the picture, the title and "Red shoes, 49 euros" over both of them."""
+        names = {"", r["label"].strip(), self.named(r)}
+        to = str(r.get("value") or "") if r["role"] == "Hyperlink" else ""
+        to = to if to.startswith("http") and to.partition("#")[0] != (self.url or "").partition("#")[0] else None     # one that stays on this page is a button in disguise
+        return any((role := h.accRole(0)) in ANSWERS and (h.accName(0) or "").strip() not in names and not (to and role == 30 and h.accValue(0) == to) for h in hits)
+
+    def owns(self, r, box):
+        """After lands() said yes: does this control get the press, or something else that lies within its box? Only asked for what is a button or a link as a whole."""
+        if r["role"] not in PRESSES:
+            return True
+        hit, way = self.hits[-1] if self.hits else None, []
+        while hit and len(way) < 20:
+            left, up, wide, high = hit.accLocation(0)
+            at = left, up, left + wide, up + high
+            if inside(box, at):
+                return inside(at, box) and not self.other(r, way)       # up to the control itself, or past it: then it lies there without being part of it
+            way.append(hit)
+            hit = hit.accParent
+            hit = hit and hit.QueryInterface(U.IAccessible)
+        return not self.hits                    # the page did not say
 
     def guess(self, x, y):
         """Ask the page what lies there, and do not wait for the answer. Gives whom to ask again."""
@@ -1310,8 +1339,12 @@ class Page(Window):
                 if lines:
                     break
                 time.sleep(wait)
-            left, top, wide, high = lines[:4]
-            return (round(left + wide / 2), round(top + high / 2)) if len(lines) > 4 and wide > 4 and high > 4 else None
+            page = box_of(self.doc)
+            for left, top, wide, high in zip(*[iter(lines)] * 4) if len(lines) > 4 else ():
+                x, y = round(left + wide / 2), round(top + high / 2)
+                if wide > 4 and high > 4 and holds_spot(page, x, y):       # the first one can be above the edge
+                    return x, y
+            return None
         except (comtypes.COMError, ValueError, AttributeError):
             return None
 
@@ -1333,20 +1366,30 @@ class Page(Window):
         try:
             b = r["el"].CurrentBoundingRectangle
             box = b.left, b.top, b.right, b.bottom
-            got = self.lands(box, x, y)
+            got, near = self.lands(box, x, y), None
             if got is True:
-                return x, y
-            got = [*zip(got, self.docs)]
-            for a, b in ((.85, .25), (.15, .75), (.12, .5), (.88, .5), (.5, .15), (.5, .85)):        # a link over two lines has nothing of itself in the middle
-                spot = round(box[0] + a * (box[2] - box[0])), round(box[1] + b * (box[3] - box[1]))
-                if self.lands(box, *spot) is True:
-                    return spot
+                if self.owns(r, box):
+                    return x, y
+                near = x, y                     # within its box, but on something else that lies there
+            else:
+                got, hits = [*zip(got, self.docs)], self.hits
+            page = box_of(self.doc) if self.doc else box
+            l, t, wide, high = (m := max(box[0], page[0])), (n := max(box[1], page[1])), min(box[2], page[2]) - m, min(box[3], page[3]) - n      # what shows of it
+            for a, b in ((.85, .25), (.15, .75), (.12, .5), (.88, .5), (.5, .15), (.5, .85), (.95, .1), (.05, .9), (.05, .1), (.95, .9)):        # a link over two lines has nothing of itself in the middle
+                spot = round(l + a * wide), round(t + b * high)
+                if holds_spot(page, *spot) and self.lands(box, *spot) is True:
+                    if self.owns(r, box):
+                        return spot
+                    near = near or spot
+            if near:
+                return near
             holds, up, walk = [], r["el"], client().RawViewWalker
             while up := walk.GetParentElement(up):
                 q = up.CurrentBoundingRectangle
                 holds.append(((q.left, q.top, q.right, q.bottom), up.CurrentControlType == 50030))
             over, by = layer(got, holds), max(40, 27 * native.zoom(self.at["window_id"]))          # 40 was measured at 150%. A tick box of 24 points is 72 pixels wide at 300%
-            if over is None or inside(over, (box[0] - by, box[1] - by, box[2] + by, box[3] + by)):
+            foreign = over is not None and r["role"] in PRESSES and self.other(r, hits[:1 + max(n for n, q in enumerate(got) if q[0] == over)])
+            if over is None or not foreign and inside(over, (box[0] - by, box[1] - by, box[2] + by, box[3] + by)):
                 return x, y                     # only its own decoration, such as the drawn part of a tick box
             if knobs.clear_view(self, x, y) and self.lands(box, x, y) is True:      # a bubble that the pointer had brought up
                 return x, y
@@ -1391,7 +1434,7 @@ class Page(Window):
         no = (overlay.notice(self.body, self.url) or {}).get("no")
         no = no if no and inside(no["at"], over) else None      # a notice somewhere else on the page is not what is in the way
         for r in ([no] if no else []) + (overlay.closer(self.body, over, self.url) if popups else []):
-            if FIRST.search(r["label"]) or STRONG.search(r["label"]):
+            if FIRST.search(r["label"]) or STRONG.search(r["label"]) or overlay.AGREES.match(r["label"]):
                 continue
             try:
                 what = self.lying(over)         # first, because it takes a moment, and between looking and pressing there must be none
@@ -2936,6 +2979,10 @@ def without(box, rows, inside):
 
 def inside(a, b):
     return a[0] >= b[0] - 3 and a[1] >= b[1] - 3 and a[2] <= b[2] + 3 and a[3] <= b[3] + 3
+
+
+def holds_spot(box, x, y):
+    return box[0] <= x < box[2] and box[1] <= y < box[3]
 
 
 def box_of(el):
