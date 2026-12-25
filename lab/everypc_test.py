@@ -285,6 +285,26 @@ def out_of_reach():
         t = time.perf_counter(); got = [r[0] for _, some in f.all()[0] for r in some]; f.all(); f.close(); return time.perf_counter() - t < 4 and got == ["old.pdf"]
 check("  one that is out of reach by now does not hold up a search", out_of_reach)
 
+def far_away():
+    """Three folders on a server with a slow line. (how long he waits for a file that is known, whether a new one at the top is found, and one deep down)."""
+    roots = [HOME / f"far{n}" for n in range(3)]; lag = [0]
+    for r in roots:
+        for n in range(40): (r / f"in{n:02}").mkdir(parents=True)
+    (roots[0] / "invoice.png").write_text("x")
+    def refuse(*a): raise pywintypes.error(1, "CreateFile", "Incorrect function.")
+    def quiet(f): [t.join(9) for t in getattr(f, "rounds", ())]
+    def slow(d, only=None): time.sleep(lag[0]); return rows(d, only)
+    with instead((win32file, "CreateFile", refuse), (system.Files, "scan", staticmethod(slow)), (tidy, "index", lambda *a: [])):
+        f = system.Files(dict(documents=[roots[0]], downloads=[roots[1]], pictures=[roots[2]]), wait=0, used=HOME / "recent"); [f.ready[str(r)].wait(5) for r in roots]; time.sleep(.1); lag[0] = .01
+        look = lambda what: [os.path.basename(p) for p, *_ in f.find(what)[0]]
+        t = time.perf_counter(); known = look("invoice"); took = time.perf_counter() - t; quiet(f)
+        (roots[2] / "ticket.png").write_text("x"); f.blind.update(dict.fromkeys(f.blind, 0)); top = look("ticket"); quiet(f)
+        (roots[2] / "in39" / "passport.png").write_text("x"); f.blind.update(dict.fromkeys(f.blind, 0)); lag[0] = .003; deep = look("passport"); f.close()
+    return took, known, top, deep
+far = far_away()
+check("  on a slow line he does not wait for all of it when the file is known", lambda: far[1] == ["invoice.png"] and far[0] < .9 or print(far))
+check("  and a new file is found there, at the top and deep down", lambda: far[2:] == (["ticket.png"], ["passport.png"]) or print(far))
+
 def folder_of(name):
     f = object.__new__(system.Files); f.places, f.dirs = {}, {}
     with instead((system.os.path, "isdir", lambda p: str(p).casefold() == "d:\\")): return [str(x).upper() for x in f.where(name)]

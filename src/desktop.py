@@ -406,15 +406,27 @@ class Desktop:
             return (title, url) != was and site(urlsplit(url).hostname) == site(parts.hostname)
         return title != (was or [""])[0] and words.site(title) != title
 
+    @staticmethod
+    def called(name):
+        """What a window that shows this folder can have in its title."""
+        with contextlib.suppress(Exception):
+            import system
+            page.client()
+            return {name}.union(*map(system.shown_as, system.places().get(name, [])))
+        return {name}
+
     def folder(self, name):
         before, front = {x["window_id"]: x["title"] for x in self.windows()}, native.u.GetForegroundWindow()
         self.start(FOLDERS[name])
-        began = time.perf_counter()
+        began, names = time.perf_counter(), [{name}]
+        t = threading.Thread(target=lambda: names.append(self.called(name)), daemon=True)       # a folder on a server that is away can hold this up for long
+        t.start()
+        t.join(.2)
         while time.perf_counter() < began + 6:
             up = native.u.GetForegroundWindow()
             for x in self.windows():
                 new = x["window_id"] not in before or x["window_id"] == up and (up != front or x["title"] != before[up])        # a window, another one that shows it already, or a new tab in this one
-                if x["app_name"].casefold() == "explorer.exe" and (new or x["window_id"] == up and (name in x["title"].casefold() or time.perf_counter() > began + 3)):       # the folder he was in is not the answer while the other one may still come
+                if x["app_name"].casefold() == "explorer.exe" and (new or x["window_id"] == up and (any(n in x["title"].casefold() for n in names[-1]) or time.perf_counter() > began + 3)):       # the folder he was in is not the answer while the other one may still come
                     return self.front_of(x)
             time.sleep(.1)
         raise Stop(f"the {name} folder did not open")

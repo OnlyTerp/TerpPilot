@@ -673,6 +673,7 @@ def shows(path, program, title):
 class Files:
     """What is in his usual folders, kept in memory. Windows says which folder changed, and only that one is looked at again."""
     ask = None                                  # a test can put a stand-in here for the question to the Windows index
+    rounds = ()                                 # threads that look once more through the folders of self.blind: on a slow line that takes seconds, and on one that is away half a minute
 
     def __init__(self, places, wait=3, limit=40_000, used=None):
         self.places, self.dirs, self.dirty, self.limit = places, {}, set(), limit      # folder -> [(name, ending or "folder", bytes, made, changed)]
@@ -739,12 +740,19 @@ class Files:
         return out
 
     def again(self, root):
-        """Look through a folder of which Windows does not say what changes."""
+        """Look through a folder of which Windows does not say what changes. What lies nearest the top comes first, and a new file is mostly there."""
         try:
-            self.rest[root] = collections.deque([root])
-            self.walk(root, root, time.perf_counter() + 1.5)
+            self.rest.pop(root, None)
+            self.walk(root, root)
         finally:
             self.blind[root] = time.monotonic()
+
+    def waited(self, most):
+        """Gives those looks round a moment, all of them together. Are any still at it?"""
+        end = time.perf_counter() + most
+        for t in self.rounds:
+            t.join(max(0, end - time.perf_counter()))
+        return any(t.is_alive() for t in self.rounds)
 
     def fresh(self):
         """Look again at the folders Windows said have changed."""
@@ -754,7 +762,8 @@ class Files:
                 self.blind[r] = float("inf")
                 t = threading.Thread(target=self.again, args=(r,), daemon=True)
                 t.start()
-                t.join(1.7)                     # one that is out of reach by now can keep whoever asks for half a minute
+                self.rounds = [x for x in self.rounds if x.is_alive()] + [t]
+        self.waited(.3)                         # enough for a small folder, and for the top of a large one. Who finds nothing waits longer, see find()
         for d in [self.dirty.pop() for _ in range(len(self.dirty))]:
             root = next((r for r in self.roots if under(d, r)), None)
             if d.endswith("\\*"):
@@ -797,6 +806,7 @@ class Files:
         end = time.perf_counter() + 4 * (not known)
         behind = [r for r in self.roots if any(under(x, r) for x in roots) and not self.ready[r].wait(max(0, end - time.perf_counter()))]
         self.fresh()
+        more = self.waited(0)             # asked first: what it finds after the next lines is not in them
         with self.lock:
             there = [(d, rows) for d, rows in self.dirs.items() if any(under(d, r) for r in roots)]
         for r in [r for r in roots if r not in self.dirs]:                      # a folder outside the usual ones is looked through now, as far as a moment goes
@@ -832,6 +842,12 @@ class Files:
                 else:
                     found[os.path.join(d, name)] = (100, t, n)
         see((d, *r) for d, rows in there for r in rows)
+        if not found and more:
+            self.waited(1.5)
+            had = {d: set(rows) for d, rows in there}
+            with self.lock:
+                there = [(d, rows) for d, rows in self.dirs.items() if any(under(d, r) for r in roots)]
+            see((d, *r) for d, rows in there for r in rows if r not in had.get(d, ()))
         if not where and (want or when):        # what he opened himself, wherever it lies
             mine = {os.path.basename(p).casefold() for p in [*found, *near]} | {m[3].casefold() for m in may}
             far = [link for name, (t, link) in sorted(used.items(), key=lambda x: -x[1][0]) if name not in mine and a <= t <= b and
@@ -861,7 +877,7 @@ class Files:
             self.how += "; " * bool(self.how) + "not every photo was asked for its day; ask again and I go on"
         if not found and near:
             found, self.how = near, "not all of your words fit"
-        if not found and any(r in self.rest for r in slow):
+        if not found and (any(r in self.rest for r in slow) or self.waited(0)):
             self.how = "there is more in there than I got to; ask again and I go on"
         best = sorted(found.items(), key=lambda x: x[1][:2], reverse=True)
         return [(p, n, t) for p, (_, t, n) in best[:2000]], len(best), behind
@@ -913,6 +929,15 @@ class Shown(c.Structure):
 
 
 shell.SHGetFileInfoW.argtypes, shell.SHGetFileInfoW.restype = [w.LPCWSTR, w.DWORD, P, w.UINT, w.UINT], c.c_size_t
+
+
+def shown_as(folder):
+    """Its name on the disk, and the one on the screen: Documents is Dokumente in a German Windows. In small letters."""
+    info = Shown()
+    shell.SHGetFileInfoW(str(folder), 0, c.byref(info), c.sizeof(info), 0x200)
+    return {x.casefold() for x in (os.path.basename(folder), info.name) if x}
+
+
 PROGRESS = c.WINFUNCTYPE(w.DWORD, *[c.c_longlong] * 4, w.DWORD, w.DWORD, w.HANDLE, w.HANDLE, P)
 pc.k.CopyFileExW.argtypes, pc.k.CopyFileExW.restype = [w.LPCWSTR, w.LPCWSTR, PROGRESS, P, P, w.DWORD], w.BOOL
 
@@ -2261,9 +2286,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             raise Trouble("Windows does not know that file")
         shell.SHOpenFolderAndSelectItems(P(item), 0, None, 0)
         shell.ILFree(P(item))
-        info, folder = Shown(), os.path.dirname(path)
-        shell.SHGetFileInfoW(folder, 0, c.byref(info), c.sizeof(info), 0x200)
-        names = {x.casefold() for x in (os.path.basename(folder), info.name) if x} or {""}         # Documents is Dokumente on the screen of a German Windows
+        names = shown_as(os.path.dirname(path)) or {""}
         there = lambda: next((x[0] for x in self.windows() if x[2].casefold() == "explorer.exe" and any(n in x[3].casefold() for n in names) and native.kind(x[0]) == "CabinetWClass"), None)
         if not until(there, 5, .05):
             raise Trouble("the folder did not open")

@@ -255,6 +255,9 @@ def folders():
     got = ask((.4, {}, 6)); check("  or the other window that shows it already", got[0] == 6 and got[1] < 1.5, got)
     got = ask((9, {}, 5), title="Downloads - File Explorer"); check("  it is the one in front", got[0] == 5 and got[1] < .5, got)
     got = ask((9, {}, 5), title="Descargas"); check("  also when that has another name in his language", got[0] == 5 and got[1] < 4, got)
+    was, desktop.Desktop.called = desktop.Desktop.called, staticmethod(lambda name: {name, "descargas"})
+    try: got = ask((9, {}, 5), title="Descargas \u2013 Explorador de archivos"); check("  and at once when Windows tells that name", got[0] == 5 and got[1] < .5, got)
+    finally: desktop.Desktop.called = staticmethod(was)
     got = ask((9, {}, 77), front=77); check("  and when none comes up, that is said", "did not open" in str(got[0]), got)
 
 
