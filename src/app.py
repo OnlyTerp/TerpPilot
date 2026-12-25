@@ -2847,7 +2847,7 @@ class Session:
 
     def from_phone(self):
         """Is what runs right now a request from his phone? Then what that phone is called. Asked on the work thread, where a step is about to count as his own word."""
-        return getattr(self, "job", None) and getattr(self.job[3], "phone", False) or ""
+        return getattr(self, "job", None) and getattr(self.job[-1], "phone", False) or ""
 
     def call_off(self, back):
         """Ends this one request, wherever it is: in line, at work, or waiting for his part. All else goes on, above all what he asked for himself, so this is not stop()."""
