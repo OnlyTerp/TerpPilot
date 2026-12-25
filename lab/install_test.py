@@ -784,6 +784,7 @@ def choosing():
         asked.clear(), said.clear()
         configure.servers, configure.card, configure.quick = lambda: found.pop(0) if found else [], lambda: card, lambda *a: False
         configure.ollama, configure.sizes, configure.can, configure.roomy = lambda a: "x" if sizes else None, lambda r: sizes, lambda *a: [], lambda r, m: m
+        configure.cards, configure.others, configure.program = lambda: [card] if card else [], lambda: [], lambda name: ""
         configure.print = lambda *a, **k: said.append(" ".join(map(str, a)))
 
         def ask(question=""):

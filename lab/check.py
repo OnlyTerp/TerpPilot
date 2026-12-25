@@ -111,6 +111,7 @@ TESTS.insert(20, "onair_test.py words")
 
 
 TESTS.append("ways_test.py")
+TESTS.append("homemodel_test.py")
 TESTS.append("player_test.py"); ELSEWHERE["pill"] = ELSEWHERE["front"] = ELSEWHERE["boxes"] = "a hidden desktop"
 TESTS.insert(8, "silence_test.py"); STRICT.add("silence")          # with "window" the whole way by keys, on a hidden desktop
 

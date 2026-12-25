@@ -100,13 +100,38 @@ def sizes(root):
         return {}
 
 
-def card():
-    """Memory of the NVIDIA card in GB, or 0. Other makers' cards are not seen here."""
+def cards():
+    """Memory of each NVIDIA card in GB."""
     try:
         r = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10, creationflags=0x08000000)
-        return round(int(r.stdout.split()[0]) / 1024)
-    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
-        return 0
+        return [round(int(mb) / 1024) for mb in r.stdout.split() if mb.isdigit()]
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return []
+
+
+def card():
+    """Memory of the biggest NVIDIA card in GB, or 0. others() knows the cards of other makers."""
+    return max(cards(), default=0)
+
+
+def others():
+    """AMD's and Intel's graphics as Windows lists them: (name, GB, or None where it does not say). It keeps a card that was taken out, too."""
+    import winreg
+    out = []
+    for i in range(12):
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, rf"SYSTEM\CurrentControlSet\Control\Class\{{4d36e968-e325-11ce-bfc1-08002be10318}}\{i:04}") as key:
+                name = str(winreg.QueryValueEx(key, "DriverDesc")[0])
+                try:
+                    size = winreg.QueryValueEx(key, "HardwareInformation.qwMemorySize")[0]
+                    gb = round((int.from_bytes(size, "little") if isinstance(size, bytes) else int(size)) / 2 ** 30)
+                except (OSError, TypeError, ValueError):
+                    gb = None
+        except OSError:
+            continue
+        if re.search(r"(?i)\b(amd|radeon|intel|arc)\b", name) and (name, gb) not in out:
+            out.append((name, gb))
+    return sorted(out, key=lambda c: -(c[1] or 0))
 
 
 def quick(address, model):
@@ -167,11 +192,13 @@ def local(a):
     if not a.model and a.yes and len(shown) > 1:
         stop(f"There are several models, so say which one with -Model: {', '.join(shown)}")
     look, root = [], ollama(address)
-    big, room = sizes(root) if root else {}, card() if parts.at_home(dict(address=address)) else 0
+    big, mine = sizes(root) if root else {}, cards() if parts.at_home(dict(address=address)) else []
+    room = sum(mine)                                            # Ollama spreads a model over all of them when one is too small
+    space = f"{room} GB card" if len(mine) < 2 else f"{len(mine)} cards with {room} GB together"
     heavy = lambda m: room and big.get(m, big.get(m + ":latest", 0)) + 2 > room             # 2 GB for what it has to keep in mind
-    model = a.model or choose("Which model?", [(m, m + (f", {big[m]:.0f} GB" if m in big else "") + (f". Too big for your {room} GB card, so slow" if heavy(m) else "")) for m in shown], a.yes)
+    model = a.model or choose("Which model?", [(m, m + (f", {big[m]:.0f} GB" if m in big else "") + (f". Too big for your {space}, so slow" if heavy(m) else "")) for m in shown], a.yes)
     if heavy(model):
-        print(f"    {model} does not fit into your {room} GB card, so part of it runs on the processor and every answer takes long. docs/LOCAL.md says what fits")
+        print(f"    {model} does not fit into your {space}, so part of it runs on the processor and every answer takes long. docs/LOCAL.md says what fits")
     if root:
         look = can(root, model)
         try:
