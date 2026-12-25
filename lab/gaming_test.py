@@ -94,6 +94,8 @@ def rules():
     check("closed while quiet, then another game: both are put right in the end", ok and until(lambda: v.at == .8 and not G.old), (v.at, v2.at, G.old)); G.close()
     v.at = .32; (HOME / "gaming.json").write_text(kept); G = begin(); check("after a crash the next start puts it right", until(lambda: v.at == .8, 1) and until(lambda: not G.old), v.at); G.close()
     check("and the note of it is gone from the disk", json.loads((HOME / "gaming.json").read_text()) == {})
+    G = begin(); G.next, v.at, G.old = time.monotonic() + 60, .32, json.loads(kept); G.sounding(True); time.sleep(.6); low = v.at; G.sounding(False); time.sleep(.6)       # closed while quiet, and the voice talks just as it is open again
+    check("closed while quiet and opened again while the voice talks: it gets back what he had, not the quiet one", abs(low - .32) < .001 and abs(v.at - .8) < .001 and not G.old, (low, v.at, G.old)); G.close()
 
     # ---- what a stream should not see
     import native

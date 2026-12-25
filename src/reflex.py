@@ -237,7 +237,7 @@ LENGTHS = [(re.compile(x), y) for x, y in ((r"\b(?:an? )?quarter of an hour\b", 
 
 def quiet_for(text):
     """"Be quiet for ten minutes": how many seconds, or nothing. The marks he puts are kept: "for five minutes, two hours would be too long" is five minutes."""
-    said = re.sub(r"(?<=\d)[.,](?=\d{3}(?!\d))", "", tongue.en(text))         # 1,000 is a thousand, and 1.5 is one and a half
+    said = re.sub(r"(?<=\d)[.,](?=\d{3}(?!\d))", "", words.hushed(text))         # 1,000 is a thousand, and 1.5 is one and a half
     said, marks, parts = re.sub(r"(\d)[.,](\d)", r"\1point\2", said), set(), []
     for part in re.split(r"[,;:.!?\u2026\u2014]+", said):
         part = " ".join(words.clean(part))
