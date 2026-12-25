@@ -360,7 +360,42 @@ def plain(text):
     text = anew(re.sub(r"\byou tube\b", "youtube", text))
     said = casual(ended(text).strip())
     easy = casual(eased(said))
-    return easy if easy != said and any(rule.fullmatch(easy) for rule, *_ in FIXED) else said
+    return easy if easy != said and any(rule.fullmatch(easy) for rule, *_ in FIXED) else unaccented(said)
+
+
+# How the ears write the words of these commands when he has an accent: "wolume up", "scroll don", "mood it", "close dis tap". In a command of that shape they can only mean one thing.
+# Real words count only in the place given here. Left out is what may mean something else: "on mute", "tone it down", "go pack", "escape this", "lost tab", "scroll to the button", and "close this tap", which can be about water.
+MISHEARD = [(re.compile(p), right) for p, right in (
+    (r"\b(?:de|da|ze|za|zee|duh)\b(?= \w)", "the"), (r"\b(?:dis|zis|dees)\b", "this"), (r"\b(?:dat|zat)\b", "that"),
+    (r"\b(?:wolume|bolume|folume|volum|wolum|volumn|wolumn)\b|^valium(?= (?:up|down|op|don)\b)", "volume"), (r"\b(?:wideo|bideo|fideo|widio|vidio)\b", "video"), (r"\b(?:musik|muzik|moosic|muzic)\b", "music"),
+    (r"^(?:scrawl|scrol|skroll|scroal|escroll)\b(?= \w)", "scroll"), (r"^((?:scroll|volume|turn)(?: (?:it|that|this|(?:the|my) (?:volume|music|sound|video)))?) (?:don|done|dawn|dun|dunn|dow|dune|town)\b", r"\1 down"),
+    (r"^((?:scroll|volume|turn)(?: (?:it|that|this|(?:the|my) (?:volume|music|sound|video)))?) (?:op|ap|ub|hup)\b", r"\1 up"), (r"^(?:tern|tarn|toorn)(?= (?:it|that|this|up|down|(?:the|my) (?:volume|music|sound|video))\b)", "turn"),
+    (r"^(?:pose|boss)(?= (?:the|my) (?:video|music|song|movie|track|podcast|stream)$)|^(?:paws|pauze|pawz|poz)(?= \w)", "pause"), (r"^(pause|mute|unmute) (?:eat|id|et)$", r"\1 it"), (r"^(?:rezume|rezoom|resoom|rezum)\b", "resume"),
+    (r"^(?:mood|moot|mewt|myut|miut)(?= (?:it|this|that|the (?:sound|volume|pc|computer|video|stream|music))$)", "mute"), (r"^(?:un ?(?:mewt|myut|moot|mood)|un mute)\b", "unmute"),
+    (r"^((?:go to |switch to )?(?:the )?)(?:nex|nekst|nest|neck)(?= ta[bp]$)", r"\1next"), (r"\b(?:prewious|prefious|prebious|previus)\b", "previous"), (r"\b(next|previous|last) tap$", r"\1 tab"),
+    (r"^go (?:beck|bek|bec|bak|bach)\b", "go back"), (r"\b(?:forvard|forwart|forvart|vorward|foward)\b|(?<=^go )foreword\b", "forward"),
+    (r"^(?:refrech|refres|reefresh|rifresh|re fresh|refrash)\b", "refresh"), (r"^(?:relod|re load|riload|reeload)\b", "reload"), (r"\bpaige$", "page"), (r"^(?:skeep|eskip)\b", "skip"),
+    (r"^((?:scroll|volume|turn)\b.*) (?:a|ah|uh|eh) (?:bit|beat|beet|bid|bet)$", r"\1 a bit"), (r"^(scroll\b.*) (?:two|too|tu|ta) the (?=top$|bottom$)", r"\1 to the "),
+    (r"^(?:clothes|cloze|klose|claws|clause)(?= (?:this|that) tab$)", "close"),
+    (r"\b(?:full? (?:scream|skrin|skreen)|(?:fool|ful) ?screen)\b", "full screen"))]
+SAID_DIS = re.compile(r"^(?:close|clothes|cloze|klose) (?:dis|zis|dees|dat|zat) ta[bp]$")           # the accent is there for all to see, so the tap is a tab too
+MENDS = ("page", "scroll", "pc", "next tab", "full", "unfull")         # nothing that erases
+
+
+def unaccented(said):
+    """A short, harmless command the way it was meant, if that is what comes out. Anything else stays as it was heard, for the model."""
+    if not said or len(said.split()) > 9:
+        return said
+    if SAID_DIS.match(said):
+        return "close this tab"
+    meant = said
+    for wrong, right in MISHEARD:
+        meant = wrong.sub(right, meant)
+    if meant == said:
+        return said
+    meant = casual(meant)
+    level = LEVEL.fullmatch(meant)
+    return meant if NEXT_ONE.fullmatch(meant) or next((kind for rule, kind, _ in FIXED if rule.fullmatch(meant)), None) in MENDS or level and number(next(g for g in level.groups() if g)) is not None else said
 
 
 # "You can scroll down now", "maybe pause it or something". Only for what is as harmless as that: "you should follow" is talk as often as an order, and "you can look at my bank again" means every word.
@@ -422,7 +457,7 @@ def site_alone(said):
 def half(text):
     """May its last word still be on its way, or the next one? "Go to You" is how "go to YouTube" begins, and "get rid of that" how "get rid of that row" does."""
     end = (words.clean(text) or [""])[-1]
-    return end in ("this", "that") or end not in NAMED and any(x.startswith(end) for x in NAMED)
+    return end in ("this", "that", "dis", "dat", "zis", "zat") or end not in NAMED and any(x.startswith(end) for x in NAMED)
 
 
 THEN = re.compile(r"[\s,.;]*\b(?:and then|and|then)\b,?\s+(?=(?:(?:can|could) you |please |also |just |go ahead and |maybe )*"
