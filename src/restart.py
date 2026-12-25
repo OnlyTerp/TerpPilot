@@ -271,7 +271,7 @@ def spelled(m):
     return right + ("," if m[4] and sentence and flat(sentence[0]) in ASKS else "")
 
 
-GRADE = re.compile(r"\b(?:pass(?:ed|es|ing)?|fail(?:ed|s|ing)?|finish(?:ed|es|ing)?|complet\w+|graduat\w+|grades?|graded|scor\w+|aced)\b[^.!?\n]*$", re.I)          # "I passed German with an E"
+GRADE = re.compile(r"\b(?:pass(?:ed|es|ing)?|fail(?:ed|s|ing)?|finish(?:ed|es|ing)?|complet\w+|graduat\w+|grades?|graded|scor\w+|aced) (?:(?!for\b|to\b|with\b)[\w'\u2019]+ ){0,3}$", re.I)          # "I passed German with an E"
 COURSES = set("german latin greek french spanish english italian russian chinese japanese math maths physics chemistry biology history music art algebra calculus geometry geography economics statistics science drama religion ethics law".split())
 SILENT = set("ann lynn brown green clark thorn carolin katherin catherin kathryn christin jan joann leann roxann suzann diann corrin adrienn maryann lorrain charlott welsh dunn".split())
 

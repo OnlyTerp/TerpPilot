@@ -227,7 +227,7 @@ def web(m):
     if " " not in m[0]:
         return None                                 # it is written well already
     pre = re.sub(r" ", "", re.sub(r"(?: ?(?:forward )?slash){2} ", "//", re.sub(r" colon ", ":", m["pre"], flags=re.I), flags=re.I))
-    host = spelt(host) if " dot " in host.casefold() else host
+    host = re.sub(r"(?i)^w-w-w(?=\.)", "www", spelt(host) if " dot " in host.casefold() else host)
     return re.sub(r"(?i)(?<=w)dot", ".", pre).lower() + signs(host) + (signs(m["path"]) if " " in m["path"] else m["path"])
 
 
@@ -344,7 +344,7 @@ WHEN = re.compile(rf"\b(?:meet\w*|met|see (?:you|him|her|them)|call\w*|phone\w*|
                   rf"doctor|dentist|vet|due|deadline|delivery|deliver\w*|webinar|stand-?up|shift|works?|working|ready|join\w*|happen\w*|time|clock|o'clock|early|late|earlier|later|sharp|today|tomorrow|tonight|yesterday|morning|afternoon|evening|noon|midnight|night|every day|daily|{DAYS}|{MONTHS}|\d\d?:\d\d|[ap]\.?m)\b", re.I)
 NOT_WHEN = re.compile(r"\b(?:ovens?|thermostat|stove) $|\b(?:bak(?:e|es|ed|ing)|roast\w*|preheat\w*|weigh\w*|bench\w*|squat\w*|deadlift\w*|bids?|offers?|scores?|priced|valued)\b[^.!?\n]*$|"
                       r"\b(?:temperature|glucose|sugar|(?:blood )?pressure|cholesterol|pulse|heart rate|weight|speed|price|cost|cars?|trucks?|bus|train|i|he|she) (?:(?:is|was|are|were|'s|just|still|now|right|again|at least) )*(?:(?:doing|going|driving|sitting|sits|stands|standing|holding|steady|set|up|down|back) )+$|"
-                      r"\b(?:temperature|glucose|sugar|(?:blood )?pressure|cholesterol|pulse|heart rate|weight|speed|price|cost) (?!check|test|exam|appointment|screening|call|meeting|class)(?:[^\s.!?]+ ){0,5}?(?:is|was|are|were|be|came in|comes in) (?:(?:just|still|now|again|back|up|down) )*$", re.I)
+                      r"\b(?:temperature|glucose|sugar|(?:blood )?pressure|cholesterol|pulse|heart rate|weight|speed|price|cost) (?:(?!check|test|exam|appointment|screening|call|meeting|class|review|talk)[^\s.!?]+ ){0,5}?(?:is|was|are|were|be|came in|comes in) (?:(?:just|still|now|again|back|up|down) )*$", re.I)
 MEASURED = re.compile(r" (?:degrees|fahrenheit|celsius|pounds|kilos?|miles an hour|mph|rpm|dollars|euros)\b", re.I)
 
 
@@ -517,7 +517,7 @@ NO_YEAR = re.compile(rf" (?:vision|hindsight|cricket|people|persons?|dollars?|eu
 SEES = re.compile(r"\b(?:eyesight|visual acuity|vision (?:is|was|has|got|went|improved|dropped|tested|from)|(?:left|right) eye)\b[^.!?\n]*$", re.I)          # "from twenty forty to twenty twenty" is no year there
 
 
-BORN = re.compile(rf"\b(?:(?:birth ?year|(?<=the )year|year of \w+)(?: is| was|:)|born|founded|built|died|released|dated|vintage|{MONTHS}|\d\d?(?:st|nd|rd|th)?,?|\d{{4}}(?: (?:to|through|until|and|or)|,(?: and| or)?)) $", re.I)
+BORN = re.compile(rf"\b(?:(?:birth ?year|(?<!this )(?<!last )(?<!next )(?<!every )(?<!each )(?<!per )(?<!a )year|year of \w+)(?: is| was|:)|born|founded|built|died|released|dated|vintage|{MONTHS}|\d\d?(?:st|nd|rd|th)?,?|\d{{4}}(?: (?:to|through|until|and|or)|,(?: and| or)?)) $", re.I)
 
 
 def age(m):

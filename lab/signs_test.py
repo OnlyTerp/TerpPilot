@@ -76,7 +76,7 @@ SIGNS = {          # as the listener writes it down -> as it should stand in the
     "The R ampersand D team.": "The R&D team.",
     "The R & sign D team.": "The R&D team.",
     # percent, degree, marks behind a word
-    "We saved 50 percent sign on the order.": "We saved 50% on the order.", "It grew 50 percent sign this year.": "It grew 50% this year.",
+    "We saved 50 percent sign last year.": "We saved 50% last year.", "We save 5 percent sign every month.": "We save 5% every month.", "We saved 50 percent sign on the order.": "We saved 50% on the order.", "It grew 50 percent sign this year.": "It grew 50% this year.",
     "It grew 50% sign, and we are glad.": "It grew 50%, and we are glad.",
     "Between 50 percent sign and 60 percent sign.": "Between 50% and 60%.",
     "It is 20 degree sign outside.": "It is 20\u00b0 outside.",
