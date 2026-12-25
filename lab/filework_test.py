@@ -90,5 +90,16 @@ with mock.patch.object(media, "probe", lambda p: dict(seconds=5, sound=True)), m
      mock.patch.object(m, "join", lambda *a: None), mock.patch.object(m, "make", lambda job, e, i, source, tmp: (inside.append((tmp.parent, tmp.is_dir())), ("Ready.", []))[1]):
     m.edit(types.SimpleNamespace(after=None), dict(speed=2), some)
 check("the next video takes away what a crash left in his folder, and nothing that is in use or his", lambda: inside == [(RUN / "obs", True)] and not left.exists() and (now / "joined.mp4").exists() and all(p.exists() for p in some) and [p.name for p in (RUN / "obs").glob(".terp*")] == [now.name] or [p.name for p in (RUN / "obs").iterdir()])
+# ---- "stop" in the moment in which Windows starts a program for it
+import subprocess, workers
+from unittest import mock
+started, box = [], []
+def starts(line, **more): started.append(subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)); started[-1]._handle = started[-1].pid; m.jobs[-1].stop(); return started[-1]
+with mock.patch.object(workers, "bundle", lambda: box), mock.patch.object(workers, "end", lambda b: [p.kill() for p in b]), \
+     mock.patch.dict(sys.modules, win32job=types.SimpleNamespace(AssignProcessToJobObject=lambda b, h: b.append(started[-1]))), \
+     mock.patch.object(media, "subprocess", types.SimpleNamespace(Popen=starts, DEVNULL=subprocess.DEVNULL, PIPE=subprocess.PIPE)):
+    begin = threading.Event(); j = m.job("Cut", lambda job: begin.wait(20) and job.ffmpeg([], 1, "Cutting")); begin.set()
+    check("stopped just as its program was being started: that one ends as well", lambda: j.over.wait(5) and j.state == "stopped" and started[-1].wait(5) != 0)
+    started[-1].kill()
 
 print(f"{sum(good)} of {len(good)}"); sys.exit(sum(good) != len(good))

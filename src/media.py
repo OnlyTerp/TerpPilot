@@ -467,6 +467,8 @@ class Job:
         self.check()
         p = subprocess.Popen(line, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, creationflags=NOWINDOW | LOW, **more)
         win32job.AssignProcessToJobObject(self.box, int(p._handle))
+        if self.halted:                         # he said stop while Windows was starting it. The box was still empty then, and it would run to its end
+            self.kill(self.box)
         return p
 
     def helper(self, what, o, step):
