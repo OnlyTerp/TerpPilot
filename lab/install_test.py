@@ -164,6 +164,7 @@ def clean_install():
         out = icon(me / where / "TerpPilot.lnk")
         check(f"  the icon starts this copy: {where}", out[0] == str(first / ".venv/Scripts/pythonw.exe") and str(first / "src/start.py") in out[1] and "-E " in out[1], out)
     check("  and it says how to find it", "press the Windows key, type TerpPilot and press Enter" in said, said)
+    check("  and that it put one there, with the way to take it away", "an icon in your Start menu now. remove.cmd" in said and "an icon on your desktop now" in said, said)
     (me / "Programs/TerpPilot.lnk").unlink()
     icon(me / "Desktop/TerpPilot.lnk", HOME / "moved away/.venv/Scripts/pythonw.exe")
     said, code, called = setup(first, "-Keep", home="Zoë Müller")
@@ -187,6 +188,9 @@ def by_hand():
     root = tree("by hand", first)
     said, code, called = setup(root, *LOCAL, answers="n\nn\ny\n", DOCTOR="2")
     check("every question comes before the long wait", 0 < said.rfind("official installer") < said.find("Python packages"), said)
+    check("  it says what Cua Driver is for before it asks, and after the last question that it was the last, and how long it takes",
+          said.find("To click and type in your apps, TerpPilot needs Cua Driver") < said.find("https://cua.ai/driver/install.ps1?") and said.rfind("official installer") < said.find("No more questions until it is done.") < said.find("Python packages") and "than the 3 minutes" in said, said)
+    check("  one question for both ways to Claude Code", "Install it with winget, Anthropic.ClaudeCode, or if that fails with its official installer, https://claude.ai/install.ps1?" in said, said)
     check("a no is taken, and it says what that costs", "Left out. Without it" in said and "Left out. TerpPilot cannot start" in said and "web" not in called, said + called)
     check("only the sign-in missing: ready, an icon, and it starts when you say so", code == 0 and "Ready, except for signing in" in said and "icon Programs\\TerpPilot.lnk" in called and "desktop?" not in said and "start " in called and "start.py" in called, said + called)
     check("  after the long wait there is one question, and then what comes next", re.findall(r"(.+\?) \[Y/n\]", said[said.find("Python packages"):]) == ["    Start it now?"] and "It is starting" in said and "click Sign in on it, then press Ctrl+Alt+K and type: Open YouTube" in said, said)
@@ -407,6 +411,32 @@ def running():
             subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], **HIDDEN)
 
 
+def the_room():
+    """Hearing with the card needs 2.8 GB more, and Microsoft's runtime an administrator: both are said before the question."""
+    script = (PUBLIC / "src/install.ps1").read_text("utf-8")
+    body = script[script.index("function Say"):script.index("function Get-Why")] + script[script.index("function Get-Program"):script.index("function Get-File")] + script[script.index("function Test-Room"):script.index("# ---- and now everything that takes time")]
+    root, cut = HOME / "room [x]", body.index("function Test-Room")
+    root.mkdir()
+    file = root / "do.ps1"
+    for gpu, free, good_, two, want in (("auto", 5, False, False, "needs about 5.8 GB"), ("auto", 6, False, False, ""), ("auto", 2.5, True, False, "needs about 2.8 GB"), ("auto", 3, True, False, ""), ("on", 5, False, False, "needs about 5.8 GB"), ("on", 6, False, False, ""),
+                                        ("auto", 4.4, False, True, "needs about 4.5 GB"), ("auto", 4.6, False, True, "")):
+        drives = "'C:\\'" + (", 'D:\\'" if two else "")
+        file.write_text(f"""$Root = 'C:\\TerpPilot'; $Venv = {quoted(root)}; $Gpu = '{gpu}'; $good = ${str(good_).lower()}; $drives = @({drives}); $uses = @('ears'); $Keep = $false; $Yes = $false; $env:SystemRoot = 'nowhere'
+{body[:cut]}
+function nvidia-smi {{ '24576' }}
+function winget {{ 'the installer starts' | Out-Host }}
+function Update-Path {{}}
+function Ask-Yes($t) {{ Write-Host "asked: $t"; $true }}
+function New-Object {{ [pscustomobject]@{{ AvailableFreeSpace = {free} * 1GB }} }}
+{body[cut:]}
+"card: $card"
+""", "utf-8-sig")
+        r = subprocess.run([POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(file)], **HIDDEN)
+        said = r.stdout + r.stderr
+        check(f"-Gpu {gpu}, {free} GB free{', two drives' if two else ''}{', the rest is here' if good_ else ''}: " + (want or "it fits"), (want in said and "card: False" in said and "Hear with" not in said) if want else ("card: True" in said and "needs about" not in said), said)
+    check("  the administrator is announced before the question", -1 < said.find("Windows asks for an administrator") < said.find("asked: Microsoft's Visual C++ runtime is missing") < said.find("the installer starts"), said)
+
+
 def the_card():
     root = tree("card", first)
     said, _, _ = setup(root, "-Brain", "claude", "-Voice", "local", answers="n\n" * 9, STAND_CARD="8192")
@@ -534,10 +564,13 @@ def the_window():
     check("  the second time it is not fetched", "The window" not in said, said)
     (dist / "version").write_text("44.0.0")
     said, _, _ = setup(root, "-Keep", "-Yes", ELECTRON_MIRROR=at)
-    check("  an update brings the newer one", (dist / "version").read_text() == "44.13.3", said)
+    check("  an update brings the newer one", (dist / "version").read_text() == "44.13.3" and not (root / ".venv/old window").exists(), said)
     (dist / "version").write_text("44.0.0")
     said, _, _ = setup(root, "-Keep", "-Yes")
     check("  and without internet the old one stays", (dist / "electron.exe").is_file() and "Not there" not in said and "The one from before stays" in said, said)
+    check("  and get.ps1 is told, so that it does not call this set up to the end", (root / ".venv/old window").exists(), said)
+    setup(root, "-Keep", "-Yes", ELECTRON_MIRROR=at)
+    check("  until the next try brings the new one", (dist / "version").read_text() == "44.13.3" and not (root / ".venv/old window").exists())
     server.shutdown()
 
 
@@ -771,6 +804,12 @@ def getting():
     check("  a script is not asked anything, and nothing starts", code == 0 and "the newest there is" in said and "start " not in called, said + called)
     said, code, called = get(me, there, more=sits.replace("; ''", "; 'n'"), TERPPILOT_HOME=str(to))
     check("  n: it stays closed", "asked" in called and "start " not in called, called)
+    (to / ".venv/unfinished").write_text("")
+    get(me, there, **{**at, "more": sits.replace("$global:LASTEXITCODE = 0", "[IO.File]::WriteAllText(\"$env:TERPPILOT_HOME\\.venv\\old window\", ''); $global:LASTEXITCODE = 0", 1)})
+    (to / ".venv/unfinished").unlink()
+    said, code, called = get(me, there, **at)
+    check("  but its window did not get newer with it: the whole way", (to / ".venv/old window").exists() and "install.ps1" in called and "the newest there is" not in said, said + called)
+    (to / ".venv/old window").unlink(missing_ok=True)
     (to / ".venv/unfinished").write_text("")
     said, code, called = get(me, there, **at)
     check("  but its packages were cut off: the whole way", "install.ps1" in called and "the newest there is" not in said, said + called)
@@ -1115,7 +1154,7 @@ def the_proxy():
 
 if __name__ == "__main__":
     want = sys.argv[1:]
-    for part in (clean_install, by_hand, cut_off, the_ears, no_python, no_way_through, behind_a_company, wrong_places, running, the_card, the_long_wait, the_window, starting, getting, removing, choosing, the_health_check, the_proxy):
+    for part in (clean_install, by_hand, cut_off, the_ears, no_python, no_way_through, behind_a_company, wrong_places, running, the_room, the_card, the_long_wait, the_window, starting, getting, removing, choosing, the_health_check, the_proxy):
         if part is clean_install or not want or any(w in part.__name__ for w in want):
             print(f"\n{part.__name__.replace('_', ' ')}", flush=True)
             try:

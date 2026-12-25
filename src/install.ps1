@@ -313,8 +313,9 @@ if ($busy) {
     Stop-Here 'Another app, such as Claude or Codex, is using TerpPilot at the moment. Close that app, then run this again.'
 }
 if ($env:OneDrive -and $Root.StartsWith("$env:OneDrive\", 'OrdinalIgnoreCase')) { Warn "OneDrive copies everything in this folder to the cloud, and thousands of files are coming. $User\TerpPilot is a better place for it." }
+$drives = @($Root, $User | ForEach-Object { [IO.Path]::GetPathRoot($_) } | Select-Object -Unique)          # speech models go into the user folder
 if (-not (Test-Path -LiteralPath $Venv)) {
-    foreach ($d in @($Root, $User | ForEach-Object { [IO.Path]::GetPathRoot($_) } | Select-Object -Unique)) {
+    foreach ($d in $drives) {
         $free = (New-Object IO.DriveInfo $d).AvailableFreeSpace / 1GB
         if ($free -lt 3) { Stop-Here ('It needs about 3 GB, and drive {0} has {1:0.0} GB left. Make room, then run this again.' -f $d, $free) }
     }
@@ -365,7 +366,7 @@ $uses = $uses -split '\s+'
 $driver = Join-Path $env:LOCALAPPDATA 'Programs\Cua\cua-driver\bin\cua-driver.exe'
 $cua = -not (Test-Path -LiteralPath $driver)
 if ($cua) {
-    Say 'Cua Driver: it does the clicking and typing (open source, by Cua)'
+    Say 'To click and type in your apps, TerpPilot needs Cua Driver (open source, by Cua)'
     $cua = Ask-Yes 'Run its official installer, https://cua.ai/driver/install.ps1?'
     if (-not $cua) { Note 'Left out. Without it TerpPilot can talk, but not press or type anything.' }
 }
@@ -382,8 +383,19 @@ foreach ($who in 'claude', 'chatgpt') {
     $p = $plans[$who]
     Say $p.what
     $p.easy = [bool](Get-Command $p.with -ErrorAction SilentlyContinue)
-    if (Ask-Yes $(if ($p.easy) { "Install it with $($p.with.Replace('.cmd', '')), $($p.pack | Where-Object { $_ -match '[./]' })?" } else { "Run its official installer, $($p.from)?" })) { $get += $who }
+    if (Ask-Yes $(if ($p.easy) { "Install it with $($p.with.Replace('.cmd', '')), $($p.pack | Where-Object { $_ -match '[./]' }), or if that fails with its official installer, $($p.from)?" } else { "Run its official installer, $($p.from)?" })) { $get += $who }
     else { Note "Left out. TerpPilot cannot start without it: run install.cmd again for it, or to choose something else than $($p.name)." }
+}
+function Test-Room {         # for what the card needs, on top of the rest where that is not here yet
+    foreach ($d in $drives) {
+        $free = (New-Object IO.DriveInfo $d).AvailableFreeSpace / 1GB
+        $need = $(if ($good) { 0 } else { 3 }) + $(if ($drives.Count -eq 1) { 2.8 } elseif ($Root.StartsWith($d, 'OrdinalIgnoreCase')) { 1.3 } else { 1.5 })
+        if ($free -lt $need) {
+            Warn ('Hearing with your NVIDIA card needs about {0:0.0} GB, and drive {1} has {2:0.0} GB left. So the processor does the hearing. Once there is room: install.cmd -Keep -Gpu on' -f $need, $d, $free)
+            return $false
+        }
+    }
+    return $true
 }
 $card = $Gpu -eq 'on'
 if ($uses -contains 'ears') {
@@ -391,10 +403,12 @@ if ($uses -contains 'ears') {
     elseif ($Gpu -eq 'auto' -and -not $Keep -and (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
         $mb = 0; $null = [int]::TryParse("$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>$null | Select-Object -First 1)".Trim(), [ref]$mb)
         if ($uses -contains 'home' -and $mb -ge 6000 -and $mb -lt 14000) { Say 'Speech recognition'; Note "Your card has $([Math]::Round($mb / 1024)) GB, and the model needs all of it. So the processor does the hearing. -Gpu on changes that." }
-        elseif ($mb -ge 6000) { Say 'Speech recognition'; $card = Ask-Yes "Hear with your NVIDIA card? More accurate, about 2.8 GB more to download: 1.3 for its libraries, 1.5 for a bigger speech model. It takes 2.5 GB of the card's memory" }
+        elseif ($mb -ge 6000) { Say 'Speech recognition'; $card = (Test-Room) -and (Ask-Yes "Hear with your NVIDIA card? More accurate, about 2.8 GB more to download: 1.3 for its libraries, 1.5 for a bigger speech model. It takes 2.5 GB of the card's memory") }
     }
+    elseif ($card -and -not (Test-Path -LiteralPath (Join-Path $Venv 'Lib\site-packages\nvidia')) -and -not (Test-Room)) { $card = $false }
     if (-not (Test-Path "$env:SystemRoot\System32\msvcp140_1.dll")) {        # speech recognition is built with it, and a new Windows does not have it
         Say "Microsoft's Visual C++ runtime: speech recognition needs it"
+        if (Get-Command winget -ErrorAction SilentlyContinue) { Note 'It goes in for the whole PC, so Windows asks for an administrator, in a window of its own. If nobody here can say yes to that, answer no' }
         Get-Program 'Microsoft.VCRedist.2015+.x64' "Microsoft's Visual C++ runtime"
         if (-not (Test-Path "$env:SystemRoot\System32\msvcp140_1.dll")) { Warn 'Not there yet. If the check at the end cannot load speech recognition, install https://aka.ms/vs/17/release/vc_redist.x64.exe' }
     }
@@ -406,6 +420,8 @@ $libraries = $uses -contains 'ears' -and $card -and -not (Test-Path -LiteralPath
 $electron = Join-Path $Root 'src\shell\node_modules\electron'
 $want = "$((Get-Content -LiteralPath (Join-Path $Root 'src\shell\package.json') -Raw | ConvertFrom-Json).devDependencies.electron)".TrimStart('^', '~')
 $have = if (Test-Path -LiteralPath "$electron\dist\electron.exe") { "$(Get-Content -LiteralPath "$electron\dist\version" -ErrorAction SilentlyContinue)".Trim().TrimStart('v') }
+$behind = Join-Path $Venv 'old window'       # there while the window is older than it should be: get.ps1 does not call that set up to the end
+Remove-Item -LiteralPath $behind -ErrorAction SilentlyContinue
 $window = $have -ne $want           # an update may ask for a newer one, for its security fixes
 $script:At = 0
 $Of = 1 + [int]$cua + $get.Count + [int]$libraries + [int]($uses -contains 'ears') + [int]$window
@@ -419,6 +435,9 @@ if ($window) {          # it only waits for the network, so it comes while the r
     Get-ChildItem -LiteralPath $electron -Filter '*.part' | Where-Object { $_.Name -ne "$name.part" } | Remove-Item -Force -ErrorAction SilentlyContinue
     $coming = Start-Fetch "$from/$name" $zip
 }
+
+$long = if ($uses -notcontains 'ears') { 3 } elseif ($card) { 15 } else { 10 }          # as measured on new PCs, results/2026-12-23-setup-github.json. The one for a card is reckoned, from its 2.8 GB more
+Say "$(if (-not $Yes) { 'No more questions until it is done. ' })$(if ($good) { "Much of it is here already, so it takes less than the $long minutes of a first time" } else { "It takes about $long minutes on a fast connection" })"
 
 Step 'Python packages. The first time that is a few hundred MB, so it takes some minutes'
 if (-not (Install-Packages @('-r', (Join-Path $Root 'requirements.txt')))) { Stop-Here $Why }
@@ -446,7 +465,7 @@ foreach ($who in $get) {
     Step $p.app
     if ($p.easy) { & $p.with @pack | Out-Host; Update-Path }
     if ("$(& $Py $accounts $who)" -ne 'missing') { Note 'done'; continue }
-    if ($p.easy -and -not (Ask-Yes "That did not work. Run its official installer, $($p.from), instead?")) { continue }
+    if ($p.easy) { Note 'That did not work. Its official installer is next' }
     Start-Theirs $who $p.from $p.page
     Update-Path
     if ("$(& $Py $accounts $who)" -eq 'missing') { if ($why = Get-Known) { Warn $why }; Warn "It is not there yet. $Page" } else { Note 'done' }
@@ -496,7 +515,7 @@ if ($window) {
     Remove-Item -LiteralPath "$electron\new" -Recurse -Force -ErrorAction SilentlyContinue
     if (Test-Path -LiteralPath "$electron\dist\electron.exe") {
         if ("$(Get-Content -LiteralPath "$electron\dist\version" -ErrorAction SilentlyContinue)".Trim().TrimStart('v') -eq $want) { Note 'done' }
-        else { Note 'The one from before stays, and works. install.cmd -Keep tries again.' }
+        else { $null = New-Item -ItemType File -Force $behind; Note 'The one from before stays, and works. install.cmd -Keep tries again.' }
     }
     else { Note 'Not there. TerpPilot opens in Edge instead: it works, but without drawing on the screen. install.cmd -Keep tries again.'; if (Test-Path -LiteralPath $zip) { Note 'What has come of it so far stays, and it goes on from there.' } }
 }
@@ -526,7 +545,11 @@ foreach ($where in 'Programs', 'Desktop') {
     $folder = [Environment]::GetFolderPath($where)
     $old = "$(Get-Icon $folder)"; $other = $old.Trim() -and $old.Trim() -ne $starts -and (Test-Path -LiteralPath $old.Trim())         # a second copy of TerpPilot, which is still there
     # The Start menu always has one, because that is where people look. On the desktop -Keep only repairs: he may have thrown it away
-    if (($where -eq 'Programs' -or $old -or $Shortcut) -and -not ($other -and ($Keep -or ($where -eq 'Desktop' -and -not $Shortcut)))) { $places[$where] = Set-Icon $folder }
+    $new = -not $old
+    if (($where -eq 'Programs' -or $old -or $Shortcut) -and -not ($other -and ($Keep -or ($where -eq 'Desktop' -and -not $Shortcut)))) {
+        $places[$where] = Set-Icon $folder
+        if ($new -and $places[$where]) { Note "TerpPilot has an icon $(if ($where -eq 'Programs') { 'in your Start menu' } else { 'on your desktop' }) now. remove.cmd takes it away again" }
+    }
 }
 if ($Shortcut -and -not $places.Desktop) { Warn 'The icon could not be put on your desktop.' }
 $how = if ($places.Programs) { 'press the Windows key, type TerpPilot and press Enter' } elseif ($places.Desktop) { 'double-click TerpPilot on your desktop' } else { "double-click start.cmd in $Root" }
