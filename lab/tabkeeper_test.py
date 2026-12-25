@@ -237,6 +237,19 @@ def way():
         check(f"half a step does nothing: {step}", isinstance(r, tk.Trouble) and len(a.tabs_) == 5, r)
 
 
+def crosses():
+    """Which button of a tab closes it. A narrow one that plays sound may only have the one for its sound."""
+    def pick(*names):
+        some = [Fake(CurrentClassName=c, CurrentName=n) for c, n in names]
+        el = Fake(FindAll=lambda *a: Fake(Length=len(some), GetElement=lambda i: some[i]))
+        got = tk.Tabkeeper.cross(None, dict(el=el)); return got and got.CurrentClassName + got.CurrentName
+    was, page.client = page.client, lambda: Fake(CreatePropertyCondition=lambda *a: None)
+    try:
+        check("the cross", pick(("AlertIndicatorButton", "Mute tab"), ("TabCloseButton", "Close")) == "TabCloseButtonClose" and pick(("", "Schlie\u00dfen")) == "Schlie\u00dfen")
+        check("the button for the sound is none", pick(("AlertIndicatorButton", "")) is None and pick(("", "Mute tab")) is None and pick() is None)
+    finally: page.client = was
+
+
 def pages_too():
     """In a real browser, with the practice pages. Run it through lab/aside.py."""
     from hands import Hands
@@ -269,6 +282,6 @@ if "page" in sys.argv:
     pages_too()
 else:
     real = page.tabs, page.box_of, page.client
-    words_alone(); which_ones(); says(); way()
+    words_alone(); which_ones(); says(); way(); crosses()
     page.tabs, page.box_of, page.client = real
 print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.exit(bool(bad))

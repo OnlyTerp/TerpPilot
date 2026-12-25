@@ -1059,9 +1059,10 @@ def a_next_that_places_the_order_asks():       # its words say nothing, the page
         return one.risk(dict(do="click", id=len(them)), Fake(rows=them, body=list(them.values()), app="x", text="", title=title, url="", at=dict(window_id=0), read=lambda: None))
     T, total = lambda x: ("Text", x, None), ("Text", "Order total $59.90", None); card = [("Edit", x, None) for x in ("Card number", "CVC")]
     ask = [("Next", "Payment", total, *card), ("Continue", "Payment", *card), ("Continue", "Checkout", total, ("RadioButton", "Visa ending in 4242", True)), ("Complete", "Checkout", total), ("Weiter", "Kasse", T("Gesamtsumme 59,90 €"), ("RadioButton", "PayPal", True)),
-           ("Next", "Checkout", T("Step 3 of 3"), total), ("Next", "Your plan", T("By clicking Next you agree to pay $9.99 a month.")), ("Next", "Payment", T("You will not be charged. This is free."), total, *card)]
+           ("Next", "Checkout", T("Step 3 of 3"), total), ("Next", "Your plan", T("By clicking Next you agree to pay $9.99 a month.")), ("Next", "Payment", T("You will not be charged. This is free."), total, *card),
+           ("Get started", "Checkout", total, *card), ("Continue without insurance", "Checkout", total, *card), ("Get started", "Your plan", T("By clicking Get started you agree to be charged $99."))]
     free = [("Next", "Survey", T("Step 3 of 3")), ("Next", "Survey", T("How do you pay?"), ("RadioButton", "Credit card", True)), ("Continue", "Your cart", total), ("Next", "Welcome", T("This tour shows you around")), ("Next", "News", T("Plans cost $5 per month now")), ("Continue", "Sign up", T("By continuing you agree to our terms.")),
-            ("Continue shopping", "Checkout", total, ("RadioButton", "PayPal", True)), ("Back", "Payment", total, *card), ("Next", "Your orders", total, T("Visa ending in 4242"))]
+            ("Continue shopping", "Checkout", total, ("RadioButton", "PayPal", True)), ("Back", "Payment", total, *card), ("Continue shopping", "Payment", total, *card), ("Get started", "Welcome", T("This tour shows you around")), ("Continue as guest", "Checkout", total, ("RadioButton", "PayPal", True)), ("Next", "Your orders", total, T("Visa ending in 4242"))]
     wrong = [x[:2] for x in ask if not asks(*x)] + [x[:2] for x in free if asks(*x)]
     return not wrong or print("   ", wrong)
 def the_last_buttons_of_the_web_ask():        # what shops, offices and job sites write on them, only on a page: lab/webgate_test.py has all of them. A link that goes to a page with such a name stays free, a button of that name asks

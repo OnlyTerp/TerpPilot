@@ -110,6 +110,14 @@ def layouts():
     check("two things whose addresses begin alike are two", R.home("https://a.example/itm/bike-red") != R.home("https://a.example/itm/bike-blue"))
     for text, want, old in (("$49.99\nMembers pay $39.99", 49.99, None), ("$49.99\nShipping $5", 49.99, None), ("$600\n$80/mo", 600, None), ("$1,299.00 $999.00", 999, 1299), ("$49.99 RRP\n$39.99", 39.99, 49.99), ("$12\nNight lamp", 12, None), ("$18\n2 for $27", 18, None), ("$12.50 x 4\n$50", 50, None), ("$5\nCan opener", 5, None)):
         now, was, _ = R.costs(R.prices(text)); check(f"{text!r}", now and (now["value"], was and was["value"]) == (want, old) and now["per"] == "", (now, was))
+    for text, want, clear in (("$3.499", 3499, False), ("$0.125", .12, True), ("Rice \u00a33 500g", 3, True), ("$5 200 tablets", 5, True), ("1 299 kr", 1299, True), ("1 299,00 \u20ac", 1299, True), ("1.299 \u20ac", 1299, True), ("$1,299", 1299, True)):
+        now, _, sure = R.costs(R.prices(text)); check(f"{text!r} is {want}, {'surely' if clear else 'perhaps'}", (now["value"], sure) == (want, clear), (now, sure))
+    def post(line):
+        at = lambda n: (100, 30 * n, 400, 30 * n + 20)
+        some = [dict(id=10 * k + n, role="Hyperlink" if not n else "Text", label=x, value=f"https://shop.example/p/{k}" if not n else "", enabled=True, web=True, selected=None, is_password=False, at=(100, 150 * k + 30 * n, 400, 150 * k + 30 * n + 20)) for k in range(1, 6) for n, x in enumerate((f"Kettle number {k}", "$12", line))]
+        return {i.free for i in R.cards(some, ()) or []}
+    for line in ("Free shipping on orders $49+", "Free shipping $75+", "Free delivery with Walmart+", "Free shipping on 2+ items", "Free shipping for new customers"): check(f"{line!r} is not free for sure", post(line) == {None}, post(line))
+    for line in ("Free shipping", "Free delivery Thu, Dec 31", "Free shipping on all orders", "Free delivery on orders over $10"): check(f"{line!r} is free", post(line) == {True}, post(line))
     for line in ("20% off", "Best value", "Discount", "Free delivery", "Laptop bag", "Night owl club", "Free returns, no taxes", "4 x"):
         found = R.prices(f"Lamp\\nIn stock\\n{line}\\n$80\\n$100"); check(f"{line!r} above the price does not hide it", min((p["value"] for p in found if p["kind"] == "now"), default=0) == 80, found)
     check("20% off, now and before", [p["value"] for p in R.costs(R.prices("Lamp\nIn stock\n20% off\n$80\n$100"))[:2]] == [80, 100])

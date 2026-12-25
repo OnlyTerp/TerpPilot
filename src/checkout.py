@@ -61,7 +61,8 @@ ON = re.compile(r"(?i)\W*(?:(?:save|agree|accept|i agree|confirm|yes|ok|okay)\W+
                 r"continua|avanti|conferma|completa|concludi|fine|doorgaan|volgende|voltooien|afronden|bevestigen|dalej|zakończ|zatwierdź|potwierdź|fortsätt|nästa|slutför|далее|продолжить|завершить|devam|tamamla|次へ|続ける|完了|下一步|继续|完成|다음|계속|완료)\W*")
 FINISH = re.compile(r"(?i)\W*(?:complete|finish|finali[sz]e|abschlie(?:ß|ss)en|finaliser|terminer|finalizar|completar|terminar|concluir|completa|concludi|voltooien|afronden|zakończ|slutför|завершить|tamamla|完了|完成|완료)\b(?!.*\b(?:later|profile|survey|lesson|course|tour|setup|set-?up|task|registration|quiz|reading|editing|my account)\b)(?:\W+[\w'’]+){0,4}\W*")
 STARTS = re.compile(r"(?i)\W*(?:start|join|activate|unlock|get|become|claim|try|reserve|secure|continue|proceed|next|begin|abonn\w*|commencer|empezar|inizia|começar)\b(?:\W+[\w'’]+){0,5}\W*")
-STAYS = re.compile(r"(?i)\b(?:shopping|reading|browsing|exploring|as (?:a )?guest|without|later|started|help|directions|back|previous)\b")
+STAYS = re.compile(r"(?i)\b(?:shopping|back|previous|help|directions)\b")
+MILD = re.compile(r"(?i)\b(?:reading|browsing|exploring|as (?:a )?guest|without|later|started)\b")        # these too, unless the page asks for a card or says that this press pays
 FURTHER = re.compile(r"(?i)\b(?:to|next:?|zur?|zum|vers|à|a|al|alla|para|naar)\W+(?:the |your |la |le |l['’])?(?:shipping|delivery|address|cart|bag|basket|review|payment|checkout|details|summary|order review|versand|lieferung|adresse|zahlung|kasse|livraison|paiement|env[ií]o|pago|spedizione|pagamento|entrega|bezorging|betaling)\b")
 CARD_NO = re.compile(r"(?i)card ?-?(?:number|no\b)|cc-?(?:num|number)\b|kartennummer|num[ée]ro de (?:la )?(?:carte|tarjeta)|número do cartão|numero (?:della )?carta|kaartnummer|numer karty|kortnummer|\biban\b|номер карты|カード番号|卡号|카드 ?번호")
 CARD_MORE = re.compile(r"(?i)\bcv[cvn]2?\b|security code|expir|exp(?:\.|iry)? ?date|valid (?:thru|until)|\bmm ?/ ?(?:yy|jj|aa)|prüf(?:nummer|ziffer)|ablaufdatum|gültig bis|cryptogramme|code de sécurité|código de seguridad|caduc|venc|valid(?:ade|ité)|scadenza|vervaldatum|data ważności|name on (?:the )?card|karteninhaber|titulaire|titular|account holder|kontoinhaber")
@@ -88,6 +89,10 @@ def amount(text):
     if not m:
         return None
     x = re.sub(r"[\s'\u2019]", "", m[0])
+    if re.search(r"[$\u00a3]\s?$", text[:m.start()]) and (apart := re.match(r"(\d+) \d", m[0])):
+        x = apart[1]                            # "$5 200 tablets": dollars and pounds have no space in them
+    if re.match(r"0[.,]\d{3}", x):
+        return Decimal(x.replace(",", "."))      # "$0.125"
     cut = re.fullmatch(r"(.*)[.,](\d{1,2})", x)         # three digits behind the last mark are thousands
     whole, part = cut.groups() if cut else (x, "0")
     return Decimal(f"{re.sub('[.,]', '', whole) or 0}.{part}")
@@ -456,7 +461,7 @@ def costs_as(label, row, rows, title, url, name):
     sums = effects.totals(text)
     card = not sure and card_boxes(rows)
     if not sure and not card:
-        if further or not (on or finish) or not sums:
+        if MILD.search(label) or further or not (on or finish) or not sums:
             return None
         past = PAST.fullmatch(title.split(" - ")[0].split(" | ")[0]) or any(r["role"] == "Text" and PAST.fullmatch(r.get("label") or "") for r in rows)
         paid = ENDING.search(text) and (PLACE.search(f"{title} {url}") or any(r["role"] == "Text" and len(r.get("label") or "") < 40 and PLACE.search(r["label"]) for r in rows)) and not past

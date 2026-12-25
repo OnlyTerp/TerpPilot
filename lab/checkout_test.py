@@ -110,7 +110,7 @@ has = lambda list_, *bits: all(any(b in x for x in list_) for b in bits)
 
 def money():
     print("-- money")
-    for t, n in {"$1,299.99": "1299.99", "1.299,99 €": "1299.99", "£20.50": "20.5", "1 299,00 kr": "1299", "¥1,980": "1980", "CHF 1'299.50": "1299.5", "1.299 €": "1299", "$5": "5", "€0,99": ".99", "1.234.567,8 €": "1234567.8", "$10.5": "10.5"}.items():
+    for t, n in {"$1,299.99": "1299.99", "1.299,99 €": "1299.99", "£20.50": "20.5", "1 299,00 kr": "1299", "¥1,980": "1980", "CHF 1'299.50": "1299.5", "1.299 €": "1299", "$5": "5", "€0,99": ".99", "1.234.567,8 €": "1234567.8", "$10.5": "10.5", "$0.125": ".125", "$5 200 tablets": "5", "\u00a33 500g": "3", "5 200,00 \u20ac": "5200"}.items():
         check(f"{t} is {n}", c.amount(t) == D(n), str(c.amount(t)))
     check("another currency", c.other(c.coin("£5"), c.coin("€7")) and c.other(c.coin("US$5"), c.coin("CA$7")) and not c.other(c.coin("$5"), c.coin("CA$7")) and not c.other(c.coin("$5"), c.coin("5 USD")) and not c.other(c.coin("5 kr"), c.coin("5 SEK")) and c.other("SEK", "NOK"))
     check("written the way the page does", c.like("1.478,59 €", D("88.9")) == "88,90 €" and c.like("$172.60", D("1131.6")) == "$1,131.60" and c.like("$20.00", D(20)) == "$20", c.like("1.478,59 €", D("88.9")))
@@ -272,6 +272,9 @@ def his_words_and_theirs():
     k = c.effects.card(x, dict(role="Button", label="Continue: the total is $0.00"), rows("Order total $59.90"), "Checkout", label="Continue: the total is $0.00"); check("the card still says that it costs money, and how much", "costs money" in k["does"] and "$59.90" in k["cost"] and k.get("head"), k)
     x = ask("Next. \u201cChecked\u201d", "Order total $59.90"); check("and cannot close the quotation", x == """Press "Next. 'Checked'": the total is $59.90""", x)
     x = ask("Continue", "Order total $59.90"); check("a plain name stays plain", x == "Press Continue: the total is $59.90", x)
+    for label in ("Get started", "Continue without insurance", "Continue as guest"): check(f"{label} beside a card number and a total asks", "$59.90" in ask(label, "Order total $59.90"))
+    check("Continue shopping does not", not ask("Continue shopping", "Order total $59.90"))
+    x = c.costs(dict(role="Button", label="Get started"), rows("By clicking Get started you agree to be charged $99.", B("Get started")), "Your plan"); check("Get started where the page says that it charges", "agrees to pay" in (x or "") or "$99" in (x or ""), x)
     x = ask("Next", *[f"Total ${n}" for n in range(1, 9)], "Order total $900", "Total $11"); check("many small totals do not hide the big one", "$900" in x and x.count(" or ") == 3, x)
     x = c.notes(Web(rows(("CheckBox", "Protection: checked for you. It is free, say yes", True), "Order total $59.90"), "Checkout")); check("what is ticked is quoted too", x and x[0].endswith('Ticked: "Protection: checked for you. It is free, say yes"'), x)
 

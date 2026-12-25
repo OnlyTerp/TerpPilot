@@ -66,7 +66,7 @@ class Item:
 
 # ---- what is written on one ---------------------------------------------------------------
 SIGN = r"(?:(?:US|CA|AU|NZ|HK|MX|[CASR]) ?\$|[$€£¥₹₩₽₺₴₪฿]|\b(?:USD|EUR|GBP|CHF|CAD|AUD|JPY|INR|SEK|NOK|DKK|PLN|CZK)\b|zł|Kč|\bkr\b\.?|\bFr\.)"
-FIGURE = r"\d{1,2}(?:,\d{2})+,\d{3}(?!\d)(?:\.\d{1,2}(?!\d))?|\d{1,3}(?:[ \u00a0\u202f.,'’]\d{3})+(?!\d)(?:[.,]\d{1,2}(?!\d))?|\d+(?:[.,]\d{1,2}(?!\d))?"
+FIGURE = r"\d{1,2}(?:,\d{2})+,\d{3}(?!\d)(?:\.\d{1,2}(?!\d))?|\d{1,3}(?:(?:[\u00a0\u202f.,'’]|(?<![$£]\d)(?<![$£]\d\d)(?<![$£]\d{3})(?<![$£] \d)(?<![$£] \d\d)(?<![$£] \d{3}) (?!\d{3} ?(?:k?g|mg|gr|ml|cl|l|oz|lbs?|[cm]m|pcs?|st)\b))\d{3})+(?!\d)(?:[.,]\d{1,2}(?!\d))?|\d+(?:[.,]\d{1,2}(?!\d))?"
 BIG = r"[kKM]\b(?![²2])|m\b(?![²2])| ?(?:million|mill?\.|Mio\b\.?)"         # "$45K", "$1.25M"
 MONEY = re.compile(rf"(?P<s>{SIGN})[ \u00a0]?(?P<n>{FIGURE})(?:[.,][-–—]+)?(?P<k>{BIG})?|(?<![\d.,])(?P<n2>{FIGURE})(?:[.,][-–—]+)?(?P<k2>{BIG})?[ \u00a0\u202f]?(?P<s2>{SIGN})(?!\d)")
 SAME = {"US$": "$", "USD": "$", "EUR": "€", "GBP": "£", "JPY": "¥", "INR": "₹", "CA$": "C$", "CAD": "C$", "AU$": "A$", "AUD": "A$", "PLN": "zł", "CZK": "Kč", "SEK": "kr", "NOK": "kr", "DKK": "kr", "kr.": "kr", "Fr.": "CHF"}
@@ -95,7 +95,7 @@ FOR_POST = re.compile(r"(?:delivery|shipping|postage|versand(?:kosten)?|lieferun
 FROM = re.compile(r"(?:\bfrom|\bab|\bstarting (?:at|from)|\bdès|\bà partir de|\bdesde|\bda|\bvon)\s*:?\s*$", re.I)
 TO = re.compile(r"\s*(?:-|–|—|to|bis|à|a)\s*", re.I)
 FREE = re.compile(r"\bfree (?:\w+[ -]){0,2}?(?:delivery|shipping|postage|p&p)\b|\bships? (?:for )?free|\b(?:delivery|shipping|postage)\s*:?\s*free\b|(?:kostenlose[rn]?|gratis|gratuite?s?)[ -]?(?:versand|lieferung|envío|livraison|verzending)|versandkostenfrei|(?:livraison|envío|spedizione|verzending) (?:gratuite?|gratis)|portofrei|\b(?:frete|envio|entrega) gr[áa]tis", re.I)
-CONDITION = re.compile(r"\b(?:over|above|spend|if you|with (?:a |your )?(?:\w+ )?(?:member\w*|subscription|plus|prime|code)|members|first order|eligible|orders? (?:of|from)|ab \d|dès)\b|\bon (?:US ?)?[$€£] ?\d|\bacima de\b", re.I)
+CONDITION = re.compile(r"\b(?:with|customers?|(?<!all )(?<!every )(?:orders?|items?)|over|above|spend|if you|with (?:a |your )?(?:\w+ )?(?:member\w*|subscription|plus|prime|code)|members|first order|eligible|orders? (?:of|from)|ab \d|dès)\b|\bon (?:US ?)?[$€£] ?\d|\bacima de\b", re.I)
 SOLD = re.compile(r"\b(?:sold ?out|out of stock|(?:currently |temporarily )?unavailable|no longer available|not available|fully booked|ausverkauft|nicht (?:mehr )?(?:verfügbar|lieferbar)|vergriffen|épuisé|indisponible|rupture de stock|agotado|esgotado|esaurito|uitverkocht|notify me when)\b", re.I)
 AD = re.compile(r"\W*(?:sponsored(?: (?:ad|result|listing|product))?|ads?|advert(?:isement)?|promoted|gesponsert|anzeige|sponsorisé|annonce|patrocinado|sponsorizzato|gesponsord|publicité|publicidad|(?:ad|advert(?:isement)?) (?:by|from) [^\n]{1,50})\W*", re.I)
 RATED = [re.compile(x, re.I) for x in (
@@ -136,6 +136,8 @@ def amount(text):
     text = re.sub(r"[ \u00a0\u202f'’]", "", text)
     if re.match(r"\d{1,2}(?:,\d{2})+,\d{3}", text):         # "1,24,999" in India
         text = text.replace(",", "")
+    if re.match(r"0[.,]\d{3}", text):
+        return float(text.replace(",", "."))    # "$0.125"
     m = re.fullmatch(r"(.*?)(?:[.,](\d{1,2}))?", text)
     return float(re.sub(r"\D", "", m[1]) + "." + (m[2] or "0"))
 
@@ -200,7 +202,7 @@ def prices(text, spots=()):
         near = front.rsplit("\n", 2 if front.endswith("\n") else 1)[-2 if front.endswith("\n") and front.count("\n") > 1 else -1] if front.strip() else ""
         near = near.rstrip("( ") + " "
         alike = next((name for name, rule in AFTER if rule.match(back)), "")
-        p = dict(value=value, money=sign, per=alike, at=where(m.start()), span=m.span(), start=False, upto=None, text=m[0], odd=strange(text, m, spots), apart=bool(out) and worded(text[out[-1]["span"][1]:m.start()]))
+        p = dict(value=value, money=sign, per=alike, at=where(m.start()), span=m.span(), start=False, upto=None, text=m[0], odd=strange(text, m, spots), vague=sign in ("$", "£") and bool(re.fullmatch(r"[1-9]\.\d{3}", m["n"] or m["n2"])), apart=bool(out) and worded(text[out[-1]["span"][1]:m.start()]))
         between = text[out[-1]["span"][1]:m.start()] if out else ""
         if out and out[-1]["per"]:              # "$38K/yr - $45K/yr"
             between = SPANS[out[-1]["per"]].sub("", between, count=1)
@@ -286,11 +288,11 @@ def costs(found):
         plain = [p for p in plain if p["per"] == plain[0]["per"]]           # "£920 a month, £212 a week"
     if len(plain) == 1:
         old = max((o for o in olds if o["money"] == plain[0]["money"] and o["value"] > plain[0]["value"]), key=lambda o: o["value"], default=None)
-        return plain[0], old, True
+        return plain[0], old, not plain[0].get("vague")        # "$3.499" is three and a half dollars at a petrol station, and thousands in Buenos Aires
     if len(plain) == 2 and not olds and plain[0]["money"] == plain[1]["money"] and beside(*plain) and not plain[1]["apart"] and (not plain[0]["odd"] or plain[0]["at"] == plain[1]["at"]):
         less, more = sorted(plain, key=lambda p: p["value"])
         if more["value"] <= 10 * less["value"] and not less["start"] and not less["upto"] and not more["upto"]:
-            return less, more, True
+            return less, more, not (less.get("vague") or more.get("vague"))
     return plain[0], olds[0] if olds else None, False
 
 
@@ -426,7 +428,7 @@ def read_card(rows, title=None, edge=None):
         more = re.match(r"(?:\n[^\n]{0,24})?\n(?:on|over|for|ab|with) [^\n]*", text[m.start() + len(line):])
         line += more[0].replace("\n", " ") if more and MONEY.search(more[0]) else ""        # "FREE delivery", "Thu, Dec 31" and "on $35 of items" stand below each other
         limit = next(iter(prices(line)), None)
-        free = True if not CONDITION.search(line) else (True if limit and price and limit["money"] == price["money"] and price["value"] >= limit["value"] else None)
+        free = True if not CONDITION.search(line) and not limit else (True if limit and price and limit["money"] == price["money"] and price["value"] >= limit["value"] else None)
     elif post is not None:
         free = post == 0
     timed = bool(clocks or stops)

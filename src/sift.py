@@ -112,7 +112,7 @@ GO = re.compile(r"go|ok|okay|done|fertig|los|ir|vai|ga")
 CLEAR = re.compile(r"(?:clear|reset|remove|delete)(?: all)?(?: (?:the )?filters?)?|(?:alle )?(?:filter )?(?:zurücksetzen|löschen|entfernen)|(?:tout |tous les filtres )?(?:effacer|réinitialiser|supprimer)(?: (?:tout|(?:tous )?les filtres))?|(?:borrar|limpiar|eliminar|quitar)(?: todo| (?:todos )?(?:los )?filtros)?|"
                    r"(?:cancella|azzera|rimuovi)(?: tutto| (?:tutti )?i? ?filtri)?|(?:alles |alle filters )?(?:wissen|verwijderen)|wis (?:alles|(?:alle )?filters)")
 TAKES = r"(?:remove|clear|delete|entfernen?|löschen?|supprimer|retirer|quitar|eliminar|rimuovi|elimina|verwijder(?:en)?)"
-CHIP = re.compile(rf"{TAKES}(?: (?:the )?filters?)? (.+)|(.+) (?:x|{TAKES})")
+CHIP = re.compile(rf"{TAKES}(?: (?:the )?filters?)? (.+)|(.+) (?:signthatremoves|{TAKES})")
 MONEY = re.compile(r"(?:from |ab |now |jetzt |à partir de |desde |da |vanaf )?(?:([$\u00a3\u20ac]) ?(\d[\d.,\u202f\xa0' ]*)|(\d[\d.,\u202f\xa0' ]*) ?([$\u00a3\u20ac]))(?: ?/ ?\w+)?", re.I)
 PER_UNIT = re.compile(r"/ ?(?:fl|oz|lbs?|pounds?|kg|g|mg|ml|cl|l|lit(?:er|re)|count|ct|each|ea|units?|pieces?|pcs?|st|stk|stück|sheets?|m|m2|m²|qm|100\w*)\.?$", re.I)
 STARS = re.compile(r"(?:rated )?(\d(?:\.\d)?)(?: out of 5)?(?: ?(?:stars?|sterne?n?|étoiles?|estrellas?|stelle?|sterren))?(?P<up> ?(?:\+(?: stars?)?|(?:and|und|et|y|e|en)?(?: ?(?:up|above|more|higher|better|mehr|plus|más|più|oltre|hoger|meer))| or (?:more|higher|better|above)| (?:oder|ou|o|of) (?:mehr|höher|plus|más|più|meer|hoger)))?")
@@ -375,10 +375,10 @@ def chips(rows):
     out = []
     for r in rows:
         if r["role"] in ("Button", "Hyperlink") and 1 < len(r["label"]) < 70 and r.get("selected") is None:
-            text = flat(re.sub("[\u00d7\u2715\u2716\u2a2f\u2573]", " x ", r["label"]))
+            text = flat(re.sub("[\u00d7\u2715\u2716\u2a2f\u2573]", " signthatremoves ", r["label"]))        # an x that is only a letter is part of a name: "Xbox Series X"
             m = CHIP.fullmatch(text)
             if m and not CLEAR.fullmatch(text) and not re.search(r"\b(?:cart|basket|bag|wishlist|saved|warenkorb|panier|account)\b", text):
-                out.append((r, re.sub(r"^(?:x|filters?) | (?:x|filters?)$", "", m[1] or m[2])))
+                out.append((r, re.sub(r"^(?:signthatremoves|filters?) | (?:signthatremoves|filters?)$", "", m[1] or m[2])))
     return out
 
 
