@@ -121,14 +121,6 @@ Converts between 30 currencies with the reference rates of the European Central 
 - **It may:** use the internet, only api.frankfurter.dev
 - **By:** TerpPilot, version 0\.1
 
-### phone
-
-Sends a note or a link to your own phone through ntfy, at ntfy.sh or on a server of yours. You see all of it and say yes each time. Before the first one: install the ntfy app, and close your topic so that only your account may read it.
-
-- **Say:** *Text myself buy milk.* *Send https:\//example.com/recipes/bread to my phone.*
-- **It may:** use the internet, only ntfy.sh (which gets your key from NTFY\_TOKEN) and your own server in NTFY\_URL (which gets your key from NTFY\_OWN\_TOKEN); keep what it finds out of TerpPilot's own logs
-- **By:** TerpPilot, version 0\.1
-
 ### repo
 
 Tells you about your git repositories: what is changed and not committed, which branch you are on, what is not pushed, and what you committed on a day. It only reads, never talks to a server, and looks only in the folders you name. Needs Git.
