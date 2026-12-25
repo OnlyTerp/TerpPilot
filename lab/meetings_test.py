@@ -71,6 +71,9 @@ def words_alone():
     ask = [("unmute", "what microphone is in this picture"), ("unmute", "don\u2019t unmute me yet"), ("camera on", "play the video"), ("camera on", "do not turn my camera on"), ("leave", "leave a comment for Bob"), ("leave", "don't leave the call")]; [own(*x) for x in ask]; check("words about something else are not", len(asked) == len(ask), asked)
     import words
     mine = [t for t in list(does) + ["don't talk during calls", "talk anyway", "what came in"] if words.mode(t) or words.is_goodbye(t) or words.is_stop(t) or words.only_answer(t)]; check("spoken, none of them is taken for a word to this program itself", not mine and m.quick("don't talk during calls", None)["act"] == "write" and words.mode("don't talk during this meeting") == "hush", mine or "")
+    site = lambda u: [name for name, rule, _ in meetings.SITES if meetings.re.match(rule, u)]; real = ("https://teams.microsoft.com/v2/", "https://teams.live.com/light-meetings/launch", "https://teams.cloud.microsoft/", "https://teams.microsoft.com")
+    others = ("https://teams.live.example.com/x", "https://teams.microsoft.example.com/", "https://teams.microsoft.com.example.com/", "https://teams.cloud.example.com/", "https://example.com/https://teams.microsoft.com/", "https://meet.google.com.example.com/a")
+    check("a page counts as Teams by its whole address", all(site(u) == ["Teams"] for u in real) and not any(map(site, others)), {u: site(u) for u in real + others})
     teams = meetings.Call("Teams", 1, 1, False); teams.parts = dict(mic=[(True, "a", "Mute mic (Ctrl+Shift+M)"), (True, "b", "Mute mic")], leave=[(None, "x", "Leave"), (None, "y", "Leave call")]); zoom = meetings.Call("Zoom", 1, 1, False); zoom.parts = dict(mic=[(True, "a", "Mute"), (True, "b", "Mute")])
     try: zoom.row("mic"); two = False
     except meetings.pc.Trouble: two = True
