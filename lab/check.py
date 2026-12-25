@@ -111,6 +111,7 @@ TESTS.insert(20, "onair_test.py words")
 TESTS.append("pc_ver_test.py")
 
 TESTS.append("pc_arm_test.py")
+TESTS.append("pc_low_test.py")
 
 
 TESTS.append("pc_dpi_test.py")

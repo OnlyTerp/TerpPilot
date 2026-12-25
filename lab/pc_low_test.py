@@ -1,0 +1,180 @@
+"""Weak PCs: two cores, a hard disk, a processor without AVX. With stand-ins: nothing is started, opened or listened to, and no model is loaded.
+
+    python lab/pc_low_test.py
+"""
+from here import SCRATCH
+import os, subprocess, sys, tempfile, threading, time, types
+from pathlib import Path
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
+import numpy as np
+good = bad = 0
+
+
+def check(name, ok, seen=""):
+    global good, bad
+    good, bad = good + bool(ok), bad + (not ok)
+    print("PASS" if ok else "FAIL", name, "" if ok else f"| {seen!r}"[:600], flush=True)
+
+
+def threads():
+    """The speech model on the processor takes no more threads than the PC has."""
+    import ears, light
+    asked, had, count = [], light.whisper, os.cpu_count
+    light.whisper = lambda part="": types.SimpleNamespace(WhisperModel=lambda name, **k: asked.append(k) or types.SimpleNamespace(), download_model=lambda *a, **k: "here")
+    try:
+        for n, want in (2, 2), (4, 4), (16, 6), (None, 4):
+            os.cpu_count = lambda: n
+            ears.load("auto", "cpu"); check(f"{n} threads in the PC: the ears take {want}", asked[-1]["cpu_threads"] == want, asked[-1])
+    finally: light.whisper, os.cpu_count = had, count
+
+
+def behind():
+    """He talks for three seconds while it speaks. A look at the first words that takes too long is not followed by another one."""
+    import ears
+    looks, done, read, voices = [], threading.Event(), ears.read, ears.voices
+    ears.voices = lambda: None
+    try:
+        for slow, most, least in (1.3, 2, 1), (.01, 9, 4):
+            looks.clear(); done.clear()
+            ears.read = lambda model, sound, likely=None: time.sleep(slow) or looks.append(len(sound)) or "put the milk on the list"
+            e = ears.Ears(lambda *a: done.set(), model=types.SimpleNamespace(), whole=True, watch=lambda: True, want=dict(use="auto", device="cpu")); e.up.wait(5)
+            rng, begun = np.random.default_rng(1), time.perf_counter()
+            for i in range(115):                # quiet, three seconds of talking, quiet
+                loud = .2 if 10 <= i < 104 else .0005
+                e.feed((rng.standard_normal(ears.FRAME) * loud * 32767).clip(-32768, 32767).astype(np.int16).tobytes()); time.sleep(max(0, begun + (i + 1) * .032 - time.perf_counter()))
+            ended = time.perf_counter(); heard = done.wait(12); late = time.perf_counter() - ended; e.close()
+            check(f"a look takes {slow} s: {least} to {most} looks at the first words, and then the sentence", heard and least <= len(looks) - 1 <= most, looks)
+            if slow > 1: check("  and the whole sentence is there three seconds after he ended", late < 3, late)
+    finally: ears.read, ears.voices = read, voices
+
+
+def unfit():
+    """A processor without AVX. Claude Code crashes there before it can look whether somebody is signed in, and "Sign in" would lead nowhere, again and again."""
+    import accounts, doctor
+    run, program, now = accounts.subprocess.run, accounts.program, []
+    accounts.program = lambda who: "x"; accounts.subprocess.run = lambda *a, **k: now[0]
+    says = lambda code, out="", err="": now.__setitem__(slice(None), [types.SimpleNamespace(returncode=code, stdout=out, stderr=err)])
+    try:
+        says(3, err="Bun v1.3.14 Windows x64 (baseline)\nFeatures: no_avx2 no_avx\nCPU lacks AVX support. Please consider upgrading to a newer CPU.\npanic(thread 12652): attempt to use null value")
+        check("its own words for it: it cannot run here", accounts.state("claude") == "unfit", accounts.state("claude"))
+        line, under, click = accounts.words("claude", accounts.state("claude")); check("  he is told why, and gets no Sign in to click", "cannot run" in line and "AVX" in under and not click, (line, under, click))
+        used, accounts.used = accounts.used, lambda s=None: ["claude"]; check("  and the start waits for another choice", accounts.wanting() == [("claude", "unfit")], accounts.wanting()); accounts.used = used
+        doctor.SHORT = True; doctor.rows.clear(); doctor.signed_in("claude"); last = doctor.rows[-1]
+        check("  the health check says the same", last["name"] == "Claude Code" and not last["ok"] and "AVX" in last["seen"] and "choose something else" in last["fix"], last)
+        for code in 0xC000001D, 0xC000001D - 2**32: says(code); check(f"  Windows ended it, {code}: the same", accounts.state("claude") == "unfit" == accounts.state("chatgpt"), accounts.state("claude"))
+        says(1, '{"loggedIn": false}'); check("signed out stays signed out", accounts.state("claude") == "out")
+        says(0, '{"loggedIn": true}', "warn: CPU lacks AVX support, strange crashes may occur."); check("a warning alone, and it runs: signed in", accounts.state("claude") == "in", accounts.state("claude"))
+    finally: accounts.subprocess.run, accounts.program = run, program
+
+
+def hearing():
+    """The health check says how long he waits for each sentence, and what helps."""
+    import doctor
+    home, here = Path(tempfile.mkdtemp(dir=SCRATCH)), doctor.HERE
+    doctor.SHORT, doctor.HERE = True, home
+    try:
+        for wait, use in (.01, "auto"), (2.2, "auto"), (2.2, "tiny"):
+            (home / "ears.py").write_text(f"import time, types\nimport numpy as np\nRATE = 16000\ndef load(*a): return types.SimpleNamespace(model=types.SimpleNamespace(device='cpu', encode=1))\ndef read(*a): time.sleep({wait})\n")
+            doctor.rows.clear(); doctor.ears(dict(ears=dict(use=use, device="cpu"), voice=dict(use="local"))); r = doctor.rows
+            check(f"{wait} s for a sentence with {use!r}: it is said", r and r[0]["ok"] and "writes a sentence down in" in r[0]["seen"], r)
+            if wait < 1: check("  and nothing more", len(r) == 1, r)
+            else: check("  a note, no fault, and a smaller model if there is one", len(r) == 2 and not r[1]["ok"] and not r[1]["needed"] and ('"tiny"' in r[1]["fix"]) == (use == "auto"), r)
+    finally: doctor.HERE = here
+
+
+class Clock:
+    """Time that only passes while somebody sleeps."""
+    def __init__(self): self.at = 1000.0
+    def sleep(self, s): self.at += max(s, .001)
+    def __getattr__(self, name): return (lambda: self.at) if name in ("time", "perf_counter", "monotonic") else getattr(time, name)
+
+
+def disk():
+    """An app and a browser that come from a hard disk. What stands still is given up as soon as before."""
+    import desktop
+    from pilot import Stop
+    clock, had, launch, tabs, listed = Clock(), desktop.time, desktop.native.launch, desktop.page.tabs, desktop.psutil.process_iter
+    d = desktop.Desktop.__new__(desktop.Desktop); d.apps, d.front, d.numbers, d.only, d.mine, d.seen, state = {"libreoffice writer": dict(name="LibreOffice Writer", launch_path="x")}, None, {}, None, lambda pid: pid == 1, {}, {}
+    class Shown:
+        url, body, title, app = "https://example.com/", (1, 2), "", "chrome.exe"
+        def read(self): return self
+        def settle(self, *a): return self
+        def click(self, *a): pass
+    class Process:
+        def __init__(self, pid, born, reads): self.pid, self.born, self.reads = pid, born, reads
+        def create_time(self): return self.born
+        def memory_info(self): return types.SimpleNamespace(num_page_faults=int(self.reads * clock.at))
+        def cpu_times(self): return types.SimpleNamespace(user=0, system=0)
+    def started(*a): state["at"] = clock.at
+    up = lambda: "at" in state and clock.at >= state["at"] + state["needs"]
+    d.titled, d.front_of, d.at, d.opener = lambda n: None, lambda x: Shown(), lambda x: Shown(), started
+    def tried(what, needs, reads=400, stopped=None, own=False):
+        state.clear(); state["needs"] = needs; begun = clock.at
+        desktop.psutil.process_iter = lambda *a: [Process(1, begun, 900), Process(5, 0, 900)] + ([Process(1 if own else 77, state["at"], reads if not up() else 1)] if "at" in state else [])
+        d.quit = lambda: stopped is not None and clock.at - begun > stopped
+        try: got = what()
+        except Stop as e: got = str(e)
+        return got, clock.at - begun
+    desktop.time, desktop.native.launch, desktop.page.tabs = clock, started, lambda h: [dict(id=1, label="Example", selected=True)] if up() else []
+    try:
+        app, web = lambda: d.open("libreoffice writer"), lambda: d.go("https://example.com/")
+        d.windows = lambda: [dict(window_id=7, app_name="soffice.bin", title="Untitled 1 - LibreOffice Writer", pid=77, minimized=False)] if up() else []
+        for needs in 3, 25, 40: got, took = tried(app, needs); check(f"an app whose window comes after {needs} s is opened, and not a moment later than that", isinstance(got, Shown) and took < needs + 1.5, (got, took))
+        got, took = tried(app, 999, reads=1); check("one that is up and shows no window: said after 13 s, as before", "did not appear" in str(got) and took < 14, (got, took))
+        got, took = tried(app, 999); check("one that never gets there: not waited for without end", "did not appear" in str(got) and 40 < took < 48, (got, took))
+        got, took = tried(app, 999, own=True); check("TerpPilot's own programs do not count as the app", took < 14, (got, took))
+        got, took = tried(app, 999, stopped=15); check("he says stop meanwhile: it ends", took < 17, (got, took))
+        d.windows = lambda: [dict(window_id=7, app_name="chrome.exe", title="Example", pid=77, minimized=False)] if up() else []
+        for needs in 2, 11.9, 30: got, took = tried(web, needs); check(f"a browser that needs {needs} s to start shows the page", isinstance(got, Shown) and took < needs + 1.5, (got, took))
+        Shown.url, Shown.loading, was = "", lambda self: clock.at - state["at"] < 16, Shown.read; Shown.read = lambda self: setattr(self, "url", "https://example.com/" if clock.at - state["at"] > 15 else "") or self
+        got, took = tried(web, 1); check("a page that the browser is still loading after 15 s is waited for", isinstance(got, Shown) and took < 17, (got, took))
+        Shown.loading, Shown.read = lambda self: False, was
+        got, took = tried(web, 1); check("one that does not come at all: said after 12 s, as before", "too long to load" in str(got) and took < 14, (got, took))
+    finally: desktop.time, desktop.native.launch, desktop.page.tabs, desktop.psutil.process_iter = had, launch, tabs, listed
+    if desktop.psutil.Process().memory_info().num_page_faults: got = work(desktop); check("Windows really tells which program that just started is at work, and which one sleeps", got == (True, False), got)
+    else: print("left out: this Windows counts no page faults")          # wine
+
+
+def work(desktop):
+    """The real question to Windows, with a Python that keeps itself busy, and then one that sleeps."""
+    d, out = desktop.Desktop.__new__(desktop.Desktop), []; d.mine = None
+    for does in "while time.time() < end: bytearray(9_000_000)", "time.sleep(20)":
+        since = time.time() - .5; p = subprocess.Popen([sys.executable, "-c", f"import time\nend = time.time() + 20\n{does}"], creationflags=0x08000000); time.sleep(3)
+        try: d.only = {p.pid, *(x.pid for x in desktop.psutil.Process(p.pid).children())}; out.append(d.starting(since))
+        finally: [x.kill() for x in desktop.psutil.Process(p.pid).children()]; p.kill()
+    return tuple(out)
+
+
+def window():
+    """The bar's program needs half a minute from a cold disk. The real main() of app.py, with a clock of its own and nothing real behind it."""
+    import app
+    clock = Clock(); names = "time find_window another shell edge native access hotkey stage".split(); had = {n: getattr(app, n) for n in names}; exits = app.os._exit
+    class Up(Exception): pass
+    def tried(needs, ends=None):
+        """What became of it, and after how many seconds."""
+        begun = clock.at
+        def pill(): raise Up
+        class Server:
+            settings, port, key, url, window, shelled, session, closed = dict(record=False, hold=""), 1, "k", "u", None, False, None, threading.Event()
+            socket = property(lambda s: object() if clock.at - begun > needs else None)
+            run = ahead = push = lambda s, *a, **k: None
+        app.access = types.SimpleNamespace(Watch=lambda *a: pill()); program = types.SimpleNamespace(pid=0, poll=lambda: 0 if ends is not None and clock.at - begun > ends else None)
+        app.shell = lambda *a, **k: program
+        app.subprocess.run, run = lambda *a, **k: None, app.subprocess.run
+        try: app.main(Server(), Path(tempfile.mkdtemp(dir=SCRATCH)))
+        except Up: return "up", clock.at - begun
+        except RuntimeError as e: return str(e), clock.at - begun
+        finally: app.subprocess.run = run
+    app.time, app.native = clock, types.SimpleNamespace(ahead=lambda: None, u=None); app.find_window = lambda *a: None
+    try:
+        for needs in 1, 35: got = tried(needs); check(f"a window that needs {needs} s opens, and nobody waits longer", got[0] == "up" and got[1] < needs + 1, got)
+        got = tried(999); check("one that never comes is given up", "did not open" in got[0] and got[1] < 62, got)
+        got = tried(999, ends=2); check("one that ended is not waited for", "did not open" in got[0] and got[1] < 6, got)
+    finally:
+        for n, x in had.items(): setattr(app, n, x)
+        app.os._exit = exits
+
+
+if __name__ == "__main__":
+    for part in threads, behind, unfit, hearing, disk, window: part()
+    print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)
