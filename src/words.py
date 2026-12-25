@@ -63,10 +63,14 @@ NAMES = [(re.compile(p, re.I), n) for p, n in (
     (r"(?<=play )(?:some )?(?:x+ ?x+ ?|x )(?:extension|tentacion|tentation)\b|\bx+ ?tentac?t?ion\b", "XXXTentacion"), (r"\bskydrive\b(?= (?:can|does|is|did|has))", "Skydive"), (r"\bo ?b ?s\b", "OBS"))]
 
 
+# A mark that belongs to the word behind it: .NET, and the end of a file's name
+DOTTED = r"\.(?:NET|Net|PDF|DOCX?|XLSX?|PPTX?|TXT|CSV|JSON|XML|HTML|CSS|EXE|ZIP|PNG|JPE?G|GIF|SVG|MP[34]|WAV|ENV)\b"
+
+
 def names(text):
     for wrong, right in NAMES:
         text = wrong.sub(right, text)
-    return re.sub(r"\s++([.,!?])(?=[A-Z\s]|$)\s*", r"\1 ", re.sub(r"^[\s.,;:!?\u2014-]+(?!\d)", "", text)).rstrip(" ")      # the voice service writes ". And then .So": the marks go where they belong
+    return re.sub(rf"\s++(?!{DOTTED})([.,!?])(?=[A-Z\s]|$)\s*", r"\1 ", re.sub(rf"^(?:(?!{DOTTED})[\s.,;:!?\u2014-])+(?!\d)", "", text)).rstrip(" ")      # the voice service writes ". And then .So": the marks go where they belong
 
 
 # What people say in front of a stop without thinking, and behind it. "Yeah, stop" is one, "yeah, cancel it" can be the answer to a question
@@ -322,7 +326,7 @@ POLITE = (r"(?<= if) (?:you (?:can|could|please|would|like|don't mind|wouldn't m
 MEANWHILE = rf" please| now| today| tonight| this evening| for me| for (?:[\w']+ ){{0,5}}?(?:hours?|minutes?|mins?|seconds?|secs?|while|bit|moment|now)| if{POLITE}"
 # He wants it to work on without talking.
 HUSH = re.compile(BEGINS + r"(?:(?:be|stay|keep) (?:quiet|silent)|(?:stop|quit|no more) talking|shut (?:up|the (?:fuck|hell) up)|hush|(?:(?:turn on|go (?:in)?to|switch to|enter|start) )?(?:the )?(?:quiet|silent) mode|don't (?:talk|say anything)|mute yourself|talk less)\b"
-                  rf"(?!(?:{MEANWHILE}){{0,6}} (?:about|when(?:ever)?|if|as soon as|once|after|before|at (?!me|us|all)|every|each|unless|tomorrow|later|in (?:[\w']+ ){{1,3}}?(?:hours?|minutes?|mins?|seconds?|secs?|moment|bit|while))\b(?!{POLITE}))")          # "when I'm in a game" is for later
+                  rf"(?!(?:{MEANWHILE}){{0,6}} (?:about|when(?:ever)?|if|as soon as|as (?:[\w']+ ){{1,4}}(?:starts?|begins?)|once|after|before|at (?!me|us|all)|every|each|unless|tomorrow|later|in (?:[\w']+ ){{1,3}}?(?:hours?|minutes?|mins?|seconds?|secs?|moment|bit|while))\b(?!{POLITE}))")          # "when I'm in a game" is for later
 LOUD = re.compile(BEGINS + r"(?:(?:you (?:can|may)|start) (?:talk|speak|talking|speaking)(?: again)?|(?:talk|speak) again|unmute yourself|talk to me(?: again)?|(?:the )?(?:quiet|silent) mode off|(?:turn|switch) (?:the )?(?:quiet|silent) mode off|"
                   r"(?:turn off|switch off|end|stop|leave|exit|quit|disable|get out of|no more) (?:the )?(?:quiet|silent) mode|stop being (?:quiet|silent)|you don't (?:have|need) to be (?:quiet|silent)|you can unmute)\b")
 # He turns to somebody else for a moment.
@@ -425,12 +429,22 @@ def not_own(heard, saying, close=False, half=False):
 CALLS = re.compile(r"\b(?:talk|talking) (?:in|during) (?:my )?(?:calls|meetings)$")       # a wish about all of his video calls, for meetings.py. "Don't talk during this meeting" means now
 
 
+def hushed(text):
+    """The part of it that asks for quiet, or nothing. All of it, else what stands before a new sentence: "Be quiet. When I need you, I'll call you" is for now, and "be quiet when I'm in a game" is not."""
+    said = tongue.en(text)
+    ends = [m.start() for m in re.finditer(r"[.!?\u2026]+[\"')\u201d]*\s+(?=[\"'(\u201c]*(\w))", said) if m[1].isupper()]
+    return next((x for x in (said, *(said[:n] for n in reversed(ends))) if HUSH.match(" ".join(clean(x)))), "")
+
+
 def mode(text):
     """The way of listening he asks for with these words: hush, loud, hold, back, dictate, or nothing."""
     said = re.sub(r"(?<=\w) (?:uh|um|uhm|erm)(?= \w)", "", " ".join(clean(tongue.en(steady(text)))))         # "hold on, uh, a second"
     if CALLS.search(said):
         return None
     name, m = next(((name, m) for name, rule in (("dictate", DICTATE), ("loud", LOUD), ("hush", HUSH), ("hold", HOLD), ("back", BACK)) if (m := rule.match(said))), (None, None))
+    if not name and (first := hushed(text)):
+        said = " ".join(clean(first))
+        name, m = "hush", HUSH.match(said)
     if name == "hush" and (OTHERS.match(said[m.end():].strip()) or SOMEBODY.search(text)) or name == "hold" and (wants := MEANS.match(said)) and (wants["else"] or has_order(said[wants.end():])):
         return None
     return name
@@ -629,7 +643,7 @@ CLAUSE = re.compile(r"[.!?,;:\u2013\u2014\u2026]+|\s-+\s")
 HESITATES = re.compile(r"(?i)(?:^|[\s,]+)(?:uh+|um+|uhm|er+m?)\b[,.\s\u2026]*")
 # "Tell me if", "explain why", "do you think": what stands behind it is asked, or is part of what he wants done.
 TOLD_OF = re.compile(r"\b(?:if|whether|why|how|when|what|where|who|says?|saying)$|^(?:e?mail|dm)\b")
-JOINS = re.compile(r"\b(?:and|but|so|now|then|because) ")
+JOINS = re.compile(r"\b(?:and|but|so|now|then|because) (?!(?:and|but|so|now|then|because) )")
 # What stands beside a complaint and adds nothing to it. "It should be forty" adds something.
 BESIDE = re.compile(r"^(?:(?:no|nope|nah|not good|wrong|sorry|okay|ok|alright|well|hey|oh|ah|ugh|hmm+|yeah|yes|wait|come on|seriously|really|please|thanks|thank you|and|but|so|just|man|bro|dude|(?:my )?(?:god|gosh)|jesus|shit|crap|damn|dammit|fuck|terp ?pilot|terp|what the (?:hell|heck|fuck))(?: |$))*$|^(?:not|instead of|rather than|when i) ")
 

@@ -136,12 +136,12 @@ class Pins:
 
     def load(self):
         try:
-            kept = json.loads(self.path.read_text("utf-8-sig"))
+            if (raw := pc.bytes_of(self.path)) is None:         # tries for a moment: a virus scanner looks at it just when the PC starts
+                return True
+            kept = json.loads(raw.decode("utf-8-sig"))
             good = [x for x in kept["pins"] if isinstance(x, dict) and all(isinstance(x.get(n), str) and x[n].strip() for n in ("on", "note")) and x.get("kind") in KINDS]
             self.off, self.pins = kept.get("off") is True, [dict({n: x[n] for n in ("kind", "on", "note", "title", "app", "url") if isinstance(x.get(n), str)}, id=i, at=x["at"] if isinstance(x.get("at"), (int, float)) else 0) for i, x in enumerate(good, 1)]
-        except FileNotFoundError:
-            pass
-        except OSError:
+        except Trouble:
             return False
         except (ValueError, KeyError, TypeError, AttributeError):       # he may have broken it while editing, and may want to repair it
             pc.aside(self.path)

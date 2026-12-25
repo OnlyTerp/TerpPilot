@@ -111,6 +111,12 @@ voice = lambda frame: float(frame.std() > .0006)
 r = odd_mic((1, .0001), (.6, .004), (.6, .0012), (.4, .004), (.6, .0012), (1, .0001), vad=voice); check("a very quiet microphone: his soft words belong to it, and it stays one", near(r, (1, 3.2)), r)
 r = odd_mic((1, .0001), (2, .0012), (1, .0001), vad=voice); check("only something as faint as that: nobody speaks to it", not r, r)
 r = odd_mic((1, .0001), (1.5, .08), (2, .0012), vad=voice); check("something faint behind a normal voice does not hold it up", near(r, (1, 2.5)), r)
+def gone(*_): raise RuntimeError("CUDA failed with error unknown")        # after a sleep, on a PC that has only the model for the graphics card
+had, ears.read, ears.load, over = (ears.read, ears.load), gone, gone, []; e = ears.Ears(lambda *a: over.append("heard"), Fake(), whole=True, nothing=lambda: over.append("nothing")); e.up.wait(5)
+for i in range(0, len(sound), 512): e.feed((sound[i:i + 512] * 32767).clip(-32768, 32767).astype(np.int16).tobytes())
+end = time.time() + 5
+while time.time() < end and (e.model or e.talking): time.sleep(.01)
+check("the model is gone in the middle of a sentence: he does not count as talking for ever", (e.model, e.talking, over) == (None, False, ["nothing"]), (e.model, e.talking, over)); ears.read, ears.load = had
 
 c = call(think=.05); c.s.ears.sure = .1; at = says(c, "The total looks wrong."); time.sleep(.9); check("the sound says that more is coming", not c.closed(), c.log); c.s.state = "over"
 

@@ -487,3 +487,7 @@ class Ears:
                 elif len(phrase) * FRAME > 30 * RATE:       # a steady noise, not a phrase
                     phrase, loud, self.talking = [], 0, False
                     tell(self.nothing)
+        if phrase:                              # the model went for good in the middle of his sentence, and nobody else says that it is over. Whoever waits for him to finish would wait for ever
+            tell(self.nothing)
+        if self.sound is sound:
+            self.talking = False

@@ -33,6 +33,12 @@ async def server(request):
             if not ws.closed: await ws.send_json(dict(message_type="committed_transcript", text=mode.get("text", "Click Kubek.")))
             if mode["way"] == "twice": await ws.send_json(dict(message_type="committed_transcript", text=mode.get("text")))
             if mode["way"] == "goes": await ws.close(); break
+            if mode["way"] in ("leaves", "tells", "falls"):          # it answers, and some time later it ends the line by itself
+                await asyncio.sleep(.2)
+                if mode["way"] == "tells": await ws.send_json(dict(message_type="session_time_limit_exceeded", error="x"))
+                if mode["way"] == "falls": request.transport.abort()
+                else: await ws.close()
+                break
     return ws
 
 
@@ -80,6 +86,8 @@ got = [wrote("One.", "goes")]; time.sleep(.1); got += [wrote("Two.")]; check("wh
 got = [wrote(None), wrote("")]; check("whose words: null is no answer, and nothing is one", got == [None, ""], got)
 for text in ("Call (415) 555-0123.", "Send it (but not to Bob).", "Send it (cancel that).", "(stop)", "Verstuur het (niet nu)", "送って（送らないで）", "Post that (don't send it yet).", "Schick es (nicht an Bob).", "Play it (the live one)", "Pay it (up to a hundred and fifty dollars)", "Delete the file(s)", "Open :) please"): check(f"whose words: his own in brackets stay: {text}", wrote(text) == text)
 for text, want in (("Open it (laughs).", "Open it."), ("Well (sighs), send it.", "Well, send it."), ("[phone ringing] Hello", "Hello"), ("（笑）開いて", "開いて"), ("[no speech]", "")): check(f"whose words: a noise in brackets goes: {text}", wrote(text) == want)
+mode["way"] = "leaves"; once(s); time.sleep(.6); mode["way"] = "good"; seen.clear(); got = once(s); check("hung up while nobody spoke: the next sentence goes over a new line", got == "Click Kubek." and [x[0] for x in seen] == ["open", "hints", "sound"], (got, seen, s.failed))
+mode["way"] = "tells"; once(s); time.sleep(.6); mode["way"] = "good"; check("or it said that the time is up, and then hung up", (got := once(s)) == "Click Kubek.", (got, s.failed)); mode["way"] = "falls"; once(s); time.sleep(.6); mode["way"] = "good"; check("or the connection was gone without a word", (got := once(s)) == "Click Kubek.", (got, s.failed))
 mode["way"] = "quota"; check("no credits: None", once(s) is None); t = time.perf_counter(); check("then it is not asked at every sentence", once(s) is None and time.perf_counter() - t < .1)
 mode["way"] = "refused"; s = new(); check("wrong key: None, and it says so", once(s) is None and "does not accept the key" in s.trouble() and "test-key" not in s.failed + s.trouble(), s.failed)
 mode["way"] = "good"

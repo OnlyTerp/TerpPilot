@@ -109,6 +109,11 @@ f = lambda x: dt.datetime.fromtimestamp(x).strftime("%d %H:%M"); out = []
 for y, m, d in ((2027, 3, 12), (2026, 10, 30)):
     now = dt.datetime(y, m, d, 12).timestamp(); r = when.row(dict(at="09:00", days="daily"), now); out += [f(x) for x in when.ahead(r, 4)]; out.append(round((when.ahead(r, 4)[3] - now) / 3600))
     out.append(f(when.row(dict(at="02:30", days="daily"), dt.datetime(y, m, d + 1, 12).timestamp())["at"]))
+now = dt.datetime(2026, 11, 1, 1, 40, fold=1).timestamp()
+for step in (when.asked("wake me at 1 50 am", now), dict(at="01:50"), dict(at="01:50", on="2026-11-01"), dict(at="01:30", on="2026-11-01")):
+    try: out.append(f"{(when.row(step, now)['at'] - now) / 60:g} min")
+    except ValueError as e: out.append(str(e))
+now = dt.datetime(2027, 3, 14, 1, 40).timestamp(); out.append(f"{(when.row(dict(at='02:30'), now)['at'] - now) / 60:g} min")
 print(out)
 """
 
@@ -116,6 +121,7 @@ print(out)
 def clock_():
     env = dict(os.environ, TZ="EST5EDT"); r = subprocess.run([sys.executable, "-c", CHANGE, os.path.dirname(os.path.abspath(when.__file__))], capture_output=True, text=True, env=env).stdout.strip()
     ok("every day at nine stays nine when the clocks change, both ways", "'13 09:00', '14 09:00', '15 09:00', '16 09:00'" in r and "'31 09:00', '01 09:00', '02 09:00', '03 09:00'" in r and "92, " in r and "94, " in r, r)
+    ok("the night the clocks go back: ten to two, said in the second hour of it, is in ten minutes, and what is over twice is over", r.endswith("'10 min', '10 min', '10 min', 'that time is already over', '50 min']"), r)
     ok("half past two on the night without one still rings", "'14 03:30'" in r or "'14 01:30'" in r, r)
 
 

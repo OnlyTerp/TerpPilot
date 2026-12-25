@@ -1177,7 +1177,7 @@ more = { "ein" = 1, "eine" = 1, "einen" = 1, "fünfundzwanzig" = 25, "dreißig" 
 "be quiet" = ["sei (still|leise|ruhig)", "ruhe", "nicht reden", "(red|rede) nicht", "halt die klappe", "halt den mund"]
 "you can talk again" = ["du (kannst|darfst) wieder (reden|sprechen)", "(red|rede|sprich) wieder", "(schalte|schalt) den stillen modus [wieder ]aus"]
 "be silent from now on" = ["(sei|bleib) ab (jetzt|sofort) (still|leise|stumm)", "(sei|bleib) (still|leise|stumm) ab (jetzt|sofort)", "ab (jetzt|sofort) (still|leise|stumm)", "(schalte|schalt) den stillen modus ein"]
-"hold on a second" = ["[einen |ein ](moment|augenblick)", "[eine ]sekunde", "warte (kurz|mal|einen moment|eine sekunde)"]
+"hold on a second" = ["[einen |ein ](moment|augenblick)", "[eine ]sekunde", "warte (kurz|mal|einen moment|eine sekunde)", "warte halt (kurz|mal|eben)"]
 "say that again" = ["(sag|sage) das (noch mal|nochmal|noch einmal)", "(wiederhole|wiederhol) das", "was hast du gesagt", "wie bitte", "wiederholen", "das wiederholen"]
 "go on" = ["(rede|red|sprich|erzähl|mach) weiter", "was wolltest du sagen", "und der rest", "weiter", "weitermachen", "(geht|geht's) weiter"]
 "i'm back" = ["[ich ][bin ]wieder da", "da bin ich wieder"]

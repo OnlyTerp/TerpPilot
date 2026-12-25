@@ -139,6 +139,13 @@ def rules():
                  "The file is linked in the footer.", "What's app development like?", "Tick tock goes the clock.", "I need to scale draw the kitchen.", "a short-term pilot"):
         check(f"no app name: {said}", words.names(said), said)
     slow = time.perf_counter(); words.names("search for a on " * 190); words.names("x " * 1500); check("app names: a very long text takes no time", time.perf_counter() - slow < 1)
+    for word, heard, want in (("Yavuz", "Yavuz is here.", "Yavuz is here."), ("Kubernetes", "Kubernetes is down in Kubernetes on Azure.", "Kubernetes is down in Kubernetes on Azure."), ("Astrid", "I see it as Astrid does.", "I see it as Astrid does."), ("Kubernetes", "The kubernete is down.", "The Kubernetes is down."),
+                              ("Anna Berg", "Tell Anna Berg to call me, and Anna Burg as well.", "Tell Anna Berg to call me, and Anna Berg as well."), ("Excalidraw", "Open Excali draw to sketch.", "Open Excalidraw to sketch."), ("Yavuz", "Ask Yovuz to come.", "Ask Yavuz to come.")):
+        check("no small word beside his own is swallowed: " + heard, written(heard, dictate.word_list(word)), want)
+    for text in ("I take vitamin A, a good one.", "He got an A, a very good mark.", "Plan A a day later."): check("the letter A is no word said twice: " + text, written(text), text)
+    for heard, want in (("It is a, a cat.", "It is a cat."), ("A, a cat sat there.", "A cat sat there."), ("Yes. A a cat.", "Yes. A cat."), ("Vitamin A, a a good one.", "Vitamin A, a good one.")): check("but a word said twice still is: " + heard, written(heard), want)
+    for text in ("Use .NET for it.", ".NET is what I use.", "Save it as a .PDF file."): check("the dot stays with its word: " + text, (written(text), dictate.words.names(text)), (text, text))
+    check("and a mark that slipped still goes where it belongs", [dictate.words.names(t) for t in (". And then .So we go", "Hi , Bob", "And .Network is down")], ["And then. So we go", "Hi, Bob", "And. Network is down"])
     check("a word spelled out", [dictate.new_word(t) for t in ("Add Y-A-V-U-Z to my words.", "add Terp Pilot to my word list", "Add milk to the list.")], ["Yavuz", "Terp Pilot", None])
     said, same = "so i think we should not pay the 40 dollars because the lamp is broken", dictate.same_meaning
     check("tidying may mend", same("so i think we we should not pay the 40 dollars because the lamp is broke", "I think we should not pay the 40 dollars because the lamp is broken."))
@@ -245,6 +252,26 @@ def go():
     for key, ago in ((True, 1), (True, .1), (False, 1)):
         s.desktop.front, s.desktop.since = 1, time.monotonic() - ago; d = dictate.Dictation(s); d.start(key); got.append(d.where); d.on = False; time.sleep(.05)
     check("he presses the key a second after a new window came up: he means that one, but not one that has only just come, and by voice it stays as it was", got, [2, 1, 1])
+
+
+def onward():
+    """All of it is read again with every sentence that is added. What is right already has to stay as it is."""
+    def said(*all_, **settings):
+        s, d, p = pad(**settings); [d.add(t) for t in (*all_, "Done.")]; return p.text
+    was, dictate.Box.untouched = dictate.Box.untouched, lambda b: True
+    try:
+        check("a word that stands in what is written for it is put in once, however often he goes on", said("I work at acme in the usa.", "Write to my mail.", "See you.", words="acme = Acme Corp\nusa = USA\nmy mail = my mail sam@example.com\ncloud code = Cloud"),
+              "I work at Acme Corp in the USA. Write to my mail sam@example.com. See you.")
+        check("a word of his that ends in signs does not get more of them with every sentence", said("I write C++ on my MV7+ at Yahoo!", "See you.", "Bye.", words="C++\nMV7+\nYahoo!"), "I write C++ on my MV7+ at Yahoo! See you. Bye. ".strip())
+        check("a list that he begins with keeps its first dash", said("Bullet point milk.", "Next bullet point eggs."), "- Milk.\n- Eggs.")
+        check("and also when he takes a breath behind it", said("Bullet point.", "Milk.", "Next bullet point.", "Eggs."), "- Milk.\n- Eggs.")
+        check("a new paragraph as the first thing he says stays", said("New paragraph.", "See you."), "\n\nSee you.")
+        points = [f"Next bullet point {w} is a fairly long point about the lamp and the table in the kitchen." for w in "Anna Ben Carl Dora Emil Fay Gus Hal".split()]
+        check("a long list keeps its dashes, however far back they are", [x[:2] for x in said("To do:", *points).split("\n")[1:]], ["- "] * 8)
+        check("a scratched point leaves nothing of it", said("Bullet point milk.", "Scratch that.", "Hello Sam."), "Hello Sam.")
+        check("marks at the start of what was only heard still go", said(". And then", "- we go."), "And then - we go.")
+    finally:
+        dictate.Box.untouched = was
 
 
 def speech():
@@ -395,7 +422,7 @@ def main():
     if "speech" in sys.argv: speech()
     elif "boxes" in sys.argv: boxes()
     elif "bar" in sys.argv: bar()
-    else: rules(); go()
+    else: rules(); onward(); go()
     print(f"{n - len(bad)} of {n}" + ("" if not bad else "   FAILED")); sys.stdout.flush(); os._exit(bool(bad))
 
 

@@ -318,7 +318,7 @@ LENGTHS = [(re.compile(x), y) for x, y in ((r"\b(?:an? )?quarter of an hour\b", 
 
 def quiet_for(text):
     """"Be quiet for ten minutes": how many seconds, or nothing. The marks he puts are kept: "for five minutes, two hours would be too long" is five minutes."""
-    said = re.sub(r"(?<=\d)[.,](?=\d{3}(?!\d))", "", tongue.en(text))         # 1,000 is a thousand, and 1.5 is one and a half
+    said = re.sub(r"(?<=\d)[.,](?=\d{3}(?!\d))", "", words.hushed(text))         # 1,000 is a thousand, and 1.5 is one and a half
     said, marks, parts = re.sub(r"(\d)[.,](\d)", r"\1point\2", said), set(), []
     for part in re.split(r"[,;:.!?\u2026\u2014]+", said):
         part = " ".join(words.clean(part))
@@ -620,6 +620,8 @@ def parts(text):
             continue                            # nor is "go ahead and" a request of its own
         if hunting and HOW_TO.search(one) and "then" not in m[0].casefold() and "," not in m[0] and not re.match(SOFTLY + AFTER_SEARCH, text[pos:], re.I):
             continue                            # "search for how to park and close the car": he asks how that is done
+        if hunting and not re.match(SOFTLY + AFTER_SEARCH, text[pos:], re.I) and not HUNT.match(plain(text[pos:])):
+            return [text]                       # "search for solana and close this tab": before the results are there, or behind them? That is for the model
         if one not in LEAD_IN:
             out.append(text[at:m.start()])
         at = pos
