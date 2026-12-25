@@ -26,16 +26,21 @@ from pc import Notes, Trouble, bytes_of, keep
 import tastes
 
 WAYS, MEANT = 300, 100          # how many are kept; the ones not used for longest go first
-KEEP = re.compile(r"\b(?:remember|keep in mind|don't forget|(?:make a )?note(?: down)?)(?: (?:for (?:me|later|next time|the future)))?(?:,? that\b|:|(?= (?:my|our|i|i'm|i've|we)\b))[\s,:]*(.+?)[\s.!]*$", re.I | re.S)
+KEEP = re.compile(r"\b(?:remember|keep in mind|don't forget|(?:make a )?note(?: down)?)(?: (?:for (?:me|later|next time|the future)))?(?:,? that\b|:|(?= (?:my|our|i|i'm|i've|we)\b))[\s,:]*(.+?)[\s.!]*+$", re.I | re.S)
 ASKS = re.compile(r"(?i)\b(?:can|could|will|would) you\b")
 ASKING = re.compile(r"(?i)[\s¿¡]*(?:wer|wen|wem|was|wie|wo|wann|warum|wieso|welche\w*|quién|qué|cómo|dónde|cuándo|cuál\w*|cuánt\w*|qui|quoi|où|quand|comment|pourquoi|combien|quel\w*|chi|cosa|come|dove|quando|perché|qual\w*|quant\w*|quem|onde|por que|o que)\b")
 FACT = re.compile(r"\b(?:is|are|am|was|were|has|have|had|can|can't|don't|doesn't|never|always|like|likes|love|loves|hate|hates|prefer|prefers|want|wants|need|needs|live|lives|work|works|use|uses|go|goes|play|plays|mean|means|call|speak|drive|own|\w+'(?:s|m|re|ve))\b", re.I)
 # Words that point at something else, a change of mind, or a time that a timer may be meant for: the brain sorts those out.
 LOOSE = re.compile(r"\?|\b(?:this|these|those|here|it|he|she|they|him|her|his|them|their|no|wait|actually|i mean|sorry|(?:scratch|strike|cancel) that|never ?mind|forget that|today|tonight|tomorrow|in (?:\w+ ){1,2}(?:minutes?|hours?|seconds?)|at (?:\d|noon|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve))\b|^(?:time|day|night|one|guy|video|song|movie|when)\b", re.I)
-DROP = re.compile(r"(?:forget|(?:delete|remove|erase|drop) (?=.*\b(?:note|memory)\b))(?: about)? ?(?:(?:what )?(?:you know|you remember|i said|i told you) (?:about )?|the (?:note|fact|memory) (?:about |that |of )?|that )?(.+?)(?: from (?:your |the )?memory)?")
+DROP = re.compile(r"(?:forget|(?:delete|remove|erase|drop) (?=.*\b(?:note|memory)\b))(?: about)? ?(?:(?:what |(?:everything|all|anything|the (?:thing|stuff)) (?:that )?)?(?:you know|you remember|i said|i(?:'ve)? told you) (?:about )?|(?:everything|all) about |(?:the|that) (?:note|fact|memory) (?:about |that |of )?|that )?(.+?)(?: from (?:your |the )?memory)?")
 KNOWN = re.compile(r"\b(?:my|our|i|i'm|i've|we|note|fact|memory|know|remember|told)\b")       # "forget about Spotify" can also just mean: never mind
 # Says itself that a note is meant, so that one goes at once. "Forget my wife" and "delete the note to Priya" do not.
-CLEAR = re.compile(r"\w+ (?:about )?(?:(?:what )?(?:you know|you remember) about |what i told you about |what i said about (?:my|our) |the (?:(?:note|memory) (?:about|that)|fact about) ).+|.+ from (?:your |the )?memory")
+CLEAR = re.compile(r"\w+ (?:about )?(?:(?:what )?(?:you know|you remember) about |what i told you about |what i said about (?:my|our) |(?:the|that) (?:(?:note|memory) (?:about|that)|fact about) ).+|.+ from (?:your |the )?memory")
+# What stands around the fact and is no part of it: "..., please", "..., okay?", and an "um" where he only looked for the word. "Rex, uh, Max" is another matter: he took it back.
+THANKED = re.compile(r"(?i)(?<=[,.!?;])(?:\s*\b(?:please|thanks|thank you(?: (?:so|very) much)?|cheers|okay|ok|terp ?pilot|terp|bro|man|mate|dude|buddy)\b[\s,.!?]*)+$")
+HUMS = r"(?-i:[Uu]+h*m+|[Uu]+h+|[Ee]rm|[Ee]r(?=,)|[Hh]mm+)"         # "I work in the ER" stays
+HUMMED = re.compile(rf"(?i)(^|\b(?:my|our|is|are|am|called|named|the|a|an|to|in|at|on|of|and|i|i'm))[\s,]+{HUMS}\b[\s,]*|^{HUMS}\b[\s,]*")
+OWNS = re.compile(r"(?i)\b\w+'s(?= (?!(?:an?|the|not|called|named|from|in|on|at|always|never|got|been|\d+)\b))")        # "don't forget my wife's birthday" does not say when it is
 ALL = re.compile(r"forget everything(?: (?:that )?(?:you (?:know|remember)|i(?:'ve)? (?:ever )?(?:told you|said)))?(?: about me)?|(?:forget|delete|erase|clear|wipe) (?:everything|all|what) (?:(?:that )?you (?:know|remember|have) )?(?:about|on) me|"
                  r"(?:clear|wipe|erase|delete|empty) (?:all (?:of )?)?your (?:whole |entire )?(?:memory|notes)")
 TELL = re.compile(r"(?:so )?(?:what (?:all )?(?:do|did|else do|have) you (?:know|remember|learned|learn|noted|remembered|saved|stored)(?: so far)?(?: about me| on me)(?: so far)?|what do you remember|(?:what's|what is) in your (?:memory|notes)|(?:show|tell|read) me (?:what|everything|all) (?:that )?you (?:know|remember|have)(?: saved)? (?:about|on) me|"
@@ -46,9 +51,10 @@ RULE = re.compile(r"(?i)^(?:so|and|also|ok|okay|hey|please)?,? ?(?:when(?:ever)?
 AGAINST = re.compile(r"(?i)\b(?:not|never|no|hates?|\w+n't)\b")            # "I like it" may not turn into "he never likes it"
 ONE = r"(?:name|birthday|address|number|email|city|time ?zone|handle|username)"
 # How something is just now, and not which one it is: "my favourite restaurant is closed on Mondays", "my email is down".
-STATE = r"(?!(?:not|no|never|closed|open|down|broken|full|empty|gone|on|off(?! white)|out|late|back|busy|free|away|too|very|so|only|also|always|usually|already|really|quite|getting|under|near|next to|expensive|cheap|cheaper)\b)"
+STATE = r"(?!(?:not|no|never|closed|open|down|broken|full|empty|gone|on|off(?! white)|out|late|back|busy|free|away|too|very|so|only|also|always|usually|already|really|quite|getting|under|near|next to|expensive|cheap|cheaper|wrong|different|(?:mis)?(?:spelled|spelt)|pronounced|written|listed|(?:short|hard|easy|difficult) (?:for|to))\b)"
 # Things there can only be one of: a new fact about them takes the place of the old one. Not "my wife is" or "my car is": "Ana" and "allergic to nuts" are two facts.
-TOPICS = [re.compile(x) for x in (r"my (.+?)(?:'s name is|'s called| is called| is named|'s named) ", r"(call me|my name is|i'm called|i am called) ", r"(i live) (?:in|at) (?!home\b|an? )", r"(i work) (?:at|for) (?!home\b|nights?\b|least\b|an? |\d|\w+ (?:hours|days)\b)", rf"my ((?:[\w']+ )*{ONE}) is {STATE}", rf"my ((?:favou?rite|default|usual|main) .+?) (?:is|are) {STATE}")]
+TOPICS = [re.compile(x) for x in (rf"my (.+?)(?:'s name is {STATE}|'s called | is called | is named |'s named )", rf"(call me(?! (?:when\w*|if|unless|once|as|before|after|at|on|in|by|from|back|for|about|later|only|every|an?)\b)|my name(?: is|'s) {STATE}|i'm called|i am called) ?", r"(i live) (?:in|at) (?!home\b|an? )", r"(i work) (?:at|for) (?!home\b|nights?\b|least\b|an? |\d|\w+ (?:hours|days)\b)", rf"my ((?:[\w']+ )*{ONE}) is {STATE}", rf"my ((?:favou?rite|default|usual|main) .+?) (?:is|are) {STATE}")]
+PARTLY = re.compile(r"\b(?:on (?:mon|tues|wednes|thurs|fri|satur|sun)days?|(?:on|at) (?:the )?(?:week(?:days|ends?)|holidays?)|(?:in|during|over) (?:the )?(?:summers?|winters?|spring|autumn|fall)|sometimes|half (?:of )?the|part time)\b")     # "I work at Beta on Fridays" leaves the other job where it is
 # Ways that do something to what is in front, a person or a thing, and do not only lead somewhere: "call Priya" pressed "Call", and the next time somebody else may be showing.
 DOES = re.compile(r"\b(?:click|press|hit|tap|call|ring|dial|follow|unfollow|add|join|leave|invite|like|block|mute|connect|subscribe|start|stop|record|save|apply|accept|pin|vote|book|order)\b")
 PLACES = set("page tab folder menu screen section view window panel list item setting preference option".split())      # "the billing page" is the button "Billing"
@@ -145,13 +151,20 @@ def key(goal):
     return " ".join(x for x in said.split() if x not in ("the", "my", "a", "an", "your"))
 
 
+def american(text):
+    """His ears write "favourite colour" one day and "favorite color" the next, and "e-mail" as two words."""
+    return re.sub(r"\be mail", "email", re.sub(r"\b(fav|col|neighb|flav|harb)our", r"\1or", " ".join(words.clean(text))))
+
+
 def topic(note):
     if own := tastes.topic(note):
         return own
     named = re.sub(r"\b(is|are) (?=[\"“'‘]?[A-Z][a-z])", r"\1 the ", note)       # with a capital it is a name and not how something is just now: "Gone with the Wind"
-    said = re.sub(r"^(?:(?:the )?user's|our|his|their) ", "my ", " ".join(words.clean(named)))
+    said = re.sub(r"^(?:(?:the )?user's|our|his|their) ", "my ", american(named))
     said = re.sub(r"^(?:the )?(?:user|he|she) (live|work)s ", r"i \1 ", said) + " "
     n, m = next(((n, m) for n, m in ((n, x.match(said)) for n, x in enumerate(TOPICS)) if m), (None, None))
+    if n in (2, 3) and PARTLY.search(said):
+        return None
     return m and (n, m[1] == "call me" if n == 1 else m[1].removesuffix("'s name"))
 
 
@@ -162,9 +175,9 @@ def half(note):
 
 def turned(note):
     """A note the way it is said back to him: "My dog" is his dog."""
-    swap = {"my": "your", "mine": "yours", "me": "you", "i": "you", "i'm": "you're", "i've": "you've", "i'll": "you'll", "i'd": "you'd", "myself": "yourself", "am": "are"}
-    said = re.sub(r"(?i)\bthe user's\b", "your", re.sub(r"(?i)\bi was\b", "you were", note))
-    said = re.sub(r"(?i)\b(?:my|mine|me|i(?:'(?:m|ve|ll|d))?|myself|am)\b", lambda m: swap.get(m[0].casefold(), m[0]), said)        # as in when.yours: the İ of a name is none of these
+    swap = {"our": "your", "ours": "yours", "we": "you", "we're": "you're", "we've": "you've", "we'll": "you'll", "we'd": "you'd", "us": "you", "my": "your", "mine": "yours", "me": "you", "i": "you", "i'm": "you're", "i've": "you've", "i'll": "you'll", "i'd": "you'd", "myself": "yourself"}
+    said = re.sub(r"(?i)\bthe user's\b", "your", re.sub(r"(?i)\bi was(n['’]t)?\b", r"you were\1", re.sub(r"(?i)\b(i(?: (?:\w+ly|also|still|always|never|often))?) am\b", r"\1 are", re.sub(r"(?i)\bam i\b", "are you", note))))         # and not the "am" of "7 am"
+    said = re.sub(r"(?i)\b(?:my|mine|me|i(?:['’](?:m|ve|ll|d))?|myself|ours?|we(?:['’](?:re|ve|ll|d))?|us)\b", lambda m: m[0] if m[0] == "US" else swap.get(m[0].casefold().replace("’", "'"), m[0]), said)        # as in when.yours: the İ of a name is none of these
     return said[:1].upper() + said[1:].rstrip(".") + "."
 
 
@@ -212,16 +225,20 @@ class Memory:
         raw = getattr(self.host, "asked", "").replace("’", "'")        # with his capitals: "Rex", not "rex"
         if reflex.plain(raw) != text:           # the listening side asked about something else in between
             raw = text
-        m = KEEP.search(raw.rstrip("? ") if ASKS.search(raw) else raw)
-        if m and not reflex.plain(raw[:m.start()]):
-            note = one(reflex.thanked(m[1]))
-            fine = 3 <= len(note.split()) <= 40 and FACT.search(note) and not half(note) and not LOOSE.search(note) and not words.trails(note)
+        full = getattr(self.host, "hummed", "").replace("’", "'")      # with the "uh" that shows he took it back: "Rex, uh, Max" is not "Rex Max"
+        told = THANKED.sub("", full if reflex.smooth(full) == raw else raw).rstrip(" ,;")
+        m = KEEP.search(told.rstrip("? ") if ASKS.search(raw) else told)
+        if m and not reflex.plain(told[:m.start()]):
+            whole, note = one(reflex.thanked(m[1])), one(HUMMED.sub(lambda m: (m[1] or "") + " ", reflex.thanked(m[1])))
+            fine = 3 <= len(note.split()) <= 40 and FACT.search(OWNS.sub("", note)) and not half(note) and not re.search(rf"(?i)\b{HUMS}\b", note) and not words.trails(whole) and not LOOSE.search(note) and not words.trails(note)
             goal = reflex.parts(reflex.gist(reflex.smooth(getattr(self.host.terppilot, "goal", "") or "")))
             cut = len(goal) > 1 and raw in [p.replace("’", "'") for p in goal]           # "remember that I like to read and write" is one fact, not two requests
             return dict(do="remember", note=note[:1].upper() + note[1:]) if (fine or tastes.clear(note)) and not cut else None
         m = DROP.fullmatch(text)
-        want = m and KNOWN.search(text) and not words.has_order(m[1]) and words.about(m[1])
-        hits = [n for n in self.notes.all() if want <= words.about(n)] if want else []
+        want = m and KNOWN.search(text) and not words.has_order(m[1]) and words.about(american(m[1]))
+        hits = [n for n in self.notes.all() if want <= words.about(american(n))] if want else []
+        if hits and (re.match(r"(?:i|we) ", m[1]) or FACT.search(OWNS.sub("", m[1]))) and bool(AGAINST.search(m[1])) != bool(AGAINST.search(hits[0])):
+            return None                         # "forget that I eat pork" is not the note that he does not
         return self.rid(text, m[1], want, hits[0]) if len(hits) == 1 else None      # with several, the brain asks which
 
     @staticmethod
@@ -231,12 +248,12 @@ class Memory:
             return dict(do="forget", note=note)
         if not text.startswith("forget "):
             return None
-        whole = 2 * len(want) > len(words.about(note)) and bool(AGAINST.search(about)) == bool(AGAINST.search(note.replace("’", "'")))
+        whole = 2 * len(want) > len(words.about(american(note))) and bool(AGAINST.search(about)) == bool(AGAINST.search(note.replace("’", "'")))
         if whole and FACT.search(about) and not half(about):            # "forget that my dog is called Rex"
             return dict(do="forget", note=note)
         told, thing = re.match(r"forget (?:about )?(?:what )?i (?:said|told you) about ", text), re.fullmatch(r"(?:my|our) (.+)", about)
         named = topic(note) if thing and re.match(r"(?i)(?:my|our) ", note) else None      # "forget my last name", with a note that says which it is
-        if told or named and isinstance(named[1], str) and words.about(named[1]) == want:
+        if told or named and isinstance(named[1], str) and words.about(american(named[1])) == want:
             return dict(do="forget", look="topic", note=about, notes=[note], more=True)       # recalls.py asks, with the note on the card
         return None
 

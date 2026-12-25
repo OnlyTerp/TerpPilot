@@ -144,7 +144,20 @@ def flat(text):
 
 def within(want, text):
     """These words, as whole words: "done" is not in "abandoned"."""
-    return bool(re.search(r"(?<!\w)" + re.escape(flat(want)) + r"(?!\w)", flat(text)))
+    want, text = (flat(x).replace("\u2019", "'") for x in (want, text))         # a page writes "it's" with the other apostrophe
+    return bool(re.search(r"(?<!\w)" + re.escape(want) + r"(?!\w)", text))
+
+
+def squeezed(name):
+    """"Scene one" is "Scene 1", and "streammode" is "Stream Mode"."""
+    return "".join(words.numbers(name))
+
+
+def misheard(said, name):
+    """The same name, but for one letter too many or too few in one word: "steam mode". By how much letters are alike, "lights on" would be "lights off", "scene 2" "scene 1", and "unlock" "lock"."""
+    a, b = key(said).split(), key(name).split()
+    odd = [sorted(x, key=len) for x in zip(a, b) if x[0] != x[1]] if len(a) == len(b) else []
+    return len(odd) == 1 and all(len(x) > 3 and x[0] == y[0] and x.isalpha() and y.isalpha() and any(y[:i] + y[i + 1:] == x for i in range(1, len(y))) for x, y in odd)
 
 
 def foreign(text, said):
@@ -156,11 +169,11 @@ def foreign(text, said):
 
 
 def value(text):
-    t = re.sub(r"[^\d.kmb-]", "", str(text).casefold().replace("\u2212", "-"))
-    m = re.match(r"-?\d+(?:\.\d+)?", t)
+    t = re.sub(r",|(?<=\d)\s(?=\d{3}\b)", "", str(text).casefold().replace("\u2212", "-"))
+    m = re.search(r"(-?)\s*[$\u20ac\u00a3]?\s*(\d+(?:\.\d+)?)\s*(?:(?:(k|thousand|grand)|(m|mil|mn|million)|(b|bn|billion))(?!\w))?", t)       # "20 bucks" are no billions
     if not m:
         raise Trouble(f"{str(text)[:40]!r} is not a number")
-    return float(m[0]) * dict(k=1e3, m=1e6, b=1e9).get(t[m.end():m.end() + 1], 1)
+    return float(m[1] + m[2]) * (1e3 if m[3] else 1e6 if m[4] else 1e9 if m[5] else 1)
 
 
 def beside(text, m):
@@ -607,11 +620,13 @@ After these, end with done and no expect.'''
             return dict(do="habit", act="timers", cancel=mine[0]["what"], aloud=True) if len(mine) == 1 else None
         if not self.names:
             return None
+        said = " ".join(x for x in said.split() if x not in ("um", "uh", "uhm", "er", "erm"))
         bare = re.sub(r"^(?:(?:hey|ok|okay|please|terp ?pilot|terp|can you|now|let's|lets|go ahead and) )+|(?: (?:please|now|for me))+$", "", said)
-        started = re.sub(r"^(?:start|run|do|launch|activate|begin|turn on|go into|switch to|enter|hit)(?: up)? (?:the |my )?", "", bare)
-        for want in dict.fromkeys((bare, started, started.removesuffix(" routine"))):
-            name = self.names.get(want)
-            if name and (want != bare or " " in want):          # "focus" alone may mean something else, "start focus" does not
+        started = re.sub(r"^(?:start|run|do|launch|activate|begin|trigger|execute|kick off|fire up|turn on|go into|get into|switch to|enter|hit)(?: up)? (?:the |my )?", "", bare)
+        called = re.sub(r"^routine (?:called |named )?", "", started) if started != bare else re.sub(r"^(?:my|the) (?=\w+ \w)", "", bare)
+        for want in dict.fromkeys((bare, started, started.removesuffix(" routine"), called)):
+            name = self.known(want)
+            if name and (want != bare or " " in want and " " in key(name)):          # "focus" alone may mean something else, "start focus" does not
                 return None if self.blank(name) else dict(do="habit", act="run", name=name)
             m = re.fullmatch(r"(.+?) (?:for|on|about|with) (.+)", want)
             if m and (name := self.names.get(m[1])) and self.blank(name):
@@ -687,9 +702,16 @@ After these, end with done and no expect.'''
     def blank(self, name):
         return any("{it}" in x for x in self.steps(name)) or bool(self.state["routines"][name].get("blanks"))
 
+    def known(self, said):
+        """The routine with this name, however the ears wrote it."""
+        same = [said] if said in self.names else [n for n in self.names if said and squeezed(n) == squeezed(said)]
+        return self.names[same[0]] if len(same) == 1 else None
+
     def find(self, name):
         want = key(name)
-        near = [want] if want in self.names else difflib.get_close_matches(want, self.names, 2, .8)
+        if hit := self.known(want):
+            return hit
+        near = [n for n in self.names if misheard(want, n)]
         if len(near) != 1:
             raise Trouble(f"there is no routine called {short(name, 40)!r}" + (f"; there are: {', '.join(self.names.values())}" if self.names else ""))
         return self.names[near[0]]

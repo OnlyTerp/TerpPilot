@@ -18,7 +18,7 @@ HIDE, CI = 0x08000000, bool(os.environ.get("GITHUB_ACTIONS"))
 CHROME = any(Path(os.environ.get(v) or "none", "Google/Chrome/Application/chrome.exe").is_file() for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"))
 
 # The slowest first. Several run at once, so each has to keep to files of its own under the temp folder it is given.
-TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit handless barred disk files sleep call lock ears over", "voice/rules.py talk", "voice/rules.py paint", "injection_test.py", "doors_test.py", "choices_test.py", "asks_test.py", "ends_test.py", "privacy_test.py", "tongue_test.py", "longtalk_test.py", "ownlanguage_test.py", "aloud_test.py", "bench_test.py", "listen_test.py plain", "rest_test.py words", "sheet_test.py startup", "habits_test.py words routines schedules files", "meetings_test.py", "agents_test.py", "deeds_test.py", "head_test.py", "pauses_test.py", "parts_test.py", "first_test.py",
+TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit handless barred disk files sleep call lock ears over", "voice/rules.py talk", "voice/rules.py paint", "injection_test.py", "doors_test.py", "choices_test.py", "asks_test.py", "ends_test.py", "privacy_test.py", "tongue_test.py", "longtalk_test.py", "ownlanguage_test.py", "aloud_test.py", "bench_test.py", "listen_test.py plain", "rest_test.py words", "sheet_test.py startup", "habits_test.py words heard routines schedules files", "meetings_test.py", "agents_test.py", "deeds_test.py", "head_test.py", "pauses_test.py", "parts_test.py", "first_test.py",
          "tunes_test.py plain", "diffs_test.py",
          "instant_test.py", "narrate_test.py",
          "pulse_test.py plain",
@@ -62,6 +62,7 @@ TESTS.insert(8, "speakers_test.py plain"); TESTS.insert(8, "ownwords_test.py pla
 TESTS.insert(9, "donation_test.py plain"); STRICT.add("donation")
 TESTS.insert(8, "captions_test.py")
 TESTS.append("spoken_test.py")
+TESTS.append("echo_test.py")
 TESTS.insert(7, "inbox_test.py"); STRICT.add("inbox")
 TESTS.insert(8, "hearsay_test.py"); STRICT.add("hearsay"); ELSEWHERE["hearsay_real"] = "the speech model, two Windows voices and a hidden desktop"
 TESTS.insert(12, "chores_test.py"); STRICT.add("chores")
@@ -101,6 +102,7 @@ TESTS.append("handedon_test.py")
 TESTS.append("gaps_test.py")
 TESTS.append("opening_test.py")
 TESTS.insert(12, "oddpcs_test.py")
+TESTS.append("madeup_test.py")
 TESTS.insert(12, "breath_test.py"); ELSEWHERE["lastword"] = "the speech model, four of Windows' voices and two minutes of its own"
 ELSEWHERE["card"] = ELSEWHERE["ordinary"] = "Chrome and a hidden desktop"
 ELSEWHERE["longday"] = "Chrome, Electron and a hidden desktop: `longday.py short` takes five minutes, the whole day an hour"
@@ -217,6 +219,7 @@ TESTS.insert(17, "media_left_test.py")
 TESTS.append("undone_test.py")
 TESTS.append("tastes_test.py"); STRICT.add("tastes")          # whom a name put in for his may not speak for
 TESTS.append("notices_test.py"); STRICT.add("notices")
+TESTS.append("ramble_test.py")          # no rule may take long, whatever he says
 TESTS.append("order_test.py")
 
 

@@ -198,6 +198,23 @@ def names():
     c, s = counting(stock()); tell(c, "Red mugs, five"); said = tell(c, "Do you have five of the blue mugs?", "six"); check("a customer asks: nothing is written, not even by the next number alone", col(c) == {"Red mugs": "5"} and said == ["Blue mugs, five, later.", "Tea towels, six, later."], (col(c), said))
     said = tell(c, "Napkins 9", "Crème pots", "Can you hold this", "fourteen"); check("somebody talks between a name and its number: asked, not guessed", col(c) == {"Red mugs": "5", "Napkins": "9"} and c.doubts[-1].kind == "talk" and c.doubts[-1].row.label == "Crème pots", (col(c), said))
     said = tell(c, "done"); check("asked at the end", "Blue mugs, five: was that for the list?" in said[0], said); tell(c, "no", "nope", "yes"); check("and only a yes puts it in", col(c) == {"Red mugs": "5", "Napkins": "9", "Crème pots": "14"} and not c.on, col(c))
+    counts_and_corrections()
+
+
+def counts_and_corrections():
+    """How people really say it: nothing, dozens and halves, second thoughts, and names with numbers or orders in them. Each on a list of its own; a doubt is worth more than a number in the wrong row."""
+    KIT, SHELF, TOOLS, SHOP = "Blue mugs|Red mugs|Napkins|Forks", "7 Up|5 Gum|Coke|Coke Zero|Pepsi|Milk 2%", "Size 40 screws|10 inch pan|Hammers|WD-40|Pump|Pump 1", "Bread|No sugar cola|Plus size gloves|Correction tape|Wait cards"
+    for names, lines, want, doubts in (
+            (KIT, ["no napkins, twelve forks"], {"Napkins": "0", "Forks": "12"}, 0), (KIT, ["Napkins 3", "there are no forks"], {"Napkins": "3", "Forks": "0"}, 0), (KIT, ["None of the napkins, forks twelve"], {"Napkins": "0", "Forks": "12"}, 0),
+            (KIT, ["Blue mugs 14", "no forks"], {"Blue mugs": "14"}, 1), (KIT, ["Blue mugs 14", "no, forks"], {"Forks": "14"}, 0), (KIT, ["blue mugs, no red mugs, 5"], {"Red mugs": "5"}, 0), (KIT, ["Blue mugs 14", "there are no more"], {"Blue mugs": "14"}, 0),
+            (KIT, ["Forks, two dozen, napkins a dozen and a half"], {"Forks": "24", "Napkins": "18"}, 0), (KIT, ["a half dozen napkins and a couple of forks"], {"Napkins": "6", "Forks": "2"}, 0), (KIT, ["Napkins 5 1/2, forks 2\u00bd"], {"Napkins": "5.5", "Forks": "2.5"}, 0), (KIT, ["Napkins, one oh five"], {"Napkins": "105"}, 0),
+            (KIT, ["Napkins six um seven"], {}, 1), (KIT, ["Napkins ten or twelve"], {}, 1), (KIT, ["Napkins 1 or 4"], {}, 1), (KIT, ["Forks six, oh sorry, seven"], {"Forks": "7"}, 0), (KIT, ["Forks six, my mistake, seven"], {"Forks": "7"}, 0), (KIT, ["Forks, one second, fourteen"], {"Forks": "14"}, 0),
+            (KIT, ["Blue mugs 14", "fifteen, not fourteen"], {"Blue mugs": "15"}, 0), (KIT, ["Blue mugs 14", "it's fifteen, sorry"], {"Blue mugs": "15"}, 0), (KIT, ["Blue mugs 14", "change that to fifteen"], {"Blue mugs": "15"}, 0), (KIT, ["Blue mugs 14", "no, that was red mugs"], {"Red mugs": "14"}, 0), (KIT, ["no, there are five forks"], {"Forks": "5"}, 0),
+            (KIT, ["five boxes of napkins, two bags of forks"], {"Napkins": "5", "Forks": "2"}, 0), (KIT, ["Blue mugs, fourteen boxes, red mugs, two boxes"], {"Blue mugs": "14", "Red mugs": "2"}, 0), (KIT, ["fourteen blue mugs, six"], {}, 1),
+            (SHELF, ["five Coke Zero, six Pepsi"], {"Coke Zero": "5", "Pepsi": "6"}, 0), (SHELF, ["Coke Zero 12, Coke 9"], {"Coke Zero": "12", "Coke": "9"}, 0), (SHELF, ["Coke, zero. Pepsi, four."], {"Coke": "0", "Pepsi": "4"}, 0), (SHELF, ["Coke zero, five Pepsi"], {}, None), (SHELF, ["2% milk, six"], {"Milk 2%": "6"}, 0), (SHELF, ["milk 2 6"], {"Milk 2%": "6"}, 0), (SHELF, ["6 gum, 12"], {}, 1), (SHELF, ["twelve seven up"], {"7 Up": "12"}, 0),
+            (TOOLS, ["Size 50 screws, 12"], {}, 1), (TOOLS, ["8 inch pan, 4"], {}, 1), (TOOLS, ["200 size 40 screws"], {"Size 40 screws": "200"}, 0), (TOOLS, ["six cans of WD-40"], {"WD-40": "6"}, 0), (TOOLS, ["Pump 1, 30, pump, 9"], {"Pump 1": "30", "Pump": "9"}, 0),
+            (SHOP, ["Bread five, no, six"], {"Bread": "6"}, 0), (SHOP, ["Bread five, wait, six"], {"Bread": "6"}, 0), (SHOP, ["Bread five plus two"], {"Bread": "7"}, 0), (SHOP, ["Bread 5, no sugar cola, eight"], {"Bread": "5", "No sugar cola": "8"}, 0), (SHOP, ["Correction tape 4, plus size gloves 3"], {"Correction tape": "4", "Plus size gloves": "3"}, 0)):
+        c, s = counting([[x, "", ""] for x in names.split("|")]); said = tell(c, *lines); check(f"{lines} on that list", col(c) == want and (doubts is None or len(c.doubts) == doubts), (col(c), [(d.kind, d.said, d.value) for d in c.doubts], said)); c.stop()
 
 
 def refuses(f):

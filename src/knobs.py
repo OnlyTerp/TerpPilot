@@ -364,9 +364,16 @@ def when(text):
     return out
 
 
+ORDER = "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth".split()
+DAYS = {w: i + 1 for i, w in enumerate(ORDER)} | {f"{ten} {w}": n + i + 1 for ten, n in (("twenty", 20), ("thirty", 30)) for i, w in enumerate(ORDER[:9]) if n + i < 31} | {"thirtieth": 30}
+SPELLED = re.compile(rf"(?i)\b(?:{'|'.join(sorted((d.replace(' ', '[ -]') for d in DAYS), key=len, reverse=True))})\b")
+LOOSE = re.compile(r"(?i)\bat \d+\b(?!:| ?[ap]\b| ?[ap]\.?m\b)|\b\d+ ?o['\u2019 ]?clock\b|\b(?:half|quarter) (?:past|to)\b")       # a time that is not written out: its number would be taken for the day or the year
+
+
 def wish(value):
     """The date or the time he wants. Looked at before anything is touched: a wrong one must not leave half a date behind."""
-    want = when(value)
+    said = re.sub(r"(?i)\b(?:12(?::00)? ?)?(noon|midnight)\b", lambda m: "12:00" if m[1].lower() == "noon" else "0:00", SPELLED.sub(lambda m: str(DAYS[m[0].lower().replace("-", " ")]), value))
+    want = when(said) if not LOOSE.search(said) else {}
     if want.get("y", 100) < 100:
         want["y"] += 2000
     try:

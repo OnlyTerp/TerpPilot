@@ -41,12 +41,16 @@ SCALE = dict(hundred=100, thousand=1000, dozen=12)
 SAID = {n: w for w, n in {**ONE, **TEN}.items()}
 NONE = {"none", "nothing", "nil"}
 UNITS = dict(gram="g", gramme="g", kilo="kg", kilogram="kg", milligram="mg", lb="lb", pound="lb", foot="ft", feet="ft", ounce="oz", liter="l", litre="l", centiliter="cl", centilitre="cl", milliliter="ml", millilitre="ml",
-             millimeter="mm", millimetre="mm", centimeter="cm", centimetre="cm", meter="m", metre="m", watt="w", volt="v")
+             millimeter="mm", millimetre="mm", centimeter="cm", centimetre="cm", mil="ml", meter="m", metre="m", watt="w", volt="v")
 MARKS = set("absent present excused sick ill late missing passed failed".split())         # a teacher's column takes these as well as numbers
-FILL = set("the a an and then um uh so okay ok next is are has have had got we there there's that's it it's its i i've with for of at about only just exactly pieces piece pcs units unit now yeah yes please".split())
+FILL = set("the a an and then um uh so okay ok next is are has have had got we there there's that's it it's its i i've with for of at about only just exactly pieces piece pcs units unit now yeah yes please we've you've they're there're oh er erm ah hmm".split())
 AGAINST = {"no", "nope", "sorry", "wait", "oops", "actually", "correction", "rather"}
-AGAINST2 = {("i", "mean"), ("i", "meant"), ("make", "that"), ("make", "it"), ("scratch", "that"), ("should", "be"), ("change", "that"), ("change", "it")}
+AGAINST2 = {("i", "mean"), ("i", "meant"), ("make", "that"), ("make", "it"), ("scratch", "that"), ("should", "be"), ("change", "that"), ("change", "it"), ("my", "mistake"), ("my", "bad"), ("hang", "on"), ("hold", "on")}
 MORE = {"more", "another", "plus", "extra"}
+HOLDS = set("box can pack packet bottle bag case carton crate roll jar tin tub tray percent total altogether left overall".split())         # what stands behind a count and is no name: "six cans of", "fourteen boxes", "nine left"
+HAVE = set("is are have has had got we've you've there's there're".split())             # "we have no forks" is a count, and "no forks" alone can put right the row before
+ORDERS = AGAINST | MORE | NONE | MARKS | {"not"}        # these can be a part of a name too, "no sugar cola", but only beside the rest of it
+WAITS = {(1, "second"), (1, "sec"), (1, "moment"), (1, "minute"), (2, "seconds"), (2, "secs")}
 TOKEN = re.compile(r"\b\d{1,2}[a-f]\b|\d{1,3}(?:,\d{3})+(?!\d)|\d+\.\d+|\d+|[^\W\d_]+(?:'[^\W\d_]+)?|[,.;]")
 
 WHAT = r"(?:(?:the|my|our|a|this|today's) )?(?:\w+ )?(?:stock|inventory|marks?|grades?|scores?|points|numbers|counts?|shelf|shelves|attendance|results?|quantities|amounts|stock ?take)"
@@ -75,7 +79,8 @@ NTH = dict(first=0, second=1, third=2, fourth=3, last=-1)
 # ---- numbers and words ------------------------------------------------------------
 def tokens(text, marks=False):
     """The words and numbers, and with marks the commas and full stops too."""
-    text = re.sub(r"(?<=\d)(?:st|nd|rd|th)\b", "", unicodedata.normalize("NFKC", str(text)).casefold().replace("\u2019", "'"))
+    text = unicodedata.normalize("NFKC", re.sub(r"([\u00bc-\u00be])", r" \1", str(text))).casefold().replace("\u2019", "'").replace("\u2044", "/").replace("%", " percent ")
+    text = re.sub(r"(?<![\d/.,])([1-7])/([2-8])(?![\d/])", lambda m: f"{int(m[1]) / int(m[2]):.4g}" if m[1] < m[2] else m[0], re.sub(r"(?<=\d)(?:st|nd|rd|th)\b", "", text))         # 1/2 is one number, not a one and a two
     return [t.replace(",", "") or t for t in TOKEN.findall(text) if marks or t not in ",.;"]
 
 
@@ -126,8 +131,14 @@ def small(t, i):
 
 def number(t, i):
     """The number that begins there and where it ends, or nothing: "a hundred and five", "two dozen", "three point five", "12 and a half"."""
-    if t[i:i + 3] == ["half", "a", "dozen"]:
-        return 6, i + 3
+    for half in (["half", "a", "dozen"], ["a", "half", "dozen"], ["half", "dozen"]):
+        if t[i:i + len(half)] == half:
+            return 6, i + len(half)
+    if t[i:i + 2] == ["a", "couple"]:
+        k = i + 2 + (t[i + 2:i + 3] == ["of"] and t[i + 3:i + 4] != [] and t[i + 3] in SCALE)
+        return (2 * SCALE[t[k]], k + 1) if t[k:k + 1] and t[k] in SCALE else (2, k)
+    if t[i] in ONE and t[i + 1:i + 2] in (["oh"], ["o"]) and i + 2 < len(t) and 0 < ONE.get(t[i + 2], 0) < 10 and ONE[t[i]]:
+        return 100 * ONE[t[i]] + ONE[t[i + 2]], i + 3           # "one oh five"
     got = small(t, i) or ((1, i + (t[i] != "dozen")) if t[i] == "dozen" or t[i] in ("a", "an") and t[i + 1:i + 2] and t[i + 1] in SCALE else None)
     if not got:
         return None
@@ -141,7 +152,9 @@ def number(t, i):
             now, i = now + rest[0], rest[1]
     now += whole
     if t[i:i + 3] == ["and", "a", "half"]:
-        return now + .5, i + 3
+        if t[i - 1] == "dozen":
+            return now + 6, i + 3                       # "a dozen and a half"
+        return (int((now + .5) * SCALE[t[i + 3]]), i + 4) if t[i + 3:i + 4] and t[i + 3] in SCALE and now < 100 else (now + .5, i + 3)
     if t[i:i + 1] == ["point"] and isinstance(now, int):
         after, k = "", i + 1
         while k < len(t) and (t[k].isdecimal() or ONE.get(t[k], 10) < 10):
@@ -171,10 +184,41 @@ def run_of(t, i):
     return t[i:next((k for k in range(i, len(t)) if t[k] in ",.;" or t[k] in AGAINST or t[k] in ("and", "not") or number(t, k)), len(t))]
 
 
+def none_of(t, i, rows):
+    """"No forks", "none of the napkins": (the name, where it ends, can it be nothing but a count). Nothing if it is a correction, as in "no, red mugs" and "no red mugs, twelve"."""
+    if not (t[i] == "no" and not rows.part_of(t, i) or t[i] in NONE and t[i + 1:i + 2] == ["of"]):
+        return None
+    k = i + 1 + (t[i + 1:i + 2] == ["more"])
+    run, whole = run_of(t[:k + 9], k), t[k:next((n for n in range(k, min(k + 9, len(t))) if t[n] in ",.;" or t[n] == "and"), k + 9)]
+    run = whole if rows.key(" ".join(whole)) in rows.keys else run           # "no Coke Zero"
+    name, end = [w for w in run if w not in FILL and (w not in HOLDS or w in rows.words)], k + len(run)
+    hits, sure = rows.find(name) if 0 < len(run) < 9 and name else ([], False)
+    if not sure or len(hits) != 1:
+        return None
+    then = next((n for n in range(end, len(t)) if t[n] not in ",.;" and t[n] != "and"), len(t))
+    behind, last = number(t, then) if then < len(t) else None, next(w for w in reversed(t) if w not in ",.;")
+    first = bool(behind and then > end and run_of(t, behind[1]) and not number([last], 0))             # "no napkins, twelve forks"
+    if t[i] == "no" and behind and not first:
+        return None
+    return name, end, t[i] != "no" or first or k == i + 1 and i > 0 and t[i - 1] in HAVE
+
+
+def counts(t, i):
+    """Is there a number behind that, which can only be the count: the end or a pause comes after it."""
+    i = next((k for k in range(i, len(t)) if t[k] not in ",.;"), len(t))
+    got = number(t, i) if i < len(t) else None
+    return i < len(t) and t[i] in NONE | MARKS or bool(got) and (got[1] == len(t) or t[got[1]] in ",.;")
+
+
 def heard_as(text, rows, waiting=False):
     """What he said, one after the other: Bag(name, value, add, fix). name: the words of a row, or none for "the next one". value: a number, a mark, None when only a row was named,
     or a list when it is not clear which number. add: so many more. fix: it takes the place of what he said before. waiting: a row was named already, so a number belongs to that one."""
-    t, seq, i = tokens(text, True), [], 0
+    t, seq, i, end, instead = tokens(text, True), [], 0, 0, False              # end: where the last number ended. instead: "fifteen, not fourteen", and no name with it
+    for k in range(len(t)):
+        if none := none_of(t, k, rows):
+            before = heard_as(" ".join(t[:k]), rows, waiting)
+            if none[2] or not (before[-1].value is None if before else waiting):              # "blue mugs, no red mugs": only the name is put right
+                return before + [Bag(name=none[0], value=0 if none[2] else [0], add=False, fix=False)] + heard_as(" ".join(t[none[1]:]), rows)
     last = next((w for w in reversed(t) if w not in ",.;" and w not in FILL), "")
     ends = last in SCALE or bool(number([last], 0))         # is a number the last thing he said
     while i < len(t):
@@ -185,7 +229,18 @@ def heard_as(text, rows, waiting=False):
             seq[-1:] and seq[-1][0] == "n" and seq.append(("pause", None))
             i += 1
             continue
+        if w in ("double", "triple") and (many := (t[i + 1:i + 2] or [""])[0] * (2 if w == "double" else 3)) in rows.words and len(many) < 4:
+            seq.append(("w", many)); i += 2                 # "double A batteries"
+            continue
         if got := number(t, i):
+            then = t[got[1]] if got[1] < len(t) else ""
+            if (got[0], then) in WAITS and stem(then) not in rows.words:
+                i = got[1] + 1                              # "red mugs, one second ... fourteen"
+                continue
+            if got[0] == 3 and then == "quarters" and "quarter" not in rows.words:
+                got = .75, got[1] + 1
+            if w.isdecimal() and then[:2] == "0." and not rows.numbered([], then, unit((t[got[1] + 1:got[1] + 2] or [""])[0])) and not rows.numbered([w], then, None):
+                got = got[0] + float(then), got[1] + 1      # "1 1/2"
             raw = "".join(t[i:got[1]]) if w[0].isdecimal() else str(got[0])
             name = [x for _, x in seq[next((k + 1 for k in range(len(seq) - 1, -1, -1) if seq[k][0] != "w"), 0):]]
             after = unit(t[got[1]]) if got[1] < len(t) else None
@@ -195,19 +250,37 @@ def heard_as(text, rows, waiting=False):
                 seq.append(("w", raw))                      # "screws 5 mm, forty": the five is part of the name
             elif name and rows.numbered(name, word, stem(t[got[1]]) if got[1] < len(t) else None):
                 seq.append(("w", word))                     # "phase two, forty"
+            elif name and t[i - 1] not in ",.;" and rows.both(name, (raw, word)) and (counts(t, got[1]) or not waiting and len(seq) == len(name) + 1 and seq[0][0] == "n" and (got[1] == len(t) or t[got[1]] in (",", ".", ";", "and"))):
+                seq.append(("w", word or raw))              # "Coke Zero, five" and "five Coke Zero", and the list has Coke too
             elif word and fresh and (part := rows.leads((raw, word), run_of(t, got[1]))):
                 seq.append(("w", part if seq[-1:] and seq[-1][0] == "n" else Lead(part)))           # "three-ring binders, twelve"
+            elif name and t[i - 1] not in ",.;" and rows.sized(name, after):
+                seq.append(("w", word or raw))              # "size 50 screws, twelve", and the list has size 40: no fifty of anything
             elif seq[-1:] == [("not", None)]:
-                seq[-1] = "no", None                        # "sixteen, not six"
+                seq[-1], instead = ("no", None), True       # "sixteen, not six"
             else:
+                seq[-1:] and seq[-1][0] == "n" and end < i and seq.append(("pause", None))              # "six uh seven" is not 67
                 seq.append(("n", got[0]))
+                end = got[1]
             i = got[1]
             continue
         i += 1
-        if stem(w) in rows.words and w not in FILL:
+        if stem(w) in rows.words and w not in FILL and (w not in ORDERS or rows.part_of(t, i - 1)):
             seq.append(("w", w))
         elif two in AGAINST2:
-            seq.append(("no", None)); i += 1
+            seq.append(("no", None)); i += 1 + (t[i + 1:i + 2] == ["to"])            # "change that to fifteen"
+        elif w == "that" and tuple(t[i:i + 2]) in AGAINST2 or w in ("that", "was", "those", "were", "second", "sec", "minute", "moment") and seq[-1:] == [("no", None)]:
+            pass                                            # "that should be fifteen", "no, that was red mugs", "hold on a second"
+        elif w == "or" and t[i:i + 1] and t[i] in AGAINST:
+            pass                                            # "or rather seven"
+        elif w in ("or", "to") and next((x[0] for x in reversed(seq) if x[0] != "pause"), "") == "n" and (k := i + (t[i:i + 1] in (["maybe"], ["perhaps"]))) < len(t) and number(t, k):
+            seq.append(("either", None)); i = k                    # "ten or twelve", "ten to twelve"
+        elif w == "number" and seq[-1:] and seq[-1][0] == "w" and i < len(t) and number(t, i):
+            pass                                            # "pump number two"
+        elif w == "no" and t[i:i + 1] == ["more"] and not any(x not in ",.;" for x in t[i + 1:]):
+            i += 1                                          # "there are no more" takes nothing back
+        elif end == i - 1 and end and (stem(w) in HOLDS or w == "in" and t[i:i + 1] == ["total"]):
+            end = i
         elif w == "not" or w in AGAINST:
             seq.append(("not" if w == "not" else "no", None))
         elif w in MORE:
@@ -219,12 +292,16 @@ def heard_as(text, rows, waiting=False):
         elif w not in FILL:
             seq.append(("w", w))
     joined = []                                             # words that belong together, and numbers behind each other: [kind, them, was there a pause]
+    if [x[0] for x in seq if x[0] != "pause"] == ["n", "no"] and not waiting:
+        instead = instead or last in ("sorry", "correction")                # "fifteen, sorry"
     for kind, x in seq:
-        if kind == "pause":
+        if kind == "either":
+            joined[-1][2] = kind
+        elif kind == "pause":
             joined[-1][2] = joined[-1][2] or "open"
         elif joined and joined[-1][0] == kind and kind in "wn":
             joined[-1][1].append(x)
-            joined[-1][2] = bool(joined[-1][2])
+            joined[-1][2] = joined[-1][2] if joined[-1][2] == "either" else bool(joined[-1][2])
         else:
             if joined and joined[-1][2] == "open":
                 joined[-1][2] = False
@@ -237,6 +314,10 @@ def heard_as(text, rows, waiting=False):
         joined[:1] = ["n", [number([part], 0)[0]], False], ["w", rest, joined[0][2]]
     if not waiting and joined and joined[0][0] == "n" and joined[-1][0] == "w" and {x[0] for x in joined} == {"n", "w"}:
         joined = [x for k in range(0, len(joined), 2) for x in (joined[k + 1], joined[k])]          # "fourteen blue mugs, six tea towels"
+    if not waiting and [x[0] for x in joined[:2]] == ["n", "w"] and joined[-1][0] == "n" and len(joined[0][1]) == 1 and not joined[0][2] and seq[1][0] == "w" and not isinstance(joined[0][1][0], str):
+        joined[1][1].insert(0, written(joined.pop(0)[1][0]))                # "8 inch pan, four", and the list has none of 8 inch: that is no eight for the next row
+    if [x[0] for x in joined] == ["no", "n", "w"] and not joined[1][2]:
+        joined[1:] = joined[:0:-1]                          # "no, there are five forks"
     out, name, fix, add = [], [], False, False
     for k, (kind, x, apart) in enumerate(joined):
         if kind == "w":
@@ -251,7 +332,7 @@ def heard_as(text, rows, waiting=False):
                 out[-1].name, name = name, []               # "fourteen blue mugs, no, red mugs"
             fix = fix or not name                           # "blue mugs, make that fifteen" is no correction of the row before
         else:
-            new = Bag(name=name, value=one_of(x, apart is True), add=add, fix=fix)
+            new = Bag(name=name, value=x if apart == "either" else one_of(x, apart is True), add=add, fix=fix)
             if unsure and not isinstance(new.value, list):
                 new.value = [new.value]                     # that is asked about at the end
             if fix and out and out[-1].value is not None:           # said and taken back in one breath
@@ -263,6 +344,8 @@ def heard_as(text, rows, waiting=False):
         out[-1].name = name
     elif name or fix and not out:
         out.append(Bag(name=name, value=None, add=False, fix=fix))
+    if instead and len(out) == 1 and not out[0].name and not waiting:
+        out[0].fix = True
     return [part for x in out for part in rows.apart(x)]
 
 
@@ -279,7 +362,7 @@ def told(value):
 def told_text(text, marks=".,"):
     """What stands in a cell: a number as it is said back, anything else as it is."""
     n, *more = reads(text, marks) or [None]
-    return told(int(n)) if n is not None and not more and n >= 0 and n == int(n) else words.shown(text)[:60]
+    return told(int(n)) if n is not None and not more and 0 <= n < float("inf") and n == int(n) else words.shown(text)[:60]
 
 
 def written(value, marks="."):
@@ -355,7 +438,22 @@ class Rows:
         """Is this number a part of the name? "Screws 5 mm", "10 inch pan", "pump 2"."""
         name = self.key(" ".join(name))
         return bool((raw, after) in self.pairs and (not name or (name[-1], raw) in self.pairs) or
-                    name + (raw,) in self.keys and name not in self.keys)
+                    any((name[n:] + (raw,) in self.keys or name[n:] + (raw, "percent") in self.keys) and name[n:] not in self.keys for n in range(len(name) or 1)))         # "milk 2, six" is Milk 2%
+
+    def both(self, name, said):
+        """The list has this name with that number in it and without: "Coke" and "Coke Zero"."""
+        name = self.key(" ".join(name))
+        return name in self.keys and any(x and name + (x,) in self.keys for x in said)
+
+    def sized(self, name, after):
+        """Has a name in the list another number at this place: "size 40 screws"?"""
+        name = self.key(" ".join(name))
+        return bool(name) and any(a == name[-1] and c == after and number([b], 0) for x in self.keys for a, b, c in zip(x, x[1:], x[2:]))
+
+    def part_of(self, t, i):
+        """Is this word, which can be an order as well, a part of a name here: "no sugar cola", and not "five, no, six"."""
+        w, like = stem(t[i]), lambda x: {stem(x), SAID.get(int(x), "") if x.isdecimal() else str(ONE.get(x, ""))}
+        return (w,) in self.keys or any((w, x) in self.pairs for x in like((t[i + 1:i + 2] or [""])[0])) or i > 0 and any((x, w) in self.pairs for x in like(t[i - 1]))
 
     def leads(self, said, run):
         """The number that a name in the list begins with, as it is written there: "three ring binders", "2 ply toilet paper". Nothing if the words behind it fit another row better: "two door handles".
@@ -393,7 +491,8 @@ class Rows:
         best, size = far[at[0]], self.sounds.size[at[0]]
         if best <= MAYBE and size:                          # one swapped sound makes another name out of a short one: Dan and Don
             near = [self.all[i] for i in at if far[i] <= best + .1][:4]
-            return near, bool(len(near) == 1 and best <= (SURE if size > 5 else .05) and (len(at) < 2 or far[at[1]] > best + CLEAR))
+            nums = lambda key: {number([w], 0)[0] for w in key if number([w], 0)}          # size 50 is not size 40, however alike they sound
+            return near, bool(len(near) == 1 and nums(key) <= nums(near[0].key) and best <= (SURE if size > 5 else .05) and (len(at) < 2 or far[at[1]] > best + CLEAR))
         return [x for x in self.all if set(x.tones) < have][:4], False         # "the blue mugs from the back"
 
     def one(self, name, typed=False):

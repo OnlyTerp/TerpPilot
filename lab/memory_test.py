@@ -100,6 +100,22 @@ def one_goes():
     r.yes = False; r.asked.clear(); r.l.spoken = "Don't forget my sister's name"; refused(lambda: r.m.serve(dict(do="remember", note="My sister's name is Ada"))); check("half a sentence is not kept in place of a planner's note: he sees that first", n.all() == had and "Ada" in str(r.asked), (n.all(), r.asked))
 
 
+def as_he_talks():
+    """Thanks, hums, British spelling and turns of phrase: the right note is kept, replaced and forgotten, and where it is not sure nothing is."""
+    r = Room("as he talks"); n, quick = r.m.notes, lambda t: r.host.quick(t, None) or {}
+    for said, want in {"Remember that my dog is called Rex, please.": "My dog is called Rex", "Remember that my wife's name is Ana, okay?": "My wife's name is Ana", "Could you remember that I like short answers? Thanks.": "I like short answers", "Um, remember that my, um, sister is called Priya, thank you.": "My sister is called Priya",
+                       "Remember that I like to say please": "I like to say please", "Remember that I work in the ER.": "I work in the ER", "Remember that my dog is Rex, uh, Max": None, "Don't forget my wife's birthday": None, "Remember that my dog is called Rex. Is he here?": None}.items():
+        check(f"what is kept of: {said}", quick(said).get("note") == want, quick(said))
+    kept = ["My dog is called Rex", "My sister is Anna", "My sister is a doctor", "I don't eat pork", "My favourite colour is lime", "My wife's birthday is May 4"]; n.save(kept)
+    for said, want in {"Forget everything you know about my dog": 0, "Forget all about my dog": 0, "Forget the thing I told you about my dog": 0, "Delete that note about my dog": 0, "Forget my favorite color": 4, "Forget that I don't eat pork": 3, "Forget that I eat pork": None, "Forget everything except my dog": None, "Forget everything about my sister": (1, 2),
+                       "Forget that my dog is called Max": None, "Don't forget my wife's birthday": None, "Forget all about my dog and open maps": None}.items():
+        got = quick(said); check(f"forgotten by: {said}", got.get("notes", [got["note"]] if "note" in got else []) == ([] if want is None else [kept[i] for i in (want if isinstance(want, tuple) else (want,))]) and not got.get("all"), got)          # the words alone, or a card with the one note
+    for a, b, same in (("My favourite colour is lime", "My favorite color is amber", 1), ("My email is a@example.com", "My e-mail is b@example.com", 1), ("My name is Rob", "My name's Robby", 1), ("Call me Rob", "Call me Robby", 1), ("Call me Rob", "Call me when the build is done", 0), ("Call me Rob", "Call me on my work number", 0),
+                       ("My name is Rob", "My name is spelled with two Bs", 0), ("My dog's name is Rex", "My dog's name is on his collar", 0), ("My address is 1 Elm St", "My address is wrong on Amazon", 0), ("I work at Acme", "I work at Beta on Fridays", 0), ("I live in Leeds", "I live in Spain in the winter", 0), ("I live in Leeds", "I live in York now", 1)):
+        n.save([a]); r.says(f"Remember that {b}", dict(do="remember", note=b)); check(f"{b!r} {'takes the place of' if same else 'leaves'} {a!r}", n.all() == ([b] if same else [a, b]), n.all())
+    for a, b in {"I wake up at 7 am": "You wake up at 7 am.", "I am tall": "You are tall.", "I wasn't born here": "You weren't born here.", "Our house is blue": "Your house is blue.", "We live in the US": "You live in the US.", "Sam likes us": "Sam likes you."}.items(): check(f"said back: {a}", memory.turned(a) == b, memory.turned(a))
+
+
 def every_way():
     """However he puts it, and in every language: his own words are kept, and a page that wants something remembered gets nothing in."""
     import tongue
@@ -343,5 +359,5 @@ def on_a_page(real):
 
 
 if "page" in sys.argv or "claude" in sys.argv: on_a_page("claude" in sys.argv)
-else: [f() for f in (notes, one_goes, every_way, only_his, small, ways, corrections, whole, broken_off)]
+else: [f() for f in (notes, one_goes, as_he_talks, every_way, only_his, small, ways, corrections, whole, broken_off)]
 print(f"{good}/{good + bad}", flush=True); __import__("os")._exit(bad > 0)

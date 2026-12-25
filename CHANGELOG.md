@@ -61,6 +61,8 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - After a crash in the middle of a long list, the question before the next try says how many of its rows went into that form already.
 - "Copy for a report" says where in the program it went wrong, with the version. It never holds a name, a path or a text of yours.
 - It only plays 2048 on a page that is a 2048.
+- It understands more of how people talk, in six languages: words taken back, several requests in one breath, half sentences, stutters, an accent, spoken addresses, "one point five hours". A television in the room holds it up for less long. No real voices were used to check this, only written sentences.
+- With ElevenLabs as the ears, the names you put under "Your words" in the settings are sent there as hints. Before, only names from the window in front were. What is in `words.txt` and your notes stays on your PC.
 - More programs that let others onto your PC are only opened after your yes, among them Parsec, NoMachine and LogMeIn.
 - The e-mail address of your Claude account is only typed or passed on after your yes.
 - Jobs that need several looks at a web page go on sooner. It notices when a page has stopped changing instead of waiting a fixed time, and when the page changes while it is thinking, it looks again instead of pressing on the old one.

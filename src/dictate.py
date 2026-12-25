@@ -20,6 +20,7 @@ import numpy as np
 
 import gaming
 import native
+import nearby
 import privacy
 import styles
 import tongue
@@ -38,22 +39,24 @@ IDLE = 5600                                 # quiet frames, three minutes, until
 # ---- from what was heard to what is written -------------------------------------
 UM = r"(?:um+|uh+|uhm+|erm+)\b(?!-\w| huh\b| oh\b)"        # "uh-huh" and "uh oh" are words
 FIRST_UM = re.compile(rf"(^|[.!?]\s+|\n)(?:{UM}[,.]?\s*)+(\w?)", re.I)
-MORE_UM = re.compile(rf"(?:[,.]?\s+{UM})+[,.]?(?=\s|$)", re.I)
+MORE_UM = re.compile(rf"(?:[,.]?\s++{UM})+[,.]?(?=\s|$)", re.I)
 # "To, to go" is one "to". But "the people I live with, with no exception" and "is it for, for example, Sam?" are whole, "vitamin A a day" has a letter in it, and "he, he said" two people. "Between you and I, I trust him", "the one I thought of, of course" and the band The The keep both
 TWICE = re.compile(r"\b(?!(?<=[\w,;:] )(?-i:A|The The)\b)(?!(?<=\w )of, of course\b)(?!(?<=\band )i, i\b)(the|a|an|to|of|and|i|we|my|your)(?:,? \1\b)+|\b(for|with)(?: \2\b)+|\b(he|she|they|i['\u2019]m)(?: \3\b)+(?= [a-z])", re.I)
 # "B-b-because". Once is not enough: "t-test" and "C-clamp" are words. And the word begins with that sound: "B-B-C", "A-A-A batteries", "w-w-w" and the name "L-L-O-Y-D" are spelled out
 BROKEN = re.compile(r"(?<![\w-])([a-z]|[cstw]h)-(?:\1-)+(?=\1\w|i\b(?!-)|(?<=(?-i:a)-)(?-i:a) \w)", re.I)
-TAKE_BACK = re.compile(r"(?:^|(?<=[.,!?;:\n]))\s*(?:(?:no|wait|oh|actually|okay),? )*(?:scratch|strike) that(?=\s*(?:[.,!?;]|$))[.,!?;]*\s*", re.I)
+TAKE_BACK = re.compile(r"(?:^|(?<=[.,!?;:\n]))\s*+(?:(?:no|wait|oh|actually|okay),? )*(?:scratch|strike) that(?=\s*(?:[.,!?;]|$))[.,!?;]*\s*", re.I)
 NOT_THIS = r"(?<!\ba )(?<!\ban )(?<!\bthe )(?<!\bthis )(?<!\bthat )(?<!\bour )(?<!\bmy )(?<!\byour )(?<!\bhis )(?<!\bher )(?<!\btheir )(?<!\bits )(?<!\bone )(?<!\bwhole )(?<!\bword )(?<!\bbrand )(?<!\bin )(?<!\bper )(?<!\beach )(?<!\bevery )"
 NOT_THIS += "".join(rf"(?<!\b{a} {how} )" for a in ("a", "the") for how in ("big", "huge", "large", "giant", "massive", "complete", "sudden", "trailing", "missing", "serial")) + r"(?<!\ban abrupt )(?<!\ban extra )(?<!\boxford )"       # "it's a big question mark for us". Not after any word: "is that a good idea question mark"
-LINE = re.compile(rf"([,.]?)\s*{NOT_THIS}\b(new paragraph|new line|next line|(?:next )?bullet point)\b(?! (?:of|for|from|is|was|has)\b)[,.:]?\s*", re.I)
+LINE = re.compile(rf"([,.]?)\s*+{NOT_THIS}\b(new paragraph|new line|next line|(?:next )?bullet point)\b(?! (?:of|for|from|is|was|has)\b)[,.:]?\s*", re.I)
 GREETS = re.compile(r"(?:^|\n)(?:dear|hi|hello|hey|good (?:morning|afternoon|evening)|(?:kind |best |warm )?regards|best(?: wishes)?|cheers|thanks|thank you|sincerely|love)\b[^\n,.!?]{0,40}$", re.I)
-MARKS = [(re.compile(rf"[,.{mark if mark in '?!' else ''}]?\s*{NOT_THIS}\b{name}\b[.,?!]*", re.I), mark) for name, mark in
-         (("question mark", "?"), ("exclamation (?:mark|point)", "!"), ("full stop", "."), ("semi ?colon", ";"))]
-MARKS += [(re.compile(rf",?(?<!oxford)\s*{NOT_THIS}\bcomma\b[,.]*", re.I), ","), (re.compile(rf",?\s*{NOT_THIS}\bcolon[,:.]", re.I), ":"), (re.compile(r"(?<=[.!?])\s+period(?:\.|$)", re.I), ""),
-          (re.compile(r",? open paren(?:thes[ie]s)?,? (.+?),? close paren(?:thes[ie]s)?\b", re.I), r" (\1)")]
+MARKS = [(re.compile(rf"[,.?!]*\s*+{NOT_THIS}\b{name}\b[.,?!]*", re.I), mark) for name, mark in
+         ((r"(?<!\btype )(?<!\bpress )(?<!\bneeds another )(?<!\badd another )question mark", "?"), (r"(?<!\bneeds another )(?<!\badd another )exclamation (?:mark|point)", "!"), (r"full stop(?! or\b)", "."), (r"(?<!\banother )semi[- ]?colon", ";"))]
+MARKS += [(re.compile(rf",?(?<!oxford)\s*+{NOT_THIS}(?<!\banother )(?<!\bbe no )(?<!\bor )(?<!-)\bcomma\b(?![- ](?:separated|delimited|splices?)\b)[,.]*", re.I), ","), (re.compile(rf",?\s*+{NOT_THIS}(?<!\bof )(?<!\bfor )(?<!\band )(?<!-)\bcolon(?:[,:.]|(?= (?:new (?:line|paragraph)|bullet point)\b))", re.I), ":"), (re.compile(r"(?<=[.!?])\s+period(?:\.|$)", re.I), ""),
+          (re.compile(r"(?:^|,?[ \t]+)(?<!\bthe )(?<!\ban )(?<!\bthis )(?<!\bevery )\bopen paren(?:s|thes[ie]s)?\b,? (?!(?:and|or),? close)(.+?),?\s+(?<!\bthe )(?<!\ba )closed? paren(?:s|thes[ie]s)?\b", re.I), r" (\1)")]
+# "Five dogs, uh, no, six dogs": the comma before the "uh" stays, since corrected() looks for it
+MORE_UM = re.compile(rf"(?!,(?:\s+{UM},?)+\s+(?:(?:no|sorry|wait|actually|i mean),|(?:no|oh),? wait\b|make that\b))" + MORE_UM.pattern, re.I)
 QUOTES = [re.compile(p, re.I) for p in (
-    r",?\s*\b(?:open )?quotes?\b[,:]?\s+(.+?)[,.]?\s*\b(?:un-?quote|end (?:of )?quote|close quotes?)\b,?",
+    r",?\s*\b(?:open )?quotes?\b[,:]?\s+(.+?)[,.]?\s*+\b(?:un-?quote|end (?:of )?quote|close quotes?)\b,?",
     r"(?:,|(?<= says)|(?<= said)|(?<= called)|(?<= titled)|(?<= named)|(?<= word)|(?<= words)|(?<= phrase)) in quotes,? (?!and\b|or\b|but\b|on\b|at\b|for\b|with\b|to\b|when\b|because\b|please\b)((?:[^\s,.!?;]+ ?){1,5}),?(?=[\s.!?;]|$)")]
 AFTER = re.compile(r"\b(says?|said|called|titled|named|words?|phrase) ((?:[^\s,.!?;]+ ){0,3}[^\s,.!?;]+) in quotes(?=[.,!?;]|$)", re.I)
 QUOTED = re.compile(r"\bquote,? un-?quote,? (\w[\w'’-]*)", re.I)
@@ -67,7 +70,8 @@ KINDS = [re.compile(p + r"(?![\w-])", re.I) for p in (
     r"\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tomorrow|tonight|yesterday)",
     r"\b(?:january|february|march|april|may|june|july|august|september|october|november|december)(?: \d{1,2}(?:st|nd|rd|th)?)?",
     r"(?<![\w.,:$€£])[$€£]?\d[\d,]*(?:[.:]\d+)?(?: ?(?:a\.?m\.?|p\.?m\.?|%|percent|o'clock|hundred|thousand|million|billion))*|\b" + NUMBER + r"(?: (?:hundred|thousand|million|billion|percent|o'clock|[ap]\.?m\.?))*")]
-NAME = re.compile(r"[A-Z][\w'’-]*(?: [A-Z][\w'’-]*)*")
+HONOR = r"(?:(?:Mrs?|Ms|Dr|Prof)\. )?"           # "Dr. Brown" is one name
+NAME = re.compile(rf"{HONOR}[A-Z][\w'’-]*(?: {HONOR}[A-Z][\w'’-]*)*")
 STARTS = {"the", "a", "an", "i", "we", "he", "she", "they", "it", "you", "this", "that", "these", "those", "my", "our", "your", "his", "her", "their", "please", "if", "when", "and", "but", "so", "or", "in", "on", "at", "for", "to", "from", "with",
           "can", "could", "would", "should", "will", "do", "does", "did", "is", "are", "was", "were", "what", "who", "where", "why", "how", "not", "no", "yes", "there", "here", "then", "as", "by", "of", "ask", "tell", "call", "send", "give", "let's", "i'm", "it's"}
 
@@ -134,6 +138,12 @@ def pieced(kind, left, old, middle, new, after):
         return True                                     # "9 to 5, no, 9 to 6"
     if kind != 2:
         return False
+    of = None if middle.split() else re.match(r" of (us|you|them|these|those)?([^,.!?;\n]*)", after, re.I)
+    then = of[2].casefold().split() if of else []
+    if VERBS & set(then) or then and of[1] and then[0] not in JOINS:
+        return True                                     # "I invited 10, actually 3 of my friends came" is a new thought
+    if re.search(r"\d ?['\u2019]$|\b(?:hundred|thousand|million|billion) and $", left, re.I):       # "5'11, no, 6'1", "two hundred and fifty, no, three hundred"
+        return True
     more = re.match(rf"([ /.:\u2013-])(?:\d|{NUMBER}\b)", after, re.I)
     piece = re.search(r"(\d+)( ?[/\u2013-] ?| )$" if re.search(r"\d", old) else rf"(\b{NUMBER}|hundred|thousand|million|billion) $", left, re.I)
     month = last_of(1, left)
@@ -186,7 +196,7 @@ def corrected(text):
         new = rest[:size]
         if spot[0] == 0 or re.search(r"[.!?]\s+$|\n$", head[:spot[0]]):
             new = new[0].upper() + new[1:]
-        text = head[:spot[0]] + new + middle + after
+        text = head[:spot[0]] + new + (middle if middle.strip() else "") + after
         at = spot[0] + len(new)
     return text
 
@@ -238,6 +248,21 @@ def word_list(text):
     return out[:500]
 
 
+def words_file(path):
+    """The same from data/words.txt, which he may have made himself. It is only read. A line with # in front is a remark."""
+    try:
+        return word_list("\n".join(x for x in path.read_text("utf-8-sig").splitlines() if not x.lstrip().startswith("#")))
+    except (OSError, ValueError):
+        return []
+
+
+def both_lists(first, more):
+    """His words from the settings and from the file. What the settings say about a word counts: the file may not turn it back, or into a third one."""
+    flat = lambda pair: [x.casefold() for x in pair if x]
+    known = {x for pair in first for x in flat(pair)}
+    return list(first) + [pair for pair in more if flat(pair)[0] not in known and pair[1].casefold() not in {h.casefold() for h, _ in first if h}]
+
+
 def mended(text, own, ordinary):
     """Names and words of his that the listener writes the way they sound. An everyday word is never taken for one of them."""
     for heard, right in own:
@@ -249,34 +274,43 @@ def mended(text, own, ordinary):
         key, size = flat(right), len(right.split())
         if heard or not key:
             continue
+        if key != right.casefold() and (len(key) < 2 or key.isdigit()):          # "vitamin C" is not C++, and 911 not 9/11. "c++" is
+            text = re.sub(rf"(?<!\w){re.escape(right)}(?![\w+#])", lambda _: right, text, flags=re.I)
+            continue
         parts = [m for m in re.finditer(r"[\w][\w'’.-]*[\w]|\w", text)]
+        i, out, last = 0, [], 0
+        front, end = re.match(r"[\W_]*", right)[0], re.search(r"[\W_]*$", right)[0]
 
-        def near(i, n):
-            """How much these n words are like his: 1 is the same letters, 0 is something else."""
+        def sounds(i, n):
+            """How much these words sound like it, or 0 when they are not meant, and how long they are."""
+            if text[parts[i].start()].casefold()[:1] not in ("_", key[0]):             # most words, and this runs at every reading
+                return 0, 0
             was = re.sub(r"['’]s$", "", text[parts[i].start():parts[i + n - 1].end()])
             got = flat(was)
-            if re.search(r"[^\w\s'’-]", was) or not got:                # not across a comma
-                return 0
-            if got == key:
-                return 1
-            if n > size and {parts[i][0].casefold(), parts[i + n - 1][0].casefold()} & words.SMALL:            # "Kubernete is" is that word and an "is"
-                return 0
-            like = len(key) > 4 and got[0] == key[0] and abs(len(got) - len(key)) < 3 and not all(ordinary(w) for w in was.split()) and difflib.SequenceMatcher(None, got, key).ratio()
-            return like if like >= .77 else 0
-        i, out, last = 0, [], 0
+            if set(re.findall(r"[^\w\s'’-]", was)) - set(right) or not got:                  # not across a comma
+                return 0, 0
+            if got != key and n > size and {parts[i][0].casefold(), parts[i + n - 1][0].casefold()} & words.SMALL:            # "Kubernete is" is that word and an "is"
+                return 0, 0
+            close = got == key or len(key) > 4 and got[0] == key[0] and abs(len(got) - len(key)) < 3 and not all(ordinary(w) for w in was.split()) and difflib.SequenceMatcher(None, got, key).ratio()
+            return close * (close >= .77), len(was)
+
         while i < len(parts):
-            most = min(size + 1, len(parts) - i)
-            n = max(range(1, most + 1), key=lambda n: near(i, n))           # the nearest, not the longest: a little word beside his own is no part of it
-            like = near(i, n)
-            a, b = parts[i].start(), parts[i + n - 1].end()
-            if (front := re.match(r"\W*", right)[0]) and text[last:a].endswith(front):         # ".NET" is there with its dot
-                a -= len(front)
-            there = text[a:a + len(right)].casefold() == right.casefold()
-            if like and not (n > 1 and near(i + 1, n - 1) >= like) and (there or text[b:b + 1] not in ("+", "#")):         # nor is one before it. And the "C" of "C#" is no "C++"
+            here = [(*sounds(i, n), n) for n in range(min(size + 1, len(parts) - i), 0, -1)]
+            close, long, n = max(here, key=lambda x: x[0])
+            if close and not any(sounds(i + k, m)[0] > close for k in range(1, n) for m in range(1, n - k + 1)):         # "GPT-4o a lot", "at Atlassian": the small word beside it stays
+                a = parts[i].start()
+                b = a + long
+                a -= len(front) * text.endswith(front, last, a)              # the marks that belong to it may stand there already: MV7+
+                b += len(end) * text.startswith(end, b)
                 out += [text[last:a], right]
-                last, i = a + (len(right) if there else len(re.sub(r"['’]s$", "", text[a:b]))), i + n - 1        # "C++" is there already: its "C" alone would get two more with every sentence
+                last, i = b, i + n - 1
             i += 1
         text = "".join(out) + text[last:]
+    for heard, right in own:                    # the same sentence is read many times: "acme = Acme Inc." may not become "Acme Inc. Inc.", nor end in two full stops
+        if heard and (at := right.casefold().find(heard.casefold())) >= 0:
+            text = text.replace(right[:at] + right + right[at + len(heard):], right)
+        if heard and right.endswith("."):
+            text = re.sub(re.escape(right) + r"\.(?!\.)", lambda _: right, text)
     return text
 
 
@@ -624,7 +658,11 @@ def agreed(first, then):
 
 def hear(model, sound):
     """One reading of all of it. Dictation takes "Thank you." at its word; a short command may not."""
-    parts = [p for p in take(model, sound)[0] if p.no_speech_prob <= .6 and p.avg_logprob >= -1]
+    all_ = take(model, sound)[0]
+    good = [p.no_speech_prob <= .6 and p.avg_logprob >= -1 for p in all_]
+    # A "Do not" that was hardly heard stays with what it is about: without it, the text says the opposite. So does the first half of a sentence
+    parts = [p for n, p in enumerate(all_) if good[n] or any(good[max(n - 1, 0):n + 2]) and not NOTHING.fullmatch(p.text.strip())
+             and (nearby.NOT.search(p.text) or p.avg_logprob >= -1 and good[n + 1:n + 2] == [True] and re.search(r"\w\s*$", p.text) and re.match(r"\s*[a-z]", all_[n + 1].text))]
     return " ".join(p.text.strip() for p in parts).strip()
 
 
@@ -670,10 +708,12 @@ class Dictation:
         self.shut = False                           # the call dropped, and the microphone went with it. What he has said is still written
         self.after, self.taken, self.until = None, 0, 0     # the one before it, while that is still being written; how many pieces of sound were taken from the queue, and how many he had said when he let go
 
-    def start(self, key=False, settings=None, model=None, after=None):
-        """A model means: listen to the sound that comes in. Without one, whole phrases are handed over with add(). after: the one before it. If that is still being read and written, it comes first, and what he says meanwhile waits."""
+    def start(self, key=False, settings=None, model=None, after=None, more=()):
+        """A model means: listen to the sound that comes in. Without one, whole phrases are handed over with add(). after: the one before it. If that is still being read and written, it comes first, and what he says meanwhile waits. more: his words from data/words.txt."""
         self.on, self.key, self.model, settings = True, key, model, settings or {}
         self.own, self.neat = word_list(settings.get("words")), settings.get("tidy") is True
+        knows = hasattr(model, "hf_tokenizer")      # that file was for calls so far, where a "Will" in it never touches "I will". Here it would, so a single everyday word is left out, and any single word when nobody can tell
+        self.own = both_lists(self.own, [(heard, right) for heard, right in more if heard or len(right.split()) > 1 or knows and not self.ordinary(right.casefold())])
         now, d, at = self.front(), self.s.desktop, time.monotonic()         # it looks five times a second, and he may have changed windows just before he pressed the key
         new = key and now and now == getattr(d, "up", None) and now not in (d.front, d.behind) and at - d.since > .5       # it came up before he pressed the key, and he had the time to see it
         self.where = now if new else getattr(d, "front", None)          # what he says is meant for this window, however long the one before it takes

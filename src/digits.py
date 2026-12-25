@@ -30,7 +30,7 @@ STALE = "The numbers changed, say show numbers again"
 KEEN = 1.5              # seconds: a control that said something else so short ago is not the one he read the number on
 AFTER = 30              # seconds in which "click 14" still means the numbers that have just gone
 
-N = r"(?:number |box |button |link |field )*(\d{1,3}|(?:(?:a|and|hundred|" + "|".join(words.DIGITS) + r")\b[ -]?)+)"
+N = r"(?:number |box |button |link |field )*(\d{1,3}|(?<=number )(?:to|too|for)\b|(?:(?:a|and|hundred|oh|o|" + "|".join(words.DIGITS) + r")\b[ -]?)+)"
 SHOW = re.compile(r"(?!show me the numbers$)(?:show|put|turn on|display|give me)(?: me)?(?: the)? numbers(?: (?:on|for|over) (?:everything|the (?:screen|page|window|buttons)))?(?: again| here)?|(?:(?:turn|switch|put) (?:the )?)?numbers on|number everything")        # "the numbers" can be those of his business
 GRID = re.compile(r"(?:(?:show|put|open|turn on|give me)(?: me)? )?(?:the |a )?(?:mouse )?grid(?: on| again)?|(?:turn|switch|put) (?:the )?(?:mouse )?grid on")
 HIDE = re.compile(r"(?:hide|remove|clear|turn off|get rid of|take away|switch off|close)(?: all)?(?: the| these| those)? (?:numbers|grid)|(?:turn|switch|take) (?:the |these |those )?(?:numbers|grid) (?:off|away)|(?:numbers|grid) off|no more numbers")
@@ -38,16 +38,19 @@ PRESS = re.compile(r"(click|press|tap|hit|push|open|select|choose|pick|go to|che
 FILLS = re.compile(r"(?:type|write|enter|put|choose|pick|select|set|change|fill)\b")
 TYPE = re.compile(r"(?i)\b(?:type|write|enter|put|choose|pick|select)\s+(.+?)\s+(?:in|into|from)\s+(?:the )?" + N + r"\W*(?:please\W*)?$")
 LATER = re.compile(rf"(?i)\b(?:is|are|was|be|back|there|here|you|home|ready|done|over|finished|born|starts?|ends?|leav(?:e|ing)|again|call you|meet)\s+in\s+(?!(?:the )?(?:number|box|button|link|field)\b){N}\W*(?:please\W*)?$")       # "type I'll be back in five"
-SET = re.compile(r"(?i)\b(?:set|change|fill|fill in)\s+(?:the )?" + N + r"\s*(?:to|with)\s+(.+?)[\s.,;:!?\u2026\"\u201c\u201d]*$")        # "50%" and "C++" keep what is behind them
+SET = re.compile(r"(?i)\b(?:set|change|fill|fill in)\s+(?:the )?" + N + r"\s*(?:to|with)\s+(.+?)[\s.,;:!?\u2026\u2014\"\u201c\u201d]*$")        # "50%" and "C++" keep what is behind them
 IN = re.compile(r"(?:(?:number|square) )?((?:[1-9] ?)+)")
 HERE = re.compile(r"(?:click|press|tap)(?: (?:it|here|there|that|on it))?(?: (?:(?:number|square) )?((?:[1-9] ?)+))?")
 BACK = re.compile(r"back|(?:go )?(?:back )?(?:one|a) step(?: back)?|zoom out|bigger")
 
 
 def number(text):
-    """"14", "fourteen", "one hundred and twelve", "one twelve"."""
+    """"14", "fourteen", "one hundred and twelve", "one twelve", "one oh five"."""
+    text = {"to": "two", "too": "two", "for": "four"}.get(text, text)          # only heard behind "number"
     x = [t for t in words.numbers(text.replace("-", " ")) if t != "and"]
-    x = ["1"] + x[1:] if x[:2] == ["a", "hundred"] else x
+    x = ["1"] + x[1:] if x[:2] == ["a", "hundred"] else ["1"] + x if x[:1] == ["hundred"] and len(x) > 1 else x
+    if len(x) == 3 and x[1] in ("oh", "o", "0") and re.fullmatch("[1-9]", x[0]) and re.fullmatch("[1-9]", x[2]):
+        return int(x[0] + "0" + x[2])
     if len(x) in (2, 3) and x[1] == "hundred" and x[0].isdigit():
         x = [str(int(x[0]) * 100 + int(x[2] if len(x) == 3 and x[2].isdigit() else 0))] if len(x) == 2 or x[2].isdigit() else x
     elif len(x) == 2 and all(t.isdigit() for t in x) and len(x[0]) == 1 and len(x[1]) == 2:

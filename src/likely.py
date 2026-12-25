@@ -4,6 +4,8 @@ A name the speech model does not know comes out as the nearest thing it does kno
 When such a name is on the screen, it is found here by how it sounds, and then the same model says how well the name fits what it heard.
 Only words it was not sure of are looked at, so plain sentences stay as they are and cost next to nothing.
 """
+import functools
+import math
 import re
 import threading
 import time
@@ -25,11 +27,15 @@ FIXED -= {"that's", "thats", "right", "now", "one"}
 VERBS = "tell ask call play open message text ping show find close".split()      # what a name is run together with: "Telloys in" was "Tell Oisin"
 
 SPELL = [(re.compile(p), s) for p, s in (
-    (r"[^a-z]", ""), (r"tch|sch", "C"), (r"[sc]h", "C"), (r"ph", "f"), (r"th", "t"), (r"kh|ck|q(?=[^u])|c(?=[^eiy]|$)", "k"), (r"qu", "kw"), (r"gh(?=[^aeiou]|$)", ""), (r"^wr", "r"), (r"^kn", "n"),
+    (r"[^a-z]", ""), (r"^x", "z"), (r"(?:ss|[tsc])i(?=on|an|al|ous|ent)|ce(?=an)", "C"), (r"g(?=e[sd]?$|ment)|(?<=an)g(?=e)|^g(?=e[emno]|i[ao])", "j"), (r"g(?=n(?:s|er|ers|ed|ing)?$)|^g(?=n)|(?<=m)b(?=s?$)", ""), (r"tch|sch", "C"), (r"[sc]h", "C"), (r"ph", "f"), (r"th", "t"), (r"kh|ck|q(?=[^u])|c(?=[^eiy]|$)", "k"), (r"qu", "kw"), (r"gh(?=[^aeiou]|$)", ""), (r"^wr", "r"), (r"^kn", "n"),
     (r"x", "ks"), (r"c", "s"), (r"dg", "j"), (r"h", ""), (r"(?<=[^aeiou])e$", ""), (r"(?<=[^aeiou])es$", "s"), (r"(.)\1+", r"\1"))]
 KINDS = {k: n for n, group in enumerate(("pbfv", "tdj", "kgC", "szC", "mn", "lr", "w")) for k in group}
 LETTERS = "aeiouypbfvtdjkgszCmnlrw"
 VOWELS = set("aeiouy")
+# Names that are not said the way they are written, as they would be written if they were. Both ways are listened for: people say them both.
+ALOUD = dict(x.split("=") for x in """siobhan=shivon saoirse=sersha niamh=neev caoimhe=keeva aoife=eefa oisin=osheen sean=shon sinead=shinaid eoin=owen ciaran=keeran maeve=mayv tadhg=tyg
+    nguyen=win ngozi=engozi joao=juwow wojcik=voychik agnieszka=agnyeshka mateusz=matayush xiomara=seeomara vasquez=vaskez jose=hosay javier=haviair juan=hwan jorge=horhay joaquin=wakeen
+    hugh=hyu isla=aila tchaikovsky=chaikofsky jira=jeera""".split())
 SPOKEN = dict(zip("0123456789", "ziro won tu tri for faiv siks seven eit nain".split())) | dict(a="ei", b="bi", c="si", d="di", e="i", g="ji", k="kei", o="o", p="pi", t="ti", u="yu", v="vi", s="es", x="eks")
 
 
@@ -56,6 +62,7 @@ SWAP = table()
 SKIP = np.array([1] + [.4 if a in VOWELS | {"w"} else .8 for a in LETTERS], np.float32)
 
 
+@functools.lru_cache(4096)
 def sound(text):
     """Roughly how it is said, as numbers. "Khruangbin" and "Crewin bin" come out much alike."""
     out = ""
@@ -68,7 +75,7 @@ def sound(text):
             part = rule.sub(said, part)
         out += part
     out = re.sub(r"(.)\1+", r"\1", out)
-    return [LETTERS.index(x) + 1 for x in out if x in LETTERS]
+    return tuple(LETTERS.index(x) + 1 for x in out if x in LETTERS)
 
 
 def phrases(seen):
@@ -139,15 +146,17 @@ class Judge:
 
 
 def root(text):
-    """"Walnut shelves" is no other way to hear "walnut shelf"."""
-    return re.sub(r"(?:ves|ies|'s|es|s|fe|f|y|e)$", "", text.casefold())
+    """"Walnut shelves" is no other way to hear "walnut shelf", and "Files changed" on a button does not make "change" a "changed"."""
+    return re.sub(r"(?<=\w{3})(?:ed|ing)$", "", re.sub(r"(?:ves|ies|'s|es|s|fe|f|y|e)$", "", text.casefold()))
 
 
 class Sounds:
     """Some names, and how far each of them is from what was heard."""
 
     def __init__(self, names):
-        self.names, sounds = names, [sound(n) for n in names]
+        other = {i: " ".join(ALOUD.get(w, w) for w in n.casefold().split()) for i, n in enumerate(names)}
+        other = {i: n for i, n in other.items() if n != names[i].casefold()}
+        self.names, self.twice, self.rows, sounds = names, list(other), {}, [sound(n) for n in (*names, *other.values())]
         self.size = np.array([len(s) for s in sounds], np.int32)
         self.grid = np.zeros((len(sounds), max(self.size, default=0)), np.int8)
         for row, s in zip(self.grid, sounds):
@@ -159,15 +168,25 @@ class Sounds:
         """0 for the same and 1 for nothing alike, for each name."""
         if not heard or not len(self.names):
             return np.ones(max(1, len(self.names)), np.float32)
-        row = self.steps
-        for h in heard:                                 # the usual table of edits, for all names at once
-            new = row + SKIP[h]
-            new[:, 1:] = np.minimum(new[:, 1:], row[:, :-1] + SWAP[h][self.grid])
-            row = np.minimum.accumulate(new - self.steps, 1) + self.steps
-        return row[np.arange(len(row)), self.size] / np.maximum(self.whole, SKIP[heard].sum())
+        heard, row = tuple(heard), self.steps
+        if len(self.rows) > 300:
+            self.rows = {}
+        rows = self.rows
+        for n, h in enumerate(heard, 1):                # the usual table of edits, for all names at once. "Pre and air" goes on where "pre and" ended
+            old, row = row, rows.get(heard[:n])
+            if row is None:
+                new = old + SKIP[h]
+                new[:, 1:] = np.minimum(new[:, 1:], old[:, :-1] + SWAP[h][self.grid])
+                row = rows[heard[:n]] = np.minimum.accumulate(new - self.steps, 1) + self.steps
+        far = row[np.arange(len(row)), self.size] / np.maximum(self.whole, SKIP[list(heard)].sum())
+        for k, at in enumerate(self.twice, len(self.names)):
+            far[at] = min(far[at], far[k])
+        return far[:len(self.names)]
 
 
 class Likely(Sounds):
+    until = math.inf                                    # when the time for this sentence is over
+
     def __init__(self, seen=()):
         super().__init__(phrases(seen))
         self.known = {w for n in self.names for w in n.casefold().split()}
@@ -211,26 +230,30 @@ class Likely(Sounds):
             for j in (i + 1, i + 2):
                 heard = sound(" ".join(bare[i:j]))
                 for verb in VERBS if j <= len(said) and not any(map(fixed, bare[i + 1:j])) else ():
-                    first = sound(verb)
+                    first = list(sound(verb))
                     while first and first[-1] <= len(VOWELS):
                         first.pop()
-                    if heard[:len(first)] == first and len(heard) > len(first) + 3:
+                    if heard[:len(first)] == tuple(first) and len(heard) > len(first) + 3:
                         far = self.near(heard[len(first):]); at = far.argmin()
                         if far[at] < .25:
                             tries.append((float(far[at]), i, j, [verb.capitalize() if i == 0 else verb, *self.names[at].split()], bare[i:j], len(heard), 1))
         for i in range(len(said)):
+            if time.perf_counter() > self.until:
+                break
             for j in range(i + 1, min(i + 4, len(said)) + 1):
                 run, inside = bare[i:j], set(range(i, j))
                 if not run[-1] or fixed(run[-1]) or j - i > 1 and re.search(r"[.,;:!?]$", said[j - 2]):
                     break                               # never over a comma, and never a yes or a no
                 if not inside & odd and not (inside & beside and j - i > 1) or any(w in words.SMALL and sure[k] >= UNSURE for w, k in ((run[0], i), (run[-1], j - 1))):
                     continue
+                if j - i == 1 and re.search(r"'(?!s$)", run[0]):
+                    continue                            # "I'll be there" is not "Isla be there". Beside another word it may be: "we'll son" is Wilson
                 for heard, end in [(run, "")] + ([(run[:-1] + [re.sub(r"'?s$", "", run[-1])], re.search(r"'?s$", run[-1])[0])] if len(run[-1]) > 3 and run[-1].endswith("s") else []):
                     far = self.near(sound(" ".join(heard)))
                     for at in far.argsort()[:3]:
                         name = self.names[at].split()
                         new = {w.casefold() for w in name}
-                        if far[at] < .45 and not new <= set(run) and not set(run) & self.known - new and (inside & odd or new & set(run) and far[at] < .2) and not (end and name[-1].endswith("s")) and root(" ".join(name)) != root(" ".join(run)):
+                        if far[at] < .45 and not new <= set(run) and not (len(name) == 1 and root(name[0]) in map(root, run)) and not set(run) & self.known - new and (inside & odd or new & set(run) and far[at] < .2) and not (end and name[-1].endswith("s")) and root(" ".join(name)) != root(" ".join(run)):
                             tries.append((float(far[at]), i, j, name[:-1] + [name[-1] + end], run, len(sound(" ".join(heard))), len(inside & odd)))
         return sorted(tries, key=lambda t: t[0])[:6]
 
@@ -240,6 +263,8 @@ class Likely(Sounds):
         other = [w for w in run if w not in " ".join(name).casefold().split()]
         if not other or any(w in words.DIGITS or w.isdigit() for w in other):
             return 2.5 if other else 0
+        if len(run) == 1 and run[0] in words.SMALL and not any(judge.rare(w) for w in name):
+            return 0                                    # "at six" and a button "Sign out": two everyday words, so only the sound decides
         rare = max(judge.rare(w) for w in other)
         if rare == 2 and far < .32:
             may = 3 + 3 * judge.pieces(" ".join(name)) + max(0, size - 5)
@@ -253,9 +278,10 @@ class Likely(Sounds):
 class Around:
     """What is on the screen when he begins to speak. It is read beside the listening, so that nothing waits for it, and stays on this PC."""
 
-    def __init__(self, desktop, own=lambda: [], closed=lambda: False):
-        """own: more words, from his list and his notes. closed: not now, for example while a yes or no is waited for."""
-        self.desktop, self.own, self.closed = desktop, own, closed
+    def __init__(self, desktop, own=lambda: [], closed=lambda: False, taught=lambda: []):
+        """own: more words, from his list and his notes. closed: not now, for example while a yes or no is waited for.
+        taught: "Your words" from the settings, the only ones of his that ElevenLabs is told too. His notes and data/words.txt stay here."""
+        self.desktop, self.own, self.closed, self.taught, self.told = desktop, own, closed, taught, []
         self.far, self.open, self.shown = False, False, []      # do the ears send names out of this PC, may those of this window go, and which are they?
         self.at, self.when, self.took, self.likely, self.busy = None, 0.0, 0.0, None, threading.Lock()
         self.meant, self.said = [], ""                  # names made sure of lately, and everything heard lately
@@ -269,6 +295,7 @@ class Around:
     def read(self, front):
         start = time.monotonic()
         try:
+            self.told = self.few(self.taught()) if self.far else []
             self.open, self.shown = self.far and bool(front) and not self.desktop.private(front), []
             if self.open:
                 self.shown = self.desktop.inside(front)
@@ -280,13 +307,23 @@ class Around:
             self.when = time.monotonic(); self.took = self.when - start       # a window that takes long to read is not asked at every sentence
             self.busy.release()
 
+    @staticmethod
+    def few(taught):
+        """As many of his words as leave half of the room to the window. The newest stand at the end of his list, and they go first."""
+        out = scribe.hints(taught[::-1])[len(scribe.OWN):][:scribe.MOST // 2]
+        while sum(map(len, out)) > scribe.ROOM // 2:
+            out.pop()
+        return out
+
     def hints(self):
-        """For scribe.py: the names in the window in front, once they have been read. Nothing for an app he keeps private, and nothing of another window."""
+        """For scribe.py: his own words, and the names in the window in front, once they have been read. Nothing for an app he keeps private, and nothing of another window."""
         time.sleep(.01)                                 # look() was called just now
         with self.busy:
             front = self.desktop.front
             may = self.likely and self.open and self.at == front and not self.closed() and not self.desktop.private(front)      # he may have made it private since
-            return scribe.hints(x for x in self.shown if not privacy.names.hides(title=x)) if may else list(scribe.OWN)
+            if self.closed() or self.desktop.private(front):
+                return list(scribe.OWN)
+            return scribe.hints(x for x in self.told + (self.shown if may else []) if not privacy.names.hides(title=x))
 
     def mend(self, text, judge, spare):
         likely = self.likely

@@ -1,13 +1,13 @@
 """His calendar: reading the format, what he can ask, the private address, and the summary. No model, no window, no internet: the calendar comes from a port on this PC.
 
-    python lab/agenda_test.py [part ...]        parts: format zone spans says address brief session speed
+    python lab/agenda_test.py [part ...]        parts: format zone spans says dates address brief session speed
 """
 import http.server, json, os, re, sys, tempfile, threading, time
 from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
-import ics, pc, privacy, reflex
+import agenda, ics, pc, privacy, reflex
 from agenda import Agenda, span
 HOME = ics.zone("Europe/Berlin"); ics.Here = lambda: HOME        # where the tests live, whatever this PC's clock is set to
 NOW = datetime(2026, 12, 23, 9, 0)                               # a Wednesday
@@ -276,6 +276,29 @@ def address():
         got = privacy.scrub(f"see {u} please"); check(f"no log would keep it: {u[:40]}", not re.search(r"0123456789abcdef|7c9e6679|MTIz", got) and got.endswith(" please"), got)
 
 
+# ---- the day he names, as people say it. No calendar is needed for these, only the rules ---------------------------------
+def spoken_dates():
+    WED, SUN, a = NOW, datetime(2026, 12, 27, 10), Agenda.__new__(Agenda); a.feeds, a.last, a.on = [Fake(cal=Fake(names=["Dentist"]))], None, lambda *x: []
+    def asked(text, now):
+        a.now, a.here = (lambda: 0), Fake(wall=lambda t: now); step = a.quick(reflex.plain(reflex.gist(text)), None)
+        s = step and agenda.span(step["when"] or "today", now); return f"{s.since:%Y-%m-%d %H:%M}" + ("" if s.at else f" > {s.until:%m-%d %H:%M}") if s else step
+    whole = lambda d: f"{d} 00:00 > {datetime.fromisoformat(d) + timedelta(1):%m-%d} 00:00"
+    for now, text, want in (
+        (WED, "What do I have on Friday, December 25th?", whole("2026-12-25")), (WED, "Am I free Friday the 1st?", whole("2027-01-01")), (WED, "Is Friday the 25th still free?", whole("2026-12-25")), (WED, "Uh, am I free on, um, Tuesday the fifth of January?", whole("2027-01-05")),
+        (WED, "Do I have anything on Jan 5, 2027?", whole("2027-01-05")), (WED, "Am I free on the fifth of next month?", whole("2027-01-05")), (WED, "Am I free on Thursday this week?", whole("2026-12-24")), (WED, "what do I have next week on Thursday", whole("2026-12-31")),
+        (WED, "Am I free a week from Tuesday?", whole("2027-01-05")), (WED, "am I free a week on Monday", whole("2027-01-04")), (WED, "Am I free Tuesday week?", whole("2027-01-05")), (WED, "What do I have two weeks from now?", whole("2027-01-06")), (WED, "What have I got in a fortnight's time?", whole("2027-01-06")),
+        (datetime(2027, 1, 31, 9), "Am I free on the 30th?", whole("2027-03-30")), (datetime(2028, 1, 30, 9), "Am I free on the 29th?", whole("2028-02-29")), (WED, "Am I free on February 29th?", whole("2028-02-29")), (datetime(2028, 2, 28, 9), "am I free tomorrow", whole("2028-02-29")),
+        (WED, "Am I free at the weekend?", "2026-12-26 00:00 > 12-28 00:00"), (SUN, "What does the coming week look like?", "2026-12-28 00:00 > 01-04 00:00"), (WED, "What does the week after next look like?", "2027-01-04 00:00 > 01-11 00:00"), (WED, "What do I have over the next week?", "2026-12-23 09:00 > 12-30 00:00"),
+        (WED, "Am I free tomorrow from 8 to 10 PM?", "2026-12-24 20:00 > 12-24 22:00"), (WED, "Am I free tomorrow between 11 and 1 PM?", "2026-12-24 11:00 > 12-24 13:00"), (WED, "Am I free from 6 to midnight on Friday?", "2026-12-25 18:00 > 12-26 00:00"), (WED, "Am I free Friday from 1 PM to 2 AM?", "2026-12-25 13:00 > 12-26 02:00"),
+        (WED, "Is 3 PM on Friday free?", "2026-12-25 15:00"), (WED, "Am I free Friday, 2 to 4 PM?", "2026-12-25 14:00 > 12-25 16:00"), (WED.replace(hour=20), "Am I free at 9 a.m.?", "2026-12-24 09:00"), (WED.replace(hour=13), "Am I free at noon?", "2026-12-24 12:00"),
+        (WED.replace(hour=13), "What do I have this morning?", "2026-12-23 05:00 > 12-23 12:00"), (WED, "Am I free all day tomorrow?", whole("2026-12-24")), (WED, "What are my plans for tomorrow?", whole("2026-12-24")), (WED, "Am I doing anything on Friday?", whole("2026-12-25"))):
+        got = asked(text, now); check(f"{now:%b %d %H:%M}: {text}", got == want, (got, want))
+    for text in ("Am I free Friday the 3rd?", "Am I free on Monday, December 25th?", "Am I free on February 29, 2027?", "Am I free on the 31st of next February?", "Am I free Friday the 25th or the 26th?", "Am I free from the 5th to the 7th?", "Am I free tomorrow 10 to 3 PM?", "Am I free in the next two years?",
+                 "What does the second look like?", "Is the third still open?", "What are my plans for the kitchen?", "Am I doing anything wrong?", "Do I have any plans to travel?", "What does Friday the 13th look like on Netflix?", "Is Bo free on Friday the 25th?", "What does the next slide look like?"):
+        got = asked(text, WED); check(f"no day he can be sure of, or not his calendar: {text}", got is None, got)
+    t = time.perf_counter(); [agenda.span(x * (3000 // len(x)), WED) for x in ("friday the ", "3 to 3 ", "quarter to 3 ", "two weeks from ", "at all ", " ", "1")]; check("a long text costs nothing", time.perf_counter() - t < 1, time.perf_counter() - t)
+
+
 # ---- the summary --------------------------------------------------------------------------------------------------------
 def brief():
     a = mine(); h = a.host; at = lambda hh, mm=0: HOME.stamp(NOW.replace(hour=hh, minute=mm))
@@ -354,7 +377,7 @@ def spans():
         s = span(said, datetime(2026, 12, 23, 10, 5)); got = s and f"{s.since:%d %H:%M} to {s.until:%d %H:%M}"; check(f"the night he means: {said!r}", got == want, got)
 
 
-ALL = dict(format=format_, zone=zone_, spans=spans, says=says, address=address, brief=brief, session=session, speed=speed)
+ALL = dict(format=format_, zone=zone_, spans=spans, says=says, dates=spoken_dates, address=address, brief=brief, session=session, speed=speed)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True)

@@ -62,6 +62,19 @@ BRAIN = ["remind me at nine to call Ana in the evening", "remind me at 9 to wate
          "remind me on February 30 at 9 to call", "wake me at 7 and play music", "remind me at five to turn off the alarm", "remind me tomorrow morning at 7 pm to call", "set the alarm on the page to seven", "play the alarm song at 7", "remind me when the download is done",
          "remind me at five", "remind me to buy four tickets", "remind me at five to call mom tomorrow", "remind me on Friday at midnight to post", "remind me every other day at nine to run", "set the time to 7", "wake me when it is done", "what is a wake word"]
 
+# A wrong time that is set without a word is the worst of all. Said at two in the afternoon, like the others
+SAID_SLIPS = {
+    "Set an alarm for 0630": ("12-24 06:30", "alarm"), "wake me at ten to seven": ("12-24 06:50", "alarm"), "set an alarm for 20 minutes to seven pm": ("12-23 18:40", "alarm"), "remind me tomorrow at ten to noon to eat": ("12-24 11:50", "reminder", "to eat"),
+    "remind me at a quarter to midnight to go to bed": ("12-23 23:45", "reminder", "to go to bed"), "remind me at quarter past midnight to go to bed": ("12-24 00:15", "reminder", "to go to bed"), "wake me up at quarter to 12 at night": ("12-23 23:45", "alarm"),
+    "Okay so, um, wake me up at like seven": ("12-24 07:00", "alarm"), "Set a reminder for tomorrow at 10 a.m. to water the plants.": ("12-24 10:00", "reminder", "to water the plants"), "remind me to go to the ER at 5 pm": ("12-23 17:00", "reminder", "to go to the ER"),
+    "remind me to call her at 6 pm": ("12-23 18:00", "reminder", "to call her"), "set a laundry alarm for 5 pm": ("12-23 17:00", "alarm", "laundry"), "7 am alarm": ("12-24 07:00", "alarm"),
+}
+BRAIN_SLIPS = ["wake me at quarter to 12 pm", "remind me to leave at 5 or 5:30 pm", "Set an alarm for 6 AM, no, 7 AM.", "Remind me to call mom at 4 pm, no, 5 pm", "Remind me to call mom at 4 pm, I mean 5 pm", "remind me to call mom at 4 actually 5 pm", "remind me at 5 to call mom, actually at 6", "remind me to leave at 3 or 3:30 pm",
+               "wake me up at six, seven", "wake me up at six to seven", "wake me up at quarter to 12 am", "remind me tomorrow at quarter to 12 pm to eat", "no alarm at seven", "cancel alarm at 7", "delete alarm at 7 am", "snooze alarm for ten minutes", "change alarm for 7 am",
+               "the alarm at seven", "my 7 am alarm", "the fire alarm at 3 am", "set the other alarm for 5 pm", "remind me that the store closes at 9 pm", "remind me that the meeting is at 3 pm", "remind me to take the bus that leaves at 6 pm", "remind me about my 3 pm",
+               "remind me about the 3 pm meeting on Friday"]
+SAID |= SAID_SLIPS; BRAIN += BRAIN_SLIPS
+
 
 def words_():
     find = lambda text: reflex.find(text, PAGE)
@@ -77,7 +90,7 @@ def words_():
         ok(f"{len(SAID)} ways to say it: {len(SAID) - bad} at the right moment", not bad and len(SAID) >= 40); ok("each in less than 5 ms", max(times) < 5, max(times)); print(f"     slowest {max(times):.2f} ms, median {sorted(times)[len(times) // 2]:.2f} ms")
         for text in BRAIN:
             hit = find(text); ok("for the brain: " + text, not (hit and hit.kind == "timer"), hit)
-        for text, want in {"wake me in twenty minutes": 1200, "set an alarm for an hour and a half": 5400}.items(): r = find(text); ok(text, r and r.value == dict(seconds=want, alarm=True), r)
+        for text, want in {"wake me in twenty minutes": 1200, "wake me in 1.5 hours": 5400, "set an alarm for twenty minutes from now": 1200, "set an alarm for an hour and a half": 5400}.items(): r = find(text); ok(text, r and r.value == dict(seconds=want, alarm=True), r)
         for text, want in {"wake me at 6:30": "the alarm rings at 6:30 AM tomorrow", "remind me every weekday at 9 to call my mom": "I'll remind you every weekday at 9:00 AM to call your mom", "remind me on March 3 at noon to renew": "I'll remind you at 12:00 PM on March 3, 2027 to renew"}.items():
             r = when.told(when.row(find(text).value, c.at), c.at); ok("said back: " + want, r == want, r)
     for now, text, want in (((2026, 12, 23, 22, 0), "wake me at seven", "12-24 07:00"), ((2026, 12, 23, 1, 0), "wake me at seven", "12-23 07:00"), ((2026, 12, 23, 6, 0), "remind me at five to call", "12-23 17:00"), ((2026, 12, 23, 16, 59), "remind me at five to call", "12-23 17:00"),

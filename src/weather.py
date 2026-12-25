@@ -34,9 +34,9 @@ SKY = {0: "clear", 1: "mostly clear", 2: "partly cloudy", 3: "cloudy", 45: "fogg
 SNOW = {71, 73, 75, 77, 85, 86}
 
 # ---- what he says ----------------------------------------------------------
-_DAY, _PART = rf"(?:(?:on|for|next|this|coming) )*(?:{'|'.join(WEEK)})", "(?:morning|afternoon|evening|night)"
+_DAY, _PART = rf"(?:(?:on|for|next|this|coming) )*+(?:{'|'.join(WEEK)})", "(?:morning|afternoon|evening|night)"
 DAY = re.compile(rf"\b(?:right now|now|currently|at the moment|(?:for )?tonight|(?:for )?(?:this|tomorrow|today|{_DAY}) {_PART}|(?:for )?(?:today|tomorrow)|later(?: on)?(?: today)?|{_DAY}|"
-                 r"(?:(?:over|on|at|for|this|the|next|coming) )*weekend|(?:(?:over|for|in|this|the|next|coming|all) )*week|(?:(?:over|for|in|the) )*(?:next|coming) (?:few |couple of |\w+ )?days)\b")
+                 r"(?:(?:over|on|at|for|this|the|next|coming) )*+weekend|(?:(?:over|for|in|this|the|next|coming|all) )*+week|(?:(?:over|for|in|the) )*+(?:next|coming) (?:few |couple of |\w+ )?days)\b")
 _BE = r"(?: (?:is|be|been|like|look|looks|looking|going to|gonna|will|doing|still|get|getting|supposed to|likely to|it|there|any|a chance of|some|start|expected|too|very|really|to))*"
 _ASK = r"(?:(?:tell me|give me|check|get me|look up|do you know|let me know) )?(?:(?:what's|what is|whats|what|how's|how is|hows|how|what will|how will|what does|how does|if|whether) )?(?:the )?"
 _CARRY = r"(?:do|will|would|should|shall) i (?:(?:have to|need to|want to|need|want|take|bring|wear|carry|pack|grab|be wearing|better) )+(?:(?:a|an|my|the|some|any) )?(?:(?:warm|light|winter|thick|big) )?"
