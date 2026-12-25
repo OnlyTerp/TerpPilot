@@ -89,7 +89,7 @@ def anywhere():
 def pages():
     p = page.Page.__new__(page.Page); p.at, p.stir, sent, states, typed = dict(window_id=5), lambda: None, [], [], []; p.chars = lambda text, *more: typed.append(text)
     def state(out): out[0x14] = 1; return 1
-    with instead(u, AttachThreadInput=lambda *a: 1, GetKeyboardState=state, SetKeyboardState=lambda s: states.append(bytes(s)), GetWindowThreadProcessId=lambda h, x: 77, SendMessageTimeoutW=lambda h, m, a, *more: sent.append((m, a)) or 1):
+    with instead(u, AttachThreadInput=lambda *a: 1, GetKeyboardState=state, SetKeyboardState=lambda s: states.append(bytes(s)), GetWindowThreadProcessId=lambda h, x: 77, SendMessageTimeoutW=lambda h, m, a, *more: m and sent.append((m, a)) or 1):
         p.writes_in = lambda: False
         p.key("j"); check("Caps Lock is on: the page sees a small j", states[0][0x14] == 0 and sent[0] == (0x100, 74), (states[0][0x14], sent)); check("and Caps Lock is on afterwards", states[-1][0x14] == 1)
         sent.clear(); p.key("\u00fc"); check("\u00fc on a page is that letter, and not the key with its number", not sent and typed == ["\u00fc"], (sent, typed))

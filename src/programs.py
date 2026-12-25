@@ -362,8 +362,8 @@ IT = r"(?:it|this|that|(?:this|that) (?:one|app|program))"
 PC = r"(?: (?:from|on|off|to) (?:my|the|this) (?:pc|computer|laptop|machine|system))"
 # "Install the update", "install this extension", "install it from their site": somebody who sees the screen has to say what that is
 OTHER = re.compile(r"\b(?:extensions?|add ?ons?|plug ?ins?|mods?|drivers?|packages?|themes?|updates?|an?|some|something|fonts?|skills?|everything|all|button|page|version|pip|npm|it|this|that|these|those|them|one|first|second|last|from|with|using|in|on|for|by|if|when|then|windows|"
-                   # "Uninstall Steam later", "... but keep my games", "... no wait, Teams", "install the dependencies": no name ends like that. After Effects is one
-                   r"later|tomorrow|tonight|today|(?<!^)(?:after|before|until|unless|once)|but|not|no|never|never ?mind|actually|wait|instead|completely|dependenc(?:y|ies)|requirements|modules?|certificates?|dotfiles)\b|^(?:apps?|programs?|software)$")
+                   # "Uninstall Steam later", "... but keep my games", "... no wait, Teams", "install the dependencies", "... and install Teams": no name ends like that. After Effects and No Man's Sky are some
+                   r"later|tomorrow|tonight|today|(?<!^)(?:after(?! effects)|before|until|unless|once)|never ?mind|actually|wait|instead|but|(?<!^)(?:no|never)|not|nothing|and (?:then |also )?(?:(?:un)?install|open|launch|start|run|close|delete|remove|update|restart|reboot)|completely|dependenc(?:y|ies)|requirements|modules?|certificates?|dotfiles)\b|^(?:apps?|programs?|software)$")
 INSTALL = re.compile(rf"(?:download and |go )?install (?:me )?(?:the )?(?:program |app )?(.+?)(?: (?:program|app))?{PC}?(?: again)?")
 REMOVE = re.compile(rf"(?:uninstall|un install|deinstall) (?:the )?(?:program |app )?(.+?)(?: (?:program|app))?{PC}?|(?:remove|delete|get rid of) (?:the )?(?:(?:program|app) (.+?){PC}?|(.+?) (?:program|app){PC}?|(.+?){PC})")
 UPDATE = re.compile(rf"(?:update|upgrade) (?:the )?(?:program |app )?(.+?)(?: (?:program|app))?{PC}?(?: to the (?:latest|newest)(?: version)?)?")

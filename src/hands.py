@@ -29,6 +29,10 @@ DRIVER = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Cua/cua-driver/bin
 MISSING = "Cua Driver is missing, which presses and types for me. Run install.cmd -Keep in the TerpPilot folder"
 
 
+class Handless(RuntimeError):
+    """There is no driver here, or something on this PC does not let it start. Whatever needs no window goes on without it."""
+
+
 class Hands:
     def __init__(self, session="terppilot", driver=DRIVER):
         self.session, self.driver, self.lock, self.n = session, driver, threading.Lock(), 0
@@ -42,15 +46,10 @@ class Hands:
 
     def start(self):
         self.started, self.gone = time.monotonic(), set()            # gone: what this driver does not have any more
-        try:
-            self.p = subprocess.Popen([str(self.driver), "mcp", "--legacy-mcp"], stdin=subprocess.PIPE,
-                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                      creationflags=0x08000000,
-                                      env=dict(os.environ, CUA_DRIVER_RS_TELEMETRY_ENABLED="false", CUA_TELEMETRY_ENABLED="false"))    # it reports usage unless told not to
-        except OSError as e:                    # Windows' own words for it do not name the file
-            if isinstance(e, FileNotFoundError):
-                raise RuntimeError("Cua Driver is gone, and it does the clicks and the typing. Run install.cmd -Keep in the TerpPilot folder. If it goes again, look in the history of your security software") from e
-            raise RuntimeError(stage.refusal(e) or "The security software on this PC does not let Cua Driver start, and it does the clicks and the typing. Its history says why" if parts.stopped(e) else f"Cua Driver, which does the clicks and the typing, does not start: {e.strerror or e}") from e
+        self.p = subprocess.Popen([str(self.driver), "mcp", "--legacy-mcp"], stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                  creationflags=0x08000000,
+                                  env=dict(os.environ, CUA_DRIVER_RS_TELEMETRY_ENABLED="false", CUA_TELEMETRY_ENABLED="false"))    # it reports usage unless told not to
         r = self.trade("initialize", dict(protocolVersion="2025-06-18", capabilities={},
                                     clientInfo=dict(name="terppilot", version=parts.version())))
         self.version = str((r.get("serverInfo") or {}).get("version") or "?")
@@ -75,9 +74,11 @@ class Hands:
                 self.trade("tools/call", self.cursor)
         except FileNotFoundError:
             self.started = 0.0              # nothing ran, so the next one need not wait
-            raise RuntimeError(MISSING)
+            raise Handless(MISSING)
         except (EOFError, OSError) as e:
-            raise RuntimeError(stage.refusal(e) or f"the driver does not start: {e}")
+            if why := stage.refusal(e) or parts.stopped(e) and "The security software on this PC does not let Cua Driver start, and it does the clicks and the typing. Its history says why":
+                raise Handless(why) from e
+            raise RuntimeError(f"the driver does not start: {e}") from e
 
     def send(self, message):
         self.p.stdin.write(json.dumps(message).encode() + b"\n")

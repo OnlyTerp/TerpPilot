@@ -24,7 +24,7 @@ import sent
 import went
 import words
 from fresh import changes, owner
-from hands import MISSING
+from hands import Handless
 from pilot import TABLE, Private, Stop, Window
 
 BROWSERS = reflex.BROWSERS
@@ -211,9 +211,7 @@ class Desktop:
             when = time.perf_counter()
             try:
                 r = self.hands.call("list_windows")
-            except RuntimeError as e:
-                if str(e) != MISSING:
-                    raise
+            except Handless:
                 r = dict(ok=True, data=dict(windows=[]))         # without the driver no window can be worked in, but a question, a timer and his lists need none
             if not r["ok"]:
                 raise Stop("cannot list the windows: " + r["text"][:200])

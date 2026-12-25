@@ -438,7 +438,7 @@ def session():
         with mock.patch.object(threading.Thread, "join", lambda t, timeout=None: join(t, timeout and min(timeout, 1))):          # the minute is a second here
             try: app.Session(lambda **m: None, None, root / "data/calls")
             except RuntimeError as e: r = str(e)
-        Slow.over.set(); check(name, r == "The brain took too long to start." and swap.came(root / ".update", plan) is stays, r)
+        Slow.over.set(); check(name, r == ("The brain took too long to start." if stays else "Claude cannot be reached.") and swap.came(root / ".update", plan) is stays, r)
     brain.BUSY = False
 
 

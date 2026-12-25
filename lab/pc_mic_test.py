@@ -97,7 +97,7 @@ const g={console,Math,JSON,Date,URLSearchParams,Intl,setTimeout:(f,ms)=>at(f,ms)
  addEventListener(){},getComputedStyle:()=>thing(),ResizeObserver:class{observe(){}},MutationObserver:class{observe(){}},Audio:class{},WebSocket:class{},AudioContext:Room,
  navigator:{mediaDevices:{getUserMedia:open,enumerateDevices:async()=>[{kind:'audioinput',deviceId:'default',label:other,groupId:''}],addEventListener:(k,f)=>{heard[k]=[...heard[k]||[],f]}}}};
 g.window=g;g.document.querySelectorAll=()=>[];vm.createContext(g);vm.runInContext(code,g);const js=x=>vm.runInContext(x,g),plug=(o,w='')=>{other=o;wrong=w;for(const f of heard.devicechange)f({type:'devicechange'})};
-g.count=x=>{if(x instanceof ArrayBuffer||x?.byteLength)sent++;else if(/"ear"/.test(x))told.push(JSON.parse(x).on)};js("window.why=deafWhy;ws={readyState:1,send:count};ready=true;how='local';phrase=''");
+g.heardOf=x=>{if(x instanceof ArrayBuffer||x?.byteLength)sent++;else if(/"ear"/.test(x))told.push(JSON.parse(x).on)};js("window.why=deafWhy;ws={readyState:1,send:heardOf};ready=true;how='local';phrase='';pen.measureText=t=>({width:7*t.length})");
 const shown=()=>js('text.join(" ")'),out={};
 (async()=>{
  js('call()');await pass(1000);out.call=[js('!!pc&&!!mic'),talk()];

@@ -266,7 +266,7 @@ def bar():
     node = shutil.which("node")
     if not node: return print("left out: no Node.js here")
     page = (Path(__file__).resolve().parents[1] / "src/ui/capsule.html").read_text("utf-8"); cut = lambda a, b: page[page.index(a):page.index(b, page.index(a))]
-    js = """let at=0,ran=0,ids=0,ringer=null,busy='',ear=null,mouth=null,pc=null,play=null,muted=false,way='',holding=false,flash='',chimes=0,devicePixelRatio=1;const todo=new Map(),still={matches:false},now=()=>at,chime=()=>{chimes++};
+    js = """let at=0,ran=0,ids=0,ringer=null,busy='',ear=null,mouth=null,pc=null,play=null,muted=false,way='',holding=false,flash='',chimes=0,devicePixelRatio=1;const todo=new Map(),still={matches:false},held=false,talks=()=>{},now=()=>at,chime=()=>{chimes++};
 const setTimeout=(f,ms=0)=>(todo.set(++ids,[at+ms,f]),ids),setInterval=(f,ms)=>{const id=++ids,go=()=>{todo.set(id,[at+ms,go]);f()};todo.set(id,[at+ms,go]);return id},clearInterval=id=>{todo.delete(id)};
 const marks=[0,0,0,0,0].map(()=>({style:{}})),document={querySelectorAll:()=>marks},$=()=>({style:{setProperty(){}}}),high_=()=>marks.map(m=>m.style.height).join();
 function pass(ms){const end=at+ms,was=ran;for(;;){const n=[...todo].sort((a,b)=>a[1][0]-b[1][0])[0];if(!n||n[1][0]>end)break;at=n[1][0];todo.delete(n[0]);ran++;n[1][1]()}at=end;return ran-was}

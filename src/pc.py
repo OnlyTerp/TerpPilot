@@ -66,10 +66,10 @@ def guarding():
 
 
 def barred(e, path):
-    """What he is told when that is why nothing could be written to this path, or "". A program that it stops hears "access denied" or, just as often, "no such file", although the folder is there.
+    """What he is told when that is why nothing could be written to this path, or "". The path may be a short one, as TEMP often is, with ~1 in it. A program that it stops hears "access denied" or, just as often, "no such file", although the folder is there.
     TerpPilot stays outside then: it neither asks for an exception nor looks for a way round."""
-    path, code = Path(path), getattr(e, "winerror", None) or getattr(e, "errno", None)
-    odd = code == 2 or code in (5, 13) and path.is_relative_to(Path.home()) and (not path.exists() or os.access(path, os.W_OK))        # elsewhere, or on a file that is only for reading, "denied" is nothing special
+    path, code = Path(os.path.realpath(path)), getattr(e, "winerror", None) or getattr(e, "errno", None)
+    odd = code == 2 or code in (5, 13) and path.is_relative_to(os.path.realpath(Path.home())) and (not path.exists() or os.access(path, os.W_OK))        # elsewhere, or on a file that is only for reading, "denied" is nothing special
     return f"Windows' Controlled folder access keeps me from writing in {path.parent.name or path.parent}. Its list of folders is in Windows Security, Ransomware protection" if odd and path.parent.is_dir() and guarding() else ""
 
 
