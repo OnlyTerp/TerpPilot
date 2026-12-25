@@ -38,15 +38,13 @@ Timers and reminders ring even when TerpPilot is closed: Windows shows them. One
 
 ## What it noticed
 
-If you ask TerpPilot for the same thing at about the same time on four days, such as "open my calendar" near nine, it can offer to do that by itself. If you ask for the same two or three things within a few minutes, again and again, it can offer a routine: after four days for three things, five for two. It sees only what you ask it for, not what you do with the mouse. It never sets anything up by itself and never brings it up.
+If you ask TerpPilot to open the same thing, or for the weather, within the same half hour on at least four days, or ask it for the same three things right after each other on four days (two things on five), TerpPilot can offer to do it for you. It never does it by itself and never brings it up. Ask "what have you noticed?", and then tell it to set up the first one, or say no to it. Or look in the panel under **Memory**: **Set it up** makes a routine or a schedule out of it, **No** ends that offer for good. A schedule runs while TerpPilot is open.
 
-Ask "what have you noticed?", and then say "set it up" or "no to that one", or with several "set up the first one". Or look in the panel under **Memory**: **Set it up** makes a routine or a schedule out of it, **No** ends that offer for good. What you set up is under **Routines**, where you can remove it.
-
-This is on from the start. It counts only a few plain requests: opening an app, a folder or a site it knows, "mute", "volume 30", "dark mode", "put Discord on the left", "what's the weather". Sound, colours and windows are only offered as a step of a routine that opens something. "Stop noticing" switches it off and deletes what it counted, also which offers you settled. "Start noticing" switches it back on.
+It counts from the start, but only what you ask it for, not what you do with the mouse, and only plain requests in English: opening an app, a site or a folder it knows, the sound, dark mode, a window's place, the weather. The counts stay on your PC for 30 days at most. [What it never counts](PRIVACY.md#what-it-learns-from-you). It was tried on made-up days so far, not on months of real use. "Stop noticing" switches it off and deletes what it counted, also which offers you settled. "Start noticing" switches it back on.
 
 ## Memory
 
-"Remember that my dog is called Biscuit." It keeps what you tell it to remember, as plain text on your PC. Ask "what do you remember about me?" or "what do you know about my dog?", and take things back with "forget that my dog is called Biscuit" or "forget everything about my dog".
+"Remember that my dog is called Biscuit." It keeps what you tell it to remember, as plain text on your PC. Ask "what do you remember about me?" or "what do you know about my dog?", and take things back with "forget that my dog is called Biscuit" or "forget everything about my dog". [What else it learns, and how to forget all of it](PRIVACY.md#what-it-learns-from-you).
 
 ### Your names, and your apps
 

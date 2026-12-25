@@ -31,6 +31,7 @@ QUOTES = {
     "a word on a page, or a sound": "gears|um|OK|Yes|Next|Trip|Road trip|block Tom|type|environment variables|Click Kubek|Click back",
     "what he counts into a table, see count_test.py": "blue mugs, fourteen, tea towels, six, no, sixteen",
     "what it does not do": "Remember my password",
+    "it counts only right behind a request that opened the wrong app, see tastes_test.py": "no, I meant OBS",
     "half a sentence, as an example": "send the invoice|in Paint|This|these three|there",
     "what the Minecraft teammate is told, which is off here: its own tests in addons/mate have it": "Build a wall from here to there, three high.|a bridge over this water|a house like that one, over there|make the roof from spruce|copy this side to the other side|tear that down|here|Higher|not there|a bit to the left|follow me|Get us ready for the night|Put 20 cobblestone in my chest|take two dirt out of my chest|Guard me",
 }
@@ -242,7 +243,9 @@ SCENES = [      # the page, what else is there, and the sentences
     ("social", lambda s: [agent(s), vars(s.host.workers.all[0]).update(state="failed", ended=time.time(), result="The page did not load.")], "Try again."),
     ("social", lambda s: reading(s, True), "Skip this part."), ("social", lambda s: reading(s, False), "Go on where you stopped."),
     ("social", answered, "Read me the rest."),
-    ("social", lambda s: s.notes.add("My dog is called Biscuit"), "forget that my dog is called Biscuit"),
+    ("social", lambda s: s.notes.add("My dog is called Biscuit"), "forget that my dog is called Biscuit|What do you know about my dog?"),
+    ("social", lambda s: [s.notes.add(x) for x in ("My dog is called Biscuit", "My dog is afraid of thunder")], "Forget everything about my dog."),
+    ("social", lambda s: [s.notes.add(x) for x in ("When I say the den I mean Discord", "When I say the studio I mean OBS", "My browser is Chrome", "I use Spotify for music", "My code editor is Discord")], "open the den|close the den|open the studio|bring up my browser|switch to my music app|put my editor on the left screen"),
     ("social", lambda s: privacy.names.add("Chase"), "You can look at Chase again"),
 ]
 MOMENT = {k: (page, set_) for page, set_, all_ in SCENES for k in keys(all_)}
