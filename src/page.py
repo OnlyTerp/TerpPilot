@@ -784,6 +784,9 @@ class Lift:
             self.wheel(-far, .15)               # the keys that say stop may still be down
 
 
+GLIMPSE = .01               # between two looks for all of a typed text, or for a tab that is to go. A look is cheap, and what it has to see is the same however often it is asked
+
+
 def bubbles(hwnd):
     """Small windows with a title that belong to this one: "example.com wants to know your location"."""
     out, x = [], None
@@ -1394,7 +1397,7 @@ class Page(Window):
             x.GetCurrentPattern(10000).QueryInterface(U.IUIAutomationInvokePattern).Invoke()
         end = time.perf_counter() + 2
         while time.perf_counter() < end:
-            time.sleep(.05)
+            time.sleep(GLIMPSE)
             if now["id"] not in [t["id"] for t in tabs(self.at["window_id"])]:
                 return
         raise Stop("the tab is still open; the page may be asking something first")
@@ -1732,7 +1735,7 @@ class Page(Window):
         self.write(value, many)
         end = time.perf_counter() + 1.2 + len(value) / 1000
         while time.perf_counter() < end:
-            time.sleep(.03)
+            time.sleep(GLIMPSE)
             now = " ".join(self.value_of(r).split())
             if self.took(r, value, now, True) and len(now) >= len(" ".join(had.split())):
                 return
@@ -1784,7 +1787,7 @@ class Page(Window):
             now = flat(self.value_of(r))
             if self.took(r, text, now, True) and (add or len(now) <= len(flat(text)) + 2 or self.took(r, text, now)):
                 return
-            time.sleep(.03)
+            time.sleep(GLIMPSE)
         if here:
             raise Stop("not all of the text arrived where the cursor was")
         before = "" if not add or not had else had + ("" if had[-1:].isspace() else "\n" if many else " ")
@@ -1896,7 +1899,7 @@ class Page(Window):
                 self.key("backspace")
             now, since, end = None, 0, time.perf_counter() + 1 + len(flat) / 1000
             while time.perf_counter() < end:
-                time.sleep(.03)
+                time.sleep(GLIMPSE)
                 seen = text()
                 if seen == want or self.took(r, want, seen):
                     return
