@@ -114,6 +114,14 @@ def trees():
     field = lambda *more: doc("News", page.VIVALDI + "window.html", El(50021, "", [El(50026, "", [at], cls="UrlField"), *more], cls="toolbar toolbar-mainbar")); badge = El(50026, cls="UrlBar-PrivateWindowIndicator")
     check("Vivaldi: the badge beside its address field", shut("vivaldi.exe", field()) is False and shut("vivaldi.exe", field(badge)) is True); check("  no field to be seen: it counts as private", shut("vivaldi.exe", doc("News", page.VIVALDI + "window.html")) is True)
     check("  a badge on a page he reads says nothing", shut("vivaldi.exe", field(), El(50032, "", [doc("News", "https://news.test/", El(50026, cls="UrlBar-PrivateWindowIndicator"))])) is False)
+    got = [x for x in ("News - Thorium (Incognito)", "News - Thorium (anonym)", "News - Comet (incógnito)", "News - Thorium (Navigation privée)", "News - Thorium (In incognito)", "News - Thorium (Modo anônimo)", "News - Thorium (Navegação anónima)") if not shut("thorium.exe", El(50033, x, cls="BrowserRootView"))]
+    check("a browser made from Chrome that nobody listed: its private window is one", not got, got)
+    got = [x for x in ("News - Thorium", "News - Thorium - Work (Berlin)", "What is incognito? - Thorium", "") if shut("thorium.exe", El(50033, x, cls="BrowserRootView"))] + [x for x in ("Notes (private) - Slack", "Plan (Incognito)") if shut("slack.exe", El(50033, x, cls="RootView"))] + [1] * bool(shut("slack.exe"))
+    check("  its usual one is none, nor is an app that is no browser", not got, got)
+    import outside; was = native.kind, sent.BOOK.shut; native.kind, sent.BOOK.shut = {5: "Chrome_WidgetWin_1", 6: "MozillaWindowClass", 7: "Notepad"}.get, lambda _: True
+    try: got = [outside.Outside.secret(h, "thorium.exe", "News") for h in (5, 6, 7)]
+    finally: native.kind, sent.BOOK.shut = was
+    check("  and other agents do not get to see it", got == [True, True, False], got)
     # Firefox says it in the title, as Mozilla's own translations put it. The Czech one is there for a Firefox and for a browser made from it
     def fox(title):
         was = native.title; native.title = lambda _: title; sent.BOOK.veiled[5] = False            # a window that had another title when it was new

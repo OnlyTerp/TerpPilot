@@ -24,6 +24,7 @@ HIDDEN = "(private)"
 SHUT = "(private window)"
 # How a browser says behind its own name that a window is private. In a language nobody listed here something in brackets still stands there.
 WORDS = re.compile(r"(?i)\bin[ck][oó]gnito\b|inprivate|\bprivate browsing\b|navigation privée|navegación privada|navigazione anonima|privater? (?:modus|tab|fenster)|^tor browser")
+INSIDE = re.compile(r"(?i)[(\uff08](?:in ?|modo )?(?:in[ck][oó]gnito|anonym|private?|privat|privado|privata|privé|an[oôó]nimo|navegação anónima|navigation privée|режим инкогнито|シークレット ?モード)(?: with tor)?[)\uff09]$")       # as Chromium writes it at the very end
 BRAND = re.compile(r"\W*(?:Google Chrome|Chromium|Microsoft\W+Edge|Brave|Opera|Vivaldi|Arc)\b[^(\uff08]*[(\uff08]|(?:Mozilla Firefox|Firefox (?:Nightly|Developer Edition)|Nightly|Zen Browser|LibreWolf|Waterfox|Floorp)\W+\w")
 # Firefox writes it in the title, behind its own name, before it or in a part of its own, as each language does (browser-main-private-window-title in Mozilla's translations, read on 25 December 2026). So whatever stands there beside its name says it.
 FOX = re.compile(r"(?i)(?:Mozilla Firefox|Firefox(?: (?:Nightly|Developer Edition|Enterprise))?|Nightly|Zen Browser|LibreWolf|Waterfox|(?:Ablaze )?Floorp)")
@@ -347,11 +348,22 @@ def veiled(hwnd):
             return True
         a, fox = page.client(), page.native.kind(hwnd) == "MozillaWindowClass"
         if not fox and not (page.modern(hwnd) and privacy.program(pid.value).casefold() in reflex.BROWSERS):
-            return False
+            return page.modern(hwnd) and not page.u.IsHungAppWindow(h) and cousin(a, hwnd)          # an app that hangs would hold up whoever asks
         root = a.ElementFromHandle(hwnd)
         return foxed(root.CurrentName or "") if fox else secret(a, root, hwnd, privacy.program(pid.value).casefold())
     except Exception:
         return True
+
+
+def cousin(a, hwnd):
+    """Is it a private window of a browser made from Chrome that nobody listed (Thorium, Comet, Yandex)? The part that holds its whole content is called as in Chrome, and no other app has one like it.
+    Only where it says so in words: most windows that come here are no browsers, and those stay as open as they were."""
+    try:
+        kids = a.ElementFromHandle(hwnd).FindAll(2, a.CreateTrueCondition())
+        name = next((k.CurrentName or "" for k in map(kids.GetElement, range(kids.Length)) if (k.CurrentClassName or "").endswith("BrowserRootView")), "")
+        return bool(INSIDE.search(name))
+    except Exception:
+        return False
 
 
 def secret(a, root, hwnd, app):

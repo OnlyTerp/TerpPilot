@@ -566,7 +566,7 @@ class Outside:
     @staticmethod
     def secret(hwnd, app, title):
         """A password manager, or a private window of a browser."""
-        return bool(PRIVATE.search(f"{app} {title}")) or app.casefold() in {*reflex.BROWSERS, "firefox.exe"} and bool(hwnd) and sent.BOOK.shut(hwnd)
+        return bool(PRIVATE.search(f"{app} {title}")) or bool(hwnd) and (app.casefold() in reflex.BROWSERS or native.kind(hwnd).startswith(("Chrome_WidgetWin_", "MozillaWindowClass"))) and sent.BOOK.shut(hwnd)
 
     @staticmethod
     def shown(window):
