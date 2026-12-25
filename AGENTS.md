@@ -71,7 +71,7 @@ Do not edit `src/` for a new ability. Make an add-on: `.venv\Scripts\python kit/
 | `src/deck.py` | pause, play, next, ads, and moving a video: which player is meant |
 | `src/nearby.py` | speech servers: hearing and talking with models that run in another program or on another PC |
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
-| `src/tongue.py`, `src/languages.toml` | languages other than English. The words themselves are all in the second file |
+| `src/tongue.py`, `src/languages.toml`, `src/languages/` | languages other than English. The words are in the second and in the folder, one file for each newer language: [how to add one](src/languages/README.md) |
 | `src/likely.py`, `src/speakers.py`, `src/whose.py`, `src/wake.py`, `src/aloud.py` | names on the screen as a help for hearing, telling the PC's own sound from the user, whether a yes came from another voice, the start phrase, how text is read out |
 | `src/desktop.py`, `src/page.py`, `src/hands.py` | windows, web pages, clicks and typing |
 | `src/native.py`, `src/fresh.py`, `src/byname.py` | small Windows calls, whether a window changed since it was read, and controls that are not there yet |
