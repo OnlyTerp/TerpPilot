@@ -180,6 +180,18 @@ def rules():
     check("a server on this PC cannot send a question on to another one", said == 302 and choices.models(r) is None and time.time() - start < 1.5, (said, time.time() - start))
     T, t = serve("Typed"); T.do_GET = lambda self: self.give(200, dict(data=[dict(id="chat-a", type=choices.CHAT), dict(id="chat-a", type="anthropic/messages"), dict(id="pics", type="openai/image-generations"), dict(id="clips", type="internal/video-generations/submit"), dict(id="base-b", type="base"), dict(id="plain")]))
     check("a service that says what each model is for: only the chat models, each once", choices.models(t) == ["chat-a", "base-b", "plain"], choices.models(t))
+    with socket.create_server(("127.0.0.1", 0)) as other:           # another program has that port, and speaks something else
+        def speaks():
+            while True:                         # the first one only looks whether anybody is there
+                try: one = other.accept()[0]
+                except OSError: return
+                try: one.recv(9999); one.sendall(b"SSH-2.0-OpenSSH_9.5\r\n")
+                except OSError: pass
+                one.close()
+        threading.Thread(target=speaks, daemon=True).start()
+        try: said = choices.models(f"http://127.0.0.1:{other.getsockname()[1]}/v1")
+        except Exception as e: said = repr(e)
+    check("a program that is no web server at that port: nobody there, and no crash", said is None, said)
     page.asked(dict(do="models", id="key OPENROUTER_API_KEY")); check("it can list the models behind a key", next(r for r in w.last["brains"] if r["id"].startswith("key"))["models"] == ["maker/model-x"], w.last["brains"])
     page.asked(dict(do="use", what="brain", id="key OPENROUTER_API_KEY", model="maker/model-x")); asked = [g for g in C.got if g[2]]
     check("with a key: one question, not two", len(asked) == 1 and asked[0][1]["Authorization"] == "Bearer " + SECRET and parts.read()["brain"]["key"] == "OPENROUTER_API_KEY", (len(asked), w.last["tried"]))

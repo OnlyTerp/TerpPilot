@@ -128,7 +128,7 @@ def models(address, key="", wait=2):
         if not line.reaches(u.hostname, u.port or (443 if u.scheme == "https" else 80), .7 if not key else 4):        # Windows itself waits two seconds for a port where nobody is
             return None
         return chats(get(address + "/models", wait=wait, key=key))
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, AttributeError):
         return None
 
 
