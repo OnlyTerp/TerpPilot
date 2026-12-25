@@ -491,14 +491,20 @@ $how = if ($places.Programs) { 'press the Windows key, type TerpPilot and press 
 
 # ---- does all of it work, and what is the one next thing? ----
 function Test-Health {              # shows what doctor.py says while it says it, and gives the first thing that is missing. A sign-in is not: the app asks for that
-    $said = New-Object 'Collections.Generic.List[string]'
+    $said = New-Object 'Collections.Generic.List[string]'; $end = $false
     $was = [Console]::OutputEncoding
     try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch {}
-    & $Py (Join-Path $Root 'src\doctor.py') | ForEach-Object { $said.Add("$_"); Write-Host $_ }
+    & $Py (Join-Path $Root 'src\doctor.py') | ForEach-Object {
+        $said.Add("$_")
+        if ("$_" -match '^    (Do this first, for: |All that )') { $end = $true }          # its last words are for somebody who runs it alone. Here the ones below say it
+        if (-not $end) { Write-Host $_ }
+    }
     $script:ok = $LASTEXITCODE      # 0 all there, 2 only a sign-in is missing
     try { [Console]::OutputEncoding = $was } catch {}
-    for ($i = 0; $i -lt $said.Count; $i++) {
-        if ($said[$i] -match '^\s+FIX\s+(?!Signed in to )(\S.*)') { return @{ what = $Matches[1].Trim(); fix = "$($said[$i + 1])".Trim() } }
+    foreach ($first in '^    Do this first, for: (.+)', '^\s+FIX\s+(?!Signed in to )(\S.*)') {          # it knows best what comes first: the line that failed first may only be a consequence
+        for ($i = 0; $i -lt $said.Count; $i++) {
+            if ($said[$i] -match $first) { return @{ what = $Matches[1].Trim(); fix = "$($said[$i + 1])".Trim() } }
+        }
     }
 }
 while ($true) {

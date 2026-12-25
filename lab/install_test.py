@@ -222,6 +222,9 @@ sys.exit(int(len(said[min(n, len(said) - 1)]) > 1))
     check("  a no: it ends there, and says how to look again", code == 1 and said.count("Health check") == 1 and "Later: install.cmd -Keep" in said and "--report" in said, said)
     said, code, _ = ends(driver, fine, answers="n\nn\ny\n" + "n\n" * 3)
     check("  what setup itself can put back, it does at once, and keeps the settings", code == 0 and "Do that now?" in said and said.count("Python packages.") == 2 and "What it runs on" not in said and "Ready." in said, said)
+    said, code, _ = ends(("FIX   Python packages: numpy", "      Install Microsoft's runtime", "FIX   Settings: first line", "second line", "      Correct it", "", "Do this first, for: Settings, Voice", "  Correct data/setup.toml", "Then open a new window and run this check again."), answers="n\nn\nn\n")
+    after = said[said.find("Almost"):]
+    check("  doctor.py knows what comes first: that one is shown, once", code == 1 and "Settings, Voice" in after and "Correct data/setup.toml" in after and "runtime" not in after and "Do this first" not in said and "open a new window" not in said, said)
     said, code, _ = ends(driver, args=("-Keep", "-Yes"))
     check("  with -Yes it never goes round in circles", code == 1 and said.count("Health check") == 1 and "[Y/n]" not in said, said)
 
