@@ -18,6 +18,7 @@ RECHECK = 6 * 3600                      # a limit can end before its time: he bo
 FULL = 99                               # percent of a plan from which it is that one that stopped it
 REST = 60                               # seconds in which a spare that did not work is left alone
 LIMIT = re.compile(r"(?i)you(?:'ve| have) (?:hit|reached) your|(?:you're|your org is) out of|out of (?:extra )?usage|usage ?limit|(?:hour|weekly|daily|session|rate|opus|sonnet) limit reached|credit balance|no credit left|says that is too much")
+TURN = threading.RLock()                # the work thread has it while it does a request. The usual one gets its place back only between two: in the middle of one it would not know the goal
 OUT, USED = {}, set()                   # role -> Out, for the roles that the spare has right now; to whom it sent something since the start
 
 
@@ -27,7 +28,7 @@ class Out:
     def __init__(self, role, e, kind):
         s = parts.now()
         self.role, self.e, self.kind, self.usual, self.spare = role, e, kind, s[role], s["spare"]
-        self.wait, self.at = (LOOK if kind == "away" else TRY), None
+        self.wait, self.at, self.anew = (LOOK if kind == "away" else TRY), None, -REST        # anew: when the spare was last given another conversation, because it broke off
 
     def holds(self):
         """Not any more once he chose something else on the settings page: that is in its place already."""
@@ -57,6 +58,11 @@ def why(e):
     return "away" if isinstance(e, line.Away) else "limit" if LIMIT.search(str(e)) else ""
 
 
+def broke(e):
+    """Did it stop in the middle, while the model itself is there?"""
+    return isinstance(e, line.Broke) or isinstance(e.__cause__, line.Broke)
+
+
 def again_at(m):
     """When the plan behind this model starts again, if the service said so. A limit for one kind of model counts only for that kind."""
     who = dict(claude="Claude", chatgpt="ChatGPT").get(m["use"])
@@ -64,9 +70,18 @@ def again_at(m):
     return max((p["again"] for p in meter.book.current() if p["who"] == who and p["used"] >= FULL and mine(p["what"])), default=0)
 
 
+def between():
+    """The work thread is done with a request, also when it fell over in the middle of it."""
+    try:
+        TURN.release()
+    except RuntimeError:                    # it had none
+        pass
+
+
 class Spare:
     def __init__(self, session):
         self.s, self.lock, self.closed, self.bad, self.watching = session, threading.RLock(), threading.Event(), 0.0, False
+        self.mine, self.news = None, ""         # his own TerpPilot, as another program's can stand in its place for a while; what there was to tell before the bar was ready
         OUT.clear()
 
     # ---- the spare takes over -----------------------------------------------
@@ -92,26 +107,25 @@ class Spare:
             first = not any(o.holds() for o in OUT.values())
             OUT[role] = Out(role, e, kind)
             USED.add(parts.goes(m))
+            leaves = parts.goes(m) and not parts.goes(parts.now()[role])
             if not self.watching:
                 self.watching = True
                 threading.Thread(target=self.watch, daemon=True, name="spare").start()
         self.clear(role)
-        if first:
+        if first or leaves:                     # that something leaves this PC now is told for each of the two, since the other one gets something else
             self.tell(e, role, m)
         return True
 
     def tell(self, e, role, m):
         """Who thinks now, in one sentence, and where his words go if they stayed here before."""
         to = parts.goes(m)
-        text = f"{brains.plainly(e)} Until it works again, {parts.told()['spare']}, takes over." + (f" What you ask goes to {to} meanwhile." if to and not parts.goes(parts.now()[role]) else "")
+        text = f"{brains.plainly(e)} Until it works again, {parts.told()['spare']}, takes over." + (f" {'Hard questions, and what they are about, go' if role == 'thinker' else 'What you ask and what stands in your windows goes'} to {to} meanwhile." if to and not parts.goes(parts.now()[role]) else "")
         self.s.log("away", why=text)
         if getattr(self.s, "terppilot", None):
             self.s.push(t="step", text=text, ok=False)
             threading.Thread(target=self.s.speak, args=(text,), daemon=True).start()
-        else:                                   # it is only starting, and "ready" would wipe it off the bar
-            t = threading.Timer(3, lambda: self.closed.is_set() or self.s.push(t="note", text=text))
-            t.daemon = True
-            t.start()
+        else:                                   # it is only starting, and "ready" would wipe it off the bar. app.py shows it right after that
+            self.news = f"{self.news} {text}".strip()
 
     def first(self, build):
         """The first planner of the day. A plan that is used up by then does not keep the program shut."""
@@ -184,6 +198,13 @@ class Spare:
             return e
         if isinstance(e, brains.Refused) or brain and not why(e):
             return e
+        o = OUT.get(role)
+        if brain and not (o and o.holds()):     # it failed before, and this is only what was left of its conversation. Nobody waits for the spare: the usual one may be there
+            brain.kill()
+            return line.Away(parts.where(parts.now()[role]))
+        if brain and broke(e) and time.monotonic() - o.anew > REST and line.reaches(*parts.where(parts.now()["spare"])[1:]):      # it is there, and only this answer broke off, or its talk grew too long: takes() gives it another one
+            o.anew = time.monotonic()
+            return e
         o = self.fails(role, e)
         brain and brain.kill()
         if o is None or o.kind == "away":
@@ -241,17 +262,21 @@ class Spare:
             s.push(t="note", text=f"{parts.called(o.usual['model'])} works again and takes over from your spare")
 
     def back(self, role, o, fresh):
-        s, mine = self.s, self.s.terppilot
-        while role == "thinker" and s.active and not self.closed.is_set():         # it may be in the middle of an answer
-            time.sleep(.1)
-        with mine.busy if role == "brain" else self.lock:
-            with self.lock:
+        s, mine = self.s, self.mine or self.s.terppilot
+        while not TURN.acquire(timeout=.5):     # a request is on its way. It is finished with the one that knows it
+            if self.closed.is_set() or OUT.get(role) is not o:
+                fresh.close()
+                return False
+        try:
+            with mine.busy if role == "brain" else self.lock, self.lock:           # busy: what was called off may still be running to its end
                 if fits := OUT.get(role) is o and o.holds() and not self.closed.is_set():
                     del OUT[role]
                     if role == "brain":
                         old, mine.brain, s.goals, mine.sent = mine.brain, fresh, 0, 0
                     else:
                         old, s.thinker = s.thinker, fresh
+        finally:
+            TURN.release()
         if not fits:
             fresh.close()
             return False

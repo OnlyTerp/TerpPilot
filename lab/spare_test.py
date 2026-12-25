@@ -1,9 +1,10 @@
 """The second model that takes over: when it does, when it must not, and that nothing is done twice. Stand-ins only: no model, no window, no sound, no internet.
 
-    python lab/spare_test.py [part ...]         parts: file words table away limit never think back broken both small start
+    python lab/spare_test.py [part ...]         parts: file words table away limit never think back between rounds leaves broken both small start
 """
 import itertools, json, os, sys, threading, time, tomllib, traceback
 from pathlib import Path
+from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]
 import parts; WHERE = parts.where               # soak_test.py puts another one there
 import soak_test as soak
@@ -31,6 +32,7 @@ class Model(brain.Warm):
         if self.dead: raise RuntimeError("claude exited: ")
         if "Warm up" in text and not how.get("wrong"): return dict(text="ok", final="ok", first=0, total=0)
         if ran: steps = steps[1:]
+        if how.get("turns"): steps = how["turns"].pop(0)
         said = "" if "Warm up" in text else "\n".join(json.dumps(s) for s in (steps[:how["after"]] if "after" in how else steps)) + "\n"
         if "⟦" not in self.system and "Goal: " not in text: said = f"Thought by {self.use}."
         if not how.get("wrong") or how.get("after"): on_text and on_text(said)
@@ -127,6 +129,51 @@ def back():
     check("the spare is closed: nothing of it stays in memory", until(lambda: not [b for b in ALIVE if b.use == "local"]) is True and not spare.OUT, [b.use for b in ALIVE]); check("nobody looks any more", until(lambda: not s.spare.watching) is True); return s
 
 
+def between():
+    """The usual one is there again in the middle of a request that takes two turns, and while another program is served."""
+    s = day(); UP[CLAUDE] = False; HOW.update(claude=dict(wrong=OFFLINE)); soak.ask(s); o = spare.OUT["brain"]; until(lambda: o.at); UP[CLAUDE] = True; HOW["claude"] = {}
+    HOW["local"] = dict(turns=[TWO[:1], TWO[2:]]); here, go, save = threading.Event(), threading.Event(), s.notes.save
+    def slow(*a, **k): here.set(); go.wait(20); return save(*a, **k)
+    s.notes.save = slow; r = soak.later(s, "remember one and two"); got = here.wait(10); soon(o); time.sleep(2.5); check("it is back between two turns, while no model is asked: the spare keeps the request", got and s.terppilot.brain.use == "local" and bool(spare.OUT), (got, s.terppilot.brain.use))
+    go.set(); r = r(10); s.notes.save = save; check("  and finishes it", r and r[1] == "Both are written down." and not asked("claude", "remember one and two"), (r, asked("claude"))); check("  after that the usual one is back", until(lambda: s.terppilot.brain.use == "claude" and not spare.OUT, 5) is True); s.close()
+    s = day(); UP[CLAUDE] = False; HOW.update(claude=dict(wrong=OFFLINE)); soak.ask(s); own, o = s.terppilot, spare.OUT["brain"]; until(lambda: o.at); UP[CLAUDE] = True; HOW["claude"] = {}
+    guest = Fake(brain="the guest's", busy=threading.Lock(), sent=5, halted=False); s.terppilot = guest; soon(o); until(lambda: not spare.OUT, 5); s.terppilot = own
+    check("another program is served at that moment: his own planner is changed, not that one's", guest.brain == "the guest's" and guest.sent == 5 and own.brain.use == "claude", (guest.brain, own.brain.use)); return s
+
+
+def rounds():
+    """What must not go on and on."""
+    s = day(); UP[HOME] = False; HOW["claude"] = dict(wrong=LIMIT); made, real = [], s.new_brain
+    def new(*a):
+        made.append(1)
+        if len(made) > 20: s.terppilot.halted = True
+        raise RuntimeError(LIMIT)
+    s.new_brain, was, brain.lost = new, brain.lost, lambda *a: True
+    try: r = soak.ask(s)
+    finally: brain.lost = was
+    check("a limit, and nobody where the spare is: one more try, and then he hears of the limit", r[0] == "error" and "resets 3pm" in r[1] and len(made) <= 2, (r, len(made))); s.new_brain = real; s.close()
+    s = day(); s.terppilot.halted = True; n = len(ALIVE); check("he said stop: no other planner is made", s.mend(line.Away(("Claude", CLAUDE, 443))) is None and len(ALIVE) == n); s.terppilot.halted = False; s.close()
+    s = day(); UP[CLAUDE] = False; HOW["claude"] = dict(wrong=OFFLINE); soak.ask(s); gone = s.terppilot.brain; s.spare.fails("brain", brain.Down("x")); UP.update({CLAUDE: True, HOME: False}); HOW["claude"] = {}; t = time.time()
+    e = s.spare.gave_up("brain", line.Away(("127.0.0.1", HOME, 11434)), gone); check("what is left of a spare that failed: the usual one is looked for, not the spare", isinstance(e, line.Away) and e.host == CLAUDE and gone.dead, e)
+    r = soak.ask(s); check("  and the next request has it at once", r[1] == "From claude." and time.time() - t < 5, r); s.close()
+    s = day(); UP[CLAUDE] = False; HOW.update(claude=dict(wrong=OFFLINE)); soak.ask(s); first = s.terppilot.brain; HOW["local"] = dict(wrong=line.Broke("q")); real = Model.ask
+    calm = [True]
+    def once(self, *a, **k):
+        if self is not first and calm[0]: HOW["local"] = {}
+        return real(self, *a, **k)
+    Model.ask = once
+    try: r = soak.ask(s)
+    finally: Model.ask = real
+    check("one answer of the spare breaks off: it gets a new conversation, and goes on", r[1] == "From local." and s.terppilot.brain is not first and spare.OUT and not any("does not work" in x for x in texts("note")), (r, texts("note")))
+    calm[0] = False; HOW["local"] = dict(wrong=line.Broke("q")); UP[CLAUDE] = True; HOW["claude"] = {}; r = soak.ask(s); check("  again right after that: it does not work, and the usual one goes on", r[1] == "From claude." and any("does not work" in x for x in texts("note")), (r, texts("note"))); return s
+
+
+def leaves():
+    """Both models are at home, and the spare is not: he hears it for each of them."""
+    home = dict(use="local", model="m"); s = day(brain=dict(home), thinker=dict(use="local", model="t", address="http://127.0.0.1:1234/v1"), said=dict(use="claude")); away = line.Away(("127.0.0.1", HOME, 11434)); UP[HOME] = False
+    s.spare.takes("thinker", away, 1); s.spare.takes("brain", away, 1); x = told(); check("a second one goes to a spare that is not here: told as well, with what it gets", len(x) == 2 and "Hard questions" in x[0] and "what stands in your windows goes to Anthropic" in x[1], x); return s
+
+
 def broken():
     s = day(); UP.update({CLAUDE: False, HOME: False}); HOW["claude"] = dict(wrong=OFFLINE); r = soak.later(s); until(lambda: any("I go on when it is back" in x for x in texts("step"))); check("neither answers: it waits, as without a spare", not told() and not asked("local")); UP[CLAUDE] = True; HOW["claude"] = {}; r = r(10); check("and goes on", r and r[1] == "From claude.", r); s.close()
     s = day(); UP[CLAUDE] = False; HOW.update(claude=dict(steps=TWO, wrong=OFFLINE, after=1), local=dict(steps=TWO[:1] + TWO, wrong=OFFLINE, after=1)); r = soak.later(s, "remember one and two"); UP[HOME] = True
@@ -154,7 +201,7 @@ def small_():
 
 def start():
     soak.how(); UP.clear(); HOW.clear(); parts.NOW = setup(); soak.seen.clear(); ASKED.clear(); HOW["claude"] = dict(wrong=LIMIT); s = app.Session(soak.push, set(), soak.OUT / "data/calls"); check("the plan is used up before it starts: it starts with the spare", soak.ask(s)[1] == "From local.")
-    check("and says so", until(lambda: len(told()) == 1, 6), told()); s.close(); parts.NOW = setup(said=None)
+    check("and has it ready for the bar, for after the start", "resets 3pm" in s.spare.news and "takes over" in s.spare.news and not told(), (s.spare.news, told())); s.close(); parts.NOW = setup(said=None)
     try: app.Session(soak.push, set(), soak.OUT / "data/calls"); said = ""
     except RuntimeError as e: said = str(e)
     check("without a spare it does not start, and says why, as before", "resets 3pm" in said, said)
@@ -181,7 +228,7 @@ def table():
 
 
 
-ALL = dict(file=file_, words=words, table=table, away=away, limit=limit, never=never, think=think, back=back, broken=broken, both=both, small=small_, start=start)
+ALL = dict(file=file_, words=words, table=table, away=away, limit=limit, never=never, think=think, back=back, between=between, rounds=rounds, leaves=leaves, broken=broken, both=both, small=small_, start=start)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True); s = None
