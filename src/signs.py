@@ -78,7 +78,7 @@ WHO_SIGNS = re.compile(rf"(?:^|[.,!?:;\n]|\b(?:that|and|but|because|if|when|whil
 def sign(kind, mark, sure, name, head, tail, pre, post):
     """What stands in place of the name: blanks, the sign, blanks. None: it is not meant as the sign. head and tail: what stands before and behind."""
     was, then, near = last(head), first(tail), not pre and not (mark == "-" and re.search(r"-\w+$", head))          # near: it was said in one breath with the word before it
-    if near and (mark == "%" and re.search(rf"(?:\d|\b(?:{'|'.join(COUNTS)}))$", head, re.I) and (then in ("up", "in") or then in SIGN_UP and WHO_SIGNS.search(head)) or re.search(r"\d$", head) and re.fullmatch("[mn][- ]?dash", name, re.I)):
+    if near and (mark == "%" and re.search(rf"(?:\d|\b(?:{'|'.join(COUNTS)}))$", head, re.I) and (then in DETS - {"this"} | {"up", "in"} or then in SIGN_UP and WHO_SIGNS.search(head)) or re.search(r"\d$", head) and re.fullmatch("[mn][- ]?dash", name, re.I)):
         return None                                     # "30 percent sign up", "the 100 m dash"
     count, digit, begins = bool(re.search(r"\d$", head)), bool(re.match(r"\s*[$\u20ac\u00a3]?\d", tail)), not head or head[-1] == "\n"
     end = not tail.strip() or tail[:1] == "\n"

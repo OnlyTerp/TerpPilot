@@ -271,7 +271,7 @@ def made(text, on=True):
             again = inside and inside[0] == "- [ ]"
             noun = noun or word(rest) in ("list", "lists")
             two = sum(w == "box" and bool(edge(text, s)[1]) for s, _, w, _ in found) > 1
-            if not loose or noun or word(rest) in COUNT or "box" in m[0].casefold() and "next" not in m[0].casefold() and re.match(r"\s*\d+(?:[.,;:!?](?!\d)|\s*$| (?:and|or) (?!a half|a quarter|three quarters))", rest) or not rest.strip(" .,:") or not (again or mark and (two or told(text, m) or "do" in m[0].casefold() and mark != ",")):
+            if not loose or noun or word(rest) in COUNT or "next" not in m[0].casefold() and re.match(r"\s*\d+(?:[.,;:!?](?!\d)|\s*$| (?:and|or) (?!a half|a quarter|three quarters))", rest) or not rest.strip(" .,:") or not (again or mark and (two or told(text, m) or "do" in m[0].casefold() and mark != ",")):
                 continue
             new = "- [ ]"
         else:                                           # the next item, or a bullet point

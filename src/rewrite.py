@@ -80,6 +80,9 @@ def plain(text):
     return " ".join(re.sub(r"[^\w'\s]|_", " ", str(text or "").casefold().replace("\u2019", "'")).split())
 
 
+LAYOUT = re.compile(r"\b(?:lines?|paragraphs?|spac\w+|indent\w*|gaps?|breaks?)\b")          # there the blanks are what it is about
+
+
 def flat(text):
     return "".join(str(text or "").split())
 
@@ -294,7 +297,7 @@ def change(d, mark, said):
         new, must, may, extra = got
         if must or extra:
             return "Left as it was", f"{some(must)} would be gone" if must else f"It had made up {some(extra)}"
-        if flat(new) == flat(stood):
+        if (new.strip() == stood.strip() if LAYOUT.search(asked) else flat(new) == flat(stood)):
             return ("It came out the same", "Say what should be different") if tried else ("Nothing to change there", "")
     gone, held = f"Gone from it: {some(may)}" if may else "", d.held()
     stays = {dictate.CARD: "A question of mine is open", dictate.AWAY: "Another window came up"}.get(held) or mark.write(new)
