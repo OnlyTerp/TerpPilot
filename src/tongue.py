@@ -156,6 +156,7 @@ class Words:
                      items=r"(?P<items>\S+(?: \S+){0,19}?)", when=rf"(?P<when>{self.clock.words})" if self.clock else "(?!)")
         self.amid = re.compile(rf" (?:{either(d.get('amid', []))})(?: (?:{either(d.get('amid', []))}))*(?= )")
         self.trail = re.compile(rf" (?:{either(d.get('amid', []))})$")
+        self.nicely = re.compile(rf"\b(?:{either(x for x in d.get('amid', []) if len(x) > 2 and x not in ('mal', 'eben', 'kurz', 'doch', 'bitte'))})\b(?= (?!de |di |do ))")        # not "Mal sehen", which is a film, and not the song "Por favor de Pitbull"
         self.some = re.compile("(?:" + "|".join(re.escape(plain(x)) + ("" if x.endswith("'") else " ") for x in sorted(d["the"] + d.get("some", []), key=len, reverse=True)) + ")")
         self.through = {plain(x) for x in d.get("through", [])}
         self.unsung = re.compile(rf"\b(?:{either(d.get('unsung', []))})\b")
@@ -266,6 +267,8 @@ class Words:
                     return None                 # he wants an answer or a thing of his, not a page of results, or no search at all
                 elif hunts and (self.unsought.match(got) or self.refers.match(got) and len(got.split()) < 2 or self.points.match(got) and len(got.split()) < 4 or self.no.match(got) and len(got.split()) < 2):
                     return None                 # "cerca di aprire Discord" is "try to", and "cherche ça sur Google" is for who knows what "ça" is
+                elif hunts and (kind := self.nicely.search(said)) and kind[0] != got and (kind.start() <= m.start(slot) or kind.end() == m.end(slot)):
+                    return None                 # "busca en YouTube por favor gatos" is asked again without the "por favor"
                 elif hunts and f"{fill.get('site', 'google')} {got.split()[0]}" in reflex.HOMES:
                     return None                 # Google Maps is a place of its own, and no search for "maps una farmacia"
                 elif english.startswith("search google") and self.remarks.match(got):
@@ -409,7 +412,9 @@ def finished(text):
     """Is this all of a command, though its last word is one that others go on behind? "Mach den Tab zu", "halt das Video an". With a name or a time at its end more of it may come."""
     if code == "en" or not (got := turned(code, text)) or not all(ok for _, ok in got):
         return False
-    w, last = known(code), ENDS.split(tidy(text).strip())[-1]
+    w, last = known(code), next((x for x in reversed(ENDS.split(tidy(text).strip())) if flat(x)[0]), "")       # not the smiley behind it
+    if not last:
+        return False
     said, where = flat(last)
     said = flat(w.shorter(last[where[max((m.end() for m in w.then.finditer(said)), default=0)]:]))[0]
     ways = {x for y in (said, w.amid.sub("", said, 1)) for x in (y, w.peel(y)[0])}

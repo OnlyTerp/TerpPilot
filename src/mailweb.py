@@ -54,7 +54,7 @@ brief = lambda label: agenda.title(", ".join(re.split(r" ?, ", label)[:2]) if " 
 # ---- what he says ------------------------------------------------------------------
 CALENDAR = r"(?:my |the )?(?:(?P<which>google|outlook) )?calendar"
 PUT = [re.compile(rf"(?:put|add|write|enter|save|mark|note|stick) (?P<a>.+?) (?:down )?(?:on|in|into|onto|to) {CALENDAR}(?: (?P<b>.+))?"),
-       re.compile(rf"(?:add|put|make|create|enter|schedule) (?:an? )?(?:new )?(?:calendar )?(?:event|appointment|entry) (?:(?:on|in|into|to) {CALENDAR} )?(?:called |named |for )?(?P<a>.+)(?P<b>)")]
+       re.compile(rf"(?:add|put|make|create|enter|schedule) (?:an? )?(?:new )?(?:calendar )?(?:event|appointment|entry) (?:(?:on|in|into|to) {CALENDAR} )?(?:called |named |titled |for )?(?P<a>.+)(?P<b>)")]
 OPEN = re.compile(r"(?:find|search for|look for|look up|open|open up|show me|pull up|bring up|where is|where's|go to)(?: me)? (?:the |that |an? |my )?(?P<new>(?:very )?(?:last|latest|newest|most recent) )?"
                   r"(?P<adj>(?:(?!from\b|about\b)[\w'-]+ ){0,3}?)(?:e ?mails?|mails?)(?: (?:from|by) (?P<who>.+?))?(?: (?:about|regarding|with|on) (?P<what>.+?))?(?: from (?P<who2>.+?))?(?: in (?:my )?(?:gmail|outlook|inbox))?")
 VAGUE = re.compile(r"^with\b|\b(?:it|this|that|these|those|him|her|them|me|new|unread|next|other|another|first|second|third|all|every|and|or|draft|sent|today|yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)day|week|month)\b")
@@ -161,7 +161,7 @@ def heard(said, now):
         return None
     if not got or not title or VAGUE.search(title) or when.VAGUE.search(title) or when.SPEAKS.search(title) or STRAY.search(title):      # STRAY: another time in it, so one of the two was not understood
         return None
-    title = re.sub(r"^(?:called|named) (?=\w)", "", title)
+    title = re.sub(r"^(?:called|named|titled) (?=\w)", "", title)
     if m2 := LASTS.fullmatch(title):
         long = 1800 if "half" in m2["span"].split()[:2] and "and a half" not in m2["span"] else reflex.seconds(m2["span"])
         if not long:                        # "happy hour with Sam"
