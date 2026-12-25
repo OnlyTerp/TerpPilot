@@ -9,13 +9,13 @@ They are all off until you switch them on. [Add-ons that others wrote](ADDONS.md
 
 Switch them on in TerpPilot's settings, under **Add-ons**.
 
-### boxes
+### care
 
-Ticks or clears all the check boxes in the window in front at once, or those you name. It leaves boxes that agree to something to you.
+Knows when you last did the things that come round again at home: water the plants, change a filter, have the car serviced. It counts from the day you did it, and says what is due when you ask. It does not ring: for that there are TerpPilot's own reminders. Not for medicine. All of it lies in a plain file on this PC, data/addons-data/care/care.json.
 
-- **Say:** *Tick all the boxes.* *Uncheck everything on this page except the necessary cookies.*
-- **It may:** read the window in front and work in it
-- **By:** TerpPilot, version 0\.1
+- **Say:** *The furnace filter has to be changed every three months, I did it last on the first of December. Keep track of that.* *Keep track of when I water the plants, it should be about every ten days.*
+- **It may:** keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 1\.0
 
 ### convert
 
@@ -23,6 +23,14 @@ Converts units exactly, without a model: lengths, weights, temperatures, cooking
 
 - **Say:** *How many ounces is 250 grams?* *The oven wants 350 Fahrenheit, what do I set on my Celsius one?*
 - **It may:** nothing but keep things in a folder of its own
+- **By:** TerpPilot, version 1\.0
+
+### cook
+
+Goes through a recipe with you, one step at a time, and works out the amounts for more or fewer people. The recipe is one that is open in front of you, that you type in, or that you saved. It looks up nothing on the internet. Saved recipes lie in a plain file on this PC, data/addons-data/cook/recipes.json.
+
+- **Say:** *Walk me through the recipe on this page, one step at a time.* *I'm cooking the recipe that's open here, but for six people instead of four.*
+- **It may:** read the window in front and work in it
 - **By:** TerpPilot, version 1\.0
 
 ### define
@@ -57,20 +65,12 @@ Tells you what waits for you on GitHub: pull requests that want your review, whe
 - **It may:** use the internet, only api.github.com (which gets your key from TERPPILOT\_GITHUB\_TOKEN); keep what it finds out of TerpPilot's own logs
 - **By:** TerpPilot, version 0\.1
 
-### loans
-
-Remembers who has what: things you lent, things you borrowed and parcels on their way, with the day they are due.
-
-- **Say:** *I lent Sam my drill until Friday.* *Who still has something of mine?*
-- **It may:** keep what it finds out of TerpPilot's own logs
-- **By:** TerpPilot, version 0\.1
-
 ### mate
 
 A Minecraft teammate you talk to: it gets wood, stone and iron, follows, smelts, cooks, guards you, builds walls, bridges and houses where you look, and gets the two of you ready for the night. Early version: it lives in a small made-up practice world, or in a private Minecraft server on this PC that you set up yourself. It joins no other server. Needs Node.js.
 
 - **Say:** *Start the practice world with my Minecraft teammate and have it get ten iron.* *Send my teammate in the practice world to get some wood.*
-- **It may:** start programs and use Windows directly; say things out loud; know what you and TerpPilot said; read, change and delete files
+- **It may:** start programs and use Windows directly; say things out loud; know what you said; read and write files
 - **By:** TerpPilot, version 0\.1
 
 ### money
@@ -94,7 +94,7 @@ Sends a note or a link to your own phone through ntfy, at ntfy.sh or on a server
 Tells you about your git repositories: what is changed and not committed, which branch you are on, what is not pushed, and what you committed on a day. It only reads, never talks to a server, and looks only in the folders you name. Needs Git.
 
 - **Say:** *What did I change in terppilot?* *Which branch am I on?*
-- **It may:** start programs and use Windows directly; read, change and delete files; keep what it finds out of TerpPilot's own logs
+- **It may:** start programs and use Windows directly; read and write files; keep what it finds out of TerpPilot's own logs
 - **By:** TerpPilot, version 0\.1
 
 ### rounds
@@ -134,7 +134,7 @@ Counts the habits you ask it to track, such as running or glasses of water: how 
 Adds up, averages and compares the prices, ratings and other numbers that show in the window in front. It only reads.
 
 - **Say:** *Add up the prices on this page.* *What do these come to together?*
-- **It may:** read your open windows and work in them
+- **It may:** read the window in front and work in it
 - **By:** TerpPilot, version 0\.1
 
 ### worldclock
@@ -165,14 +165,6 @@ A focus timer that switches Windows' notifications off while it runs, puts them 
 - **It may:** start programs and use Windows directly; say things out loud
 - **By:** TerpPilot, version 1\.0
 
-### followup
-
-Writes a short, polite reminder as a reply to the mail or chat in front, when somebody has not answered you. You send it yourself.
-
-- **Say:** *write a follow up to this* *nudge them about this*
-- **It may:** read the window in front and work in it
-- **By:** your name, version 0\.1
-
 ### player
 
 Tells you what is playing, and jumps, shuffles, repeats or pauses in the player you name: Spotify, a video in the browser, anything that shows up in Windows' media controls.
@@ -180,19 +172,3 @@ Tells you what is playing, and jumps, shuffles, repeats or pauses in the player 
 - **Say:** *What song is this?* *Pause Spotify but leave the video running.*
 - **It may:** start programs and use Windows directly
 - **By:** TerpPilot, version 1\.0
-
-### proofread
-
-Reads what you have written in the window in front and says what to put right before it goes out. It changes nothing.
-
-- **Say:** *check this before I send it* *proofread what I wrote*
-- **It may:** read the window in front and work in it
-- **By:** your name, version 0\.1
-
-### standup
-
-Asks you three short questions and writes your daily update from the answers into the box in front. You send it yourself.
-
-- **Say:** *write my standup* *help me with my daily update*
-- **It may:** read the window in front and work in it
-- **By:** your name, version 0\.1
