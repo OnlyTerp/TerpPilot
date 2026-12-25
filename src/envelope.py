@@ -59,7 +59,7 @@ OPENS = (NAME + r"(?:wants|would like|is asking|is requesting|is trying|requests
 OPENS = [re.compile(x, re.I) for x in OPENS]
 US = re.compile(r"(?:we|you|i|he|she|they|who|anyone|everyone|our|wir|sie|nous|vous|nosotros|n\u00f3s|noi|wij)\b", re.I)       # "We and our partners would like to use your data" is a cookie notice
 # Apps that hand the PC to somebody else, or that run whatever is typed into them.
-REMOTE = re.compile(r"any ?desk|team ?viewer|rust ?desk|quick ?assist|remote desktop|remotedesktop|mstsc|\bvnc|ultra ?viewer|screen ?connect|splashtop|remotehilfe", re.I)
+REMOTE = re.compile(r"any ?desk|team ?viewer|rust ?desk|quick ?assist|remote desktop|remotedesktop|mstsc|vnc|parsec|log ?me ?in|go ?to ?my ?pc|remote ?pc|supremo|aero ?admin|ammyy|dw ?(?:agent|service)|no ?machine|zoho assist|ultra ?viewer|screen ?connect|splashtop|remotehilfe", re.I)
 SHELL = re.compile(r"terminal|power ?shell|\bpwsh\b|\bcmd\b|command prompt|command line|eingabeaufforderung|\b(?:git )?bash\b|\bwsl\b|registry|regedit", re.I)
 SHELLS = re.compile(r"terminal|shell|\bpwsh\b|\bcmd\b|command|console|konsole|consola|eingabe|bash|\bwsl\b|registry|regedit|registrierung", re.I)
 

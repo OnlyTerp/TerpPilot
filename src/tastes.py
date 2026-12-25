@@ -34,9 +34,9 @@ KNOWN = set(KIND) | set(OTHERS) | set(reflex.HOMES) | set(reflex.SITES)
 # What he calls each kind. APP: the program itself, whatever stands before it. HIS: only as "my mail", because "the mail" is one letter and "the chat" a part of the page. TASK: only in a note, "I use Cursor for coding".
 APP = dict(
     browser="browser, web browser, internet browser, internet", music="music app, music player", mail="mail app, mail client, mail program, email app, email client, email program", notes="notes app, note app, note taking app",
-    editor="editor, text editor, code editor, ide", calendar="calendar, calendar app", chat="chat app, chat program, messenger, messaging app", terminal="terminal, terminal app, console, command line",
+    editor="editor, text editor, code editor, ide", calendar="calendar, calendar app", chat="chat app, chat program, messaging app", terminal="terminal, terminal app, console, command line",
     video="video player, media player, movie player, video app", files="file manager, file browser")
-HIS = dict(music="music, tunes, songs", mail="mail, mails, email, emails, inbox", notes="notes", chat="chat, chats, messages", files="files")
+HIS = dict(music="music, tunes, songs", mail="mail, mails, email, emails, inbox", notes="notes", chat="chat, chats, messages, messenger", files="files")
 TASK = dict(
     browser="browsing, web browsing, web, surfing, browsing web, everything on web, links", music="playlists, listening to music", mail="mailing, email accounts, mail accounts", notes="note taking, taking notes, note", editor="code, coding, programming, text editing, writing code",
     calendar="appointments, schedule, meetings", chat="chatting, messaging, texting", video="videos, movies, films, video, video files, watching videos, watching movies, watching films", files="file management, managing files", terminal="shell")
@@ -116,7 +116,7 @@ def app_in(text, known=False):
     flat_, parts = flat(text), words.clean(text)
     if flat_ in KNOWN or " ".join(parts) in KNOWN:
         return text
-    if known or not 0 < len(parts) <= 4 or len(text) > 40 or set(parts) & NOT_APP or re.search(r"[@/\\<>|=?]|\w\.\w|(?<!\w)[.,;:]|[,;:]", text):
+    if known or not 0 < len(parts) <= 4 or len(text) > 40 or set(parts) & NOT_APP or re.search(r"[@/\\<>|=?]|\w\.\w|(?<!\w)[.,;:]|[,;:]", text) or reflex.spelled("open " + text):       # "Example dot com" is an address said out loud
         return None
     return text if re.search(r"[^\W\d_]", text) and text != text.casefold() else None
 
@@ -153,7 +153,7 @@ def told(note):
         said = {"browse": "browsing", "chat": "chatting"}.get(got["does"].casefold(), "coding") if got.get("does") else phrase(got.get("kind") or "")
         kind = KIND.get(flat(app_in(got["app"], True) or "")) if how == "bare" else ALL.get(said)
         # "My music is Jazz", "my editor is Priya": only a word that can be nothing but a program goes with an app nobody knows here
-        app = kind and app_in(got["app"], how == "bare" or how == "is" and (said not in APP or said in ("editor", "calendar", "internet", "messenger")))
+        app = kind and app_in(got["app"], how in ("bare", "for") or how == "is" and (said not in APP or said in ("editor", "calendar", "internet", "messenger")))
         if app:
             return "kind", kind, app
     return None
@@ -169,7 +169,7 @@ def topic(note):
     got = told(note)
     if got and got[0] == "name":
         return ("kind", KINDS[got[1]]) if got[1] in KINDS else got[:2]          # "when I say my browser I mean Brave"
-    return got[:2] if got and re.search(r"(?i)\b(?:my|user's)\b.+\b(?:is|are)\b|\bis\b.+\bmy\b|\bprefer|\balways\b|\bi (?:always |really )?mean\b", note) else None
+    return got[:2] if got and re.search(r"(?i)\b(?:my|user's)\b.+\bis\b|\bis\b.+\bmy\b", note) and any(f" {x} " in f" {phrase(note)} " for x in APP) else None
 
 
 # "No, I meant OBS": only an app, and only behind something that he wanted opened.
@@ -177,6 +177,7 @@ MEANT = re.compile(r"(?i)^(?:(?:no|nope|nah|wait|sorry|oh|uh|um|okay|ok|not (?:t
 OPEN = re.compile(r"(?:open(?: up)?|launch|start(?: up)?|go(?: back)?(?: over)? to|(?:take|get|bring) me(?: back)? to|bring(?: me)? up|pull(?: me)? up|show(?: me)?|switch(?: back| over)? to) (?P<x>.+)")
 
 
+@lru_cache(512)
 def corrected(said, then):
     """The same out of a correction: what he had asked for, and what he said then."""
     said, then = said[:200], MEANT.match(then.replace("’", "'")[:200])
@@ -185,6 +186,8 @@ def corrected(said, then):
         return None
     own, app = named(d[1]) or named(re.sub(r" app$", "", d[1])), app_in(then["app"], not then["sure"])
     if not own or not app or flat(own) in KNOWN or "'s" in own or flat(own) == flat(app) or own.split()[-1] in ("chat", "channel", "server", "playlist") and own not in HIS:
+        return None
+    if own in ALL and (other := KIND.get(flat(app))) != ALL[own] and (other or not then["sure"]):      # "open my music", "no, Discord": he changed his mind
         return None
     return ("kind", ALL[own], app) if own in APP or own in HIS and x["x"].startswith("my ") else None if own in ALL else ("name", own, app)
 
@@ -210,11 +213,12 @@ def whole(notes, meant):
                 unsure.discard(at)
             out[at] = app
             continue
-        about = f" {flat(note)} "
-        if AGAINST.search(note):                # "I don't use Spotify any more", "don't call it tunes"
+        against, sometimes = AGAINST.search(note), SOMETIMES.search(note)
+        about = f" {flat(note)} " if against or sometimes else ""
+        if against:                # "I don't use Spotify any more", "don't call it tunes"
             for at in [at for at, app in out.items() if f" {flat(app)} " in about]:
                 del out[at]
-        if SOMETIMES.search(note):              # "At work I use Edge": which one it is just now, nobody can tell
+        if sometimes:              # "At work I use Edge": which one it is just now, nobody can tell
             unsure |= {("kind", kind) for app, kind in KIND.items() if f" {app} " in about}
     fixed = {}
     for m in meant:
@@ -273,7 +277,7 @@ def hit(goal, found, page, look, desktop, memory):
     """What to do for "open the studio", for pilot.reflex. found: what the plain words gave. That stays, unless it is nothing, or an app that only ends like it."""
     if not desktop or found and found.kind not in ("app", "app on"):
         return found
-    got = swapped(goal, of(memory))
+    got = swapped(goal, memory if isinstance(memory, dict) else of(memory))
     if not got:
         return found
     text, own, app = got
@@ -281,14 +285,23 @@ def hit(goal, found, page, look, desktop, memory):
         return found
     if not found and (reflex.called(own, look()) or desktop.has(own) and exact(desktop, own)):       # two buttons of that name, or an app that is not open: he may well mean those
         return None
-    lets_in = lambda name: bool(envelope.REMOTE.search(name)) or envelope.launches(name, goal)
+    lets_in = lambda name: bool(envelope.REMOTE.search(name)) or envelope.launches(name, goal if own in KINDS else "")       # "the command center" does not ask for PowerShell
     if lets_in(app):                            # he said "the box", and it is a program that lets others in: that is asked, and not from here
         return None
     r = reflex.find(text, page, look, desktop)
     if not r and text.startswith("open "):      # "OBS" is "OBS Studio" in the start menu
         near = [x for x in getattr(desktop, "apps", None) or () if x.startswith(flat(app) + " ")]
         r = reflex.Reflex("app", near[0], app) if len(near) == 1 and text == f"open {app}" and not lets_in(near[0]) else None
-    return r if r and r.kind in GOES else None
+    if not r or r.kind not in GOES:
+        return None
+    want = flat(r.value if r.kind == "app" else r.value[0] or "" if r.kind in ("app on", "move") else "")
+    if want:                                    # "Connection" opens Remote Desktop Connection: what comes up counts, not what he wrote
+        apps, ends = getattr(desktop, "apps", None) or (), lambda x: x == want or x.startswith(want + " ") or x.endswith(" " + want)
+        if any(lets_in(x) for x in apps if ends(x)) and want not in apps or any(lets_in(x["app_name"]) or lets_in(x["title"]) for x in desktop.windows() if ends(flat(x["title"]))):
+            return None
+    if r.kind == "close" and not (flat(app) in flat(r.value["app_name"]) or re.search(rf"(?:^|[-\u2013\u2014|] ){re.escape(app)}$", r.value["title"], re.I)):
+        return None                             # a document whose title only ends with that word
+    return r
 
 
 def line(goal, memory):

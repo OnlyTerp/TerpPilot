@@ -36,7 +36,7 @@ class Room:
     def approve(self, what, item="", who="", many=()): self.asked.append((what, item or "; ".join(many))); return self.yes
     def says(self, text, step=None):
         """His words, and what is done for them: the quick step, or the one a planner would write."""
-        self.l.spoken = text; step = step or self.host.quick(text, None); self.l.past.begin()
+        self.l.spoken = self.l.order = text; step = step or self.host.quick(text, None); self.l.past.begin()
         return step, step and self.m.serve(step)
     def back(self): return undo.take(self.l, {})
     def did(self, goal, *names, at="x.com", role="Button", calls=1, status="done", on=False, alone=True, **r):
@@ -88,10 +88,10 @@ def one_goes():
     r = Room("one goes"); had = ["My wife is allergic to peanuts", "I play chess on Sundays", "My editor's name is Priya", "My desk order is from Lamplight", "My dog is called Rex", "My last name is Reed", "I don't like jazz", "I work at Harbor"]; n = r.m.notes; n.save(had)
     for t in ("Forget my wife", "Forget about my wife", "Forget I said Sunday", "Forget my order", "Delete the note to Priya", "Forget the note to Priya", "Forget my work", "Forget we have an order", "Forget that I like jazz", "Drop my order from Lamplight in the notes", "Forget you know my wife"):
         s = r.host.quick(t, None); check(f"no note goes for it: {t}", s is None and n.all() == had, s)
-    for t, w in (("Forget the note about my wife", 0), ("Forget what I told you about my wife", 0), ("Forget what you remember about my wife", 0), ("Delete my editor's name from your memory", 2), ("Delete the note about Priya", 2), ("Forget what I said about my order", 3),
+    for t, w in (("Forget the note about my wife", 0), ("Forget what I told you about my wife", 0), ("Delete my editor's name from your memory", 2), ("Delete the note about Priya", 2), ("Forget what I said about my order", 3),
                  ("Forget that my dog is called Rex", 4), ("Forget that I play chess on Sundays", 1), ("Forget that I don't like jazz", 6), ("Forget that I work at Harbor", 7)):
         r.asked.clear(); r.says(t); check(f"he means the note, so it goes at once: {t}", n.all() == [x for x in had if x != had[w]] and not r.asked, (n.all(), r.asked)); n.save(had)
-    for t, w in (("Forget my dog", 4), ("Forget my last name", 5), ("Forget my editor's name", 2), ("Forget what I said about Sunday", 1), ("Forget what I said about the order", 3)):
+    for t, w in (("Forget what you remember about my wife", 0), ("Forget my dog", 4), ("Forget my last name", 5), ("Forget my editor's name", 2), ("Forget what I said about Sunday", 1), ("Forget what I said about the order", 3)):
         r.asked.clear(); r.yes = False; r.says(t); check(f"it may be meant: he sees the note, and no keeps it: {t}", n.all() == had and len(r.asked) == 1 and r.asked[0][1] == had[w], (n.all(), r.asked))
         r.yes = True; s, _ = r.says(t); check("  and yes erases it", n.all() == [x for x in had if x != had[w]] and r.m.told(s) == f"Forgot: {had[w]}", (n.all(), r.m.told(s))); r.back(); check("  and undo brings it back", sorted(n.all()) == sorted(had), n.all()); n.save(had)
     check("such a sentence may go on, so it waits for a longer pause", not r.host.shaped("Forget my dog"))

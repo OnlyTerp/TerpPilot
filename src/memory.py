@@ -239,6 +239,7 @@ class Memory:
         return None
 
     def serve(self, step, window=None):
+        step.pop("shown", None)                 # what stands on the bar is said here, not by whoever wrote the step
         if step.get("look") in ("topic", "learned") and step["do"] != "remember":
             return recalls.serve(self, step)
         return dict(remember=self.keep, forget=self.drop, recall=self.tell)[step["do"]](step)
@@ -343,7 +344,7 @@ class Memory:
         return " ".join(turned(n) for n in notes[-6:]) + (f" And {more} more thing{'s' * (more > 1)}. All of it is in the panel, under Memory." if more > 0 else "")
 
     def told(self, step):
-        if step.get("look") and step["do"] != "remember":
+        if step.get("look") in ("topic", "learned") and step["do"] != "remember":
             return recalls.told(step)
         if step["do"] == "remember":
             return f"Noted: {str(step.get('note')).rstrip('.')}" + (f" (it was: {step['instead']})" if step.get("instead") else "")
@@ -356,6 +357,10 @@ class Memory:
         fixes = [m for m in self.meant if key(m["said"]) == key(goal) or words.about(m["said"]) and words.about(m["said"]) <= about][-3:]
         quote = lambda x: json.dumps(x[:200], ensure_ascii=False)
         return (("\nHe also told you: " + "; ".join(found)) if found else "") + "".join(f"\nHe said {quote(m['said'])} before and then corrected you: {quote(m['then'])}" for m in fixes) + tastes.line(goal, self)
+
+    def names(self):
+        """What he calls things, and the apps he prefers, see tastes.py."""
+        return tastes.of(self)
 
     # ---- the way that worked last time -------------------------------------
     def knows(self, goal):

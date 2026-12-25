@@ -148,15 +148,15 @@ routines(){const out=el('div','page',head('Routines')),h=habits||{},hints=[];
 memory(){const out=el('div','page',head('Memory')),m=mem||{},item=(t,o,...acts)=>el('div','item plain',el('div','',el('div','t',t),o&&el('div','o',o)),el('div','do',...acts));
  const line=(text,label,go,done)=>{const i=el('input');i.value=text;i.placeholder=label;i.setAttribute('aria-label',label);i.oninput=()=>{if(!writing||writing==='new')writing=i.value?'new':null};const f=el('form','say',i,el('button','b go',done));f.onsubmit=e=>{e.preventDefault();go(i.value.trim())};i.onkeydown=e=>{if(e.key==='Escape'){writing=null;draw()}};return f};
  const some=pins&&pins.pins||[],total=(m.notes||[]).length+some.length+(m.meant||[]).length+(m.ways||[]).length,box=el('div'),find=keyed(el('input','find'),'find memory');
- const add=line('','Something to remember',to=>{writing=null;if(to)send({t:'memory',do:'add',to});},'Add');
- find.type='search';find.placeholder='Search';find.setAttribute('aria-label','Search memory');find.value=recall;find.oninput=()=>{recall=find.value;sure='';writing=null;list()};if(total>8)out.firstChild.append(find);out.append(box);
+ const add=line(jot,'Something to remember',to=>{writing=null;jot='';if(to)send({t:'memory',do:'add',to});},'Add'),box0=keyed(add.firstChild,'new note');box0.oninput=()=>{jot=box0.value};box0.onkeydown=e=>{if(e.key==='Escape'){jot='';draw()}};
+ find.type='search';find.placeholder='Search';find.setAttribute('aria-label','Search memory');find.value=recall;find.oninput=()=>{recall=find.value;sure='';writing=null;list()};if(total>8||recall.trim())out.firstChild.append(find);out.append(box);
  /* One kind of thing it knows. The button for all of it asks once, right there, and "Keep" comes up where the mouse is: a double click erases nothing. What goes is what was listed, by name. */
- function group(what,title,hint,all,text,row,forget){const w=total>8?recall.trim().toLowerCase():'',hit=all.filter(x=>!w||text(x).toLowerCase().includes(w)),n=hit.length,k='memory '+what,asking=sure===k&&n>1;if(!n&&(w||what!=='notes'))return 0;
+ function group(what,title,hint,all,text,row,forget){const w=recall.trim().toLowerCase(),hit=all.filter(x=>!w||text(x).toLowerCase().includes(w)),n=hit.length,k='memory '+what,asking=sure===k&&n>1;if(!n&&(w||what!=='notes'))return 0;
   const ask=on=>{sure=on?k:'';if(on)$('told').textContent=question;draw()},question=(w?'Forget these ':'Forget all ')+n+'? They cannot be brought back.',acts=n>1&&el('div','do all',asking&&keyed(btn('Forget them',()=>{sure='';forget(hit);draw()},'b ask'),'sure '+k),keyed(asking?btn('Keep them',()=>ask()):btn(w?'Forget these '+n:'Forget all of this',()=>ask(true)),'sw '+k));
   if(acts){acts.onkeydown=e=>{if(e.key==='Escape')ask()};if(!asking)acts.lastChild.setAttribute('aria-label',(w?'Forget these '+n:'Forget all of this')+': '+title)}
   box.append(el('h2','',title,(asking||hint)&&el('span',asking?'sure':'',asking?question:hint),acts),...hit.map(row));return n}
  const change=(id,it,was,save)=>{if(writing===id){it.classList.add('open');const f=line(was,'Change this',to=>{writing=null;to&&to!==was?save(to):draw()},'Save');it.append(f);setTimeout(()=>f.firstChild.focus())}return it},edit=id=>btn('Change',()=>{writing=writing===id?null:id;draw()}),all=(what,ids)=>send({t:'memory',do:'forget all',what,ids});
- function list(){box.replaceChildren();const w=total>8&&recall.trim();let n=group('notes','What you told me','Only what you say yourself. It goes along with what you ask.',m.notes||[],x=>x,x=>change('note/'+x,item(x,'',edit('note/'+x),btn('Forget',()=>send({t:'memory',do:'change',note:x,to:''}))),x,to=>send({t:'memory',do:'change',note:x,to})),hit=>all('notes',hit));
+ function list(){box.replaceChildren();const w=recall.trim();let n=group('notes','What you told me','Only what you say yourself. It goes along with what you ask.',m.notes||[],x=>x,x=>change('note/'+x,item(x,'',edit('note/'+x),btn('Forget',()=>send({t:'memory',do:'change',note:x,to:''}))),x,to=>send({t:'memory',do:'change',note:x,to})),hit=>all('notes',hit));
   if(!w){if(mem&&!m.notes.length)box.append(empty('Nothing yet','Say "remember that my dog is called Biscuit".'));box.append(add)}
   n+=group('pins','Sticky notes',pins?.off?'Hidden now.':'They show up beside a name, an error or a page.',some,x=>x.note+' '+x.on,x=>change('pin/'+x.id,item(x.note,x.on,edit('pin/'+x.id),btn('Forget',()=>send({t:'pin',do:'forget',id:x.id}))),x.note,to=>send({t:'pin',do:'change',id:x.id,to})),hit=>hit.forEach(x=>send({t:'pin',do:'forget',id:x.id})));
   if(some.length&&!w)box.append(btn(pins.off?'Show them':'Hide them',()=>send({t:'pin',do:pins.off?'show':'hide'})));
@@ -164,10 +164,10 @@ memory(){const out=el('div','page',head('Memory')),m=mem||{},item=(t,o,...acts)=
   n+=group('ways','Quick ways','Tried first the next time you ask, and checked.',m.ways||[],x=>x.said+' '+x.path.join(' ')+' '+x.place,x=>item(x.said,x.path.join(', then ')+' in '+x.place,btn('Forget',()=>send({t:'memory',do:'forget way',id:x.id}))),hit=>all('ways',hit.map(x=>x.id)));
   if(w&&!n)box.append(empty('Nothing with "'+w+'"','Try a shorter word.'))}
  list();
- if(notices){out.append(el('h2','','What I noticed',el('span','',notices.on?'Things you do again and again. Nothing is set up unless you say so.':'Off. Nothing is counted.')));
+ if(notices){out.append(el('h2','','What I noticed',el('span','',notices.on?'Things you ask for again and again. Nothing is set up unless you say so. Stop noticing also deletes what was counted.':'Off. Nothing is counted, and what was is deleted.')));
   for(const x of notices.offers){const yes=btn('Set it up',()=>send({t:'notice',do:'take',id:x.id}),'b go'),no=btn('No',()=>send({t:'notice',do:'no',id:x.id}));yes.setAttribute('aria-label','Set it up: '+x.text);no.setAttribute('aria-label','No, never offer this again: '+x.text);out.append(item(x.text,x.about,yes,no))}
   if(notices.on&&!notices.offers.length)out.append(el('div','empty','Nothing yet. Only plain requests count, such as opening an app.'));
-  out.append(btn(notices.on?'Stop noticing':'Start noticing',()=>send({t:'notice',do:notices.on?'stop':'start'})))}
+  out.append(keyed(btn(notices.on?'Stop noticing':'Start noticing',()=>send({t:'notice',do:notices.on?'stop':'start'})),'sw noticing'))}
  out.append(el('div','empty','All of this is in plain files on this PC: data/memory.md, and learned.json, pins.json and noticed.json in data/memory.'));return out},
 lists(){const out=el('div','page',head('Lists')),all=[...lists||[]];
  for(const name of ['shopping','to-do','notes'])if(lists&&!all.some(l=>l.name===name))all.push({name,title:{shopping:'Shopping','to-do':'To-do',notes:'Notes'}[name],items:[]});
@@ -306,7 +306,7 @@ function obsBox(row){const box=(k,name,hint,type)=>{const i=keyed(el('input'),'o
 function flip(name,on,f){const s=el('button','sw');s.type='button';s.dataset.k='sw '+name;s.setAttribute('role','switch');s.setAttribute('aria-checked',on);s.setAttribute('aria-label',name);s.onclick=()=>{on=!on;s.setAttribute('aria-checked',on);f(on)};return s}
 function keyed(e,k){e.dataset.k=k;return e}
 /* What is searched for on the page Memory. Another page, and it does not ask any more whether all of it may go. */
-let recall='';addEventListener('hashchange',()=>{if(String(sure).startsWith('memory '))sure=''});
+let recall='',jot='';addEventListener('hashchange',()=>{if(String(sure).startsWith('memory '))sure=''});
 /* A row that says what is chosen, and opens for the rest */
 function fold(what,title,now,about,body,...notes){const o=open.has('set '+what),b=keyed(btn(o?'Close':'Change',flap('set '+what)),'open '+what);b.setAttribute('aria-expanded',o);b.setAttribute('aria-label',(o?'Close ':'Change ')+title.toLowerCase());
  return el('div','set',el('div','',el('div','t',title),el('p','',ty(o?about:now)),...notes),b,o&&el('div','picks',...body()))}

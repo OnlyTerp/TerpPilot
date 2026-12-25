@@ -89,7 +89,7 @@ PARTS["pointat"] = "What you point at", "\"Copy this\", \"delete these three\", 
 PARTS["react"] = "The right moment", "Presses something the moment it appears, one target after another if you like, and plays 2048"
 
 
-PARTS["notices"] = "What it noticed", "Offers a routine or a time for what you do again and again. Never does it by itself"
+PARTS["notices"] = "What it noticed", "Offers a routine or a time for what you ask for again and again. Never does it by itself"
 PARTS["digits"] = ("Numbers on buttons", "Say show numbers, then click 14. Grid does it where there are no buttons")
 
 

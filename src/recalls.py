@@ -17,7 +17,7 @@ TOLD = re.compile(rf"(?:do you (?:still )?(?:know|remember) )?(?:(?:what|which)(
                   rf"(?:what|which) notes do you have|what do you have (?:saved|noted|written down|(?:saved )?in your (?:notes|memory))|what (?:do|does|is in) your (?:notes|memory)(?: say)?|(?:read|show|tell) me (?:all )?(?:of )?(?:the|your) notes?(?: you have)?) {TOPIC}")
 KNOW = re.compile(rf"(?:what (?:all |else )?(?:do|did) you (?:still )?(?:know|remember|have)|(?:tell|show|read) me (?:what|everything|all) (?:that )?{YOU}(?:know|remember|have|noted|saved)|do you (?:still )?(?:know|remember)(?: anything| something)?|"
                   rf"what have you (?:got )?(?:noted|saved|stored|remembered)|what did i say|do you (?:still )?remember what i said) about (?P<t>.+)")
-FACT = re.compile(r"(?:do you (?:still )?(?:know|remember)|did i (?:ever )?tell you|have i (?:ever )?told you|(?:can you )?remind me) (?:(?:what|who|where|when|how) )?(?P<t>(?:the name of )?(?:my|our) .+|i (?:live|work))")
+FACT = re.compile(r"(?:do you (?:still )?(?:know|remember)|did i (?:ever )?tell you|have i (?:ever )?told you|(?:can you )?remind me(?= (?:what|who|where) )) (?:(?:what|who|where(?= i )) )?(?P<t>(?:the name of )?(?:my|our) .+|i (?:live|work))")
 NAME = re.compile(r"(?:what(?:'s| is)|what was) (?P<t>(?:my|our) .+(?:'s name| called)|the name of (?:my|our) .+)")
 CALLED = re.compile(r"(?:my|our) (.+?)(?:'s name|'s called| is called| called)(?: is)?|the name of (?:my|our) (.+)")
 # "Everything": all of them are meant. "What I said about my dog" is one saying, and which one the brain asks.
@@ -55,20 +55,21 @@ def clear(m, topic, his):
     notes, asked = m.notes.all(), CALLED.fullmatch(topic)
     if asked:
         who = {same(x) for x in (asked[1] or asked[2]).split()} - {""}
+        notes = [n for n in notes if all(w in n.casefold() or w.isdigit() for w in who)]          # most are about something else, and topic() is slow
         named = lambda n: called(n) and called(n)[0] == 0 and {same(x) for x in called(n)[1].split()} - {""} == who
-        return [n for n in notes if who and (named(n) or re.fullmatch(r"(?:My|Our) [a-z' ]+ is (?:[A-Z][\w'-]+ ?){1,3}\.?", n) and {same(x) for x in n.split(" is ")[0].split()} - {""} == who)]
+        return [n for n in notes if who and named(n)]
     if topic in ("my name", "our name"):
-        return [n for n in notes if called(n) and called(n)[0] == 1]
+        return [n for n in notes if called(n) and called(n)[0] == 1 and re.search(r"(?i:\b(?:name is|call me|called)) (?:[A-Z][\w'-]*[ .]?)+$", n)]
     if m_ := re.fullmatch(r"(?:where )?(?:i (live|work)|my (work|job))", topic):
-        does = re.compile(rf"\b(?:i|we|(?:the )?user|he|she) {'live' if m_[1] == 'live' else 'work'}s? (?:in|at|for|as|on|from|with|near)\b|\b{THE} (?:work|job)\b", re.I)
-        return [n for n in notes if does.search(n.replace("’", "'"))]
+        does = re.compile(rf"(?:i|we|(?:the )?user|he|she) (?:(?:now|also|still|mostly|usually|currently) )?{'live' if m_[1] == 'live' else 'work'}s? (?:in|at|for|as|on|from|with|near)\b" + ("" if m_[1] == "live" else rf"|{THE} (?:work|job)\b"), re.I)
+        return [n for n in notes if does.match(n.replace("’", "'"))]
     want, order = words.about(topic), [x for x in map(same, topic.split()) if x]
     if not want or not order:
         return []
     low = [(n, n.casefold().replace("’", "'")) for n in notes]
     low = [(n, t) for n, t in low if all(w in t or w.isdigit() for w in want)]          # most notes are about something else, and that is seen quickly
     if not his:
-        no = re.compile(rf"(?:\w+n't|not|never) {re.escape(order[0])}")          # "my mouse doesn't work" says nothing about work
+        no = re.compile(rf"\b(?:\w+n't|not|never) {re.escape(order[0])}")          # "my mouse doesn't work" says nothing about work
         return [n for n, t in low if want <= words.about(n) and not no.search(t)]
     thing = re.escape(order[0]) + r"(?:'s|s'|s|es)?"
     whose = re.compile(rf"\b{THE} (?:([\w-]+) )?{thing}(?![\w'])|^the {thing}(?![\w'])|\b(?:i|we|i've|user|he|she) (?:have|has|had|got|own|owns|drive|drives) (?:got )?(?:an? |two |three )?(?:([\w-]+) )?{thing}(?![\w'])")
@@ -77,7 +78,7 @@ def clear(m, topic, his):
         return sure
     names = {w for n in sure if (c := called(n)) and c[0] == 0 and want == words.about(c[1]) and (w := re.sub(r"^.*?(?:name is|called|named) ", "", n, flags=re.I).strip(" .").casefold()) and len(w.split()) < 4}
     # "Rex is allergic to chicken" is about the dog as well, once a note says that this is his name. But not "My boss is called Rex"
-    more = [n for n in notes if n not in sure and any(re.match(rf"{re.escape(w)}(?:'s)?\b", n.casefold().replace("’", "'")) for w in names)]
+    more = [n for n in notes if n not in sure and any(re.match(rf"{re.escape(w)}(?:'s| (?:is|was|has|had|can|can't|likes|loves|hates|needs|wants|prefers|eats|goes|lives|works|plays|never|always|doesn't|isn't))\b", n.casefold().replace("’", "'")) for w in names)]
     return [n for n in notes if n in sure or n in more]
 
 
@@ -99,8 +100,6 @@ def quick(m, text):
     hits = clear(m, topic, bool(OWN.match(topic)))
     if not hits or CALLED.fullmatch(topic) and len(hits) > 1:         # two names for one dog: the brain sorts it out
         return None
-    if drop and his and len(hits) == 1:
-        return dict(do="forget", note=hits[0], more=True)       # one note goes as it always did
     return dict(do="forget" if drop else "recall", look="topic", note=topic, notes=hits, more=True)
 
 
@@ -142,7 +141,7 @@ def both(things):
 
 def drop(m, step):
     """Nothing goes before he said yes to a card with all of it on it. The brain may write such a step as well, so his own words are looked at once more."""
-    said = m.host.said or ""
+    said = m.host.order or ""                   # not what he said before: "forget it, never mind" a minute ago is no such order
     if not re.search(rf"(?i)\b{AWAY}\b|\bremove\b", said):
         raise Trouble("he did not ask for that, so it stays")
     return unlearn(m, step) if step["look"] == "learned" else several(m, step)
@@ -160,6 +159,9 @@ def several(m, step):
         return "Okay, I kept " + ("it." if len(notes) == 1 else "them.")
     here = m.notes.all(True)
     gone = [n for n in notes if n in here]              # he may have changed one in the panel while the card was up
+    if not gone:
+        step["shown"] = "Nothing of that is left to forget"
+        return "There is nothing of that left to forget."
     m.change(step, [], gone)
     m.host.know("They want this forgotten, so do not use it any more: " + "; ".join(gone)[:1500])
     step["shown"] = "Forgot: " + "; ".join(gone)
@@ -183,7 +185,8 @@ def unlearn(m, step):
 
     def back():
         with m.lock:
-            m.meant, m.ways = meant + [x for x in m.meant if x not in meant], {**ways, **m.ways}
+            new = {x["said"] for x in m.meant}
+            m.meant, m.ways = [x for x in meant if x["said"] not in new] + m.meant, {**ways, **m.ways}
             m.save()
     undo.note(m.host, "note", f"I know {names} again.", back)
     m.writing.join(5)

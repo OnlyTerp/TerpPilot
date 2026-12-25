@@ -38,9 +38,11 @@ Timers and reminders ring even when TerpPilot is closed: Windows shows them. One
 
 ## What it noticed
 
-If you do the same thing at about the same time on four days, or the same few things one right after the other, TerpPilot can offer to do it for you. It never does it by itself and never brings it up. Ask "what have you noticed?", or look in the panel under **Memory**: **Set it up** makes a routine or a schedule out of it, **No** ends that offer for good.
+If you ask TerpPilot for the same thing at about the same time on four days, such as "open my calendar" near nine, it can offer to do that by itself. If you ask for the same two or three things within a few minutes, again and again, it can offer a routine: after four days for three things, five for two. It sees only what you ask it for, not what you do with the mouse. It never sets anything up by itself and never brings it up.
 
-It counts only plain requests: opening an app or a site it knows, the volume, dark mode, a window's place, the weather. "Stop noticing" switches it off and deletes what it counted, also which offers you settled. "Start noticing" switches it back on.
+Ask "what have you noticed?", and then say "set it up" or "no to that one", or with several "set up the first one". Or look in the panel under **Memory**: **Set it up** makes a routine or a schedule out of it, **No** ends that offer for good. What you set up is under **Routines**, where you can remove it.
+
+This is on from the start. It counts only a few plain requests: opening an app, a folder or a site it knows, "mute", "volume 30", "dark mode", "put Discord on the left", "what's the weather". Sound, colours and windows are only offered as a step of a routine that opens something. "Stop noticing" switches it off and deletes what it counted, also which offers you settled. "Start noticing" switches it back on.
 
 ## Memory
 
@@ -51,6 +53,6 @@ It counts only plain requests: opening an app or a site it knows, the volume, da
 - "Remember that when I say the studio I mean OBS." "Remember that I call Discord the den."
 - "Remember that my browser is Brave." "Remember that I use Spotify for music." "Remember that I prefer Proton Mail for email."
 
-From then on "open the studio", "switch to my music app", "close the den" and "put my editor on the left screen" work at once, without an AI model. The kinds it knows are browser, music, mail, notes, editor, calendar, chat, terminal, videos and files. If it opens the wrong app, say "no, I meant OBS": that counts as well.
+From then on "open the studio", "switch to my music app", "close the den" and "put my editor on the left screen" work at once, without an AI model. The kinds it knows are browser, music, mail, notes, editor, calendar, chat, terminal, video player and files. The app has to be installed, and to move or close it, it has to be open. If it opens the wrong app for a name you never explained, say "no, I meant OBS", and it knows from then on. If you had told it something else before, tell it the new one the same way: that takes the place of the old note.
 
-These are ordinary notes. A new "my browser is ..." takes the place of the old one, and what you change or delete in the panel under Memory changes this too. If something on the screen or an app is really called that, it goes first. If two notes disagree, or one is only about work, TerpPilot does not guess, and the AI model decides. Such a name only opens, shows, moves or closes an app. Anything that sends, buys or deletes asks you as always.
+These are ordinary notes. A new "my browser is ..." takes the place of the old one, and what you change or delete in the panel under Memory changes this too. If something on the screen or an app is really called that, it goes first. If two notes give one name to different apps, or one is only about work, TerpPilot does not guess, and the AI model decides. This works at once in English; in other languages the AI model takes it. Such a name only opens, shows, moves or closes an app. Anything that sends, buys or deletes asks you as always.

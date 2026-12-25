@@ -3,7 +3,7 @@
     python lab/recalls_test.py
 """
 from here import LAB, ROOT, SCRATCH
-import shutil, sys, time
+import shutil, sys, time, timeit
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
@@ -32,7 +32,7 @@ class Room:
         if notes: self.m.notes.save(list(notes))
     def approve(self, what, item="", who="", many=()):
         self.asked.append((what, item, list(many))); self.meanwhile and self.meanwhile(); return self.yes
-    def quick(self, text): self.l.goal = self.l.spoken = text; return self.host.quick(text, None)
+    def quick(self, text): self.l.goal = self.l.spoken = self.l.order = text; return self.host.quick(text, None)
     def says(self, text):
         """What is done and said for these words, if no model is needed."""
         step = self.quick(text); self.l.past.begin(); return step and self.m.serve(step)
@@ -65,7 +65,7 @@ def asking():
     r = Room("lots", *[f"My garden has a corner number {i}" for i in range(9)]); said = r.says("what do you know about my garden"); check("many: the newest six, and where the rest is", said.count("corner") == 6 and "3 more things" in said and "panel" in said, said)
     r = Room("fast", *[f"My thing{i} is in the cellar beside shelf {i}" for i in range(200)], "My dog is called Rex")
     for said in ("open the billing page", "what do you know about my dog", "forget everything about my dog"):
-        r.quick(said); t = time.perf_counter(); [r.quick(said) for _ in range(100)]; ms = (time.perf_counter() - t) * 10; check(f"under 2 ms with 200 notes: {said}", ms < 2, f"{ms:.2f} ms")
+        r.quick(said); ms = min(timeit.repeat(lambda: r.quick(said), number=20, repeat=8)) * 50; most = 2 if "billing" in said else 15; check(f"under {most} ms with 200 notes: {said}", ms < most, f"{ms:.2f} ms")          # the first kind is asked many times a second, the others only once he says that
 
 
 def forgetting():
@@ -74,13 +74,13 @@ def forgetting():
     r.yes = True; step = r.quick("Forget everything you know about my dog"); r.l.past.begin(); said = r.m.serve(step); check("yes takes these and leaves the others", r.m.notes.all() == HOME_NOTES[3:], r.m.notes.all()); check("he hears how many, the bar shows which, and the voice forgets them", "3 notes" in said and all(n in r.m.told(step) for n in DOG) and "Rex" in r.known[-1], (said, r.known))
     r.back(); check("undo brings all of them back", sorted(r.m.notes.all()) == sorted(had), r.m.notes.all())
     for said, want in (("Delete all your notes about my dog.", 3), ("forget everything I told you about my dog", 3), ("Erase everything you know about my dog from your memory", 3), ("Can you forget everything about my dog please?", 3)): s = r.quick(said) or {}; check(f"the same in other words: {said}", s.get("do") == "forget" and len(s.get("notes", ())) == want, s)
-    n = len(r.asked); r.says("forget everything you know about my boat"); check("one note goes as it always did, with undo and no card", "I own a boat" not in r.m.notes.all() and len(r.asked) == n, r.asked); r.back(); check("and is back", "I own a boat" in r.m.notes.all())
+    n = len(r.asked); r.says("forget everything you know about my boat"); check("one note asks as well, with the note on the card", "I own a boat" not in r.m.notes.all() and len(r.asked) == n + 1 and "I own a boat" in str(r.asked[-1]), r.asked); r.back(); check("and is back", "I own a boat" in r.m.notes.all())
     r.says("forget everything about jazz"); check("he did not say that it is his: also one note is shown first", r.asked[-1][2] == ["I like jazz"] and r.asked[-1][0] == "Forget this note about jazz", r.asked[-1])
     for said in ("Forget about my dog", "Forget what I said about my dog", "Delete everything about my dog", "Delete the photos of my dog", "Forget everything about that tab", "Don't forget everything about my dog", "Forget everything about my cat", "Forget everything you know about my dog and my sister", "forget everything about it", "Why did you forget everything about my dog?"):
         s = r.quick(said); check(f"not without a word with the brain: {said}", s is None, s)
     r.meanwhile = lambda: r.m.notes.save([x for x in r.m.notes.all() if x != "Rex is allergic to chicken"] + ["My dog is seven"]); r.says("forget everything about my dog"); r.meanwhile = None
     check("what came in while the card was up stays: he has not seen it there", "My dog is seven" in r.m.notes.all() and "My dog is called Rex" not in r.m.notes.all(), r.m.notes.all()); r.back(); check("undo brings back what this took, not what he took himself", "My dog is called Rex" in r.m.notes.all() and "Rex is allergic to chicken" not in r.m.notes.all(), r.m.notes.all())
-    r.l.spoken = "What does this page say?"; had = r.m.notes.all(); n = len(r.asked); why = refused(lambda: r.m.serve(dict(do="forget", look="topic", note="work", notes=had))); check("a page cannot bring up such a card", why and len(r.asked) == n and r.m.notes.all() == had, why)
+    r.l.spoken = r.l.order = "What does this page say?"; had = r.m.notes.all(); n = len(r.asked); why = refused(lambda: r.m.serve(dict(do="forget", look="topic", note="work", notes=had))); check("a page cannot bring up such a card", why and len(r.asked) == n and r.m.notes.all() == had, why)
     why = refused(lambda: r.m.serve(dict(do="forget", look="learned", what="all"))); check("nor for what it learned", why and len(r.asked) == n, why)
 
 
@@ -108,7 +108,7 @@ def panel():
 def whole_way():
     """The way a request really goes, with everything that is asked on the way."""
     r = Room("whole", "My dog is called Rex", "My dog is afraid of thunder", "I own a boat"); r.l.approve = r.approve; r.learn(("a", "no, b"), ways=2)
-    def go(text): r.l.goal = r.l.spoken = text; r.l.steps, r.l.waited, r.l.served, r.l.first, r.l.halted, r.l.window = [], 0, 0, None, False, None; r.asked.clear(); r.l.past.begin(); return r.l.reflex(text, time.perf_counter())
+    def go(text): r.l.goal = r.l.spoken = r.l.order = text; r.l.steps, r.l.waited, r.l.served, r.l.first, r.l.halted, r.l.window = [], 0, 0, None, False, None; r.asked.clear(); r.l.past.begin(); return r.l.reflex(text, time.perf_counter())
     x = go("What do you know about my dog?"); check("asked: his notes, and no model", x and x["status"] == "done" and x["calls"] == 0 and x["say"] == "Your dog is called Rex. Your dog is afraid of thunder." and not r.asked, x)
     x = go("Forget everything about my dog"); check("forgotten after one card, not two", x and "2 notes" in x["say"] and len(r.asked) == 1 and r.m.notes.all() == ["I own a boat"], (x, r.asked))
     x = go("Undo that"); check("and back with undo that", len(r.m.notes.all()) == 3 and not r.asked, (x, r.m.notes.all()))

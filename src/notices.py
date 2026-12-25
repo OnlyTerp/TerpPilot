@@ -28,7 +28,7 @@ import sent
 import undo
 import words
 from desktop import FOLDERS
-from habits import SPANS, Habits, cap
+from habits import SPANS, Habits, cap, key
 from pc import Trouble
 from privacy import Sure
 
@@ -50,10 +50,10 @@ OPEN = r"(?:open(?: up)?|launch|start|go(?: back)? to|take me to|show me|bring u
 OURS = r"(?:calendar|mail|mails|email|emails|e mail|inbox|browser|settings|music)"       # what he calls his own, whichever app that is
 NUM = r"(?:\d{1,3}|(?:%s)(?: (?:%s))?)" % ("|".join([*reflex.NUMBERS, *reflex.TENS]), "|".join(list(reflex.NUMBERS)[1:10]))
 SAYS = dict(
+    look=re.compile(r"(?:(?:turn on|switch to|enable) )?(?:dark|light) mode(?: on)?"),
     open=re.compile(rf"{OPEN} (?:(?:the|my) )?(?P<name>.{{1,40}}?)(?: (?:app|window|folder|website))?"),
     place=re.compile(r"(?:put|move|snap) (?:the |my )?(?P<name>.{1,40}?) (?:to|on|onto) (?:the |my )?(?:left|right|top|bottom|main|first|second|third)(?: (?:half|side|screen|monitor))?"),
     sound=re.compile(rf"mute|unmute|(?:(?:set|turn|put) )?(?:the |my )?(?:volume|sound) (?:up |down )?(?:to |at )?(?P<to>{NUM})(?: percent)?"),
-    look=re.compile(r"(?:(?:turn on|switch to|enable) )?(?:dark|light) mode(?: on)?"),
     tell=re.compile(r"(?:what's|what is|how's|how is) the weather(?: (?:like|today|like today))?"))
 TIMED = {"open", "tell"}        # what makes sense at a time of day by itself. "Mute" alone at nine helps nobody
 STEPS = {"open": None, "go": None, "tab": None, "window": None, "weather": None, "pc": {"mute", "unmute", "volume", "move"}, "sys": {"snap", "theme", "settings"}}       # and only if nothing else was done for it
@@ -162,9 +162,10 @@ class Notices:
     DO, PROMPT, PAGE = {"notice"}, "", {"notice", "memory"}       # no words for the planner: only he asks for this. The offers come along when the page Memory is opened
 
     def __init__(self, host):
-        self.host, self.path, self.lock, self.off = host, Path(host.data) / "memory" / "noticed.json", threading.RLock(), threading.Event()
-        self.rows, self.no, self.told_at, self.offered = [], [], 0.0, []        # offered: what he was told last, for "the first one"
+        self.host, self.path, self.lock, self.taking, self.off = host, Path(host.data) / "memory" / "noticed.json", threading.RLock(), threading.Lock(), threading.Event()
+        self.rows, self.no, self.told_at, self.offered, self.seen = [], [], 0.0, [], {}        # seen: each offer as he saw it last; offered: what he was told last, for "the first one"
         self.due, self.stuck, self.unread, self.writing, self.last = False, False, False, None, None
+        self.turn, self.gone = 0, None          # turn: goes up when something is to be forgotten. gone: from when to when, while the file could not be read
         try:
             self.load()
         except Trouble:
@@ -176,10 +177,10 @@ class Notices:
         try:
             kept = json.loads((pc.bytes_of(self.path) or b"{}").decode("utf-8-sig"))
             rows, no = kept.get("rows", []), kept.get("no", [])
-        except (ValueError, AttributeError):
+        except (ValueError, AttributeError, RecursionError):
             rows, no = [], []                   # broken: it notices again, and that costs him nothing
         with self.lock:
-            fine = lambda x: isinstance(x, list) and len(x) == 2 and type(x[0]) is int and 0 < x[0] < time.time() + 86400 and isinstance(x[1], str) and len(x[1]) < 100 and understood(x[1])
+            fine = lambda x: isinstance(x, list) and len(x) == 2 and type(x[0]) is int and 0 < x[0] < time.time() + 86400 and isinstance(x[1], str) and len(x[1]) < 100 and understood(x[1]) and not (self.gone and self.gone[0] <= x[0] + 60 and x[0] <= self.gone[1])
             self.rows = sorted((x for x in rows if fine(x)), key=lambda x: x[0]) if isinstance(rows, list) else []
             self.no = [x for x in no if isinstance(x, str) and re.fullmatch(r"[0-9a-f]{16}", x)] if isinstance(no, list) else []
         off = self.chosen() is False and bool(self.rows or self.no)        # switched off by hand in the settings file: then nothing stays here either
@@ -188,16 +189,17 @@ class Notices:
             self.save()
 
     def trim(self):
-        """What is too old or too much goes. Gives whether something went."""
+        """What is too old or too much goes, and what he has made private since. Gives whether something went."""
         with self.lock:
             had, old = len(self.rows), time.time() - AGE
-            self.rows = [x for x in self.rows if x[0] >= old][-MOST:]
+            shut = {t for t in {x[1] for x in self.rows} if (name := understood(t).name) and privacy.names.hides(name, name)}
+            self.rows = [x for x in self.rows if x[0] >= old and x[1] not in shut][-MOST:]
             self.no = self.no[-SETTLED:]
             return len(self.rows) < had
 
     def empty(self):
         with self.lock:
-            self.rows, self.no, self.offered, self.last = [], [], [], None
+            self.rows, self.no, self.offered, self.last, self.gone, self.turn = [], [], [], None, None, self.turn + 1
 
     def daily(self):
         """It gets older also while he asks for nothing."""
@@ -222,6 +224,7 @@ class Notices:
                     mine, no, self.unread = self.rows, self.no, False
                     try:
                         self.load()
+                        self.gone = None
                     except Trouble:
                         self.unread = True
                         raise
@@ -243,16 +246,18 @@ class Notices:
     def lately(self, since):
         """He wants everything from then on forgotten. A mark of a settled offer has no words and no time, so it stays, unless everything goes. Gives the file, if it could not follow."""
         with self.lock:
+            self.turn += 1                      # what is being counted right now is not written behind this
+            self.rows, self.offered, self.last = [x for x in self.rows if x[0] + 60 <= since], [], None       # to the minute, so rather one too many
             if since <= 0:
                 self.empty()
                 self.unread = False             # nothing in it is wanted any more
             elif self.unread:
+                mine, self.gone = self.rows, (min(since, self.gone[0] if self.gone else since), time.time())
                 try:
                     self.load()
-                    self.unread = False
                 except Trouble:
-                    return [self.path.name]
-            self.rows, self.offered, self.last = [x for x in self.rows if x[0] + 59 < since], [], None        # to the minute, so rather one too many
+                    return [self.path.name]     # and what is in it goes as soon as it can be read
+                self.rows, self.unread, self.gone = sorted([*self.rows, *mine], key=lambda x: x[0]), False, None
             self.save()
         if not self.written():
             return [self.path.name]
@@ -307,13 +312,13 @@ class Notices:
     def private(self):
         """Is the window he is in now one that is left alone, or a private one of a browser?"""
         hwnd = (getattr(getattr(self.host.terppilot, "window", None), "at", None) or {}).get("window_id")
-        return bool(hwnd and (sent.BOOK.veiled.get(hwnd) or privacy.names.shut(hwnd)))
+        return bool(sent.BOOK.here() or hwnd and (sent.BOOK.shut(hwnd) or privacy.names.shut(hwnd)))
 
     def noted(self, goal, r):
         """The host tells every finished request here."""
-        last, self.last, r = self.last, None, r or {}
+        last, self.last, r, turn, at = self.last, None, r or {}, self.turn, int(time.time()) // 60 * 60
         steps = r.get("steps") or []
-        if not any(s.get("do") == "notice" for s in steps):
+        if self.his() and not any(s.get("do") == "notice" for s in steps):
             self.offered = []                   # after something else "the first one" is none of these
         if last and (undo.SAID.match(reflex.plain(goal)) or memory.NO.match(" ".join(words.clean(goal)))):
             with self.lock:                     # it was not what he wanted
@@ -325,10 +330,12 @@ class Notices:
         if r.get("status") != "done" or not steps or not all(map(plain, steps)) or getattr(getattr(self.host, "s", None), "hush", False):
             return
         ask = understood(goal)
-        if not ask or privacy.secret(goal) or self.asked() or not self.his() or self.private() or ask.name and not self.known(ask.name) or not self.habits() or not self.on():
+        if not ask or privacy.secret(goal) or self.asked() or not self.his() or sent.BOOK.here() or self.private() or ask.name and not self.known(ask.name) or not self.habits() or not self.on():
             return
         with self.lock:
-            self.last = [int(time.time()) // 60 * 60, as_said(reflex.plain(goal), goal)]
+            if turn != self.turn:               # he said "forget" or "stop noticing" meanwhile
+                return
+            self.last = [at, as_said(reflex.plain(goal), goal)]
             self.rows.append(self.last)
             self.trim()
             self.save()
@@ -341,9 +348,9 @@ class Notices:
         with self.lock:
             self.trim() and self.save()
             rows, no = list(self.rows), set(self.no)
-        key = lambda text: ask.key if (ask := understood(text)) else memory.key(text)
+        same = lambda text: ask.key if (ask := understood(text)) else memory.key(text)
         with habits.lock:
-            planned, routines = {key(x["request"]) for x in habits.state["schedules"]}, [{key(x) for x in r["steps"]} for r in habits.state["routines"].values()]
+            planned, routines = {same(x["request"]) for x in habits.state["schedules"]}, [{same(x) for x in r["steps"]} for r in habits.state["routines"].values()]
         has = lambda o: any(k in planned for k in o["keys"]) if o["kind"] == "schedule" else any(set(o["keys"]) <= r for r in routines)
         out = [o for o in found(rows) if o["id"] not in no and not (o["kind"] == "routine" and any(mark("routine", x) in no for x in runs(o["keys"]))) and not has(o)]
         return [dict(o, name=self.name(o["steps"], habits)) if o["kind"] == "routine" else o for o in out[:SHOWN]]
@@ -352,7 +359,7 @@ class Notices:
     def name(steps, habits):
         """What the routine is called until he calls it something else: by the first app in it."""
         app = next(as_said(ask.name, x) for x in steps if (ask := understood(x)).kind == "open")
-        return next(n for n in (f"{app} routine", *(f"{app} routine {i}" for i in range(2, 99))) if n.casefold() not in habits.names)
+        return next(n for n in (f"{app} routine", *(f"{app} routine {i}" for i in range(2, 99))) if key(n) not in habits.names)
 
     @staticmethod
     def when(o):
@@ -365,8 +372,15 @@ class Notices:
             return cap(o["request"]), f"On {o['days']} days at about this time. I can do it {self.when(o)}."
         return cap(", then ".join(o["steps"])), f"On {o['days']} days, one right after the other. As a routine, \"start {o['name']}\" does all of it."
 
-    def show(self):
-        self.host.push(t="notice", do="list", on=self.on(), offers=[dict(zip(("id", "text", "about"), (o["id"], *self.told_of(o)))) for o in self.offers()])
+    def show(self, offers=None):
+        offers = self.offers() if offers is None else offers
+        self.seen = {o["id"]: self.promise(o) for o in offers}
+        self.host.push(t="notice", do="list", on=self.on(), offers=[dict(zip(("id", "text", "about"), (o["id"], *self.told_of(o)))) for o in offers])
+
+    @staticmethod
+    def promise(o):
+        """What a yes to it makes: exactly this, and nothing that was counted since."""
+        return [o.get(x) for x in ("name", "steps", "request", "at", "on")]
 
     def settle(self, o):
         with self.lock:
@@ -374,8 +388,26 @@ class Notices:
             self.no = [*self.no, *(m for m in marks if m not in self.no)]
             self.save()
 
-    def take(self, o):
+    def take(self, id, click=False):
         """He said yes to it. From here on it is a habit like any other: habits.py keeps it, shows it, asks before what needs a yes, and removes it."""
+        with self.taking:                       # two clicks are one yes
+            if not (o := next((o for o in self.offers() if o["id"] == id), None)):
+                if click:
+                    return self.show()          # the second click of two
+                raise Trouble("that one is not on offer any more")
+            if self.seen.get(id) != self.promise(o):
+                self.show()
+                raise Trouble("that offer has changed since you saw it. Look at it once more")
+            past = undo.past(self.host)
+            had = past.count if past else 0
+            said = self.make(o)
+            if click and past:                  # a click in the panel is one thing by itself, whatever he asked for last or is still being done
+                for d in past.done:
+                    if d.n > had and d.kind == "habit":
+                        d.job = past.job + d.n / 1e6
+            return said
+
+    def make(self, o):
         if not (habits := self.habits()):
             raise Trouble("routines are switched off in the settings")
         if o["kind"] == "routine":
@@ -388,7 +420,7 @@ class Notices:
             habits.note("schedules", [x], True)
             pc.k.SetEvent(habits.wake)
             habits.show()
-            said = f"Scheduled {habits.when(x)}, while this app is open."
+            said = f"Scheduled {habits.when(x)}, while this app is open" + ("; if it is closed then, Windows tells you." if habits.bell else ".")
         self.settle(o)
         self.show()
         return said
@@ -405,7 +437,7 @@ class Notices:
             return self.switch(do == "start")
         if do in ("take", "no"):
             if o := next((o for o in self.offers() if o["id"] == d.get("id")), None):
-                return self.take(o) if do == "take" else self.leave(o)
+                return self.take(o["id"], click=True) if do == "take" else self.leave(o)
         self.show()
 
     # ---- his words ---------------------------------------------------------
@@ -435,18 +467,19 @@ class Notices:
         if act == "start":
             self.switch(True)
             return "Okay, I notice again what you do often. I only offer it, under Memory in the panel, or when you ask what I have noticed."
+        if not self.habits():
+            return "Routines are switched off in the settings, so I have nothing to offer."
         offers = self.offers()
         if act in ("take", "no"):
             if not (o := next((o for o in offers if o["id"] == step.get("id")), None)):
                 raise Trouble("that one is not on offer any more")
-            self.offered = []
-            return self.take(o) if act == "take" else self.leave(o)
+            return self.take(o["id"]) if act == "take" else self.leave(o)
         self.told_at, self.offered = time.time(), [o["id"] for o in offers]
-        self.show()
+        self.show(offers)
         if not self.on():
             return "I am not noticing anything. Say start noticing to switch it on."
         if not offers:
-            return "Nothing yet that you do again and again. I only look at plain requests, such as opening an app."
+            return "Nothing yet that you ask for again and again. I only look at plain requests, such as opening an app."
         lines = [f"{text}. {about}" for text, about in map(self.told_of, offers)]
         how = ' Say "set it up" or "no to that one".' if len(offers) == 1 else ' Say "set up the first one", or "no to the second one".'
         return " ".join(lines if len(lines) == 1 else (f"{n}: {x}" for n, x in enumerate(lines, 1))) + how
@@ -462,5 +495,7 @@ class Notices:
 
     def close(self):
         self.off.set()
+        if self.stuck:
+            self.save()                         # another program held it, and what he wants forgotten may still stand there
         if self.writing:
             self.writing.join(2)
