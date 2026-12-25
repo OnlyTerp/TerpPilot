@@ -32,7 +32,7 @@ function New-Player($id, $on, $title, $does = 'works', $about = 'tells') {
   $x = [pscustomobject]@{ SourceAppUserModelId = $id; on = $on; title = $title; does = $does; about = $about; later = $null }
   $x | Add-Member ScriptMethod GetPlaybackInfo { if ($this.does -eq 'gone') { throw 'The RPC server is unavailable' }; [pscustomobject]@{ PlaybackStatus = $this.on } }
   $x | Add-Member ScriptMethod TryGetMediaPropertiesAsync { if ($this.about -eq 'hangs') { return 'hangs' }; if ($this.later -and [DateTime]::Now -gt $this.later) { $this.title = "$($this.title)+"; $this.later = $null }; [pscustomobject]@{ Title = $this.title; Artist = 'Mara'; AlbumTitle = ''; TrackNumber = 0 } }
-  $x | Add-Member ScriptMethod Order { param($act, $on) $script:log += "$($this.SourceAppUserModelId) $act"; if ($this.does -eq 'refuses') { return $false }; if ($this.does -ne 'deaf') { if ($on) { $this.on = $on } else { $this.later = [DateTime]::Now.AddMilliseconds($(if ($this.does -eq 'slow') { 2600 } else { 100 })) } }; $true }
+  $x | Add-Member ScriptMethod Order { param($act, $on) $script:log += "$($this.SourceAppUserModelId) $act"; if ($this.does -eq 'refuses') { return $false }; if ($this.does -eq 'silent') { return 'hangs' }; if ($this.does -ne 'deaf') { if ($on) { $this.on = $on } else { $this.later = [DateTime]::Now.AddMilliseconds($(if ($this.does -eq 'slow') { 2600 } else { 100 })) } }; $true }
   $x | Add-Member ScriptMethod TryPlayAsync { $this.Order('play', 4) }; $x | Add-Member ScriptMethod TryPauseAsync { $this.Order('pause', 5) }
   $x | Add-Member ScriptMethod TrySkipNextAsync { $this.Order('next', 0) }; $x | Add-Member ScriptMethod TrySkipPreviousAsync { $this.Order('previous', 0) }
   $script:list += $x; $x
@@ -77,6 +77,7 @@ def windows():
     is_("the next song takes a while to load: it is waited for", run("$a = New-Player song 4 River slow", "next"), ["song next"], lambda r: r[0]["ok"] and r[0]["title"] == "River+")
     is_("next was taken and nothing changed: it says that it was sent", run("$a = New-Player song 4 River deaf", "next"), ["song next"], lambda r: not r[0]["ok"] and r[0].get("sent"))
     is_("a player that refuses: said, for next and for the one before, and not counted as sent", run("$a = New-Player song 4 River refuses", "next", "previous"), ["song next", "song previous"], lambda r: not any(x["ok"] or "sent" in x for x in r))
+    is_("a player that gives no answer to next may have done it: that counts as sent, and is not called done", run("$a = New-Player song 4 River silent", "next", "previous"), ["song next", "song previous"], lambda r: all(not x["ok"] and x.get("sent") for x in r))
     is_("nothing there at all", run("", "pause", "now"), [], lambda r: not r[0]["ok"] and r[0]["why"] == "nothing is playing" and r[1]["ok"])
 
 

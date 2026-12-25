@@ -21,11 +21,11 @@ function Get-Kept($all) {
   if ($stopped -and (Get-Date).ToUniversalTime() -gt $until) { $script:stopped = @() }
   $got = @()
   foreach ($id in @($stopped | ForEach-Object { $_.id } | Select-Object -Unique)) {
-    $songs = @($stopped | Where-Object { $_.id -eq $id } | ForEach-Object { $_.song })
+    $were = @($stopped | Where-Object { $_.id -eq $id }); $songs = @($were | ForEach-Object { "$($_.song)" })
     $its = @($all | Where-Object { $_.SourceAppUserModelId -eq $id })
     $still = @($its | Where-Object { -not (Test-On $_) })
-    if ($still.Count -lt $songs.Count -and $still.Count -lt $its.Count) { $script:stopped = @(); return }
-    if ($still.Count -gt $songs.Count) { $still = @($still | Where-Object { $song = Get-Song $_; $song -and $songs -contains $song } | Select-Object -First $songs.Count) }
+    if ($still.Count -lt $were.Count -and $still.Count -lt $its.Count) { $script:stopped = @(); return }
+    if ($still.Count -gt $were.Count) { $still = @($still | Where-Object { $song = Get-Song $_; $song -and $songs -contains $song } | Select-Object -First $were.Count) }
     $got += $still
   }
   $got
@@ -40,8 +40,8 @@ function Get-Order($all) {
 function Get-Now($s) { if (-not $s) { return @{} }; $i = Wait-Op ($s.TryGetMediaPropertiesAsync()) $P; @{ title = $i.Title; by = $i.Artist; playing = (Test-On $s); song = "$($i.Title)|$($i.Artist)|$($i.AlbumTitle)|$($i.TrackNumber)" } }
 function Get-Song($s) { try { (Get-Now $s).song } catch { $null } }
 function Wait-For($ms, $test) { $clock = [Diagnostics.Stopwatch]::StartNew(); while (-not (& $test)) { if ($clock.ElapsedMilliseconds -gt $ms) { return $false }; Start-Sleep -Milliseconds 60 }; $true }
-function Send-To($s, $act) {   # does it take the order?
-  try { [bool](Wait-Op $(switch ($act) { 'play' { $s.TryPlayAsync() } 'pause' { $s.TryPauseAsync() } 'next' { $s.TrySkipNextAsync() } 'previous' { $s.TrySkipPreviousAsync() } }) ([bool])) } catch { $false }
+function Send-To($s, $act) {   # does it take the order? $null: it gave no answer, so it may have
+  try { [bool](Wait-Op $(switch ($act) { 'play' { $s.TryPlayAsync() } 'pause' { $s.TryPauseAsync() } 'next' { $s.TrySkipNextAsync() } 'previous' { $s.TrySkipPreviousAsync() } }) ([bool])) } catch { if ("$($_.Exception.Message)" -like '*no answer*') { $null } else { $false } }
 }
 function Invoke-Act($act) {
   $all = @(Get-Order @(Get-Alive @(Get-All)))
@@ -53,7 +53,7 @@ function Invoke-Act($act) {
     [void](Wait-For 2500 { -not @($on | Where-Object { Test-On $_ }) })
     $done = @($on | Where-Object { -not (Test-On $_) })
     if (-not $done) { throw 'the player did not react to pause' }
-    $script:stopped = @($done | ForEach-Object { $id = $_.SourceAppUserModelId; @{ id = $id; song = $(if (@($all | Where-Object { $_.SourceAppUserModelId -eq $id }).Count -gt 1) { Get-Song $_ }) } })
+    $script:stopped = @($done | ForEach-Object { $id = $_.SourceAppUserModelId; @{ id = $id; song = $(if (@($all | Where-Object { $_.SourceAppUserModelId -eq $id }).Count -gt 1) { Get-Song $_ } else { '' }) } })
     $script:until = (Get-Date).ToUniversalTime().AddHours(1)
     return @{ s = $done[0] }
   }
@@ -72,7 +72,7 @@ function Invoke-Act($act) {
   $took = Send-To $s $act
   # The next song may have to be loaded first. An order that was taken counts even when nobody can see it: a second one would skip two
   if (-not (Wait-For $(if ($took -and $act -eq 'next') { 4000 } else { 1500 }) { $new = Get-Song $s; $null -ne $new -and $new -ne $was }) -and -not ($took -and ($act -eq 'previous' -or $null -eq $was))) {
-    if ($took) { $script:sent = $true; throw "I pressed $act, and the song did not change" }
+    if ($false -ne $took) { $script:sent = $true; throw "I pressed $act, and the song did not change" }
     throw "the player did not react to $act"
   }
   @{ s = $s }
