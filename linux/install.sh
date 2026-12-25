@@ -129,7 +129,7 @@ if ((list)); then
     exit 0
 fi
 
-printf '\n  %sTerpPilot %s%s  Talk to your PC. It does the rest.\n' "$green" "$(cat "$here/../VERSION" "$here/VERSION" 2>/dev/null | head -n1)" "$plain"
+printf '\n  %sTerpPilot %s%s  Talk to your PC. It does the rest.\n' "$green" "$(cat "$here/VERSION")" "$plain"
 ((dry)) && note 'Only a dry run: nothing is changed.'
 [[ -z ${SUDO_USER:-} || $EUID -ne 0 ]] || stop "Run it without sudo. It belongs into your own user's folders, and it asks before it needs more."
 [[ $EUID -ne 0 ]] || warn 'This is the root user. TerpPilot belongs to the user who sits in front of the desktop: everything it opens would have all rights.'

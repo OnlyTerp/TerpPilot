@@ -1,6 +1,6 @@
-# For Arch. Not tried yet: written from the Arch packaging guidelines. Before it goes to the AUR, pkgver needs a published version, and sha256sums its sum (updpkgsums).
+# For Arch. The tags v... are those of the Windows program, so this one waits for a tag linux-v... Not tried yet: written from the Arch packaging guidelines. Before it goes to the AUR, sha256sums needs the sum of a published version (updpkgsums), and pkgver has to be written out, because this file stands alone there.
 pkgname=terppilot
-pkgver=0.5.0
+pkgver=$(<"$(dirname "${BASH_SOURCE[0]}")/../VERSION")
 pkgrel=1
 pkgdesc='Voice assistant that works in your own apps'
 arch=(any)
@@ -21,11 +21,11 @@ optdepends=('gtk-layer-shell: the bar above other windows on Wayland'
             'libayatana-appindicator: the icon next to the clock'
             'libsecret: a key in the keyring'
             'libnotify: messages when the bar is hidden')
-source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/linux-v$pkgver.tar.gz")
 sha256sums=('PUT-THE-SUM-HERE')
 
 package() {
-  cd "TerpPilot-$pkgver"
+  cd "TerpPilot-linux-v$pkgver"
   bash linux/packaging/stage.sh "$pkgdir"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

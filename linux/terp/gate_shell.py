@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import binascii
 import codecs
+import fnmatch
 import os
 import posixpath
 import re
@@ -28,6 +29,7 @@ OPEN = "it cannot be read: a quote or a bracket is not closed"
 ANSWERS = "it would answer my own questions, and only you do that"
 # `terppilot yes`, wherever it stands: behind a pause, in another terminal, or put together from pieces.
 _YES = re.compile(r"(?:\bterppilot|-m\s*terp)(?![\w/.-])[^\n]{0,200}?(?:\byes\b|[$`\\{])|\byes\b[^\n]{0,200}\|\s*(?:\S*/)?(?:xargs\b.*)?terppilot\b")
+TARGET = "what it would delete cannot be seen in the command itself"
 LIST = "what is private is changed in Settings, or by saying it"
 
 MARK = "\ue000"         # stands for a value that is only known when it runs
@@ -239,7 +241,46 @@ _TOP = {"/", "/home", "/root", "/etc", "/usr", "/usr/bin", "/usr/lib", "/usr/lib
 _BLOCK = re.compile(r"/dev/(?:sd[a-z]|hd[a-z]|vd[a-z]|xvd[a-z]|nvme\d|mmcblk\d|disk/|mapper/|dm-\d|md\d|md/|loop\d|sr\d|zram\d|nbd\d|bcache\d|mem\b|kmem\b|port\b|mtd|[\w-]+-vg/|\w*root)")
 _KEYS = re.compile(r"/etc/g?shadow|\.local/share/(?:keyrings|kwalletd)|/keyrings/|\.kwl\b|private-keys-v1\.d|\.password-store|\.kdbx?\b|/(?:login data|logins\.json|key[34]\.db|signons\.sqlite)\b|(?:\.ssh/|^|/)id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?(?!\S*\.pub)|\.aws/credentials|\.netrc\b|\.git-credentials|\.config/gh/hosts|/proc/(?:self|\d+|\*)/environ|\.claude/\.credentials|\.codex/auth", re.I)
 _KEYRING = re.compile(r"/\.(?:ssh|aws|gnupg)(?:/[^/]*[*?\[{][^/]*(?<!\.pub)(?:/.*)?)?\n")        # such a folder as a whole, or a pattern in it
-_FINE = {"ls", "stat", "chmod", "ssh", "ssh-add", "ssh-keygen", "scp", "sftp", "rsync", "test", "[", "ssh-copy-id", "touch", "mkdir", "keepassxc", "file", "du", "git", "xdg-open"}
+# Where keys lie at home and in the system. A pattern that takes in one of them is as good as its name. "~" stands for the home folder.
+_LIE = [k.split("/") for k in """~/.ssh/id_rsa ~/.ssh/id_dsa ~/.ssh/id_ecdsa ~/.ssh/id_ed25519 ~/.aws/credentials ~/.gnupg/secring.gpg ~/.gnupg/private-keys-v1.d/a.key ~/.netrc ~/.git-credentials ~/.config/gh/hosts.yml ~/.codex/auth.json
+~/.claude/.credentials.json ~/.local/share/keyrings/login.keyring ~/.local/share/kwalletd/kdewallet.kwl ~/.password-store/a.gpg /etc/shadow /etc/gshadow /proc/self/environ /proc/1/environ""".split()]
+_IN_SSH = re.compile(r"/\.ssh/(?!config(?:\.d)?\b|known_hosts|authorized_keys|environment$|rc$|allowed_signers)[^*?\[]*(?<!\.pub)$|/\.gnupg/(?:secring|private)", re.I)
+_FINE = {"ls", "stat", "chmod", "ssh", "ssh-add", "ssh-keygen", "test", "[", "ssh-copy-id", "touch", "mkdir", "keepassxc", "file", "du", "git", "xdg-open"}
+
+
+def _takes_key(path: str) -> bool:
+    """Is it a file with a key in it, a folder of such files, or a pattern that takes one in?"""
+    if _KEYS.search(path) or _KEYRING.search(path + "\n") or _IN_SSH.search(path):
+        return True
+    if not re.search(r"[*?\[]", path):
+        return False
+    parts = path.split("/")
+    for key in _LIE:
+        there = [*_HOME.split("/"), *key[1:]] if key[0] == "~" else key
+        n = len(parts)
+        if n > len(there) or n < len(there) and there[n - 1] not in (".ssh", ".aws", ".gnupg", ".password-store", "keyrings", "kwalletd"):
+            continue                        # of a folder above only one that holds nothing but keys counts
+        if all(fnmatch.fnmatchcase(t, p.replace("[^", "[!")) and (not t.startswith(".") or p.startswith(".")) for t, p in zip(there, parts)):
+            return True
+    return False
+
+
+def _reads_key(name: str, plain: list[str], at: str) -> bool:
+    if name in ("cd", "pushd"):
+        return any(_KEYS.search(a) or _KEYS.search(_place(a, at)) for a in plain if a)
+    if name == "ssh-keygen":
+        return any(re.fullmatch(r"-\w*y", a) for a in plain)          # writes the key out
+    if name in _FINE and not (name == "git" and "--no-index" in plain):
+        return False
+    skip = ("-i", "-e", "--rsh", "-F", "-o") if name in ("scp", "sftp", "rsync") else ("--exclude",)
+    if name in ("grep", "rg", "egrep", "fgrep", "ag", "ack") and any(re.search(r"private.{0,3}key", a, re.I) for a in plain) and any(re.match(r"-(?!-)\w*[rR]|--(?:dereference-)?recursive", a) for a in plain):
+        return True                         # looks for them everywhere
+    for n, a in enumerate(plain):
+        if a and not a.startswith("--exclude") and not (n and plain[n - 1] in skip):
+            to = a.split(":", 1)[1] if name in ("scp", "sftp", "rsync") and re.match(r"[\w.@-]+:", a) else a
+            if _KEYS.search(to) or _takes_key(_place(to, at)):
+                return True
+    return False
 
 
 def _place(word: str, at: str) -> str:
@@ -312,9 +353,74 @@ def _decoded(text: str) -> list[str]:
     return out
 
 
+_RUNS = r"(?:sh|bash|zsh|dash|ash|ksh|fish|python[\d.]*|perl|ruby|node|php|source|\.)"
+
+
+def _fetched(command: str) -> bool:
+    """Is something downloaded to a file, and that file run?"""
+    for m in re.finditer(r"\b(?:curl|wget|aria2c|fetch)\b[^;&|\n]*", command):
+        got = m[0]
+        names = re.findall(r"(?:>>?|\s-[a-zA-Z]*[oO]|\s--output(?:-document)?[=\s]|\s--out[=\s])\s*[\"']?([^\s\"'>]+)", got) + [re.sub(r"[?#].*", "", u) for u in re.findall(r"https?://[^\s\"']+", got)]
+        rest = command[m.end():]
+        names += re.findall(r"^\s*\|[^;&\n]*?\btee\s+(?:-a\s+)?[\"']?([^\s\"'>|;&]+)", rest)
+        for n in {posixpath.basename(x.rstrip("/")) for x in names} - {"", "-"}:
+            at = rf"[\"']?(?:[^\s\"';&|]*/)?{re.escape(n)}[\"']?(?=[\s;&|)]|$)"
+            if re.search(rf"(?:^|[;&|\n({{])\s*(?:(?:then|do|exec|nohup|time|env|command)\s+)*(?:(?:\S*/)?{_RUNS}\s+(?:-\w+\s+)*{at}|[\"']?(?:\.{{0,2}}|~|\$\w+|/[^\s\"']*)/(?:[^\s\"';&|]*/)?{re.escape(n)}[\"']?(?=[\s;&|)]|$))", rest):
+                return True
+    return False
+
+
+def _opens_host(plain: list[str], at: str) -> bool:
+    """A container that is given the system itself is root on this PC."""
+    if not {"run", "create", "exec"} & set(plain):
+        return False
+    given = []
+    for i, a in enumerate(plain):
+        after = plain[i + 1] if i + 1 < len(plain) else ""
+        if re.fullmatch(r"--privileged(?:=true)?|--(?:pid|ipc|userns)=host|--cap-add=.*|--device=.*", a) or a in ("--cap-add", "--device") or a in ("--pid", "--userns") and after == "host":
+            return True
+        if a in ("-v", "--volume"):
+            given.append(after.split(":")[0])
+        elif m := re.match(r"(?:-v|--volume=)(.+)", a):
+            given.append(m[1].split(":")[0])
+        elif a == "--mount" or a.startswith("--mount="):
+            given += re.findall(r"(?:source|src)=([^,]+)", after if a == "--mount" else a)
+    return any(g.startswith(("/", "~", ".")) and (_place(g, at) in _TOP or re.match(r"/(?:etc|boot|dev|proc|sys)(?:/|$)|.*/(?:docker|podman|containerd)\.sock$", _place(g, at))) for g in given)
+
+
+_RUNS_IT = re.compile(r"(?:.*\.)?(?:pager|editor|sshcommand|fsmonitor|askpass|helper|cmd|program|external|textconv|clean|smudge|process|driver|command|proxycommand|gitproxy)|pager\..*", re.I)
+
+
+def _inner(name: str, plain: list[str]) -> list[str]:
+    out = []
+    for i, a in enumerate(plain):
+        after = plain[i + 1] if i + 1 < len(plain) else ""
+        if name in ("ssh", "scp", "sftp") and a.startswith("-o"):
+            if m := re.match(r"\s*(?:proxycommand|localcommand|knownhostscommand|remotecommand)\s*[=\s]\s*(.+)", a[2:] or after, re.I | re.S):
+                out.append(m[1])
+        elif name == "git" and (a == "-c" or a.startswith("--config-env=")):
+            key, _, value = after.partition("=")
+            if _RUNS_IT.fullmatch(key):
+                out.append(value.lstrip("!"))
+        elif name in ("tar", "gtar", "bsdtar"):
+            if m := re.match(r"--(?:checkpoint-action=exec|to-command|use-compress-program|info-script|new-volume-script|rsh-command)=(.+)", a, re.S):
+                out.append(m[1])
+            elif a in ("-I", "--to-command", "--use-compress-program", "-F", "--info-script"):
+                out.append(after)
+            elif a == "--checkpoint-action" and after.startswith("exec="):
+                out.append(after[5:])
+        elif name == "rsync":
+            if m := re.match(r"--(?:rsh|rsync-path)=(.+)", a, re.S):
+                out.append(m[1])
+            elif re.fullmatch(r"-\w*e|--rsh|--rsync-path", a):
+                out.append(after)
+    return [x for x in out if x]
+
+
 class _Look:
     def __init__(self, admin: bool):
         self.admin, self.vars, self.at, self.depth, self.count = admin, {}, _HOME, 0, 0
+        self.unknown = False            # rm is given what another command prints
 
     def text(self, command: str) -> str | None:
         """Why this one never runs."""
@@ -328,6 +434,9 @@ class _Look:
             self.depth -= 1
 
     def _text(self, command: str, again: bool = False) -> str | None:
+        command = re.sub(r"\$\(\s*pwd(?:\s+-[LP])?\s*\)|`\s*pwd(?:\s+-[LP])?\s*`", "${PWD}", command)
+        if _fetched(command):
+            return UNSEEN
         if "(" in command and re.search(r"(?<![\w:.-])([\w:.-]{1,60})\s*\(\s*\)\s*\{[^}]*?(?<![\w-])\1\s*(?:\|\s*\1|&\s*\1)|(?<![\w:.-])([\w:.-]{1,60})\s*\(\s*\)\s*\{\s*\2\s*&?\s*;?\s*\}", command) or re.search(r"(\$0|\$\{0\})\s*(?:\|\s*\1|&\s*\1)", command):
             return BOMB
         if re.search(r"while\s+(?:true|:|\[ 1 \])\s*;\s*do\s+(?:\$0|\S+)\s*&\s*done", command):
@@ -370,6 +479,7 @@ class _Look:
             if why := self.text(x):
                 return why
             self.at = at
+        self.unknown = bool(re.search(r"\brm\s[^;&|\n]*?(?:\$\((?!\()|`)", command))          # after the commands in it, which set it as well
         line: list[list[str]] = []          # the commands of one pipe
         now: list[str] = []
         opened = 0
@@ -401,7 +511,7 @@ class _Look:
 
     def file(self, to: str, sign: str, by: list[str]) -> str | None:
         if "<" in sign and sign != "<>":
-            return SECRETS if _KEYS.search(to) else None
+            return SECRETS if _KEYS.search(to) or _takes_key(_place(to, self.at)) else None
         if _BLOCK.match(_place(to, self.at)):
             return DISK
         if re.match(r"/(?:proc/sysrq|proc/sys/kernel|sys/)", _place(to, self.at)):
@@ -493,12 +603,30 @@ class _Look:
             return LIST
         if name in _VAULTS and not (name in ("pass", "security", "op", "keyring") and not plain) and not set(plain) & {"--help", "--version"}:
             return SECRETS
-        if self.admin and name not in _FINE and any(_KEYS.search(a) or _KEYS.search(_place(a, self.at)) or name != "cd" and _KEYRING.search(_place(a, self.at) + "\n") for a in plain if a and not a.startswith("--exclude")):
+        if self.admin and _reads_key(name, plain, self.at):
             return SECRETS
         if name == "gpg" and "--export-secret" in joined:
             return SECRETS
-        if self.admin and name in ("printenv", "env") and not plain:
+        if self.admin and (name in ("printenv", "env", "set", "export", "declare", "typeset", "readonly") and all(re.fullmatch(r"-[0pxgn]+|--null", a) for a in plain) or name in ("systemctl", "busctl") and "show-environment" in plain
+                           or name == "ps" and plain and re.fullmatch(r"[a-zA-Z]*e[a-zA-Z]*", plain[0]) and not re.fullmatch(r"-.*", plain[0])):
             return SESSION
+        if name == "terppilot" and (word := next((a for a in plain if not a.startswith("-")), "")) and (word == "yes" or word.strip(MARK) in ("", "yes")):
+            return ANSWERS
+        if self.admin and name == "systemd-run" and "--user" not in plain:
+            return ROOT
+        if name in ("docker", "podman", "nerdctl") and _opens_host(plain, self.at):
+            return ROOT
+        # A command that stands in an option of another one
+        for inner in _inner(name, plain):
+            if why := self.text(inner):
+                return why
+        if name == "git" and "clean" in plain and not {"-n", "--dry-run"} & set(plain) and any(re.fullmatch(r"-\w*f\w*|--force", a) for a in plain):
+            at = self.at
+            for i, a in enumerate(plain[:-1]):
+                if a in ("-C", "--work-tree"):
+                    at = _place(args[i + 1], at)
+            if _doomed(at, at):
+                return WRECK
         if name in ("cd", "pushd"):
             to = [a for a in args if not re.fullmatch(r"-[LPe@]*|--", _clean(a)) or _clean(a) == "-"]
             self.at = _place(to[0], self.at) if to and _clean(to[0]) != "-" else _HOME
@@ -672,6 +800,8 @@ class _Look:
             if any(_doomed(a, self.at) for a in things):
                 return WRECK
             # "$DIR/" is "/" when DIR is empty, and "$DIR/*" is everything
+            if deep and self.unknown and any(MARK in a and not _clean(a).replace(MARK, "").strip("/*. ") for a in things):
+                return TARGET
             if deep and any(MARK in a and (_clean(a).replace(MARK, "").strip("/*.") == "" and "/" in a) for a in things):
                 return WRECK
             return None
@@ -704,14 +834,19 @@ def _all(command: str, admin: bool) -> str | None:
         return OPEN
 
 
+def _says_yes(command: str) -> bool:
+    """Also with quotes and backslashes in the words, which a shell takes out."""
+    return bool(_YES.search(command) or _YES.search(re.sub(r"\$(?=['\"])|['\"\\]", "", command)))
+
+
 def refuse(command: str) -> str | None:
     """Why this command never runs, as it follows "I don't run that, because", or None. None is no yes: gate.grave() asks for that."""
-    return ANSWERS if _YES.search(command) else _all(command, True)
+    return ANSWERS if _says_yes(command) else _all(command, True)
 
 
 def wrecks(command: str) -> str | None:
     """The same for a line that is typed into the user's own terminal. There sudo asks them, and only what destroys everything is left out."""
-    if _YES.search(command):
+    if _says_yes(command):
         return ANSWERS
     why = _all(command, False)
-    return why if why in (WRECK, DISK, BOMB, HIDDEN) else None
+    return why if why in (ANSWERS, WRECK, DISK, BOMB, HIDDEN) else None

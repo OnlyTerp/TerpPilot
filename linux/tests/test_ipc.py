@@ -1,7 +1,7 @@
 """The socket: who gets in, one program only, and who may say yes."""
 import json
 import os
-import pty
+import shlex
 import socket
 import stat
 import subprocess
@@ -111,24 +111,31 @@ def test_events_come_first(home):
 ASK = "import sys; sys.path.insert(0, %r); from terp import ipc; print(ipc.call(dict(cmd='x'))['hand'], flush=True)" % str(LINUX)
 
 
-def in_terminal(args):
-    pid, fd = pty.fork()
-    if pid == 0:
-        os.execv(args[0], args)
-    out = b""
-    try:
-        while more := os.read(fd, 4096):
-            out += more
-    except OSError:
-        pass
-    os.waitpid(pid, 0)
-    os.close(fd)
-    return out.decode()
+def in_terminal(tmp_path, args, called="xterm", shell=("bash", "--norc", "-i")):
+    """What it says when it is typed into a shell, in a program of that name that gives it a terminal."""
+    name = tmp_path / called
+    name.symlink_to(os.path.realpath(sys.executable))
+    host = "import os, pty, sys\npid, fd = pty.fork()\nif pid == 0: os.execvp(sys.argv[2], sys.argv[2:])\nos.write(fd, sys.argv[1].encode())\ntry:\n    while b := os.read(fd, 4096): os.write(1, b)\nexcept OSError: pass\nos.waitpid(pid, 0)\n"
+    return subprocess.run([str(name), "-c", host, shlex.join(args) + "; exit\n", *shell], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30).stdout
 
 
-def test_typed_in_a_terminal(server, monkeypatch):
+def test_typed_in_a_terminal(server, monkeypatch, tmp_path):
     monkeypatch.setattr(ipc, "agent", lambda args: False)                   # the test itself may be run by one
-    assert "True" in in_terminal([sys.executable, "-c", ASK])
+    (tmp_path / "ask.py").write_text(ASK)
+    line = [sys.executable, str(tmp_path / "ask.py")]
+    assert "True" in in_terminal(tmp_path, line)
+    assert "False" in in_terminal(tmp_path, line, "tmux")
+    assert "False" in in_terminal(tmp_path, line, "somebody")               # an agent that is on no list
+
+
+def test_who_types():
+    sh, term = ["-bash"], ["/usr/libexec/gnome-terminal-server"]
+    for above in ([sh, term], [["zsh"], ["/usr/bin/zsh", "-i"], ["/usr/libexec/ptyxis-agent", "--socket-fd=3"]], [["bash", "--rcfile", "/x/kitty.bash"], ["kitty"], ["systemd"]], [["fish"], ["/usr/bin/python3", "/usr/bin/terminator"]],
+                  [["-bash"], ["sshd: ada@pts/0"], ["sshd: ada [priv]"]], [["-bash"], ["/bin/login", "-p", "--"]], [["bash"], ["foot"]]):
+        assert ipc.typed(above), above
+    for above in ([], [sh], [term], [sh, ["tmux", "new", "-d"], term], [sh, ["SCREEN"]], [sh, ["script", "-qc", "x"], sh, term], [["sh", "-c", "terppilot yes"], term], [["bash", "x.sh"], sh, term], [["bash", "-lc", "x"], term], [["python3", "agent.py"], sh, term],
+                  [sh, ["node", "/x/some-agent.js"], sh, term], [sh, term, ["claude"]], [sh, ["code", "--type=ptyHost"]], [["fish", "-C", "terppilot yes"], term], [sh, ["python3", "/x/tool.py"]]):
+        assert not ipc.typed(above), above
 
 
 def test_what_an_agent_is():
@@ -146,7 +153,7 @@ def test_not_from_an_agent(server, tmp_path):
     agent = tmp_path / "codex"
     agent.write_text(f"#!{sys.executable}\nimport subprocess, sys\nsubprocess.run([sys.executable, '-c', {ASK!r}])\n")
     agent.chmod(0o700)
-    assert "False" in in_terminal([str(agent)])
+    assert "False" in in_terminal(tmp_path, [str(agent)])
 
 
 class App:
@@ -186,7 +193,10 @@ def test_yes_needs_a_hand():
         assert not d.handle(dict(cmd=cmd, asked=a.s["asked"]), SCRIPT, nobody)["ok"]
     assert a.did == []
     q = d.handle(dict(cmd="question"), YOU, nobody)
-    assert q["question"] == "Delete it" and q["seen"]
+    assert q["question"] == "Delete it" and not q["seen"]                                 # there is a bar, but who knows whether somebody saw it
+    assert d.handle(dict(cmd="question"), YOU, nobody)["seen"]
+    a.s["asked"] -= 1                                                                    # another question in its place
+    assert not (q := d.handle(dict(cmd="question"), YOU, nobody))["seen"]
     assert not d.handle(dict(cmd="yes", asked=q["asked"] - 1), YOU, nobody)["ok"]        # another question
     assert not d.handle(dict(cmd="yes"), YOU, nobody)["ok"] and a.did == []
     assert d.handle(dict(cmd="yes", asked=q["asked"]), YOU, nobody)["ok"] and a.did == [("answer", True)]

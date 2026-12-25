@@ -232,7 +232,7 @@ def test_update(tmp_path):
     far, near = tmp_path / "far", tmp_path / "near"
     (far / "linux").mkdir(parents=True)
     shutil.copy(TOP / "update.sh", far / "linux")
-    (far / "VERSION").write_text("1.0\n")
+    (far / "linux/VERSION").write_text("1.0\n")
     ran = tmp_path / "ran"
     (far / "linux/install.sh").write_text(f"#!/bin/sh\necho \"$@\" >{ran}\n")
     (far / "linux/install.sh").chmod(0o755)
@@ -244,14 +244,14 @@ def test_update(tmp_path):
     def update():
         return subprocess.run([str(near / "linux/update.sh")], env=env, capture_output=True, text=True, timeout=30)
     assert "newest version already" in update().stdout and not ran.exists()
-    (far / "VERSION").write_text("1.1\n")
+    (far / "linux/VERSION").write_text("1.1\n")
     (far / "linux/new").write_text("x")
     g(far, "add", ".")
     g(far, "commit", "-m", "Something new")
-    (near / "VERSION").write_text("mine\n")
+    (near / "linux/VERSION").write_text("mine\n")
     r = update()
-    assert r.returncode == 1 and "You changed files" in r.stderr and (near / "VERSION").read_text() == "mine\n"
-    (near / "VERSION").write_text("1.0\n")
+    assert r.returncode == 1 and "You changed files" in r.stderr and (near / "linux/VERSION").read_text() == "mine\n"
+    (near / "linux/VERSION").write_text("1.0\n")
     r = update()
     assert r.returncode == 0 and "Something new" in r.stdout and ran.read_text().strip() == "--keep" and (near / "linux/new").exists()
 
@@ -284,6 +284,19 @@ def test_login_from_a_package(tmp_path, monkeypatch):
     assert login.menu() == tmp_path / "d/applications" / login.NAME
 
 
+def test_one_version_everywhere():
+    """What is in linux/VERSION, and not that of the Windows program."""
+    version = (TOP / "VERSION").read_text().strip()
+    assert re.fullmatch(r"\d+\.\d+\.\d+", version)
+    r = subprocess.run([str(TOP / "terppilot"), "version"], env={**os.environ, "TERPPILOT_PYTHON": sys.executable}, capture_output=True, text=True, timeout=30)
+    assert r.stdout.strip() == version
+    r = subprocess.run(["bash", "-c", '. "$1"; echo "$pkgver"', "-", str(TOP / "packaging/PKGBUILD")], capture_output=True, text=True, timeout=30)
+    assert r.stdout.strip() == version
+    if shutil.which("rpmspec"):
+        r = subprocess.run(["rpmspec", "--define", f"_specdir {TOP / 'packaging'}", "-q", "--srpm", "--qf", "%{version}", str(TOP / "packaging/terppilot.spec")], capture_output=True, text=True, timeout=30)
+        assert r.stdout.strip() == version, r.stderr
+
+
 @pytest.mark.skipif(not shutil.which("dpkg-deb"), reason="no dpkg-deb")
 def test_deb(tmp_path):
     """The package holds the program and nothing of whoever built it, runs no script of its own, and the launcher in it starts."""
@@ -294,6 +307,7 @@ def test_deb(tmp_path):
     subprocess.run(["dpkg-deb", "-R", deb, str(root)], check=True, timeout=60)
     assert {f.name for f in (root / "DEBIAN").iterdir()} == {"control", "md5sums"}
     control = (root / "DEBIAN/control").read_text()
+    assert f"Version: {(TOP / 'VERSION').read_text().strip()}\n" in control
     must = re.search(r"^Depends: (.*)$", control, re.M)[1]
     assert "python3-gi" in must and "python3-xlib" in must and "tesseract-ocr" not in must and "tesseract-ocr" in re.search(r"^Recommends: (.*)$", control, re.M)[1]
     here = root / "usr/share/terppilot"

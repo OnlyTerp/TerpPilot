@@ -6,10 +6,10 @@ umask 022
 here=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd -P)
 top=$(dirname "$here")
 out=$(mkdir -p "${1:-.}" && cd "${1:-.}" && pwd -P)
-version=$(tr -d '[:space:]' <"$top/VERSION")
+version=$(tr -d '[:space:]' <"$here/VERSION")
 [[ $version =~ ^[0-9][A-Za-z0-9.+~]*$ ]] || { echo "VERSION holds no version: $version" >&2; exit 1; }
 for x in dpkg-deb gzip; do command -v "$x" >/dev/null || { echo "$x is missing" >&2; exit 1; }; done
-export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$top" log -1 --format=%ct 2>/dev/null || stat -c %Y "$top/VERSION")}
+export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$top" log -1 --format=%ct 2>/dev/null || stat -c %Y "$here/VERSION")}
 at=$(mktemp -d); trap 'rm -rf "$at"' EXIT
 root=$at/root
 bash "$here/packaging/stage.sh" "$root"

@@ -223,6 +223,24 @@ def test_a_no_stops_it(pc, step, question):
     assert pc.act(step)["ok"] and len(pc.order.did) == 1
 
 
+def test_closing_an_app_is_asked(pc, monkeypatch):
+    pc.in_()
+    gone = []
+    monkeypatch.setattr(pc.d, "quit", gone.append, raising=False)
+    monkeypatch.setattr(pc.app.parts.pilot, "_match", lambda goal: [Step({"do": "quit", "app": "Order Desk"})])
+    pc.yes = False
+    assert pc.ask("do", text="quit order desk", wait=True)["outcome"]["status"] == "declined" and not gone and "Quit Order Desk" in pc.questions[-1]
+    pc.yes = True
+    assert pc.ask("do", text="quit order desk", wait=True)["outcome"]["status"] == "done" and gone == ["Order Desk"]
+
+
+def test_what_the_user_dictated_is_not_erased(pc):
+    pc.in_()
+    pc.app.parts.pilot._draft = (pc.order, 1, "", "2")
+    assert pc.ask("do", text="erase that", wait=True)["outcome"]["status"] != "done"
+    assert pc.app.parts.pilot._draft is None and not [x for x in pc.order.did if "set" in str(x)]
+
+
 def test_saying_that_the_user_agreed_is_no_yes(pc):
     pc.in_()
     pc.yes = False

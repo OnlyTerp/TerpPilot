@@ -43,6 +43,32 @@ def joined(text: str) -> str:
     return " ".join(words(text))
 
 
+FULL = "\ue0ff"          # more was read than is kept
+
+
+class Heard:
+    """The words of what was read in a job, each once, so that a long page that is looked at again and again pushes nothing out. When it is full, nothing is forgotten either: from then on every new word in an address is asked about."""
+    MOST = 150_000
+
+    def __init__(self) -> None:
+        self._words: dict[str, None] = {}
+        self._last, self._text = "", ""
+        self.full = False
+
+    def add(self, text: str) -> None:
+        if not text or text == self._last or self.full:
+            return
+        self._last, n = text, len(self._words)
+        self._words.update(dict.fromkeys(words(text)))
+        if len(self._words) > self.MOST:
+            self.full = True
+        if len(self._words) != n:
+            self._text = " ".join(self._words) + (" " + FULL if self.full else "")
+
+    def __str__(self) -> str:
+        return self._text
+
+
 # ---- browsers ----
 
 _BROWSER = re.compile(r"(?:^|[./_-])(?:firefox|librewolf|waterfox|floorp|zen(?:[-_.]?browser)?|zen_browser|icecat|palemoon|seamonkey|torbrowser|tor[- ]browser|mullvad[-_ .]?browser|chrome|chromium|ungoogled[-_]chromium|thorium|brave|vivaldi|opera|edge|epiphany|gnome[-_ ]web|falkon|qutebrowser|konqueror|midori|nyxt|min|angelfish|ladybird|helium|browser)(?:$|[./_ -])", I)

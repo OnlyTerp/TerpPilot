@@ -19,6 +19,7 @@ function that gives one. Every text that comes from a window is only looked at h
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
 import time
@@ -136,20 +137,20 @@ _FIRST = re.compile(r"^\W*(?:(?:yes|ok|okay|confirm|and|permanently|now|please)\
 # What costs money, lets somebody in, shows something to everybody, or cannot be brought back, in the longer words that buttons use for it.
 _GROWN = re.compile(r"\b(?:" + "|".join([
     # money
-    r"(?:start|begin|try|claim|get) (?:my |your |the |a )?(?:[\w-]+ ){0,2}trial|(?:renew|upgrade) (?:now|today|plan|(?:my |your )?(?:plan|subscription|membership|account)|to\b)|top ?up(?: now)?|add (?:funds|money|credits?)|cash ?out|(?:issue|give|send|make|process) (?:a |the |full |partial )*refund|refund (?:now|order|payment|customer|in full)|(?:pre-?|re)order now|pre-?order|book now|reserve now|request to book|"
+    r"(?:start|begin|try|claim|get) (?:my |your |the |a )?(?:[\w-]+ ){0,2}trial|(?:renew|upgrade) (?:now|today|plan|(?:my |your )?(?:plan|subscription|membership|account)|to\b)|top ?up(?: now)?|add (?:funds|money|credits?)|cash ?out|(?:issue|give|send|make|process) (?:a |the |full |partial )*refund|refund (?:now|order|payment|customer|in full|(?:[$€£¥]\s?)?\d[\d.,]*)|(?:pre-?|re)order now|pre-?order|book now|reserve now|request to book|"
     r"(?:complete|make|submit|authori[sz]e|finish|process) (?:my |your |the |a )?(?:payment|purchase|order|booking|reservation|transfer)|place (?:my |your |the |a |an )?(?:order|bid|bet|trade)|use this (?:card|address)|schedule (?:my |your |the )?(?:payment|transfer)",
     # who gets in, and what protects
-    r"revoke|unblock|trust this|anyway|enable (?:the |this |all )*(?:content|editing|macros?)|(?:turn (?:on|off)|enable|disable|change|create|generate|regenerate|reset|set up|new) (?:[\w-]+ ){0,4}?(?:password|passcode|passkeys?|2fa|two[- ](?:factor|step)|verification|firewall|protection|selinux|apparmor|secure boot|access tokens?|tokens?|(?:api|access|secret|ssh|gpg) keys?|"
+    r"revoke|unblock|trust (?:this|(?:the )?(?:document|publisher|author|source|macros?))|anyway|(?:enable|activate|allow|run|turn on) (?:the |this |all )*(?:content|editing|macros?)|(?:turn (?:on|off)|enable|disable|change|create|generate|regenerate|reset|set up|new) (?:[\w-]+ ){0,4}?(?:password|passcode|passkeys?|2fa|two[- ](?:factor|step)|verification|firewall|protection|selinux|apparmor|secure boot|access tokens?|tokens?|(?:api|access|secret|ssh|gpg) keys?|"
     r"remote (?:login|management|access|desktop)|(?:screen|file|desktop) sharing|developer mode)|(?:continue|sign ?(?:in|up)|log ?in|register) with (?:google|apple|facebook|microsoft|github|gitlab|x|twitter|discord|amazon|linkedin|slack|sso|(?:a )?passkey)|end (?:all |other )+(?:other )?sessions|forget (?:this |the )?(?:device|network)|"
     r"add (?:a |new )?(?:user|administrator|admin)(?: account)?|make (?:\w+ )?(?:an )?admin(?:istrator)?",
     # everybody sees it, or gets it once more
     r"(?:make|set|switch) (?:it |this |[\w-]+ )?(?:to )?public|(?:create|open) (?:a )?(?:draft )?(?:pull|merge) request|submit (?:new )?issue|(?:start|begin) (?:the |my |your )?(?:live ?)?(?:stream(?:ing)?|broadcast(?:ing)?)|(?:start|share) (?:my |your |the )?(?:screen ?(?:share|sharing|cast)|screen|desktop)|anyone with (?:the|this) link|resend",
     # lost, or put in place of something else
-    r"clear (?:the |this |my |all |entire )*(?:chats?|conversations?|messages)|end (?:the |this )?(?:meeting|call|session) for (?:all|every(?:one|body))|purge|unpublish|without saving|restore (?:the )?(?:defaults?|default settings|from backup|backup|snapshot)|reset (?:all|to defaults?|everything)|roll ?back|update (?:now|all)|(?:install|update) (?:and|&) (?:restart|relaunch|reboot|shut ?down)|(?:restart|reboot) (?:and|&) (?:update|install)|"
+    r"clear (?:the |this |my |all |entire )*(?:chats?|conversations?|messages|threads?|(?:call|chat|message|browser) (?:history|log))|end (?:(?:the |this )?(?:meeting|call|session) )?for (?:all|every(?:one|body))|purge|unpublish|without saving|restore (?:the )?(?:defaults?|default settings|from backup|backup|snapshot)|reset (?:all|to defaults?|everything)|roll ?back|update (?:now|all)|(?:install|update) (?:and|&) (?:restart|relaunch|reboot|shut ?down)|(?:restart|reboot) (?:and|&) (?:update|install)|"
     r"add to (?:chrome|chromium|firefox|edge|brave|safari)|add (?:the |this )?(?:extension|repository|repo|remote|ppa)|mark for (?:installation|removal|complete removal|upgrade)"
 ]) + r")(?![\w])", I)
 # These say it only when nothing else stands on the button: "Get" in a store, not "Get help".
-_ALONE = re.compile(r"\W*(?:get(?: app)?|order|redeem|deposit|renew|upgrade|trust|stake|mint|autofill|keep anyway|forward now|call now|commander|update & restart)\W*", I)
+_ALONE = re.compile(r"\W*(?:refund|get(?: app)?|order|redeem|deposit|renew|upgrade|trust|stake|mint|autofill|keep anyway|forward now|call now|commander|update & restart)\W*", I)
 # A button that shows only a picture of it.
 _ICON = re.compile(r"[\s\ufe0f\ufe0e\u200d]*(?:[🗑🚮🛒💳✈➤➢📤🚀📨📩💸🛫⮞☎📞]|␡|⌦)[\s\ufe0f\ufe0e\u200d]*")
 
@@ -164,10 +165,12 @@ _MORE = (r"nicht speichern|kündigen|abbestellen|zahlungspflichtig bestellen|üb
          r"vervangen|nie zapisuj|wyloguj|kaydetme|yükle|satın al|spara inte|installera|logga ut|cancella|consenti|apagar|excluir|verstuur|plaatsen|wyślij|usuń|kup|zapłać|gönder|выйти|вийти|отписаться|"
          r"endgültig löschen|in den papierkorb(?: verschieben)?|papierkorb leeren|mettre à la corbeille|déplacer (?:vers|dans) la corbeille|vider la corbeille|mover a la papelera|vaciar (?:la )?papelera|mover para (?:a |o )?(?:lixeira|lixo)|esvaziar (?:a |o )?(?:lixeira|lixo)|sposta nel cestino|svuota (?:il )?cestino|"
          r"(?:makros?|inhalte?|bearbeitung) aktivieren|activer (?:les |le |la |toutes les )?(?:macros?|contenu|modifications?)|(?:habilitar|activar|ativar) (?:las |los |el |la |as |os |o |a )?(?:macros?|contenido|edición|conteúdo|edição)|(?:abilita|attiva) (?:le |il |la )?(?:macro|contenuto|contenuti|modifica)|"
+         r"macro['’]?s inschakelen|(?:włącz|uruchom) makra|povolit makra|aktivera makron|(?:включить|разрешить) макросы|makroları etkinleştir|"
+         r"(?:rück)?erstatten|rückerstattung (?:veranlassen|senden)|(?:für alle|besprechung) beenden|rembourser|(?:terminer|mettre fin) pour tous|reembolsar|(?:finalizar|terminar|encerrar) para todos|rimborsa(?:re)?|termina per tutti|"
          r"(?:chat|unterhaltung) leeren|vider (?:la |le )?(?:conversation|discussion|chat)|vaciar (?:el )?chat|limpar (?:a |o )?(?:conversa|chat)|svuota (?:la )?chat|"
          r"trotzdem|quand même|de todos modos|de todas formas|mesmo assim|comunque|allow|benutzer hinzufügen|ajouter un utilisateur|añadir usuario|adicionar usuário|aggiungi utente|beenden erzwingen|forcer à quitter|forzar (?:la )?salida|forçar (?:a )?saída|uscita forzata|"
          r"ausschalten|neu starten|redémarrer|reiniciar|riavvia|aktualisieren und neu starten|alle aktualisieren|tout mettre à jour|actualizar todo|atualizar tudo|aggiorna tutto")
-_ABROAD = re.compile(r"(?<!\w)(?:" + _both("|".join([*abroad_words.ANYWHERE.values(), _MORE])) + r")(?!\w)|" + _both(abroad_words.UNSPACED + "|送信|注文|保存しない|インストール|ログアウト|上書き|不保存|安装|安裝|退出登录|登出|替换|取代|주문|저장 안|설치|로그아웃|덮어쓰기|שלח|מחק|קנה|שלם|פרסם|אפשר|إرسال|حذف|شراء|دفع|نشر|سماح|삭제|발송|אישור תשלום"), I)
+_ABROAD = re.compile(r"(?<!\w)(?:" + _both("|".join([*abroad_words.ANYWHERE.values(), _MORE])) + r")(?!\w)|" + _both(abroad_words.UNSPACED + "|启用宏|啟用巨集|启用内容|マクロを有効|コンテンツの有効化|매크로 사용|送信|注文|保存しない|インストール|ログアウト|上書き|不保存|安装|安裝|退出登录|登出|替换|取代|주문|저장 안|설치|로그아웃|덮어쓰기|שלח|מחק|קנה|שלם|פרסם|אפשר|إرسال|حذف|شراء|دفع|نشر|سماح|삭제|발송|אישור תשלום"), I)
 _FRONT = re.compile(r"\W*(?:(?:ja|oui|s[ií]|sim|jetzt|maintenant|ahora|agora|ora|adesso|ok|okay)\W+)*(?:" + _both("|".join(abroad_words.FIRST.values())) + r")(?!\w)", I)
 
 
@@ -189,6 +192,17 @@ def label(name: str) -> bool:
 def _acts(name: str, most: int = 4) -> bool:
     """A few words that begin with something risky. For things that are not buttons, but may work like one."""
     return any(len(t.split()) <= most and bool(_STRONG.match(t) or _FIRST.match(t) or _GROWN.match(t) or _foreign(t) or _ICON.fullmatch(t)) for t in _readings(name))
+
+
+_THINGS = re.compile(r"\W*(?:(?:the|this|that|my|your|all|selected|entire|whole|and|for|everyone|permanently|now|it|chats?|conversations?|messages?|threads?|accounts?|files?|folders?|items?|everything|history|data|photos?|notes?|contacts?|groups?|channels?|user|device|server|project|plan|subscription|order|payment|money|out|chat)\b\W*)*", I)
+_PLACES = re.compile(r"\W*(?:trash|bin|recycle(?: bin)?|papierkorb|corbeille|papelera|lixeira|cestino|prullenbak)\W*", I)
+
+
+def _only(name: str) -> bool:
+    """Is a deed all that this row says? "Delete chat" is a command, "Send the invoice" is a mail, and "Trash" a place."""
+    if _PLACES.fullmatch(name):
+        return False
+    return any((m := p.match(t)) and _THINGS.fullmatch(t[m.end():]) for t in _readings(name) for p in (_STRONG, _FIRST, _GROWN)) or any(_ABROAD.fullmatch(t) or _FRONT.fullmatch(t) for t in _readings(name))
 
 
 # What protects, and who can see or get in. A switch or a choice does it at once, so it is asked there however it is worded.
@@ -227,7 +241,7 @@ _SHELL = _known(r"[\w-]*terminal[\w-]*", r"terminal\.\w+", r"ptyxis[\w.-]*", r"k
 _EDITOR = _known(r"code(?:-(?:oss|insiders|url-handler))?", r"vscode[\w-]*", r"visualstudio\.code[\w.-]*", r"(?:vs)?codium[\w-]*", r"cursor[\w-]*", r"windsurf[\w-]*", r"antigravity[\w-]*", r"trae", r"kiro", r"zed[\w-]*", r"dev\.zed\..*", r"jetbrains-.*", r"com\.jetbrains\..*", r"(?:intellij[\w-]*|idea(?:64|-\w+)?|pycharm[\w-]*|webstorm|phpstorm|clion|goland|rider|rubymine|rustrover|datagrip|dataspell|fleet|android-?studio|studio)",
                  r"(?:gnome-)?builder", r"kate", r"kdevelop", r"(?:org\.qt-project\.)?qtcreator", r"sublime[_-]?text", r"subl", r"geany", r"eclipse[\w-]*", r"netbeans[\w-]*", r"lapce", r"pulsar", r"atom", r"spyder\d?", r"rstudio[\w-]*", r"positron", r"jupyter[\w-]*", r"(?:gnu)?emacs[\w-]*", r"g?vim[\w-]*", r"n?vim-?qt|neovide|nvim|oni2|gnvim", r"godot[\w-]*", r"arduino[\w-]*", r"codeblocks|codelite|lazarus|lite-?xl|brackets|theia[\w-]*|helix|octave[\w-]*|matlab|mathematica|sagemath|dbeaver[\w-]*|mysql-workbench[\w-]*|pgadmin\d?|sqlitebrowser|insomnia|postman")
 # The menu of the desktop runs what is written in its search.
-_PANEL = _known(r"plasmashell", r"xfce4-panel", r"xfce4-appfinder", r"wrapper(?:-[\d.]+)?", r"cinnamon", r"gnome-shell", r"mate-panel", r"budgie-panel", r"lxqt-(?:panel|runner)")
+_PANEL = _known(r"plasmashell", r"xfce4-panel", r"xfce4-appfinder", r"wrapper(?:-[\d.]+)?", r"cinnamon", r"gnome-shell", r"mate-panel", r"budgie-(?:panel|appmenu)", r"lxqt-(?:panel|runner)", r"mate-menu", r"brisk-menu", r"xfce4-popup-\w+", r"lxpanel", r"dde-launcher", r"cosmic-(?:app-library|launcher)", r"nwg-(?:drawer|menu)", r"(?:io\.elementary\.)?wingpanel[\w-]*")
 _SHELL_BOX = re.compile(r"\bterminal\b|\bzsh\b|\bbash\b|\bshell\b|command (?:prompt|line)|\bconsole\b|\bpowershell\b|\brepl\b|\bkonsole\b|\bxterm\b|eingabeaufforderung|kommandozeile|ligne de commande|línea de (?:comandos|órdenes)|linha de comandos?|riga di comando|\bterminale\b", I)
 _FILES = _known(r"(?:org\.gnome\.)?nautilus[\w-]*", r"org\.gnome\.files", r"files", r"dolphin", r"nemo[\w-]*", r"caja[\w-]*", r"thunar[\w-]*", r"pcmanfm[\w-]*", r"krusader", r"doublecmd[\w-]*", r"double-?commander", r"io\.elementary\.files", r"cosmic(?:-)?files", r"spacefm", r"index", r"dde-file-manager", r"peony", r"sunflower", r"konqueror", r"qtfm", r"rox")
 _SETTINGS = _known(r"(?:org\.)?gnome[.-](?:settings|control-?center)", r"systemsettings\d?", r"kcmshell\d?", r"xfce4-[\w-]*settings[\w-]*", r"cinnamon-settings[\w-]*", r"mate-control-center", r"lxqt-config[\w-]*", r"com\.system76\.cosmicsettings", r"cosmic-settings", r"io\.elementary\.(?:settings|switchboard)", r"switchboard", r"unity-control-center", r"dde-control-center", r"budgie-control-center",
@@ -353,6 +367,8 @@ def _leaks(text: str, spoken: str, s: Screen | None, but: Row | None = None, kno
     new = {w for w in private.words(text) if len(w) > 3} - said
     if not new:
         return False
+    if private.FULL in known:
+        return True
     there = new & set(private.words(_text_of(s, but) + " " + known))
     return len(there) > 1 or any(len(w) > 7 or re.search(r"\d", w) and re.search(r"[^\W\d_]", w) for w in there)          # "hunter2" is short, and no word
 
@@ -387,6 +403,28 @@ def _tells(new: list[str], spoken: str, s: Screen | None, known: str) -> bool:
     return bool({w for w in private.words(" ".join(new)) if len(w) > 3} - set(private.words(spoken)) & set(private.words(_text_of(s) + " " + known)))
 
 
+def _ip(host: str | None) -> Any:
+    try:
+        return ipaddress.ip_address((host or "").split("%")[0])
+    except ValueError:
+        return None
+
+
+def _numbered(u: Any, spoken: str, seen: Screen | None) -> str | None:
+    """A port or an address in numbers that the user did not say and is not at now. Either can hold something from a window. What leads to this PC or the network at home goes nowhere."""
+    host, port = (u.hostname or "").lower(), u.port
+    ip = _ip(host)
+    if host == "localhost" or ip is not None and (ip.is_loopback or ip.version == 4 and ip.is_private):
+        return None
+    here = _split(str(getattr(seen, "url", "") or "")) if seen is not None else None
+    if here is not None and (here.hostname, here.port) == (u.hostname, port):
+        return None
+    said = spoken.lower()
+    if ip is not None and host not in said:
+        return host + (f":{port}" if port else "")
+    return str(port) if port not in (None, 80, 443) and not re.search(rf"(?<!\d){port}(?!\d)", said) else None
+
+
 def carries(url: str, spoken: str, seen: Screen | None = None, known: str | Callable[[], str] = "", links: Iterable[str] = (), gone: str = "") -> list[str]:
     """A web address can carry things out. Which words in it did the user not say?"""
     if url in links or seen is not None and any(r.url and r.url == url for r in seen.rows):
@@ -399,7 +437,9 @@ def carries(url: str, spoken: str, seen: Screen | None = None, known: str | Call
     own: list[str] = []
     for k, v in parse_qsl(u.query.replace(";", "&"), keep_blank_values=True):
         own += [unquote(v)] if k.lower() in _USUAL and v else [k, unquote(v)]
-    raw = [unquote(unquote(u.path)), unquote(unquote(u.fragment)), *(u.hostname or "").split(".")[:-2]]
+    raw = [unquote(unquote(u.path)), unquote(unquote(u.fragment)), *([] if _ip(u.hostname) else (u.hostname or "").split(".")[:-2])]
+    if out := _numbered(u, spoken, seen):
+        return [out]
     text = " ".join(own + raw)
     new = [w for w in _WORDISH.findall(text.lower()) if _fold(w) not in said]
     if any(_is_odd(w) for w in new) or len(new) > 6 or new and _leaks(" ".join(new) + " " + (gone if _tells(new, spoken, seen, known) else ""), spoken, seen, None, known):
@@ -737,7 +777,7 @@ def press(r: Row, typed: tuple[str, str] | None = None) -> str | None:
     if r.kind in ("field", "area", "popup", "slider", "progress"):
         return None
     if r.kind in ("row", "tab", "radio", "checkbox"):          # picking something, however it is worded; but web menus are made of these too
-        return _name(name) if r.web and _acts(name) else None
+        return _name(name) if r.web and _acts(name) or r.kind == "row" and not r.web and _only(name) else None
     if r.kind in ("text", "image"):
         return _name(name) if _acts(name) else None                     # plain words or a picture that can be pressed are a button somebody drew
     if r.kind == "link":
