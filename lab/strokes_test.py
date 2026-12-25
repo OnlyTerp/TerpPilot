@@ -245,6 +245,35 @@ def station():
         lc.stop()
 
 
+def sliders():
+    """Sliders that jump to where they are pressed and cannot be set, with only the track or only the handle to be seen. How near do they come?"""
+    import strokes; from types import SimpleNamespace as N; from pc import Trouble
+    def slid(size, start, goal, way, track=0, up=False):
+        """track: how long the way of the handle is; 0: size is the track itself."""
+        at, kept = [start], (strokes.Aim, strokes.time, strokes.u, strokes.pages)
+        def rect():
+            if not track: return N(left=0, top=0, right=size[0], bottom=size[1])
+            x, y = (0, -at[0] / 100 * track) if up else (at[0] / 100 * track, 0); return N(left=x - size[0] / 2, right=x + size[0] / 2, top=y - size[1] / 2, bottom=y + size[1] / 2)
+        def stroke(points, ms, **_):
+            (ax, ay), (bx, by) = points; long = size[1] if up else size[0]
+            at[0] = round(100 * max(0, min(1, at[0] / 100 + (ay - by if up else bx - ax) / track if track else 1 - by / long if up else bx / long)))
+        class Range:
+            CurrentMinimum, CurrentMaximum, CurrentSmallChange, CurrentValue = 0, 100, 1, property(lambda _: at[0])
+            def QueryInterface(self, _): return self
+            def SetValue(self, v): raise strokes.comtypes.COMError(0, "", None)
+        class El: CurrentBoundingRectangle, CurrentOrientation = property(lambda _: rect()), way; GetCurrentPattern = lambda *_: Range()
+        s = N(background=lambda w: 0, find=lambda w, n: (0, dict(el=El())), pen=lambda w: N(stroke=stroke), asked=lambda *a: 0); clock = iter(range(10 ** 9))
+        strokes.Aim, strokes.time, strokes.u, strokes.pages = lambda *a: N(slow=0), N(sleep=lambda x: None, perf_counter=lambda: next(clock)), N(GetDpiForWindow=lambda h: 96), N(U=N(IUIAutomationRangeValuePattern=None))
+        try: strokes.Strokes.slide(s, N(at=dict(window_id=1), point=lambda r: ((rect().left + rect().right) / 2, (rect().top + rect().bottom) / 2)), "Volume", goal); return ""
+        except Trouble as e: return str(e)
+        finally: strokes.Aim, strokes.time, strokes.u, strokes.pages = kept
+    pairs = [(a, b) for a in (0, 20, 50, 100) for b in (30, 40, 75, 90)]
+    for size in ((50, 4), (50, 8), (200, 8)):
+        got = [slid(size, a, b, 1) for a, b in pairs], [slid(size[::-1], a, b, 2, up=True) for a, b in pairs]; check(f"a slider whose track is {size[0]} long, and one that goes up", not any(got[0] + got[1]), got)
+    for size in ((16, 17), (6, 20), (12, 40)): got = [slid(size, a, b, 1, 200) for a, b in pairs]; check(f"only its handle, {size[0]} wide and {size[1]} high", not any(got), got)
+    got = [slid((16, 17), a, b, 1, 200, True) for a, b in pairs]; check("a handle that goes up, and the page does not say so", not any(got), got)
+
+
 def rules():
     """What needs no window: his own mouse, faked; what is said; and the layout."""
     import numpy as np
@@ -375,7 +404,7 @@ if __name__ == "__main__":
         except BaseException: __import__("traceback").print_exc(); bad.append("it broke")
         os._exit(bool(bad))
     part = sys.argv[1:] or ["rules", "desktop", "drawings"]
-    if "rules" in part: rules()
+    if "rules" in part: rules(), sliders()
     if "desktop" in part: desktop()
     if "drawings" in part and apart(): bad.append("drawings")
     print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.exit(bool(bad))

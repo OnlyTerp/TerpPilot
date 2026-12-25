@@ -1591,7 +1591,9 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         goal, tick = low + max(0, min(100, want)) / 100 * span, max(q.CurrentSmallChange or 0, span / 100)
         r = row["el"].CurrentBoundingRectangle
         wide, high_ = r.right - r.left, r.bottom - r.top
-        whole, way = max(wide, high_) > max(3 * min(wide, high_), 60 * (u.GetDpiForWindow(window.at["window_id"]) or 96) / 96), row["el"].CurrentOrientation         # a handle can be thin and high, but not that high
+        long, way = max(wide, high_), row["el"].CurrentOrientation
+        # A handle can be thin and high, but not that high. A short one is the whole track only when it lies the way the page says that the slider goes: a handle stands across it
+        whole = long > 3 * min(wide, high_) and (long > 60 * (u.GetDpiForWindow(window.at["window_id"]) or 96) / 96 or way == (1 if wide >= high_ else 2))
         flat = wide >= high_ if whole or not way else way == 1          # only its handle: the form of that says nothing, and a square one is a point higher than wide at scaling 125. So the page is asked
         thumb = min(wide, high_)
         spot = lambda v: (r.left + thumb / 2 + v * (wide - thumb), r.top + high_ / 2) if flat else (r.left + wide / 2, r.bottom - thumb / 2 - v * (high_ - thumb))
