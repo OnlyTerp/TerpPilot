@@ -27,6 +27,7 @@ def twice(m):
     before = re.sub(r"\b(?:item|bullet|point)[,.] (?=\w+ $)", ". ", before)          # "next item, and we, we went": the item begins there
     said = re.search(r"([\w'\u2019]+) $", before)
     said, start = said[1] if said else "", not before.strip() or before.rstrip()[-1] in ".!?;:"
+    noun = comma and word in OWN and re.search(r"(?:^|[.!?\n]\s*)(?:the|a|an|my|our|your|his|her|their) \w+ $", "x" * (m.start() > 40) + before) and not re.match(r" (?:me|us|you|be|say|example|instance|once|now|free|one|that|some|heaven|god)\b", after) and "," not in re.split(r"[.!?\n]", m.string[m.end():m.end() + 300])[0]          # "the plan for, for tomorrow": nothing else can go on that way, but an aside, which has a comma behind it: "the road to, to put it mildly, is bad"
     if re.match(r"-\w", after):                                     # "go to to-do lists"
         stay = True
     elif word in ("i", "we", "he", "she", "they"):
@@ -40,7 +41,7 @@ def twice(m):
     elif word == "if":
         stay = said in ("big", "an", "the", "what", "no")
     elif word in OWN:
-        stay = (not re.fullmatch(SMALL_TO, said) and not re.match(r" (?:the|a|an|my|your|our|their)\b", after) if comma else bool(re.fullmatch(OWN[word], said))) and (word != "of" or comma or after.startswith(" course"))
+        stay = (not re.fullmatch(SMALL_TO, said) and not re.match(r" (?:the|a|an|my|your|our|their)\b", after) if comma else bool(re.fullmatch(OWN[word], said))) and (word != "of" or comma or after.startswith(" course")) and not noun
     else:
         stay = False
     return m[0] if stay else m[1]

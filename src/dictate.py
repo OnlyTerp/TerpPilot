@@ -29,6 +29,7 @@ import native
 import outline
 import privacy
 import restart
+import shapes
 import signs
 import styles
 import tongue
@@ -56,6 +57,7 @@ LINE = re.compile(rf"([,.]?)\s*{NOT_THIS}{THEIRS}\b(new paragraph|new line|next 
 GREETS = re.compile(r"(?:^|\n|[.!?] )(?:dear|hi|hello|hey|good (?:morning|afternoon|evening)|to whom it may concern|(?:kind |best |warm )?regards|best(?: wishes)?|cheers|thanks|thank you|(?:yours )?(?:sincerely|faithfully|truly)|yours(?=,?$)|love)\b(?: (?:dr|mrs?|ms|prof|st)\.)?[^\n,.!?]{0,40}$", re.I)
 HELLO = re.compile(r"(?:^|\n)(?:dear|hi|hello|hey|good (?:morning|afternoon|evening))\b[^\n,!?]{0,40}$", re.I)
 DASHED = re.compile(r"((?<!\bour )(?<!\bthe )(?<!\ba )\bnew line\b[,.:]?|\n)\s*dash\b[,.:]? (?!(?:it|to|out|off|into|through|of|away|home|back|over|for|across|past|along|down|up|and|or|is|was)\b)(?=\w)", re.I)           # "new line, dash, milk" is a list
+DASHES = re.compile(r"(?:\bnew line\b[,.:]?|\n)\s*dash[,.:] (?:(?!\bnew (?:line|paragraph)\b)[^.!?\n])*", re.I)
 SIGNED = re.compile(r"(?:^|\n|[.!?] )(?:(?i:(?:kind |best |warm )?regards|best(?: wishes)?|cheers|(?:many )?thanks|thank you|sincerely(?: yours)?|yours(?: (?:sincerely|faithfully|truly))?|love)),?(?:\n(?:(?:Dr|Mrs?|Ms|Prof)\. )?(?:[A-Z]\. ?)*[A-Z][\w'\u2019-]*(?: (?:[A-Z]\.(?= )|[A-Z][\w'\u2019-]*|of|and|the|for)){0,4}(?<!\bJr)(?<!\bSr)(?<!\bInc)(?<!\bLtd)\.?){1,3}$")          # a name under a letter is no sentence
 MARKS = [(re.compile(rf"[,.]?\s*{NOT_THIS}\b{name}\b[.,?!]*", re.I), mark) for name, mark in
          (("question mark", "?"), ("exclamation (?:mark|point)", "!"), ("full stop", "."), ("semi ?colon", ";"))]
@@ -68,7 +70,7 @@ AFTER = re.compile(r"\b(says?|said|called|titled|named|words?|phrase) (?!(?:it|t
 QUOTED = re.compile(r"\bquote,? un-?quote,? (\w[\w'’-]*)", re.I)
 CAPS = [(re.compile(r"(?<!\bin )\ball caps,? (?!(?:on|off|and|or|is|are)\b)([^.!?\n]{1,200}?)[,.]?\s*\ball caps off\b", re.I), 1),
         (re.compile(r"(?<!\bin )\ball caps on\b(?! (?:the|these|this|my|our|your|his|her|their|sale|it|them)\b(?!.{0,400}?\ball caps off))[,.]?\s*(.+?)(?:[,.]?\s*\ball caps off\b|$)", re.I | re.S), 1),
-        (re.compile(r"(?<!\bin )\ball caps,? (?!(?:and|or|is|are|was|but|with|for|in|on|off|to|text|letters|please|lock|must|may|might|should|can|could|will|would|has|have|had|do|does|did|feels?|looks?|means?|makes?|at|from|under|as|like)\b)([\w'’-]+)", re.I), 1)]
+        (re.compile(r"(?<!\bin )\ball caps(?!,(?: [\w'’-]+,)* ?(?:[\w'’-]+,? )(?:and|or)\b),? (?!(?:and|or|is|are|was|but|with|for|in|on|off|to|text|letters|please|lock|must|may|might|should|can|could|will|would|has|have|had|do|does|did|feels?|looks?|means?|makes?|at|from|under|as|like)\b)([\w'’-]+)", re.I), 1)]
 
 # "Tuesday, no, make that Thursday". A day replaces a day, a number a number, a name a name; anything else only when it is plain which words are meant.
 CUE = re.compile(r"([,.;!\u2014]|(?<![\n\t])-|(?= (?:(?:oh|no|wait|sorry),? )+(?:make|change) that\b))\s*(?=(?:oh|uh|wait|no|sorry|actually|well|or|i mean|make|change|correction)\b)((?:(?:oh|uh|wait|no|sorry|actually|well|or rather|correction)[,.:]? )*)((?:make|change) (?:that|it)\b(?: to\b)?|i meant?\b|it's|that's|that should be)?[,:]?\s*", re.I)
@@ -236,6 +238,11 @@ def quote(m):
     return ' "' + (said[:1].upper() + said[1:] if begins and says else said) + ends + '"'
 
 
+def dashes(text):
+    """"New line, dash, milk, dash, eggs" is a list, and the second dash begins an item like the first one did."""
+    return DASHED.sub(r"\1 bullet point ", DASHES.sub(lambda m: re.sub(r", dash, (?=\w)", " new line, dash, ", m[0], flags=re.I), text))
+
+
 def lines(m):
     """A new line or a new paragraph. The comma that Whisper puts before the command stays only behind a greeting."""
     before, what = m.string[:m.start()], m[2].casefold()
@@ -288,7 +295,7 @@ def by_rules(text, own, ordinary):
         if item and gone[len(item):].strip(" .,") and not outline.opens(rest) and (rest.strip(" .,") or head and not outline.NUMBER.search(item) and outline.within(head)):          # "Number one, call Sam, scratch that, call Jane" is number one still
             head = (head + (" " if head and head[-1] != "\n" else "") + item).rstrip()
         text = head + (" " if head and rest and head[-1] != "\n" else "") + rest[:1].upper() + rest[1:]
-    text = safely(figures.settled, safely(signs.put, DASHED.sub(r"\1 bullet point ", text)), lambda t: restart.mind(corrected(signs.put(t))), [x for pair in own for x in pair] + [*styles.kept.texts])
+    text = safely(figures.settled, safely(signs.put, dashes(text)), lambda t: restart.mind(corrected(shapes.put(signs.put(t)))), [x for pair in own for x in pair] + [*styles.kept.texts])
     text = safely(mended, text, own, ordinary)
     text = QUOTED.sub(r'"\1"', text)
     for rule in QUOTES:
@@ -884,6 +891,8 @@ def touched(session):
 
 class Dictation:
     """One go of it, from "type what I say" or a key to "done" or letting go."""
+    dashed = False                              # is this a list whose items begin with the word "dash"?
+    waits = ""                                  # the mark of an item that was taken back: what is said next goes behind it
 
     def __init__(self, session):
         self.s, self.on, self.key, self.own, self.count, self.wrong, self.neat = session, False, False, [], 0, "", False
@@ -1016,7 +1025,11 @@ class Dictation:
         at = self.old.rfind("\n", 0, far) + 1
         if not outline.ITEM.match(self.old, at):         # from inside an item nobody could see that it is one, and the next would get no number
             at = max([at] + [m.end() for m in re.finditer(r"\. (?=[A-Z])", self.old[:far + 1])])
+        if tongue.code == "en" and self.dashed and re.match(r"dash[,.:] ", raw, re.I):         # the list goes on as it began, behind a pause
+            raw = "new line, " + raw
         raw = re.sub(r"^\s*-+\s+", "", raw)       # the listener begins with a dash now and then. A list begins only with the words for it
+        if self.waits and raw and not outline.opens(raw) and not LINE.match(raw) and not outline.OPEN.match(raw):          # "Two, eggs", "scratch that", "bread": that is number two now
+            raw = self.waits + raw
         gap = " " if self.old and raw and not self.old.endswith("\n") else ""
         return self.old[:at] + written(self.old[at:] + gap + raw, self.own, self.ordinary)
 
@@ -1046,7 +1059,9 @@ class Dictation:
 
     def settle(self):
         """The last sentences stay as they are now."""
-        self.text = self.old = self.all(self.raw)
+        listed, was = tongue.code == "en" and (self.dashed or bool(DASHED.search(self.old[-200:] + " " + self.raw))), self.all(self.raw)
+        self.text, self.old, self.waits = was, was, "" if self.raw else self.waits
+        self.dashed = listed and was.rsplit("\n", 1)[-1].startswith("- ")         # they say "dash" for each item
         self.raw, self.cur, self.heard = "", [], ""
         self.show(self.text, True)
         self.tripped()
@@ -1070,8 +1085,11 @@ class Dictation:
             self.settle()
         elif words.SCRATCH.match(said):
             self.settle()
-            self.text = self.old = cut_last(self.old)
+            left = cut_last(self.old)
+            item = outline.ITEM.fullmatch(self.old[len(left):].strip(" \n"))
+            self.text = self.old = left
             self.show(self.text, True, True)
+            self.waits = item[1] + " " if item and self.old == left else ""         # it could not be taken back in every box
         elif re.match(r"(?:please )?(?:tidy|clean) (?:that|it|this) up$", said):
             self.settle()
             self.tell(self.tidy() or "Nothing to tidy up here")

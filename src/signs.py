@@ -91,6 +91,8 @@ def sign(kind, mark, sure, name, head, tail, pre, post):
         if near and not post and then in EMOJIS:
             return None
         return (head.rstrip(), "" if begins else pre.replace(",", "") + " ", EMOJI[name[:-6].casefold()], "" if end else " ")
+    if kind == "stops" and near and not post and (re.search(r"\w-\w+$", head) or then in ("matching", "pattern", "patterns", "operator", "syntax", "menu", "button", "character", "handling", "expansion", "object", "literal", "type")):
+        return None                                     # "linear-time ellipsis matching"
     if kind == "stops":
         return None if near and was in ("use", "uses", "used", "using", "with", "without") or re.search(r"\b(?:dot|dash),?$", head, re.I) or re.match(r"\W*(?:dot|dash)\b", tail, re.I) else (head, "", mark, "" if end else " ")
     if kind == "percent":
@@ -136,6 +138,8 @@ def sign(kind, mark, sure, name, head, tail, pre, post):
             return head, "" if begins else pre + " ", mark, ""
         return None if begins or then in MORE else (head, " ", mark, " ")
     if kind == "option":
+        if near and was in ("mix", "pour", "serve", "stir", "order", "drink") and re.match(r"\s*\w+s\b(?! \w+ [\w-]+=)", tail):
+            return None                                 # "mix double dash cocktails"
         return None if then in MORE or then in DETS else (head, "" if begins else pre.replace(",", "") + " ", mark, "")
     if kind == "before":
         return head, "" if begins else pre + " ", mark, " "

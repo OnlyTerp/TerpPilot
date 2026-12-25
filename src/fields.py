@@ -210,6 +210,26 @@ def number(text):
     return ("-" if minus else "") + whole
 
 
+PRICE = re.compile(r"(?i)(.+?)[ -]((?:forty|ninety)[- ](?:five|nine))[.!]?$")
+
+
+def price(text):
+    """"Nineteen ninety-nine" in a box for a price is 19.99. Only with an ending that prices have: "twelve fifty" is as often 1,250."""
+    m = PRICE.match(text.strip())
+    whole, part = (number(m[1]), number(m[2])) if m else ("", "")
+    return f"{whole}.{part}" if whole.isdigit() and int(whole) < 100 else ""
+
+
+HOUSE = re.compile(rf"(?i)((?!one\b)(?:{'|'.join(words.DIGITS)})(?:[ -](?:{'|'.join(w for w, n in words.DIGITS.items() if 0 < int(n) < 10)}))?) (?!mile )(?=[A-Za-z']+ )(?![A-Za-z']+s )(?=[^\d]*?\b(?:street|st|road|rd|avenue|ave|lane|ln|drive|dr|way|court|place|square|boulevard|blvd|close|terrace)\b(?! \d))")
+
+
+def street(text):
+    """"Twelve Oak Street, apartment 4" is number 12. "Seven Sisters Road" and "Eight Mile Road" are names."""
+    m = HOUSE.match(text)
+    n = number(m[1]) if m else ""
+    return n and n + text[m.end(1):]
+
+
 COIN = re.compile(r"(?i)(-?)([$\u20ac\u00a3])? ?(.+?)(?: ?(%|\u20ac)| (percent|dollars?|euros?|pounds?|usd|eur|gbp)(?: (?:and )?(.+?) cents?)?)?")
 
 
@@ -275,6 +295,10 @@ def put(text, kind, unstopped):
             new = email(text) or signs(unstopped(text), {k: SIGNS[k] for k in ("dot", "underscore", "hyphen", "dash")})
         elif kind == "line" and (spelled := re.sub(r"[.!]+$", "", text)) and re.fullmatch(r"\w(?:[ -]\w){2,}", spelled) and re.search(r"\d", spelled):       # a postcode or an order number, said one by one
             new = re.sub(r"[ -]", "", spelled)
+        if kind == "amount" or kind == "number" and more in _COIN:
+            new = new or price(text)
+        elif kind == "line":
+            new = new or street(unstopped(text))
         if new:
             return new
     elif kind in ("email", "people", "contact") and EMAIL.fullmatch(text.rstrip(".")):
