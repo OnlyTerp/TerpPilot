@@ -12,7 +12,9 @@ SECRET = {"person", "device_tracker", "camera", "image", "zone", "calendar", "to
 TRACE = re.compile(r"geocoded|location|latitude|longitude|b?ssid|wi-?fi connection")
 # Only ever read. A plug can drive a door as well, so its name counts too, unless it is the light at the door.
 DOORS = {"lock", "cover", "valve", "alarm_control_panel", "siren"}
-DOOR = re.compile(r"\b(?:un|dead)?lock|\b(?:front|back|side|garage)?doors?\b|\bgates?\b|garage|alarm|siren|valve|shutter|\bblinds?\b|opener|\bt[oü]r\b|haust[uü]r|schloss|\bporte\b|portail|puerta")
+DOOR = re.compile(r"\b(?:un|dead|door)?lock|\b(?:front|back|side|garage)?doors?\b|\bgates?\b|garage|alarm|siren|valve|shutter|\bblinds?\b|opener|\bt[oü]r\b|haust[uü]r|t[uü]r[oö]ffner|\b(?:hof|garten|garagen|einfahrts|roll|schiebe)?tor\b|schloss|\bporte\b|portail|puerta")
+# A code for the alarm or a password that somebody keeps there. It is never told, whoever asks
+KEPT = re.compile(r"passw|passcode|passphrase|kennwort|\bpin\b|token|secret|\b(?:alarm|door|lock|entry|access|gate|garage|user|guest|security|master) ?codes?\b|\b(?:api|private) key\b")
 CLASSES = dict(door=("open", "closed"), garage_door=("open", "closed"), window=("open", "closed"), opening=("open", "closed"), lock=("unlocked", "locked"),
                motion=("sees motion", "sees no motion"), occupancy=("occupied", "not occupied"), presence=("there", "not there"), moisture=("wet", "dry"),
                smoke=("reports smoke", "reports no smoke"), gas=("reports gas", "reports no gas"), carbon_monoxide=("reports carbon monoxide", "reports no carbon monoxide"),
@@ -62,6 +64,7 @@ class Thing:
         both = f"{self.name} {short.replace('_', ' ')}".casefold()
         self.secret = self.domain in SECRET or bool(TRACE.search(both))
         self.guarded = self.domain in DOORS or self.domain == "switch" and bool(DOOR.search(both)) and not re.search(r"\b(?:lights?|lamps?)\b", self.name.casefold())
+        self.kept = self.domain in ("sensor", "text", "input_text", "input_number", "number") and (more.get("mode") == "password" or bool(KEPT.search(both)))
         self.lost, self.guessed = state in ("unavailable", "unknown"), more.get("assumed_state") is True
         self.dims = more.get("supported_color_modes") != ["onoff"]
         self.kind = self.which()
@@ -93,6 +96,8 @@ class Thing:
         """What comes after its name."""
         if self.lost:
             return "cannot be reached right now" if self.state == "unavailable" else "has not said anything yet"
+        if self.kept:
+            return "holds a code or a password, so I do not say it"
         if self.domain in ("person", "device_tracker"):
             return dict(home="is at home", not_home="is away").get(self.state, f"is at {self.word}")
         if self.domain == "climate":
@@ -126,8 +131,15 @@ class Thing:
 
 def things(got):
     """What of the answer can be used. An id that is none would end up in an address."""
-    return [Thing(x["entity_id"], x["state"], x["attributes"] if isinstance(x.get("attributes"), dict) else {}) for x in got
-            if isinstance(x, dict) and isinstance(x.get("entity_id"), str) and ID.fullmatch(x["entity_id"]) and isinstance(x.get("state"), str)]
+    found = [Thing(x["entity_id"], x["state"], x["attributes"] if isinstance(x.get("attributes"), dict) else {}) for x in got
+             if isinstance(x, dict) and isinstance(x.get("entity_id"), str) and ID.fullmatch(x["entity_id"]) and isinstance(x.get("state"), str)]
+    held, more = {x.id for x in found if x.guarded}, True
+    while more:                                 # a group of plugs with the garage opener in it opens the garage, and so does a group with that group in it
+        more = [x for x in found if not x.guarded and any(isinstance(i, str) and (i in held or i.partition(".")[0] in DOORS) for i in x.group)]
+        for x in more:
+            x.guarded = True
+            held.add(x.id)
+    return found
 
 
 def pick(found, name):
