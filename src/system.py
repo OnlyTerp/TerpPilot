@@ -535,17 +535,18 @@ def places():
     """The usual folders by name. Where Windows says they are comes first, because OneDrive moves them; the plain ones count too when they exist."""
     home, out = Path.home(), {}
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as key:
-        for name, value in dict(downloads="{374DE290-123F-4565-9164-39C4925E467B}", documents="Personal", desktop="Desktop", pictures="My Pictures", videos="My Video", music="My Music").items():
+        for name, value in dict(downloads="{374DE290-123F-4565-9164-39C4925E467B}", documents="Personal", desktop="Desktop", pictures="My Pictures", videos="My Video", music="My Music", screenshots="{B7BEDE81-DF94-4682-A7D8-57A52620B86F}").items():
             try:
                 mine = [Path(os.path.expandvars(winreg.QueryValueEx(key, value)[0]))]
             except OSError:
                 mine = []
-            out[name] = list({os.path.normcase(os.path.realpath(p)): p for p in mine + [home / name.capitalize()] if p.is_dir()}.values())
-    if (obs := Path.home() / "Videos/OBS").is_dir():
+            out[name] = list({os.path.normcase(os.path.realpath(p)): p for p in mine + [home / name.capitalize()] * (name != "screenshots") if p.is_dir()}.values())
+    if obs := next((p / "OBS" for p in [*out["videos"], home / "Videos"] if (p / "OBS").is_dir()), None):
         out["recordings"], out["videos"] = [obs], out["videos"] + [obs]
     # where he looks for pictures, which OneDrive or he himself may have moved. Older ones can still be in the first place
     shots = [p / "TerpPilot" for p in (out["pictures"] or [home / "Pictures"])[:1]]
-    out["screenshots"] = shots + [p for p in [home / "Pictures/TerpPilot"] if p.is_dir() and p not in shots] + [p / "Screenshots" for p in out["pictures"]]
+    theirs = out["screenshots"]                 # where Windows itself puts them: that folder can be moved alone, and be called something else
+    out["screenshots"] = shots + [p for p in [home / "Pictures/TerpPilot"] if p.is_dir() and p not in shots] + theirs + [p for x in out["pictures"] if (p := x / "Screenshots") not in theirs]
     return out
 
 
