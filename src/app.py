@@ -4273,8 +4273,8 @@ def main(server=None, data=DATA, more=(), ready=None):
             if hwnd:
                 stay_on_top(hwnd)
     finally:
-        if starting:                            # what is only half built would stay behind
-            starting.join(2 if sys.exc_info()[0] else 60)
+        if starting:                            # what is nearly built is closed properly. Not for long: a model can need minutes, and whoever starts TerpPilot again meanwhile waits for 12 seconds. What is left ends with this program, whose pipes it hangs on
+            starting.join(2 if sys.exc_info()[0] else 5)
         if server.session:
             server.session.close()
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(window.pid)], capture_output=True, creationflags=0x08000000)

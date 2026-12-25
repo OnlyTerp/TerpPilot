@@ -234,6 +234,7 @@ def crash():
         r = windows(0x80000003, build=signs_in); check("they crash while it waits for him to sign in: the new ones ask him again, and the start goes on", r.plain == [False, True] and {n for n, _ in r.asked} == {0, 1} and 5001 in r.calls and r.calls[-1] == "closed" and not r.late, vars(r))
         def fails(server, started): raise RuntimeError("no model by that name")
         r = windows(0x80000003, build=fails); check("they crash after a start that failed: the new ones say why as well", {n for n, w in r.asked if "no model" in w} == {0, 1} and not r.late, vars(r))
+        t = time.time(); r = windows(None, build=lambda server, started: time.sleep(20)); check("Quit while a model still loads: it ends soon enough for the next start", time.time() - t < 10 and r.said == "quiet" and not r.late, (time.time() - t, vars(r)))
         for name, how in ("Quit", None), ("Quit, and a crash on the way out", "quit crash"), ("ended in the Task Manager", 1), ("ended by another tool", 0xFFFFFFFF), ("the PC shuts down", 0xC000013A):
             r = windows(how); check(f"{name}: it stays closed", r.plain == [False] and r.said == "quiet" and not r.late, vars(r))
     finally:
