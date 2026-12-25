@@ -7,6 +7,7 @@ import collections
 import contextlib
 import ctypes as c
 import datetime as dt
+import errno
 import heapq
 import html
 import io
@@ -14,6 +15,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import struct
 import threading
 import time
@@ -431,7 +433,12 @@ class Power:
         return u.LockWorkStation()
 
     def sleep(self):
-        threading.Timer(1.5, c.WinDLL("powrprof").SetSuspendState, (0, 0, 0)).start()       # after the answer was spoken
+        lib, can = c.WinDLL("powrprof"), (c.c_ubyte * 128)()
+        if lib.GetPwrCapabilities(can) & 0xFF and not any(can[3:6]):        # none of the three old kinds of sleep
+            if can[20]:                         # a newer laptop: it only has standby, which begins when the screen goes off
+                return self.dark()
+            raise Trouble("Windows says that this PC cannot sleep")
+        threading.Timer(1.5, lib.SetSuspendState, (0, 0, 0)).start()       # after the answer was spoken
         return True
 
     def dark(self):
@@ -2073,8 +2080,13 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         size_, far = os.path.getsize(a), not same and os.path.splitdrive(a)[0].casefold() != os.path.splitdrive(b)[0].casefold()
         try:
             if move and not far:
-                os.rename(a, b)
-            else:
+                try:
+                    os.rename(a, b)
+                except OSError as e:            # the same letter, and still another drive: his Documents can be a link to one
+                    if e.errno != errno.EXDEV:
+                        raise
+                    far = True
+            if far or not move:
                 ours = not os.path.lexists(b)
                 shutil.copytree(a, b, ignore=round_and_round(a, b), copy_function=bring) if os.path.isdir(a) else bring(a, b)
         except (OSError, Trouble) as e:
@@ -2091,7 +2103,15 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if move and far:
             if os.path.isdir(a):
                 raise Trouble("I copied the folder to the other drive and left the old one where it is")
-            os.remove(a)
+            try:
+                patient(lambda: os.remove(a), .3)
+            except OSError:
+                try:
+                    os.chmod(a, stat.S_IWRITE)  # write-protected, which does not stop a file from moving on one drive either
+                    os.remove(a)
+                except OSError:
+                    undo.made(self.host, b, "the copy")
+                    raise Trouble(f"I copied {os.path.basename(a)} there, but the old one is still where it was: another program has it open")
         if move:
             self.found, self.every = ([b if x == a else x for x in y] for y in (self.found, self.whole()))
             if did is not None:
