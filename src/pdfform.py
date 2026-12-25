@@ -88,7 +88,7 @@ def ink(path):
     """The picture of his signature without the paper it is on."""
     from PIL import Image, ImageOps
     try:
-        im = Image.open(path)
+        im = Image.open(path, formats=tidy.OPENS)
         if im.width * im.height > 60_000_000:
             raise Trouble("that picture is too large")
         im = ImageOps.exif_transpose(im)

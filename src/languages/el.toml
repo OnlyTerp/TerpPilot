@@ -94,6 +94,8 @@ wrong = ["σφάλμα", "σφάλματα", "λάθος", "λανθασμένο
 "Βικιπαίδεια" = "Wikipedia"
 
 [el.presses]
+backs = ["ακύρωση", "άκυρο", "πίσω", "επιστροφή", "διατήρηση"]
+pushes = ["πατήσω", "πατάω", "πάτημα", "κλικ"]
 on = ["(συνέχεια|συνεχίστε|επόμενο|εντάξει|οκ)", "(τέλος|ολοκλήρωση|εφαρμογή|έναρξη|αποθήκευση|κατάλαβα|κατανοώ|το κατάλαβα|είμαι σίγουρος|είμαι σίγουρη)"]         # buttons that only go on, or say yes without saying to what
 unsubscribe = ["κατάργηση [της ]εγγραφής", "καταργηση [της ]εγγραφης", "(ακύρωση|κατάργηση|διακοπή) [της ]συνδρομής", "(ακυρωση|καταργηση|διακοπη) [της ]συνδρομης", "απεγγραφή", "απεγγραφη", "απεγγραφείτε", "απεγγραφειτε", "κατάργηση εγγραφής στο ενημερωτικό δελτίο", "καταργηση εγγραφης στο ενημερωτικο δελτιο", "(ακύρωση|διακοπή) [της ]εγγραφής", "(ακυρωση|διακοπη) [της ]εγγραφης"]
 block = ["αποκλεισμός", "αποκλεισμος", "αποκλείστε", "αποκλειστε", "απόκλεισε", "αποκλεισε", "μπλοκάρισμα", "μπλοκαρισμα", "μπλόκαρε", "μπλοκαρε", "μπλοκάρετε", "μπλοκαρετε", "φραγή", "φραγη"]
@@ -274,6 +276,10 @@ snooze = ["αναβολή [ξυπνητηριού]", "(ξύπνα|ξύπνησέ
 "leave the call" = ["(φύγε|βγες) από (την κλήση|τη συνάντηση)"]
 
 [el.says]
+"You have a reminder." = "Έχεις μια υπενθύμιση."
+"While others saw your screen: {}" = "Όσο άλλοι έβλεπαν την οθόνη σου: {}"
+"This comes from your phone." = "Αυτό έρχεται από το κινητό σου."
+"Asked from the phone {}." = "Ερώτηση από το κινητό {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "Αυτό είναι παιχνίδι, και σε παιχνίδια δεν πατάω ούτε γράφω ποτέ τίποτα. Αν δεν είναι, πες: αυτό δεν είναι παιχνίδι."
 "{} is a game now. I leave it alone." = "{}: τώρα είναι παιχνίδι. Δεν το πειράζω."
 "{} is not a game. I work in it as usual." = "{}: δεν είναι παιχνίδι. Δουλεύω εκεί όπως συνήθως."
@@ -573,6 +579,16 @@ blank = "κενό"
 "{} things are late: {}. Should I do that now?" = "{} πράγματα έχουν καθυστερήσει: {}. Να το κάνω;"
 
 [el.cards]
+"Go on with the routine" = "Συνέχιση της ρουτίνας"
+"Pause the routine" = "Παύση της ρουτίνας"
+"Forget the last run" = "Διαγραφή της τελευταίας εκτέλεσης"
+"Start the last run over" = "Επανάληψη της τελευταίας εκτέλεσης από την αρχή"
+"Leave out a step and go on with the last run" = "Παράλειψη ενός βήματος και συνέχιση της τελευταίας εκτέλεσης"
+"Go on with the last run" = "Συνέχιση της τελευταίας εκτέλεσης"
+"Take this out of {}" = "Αφαίρεση αυτού από {}"
+"Forget this note about {}" = "Να ξεχάσω αυτή τη σημείωση για {}"
+"Forget these {} notes about {}" = "Να ξεχάσω αυτές τις {} σημειώσεις για {}"
+"Forget what I learned from you" = "Να ξεχάσω όσα έμαθα από εσένα"
 "Start a lesson of {} steps from a file" = "Έναρξη μαθήματος με {} βήματα από αρχείο"
 "Save a lesson of {} steps as a file" = "Αποθήκευση μαθήματος με {} βήματα ως αρχείο"
 "Listen to what this PC plays, {}" = "Ακρόαση όσων παίζει αυτός ο υπολογιστής, {}"
@@ -772,6 +788,11 @@ blank = "κενό"
 "Do these {} now" = "Να γίνουν τώρα αυτά τα {}"
 
 [el.about]
+"Corrections: {}" = "Διορθώσεις: {}"
+"Quick ways: {}" = "Γρήγοροι τρόποι: {}"
+"What you told me to remember stays" = "Όσα μου ζήτησες να θυμάμαι μένουν"
+"What I noticed you ask for often goes too, and that part cannot come back" = "Σβήνονται και όσα πρόσεξα ότι ζητάς συχνά, και αυτό το μέρος δεν επιστρέφει"
+"the ways and corrections I learned, and what else is in memory.md" = "οι τρόποι και οι διορθώσεις που έμαθα, και ό,τι άλλο υπάρχει στο memory.md"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "Ακούγονται και οι άλλοι σε μια κλήση. Μένει στη μνήμη και χάνεται όταν το σταματήσεις. Όσο μιλάς μαζί μου, η φωνή που χρησιμοποιείς παίρνει την πρόταση με αυτή τη λέξη"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "Μία γραμμή στο .accessibility.properties στον φάκελο χρήστη σου. Ισχύει για κάθε πρόγραμμα Java που ξεκινάς μετά. Κάποιο με περικομμένη Java μπορεί να μην ξεκινάει μέχρι να πεις: switch Java's bridge off"
 "At {}. The picture is in {}" = "Στο {}. Η εικόνα είναι στο {}"

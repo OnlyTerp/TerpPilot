@@ -21,6 +21,8 @@ mine = ["he de", "has de", "ha de", "hem de", "heu de", "han de", "haig de", "ha
 beside = ["m'ho", "ho", "t'ho", "te'n", "me'n", "això", "bé", "si us plau", "sisplau", "en compte", "present"]
 
 [ca.presses]
+backs = ["cancel·la", "cancel·lar", "cancel·lo", "anul·la", "anul·lar", "enrere", "torna", "conserva", "mantén"]
+pushes = ["premeré", "premo", "prémer", "pitjo", "clico"]
 on = ["(continua|continuar|següent|endavant|d'acord)", "(fet|finalitza|acaba|aplica|comença|inicia|desa|guarda|ho entenc|entesos|n'estic segur|n'estic segura)"]         # buttons that only go on, or say yes without saying to what
 unsubscribe = ["(dona't|dona’t|dóna't|dóna’t|donar-se|donar-me|donar-te|dona'm|dona’m|dóna'm|dóna’m) de baixa", "(cancel·la|cancel·lar|cancel.la|cancel.lar|anul·la|anul·lar|anul.la|anul.lar) [la |la meva ]subscripció", "dessubscriu-te", "dessubscriure's", "dessubscriure’s"]
 block = ["(bloqueja|bloquejar|bloquegeu|bloqueu|bloca|blocar)"]
@@ -226,6 +228,10 @@ snooze = ["(posposa|posposar|ajorna|ajornar|retarda) [l'alarma|el despertador]",
 "leave the call" = ["(surt|surt-te) de la (trucada|reunió)", "penja la trucada", "abandona la (trucada|reunió)"]
 
 [ca.says]
+"You have a reminder." = "Tens un recordatori."
+"While others saw your screen: {}" = "Mentre altres veien la teva pantalla: {}"
+"This comes from your phone." = "Això ve del teu telèfon."
+"Asked from the phone {}." = "Demanat des del telèfon {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "Això és un joc, i als jocs no hi premo ni hi escric mai res. Si no ho és, digues: això no és un joc."
 "{} is a game now. I leave it alone." = "{} és un joc ara. No el toco."
 "{} is not a game. I work in it as usual." = "{} no és un joc. Hi treballo com sempre."
@@ -525,6 +531,16 @@ blank = "buit"
 "{} things are late: {}. Should I do that now?" = "{} coses van amb retard: {}. Ho faig?"
 
 [ca.cards]
+"Go on with the routine" = "Continuar la rutina"
+"Pause the routine" = "Posar la rutina en pausa"
+"Forget the last run" = "Oblidar l'última execució"
+"Start the last run over" = "Tornar a començar l'última execució"
+"Leave out a step and go on with the last run" = "Saltar un pas i continuar l'última execució"
+"Go on with the last run" = "Continuar l'última execució"
+"Take this out of {}" = "Treure això de {}"
+"Forget this note about {}" = "Oblidar aquesta nota sobre {}"
+"Forget these {} notes about {}" = "Oblidar aquestes {} notes sobre {}"
+"Forget what I learned from you" = "Oblidar el que he après de tu"
 "Start a lesson of {} steps from a file" = "Començar una lliçó de {} passos des d'un fitxer"
 "Save a lesson of {} steps as a file" = "Desar una lliçó de {} passos com a fitxer"
 "Listen to what this PC plays, {}" = "Escoltar el que sona en aquest PC, {}"
@@ -724,6 +740,11 @@ blank = "buit"
 "Do these {} now" = "Fer aquestes {} coses ara"
 
 [ca.about]
+"Corrections: {}" = "Correccions: {}"
+"Quick ways: {}" = "Maneres ràpides: {}"
+"What you told me to remember stays" = "El que m'has demanat que recordi es queda"
+"What I noticed you ask for often goes too, and that part cannot come back" = "També s'esborra el que he notat que demanes sovint, i aquesta part no es pot recuperar"
+"the ways and corrections I learned, and what else is in memory.md" = "les maneres de fer i les correccions que he après, i la resta del que hi ha a memory.md"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "També se sent l'altra gent d'una trucada. Es queda a la memòria, i desapareix quan ho atures. Mentre parles amb mi, la veu que fas servir rep la frase amb aquesta paraula"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "Una línia a .accessibility.properties a la teva carpeta d'usuari. Val per a tots els programes de Java que engeguis a partir d'ara. Un que porti un Java retallat potser no voldrà arrencar fins que diguis: switch Java's bridge off"
 "At {}. The picture is in {}" = "A {}. La imatge és a {}"

@@ -202,6 +202,10 @@ snooze = ["torkku", "torkuta", "torkutus", "torkutustoiminto", "(herätä|muistu
 "leave the call" = ["poistu (puhelusta|kokouksesta)"]
 
 [fi.says]
+"You have a reminder." = "Sinulla on muistutus."
+"While others saw your screen: {}" = "Kun muut näkivät näyttösi: {}"
+"This comes from your phone." = "Tämä tulee puhelimestasi."
+"Asked from the phone {}." = "Kysytty puhelimesta {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "Se on peli, enkä koskaan paina tai kirjoita peleissä mitään. Jos se ei ole peli, sano: tämä ei ole peli."
 "{} is a game now. I leave it alone." = "{} on nyt peli. En koske siihen."
 "{} is not a game. I work in it as usual." = "{} ei ole peli. Toimin siinä kuten ennenkin."
@@ -519,6 +523,8 @@ schedule = ["{n} (tammikuuta|helmikuuta|maaliskuuta|huhtikuuta|toukokuuta|kesäk
 not = ["(en|et|ei|emme|ette|eivät) [mä |minä |sä |enää |edes ](muista|muistanut)", "hyvää huomenta", "(vaihda|muuta) tila*", "ei ole tilaa"]
 
 [fi.presses]
+backs = ["peruuta", "peru", "kumoa", "takaisin", "säilytä", "pidä"]
+pushes = ["painaisin", "painan", "painanko", "klikkaan", "painiketta"]
 on = ["ok", "(jatka|seuraava|eteenpäin)", "(valmis|käytä|ota käyttöön|aloita|käynnistä|tallenna|ymmärrän|selvä|olen varma)"]         # buttons that only go on, or say yes without saying to what
 unsubscribe = ["lopeta [uutiskirjeen |uutiskirjeiden |kanavan ]tilaus", "lopeta tilaaminen", "(peru|peruuta) [uutiskirjeen |uutiskirjeiden |kanavan ]tilaus", "(peru|peruuta) (uutiskirje|uutiskirjeet|sähköpostitilaus|jäsenyys)", "poistu (postituslistalta|sähköpostilistalta|listalta)", "eroa postituslistalta", "en halua enää uutiskirjeitä", "irtisano", "irtisano tilaus"]
 block = ["estä", "blokkaa"]
@@ -542,6 +548,16 @@ never = ["älä", "älkää", "ei", "en", "et", "eikä", "ilman", "miten", "kuin
 spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista (valinta|valinnat)", "poista kaikki valinnat", "(poista|tyhjennä) suodattimet", "tyhjennä (haku|hakukenttä|hakuehdot)", "estä mainokset", "estä mainos", "estä (ponnahdusikkunat|seuranta)", "poistu sivulta", "poistu koko näytöstä", "poistu koko näytön tilasta", "jätä kommentti", "lähetetyt viestit", "poistetut kohteet"]
 
 [fi.cards]
+"Go on with the routine" = "Jatkaisin rutiinia"
+"Pause the routine" = "Keskeyttäisin rutiinin hetkeksi"
+"Forget the last run" = "Unohtaisin viimeisimmän suorituksen"
+"Start the last run over" = "Aloittaisin viimeisimmän suorituksen alusta"
+"Leave out a step and go on with the last run" = "Jättäisin yhden vaiheen väliin ja jatkaisin viimeisintä suoritusta"
+"Go on with the last run" = "Jatkaisin viimeisintä suoritusta"
+"Take this out of {}" = "Poistaisin tämän, kohteena {}"
+"Forget this note about {}" = "Unohtaisin tämän muistiinpanon, aiheena {}"
+"Forget these {} notes about {}" = "Unohtaisin nämä {} muistiinpanoa, aiheena {}"
+"Forget what I learned from you" = "Unohtaisin sen, mitä olen oppinut sinulta"
 "Start a lesson of {} steps from a file" = "Aloittaisin tiedostosta oppitunnin, jossa on {} vaihetta"
 "Save a lesson of {} steps as a file" = "Tallentaisin tiedostoksi oppitunnin, jossa on {} vaihetta"
 "Listen to what this PC plays, {}" = "Kuuntelisin, mitä tämä tietokone toistaa, {}"
@@ -741,6 +757,11 @@ spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista
 "Do these {} now" = "Tekisin nämä nyt, yhteensä {}"
 
 [fi.about]
+"Corrections: {}" = "Korjauksia: {}"
+"Quick ways: {}" = "Nopeita tapoja: {}"
+"What you told me to remember stays" = "Se, minkä pyysit muistamaan, säilyy"
+"What I noticed you ask for often goes too, and that part cannot come back" = "Myös se, mitä olen huomannut sinun pyytävän usein, poistuu, eikä sitä osaa saa takaisin"
+"the ways and corrections I learned, and what else is in memory.md" = "oppimani tavat ja korjaukset ja muu, mitä tiedostossa memory.md on"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "Myös muut puhelussa olevat kuuluvat. Se pysyy muistissa ja katoaa, kun lopetat sen. Kun puhut kanssani, käyttämäsi ääni saa lauseen, jossa se sana on"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "Yksi rivi tiedostoon .accessibility.properties käyttäjäkansiossasi. Se koskee jokaista Java-ohjelmaa, jonka käynnistät sen jälkeen. Ohjelma, jonka mukana tulee karsittu Java, ei ehkä käynnisty, ennen kuin sanot: switch Java's bridge off"
 "At {}. The picture is in {}" = "Kohdassa {}. Kuvan sijainti on {}"

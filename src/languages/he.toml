@@ -222,6 +222,8 @@ lead = ["בבקשה", "נא", "אנא", "אז", "עכשיו", "גם", "וגם", 
 mine = ["צריך", "צריכה", "צריכים", "חייב", "חייבת", "חייבים", "הוא", "היא", "הם", "הן", "אנחנו", "אמר", "אמרה", "ניסיתי", "ניסה", "ניסתה", "שכחתי", "שכח", "שכחה", "קשה", "קל", "מנסה", "מתכוון", "מתכוונת", "אמא", "אבא", "הצלחתי", "מצליח", "מצליחה", "יכולתי", "עליי", "עלי", "עליו", "עליה", "חשוב", "כדאי", "היה", "הייתי", "הוא רוצה", "היא רוצה"]
 
 [he.presses]
+backs = ["ביטול", "בטל", "לבטל", "חזרה", "חזור", "אחורה", "השאר", "שמור"]
+pushes = ["אלחץ", "ללחוץ", "לוחץ"]
 unsubscribe = ["(ביטול|בטל|בטלי|בטלו|לבטל) [את ](מינוי|המינוי|מנוי|המנוי)", "(ביטול|בטל|בטלי|בטלו|לבטל) [את ](הרשמה|ההרשמה|הרישום)", "(הסר|הסרה|הסירו|להסרה|להסיר) [אותי ](מרשימת התפוצה|מרשימת הדיוור|מרשימת הדואר|מרשימות התפוצה|מהרשימה|מרשימת תפוצה)", "(הסר|הסירו) אותי", "הפסקת קבלת"]
 block = ["חסום", "חסמי", "חסמו", "לחסום", "חסימה", "חסימת", "לרשימה השחורה"]
 leave = ["(עזוב|עזבי|עזבו|לעזוב|עזיבה|עזיבת)", "(יציאה|צא|צאי|צאו|לצאת) (מהקבוצה|מקבוצה|מקבוצת|מהשרת|משרת|מהערוץ|מערוץ|מהקהילה|מהצ'אט|מהצוות|מהארגון|מהשיחה|מהפגישה|מהחדר|מהמשפחה|מהמשחק|מהרשימה|מסביבת העבודה)"]
@@ -378,6 +380,10 @@ snooze = ["נודניק", "(הזכר|הזכירי|תזכיר|תזכירי|להז
 "leave the call" = ["(צא|צאי|תצא|תצאי) (מהשיחה|מהפגישה)"]
 
 [he.says]
+"You have a reminder." = "יש לכם תזכורת."
+"While others saw your screen: {}" = "בזמן שאחרים ראו את המסך שלכם: {}"
+"This comes from your phone." = "זה מגיע מהטלפון שלכם."
+"Asked from the phone {}." = "נשאל מהטלפון {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "זה משחק, ובמשחקים אף פעם לא אלחץ ולא אקליד. אם זה לא משחק, אמרו: זה לא משחק."
 "{} is a game now. I leave it alone." = "{} נחשב עכשיו למשחק. לא אגע בו."
 "{} is not a game. I work in it as usual." = "{} לא נחשב למשחק. אעבוד בו כרגיל."
@@ -677,6 +683,16 @@ blank = "חסר"
 "{} things are late: {}. Should I do that now?" = "{} דברים מתעכבים: {}. לעשות את זה?"
 
 [he.cards]
+"Go on with the routine" = "להמשיך את השגרה"
+"Pause the routine" = "להשהות את השגרה"
+"Forget the last run" = "לשכוח את ההרצה האחרונה"
+"Start the last run over" = "להתחיל את ההרצה האחרונה מחדש"
+"Leave out a step and go on with the last run" = "לדלג על שלב ולהמשיך את ההרצה האחרונה"
+"Go on with the last run" = "להמשיך את ההרצה האחרונה"
+"Take this out of {}" = "להוציא את זה מתוך {}"
+"Forget this note about {}" = "לשכוח את ההערה הזאת על {}"
+"Forget these {} notes about {}" = "לשכוח את ההערות האלה ({}) על {}"
+"Forget what I learned from you" = "לשכוח את מה שלמדתי מכם"
 "Start a lesson of {} steps from a file" = "להתחיל שיעור של {} צעדים מתוך קובץ"
 "Save a lesson of {} steps as a file" = "לשמור שיעור של {} צעדים כקובץ"
 "Listen to what this PC plays, {}" = "להקשיב למה שהמחשב הזה משמיע, {}"
@@ -876,6 +892,11 @@ blank = "חסר"
 "Do these {} now" = "לעשות עכשיו את ה-{} האלה"
 
 [he.about]
+"Corrections: {}" = "תיקונים: {}"
+"Quick ways: {}" = "דרכים מהירות: {}"
+"What you told me to remember stays" = "מה שביקשתם ממני לזכור נשאר"
+"What I noticed you ask for often goes too, and that part cannot come back" = "יימחק גם מה ששמתי לב שאתם מבקשים לעיתים קרובות, ואת החלק הזה אי אפשר להחזיר"
+"the ways and corrections I learned, and what else is in memory.md" = "הדרכים והתיקונים שלמדתי, ומה שעוד נמצא ב-memory.md"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "גם אנשים אחרים בשיחה יישמעו. זה נשאר בזיכרון, ונעלם כשתעצרו את זה. בזמן שאתם מדברים איתי, הקול שבו אתם משתמשים מקבל את המשפט שבו המילה הזאת"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "שורה אחת בקובץ .accessibility.properties בתיקיית המשתמש שלכם. היא חלה על כל תוכנת Java שתפעילו אחרי זה. תוכנה שמגיעה עם Java מקוצצת עלולה לא להיפתח עד שתגידו: switch Java's bridge off"
 "At {}. The picture is in {}" = "ב-{}. התמונה נמצאת ב-{}"

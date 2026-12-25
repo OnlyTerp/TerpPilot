@@ -1037,6 +1037,8 @@ class Pointat:
         olds = [dict(x) for x in all_]
 
         def again():
+            if not gone and any(x not in draw.made for x in all_):         # wiped away since: put up again, nothing would know of it, and nothing could take it off
+                raise undo.Gone("That drawing is gone already.")
             for x, was in zip(all_, olds):
                 if gone:
                     draw.made.append(x)

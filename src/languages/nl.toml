@@ -61,6 +61,8 @@ lead = ["alsjeblieft", "alstublieft", "kun je", "kan je", "kunt u", "kan u", "zo
 mine = ["ik moet", "hij moet", "ze moet", "zij moet", "men moet", "ik moest", "hij moest", "ze moest", "zij moest", "men moest", "ik wil", "hij wil", "ze wil", "zij wil", "men wil", "ik kan", "hij kan", "ze kan", "zij kan", "men kan", "ik zal", "hij zal", "ze zal", "zij zal", "men zal", "ik zou", "hij zou", "ze zou", "zij zou", "men zou", "ik mag", "hij mag", "ze mag", "zij mag", "men mag", "moet ik", "wil ik", "kan ik", "zal ik", "zou ik", "we moeten", "we willen", "we kunnen", "wij moeten", "wij willen", "wij kunnen", "ze moeten", "ze willen", "ze kunnen", "zij moeten", "zij willen", "zij kunnen"]
 
 [nl.presses]
+backs = ["annuleren", "annuleer", "terug", "behouden", "bewaren"]
+pushes = ["drukken", "druk", "klikken", "klik"]
 on = ["oké", "(doorgaan|ga door|verder|volgende)", "(voltooien|voltooid|klaar|gereed)", "(toepassen|start|starten|opslaan|begrepen|ik begrijp het|ik weet het zeker)"]         # buttons that only go on, or say yes without saying to what
 nouns = ["groep", "groepsapp", "server", "kanaal", "chat", "gesprek", "community", "vergadering", "team", "ruimte", "kamer", "organisatie", "lijst", "gebruiker", "account", "contact", "contactpersoon", "persoon", "afzender", "nummer", "beller", "nieuwsbrief", "abonnement", "lidmaatschap", "iedereen", "alles"]
 say_unsubscribe = ["(meld|schrijf) (me|mij|ons) [hier|hiervoor|hiervan|daar|daarvoor|daarvan|overal] (af|uit)", "(afmelden|uitschrijven|opzeggen)", "zeg (dit|dat|het|mijn|deze|die) [abonnement|nieuwsbrief|lidmaatschap] op", "(meld|schrijf) (me|mij|ons) (even|eens|maar|dan|gewoon) (af|uit)", "zeg [ook |even |maar ](dit|dat|het|mijn|deze|die) (abonnement|nieuwsbrief|lidmaatschap)"]
@@ -218,6 +220,10 @@ snooze = ["sluimeren", "snooze", "snoozen", "(later|straks) (weer|nog eens|nog e
 "leave the call" = ["verlaat het gesprek", "verlaat de vergadering"]
 
 [nl.says]
+"You have a reminder." = "Je hebt een herinnering."
+"While others saw your screen: {}" = "Terwijl anderen je scherm zagen: {}"
+"This comes from your phone." = "Dit komt van je telefoon."
+"Asked from the phone {}." = "Gevraagd vanaf telefoon {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "Dat is een spel, en daarin druk of typ ik nooit iets. Is het er geen, zeg dan: dit is geen spel."
 "{} is a game now. I leave it alone." = "{} is nu een spel. Ik blijf ervan af."
 "{} is not a game. I work in it as usual." = "{} is geen spel. Ik werk erin zoals altijd."
@@ -517,6 +523,16 @@ blank = "leeg vak"
 "{} things are late: {}. Should I do that now?" = "{} dingen zijn te laat: {}. Zal ik dat doen?"
 
 [nl.cards]
+"Go on with the routine" = "Doorgaan met de routine"
+"Pause the routine" = "De routine pauzeren"
+"Forget the last run" = "De laatste keer uitvoeren vergeten"
+"Start the last run over" = "De laatste uitvoering opnieuw beginnen"
+"Leave out a step and go on with the last run" = "Een stap overslaan en doorgaan met de laatste uitvoering"
+"Go on with the last run" = "Doorgaan met de laatste uitvoering"
+"Take this out of {}" = "Dit uit {} halen"
+"Forget this note about {}" = "Deze notitie over {} vergeten"
+"Forget these {} notes about {}" = "Deze {} notities over {} vergeten"
+"Forget what I learned from you" = "Vergeten wat ik van je geleerd heb"
 "Start a lesson of {} steps from a file" = "Een les van {} stappen uit een bestand starten"
 "Save a lesson of {} steps as a file" = "Een les van {} stappen opslaan als bestand"
 "Listen to what this PC plays, {}" = "Meeluisteren naar wat deze pc afspeelt, {}"
@@ -716,6 +732,11 @@ blank = "leeg vak"
 "Do these {} now" = "Deze {} nu doen"
 
 [nl.about]
+"Corrections: {}" = "Correcties: {}"
+"Quick ways: {}" = "Snelle manieren: {}"
+"What you told me to remember stays" = "Wat ik van je moest onthouden, blijft"
+"What I noticed you ask for often goes too, and that part cannot come back" = "Wat ik merkte dat je vaak vraagt, gaat ook weg, en dat deel kan niet terugkomen"
+"the ways and corrections I learned, and what else is in memory.md" = "de manieren en correcties die ik geleerd heb, en wat er verder in memory.md staat"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "Anderen in een gesprek worden ook gehoord. Het blijft in het werkgeheugen en is weg als je het stopt. Terwijl je met mij praat, krijgt de stem die je gebruikt de zin met dat woord"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "Eén regel in .accessibility.properties in je gebruikersmap. Die geldt voor elk Java-programma dat je daarna start. Een programma met een uitgeklede Java kan weigeren te starten tot je zegt: switch Java's bridge off"
 "At {}. The picture is in {}" = "Bij {}. De afbeelding staat in {}"

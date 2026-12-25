@@ -81,6 +81,8 @@ mine = ["saya harus", "aku harus", "gue harus", "saya mau", "aku mau", "dia haru
 beside = ["ya", "ini", "tolong", "dong", "deh", "saja", "aja", "baik baik", "buat saya", "buat aku", "untuk saya", "untuk aku"]
 
 [id.presses]
+backs = ["batal", "batalkan", "kembali", "simpan", "pertahankan"]
+pushes = ["menekan", "tekan", "klik", "mengeklik"]
 on = ["(lanjut|lanjutkan|berikutnya|selanjutnya|oke|baik)", "(selesai|terapkan|mulai|simpan|saya mengerti|mengerti|saya yakin)"]         # buttons that only go on, or say yes without saying to what
 unsubscribe = ["berhenti (berlangganan|langganan)", "(batalkan|batal|akhiri|stop|hentikan) (langganan|berlangganan)"]
 block = ["(blokir|blokirkan)"]
@@ -237,6 +239,10 @@ snooze = ["(tunda|snooze) [alarm|alarmnya|dulu|sebentar|bentar][ ya]", "(bangunk
 "leave the call" = ["(keluar dari|tinggalkan) (panggilan|rapat|telepon)"]
 
 [id.says]
+"You have a reminder." = "Kamu punya pengingat."
+"While others saw your screen: {}" = "Saat orang lain melihat layarmu: {}"
+"This comes from your phone." = "Ini datang dari ponselmu."
+"Asked from the phone {}." = "Ditanyakan dari ponsel {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "Itu game, dan saya tidak pernah menekan atau mengetik apa pun di dalam game. Kalau bukan, bilang: ini bukan game."
 "{} is a game now. I leave it alone." = "{} sekarang game. Tidak akan saya sentuh."
 "{} is not a game. I work in it as usual." = "{} bukan game. Saya bekerja di situ seperti biasa."
@@ -536,6 +542,16 @@ blank = "titik-titik"
 "{} things are late: {}. Should I do that now?" = "{} hal sudah terlambat: {}. Saya lakukan sekarang?"
 
 [id.cards]
+"Go on with the routine" = "Lanjutkan rutinitas"
+"Pause the routine" = "Jeda rutinitas"
+"Forget the last run" = "Lupakan proses terakhir"
+"Start the last run over" = "Mulai ulang proses terakhir dari awal"
+"Leave out a step and go on with the last run" = "Lewati satu langkah dan lanjutkan proses terakhir"
+"Go on with the last run" = "Lanjutkan proses terakhir"
+"Take this out of {}" = "Keluarkan ini dari {}"
+"Forget this note about {}" = "Lupakan catatan ini tentang {}"
+"Forget these {} notes about {}" = "Lupakan {} catatan ini tentang {}"
+"Forget what I learned from you" = "Lupakan yang saya pelajari darimu"
 "Start a lesson of {} steps from a file" = "Mulai pelajaran {} langkah dari sebuah file"
 "Save a lesson of {} steps as a file" = "Simpan pelajaran {} langkah sebagai file"
 "Listen to what this PC plays, {}" = "Dengarkan apa yang diputar PC ini, {}"
@@ -735,6 +751,11 @@ blank = "titik-titik"
 "Do these {} now" = "Lakukan {} ini sekarang"
 
 [id.about]
+"Corrections: {}" = "Koreksi: {}"
+"Quick ways: {}" = "Cara cepat: {}"
+"What you told me to remember stays" = "Yang kamu minta saya ingat tetap ada"
+"What I noticed you ask for often goes too, and that part cannot come back" = "Hal yang saya perhatikan sering kamu minta juga dihapus, dan bagian itu tidak bisa kembali"
+"the ways and corrections I learned, and what else is in memory.md" = "cara dan koreksi yang sudah saya pelajari, dan isi lain di memory.md"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "Orang lain dalam panggilan juga ikut terdengar. Itu hanya ada di memori, dan hilang saat kamu menghentikannya. Selama kamu berbicara dengan saya, layanan suara yang kamu pakai menerima kalimat yang berisi kata itu"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "Satu baris di .accessibility.properties di folder penggunamu. Itu berlaku untuk setiap program Java yang kamu mulai setelahnya. Program yang membawa Java versi ringkas mungkin tidak mau jalan sampai kamu bilang: switch Java's bridge off"
 "At {}. The picture is in {}" = "Di {}. Gambarnya ada di {}"

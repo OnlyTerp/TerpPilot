@@ -255,6 +255,8 @@ schedule = ["{n} (січня|лютого|березня|квітня|травн
 not = ["доброго (ранку|вечора|дня)"]
 
 [uk.presses]
+backs = ["скасувати", "скасування", "назад", "повернутися", "залишити"]
+pushes = ["натиснути", "натисну", "натискаю", "клацнути"]
 unsubscribe = ["(відписатися|відписатись|відпишіться)", "(скасувати|відмінити|анулювати|припинити|завершити) [мою |цю |платну ](підписку|передплату)", "відмовитися від (підписки|розсилки|передплати)", "відмовитись від (підписки|розсилки|передплати)"]
 block = ["(заблокувати|блокувати|заблокуй|заблокуйте)", "(додати|внести) (до чорного списку|в чорний список|у чорний список)"]
 leave = ["(вийти|вийдіть) (з|із|зі) (цієї |цього |)(групи|каналу|чату|бесіди|розмови|сервера|серверу|спільноти|команди|наради|зустрічі|кімнати|організації|простору|родини|сімейної групи|клубу|дзвінка|конференції)", "(покинути|залишити|полишити) [цю |цей |цю ](групу|канал|чат|бесіду|розмову|сервер|спільноту|команду|нараду|зустріч|кімнату|організацію|простір|родину|клуб|дзвінок|конференцію)"]
@@ -415,6 +417,10 @@ snooze = ["(відклади|відкласти|перенеси) (будиль�
 "leave the call" = ["(покинь|заверши) (дзвінок|зустріч)", "вийди (з дзвінка|із дзвінка|з зустрічі|із зустрічі)"]
 
 [uk.says]
+"You have a reminder." = "У тебе є нагадування."
+"While others saw your screen: {}" = "Поки інші бачили твій екран: {}"
+"This comes from your phone." = "Це прийшло з твого телефона."
+"Asked from the phone {}." = "Запитано з телефона {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "Це гра, а в іграх я нічого не натискаю й не друкую. Якщо це не так, скажи: це не гра."
 "{} is a game now. I leave it alone." = "{} — тепер гра. Я нічого там не чіпаю."
 "{} is not a game. I work in it as usual." = "{} — не гра. Я працюю там, як завжди."
@@ -714,6 +720,16 @@ blank = "пропуск"
 "{} things are late: {}. Should I do that now?" = "Прострочено справ: {}. Ось вони: {}. Зробити це?"
 
 [uk.cards]
+"Go on with the routine" = "Продовжити рутину"
+"Pause the routine" = "Призупинити рутину"
+"Forget the last run" = "Забути останній запуск"
+"Start the last run over" = "Почати останній запуск спочатку"
+"Leave out a step and go on with the last run" = "Пропустити крок і продовжити останній запуск"
+"Go on with the last run" = "Продовжити останній запуск"
+"Take this out of {}" = "Прибрати це з {}"
+"Forget this note about {}" = "Забути цю нотатку на тему: {}"
+"Forget these {} notes about {}" = "Забути ці нотатки ({}) на тему: {}"
+"Forget what I learned from you" = "Забути те, чого я навчаюся від тебе"
 "Start a lesson of {} steps from a file" = "Почати урок із файлу, кроків: {}"
 "Save a lesson of {} steps as a file" = "Зберегти урок як файл, кроків: {}"
 "Listen to what this PC plays, {}" = "Слухати те, що відтворює цей ПК, {}"
@@ -913,6 +929,11 @@ blank = "пропуск"
 "Do these {} now" = "Зробити зараз ці {}"
 
 [uk.about]
+"Corrections: {}" = "Виправлення: {}"
+"Quick ways: {}" = "Швидкі способи: {}"
+"What you told me to remember stays" = "Те, що треба пам'ятати на твоє прохання, лишається"
+"What I noticed you ask for often goes too, and that part cannot come back" = "Зникне й те, про що ти часто просиш, і цю частину не можна повернути"
+"the ways and corrections I learned, and what else is in memory.md" = "способи й виправлення, яких я навчаюся, і все інше в memory.md"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "Інших людей у дзвінку теж буде чути. Це лишається в оперативній пам'яті й зникає, коли ти це зупиниш. Поки ти говориш зі мною, голос, яким ти користуєшся, отримує речення з цим словом"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "Один рядок у .accessibility.properties у твоїй папці користувача. Він діє для кожної програми на Java, яку ти запустиш після цього. Програма з урізаною Java може не запускатися, доки не скажеш: switch Java's bridge off"
 "At {}. The picture is in {}" = "Місце: {}. Зображення лежить у {}"

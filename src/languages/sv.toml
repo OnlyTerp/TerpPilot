@@ -64,6 +64,8 @@ lead = ["och", "sen", "sedan", "då", "så", "också", "snälla", "är du snäll
 mine = ["jag måste", "jag ska", "jag skulle", "jag borde", "jag bör", "jag vill", "jag kan", "jag brukar", "jag behöver", "jag får", "vi måste", "vi ska", "vi skulle", "vi borde", "vi bör", "vi vill", "vi kan", "vi brukar", "vi behöver", "vi får", "man måste", "man ska", "man skulle", "man borde", "man bör", "man vill", "man kan", "man brukar", "man behöver", "man får", "han måste", "han ska", "han skulle", "han borde", "han bör", "han vill", "han kan", "han brukar", "han behöver", "han får", "hon måste", "hon ska", "hon skulle", "hon borde", "hon bör", "hon vill", "hon kan", "hon brukar", "hon behöver", "hon får", "hen måste", "hen ska", "hen skulle", "hen borde", "hen bör", "hen vill", "hen kan", "hen brukar", "hen behöver", "hen får", "de måste", "de ska", "de skulle", "de borde", "de bör", "de vill", "de kan", "de brukar", "de behöver", "de får", "dom måste", "dom ska", "dom skulle", "dom borde", "dom bör", "dom vill", "dom kan", "dom brukar", "dom behöver", "dom får", "måste jag", "ska jag", "borde jag", "bör jag", "vill jag", "kan jag", "brukar jag", "behöver jag", "måste vi", "ska vi", "borde vi", "bör vi", "vill vi", "kan vi", "brukar vi", "behöver vi", "måste man", "ska man", "borde man", "bör man", "vill man", "kan man", "brukar man", "behöver man", "måste han", "ska han", "borde han", "bör han", "vill han", "kan han", "brukar han", "behöver han", "måste hon", "ska hon", "borde hon", "bör hon", "vill hon", "kan hon", "brukar hon", "behöver hon"]
 
 [sv.presses]
+backs = ["avbryt", "avbryta", "ångra", "tillbaka", "behåll"]
+pushes = ["trycka", "trycker", "klicka", "klickar"]
 on = ["okej", "(fortsätt|nästa|gå vidare|vidare)", "(klar|klart|slutför|verkställ|använd|starta|spara|jag förstår|jag är säker)"]         # buttons that only go on, or say yes without saying to what
 say_unsubscribe = ["avprenumerera", "avprenumererar", "sluta prenumerera", "(avsluta|säg upp|avbryt) [min |den här ](prenumeration|prenumerationen)", "(avregistrera|avanmäl) mig", "(avsluta|säg upp|avbryt|säga upp|avsluta) [det här |mitt ](nyhetsbrev|nyhetsbrevet)", "säga upp [min |den här ](prenumeration|prenumerationen)"]
 say_block = ["blockera", "blockerar", "spärra", "blocka", "blockar", "spärrar"]
@@ -217,6 +219,10 @@ snooze = ["(snooza|snooze) [larmet|alarmet]", "(väck|väcka|påminn|påminna) m
 "leave the call" = ["lämna (samtalet|mötet)"]
 
 [sv.says]
+"You have a reminder." = "Du har en påminnelse."
+"While others saw your screen: {}" = "Medan andra såg din skärm: {}"
+"This comes from your phone." = "Det här kommer från din telefon."
+"Asked from the phone {}." = "Frågat från telefonen {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "Det där är ett spel, och i spel trycker jag aldrig på något och skriver inget. Om det inte är ett spel, säg: det här är inget spel."
 "{} is a game now. I leave it alone." = "{} räknas som ett spel nu. Jag låter det vara i fred."
 "{} is not a game. I work in it as usual." = "{} är inget spel. Jag jobbar i det som vanligt."
@@ -516,6 +522,16 @@ blank = "lucka"
 "{} things are late: {}. Should I do that now?" = "{} saker är försenade: {}. Ska jag göra det?"
 
 [sv.cards]
+"Go on with the routine" = "Fortsätta rutinen"
+"Pause the routine" = "Pausa rutinen"
+"Forget the last run" = "Glömma den senaste körningen"
+"Start the last run over" = "Börja om den senaste körningen från början"
+"Leave out a step and go on with the last run" = "Hoppa över ett steg och fortsätta den senaste körningen"
+"Go on with the last run" = "Fortsätta den senaste körningen"
+"Take this out of {}" = "Ta bort det här från {}"
+"Forget this note about {}" = "Glömma den här anteckningen om {}"
+"Forget these {} notes about {}" = "Glömma de här {} anteckningarna om {}"
+"Forget what I learned from you" = "Glömma det jag har lärt mig av dig"
 "Start a lesson of {} steps from a file" = "Starta en lektion med {} steg från en fil"
 "Save a lesson of {} steps as a file" = "Spara en lektion med {} steg som en fil"
 "Listen to what this PC plays, {}" = "Lyssna på det som den här datorn spelar upp, {}"
@@ -715,6 +731,11 @@ blank = "lucka"
 "Do these {} now" = "Göra de här {} nu"
 
 [sv.about]
+"Corrections: {}" = "Rättelser: {}"
+"Quick ways: {}" = "Snabba sätt: {}"
+"What you told me to remember stays" = "Det du har bett mig komma ihåg finns kvar"
+"What I noticed you ask for often goes too, and that part cannot come back" = "Det jag har märkt att du ofta ber om försvinner också, och den delen kan inte komma tillbaka"
+"the ways and corrections I learned, and what else is in memory.md" = "de sätt och rättelser som jag har lärt mig, och vad som mer finns i memory.md"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "Andra i ett samtal hörs också. Det stannar i minnet och är borta när du stoppar det. Medan du pratar med mig får rösten du använder meningen med det ordet"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "En rad i .accessibility.properties i din användarmapp. Den gäller för varje Java-program som du startar efter det. Ett som har en nedbantad Java kan vägra att starta tills du säger: switch Java's bridge off"
 "At {}. The picture is in {}" = "Vid {}. Bilden ligger i {}"

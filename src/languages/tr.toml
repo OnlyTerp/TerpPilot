@@ -60,6 +60,8 @@ schedule = ["{n} (ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|e
 not = ["(ince|düşünce|boyunca)"]
 
 [tr.presses]
+backs = ["iptal", "iptal et", "vazgeç", "geri", "geri dön", "sakla"]
+pushes = ["düğmesine", "düğme", "basacağım", "basayım", "tıkla"]
 on = ["(devam|devam et|sonraki|ileri|tamam)", "(bitti|bitir|son|uygula|başla|başlat|kaydet|anladım|eminim)"]         # buttons that only go on, or say yes without saying to what
 spares = ["(engeli|engelini|engellemeyi) kaldır", "(reklamları|çerezleri|üçüncü taraf çerezlerini|açılır pencereleri|izleyicileri) engelle", "(sayfadan|bu sayfadan|siteden) ayrıl", "tam ekrandan çık", "(sabitlemeyi|sabitlemesini) kaldır", "(yıldızı|filtreyi|filtreleri|vurguyu|seçimi|işareti|altını çizmeyi|biçimlendirmeyi) kaldır", "sessize almayı kaldır", "gönderilmiş öğeler", "silinmiş öğeler", "ödeme yöntemleri", "sipariş geçmişi", "yorum yaz", "alışveriş listesi"]
 # "iptal", "terk" and "bloke" without their "et": effects.py cuts a sentence there, because it is the French "and"
@@ -282,6 +284,10 @@ snooze = ["[alarmı ](ertele|erteler misin)", "[beni ](biraz sonra|az sonra|bira
 "leave the call" = ["(aramadan|görüşmeden|toplantıdan) (çık|ayrıl)", "aramayı sonlandır"]
 
 [tr.says]
+"You have a reminder." = "Bir hatırlatman var."
+"While others saw your screen: {}" = "Başkaları ekranını görürken: {}"
+"This comes from your phone." = "Bu, telefonundan geliyor."
+"Asked from the phone {}." = "Şu telefondan soruldu: {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "Bu bir oyun, oyunlarda hiçbir şeye basmam, hiçbir şey yazmam. Oyun değilse şöyle de: Bu oyun değil."
 "{} is a game now. I leave it alone." = "{} artık benim için bir oyun. Ona dokunmuyorum."
 "{} is not a game. I work in it as usual." = "{} oyun değilmiş. Orada her zamanki gibi çalışırım."
@@ -581,6 +587,16 @@ blank = "boşluk"
 "{} things are late: {}. Should I do that now?" = "{} iş gecikti: {}. Yapayım mı?"
 
 [tr.cards]
+"Go on with the routine" = "Rutine devam etmek"
+"Pause the routine" = "Rutini duraklatmak"
+"Forget the last run" = "Son çalıştırmayı unutmak"
+"Start the last run over" = "Son çalıştırmayı baştan başlatmak"
+"Leave out a step and go on with the last run" = "Bir adımı atlayıp son çalıştırmaya devam etmek"
+"Go on with the last run" = "Son çalıştırmaya devam etmek"
+"Take this out of {}" = "Bunu şuradan çıkarmak: {}"
+"Forget this note about {}" = "Şu konudaki bu notu unutmak: {}"
+"Forget these {} notes about {}" = "Bu {} notu unutmak, konu: {}"
+"Forget what I learned from you" = "Senden öğrendiklerimi unutmak"
 "Start a lesson of {} steps from a file" = "Dosyadan {} adımlık bir ders başlatmak"
 "Save a lesson of {} steps as a file" = "{} adımlık bir dersi dosya olarak kaydetmek"
 "Listen to what this PC plays, {}" = "Bu bilgisayarın çaldığı sesi dinlemek, {}"
@@ -780,6 +796,11 @@ blank = "boşluk"
 "Do these {} now" = "Bu {} işi şimdi yapmak"
 
 [tr.about]
+"Corrections: {}" = "Düzeltmeler: {}"
+"Quick ways: {}" = "Hızlı yollar: {}"
+"What you told me to remember stays" = "Hatırlamamı istediklerin kalır"
+"What I noticed you ask for often goes too, and that part cannot come back" = "Sık istediğini fark ettiğim şeyler de silinir ve o kısım geri gelmez"
+"the ways and corrections I learned, and what else is in memory.md" = "öğrendiğim yollar ve düzeltmeler ve memory.md içindeki diğer şeyler"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "Aramadaki diğer kişiler de duyulur. Bellekte kalır ve sen bitirince silinir. Benimle konuşurken, kullandığın ses o kelimenin geçtiği cümleyi alır"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "Kullanıcı klasöründeki .accessibility.properties dosyasına bir satır. Bundan sonra başlattığın her Java programı için geçerli olur. Kısıtlı bir Java ile gelen bir program, sen şunu diyene kadar açılmayabilir: switch Java's bridge off"
 "At {}. The picture is in {}" = "Yer: {}. Resmin bulunduğu yer: {}"

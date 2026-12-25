@@ -68,6 +68,8 @@ more = { "en" = 1, "én" = 1, "ét" = 1, "enogtyve" = 21, "toogtyve" = 22, "treo
 
 # Words on buttons that end something, see README.md.
 [da.presses]
+backs = ["annuller", "annullere", "afbryd", "fortryd", "tilbage", "behold"]
+pushes = ["trykke", "trykker", "klikke", "klikker"]
 on = ["okay", "(fortsæt|næste|videre|gå videre)", "(færdig|udfør|anvend|start|gem|forstået|jeg forstår|jeg er sikker)"]         # buttons that only go on, or say yes without saying to what
 unsubscribe = ["afmeld [(nyhedsbrev|nyhedsbrevet|nyhedsbreve|abonnement|abonnementet)]", "(frameld|framelde)", "opsig [(abonnement|abonnementet)]", "(stop|afslut|annuller|annullér) (abonnement|abonnementet)", "meld [(mig|dig) ]fra"]
 block = ["(bloker|blokér)"]
@@ -224,6 +226,10 @@ snooze = ["snooze [alarmen]", "(udsæt|udsætte) (alarmen|vækningen|påmindelse
 "leave the call" = ["forlad (opkaldet|mødet|samtalen)"]
 
 [da.says]
+"You have a reminder." = "Du har en påmindelse."
+"While others saw your screen: {}" = "Mens andre så din skærm: {}"
+"This comes from your phone." = "Det her kommer fra din telefon."
+"Asked from the phone {}." = "Spurgt fra telefonen {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "Det er et spil, og i spil trykker og skriver jeg aldrig noget. Hvis det ikke er et spil, så sig: det er ikke et spil."
 "{} is a game now. I leave it alone." = "{} er nu et spil. Jeg lader det være i fred."
 "{} is not a game. I work in it as usual." = "{} er ikke et spil. Jeg arbejder i det som normalt."
@@ -523,6 +529,16 @@ blank = "tomt felt"
 "{} things are late: {}. Should I do that now?" = "{} ting er forsinket: {}. Skal jeg gøre det?"
 
 [da.cards]
+"Go on with the routine" = "Fortsætte rutinen"
+"Pause the routine" = "Sætte rutinen på pause"
+"Forget the last run" = "Glemme den seneste kørsel"
+"Start the last run over" = "Starte den seneste kørsel forfra"
+"Leave out a step and go on with the last run" = "Springe et trin over og fortsætte den seneste kørsel"
+"Go on with the last run" = "Fortsætte den seneste kørsel"
+"Take this out of {}" = "Tage det her ud af {}"
+"Forget this note about {}" = "Glemme denne note om {}"
+"Forget these {} notes about {}" = "Glemme disse {} noter om {}"
+"Forget what I learned from you" = "Glemme det, jeg har lært af dig"
 "Start a lesson of {} steps from a file" = "Starte en lektion på {} trin fra en fil"
 "Save a lesson of {} steps as a file" = "Gemme en lektion på {} trin som en fil"
 "Listen to what this PC plays, {}" = "Lytte til det, denne pc afspiller, {}"
@@ -722,6 +738,11 @@ blank = "tomt felt"
 "Do these {} now" = "Gøre disse {} nu"
 
 [da.about]
+"Corrections: {}" = "Rettelser: {}"
+"Quick ways: {}" = "Hurtige måder: {}"
+"What you told me to remember stays" = "Det, du har bedt mig huske, bliver"
+"What I noticed you ask for often goes too, and that part cannot come back" = "Det, jeg har lagt mærke til, at du ofte beder om, forsvinder også, og den del kan ikke komme tilbage"
+"the ways and corrections I learned, and what else is in memory.md" = "de måder og rettelser, jeg har lært, og hvad der ellers står i memory.md"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "Andre personer i et opkald bliver også hørt. Det bliver i hukommelsen og er væk, når du stopper det. Mens du taler med mig, får den stemme, du bruger, sætningen med det ord"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "En linje i .accessibility.properties i din brugermappe. Den gælder for alle Java-programmer, du starter derefter. Et program, der har sin egen skrabede Java med, vil måske ikke starte, før du siger: switch Java's bridge off"
 "At {}. The picture is in {}" = "Ved {}. Billedet ligger i {}"

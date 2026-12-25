@@ -150,6 +150,69 @@ for want, texts in LOOSE.items():
         for text in texts: check("known as finished: " + text, reflex.shaped(text), reflex.plain(text))
 print(f"     {sum(got == [want] for _, want, got in done)} of {len(done)} loose ones at once, {sum(any(at_once(x, d=UP)) for x in ALIKE)} of {len(ALIKE)} lookalikes")
 
+# ---- an accent, the way the ears write it --------------------------------------------------------
+ACCENTS = {"close dis tap": "close this tab", "clothes this tab": "close this tab", "Can you scroll don a bit?": "scroll down", "scrawl down": "scroll down", "scroll op": "scroll up", "scroll to ze bottom of ze page": "scroll to the bottom",
+           "Pose the video, please.": "pause", "paws it": "pause", "pause eat": "pause", "mood it": "mute", "un mute": "unmute", "Wolume up.": "volume up", "turn the wolume don": "volume down", "turn it op": "volume up", "set de wolume to forty": "volume to 40",
+           "Go to the next tap.": "next tab", "neck tab": "next tab", "prewious tab": "previous tab", "go beck": "go back", "re fresh dis page": "refresh", "exit full scream": "exit full screen"}
+for text, meant in ACCENTS.items():
+    got = at_once(text, Elsewhere); check(f"meant as {meant!r}: " + text, any(got) and got == at_once(meant, Elsewhere) and reflex.shaped(text), got)
+for text in ("close this tap", "close the tap", "close the clothes tab", "on mute", "mood", "it's moot", "mood music", "pose", "pose this question", "boss it", "tone it down", "go pack", "go town", "go done", "page done", "I need a valium", "lost tab", "go to the previews tab",
+             "last tap dance", "scroll to the button", "scroll town hall", "volume app", "turn dis on", "don't mood it", "did you pose the video", "foreword", "scrawl", "da vinci", "neck pain", "go to the Nest tab", "nest tab", "rezoom"):
+    check("no accent, or not certain: " + text, not any(at_once(text, Elsewhere)), at_once(text, Elsewhere))
+for text in ("delete dis", "erase dat", "clear dis", "send dis", "send dat message", "buy dis", "post dis", "undo dat", "yes dis", "do dat", "close dis"):
+    check("nothing that erases, sends or answers is mended: " + text, not any(at_once(text, Elsewhere)) and reflex.plain(text).split()[-1] != "this" and words.verdict(text) == words.verdict(reflex.plain(text)), reflex.plain(text))
+check("more may come after it: mute dis(cord)", reflex.half("mute dis") and reflex.half("refresh dat"))
+
+# ---- everyday words for sound, songs and pages, and scrolling by itself -----------------------------
+EVERYDAY = {
+    ("scroll", "down"): ["Scroll down slightly.", "scroll downwards a bit", "scroll down just a touch"], ("scroll", "bottom"): ["Go to the end of the page", "Go all the way to the bottom of the page."],
+    ("page", "back"): ["Go back again.", "go one page back", "back to the page before"], ("page", "reload"): ["refresh the web page"],
+    ("pc", "pause"): ["Just pause it for now.", "turn the music off", "would you mind turning that song off"], ("pc", "play"): ["Un-pause it.", "press play again", "resume playback"],
+    ("pc", "next"): ["skip the current song", "Move on to the next track"], ("pc", "previous"): ["go back to the last song", "play the previous track"],
+    ("pc", "mute"): ["Turn the sound off.", "mute this video", "put it on mute"], ("pc", "unmute"): ["Un-mute it.", "take it off mute"],
+    ("pc", "louder"): ["Could you make it a little louder, please?", "turn it up a notch", "raise the volume a bit", "turn it back up", "crank it up"], ("pc", "quieter"): ["A bit quieter.", "lower the volume", "turn that down a touch", "turn it down slightly"],
+    ("full", "full screen"): ["enter full screen", "make this video full screen"], ("unfull", "normal size"): ["come out of full screen", "take it out of full screen"],
+    ("roll", "until you say stop"): ["Keep scrolling until I tell you to stop", "start scrolling through my feed slowly", "Keep scrolling, I'm not there yet", "scroll down slowly while I read", "auto scroll please"]}
+for want, texts in EVERYDAY.items():
+    for text in texts: check("everyday words: " + text, at_once(text) == [want], at_once(text)); check("known as finished: " + text, reflex.shaped(text), reflex.plain(text))
+for text in ("Go back to the drawing board.", "Turn it up to the editor.", "Pause for a second, I'm thinking.", "Go back again to the pricing table", "Go down the list and tell me the names", "Go to the end of the document", "Make it louder than the vocals", "A bit louder than yesterday",
+             "Lower the volume of emails", "Raise the price a bit", "Bring it up", "Lower it", "Turn the sound off for notifications", "Turn the lights off", "Turn the video off", "Mute the group chat", "Take it back", "Take it off", "Play the last song on the list", "Skip the current step", "Skip the intro",
+             "Don't make it louder", "Don't turn the music off", "Is it a bit louder?", "Scroll slightly", "scroll down a couple of times", "Hit the back button", "Enter full name", "Exit the meeting",
+             "Keep in mind that scrolling is broken", "Keep the scroll position", "Continue without scrolling", "Go stop the auto scroll", "Keep the page from scrolling", "Start a note about slow scrolling", "Continue working on the scroll feature", "Scroll wheel is slowly dying", "Continue to stop scrolling",
+             "Keep the header fixed while scrolling", "Keep scrolling to the pricing part"):
+    check("only sounds like it: " + text, not any(at_once(text)), at_once(text))
+now = time.perf_counter(); [f((x * 3000)[:3000] + "zz") for f in (reflex.plain, reflex.rolls) for x in ("scroll down a bit ", "turn it up a bit ", "keep scrolling through ", "until i ", "a")]
+check("long talk is looked at quickly", time.perf_counter() - now < 2, time.perf_counter() - now)
+# ---- he takes a word back: what he no longer wants is not done ---------------------------------------
+class Handy(Desktop):
+    def has(self, name): return name in ("discord", "calculator", "spotify")
+    def running(self, name): return dict(window_id=7) if self.has(name) else None
+def does_first(text):
+    """What is done before the brain is asked, by its kind and name."""
+    out = []
+    for piece in tongue.parts(text):
+        if not (r := reflex.find(piece, Page(), desktop=Handy())): return out + ["brain"]
+        out.append(f"{r.kind} {r.name}")
+    return out
+for text in ("Open Spotify. Um, my mistake, open Discord.", "Open Spotify. Open Discord instead.", "Close Spotify. Hang on, don't close it.",
+             "Open Discord and close Spotify. Don't close Spotify.", "Open Spotify and open Discord. Actually, never mind the first part.", "Pause it. Wait, don't pause it.", "Set the volume to 50. Hmm, make it 30.", "Open Spotify, no wait, Discord",
+             "Search for cats, no wait, dogs", "search for cats I mean dogs", "Search YouTube for cats. Sorry, dogs.", "Look for a hotel in Leeds, or rather Bath", "Search for cats. Search for dogs instead.", "Open Discord and then search for cats, no, dogs",
+             "Remind me in ten minutes to call Sam, no, Anna", "Remind me to call Sam, I mean Anna, in ten minutes", "Remind me at nine to call Sam, sorry, Anna", "Set a timer for 5 minutes for the pasta, sorry, the rice", "Remind me in ten minutes to call Sam. Actually, never mind.", "Open Spotify. Scratch that. Open Discord."):
+    got = does_first(text); check("taken back, so the brain hears all of it: " + text, got == ["brain"], got)
+for text in ("Open Discord, open Spotify.", "Can you open Discord, can you open Spotify", "Search for cats, search for dogs"):
+    got = does_first(text); check("two wishes, and none is dropped: " + text, got == ["brain"], got)
+got = does_first("Open Discord. Right, now open Spotify."); check("the second of two wishes is not dropped either", got in (["brain"], ["app discord", "brain"], ["app discord", "app spotify"]), got)
+for text in ("Search for running shoes and then close the other tab", "Search for shoes on Amazon and show me the cheapest one", "Search for Adele and turn it up", "Search for solana and turn down the volume"):
+    got = does_first(text); check("a search and something else: neither searched for as one, nor done too early: " + text, got == ["brain"], got)
+for text, want in {"Close Spotify, sorry, close Discord": ["close discord"], "Open Spotify. Well, actually, open Discord.": ["app discord"], "Open Spot, open Spotify": ["app spotify"], "Can you open the, can you open Discord?": ["app discord"], "Go back, go back": ["page back"], "Open Discord. Okay, now open Spotify.": ["app discord", "app spotify"],
+                   "Sorry, open Discord.": ["app discord"], "No, open Discord.": ["app discord"], "Search for sorry by Justin Bieber": ["search results for sorry by justin bieber"], "Search for love actually": ["search results for love actually"],
+                   "Search for no country for old men": ["search results for no country for old men"], 'Search for "Yes, no, maybe"': ["search results for Yes, no, maybe"], "Search for Paris, Texas": ["search results for paris texas"],
+                   "Remind me in ten minutes to say sorry to Anna": ["timer 10 minutes, to say sorry to Anna"], "Scratch that.": ["erase erase"]}.items():
+    got = does_first(text); check("what he means is clear, so it is done at once: " + text, got == want, got)
+FORM = "Put 5 in the quantity of the lamp and save it"
+for text in ("Never mind the last part.", "Actually, never mind the saving.", "Sorry, put 6.", "I mean six.", "Not the lamp, the desk."): check("a change to what is being done: " + text, words.goes_on(FORM, text))
+for text in ("Never mind.", "Never mind the last part, stop.", "Stop.", "Open Spotify.", "Thanks."): check("  and this is none: " + text, not words.goes_on(FORM, text))
+
 # ---- talk that ends in the name of a button ----------------------------------------------------
 class Buttons(Page): body = [row(n, "Button", x) for n, x in enumerate("Like Follow Share Subscribe Save Post Reply Delete Home".split(), 1)]
 for text in ("Do you like it?", "do you like", "do you follow", "maybe like", "you should follow", "you can share", "can we post", "you could subscribe", "maybe delete", "like or whatever", "why don't you reply", "feel free to share", "do you close Discord", "do you pause"):
@@ -159,6 +222,21 @@ for text, name in {"follow": "Follow", "can you subscribe": "Subscribe", "please
 
 for text in ("You can look at Chase again", "you should run my morning routine", "maybe remind me", "we can write that down"):
     check("the add-ons get every word: " + text, reflex.plain(text) == " ".join(words.clean(text)), reflex.plain(text))
+
+# ---- stutters_and_restarts: "o-o-open the, uh, the YouTube tab" ----------------------------------------------------
+class Shelf(Page): body = [row(1, "Edit", "Search"), row(2, "Button", "Settings"), row(3, "Button", "Go"), row(4, "Button", "Like")]
+for text, same in {"o-o-open YouTube": "open YouTube", "Sc- scroll down": "scroll down", "p, p, pause it": "pause it", "R... r... refresh the page": "refresh the page", "scroll, uh, down a, um, bit": "scroll down a bit", "go to the, uh, the YouTube tab": "go to the YouTube tab",
+                   "can you can you go to the go to the YouTube tab": "go to the YouTube tab", "scroll, like, down": "scroll down", "click on s-s-settings": "click on settings", "Set a timer for um ten minutes": "set a timer for ten minutes", "Remind, uh, me in ten minutes to call Sam": "remind me in ten minutes to call Sam",
+                   "Google, uh, best pizza": "google best pizza", "I'm b... b... back": "I'm back", "click Settings": "Settings"}.items():
+    check("the same as without the stutter: " + text, at_once(reflex.gist(text), Shelf) == at_once(reflex.gist(same), Shelf), at_once(reflex.gist(text), Shelf))
+for text in ("search for New York New York", "search for t-t-today", "search for you know who", "write to Sam that that is, like, fine", "remind me to buy yo-yo strings strings", 'click "the the"', "play the the", "play like like that", "click Go Go", "open Duran Duran",
+             "click like", "click like on the first post", "open the e-mail", "run the t-test", "re-read it", "Bora-Bora", "press p, pause it", "open the ER chart", "uh huh", "scroll down um", "twenty twenty", "next, next", "open Twitter, I mean, YouTube", "No\u2014 notifications are off"):
+    check("nothing is taken out: " + text, reflex.once(reflex.smooth(reflex.SOUNDS.sub("", text) if not reflex.HIS_WORDS.search(text) else text)) == text, reflex.once(reflex.smooth(text)))
+check("\"click Go Go\" does not press Go", at_once("click Go Go", Shelf) == [None], at_once("click Go Go", Shelf))
+for text in ("s-s-stop", "St- stop", "s... s... stop", "st stop", "c-cancel that", "n-never mind", "stop, um, stop it"): check("a stop that is hard to say is one: " + text, words.is_stop(text))
+for text in ("s-stop and think", "stop um the music", "don't, uh, stop", "s, settings", "Uh, hold on."): check("no stop: " + text, not words.is_stop(text))
+for text in ("y-yes", "y-y-yes", "um, s- sure, s- send", "yes yes yeah no"): check("a yes gets no easier: " + text, words.verdict(text) is not True, words.verdict(text))
+check("a way of listening: h-hold on a second", words.mode("h-hold on a second") == "hold", words.mode("h-hold on a second"))
 
 # ---- a drawing of ours, and something of his -----------------------------------------------------
 q = lambda text, d: (d.quick(reflex.plain(text), None) or {})
@@ -171,6 +249,54 @@ check("a part of a bigger drawing is not all of it", not q("get rid of the arrow
 check("a circle goes and the diagram stays: not decided here", not q("hide the arrow", drawing("ring", "arrow", batches=2)))
 d = UP; d.host.terppilot = None; t = time.perf_counter(); [at_once(x, d=d) for x in ALIKE]; ms = 1000 * (time.perf_counter() - t) / len(ALIKE)
 check("deciding takes next to nothing", ms < 5, ms); print(f"     {ms:.2f} ms for one sentence")
+
+# ---- spoken addresses, and which site is meant -------------------------------------------------
+def titled(*labels): return lambda: Fake(at=dict(window_id=1), url=Page.url, tabs=[tab(20, "A song - YouTube", True)] + [tab(30 + i, x) for i, x in enumerate(labels)], body=Page.body, tap=lambda: None)
+
+
+for text, address in {"Go to news dot y combinator dot com slash newest": "news.ycombinator.com/newest", "Go to News.YCombinator.com.": "news.ycombinator.com/", "go to w w w dot bbc dot co dot uk": "www.bbc.co.uk/", "Go to B.B.C. dot co dot uk": "bbc.co.uk/",
+                      "open stack overflow dot com": "stackoverflow.com/", "So, um, go to github.com, thanks.": "github.com/", "Open https://github.com/OnlyTerp/TerpPilot": "github.com/OnlyTerp/TerpPilot", "go to reddit dot com forward slash r slash programming": "reddit.com/r/programming"}.items():
+    check("the address he said: " + text, at_once(text) == [("go", "https://" + address)], at_once(text))
+for text in ("go to hacker news dot com", "go to my bank dot com", "go to reddit dot com slash r slash world news", "go to example.com/logout", "go to example dot com slash account slash delete", "go to example.com/setup.exe", "go to example.com?q=1", "open sam@example.com", "don't open example.com",
+             "I was on example.com yesterday", "go to github dot com slash", "google.com", "search eBay for shoes", "search for shoes on eBay", "search google drive for taxes", "search for boots on amazon.co.uk", "search my inbox for invoices", "search for lamps on bestbuy.com"):
+    check("no other site than the one he said: " + text, at_once(text) == [None], at_once(text))
+for text, name in {"search youtube.com for cats": ("search", "results for cats"), "look up boots on Amazon.com": ("site", "amazon results for boots"), "search notion templates for students": ("search", "results for notion templates for students"), 'search for "cats on ebay"': ("search", "results for cats on ebay"),
+                   "open the discord website": ("go", reflex.HOMES["discord"]), "open discord in the browser": ("go", reflex.HOMES["discord"]), "open discord": ("app", "discord")}.items():
+    check("searched and opened where he said: " + text, at_once(text) == [name], at_once(text))
+for name, talk, own in (("amazon", "Amazon rainforest - Wikipedia", "Amazon.com. Spend less. Smile more."), ("github", "How I use GitHub at work - Example Blog", "Issues \u00b7 a/b \u00b7 GitHub"), ("facebook", "Facebook shares fall - Example News", "(20+) Facebook"), ("notion", "The notion of time - Example", "Notion"),
+                        ("reddit", "My Reddit story - Example Blog", "Cats in boxes : r/cats"), ("gemini", "Gemini horoscope today - Example", "Google Gemini"), ("wikipedia", "Why Wikipedia works - Example", "Wikipedia, the free encyclopedia")):
+    check(f"a tab that only speaks of {name} is not {name}", at_once("go to " + name, titled(talk)) == [("go", reflex.HOMES[name])] and at_once("go to " + name, titled(talk, own)) == [("tab", own)], at_once("go to " + name, titled(talk, own)))
+check("the app, where he says the app", at_once("open the discord app", titled("Discord | Friends")) == [("app", "discord")] and at_once("open discord", titled("Discord | Friends")) == [("tab", "Discord | Friends")])
+check("an address is not finished while more of it can come", not any(map(reflex.shaped, ("go to bbc dot co", "go to news dot y combinator", "go to github dot com slash", "go to reddit dot com slash r"))) and reflex.shaped("go to github dot com") and reflex.shaped("click the dot"))
+t = time.perf_counter(); [(reflex.find(x, Page(), desktop=Desktop()), reflex.shaped(x)) for x in ("go to " + "a dot " * 500, "go to a.com" + "/a" * 1500 + "?", "search " + "a on ebay " * 300, "search " + "a." * 1500)]
+check("a very long text holds nothing up", time.perf_counter() - t < 1, time.perf_counter() - t)
+
+# ---- the right button, tab or site for a name that is slightly off (aim) ---------------------------
+def aimed(text, labels, tabs=("Start page",), roles={}):
+    """What these words would press, among buttons and tabs with these names."""
+    class There(Page): url, tabs, body = "https://a.example/", [], [row(n, roles.get(x, "Button"), x) for n, x in enumerate(labels, 1)]
+    There.tabs = [tab(100 + n, x, not n) for n, x in enumerate(tabs)]; r = reflex.find(text, There(), desktop=Desktop())
+    return r and (r.kind, r.value["label"] if isinstance(r.value, dict) else r.name)
+for text, name in {"Click on Kristen.": "Kristin", "click Robin Hale": "Robyn Hale", "um, click on Micheal": "Michael", "Open Beyonce, please.": "Beyonc\u00e9", "click Theos list": "Theo's list", "Click Login.": "Log in", "press wifi": "Wi-Fi", "Open episode three.": "Episode 3"}.items():
+    check("another spelling of the same name: " + text, aimed(text, [name, "Cancel"]) == ("click", name), aimed(text, [name, "Cancel"]))
+for said, there in {"contact": "Contract", "conversions": "Conversations", "changes": "Charges", "shopping": "Shipping", "spending": "Sending", "unlock": "Unblock", "training": "Trailing", "inactive": "Interactive", "message": "Massage", "Marina": "Martina", "Fernanda": "Fernando",
+                    "Alexander": "Alexandra", "Daniel": "Danielle", "retired": "Retried", "order 1234567": "Order 1234568", "subscribe": "Subscribed", "follow": "Unfollow", "step four": "Step 3"}.items():
+    check(f"{said} is not {there}", aimed("click on " + said, [there, "Cancel"]) is None, aimed("click on " + said, [there, "Cancel"]))
+for text, labels, want in (("Show more.", ["More", "Show more"], ("click", "Show more")), ("show more", ["More", "Show more", "Show more"], None), ("show me more", ["More"], None), ("click more", ["More"], ("click", "More")), ("select all", ["All"], None), ("show all", ["All"], ("click", "All")),
+                           ("go on", ["On", "Off"], None), ("click on", ["On", "Off"], None), ("go live", ["Live"], None), ("go to the next page", ["Next page", "Next page", "Next"], None), ("go to my inbox", ["Chat", "Meet"], None), ("check my messages", ["Chat", "Meet"], ("click", "Chat"))):
+    check(f"{text!r} among {labels}", aimed(text, labels) == want, aimed(text, labels))
+about = ("Start page", "Linear algebra - Wikipedia", "The notion of time - Blog", "How I left Discord - YouTube", "Spotify stock falls | CNBC")
+for text, want in {"go to linear": ("go", "linear"), "open Notion": ("go", "notion"), "open discord": ("app", "discord"), "go to spotify": ("go", "spotify"), "go to the linear tab": ("tab", about[1]), "go to wikipedia": ("tab", about[1])}.items():
+    check("a tab about it is not the site: " + text, aimed(text, [], about) == want, aimed(text, [], about))
+real = ("Start page", "(2) WhatsApp", "Untitled \u2013 Figma", "Amazon.com: desk lamp", "Feed | LinkedIn", "ada/lamps: small lamps \u00b7 GitHub", "ChatGPT", "\u2022 Discord | Friends", "Best lamps? : r/lamps", "(3) Reports - Northbank")
+for text, n in {"open what's app": 1, "go to figma": 2, "go back to Amazon": 3, "Go to Linked In.": 4, "open git hub": 5, "open Chat GPT": 6, "switch to discord": 7, "go to reddit": 8, "go to reports": 9}.items():
+    check("the site's own tab: " + text, aimed(text, [], real) == ("tab", real[n]), aimed(text, [], real))
+strip = ("Start page", "New York Times", "First Bank - Login", "lofi - YouTube")
+for text, want in {"open a new tab": None, "go to the first tab": ("tab", strip[0]), "switch to the third tab": ("tab", strip[2]), "go to the ninth tab": None, "close the first tab": None, "close the new tab": None, "click on the YouTube tab please": ("tab", strip[3]), "close the YouTube tab": ("close tab", strip[3])}.items():
+    check("which tab: " + text, aimed(text, ["YouTube", "New"], strip) == want, aimed(text, ["YouTube", "New"], strip))
+two = ("Start page", "a - YouTube", "b - YouTube"); check("one of two is not closed by guessing, the one he is in is", aimed("close the YouTube tab", [], two) is None and aimed("close the YouTube tab", [], two[1:]) == ("close tab", two[1]))
+check("the page's own Code tab, not a tab with that word in its title", aimed("go to the code tab", ["Code"], ("Start page", "Claude Code docs")) == ("click", "Code"))
+t = time.perf_counter(); [f(x) for x in ("a" * 3000, "click " + "ab " * 1000, "th" * 1500) for f in (reflex.heard, reflex.written, reflex.plain)]; ms = 1000 * (time.perf_counter() - t); check("a very long name is no trouble", ms < 200, ms)
 
 # ---- what a yes was for ----------------------------------------------------------------------
 me = pilot.TerpPilot(None, None, lambda *a: False)

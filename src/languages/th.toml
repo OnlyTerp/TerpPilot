@@ -263,6 +263,10 @@ snooze = ["เลื่อนปลุก[ไปก่อน|ออกไป|อ
 "leave the call" = ["ออกจาก(สาย|การโทร|ห้องประชุม|การประชุม)"]
 
 [th.says]
+"You have a reminder." = "คุณมีการเตือนความจำ"
+"While others saw your screen: {}" = "ระหว่างที่คนอื่นเห็นหน้าจอของคุณ: {}"
+"This comes from your phone." = "สิ่งนี้มาจากโทรศัพท์ของคุณ"
+"Asked from the phone {}." = "ถามมาจากโทรศัพท์ {}"
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "นี่คือเกม และในเกมจะไม่กดหรือพิมพ์อะไรเลย ถ้าไม่ใช่เกม ให้พูดว่า นี่ไม่ใช่เกม"
 "{} is a game now. I leave it alone." = "ตอนนี้ {} ถือเป็นเกม จะไม่ไปยุ่งกับมัน"
 "{} is not a game. I work in it as usual." = "{} ไม่ใช่เกม จะทำงานในนั้นตามปกติ"
@@ -578,6 +582,8 @@ schedule = ["วันที่ {n}[ (มกราคม|กุมภาพั�
 not = ["เปิดโหมด"]
 
 [th.presses]
+backs = ["ยกเลิก", "ย้อนกลับ", "กลับ", "เก็บไว้"]
+pushes = ["กด", "คลิก"]
 on = ["(ดำเนินการต่อ|ต่อไป|ถัดไป|ตกลง|โอเค)", "(เสร็จสิ้น|เสร็จ|ใช้|เริ่ม|บันทึก|เข้าใจแล้ว|ฉันเข้าใจ|ฉันแน่ใจ)"]         # buttons that only go on, or say yes without saying to what
 unsubscribe = ["[ยก]เลิกการสมัคร", "[ยก]เลิกการสมัครรับ[ข้อมูล|ข่าวสาร|อีเมล|จดหมายข่าว]", "[ยก]เลิก[การ]รับ(ข่าวสาร|ข่าว|อีเมล|เมล|จดหมายข่าว|ข้อมูล|จดหมาย)", "ยกเลิก[การเป็น]สมาชิก", "(หยุดรับ|ไม่รับ)(อีเมล|ข่าวสาร|จดหมายข่าว)", "ยกเลิกการบอกรับ"]
 block = ["บล็อก", "บล็อค", "บล๊อก", "บล๊อค", "ขึ้นบัญชีดำ"]
@@ -602,6 +608,16 @@ never = ["อย่า", "อย่าเพิ่ง", "ไม่", "ไม่�
 spares = ["[ยก]เลิก[การ](บล็อก|บล็อค)", "ปลด[การ](บล็อก|บล็อค)", "(บัญชี|ผู้ใช้|ผู้ติดต่อ|รายชื่อ|รายการ|หมายเลข|เบอร์|คน|ผู้ส่ง|เว็บไซต์)ที่[ถูก|คุณ]บล็อก[ไว้|แล้ว]", "รายการบล็อก", "ตัวบล็อกโฆษณา", "บล็อกโฆษณา", "บล็อก(ป๊อปอัป|ป๊อปอัพ)", "บล็อกโค้ด", "เพิ่มบล็อก", "ส่งแล้ว", "รายการที่ส่ง", "ส่งออก", "(รายการ|ข้อความ|ไฟล์|รูปภาพ|อีเมล)ที่ลบ[แล้ว|ล่าสุด]", "ที่ลบล่าสุด", "ยกเลิกการลบ", "แชร์แล้ว", "แชร์กับ(ฉัน|คุณ)", "จ่ายแล้ว", "ชำระ[เงิน]แล้ว", "ยืนยัน[ตัวตน]แล้ว"]
 
 [th.cards]
+"Go on with the routine" = "ทำรูทีนต่อ"
+"Pause the routine" = "พักรูทีนไว้"
+"Forget the last run" = "ลืมการทำงานครั้งล่าสุด"
+"Start the last run over" = "เริ่มการทำงานครั้งล่าสุดใหม่ตั้งแต่ต้น"
+"Leave out a step and go on with the last run" = "ข้ามหนึ่งขั้นตอนแล้วทำครั้งล่าสุดต่อ"
+"Go on with the last run" = "ทำครั้งล่าสุดต่อ"
+"Take this out of {}" = "เอาสิ่งนี้ออกจาก {}"
+"Forget this note about {}" = "ลืมโน้ตนี้เกี่ยวกับ {}"
+"Forget these {} notes about {}" = "ลืมโน้ต {} รายการนี้เกี่ยวกับ {}"
+"Forget what I learned from you" = "ลืมสิ่งที่เรียนรู้จากคุณ"
 "Start a lesson of {} steps from a file" = "เริ่มบทเรียน {} ขั้นตอนจากไฟล์"
 "Save a lesson of {} steps as a file" = "บันทึกบทเรียน {} ขั้นตอนเป็นไฟล์"
 "Listen to what this PC plays, {}" = "ฟังเสียงที่เครื่องนี้เล่น {}"
@@ -801,6 +817,11 @@ spares = ["[ยก]เลิก[การ](บล็อก|บล็อค)", "�
 "Do these {} now" = "ทำ {} อย่างนี้ตอนนี้"
 
 [th.about]
+"Corrections: {}" = "การแก้ไข: {}"
+"Quick ways: {}" = "วิธีลัด: {}"
+"What you told me to remember stays" = "สิ่งที่คุณบอกให้จำไว้ยังอยู่"
+"What I noticed you ask for often goes too, and that part cannot come back" = "สิ่งที่สังเกตว่าคุณขอบ่อยจะหายไปด้วย และส่วนนั้นเรียกคืนไม่ได้"
+"the ways and corrections I learned, and what else is in memory.md" = "วิธีทำและการแก้ไขที่เรียนรู้มา และสิ่งอื่นที่อยู่ใน memory.md"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "เสียงของคนอื่นในสายจะถูกฟังด้วย ข้อมูลจะอยู่ในหน่วยความจำเท่านั้น และหายไปเมื่อคุณสั่งหยุด ระหว่างที่คุณคุยกับโปรแกรมนี้ บริการเสียงที่คุณใช้จะได้รับประโยคที่มีคำนั้น"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "หนึ่งบรรทัดใน .accessibility.properties ในโฟลเดอร์ผู้ใช้ของคุณ มีผลกับทุกโปรแกรม Java ที่คุณเปิดหลังจากนี้ โปรแกรมที่มาพร้อม Java แบบตัดทอนอาจเปิดไม่ขึ้นจนกว่าคุณจะพูดว่า: switch Java's bridge off"
 "At {}. The picture is in {}" = "ที่ {} รูปอยู่ใน {}"

@@ -127,7 +127,7 @@ def rules():
     for use in ("local", "chatgpt"): s = session(use == "local", Speakers()); s.whose = Whose(s.mixed); check(f"the ears of the app hand it every phrase ({use})", s.new_ears(dict(voice=dict(use=use), ears={})).whose is s.whose)
     app.Ears = was; s = session(True, Speakers()); w = s.whose = Whose(s.mixed); his(w); s.door, s.goes_on, s.renew_voice, s.logs, s.desktop, s.rests, s.before, s.shut = threading.RLock(), True, None, Path(tempfile.gettempdir()) / "none", Fake(eager=False), lambda: None, lambda: "", lambda: None; s.ears.model, s.voice.hang_up = None, lambda: None
     def call(goes_on):          # as far as the ears, which are missing here
-        s.goes_on = goes_on; mkdir, Path.mkdir = Path.mkdir, lambda *a, **k: (_ for _ in ()).throw(OSError("no log")); s.full = lambda e: None
+        s.goes_on, s.fell = goes_on, time.time(); mkdir, Path.mkdir = Path.mkdir, lambda *a, **k: (_ for _ in ()).throw(OSError("no log")); s.full = lambda e: None
         try: s.open("", None)
         except RuntimeError: pass
         finally: Path.mkdir = mkdir

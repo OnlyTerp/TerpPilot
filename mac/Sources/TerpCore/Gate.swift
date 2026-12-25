@@ -119,8 +119,24 @@ public enum Gate {
     private static func acts(_ name: String) -> Bool { does(name, 4) || { let p = plain(name); return p != name && does(p, 4) }() }
     private static func does(_ name: String, _ most: Int) -> Bool { name.split(separator: " ").count <= most && (strong.start(name) != nil || first.has(name) || grown.start(name) != nil || foreign(name)) }
 
+    /// In Terp's own window are the switches that say what it may do and look at, whatever is written on them. A page could talk the brain into turning them, so nothing there happens without a yes.
+    static func isOwn(_ bundle: String) -> Bool { !bundle.isEmpty && (bundle.lowercased() == "com.onlyterp.terppilot" || bundle == Bundle.main.bundleIdentifier) }
+    private static func own(_ step: Step, _ s: Screen) -> String? {
+        guard isOwn(s.bundle) else { return nil }
+        let name = s.row(step.id)?.name.flat ?? "", at = "in my own window, where my settings are"
+        switch step.act {
+        case "click": return "Press \(name.isEmpty ? "a button without a name" : "“\(whole(name, 200))”") \(at)"
+        case "set": return "Set \(name.isEmpty ? "a control without a name" : "“\(whole(name, 200))”") to “\(whole(step.string("value") ?? ""))” \(at)"
+        case "type", "replace": return "Type “\(whole(step.string("text") ?? ""))” \(at)"
+        case "key": return "Press \(step.string("keys") ?? "a key") \(at)"
+        case "menu": return "Choose \(step.strings("path").joined(separator: " › ")) \(at)"
+        default: return nil
+        }
+    }
+
     /// What to ask first, or nothing. `typed` is the box last written in, and what. `picked`: something may have been selected since then.
     static func risk(_ step: Step, _ s: Screen, typed: (box: String, text: String)?, spoken: String? = nil, known: @autoclosure () -> String = "", picked: Bool = false) -> String? {
+        if let q = own(step, s) { return q }
         let app = s.app.isEmpty ? "this app" : s.app
         switch step.act {
         case "set", "type", "key", "replace":

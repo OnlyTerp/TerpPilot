@@ -104,6 +104,8 @@ not = ["(早上|上午|下午|晚上|中午)好", "第{n}点", "第{n}點", "[�
 
 # effects.py knows the buttons in Chinese already. These are the nouns, and how he says it himself.
 [zh.presses]
+backs = ["取消", "返回", "后退", "保留", "後退"]
+pushes = ["按", "点击", "點擊", "点", "點"]
 on = ["(继续|繼續|下一步|确定|確定|好|好的)", "(完成|应用|套用|开始|開始|保存|儲存|我知道了|知道了|我明白|我了解|我确定|我確定)"]         # buttons that only go on, or say yes without saying to what
 leave = ["离开群", "离开该群", "离开社群", "退出社群", "退出社区", "离开服务器", "离开频道", "離開群", "離開社群", "離開伺服器", "離開頻道", "退出该群", "退出此群", "退出這個群"]
 unfriend = ["删除朋友", "刪除朋友", "解除朋友", "刪除聯絡人", "删除联系人"]
@@ -253,6 +255,10 @@ snooze = ["贪睡", "再睡一会[儿]", "再睡一會[儿]", "再让我睡一�
 "leave the call" = ["(离开|退出|離開)(通话|通話|会议|會議)", "挂断電話", "挂断通话", "挂断通話", "掛斷电话", "掛斷通话", "掛斷通話"]
 
 [zh.says]
+"You have a reminder." = "你有一条提醒。"
+"While others saw your screen: {}" = "别人看到你的屏幕时：{}"
+"This comes from your phone." = "这是从你的手机发来的。"
+"Asked from the phone {}." = "从手机 {} 发来的询问。"
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "这是游戏，我从不在游戏里按键或打字。如果不是游戏，请说：这不是游戏。"
 "{} is a game now. I leave it alone." = "{} 现在算作游戏，我不会碰它。"
 "{} is not a game. I work in it as usual." = "{} 不是游戏，我会照常在里面操作。"
@@ -552,6 +558,16 @@ blank = "空格"
 "{} things are late: {}. Should I do that now?" = "有 {} 件事已经过了时间：{}. 要我这样做吗？"
 
 [zh.cards]
+"Go on with the routine" = "继续例行程序"
+"Pause the routine" = "暂停例行程序"
+"Forget the last run" = "忘掉上一次运行"
+"Start the last run over" = "从头重新开始上一次运行"
+"Leave out a step and go on with the last run" = "跳过一步并继续上一次运行"
+"Go on with the last run" = "继续上一次运行"
+"Take this out of {}" = "把这个从 {} 里去掉"
+"Forget this note about {}" = "忘掉这条关于 {} 的笔记"
+"Forget these {} notes about {}" = "忘掉这 {} 条关于 {} 的笔记"
+"Forget what I learned from you" = "忘掉我从你那里学到的东西"
 "Start a lesson of {} steps from a file" = "从文件开始一个有 {} 个步骤的课程"
 "Save a lesson of {} steps as a file" = "把一个有 {} 个步骤的课程保存为文件"
 "Listen to what this PC plays, {}" = "收听这台电脑播放的声音，{}"
@@ -751,6 +767,11 @@ blank = "空格"
 "Do these {} now" = "现在做这 {} 件事"
 
 [zh.about]
+"Corrections: {}" = "纠正：{}"
+"Quick ways: {}" = "快捷方法：{}"
+"What you told me to remember stays" = "你让我记住的内容会保留"
+"What I noticed you ask for often goes too, and that part cannot come back" = "我注意到你常要求的事也会删除，而且这部分无法恢复"
+"the ways and corrections I learned, and what else is in memory.md" = "我学到的方法和纠正，以及 memory.md 里的其他内容"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "通话中其他人的声音也会被听到。内容只留在内存里，你停止后就会消失。你和我说话时，你使用的语音服务会收到带有那个词的句子"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "在你的用户文件夹的 .accessibility.properties 里写入一行。它对你之后启动的每个 Java 程序都有效。自带精简版 Java 的程序可能会无法启动，直到你说：switch Java's bridge off"
 "At {}. The picture is in {}" = "位置是 {}。图片在 {}"

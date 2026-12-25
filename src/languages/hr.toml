@@ -128,6 +128,8 @@ lead = ["molim te", "molim vas", "molim", "hej", "ej", "ajde", "hajde", "daj", "
 mine = ["moram", "mora", "moramo", "morate", "moraju", "moraš", "trebam", "treba", "trebamo", "trebaju", "trebao bih", "trebala bih", "trebao sam", "trebala sam", "mogu", "ne može", "možemo", "želim zapamtiti", "želim zapisati", "hoću zapamtiti", "pokušavam", "ću", "ćemo", "uvijek", "nikad", "uspijevam", "znam", "lako", "teško"]
 
 [hr.presses]
+backs = ["odustani", "otkaži", "poništi", "natrag", "zadrži"]
+pushes = ["pritisnut", "pritisnuti", "pritišćem", "kliknuti"]
 on = ["(nastavi|nastavite|dalje|sljedeće|sljedeći|u redu)", "(gotovo|završi|primijeni|pokreni|započni|spremi|razumijem|siguran sam|sigurna sam)"]         # buttons that only go on, or say yes without saying to what
 unsubscribe = ["(otkaži|otkažite|otkazati) [moju |svoju ]pretplatu", "(odjavi|odjavite) [moju |svoju ](pretplatu|newsletter)", "otkaži (članstvo|newsletter|bilten)", "(odjavi|odjavite) (se|me) [s |sa |od ](newslettera|biltena|popisa|popisa za slanje|mailing liste|liste)", "odjava (pretplate|s newslettera|s popisa)",
     "ukini pretplatu", "prekini pretplatu"]
@@ -293,6 +295,10 @@ snooze = ["(odgodi|odgodite|odgoditi) [alarm|budilicu|podsjetnik]", "(probudi|po
 "leave the call" = ["(napusti|izađi iz) (poziv|poziva|sastanak|sastanka)"]
 
 [hr.says]
+"You have a reminder." = "Imaš podsjetnik."
+"While others saw your screen: {}" = "Dok su drugi vidjeli tvoj zaslon: {}"
+"This comes from your phone." = "Ovo dolazi s tvog telefona."
+"Asked from the phone {}." = "Upitano s telefona {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "To je igra, a u igrama nikad ništa ne pritišćem i ne upisujem. Ako nije igra, reci: ovo nije igra."
 "{} is a game now. I leave it alone." = "{} je sada igra. Ne diram ništa u njoj."
 "{} is not a game. I work in it as usual." = "{} nije igra. Ondje radim kao i inače."
@@ -592,6 +598,16 @@ blank = "praznina"
 "{} things are late: {}. Should I do that now?" = "Broj stavki koje kasne: {}. To su: {}. Napravit ću to sada. Smijem li?"
 
 [hr.cards]
+"Go on with the routine" = "Nastaviti rutinu"
+"Pause the routine" = "Pauzirati rutinu"
+"Forget the last run" = "Zaboraviti zadnje pokretanje"
+"Start the last run over" = "Zadnje pokretanje početi ispočetka"
+"Leave out a step and go on with the last run" = "Preskočiti korak i nastaviti zadnje pokretanje"
+"Go on with the last run" = "Nastaviti zadnje pokretanje"
+"Take this out of {}" = "Izbaciti ovo iz {}"
+"Forget this note about {}" = "Zaboraviti ovu bilješku o temi {}"
+"Forget these {} notes about {}" = "Zaboraviti ove bilješke ({}) o temi {}"
+"Forget what I learned from you" = "Zaboraviti ono što je naučeno od tebe"
 "Start a lesson of {} steps from a file" = "Pokrenuti lekciju iz datoteke, broj koraka: {}"
 "Save a lesson of {} steps as a file" = "Spremiti lekciju kao datoteku, broj koraka: {}"
 "Listen to what this PC plays, {}" = "Slušati ono što ovo računalo reproducira, {}"
@@ -791,6 +807,11 @@ blank = "praznina"
 "Do these {} now" = "Napraviti ovo sada, ukupno {}"
 
 [hr.about]
+"Corrections: {}" = "Ispravci: {}"
+"Quick ways: {}" = "Brzi načini: {}"
+"What you told me to remember stays" = "Ostaje ono što treba pamtiti na tvoj zahtjev"
+"What I noticed you ask for often goes too, and that part cannot come back" = "Briše se i zapažanje o tome što često tražiš, i taj se dio ne može vratiti"
+"the ways and corrections I learned, and what else is in memory.md" = "naučeni načini i ispravci te ostalo što je u memory.md"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "Čuju se i drugi ljudi u pozivu. Ostaje u memoriji i nestaje kad to zaustaviš. Dok razgovaraš sa mnom, glas koji koristiš dobiva rečenicu s tom riječi"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "Jedan redak u datoteci .accessibility.properties u tvojoj korisničkoj mapi. Vrijedi za svaki Java program koji pokreneš nakon toga. Onaj koji dolazi sa skraćenom Javom možda se neće htjeti pokrenuti dok ne kažeš: switch Java's bridge off"
 "At {}. The picture is in {}" = "Kod {}. Slika je u {}"

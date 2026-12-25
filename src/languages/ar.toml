@@ -199,6 +199,8 @@ lead = ["من فضلك", "لو سمحت", "لو سمحتي", "رجاء", "رجا
 mine = ["أنا", "نحن", "إحنا", "هو", "هي", "هم", "كان", "كانت", "كنت", "لم", "لن", "لا أحد", "ما حدا", "محدش", "علي أن", "عليه أن", "عليها أن"]
 
 [ar.presses]
+backs = ["إلغاء", "الغاء", "رجوع", "عودة", "احتفاظ", "إبقاء"]
+pushes = ["سأضغط", "أضغط", "اضغط", "الضغط"]
 on = ["(متابعة|تابع|استمرار|التالي|موافق|حسنا|حسنًا)", "(تم|إنهاء|تطبيق|بدء|ابدأ|حفظ|فهمت|أفهم|أنا متأكد|أنا متأكدة)"]         # buttons that only go on, or say yes without saying to what
 nouns = ["(مجموعة|المجموعة|جروب|الجروب|قروب|القروب|كروب|الكروب)", "(خادم|الخادم|سيرفر|السيرفر)", "(قناة|القناة|تشانل|التشانل)", "(محادثة|المحادثة|دردشة|الدردشة|شات|الشات)", "(مجتمع|المجتمع)", "(اجتماع|الاجتماع)", "(مكالمة|المكالمة)", "(غرفة|الغرفة)", "(فريق|الفريق)", "(مؤسسة|المؤسسة|منظمة|المنظمة)", "(مساحة العمل|مساحة عمل)", "(قائمة|القائمة)", "(مستخدم|المستخدم)", "(حساب|الحساب)", "(جهة اتصال|جهة الاتصال)", "(شخص|الشخص)", "(مرسل|المرسل)", "(رقم|الرقم)", "(نشرة|النشرة|النشرة البريدية|النشرة الإخبارية)", "(رسائل|الرسائل|البريد|إيميلات|الإيميلات)", "(الكل|الجميع|كل)", "(هذا|هذه)"]
 unsubscribe = ["الغاء الاشتراك"]
@@ -344,6 +346,10 @@ snooze = ["غفوة", "تأجيل المنبه", "(أجل|أجلي) المنبه
 "leave the call" = ["(غادر|اخرج من|اترك) (المكالمة|الاجتماع)"]
 
 [ar.says]
+"You have a reminder." = "لديك تذكير."
+"While others saw your screen: {}" = "بينما كان آخرون يرون شاشتك: {}"
+"This comes from your phone." = "هذا قادم من هاتفك."
+"Asked from the phone {}." = "مطلوب من الهاتف {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "هذه لعبة، وأنا لا أضغط ولا أكتب شيئًا في الألعاب أبدًا. إن لم تكن لعبة، فيكفي قول: هذه ليست لعبة."
 "{} is a game now. I leave it alone." = "{} الآن في قائمة الألعاب. لن ألمس شيئًا هناك."
 "{} is not a game. I work in it as usual." = "{} ليس لعبة. أعمل فيه كالمعتاد."
@@ -643,6 +649,16 @@ blank = "فراغ"
 "{} things are late: {}. Should I do that now?" = "عدد الأشياء المتأخرة {}: {}. سأنفذها الآن. هل أنفذ ذلك؟"
 
 [ar.cards]
+"Go on with the routine" = "متابعة الروتين"
+"Pause the routine" = "إيقاف الروتين مؤقتا"
+"Forget the last run" = "نسيان التشغيل الأخير"
+"Start the last run over" = "بدء التشغيل الأخير من جديد"
+"Leave out a step and go on with the last run" = "تخطي خطوة ومتابعة التشغيل الأخير"
+"Go on with the last run" = "متابعة التشغيل الأخير"
+"Take this out of {}" = "حذف هذا من {}"
+"Forget this note about {}" = "نسيان هذه الملاحظة عن {}"
+"Forget these {} notes about {}" = "نسيان هذه الملاحظات وعددها {} عن {}"
+"Forget what I learned from you" = "نسيان ما تعلمته منك"
 "Start a lesson of {} steps from a file" = "بدء درس من ملف، عدد خطواته {}"
 "Save a lesson of {} steps as a file" = "حفظ درس كملف، عدد خطواته {}"
 "Listen to what this PC plays, {}" = "الاستماع إلى ما يشغّله هذا الكمبيوتر، {}"
@@ -842,6 +858,11 @@ blank = "فراغ"
 "Do these {} now" = "تنفيذ هذه الأشياء الآن، وعددها {}"
 
 [ar.about]
+"Corrections: {}" = "التصحيحات: {}"
+"Quick ways: {}" = "الطرق السريعة: {}"
+"What you told me to remember stays" = "يبقى ما طلبت مني تذكره"
+"What I noticed you ask for often goes too, and that part cannot come back" = "يحذف أيضا ما لاحظت أنك تطلبه كثيرا، وهذا الجزء لا يمكن استرجاعه"
+"the ways and corrections I learned, and what else is in memory.md" = "الطرق والتصحيحات التي تعلمتها، وما يوجد أيضا في memory.md"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "يُسمع أيضًا الآخرون في المكالمة. يبقى ذلك في الذاكرة، ويزول عند إيقافه. وأثناء الحديث معي، يصل إلى خدمة الصوت المستخدمة الكلام الذي ترد فيه تلك الكلمة"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "سطر واحد في .accessibility.properties في مجلد المستخدم الخاص بك. يسري على كل برنامج Java يبدأ بعد ذلك. والبرنامج الذي يأتي مع نسخة Java مختصرة قد يرفض البدء حتى تُقال العبارة: switch Java's bridge off"
 "At {}. The picture is in {}" = "عند {}. الصورة موجودة في {}"

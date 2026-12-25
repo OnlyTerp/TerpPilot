@@ -101,6 +101,8 @@ more = { "jedna" = 1, "jednu" = 1, "jedno" = 1, "dve" = 2, "dvoch" = 2, "jednej"
 "poštu" = "Pošta"
 
 [sk.presses]
+backs = ["zrušiť", "storno", "späť", "ponechať", "nechať", "zachovať"]
+pushes = ["stlačiť", "stlačím", "kliknúť"]
 on = ["(pokračovať|ďalej|ďalší|ďalšie)", "(hotovo|dokončiť|použiť|spustiť|začať|uložiť|rozumiem|som si istý|som si istá)"]         # buttons that only go on, or say yes without saying to what
 unsubscribe = ["zrušiť (odber|môj odber|odbery|odoberanie|predplatné|moje predplatné|svoje predplatné)", "ukončiť (odber|predplatné|odoberanie)", "odhlásiť (odber|odbery|z odberu|sa z odberu|sa z newslettera|newsletter|odber noviniek)", "vypovedať (zmluvu|predplatné)"]
 block = ["zablokovať", "blokovať"]
@@ -257,6 +259,10 @@ snooze = ["(odlož|odložte|odložiť|posuň|posuňte) [ten ]budík [na neskôr|
 "leave the call" = ["opusti hovor", "opusti stretnutie", "ukonči stretnutie", "zlož hovor"]
 
 [sk.says]
+"You have a reminder." = "Máš pripomienku."
+"While others saw your screen: {}" = "Kým ostatní videli tvoju obrazovku: {}"
+"This comes from your phone." = "Toto prišlo z tvojho telefónu."
+"Asked from the phone {}." = "Otázka z telefónu {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "To je hra a v hrách nikdy nič nestláčam ani nepíšem. Ak to hra nie je, povedz: toto nie je hra."
 "{} is a game now. I leave it alone." = "{} je teraz hra. Nechávam to na pokoji."
 "{} is not a game. I work in it as usual." = "{} nie je hra. Pracujem tam ako zvyčajne."
@@ -556,6 +562,16 @@ blank = "medzera"
 "{} things are late: {}. Should I do that now?" = "Počet vecí, ktoré meškajú, je {}: {}. Mám to urobiť?"
 
 [sk.cards]
+"Go on with the routine" = "Pokračovať v rutine"
+"Pause the routine" = "Pozastaviť rutinu"
+"Forget the last run" = "Zabudnúť posledné spustenie"
+"Start the last run over" = "Začať posledné spustenie odznova"
+"Leave out a step and go on with the last run" = "Vynechať krok a pokračovať v poslednom spustení"
+"Go on with the last run" = "Pokračovať v poslednom spustení"
+"Take this out of {}" = "Odobrať toto z {}"
+"Forget this note about {}" = "Zabudnúť túto poznámku na tému {}"
+"Forget these {} notes about {}" = "Zabudnúť tieto poznámky ({}) na tému {}"
+"Forget what I learned from you" = "Zabudnúť, čo viem od teba"
 "Start a lesson of {} steps from a file" = "Spustiť lekciu zo súboru, počet krokov: {}"
 "Save a lesson of {} steps as a file" = "Uložiť lekciu ako súbor, počet krokov: {}"
 "Listen to what this PC plays, {}" = "Počúvať, čo hrá tento počítač, {}"
@@ -755,6 +771,11 @@ blank = "medzera"
 "Do these {} now" = "Urobiť teraz tieto veci, počet: {}"
 
 [sk.about]
+"Corrections: {}" = "Opravy: {}"
+"Quick ways: {}" = "Rýchle postupy: {}"
+"What you told me to remember stays" = "Čo si mám pamätať na tvoje želanie, zostane"
+"What I noticed you ask for often goes too, and that part cannot come back" = "Vymaže sa aj to, o čo často žiadaš, a táto časť sa nedá vrátiť"
+"the ways and corrections I learned, and what else is in memory.md" = "naučené postupy a opravy a čo ďalšie je v memory.md"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "Počuť budú aj ostatní ľudia v hovore. Zostáva to v pamäti a zmizne to, keď to zastavíš. Kým sa so mnou rozprávaš, hlasová služba, ktorú používaš, dostane vetu s tým slovom"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "Jeden riadok v .accessibility.properties v tvojom používateľskom priečinku. Platí pre každý program Java, ktorý potom spustíš. Program s okresanou Javou sa možno odmietne spustiť, kým nepovieš: switch Java's bridge off"
 "At {}. The picture is in {}" = "Miesto: {}. Obrázok je v {}"

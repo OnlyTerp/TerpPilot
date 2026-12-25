@@ -74,6 +74,8 @@ mine = ["tôi", "mình", "em", "anh", "chị", "nó", "họ", "ai", "chúng ta",
 "nét phờ lích" = "Netflix"
 
 [vi.presses]
+backs = ["hủy", "huỷ", "hủy bỏ", "quay lại", "trở lại", "giữ lại"]
+pushes = ["bấm", "nhấn", "ấn"]
 on = ["(tiếp tục|tiếp|tiếp theo|được|đồng ý)", "(xong|hoàn tất|áp dụng|bắt đầu|lưu|tôi hiểu|đã hiểu|tôi chắc chắn)"]         # buttons that only go on, or say yes without saying to what
 spares = ["chờ xác nhận", "bỏ chặn", "đã chặn", "(danh sách|người dùng|tài khoản|số|liên hệ) [bị ]chặn", "chặn quảng cáo", "chặn cửa sổ bật lên", "đã gửi", "người gửi", "ngày gửi", "đã (xóa|xoá)", "mua sắm", "đơn mua", "đơn đã mua", "sản phẩm đã mua", "lịch sử (mua hàng|thanh toán)", "hướng dẫn (mua hàng|đặt hàng|thanh toán|cài đặt)", "(phương thức|hình thức|thông tin|chi tiết|chính sách|trạng thái|tài khoản|điều khoản) thanh toán", "(chờ|chưa) thanh toán", "đăng nhập", "(bài|tin) đăng", "(bài|tin|ảnh|video) đã đăng", "người đăng", "ngày đăng", "kênh [đã ](đăng ký|đăng kí)", "gói (đăng ký|đăng kí) của (tôi|bạn)", "cài đặt (hiển thị|âm thanh|thông báo|chung|nâng cao|trang web|máy in|tài khoản|quyền riêng tư|bảo mật|ngôn ngữ|phụ đề|nhóm|trò chuyện)", "(mở|xem|trung tâm) cài đặt", "cài đặt và quyền riêng tư", "được chia sẻ với tôi", "đã chia sẻ", "đã (hủy|huỷ)", "đã lưu trữ", "(kho|bộ nhớ|dung lượng) lưu trữ", "(rời|rời khỏi) trang", "(rời|rời khỏi) [chế độ ]toàn màn hình", "để lại (bình luận|nhận xét)"]
 unsubscribe = ["(hủy|huỷ) đăng (ký|kí)", "(hủy|huỷ) đăng (ký|kí) nhận (tin|email|thư|bản tin|thông báo)", "(hủy|huỷ) (nhận tin|nhận email|nhận thư|nhận bản tin|gói đăng ký)", "ngừng nhận (tin|email|thư)"]
@@ -234,6 +236,10 @@ snooze = ["(lát nữa|chút nữa|tí nữa) (nhắc|báo|gọi) lại", "(nh�
 "leave the call" = ["(rời|thoát khỏi|rời khỏi) (cuộc gọi|cuộc họp)"]
 
 [vi.says]
+"You have a reminder." = "Bạn có một lời nhắc."
+"While others saw your screen: {}" = "Khi người khác đang thấy màn hình của bạn: {}"
+"This comes from your phone." = "Cái này đến từ điện thoại của bạn."
+"Asked from the phone {}." = "Được hỏi từ điện thoại {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "Đó là trò chơi, và tôi không bao giờ bấm hay gõ gì trong trò chơi. Nếu không phải thì hãy nói: đây không phải trò chơi."
 "{} is a game now. I leave it alone." = "Giờ {} được coi là trò chơi. Tôi sẽ không đụng vào."
 "{} is not a game. I work in it as usual." = "{} không phải trò chơi. Tôi vẫn làm việc trong đó như bình thường."
@@ -533,6 +539,16 @@ blank = "chỗ trống"
 "{} things are late: {}. Should I do that now?" = "{} việc đã trễ: {}. Tôi làm nhé?"
 
 [vi.cards]
+"Go on with the routine" = "Tiếp tục quy trình"
+"Pause the routine" = "Tạm dừng quy trình"
+"Forget the last run" = "Quên lần chạy gần nhất"
+"Start the last run over" = "Bắt đầu lại lần chạy gần nhất từ đầu"
+"Leave out a step and go on with the last run" = "Bỏ qua một bước và tiếp tục lần chạy gần nhất"
+"Go on with the last run" = "Tiếp tục lần chạy gần nhất"
+"Take this out of {}" = "Bỏ cái này khỏi {}"
+"Forget this note about {}" = "Quên ghi chú này về {}"
+"Forget these {} notes about {}" = "Quên {} ghi chú này về {}"
+"Forget what I learned from you" = "Quên những gì tôi học được từ bạn"
 "Start a lesson of {} steps from a file" = "Bắt đầu một bài học {} bước từ một tệp"
 "Save a lesson of {} steps as a file" = "Lưu một bài học {} bước thành tệp"
 "Listen to what this PC plays, {}" = "Nghe những gì máy này đang phát, {}"
@@ -732,6 +748,11 @@ blank = "chỗ trống"
 "Do these {} now" = "Làm {} việc này ngay bây giờ"
 
 [vi.about]
+"Corrections: {}" = "Chỉnh sửa: {}"
+"Quick ways: {}" = "Cách nhanh: {}"
+"What you told me to remember stays" = "Những gì bạn bảo tôi nhớ vẫn còn"
+"What I noticed you ask for often goes too, and that part cannot come back" = "Những gì tôi nhận thấy bạn hay yêu cầu cũng mất, và phần đó không lấy lại được"
+"the ways and corrections I learned, and what else is in memory.md" = "những cách làm và chỉnh sửa tôi đã học, và những gì khác trong memory.md"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "Những người khác trong cuộc gọi cũng bị nghe thấy. Nội dung chỉ nằm trong bộ nhớ tạm, và mất đi khi bạn dừng. Trong lúc bạn nói chuyện với tôi, giọng nói bạn đang dùng sẽ nhận được câu có từ đó"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "Một dòng trong .accessibility.properties ở thư mục người dùng của bạn. Nó áp dụng cho mọi chương trình Java bạn mở sau đó. Chương trình nào đi kèm bản Java rút gọn có thể không mở được cho đến khi bạn nói: switch Java's bridge off"
 "At {}. The picture is in {}" = "Lúc {}. Ảnh nằm trong {}"

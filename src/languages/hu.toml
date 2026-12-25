@@ -255,6 +255,10 @@ snooze = ["(szundi|szundizz|szundizás|szundit)", "(ébressz|ébresszél|kelts|s
 "leave the call" = ["(lépj ki|szállj ki) a (hívásból|megbeszélésből)"]
 
 [hu.says]
+"You have a reminder." = "Van egy emlékeztetőd."
+"While others saw your screen: {}" = "Amíg mások látták a képernyődet: {}"
+"This comes from your phone." = "Ez a telefonodról jött."
+"Asked from the phone {}." = "A kérdés erről a telefonról jött: {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "Ez egy játék, és abban soha nem nyomok meg és nem írok be semmit. Ha nem az, mondd azt: ez nem játék."
 "{} is a game now. I leave it alone." = "{} mostantól játéknak számít. Nem nyúlok hozzá."
 "{} is not a game. I work in it as usual." = "{} nem játék. Ugyanúgy dolgozom benne, mint máskor."
@@ -570,6 +574,8 @@ beside = ["nekem", "kérlek", "légy szíves", "légyszi", "ezt", "azt", "ezt is
 never = ["(ne|nehogy) (felejtsd|felejtse) el", "nehogy elfelejtsd", "(ne|nem szabad) (töröld|törölje|elfelejteni|vedd le)"]
 
 [hu.presses]
+backs = ["mégse", "mégsem", "elvetés", "vissza", "megtartás", "megtart"]
+pushes = ["nyomnám", "nyomom", "megnyomjam", "kattintok"]
 on = ["rendben", "(folytatás|tovább|következő)", "(kész|befejezés|alkalmaz|alkalmazás|indítás|kezdés|mentés|értem|megértettem|biztos vagyok benne)"]         # buttons that only go on, or say yes without saying to what
 spares = ["[le|ki](tiltás|tiltása|tiltásának) feloldása", "blokkolás feloldása", "(szűrő|szűrők|keresés|formázás) törlése", "törlés visszavonása", "(hirdetések|reklámok|felugró ablakok|előugró ablakok|értesítések) (letiltása|blokkolása|tiltása)", "(értesítések|mikrofon|kamera|hang|felirat|feliratok) kikapcsolása", "fizetés (nélkül|módja|állapota|részletei)", "küldés (módja|állapota|részletei)", "elküldött (elemek|üzenetek|levelek)", "törölt (elemek|üzenetek|fájlok)", "fizetési (mód|módok|előzmények)", "rendelési előzmények", "vásárlási előzmények", "bevásárlólista", "oldal elhagyása", "webhely elhagyása", "kilépés a teljes képernyőből", "kitűzés feloldása", "vásárlás folytatása", "beadási határidő", "jelentkezési határidő"]
 unsubscribe = ["leiratkozás", "leiratkozom", "leiratkozok", "(előfizetés|feliratkozás) (lemondása|megszüntetése|felmondása|törlése|visszavonása)", "lemondom az előfizetést", "előfizetésem lemondása"]
@@ -593,6 +599,16 @@ writes = ["írd", "írj", "írja", "írjál", "írd meg", "mondd", "mondja", "mo
 never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "hogy", "miért", "miképp", "mi történik", "mi lesz", "vajon", "letiltott", "blokkolt", "(tilos|kerüld|kerülje|tiltott|felesleges|ahelyett)", "óvakodj"]
 
 [hu.cards]
+"Go on with the routine" = "A rutin folytatása"
+"Pause the routine" = "A rutin szüneteltetése"
+"Forget the last run" = "A legutóbbi futás elfelejtése"
+"Start the last run over" = "A legutóbbi futás újrakezdése"
+"Leave out a step and go on with the last run" = "Egy lépés kihagyása és a legutóbbi futás folytatása"
+"Go on with the last run" = "A legutóbbi futás folytatása"
+"Take this out of {}" = "Ennek a kivétele innen: {}"
+"Forget this note about {}" = "Ennek a jegyzetnek az elfelejtése, téma: {}"
+"Forget these {} notes about {}" = "Ennek a {} jegyzetnek az elfelejtése, téma: {}"
+"Forget what I learned from you" = "A tőled tanultak elfelejtése"
 "Start a lesson of {} steps from a file" = "{} lépéses lecke indítása egy fájlból"
 "Save a lesson of {} steps as a file" = "{} lépéses lecke mentése fájlként"
 "Listen to what this PC plays, {}" = "Annak hallgatása, amit ez a gép lejátszik, {}"
@@ -792,6 +808,11 @@ never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "
 "Do these {} now" = "Ezeknek a végrehajtása most, összesen ennyié: {}"
 
 [hu.about]
+"Corrections: {}" = "Javítások: {}"
+"Quick ways: {}" = "Gyors megoldások: {}"
+"What you told me to remember stays" = "Amit kérésedre megjegyeztem, megmarad"
+"What I noticed you ask for often goes too, and that part cannot come back" = "Az is törlődik, amit a gyakori kéréseidről észrevettem, és ez a rész nem hozható vissza"
+"the ways and corrections I learned, and what else is in memory.md" = "a megoldások és javítások, amelyeket megtanultam, és ami még a memory.md fájlban van"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "A hívásban részt vevő többi ember is hallatszik. Ez a memóriában marad, és eltűnik, amikor leállítod. Amíg velem beszélsz, a használt hang megkapja azt a mondatot, amelyben ez a szó van"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "Egy sor a felhasználói mappádban lévő .accessibility.properties fájlban. Minden Java-programra érvényes, amelyet ezután indítasz el. Amelyik csökkentett Javával érkezik, lehet, hogy nem indul el, amíg azt nem mondod: switch Java's bridge off"
 "At {}. The picture is in {}" = "Itt: {}. A kép ebben a mappában van: {}"

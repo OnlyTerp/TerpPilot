@@ -247,6 +247,10 @@ snooze = ["(amână|amâni|amânați) [alarma|puțin|un pic]", "(amintește-mi|a
 "leave the call" = ["(ieși din|părăsește) (apel|întâlnire|apelul|întâlnirea)"]
 
 [ro.says]
+"You have a reminder." = "Ai un memento."
+"While others saw your screen: {}" = "Cât timp alții îți vedeau ecranul: {}"
+"This comes from your phone." = "Asta vine de pe telefonul tău."
+"Asked from the phone {}." = "Întrebare de pe telefonul {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "Ăsta e un joc, iar în jocuri nu apăs și nu scriu niciodată nimic. Dacă nu e, spune: ăsta nu e un joc."
 "{} is a game now. I leave it alone." = "{} e acum un joc. Nu mă ating de el."
 "{} is not a game. I work in it as usual." = "{} nu e un joc. Lucrez acolo ca de obicei."
@@ -548,6 +552,8 @@ blank = "spațiu gol"
 "{} things are late: {}. Should I do that now?" = "{} lucruri au întârziat: {}. Să fac asta?"
 
 [ro.presses]
+backs = ["anulează", "anulare", "renunță", "înapoi", "păstrează"]
+pushes = ["apăsa", "apăs", "clic"]
 unsubscribe = ["dezabonează-te", "dezaboneaza-te", "dezabonează-mă", "dezaboneaza-ma", "dezabonează", "dezaboneaza", "dezabonați-vă", "dezabonaţi-vă", "dezabonati-va", "dezabonați", "dezabonaţi", "dezabonati", "dezabonare",
     "dezabonează-l", "dezaboneaza-l", "anulează abonamentul", "anuleaza abonamentul", "anulați abonamentul", "anulaţi abonamentul", "anulati abonamentul", "anulare abonament", "anularea abonamentului", "renunță la abonament",
     "renunţă la abonament", "renunta la abonament", "renunțați la abonament", "renunţaţi la abonament", "renuntati la abonament", "reziliază", "reziliaza", "reziliați", "reziliaţi", "reziliati", "mă dezabonez", "ma dezabonez"]
@@ -647,6 +653,16 @@ never = ["nu", "n-ai", "n-o", "nu-l", "nu-i", "niciodată", "niciodata", "nici",
 spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati", "utilizatorii blocați", "utilizatorii blocaţi", "utilizatorii blocati", "prieteni blocați", "prieteni blocaţi", "prieteni blocati", "expeditori blocați", "expeditori blocaţi", "expeditori blocati", "expeditorii blocați", "expeditorii blocaţi", "expeditorii blocati", "membri blocați", "membri blocaţi", "membri blocati", "abonați blocați", "abonaţi blocaţi", "abonati blocati", "transfer nou", "blochează reclamele", "blocheaza reclamele", "blochează anunțurile", "blochează anunţurile", "blocheaza anunturile", "blochează cookie-urile", "blocheaza cookie-urile", "blochează ferestrele pop-up", "blocheaza ferestrele pop-up", "blocați reclamele", "blocaţi reclamele", "blocati reclamele", "blocați anunțurile", "blocaţi anunţurile", "blocati anunturile", "blocați cookie-urile", "blocaţi cookie-urile", "blocati cookie-urile", "blocați ferestrele pop-up", "blocaţi ferestrele pop-up", "blocati ferestrele pop-up", "părăsește pagina", "părăseşte pagina", "paraseste pagina", "părăsește această pagină", "părăseşte această pagină", "paraseste aceasta pagina", "părăsește site-ul", "părăseşte site-ul", "paraseste site-ul", "părăsiți pagina", "părăsiţi pagina", "parasiti pagina", "părăsiți această pagină", "părăsiţi această pagină", "parasiti aceasta pagina", "părăsiți site-ul", "părăsiţi site-ul", "parasiti site-ul", "șterge formatarea", "şterge formatarea", "sterge formatarea", "șterge filtrele", "şterge filtrele", "sterge filtrele", "șterge filtrul", "şterge filtrul", "sterge filtrul", "șterge căutarea", "şterge căutarea", "sterge cautarea", "ștergeți formatarea", "ştergeţi formatarea", "stergeti formatarea", "ștergeți filtrele", "ştergeţi filtrele", "stergeti filtrele", "ștergeți filtrul", "ştergeţi filtrul", "stergeti filtrul", "ștergeți căutarea", "ştergeţi căutarea", "stergeti cautarea", "plăți", "plăţi"]
 
 [ro.cards]
+"Go on with the routine" = "Continuarea rutinei"
+"Pause the routine" = "Punerea rutinei pe pauză"
+"Forget the last run" = "Uitarea ultimei rulări"
+"Start the last run over" = "Reluarea ultimei rulări de la început"
+"Leave out a step and go on with the last run" = "Sărirea unui pas și continuarea ultimei rulări"
+"Go on with the last run" = "Continuarea ultimei rulări"
+"Take this out of {}" = "Scoaterea acestui lucru din {}"
+"Forget this note about {}" = "Uitarea acestei notițe despre {}"
+"Forget these {} notes about {}" = "Uitarea acestor {} notițe despre {}"
+"Forget what I learned from you" = "Uitarea a ceea ce am învățat de la tine"
 "Start a lesson of {} steps from a file" = "Începerea unei lecții cu {} pași dintr-un fișier"
 "Save a lesson of {} steps as a file" = "Salvarea unei lecții cu {} pași ca fișier"
 "Listen to what this PC plays, {}" = "Ascultarea a ceea ce redă acest PC, {}"
@@ -846,6 +862,11 @@ spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati",
 "Do these {} now" = "Executarea acestora acum, în total {}"
 
 [ro.about]
+"Corrections: {}" = "Corecturi: {}"
+"Quick ways: {}" = "Căi rapide: {}"
+"What you told me to remember stays" = "Ce mi-ai cerut să țin minte rămâne"
+"What I noticed you ask for often goes too, and that part cannot come back" = "Dispare și ce am observat că ceri des, iar partea aceea nu mai poate fi adusă înapoi"
+"the ways and corrections I learned, and what else is in memory.md" = "căile și corecturile pe care le-am învățat, și ce mai este în memory.md"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "Se aud și ceilalți dintr-un apel. Rămâne în memorie și dispare când oprești ascultarea. Cât timp vorbești cu mine, vocea pe care o folosești primește propoziția cu acel cuvânt"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "Un rând în .accessibility.properties din dosarul tău de utilizator. E valabil pentru orice program Java pe care îl pornești după aceea. Unul care vine cu un Java redus poate refuza să pornească până spui: switch Java's bridge off"
 "At {}. The picture is in {}" = "La {}. Imaginea e în {}"

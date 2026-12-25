@@ -99,6 +99,8 @@ def rules():
     said = tell(c, "Done."); check("done says what is still empty", said == ["6 are in. Screws 8 mm is still empty."] and s.mode == "" and not c.on, said)
     s.terppilot.past.jobs()[0][0].back(); check("undo that: all of it", col(c) == {}, col(c))
 
+    boxes = count.Rows([(i, x, []) for i, x in enumerate(("Box 1", "Packing Tape", "Flour"))]); got = {t: [(" ".join(x.name).lower(), x.value) for x in count.heard_as(t, boxes)] for t in ("Box 1 0.75", "Flour 1 3/4")}
+    check("the number of a box is no part of its count", got == {"Box 1 0.75": [("box 1", .75)], "Flour 1 3/4": [("flour", 1.75)]}, got)
     rows = stock(); rows[1][2] = "8"; c, s = counting(rows); before = [list(r) for r in rows]
     said = tell(c, "Garden hoses, twelve", "Screws, seven", "Red mugs, fifteen", "Blue mugs, nine hundred", "Napkins 14, 6"); check("nothing that is in doubt is written, and nothing is asked in between", rows == before and all(x.endswith("later.") for x in said) and not c.asking, (rows, said))
     said = tell(c, "Okay, done"); check("the first question", "5 questions. Garden hoses, twelve: that is not in the list. Which row is it?" in said[0], said)
@@ -120,6 +122,8 @@ def rules():
     c, s = counting(stock()); s.voice.talking = True; tell(c, "Blue mugs, fourteen"); s.ears.peak = .02; c.loud = .1; c.listen("mugs one four", time.perf_counter()); c.listen("four", time.perf_counter()); check("its own voice in the microphone is no number", c.phrases.empty() and s.voice.said[-1] == "(goes on)", s.voice.said)
     s.ears.peak = .1; c.listen("tea towels six", time.perf_counter()); check("he talks over it: heard, and the line he cut off is said again", until(lambda: "Blue mugs, one four. Tea towels, six." in s.voice.said, 3), s.voice.said); c.stop()
     c, s = counting(stock()); s.voice.saying = []; c.keep_line(c.rows.all[0], 14); c.hush(); tell(c, "tea towels six"); check("he goes on between the cell and the voice: that number is said too", s.voice.said[-1] == "Blue mugs, one four. Tea towels, six.", s.voice.said); c.stop()
+    row = "Cable tray perforated galvanised, extra heavy duty, from the second shelf, eleven."; c, s = counting(stock()); c.unsaid = {"tray": row}; c.back = row; s.voice.saying = [[1, row[:33], True], [2, row[34:], True]]; c.hush()
+    check("cut off in the second half of a line that is said in two: it was not heard to its end", c.unsaid == {"tray": row}, c.unsaid); c.unsaid = {"a": "Red mugs, two.", "b": "Napkins, six."}; c.back = "Red mugs, two. Napkins, six."; s.voice.saying = [[1, "Red mugs, two.", True], [2, "Napkins, six.", True]]; c.hush(); check("and what was said before it is not said again", c.unsaid == {"b": "Napkins, six."}, c.unsaid); c.stop()
     count.speech.LocalVoice = lambda on, push: made.append(Mouth()) or setattr(made[-1], "start", lambda x: None) or setattr(made[-1], "close", lambda: None) or made[-1]; made = []
     c, s = counting(stock(), alone=False); tell(c, "blue mugs 5"); check("with ChatGPT's voice on the call, this PC's own voice says the numbers", s.mouth is made[0] and made[0].said[-1] == "Blue mugs, five." and not s.voice.said and s.mode == "count", (made[0].said, s.voice.said)); tell(c, "done"); check("and the ears are given back", s.ears.whole is False and s.ears.longest == 1 and s.mode == "")
     def over(rows, *lines): c, s = counting([["Mugs", "", rows[0]], ["Napkins", "", rows[1]], ["Towels", "", rows[2]], ["Forks", "", rows[3]]]); said = tell(c, "yes", *lines); got = [r[2] for r in c.list.rows], [d.kind for d in c.doubts], said[1:]; return got, c
@@ -196,6 +200,23 @@ def names():
     c, s = counting(stock()); tell(c, "Red mugs, five"); said = tell(c, "Do you have five of the blue mugs?", "six"); check("a customer asks: nothing is written, not even by the next number alone", col(c) == {"Red mugs": "5"} and said == ["Blue mugs, five, later.", "Tea towels, six, later."], (col(c), said))
     said = tell(c, "Napkins 9", "Crème pots", "Can you hold this", "fourteen"); check("somebody talks between a name and its number: asked, not guessed", col(c) == {"Red mugs": "5", "Napkins": "9"} and c.doubts[-1].kind == "talk" and c.doubts[-1].row.label == "Crème pots", (col(c), said))
     said = tell(c, "done"); check("asked at the end", "Blue mugs, five: was that for the list?" in said[0], said); tell(c, "no", "nope", "yes"); check("and only a yes puts it in", col(c) == {"Red mugs": "5", "Napkins": "9", "Crème pots": "14"} and not c.on, col(c))
+    counts_and_corrections()
+
+
+def counts_and_corrections():
+    """How people really say it: nothing, dozens and halves, second thoughts, and names with numbers or orders in them. Each on a list of its own; a doubt is worth more than a number in the wrong row."""
+    KIT, SHELF, TOOLS, SHOP = "Blue mugs|Red mugs|Napkins|Forks", "7 Up|5 Gum|Coke|Coke Zero|Pepsi|Milk 2%", "Size 40 screws|10 inch pan|Hammers|WD-40|Pump|Pump 1", "Bread|No sugar cola|Plus size gloves|Correction tape|Wait cards"
+    for names, lines, want, doubts in (
+            (KIT, ["no napkins, twelve forks"], {"Napkins": "0", "Forks": "12"}, 0), (KIT, ["Napkins 3", "there are no forks"], {"Napkins": "3", "Forks": "0"}, 0), (KIT, ["None of the napkins, forks twelve"], {"Napkins": "0", "Forks": "12"}, 0),
+            (KIT, ["Blue mugs 14", "no forks"], {"Blue mugs": "14"}, 1), (KIT, ["Blue mugs 14", "no, forks"], {"Forks": "14"}, 0), (KIT, ["blue mugs, no red mugs, 5"], {"Red mugs": "5"}, 0), (KIT, ["Blue mugs 14", "there are no more"], {"Blue mugs": "14"}, 0),
+            (KIT, ["Forks, two dozen, napkins a dozen and a half"], {"Forks": "24", "Napkins": "18"}, 0), (KIT, ["a half dozen napkins and a couple of forks"], {"Napkins": "6", "Forks": "2"}, 0), (KIT, ["Napkins 5 1/2, forks 2\u00bd"], {"Napkins": "5.5", "Forks": "2.5"}, 0), (KIT, ["Napkins, one oh five"], {"Napkins": "105"}, 0),
+            (KIT, ["Napkins six um seven"], {}, 1), (KIT, ["Napkins ten or twelve"], {}, 1), (KIT, ["Napkins 1 or 4"], {}, 1), (KIT, ["Forks six, oh sorry, seven"], {"Forks": "7"}, 0), (KIT, ["Forks six, my mistake, seven"], {"Forks": "7"}, 0), (KIT, ["Forks, one second, fourteen"], {"Forks": "14"}, 0),
+            (KIT, ["Blue mugs 14", "fifteen, not fourteen"], {"Blue mugs": "15"}, 0), (KIT, ["Blue mugs 14", "it's fifteen, sorry"], {"Blue mugs": "15"}, 0), (KIT, ["Blue mugs 14", "change that to fifteen"], {"Blue mugs": "15"}, 0), (KIT, ["Blue mugs 14", "no, that was red mugs"], {"Red mugs": "14"}, 0), (KIT, ["no, there are five forks"], {"Forks": "5"}, 0),
+            (KIT, ["five boxes of napkins, two bags of forks"], {"Napkins": "5", "Forks": "2"}, 0), (KIT, ["Blue mugs, fourteen boxes, red mugs, two boxes"], {"Blue mugs": "14", "Red mugs": "2"}, 0), (KIT, ["fourteen blue mugs, six"], {}, 1),
+            (SHELF, ["five Coke Zero, six Pepsi"], {"Coke Zero": "5", "Pepsi": "6"}, 0), (SHELF, ["Coke Zero 12, Coke 9"], {"Coke Zero": "12", "Coke": "9"}, 0), (SHELF, ["Coke, zero. Pepsi, four."], {"Coke": "0", "Pepsi": "4"}, 0), (SHELF, ["Coke zero, five Pepsi"], {}, None), (SHELF, ["2% milk, six"], {"Milk 2%": "6"}, 0), (SHELF, ["milk 2 6"], {"Milk 2%": "6"}, 0), (SHELF, ["6 gum, 12"], {}, 1), (SHELF, ["twelve seven up"], {"7 Up": "12"}, 0),
+            (TOOLS, ["Size 50 screws, 12"], {}, 1), (TOOLS, ["8 inch pan, 4"], {}, 1), (TOOLS, ["200 size 40 screws"], {"Size 40 screws": "200"}, 0), (TOOLS, ["six cans of WD-40"], {"WD-40": "6"}, 0), (TOOLS, ["Pump 1, 30, pump, 9"], {"Pump 1": "30", "Pump": "9"}, 0),
+            (SHOP, ["Bread five, no, six"], {"Bread": "6"}, 0), (SHOP, ["Bread five, wait, six"], {"Bread": "6"}, 0), (SHOP, ["Bread five plus two"], {"Bread": "7"}, 0), (SHOP, ["Bread 5, no sugar cola, eight"], {"Bread": "5", "No sugar cola": "8"}, 0), (SHOP, ["Correction tape 4, plus size gloves 3"], {"Correction tape": "4", "Plus size gloves": "3"}, 0)):
+        c, s = counting([[x, "", ""] for x in names.split("|")]); said = tell(c, *lines); check(f"{lines} on that list", col(c) == want and (doubts is None or len(c.doubts) == doubts), (col(c), [(d.kind, d.said, d.value) for d in c.doubts], said)); c.stop()
 
 
 def refuses(f):

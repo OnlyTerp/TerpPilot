@@ -144,6 +144,8 @@ mine = ["मैं", "मैंने", "मुझे", "हम", "हमें"
 beside = ["यह", "ये", "इसे", "इसको", "ज़रा", "जरा", "प्लीज़", "प्लीज", "कृपया", "मेरे लिए", "अच्छे से", "यार", "भाई", "जी"]
 
 [hi.presses]
+backs = ["रद्द करें", "रद्द", "कैंसल", "कैंसिल", "वापस", "पीछे", "रखें"]
+pushes = ["दबाना", "दबाऊँ", "दबाऊं", "दबा दूँ", "क्लिक"]
 on = ["(जारी रखें|आगे बढ़ें|आगे|अगला|ठीक है|ठीक|ओके)", "(हो गया|पूर्ण|पूरा करें|लागू करें|शुरू करें|सहेजें|सेव करें|समझ गया|समझ गई|मैं समझता हूँ|मुझे यकीन है)"]         # buttons that only go on, or say yes without saying to what
 unsubscribe = ["अनसब्सक्राइब", "अनसब्सक्राईब", "सदस्यता (छोड़ें|छोड़ो|समाप्त करें|रद्द करें|रद्द करो|ख़त्म करें|खत्म करें)", "सब्सक्रिप्शन (रद्द करें|कैंसल करें|कैंसिल करें|ख़त्म करें|खत्म करें)", "सूची से निकलें", "ईमेल पाना बंद करें"]
 block = ["ब्लॉक (करें|करो|कर दें|कर दो|कीजिए|करिए)", "अवरोधित (करें|करो|कर दें)", "अवरुद्ध करें", "ब्लॉक सूची में डालें", "ब्लॉकलिस्ट करें"]
@@ -307,6 +309,10 @@ snooze = ["(स्नूज़|स्नूज) [करो|कर दो|की�
 "leave the call" = ["कॉल छोड़ो", "कॉल छोड़ दो", "कॉल छोड़ें", "कॉल से निकलो", "मीटिंग छोड़ो", "मीटिंग छोड़ दो", "मीटिंग छोड़ें", "मीटिंग से निकलो", "मीटिंग काटो", "मीटिंग काट दो"]
 
 [hi.says]
+"You have a reminder." = "आपके लिए एक रिमाइंडर है."
+"While others saw your screen: {}" = "जब दूसरे आपकी स्क्रीन देख रहे थे: {}"
+"This comes from your phone." = "यह आपके फ़ोन से आया है."
+"Asked from the phone {}." = "फ़ोन {} से पूछा गया."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "यह एक गेम है, और गेम में कोई बटन दबाया या कुछ लिखा नहीं जाता. अगर यह गेम नहीं है, तो कहें: यह गेम नहीं है."
 "{} is a game now. I leave it alone." = "{} अब गेम माना जाएगा. उसे छुआ नहीं जाएगा."
 "{} is not a game. I work in it as usual." = "{} गेम नहीं है. वहाँ हमेशा की तरह काम होगा."
@@ -606,6 +612,16 @@ blank = "खाली जगह"
 "{} things are late: {}. Should I do that now?" = "{} कामों का समय निकल चुका है: {}. क्या मैं यह करूँ?"
 
 [hi.cards]
+"Go on with the routine" = "रूटीन को आगे बढ़ाना"
+"Pause the routine" = "रूटीन को रोककर रखना"
+"Forget the last run" = "पिछली बार के रन को भूल जाना"
+"Start the last run over" = "पिछले रन को शुरू से चलाना"
+"Leave out a step and go on with the last run" = "एक चरण छोड़कर पिछले रन को आगे बढ़ाना"
+"Go on with the last run" = "पिछले रन को आगे बढ़ाना"
+"Take this out of {}" = "इसे {} से हटाना"
+"Forget this note about {}" = "{} के बारे में यह नोट भूल जाना"
+"Forget these {} notes about {}" = "ये {} नोट भूल जाना, विषय: {}"
+"Forget what I learned from you" = "आपसे जो सीखा, वह भूल जाना"
 "Start a lesson of {} steps from a file" = "एक फ़ाइल से {} कदमों का सबक शुरू करना"
 "Save a lesson of {} steps as a file" = "{} कदमों का सबक फ़ाइल के रूप में सेव करना"
 "Listen to what this PC plays, {}" = "इस पीसी पर जो बज रहा है उसे सुनना, {}"
@@ -805,6 +821,11 @@ blank = "खाली जगह"
 "Do these {} now" = "ये {} काम अभी करना"
 
 [hi.about]
+"Corrections: {}" = "सुधार: {}"
+"Quick ways: {}" = "तेज़ तरीके: {}"
+"What you told me to remember stays" = "जो आपने याद रखने को कहा, वह बना रहेगा"
+"What I noticed you ask for often goes too, and that part cannot come back" = "आप जो अक्सर माँगते हैं, उसकी जानकारी भी मिट जाएगी, और वह हिस्सा वापस नहीं आ सकता"
+"the ways and corrections I learned, and what else is in memory.md" = "सीखे हुए तरीके और सुधार, और memory.md में जो कुछ और है"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "कॉल पर मौजूद दूसरे लोगों की आवाज़ भी सुनी जाती है. यह मेमोरी में रहता है, और आपके रोकते ही मिट जाता है. जब आप TerpPilot से बात करते हैं, तब जो आवाज़ आप इस्तेमाल करते हैं, उसे उस शब्द वाला वाक्य मिलता है"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "आपके यूज़र फ़ोल्डर की .accessibility.properties में एक लाइन. यह हर उस Java प्रोग्राम पर लागू होती है जिसे आप उसके बाद चालू करते हैं. जो प्रोग्राम अपने छोटे किए हुए Java के साथ आता है, वह शायद तब तक चालू न हो जब तक आप यह न कहें: switch Java's bridge off"
 "At {}. The picture is in {}" = "जगह: {}. तस्वीर यहाँ है: {}"

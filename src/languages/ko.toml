@@ -117,6 +117,8 @@ schedule = ["{n}월 {n}일(|에|부터|까지)", "매(일|주|달|월|년|시간
 not = ["(가능하면|괜찮으면|웬만하면|되도록이면|필요하면|그러면|아니면|이러면|안 그러면|라면|화면|측면|정면|반면)", "어떻게 하면", "*려면", "(이|그|저) 때", "아까*"]
 
 [ko.presses]
+backs = ["취소", "뒤로", "돌아가기", "유지"]
+pushes = ["누르려고", "누를까요", "눌러", "클릭"]
 on = ["(계속|계속하기|다음|확인|좋아요|알겠습니다)", "(완료|마침|적용|시작|저장|이해했습니다|확실합니다)"]         # buttons that only go on, or say yes without saying to what
 spares = ["이름 바꾸기", "주문 조회", "주문 상세", "주문 현황", "주문 목록", "주문 내역", "주문내역", "결제 수단", "결제수단", "결제 내역", "결제내역", "결제 정보", "결제 예정 금액", "구매 내역", "구매내역", "구매 후기", "구매후기", "구매평", "구매 가이드", "송금 내역", "이체 내역", "신청 내역", "신청 현황", "게시물", "게시판", "게시일", "삭제된 항목", "삭제된 메시지", "삭제한 메일", "차단 목록", "차단 해제", "광고 차단", "전송 기록", "전송됨", "전송 완료", "보낸 메시지", "찾기 및 바꾸기", "바꾸기 옵션", "공유 폴더", "공유 드라이브", "공유 문서함", "전체 화면 종료", "전체 화면 나가기", "전체화면 나가기", "페이지에서 나가기", "댓글 달기", "쇼핑 목록", "고정됨", "허용 목록", "설치된 앱", "설치 가이드", "동의 내용 보기"]
 leave = ["(모임|밴드|카페|커뮤니티|방|단톡방|단체방|대화방|오픈채팅방)(에서|) 나가기"]
@@ -262,6 +264,10 @@ snooze = ["[조금 |좀 ](이따가|있다가|나중에) 다시 (알려|깨워|�
 "leave the call" = ["(통화|회의)에서 (나가|나가 줘|나가기)", "통화 끊어 줘", "전화 끊어 줘", "전화 종료"]
 
 [ko.says]
+"You have a reminder." = "알림이 있어요."
+"While others saw your screen: {}" = "다른 사람이 화면을 보는 동안: {}"
+"This comes from your phone." = "휴대폰에서 온 요청이에요."
+"Asked from the phone {}." = "휴대폰 {}에서 물어봤어요."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "그건 게임이에요. 게임에서는 아무것도 누르거나 입력하지 않아요. 게임이 아니면 “이건 게임 아니야”라고 말해 주세요."
 "{} is a game now. I leave it alone." = "이제부터 {} 창은 게임으로 볼게요. 건드리지 않을게요."
 "{} is not a game. I work in it as usual." = "{} 창은 게임이 아니군요. 평소처럼 작업할게요."
@@ -561,6 +567,16 @@ blank = "빈칸"
 "{} things are late: {}. Should I do that now?" = "{}개가 늦어졌어요: {}. 지금 하려고 해요. 할까요, 말까요?"
 
 [ko.cards]
+"Go on with the routine" = "루틴 계속하기"
+"Pause the routine" = "루틴 일시 정지하기"
+"Forget the last run" = "지난 실행 잊기"
+"Start the last run over" = "지난 실행 처음부터 다시 시작하기"
+"Leave out a step and go on with the last run" = "한 단계 건너뛰고 지난 실행 계속하기"
+"Go on with the last run" = "지난 실행 계속하기"
+"Take this out of {}" = "이것을 {}에서 빼기"
+"Forget this note about {}" = "{}에 대한 이 메모 잊기"
+"Forget these {} notes about {}" = "이 메모 {}개 잊기, 주제: {}"
+"Forget what I learned from you" = "사용자에게서 배운 것 잊기"
 "Start a lesson of {} steps from a file" = "파일에서 {}단계 레슨 시작하기"
 "Save a lesson of {} steps as a file" = "{}단계 레슨을 파일로 저장하기"
 "Listen to what this PC plays, {}" = "이 PC에서 나는 소리 듣기, {}"
@@ -760,6 +776,11 @@ blank = "빈칸"
 "Do these {} now" = "이 {}개를 지금 하기"
 
 [ko.about]
+"Corrections: {}" = "고쳐 주신 내용: {}"
+"Quick ways: {}" = "빠른 방법: {}"
+"What you told me to remember stays" = "기억해 달라고 하신 것은 남아요"
+"What I noticed you ask for often goes too, and that part cannot come back" = "자주 부탁하신다고 알아차린 내용도 지워지고, 그 부분은 되돌릴 수 없어요"
+"the ways and corrections I learned, and what else is in memory.md" = "제가 배운 방법과 고쳐 주신 내용, 그리고 memory.md에 있는 나머지"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "통화 중인 다른 사람의 말도 들려요. 내용은 메모리에만 있고, 그만두면 사라져요. 저와 이야기하는 동안에는 사용 중인 음성 서비스가 그 단어가 든 문장을 받아요"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "사용자 폴더의 .accessibility.properties에 한 줄을 넣어요. 그 뒤에 시작하는 모든 Java 프로그램에 적용돼요. 축소된 Java가 들어 있는 프로그램은 이렇게 말할 때까지 시작되지 않을 수 있어요: switch Java's bridge off"
 "At {}. The picture is in {}" = "위치는 {}. 사진은 여기 있어요: {}"

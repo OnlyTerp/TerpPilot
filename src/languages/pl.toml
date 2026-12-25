@@ -277,6 +277,8 @@ mine = ["muszę", "musi", "musimy", "powinienem", "powinnam", "powinien", "powin
 never = ["nie zapomnij", "nie zapominaj", "nie zapomnieć", "żebyś nie zapomniał", "żebyś nie zapomniała", "nie usuwaj", "nie kasuj"]
 
 [pl.presses]
+backs = ["anuluj", "anulować", "wstecz", "wróć", "powrót", "zachowaj"]
+pushes = ["nacisnąć", "naciskam", "kliknąć", "klikam"]
 on = ["(dalej|kontynuuj|kontynuuję|następny|następna|następne)", "(gotowe|zakończ|zastosuj|start|uruchom|zapisz|rozumiem|jestem pewien|jestem pewna)"]         # buttons that only go on, or say yes without saying to what
 unsubscribe = ["wypisz mnie", "zrezygnuj z otrzymywania", "zrezygnuj z newslettera", "odsubskrybuj", "zakończ subskrypcję", "rezygnuję z subskrypcji", "nie chcę otrzymywać"]
 block = ["zbanuj", "wyrzuć z grupy", "wyrzuć z serwera", "usuń z grupy", "dodaj do czarnej listy"]
@@ -453,6 +455,10 @@ snooze = ["drzemka", "(włącz|włączyć|ustaw|daj) drzemkę", "(przypomnij mi|
 "leave the call" = ["opuść rozmowę", "opuść spotkanie", "opuść połączenie", "zakończ spotkanie", "zakończ połączenie"]
 
 [pl.says]
+"You have a reminder." = "Masz przypomnienie."
+"While others saw your screen: {}" = "Gdy inni widzieli twój ekran: {}"
+"This comes from your phone." = "To przyszło z twojego telefonu."
+"Asked from the phone {}." = "Pytanie z telefonu {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "To jest gra, a w grach niczego nie naciskam ani nie piszę. Jeśli to nie gra, powiedz: to nie jest gra."
 "{} is a game now. I leave it alone." = "„{}” to teraz gra. Nie ruszam jej."
 "{} is not a game. I work in it as usual." = "„{}” to nie gra. Pracuję tam jak zwykle."
@@ -752,6 +758,16 @@ blank = "luka"
 "{} things are late: {}. Should I do that now?" = "Spóźnione rzeczy ({}): {}. Czy mam to zrobić?"
 
 [pl.cards]
+"Go on with the routine" = "Kontynuować rutynę"
+"Pause the routine" = "Wstrzymać rutynę"
+"Forget the last run" = "Zapomnieć ostatnie uruchomienie"
+"Start the last run over" = "Zacząć ostatnie uruchomienie od nowa"
+"Leave out a step and go on with the last run" = "Pominąć krok i kontynuować ostatnie uruchomienie"
+"Go on with the last run" = "Kontynuować ostatnie uruchomienie"
+"Take this out of {}" = "Usunąć to z: {}"
+"Forget this note about {}" = "Zapomnieć tę notatkę na temat: {}"
+"Forget these {} notes about {}" = "Zapomnieć te notatki ({}) na temat: {}"
+"Forget what I learned from you" = "Zapomnieć to, czego się od ciebie uczę"
 "Start a lesson of {} steps from a file" = "Rozpocząć lekcję z pliku, liczba kroków: {}"
 "Save a lesson of {} steps as a file" = "Zapisać lekcję jako plik, liczba kroków: {}"
 "Listen to what this PC plays, {}" = "Słuchać tego, co odtwarza ten komputer, {}"
@@ -951,6 +967,11 @@ blank = "luka"
 "Do these {} now" = "Zrobić teraz te rzeczy (jest ich {})"
 
 [pl.about]
+"Corrections: {}" = "Poprawki: {}"
+"Quick ways: {}" = "Szybkie sposoby: {}"
+"What you told me to remember stays" = "Zostaje to, co mam pamiętać na twoją prośbę"
+"What I noticed you ask for often goes too, and that part cannot come back" = "Zniknie też wiedza o tym, o co często prosisz, i tej części nie da się przywrócić"
+"the ways and corrections I learned, and what else is in memory.md" = "poznane przeze mnie sposoby i poprawki oraz reszta z memory.md"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "Słychać też inne osoby w rozmowie. To zostaje w pamięci operacyjnej i znika, gdy to zatrzymasz. Kiedy ze mną rozmawiasz, używany głos dostaje zdanie z tym słowem"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "Jeden wiersz w .accessibility.properties w twoim folderze użytkownika. Dotyczy każdego programu Java, który potem uruchomisz. Program z okrojoną Javą może się nie uruchomić, dopóki nie powiesz: switch Java's bridge off"
 "At {}. The picture is in {}" = "Pozycja: {}. Obraz jest w {}"

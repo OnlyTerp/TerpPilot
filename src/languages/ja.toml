@@ -114,6 +114,8 @@ never = ["(忘れないで|忘れないように|消さないで|削除しない
 
 # ---- buttons: effects.py knows Japanese already, these are only how he asks for it himself. They are compared with a whole part of the sentence, up to the next mark ----
 [ja.presses]
+backs = ["キャンセル", "取り消し", "取消", "戻る", "残す", "保持"]
+pushes = ["押します", "押す", "押し", "クリック"]
 on = ["(続ける|続行|次へ|次|ok|了解|わかりました)", "(完了|終了|適用|開始|保存|理解しました|同意する)"]         # buttons that only go on, or say yes without saying to what
 spares = ["[ご](注文|購入)(履歴|状況|番号|一覧|日|済み|明細)", "[ご]注文の(詳細|状況|履歴)", "[お](支払い|支払)(方法|履歴|明細|状況|期限|期日)", "送信済み[アイテム|メール|トレイ|トレー|メッセージ]", "送信(トレイ|トレー|者|元|履歴|しない)", "送金(履歴|限度額|明細)", "削除済み[アイテム|メール]", "最近削除した(項目|写真|アイテム)", "削除しない", "(投稿|公開)(者|日|一覧|済み)", "投稿日時", "公開日時", "投稿の一覧", "許可しない", "許可(リスト|済み)", "公開しない", "共有(フォルダー|フォルダ|アイテム|ドライブ|ファイル|しない|済み)", "インストール(済み|されている|手順|方法|履歴|先)", "返信(を表示|を見る|を非表示|先)", "売却(済み|履歴)", "課金履歴", "上書きモード", "解約(方法|について)", "発注(履歴|状況|済み)", "買付(余力|履歴)", "ブロック[を]解除", "ブロック(中|済み|リスト)", "(広告|ポップアップ|トラッカー|Cookie|サードパーティCookie)(を|の)ブロック", "広告ブロック", "登録解除(方法|について)", "全画面表示を終了", "コメントを残す", "(ページ|サイト)(を離れる|から移動)", "買い物リスト", "ピン留め[済み]"]
 say_unsubscribe = ["[この|その](メルマガ|メールマガジン|ニュースレター|メール|配信|チャンネル)(を|の配信を|)(解約して|解除して|止めて|停止して|やめて|退会して)[ください]", "[この|その][チャンネルの|メルマガの|ニュースレターの]購読を(やめて|止めて|解約して|解除して)[ください]", "[チャンネル]登録を(やめて|取り消して|外して)[ください]"]
@@ -262,6 +264,10 @@ snooze = ["スヌーズ[して]", "(あとで|後で)(もう一度|もう一回|
 "leave the call" = ["(通話|会議|ミーティング)から(退出|退出して|抜けて)"]
 
 [ja.says]
+"You have a reminder." = "リマインダーがあります。"
+"While others saw your screen: {}" = "ほかの人が画面を見ていた間: {}"
+"This comes from your phone." = "これはスマートフォンからのものです。"
+"Asked from the phone {}." = "スマートフォン「{}」からの質問です。"
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "これはゲームなので、私は中で何も押さず、何も入力しません。違う場合は「これはゲームじゃない」と言ってください。"
 "{} is a game now. I leave it alone." = "{} をゲームとして扱います。手を出しません。"
 "{} is not a game. I work in it as usual." = "{} はゲームではないんですね。いつもどおり操作します。"
@@ -561,6 +567,16 @@ blank = "空欄"
 "{} things are late: {}. Should I do that now?" = "{} 件が遅れています: {}。今から行います。実行してもいいですか？"
 
 [ja.cards]
+"Go on with the routine" = "ルーティンを続けます"
+"Pause the routine" = "ルーティンを一時停止します"
+"Forget the last run" = "前回の実行を忘れます"
+"Start the last run over" = "前回の実行を最初からやり直します"
+"Leave out a step and go on with the last run" = "手順を一つ飛ばして前回の実行を続けます"
+"Go on with the last run" = "前回の実行を続けます"
+"Take this out of {}" = "これを「{}」から外します"
+"Forget this note about {}" = "「{}」についてのこのメモを忘れます"
+"Forget these {} notes about {}" = "これら{}件のメモを忘れます。テーマは「{}」です"
+"Forget what I learned from you" = "あなたから覚えたことを忘れます"
 "Start a lesson of {} steps from a file" = "{} ステップのレッスンをファイルから始めます"
 "Save a lesson of {} steps as a file" = "{} ステップのレッスンをファイルに保存します"
 "Listen to what this PC plays, {}" = "このパソコンで再生される音を聞き取ります（{}）"
@@ -760,6 +776,11 @@ blank = "空欄"
 "Do these {} now" = "この {} 件を今から行います"
 
 [ja.about]
+"Corrections: {}" = "訂正: {}"
+"Quick ways: {}" = "手早いやり方: {}"
+"What you told me to remember stays" = "覚えておくように頼まれたことは残ります"
+"What I noticed you ask for often goes too, and that part cannot come back" = "よく頼まれると気づいたことも消えます。その部分は元に戻せません"
+"the ways and corrections I learned, and what else is in memory.md" = "私が覚えたやり方と訂正、そのほか memory.md にあるもの"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "通話中のほかの人の声も聞き取ります。内容はメモリの中だけに残り、止めると消えます。あなたが私と話している間は、使っている音声サービスに、その言葉を含む文が渡されます"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "あなたのユーザーフォルダーの .accessibility.properties に 1 行加えます。そのあとに起動するすべての Java プログラムに適用されます。簡略版の Java が付属するプログラムは、「switch Java's bridge off」と言うまで起動しないことがあります"
 "At {}. The picture is in {}" = "位置は {} です。画像は {} にあります"

@@ -71,11 +71,30 @@ def words_alone():
     ask = [("unmute", "what microphone is in this picture"), ("unmute", "don\u2019t unmute me yet"), ("camera on", "play the video"), ("camera on", "do not turn my camera on"), ("leave", "leave a comment for Bob"), ("leave", "don't leave the call")]; [own(*x) for x in ask]; check("words about something else are not", len(asked) == len(ask), asked)
     import words
     mine = [t for t in list(does) + ["don't talk during calls", "talk anyway", "what came in"] if words.mode(t) or words.is_goodbye(t) or words.is_stop(t) or words.only_answer(t)]; check("spoken, none of them is taken for a word to this program itself", not mine and m.quick("don't talk during calls", None)["act"] == "write" and words.mode("don't talk during this meeting") == "hush", mine or "")
+    site = lambda u: [name for name, rule, _ in meetings.SITES if meetings.re.match(rule, u)]; real = ("https://teams.microsoft.com/v2/", "https://teams.live.com/light-meetings/launch", "https://teams.cloud.microsoft/", "https://teams.microsoft.com")
+    others = ("https://teams.live.example.com/x", "https://teams.microsoft.example.com/", "https://teams.microsoft.com.example.com/", "https://teams.cloud.example.com/", "https://example.com/https://teams.microsoft.com/", "https://meet.google.com.example.com/a")
+    check("a page counts as Teams by its whole address", all(site(u) == ["Teams"] for u in real) and not any(map(site, others)), {u: site(u) for u in real + others})
     teams = meetings.Call("Teams", 1, 1, False); teams.parts = dict(mic=[(True, "a", "Mute mic (Ctrl+Shift+M)"), (True, "b", "Mute mic")], leave=[(None, "x", "Leave"), (None, "y", "Leave call")]); zoom = meetings.Call("Zoom", 1, 1, False); zoom.parts = dict(mic=[(True, "a", "Mute"), (True, "b", "Mute")])
     try: zoom.row("mic"); two = False
     except meetings.pc.Trouble: two = True
     check("Teams shows its buttons twice, somebody else's in Zoom are not his", teams.row("mic")[1] == "a" and teams.row("leave")[1] == "y" and two)
     t = clock(); [m.quick("could you please tell me what the weather will be like in the mountains", None) for _ in range(500)]; check("and that costs nothing", (each := (clock() - t) / 500 * 1000) < 2, f"{each:.3f} ms each")
+
+
+def afterwards():
+    """What was written during his call, and what is left of it to say when that is over. The real part on a stand-in for the host."""
+    import pc; told, busy = [], [("call", "Zoom")]
+    him = Fake(addons={}, data=OUT / "none", said="x", live=True, s=Fake(mode=""), push=lambda **k: None, log=lambda *a, **k: None, private=lambda: None, say=lambda text, exact=False, of=None: told.append(text), quote=lambda text, secret=False: told.append(text))
+    m = him.addons["meetings"] = meetings.Meetings(him); m.EVERY = .02; m.busy = lambda: busy[0]
+    def over(): busy[0] = None; until(lambda: not m.waiting); time.sleep(.1); busy[0] = ("call", "Zoom"); return told[:]
+    needs = [True]; asks = threading.Thread(target=pc.later, args=(him, "Scout needs your yes to go on.", lambda: needs[0]), daemon=True); asks.start(); until(lambda: m.kept); needs[0] = False; asks.join(3)
+    check("an agent he stopped during his call does not need his yes any more", over() == [] and not m.kept, (told, m.kept)); told.clear()
+    needs[0] = True; [m.hold(x) for x in ("Tea.", "Eggs.")]; m.hold("Scout needs your yes to go on.", still=lambda: needs[0]); over(); needs[0] = False; many = told[:]; told.clear(); m.serve(dict(act="missed"))
+    check("nor once he has answered it after the call", many and many[0].startswith("Three") and "yes" not in " ".join(told) and "Tea" in " ".join(told), (many, told)); told.clear()
+    answer = dict(heard=False); pc.news(him, "Scout says: it is built.", of=answer); answer["heard"] = True; check("an agent's answer that he has heard meanwhile is not told a second time", over() == [] and not m.kept, (told, m.kept)); told.clear()
+    answer["heard"] = False; pc.news(him, "Scout says: it is built.", of=answer); check("one that he has not heard is", "it is built" in " ".join(over()), told); told.clear()
+    [m.hold(x) for x in ("Tea.", "Eggs.")]; him.live = False; over(); told.clear(); m.serve(dict(act="missed")); check("typed without a call he reads all that came in, not only the last of it", all(x in m.outcome and x in told[-1] for x in ("Tea.", "Eggs.")) and not m.kept, (told, getattr(m, "outcome", "")))
+    him.live = True; m.serve(dict(act="write")); check("and what is asked next says its own", not m.outcome); m.aloud = []
 
 
 # (what is so, how the program and Windows say it). Nobody's real programs are looked at: these rows take their place.
@@ -220,5 +239,5 @@ def desk():
 
 
 if __name__ == "__main__":
-    desk() if "desk" in sys.argv else (words_alone(), news())
+    desk() if "desk" in sys.argv else (words_alone(), afterwards(), news())
     print("FAILED: " + ", ".join(bad) if bad else "meetings: all good", flush=True); sys.stdout.flush(); os._exit(bool(bad))

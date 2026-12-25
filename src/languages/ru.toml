@@ -245,6 +245,8 @@ never = ["не (забудь|забудьте|забывай|забывайте|
 
 # effects.py knows the Russian buttons themselves. Here is how he asks for it, and the words that say nothing about whom
 [ru.presses]
+backs = ["отмена", "отменить", "назад", "вернуться", "оставить"]
+pushes = ["нажать", "нажму", "нажимаю", "кликнуть"]
 on = ["(продолжить|далее|дальше|следующий|вперёд|ок|хорошо)", "(готово|завершить|применить|начать|запустить|сохранить|понятно|я понимаю|я уверен|я уверена)"]         # buttons that only go on, or say yes without saying to what
 unsubscribe = ["отписаться", "отменить подписку", "отписка", "отказаться от (рассылки|рассылок|подписки)", "отключить (рассылку|подписку)"]
 block = ["заблокировать", "(добавить|внести|занести) в чёрный список"]
@@ -402,6 +404,10 @@ snooze = ["(отложи|отложите|отложить) [будильник|
 "leave the call" = ["(покинь|выйди из) (звонок|звонка|встречу|встречи)"]
 
 [ru.says]
+"You have a reminder." = "У тебя есть напоминание."
+"While others saw your screen: {}" = "Пока другие видели твой экран: {}"
+"This comes from your phone." = "Это пришло с твоего телефона."
+"Asked from the phone {}." = "Вопрос с телефона {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "Это игра, а в играх я ничего не нажимаю и не печатаю. Если это не так, скажи: это не игра."
 "{} is a game now. I leave it alone." = "{} теперь считается игрой. Ничего там не трогаю."
 "{} is not a game. I work in it as usual." = "{} — не игра. Работаю там как обычно."
@@ -701,6 +707,16 @@ blank = "пропуск"
 "{} things are late: {}. Should I do that now?" = "Опаздывает дел: {}. Вот они: {}. Сделать это?"
 
 [ru.cards]
+"Go on with the routine" = "Продолжить рутину"
+"Pause the routine" = "Приостановить рутину"
+"Forget the last run" = "Забыть последний запуск"
+"Start the last run over" = "Начать последний запуск заново"
+"Leave out a step and go on with the last run" = "Пропустить шаг и продолжить последний запуск"
+"Go on with the last run" = "Продолжить последний запуск"
+"Take this out of {}" = "Убрать это из {}"
+"Forget this note about {}" = "Забыть эту заметку на тему: {}"
+"Forget these {} notes about {}" = "Забыть эти заметки ({}) на тему: {}"
+"Forget what I learned from you" = "Забыть выученное от тебя"
 "Start a lesson of {} steps from a file" = "Начать урок из файла, шагов: {}"
 "Save a lesson of {} steps as a file" = "Сохранить урок как файл, шагов: {}"
 "Listen to what this PC plays, {}" = "Слушать то, что воспроизводит этот компьютер, {}"
@@ -900,6 +916,11 @@ blank = "пропуск"
 "Do these {} now" = "Сделать сейчас эти {}"
 
 [ru.about]
+"Corrections: {}" = "Исправления: {}"
+"Quick ways: {}" = "Быстрые способы: {}"
+"What you told me to remember stays" = "То, что нужно помнить по твоей просьбе, останется"
+"What I noticed you ask for often goes too, and that part cannot come back" = "Удалится и то, о чём ты часто просишь, и эту часть нельзя вернуть"
+"the ways and corrections I learned, and what else is in memory.md" = "выученные мной способы и исправления и всё остальное в memory.md"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "Других участников звонка тоже слышно. Это остаётся в памяти и исчезает, когда ты это остановишь. Пока ты говоришь со мной, выбранный тобой голос получает предложение с этим словом"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "Одна строка в .accessibility.properties в твоей папке пользователя. Она действует для каждой программы на Java, которую ты потом запустишь. Программа с урезанной Java может не запускаться, пока ты не скажешь: switch Java's bridge off"
 "At {}. The picture is in {}" = "Место: {}. Картинка лежит в {}"

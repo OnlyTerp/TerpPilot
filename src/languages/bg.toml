@@ -252,6 +252,8 @@ beside = ["ми", "си", "го", "я", "ги", "това", "добре", "мо�
 never = ["(не|никога не) (забравяй|забравяйте|изтривай|трий|махай|премахвай)", "да не (забравиш|забравите|забравя|изтриеш|махнеш)"]
 
 [bg.presses]
+backs = ["отказ", "отмяна", "отмени", "назад", "запази", "задръж"]
+pushes = ["натисна", "натискам", "натисни", "натискане"]
 on = ["(продължи|продължаване|продължете|напред|следващ|следваща|следващо|ок|добре)", "(готово|завърши|край|приложи|прилагане|старт|започни|запази|запис|запазване|разбирам|разбрах|сигурен съм|сигурна съм)"]         # buttons that only go on, or say yes without saying to what
 unsubscribe = ["отпиши се", "отпиши ме", "отпишете се", "отпишете ме", "отписване", "отказ от абонамент", "отказ от абонамента", "отказване на абонамента", "откажи абонамента", "откажи абонамент",
     "прекрати абонамента", "прекратяване на абонамента", "прекратяване на абонамент", "отмени абонамента", "отмяна на абонамента", "спри абонамента", "спиране на абонамента"]
@@ -428,6 +430,10 @@ snooze = ["(отложи|отложиш) [малко ](алармата|буди
 "leave the call" = ["(напусни|излез от) (разговора|срещата|обаждането)"]
 
 [bg.says]
+"You have a reminder." = "Имаш напомняне."
+"While others saw your screen: {}" = "Докато други виждаха екрана ти: {}"
+"This comes from your phone." = "Това идва от телефона ти."
+"Asked from the phone {}." = "Попитано от телефона {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "Това е игра, а в игрите не натискам и не пиша нищо. Ако не е, кажи: това не е игра."
 "{} is a game now. I leave it alone." = "{} вече се смята за игра. Няма да пипам нищо там."
 "{} is not a game. I work in it as usual." = "{} не е игра. Работя там както обикновено."
@@ -727,6 +733,16 @@ blank = "празно място"
 "{} things are late: {}. Should I do that now?" = "{} неща закъсняват: {}. Да го направя ли?"
 
 [bg.cards]
+"Go on with the routine" = "Продължаване на рутината"
+"Pause the routine" = "Пауза на рутината"
+"Forget the last run" = "Забравяне на последното изпълнение"
+"Start the last run over" = "Започване на последното изпълнение отначало"
+"Leave out a step and go on with the last run" = "Пропускане на стъпка и продължаване на последното изпълнение"
+"Go on with the last run" = "Продължаване на последното изпълнение"
+"Take this out of {}" = "Махане на това от {}"
+"Forget this note about {}" = "Забравяне на тази бележка за {}"
+"Forget these {} notes about {}" = "Забравяне на тези {} бележки за {}"
+"Forget what I learned from you" = "Забравяне на това, което научих от теб"
 "Start a lesson of {} steps from a file" = "Започване на урок с {} стъпки от файл"
 "Save a lesson of {} steps as a file" = "Запазване на урок с {} стъпки като файл"
 "Listen to what this PC plays, {}" = "Слушане на това, което свири на този компютър, {}"
@@ -926,6 +942,11 @@ blank = "празно място"
 "Do these {} now" = "Изпълняване на тези {} сега"
 
 [bg.about]
+"Corrections: {}" = "Поправки: {}"
+"Quick ways: {}" = "Бързи начини: {}"
+"What you told me to remember stays" = "Това, което ме помоли да запомня, остава"
+"What I noticed you ask for often goes too, and that part cannot come back" = "Изтрива се и това, което забелязах, че искаш често, и тази част не може да се върне"
+"the ways and corrections I learned, and what else is in memory.md" = "начините и поправките, които научих, и другото в memory.md"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "Чуват се и другите хора в разговора. Записът остава в паметта и изчезва, когато го спреш. Докато говориш с мен, гласът, който използваш, получава изречението с тази дума"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "Един ред в .accessibility.properties в потребителската ти папка. Важи за всяка програма на Java, която пуснеш след това. Програма, която идва с орязана Java, може да откаже да се пусне, докато не кажеш: switch Java's bridge off"
 "At {}. The picture is in {}" = "На {}. Картинката е в {}"

@@ -74,9 +74,11 @@ private let twice = [Row(id: 1, kind: .button, label: "Remove", frame: at(300, 2
     }
     @Test func canBeStopped() async {
         let s = Fake(pages[0]); var n = 0; s.onScroll = { s in n += 1; s.rows[0].label = "Line \(n)" }
-        let (p, _) = pilot(Desk(s), []), from = Date()
-        Task { try? await Task.sleep(for: .milliseconds(300)); p.halt() }
-        #expect(await p.run("find warranty on this page", quick: true)?.status == .stopped); #expect(Date().timeIntervalSince(from) < 2)
+        let (p, _) = pilot(Desk(s), [])
+        // Counted from the stop itself: all tests begin at once, and on a small machine this one may wait two seconds for its turn.
+        let stop = Task { () -> Date in try? await Task.sleep(for: .milliseconds(300)); let at = Date(); p.halt(); return at }
+        #expect(await p.run("find warranty on this page", quick: true)?.status == .stopped)
+        let over = Date(), asked = await stop.value; #expect(over.timeIntervalSince(asked) < 1.7)
     }
 }
 

@@ -181,6 +181,10 @@ snooze = ["snooze", "slumre", "(minn|minne) meg på det [igjen ]senere", "(vekk|
 "leave the call" = ["forlat (samtalen|møtet)"]
 
 [no.says]
+"You have a reminder." = "Du har en påminnelse."
+"While others saw your screen: {}" = "Mens andre så skjermen din: {}"
+"This comes from your phone." = "Dette kommer fra telefonen din."
+"Asked from the phone {}." = "Spurt fra telefonen {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "Det er et spill, og der trykker og skriver jeg aldri noe. Hvis det ikke er det, si: Dette er ikke et spill."
 "{} is a game now. I leave it alone." = "{} er et spill nå. Jeg lar det være i fred."
 "{} is not a game. I work in it as usual." = "{} er ikke et spill. Jeg jobber i det som vanlig."
@@ -500,6 +504,8 @@ mine = ["jeg må", "må jeg", "vi må", "må vi", "han må", "må han", "hun må
 never = ["(ikke|aldri) [må ]glem", "(ikke|aldri) (glemme|slett|slette)", "(glem|slett|fjern) (ikke|aldri)", "må du ikke glemme"]
 
 [no.presses]
+backs = ["avbryt", "avbryte", "angre", "tilbake", "behold"]
+pushes = ["trykke", "trykker", "klikke", "klikker"]
 on = ["greit", "(fortsett|neste|videre|gå videre)", "(ferdig|fullfør|utfør|bruk|start|lagre|forstått|jeg forstår|jeg er sikker)"]         # buttons that only go on, or say yes without saying to what
 spares = ["mine kjøp", "tidligere kjøp", "siste kjøp", "kjøp og salg", "kjøp i (appen|app)", "kjøp og abonnementer", "kjøp og betaling", "vilkår for kjøp", "hvordan (betale|bestille|kjøpe)", "forlat (siden|side|nettsiden|nettstedet|fullskjerm|fullskjermen|fullskjermmodus)", "formater (celler|cellene|som tabell|tekst|teksten|kode|koden|dokument|dokumentet|avsnitt)", "(opphev|fjern) (blokkering|blokkeringen)", "ikke blokker", "blokker (annonser|reklame|popup-vinduer|informasjonskapsler)", "ikke (slett|fjern)", "fjern (alle filtre|filter|filteret|filtre|filtrene|formatering|formateringen|markering|markeringen|merking|merkingen|utheving|understreking|hake|haken)", "(tøm|nullstill) (søk|søket|søkefelt|søkefeltet|felt|feltet)", "nullstill (filter|filteret|filtre|filtrene|visning|visningen|zoom)", "send (bakover|bakerst|til baksiden)", "send og motta", "svar kreves"]
 unsubscribe = ["(avslutt|si opp|stopp|avslutte) (abonnement|abonnementet|abonnementene|nyhetsbrev|nyhetsbrevet)", "meld (deg|meg) av", "avmeld", "avmelding", "stopp å abonnere"]
@@ -523,6 +529,16 @@ writes = ["skriv", "skrive", "si", "fortell", "svar", "svare", "søk", "søke", 
 never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", "hvis", "om", "ingen", "verken", "skal", "bør", "(la være|la vær|lat vere|unngå|forbudt|slipp å|i stedet for)", "vent med"]
 
 [no.cards]
+"Go on with the routine" = "Fortsette rutinen"
+"Pause the routine" = "Sette rutinen på pause"
+"Forget the last run" = "Glemme den siste kjøringen"
+"Start the last run over" = "Starte den siste kjøringen på nytt"
+"Leave out a step and go on with the last run" = "Hoppe over et trinn og fortsette den siste kjøringen"
+"Go on with the last run" = "Fortsette den siste kjøringen"
+"Take this out of {}" = "Ta dette ut av {}"
+"Forget this note about {}" = "Glemme dette notatet om {}"
+"Forget these {} notes about {}" = "Glemme disse {} notatene om {}"
+"Forget what I learned from you" = "Glemme det jeg har lært av deg"
 "Start a lesson of {} steps from a file" = "Starte en leksjon med {} steg fra en fil"
 "Save a lesson of {} steps as a file" = "Lagre en leksjon med {} steg som en fil"
 "Listen to what this PC plays, {}" = "Lytte til det denne PC-en spiller av, {}"
@@ -722,6 +738,11 @@ never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", 
 "Do these {} now" = "Gjøre disse {} nå"
 
 [no.about]
+"Corrections: {}" = "Rettelser: {}"
+"Quick ways: {}" = "Raske måter: {}"
+"What you told me to remember stays" = "Det du har bedt meg huske, blir"
+"What I noticed you ask for often goes too, and that part cannot come back" = "Det jeg har merket at du ofte ber om, forsvinner også, og den delen kan ikke komme tilbake"
+"the ways and corrections I learned, and what else is in memory.md" = "måtene og rettelsene jeg har lært, og det andre som står i memory.md"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "Andre som er med i en samtale, blir også hørt. Det blir i minnet og er borte når du stopper det. Mens du snakker med meg, får stemmen du bruker, setningen med det ordet"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "Én linje i .accessibility.properties i brukermappen din. Den gjelder for alle Java-programmer du starter etterpå. Et program som har med en nedskåret Java, kan nekte å starte til du sier: switch Java's bridge off"
 "At {}. The picture is in {}" = "Ved {}. Bildet ligger i {}"

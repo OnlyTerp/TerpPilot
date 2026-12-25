@@ -84,6 +84,8 @@ more = { "jednu" = 1, "jeden" = 1, "jedno" = 1, "dvě" = 2, "dvacet pět" = 25, 
 "mapu" = "Mapa"
 
 [cs.presses]
+backs = ["zrušit", "storno", "zpět", "ponechat", "nechat", "zachovat"]
+pushes = ["stisknout", "stisknu", "kliknout", "zmáčknout"]
 on = ["(pokračovat|další|dále)", "(hotovo|dokončit|použít|spustit|začít|uložit|rozumím|jsem si jistý|jsem si jistá)"]         # buttons that only go on, or say yes without saying to what
 spares = ["odblokovat", "odblokovat uživatele", "blokovat reklamy", "blokování reklam", "blokovat vyskakovací okna", "blokovat cookies", "způsob platby", "způsoby platby", "platební metody", "historie objednávek", "smazané položky", "odstraněné položky", "odstraněná pošta", "odeslaná pošta", "vymazat filtry", "vymazat hledání", "smazat hledání", "vymazat formátování", "odstranit formátování", "opustit stránku", "opustit režim celé obrazovky", "opustit celou obrazovku", "zanechat komentář", "nákupní seznam", "formát"]
 unsubscribe = ["(odhlásit|odhlaš|zrušit|zruš|ukončit) [můj |svůj |tento ](odběr|odběry|odebírání)", "(odhlásit|odhlaš) [se ](z|ze) (odběru|odběrů|newsletteru|mailing listu|zasílání)", "(odhlásit|odhlaš) newsletter", "(zrušit|zruš|ukončit|vypovědět) [moje |mé ](předplatné|členství)", "(zrušit|ukončit) (zasílání novinek|zasílání newsletteru)", "neodebírat"]
@@ -240,6 +242,10 @@ snooze = ["(odlož|odložte|odložit) (budík|buzení|připomínku)", "(vzbuď|v
 "leave the call" = ["opusť hovor", "opusť schůzku", "ukonči schůzku"]
 
 [cs.says]
+"You have a reminder." = "Máš připomínku."
+"While others saw your screen: {}" = "Zatímco ostatní viděli tvou obrazovku: {}"
+"This comes from your phone." = "Tohle přišlo z tvého telefonu."
+"Asked from the phone {}." = "Dotaz z telefonu {}."
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "To je hra a v těch nikdy nic nemačkám ani nepíšu. Jestli to hra není, řekni: tohle není hra."
 "{} is a game now. I leave it alone." = "Teď beru jako hru: {}. Nechám to být."
 "{} is not a game. I work in it as usual." = "Jako hru už neberu: {}. Pracuju tam jako obvykle."
@@ -539,6 +545,16 @@ blank = "mezera"
 "{} things are late: {}. Should I do that now?" = "Něco má zpoždění, počet: {}. Je to: {}. Mám to udělat?"
 
 [cs.cards]
+"Go on with the routine" = "Pokračovat v rutině"
+"Pause the routine" = "Pozastavit rutinu"
+"Forget the last run" = "Zapomenout poslední spuštění"
+"Start the last run over" = "Začít poslední spuštění od začátku"
+"Leave out a step and go on with the last run" = "Vynechat krok a pokračovat v posledním spuštění"
+"Go on with the last run" = "Pokračovat v posledním spuštění"
+"Take this out of {}" = "Odebrat tohle z {}"
+"Forget this note about {}" = "Zapomenout tuhle poznámku: {}"
+"Forget these {} notes about {}" = "Zapomenout poznámky ({}) na téma {}"
+"Forget what I learned from you" = "Zapomenout, co od tebe vím"
 "Start a lesson of {} steps from a file" = "Spustit lekci ze souboru, počet kroků: {}"
 "Save a lesson of {} steps as a file" = "Uložit lekci jako soubor, počet kroků: {}"
 "Listen to what this PC plays, {}" = "Poslouchat, co tento počítač přehrává, {}"
@@ -738,6 +754,11 @@ blank = "mezera"
 "Do these {} now" = "Udělat tyhle věci teď, počet: {}"
 
 [cs.about]
+"Corrections: {}" = "Opravy: {}"
+"Quick ways: {}" = "Rychlé postupy: {}"
+"What you told me to remember stays" = "Co si mám pamatovat na tvoje přání, zůstane"
+"What I noticed you ask for often goes too, and that part cannot come back" = "Smaže se i to, o co často žádáš, a tahle část se nedá vrátit"
+"the ways and corrections I learned, and what else is in memory.md" = "naučené postupy a opravy a co dalšího je v memory.md"
 "Other people on a call are heard too. It stays in memory, and is gone when you stop it. While you talk with me, the voice you use gets the sentence with that word" = "Ostatní lidé v hovoru jsou slyšet také. Zůstává to v paměti a zmizí to, když to ukončíš. Když se mnou mluvíš, hlas, který používáš, dostane větu s tím slovem"
 "One line in .accessibility.properties in your user folder. It counts for every Java program you start after that. One that comes with a cut-down Java may refuse to start until you say: switch Java's bridge off" = "Jeden řádek v souboru .accessibility.properties ve tvé uživatelské složce. Platí pro každý program v Javě, který spustíš potom. Program s ořezanou Javou se možná odmítne spustit, dokud neřekneš: switch Java's bridge off"
 "At {}. The picture is in {}" = "Místo: {}. Obrázek je v {}"

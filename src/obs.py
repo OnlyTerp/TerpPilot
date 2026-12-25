@@ -433,11 +433,13 @@ class Obs:
         def put(states):
             for n, s in zip(change, states):
                 self.wire().ask("SetInputMute", inputName=n, inputMuted=s)
+                if his:                         # one that he opened in OBS and has muted here again must not push the others off this list
+                    self.mine = tuple(x for x in self.mine if x != n) + (n,) * s
         put([on] * len(change))
         if not self.until(lambda: set(read()) == {on}, 2):
             raise Trouble(f"OBS did not {'mute' if on else 'unmute'} {what}")
-        if his:
-            self.mine = tuple(change) if on else ()
+        if his and not on:
+            self.mine = ()
         undo.setting(self.host, "other", f"{what} in OBS", (not on,) * len(change), read, put)
 
     def do_unmute(self, step):
@@ -524,6 +526,8 @@ class Obs:
         if to in ("start", "stop"):
             if now["outputActive"] == on:
                 undo.note(self.host, "other", "", undo.gone("The recording was like that before you asked, so I leave it."))
+                if on and now.get("outputPaused"):          # for OBS a paused one counts as running, and he would play on with nothing being recorded
+                    return "The recording is paused. Say resume the recording to go on with it."
                 return "It is already recording." if on else "It is not recording."
             path = w.ask("StartRecord" if on else "StopRecord").get("outputPath")
             if not self.until(lambda: state()["outputActive"] == on, 10):
@@ -671,7 +675,8 @@ class Obs:
             port = int(d["port"]) if str(d.get("port") or "").isdecimal() and 0 < int(d["port"]) < 65536 else port
             pc.keep(self.file, json.dumps(dict(port=port, password=password)))
         try:
-            ok, say = True, f"Connected. {len(self.scenes(self.wire())[0])} scenes"
+            n = len(self.scenes(self.wire())[0])
+            ok, say = True, f"Connected. {n} scene{'s' * (n != 1)}"
         except Trouble as e:
             ok, say = False, str(e) if there() or d.get("do") != "key" else "Saved. OBS is not open, so I could not try it yet"
         self.shut, (port, password) = 0, self.key()
