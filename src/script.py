@@ -91,6 +91,20 @@ def tidy(s):
     return s
 
 
+def amount(text):
+    """The number that is written there, or None for a date or a version. 1,234,567 and 1.234.567 are the same, and half of the world writes 3,5."""
+    text = re.sub(r"[$+]", "", text).rstrip(".,")
+    for a, b in ((",", r"\."), (r"\.", ",")):
+        if re.fullmatch(rf"-?\d+(?:{a}\d{{3}}){{2,}}(?:{b}\d+)?", text) or re.fullmatch(rf"-?\d+{a}\d{{3}}{b}\d+", text):
+            return float(re.sub(a, "", text).replace(",", "."))
+    if re.fullmatch(r"-?\d+,\d+", text) and not re.search(r",\d{3}$", text):
+        return float(text.replace(",", "."))
+    try:
+        return float(text.replace(",", ""))
+    except ValueError:
+        return None
+
+
 def read(script):
     """The tree, the arrows and the words around it. Forgiving: a line that makes no sense is left out."""
     top, arrows, extra = Node("col", "all"), [], dict(title="", sub="", key="", callouts=[])
@@ -127,15 +141,11 @@ def read(script):
             extra[kind] = tidy(plain)
             continue
         if on.kind == "chart":
-            if m := re.match(r"(.*)(?<=[\s:|=])([-+]?\$?\d[\d.,]*)\s*([^\d\s*]{0,6})((?:\s+[a-z*]+|\s*\*)*)\s*$", line.replace('"', "")):      # the last number is the value
-                number = m[2].replace("$", "").rstrip(".,")
-                if number.count(".") > 1:                               # 3.700.000, as it is written in much of Europe; 12.5.2024 is no value at all
-                    number = number.replace(".", "").replace(",", ".") if re.fullmatch(r"[-+]?\d{1,3}(?:\.\d{3})+(?:,\d+)?", number) else ""
-                if not number:
-                    continue
+            m = re.match(r"(.*)(?<=[\s:|=])([-+]?\$?\d[\d.,]*)\s*([^\d\s*]{0,6})((?:\s+[a-z*]+|\s*\*)*)\s*$", line.replace('"', ""))       # the last number is the value
+            if m and (value := amount(m[2])) is not None:
                 tail, unit = (m[3] + " " + m[4]).casefold().split(), m[3]
                 unit = "" if clean_tone(unit.casefold()) or unit.casefold() in ("star", "big") else unit            # "400 lime" is a colour, "400 kg" is not
-                on.kids.append(Node("value", title=tidy(m[1]).strip(" :|="), words=[float(number.replace(",", "")), unit, "$" if "$" in m[2] else ""], flags=["star"] if "*" in m[4] or "star" in tail or "big" in tail else [], tone=next((clean_tone(t) for t in tail if clean_tone(t)), None)))
+                on.kids.append(Node("value", title=tidy(m[1]).strip(" :|="), words=[value, unit, "$" if "$" in m[2] else ""], flags=["star"] if "*" in m[4] or "star" in tail or "big" in tail else [], tone=next((clean_tone(t) for t in tail if clean_tone(t)), None)))
             continue
         if on.kind == "art" and kind in ("circle", "oval", "rect", "line"):
             outline = shape(kind, [float(t) for t in re.findall(r"(?<![\w.])-?\d+(?:\.\d+)?", plain)])
