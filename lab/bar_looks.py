@@ -56,6 +56,8 @@ STATES = [                                   # name, in a call?, mouse on it?, m
     ("agents-many", 1, 0, [dict(t="ready", learned=9)] + [dict(t="agent", app=a, id=n, name=n, do="answer", text="Done.", ok=True, why="") for a, n in (("Codex", "Fix the flaky upload test on Windows"), ("Claude Code", "Release notes"), ("Grok Bot", "Research"), ("Codex", "Docs"))], CALL),
     ("card-tabs", 1, 0, [], "card('Codex/Docs');1"), ("card-work", 1, 0, [dict(t="work", do="card", id="w1", name="Microphones under 200 dollars", state="working", step="Reading three reviews", result="", files=[])], "close();card('work/w1');1"),
     ("card-failed", 1, 0, [dict(t="agent", app="Codex", id="Docs", name="Docs", do="sent", ok=False, why="Codex is not open", text="Is it done?")], "close();card('Codex/Docs');1"),
+    ("turn-his", 1, 0, [], "close();on({t:'result',status:'stopped',text:'',ms:1});flash='';window.sound=v=>({level:()=>v,bands:()=>new Uint8Array(256).fill(215)});ear=sound(.2);" + CALL), ("turn-its", 1, 0, [], "ear=null;mouth=sound(.3);1"), ("turn-work", 1, 0, [dict(t="job", text="Open YouTube")], "mouth=null;1"), ("turn-rest", 1, 0, [], "busy='';say('','','quiet');1"),
+    ("mic-dead", 1, 0, [], "say('No sound from your microphone','Is it muted or switched off?');1"),
 ]
 
 

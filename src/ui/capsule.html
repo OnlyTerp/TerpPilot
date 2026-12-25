@@ -559,15 +559,23 @@ function pretend(){const d=ctx.createMediaStreamDestination(),g=ctx.createGain()
  feed=async n=>{const b=await ctx.decodeAudioData(await(await fetch(`/clip/${n}?k=${encodeURIComponent(key)}`)).arrayBuffer());const s=ctx.createBufferSource();s.buffer=b;s.connect(d);s.onended=()=>send({t:'clip end',clip:n});s.start();send({t:'clip start',clip:n})};return d.stream}
 function hearing(){let loud=false,q=0;const t=setInterval(()=>{if(!mouth)return clearInterval(t);if(held||mouth.level()>.03){q=0;if(!loud){loud=true;send({t:'sound on'})}}else if(loud&&++q>50){loud=false;send({t:'sound off'})}},10)}
 /* tells the program when you are talking and when you are not */
-function listen(){let on=false,q=0,dead=0,mine=ear;const t=setInterval(()=>{if(!ear||ear!==mine)return clearInterval(t);const v=ear.level();
-  /* not one bit of sound since the call began: a mic that is switched off or muted. Said once, because he would only see that nothing happens */
-  if(dead>=0&&!muted&&!A.shut){dead=v?-1:dead+1;if(dead===(mic&&mic.getAudioTracks()[0].muted?20:240)){dead=-1;if((!text[0]||kind==='tip')&&!busy&&!holding)say('No sound from your microphone','Is it muted or switched off?')}}
+function listen(){let on=false,q=0,dead=0,off=0,told_=false,mine=ear;const t=setInterval(()=>{if(!ear||ear!==mine)return clearInterval(t);const v=ear.level();
+  /* not one bit of sound since the call began, or Windows says that the microphone is off, also later on: a switch on the headset. A quiet room is never that quiet.
+     Said once in a call, because he would only see that nothing happens; and when something else stands there, after it */
+  if(!told_&&!muted&&!A.shut){const m=mic&&mic.getAudioTracks()[0];off=m&&m.muted?off+1:0;if(v)dead=-1;else if(dead>=0)dead++;
+   if((off>=20||dead>=240)&&(!text[0]||kind==='tip')&&!busy&&!holding){told_=true;say('No sound from your microphone','Is it muted or switched off?')}}
   if(v>.03){q=0;if(!on){on=true;send({t:'ear',on})}}else if(on&&++q>6){on=false;send({t:'ear',on})}},50)}
 /* the mark moves with whoever is talking; it rests when nobody is. Whole pixels of this screen, so the five are the same at every size */
 let grain=0,high=[];const px=v=>Math.max(1,Math.round(v*grain))/grain;
+/* Whose turn it is shows in the outline, also from the corner of an eye: his voice is a peak in the middle, its own is low there and high at both ends, work is a low slope that tips from side to side.
+   However the sound goes, the outline stays. Asked for less movement, it stands still for as long as somebody talks. */
+const HIS=[.3,.62,1,.62,.3],ITS=[1,.62,.18,.62,1];let turnOf=HIS,sang=-9,sounds=-9;
+function shape(you,her,t){const calm=still.matches,his=you>(calm?.03:.02),its=her>.02;if(its){turnOf=ITS;sang=t}else if(his&&(held||t-sang>(calm?.6:.25)))turnOf=HIS;      // between two of its own words, what is left of its echo is not him
+ const of=turnOf;if(its||his)sounds=t;if(calm)return t-sounds<.6?i=>.85*of[i]:null;if(!its&&!his)return null;
+ const f=(its?mouth:ear).bands(),b=[14,7,3,9,18].map(k=>Math.pow(f[k]/255,1.6)*1.05),top=Math.max(...b);return i=>of[i]*(.7*top+.3*b[i])}
 const bars=[...document.querySelectorAll('#mark i')],h=[0,0,0,0,0];
-(function beat(){setTimeout(beat,pc||ear||busy||h.some(v=>v>.03)?33:100);const you=ear&&!muted&&way!=='hold'?ear.level():0,her=mouth?mouth.level():0,src=her>.02?mouth:ear,f=src&&Math.max(you,her)>.02?src.bands():null,t=now()/1000;
+(function beat(){setTimeout(beat,pc||ear||busy||h.some(v=>v>.03)?33:100);const you=ear&&!muted&&way!=='hold'?ear.level():0,her=mouth?mouth.level():0,t=now()/1000,f=shape(you,her,t);
  if(grain!==devicePixelRatio){grain=devicePixelRatio;$('mark').style.setProperty('--bar',px(3)+'px');$('mark').style.setProperty('--gap',Math.floor(2.5*grain)/grain+'px')}
- bars.forEach((b,i)=>{let v=f?Math.pow(f[[14,7,3,9,18][i]]/255,1.6)*1.05:0;if(busy&&!holding&&!f&&flash!=='stopped')v=still.matches?.3:.26+.2*Math.sin(t*4-i*.9);const n=h[i]+(v-h[i])*(v>h[i]?.6:.22);if(Math.abs(n-h[i])>.004||n<.01&&h[i]>0){h[i]=n<.01?0:n;const s=px(3+19*Math.min(1,h[i]))+'px';if(high[i]!==s)b.style.height=high[i]=s}})})();
+ bars.forEach((b,i)=>{let v=f?f(i):0;if(busy&&!holding&&!f&&flash!=='stopped')v=still.matches?.3:.26+.2*Math.sin(t*4-i*.45);const n=still.matches?v:h[i]+(v-h[i])*(v>h[i]?.6:.22);if(Math.abs(n-h[i])>.004||n<.01&&h[i]>0){h[i]=n<.01?0:n;const s=px(3+19*Math.min(1,h[i]))+'px';if(high[i]!==s)b.style.height=high[i]=s}})})();
 say('Waking up','','quiet');if(K.has('preview')){window.preview=on;window.poke=(o)=>{eval(o)}}else connect();
 </script></body></html>
