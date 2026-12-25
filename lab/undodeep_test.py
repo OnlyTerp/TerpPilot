@@ -201,6 +201,8 @@ def new_ones():
     for name, change in dict(new=lambda: w.write(f / "his.txt"), renamed=lambda: os.rename(f / "a.txt", f / "b.txt"), deleted=lambda: os.remove(f / "a.txt"), a_folder=lambda: (f / "his").mkdir()).items():
         w = World(9); f = D / "copied"; f.mkdir(); w.write(f / "a.txt"); w.begin(); undo.made(w.host, f, "the copy"); change(); was = seen(); r = w.undo()
         check(f"  but what he did in it himself still counts ({name}): it stays", seen() == was and not r[0] and "You changed copied since" in r[1] and not w.asked, r)
+    w = World(9); f = D / "copied"; f.mkdir(); w.begin(); undo.made(w.host, f, "the copy"); os.rename(f, D / "kept"); f.mkdir(); r = w.undo()
+    check("the new folder was empty and is called something else now, and his own empty one has its name: his stays", f.is_dir() and (D / "kept").is_dir() and not r[0] and not w.asked, r)
 
 
 # ---- it does not work, or not all of it -------------------------------------------
