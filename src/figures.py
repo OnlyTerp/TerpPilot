@@ -346,6 +346,10 @@ def both(m, front="", back="", each=False):
     n, a = amount(m["n"]), m["a"] and amount(m["a"])
     if n is None or m["a"] and (a is None or shared(m["a"], m["n"])):
         return None
+    if a and front and (size := re.search(r" (?:m|b|tr)illion$", n)) and not re.search("illion", a) and value_of(m["a"]) < 1000:          # "three to four million dollars": $3 alone would be three dollars
+        if value_of(m["a"]) >= float(n[:size.start()].replace(",", "")):
+            return None                                 # "five hundred to two million": thousands or millions, nobody knows
+        a += size[0]
     return (front + a + back * each + m["to"].lower() if a else "") + front + n + back
 
 

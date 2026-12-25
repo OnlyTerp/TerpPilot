@@ -488,6 +488,8 @@ class Marked:
         if box.page and new[:1] in "([{\"'`*_~<":                  # some editors put brackets around what is marked instead of writing over it
             self.window.key("backspace")
             soon(lambda: self.spot() is None, .5)
+        if not new and not box.at_once:                 # only emojis were marked: typing nothing would leave them there
+            return box.erase(1)
         box.put(new)
 
     def shows(self, new):
@@ -497,6 +499,8 @@ class Marked:
             now = flat(undo.full(self.window, self.box.row)) if self.box.page else ""
             return want in now and now != flat(self.was)            # half of the old text is in the old text, too
         want = flat(new)
+        if not new and not self.box.at_once:
+            return soon(lambda: self.spot() is None, 1.5)
         return soon(there, 1.5 + len(new) / 400)
 
     # ---- and back ------------------------------------------------------------

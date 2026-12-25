@@ -183,6 +183,7 @@ def again():
     s, d = call(p); d.add("my secret word"); p.row["is_password"] = False; d.add("Go on."); d.add("Done."); check("  nor when he goes on in another box", lastsaid.last(), None)
     lastsaid.keep("my card is 4111 1111 1111 1111"); check("nor a card number", lastsaid.last(), None)
     p = Page(""); s, d = call(p); d.add("The lamp is here."); d.drop("Stopped"); time.sleep(.1); check("stopped: kept as well", lastsaid.last().text, "The lamp is here.")
+    p = Page(""); s, d = call(p); d.add("The lamp is here."); p.row["is_password"] = True; d.box.here = lambda session: False; d.sofar = "my secret word"; d.drop("Stopped"); time.sleep(.1); check("said after he went on to a place that is not kept, and stopped there", "secret" in (lastsaid.last() or Fake(text="")).text, False)
     # gone
     for k in range(6): lastsaid.keep(f"text {k}")
     check("only the last few", [x.text for x in lastsaid.said], ["text 3", "text 4", "text 5"]); lastsaid.said[-1].at -= 700; check("too old: not given out", lastsaid.last().text, "text 4"); lastsaid.forget(); check("  and thrown away", len(lastsaid.said), 2)

@@ -1208,17 +1208,18 @@ class Dictation:
         try:
             if self.sofar:
                 self.text = self.all(self.sofar)
-            if self.shy or self.unkept or not self.box and not self.earlier and self.secret():
+            away = self.box and not self.box.here(self.s)          # he went on to another place, and the last words were said there
+            if self.shy or self.unkept or (away or not self.box and not self.earlier) and self.secret(away and self.front()):
                 return False
             return lastsaid.keep(" ".join(filter(None, (*(x.strip(" ") for x in self.earlier), self.text))), lost)
         except Exception as e:
             self.s.log("note", text=f"dictate: {slip(e)}")
             return False
 
-    def secret(self):
+    def secret(self, where=None):
         """Is the cursor in a box whose words must not be kept?"""
         try:
-            Box(self.s, self.where)
+            Box(self.s, where or self.where)
         except NoBox as e:
             self.shy = self.shy or private(e)
         except Exception:                       # that window is gone, or does not tell

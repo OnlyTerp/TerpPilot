@@ -126,6 +126,9 @@ def web(text):
     return (m[1] or "").lower() + m[2].lower() + (m[3] or "") + (m[4] or "") if m else ""
 
 
+TENS = set("twenty thirty forty fourty fifty sixty seventy eighty ninety".split())
+
+
 def phone(text):
     """A phone number in digits, in the groups in which it was said, or nothing."""
     text, more = IS.sub("", re.sub(r"[.!?]+$", "", text.strip())), ""
@@ -141,7 +144,8 @@ def phone(text):
         chunks, plus = [], bool(re.match(r"(?i)plus ", text))
         for chunk in re.split(r"[,.;]\s+", re.sub(r"(?i)^plus ", "", text)):
             run, times, before = [], 1, ""                      # pieces, and whether the last one grows: digits that are said one by one stand together
-            for w in re.sub(r"(?<=[a-z])-(?=[a-z])", " ", chunk.casefold()).split():
+            said = re.sub(r"(?<=[a-z])-(?=[a-z])", " ", chunk.casefold()).split()
+            for i, w in enumerate(said):
                 if w in ("double", "triple"):
                     times = 2 if w == "double" else 3
                     continue
@@ -155,6 +159,10 @@ def phone(text):
                 if not re.fullmatch(r"\+?\(?\d[\d()/-]*", d) or times > 1 and len(d) > 1:
                     return ""
                 d, times = d * times, 1
+                if w in TENS and run and run[-1].isdigit() and not run[-1].endswith("00") and words.DIGITS.get("".join(said[i + 1:i + 2]), "0") in tuple("123456789"):
+                    run[-1] += d[0]                     # "five fifty five" is 555 and not 5505: the five of it comes next
+                    before = w
+                    continue
                 grown = run and run[-1].isdigit() and not run[-1].endswith("00") or run and w in ("oh", "o", "zero", "0")
                 tens = run and grown and len(run[-1]) == 2 and run[-1][1] == "0" and len(d) == 1 and d != "0" and words.DIGITS.get(before) == run[-1]
                 if tens:                            # "twenty five"
