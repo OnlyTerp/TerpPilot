@@ -225,6 +225,16 @@ for c, some in dict(de="Nein, stopp!|Nein, nein, hör auf|Warte, stopp|Nein. Sto
 for c, some in dict(de="Nein|nicht aufhören|Nein, nicht aufhören|Morgen, stopp", es="No para|no pares|No basta|No, para mañana", fr="n'arrête pas|Non, n'arrête pas", pt="Não para|Não pare|Não esquece|Não cancela", it="non fermarti|Non basta").items():
     tongue.use(c)
     for said in some.split("|"): ok(f"{c}: {said!r} stops", not words.is_stop(said) and words.called_off(said, "job") is None)
+# in one breath, without a mark, where that can only be a stop
+for c, some in dict(de="Nein stopp|Nein halt!|Nein hör auf|Warte stopp|Äh nein stopp", fr="Non arrête !|Attends arrête", it="No fermati!|Aspetta fermati").items():
+    tongue.use(c)
+    for said in some.split("|"): ok(f"{c}: {said!r} does not stop", words.is_stop(said) and words.called_off(said, "job") == "")
+for c, some in dict(de="Nein nicht aufhören|Nein stopp die Musik|Warte halt kurz", fr="Non n'arrête pas|Non stop", it="Non fermati|Non fermarti|No non fermarti", es="No para", pt="Não para").items():
+    tongue.use(c)
+    for said in some.split("|"): ok(f"{c}: {said!r} stops", not words.is_stop(said) and words.called_off(said, "job") is None)
+# a photo is one of the camera, unless he says that it is of the screen
+tongue.use("pt")
+for said, shot in {"Tira uma foto": False, "Faz uma foto": False, "Tira uma foto da tela": True, "Tira um print": True, "Faz uma captura de ecrã": True}.items(): ok(f"pt: {said!r} gives {tongue.en(said)!r}", (tongue.en(said) == "take a screenshot") is shot)
 # the same behind an "oh" or "äh", and more than once
 for c, some in dict(de="Oh nein, stopp!|Äh, stopp|Äh stopp|Ach, vergiss es.|Oh Gott, hör auf!|Moment, stopp!|Stopp stopp stopp!|Hör sofort auf.", es="¡Ay no, para!|Ay, para.|Eh, no, cancela.|Un momento, para.|¡Para para para!|¿Puedes parar?", fr="Oh non, arrête !|Euh, stop.|Mince, arrête ça !|Tu peux arrêter ?|Arrête tout de suite.",
                     pt="Ai não, para!|Ah, esquece.|Meu Deus, para!|Para para para!|Pare com isso.", it="Oh no, fermati!|Ehm, stop.|Oddio, ferma!|Puoi fermarti?|Ferma ferma!").items():
