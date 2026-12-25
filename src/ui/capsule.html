@@ -57,6 +57,10 @@ button{cursor:default;transition:background .12s,color .12s,transform .12s}butto
 #ask p:empty{display:none}#ask p span{color:var(--dim)}#ask p.code{font:13px/19px "Cascadia Mono",Consolas,monospace}#ask p.many{font-size:12px;line-height:16px;max-height:calc(var(--room,900px) - 240px)}
 #pick{display:flex;gap:8px}#pick button{flex:1 1 auto;width:0;min-width:fit-content;padding:0 12px;height:44px;border-radius:14px;white-space:nowrap;background:var(--soft);font-weight:550}
 #pick button:hover{background:rgba(255,255,255,.16)}#pick #yes{background:var(--amber);color:#1c1200;font-weight:650}#pick #yes:hover{background:#ffc569}
+/* a question has its full width from its first frame, while the bar is still opening over it: its words never break anew */
+.ask #row,#ask,#rang{width:var(--w)}
+/* while it works a name too long for the line is cut off, also under the mouse: the buttons over it do not go up and down with every file */
+.working.near #sub{white-space:nowrap;overflow:hidden}
 /* something rings: what, and the two answers to it, until he gives one */
 #rang{grid-area:more;padding:0 14px 14px}#rang p{padding:0 4px 12px;font-size:16px;line-height:23px;max-height:115px;overflow:auto;overflow-wrap:anywhere;user-select:text}
 #bell::first-letter{text-transform:uppercase}#rang div{display:flex;gap:8px}#rang button{flex:1;height:44px;border-radius:14px;background:var(--soft);font-weight:550}#rang button:hover{background:rgba(255,255,255,.16)}
@@ -173,10 +177,12 @@ function beside(m){const other=m.answer!==A.answer||m.pace!==A.pace;A=m;for(cons
 function hear(){if(mic)mic.getAudioTracks()[0].enabled=!muted&&!A.shut;if(pc&&pc.sound)pc.sound.muted=!!way||A.mode==='text'}
 /* A few widths, and while there are words it only ever gets wider: nothing jumps about. */
 const STEPS=[208,264,320,380],WORDS=380;
+/* Once its buttons stand over the words they stay there until the mouse leaves. In one line with the words, End would come up under the mouse that rests on Stop, the moment the work is done. */
+let stacked=false;const HANDS=240;       // HANDS: as wide as the row of buttons is in a call
 function paint(){
  const state=holding?'ask':flash==='stopped'?'stopped':busy?'working':way==='hold'?'stopped':mood==='broken'&&!fix?'broken':yours?'yours':live()||own||catching?'on':'off';
  const idle=live()&&!busy&&!holding&&way!=='hold'&&!text[0]&&!typing,awaits=waiting&&!pc&&!muted,tiny=(idle||full&&awaits&&(resting()||kind==='tip')&&!busy&&!holding&&!typing)&&!over&&!ringer,main=!holding&&!tiny&&(!!busy||!!yours||!live()&&(mood!=='broken'||!!fix||cure)||typing),line=text[0]||(keyed&&muted&&keyName?'Hold '+keyName+' to talk':muted?'Muted':'Listening');
- const spoken=kind==='you'||kind==='it',tools=over&&!holding,rings=!!ringer&&!holding,inline=tools&&!rings&&!typing&&!spoken&&!busy&&!text[1]&&wide(line,15)<130;
+ const spoken=kind==='you'||kind==='it',tools=over&&!holding,rings=!!ringer&&!holding,inline=tools&&!rings&&!typing&&!spoken&&!busy&&!text[1]&&wide(line,15)<130&&!stacked;stacked=!!over&&(stacked||tools&&!inline);
  /* at rest and without a call it has no business over a film or a game: gone until the key, or until there is something to tell */
  const away=full&&!awaits&&!yours&&!ringer&&!live()&&!own&&!busy&&!holding&&!typing&&!cur&&!inked&&!hears.text&&mood!=='calling'&&(kind==='quiet'||kind==='tip'||mood==='broken');$('wrap').hidden=$('chips').hidden=away;
  if(inked&&!holding){wipe.classList.toggle('left',screenX+innerWidth/2+310>screen.availLeft+screen.availWidth);wipe.isConnected||(window.shell?$('wrap').append(wipe):$('chips').prepend(wipe))}else wipe.remove();
@@ -188,8 +194,8 @@ function paint(){
  $('tools').hidden=!tools;$('mute').hidden=$('end').hidden=!live();$('ask').hidden=!holding;$('rang').hidden=!rings;$('by').textContent=!byHand()?'':typing?'Alt + O or Alt + S':writeKey?writeKey+', then Alt + O or Alt + S':'';$('type').hidden=!typing||holding;$('words').hidden=typing&&!holding||swap;$('write').setAttribute('aria-pressed',typing);
  const m=$('main');m.hidden=!main;m.textContent=busy?'Stop':typing&&ready?'Send':yours?'Stop':own?'Done':fix?'Sign in':cure?'Settings':byHand()?'Type':'Talk';m.disabled=!fix&&!cure&&!own&&!live()&&!busy&&!yours&&(!ready||mood==='calling');
  $('time').textContent=typing||holding?'':time;$('sub').textContent=text[1];
- const beside=16+26+12+(main?m.offsetWidth+20:20)+($('time').textContent?$('time').offsetWidth+12:0),px=holding&&big?17:15,need=Math.max(wide(line,px),wide(text[1],13))+beside+(inline&&!swap?$('tools').offsetWidth:0);
- let w=tiny?58:holding||rings||typing||busy||spoken&&(live()||need>320)?WORDS:STEPS.find(s=>s>=need)||WORDS;
+ const beside=16+26+12+(main?m.offsetWidth+20:20)+Math.max($('time').textContent?$('time').offsetWidth+12:0,busy&&!holding?wide('88 s',13)+12:0),px=holding&&big?17:15,need=Math.max(wide(line,px),wide(text[1],13))+beside+(inline&&!swap?$('tools').offsetWidth:0);
+ let w=tiny?58:stacked&&live()&&need<HANDS&&!busy&&!holding&&!typing&&!rings&&!spoken?STEPS.find(s=>s>=HANDS):holding||rings||typing||busy||spoken&&(live()||need>320)?WORDS:STEPS.find(s=>s>=need)||WORDS;
  if(tiny||inline||!live()&&resting())width=0;else w=width=Math.max(w,width);
  $('cap').style.setProperty('--w',w+'px');above();
  if(tiny||typing&&!holding)return $('line').replaceChildren(),grow(),fit();
@@ -231,11 +237,14 @@ function tail(t,px){let row='';for(const w of t.split(/\s+/).filter(Boolean).rev
 /* The height follows as smoothly as the width, from wherever it is at that moment. data-tall says at once where it ends: the window and the clicks belong to that, not to a moment on the way.
    At the upper edge of the screen the window itself has to move down for it, and two movements at a time tremble: there it still goes in one step. */
 let tall=0,rise=null;
-function grow(){const c=$('cap'),to=getComputedStyle(c).gridTemplateRows.split(' ').reduce((a,v)=>a+parseFloat(v),0)||0,was=tall;if(Math.abs(to-was)<=1)return;
+/* While the width is still on its way the words stand in more rows than they will need: so the rows are counted at the width where it ends */
+function rows(c){const go=c.getAnimations().find(a=>a.transitionProperty==='width'),at=go&&go.currentTime;if(go)go.currentTime=go.effect.getComputedTiming().endTime-.01;
+ const h=getComputedStyle(c).gridTemplateRows.split(' ').reduce((a,v)=>a+parseFloat(v),0)||0;if(go)go.currentTime=at;return h}
+function grow(){const c=$('cap'),to=rows(c),was=tall;if(Math.abs(to-was)<=1)return;
  const r=c.getBoundingClientRect(),from=rise?r.height:was,over_=r.top-$('stage').getBoundingClientRect().top-18;if(rise)rise.cancel();rise=null;c.dataset.tall=tall=to;
  if(!from||!to||still.matches||window.shell&&screenY+innerHeight-64-over_-Math.max(from,to)<screen.availTop+9)return;
  rise=c.animate([{height:from+'px'},{height:to+'px'}],{duration:240,easing:'cubic-bezier(.22,1,.36,1)'});rise.onfinish=()=>{rise=null;fit()}}
-new ResizeObserver(grow).observe($('row'));
+let rowed=0;new ResizeObserver(([e])=>{const h=e.contentRect.height;if(h!==rowed){rowed=h;grow()}}).observe($('row'));      // another width alone, on the way there, changes nothing here
 let told='';
 function fit(){if(window.shell)return;const h=Math.ceil($('stage').getBoundingClientRect().height+(rise?tall-$('cap').getBoundingClientRect().height:0));if(h===told||rise&&h<told)return;told=h;send({t:'size',w:Math.round((516+Math.max(0,outerWidth-innerWidth))*devicePixelRatio),h:Math.round((h+Math.max(0,outerHeight-innerHeight))*devicePixelRatio)})}
 new ResizeObserver(fit).observe($('stage'));
@@ -356,8 +365,8 @@ function crews(fresh){const t=now(),room=Math.min(screen.availHeight,innerHeight
   const sig=a.state+'/'+a.name+'/'+a.step;if(b.sig!==sig){b.sig=sig;b.firstChild.className='state '+a.state;const n=document.createElement('b'),e=document.createElement('em');n.textContent=cut(a.name,24);e.textContent=cut(a.step||'',26);b.title=a.name+': '+a.step;b.lastChild.replaceChildren(n,e)}}
  /* the dot stands for whatever has no box of its own right now; it stays put while the mouse is near, so it can be hit */
  const rest=cur?[]:all.filter(a=>(a.unread||a.state==='waiting'||a.state==='needs')&&a.until<=t),n=rest.filter(a=>a.unread).length,d=$('dot'),i=d.firstChild;
- const top=rest.find(a=>a.state==='needs')||rest.find(a=>a.unread)||rest[0];d.hidden=!top;
- if(top){d.className=top.state==='needs'?'needs':!n?'waiting':top.state==='failed'?'failed':'';i.className=n>1?'n':'';i.textContent=n>1?Math.min(n,9):'';d.title=d.ariaLabel=n>1?n+' agents have something for you':top.name+' '+top.step;d.onclick=()=>card(top.key)}
+ const top=rest.find(a=>a.state==='needs')||rest.find(a=>a.unread)||rest[0];if(d.hidden===!!top)d.hidden=!top;
+ if(top&&d.sig!==(d.sig=[top.key,top.state,top.name,top.step,n].join('/'))){d.className=top.state==='needs'?'needs':!n?'waiting':top.state==='failed'?'failed':'';i.className=n>1?'n':'';i.textContent=n>1?Math.min(n,9):'';d.title=d.ariaLabel=n>1?n+' agents have something for you':top.name+' '+top.step;d.onclick=()=>card(top.key)}
  if(cur&&fresh)fill()}
 function card(id){const a=crew.get(id);if(!a)return;keep();cur=id;a.unread=false;if(a.state!=='waiting')a.until=0;$('card').hidden=false;crews();fill(true);send({t:'agent',do:'card',app:a.app,id:a.work?'':a.id});
  grab(a.work||a.alone?$('talk'):$('back'))}

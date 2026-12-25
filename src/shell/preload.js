@@ -29,8 +29,9 @@ addEventListener('DOMContentLoaded', () => {
     if ((rects.length || last) && JSON.stringify(rects) !== last) { last = JSON.stringify(rects); tell('rects', rects) }
   }
   const sizes = new ResizeObserver(look)
+  // the five bars of #mark move 30 times a second while it works, and never anything around them: no reason to measure the page
   const watch = () => { document.querySelectorAll('[data-solid]').forEach(e => sizes.observe(e)); look() }
-  new MutationObserver(watch).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-solid', 'data-tall', 'hidden', 'class', 'style'] })
+  new MutationObserver(l => l.every(m => m.target.closest?.('#mark')) || watch()).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-solid', 'data-tall', 'hidden', 'class', 'style'] })
   addEventListener('resize', look); addEventListener('transitionend', look); watch()
 
   let from = null, moving = false
