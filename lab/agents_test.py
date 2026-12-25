@@ -672,5 +672,24 @@ def long_work():
     print("long work: all good")
 
 
+def two_helpers():
+    """Codex's helper was closed and a new one is there. What the old one started still held its pipe, and when that ended, whoever waited for the new one was told that it had closed."""
+    kid = "import time; time.sleep(1.5)"
+    code = f"""if 1:
+        import json, subprocess, sys, time
+        for x in map(json.loads, sys.stdin):
+            if x["method"] == "child": subprocess.Popen([sys.executable, "-c", {kid!r}], close_fds=False)
+            if x["method"] == "slow": time.sleep(3)
+            if "id" in x: print(json.dumps(dict(id=x["id"], result=dict(ok=x["method"]))), flush=True)"""
+    from agent_connect.adapters.codex import CodexAdapter
+    ad = CodexAdapter([sys.executable, "-c", code])
+    try:
+        ad._server().call("child", {})
+        ad.close()                                                                      # as after signing in with another account
+        assert ad._server().call("slow", {}, 20) == dict(ok="slow")
+    finally: ad.close()
+    print("two helpers: all good")
+
+
 if __name__ == "__main__":
-    live(sys.argv[2:]) if sys.argv[1:2] == ["live"] else (first_words(), long_work(), offline(), chief(), on_it())
+    live(sys.argv[2:]) if sys.argv[1:2] == ["live"] else (first_words(), long_work(), two_helpers(), offline(), chief(), on_it())
