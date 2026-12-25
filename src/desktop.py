@@ -345,7 +345,8 @@ class Desktop:
                 if known and (old := mute.pop(x["window_id"], None)) and x["title"] == old[0] and (not old[1] or page.address(x["window_id"]) == old[1]):
                     before |= {(x["window_id"], t["id"]) for t in known}        # it only now tells its tabs, and shows what it did before: none of them is new
                 new = [t for t in known if (x["window_id"], t["id"]) not in before]
-                if not new and (known or x["app_name"] in tells or not self.came(parts, *shows(x), mute.get(x["window_id"]))):
+                if not new and (known or x["app_name"] in tells or not self.came(parts, *(now := shows(x)), mute.get(x["window_id"])) and not (
+                        time.perf_counter() > end - 8 and (now[1] or "").startswith("http") and mute.get(x["window_id"], ("", "none"))[1] not in ("", None, now[1]) and x["window_id"] == native.u.GetForegroundWindow())):       # gmail.com leads to another site: four seconds later the page in front is a new one, and that is it
                     continue
                 made = self.front_of(x)
                 made.quit = quit

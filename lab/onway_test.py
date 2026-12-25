@@ -115,9 +115,9 @@ def addresses():
 
 class Desk(desktop.Desktop):
     """One Chrome window. go() and tab() are the real ones."""
-    def __init__(self, now, tabs=("Mail",), late=False, plot=(), sizes=2):
+    def __init__(self, now, tabs=("Mail",), late=False, plot=(), sizes=2, url="https://mail.example/"):
         self.now, self.names, self.late, self.plot, self.opened, self.front, self.numbers, self.pressed, self.at_, self.quit = now, list(tabs), late, list(plot), [], None, {7: 1}, [], now.t, None
-        self.on, self.url, self.busy, self.body, self.opener, self.told = 0, "https://mail.example/", False, [1] * sizes, self.start, 0
+        self.on, self.url, self.busy, self.body, self.opener, self.told = 0, url, False, [1] * sizes, self.start, 0
     def start(self, url): self.opened.append(url); self.at_ = self.now.t
     def step(self):
         while self.opened and self.plot and self.now.t - self.at_ >= self.plot[0][0]: vars(self).update(self.plot.pop(0)[1])
@@ -133,10 +133,10 @@ class Desk(desktop.Desktop):
     def front_of(self, x): self.front = 7; return self.at(x)
 
 
-def went(url="https://news.example/a", current=None, stay=True, **how):
+def went(to="https://news.example/a", current=None, stay=True, **how):
     now = Clock(); d = Desk(now, **how); was = page.tabs, page.address, page.modern, desktop.time, page.time
     page.tabs, page.address, page.modern, desktop.time, page.time = d.tabs, lambda _: d.url, lambda _: True, now, now
-    try: got = said(lambda: d.go(url, stay, current)); return got, round(now.t - 1000, 1), d
+    try: got = said(lambda: d.go(to, stay, current)); return got, round(now.t - 1000, 1), d
     finally: page.tabs, page.address, page.modern, desktop.time, page.time = was
 
 
@@ -195,6 +195,20 @@ def new_tabs():
         got, took, d = went(url, plot=[(.4, new())]); check(f"opened: {url}", d.opened == [want], (d.opened, got))
     for url in ("https://ada@shop.example/", "https://red shoes/", "file:///C:/a.txt", "javascript://shop.example/%0aalert(1)", "https://shop.example\\.news.example/", 'https://shop.example"x/', "https://[shop]/", "", "ftp://shop.example/"):
         got, took, d = went(url); check(f"not opened: {url!r}", d.opened == [] and str(got).startswith("Stop"), (d.opened, got))
+
+
+def led_elsewhere():
+    """Vivaldi tells no tabs, so a new page is known by its address. Many an address leads to another site."""
+    def ask(plot, front=7, **k):
+        real, desktop.native = desktop.native, Fake(u=Fake(GetForegroundWindow=lambda: front))
+        try: return went("https://gmail.example/", late=10 ** 6, plot=plot, **k)
+        finally: desktop.native = real
+    to = lambda url: [(.8, dict(names=["Mail", "Sign in"], on=1, url=url))]
+    got, took, d = ask(to("https://accounts.sign.example.org/")); check("Vivaldi: an address that leads to another site has arrived there, and is no failure", getattr(got, "url", "").endswith("example.org/") and took < 7 and len(d.opened) == 1, (got, took))
+    got, took, d = ask(to("https://gmail.example/inbox")); check("  the site itself is there at once", getattr(got, "url", "").endswith("inbox") and took < 2, (got, took))
+    got, took, d = ask([(.8, dict(names=["(1) Mail"]))]); check("  the old page with another name is none", "did not open" in str(got), (got, took))
+    got, took, d = ask([(.8, dict(url="https://mail.example/"))], url=""); check("  nor is it one whose address was only not told before", "did not open" in str(got), (got, took))
+    got, took, d = ask(to("https://accounts.sign.example.org/"), front=9); check("  nor is one that changed behind another window", "did not open" in str(got), (got, took))
 
 
 def one_tab():
@@ -257,5 +271,5 @@ def undone():
     check("  also when the site has added something to its address since", ask(at + "A", at + "B", at + "B&t=9") == ["back"]); check("  and he went elsewhere himself: it stays", ask(at + "A", at + "B", "https://www.youtube.com/feed") == "left"); check("  the same page is no trip", ask(at + "A", at + "A") == [])
 
 
-loading(); undone(); folders(); addresses(); back(); back_slowly(); new_tabs(); one_tab(); strips()
+loading(); undone(); folders(); addresses(); back(); back_slowly(); new_tabs(); led_elsewhere(); one_tab(); strips()
 print(f"onway: {bad or 'all good'}"); sys.exit(bool(bad))
