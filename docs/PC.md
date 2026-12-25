@@ -16,6 +16,8 @@
 - "Clean up my downloads." It sorts them into folders by kind, or by month if you say so. Second copies, ZIPs that are unpacked already and installers older than a month go into the Recycle Bin. You see the plan first, and nothing is deleted for good. "Put my downloads back" undoes it.
 - "Take a screenshot of this window." "Zip this folder." "Unzip it."
 
+With the add-on `ports` switched on (`extra = ["ports"]` under `[addons]` in `data/setup.toml`): "Why can't I delete report.docx?" and "What's on port 3000?" name the program. "Free port 3000" closes it after your yes, and forcing it takes a second one. Never Windows' own programs or services. It was only tried with a stand-in for Windows so far.
+
 Deleting always asks, and goes to the Recycle Bin. Emptying the bin asks too, and that is for good. If a file would replace another one, it asks too.
 
 ## Clips
