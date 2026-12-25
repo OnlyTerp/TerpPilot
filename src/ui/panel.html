@@ -53,6 +53,7 @@ h3{font-size:13px;font-weight:500;color:var(--dim);margin:16px 0 0;display:flex;
 .own{grid-column:1/3;width:100%;min-height:60px;max-height:260px;field-sizing:content;resize:none;border:0;border-radius:10px;background:var(--soft);padding:10px 12px;margin-top:8px;line-height:20px}.own::placeholder{color:var(--low)}
 .row.part{display:grid;grid-template-columns:54px 1fr auto;gap:14px;align-items:baseline}.row.now{margin-top:22px}.now .t{font-size:16px;font-weight:550}.bit{margin-top:8px}.bit>b{display:block;font-weight:500;color:var(--dim);font-size:13px}.bit p{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}.bit img{display:block;max-width:100%;border-radius:8px;margin-top:6px}
 .bit summary{padding:3px 0;margin-left:16px;border-radius:6px}.bit summary span{color:var(--low);font-size:13px}.bit summary:hover{color:#fff}.agent{margin-top:8px}.agent summary span,.agent .bit span{color:var(--low);font-size:13px;font-weight:400;margin-left:6px}.agent .bit,.agent>p{margin-left:16px}.agent .bit p{max-height:340px;overflow:auto}.bit details p{max-height:340px;overflow:auto;margin:2px 0 6px 16px;padding:8px 12px;border-radius:10px;background:var(--up);color:var(--dim);font-size:13px}
+.quest{white-space:pre-line}.t.quest{max-height:240px;overflow:auto}
 #report{max-height:340px;font:12.5px/1.5 Consolas,monospace}
 kbd{font:inherit;font-weight:550;background:var(--soft);border-radius:8px;padding:6px 11px}
 .sums{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}.sums td,.sums th{padding:9px 0;border-top:1px solid var(--hair);text-align:right;font-weight:400}.sums tr:first-child td{border:0;color:var(--low);font-size:13px;padding-top:0}.sums th{text-align:left}
@@ -93,8 +94,8 @@ function head(title,...right){return el('header','',el('div','',el('h1','',title
 /* ---- pages --------------------------------------------------------------------------------------------------------- */
 const V={
 history(){const f=el('input','find');f.type='search';f.placeholder='Search';f.setAttribute('aria-label','Search history');f.value=q;f.id=f.dataset.k='find';f.oninput=()=>{q=f.value;list()};
- const box=el('div');const out=el('div','page',head('History',f),box);
- function list(){box.replaceChildren();if(!rows)return;const w=q.trim().toLowerCase(),hit=rows.filter(r=>!w||(r.goal+' '+r.say).toLowerCase().includes(w));
+ const both=btn(yesses?'All requests':'What you said yes and no to',()=>{yesses=!yesses;draw()});keyed(both,'yesses');const box=el('div');const out=el('div','page',head('History',el('div','do',both,f)),box);
+ function list(){box.replaceChildren();if(!rows)return;const w=q.trim().toLowerCase();if(yesses){questions(box,w);return}const hit=rows.filter(r=>!w||(r.goal+' '+r.say).toLowerCase().includes(w));
   if(!hit.length){box.append(w?empty('Nothing with "'+q.trim()+'"','Try a shorter word.'):empty('Nothing asked yet','Press '+keyName+' and tell Terp to open something. What you ask and what it did shows up here.'));return}
   let day='',group,last=null;const alike=(a,b)=>a.goal.toLowerCase()===b.goal.toLowerCase()&&a.say===b.say&&a.status===b.status,runs=[];
   for(const r of hit){const name=label(new Date(r.at*1000));if(last&&last.day===name&&alike(last.all[0],r))last.all.push(r);else runs.push(last={day:name,all:[r]})}        // ten scrolls in a row are one line
@@ -217,12 +218,17 @@ settings(){const out=el('div','page',head('Settings')),P=C?parts():{},group=(tit
   set_('What is kept',set.keep===0?'Call logs stay on this PC until you delete them.':'Call logs stay on this PC and are deleted after '+(set.keep||30)+' days.','Say "forget the last ten minutes", "never look at Chase" or "delete everything you have on me".'),
   set_('Always asks first','Posting, sending to people, buying, deleting, installing and shutting down. This cannot be switched off.','',null,...yesNo()));
  return out}};
+/* Every question of the last days, his answer, and what came of it */
+let yesses=false,asks=[];const clockAt=x=>new Date(x.at*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false});
+function questions(box,w){const hit=asks.filter(x=>!w||(x.ask+' '+x.who+' '+x.came).toLowerCase().includes(w));if(!hit.length){box.append(w?empty('Nothing with "'+q.trim()+'"','Try a shorter word.'):empty('No question in the last seven days','What needs your yes stands here afterwards: the question, your answer and what came of it.'));return}
+ let day='',group;for(const x of hit){const name=label(new Date(x.at*1000));if(name!==day){day=name;box.append(el('h2','',day));group=el('div');box.append(group)}
+  group.append(el('div','row part'+(x.ok?'':' bad'),el('span','when',clockAt(x)),el('span','',el('div','t quest',(x.who?x.who+' asked: ':'')+x.ask),el('div','o',x.came)),el('span','ms',x.by)))}}
 /* One request he made, or the same one several times in a row */
 function asked(all){const r=all[0],id='ask '+all.at(-1).at+r.goal,o=open.has(id),d=new Date(r.at*1000),time=x=>new Date(x.at*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false});
  const b=keyed(el('button','head',el('span','when',time(r)),el('span','',el('div','t',r.goal,all.length>1&&el('em','',all.length+' times')),el('div','o',r.say.replace(/^Done: /,''))),el('span','ms',secs(r.ms)),chevron()),id);b.type='button';b.setAttribute('aria-expanded',o);b.onclick=flap(id);
  const row=el('div','row '+(['done','ask','turn'].includes(r.status)?'':r.status==='stopped'?'stopped':'bad'),b);if(!o)return row;
  const now=redo.get(id),again=r.again?keyed(btn(now||'Do it again',()=>repeat(id,r.goal)),'again '+id):r.again===false&&el('span','note','Only part of these words was kept, so ask anew');if(now)again.disabled=true;
- row.append(el('div','steps',...r.steps.map(x=>el('div',x.ok?'':'no',x.text)),all.length>1&&el('div','','Also at '+[...new Set(all.slice(1).map(time))].slice(0,12).join(', ')),again&&el('div','do',again)));return row}
+ row.append(el('div','steps',...r.steps.map(x=>x.ask?el('div','quest',clockAt(x)+' It asked: '+x.ask,el('div','o',x.text)):el('div',x.ok?'':'no',x.text)),all.length>1&&el('div','','Also at '+[...new Set(all.slice(1).map(time))].slice(0,12).join(', ')),again&&el('div','do',again)));return row}
 /* His words go in once more as a new request, so everything that asks for a yes asks again. */
 function repeat(id,goal){redo.set(id,'Asking');redo.goal=goal;redo.id=id;send({t:'type',text:goal});draw();setTimeout(()=>{if(redo.get(id)==='Asking')told(id,'Nothing started')},3000)}
 function told(id,text){redo.set(id,text);$('told').textContent=text;if(page==='history')draw();setTimeout(()=>{redo.delete(id);if(page==='history')draw()},4000)}
@@ -382,7 +388,7 @@ function on(m){if(m.t==='result'&&page!=='last'){sees=null;back=0}switch(m.t){
  case'sent':typeof m.agent==='string'?booked(m):came(m);break;
  case'veil':air=m.why;open.delete('shown');if(SHY[page])draw();break;
  case'news':{const n=$('news'),ask=text=>()=>send({t:'type',text});n.hidden=!m.to;n.replaceChildren('Version '+m.to+' is out',el('div','do',btn('Update',ask('update yourself'),'b'),btn("What's new",ask("what's new in the new version"))));break}
- case'history':rows=m.rows;if(page==='history'){const typing=document.activeElement?.id==='find';draw();if(typing){$('find').focus()}}break;
+ case'history':rows=m.rows;asks=m.asks||[];if(page==='history'){const typing=document.activeElement?.id==='find';draw();if(typing){$('find').focus()}}break;
  case'settings':set={...set,...m};if(set.news===false)$('news').hidden=true;if(page==='settings'&&!['own','skip','own-phrase'].includes(document.activeElement?.id))draw();break;case'choices':if(!m.addons.some(x=>x.id==='skills'&&x.on))craft=null;else if(!craft&&page==='settings')send({t:'skills',do:'list'});if(!m.addons.some(x=>x.id==='agenda'&&x.on))cal=null;else if(!cal)send({t:'agenda',do:'look'});chosen(m);if(!obs&&page==='settings')send({t:'obs',do:'look'});break;case'sample':sample(m);break;case'signed in':if(page==='settings')ask();break;case'key':keyName=m.name||'Taken by another program';writeKey=m.write||'';if(page==='settings')draw();break;
  case'agent':if(m.do==='hook'){hook=m;if(page==='settings')soon();break}if(m.do==='list')apps=m.apps;else{const id=m.app+'/'+m.id;if(m.do==='trouble')sent.set(id,m.why||'It did not open');if(m.do==='sent')sent.set(id,m.ok===false?m.why||'Not delivered':'Delivered');if(m.do==='answer'||m.do==='done')sent.set(id,String(m.text||'Answered').slice(0,240))}if(page==='agents'){soon();if(m.do!=='list')book()}count();break;
  case'work':if(page==='last'&&m.do==='card'){clearTimeout(looking);looking=setTimeout(look,700)}if(m.do==='trouble')sent.set('job '+m.id,m.text);else if(m.do==='card'){sent.delete('job '+m.id);work.set(m.id,{at:Date.now(),...m})}else if(m.do==='gone')(m.ids||[]).forEach(i=>work.delete(i));else if(m.do==='list')for(const w of m.jobs||[])work.set(w.id,{at:Date.now(),...w});if(page==='agents'){soon();if(m.do==='card'||m.do==='gone')book()}count();break;

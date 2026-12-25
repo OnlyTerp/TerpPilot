@@ -79,6 +79,7 @@ import parts
 import pc
 import plain
 import privacy
+import receipts
 import reflex
 import saves
 import renew
@@ -2464,7 +2465,7 @@ class Session:
                 self.pending, tongue.asked = None, False
                 return False
             self.push(**p["card"])
-        self.log("hold", what=what, item=item, who=who)
+        self.log("hold", what=what, item=item, who=who, job=p["job"])
         if others:
             self.push(t="press", how=p["card"]["press"])
         if access.wants["answer"] == "key":
@@ -3356,22 +3357,25 @@ class Server:
         for path in sorted(self.logs.glob("*.jsonl"), key=lambda p: p.name, reverse=True)[:60]:
             if time.time() - path.stat().st_mtime > days * 86400 or len(rows) >= limit:
                 break
-            steps, here, result = [], [], None
+            steps, here, result, book, hide = [], [], None, receipts.Ledger(), receipts.cover()
             for entry in path.read_text("utf-8", "replace").splitlines():
                 try:
                     e = json.loads(entry)
                 except ValueError:
                     continue
-                if e["kind"] == "step":
+                asked = book.line(e)
+                if e["kind"] == "hold" and book.open["own"]:
+                    steps.append(book.open)             # its answer comes in one of the next lines
+                elif e["kind"] == "step":
                     steps.append(dict(text=e["text"][:140], ok=e["ok"]))
-                elif e["kind"] == "answer":
+                elif e["kind"] == "answer" and not asked:       # the question itself was forgotten
                     steps.append(dict(text="You said yes" if e["yes"] else "You said no", ok=True))
                 elif e["kind"] == "result":
                     result = e
                 elif e["kind"] == "trace" and result:
                     goal = e.get("whole") or e["goal"]          # again: only what is there word for word can be asked once more, and an old "yes" (None) means nothing by itself
                     here.append(dict(at=e["at"], goal=goal, again=None if goal == sent.SHUT or words.only_answer(goal) else privacy.GONE not in goal and ("whole" in e or len(goal) < 80) and len(goal) <= 4000, say=result["say"][:300], status=result["status"], ms=result["ms"],
-                                     first=e.get("acted"), way=e["way"], steps=steps))
+                                     first=e.get("acted"), way=e["way"], steps=[x if "text" in x else receipts.step(x, hide) for x in steps]))
                     steps, result = [], None
             rows += here[::-1]
         return rows[:limit]
@@ -3644,7 +3648,7 @@ class Server:
         if kind == "panel":
             return self.push(t="shell", do="open-panel", page=str(d.get("page") or "history"))
         if kind == "history":
-            return threading.Thread(target=lambda: self.push(t="history", rows=self.history()), daemon=True).start()
+            return threading.Thread(target=lambda: self.push(t="history", rows=self.history(), asks=receipts.page(self.logs)), daemon=True).start()
         if kind == "meter":
             return threading.Thread(target=self.metered, daemon=True).start()
         if kind == "sent" and d.get("agent") and "/" not in str(d["agent"]) and self.loop:        # with a slash in it, it is the key of a history: agentlog.py

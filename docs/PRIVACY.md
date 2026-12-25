@@ -93,7 +93,7 @@ Plain files in the `data` folder, for you to open, change or delete.
 
 | File | What it is | "Delete everything" |
 |---|---|---|
-| `calls/` | One log per call, and one per day for what you typed: what you said, what it said, did and how long it took. **Deleted after 30 days** | deletes it |
+| `calls/` | One log per call, and one per day for what you typed: what you said, what it said, did, what it asked you and your answer, and how long it took. "What did I say yes to today?" is read from here. **Deleted after 30 days** | deletes it |
 | `agents.jsonl`, `agents.old.jsonl` | Which other program asked for what, and what it calls itself. No window contents. **Lines go after 30 days** | deletes it |
 | `memory.md` | What you told it to remember | deletes it |
 | `dictation.toml` | Your saved texts, and how dictation writes in each program. Plain text: passwords, keys and card numbers are refused | deletes it |

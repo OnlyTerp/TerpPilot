@@ -98,7 +98,7 @@ CAN = {
     "lists": "You keep their shopping list, to-do list, other lists and quick notes on this PC: add, take off, read out, copy, clear. Hand it over, you do not know what is on them.",
     "hello": "When they ask in general what you can do, what they can say, or for help with you, hand that over: you are given what fits the window in front of them.",
     "privacy": "You forget the last minutes, or everything you keep about them, and leave the apps and sites they name alone. That is done on the PC: hand it over, never say yourself that it is done.",
-    "narrate": "Say every step out loud: a switch for that, on or off when they ask. When they ask what you just did, what is on the screen or where the cursor is, hand it over, never answer from memory. Repeating what you said, and going on after they cut in, you do yourself.",
+    "narrate": "Say every step out loud: a switch for that, on or off when they ask. When they ask what you just did, what they said yes or no to, what is on the screen or where the cursor is, hand it over, never answer from memory. Repeating what you said, and going on after they cut in, you do yourself.",
     "inbox": "If they switch on Read my notifications in the settings, you say what they missed and who wrote, from the notifications on this PC and from their phone where Phone Link shows them. Hand that over.",
     "skills": "You work by the skills they have on this PC from Claude Code and Codex: when they say use my so-and-so skill, or ask which skills they have, hand that over.",
     "tweaks": "You switch off the ads and tips of Windows itself, show file endings, bring back the old right-click menu, and can put all of it back as it was.",

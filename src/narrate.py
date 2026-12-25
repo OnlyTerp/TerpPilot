@@ -14,6 +14,7 @@ import access
 import gaming
 import pc
 import privacy
+import receipts
 import reflex
 import sent
 import silent
@@ -100,6 +101,8 @@ class Narrate:
                 return act("focus" if FOCUS.fullmatch(said) else "screen") if self.reads(window) else None
             if m := CLOCK.fullmatch(said):
                 return act("clock", **(dict(day=True) if m["day"] else {}))
+            if step := receipts.quick(said):
+                return act("asked", **step)
             if DID.fullmatch(said) and (said != "what just happened" or self.done and time.time() - self.done[-1]["at"] < 60):         # else it is about the video
                 return act("did")
             if BEFORE.fullmatch(said) and time.time() - self.asked < 40:
@@ -126,7 +129,7 @@ class Narrate:
 
     def serve(self, step, window):
         s, act = self.host.s, step.get("act")
-        if getattr(s.terppilot, "guest", None) or act not in ("again", "on", "steps", "did", "screen", "focus", "clock"):
+        if getattr(s.terppilot, "guest", None) or act not in ("again", "on", "steps", "did", "asked", "screen", "focus", "clock"):
             raise RuntimeError("Only the user can ask for that.")
         if act in ("again", "on"):
             text = s.lastly if act == "again" else s.rest["text"] if s.rest else "That was all."
@@ -142,6 +145,11 @@ class Narrate:
             return "Okay, I say every step." if step["on"] else "Okay, I only tell you what came of it."
         if act == "clock":
             return time.strftime("It is %A, %B ") + f"{time.localtime().tm_mday}." if step.get("day") else f"It is {when.clock(time.time())}."
+        if act == "asked":                      # the logs have it once. What he hears of it is not written down a second time
+            text = receipts.told(s.logs, step.get("answers"), step.get("span"))
+            self.host.private()
+            s.secrets = [*s.secrets, (time.time(), set(words.clean(text)))][-4:]
+            return text
         if act == "did":
             return self.did(step.get("before"))
         if window is None:
@@ -153,7 +161,7 @@ class Narrate:
         return self.focus(window) if act == "focus" else self.screen(window)
 
     def told(self, step):
-        return dict(again="Said it again", on="Went on", did="Told you what I did", clock="Told you the time", screen="Told you what is there", focus="Told you where the keyboard is").get(step["act"], "Steps out loud: " + ("on" if step.get("on") else "off"))
+        return dict(again="Said it again", on="Went on", did="Told you what I did", asked="Told you what you said yes and no to", clock="Told you the time", screen="Told you what is there", focus="Told you where the keyboard is").get(step["act"], "Steps out loud: " + ("on" if step.get("on") else "off"))
 
     # ---- what it did ------------------------------------------------------
     def stepped(self, text, ok, sure=""):
