@@ -26,8 +26,8 @@ APPS = re.compile(r"(?i)todoist|microsoft to[ -]do|any\.do|ticktick|trello|asana
 
 # ---- how he says it ----------------------------------------------------------
 rule = lambda pattern: re.compile(pattern, re.I)
-HEAD = rule(reflex.START.pattern.removesuffix(" )+") + r"[\s,.!?]+)+")         # the same politeness as everywhere, with the commas it was written down with
-TAIL = rule(r"(?:[\s,]+(?:please|thanks|thank you|for me|right now|now|too|as well|real quick|bro|man|dude|terp))*[\s,.!?]*$")
+HEAD = rule(reflex.START.pattern.removesuffix(" )+") + r"[\s,.!?]++)+")         # the same politeness as everywhere, with the commas it was written down with
+TAIL = rule(r"(?:[\s,]++(?:please|thanks|thank you|for me|right now|now|too|as well|real quick|bro|man|dude|terp))*[\s,.!?]*$")
 _W = r"(?!(?:to|on|off|in|from|and|or|of|with|my|our|the|a|an|this|that|your|new)\b)[\w'-]+"
 NAME = rf"(?P<name>to[ -]?dos?|{_W}(?: {_W}){{0,2}})"
 LIST = rf"(?:(?P<whose>my|our|the|that)(?: new)? (?:{NAME} )?(?:check)?list|(?:my|our) (?P<alone>to[ -]?dos?|tasks|groceries|notes))"
@@ -163,7 +163,7 @@ def clean(item, shop=False):
 
 def pieces(text, name):
     """The things in "milk, two bottles of wine and salt and pepper", or None when that is not certain."""
-    text = one(re.sub(r"(?i)(?:^|[\s,]+)\b(?:um+|uh+|uhm|hmm)\b,?", " ", text), 4000).strip(" ,.;:!")
+    text = one(re.sub(r"(?i)(?:^|[\s,]++)\b(?:um+|uh+|uhm|hmm)\b,?", " ", text), 4000).strip(" ,.;:!")
     shop = name == SHOPPING
     text = re.sub(r",\s*please\s*,", ",", POLITE.sub("", text), flags=re.I)
     if not text or LOOSE.search(text) or shop and MIXED.search(text) or TITLES.search(name) and re.search(r"(?i)\band\b", text):

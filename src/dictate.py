@@ -38,22 +38,22 @@ IDLE = 5600                                 # quiet frames, three minutes, until
 # ---- from what was heard to what is written -------------------------------------
 UM = r"(?:um+|uh+|uhm+|erm+)\b(?!-\w)"                                      # "uh-huh" and "uh-oh" are words
 FIRST_UM = re.compile(rf"(^|[.!?]\s+|\n)(?:{UM}[,.]?\s*)+(\w?)", re.I)
-MORE_UM = re.compile(rf"(?:[,.]?\s+{UM})+[,.]?(?=\s|$)", re.I)
+MORE_UM = re.compile(rf"(?:[,.]?\s++{UM})+[,.]?(?=\s|$)", re.I)
 # "To, to go" is one "to". But "the people I live with, with no exception" and "is it for, for example, Sam?" are whole, "vitamin A a day" has a letter in it, and "he, he said" two people
 TWICE = re.compile(r"\b(?!(?<=[a-z,] )(?-i:A)\b)(the|a|an|to|of|and|i|we|my|your)(?:,? \1\b)+|\b(for|with)(?: \2\b)+|\b(he|she|they|i['\u2019]m)(?: \3\b)+(?= [a-z])", re.I)
 # "B-b-because". Once is not enough: "t-test" and "C-clamp" are words
 BROKEN = re.compile(r"(?<![\w-])((?:[a-z]|[cstw]h)-)\1+(?=(\w))", re.I)
-TAKE_BACK = re.compile(r"(?:^|(?<=[.,!?;:\n]))\s*(?:(?:no|wait|oh|actually|okay),? )*(?:scratch|strike) that(?=\s*(?:[.,!?;]|$))[.,!?;]*\s*", re.I)
+TAKE_BACK = re.compile(r"(?:^|(?<=[.,!?;:\n]))\s*+(?:(?:no|wait|oh|actually|okay),? )*(?:scratch|strike) that(?=\s*(?:[.,!?;]|$))[.,!?;]*\s*", re.I)
 NOT_THIS = r"(?<!\ba )(?<!\ban )(?<!\bthe )(?<!\bthis )(?<!\bthat )(?<!\bour )(?<!\bmy )(?<!\byour )(?<!\bhis )(?<!\bher )(?<!\btheir )(?<!\bits )(?<!\bone )(?<!\bwhole )(?<!\bword )(?<!\bbrand )(?<!\bin )(?<!\bper )(?<!\beach )(?<!\bevery )"
 NOT_THIS += "".join(rf"(?<!\b{a} {how} )" for a in ("a", "the") for how in ("big", "huge", "large", "giant", "massive", "complete", "sudden", "trailing", "missing", "serial")) + r"(?<!\ban abrupt )(?<!\ban extra )(?<!\boxford )"       # "it's a big question mark for us". Not after any word: "is that a good idea question mark"
-LINE = re.compile(rf"([,.]?)\s*{NOT_THIS}\b(new paragraph|new line|next line|(?:next )?bullet point)\b(?! (?:of|for|from|is|was|has)\b)[,.:]?\s*", re.I)
+LINE = re.compile(rf"([,.]?)\s*+{NOT_THIS}\b(new paragraph|new line|next line|(?:next )?bullet point)\b(?! (?:of|for|from|is|was|has)\b)[,.:]?\s*", re.I)
 GREETS = re.compile(r"(?:^|\n)(?:dear|hi|hello|hey|good (?:morning|afternoon|evening)|(?:kind |best |warm )?regards|best(?: wishes)?|cheers|thanks|thank you|sincerely|love)\b[^\n,.!?]{0,40}$", re.I)
-MARKS = [(re.compile(rf"[,.]?\s*{NOT_THIS}\b{name}\b[.,?!]*", re.I), mark) for name, mark in
+MARKS = [(re.compile(rf"[,.]?\s*+{NOT_THIS}\b{name}\b[.,?!]*", re.I), mark) for name, mark in
          (("question mark", "?"), ("exclamation (?:mark|point)", "!"), ("full stop", "."), ("semi ?colon", ";"))]
-MARKS += [(re.compile(rf",?(?<!oxford)\s*{NOT_THIS}\bcomma\b[,.]*", re.I), ","), (re.compile(rf",?\s*{NOT_THIS}\bcolon[,:.]", re.I), ":"), (re.compile(r"(?<=[.!?])\s+period(?:\.|$)", re.I), ""),
+MARKS += [(re.compile(rf",?(?<!oxford)\s*+{NOT_THIS}\bcomma\b[,.]*", re.I), ","), (re.compile(rf",?\s*+{NOT_THIS}\bcolon[,:.]", re.I), ":"), (re.compile(r"(?<=[.!?])\s+period(?:\.|$)", re.I), ""),
           (re.compile(r",? open paren(?:thes[ie]s)?,? (.+?),? close paren(?:thes[ie]s)?\b", re.I), r" (\1)")]
 QUOTES = [re.compile(p, re.I) for p in (
-    r",?\s*\b(?:open )?quotes?\b[,:]?\s+(.+?)[,.]?\s*\b(?:un-?quote|end (?:of )?quote|close quotes?)\b,?",
+    r",?\s*\b(?:open )?quotes?\b[,:]?\s+(.+?)[,.]?\s*+\b(?:un-?quote|end (?:of )?quote|close quotes?)\b,?",
     r"(?:,|(?<= says)|(?<= said)|(?<= called)|(?<= titled)|(?<= named)|(?<= word)|(?<= words)|(?<= phrase)) in quotes,? (?!and\b|or\b|but\b|on\b|at\b|for\b|with\b|to\b|when\b|because\b|please\b)((?:[^\s,.!?;]+ ?){1,5}),?(?=[\s.!?;]|$)")]
 AFTER = re.compile(r"\b(says?|said|called|titled|named|words?|phrase) ((?:[^\s,.!?;]+ ){0,3}[^\s,.!?;]+) in quotes(?=[.,!?;]|$)", re.I)
 QUOTED = re.compile(r"\bquote,? un-?quote,? (\w[\w'’-]*)", re.I)

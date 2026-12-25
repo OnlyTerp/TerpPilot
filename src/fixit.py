@@ -730,7 +730,7 @@ CUT = rf"off|out|dropping(?: out| off)?|drops(?: out)?|disconnecting|disconnects
 ILL = dict(printer=rf"{GONE}|jammed|paused|{NOT} (?:print|printing|connect|connecting|found)", wifi=f"{GONE}|{CUT}", internet=f"{GONE}|{CUT}", sound=rf"{GONE}|off|out|{NOT} (?:play|playing|come out|coming out)",
            update=rf"fail|fails|failed|failing|stuck|broken|{NOT} (?:work|working|install|installing|download|downloading|finish|finishing|go through|going through)")
 IS = r"(?:(?:is|are|has|have|was|keeps?|just|still|always|suddenly|all|again|been|be|seems?|to) )*"
-STILL = r"(?: (?:any ?more|at all|again|now|right now|today|properly|right|suddenly|all of a sudden|all the time|constantly|every few minutes|with an error|for me))*"
+STILL = r"(?: (?:any ?more|at all|again|now|today|properly|right|suddenly|all of a sudden|all the time|constantly|every few minutes|with an error|for me))*"
 PLACE, SLOW = r"(?:my|the|this) (?:pc|computer|laptop|machine|windows|system)", r"(?:(?:so|very|really|super|running) )*(?:slow|slowly|sluggish|laggy|lagging|slowed down)"
 I_HAVE, CANNOT = r"(?:(?:i (?:have|get|got|hear)|there(?:'s| is)|why (?:is there|do i have)) )?", r"i (?:can't|cannot|can not|don't)"
 SAID = [(what, re.compile(rf"(?:{thing}(?:'s|'re)? {IS}(?:{ILL[what]})|why (?:(?:is|are|does|do|did|has|have|won't|can't|doesn't|don't|isn't|aren't) )?{thing.replace('<name>', '<other>')} {IS}(?:{ILL[what]}|print|work|working|connect|install|play|drop)|"

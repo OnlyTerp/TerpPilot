@@ -199,7 +199,7 @@ SEES = re.compile(r"(?i)\W*(?:(?:and|then|please|just) )*(?:look up|search for|f
 SHUTS = re.compile(r"\W*(?:(?:okay|ok|hey|yo|so|now|then|and|please|can you|could you|just)\b\W*)*(?:close|shut|get rid of) (?:that|this|it|(?:that|this|the) (?:tab|page|site))\W*", re.I)
 shuts = lambda step: step.get("do") == "pc" and str(step.get("act")).replace("_", " ") == "close tab"
 # ... and what is more than that, also where nothing takes the two apart: "open his channel and subscribe", "open that mail and archive it". "Drum and bass" is a name
-MORE = re.compile(r"(?:\b(?:and|then|also|plus)\b|[,;.&])\W*(?:(?:then|also|please|just|quickly|go ahead and)\b\W*)*(?:(?:un|re|dis)?(?:subscribe|follow|like|share|block|mute|pin|star|friend|save|mark|check|enable|connect|install|post|send)|"
+MORE = re.compile(r"(?:\b(?:and|then|also|plus)\b|[,;.&])\W*+(?:(?:then|also|please|just|quickly|go ahead and)\b\W*+)*(?:(?:un|re|dis)?(?:subscribe|follow|like|share|block|mute|pin|star|friend|save|mark|check|enable|connect|install|post|send)|"
                   r"archive|delete|remove|erase|clear|cancel|add|buy|order|book|rent|bid|pay|donate|reply|answer|comment|write|type|fill|sign|log|join|leave|accept|decline|approve|reject|confirm|submit|report|rate|review|vote|download|upload|print|copy|paste|"
                   r"move|rename|edit|change|set|turn|make|create|update|upgrade|apply|register|request|invite|message|email|call|text|tell|ask|give|say|read|summari[sz]e|translate|count|compare|bookmark|favou?rite|heart|dislike|repost|retweet|quote|\w+ (?:it|him|her|them|this|that|these|those|me|my|everyone|everybody|all)\b)\b|"
                   r"\b(?:on|off)\W*$", re.I)

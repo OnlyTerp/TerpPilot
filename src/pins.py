@@ -47,7 +47,7 @@ UP = (r"(?:ever )?(?:comes? (?:back )?up|shows? up|pops? up|turns? up|appears?|c
       r"(?: (?:again|anywhere|somewhere|on (?:the|my) (?:screen|page)|in any (?:app|window|program)))*")
 SEEN = rf"{WHEN} (?:(?:i|we) (?:see|get|hit|run into|come across|read) (?P<a>.{{2,160}}?)(?: again| anywhere)*|(?P<b>.{{2,160}}?) {UP}|(?:(?:i'm|i am) (?:back )?(?:on|in)|i (?:open|visit|go (?:back )?to|come back to|use)) (?P<c>.{{2,80}}?)(?: again)?)"
 TELL = r"(?:please )?(?:(?:remind|tell|warn) me|let me know|(?:put up|show|show me|leave me) (?:a|the) (?:sticky )?note)(?:,? (?:that says|which says|saying|that|to|about|of)\b)?[\s:,]+"
-PIN = [re.compile(rf"(?is){LEAD}{x}[\s.!]*") for x in (
+PIN = [re.compile(rf"(?is){LEAD}{x}[\s.!]*+") for x in (
     rf"{SEEN}[\s,:]+(?:then )?(?:{TELL}|(?=the (?:fix|answer|solution|cause|reason|trick) (?:is|was)\b))(?P<note>.+?)",
     rf"remind me(?: (?:that|to|about|of))? (?P<note>.+?),? {SEEN}",
     r"(?:(?:stick|pin) (?:a|this) (?:sticky )?note|(?:put|leave) a sticky note) (?:on|onto|to|next to|beside|by) (?P<b>.{2,160}?)[\s,]*(?: (?:saying|that says|which says)\b|:)[\s:,]*(?P<note>.+?)")]
