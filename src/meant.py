@@ -30,6 +30,10 @@ def twice(m):
     noun = comma and word in OWN and re.search(r"(?:^|[.!?\n]\s*)(?:the|a|an|my|our|your|his|her|their) \w+ $", "x" * (m.start() > 40) + before) and not re.match(r" (?:me|us|you|be|say|example|instance|once|now|free|one|that|some|heaven|god)\b", after) and "," not in re.split(r"[.!?\n]", m.string[m.end():m.end() + 300])[0]          # "the plan for, for tomorrow": nothing else can go on that way, but an aside, which has a comma behind it: "the road to, to put it mildly, is bad"
     if re.match(r"-\w", after):                                     # "go to to-do lists"
         stay = True
+    elif m[0] == "The The" and not start:                           # the band
+        stay = True
+    elif word == "of" and start:                                    # "Of, of course I can"
+        stay = False
     elif word in ("i", "we", "he", "she", "they"):
         stay = comma and bool(re.fullmatch(r"said|says|or|nor|than|as|not|do|does|did|am|are|is|was|were|can|could|will|would|shall|should|have|has|had|may|might|must|that's|it's|\w+n['\u2019]t", said)) \
             or bool(re.search(r"\b(?:so|neither|nor) (?:do|does|did|am|are|is|was|were|can|could|will|would|should|have|has|had) $|\bthan $|\byou and $" + r"|[\w,] and $" * comma, before)) \

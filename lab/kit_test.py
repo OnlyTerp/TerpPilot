@@ -129,7 +129,7 @@ class Says:
     def kill(self): pass
 SAID = {"flip it": '{"do":"dice","sides":2}\ndone', "over lines": '{"do":"dice",\n "sides":2}\ndone', "row three": 'click 3\n{"do":"dice"}', "a slip": '{"do":"look",,}\ndone "No."', "mine": 'click 3\n{"do":"dice"}'}
 make, brain.make = brain.make, lambda *_: Says()
-r, w = run(kit.score, Fake(DO={"dice"}, PROMPT="x"), [], [dict(say=k, do="dice" if k in ("flip it", "over lines", "mine") else "") for k in SAID], 1); brain.make = make
+r, w = run(kit.score, Fake(name="dice", DO={"dice"}, PROMPT="x"), {}, [dict(say=k, do="dice" if k in ("flip it", "over lines", "mine") else "") for k in SAID], 1); brain.make = make
 check("the score reads the planner as TerpPilot does", r and r[2] == '4/5; "mine" gave click', (r, w))
 
 # the focus timer, with a pretend Windows setting: the power goes, and the PC sleeps

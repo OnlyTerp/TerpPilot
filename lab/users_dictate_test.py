@@ -29,8 +29,14 @@ WRITTEN = {
     "Bring the A, a B and a C.": "Bring the A, a B and a C.", "He had had enough.": "He had had enough.", "I think that that is fine.": "I think that that is fine.", "It was very very good.": "It was very very good.",
     "He said, he said it.": "He said, he said it.", "What it is is a mess.": "What it is is a mess.", "I told you you could.": "I told you you could.",
     # twice, and not meant
-    "I, I, I want to, to go.": "I want to go.", "the the parcel": "the parcel", "it is for for Sam": "it is for Sam", "Set an alarm for for.": "Set an alarm for.", "B-b-because he he said no": "Because he said no", "The c-c-cat sat.": "The cat sat.", "I'm I'm fine": "I'm fine", "W-w-we go": "We go",
+    "I, I, I want to, to go.": "I want to go.", "the the parcel": "the parcel", "it is for for Sam": "it is for Sam", "Set an alarm for for.": "Set an alarm for.", "B-b-because he he said no": "Because he said no", "The c-c-cat sat.": "The cat sat.", "I'm I'm fine": "I'm fine", "W-w-we go": "We go", "I-I-I think so": "I think so",
+    "My name is L-L-O-Y-D.": "My name is L-L-O-Y-D.", "It is A-A-R-O-N Smith.": "It is A-A-R-O-N Smith.",
     "Take the t-test and wear a t-shirt.": "Take the t-test and wear a t-shirt.", "She got an x-ray on D-Day.": "She got an x-ray on D-Day.", "Do the cha-cha-cha": "Do the cha-cha-cha",
+    # spelled out is no stutter, and neither is what belongs to two halves
+    "B-B-C news.": "B-B-C news.", "The BBC, A-A-A batteries.": "The BBC, A-A-A batteries.", "Go to w-w-w dot example dot com.": "Go to w-w-w.example.com.", "A-a-ron.": "A-a-ron.", "I-I-I can't.": "I can't.", "Wh-wh-what?": "What?", "Th-th-the dog.": "The dog.",
+    "The one I was thinking of, of course, is blue.": "The one I was thinking of, of course, is blue.", "You and I, I think, should talk.": "You and I, I think, should talk.", "Between you and I, I don't trust him.": "Between you and I, I don't trust him.", "I saw The The live.": "I saw The The live.",
+    "There is no 4, no 5, and no 6.": "There is no 4, no 5, and no 6.", "Uh oh.": "Uh oh.", "I was like uh huh.": "I was like uh huh.", "Of, of course I can.": "Of course I can.", "UH-60 helicopters.": "UH-60 helicopters.",
+    "We went to to Paris.": "We went to Paris.", "Are you coming? Question mark.": "Are you coming?", "What a day! Exclamation point.": "What a day!", "I said never mind, and he left.": "I said never mind, and he left.", "Never mind the noise, the flat is lovely.": "Never mind the noise, the flat is lovely.",
     # a part of it is no correction
     "The budget is $5,000, actually $4,000 of it is spent.": "The budget is $5,000, actually $4,000 of it is spent.", "The invoice is $9,200, actually $3,000 of that is tax.": "The invoice is $9,200, actually $3,000 of that is tax.",
     "We booked $900, no $300 of it cleared.": "We booked $900, no $300 of it cleared.", "The total is $4,500, no, $5,400.": "The total is $5,400.", "The price is $400, sorry, $450 with tax.": "The price is $450 with tax.", "I want five, no, six of them.": "I want six of them.",
@@ -39,23 +45,23 @@ WRITTEN = {
     "We ordered ten, wait, twelve, no, fifteen chairs.": "We ordered 15 chairs.", "The meeting is at three, no, four.": "The meeting is at four."}
 # said on its own while he dictates
 ENDS = ["Stop.", "stop stop", "Stop, stop, stop.", "done done", "s-stop", "I'm done.", "okay I'm done now", "end dictation please", "quit dictation", "I'm finished", "stop dictating"]
-TYPED = ["The bus will stop", "stop by the shop", "I'm done with him", "I'm finished with the report", "Stop the car", "well done", "No no no"]
+TYPED = ["I'm done with it.", "I'm finished with that.", "The bus will stop", "stop by the shop", "I'm done with him", "I'm finished with the report", "Stop the car", "well done", "No no no"]
 # with numbers on the screen: which one, and what is written there
-NUMBERS = {"type I'll be back in five": None, "type I'll be back in 5": None, "type see you in ten": None, "type I was born in ninety": None, "pick one for me": None, "just pick one": None, "choose one for me please": None,
+NUMBERS = {"type the answer is in 4": None, "type the keys are in ten": None, "type my name in 3": (3, "my name"), "type I'll be back in five": None, "type I'll be back in 5": None, "type see you in ten": None, "type I was born in ninety": None, "pick one for me": None, "just pick one": None, "choose one for me please": None,
            "open one": (1, None), "press one": (1, None), "select two": (2, None), "pick number one": (1, None), "pick two": (2, None), "type hello into 7": (7, "hello"), "write hi there in box seven": (7, "hi there"), "type I'll be back in box 5": (5, "I'll be back"),
            "write see you at 5 into 12": (12, "see you at 5"), "type hello in 7": (7, "hello")}
 SEEN = {"turn the numbers off": "hide", "take the numbers away": "hide", "switch off the numbers": "hide", "turn off the numbers": "hide", "numbers off": "hide", "turn the grid off": "hide", "turn the grid on": "grid", "grid": "grid", "turn the numbers on": "show", "show numbers": "show",
         "show me the numbers": None, "turn the lights off": None}
 # all of it, so nobody has to wait for more
-WHOLE = ["Run git status in this window and tell me what it says.", "tell me what it says", "read me what it says", "do what it says", "what's chat saying", "tell me what he's saying", "what are people saying", "what is this song called", "What's this song called?",
+WHOLE = ["what was that movie called", "what is that song called", "what's that app called", "Run git status in this window and tell me what it says.", "tell me what it says", "read me what it says", "do what it says", "what's chat saying", "tell me what he's saying", "what are people saying", "what is this song called", "What's this song called?",
          "what does my day look like", "What does my day look like?", "what does tomorrow look like", "What does he look like", "What's it like", "Tell me what the photo looks like", "Tell me what this error says.", "Tell me what this font is called.",
          "Tell me what this button is for.", "How do you spell because?", "how do you spell their", "How do you spell like?", "how do you spell dinosaur"]
-HALF = ["write a note saying", "tell Bob that", "make a file called", "make a note that says", "create a folder called", "search for", "I would like", "Can you search for some", "Something like", "Write to Sam that says", "how do you spell the", "what if he says", "what do I do when it says",
+HALF = ["what was that file that he called", "the song is called", "write a note saying", "tell Bob that", "make a file called", "make a note that says", "create a folder called", "search for", "I would like", "Can you search for some", "Something like", "Write to Sam that says", "how do you spell the", "what if he says", "what do I do when it says",
         "tell me what it says...", "what is in the file called", "what is the best app for", "What to do with a file called", "remind me what to do if it looks like", "what is the word for"]
 # what came out twice, and the same said once
 ONCE = {"open y-youtube": "open youtube", "s-s-scroll down": "scroll down", "n-n-next tab": "next tab", "p-p-pause": "pause", "volume to to thirty": "volume to thirty", "open the the calculator": "open the calculator", "set a set a timer for five minutes": "set a timer for five minutes",
         "start a start a timer for ten minutes": "start a timer for ten minutes", "set a a timer for ten minutes": "set a timer for ten minutes", "open open youtube": "open youtube",
-        "search for t-test": "search for t test", "open t-shirt": "open t shirt", "open x-ray": "open x ray", "search for the the": "search for the the", "play the the": "play the the", "write to to him": "write to to him", "go to to do": "go to to do", "search for b-b-gun": "search for b b gun",
+        "search for t-test": "search for t test", "open t-shirt": "open t shirt", "open x-ray": "open x ray", "search for the the": "search for the the", "play the the": "play the the", "write to to him": "write to to him", "go to to do": "go to to do", "switch to to-do": "switch to to do", "search for b-b-gun": "search for b b gun",
         "set a pasta timer for five minutes": "set a pasta timer for five minutes", "open d-day": "open d day"}
 
 

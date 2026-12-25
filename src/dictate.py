@@ -60,7 +60,7 @@ CALLED, I_ASK = re.compile(r"(?:^|\n|[.!?] )(?!(?:so|and|but|well|then|now|if|wh
 DASHED = re.compile(r"((?<!\bour )(?<!\bthe )(?<!\ba )\bnew line\b[,.:]?|\n)\s*dash\b[,.:]? (?!(?:it|to|out|off|into|through|of|away|home|back|over|for|across|past|along|down|up|and|or|is|was)\b)(?=\w)", re.I)           # "new line, dash, milk" is a list
 DASHES = re.compile(r"(?:\bnew line\b[,.:]?|\n)\s*dash[,.:] (?:(?!\bnew (?:line|paragraph)\b)[^.!?\n])*", re.I)
 SIGNED = re.compile(r"(?:^|\n|[.!?] )(?:(?i:(?:kind |best |warm )?regards|best(?: wishes)?|cheers|(?:many )?thanks|thank you|sincerely(?: yours)?|yours(?: (?:sincerely|faithfully|truly))?|love)),?(?:\n(?:(?:Dr|Mrs?|Ms|Prof)\. )?(?:[A-Z]\. ?)*[A-Z][\w'\u2019-]*(?: (?:[A-Z]\.(?= )|[A-Z][\w'\u2019-]*|of|and|the|for)){0,4}(?<!\bJr)(?<!\bSr)(?<!\bInc)(?<!\bLtd)\.?){1,3}$")          # a name under a letter is no sentence
-MARKS = [(re.compile(rf"[,.]?\s*{NOT_THIS}\b{name}\b[.,?!]*", re.I), mark) for name, mark in
+MARKS = [(re.compile(rf"[,.{mark if mark in '?!' else ''}]?\s*{NOT_THIS}\b{name}\b[.,?!]*", re.I), mark) for name, mark in
          (("question mark", "?"), ("exclamation (?:mark|point)", "!"), ("full stop", "."), ("semi ?colon", ";"))]
 MARKS += [(re.compile(rf",?\s*{NOT_THIS}\bcolon(?=,? (?:new (?:line|paragraph)|(?:first |next )?bullet point)\b)", re.I), ":"), (re.compile(rf",?(?<!oxford)\s*{NOT_THIS}\bcomma\b[,.]*", re.I), ","), (re.compile(rf",?\s*{NOT_THIS}\bcolon[,:.]", re.I), ":"), (re.compile(r"(?<=[.!?])\s+period(?:\.|$)", re.I), ""),
           (re.compile(r",? open paren(?:thes[ie]s)?,? (.+?),? close paren(?:thes[ie]s)?\b", re.I), r" (\1)")]
@@ -205,7 +205,7 @@ def corrected(text):
             same = [w for w in back if words.clean(w[0]) == words.clean(clause[0])]                # "the red one, no, make that the blue one"
             if same or len(clause) <= 2 and len(back) > len(clause):
                 spot, size = (offset + (same[-1] if same else back[-len(clause)]).start(), len(head)), len(" ".join(clause))
-        if not spot:
+        if not spot or lead == "no" and re.search(r"(?i)\bno $", head[:spot[0]]):       # "there is no 4, no 5 and no 6"
             continue
         if kind == "name" and head[:spot[0]].split()[-1:] == rest.split()[:1]:
             spot = (head.rindex(rest.split()[0], 0, spot[0]), spot[1])          # "Uncle Bob, no, Uncle Jim"
@@ -895,7 +895,7 @@ def newest(text):
     return flat if len(flat) < 32 else "\u2026" + flat[-30:].partition(" ")[2]
 
 
-STOP = re.compile(r"(?:please )?stop(?: (?:it|now|that))?(?: please)?$|(?:(?:okay|ok|alright) )*(?:(?:please )?(?:stop|end|finish|quit) (?:dictating|dictation|typing)(?: now)?(?: please)?|i'm (?:done|finished)(?: (?:dictating|typing|with (?:that|it|dictation)))?(?: now)?)$")
+STOP = re.compile(r"(?:please )?stop(?: (?:it|now|that))?(?: please)?$|(?:(?:okay|ok|alright) )*(?:(?:please )?(?:stop|end|finish|quit) (?:dictating|dictation|typing)(?: now)?(?: please)?|i'm (?:done|finished)(?: (?:dictating|typing|with dictation))?(?: now)?)$")
 AWAY, CARD = "Another window came up. Click back into the box", "Yes or no first, on the card"
 SLOW, STAYS = "The page did not keep up", "I could not change it. It stays as it was"
 FULL, HEADLESS = "The box took only part of it", "The box lost the first letters"

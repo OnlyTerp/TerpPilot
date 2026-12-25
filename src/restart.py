@@ -73,6 +73,7 @@ def opened(m):
 
 # ---- stutters and words that were cut off ------------------------------------------
 STUTTER = re.compile(r"(?<![\w-])(([^\W\d_]{1,2})-(?:\2-)+)(\2[a-z]+)(?![\w-])", re.I)
+MYSELF = re.compile(r"(?<![\w-])I-(?:I-)+I(?![\w-])")          # "I-I-I think so"
 SMALL = re.compile(r"(?<![\w-])([a-z]|[cstw]h)-(mean|me|make|maybe|coming|come|going|go|get|got|have|had|how|here|home|hello|help|please|people|really|right|said|say|see|she|should|some|something|sorry|stop|still|take|tell|thank|thanks|think|thing|today|tomorrow|too|two|want|way|well|why|who|yes|yeah|yesterday|no|never|need|now|like|let|look|last|just|very|did|does|for|from|find|feel|friend|but|because|and|the|this|that|they|there|then|we|what|when|where|was|were|with|will|would|you|your|is|it|i|so|can|could|my|he|she|do|don['’]t|not|to)(?![\w-])", re.I)
 ONCE = re.compile(r"(?<![\w-])(?!(?:t-tests?|t-tops?|c-clamps?|c-clefs?|d-days?|h-hour|b-ball|b-boys?)\b)([b-df-hj-np-tv-z]|[cstw]h)-(?=\1[a-z]{2})", re.I)          # only where they stutter elsewhere as well
 CUT = re.compile(r"(?<![\w'’-])((?:[\w'’]+ ){1,3})([^\W\d_]+)-,? \1([\w'’]+)(?![\w'’-])", re.I)
@@ -148,6 +149,7 @@ def smooth(text):
     text = again(SMALL, lambda m: like(m[1], m[2]) if m[2].casefold().startswith(m[1].casefold()) and len(m[1] + m[2]) > 1 else None, text)
     if text != was:
         text = ONCE.sub(lambda m: m[0] if quoted(m.string, m.start()) else "", text)
+    text = again(MYSELF, lambda m: "I", text)
     text = again(CUT, lambda m: m[1] + m[3], text)
     text = again(CUT_ONE, lambda m: like(m[1], m[2]), text)
     text = again(FILL, filler, again(TWO, lambda m: m[1], text))
