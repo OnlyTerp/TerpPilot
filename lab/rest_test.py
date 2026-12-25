@@ -94,6 +94,45 @@ def says(do):
     except (Trouble, rest.Ask) as e: return e
 
 
+class Form:
+    """An order form in memory. keeps: a choice stays after a save. opens: a button opens it, and a save closes it. refuses: a choice it does not take."""
+    refuses = None; HEADS = ["Order", "City", "Priority"]
+    def __init__(self, begins, keeps, opens=False): self.begins, self.keeps, self.opens, self.now, self.up, self.saved, self.at, self.snapshot, self.url = begins, keeps, opens, dict(Order="", City="", Priority=begins), not opens, [], dict(window_id=1), 1, ""
+    def read(self):
+        some = [("Button", "New", None)] * self.opens + [("Edit", "Order", self.now["Order"]), ("Edit", "City", self.now["City"]), ("ComboBox", "Priority", self.now["Priority"]), ("Button", "Save", None)] * self.up
+        self.rows = {i: dict(role=role, label=k, value=v, automation_id="", hint="", frame=dict(x=0, y=30 * i, w=100, h=20), enabled=True, selected=None) for i, (role, k, v) in enumerate(some)}; self.labels = [x for r in self.saved for x in r if x]; return self
+    def call(self, do, element_token, value=None, **more):
+        name = self.read().rows[int(element_token.split(":")[1])]["label"]
+        if do == "set_value": self.now[name] = value if value != self.refuses else self.now[name]
+        elif name == "New": self.up = True
+        else: self.saved.append(list(self.now.values())); self.now.update(Order="", City="", **{} if self.keeps else dict(Priority=self.begins)); self.up = not self.opens
+        return dict(ok=True, text="")
+
+
+def others(form, rows, chose="", had=()):
+    """He does the first row by hand, and the others follow. had: what the list beside the form shows already. Gives what was saved for them, what was on the card, and what he hears."""
+    import page; was, cards, at = (page.modern, rest.gaming.closed), [], dict(hwnd=1, tab=None, url=""); page.modern = rest.gaming.closed = lambda h: False
+    try:
+        host = Plain(); host.addons, host.hands, host.push = {}, form, lambda **k: None; host.terppilot.__dict__.update(risk=lambda *a: None, waited=0, first=1, began=0); host.approve = lambda what, item="", many=(): cards.append(list(many)) or True
+        host.desktop = types.SimpleNamespace(windows=lambda: [dict(window_id=1, minimized=False, app_name="x")], at=lambda x: form); form.up = True; form.now.update(Order=rows[0][0], City=rows[0][1])
+        steps = [press("New", **at)] * form.opens + [step("Order", rows[0][0], **at), step("City", rows[0][1], **at)] + [step("Priority", chose, "ComboBox", **at)] * bool(chose) + [press("Save", **at)]
+        watch = types.SimpleNamespace(books={}, outset={((1, None), "", "Priority", "", 0): form.begins}, forms={(1, None): [dict(r, id=i, at=(0, 30 * i, 100, 30 * i + 20)) for i, r in form.read().rows.items()]})
+        if chose: form.now["Priority"] = chose
+        form.saved = [list(x) for x in had]; form.call("click", f"1:{len(form.read().rows) - 1}"); own = rest.Book(Table(Form.HEADS, *form.saved), "form", seen=set()); r = rest.Rest(host)
+        r.shelf = lambda *a: ([types.SimpleNamespace(spot=spot, been=True, at=1, book=b) for spot, b in (((2, None), book(Form.HEADS, *rows)), ((1, None), own))], {})
+        n = len(form.saved); said = says(lambda: r.run(r.learn(steps, watch))); return form.saved[n:], str(cards), str(said)
+    finally: page.modern, rest.gaming.closed = was
+
+
+def test_choices():
+    """A row that says nothing for a choice, or that the form has already: it is never sent with the choice of another row, nor a second time."""
+    rows = lambda *some: [[f"A{i}", city, how] for i, (city, how) in enumerate(zip(("Oslo", "Rome", "Lyon", "Bonn"), some), 1)]; both = [["A2", "Rome", "Low"], ["A4", "Bonn", "High"]]
+    got = others(Form("", True), rows("", "Low", "", "High")); ok("the choice begins empty and then stays: a row without one is left out and named", got[0] == both and "Skipped A3: it has nothing for Priority" in got[2], got)
+    got = others(Form("Normal", True, True), rows("High", "Low", "", "High"), "High"); ok("the same where a button opens the form", got[0] == both and "Skipped A3: it has nothing for Priority" in got[2], got)
+    form = Form("", True); form.refuses = "Low"; got = others(form, rows("", "High", "Low", "")); ok("the row before was not taken: what still stands there is from the one before that", got[0] == [["A2", "Rome", "High"]] and "Skipped A4: it has nothing for Priority" in got[2], got)
+    got = others(Form("Normal", False), rows("High", "Low", "", "High"), "High"); ok("a form that goes back to its own choice takes that row", got[0] == [both[0], ["A3", "Lyon", "Normal"], both[1]], got)
+
+
 def test_words():
     for said, want in (("do this for everybody in that sheet", 1), ("do the same for everyone else in the sheet", 1), ("okay now do it for all of them", 1), ("do that for every row in this google sheet please", 1), ("you do the rest", 1), ("do the same for me", 0), ("do this for everybody who asked", 0), ("do it", 0), ("read this for everybody in that sheet", 0)):
         ok(f"{said!r} {'goes on with the others' if want else 'is something else'}", bool(rest.GO.fullmatch(said)) == bool(want))
@@ -387,7 +426,7 @@ def test_app():
 
 if __name__ == "__main__":
     import faulthandler; faulthandler.dump_traceback_later(int(os.environ.get("HANG", 580)), exit=True)
-    for name, part in (("words", test_words), ("page", test_page), ("sheet", test_sheet), ("desk", test_desk), ("app", test_app)):
+    for name, part in (("words", test_words), ("words", test_choices), ("page", test_page), ("sheet", test_sheet), ("desk", test_desk), ("app", test_app)):
         if name in PARTS:
             try: part()
             except Exception: import traceback; traceback.print_exc(); ok(name + " ran to its end", False)

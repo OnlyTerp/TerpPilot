@@ -493,10 +493,25 @@ class Filler(bulk.Bulk):
                 raise Trouble("another page is showing now, so I stopped" if all(here) and not old else "the form did not come up")
             self.terppilot.check()
             time.sleep(.04)
+        end = time.perf_counter() + 1
+        while name := self.leftover(rows, item["cells"]):       # some forms go back to their own choice only a moment later
+            if time.perf_counter() > end:
+                self.plan.open = bool(self.plan.first)          # nothing was typed, so the next row can go into this one
+                raise pilot.Stop(f"it has nothing for {name[:30]}, and the form still shows a choice of another row")
+            self.terppilot.check()
+            time.sleep(.04)
+        self.plan.chose = [old | {x} if x else old for x, old in zip(item["cells"], self.plan.chose)]        # it can break off halfway: then either one can stand there
         if self.web and self.swift:
             self.swiftly(here, item["cells"])
         self.plan.open, self.last = False, item["cells"]
-        return super().enter(item, [(r, None) for r in rows], then)
+        why = super().enter(item, [(r, None) for r in rows], then)
+        self.plan.chose = [{x} if x else old for x, old in zip(item["cells"], self.plan.chose)]
+        return why
+
+    def leftover(self, rows, cells):
+        """A choice that this row says nothing about, and the form shows what was chosen for another one: it would be saved with that. Gives the name of the field, or nothing."""
+        there = self.whole()
+        return next((f.name for f, r, x, old in zip(self.plan.fields, rows, cells, self.plan.chose) if x is None and any((now := self.now(dict(r, want=c), there)) and self.holds(now, c) for c in old)), None)
 
     def first(self, item, label):
         """What he pressed before he typed. Without it some programs write over the row before."""
@@ -744,7 +759,8 @@ class Rest:
             if f.way and f.d["role"] in CHOSEN and there[n] and not stays and (not f.said or n in kept and f.said == began.get((spot, teach.address(f.d.get("url") or ""), flat(f.d["name"])[:99], f.d["auto"], f.d["nth"]))):
                 idle[n] = f.said or flat(filler.held(there[n]))
         over = f"Not in this list: the {len(above)} above it" if len(above) > 1 else "Not in this list: the one above it"
-        plan = Plan(spot=spot, site=site, fields=fields, first=first, then=then, open=opened, stays=stays, items=[], above=[], out=0, at=time.time(), over=over, beyond=book.beyond)
+        plan = Plan(spot=spot, site=site, fields=fields, first=first, then=then, open=opened, stays=stays, items=[], above=[], out=0, at=time.time(), over=over, beyond=book.beyond,
+                    chose=[{f.said} if f.said and f.d["role"] in CHOSEN else set() for f in fields])        # chose: for each list to choose from, what the form can still show of the rows before
         taken = lambda row: [(f.way.make(row) or "") if f.way.make(row) != "" else idle.get(n, "") for n, f in enumerate(fields) if f.way and f.d["role"] != "CheckBox"]        # as it would be sent
         in_it = self.already(shelf, spot, book, [taken(book.rows[n]) for n in at], list(map(taken, above + rest)))
         out, doubt = [], []
