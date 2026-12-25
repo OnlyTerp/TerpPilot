@@ -66,6 +66,13 @@ for judge, want in ((lambda sound: (given.append(len(sound)), .8)[1], .8), (lamb
     e = ears.Ears(lambda *a: got.append(e.sure), Fake(), whole=True, ending=judge); e.up.wait(5); noise = np.random.default_rng(1).normal(0, .1, 16000); sound = np.concatenate((np.zeros(8000), noise, np.zeros(16000)))
     e.feed((sound * 32767).clip(-32768, 32767).astype(np.int16).tobytes()); time.sleep(.6); check("the ears ask it" if want else "it breaks, and he is heard all the same", got == [want] and (not want or given and 16000 < given[0] < 24000), (got, given, e.failed)); got.clear(); e.close()
 
+def gone(*_): raise RuntimeError("CUDA failed with error unknown")        # after a sleep, on a PC that has only the model for the graphics card
+had, ears.read, ears.load, over = (ears.read, ears.load), gone, gone, []; e = ears.Ears(lambda *a: over.append("heard"), Fake(), whole=True, nothing=lambda: over.append("nothing")); e.up.wait(5)
+for i in range(0, len(sound), 512): e.feed((sound[i:i + 512] * 32767).clip(-32768, 32767).astype(np.int16).tobytes())
+end = time.time() + 5
+while time.time() < end and (e.model or e.talking): time.sleep(.01)
+check("the model is gone in the middle of a sentence: he does not count as talking for ever", (e.model, e.talking, over) == (None, False, ["nothing"]), (e.model, e.talking, over)); ears.read, ears.load = had
+
 c = call(think=.05); c.s.ears.sure = .1; at = says(c, "The total looks wrong."); time.sleep(.9); check("the sound says that more is coming", not c.closed(), c.log); c.s.state = "over"
 
 print(f"{sum(good)} of {len(good)}", "breath: all good" if all(good) else "good"); sys.stdout.flush(); __import__("os")._exit(not all(good))

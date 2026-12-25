@@ -122,6 +122,8 @@ def file(m):
 def path(m):
     whole = m[0].rstrip(".,;:!?)\"'")
     parts = [p for p in re.split(r"[\\/]+", whole) if p and p not in (".", "..", "~")]
+    if not parts:                               # "../../..": there is no name in it, only the way up
+        return ", ".join("home" if p == "~" else p.replace(".", " dot ") for p in re.split(r"[\\/]+", m[0]) if p)
     last = re.sub(rf"(?i)^[\w.\- ()]+\.(?:{KINDS})$", file, parts[-1]) if re.search(rf"(?i)\.(?:{KINDS})$", parts[-1]) else name(parts[-1])
     return last.replace(":", " drive") + (f" in {name(parts[-2]).replace(':', ' drive')}" if len(parts) > 1 else "") + m[0][len(whole):]
 

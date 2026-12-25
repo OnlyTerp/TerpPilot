@@ -93,6 +93,8 @@ def plain_words():
     def sheet(rows): s = object.__new__(gdocs.Sheet); s.cells = {(r, c): dict(text=x) for r, row in enumerate(rows, 1) for c, x in enumerate(row) if x}; s.wide, s.high = max(map(len, rows), default=0), len(rows) + 1; return s
     two = [["Stock"], [], ["Item", "Count"], ["Mugs", "4"], [], ["Jugs", ""], [], [], ["Name", "Phone"], ["Ada", "12"]]
     check("a title is not the heading, one empty row does not end a list, two do", [r for r, _ in sheet(two).block()] == [3, 4, 6] and sheet(two).block()[0][1] == ["Item", "Count"], sheet(two).block()); check("his cell says which of two lists", [r for r, _ in sheet(two).block(10)] == [9, 10], sheet(two).block(10))
+    split = [["Name", "Mail"], ["Ada", "a@x"], [], ["Bo", "b@x"], [], [], ["Cy", "c@x"], ["Di", "d@x"]]; s = sheet(split); got = [r for r, _ in s.block()], s.beyond; check("rows below two empty ones are not dropped without a word", got[0] == [1, 2, 4] and "2 more rows, from row 7 on" in got[1], got)
+    s = sheet(two); s.block(10); far = s.beyond; s.block(); check("a list above counts as well, a title does not", "3 more rows, from row 3 on" in far and "2 more rows, from row 9 on" in s.beyond, (far, s.beyond)); s = sheet(split[:4]); s.block(); check("and nothing is said where nothing is left", s.beyond == "", s.beyond)
     check("no list at all, and only a heading", sheet([]).block() == [] == sheet([["Item", "Count"]]).block() == sheet([["1", "2"], ["3", "4"]]).block())
     label = lambda x: gdocs.TITLE.sub("", x); check("what the tab of a sheet is called in six languages", [label(x) for x in ("Team - Google Sheets", "Team - Google Tabellen", "Team - Hojas de cálculo de Google", "Team - Google Sheets - Google Sheets", "Team - Planilhas Google", "Team - Fogli Google")] == ["Team", "Team", "Team", "Team - Google Sheets", "Team", "Team"] and not gdocs.TITLE.search("How to use Google Sheets well"))
     was = page.tabs, gdocs.gaming.closed; page.tabs = lambda h: {1: [dict(id=1, label="Team - Google Sheets"), dict(id=2, label="News")], 2: [dict(id=3, label="Team rota - Google Sheets")], 3: [dict(id=4, label="Salaries - Google Sheets")]}[h]; gdocs.gaming.closed = lambda h: h == 3 and "private"
@@ -210,19 +212,37 @@ def writing(R):
     except Halt: halted = True
     part = len(R.raw()) - len(was); time.sleep(.5); check(f"stop in the middle: {part} of 48 cells are in and no more follow", halted and 3 < part < 48 and len(R.raw()) - len(was) == part and R.js("S.cell()") == "B4", (part, R.js("S.cell()")))
     out = R.undo(); check("and undo takes out those", R.raw() == was, (out, R.raw()))
+    # and in the middle of a word, in a cell that has something in it
+    R.L.halted = False; send, said = page.Page.chars, ""
+    def cut_off(h, text, sure=False, stay=None):
+        n = [0]; h.__dict__.update({"quit": lambda: n.__setitem__(0, n[0] + 1) or n[0] > 10} if text.startswith("A much") else {})
+        try: send(h, text, sure, stay)
+        finally: h.__dict__.pop("quit", None)
+    page.Page.chars = cut_off
+    try: R.step(do="gsheet", put="A much longer text than before", at="A2")
+    except page.Stop as e: said = str(e)
+    finally: page.Page.chars = send
+    time.sleep(.5); check("stop in the middle of a word: the cell has in it what it had before, and he is back in his own", "said stop" in said and R.raw() == was and R.js("S.cell()") == "B4", (said, R.raw().get("A2"), R.js("S.cell()")))
+    out = R.undo(); check("and there is nothing to take back", R.raw() == was, (out, R.raw()))
     # what cannot be
     check("a cell that is not in the sheet: nothing typed, no question left open", refuses("no cell A99", lambda: R.step(do="gsheet", put=5, at="A99")) and R.raw() == was and not R.js("!!document.querySelector('#ask')") and R.js("S.cell()") == "B4", R.js("S.cell()"))
     typed = R.js("S.keys"); R.tab(BASE + "/chat"); title = R.tabs(); mine = next(t for t in page.tabs(R.hwnd) if "Budget" in t["label"]); R.at().click(mine); time.sleep(.5); w = R.at()
-    chat = next(t for t in page.tabs(R.hwnd) if t["label"].startswith("Chat")); send, count = across.Across.letters, [0]
-    def slowly(h, text, stay=lambda: None):         # he goes to the chat while the fifth cell is being typed
-        count[0] += len(text) > 3 and text.startswith("word")
-        if count[0] == 5 and len(text) > 3: count[0] += 1; send(h, text[:2], stay); w.click(chat); undo.until(lambda: any(t["selected"] and t["label"].startswith("Chat") for t in page.tabs(R.hwnd)), 2); return send(h, text[2:], stay)
-        send(h, text, stay)
-    across.Across.letters = staticmethod(slowly)
-    try: check("he goes to another tab in the middle: it ends there, and not one key goes to that page", refuses("another tab", lambda: R.step(do="gsheet", put=[[f"word{i}"] for i in range(9)], at="G2")) and R.js("S.keys", "Chat") == 0, R.js("S.keys", "Chat"))
-    finally: across.Across.letters = staticmethod(send)
+    chat = next(t for t in page.tabs(R.hwnd) if t["label"].startswith("Chat")); send, count = page.Page.chars, [0]
+    def home(): R.at().click(next(t for t in page.tabs(R.hwnd) if t["label"].startswith("Budget"))); time.sleep(.4)
+    def slowly(h, text, sure=False, stay=lambda: None):         # he goes to the chat while the fifth cell is being typed
+        count[0] += len(text) > 3 and text.endswith("word")
+        if count[0] == 5 and len(text) > 3: count[0] += 1; send(h, text[:2], sure, stay); w.click(chat); undo.until(lambda: any(t["selected"] and t["label"].startswith("Chat") for t in page.tabs(R.hwnd)), 2); return send(h, text[2:], sure, stay)
+        send(h, text, sure, stay)
+    def off_he_goes(at):
+        count[0], page.Page.chars = 0, slowly
+        try: return refuses("another tab", lambda: R.step(do="gsheet", put=[[f"{i}word"] for i in range(9)], at=at))
+        finally: page.Page.chars = send
+    ok = off_he_goes("G2"); home(); R.js("document.getElementById('t-name-box').focus(); 1"); half = R.raw().get("G6"); R.js("document.getElementById('keys').focus(); 1"); out = R.undo()
+    check("he goes to another tab in the middle of a word, and half of it stays in the cell: undo knows that as its own", ok and half == "4w" and R.raw() == was, (half, out, R.raw()))
+    try: check("he goes to another tab in the middle: it ends there, and not one key goes to that page", off_he_goes("G2") and R.js("S.keys", "Chat") == 0, R.js("S.keys", "Chat"))
+    finally: page.Page.chars = send
     check("undo from there does nothing to that page either", "not showing" in R.undo()[1] and R.js("S.keys", "Chat") == 0)
-    page.Page(R.h, R.p.pid, R.hwnd).close_tab(); time.sleep(.4); R.at().click(next(t for t in page.tabs(R.hwnd) if t["label"].startswith("Budget"))); time.sleep(.4)
+    page.Page(R.h, R.p.pid, R.hwnd).close_tab(); time.sleep(.4); home()
     for file, says in (("view", "only there to be read"), ("locked", ""), ("deaf", "do not show what was put in")):
         R.go(f"/spreadsheets/d/{file}/edit?gid=1#gid=1"); was = R.raw(); check(f"{file}: it is not called done", refuses(says, lambda: R.step(do="gsheet", put=[["a word", 5]], at="A7")) and "a word" not in str({k: v for k, v in R.raw().items() if k != "A7"}) and "5" not in R.raw().values(), R.raw())
     R.go("/spreadsheets/d/odd/edit?gid=5#gid=5"); check("a place inside a merged cell is no cell", refuses("no cell B1", lambda: R.step(do="gsheet", put=5, at="B1")))

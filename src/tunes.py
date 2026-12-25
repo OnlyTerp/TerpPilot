@@ -42,6 +42,12 @@ NOT = re.compile(r"\b(?:it|this|that|these|those|them|one|ones|first|second|thir
                  r"files?|folders?|downloads?|desktop|usb|mp3s?|slides?|slideshow|ads?|watch|tv|netflix|hulu|twitch|discord|soundcloud|apple music|amazon|tidal|deezer|"
                  r"i|you|he|she|we|they|my|your|his|her|our|their|then|when|while|until|after|before|if|because|but|every|tonight|tomorrow|minutes?|hours?|timer|not|don't|stop|or)\b")
 LOOSE = re.compile(r"\b(?:and|on|in|at|from|of|through|with|to)\b")      # "some jazz and dim the screen", "some Seinfeld on the big one": that is more than a name
+CARDS = re.compile(r"(?:some|a bit of|a little) (?:bridge|bingo|patience|mah ?jongg?|dominoe?s|rummy|canasta|cribbage|hearts|spades|scrabble|backgammon|free ?cell|crosswords?|darts|pool|uno|monopoly|hangman|trivia|charades|battleships?|sokoban)")       # "Bridge over Troubled Water" is a song
+# He took it back, or it is for later, or he says how it is to play: "play some jazz, never mind", "play Yesterday by the Beatles at seven thirty". "Never Mind by Nirvana" is a name, and so is a band called Low.
+BACK = re.compile(r"\w (?:never ?mind|no(?! doubt\b)|nope|wait|actually|cancel|sorry|scratch that|forget it|hold on|i mean)\b(?!.* by )")
+LATER = re.compile(r"(?<! by) (?:later(?: on)?|in the (?:morning|evening|afternoon)|at (?:noon|midnight|night|(?:about |around |half past |quarter (?:past|to) )?(?:\d{1,2}(?:[: ]\d\d)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?: (?:fifteen|thirty|forty five|\d\d))?(?: ?[ap] ?m| o'?clock)?))$|"
+                   r"(?<! by) (?:at (?:a )?(?:very |really )?(?:low|full|half|high|max) volume|(?:at )?volume (?:to |at )?\w+(?: \w+)?|(?:really |very )?(?:low|loud)|on loop|from the (?:very )?(?:start|beginning|top)|twice|full ?screen|instead|on (?:the|my) (?:speakers?|headphones|headset))$")
+START = re.compile(r"(?:play|start) (?:the|this|that|my)? ?(?:\w+ )?(?:music|song|track|mix|album|playlist|soundtrack|video) from the (?:very )?(?:start|beginning|top)")
 HERE = re.compile(r"\b(?:page|screen|site|website|tab|here|there)\b")        # "play some music on this page" is about that page
 ANY = re.compile(rf"(?:a |some )?(?:random )?{KIND}|the music|(?:something|anything)(?: (?:nice|good))?")
 ELSE = re.compile(r"(?:(?:play|put on|try) )?(?P<song>(?:another|a different|some other) (?:song|track|tune|mix|playlist|music)|(?:something|anything) (?:else|different))|(?:(?:play|try) )?(?:another|a different) one|not this (?:one|song|track)|(?:i )?don't like (?:this|that) (?:song|track|music)")
@@ -67,7 +73,7 @@ def like(a, b):
 def wish(text):
     """What he wants to hear: dict(what, on, some). Nothing unless it is certain that this is about music."""
     text = text.removesuffix(" in the background")          # it always is
-    m = ASK.fullmatch(text)
+    m = ASK.fullmatch(text) if not START.fullmatch(text) else None
     if not m or len(text.split()) > 12 or not m["it"] and text.split()[-1] in reflex.UNFINISHED and not re.search(r" to \w+ to$", text):       # "some music to work to"
         return None
     what, on = m["that"] or m["what"] or m["it"], (m["first"] or m["last"] or m["end"] or "").replace("you tube", "youtube")
@@ -79,11 +85,11 @@ def wish(text):
     some = SOME.match(what)
     # "put on some coffee" and "blast some emails to the team" are about something else, "play some coffee" is not
     rough = some and not LOOSE.search(what[some.end():]) and (what.startswith("something") or re.match("(?:start )?play", text))
-    if NOT.search(what) or GAME.search(what) and not re.search(rf"\b{KIND}\b", what) or re.fullmatch(rf"the {KIND}", what) and what != "the radio" or not (on or SURE.fullmatch(what) or some and SURE.fullmatch(what[some.end():]) or rough):
+    if BACK.search(what) or LATER.search(what) or CARDS.fullmatch(what) or NOT.search(what) or GAME.search(what) and not re.search(rf"\b{KIND}\b", what) or re.fullmatch(rf"the {KIND}", what) and what != "the radio" or not (on or SURE.fullmatch(what) or some and SURE.fullmatch(what[some.end():]) or rough):
         return None
     if some:                                    # "something calm" is calm music
         what = what[some.end():] + " music" * (what.startswith("something") and not re.search(rf"\b{KIND}$|^something by ", what))
-    what = re.sub(r"^(?:(?:a |the )?(?:music|songs?|tracks?|tunes|stuff) )?(?:by|from) (?=\w)", "", what)
+    what = re.sub(r"^(?:(?:a |the )?(?:music|songs?|tracks?|tunes|stuff) )?(?:by|from) (?=\w)(?!.+ by )", "", what)          # "From the Start by Laufey" and "By the Way by ..." are names
     what = re.sub(r"\br (?:n )?b\b", "r&b", what)
     some = bool(some) or bool(re.fullmatch(rf"(?:[\w']+ ){{0,3}}{GENRE}(?: {KIND})?", what))
     return dict(what=what, **where, **(dict(some=True) if some else {})) if what else None

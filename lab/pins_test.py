@@ -117,6 +117,14 @@ def his():
     f = OUT / "file" / "memory" / "pins.json"; f.parent.mkdir(parents=True); f.write_text("\ufeff" + json.dumps(dict(off=True, pins=[dict(kind="words", on="A b", note="one"), dict(kind="words", on=5), "x", dict(kind="error", on="Oops", note="two", at=1)])), "utf-8")
     r = Room("file"); check("one broken entry does not cost the others", [x["note"] for x in r.p.pins] == ["one", "two"] and r.p.off, r.p.pins); r.p.close()
     f.write_text("{broken", "utf-8"); r = Room("file"); check("a broken file is kept aside", not r.p.pins and (f.parent / "pins.unreadable.json").exists()); r.p.close()
+    f.write_text(json.dumps(dict(off=True, pins=[dict(kind="words", on="Ada Holt", note="pays cash")])), "utf-8"); real, tries = Path.open, []
+    def busy(self, *a, **k):                    # as while a virus scanner looks at it: twice no, and then it is free
+        if self == f and len(tries) < 2: tries.append(1); raise PermissionError(13, "in use", str(f))
+        return real(self, *a, **k)
+    whole, text = Path.read_bytes, Path.read_text; Path.read_bytes, Path.read_text = lambda self: busy(self, "rb").read(), lambda self, code=None, **k: busy(self, "r", encoding=code).read()
+    try: r = Room("file")
+    finally: Path.read_bytes, Path.read_text = whole, text
+    check("held for a moment at the start: his notes are there", tries and [x["note"] for x in r.p.pins] == ["pays cash"] and not r.p.unread, (r.p.pins, r.p.unread)); r.p.close()
 
 
 def until(test, wait=3):

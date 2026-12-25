@@ -12,7 +12,7 @@ import privacy
 import reflex
 import undo
 import words
-from pc import Declined, Trouble, keep
+from pc import Busy, Declined, Trouble, bytes_of, keep, older
 
 NEAR, AGAIN = 600, 60           # seconds that "the list" means the one just spoken of; that "add bread" alone does
 SHOPPING, TODO, NOTES = "shopping", "to-do", "notes"
@@ -59,13 +59,25 @@ HIS = rule(r"\b(?:check)?lists?\b|\bnotes?\b|\bto[ -]?dos?\b|\btasks\b|\bgrocer|
 PUTS = rule(r"\b(?:add|put|write|jot|note|save|include|remember|agreg\w*|añad\w*|anot\w*|pon|ajout\w*|mets|setz\w*|schreib\w*|füg\w*|notier\w*|aggiung\w*|adicion\w*)\b")
 TAKES = rule(r"\b(?:take|off|cross|tick|scratch|remove|delete|drop|clear|empty|erase|bought|quit\w*|borr\w*|streich\w*|entfern\w*|enl[eè]ve\w*|togli\w*)\b")
 
+# "Take a note, please", "take a note real quick": that is no note yet. "Take a note and send it to Dana": two things to do
+EMPTY = rule(r"(?:(?:please|thanks|thank you|for me|right now|now|real quick|quickly|quick|then|okay|ok|will you|would you|if you can|hold on|wait|bro|man|dude|terp)\b[\s,.!?]*)+")
+ONWARD = rule(r"(?:and|then)\b")
+# He takes it back or corrects himself while he dictates: "buy stamps, never mind", "call the plumber, no, the electrician". "Tell Sam no" and "he said no, so I left" are notes
+TURNS = rule(r"\b(?:scratch|strike) that\b|\bno,? wait\b|\bwait,? no\b|(?:^|[,.;:!?\u2026\u2014-]\s*)(?:(?:oh|uh|um|okay|ok|and)[\s,]+)*(?:no|sorry|wait|actually|i mean)\s*[,.\u2026\u2014-]|"
+             r"[,.;:!?\u2026\u2014]\s*i mean\b|(?:^|[\s,.;])(?<!\bto )(?<!\bdon't )(?:never ?mind|forget (?:it|that|about it)|cancel(?: (?:it|that|the note))?|no,? (?:don't|cancel)|(?:actually|wait),? (?:no|stop))[\s,.!?]*(?:please[\s.!?]*)?$|^stop[\s.!?]*$")
+POLITE = rule(r"(?<!\bsay)(?<!\bsaying)(?<!\bsays)(?<!\bword)(?<!\bis)(?<!\band)(?<!\bthe)[\s,]+please$")          # "say please" keeps it
+
 # ---- several things in one sentence ----------------------------------------
 LOOSE = rule(r"\b(?:this|that|these|those|here|there|it|them|they|no|wait|actually|i mean|sorry|never ?mind|selected|highlighted|marked|the list|my list|(?:my|our|the) [\w-]+ list|my notes)\b|\?|"
-             r"^(?:all |all of )?(?:the )?(?:ingredients?|rest|same|stuff|things?|something|anything|everything|whatever|what|all|which|who|how|items?|nothing|on|an? (?:poem|e-?mail|letter|message|story|song|joke))\b|^(?:add|put|take|remove)\b|(?:^|\band )(?:go|switch|jump|return|scroll|move)(?: back| over)?$|"
+             r"^(?:all |all of )?(?:the )?(?:ingredients?|rest|same|stuff|things?|something|anything|everything|whatever|what|all|which|who|how|items?|(?:(?:an?|another|one|two|three|a few|a couple(?: of)?|some|\d+) )?(?:(?:more|new|other) )*(?:items?|things?|tasks?|entry|entries)$|following$|nothing|on|an? (?:poem|e-?mail|letter|message|story|song|joke))\b|^(?:add|put|take|remove)\b|(?:^|\band )(?:go|switch|jump|return|scroll|move)(?: back| over)?$|"
              rf"^(?:some |{'|'.join([*reflex.NUMBERS, *reflex.TENS])}|\d)*\s*(?:more)?$")
 _LOOK = "red green white black brown yellow orange blue sweet sour hot cold mild spicy big small large fresh frozen dark light".replace(" ", "|")
 TWO = rule(r"\b(?:salt and (?:pepper|vinegar)|mac(?:aroni)? and cheese|half and half|peanut butter and jelly|ham and cheese|cream and onion|fish and chips|cookies and cream|black and decker|head and shoulders|ben and jerry'?s?|arm and hammer|"
-           rf"johnson and johnson|m and m'?s?|gin and tonic|pork and beans|biscuits and gravy|dungeons and dragons|(?:{_LOOK}) and (?:{_LOOK})(?= \w))\b")
+           rf"johnson and johnson|m and m'?s?|[a-z] and [a-z](?!')|profit and loss|(?:payable|receivable) and (?:payable|receivable)|health and safety|research and development|terms and conditions|pros and cons|ernst and young|gin and tonic|pork and beans|biscuits and gravy|dungeons and dragons|(?:{_LOOK}) and (?:{_LOOK})(?= \w))\b")
+# What is heard between the things in a kitchen: "add eggs, Emma sit down, and milk", "milk or cream", "milk, not cream". And a run without commas: "eggs milk cheese". Somebody has to think about those
+_FOOD = "(?:milk|bread|butter|cheese|yogh?urt|flour|sugar|coffee|juice|bananas|apples|onions|potatoes|tomatoes|chicken|rice|pasta|ham)"
+MIXED = rule(rf"\b(?:sit|get|come|calm|settle|lie|climb) (?:down|off|out|up|back|over|away)\b|\bor\b|\bnot\b|\b{_FOOD} eggs\b|\beggs {_FOOD}\b|\b{_FOOD} {_FOOD} {_FOOD}\b")
+FILLS = rule(r"^(?:(?:also|just(?! (?:for|right)\b)|please(?! and\b)|maybe|perhaps|like(?= (?:an?|some|\d+|two|three|four|five|six|ten)\b))\s+)+|(?:[\s,]+(?:back|again|as well|too|also|maybe))+$")          # "put milk back on my shopping list"
 DOER = rule(r"(?:accept|answer|apply|arrange|ask|bake|book|bring|build|buy|call|cancel|change|charge|check|clean|collect|cook|deliver|do|draft|drop|edit|email|empty|feed|fill|find|finish|fix|follow|get|give|go|hang|install|iron|keep|learn|look|mail|"
             r"make|meet|message|mow|move|order|organize|pack|paint|pay|phone|pick|plan|post|practice|prepare|print|put|read|record|remind|renew|repair|replace|reply|return|review|schedule|sell|send|set|sign|start|stop|study|submit|take|talk|tell|"
             r"test|text|throw|try|update|upload|vacuum|visit|walk|wash|water|wrap|write)\b")
@@ -145,7 +157,7 @@ def clean(item, shop=False):
     if shop:
         item = re.sub(r"(?i)^(?:some more|some|the|buy|get)\s+(?=\w)", "", item)
         if not AMOUNT.fullmatch(item) and not re.match(r"(?i)a (?:lot|few|couple|dozen|half)\b", item):
-            item = re.sub(r"(?i)^an?\s+(?=\w)", "", item)
+            item = re.sub(r"(?i)^an?\s+(?!and\b)(?=\w)", "", item)
     return item
 
 
@@ -153,17 +165,18 @@ def pieces(text, name):
     """The things in "milk, two bottles of wine and salt and pepper", or None when that is not certain."""
     text = one(re.sub(r"(?i)(?:^|[\s,]+)\b(?:um+|uh+|uhm|hmm)\b,?", " ", text), 4000).strip(" ,.;:!")
     shop = name == SHOPPING
-    if not text or LOOSE.search(text) or TITLES.search(name) and re.search(r"(?i)\band\b", text):
+    text = re.sub(r",\s*please\s*,", ",", POLITE.sub("", text), flags=re.I)
+    if not text or LOOSE.search(text) or shop and MIXED.search(text) or TITLES.search(name) and re.search(r"(?i)\band\b", text):
         return None
     if name == NOTES:
         return [cap(text)]
     if shop:                                    # he paused, and it was written down as sentences: "Milk. Eggs."
         text = re.sub(r"\.\s+[A-Z](?=[a-z])", lambda m: m[0].lower(), text)
     hold = TWO.sub(lambda m: re.sub(r"(?i) and ", "\0", m[0]), text)
-    gap = r"(?:\s*[,;]\s+(?:and (?:also |then )?|also |plus )?" + r"|\.\s+(?:and |also )*" * shop + r"|\s+(?:and(?: also| then)?|plus|as well as)\s+)"
+    gap = r"(?:\s*[,;]\s+(?:and (?:also |then )?|also |then |plus )?" + r"|\.\s+(?:and |also )*" * shop + r"|\s+(?:and(?: also| then)?|plus|as well as)\s+)"
     if not shop and DOER.match(hold):
         gap += rf"(?={DOER.pattern})"           # "call mom and dad, and pay the rent" are two things to do
-    out = [clean(x.replace("\0", " and "), shop) for x in re.split(gap, hold, flags=re.I)]
+    out = [clean((FILLS.sub("", x) if shop else x).replace("\0", " and "), shop) for x in re.split(gap, hold, flags=re.I)]
     if not all(out) or any(map(LOOSE.search, out)) or shop and any(len(x.split()) > 4 and " of " not in x for x in out):
         return None                             # "milk eggs bread cheese butter ham": somebody has to think about where one ends
     return out
@@ -213,7 +226,7 @@ class Lists:
         try:
             text = raw.decode(code)
         except UnicodeDecodeError:
-            code, text = "cp1252", raw.decode("cp1252", "replace")
+            text, code = older(raw)
         return path, raw, re.findall(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$", text), code
 
     @staticmethod
@@ -237,9 +250,11 @@ class Lists:
             except UnicodeEncodeError:
                 raw = "".join(new).encode("utf-8-sig")
             keep(path, raw)
-            if path.read_bytes() != raw:
+            if bytes_of(path) != raw:
                 raise Trouble(f"{path.name} did not take that")
             olds, news = list(map(self.item, lines)), list(map(self.item, new))
+            if name == self.near:               # what was read out and is gone by now does not count, or "the rest" would leave out as many that he has not heard
+                self.read_to = sum(x in news for x in [x for x in olds if x][:self.read_to])
             had = set(olds)
             for n, x in enumerate(news if back else ()):        # what lately() puts back is not new
                 if x and x not in had:          # as long as nothing was taken off, they stand in the same order. Else it is the one that went and was the same thing
@@ -248,9 +263,12 @@ class Lists:
 
         def put_back():
             with self.lock:
-                if not path.exists() or path.read_bytes() != raw:
+                if bytes_of(path) != raw:
                     raise undo.Left(f"{cap(self.his(name))} changed since, so I left that alone.")
-                path.unlink() if was is None else keep(path, was)
+                try:
+                    path.unlink() if was is None else keep(path, was)
+                except OSError:                 # it is open in another program. A PermissionError would be taken for his no
+                    raise Busy(f"{path.name} cannot be deleted right now")
             self.show()
         if back:
             past = undo.past(self.host)         # a click in the panel is one thing by itself, whatever he asked for last or is still being done
@@ -314,13 +332,15 @@ class Lists:
         what = m and re.sub(r"[\s,.]+$", "", m["items"])
         if not what or words.trails(m["items"]) or not words.clean(what):
             return None
+        if EMPTY.fullmatch(what) or ":" not in m["gap"] and ONWARD.match(what) or TURNS.search(m["items"]):
+            return None
         if ":" not in m["gap"] and re.match(r"(?i)(?:in|on|into|of|about|for|at|under|here|this|that|it|these|those|what|with|from|next|when|whenever|if)\b", what):
             return None                         # "take a note of this number", "... in Notion", "... when Ada calls"
         if m["to"] and ":" not in m["gap"] and not DOER.match(what):
             return None                         # "write a note to Ada": that is for her
         if (m["verb"] or "").casefold() == "make" and re.match(r"(?i)(?:my|our|i|i'm|i've|we)\b", what):
             return None                         # a fact about him: memory.py keeps those
-        return dict(act="add", list=NOTES, items=[cap(what)], more=True)        # what he dictates has no clear end
+        return dict(act="add", list=NOTES, items=[cap(POLITE.sub("", what))], more=True)        # what he dictates has no clear end
 
     def meant(self, text, near):
         if WHICH.fullmatch(text):
@@ -401,6 +421,8 @@ class Lists:
         do = dict(add=self.add, remove=self.remove, clear=self.clear, read=self.tell, has=self.has, copy=self.copy, open=self.open, change=self.change).get(act)
         if not do:
             raise Trouble(f"there is no {act!r} for a list, only add, remove, read, clear, copy and open")
+        if name != self.near:
+            self.read_to = 0                    # "the rest" was of the other list
         out, tells = do(step, name, items, sure), act in ("read", "has")
         self.near, self.at = name, time.time()
         step["said"] = f"Looked at {self.his(name)}" if tells else out        # this goes into the call log, and what is on a list does not

@@ -16,6 +16,7 @@ import zipfile
 from ctypes import wintypes as w
 from pathlib import Path
 
+import copies
 import page
 from pc import Trouble
 
@@ -310,6 +311,19 @@ def unpacked(path):
         return False
 
 
+def dated(t, how):
+    """A day in numbers. Python cannot ask Windows about one before 1970, and an old photo that was scanned can have the date it was taken."""
+    return time.strftime(how, time.localtime(t)) if t >= 0 else (dt.datetime(1970, 1, 1) + dt.timedelta(seconds=t - time.timezone)).strftime(how)
+
+
+def alike(a, b):
+    """The same to the last byte? One that nobody can read right now, open in another program or stopped by the virus scanner, is not said to be: and it does not hold up the rest."""
+    try:
+        return filecmp.cmp(a, b, False)
+    except OSError:
+        return False
+
+
 def plan(folder, kinds, by="kind", bin=True, now=None, only=None, photos=False, stopped=lambda: False):
     """What putting this folder in order would do: ([(from, to)], [(what for the Recycle Bin, why)]). Only what lies right in it: his own folders stay as they are.
     Into the bin goes only what he has twice or can get again: the same file a second time, an unpacked zip, an installer from more than a month ago.
@@ -332,7 +346,7 @@ def plan(folder, kinds, by="kind", bin=True, now=None, only=None, photos=False, 
         if ext in HALF or now - max(s.st_mtime, s.st_ctime) < (5 if photos else 120):        # it may still be arriving. Photos just copied from a phone are what he means
             continue
         first = bin and not away(e.path) and (m := AGAIN.match(stem)) and files.get((m[1] + "." + ext if ext else m[1]).casefold())
-        if first and first.stat().st_size == s.st_size < 5e8 and time.perf_counter() < end and not away(first.path) and filecmp.cmp(first.path, e.path, False):
+        if first and first.stat().st_size == s.st_size < 5e8 and time.perf_counter() < end and not away(first.path) and alike(first.path, e.path):
             out.append((e.path, "the same file twice"))
             continue
         kind = next((k for k in FOLDERS if k and ext in kinds.get(k, ())), "")
@@ -346,7 +360,7 @@ def plan(folder, kinds, by="kind", bin=True, now=None, only=None, photos=False, 
         if by == "month" and (ext in SHOTS or stem.casefold() in days):
             day = ext in SHOTS and taken(e.path) or days.get(stem.casefold()) or min(s.st_mtime, s.st_ctime)
             days.setdefault(stem.casefold(), day)
-        name, *same = FOLDERS[kind] if by != "month" else (time.strftime("%Y-%m", time.localtime(day)),)
+        name, *same = FOLDERS[kind] if by != "month" else (dated(day, "%Y-%m"),)
         name = next((there[x] for x in (name.casefold(), *same) if x in there), name)
         moves.append((e.path, free(os.path.join(folder, name, e.name), spoken)))
     return moves, out
@@ -387,7 +401,7 @@ def names(paths, to="", swap=None):
         if swap:
             new = re.sub(re.escape(swap[0]), lambda m: str(swap[1]), stem, flags=re.I)
         else:
-            day = time.strftime("%Y-%m-%d", time.localtime(min(os.path.getctime(p), os.path.getmtime(p))))
+            day = dated(min(os.path.getctime(p), os.path.getmtime(p)), "%Y-%m-%d")
             new = re.sub(r"\{(n+|name|date)\}", lambda m: str(i).zfill(len(m[1])) if m[1][0] == "n" and m[1] != "name" else stem if m[1] == "name" else day, to)
         new = new.strip().rstrip(".")
         if not new or re.search(r'[<>:"/\\|?*\x00-\x1f{}]', new) or re.fullmatch(r"(?i)con|prn|aux|nul|(?:com|lpt)\d", new):
@@ -423,8 +437,13 @@ def unzip(path, stopped=lambda: False):
     """Into a new folder of the same name beside it. Everything has to land inside that folder, and has to fit on the disk."""
     if not zipfile.is_zipfile(path):
         raise Trouble("I can only unpack zip files")
-    with zipfile.ZipFile(path) as z:
-        every, to = z.infolist(), free(os.path.splitext(path)[0])
+    broken = "the zip is damaged, or packed in a way I cannot read"
+    try:
+        z = zipfile.ZipFile(path)
+    except (NotImplementedError, zipfile.BadZipFile, ValueError):       # its list of what is in it is broken: the end of the file, all that is looked at above, can still be whole
+        raise Trouble(broken)
+    with z:
+        every, to = z.infolist(), free(os.path.splitext(path)[0], folder=True)
         if any(x.flag_bits & 1 for x in every):
             raise Trouble("it needs a password, and that is for you to type")
         if len(every) > 200_000 or shutil.disk_usage(os.path.dirname(path)).free < sum(x.file_size for x in every) + 1e9:
@@ -447,11 +466,11 @@ def unzip(path, stopped=lambda: False):
                     raise Trouble("stopped")
                 out = z.extract(x, into)
                 if mark and not x.is_dir():
-                    with open(out + ":Zone.Identifier", "wb") as f:
+                    with open(copies.long(os.path.abspath(out)) + ":Zone.Identifier", "wb") as f:         # the mark makes the path longer, and for a file that just fits it would be too long
                         f.write(mark)
-        except (OSError, RuntimeError, NotImplementedError, zipfile.BadZipFile, zipfile.zlib.error, Trouble) as e:
+        except (OSError, RuntimeError, NotImplementedError, EOFError, zipfile.BadZipFile, zipfile.zlib.error, Trouble) as e:
             shutil.rmtree(to, True)             # only what this very call has made
-            raise e if isinstance(e, Trouble) else Trouble("the zip is damaged, or packed in a way I cannot read")
+            raise e if isinstance(e, Trouble) else Trouble(broken)
     return to, sum(not x.is_dir() for x in every)
 
 

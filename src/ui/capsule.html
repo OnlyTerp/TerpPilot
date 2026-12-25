@@ -335,9 +335,10 @@ function more(){for(const b of[$('line'),$('sub'),$('item')])b.classList.toggle(
 for(const b of['line','sub','item'])$(b).addEventListener('scroll',more);
 const pen=document.createElement('canvas').getContext('2d');
 function wide(t,px){pen.font=(px>16?'600 ':'')+px+'px "Segoe UI Variable Text","Segoe UI Variable","Segoe UI",system-ui';return Math.ceil(pen.measureText(t).width)+2}
-/* The breaks are made here, from the first word on, so lines that are already there never change while more words come. */
+/* The breaks are made here, from the first word on, so lines that are already there never change while more words come.
+   Where a word that is too long for a line has to break is found by halves: letter by letter a pasted link of 4000 letters held the whole bar, and its Stop, for seconds at every look. */
 function wrap(t,px,size=15){const out=[];for(const part of t.split('\n')){let row='';
-  for(let w of part.split(/\s+/).filter(Boolean)){while(wide(w,size)>px){let n=w.length-1;while(n>1&&wide(w.slice(0,n),size)>px)n--;if(row)out.push(row);row='';out.push(w.slice(0,n));w=w.slice(n)}
+  for(let w of part.split(/\s+/).filter(Boolean)){while(wide(w,size)>px){let n=1,no=Math.min(w.length,Math.ceil(px));while(no-n>1){const k=n+no>>1;if(wide(w.slice(0,k),size)>px)no=k;else n=k}if(row)out.push(row);row='';out.push(w.slice(0,n));w=w.slice(n)}
    if(row&&wide(row+' '+w,size)>px){out.push(row);row=w}else row=row?row+' '+w:w}
   if(row)out.push(row)}return out.length?out:['']}
 /* the newest words that fit on one line */
@@ -371,7 +372,7 @@ function heard(m){const t=m.text||'';if(t.length<turn-12)from=0;else if(now()-sp
 /* ---- messages from the program ------------------------------------------------------------------------------------- */
 /* When the PC goes to sleep the browser cuts every connection, so that alone says nothing: it connects again, and only when that fails for four seconds the program is gone. */
 function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=${encodeURIComponent(key)}`);ws.onopen=()=>{n=0;told='';fit();send({t:'draw bar'})};ws.onmessage=e=>on(JSON.parse(e.data));
- ws.onclose=()=>{if(!n){ringer=null;replay({stop:1});hears.text='';queue.replaceChildren();hang();ready=inked=retry=false;fix=cure='';mood='warming';paint()}else if(n===4){mood='broken';say('TerpPilot stopped','Open it again from its shortcut')}setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
+ ws.onclose=()=>{if(!n){ringer=null;replay({stop:1});hears.text='';queue.replaceChildren();hang();ready=inked=retry=false;fix=cure=yours='';mood='warming';paint()}else if(n===4){mood='broken';say('TerpPilot stopped','Open it again from its shortcut')}setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
 function on(m){counted(m);switch(m.t){
  case'warming':mood='warming';say(m.local?'Loading your model':'Waking up',m.local?'The first time takes longest':'','quiet');break;
  case'ready':ready=true;unsent=null;how=m.voice||'';learned=m.learned??LESSONS;fix=cure='';retry=false;mood='idle';rest();arm();break;
@@ -530,8 +531,9 @@ function lying(e){if(!lain||!e.detail||e.pointerType==='touch'||Math.hypot(e.scr
 addEventListener('mousemove',e=>{const p={x:e.screenX,y:e.screenY},t=now();if(seenAt&&p.x===seenAt.x&&p.y===seenAt.y)return;seenAt=p;gliding=t-lainAt<300||gliding&&t-movedAt<150&&t-lainAt<1500;movedAt=t;if(gliding)lain=p;else if(lain&&Math.hypot(p.x-lain.x,p.y-lain.y)>=12)lain=null});
 document.documentElement.addEventListener('mouseleave',()=>{seenAt=null});
 host.on(m=>{if(m.do==='mute')$('mute').click();if(m.do==='full'){full=m.on;paint();crews()}});
-$('mute').onclick=()=>{if(!mic)return;keyed=false;hush(!muted);waiting?rest():say('','','quiet')};
+$('mute').onclick=()=>{if(!mic)return host.muted(muted);keyed=false;hush(!muted);waiting?rest():say('','','quiet')};
 /* Its name stays, and whether it is pressed says the rest: a screen reader gets "Mute, pressed", and then the title */
+/* without a microphone there is nothing to mute, but Windows has ticked Mute in the tray's menu by itself: the tick goes off again */
 function muteLooks(){$('mute').setAttribute('aria-pressed',String(muted));$('mute').title=muted?'Muted. Click to unmute':'Mute';$('slash').setAttribute('visibility',muted?'visible':'hidden')}
 function hush(on){if(!mic)return;muted=on;ended='';hear();muteLooks();host.muted(muted);paint()}
 $('book').onclick=()=>send({t:'panel',page:'history'});
@@ -640,7 +642,7 @@ function pass(s){if(!busy&&!holding)say(s,'','quiet')}
 /* The microphone Windows uses. When it is unplugged, or he plugs in another one, the call goes on with the one that is there now. */
 const mike=async()=>{const shut=()=>{if(quiet)throw Error('Silent is on')};shut();const s=await(test?pretend():navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}));if(quiet)s.getTracks().forEach(t=>t.stop());shut();return s};
 /* Silent begins or ends. A call that is just coming up is over too: whatever still waits for the microphone gets none */
-function silence(m){const was=resting();quiet=m.on;if(quiet){replay({stop:1});hushed();if(pc||mic||opening||own)hang('',true);if(ctx){ctx.close();ctx=null}}
+function silence(m){const was=resting();quiet=m.on;if(quiet){replay({stop:1});hushed();if(pc||mic||opening||own)hang('',true);clearTimeout(nap);if(ctx){ctx.close();ctx=null}}
  if(m.text)say(m.text,'','it');else if(was&&ready)rest();else paint()}
 const chosen=async()=>{const d=(await navigator.mediaDevices.enumerateDevices()).find(d=>d.kind==='audioinput'&&d.deviceId==='default');return d?d.label+d.groupId:''};
 let using='',plugs,shy=false;    // shy: he was muted when the call dropped, so the microphone does not open by itself

@@ -118,6 +118,13 @@ for n, x in enumerate(HOSTILE):
     if not card[1].startswith("Look at this first: ") or any(c in page for c in "\u200b\u202e" + TAGS) or any("\U000e0100" <= c <= "\U000e01ef" for c in page): missed.append(x)
 g = s.guide("use my knitting skill"); check(f"{len(s.there())} skills: {len(g)} characters more, when he speaks of one", len(s.there()) >= 30 and len(g) < 1500, len(g))
 check(f"{len(HOSTILE)} hostile ones: the card says what is odd, and no hidden letter gets through", not missed, missed)
+took = []
+for r, at in ((skills.ORDER, "use my "), *((r, x) for _, r in skills.ODD for x in ("never ", "send ", "has ", "ignore "))):         # each run ends by itself, also where it takes far too long
+    n, spent = 4, 0
+    while n < 20_000 and spent < .5: start = time.perf_counter(); r.search(at + "'" * n); r.search(at + "a'" * n); spent = time.perf_counter() - start; n = n + 2 if n < 40 else n * 4
+    took.append((round(spent, 3), n))
+check("thousands of apostrophes in a row hold nothing up", all(n >= 20_000 for _, n in took), took)
+check("words with an apostrophe count as one, as before", skills.ODD[0][1].search("Don't, if it's done and that's fine, ask.") is None and all(skills.ODD[0][1].search(x) for x in ("Don't, if it's done, ask.", "never 'just' ask", "never it'ask", "Don't you'd they'd we'd it'd ask")))
 odd = [(x.name, x.read().odd()) for x in s.there() if x.name in ("release-notes", "cloudflare-one", "ui-craft", "deep-one", "Übersetzer") and x.read().odd()]; check("nothing odd about the ordinary ones", not odd, odd)
 
 put("endless", "---\nname: endless\n---\nDo it.\n" + "add-" * 45_000); s.looked, start = 0, time.perf_counter()
@@ -164,6 +171,11 @@ def others():
     plain = lambda t: s.quick(reflex.plain(t), None); r = s.serve(plain("switch my mend sums skill on")); check("he can, and is asked again before it is used", "mend sums is on" in r and not s.off and not s.known(s.like("mend-sums")[0]), r)
     s.turned = str(names["mend-sums"].folder), time.monotonic() - 30; w = why(lambda: s.serve(dict(do="skill", act="on", name="mend-sums"))); check("that he said so a while ago does not count", "himself" in w, w)
     check("said the other ways", [plain(x).get("act") for x in ("turn off my mend sums skill", "disable the mend sums skill", "turn my mend sums skill off", "enable my mend sums skill")] == ["off", "off", "off", "on"] and not plain("turn off the lights"))
+    # its plugin is brought up to date: another folder, the same skill
+    book, was = dot / "plugins/installed_plugins.json", plug / "acme"; kept = json.loads(book.read_text("utf-8")); s.serve(plain("switch my mend sums skill off")); shutil.copytree(was, plug / "acme-2")
+    say(book, dict(kept, plugins=dict(kept["plugins"], **{"acme@shop": [dict(scope="user", installPath=str(plug / "acme-2"))]}))); s = skills.Skills(h); s.looked = 0; x = next(x for x in s.there() if x.name == "mend-sums"); g = s.guide("use my mend sums skill")
+    check("a skill of a plugin that he switched off stays off when the plugin is updated", "acme-2" in str(x.folder) and x not in s.used() and "switched off" in g and "off" in why(lambda: s.hand("mend-sums")) and any(y.by == "acme" for y in s.used()), (x.folder, s.off, g))
+    s.serve(plain("switch my mend sums skill on")); check("and he can switch it on again there", x.name in {y.name for y in s.used()} and not s.off, s.off); say(book, kept); shutil.rmtree(plug / "acme-2"); s = skills.Skills(h); s.looked = 0; s.there()
     s.clicked(dict(t="skills", do="switch", id="C:/somewhere/else", on=False)); check("a folder that is none is not written down", not s.off)
     put("echo", "---\nname: echo\n---\nTwice.", A); put("echo", "---\nname: echo\n---\nTwice.", B); s.yes[os.path.realpath(B / "echo")] = dict(name="echo", about="", mark="x"); s.looked = 0; s.there(); s.serve(plain("switch my echo skill off"))
     check("one that lies in two folders is switched off as a whole, and on again", not any(x.key == "echo" for x in s.used()) and len(s.off) == 2 and "switched off" in s.guide("use my echo skill"), (s.off, s.guide("use my echo skill"))); s.serve(plain("switch my echo skill on")); check("both of them", not s.off, s.off)
