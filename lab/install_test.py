@@ -268,6 +268,8 @@ def wrong_places():
     (root / "src/install.ps1").write_text('param($A) "got $A in $PSScriptRoot"; exit 7', "utf-8-sig")
     r = cmd(root / "install.cmd", "hello", env=dict(os.environ, PSModulePath=r"C:\Program Files\PowerShell\7\Modules"))
     check("install.cmd in a folder with & and brackets: runs, and hands the result on", r.returncode == 7 and f"got hello in {root}" in r.stdout and "recognized" not in r.stderr, (r.returncode, r.stdout, r.stderr))
+    r = cmd(root / "install.cmd", "hello", env={**{k: v for k, v in os.environ.items() if k.upper() != "PATH"}, "PATH": str(HOME / "Tools (x86) & more")})
+    check("  also where the PATH has lost Windows' own folders, instead of blaming whoever manages the PC", r.returncode == 7 and "manages this PC" not in r.stdout, (r.returncode, r.stdout, r.stderr))
 
 
 def running():

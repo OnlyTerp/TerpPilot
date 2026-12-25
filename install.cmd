@@ -11,8 +11,12 @@ if not exist "%~dp0src\install.ps1" (
   echo.
   goto end
 )
+rem some program's setup has damaged the PATH of this PC: the parts of Windows that this needs are still there
+for %%p in (powershell.exe) do if not "%%~$PATH:p"=="" goto found
+set "PATH=%PATH%;%SystemRoot%\System32;%SystemRoot%\System32\WindowsPowerShell\v1.0"
+:found
 powershell -NoProfile -Command "foreach ($s in 'MachinePolicy', 'UserPolicy') { if ((Get-ExecutionPolicy -Scope $s) -in 'Restricted', 'AllSigned') { exit 9 } }"
-if errorlevel 9 (
+if %errorlevel%==9 (
   echo.
   echo   Whoever manages this PC does not allow PowerShell scripts, and the installer is one, src\install.ps1.
   echo   Ask them about it, or follow "Setting it up by hand" in docs\PROBLEMS.md.
