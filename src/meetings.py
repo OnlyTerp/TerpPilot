@@ -28,7 +28,7 @@ APPS = {"zoom.exe": "Zoom", "ms-teams.exe": "Teams", "teams.exe": "Teams", "disc
 OTHERS = {"webex.exe": "Webex", "ciscocollabhost.exe": "Webex", "skype.exe": "Skype", "whatsapp.exe": "WhatsApp", "telegram.exe": "Telegram", "signal.exe": "Signal"}     # calls too, but their buttons are not known here
 WEB = {**{x: x[:-4].capitalize() for x in reflex.BROWSERS}, "msedge.exe": "Edge", "firefox.exe": "Firefox"}
 # the address of the page, and the title of its tab when another one is showing
-SITES = [("Meet", r"https?://meet\.google\.com/\w", r"Meet(?: [-\u2013] .+)?$"), ("Teams", r"https?://teams\.(?:microsoft|live|cloud)\.\w", r".*\bMicrosoft Teams$"),
+SITES = [("Meet", r"https?://meet\.google\.com/\w", r"Meet(?: [-\u2013] .+)?$"), ("Teams", r"https?://teams\.(?:microsoft\.(?:com|us)|live\.com|cloud\.microsoft)(?:[/:?#]|$)", r".*\bMicrosoft Teams$"),
          ("Zoom", r"https?://(?:[\w-]+\.)*zoom\.us/(?:wc|j)/", r".*\bZoom\b"), ("Discord", r"https?://(?:\w+\.)?discord\.com/", r".*\bDiscord\b"), ("Slack", r"https?://app\.slack\.com/", r".*\bSlack$")]
 USES = re.compile(r" [-\u2013] (?:Camera|Microphone)[\w ]* recording\b")        # Chrome and Edge write that behind the title of a tab
 

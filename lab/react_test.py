@@ -73,6 +73,17 @@ def again():
     own = [broad(**x) for x in (dict(title="Concert tickets"), dict(url="https://swap.test/"), dict(label="Your bid"), dict(value="trade"))]; check("the same in its title, its address, its words or a box does", all(own), own)
 
 
+def coloured():
+    """A field that is only a place in the picture, with words in it: there is no button to ask about, so what asks for a yes elsewhere is not pressed at all."""
+    import react
+    def field(text):
+        taps, page = [], Fake(tap=lambda *a, **k: taps.append(a)); r = react.React(Fake(terppilot=Fake(check=lambda: None))); r.scene = lambda page: [(50020, text, (110, 110, 290, 140), None)]; r.unchanged = r.rest = lambda *a: None
+        try: r.press(dict(spot=(200, 125), at=(100, 100, 300, 150)), page, {}, clock()); return len(taps), ""
+        except react.Trouble as e: return len(taps), str(e)
+    for text in ("Buy now", "Bet $50", "Stake 100", "Wager", "Reserve"): got = field(text); check(f"a coloured field that says {text} is not pressed", got[0] == 0 and text in got[1], got)
+    for text in ("Click now!", "Go", "Better luck"): got = field(text); check(f"a coloured field that says {text} is", got == (1, ""), got)
+
+
 def standing():
     """Green ones that were there from the start. The picture is put in, so no window is looked at."""
     import react
@@ -297,5 +308,5 @@ $t = [Windows.Forms.Timer]::new(); $t.Interval = 40; $t.add_Tick({ if (Test-Path
 
 if __name__ == "__main__":
     if "page" in sys.argv: whole([x for x in sys.argv[1:] if x != "page"])
-    else: words_alone(); again(); standing(); board()
+    else: words_alone(); again(); coloured(); standing(); board()
     print("ALL GOOD" if not bad else f"{len(bad)} BAD: {bad}"); sys.stdout.flush(); os._exit(bool(bad))
