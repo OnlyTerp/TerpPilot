@@ -1212,7 +1212,7 @@ class Lesson:
             m = re.match(r'\s*\{\s*"title"\s*:\s*("(?:[^"\\]|\\.)*")', line)
             if m:
                 if not self.title and self.window is None and not self.over.is_set():
-                    self.headline(json.loads(m[1], strict=False)[:60])
+                    self.headline(unquoted(m[1])[:60])
                 return
             if not re.search(r'"(?:say|draw)"\s*:', line):
                 return
@@ -1222,7 +1222,7 @@ class Lesson:
         if beat["say"] is None:
             m = re.search(r'"say"\s*:\s*("(?:[^"\\]|\\.)*")', line)
             if m:
-                beat["say"] = json.loads(m[1], strict=False)
+                beat["say"] = unquoted(m[1])
         if not beat.get("at"):
             m = re.search(r'"draw"\s*:\s*\[', line)
             beat["at"] = m.end() if m else 0
@@ -1343,6 +1343,11 @@ class Lesson:
         self.over.set()
         if not self.ended:                  # it may be thinking for a long time before the first word, and a model on his own PC answers one question at a time
             getattr(self.host.brain("art" if self.free else "deep"), "drop", int)()
+
+
+def unquoted(text):
+    """A JSON string as a model writes it: it's and $5 often come with a backslash that JSON does not know, and one of those must not end the lesson."""
+    return json.loads(re.sub(r"\\(u[0-9a-fA-F]{4}|.)", lambda m: m[0] if len(m[1]) > 1 or m[1] in '"\\/bfnrt' else m[1], text, flags=re.S), strict=False)
 
 
 def plain_words(text):

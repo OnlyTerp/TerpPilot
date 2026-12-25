@@ -112,4 +112,5 @@ def told(*pieces, error=None):
     return over, said, [m["name"] for m in d.made if m["name"] not in ("board", "title")]
 box_ = '"draw":[{"k":"box","id":"%s","x":100,"y":100}'
 got = told('{"say":"Wax melts.",' + box_ % "a" + ']}\n{"say":"Then it burns.",' + box_ % "b", error=RuntimeError("connection lost")); check("a model that breaks off in the middle of a line: the lesson still ends", got == (True, ["Wax melts.", "Then it burns."], ["a", "b"]), got)
+got = told('{"say":"It\\\'s wax, \\$5 a \\"piece\\" \\u00e0 la carte.",' + box_ % "a" + ']}\n{"say":"It burns.",' + box_ % "b" + "]}\n"); check("a backslash too many in what is said does not end the lesson", got == (True, ['It\'s wax, $5 a "piece" à la carte.', "It burns."], ["a", "b"]), got)
 print(f"{len(bad)} wrong"); sys.exit(bool(bad))
