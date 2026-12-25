@@ -469,6 +469,9 @@ YEAR_CUE = re.compile(r"\b(?:in|since|from|till|year|spring|summer|autumn|fall|w
 NO_YEAR = re.compile(rf" (?:vision|hindsight|cricket|people|persons?|dollars?|euros?|pounds?|cents|percent|minutes|hours|days|times|{LONG_UNITS})\b", re.I)
 
 
+SEES = re.compile(r"\b(?:eyesight|visual acuity|vision (?:is|was|has|got|went|improved|dropped|tested|from)|(?:left|right) eye)\b[^.!?\n]*$", re.I)          # "from twenty forty to twenty twenty" is no year there
+
+
 def age(m):
     """A year on its own: 1999, 2026."""
     said, before, after = m[0].casefold(), m.string[:m.start()], m.string[m.end():]
@@ -479,6 +482,8 @@ def age(m):
         return year(said) if (cue and not re.search(r"\b(?:of|and|around|before|after) $", before[-10:], re.I) or len(said.split()) > 2 and re.search(r"\b(?:budget|costs|sales|results|plans?|goals?|calendar|forecast|report|numbers|targets?) for $", before[-20:], re.I)) and re.match(FREE, after, re.I) else None      # "in two thousand cases"
     first = said.split()[0].split("-")[0]
     if PRICE.search(before[-25:]) or first == "nineteen" and re.search(r"\b(?:for|at) $", before, re.I) or said in ("twenty twenty", "twenty-twenty") and re.search(r"\b(?:hindsight|vision|sight|foresight)\b", before[-30:], re.I):
+        return None
+    if first == "twenty" and SEES.search(before):
         return None
     if first not in ("nineteen", "twenty") and not (cue and re.match(FREE, after, re.I)):
         return None
