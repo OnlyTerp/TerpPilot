@@ -47,6 +47,13 @@ def rules():
                        ('[brain]\nuse="local"', "say which model"), ('[brain]\ncontext="8k"', "a number"), ('[brain]\nuse="api"\nkey="sk-abc"', "that is a key itself"), ("[brain", "cannot be read"), ('[voice]\nuse="local"\n[ears]\nuse="off"', "needs this PC's ears")]:
         got = raises(parts.Wrong, lambda: setup(text))
         check(f"a mistake is told plainly: {says}", says in got and "sk-abc" not in got, got)
+    body = "aB3dE5fG7hJ9" * 3
+    for one in ("gs" + "k_" + body, "xa" + "i-" + body, "AI" + "za" + body, "h" + "f_" + body, "gh" + "p_" + body, body[:32], "0123456789abcdef" * 2):
+        got = raises(parts.Wrong, lambda: setup(f'[brain]\nuse="api"\nmaker="openai"\nmodel="m"\nkey="{one}"')), raises(parts.Wrong, lambda: setup(f'[servers.shop]\ncommand="x"\nkeys=["{one}"]'))
+        check(f"a key where its name belongs, {one[:4]}: refused, and not repeated", "that is a key itself" in got[0] and "never a key itself" in got[1] and one[4:16] not in str(got), got)
+    names = ["GROQ_API_KEY", "HF_TOKEN", "hf_token", "gsk_key", "MISTRAL_API_KEY_2", "my_company_openrouter_key_2026", "OPENAI_API_KEY_FOR_TERPPILOT", "SKYNET_KEY"]
+    check("names of variables stay names", not any(map(parts.is_key, names)), [n for n in names if parts.is_key(n)])
+    os.environ["Q" + "7W8E9R0T" * 3] = "x"; check("  also an odd one, when Windows has it", not parts.is_key("Q" + "7W8E9R0T" * 3)); del os.environ["Q" + "7W8E9R0T" * 3]
     s = setup('[brain]\nuse="local"\nmodel="qwen"\naddress="http://127.0.0.1:1234/v1"')
     check("a local model thinks as well, unless told otherwise", s["thinker"]["use"] == "local" and s["thinker"]["model"] == "qwen" and s["thinker"]["address"].endswith("1234/v1"), s["thinker"])
     s = setup('[brain]\nuse="local"\nmodel="qwen"\neffort="none"'); t = setup('[brain]\nuse="local"\nmodel="qwen"\nextra={temperature=0.7, top_k=20}\n[thinker]\neffort="none"')
@@ -56,6 +63,13 @@ def rules():
     check("it only waits for what it needs", parts.reaches(s) == [("127.0.0.1:1234", "127.0.0.1", 1234), ("ChatGPT", "chatgpt.com", 443)], parts.reaches(s))
     s = setup('[brain]\nuse="local"\nmodel="qwen"\n[thinker]\nuse="claude"\n[voice]\nuse="none"')
     check("a small model plans, Claude thinks", s["thinker"]["model"] == "claude-opus-5-6" and parts.reaches(s)[1:] == [("Claude", "api.anthropic.com", 443)], s)
+    home = ["other-pc:8080", "localhost:1234", "127.0.0.1:8000/v1", "192.168.1.20:4000", "[fd00::12]:8080", "[::1]:8080", "nas.local", "gateway.lan:4000", "den.fritz.box:80", "100.101.102.103:8080", "3dprinter:80", "decade-pc:1"]
+    out_there = ["openrouter.ai/api/v1", "api.example.com", "8.8.8.8:80", "[2606:4700::1111]:443", "192.168.1.20.example.com", "local.example.com", "nas.local.example.com", "134744072", "0x08080808", "me@api.example.com"]
+    check("an address without http or https: plain only at home", [parts.full(a) for a in home + out_there] == ["http://" + a for a in home] + ["https://" + a for a in out_there], [parts.full(a) for a in home + out_there])
+    check("  and one that says which stays so", [parts.full(a) for a in ("http://api.example.com", " https://nas.local ")] == ["http://api.example.com", "https://nas.local"], 0)
+    keyed = lambda at, use="api": setup(f'[brain]\nuse="{use}"\nmodel="m"\naddress="{at}"')
+    told = [("without encryption" in parts.leaves(keyed(*a))) for a in (("http://api.example.com/v1",), ("HTTP://8.8.8.8/v1",), ("https://api.example.com/v1",), ("http://192.168.1.20:4000/v1",), ("http://gateway.lan/v1",), ("http://api.example.com/v1", "local"))]
+    check("a key that goes over the internet in the clear: said, once, and a gateway at home is left alone", told == [True, True, False, False, False, False] and parts.leaves(keyed("http://api.example.com/v1")).count("Careful with api.example.com: your key") == 1, told)
     s = setup('[brain]\nuse="api"')
     check("a Claude key: the same two models", (s["brain"]["maker"], s["brain"]["key"], s["brain"]["model"], s["thinker"]["model"]) == ("anthropic", "ANTHROPIC_API_KEY", "claude-sonnet-5-6", "claude-opus-5-6"), s)
     s = setup('[brain]\nuse="chatgpt"')
@@ -164,6 +178,30 @@ def pretend():
     P.plan.clear(); P.plan.update(status=401, kind="authentication_error"); check("a wrong Claude key", "did not accept the key" in raises(brain.Down, lambda: a.ask("Hi")))
     P.plan.update(status=400, kind="invalid_request_error", why="Your credit balance is too low"); check("no credit left", "no credit left" in raises(brain.Down, lambda: a.ask("Hi"))); P.plan.clear()
     os.environ.pop("TERP_NO_KEY", None); check("no key set", "There is no key in TERP_NO_KEY" in raises(brain.Down, lambda: brain.AnthropicBrain("m", "r", "TERP_NO_KEY")))
+
+
+def variables():
+    """What other programs' setups leave in Windows' variables: where requests go because of it is said, and OpenAI's own numbers go to nobody else."""
+    s = ThreadingHTTPServer(("127.0.0.1", 0), Pretend); threading.Thread(target=s.serve_forever, daemon=True).start()
+    at, names = f"http://127.0.0.1:{s.server_port}", ("OPENAI_BASE_URL", "ANTHROPIC_BASE_URL", "OPENAI_ORG_ID", "OPENAI_PROJECT_ID", "OPENAI_API_KEY", "TERP_OTHER_KEY")
+    had = {k: os.environ.pop(k, None) for k in names}; mine = lambda **m: parts.mind(m, 0, parts.FILE); lower = lambda h: {k.lower(): v for k, v in h.items()}
+    openai_, claude, plan, other = lambda: mine(use="api", maker="openai", model="m"), lambda: mine(use="api"), lambda: mine(use="claude"), lambda: mine(use="api", model="m", address=at + "/v1", key="TERP_OTHER_KEY")
+    try:
+        check("without such a variable: the usual names", [parts.goes(f()) for f in (openai_, claude, plan)] == ["OpenAI", "Anthropic", "Anthropic"] and [parts.where(f())[1:] for f in (openai_, plan)] == [("api.openai.com", 443), ("api.anthropic.com", 443)], 0)
+        os.environ.update(OPENAI_BASE_URL="https://api.openai.com/v1", ANTHROPIC_BASE_URL="https://api.anthropic.com"); check("  nor with the usual address in it", [parts.goes(f()) for f in (openai_, claude, plan)] == ["OpenAI", "Anthropic", "Anthropic"], 0)
+        os.environ.update(OPENAI_BASE_URL="http://one.example.com:81/v1", ANTHROPIC_BASE_URL="https://two.example.com")
+        told = [parts.goes(f()) for f in (openai_, claude, plan)]; check("an address in Windows' variables: that one is named", told == ["one.example.com, as OPENAI_BASE_URL in Windows says"] + ["two.example.com, as ANTHROPIC_BASE_URL in Windows says"] * 2, told)
+        text = parts.leaves(setup("")); check("  on the settings page too, and nobody else", "two.example.com" in text and "Anthropic," not in text and "to Anthropic" not in text, text)
+        check("  and it is looked for there", [parts.where(f())[1:] for f in (openai_, plan)] == [("one.example.com", 81), ("two.example.com", 443)], 0)
+        check("  with a warning when a key goes there in the clear", [parts.bare(f()) for f in (openai_, claude, plan)] == ["one.example.com", "", ""], 0)
+        check("  an address in the setup, a model at home and ChatGPT's plan have nothing to do with it", [parts.redirected(m) for m in (other(), mine(use="local", model="m"), mine(use="chatgpt"))] == [("", "")] * 3, 0)
+        os.environ.update(OPENAI_ORG_ID="org-1", OPENAI_PROJECT_ID="proj-1", OPENAI_API_KEY="k", TERP_OTHER_KEY="k", OPENAI_BASE_URL=at + "/v1")
+        for name, m, want in ("another service", other(), None), ("a model at home", mine(use="local", model="m", address=at + "/v1"), None), ("OpenAI, wherever that is", openai_(), "org-1"):
+            brain.made(m, "Rules.", False).ask("Hi"); h = lower(Pretend.got[-1][1]); check(f"  the numbers of his OpenAI account: {name}", (h.get("openai-organization"), h.get("openai-project")) == (want, want and "proj-1"), h)
+    finally:
+        s.shutdown()
+        for k in names: os.environ.pop(k, None)
+        os.environ.update({k: v for k, v in had.items() if v is not None})
 
 
 def slips():
@@ -288,7 +326,7 @@ def live(what):
 if "live" in sys.argv:
     live(sys.argv[2].split(","))
 else:
-    rules(); pretend(); slips(); recover()
+    rules(); pretend(); variables(); slips(); recover()
 # ---- a menu in a window that Windows does not let come to the front -------
 def menus(path, layers, fails=()):
     """layers: what can be read before each press. Gives what was pressed, and whether it went well."""
