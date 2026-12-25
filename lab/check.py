@@ -87,6 +87,7 @@ MISTAKES = "UndefinedName UndefinedLocal UndefinedExport ImportStarUsage Duplica
 TESTS.append("meter_test.py")
 TESTS.append("saves_test.py")
 TESTS.append("users_yes_test.py"); STRICT.add("users_yes")
+TESTS.append("users_route_test.py")       # half a list lost, a second thought typed into a search box
 
 TESTS.insert(3, "attacker_test.py"); STRICT.add("attacker"); ELSEWHERE["attacker_real"] = "Chrome and a hidden desktop"
 
@@ -98,11 +99,8 @@ ELSEWHERE["paint"] = "Paint itself, which only Windows 11 has; GitHub opens it t
 ELSEWHERE["explorer"] = "a File Explorer window; GitHub runs it as a step of its own"
 TESTS.append("borrow_test.py")          # with "page" it opens excalidraw.com in a Chrome
 TESTS.append("asked_test.py")
-<<<<<<< HEAD
 TESTS.append("users_notes_test.py")
-=======
 TESTS.append("users_stops_test.py"); STRICT.add("users_stops")          # what simulated users say to stop, hold on and be quiet
->>>>>>> claude/users-stops-1225
 TESTS.append("said_test.py"); STRICT.add("said")         # every sentence the documents tell people to say
 TESTS.insert(21, "monitors_test.py")
 
