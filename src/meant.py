@@ -60,7 +60,7 @@ def noun(m):
     ends = not after.strip()
     if name == "comma":
         return bool(GAP.search(before) or COUNTED.search(before) and (ends or m[0].rstrip()[-1] in ".!?" or after[:1] in tuple(".!?")) or re.search(r"(?:^|[.!?\n]\s*|\b(?:no|add|added|insert|inserted|remove|removed|delete|deleted|use|using|put|puts|place|placed|goes) )$", before, re.I) and re.match(r" (?:after|before|between|to|from|as)\b", after, re.I) and not re.match(r" after all\b", after, re.I)
-                    or not before.strip() and re.match(r" or no comma\b", after, re.I))
+                    or re.search(r"(?:^|[.!?\n])\s*$", before) and re.match(r" or no comma\b", after, re.I))
     if name == "colon":                                             # that rule only asks for a mark behind it, and lists of organs have them as well
         return bool(re.search(r"\b(?:and|or) $", before, re.I) or COUNTED.search(before) or BODY.search(re.split(r"[.!?\n]", before)[-1]))
     if name.startswith("full"):

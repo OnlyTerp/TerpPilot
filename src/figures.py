@@ -314,7 +314,7 @@ def at_time(m):
         return None
     if m["cue"].casefold() in ("at ", "by ") and re.match(r" (?:for|than|or)\b", m.string[m.end():]):
         return None                                 # "at three fifty for two" may be a price
-    if m["cue"].casefold() == "at " and re.search(r"\b(?:buy|bought|sell|sold|shares?|stocks?|profit|stop loss|limit|trading|trades|priced|futures|euro|dollar|pound|sterling|yen|bitcoin|gold|silver|oil|cover|target)\b[^.!?\n]*$", m.string[max(0, m.start() - 40):m.start()], re.I):
+    if m["cue"].casefold() == "at " and re.search(r"\b(?:buy|bought|sell|sold|shares?|stocks?|profit|stop loss|limit|trading|trades|priced|futures)\b[^.!?\n]*$|\b(?:euro|dollar|pound|sterling|yen|bitcoin|gold|silver|oil|cover|target) $|\b(?:euro|dollar|pound|yen|bitcoin|gold|silver|oil) at .{0,30}\bstop $", m.string[max(0, m.start() - 60):m.start()], re.I):
         return None                                 # "sell half at one twenty" is a price
     return m["cue"] + clock(m["h"], m["m"])
 
@@ -433,6 +433,8 @@ def label(m):
     what, after = m["what"].casefold(), m.string[m.end():]
     if DET.search(m.string[max(0, m.start() - 12):m.start()]) or not LABEL_FREE.match(after):
         return None                                 # "the room two people share", "on page two people see"
+    if (also := re.match(rf"(?:,|,? (?:and|or)) {what} {CARD}", after, re.I)) and not LABEL_FREE.match(after, also.end()):
+        return None                                 # "on page one and page two people see it": both in one style
     if m["run"]:
         return m["what"] + " " + run(m["run"]) if len(m["run"].split()) > 2 else None
     if m["x"]:

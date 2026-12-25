@@ -67,8 +67,9 @@ BREAK = r"(?:,|\.\.\.|…| ?[\u2014\u2013]| -)"
 WORDS = r"(?<![\w'’-])((?:[\w'’]+ ){1,5}?"
 OPEN = re.compile(rf"{WORDS}(?:{DETS}))(?:{BREAK}|\.)? \1(?= \w)", re.I)                       # "of the, of the": nothing can end with "the"
 TO = re.compile(rf"{WORDS}to){BREAK}? \1(?= \w)", re.I)
-SUBJECT = re.compile(rf"(?<![\w'’-])((?:i|we|you|they|he|she) just|(?:(?:i|we) think|if|when|because|while|since|so|but|and|that) (?:i|we|they|he|she)|(?:(?:i|we) think|if|when|because|while|since) (?:you|it)){BREAK}? \1(?=(?:['’]\w+)? \w)", re.I)
+SUBJECT = re.compile(rf"(?<![\w'’-])((?:(?:i|we) think|if|when|because|while|since|so|but|and|that) (?:i|we|they|he|she)|(?:(?:i|we) think|if|when|because|while|since) (?:you|it)){BREAK}? \1(?=(?:['’]\w+)? \w)", re.I)
 SHOULD = re.compile(r"(?<![\w'’-])((?:i|we|you|they|he|she|it) (?:should|would|could|must|might|need|want|have|had|was|were|don['’]t|didn['’]t|can['’]t|couldn['’]t))(?: \1(?= \w)|, \1(?= \w+ing\b))", re.I)
+JUST = re.compile(rf"(?<![\w'’-])((?:i|we|you|they|he|she) just){BREAK}? \1(?= \w)", re.I)
 THINK = re.compile(rf"(?<![\w'’-])((i|we) (?:think|guess|suppose|hope)) that{BREAK} \1(?= \w)", re.I)
 SOFT = re.compile(r"(?:(?:so|and|but|well|then|now|maybe|okay|yeah|actually|really|honestly|i think|i guess|i hope),? )*$", re.I)
 
@@ -159,7 +160,7 @@ def smooth(text):
     text = again(CUT, lambda m: m[1] + m[3], text)
     text = again(CUT_ONE, lambda m: like(m[1], m[2]), text)
     text = again(FILL, filler, again(TWO, lambda m: m[1], text))
-    for rule, change in ((OPEN, opened), (TO, fresh), (SUBJECT, lambda m: m[1]), (SHOULD, fresh), (THINK, lambda m: m[1])):
+    for rule, change in ((OPEN, opened), (TO, fresh), (SUBJECT, lambda m: m[1]), (SHOULD, fresh), (JUST, fresh), (THINK, lambda m: m[1])):
         text = again(rule, change, text)
     text = again(SO_YEAH, lambda m: ".", text)
     for rule in MAKE_IT:

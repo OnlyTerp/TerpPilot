@@ -18,6 +18,25 @@ def check(name, got, want=True):
 
 
 MIXED = {          # as the listener writes it down -> as it should stand in the box
+    # people at work and at home, as they say it
+    "Move Mr. Hall to bed four, no, bed five.": "Move Mr. Hall to bed five.",
+    "She's in room nine, no, room ten, no, room eleven.": "She's in room 11.",
+    "Table six, no, table nine, wants the bill.": "Table nine wants the bill.",
+    "Gate twelve, no, gate fourteen, is boarding.": "Gate 14 is boarding.",
+    "She's on fifty milligrams, sorry, fifteen milligrams.": "She's on 15 milligrams.",
+    "He is ten, no, eleven years old.": "He is eleven years old.",
+    "We'll meet at ten, no, eleven, no, twelve.": "We'll meet at twelve.",
+    "I had one kill, no, two kills. Sad.": "I had two kills. Sad.",
+    "Delivery at fourteen Hill Street, no, forty Hill Street, ring the bell.": "Delivery at 40 Hill Street, ring the bell.",
+    "My boss, I mean my old boss, called.": "My old boss called.",
+    "Nurse, uh, can I get some water?": "Nurse, can I get some water?",
+    "I read page two and page three.": "I read page 2 and page 3.",
+    "W-w-what I m-mean is, it's, it's fine.": "What I mean is, it's fine.",
+    "I, I just, I just wanted to ask if, if you're free.": "I just wanted to ask if you're free.",
+    "Dear Sam comma. Thank you.": "Dear Sam, Thank you.",
+    "materials colon new line sand comma cement comma and gravel": "Materials:\nsand, cement, and gravel",
+    "patch notes colon bullet point shotgun damage down ten percent bullet point new map": "Patch notes:\n- Shotgun damage down 10%\n- New map",
+    "Trust is a big question mark question mark": "Trust is a big question mark?",
     # numbers and signs
     "The discount is fifty percent sign off.": "The discount is 50% off.",
     "It costs dollar sign fifty, no, dollar sign sixty.": "It costs $60.",
@@ -60,6 +79,9 @@ MIXED = {          # as the listener writes it down -> as it should stand in the
     "Heading two. Budget for two thousand twenty six. New line. We have two million dollars.": "## Budget for 2026\nWe have $2 million.",
     "All caps very important, all caps off, meet at three thirty pm.": "VERY IMPORTANT, meet at 3:30 PM."}
 MEANT = (          # none of these is a command or a correction
+    "The budget is $5,000, actually $4,000 of it is spent.", "Come at five, no, ten minutes early.", "Tomorrow is a seven start. No, actually, make that six thirty. Bring boots.", "Two for one, no, three for two.", "Move bed four, no, bed five needs it.",
+    "First of all, no, second of all, how dare you.", "Sell half at one twenty, keep the rest.", "Euro dollar at one oh eight.", "May the fourth be with you.", "Question one is worth five and question two is worth ten.", "On page one and page two people see it.", "One two, one two, is this on?",
+    "Put comma after however.", "Comma or no comma?", "The man I gave it to to keep safe.", "Tell me what it's for for example.", "Obs at ten were fine.", "If you just, you just ask.", "Take a t-test on D-Day with a C-clamp.",
     "I saw five cats, well, six cats came.", "Monday morning is bad, actually Tuesday morning is good.", "At 3 PM, no, 4 people came.", "I paid $40, no, 45 people paid.", "Bullet point three to five are wrong.",
     "I have one bullet point and twenty slides.", "The dollar sign is missing.", "Send it to John Smith at nine, no, Jane Smith at ten.")
 for said, want in MIXED.items():

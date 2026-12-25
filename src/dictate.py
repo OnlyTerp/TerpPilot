@@ -54,7 +54,7 @@ THEIRS = r"(?<!(?<!\bit)(?<!\bthat)(?<!\bthere)(?<!\bhere)(?<!\blet)['\u2019]s )
 LINE = re.compile(rf"([,.]?)\s*{NOT_THIS}{THEIRS}\b(new paragraph|new line|next line)\b(?! (?:of|for|from|is|was|has|managers?|characters?|always|(?:marks?|lists?) (?:are|is|show|help|look|work))\b)[,.:]?\s*", re.I)
 GREETS = re.compile(r"(?:^|\n|[.!?] )(?:dear|hi|hello|hey|good (?:morning|afternoon|evening)|to whom it may concern|(?:kind |best |warm )?regards|best(?: wishes)?|cheers|thanks|thank you|(?:yours )?(?:sincerely|faithfully|truly)|yours(?=,?$)|love)\b(?: (?:dr|mrs?|ms|prof|st)\.)?[^\n,.!?]{0,40}$", re.I)
 HELLO = re.compile(r"(?:^|\n)(?:dear|hi|hello|hey|good (?:morning|afternoon|evening))\b[^\n,!?]{0,40}$", re.I)
-CALLED, I_ASK = re.compile(r"(?:^|\n|[.!?] )(?!(?:so|and|but|well|then|now|if|when|because|or|like|as|that|what|who|how|where|why|which|i|we|you|they|he|she|it)\b)[^\W\d_]{3,}$", re.I), re.compile(r" (?:(?:can|could|may|will|would|do|did|are|have) (?:i|you|we)|i|we|where(?:'s| is)|what(?:'s| is))\b", re.I)          # "Nurse, uh, can I get some water": the comma belongs to the name
+CALLED, I_ASK = re.compile(r"(?:^|\n|[.!?] )(?!(?:so|and|but|well|then|now|if|when|because|or|like|as|that|what|who|how|where|why|which|i|we|you|they|he|she|it|the|my|his|her|our|your|their|this|these|those|there|with|for|from|just|not|are|was|were|is|can|did|does)\b)[^\W\d_]{3,}$", re.I), re.compile(r" (?:(?:can|could|may|will|would|do|did|are|have) (?:i|you|we)|i|we|he|she|they|where(?:'s| is)|what(?:'s| is))\b", re.I)          # "Nurse, uh, can I get some water": the comma belongs to the name
 DASHED = re.compile(r"((?<!\bour )(?<!\bthe )(?<!\ba )\bnew line\b[,.:]?|\n)\s*dash\b[,.:]? (?!(?:it|to|out|off|into|through|of|away|home|back|over|for|across|past|along|down|up|and|or|is|was)\b)(?=\w)", re.I)           # "new line, dash, milk" is a list
 SIGNED = re.compile(r"(?:^|\n|[.!?] )(?:(?i:(?:kind |best |warm )?regards|best(?: wishes)?|cheers|(?:many )?thanks|thank you|sincerely(?: yours)?|yours(?: (?:sincerely|faithfully|truly))?|love)),?(?:\n(?:(?:Dr|Mrs?|Ms|Prof)\. )?(?:[A-Z]\. ?)*[A-Z][\w'\u2019-]*(?: (?:[A-Z]\.(?= )|[A-Z][\w'\u2019-]*|of|and|the|for)){0,4}(?<!\bJr)(?<!\bSr)(?<!\bInc)(?<!\bLtd)\.?){1,3}$")          # a name under a letter is no sentence
 MARKS = [(re.compile(rf"[,.]?\s*{NOT_THIS}\b{name}\b[.,?!]*", re.I), mark) for name, mark in
@@ -122,6 +122,9 @@ def last_of(kind, head):
     return found[-1] if found else None
 
 
+AGO = {f"{a} {b}" for a in ("years", "months", "weeks", "days", "hours", "minutes", "miles") for b in ("old", "ago", "away", "late", "early", "long")}
+
+
 def swapped(head, middle, after, number, twice=False):
     """After "no" or "actually" often comes a new thought: "I can't on Monday, actually Tuesday works better". It is a correction only when the sentence goes on as before."""
     clause = re.split(r"[.!?]\s+|\n", head)[-1]
@@ -139,6 +142,8 @@ def swapped(head, middle, after, number, twice=False):
         return True                                     # "one more, no, two more people"
     if middle.split():
         return False                                    # what goes on the same way in both was taken out before
+    if number and " ".join(then[:2]) in AGO and not re.search(r"\b(?:at|by|until|till|before|after|around|since) $", head, re.I):
+        return True                                     # "he is ten, no, eleven years old", but "come at five, no, ten minutes early"
     return then[0] in JOINS or number and then[0] not in VERBS and (len(then) == 1 or then[1] in JOINS)
 
 
