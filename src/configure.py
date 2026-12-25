@@ -403,7 +403,10 @@ class Back(Exception):
 def found_at(a):
     """The address of a server, and its models. While there is none, he hears what is missing, and gets time to do it."""
     while True:
-        if a.address:
+        if a.address and lives(at := placed(a.address)):         # nothing is asked there: OpenRouter would show its list, and then answer nothing without a key
+            text = f"{base(at)} is a service that wants a key, not a model of your own. " + ("Type back, and choose the API key." if getattr(a, "back", False) else "For that, run install.cmd again with -Brain api.")
+            a.address = ""
+        elif a.address:
             address, have = reach(a.address)
             if have:
                 return address, have
@@ -430,7 +433,7 @@ def found_at(a):
             raise Back
         if said.lower() == "here":
             a.address = ""
-        elif said and not re.fullmatch(f"{YES}|{NO[4:]}", said):         # a yes is no address: he would never get away from it again
+        elif said and not re.fullmatch(rf"{YES}|{NO[4:]}|\d+", said):         # a yes or a number is no address: he would never get away from it again
             a.address = said
 
 
@@ -577,6 +580,12 @@ def named(address, question):
     return name
 
 
+def placed(said):
+    """Where a service that he calls by its name lives. Anything else is an address already."""
+    word = CALLED.get(said.lower(), said).lower()
+    return next((at for n, at in dict(OPENAI="https://api.openai.com/v1", **SERVICES).items() if word in (n.lower(), LABELS.get(n, n).lower())), said)
+
+
 def whose(was=None):
     """Which service his key is from: (the name of the variable, the address or ""). What he has now comes first, then what is set on this PC already."""
     known = [(n, [f"{n}_API_KEY", *ALSO.get(n, [])]) for n in ("ANTHROPIC", "OPENAI", *SERVICES)]
@@ -601,6 +610,7 @@ def whose(was=None):
         if said == str(len(rows) + 1):
             while not (address := typed("    Address of the service, such as https://api.example.com/v1: ")) or re.fullmatch(rf"{YES}|{NO[4:]}|\d+", address):
                 print("    It needs the address that the service gives for its API. Ctrl+C stops, and nothing is changed")
+            address = placed(address)
             return named(address, "\n    A name for the variable that holds your key"), address
         if row := next((r for r in rows if r != now and CALLED.get(said.lower(), said).lower() in (LABELS.get(r[0], r[0]).lower(), r[0].lower())), None):
             return row[1], SERVICES.get(row[0], "")
@@ -610,7 +620,7 @@ def whose(was=None):
             before = said
             print(f"    No variable called {said} is set on this PC. If yours will have that name, type it once more")
             continue
-        print(f"    A number from 1 to {len(rows) + 1}, please, or a name such as OPENROUTER_API_KEY")
+        print(f"    A number from 1 to {len(rows) + 1}, please, or a name such as OPENROUTER_API_KEY, without spaces")
 
 
 def given(key, again=False):
@@ -749,6 +759,7 @@ def api(a, was=None):
     if not address and maker == "openai" and belongs(key) != "OPENAI" and not a.yes and not mine and not a.maker:
         while re.fullmatch(rf"{YES}|{NO[4:]}|\d+", address := typed("    Address of the service [https://api.openai.com/v1]: ")) and address:
             print("    An address, please. Enter alone takes the one in brackets")
+        address = placed(address)
     if address:
         out["address"] = locked(address, a.yes)
     if not parts.key(key):
@@ -786,7 +797,7 @@ def settled(a, out):
         if re.fullmatch(NO, said):
             return None
         if said and not re.fullmatch(YES, said):
-            out["address"] = locked(said, a.yes)
+            out["address"] = locked(placed(said), a.yes)
 
 
 def set_it(key):
