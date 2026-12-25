@@ -101,12 +101,26 @@ def widest(word):
     return word[4] * (.75 if up and down else .96 if up or down else 1.05)
 
 
+def drawn_lines(lines):
+    """The words that are no words: the edge of a button or the line between two of them, read as | or [. That is higher than a | of the letters beside it could be."""
+    size = lambda ws: [widest(t) if re.search(r"[A-Z0-9bdfhklgjpqy]", t[0]) else 1.35 * t[4] for t in ws if t[4] and re.search(r"[^\W_]", t[0])]        # as high as a capital
+    usual, out = np.median(size(t for line in lines for t in line) or [np.inf]), set()
+    for line in lines:
+        most = max(size(line), default=usual)
+        out.update(t for t in line if re.fullmatch(r"[|\[\]()_¦]+", t[0]) and t[3] < .5 * t[4] and t[4] > 1.8 * most)
+    return out
+
+
 def pieces(lines):
-    """Lines of words, cut where a wide gap shows that they do not belong together: "File   Edit   View" is three things."""
-    out = []
+    """Lines of words, cut where a wide gap shows that they do not belong together: "File   Edit   View" is three things. So are "Back | Next" when the | is the edge of a button."""
+    out, drawn = [], drawn_lines(lines)
     for line in lines:
         now = []
         for word in sorted(line, key=lambda t: t[1]):
+            if word in drawn:
+                out.append(now)
+                now = []
+                continue
             if now and word[1] - now[-1][1] - now[-1][3] > max(widest(word), widest(now[-1])):
                 out.append(now)
                 now = []

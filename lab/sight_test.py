@@ -56,6 +56,10 @@ def letters():
     for said in ("تسجيل الخروج", "שמירה בשם", "הורדת Google Chrome עכשיו", "פתח Windows 11 עכשיו"):          # as it stands on the screen, from the left
         seen = {"הורדת Google Chrome עכשיו": "עכשיו Google Chrome הורדת", "פתח Windows 11 עכשיו": "עכשיו Windows 11 פתח"}.get(said) or " ".join(said.split()[::-1])
         line = [word(t, 45 * i, 12) for i, t in enumerate(seen.split())]; check(f"{said}: read from the right, in whatever order it comes", names(*line) == names(*line[::-1]) == [said], names(*line))
+    edge = lambda t, x, y=2, high=25: (t, x, y, 3, high)            # the edge of a button, read as a letter
+    got = sight.pieces([[word("<", 0, 8, 8), word("Back", 14, 10), edge("|", 57), word("Next", 64, 10), word(">", 109, 8, 8), edge("|", 124), word("Cancel", 131, 10), edge("[", 175)]])
+    check("the edges of buttons, read as |, part them and are no words", [t for t, _ in got] == ["< Back", "Next >", "Cancel"] and all(b[3] - b[1] < 12 for _, b in got), got)
+    check("a | as high as the letters stays in its label, also one that is an I", names(word("Home", 0, 10), edge("|", 44, 9, 14), word("news", 51, 7)) == ["Home | news"] and names(edge("|", 0, 9, 14), word("can", 7, 7), word("come", 51, 7)) == ["| can come"] and names(edge("|", 0, 9, 14)) == ["|"])
     check("Chinese beside Latin, and Korean, keep their spaces", names(word("打", 0, 12, 12), word("开", 14, 12, 12), word("PDF", 32, 12)) == ["打开 PDF"] and names(word("파일", 0, 12), word("열기", 45, 12)) == ["파일 열기"])
 
     def read(plain, large, wide=900):
