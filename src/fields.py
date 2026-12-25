@@ -528,7 +528,7 @@ class Fields:
         try:
             form = Form(window)
             if not form.all:
-                if act in ("go", "tick", "untick", "clear", "choices"):
+                if act in ("go", "tick", "untick", "clear", "choices", "what", "empty", "wrong"):
                     raise Unsure("no form here")        # then the words were about something else
                 raise Trouble("I see no form here that can be filled in")
             if act == "walk":

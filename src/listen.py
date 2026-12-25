@@ -414,6 +414,9 @@ def article(text):
     return out
 
 
+HIDDEN = "there is something in it that looks like a password or a key, so I do not say it out loud"
+
+
 class Book:
     """One page, sentence by sentence, with a place marker."""
 
@@ -838,7 +841,7 @@ More: jump in the video, read on or from a part.'''
         self.pause()
         to, on, book, end = str(step.get("to") or "").strip(), step.get("from") == "on", self.book, None
         if step.get("from") in ("marked", "here") or to in readalong.WAYS:
-            return self.begin(*self.part(step.get("from"), to, window, going))
+            return self.begin(*self.spoken(*self.part(step.get("from"), to, window, going)))
         if step.get("from") == "start" and book:
             return self.begin(book, 0)
         if on and book and not to and book.at >= len(book.rows):
@@ -982,6 +985,17 @@ More: jump in the video, read on or from a part.'''
         return how["speed"] / how["usual"]
 
     # ---- parts of a text, and the text at his cursor ----------------------------
+    @staticmethod
+    def spoken(book, at, end):
+        """A password or a key is not said out loud, and in a call the voice would take it off this PC. What he pointed at is not read at all then. In a long text that goes on, only that is left out."""
+        if end is not None and privacy.secret(" ".join(book.rows[at:end])):
+            raise Trouble(HIDDEN)
+        every = "\n".join(book.rows)
+        if privacy.scrub(every).count("\n") < every.count("\n"):          # a key of many lines, and only its first line looks like one
+            raise Trouble(HIDDEN)
+        book.rows = [privacy.scrub(x) for x in book.rows]
+        return book, at, end
+
     def part(self, source, way, window, going):
         """Which text, from which sentence on, and where to stop: what he marked, what is at his cursor, or a paragraph or sentence of what it read last."""
         book = self.book

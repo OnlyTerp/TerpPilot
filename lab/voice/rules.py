@@ -1160,17 +1160,21 @@ def one_yes_for_a_key_pressed_often_covers_only_the_same_question():
 
 def a_resting_mouse_asks_before_a_risky_button():
     import dwell as D
-    def run(says, yes, after=None):
+    def run(says, yes, after=None, kind="left", lies=(), around=("", False), drag=None):
         cards, pressed, now = [], [], [says]; thing = 1, 11, "it"
-        hand = Fake(says=lambda at: list(now[0]), where=lambda: (5, 5), window=lambda at: thing[:2], look=lambda at: thing, put=lambda at: True, press=lambda kind: pressed.append(kind) or True)
+        hand = Fake(says=lambda at: list(now[0]), where=lambda: (5, 5), window=lambda at: thing[:2], look=lambda at: thing, put=lambda at: True, press=lambda kind: pressed.append(kind) or True, lies=lambda at: list(lies), around=lambda at, own: around, drop=lambda: pressed.append("drop") or True)
         def approve(what, item=""): cards.append((what, list(pressed))); now[0] = after or says; return yes
-        d = D.Dwell(Fake(s=Fake(own=()), approve=approve, push=lambda **k: None, log=lambda *a, **k: None, live=True), hand); d.on = me = object(); d.rest.thing = thing; real, D.gaming.closed = D.gaming.closed, lambda *a: None
+        d = D.Dwell(Fake(s=Fake(own=()), approve=approve, push=lambda **k: None, log=lambda *a, **k: None, live=True), hand); d.on = me = object(); d.rest.thing, d.kind, d.drag = thing, kind, drag; real, D.gaming.closed = D.gaming.closed, lambda *a: None
         try: d.click(me, (5, 5), 1.0); waits(lambda: not d.asking, 5)
         finally: D.gaming.closed = real
         return [w for w, _ in cards], pressed, all(not p for _, p in cards)
     send = ['Press "Send", where the mouse rested']
     out = run(["Send"], False), run(["Send"], True), run(["Send"], True, ["Delete account"]), run(["Next"], False)
-    return out == ((send, [], True), (send, ["left"], True), (send, [], True), ([], ["left"], True)) or print("   ", out)
+    held, bin_, setup = ((90, 90), 1, 1.0), [("ListItem", "Recycle Bin")], [("ListItem", "setup.ps1")]; sure = "Are you sure you want to permanently delete this file?"
+    more = run([], False, lies=bin_, drag=held), run([], True, lies=bin_, drag=held), run([], True, lies=[("ListItem", "Photos")], drag=held), run([], False, kind="double", lies=setup), run([], True, kind="double", lies=setup), run(["Yes"], False, around=(sure, True)), run(["Yes"], True, around=("Open it?", True))
+    drop, start, yes = ['Drop that on "Recycle Bin"'], ["Run setup.ps1"], [f'Press "Yes": {sure}']
+    return (out == ((send, [], True), (send, ["left"], True), (send, [], True), ([], ["left"], True))
+            and more == ((drop, [], True), (drop, ["drop"], True), ([], ["drop"], True), (start, [], True), (start, ["double"], True), (yes, [], True), ([], ["left"], True))) or print("   ", out, more)
 
 bad = 0
 came = {}

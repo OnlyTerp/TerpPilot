@@ -882,6 +882,8 @@ class Amend:
             return None
         try:
             st = Place(self.host).read(any(map(needs_line, steps)))
+        except dictate.NoPlace:                         # he only reads this page, so the brain has to know what is meant
+            return None
         except dictate.NoBox:
             return sure
         except Trouble:                                 # the brain may know another way in such a box

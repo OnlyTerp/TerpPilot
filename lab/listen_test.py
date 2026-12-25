@@ -164,6 +164,18 @@ if len(sys.argv) < 2 or sys.argv[1] == "plain":         # no sound, no model, no
     check('"a bit louder" in between: it goes on', lambda: cut("A bit louder.") == (True, True)); L.stop(); time.sleep(.5)
     check("a question in between: it waits for him", lambda: cut("Who is Dr. Weiss?") == (False, False) and L.book.at); time.sleep(.3)
     H.voice.dumb = True; read(); check("the voice stays silent: it lets go", lambda: until(lambda: not L.reading, 20) and H.notes); H.voice.dumb = False
+    key = "sk-" + "a1B2" * 6
+    def picked(marked, **k):
+        H.voice.said.clear(); L.marked = lambda window: marked; L.cursor = lambda window: ("", marked, (True, True)); refused = ""
+        try: L.serve(dict(do="listen", act="read", **k), page_); until(lambda: not L.reading, 9)
+        except pc.Trouble as e: refused = str(e)
+        L.stop(); return text(), refused
+    page_.title = "Notes"
+    for name, secret_ in (("a key", key), ("a password", "The password is Tulip 4 garden."), ("a key of many lines", "-----BEGIN " + "PRIVATE KEY-----\nMIIEvQabc\nQJKoZIhv\n-----END PRIVATE KEY-----")):
+        for how, k in (("read what I selected", {"from": "marked"}), ("read this paragraph", dict(to="this paragraph"))):
+            check(f"{how}: {name} is not said", lambda: (lambda got: not got[0] and "password or a key" in got[1])(picked(secret_, **k)))
+    check("reading on from here leaves only the key out", lambda: (lambda got: key not in got[0] and "Second line." in got[0])(picked(f"First line.\nThe key is {key}\nSecond line.", **{"from": "here"})))
+    check("anything else that is selected is read", lambda: picked("We meet at nine.", **{"from": "marked"}) == ("We meet at nine.", ""))
     H.live = False; check("no call, no voice", lambda: refuses(L.serve, dict(act="read"), page_)); L.book = None
 
     # ---- a video that stands still: Windows sends nothing at all then

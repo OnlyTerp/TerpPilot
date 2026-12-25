@@ -751,8 +751,8 @@ class Session:
             f = {k: "(not kept)" if isinstance(v, str) and k not in ("status",) else v for k, v in f.items()}
         if self.mode == "dictate" and kind in ("here", "heard"):
             f["text"] = "(dictated)"
-        if self.mode == "count" and kind in ("here", "said") and door.ask(self.host, *self.taker("held"), broke=True):
-            f["text"] = "(not kept)"                    # he talks to somebody else
+        if self.mode == "count" and kind in ("here", "said", "step") and door.ask(self.host, *self.taker("held"), broke=True):
+            f["text"] = "(not kept)"                    # he talks to somebody else, or it is what he answered for a field
         line = json.dumps(dict(at=round(time.time(), 2), kind=kind, **privacy.clean(f)), ensure_ascii=False, default=str) + "\n"
         try:
             with self.PEN:

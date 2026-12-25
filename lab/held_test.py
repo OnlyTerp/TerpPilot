@@ -69,6 +69,9 @@ def plain():
     h = hold(send=broken); h.thread.join(3); check("something fails in the middle: let go, and it is known why", until(lambda: b.has(0x101) == 1) and str(h.wrong) == "gone")
     why = []; h = hold(same=lambda: False, over=why.append); h.thread.join(3); check("another tab is showing: let go, and he is told", until(lambda: b.has(0x101) == 1) and why == ["that is no longer showing"], why)
     S = strokes.Strokes(host()); hold(); check("it counts as busy, so Escape twice and a typed stop reach it", S.busy()); S.stop(); check("and stop lets go", not held.on())
+    import gaming; closed, gaming.closed, S.poke = gaming.closed, lambda h: "", lambda window, act, at, step: S.careful
+    try: here = Fake(at=dict(window_id=1), url="", title="", rows={}); one = S.serve(dict(do="drag", act="double", at=[1, 1], careful="Drop that on number 12"), here); check("what an add-on wants asked is about that step alone", S.careful is None and S.serve(dict(do="drag", act="double", at=[1, 1]), here) is None, one)
+    finally: gaming.closed = closed
     hold(); S.close(); check("so does closing the program", not held.on())
     try: held.subprocess = Fake(Popen=lambda *a, **k: (_ for _ in ()).throw(OSError("no")), PIPE=-1, DEVNULL=-3); b.got.clear(); hold(); ok = False
     except OSError: ok = not b.got and not held.on()

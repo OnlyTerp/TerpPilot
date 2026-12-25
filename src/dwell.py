@@ -1,7 +1,8 @@
 """Clicking by resting the mouse, for somebody who moves the pointer with the head, the eyes or a trackball and cannot press a button: "click when I rest the mouse",
 "rest for two seconds", "next one is a right click", "stop clicking by itself".
 
-He aims himself, so it is his own click. Still a pointer comes to rest where nobody meant it to, so what sends, buys or deletes by its words is asked about first. And these hold:
+He aims himself, so it is his own click. Still a pointer comes to rest where nobody meant it to, so what sends, buys or deletes by its words is asked about first,
+as are a drop on such a place, a double click that starts a program, and a "Yes" under such a question. And these hold:
 
     it is off until his own words switch it on, and off again after a restart, a stop, and the end of a call, when no words could stop it any more
     TerpPilot's own windows are never pressed. A question of its own is answered as ever, and while one is open, or a request runs, nothing is clicked at all: the pointer may be moved by the request
@@ -15,8 +16,10 @@ import os
 import re
 import threading
 import time
+import types
 from ctypes import wintypes as w
 
+import effects
 import gaming
 import glide
 import handover
@@ -25,6 +28,7 @@ import page
 import pc
 import pilot
 import reflex
+import strokes
 from pc import Trouble
 from privacy import Sure
 
@@ -34,6 +38,9 @@ EARLY, AWAY, LOOK, GAP = .1, .1, .1, 1  # seconds: before the ring begins; outsi
 LONG = 120                              # seconds after which a drag that was never dropped is given up
 PRESSED = {50000, 50002, 50005, 50011, 50013, 50019, 50031}         # button, check box, link, menu entry, radio button, tab, split button: whoever looks for the words on a thing goes up as far as one of these
 HOLDERS = {50004, 50007, 50024, 50029, 50030, 50032, 50033}         # a box, an entry of a list, tree or table, a document, a window, a pane: what they are called is what is in them, and no word on a button
+ENTRIES = {50007: "ListItem", 50024: "TreeItem", 50029: "DataItem"}
+PLACES = {50008, 50023, 50028, 50030, 50032, 50033, 50036}          # a list, a tree, a table, a document, a window, a pane: what a thing lies in
+DROPS = re.compile(r"\b(?:drag|drop)\b", re.I)
 KINDS = dict(left="click", right="right click", double="double click", drag="drag")
 
 # ---- his words ------------------------------------------------------------------
@@ -221,6 +228,55 @@ class Hand:
             return [x for x in out if x and len(x.split()) <= most]
         except (page.comtypes.COMError, OSError, ValueError):
             return []
+
+    def lies(self, at):
+        """What lies there, from the inside out, as (role, name): the entry of a list too, and the part of the page or window it is in. None: it cannot be read."""
+        try:
+            a, out = page.client(), []
+            el, up = a.ElementFromPoint(w.POINT(*at)), a.ControlViewWalker
+            for n in range(6):
+                if not el or (kind := el.CurrentControlType) in (50030, 50032):
+                    break
+                name = " ".join((el.CurrentName or "").split())
+                if not n and not name:                  # "Drop to send" can be written in the middle, and he is beside the words
+                    found = el.FindAll(4, a.CreatePropertyCondition(page.KIND, 50020))
+                    out += [("Text", " ".join((found.GetElement(i).CurrentName or "").split())) for i in range(found.Length if found.Length <= 4 else 0)]
+                out.append((ENTRIES.get(kind, "Text" if kind == 50020 else ""), name))
+                if kind in ENTRIES or kind in PLACES:
+                    break
+                el = up.GetParentElement(el)
+            top = (self.window(at) or (0,))[0]
+            if native.kind(top) == "CabinetWClass":     # beside the entries of a folder window, what is dropped goes into that folder
+                out.append(("", native.title(top) or ""))
+            return [x for x in out if x[1]]
+        except (page.comtypes.COMError, OSError, ValueError):
+            return None
+
+    def around(self, at, own):
+        """What a window or a page says around a button that is only called "Yes": (the words, is it a dialog)."""
+        near = ""
+        try:
+            a, top = page.client(), (self.window(at) or (0,))[0]
+            text, el = a.CreatePropertyCondition(page.KIND, 50020), a.ElementFromPoint(w.POINT(*at))
+            for _ in range(25):
+                el = el and a.ControlViewWalker.GetParentElement(el)
+                if not el or (kind := el.CurrentControlType) == 50030:
+                    break
+                main = kind == 50032 and el.CurrentNativeWindowHandle == top
+                dialog = el.GetCurrentPropertyValue(30174) is True or "dialog" in f"{el.CurrentAriaRole or ''} {el.CurrentLocalizedControlType or ''}".casefold() \
+                    or kind == 50032 and (not main or native.kind(top) == "#32770" or not any(el.FindFirst(4, a.CreatePropertyCondition(page.KIND, k)) for k in (50004, 50030, 50008, 50007, 50029, 50023, 50036)))
+                if near and not dialog:
+                    if main:
+                        break
+                    continue
+                found = el.FindAll(4, text)
+                said = [x for i in range(min(found.Length, 60)) for x in [(found.GetElement(i).CurrentName or "").strip()] if x and x != own]
+                if dialog:
+                    return "\n".join([el.CurrentName or ""] + said)[:2000], True
+                near = "\n".join(said)[:1200] if len("".join(said)) > 11 else ""
+        except (page.comtypes.COMError, OSError, ValueError, AttributeError):
+            pass
+        return near, False
 
     def put(self, at):
         """The pointer goes back to where he rested."""
@@ -428,10 +484,11 @@ class Dwell:
     def click(self, me, at, now):
         """Once more, right before: is the pointer still there, and the same window under it? Then it is pressed."""
         thing, done = self.rest.thing, False
-        if not self.drag and self.kind != "right" and (what := self.risky(at)):       # the right button only brings up a menu
+        kind = "drop" if self.drag else self.kind
+        if what := self.risky(at, kind):
             self.asking, self.during, self.since = True, "a question", now       # afterwards, too, the pointer has to leave first
             self.rest.over()
-            return threading.Thread(target=self.asked, args=(me, at, thing, self.kind, what), daemon=True).start()
+            return threading.Thread(target=self.asked, args=(me, at, thing, kind, what, self.drag), daemon=True).start()
         with self.lock:
             if self.on is not me or self.moved or glide.moving() or self.hung_up():
                 return
@@ -450,21 +507,50 @@ class Dwell:
             self.draw(self.ring, done=True)
             self.ring = None
 
-    def risky(self, at):
-        """The words there that need his yes, or nothing."""
-        return next((x for x in self.hand.says(at) if pilot.risky(x)), "")
+    def risky(self, at, kind):
+        """What to ask him before this is done there, or nothing. The same is asked when he does it by number."""
+        if kind == "right":                             # only brings up a menu
+            return ""
+        if kind == "drop":
+            lies = self.hand.lies(at)
+            if lies is None:
+                return "Drop that where I cannot read what is there"
+            hit = next((x for _, x in lies if (len(x.split()) <= 4 or DROPS.search(x)) and (pilot.risky(x) or effects.ends(x) or effects.icon(x) in ("delete", "send", "buy", "post"))), "")
+            return hit and f'Drop that on "{hit[:80]}"'
+        says = self.hand.says(at)
+        if hit := next((x for x in says if pilot.risky(x)), ""):
+            return f'Press "{hit[:80]}", where the mouse rested'
+        if name := next((x for x in says if effects.vague(x)), ""):         # "Yes" says nothing, and the question above it does
+            text, dialog = self.hand.around(at, name)
+            if why := (effects.question(text, name, dialog) or (0, dialog and effects.ending(text, "")))[1]:
+                return f'Press "{name[:80]}": {pilot.whole(text.strip() if dialog else why, 300)}'
+        if kind == "double" and (there := self.hand.window(at)):            # in a list of files that starts a program
+            if (lies := self.hand.lies(at)) is None:
+                return "Open what the mouse rested on, which I cannot read"
+            return strokes.Strokes.opens(types.SimpleNamespace(at=dict(window_id=there[0])), [dict(role=role, label=x) for role, x in lies]) or ""
+        return ""
 
-    def asked(self, me, at, thing, kind, what):
+    def asked(self, me, at, thing, kind, what, drag=None):
         """Asks first. After a yes it presses only if the very same thing is still there."""
         try:
             private = gaming.closed(thing[0])
-            if not self.host.approve("Press what the mouse rested on, in a private window" if private else f'Press "{what[:80]}", where the mouse rested', ""):
-                return
+            hidden = "Drop that where the mouse rested, in a private window" if drag else "Press what the mouse rested on, in a private window"
+            yes = self.host.approve(hidden if private else what, "")
             with self.lock:
-                if self.on is not me or self.hung_up() or glide.moving():
+                if self.drag is not drag:               # he let go of it himself meanwhile, or it took too long
                     return
-                if not self.hand.put(at) or self.hand.look(at) != thing or self.risky(at) != what:
-                    return self.host.push(t="note", text="The window changed while I asked, so nothing was pressed")
+                if not yes or self.on is not me or self.hung_up() or glide.moving():
+                    self.lost = bool(drag)              # then it goes back to where it came from
+                    return
+                put = self.hand.put(at)
+                if drag:
+                    time.sleep(.15)                     # what it is held over has to notice that it is back
+                if not put or self.hand.look(at) != thing or self.risky(at, kind) != what:
+                    self.lost = bool(drag)
+                    return self.host.push(t="note", text="The window changed while I asked, so nothing was " + ("dropped" if drag else "pressed"))
+                if drag:
+                    self.drag = None if self.hand.drop() else drag
+                    return
                 done = self.hand.press(kind)
                 self.drag, self.lost = (at, thing[0], time.perf_counter()) if done and kind == "drag" else None, False
                 self.kind = "left" if done else self.kind

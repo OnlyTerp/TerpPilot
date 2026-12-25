@@ -227,7 +227,7 @@ THE, END = r"(?:the |my )?", r"(?: (?:again|now|for me|too|back on|in windows(?:
 SWITCHES = [(id, *(re.compile(rule) for rule in (
     rf"(?:{YES}{'|' + UP if id in APPS else ''}) {THE}(?:{name}){END}{'|on ?screen keyboard' if id == 'keyboard' else ''}", rf"(?:{NO}{'|' + DOWN if id in APPS else ''}) {THE}(?:{name}){END}", rf"(?:(?:turn|switch|put) )?{THE}(?:{name}) (on|off){END}",
     rf"(?:is|are) {THE}(?:{name}) (?:turned |switched )?(?:on|off|running|open)(?: (?:now|right now|at the moment))?"))) for id, name in NAMES.items()]
-MOUSE, SOME = r"(?:mouse(?: pointer| cursor| arrow)?|pointer|cursor|arrow)", r"(?:much |way |even |(?:a )?(?:little|bit|little bit|lot) )?"
+MOUSE, SOME = r"(?:mouse(?: pointer| cursor| arrow)?|pointer|cursor)", r"(?:much |way |even |(?:a )?(?:little|bit|little bit|lot) )?"
 BIG, COLOUR = r"(?:bigger|larger|smaller|huge|big|large|small)", r"(?:black|white|yellow|green|pink|red|blue|orange|purple|cyan|turquoise|another colou?r|a different colou?r)"
 SIZES, EVERYWHERE = r"(?:bigger|larger|smaller)", r"(?:everywhere|in windows(?: 1[01])?|in (?:all|every) (?:apps?|programs?|windows?)|(?:on|across) (?:my|this|the whole) (?:pc|computer|laptop|system))"
 CARET, THICK, THIN = r"(?:(?:text|typing|blinking) (?:cursor|line)|cursor|caret)", r"(?:thicker|wider|fatter)", r"(?:thinner|narrower)"
@@ -253,6 +253,7 @@ SAID = [(re.compile(rule), what, to) for rule, what, to in (
     (rf"(?:zoom out|smaller) (?:with|in|on|using) (?:the )?magnifier|magnifier (?:zoom out|out|smaller|down)|make (?:the )?magnifier (?:smaller|weaker)", "magnifier", "out"),
     (r"(?:what|which) (?:accessibility|ease of access) (?:settings |features |things |options )?(?:are|is|do i have) (?:turned |switched )?on|(?:list|read) (?:the |my )?accessibility settings", "", "?"))]
 ABOUT = re.compile(r"\b(?:magnif\w+|narrator|keyboard|live|contrast|colou?r\w*|sticky ?keys?|filter ?keys?|toggle ?keys?|mouse ?keys?|mouse|pointer|cursor|arrow|caret|line|flash\w*|visual|sentry|trails?|animations?|mono|double|text|everything|accessibility|access)\b")
+LOOSE, WISH = {"animations", "contrast", "filters", "mono"}, re.compile(r"(?:i want|i need|use|stop|get rid of|i don't want|no more)\b")       # a page, a poster and a recording have these too: said this way they are Windows' own only if he says "Windows"
 SLIDES = {"powerpnt.exe", "simpress.exe", "soffice.bin"}          # there the animations are those of his slides
 HIDDEN = "If you mean the question after five times Shift, say turn off the sticky keys question."
 
@@ -286,7 +287,7 @@ class Ease:
             return None
         for id, on, off, turn, asks in SWITCHES:
             to = "on" if on.fullmatch(t) else "off" if off.fullmatch(t) else m[1] if (m := turn.fullmatch(t)) else "?" if asks.fullmatch(t) else ""
-            if to:
+            if to and not (id in LOOSE and WISH.match(t) and "windows" not in t):
                 return dict(do="ease", what=id, to=to, more=True)          # more: "turn on the narrator" may go on, "voice in the game"
         t = " ".join(words.numbers(t))
         return next((dict(do="ease", what=what, to=m.expand(to), more=True) for rule, what, to in SAID if (m := rule.fullmatch(t))), None)

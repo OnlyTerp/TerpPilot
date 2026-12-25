@@ -69,8 +69,10 @@ class Hand:
     def held(self, ours=False): return self.his or self.down and not ours
     def holds(self): return self.down
     def press(self, kind): self.done.append(kind); self.down = self.works and kind == "drag"; return self.works
-    words = ()
+    words, under, asks = (), (), ("", False)
     def says(self, at): return list(self.words)
+    def lies(self, at): return self.under if self.under is None else list(self.under)
+    def around(self, at, own): return self.asks
     def put(self, at): self.at = at; return True
     def drop(self): self.done.append("drop"); self.down = False; return True
     def back(self, hwnd, near, k=1.0): self.done.append(("back", hwnd, near)); self.down = self.down and not self.works; return self.works
@@ -159,6 +161,29 @@ def part():
     d, asked = risky(["Delete"], kind="next one is a double click"); check("  a double click asks too", d.hand.done == ["double"] and len(asked) == 1, (d.hand.done, asked))
     d, asked = risky(["Delete"], kind="next one is a right click"); check("  a right click only brings up a menu", d.hand.done == ["right"] and not asked, (d.hand.done, asked))
     d, asked = risky(["Save", "Next"]); check("  ordinary words do not ask", d.hand.done == ["left"] and not asked, (d.hand.done, asked))
+    d, asked = risky(["Yes"]); check("  nor does a Yes with nothing about it", d.hand.done == ["left"] and not asked, (d.hand.done, asked))
+    Hand.asks = "Delete File\nAre you sure you want to permanently delete this file?", True
+    for kind in (None, "next one is a double click"):
+        d, asked = risky(["Yes"], yes=False, kind=kind); check("a Yes under a question about deleting asks, and says which", not d.hand.done and "permanently delete this file" in asked[0], (d.hand.done, asked))
+    d, asked = risky(["Yes"]); check("  and his yes presses it", d.hand.done == ["left"] and len(asked) == 1, (d.hand.done, asked)); Hand.asks = "", False
+    for name, want in (("setup.ps1", "Run setup.ps1"), ("letter.txt", "")):
+        Hand.under = [("ListItem", name)]; d, asked = risky([], yes=False, kind="next one is a double click"); check(f"a double click on {name}: {want or 'no question'}", (asked, d.hand.done) == (([want], []) if want else ([], ["double"])), (asked, d.hand.done))
+        d, asked = risky([]); check("  one click only picks it", d.hand.done == ["left"] and not asked, asked)
+    Hand.under = ()
+
+    def dropped(under, yes=True, meanwhile=lambda d: None):
+        d = dragging(); asked = []; d.hand.under = under; d.host.approve = lambda what, chosen="": asked.append((what, "drop" in d.hand.done)) or meanwhile(d) or yes; d.go(1.8, (600, 600))
+        for t in threading.enumerate():
+            if t is not threading.current_thread() and getattr(t, "_target", None) == d.asked: t.join(5)
+        d.go(.2); return d, asked
+    for name in ("Recycle Bin", "Drop to send", "Drop your files here to send them to Kim"):
+        d, asked = dropped([("ListItem", name)]); check(f"a drop on {name!r} asks first, and a yes drops it", asked == [(f'Drop that on "{name}"', False)] and d.hand.done == ["drag", "drop"] and not d.drag, (asked, d.hand.done))
+        d, asked = dropped([("ListItem", name)], yes=False); check("  a no puts it back", len(asked) == 1 and d.hand.done[-1][0] == "back" and "drop" not in d.hand.done and not d.drag, (asked, d.hand.done))
+    d, asked = dropped([("ListItem", "Photos")]); check("a drop on a folder does not ask", not asked and d.hand.done == ["drag", "drop"], (asked, d.hand.done))
+    d, asked = dropped(None, yes=False); check("where it cannot be read it asks", len(asked) == 1 and "drop" not in d.hand.done, (asked, d.hand.done))
+    d, asked = dropped([("ListItem", "Recycle Bin")], meanwhile=lambda d: setattr(d.hand, "under", [("ListItem", "Send")])); check("something else lies there after the yes: back", "drop" not in d.hand.done and not d.drag, d.hand.done)
+    d, asked = dropped([("ListItem", "Recycle Bin")], meanwhile=lambda d: (setattr(d.hand, "down", False), d.go(1))); check("he let go himself while it asked: nothing more", "drop" not in d.hand.done and not d.drag, d.hand.done)
+    d, asked = dropped([("ListItem", "Recycle Bin")], meanwhile=lambda d: d.stop()); check("a stop while it asks: back", "drop" not in d.hand.done and not d.drag, d.hand.done)
     d = dragging(); d.host.s.active = "open the mail"; d.go(2); check("a request runs in the middle of a drag: let go, not dropped", d.hand.done[-1][0] == "back" and not d.drag and "drop" not in d.hand.done, d.hand.done)
     d = rig(); check("the time alone does not switch it on", "off now" in d.said("rest for two seconds") and not d.on and d.rest.hold == 2)
 

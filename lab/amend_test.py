@@ -197,7 +197,8 @@ def box():
         dictate.privacy.names.shut = lambda *a: True; refuses("a private window", lambda p, h: None, want="You want that one left alone"); dictate.privacy.names.shut = shut
         dictate.gaming.closed = lambda h: dictate.gaming.GAME; refuses("a game", lambda p, h: None, want="I never type in a game")
     finally: dictate.privacy.names.shut, dictate.gaming.closed = shut, closed
-    refuses("a text that can only be read", lambda p, h: setattr(p, "readonly", True), want="That text can only be read"); refuses("a box that does not let it select", lambda p, h: setattr(p, "deaf", True), want="That box did not let me select it"); refuses("no box: words that need one are nobody's here", lambda p, h: setattr(p, "row", None), "replace one with two", "Click into the box first" if readings("replace one with two")[0].get("sure") else "")
+    refuses("a text that can only be read", lambda p, h: setattr(p, "readonly", True), want="That text can only be read"); refuses("a box that does not let it select", lambda p, h: setattr(p, "deaf", True), want="That box did not let me select it"); refuses("no box: words that need one are nobody's here", lambda p, h: setattr(p, "row", None), "replace one with two", "")
+    refuses("reading a page: that is for the model", lambda p, h: setattr(p, "row", None), "highlight the first paragraph", ""); check("  and it is a sentence that a box would take", bool(readings("highlight the first paragraph")[0].get("sure")))
     refuses("words that are not there", lambda p, h: None, "replace three with four", ""); refuses("Google Docs has its own way", lambda p, h: setattr(p, "url", "https://docs.google.com/document/d/1"), want="")
     old = amend.FAR, amend.NEAR; amend.FAR, amend.NEAR = 300, 100
     try:

@@ -120,18 +120,22 @@ def place(window, kind):
     return (getattr(window, "url", "") or "").split("#")[0] if on_page(window) else native.title(window.at["window_id"]) or "" if kind == "rows" else ""
 
 
+KEEP = ("menuing", "narrate", "keyboard", "key", "scroll", "scrolls", "pointer", "field", "listen")        # after these he can still go on in the menu
+
+
 class Menuing:
     DO = {"menuing"}
     PROMPT = ""             # said in a few fixed ways, and none of them needs a model
 
     def __init__(self, host):
-        self.host, self.now, self.outcome = host, None, ""
+        self.host, self.now, self.outcome, self.mine = host, None, "", False
 
     # ---- his words --------------------------------------------------------
     def quick(self, text, window):
         if window is None:
             return None
-        now = self.now if self.now and self.now.holds(window) else None
+        asked = getattr(getattr(self.host, "terppilot", None), "open", False)          # "Which Kim?" was asked since, and "the second one" is his answer to that
+        now = self.now if self.now and not asked and self.now.holds(window) else None
         step = self.in_menu(text, now) if now and now.kind != "rows" else self.in_rows(text, now) if now else None
         return step or self.anywhere(text, window, now)
 
@@ -366,7 +370,7 @@ class Menuing:
 
     # ---- what he asked for ------------------------------------------------
     def serve(self, step, window):
-        self.outcome, act = "", step["act"]
+        self.outcome, act, self.mine = "", step["act"], True
         if window is None:
             raise Trouble("no window is open in front")
         if act != "right" and self.now and not self.now.holds(window):
@@ -383,6 +387,12 @@ class Menuing:
         except comtypes.COMError:
             self.now = None
             raise Trouble("the window changed while I was doing that")
+
+    def noted(self, goal, r):
+        """Something else was done since, so "the second one" is not of this menu any more. Hearing it again, a key, the mouse and the like are nothing else."""
+        if not self.mine and not all(s.get("do") in KEEP for s in r.get("steps") or [{}]):
+            self.now = None
+        self.mine = False
 
     def told(self, step):
         return dict(close="The menu is closed").get(step.get("act"), "Done")

@@ -1146,6 +1146,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         except comtypes.COMError:
             raise Trouble("the window changed while I was doing that")
         finally:
+            self.careful = None                 # it was about this step alone
             k.SetThreadPriority(me, 0)
 
     def background(self, window):
@@ -1764,7 +1765,8 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         pen.queued = not hasattr(window, "tap")
         return spot, row, pen
 
-    def opens(self, window, rows):
+    @staticmethod
+    def opens(window, rows):
         """A double click in a list of files opens one, and a program then runs: that is asked about, as when it is opened by its name. A folder window can hide the ending, so the file itself counts there."""
         if hasattr(window, "tap"):
             return None                         # a page cannot start one
