@@ -356,7 +356,7 @@ class Weather:
         for said, town in [(rest, None)] + ([(m["said"], m["town"])] if m else []):
             for rule, about, alone in RULES:
                 if rule.fullmatch(said):
-                    if about == "warm" and town == "here" and not outside:         # "the temperature in here" is that of the room
+                    if about == "warm" and town and rest.endswith(" in here") and not outside:         # "the temperature in here" is that of the room
                         return None
                     town = None if town in HERE else town
                     more = days or outside or town and about != ""

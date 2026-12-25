@@ -65,7 +65,7 @@ ONWARD = rule(r"(?:and|then)\b")
 # He takes it back or corrects himself while he dictates: "buy stamps, never mind", "call the plumber, no, the electrician". "Tell Sam no" and "he said no, so I left" are notes
 TURNS = rule(r"\b(?:scratch|strike) that\b|\bno,? wait\b|\bwait,? no\b|(?:^|[,.;:!?\u2026\u2014-]\s*)(?:(?:oh|uh|um|okay|ok|and)[\s,]+)*(?:no|sorry|wait|actually|i mean)\s*[,.\u2026\u2014-]|"
              r"[,.;:!?\u2026\u2014]\s*i mean\b|(?:^|[\s,.;])(?<!\bto )(?<!\bdon't )(?:never ?mind|forget (?:it|that|about it)|cancel(?: (?:it|that|the note))?|no,? (?:don't|cancel)|(?:actually|wait),? (?:no|stop))[\s,.!?]*(?:please[\s.!?]*)?$|^stop[\s.!?]*$")
-POLITE = rule(r"(?<!\bsay)(?<!\bsaying)(?<!\bsays)(?<!\bword)(?<!\band)(?<!\bthe)[\s,]+please$")          # "say please" keeps it
+POLITE = rule(r"(?<!\bsay)(?<!\bsaying)(?<!\bsays)(?<!\bword)(?<!\bis)(?<!\band)(?<!\bthe)[\s,]+please$")          # "say please" keeps it
 
 # ---- several things in one sentence ----------------------------------------
 LOOSE = rule(r"\b(?:this|that|these|those|here|there|it|them|they|no|wait|actually|i mean|sorry|never ?mind|selected|highlighted|marked|the list|my list|(?:my|our|the) [\w-]+ list|my notes)\b|\?|"

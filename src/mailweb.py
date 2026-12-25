@@ -64,7 +64,7 @@ RANGE = re.compile(rf"(?P<front>.*?) ?\b(?:(?:from|at|between) )?(?P<a>{CLOCK})(
 MONTH = "|".join(when.MONTHS)
 CUT = re.compile(rf"(?i)\b({'|'.join(x[:3] for x in when.MONTHS if len(x) > 3)}|sept|{'|'.join(x[:3] for x in when.DAYS)}|tues|thur|thurs)\b\.?")       # "Jan 5", "Tue"
 DATED = re.compile(rf"(?:on )?(?P<name>{'|'.join(when.DAYS)}) (?=(?:the )?(?:(?:{MONTH})|\d+(?:st|nd|rd|th)? (?:of )?(?:{MONTH})) )")
-STRAY = re.compile(rf"\b(?:{'|'.join(when.DAYS)}|{MONTH}|tomorrow|today|tonight|noon|\d+ ?[ap]m|\d+ ?ish)\b|\b(?:at|by|around) (?:about )?half (?:{when.HOUR})\b|^(?:in the )?(?:morning|afternoon|evening|night)\b|^(?:on|at|for|in|to|after|before)$|^(?:after|before) lunch\b")
+STRAY = re.compile(rf"\b(?:{'|'.join(when.DAYS)}|{MONTH}|tomorrow|today|tonight|noon|\d+ ?[ap]m|\d+ ?ish)\b|\b(?:at|by|around) (?:about )?half (?:{when.HOUR})\b|^(?:in the )?(?:morning|afternoon|evening|night) (?:called|named|with|for)\b|^(?:on|at|for|in|to|after|before)$|^(?:after|before) lunch\b")
 LASTS = re.compile(rf"(?:(?:quick|short|long) )?(?P<span>(?:an? )?half(?: an)? hour|{reflex.SPANS})(?: long)? (?P<what>.+)")          # "a 30 minute call with Dana"
 
 

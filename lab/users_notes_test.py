@@ -39,7 +39,7 @@ for x in LEFT.replace("\n", "|").split("|"):
 for x, want in {"take a note the router password is on the fridge": "The router password is on the fridge", "note to self don't restart the computer": "Don't restart the computer", "take a note: cancel the gym": "Cancel the gym", "note to self stop buying coffee": "Stop buying coffee",
                 "take a note: call the gym to cancel": "Call the gym to cancel", "take a note mom's birthday is Friday, don't forget it": "Mom's birthday is Friday, don't forget it", "take a note please call the landlord": "Please call the landlord",
                 "make a note to call Sam and tell him about Friday": "Call Sam and tell him about Friday", "Note to self, buy Ada a gift and wrap it": "Buy Ada a gift and wrap it", "take a note open the store at nine and close the register": "Open the store at nine and close the register",
-                "take a note: gate B12": "Gate B12", "take a note: Sam said no, the meeting is off": "Sam said no, the meeting is off", "take a note buy milk please": "Buy milk", "note to self always say please": "Always say please"}.items():
+                "take a note: gate B12": "Gate B12", "take a note: Sam said no, the meeting is off": "Sam said no, the meeting is off", "take a note buy milk please": "Buy milk", "note to self always say please": "Always say please", "take a note the magic word is please": "The magic word is please"}.items():
     check(x, on(x) == f"notes: {want}", on(x))
 
 # ---- lists ---------------------------------------------------------------------
@@ -73,7 +73,7 @@ NOW = dt.datetime(2026, 12, 24, 10, 0)
 for x, want in {"add a 30 minute call with Dana to my calendar tomorrow at two": ("call with dana", 14, 30), "put a 90 minute review on my calendar Tuesday at nine": ("review", 9, 90), "add a half hour call with Dana to my calendar tomorrow at two": ("call with dana", 14, 30),
                 "put a 2 hour block on my calendar Tuesday at nine": ("block", 9, 120), "put a quick 10 minute sync on my calendar Tuesday at nine": ("sync", 9, 10), "add an event tomorrow at three called budget review": ("budget review", 15, 60),
                 "add a workshop to my calendar on Tuesday at nine for 90 minutes": ("workshop", 9, 90), "put happy hour with Sam on my calendar Friday at five": ("happy hour with sam", 17, 60), "put flight UA 312 on my calendar Tuesday at nine": ("flight ua 312", 9, 60),
-                "add an event called half year review on Tuesday at three": ("half year review", 15, 60), "put dentist on Thursday at 3 in my calendar": ("dentist", 15, 60)}.items():
+                "put morning run on my calendar Tuesday at 7 am": ("morning run", 7, 60), "add an event called half year review on Tuesday at three": ("half year review", 15, 60), "put dentist on Thursday at 3 in my calendar": ("dentist", 15, 60)}.items():
     e = mailweb.heard(reflex.plain(x), NOW)
     got = e and (e["title"], e["start"].hour, (e["end"] - e["start"]).total_seconds() / 60)
     check(x, got == want, got)
@@ -91,7 +91,7 @@ for x, want in (("remember that my dog is called Biscuit", "My dog is called Bis
 
 # ---- the room, the windows and a guide -----------------------------------------------
 W = weather.Weather(HOST)
-for x, yes in (("what's the temperature in here", False), ("how's the temperature in here", False), ("what's the temperature", True), ("what's the temperature in Berlin", True), ("what's the weather in here", True)):
+for x, yes in (("what's the temperature in here", False), ("how's the temperature in here", False), ("what's the temperature", True), ("what's the temperature around here", True), ("what's the temperature in Berlin", True), ("what's the weather in here", True)):
     check(x, bool(W.quick(reflex.plain(x), None)) == yes, W.quick(reflex.plain(x), None))
 S = system.System.__new__(system.System); S.kept, S.files, S.found, S.host = dict(layouts={}, done=[]), Fake(places={}), [], HOST
 saved = lambda x: (S.quick(x, None) or {}).get("name")
