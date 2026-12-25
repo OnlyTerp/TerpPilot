@@ -31,12 +31,6 @@ class Lifted:
     def text(self):
         return "\r\n".join("\t".join(r) for r in self.rows)
 
-    def named(self, r, c):
-        """A cell the way he would point at it."""
-        head = self.rows[0][c]
-        return f"row {r + 1}, {head if r and head else f'column {c + 1}'}"
-
-
 def rules(image, s, tall):
     """The thin straight lines in a picture, those that run across and those that run down, as two masks. tall: how high letters are, so that an l is no line."""
     grey, out = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY), []
@@ -347,7 +341,7 @@ def report(table):
     many = lambda n, what: f"{n} {what}{'s' * (n != 1)}"
     text = f"Copied {many(len(table.rows), 'row')} and {many(table.wide, 'column')}, read from the picture, so look over the numbers."
     if table.doubts:
-        some = [f"{table.named(r, c)} ({table.rows[r][c]!r}: {why})" if table.rows[r][c] else f"{table.named(r, c)} ({why})" for r, c, why in table.doubts[:5]]
+        some = [f"row {r + 1}, column {c + 1} ({why})" for r, c, why in table.doubts[:5]]         # not what stands there, nor what the column is called: a model may read this answer later
         text += f" I am not sure of {'; '.join(some)}" + (f"; and {len(table.doubts) - 5} more" if len(table.doubts) > 5 else "") + "."
     if any(KEPT.fullmatch(t) for r in table.rows for t in r):
         text += " Some numbers begin with 0 or are very long: make those columns text before you paste, or the sheet changes them."

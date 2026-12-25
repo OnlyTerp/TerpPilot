@@ -45,6 +45,18 @@ KINDS = [(kind, re.compile(rf"\A(?:{rule})", re.I)) for kind, rule in (        #
             r"aceit|concord|entendi|prosseguir|(?:za)?akceptuj|zezwól|(?:nie )?zgadzam się|wyrażam zgodę|rozumiem|przejdź do serwisu|(?:(?:すべて|全て)(?:の)?\s*)?(?:(?:cookies?|クッキー)\s*を\s*)?(?:すべて|全て)?(?:同意|許可|受け入れ|承諾)|了解"),
     ("close", r"(?:close|dismiss|x|[\u00d7\u2715\u2716]|schlie\u00dfen|fermer|cerrar|chiudi|sluiten)(?:$| (?:this |the )?(?:banner|notice|dialog|message|cookie))|(?:sluit|zamknij|fechar|閉じる)$"))]
 # "Reject and subscribe", "Ablehnen und abonnieren": the no of a page that wants money for it is none that can be pressed for him. "Decline invitation" is a no to something else
+# What a no may consist of. "Ablehnen mit PUR" and "Reject and become a member" have a word that is not here, so they are left to him
+PLAIN = re.compile(r"""reject\w{0,3}|rest|others?|declin\w{1,3}|refus\w{0,4}|den(?:y|ying)|disagree|opt|out|no|non|not|none|don|do|t|thanks?|thank|you|i|we|accept\w{0,4}|allow\w{0,3}|agree\w{0,3}|consent\w{0,3}|sell|share|use|keep|continu\w{0,3}|proceed|with|without|only|just|strictly|technical(?:ly)?|necessary|essentials?|required|needed|functional|
+    optional|unnecessary|additional|similar|all|any|everything|them|these|those|this|the|my|our|your|and|or|of|to|for|from|personal|data|information|info|cookies?|tracking|trackers?|technolog\w+|purposes|vendors|partners|close|save|dismiss|hide|exit|leave|go|on|please|site|website|page|banner|notice|
+    ich|lehne|ab|ablehnen|ablehnung|verweiger\w+|nein|danke|nicht|kein\w?|zustimm\w+|einverstanden|akzept\w+|annahme|annehmen|einwillig\w+|weiter|fortfahren|fahren|ohne|zu|mit|nur|ausschließlich|lediglich|technisch\w*|notwendig\w*|erforderlich\w*|essen[sz]iell\w*|funktional\w*|optional\w*|alle[ns]?|die|den|das|der|diese|und|oder|
+    verwenden|zulassen|erlauben|schließen|speichern|bitte|auswahl|
+    je|tu|vous|nous|n|l|d|j|s|y|ne|pas|point|merci|refuz\w*|rejet\w+|interdire|tous|tout|toutes?|les?|la|des?|du|et|ou|sans|avec|en|fermer|enregistrer|poursuivre|uniquement|seulement|que|nécessaires?|essentiel\w*|obligatoires?|fonctionnel\w*|techniques?|facultatifs?|optionnels?|autoris\w+|utiliser|consent\w+|donner|
+    rechaz\w+|deneg\w+|descartar|gracias|acept\w+|continuar|seguir|navegando|sin|con|solo|sólo|solamente|soltanto|únicamente|esencia\w+|necesari\w+|funcional\w*|técnic\w+|tecnic\w+|opcional\w*|opciona\w+|obligatori\w+|permitir|tod[oa]s?|tudo|l[oa]s?|el|él|mi|mis|usar|cerrar|guardar|
+    rifiut\w+|neg[ao]|negar\w?|grazie|accett\w+|acconsent\w+|chiud\w+|proseg\w+|continua\w*|senza|necessari\w?|essenzial\w+|funzional\w+|opzional\w+|obbligator\w+|tutt[oie]|gli|i|il|le|e|ed|o|di|del|dei|usa\w*|salva\w*|
+    weiger\w*|afwijzen|nee|niet|geen|bedankt|dank|akkoord|accepteer|accepteren|toestaan|toestemming|toestemmen|doorgaan|ga|verder|zonder|met|te|alleen|enkel|uitsluitend|noodzakelijk\w*|functione\w+|technisch\w*|optionele|vereiste|alles|de|het|een|en|of|ik|wij|gebruiken|sluiten|opslaan|
+    odrzu\w+|odmow\w*|odmawiam|nie|dziękuję|zgadzam|zgody|zgodę|się|wyrażam|wyraża\w+|akcept\w+|zaakcept\w+|zezw\w+|kontynuuj\w*|przejdź|bez|tylko|wyłącznie|niezbędn\w+|wymagan\w+|konieczn\w+|techniczn\w+|funkcjonaln\w+|opcjonaln\w+|wszystk\w+|plik\w*|ciastecz\w+|na|z|do|zamknij|zapisz|
+    rejeit\w+|recus\w+|não|nao|obrigad[oa]|aceit\w+|concord\w+|consinto|prosseguir|sem|com|apenas|somente|só|necessári\w+|essencia\w+|obrigatóri\w+|os|as|a|da|dos|das|um|fechar|salvar""".replace("\n    ", ""))
+KANA = re.compile(r"(?:cookies?|クッキー|すべて|全て|全部|同意|許可|拒否|必須|必要|受け入れ|承諾|使用|利用|追加|任意|続行|続け|閉じ|保存|[なのをみるはがでてとしせずもまいうすんた])+")
 COSTS = re.compile(r"[€£$¥]|\b(?:pay(?:ing|ment)?|paid|buy|purchase|order|sign (?:up|in)|log ?in|register|premium|abo|paga|kup|koop|kopen|assin\w+|zł)\b|subscri|abonn|abbona|(?:be)?zahlen|kaufen|payer|achet|suscri|pagar|compr(?:ar|e\b)|acquist|betal|subskry|(?:za)?płać|kupuj|購読|購入|支払|invit|einladung|uitnodig|zaprosz|convite|招待|\b(?:offer|request|call|meeting|changes|friend|anfrage|demande|solicitud|richiesta)\b", re.I)
 # "No thanks, I like paying full price" is a no. "No thanks, I still want to cancel" does something
 CLOSE = re.compile(r"(?:close|dismiss|x|[\u00d7\u2715\u2716]|no,? (?:thanks?|thank you)(?:[,.!:\u2013\u2014-]+ ?i\b(?!.*\b(?:cancel|unsub|delet|remov|clos|leav|end|stop|quit|downgrad|continu|proceed|finish|complet|order|buy|check|confirm|agree|accept|allow|submit|send|sign|join)\w*)[^?]*)?|not (?:now|today|interested)|maybe later|later|remind me later|skip(?: for now| this)?|continue reading|i'm not interested|"
@@ -77,7 +89,13 @@ def puzzle(rows):
 @functools.lru_cache(4096)                      # the same page is looked at again and again
 def kind(label):
     label = " ".join((label or "").replace("\u2019", "'").split())
-    return next((k for k, rule in KINDS if rule.match(label)), None) if len(label) <= 60 and not COSTS.search(label) else None
+    found = next((k for k, rule in KINDS if rule.match(label)), None) if len(label) <= 60 and not COSTS.search(label) else None
+    return None if found == "no" and not only_no(label) else found
+
+
+def only_no(label):
+    """Is every word in this no a known one? It is pressed without asking him, and there are more ways to say that it costs money or makes him a member than any list has."""
+    return all(PLAIN.fullmatch(x) or KANA.fullmatch(x) for x in re.findall(r"[^\W\d_]+|\d+", label.lower()))
 
 
 # One of these stands in whatever NOTICE finds, and looking for them is much quicker: a page can have thousands of rows

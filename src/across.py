@@ -214,11 +214,29 @@ class Across:
         self.host, self.tables, self.count, self.back = host, {}, 0, []
 
     def quick(self, text, window):
-        """Only where the window is a picture. In every other one its text can be copied as it is, and the brain knows how."""
+        """Only where the window is a picture with a table in it. In every other one its text can be copied as it is, and the brain knows how."""
         m = LIFT.fullmatch(" ".join(text.split()).strip(" .!?"))
-        if not m or window is None or not (getattr(window, "canvas", None) or getattr(window, "blind", False)):
+        if not m or window is None or getattr(window, "hasty", False):         # his ears ask while he may still go on, and wait for this: nothing is read for them
+            return None
+        try:
+            getattr(window, "recent", window.read)()        # nobody has read it yet, as with every new request
+            google = getattr(self.host, "gdocs", None)
+            if not (window.canvas or window.blind) or google and google.fits(window) or tables(window, "", most=1) or not self.drawn(window)[0]:
+                return None
+        except (page.Stop, OSError):            # a private window, or one that gives no picture. Who takes the request on says so
             return None
         return dict(do="lift", **({"nth": m["nth"].casefold()} if m["nth"] else {}))
+
+    @staticmethod
+    def drawn(window):
+        """The tables in the picture of a window, and whether there is a picture at all."""
+        import tablepic
+        sight = getattr(window.look(), "sight", None)
+        if sight is None or not (window.canvas or window.blind):
+            return [], False
+        with sight.lock:                        # the words and the picture of one moment
+            lines, image, size = sight.lines, sight.read, sight.size
+        return tablepic.find(lines, image, size), True
 
     def around(self):
         return ""
@@ -241,12 +259,10 @@ class Across:
     def lift(self, step, window):
         """Onto the clipboard, with tabs between the cells. Nothing is put right on the way: what may have been read wrong is named to him."""
         import tablepic
-        sight = getattr(window.look(), "sight", None) if window is not None else None
-        if sight is None or not (window.canvas or window.blind):
+        found, picture = self.drawn(window) if window is not None else ([], False)
+        if not picture:
             raise Trouble("there is no picture of a table in this window")
-        with sight.lock:                        # the words and the picture of one moment
-            lines, image, size = sight.lines, sight.read, sight.size
-        found, nth = tablepic.find(lines, image, size), step.get("nth")
+        nth = step.get("nth")
         if not found:
             raise Trouble("I see no table in this picture, so nothing was copied")
         n = 0 if nth in (None, "only") else len(found) - 1 if nth == "last" else NTH.index(nth)

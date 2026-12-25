@@ -105,6 +105,12 @@ def layouts():
     far = B("Button", "Next", (500, 800, 530, 830)); on("and if it can, the small one is brought out from under it", "pressed", far, far, over, scroll=400)
     tick = B("CheckBox", "I agree", (500, 400, 513, 413))
     paint = B("Group", "", (498, 398, 515, 415)); got = press(page_(tick, paint), tick); check("the drawn part of a tick box may lie over it", got is paint, got)
+    link = B("Hyperlink", "Delete", (100, 200, 400, 300))
+    for rim in (0, 2, 8):
+        lid = B("Button", "Archive all", (100 + rim, 200 + rim, 400 - rim, 300 - rim), stuck=True); got = press(page_(link, lid), link)
+        check(f"another button over all of a link but {rim} points around it: nothing is pressed, and it says what lies there", isinstance(got, str) and "'Archive all'" in got, got)
+    plain = B("Group", "", (106, 206, 394, 294), stuck=True); on("nor through a thing without a name", "stopped", link, link, plain)
+    far = B("Hyperlink", "Delete", (100, 900, 400, 1000)); lid = B("Button", "Chat", (102, 702, 398, 798), stuck=True); on("where the page can move, it is brought out from under it", "pressed", far, far, lid, scroll=200)
     twin = B("Hyperlink", "News", (110, 210, 390, 290)); outer = B("Hyperlink", "News", (100, 200, 400, 300), twin)
     got = press(page_(outer), outer); check("the same link twice, one in the other: the inner one is as good", got is twin, got)
     for name, to, want in (("to the same address", "https://example.com/red", True), ("to another address", "https://example.com/blue", False), ("that stays on the page", "https://example.com#", False)):

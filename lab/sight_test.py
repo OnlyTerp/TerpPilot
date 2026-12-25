@@ -5,12 +5,12 @@
     python lab/sight_test.py rules                                   only what needs no window
 """
 from here import LAB, ROOT, SCRATCH
-import base64, ctypes, functools, http.server, itertools, json, re, statistics, subprocess, sys, threading, time
+import base64, ctypes, functools, http.server, itertools, json, random, re, statistics, subprocess, sys, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import cv2, numpy as np
-import lab_chrome as lc, native, reflex, sight
+import lab_chrome as lc, native, pilot, reflex, sight
 from desk import Desk
 from desktop import Desktop
 from eyes import Eyes, Reader
@@ -473,6 +473,25 @@ def lines():
             r = pointed(table(names[:8]), x), pointed(table(names[1:9]), x); check(f"a place in a list that moved by a line since is not the same {what} of the next line", r[0] == "Dan" and "changed" in r[1], r)
     finally:
         sight.lines_in = real
+    # a list of names, places and a third word that lines share, each with an Edit. The name says whose line it is
+    blank, rnd, wrong, kept = np.zeros((400, 600, 3), np.uint8), random.Random(1), [], 0
+    def lines_of(some, top=40):
+        return [(role, t, (x, y, x + wide, y + 14)) for n, row in enumerate(some) for y in [top + 30 * n] for x, role, t in [(20, "Text", row[0]), (140, "Text", row[1]), (260, "Text", row[2]), (400, "Button", "Edit")] if t for wide in [50 if role == "Button" else 8 * len(t)]]
+    def edits(had, now, top=40):
+        old, new = lines_of(had), lines_of(now, top); owner = lambda some, first, at: some[(at - first) // 30][0]
+        return {(owner(had, 40, old[i][2][1]), owner(now, top, new[j][2][1])) for j, i in sight.follow(old, new, blank, blank, 1.0).items() if new[j][1] == "Edit"}
+    three = [("Ada", "Oslo", ""), ("Flo", "Rome", ""), ("Bob", "Kiel", "")]
+    got = edits(three, [three[0], ("Ned", "Rome", ""), three[2]]); check("the Edit of Flo in Rome does not become the one of Ned in Rome", got == {("Ada", "Ada"), ("Bob", "Bob")}, got)
+    got = edits([("Bob", "Rome", "new"), ("Flo", "Oslo", "")], [("Flo", "Rome", "new"), ("Ned", "Oslo", "")], 70); check("nor when the list went down by a line meanwhile, and Flo is in it further up", ("Flo", "Ned") not in got, got)
+    for _ in range(4000):
+        had, now = ([(n, rnd.choice(("Rome", "Oslo")), rnd.choice(("", "Active", "3 items"))) for n in rnd.sample(("Ada", "Flo", "Ned", "Bob"), rnd.randint(2, 4))] for _ in range(2))
+        got = edits(had, now, rnd.choice((40, 40, 70, 10))); kept += len(got); wrong += [(had, now, x) for x in got if x[0] != x[1]]
+    check(f"of {kept} numbers kept in made-up lists that were turned upside down, not one in 500 goes to another line", kept > 1000 and len(wrong) * 500 < kept, (len(wrong), wrong[:1]))
+    row = lambda n, *said: {10 * n: dict(role="ListItem", label="", parent_index=0), **{10 * n + k: dict(role="Text", label=t, parent_index=10 * n) for k, t in enumerate(said, 1)}, 10 * n + 9: dict(role="Button", label="Edit", parent_index=10 * n)}
+    shown = lambda *rows: {0: dict(role="List", label="", parent_index=None), **{k: v for n, r in enumerate(rows, 1) for k, v in row(n, *r).items()}}
+    name, had = lambda r: r and (r["role"], r["label"]), shown(("Ada", "Oslo"), ("Flo", "Rome", "2 left"), ("Bob", "Kiel"))
+    for what, now, want in (("nothing else", ("Flo", "Rome", "2 left"), 29), ("only its number is another", ("Flo", "Rome", "3 left"), 29), ("its last word is another", ("Flo", "Rome", "sold out"), 29), ("somebody else in the same town", ("Ned", "Rome", "2 left"), None), ("somebody else altogether", ("Ned", "Bonn", "5 left"), None)):
+        got = pilot.moved(had, shown(("Ada", "Oslo"), now, ("Bob", "Kiel")), 29, name); check(f"the Edit of Flo in Rome, and there now is {what}: {'it' if want else 'no number'}", got == want, got)
     class Film(sight.Sight):                        # a window that shows what the time says
         size, k, corner, at = 1.0, 1.0, (0, 0), 0
         def shot(self, window):

@@ -565,6 +565,10 @@ def follow(old, new, had, now, s, scale=1.0):
         """Is the same thing in the new picture, so far from where it was?"""
         x, y = mids[q][0] + right, mids[q][1] + down
         return any(abs(ends[j][0] - x) < near and abs(ends[j][1] - y) < near for j in then.get(names[q], ()))
+    @functools.cache
+    def stayed(q):
+        """Does it stand in a column beside the list, of which nothing moved or went away?"""
+        return all(k in lone and abs(went[k][1]) < 3 * s for k in np.flatnonzero(np.abs(a[:, 0] - a[q][0]) < near).tolist())
     for i, j in lone.items():
         if calm and np.abs(went[i]).max() < near or len(along(i)) > 1:
             out[j] = i
@@ -595,7 +599,8 @@ def follow(old, new, had, now, s, scale=1.0):
         if not lead or any(not row and abs(went[q] - went[lead[0]]).max() > near for q, row in known):
             continue                            # nothing tells where it went, or two things tell it differently
         by = went[lead[0]].tolist()
-        if all(there(q, *by) or q in lone for _, q, _ in around):
+        # what stood in its line went with it, or stands beside the list. "Flo" in another line than "Edit" and "Rome": then this is the line of somebody else
+        if all(there(q, *by) or q in lone and (not row or stayed(q)) for _, q, row in around):
             take[i] = by
     for all_ in kinds.values():                 # one counter ran on, but where the numbers are others on several lines, it is the next page of a list
         many = sum(other for _, other in all_) > 1
