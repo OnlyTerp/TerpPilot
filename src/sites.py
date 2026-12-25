@@ -262,7 +262,7 @@ def once(site, name, port, safe, own, path, how, body, more, end):
         on = http.client.HTTPConnection(name, port)
         on.sock, on.auto_open = s, 0            # never a connection of its own: that would look the name up again
         asked = True
-        on.request(how, path, body, {"Host": name + ("" if port == (443 if safe else 80) else f":{port}"), "User-Agent": "TerpPilot add-on", "Accept": "application/json, */*;q=0.5",
+        on.request(how, path, body, {"Host": name + ("" if port == (443 if safe else 80) else f":{port}"), "User-Agent": "TerpPilot add-on (https://github.com/OnlyTerp/TerpPilot)", "Accept": "application/json, */*;q=0.5",
                                      "Accept-Encoding": "identity", "Connection": "close", **more})
         r = on.getresponse()
         if r.status in (301, 302, 303, 307, 308):

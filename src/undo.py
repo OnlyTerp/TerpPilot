@@ -292,7 +292,7 @@ def after(me, step, window, known):
         return
     if do in ("draw", "media", "drag") and (act == "undo" or step.get("undo") or step.get("erase") or step.get("clear")):
         past.forget("sketch" if step.get("mine") else do, bool(step.get("clear")))
-    elif do != "pc" and isinstance(part := me.host and me.host.owner(do), extras.Extra) and way_back(me, part, step, window):
+    elif do != "pc" and isinstance(part := (h := getattr(me, "host", None)) and h.owner(do), extras.Extra) and way_back(me, part, step, window):
         pass                            # before the next line: what it did in a window has been written down by itself, what it did besides that has not
     elif past.count != count or do in QUIET and (QUIET[do] is None or act in QUIET[do]):
         pass

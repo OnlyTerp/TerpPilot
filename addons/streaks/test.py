@@ -346,6 +346,7 @@ MINE = {
     "track yoga": dict(act="start", name="yoga", more=True),
     "start tracking my meditation please": dict(act="start", name="meditation", more=True),
     "track cold showers as a habit": dict(act="start", name="cold showers", more=True),
+    "track cold showers for me as a habit": dict(act="start", name="cold showers", more=True),
 }
 for text, want in MINE.items():
     assert say(text) == dict(do="streaks", **want), (text, say(text))

@@ -24,7 +24,7 @@ MUCH = re.compile(rf"how (?:much|many) (?P<a>.+?) (?:did|have) i (?P<b>\w+){SPAN
 YET = re.compile(r"(?:did|have) i (?P<what>.+?) (?P<day>today|yesterday)(?: yet| already)?")
 STOP = re.compile(r"(?:stop|quit) (?:tracking|counting) (?P<what>.+?)(?: as a habit)?")
 BACK = re.compile(r"(?:take back|undo|uncount) (?:(?:the|my|that|last) )*(?P<what>.+)")
-START = re.compile(r"(?:start tracking|start to track|track|keep track of|begin tracking) (?P<what>.+?)(?P<sure> as a (?:new |daily )?habit)?|(?:add|start|make|create) (?:a |the )?(?:new )?habit (?:called |named |of )?(?P<b>.+)")
+START = re.compile(r"(?:start tracking|start to track|track|keep track of|begin tracking) (?P<what>.+?)(?: for me)?(?P<sure> as a (?:new |daily )?habit)?|(?:add|start|make|create) (?:a |the )?(?:new )?habit (?:called |named |of )?(?P<b>.+)")
 # "Track running" is certain for these. "Track my package" and "track this stream" are somebody else's, so any other word needs "as a habit" or the planner.
 PLAIN = "running,jogging,walking,hiking,swimming,cycling,climbing,stretching,yoga,pushups,situps,pullups,exercise,workouts,reading,writing,journaling,meditation,studying,flossing,vitamins,water,drinking water"
 

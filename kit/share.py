@@ -455,7 +455,7 @@ def clash(name):
 
 def asks(m):
     """What it may do, {permission: in words}, with what can do the most harm first. The sites by their names."""
-    return dict(sorted(((k, clean(says, 1500)) for k, says in zip(m["may"], extras.may(m))), key=lambda x: WORST.index(x[0]) if x[0] in WORST else -1))
+    return dict(sorted(((k, clean(says, 4000)) for k, says in zip(m["may"], extras.may(m))), key=lambda x: WORST.index(x[0]) if x[0] in WORST else -1))
 
 
 def describe(p, wrong):
