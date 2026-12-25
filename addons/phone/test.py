@@ -25,6 +25,9 @@ class Ntfy(http.server.BaseHTTPRequestHandler):
             return self.connection.close()
         m = json.loads(body or b"{}")
         out = how.get("says", json.dumps(dict(id="hwQ2YpKdmg", time=1, expires=2, event="message", topic=m.get("topic"), message=m.get("message"), **how.get("more", {}))).encode())
+        if how.get("raw"):
+            self.wfile.write(how["raw"])
+            return self.connection.close()
         self.send_response(how.get("code", 200))
         if how.get("to"):
             self.send_header("Location", how["to"])
@@ -65,7 +68,7 @@ def fails(says, *what, **more):
 fails("not set up")
 file.write_text("{", "utf-8"); fails("cannot be read")
 file.write_text("[]", "utf-8"); fails("cannot be read")
-for bad in ("http://ntfy.example", "ftp://127.0.0.1", "https://me:secret@ntfy.example", "ntfy.sh", "https://", "https://x:port", "https://ntfy.example/?a=1", "http://127.0.0.1.example.com"):
+for bad in ("http://ntfy.example", "ftp://127.0.0.1", "https://me:secret@ntfy.example", "ntfy.sh", "https://", "https://x:port", "https://ntfy.example/a b", "https://ntfy.example/?a=1", "http://127.0.0.1.example.com"):
     setup(server=bad); fails("begins with https")
 setup(topic=TOPIC); fails("not set")                     # the topic itself in the file: not used, and not said either
 setup(topic="PHONE_TEST_NOBODY"); fails("not set")
@@ -91,12 +94,13 @@ way, path, head, body = got.pop()
 assert not got and (way, path) == ("POST", "/") and json.loads(body) == dict(topic=TOPIC, message="buy milk\nand bread") and seen[-1][1:] == ("buy milk\nand bread", 0), (body, seen)
 assert "Authorization" not in head
 do("Grüße 👋 \"1\" {it}"); assert json.loads(got.pop()[3])["message"] == 'Grüße 👋 "1" {it}'
+do("\U0001f44b" * 1000); assert len(got[-1][3]) <= 8192 and json.loads(got.pop()[3])["message"] == "\U0001f44b" * 1000, "ntfy takes no more JSON than that"
 setup(token="PHONE_TEST_TOKEN"); do(); assert got.pop()[2]["Authorization"] == "Bearer " + TOKEN
 setup()
 
 # the server says no, or something strange: never told as sent, never sent twice, never followed elsewhere
 for h, says in ((dict(code=401), "token"), (dict(code=403), "does not let you"), (dict(code=429), "too much"), (dict(code=404), "refused it (404)"), (dict(code=503), "do not know"), (dict(says=b"<html>Welcome to the hotel</html>"), "do not know"), (dict(says=b"[]"), "do not know"),
-                (dict(says=json.dumps(dict(id="x", event="message", topic=TOPIC, message="something else")).encode()), "do not know"), (dict(cut=True), "do not know"), *((dict(code=c, to=HERE + "/elsewhere"), "do not follow") for c in (301, 302, 303, 307, 308))):
+                (dict(says=json.dumps(dict(id="x", event="message", topic=TOPIC, message="something else")).encode()), "do not know"), (dict(cut=True), "do not know"), (dict(raw=b"what is this\r\n\r\n"), "do not know"), (dict(says=b"[" * 60000), "do not know"), *((dict(code=c, to=HERE + "/elsewhere"), "do not follow") for c in (301, 302, 303, 307, 308))):
     how = h
     assert fails(says) == 1, h
 how = dict(slow=1.5); a.module.WAIT = .5
@@ -117,11 +121,15 @@ assert do("the render is done, and the PIN is 4711") == "Not sent." and do("the 
 setup(server=HERE + "/other"); assert do("the render is done") == "Not sent." and not got; setup()
 assert "The server has it" in do("the render is done") and json.loads(got.pop()[3])["message"] == "The render is done." and len(host.asked) == n + 3
 assert do("the render is done") == "Not sent." and not got and len(host.asked) == n + 4, "it counted twice"
-for x, y in (("10%", "1.0%"), ("-5", "5"), ("3:10", "310")):
+for x, y in (("10%", "1.0%"), ("-5", "5"), ("3:10", "310"), ("5$", "5\u20ac"), ("\U0001f44d", "\U0001f525")):
     host.yes = True; do(f"it is at {x}", act="ready"); host.yes = False; assert do(f"it is at {y}") == "Not sent." and not got, (x, y)
 host.yes = True; do("old", act="ready"); host.yes = False; a.module.HELD = 0
-a.real.held = {k: (time.monotonic() - 1, v[1]) for k, v in a.real.held.items()}
+a.real.held = {k: (time.monotonic() - 1, *v[1:]) for k, v in a.real.held.items()}
 assert do("old") == "Not sent." and not got, "a yes from yesterday counted"
+
+a.module.HELD = 60; host.yes = True; do("from before", act="ready"); time.sleep(.05); then = time.time(); do("from now", act="ready"); host.yes = False
+assert a.forget(then) and [v[1] for v in a.real.held.values()] == ["from before"] and do("from now") == "Not sent.", "it kept what he had it forget"
+assert a.forget(0) and not a.real.held and do("from before") == "Not sent." and not got
 
 # nothing of it is kept, logged or said by itself
 assert [p.name for p in file.parent.iterdir()] == ["phone.json"] and not host.logged and not host.aloud and not host.known and TOPIC not in file.read_text("utf-8")
@@ -132,7 +140,7 @@ SURE = {"Send this to my phone: buy milk.": "buy milk", "Hey TerpPilot, send to 
 for said, text in SURE.items():
     r = a.quick(said, None); assert (r or {}).get("text") == text and (not r or r["more"]), (said, r)
 for said in ("Tell my phone when the render is done.", "Tell my phone the render is done when it is done.", "Send this to my phone.", "Send this to my phone, please.", "send this to my phone:", "send the PDF to my phone", "tell my phone to ring", "tell my phone about it", "tell my phone the link",
-             "tell my phone in ten minutes the pasta is done", "Send this to my phone: buy milk, and then open Spotify", "Tell me when the render is done", "find my phone", "send this to my phone number", "send this to Sam", "what is on my phone", "She said, tell my phone the truth"):
+             "tell my phone in ten minutes the pasta is done", "Send this to my phone: buy milk, and then open Spotify", "Tell me when the render is done", "find my phone", "send this to my phone number", "send this to Sam", "text my phone number to Sam", "tell my phone company that the bill is wrong", "tell my phone at six to buy milk", "tell my phone tomorrow to buy milk", "what is on my phone", "She said, tell my phone the truth"):
     assert not a.quick(said, None), (said, a.quick(said, None))
 server.shutdown()
 print("ok")

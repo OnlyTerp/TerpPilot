@@ -88,6 +88,14 @@ real.mark.unlink()
 assert act("done") is None and real.plan is None
 fails("no small steps open", "now")
 
+begin()
+assert a.forget(time.time() + 1) and real.plan, "a list from before that time stays"
+assert a.forget(time.time() - 600) and real.plan is None and act("done") is None and not real.mark.exists(), "it kept what he had it forget"
+begin(); real.made -= 3600
+says("done"); assert a.forget(time.time() - 600) and real.plan
+host.answer = "Turn the tap\nWait for it"; says("smaller"); assert a.forget(time.time() - 600) and real.plan is None, "the smaller steps are from now"
+begin(); assert a.forget(0) and real.plan is None
+
 # ---- the model is slow, away, or says no
 begin()
 kept, ask = real.plan, real.host._host.brain
