@@ -14,7 +14,7 @@ town = {is = "", about = "Your town, for when you name none, such as Bristol or 
 scale = {is = "european", about = "Which air quality index it tells", one_of = ["european", "us"]}
 
 [[try]]
-say = "How is the air in Lisbon right now?"
+say = "How is the air quality in Lisbon?"
 do = "air"
 
 [[try]]

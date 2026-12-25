@@ -13,7 +13,7 @@ Switch them on in TerpPilot's settings, under **Add-ons**.
 
 Air quality, UV index and pollen, now, today or tomorrow. A forecast by CAMS, through Open-Meteo, which gets the name of the town and roughly where it is.
 
-- **Say:** *How is the air in Lisbon right now?* *Will I need sunscreen tomorrow?*
+- **Say:** *How is the air quality in Lisbon?* *Will I need sunscreen tomorrow?*
 - **It may:** use the internet, only geocoding-api.open-meteo.com and air-quality-api.open-meteo.com
 - **By:** TerpPilot, version 1\.0
 
