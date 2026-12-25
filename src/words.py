@@ -108,29 +108,47 @@ def wants_words(text):
         r"(?i)\b(?:tell (?:me|us)|what|what'?s|which|who|who'?s|when|where|why|how|read|explain|summari[sz]e|sum up|short version|tldr|describe|check|is there|are there|do i|did|let me know|find out|look up|count|say(?! (?:hi|hello|hey|yo|thanks|thank|sorry|good|happy)\b))\b", text)) or tongue.has("asks", text)      # "tell him hi" is something to do
 
 
+# Words that sound or look alike, or are small, and mean something else: one listener has the one, the other listener the other.
+RIVALS = [set(x.split()) for x in ("on off", "up down", "in out", "left right", "ascending descending", "tuesday thursday", "fourth fourteenth fortieth", "fifth fifteenth fiftieth", "sixth sixteenth sixtieth", "seventh seventeenth seventieth", "eighth eighteenth eightieth")]
+
+
+def rivals(x, y):
+    """"off" and "on", "mute" and "unmute", "could" and "couldn't"."""
+    long, short = sorted((x, y), key=len, reverse=True)
+    return x != y and (any(x in s and y in s for s in RIVALS) or long in [p + short for p in ("un", "dis", "in", "re")] + [short + "n't"])
+
+
 def heard_better(first, second):
     """Two listeners wrote down the same request. Does the second one have something that matters and the first one does not?
     "40 sounds 12" and "47 times 12" are two different sums; "lofi" and "lo-fi" are the same music."""
     a, b = numbers(first), numbers(second)
-    whole = "".join(a)
-    near = lambda x: x in a or not x.isdigit() and (len(x) > 1 and x in whole or any(not y.isdigit() and (difflib.SequenceMatcher(None, x, y).ratio() >= .8 or x[:4] == y[:4] and len(y) > 3) for y in a))
-    return any(not near(x) for x in b if x not in SMALL | FILLER | {"percent", "dollars", "times", "plus", "minus", "divided", "by"}) or [x for x in a if x.isdigit()] != [x for x in b if x.isdigit()] and any(x.isdigit() for x in b)
+    whole, gone = "".join(a), set(a) - set(b)
+    turns = lambda x: x not in a and any(rivals(x, y) for y in gone)
+    fits = lambda x: bool(re.search(rf"(?<!\d){x}(?!\d)", whole)) if re.search(r"\d", x) else len(x) > 1 and x in whole      # "4th" is no piece of "14th"
+    near = lambda x: x in a or not x.isdigit() and not turns(x) and (fits(x) or any(not re.search(r"\d", x + y) and (difflib.SequenceMatcher(None, x, y).ratio() >= .8 or x[:4] == y[:4] and len(y) > 3) for y in a))
+    return any(not near(x) for x in b if x not in SMALL | FILLER | {"percent", "dollars", "times", "plus", "minus", "divided", "by"} or turns(x)) or [x for x in a if x.isdigit()] != [x for x in b if x.isdigit()] and any(x.isdigit() for x in b)
 
 
-TURNS = {"no", "not", "don't", "dont", "never", "wait", "stop", "cancel", "instead", "except", "without", "unless"}
+TURNS = {"no", "not", "don't", "dont", "never", "wait", "stop", "cancel", "instead", "except", "without", "unless", "cannot"}
+
+
+def takes_back(a, b):
+    """Is there a no in one of them and not in the other? "I can come" and "I can't come" are nearly the same words."""
+    diff = set(a) ^ set(b)
+    return bool(diff & TURNS) or any(w.endswith("n't") for w in diff) or tongue.has("no", " ".join(diff))
 
 
 def same_request(first, second):
     """May the first writing of a request stand for the second one? Never if the second says more, says something else, or takes anything back."""
     a, b = clean(first), clean(second)
-    return a == b or .7 * len(a) <= len(b) <= len(a) + 2 and not (set(b) ^ set(a)) & TURNS and not tongue.has("no", " ".join(set(b) ^ set(a))) and not heard_better(first, second)
+    return a == b or .7 * len(a) <= len(b) <= len(a) + 2 and not takes_back(a, b) and not heard_better(first, second)
 
 
 def truer(best, other):
     """Two listeners wrote down the same short moment, and the first one is the better one and knew what was on the screen: "Click Kubek" and "Click back".
     Should its words stand for the other's? Never when that one heard a no or a stop, and never for a longer request."""
     a, b = clean(best), clean(other)
-    return bool(a and b) and len(b) <= 7 and abs(len(a) - len(b)) <= 2 and a != b and not is_stop(other) and not (set(b) ^ set(a)) & TURNS and (
+    return bool(a and b) and len(b) <= 7 and abs(len(a) - len(b)) <= 2 and a != b and not is_stop(other) and mode(other) not in ("hush", "hold") and not (set(b) - set(a)) & {"nope", "nah", "forget", "leave", "abort"} and not takes_back(a, b) and (
         a[0] == b[0] or difflib.SequenceMatcher(None, "".join(a), "".join(b)).ratio() >= .5)
 
 
@@ -171,10 +189,18 @@ def has_change(text):
 def caught_up(said, got):
     """This PC's ears have the whole request, the other listener is still writing. Its words without the end of the request before this one,
     and whether they go as far as the request does. "three no wait make that" is not another way to hear "no wait make that 4"."""
+    same = lambda text: [DIGITS.get(w, w) for w in text]        # one of them writes "5" and the other one "five"
+    all_, said = got, same(said)
+    got = same(got)
     skip = next((k for k in range(1, 4) if len(said) > 1 and got[k:k + 2] == said[:2] and got[:2] != said[:2]), 0)
-    got = got[skip:]
-    behind = len(got) < len(said) and said[:len(got)] == got or len(got) > 1 and got[-2:] != said[-2:] and any(said[i:i + 2] == got[-2:] for i in range(len(said) - 2))
-    return got, not behind
+    all_, got = all_[skip:], got[skip:]
+    short, end = len(got) < len(said), got[-1:]
+    if all_ and all_[-1] in DIGITS and len(end[0]) == 2 and end[0] not in said and any(len(w) == 2 and w.isdigit() and w[0] == end[0][0] > "1" for w in said):
+        return all_, False                      # "make it forty" is how "make it 42" begins
+    if short and end and (end[0] == said[len(got) - 1] or said[-1].isdigit() and not end[0].isdigit()) and end[0] != said[-1]:
+        return all_, False                      # "what is 47 times" and the 12 is still to come
+    behind = short and said[:len(got)] == got or len(got) > 1 and got[-2:] != said[-2:] and any(said[i:i + 2] == got[-2:] for i in range(len(said) - 2))
+    return all_, not behind
 
 
 GOODBYE = re.compile(r"^(?:(?:okay|ok|alright|all right|cool|great|perfect|thanks|thank|you|hey|terp ?pilot|terp|well|now|so|that's (?:it|all)(?: for (?:now|today))?|we're done|i'm done|please|just|and|"
@@ -239,6 +265,12 @@ def quiets(text):
     return bool(is_stop(text) or says_no(text) or mode(text) in ("hush", "hold"))
 
 
+def sounds_own(few, own):
+    """Can these few words be a wrong hearing of what the voice said at that place? "stop" of "the top"."""
+    n = len(few)
+    return any(difflib.SequenceMatcher(None, "".join(few), "".join(own[i:i + k])).ratio() >= .5 for k in (n, n + 1) for i in range(max(1, len(own) - k + 1)))
+
+
 def not_own(heard, saying, close=False, half=False):
     """What is left of the heard words without the voice's own, that came back through the microphone. They come back with mistakes in them
     ("Priya Nair" as "free and there"), so half of them in the right order is enough, and a word or two more is no person.
@@ -246,11 +278,21 @@ def not_own(heard, saying, close=False, half=False):
     half: it was read in the middle of a word."""
     same = lambda text: [DIGITS.get(w, w) for w in clean(text)]
     said, own = same(heard), same(saying)
+    if close and (is_stop(heard) or says_no(heard) and {"no", "nope", "nah", "wait"} & set(clean(heard)) or mode(heard) == "hush"):
+        return heard                            # "stop", as loud as he is, and nothing else: that is he, also while it says "I can stop the timer"
     runs = [m for m in difflib.SequenceMatcher(None, own, said, autojunk=False).get_matching_blocks() if m.size > 1 or m.size == len(said)]
     if 2 * sum(m.size for m in runs) < len(said) or not runs:
         return heard
+    at, put = 0, max(0, runs[0].a - runs[0].b - 1)
+    first = heard[:len(heard) - len(tail(heard, len(said) - runs[0].b))].rstrip()
+    for m in runs:                              # "Stop. The biggest order is from...": he was first, or in the middle, and it went on. "Stop the timer" is an order
+        if is_stop(" ".join(said[at:m.b])) and (m.a - put < 4 if at else first[-1:] in tuple(".,;!?\u2026") or not has_order(heard)) and not sounds_own(said[at:m.b], own[put:m.a]):
+            return " ".join(said[at:m.b])
+        at, put = m.b + m.size, m.a + m.size
     if close and runs[0].b > 1 and (QUESTION.match(" ".join(clean(heard))) or has_order(heard)):
         return heard
+    if close and verdict(heard) is not True and runs[0].b == 1 and said[1] in ("the", "that", "this", "these", "those") and has_order(heard) and not sounds_own(said[:1], own[max(0, runs[0].a - 2):runs[0].a]):
+        return heard                            # "Delete the second one", while it says "the second one is still loading"
     rest = tail(heard, len(said) - runs[-1].b - runs[-1].size)
     next_ = clean(saying)[runs[-1].a + runs[-1].size:][:1]
     if half and next_ and len(clean(rest)) == 1 and clean(rest)[0][0] == next_[0][0]:
@@ -258,6 +300,8 @@ def not_own(heard, saying, close=False, half=False):
     for end in (last(rest), tail(rest, 1) if close else ""):
         if quiets(end):
             return end                          # "opened a second or... No."
+    if close and re.search(r"[.!?]\W*$", heard[:len(heard) - len(rest)]) and len(clean(rest)) > 1 and has_order(rest) and True not in (verdict(rest), verdict(heard)) and not sounds_own(clean(rest), own[put:put + len(clean(rest)) + 2]):
+        return rest                             # "The first one is from. Delete them."
     return rest if quiets(rest) or len(clean(rest)) > 3 else ""
 
 
