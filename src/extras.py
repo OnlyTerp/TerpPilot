@@ -60,7 +60,7 @@ SEES = set("""read look rows body painted canvas text title url app at labels op
 DRAWS = {"show", "put", "erase", "clear", "paint", "touch", "untouch", "screens", "free"}
 SHELL = {"show-overlay", "hide-overlay", "open-panel", "close-panel"}         # the others end TerpPilot, or let other programs film it
 ENDLESS = re.compile(rb"(?:\.(?:[ \t\f]|\\(?:\r\n?|\n))*[\w\x80-\xff]+(?:[ \t\f]|\\(?:\r\n?|\n))*){51}")
-SECRET = {"eval", "exec", "compile", "__import__", "globals", "vars", "breakpoint", "input"}
+SECRET = {"eval", "exec", "compile", "__import__", "globals", "locals", "vars", "breakpoint", "input"}
 PARTS = dict(serve=2, quick=2, told=1, way_back=1, around=0, busy=0, there=0, stop=0, close=0)         # what the app calls on an Addon, and with how many things
 
 
@@ -81,6 +81,12 @@ def linked(path):
         return False
 
 
+def own_copy(path):
+    """Is it what Python itself put into __pycache__ for a file that is there? It is never loaded. Anything else in there counts like every file."""
+    made = re.fullmatch(r"(.+)\.cpython-\d+(?:\.opt-[12])?\.pyc", path.name)
+    return bool(made) and path.parent.name == "__pycache__" and (path.parent.parent / f"{made[1]}.py").is_file()
+
+
 def prints(folder):
     """What is in each of its files, as {name: a number that only this content has}."""
     out = {}
@@ -88,7 +94,7 @@ def prints(folder):
         name = path.relative_to(folder)
         if linked(path):
             raise Bad(f"{folder.name}: {name.as_posix()} is a link to somewhere else, and what lies there is not read. Put the files themselves into the folder")
-        if not {"__pycache__", ".git"} & set(name.parts) and path.is_file():       # neither is ever loaded
+        if ".git" not in name.parts and not own_copy(path) and path.is_file():
             try:
                 with open(path, "rb") as f:
                     out[name.as_posix()] = hashlib.file_digest(f, "sha256").hexdigest()
@@ -133,9 +139,13 @@ class Source(importlib.machinery.SourceFileLoader):
             raise Bad(f"{Path(self.path).name} changed after it was read")
         return compile(fence.watched(ast.parse(data, self.path)), self.path, "exec", dont_inherit=True)
 
+    def create_module(self, spec):
+        return fence.File(spec.name)
+
     def exec_module(self, module):
-        module.__dict__["__builtins__"] = fence.ROOMS[self.name.split(".")[0]].builtins
-        super().exec_module(module)
+        them = fence.inside(module)             # and not module.__dict__, which is a copy
+        them["__builtins__"] = fence.ROOMS[self.name.split(".")[0]].builtins
+        exec(self.get_code(module.__name__), them)
 
 
 def place(e, folder):
@@ -222,6 +232,10 @@ def needs(folder, seen=None):
             at = f"{path.name}:{getattr(n, 'lineno', 0)}"
             if isinstance(n, ast.Name) and n.id == "super" and id(n) not in plainly:
                 never.append(f"{at} hands on super. Call it where it stands: super()....")
+            if isinstance(n, ast.MatchClass) and not fence.plain(n):
+                never.append(f"{at} has the pattern {ast.unparse(n)[:60]}. A pattern can ask for {', '.join(fence.KINDS)}, with one name in it at most. For anything else use isinstance")
+            for x in filter(fence.lasting, fence.bound(n)):
+                never.append(f"{at} uses {x}, a name that leads to what is behind a thing")
             for full in wholes(n, called):
                 want, why = fence.read(full)
                 if want == "never":
@@ -246,7 +260,7 @@ def needs(folder, seen=None):
                         used.setdefault(WANTS[top], f"{at} imports {top}")
                     elif top not in PLAIN:
                         never.append(f"{at} imports {top}" + (f". For a file of its own, write: from .{top} import ..." if top in own else ", which add-ons cannot use"))
-            elif isinstance(n, ast.Name) and (n.id in SECRET or fence.hidden(n.id) and n.id.startswith("__") and n.id != "__class__"):
+            elif isinstance(n, ast.Name) and (n.id in SECRET or fence.hidden(n.id) and n.id.startswith("__") and (n.id != "__class__" or not isinstance(n.ctx, ast.Load))):
                 never.append(f"{at} uses {n.id}")
             elif isinstance(n, ast.Name) and n.id == "open":
                 used.setdefault("files", f"{at} opens a file")
@@ -256,6 +270,8 @@ def needs(folder, seen=None):
                 never.append(f"{at} uses {n.attr}")
             elif isinstance(n, ast.Attribute) and fence.hidden(n.attr) and n.attr != "_host":
                 never.append(f"{at} uses .{n.attr}, which leads to what is behind a thing")
+            elif isinstance(n, ast.Attribute) and n.attr == "ctypes" and not dotted(n, called):
+                used.setdefault("programs", f"{at} uses .ctypes, which leads into the memory")
             elif isinstance(n, ast.Attribute) and (n.attr == "tofile" or n.attr == "dump" and "numpy" in called.values() and not dotted(n.value, called) and not (isinstance(n.value, ast.Name) and n.value.id == "self")):
                 used.setdefault("files", f"{at} uses .{n.attr}, which writes a file")
             elif isinstance(n, ast.Attribute) and n.attr in ("hands", "terppilot", "_host", "approved"):
@@ -509,7 +525,7 @@ class Lent(fence.Closed):
     def step(self, step, window):
         """Do one of the planner's own steps ("click", "set", "type", "key"...) in the window. The user is asked wherever he would be asked otherwise."""
         self._asks("step", "windows")
-        if window is not None and not isinstance(window, Glass):
+        if window is not None and type(window) is not Glass:
             raise Bad(f"{self.name}: host.step needs the window that serve got, or one from host.desktop")
         window, step = window and object.__getattribute__(window, "_host"), fence.flat(step)
         if step.get("careful"):                 # it wants him asked. What about, he is told by us

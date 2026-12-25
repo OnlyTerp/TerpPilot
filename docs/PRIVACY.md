@@ -128,7 +128,7 @@ Plain files in the `data` folder, for you to open, change or delete.
 | `windows.json` | How the Windows settings it changed for you were before, so they can be put back | stays |
 | `callers.json` | Which programs you let in, only while that switch is on: name, maker or file, and the day | deletes it, and each program has to be let in again |
 | `addons-removed/` | Add-ons that `kit/share.py` took out of `addons/`: those you removed, and the old one after an update. What they had kept is not in it, that stays in `addons-data/` | stays |
-| `addons-read.json` | A fingerprint of every file of an added add-on, from when you switched it on | stays: without it, one that was changed would look like the one you switched on |
+| `addons-read.json` | A fingerprint of every file of an added add-on, apart from git's own folder and the compiled copies that Python makes of its files, from when you switched it on | stays: without it, one that was changed would look like the one you switched on |
 | `port` | Where other programs reach it on this PC. Only there when Windows or another program has taken the usual port, 47615 | stays |
 | `learned`, `hints.json`, `shell.json`, `captions.json`, `shell-*/`, `window/` | How many of the first tips you did, which hints you have had, where the bar sits, how large and how high captions stand, and the empty browser profile the bar runs in | stays |
 | `agents/`, `addons/` | An empty folder for new Codex chats, and add-ons you put there | stays |
