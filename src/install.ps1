@@ -10,7 +10,7 @@ models, which go where their own makers put them. Running it again repairs or ch
 
   -Yes        no questions; also installs the missing programs below. Never accepts anything for you beyond that
   -Gpu        on, off or auto: speech recognition on an NVIDIA card (about 1.3 GB more to download)
-  -Shortcut   puts TerpPilot on your desktop
+  -Shortcut   puts TerpPilot on your desktop too. In the Start menu it always is
   -Keep       leaves data/setup.toml as it is
 #>
 param(
@@ -467,26 +467,40 @@ if (-not $Yes) {        # with -Yes nobody is there to do it. The app itself ask
         Say "Your $($plans[$who].name) account"
         if (Ask-Yes "Sign in to $($plans[$who].name) now? It opens your browser, and only $($plans[$who].app) sees the sign-in") { & $Py $accounts $who --sign-in }
     }
-    if (-not $Keep -and -not $Shortcut) { Write-Host ''; $Shortcut = Ask-Yes 'Put TerpPilot on your desktop?' }
 }
-if ($Shortcut) {
+$starts = Join-Path $Venv 'Scripts\pythonw.exe'
+function Get-Icon($folder) {        # what the icon in there starts, or nothing without one
+    if (-not $folder -or -not (Test-Path -LiteralPath (Join-Path $folder 'TerpPilot.lnk'))) { return }
+    try { return "$((New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $folder 'TerpPilot.lnk')).TargetPath) " } catch { return ' ' }
+}
+function Set-Icon($folder) {
     try {
-        $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'TerpPilot.lnk'))
-        $link.TargetPath = Join-Path $Venv 'Scripts\pythonw.exe'
+        $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $folder 'TerpPilot.lnk'))
+        $link.TargetPath = $starts
         $link.Arguments = '-E "' + $start + '"'         # not what another Python has set for all of them
         $link.WorkingDirectory = $Root
         $link.IconLocation = Join-Path $Root 'src\terppilot.ico'
         $link.Save()
+        return $true
     }
-    catch { Warn 'The icon could not be put on your desktop. start.cmd in this folder starts TerpPilot too.' }
+    catch { return $false }
 }
+$places = @{}                       # where an icon of this copy is now
+foreach ($where in 'Programs', 'Desktop') {
+    $folder = [Environment]::GetFolderPath($where)
+    $old = "$(Get-Icon $folder)"; $other = $old.Trim() -and $old.Trim() -ne $starts -and (Test-Path -LiteralPath $old.Trim())         # a second copy of TerpPilot, which is still there
+    # The Start menu always has one, because that is where people look. On the desktop -Keep only repairs: he may have thrown it away
+    if (($where -eq 'Programs' -or $old -or $Shortcut) -and -not ($other -and ($Keep -or ($where -eq 'Desktop' -and -not $Shortcut)))) { $places[$where] = Set-Icon $folder }
+}
+if ($Shortcut -and -not $places.Desktop) { Warn 'The icon could not be put on your desktop.' }
+$how = if ($places.Programs) { 'press the Windows key, type TerpPilot and press Enter' } elseif ($places.Desktop) { 'double-click TerpPilot on your desktop' } else { "double-click start.cmd in $Root" }
 
 Say 'Health check'
 & $Py (Join-Path $Root 'src\doctor.py')
 $ok = $LASTEXITCODE         # 0 all there, 2 only a sign-in is missing
 Write-Host ''
-if ($ok -eq 0) { Write-Host '  Ready. Start it with the icon or start.cmd, then press Ctrl+Alt+L and talk.' -ForegroundColor Green }
-elseif ($ok -eq 2) { Write-Host '  Ready, except for signing in. Start it with the icon or start.cmd, and click Sign in.' -ForegroundColor Green }
+if ($ok -eq 0) { Write-Host "  Ready. To start it, $how. Then press Ctrl+Alt+L and talk." -ForegroundColor Green }
+elseif ($ok -eq 2) { Write-Host "  Ready, except for signing in. To start it, $how. Then click Sign in." -ForegroundColor Green }
 else {
     Write-Host '  Almost. Do what stands behind FIX above. It can be repeated as often as you like.' -ForegroundColor Yellow
     Write-Host '  Stuck? This makes a short report without private things, for asking: .venv\Scripts\python src\doctor.py --report' -ForegroundColor Yellow

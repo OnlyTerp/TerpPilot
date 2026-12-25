@@ -58,6 +58,12 @@ def tree(name, venv=None, needs="# nothing to install in a test\n"):
         (to / "src" / f).write_text((FLAT / f).read_text("utf-8").replace('or HERE / "data" / "setup.toml"', 'or HERE.parent / "data" / "setup.toml"'), "utf-8")
     script = (to / "src/install.ps1").read_text("utf-8")            # it would find the programs of this PC again
     (to / "src/install.ps1").write_text(re.sub(r"(?s)function Update-Path \{.*?\n\}", "function Update-Path {}", script, count=1), "utf-8")
+    for f in "install.ps1", "remove.ps1":           # and not the Start menu and desktop of whoever runs this
+        script = (to / "src" / f).read_text("utf-8")
+        for name in "Programs", "Desktop":
+            script = script.replace(f"[Environment]::GetFolderPath('{name}')", f'"$env:USERPROFILE\\{name}"')
+        script = script.replace("[Environment]::GetFolderPath($where)", '"$env:USERPROFILE\\$where"')
+        (to / "src" / f).write_text(script, "utf-8")
     (to / "src/shell").mkdir(exist_ok=True)
     (to / "src/shell/package.json").write_text('{"devDependencies": {"electron": "44.13.3"}}', "utf-8")
     (to / "src/app.py").write_text('import sys, pathlib; pathlib.Path(__file__).with_name("started").write_text(sys.argv[0], "utf-8")\n', "utf-8")
@@ -89,7 +95,10 @@ function global:Invoke-WebRequest { param([switch]$UseBasicParsing, $Uri, $OutFi
     if ("$Uri" -like '*.zip') { Copy-Item -LiteralPath $env:STAND_ZIP $OutFile } else { [IO.File]::WriteAllText($OutFile, "# $Uri`nparam([switch]`$NoAutoStart, [switch]`$NoConnect)") } }
 function global:New-Object { param($TypeName, $ArgumentList, $ComObject)
     if (-not $ComObject) { if ($null -ne $ArgumentList) { return Microsoft.PowerShell.Utility\New-Object $TypeName -ArgumentList $ArgumentList } else { return Microsoft.PowerShell.Utility\New-Object $TypeName } }
-    [pscustomobject]@{} | Add-Member ScriptMethod CreateShortcut { param($p) Log "icon $([IO.Path]::GetFileName($p))"; (Microsoft.PowerShell.Utility\New-Object -ComObject WScript.Shell).CreateShortcut($env:STAND_ICON) } -PassThru }
+    [pscustomobject]@{} | Add-Member ScriptMethod CreateShortcut { param($p)
+        if (-not "$p".StartsWith("$env:USERPROFILE\", 'OrdinalIgnoreCase')) { throw "an icon outside this test: $p" }
+        Log "icon $([IO.Path]::GetFileName([IO.Path]::GetDirectoryName($p)))\$([IO.Path]::GetFileName($p))"
+        (Microsoft.PowerShell.Utility\New-Object -ComObject WScript.Shell).CreateShortcut($p) } -PassThru }
 function global:Get-Command { param($Name, $ErrorAction)
     if ($env:STAND_AWAY -and $Name -in ($env:STAND_AWAY -split ',')) { return }
     Microsoft.PowerShell.Core\Get-Command $Name -ErrorAction SilentlyContinue }
@@ -104,17 +113,24 @@ def run(script, *args, more="", answers="", home="home", **env):
     """(what it said, exit code, which programs it called)."""
     log, me, file = HOME / "log.txt", HOME / home, HOME / "run.ps1"
     log.write_text("", "utf-8")
-    for d in ("AppData/Local/Temp", "AppData/Roaming"):
+    for d in ("AppData/Local/Temp", "AppData/Roaming", "Programs", "Desktop"):
         (me / d).mkdir(parents=True, exist_ok=True)
     env = {**dict(SystemRoot=WINDOWS, SystemDrive="C:", ComSpec=SYSTEM + r"\cmd.exe", PATHEXT=".COM;.EXE;.BAT;.CMD", ProgramFiles=str(me / "programs"), ProgramData=str(me / "all"),
                   PATH=f"{SYSTEM};{WINDOWS};{SYSTEM}\\WindowsPowerShell\\v1.0", USERNAME=os.environ["USERNAME"], USERPROFILE=str(me), HOMEDRIVE="Z:", HOMEPATH="\\",
                   LOCALAPPDATA=str(me / "AppData/Local"), APPDATA=str(me / "AppData/Roaming"), TEMP=str(me / "AppData/Local/Temp"), TMP=str(me / "AppData/Local/Temp"),
-                  STAND_LOG=str(log), STAND_ICON=str(HOME / "icon.lnk"), STAND_CARD="0", STAND_ZIP=str(HOME / "main.zip"),
+                  STAND_LOG=str(log), STAND_CARD="0", STAND_ZIP=str(HOME / "main.zip"),
                   # and should something real be started after all, it reaches nothing
                   HTTPS_PROXY="http://127.0.0.1:9", HTTP_PROXY="http://127.0.0.1:9", NO_PROXY="127.0.0.1,localhost", PIP_RETRIES="1", PIP_DEFAULT_TIMEOUT="3", ELECTRON_MIRROR="http://127.0.0.1:9"), **env}
     file.write_text(f"{STAND}\n{more}\n& {quoted(script)} {' '.join(args)}\nexit $LASTEXITCODE", "utf-8-sig")
     r = subprocess.run([POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(file)], input=answers, env=env, timeout=300, cwd=HOME, **HIDDEN)
     return r.stdout + r.stderr, r.returncode, log.read_text("utf-8")
+
+
+def icon(at, starts=None):
+    """(program, arguments) of an icon. starts: makes one for that program first."""
+    do = "$l=(New-Object -ComObject WScript.Shell).CreateShortcut($env:L); if ($env:T) { $l.TargetPath=$env:T; $l.Save() }; $l.TargetPath; $l.Arguments"
+    r = subprocess.run([POWERSHELL, "-NoProfile", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + do], env=dict(os.environ, L=str(at), T=str(starts or "")), **HIDDEN)
+    return (r.stdout.splitlines() + ["", ""])[:2]
 
 
 def setup(root, *args, **more):
@@ -142,9 +158,24 @@ def clean_install():
     check("  Claude Code: its maker's package first, its script only after that", 0 < called.find("Anthropic.ClaudeCode") < called.find("claude.ai/install.ps1"), called)
     check("  nothing is downloaded and run in one line", not re.search(r"(?i)-Command|\biex\b|Invoke-Expression", called), called)
     check("  what did not arrive is said, with another way", "It is not there yet" in said and "https://code.claude.com/docs/en/setup" in said, said)
-    out = subprocess.run([POWERSHELL, "-NoProfile", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $l=(New-Object -ComObject WScript.Shell).CreateShortcut($env:L); $l.TargetPath; $l.Arguments"],
-                         env=dict(os.environ, L=str(HOME / "icon.lnk")), **HIDDEN).stdout
-    check("  the icon starts this copy", str(first / ".venv/Scripts/pythonw.exe") in out and str(first / "src/start.py") in out and "-E " in out, out)
+    me = HOME / "Zoë Müller"
+    for where in "Programs", "Desktop":
+        out = icon(me / where / "TerpPilot.lnk")
+        check(f"  the icon starts this copy: {where}", out[0] == str(first / ".venv/Scripts/pythonw.exe") and str(first / "src/start.py") in out[1] and "-E " in out[1], out)
+    check("  and it says how to find it", "press the Windows key, type TerpPilot and press Enter" in said, said)
+    (me / "Programs/TerpPilot.lnk").unlink()
+    icon(me / "Desktop/TerpPilot.lnk", HOME / "moved away/.venv/Scripts/pythonw.exe")
+    said, code, called = setup(first, "-Keep", home="Zoë Müller")
+    check("-Keep: an icon that is gone from the Start menu, or that starts nothing any more, is put right", all(icon(me / w / "TerpPilot.lnk")[0] == str(first / ".venv/Scripts/pythonw.exe") for w in ("Programs", "Desktop")), said + called)
+    other = HOME / "another copy.exe"
+    other.write_text("x")
+    for where in "Programs", "Desktop":
+        icon(me / where / "TerpPilot.lnk", other)
+    setup(first, "-Keep", home="Zoë Müller")
+    check("  the icons of a second copy that is still there stay its own", all(icon(me / w / "TerpPilot.lnk")[0] == str(other) for w in ("Programs", "Desktop")))
+    (me / "Desktop/TerpPilot.lnk").unlink()
+    setup(first, "-Keep", home="Zoë Müller")
+    check("  and one that he took off his desktop does not come back", not (me / "Desktop/TerpPilot.lnk").exists())
     said, code, called = setup(first, "-Keep")
     check("twice: only what is missing is asked for, and it ends well", code == 0 and "Making a Python" not in said, said)
     check("  without -Yes and with nobody there, nothing is installed", not re.search("winget|npm|powershell|web", called) and "nobody is here to answer" in said, called + said)
@@ -156,7 +187,7 @@ def by_hand():
     said, code, called = setup(root, *LOCAL, answers="n\nn\ny\ny\n", DOCTOR="2")
     check("every question comes before the long wait", 0 < said.rfind("official installer") < said.find("Python packages"), said)
     check("a no is taken, and it says what that costs", "Left out. Without it" in said and "Left out. TerpPilot cannot start" in said and "web" not in called, said + called)
-    check("only the sign-in missing: ready, an icon, and it starts when you say so", code == 0 and "Ready, except for signing in" in said and "icon TerpPilot.lnk" in called and "start " in called and "start.py" in called, said + called)
+    check("only the sign-in missing: ready, an icon, and it starts when you say so", code == 0 and "Ready, except for signing in" in said and "icon Programs\\TerpPilot.lnk" in called and "desktop?" not in said and "start " in called and "start.py" in called, said + called)
     said, code, called = setup(root, *LOCAL, answers="stop\nnyet\nJA\n\nn\nn\nn\n", STAND_AWAY="winget,npm.cmd")
     check("a word that is neither yes nor no is no yes: it asks again", said.count("Run its official installer, https://cua.ai") == 2 and "type y for yes" in said and "Left out. Without it" in said, said)
     check("  a yes in another language is one", "Left out. TerpPilot cannot start" not in said and "web https://claude.ai/install.ps1" in called and "cua.ai" not in called, said + called)
@@ -609,14 +640,20 @@ def removing():
     keep.mkdir()
     (keep / "precious.txt").write_text("x")
     subprocess.run([SYSTEM + r"\cmd.exe", "/c", "mklink", "/J", str(root / "lab"), str(keep)], **HIDDEN)
+    (me / "OneDrive/Desktop").mkdir(parents=True)
+    ours, others = [me / w / "TerpPilot.lnk" for w in ("Programs", "OneDrive/Desktop")], me / "Desktop/TerpPilot.lnk"
+    others.parent.mkdir(exist_ok=True), ours[0].parent.mkdir(exist_ok=True)
+    for at in ours:
+        icon(at, root / ".venv/Scripts/pythonw.exe")
+    icon(others, HOME / "remove me too/.venv/Scripts/pythonw.exe")
     said, code, _ = run(root / "src/remove.ps1", home="goer")
     check("nobody there to say yes: nothing is removed", (root / "src/app.py").is_file() and "Nothing was removed" in said, said)
-    said, code, called = run(root / "src/remove.ps1", home="goer", answers="y\nn\ny\n")
+    said, code, called = run(root / "src/remove.ps1", home="goer", answers="y\nn\ny\n", OneDrive=str(me / "OneDrive"))
     check("remove: the program is gone", not any((root / n).exists() for n in (".venv", "src", "install.cmd")), said)
     check("  what is yours stays when you say no", (root / "data/calls").is_dir() and (root / "addons/dice").is_dir() and (root / "holiday.jpg").is_file(), said)
     check("  a link is taken away, not what is behind it", not (root / "lab").exists() and (keep / "precious.txt").is_file())
     check("  its speech models go, others stay", [p.name for p in hub.iterdir()] == ["models--someone--else"], [p.name for p in hub.iterdir()])
-    # remove.ps1 looks at the desktop, and only reads there: an icon that starts another copy is not its own
+    check("  its icons go, from the Start menu and from a desktop that OneDrive has. Another copy's stays", not any(p.exists() for p in ours) and others.is_file(), said)
     root = tree("remove all")
     (root / "data").mkdir()
     r = cmd(root / "remove.cmd", answers="y\ny\n" + "n\n" * 6, cwd=root, env=dict(os.environ, USERPROFILE=str(me), LOCALAPPDATA=str(me / "nothing"), HF_HOME=str(me / "nothing")))

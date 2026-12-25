@@ -79,9 +79,10 @@ if ($cua) {
     if (Test-Path -LiteralPath $exe) { $null = & $exe autostart disable 2>&1; $null = & $exe stop 2>&1 }
     foreach ($p in $driver, (Join-Path $env:USERPROFILE '.cua-driver')) { if (-not (Remove-All $p)) { Note "Cua Driver is still in use. Delete $p after the next restart." } }
 }
-$icon = Join-Path ([Environment]::GetFolderPath('Desktop')) 'TerpPilot.lnk'
-if (Test-Path -LiteralPath $icon) {         # only if it starts this copy
-    if ((New-Object -ComObject WScript.Shell).CreateShortcut($icon).TargetPath -like "*$([Management.Automation.WildcardPattern]::Escape($Root))\*") { Remove-Item -LiteralPath $icon }
+$places = [Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop'), "$env:USERPROFILE\Desktop", $(if ($env:OneDrive) { "$env:OneDrive\Desktop" })          # OneDrive may have taken the desktop over, or given it back, since the icon was made
+foreach ($icon in $places | Where-Object { $_ } | Select-Object -Unique | ForEach-Object { Join-Path $_ 'TerpPilot.lnk' }) {
+    if (-not (Test-Path -LiteralPath $icon)) { continue }
+    if ("$((New-Object -ComObject WScript.Shell).CreateShortcut($icon).TargetPath)".StartsWith("$Root\", 'OrdinalIgnoreCase')) { Remove-Item -LiteralPath $icon -Force }         # only if it starts this copy
 }
 $left = @(Get-ChildItem -LiteralPath $Root -Force -ErrorAction SilentlyContinue)
 if (-not $left) { Remove-Item -LiteralPath $Root -Force -ErrorAction SilentlyContinue }
