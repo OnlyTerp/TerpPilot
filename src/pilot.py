@@ -3408,7 +3408,7 @@ class TerpPilot:
                 told, extra = getattr(lines, "telling", None), "" if prompt.startswith("Problem") else getattr(self.brain, "hurry", "")
                 if told and self.shown and told[:5] == self.shown[:5]:
                     told = self.shown           # "as described before"
-                if told and told[5] is not None and self.brain.forgets(told[5], len(prompt + extra) + 6000 * bool(more)):       # to make room for this question it would forget the window that the changes belong to
+                if told and told[5] is not None and self.brain.forgets(told[5], getattr(self.brain, "weigh", len)(prompt + extra) + 6000 * bool(more)):       # to make room for this question it would forget the window that the changes belong to
                     prompt, told = f"{prompt}\nAll of the window, as it is now:\n{told[3]}\n", told[:4] + (0, None)
                 with self.posing:
                     if getattr(lines, "unwanted", False):

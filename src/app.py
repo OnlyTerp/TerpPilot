@@ -55,6 +55,7 @@ import accounts
 import agentlog
 import bell
 import brain as brains
+import busy
 import callers
 import ears
 import gaming
@@ -259,6 +260,7 @@ class Session:
         meter.book.open(self.data)
         gaming.games = gaming.Games(self.data / "games.txt")
         deaf.path = self.data / "deaf.json"
+        busy.tell, busy.spare = self.in_line, lambda: not gaming.games.at(self.desktop.front)
         self.told_front = self.seen_front = ""
         self.alone = parts.now()["voice"]["use"] == "local"      # no voice service: this PC's ears hear everything he says
         self.whose = Whose(self.mixed)
@@ -2845,6 +2847,13 @@ class Session:
                 self.push(t="result", status="error", text=say, ms=0)
                 if self.job and isinstance(self.job[3], queue.Queue):       # somebody waits for what comes of it
                     self.job[3].put(dict(status="error", say=say))
+
+    def in_line(self, text, aloud=False):
+        """The model is there, but busy or being loaded, and what he asked for waits. See busy.py."""
+        self.log("away", why=text)
+        if self.active:
+            self.push(t="step", text=text, ok=True)
+            aloud and threading.Thread(target=self.speak, args=(text,), daemon=True).start()
 
     def wait_for(self, e, end=None, failed=0):
         """The model cannot be reached. The request waits for it, until he says stop. Gives whether it is back.

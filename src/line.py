@@ -19,12 +19,19 @@ class Down(RuntimeError):
     """The model cannot be used right now. The text is for him."""
 
 
+class Broke(Down):
+    """It stopped in the middle of an answer, and may be there again already. guard() makes an Away of it, so that the request goes on: with what is left of it, never with what ran already."""
+
+    def __init__(self, name, why=""):
+        super().__init__(why or f"The connection to {name} broke off in the middle of an answer.")
+
+
 class Away(Down):
     """Nothing answers there. That passes, so whoever asked may wait for back()."""
 
-    def __init__(self, where):
+    def __init__(self, where, why=""):
         name, self.host, self.port = where
-        super().__init__(f"Nothing answers at {name}." if self.host in HOME else f"{name} cannot be reached.")
+        super().__init__(why or (f"Nothing answers at {name}." if self.host in HOME else f"{name} cannot be reached."))
 
     def back(self, wait, enough=lambda: False):
         """Waits until it answers again. Gives up after so many seconds, or as soon as enough() says so."""
@@ -121,8 +128,8 @@ def guard(brain, where):
         try:
             return ask(text, heard, picture)
         except Exception as e:
-            if q.missed > 1 or not getattr(e, "who", None) and (BROKEN.search(str(e)) or not reaches(*where[1:], asking=True)):       # a refusal is an answer
-                raise Away(where) from e
+            if q.missed > 1 or isinstance(e, Broke) or not getattr(e, "who", None) and (BROKEN.search(str(e)) or not reaches(*where[1:], asking=True)):       # a refusal is an answer
+                raise Away(where, str(e) if isinstance(e, Broke) else "") from e
             raise
         finally:
             OPEN.remove(q)
