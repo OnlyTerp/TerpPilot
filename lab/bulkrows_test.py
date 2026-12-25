@@ -122,13 +122,25 @@ def writes():
         form = Form("Name", "Price", write=german); form.now["Price"] = old; g = Room(form); b = g.go([["Name", "Price"], ["Ada", "2.000"]])
         check(f"two thousand as a German writes it, 2.000, is not 2.00, and not the {old!r} that was there", g.form.saved == [] and "did not take" in b, (g.form.saved, b))
     for value, old, write, kept in ("0.05", "0.05%", lambda label, x: x, "0.05"), ("1,200.00", "", lambda label, x: x.replace(",", "") if label == "Price" else x, "1200.00"), ("2", "2.000", lambda label, x: x, "2"), ("2,500", "2500", lambda label, x: x, "2,500"), ("$1200", "\u20ac1200", lambda label, x: x, "$1200"), \
-            ("123456789012345679", "123456789012345678", lambda label, x: x, "123456789012345679"), ("1200", "", lambda label, x: "1\u2019200.00" if label == "Price" else x, "1\u2019200.00"), ("5", "", lambda label, x: "5.000" if label == "Price" else x, "5.000"), ("1200", "", lambda label, x: "\u20ac1.200,00" if label == "Price" else x, "\u20ac1.200,00"):
+            ("123456789012345679", "123456789012345678", lambda label, x: x, "123456789012345679"), ("1200", "", lambda label, x: "1\u2019200.00" if label == "Price" else x, "1\u2019200.00"), ("5", "", lambda label, x: "5.000" if label == "Price" else x, "5.000"), ("1200", "", lambda label, x: "\u20ac1.200,00" if label == "Price" else x, "\u20ac1.200,00"), \
+            ("1E+06", "", lambda label, x: "1000000" if label == "Price" else x, "1000000"), ("2.5E-03", "", lambda label, x: "0.0025" if label == "Price" else x, "0.0025"), \
+            ("\u0661\u0662\u0660\u0660", "", lambda label, x: "1200" if label == "Price" else x, "1200"), ("\u0661\u066c\u0662\u0660\u0660\u066b\u0665", "", lambda label, x: "1,200.50" if label == "Price" else x, "1,200.50"):
         form = Form("Name", "Price", write=write); form.now["Price"] = old; g = Room(form); b = g.go([["Name", "Price"], ["Ada", value]])
         check(f"{value} where {old!r} stood is saved as {kept}", g.form.saved == [("Ada", kept)], (g.form.saved, b))
-    for value, shown in ("$1200", "\u20ac1200"), ("5", "5%"), ("1200", "1\u201920.00"), ("123456789012345679", "123456789012345680"), ("0012", "12"):
+    for value, shown in ("$1200", "\u20ac1200"), ("5", "5%"), ("1200", "1\u201920.00"), ("123456789012345679", "123456789012345680"), ("0012", "12"), ("1E5", "100000"):
         g = Room(Form("Name", "Price", write=lambda label, x: shown if label == "Price" else x)); b = g.go([["Name", "Price"], ["Ada", value]])
         check(f"{value} that became {shown} was not taken", g.form.saved == [] and "did not take" in b, (g.form.saved, b))
     check("one that makes 12.00 out of it has not", r.form.saved == [] and "did not take" in a, (r.form.saved, a))
+    class Leaves(Form):                     # a box is tidied up only when the cursor goes on to another one
+        def call(s, what, element_token, value=None, **at):
+            got = super().call(what, element_token, value, **at); on = s.rows[int(element_token.split(":")[1])]["label"]
+            for k in ("Price", "Discount"):
+                if k != on and s.now[k] and what == "set_value": s.now[k] = f"{float(s.now[k].replace(',', '')):,.2f}"
+            return got
+    r = Room(Leaves("Name", "Price", "Discount")); a = r.go([["Name", "Price", "Discount"], ["Ada", "1200", "25"], ["Bo", "7", "3"]])
+    check("two boxes that are each written anew when the other one gets the cursor", r.form.saved == [("Ada", "1,200.00", "25"), ("Bo", "7.00", "3")] and "all 2" in a, (r.form.saved, a))
+    form = Form("Name", "Price"); form.kinds["Name"] = "ComboBox"; form.start.update(Name="Ada", Price="2.50"); form.now.update(form.start); r = Room(form); a = r.go([["Name", "Price"], ["Ada", "2,500"]])
+    check("after 2,500 was saved the form shows its usual 2.50: that is another number, so it went in", r.form.saved == [("Ada", "2,500")] and "did not react" not in a, (r.form.saved, a))
     def late(form):                         # what was typed is tidied up by the press itself, and what is wrong comes a moment later
         form.now["Price"] = f"{float(form.now['Price']):,.2f}"
         form.later = time.perf_counter() + .5, lambda: setattr(form, "note", "The price is invalid")
