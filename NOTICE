@@ -12,6 +12,13 @@ Included in this repository (see src/craft/LICENSES.md, full texts in licences/)
     Brand logos from Simple Icons           CC0 1.0. The brands stay trademarks of their owners
     Letters: Nunito, Lilita One, Excalifont SIL Open Font License 1.1
     Letters: Comic Shanns                   MIT
+    src/glyphs.npz: small nets that learnt what icons look like (no icon is in it), from
+      Lucide (ISC, parts from Feather under MIT), Tabler Icons, Bootstrap Icons, Phosphor Icons, Fluent UI System Icons, Iconoir
+                                            MIT             (licences/Icon sets.txt)
+      Material Design Icons, Pictogrammers' Material Design Icons, Carbon Icons
+                                            Apache-2.0
+    lab/glyphs_test.npz: small pictures of the Heroicons and Gravity UI Icons, for the test
+                                            MIT             (licences/Icon sets.txt)
     src/agent_connect/                      by the same author; the Antigravity part is also published as agy-connect, MIT
 
 Nothing below is included in this repository. You install it yourself, under its own licence.
