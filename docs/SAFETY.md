@@ -52,7 +52,7 @@ Do not rely on it alone. What it leaves open:
 
 To keep TerpPilot out of the picture, switch off "Show in recordings and streams" in Settings, under Privacy. Its bar, window, notes and drawings are then left out of OBS and screen shares, and you still see them. [How it knows that others watch](PRIVACY.md#while-others-see-your-screen).
 
-**They hear you.** While you are in a video call, live, recording in OBS or presenting, news that you did not just ask for, such as an agent that is done, is written on the bar and not said. An alarm still rings, and what you ask for is still said out loud. It notices a recording only while the window of OBS is open, and a presentation only in PowerPoint and Google Slides. Afterwards it tells you, or says how much there was: "What came in?" "Talk anyway" lets it speak while you use that program, "Don't talk during calls" takes that back.
+**They hear you.** While you are in a video call, live, recording in OBS or presenting, news that you did not just ask for, such as an agent that is done, is written on the bar and not said. An alarm still rings, and what you ask for is still said out loud. It notices a recording only while the window of OBS is open, and a presentation only in PowerPoint and Google Slides. Afterwards it tells you, or says how much there was: "What came in?" "Talk anyway" lets it speak while you use that program, until you tell it not to talk during calls.
 
 ### What this does not protect from
 

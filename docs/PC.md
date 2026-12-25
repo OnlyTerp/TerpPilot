@@ -18,8 +18,8 @@
 - "Find the document about the lease I opened yesterday." It looks inside documents as well.
 - "Clean up my downloads." It sorts them into folders by kind, or by month if you say so. Second copies, ZIPs that are unpacked already and installers older than a month go into the Recycle Bin. You see the plan first, and nothing is deleted for good. "Put my downloads back" undoes it.
 - "Sort my photos by month." The loose photos in your Pictures folder go into a folder for each month, by the day they were taken where the photo says so. "Sort the photos in downloads by month" works too. You see the plan first.
-- "Rename all of these to Rome trip with a number." For the files you marked in their folder. Up to eight are renamed at once; with more, you see each old and new name first and say yes. "Undo that" brings the old names back.
-- "Make these pictures smaller." "Turn these into JPG." "Make a PDF out of these pictures." For the pictures you marked, also the HEIC files of a phone. "Smaller" means 1 MB at most, unless you say how much. The originals stay as they are, so it only asks when there are more than eight and you did not mark them.
+- Rename many files: mark them in their folder and say the new name, with a number behind it. Up to eight are renamed at once; with more, you see each old and new name first and say yes. "Undo that" brings the old names back.
+- Make the pictures you marked smaller, turn them into JPG, or "Make a PDF out of these pictures." That goes for the HEIC files of a phone too. Smaller means 1 MB at most, unless you say how much. The originals stay as they are, so it only asks when there are more than eight and you did not mark them.
 - "Take a screenshot of this window." "Zip this folder." "Unzip it."
 
 Deleting always asks, and goes to the Recycle Bin. Emptying the bin asks too, and that is for good. If a file would replace another one, it asks too.

@@ -19,7 +19,7 @@ A mark sticks to its thing: scroll, and it goes along. "Undo that", "make it red
 
 The model decides what the picture says. Code does the layout, so boxes do not overlap and arrows go around things. If [Excalidraw](https://excalidraw.com) is in front, it draws there, with real shapes that you can move afterwards. Otherwise you get a board over the screen.
 
-In Paint it draws things and plain shapes, not whole diagrams: say "draw a cat in Paint", or have Paint in front. The drawing is pasted onto the page step by step, clear wherever nothing is drawn, in a place where the page is white.
+In Paint it draws things and plain shapes, not whole diagrams: say "Open Paint and draw a cat", or have Paint in front. The drawing is pasted onto the page step by step, clear wherever nothing is drawn, in a place where the page is white.
 
 ## Explain it to me
 

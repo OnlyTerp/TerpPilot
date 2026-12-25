@@ -43,9 +43,9 @@ Timers and reminders ring even when TerpPilot is closed: Windows shows them. One
 
 ## Lists and notes
 
-- "Add milk, a dozen eggs and bread to my shopping list." "What's on my shopping list?" "Take the milk off my shopping list."
+- "Add milk to my shopping list." Several things at once work too. "What's on my shopping list?" "Take the milk off my shopping list."
 - "Add call the plumber to my to-do list." "Add sunscreen to my packing list" starts a new one.
-- "Take a note: the plumber comes Tuesday." "Read my notes."
+- Tell it to take a note, and what the note is. "Read my notes."
 - "Copy my shopping list." Then paste it where you want it. "Clear my shopping list" shows you what is on it and asks.
 
 Each list is a text file in `data/lists` that you can open and change yourself. They are not the lists in your phone or in another app.
@@ -53,8 +53,8 @@ Each list is a text file in `data/lists` that you can open and change yourself. 
 ## Notes that wait for a name
 
 - "Whenever Maria Lopez comes up, remind me she pays cash."
-- "When this page comes up, remind me to check the dates."
-- "Next time this error comes up, tell me the fix is a restart." Mark the error first, or put the mouse on it.
+- For a page: have it in front, and say what to remind you of when this page comes up.
+- A note on an error: mark the error or put the mouse on it, and say what to tell you the next time it comes up.
 
 When it comes up in a window in front of you, a small note appears beside it. It stays away from private windows and games, and does not take a password or a code. "What sticky notes do I have?" "Hide my sticky notes." "Forget the note on Maria Lopez" takes it off without asking, and "undo that" brings it back.
 
