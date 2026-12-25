@@ -578,6 +578,20 @@ def choosing():
     check("an AI/ML API key goes to AI/ML API", (s["brain"].get("address"), s["brain"].get("maker"), s["brain"].get("key")) == ("https://api.aimlapi.com/v1", "openai", "AIMLAPI_API_KEY"), s)
     s = go("--brain", "api", "--voice", "none", answer=["sk-or-v1-0123"])
     check("a key itself is never taken", isinstance(s, SystemExit) and "sk-or" not in file.read_text("utf-8"), s)
+    brain = lambda s: tuple(s["brain"].get(k) for k in ("key", "address", "model")) if isinstance(s, dict) else s
+    router = '[brain]\nuse = "api"\nmaker = "openai"\nkey = "OPENROUTER_API_KEY"\naddress = "https://openrouter.ai/api/v1"\nmodel = "a/b"\n\n[voice]\nuse = "none"\n'
+    for text, args, want in (("another key of a known service goes to that one", ("--key", "GROQ_API_KEY", "--model", "m"), ("GROQ_API_KEY", "https://api.groq.com/openai/v1", "m")),
+                             ("another model: key and address stay", ("--model", "m"), ("OPENROUTER_API_KEY", "https://openrouter.ai/api/v1", "m")),
+                             ("another address of the same service: its key stays", ("--address", "https://openrouter.ai/api/v2", "--model", "m"), ("OPENROUTER_API_KEY", "https://openrouter.ai/api/v2", "m")),
+                             ("the address of another known service: its own key", ("--address", "https://api.groq.com/openai/v1", "--model", "m"), ("GROQ_API_KEY", "https://api.groq.com/openai/v1", "m")),
+                             ("both said: as he says", ("--key", "OPENROUTER_API_KEY", "--address", "http://gateway.lan/v1", "--model", "m"), ("OPENROUTER_API_KEY", "http://gateway.lan/v1", "m")),
+                             ("a Claude key goes to Anthropic", ("--key", "ANTHROPIC_API_KEY"), ("ANTHROPIC_API_KEY", None, "claude-sonnet-5-6"))):
+        file.write_text(router, "utf-8"); s = go(*args, "--yes"); check(f"each key to its own service: {text}", brain(s) == want, (s, said))
+    for text, args, want in ("a key nobody knows", ("--key", "TOGETHER_API_KEY"), "-Address"), ("an address nobody knows", ("--address", "https://api.example.com/v1"), "-Key"):
+        for start in (), ("--brain", "api", "--voice", "none"):
+            file.write_text(router, "utf-8"); s = go(*start, *args, "--model", "m", "--yes")
+            check(f"  {text}{', from the start' if start else ''}: asked for what is missing, not guessed", isinstance(s, SystemExit) and file.read_text("utf-8") == router and any(want in x for x in said), (s, said))
+    file.write_text(router, "utf-8"); s = go("--key", "TOGETHER_API_KEY", "--model", "m", answer=["api.example.com/v1"]); check("  or by a question", brain(s) == ("TOGETHER_API_KEY", "https://api.example.com/v1", "m"), (s, said))
     known = dict(OPENROUTER_API_KEY="openrouter.ai/api/v1", OTHER_KEY="api.example.com"); s = [go("--brain", "api", "--voice", "none", "--key", k, "--address", at, "--model", "m", "--yes")["brain"]["address"] for k, at in known.items()]
     check("an address without https in front: a key does not go out in the clear", s == ["https://openrouter.ai/api/v1", "https://api.example.com/v1"] and not any("Careful" in x for x in said), (s, said))
     s = go("--brain", "api", "--voice", "none", "--key", "OTHER_KEY", "--address", "http://api.example.com/v1", "--model", "m", "--yes")
