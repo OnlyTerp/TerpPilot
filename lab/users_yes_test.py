@@ -38,20 +38,20 @@ NO = ("Nahh|Yes, wait, no|yeah nah|nah yeah no|yeah no, don't|not without asking
       "Yes, no wait")
 # the same in the other languages: a yes, none yet, a no
 OTHER = {"es": ("Sí.|Sí, por favor.|Sí, claro.|Hazlo ya.|Sí, hazlo ahora.|Bueno, sí.|A ver, sí.|Sí, gracias.|Vale, hazlo|Adelante, por favor|Sí, puedes|Sí, vale|Claro que sí, cómo no.|Oye, sí|Quiero que sí|Sí, bórralo ya",
-                "Sí, quiero que|sí, necesito que|adelante, necesito que|sí, y necesito que|sí, podrías|sí, a ver|Sí, bueno|Sí, podrías por favor",
-                "No.|Nooo|No no no|No, no lo hagas, necesito esos archivos para mi declaración de la renta"),
+                "Sí, mándalo a Pedro|Sí, bórralo todo|Hazlo mañana|Creo que sí|Sí, quiero que|sí, necesito que|adelante, necesito que|sí, y necesito que|sí, podrías|sí, a ver|Sí, bueno|Sí, podrías por favor",
+                "Ni hablar|Ni se te ocurra|Sí, ahora no|No.|Nooo|No no no|No, no lo hagas, necesito esos archivos para mi declaración de la renta"),
          "de": ("Ja.|Ja, bitte.|ja, mach das bitte|Also, ja.|Ja, jetzt.|Ja, mach das jetzt mal eben.|Mach's.|Mach es.|Ja, gut.|Ja, du kannst.|Ja, danke.|Okay, mach das.|Ja klar, warum nicht?|Ja, und danke|Kannst du mal eben, ja",
-                "ja, kannst du kurz|ja, könntest du|ja, könntest du bitte|ja kannst du mal eben|ja, ich möchte dass du|Ja, also|Mach's gut|Mach's gut!|Ja, mach's gut|Mach es gut",
-                "Nein!|Neeein|Ja, aber noch nicht|Nein, bitte nicht löschen, ich brauche die Dateien noch für die Steuer"),
+                "Ja, schick es Peter|Ja, mach es anders|Ja, hallo?|Naja|ja, kannst du kurz|ja, könntest du|ja, könntest du bitte|ja kannst du mal eben|ja, ich möchte dass du|Ja, also|Mach's gut|Mach's gut!|Ja, mach's gut|Mach es gut",
+                "Auf keinen Fall|Ja, mach das auf keinen Fall|Nein!|Neeein|Ja, aber noch nicht|Nein, bitte nicht löschen, ich brauche die Dateien noch für die Steuer"),
          "fr": ("Oui.|Oui, vas-y.|Bon, vas-y.|Oui, merci.|Oui, s'il te plaît.|Oui, tu peux.|Oui, maintenant.|Alors oui|Fais-le maintenant",
-                "Oui, est-ce que tu peux|Oui, peux-tu|Oui, alors|Oui, bon|Oui, je veux que tu",
-                "Non|Nooon|Oui mais attends|Non, ne fais pas ça, j'ai encore besoin de ces fichiers"),
+                "Oui, plus tard|Oui, envoie-le à Paul|Oui allô|Oui, est-ce que tu peux|Oui, peux-tu|Oui, alors|Oui, bon|Oui, je veux que tu",
+                "Surtout pas|Oui, mais non|Non|Nooon|Oui mais attends|Non, ne fais pas ça, j'ai encore besoin de ces fichiers"),
          "pt": ("Sim.|Sim, pode.|Sim, por favor.|Sim, pode enviar.|Então, sim.|Sim, agora.|Sim, obrigada.|Bom, sim|Sim, você pode",
-                "Sim, preciso que você|sim, quero que você|sim, poderia|Sim, então|Sim, bom|Sim, manda no grupo|sim, pode mandar no WhatsApp|sim, no Chrome|confirmo no app|toca Anitta no Spotify",
-                "Não|Nãããão|No.|No, no outro|Não, no outro|Sim, mas não no grupo"),
+                "Sim, manda pro João|Sim, faz isso amanhã|Pois sim|Tá bom|Sim, preciso que você|sim, quero que você|sim, poderia|Sim, então|Sim, bom|Sim, manda no grupo|sim, pode mandar no WhatsApp|sim, no Chrome|confirmo no app|toca Anitta no Spotify",
+                "De jeito nenhum|Nem pensar|Sim, agora não|Não|Nãããão|No.|No, no outro|Não, no outro|Sim, mas não no grupo"),
          "it": ("Sì.|Sì, fallo.|Sì, grazie.|Sì dai|Sì, puoi|Sì, bene|Allora sì|Sì, perché no|Sì, per favore|Fallo adesso",
-                "Sì, come no|Sì come no|Sì, certo, come no|Sì, allora|Sì, potresti|Come no|Sì, voglio che tu",
-                "No.|Nooo|Sì, ma aspetta|No, non farlo, ho ancora bisogno di quei file per domani")}
+                "Sì, invialo a Marco|Sì, fallo dopo|Sì, pronto?|Sì, vai via|Sì, come no|Sì come no|Sì, certo, come no|Sì, allora|Sì, potresti|Come no|Sì, voglio che tu",
+                "Neanche per sogno|Macché|Sì, adesso no|No.|Nooo|Sì, ma aspetta|No, non farlo, ho ancora bisogno di quei file per domani")}
 for some, want in ((YES, True), (OPEN, None), (NO, False)):
     for t in some.split("|"): ok(f"{t!r} is {words.verdict(t)}, should be {want}", words.verdict(t) is want)
 for t in YES.split("|"):                   # and none of them is one any more with this behind it

@@ -777,7 +777,7 @@ def breathless(text):
         front, rest = " ".join(each[:n]), " ".join(clean(" ".join(each[n:])))
         if front[-1] in ".,;:!?\u2026\u2014":
             break
-        if (BECAUSE.match(rest) or tongue.reason(rest)) and is_stop(front) and not re.search(r"(?i)\b(?:hold on|(?:forget|cancel) (?:about )?that|(?:and|then))$", front):       # "forget that I said tomorrow"
+        if (BECAUSE.match(rest) or tongue.reason(rest, front)) and is_stop(front) and not re.search(r"(?i)\b(?:hold on|(?:forget|cancel) (?:about )?that|(?:and|then))$", front):       # "forget that I said tomorrow"
             return front + ", " + " ".join(each[n:])
     return text
 
@@ -789,7 +789,7 @@ def called_off(text, doing="", asked=False, amiss=False):
         return ""
     text = breathless(steady(text)) if len(text) < 500 else text
     whole = " ".join(clean(tongue.en(text))) if len(text) < 200 else ""
-    if HOLDS.match(whole) or WRONG_STOP.match(whole) or not asked and (MOMENT.match(whole) and (tongue.code == "en" or WAITS.match(tongue.plain(text))) or PANIC.match(whole) or "?" not in text[:-1] and same_work(whole, doing)):
+    if HOLDS.match(whole) or WRONG_STOP.match(whole) or not asked and (MOMENT.match(whole) and (tongue.code == "en" or WAITS.match(tongue.plain(text))) or PANIC.match(whole) and not tongue.fine(text) or "?" not in text[:-1] and same_work(whole, doing)):
         return ""
     joint = r"and|then" if tongue.code == "en" else tongue.known(tongue.code).join.pattern
     for m in re.finditer(rf"[.!?,;:\u2026\u2014]+\s+|\s+(?:{joint})\s+|$", text, re.I):
