@@ -65,6 +65,12 @@ def whisper(use, device):
     return usual[0]
 
 
+def hands_free():
+    """How many threads read a phrase on the processor. More than it can run at once wait for each other at every step of the model: on four cores six of them took longer than four, and
+    nearly three times as long while other programs were busy as well."""
+    return min(6, os.cpu_count() or 6)
+
+
 def load(use="auto", device="auto", other=False, want=None, tell=None):
     """auto: the large model on a graphics card, a small one without. Only models that are already on this PC are used; nothing is downloaded here.
     other: he does not speak English, or not only. "translate": what somebody else says is put into English.
@@ -101,7 +107,7 @@ def load(use="auto", device="auto", other=False, want=None, tell=None):
     except Exception:
         if device == "gpu":
             raise
-        model = WhisperModel((many(use, "cpu", english) or many(use, "auto", english)) if other else whisper(use, "cpu"), device="cpu", compute_type="int8", cpu_threads=6)
+        model = WhisperModel((many(use, "cpu", english) or many(use, "auto", english)) if other else whisper(use, "cpu"), device="cpu", compute_type="int8", cpu_threads=hands_free())
         model.many = other
     if not other:
         brisk(model)

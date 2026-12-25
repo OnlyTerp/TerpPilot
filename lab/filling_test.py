@@ -1,4 +1,4 @@
-"""How much sound the speech model is given for a phrase: his words and some silence, not thirty seconds of filling. No model and no microphone.    python lab/filling_test.py"""
+"""How much sound the speech model is given for a phrase: his words and some silence, not thirty seconds of filling, and no more threads than cores. No model and no microphone.    python lab/filling_test.py"""
 from here import ROOT
 import sys; sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8")
 import numpy as np
@@ -38,5 +38,9 @@ for wide, room in ((3000, 1000), (3000, 3000), (500, 500)):        # the start p
     for name, ask in (("start phrase", lambda: p.weigh(j.last.sound, "Hey Terp")), ("names", lambda: j.weigh(["one"])), ("times", lambda: j.times(["one"], 28.0))):
         try: ask()
         except ValueError as e: bad.append(f"{name}, {wide} wide and {room} given: {e}")
+was = ears.os.cpu_count
+for cores, want in ((2, 2), (4, 4), (6, 6), (16, 6), (None, 6)):
+    ears.os.cpu_count = lambda: cores; ears.hands_free() == want or bad.append(f"{cores} cores: {ears.hands_free()} threads, not {want}")
+ears.os.cpu_count = was
 for b in bad: print("WRONG", b)
 print("good" if not bad else "not good"); sys.exit(bool(bad))
