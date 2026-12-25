@@ -138,9 +138,29 @@ def reloads():
     got = told(); check("a box that closes: saved", got is None, got)
 
 
+def reloads_again():
+    """Pages that are loaded anew: the same mistake twice, a server that takes its time, and a form that keeps what was typed."""
+    import rest
+    text, box, save = lambda n, x: dict(id=n, role="Text", label=x), lambda n, x: dict(id=n, role="Edit", label="Name", text=x), lambda n, on=True: dict(id=n, role="Button", label="Save", enabled=on)
+    def told(*pages, before=(), loads=0, b=None, stood=None):
+        """pages: from which second on, and what stands there then. loads: how long the browser shows that a page is on its way."""
+        b = b or object.__new__(bulk.Bulk); start = time.perf_counter(); b.terppilot, b.web, b.stood, b.window = Fake(check=lambda: None), True, stood, Fake(loading=lambda: time.perf_counter() - start < loads)
+        here = lambda: next(rows for at, rows in reversed(pages) if time.perf_counter() - start >= at)
+        b.seen, b.whole, b.text_in = lambda: {r["id"]: r for r in here()}, lambda: list(here()), lambda row: row.get("text", "")
+        got = b.saved([(pages[0][1][0], "Bo")], dict(parts=["Bo"], row=dict(label="Save")), {r["id"]: r for r in pages[0][1]}); return got, time.perf_counter() - start
+    taken = "This name is taken"
+    got = told((0, [box(1, "Bo"), save(2), text(3, taken)]), (.1, []), (.3, [box(11, ""), save(12), text(13, taken)]), stood={"Name", "Save"}); check("the row before was refused and this one is, with the same words: it is not counted as saved", got[0] == taken, got)
+    got = told((0, [box(1, "Bo"), save(2)]), (.1, []), (1.5, [box(11, ""), save(12), text(13, taken)]), loads=1.4); check("nothing shows until the next page is there, and that one says no", got[0] == taken, got)
+    got = told((0, [box(1, "Bo"), save(2)]), (4.2, [box(11, ""), save(12)]), loads=4.2); check("the old page stands there until a slow server has answered: saved", got[0] is None and got[1] > 4, got)
+    got = told((0, [box(1, "Bo"), save(2)]), (.1, [text(3, "Welcome")]), loads=99); check("a page that never stops loading holds nobody up for long", got[0] is None and got[1] < 8, got)
+    f = object.__new__(rest.Filler); f.plan, f.silent = Fake(stays=True), False
+    got = told((0, [box(1, "Bo"), save(2)]), (.1, [box(1, "Bo"), save(2, False)]), b=f); check("a form that keeps the row, with a button that is off until something changes: sent off, without a long wait for each row", got[0] is None and f.silent and got[1] < 5, got)
+
+
 def tables():
     form = Form("Name", "City"); r = Room(form, "\tName\tCity\n1\tAda\tBern\n2\tBo\tGraz\n"); a = r.go()
     check("copied with a column of numbers that has no heading: nothing moves over by one", form.saved == [("Ada", "Bern"), ("Bo", "Graz")], (form.saved, a))
+    form = Form("Name", "City"); r = Room(form); a = r.go([["", ""], ["Ada", "Bern"]]); check("no column has a name: nothing is sent off empty", form.saved == [] and not r.asked and "Say with fill" in a, (form.saved, a))
     name = os.path.join(tempfile.mkdtemp(), "people.txt"); open(name, "wb").write("Name\tCity\r\nJürgen\tŁódź\r\n".encode("utf-16"))
     form = Form("Name", "City"); r = Room(form); a = r.go(name); os.remove(name); os.rmdir(os.path.dirname(name))
     check("a file as Excel saves it as Unicode text", form.saved == [("Jürgen", "Łódź")], (form.saved, a))
@@ -155,5 +175,5 @@ def ticks():
 
 
 if __name__ == "__main__":
-    for part in (again, ticking, writes, slow, reloads, tables, ticks): print("--", part.__name__); part()
+    for part in (again, ticking, writes, slow, reloads, reloads_again, tables, ticks): print("--", part.__name__); part()
     print(f"{good}/{good + bad}"); sys.exit(bool(bad))

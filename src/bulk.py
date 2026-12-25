@@ -56,7 +56,7 @@ def rewritten(value, got):
 
 
 class Bulk:
-    DO, stood = {"each"}, None
+    DO, stood, window, slow = {"each"}, None, None, SLOW
     SHORT = '''each: "all of these", "every ...", "the first three": one step, never single clicks. {"do":"each","id":12,"only":"about cats"} this button on every item that fits, also further down; "most":3. {"do":"each","rows":"clipboard","then":[14]} a form filled once per row, 14 saves it. No say.
 More: certain ids, a second button after each, columns by hand, rows he did himself.'''
     WHEN = re.compile(r"(?i)\b(?:(?:delete|remove|archive|mark|like|unlike|follow|unfollow|unsubscribe|(?:un)?tick|check|uncheck|accept|decline|mute|add|star|report)\b.*\b(?:all|every\w*|each|these|those|(?:first|last|next) (?:\d+|two|three|four|five|six|ten|dozen)))\b")          # his words that need all of PROMPT at once
@@ -828,8 +828,8 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                 out.append((hit[0], n))
             else:
                 lost.append(rows[0][n])
-        if lost:
-            raise Trouble(f"no field of the same name for {', '.join(map(repr, lost[:12]))}. The first row is {json.dumps(rows[0][:12], ensure_ascii=False)}, the fields are "
+        if lost or not out:                 # with nothing to fill in, the empty form would be sent off once for each row
+            raise Trouble(f"no field of the same name for {', '.join(map(repr, lost[:12])) or 'any column'}. The first row is {json.dumps(rows[0][:12], ensure_ascii=False)}, the fields are "
                           f"{', '.join(f'{i} {name(r)!r}' for i, r in list(fields.items())[:20])}. Say with fill which goes where, by column name or number")
         return out, rows[1:]
 
@@ -1072,15 +1072,15 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
 
     def saved(self, here, item, before):
         """Did the form take it? It empties itself, goes away, or shows the row somewhere else. A page that every save loads anew has no form for a moment, and what went wrong is said on the new one."""
-        gone, start, full = None, time.perf_counter(), [(row, value) for row, value in here if value and row["role"] == "Edit"]
+        gone, still, start, full = None, 0, time.perf_counter(), [(row, value) for row, value in here if value and row["role"] == "Edit"]
         old = {r.get("label") for r in before.values() if r}
         if self.stood is None:              # what came up later can be why the row before this one was not taken, and it can say the same about this one
             self.stood = old
         label = flat((item.get("row") or {}).get("label"))
-        had = any(r and r["role"] in PRESS and flat(r["label"]) == label for r in before.values())
+        had, loading = any(r and r["role"] in PRESS and flat(r["label"]) == label for r in before.values()), getattr(self.window, "loading", bool)
         while True:
             said = [r["label"] for i, r in self.seen().items() if i not in before and r["role"] in ("Text", "ListItem", "DataItem") and r["label"]]
-            why, t = next((x for x in said if x not in self.stood and bad(x) and not (gone and x in old)), None), time.perf_counter() - start
+            why, t = next((x for x in said if x not in self.stood and bad(x)), None), time.perf_counter() - start
             if why and t > .25:
                 return why[:100]
             if not why:
@@ -1088,11 +1088,11 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                 there = [(self.now(row, rows), value) for row, value in full]
                 if any(r and not self.holds(r, value) for r, value in there) or self.listed(item, [x for x in said if not ASKS.search(x)]):
                     return None
-                if not all(r for r, _ in there):
-                    gone = gone or time.perf_counter()
-                    if not self.web or time.perf_counter() - gone > .6:
-                        return None
-            if t > 3 and (why or t > SLOW or not had or any(r["role"] in PRESS and flat(r["label"]) == label and r.get("enabled") is not False for r in rows)):       # its button is off or says "Saving...": then it is still at it
+                gone = None if all(r for r, _ in there) else gone or time.perf_counter()
+                still = time.perf_counter() if gone and self.web and loading() else still
+                if gone and (not self.web or time.perf_counter() - max(gone, still) > .6 or time.perf_counter() - gone > 6):
+                    return None
+            if t > 3 and (why or t > self.slow or not loading() and (not had or any(r["role"] in PRESS and flat(r["label"]) == label and r.get("enabled") is not False for r in rows))):       # its button is off or says "Saving...", or the browser waits for the next page: then it is still at it
                 return next((x[:100] for x in said if x not in old and ASKS.search(x)), "the form did not react")
             self.terppilot.check()
             time.sleep(.04)

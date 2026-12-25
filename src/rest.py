@@ -528,6 +528,8 @@ class Filler(bulk.Bulk):
         self.tap(hits[0])
 
     def saved(self, here, item, before):
+        if self.plan.stays:                 # and many a button is off as long as nothing new stands in the form: that is no slow server
+            self.slow = 3
         why = super().saved(here, item, before)
         if why == "the form did not react" and self.plan.stays:         # it keeps what was typed, so nothing tells
             self.silent, why = True, None
