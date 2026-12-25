@@ -363,10 +363,17 @@ def hear(o):
         BatchedInferencePipeline = light.whisper().BatchedInferencePipeline
         cut = sound if o.get("words") else np.concatenate([piece(k) for k in keep])
         said, total, other = [], len(cut) / rate, o.get("tongue", "en") != "en" and bool(ears.many())
-        for s in BatchedInferencePipeline(ears.load(other=other)).transcribe(cut, language=None if other else "en", beam_size=2, batch_size=4, word_timestamps=True)[0]:
-            if s.no_speech_prob < .7 and not ears.NOTHING.fullmatch(s.text.strip()):
-                said += [(w.start, w.end, w.word.strip()) for w in s.words if w.word.strip()]
-            tell(.2 + .8 * s.end / total)
+        for device in dict.fromkeys(("cpu" if o.get("device") == "cpu" else "auto", "cpu")):
+            try:
+                said = []
+                for s in BatchedInferencePipeline(ears.load(device=device, other=other)).transcribe(cut, language=None if other else "en", beam_size=2, batch_size=4, word_timestamps=True)[0]:
+                    if s.no_speech_prob < .7 and not ears.NOTHING.fullmatch(s.text.strip()):
+                        said += [(w.start, w.end, w.word.strip()) for w in s.words if w.word.strip()]
+                    tell(.2 + .8 * s.end / total)
+                break
+            except RuntimeError:            # a small card, or one that a model at home or a game fills: four pieces at once need more room than the short test when it was loaded
+                if device == "cpu":
+                    raise
         if o.get("words"):                  # for clips: every word and when it is said, in the time of the recording
             out["words"] = [(round(x + a, 2), round(y + a, 2), t) for x, y, t in said]
         else:
@@ -454,9 +461,10 @@ class Job:
 
     def helper(self, what, o, step):
         """look or hear, and what came of it."""
-        import tongue                           # that process does not know which language he has chosen
+        import parts                            # that process does not know what he has chosen
+        import tongue
         with tempfile.TemporaryFile() as err:
-            p, out = self.start([sys.executable.replace("pythonw.exe", "python.exe"), str(Path(__file__).resolve()), what, json.dumps(dict(o, tongue=tongue.pick))], stderr=err), None
+            p, out = self.start([sys.executable.replace("pythonw.exe", "python.exe"), str(Path(__file__).resolve()), what, json.dumps(dict(o, tongue=tongue.pick, device=parts.now()["ears"]["device"]))], stderr=err), None
             for line in p.stdout:
                 if line.startswith(b"{"):
                     m = json.loads(line)

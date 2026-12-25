@@ -99,7 +99,7 @@ def load(use="auto", device="auto", other=False, want=None, tell=None):
         whole = bool(ctypes.util.find_library("cudnn_ops64_9.dll"))
     WhisperModel = light.whisper().WhisperModel
     english = other == "translate"
-    if other and not many(use, device, english):
+    if other and not (many(use, device, english) or many(use, "auto", english)):
         raise RuntimeError("the speech model for other languages is not on this PC")
     try:
         if device == "cpu":
