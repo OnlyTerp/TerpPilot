@@ -197,12 +197,18 @@ def mind(role, m, ask):
             made.pop().close()
 
 
+SLOW = 2             # seconds for a sentence, from when on the wait is a nuisance
 LISTEN = """import json, os, sys, time
 sys.path.insert(0, sys.argv[1])
 import ears
 t = time.perf_counter()
 model = ears.load(*sys.argv[2:])
-print(json.dumps([model.model.device, time.perf_counter() - t, getattr(model, "why", "")]), flush=True)
+took = [time.perf_counter() - t]
+for _ in range(2 * hasattr(model.model, "encode")):         # how long he waits for each sentence. The first one takes longer
+    t = time.perf_counter()
+    ears.read(model, ears.np.zeros(2 * ears.RATE, ears.np.float32))
+    took[1:] = [time.perf_counter() - t]
+print(json.dumps([model.model.device, getattr(model, "why", ""), *took]), flush=True)
 os._exit(0)"""
 
 
@@ -229,13 +235,16 @@ def ears(s):
             return
         if r.returncode:
             raise RuntimeError(r.stderr.strip().splitlines()[-1])
-        where, took, why = json.loads(r.stdout.splitlines()[-1])
+        where, why, took, *each = json.loads(r.stdout.splitlines()[-1])
         import parts
         if want == "server":
             row("Your speech server", where == "server", f"{parts.told(s)['ears']}, answers in {took:.1f} s" if where == "server" else f"nothing at {s['ears']['address']} writes down what it hears", "Start the server, or choose other ears in the settings"
                 + ("" if where == "nowhere" else ". Until then this PC hears by itself"), needed=where == "nowhere" and s["voice"]["use"] == "local")
             return
-        row("Speech recognition on this PC", True, f"{'on the graphics card' if where == 'cuda' else 'on the processor'}, loads in {took:.1f} s")
+        row("Speech recognition on this PC", True, f"{'on the graphics card' if where == 'cuda' else 'on the processor'}, loads in {took:.1f} s" + (f", writes a sentence down in {each[0]:.1f} s" if each else ""))
+        if each and each[0] > SLOW:
+            row("Quick enough to hear you", False, f"each sentence takes {each[0]:.1f} s", "Close programs that keep this PC busy" + ("" if want == "tiny" or where == "cuda" else
+                '. If it stays like this: write use = "tiny" under [ears] in data/setup.toml, then run .\\install.cmd -Keep. That model is twice as quick and makes more mistakes'), needed=False)
         if where != "cuda" and s["ears"]["device"] != "cpu" and shutil.which("nvidia-smi") and not parts.at_home(s["brain"]):       # a model at home needs the card more
             import configure
             if list(HERE.parent.glob(".venv/Lib/site-packages/nvidia/cudnn")):          # what it needs is here, so fetching it again changes nothing

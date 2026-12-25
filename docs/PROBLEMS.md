@@ -93,7 +93,7 @@ Say "undo that", which puts back your whole last request. Then say "that was wro
 Apps that paint themselves are read from their picture, so small or unusual text can be missed. In programs made with Tk it cannot choose from menus and drop-down lists. Programs that run as administrator cannot be worked by one that does not. Firefox is read like Chrome from version 143 on; in an older one it does not know the tabs or the address. Nobody has tried it in the real Firefox yet, so [tell us](https://github.com/OnlyTerp/TerpPilot/issues/new/choose) how it goes.
 
 **It is slow.**
-With a local model, look at [LOCAL.md](LOCAL.md#when-it-does-not-work): usually part of the model is on the processor. With a plan, the connection and the hour of the day matter. Short commands should always be quick; if they are not, run the health check.
+With a local model, look at [LOCAL.md](LOCAL.md#when-it-does-not-work): usually part of the model is on the processor. With a plan, the connection and the hour of the day matter. Short commands should always be quick; if they are not, run the health check. It says how long this PC needs to write down a sentence, and what helps when that is too long.
 
 **It was quick, and after days it is slow.**
 Choose Quit from the icon next to the clock and open it again. Settings, notes and timers stay. An agent that is still at work stops, and goes on when you say so. If it is as slow after that, how long it was open is not the reason: see "It is slow" above. While nobody speaks it should take 1 to 2 % of one processor core, with a voice and a brain in the cloud or local ones that rest. If the fan stays loud long after your last word, please report that.
