@@ -91,6 +91,10 @@ def plain():
     made.xlsx(ROOT / "shifts.xlsx", [("Who", "Begins", "Seen", "Worked", "Price", "Day"), ("Ada", 0.4375, 45717 + 14.5 / 24, 1.5625, 0.4375, 45717.9), ("Ben", 17 / 24, 45717, 0.3333333333333333, 12, 45718), ("Cy", 0, 45717.999999, 2, 0, 45718)], looks={1: 20, 2: "yyyy\\-mm\\-dd h:mm;@", 3: "[h]:mm", 4: '0.00 "h"', 5: 14})
     check("a time of day in a sheet is told as a time, also behind a date, and hours that go on after 24", lambda: [r[1].split(": ", 1)[1] for r in papers.packed(str(ROOT / "shifts.xlsx"), "xlsx")][1:] == ["Ada | 10:30 | 2025-03-01 14:30 | 37:30 | 0.4375 | 2025-03-01", "Ben | 17:00 | 2025-03-01 | 8:00 | 12 | 2025-03-02", "Cy | 0:00 | 2025-03-02 | 48:00 | 0 | 2025-03-02"]
           or print(list(papers.packed(str(ROOT / "shifts.xlsx"), "xlsx"))))
+    big = ROOT / "big.txt"
+    for mark in ("", "\ufeff"):
+        for more in ("", "x"):
+            big.write_bytes((mark + more + "\u0436" * (papers.MOST // 2 + 9)).encode()); check(f"a file that is cut in the middle of a letter stays readable{', with a mark at its front' * bool(mark)}{', one letter further' * bool(more)}", lambda: next(papers.plain(str(big), "txt"))[1].strip("x\u0436") == "")
     check("keys, card and social security numbers are not kept", lambda: (lambda t: "4111" not in t and "sk-ant" not in t and "keep me" in t)(papers.bits([("", "keep me 4111 1111 1111 1111 and " + "sk-ant-" + "api03-abcdefghijklmnopqrstuvwxyz0123456789", "")])[0][1]))
     check("a long line is cut between words and nothing gets lost", lambda: (lambda b: max(len(x) for _, x in b) <= papers.BIT and " ".join(x for _, x in b).split() == [f"w{i}" for i in range(3000)])(papers.bits([("", " ".join(f"w{i}" for i in range(3000)), "")])))
     long, few = ROOT / "bank.csv", ROOT / "milk.csv"; few.write_text("Thing;Price\nMilk;2\n", "utf-8"); long.write_text("Date;What;Amount\n" + "".join(f"2026-01-05;Shop {i};{i},00\n" for i in range(25000)) + "2026-12-01;Rossi Garage;412,50\n", "utf-8"); made.xlsx(ROOT / "bank.xlsx", [("What", "Amount"), *((f"Shop {i}", i) for i in range(25000)), ("Rossi Garage", 412)], "Year")

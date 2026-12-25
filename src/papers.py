@@ -256,8 +256,8 @@ def plain(path, ext):
     else:
         try:
             text = raw.decode("utf-8-sig")
-        except UnicodeDecodeError as e:         # cut in the middle of a letter, or older than UTF-8
-            text = raw[:e.start].decode("utf-8-sig") if len(raw) == MOST and e.start > MOST - 4 else raw.decode("cp1252", "replace")
+        except UnicodeDecodeError as e:         # cut in the middle of a letter, or older than UTF-8. e.object: without the mark at the front, which e.start does not count either
+            text = e.object[:e.start].decode() if len(raw) == MOST and e.start > len(e.object) - 4 else raw.decode("cp1252", "replace")
     if "\0" in text[:2000]:
         raise Unread("it is not text")
     if ext in ("csv", "tsv"):
