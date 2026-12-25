@@ -225,6 +225,8 @@ def figures_read(m):
     count = "".join(str(int(n[0]) + i) for i in range(len(n)))[:len(n)]
     if len(n) < (3 if cue else 4) or said.count(",") > len(n) // 3 or not cue and (n == count or n[::-1] == "".join(str(int(n[-1]) + i) for i in range(len(n)))[:len(n)]):
         return None                                 # somebody counts, up or down
+    if "," in said and not cue and n[:len(n) // 2] == n[len(n) // 2:]:
+        return None                                 # "one two, one two, is this on?"
     if said[:2].casefold() == "oh" and len(n) < 6 and not cue or re.match(r" of\b", text[m.end():]) or name(m, "run") and not starts(m):
         return None
     if BEHIND.match(text, m.end()):                 # "five five five twelve thirty four": which figures are meant is not plain

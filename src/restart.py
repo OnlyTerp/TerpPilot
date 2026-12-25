@@ -67,7 +67,7 @@ BREAK = r"(?:,|\.\.\.|…| ?[\u2014\u2013]| -)"
 WORDS = r"(?<![\w'’-])((?:[\w'’]+ ){1,5}?"
 OPEN = re.compile(rf"{WORDS}(?:{DETS}))(?:{BREAK}|\.)? \1(?= \w)", re.I)                       # "of the, of the": nothing can end with "the"
 TO = re.compile(rf"{WORDS}to){BREAK}? \1(?= \w)", re.I)
-SUBJECT = re.compile(rf"(?<![\w'’-])((?:(?:i|we) think|if|when|because|while|since|so|but|and|that) (?:i|we|they|he|she)|(?:(?:i|we) think|if|when|because|while|since) (?:you|it)){BREAK}? \1(?=(?:['’]\w+)? \w)", re.I)
+SUBJECT = re.compile(rf"(?<![\w'’-])((?:i|we|you|they|he|she) just|(?:(?:i|we) think|if|when|because|while|since|so|but|and|that) (?:i|we|they|he|she)|(?:(?:i|we) think|if|when|because|while|since) (?:you|it)){BREAK}? \1(?=(?:['’]\w+)? \w)", re.I)
 SHOULD = re.compile(r"(?<![\w'’-])((?:i|we|you|they|he|she|it) (?:should|would|could|must|might|need|want|have|had|was|were|don['’]t|didn['’]t|can['’]t|couldn['’]t))(?: \1(?= \w)|, \1(?= \w+ing\b))", re.I)
 THINK = re.compile(rf"(?<![\w'’-])((i|we) (?:think|guess|suppose|hope)) that{BREAK} \1(?= \w)", re.I)
 SOFT = re.compile(r"(?:(?:so|and|but|well|then|now|maybe|okay|yeah|actually|really|honestly|i think|i guess|i hope),? )*$", re.I)
@@ -85,7 +85,7 @@ def opened(m):
 
 # ---- stutters and words that were cut off ------------------------------------------
 STUTTER = re.compile(r"(?<![\w-])(([^\W\d_]{1,2})-(?:\2-)+)(\2[a-z]+)(?![\w-])", re.I)
-SMALL = re.compile(r"(?<![\w-])([a-z])-(but|because|and|the|this|that|they|there|then|we|what|when|where|was|were|with|will|would|you|your|is|it|i|so|can|could|my|he|she|do|don['’]t|not|to)(?![\w-])", re.I)
+SMALL = re.compile(r"(?<![\w-])([a-z]|[cstw]h)-(mean|me|make|maybe|coming|come|going|go|get|got|have|had|how|here|home|hello|help|please|people|really|right|said|say|see|she|should|some|something|sorry|stop|still|take|tell|thank|thanks|think|thing|today|tomorrow|too|two|want|way|well|why|who|yes|yeah|yesterday|no|never|need|now|like|let|look|last|just|very|did|does|for|from|find|feel|friend|but|because|and|the|this|that|they|there|then|we|what|when|where|was|were|with|will|would|you|your|is|it|i|so|can|could|my|he|she|do|don['’]t|not|to)(?![\w-])", re.I)
 CUT = re.compile(r"(?<![\w'’-])((?:[\w'’]+ ){1,3})([^\W\d_]+)-,? \1([\w'’]+)(?![\w'’-])", re.I)
 CUT_ONE = re.compile(r"(?<![\w'’-])([^\W\d_]{2,})-,? (\1[\w'’]+)(?![\w'’-])", re.I)
 
@@ -155,7 +155,7 @@ def um(text):
 
 def smooth(text):
     text = again(STUTTER, lambda m: like(m[1], m[3]) if m[3][1:].islower() else None, text)
-    text = again(SMALL, lambda m: like(m[1], m[2]) if m[1].casefold() == m[2][0].casefold() and len(m[1] + m[2]) > 1 else None, text)
+    text = again(SMALL, lambda m: like(m[1], m[2]) if m[2].casefold().startswith(m[1].casefold()) and len(m[1] + m[2]) > 1 else None, text)
     text = again(CUT, lambda m: m[1] + m[3], text)
     text = again(CUT_ONE, lambda m: like(m[1], m[2]), text)
     text = again(FILL, filler, again(TWO, lambda m: m[1], text))
@@ -228,7 +228,7 @@ def swapped(text):
         put, rest = like(head[spot:], " ".join(put)), text[m.end():]
         if head[spot].islower() and put[:1].isupper() and flat(put.split()[0]) in PREP | DET:
             put = put[0].lower() + put[1:]
-        if m[1] != "." and m[4] == "," and flat(old[0]) not in ASKS and (n < len(old) or flat(re.match(r",?\s*([\w'’]*)", rest)[1]) in AUX | {"called", "said", "says", "came", "went"}) and not re.match(r",(?:$| [\w'’]+,| (?:i|we|you|he|she|they|it)\b)", rest, re.I):         # the comma only closed the remark, unless a sentence of its own comes now: "red, no, white, we're having fish"
+        if m[1] != "." and m[4] == "," and flat(old[0]) not in ASKS and (n < len(old) or flat(re.match(r",?\s*([\w'’]*)", rest)[1]) in AUX | {"called", "said", "says", "came", "went", "wants", "needs", "has", "looks", "gets", "asks"}) and not re.match(r",(?:$| [\w'’]+,| (?:i|we|you|he|she|they|it)\b)", rest, re.I):         # the comma only closed the remark, unless a sentence of its own comes now: "red, no, white, we're having fish"
             rest = rest[1:]
         text, at = head[:spot] + put + rest, spot + 1
     return text

@@ -59,7 +59,7 @@ DASHED = re.compile(r"((?<!\bour )(?<!\bthe )(?<!\ba )\bnew line\b[,.:]?|\n)\s*d
 SIGNED = re.compile(r"(?:^|\n|[.!?] )(?:(?i:(?:kind |best |warm )?regards|best(?: wishes)?|cheers|(?:many )?thanks|thank you|sincerely(?: yours)?|yours(?: (?:sincerely|faithfully|truly))?|love)),?(?:\n(?:(?:Dr|Mrs?|Ms|Prof)\. )?(?:[A-Z]\. ?)*[A-Z][\w'\u2019-]*(?: (?:[A-Z]\.(?= )|[A-Z][\w'\u2019-]*|of|and|the|for)){0,4}(?<!\bJr)(?<!\bSr)(?<!\bInc)(?<!\bLtd)\.?){1,3}$")          # a name under a letter is no sentence
 MARKS = [(re.compile(rf"[,.]?\s*{NOT_THIS}\b{name}\b[.,?!]*", re.I), mark) for name, mark in
          (("question mark", "?"), ("exclamation (?:mark|point)", "!"), ("full stop", "."), ("semi ?colon", ";"))]
-MARKS += [(re.compile(rf",?(?<!oxford)\s*{NOT_THIS}\bcomma\b[,.]*", re.I), ","), (re.compile(rf",?\s*{NOT_THIS}\bcolon[,:.]", re.I), ":"), (re.compile(r"(?<=[.!?])\s+period(?:\.|$)", re.I), ""),
+MARKS += [(re.compile(rf",?\s*{NOT_THIS}\bcolon(?=,? (?:new (?:line|paragraph)|(?:first |next )?bullet point)\b)", re.I), ":"), (re.compile(rf",?(?<!oxford)\s*{NOT_THIS}\bcomma\b[,.]*", re.I), ","), (re.compile(rf",?\s*{NOT_THIS}\bcolon[,:.]", re.I), ":"), (re.compile(r"(?<=[.!?])\s+period(?:\.|$)", re.I), ""),
           (re.compile(r",? open paren(?:thes[ie]s)?,? (.+?),? close paren(?:thes[ie]s)?\b", re.I), r" (\1)")]
 QUOTES = [re.compile(p, re.I) for p in (
     r",?\s*\b(?<!\bin )(?:open )?quotes?\b[,:]?\s+(.+?)[,.]?\s*\b(?<!\bthe )(?<!\ban )(?<!\bthat )(?:un-?quote|end (?:of )?quote|close quotes?(?! (?:with|around|after|before|from|of)\b))\b,?",
@@ -142,12 +142,14 @@ def swapped(head, middle, after, number, twice=False):
     return then[0] in JOINS or number and then[0] not in VERBS and (len(then) == 1 or then[1] in JOINS)
 
 
-JOINT = re.compile(r" (?:to|and|or|by|of|out of|through|until|till) | ?[\u2013-] ?", re.I)
+JOINT = re.compile(r" (?:to|and|or|by|for|in|of|out of|through|until|till) | ?[\u2013-] ?", re.I)
 
 
 def pieced(kind, left, old, middle, new, after):
     """Would only one piece of a date, a phone number or a range be changed? Out comes a number that nobody said: "5/12/2027, no, 5/13/2027" was 5/12/5/13/2027. When in doubt it stays as he said it."""
     near, joint = last_of(kind, left), JOINT.match(after)
+    if kind == 2 and middle.strip() and re.match(rf" {NUMBER}\b", after, re.I):
+        return True                                     # "a seven start, make that six thirty": the time is longer than what gives way
     if near and joint and JOINT.fullmatch(left, near[1]) and KINDS[kind].match(after, joint.end()):
         return True                                     # "9 to 5, no, 9 to 6"
     if kind != 2:
@@ -200,6 +202,8 @@ def corrected(text):
         middle, after, twice = head[spot[1]:], rest[size:], False
         more = re.match(r"[^,.!?;\n]*", after)[0]
         was, now = ([re.sub(r"\W", "", w).casefold() for w in x.split()] for x in (middle, more))
+        if was and now and head[slice(*spot)].casefold() in ("one", "1") and now[0] == was[0] + "s":
+            was[0] = now[0]                             # "one kill, no, two kills"
         whole = bool(was and now[:len(was)] == was and (len(now) == len(was) or now[len(was)] in JOINS))      # "25 Oak Street, no, 26 Oak Street"
         if VERBS.intersection(was) and not whole and not cue or re.search("00$|hundred$|thousand$|illion$", rest[:size]) and after.strip() in ("and", "point"):
             continue                                    # "Monday morning is bad, actually Tuesday morning is good" says two things, and "one hundred and" is half a number
@@ -216,7 +220,7 @@ def corrected(text):
             continue
         if m[1] == "," and not middle and not ((more := CUE.match(after)) and more[2]):          # "ten, no, eleven, no, twelve": the next one needs its comma
             again = head[spot[1]:].strip()
-            after = re.sub(rf"^((?: {re.escape(again)})?),(?= )(?! (?:i|we|you|he|she|they|it)\b)", r"\1", after, flags=re.I)       # the comma only closed the remark, unless a sentence of its own comes now: "red, no, white, we're having fish"
+            after = re.sub(rf"^((?: {re.escape(again)})?),(?= )(?! (?:i|we|you|he|she|they|it|ring|knock|ask|call|text|bring|mind|check|don't|but|so)\b)", r"\1", after, flags=re.I)       # the comma only closed the remark, unless a sentence of its own comes now: "red, no, white, we're having fish"
         new, old = rest[:size], head[slice(*spot)]
         if kind == 2 and re.fullmatch(r"\d[\d,]*(?:[.:]\d+)?", new) and re.match(figures.FREE_SUM, after):          # "$50, no, 60" is money still
             new = (old[0] if old[0] in "$\u20ac\u00a3" else "") + new + (sign[0] if (sign := re.search(r"%$| ?[ap]\.?m\b\.?$", old, re.I)) else "")
