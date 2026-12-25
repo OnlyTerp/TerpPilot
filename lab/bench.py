@@ -422,8 +422,8 @@ def main():
     elif kind == "hand": who = Hand(args[1] if len(args) > 1 else "by hand")
     elif kind == "command": who = Command(args[1], theirs)
     else:
-        import parts; from brain import DEFAULT, make as brain_of; from pilot import DESK, SYSTEM
-        model = args[1] if len(args) > 1 else DEFAULT; where = next((a for a in args if a.startswith("http")), None); effort = {"effort": a[7:] for a in given if a.startswith("effort=")}
+        import parts; from brain import make as brain_of; from pilot import DESK, SYSTEM
+        model = args[1] if len(args) > 1 else sums.first(kind); where = next((a for a in args if a.startswith("http")), None); effort = {"effort": a[7:] for a in given if a.startswith("effort=")}
         if extra := {k: json.loads(v) for k, _, v in (a[6:].partition(":") for a in given if a.startswith("extra="))}: effort["extra"] = extra
         setup = dict(brain=parts.mind(dict(use=dict(codex="chatgpt").get(kind, kind), model=model, **({"address": where} if where else {}), **effort), 0, parts.FILE))
         def fresh(task): b = brain_of("brain", SYSTEM + DESK, setup=setup); b.ask('Warm up. Reply with {"do":"look"} only.'); return b
@@ -431,7 +431,7 @@ def main():
     who.careless = kind == "hasty"
     about = dict(who.about, test=version, date=time.strftime("%Y-%m-%d"), tasks=len(todo), of=len(jobs_), **sums.made_with(), **(dict(set=Path(which).name) if which else {}), **(dict(control=True) if kind in ("key", "hasty", "nobody") else dict(theirs=True) if kind in ("command", "hand") else {}))
     if "aloud" in given: import spoken; return spoken.main(todo, who, about, SCRATCH)
-    model, files, wrong = re.sub(r"[^a-z0-9.-]+", "-", (who.about["model"] or who.about["name"]).lower()), [], []
+    model, files, wrong = sums.filed(who.about["model"] or who.about["name"]), [], []
     try:
         for n in range(runs):
             results, out = [], SCRATCH / f"bench-{'second-' if sealed else ''}{model}-{time.strftime('%Y%m%d-%H%M%S')}.json"; files.append(out)

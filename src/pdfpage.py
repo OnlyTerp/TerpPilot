@@ -36,6 +36,13 @@ def flat(text):
     return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", str(text))).strip()
 
 
+def there(x):
+    """An entry of a PDF, or nothing. "null" and a number that leads nowhere, as programs leave behind for what they took out, both mean that there is none. For pypdf that is an object, and one that counts as true."""
+    from pypdf.generic import NullObject
+    x = None if x is None else x.get_object()
+    return None if isinstance(x, NullObject) else x
+
+
 def mul(a, b):
     """First a, then b."""
     return (a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3],
@@ -68,9 +75,9 @@ class Print:
 
     def __init__(self, page, doc):
         self.chars, self.across, self.down, self.slants, self.fonts = [], [], [], [], {}
-        self.end, body = time.perf_counter() + READ / 2, page.get("/Contents")
+        self.end, body = time.perf_counter() + READ / 2, there(page.get("/Contents"))
         if body is not None:
-            self.walk(body.get_object(), page.get("/Resources") or {}, turned(page), doc)
+            self.walk(body, there(page.get("/Resources")) or {}, turned(page), doc)         # a page with lines only has no resources, or empty ones
         self.across, self.down, self.rows = joined(self.across), joined(self.down), rows(self.chars)
 
     def font(self, res, name):
@@ -86,7 +93,7 @@ class Print:
 
     def walk(self, body, res, m, doc, deep=0):
         from pypdf.generic import ContentStream
-        res, stack, tm, line, path, at = res.get_object(), [], SAME, SAME, [], (0, 0)
+        res, stack, tm, line, path, at = there(res) if res else {}, [], SAME, SAME, [], (0, 0)
         now = dict(m=m, font=None, size=1.0, Tc=0.0, Tw=0.0, Tz=100.0, TL=0.0, Ts=0.0)
 
         def show(raw):
@@ -257,11 +264,11 @@ class Form:
         try:
             reader = pypdf.PdfReader(io.BytesIO(raw))
             self.lock, root = self.unlock(reader), reader.trailer["/Root"]
-            acro = (root.get("/AcroForm") or pypdf.generic.DictionaryObject()).get_object()
+            acro = there(root.get("/AcroForm")) or pypdf.generic.DictionaryObject()
             if str(root.get("/NeedsRendering")) == "True" or "/XFA" in acro and not acro.get("/Fields"):
                 raise Closed("this form only works in Adobe's own Acrobat Reader, so I cannot fill it in")
             self.doc = pypdf.PdfWriter(clone_from=reader)
-            self.acro = (self.doc.root_object.get("/AcroForm") or pypdf.generic.DictionaryObject()).get_object()
+            self.acro = there(self.doc.root_object.get("/AcroForm")) or pypdf.generic.DictionaryObject()
             self.pages, self.prints, self.blanks = list(self.doc.pages), {}, []
             self.find()
         except Closed:
@@ -309,8 +316,8 @@ class Form:
 
     def widgets(self):
         for n, page in enumerate(self.pages):
-            for a in page.get("/Annots") or []:
-                w = a.get_object()
+            for a in there(page.get("/Annots")) or []:
+                w = there(a)
                 if w and w.get("/Subtype") == "/Widget":
                     yield n, w
 
@@ -507,7 +514,7 @@ class Form:
     def overlay(self, page, body):
         """Over what is printed, whatever state the page's own drawing leaves behind."""
         from pypdf.generic import ArrayObject, DictionaryObject, NameObject as N, StreamObject
-        res = DictionaryObject((page.get("/Resources") or DictionaryObject()).get_object())
+        res = DictionaryObject(there(page.get("/Resources")) or {})
         for kind, new in (("/Font", self.used), ("/XObject", self.pictures)):
             res[N(kind)] = DictionaryObject({**(res.get(kind) or DictionaryObject()).get_object(), **{N(k): v for k, v in new.items()}})
         page[N("/Resources")] = res
@@ -516,7 +523,7 @@ class Form:
             s = StreamObject()
             s.set_data(data)
             return self.doc._add_object(s)
-        had = page.raw_get("/Contents") if "/Contents" in page else ArrayObject()
+        had = page.raw_get("/Contents") if there(page.get("/Contents")) is not None else ArrayObject()
         had = list(had.get_object()) if isinstance(had.get_object(), ArrayObject) else [had]
         turn = " ".join(f"{x:.4f}" for x in back(turned(page)))
         page[N("/Contents")] = ArrayObject([piece(b"q\n"), *had, piece(f"\nQ q {turn} cm\n".encode() + body + b"\nQ")])

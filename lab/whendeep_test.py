@@ -71,10 +71,16 @@ def spoken(h, m, night=True):
     ways += [f"{word(h12)} {'oh ' if m < 10 else ''}{word(m)} {{}}"] * bool(m)
     ways += [f"{R.choice([word(m), str(m), word(m) + ' minutes'])} {R.choice(['past', 'after'])} {word(h12)} {{}}"] * (0 < m < 30) + [f"half past {word(h12)} {{}}", f"half past {h12} {{}}"] * (m == 30) + [f"{R.choice(['quarter', 'a quarter'])} past {h12} {{}}"] * (m == 15)
     if m > 30 and h12 != 11:                    # "ten to twelve am" is before noon for one and before midnight for the other
-        ways += [f"{R.choice([word(60 - m), str(60 - m), word(60 - m) + ' minutes'])} {R.choice(['to', 'till', 'before', 'of'])} {word(h12 % 12 + 1)} {{}}"] + [f"{R.choice(['quarter', 'a quarter'])} to {h12 % 12 + 1} {{}}"] * (m == 45)
+        left, way = 60 - m, R.choice(["to", "till", "before", "of"]); bare = left > 12 or left in (5, 10) or way in ("before", "of")        # "seven to eight" can be from seven to eight, so it is no 7:53
+        ways += [f"{R.choice([word(left), str(left)] * bare + [word(left) + ' minutes'])} {way} {word(h12 % 12 + 1)} {{}}"] + [f"{R.choice(['quarter', 'a quarter'])} to {h12 % 12 + 1} {{}}"] * (m == 45)
     sure = [f"{h:02}:{m:02}"] * (h < 10 or h > 12) + [f"{h}{m:02}"] * (h > 12)
     way = R.choice(ways + sure * 2 + ["noon", "midday"] * (h == 12 and not m) * 3)
     return way.format(R.choice(parts) if " {}" in way else parts[0])
+
+
+def small(text, now):
+    """At half past midnight "tomorrow" is after this night for most, and the day after it for the calendar: that is a question."""
+    return now.hour < 4 and re.search(r"\btomorrow\b", text) is not None
 
 
 def dates(day, today):
@@ -103,8 +109,8 @@ def once():
         for now in NOWS:
             for _ in range(12):
                 n = R.choice([0, 1, 1, 2, 3, 6, 7, 14, R.randrange(8, 60), R.randrange(60, 366)]); day = now.date() + D * n; h, m = R.choice([(0, 5), (12, 0), (23, 59), (R.randrange(24), R.choice([0, 15, 30, 45, R.randrange(60)]))])
-                name, t, task = R.choice(dates(day, now.date())), spoken(h, m, False), R.choice(TASKS); want = dt.datetime.combine(day, dt.time(h, m)); over = want <= now
-                if over and WEEK[day.weekday()] in name: want, over = want + 7 * D, False          # today's is over: he means the next one
+                name, t, task = R.choice(dates(day, now.date())), spoken(h, m, False), R.choice(TASKS); want = dt.datetime.combine(day, dt.time(h, m)); over = want <= now or small(name, now)
+                if over and not small(name, now) and WEEK[day.weekday()] in name: want, over = want + 7 * D, False          # today's is over: he means the next one
                 text = R.choice([f"remind me {name} at {t} to {task}", f"remind me at {t} {name} to {task}", f"remind me {name} to {task} at {t}", f"{name} at {t} remind me to {task}", f"wake me up {name} at {t}", f"set an alarm for {t} {name}"])
                 step, got = rings(text, now)
                 yield (text, str(now)), step is None if over else step and (step["at"], step["on"]) == (f"{h:02}:{m:02}", want.date().isoformat()) and got == there(want), step
@@ -116,7 +122,7 @@ def once():
                 for n in (0, 1, 2, 5):
                     day = now.date() + D * n; name = {0: "tonight", 1: "tomorrow night"}.get(n, f"on {WEEK[day.weekday()]} night"); want = dt.datetime.combine(day, dt.time(h, 30)); text = f"remind me {name} at {h % 12 or 12}:30 to call"
                     if h < 5 and not (n == 0 and want > now): want += D
-                    step, got = rings(text, now); yield (text, str(now)), step is None if want <= now else got == there(want), step
+                    step, got = rings(text, now); yield (text, str(now)), step is None if want <= now or small(name, now) else got == there(want), step
     many("the night goes on after midnight: Friday night at half past one is on Saturday", night(), 700)
 
     def midnight():
@@ -145,7 +151,7 @@ def bare():
                 m = R.choice([0, 10, 30, 59]); t = R.choice([f"{h}:{m:02}", word(h) + (" " + word(m) if m else "")]); both = sorted(x if x > now else x + D for x in (now.replace(hour=h % 12, minute=m), now.replace(hour=h % 12 + 12, minute=m)))
                 step, got = rings(f"remind me at {t} to call", now); first, second = both; want = second if first.hour < 6 and first - now > 4 * H else first
                 yield (t, str(now)), got == there(want), step
-                step, got = rings(f"wake me up at {t}", now); yield ("wake", t, str(now)), got in map(there, both) and (now.hour < 18 or not 4 <= h < 11 or step["at"] < "12"), step
+                step, got = rings(f"wake me up at {t}", now); yield ("wake", t, str(now)), step is None if h == 12 and first.hour == 0 else got in map(there, both) and (now.hour < 18 or not 4 <= h < 11 or step["at"] < "12"), step
     many("a bare hour is the next one, only not hours ahead in the middle of the night; to wake up, a morning", soon(), 1200)
 
     def other():
@@ -153,8 +159,8 @@ def bare():
             for h in range(1, 13):
                 for name, n in (("tomorrow", 1), ("the day after tomorrow", 2), ("in five days", 5)):
                     for text, first in ((f"remind me {name} at {h} to call", 7), (f"wake me up {name} at {h}", 4)):
-                        want = h if h == 12 or h >= first else h + 12; step = asked(text, now); yield (text, str(now)), step and (step["at"], step["on"]) == (f"{want:02}:00", (now.date() + D * n).isoformat()), step
-    many("on another day it is by day: a reminder from 7 to 18, an alarm from 4 to 15", other(), 4000)
+                        want = h if h == 12 or h >= first else h + 12; step = asked(text, now); yield (text, str(now)), step is None if small(name, now) or "wake" in text and h < 4 else step and (step["at"], step["on"]) == (f"{want:02}:00", (now.date() + D * n).isoformat()), step
+    many("on another day it is by day: a reminder from 7 to 18, an alarm from 4 to 12, and one at 1, 2 or 3 is a question", other(), 4000)
 
     def digits():
         for now in NOWS:
@@ -162,7 +168,7 @@ def bare():
                 m = R.choice([0, 5, 30, 59])
                 for n, name in ((None, ""), (1, "tomorrow ")):
                     want = now.replace(hour=h, minute=m); want += D * (n or want <= now); text = f"remind me {name}at {h:02}{m:02} to call"
-                    step, got = rings(text, now); yield (text, str(now)), step and step["at"] == f"{h:02}:{m:02}" and got == there(want), step
+                    step, got = rings(text, now); yield (text, str(now)), step is None if small(name, now) else step and step["at"] == f"{h:02}:{m:02}" and got == there(want), step
             for t, m in (("quarter to 0", 45), ("a quarter to 00", 45), ("ten to 0", 50), ("20 minutes before 0", 40)):
                 want = now.replace(hour=23, minute=m); want += D * (want <= now); step, got = rings(f"remind me at {t} to call", now); yield (t, str(now)), got == there(want), step
     many("0605 is the morning like 06:05, and a quarter to 0 is before midnight", digits(), 1500)
@@ -203,7 +209,7 @@ def again():
         for now in NOWS:
             for _ in range(8):
                 some = sorted(R.sample(range(7), R.randrange(1, 4))); names = [WEEK[d] for d in R.sample(some, len(some))]; how, days = R.choice([*SETS.items(), *[("every " + " and ".join(names), some), ("on " + " and ".join(n + "s" for n in names), some), ("each " + " and every ".join(names), some)] * 3])
-                h, m = R.randrange(24), R.choice([0, 30, 59]); t, task = spoken(h, m, False), R.choice(TASKS); text = R.choice([f"remind me {how} at {t} to {task}", f"{how} at {t} remind me to {task}", f"remind me {how} to {task} at {t}", f"set an alarm for {how} at {t}"])
+                h, m = R.randrange(24), R.choice([0, 30, 59]); t, task = spoken(h, m, False).replace(" till ", " to "), R.choice(TASKS); text = R.choice([f"remind me {how} at {t} to {task}", f"{how} at {t} remind me to {task}", f"remind me {how} to {task} at {t}", f"set an alarm for {how} at {t}"])
                 step, got = rings(text, now); want = next(x for k in range(9) if (x := dt.datetime.combine(now.date() + D * k, dt.time(h, m))) > now and x.weekday() in days)
                 yield (text, str(now)), step and step.get("days") == list(days) and step["at"] == f"{h:02}:{m:02}" and got == there(want), step
     many("every weekday, Mondays and Thursdays, weekends: these days, and first the next of them", said(), 400)
@@ -325,7 +331,7 @@ def tongues():
                 if kind == 3: d = R.randrange(7 if code != "pt" else 5); days = [d]; t = f"{L['every'].format(L['week'].split()[d])} {t}"
                 if kind == 4: days = [*range(7)]; t = f"{L['daily']} {t}"
                 alarm = R.random() < .5; text = L["wake" if alarm else "remind"].format(t); english, step = said(code, text, now)
-                if want <= now: yield (text, str(now)), step is None, (english, step); continue
+                if want <= now or small(english, now): yield (text, str(now)), step is None, (english, step); continue
                 yield (text, str(now)), step and step["at"] == f"{hour:02}:{m:02}" and step.get("days") == days and (days or step["on"] == want.date().isoformat()) and bool(step.get("alarm")) == alarm, (english, step)
     for code, L in TONGUES.items():
         many(f"{tongue.ALL[code]['english']}: the same days and minutes", all_of(code, L), 200)

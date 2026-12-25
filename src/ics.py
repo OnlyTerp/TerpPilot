@@ -85,6 +85,8 @@ class Own(Zone):
     """A zone as the file describes it: since when, or by which rule, its clocks change from one offset to another."""
 
     def __init__(self, changes):
+        for start, _, _, rule, _ in changes:            # one that cannot be read is found out here, where its zone is left out, and not at every later question about any day
+            rule and Rule(rule, start, None)
         self.changes, self.known = changes, (None, [], [min(changes)[1]])         # until when it is worked out, when it changes, and the offsets. All three at once: two may ask at the same time
 
     def offset(self, at):

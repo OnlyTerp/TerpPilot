@@ -11,6 +11,7 @@
 --key takes the NAME of an environment variable, never the key. What you do not name stays as it was. An older setup.toml is kept as setup.before.toml.
 """
 import argparse
+import http.client
 import json
 import os
 import re
@@ -37,8 +38,11 @@ ODD = OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, Recu
 
 def get(url, send=None, wait=2):
     ask = urllib.request.Request(url, json.dumps(send).encode() if send is not None else None, {"Content-Type": "application/json"})
-    with (DIRECT.open if parts.at_home(dict(address=url)) else urllib.request.urlopen)(ask, timeout=wait) as r:
-        return json.loads(r.read() or b"{}")
+    try:
+        with (DIRECT.open if parts.at_home(dict(address=url)) else urllib.request.urlopen)(ask, timeout=wait) as r:
+            return json.loads(r.read() or b"{}")
+    except http.client.HTTPException as e:      # another program has that port and does not speak HTTP, or only HTTPS. For whoever asks that is the same as nobody there, and it is no OSError by itself
+        raise OSError(f"no web server answers there: {e!r}"[:120]) from e
 
 
 def base(address):
@@ -222,6 +226,8 @@ def before():
 
 
 def toml(v):
+    if isinstance(v, list):                     # a table can stand in a list as well, as in extra = { plugins = [{ id = "web" }] }
+        return "[" + ", ".join(map(toml, v)) + "]"
     return "{ " + ", ".join(f"{json.dumps(k)} = {toml(x)}" for k, x in v.items()) + " }" if isinstance(v, dict) else json.dumps(v, ensure_ascii=False)
 
 
@@ -339,13 +345,18 @@ def main():
     fits = f"Your {gb} GB card is enough for a good one" if gb >= 23 else f"With your {gb} GB card it works, but slowly" if gb else "Needs a good graphics card, and no NVIDIA card was found"
     brain = a.brain or (choose("Who should do the thinking?", [("claude", "Your Claude plan. Best tested, fastest"), ("chatgpt", "Your ChatGPT plan"),
                                ("local", f"A model on your own PC or network. {fits}"), ("api", "An API key: Anthropic, OpenAI, OpenRouter and others")], a.yes) if asked else source)
-    if more and not a.brain and had:                        # the same service, with something else about it
+    rest = {}
+    if more and not a.brain and had:                        # the same service, with something else about it. What he did not name stays
+        moved = a.address and base(a.address) != was.get("address", "") or a.maker and a.maker != parts.read()["brain"]["maker"]
+        if source == "api" and not (a.address or a.maker):              # and so does the model, which another service may not have
+            a.model, a.maker = a.model or was.get("model", ""), parts.read()["brain"]["maker"]
         a.address, a.key, a.maker = a.address or was.get("address", ""), a.key or was.get("key", ""), a.maker or was.get("maker", "")
+        rest = {k: v for k, v in was.items() if k in ("effort", "rules", *(() if moved else ("sees", "context", "extra"))) and (brain, k, v) != ("local", "effort", "none")}         # that one was measured, for the model he had. And what one service wants to be sent, another may refuse, every time
     voices = [("chatgpt", "Live voice, on your ChatGPT plan. Sounds best"), ("local", "On this PC only: Whisper hears you, Windows' own voice answers"), ("none", "Typing only")]
     voice = a.voice or (spoke if had and not a.brain and not asked else
                         choose("How do you want to talk to it?", voices, a.yes, 1 if brain == "local" else [v for v, _ in voices].index(spoke)))
     same = had and not a.brain and not more and not asked                  # only the voice is new
-    table = dict(was) if same else local(a) if brain == "local" else api(a) if brain == "api" else dict(use=brain, **(dict(model=a.model) if a.model else {}))
+    table = dict(was) if same else rest | (local(a) if brain == "local" else api(a) if brain == "api" else dict(use=brain, **(dict(model=a.model) if a.model else {})))
     hears = had.get("ears") or (dict(use="small") if voice == "local" else {})
     if voice == "local" and hears.get("use") == "off":
         hears = dict(hears, use="small")

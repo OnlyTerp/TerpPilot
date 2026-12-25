@@ -122,6 +122,8 @@ def days():
     for text, label, since, until in [("tomorrow", "tomorrow", d(24), d(25)), ("on friday", "Friday", d(25), d(26)), ("wednesday", "today", d(23, 12), d(24)), ("next friday", "Friday the 1st", datetime.datetime(2027, 1, 1), datetime.datetime(2027, 1, 2)), ("tonight", "tonight", d(23, 18), d(24, 6)),
                                       ("this weekend", "this weekend", d(26), d(28)), ("tomorrow morning", "tomorrow morning", d(24, 6), d(24, 12)), ("2026-12-26", "Saturday", d(26), d(27)), ("this evening", "this evening", d(23, 18), d(24)), ("next week", "next week", d(28), datetime.datetime(2027, 1, 4))]:
         got = day(text); check(f"{text} is {label}", got[:3] == (label, since, until), got)
+    for text, n in (("for the next eight days", 8), ("next twelve days", 12), ("next 9 days", 9), ("next few days", 3)):
+        got = day(text); check(f"{text}: as many as he said", got.label == f"the next {n} days" and got.until == d(23) + datetime.timedelta(days=n), got)
     for text in ("this morning", "2026-12-01", "someday", "2026-13-45"):
         try: check(f"no answer for {text}", False, day(text))
         except weather.Trouble as e: check(f"no answer for {text}", True); print("  ", e)
@@ -134,6 +136,8 @@ def told():
                         ("What's the weather this weekend?", "Saturday 7 to 11 degrees, snow likely; Sunday 6 to 10 degrees, partly cloudy and dry."), ("Do I need a coat tomorrow?", "Yes, a warm one."), ("How windy is it tomorrow?", "Quite windy in London tomorrow, up to 30 kilometers an hour."),
                         ("What's the weather next Wednesday?", "On Wednesday the 30th in London: 3 to 7 degrees")]:
         got = tell(w, text); check(text, got and wants in got, got)
+    got = forecast(); h = got["hourly"]; h["precipitation_probability"] = [80 if t[8:10] in ("24", "31") else 5 for t in h["time"]]; ten = [weather.Sky(got, LONDON["town"], dict(f=False, miles=False, noon=True)).say("next 10 days", x) for x in ("", "rain")]
+    check("in ten days there are two Thursdays, and he hears which is which", all("Thursday and Thursday the 31st" in x for x in ten), ten)
     check("one forecast served them all", len(asked) == 1 and not w.host.models, asked)
     check("all that went out: a position to about a kilometer, and no word of his", set(asked[0]["q"]) == {"latitude", "longitude", "timezone", "forecast_days", "current", "hourly", "daily"} and asked[0]["q"]["latitude"] == "51.51" and asked[0]["agent"] == "TerpPilot", asked)
     check("and tomorrow?", "tomorrow" in (tell(w, "And tomorrow?") or "").casefold()); got = tell(w, "What about in Paris?"); check("what about in Paris?", got and "Tomorrow in Paris" in got, got)

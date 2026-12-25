@@ -3,10 +3,17 @@
     python lab/bench_sums.py open FILE              what is in the second set, or in a record of it. Whoever has read it must not improve TerpPilot with it
     python lab/bench_sums.py pack JOBS.json FILE    makes such a set out of a list of jobs
 """
-import base64, ctypes, hashlib, json, locale, math, platform, statistics as st, subprocess, sys, textwrap, zlib
+import base64, ctypes, hashlib, json, locale, math, platform, re, statistics as st, subprocess, sys, textwrap, zlib
 from pathlib import Path
 TOP = Path(__file__).resolve().parents[1]; SRC = TOP / "src" if (TOP / "src").is_dir() else TOP
 plain = lambda x: json.dumps(json.loads(json.dumps(x)), sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")       # the same for the same content, however a file is laid out
+
+
+def filed(model): return re.sub(r"[^a-z0-9.-]+", "-", model.lower())         # in the name of a record: no Windows file name takes the ":" of qwen3.8:27b or the "/" of maker/model
+def first(kind):
+    """The model when none was named: the one that plans on that plan."""
+    import parts
+    return parts.MODELS.get(dict(codex="chatgpt").get(kind, kind), parts.MODELS["claude"])[0]
 
 
 # ---- how much a number says -----------------------------------------------

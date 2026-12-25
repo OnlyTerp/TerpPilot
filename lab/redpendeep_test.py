@@ -8,7 +8,7 @@ mistake is gone. No window, no model, no sound: the box he writes in is a made-u
 redpen.py never writes into a letter itself, so putting right is done here, the way he would do it by hand. The letters come out of a fixed seed.
 """
 from here import LAB, ROOT, SCRATCH
-import datetime, json, random, re, sys, threading, types, unicodedata
+import datetime, json, random, re, sys, threading, types
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import redpen, slips, tongue
 from slips import Letter, Slip, checks

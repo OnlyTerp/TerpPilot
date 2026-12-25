@@ -34,6 +34,10 @@ def checks(s):
     out, say = [], None
     while s:
         s = re.sub(r"^(?:[,;]|and\b)\s*", "", s)
+        if not s:                           # a comma too many at its end, or it goes on in the next line
+            if out:
+                break
+            raise ValueError(s)
         if m := re.match(r"(shows|gone|address)\s*(?=[\"“])", s):
             value, s = text_at(s[m.end():])
             out.append({m[1]: value})
@@ -172,6 +176,31 @@ def brief(step):
     except (ValueError, KeyError, TypeError):
         pass
     return json.dumps(step, ensure_ascii=False, separators=(",", ":"))
+
+
+def proper(step):
+    """JSON lets a model write 42 where a sentence belongs, [3] for 3, and one check without the list around it. Put right in place, because everything after this counts on it.
+    A check that says nothing, like true, is left out: then it proves nothing."""
+    def number(of, k):                                      # the window writes its numbers as [3]
+        if isinstance(v := of.get(k), (list, dict)):
+            of[k] = v[0] if isinstance(v, list) and len(v) == 1 and not isinstance(v[0], (list, dict)) else json.dumps(v, ensure_ascii=False)
+    do = step.get("do")
+    if do in ("click", "set", "menu", "point", "scroll", "tab", "window"):
+        number(step, "id")
+        number(step, "window")
+    if do in ("done", "ask", "fail", "answer", "tab", "window", "go", "open") and "say" in step and not isinstance(say := step["say"], str):
+        if say is None:                                     # nothing to say
+            del step["say"]
+        else:                                               # true stays true, as he would write it: "is seven a prime number"
+            step["say"] = " ".join(map(str, say)) if isinstance(say, list) else json.dumps(say, ensure_ascii=False)
+    if do == "done" and "expect" in step:
+        expect = step["expect"]
+        step["expect"] = [x for x in (expect if isinstance(expect, list) else [expect]) if isinstance(x, (str, dict))]
+        for x in step["expect"]:
+            if isinstance(x, dict):
+                number(x, "id")
+                number(x, "changed")
+    return step
 
 
 def wording(text, brief):
@@ -461,7 +490,8 @@ class Steps:
                 except (ValueError, RecursionError):
                     try:
                         step = loosely(mend(body[:size].strip().strip("`").strip()))
-                    except (ValueError, SyntaxError, MemoryError):
+                        json.dumps(step)                    # {{"shows": "x"}} is a set to Python, and nothing after this could write that down
+                    except (ValueError, SyntaxError, MemoryError, TypeError):
                         step = None
             self.text = self.text[m.start() + size:]
             if isinstance(step, dict) and "do" not in step:         # {"steps": [...]}

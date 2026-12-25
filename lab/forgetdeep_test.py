@@ -245,7 +245,7 @@ def listed(text):
     count[0] += 1
     return privacy.Names(put(OUT / f"names/{count[0]}.txt", text))
 WAYS = ["Chase", "  chase\t", "CHASE", "chase.exe", "Chase.EXE", "chase.com", "WWW.Chase.Com", "http://chase.com", "HTTPS://www.chase.com/", "\u200bChase", "\u201cChase\u201d", "- Chase"]
-HIT = [dict(app="Chase.exe"), dict(app="CHASE"), dict(title="Chase Online - Google Chrome"), dict(title="Sign in | CHASE"), dict(title="C\u200bhase".replace("\u200b", "")), dict(url="https://secure.chase.com/a"), dict(url="HTTPS://CHASE.COM:8443/x"), dict(url="https://ada@chase.com/")]
+HIT = [dict(app="Chase.exe"), dict(app="CHASE"), dict(title="Chase Online - Google Chrome"), dict(title="Sign in | CHASE"), dict(title="C\u200bhase".replace("\u200b", "")), dict(url="https://secure.chase.com/a"), dict(url="HTTPS://CHASE.COM:8443/x"), dict(url="https://ada" + "@chase.com/")]
 MISS = [dict(app="notepad.exe", title="purchased.txt"), dict(url="https://example.com/chase"), dict(url="https://example.com/?u=chase.com"), dict(url="https://notchase.com/"), dict(), dict(app=None, title=None, url=None), dict(title="Steeplechaser - Google Chrome", url="https://example.org/")]
 wrong = [(w, x) for w in WAYS for n in [listed(w + "\n")] for x in HIT + MISS if bool(n.hides(**x)) != (x in HIT)]
 check("a name in twelve ways of writing is the same one: its app, its site and its title, and nothing that only looks like it", not wrong, wrong[:4])

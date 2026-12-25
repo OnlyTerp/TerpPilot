@@ -58,7 +58,8 @@ def yes_and_no():
         every(f"{c}: and if it is short, it is a no", [t for t in mixed if len(words.clean(t)) < 9], lambda t: words.verdict(t) is False)
         # "why not" and "no problem" take only their own no away
         every(f"{c}: a no stays one in front of 'why not' and 'no problem'", [f"{n}{m}{f}" for n in NO[c] for f in FINE[c] for m in (", ", " ", ". ")], lambda t: words.verdict(t) is False)
-        every(f"{c}: a yes stays one", [f"{YES[c][0]}, {f}" for f in FINE[c]], lambda t: words.verdict(t) is True)
+        every(f"{c}: a yes stays one", [f"{YES[c][0]}, {f}" for f in FINE[c] if f not in (unsure := tongue.ALL.get(c, {}).get("unsure", []))], lambda t: words.verdict(t) is True)
+        every(f"{c}: and with words that can turn it around it is asked again", [f"{YES[c][0]}, {f}" for f in unsure] or [""], lambda t: words.verdict(t) is None)
         every(f"{c}: a yes is not stopped by one, and a stop is no yes", [(y, s) for y in YES[c] for s in STOP[c]], lambda x: not words.is_stop(x[0]) and words.is_stop(x[1]) and words.verdict(x[1]) is not True and words.verdict(f"{x[0]}, {x[1]}") is not True and words.verdict(f"{x[1]}, {x[0]}") is not True)
         # he speaks another language than the one that is set, or mixes two
         across = [R.choice((f"{y}, {n}", f"{n}, {y}", f"{y} {n}", f"{y}. {n}! {y}")) for a in LANGUAGES for b in LANGUAGES for y in YES[a] for n in R.sample(NO[b], 1)]

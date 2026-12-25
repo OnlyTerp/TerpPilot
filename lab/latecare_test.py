@@ -153,6 +153,8 @@ def line_():
     check("nothing waits", said("What's waiting?") == (True, "Nothing is waiting.") and not s.in_line("skip that one") and not s.in_line("do the last one first")); how(steps=[dict(do="answer", say="Fine.")])
     busy(s); seen.clear(); [planned(h, x) for x in ("send the report to Sam", "open Twitch", "post the picture")]; until(lambda: any(m["t"] == "line" and len(m["rows"]) == 3 for m in seen), 2)
     check("the bar shows the three that wait, and not as if they were being done", [r["text"] for r in [m for m in seen if m["t"] == "line"][-1]["rows"]] == q() and "Twitch" not in texts("job"), seen)
+    r = said("do the last one first"); check("he heard that nothing waits, and then three came: the last one is the last of these", r[0] and q() == ["post the picture", "send the report to Sam", "open Twitch"], (r, q())); s.line.told = (-99.0, []); s.lined = -99.0
+    [s.line.first(x) for text in ("open Twitch", "send the report to Sam") for t, x in s.line.rows() if t == text]
     r = said("Hey Terp, what's waiting?"); check("what's waiting?", r[0] and r[1] == "3 things are waiting. 1, send the report to Sam. 2, open Twitch. 3, post the picture.", r)
     r = said("Skip the second one, please."); check("skip the second one", r[0] and "open Twitch" in r[1] and q() == ["send the report to Sam", "post the picture"], (r, q())); s.sort_out(dict(text="Skip the second one, please", talk=[])); check("  the voice service passes it on as well: not a second one", len(q()) == 2, q())
     r = said("do the last one first"); check("do the last one first", r[0] and q() == ["post the picture", "send the report to Sam"], (r, q())); s.lined = -99.0

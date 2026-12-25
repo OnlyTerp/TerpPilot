@@ -14,7 +14,7 @@ from pathlib import Path
 if os.environ.get("TZ") != "EST5EDT":           # New York's rules: an hour is lost on the second Sunday of March, and one comes twice on the first Sunday of November
     sys.exit(subprocess.run([sys.executable, os.path.abspath(__file__), *sys.argv[1:]], env=dict(os.environ, TZ="EST5EDT")).returncode)
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import habits, late, pc, scheduler, undo, when
+import habits, late, pc, scheduler, undo
 from pc import Trouble
 
 R, count, D, M = random.Random(20261225), [0, 0], dt.timedelta(1), dt.timedelta(minutes=1)
@@ -110,7 +110,7 @@ def plan(now, *rows, file=True):
     clock.now = now; h = habits.Habits.__new__(habits.Habits); h.host, h.path = Host(), Path(BOX.name) / str(next(BOXES)) / "habits.json"
     h.state = dict(routines={}, watchers=[], schedules=[dict(x, id=n) for n, x in enumerate(rows, 1)], missed=[], late=[], next=len(rows) + 1)
     h.lock, h.clock, h.names, h.live, h.going, h.slow, h.timers, h.woken, h.starter = threading.RLock(), threading.Lock(), {}, {}, {}, set(), None, None, Starter()
-    h.since = h.seen = now; h.dark, h.zone, h.wake, h.rung, h.bell, h.touched, h.returned = (0, 0), late.zone(), None, None, None, False, {}
+    h.unread = False; h.since = h.seen = now; h.dark, h.zone, h.wake, h.rung, h.bell, h.touched, h.returned = (0, 0), late.zone(), None, None, None, False, {}
     h.ran, h.behind = [], []; h.show = lambda: None; h.hand_in = lambda ask, window, x, at: (h.ran.append((ask, at, clock.now)), h.going.clear())
     h.late = types.SimpleNamespace(rows=[], add=h.behind.extend, drop=lambda r: None)
     if not file: h.jot = lambda: None

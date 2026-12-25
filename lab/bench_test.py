@@ -85,6 +85,10 @@ check("38 of 48 right means 66 to 88 of 100", near(sums.span(one(38)), (.657, .8
 check("all right, or none, still leaves room", near(sums.span(one(48)), (.926, 1)) and near(sums.span(one(0)), (0, .074)), sums.span(one(48)))
 check("the same run three times says no more than one", near(sums.span(one(38), 3), sums.span(one(38))))
 check("three runs that went differently say more than one, but not more than three times as many jobs", (w := lambda x: x[1] - x[0])(sums.span([2 / 3] * 48, 3)) < w(sums.span(one(32))) and near(sums.span([2 / 3] * 48, 3), sums.span(one(96, 144))))
+import parts, re
+check("a record can be saved whatever the model is called", [sums.filed(x) for x in ("qwen3.8:27b", "maker/Model_7B", "claude-sonnet-5-6")] == ["qwen3.8-27b", "maker-model-7b", "claude-sonnet-5-6"])
+check("and every test that makes one uses that", not [f for f in ("suite.py", "bench.py") if not re.search(r"SCRATCH / f\"[^\n]*sums\.filed|sums\.filed\(who", (bench.HERE / f).read_text("utf-8"))])
+check("codex without a model is no Claude model", [sums.first(x) for x in ("codex", "claude", "api")] == [parts.MODELS[x][0] for x in ("chatgpt", "claude", "claude")])
 check("five jobs all one way can be luck, six cannot", sums.luck(one(5), one(0)) == .0625 and sums.luck(one(6), one(0)) == .03125)
 check("8 jobs one way and 2 the other: 11 in 100", abs(sums.luck([1] * 8 + [0] * 40, [0] * 8 + [1] * 2 + [0] * 38) - .109375) < 1e-9)
 check("the same results are never different, and the order does not matter", sums.luck(one(30), one(30)) == 1 and sums.luck(one(9), one(0)) == sums.luck(one(0), one(9)))
