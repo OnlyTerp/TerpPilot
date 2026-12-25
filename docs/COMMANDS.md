@@ -50,6 +50,15 @@ In Counter-Strike 2 and Dota 2 it knows your numbers the same way: "How much hea
 - "Mute me." "Camera off." "Leave the call." In Zoom, Teams, Meet, Discord or Slack, whatever window is in front.
 - "Say that again." "Go on." "What did you just do?" "What time is it?"
 
+## Without hands, or without the screen
+
+For somebody who cannot use a mouse or keyboard, or does not see the screen well. [The whole guide](HANDSFREE.md) has the setup, everything to say, and what does not work yet.
+
+- "Show numbers." "Mouse left." "Click when I rest the mouse."
+- "Press tab three times." "Replace Tuesday with Thursday." "Spell T E R P."
+- "What is on the screen?" "Read the headings." "What windows are open?"
+- "Go through this form with me." "Turn on the magnifier." "Give me more time to speak."
+
 ## It plans the steps
 
 More about this: [Working in your apps](APPS.md).

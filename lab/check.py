@@ -92,6 +92,7 @@ TESTS.append("amend_test.py")
 TESTS.append("ordinarytalk_test.py")
 TESTS.append("keys_test.py"); STRICT.add("keys")
 TESTS.append("fields_test.py")
+TESTS.append("handsfree_guide_test.py")
 TESTS.append("readalong_test.py")
 TESTS.insert(12, "oddpcs_test.py")
 TESTS.insert(12, "breath_test.py"); ELSEWHERE["lastword"] = "the speech model, four of Windows' voices and two minutes of its own"

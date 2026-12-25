@@ -58,8 +58,8 @@ LATE = 12           # so many new sentences may wait for a model: fifty lanes wr
 
 
 def documents():
-    """The pages he reads. The three left out are for whoever builds on it: what they quote is a rule or a task of a model test."""
-    return [p for p in (PUBLIC / "README.md", PUBLIC / "CHANGELOG.md", *sorted((PUBLIC / "docs").glob("*.md"))) if p.is_file() and p.name not in ("AGENTS.md", "BENCHMARK.md", "MODELS.md")]
+    """The pages he reads. Three left out are for whoever builds on it: what they quote is a rule or a task of a model test. Half of HANDSFREE.md means something only after something else: handsfree_guide_test.py says all of it, with that before it."""
+    return [p for p in (PUBLIC / "README.md", PUBLIC / "CHANGELOG.md", *sorted((PUBLIC / "docs").glob("*.md"))) if p.is_file() and p.name not in ("AGENTS.md", "BENCHMARK.md", "MODELS.md", "HANDSFREE.md")]
 
 
 def quotes(paths):
