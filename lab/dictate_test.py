@@ -225,6 +225,13 @@ def onward():
     try:
         check("a word that stands in what is written for it is put in once, however often he goes on", said("I work at acme in the usa.", "Write to my mail.", "See you.", words="acme = Acme Corp\nusa = USA\nmy mail = my mail sam@example.com\ncloud code = Cloud"),
               "I work at Acme Corp in the USA. Write to my mail sam@example.com. See you.")
+        check("a list that he begins with keeps its first dash", said("Bullet point milk.", "Next bullet point eggs."), "- Milk.\n- Eggs.")
+        check("and also when he takes a breath behind it", said("Bullet point.", "Milk.", "Next bullet point.", "Eggs."), "- Milk.\n- Eggs.")
+        check("a new paragraph as the first thing he says stays", said("New paragraph.", "See you."), "\n\nSee you.")
+        points = [f"Next bullet point {w} is a fairly long point about the lamp and the table in the kitchen." for w in "Anna Ben Carl Dora Emil Fay Gus Hal".split()]
+        check("a long list keeps its dashes, however far back they are", [x[:2] for x in said("To do:", *points).split("\n")[1:]], ["- "] * 8)
+        check("a scratched point leaves nothing of it", said("Bullet point milk.", "Scratch that.", "Hello Sam."), "Hello Sam.")
+        check("marks at the start of what was only heard still go", said(". And then", "- we go."), "And then - we go.")
     finally:
         dictate.Box.untouched = was
 

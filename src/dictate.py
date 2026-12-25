@@ -192,9 +192,9 @@ def lines(m):
     return mark + ("\n\n" if "paragraph" in what else ("\n" if before.strip() else "") + "- " if "bullet" in what else "\n")
 
 
-def written(text, own=(), ordinary=lambda word: False):
-    """What was heard, as it should be written."""
-    text = words.names(text)
+def written(text, own=(), ordinary=lambda word: False, stands=""):
+    """What was heard, as it should be written. stands: the line breaks and the dash of a list that he has said already, right before it. Of what is only heard, such marks at the start are thrown away."""
+    text = stands + words.names(text)
     if tongue.code != "en":                     # the rules below are English: elsewhere "um" is a word, and "a a" as well
         text = tongue.breaks(mended(text, own, ordinary))
         return re.sub(r" *\n", "\n", re.sub(r"(\n)([^\W\d_])", lambda m: m[1] + m[2].upper(), text)).strip(" ")
@@ -764,7 +764,9 @@ class Dictation:
         at = self.old.rfind("\n", 0, far) + 1 or self.old.rfind(". ", 0, far) + 2
         at = 0 if at < 2 else at
         gap = " " if self.old and raw and not self.old.endswith("\n") else ""
-        return self.old[:at] + written(self.old[at:] + gap + raw, self.own, self.ordinary)
+        last = self.old[at:] + gap
+        stands = re.match(r"\n*(?:-(?: |$))?", last)[0]
+        return self.old[:at] + written(last[len(stands):] + raw, self.own, self.ordinary, stands)
 
     def ordinary(self, word):
         """Is it an everyday word? The listener knows those as one piece and spells the others out."""
