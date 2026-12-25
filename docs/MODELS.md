@@ -270,7 +270,7 @@ The same words were listened to once more later that day, without a model and wi
 | Add swimming goggles and a towel to the list. | ... goggles in a towel ... | It asked whether that is one thing or two, in noise |
 | Then write T-shirt size large in his comment. | Ben Wright T-shirt size large ... | It asked who Ben Wright is, in noise |
 
-**A television close by is the weak spot.** At 12 dB below your voice, TerpPilot often does not notice that you have finished, and waits for the end of the programme. None of the six noes was heard as a yes, but six are few. The other way round, 30 sentences were said by somebody else at that loudness, such as "I told Kim to delete it." and "Put the plates in the kitchen, please.": 5 were taken for a request.
+**A television close by is the weak spot.** At 12 dB below your voice, TerpPilot often did not notice that you had finished, and waited for the end of the programme. Since then it was changed to stop waiting after about a second and a half of only the quieter sound. This test has not been run again with that. None of the six noes was heard as a yes, but six are few. The other way round, 30 sentences were said by somebody else at that loudness, such as "I told Kim to delete it." and "Put the plates in the kitchen, please.": 5 were taken for a request.
 
 The whole record is `results/2026-12-23-spoken-sonnet56-1.json`.
 
