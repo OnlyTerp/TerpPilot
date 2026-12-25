@@ -34,6 +34,8 @@ The biggest step so far. It understands what you point at, speaks five more lang
 
 ### Fixed
 
+- **A "no" with a price is not pressed.** On a cookie notice, "Reject and subscribe for €3" or "Ablehnen und abonnieren" counted as the no. Only a no that says nothing else counts now.
+- **A wide button with many words asks first.** In windows that paint themselves, such as a remote desktop, "Permanently delete this project and all files" was taken for a box with text in it and pressed without a question.
 - **"Saved" is only said when it is true.** It looks at the file on the disk or at what the window itself says. If it cannot tell, or the program refused, it says that and why.
 - **What it did is compared with what you said before "done".** Half of it done, Friday chosen when you said Monday, or a field changed that you never mentioned: it looks once more and puts it right, or tells you what is missing.
 - **A video, a stream or another PC in the room cannot say yes for you.** When TerpPilot is not sure that it was you, it asks you to say it again or to click. A "stop" that a stream alert reads out stops nothing, and yours still does.
@@ -59,6 +61,8 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **You can talk sooner after a start, and what is over gives its memory back.** Talk no longer waits for the model for hard questions. A speech model you swapped for another one, the settings window you closed and old steps of undo are let go, and the installer leaves out about 70 MB that nothing uses.
 - **It can stay open for days.** After your PC slept it comes back by itself, and a question that was open is asked again.
 - Words added to a long mail or note leave its links, its pictures and its end alone, also when you click somewhere else while they are being typed.
+- "Stop" counts from the first moment. Said while it was still pressing on the box, the whole text was typed all the same, and an address could still be opened.
+- Click on another cell while it fills a sheet, and that cell keeps what it has. Before, the rest of the word could go into it.
 - Undo brings back deleted files also when you have deleted a lot since, and while another program is using the Recycle Bin.
 - **Stop always frees the model.** If Claude or ChatGPT was running but said nothing any more, every later request waited behind it. After ten seconds it is replaced now.
 - "Undo that" says what cannot be taken back, such as forms that went out, and no longer undoes something older instead.

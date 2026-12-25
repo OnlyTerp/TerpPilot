@@ -9,7 +9,7 @@ from pathlib import Path
 R = Path(__file__).resolve().parents[1]; sys.path[:0] = [str(R / "src"), str(R / "lab")]
 import lab_chrome as lc
 if os.environ.get("TERPPILOT_BROWSER") != "firefox": print("only for Firefox: set TERPPILOT_BROWSER=firefox"); sys.exit()
-import gecko, habits, native, page, privacy, reader
+import gecko, habits, native, page, privacy, reader, undo
 from across import Across, Trouble
 from ctypes import wintypes as w
 from types import SimpleNamespace as Fake
@@ -46,7 +46,10 @@ def windows():
 
 
 # his cursor was in a box before anybody asked this Firefox about its page: it does not say by itself where that is, see gecko.recall()
-time.sleep(1); T, P = tab("mine"), page.Page(hands, proc.pid, mine, None); P.read(); knew, name = bool(P.has_it()), next(r for r in P.body if r["label"] == "Name")
+time.sleep(1); T, P = tab("mine"), page.Page(hands, proc.pid, mine, None); T.js("window.heard=0;a.blur();a.addEventListener('blur',()=>heard++);1"); time.sleep(.3); P_ = lambda e: bool(e) and e.CurrentControlType != 50030
+class Quiet: at, doc, has_it = dict(window_id=mine), 1, staticmethod(lambda: None)
+check("he is in no box: the page hears nothing, or it could close a menu", not gecko.recall(Quiet()) and not gecko.told and not T.js("heard")); T.js("a.focus()"); undo.until(lambda: gecko.state(mine).caret, 3)
+check("he is in one: Windows knows it, before anybody asked Firefox", gecko.state(mine).caret and not gecko.told); P.read(); knew, name = P_(P.has_it()), next(r for r in P.body if r["label"] == "Name")
 check("the page put the cursor into a box before anybody asked" + (", and Firefox said it at once this time" if knew else ": Firefox does not say so"), T.js("document.activeElement.id") == "a")
 held = P.cursor(); check("  now it is told where the cursor is, and it has not moved", held and held["label"] == "Name" and T.js("document.activeElement.id") == "a", held and held["label"])
 P.set(name, "Ada"); check("  and what is typed there arrives letter by letter", T.js("a.value+typed") == "Ada3", T.js("a.value+' '+typed"))
@@ -195,12 +198,12 @@ def elsewhere():
     """He clicks into another box, or goes to another tab, in the middle of it; and a box for his mail address opens by itself and takes the cursor."""
     clear(); comes_back(mine); long = "This is a longer text, so that it is typed in more than one piece, and that takes a moment."; chars, key, n = P.chars, P.key, []
     def then(real, at, do):
-        def now(x): real(x); n.append(x); len(n) == at and (do(), time.sleep(.3))
+        def now(x, *more): real(x, *more); n.append(x); len(n) == at and (do(), time.sleep(.3))
         n.clear(); return now
     P.tap(*P.reach(row("Message"))); time.sleep(.2); P.chars = then(chars, 1, lambda: T.js("a.focus()"))
     try: why = said(lambda: P.write(long, True))
     finally: P.chars = chars
-    check("he clicks into another box while a text is typed at the cursor: the rest does not follow him", "only a part" in why and has(T) == ("", long[:32], "", ""), (why, has(T)))
+    check("he clicks into another box while a text is typed at the cursor: the rest does not follow him", "only a part" in why and has(T) == ("", long[:8], "", ""), (why, has(T)))
     for what, go in (("at the cursor", lambda: P.write(long, True)), ("into a box", lambda: P.add(row("Message"), long))):
         clear(); P.tap(*P.reach(row("Message"))); time.sleep(.3); field = page.field(mine); bar = field.CurrentBoundingRectangle; went = []
 
@@ -213,7 +216,7 @@ def elsewhere():
         P.chars = then(chars, 1, there)
         try: why = said(go)
         finally: P.chars = chars
-        time.sleep(.3); shows = field.GetCurrentPropertyValue(page.VALUE) or ""; check(f"he clicks into the address field while a text is typed {what}: the rest does not follow him, and he stays there", why and field.CurrentHasKeyboardFocus and has(T) == ("", long[:32], "", "") and long[32:36] not in shows and "127.0.0.1" in shows and went, (why, has(T), shows, n, went)); P.key("escape")
+        time.sleep(.3); shows = field.GetCurrentPropertyValue(page.VALUE) or ""; check(f"he clicks into the address field while a text is typed {what}: the rest does not follow him, and he stays there", why and field.CurrentHasKeyboardFocus and has(T) == ("", long[:8], "", "") and long[8:12] not in shows and "127.0.0.1" in shows and went, (why, has(T), shows, n, went)); P.key("escape")
     T.js("b.style.cssText='z-index:9;position:fixed;left:45%;top:60px;width:200px;height:60px';go.style.cssText='z-index:9;position:fixed;left:45%;top:180px;width:200px'")
     for what, x, go in (("write into the box under it", "Message", lambda: P.set(row("Message"), "milk")), ("press the button under it", "Go", lambda: P.click(row("Go")))):
         clear(); time.sleep(.2); field = page.field(mine); bar = field.CurrentBoundingRectangle; P.tap((bar.left + bar.right) // 2, (bar.top + bar.bottom) // 2); P.chord("ctrl+a"); P.chars("127.0.0.1:"); end = time.time() + 3
@@ -221,10 +224,10 @@ def elsewhere():
         time.sleep(.8); open_ = bool(page.unfolded(mine)); why = said(go); time.sleep(.6)
         check(f"the list under the address field is open, and it is to {what}: none of its pages is opened, and what he typed stays", open_ and not why and (has(T)[1] == "milk" if x == "Message" else T.js("n") == 1) and (field.GetCurrentPropertyValue(page.VALUE) or "").startswith("127.0.0.1:") and sum(x["url"].endswith("/mine") for x in lc.pages()) == 1, (open_, why, has(T), T.js("n"), field.GetCurrentPropertyValue(page.VALUE), [x["url"] for x in lc.pages()]))
         P.tap((bar.left + bar.right) // 2, (bar.top + bar.bottom) // 2); time.sleep(.2); P.key("escape"); time.sleep(.1); P.key("escape"); P.tap(*P.reach(row("Message"))); time.sleep(.2)
-    T.js("b.style.cssText=go.style.cssText=''"); clear(); T.js("c.innerText='x'"); T.js("c.focus()"); time.sleep(.3); cell = dict(box=False, el=P.writes_in()); T.js("b.focus()"); time.sleep(.2); A = Across(None); fill = lambda: A.write(Fake(sheet=True, name="the table"), P, cell, "Blackcurrant tea", .05, False, False, lambda: None)
+    T.js("b.style.cssText=go.style.cssText=''"); clear(); T.js("c.innerText='x'"); T.js("c.focus()"); time.sleep(.3); cell = dict(box=False, el=P.writes_in()); T.js("b.focus()"); time.sleep(.2); A = Across(None); fill = lambda: A.write(Fake(sheet=True, name="the table"), P, cell, "Blackcurrant tea", .05, False, False, lambda going=True: None)
     why = said(fill); time.sleep(.2); check("a cell of a table", not why and "Blackcurrant tea" in T.js("c.innerText") and has(T) == ("",) * 4, (why, T.js("c.innerText"), has(T)))
     clear(); T.js("c.innerText='x'"); time.sleep(.2); T.js("b.focus()"); chars, P.chars = P.chars, lambda *a: (chars(*a), n.append(1), len(n) == 1 and (T.js("b.focus()"), time.sleep(.3))); n.clear(); why = said(fill); del P.chars
-    check("  he clicks into another box meanwhile: the rest does not follow him", "went on to another box" in why and "Blackcur" in T.js("c.innerText") and "rant" not in T.js("c.innerText") and has(T) == ("",) * 4, (why, T.js("c.innerText"), has(T)))
+    check("  he clicks into another box meanwhile: the rest does not follow him", "went on to another box" in why and "xB" in T.js("c.innerText") and "rant" not in T.js("c.innerText") and has(T) == ("",) * 4, (why, T.js("c.innerText"), has(T)))
     clear(); T.js("k=document.body.insertBefore(document.createElement('input'),document.body.firstChild);k.setAttribute('aria-label','Article');k.onfocus=()=>{if(!window.m){m=document.body.appendChild(document.createElement('input'));m.setAttribute('aria-label','Your e-mail');m.style.cssText='position:fixed;left:300px;top:300px;width:200px'}m.focus()}"); time.sleep(.3)
     took = P.seek(row("Article"), "tea"); first = took, T.js("m.value"), T.js("k.value"); why = said(lambda: P.set(row("Article"), "milk")); check("a box for his mail address opens by itself: nothing is typed into that one", first == (False, "", "") and not why and T.js("m.value") == "" and T.js("k.value") == "milk", (first, why, T.js("m.value"), T.js("k.value"))); T.js("k.remove();m.remove()")
     lc.tab(base + "fifth"); end = time.time() + 10; Q = page.Page(hands, proc.pid, mine, None); to = lambda new: Q.click(next(t for t in Q.read().tabs if (t["label"] == "Fifth") is new))

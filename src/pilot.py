@@ -862,8 +862,8 @@ def looks(row):
 def read_as(row):
     """The words on a painted thing, for judging it: text recognition takes l for 1 and o for 0. What stands in a box counts as well, because a wide button looks the same."""
     text = (row.get("value") if row.get("role") == "Edit" else row.get("label")) or ""
-    text = "" if row.get("role") == "Edit" and len(text.split()) > 5 else text          # that is something he wrote
-    return re.sub(r"(?<=[^\W\d])[1|]|[1|](?=[^\W\d])", "l", re.sub(r"(?<=[^\W\d])0|0(?=[^\W\d])", "o", text))
+    text = re.sub(r"(?<=[^\W\d])[1|]|[1|](?=[^\W\d])", "l", re.sub(r"(?<=[^\W\d])0|0(?=[^\W\d])", "o", text))
+    return "" if row.get("role") == "Edit" and len(text.split()) > 5 and not risky(text) else text          # that is something he wrote. But "Permanently delete this project and all files" is more likely a wide button
 
 
 def whole(text, most=600):
