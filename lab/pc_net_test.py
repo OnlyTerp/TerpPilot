@@ -148,6 +148,30 @@ def certificates():
     check("started in a hotel before the sign-in: it says so, tries again and starts by itself", len(tries) == 3 and got[-1]["t"] == "ready" and [m["waiting"] for m in got if m["t"] == "broken"] == [True, True] and "by myself" in got[0]["why"], (trouble, len(tries), got))
 
 
+def given_up():
+    """Claude Code tries for minutes when it cannot get through. The start goes on without it, over and over, and what then arrives late is not kept in memory for good."""
+    import threading
+    import app
+    class Any:
+        def __init__(self): self.closed = []
+        def __getattr__(self, n): return Any() if n[:2] != "__" else object.__getattribute__(self, n)
+        def __call__(self, *a, **k): return Any()
+    class Late:
+        def __init__(self): self.gone = threading.Event()
+        def close(self): self.gone.set()
+    late, wait, ears, ahead = Late(), threading.Event(), Late(), [0]
+    def clock(): ahead[0] += 61; return time.time() + ahead[0]          # the minute is over at once
+    speakers = Late(); speakers.start = lambda *a: None
+    stands = {n: lambda *a, **k: Any() for n in ("Hands", "Desktop", "LazyEyes", "Host", "Around", "Whose")}
+    with swapped(app, **stands, Speakers=lambda: speakers, time=Fake(**{**{n: getattr(time, n) for n in dir(time) if n[0] != "_"}, "time": clock})), swapped(app.pc, Timers=lambda *a, **k: Any(), Notes=lambda *a: Any()), \
+            swapped(app.speech, make=lambda *a: Any()), swapped(app.Session, new_ears=lambda s: Any(), new_brain=lambda s: wait.wait(20) and late, new_thinker=lambda s: Any(), voiced=lambda s: None, rehearse=lambda s: None):
+        try: app.Session(lambda **k: None, None, Path(SCRATCH) / "pc-late" / "calls"); e = None
+        except Exception as x: e = x
+        check("no word from Claude Code for a minute: it is tried again later", isinstance(e, line.Away), e)
+        check("  nothing goes on listening to what the PC plays for a start that failed", speakers.gone.is_set())
+        wait.set(); check("  a Claude Code that is ready after that is ended", late.gone.wait(5))
+
+
 def elevenlabs():
     """ElevenLabs as the ears on a company's PC: only the proxy leads out."""
     import scribe
@@ -172,5 +196,5 @@ def elevenlabs():
 
 
 if __name__ == "__main__":
-    for part in (localhost, script, signed, certificates, elevenlabs): part()
+    for part in (localhost, script, signed, certificates, given_up, elevenlabs): part()
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)

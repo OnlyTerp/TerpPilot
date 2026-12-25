@@ -299,6 +299,7 @@ class Session:
         self.ears.here = lambda: self.mode in ("hold", "dictate")
         threading.Thread(target=self.rehearse, daemon=True).start()
         self.voice, up, broke = speech.make(self.on_voice, push), {}, {}
+        over = []                               # nobody waits for them any more
 
         def make(key, build):
             try:
@@ -306,6 +307,8 @@ class Session:
             except Exception as e:
                 broke[key] = e
                 self.log("note", text=f"no {key} yet: {e!r}"[:300])
+            if over and hasattr(x := up.pop(key, None), "close"):       # it comes after all, and the next try has its own: this one would stay in memory for good
+                x.close()
 
         def call_up():                      # without it he can still type; Talk tries again
             self.voiced()
@@ -318,9 +321,10 @@ class Session:
         if self.alone and not silent.on:
             self.ears.up.wait(90)               # nobody else listens, so there is no Talk without them
         if "brain" not in up:
+            over.append(True)
             self.desktop.watching = False
             self.timers.close()                 # Windows rings meanwhile, and the next start reads them from the file
-            for x in (self.voice, self.host, self.ears, self.hands, up.get("thinker")):         # he can choose another brain now, and then all of this starts anew
+            for x in (self.voice, self.host, self.ears, self.hands, self.speakers, up.pop("thinker", None), up.pop("brain", None)):         # he can choose another brain now, and then all of this starts anew
                 x and x.close()
             if "brain" not in broke and brains.BUSY or re.search(r"(?i)(?:hit|reached) your|usage limit|limit reached|rate.?limit|out of (?:extra )?usage|credit balance|no credit|overloaded|too much .*right now|internal server|problem \(5", str(broke.get("brain"))):
                 renew.up()                      # a plan that is used up or a busy service is no fault of a new version, so that one stays
@@ -3767,6 +3771,7 @@ class Server:
                 with self.choices.starts:       # what he chooses while this is built comes after it, not half into it
                     self.session = Session(self.push, self.only, self.logs, window_pid)
             except line.Away as e:              # something answers there and still it is no use, as in a hotel's network before the sign-in, or while the clock is wrong
+                self.waits = str(e)
                 self.push(t="broken", why=f"{e} I try again by myself", waiting=True, head="Waiting for your model" if e.host in line.HOME else "")
                 end, was = time.monotonic() + ANEW, parts.now()
                 while time.monotonic() < end and parts.now() is was:           # or he chose another brain
