@@ -3,10 +3,10 @@
     python lab/undone_test.py                 no model, no window: a form in memory, and a file in a folder of its own
 """
 from here import LAB, ROOT, SCRATCH
-import ast, os, shutil, sys, time, types
+import ast, os, shutil, sys, types
 from pathlib import Path
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import bulk, door, pilot, rest, undo
+import bulk, pilot, rest, undo
 SRC, D, bad = Path(ROOT), Path(SCRATCH) / "undone", []
 SRC = SRC if (SRC / "undo.py").exists() else SRC / "src"
 Fake = types.SimpleNamespace

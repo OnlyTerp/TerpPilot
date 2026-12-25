@@ -112,6 +112,12 @@ def without():
     c = brain.CodexBrain.__new__(brain.CodexBrain); c.hooks = False; check("Claude and ChatGPT without hooks have ten seconds", brain.ClaudeBrain.patience == getattr(c, "patience", 0) == 10)
 
 
+def ending():
+    """Windows breaks the pipe a moment before the program counts as ended. Who asks right then needs a new one as well."""
+    still = Fake(gone=lambda: False); check("a pipe that nobody reads any more is a program that ended", brain.lost(still, OSError(22, "Invalid argument")) and brain.lost(still, BrokenPipeError(32, "Broken pipe")))
+    check("a file that is not there is not", not brain.lost(still, FileNotFoundError(2, "No such file")))
+
+
 # ---- the planner behind it ---------------------------------------------------------
 def planner():
     """Stop, then another request: it gets an answer from a new planner. Before, it waited for good."""
@@ -131,6 +137,6 @@ def planner():
 subprocess.Popen, accounts.program = popen, lambda who: "fake-codex" if who == "chatgpt" else "fake-claude"
 chatgpt.app_server = lambda *a: popen(["fake-codex"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 line.reaches = lambda *a, **k: True
-for part in (rules, lambda: brains("Claude"), first, planner, without, lambda: brains("ChatGPT")): part()
+for part in (rules, lambda: brains("Claude"), first, ending, planner, without, lambda: brains("ChatGPT")): part()
 print(f"\n{len(failed)} failed" if failed else "\nall fine", flush=True)
 sys.stdout.flush(); os._exit(bool(failed))

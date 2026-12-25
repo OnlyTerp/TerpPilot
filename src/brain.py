@@ -9,6 +9,7 @@ Every brain is one conversation: ask(text, on_text, picture) gives dict(text, fi
 except, where asked for, a web search, and it cannot act. kill() ends it at once, close() politely, gone() says whether it still runs.
 """
 import collections
+import errno
 import json
 import os
 import re
@@ -842,7 +843,8 @@ class Hidden:
 
 def lost(brain, e):
     """Would a new conversation help against this? His sign-in changed, or the program behind it ended."""
-    return not isinstance(e, (Refused, Down)) and (brain.gone() or chatgpt.signed_out(e) or bool(re.search(r"(?i)/login|oauth token|authentication_error|^\w+ exited", str(e))))
+    ended = isinstance(e, OSError) and e.errno in (errno.EPIPE, errno.EINVAL)            # nobody reads at the other end: Windows says so with 22, and a moment before the program counts as ended
+    return not isinstance(e, (Refused, Down)) and (ended or brain.gone() or chatgpt.signed_out(e) or bool(re.search(r"(?i)/login|oauth token|authentication_error|^\w+ exited", str(e))))
 
 
 def make(role, system, web=False, setup=None):
