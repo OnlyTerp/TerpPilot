@@ -36,7 +36,7 @@ REVIEWED = {
     "dictate.Box.erase": "his own words: takes back letters that the dictation has just typed",
     "dictate.Box.put": "his own words, as he dictates them. The box is refused where risk() would ask, in a terminal and for a password",
     "dictate.Box.remove": "his dictation, marked edit or Undo in a box accepted by Box and pilot.risk. Only the exact text still selected in that box is removed",
-    "dictate.Box.writer.send": "the same check as Box.put, and the selection, focus and password checks before each letter or line break",
+    "dictate.Box.writer.send": "the same check as Box.put, and the selection, focus and password checks before every few words and each line break",
     "gdocs.Gdocs.aside": f"harmless: {OWN}, to read Google's plain copy of the same file",
     "gdocs.Gdocs.drop": "harmless: escape, out of a cell he or it was typing into, and only while stay() finds the same sheet with the cursor in it. The cell has again what it had before",
     "gdocs.Gdocs.hit": "one key, after stay() found the same page and only with the cursor in the place it is handed. Who asks stands with each part that calls it",

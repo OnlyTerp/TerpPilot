@@ -505,6 +505,27 @@ def boxes():
             }})(document.getElementById('{name}'))""")
             time.sleep(.1)
             return fresh(window)
+        # An editor that writes some of it its own way: round quotes, a long dash, a list that begins with a dash
+        tab.js("""window.own = e => { const b = document.getElementById('rich'), n = getSelection().focusNode, at = getSelection().focusOffset; if (!n || n.nodeType != 3) return;
+            const was = n.data.slice(0, at), now = was.replace(/(^|\\s)"/g, '$1\u201c').replace(/"/g, '\u201d').replace(/'/g, '\u2019').replace(/--/g, '\u2014').replace(/^- /, '');
+            if (now != was) { n.data = now + n.data.slice(at); getSelection().collapse(n, now.length) } }; document.getElementById('rich').addEventListener('input', own); 1""")
+        def his_way(right, *said):
+            s, d = middle("rich", "", right)
+            for x in said: d.add(x)
+            time.sleep(.3)
+            got = tab.js("document.getElementById('rich').textContent").replace("\xa0", " ")
+            d.drop(); return got, s.over
+        long = "I don't know why Ada's lamp isn't there and that's what I'd ask them about before it's noon on Friday"
+        check("an editor with round quotes gets all of it", his_way("", long), (long.replace("'", "\u2019") + ".", []))
+        check("and what was said wrong is put right there", his_way("", "Ada's lamp isn't blue.", "No, make that green."), ("Ada\u2019s lamp isn\u2019t green.", []))
+        check("the words behind it stay", his_way(" And the rest.", "Ada's lamp isn't there and nobody knows why it's gone")[0].endswith("why it\u2019s gone. And the rest."))
+        box = dictate.Box(middle("rich", "", "")[0]); box.show("- milk for Ada's cat -- and a lamp"); box.show("- milk for Ada's cat -- and a lamp, and two more")
+        check("a dash for a list and a long dash are its own way as well", later(lambda: tab.js("document.getElementById('rich').textContent"), "milk for Ada\u2019s cat \u2014 and a lamp, and two more"), "milk for Ada\u2019s cat \u2014 and a lamp, and two more")
+        tab.js("document.getElementById('rich').removeEventListener('input', own)")
+        for name in ("body", "rich"):           # a look at the page after every letter made five seconds of this
+            s, d = middle(name, "", ""); t = time.perf_counter(); d.box = box = dictate.Box(s); box.show(" ".join([long] * 3)); took = time.perf_counter() - t
+            check(f"sixty words stand there at once, {name}: {1000 * took:.0f} ms", took < 1.5)
+            d.drop()
         for action in ("let go", "write"):
             s, d = middle("to", "", "Draft")
             tab.js("window.entry=document.getElementById('to');entry.select()")

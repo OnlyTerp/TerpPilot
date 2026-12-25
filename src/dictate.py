@@ -391,6 +391,11 @@ def visible(text):
     return text.replace("\r\n", "\n").replace("\r", "\n").replace("\xa0", " ")
 
 
+ROUND = str.maketrans("\u2018\u2019\u201c\u201d", "''\"\"")
+plain = lambda text: text.translate(ROUND)          # many editors make round quotes of straight ones while he dictates. One letter stays one letter
+bones = lambda text: "".join(x for x in text.casefold() if x.isalpha())          # "- milk" is a list there, "--" a long dash and ":)" a face, and the words are the same
+
+
 def reading(part, most=-1, raw=None):
     """Firefox reports adjacent paragraphs as a single word through GetText."""
     import page
@@ -402,6 +407,9 @@ def ends(hwnd):
     a, b = c.c_uint(), c.c_uint()
     native.send(hwnd, 0xB0, c.addressof(a), c.addressof(b))
     return a.value, b.value
+
+
+AT_ONCE = re.compile(r"\n|[^\n]{1,40}")
 
 
 def same_place(one, two):
@@ -433,7 +441,7 @@ def ending(cursor, owned, count):
         if len(text) < count:
             low = steps + 1
         else:
-            if owned.endswith(text):
+            if plain(owned).endswith(plain(text)):
                 best = part, text
                 if len(text) == count:
                     break
@@ -480,6 +488,7 @@ class Box:
         if session.terppilot.risk(dict(do="type", text="words"), window):          # there every line can run
             raise NoBox("Not into a terminal")
         self.session, self.caret, self.sent, self.initial = session, None, None, None
+        self.last_letter, self.changed = None, False          # where the last letter went, and did the editor write some of it its own way
         self.offset = ends(self.hwnd) if self.at_once else None
         self.original_prefix = self.begin_at() if self.page and self.el else self.before(40)
         self.reads = self.original_prefix is not None
@@ -708,8 +717,10 @@ class Box:
             if cursor.CompareEndpoints(0, cursor, 1):
                 return None
             want = self.original_prefix + visible(text if self.many else text.replace("\n", " "))
-            if self.preceding(pattern, cursor, max(1, len(want))) == want:
+            if plain(self.preceding(pattern, cursor, max(1, len(want)))) == plain(want):
                 return cursor
+            if self.changed and self.last_letter and same_place(cursor, self.last_letter):
+                return cursor                   # the editor made a dash of two. It was looked at when the last letter went there, and the cursor has not moved since
         except Exception:
             return None                         # the old range can go away while the page takes a change
 
@@ -904,22 +915,25 @@ class Box:
 
     def writer(self, target, left):
         """One verified selection for this whole edit. A new piece, even the start
-        of another line, must continue exactly where the previous one arrived."""
+        of another line, must continue exactly where the previous one arrived.
+        A look at the page takes as long as the page takes to draw itself, so there is one for a few words and not for each letter: sixty words would take five seconds."""
         window, check = self.window, self.guard()
         cursor, old = target or self.initial or (self.caret, "")
         pattern, now = self.selection()
         if not cursor or not same_place(cursor, now):
             raise NoBox(STAYS)
 
-        def prefix(point):
+        def side(point, end):
             # Re-read the start of the box. A range kept over a line break or
             # a change to a combined character can move in Chromium.
             span = pattern.DocumentRange
-            span.MoveEndpointByRange(1, point, 0)
+            span.MoveEndpointByRange(1 - end, point, end)
             return reading(span) if getattr(window, "fox", False) else visible(span.GetText(-1))
+        prefix = lambda point: side(point, 0)
 
         if left is None:
             left = prefix(now)
+        begun, behind, last = left, side(now, 1), (None, 0)
 
         def first():
             check()
@@ -932,6 +946,7 @@ class Box:
             check()
 
         def arrived():
+            nonlocal left, last
             selections = pattern.GetSelection()
             if selections.Length != 1:
                 return None
@@ -940,10 +955,17 @@ class Box:
                 return None
             if self.password():
                 raise Private("Not into a password box")
-            if prefix(now) == left:
-                if getattr(window, "fox", False) and not self.here(self.session):
-                    raise NoBox(AWAY)
-                return now
+            text = prefix(now)
+            if text != last[0]:
+                last = text, time.perf_counter()
+            if plain(text) != plain(left):      # does the editor write it its own way? Then the same words stand there, between what stood there before
+                if time.perf_counter() - last[1] < .06 or not text.startswith(begun) or bones(text) != bones(left) or side(now, 1) not in (behind, ""):
+                    return None
+                self.changed = True
+            if getattr(window, "fox", False) and not self.here(self.session):
+                raise NoBox(AWAY)
+            left = text
+            return now
 
         def after():
             # The browser may still be taking the previous letter. One fresh read
@@ -960,12 +982,12 @@ class Box:
                 return
             window.aimed()
             ready = first
-            for letter in text:
-                if letter == "\n":
+            for piece in AT_ONCE.findall(text):
+                if piece == "\n":
                     window.chord("shift+enter", stay=ready)
                 else:
-                    window.chars(letter, True, stay=ready)
-                left += visible(letter)
+                    window.chars(piece, True, stay=ready, few=len(piece))
+                left += visible(piece)
                 ready = after
             self.last_letter = cursor = after()
             old = ""
