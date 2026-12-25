@@ -3186,7 +3186,7 @@ class TerpPilot:
                     return None
                 pressed, text = True, f"Scrolled to {name}"
             elif kind == "roll":
-                step, pressed = dict(do="scroll", way=value[0], on=True), True
+                step, pressed = dict(do="scroll", way=value[0] or self.roll.way, on=True), True
                 self.roll.start(page, *value)
                 text = "Scrolling by itself until you say stop"
             elif kind == "pace":
