@@ -141,7 +141,7 @@ def swap(rule, make, text):
     """Like re.sub, but where make() says None the text stays, and what comes one word later gets its turn."""
     out, last, at = [], 0, 0
     while m := rule.search(text, at):
-        new = None if BEFORE.search(text[max(0, m.start() - 20):m.start()]) and not HEADING.search(text[max(0, m.start() - 24):m.start()]) or re.match(r"one point\b", m[0], re.I) and POINT.search(text[max(0, m.start() - 20):m.start()]) else make(m)
+        new = None if make is not label and BEFORE.search(text[max(0, m.start() - 20):m.start()]) and not HEADING.search(text[max(0, m.start() - 24):m.start()]) or re.match(r"one point\b", m[0], re.I) and POINT.search(text[max(0, m.start() - 20):m.start()]) else make(m)
         if new is None:
             at = re.compile(r"\w+|\W").match(text, m.start()).end()
             continue
@@ -222,9 +222,13 @@ def figures_read(m):
     if said.casefold() in WELL_KNOWN and not BEHIND.match(text, m.end()):
         return None if starts(m) or name(m) or m["plus"] else WELL_KNOWN[said.casefold()]
     n, cue = run(said), RUN_CUE.search(text[max(0, m.start() - 40):m.start()])
+    if not cue and (was := re.search(rf"(?<![\w.,:$-])(\d{{3,}}|{D}(?: {D}){{2,}}){WRONG}$", before := text[max(0, m.start() - 80):m.start()], re.I)):
+        cue = was[1].isdigit() or RUN_CUE.search(before[:was.start()])          # "the code is four two one, no, four two two"
     count = "".join(str(int(n[0]) + i) for i in range(len(n)))[:len(n)]
     if len(n) < (3 if cue else 4) or said.count(",") > len(n) // 3 or not cue and (n == count or n[::-1] == "".join(str(int(n[-1]) + i) for i in range(len(n)))[:len(n)]):
         return None                                 # somebody counts, up or down
+    if "," in said and not cue and n[:len(n) // 2] == n[len(n) // 2:]:
+        return None                                 # "one two, one two, is this on?"
     if said[:2].casefold() == "oh" and len(n) < 6 and not cue or re.match(r" of\b", text[m.end():]) or name(m, "run") and not starts(m):
         return None
     if BEHIND.match(text, m.end()):                 # "five five five twelve thirty four": which figures are meant is not plain
@@ -258,6 +262,8 @@ SLASH = rule(rf"{B}(?P<a>{TWO}) slash (?P<b>{TWO})\b(?: slash (?:(?P<year>{YEAR}
 
 def date(m):
     month, said, day, to, until, before, after = m["month"], m["nth"], m["day"], m["to"], m["nth2"], m.string[max(0, m.start() - 20):m.start()], m.string[m.end():]
+    if re.match(r" be with\b", after, re.I):
+        return None                                 # "May the fourth be with you"
     verb = month.casefold() in ("may", "march", "august") and (month[0].islower() or starts(m) and month.casefold() != "august")
     cue, n = DATE_CUE.search(before), nth(said) if said else value(day) if day else int(m["was"])
     if not 0 < n < 32 or until and not n < nth(until) < 32:
@@ -274,7 +280,7 @@ def date(m):
 
 def of(m):
     n, before = nth(m["nth"]), m.string[max(0, m.start() - 12):m.start()]
-    if n > 31 or re.search(r"\ba $", before, re.I) or re.match(r"(?:\w+ )*?may$", m[0], re.I) and " of " not in m[0].casefold() or " of " not in m[0].casefold() and not re.search(r"\b(?:the|on|by|until) $", before, re.I):
+    if n > 31 or re.search(rf"\b{ORD} (?:and|or|to) $", m.string[max(0, m.start() - 24):m.start()], re.I) or re.search(r"\ba $", before, re.I) or re.match(r"(?:\w+ )*?may$", m[0], re.I) and " of " not in m[0].casefold() or " of " not in m[0].casefold() and not re.search(r"\b(?:the|on|by|until) $", before, re.I):
         return None                                 # "a fifth of March", "the first may be"
     return th(n) + (" of " if " of " in m[0].casefold() else " ") + m["month"].capitalize() + (" " + year(m["year"]) if m["year"] else "")
 
@@ -310,6 +316,8 @@ def at_time(m):
         return None
     if m["cue"].casefold() in ("at ", "by ") and re.match(r" (?:for|than|or)\b", m.string[m.end():]):
         return None                                 # "at three fifty for two" may be a price
+    if m["cue"].casefold() == "at " and re.search(r"\b(?:buy|bought|sell|sold|shares?|stocks?|profit|stop loss|limit|trading|trades|priced|futures)\b[^.!?\n]*$|\b(?:euro|dollar|pound|sterling|yen|bitcoin|gold|silver|oil|cover|target) $|\b(?:euro|dollar|pound|yen|bitcoin|gold|silver|oil) at .{0,30}\bstop $", m.string[max(0, m.start() - 60):m.start()], re.I):
+        return None                                 # "sell half at one twenty" is a price
     return m["cue"] + clock(m["h"], m["m"])
 
 
@@ -427,12 +435,14 @@ def label(m):
     what, after = m["what"].casefold(), m.string[m.end():]
     if DET.search(m.string[max(0, m.start() - 12):m.start()]) or not LABEL_FREE.match(after):
         return None                                 # "the room two people share", "on page two people see"
+    if (also := re.match(rf"(?:,|,? (?:and|or)) {what} {CARD}", after, re.I)) and not LABEL_FREE.match(after, also.end()):
+        return None                                 # "on page one and page two people see it": both in one style
     if m["run"]:
         return m["what"] + " " + run(m["run"]) if len(m["run"].split()) > 2 else None
     if m["x"]:
         return m["what"] + " " + DIGITS[m["x"].casefold()] + str(value(m["y"])) if what in ("room", "flight", "route", "suite", "apartment", "extension", "highway", "building") else None
     n = value(m["n"])
-    if n is None or n < 13 and what == "number" or n == 1 and (what in ("number", "level", "room", "floor", "question") or re.match(r" (?:of|has|is)\b", after)):
+    if n is None or n < 13 and what == "number" or n == 1 and (what in ("number", "level", "room", "floor", "question") or re.match(r" (?:of|has|is)\b", after)) or re.search(r"\bquestion one\b" if what == "question" else rf"\b{what} one (?:is|has|of)\b", m.string, re.I):
         return None                                 # "number two" is a rank or a point in a list, "to the question one has"
     if m["to"]:
         n2 = value(m["n2"])
@@ -443,8 +453,8 @@ def label(m):
 SHORT = rule(rf"{B}twenty[- ]four seven\b(?! (?:{ANY}|people|of|times)\b)")
 DECADE = rule(r"\b(?P<a>eighteen|nineteen|twenty) (?P<b>twent|thirt|fort|fift|sixt|sevent|eight|ninet)ies\b")
 AGE = rule(rf"{B}{YEAR}{E}")
-PRICE = re.compile(r"\b(?:costs?|paid|pay|price (?:is|was|of)|charged?|charges|worth|only|just|it's|sells? for|for (?=\Z))(?: (?:about|around|me|you|us))? ?$", re.I)
-YEAR_CUE = re.compile(r"\b(?:in|since|year|spring|summer|autumn|fall|winter|early|late|mid|until|during|class of|back in|of|before|after|around|and)[ -]$", re.I)
+PRICE = re.compile(r"\b(?:costs?|paid|pay|(?:price|bid|offer) (?:is|was|of)|charged?|charges|worth|only|just|it's|sells? for|for (?=\Z))(?: (?:about|around|me|you|us))? ?$", re.I)
+YEAR_CUE = re.compile(r"\b(?:in|since|from|till|year|spring|summer|autumn|fall|winter|early|late|mid|until|during|class of|back in|of|before|after|around|and)[ -]$", re.I)
 NO_YEAR = re.compile(rf" (?:vision|hindsight|cricket|people|persons?|dollars?|euros?|pounds?|cents|percent|minutes|hours|days|times|{LONG_UNITS})\b", re.I)
 
 
@@ -453,7 +463,7 @@ def age(m):
     said, before, after = m[0].casefold(), m.string[:m.start()], m.string[m.end():]
     if starts(m) or name(m) or BEHIND.match(after) or NO_YEAR.match(after) or re.match(rf" slash\b|[- ]by[- ]{ANY}", after, re.I):
         return None
-    cue = YEAR_CUE.search(before[-20:])
+    cue = YEAR_CUE.search(before[-20:]) and not (said == "two thousand" and re.search(r"\bfrom $", before, re.I))          # "from two thousand to three thousand people"
     if said.startswith("two "):
         return year(said) if (cue and not re.search(r"\b(?:of|and|around|before|after) $", before[-10:], re.I) or len(said.split()) > 2 and re.search(r"\b(?:budget|costs|sales|results|plans?|goals?|calendar|forecast|report|numbers|targets?) for $", before[-20:], re.I)) and re.match(FREE, after, re.I) else None      # "in two thousand cases"
     first = said.split()[0].split("-")[0]

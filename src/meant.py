@@ -5,10 +5,10 @@ dictate.written() asks here before a rule changes anything. When in doubt it sta
 from lazy import re
 
 ONE = r"(?:a|an|one|another|every|each|any|some|the|this|that|our|my|your|his|her|their|its)"
-SORT = r"(?:big|huge|giant|large|small|little|tiny|long|red|green|black|white|blue|bold|double|single|complete|total|utter|proper|real|classic|silly|odd|lone|and)"
+SORT = r"(?:big|huge|giant|large|small|little|tiny|long|red|green|black|white|blue|bold|double|single|complete|total|utter|proper|real|classic|silly|odd|lone|abrupt|sudden|massive|and)"
 SPARE = r"(?:missing|extra|stray|trailing|leading|unnecessary|misplaced|more|added|serial|oxford|single|classic)"
 NTH = r"(?:first|second|third|last|final|next|other|only)"
-NONE = r"\b(?:there(?: is|'s|\u2019s| was)|with|needs|has|had) no $"
+NONE = r"\b(?:comma or|there(?: is|'s|\u2019s| was)|with|needs|has|had) no $"
 TALK = re.compile(r"-\w| (?:separated|delimited|splices?|keys?|characters?|symbols?|signs?|placement|rules)\b", re.I)          # "comma-separated", "a comma splice"
 ASKS = re.compile(r"(?:(?:and|so|but|or|well|okay|ok),? )?(?:is|are|was|were|do|does|did|can|could|should|would|will|shall|may|have|has|what(?! a\b)|who|where|when|which|whose|why|how)\b", re.I)
 BODY = re.compile(r"\b(?:liver|lungs?|breast|prostate|rectum|rectal|bowels?|stomach|kidneys?|polyps?|cancer|tumou?rs?|biops\w+|intestin\w+|spleen|pancreas|lower|upper|sigmoid|transverse|ascending|descending)\b", re.I)
@@ -18,7 +18,7 @@ COUNTED = re.compile(rf"\b{ONE} (?:{NTH}) $", re.I)
 SMALL_TO = r"(?:want|wants|wanted|need|needs|needed|have|has|had|going|try|trying|tried|like|able|got|ready|time|ways?|how)"
 # What stands before "to", "for", "of" or "with" when that word belongs to it: "who do I talk to to cancel it"
 OWN = dict(to=r"(?:talk|speak|spoke|listen|refer|reply|write|wrote|belong|forward|used|go|next|look|turn|relate|respond|object|return|move|moved|send|sent|give|gave|show)(?:s|ed|ing|en)?",
-           of=r"\w+", **{"for": r"(?:wait|ask|look|pay|paid|care|vote|fight|stand|hope|known|here|there|are|is|live|search|apply|applied|run|sit)(?:s|ed|ing)?", "with": r"(?:come|came|go|went|gone|live|work|talk|deal|agree|play|spoke|met|meet|start|end|left|stay|fine|okay)(?:s|ed|ing)?"})
+           of=r"\w+", **{"for": r"(?:wait|ask|die|look|pay|paid|care|vote|fight|stand|hope|known|here|there|are|is|live|search|apply|applied|run|sit)(?:s|ed|ing)?", "with": r"(?:come|came|go|went|gone|live|work|talk|deal|agree|play|spoke|met|meet|start|end|left|stay|fine|okay)(?:s|ed|ing)?"})
 
 
 def twice(m):
@@ -40,7 +40,11 @@ def twice(m):
         stay = start and bool(re.match(r",? (?:what|how|look|you|aren|isn|that|this|it)", after))
     elif word == "if":
         stay = said in ("big", "an", "the", "what", "no")
+    elif word == "for" and re.match(r" (?:example|instance)\b", after) or word == "to" and re.search(r"\b(?:give|gave|given|sen[dt]|show|showed|told|took|hand|handed|lent|sold) (?:it|them|this|that) $|\blook(?:s|ed|ing)? (?:up|forward) $", before):
+        stay = True                                                 # "the thing it's for for example", "the man I gave it to to keep safe"
     elif word in OWN:
+        if word == "for" and said in ("is", "are") and not re.search(r"\b(?:what|who|which|that|all|everything)\b", before):
+            return m[1]                                             # "it is for for Sam", but "what it is for for me"
         stay = (not re.fullmatch(SMALL_TO, said) and not re.match(r" (?:the|a|an|my|your|our|their)\b", after) if comma else bool(re.fullmatch(OWN[word], said))) and (word != "of" or comma or after.startswith(" course")) and not noun
     else:
         stay = False
@@ -56,7 +60,8 @@ def noun(m):
         return True
     ends = not after.strip()
     if name == "comma":
-        return bool(GAP.search(before) or COUNTED.search(before) and (ends or m[0].rstrip()[-1] in ".!?" or after[:1] in tuple(".!?")) or re.search(r"(?:^|[.!?\n]\s*|\b(?:no|add|added|insert|inserted|remove|removed|delete|deleted|use|using) )$", before, re.I) and re.match(r" (?:after|before|between|to|from|as)\b", after, re.I))
+        return bool(GAP.search(before) or COUNTED.search(before) and (ends or m[0].rstrip()[-1] in ".!?" or after[:1] in tuple(".!?")) or re.search(r"(?:^|[.!?\n]\s*|\b(?:no|add|added|insert|inserted|remove|removed|delete|deleted|use|using|put|puts|place|placed|goes) )$", before, re.I) and re.match(r" (?:after|before|between|to|from|as)\b", after, re.I) and not re.match(r" after all\b", after, re.I)
+                    or re.search(r"(?:^|[.!?\n])\s*$", before) and re.match(r" or no comma\b", after, re.I))
     if name == "colon":                                             # that rule only asks for a mark behind it, and lists of organs have them as well
         return bool(re.search(r"\b(?:and|or) $", before, re.I) or COUNTED.search(before) or BODY.search(re.split(r"[.!?\n]", before)[-1]))
     if name.startswith("full"):

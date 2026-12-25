@@ -49,19 +49,20 @@ IDLE = 5600                                 # quiet frames, three minutes, until
 UM = r"(?:um+|uh+|uhm+|erm+)\b(?!-\w| (?:huh|oh)\b)"           # "uh-huh" and "uh-oh" are words
 FIRST_UM = re.compile(rf"(^|[.!?]\s+|\n)(?:{UM}(?:\.\.\.|…|[,.])?\s*)+(\w?)", re.I)
 MORE_UM = re.compile(rf"(?:[,.]?\s+{UM})+(?:\.\.\.|…|[,.])?(?=\s|$)", re.I)
-TWICE = re.compile(r"\b(the|a|an|to|of|and|i|we|my|your|for|with|our|their|he|she|they|if|but|because)(?:,? \1\b)+", re.I)
+TWICE = re.compile(r"\b(the|a|an|to|of|and|i|we|my|your|for|with|our|their|he|she|they|if|but|because|(?:i|we|you|they|he|she|it|that|there)['\u2019](?:m|re|ve|ll|s))(?:,? \1\b)+", re.I)
 TAKE_BACK = re.compile(r"(?:^|(?<=[.,!?;:\n])|(?<=\n-)|(?<=- \[ \]))\s*(?:(?:no|wait|oh|actually|okay),? )*(?:(?:scratch|strike) that(?=\s*(?:[.,!?;]|$))|(?:(?:scratch|strike) (?:the|that)|never ?mind that) last (?:sentence|part|bit|line)(?=[.,!;]))[.,!?;]*\s*", re.I)
 NOT_THIS = r"(?<!\ba )(?<!\ban )(?<!\bthe )(?<!\bthis )(?<!\bthat )(?<!\bour )(?<!\bmy )(?<!\byour )(?<!\bhis )(?<!\bher )(?<!\btheir )(?<!\bits )(?<!\bone )(?<!\bwhole )(?<!\bword )(?<!\bbrand )(?<!\bin )(?<!\bper )(?<!\beach )(?<!\bevery )"
 THEIRS = r"(?<!(?<!\bit)(?<!\bthat)(?<!\bthere)(?<!\bhere)(?<!\blet)['\u2019]s )(?<!\bis no )(?<!\bwas no )(?<!\bfirst )(?<!\bsecond )(?<!\bthird )(?<!\blast )(?<!\bnext )(?<!\bother )"          # "the song's next line", "there was no new paragraph"
-LINE = re.compile(rf"([,.]?)\s*{NOT_THIS}{THEIRS}\b(new paragraph|new line|next line)\b(?! (?:of|for|from|is|was|has|managers?|characters?|always|(?:marks?|lists?) (?:are|is|show|help|look|work))\b)[,.:]?\s*", re.I)
+LINE = re.compile(rf"([,.]?)\s*{NOT_THIS}{THEIRS}\b(new paragraph|new line|next line)\b(?! (?:of|for|from|is|was|has|up|managers?|characters?|always|(?:marks?|lists?) (?:are|is|show|help|look|work))\b)[,.:]?\s*", re.I)
 GREETS = re.compile(r"(?:^|\n|[.!?] )(?:dear|hi|hello|hey|good (?:morning|afternoon|evening)|to whom it may concern|(?:kind |best |warm )?regards|best(?: wishes)?|cheers|thanks|thank you|(?:yours )?(?:sincerely|faithfully|truly)|yours(?=,?$)|love)\b(?: (?:dr|mrs?|ms|prof|st)\.)?[^\n,.!?]{0,40}$", re.I)
 HELLO = re.compile(r"(?:^|\n)(?:dear|hi|hello|hey|good (?:morning|afternoon|evening))\b[^\n,!?]{0,40}$", re.I)
+CALLED, I_ASK = re.compile(r"(?:^|\n|[.!?] )(?!(?:so|and|but|well|then|now|if|when|because|or|like|as|that|what|who|how|where|why|which|i|we|you|they|he|she|it|the|my|his|her|our|your|their|this|these|those|there|with|for|from|just|not|are|was|were|is|can|did|does)\b)[^\W\d_]{3,}$", re.I), re.compile(r" (?:(?:can|could|may|will|would|do|did|are|have) (?:i|you|we)|i|we|he|she|they|where(?:'s| is)|what(?:'s| is))\b", re.I)          # "Nurse, uh, can I get some water": the comma belongs to the name
 DASHED = re.compile(r"((?<!\bour )(?<!\bthe )(?<!\ba )\bnew line\b[,.:]?|\n)\s*dash\b[,.:]? (?!(?:it|to|out|off|into|through|of|away|home|back|over|for|across|past|along|down|up|and|or|is|was)\b)(?=\w)", re.I)           # "new line, dash, milk" is a list
 DASHES = re.compile(r"(?:\bnew line\b[,.:]?|\n)\s*dash[,.:] (?:(?!\bnew (?:line|paragraph)\b)[^.!?\n])*", re.I)
 SIGNED = re.compile(r"(?:^|\n|[.!?] )(?:(?i:(?:kind |best |warm )?regards|best(?: wishes)?|cheers|(?:many )?thanks|thank you|sincerely(?: yours)?|yours(?: (?:sincerely|faithfully|truly))?|love)),?(?:\n(?:(?:Dr|Mrs?|Ms|Prof)\. )?(?:[A-Z]\. ?)*[A-Z][\w'\u2019-]*(?: (?:[A-Z]\.(?= )|[A-Z][\w'\u2019-]*|of|and|the|for)){0,4}(?<!\bJr)(?<!\bSr)(?<!\bInc)(?<!\bLtd)\.?){1,3}$")          # a name under a letter is no sentence
 MARKS = [(re.compile(rf"[,.]?\s*{NOT_THIS}\b{name}\b[.,?!]*", re.I), mark) for name, mark in
          (("question mark", "?"), ("exclamation (?:mark|point)", "!"), ("full stop", "."), ("semi ?colon", ";"))]
-MARKS += [(re.compile(rf",?(?<!oxford)\s*{NOT_THIS}\bcomma\b,?", re.I), ","), (re.compile(rf",?\s*{NOT_THIS}\bcolon[,:.]", re.I), ":"), (re.compile(r"(?<=[.!?])\s+period(?:\.|$)", re.I), ""),
+MARKS += [(re.compile(rf",?\s*{NOT_THIS}\bcolon(?=,? (?:new (?:line|paragraph)|(?:first |next )?bullet point)\b)", re.I), ":"), (re.compile(rf",?(?<!oxford)\s*{NOT_THIS}\bcomma\b[,.]*", re.I), ","), (re.compile(rf",?\s*{NOT_THIS}\bcolon[,:.]", re.I), ":"), (re.compile(r"(?<=[.!?])\s+period(?:\.|$)", re.I), ""),
           (re.compile(r",? open paren(?:thes[ie]s)?,? (.+?),? close paren(?:thes[ie]s)?\b", re.I), r" (\1)")]
 QUOTES = [re.compile(p, re.I) for p in (
     r",?\s*\b(?<!\bin )(?:open )?quotes?\b[,:]?\s+(.+?)[,.]?\s*\b(?<!\bthe )(?<!\ban )(?<!\bthat )(?:un-?quote|end (?:of )?quote|close quotes?(?! (?:with|around|after|before|from|of)\b))\b,?",
@@ -117,11 +118,14 @@ def last_of(kind, head):
         found = []
         for m in NAME.finditer(head, since):
             a, b, first = m.start(), m.end(), m[0].split()[0]
-            if first.casefold() in STARTS or a in [0, since] + ends and " " in m[0]:      # "Ask Tom": the first word of a sentence is no name for that
+            if first.casefold() in STARTS or a in [0, since] + ends and " " in m[0] and first != "Miss":      # "Ask Tom": the first word of a sentence is no name for that
                 a += len(first) + 1
             if a < b and unit(head[a:b])[0] is None:
                 found.append((a, b))
     return found[-1] if found else None
+
+
+AGO = {f"{a} {b}" for a in ("years", "months", "weeks", "days", "hours", "minutes", "miles") for b in ("old", "ago", "away", "late", "early", "long")}
 
 
 def swapped(head, middle, after, number, twice=False):
@@ -133,21 +137,27 @@ def swapped(head, middle, after, number, twice=False):
     then = [w.casefold() for w in re.match(r"[^,.!?;\n]*", after)[0].split()]
     if not then and not after.strip():
         return False                                    # it may still go on: "Tuesday, no, Thursday works better"
+    if len(then) > 2 and then[0] == "of" and (then[1] in ("it", "that", "this", "which") or then[1] in ("them", "these", "those", "us", "you") and then[2] in VERBS):
+        return False                                    # "$5,000, actually $4,000 of it is spent": a part of it, and both are meant
     if not then or not clause.strip() and not middle.split():
         return True
     if twice:
         return True                                     # "one more, no, two more people"
     if middle.split():
         return False                                    # what goes on the same way in both was taken out before
+    if number and " ".join(then[:2]) in AGO and not re.search(r"\b(?:at|by|until|till|before|after|around|since) $", head, re.I):
+        return True                                     # "he is ten, no, eleven years old", but "come at five, no, ten minutes early"
     return then[0] in JOINS or number and then[0] not in VERBS and (len(then) == 1 or then[1] in JOINS)
 
 
-JOINT = re.compile(r" (?:to|and|or|by|of|out of|through|until|till) | ?[\u2013-] ?", re.I)
+JOINT = re.compile(r" (?:to|and|or|by|for|in|of|out of|through|until|till) | ?[\u2013-] ?", re.I)
 
 
 def pieced(kind, left, old, middle, new, after):
     """Would only one piece of a date, a phone number or a range be changed? Out comes a number that nobody said: "5/12/2027, no, 5/13/2027" was 5/12/5/13/2027. When in doubt it stays as he said it."""
     near, joint = last_of(kind, left), JOINT.match(after)
+    if kind == 2 and middle.strip() and re.match(rf" {NUMBER}\b", after, re.I):
+        return True                                     # "a seven start, make that six thirty": the time is longer than what gives way
     if near and joint and JOINT.fullmatch(left, near[1]) and KINDS[kind].match(after, joint.end()):
         return True                                     # "9 to 5, no, 9 to 6"
     if kind != 2:
@@ -197,9 +207,15 @@ def corrected(text):
                 spot, size = (offset + (same[-1] if same else back[-len(clause)]).start(), len(head)), len(" ".join(clause))
         if not spot:
             continue
+        if kind == "name" and head[:spot[0]].split()[-1:] == rest.split()[:1]:
+            spot = (head.rindex(rest.split()[0], 0, spot[0]), spot[1])          # "Uncle Bob, no, Uncle Jim"
         middle, after, twice = head[spot[1]:], rest[size:], False
+        if middle.strip() in ("or", "and"):
+            continue                                    # "whether it's Friday or, no, Saturday"
         more = re.match(r"[^,.!?;\n]*", after)[0]
         was, now = ([re.sub(r"\W", "", w).casefold() for w in x.split()] for x in (middle, more))
+        if was and now and head[slice(*spot)].casefold() in ("one", "1") and now[0] == was[0] + "s":
+            was[0] = now[0]                             # "one kill, no, two kills"
         whole = bool(was and now[:len(was)] == was and (len(now) == len(was) or now[len(was)] in JOINS))      # "25 Oak Street, no, 26 Oak Street"
         if VERBS.intersection(was) and not whole and not cue or re.search("00$|hundred$|thousand$|illion$", rest[:size]) and after.strip() in ("and", "point"):
             continue                                    # "Monday morning is bad, actually Tuesday morning is good" says two things, and "one hundred and" is half a number
@@ -214,13 +230,13 @@ def corrected(text):
             continue
         if not cue.startswith(("make", "change", "that should")) and not swapped(head[:spot[0]], middle, "." if whole or stop else after, kind == 2, twice):
             continue
-        if m[1] == "," and not middle:
+        if m[1] == "," and not middle and not ((more := CUE.match(after)) and more[2]):          # "ten, no, eleven, no, twelve": the next one needs its comma
             again = head[spot[1]:].strip()
-            after = re.sub(rf"^((?: {re.escape(again)})?),(?= )(?! (?:i|we|you|he|she|they|it)\b)", r"\1", after, flags=re.I)       # the comma only closed the remark, unless a sentence of its own comes now: "red, no, white, we're having fish"
+            after = re.sub(rf"^((?: {re.escape(again)})?),(?= )(?! (?:i|we|you|he|she|they|it|ring|knock|ask|call|text|bring|mind|check|don't|but|so)\b)", r"\1", after, flags=re.I)       # the comma only closed the remark, unless a sentence of its own comes now: "red, no, white, we're having fish"
         new, old = rest[:size], head[slice(*spot)]
         if kind == 2 and re.fullmatch(r"\d[\d,]*(?:[.:]\d+)?", new) and re.match(figures.FREE_SUM, after):          # "$50, no, 60" is money still
             new = (old[0] if old[0] in "$\u20ac\u00a3" else "") + new + (sign[0] if (sign := re.search(r"%$| ?[ap]\.?m\b\.?$", old, re.I)) else "")
-        if spot[0] == 0 or re.search(r"[.!?]\s+$|\n$", head[:spot[0]]):
+        if spot[0] == 0 or re.search(r"[.!?]\s+$|\n$", head[:spot[0]]) and not TITLE.search(head[:spot[0]].rstrip()):
             new = new[0].upper() + new[1:]
         text = head[:spot[0]] + new + middle + after
         at = spot[0] + len(new)
@@ -285,7 +301,7 @@ def by_rules(text, own, ordinary):
         return re.sub(r" *\n", "\n", re.sub(r"(\n)([^\W\d_])", lambda m: m[1] + m[2].upper(), text)).strip(" ")
     on = styles.kept.writing                    # what they switched off is not done: see [writing] in dictation.toml
     text = FIRST_UM.sub(lambda m: m[1] + (m[2].upper() if m[1] or m.start() == 0 else m[2]), safely(restart.um, text) if on["slips"] else text)
-    text = safely(restart.smooth if on["slips"] else str, TWICE.sub(lambda m: m[0] if restart.quoted(m.string, m.start()) else meant.twice(m), MORE_UM.sub(lambda m: "." if m[0][-1] == "." and m[0][-2:] != ".." else "," if m[0][0] == "," and HELLO.search(m.string, 0, m.start()) else "", text)))
+    text = safely(restart.smooth if on["slips"] else str, TWICE.sub(lambda m: m[0] if restart.quoted(m.string, m.start()) else meant.twice(m), MORE_UM.sub(lambda m: "." if m[0][-1] == "." and m[0][-2:] != ".." else "," if m[0][0] == "," and (HELLO.search(m.string, 0, m.start()) or CALLED.search(m.string, max(0, m.start() - 30), m.start()) and I_ASK.match(m.string, m.end())) else "", text)))
     while m := TAKE_BACK.search(text):
         head, rest = text[:m.start()].rstrip(), text[m.end():]
         was, head = head, cut_last(head) if head else ""
@@ -869,7 +885,7 @@ def newest(text):
     return flat if len(flat) < 32 else "\u2026" + flat[-30:].partition(" ")[2]
 
 
-STOP = re.compile(r"(?:please )?stop(?: (?:it|now|that))?(?: please)?$")
+STOP = re.compile(r"(?:please )?stop(?: (?:it|now|that))?(?: please)?$|(?:(?:okay|ok|alright) )*(?:(?:please )?(?:stop|end|finish|quit) (?:dictating|dictation|typing)(?: now)?(?: please)?|i'm (?:done|finished)(?: (?:dictating|typing|with (?:that|it|dictation)))?(?: now)?)$")
 AWAY, CARD = "Another window came up. Click back into the box", "Yes or no first, on the card"
 SLOW, STAYS = "The page did not keep up", "I could not change it. It stays as it was"
 FULL, HEADLESS = "The box took only part of it", "The box lost the first letters"
@@ -1073,13 +1089,14 @@ class Dictation:
     def command(self, text):
         """Words said on their own, between two pauses, that are meant for the dictation and not for the box."""
         said, word = " ".join(words.clean(tongue.en(text))), new_word(text)
+        ends = re.sub(r"\b(\w+)(?: \1\b)+", r"\1", re.sub(r"\b(\w) (?=\1)", "", said))         # "stop stop", "s-stop"
         back = self.looked and not (self.old or self.raw) and undo.asked(said) or dict(n=0)
         if "n" not in back and "undo" not in said:      # "put it back" can be an answer to somebody, unless a text was changed just now
             import rewrite
             back = back if rewrite.last(self.s, 60) else dict(n=0)
         if getattr(self.s, "pending", None) and words.verdict(text) is not None:
             self.tell(CARD)                             # meant for the card, and not typed. It is no answer either: that has its buttons
-        elif (words.DONE.match(said) or STOP.match(said)) and not self.key:     # with the key, letting go is the end, and "Done." an answer to somebody
+        elif (words.DONE.match(ends) or STOP.match(ends)) and not self.key:     # with the key, letting go is the end, and "Done." an answer to somebody
             self.finish()
         elif "n" not in back and back.get("what", "text") == "text":
             self.asked = said                   # nothing of this one to take back, so he means the text he had changed

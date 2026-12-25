@@ -56,6 +56,7 @@ OPEN = re.compile(rf"{WORDS}(?:{DETS}))(?:{BREAK}|\.)? \1(?= \w)", re.I)        
 TO = re.compile(rf"{WORDS}to){BREAK}? \1(?= \w)", re.I)
 SUBJECT = re.compile(rf"(?<![\w'’-])((?:(?:i|we) think|if|when|because|while|since|so|but|and|that) (?:i|we|they|he|she)|(?:(?:i|we) think|if|when|because|while|since) (?:you|it)){BREAK}? \1(?=(?:['’]\w+)? \w)", re.I)
 SHOULD = re.compile(r"(?<![\w'’-])((?:i|we|you|they|he|she|it) (?:should|would|could|must|might|need|want|have|had|was|were|don['’]t|didn['’]t|can['’]t|couldn['’]t))(?: \1(?= \w)|, \1(?= \w+ing\b))", re.I)
+JUST = re.compile(rf"(?<![\w'’-])((?:i|we|you|they|he|she) just){BREAK}? \1(?= \w)", re.I)
 THINK = re.compile(rf"(?<![\w'’-])((i|we) (?:think|guess|suppose|hope)) that{BREAK} \1(?= \w)", re.I)
 SOFT = re.compile(r"(?:(?:so|and|but|well|then|now|maybe|okay|yeah|actually|really|honestly|i think|i guess|i hope),? )*$", re.I)
 
@@ -72,7 +73,8 @@ def opened(m):
 
 # ---- stutters and words that were cut off ------------------------------------------
 STUTTER = re.compile(r"(?<![\w-])(([^\W\d_]{1,2})-(?:\2-)+)(\2[a-z]+)(?![\w-])", re.I)
-SMALL = re.compile(r"(?<![\w-])([a-z])-(but|because|and|the|this|that|they|there|then|we|what|when|where|was|were|with|will|would|you|your|is|it|i|so|can|could|my|he|she|do|don['’]t|not|to)(?![\w-])", re.I)
+SMALL = re.compile(r"(?<![\w-])([a-z]|[cstw]h)-(mean|me|make|maybe|coming|come|going|go|get|got|have|had|how|here|home|hello|help|please|people|really|right|said|say|see|she|should|some|something|sorry|stop|still|take|tell|thank|thanks|think|thing|today|tomorrow|too|two|want|way|well|why|who|yes|yeah|yesterday|no|never|need|now|like|let|look|last|just|very|did|does|for|from|find|feel|friend|but|because|and|the|this|that|they|there|then|we|what|when|where|was|were|with|will|would|you|your|is|it|i|so|can|could|my|he|she|do|don['’]t|not|to)(?![\w-])", re.I)
+ONCE = re.compile(r"(?<![\w-])(?!(?:t-tests?|t-tops?|c-clamps?|c-clefs?|d-days?|h-hour|b-ball|b-boys?)\b)([b-df-hj-np-tv-z]|[cstw]h)-(?=\1[a-z]{2})", re.I)          # only where they stutter elsewhere as well
 CUT = re.compile(r"(?<![\w'’-])((?:[\w'’]+ ){1,3})([^\W\d_]+)-,? \1([\w'’]+)(?![\w'’-])", re.I)
 CUT_ONE = re.compile(r"(?<![\w'’-])([^\W\d_]{2,})-,? (\1[\w'’]+)(?![\w'’-])", re.I)
 
@@ -141,12 +143,15 @@ def um(text):
 
 
 def smooth(text):
+    was = text
     text = again(STUTTER, lambda m: like(m[1], m[3]) if m[3][1:].islower() else None, text)
-    text = again(SMALL, lambda m: like(m[1], m[2]) if m[1].casefold() == m[2][0].casefold() and len(m[1] + m[2]) > 1 else None, text)
+    text = again(SMALL, lambda m: like(m[1], m[2]) if m[2].casefold().startswith(m[1].casefold()) and len(m[1] + m[2]) > 1 else None, text)
+    if text != was:
+        text = ONCE.sub(lambda m: m[0] if quoted(m.string, m.start()) else "", text)
     text = again(CUT, lambda m: m[1] + m[3], text)
     text = again(CUT_ONE, lambda m: like(m[1], m[2]), text)
     text = again(FILL, filler, again(TWO, lambda m: m[1], text))
-    for rule, change in ((OPEN, opened), (TO, fresh), (SUBJECT, lambda m: m[1]), (SHOULD, fresh), (THINK, lambda m: m[1])):
+    for rule, change in ((OPEN, opened), (TO, fresh), (SUBJECT, lambda m: m[1]), (SHOULD, fresh), (JUST, fresh), (THINK, lambda m: m[1])):
         text = again(rule, change, text)
     text = again(SO_YEAH, lambda m: ".", text)
     for rule in MAKE_IT:
@@ -159,6 +164,7 @@ SURE = r"no,? wait|wait,? no|no,? sorry|sorry,? no|correction|(?:no,? |sorry,? |
 SWAP = re.compile(rf"(,| ?[\u2014\u2013]| -|\.)\s+((?:oh,? |uh,? |well,? )?(?:(?:{SURE}|(?:no,? |sorry,? |wait,? )?i mean),?|(?:actually,? )?no,|(?:oh )?sorry,))\s+([^,.!?;:\n]+)(?=([,.!?;\n]))", re.I)
 SERIES = [set(x.split()) for x in ("north south east west northeast northwest southeast southwest", "northern southern eastern western", "red blue green yellow black white orange purple pink brown grey gray",
                                    "first second third fourth fifth sixth seventh eighth ninth tenth", "morning afternoon evening", "left right", "upstairs downstairs")]
+NUMBERS = {"one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"}
 SET = re.compile(r"(?:in (?:fact|general|short|the end|any case|other words|particular)|of course|for (?:example|instance|now|sure|once|real|good)|at (?:least|all|the moment|most|best|last|first)|on (?:the (?:contrary|other hand)|second thought|top)|by the way|to be (?:honest|fair|clear|sure)|after all|with respect|from now on|the (?:thing|point|problem|truth) is)\b", re.I)
 SIDES = {"turn", "go", "the", "your", "my", "his", "to", "bear", "keep", "top", "bottom", "upper", "lower"}
 GOES_ON = PREP | {"and", "or", "please", "instead", "if", "because", "so", "but"}
@@ -168,6 +174,8 @@ def swap(old, new, sure):
     """How many words of the end of the old sentence give way, and what comes instead. Or nothing."""
     old = old[-40:]                             # never more than a dozen give way
     a, b = [flat(w) for w in old], [flat(w) for w in new]
+    if len(a) > 1 and len(b) == 2 and a[-2] == b[0] and a[-1] != b[1] and b[0] not in PREP | DET | WHO | AUX and all(re.fullmatch(COUNT, x, re.I) for x in (a[-1], b[1])) and (len(a) < 3 or a[-3] not in NUMBERS):
+        return 2, new                           # "bed four, no, bed five"
     comma = max((i + 1 for i, w in enumerate(old[:-1]) if w[-1] in ",;:"), default=0)
     for group in SERIES:                        # "in north London, I mean south London", "the red one, no, blue"
         if b[0] in group:
@@ -175,6 +183,8 @@ def swap(old, new, sure):
             if i is None or a[i] == b[0] or old[i][0].isupper() != new[0][0].isupper() or i and a[i - 1] in ("a", "per", "one", "each") and a[i] == "second":
                 return None
             tail, more = a[i + 1:], b[1:]
+            if more[:2] == ["of", "all"]:
+                return None                     # "first of all, no, second of all"
             if "left" in group and (not i or a[i - 1] not in SIDES or more and more != tail and more[0] not in ("at", "onto", "on", "into")):
                 return None
             if tail and more in ([], tail) or not tail and (len(more) < 2 or more[0] in GOES_ON):
@@ -185,6 +195,8 @@ def swap(old, new, sure):
             i = next((i for i in range(len(a) - 2, comma - 1, -1) if a[i:i + n] == b[:n]), None) if len(b) > n else None
             if i is None:
                 continue
+            if i and a[i - 1] in ("half", "quarter", "twice", "once", "times", "such", "quite"):
+                return None                     # "half a tablet, no, a whole tablet"
             gone = a[i:]
             if gone != b and len(gone) < 7 and abs(len(gone) - len(b)) < 2 and not set(b[1:]) & (WHO | AUX) and (b[0] in PREP or gone[-1] == b[-1] or len(gone) == len(b) == 2):
                 return len(gone), new
@@ -210,7 +222,7 @@ def swapped(text):
         put, rest = like(head[spot:], " ".join(put)), text[m.end():]
         if head[spot].islower() and put[:1].isupper() and flat(put.split()[0]) in PREP | DET:
             put = put[0].lower() + put[1:]
-        if m[1] != "." and m[4] == "," and flat(old[0]) not in ASKS and n < len(old) and not re.match(r",(?:$| [\w'’]+,| (?:i|we|you|he|she|they|it)\b)", rest, re.I):         # the comma only closed the remark, unless a sentence of its own comes now: "red, no, white, we're having fish"
+        if m[1] != "." and m[4] == "," and flat(old[0]) not in ASKS and (n < len(old) or flat(re.match(r",?\s*([\w'’]*)", rest)[1]) in AUX | {"called", "said", "says", "came", "went", "wants", "needs", "has", "looks", "gets", "asks", "won", "lost", "left", "wins"}) and not re.match(r",(?:$| [\w'’]+,| (?:i|we|you|he|she|they|it)\b)", rest, re.I):         # the comma only closed the remark, unless a sentence of its own comes now: "red, no, white, we're having fish"
             rest = rest[1:]
         text, at = head[:spot] + put + rest, spot + 1
     return text
