@@ -345,10 +345,18 @@ def differ(a, b):
 def lines_in(image, reader, size):
     """What is written there: lines of (text, x, y, w, h). size: how much larger Windows shows everything on that screen.
     Small letters are read better in a larger picture. But at some sizes of a window Windows then loses half the page, so it reads the plain one as well, at the same time, for what is missing."""
+    high, wide = image.shape[:2]
+
+    def within(t, x, y, w, h):
+        """Only what is in the picture: the last letters at an edge are smeared into the border around it, and a press in the middle of that would land beside the window."""
+        x0, y0, x1, y1 = max(0, x), max(0, y), min(wide, x + w), min(high, y + h)
+        return [(t, x0, y0, x1 - x0, y1 - y0)] if x1 - x0 > .5 * w and y1 - y0 > .5 * h else []
+
     def get(big, how=cv2.INTER_CUBIC, edge=0):
         page = cv2.resize(image, None, fx=big, fy=big, interpolation=how) if big > 1 else image
         page = cv2.copyMakeBorder(page, edge, edge, edge, edge, cv2.BORDER_REPLICATE) if edge else page
-        return [[(t, (x - edge) / big, (y - edge) / big, w / big, h / big) for t, x, y, w, h in line] for line in reader.words(cv2.imencode(".bmp", page)[1].tobytes())]
+        return [found for line in reader.words(cv2.imencode(".bmp", page)[1].tobytes())
+                if (found := [t for t, x, y, w, h in line for t in within(t, (x - edge) / big, (y - edge) / big, w / big, h / big)])]
     if size >= 1.3 or max(image.shape) > 2700:
         return get(1)
     plain = []
@@ -362,18 +370,42 @@ def lines_in(image, reader, size):
         lines = get(2, cv2.INTER_LANCZOS4, 40) if size < 1.2 and max(image.shape) < 1700 else get(1.5)          # twice as large reads the smallest ones best, and in a wide window it takes too long
     finally:
         other.join()
-    had = [t for line in lines for t in line]
     same = lambda t, line: any(x - 3 < t[1] + t[3] / 2 < x + w + 3 and y - 3 < t[2] + t[4] / 2 < y + h + 3 for _, x, y, w, h in line)
-    lost = [(line, left) for line in plain if (left := [t for t in line if not same(t, had)])]
+
     def gap(line, left):
         """How far apart the two are, in heights of their letters. Words of one label have about a third of one between them, two buttons more."""
         return min((max(a[1] - b[1] - b[3], b[1] - a[1] - a[3], 0) / min(a[4], b[4]) for a in line for b in left if min(a[2] + a[4], b[2] + b[4]) - max(a[2], b[2]) > .5 * min(a[4], b[4])), default=99)
-    for line, left in lost:                     # back to the words it stood in one line with, or right beside. Without any it is a line of its own: the button next to it is another one
-        if beside := [x for x in lines if any(same(t, x) for t in line)] or [x for x in lines if gap(x, left) < .6]:
-            min(beside, key=lambda x: gap(x, left)).extend(left)
-        else:
-            lines.append(left)
-    return [sorted(line, key=lambda t: t[1]) for line in lines]
+    last = None                                 # the line that was read before this one
+    for line in plain:
+        left, top, foot = [], min((t[2] for t in line), default=0) - 4, max((t[2] + t[4] for t in line), default=0) + 4
+        level = [x for x in lines if any(t[2] < foot and t[2] + t[4] > top for t in x)]          # the others are too far up or down to compare
+        for t in line:
+            if any(same(t, x) for x in level):
+                continue
+            torn = [(x, p) for x in level for p in x if 0 < p[1] + p[3] / 2 - t[1] < t[3] and 0 < p[2] + p[4] / 2 - t[2] < t[4] < 2 * p[4]]
+            if not torn:
+                left.append(t)
+            elif sum(p[3] for _, p in torn) < .7 * t[3]:            # "Set" of "Settings": the whole word takes its place
+                torn[0][0].append(t)
+                for x, p in torn:
+                    x.remove(p)
+        with_it, alone, runs = [x for x in level if any(same(t, x) for t in line)], [], []
+        for t in left:
+            if runs and gap(runs[-1], [t]) < .6:
+                runs[-1].append(t)
+            else:
+                runs.append([t])
+        for run in runs:                        # back to the words it stood in one line with, or right beside. Without any it is a line of its own: the button next to it is another one
+            if beside := with_it + [x for x in level if gap(x, run) < .6]:
+                min(beside, key=lambda x: gap(x, run)).extend(run)
+            else:
+                alone += run
+        if alone:
+            lines.insert(next((i + 1 for i, x in enumerate(lines) if x is last), 0), alone)
+            last = alone
+        elif with_it:
+            last = with_it[-1]
+    return [sorted(line, key=lambda t: t[1]) for line in lines if line]
 
 
 class Sight:
