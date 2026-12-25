@@ -1,0 +1,92 @@
+"""Does a brain with a key keep its line to the service open between two requests? A small server on this PC counts how often somebody calls. No key, no model, nothing leaves the PC.
+
+    python lab/openline_test.py
+"""
+from here import ROOT
+import json, os, sys, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+sys.path.insert(0, ROOT); sys.stdout.reconfigure(encoding="utf-8")
+import brain, parts
+PAUSE = 5.5                                     # the libraries' own clients hang up after five
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads, calls, asked = True, 0, 0
+    def handle_error(self, *_): pass            # somebody hung up: that is what is looked at here
+
+
+class Service(BaseHTTPRequestHandler):
+    """Answers "look" to everybody, in the way of Anthropic or of OpenAI."""
+    protocol_version = "HTTP/1.1"
+    def setup(self): self.server.calls += 1; super().setup()
+    def log_message(self, *_): pass
+    def do_POST(self):
+        self.rfile.read(int(self.headers["Content-Length"])); self.server.asked += 1
+        if self.path.endswith("/messages"):
+            use = dict(input_tokens=1, output_tokens=1)
+            said = [dict(type="message_start", message=dict(id="m", type="message", role="assistant", model="x", content=[], stop_reason=None, stop_sequence=None, usage=use)), dict(type="content_block_start", index=0, content_block=dict(type="text", text="")),
+                    dict(type="content_block_delta", index=0, delta=dict(type="text_delta", text="look\n")), dict(type="content_block_stop", index=0), dict(type="message_delta", delta=dict(stop_reason="end_turn", stop_sequence=None), usage=dict(output_tokens=1)), dict(type="message_stop")]
+            body = "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in said)
+        else:
+            piece = lambda **c: dict(id="c", object="chat.completion.chunk", created=1, model="x", choices=[dict(index=0, **c)])
+            body = "".join(f"data: {json.dumps(e)}\n\n" for e in (piece(delta=dict(role="assistant", content="look\n"), finish_reason=None), piece(delta={}, finish_reason="stop"))) + "data: [DONE]\n\n"
+        self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.send_header("Transfer-Encoding", "chunked"); self.end_headers()
+        self.wfile.write(b"%x\r\n%s\r\n" % (len(body), body.encode())); time.sleep(.05); self.wfile.write(b"0\r\n\r\n")         # the end by itself, a moment later, as the services do it
+
+
+def calls(make):
+    """How often it called for two requests with a pause between them, and what it was told."""
+    s = Server(("127.0.0.1", 0), Service)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    b = make(f"http://127.0.0.1:{s.server_port}"); said = [b.ask("one")["text"]]; time.sleep(PAUSE); said.append(b.ask("two")["text"]); b.kill(); s.shutdown()
+    return s.calls, s.asked, said
+
+
+def cut():
+    """An answer nobody wants any more: the line is closed at once, so that the service stops writing."""
+    gone = threading.Event()
+    class Writes(Service):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"])); self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
+            try:
+                for _ in range(400): self.wfile.write(b'data: {"id":"c","object":"chat.completion.chunk","created":1,"model":"x","choices":[{"index":0,"delta":{"content":"click 5 "},"finish_reason":null}]}\n\n'); time.sleep(.01)
+            except OSError: gone.set()
+    s = Server(("127.0.0.1", 0), Writes); threading.Thread(target=s.serve_forever, daemon=True).start()
+    b = others(f"http://127.0.0.1:{s.server_port}"); b.ask("one", lambda text: b.drop()); ended = gone.wait(1); b.kill(); s.shutdown()
+    return ended
+
+
+def endless(closed):
+    """A service that says DONE and then neither ends its answer nor hangs up. Nothing may wait for it: no thread, and no line once the brain is closed."""
+    gone = threading.Event()
+    class Stays(Service):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"])); self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.send_header("Transfer-Encoding", "chunked"); self.end_headers()
+            body = b'data: {"id":"c","object":"chat.completion.chunk","created":1,"model":"x","choices":[{"index":0,"delta":{"content":"look"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'
+            self.wfile.write(b"%x\r\n%s\r\n" % (len(body), body)); self.connection.settimeout(20)
+            try: self.connection.recv(1) or gone.set()
+            except OSError: pass
+            self.close_connection = True
+    s = Server(("127.0.0.1", 0), Stays); threading.Thread(target=s.serve_forever, daemon=True).start()
+    b = others(f"http://127.0.0.1:{s.server_port}"); start = time.time(); said = b.ask("one")["text"]; quick = time.time() - start < 1.5; b.kill() if closed else time.sleep(getattr(brain, "REST", 2)); ended = gone.wait(1); b.kill(); time.sleep(.2); s.shutdown()
+    return said == "look" and quick and ended and not [t for t in threading.enumerate() if "finish" in t.name]
+
+
+def claude(address):
+    os.environ["ANTHROPIC_BASE_URL"] = address
+    return brain.AnthropicBrain("x", "rules", key="OPENLINE_KEY")
+
+
+def others(address):
+    parts.at_home = lambda *a, **k: False       # as if it were far away
+    return brain.OpenBrain("x", "rules", address + "/v1", key="OPENLINE_KEY")
+
+
+os.environ.update(OPENLINE_KEY="none", NO_PROXY="127.0.0.1", no_proxy="127.0.0.1"); bad = 0
+got = {}; crew = [threading.Thread(target=lambda f=f: got.update({f.__name__: calls(f)})) for f in (claude, others)]
+[t.start() for t in crew]; [t.join() for t in crew]
+for name in ("claude", "others"):
+    ok = got.get(name) == (1, 2, ["look\n", "look\n"]); bad += not ok; print("ok   " if ok else "WRONG", name, "(calls, requests, answers):", got.get(name))
+ended = cut(); bad += not ended; print("ok   " if ended else "WRONG", "an answer that is given up is cut off at the service too")
+for closed in (True, False): ended = endless(closed); bad += not ended; print("ok   " if ended else "WRONG", "a service that never ends its answer holds neither a thread nor a line,", "once the brain is closed" if closed else "after a moment")
+print("all good" if not bad else "not good"); sys.exit(bool(bad))

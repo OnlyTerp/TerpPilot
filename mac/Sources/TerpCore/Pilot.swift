@@ -538,7 +538,8 @@ public final class Pilot: @unchecked Sendable {
     /// What a yes covers: this window and page, this control as it reads now, everything written or chosen in it, and what is selected.
     private func signature(_ step: Step, _ s: Screen) throws -> String {
         let boxes = s.rows.filter { $0.kind.holdsText }.map { "\($0.label)=\(s.whole($0))" }.joined(separator: "¦")
-        let chosen = s.rows.filter { $0.selected == true && [.row, .tab, .radio, .checkbox].contains($0.kind) || $0.kind == .popup || $0.kind == .slider }.map { "\($0.id) \($0.label)=\($0.value)" }.joined(separator: "¦")
+        let runs = Film.isOpen(s.url) ? Film.slider(s.rows)?.id : nil           // a video that plays moves its own slider
+        let chosen = s.rows.filter { $0.selected == true && [.row, .tab, .radio, .checkbox].contains($0.kind) || $0.kind == .popup || $0.kind == .slider && $0.id != runs }.map { "\($0.id) \($0.label)=\($0.value)" }.joined(separator: "¦")
         let named = (s.row(step.id)?.label ?? "") + " " + step.strings("path").joined(separator: " ")
         let buys = step.act == "key" || Pilot.buying.has(named) || Gate.label(named)         // then the sum has to be the same, too
         // Whom it goes to often stands there as plain words.
@@ -591,7 +592,7 @@ public final class Pilot: @unchecked Sendable {
         if let why = Gate.ruledOut(step, s, goal: spoken) { throw Trouble(why) }
         var approved: String?
         // In a game its own buttons are moves, too.
-        func risk() -> String? { playing && step.act == "click" ? Gate.reach([s.row(step.id)?.name ?? ""], on: "", playing: true) : Gate.risk(step, s, typed: written(s), spoken: words, known: known, picked: picked) }
+        func risk() -> String? { playing && step.act == "click" && !Gate.isOwn(s.bundle) ? Gate.reach([s.row(step.id)?.name ?? ""], on: "", playing: true) : Gate.risk(step, s, typed: written(s), spoken: words, known: known, picked: picked) }
         if risk() != nil {
             // The question and what is compared afterwards come from the same look at the window.
             try s.readAll()

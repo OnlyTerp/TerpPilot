@@ -33,14 +33,21 @@ public final class MacDesktop: Desktop, @unchecked Sendable {
     }
 
     private func screen(_ pid: pid_t, _ w: AXUIElement) -> AXScreen {
-        lock.lock(); defer { lock.unlock() }
-        let n = numbers[w] ?? { let n = next; next += 1; numbers[w] = n; return n }()
-        if let s = made[n] { return s }
-        if made.count > 300 { for (k, v) in made where AX.string(v.window, kAXRoleAttribute) == nil { made[k] = nil; numbers[v.window] = nil } }      // windows closed long ago
+        // No window is asked anything while the lock is held: Terp's own answers on the main thread, and that may be waiting for this lock.
+        let (n, old, many) = lock.withLock { () -> (Int, AXScreen?, [AXScreen]) in
+            let n = numbers[w] ?? { let n = next; next += 1; numbers[w] = n; return n }()
+            return (n, made[n], made[n] == nil && made.count > 300 ? Array(made.values) : [])
+        }
+        if let old { return old }
+        let gone = many.filter { AX.string($0.window, kAXRoleAttribute) == nil }          // windows closed long ago
         let s = AXScreen(pid: pid, window: w, key: n, closed: closed)
         s.stopped = { [weak self] in guard let self else { return true }; return self.brief.withLock { self.stopped }() }
-        made[n] = s
-        return s
+        return lock.withLock {
+            for g in gone { made[g.key] = nil; numbers[g.window] = nil }
+            if let first = made[n] { return first }          // another thread was quicker
+            made[n] = s; numbers[w] = n
+            return s
+        }
     }
 
     public func until(_ stop: @escaping () -> Bool) { brief.withLock { stopped = stop } }

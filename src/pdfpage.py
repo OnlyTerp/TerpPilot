@@ -81,7 +81,7 @@ class Print:
         self.across, self.down, self.rows = joined(self.across), joined(self.down), rows(self.chars)
 
     def font(self, res, name):
-        from pypdf._font import Font            # what each letter is and how wide: pypdf's own reading of it
+        from pypdf.generic._font import Font    # what each letter is and how wide: pypdf's own reading of it
         f = (res.get("/Font") or {}).get(name)
         f = f and f.get_object()
         if id(f) not in self.fonts:

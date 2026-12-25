@@ -6,7 +6,7 @@ NOTICE = re.compile(r"\b(?:use|uses|using|store|stores|accept|our|these|of) cook
                     r"\bcookies (?:zu|verwenden|utiliz|usiamo|gebruik)|(?:verwenden|utilisons|utilizamos|usiamo|gebruiken|używamy)\b.{0,30}\bcookies", re.I)
 ONLY = r"(?:strictly |technically )?(?:necessary|essential|required|needed|functional)"
 # "Allow essential and optional cookies" is a yes to all of them. What may follow a no is another needed kind, or that it goes on
-MORE = r"(?!.*(?:\band\b|\bplus\b|[&+,/])(?!\s*(?:the |strictly |technically )*(?:necessary|essential|required|needed|functional|close|continue|proceed|save|reject|refuse|decline|deny|no)\b))"
+MORE = r"(?!.*(?:\band\b|\bplus\b|[&+,/])(?!\s*(?:and |the |strictly |technically )*(?:necessary|essential|required|needed|functional|similar|close|continue|proceed|save|dismiss|hide|exit|leave|go|don['\u2019]?t|do not|please|reject|refuse|decline|deny|no)\b))"
 # In this order: "Accept selected" saves a choice, "Accept only necessary" is a no.
 KINDS = [(kind, re.compile(rule, re.I)) for kind, rule in (
     ("save", r"save\b|confirm\b|(?:accept|allow|use) (?:my |the )?(?:selected|selection|choices)|auswahl|enregistrer|guardar|salva\b|opslaan|zapisz"),

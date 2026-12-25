@@ -33,11 +33,19 @@ nativeTheme.themeSource = 'dark'
 Menu.setApplicationMenu(null)
 
 /* ---- what is remembered: one place per set of monitors ---- */
-let saved = {}
-try { saved = JSON.parse(fs.readFileSync(FILE, 'utf8')) } catch {}
+let saved = {}, unread = true
+function recall() {         // another program may have the file open, a virus scanner at the start: then it is looked at again, and not taken for empty. What came since counts more
+  let old = {}
+  try { old = JSON.parse(fs.readFileSync(FILE, 'utf8')) || {}; unread = false } catch (e) { unread = !!e.code && e.code !== 'ENOENT' }
+  for (const k in saved) old[k] = { ...old[k], ...saved[k] }
+  saved = old
+}
+recall()
 const setup = () => screen.getAllDisplays().map(d => { const b = physical(d); return `${b.x},${b.y},${b.width}x${b.height}@${d.scaleFactor}` }).sort().join(' ')
 function remember(what, place) {
   (saved[setup()] ??= {})[what] = place
+  if (unread) recall()
+  if (unread) return          // written now, it would take the place of all the others
   try { fs.mkdirSync(path.dirname(FILE), { recursive: true }); fs.writeFileSync(FILE + '.new', JSON.stringify(saved, null, 1)); fs.renameSync(FILE + '.new', FILE) } catch (e) { say({ t: 'shell trouble', why: String(e.message) }) }
 }
 
@@ -64,6 +72,7 @@ function make(name, options, url, prefs) {
   page.on('render-process-gone', (_, d) => {
     if (leaving || w.isDestroyed()) return
     for (const o of overlays) if (o.w === w) { o.busy = false; w.hide() }
+    if (w === capsule) { held = false; endDrag(); force = null; rects = []; look() }       // nothing is there to click or to drag until the new page says so
     const again = !(Date.now() - w.crashed < 60000); w.crashed = Date.now()
     say({ t: 'shell crash', window: name, why: d.reason, again })
     setTimeout(() => w.isDestroyed() || w.loadURL(w.address), again ? 50 : 30000)          // twice in a minute: not at once, but never for good
@@ -199,6 +208,7 @@ function endDrag() {
   home = inside(at); put(home); (saved.last ??= {}).capsule = corner(home); remember('capsule', { x: Math.round(home.x), y: Math.round(home.y) }); full()
 }
 function openCapsule() {
+  if (unread) recall()
   home = place()
   const a = inside(home)
   capsule = make('capsule', { ...CLEAR, x: Math.round(a.x - STAGE.w / 2), y: Math.round(a.y + PAD - STAGE.h), width: STAGE.w, height: STAGE.h }, url('/'), { backgroundThrottling: false })
@@ -270,7 +280,19 @@ function up() {
 }
 
 /* ---- the panel ---- */
+const SPARE = +flag('spare', 300) * 1000       // so long after it was closed it is kept. Then its memory goes back, and it opens where he was, as long as nothing he typed would be lost
+let bye = null, stood = '', wide = false
+async function spare() {
+  const was = panel
+  if (!was || was.isVisible()) return
+  const at = await was.webContents.executeJavaScript(`[...typed.keys()].some(k => !/^(voice|way)$/.test(k)) || q || writing || C?.doing || document.activeElement?.matches('input,textarea') ? null : page`).catch(() => null)
+  if (was.isDestroyed() || was !== panel || was.isVisible()) return
+  if (typeof at !== 'string') { clearTimeout(bye); bye = setTimeout(spare, SPARE); return }       // not now, so later
+  stood = at; wide = was.isMaximized(); was.destroy(); up()
+}
 function openPanel(page = '') {
+  clearTimeout(bye)
+  if (!panel) page = page || stood
   if (panel) { if (page) panel.webContents.send('shell', { do: 'page', page }); panel.show(); return }
   const a = nearest(at || place()).workArea, size = { width: Math.min(1040, a.width), height: Math.min(720, a.height) }
   let b = { x: Math.round(a.x + (a.width - size.width) / 2), y: Math.round(a.y + (a.height - size.height) / 2), ...size }
@@ -278,11 +300,13 @@ function openPanel(page = '') {
   if (p) { const w = screen.getDisplayMatching(p).workArea; if (hits({ x: p.x + 60, y: p.y, w: p.width - 120, h: 40 }, { x: w.x, y: w.y, w: w.width, h: w.height })) b = p }
   panel = make('panel', { ...b, minWidth: 720, minHeight: 480, titleBarStyle: 'hidden', titleBarOverlay: { color: BLANK, symbolColor: '#a0a69a', height: 44 }, backgroundColor: DARK },
     url('/panel') + (page ? '#' + encodeURIComponent(page) : ''))
-  panel.once('ready-to-show', () => { panel.show(); up() })
+  panel.once('ready-to-show', () => { if (wide) panel.maximize(); wide = false; panel.show(); up() })
   let wait
   const keep = () => { clearTimeout(wait); wait = setTimeout(() => panel && !panel.isMaximized() && !panel.isMinimized() && remember('panel', panel.getBounds()), 400) }
   panel.on('moved', keep); panel.on('resized', keep)
   panel.on('close', e => { if (!leaving) { e.preventDefault(); panel.hide() } })          // kept, so it opens at once the next time
+  panel.on('hide', () => { clearTimeout(bye); if (!leaving) bye = setTimeout(spare, SPARE) })
+  panel.on('show', () => clearTimeout(bye))
   panel.on('closed', () => { panel = null })
 }
 
@@ -386,6 +410,7 @@ app.on('window-all-closed', () => leave('closed'))
 app.on('web-contents-created', (_, page) => page.on('will-attach-webview', e => e.preventDefault()))
 Promise.all([secret, app.whenReady()]).then(([line]) => {
   let shown; [key, shown = +captured] = line.split(' '); captured = +shown !== 0; mark('ready')
+  session.defaultSession.setSpellCheckerLanguages([])          // or it fetches a dictionary from Google, although no page checks spelling
   const s = session.defaultSession, mic = (o, d) => { try { return new URL(o).origin === ORIGIN && d } catch { return false } }
   s.setPermissionRequestHandler((_, what, done, d) => done(what === 'media' && mic(d.securityOrigin || d.requestingUrl, d.mediaTypes?.length && d.mediaTypes.every(t => t === 'audio'))))
   s.setPermissionCheckHandler((_, what, origin, d) => what === 'media' && mic(origin, d.mediaType === 'audio'))

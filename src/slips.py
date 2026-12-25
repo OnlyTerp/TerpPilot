@@ -167,8 +167,8 @@ def readings(text):
 
 
 def nearest(reals, said):
-    """The one he most likely means, when his numbers can be read in several ways. The first of those that are as good."""
-    return min(reals, key=lambda real: min(round(abs(real - x) / (x or 1), 6) for x, _ in readings(said)))
+    """The one he most likely means, when his numbers can be read in several ways: the first that is about what he wrote. If none is, a thousand is a thousand: "5 x 1,200 = 600" lacks a zero, and does not make 6."""
+    return next((real for real in reals if any(abs(real - x) < .1 * x for x, _ in readings(said))), reals[0])
 
 
 def written(x, like):

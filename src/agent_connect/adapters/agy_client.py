@@ -243,6 +243,9 @@ def _busy_step(step: dict) -> bool:
 
 # --------------------------------------------------------------------------- client
 
+DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))       # the app is on this PC: its key and the chats are no business of a company's proxy
+
+
 class Agy:
     """High-level client. Every method talks to the live app; nothing is cached across calls."""
 
@@ -259,7 +262,7 @@ class Agy:
             data=json.dumps(body or {}).encode(),
             headers={"Content-Type": "application/json", "x-codeium-csrf-token": self.hub._csrf})
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
+            with DIRECT.open(req, timeout=timeout) as r:
                 raw = r.read()
         except urllib.error.HTTPError as e:
             detail = self._redact(e.read()[:300].decode(errors="replace"))

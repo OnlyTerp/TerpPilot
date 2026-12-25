@@ -97,7 +97,7 @@ def amounts():
         for m in range(1, 60, 7):
             for unit in ("", "bags of ", "kg of "):
                 both = lists.merged(f"{n} {unit}figs", f"{m} more {unit}figs")
-                if both != f"{n + m} {unit}figs" or lists.less(both, f"{m} {unit}figs") != f"{n} {unit}figs":
+                if both != f"{n + m} {unit}figs" or lists.less(both, f"{m} {unit}figs") != f"{n} {'bag of ' if n == 1 and unit == 'bags of ' else unit}figs":
                     wrong.append((n, m, unit, both))
     every("so many more on, and as many off again: what it was", wrong)
     same = lambda a, b: lists.key(a) == lists.key(b)
@@ -120,7 +120,7 @@ def names():
     check("a thing whose name is in others: only that one goes", (r.do("remove", "oil"), r.has), ("Took oil off your shopping list.", ["olive oil", "coconut oil", "ham", "hamburger"]))
     check("now two could be meant: he is asked, and both stay", ("Say which one" in r.do("remove", "oil"), len(r.has)), (True, 4))
     check("ham is no hamburger", (r.do("remove", "the ham"), r.has[-1]), ("Took ham off your shopping list.", "hamburger")); check("and burger is not on it", r.do("remove", "burger"), "Not on your shopping list: burger.")
-    r = Room("apple pie\r\ntea\r\n"); check("two words for one entry take it off once", (r.do("remove", "apple", "pie"), r.has), ("Took apple pie off your shopping list.", ["tea"]))
+    r = Room("apple pie\r\ntea\r\n"); check("two words for one entry take it off once", (r.do("remove", "apple pie", "the apple pie"), r.has), ("Took apple pie off your shopping list.", ["tea"]))
     r = Room("milk\r\ntea\r\nmilk\r\n"); check("it stands there twice: both go", (r.do("remove", "milk"), r.has), ("Took milk off your shopping list.", ["tea"]))
     r = Room("12 eggs\r\nmilk\r\njam\r\n"); check("some of one, all of another, and one that is not there", (r.do("remove", "2 eggs", "milk", "rum"), r.has), ("Took milk off your shopping list. 10 eggs now, it was 12 eggs. Not on it: rum.", ["10 eggs", "jam"]))
     r = Room("oat milk\r\nsoy milk\r\n"); check("changing what could be two is refused", ("not clear" in trouble(lambda: r.do("change", "milk", to="tea")), r.has), (True, ["oat milk", "soy milk"]))

@@ -20,6 +20,7 @@ EPOCH, DAY = datetime(1970, 1, 1), 86400
 DAYS = "MO TU WE TH FR SA SU".split()
 LONG = 3660                 # days one entry can last
 MANY, MOST = 50000, 3000    # steps of one rule at most, and times it gives. Strangers can put an invitation into a calendar, and none of them may keep this busy
+CROWDED = 96                # times that a rule gives for one day at most: every quarter of an hour
 TURNS = 10000               # steps of all rules of one zone together. Outlook's begin in 1601 and need about 450 each
 WANTED = {b"BEGIN", b"END", b"UID", b"DTSTART", b"DTEND", b"DURATION", b"RRULE", b"RDATE", b"EXDATE", b"RECURRENCE-ID", b"SUMMARY", b"LOCATION", b"STATUS", b"TRANSP", b"SEQUENCE", b"LAST-MODIFIED",
           b"ATTENDEE", b"X-WR-CALNAME", b"X-MICROSOFT-CDO-BUSYSTATUS", b"TZID", b"TZOFFSETFROM", b"TZOFFSETTO"}
@@ -85,16 +86,15 @@ class Own(Zone):
     """A zone as the file describes it: since when, or by which rule, its clocks change from one offset to another."""
 
     def __init__(self, changes):
-        for start, _, _, rule, _ in changes:            # one that cannot be read is found out here, where its zone is left out, and not at every later question about any day
-            rule and Rule(rule, start, None)
-        self.changes, self.known = changes, (None, [], [min(changes)[1]])         # until when it is worked out, when it changes, and the offsets. All three at once: two may ask at the same time
+        self.changes = [(start, old, new, rule and Rule(rule, start, lambda w, old=old: secs(w) - old), more) for start, old, new, rule, more in changes]        # a rule that cannot be read is found here, and not at the first question
+        self.known = (None, [], [min(changes)[1]])         # until when it is worked out, when it changes, and the offsets. All three at once: two may ask at the same time
 
     def offset(self, at):
         until, times, offsets = self.known
         if until is None or at > until:
             until, all_, left = at + 5 * 366 * DAY, set(), iter(range(TURNS))          # one number for all of them: a small file can hold hundreds of rules
             for start, old, new, rule, more in self.changes:
-                walls = [start, *more] + (list(Rule(rule, start, lambda w, old=old: secs(w) - old).walls(start, EPOCH + timedelta(seconds=until), left)) if rule else [])
+                walls = [start, *more] + (list(islice(rule.walls(start, EPOCH + timedelta(seconds=until), left), MOST)) if rule else [])
                 all_ |= {(secs(w) - old, new) for w in walls}
             if next(left, None) is None:                # no farther than this, and never tried again
                 until = float("inf")
@@ -125,13 +125,16 @@ class Rule:
 
     def __init__(self, text, start, stamp):
         p = dict(x.split("=", 1) for x in text.upper().replace(" ", "").split(";") if "=" in x)
-        numbers = lambda name: [int(x) for x in p.get(name, "").split(",") if x]
+        numbers = lambda name: sorted({int(x) for x in p.get(name, "").split(",") if x})
         self.start, self.stamp, self.freq = start, stamp, p["FREQ"]
         self.step = dict(YEARLY=0, MONTHLY=0, WEEKLY=7 * DAY, DAILY=DAY, HOURLY=3600, MINUTELY=60, SECONDLY=1)[self.freq]
         self.every, self.count, self.first = max(1, int(p.get("INTERVAL", 1))), int(p.get("COUNT", 0)), DAYS.index(p.get("WKST", "MO"))
         self.months, self.dates, self.yeardays, self.weeks, self.pick = map(numbers, ("BYMONTH", "BYMONTHDAY", "BYYEARDAY", "BYWEEKNO", "BYSETPOS"))
         self.hours, self.minutes, self.seconds = map(numbers, ("BYHOUR", "BYMINUTE", "BYSECOND"))
-        self.days = [(int(x[:-2] or 0), DAYS.index(x[-2:])) for x in p.get("BYDAY", "").split(",") if x]
+        self.days = sorted({(int(x[:-2] or 0), DAYS.index(x[-2:])) for x in p.get("BYDAY", "").split(",") if x})
+        listed = (*self.months, *self.dates, *self.yeardays, *self.weeks, *self.pick, *self.hours, *self.minutes, *self.seconds, *(n for n, _ in self.days))
+        if not 0 < self.step < DAY and len(self.hours or [0]) * len(self.minutes or [0]) * len(self.seconds or [0]) > CROWDED or any(abs(n) > 366 for n in listed):
+            raise ValueError("too much for one day")        # all of these are worked out before one of them is counted
         self.until = p.get("UNTIL", "")
         self.end = moment(self.until)[0] if self.until else None
 
@@ -143,7 +146,7 @@ class Rule:
 
     def walls(self, since, until, left=None):
         """Its starts from one time on the wall to another. The first one is always the entry's own, also where the rule would not have it. left: the steps it may take, where several share them."""
-        s, n = self.start, 1
+        s, n, made = self.start, 1, 0
         if since <= s <= until:
             yield s
         k = 0
@@ -156,6 +159,9 @@ class Rule:
             except (OverflowError, ValueError):         # the year 10000
                 return
             if began > until:
+                return
+            made += len(all_)
+            if made > MANY:                             # also those count that are before the time he asked about
                 return
             all_ = sorted(set(all_))
             if self.pick:
@@ -282,7 +288,7 @@ class Calendar:
     def __init__(self, raw, here=None, mine=()):
         if b"BEGIN:VCALENDAR" not in raw[:2000].upper() or b"END:VCALENDAR" not in raw[-2000:].upper():
             raise NoCalendar
-        self.here, self.zones, self.odd, found = here or Here(), {}, 0, blocks(raw)
+        self.here, self.zones, self.odd, self.lost, found = here or Here(), {}, 0, set(), blocks(raw)          # lost: which of the series could not be worked out when somebody asked
         self.name = next((told(one(p.get("X-WR-CALNAME"))[0]) for kind, p, _ in found if kind == "VCALENDAR" and p.get("X-WR-CALNAME")), "")
         self.mine = {x.strip().casefold() for x in (*mine, self.name)} - {""}
         for kind, p, inner in found:
@@ -414,17 +420,25 @@ class Calendar:
         midnight = x["whole"] or end - start >= DAY and not (wall.hour or wall.minute) and not (end - start) % DAY
         return Entry(start, end, x["name"], x["where"], midnight, x["free"], x["sure"])
 
+    def times(self, x, since, until):
+        """When one series is on between these two moments."""
+        place, room, shift, out = x["place"], timedelta(x["days"] + 1, x["more"]), x["shift"], []          # shift: how far these were moved from where the rule has them
+        a, b = place.wall(since) - room - shift, place.wall(until) + timedelta(1) - shift
+        walls = dict.fromkeys(islice(x["rule"].walls(a, b), MOST) if x["rule"] else [x["wall"]], {}) | {w: own for w, own in x["extra"] if a - timedelta(own.get("days", 0), own.get("more", 0)) <= w <= b}
+        for w, own in walls.items():
+            if not x["first"] <= w < x["last"]:
+                continue
+            e = self.entry({**x, **own} if own else x, w + shift)
+            if e.start < until and (e.end > since or e.start >= since) and w.date() not in x["skip"] and (not x["skip"] or x["of"].stamp(w) not in x["skip"]):
+                out.append(e)
+        return out
+
     def between(self, since, until):
         """Everything that is on at some time between these two moments."""
         out = [e for e in self.single if e.start < until and (e.end > since or e.start >= since)]
-        for x in self.series:
-            place, room, shift = x["place"], timedelta(x["days"] + 1, x["more"]), x["shift"]           # shift: how far these were moved from where the rule has them
-            a, b = place.wall(since) - room - shift, place.wall(until) + timedelta(1) - shift
-            walls = dict.fromkeys(islice(x["rule"].walls(a, b), MOST) if x["rule"] else [x["wall"]], {}) | {w: own for w, own in x["extra"] if a - timedelta(own.get("days", 0), own.get("more", 0)) <= w <= b}
-            for w, own in walls.items():
-                if not x["first"] <= w < x["last"]:
-                    continue
-                e = self.entry({**x, **own} if own else x, w + shift)
-                if e.start < until and (e.end > since or e.start >= since) and w.date() not in x["skip"] and (not x["skip"] or x["of"].stamp(w) not in x["skip"]):
-                    out.append(e)
+        for n, x in enumerate(self.series):
+            try:
+                out += self.times(x, since, until)
+            except (ValueError, KeyError, TypeError, AttributeError, OverflowError):          # the others are still told, and he hears that one is missing
+                self.lost.add(n)
         return sorted(out, key=lambda e: (e.start, not e.whole, e.end, e.name))

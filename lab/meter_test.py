@@ -140,6 +140,12 @@ def file():
     for bad in ("", "[1]", '{"2099-01-01": 3}', '{"2099-01-01": {"call": 1, "by": {"X": [1]}}}'):
         (OUT / "file/usage.json").write_text(bad); b = meter.Book(); b.open(OUT / "file"); add(b); check(f"a damaged file is no trouble: {bad[:28]!r}", b.today().by["X"][0] == 1 and b.aloud())
     b.live(); b.forget(); u = b.look(); check("delete everything: nothing is left, and nothing breaks", not u["week"]["by"] and u["week"]["call"] < 1 and u["live"], u)
+    clock = meter.time = Clock()              # its thread looks every half minute, and then the lid is closed for a night
+    try:
+        b = book("asleep"); b.live()
+        for _ in range(8): clock.on += 30; b.save(30)
+        clock.on += 8 * 3600; b.stop(); n = b.today().call; check("a call of four minutes, and then the PC sleeps for eight hours: that is no call of eight hours", 239 < n < 305, n)
+    finally: meter.time = time
     for nonsense, want in (('{"silence": "soon"}', 3), ('{"silence": true}', 3), ('{"silence": 0}', 1), ('[]', 3), ('{"silence": 5}', 5)): (OUT / "file/settings.json").write_text(nonsense); check(f"the limit from {nonsense}", meter.limit(OUT / "file", "silence") == want, meter.limit(OUT / "file", "silence"))
 
 
@@ -179,6 +185,15 @@ def call():
         check("a teammate in a game keeps the call for two hours, as before", up == "live" and s.state == "idle" and ended() == "Nobody spoke for two hours, so I hung up.", (up, s.state, ended()))
         live(); s.active = "a long job"; clock.on += 3 * 3600; s.limits(); check("never in the middle of a job", s.state == "live" and not s.pending); s.active = None
         live(); s.host.addons["handover"] = s.host.handover = Fake(turn=Fake(goal="book it")); clock.on += 300; s.limits(); up = s.state; s.host.handover.turn = None; s.limits(); s.host.addons.pop("handover"); check("nor while he signs in for a request that waits for him", up == "live" and s.state == "idle", (up, s.state))
+        # a call drops and the first try to call again fails. He presses Talk an hour later, or a minute later
+        (d / "settings.json").write_text(json.dumps(dict(longest=30, silence=60))); was, s.alone, s.voice = (s.alone, s.voice), False, Fake(hang_up=lambda: None, lost=lambda e: False, kind="chatgpt", hush=lambda: None)
+        def rings(*a): raise RuntimeError("nobody answers")
+        for later, same in ((3600, False), (60, True)):
+            s.goes_on = False; s.voice.start = lambda *a: "sdp"; s.start("v=0", None); first = s.counted; clock.on += 25 * 60; s.moved = clock.time(); s.finish("dropped", kept=True); s.voice.start = rings
+            try: s.start("v=0", None)
+            except RuntimeError: pass
+            clock.on += later; s.voice.start = lambda *a: "sdp"; s.start("v=0", None); PUSHED.clear(); gone = clock.monotonic() - s.counted; s.limits(); time.sleep(.1); check(f"a call after one that dropped {later // 60} minutes ago: {'the same one' if same else 'a new one, and its time starts at zero'}", (s.counted == first) == same and not s.pending, (round(gone), PUSHED)); s.end()
+        s.alone, s.voice = was
         (d / "settings.json").write_text("{}"); s.state = "idle"
     finally: app.time = time
     # what he says, through the real session. The brain would answer "Fine."
