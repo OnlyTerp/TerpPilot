@@ -32,7 +32,7 @@ class Visit:
 
     def __enter__(self):
         self.rt, self.got, self.texts = c.WinDLL("combase"), [], []
-        self.rt.RoInitialize(1)                 # fine if this thread has done it before, in either way
+        self.began = self.rt.RoInitialize(1) >= 0           # fine if this thread has done it before, in either way
         return self
 
     def __exit__(self, *_):

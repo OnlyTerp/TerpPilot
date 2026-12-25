@@ -134,7 +134,7 @@ def takes(said, state=""):
 # ---- the guide --------------------------------------------------------------------
 # heading: the parts its phrases may go to. "short", "mode", "stop" and "bye" are those of reflex.py and words.py, which belong to no part
 PARTS = {"Three ways in": "numbers narrate headings windowing barsize ease patience hello stop", "Setting it up, with a helper": "numbers stop", "Always": "stop short hello narrate mode bye", "Press anything by its number": "numbers", "The mouse": "pointer dwell stop",
-         "The keyboard": "keyboard sys retouch", "Write and correct": "retouch spell mode", "Read and get around": "narrate listen headings scrolls short web", "Forms": "field stop", "Menus and lists": "menuing", "Windows": "windowing short sys", "Easier to see, hear and type": "barsize ease",
+         "The keyboard": "keyboard sys retouch", "Write and correct": "retouch spell mode", "Read and get around": "narrate listen headings scrolls short web", "Forms": "field formcheck stop", "Menus and lists": "menuing", "Windows": "windowing short sys", "Easier to see, hear and type": "barsize ease",
          "More time to speak": "patience", "What it asks before it does it": "keyboard pointer windowing numbers", "What does not work yet": "sys narrate"}
 # what means something only after something else: the state it needs, under its heading
 AFTER = {"Three ways in": dict(numbers="click 14"),

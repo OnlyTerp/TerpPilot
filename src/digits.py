@@ -40,7 +40,7 @@ SIZES = (.8, 1, 1.3, 1.7, 2.2)
 KINDS = dict(links={"Hyperlink"}, buttons={"Button", "SplitButton", "MenuItem", "TabItem"}, boxes=FILL | {"CheckBox", "RadioButton"})
 HEARD = {"for": 4, "fore": 4, "to": 2, "too": 2, "ate": 8, "won": 1, "tree": 3}        # what "click four" is written down as
 
-N = r"(?:number |box |button |link |field )*(\d{1,3}|(?:(?:a|and|hundred|" + "|".join(words.DIGITS) + r")\b[ -]?)+)"
+N = r"(?:number |box |button |link |field )*(\d{1,4}|(?<=number )(?:to|too|for)\b|(?:(?:a|and|hundred|oh|o|teen|for(?=[ -]teen)|" + "|".join(words.DIGITS) + r")\b[ -]?)+)"
 SHOW = re.compile(r"(?!show me the numbers$)(?:show|put|turn on|display|give me)(?: me)?(?: the)? numbers(?: (?:on|for|over) (?:everything|the (?:screen|page|window|buttons)))?(?: again| here)?|(?:(?:turn|switch|put) (?:the )?)?numbers on|number everything")        # "the numbers" can be those of his business
 GRID = re.compile(r"(?:(?:show|put|open|turn on|give me)(?: me)? )?(?:the |a )?(?:mouse )?grid(?: on| again)?|(?:turn|switch|put) (?:the )?(?:mouse )?grid on")
 HIDE = re.compile(r"(?:hide|remove|clear|turn off|get rid of|take away|switch off|close)(?: all)?(?: the| these| those)? (?:numbers|grid)|(?:turn|switch|take) (?:the |these |those )?(?:numbers|grid) (?:off|away)|(?:numbers|grid) off|no more numbers|(?:stop (?:showing|keeping)|(?:don't|do not) keep)(?: me)?(?: the| these)? numbers(?: (?:on|up))?")
@@ -57,8 +57,11 @@ PRESS = re.compile(r"(click|press|tap|hit|push|open|select|choose|pick|go to|che
 FILLS = re.compile(r"(?:type|write|enter|put|choose|pick|select|set|change|fill)\b")
 TYPE = re.compile(r"(?i)\b(?:type|write|enter|put|choose|pick|select)\s+(.+?)\s+(?:in|into|from)\s+(?:the )?" + N + r"\W*(?:please\W*)?$")
 LATER = re.compile(rf"(?i)\b(?:is|are|was|be|back|there|here|you|home|ready|done|over|finished|born|starts?|ends?|leav(?:e|ing)|again|call you|meet)\s+in\s+(?!(?:the )?(?:number|box|button|link|field)\b){N}\W*(?:please\W*)?$")       # "type I'll be back in five"
-SET = re.compile(r"(?i)\b(?:set|change|fill|fill in)\s+(?:the )?" + N + r"\s*(?:to|with)\s+(.+?)[\s.,;:!?\u2026\"\u201c\u201d]*$")        # "50%" and "C++" keep what is behind them
+SET = re.compile(r"(?i)\b(?:set|change|fill|fill in)\s+(?:the )?" + N + r"\s*(?:to|with)\s+(.+?)[\s.,;:!?\u2026\u2014\"\u201c\u201d]*$")        # "50%" and "C++" keep what is behind them
 IN = re.compile(r"(?:(?:number|square) )?((?:[1-9] ?)+)")
+TEEN = re.compile(r"\b(for|four|six|seven|eight|nine)[ -]teen\b")
+NAMED = re.compile(r"(?<= number )(for|to|won|ate)$")            # after "number" it can only be one, whatever it was written as
+MAYBE = re.compile(r"(?:click|press|tap|hit|push|select|choose|pick)(?: on)? (for|to|too|won|ate)")
 HERE = re.compile(r"(?:click|press|tap)(?: (?:it|here|there|that|on it))?(?: (?:(?:number|square) )?((?:[1-9] ?)+))?")
 AIM = r"(?: (?:in |on |at |to )?(?:(?:number|square) )?(?P<way>(?:[1-9] ?)+))?"
 THERE = re.compile(rf"(?:{HOW})(?: (?:it|here|there|that|on it|over it))?{AIM}")
@@ -68,13 +71,19 @@ BACK = re.compile(r"back|(?:go )?(?:back )?(?:one|a) step(?: back)?|zoom out|big
 
 
 def number(text):
-    """"14", "fourteen", "one hundred and twelve", "one twelve"."""
+    """"14", "fourteen", "one hundred and twelve", "one twelve", "one oh four", and "for teen"."""
+    text = {"to": "two", "too": "two", "for": "four"}.get(text, text)          # only heard behind "number"
+    text = TEEN.sub(lambda m: words.SOUNDS.get(m[1], m[1]).removesuffix("t") + "teen", text)
     x = [t for t in words.numbers(text.replace("-", " ")) if t != "and"]
-    x = ["1"] + x[1:] if x[:2] == ["a", "hundred"] else x
+    x = ["1"] + x[1:] if x[:2] == ["a", "hundred"] else ["1"] + x if x[:1] == ["hundred"] and len(x) > 1 else x
+    if len(x) == 3 and x[1] in ("oh", "o", "0") and re.fullmatch("[1-9]", x[0]) and re.fullmatch("[1-9]", x[2]):
+        return int(x[0] + "0" + x[2])
     if len(x) in (2, 3) and x[1] == "hundred" and x[0].isdigit():
         x = [str(int(x[0]) * 100 + int(x[2] if len(x) == 3 and x[2].isdigit() else 0))] if len(x) == 2 or x[2].isdigit() else x
     elif len(x) == 2 and all(t.isdigit() for t in x) and len(x[0]) == 1 and len(x[1]) == 2:
         x = [x[0] + x[1]]
+    elif len(x) == 3 and x[1] in ("0", "oh", "o") and all(re.fullmatch("[1-9]", t) for t in x[::2]):
+        x = [x[0] + "0" + x[2]]
     return int(x[0]) if len(x) == 1 and x[0].isdigit() else None
 
 
@@ -88,9 +97,11 @@ class Seen(Sight):
 
     def first(self):
         """The page has often been read while he was still talking."""
-        if page.modern(self.at["window_id"]) and self.still(4) and self.rows:
-            self.since, self.at_ = changes.mark(self.at["window_id"]), time.perf_counter()
-            return self.frame()
+        if page.modern(self.at["window_id"]):
+            since, at = changes.mark(self.at["window_id"]), time.perf_counter()       # before it is taken over: what changes from here on counts
+            if self.still(4) and self.rows:
+                self.since, self.at_ = since, at
+                return self.frame()
         return self.steady()
 
     def recent(self, old=2):
@@ -107,6 +118,7 @@ class Shown:
         self.hwnd, self.app, self.front, self.grid = window.at["window_id"], getattr(window, "app", "") or "", front, None         # grid: the squares he went into, the whole window first
         self.frame = frame(self.hwnd)
         self.numbers, self.marks, self.place = {}, {}, None         # control -> number; number -> what it is on, as last seen; the page
+        self.last = {}                      # number -> what it was on whenever it was last seen, also if it was away in between
         self.sight, self.at, self.laid, self.busy = None, [], None, False       # the last reading; where some of them were; what the numbers were put by; something is being pressed
         self.pressed, self.read = (0, 0.0), 0.0        # what was pressed last, and when; when it was read
 
@@ -128,6 +140,18 @@ class Shown:
 
 def says(row):
     return row["role"], row["label"]
+
+
+def beside(row, line):
+    """The words in its line, with how much higher or lower each stands: of ten buttons that all say Edit, they tell which is which. Without clocks and counters."""
+    top = row["at"][1]
+    return {(r["label"], round((r["at"][1] - top) / 3)) for r in line if r["label"] != row["label"] and r["at"][1] < row["at"][3] and r["at"][3] > top}
+
+
+def swapped(was, now):
+    """Is it in another line of the list now? Then most words beside it are others. What slides past at its side stands at another height, and does not count."""
+    now = {x for x in now if any(abs(x[1] - y[1]) < 2 for y in was)}
+    return bool(now) and 2 * sum(any(a == b and abs(h - k) < 2 for b, k in now) for a, h in was) < len(was)
 
 
 def title(row):
@@ -152,29 +176,68 @@ def cell(b, k):
 
 
 def lay(marks, texts, box, k, big=1):
-    """Where each number stands: in front of its control if that is free, else over it, else on its corner. [(number, x, baseline)]"""
-    step, taken, out, high = 4 * k, {}, [], 12 * k * big
+    """Where each number stands: in front of its control if that is free, else over it, else under a row of small icons, else on its corner. [(number, x, baseline)]"""
+    step, taken, out, high, put = 4 * k, {}, [], 12 * k * big, {}
 
     def lines(a, b, x, y):                      # which squares of a fine raster it covers: a row of bits for each line
-        left = max(0, int((a - box[0]) / step))
+        if a > box[2]:
+            return []
+        left, x = max(0, int((a - box[0]) / step)), min(x, box[2])         # some pages have a line of text millions of pixels wide
         bits = (1 << max(1, int((x - box[0]) / step) + 1 - left)) - 1 << left
         return [(j, bits) for j in range(int(b / step), int(y / step) + 1)]
 
     def take(*rect):
         for j, bits in lines(*rect):
             taken[j] = taken.get(j, 0) | bits
+
+    def within(x, y, wide):
+        return min(max(x, box[0] + k), box[2] - wide - k), min(max(y, box[1] + k), box[3] - high - k)
+
+    def held(x, y, wide):                       # put: the numbers that stand already, by where. How much of them it would cover: the digits are 9 high
+        i, j = int(x // (40 * k)), int(y // high)
+        return sum(max(0, min(x + wide, a + z) - max(x, a)) * max(0, 9 * k - abs(y - b)) for p in (i - 1, i, i + 1) for q in (j - 1, j, j + 1) for a, b, z in put.get((p, q), ()))
+
+    def free(x, y, wide):
+        return box[0] <= x and x + wide <= box[2] and box[1] <= y and not any(taken.get(j, 0) & bits for j, bits in lines(x, y, x + wide, y + high))
     for b in texts + [m["at"] for m in marks.values()]:
         if b[3] - b[1] < 70 * k:
             take(b[0] + 1, b[1] + 1, b[2] - 1, b[3] - 1)
+    under = below(marks, free, box[3], high, k)
     for n, m in marks.items():
         l, t, r, b = m["at"]
         wide, large = 7.6 * k * big * len(str(n)), b - t >= 70 * k
-        for x, y in ([] if large or m.get("tight") else [(l - wide - 3 * k, (t + b - high) / 2), (l, t - high - k)]) + [(l + 3 * k, t + 2 * k) if large else (l - 3 * k, t - 5 * k)]:
-            if box[0] <= x and x + wide <= box[2] and box[1] <= y and not any(taken.get(j, 0) & bits for j, bits in lines(x, y, x + wide, y + high)):
-                break
-        x, y = min(max(x, box[0] + k), box[2] - wide - k), min(max(y, box[1] + k), box[3] - high - k)
+        corner = (l + 3 * k, t + 2 * k) if large else (l - 3 * k, t - 5 * k)
+        spots = [corner] if large else [] if m.get("tight") else [(l - wide - 3 * k, (t + b - high) / 2), (l, t - high - k)]
+        place = next((q for q in spots if free(*q, wide)), None) or (under[n] if n in under and free(under[n][0], under[n][1] + 2 * k, wide) else None)
+        if place:
+            x, y = place
+        else:                                   # nothing is free: the next corner. Always on its own control, and never on its lower edge, where it would look like the next line's
+            low, end = b - 11 * k, r - wide - 3 * k if large else r - wide + 3 * k
+            spots = [corner, *([(corner[0], corner[1] + high)] if large else []), (corner[0], low), (end, corner[1]), (end, low), ((l + r - wide) / 2, (t + b - high) / 2)]
+            spots = [within(*q, wide) for q in spots]
+            x, y = next((q for q in spots if not held(*q, wide)), None) or min(spots, key=lambda q: held(*q, wide))
+        x, y = within(x, y, wide)
+        put.setdefault((int(x // (40 * k)), int(y // high)), []).append((x, y, wide))
         take(x, y, x + wide, y + high)
         out.append((n, x, y + .84 * high))
+    return out
+
+
+def below(marks, free, floor, high, k):
+    """The places under a toolbar's small icons, which a number on the corner would cover. The whole row or none of it, and only where nobody could take
+    the numbers for those of something underneath: not in a table or a list, and with nothing else to press close below."""
+    rows, out, small = {}, {}, [m["at"] for m in marks.values() if m["at"][3] - m["at"][1] < 70 * k]
+    for n, m in marks.items():
+        if m["at"][3] - m["at"][1] <= 26 * k:
+            rows.setdefault((m["at"][1], m["at"][3]), []).append(n)
+    for (t, b), row in rows.items():
+        at = {n: marks[n]["at"] for n in row}
+        left, right, sides = min(q[0] for q in at.values()), max(q[2] for q in at.values()), {(q[0], q[2]) for q in at.values()}
+        if len(row) < 3 or b + 3 * k + high > floor or any(b <= q[1] < b + 3 * high and q[0] < right and left < q[2] or q[3] <= t and (q[0], q[2]) in sides for q in small):
+            continue
+        spots = sorted(((q[0] + q[2] - .63 * high * len(str(n))) / 2, .63 * high * len(str(n)), n) for n, q in at.items())
+        if all(free(x, b + 4 * k, wide) for x, wide, _ in spots) and all(p[0] + p[1] + 2 * k <= q[0] for p, q in zip(spots, spots[1:])):
+            out.update({n: (x, b + 2 * k) for x, _, n in spots})
     return out
 
 
@@ -203,7 +266,7 @@ class Digits:
         if not s and time.time() - self.gone > AFTER:
             return None
         if s and s.grid:
-            if m := IN.fullmatch(" ".join(words.numbers(t))):
+            if m := IN.fullmatch(" ".join(words.numbers(" ".join(words.SOUNDS.get(x, x) for x in t.split())))):      # into a square and back costs nothing, so "for" is four
                 return dict(do="numbers", act="in", way=m[1].replace(" ", ""), more=True)
             if m := HERE.fullmatch(" ".join(words.numbers(t))):
                 return dict(do="numbers", act="press", way=(m[1] or "").replace(" ", ""), more=True)
@@ -213,14 +276,16 @@ class Digits:
             return dict(do="numbers", act="back") if BACK.fullmatch(t) else None
         if re.fullmatch(r"(?:pick|choose) one", t):
             return None                             # "pick one for me" is no number
-        if (m := PRESS.fullmatch(t)) and (n := number(m[2])) is not None:
-            return dict(do="numbers", act="press", n=n, verb=m[1], **self.more(n))
+        far = lambda n: n is None or n > 999 and not (s and n in s.marks)       # "open 2024" is a folder, unless there is such a number
+        loose = NAMED.search(t)
+        if (m := PRESS.fullmatch(NAMED.sub(lambda m: words.SOUNDS[m[1]], t))) and not far(n := number(m[2])):
+            return dict(do="numbers", act="press", n=n, verb=m[1], **(dict(more=True) if loose else self.more(n)))
         asked = getattr(getattr(self.host, "terppilot", None), "open", False) or (self.keep or getattr(s, "auto", False)) and words.offers(getattr(getattr(self.host, "s", None), "saying", "") or "")      # numbers that are always there: "how many people?" was not about them
         if s and not asked and (n := self.meant(t)) in s.marks:         # after a question of ours it is his answer
             return dict(do="numbers", act="press", n=n, more=True)
-        if (m := MIS.fullmatch(t)) and (n := self.meant(m[1], True)):
+        if not MAYBE.fullmatch(t) and (m := MIS.fullmatch(t)) and (n := self.meant(m[1], True)):
             return dict(do="numbers", act="press", n=n, more=True)
-        if (m := POKE.fullmatch(t)) and (n := self.meant(m["n"], True)) is not None:
+        if (m := POKE.fullmatch(t)) and not far(n := self.meant(m["n"], True)):
             return dict(do="numbers", act="press", n=n, **self.how(m), **(dict(pick=m["pick"], more=True) if m["pick"] else {} if m["n"] in HEARD else self.more(n))) if not m["pick"] or m["how"] == "right" else None
         if (m := DRAG.fullmatch(t)) and (two := self.two(m[2], m[1] == "drop")):
             return dict(do="numbers", act="drag", n=two[0], to=two[1], **self.more(two[1]))
@@ -228,9 +293,9 @@ class Digits:
             return None
         if LATER.search(text):
             return None                             # is it a box, or are these his words?
-        if (m := TYPE.search(text)) and (n := number(m[2])) is not None:
+        if (m := TYPE.search(text)) and not far(n := number(m[2])):
             return dict(do="numbers", act="fill", n=n, value=m[1].strip(' "\u201c\u201d'), **self.more(n))
-        if (m := SET.search(text)) and (n := number(m[1])) is not None:
+        if (m := SET.search(text)) and not far(n := number(m[1])):
             return dict(do="numbers", act="fill", n=n, value=m[2].strip(' "\u201c\u201d'), more=True)
         return None
 
@@ -243,7 +308,7 @@ class Digits:
         if m := re.fullmatch(N, text):
             return number(m[1])
         s, n = self.shown, HEARD.get(text) if heard else None
-        return n if s and n in s.marks and not any((m["label"] or "").strip().casefold() == text for m in s.marks.values()) else None
+        return n if s and n in s.marks and not any((m["label"] or "").strip().casefold() == text for m in s.marks.values() if m) else None
 
     def two(self, text, dropped=False):
         """"5 to 12", "five onto twelve", also "for to ate" and "5 2 12"."""
@@ -264,9 +329,12 @@ class Digits:
         return dict(more=True) if s and any(m != n and (str(m).startswith(str(n)) or 0 < m - n < far) for m in s.marks) else {}
 
     def around(self):
-        s, said = self.shown, words.numbers(getattr(self.host, "said", "") or "")
+        s, text = self.shown, getattr(self.host, "said", "") or ""
+        said = words.numbers(text)
         if not s or s.grid:
             return ""
+        if m := MAYBE.fullmatch(" ".join(words.clean(text))):         # it may also be the beginning of a sentence, so this is nothing to press at once
+            said.append(words.DIGITS[words.SOUNDS[m[1]]])
         lines = [f'{n} is {m["role"].lower()} {json.dumps(title(m)[:60], ensure_ascii=False)}' for n, m in list(s.marks.items()) if str(n) in said]
         return "Small numbers lie over the controls of this window, and he goes by them. They are not your ids: " + "; ".join(lines) if lines else ""
 
@@ -417,8 +485,8 @@ class Digits:
         now, box, k, combos = time.time(), s.frame, self.scale(s), [r["at"] for r in sight.rows.values() if r["role"] in ("ComboBox", "Spinner")]
 
         def counts(r):
-            x, y = middle(r["at"])
-            if r["role"] not in (KINDS[s.only] if s.only else COUNT) or not r["enabled"] or sight.his(r) or not r["web"] and r["label"] in CAPTION or r["web"] and r["role"] in ROWS and r["selected"] is None:
+            x, y = middle(r["at"])              # a window's own Close stands at its top, that of a dialog further down
+            if r["role"] not in (KINDS[s.only] if s.only else COUNT) or not r["enabled"] or sight.his(r) or not r["web"] and r["label"] in CAPTION and y < box[1] + 48 * k or r["web"] and r["role"] in ROWS and r["selected"] is None:
                 return False
             if r["at"][2] - r["at"][0] < 5 or r["at"][3] - r["at"][1] < 5 or not (box[0] <= x < box[2] and box[1] <= y < box[3]):
                 return False
@@ -427,14 +495,27 @@ class Digits:
             top = u.WindowFromPoint(w.POINT(int(x), int(y)))        # another window may lie over it
             return not top or u.GetAncestor(top, 2) == s.hwnd or u.GetWindow(w.HWND(u.GetAncestor(top, 2)), 4) == s.hwnd
         rows = sorted((r for r in sight.rows.values() if "at" in r and counts(r)), key=lambda r: (bool(sight.doc) and not r["web"], round(middle(r["at"])[1] / (14 * k)), r["at"][0]))
+        same, lines = {}, {}
+        for r in rows:
+            same.setdefault(r["label"], []).append(r)
+        # A link that holds a button, or a tab that holds a link, with one name for both is one thing. The inner one stays: pressing it presses both
+        order = {r["id"]: i for i, r in enumerate(sight.body)}         # a page lists what holds something before what is in it
+        double = {o["id"] for group in same.values() if len(group) > 1 for o in group if o["label"] and o["web"] and o["role"] in ("Hyperlink", "Button", "TabItem", "MenuItem")
+                  and any(r["role"] in ("Hyperlink", "Button") and r["role"] != o["role"] and order.get(o["id"], 0) < order.get(r["id"], 0) and (page.inside(r["at"], o["at"]) or page.inside(o["at"], r["at"])) for r in group)}
+        rows, high = [r for r in rows if r["id"] not in double], 40 * k
+        for r in sight.body:
+            if "at" in r and re.search(r"[^\W\d_]{3}", r["label"]) and r["at"][3] - r["at"][1] < high:
+                for j in range(int(r["at"][1] // high), int(r["at"][3] // high) + 1):
+                    lines.setdefault(j, []).append(r)
         marks = {}
         for r in rows:                          # what the page says first, then the browser's own
             n = s.numbers.setdefault(r["id"], len(s.numbers) + 1)
-            was = s.marks.get(n)
+            was = s.last.get(n)
+            near = beside(r, [t for j in range(int(r["at"][1] // high), int(r["at"][3] // high) + 1) for t in lines.get(j, ())]) if len(same[r["label"]]) > 1 and r["at"][3] - r["at"][1] < high else set()
             changed = was["changed"] if was else 0.0
-            if was and says(was) != says(r) and not s.his(n):
+            if was and (says(was) != says(r) and not s.his(n) or says(was) == says(r) and swapped(was["near"], near)):       # lists hand their buttons on to the next row
                 changed = now
-            marks[n] = dict(r, changed=changed, tight=bool(sight.doc) and not r["web"])         # in a browser's own bar "in front" is on top of the next button
+            s.last[n] = marks[n] = dict(r, near=near, changed=changed, tight=bool(sight.doc) and not r["web"])         # in a browser's own bar "in front" is on top of the next button
         s.marks, s.place = dict(sorted(marks.items())), (sight.url.split("#")[0], next((t["id"] for t in sight.tabs if t["selected"]), None))
         s.at, s.read = s.spots(), sight.at_
         return s.marks

@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, ROOT)
+sys.coinit_flags = 0        # like the app's own threads: otherwise the Recycle Bin's part, loaded first here, sets it up another way and page.py cannot be loaded after it
 import psutil
 
 import pc
@@ -187,12 +188,12 @@ def gate():
     check("moved inside the folder he named, and written down", (named / "sorted/del.txt").exists() and "sorted" in (w.own / "moved.jsonl").read_text())
     host.yes = True
     check("deleted after a yes", "checked" in w.do_delete([str(named / "sorted")]) and not (named / "sorted").exists())
-    from win32com.shell import shell
-    stick, went, kinds, bin_, n = named / "stick.jpg", [], W.k.GetDriveTypeW, shell.SHFileOperation, len(host.asked); stick.write_text("x")
-    W.k.GetDriveTypeW, shell.SHFileOperation = lambda d: 2, went.append
+    from win32com.shell import shell; import system         # it asks through a kernel32 of its own
+    stick, went, kinds, bin_, n = named / "stick.jpg", [], system.k.GetDriveTypeW, shell.SHFileOperation, len(host.asked); stick.write_text("x")
+    system.k.GetDriveTypeW, shell.SHFileOperation = lambda d: 2, went.append
     try: w.do_delete([str(stick)]); said = "deleted"
     except pc.Trouble as e: said = str(e)
-    W.k.GetDriveTypeW, shell.SHFileOperation = kinds, bin_
+    system.k.GetDriveTypeW, shell.SHFileOperation = kinds, bin_
     check("a drive without a Recycle Bin: nothing is deleted, and he is not asked", "no Recycle Bin" in said and not went and len(host.asked) == n, (said, went))
     two = [named / "scan.pdf", SCRATCH / "taxes" / "scan 2.pdf"]; two[1].parent.mkdir(exist_ok=True); [p.write_text("x") for p in two]; host.yes = False
     try: w.do_delete([str(p) for p in two])
@@ -239,7 +240,7 @@ def gate():
     left = lambda: "".join(f.read_text("utf-8") for f in (W.WORK / ".jobs").glob("*")); before, held, now = left(), p.lately(time.time() - 600), left()
     check("forget the last ten minutes: what he told an agent since, and what it found, is in no note and on no list", all(x in before for x in ("knee clinics", "There are three", "lift broken")) and not held and not any(x in now for x in ("knee clinics", "There are three", "lift broken")) and late not in t.all and not any(f"work/{x.id}" in W.agentlog.BOOK.all for x in (late, told)) and f"work/{old.id}" in W.agentlog.BOOK.all, (held, now[-600:]))
     check("an older one and those at work stay", "It opens at seven" in now and "ferry times" in now and t.all == [old, still_, told] and still_.state == told.state == "working", [x.name for x in t.all])
-    told.save(); note = next((W.WORK / ".jobs").glob("*.json")); held = open(note, "rb"); real, W.Path.unlink = W.Path.unlink, lambda s, *a, **m: (_ for _ in ()).throw(PermissionError("in use")) if s == note else real(s, *a, **m)
+    told.save(); note = W.WORK / ".jobs" / f"{old.id}.json"; held = open(note, "rb"); real, W.Path.unlink = W.Path.unlink, lambda s, *a, **m: (_ for _ in ()).throw(PermissionError("in use")) if s == note else real(s, *a, **m)
     check("one that another program holds is named", note.name in p.notes(0), note.name); W.Path.unlink = real; held.close()
     told.private = False; told.save(); p.host.addons.clear(); note = W.WORK / ".jobs" / f"{told.id}.json"; note.write_text(json.dumps(dict(json.loads(note.read_text("utf-8")), ended=time.time() - 3600)), "utf-8"); p.lately(time.time() - 600); stays = bool(left()); p.lately(0); check("agents that are switched off: their notes go all the same", stays and not left(), left()[-600:]); p.host.addons["workers"] = t
     told.private = False; told.save(); t.close(); p.lately(0); check("delete everything: no note is left", not left() and not t.all, left()[-600:])
@@ -363,6 +364,14 @@ def apart():
     try: x.do_split([dict(name="Rome", job="look up Rome")])
     except pc.Trouble: pass
     check("and one that wants to hand out only after the stop starts nobody", len(t.all) == n, [k.name for k in t.all[n:]])
+    # Claude Code of the leading agent ends in that moment: the job goes on with a new one, and that one has to be able to hand them out
+    t = Pretend(host); x = begun(t, name="tour", team=True, ask="three towns"); add, first = t.add, x.claude
+    def breaks(name, ask, **more):
+        kid = add(name, ask, **more); name == "Oslo" and x.revive(first); return kid
+    t.add = breaks
+    try: x.do_split([dict(name=n, job="look up " + n) for n in ("Oslo", "Lisbon")]); said = "went on"
+    except pc.Trouble as e: said = str(e)
+    until(lambda: x.claude not in (None, first), 3); check("Claude Code ends while the parts are handed out: the new one can hand them out again", said == "Stopped." and x.state == "working" and not x.kids and all(k.state == "stopped" for k in t.all if k.boss), (said, x.state, [(k.name, k.state) for k in x.kids])); x.stop(); t.close()
     # two files of one name in one order: the box had only the last of them
     x = W.Worker(team, "sales", "compare them", folder=named); real, W.real, x.mine = W.real, lambda p: Path(os.path.realpath(p)), lambda p: True; two = [named / y / "sales.csv" for y in ("2024", "2025")]
     for p in two: p.parent.mkdir(exist_ok=True); p.write_text("of " + p.parent.name)
@@ -373,6 +382,14 @@ def apart():
     x.fetch([str(two[0]), str(two[0])]); two[0].write_text("newer"); x.fetch([str(two[0])]); check("the same one again is a fresh copy", (x.own / "in/sales.csv").read_text() == "newer")
     # a file that he protected against writing
     os.chmod(two[0], 0o444); x.fetch([str(two[0])]); os.chmod(two[0], 0o666); check("the copy of a read-only file is not read-only: the next fresh copy goes over it", (x.own / "in/sales.csv").stat().st_mode & 0o200)
+    # and a copy that an older version of TerpPilot left behind like that. Windows refuses to delete it and to write over it
+    old, takes, real_rm, real_copy = x.own / "in/sales.csv", [], shutil.rmtree, shutil.copy2; os.chmod(old, 0o444)
+    def copy(a, b):
+        takes.append(not os.path.exists(b) or bool(os.stat(b).st_mode & 0o200)); return real_copy(a, b)
+    shutil.rmtree, shutil.copy2 = lambda *a, **k: None, copy
+    try: x.fetch([str(two[0])])
+    finally: shutil.rmtree, shutil.copy2 = real_rm, real_copy
+    check("a read-only copy of an older version does not stand in the way", takes == [True] and old.read_text() == "newer", takes)
     [shutil.rmtree(p.parent) for p in two]; W.real, host.yes = real, False
 
 
@@ -388,7 +405,7 @@ def results():
         check(f"says why: {text[:30]}", want in W.sorry(text) and "Error" not in W.sorry(text), W.sorry(text))
     import brain, sent
     for text in ("You've hit your limit \u00b7 resets 5pm", "You've reached your Opus limit \u00b7 resets 5pm", "You're out of extra usage \u00b7 resets 5pm", "You're out of usage credits", "Your org is out of usage", "Credit balance is too low"):
-        e = RuntimeError(text); check(f"a plan that is used up is called that: {text}", brain.plainly(e) == text + "." and "used up" in W.sorry(text) and sent.wrong(e) == "It ran out", (brain.plainly(e), W.sorry(text), sent.wrong(e)))
+        e = RuntimeError(text); check(f"a plan that is used up is called that: {text}", re.search(r"^Your Claude (?:plan is used up|account has no credit left)", brain.plainly(e)) and ("It resets 5pm" in brain.plainly(e)) == ("5pm" in text) and "used up" in W.sorry(text) and sent.wrong(e) == "It ran out", (brain.plainly(e), W.sorry(text), sent.wrong(e)))
     check("and an ordinary crash is not", "once more" in brain.plainly(RuntimeError("KeyError 'x'")))
     t, spoke = Pretend(host), host.spoke
     x = begun(t, name="report", ask="look into https://given.example.net/a and write a report")

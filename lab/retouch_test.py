@@ -119,6 +119,7 @@ class Range:
     def ExpandToEnclosingUnit(r, unit): raw, at = r.box.raw, r.at[0]; a = max(raw.rfind("\n", 0, at), raw.rfind("\r", 0, at)) + 1; b = next((i for i in range(at, len(raw)) if raw[i] in "\r\n"), len(raw)); r.at = [a, b]
     def Select(r): r.box.sel = [min(x, len(r.box.raw)) for x in r.at] if not r.box.deaf else r.box.sel
     def GetChildren(r): return Fake(Length=0)
+    def GetEnclosingElement(r): return Fake(CurrentFrameworkId="Chrome")
     def GetAttributeValue(r, id): return 700 if r.box.bold and r.box.bold[0] <= r.at[0] and r.at[1] <= r.box.bold[1] else 400
 
 
@@ -274,7 +275,7 @@ def kept():
     d.add("Undo that."); check("undo that only takes the selecting back", (p.text, p.sel[0] == p.sel[1], d.picked), ("One two three.", True, False)); d.add("Select the word two."); d.add("Delete the last sentence."); check("with a word selected the sentence is still the sentence", p.text, ""); d.add("Undo that."); check("and it comes back", p.text, "One two three.")
     check("after undo in the middle of a sentence", says("One two three.", "Put the cursor after one.", "Replace two with five.", "Undo that.", "Again.")[0][-1], "One Again two three.")
     faces = "\u05e9\u05dc\u05d5\u05dd \U0001f600 good \U0001f468\u200d\U0001f469\u200d\U0001f467 news.\n\u0645\u0631\u062d\u0628\u0627 lamp \U0001f389"; out, p, d = says(faces, "Replace good with fine.", "Undo that.", "Delete the last two characters.", "Undo that.", "Put the cursor before news.", "Very.", page=Halves)
-    check("emoji and other scripts", out, [faces.replace("good", "fine"), faces, faces[:-2], faces, faces, faces.replace("news", "Very news")]); p = Halves("a \U0001f600 b"); host, a = bench(p); place = retouch.Place(host); place.read(); place.mark(3, 3); check("never into the middle of an emoji", p.sel, [4, 4])
+    check("emoji and other scripts", out, [faces.replace("good", "fine"), faces, faces[:-2], faces, faces, faces.replace("news", "very news")]); p = Halves("a \U0001f600 b"); host, a = bench(p); place = retouch.Place(host); place.read(); place.mark(3, 3); check("never into the middle of an emoji", p.sel, [4, 4])
     p = Pretend(); p.GetSelection = None; d = talk(p); was, dictate.Box.untouched = dictate.Box.untouched, lambda b: True
     try:
         for t in ("My name is", "Spell T E R P.", "Delete the last word."): d.add(t)

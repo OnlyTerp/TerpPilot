@@ -20,7 +20,7 @@ def check(what, ok, more=""):
 
 def words_alone():
     d = digits.Digits(types.SimpleNamespace(said="")); q = lambda t: d.quick(t, None) or {}
-    for t, n in {"14": 14, "fourteen": 14, "twenty three": 23, "one hundred and twelve": 112, "one twelve": 112, "a hundred": 100, "two hundred": 200, "one hundred twenty three": 123, "a": None, "hundred": None, "one two": None, "and": None}.items(): check(f"number {t}", digits.number(t) == n, digits.number(t))
+    for t, n in {"14": 14, "fourteen": 14, "twenty three": 23, "one hundred and twelve": 112, "one twelve": 112, "a hundred": 100, "two hundred": 200, "one hundred twenty three": 123, "a": None, "hundred": None, "one two": None, "one four": None, "and": None, "for teen": 14, "four teen": 14, "eight teen": 18, "one oh four": 104, "one zero four": 104, "1 0 4": 104, "one oh": None}.items(): check(f"number {t}", digits.number(t) == n, digits.number(t))
     for t in ("Show numbers.", "show me numbers", "can you show the numbers please", "put numbers on everything", "numbers on"): check(t, q(t).get("act") == "show")
     for t in ("Show me the numbers.", "show the numbers for March", "what are the numbers", "click 14", "open 3", "4", "type hello into 7", "click"): check(f"nothing while no numbers are up: {t}", not q(t), q(t))
     keeps, was, d.shown = d.keep, getattr(d.host, "s", None), types.SimpleNamespace(grid=None, auto=True, marks={2: dict(label="")}); d.keep = dict(only=None, live=False); d.host.s = types.SimpleNamespace(saying="How many people should I book it for?")
@@ -29,10 +29,10 @@ def words_alone():
     s = d.shown = types.SimpleNamespace(grid=None, marks={i: dict(label="") for i in range(1, 60)})
     for t, n in {"Click 14.": 14, "click fourteen": 14, "can you click on number 14 please": 14, "press 7": 7, "open 3": 3, "tick box 9": 9, "Go to number 21": 21}.items(): check(t, q(t).get("n") == n, q(t))
     for t, (n, v) in {"Type Hello World into 7": (7, "Hello World"), "Please type hello in number seven.": (7, "hello"), "choose High from 9": (9, "High"), "set 9 to Very High.": (9, "Very High"), "Set 9 to 50%.": (9, "50%"), "set 9 to C++": (9, "C++"), "write see you at 5 into 12": (12, "see you at 5")}.items(): check(t, (q(t).get("n"), q(t).get("value")) == (n, v), q(t))
-    for t, w in {"14": dict(n=14), "Fourteen.": dict(n=14), "number 14": dict(n=14), "click for": dict(n=4), "Click to.": dict(n=2), "click ate": dict(n=8), "right click 14": dict(n=14, how="right"), "right-click on number fourteen": dict(n=14, how="right"), "left click 7": dict(n=7, how=None), "Double click 14": dict(n=14, how="double"), "double tap for": dict(n=4, how="double"),
+    for t, w in {"14": dict(n=14), "Fourteen.": dict(n=14), "number 14": dict(n=14), "click tree": dict(n=3), "right click for": dict(n=4, how="right"), "right click 14": dict(n=14, how="right"), "right-click on number fourteen": dict(n=14, how="right"), "left click 7": dict(n=7, how=None), "Double click 14": dict(n=14, how="double"), "double tap for": dict(n=4, how="double"),
                  "middle click 9": dict(n=9, how="middle"), "hover over 14": dict(n=14, how="hover"), "point at twenty three": dict(n=23, how="hover"), "move the mouse to 9": dict(n=9, how="hover"), "right click 14 and choose Rename": dict(n=14, how="right", pick="rename"), "drag 5 to 12": dict(act="drag", n=5, to=12), "drag five onto number twelve": dict(act="drag", n=5, to=12),
                  "drag 5 on top of 12": dict(act="drag", n=5, to=12), "drag for to ate": dict(act="drag", n=4, to=8), "drag 5 2 12": dict(act="drag", n=5, to=12), "drag twenty three to fifty": dict(act="drag", n=23, to=50), "drop 5 into 12": dict(act="drag", n=5, to=12)}.items(): check(t, bool(q(t)) and all(q(t).get(k) == v for k, v in w.items()), q(t))
-    check("a bare number and a half sentence get the time to go on", all(q(t).get("more") for t in ("14", "click for", "click to", "drag 5 to 1", "right click 2")))
+    check("a bare number and a half sentence get the time to go on", all(q(t).get("more") for t in ("14", "click tree", "drag 5 to 1", "right click 2")))
     for t in ("60", "a", "for", "to", "14 percent", "fourteen dollars", "click for me", "click to open it", "click free", "drag 5", "drag 5 to the top", "drag it to 12", "drag 5 times 2", "move 5 to 12", "drop 5 to 12", "drop 5", "double 14", "right 14", "hover", "point 14", "point to the door", "double click the report", "right click", "hold 14", "double click 14 and choose Rename", "i'll be there at 14", "drag from here", "drop it here", "mark"): check(f"left alone, too: {t}", not q(t), q(t))
     d.host.terppilot = types.SimpleNamespace(open=True); check("after a question a bare number is the answer", not q("14") and q("click 14")); del d.host.terppilot
     s.marks[8] = dict(label="Ate"); check("a control that is called so is meant by its name", not q("click ate")); s.marks[8] = dict(label="")
@@ -46,8 +46,15 @@ def words_alone():
     d.shown = s
     for t in ("don't click 14", "don't type hello into 7", "click the red button", "open 3 tabs", "what is 14", "press enter", "click", "scroll down", "I got 14 of them"): check(f"left alone: {t}", not q(t), q(t))
     check("click twenty waits for the three", q("click twenty").get("more") and q("click 1").get("more") and not q("click 23").get("more") and not q("click 7").get("more"))
+    check("four after the word number, but it may go on", all((q(f"click number {w}").get("n"), q(f"click number {w}").get("more")) == (n, True) for w, n in dict(to=2, ate=8, **{"for": 4}).items()))
+    d.host.said = "Click for."; s.marks = {i: dict(role="Button", label=f"B{i}") for i in range(1, 60)}
+    check("click for is not pressed at once, the brain is told what 4 is", not q("click for") and "4 is button" in d.around(), d.around()); d.host.said = ""
+    check("a number over 999 only if there is one", not q("open 2024") and not q("put milk into 2024")); s.marks = {1: 0, 1004: 0}; check("and then it can be pressed", q("click 1004").get("n") == 1004 and not q("open 2024")); s.marks = {i: 0 for i in range(1, 60)}
+    # as_said: a zero in the middle, a number that was heard as a small word, and what is typed keeps its last sign
+    for t, n in {"click one oh five": 105, "click two oh nine": 209, "click one twenty-five": 125, "click hundred and five": 105, "click number to": 2, "click number for": 4, "click to": None, "click for": None, "click oh": None, "click oh five": None, "click one oh fifteen": None, "pick a number to call": None}.items(): check(f"as said: {t}", q(t).get("n") == n, q(t))
+    for t, (n, v) in {"set 9 to 50%.": (9, "50%"), "set 9 to C++": (9, "C++"), "set 9 to A-": (9, "A-"), "type 1,000 into number for.": (4, "1,000"), "set 9 to High!": (9, "High")}.items(): check(f"as said: {t}", (q(t).get("n"), q(t).get("value")) == (n, v), q(t))
     s.grid = [1]
-    for t, a in {"4": ("in", "4"), "four two": ("in", "42"), "click": ("press", ""), "click five": ("press", "5"), "back": ("back", None)}.items(): check(f"grid: {t}", (q(t).get("act"), q(t).get("way")) == a, q(t))
+    for t, a in {"4": ("in", "4"), "four two": ("in", "42"), "click": ("press", ""), "click five": ("press", "5"), "back": ("back", None), "for": ("in", "4"), "to": ("in", "2")}.items(): check(f"grid: {t}", (q(t).get("act"), q(t).get("way")) == a, q(t))
     for t, w in {"right click": ("press", "right", ""), "double click here": ("press", "double", ""), "right click 5": ("press", "right", "5"), "hover here": ("press", "hover", ""), "mark": ("mark", None, ""), "mark this spot": ("mark", None, ""), "drag from here": ("mark", None, ""), "drag from 5": ("mark", None, "5"), "pick it up here": ("mark", None, ""), "drop it here": ("drop", None, ""),
                  "drop": ("drop", None, ""), "drag it to here": ("drop", None, ""), "drop it in 5": ("drop", None, "5")}.items(): check(f"grid: {t}", (q(t).get("act"), q(t).get("how"), q(t).get("way")) == w, q(t))
     for t in ("mark it as read", "mark the email", "drop the call", "drag", "right", "drop it on the desktop", "14 apples", "put it there tomorrow", "pick it up"): check(f"grid, left alone: {t}", not q(t), q(t))
@@ -65,6 +72,14 @@ def words_alone():
         out = digits.lay(marks, [], (0, 0, 1000 * k, 400 * k), k); far = max(max(marks[n]["at"][0] - x, y - marks[n]["at"][1] - (marks[n]["at"][3] - marks[n]["at"][1])) for n, x, y in out)
         apart = min(max(abs(a[1] - b[1]) / 7, abs(a[2] - b[2]) / 12) for a in out for b in out if a[0] < b[0]) / k
         check(f"each beside its own, none over another, at {round(100 * k)} percent", len(out) == 59 and far < 26 * k and apart >= .99, f"{far / k:.0f} px away at most, {apart:.1f} apart")
+        for name, w, h, down, n in (("bars of small buttons", 16, 16, 26, 280), ("bars of usual ones", 24, 24, 24, 280)):      # nothing free anywhere, and three figures are wider than a button
+            at = {i + 100: tuple(k * v for v in (10 + w * (i % 40), 10 + down * (i // 40), 10 + w * (i % 40) + w, 10 + down * (i // 40) + h)) for i in range(n)}; out = digits.lay({i: dict(at=b) for i, b in at.items()}, [], (0, 0, 1000 * k, 400 * k), k)
+            hit = sum(any(abs(a[1] - b[1]) < 20 * k and abs(a[2] - b[2]) < 8 * k for b in out if b is not a) for a in out); off = [a for a in out if not (at[a[0]][0] - 24 * k < a[1] < at[a[0]][2] and at[a[0]][1] - 1 <= a[2] <= at[a[0]][3] + k)]
+            check(f"{name} at {round(100 * k)} percent: no number over another, each on its own", not hit and not off, f"{hit} of {n} over another, {len(off)} elsewhere")
+        row = lambda n, many, y, wide, gap: {n + i: dict(at=tuple(round(k * v) for v in (40 + i * (wide + gap), y, 40 + i * (wide + gap) + wide, y + 20))) for i in range(many)}
+        menu, tools = row(1, 9, 5, 56, 2), row(10, 24, 27, 20, 1); under = lambda marks, texts=(): {n for n, x, y in digits.lay(marks, list(texts), (0, 0, 1000 * k, 400 * k), k) if y - 10.1 * k >= marks[n]["at"][3]}
+        check(f"small icons under a menu: each number just under its own, at {round(100 * k)} percent", under(menu | tools) == set(range(11, 34)), under(menu | tools))
+        check("but not over words, nor where something else to press is close below, nor in a table", not under(menu | tools, [(60 * k, 50 * k, 300 * k, 62 * k)]) and not under(menu | tools | row(40, 24, 72, 20, 1)) and not under(row(1, 8, 20, 20, 1) | row(11, 8, 41, 20, 1) | row(21, 8, 62, 20, 1)))
     s = digits.Shown.__new__(digits.Shown); s.__dict__.update(grid=None, laid=None, frame=(-2000, 100, -500, 900), marks={1: dict(at=(-1900, 200, -1800, 230), role="Button", label="Save"), 2: dict(at=(-1700, 200, -1600, 230), role="Button", label="")})
     d.shown = s; d.paint(s, types.SimpleNamespace(body=[])); m = sent[-1]; check("on the second screen, in its own pixels", m["screen"] == 1 and len(m["marks"]) == 2 and 635 < m["marks"][0][1] < 660 and 400 < m["marks"][0][2] < 430, m["marks"])
     check("the brain is told which one he means", "2 is button" in d.around() and "Save" not in d.around(), d.around())
@@ -166,6 +181,33 @@ def by_hand():
     finally:
         d.close()
         for (o, name), f in keep.items(): setattr(o, name, f)
+
+
+def which_ones():
+    """What gets a number, and whether a number can come to mean something else. The readings are made up, the rest is the add-on itself."""
+    real, digits.u = digits.u, types.SimpleNamespace(WindowFromPoint=lambda p: 0)          # on a real screen some other window lies there
+    try: made_up()
+    finally: digits.u = real
+
+
+def made_up():
+    d = digits.Digits(types.SimpleNamespace(screens=lambda: [dict(id=0, x=0, y=0, w=1000, h=800, scale=1.0)], said=""))
+    def shown():
+        s = digits.Shown.__new__(digits.Shown); s.__dict__.update(hwnd=1, frame=(0, 0, 1000, 800), numbers={}, marks={}, last={}, pressed=(0, 0.0), grid=None, busy=False); return s
+    def row(id, role, label, at, web=True): return dict(id=id, role=role, label=label, at=at, web=web, enabled=True, selected=None, value="", hint="", el=types.SimpleNamespace(CurrentBoundingRectangle=types.SimpleNamespace(left=at[0], top=at[1], right=at[2], bottom=at[3])))
+    def take(s, *rows): d.take(s, types.SimpleNamespace(rows={r["id"]: r for r in rows if r["role"] != "Text"}, body=list(rows), doc=1, tabs=[], url="", at_=0.0, his=lambda r: False)); return {m["id"]: n for n, m in s.marks.items()}
+    n = take(shown(), row(1, "Hyperlink", "Buy", (10, 100, 90, 130)), row(2, "Button", "Buy", (12, 102, 88, 128)), row(3, "Button", "Buy", (200, 100, 280, 130)), row(4, "Hyperlink", "Help", (300, 100, 400, 130)), row(5, "Button", "Close help", (380, 102, 398, 128)))
+    check("a link around a button is one thing, and has one number", set(n) == {2, 3, 4, 5}, n)
+    n = take(shown(), row(1, "TabItem", "Mail", (10, 100, 90, 130)), row(2, "Hyperlink", "Mail", (10, 100, 90, 130)), row(3, "CheckBox", "Mail", (200, 100, 280, 130)), row(4, "Button", "Mail", (200, 100, 280, 130))); check("a tab around a link too, but not a tick box", set(n) == {2, 3, 4}, n)
+    n = take(shown(), row(1, "Button", "Close", (950, 4, 990, 34), False), row(2, "Button", "Close", (850, 740, 950, 770), False)); check("the Close of a dialog has a number, that of its frame has none", set(n) == {2}, n)
+    line = lambda i, y, *t: [row(100 * i + j, "Text", x, (20 + 150 * j, y + dy, 120 + 150 * j, y + dy + 16)) for j, (x, dy) in enumerate(t)] + [row(i, "Button", "Delete", (600, y, 680, y + 24))]
+    late = lambda s, n: time.time() - s.marks[n]["changed"] < digits.KEEN
+    s = shown(); take(s, *line(1, 100, ("Holiday photos", 4), ("Open", 4), ("12:04", 4)), *line(2, 130, ("Tax papers", 4), ("Open", 4), ("12:09", 4)))
+    take(s, *line(1, 100, ("Holiday photos", 4), ("Open", 4), ("12:05", 4)), *line(2, 130, ("Tax papers", 4), ("Open", 4), ("12:10", 4))); check("only a clock went on: the same", not late(s, 1) and not late(s, 2))
+    take(s, *line(1, 90, ("Holiday photos", 4), ("Open", 4), ("Side", 14)), *line(2, 120, ("Tax papers", 4), ("Open", 4))); check("it slid: the same", not late(s, 1) and not late(s, 2))
+    take(s, *line(1, 90, ("Tax papers", 4), ("In use", 4)), *line(2, 120, ("Tax papers", 4), ("Open", 4))); check("the list gave this Delete to another line: not what he read the number on", late(s, 1) and not late(s, 2))
+    s = shown(); take(s, row(1, "Button", "Keep", (10, 100, 90, 130)), row(2, "Button", "Help", (200, 100, 280, 130))); take(s, row(2, "Button", "Help", (200, 100, 280, 130))); take(s, row(1, "Button", "Remove", (10, 100, 90, 130)), row(2, "Button", "Help", (200, 100, 280, 130)))
+    check("away for a moment and back as something else: not what he read the number on", late(s, 1) and not late(s, 2))
 
 
 def windows_too(only):
@@ -290,7 +332,7 @@ def windows_too(only):
         g = site.show("numbers.html"); go("Show numbers", g); d.stop(); check("stop takes them away", wait(lambda: not on_glass()) and not d.shown); r = go("hide numbers", g); check("nothing to hide is said", "no numbers" in r["say"], see(r))
         slow = digits.Digits.sight; digits.Digits.sight = lambda me, *a: (slow(me, *a), setattr(L, "halted", True), me.stop())[0]
         r = go("Show numbers", g); digits.Digits.sight = slow; time.sleep(.2); check("stop while the window is read: none come up", r["status"] == "stopped" and not d.shown and not on_glass(), see(r))
-        r = go("Show numbers", g); chrome = [m for m in d.shown.marks.values() if not m["web"]]; check("the browser's own buttons have some too, after the page's", {"TabItem", "Edit"} <= {m["role"] for m in chrome} and min(k for k, m in d.shown.marks.items() if not m["web"]) > max(k for k, m in d.shown.marks.items() if m["web"]), [m["label"][:20] for m in chrome]); go("hide numbers", g)
+        r = go("Show numbers", g); chrome = [m for m in d.shown.marks.values() if not m["web"]]; check("the browser's own buttons have some too, after the page's", {"TabItem"} < {m["role"] for m in chrome} & {"TabItem", "Edit", "ComboBox"} and min(k for k, m in d.shown.marks.items() if not m["web"]) > max(k for k, m in d.shown.marks.items() if m["web"]), [m["label"][:20] for m in chrome]); go("hide numbers", g)
     def grid():
         from eyes import Eyes, Reader
         g = other("canvas.html"); g.eyes = Eyes(Reader()); g.look(); print("      painted", [(r["role"], r["label"]) for r in g.painted.values()][:20])
@@ -322,5 +364,5 @@ def windows_too(only):
 
 
 if __name__ == "__main__":
-    windows_too(set(sys.argv[2:])) if sys.argv[1:2] == ["window"] else (words_alone(), by_hand())
+    windows_too(set(sys.argv[2:])) if sys.argv[1:2] == ["window"] else (words_alone(), by_hand(), which_ones())
     print("all good" if not bad else f"{len(bad)} failed: {bad}"); os._exit(bool(bad))

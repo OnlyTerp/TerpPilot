@@ -118,7 +118,7 @@ class Watch(threading.Thread):
     def run(self):
         import comtypes
         comtypes.CoInitialize()
-        while not self.over.wait(.05 if beside.name and self.listens() else .25):
+        while not self.over.wait(max(.25, self.next - time.monotonic()) if not beside.name else .05 if self.listens() else .25):        # with no reader there is nothing to do before the next look for one
             try:
                 self.turn(time.monotonic())
             except Exception:                   # the sound service is starting anew, or a program is just closing: the next turn asks again

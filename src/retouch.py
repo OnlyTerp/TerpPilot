@@ -922,10 +922,8 @@ class Amend:
 def renew(d, now=None):
     """The text in the box is no longer what he dictated, so what he says next begins anew, where the cursor is. now: the text as it is."""
     d.count += len(d.text.split())
-    d.box, d.text, d.old, d.raw, d.cur, d.kept, d.inner = None, "", "", "", [], "", None
-    right = now.text[now.b:].split("\n")[0] if now else ""
-    if right.strip():
-        d.inner = not opens(now.text, now.a) or not right.strip()[0].isupper(), " " * right[0].isalnum()
+    d.earlier.append(d.text)                    # for "paste what I said"
+    d.box, d.text, d.old, d.raw, d.cur, d.kept, d.waits = None, "", "", "", [], "", ""
 
 
 def spoken(d, text):

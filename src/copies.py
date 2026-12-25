@@ -142,12 +142,14 @@ def folders(top, name, aside):
 
 
 def keep(base, name):
-    """What stands there now goes to the earlier versions. A file and a folder of one name are both kept there."""
+    """What stands there now goes to the earlier versions. A file and a folder of one name are both kept there. Says where it is now."""
     top = os.path.join(base, EARLIER)
     free = lambda path: next(x for n in range(2, 999) if not os.path.lexists(x := f"{path} {n}"))
     folders(top, name, lambda up: os.replace(old := long(os.path.join(top, up)), free(old)))
     old = long(os.path.join(top, name))
-    swap(long(os.path.join(base, name)), free(old) if os.path.isdir(old) else old)
+    old = free(old) if os.path.isdir(old) else old
+    swap(long(os.path.join(base, name)), old)
+    return old
 
 
 @contextlib.contextmanager
@@ -184,10 +186,15 @@ def copy(src, dst, base, name, part):
                 os.chmod(part, stat.S_IWRITE)
                 os.remove(part)
                 return False
-            if os.path.lexists(long(dst)):
-                keep(base, name)
+            kept = keep(base, name) if os.path.lexists(long(dst)) else None
             folders(base, name, lambda up: keep(base, up))
-            os.replace(part, long(dst))
+            try:
+                os.replace(part, long(dst))
+            except OSError:                     # a virus scanner can be looking at it. Then the one from before goes back, or the backup would have none in its place
+                if kept:
+                    with contextlib.suppress(OSError):
+                        os.replace(kept, long(dst))
+                raise
         return True
 
 
@@ -264,7 +271,7 @@ def write(path, d):
     """The old file or the new one, never half of one."""
     new = path.with_suffix(".new")
     with open(new, "w", encoding="utf-8") as f:
-        f.write(json.dumps(d, ensure_ascii=False))
+        f.write(json.dumps(d))                  # as plain letters: half an emoji in a name could not be written, and the backup would stop there
         f.flush()
         os.fsync(f.fileno())                    # on the disk, and not only on its way there: else a power cut leaves the new name with nothing in it
     for again in range(10):

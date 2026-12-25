@@ -8,6 +8,8 @@ With a local brain and the local voice, what you say and what is on your screen 
 .\install.cmd -Brain local -Voice local
 ```
 
+**Nothing there yet?** Run that line all the same. It says what is missing: no program for models, Ollama that is not running, or Ollama without a model. It can start Ollama, and have it download the model for your card, after you said yes to the size. With `-Yes` it does neither, and only says what to do.
+
 ## 1. Pick a model
 
 TerpPilot reads the names of the buttons and fields in a window and writes short JSON steps. So it needs a model that follows rules well. It does not need to see pictures.
@@ -18,13 +20,19 @@ TerpPilot reads the names of the buttons and fields in a window and writes short
 - **12 to 16 GB:** a 12B to 14B model with thinking **on**. Gemma 4 12B needs about 10 GB with a 32k context. It got most of the small order program right, and you wait for it. It has not been run on the harder jobs.
 - **Less than that:** no model to recommend yet. Models under 7B fit, most of them in about 7 GB, but none of those measured can be trusted alone: they change things you did not ask for, or get stuck ([small-model results in MODELS.md](MODELS.md#small-models-under-7b-25-december-2026)). Short commands such as "scroll down" or "open Discord" need no model and are quick on any PC.
 
+**A card from AMD or Intel?** Ollama, LM Studio and llama.cpp can use many of them, and what fits depends on the memory in the same way. The setup reads from Windows which card you have. The two models named here were measured on NVIDIA cards only, so nobody can say yet how quick yours is. The speech recognition of this PC uses only NVIDIA cards, from the GTX 10 series on, and the processor otherwise.
+
+**Several cards?** Ollama puts a model on one of them if it fits there, and spreads it over all of them if not. The setup recommends a model for the biggest one, and counts all of them when it says that a model is too big.
+
 **No such card, but a lot of shared memory:** Mistral 5 Nano 95B A7B (59 GB) ran on a mini PC with 128 GB. It did well in its one run of the harder jobs, but it is slow: several seconds before the first action.
 
-Leave room for speech recognition: about 2.5 GB on the card, or use `-Gpu off` to hear on the processor. With a model on a card under 14 GB, a new setup does that by itself. A [better voice](#4-give-it-a-better-voice-or-other-ears) wants 1 to 3 GB more. The settings page says what is free.
+On an NVIDIA card, leave room for speech recognition: about 2.5 GB, or use `-Gpu off` to hear on the processor. With a model on a card under 14 GB, a new setup does that by itself. A [better voice](#4-give-it-a-better-voice-or-other-ears) wants 1 to 3 GB more. The settings page says what is free on an NVIDIA card.
 
 **Thinking on or off?** It depends on the model, so measure it. With Qwen 3.8 27B, off is quicker and was at least as accurate, so the installer turns it off for Qwen 3 models of 27B to 32B. With Gemma 12B, off made it change the wrong thing far too often. Glimmer, Qwen4 and Inkling were measured with a little thinking, `effort = "low"`, and with their usual amount: low was quicker, and what they got right hardly changed. You set that yourself. It is one line under `[brain]` in `data/setup.toml`: `effort = "none"` or `effort = "low"`. Hard questions still get thought about either way.
 
 **Help for smaller models.** TerpPilot looks at each step of a local model before it runs. It mends small slips, and asks which one you mean when two things fit. A model under 20 billion parameters also gets shorter rules. `rules = "full"` or `rules = "short"` under `[brain]` decides that yourself.
+
+**The card need not be NVIDIA's.** TerpPilot only talks to your model server, so an AMD or Intel card is fine for the model if the server can use it. Hearing on the card is for NVIDIA only; with another one the processor does it, with a smaller speech model. None of our scores comes from an AMD or Intel card, so [yours would help](#add-your-model-to-the-table).
 
 ## 2. Start your server
 
@@ -32,9 +40,17 @@ Leave room for speech recognition: about 2.5 GB on the card, or use `-Gpu off` t
 
 ```powershell
 winget install Ollama.Ollama
-ollama pull MODEL
-.\install.cmd -Brain local -Voice local -Model MODEL
+.\install.cmd -Brain local -Voice local
 ```
+
+If Ollama has no model yet, the setup offers the one for your card, from 12 GB on. If the only one is a model that runs in Ollama's cloud, it says so and asks before it takes it. All of this was tested with a pretend Ollama, not yet with real cards and downloads. To get it yourself:
+
+| Your card | Command | Download |
+|---|---|---|
+| 24 GB or more | `ollama pull qwen3.8:27b-q4_K_M` | 18 GB |
+| 12 GB or more, but less than 24 | `ollama pull gemma4:12b-it-qat` | 7.2 GB |
+
+Sizes from Ollama's library, December 2026. For another model, `ollama pull MODEL`, and add `-Model MODEL` to the line above.
 
 Nothing else to set. Ollama gives a model only 4,000 tokens on cards under 24 GB and silently cuts off the rest, which here means the rules. So the installer makes a second name for your model, with room for 32,768: `qwen3.8:27b` becomes `terppilot-qwen3.8-27b`. It uses the same files and takes no more disk space. Choosing the model on the settings page does the same. `ollama rm` with the second name removes it.
 
@@ -49,6 +65,8 @@ lms load MODEL --context-length 32768 --gpu max
 lms server start --port 1234
 .\install.cmd -Brain local -Voice local
 ```
+
+LM Studio also lists models that are not loaded, and loads one when the first question comes (it calls that just-in-time loading). Then it takes the context length that is set for that model, which is often far less than 32768, and it takes the model out again after an hour without a question. So load it yourself as above, or set the context length for good: **My Models**, the gear beside the model. The setup tells you when the model you choose is not loaded or has too little room.
 
 ### llama.cpp
 
@@ -74,6 +92,8 @@ Start the server there so that your network can reach it (`--host 0.0.0.0` for l
 ```powershell
 .\install.cmd -Brain local -Voice local -Address http://OTHER-PC:8080/v1
 ```
+
+Without a port, as in `-Address OTHER-PC`, it tries the usual ones. You can also type the address when the setup finds no model on this PC. If nothing answers, the firewall of the other PC may be in the way.
 
 The text of your windows then travels over your network without encryption, and these servers have no password. Do this only at home.
 
@@ -160,7 +180,7 @@ You can mix. A local brain with ChatGPT's live voice sounds better and keeps you
 | "Waiting for Ollama" (or another name), "Nothing answers at ..." | The server is not running, or on another port. `.venv\Scripts\python src\configure.py --servers` shows what it finds |
 | Ten seconds before anything happens | The model thinks first, or part of it is on the processor. Check `ollama ps`, try `effort = "low"`, or use a smaller model |
 | It says done, but it is not | Too small a model, or thinking is off and yours needs it. Delete the `effort` line, or go one size up |
-| It mishears you | `install.cmd -Keep -Gpu on` with an NVIDIA card. Without one, write `use = "large"` under `[ears]` and run `install.cmd -Keep`, which downloads that model. It is more accurate, and slower |
+| It mishears you | `install.cmd -Keep -Gpu on` with an NVIDIA card (GTX 10 series or newer). Without one, write `use = "large"` under `[ears]` and run `install.cmd -Keep`, which downloads that model. It is more accurate, and slower |
 | "Your speech server ... does not work" | The rest of that sentence says why. This PC does it meanwhile, and nothing is lost. Start the server again, and it goes back by itself |
 | The graphics card holds this PC's speech model as well | The start phrase, and "tell me when they say my name", listen all the time. That is always done here and never sent to a server. Once loaded for that, it stays until TerpPilot is started again |
 | Your model server or speech server is not on the settings page | By itself it looks only at the usual ports. Press **Look again**: that finds one at any port of this PC, if it answers `/v1/models` without a password. If not, type its address there and press **Find** |

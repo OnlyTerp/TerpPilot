@@ -21,6 +21,7 @@ import door
 import meter
 import parts
 import sent
+import whynot
 
 VOICES = ("cove", "arbor", "breeze", "ember", "juniper", "maple", "sol", "spruce", "vale")
 
@@ -137,6 +138,11 @@ EARS = "My ears on this PC did not start. You can type to me"
 HELP = {OUT: dict(fix="chatgpt"), BILLED: dict(fix="chatgpt"), USED: dict(page="settings/voice"), GONE: dict(page="settings/voice"), TOOLS: dict(page="settings/voice"), EARS: dict(page="type")}       # the button on the bar that helps, where Talk does not
 
 
+def helps(why):
+    """The button for one of these, also for the one that says when it is over."""
+    return next((h for t, h in HELP.items() if why == t or t == USED and why.startswith(t)), {})
+
+
 def plainly(e):
     """Why a call did not start, for him. The full text is in the log."""
     text = str(e)
@@ -145,11 +151,21 @@ def plainly(e):
     if text == chatgpt.BILLED:
         return BILLED
     if re.search(r"(?i)\b429\b|usage.?limit|rate.?limit", text):
-        return USED
+        back = whynot.when(text)
+        return USED + (f". It is back {back}" if back else "")
     if "codex app is not installed" in text:
         return GONE
     if text.startswith("Codex still offers tools"):
         return TOOLS
+    if text in HELP or text == FAILED:
+        return text
+    if text == "the voice is not connected":
+        return "The voice is not ready yet. Wait a moment, then press Talk."
+    if why := parts.unsealed(text):
+        return why
+    kind = whynot.kind(text)
+    if kind in ("old", "region", "certificate", "proxy", "denied", "credit", "busy", "broken"):
+        return whynot.of_plan(kind, "ChatGPT").replace("ask me again", "press Talk again").replace("Ask me again", "Press Talk again").replace("another brain", "another voice")
     return text if text[:1].isupper() and len(text) <= 110 and "http" not in text else FAILED         # what a program says to a program helps nobody
 
 
@@ -224,7 +240,7 @@ class Voice:
         except queue.Empty:
             raise RuntimeError("the voice service did not answer")
         if kind == "error":
-            raise RuntimeError(value)
+            raise RuntimeError(f"thread/realtime/error: {value}")          # the service's own words, so they are not read out
         self.live = True
         return value
 

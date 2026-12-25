@@ -251,6 +251,20 @@ class Lost(Exception):
     """A step that did not end after Stop. Nobody waits for it any more."""
 
 
+class Lacks(KeyError):
+    """The step was written without something it needs. That is no mistake in the part."""
+
+    def __str__(self):
+        return f'the step needs "{self.args[0]}", and that was left out'
+
+
+class Given(dict):
+    """A step as the brain wrote it, which can leave out anything."""
+
+    def __missing__(self, key):
+        raise Lacks(key)
+
+
 def step(host, part, step, window, halted):
     """One step of a part. It takes as long as it takes. After his stop the part has a few seconds to end; then nobody waits for it any more, and his next request gets its turn."""
     name = next((n for n, a in (getattr(host, "addons", None) or {}).items() if a is part), step["do"])
@@ -262,7 +276,7 @@ def step(host, part, step, window, halted):
             tell(host, name, "does not answer")
             raise Lost()
     _, _, answer, e = r.got[0]
-    if isinstance(e, SLIPS):
+    if isinstance(e, SLIPS) and not isinstance(e, Lacks):
         stumbled(host, name, "serve", e)
         raise RuntimeError(f"{title(host, name)} broke off in the middle because of a mistake in it. Part of it may be done, so look before trying it another way") from e
     if e is not None:

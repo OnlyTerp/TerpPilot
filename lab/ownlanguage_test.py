@@ -93,6 +93,9 @@ def read():
     return out
 
 
+HALTS = {"mach nicht weiter", "no sigas", "não continues", "não continua"}          # "don't go on" is a stop. "Don't delete it" is none
+
+
 def table(s, show=False):
     """For each language: understood at once, given to the model, understood wrong. And every sentence that was not understood at once."""
     count, lost, never = {c: collections.Counter() for c in CODES}, collections.defaultdict(list), next(x[2] for x in read() if not x[0])
@@ -110,7 +113,7 @@ def table(s, show=False):
     for c in CODES:                             # and the ones that say no, whatever is going on
         tongue.use(c)
         for x in never[c]:
-            did = [(going, got) for going in ("", "ringing", "waiting", "obs") for got in [asked(s, x, going)] if any(g is not None for g in got)]
+            did = [(going, got) for going in ("", "ringing", "waiting", "obs") for got in [asked(s, x, going)] if any(g is not None and not (x in HALTS and g == "stop") for g in got)]
             count[c]["never: right" if not did else "never: WRONG"] += 1
             if did: lost[c].append(("WRONG", 0, x, did[0]))
     tongue.use("en")

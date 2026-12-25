@@ -94,7 +94,9 @@ SUM = re.compile(rf"(?<![\w.,/:-])(?P<x>{CUR}? ?{NUM}{UNIT}(?: ?(?:{TIMES}|{AT}|
 SHARE = re.compile(rf"(?<![\w.,])(?P<p>\d+(?:[.,]\d+)?) ?(?:%|percent|prozent) (?:of|von|de|di) (?:{CUR})? ?(?P<n>{NUM}) ?(?:{CUR} )?(?:=|is|are|ist|sind|son|sao|est|e) (?P<r>{CUR}? ?{NUM})(?![.,]\d)(?! ?%)")
 ONES = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
 TENS = {w: 10 * n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
-SPELLED = re.compile(rf"\b(?P<w>(?:{either(ONES | TENS)})(?:[ -](?:and |a )?(?:{either(ONES | TENS)}|hundred|thousand)){{0,12}}) \((?P<n>\d[\d,]*)\)")
+BIGS = dict(thousand=10 ** 3, million=10 ** 6, billion=10 ** 9, trillion=10 ** 12)
+COUNTED = rf"(?:{either([*ONES, *TENS, *BIGS, 'hundred'])})"
+SPELLED = re.compile(rf"\b(?<!point )(?P<w>(?:a )?{COUNTED}(?:[ -](?:and |a )?{COUNTED}){{0,20}}) \((?P<n>\d[\d,]*)\)")
 
 NUMBERED = set("page part step phase table chapter question exercise day week room section volume level round item number team group unit lesson task version game act scene".split())
 
@@ -165,8 +167,8 @@ def readings(text):
 
 
 def nearest(reals, said):
-    """The one he most likely means, when his numbers can be read in several ways. The first of those that are as good."""
-    return min(reals, key=lambda real: min(round(abs(real - x) / (x or 1), 6) for x, _ in readings(said)))
+    """The one he most likely means, when his numbers can be read in several ways: the first that is about what he wrote. If none is, a thousand is a thousand: "5 x 1,200 = 600" lacks a zero, and does not make 6."""
+    return next((real for real in reals if any(abs(real - x) < .1 * x for x, _ in readings(said))), reals[0])
 
 
 def written(x, like):
@@ -358,10 +360,13 @@ def sums(letter):
             yield wrong(m.start(), m.end("r"), text[m.start():m.end("n")], real, text[m.start("r"):m.end("r")])
     for m in SPELLED.finditer(low):
         n = held = 0
-        for w in re.findall(r"[a-z]+", m["w"]):
+        said = re.findall(r"[a-z]+", m["w"])
+        if said[0] in BIGS or said[0] == "hundred" or not any(w in ONES or w in TENS for w in said):
+            continue                            # "several thousand (4,000)", "half a million (500,000)", "over a hundred (104)"
+        for w in said:
             held = (held or 1) * 100 if w == "hundred" else held + ONES.get(w, TENS.get(w, 0))
-            if w == "thousand":
-                n, held = n + (held or 1) * 1000, 0
+            if w in BIGS:                       # "a thousand million" is all of it times a million, "a million two thousand" is not
+                n, held = (n + held or 1) * BIGS[w] if n < BIGS[w] else n + (held or 1) * BIGS[w], 0
         what = re.search(r"(\w+) $", low[max(0, m.start() - 20):m.start()])
         if n + held != int(m["n"].replace(",", "")) and not re.fullmatch(r"(?:19|20)\d\d", m["n"]) and not (what and what[1] in NUMBERED):
             yield Slip("sum", text[m.start():m.end()], m.start(), say("You wrote {}, but the number says {}.", text[m.start("w"):m.end("w")], m["n"]), "?", 3)

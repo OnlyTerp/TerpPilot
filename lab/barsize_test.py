@@ -56,7 +56,7 @@ def setting():
     say("make your bar 200 percent"); b.changed -= 9999; check("much later the bare words are not taken for it", say("normal size again") is None and access.wants["size"] == 200)
     r = say("stronger contrast on the bar"); check("strong contrast", access.wants["contrast"] == kept()["contrast"] == "strong", r); check("twice: it says so", "already" in say("stronger contrast on the bar")); check("asked: size and contrast", say("how big is the bar") == "My bar and my text are at 200 percent, with strong contrast.")
     for f in (dict(size=130), dict(size=0), dict(size=1000), dict(size="big"), dict(size=None), dict(contrast="extreme"), dict(contrast=1)): server.set(**f)
-    past = undo.Past(); b.host.terppilot = types.SimpleNamespace(past=past); say("usual contrast on the bar"); say("how big is the bar"); step = dict(do="barsize", act="tell"); undo.after(types.SimpleNamespace(past=past, host=b.host), step, None, (past.count, None))
+    past = undo.Past(); b.host.terppilot = types.SimpleNamespace(past=past); say("usual contrast on the bar"); say("how big is the bar"); step = dict(do="barsize", act="tell"); b.host.owner = lambda do: b; undo.after(types.SimpleNamespace(past=past, host=b.host), step, None, (past.count, None))
     check("undo that: back to what it was, also after he asked for its size", len(past.done) == 1 and (past.done[-1].back(), access.wants["contrast"])[1] == "strong", [vars(x) for x in past.done])
     check("what is no choice is refused", (access.wants["size"], access.wants["contrast"], kept()["size"], kept()["contrast"]) == (200, "strong", 200, "strong"), access.wants)
     for step in (dict(size="enormous"), dict(size=None), dict(contrast="x"), dict()):
@@ -92,7 +92,7 @@ for(const k of['setContentProtection','loadURL','setAlwaysOnTop','setIgnoreMouse
 Win.fromWebContents=w=>w;Win.getAllWindows=()=>wins;process.getCreationTime=()=>Date.now();
 const screen=Object.assign(new EventEmitter(),{getAllDisplays:()=>[display],getPrimaryDisplay:()=>display,getDisplayNearestPoint:()=>display,getDisplayMatching:()=>display,dipToScreenRect:(_,r)=>r,screenToDipRect:(_,r)=>r,getCursorScreenPoint:()=>({x:0,y:0})});
 const app=Object.assign(new EventEmitter(),{setName(){},setAppUserModelId(){},setPath(){},commandLine:{appendSwitch(){}},requestSingleInstanceLock:()=>true,whenReady:()=>Promise.resolve(),exit(c){process.exit(9)}});
-const ses={setPermissionRequestHandler(){},setPermissionCheckHandler(){},setDevicePermissionHandler(){},webRequest:{onBeforeRequest(){}},on(){}};
+const ses={setSpellCheckerLanguages(){},setPermissionRequestHandler(){},setPermissionCheckHandler(){},setDevicePermissionHandler(){},webRequest:{onBeforeRequest(){}},on(){}};
 const fake={app,BrowserWindow:Win,Menu:{setApplicationMenu(){},buildFromTemplate:()=>({})},Tray:class extends EventEmitter{setToolTip(){}setContextMenu(){}},ipcMain:{on:(k,f)=>{handlers[k]=f},handle(){}},nativeImage:{createFromPath(){}},nativeTheme:{},screen,session:{defaultSession:ses},systemPreferences:{getAnimationSettings:()=>({prefersReducedMotion:true})}};
 const load=Module._load;Module._load=(n,...a)=>n==='electron'?fake:load(n,...a);global.WebSocket=class{};
 const fs=require('fs'),read=fs.read;fs.read=(fd,b,o,l,p,f)=>{f(null,b.write('key 1\n'))};
@@ -217,8 +217,8 @@ def panel(open_, pictures):
         if size == 100:
             b = page.locator("[data-k='size 200']"); check("the settings page has the size beside the other choices", b.count() == 1 and b.get_attribute("aria-label") == "Size: 200 %" and page.locator("[data-k='size 100']").get_attribute("aria-pressed") == "true")
             page.evaluate("()=>{window.sent_=[];ws={readyState:1,send:t=>sent_.push(JSON.parse(t))}}"); b.click(); page.locator("[data-k='contrast strong']").click(); check("and sends what he picked", page.evaluate("()=>sent_.filter(m=>m.t==='set')") == [dict(t="set", size=200), dict(t="set", contrast="strong")], page.evaluate("()=>sent_"))
-            page.evaluate("()=>{go('memory')}"); page.wait_for_timeout(50); page.locator("[aria-label='Forget I live in Utrecht']").focus(); page.evaluate("()=>draw()"); check("the keyboard stays on the button when the page is drawn anew", page.evaluate("()=>document.activeElement.getAttribute('aria-label')") == "Forget I live in Utrecht")
-            page.evaluate("m=>{on(m);draw()}", dict(t="memory", do="list", notes=["My dog is called Biscuit"], meant=[], ways=[])); check("when its button is gone it is on the page, and on no other button", page.evaluate("()=>document.activeElement.id") == "main")
+            page.evaluate("()=>{go('memory')}"); page.wait_for_timeout(50); page.locator("[aria-label='Forget: I live in Utrecht']").focus(); page.evaluate("()=>draw()"); check("the keyboard stays on the button when the page is drawn anew", page.evaluate("()=>document.activeElement.getAttribute('aria-label')") == "Forget: I live in Utrecht")
+            page.evaluate("m=>{on(m);draw()}", dict(t="memory", do="list", notes=["My dog is called Biscuit"], meant=[], ways=[])); check("when its button is gone it is on the page, and on no other button", page.evaluate("()=>document.activeElement.tagName!=='BUTTON'&&!!document.activeElement.closest('#main')"), page.evaluate("()=>document.activeElement.outerHTML.slice(0,200)"))
         page.close()
 
 

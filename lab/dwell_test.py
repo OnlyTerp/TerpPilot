@@ -236,7 +236,7 @@ def around():
     check("undo does not count the switch", undo.QUIET["dwell"] is None)
     s = types.SimpleNamespace(host=types.SimpleNamespace(addons=dict(dwell=types.SimpleNamespace(on=None)))); rests = app.Session.dwelling
     check("a plain stop finds nothing to end while it is off", not rests(s)); s.host.addons["dwell"].on = object(); check("  and ends it while it is on", rests(s)); check("  without the part there is nothing", not rests(types.SimpleNamespace(host=types.SimpleNamespace())))
-    s = types.SimpleNamespace(active=None, pending=None, his_part=lambda: False, terppilot=types.SimpleNamespace(roll=types.SimpleNamespace(on=False)), host=types.SimpleNamespace(addons={}), waiting=lambda: False, followed=lambda: False, dwelling=lambda: True)
+    s = types.SimpleNamespace(active=None, pending=None, his_part=lambda: False, terppilot=types.SimpleNamespace(roll=types.SimpleNamespace(on=False)), host=types.SimpleNamespace(addons={}), waiting=lambda: False, followed=lambda: False, routine=lambda: False, dwelling=lambda: True)
     check("  so stop is taken for one", app.Session.running(s, "stop") and not app.Session.running(s, "stop the music"))
 
 

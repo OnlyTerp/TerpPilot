@@ -21,8 +21,8 @@ OFF = re.compile(words.START + r"(?:talk to me(?: again)?|you can (?:talk|speak)
                  r"|(?:turn|switch) off (?:the )?silent(?: mode)?|(?:turn|switch) (?:the )?silent(?: mode)? off|(?:stop being|end|leave) silent(?: mode)?)(?: now| please)*$")
 # The program's own hints, and only these: what a model writes, or somebody in a mail, stays as it is.
 KNOWN = ("undo that", "leave the call", "done", "i['\u2019]m back", "stop watching", "free up space", "connect ", "keep scrolling", "have an agent do it", "do it for me", "copy the lesson",
-         "leave step ", "what['\u2019]s new", "update yourself", "what came in", "don['\u2019]t talk during calls")
-HINT = re.compile(rf"\b(say)(?= (?:[\"\u201c](?:{'|'.join(KNOWN)})|which one|make a lesson|next when|so if you still|stop the agent|stop if you|done first|done\.?$))|(?:(?<=[.,;:?] )|(?<=then )|^)(say)(?= it again)|(?<=and )(say)(?= it again\.?$)|(?<=until you )(say)(?= stop\b)", re.I)
+         "leave step ", "what['\u2019]s new", "update yourself", "what came in", "set (?:it|the first one) up", "set up the first one", "set it up", "start [^\"]+ routine\"", "don['\u2019]t talk during calls")
+HINT = re.compile(rf"\b(say)(?= (?:[\"\u201c](?:{'|'.join(KNOWN)})|which one|(?:start|stop) noticing\b|make a lesson|next when|so if you still|stop the agent|stop if you|done first|done\.?$))|(?:(?<=[.,;:?] )|(?<=then )|^)(say)(?= it again)|(?<=and )(say)(?= it again\.?$)|(?<=until you )(say)(?= stop\b)", re.I)
 
 
 def use(settings):

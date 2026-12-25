@@ -23,14 +23,15 @@ class Focus(c.Structure):
     _fields_ = [("size", w.DWORD), ("flags", w.DWORD)] + [(n, w.HWND) for n in ("active", "focus", "capture", "menu", "move", "caret")] + [("rect", w.RECT)]
 
 
-for f, args, back in ((u.GetGUIThreadInfo, [w.DWORD, c.c_void_p], w.BOOL), (u.GetAncestor, [w.HWND, w.UINT], w.HWND), (u.VkKeyScanW, [w.WCHAR], c.c_short), (u.GetWindowLongW, [w.HWND, c.c_int], c.c_long)):
+for f, args, back in ((u.GetGUIThreadInfo, [w.DWORD, c.c_void_p], w.BOOL), (u.GetAncestor, [w.HWND, w.UINT], w.HWND), (u.GetKeyboardLayout, [w.DWORD], c.c_void_p), (u.VkKeyScanW, [w.WCHAR], c.c_short), (u.VkKeyScanExW, [w.WCHAR, c.c_void_p], c.c_short), (u.GetWindowLongW, [w.HWND, c.c_int], c.c_long)):
     f.argtypes, f.restype = args, back
 
-# What menus call the keys, also in German, French, Spanish, Italian, Portuguese and Dutch.
-SAME = {a: k for k, all_ in dict(ctrl="control strg", shift="umschalt maj mayús mayus mayúsculas maiusc maiúsc", alt="", win="windows super cmd meta", enter="return eingabe entrée entrée intro invio", delete="del entf suppr supr canc",
+# What menus call the keys, also in German, French, Spanish, Italian, Portuguese and Dutch, and shift in Swedish, Danish, Norwegian and Finnish.
+SAME = {a: k for k, all_ in dict(ctrl="control strg", shift="umschalt skift vaihto maj mayús mayus mayúsculas maiusc maiúsc", alt="", win="windows super cmd meta", enter="return eingabe entrée entrée intro invio", delete="del entf suppr supr canc",
                                  insert="ins einfg inser", escape="esc", backspace="back rück retour", pageup="pgup pageup bild↑", pagedown="pgdn pgdown pagedn", home="pos1 début inicio", end="ende fin", space="spacebar leertaste",
                                  plus="+", minus="-", up="↑", down="↓", left="←", right="→").items() for a in (k, *all_.split())}
 CODES = dict(enter=13, tab=9, escape=27, space=32, backspace=8, delete=46, insert=45, up=38, down=40, left=37, right=39, pageup=33, pagedown=34, home=36, end=35, plus=0xBB, minus=0xBD, **{f"f{i}": 111 + i for i in range(1, 25)})
+MARKS = dict(zip(";=,-./`[\\]'", (0xBA, 0xBB, 0xBC, 0xBD, 0xBE, 0xBF, 0xC0, 0xDB, 0xDC, 0xDD, 0xDE)))         # where programs look for these when the keyboard writes Russian, Greek, Hebrew or Arabic
 HELD = dict(ctrl=(17, 0xA2), shift=(16, 0xA0), alt=(18, 0xA4))                # WPF asks for the left one of each, everything else for either
 MODS = (16, 17, 18, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5)
 WINDOWS = {("alt", "tab"), ("alt", "escape"), ("alt", "space"), ("ctrl", "escape"), ("ctrl", "shift", "escape"), ("alt", "ctrl", "delete"), ("alt", "shift", "tab"), ("alt", "ctrl", "tab")}
@@ -269,11 +270,14 @@ def looks(hwnd):
     return native.title(hwnd), at, native.words(at) if at else "", marked, [native.words(h) for h, k in kinds if "STATUSBAR" in k], u.IsWindowEnabled(hwnd), len(knobs.tops(pid.value)), len(kids)
 
 
-def number(held, last):
-    """The key's own number, and what is held for it here."""
-    code = CODES.get(last) or (ord(last.upper()) if last.isascii() and last.isalnum() else u.VkKeyScanW(last))
+def number(held, last, hwnd=None):
+    """The key's own number, and what is held for it on the keyboard of that window. He can have several, and Windows remembers one for each window."""
+    there = u.GetKeyboardLayout(u.GetWindowThreadProcessId(hwnd, None) if hwnd else 0) or u.GetKeyboardLayout(0)          # some windows do not say
+    code = CODES.get(last) or (ord(last.upper()) if last.isascii() and last.isalnum() else last in MARKS and u.VkKeyScanExW("c", there) == -1 and MARKS[last] or u.VkKeyScanExW(last, there))
     if code & 0xFF == 0xFF or code & 0x600:         # none, or one that takes AltGr here: ctrl+@ would be ctrl+q on a German keyboard
         raise ValueError(f"there is no key {last!r} on this keyboard")
+    if held and 65 <= code & 0xFF <= 90 and not (last.isascii() and last.isalnum()) and ("ctrl" in held or not last.isalnum()):          # a Russian \u0432 is on the D and an Arabic { on the C. ctrl+d is asked about, and ctrl+\u0432 is not
+        raise ValueError(f"{last!r} is on the key {chr(code & 0xFF).lower()} here. Write the shortcut with that letter")
     return held | ({"shift"} if code & 0x100 else set()), code & 0xFF
 
 
@@ -326,7 +330,7 @@ def press(window, keys, box=None, agreed=lambda: True):
         if not native.press(hwnd, dict(role="Button", label=name, frame=dict(x=f.left, y=f.top, w=f.right - f.left, h=f.bottom - f.top))):
             knobs.invoke(e)
         return None
-    held, code = number(held, last)
+    held, code = number(held, last, hwnd)
     if way := deaf.way(hwnd, "shortcut"):               # one that would say nothing and do nothing
         if way == "front":
             raise ValueError(FRONT)

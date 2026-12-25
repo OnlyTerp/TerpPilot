@@ -22,6 +22,7 @@ from ears import FRAME, RATE
 
 REST = 10               # quiet frames, a third of a second, after which a breath is over: "Pilot, wake up" has a pause in it
 DONE = 22               # and after which he has said what he wanted
+EARLY = 6               # and after which it is read already, so that the words are there when he is done
 LONG = 28 * RATE // FRAME       # frames the speech model can read in one go
 PATIENCE = 8            # seconds he has to go on after the phrase, if no call comes up
 SHARE = .015            # of the whole processor, at most, for looking at what is said while a television is on
@@ -40,14 +41,19 @@ def usable(phrase):
         return "That already means something. Take other words"
 
 
+VERB = re.compile(r"(?i)(?:turn|type|tap|tell|try|take|play|open|close|put)$")      # "Hey, turn it up" is his phrase with half of it lost, and what he wants begins at "turn"
+TURNS = re.compile(r"(?i)(?!turn\b)|turn (?:(?:it|this|that|these|those|them|the|my|off|on|up|down|left|right|to|back|around|over|everything|all)\b|(?!(?:turn|scroll|put|pile|page|tell|what)\b).*\b(?:on|off|up|down)(?:,? please)?\W*$)")     # "Hey, turn open Discord" and "Hey, turn stop" is the whole phrase, written down wrong
+AGAIN = .2              # how far the phrase may be off where it is only looked for a second time: "Hey Terp! Hey Turb, what time is it?"
+
+
 def behind(text, phrase):
     """What he said after the phrase, however the model wrote the phrase down."""
     one, said = likely.Sounds([phrase]), text.split()
-    for _ in range(2):                          # some say it twice
-        far, n = min(((float(one.near(likely.sound(" ".join(said[:k])))[0]), k) for k in range(1, min(len(said), len(phrase.split()) + 2) + 1)), default=(1, 0))
-        if far > .45:
+    for most in (.45, AGAIN):                   # some say it twice. But the first time it is known to be there, and "heat up the soup" behind it is a request
+        far, n = min(((float(one.near(likely.sound(" ".join(said[:k])))[0]), k) for k in range(1, min(len(said), len(phrase.split()) + 2) + 1) if not words.is_stop(" ".join(said[:k]))), default=(1, 0))       # a stop is never part of it: "Hey Stella, hey, stop"
+        if far > most:
             break
-        said = said[n:]
+        said = said[n - (far > AGAIN and n < len(said) and bool(VERB.match(said[n - 1]) and TURNS.match(" ".join(said[n - 1:])))):]
     rest = re.sub(r"^\W+", "", " ".join(said))
     return rest[:1].upper() + rest[1:]
 
@@ -75,7 +81,7 @@ class Phrase:
         said = self.tokens.decode(got.sequences_ids[0]).split()
         said = said[:1] if len(set(words.clean(" ".join(said)))) == 1 else said         # the small model writes a single word twice
         far, n = min(((float(self.names.near(likely.sound(" ".join(said[:k])))[0]), k) for k in range(1, min(len(said), len(self.phrase.split()) + 1) + 1)), default=(1, 0))
-        if n == len(said) < len(self.phrase.split()) and self.starts.near(likely.sound(" ".join(said))).min() < .45:
+        if n == len(said) < len(self.phrase.split()) and self.starts.near(likely.sound(" ".join(said))).min() < min(.45, far):       # "Pilot, wakeup" is two words and yet all of it
             return None
         if far > .45:
             return False
@@ -83,7 +89,7 @@ class Phrase:
         return self.weigh(taken, self.phrase + re.search(r"\W*$", heard)[0]) - self.weigh(taken, heard) > FITS
 
     def weigh(self, taken, text):
-        got = self.model.model.align(taken, self.tokens.sot_sequence, [self.tokens.encode(" " + text)], [self.wide // 2])[0].text_token_probs
+        got = self.model.model.align(taken, self.tokens.sot_sequence, [self.tokens.encode(" " + text)], [min(self.wide // 2, 2 * taken.shape[1])])[0].text_token_probs         # ears.brisk() may have left filling out, and it refuses to look further than the sound goes
         return float(np.log(np.maximum(got, 1e-9)).sum())
 
 
@@ -155,6 +161,7 @@ class Wake:
     def fresh(self):
         self.before, self.kept, self.rest = collections.deque(maxlen=8), [], np.zeros(0, np.float32)
         self.loud, self.quiet, self.usual, self.close_by, self.deaf, self.said = 0, 0, 0.0, 0, False, []
+        self.guess, self.ahead, self.voiced = None, False, False      # what he has said up to this pause; was it read ahead in this one; was the last frame a voice, however soft
         self.talks, self.top, self.lately = None, 0.0, collections.deque(maxlen=4)       # the loudest moment of this breath, as in ears.py
 
     def catch(self, mode, sub=""):
@@ -187,16 +194,16 @@ class Wake:
                     self.hand(text)
                 self.over()
             return
-        self.at, x = x
+        was, (self.at, x) = self.at, x
+        if not self.mode and self.kept and self.at - was > 1:       # a call or a dictation had the microphone meanwhile: what he began before it is no part of what he says now
+            self.fresh()
         if self.mode == "held" and self.at < self.pressed:      # from before the key, and still here because this PC's own model took long to load. Read in one go, it would reach his speech server
             return
         self.rest = np.concatenate((self.rest, np.frombuffer(x, np.int16).astype(np.float32) / 32768))
         while len(self.rest) >= FRAME:
             frame, self.rest = self.rest[:FRAME], self.rest[FRAME:]
             if self.mode == "held":
-                self.kept.append(frame)
-                if len(self.kept) >= LONG:
-                    self.said, self.kept = [self.read()], []
+                self.holds(frame)
             elif self.mode == "said":
                 self.goes_on(frame)
             elif self.told and self.s.state != "live":
@@ -205,9 +212,26 @@ class Wake:
     def read(self):
         """Everything he has said since the key went down or the phrase began."""
         self.began = self.since_first()
-        if self.kept:
+        if self.guess is not None:
+            self.said.append(self.guess)
+        elif self.kept:
             self.said.append(ears.read(self.s.ears.model, np.concatenate(self.kept), self.s.names))
         return " ".join(x for x in self.said if x)
+
+    def holds(self, frame):
+        """While the key is down. People stop talking a moment before they let go: that moment is enough to read what he said, and if nothing more comes it need not be read again."""
+        self.kept.append(frame)
+        on, level = self.talking(frame)
+        self.loud, self.quiet = self.loud + on, 0 if on else self.quiet + 1
+        if on or self.voiced or level > .25 * self.top:         # anything that may be a word, or is only a bump: then all of it is read when he lets go
+            self.guess = None
+        self.ahead = self.ahead and not on      # once for each pause
+        if len(self.kept) >= LONG:
+            self.said = [self.read()]
+            self.kept, self.guess, self.ahead, self.loud = [], None, False, 0
+        elif not self.ahead and self.quiet >= EARLY and self.loud > 3:
+            self.ahead = True
+            self.guess = ears.read(self.s.ears.model, np.concatenate(self.kept), self.s.names)
 
     def since_first(self):
         return self.at - len(self.kept) * FRAME / RATE
@@ -218,7 +242,9 @@ class Wake:
         level = float(np.sqrt(np.mean(frame * frame)))
         self.lately.append(level)
         # Far behind this voice a video or a television goes on: that does not keep his request open. Nor the breath before it, but of the phrase itself every sound counts
-        on = self.talks(frame) > (.35 if self.kept else .5) and level > max(.002, .25 * self.top if self.mode or self.deaf else 0)
+        sure = self.talks(frame)
+        self.voiced = sure > .35
+        on = sure > (.35 if self.kept else .5) and level > max(.002, .25 * self.top if self.mode or self.deaf else 0)
         self.top = max(self.top if self.kept or self.deaf else 0.0, min(self.lately)) if on else self.top
         return on, level
 
@@ -277,6 +303,7 @@ class Wake:
         self.catch("said")
         self.called = self.told
         self.since, self.first, self.quiet, self.loud = time.monotonic(), True, min(self.quiet, REST), 0
+        self.guess, self.ahead = None, False
         self.s.brief()
         self.s.push(t="woke")
 
@@ -295,11 +322,17 @@ class Wake:
         self.kept.append(frame)
         on = self.talking(frame)[0]
         self.loud, self.quiet = self.loud + on, 0 if on else self.quiet + 1
+        if on or self.voiced:                   # he goes on, or says a last word softly: then all of it is read once more
+            self.guess = None
+        self.ahead = self.ahead and not on      # once for each pause, or a television would have it read all the time
+        if not self.ahead and self.quiet >= EARLY and (self.first or self.loud > 3):      # what comes in meanwhile waits in the queue
+            self.ahead = True
+            self.guess = ears.read(self.s.ears.model, np.concatenate(self.kept), self.s.names)
         if self.quiet >= DONE + self.more() and (self.first or self.loud > 3) or len(self.kept) >= LONG or self.more() and self.quiet == DONE and self.loud > 3 and self.stops():
             self.said = []
             text = self.read()
             text = behind(text, self.called) if self.first else text
-            self.first, self.kept, self.loud = False, self.kept[-8:], 0
+            self.first, self.kept, self.loud, self.guess = False, self.kept[-8:], 0, None
             if text and self.hand(text):
                 self.since = time.monotonic()
                 if self.s.voice.kind == "none":         # no call will come: that was it

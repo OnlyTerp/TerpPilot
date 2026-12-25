@@ -139,6 +139,8 @@ def boxes(words):
 def exact(hit, text):
     """Chrome finds the words and then gives a place some letters further on, one for each paragraph before it. Look back for where they really are."""
     want = re.compile(r"\s+".join(map(re.escape, text.split())), re.I)
+    if want.fullmatch(hit.GetText(-1)):         # as in Firefox, where counting letters goes wrong instead: from one element to the next it can be one too few
+        return hit
     for back in (0, 60, 600, 6000):
         some = hit.Clone()
         some.MoveEndpointByUnit(0, 0, -back)
@@ -204,7 +206,7 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
         scene.wide("The quick brown fox jumps over the lazy dog 0123456789", 20)
         scene.wide("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.,:;!?'()-", 20)
         try:
-            getattr(self.host.brain("deep"), "warm", int)()
+            getattr(self.host, "when_up", lambda warm, over: warm())(lambda: getattr(self.host.brain("deep"), "warm", int)(), lambda: self.closed)
         except Exception:                                       # no model right now, or the program is closing: the first lesson will say so if it matters
             pass
 

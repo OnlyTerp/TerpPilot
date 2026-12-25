@@ -28,7 +28,7 @@ def stutter():
     bad = [(x, words.steadied(x)) for x in kept if words.steadied(x) != x]; check("a double that is meant, a name and his own text stay as they are", not bad, bad)
     check("short commands know it", [reflex.shaped(x) for x in ("s-s-scroll down", "go go to to the next tab", "open open open YouTube")] == [True] * 3 and reflex.plain("m-m-mute") == "mute")
     check("a stop, a no and a goodbye as well", all(map(words.is_stop, ("s-s-stop", "St-stop.", "S. Stop.", "c-c-cancel"))) and words.verdict("n-n-no") is False and words.is_goodbye("b-bye bye") and words.mode("h-hold on a second") == "hold")
-    check("a yes is only a yes", (words.verdict("y-y-yes"), words.verdict("y-yes?"), words.verdict("y-yes n-no"), words.verdict("y-yesterday")) == (True, None, False, None))
+    check("a yes gets no easier, a no does", (words.verdict("yes"), words.verdict("y-y-yes"), words.verdict("y-yes?"), words.verdict("y-yes n-no"), words.verdict("n-no"), words.verdict("y-yesterday")) == (True, None, None, False, False, None))
     start = time.perf_counter(); [words.steadied(x) for x in ("a " * 3000, "s-" * 3000, "go " * 199, "s, " * 199, "play " * 119)]; check("no text keeps it busy", time.perf_counter() - start < .5, time.perf_counter() - start)
 
 
@@ -40,7 +40,7 @@ def setting():
     check("each is longer than the one before, and a question stays open", got[0] == (0, False) and 0 < got[1][0] < got[2][0] and got[1][1] and got[2][1], got); pace("usual")
     page = (HERE.parent / "src/ui/panel.html").read_text("utf-8"); check("the settings page has the same three", [x for x in re.findall(r"\['(\w+)','", page[page.index("choice('patience'"):][:120])] == list(access.CHOICES["patience"]) and "...patient()" in page)
     kept, pc.keep = pc.keep, lambda path, text: saved.append(json.loads(text)); saved, told, knows = [], [], []; s = app.Server.__new__(app.Server); s.holds, s.held, s.data, s.push = None, False, Path("x"), lambda **m: told.append(m)
-    s.settings = dict(access.wants, hold="F8", language="en", record=True, agents=False, hand=True, **app.gaming.wants); s.session = Fake(voice=Fake(hush=lambda: None), unhurried=lambda: knows.append(words.pace))
+    s.settings = dict(access.wants, hold="F8", language="en", record=True, agents=False, hand=True, phone=False, **app.gaming.wants); s.session = Fake(voice=Fake(hush=lambda: None), unhurried=lambda: knows.append(words.pace))
     try:
         s.set(patience="longer"); check("kept, in force at once, and the voice is told", saved[-1]["patience"] == words.pace == knows[-1] == "longer", (saved[-1:], knows))
         s.set(patience="for ever"); check("and nothing else is taken", saved[-1]["patience"] == words.pace == "longer")
@@ -139,12 +139,12 @@ def dictating():
 def phrase():
     def frames(setting, text):
         """How many quiet frames after the start phrase until his words are handed on."""
-        pace(setting); w = wake.Wake.__new__(wake.Wake); w.s = Fake(state="idle", voice=Fake(kind="chatgpt")); w.fresh(); w.called, w.first, w.since, w.kept, handed = "Hey Terp", True, time.monotonic(), [], []; w.talking = lambda f: (f, 0)
-        w.read = lambda: text; w.hand = lambda t: handed.append(t) or True; behind, wake.behind = wake.behind, lambda t, p: t; n = 0
+        pace(setting); w = wake.Wake.__new__(wake.Wake); w.s = Fake(state="idle", voice=Fake(kind="chatgpt"), ears=Fake(model=None), names=[]); w.fresh(); w.called, w.first, w.since, w.kept, handed = "Hey Terp", True, time.monotonic(), [], []; w.talking = lambda f: (bool(f[0]), 0)
+        w.read = lambda: text; w.hand = lambda t: handed.append(t) or True; behind, wake.behind = wake.behind, lambda t, p: t; read, wake.ears.read = wake.ears.read, lambda *a: text; n = 0
         try:
-            for _ in range(10): w.goes_on(True)
-            while not handed and n < 300: n += 1; w.goes_on(False)
-        finally: wake.behind = behind; pace("usual")
+            for _ in range(10): w.goes_on(wake.np.ones(1, bool))
+            while not handed and n < 300: n += 1; w.goes_on(wake.np.zeros(1, bool))
+        finally: wake.behind, wake.ears.read = behind, read; pace("usual")
         return n
     got = [frames(x, "Open Paint") for x in words.LONGER]; check("after the start phrase he gets it as well", got[0] == wake.DONE and got[0] < got[1] < got[2], got)
     got = [frames(x, "Stop") for x in words.LONGER]; check("but a stop goes on at once", got == [wake.DONE] * 3, got)

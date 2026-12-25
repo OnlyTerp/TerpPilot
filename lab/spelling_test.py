@@ -163,7 +163,7 @@ def breathing():
         d.speller.on = mode
         try:
             for k, (long, text) in enumerate(said):
-                d.cur.append([9, np.full(int(long * dictate.RATE), k + 1, np.float32)]); d.heard = " ".join(t for _, t in said[:k + 1]); d.breath(99)
+                d.cur.append([9, np.full(int(long * dictate.RATE), k + 1, np.float32)]); d.reading = " ".join(t for _, t in said[:k + 1]); d.breath(99)
         finally: dictate.hear = was
         d.drop(); return p.text
     check("a long one", go([(6, "Spell J O H N dot S M I T H.")]), "john.smith"); check("behind a sentence", go([(4, "The address you want is"), (6, "Spell J O H N dot S M I T H.")]), "The address you want is john.smith")
