@@ -169,7 +169,7 @@ def at_home(m):
 def stays(setup=None):
     """Is every part on this PC? Then nothing it does may reach out."""
     s = setup or now()
-    return not any(goes(s[role]) for role in ("brain", "thinker")) and s["voice"]["use"] != "chatgpt" and not any(served(s).values())
+    return not s.get("away") and not any(goes(s[role]) for role in ("brain", "thinker")) and s["voice"]["use"] != "chatgpt" and not any(served(s).values())
 
 
 def served(s):
@@ -295,7 +295,7 @@ def addons(names, setup=None):
     """Which of these add-ons are wanted."""
     s = setup or now()
     only, out = s["addons"].get("use"), s["addons"].get("leave_out", [])
-    if "claude" not in (s["brain"]["use"], s["thinker"]["use"]) and not only:
+    if "claude" not in (s["brain"]["use"], s["thinker"]["use"], *s.get("away", ())) and not only:         # away: his own choice, while another one stands in, see fallback.py
         out = out + ["workers"]                 # its agents are Claude's own
     if not s.get("servers"):
         out = out + ["servers"]                 # none is connected

@@ -1,0 +1,133 @@
+"""His plan is used up in the middle of a request: another brain he has goes on with it, after his yes and never without. The real session, with stand-ins for Claude Code and for a model server.
+
+    python lab/fallback_test.py [part ...]        parts: words places yes no key gone back page
+"""
+import json, os, sys, tempfile, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+HOME = Path(tempfile.mkdtemp(prefix="fallback-", dir=os.environ.get("TERPPILOT_OUT") or None)); os.environ["TERPPILOT_SETUP"] = str(HOME / "setup.toml")
+for k in ("ANTHROPIC_API_KEY", "PRACTICE_KEY"): os.environ.pop(k, None)
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]
+import soak_test as soak
+import accounts, brain, fallback, line, meter, parts
+from soak_test import TWO, ask, check, got, how, later, session, texts, until
+LIMIT = "You've hit your limit · resets 3pm (Europe/Berlin)"
+near, STATE, asked = parts.where, dict(claude="in", chatgpt="out"), []
+parts.where = lambda m: near(m) if m["use"] in ("claude", "chatgpt") else (f"127.0.0.1:{M.port}", "127.0.0.1", M.port)
+accounts.state = lambda who: STATE[who]
+
+
+class Model(ThreadingHTTPServer):
+    """A model server: it leaves out the steps that it is told have run, as the stand-in for Claude does."""
+    port, steps, on = property(lambda m: m.server_address[1]), [], True
+    def __init__(m): super().__init__(("127.0.0.1", 0), Answer); m.asked = []; threading.Thread(target=m.serve_forever, daemon=True).start()
+
+
+class Answer(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self): self.give(json.dumps(dict(data=[dict(id="big-model"), dict(id="other")] if M.on else [])), "application/json")
+    def do_POST(self):
+        m = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); text = m["messages"][-1]["content"] if "messages" in m else ""; M.asked += [text] * bool(text)          # else a question about the server itself, which this one does not know
+        if not M.on or not text: self.send_response(500); self.end_headers(); return
+        steps = M.steps[1:] if "already ran" in text else M.steps
+        said = '{"do":"look"}' if "Warm up" in text else "\n".join(map(json.dumps, steps or [dict(do="answer", say="Fine at home.")]))
+        self.give("".join("data: " + json.dumps(dict(id="1", object="chat.completion.chunk", created=1, model="big-model", choices=[dict(index=0, delta=d, finish_reason=why)])) + "\n\n" for d, why in ((dict(role="assistant", content=said), None), ({}, "stop"))) + "data: [DONE]\n\n", "text/event-stream")
+    def give(self, text, kind): self.send_response(200); self.send_header("Content-Type", kind); self.send_header("Content-Length", str(len(text.encode()))); self.end_headers(); self.wfile.write(text.encode())
+M = Model()
+
+
+def has(**known): (HOME / "choices.json").write_text(json.dumps(known), "utf-8")
+def own(): return {"at x": dict(use="local", address=f"http://127.0.0.1:{M.port}/v1", model="big-model")}
+def begin(yes, **known):
+    """A session with these brains set up. yes: his answer to the card. What it asked is in `asked`."""
+    asked.clear(); M.asked.clear(); M.on, M.steps = True, []; has(**(known or own())); meter.book.ends.clear(); s = session(); ask_him = s.ask_him
+    def card(what, chosen, *a, **k):
+        asked.append((what, chosen, (k.get("lent") or {}).get("ask") or "")); threading.Thread(target=lambda: until(lambda: s.pending) and yes is not None and s.answer(yes, "click"), daemon=True).start(); return ask_him(what, chosen, *a, **k)
+    s.ask_him = card; return s
+def halfway(s):
+    """The first step runs, and then Claude says that the plan is used up."""
+    how(steps=TWO, claude="half"); r = later(s, "remember one and two"); until(lambda: s.notes.all()[-1:] == ["one"]); how(steps=TWO, claude="limit"); return r(40)
+
+
+def words():
+    yes = [LIMIT, "Claude AI usage limit reached|1766700000", "You're out of extra usage · resets 3pm", "You’ve hit your weekly limit · resets Dec 28 at 3pm", "5-hour limit reached ∙ resets 3pm", "You've hit your Opus limit · resets 3pm"]
+    no = ["API Error: 429 Too many requests", "API Error: 529 Overloaded", "Context limit reached · /compact or /clear to continue", "Credit balance is too low", "rate_limit_error: This request would exceed your organization's rate limit", "Not logged in · Please run /login",
+          "Unable to connect to API", "prompt is too long", "claude exited: ", "You have reached your specified API usage limits", "You've hit your rate limit", "Tool said: You've hit your limit"]
+    for x in yes: check(f"the plan is used up: {x}", fallback.used_up(RuntimeError(x), "claude"))
+    for x in no: check(f"an ordinary error: {x}", not fallback.used_up(RuntimeError(x), "claude"))
+    codex = RuntimeError(str(dict(message="You've hit your usage limit. Try again at 3:05 PM.", codexErrorInfo="usageLimitExceeded")))
+    check("the same for ChatGPT", fallback.used_up(codex, "chatgpt") and not any(fallback.used_up(RuntimeError(x), "chatgpt") for x in ("{'message': 'stream error', 'codexErrorInfo': 'serverOverloaded'}", "429 Too Many Requests")))
+    check("a key or a model at home has no plan, and a refusal is no limit", not any(fallback.used_up(RuntimeError(LIMIT), u) for u in ("api", "local")) and not fallback.used_up(brain.Refused(LIMIT), "claude") and not fallback.used_up(line.Down(LIMIT), "claude"))
+    at = lambda *a: time.mktime((*a, 0, 0, 0, -1)); noon = at(2026, 12, 25, 12, 0); meter.book.ends.clear(); meter.book.plans.clear()
+    for text, want in ((LIMIT, at(2026, 12, 25, 15, 0)), ("resets 9:30am", at(2026, 12, 26, 9, 30)), ("resets 11:55am", at(2026, 12, 25, 11, 55)), ("resets Jan 2 at 3pm", at(2027, 1, 2, 15, 0)), ("Try again at Dec 28th, 2026 3:05 PM.", at(2026, 12, 28, 15, 5)), ("no time", 0), ("resets Feb 31 at 3pm", 0), ("reached|1798300000", 1798300000)):
+        check(f"when it starts again: {text}", fallback.until(RuntimeError(text), "claude", noon) == want, fallback.until(RuntimeError(text), "claude", noon))
+    meter.book.claude(dict(status="rejected", rateLimitType="five_hour", resetsAt=noon + 99)); check("what the service itself says counts first", fallback.until(RuntimeError(LIMIT), "claude", noon) == noon + 99); meter.book.ends.clear()
+
+
+def places():
+    spare = fallback.Spare(None); parts.NOW = parts.read("none"); at = time.time() + 60
+    say = lambda m: spare.question("claude", at, parts.mind(dict(m), 0, parts.FILE)); here = say(own()["at x"]); gpt = say(dict(use="chatgpt"))
+    check("a model at home: the question says until when, and no company", here[0] == "Go on with your own model" and "used up until" in here[2] and here[2].endswith("Go on with your own model?") and " go to " not in here[2], here)
+    check("the other plan: who gets his words now, on the card and aloud", all("go to OpenAI" in x for x in gpt[1:]) and "money" not in gpt[1], gpt)
+    where, parts.where = parts.where, near; key = say(dict(use="api", address="https://openrouter.ai/api/v1", key="PRACTICE_KEY", model="m")); same = say(dict(use="api")); parts.where = where
+    check("a key: who gets them, and that it costs money", all("OpenRouter" in x and "money" in x for x in key[1:]), key); check("a key for the same company: only the money", "money" in same[1] and " go to " not in same[1], same)
+    cloud = say(dict(use="local", model="big:cloud")); check("Ollama's cloud is not at home", "Ollama's cloud" in cloud[0] and "go to Ollama's cloud" in cloud[2], cloud)
+    has(a=dict(use="api", address="https://openrouter.ai/api/v1", key="PRACTICE_KEY", model="m"), **own()); check("at home comes first, a key last", [m["use"] for m in fallback.known(parts.now())] == ["local", "claude", "chatgpt", "api"], fallback.known(parts.now()))
+    has(a=dict(use="nonsense"), b=dict(use="local")); check("nonsense in the file is passed over", {m["use"] for m in fallback.known(parts.now())} == {"claude", "chatgpt"})
+    os.environ["ANTHROPIC_API_KEY"] = "practice"; check("Claude Code that would bill a key is never offered as his plan", not fallback.answers(dict(use="claude"))); del os.environ["ANTHROPIC_API_KEY"]
+
+
+def yes():
+    s = begin(True); M.steps = TWO; r = halfway(s); first = next((t for t in M.asked if "Warm up" not in t), "")
+    check("after a yes the same request is finished by his own model", r and r[1] == "Both are written down.", r); check("no step ran twice", s.notes.all() == ["one", "two"], s.notes.all())
+    check("he was asked once, until when", len(asked) == 1 and "3:00 PM" in asked[0][2], asked); check("the model knew the request and what had run", "remember one and two" in first and "already ran" in first, first[:300])
+    check("a model at home gets the second look at its steps", s.terppilot.brain.careful); n = len(got("claude")); M.steps = []; r = ask(s, "and now?")
+    check("the next request goes there without a question, and nothing to Claude", r[1] == "Fine at home." and len(asked) == 1 and len(got("claude")) == n, (r, asked)); check("what it says about where his words go is true now", "Anthropic" not in parts.leaves() and parts.now()["thinker"]["use"] == "local", parts.leaves())
+    parts.NOW["addons"] = {}; check("background agents are still there, and it still says that they ask Claude", "workers" in parts.addons(["workers"]) and "Anthropic, for your background agents" in parts.leaves() and not parts.stays(), parts.leaves())
+    check("the setup file was not touched", not parts.FILE.exists()); return s
+
+
+def no():
+    s = begin(False); r = halfway(s); check("after a no it ends as it always did", r and r[0] == "error" and "resets 3pm" in r[1], r); check("and the model got nothing", not M.asked, M.asked)
+    r = ask(s, "again"); check("he is not asked twice about the same limit", len(asked) == 1 and "resets 3pm" in r[1], (asked, r)); check("the choice is as it was", parts.now()["brain"]["use"] == "claude"); s.close()
+    s = begin(True); how(claude="dies"); ask(s); how(claude="out"); ask(s); check("a brain that breaks or is signed out is no used-up plan: no question", not asked and not M.asked, asked); how()
+    s.close(); s = begin(None); how(claude="limit"); r = later(s, "wait"); until(lambda: s.pending); s.stop(); r = r(10); check("Stop at the question: stopped, and nothing went anywhere", r and r[0] == "stopped" and not M.asked, r); return s
+
+
+def key():
+    paid = dict(k=dict(use="api", maker="openai", address=f"http://127.0.0.1:{M.port}/v1", key="PRACTICE_KEY", model="big-model")); s = begin(False, **paid); how(claude="limit"); r = ask(s)
+    check("a key that is not set is not offered", not asked and "resets 3pm" in r[1], asked); s.close(); os.environ["PRACTICE_KEY"] = "practice"; s = begin(False, **paid); how(claude="limit"); ask(s)
+    check("a paid key is never used without his yes", len(asked) == 1 and "money" in asked[0][2] and not M.asked, (asked, M.asked)); s.close(); s = begin(True, **paid); how(claude="limit"); r = ask(s)
+    check("and with it, it is", r[1] == "Fine at home." and len(asked) == 1, (r, asked)); del os.environ["PRACTICE_KEY"]; return s
+
+
+def gone():
+    s = begin(True); M.on = False; how(claude="limit"); r = ask(s); check("a model that does not answer is not offered", not asked and "resets 3pm" in r[1], (asked, r)); s.close()
+    s = begin(True); answers = fallback.answers; fallback.answers = lambda m: m["use"] == "local"; M.on = False; how(claude="limit"); r = ask(s); fallback.answers = answers
+    check("it breaks when it is to start: both are said, and Claude stays the choice", "used up" in r[1] and "your own model did not start" in r[1] and parts.now()["brain"]["use"] == "claude" and s.spare.home is None, r); how(); check("and the next request works", ask(s)[1] == "Fine."); return s
+
+
+def back():
+    s = begin(True); how(claude="limit"); ask(s, "one"); check("the other one stands in", s.spare.home and parts.now()["brain"]["use"] == "local"); s.spare.close(); time.sleep(1.2); was = fallback.AGAIN; wait, fallback.until, fallback.AGAIN = fallback.until, lambda *a: 0, .5
+    s.spare.over = threading.Event(); s.spare.full["claude"] = time.time() - 60; n = len(got("claude")); threading.Thread(target=s.spare.back, args=(s.spare.home,), daemon=True).start()
+    until(lambda: len(got("claude")) > n); time.sleep(.5); check("still used up when it looks: the other one stays", parts.now()["brain"]["use"] == "local" and s.spare.home)
+    meter.book.ends.clear(); how(); s.active = "a request"; time.sleep(2); check("never in the middle of a request", s.spare.home); s.active = None
+    check("the plan starts again: back to Claude, and the bar says so", until(lambda: parts.now()["brain"]["use"] == "claude") and until(lambda: any("plan is back" in x for x in texts("note"))) and s.spare.home is None, texts("note"))
+    fallback.AGAIN, fallback.until = was, wait; n = len(M.asked); check("the next request is Claude's", ask(s, "two")[1] == "Fine." and len(M.asked) == n); how(claude="limit"); ask(s, "three"); check("a new limit is a new question", len(asked) == 2, asked); return s
+
+
+def page():
+    s = begin(True); how(claude="limit"); ask(s); mine, was = parts.now(), dict(brain=dict(use="claude")); said = {**was, "voice": dict(use="none", speed=120)}
+    new = s.spare.keep(parts.read(said=said), was, said); check("he changes the voice meanwhile: the one that stands in stays", new["brain"] == mine["brain"] and new["voice"]["speed"] == 120); s.spare.chosen(was, said); check("and it still goes back later", s.spare.home)
+    check("he chooses Claude himself: that holds", s.spare.keep(parts.read(said=was), was, was)["brain"]["use"] == "claude"); s.spare.chosen(was, dict(brain=own()["at x"])); check("he chooses a brain himself: nothing changes it back later", s.spare.home is None); return s
+
+
+ALL = dict(words=words, places=places, yes=yes, no=no, key=key, gone=gone, back=back, page=page)
+if __name__ == "__main__":
+    for part in sys.argv[1:] or ALL:
+        print("==", part, flush=True); how(); s = None
+        try: s = ALL[part]()
+        except Exception as e: import traceback; traceback.print_exc(); check(f"{part} ran", False, repr(e))
+        s and s.close(); (soak.OUT / "data/memory.md").unlink(missing_ok=True)
+    check("no thread died", not soak.died, soak.died); soak.clear_up()
+    print("FAILED: " + ", ".join(soak.failed) if soak.failed else "fallback: all good", flush=True); os._exit(bool(soak.failed))

@@ -74,6 +74,7 @@ import line
 import meter
 import native
 import extras
+import fallback
 import outside
 import parts
 import pc
@@ -336,7 +337,7 @@ class Session:
         self.desktop.idle = lambda: not (self.active or self.trying or self.head) and self.jobs.empty()
         self.terppilot.services = dict(pc=self.pc, timer=self.timer, feedback=self.feedback,
                                     remember=self.memory.serve, forget=self.memory.serve)
-        self.wake = wake.Wake(self)
+        self.wake, self.spare = wake.Wake(self), fallback.Spare(self)
         self.warm_search()
         threading.Thread(target=self.work, daemon=True).start()
         threading.Thread(target=self.watch_idle, daemon=True).start()
@@ -384,6 +385,8 @@ class Session:
                 self.log("note", text=f"not looked at ahead: {e!r}"[:200])
 
     # ---- brains -----------------------------------------------------------
+    spare = None            # another brain for when his plan is used up, see fallback.py
+
     def new_brain(self, setup=None, addons=None):
         """setup, addons: others than those in force, for choices.py."""
         return brains.make("brain", instructions(self.host.addons if addons is None else addons, setup), setup=setup).warm('Warm up. He has not asked for anything yet, and this is not from him: never speak of it. Reply with {"do":"look"} only.')
@@ -2842,7 +2845,15 @@ class Session:
                 if isinstance(old, brains.Web) and not old.gone():
                     return old                  # it forgets a question that was not answered, and the rest it still knows
             elif not brains.lost(old, e):
-                return None
+                fresh = self.spare and self.spare.offer(e)         # his plan is used up, and he may have another brain
+                if not fresh:
+                    return None
+                old.kill()
+                self.goals, self.terppilot.sent = 0, 0
+                if was and was[1] and not undo.same_page(window, was):
+                    self.terppilot.brain = fresh
+                    raise brains.Down("That window shows another page by now, so I stopped. Ask me again if you still want it.")
+                return fresh
             self.log("note", text=f"a new planner, because: {e!r}"[:300])
             try:
                 fresh = self.new_brain()
@@ -3071,6 +3082,12 @@ class Session:
             except Exception as e:
                 if brain and self.terppilot.gone():        # some brains call a dropped answer an error
                     return ""
+                if again and brain and (fresh := self.spare and self.spare.offer(e, "brain" if brain is self.searcher else "thinker")):
+                    if fresh is not True:
+                        with self.terppilot.busy:
+                            old, self.terppilot.brain, self.goals, self.terppilot.sent = self.terppilot.brain, fresh, 0, 0
+                        old.close()
+                    continue
                 if not again or brain is None or not brains.lost(brain, e):
                     raise
                 brain.kill()
@@ -3141,6 +3158,7 @@ class Session:
 
     def close(self):
         self.end()
+        self.spare and self.spare.close()
         meter.book.save()
         self.desktop.watching = False
         self.host.close()

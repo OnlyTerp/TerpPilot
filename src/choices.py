@@ -889,6 +889,7 @@ class Choices:
     def replace(self, new, said):
         old, was, server = parts.shown(), self.said(), self.server
         s = server.session
+        new = s.spare.keep(new, was, said) if s and s.spare else new
         swap, undo = refit(s, new, self.halt) if s else (lambda: None, lambda: None)
         try:
             before = parts.FILE.read_text("utf-8-sig") if parts.FILE.is_file() else ""
@@ -906,6 +907,7 @@ class Choices:
         except pc.Trouble:
             pass                                # only a convenience
         parts.NOW = new
+        s and s.spare and s.spare.chosen(was, said)
         if s and s.active:
             self.say("Takes over when this request is done")
         swap()

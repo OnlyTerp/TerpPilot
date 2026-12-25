@@ -173,6 +173,7 @@ More: [Windows, files and clips](PC.md).
 - "Hold down the space bar for five seconds." "Double-click the first row." "Hold space until I say stop."
 - "Run git status in this window and tell me what it says." "Paste that into the terminal." In a console window, in the tab of Windows Terminal that you see, and in Git Bash, while you work somewhere else. It shows you the text first. It types nothing into vim, less or a question for a password.
 - "How much of my plan have I used?" "How long have we been talking?" The Usage page shows it too, and you can set limits there. "Open your settings" opens TerpPilot's own settings.
+- Your Claude or ChatGPT plan is used up in the middle of a request? If another brain is set up and answers (a model on your PC, the other plan, a key), it asks once: "Go on with your own model?" Say "yes" and the same request goes on there, until your plan is back. It says first if your words would go to another company or if it costs money. Tried with stand-ins for the services.
 
 ## How it listens
 
