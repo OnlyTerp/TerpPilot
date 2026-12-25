@@ -26,7 +26,7 @@ def addons():
 
 def instructions(kind):
     """The whole of it, as new_brain() in app.py puts it together. kind: "short" for Claude and ChatGPT, "json" for other services and large models at home, "small" for a small one."""
-    text = pilot.SYSTEM + pilot.DESK + host.Host.prompt(None, addons()) + parts.about(parts.read("none"))
+    text = host.instructions(addons(), parts.read("none") if kind != "small" else parts.read(said=dict(brain=dict(use="local", address="http://127.0.0.1:11434/v1", model="qwen3:8b"))))        # a model at home is told the short form
     return wording(small.rules(text, dict(rules="short", address="", model="")) if kind == "small" else text, kind == "short")
 
 

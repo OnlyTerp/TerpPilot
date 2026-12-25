@@ -15,7 +15,7 @@ def check(name, ok, seen=""): good.append(bool(ok)); print("PASS" if ok else "FA
 
 # ---- how long it is ------------------------------------------------------------
 told, asked = cost.measure()
-for kind, most in dict(short=32_000, json=32_000, small=14_100).items(): check(f"the instructions, {kind}: {told[kind]:,} characters, at most {most:,}", 5000 < told[kind] <= most, told)
+for kind, most in dict(short=32_000, json=32_000, small=15_100).items(): check(f"the instructions, {kind}: {told[kind]:,} characters, at most {most:,}", 5000 < told[kind] <= most, told)
 MOST = {("form", False): (3450, 3200, 3550), ("long", False): (6250, 6000, 6350), ("page", False): (7550, 7250, 7650), ("form", True): (3450, 450, 550), ("long", True): (6250, 450, 550), ("page", True): (7550, 350, 550)}
 for (name, slow), most in MOST.items():
     n = [len(asked[name, slow][i]) for i in (0, 1, 4)]
@@ -55,7 +55,7 @@ def renewed(calls, sent=0, times=30, goals=0):
         if not left: raise Over
         left.pop(); return 1, "Which one is it", [], None
     s = Fake(jobs=Fake(get=get), epoch=1, state="live", active=None, alone=False, pending=None, asked=(0, 0), wrote=0, goals=goals, push=lambda **m: None, log=lambda *a, **k: None, desktop=Fake(current=lambda: None), lane=threading.RLock(), rests=lambda: None, tell=lambda x: None, done_quietly=lambda *a: None,
-             terppilot=Fake(run=lambda *a, **k: dict(status="answer", say="This one.", steps=[], total_ms=9, **(dict(calls=calls) if calls is not None else {})), sent=sent, brain=Fake(long=1000), shown=None), host=Fake(addons={}, noted=lambda *a: None, shown=0))
+             terppilot=Fake(run=lambda *a, **k: dict(status="answer", say="This one.", steps=[], total_ms=9, **(dict(calls=calls) if calls is not None else {})), sent=sent, brain=Fake(long=1000), shown=None, clock=[]), host=Fake(addons={}, noted=lambda *a: None, shown=0))
     def refresh(): at.append(times - len(left)); s.goals = s.terppilot.sent = 0
     s.refresh = refresh
     try: app.Session.carry_out(s)
