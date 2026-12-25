@@ -33,6 +33,7 @@ QUOTES = {
     "what it does not do": "Remember my password",
     "half a sentence, as an example": "send the invoice|in Paint|This|these three|there",
     "what the add-on home is told, which is off here: lab/home_addon_test.py has it": "Turn off the office lights|Dim the desk lamp to 40 percent|Is the garage door open?|Set the bedroom to 20 degrees|Lower the blinds in the living room|Unlock the front door",
+    "what the add-on ports is told, which is off here: its own test in addons/ports has it": "Why can't I delete report.docx?|What's on port 3000?|Free port 3000|ports",
     "what the add-on sums is asked, which is off here: its own test in addons/sums has it": "What's 18 percent of 240?|72 Fahrenheit in Celsius.|3 PM in Tokyo, my time.|2 plus 3 times 4",
     "what the Minecraft teammate is told, which is off here: its own tests in addons/mate have it": "Build a wall from here to there, three high.|a bridge over this water|a house like that one, over there|make the roof from spruce|copy this side to the other side|tear that down|here|Higher|not there|a bit to the left|follow me|Get us ready for the night|Put 20 cobblestone in my chest|take two dirt out of my chest|Guard me",
 }

@@ -2777,13 +2777,15 @@ class Session:
                 text = self.memory.told(s) if (said := door.told(self.host, s)) is None else said       # left out as an add-on, his notes belong to no part
             self.push(t="step", text=tongue.say("Saving...") if f.get("saving") and f["ok"] else text[:120], ok=f["ok"])
             self.did = "" if not f["ok"] else dict(type="Typed it in", set=f"Filled in {name}" if name else "Filled it in").get(s["do"], text)      # said when he asks how far it is, so without what he had written
-            door.ask(self.host, "narrate", "stepped", text, f["ok"])
+            door.ask(self.host, "narrate", "stepped", text, f["ok"], self.did if f["ok"] and not f.get("saving") and not getattr(self.terppilot, "unseen", False) else "")
             self.log("step", text=text, ok=f["ok"], ms=f["ms"])
         elif kind == "saving":
             self.push(t="step", text=tongue.say("Saving..."), ok=True)        # it can take a while until that is known
         elif kind == "doing" and f["name"]:         # it has begun and can take a second or more. That it is done is only said afterwards
             name, how = str(f["name"]), dict(set="Searching for {}", tab="Switching to {}", click="Clicked {}").get(f["step"]["do"], "Opening {}")
             self.push(t="step", text=tongue.say(how.format(name.removeprefix("results for "))[:120]), ok=True)
+            if f["step"]["do"] != "click":      # that one is pressed already
+                door.ask(self.host, "narrate", "begun", how.format(name) if f["step"]["do"] != "set" else "Searching")
         elif kind == "front":                   # once for each program, or a window that comes up by itself is a riddle
             pc.news(self.host, f["text"])
         elif kind in ("repair", "focus"):

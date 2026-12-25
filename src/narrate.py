@@ -2,6 +2,7 @@
 
 "Say that again", "go on" after he cut in, "what did you just do", "what is on the screen", "where is the cursor". And for whoever does not
 look at the screen: with "Say every step out loud" on, each step is said when it is done, and a question that waits for his yes is read in full.
+Without that, a long job says now and then which step is finished.
 """
 import json
 import re
@@ -11,13 +12,17 @@ from collections import deque
 
 import access
 import gaming
+import pc
 import privacy
 import reflex
+import sent
+import silent
 import tongue
 import when
 import words
 from pilot import CAPTION, Private
 
+AFTER, STEADY, LOOKS = (15, 30, 60), 2, .25        # seconds of quiet before a long job says how far it is: the first time, the second and the last; how old its last step has to be, or the result would have to wait for these words; how often that is looked at
 KEEPS = 180                 # seconds in which "go on" means what he cut off
 NOW = r"(?: (?:right now|now|please|thanks|thank you|terp ?pilot|terp|again|for me|exactly|bro|man))*"
 AGAIN = re.compile(r"(?:say|repeat) (?:that|it) (?:again|once more|one more time)|repeat (?:that|yourself|what you (?:just )?said|(?:the|your) (?:last )?(?:answer|sentence|question))|say again|come again|pardon(?: me)?|"
@@ -59,6 +64,7 @@ class Narrate:
         self.host, self.done, self.steps = host, deque(maxlen=12), []      # done: the last requests that did something; steps: of the one that is running
         self.back, self.asked = 0, 0.0          # how many requests ago he is asking about, and when he did
         self.waiting, self.said, self.busy_, self.lock, self.quiet = [], deque(maxlen=8), False, threading.Lock(), 0.0       # steps still to be said, and what was
+        self.long = None                        # how far the job is that is running, see keep_up()
 
     def on(self):
         """The switch in the settings."""
@@ -150,12 +156,13 @@ class Narrate:
         return dict(again="Said it again", on="Went on", did="Told you what I did", clock="Told you the time", screen="Told you what is there", focus="Told you where the keyboard is").get(step["act"], "Steps out loud: " + ("on" if step.get("on") else "off"))
 
     # ---- what it did ------------------------------------------------------
-    def stepped(self, text, ok):
-        """A step is done. More about both in app.py: this is what the bar shows."""
+    def stepped(self, text, ok, sure=""):
+        """A step is done. More about both in app.py: this is what the bar shows. sure: the same without what he had written, and nothing while nobody knows yet what came of it."""
         s = self.host.s
         if getattr(s.terppilot, "guest", None):        # another program's
             return
         self.steps.append((text, ok))
+        self.further(sure)
         if self.on() and s.state == "live" and not s.mode and (tongue.code == "en" or tongue.say(text) != text) and text not in ("Said it again", "Went on", "Looked at your notifications") and not text.startswith(("Told you ", "Steps out loud")):
             with self.lock:
                 self.waiting.append((text, ok))
@@ -164,7 +171,7 @@ class Narrate:
                 threading.Thread(target=self.talk, daemon=True).start()
 
     def noted(self, goal, r):
-        steps, self.steps = self.steps, []
+        steps, self.steps, self.long = self.steps, [], None
         if steps and not any(x.get("do") == "narrate" for x in r.get("steps") or []):
             self.done.append(dict(at=time.time(), goal=goal, steps=steps, status=r["status"], say="" if self.host.s.hush else r.get("say") or ""))
             self.back = 0
@@ -182,6 +189,8 @@ class Narrate:
         self.done = deque((d for d in self.done if d["at"] < since), maxlen=12)
         self.steps, self.waiting = [], []
         self.said.clear()
+        if self.long:
+            self.long.update(last="", now="", n=0)
 
     # ---- what is there ----------------------------------------------------
     def focus(self, window):
@@ -256,6 +265,83 @@ class Narrate:
         finally:
             self.lock.release()
 
+    # ---- a long job -------------------------------------------------------
+    def further(self, sure):
+        job = getattr(self.host.s, "job", None)
+        if job is None:
+            return
+        begins = self.long is None or self.long["job"] is not job
+        if begins:
+            self.long = dict(job=job, n=0, last="", said="")
+        self.long.update(at=time.perf_counter(), now="")
+        if sure:
+            found = sure.startswith("Filled in results for ")            # a search. What for he knows
+            self.long.update(n=self.long["n"] + 1, last="searched" if found else "erased it" if sure == "Filled in erase" else sure)
+        if begins:
+            threading.Thread(target=self.keep_up, args=(self.long,), daemon=True).start()
+
+    def begun(self, text):
+        """This has begun and is not done yet: "Opening Discord"."""
+        if self.long:
+            self.long.update(now=text, rounds=self.rounds())
+
+    def rounds(self):
+        """How often the brain was asked. Once more than when a step began: that step is over, whatever came of it."""
+        return len(getattr(self.host.s.terppilot, "clock", None) or ())
+
+    def keep_up(self, mine):
+        """Nobody has said anything for a while and the work goes on: then he hears what is finished. Three times at most, each time later, and never the same twice."""
+        s, told, idle = self.host.s, 0, 0
+        quiet = s.asked[1]
+        while told < len(AFTER) and idle < 40:
+            time.sleep(LOOKS)
+            if self.long is not mine or s.job is not mine["job"]:
+                return
+            idle = 0 if s.active else idle + 1              # with the live voice it can begin before anybody knows that it is a request
+            now, quiet = time.perf_counter(), max(quiet, s.stilled, s.wrote)
+            if self.taken(s):
+                quiet = now
+            elif s.active and now - quiet >= AFTER[told] and now - mine["at"] >= STEADY and (text := self.so_far(mine)) and text != mine["said"]:
+                quiet = now
+                if self.on():                   # he hears every step
+                    return
+                if not self.host.busy() and not pc.others(self.host) and self.volunteer(text):         # not into a guide or a reading, and not into his stream or call
+                    mine["said"], told = text, told + 1
+
+    def taken(self, s):
+        """Is somebody talking, does a question wait, or did he want it quiet?"""
+        blind = getattr(s.ears, "model", None) is None and s.heard_from and s.ear is None           # only the window hears that he talks
+        return bool(s.state != "live" or s.mode or silent.on or s.speaking or s.pending or s.pondering or s.away or s.trying or s.ears.talking or blind or s.piece[0] or s.dictation.on or s.ringing
+                    or s.terppilot.halted or s.voice.kind == "none" or time.time() < self.host.shown or time.perf_counter() < self.quiet)
+
+    def so_far(self, mine):
+        """Only what is known: the last step that is finished, and what has begun. Of a private window, and in another language, just how many."""
+        s, last, n = self.host.s, mine["last"], mine["n"]
+        if not n:
+            return ""
+        if tongue.code != "en" or not last or s.hush or sent.BOOK.here() or s.secret(last, 1e9) or privacy.names.hides(both := f"{last} {mine['now']}", both):
+            return tongue.say("Still on it, one step is done." if n == 1 else f"Still on it, {n} steps are done.")
+        now = mine["now"] if mine["now"] and mine["rounds"] == self.rounds() else ""
+        return f"Still on it. Last finished: {stop(small(short(last, 50)))}" + (f" Now {stop(small(short(now, 50)))}" if now else "")
+
+    def volunteer(self, text):
+        s = self.host.s
+        if not s.asking.acquire(blocking=False):            # a question is on its way to him
+            return False
+        try:
+            if self.taken(s) or not s.active:
+                return False
+            self.said.append(text)
+            self.quiet = time.perf_counter() + (.8 if s.alone else 2)
+            s.log("tell", text=text)
+            (s.give if access.reads() else s.voice.say)("[read] " + text)       # word for word: in its own words the live voice could make "clicked Send" into "it is sent"
+            return True
+        except RuntimeError as e:
+            self.host.log("note", text=str(e))
+            return False
+        finally:
+            s.asking.release()
+
     def without(self, text):
         """What was said, without the steps: they would push the talk itself out of what the brain is told."""
         for line in self.said:
@@ -274,3 +360,4 @@ class Narrate:
 
     def close(self):
         self.stop()
+        self.long = None
