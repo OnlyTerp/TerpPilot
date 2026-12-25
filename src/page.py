@@ -2236,6 +2236,9 @@ class Page(Window):
             if self.let_go(them, minds):       # a key went down while the last letter was being read
                 stay()
         with native.JOINED:
+            # Another Firefox window may now take the keys even while the field
+            # still reports its caret. Check after the waits, before joining.
+            self.aimed()
             if not u.AttachThreadInput(me, them, True):
                 raise Deaf("the window does not take shortcuts right now")
             now = (c.c_ubyte * 256)()

@@ -573,6 +573,36 @@ def waited():
         [setattr(native.u, n, f) for n, f in was.items()]; gecko.answers, gecko.front, gecko.state = kept
 
 
+def last_window():
+    """A field can still have its caret when another Firefox window starts taking the keys."""
+    P = page.Page.__new__(page.Page)
+    P.at = dict(window_id=5)
+    was = page.u, page.gecko
+    try:
+        for where in ("field check", "second field check", "modifier wait"):
+            left, attached, checks = [], [], []
+            page.u = Fake(GetWindowThreadProcessId=lambda *_: 9, AttachThreadInput=lambda *_: attached.append(True))
+            page.gecko = Fake(ours=lambda _: True, wake=lambda _: not left, why=lambda _: "elsewhere")
+            def stay():
+                checks.append(1)
+                if len(checks) == (2 if where == "second field check" else 1):
+                    left.append(True)
+            def wait(*_):
+                if where == "modifier wait":
+                    left.append(True)
+                return where == "second field check"
+            P.let_go = wait
+            why = ""
+            try:
+                with P.held(stay=None if where == "modifier wait" else stay):
+                    raise AssertionError("keyboard joined")
+            except pilot.Stop as e:
+                why = str(e)
+            check("switch during " + where + " stops before sharing keys", why == "elsewhere" and not attached, (why, attached, checks))
+    finally:
+        page.u, page.gecko = was
+
+
 def lets_go():
     """He lets go of shift, or takes ctrl, while a press waits for Firefox. What is put back is what he holds then."""
     names, sets = ("AttachThreadInput", "GetKeyboardState", "SetKeyboardState", "GetAsyncKeyState", "SendMessageTimeoutW", "GetWindowThreadProcessId"), []; was = {(x, n): getattr(x, n) for x in (page.u, native.u) for n in names}
@@ -1057,5 +1087,5 @@ def window():
 
 
 if "window" in sys.argv: window()
-else: names(); filling(); came(); patience(); first(); ways(); adding(); keys(); opened_by_it(); lost(); pictured(); wanders(); stops(); at_once(); careful(); another(); leaves(); covered(); early(); waited(); lets_go(); sleeping(); newlines(); behind(); honest(); trees(); real(); calls()
+else: names(); filling(); came(); patience(); first(); ways(); adding(); keys(); opened_by_it(); lost(); pictured(); wanders(); stops(); at_once(); careful(); another(); leaves(); covered(); early(); waited(); lets_go(); last_window(); sleeping(); newlines(); behind(); honest(); trees(); real(); calls()
 print(f"{len(bad)} wrong: {bad}" if bad else "gecko: all good"); sys.stdout.flush(); os._exit(bool(bad))
