@@ -466,7 +466,7 @@ class Addon:
         m = NTH.fullmatch(text)
         if m:
             n = FIRST[m["n"] or m["m"] or m["k"]]
-            here = window is None or coding or places.types(window)
+            here = window is None or coding or places.types(window) and m["n"]          # "number two" alone, in a terminal, can answer what a program there asks
             return dict(do="codefind", act="open", n=n) if here and n <= len(self.hits) > 1 and time.monotonic() - self.when < 120 else None
         if window is not None and not coding and not places.types(window):
             return None                         # a page or a mail is in front: "where is success defined" may be about that
