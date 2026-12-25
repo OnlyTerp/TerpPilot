@@ -1157,6 +1157,8 @@ class Worker:
         if over():                                      # stopped while they were made: whoever stopped it did not see them yet, and they would work on for nobody
             for kid in kids:
                 kid.stop()
+            if self.state in BUSY and self.kids is kids:         # it was not he who stopped it, Claude Code ended: the new one hands the parts out again
+                self.kids = []
             raise pc.Trouble("Stopped.")
         self.resting = True                             # it only waits now, so its place goes to one of its agents
         self.team.pump()
