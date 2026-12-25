@@ -93,6 +93,9 @@ STATES = [                                   # name, in a call?, mouse on it?, m
     ("trail-away", 1, 0, [], ""), ("trail-ask", 1, 1, [dict(t="hold", what="Save the appointment", item="", who="")], ""), ("trail-done", 1, 1, [dict(t="held", yes=True), dict(t="result", status="done", text="Done: Put it in your calendar.", ms=14210)], ""), ("trail-next", 1, 1, [dict(t="job", text="Open YouTube")], ""),
     ("undo", 0, 0, [dict(t="ready", learned=9), dict(t="job", text="Move the report to my documents"), dict(t="result", status="done", text="Done: Moved report.pdf to Documents.", ms=2100, undo=7)], "crew.clear();close();1"), ("undo-near", 0, 1, [], ""), ("undo-long", 0, 0, [dict(t="job", text="Tidy my downloads"), dict(t="result", status="answer", text="I moved 14 files into four folders and left the two installers where they were, because one of them was still open.", ms=9100, undo=8)], ""),
     ("undo-live", 1, 0, [dict(t="job", text="Volume to 30"), dict(t="result", status="done", text="Done: Volume 30.", ms=300, undo=9)], ""), ("undo-theirs", 0, 0, [dict(t="working", text="Codex: fill in the form"), dict(t="result", status="done", text="Codex: 3 steps done", ms=900, undo=10, theirs=True)], ""), ("undo-theirs-near", 0, 1, [], ""),
+    # a step that failed, without the mouse; and the microphone rests while a screen reader talks
+    ("step-failed", 1, 0, [dict(t="job", text="Buy it"), dict(t="step", text="Clicked Buy", ok=False, do="click")], ""), ("reader-talks", 1, 0, [dict(t="result", status="answer", text="", ms=100)], "mic={getAudioTracks:()=>[{}],getTracks:()=>[]};on({t:'access',mode:'voice',talks:true,shut:true,answer:'usual',pace:2,press:''});say('Listening','','quiet');1"),
+    ("reader-quiet", 1, 0, [dict(t="access", mode="", talks=False, shut=False, answer="usual", pace=2, press="")], "mic=null;1"),
 ]
 
 
