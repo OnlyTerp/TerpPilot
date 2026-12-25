@@ -27,7 +27,9 @@ RATE, FRAME = 16000, 512                # 32 ms at a time
 READ, OVER = 4, 8                       # quiet frames until the model starts, and until the phrase is over
 SURE = 9                                # loud frames until it is somebody talking and not a click
 SO_FAR = 14, 26, 44, 66                 # after so many loud frames the first words are looked at, if somebody wants them
-LONGEST = 7 * RATE                      # longer than this is not a short command
+BEHIND = 32                             # after a second far below his loudest word it is not he who still talks, but a television or a full room
+LEAD = 12                               # frames from before he was noticed: behind a fan or music a soft first sound is noticed late
+LONGEST = 7 * RATE + (LEAD - 8) * FRAME # longer than this is not a short command
 
 
 # What this model writes down for breathing, music and keyboard noise. None of it asks for anything.
@@ -298,10 +300,10 @@ class Ears:
                     if self.sound is sound:
                         self.model = model
             return ""
-        before, phrase, rest = collections.deque(maxlen=16 if self.far else 8), [], np.zeros(0, np.float32)
+        before, phrase, rest = collections.deque(maxlen=16 if self.far else LEAD), [], np.zeros(0, np.float32)
         missing = ""                            # what is wrong with ElevenLabs, as he was told
         lately, loud, quiet, began, text = collections.deque(maxlen=110), 0, 0, 0.0, ""     # how loud the last 3.5 s were
-        talks, top, levels, closer, first, burst, near_at = voices(), 0.0, [], 0, 0, 0, -99
+        talks, top, levels, closer, first, burst, near_at, behind = voices(), 0.0, [], 0, 0, 0, -99, 0
 
         def tell(who, *what):
             try:
@@ -332,8 +334,9 @@ class Ears:
                 level = float(np.sqrt(np.mean(frame * frame)))
                 lately.append(level)
                 near, held = sum(list(lately)[-3:]) / 3, min(list(lately)[-4:])     # held: loud for an eighth of a second, as a voice is and a bump on the desk is not
-                if talks:                       # far behind the voice of this phrase somebody else goes on, or a television: that does not keep it open
-                    talking = talks(frame) > (.35 if phrase else .5) and level > max(.002, .25 * top if phrase else 0)
+                if talks:                       # far behind the voice of this phrase somebody else goes on, or a television: that does not keep it open. Nor does a nearer one for long
+                    talking = talks(frame) > (.35 if phrase else .5) and level > max(.002, .25 * top if phrase else 0) and behind < BEHIND
+                    behind = behind + 1 if phrase and near < .6 * top else 0
                 else:
                     floor = sorted(lately)[len(lately) // 8]    # even while somebody talks there are gaps, so this is the room
                     talking = level > max(.006, 2.5 * floor)

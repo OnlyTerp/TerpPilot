@@ -66,6 +66,20 @@ for judge, want in ((lambda sound: (given.append(len(sound)), .8)[1], .8), (lamb
     e = ears.Ears(lambda *a: got.append(e.sure), Fake(), whole=True, ending=judge); e.up.wait(5); noise = np.random.default_rng(1).normal(0, .1, 16000); sound = np.concatenate((np.zeros(8000), noise, np.zeros(16000)))
     e.feed((sound * 32767).clip(-32768, 32767).astype(np.int16).tobytes()); time.sleep(.6); check("the ears ask it" if want else "it breaks, and he is heard all the same", got == [want] and (not want or given and 16000 < given[0] < 24000), (got, given, e.failed)); got.clear(); e.close()
 
+def room(*parts, late=0):
+    """What the ears take for one phrase each, in seconds of sound. parts: seconds and loudness. Everything above a whisper is a voice here, noticed so many frames late."""
+    seen, run = [], [0]; rng = np.random.default_rng(2)
+    def talks(frame): run[0] = run[0] + 1 if np.abs(frame).mean() > .004 else 0; return float(run[0] > late)
+    ears.voices, ears.read = lambda: talks, lambda model, sound, likely=None: (seen.append(len(sound) / 16000), "Open it")[1]
+    said = []; e = ears.Ears(lambda *a: said.append(seen[-1]), Fake(), whole=True); e.up.wait(5); a = np.concatenate([rng.normal(0, 1, int(s * 16000)) * loud for s, loud in ((1, 0), *parts, (.6, 0))])
+    e.feed((a * 32767).clip(-32768, 32767).astype(np.int16).tobytes()); e.sound.put(None); end = time.time() + 5
+    while not e.sound.empty() and time.time() < end: time.sleep(.01)
+    time.sleep(.2); return said
+r = room((1.5, .1), (6, .04)); check("a television goes on behind him: his request is over all the same", len(r) == 2 and r[0] < 3.2, r)
+r = room((1.5, .1), (.8, .05)); check("he says the end softly: that is his as well", len(r) == 1 and r[0] > 2.3, r)
+r = room((1.5, .1), (.8, .05), (.5, .1), (.8, .05), (.5, .1)); check("softly in between, and it stays one", len(r) == 1, r)
+r = room((1.5, .1), late=8); check("he is noticed late, and his first sound is there", len(r) == 1 and r[0] > 1.6, r)
+
 c = call(think=.05); c.s.ears.sure = .1; at = says(c, "The total looks wrong."); time.sleep(.9); check("the sound says that more is coming", not c.closed(), c.log); c.s.state = "over"
 
 print(f"{sum(good)} of {len(good)}", "breath: all good" if all(good) else "good"); sys.stdout.flush(); __import__("os")._exit(not all(good))
