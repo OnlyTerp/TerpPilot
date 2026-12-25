@@ -53,6 +53,13 @@ for when in ("in the app", "in the app, after the page moved"):
     check(f"{when}: one frame, not two", m["spot"]["parts"][0].get("bare") is True, m["spot"]["parts"])
     for one in list(pen.made): pen.redo(one, [(700, 300, 800, 340)])
 check("and it did move", scene.box_of_all(made()["ring"]["parts"])[0] < 700)
+# a colour that there is none of
+def recoloured(tone):
+    try: pen.serve(dict(do="draw", tone=tone), window)
+    except draw.pc.Trouble as e: return str(e)
+colours = lambda: [(m["raw"].get("tone"), [q.get("c") for q in m["parts"]]) for m in pen.made]
+was = colours(); got = recoloured("brown"); check("a colour it does not have: said, and the drawing keeps the one it has", got == "I do not have that colour" and colours() == was, (got, colours()))
+got = recoloured("green"); check("one that it has is used", got is None and all(t == "lime" for t, _ in colours()), (got, colours()))
 
 
 # ---- ticking a box is a press, never a drawing over it

@@ -589,6 +589,8 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
 
     def paint(self, tone):
         tone = scene.TONE_WORDS.get(str(tone).casefold())
+        if not tone:                                            # before anything is touched: the drawing keeps the colour it has
+            raise pc.Trouble("I do not have that colour")
         with self.lock:
             last = max((m["batch"] for m in self.made), default=0)
             items = [m for m in self.made if m["batch"] == last and m["k"] != "board"]
@@ -598,8 +600,8 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
                         p["c"] = tone
                 if m["raw"]:
                     m["raw"] = dict(m["raw"], tone=tone)
-        if not tone or not items:
-            raise pc.Trouble("there is nothing to recolour" if tone else "I do not have that colour")
+        if not items:
+            raise pc.Trouble("there is nothing to recolour")
         for n in {m["screen"] for m in items}:
             self.host.push(t="draw", op="tone", screen=n, ids=[m["id"] for m in items if m["screen"] == n], tone=tone)
 
