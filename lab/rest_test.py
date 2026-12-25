@@ -153,7 +153,9 @@ def test_words():
     ok("the answer to a question", [(r.quick(x) or {}).get("n") for x in ("shipping city", "the first one", "from shipping", "the second", "city", "what time is it", "the")] == [1, 0, 1, 1, None, None, None]); r.open = None
     t0 = time.perf_counter(); [r.quick("play the next song on spotify") for _ in range(1000)]; ok("quick is quick", time.perf_counter() - t0 < .2, time.perf_counter() - t0)
     ok("a page cannot start it", "himself" in str(says(lambda: r.show({"act": "show"}))) and "not shown" in str(says(lambda: r.ready())) and not r.teach.watch)
-    r.plan = types.SimpleNamespace(items=[], above=[], at=time.time()); ok("said again when all are done: nobody is watched again", line("you do the rest") == "go" and "All rows" in r.ready(himself=True)[1]); r.plan = None
+    r.plan = types.SimpleNamespace(items=[], above=[], at=time.time()); ok("said again when all are done: nobody is watched again", line("you do the rest") == "go" and "All rows" in r.ready(himself=True)[1])
+    import gdocs; s = object.__new__(gdocs.Sheet); lines = [["Name", "City"], ["Ada", "Graz"], ["", ""], ["", ""], ["Cy", "Rome"]]; s.cells, s.wide, s.high, s.part = {(n, c): dict(text=x) for n, row in enumerate(lines, 1) for c, x in enumerate(row) if x}, 2, 6, False
+    r.plan.beyond = rest.Book(s, "People").beyond; ok("rows of the sheet that are not in the list are told", "1 more row, from row 5 on" in r.ready(himself=True)[1], r.ready(himself=True)); r.plan = None
     big = book(["Order", "Name", "Day", "Sum"], *[[str(1000 + i), f"Maya {i}", f"2026-01-{1 + i % 28:02}", f"${i}.50"] for i in range(1500)]); t0 = time.perf_counter()
     n = big.fits([("1700", "Edit"), ("Maya 700", "Edit"), ("29.01.2026", "Edit"), ("700.50", "Edit")]); ok("1,500 rows in less than a second", n[1] == [700] and time.perf_counter() - t0 < 1, (n, time.perf_counter() - t0))
     class Long(Table):                          # as across.py reads a long one: the first 40 rows, and the others when they are asked for

@@ -715,6 +715,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
     def table(self, source):
         """The rows he means, as lists of texts."""
         system, self.source = getattr(self.host, "system", None), ""        # source: the file they came from, for the card
+        self.beyond_it = ""                 # what that sheet has besides its list
         if isinstance(source, list):
             rows = [list(r.values()) if isinstance(r, dict) else r if isinstance(r, list) else [r] for r in source]
             if source and isinstance(source[0], dict):
@@ -725,7 +726,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         g = getattr(self.host, "gdocs", None)
         if g and (m := SHEET.fullmatch(name)):
             rows, title = g.rows(m[1] or "")
-            self.source = f"{title} (Google)"
+            self.source, self.beyond_it = f"{title} (Google)", getattr(g, "beyond", "")
             wide = [c for c, x in enumerate(rows[0][1]) if x] if rows else []         # a column without a heading belongs to no field
             return [r for r in ([texts[c] for c in wide] for _, texts in rows) if any(r)]
         if name in ("clipboard", "marked"):
@@ -815,11 +816,13 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             out, items = [one], [x for x in items if x is not one]
         left = f"Left out: {pilot.whole(', '.join(self.called(x) for x in out), 200)}."
         self.notes += [left] * (bool(out) and left not in self.notes)
+        beyond = self.beyond_it + "."
+        self.notes += [beyond] * (bool(self.beyond_it) and beyond not in self.notes)
         self.total += len(items)
         self.where, self.wrong = self.place(), 0
         for at in range(0, len(items), CARD):
             group = items[at:at + CARD]
-            self.ask_all(line(len(group)), group, then, [f"From {self.source}:"] * bool(self.source) + [left] * bool(out) + [", ".join(r["label"] or r.get("hint") or "field" for r, _ in where) + ":"])
+            self.ask_all(line(len(group)), group, then, [f"From {self.source}:"] * bool(self.source) + [beyond] * bool(self.beyond_it) + [left] * bool(out) + [", ".join(r["label"] or r.get("hint") or "field" for r, _ in where) + ":"])
             for x in group:
                 self.ahead(self.called(x))
                 try:

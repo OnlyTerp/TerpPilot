@@ -232,14 +232,14 @@ class Book:
     """A table he may have copied from: its headings and its rows."""
 
     def __init__(self, table, title, seen=None):
-        self.table, self.title, self.seen = table, title, seen          # seen: the rows it had before he typed anything, for a table that stands next to the form
+        self.table, self.title, self.seen, self.beyond = table, title, seen, ""          # beyond: what a Google sheet has besides this list; seen: the rows it had before he typed anything, for a table that stands next to the form
         self.fill()
 
     def fill(self):
         t = self.table
         if isinstance(t, gdocs.Sheet):      # its list can begin further down, under a title
             (_, self.heads), *every = t.block() or [(0, [])]
-            self.spare, self.part, self.rows = None, t.part, [r for _, r in every]
+            self.spare, self.part, self.rows, self.beyond = None, t.part, [r for _, r in every], t.beyond
             self.columns = list(zip(*self.rows)) or [()] * len(self.heads)
             return
         every = [[t.text(t.row(n), c) for c in range(t.wide)] for n in t.rows]
@@ -453,6 +453,7 @@ class Filler(bulk.Bulk):
         items = [dict(row=dict(label=labels[-1]), n=n, cells=cells, parts=tuple(x for f, x in zip(plan.fields, cells) if x and f.way) or ("(empty)",)) for n, cells in plan.items]
         self.total, self.where, self.wrong = len(items), self.place(), 0
         self.notes = [f"{plan.out} {'was' if plan.out == 1 else 'were'} left out, as the card said."] if plan.out else []
+        self.notes += [Rest.besides(plan).strip()] * bool(Rest.besides(plan))
         for at in range(0, len(items), CARD):
             group = items[at:at + CARD]
             some = [f"Rows {at + 1} to {at + len(group)} of {len(items)}. I ask again before the next ones"] * (len(items) > CARD)
@@ -651,7 +652,7 @@ class Rest:
         elif self.left():
             steps = None
         elif self.through():
-            return None, "All rows of that list are done."
+            return None, "All rows of that list are done." + self.besides(self.plan)
         elif not himself:
             raise Trouble("he has not shown how one is done")
         else:
@@ -665,7 +666,7 @@ class Rest:
         if above:
             plan.items, plan.above, plan.notes = plan.above + plan.items, [], [x for x in plan.notes if x != plan.over]
         if not plan.items:
-            return None, "There is no row left below that one." + f" There {'are' if len(plan.above) > 1 else 'is'} {len(plan.above)} above it: say, the ones above too." * bool(plan.above)
+            return None, "There is no row left below that one." + f" There {'are' if len(plan.above) > 1 else 'is'} {len(plan.above)} above it: say, the ones above too." * bool(plan.above) + self.besides(plan)
         return plan, None
 
     def run(self, plan):
@@ -687,6 +688,7 @@ class Rest:
         finally:
             plan.at = time.time()
 
+    besides = staticmethod(lambda plan: f" {plan.beyond}." if getattr(plan, "beyond", "") else "")
     many = staticmethod(lambda plan: f"{len(plan.items)} {'are' if len(plan.items) > 1 else 'is'}")
 
     def form(self, spot, site=""):
@@ -742,7 +744,7 @@ class Rest:
             if f.way and f.d["role"] in CHOSEN and there[n] and not stays and (not f.said or n in kept and f.said == began.get((spot, teach.address(f.d.get("url") or ""), flat(f.d["name"])[:99], f.d["auto"], f.d["nth"]))):
                 idle[n] = f.said or flat(filler.held(there[n]))
         over = f"Not in this list: the {len(above)} above it" if len(above) > 1 else "Not in this list: the one above it"
-        plan = Plan(spot=spot, site=site, fields=fields, first=first, then=then, open=opened, stays=stays, items=[], above=[], out=0, at=time.time(), over=over)
+        plan = Plan(spot=spot, site=site, fields=fields, first=first, then=then, open=opened, stays=stays, items=[], above=[], out=0, at=time.time(), over=over, beyond=book.beyond)
         taken = lambda row: [(f.way.make(row) or "") if f.way.make(row) != "" else idle.get(n, "") for n, f in enumerate(fields) if f.way and f.d["role"] != "CheckBox"]        # as it would be sent
         in_it = self.already(shelf, spot, book, [taken(book.rows[n]) for n in at], list(map(taken, above + rest)))
         out, doubt = [], []
@@ -760,7 +762,7 @@ class Rest:
         plan.out = len(out)
         notes += [f"Left out: {'; '.join(out[:8])}" + f"; and {len(out) - 8} more" * (len(out) > 8)] * bool(out)
         notes += [f"Look at the names with three words: {', '.join(doubt[:6])}"] * bool(doubt)
-        plan.notes = notes + [over] * bool(plan.above)
+        plan.notes = notes + [over] * bool(plan.above) + [book.beyond] * bool(book.beyond)
         plan.head = ", ".join(f.name + (f" from {' and '.join(map(book.head, f.way.cols))}" if [name_of(book.heads[c]) for c in f.way.cols] != [name_of(f.name)] else "") for f in fields if f.way) + ":"
         return plan
 

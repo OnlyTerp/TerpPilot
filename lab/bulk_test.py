@@ -108,10 +108,10 @@ def alone(T):
             if what == "set_value": s.now[row["label"]] = value
             else: s.saved.append(tuple(s.now.values())); s.now = {k: s.now[k] if k == "Diet" and not s.clears else "No preference" if k == "Diet" else "" for k in s.now}
             return dict(ok=True, text="")
-    def fill(now, rows, goal="put these into the form", clears=True, yes=lambda what: True, options=None, breaks=None, **more):
+    def fill(now, rows, goal="put these into the form", clears=True, yes=lambda what: True, options=None, breaks=None, beyond="", **more):
         form, asked, L, sheet = Form(now, clears), [], object.__new__(TerpPilot), [["Name", "Email", "Diet"], *rows]
         vars(L).update(guest=None, host=None, brain=Fake(knows="ben.nair@x.example"), spoken=goal, order=goal, goal=goal, steps=[], warned=set(), out=["", ""], lately=[], waited=0, began=1, first=0, report="", draft=None, check=lambda: None)
-        form.options, form.breaks = options or {}, breaks; host = Fake(terppilot=L, hands=Fake(call=form.call), push=lambda **m: None, approve=lambda what, item="", many=(): (asked.append((what, list(many))), yes(what))[1], private=lambda: None, shown=0, addons={}, said=goal, system=None, gdocs=Fake(rows=lambda name: (list(enumerate(sheet)), "Members")))
+        form.options, form.breaks = options or {}, breaks; host = Fake(terppilot=L, hands=Fake(call=form.call), push=lambda **m: None, approve=lambda what, item="", many=(): (asked.append((what, list(many))), yes(what))[1], private=lambda: None, shown=0, addons={}, said=goal, system=None, gdocs=Fake(beyond=beyond, rows=lambda name: (list(enumerate(sheet)), "Members")))
         hand, step = bulk.Bulk(host), dict(do="each", rows="sheet Members", then=[9], **more)
         try:
             if breaks:
@@ -133,6 +133,7 @@ def alone(T):
     di = ("Di Marsh", "di@x.example", "Vegan"); r = fill(empty(), [ada, ben, cy, di], every, yes=no, breaks="Halal"); check("the try breaks while a later row is typed in: the next one still leaves out the row he did himself", r[0] == [bens, cy, di] and "Left out: Ada Ort." in r[1][-1][1] and "Left out: Ada Ort." in r[2], r)
     r = fill(typed(), [ada, ben, cy], every, yes=no); check("it still stands in the form: it is saved with the others, without a question", r[0] == [ada, bens, cy] and len(r[1]) == 1, r)
     r = fill(empty(), [ada, ben, cy], "I did Ada and the third one, do the others", skip=["Ada", 3]); check("he says which ones he did", r[0] == [bens] and len(r[1]) == 1 and "Left out: Ada Ort, Cy Lund." in r[1][0][1], r)
+    r = fill(empty(), [ada, cy], beyond="The sheet has 2 more rows"); check("the sheet has more than this list: the card says so, and so does he hear at the end", "The sheet has 2 more rows." in r[1][0][1] and r[2].endswith("The sheet has 2 more rows."), r)
     r = fill(empty(), [ada, ben, cy], skip=["Zoe"]); check("a name that is in no row: nothing is saved", r[0] == [] and not r[1] and "Zoe" in r[2], r)
     his = ("Ben Nair", "ben.nair@x.example", "None"); r = fill(empty(), [ada, his, cy]); check("the address of his own account stood on the card and had its yes: that row goes in like any other", r[0] == [ada, his, cy] and len(r[1]) == 1, r)
     r = fill(empty(), [ada, ("Ben Nair " * 20, *his[1:]), cy]); check("one that the card had no room for is left out, and the others go in", r[0] == [ada, cy] and "address of your Claude account" in r[2], r)

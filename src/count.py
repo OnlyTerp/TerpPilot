@@ -535,6 +535,8 @@ class Online:
         self.home = copy.copy(self.real)            # no request is running that "stop" could end: that ends the count
         self.home.host = Bag(terppilot=Bag(check=lambda: None, halted=False))
 
+    beyond = property(lambda self: self.sheet.beyond)
+
     def load(self):
         name, _ = self.home.boxes(self.window)
         at = name and re.search(r"\d+", gdocs.says(name))
@@ -766,7 +768,8 @@ class Count:
                 d.row and d.row.was or d.kind == "number" and not d.fits or self.doubts.append(d)
         self.kept = self.asking = None
         self.show(f"Counting into {self.head}")
-        self.say(f"Counting into {self.head}. Go ahead.")
+        beyond = getattr(self.list, "beyond", "")           # a second list in the same Google sheet: he can count that one as well, with his cell in it
+        self.say(f"Counting into {self.head}. " + f"{beyond}. " * bool(beyond) + "Go ahead.")
 
     # ---- what he says ------------------------------------------------------------
     def listen(self, text, began, typed=False):
