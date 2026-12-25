@@ -2786,14 +2786,14 @@ class Session:
         while self.dictation.on:
             time.sleep(.05)
 
-    def errand(self, text, wait=LATE + 300, window=None, still=None, waits=False, back=None):
+    def errand(self, text, wait=LATE + 300, window=None, still=None, waits=False, back=None, phone=False):
         """One request that did not come from the call: typed into the capsule, or a line of a routine. Gives what came of it.
         wait: it is given up after that many seconds in line, or without getting on. While a question of his is open, his part is awaited, the internet is away or he dictates they are not counted.
         None: it takes as long as it takes. window: the one it is about, if that is not the one in front.
         still: asked when its turn comes, whether he still wants it. waits: he did not ask for it just now, so what he dictates comes first.
-        back: an Errand of the caller's own, so that call_off can end this one."""
+        back: an Errand of the caller's own, so that call_off can end this one. phone: it comes of what his phone asked for, as a step of a routine that was started there."""
         back, epoch = back or Errand(), self.epoch
-        back.window, back.still, back.waits = window, still or back.still, waits
+        back.window, back.still, back.waits, back.phone = window, still or back.still, waits, phone or back.phone
         if waits:
             self.typed_out()
             if epoch != self.epoch:

@@ -43,14 +43,14 @@ What you allow there is Python, not TerpPilot alone. Another program that runs i
 - While the PC is locked, it takes no request and no sound from a phone, and gives it no picture. A request that already runs goes on, and the phone still shows its steps and can stop it.
 - Its page does not show your settings, your history, the steps of what you ask for on the PC, or questions of other programs. It can still **ask** about much of that: see below.
 - It cannot end a call, change how TerpPilot listens, or tell it that you have done your part: "hold on", "I'm back" and "done" belong to the PC.
-- What it wants done **later**, on a schedule, when something happens or as a routine, needs your yes on the PC. Reminders and timers do not.
-- It cannot pass a yes on to your other AI apps by itself: you are asked on the PC first.
+- What it wants done **later**, on a schedule, when something happens or as a routine, needs your yes on the PC. Reminders and timers do not. It cannot show TerpPilot something by hand either.
+- It sends nothing to your other AI apps by itself: you see the message on the PC first and say yes there.
 - It cannot change the limits for calls and agents, whether every step is said, or which notifications are never read.
 - It cannot give TerpPilot the private address of a calendar.
 
 ## What it does not protect from
 
-- **Whoever has the phone can give orders.** The page asks for no password. Lock your phone, and [remove one](#switch-it-on-and-pair-a-phone) that you lost or gave away. Your yes is still needed for everything [on the list](SAFETY.md#what-needs-your-yes), but opening, clicking, typing, reading, timers, reminders and a message to your own Claude or Codex app are not on it.
+- **Whoever has the phone can give orders.** The page asks for no password. Lock your phone, and [remove one](#switch-it-on-and-pair-a-phone) that you lost or gave away. Your yes is still needed for everything [on the list](SAFETY.md#what-needs-your-yes), but opening, clicking, typing, reading, timers and reminders are not on it.
 - **It can ask for what you could ask for.** What you copied last, what TerpPilot remembers about you, what stands in an open mail: the answer goes to the phone. Your private list holds here too. So pair only phones of people who may know all that.
 - **A picture shows what is there.** What is private and stands in an ordinary window is in the picture, so put the apps and sites that nobody should see on the private list first.
 - **Other networks.** TerpPilot goes by what Windows calls the network. In a public one it does not open, and it closes within about ten seconds when the network becomes one. Windows calls a new network public unless you chose otherwise, so a café or a hotel is one as long as nobody changed that. If you made it private, or Windows does not say what it is, the page is open there as well while the switch is on. Nobody gets in without being paired, but keep public networks unticked in the firewall. To be surest, switch it off before you travel. You then pair your phones again at home.

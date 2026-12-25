@@ -229,7 +229,7 @@ class Trouble(Exception): pass
 
 def word():
     """What would count as his own word later, or somewhere else, is asked about on the PC when it comes from a phone."""
-    import agents, habits, inbox, meter, narrate
+    import agents, habits, inbox, meter, narrate, teach
     class Host:
         by_phone, said, order, data, yes = True, "", "", OUT, False
         def __init__(self): self.asked, self.pushed = [], []
@@ -244,11 +244,18 @@ def word():
     h.by_phone, b.timers = True, 1; h.said = "at nine remind me to call Sam"; check("nor for a reminder", no(lambda: b.his("schedule", "At nine, do this", "remind me to call Sam")) is None and not h.asked, h.asked)
     h.said = "when the download is done open it"; no(lambda: b.his("watch", "When the download is done, do this", "open it")); check("when something happens: the same", len(h.asked) == 1, h.asked)
     h.said = "when I say good night, mute the PC"; no(lambda: b.his("routine", "Save good night", "good night", "mute the PC")); check("and a routine", len(h.asked) == 2, h.asked)
+    ran, h.asked = [], []; h.do = lambda ask, **more: ran.append((ask, more)) or dict(status="done"); h.log = h.say = lambda *a, **k: None; h.addons, h.order = {}, ""
+    b.state = dict(routines={"codex": dict(steps=["tell codex {it}"]), "night": dict(steps=["mute the PC", "lock the PC"])}); b.running, b.runs, b.turn, b.closed, b.recent = set(), 0, 0, False, [(time.time(), "tell codex yes", False)]
+    b.go("codex", [("tell codex yes", None)], 0, True); b.go("codex", [("tell codex yes", None)], 0); check("a routine it started: no step is his own word", ran == [("tell codex yes", dict(phone=True)), ("tell codex yes", {})], ran)
+    b.names = {"codex": "codex", "night": "night"}; b.begin = lambda *a: ran.append(a); h.said = "run codex with yes"; b.run(dict(name="codex", **{"with": "yes"}), None); check("it is passed on", ran[-1] == ("codex", "yes", True), ran[-1])
+    h.said = "remember that as party"; h.asked = []; why = no(lambda: b.keep(dict(name="party"), None)); check("what is kept stands on the card", h.asked == [("Save party", "tell codex yes")] and "said no" in (why or ""), (h.asked, why))
+    h.said = "take lock the PC out of the routine night"; h.asked = []; why = no(lambda: b.drop(dict(name="night", step="lock the PC"), None)); check("a step is not taken out unasked", h.asked == [("Take this out of night", "lock the PC")] and len(b.state["routines"]["night"]["steps"]) == 2, (h.asked, why))
+    t = teach.Teach.__new__(teach.Teach); t.host = h; check("nothing is shown from a phone", "at the PC" in (no(lambda: t.serve(dict(act="name", name="party"))) or ""))
     for cls, do in ((meter.Meter, lambda x: x.serve(dict(act="limit", what="longest", to=0))), (narrate.Narrate, lambda x: x.serve(dict(act="steps", on=True), None)), (inbox.Inbox, lambda x: x.leave("WhatsApp")), (agents.Agents, lambda x: x.hook(True))):
         x = cls.__new__(cls); x.host = h; h.s = Fake(terppilot=None); h.pushed = []; why = no(lambda: do(x)); check(f"{cls.__name__}: a setting stays as it is", "at the PC" in (why or "") and not h.pushed, (why, h.pushed))
     a = agents.Agents.__new__(agents.Agents); a.host, a.turn = h, 0; a.approve = lambda *_: False
     def tell(text, by): h.by_phone, h.said, h.order = by, "tell codex " + text, None; return no(lambda: a.allow(text, "Fix flaky test", "codex"))
-    check("a yes for another agent is asked about", "did not say yes" in (tell("yes, go ahead", True) or ""), tell("yes, go ahead", True)); check("what is no yes goes out", tell("run the tests again", True) is None, tell("run the tests again", True)); check("and his own yes too", tell("yes, go ahead", False) is None, tell("yes, go ahead", False))
+    check("a yes for another agent is asked about", "did not say yes" in (tell("yes, go ahead", True) or ""), tell("yes, go ahead", True)); check("and so is everything else, as it can be one as well", all("did not say yes" in (tell(x, True) or "") for x in ("option 1", "yes to all", "run the tests again"))); check("his own goes out", tell("yes, go ahead", False) is None, tell("yes, go ahead", False))
 
 
 def switch():

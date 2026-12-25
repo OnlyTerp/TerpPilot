@@ -735,6 +735,8 @@ After these, end with done and no expect.'''
             raise Trouble(f"I could not tell which step; {name} is: {'; '.join(old)}")
         if len(old) == 1:
             raise Trouble("that is its only step; delete the routine instead")
+        if getattr(self.host, "by_phone", False) and not self.host.approve(f"Take this out of {name}", hit[0]):
+            raise Declined("he said no, so it stays as it is")
         return self.store(name, [x for x in old if x is not hit[0]])
 
     def delete(self, step, _):
@@ -747,7 +749,7 @@ After these, end with done and no expect.'''
     def keep(self, step, _):
         """What he did last, up to the last long pause, becomes a routine."""
         name = one(step.get("name"))
-        self.his("routine", f"Save {name}", name)
+        self.his("routine", f"Save {name}", *([] if getattr(self.host, "by_phone", False) else [name]))
         got, last = [], time.time()
         for at, text, counted in reversed(self.recent):
             if last - at > 300:
@@ -758,6 +760,8 @@ After these, end with done and no expect.'''
         got = [x for n, x in enumerate(got) if not n or key(x) != key(got[n - 1])][-int(step.get("last") or 25):]
         if not got:
             raise Trouble("there is nothing recent to remember")
+        if getattr(self.host, "by_phone", False) and not self.host.approve(f"Save {name}", "; ".join(got)):         # only now it is known what it would be
+            raise Declined("he said no, so nothing was saved")
         self.replaces(name, got)
         return self.store(name, got)
 
@@ -770,9 +774,10 @@ After these, end with done and no expect.'''
         named = bool(foreign(name, "")) or f" {key(name)} " in f" {key(said)} "
         if (foreign(f"{name} {text}", said) or not named) and not self.host.approve(f"Start {name}{': ' * bool(text)}{text}", [x.replace("{it}", text or "...") for x in self.steps(name)]):
             raise Declined("he said no")
-        self.begin(name, what)
+        self.begin(name, what, getattr(self.host, "by_phone", False))
 
-    def begin(self, name, what=""):
+    def begin(self, name, what="", phone=False):
+        """phone: it was started there, so no step of it counts as his own word."""
         if self.blank(name) and not what:
             raise Trouble(f"{name} needs to know what for")
         if name in self.running:
@@ -783,9 +788,9 @@ After these, end with done and no expect.'''
         asks = self.host.teach.ready(name, r, what) if r.get("taught") else [(x.replace("{it}", str(what)), None) for x in r["steps"]]
         self.running.add(name)
         self.runs += 1
-        threading.Thread(target=self.go, args=(name, asks, self.turn), daemon=True).start()
+        threading.Thread(target=self.go, args=(name, asks, self.turn, phone), daemon=True).start()
 
-    def go(self, name, asks, turn):
+    def go(self, name, asks, turn, phone=False):
         """Every step is a request of its own, so each one is read back, and asked about if it sends or deletes something."""
         bad, start, shown, late = [], time.perf_counter(), any(seen for _, seen in asks), False
         try:
@@ -794,7 +799,7 @@ After these, end with done and no expect.'''
                     self.host.push(t="habit", do="run", name=name, step=n, of=len(asks), text=ask)
                     if seen:                    # one he showed by hand: teach.py does exactly that
                         self.host.teach.armed, self.host.teach.rest = (ask, seen), [x for _, x in asks[n:]]
-                    r = self.host.do(ask) or {}
+                    r = self.host.do(ask, **(dict(phone=True) if phone else {})) or {}
                 if self.turn != turn or self.closed or r.get("status") == "stopped":
                     return self.host.push(t="habit", do="ran", name=name, ok=False, text=f"{'I' if shown else cap(name)} stopped at step {n} of {len(asks)}.")
                 if r.get("status") not in ("done", "answer", "unproven"):
