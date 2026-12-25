@@ -142,6 +142,10 @@ Only in memory, and gone when you close it: the last 20 texts you copied, what m
 
 ## Make it forget
 
+- **See what it knows.** "What do you know about me?" "What do you know about my dog?" "What did you learn from me?" The panel shows all of it under **Memory**, with a search box once the list is long.
+- **"Forget everything about my dog."** If several notes are about it, one card shows exactly which ones, and they go after your yes. "Undo that" brings them back.
+- **"Forget what you learned."** After your yes, your corrections and the quick ways go. What you told it to remember stays, and "undo that" works here too.
+- **In the panel, under Memory:** "Forget" for one entry, "Forget all of this" for a whole group. The second asks once more on the page, and neither can be undone.
 - **"Forget the last ten minutes."** Also "the last hour", "today", "this conversation". Said just like that it happens at once; more than a day back, or in other words, it asks first. Those lines go out of every log, along with what you told it to remember in that time and all copied texts. A message that still waits for a closed AI chat does not go out any more, and it says which one. Files it moved in that time cannot be put back by voice any more. Things to remember from before its last start have no date, so those stay, and it says so. The models start a new conversation, and an open call with the live voice reconnects. Timers, routines and the private list stay.
 - **"Delete everything you have on me."** It says what there is and waits for your yes. Then the files marked above are gone, for good.
 

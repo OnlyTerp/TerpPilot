@@ -38,7 +38,7 @@ Timers and reminders ring even when TerpPilot is closed: Windows shows them. One
 
 ## Memory
 
-"Remember that my dog is called Biscuit." It keeps what you tell it to remember, as plain text on your PC. Ask "what do you remember about me?", and take things back with "forget that my dog is called Biscuit".
+"Remember that my dog is called Biscuit." It keeps what you tell it to remember, as plain text on your PC. Ask "what do you remember about me?" or "what do you know about my dog?", and take things back with "forget that my dog is called Biscuit" or "forget everything about my dog".
 
 ### Your names, and your apps
 
