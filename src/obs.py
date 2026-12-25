@@ -166,7 +166,7 @@ class Wire:
         if m["d"].get("eventType") != "InputVolumeMeters":
             self.events.append(m["d"])
         elif self.meters:                       # counted and dropped: sixty of these would push out the event somebody waits for
-            for x in m["d"]["eventData"].get("inputs") or []:
+            for x in filter(None, m["d"]["eventData"].get("inputs") or []):       # one that was just taken out comes as null
                 if max((channel[2] for channel in x.get("inputLevelsMul") or [] if len(channel) > 2), default=0) > LOUD:       # the third is before the mute, the others are zero then
                     self.loud[x.get("inputName")] += 1
 
@@ -262,7 +262,7 @@ class Health:
         began = self.turn("line", away, not away, now, CALM)
         if began is not None:
             out.append("OBS lost the connection to your stream and is trying to get it back." if began else "Your stream is connected again.")
-        if away or self.frames and (lost < self.frames[-1][1] or every < self.frames[-1][2]):       # it counts from the start again
+        if away or self.frames and (now - self.frames[-1][0] > SPAN or lost < self.frames[-1][1] or every < self.frames[-1][2]):       # nobody looked for a while, or it counts from the start again
             self.frames.clear()
         if not away:
             self.frames.append((now, lost, every))
@@ -348,6 +348,7 @@ class Obs:
     def __init__(self, host):
         self.host, self.on, self.lock, self.file, self.halt = host, None, threading.RLock(), Path(host.data) / "obs.key", False
         self.care, self.live, self.off = None, False, threading.Event()               # who looks after his stream while he is live
+        self.locked = None                      # the port and password that OBS did not take: only his own request tries them again
         self.before, self.mine, self.shut, self.seen = "", (), 0, (0, False)          # the scene before; the microphones it muted; when OBS did not let it in; when it looked whether OBS runs, and what it saw
 
     # ---- the way in -------------------------------------------------------------
@@ -378,12 +379,16 @@ class Obs:
             if not self.on:
                 if not there():
                     raise Trouble("OBS is not open")
-                self.on, self.shut = Wire(*key, knock), 0
+                try:
+                    self.on, self.shut, self.locked = Wire(*key, knock), 0, None
+                except Locked:
+                    self.locked = key
+                    raise
             return self.on
 
     def reach(self):
         """The connection if there is one to be had right now, for places that must not wait or complain."""
-        if time.time() - self.shut < 60 or not self.there():
+        if time.time() - self.shut < 60 or self.locked and self.locked == self.key() or not self.there():
             return None
         try:
             return self.wire(.1)
@@ -567,7 +572,7 @@ class Obs:
 
         def saved():
             open_ = w.alive()
-            path = next((e["eventData"]["savedReplayPath"] for e in w.events if e.get("eventType") == "ReplayBufferSaved"), None)
+            path = next((e["eventData"]["savedReplayPath"] for e in list(w.events) if e.get("eventType") == "ReplayBufferSaved"), None)
             if not path and not open_:
                 raise Trouble("OBS went away while it saved the clip. Look in its folder")
             return path
@@ -671,16 +676,23 @@ class Obs:
             self.care.start()
 
     def watch(self):
-        health = Health()
+        health, trouble = Health(), ""
         while not self.off.is_set():
             last = not self.live
             try:
                 health = self.look(health)
             except Exception as e:              # nobody asked for this just now, so trouble with it is not worth a word
-                self.host.log("note", text=f"looking after the stream: {e!r}"[:200])
+                if trouble != repr(e):          # once, not every three seconds of a long stream
+                    trouble = repr(e)
+                    self.host.log("note", text=f"looking after the stream: {trouble}"[:200])
             if last:
                 break
             self.off.wait(EVERY)
+        try:
+            if self.on:
+                self.on.measure(False)          # if the last look broke off: nobody would read them any more
+        except Trouble:
+            pass
 
     def look(self, health):
         """One look. Only ever a line on the bar: what is said out loud his viewers would hear."""
@@ -696,7 +708,7 @@ class Obs:
         except Trouble:
             self.hung(w)
             return health
-        line = health.see(time.monotonic(), live, muted, loud) if on else "Your stream has ended. OBS had lost the connection." if "line" in health.open else ""
+        line = health.see(time.monotonic(), live, muted, loud) if on else "Your stream has ended. OBS had lost the connection." if health.open.get("line", 0) is None else ""
         if line:
             self.host.push(t="note", text=line)
         return health if on else Health()
@@ -724,7 +736,7 @@ class Obs:
         if state()["outputActive"] != on:
             w.events.clear()
             w.ask("StartStream" if on else "StopStream")
-            failed = lambda: on and any(e.get("eventType") == "StreamStateChanged" and str(e["eventData"].get("outputState")).endswith("_STOPPED") for e in w.events)
+            failed = lambda: on and any(e.get("eventType") == "StreamStateChanged" and str(e["eventData"].get("outputState")).endswith("_STOPPED") for e in list(w.events))
             self.until(lambda: state()["outputActive"] == on or failed(), 25)
             if state()["outputActive"] != on:
                 raise Trouble("OBS has the order, but you are not live yet; its window says why" if on else "OBS is still ending the stream; look at its window")

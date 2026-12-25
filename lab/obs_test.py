@@ -266,6 +266,7 @@ def health():
     got = run([(0, 180 * n, 5 <= n < 9 or n == 11, False, 0) for n in range(30)]); check("the connection: once, also when it goes again at once, and once when it holds", [x for _, x in got] == ["OBS lost the connection to your stream and is trying to get it back.", "Your stream is connected again."] and got[0][0] == 15 and got[1][0] >= 48, got)
     got = run([(0, 180 * n, False, 3 <= n < 20, 25) for n in range(30)]); check("he talks while muted: once, and once when it is on", [x for _, x in got] == ["You are talking, but your microphone is muted in OBS.", "Your microphone is on again in OBS."] and got[1][0] == 60, got)
     check("muted and quiet, or a door that slams: no word", run([(0, 180 * n, False, True, 20 * (n % 9 == 4)) for n in range(60)]) == []); check("he talks and is not muted: no word", run([(0, 180 * n, False, False, 60) for n in range(60)]) == [])
+    h = obs.Health(); [h.see(3.0 * n, dict(outputSkippedFrames=0, outputTotalFrames=180 * n), False, 0) for n in range(7)]; got = h.see(300, dict(outputSkippedFrames=900, outputTotalFrames=18000), False, 0); check("nobody looked for minutes: that is not taken for the last 15 seconds", got == "", got)
     got = run([(0, 180 * n, n == 5, 2 <= n, 60 * (n >= 5)) for n in range(6)]); check("two at once stand in one line, or the second would hide the first", len(got) == 1 and "lost the connection" in got[0][1] and "muted" in got[0][1], got)
 
 
@@ -280,7 +281,15 @@ def live():
     soak.seen.clear(); o.inputs["Mic/Aux"][1] = False; check("on again: said, and no more levels", until(lambda: notes() == ["Your microphone is on again in OBS."], 5) and until(lambda: o.told[-1] == 64, 2), (notes(), o.told))
     soak.seen.clear(); o.away = True; check("OBS reconnects: one line", until(lambda: len(notes()) == 1 and "lost the connection" in notes()[0], 5), notes()); o.live = o.away = False; check("and it did not come back: said", until(lambda: "has ended" in notes()[-1], 5), notes())
     check("none of it is ever said out loud: viewers would hear it", not [m for m in soak.seen if m["t"] in ("saying", "say")], soak.seen); check("nothing in OBS was changed by looking", {k for k, _ in o.got} <= {"SaveReplayBuffer"}, o.got)
-    a.look_after(False); check("the stream is over: nobody looks any more", until(lambda: not one.is_alive(), 3)); obs.EVERY = 3; return s
+    a.look_after(False); check("the stream is over: nobody looks any more", until(lambda: not one.is_alive(), 3))
+    w = a.wire(); w.meters = True; w.keep(dict(op=5, d=dict(eventType="InputVolumeMeters", eventData=dict(inputs=[None, dict(inputName="Mic/Aux", inputLevelsMul=[[0, 0, .5]])])))); check("a sound that was just taken out does no harm", w.loud["Mic/Aux"] == 1); w.meters = False
+    keep, w.events, busy = w.events, obs.collections.deque(), [1]; sys.setswitchinterval(1e-5); threading.Thread(target=lambda: [w.events.append(dict(eventType="ReplayBufferStateChanged", eventData={})) or time.sleep(0) for _ in iter(lambda: bool(busy), False)], daemon=True).start()       # as the thread that looks after the stream does
+    r = ask(s, "clip that")[:2]; busy.clear(); w.events = keep; sys.setswitchinterval(.005); check("another thread puts events in while the clip waits for its own: it is found", r[0] == "done" and "Clipped" in r[1], r)
+    look, logs, a.host.log, was = a.look, [], lambda *x, **k: logs.append(k), a.host.log; a.look = lambda h: 1 / 0; a.look_after(True); time.sleep(.5); a.look_after(False); a.care.join(3); a.look, a.host.log = look, was; check("the same trouble is written down once, not every three seconds", len(logs) == 1, logs)
+    o.live = o.inputs["Mic/Aux"][1] = True; a.look_after(True); until(lambda: w.meters, 3); had = w.meters; a.look = lambda h: 1 / 0; a.look_after(False); a.care.join(3); a.look = look; check("the last look broke off: levels are off all the same", had and not w.meters and until(lambda: o.told[-1] == 64, 2), (had, w.meters, o.told[-2:]))
+    key(s, o.port, "wrong one"); n = o.joined; a.look_after(True)
+    for _ in range(5): time.sleep(.15); a.shut = 0
+    check("a wrong password is not tried again and again while he streams", o.joined == n + 1, o.joined - n); key(s, o.port, PASSWORD); check("the right one counts at once", until(lambda: setattr(a, "shut", 0) or a.on, 3)); a.look_after(False); a.care.join(3); obs.EVERY = 3; return s
 
 
 def chapters():
