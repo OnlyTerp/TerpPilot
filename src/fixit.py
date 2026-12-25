@@ -13,6 +13,7 @@ import socket
 import subprocess
 import threading
 import time
+import urllib.error
 import urllib.request
 import uuid
 import winreg
@@ -87,6 +88,13 @@ def knock(host, port, wait):
         return True
     except OSError:
         return False
+
+
+class Stay(urllib.request.HTTPRedirectHandler):
+    """Being sent on is all there is to know: the sign-in page it leads to can have a certificate that nobody trusts, or not open for a program."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 class Pc:
@@ -174,8 +182,10 @@ class Pc:
         if self.stays():
             return "ok" if self.home() else "none"
         try:
-            with urllib.request.urlopen("http://www.msftconnecttest.com/connecttest.txt", timeout=4) as r:
+            with urllib.request.build_opener(Stay).open("http://www.msftconnecttest.com/connecttest.txt", timeout=4) as r:
                 return "ok" if r.read(60).startswith(b"Microsoft Connect Test") else "login"
+        except urllib.error.HTTPError as e:         # Microsoft never says no to this, so somebody on the way did. 511 even means "sign in first"; these others are a proxy that gets no further
+            return "none" if e.code in (407, 500, 502, 503, 504) else "login"
         except OSError:
             return "none"
 
@@ -730,7 +740,7 @@ CUT = rf"off|out|dropping(?: out| off)?|drops(?: out)?|disconnecting|disconnects
 ILL = dict(printer=rf"{GONE}|jammed|paused|{NOT} (?:print|printing|connect|connecting|found)", wifi=f"{GONE}|{CUT}", internet=f"{GONE}|{CUT}", sound=rf"{GONE}|off|out|{NOT} (?:play|playing|come out|coming out)",
            update=rf"fail|fails|failed|failing|stuck|broken|{NOT} (?:work|working|install|installing|download|downloading|finish|finishing|go through|going through)")
 IS = r"(?:(?:is|are|has|have|was|keeps?|just|still|always|suddenly|all|again|been|be|seems?|to) )*"
-STILL = r"(?: (?:any ?more|at all|again|now|right now|today|properly|right|suddenly|all of a sudden|all the time|constantly|every few minutes|with an error|for me))*"
+STILL = r"(?: (?:any ?more|at all|again|now|today|properly|right|suddenly|all of a sudden|all the time|constantly|every few minutes|with an error|for me))*"
 PLACE, SLOW = r"(?:my|the|this) (?:pc|computer|laptop|machine|windows|system)", r"(?:(?:so|very|really|super|running) )*(?:slow|slowly|sluggish|laggy|lagging|slowed down)"
 I_HAVE, CANNOT = r"(?:(?:i (?:have|get|got|hear)|there(?:'s| is)|why (?:is there|do i have)) )?", r"i (?:can't|cannot|can not|don't)"
 SAID = [(what, re.compile(rf"(?:{thing}(?:'s|'re)? {IS}(?:{ILL[what]})|why (?:(?:is|are|does|do|did|has|have|won't|can't|doesn't|don't|isn't|aren't) )?{thing.replace('<name>', '<other>')} {IS}(?:{ILL[what]}|print|work|working|connect|install|play|drop)|"

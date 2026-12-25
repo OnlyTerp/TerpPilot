@@ -139,7 +139,7 @@ check("focus: a half-written file does not keep notifications off for good", not
 
 f.module.LOOK = .05; f.serve(dict(do="focus"), None); clock = time.time; time.time = lambda: clock() + 3600
 try:
-    for _ in range(100): time.sleep(.05 * bool(f.real.end))
+    for _ in range(100): time.sleep(.05 * bool(f.real.end or q.value != 1))         # the end is noted first, notifications come a moment later
 finally: time.time = clock
 check("focus: over at its time, also when the PC slept over it", not f.real.end and q.value == 1, (f.real.end, q.value)); f.close()
 

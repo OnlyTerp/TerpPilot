@@ -122,6 +122,10 @@ check("his quotation marks end none of theirs", appbook.filled("https://a.com/?q
 for text, q in {'Search GitHub code for "memory leak" language:cpp': "%22memory+leak%22+language%3Acpp", 'Search GitHub code for "memory leak"': "%22memory+leak%22", 'Search GitHub code for language:cpp "memory leak".': "language%3Acpp+%22memory+leak%22", 'Search GitHub code for memory leak"': "memory+leak"}.items():
     got = his(text); check(f"quotation marks stay in pairs: {text}", got and got["go"].endswith("=" + q), got)
 check("a name in the path has none", appbook.filled("https://a.com/quote/{}", '"AAPL"') == "https://a.com/quote/AAPL")
+for text, q in {'Search GitHub code for "Meeting After Lunch"': "%22Meeting+After+Lunch%22", 'Search eBay for "What I Saw, and Then Some".': "%22What+I+Saw%2C+and+Then+Some%22"}.items():
+    got = his(text); check(f"a title in quotation marks is a name: {text}", got and got["go"].endswith("=" + q), got)
+check("but not what stands behind it", not his('Search eBay for "blue mugs" after lunch') and not his('Search eBay for "blue mugs" and email it to Ana') and not his('Search eBay for "blue mugs", open the first one'))
+check("and a word in a path has no marks", his('Search Merriam Webster for "serendipity"')["go"].endswith("/serendipity"), his('Search Merriam Webster for "serendipity"'))
 check("Iron Man keeps his name", "iron+man" in his("Search IMDb for Iron Man")["go"].casefold() and "man" not in his("Search eBay for lamps, man")["go"], his("Search IMDb for Iron Man"))
 check("a dot in an address is no trick", appbook.on("https://github.com/a/b/blob/main/.github/ci.yml", "github.com") and appbook.on("https://github.com/search?q=a%5Cb/.net", "github.com") and not appbook.on("https://github.com/a/..", "github.com"))
 check("a portal belongs to one language", appbook.account("https://en.wikipedia.org/wiki/Portal:Current_events", "https://de.wikipedia.org/wiki/A").startswith("https://en."))

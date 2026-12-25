@@ -48,6 +48,7 @@ ADDONS["react"] = "React"
 
 ADDONS["renew"] = "Renew"           # its own new versions
 ADDONS["java"] = "Java"
+ADDONS["notices"] = "Notices"       # after habits: it offers what those can do
 ADDONS["pdfform"] = "Pdfform"
 ADDONS["inbox"] = "Inbox"           # after the others: what they understand comes first
 ADDONS["hearsay"] = "Hearsay"
@@ -168,8 +169,9 @@ class Host:
         self.s, self.push, self.log, self.approve = session, session.push, session.log, session.approve
         self.hands, self.desktop, self.data = session.hands, session.desktop, session.data
         self.minds, self.addons, self.failed = dict(fast=Mind(), read=Mind(limit=160_000), deep=Mind("thinker"), art=Mind("thinker", swift=True), chart=Mind("thinker", 60_000, craft())), {}, {}      # art: a picture must not wait for a lesson, and a local model can think about one until it has written nothing. read: holds a whole document and the questions about it
+        self.turn = threading.Lock()            # see when_up
         self.shown = 0.0                        # until when he has something to look at, and needs no "one moment"
-        self.seen, self.asked = {}, ""          # asked: his words as he wrote them, while the add-ons look at them
+        self.seen, self.asked, self.hummed = {}, "", ""          # asked: his words as he wrote them, while the add-ons look at them; hummed: with every "uh"
 
     terppilot = property(lambda self: self.s.terppilot)
     said = property(lambda self: getattr(self.s.terppilot, "spoken", ""))
@@ -181,6 +183,17 @@ class Host:
     timers = property(lambda self: self.s.timers)
     wanted = property(lambda self: self.s.wanted)
     engaged = property(lambda self: bool(self.s.active or self.s.pending or self.s.dictation.on or self.live and (self.s.ears.talking or self.s.speaking or self.s.playing)))      # nothing that can wait comes in between
+
+    def when_up(self, warm, over):
+        """Runs warm, which gets something ready that nobody has asked for yet: only once the planner is up, because he waits for that one, and one after the other.
+        What he does ask for never comes through here. over: has the add-on been closed."""
+        end = time.monotonic() + 600            # a start that failed. Then it gets ready when it is asked for
+        while getattr(self.s, "terppilot", True) is None:
+            if over() or time.monotonic() > end:
+                return
+            time.sleep(.1)
+        with self.turn:
+            over() or warm()
 
     def bell(self, kind):
         return self.s.bell(kind)
@@ -222,6 +235,11 @@ class Host:
     def do(self, text, wait=900, window=None, **more):
         """One request, exactly as if he had said it. Gives what came of it. window: the one it is about, if that is not the one in front. More about both in app.py."""
         return self.s.errand(text, wait, window, **{"waits": True, **more})
+
+    @property
+    def by_phone(self):
+        """Is what runs right now asked for from his phone? Then a step that would count as his own word is asked about here, or refused."""
+        return self.s.from_phone()
 
     def private(self):
         """What comes of the job that is running stays out of the logs."""
@@ -350,7 +368,7 @@ class Host:
         """The step an add-on is certain about, without a model."""
         if tongue.code == "en" and reflex.TAKES_BACK.search(text):
             return None
-        self.asked = said = reflex.smooth(text); plainly = reflex.plain(said)
+        self.hummed, self.asked = text, (said := reflex.smooth(text)); plainly = reflex.plain(said)
         steps = door.each(self, "quick", own=lambda a: (said if getattr(a, "WHOLE", False) else plainly, window), enough=bool, wait=wait or 2 * door.WAIT,
                           right=lambda step: not step or isinstance(step, reflex.Reflex) or isinstance(step, dict) and isinstance(step.get("do"), str))
         return steps and steps[-1][1] or None

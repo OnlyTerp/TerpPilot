@@ -295,6 +295,7 @@ function touch(m) {
   for (const [more, width, a] of [[8, 6, .03], [5, 6, .06], [2.5, 5, .11]]) line(more, width, tone, a);
   line(0, body + 2, "#12160a", .75);          // so that it is seen on white, on lime and on a picture too
   line(0, body, tone, 1);                     // thicker while a question is open
+  if (window.shell) shell.show();             // the "draw empty" of the touch before may still be on its way, and it hides the window
   finger.querySelector(".once, .hold")?.remove();
   finger.append(g);
   if (!m.hold) g.onanimationend = () => { if (g.isConnected) untouch(); };

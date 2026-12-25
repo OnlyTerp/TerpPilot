@@ -42,6 +42,7 @@ try:
     for key, name, want in (("enter", "Enter", "\n"), ("space", " ", " "), ("tab", "Tab", ""), ("escape", "Escape", ""), ("left", "ArrowLeft", "")):
         got = after(lambda: g.key(key), "a"); check(f"{key} in a text writes {want!r} and is one key", got == [0, [name], want], got)
     got = after(lambda: (g.chars("Dear Ada"), g.key("enter"), g.chars("Bye"), g.key("backspace")), "a", .8); check("letters, enter, letters and backspace arrive whole and in order", got[2] == "Dear Ada\nBy", got)
+    got = after(lambda: [(g.chars("ab"), g.key("enter")) for _ in range(12)], "a", .8); check("twelve short lines, one behind the other", got[2] == "ab\n" * 12, got)
     got = after(lambda: (g.chars("Dear Ada"), g.chord("shift+enter"), g.chars("Bye")), "a", .8); check("shift+enter is one new line", got[2] == "Dear Ada\nBye", got)
     for code, scan, name, want in ((32, 0x39, "space", " "), (13, 0x1C, "enter", "\n")):       # held down, as strokes.py does it for games and videos
         def hold():

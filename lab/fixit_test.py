@@ -285,9 +285,34 @@ def real():
     check("nothing is different", had == state(), (had, state()))
 
 
+def signin():
+    """The real look at the network, at a server on this PC that answers the way a hotel's does."""
+    import threading, urllib.request
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    class Hotel(BaseHTTPRequestHandler):
+        code, more, body = 200, {}, b"Microsoft Connect Test"
+        def log_message(self, *a): pass
+        def do_GET(self):
+            self.send_response(Hotel.code)
+            for k, v in dict(Hotel.more, **{"Content-Length": len(Hotel.body)}).items(): self.send_header(k, str(v))
+            self.end_headers(); self.wfile.write(Hotel.body)
+    s = ThreadingHTTPServer(("127.0.0.1", 0), Hotel); threading.Thread(target=s.serve_forever, daemon=True).start(); at = f"127.0.0.1:{s.server_port}"
+    was = urllib.request.OpenerDirector.open
+    here = lambda url: url.replace("http://www.msftconnecttest.com", "http://" + at) if isinstance(url, str) else url
+    urllib.request.OpenerDirector.open = lambda self, url, *a, **k: was(self, here(url), *a, **k)
+    p = Pc(); p.stays = lambda: False
+    try:
+        for name, code, more, body, want in (("the real page", 200, {}, b"Microsoft Connect Test", "ok"), ("a page of its own in its place", 200, {}, b"<html>Welcome", "login"),
+                                             ("sent on to a page whose certificate nobody trusts", 302, dict(Location=f"https://{at}/login"), b"", "login"), ("511, sign in first", 511, {}, b"<html>", "login"),
+                                             ("a page that says 403", 403, {}, b"<html>", "login"), ("a proxy that gets no further", 502, {}, b"", "none")):
+            Hotel.code, Hotel.more, Hotel.body = code, more, body; got = p.web(); check(f"a network's sign-in page, {name}: {want}", got == want, got)
+    finally:
+        urllib.request.OpenerDirector.open = was; s.shutdown(); s.server_close()
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["real"]: real()
-    else: words_(); broken(); care(); under(); session()
+    else: words_(); signin(); broken(); care(); under(); session()
     print(f"{sum(good)}/{len(good)}", flush=True)
     import os, psutil
     for p in psutil.Process().children(recursive=True):

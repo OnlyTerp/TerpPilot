@@ -216,6 +216,8 @@ class Late:
 
     def say(self, text):
         if text := text.replace("\n", " "):
+            if hides := getattr(getattr(self.host, "s", None), "hides", None):
+                text = hides(text, "Something was due and was not done in time.")
             self.host.push(t="habit", do="missed", text=text)
             self.host.log("habit", missed=text)
             pc.news(self.host, text)

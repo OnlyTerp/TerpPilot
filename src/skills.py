@@ -488,6 +488,11 @@ class Skills:
         except pc.Trouble as e:                 # it counts for now, and he is asked again next time
             self.host.log("note", text=f"skills.json: {e}")
 
+    def forget(self):
+        """Everything about him is deleted: what he agreed to and what he switched off as well, else the next save writes it down again."""
+        self.yes, self.off, self.using, self.page, self.turned = {}, set(), None, "", ("", 0.0)
+        self.private.clear()
+
     def hand(self, name):
         """For a background agent: every text of it, by its place in the folder, and what the agent has to know."""
         x = self.agree(name)

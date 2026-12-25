@@ -156,7 +156,7 @@ def calculator(c):
     d, was = c.s.session.desktop, c.s.session.desktop.hands
     if any(x["title"] == "Calculator" for x in was.call("list_windows")["data"]["windows"]): return False, dict(skipped="Calculator was already open")
     allowed, plain = d.allowed, d.windows
-    d.windows = lambda: [x for x in (setattr(d, "allowed", lambda pid: True), plain())[1] if x["title"] in ("Calculator", "Order Desk")]
+    d.windows = lambda *age: [x for x in (setattr(d, "allowed", lambda pid: True), plain(*age))[1] if x["title"] in ("Calculator", "Order Desk")]
     asked = c.play("other"); opened = c.result(); c.silence(); time.sleep(1)
     a = c.play("sum"); b = c.result(); c.silence()
     calc = next(x for x in was.call("list_windows")["data"]["windows"] if x["title"] == "Calculator")

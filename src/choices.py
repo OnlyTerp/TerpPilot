@@ -49,7 +49,7 @@ SENTENCE, SOUNDS = "Open the calculator.", "Hi, this is Terp. This is how I woul
 QUESTION, RULES = "Why is the sky blue?", "You are TerpPilot, a voice assistant on somebody's PC. Answer in one short sentence, as you would say it out loud."
 WAITS = dict(local=240, claude=45, chatgpt=45, api=45, speech=120)          # seconds a trial may take. A model at home is read from disk first
 EARS = [("auto", "Best for this PC", "The large model on a graphics card, a small one without"), ("large", "Large", "Most accurate. Wants a graphics card"), ("small", "Small", "Quick on any PC"),
-        ("tiny", "Smallest", "For slow PCs"), ("elevenlabs", "ElevenLabs", "Knows the names on your screen. Your voice in a call and names from the window in front go to ElevenLabs, on your own key"), ("off", "Off", "Short commands wait for the live voice")]
+        ("tiny", "Smallest", "For slow PCs"), ("elevenlabs", "ElevenLabs", "Knows the names on your screen. Your voice in a call, names from the window in front and Your words go to ElevenLabs, on your own key"), ("off", "Off", "Short commands wait for the live voice")]
 OURS = "# Written by the settings page. setup.example.toml shows everything that can stand here.\n"
 PARTS = dict(tunes=("Music", "Finds music and plays it, without leaving what you work on"),
              draw=("Drawing", "Circles, diagrams and lessons on your screen"), strokes=("Drag and draw in apps", "Sliders, maps, shapes in drawing apps"),
@@ -80,7 +80,7 @@ PARTS = dict(tunes=("Music", "Finds music and plays it, without leaving what you
              skills=("Your skills", "Works by the skills of Claude Code and Codex on this PC, when you name one"),
              java=("Java programs", "Switches Java's own bridge on when you ask for something in a Java program. Asks first"),
              gaming=("Games and streams", "Quieter games while it talks, and no pop-ups while you are live"),
-             veil=("Private while others watch", "Hides sticky notes, lists and your day while you are live or share your screen, and asks before it reads them out"),
+             veil=("Private while others watch", "While you are live or share your screen: sticky notes are hidden, a reminder does not say what it is about, and it asks before it shows or reads out lists, your day or notifications"),
              gamefeed=("Your numbers in a game", "Health, money and score from Counter-Strike 2 and Dota 2 themselves"),
              handover=("Your part", "Waits while you sign in or type a code, then goes on by itself"))
 PARTS["mailweb"] = "Web mail and calendar", "Finds, answers and clears mail in Gmail or Outlook in the browser, and adds to your calendar. Asks before anything is deleted or ended"
@@ -90,6 +90,7 @@ PARTS["react"] = "The right moment", "Presses something the moment it appears, o
 PARTS["appbook"] = "Knowing your apps", "Pages, searches and shortcuts of certain apps and sites, done at once when you name them"
 
 
+PARTS["notices"] = "What it noticed", "Offers a routine or a time for what you ask for again and again. Never does it by itself"
 PARTS["digits"] = ("Numbers on buttons", "Say show numbers, then click 14. Grid does it where there are no buttons")
 
 
@@ -176,7 +177,7 @@ def strangers(known):
 
 def base(address):
     """What people type, as the address of an OpenAI-style service."""
-    address = address.strip() if "://" in address else "http://" + address.strip()
+    address = parts.full(address)
     u = urlsplit(address)
     if u.scheme not in ("http", "https") or not u.hostname or u.username or u.password or u.query:
         raise No("That is not an address. It looks like http://other-pc:8080")
@@ -540,6 +541,11 @@ def source(m):
     return dict(claude="claude", chatgpt="chatgpt", local=f"at {m.get('address')}", api=f"key {m.get('key')}")[m["use"]]
 
 
+def signed(who):
+    """With everything on this PC those programs are not started just because this page opens: they reach out by themselves. Then only whether they are there is known, and trying one says the rest."""
+    return accounts.state(who) if not parts.stays() else "unknown" if accounts.program(who) else "missing"
+
+
 class Choices:
     """What the page asks for, one thing after the other, and what it shows."""
 
@@ -596,12 +602,12 @@ class Choices:
                 places.update(dict.fromkeys(new, ""))
             heard = threading.Thread(target=lambda: self.offers.update(together(**{a: lambda a=a: nearby.offers(a) for a in theirs})), daemon=True)
             heard.start()
-            got = together(claude=lambda: accounts.state("claude"), chatgpt=lambda: accounts.state("chatgpt"), **{a: lambda a=a: models(a) for a in places if a not in new})
+            got = together(claude=lambda: signed("claude"), chatgpt=lambda: signed("chatgpt"), **{a: lambda a=a: models(a) for a in places if a not in new})
             heard.join(25)
             self.found = dict({k: had[k] for k in ("ears", "voices") if had.get(k)}, **got, **new, places=places, card=card())
             if "ears" not in self.found or "voices" not in self.found:         # those do not change while it runs, and the first time they take seconds
                 self.show()
-                self.found.update(together(ears=lambda: {n: heard_by(n) for n, _, _ in EARS if n != "off"}, voices=lambda: speech.Engine().names))
+                self.found.update(together(ears=lambda: {n: heard_by(n) for n, _, _ in EARS if n != "off"}, voices=speech.names))
         finally:
             self.looks.release()
         self.show()
@@ -689,7 +695,7 @@ class Choices:
     def at_key(self, key):
         """Where a key goes: to the address he gave for it, such as a gateway of his own, or else to the usual one of that service. Nothing for Anthropic."""
         t = self.table("brain", "key " + key, "?") if key in KEYS else {}
-        return t.get("address", "https://api.openai.com/v1").rstrip("/") if t.get("maker") == "openai" else ""
+        return (t.get("address") or parts.redirected(dict(t, use="api"))[1] or "https://api.openai.com/v1").rstrip("/") if t.get("maker") == "openai" else ""
 
     def list(self, id):
         """The models behind a key, when he is about to choose one. This costs nothing."""
@@ -749,6 +755,8 @@ class Choices:
             self.show()
             if do == "address":
                 return self.serve(what, id) if what in ("ears", "voice") else self.address(id)
+            if id in accounts.NAMES and self.found and self.found.get(id) == "unknown":        # not asked when the page opened, see signed(). Now he wants it
+                self.found[id] = accounts.state(id)
             got = getattr(self, "to_" + dict(brain="mind", thinker="mind", voice="voice", ears="ears", addons="addons")[what])(d, do == "try")
             if got:
                 self.tried[mark] = dict(got, of=of)
