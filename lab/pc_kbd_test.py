@@ -11,11 +11,13 @@ import app, chords, knobs, native, page, strokes
 u, all_ = native.u, ctypes.windll.user32            # app.py takes its keys through the second
 good = bad = 0
 US, GERMAN, RUSSIAN, HEBREW, POLISH, CZECH, WAITS = 0x4090409, 0x4070407, 0x4190419, 0x40D040D, 0x4150415, 0x4050405, 0x7770777
+INTL, LATVIAN, POLISH_US, KHMER, ARABIC = 0xFFFFFFFFF0010409, 0x4260426, 0x4150409, 0x4530453, 0x4010401
 # Which key writes a character there: its number, + 0x100 with shift, + 0x600 with AltGr. As Windows' own VkKeyScanEx tells it
 KEYS = {US: {",": 0xBC, ".": 0xBE, "/": 0xBF, "[": 0xDB, "#": 0x133, "@": 0x132}, GERMAN: {",": 0xBC, ".": 0xBE, "/": 0x137, "#": 0xBF, "[": 0x638, "@": 0x651, "\u00fc": 0xBA},
-        RUSSIAN: {",": 0x1BF, ".": 0xBF, "/": 0x1DC, "\u0432": 0x44, "\u0431": 0xBC}, HEBREW: {",": 0xDE, ".": 0xBF, "/": 0x51}}
+        RUSSIAN: {",": 0x1BF, ".": 0xBF, "/": 0x1DC, "\u0432": 0x44, "\u0431": 0xBC}, HEBREW: {",": 0xDE, ".": 0xBF, "/": 0x51}, ARABIC: {"{": 0x143, "~": 0x15A}}
 LATIN = {US, GERMAN}
-ALTGR = {POLISH: {"L": "\u0142"}, CZECH: {"L": "\u0141", "K": "\u0142", "J": "j", "H": "h"}, WAITS: {"K": -1}}       # what ctrl+alt and the key write
+ALTGR = {POLISH: {"L": "\u0142"}, CZECH: {"L": "\u0141", "K": "\u0142", "J": "j", "H": "h"}, WAITS: {"K": -1},
+         INTL: {"L": "\u00f8"}, LATVIAN: {"L": "\u013c", "K": "\u0137"}, POLISH_US: {"L": "\u0142"}, KHMER: {"L": "\u17b0", "K": "\u17ad", "J": "\u17ae"}}       # what ctrl+alt and the key write
 
 
 def check(name, ok, seen=""):
@@ -56,7 +58,10 @@ def shortcuts():
     for keys, there, want in (("ctrl+c", RUSSIAN, (["ctrl"], 67)), ("ctrl+z", GERMAN, (["ctrl"], 90)), ("ctrl+1", HEBREW, (["ctrl"], 49)), ("ctrl+plus", RUSSIAN, (["ctrl"], 0xBB)), ("ctrl+/", US, (["ctrl"], 0xBF))):
         got = pressed(keys, there); check(f"{keys} as before", got == want, got)
     got = pressed("ctrl+@", GERMAN); check("ctrl+@ is still no ctrl+q", "no key" in str(got), got)
-    got = pressed("ctrl+\u0432", RUSSIAN, RUSSIAN); check("a Russian letter is not a way around what is asked about ctrl+d", isinstance(got, str) and "ctrl+d" in got, got)
+    got = pressed("ctrl+\u0432", RUSSIAN, RUSSIAN); check("a Russian letter is not a way around what is asked about ctrl+d", isinstance(got, str) and "key d" in got, got)
+    for keys in ("ctrl+{", "alt+~"):
+        got = pressed(keys, ARABIC, ARABIC); check(f"nor an Arabic {keys} one around its letter", isinstance(got, str) and "is on the key" in got, got)
+    with instead(u, GetKeyboardLayout=lambda t: 0 if t else US): got = chords.number({"ctrl"}, "/", 5); check("a window that does not say its keyboard: the one here", got[1] == 0xBF, got)
     got = chords.read("Ctrl+Skift+S"), chords.read("Ctrl+Vaihto+S"); check("shift in Swedish, Danish, Norwegian and Finnish menus", got == ((frozenset({"ctrl", "shift"}), "s"),) * 2, got)
     check("and in the name of a button", knobs.bare(knobs.flat("Spara som Ctrl+Skift+S")) == "spara som", knobs.bare(knobs.flat("Spara som Ctrl+Skift+S")))
 
@@ -74,7 +79,9 @@ def anywhere():
         with instead(all_, GetKeyboardLayoutList=layouts, ToUnicodeEx=writes, MapVirtualKeyExW=lambda *a: 38, RegisterHotKey=lambda h, i, how, code: chr(code) not in taken, GetMessageW=lambda *a: 0):
             return [app.hotkey(lambda: None, *keys)[-1:] for keys in (("L", "J"), ("K", "H"))]
     for have, want, why in (((US,), ["L", "K"], "American: as in the guide"), ((POLISH,), ["J", "K"], "Polish: AltGr+L stays the letter it is"), ((US, POLISH), ["J", "K"], "also when Polish is the second keyboard"),
-                            ((WAITS,), ["L", "H"], "an accent that waits for the next letter counts as well"), ((CZECH,), ["L", "K"], "where every one of them writes something, it is the first")):
+                            ((WAITS,), ["L", "K"], "an accent is no letter of any language"), ((CZECH,), ["L", "K"], "Czech: the Polish letters there are not its own, so his keys stay"),
+                            ((INTL,), ["L", "K"], "US-International: \u00f8 moves nobody's key"), ((LATVIAN,), ["J", "H"], "Latvian: \u013c and \u0137 are its own"), ((POLISH_US,), ["J", "K"], "a Polish keyboard under English"),
+                            ((KHMER,), ["L", "H"], "Khmer: letters on all three, so the call stays at the first")):
         got = name(*have); check(why, got == want, got)
     got = name(POLISH, taken="J"); check("the other one belongs to another program: still a key", got == ["L", "K"], got)
 

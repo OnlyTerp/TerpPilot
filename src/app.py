@@ -35,6 +35,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 import zlib
 from pathlib import Path
 
@@ -3869,8 +3870,12 @@ def another(port):
         c.close()
 
 
+OWN = {0x15: "\u0142", 0x26: "\u013c\u0137", 0x68: "\u0199", 0x6A: "\u1eb9"}         # Polish, Latvian, Hausa and Yoruba, by Windows' number for the language: the letters of theirs that sit on AltGr+L and AltGr+K
+
+
 def writes(key):
-    """Does ctrl+alt+key type something on a keyboard he has set up? AltGr is ctrl+alt for Windows: with AltGr+L people in Poland write an \u0142, and a key taken from everywhere would never let them again."""
+    """Does ctrl+alt+key type a letter of the language of a keyboard he has set up? AltGr is ctrl+alt for Windows: with AltGr+L people in Poland write an \u0142, and a key taken from everywhere would never let them again.
+    Many keyboards have a stranger there, such as \u00f8 on US-International and \u0142 on Czech ones. For one that hardly anybody types nobody's key moves."""
     u, P = ctypes.windll.user32, ctypes.c_void_p
     try:
         layouts = (P * 64)()
@@ -3878,8 +3883,11 @@ def writes(key):
         down[0x11] = down[0x12] = down[0xA2] = down[0xA5] = 0x80
         for one in layouts[:u.GetKeyboardLayoutList(64, layouts)]:
             n = u.ToUnicodeEx(ord(key), u.MapVirtualKeyExW(ord(key), 0, P(one)), down, out, 8, 4, P(one))           # 4: leaves alone what he is just typing
-            if n < 0 or n > 0 and out[0] >= " ":        # below 0: an accent that waits for the next letter
-                return True
+            if n <= 0 or unicodedata.category(out[0])[0] not in "LM":
+                continue
+            low, high = (one or 0) & 0xFFFF, (one or 0) >> 16 & 0xFFFF          # the language he types in, and the keyboard's own: a Polish one can be set up under English. From 0xF000 on it is only a number
+            if not unicodedata.name(out[0], "").startswith(("LATIN", "COMBINING")) or any(out[0] in OWN.get(x & 0x3FF, "") for x in (low, high) if x < 0xF000):
+                return True                     # Khmer, Sinhala and the like have letters of their own there
     except (AttributeError, OSError):
         pass
     return False
@@ -3915,7 +3923,7 @@ SHARED = "Somebody else who is signed in to this PC is using TerpPilot from this
 
 
 def hotkey(pressed, *keys, talk=lambda down, held=False: False):
-    """A key that works from anywhere: the first of these that is free, and rather one that types nothing. Returns its name, or nothing when other programs own them all.
+    """A key that works from anywhere: the first of these that is free, and rather one that types no letter of his language. Returns its name, or nothing when other programs own them all.
     talk: is told when it goes down, and unless that gives False when it comes up again, and whether it was held or only tapped."""
     result = queue.Queue()
 

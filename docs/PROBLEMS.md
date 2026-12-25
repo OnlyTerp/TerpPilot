@@ -67,7 +67,7 @@ For your plans you also need [Claude Code](https://code.claude.com/docs) and [Co
 ## Talking to it
 
 **Nothing happens when I press Ctrl+Alt+L.**
-Give it a moment after the start: the first time, models have to load. If another program owns that key, or your keyboard writes a letter with AltGr+L, as Polish ones do, TerpPilot takes **Ctrl+Alt+J**; Settings shows which one it is. "Talk" on the bar does the same.
+Give it a moment after the start: the first time, models have to load. If another program owns that key, or your keyboard writes a letter of your language with AltGr+L, as Polish ones do, TerpPilot takes **Ctrl+Alt+J**; Settings shows which one it is. "Talk" on the bar does the same.
 
 **It does not hear me.**
 In Windows Settings, Privacy and security, Microphone, allow desktop apps to use it. Then choose the right microphone under System, Sound. Over Remote Desktop, the microphone stays on the PC you sit at until you allow it: close the connection, and in Remote Desktop Connection choose Show Options, Local Resources, Remote audio, Settings, Record from this computer.
