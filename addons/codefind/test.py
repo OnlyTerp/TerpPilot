@@ -269,6 +269,7 @@ for x in [*TAKEN, *EDITOR, *LEFT, "where is " + "a " * 50, "open the " + "very "
     slow = max(slow, best)
 ok("quick is quick", slow < .002, f"{1000 * slow:.2f} ms")
 ok("no number without a list", a.quick("open the second one", desk) is None)
+a.late = 0                                      # on a busy PC some of the hundreds before took too long, and the program then stops asking
 do("find", name="index", kind="file")
 ok("a number after a list", a.quick("open the second one", desk) == dict(do="codefind", act="open", n=2) and a.quick("number three", desk) and not a.quick("open the fifth one", desk) and not a.quick("open the second one", page) and "3 numbered places" in a.around())
 real.when -= 1000
