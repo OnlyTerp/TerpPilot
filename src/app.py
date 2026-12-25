@@ -1255,6 +1255,8 @@ class Session:
 
     def cut_short(self, cut):
         """He cut in. What was not said aloud he does not know, and neither the brain nor the next call may think he does. "Go on" says it."""
+        if not answers(self, " ".join([cut["heard"], *cut["rest"]]).strip()):        # only how far the job is: by the time he says "go on" that is old, and what he missed before stays
+            return
         heard, rest = (answers(self, x) for x in (cut["heard"], " ".join(x for x in cut["rest"] if x not in FILL)))
         if not rest:
             return
@@ -2624,6 +2626,7 @@ class Session:
             self.log("note", text=str(e))
 
     host = job = None           # job: what it has in hand
+    saves = False               # is something being saved with the step that is under way
 
     def aside(self):
         """Did what is running now start by itself, a schedule say, while he is in a video call? Then others would hear it. The steps of a routine count as his own."""
@@ -2784,15 +2787,17 @@ class Session:
                 text = self.memory.told(s) if (said := door.told(self.host, s)) is None else said       # left out as an add-on, his notes belong to no part
             self.push(t="step", text=tongue.say("Saving...") if f.get("saving") and f["ok"] else text[:120], ok=f["ok"])
             self.did = "" if not f["ok"] else dict(type="Typed it in", set=f"Filled in {name}" if name else "Filled it in").get(s["do"], text)      # said when he asks how far it is, so without what he had written
-            door.ask(self.host, "narrate", "stepped", text, f["ok"], self.did if f["ok"] and not f.get("saving") and not getattr(self.terppilot, "unseen", False) else "")
+            door.ask(self.host, "narrate", "stepped", text, f["ok"], (s, name) if f["ok"] and not f.get("saving") and not self.saves and not getattr(self.terppilot, "unseen", False) else None)
+            self.saves = False
             self.log("step", text=text, ok=f["ok"], ms=f["ms"])
         elif kind == "saving":
+            self.saves = True                   # the step that comes now is pressed, and maybe not saved
             self.push(t="step", text=tongue.say("Saving..."), ok=True)        # it can take a while until that is known
         elif kind == "doing" and f["name"]:         # it has begun and can take a second or more. That it is done is only said afterwards
             name, how = str(f["name"]), dict(set="Searching for {}", tab="Switching to {}", click="Clicked {}").get(f["step"]["do"], "Opening {}")
             self.push(t="step", text=tongue.say(how.format(name.removeprefix("results for "))[:120]), ok=True)
             if f["step"]["do"] != "click":      # that one is pressed already
-                door.ask(self.host, "narrate", "begun", how.format(name) if f["step"]["do"] != "set" else "Searching")
+                door.ask(self.host, "narrate", "begun", f["step"], name)
         elif kind == "front":                   # once for each program, or a window that comes up by itself is a riddle
             pc.news(self.host, f["text"])
         elif kind in ("repair", "focus"):
