@@ -75,10 +75,10 @@ UNIT = re.compile(r"\s*(?:/|per|pro|je|par|por|an?\s)\s*(?:\d+(?:[.,]\d+)?\s*)?(
 IS_UNIT = re.compile(r"\d\s*(?:kg|g|l|ml|oz|lb|m|st|stück)\s*=\s*$", re.I)
 WAS = re.compile(r"(?:\bwas|list(?: price)?|\brrp|\bmsrp|\buvp|\bstatt|\bbefore|\bregular(?: price)?|\breg\.?|original(?:ly)?(?: price)?|typical(?: price)?|old price|previous(?: price)?|instead of|compared? (?:at|to)|avant|au lieu de|antes|\bwar|alter preis|niedrigster preis|lowest price in \d+ days|lowest \d+.days? price)\s*:?\s*$", re.I)
 ASIDE = re.compile(r"(?:\bsave|\bspare|\bcoupon|\boff|discount|cash ?back|rabatt|\bover|\babove|\babout \d+ x|\bab einem bestellwert von|orders? of|\bdeposit|\btax(?:es)?|\bfees?|\bplus|\btrade.?in|used(?: from)?|new from|refurbished|renewed|offers? from|buying (?:options|choices)|other sellers|bids? of|"
-                   r"payments? of|install?ments? of|\d+ ?[x×]|\b(?:any |buy )?\d+ for|\bmembers?(?: price| pay)?|\w*club\w*(?: price)?|\bprime(?: price)?|\bwith (?:a |your )?(?:coupon|code|card|voucher)|\b(?:checked |cabin |hand )?(?:bags?|baggage|luggage)|\bbonus|\bor|\bvalue|worth|\+)\s*(?:from|up to|of|at|bis zu|:)?\s*$|(?:^|\n)\s*[-–−]\s*$", re.I)
+                   r"payments? of|install?ments? of|\d+ ?[x×]|\b(?:any |buy )?\d+ for|\bmembers?(?: price| pay)?|\w*club\w*(?: price)?|\bprime(?: price)?|\bwith (?:a |your )?(?:coupon|code|card|voucher)|\b(?:checked |cabin |hand )?(?:bags?|baggage|luggage)|\bbonus|\bor|\bvalue|worth|\+)\s*(?:from|up to|of|at|bis zu|de|:)?\s*$|(?:^|\n)\s*[-–−]\s*$", re.I)
 BY_ITSELF = rf"[^\S\n]*(?:$|\n(?!\s*\+?\s*(?:{SIGN})?\s?\d))"            # the rest of the line is empty, and no sum comes in the next: "Members" and "$15" below it belong together
 LESS = r"(?:off|discount|coupon|cash ?back|rabatt|saved|cheaper|in fees|in taxes|taxes|deposit|günstiger|gespart|moins|saving|bonus|up ?front|due today|sign.?on|more used|with (?:a |your |the )?(?:\w+ )?(?:coupon|code|voucher|membership|member|prime|\w*card|\w*club\w*)|for (?:\w+ )?members|members?(?: price)?)"
-BEHIND = re.compile(rf"[^\S\n]*\)?[^\S\n]*{LESS}\b|\s*{LESS}{BY_ITSELF}|[^\S\n]*(?:[x×] ?\d|\(?\d+\+? (?:used|new)\b|in \d+ (?:payments|instal))", re.I)
+BEHIND = re.compile(rf"[^\S\n]*\)?[^\S\n]*{LESS}\b|\s*{LESS}{BY_ITSELF}|[^\S\n]*(?:[x×] ?\d|(?:em |en |in )?\d+ ?(?:x\b|×|fois\b|raten\b)|\(?\d+\+? (?:used|new)\b|in \d+ (?:payments|instal))", re.I)
 WAS_BEHIND = re.compile(r"[^\S\n]*(?:rrp|msrp|uvp|list price|retail)\b", re.I)
 SINGLE = re.compile(rf"(?:[^\S\n]*(?:/|per|pro|je|an?\b)?[^\S\n]*(?:each|ea|bottle|can|flasche|dose)\b|\s*(?:each|(?:per|pro|je|an?) (?:bottle|can|flasche|dose)){BY_ITSELF})", re.I)            # beside the price of all of them, it is the price of one
 # what may stand on the line of a price without making it the price of something else. "Business $560", "Large $24" and "$500 sign-on" are not this
@@ -155,7 +155,7 @@ def pieces(rows):
                 out[-1] = [last[0] + label, box([last[1], r["at"]])]
                 continue
             # "64" and a small "99" beside its top
-            if re.fullmatch(rf"{SIGN} ?\d{{1,3}}(?:[.,]\d{{3}})*", last[0]) and re.fullmatch(r"\d\d", label) and r["at"][3] - r["at"][1] < .85 * (last[1][3] - last[1][1]):
+            if re.fullmatch(rf"{SIGN} ?\d{{1,3}}(?:[.,]\d{{3}})*", last[0]) and re.fullmatch(r"\d\d", label) and (r["at"][3] - r["at"][1] < .85 * (last[1][3] - last[1][1]) or r["at"][3] < last[1][3] - 2 and r["at"][1] < last[1][1]):
                 out[-1] = [f"{last[0]}.{label}", box([last[1], r["at"]])]
                 continue
         out.append([label, r["at"]])
@@ -250,7 +250,7 @@ def costs(found):
     whole = [p for p in plain if not p["per"]]
     if whole and len(whole) < len(plain) and not olds and len(whole) == 1 and len(plain) == 2 and plain[0] is whole[0] and beside(*plain) and plain[1]["value"] < plain[0]["value"] <= 3 * plain[1]["value"] and (not plain[0]["at"] or not plain[1]["at"] or one_line(plain[0]["at"], plain[1]["at"])):
         pass                                    # "$180 $142 night" on one line: the first one is struck through. "£600", and "£80 a month" below it, is something else
-    elif whole and all(p["whole"] for p in whole) and len(whole) < len(plain):
+    elif whole and len(whole) < len(plain) and (all(p["whole"] for p in whole) or any(p["per"] == "night" for p in plain)):
         plain = [p for p in plain if p["per"]]  # "$92 night, $276 total"
     elif whole:
         plain = whole                           # "$799, or $33 a month"
@@ -451,7 +451,7 @@ def titled(rows):
             if leading[home(r["value"])] > 1:   # its picture leads there too. The dots for its other colours do not
                 kinds.setdefault(("form", shape(r["value"]), "twice"), []).append(n)
         p = anchors[(anchors.index(a) if a is not None else len(anchors)) - 1] if anchors and a != anchors[0] else None
-        if p is not None and 0 < n - p < 5 and not NOISE.fullmatch(r["label"]):         # names below their prices: behind the last price stands one more
+        if p is not None and 0 < n - p < 5:         # names below their prices: behind the last price stands one more
             kinds.setdefault(("below", kind, round((r["at"][0] - rows[p]["at"][0]) / 4), round((r["at"][1] - rows[p]["at"][1]) / 40)), []).append(n)
         if a is not None and a - n < 30:
             back[kind] = back.get(kind, 0) + 1
