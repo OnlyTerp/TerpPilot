@@ -8,6 +8,9 @@
     python src/configure.py --speaker kokoro                  a more natural voice on this PC, or piper. Says what it downloads, and asks first
     python src/configure.py --ears gpu --languages            the speech models, and the one that understands more than English (cpu without an NVIDIA card)
 
+When it asks, what this PC has already comes first: a sign-in, a model server, a key. --yes without --brain never looks: that is always Claude, and the live voice, so
+that the same command gives the same setup on every PC.
+
 --key takes the NAME of an environment variable, never the key. What you do not name stays as it was. An older setup.toml is kept as setup.before.toml.
 """
 import argparse
@@ -18,6 +21,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import tomllib
 import urllib.error
@@ -177,6 +181,67 @@ def choose(question, choices, yes, at=0):
         if said.isdigit() and 0 < int(said) <= len(choices):
             return choices[int(said) - 1][0]
         print(f"    A number from 1 to {len(choices)}, please. Enter alone takes the one in brackets")
+
+
+def look(brain=True, wait=6):
+    """What is on this PC already, everything asked at once, and what has not answered in time is left. Only the names of keys, never what is in them.
+    Nothing in here may stop the setup: what could not be found out is not in the answer, and the question is asked without it."""
+    found, answers = {}, {}
+
+    def plan(who):
+        import accounts                         # not at the top: it needs Windows, and starts Claude Code or Codex
+        found[who] = "unknown" if accounts.program(who) else "missing"
+        if found[who] == "unknown":
+            how = accounts.state(who)
+            alone = dict(brain=dict(use="claude"), thinker=dict(use="claude"), voice=dict(use="none"), addons={})
+            found[who] = "key" if who == "claude" and how in ("in", "unknown") and accounts.billed(alone) else how
+
+    def server(name, port):                     # not one after the other: Windows takes two seconds to say that nobody is there
+        answers[port] = (name, models(f"http://127.0.0.1:{port}/v1"))
+
+    def quietly(do, *about):
+        try:
+            do(*about)
+        except Exception:
+            pass
+    jobs = [(plan, "chatgpt")] + ([(plan, "claude"), (lambda: found.update(card=card()),), *((server, name, port) for name, port in SERVERS)] if brain else [])
+    threads, until = [threading.Thread(target=quietly, args=job, daemon=True) for job in jobs], time.monotonic() + wait
+    [t.start() for t in threads]
+    [t.join(max(0, until - time.monotonic())) for t in threads]
+    keys = [k for k in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", *(f"{s}_API_KEY" for s in SERVICES)) if os.environ.get(k)]
+    return dict(found, keys=keys, servers=[(name, have) for name, have in (answers.get(port, ("", None)) for _, port in SERVERS) if have is not None])
+
+
+SIGNED = {"in": "Signed in on this PC", "out": "{} is here, and you sign in once", "unknown": "{} is here, but did not say whether you are signed in", "missing": "{} is not here yet: setup offers to install it, and you sign in once"}
+
+
+def ordered(ranked, now):
+    """The likeliest first, so that Enter is right for most people. What he has already comes before all others. ranked: [(how far down, value, what to show)]."""
+    return [(value, text + (". This is what you have now" if value == now else "")) for _, value, text in sorted(ranked, key=lambda r: (r[1] != now, r[0]))]
+
+
+def thinking(found, now=""):
+    """The choices for the brain, from what look() found. What works at once comes first, then what needs a sign-in, then what costs per use, then what has to be installed."""
+    claude, codex, keys, gb = found.get("claude"), found.get("chatgpt"), found.get("keys", []), found.get("card", 0)
+    here = {name: len([m for m in have if not m.startswith(OWN) and not parts.cloud(dict(use="local", model=m))]) for name, have in found.get("servers", [])}
+    full = [f"{name} is running with {n} model{'s' * (n != 1)}" for name, n in here.items() if n]
+    runs = ", ".join(full) or (f"{next(iter(here))} is running, but has no model on this PC yet" if here else "No model server is running yet")
+    fits = f"Your {gb} GB card is enough for a good one" if gb >= 23 else f"With your {gb} GB card it works, but slowly" if gb else "Needs a good graphics card, and no NVIDIA card was found"
+    how = {"in": 0, "unknown": 2, "out": 3, "key": 4, "missing": 6}
+    return ordered([
+        (how.get(claude, 6), "claude", "Your Claude plan. Best tested, fastest" + (". But Windows has a key in ANTHROPIC_API_KEY, and Claude Code bills that one, not your plan" if claude == "key" else f". {SIGNED[claude].format('Claude Code')}" if claude in SIGNED else "")),
+        (how.get(codex, 6) + .5, "chatgpt", "Your ChatGPT plan" + (". Codex uses an API key now, so you sign in once" if codex == "key" else f". {SIGNED[codex].format('Codex')}" if codex in SIGNED else "")),
+        (1 if full and gb >= 12 else 7, "local", f"A model on your own PC or network. {runs}. {fits}"),            # 12 GB: below that nobody has measured one that is good enough, see docs/LOCAL.md
+        (5 if keys else 8, "api", (f"An API key, and every request costs. {' and '.join(keys[:2])}{f' and {len(keys) - 2} more' if len(keys) > 2 else ''} {'is' if len(keys) == 1 else 'are'} set on this PC" if keys else
+                                   "An API key, and every request costs: Anthropic, OpenAI, OpenRouter and others. None of the usual ones is set on this PC"))], now)
+
+
+def talking(found, brain, now=""):
+    """The choices for the voice. The live one runs on a ChatGPT plan, so without Codex on this PC it comes first only for somebody who has just chosen that plan."""
+    codex = found.get("chatgpt")
+    needs = f". {SIGNED[codex].format('Codex')}" if codex in SIGNED and (codex == "in" or brain != "chatgpt") else ". Codex uses an API key now, so you sign in once" if codex == "key" and brain != "chatgpt" else ""
+    alone = brain == "local" or brain != "chatgpt" and codex in ("missing", "key")
+    return ordered([(1, "chatgpt", "Live voice, on your ChatGPT plan. Sounds best" + needs), (0 if alone else 2, "local", "On this PC only: Whisper hears you, Windows' own voice answers. Nothing to sign in to"), (3, "none", "Typing only")], now)
 
 
 def stop(text):
@@ -522,15 +587,15 @@ def main():
         if choose("It is set up already.", [(True, f"Leave it as it is: {told['brain']}; voice: {told['voice']}"), (False, "Choose again")], a.yes):
             return print("    data/setup.toml stays as it is")
     asked = not a.brain and not (had and (a.voice or more))
-    gb = 0 if a.yes or not asked else card()
-    fits = f"Your {gb} GB card is enough for a good one" if gb >= 23 else f"With your {gb} GB card it works, but slowly" if gb else "Needs a good graphics card, and no NVIDIA card was found"
-    brain = a.brain or (choose("Who should do the thinking?", [("claude", "Your Claude plan. Best tested, fastest"), ("chatgpt", "Your ChatGPT plan"),
-                               ("local", f"A model on your own PC or network. {fits}"), ("api", "An API key: Anthropic, OpenAI, OpenRouter and others")], a.yes) if asked else source)
+    talk = not a.voice and (asked or bool(a.brain) or not had)              # is the voice a question as well?
+    if (asked or talk) and not a.yes:
+        print("\n    Looking at what is on this PC already. That takes a few seconds", flush=True)
+        found = look(asked)
+    brain = a.brain or (source if not asked else "claude" if a.yes else choose("Who should do the thinking?", thinking(found, source if had else ""), False))
     if more and not a.brain and had:                        # the same service, with something else about it
         a.address, a.key, a.maker = a.address or was.get("address", ""), a.key or was.get("key", ""), a.maker or was.get("maker", "")
-    voices = [("chatgpt", "Live voice, on your ChatGPT plan. Sounds best"), ("local", "On this PC only: Whisper hears you, Windows' own voice answers"), ("none", "Typing only")]
-    voice = a.voice or (spoke if had and not a.brain and not asked else
-                        choose("How do you want to talk to it?", voices, a.yes, 1 if brain == "local" else [v for v, _ in voices].index(spoke)))
+    stays = had and (brain != "local" or source == "local")                 # a model of his own is new: then the voice at home is the likelier one
+    voice = a.voice or (spoke if not talk else ("local" if brain == "local" else spoke) if a.yes else choose("How do you want to talk to it?", talking(found, brain, spoke if stays else ""), False))
     same = had and not a.brain and not more and not asked                  # only the voice is new
     table = dict(was) if same else local(a) if brain == "local" else api(a) if brain == "api" else dict(use=brain, **(dict(model=a.model) if a.model else {}))
     hears = had.get("ears") or (dict(use="small") if voice == "local" else {})

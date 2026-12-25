@@ -1,0 +1,107 @@
+"""The first two questions of the setup: what is on this PC already decides which answer Enter gives. Pretend sign-ins and servers: nothing of this PC is looked at, started or written.
+
+    python lab/setup_questions_test.py
+"""
+import builtins, os, sys, tempfile, time, types
+from pathlib import Path
+os.environ["TERPPILOT_SETUP"] = str(Path(tempfile.mkdtemp()) / "setup.toml")
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
+import configure, parts
+good = bad = 0
+
+
+def check(name, ok, seen=""):
+    global good, bad
+    good, bad = good + bool(ok), bad + (not ok)
+    print("PASS" if ok else "FAIL", name, "" if ok else f"| {seen!r}"[:600], flush=True)
+
+
+def pc(claude="missing", chatgpt="missing", card=0, servers=(), keys=()):
+    return dict(claude=claude, chatgpt=chatgpt, card=card, servers=list(servers), keys=list(keys))
+
+
+def order(found, now=""): return [v for v, _ in configure.thinking(found, now)]
+def text(found, which, now=""): return dict(configure.thinking(found, now))[which]
+
+
+three = [("Ollama", ["a", "b", "c", "terppilot-a", "big:cloud"])]
+for name, found, want in (("nothing is here: as it always was", pc(), ["claude", "chatgpt", "local", "api"]), ("nothing could be found out: the same", {}, ["claude", "chatgpt", "local", "api"]),
+                          ("both signed in: Claude, the best tested", pc("in", "in"), ["claude", "chatgpt"]), ("only ChatGPT signed in", pc("missing", "in"), ["chatgpt"]), ("Claude is here but signed out, ChatGPT signed in", pc("out", "in"), ["chatgpt", "claude"]),
+                          ("a model that runs, on a card for it", pc("out", card=24, servers=three), ["local", "claude"]), ("  a sign-in still goes first", pc("in", card=24, servers=three), ["claude", "local"]),
+                          ("  a card that is too small for it", pc(card=8, servers=three), ["claude", "chatgpt", "local"]), ("  a server without a model", pc(card=24, servers=[("Ollama", [])]), ["claude", "chatgpt", "local"]),
+                          ("  only models that run in Ollama's cloud", pc(card=24, servers=[("Ollama", ["big:cloud"])]), ["claude", "chatgpt", "local"]),
+                          ("only a key", pc(keys=["GROQ_API_KEY"]), ["api", "claude"]), ("  what is only to be signed in to goes before what costs", pc("out", keys=["GROQ_API_KEY"]), ["claude", "api"]),
+                          ("Claude would bill a key: the plan that is signed in goes first", pc("key", "in"), ["chatgpt", "claude"])):
+    got = order(found)
+    check(f"thinking, {name}", got[:len(want)] == want and sorted(got) == ["api", "chatgpt", "claude", "local"], got)
+check("what he has now stays the first, whatever else is here", order(pc("in", "in"), "api")[:2] == ["api", "claude"] and "what you have now" in text(pc("in"), "api", "api") and "what you have now" not in text(pc("in"), "claude", "api"))
+check("each says what was found", "Signed in on this PC" in text(pc("in"), "claude") and "Codex is here, and you sign in once" in text(pc(chatgpt="out"), "chatgpt") and "Claude Code is not here yet" in text(pc(), "claude"), configure.thinking(pc(), ""))
+check("  a server: its own copies and what runs elsewhere are not counted", "Ollama is running with 3 models." in text(pc(servers=three), "local") and "with 1 model." in text(pc(servers=[("vLLM", ["x"])]), "local"), text(pc(servers=three), "local"))
+check("  and that it has none, or that there is no server", "has no model on this PC yet" in text(pc(servers=[("Ollama", [])]), "local") and "No model server is running yet" in text(pc(), "local"))
+check("  a key by its name, and that it costs", "costs. GROQ_API_KEY is set" in text(pc(keys=["GROQ_API_KEY"]), "api") and "A and B and 1 more are set" in text(pc(keys=["A", "B", "C"]), "api"), text(pc(keys=["A", "B", "C"]), "api"))
+check("  a key that Claude Code would bill is said", "bills that one, not your plan" in text(pc("key"), "claude") and "Signed in" not in text(pc("key"), "claude"))
+check("  nothing is claimed that was not found out", "PC" not in text({}, "claude") and "Codex" not in text({}, "chatgpt"), configure.thinking({}))
+
+voices = lambda found, brain, now="": [v for v, _ in configure.talking(found, brain, now)]
+for name, got, want in (("Codex is signed in", voices(pc("in", "in"), "claude"), "chatgpt"), ("Codex is here, one sign-in away", voices(pc("in", "out"), "claude"), "chatgpt"), ("only Claude: no second plan needed", voices(pc("in"), "claude"), "local"),
+                        ("Codex has only a key", voices(pc("in", "key"), "claude"), "local"), ("he has just chosen the ChatGPT plan", voices(pc(), "chatgpt"), "chatgpt"), ("a model at home: the voice at home", voices(pc("in", "in"), "local"), "local"),
+                        ("it could not be found out: as it was", voices({}, "claude"), "chatgpt"), ("what he has now stays", voices(pc("in", "in"), "claude", "none"), "none")):
+    check(f"talking, {name}", got[0] == want and sorted(got) == ["chatgpt", "local", "none"], got)
+
+# ---- looking: quick, and it never stops the setup ----
+for k in [k for k in os.environ if k.endswith("_API_KEY")]: del os.environ[k]
+os.environ["MISTRAL_API_KEY"] = "not-a-real-one"
+slow = types.SimpleNamespace(program=lambda who: who, billed=lambda s: False, state=lambda who: time.sleep(.3) or "in" if who == "claude" else time.sleep(30))
+configure.models, configure.card, sys.modules["accounts"] = lambda at: time.sleep(.3) or (["m"] if ":1234/" in at else None), lambda: 24, slow
+t = time.monotonic(); got = configure.look(wait=1.5); took = time.monotonic() - t
+check("everything at once, and what hangs is given up", took < 2.5 and got == dict(claude="in", chatgpt="unknown", card=24, keys=["MISTRAL_API_KEY"], servers=[("LM Studio", ["m"])]), (took, got))
+check("  of a key only the name", "not-a-real-one" not in repr(got), got)
+def broken(*a): raise RuntimeError("odd PC")
+configure.models = configure.card = broken; sys.modules["accounts"] = types.SimpleNamespace(program=broken)
+got = configure.look(wait=1.5)
+check("everything fails: the setup goes on without it", got == dict(keys=["MISTRAL_API_KEY"], servers=[]), got)
+sys.modules["accounts"] = None              # it cannot even be loaded
+check("  also when accounts.py does not load", configure.look(wait=1.5) == got)
+asked = []
+sys.modules["accounts"] = types.SimpleNamespace(program=lambda who: asked.append(who) or "x", state=lambda who: "in", billed=lambda s: s["brain"]["use"] == "claude")
+got = configure.look(wait=1.5)
+check("a key that Claude Code would bill is no plan", got["claude"] == "key" and got["chatgpt"] == "in", got)
+asked.clear(); configure.look(False, wait=1.5)
+check("only the voice is a question: only Codex is looked at", asked == ["chatgpt"], asked)
+
+
+# ---- the whole way, with somebody who presses Enter ----
+def go(*args, found=None, answer=()):
+    answer, said, looked, real = list(answer), [], [], builtins.input
+    configure.look = lambda brain=True, **k: looked.append(brain) or found
+    configure.local = lambda a: dict(use="local", model="m", address="http://127.0.0.1:1234/v1")
+    configure.print = lambda *a, **k: said.append(" ".join(map(str, a)))
+    builtins.input, sys.argv = lambda q="": answer.pop(0), ["configure.py", *args]
+    try:
+        configure.main()
+    finally:
+        builtins.input = real
+    s = parts.read()
+    return s["brain"]["use"], s["voice"]["use"], len(answer), looked
+
+
+def fresh(): parts.FILE.unlink(missing_ok=True)
+
+
+for name, found, want in (("both plans", pc("in", "in"), ("claude", "chatgpt")), ("only Claude", pc("in"), ("claude", "local")), ("only ChatGPT", pc(chatgpt="in"), ("chatgpt", "chatgpt")), ("only a model at home", pc(card=24, servers=three), ("local", "local")), ("nothing found out", {}, ("claude", "chatgpt"))):
+    fresh(); got = go(found=found, answer=["", ""])
+    check(f"Enter twice, {name}", got[:3] == (*want, 0), got)
+fresh(); got = go("--yes", found=pc(chatgpt="in"))
+check("--yes never looks, and is the same on every PC", got == ("claude", "chatgpt", 0, []), got)
+fresh(); got = go("--yes", "--brain", "local", found={})
+check("  with a model at home: the voice at home", got == ("local", "local", 0, []), got)
+fresh(); got = go("--brain", "claude", found=pc("in"), answer=[""])
+check("the brain is said: one question, one look", got == ("claude", "local", 0, [False]), got)
+parts.FILE.write_text('[brain]\nuse = "chatgpt"\n\n[voice]\nuse = "none"\n', "utf-8")
+got = go(found=pc("in"), answer=["2", "", ""])
+check("choose again, and Enter: what he had stays", got[:3] == ("chatgpt", "none", 0), got)
+got = go("--voice", "local", found={})
+check("only the voice is said: no question and no look", got == ("chatgpt", "local", 0, []), got)
+
+print(f"{good}/{good + bad}")
+sys.stdout.flush(); os._exit(bad > 0)         # one pretend sign-in still hangs, on purpose

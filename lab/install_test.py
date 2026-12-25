@@ -778,8 +778,9 @@ def choosing():
     import parts
     asked, said, file, ollama = [], [], parts.FILE, ("Ollama", "http://127.0.0.1:11434/v1")
 
-    def go(*args, answer=(), found=(), card=0, sizes=None):
-        """found: what each look for servers sees."""
+    def go(*args, answer=(), found=(), card=0, sizes=None, signed="in"):
+        """found: what each look for servers sees. signed: both sign-ins, see accounts.state."""
+        configure.look = lambda *a, **k: dict(claude=signed, chatgpt=signed, card=card, keys=[], servers=[])
         answer, found, real = list(answer), list(found), builtins.input
         asked.clear(), said.clear()
         configure.servers, configure.card, configure.quick = lambda: found.pop(0) if found else [], lambda: card, lambda *a: False
@@ -801,7 +802,7 @@ def choosing():
         finally:
             builtins.input = real
     s = go(answer=["", ""])
-    check("Enter twice: Claude and the live voice", s["brain"]["use"] == "claude" and s["voice"]["use"] == "chatgpt", said)
+    check("both signed in, Enter twice: Claude and the live voice", s["brain"]["use"] == "claude" and s["voice"]["use"] == "chatgpt", said)
     had = '[brain]\nuse = "local"\nmodel = "m"\neffort = "none"\n\n[thinker]\nuse = "claude"\n\n[voice]\nuse = "local"\nname = "Zira"\n\n[ears]\nuse = "large"\n\n[addons]\nleave_out = ["media"]\n'
     file.write_text(had, "utf-8")
     go(answer=[""])

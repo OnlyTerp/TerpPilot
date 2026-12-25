@@ -102,6 +102,7 @@ TESTS.insert(21, "monitors_test.py")
 TESTS.append("far_test.py")
 TESTS.append("questions_test.py")       # a yes that comes too soon
 TESTS.insert(1, "nearby_test.py")          # with "window" it clicks through the settings page in a Chrome
+TESTS.append("setup_questions_test.py")
 
 
 def name(test): return re.sub(r"_test$", "", Path(test.split()[0]).stem)
