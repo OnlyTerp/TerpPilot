@@ -501,7 +501,7 @@ def this_pc() -> list[str]:
             return m[1].strip() if m else ""
         except OSError:
             return ""
-    version = next((p.read_text("utf-8").strip() for p in (HERE.parent / "VERSION", HERE / "VERSION") if p.is_file()), "")
+    version = (HERE / "VERSION").read_text("utf-8").strip()
     git = run("git", "-C", str(HERE), "rev-parse", "--short", "HEAD") if shutil.which("git") else ""
     ram, cpu = first("/proc/meminfo", r"^MemTotal:\s*(\d+)"), first("/proc/cpuinfo", r"^model name\s*:\s*(.+)")
     cards = [re.sub(r"^\S+ (?:VGA compatible controller|3D controller|Display controller): ", "", x) for x in run("lspci").splitlines() if re.search(r"VGA|3D contr|Display contr", x)]

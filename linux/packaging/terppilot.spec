@@ -1,11 +1,11 @@
-# For Fedora. Not tried yet: written from the Fedora packaging guidelines. Version needs a published one.
+# For Fedora. The tags v... are those of the Windows program, so this one waits for a tag linux-v... Not tried yet: written from the Fedora packaging guidelines. Version comes from linux/VERSION: rpmbuild --define "_specdir $PWD/linux/packaging" -ba linux/packaging/terppilot.spec
 Name:           terppilot
-Version:        0.5.0
+Version:        %(cat %{_specdir}/../VERSION)
 Release:        1%{?dist}
 Summary:        Voice assistant that works in your own apps
 License:        Apache-2.0
 URL:            https://github.com/OnlyTerp/TerpPilot
-Source0:        %{url}/archive/refs/tags/v%{version}.tar.gz
+Source0:        %{url}/archive/refs/tags/linux-v%{version}.tar.gz
 BuildArch:      noarch
 BuildRequires:  desktop-file-utils
 Requires:       python3 >= 3.10
@@ -20,7 +20,7 @@ yourself, without sudo: it gets speech and connects a model for longer
 requests, and asks before each download.
 
 %prep
-%autosetup -n TerpPilot-%{version}
+%autosetup -n TerpPilot-linux-v%{version}
 
 %build
 

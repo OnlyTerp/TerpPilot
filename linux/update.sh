@@ -16,8 +16,8 @@ main() {                                        # in a function, so that bash ha
     printf '\n  Looking for a newer version\n'
     GIT_TERMINAL_PROMPT=0 git -C "$top" pull --ff-only --quiet || stop 'That did not work. The lines above say why. Nothing was changed.'
     now=$(git -C "$top" rev-parse HEAD)
-    if [[ $was == "$now" ]]; then printf '    This is the newest version already: %s\n\n' "$(cat "$top/VERSION")"; exit 0; fi
-    printf '    Now it is %s. What is new:\n' "$(cat "$top/VERSION")"
+    if [[ $was == "$now" ]]; then printf '    This is the newest version already: %s\n\n' "$(cat "$here/VERSION")"; exit 0; fi
+    printf '    Now it is %s. What is new:\n' "$(cat "$here/VERSION")"
     git -C "$top" log --no-merges --format='      %s' "$was..$now" -- linux | head -n 20
     "$here/install.sh" --keep || exit 1
     printf '  Quit TerpPilot and start it again, if it is running.\n\n'
