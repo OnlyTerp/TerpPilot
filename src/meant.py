@@ -1,0 +1,60 @@
+"""Dictation: the words of the commands in their everyday meaning. "The last comma is wrong" is about a comma and does not ask for one.
+
+dictate.written() asks here before a rule changes anything. When in doubt it stays as it was said: a missed command costs a word, a wrong one spoils somebody's text.
+"""
+import re
+
+ONE = r"(?:a|an|one|another|every|each|any|some|the|this|that|our|my|your|his|her|their|its)"
+SORT = r"(?:big|huge|giant|large|small|little|tiny|long|red|green|black|white|blue|bold|double|single|complete|total|utter|proper|real|classic|silly|odd|lone|and)"
+SPARE = r"(?:missing|extra|stray|trailing|leading|unnecessary|misplaced|more|added|serial|oxford|single|classic)"
+NTH = r"(?:first|second|third|last|final|next|other|only)"
+NONE = r"\b(?:there(?: is|'s|\u2019s| was)|with|needs|has|had) no $"
+TALK = re.compile(r"-\w| (?:separated|delimited|splices?|keys?|characters?|symbols?|signs?|placement|rules)\b", re.I)          # "comma-separated", "a comma splice"
+ASKS = re.compile(r"(?:(?:and|so|but|or|well|okay|ok),? )?(?:is|are|was|were|do|does|did|can|could|should|would|will|shall|may|have|has|what(?! a\b)|who|where|when|which|whose|why|how)\b", re.I)
+BODY = re.compile(r"\b(?:liver|lungs?|breast|prostate|rectum|rectal|bowels?|stomach|kidneys?|polyps?|cancer|tumou?rs?|biops\w+|intestin\w+|spleen|pancreas|lower|upper|sigmoid|transverse|ascending|descending)\b", re.I)
+SPOT = re.compile(rf"\b{ONE} (?:{SORT} |{SPARE} |{NTH} )*(?:{SORT}|{SPARE}) $", re.I)
+GAP = re.compile(rf"\b{ONE} {SPARE} $|\b(?:oxford|serial) $", re.I)
+COUNTED = re.compile(rf"\b{ONE} (?:{NTH}) $", re.I)
+SMALL_TO = r"(?:want|wants|wanted|need|needs|needed|have|has|had|going|try|trying|tried|like|able|got|ready|time|ways?|how)"
+# What stands before "to", "for", "of" or "with" when that word belongs to it: "who do I talk to to cancel it"
+OWN = dict(to=r"(?:talk|speak|spoke|listen|refer|reply|write|wrote|belong|forward|used|go|next|look|turn|relate|respond|object|return|move|moved|send|sent|give|gave|show)(?:s|ed|ing|en)?",
+           of=r"\w+", **{"for": r"(?:wait|ask|look|pay|paid|care|vote|fight|stand|hope|known|here|there|are|is|live|search|apply|applied|run|sit)(?:s|ed|ing)?", "with": r"(?:come|came|go|went|gone|live|work|talk|deal|agree|play|spoke|met|meet|start|end|left|stay|fine|okay)(?:s|ed|ing)?"})
+
+
+def twice(m):
+    """The the plan. But "so do I, I think", "who do I talk to to cancel it", "he got an A, a B" and "my, my" are no slips."""
+    word, comma, before, after = m[1].casefold(), "," in m[0], m.string[max(0, m.start() - 40):m.start()].casefold(), m.string[m.end():m.end() + 12].casefold()
+    said = re.search(r"([\w'\u2019]+) $", before)
+    said, start = said[1] if said else "", not before.strip() or before.rstrip()[-1] in ".!?;:"
+    if re.match(r"-\w", after):                                     # "go to to-do lists"
+        stay = True
+    elif word in ("i", "we"):
+        stay = comma and bool(re.fullmatch(r"or|nor|than|as|not|do|does|did|am|are|was|were|can|could|will|would|shall|should|have|had|may|might|must|\w+n['\u2019]t", said)) \
+            or bool(re.search(r"\b(?:so|neither|nor) (?:do|did|am|are|was|were|can|could|will|would|should|have|had) $|\bthan $|\byou and $" + r"|[\w,] and $" * comma, before))
+    elif word == "a":
+        stay = not start and (m[1] == "A" or bool(re.fullmatch(r"an|vitamin|plan|group|option|type|grade|hepatitis|part|team|building|gate|column|case|unit|section|class", said)))
+    elif word == "my":
+        stay = start and bool(re.match(r",? (?:what|how|look|you|aren|isn|that|this|it)", after))
+    elif word in OWN:
+        stay = (not re.fullmatch(SMALL_TO, said) if comma else bool(re.fullmatch(OWN[word], said))) and (word != "of" or comma or after.startswith(" course"))
+    else:
+        stay = False
+    return m[0] if stay else m[1]
+
+
+def noun(m):
+    """Is it the name of a sign here, and no order to write one?"""
+    name = m[0].strip(" ,.?!:").casefold()
+    before, after = m.string[max(0, m.start() - 200):m.start()], m.string[m.end():m.end() + 30]
+    before += re.match(r"[,.]?\s*", m[0])[0]
+    if TALK.match(after) and not re.search(r"[.?!,:]$", m[0]) or re.search(NONE, before, re.I) or re.search(r"\bwords $", before, re.I):
+        return True
+    ends = not after.strip()
+    if name == "comma":
+        return bool(GAP.search(before) or COUNTED.search(before) and (ends or m[0].rstrip()[-1] in ".!?" or after[:1] in tuple(".!?")) or re.search(r"(?:^|[.!?\n]\s*|\b(?:no|add|added|insert|inserted|remove|removed|delete|deleted|use|using) )$", before, re.I) and re.match(r" (?:after|before|between|to|from|as)\b", after, re.I))
+    if name == "colon":                                             # that rule only asks for a mark behind it, and lists of organs have them as well
+        return bool(re.search(r"\b(?:and|or) $", before, re.I) or COUNTED.search(before) or BODY.search(re.split(r"[.!?\n]", before)[-1]))
+    if name.startswith("full"):
+        return bool(SPOT.search(before))
+    asked = name.startswith("question") and ASKS.match(re.split(r"[.!?\n]\s*", before)[-1])          # "Is it the red one or the blue question mark"
+    return not asked and bool(SPOT.search(before) or COUNTED.search(before) and not ends)

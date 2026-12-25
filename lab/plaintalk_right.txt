@@ -1,0 +1,24 @@
+# Changes to lab/plaintalk.txt that are right, one to a line. Read by lab/plaintalk_test.py.
+#     was => becomes                       right wherever it happens
+#     some words :: was => becomes         right only in a line that has these words
+# Capitals do not count, and nothing behind the arrow means that the words go. "python lab/plaintalk_test.py new" prints what is not here yet, ready to be copied: read each one first.
+# A wrong one never belongs here. It belongs to the rule that made it.
+um =>
+um, =>
+uh =>
+uh, =>
+um can => can
+um i => i
+should, uh, => should
+met at the um the old mill :: um the =>
+met at the, um, the old mill :: the, um, =>
+the the door :: the =>
+the the shelf :: the =>
+want to to go :: to =>
+and, and then he :: and, and => and
+and and then he :: and =>
+let's say monday, no, tuesday :: monday, no, tuesday, => tuesday
+we need four chairs, no, make that six chairs, :: four chairs, no, make that =>
+make that six chairs, for the :: chairs, => chairs
+we need four chairs no make that six chairs :: four chairs no make that =>
+it is ten euros, sorry, eleven euros :: ten euros, sorry, =>

@@ -97,6 +97,23 @@ PROSE = """Thanks for the call yesterday. I went over the numbers again and I th
 measure them, no matter how long it takes. My sister is coming on Sunday and we will make it a long weekend. If you want, I can change it to two rooms. That's all right for me, either way. No worries if not, I mean, we have time.
 The new line at the airport was very long. We were told to make that turn at the bridge, and in quotes from the paper they said the same. The period after the war was hard. She is not only right, but also kind."""
 
+# the words of the commands, where nobody gives a command
+WRITTEN |= {stays: stays for stays in (
+    "There is still a big question mark over the funding.", "The missing question mark at the end changes the meaning.", "He drew a red question mark on the wall.", "There is no question mark in that sentence.", "An odd exclamation point here and there does no harm.",
+    "What a big full stop that is.", "The words full stop mean the end of the matter.", "The first semicolon is fine, the other one is not.", "That tattoo is a small semicolon on her wrist.",
+    "We use the Oxford comma in all our letters.", "A missing comma cost the company a lot of money.", "The file is comma separated.", "Save it as comma-separated values, please.", "It is a classic comma splice.", "I would drop the second comma.", "Remove the extra comma from the last line.",
+    "Comma after the city, no comma after the street.", "The parser stops at the first colon.", "Cancer of the liver and colon.", "Tests of the breast, liver, colon, and lung came back clean.", "The pain is in the lower colon.",
+    "The first bullet point on slide three is wrong.", "On to the next bullet point, then.", "Bullet point lists are easy to scan.", "There was no new paragraph in the story of his life.", "The song's next line always makes me cry.", "New line managers get two days of training.",
+    "Why is the word fresh in quotes?", "She said it in quotes, with her fingers in the air.", "I sent a quote on Monday and they said the end quote was too high.", "Open quote requests are on page two. Close quotes with the same mark.",
+    "All caps must be tightened by hand.", "All caps on the shelf are from last year.", "Uh-oh, I think I broke it.", "Uh-huh, that's what she told me too.", "Uh huh, I heard you.",
+    "So do I, I think.", "You and I, I believe, are the only ones left.", "Neither do we, we just hide it better.", "Who do I talk to to cancel a transfer?", "There's nothing I look forward to, to be honest.", "That is what friends are for, for better or worse.", "The things I'm proud of, of course, are not for sale.",
+    "He got an A, a B and two Cs.", "Plan A, a picnic in the park, is off.", "My, my, look at you!", "I have to go to to-do lists for that.", "See Vol. 12, No. 4, page 30.", "Yahoo! mail is down.",
+    "Only Owen ever saw it, and he was a real whaleman. I mean Captain Hardy.", "We use a .NET service and a small .PDF viewer.", "I like grok but it is slow.", "My name is j a c o b s.", "- Milk\n- Eggs")}
+WRITTEN |= {        # and these are still commands
+    "Is that the last question mark": "Is that the last?", "Should I take the red one or the blue question mark": "Should I take the red one or the blue?", "Is anything missing question mark": "Is anything missing?", "Monday the second full stop we meet at noon": "Monday the second. We meet at noon",
+    "I like the red comma the green comma and the blue.": "I like the red, the green, and the blue.", "The answer is no comma we can't": "The answer is no, we can't", "What we need colon, milk": "What we need: milk", "Thanks. And then .So": "Thanks. And then. So",
+    "So I, I think we should go.": "So I think we should go.", "And we, we went for for a walk with with Tom.": "And we went for a walk with Tom.", "I want to to go.": "I want to go.", "We need to, to go.": "We need to go.", "Open grok but please.": "Open Grokbot please.", "Start o b s now.": "Start OBS now.",
+}
 
 def rules():
     for heard, want in WRITTEN.items():
@@ -106,6 +123,8 @@ def rules():
     plain = lambda w: w in common
     check("his own words", written("I showed it to Yvuz and Yovuz's friend, in Excaladr and cloud code, on kubernetes.", own, plain), "I showed it to Yavuz and Yavuz's friend, in Excalidraw and Claude Code, on Kubernetes.")
     check("his own words leave others alone", written(flat + " Is this yours? The cloud is an extra drawer.", own, plain), flat + " Is this yours? The cloud is an extra drawer.")
+    d = dictate.Dictation(Fake()); d.old = "- Milk\n- A" + " long point of the list" * 20 + "\n- Eggs"; check("a list goes on: no point loses its dash", d.all("and bread"), d.old + " and bread")
+    d.old = ""; check("a dash the listener puts in front is still taken away", d.all("- Hello there."), "Hello there.")
     check("a word spelled out", [dictate.new_word(t) for t in ("Add Y-A-V-U-Z to my words.", "add Terp Pilot to my word list", "Add milk to the list.")], ["Yavuz", "Terp Pilot", None])
     said, same = "so i think we should not pay the 40 dollars because the lamp is broken", dictate.same_meaning
     check("tidying may mend", same("so i think we we should not pay the 40 dollars because the lamp is broke", "I think we should not pay the 40 dollars because the lamp is broken."))
