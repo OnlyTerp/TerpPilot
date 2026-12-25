@@ -2,7 +2,8 @@
 No model, no window, no sound: the same stand-ins as in soak_test.py.
 
     python lab/weigh.py                 all of it, about two minutes
-    python lab/weigh.py load idle       only these parts: load first idle disk
+    python lab/weigh.py load idle       only these parts: load first idle disk shell
+    python lab/weigh.py shell           the windows, which needs Electron and shows them for half a minute, so on a desktop of its own: python lab/aside.py lab/weigh.py shell
     python lab/weigh.py out=FILE        and as JSON into that file
 """
 import importlib.metadata, json, os, re, shutil, subprocess, sys, tempfile, threading, time
@@ -90,6 +91,35 @@ def disk():
     e = SRC / "shell/node_modules/electron/dist"
     return dict(packages=round(sum(out.values()), 1), each=sorted(out.items(), key=lambda x: -x[1])[:35], files=sorted(big, key=lambda x: -x[1]),
                 electron=e.is_dir() and dict(all=mb(size(e)), files=sorted(((str(f.relative_to(e)), mb(f.stat().st_size)) for f in e.rglob("*") if f.is_file()), key=lambda x: -x[1])[:15], locales=mb(size(e / "locales"))))
+
+
+def shell():
+    """The windows' program, with nothing behind it: at rest, with the settings open, and after they were closed."""
+    import app, psutil
+    out = Path(tempfile.mkdtemp(prefix="weigh-shell-")); server = app.Server(port=46990); server.run(); t = time.perf_counter()
+    p = app.shell(server.port, server.key, out / "shell.json", "--test", "--spare=6", captured=True); got = {}
+
+    def until(ok, wait=30):
+        end = time.perf_counter() + wait
+        while time.perf_counter() < end and not ok(): time.sleep(.005)
+        return bool(ok())
+    panel = lambda: (getattr(server, "windows", None) or {}).get("panel")
+
+    def now(seconds=5):
+        alive = [q for q in [psutil.Process(p.pid)] + psutil.Process(p.pid).children(recursive=True) if q.is_running()]
+        cpu = {q: sum(q.cpu_times()[:2]) for q in alive}; time.sleep(seconds)
+        kind = lambda q: next((a[7:] for a in q.cmdline() if a.startswith("--type=")), "main")
+        rows = [(kind(q), round(q.memory_info().private / 2**20, 1), round(100 * (sum(q.cpu_times()[:2]) - cpu[q]) / seconds, 1)) for q in alive if q.is_running()]
+        return dict(mb=round(sum(r[1] for r in rows), 1), cpu_percent=round(sum(r[2] for r in rows), 1), each=rows)
+
+    def opened(page):
+        t = time.perf_counter(); server.push(t="shell", do="open-panel", page=page); return until(panel) and round(time.perf_counter() - t, 3)
+    try:
+        got["there"] = until(lambda: getattr(server, "windows", None)) and round(time.perf_counter() - t, 2); time.sleep(6); got["at rest"] = now()
+        got["settings open after"] = opened("settings"); time.sleep(2); got["open"] = now(); server.push(t="shell", do="close-panel"); time.sleep(.5)
+        got["just closed"] = now(3); got["given back"] = until(lambda: not panel(), 15); time.sleep(2); got["later"] = now(); got["open again after"] = opened(""); time.sleep(1); got["and open"] = now(3)
+    finally: server.push(t="shell", do="quit"); time.sleep(1); p.poll() is None and p.kill()
+    return got
 
 
 if __name__ == "__main__":
