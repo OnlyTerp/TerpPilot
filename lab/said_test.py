@@ -32,6 +32,7 @@ QUOTES = {
     "what he counts into a table, see count_test.py": "blue mugs, fourteen, tea towels, six, no, sixteen",
     "what it does not do": "Remember my password",
     "half a sentence, as an example": "send the invoice|in Paint|This|these three|there",
+    "what the add-on sums is asked, which is off here: its own test in addons/sums has it": "What's 18 percent of 240?|72 Fahrenheit in Celsius.|3 PM in Tokyo, my time.|2 plus 3 times 4",
     "what the Minecraft teammate is told, which is off here: its own tests in addons/mate have it": "Build a wall from here to there, three high.|a bridge over this water|a house like that one, over there|make the roof from spruce|copy this side to the other side|tear that down|here|Higher|not there|a bit to the left|follow me|Get us ready for the night|Put 20 cobblestone in my chest|take two dirt out of my chest|Guard me",
 }
 QUOTES = {k: why for why, all_ in QUOTES.items() for k in keys(all_)}

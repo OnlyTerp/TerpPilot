@@ -46,6 +46,7 @@ In Counter-Strike 2 and Dota 2 it knows your numbers the same way: "How much hea
 - "Show numbers." Everything that can be pressed gets a small number: "click 14", "type hello into 7". Where a window shows no buttons, say "grid".
 - "Mute me." "Camera off." "Leave the call." In Zoom, Teams, Meet, Discord or Slack, whatever window is in front.
 - "Say that again." "Go on." "What did you just do?" "What time is it?"
+- "What's 18 percent of 240?" "72 Fahrenheit in Celsius." "3 PM in Tokyo, my time." In English, worked out on this PC, once you switch the add-on **sums** on in the settings. Gallons, pints and cups are American. No currencies, and "2 plus 3 times 4" goes to the brain, because which comes first is a guess.
 
 ## It plans the steps
 

@@ -100,6 +100,7 @@ TESTS.insert(21, "monitors_test.py")
 
 
 TESTS.append("far_test.py")
+TESTS.append("sums_test.py")          # the add-on, and Windows' own clock for other places
 TESTS.append("questions_test.py")       # a yes that comes too soon
 TESTS.insert(1, "nearby_test.py")          # with "window" it clicks through the settings page in a Chrome
 
