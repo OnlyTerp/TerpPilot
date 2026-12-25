@@ -200,8 +200,13 @@ def prices(text, spots=()):
             out[-1].update(upto=value, per=alike or out[-1]["per"], span=(out[-1]["span"][0], m.end()))
             continue
         unit = UNIT.match(back)
-        p["kind"] = ("post" if BY_POST.match(back) or FOR_POST.search(near) else "unit" if unit or IS_UNIT.search(near) else "old" if WAS.search(near) else
-                     "old" if WAS_BEHIND.match(back) else "aside" if ASIDE.search(near) or BEHIND.match(back) else "each" if SINGLE.match(back) else "now")
+        # words on the line above are about this price only if they are nothing else but its label: "Coupon", but not "20% off" and "Free delivery"
+        own = near.strip() if near.strip() and not text[text.rfind("\n", 0, m.start()) + 1:m.start()].strip("( ") else ""
+        label = bool(own) and not LABEL.fullmatch(own)
+        p["kind"] = ("post" if BY_POST.match(back) or FOR_POST.search(near) and not label else "unit" if unit or IS_UNIT.search(near) else "old" if WAS.search(near) else
+                     "old" if WAS_BEHIND.match(back) else "aside" if ASIDE.search(near) and not label or BEHIND.match(back) else "each" if SINGLE.match(back) else "now")
+        if label and p["kind"] == "now" and ASIDE.search(near) and "%" not in own and len(own.split()) < 4:
+            p["odd"] = True                     # "Plus" and "$8" below it: perhaps
         # "$38-45k a year", "$38,000 - 45,000": the sign stands there only once
         if m["s"] and p["kind"] == "now" and (up := UPTO.match(back)):
             top = round(amount(up["n"]) * times(up["k"]), 2)
@@ -218,6 +223,9 @@ def prices(text, spots=()):
         p["start"] = bool(FROM.search(near)) and p["kind"] == "now"
         out.append(p)
     return out
+
+
+LABEL = re.compile(rf"\+?\s*(?:(?:you |extra )?sav(?:e|ings?)|spare|coupon|deposit|cash ?back|taxes|(?:taxes and |booking |service )?fees?|checked bag|trade.?in(?: value)?|(?:used|new|refurbished|renewed|offers)(?: from)?|(?:standard |estimated |est\.? )?{POSTS}(?: (?:costs?|fee|from))?)\s*:?", re.I)
 
 
 def worded(text):
@@ -308,7 +316,7 @@ def home(address, base=""):
         address = urljoin(address, unquote(inner)) if inner else address
     p = urlsplit(address)
     path = re.sub(r"/(?:ref=|;)[^/]*", "", p.path).rstrip("/")
-    asin = re.search(r"/(?:dp|gp/product|itm)/(\w+)", path)          # what stands in front of it is only its name, and that changes
+    asin = re.search(r"/(?:dp|gp/product|itm)/((?=\w*\d)\w+)(?=/|$)", path)          # what stands in front of it is only its name, and that changes
     rest = urlencode(sorted((k, v) for k, v in parse_qsl(p.query) if not IGNORED.match(k)))
     return p.netloc.casefold().removeprefix("www.") + (asin[0] if asin else path) + ("?" + rest if rest else "")
 

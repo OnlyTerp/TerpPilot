@@ -9,7 +9,7 @@ sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import page, results as R
 from pc import Trouble
 from pilot import Unsure
-from results_rows import PAGES, ROLES
+from results_rows import MORE, PAGES, ROLES
 bad, clock = [], time.perf_counter
 
 
@@ -19,7 +19,7 @@ def check(what, ok, more=""):
 
 
 def rows(name):
-    return [dict(id=n, role=ROLES[r], at=(a, b, c, d), label=label, value=v[0] if v else "", enabled=True, selected=None, web=True, el=None) for n, (r, a, b, c, d, label, *v) in enumerate(PAGES[name])]
+    return [dict(id=n, role=ROLES[r], at=(a, b, c, d), label=label, value=v[0] if v else "", enabled=True, selected=None, web=True, el=None) for n, (r, a, b, c, d, label, *v) in enumerate((PAGES | MORE)[name])]
 
 
 def raised(kind, do):
@@ -85,6 +85,33 @@ def lists():
     for n in ("shop", "list", "flights", "jobs", "messy", "table", "hotels", "nolink"):
         t = R.cards(page.tidy(rows(n)), ()); check(f"the same from Page.body: {n}", t and [(i.key, i.price, i.old, i.rating, i.free, i.ad) for i in t] == [(i.key, i.price, i.old, i.rating, i.free, i.ad) for i in ALL[n]], t)
     check("nothing, and nearly nothing", R.cards([]) is None and R.cards(rows("shop")[:9]) is None)
+
+
+def layouts():
+    """Other ways to lay out a list, and sums on it that are not the price."""
+    six = [120, 114, 130, 118, 109, 145]
+    for n, why, want, best in (
+            ("above_text", "prices above the names, and the last name has no price behind it", [24.5, 19.99, 89, 45, 12.75, 60, 15.25, 33], "Ember night light, $12.75"), ("flight_bag", "a bag is not the flight", [189, 142, 221, 98, 175], "Tern Airways, 12:00 – 20:10, €98"),
+            ("flight_table1", "the head of a table is no flight", [189, 142, 221, 98, 175], "of the 5 on this page is Tern Airways"), ("jobs", "a bonus is no wage, and up to 70,000 does not say how little", [38000, 22, 52000, 18.5, None, 4200], None), ("jobs_dash", "$38-45k", [38000, 52000, 60000, 41000, 39000], "Night baker, from $38,000 a year"),
+            ("ads", "free, or best offer", [120, 85, 60, 45, 0, None], "Piano"), ("bids", "a bid, and a price to buy at once", [12.5, 31, 8, 22, 5.5], "Tool chest, £5.50"), ("saas", "from $9/month", [9, 12, 7, 15, 11], "Notefinch, from $7 a month"), ("phones", "what is paid at the start is not the price", [20, 35, 12, 28], "Pebble S, $12 a month"),
+            ("coupon", "a coupon whose figure stands alone", [49.99, 35, 62.5, 18, 27], None), ("coupon2", "the price with a coupon", [49.99, 35, 62.5, 18, 27], "Dune scale, $18"), ("members", "what members pay", [49.99, 35, 62.5, 18, 27], "Dune scale, $18."), ("lowest30", "the lowest one in 30 days", [49.99, 35, 62.5, 18, 27], "Dune scale, €18."),
+            ("used", "used ones", [49.99, 35, 62.5, 18, 27], "Dune scale, $18."), ("rent", "a month and a week", [920, 1100, 610, 1400], "Garden studio, £610 a month"), ("stays", "a night, and all of it", [92, 110, 61, 140], "Garden studio, $61 a night"), ("hotel_total", "all of it, and a night", [120, 95, 60, 150, 88], "Pension Cove, $60 a night"),
+            ("indian", "1,24,999", [124999, 89990, 210500, 4999], "Heron fan, ₹4,999"), ("million", "$1.25M", [1250000, 895000, 2000000, 640000], "Lane cottage, $640,000"), ("grocery", "the price of a kilo and of one egg", [1.89, 2.49, 8.99, 2.29, 3.19], "Oat flakes, €1.89"), ("hebrew", "postage in a language it does not know: no answer", [49.99, 35, 62.5, 18, 27], None),
+            ("mixed_extra", "refurbished, cash back, a lid", [49.99, 35, 62.5, 18, 27, 14], None), ("noisy_text", "names that begin like a button", [74.99, 12.5, 30, 18.75, 9.99, 45], "Watch strap, $9.99"), ("brasil2", "ten times a tenth", [x + .9 for x in six], "Watch strap, R$109.90"), ("supcents", "small raised cents", [20.99, 14.99, 30.99, 18.99, 9.99, 45.99], "Watch strap, $9.99"),
+            ("trips", "another price for children: no answer", [120, 95, 60, 150, 88], None)):
+        got = R.cards(rows("more " + n), ()) or []; check(f"{why}: every price", [i.price for i in got] == want, [(i.name, i.price) for i in got])
+        said = ""
+        try: said = R.answer(got, dict(act="best", by="price"), True)
+        except Unsure: pass
+        check(f"{why}: the cheapest", best in said if best else n == "mixed_extra" or not said, said)
+    check("three prices each, and none of them is the price", not R.cards(rows("more formats"), ()))
+    check("names are whole", [i.name for i in R.cards(rows("more jobs"), ())][0] == "Night baker" and R.cards(rows("more noisy_text"), ())[0].name == "New Balance runner")
+    check("two things whose addresses begin alike are two", R.home("https://a.example/itm/bike-red") != R.home("https://a.example/itm/bike-blue"))
+    for text, want, old in (("$49.99\nMembers pay $39.99", 49.99, None), ("$49.99\nShipping $5", 49.99, None), ("$600\n$80/mo", 600, None), ("$1,299.00 $999.00", 999, 1299), ("$49.99 RRP\n$39.99", 39.99, 49.99), ("$12\nNight lamp", 12, None), ("$18\n2 for $27", 18, None), ("$12.50 x 4\n$50", 50, None), ("$5\nCan opener", 5, None)):
+        now, was, _ = R.costs(R.prices(text)); check(f"{text!r}", now and (now["value"], was and was["value"]) == (want, old) and now["per"] == "", (now, was))
+    for line in ("20% off", "Best value", "Discount", "Free delivery", "Laptop bag", "Night owl club", "Free returns, no taxes", "4 x"):
+        now, was, _ = R.costs(R.prices(f"Lamp\nIn stock\n{line}\n$80\n$100")); check(f"{line!r} above the price does not hide it", now and was and (now["value"], was["value"]) == (80, 100) or now and now["value"] == 80, (now, was))
+    check("which one counts is not clear, so it is not compared", raised(Unsure, lambda: R.pick([R.Item("a", "a", price=20, low=20, money="$", sure=False), R.Item("b", "b", price=30, low=30, money="$")], "price")))
 
 
 def screens():
@@ -205,5 +232,5 @@ def pages_too():
 if __import__("os").environ.get("TERPPILOT_LAB") == "hidden" and "page" not in sys.argv: sys.argv.append("page")         # lab/hidden.py wants the part with a browser
 if "page" in sys.argv: pages_too()
 else:
-    for part in (money, keys, lists, screens, answers, words_alone, opening): part()
+    for part in (money, keys, lists, layouts, screens, answers, words_alone, opening): part()
 print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.exit(bool(bad))
