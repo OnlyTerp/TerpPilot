@@ -57,6 +57,13 @@ said, now = run('[brain]\nuse = "api"\naddress = "https://api.example.com/v1"\nm
 check("  a file without a key: only another model, and the key is the same as before", now["brain"] == dict(use="api", maker="openai", key="OPENAI_API_KEY", address="https://api.example.com/v1", model="b"), (said, now))
 said, now = run('[brain]\nuse = "api"\n', "--key", "OPENROUTER_API_KEY", "--model", "x/y", "--yes")
 check("  a file that names no service: the key says which one it is, and it does not go to Anthropic", now["brain"] == dict(use="api", maker="openai", key="OPENROUTER_API_KEY", address="https://openrouter.ai/api/v1", model="x/y"), (said, now))
+for old, named in (('maker = "anthropic"\n', "with"), ("", "without")):
+    said, now = run(f'[brain]\nuse = "api"\n{old}key = "ANTHROPIC_API_KEY"\nmodel = "claude-opus-5-6"\n', "--key", "OPENAI_API_KEY", "--yes")
+    check(f"  the key of another service alone, {named} a maker in the file: it asks for the model, and that key goes nowhere else", "Say which model" in said and now["brain"]["key"] == "ANTHROPIC_API_KEY", (said, now))
+said, now = run(had, "--key", "ANTHROPIC_API_KEY", "--yes")
+check("  and the other way round: a key for Anthropic is not sent to OpenRouter", now["brain"]["maker"] == "anthropic" and "address" not in now["brain"] and "extra" not in now["brain"], (said, now))
+said, now = run(had, "--key", "OPENROUTER_API_KEY_2", "--yes")
+check("  a second key for the same service: all the rest stays", now["brain"]["address"] == "https://openrouter.ai/api/v1" and now["brain"]["model"] == "a/b" and "extra" in now["brain"], (said, now))
 said, now = run('[brain]\nuse = "claude"\neffort = "high"\n', "--brain", "chatgpt", "--yes")
 check("  another brain begins anew", now["brain"] == dict(use="chatgpt"), (said, now))
 
