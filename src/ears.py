@@ -119,13 +119,13 @@ def load(use="auto", device="auto", other=False, want=None, tell=None):
     return model
 
 
-SHORT, ROOM = 1500, 200                   # hundredths of a second the model is given at least, and how much silence behind his last word
-BRISK = {"base.en", "small.en"}           # measured with 354 and 244 spoken sentences: as many words right as with all of the filling. Not so tiny.en and distil-large-v3, and with ten seconds none of them
+SHORT, ROOM = 2000, 300                   # hundredths of a second the model is given at least, and how much silence behind his last word
+BRISK = {"base.en", "small.en"}           # measured on Windows with its own voices. base.en, 531 sentences, a third of them quiet and the rest in noise: 355 right with all of it and 355 with twenty seconds, 351 with fifteen. Not so tiny.en and distil-large-v3
 
 
 def brisk(model):
     """The model takes in thirty seconds of sound for every phrase, and behind his words that is nothing but filling. Without a graphics card reading the filling is most of the
-    time he waits. So half of it is left out while take() asks for that; whoever else listens with this model gets it as it always was."""
+    time he waits. So a third of the thirty seconds is left out while take() asks for that; whoever else listens with this model gets it as it always was."""
     whole, model.short = model.encode, threading.local()
 
     def encode(features):
