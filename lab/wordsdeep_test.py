@@ -73,14 +73,15 @@ def yes_and_no():
 
 
 def stops():
-    keep = dict(en="don't stop|do not stop|never stop|stop the music|the bus stop|don't cancel it|stop and think|when does it stop|stop button|unstoppable|non-stop|cancel the order|nonstop|stopwatch",
+    # "non-stop" is not in here: "non, stop" is a French stop, and those are heard in every language
+    keep = dict(en="don't stop|do not stop|never stop|stop the music|the bus stop|don't cancel it|stop and think|when does it stop|stop button|unstoppable|cancel the order|nonstop|stopwatch",
                 de="hör nicht auf|nicht stoppen|stopp nicht|nicht abbrechen|halt das fest|Haltestelle|stopp die Musik", es="no pares|no canceles|para Ana|no para|para mañana|no te detengas", fr="n'arrête pas|ne t'arrête pas|arrête la musique|n'annule pas",
                 pt="não para|não pare|para a Ana|não cancela|para amanhã", it="non fermarti|non smettere|ferma la musica|non annullare")
     for c in LANGUAGES:
         tongue.use(c)
         every(f"{c}: these do not stop it", keep.get(c, "42").split("|"), lambda t: not words.is_stop(t) and words.called_off(t, "job") is None)
         theirs = sorted({s for d in tongue.ALL.values() for s in d["stop"]})
-        every(f"{c}: the stop of every language", [f(s) for s in theirs for f in (str, str.upper, lambda s: s + "!")], lambda t: words.is_stop(t) and words.called_off(t, "job") == "")
+        every(f"{c}: the stop of every language", [f(s) for s in theirs for f in (str, lambda s: "".join(x if x == "\u00df" else x.upper() for x in s), lambda s: s + "!")], lambda t: words.is_stop(t) and words.called_off(t, "job") == "")
     tongue.use("en"); front = "no wait okay hey oh please uh um whoa shit well terp actually".split()
     behind = ["please", "now", "it", "right now", "immediately", "bro", "thanks", "everything", "stop"]
     every("en: a stop between any other small words", [" ".join([*R.choices(front, k=R.randint(0, 6)), R.choice(["stop", "cancel", "stop it", "abort"]), *R.choices(behind[:6], k=R.randint(0, 3))]) for _ in range(300)], words.is_stop)
