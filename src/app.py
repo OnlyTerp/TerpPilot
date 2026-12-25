@@ -3923,7 +3923,7 @@ def main(server=None, data=DATA, more=(), ready=None):
     server.shelled = window is not None
     window = window or edge(server.url, data / "window")
     try:
-        end, hwnd = time.time() + 15, None
+        end, hwnd = time.time() + 60, None      # the first time after the PC was switched on it comes from a hard disk, past a virus scanner. One that ended is not waited for
         if server.shelled:
             left = 6
             while server.socket is None and time.time() < end and (left or window.poll() is None):
@@ -3935,7 +3935,7 @@ def main(server=None, data=DATA, more=(), ready=None):
             if server.socket is None:
                 raise RuntimeError("the TerpPilot window did not open")
         else:
-            while not (hwnd := find_window(window.pid)) and time.time() < end:
+            while not (hwnd := find_window(window.pid)) and time.time() < end and window.poll() is None:
                 time.sleep(.05)
             if not hwnd:
                 raise RuntimeError("the TerpPilot window did not open")
