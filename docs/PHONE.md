@@ -67,9 +67,9 @@ What you allow there is Python, not TerpPilot alone. Another program that runs i
 - **A VPN** on the phone or on the PC may lead past your home network. Switch it off for a moment, or let it allow the local network.
 - **This PC is not in a home network right now** in the settings: it only listens at an address of a private network, such as 192.168.x.x. It looks again every ten seconds.
 - **Windows treats this network as public** in the settings: there it stays closed. If it is your home network, change that in Windows: **Settings**, **Network & internet**, your network, **Private network**. It then opens by itself within about ten seconds. Never do that in a café or a hotel.
-- **"Another program has port 47625":** close that program. TerpPilot tries again by itself.
+- **Another program has port 47625:** close that program. TerpPilot tries again by itself.
 - **It worked yesterday.** Your router may have given the PC another address. The settings show the new one. Pair the phone again there, accept the new certificate, and remove the old entry, because it still counts as one of the five. If your router can keep one address for the PC, that does not happen again.
-- **"cryptography is missing":** close TerpPilot and run `.\install.cmd -Keep`.
+- **cryptography is missing:** close TerpPilot and run `.\install.cmd -Keep`.
 - **It heard nothing, or there is no button to talk:** this PC has no speech model of its own right now. Type, or use the microphone on the phone's keyboard.
 
 ## Switch it off
