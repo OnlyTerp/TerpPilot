@@ -779,6 +779,7 @@ def changes(before, now):
 
 class TerpPilot:
     report = ""                             # what an add-on counted itself, see run()
+    offers = ()                             # what is in the menu that the last step opened, as paths; see menuing.py
     unseen = False                          # see run(); a single step can be done without one
     been = []                               # the addresses that were open in his browser during this call, as the host itself saw them
     opened, leads, sound = 0, None, (0, 0, 0)           # how many presses led to another address; the latest one, while nobody knows that yet; how many steps, how many of those that were served and how many parts of the request the quick way has seen work itself. See arrived()
@@ -1521,7 +1522,7 @@ class TerpPilot:
             if r["back"] and step.get("id") is None:
                 window.keep_paths(r["back"])
             if r["back"]:                       # it only led to another menu
-                self.led = True
+                self.led, self.offers = True, r["back"]
                 self.told.append("In that menu: " + ", ".join(p[-1] + " (on)" * (p[-1] in window.ticks) for p in r["back"]))
         elif do == "menu":
             menus = {e.get("label") for e in window.rows.values() if e["role"] == "MenuItem"}
@@ -1530,11 +1531,12 @@ class TerpPilot:
                 if not r["ok"] and "activated" in r["text"]:        # Windows does not always let another window come to the front. A menu that can be read can be pressed without that
                     r = self.menu_by_name(window, step["path"]) or r
                 if r["ok"] and len(step["path"]) == 1:      # opened a menu to see what is in it
-                    if not window.learn(step["path"], menus):
+                    self.offers = window.learn(step["path"], menus)
+                    if not self.offers:
                         # Some apps close a menu at once unless their window is active. Bring it forward for one read.
                         self.hands.call("bring_to_front", **window.at)
                         r = self.hands.call("invoke_menu", **window.at, path=step["path"])
-                        window.learn(step["path"], menus)
+                        self.offers = window.learn(step["path"], menus)
             self.focus_ms += focus.ms
             if not focus.back:
                 self.emit("focus", lost=True)
@@ -1582,7 +1584,7 @@ class TerpPilot:
             self.typed = self.typed if row["role"] == "Edit" else None
         elif do == "click" and not (self.typed and row["role"] in ("Edit", "Text")):
             self.typed = self.typed if page else None
-        if row and do in ("click", "set", "type") or do in ("key", "menu"):
+        if row and do in ("click", "set", "type") or do in ("key", "menu") and step.get("path") != []:       # that was only a look into a right-click menu
             self.learn(row, window, what, step)
         self.steps.append(dict(step, ms=r["ms"]))
         if java.waits(window.at["window_id"]):
@@ -1820,7 +1822,7 @@ class TerpPilot:
                 window.scroll(str(step.get("way") or "down"), at)
             elif do == "menu" and row:
                 if back := knobs.page_menu(window, step["path"], row, self.check):
-                    self.led = True
+                    self.led, self.offers = True, back
                     self.told.append("In that menu: " + ", ".join(p[-1] for p in back))
             elif do == "key" and "+" not in step["keys"]:
                 window.key(step["keys"])

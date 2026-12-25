@@ -71,6 +71,7 @@ CAN = {
     "dwell": "For somebody who can aim the mouse but not press it: when they say click when I rest the mouse, a pointer that rests clicks by itself until they say stop clicking by itself. Next one is a right click, a double click or a drag works too. Hand all of that over.",
     "spelling": "When they say spell and then letters, or spell mode, those are typed letter by letter, and spell that says a marked word letter by letter. Hand all of that over as they said it.",
     "draw": "You draw anywhere on the screen: circle or point at things, and explain a topic with diagrams, charts and formulas while you talk.",
+    "menuing": "You open a menu by name and read out what is in it, take the third one, right-click a thing by its name, open and close a tree, and go through a list or select the first three in it. Hand all of that over, also just the third one or next item.",
     "strokes": "You drag, move sliders, pan, and draw inside apps such as Excalidraw, with a pointer of your own.",
     "agents": "You message their agents in Claude, Codex and Antigravity directly, as another agent would, read and compare what they answer, pass it on, brief one on another's work, have finished work checked and its tests run, and say who is working or waiting for them.",
     "workers": "You start agents of your own that research, write, code or sort files in the background while you two keep talking.",
