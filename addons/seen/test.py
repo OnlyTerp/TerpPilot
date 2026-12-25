@@ -125,6 +125,19 @@ private.mkdir()
 fails("private list", "walnut")
 private.rmdir()
 
+# what was named goes when he has it forgotten, or puts something on the list before he says "open it"
+ask("wärmepumpe")
+assert a.forget(0) and not a.around() and not real.found
+ask("wärmepumpe")
+private.write_text("forum.example.org\n", "utf-8")
+assert not a.around()
+fails("Say again", "", act="open", n=1)
+private.unlink()
+chrome.execute("insert into urls(url, title, hidden) values(?, 'Zebra', 0)", ("https://example.com/?q=" + "y" * 300000,))
+chrome.execute("insert into visits(url, visit_time) select max(u.id), (select max(visit_time) from visits) from urls u")
+assert "Zebra" in ask("zebra")
+fails("too long", "zebra", act="open")
+
 # a browser that holds its file, one that is in the middle of writing, and one whose file is broken
 chrome.execute("pragma locking_mode=exclusive")
 chrome.execute("begin exclusive")

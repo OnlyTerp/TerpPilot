@@ -62,6 +62,7 @@ class Addon:
         self.on, self.days, self.had, self.broken, self.dirty, self.saved = False, {}, False, False, False, time.monotonic()
         self.past = collections.deque(maxlen=2000)      # what was counted lately, to the minute and only in memory, for "forget the last ten minutes"
         self.last = None                        # when the last look was, if he was at a program that counts
+        self.cuts = 0                           # how often something was forgotten
         if self.file.is_file():
             self.had = True
             try:
@@ -94,9 +95,10 @@ class Addon:
             self.old()
             if not self.on:
                 return
-        was, self.last = self.last, None
-        key = self.at()
+        cuts, was, self.last = self.cuts, self.last, None
+        key = self.at()                         # this may take a while
         with self.lock:
+            was = was if cuts == self.cuts else None        # what lies before a "forget" does not come back
             now, wall = time.monotonic(), time.time()
             self.last = now if key and self.on else None
             if self.last is not None and was is not None and 0 < now - was <= 2.5 * TICK:
@@ -114,13 +116,16 @@ class Addon:
         return front.program(hwnd)
 
     def add(self, key, seconds, now):
-        day = time.strftime("%Y-%m-%d", time.localtime(now))
-        d = self.days.setdefault(day, dict(first=now - seconds, last=now, apps={}))
-        d["apps"][key], d["last"] = d["apps"].get(key, 0) + seconds, now
+        t = time.localtime(now)
+        day, start = time.strftime("%Y-%m-%d", t), max(now - seconds, now - t.tm_hour * 3600 - t.tm_min * 60 - t.tm_sec)        # not from before midnight
+        d = self.days.setdefault(day, dict(first=start, last=now, apps={}))
+        d["apps"][key], d["first"], d["last"] = d["apps"].get(key, 0) + seconds, min(d["first"], start), max(d["last"], now)        # the clock may have been set back
         near = self.past[-1] if self.past else None
         if near and near["key"] == key and near["day"] == day and now - near["from"] < 60:
             near["to"], near["seconds"] = now, near["seconds"] + seconds
         else:
+            if len(self.past) == self.past.maxlen:
+                self.before = max(self.before, self.past[0]["to"])
             self.past.append(dict(key=key, day=day, seconds=seconds, to=now, **{"from": now - seconds}))
         self.dirty = True
 
@@ -264,22 +269,23 @@ class Addon:
             self.past.clear()
             self.past.extend(left)
             self.last = None
+            self.cuts += 1
             self.kept()
         return (f"Your hours in {name} are gone." if app else "Your hours are gone.") + (" I go on counting from now. Say stop counting my hours to end that." if self.on else "")
 
     def forget(self, since):
         """ "Forget the last ten minutes" and "delete everything". What it no longer knows to the minute, from before its last start, goes with the whole day."""
         with self.lock:
-            knows = self.past[0]["from"] if len(self.past) == self.past.maxlen else self.before
             day = time.strftime("%Y-%m-%d", time.localtime(max(since, 0)))
             for x in [x for x in self.past if x["to"] > since]:
                 if d := self.days.get(x["day"]):
                     d["apps"][x["key"]] = d["apps"].get(x["key"], 0) - x["seconds"]
                     d["last"] = min(d["last"], max(x["from"], d["first"]))
                 self.past.remove(x)
+            self.cuts += 1
             for name, d in list(self.days.items()):
                 d["apps"] = {key: s for key, s in d["apps"].items() if s > .5}
-                if name > day or not d["apps"] or since < knows and name == day and d["last"] > since:
+                if name > day or not d["apps"] or since < self.before and name == day and d["last"] > since:
                     del self.days[name]
             self.last = None
             self.save()
