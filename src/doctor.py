@@ -29,6 +29,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 rows, AGAIN = [], "Run in the TerpPilot folder: .\\install.cmd -Keep"
 
+TAKEN = ". Was it there before? Then security software may have taken it away, and its history says so"
+THEIRS = "Windows' app control or the security software on this PC does not let it start, and TerpPilot does not work around that. Look in Windows Security under Protection history, or in the history of your own scanner, to see what was stopped and why. On a company's PC, ask whoever manages it"
+
 
 def row(name, ok, seen="", fix="", needed=True):
     rows.append(dict(name=name, ok=bool(ok), needed=needed, seen=str(seen), fix="" if ok else fix))
@@ -45,15 +48,18 @@ def python():
 
 
 def packages():
-    missing = []
+    missing, held = [], False
     for name in "aiohttp anthropic comtypes cv2 faster_whisper mcp numpy openai PIL psutil pycaw pynvml pypdf win32api winrt.windows.media.ocr".split():
         try:
             importlib.import_module(name)
         except Exception as e:                  # a broken one counts as missing
             missing.append(f"{name} ({type(e).__name__})")
+            held = held or sys.version_info >= (3, 11) and importlib.import_module("parts").stopped(e)
     own = HERE.parent / ".venv"
     if missing and own.is_dir() and own != Path(sys.prefix):
         fix = r"This is another Python than TerpPilot's own. Run in the TerpPilot folder: .venv\Scripts\python src\doctor.py"
+    elif held:
+        fix = THEIRS
     elif not Path(os.environ.get("SystemRoot", r"C:\Windows"), "System32/msvcp140_1.dll").is_file():
         fix = "Install Microsoft's Visual C++ runtime, https://aka.ms/vs/17/release/vc_redist.x64.exe, then try again"
     else:
@@ -63,7 +69,8 @@ def packages():
 
 def hands():
     import hands as h
-    if not row("Cua Driver, for clicks and typing", h.DRIVER.is_file(), "", AGAIN + ". Was it there before? Then security software may have taken it away. The maker's own page: https://cua.ai/docs/cua-driver"):
+    import parts
+    if not row("Cua Driver, for clicks and typing", h.DRIVER.is_file(), "", AGAIN + TAKEN + ". The maker's own page: https://cua.ai/docs/cua-driver"):
         return
     one = None
     try:
@@ -71,7 +78,7 @@ def hands():
         n = len(one.call("list_windows")["data"]["windows"])
         row("Cua Driver answers", n > 0, f"version {one.version}, sees {n} windows", "Sign in to Windows normally (not over SSH), then try again")
     except Exception as e:
-        row("Cua Driver answers", False, repr(e)[:160], "Run: cua-driver doctor")
+        row("Cua Driver answers", False, repr(e)[:160], THEIRS if parts.stopped(e.__cause__) else "Run: cua-driver doctor")
     finally:
         if one:
             one.close()
@@ -104,6 +111,19 @@ def the_way(s):
             script and socket.create_connection(("api.anthropic.com", 443), 3).close()
         except OSError:
             row("The proxy on the way to the internet", False, "Windows gets it from a script", "The script names no proxy for Claude, or it did not answer. If Claude cannot connect, ask whoever manages this PC for the proxy's address and set the variable HTTPS_PROXY to it", needed=False)
+
+
+def room():
+    """Can it keep its settings, and does Windows guard his folders? Then a file that he asks for cannot be put there."""
+    import pc
+    at = Path(os.environ.get("TERPPILOT_DATA") or HERE.parent / "data") / "doctor.tmp"
+    try:
+        at.parent.is_dir() and at.write_text("", "utf-8")
+        at.unlink(missing_ok=True)
+    except OSError as e:
+        row("It can write into its own folder", False, pc.barred(e, at) or e.strerror, r"Move the whole TerpPilot folder to one that Windows lets it write into, such as TerpPilot in your user folder, and run install.cmd there")
+    if pc.guarding():
+        row("It may write into your folders", False, "Controlled folder access is on", "Windows may keep it from putting files into Documents, Pictures and the desktop. It tells you when that happens, and everything else works. The list of folders is in Windows Security, Ransomware protection", needed=False)
 
 
 def rights():
@@ -421,7 +441,8 @@ def main():
         hands()
         rights()
         import stage
-        row("Window", stage.ELECTRON.is_file(), "" if stage.ELECTRON.is_file() else "it will open in Edge, without drawing on the screen", AGAIN, needed=False)
+        row("Window", stage.ELECTRON.is_file(), "" if stage.ELECTRON.is_file() else "it will open in Edge, without drawing on the screen", AGAIN + TAKEN, needed=False)
+        room()
         if s:
             the_way(s)
             minds = {json.dumps(m, sort_keys=True, default=str): (r, m) for r, m in (("thinker", s["thinker"]), ("brain", s["brain"]))}

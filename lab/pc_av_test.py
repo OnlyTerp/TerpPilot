@@ -97,8 +97,41 @@ def guarded():
         with mock.patch.object(winreg, "OpenKey", key), mock.patch.object(winreg, "QueryValueEx", lambda k, n: (k, 4)): check(f"the setting is read as it stands: {values}", pc.guarding() is on, pc.guarding())
 
 
+def advice():
+    """What a person reads where the network does not answer, and in all other places that name security software."""
+    text = Path(fixit.__file__).read_text("utf-8"); line = next(x for x in text.splitlines() if "names are found, but pages do not load" in x)
+    check("pages do not load: he is not told to switch a virus scanner off", "virus scanner" in line and not WEAKER.search(line), line)
+
+
+def taken():
+    rows = lambda do: (doctor.rows.clear(), do(), list(doctor.rows))[2]; doctor.SHORT, doctor.ARGS = True, types.SimpleNamespace(patience=1)
+    said = failed(lambda: hands.Hands("test", ROOT / "gone/cua-driver.exe")); check("Cua Driver was taken away: he hears its name and what to do", "Cua Driver is gone" in said and "install.cmd -Keep" in said and "WinError" not in said, said)
+    virus, policy = OSError(22, "contains a virus", None, 225), OSError(22, "blocked by policy", None, 4551)
+    for e in virus, policy:
+        with mock.patch.object(hands.subprocess, "Popen", side_effect=e):
+            said = failed(lambda: hands.Hands("test")); check(f"Cua Driver is stopped ({e.winerror}): said who did it, and nothing about getting round it", "security software" in said and not WEAKER.search(said), said)
+            with mock.patch.object(hands, "DRIVER", put("cua-driver.exe")): last = rows(doctor.hands)[-1]
+            check("  the health check says the same", not last["ok"] and "does not work around" in last["fix"] and not WEAKER.search(last["fix"]), last)
+            stage.AWAKE.clear()
+            with mock.patch.object(stage, "ELECTRON", put("electron.exe")): got = []; said = failed(lambda: got.append(stage.shell(1, "key", ROOT / "shell.json")))
+            check("  the window is stopped: that is told, and it does not go round it by opening in Edge", said is not None and got == [], (said, got))
+    with mock.patch.object(ctypes, "FormatError", lambda n: {4551: "Eine Anwendungssteuerungsrichtlinie hat diese Datei blockiert."}.get(n, "<no description>")):
+        real, words = doctor.importlib.import_module, "DLL load failed while importing cv2: Eine Anwendungssteuerungsrichtlinie hat diese Datei blockiert."
+        def load(name):
+            if name == "parts": return real(name)
+            if name == "cv2": raise ImportError(words)
+        with mock.patch.object(doctor.importlib, "import_module", load), mock.patch.object(doctor, "HERE", ROOT / "nowhere/src"): last = rows(doctor.packages)[-1]
+        check("Smart App Control stops a library, on a German Windows: said so", "cv2" in last["seen"] and "does not work around" in last["fix"], last)
+        check("a library that is only missing is something else", not parts.stopped(ModuleNotFoundError("No module named 'cv2'")))
+    with mock.patch.dict(os.environ, TERPPILOT_DATA=str(ROOT / "data")):
+        with mock.patch.object(pc, "guarding", lambda: False): got = rows(doctor.room); check("nothing guards the folders: no line about it, and nothing is left behind", got == [] and not (ROOT / "data/doctor.tmp").exists(), got)
+        with mock.patch.object(pc, "guarding", lambda: True): got = rows(doctor.room); check("Controlled folder access is on: a note and no fault", len(got) == 1 and not got[0]["needed"] and GUARD in got[0]["seen"] and not WEAKER.search(got[0]["fix"]), got)
+        with mock.patch.object(pc, "guarding", lambda: True), mock.patch.object(Path, "write_text", side_effect=FileNotFoundError(2, "No such file or directory")):
+            got = rows(doctor.room)[0]; check("TerpPilot itself lies in a guarded folder: settings would be lost, so that is a fault", got["needed"] and GUARD in got["seen"] and "Move the whole TerpPilot folder" in got["fix"], got)
+
+
 if __name__ == "__main__":
-    for part in [held, guarded]:
+    for part in [held, guarded, advice, taken]:
         try: part()
         except Exception as e: check(f"{part.__name__} runs to its end", False, repr(e))
     [t.join() for t in KEPT]

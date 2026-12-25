@@ -35,10 +35,15 @@ class Hands:
 
     def start(self):
         self.started, self.gone = time.monotonic(), set()            # gone: what this driver does not have any more
-        self.p = subprocess.Popen([str(self.driver), "mcp", "--legacy-mcp"], stdin=subprocess.PIPE,
-                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                  creationflags=0x08000000,
-                                  env=dict(os.environ, CUA_DRIVER_RS_TELEMETRY_ENABLED="false", CUA_TELEMETRY_ENABLED="false"))    # it reports usage unless told not to
+        try:
+            self.p = subprocess.Popen([str(self.driver), "mcp", "--legacy-mcp"], stdin=subprocess.PIPE,
+                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                      creationflags=0x08000000,
+                                      env=dict(os.environ, CUA_DRIVER_RS_TELEMETRY_ENABLED="false", CUA_TELEMETRY_ENABLED="false"))    # it reports usage unless told not to
+        except OSError as e:                    # Windows' own words for it do not name the file
+            if isinstance(e, FileNotFoundError):
+                raise RuntimeError("Cua Driver is gone, and it does the clicks and the typing. Run install.cmd -Keep in the TerpPilot folder. If it goes again, look in the history of your security software") from e
+            raise RuntimeError("The security software on this PC does not let Cua Driver start, and it does the clicks and the typing. Its history says why" if parts.stopped(e) else f"Cua Driver, which does the clicks and the typing, does not start: {e.strerror or e}") from e
         r = self.trade("initialize", dict(protocolVersion="2025-06-18", capabilities={},
                                     clientInfo=dict(name="terppilot", version=parts.version())))
         self.version = str((r.get("serverInfo") or {}).get("version") or "?")

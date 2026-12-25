@@ -30,6 +30,14 @@ def version():
     return "unknown"
 
 
+def stopped(e):
+    """Did Windows' app control or security software keep a program or a library from starting? That is theirs to decide: it is said, and never worked around.
+    225, 226: a scanner took it for a virus. 1260: a rule of whoever manages the PC. 4551: Smart App Control and the like. Python passes on only the words when a library does not load, and those are in Windows' language."""
+    import ctypes
+    codes = 225, 226, 1260, 4551
+    return getattr(e, "winerror", None) in codes or isinstance(e, ImportError) and any(len(x) > 20 and x.rstrip(" .") in str(e) for x in map(ctypes.FormatError, codes))
+
+
 class Wrong(RuntimeError):
     """The file says something that cannot be. The text is for him."""
 
