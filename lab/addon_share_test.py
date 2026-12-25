@@ -54,13 +54,13 @@ def refused(name, what, says, **k):
 
 # reading, and a yes or a no
 z = pack(files(), "one.zip"); r, w = run("read", z)
-check("read says what it is, what it may do and where", r == 0 and "dice 1\nIt says it is by Ann." in w and "read and write files (files): addon.py:1 opens a file" in w and hashlib.sha256(Path(z).read_bytes()).hexdigest() in w and "3 files" in w, w)
+check("read says what it is, what it may do and where", r == 0 and "dice 1\nIt says it is by Ann." in w and "read, change and delete files (files): addon.py:1 opens a file" in w and hashlib.sha256(Path(z).read_bytes()).hexdigest() in w and "3 files" in w, w)
 check("  and that it is no proof, and changes nothing", "no proof" in w and there() == [], (w, there()))
 for no in ("no", "", "y", "yes please", None):
     r, w = run("get", z, says=no); check(f"get: {no!r} is not a yes", r == 1 and there() == [] and "Nothing was changed" in w, w)
 r, w = run("get", z, says="yes"); check("get puts it there, and only its files", r == 0 and there() == ["addons/dice/addon.py", "addons/dice/addon.toml", "addons/dice/test.py"] and sorted(os.listdir(OWN)) == ["dice"], (w, there()))
 check("  and it is off, and the user hears how to switch it on", not parts.FILE.exists() and not (DATA / "addons-read.json").exists() and "It is off" in w and "Under Add-ons, switch on dice" in w.split("It is off")[1] and "Open TerpPilot's settings" in w and "remove dice" in w.splitlines()[-1], w)
-r, w = run("list"); check("list shows it, and that it is off", r == 0 and "dice 1, off." in w and "read and write files" in w, w)
+r, w = run("list"); check("list shows it, and that it is off", r == 0 and "dice 1, off." in w and "read, change and delete files" in w, w)
 r, w = run("get", z, "--yes"); check("the same again changes nothing", r == 0 and "exactly this" in w and not (DATA / "addons-removed").exists(), w)
 
 # another version

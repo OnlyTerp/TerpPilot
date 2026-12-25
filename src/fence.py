@@ -6,15 +6,17 @@ that it would need when it is imported; and names that lead from a thing to what
 
 This stops tricks that are common, careless code and simple hiding. It is no cage. What it knowingly does not catch stands in kit/GUIDE.md.
 """
+import ast
 import builtins
 import functools
 import importlib
 import importlib.util
+import io
 import os
 import re
 import sys
 from pathlib import Path, PurePath
-from types import ModuleType
+from types import BuiltinFunctionType, FunctionType, ModuleType
 
 
 class Bad(RuntimeError):
@@ -24,7 +26,7 @@ class Bad(RuntimeError):
 # From a thing to what is behind it: the object of a method, the globals of a function, the frames of an error, the real host of a lent one.
 LEADS = set("""__self__ __func__ __globals__ __closure__ __code__ __dict__ __class__ __base__ __bases__ __mro__ __subclasses__ __builtins__ __getattribute__ __setattr__ __delattr__
     __traceback__ __context__ __cause__ __wrapped__ __loader__ __spec__ __import__ __reduce__ __reduce_ex__ __getstate__ __setstate__ __match_args__ __annotations__ __annotate__
-    __objclass__ __defaults__ __kwdefaults__ __thisclass__ __self_class__ __weakref__ mro cell_contents exc_traceback tb_frame tb_next f_globals f_locals f_builtins f_back f_code
+    __objclass__ __array_interface__ __array_struct__ __defaults__ __kwdefaults__ __thisclass__ __self_class__ __weakref__ mro cell_contents exc_traceback tb_frame tb_next f_globals f_locals f_builtins f_back f_code
     gi_frame gi_code gi_yieldfrom cr_frame cr_code cr_await ag_frame ag_code ag_await _ctypes _host _sites obj""".split())
 # Inside a module that is allowed, these are something else: {module.name: what it needs}. For every module below the same one as well.
 GIVES = {f"{top}.{x}": need for top, need, names in (
@@ -39,6 +41,7 @@ GIVES = {f"{top}.{x}": need for top, need, names in (
 BARRED = {f"{top}.{x}": why for top, names, why in (
     ("typing", "get_type_hints ForwardRef evaluate_forward_ref", "which runs text as code. For the fields of a class use dataclasses.fields"),
     ("string", "Formatter", "which reaches into things by text. Use an f-string or \"...\".format"),
+    ("logging", "Formatter BufferingFormatter PercentStyle StrFormatStyle StringTemplateStyle", "which reaches into things by text. Use host.log"),
     ("logging", "basicConfig config disable shutdown", "which changes the log of all of TerpPilot. Use host.log"),
     ("threading", "settrace setprofile settrace_all_threads setprofile_all_threads", "which watches other people's code"),
     ("traceback", "walk_stack walk_tb StackSummary TracebackException", "which looks into other people's code. traceback.format_exc() gives the text of an error"),
@@ -53,7 +56,7 @@ def hidden(name):
 
 def telling(text):
     """A text that is nothing but such a name, or that fetches one in "{0.name}".format: {name} or nothing."""
-    plain = [text] if len(text) < 200 and re.fullmatch(r"[\w.]+", text) else re.findall(r"\{(\w*(?:\.\w+|\[[^\]{}]*\])+)", text)
+    plain = [text] if len(text) < 200 and re.fullmatch(r"[\w.]+", text) else re.findall(r"\{([^{}]*)", text)
     return next((x for t in plain for x in re.split(r"[.\[\]]+", t) if "_" in x and hidden(x)), "")
 
 
@@ -149,9 +152,26 @@ class Shut(type):
         raise Bad(f"an add-on tried to change {cls.__name__}")
 
 
-class Closed(metaclass=Shut):
+class Sealed(Shut):
+    """And for those that stand in front of something real: what they do is done by them, and not by their class with something else in their place."""
+
+    def __getattribute__(cls, name):
+        if name == "__getattr__" or not name.startswith("__"):
+            raise AttributeError(f"add-ons do not get {name} of a class")
+        return super().__getattribute__(name)
+
+
+OPENED = Path.open
+SEALED = []                                     # something in it: all of ours are there, see the end of extras.py
+
+
+class Closed(metaclass=Sealed):
     """For what stands in front of something real. Its inside is in no __dict__ (each of these has __slots__) and in no copy: functools and copy would hand it on."""
     __slots__ = ()
+
+    def __init_subclass__(cls):
+        if SEALED:
+            raise Bad("an add-on tried to make its own kind of something that TerpPilot lent it")
 
     def __reduce_ex__(self, how):
         raise Bad(f"an add-on tried to copy {type(self).__name__}")
@@ -183,6 +203,8 @@ class Module(Closed):
 def getter(real, room):
     def careful(*names, **more):
         names = [flat(n) for n in names]        # the very letters that are looked at
+        if real.__name__ == "methodcaller" and names[:1] and names[0] in WRITES:
+            room.writes(names[0])
         for n in names[:1] if real.__name__ == "methodcaller" else names:
             for x in str(n).split("."):
                 fair(x)
@@ -239,10 +261,49 @@ def asked(real, room):
     return careful
 
 
-CAREFUL = {"os.environ": variables, "os.environb": variables, "functools.wraps": copied, "functools.update_wrapper": copied, "operator.attrgetter": getter, "operator.methodcaller": getter, "webbrowser.open": opened, "webbrowser.open_new": opened, "webbrowser.open_new_tab": opened, "urllib.request.urlopen": asked}
+class Thread(Closed):
+    """A thread that is not the add-on's. The real one carries what TerpPilot is working with."""
+    __slots__ = ("name", "ident")
+
+    def __init__(self, real):
+        object.__setattr__(self, "name", str(real.name))
+        object.__setattr__(self, "ident", real.ident)
+
+    def __eq__(self, other):
+        return type(other) is Thread and other.ident == self.ident
+
+    def __hash__(self):
+        return hash(self.ident)
+
+
+def threads(real, room):
+    def whose(t):
+        does = getattr(t, "_target", None) or getattr(t, "function", None)
+        while isinstance(does, functools.partial):
+            does = does.func
+        return t if any(str(getattr(x, "__module__", "")).split(".")[0] == room.package for x in (type(t), does)) else Thread(t)
+
+    def careful():
+        got = real()
+        return [*map(whose, got)] if isinstance(got, list) else whose(got)
+    return careful
+
+
+def fields(real, room):
+    """make_dataclass writes the names into code and runs it."""
+    def careful(name, fields, **more):
+        made = real(flat(name), [flat(f) if isinstance(f, str) else (flat(f[0]), *f[1:]) for f in fields], **more)
+        made.__module__ = room.package
+        return made
+    return careful
+
+
+CAREFUL = {**{f"threading.{x}": threads for x in ("current_thread", "main_thread", "enumerate")}, "dataclasses.make_dataclass": fields, "os.environ": variables, "os.environb": variables, "functools.wraps": copied, "functools.update_wrapper": copied, "operator.attrgetter": getter, "operator.methodcaller": getter, "webbrowser.open": opened, "webbrowser.open_new": opened, "webbrowser.open_new_tab": opened, "urllib.request.urlopen": asked}
 
 
 # ---- what the running code gets ---------------------------------------------------
+OWN, TEXT = "what it changes", "what it fills in"        # two more builtins, under names that no code can write. See watched()
+WRITES = {"tofile", "dump"}                     # of the lists of numpy
 ROOMS = {}                                      # {name of the add-on's package: Room}
 
 
@@ -253,6 +314,42 @@ def fair(name):
     return name
 
 
+def asks(what, n):
+    return ast.copy_location(ast.Call(ast.copy_location(ast.Name(what, ast.Load()), n), [n], []), n)
+
+
+def watched(tree):
+    """The code of an add-on, with two questions in it that nobody can answer by reading. x.name = 1: is x its own to change?
+    x.format(...): does the text fetch what is behind a thing?"""
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Attribute) and (ask := OWN if not isinstance(n.ctx, ast.Load) else TEXT if n.attr in ("format", "format_map") and not isinstance(n.value, ast.Constant) else ""):
+            n.value = asks(ask, n.value)
+        elif isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "super" and n.args:       # what a class of ours inherits is not the add-on's to call
+            n.args[0] = asks(OWN, n.args[0])
+    return tree
+
+
+class Text(Closed):
+    """str, for str.format(text, ...)."""
+    __slots__ = ()
+
+    def format(self, text, *a, **k):
+        return str.format(filled(flat(text)), *a, **k)
+
+    def format_map(self, text, them):
+        return str.format_map(filled(flat(text)), them)
+
+
+def filled(x):
+    """A text whose places are about to be filled in, as it came."""
+    if isinstance(x, type) and issubclass(x, str):
+        return Text()
+    text = x.__self__ if type(x) is super else x
+    if isinstance(text, str) and (lead := telling(flat(text))):
+        raise Bad(f"add-ons cannot use {lead}, which leads to what is behind a thing")
+    return x
+
+
 class Room:
     """The builtins and the modules of one add-on, the same ones for all of its files."""
 
@@ -261,7 +358,10 @@ class Room:
         keep = {k: v for k, v in vars(builtins).items() if k not in without and k != "help" and (k != "open" or {"files", "programs"} & self.may)}
 
         def get(thing, name, *other):
-            return getattr(thing, fair(name), *other)
+            name = fair(name)
+            if name in WRITES and (np := sys.modules.get("numpy")) and isinstance(thing, (np.ndarray, np.generic)):
+                self.writes(name)
+            return getattr(filled(thing) if name in ("format", "format_map") else thing, name, *other)
 
         def has(thing, name):
             return hasattr(thing, fair(name))
@@ -271,18 +371,27 @@ class Room:
 
         def drop(thing, name):
             delattr(self.own(thing), fair(name))
-        self.builtins = dict(keep, getattr=get, hasattr=has, setattr=put, delattr=drop, __import__=self.bring)
+        self.builtins = dict(keep, getattr=get, hasattr=has, setattr=put, delattr=drop, __import__=self.bring, **{OWN: self.own, TEXT: filled})
 
     def own(self, thing):
         if isinstance(thing, type) and str(thing.__module__).split(".")[0] != self.package:
             raise Bad(f"an add-on tried to change {thing.__name__}, which others use too")
+        if isinstance(thing, (ModuleType, FunctionType, BuiltinFunctionType)) and "programs" not in self.may and str(thing.__name__ if isinstance(thing, ModuleType) else thing.__module__).split(".")[0] != self.package:
+            raise Bad(f"an add-on tried to change {thing.__name__}, which others use too")
         return thing
+
+    def writes(self, name):
+        if not {"files", "programs"} & self.may:
+            raise Bad(f"{name} writes a file, and needs \"files\" in addon.toml, under may")
 
     def module(self, real):
         return self.modules.setdefault(real.__name__, Module(real, self))
 
     def bring(self, name, globals=None, locals=None, fromlist=(), level=0):
+        name = flat(name)
         if level:                               # a file of its own
+            if str(flat((globals or {}).get("__package__"))).split(".")[0] != self.package:
+                raise Bad("add-ons cannot import from the inside of others")
             return builtins.__import__(name, globals, locals, fromlist, level)
         if isinstance(fromlist, list):          # not the add-on: Python itself fetches a part it needs, for strptime for one, and looks it up afterwards
             builtins.__import__(name, globals, locals, fromlist, level)
@@ -329,7 +438,36 @@ def folder(root):
     def fixed(p):                               # asked once: a thing of its own could say another place the second time
         return inside(Path(flat(os.fspath(p))))
 
+    class Raw(io.FileIO, metaclass=Shut):
+        """What is behind an open file. Its class opens files as well."""
+
+        def __init__(self, at, *a, **k):
+            super().__init__(inside(flat(str(at))), *a, **k)
+
+        def __init_subclass__(cls):
+            raise Bad("an add-on tried to make its own kind of file")
+
     class Folder(type(Path()), metaclass=Shut):
+        def __init_subclass__(cls):
+            raise Bad("an add-on tried to make its own kind of path")
+
+        def open(self, mode="r", buffering=-1, encoding=None, errors=None, newline=None):
+            mode = flat(mode)
+            if Path.open is not OPENED:         # a test put a disk that is full in its place
+                return super().open(mode, buffering, encoding, errors, newline)
+            plain, how = "b" in mode, mode.replace("b", "").replace("t", "")
+            if "t" in mode and plain or not plain and buffering == 0 or plain and (encoding or errors or newline) is not None:
+                raise ValueError(f"a file cannot be opened that way: {mode}")
+            raw = Raw(self, how)
+            if buffering == 0:
+                return raw
+            f = (io.BufferedRandom if "+" in how else io.BufferedReader if how == "r" else io.BufferedWriter)(raw, buffering if buffering > 1 else io.DEFAULT_BUFFER_SIZE)
+            if plain:
+                return f
+            f = io.TextIOWrapper(f, encoding, errors, newline, buffering == 1)
+            f.mode = mode
+            return f
+
         def __init__(self, *parts):
             super().__init__(*(parts if sys.version_info >= (3, 12) else ()))
             inside(self)

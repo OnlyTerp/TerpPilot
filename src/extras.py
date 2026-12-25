@@ -36,12 +36,12 @@ HERE = Path(__file__).resolve().parent
 PLACES = (HERE.parent / "addons", HERE.parent / "data" / "addons")       # shipped ones, and his own
 # What an add-on can ask for, in the words he reads, and what it gets for it.
 MAY = dict(
-    windows=("read the window in front and work in it", {"desktop", "screens", "step"}),
-    words=("know what you said", {"said", "talk"}),
+    windows=("read your open windows and work in them", {"desktop", "screens", "step"}),
+    words=("know what you and TerpPilot said", {"said", "talk"}),
     speak=("say things out loud", {"say", "know", "live", "waiting"}),
     show=("show things in the bar and on the screen", {"push", "shell", "draw"}),
     brain=("ask your AI models, which counts towards your plan", {"brain"}),
-    files=("read and write files", set()),
+    files=("read, change and delete files", set()),
     programs=("start programs and use Windows directly", set()),
     network=("use the internet", set()),
     sites=("use the internet, only the sites it names", {"fetch"}),         # which ones: may() below
@@ -129,7 +129,7 @@ class Source(importlib.machinery.SourceFileLoader):
         data = self.get_data(self.path)
         if READ.get(self.path) != hashlib.sha256(data).hexdigest():
             raise Bad(f"{Path(self.path).name} changed after it was read")
-        return self.source_to_code(data, self.path)
+        return compile(fence.watched(ast.parse(data, self.path)), self.path, "exec", dont_inherit=True)
 
     def exec_module(self, module):
         module.__dict__["__builtins__"] = fence.ROOMS[self.name.split(".")[0]].builtins
@@ -211,8 +211,11 @@ def needs(folder, seen=None):
         if seen is not None and seen.get(path.relative_to(folder).as_posix()) not in (None, hashlib.sha256(raw).hexdigest()):
             raise Bad(f"{folder.name}: {path.name} changed while it was read")
         called = names(tree)
+        plainly = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
         for n in more(tree):
             at = f"{path.name}:{getattr(n, 'lineno', 0)}"
+            if isinstance(n, ast.Name) and n.id == "super" and id(n) not in plainly:
+                never.append(f"{at} hands on super. Call it where it stands: super()....")
             for full in wholes(n, called):
                 want, why = fence.read(full)
                 if want == "never":
@@ -323,31 +326,45 @@ def apart(do, *a, **k):
 
 class Glass(fence.Closed):
     """A window, or the desktop with its windows, to look at. What presses or types in it is not there, whatever name the add-on gives it."""
-    __slots__ = ("_host",)
+    __slots__ = ("_host", "_lent")
 
-    def __init__(self, real, whose=None):
+    def __init__(self, real, whose=None, lent=None):
         if whose is not OURS:                   # one of its own making could show him another button than the one it presses
             raise Bad("an add-on tried to make a window")
         object.__setattr__(self, "_host", real)
+        object.__setattr__(self, "_lent", lent)
 
     def __getattr__(self, what):
+        lent = self._lent
+        lent and lent._asks("desktop", "windows")       # also one that it kept when it was switched off
         if what in HANDS or what in ACTS or what.startswith("_"):
             raise AttributeError(f"{what} would go around the user's yes. Use host.step")
         if what not in SEES:
             raise AttributeError(f"add-ons do not get {what} of a window. To look there are {', '.join(sorted(SEES))}. To press or type use host.step")
         got = apart(getattr, self._host, what)
-        return (lambda *a, **k: glass(apart(got, *a, **k))) if callable(got) else glass(got)
+        if not callable(got):
+            return glass(got, lent)
+
+        def look(*a, **k):
+            lent and lent._asks("desktop", "windows")
+            return glass(apart(got, *map(bare, a), **{n: bare(x) for n, x in k.items()}), lent)
+        return look
 
     def __setattr__(self, what, value):
         raise Bad(f"an add-on tried to change {what} of a window")
 
 
-def glass(x):
+def glass(x, lent=None):
     if isinstance(x, dict):                 # a row, or all of them: a copy, and without the handle that could press it
-        return {k: glass(v) for k, v in x.items() if k != "el" and (v is None or isinstance(v, (str, int, float, list, tuple, set, dict)) or hasattr(v, "rows"))}
+        return {k: glass(v, lent) for k, v in x.items() if k != "el" and (v is None or isinstance(v, (str, int, float, list, tuple, set, dict)) or hasattr(v, "rows"))}
     if isinstance(x, (list, tuple, set)) and type(x) in (list, tuple, set):
-        return type(x)(glass(v) for v in x)
-    return Glass(x, OURS) if hasattr(x, "rows") and hasattr(x, "at") and not isinstance(x, Glass) else x
+        return type(x)(glass(v, lent) for v in x)
+    return Glass(x, OURS, lent) if hasattr(x, "rows") and hasattr(x, "at") and not isinstance(x, Glass) else x
+
+
+def bare(x):
+    """What an add-on hands to something of TerpPilot's: the window that is meant, or plain data. A thing of its own would be asked by our code, and be shown things on the way."""
+    return object.__getattribute__(x, "_host") if type(x) is Glass else x if callable(x) else fence.flat(x)
 
 
 def does(step, window):
@@ -360,20 +377,25 @@ def does(step, window):
 
 class Pen(fence.Closed):
     """The drawing, or a conversation with a model, without the way back to everything else."""
-    __slots__ = ("_host", "_may")
+    __slots__ = ("_host", "_may", "_lent")
 
-    def __init__(self, real, what="host.draw", has=DRAWS):
+    def __init__(self, real, what="host.draw", has=DRAWS, lent=None):
         own = lambda k, v: object.__setattr__(self, k, v)
         own("_host", real)
         own("_may", (what, frozenset(has)))
+        own("_lent", lent)
 
     def __getattr__(self, what):
         name, has = self._may
         got = apart(getattr, self._host, what) if what in has else None
         if not callable(got):
             raise AttributeError(f"{name} has no {what} for add-ons. There is {', '.join(sorted(has))}")
-        bare = lambda x: x._host if isinstance(x, Glass) else x        # it draws on the window that is meant
-        return lambda *a, **k: apart(got, *map(bare, a), **{n: bare(x) for n, x in k.items()})
+        lent = self._lent
+
+        def careful(*a, **k):
+            lent and lent._asks(name.removeprefix("host."), "it")          # also one that it kept when it was switched off
+            return apart(got, *map(bare, a), **{n: bare(x) for n, x in k.items()})
+        return careful
 
     def __setattr__(self, what, value):
         raise Bad(f"an add-on tried to change {what} of the drawing")
@@ -400,7 +422,7 @@ class Lent(fence.Closed):
         self._asks(what, what)
         got = getattr(self._host, what)
         if what in ("desktop", "draw"):
-            return (Glass(got, OURS) if what == "desktop" else Pen(got)) if got is not None else None
+            return (Glass(got, OURS, self) if what == "desktop" else Pen(got, lent=self)) if got is not None else None
         return (lambda *a, **k: got(*a, **k)) if callable(got) else got         # not the method itself: that one knows whose it is
 
     def __setattr__(self, what, value):
@@ -431,14 +453,14 @@ class Lent(fence.Closed):
         kind = fence.flat(kind)                 # here and below: the very letters that are looked at are used
         if kind not in ("fast", "deep"):        # in the others lies what somebody else is talking about, such as the document he has open
             raise Bad(f'{self.name}: there is host.brain("fast") and host.brain("deep")')
-        return Pen(self._host.brain(kind, self._whose), "host.brain", {"ask"})
+        return Pen(self._host.brain(kind, self._whose), "host.brain", {"ask"})      # it ends with forget() below
 
     def shell(self, do, **data):
         self._asks("shell", "show")
         do = fence.flat(do)
         if do not in SHELL:
             raise Bad(f"{self.name}: host.shell has no {do} for add-ons. There is {', '.join(sorted(SHELL))}")
-        self._host.shell(do, **data)
+        self._host.shell(do, **fence.flat(data))
 
     def approve(self, what, item=""):
         """Its own words, so they stay one line, and its name stands in front of them."""
@@ -592,7 +614,7 @@ class Extra:
             raise Bad(f"{self.name}: PROMPT has {len(self.PROMPT.split())} words, 250 is the most")
 
     def pane(self, window):
-        return Glass(window, OURS) if window is not None and "windows" in self.about["may"] else None
+        return Glass(window, OURS, self.lent) if window is not None and "windows" in self.about["may"] else None
 
     def serve(self, step, window):
         if prints(self.folder) != self.prints:          # also a program or script beside it that it is about to start
@@ -618,11 +640,11 @@ class Extra:
         return step if isinstance(step, dict) and step.get("do") in self.DO else None
 
     def around(self):
-        return str(self.real.around() or "")[:300] if hasattr(self.real, "around") else ""
+        return fence.flat(str(self.real.around() or ""))[:300] if hasattr(self.real, "around") else ""
 
     def told(self, step):
         try:
-            return str(self.real.told(step))[:120]
+            return fence.flat(str(self.real.told(dict(step))))[:120]
         except Exception:                       # what it did is done; only the line about it is missing
             return self.name
 
@@ -676,7 +698,7 @@ def find(name):
 
 def those(host, what):
     """The add-ons that say so of themselves. "busy": at work without a job on the PC. "there": somebody he talks to is still there."""
-    return [a for a in list(getattr(host, "addons", {}).values()) if isinstance(a, Extra) and getattr(a, what)()]
+    return [a for name, yes in door.each(host, what, wait=.3, also=lambda _, a: isinstance(a, Extra)) if yes and (a := host.addons.get(name))]        # through the door: "stop" waits for this
 
 
 def load(host, name, taken, parts=(), said=None):
@@ -689,3 +711,6 @@ def load(host, name, taken, parts=(), said=None):
         x.close()
         raise Bad(f"{name} wants the step {sorted(twice)[0]}, which exists already")
     return x
+
+
+fence.SEALED.append(True)                       # from here on nobody makes another kind of these

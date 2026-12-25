@@ -4,9 +4,9 @@ author = "your name"
 version = "0.1"
 
 # What it needs. The user reads this before switching it on, and it gets nothing else.
-#   windows   read the window in front and work in it        words     know what the user said
+#   windows   read the open windows and work in them         words     know what the user and TerpPilot said
 #   speak     say things out loud                            show      show things in the bar and on the screen
-#   brain     ask the user's AI models                       files     read and write files
+#   brain     ask the user's AI models                       files     read, change and delete files
 #   programs  start programs and use Windows directly        sites     use the internet, only the sites named under [sites]
 #   network   use all of the internet. Take sites if you can
 #   private   keep what it finds out of TerpPilot's own logs, for things that are nobody else's business

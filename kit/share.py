@@ -476,7 +476,7 @@ def describe(p, wrong):
             if k == "programs":
                 tell("      With that it can do nearly everything on this PC that you can.")
     else:
-        tell("It asks for nothing: it can only answer, and ask you things.")
+        tell("It asks for nothing: it can look at each sentence you say to TerpPilot, answer, and ask you things.")
     if p.runs:
         tell()
         tell(f"PROGRAMS OR SCRIPTS beside it, {len(p.runs)}, which were NOT read. Look at them yourself, or leave it alone:")

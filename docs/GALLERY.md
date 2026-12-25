@@ -54,7 +54,7 @@ Tells you what waits for you on GitHub: pull requests that want your review, whe
 A Minecraft teammate you talk to: it gets wood, stone and iron, follows, smelts, cooks, guards you, builds walls, bridges and houses where you look, and gets the two of you ready for the night. Early version: it lives in a small made-up practice world, or in a private Minecraft server on this PC that you set up yourself. It joins no other server. Needs Node.js.
 
 - **Say:** *Start the practice world with my Minecraft teammate and have it get ten iron.* *Send my teammate in the practice world to get some wood.*
-- **It may:** start programs and use Windows directly; say things out loud; know what you said; read and write files
+- **It may:** start programs and use Windows directly; say things out loud; know what you and TerpPilot said; read, change and delete files
 - **By:** TerpPilot, version 0\.1
 
 ### money
@@ -78,7 +78,7 @@ Sends a note or a link to your own phone through ntfy, at ntfy.sh or on a server
 Tells you about your git repositories: what is changed and not committed, which branch you are on, what is not pushed, and what you committed on a day. It only reads, never talks to a server, and looks only in the folders you name. Needs Git.
 
 - **Say:** *What did I change in terppilot?* *Which branch am I on?*
-- **It may:** start programs and use Windows directly; read and write files; keep what it finds out of TerpPilot's own logs
+- **It may:** start programs and use Windows directly; read, change and delete files; keep what it finds out of TerpPilot's own logs
 - **By:** TerpPilot, version 0\.1
 
 ### rounds
@@ -118,7 +118,7 @@ Counts the habits you ask it to track, such as running or glasses of water: how 
 Adds up, averages and compares the prices, ratings and other numbers that show in the window in front. It only reads.
 
 - **Say:** *Add up the prices on this page.* *What do these come to together?*
-- **It may:** read the window in front and work in it
+- **It may:** read your open windows and work in them
 - **By:** TerpPilot, version 0\.1
 
 ### worldclock

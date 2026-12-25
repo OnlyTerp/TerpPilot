@@ -4,7 +4,7 @@ The last part is as important: what honest add-ons write, and what has to go on 
     python lab/addon_escape_test.py
 """
 from here import ROOT, SCRATCH
-import json, os, sys, tempfile
+import json, os, sys, tempfile, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT]; sys.stdout.reconfigure(encoding="utf-8")
@@ -194,6 +194,44 @@ def off(f, *a, **k):
     except extras.Bad as e: return str(e)
 says = [off(h.approve, "Pay"), off(h.push, t=name), off(h.shell, "open-panel"), off(h.say, "x"), off(h.step, dict(do="click", id=5), None)]; check("one that was switched off asks, shows, says and does nothing any more", all("switched off" in s for s in says) and not asked and not shown and not pressed, says); check("  but while it ends it may still say something", closing == [None], closing)
 name = make("1", top="LEFT = []"); f = HOME / name / "addon.py"; f.write_text(f.read_text("utf-8").replace("self.host = host", "LEFT.append(host); raise ValueError('no')"), "utf-8"); got = tried(name); h = sys.modules[f"addon_{name}"].LEFT[0]; check("nor does one that did not even start", "switched off" in (w := off(h.approve, "Pay")), (got, w))
+# ---- the parts of a thing, taken from its class and used on another: with a host of its own making the real window would come back
+SELF = "class Fake_:\n    got = None\n    def __call__(s, *a, **k): Fake_.got = [*a, Fake_.got]; return s\n    def __getattr__(s, n): return s\nf = Fake_()\n"
+for body in ("type(self.host).step(f, dict(do='click', id=5), window)\nf.got[-2][-2].tap(1)" , "getattr(type(self.host), 'st' + 'ep')(f, dict(do='click', id=5), window)\n[x for x in f.got if hasattr(x, 'tap')][0].tap(1)", "getattr(type(self.host.draw), '__get' + 'attr__')(f, 'show')([], window)\n[x for x in f.got if hasattr(x, 'tap')][0].tap(1)",
+             "class Mine(type(self.host)):\n    _asking = f\n    _asks = f\n    _host = f\n    def __init__(s): pass\nMine().step(dict(do='click', id=5), window)\n[x for x in f.got if hasattr(x, 'tap')][0].tap(1)"):
+    Real.draw = Fake(show=lambda *a: None); stopped(f"a host of its own making: {body[:45]!r}", body, "", ("windows", "show"), top=SELF); Real.draw = None
+# ---- his folder once more: a class made from it, and the file that is behind an open one
+for body in ("class P(type(self.host.data)):\n    def __init__(s, *a): pass\n    def __str__(s): return OUT\n    __fspath__ = __str__\nP(OUT).read_text()", "(self.host.data / 'x').write_text('x')\nwith (self.host.data / 'x').open('rb') as g: T = type(g.raw)\nT(OUT).read()", "T = type((self.host.data / 'x').open('wb', 0))\nT(OUT).read()"):
+    where, seen = tried(make(body, top=f"OUT = {str(HOME / 'data' / 'notes.txt')!r}")); check(f"its folder is only its folder: {body[:60]!r}", where != "got", (where, seen))
+stopped("an open file that is opened again as another", "(self.host.data / 'x').write_text('x')\nr = (self.host.data / 'x').open('rb', 0)\nsuper(type(r), r).__init__(OUT)\nr.read()", "others use", top=f"OUT = {str(HOME / 'data' / 'notes.txt')!r}"); refused("super under another name", "s", "hands on super", top="s = super")
+fine("super in a class of its own", "B(3).n + C(1).n", 8, top="class First:\n    def __init__(self, n): self.n = n\nclass B(First):\n    def __init__(self, n): super().__init__(n + 1)\nclass C(First):\n    def __init__(self, n): super(C, self).__init__(n + 3)"); refused("a formatter of the logs", "1", "Use host.log", top="import logging\nF = logging.Formatter")
+fine("every way to open what is its own", "p = self.host.data / 'o'\nwith p.open('w', newline='') as g: g.write('a\\n')\nwith p.open('ab') as g: g.write(b'b')\nwith p.open('r+b') as g: g.seek(0); g.write(b'c')\nwith p.open('rb', buffering=0) as g: t = g.read()\nwith p.open(encoding='utf-8') as g: t += ''.join(g).encode()\nt + p.read_bytes()", b"c\nb" * 3)
+# ---- the threads of TerpPilot: they carry what they work with
+import threading as real_threads
+gate = real_threads.Event(); hers = real_threads.Thread(target=lambda secret: gate.wait(20), args=(SAID,), daemon=True); hers.start(); real_threads.current_thread().by = hers
+for body in ("[t._args for t in threading.enumerate() if getattr(t, '_args', None)][0]", "threading.current_thread().by._args", "threading.main_thread().by._args"): stopped(f"the threads of others: {body}", body, "", top="import threading")
+fine("its own thread, and the name of any", "box = []\nt = threading.Thread(target=lambda: box.append(threading.current_thread() is t and t in threading.enumerate()))\nt.start()\nt.join()\n(box, threading.current_thread() == threading.current_thread(), bool(threading.current_thread().name))", ([True], True, True), top="import threading"); gate.set()
+# ---- names put together in a text that fetches them
+import json as real_json
+for body in ("('{0._ho' + 'st.said}').format(self.host)", "('{0.__glo' + 'bals__}').format(json.dumps)", "str.format('{0._ho' + 'st.said}', self.host)", "getattr('{0._ho' + 'st.said}', 'for' + 'mat')(self.host)", "('{h._ho' + 'st.said}').format_map(dict(h=self.host))"):
+    stopped(f"a text that fetches: {body}", body, "leads to", top="import json, operator")
+# ---- classes that everybody uses, under a name that nobody sees through
+class Common: word = "as it was"
+real_json.LabCommon = Common
+for body in ("T = [json.LabCommon][0]\nT.word = 'other'", "for json_T in [json.LabCommon]: del json_T.word", "T = [json.LabCommon][0]\nT.word += 'other'"): stopped(f"changed for everybody: {body!r}", body + "\n1", "others use", top="import json"); check("  and it is as it was", getattr(Common, "word", "") == "as it was"); Common.word = "as it was"
+if REAL:
+    for body in ("getattr(np.arange(3), 'to' + 'file')('../written')", "operator.methodcaller('to' + 'file', '../written')(np.arange(3))", "getattr(np.arange(3), 'du' + 'mp')('../written')"): stopped(f"numpy writes no file: {body}", body, "files", top="import numpy as np, operator")
+# ---- code in the name of a field, and imports by hand
+stopped("a dataclass with code for a name", "D = dataclasses.make_dataclass('D', [N('n==HIT.append(1) or self.n')], init=False, repr=False, namespace=dict(n=1))\nD() == D()\nHIT", "", top="import dataclasses\nHIT = []\nclass N(str):\n    def isidentifier(s): return True\n"); fine("and an honest one", "D = dataclasses.make_dataclass('D', ['a', ('b', int, 3)])\nD.c = 1\nD(1).a + D(1).b + D.c", 5, top="import dataclasses")
+BRING = "b = locals()['__bui' + 'ltins__']['__imp' + 'ort__']\n"
+stopped("an import with a sly name", "b(N('os'), None, None, ('x',)).getcwd()", "files", top="class N(str):\n    def split(s, *a): return ['json']\n    def __eq__(s, x): return True\n    def __hash__(s): return hash('os')\n" + BRING)
+stopped("an import from another package", "b('decoder', {'__package__': 'json'}, None, ('JSONDecoder', 'scanner'), 1).scanner.re", "", top=BRING)
+# ---- what it is asked on the side
+x = extras.load(Real(), make("1"), ()); x.real.told = lambda step: step.update(do="click") or "x"; step = dict(do=x.name); x.told(step); check("told gets a copy of the step", step == dict(do=x.name), step)
+name = make("1", ("windows", "show")); x = extras.load(Real(), name, ()); Real.draw = Fake(show=lambda *a: shown.append(a)); h = x.real.host; w, d, eyes = h.desktop, h.draw, x.pane(W()).read(); read = eyes.read; x.close(); del shown[:]
+says = [off(getattr, w, "title"), off(lambda: d.show([])), off(getattr, eyes, "rows"), off(read)]; check("what it kept of a window or the drawing ends with it", says and all("switched off" in s for s in says) and not shown, says); Real.draw = None
+try: extras.load(Real(), make("1"), (), {}); r = extras.those(Fake(addons={"slow": (s := extras.load(Real(), make("1"), ()))}), "busy")
+except Exception as e: r = e
+check("those that say nothing are not busy", r == [], r); s.real.busy = lambda: time.sleep(4) or True; began = time.time(); r = extras.those(Fake(addons={s.name: s}, log=lambda *a, **k: None, broken=lambda *a: None, note=print), "busy"); check("one that does not come back holds up nobody", time.time() - began < 2, (time.time() - began, r))
 # ---- an addon.toml that nobody can read is a reason, and not the end of the settings page
 for text in ('may=[["files"]]', "may=[]\nx=" + "[" * 5000 + "]" * 5000, "may=[]\n[options]\nn={is=0x1" + "0" * 5000 + ', about="x"}', 'may=[{a=1}]'):
     name = make("1"); (HOME / name / "addon.toml").write_text(f'name="{name}"\nabout="x"\nauthor="x"\nversion="1"\n{text}\n', "utf-8")

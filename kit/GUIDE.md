@@ -66,7 +66,7 @@ Whole add-ons, each with its test. The first three are in `kit/examples`: `pytho
 | `DO` | the names of your steps, such as `{"weather"}`. They must be new |
 | `PROMPT` | what the planner reads: each step as JSON on a line of its own, then the few rules it needs. 250 words at most; 40 is usual |
 | `serve(step, window)` | does it. Gives back a short text to tell the user, or nothing. Raises an error with a plain sentence when it did not work |
-| `quick(text, window)` | the user's words. A step when you are certain, else `None`. See [below](#quick) |
+| `quick(text, window)` | the user's words, also without `words` in `may`. A step when you are certain, else `None`. See [below](#quick) |
 | `WHOLE = True` | `quick` gets the words as they were said |
 | `told(step)` | what the bar shows: "Rolled the dice" |
 | `way_back(step)` | optional, for "undo that": asked right after each `serve`. Gives a step of your own that takes back what `step` just did, such as `{"do":"NAME","act":"undo","mark":7}`, or `None` when it changed nothing or cannot. It comes to `serve` like any other; a planner cannot set `mark`, so use it to say which change is meant. Raise an error when something else has changed since |

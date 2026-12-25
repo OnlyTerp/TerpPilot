@@ -96,14 +96,14 @@ If the author is honest, this is what each one means:
 
 | It asks for | What it can do then | What TerpPilot still asks you |
 |---|---|---|
-| nothing | Answer you, ask you things, keep files in a folder of its own | |
-| `windows`: read the window in front and work in it | Read that window and the others you have open, at any time | Its clicks and typing ask where TerpPilot's own would. Many clicks need no yes. Reading never asks |
-| `words`: know what you said | Read what you and TerpPilot said lately | Nothing |
+| nothing | Answer you, ask you things, keep files in a folder of its own. Like every add-on it may look at each sentence you say to TerpPilot, to see whether it is meant | |
+| `windows`: read your open windows and work in them | Read every window you have open, at any time | Its clicks and typing ask where TerpPilot's own would. Many clicks need no yes. Reading never asks |
+| `words`: know what you and TerpPilot said | Read what you and TerpPilot said lately | Nothing |
 | `speak`, `show` | Say things out loud, draw on the screen | Nothing. What it says or draws is not TerpPilot speaking |
 | `brain`: ask your AI models | Send them any text, on your plan. Its conversations are its own | Nothing |
 | `sites`: only the sites it names | Look things up there. What it looks up is in the address, so that leaves your PC | Before it sends something: you see all of it. Looking up never asks |
 | `network`: use the internet | Reach any site and send there whatever it knows | Nothing |
-| `files`: read and write files | Read, change and delete every file you can, and read your Windows variables, where keys may stand | Nothing |
+| `files`: read, change and delete files | Read, change and delete every file you can, and read your Windows variables, where keys may stand | Nothing |
 | `programs`: start programs and use Windows directly | Everything you can do on this PC, **also what the other rows say**, whether it asked for that or not | Nothing |
 | `private` | Not a power: what it finds stays out of TerpPilot's logs. What it keeps or sends itself is not covered | |
 
