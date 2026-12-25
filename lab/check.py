@@ -57,7 +57,7 @@ TESTS.insert(8, "hearsay_test.py"); STRICT.add("hearsay"); ELSEWHERE["hearsay_re
 TESTS.insert(12, "chores_test.py"); STRICT.add("chores")
 TESTS.insert(20, "java_test.py plain"); ELSEWHERE["tk"] = "a hidden desktop"
 
-TESTS += ["start_test.py", "mend_test.py"]
+TESTS.append("start_test.py")
 TESTS.insert(8, "renew_test.py"); STRICT.add("renew")
 TESTS.append("key_test.py"); STRICT.add("key")
 TESTS.insert(8, "mate_test.py"); TESTS.append("patience_test.py")          # not in the list above: every lane writes there
@@ -334,7 +334,7 @@ def whole():
 # ---- the tests ---------------------------------------------------------------------
 GOING = set()
 TESTS.append("oneword_test.py")
-TESTS += ["launch_test.py", "sight_test.py rules", "strokes_test.py rules"]
+TESTS += ["mend_test.py", "launch_test.py", "sight_test.py rules", "strokes_test.py rules"]
 TESTS += ["idle_test.py", "field_test.py"]
 TESTS += ["been_test.py", "scribe_test.py", "truth_test.py"]
 TESTS.append("agentlog_test.py"); STRICT.add("agentlog")

@@ -69,6 +69,29 @@ def twice():
     check("  the third time it is that same window, shown again", got.get("again") == 1 and got.get("shown"), got or r.stderr)
 
 
+def slow():
+    """The windows need long to come up. The clock is a stand-in, so nobody waits for it."""
+    import app
+    def start(comes=None, dies=None):
+        clock, began, ups = [1000.0], 1000.0, []
+        window = Fake(pid=1, poll=lambda: 0 if dies is not None and clock[0] - began >= dies else None)
+        class Server:
+            port, key, settings, session, shelled = 1, "KEY", dict(record=True), None, False
+            run = ahead = push = closed = lambda s: None
+            socket = property(lambda s: comes is not None and clock[0] - began >= comes or None)
+        def sleep(n): clock[0] += n
+        def opened(*a): raise KeyError("open")
+        put = dict(time=Fake(time=lambda: clock[0], sleep=sleep), native=Fake(ahead=lambda: None), shell=lambda *a, **k: ups.append(1) or window, access=Fake(Watch=opened), subprocess=Fake(run=lambda *a, **k: None))
+        was = {k: getattr(app, k) for k in put}; [setattr(app, k, v) for k, v in put.items()]
+        data = OUT / f"slow {comes} {dies}"
+        try: app.main(Server(), data=data)
+        except (KeyError, RuntimeError) as e: return str(e), round(clock[0] - began), len(ups)
+        finally: [setattr(app, k, v) for k, v in was.items()]
+    got = start(comes=30); check("a slow PC gets the time it needs for the window", got[0] == "'open'" and got[1] == 30, got)
+    got = start(); check("one that never comes is given up at last", "did not open" in got[0] and 40 < got[1] < 50, got)
+    got = start(dies=0); check("one that ends at once is tried again a few times, and nobody waits long for it", "did not open" in got[0] and got[1] < 5 and got[2] == 7, got)
+
+
 # main.js in Node, with an Electron that does nothing and remembers. Its clock is set forward by hand.
 TWICE = """const Module = require('module'), { EventEmitter } = require('events'), load = Module._load, made = []
 const any = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : any(), apply: () => any(), construct: () => any(), set: () => true })
@@ -103,5 +126,5 @@ const wait = setInterval(() => {
 """
 
 
-boxes(); twice()
+boxes(); twice(); slow()
 print(f"{good} good, {bad} bad"); sys.stdout.flush(); os._exit(bool(bad))

@@ -3986,7 +3986,7 @@ def main(server=None, data=DATA, more=(), ready=None):
     try:
         end, hwnd = time.time() + 15, None
         if server.shelled:
-            left = 6
+            left, end = 6, end + 30     # the first time Windows' virus scanner reads all of Electron, and an old disk takes long for that. As long as it runs, it is on its way
             while server.socket is None and time.time() < end and (left or window.poll() is None):
                 if window.poll() is not None:                   # it made room for an earlier one that was still closing, or for that of a second start, which goes in a moment
                     left -= 1
