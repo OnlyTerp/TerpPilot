@@ -18,6 +18,7 @@ def check(name, got, want=True):
 
 class Range:
     """A piece of the text of a box, as Windows' accessibility hands it out."""
+    def GetEnclosingElement(self): return type("El", (), dict(CurrentFrameworkId="Win32"))
     def __init__(r, box, a, b): r.box, r.a, r.b = box, a, b
     def Clone(r): return Range(r.box, r.a, r.b)
     def GetText(r, most): t = r.box.text[r.a:r.b]; return t if most < 0 else t[:most]

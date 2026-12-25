@@ -18,6 +18,7 @@ def check(name, got, want=True):
 
 # ---- a box, as far as rewrite.Marked looks at one ---------------------------------
 class Range:
+    def GetEnclosingElement(self): return type("El", (), dict(CurrentFrameworkId="Win32"))
     def __init__(s, doc, a, z): s.doc, s.a, s.z = doc, a, z
     def GetText(s, most): return s.doc.text[s.a:s.z] if most < 0 else s.doc.text[s.a:s.z][:most]
     def Clone(s): return Range(s.doc, s.a, s.z)
