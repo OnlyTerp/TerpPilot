@@ -212,6 +212,12 @@ class Part:
         p = self.ask
         return (p.CurrentHorizontalScrollPercent, p.CurrentHorizontalViewSize) if across else (p.CurrentVerticalScrollPercent, p.CurrentVerticalViewSize)
 
+    def send(self, to, across):
+        """To this place. Chrome takes "leave the other way alone" for its beginning, so it is told where that stands."""
+        other = self.at(not across)[0] if self.goes(not across) else -1
+        other = other if 0 <= other <= 100 else -1
+        self.ask.SetScrollPercent(*((to, other) if across else (other, to)))
+
     def ended(self, way):
         across = way in ("left", "right")
         if self.goes(across) is None:
@@ -374,7 +380,7 @@ class Pane:
                     pages.nudge(self.page)
                 return abs(part.at(across)[0] - at) > .001
             with contextlib.suppress(comtypes.COMError, ValueError):       # some say where they are and cannot be sent anywhere
-                part.ask.SetScrollPercent(*((to, -1) if across else (-1, to)))
+                part.send(to, across)
                 if knobs.until(moved, 1.2):
                     return True
                 step = (3 if screens >= .5 else 4) - (0 if sign > 0 else 3)        # by its own pages or lines: 0 and 1 back, 3 and 4 on, 2 not at all
@@ -393,7 +399,7 @@ class Pane:
                 return False
             with contextlib.suppress(comtypes.COMError, ValueError):
                 to = 100 if way in ("down", "right") else 0
-                part.ask.SetScrollPercent(*((to, -1) if across else (-1, to)))
+                part.send(to, across)
                 if knobs.until(lambda: part.ended(way), 1.5):
                     return True
         return self.many(part, way, 40) > 0
@@ -439,7 +445,7 @@ class Pane:
                 return hit
         if start is not None:                   # back to where he was
             with contextlib.suppress(comtypes.COMError, ValueError):
-                part.ask.SetScrollPercent(-1, start)
+                part.send(start, False)
         return "there" if had else None
 
     def settle(self, part):

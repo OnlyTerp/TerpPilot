@@ -111,6 +111,9 @@ def moves():
     p = page(high=2); back, *_ = run([p], dict(way="down", pages=5)); check("it ends before that, and says so", p.ask.v == 100 and back == "That is the bottom, after 2 pages.", back); back, *_ = run([p], dict(way="down")); check("at the end it says so", back == "This is already the bottom.", back)
     p = page(high=2, loads=2); back, *_ = run([p], dict(way="down", pages=4)); check("a page that loads more goes on", p.ask.down > 2.5 and back is None, (p.ask.down, back))
     p = page(wide=3); back, said, _ = run([p], dict(way="right")); check("sideways, and not down", near(p.ask.right, .85) and p.ask.v == 0 and said == "Scrolled right.", (p.ask.right, back)); run([p], dict(way="right", far=True)); check("all the way right", p.ask.h == 100); back, *_ = run([p], dict(way="right", far=True)); check("already there", back == "This is already the right edge.", back)
+    class Chrome(Ask):             # it takes "leave that way alone" for "to its beginning"
+        def SetScrollPercent(self, h, v): super().SetScrollPercent(max(h, 0), max(v, 0))
+    p = page(wide=3); p.ask.__class__ = Chrome; p.ask.v = 40.0; run([p], dict(way="right")); one = p.ask.h, p.ask.v; run([p], dict(way="down")); check("in Chrome the other way stays where it is", one[0] > 0 and one[1] == 40 and p.ask.h == one[0] and p.ask.v > 40, (one, p.ask.h, p.ask.v))
     p, table = page(), part((250, 100, 990, 500), Ask(high=1, wide=4), 50036); run([p, table], dict(way="right")); check("sideways takes what goes sideways", table.ask.h > 0 and p.ask.sent == [], table.ask.sent)
     back, _, pane = run([page()], dict(way="right"), few=True); check("nothing goes sideways: it says so and turns nothing", back.startswith("Trouble: nothing here says") and not pane.wheels, back)
     def shell(): return page(), part((0, 60, 220, 800), Ask(), 50033, "Files Explorer"), part((230, 60, 760, 800), Ask(), 50008, "Reading list"), part((780, 60, 1000, 800), Ask(), 50033, "Notes")
@@ -183,7 +186,7 @@ def window():
         g = site.show("scrolls.html"); site_page = lambda: g; high = site.js("document.querySelector('main').clientHeight")
         a = go("scroll down two pages"); check("two pages of the main part", a[0][0] == 0 and 1.4 * high < a[0][1] < 1.9 * high, a); a = go("back up a bit"); check("back up a bit", 1.1 * high < a[0][1] < 1.6 * high, a)
         was = a[0][1]; a = go("scroll the sidebar down"); check("only the sidebar", a[0][0] > 100 and a[0][1] == was, a); b = go("a little more"); check("a little more of the sidebar", b[0][0] > a[0][0] and b[0][1] == was, b)
-        a = go("scroll right"); check("sideways", a[0][2] > 100 and a[0][1] == was, a); go("scroll all the way left"); a = go("scroll left"); check("the left edge", a[0][2] == 0 and "already" in str(a[1]), a)
+        a = go("scroll right"); check("sideways", a[0][2] > 100 and abs(a[0][1] - was) < 3, a); right = a[0][2]; b = go("scroll down two pages"); check("down again, and it stays as far to the right", b[0][1] > was + 20 and abs(b[0][2] - right) < 3, b); go("scroll all the way left"); a = go("scroll left"); check("the left edge", a[0][2] == 0 and "already" in str(a[1]), a)
         go("scroll up a lot"); a = go("scroll down until it says pricing"); there = site.js("(() => { const r = document.querySelector('h2').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight })()"); check("until the heading shows", there and "Found" in a[2], a)
         a = go("scroll the sidebar down until you see shelf 100"); check("a row further down", "Found" in a[2], a)
     finally: lab.lc.stop(); h.close()
