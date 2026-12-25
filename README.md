@@ -146,7 +146,7 @@ If TerpPilot runs: **Settings**, **Health check**, **Check**. If it does not, or
 .venv\Scripts\python src\doctor.py
 ```
 
-Run it in TerpPilot's folder. Every line says PASS, or FIX with what to do. **[Problems and answers](docs/PROBLEMS.md)** has the usual ones, from "my antivirus stopped it" to "it mishears me". Still stuck? [Open an issue](https://github.com/OnlyTerp/TerpPilot/issues/new/choose) and paste what `.venv\Scripts\python src\doctor.py --report` says: it leaves out names, folders, addresses and keys.
+Run it in TerpPilot's folder. Every line says PASS, FIX with what to do, or NOTE, which is only advice. **[Problems and answers](docs/PROBLEMS.md)** has the usual ones, from "my antivirus stopped it" to "it mishears me". Still stuck? [Open an issue](https://github.com/OnlyTerp/TerpPilot/issues/new/choose) and paste what `.venv\Scripts\python src\doctor.py --report` says: it leaves out names, folders, addresses and keys.
 
 ## Help build it
 

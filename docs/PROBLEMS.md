@@ -8,7 +8,7 @@ In a terminal, also when it does not run, in TerpPilot's folder:
 .venv\Scripts\python src\doctor.py
 ```
 
-It opens nothing and changes nothing. Every line says PASS, or FIX with what to do. Running `.\install.cmd -Keep` puts back what is missing and leaves your settings alone.
+It opens nothing and changes nothing. Every line says PASS, FIX with what to do, or NOTE, which is only advice. Running `.\install.cmd -Keep` puts back what is missing and leaves your settings alone.
 
 ## Setting it up
 
