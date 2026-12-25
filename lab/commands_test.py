@@ -84,7 +84,19 @@ bad += [(t, "should end the call") for t in GOODBYE if not words.is_goodbye(t)] 
 ENDED = [("No wait. Make that for", "Set the monitor arm to 3.", "No wait. Make that four"), ("Make it to.", "volume to thirty", "Make it two"), ("Change it to for", "I need five lamps", "Change it to four"), ("Make that for", "Write a card", "Make that for"),
          ("Make that for Priya", "Set the monitor arm to 3.", "Make that for Priya"), ("What is that for", "Set it to 3", "What is that for"), ("Set the monitor arm to 3.", "", "Set the monitor arm to 3.")]
 bad += [(t, "after", before, words.ended(t, before), "should be", w) for t, before, w in ENDED if words.ended(t, before) != w]
+# numbers as they are said and as they are written down: how loud, how far, how long. None is for the brain
+HOW_LOUD = {"Set the volume to, uh, 30.": 30, "volume two please": 2, "volume two percent": 2, "volume too fifty": 50, "turn the volume down to like 20": 20, "turn down the volume to fifteen": 15, "set the volume to maximum": 100, "volume up to 60": 60,
+            "volume up 10": None, "volume down five": None, "volume up 5 percent": None, "lower the volume by 10": None, "volume 12.5": None, "volume one twenty": None, "volume for": None, "volume too low": None}
+HOW_FAR = {"go back twenty-five seconds": dict(by=-25), "skip ahead 120 seconds": dict(by=120), "skip ahead a hundred and five seconds": dict(by=105), "go back 2 minutes and 30 seconds": dict(by=-150), "go back five more seconds": dict(by=-5), "go back a minute and a half": dict(by=-90),
+           "go to the five minute mark": dict(to=300), "jump to 2:30": dict(to=150), "go to 2:75": None, "go to the last minute": None, "go to the board minutes": None, "skip forward to minutes": None, "skip a few seconds": None, "skip ahead 1.5 minutes": None, "I have to go in two minutes": None}
+HOW_LONG = {"set a timer for one hundred and twenty seconds": 120, "two hundred and forty second timer": 240, "remind me in a hundred and five minutes to call Sam": 6300, "set a half minute timer": 30, "set a timer for half a minute": 30, "timer for fifteen minutes": 900, "timer for fifty minutes": 3000,
+            "set a full minute timer": None, "set a timer for to minutes": None, "set a timer for five to ten minutes": None, "set a timer for 1.5 hours": None, "set a timer for one hundred eggs": None}
+as_loud = lambda t: (r := reflex.find(t, Page(), desktop=Desktop())) and r.kind == "pc" and r.value.get("to") or None          # "up 10" is ten more, and not to ten
+as_long = lambda t: (reflex.clock(reflex.plain(t)) or [None])[0]
+bad += [(t, f(t), "should be", w) for f, rows in ((as_loud, HOW_LOUD), (lambda t: reflex.moves(reflex.plain(t)), HOW_FAR), (as_long, HOW_LONG)) for t, w in rows.items() if f(t) != w]
+ONE_REQUEST = {("click twenty-five", "Click 25."): True, ("send 1,000 dollars", "send 1000 dollars"): True, ("send 1,200", "send 200"): False, ("set it to fifteen", "set it to fifty"): False, ("set it to 1.5", "set it to 15"): False, ("click twenty-five", "don't click 25"): False}
+bad += [(t, words.same_request(*t), "should be", w) for t, w in ONE_REQUEST.items() if words.same_request(*t) != w]
 for b in bad:
     print("WRONG", *b)
-n = sum(map(len, (AT_ONCE, FOR_THE_BRAIN, UNFINISHED, TIMERS, NO_TIMER, REQUESTS, GOODBYE, NO_GOODBYE, WAITS, ENDED)))
+n = sum(map(len, (AT_ONCE, FOR_THE_BRAIN, UNFINISHED, TIMERS, NO_TIMER, REQUESTS, GOODBYE, NO_GOODBYE, WAITS, ENDED, HOW_LOUD, HOW_FAR, HOW_LONG, ONE_REQUEST)))
 print(f"{n - len(bad)}/{n}"); sys.exit(bool(bad))

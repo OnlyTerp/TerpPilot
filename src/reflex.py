@@ -70,7 +70,7 @@ FILM = r"(?: (?:the|this|that) (?:video|song|clip|movie|one)| it| this| that)?"
 SEEK = re.compile(rf"(skip|go|jump|move|seek|fast forward|forward|rewind)(?: me)?{FILM}(?: (ahead|forwards?|back|backwards?))?{FILM}(?: (?:by|about|like|another|for))* {MUCH}(?: (ahead|forwards?|back|backwards?|in))?{FILM}")
 BIT = re.compile(rf"(skip|jump|fast forward|rewind)(?: (ahead|forwards?|back|backwards?))?{FILM}(?: (?:a (?:little|bit)|a little bit))?|(go) (back|forward|ahead) (?:a (?:little|bit)|a little bit)")
 AGO = re.compile(rf"(?:(back|ahead|forwards?) {MUCH}|{MUCH} (back|ahead|forwards?))")          # "back ten seconds", "ten seconds back"
-SEEK_TO = re.compile(r"(?:skip|go|jump|take me|move|seek|fast forward|rewind)(?: (?:the video|it|this|that))?(?: (?:ahead|forward|back))? to (?:the )?(\d{1,2}(?:[: ]\d\d){1,2}|\d{1,3} (?:minutes?|mins?)(?: mark)?)")
+SEEK_TO = re.compile(r"(?:skip|go|jump|take me|move|seek|fast forward|rewind)(?: (?:the video|it|this|that))?(?: (?:ahead|forward|back))? to (?:the )?(\d{1,2}(?:[: ][0-5]\d){1,2}|(?:\d{1,3}|[a-z]+(?: [a-z]+)?) (?:minutes?|mins?)(?: mark)?)")
 OVER_AGAIN = re.compile(rf"(?:start|play|run)(?: (?:the|this|that) (?:video|song|clip)| it| this| that)? (?:over|again from the (?:start|beginning|top)|from the (?:very )?(?:start|beginning|top))|restart (?:(?:the|this|that) (?:video|song|clip)|it|this|that)|"
                         r"(?:go |take me |skip |rewind )?(?:it )?(?:back )?to the (?:start|beginning)(?: of (?:the|this) (?:video|song|clip))?")
 PLAY_IT = re.compile(r"(?:play|start|continue)(?: (?:it|this|that|the (?:video|song|clip)))?|(?:play|start) again|(?:press|hit) play")        # not "play it again": from here, or from its start? That is for the model
@@ -168,7 +168,7 @@ def number(text):
     parts = text.split()
     if len(parts) == 1 and parts[0].isdigit():
         n = int(parts[0])
-    elif text in ("max", "full", "a hundred", "one hundred", "hundred"):
+    elif text in ("max", "full", "a hundred", "one hundred", "hundred", "maximum"):
         n = 100
     elif text in ("half", "halfway"):
         n = 50
@@ -181,8 +181,23 @@ def number(text):
     return n if 0 <= n <= 100 else None
 
 
-SPAN = r"(?:[\w.]+(?: [\w.]+)? and a half (?:hours?|minutes?|mins?|seconds?|secs?)|(?:a |three )?quarters? of an hour|(?:half an|an?|[\d.]+|\w+(?: \w+)?) (?:hours?|minutes?|mins?|seconds?|secs?)(?: and a half)?)"
+SPAN = r"(?:[\w.]+(?: [\w.]+)? and a half (?:hours?|minutes?|mins?|seconds?|secs?)|(?:a |three )?quarters? of an hour|(?:half an?|an?|[\d.]+|(?:(?:a|one|two|three|four|five|six|seven|eight|nine) )?hundred(?: and)? \w+(?: \w+)?|\w+(?: \w+)?) (?:hours?|minutes?|mins?|seconds?|secs?)(?: and a half)?)"
 SPANS = rf"({SPAN}(?:(?: and)? {SPAN}){{0,2}})"
+SEEK_LONG = re.compile(rf"(skip|go|jump|move|seek|fast forward|forward|rewind)(?: me)?{FILM}(?: (ahead|forwards?|back|backwards?))?{FILM}(?: (?:by|about|like|another|for))* {SPANS}(?: (ahead|forwards?|back|backwards?|in))?{FILM}")        # "back a minute and a half", "ahead a hundred and five seconds"
+
+
+def hundreds(text):
+    """An amount of time: as above, and "a hundred and five" as well. "Half" is a half here and not 50, or a half minute timer rings after 50 minutes."""
+    if text in ("half", "halfway", "full", "max", "maximum"):
+        return .5 if text == "half" else None
+    m = re.fullmatch(r"(?:(\w+) )?hundred(?: and)? (.+)", text)
+    if not m:
+        whole = re.fullmatch(r"(\w+) hundred", text)
+        return 100 * NUMBERS[whole[1]] if whole and 0 < NUMBERS.get(whole[1], 0) < 10 else number(text)
+    first, rest = 1 if m[1] in (None, "a") else NUMBERS.get(m[1]), number(m[2])
+    return 100 * first + rest if first and rest and rest < 100 else None
+
+
 CLOCK = [re.compile(x) for x in (
     rf"(?:(?:set(?: up)?|start|make|put on|give me|add|create) )?(?:me )?(?:(?:an?|another|the|my) )?(?:(?P<b>[a-z]+(?: [a-z]+)?) )?timer (?:(?:for|of|to) )?{SPANS}(?: (?:for|called|named|labeled) (?:the |my |an? )?(?P<a>.+))?",
     rf"(?:(?:set(?: up)?|start|make|put on|give me|add|create) )?(?:me )?(?:(?:an?|another) )?{SPANS} timer(?: (?:for|called|named|labeled) (?:the |my |an? )?(?P<a>.+))?",
@@ -217,12 +232,12 @@ def seconds(span):
         amount = re.sub(r"^and ", "", amount)
         if unit == "hour" and amount.endswith(" of an"):        # "a quarter of an hour"
             amount, more = "a", -.25 if amount.startswith("three") else -.75
-        half = more or amount == "half an"
+        half = more or amount in ("half", "half a", "half an")
         size = dict(h=3600, m=60, s=1)[unit[0]]
         if size >= last:
             return None
         last = 0 if half else size               # nor are "half an hour. Thirty minutes."
-        n = .5 if amount == "half an" else 1 if amount in ("a", "an") else float(amount.replace("point", ".")) if re.fullmatch(r"\d+(?:(?:\.|point)\d+)?", amount) else number(amount)
+        n = .5 if amount in ("half a", "half an") else 1 if amount in ("a", "an") else float(amount.replace("point", ".")) if re.fullmatch(r"\d+(?:(?:\.|point)\d+)?", amount) else hundreds(amount)
         if n is None:
             return None
         total += (n + more) * size
@@ -711,8 +726,9 @@ def moves(said):
     if OVER_AGAIN.fullmatch(said):
         return dict(to=0)
     if m := SEEK_TO.fullmatch(said):
-        n = re.findall(r"\d+", m[1])
-        return dict(to=60 * int(n[0]) if len(n) == 1 else sum(int(x) * 60 ** k for k, x in enumerate(reversed(n))))
+        if " m" in m[1]:                        # "the last minute" is none that can be counted
+            return dict(to=int(n)) if (n := seconds(m[1].removesuffix(" mark"))) is not None else None
+        return dict(to=sum(int(x) * 60 ** k for k, x in enumerate(reversed(re.findall(r"\d+", m[1])))))
     much = lambda x: {"a": 1, "half a": .5, "a few": 5, "a couple": 2, "a couple of": 2}.get(x) or number(x)
     if (m := AGO.fullmatch(said)) and (n := much(m[2] or m[4])):
         return dict(by=(-1 if "back" in (m[1], m[6]) else 1) * n * (60 if (m[3] or m[5]).startswith("m") else 1))
@@ -722,6 +738,8 @@ def moves(said):
             return None
         back = way.startswith("back") or m[1] == "rewind"
         return dict(by=(-1 if back else 1) * n * (60 if m[4].startswith("m") else 1))
+    if (m := SEEK_LONG.fullmatch(said)) and (n := seconds(m[3])) and not (m[1] in ("go", "move", "jump", "seek") and (m[2] or m[4] or "") in ("", "in")):
+        return dict(by=(-1 if (m[2] or m[4] or "").startswith("back") or m[1] == "rewind" else 1) * (int(n) if n == int(n) else n))
     if (m := BIT.fullmatch(said)) and (m[2] or m[4] or m[1] in ("fast forward", "rewind")):
         return dict(by=-10 if m[1] == "rewind" or (m[2] or m[4] or "").startswith("back") else 10)
     return None
