@@ -104,6 +104,7 @@ from voice import ABOUT, CAN, RUNS_ON, VOICES, plainly
 
 EDGE = [Path(os.environ.get(v, "")) / "Microsoft/Edge/Application/msedge.exe" for v in ("ProgramFiles(x86)", "ProgramFiles")]
 KEPT = {"agent", "work", "habit", "settings", "key", "access", "news", "veil"}       # what a panel that opens later still needs to know
+CALLS = {"offer", "end", "ear", "sound on", "sound off", "spoke", "paused", "cough", "dictate"}        # what the bar says about the call itself. It counts in the order in which it came
 COMPANY = 7200      # and as long as an add-on says that somebody is still there, a teammate in a game: after this much silence of his
 BRIEF = 45          # seconds of silence before a call ends that a phrase or a held key began: the next one begins as easily
 MINE = "What the user just said was a request for the PC, and it is being done now. Ask nothing about it and add nothing. You are told how it went."
@@ -3508,14 +3509,11 @@ class Server:
         run = asyncio.get_running_loop().run_in_executor
         if self.session:
             run(None, self.session.back_again)
-        async for m in ws:
-            if m.type == WSMsgType.BINARY:      # the microphone, for this PC's own ears
+        async def take(m, d):
+            if d is None:                       # the microphone, for this PC's own ears
                 if self.session:
                     self.session.sound(m.data)
-                continue
-            if m.type != WSMsgType.TEXT:
-                break
-            d = json.loads(m.data)
+                return
             self.saw(dict(d, page=True))
             s = self.session
             if d["t"] == "size":
@@ -3523,9 +3521,9 @@ class Server:
                 self.fit()
             elif d["t"] in ("signin", "panel"):     # these have to work also while nothing else does
                 self.asks(d)
-                continue
+                return
             if s is None:
-                continue
+                return
             if d["t"] == "drafting":
                 s.drafting = d.get("on") is True
             elif d["t"] == "offer":
@@ -3565,6 +3563,24 @@ class Server:
                 run(None, s.quieted, when.SNOOZE if d.get("later") is True else 0)
             else:
                 self.asks(d)
+
+        async def calls(*first):
+            await take(*first)
+            while late:
+                await take(*late.popleft())
+        late, coming = collections.deque(), None        # a call that is coming up, and what belongs to it and waits for that
+        async for m in ws:
+            if m.type not in (WSMsgType.BINARY, WSMsgType.TEXT):
+                break
+            d = json.loads(m.data) if m.type == WSMsgType.TEXT else None
+            if coming and not coming.done() and (d is None or d["t"] in CALLS):
+                late.append((m, d))
+            elif d and d["t"] == "offer":       # half a minute if the voice service does not answer. Stop, a yes or a no and what he types must not wait behind that
+                coming = asyncio.create_task(calls(m, d))
+            else:
+                await take(m, d)
+        if coming:                              # first it is there, and then it ends
+            await asyncio.wait({coming})
         if self.socket is ws:
             self.socket = None
             if self.session:

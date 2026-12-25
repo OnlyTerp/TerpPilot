@@ -99,6 +99,32 @@ def jobs():
     check("a video job that waits has the same button", j.step == "Make 3 clips: from game.mp4" and s.sent and s.sent[-1]["t"] == "hold" and s.pending, (j.step, s.sent)); s.answer(False, "click"); t.join(3)
 
 
+def coming_up():
+    """A call that is coming up can take half a minute when the voice service does not answer. The bar has only this one connection."""
+    import asyncio, aiohttp, socket
+    with socket.socket() as x: x.bind(("127.0.0.1", 0)); port = x.getsockname()[1]
+    server, did, go = app.Server(port=port, logs=OUT / "coming/calls"), [], threading.Event(); server.shelled = True
+    def start(sdp, voice): did.append("dials"); go.wait(5); did.append("call"); return "sdp"
+    s = server.session = types.SimpleNamespace(call=0, wake=None, drafting=False, line=types.SimpleNamespace(shown=[]), rings=lambda: None, back_again=lambda: None, start=start, end=lambda why="", call=None: did.append(f"end {why or call}"), stop=lambda: did.append("stop"), clicked=lambda yes: did.append(yes),
+                                               sound=lambda data: did.append("sound"), written=lambda text: did.append(text), host=None, dictation=types.SimpleNamespace(drop=lambda: None))
+    server.run()
+
+    async def page():
+        async with aiohttp.ClientSession() as c, c.ws_connect(f"http://127.0.0.1:{port}/live?k={server.key}", headers=dict(Origin=f"http://127.0.0.1:{port}")) as ws:
+            says = lambda **m: ws.send_json(m)
+            async def until(ok, wait=3):
+                end = time.time() + wait
+                while time.time() < end and not ok(): await asyncio.sleep(.01)
+                return ok()
+            await says(t="offer", sdp="x"); await until(lambda: did); await ws.send_bytes(b"12"); await says(t="stop"); await says(t="answer", yes=False); await says(t="type", text="close it"); await says(t="end"); await until(lambda: "close it" in did, 1.5)
+            check("Stop, a no and what he types count at once while a call is coming up", sorted(map(str, did)) == ["False", "close it", "dials", "stop"], did); go.set(); await until(lambda: "end 1" in did)
+            check("what belongs to the call waits for it and keeps its order", [x for x in did if x in ("call", "sound", "end 1")] == ["call", "sound", "end 1"], did); did.clear(); go.clear(); await says(t="offer", sdp="x"); await until(lambda: did)
+        await asyncio.sleep(.3); early = list(did); go.set(); end = time.time() + 3
+        while time.time() < end and "end the window closed" not in did: await asyncio.sleep(.01)
+        check("the window closed while it was coming up: it ends once it is there, and not before", early == ["dials"] and did == ["dials", "call", "end the window closed"], (early, did))
+    asyncio.run(page())
+
+
 def timers():
     at = time.time() + 720; h = types.SimpleNamespace(lock=threading.RLock(), state=dict(routines={}, watchers=[], schedules=[]), live={}, timers=types.SimpleNamespace(list=[dict(at=at, what="tea")], name=pc.Timers.name, often=pc.Timers.often))
     got = habits.Habits.listed(h)["timers"][0]; check("a timer comes with the moment it rings", got["at"] == at and got["text"] == "Tea" and got["about"].startswith("Rings at "), got); h.timers.list[0].update(what="take my pills", days=[0, 1, 2, 3, 4, 5, 6])
@@ -114,4 +140,4 @@ def pages():
 
 
 if __name__ == "__main__":
-    pages(); rows(); order(); answers(); jobs(); timers(); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))
+    pages(); rows(); order(); answers(); jobs(); coming_up(); timers(); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))
