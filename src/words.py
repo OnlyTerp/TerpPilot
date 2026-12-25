@@ -1087,11 +1087,7 @@ def called_off(text, doing="", asked=False, amiss=False):
         if len(front) > 10:
             break
         thing, word = FORGETS.match(said), front[-1] if front else ""
-<<<<<<< HEAD
-        if not joined and rest and not amiss and (blames(said) or AMISS.match(said) or FED_UP.match(said) or tongue.amiss(text[:m.start()], m[0])) and (again := called_off(rest, doing, asked, True)) is not None:
-=======
-        if not joined and rest and not amiss and (is_complaint(said) or AMISS.match(said) or FED_UP.match(said) or tongue.amiss(text[:m.start()], m[0]) or word == "don't" and m[0].strip() in ("!", ".")) and (again := called_off(rest, doing, asked, True)) is not None:
->>>>>>> port/w1
+        if not joined and rest and not amiss and (blames(said) or AMISS.match(said) or FED_UP.match(said) or tongue.amiss(text[:m.start()], m[0]) or word == "don't" and m[0].strip() in ("!", ".")) and (again := called_off(rest, doing, asked, True)) is not None:
             return again
         if joined and (word in ("cancel", "abort") or (word == "stop" or len(front) == 1) and not has_order(rest) and not has_order(rest, AFTER_STOP)) or word in ("stop", "cancel", "abort") and PIECE.match(" ".join(clean(rest))):
             continue                            # "cancel and refund it", "stop and think", and "Stop . the music", as the voice service writes it
