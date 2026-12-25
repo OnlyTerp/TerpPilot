@@ -34,6 +34,7 @@ REVIEWED = {
     "deck.skip": "harmless: YouTube's own key for the next video, once its player has the keyboard",
     "dictate.Box.erase": "his own words: takes back letters that the dictation has just typed",
     "dictate.Box.put": "his own words, as he dictates them. The box is refused where risk() would ask, in a terminal and for a password",
+    "gdocs.Gdocs.drop": "harmless: escape, which gives up what is just being typed into a cell, and only while that cell of the same sheet has the cursor",
     "gdocs.Gdocs.aside": f"harmless: {OWN}, to read Google's plain copy of the same file",
     "gdocs.Gdocs.drop": "harmless: escape, out of a cell he or it was typing into, and only while stay() finds the same sheet with the cursor in it. The cell has again what it had before",
     "gdocs.Gdocs.shut": f"harmless: closes {OWN[:11]}, found by its id, and shows the one he had",
