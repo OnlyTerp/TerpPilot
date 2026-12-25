@@ -17,6 +17,7 @@ import time
 import cv2
 import numpy as np
 
+import effects
 import native
 import terminal
 import tk
@@ -105,59 +106,164 @@ middle = lambda b: ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
 holds = lambda b, p: b[0] <= p[0] < b[2] and b[1] <= p[1] < b[3]
 
 
+def acts(text):
+    """Do these painted words delete, send, buy or the like?"""
+    return bool(RISKY.search(text) or effects.effect(text) or effects.unasked(text, "") or re.search(r"(?i)\b(?:subscribe|donate|agree|deploy|merge|push|authorize|repost|tweet)\b", text))
+
+
+def ticked(part, s):
+    """Is what is in this small box a tick, the dot of a radio button, or nothing at all? A minus, a cross or a bin on a coloured shape is a button that does something to what stands beside it."""
+    coloured = np.ptp(part, axis=2) > 60
+    if coloured.mean() < .2:
+        return max(part.shape[:2]) <= 24 * s
+    hue = np.abs(part.astype(np.int16) - np.median(part[coloured], axis=0)).max(axis=2) < 70
+    across, down = (np.logical_or.accumulate(hue, axis=a) & np.logical_or.accumulate(hue[::-1, ::-1], axis=a)[::-1, ::-1] for a in (0, 1))
+    mark = across & down & ~hue                 # what the colour goes around
+    ys, xs = np.nonzero(mark)
+    if len(xs) < 4 * s * s:
+        return True
+    x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+    wide, high = x1 - x0, y1 - y0
+    mark, my, mx = mark[y0:y1, x0:x1], high // 2, wide // 2
+    if .75 < wide / high < 1.34 and not mark[[0, 0, -1, -1], [0, -1, 0, -1]].any() and mark[[0, -1, my, my], [mx, mx, 0, -1]].all() and (len(xs) > .62 * wide * high or not mark[my, mx]):
+        return True                             # a dot, or a dot with a ring around it
+    end = max(1, high // 5)
+    low, top = xs[ys >= y1 - end].mean() - x0, xs[ys < y0 + end].mean() - x0          # a tick comes down on the left and goes up to the right end
+    return .15 * wide < low < .62 * wide and top > .68 * wide and .5 < high / wide < 1.2 and len(xs) < .62 * wide * high
+
+
 def things(image, words, s, sure=()):
     """What there is to press: [(role, label, value, box)], in reading order. words: pieces(). s: how large the display makes everything. sure: boxes that are known."""
     high, wide = image.shape[:2]
     edge = strongest(cv2.morphologyEx(image, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)))
-    out, used, boxes, filled = [], set(), [], []
-    # Boxes are flat areas with an edge all around; what is written in them is a hole.
-    for shape in cv2.findContours((edge <= 14).astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)[0]:
-        x, y, bw, bh = cv2.boundingRect(shape)
-        if 9 * s <= bh <= 72 * s and 9 * s <= bw <= .92 * wide and cv2.contourArea(shape) > .74 * (bw - 1) * (bh - 1):
-            b = x - 1, y - 1, x + bw + 1, y + bh + 1
-            if not any(cross(t, b) and not inside(t, roomy(b, s)) for _, t in words):      # not the outline of a word itself, or of a part of one
-                boxes.append(b)
-    boxes += [b for b in sure if 9 * s <= b[3] - b[1] <= 48 * s]            # with letters right at the edge, no outline is found
-    boxes.sort(key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
-    outer = []
+    out, used, boxes = [], set(), []
+    at = np.array([b for _, b in words], np.float64).reshape(-1, 4)
+    # Boxes are flat areas with an edge all around; what is written in them is a hole. Some are only a shade lighter or darker than what they lie on.
+    for faint in (14, 5):
+        flat = cv2.threshold(edge, faint, 1, cv2.THRESH_BINARY_INV)[1]
+        for _, b in words:                      # without the hundreds of shapes in the letters
+            cv2.rectangle(flat, b[:2], (b[2] - 1, b[3] - 1), 1, -1)
+        for shape in cv2.findContours(flat, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)[0]:
+            x, y, bw, bh = cv2.boundingRect(shape)
+            if 9 * s <= bh <= (72 if bw < 180 * s else 170) * s and 9 * s <= bw and (bw <= .92 * wide or x < 2 and x + bw > wide - 2) and cv2.contourArea(shape) > (.74 if max(bw, bh) > 26 * s else .69) * (bw - 1) * (bh - 1):         # a small round one has fewer pixels than a circle should
+                b = x - 1, y - 1, x + bw + 1, y + bh + 1
+                r, touch = roomy(b, s), (at[:, 0] < b[2]) & (b[0] < at[:, 2]) & (at[:, 1] < b[3]) & (b[1] < at[:, 3])
+                if not (touch & ((at[:, 0] < r[0]) | (at[:, 1] < r[1]) | (at[:, 2] > r[2]) | (at[:, 3] > r[3]))).any():      # not the outline of a word itself, or of a part of one
+                    boxes.append(b)
+    sure = [(max(0, b[0]), max(0, b[1]), min(wide, b[2]), min(high, b[3])) for b in sure]           # one can lie half outside of the window
+    boxes += [b for b in sure if 9 * s <= b[3] - b[1] <= 48 * s and b[2] - b[0] >= 9 * s]           # with letters right at the edge, no outline is found
+    boxes = sorted(set(boxes), key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
+    outer, all_ = [], np.zeros((len(boxes), 4))
     for b in boxes:                             # an outline has an inside and an outside: one box
-        if not any(inside(o, b, 1) and b[2] - b[0] - o[2] + o[0] < 12 * s and b[3] - b[1] - o[3] + o[1] < 12 * s for o in outer):
+        o, n = all_[:len(outer)], len(outer)
+        if not ((o[:, 0] >= b[0] - 1) & (o[:, 1] >= b[1] - 1) & (o[:, 2] <= b[2] + 1) & (o[:, 3] <= b[3] + 1) & (b[2] - b[0] - o[:, 2] + o[:, 0] < 12 * s) & (b[3] - b[1] - o[:, 3] + o[:, 1] < 12 * s)).any():
+            all_[n] = b
             outer.append(b)
-    ink = (edge > 40).astype(np.uint8)
+    all_ = all_[:len(outer)]
+    lies = (at[:, None, 0] >= all_[None, :, 0] - 2) & (at[:, None, 1] >= all_[None, :, 1] - 2) & (at[:, None, 2] <= all_[None, :, 2] + 2) & (at[:, None, 3] <= all_[None, :, 3] + 2)       # which words are in which box
+    boxed = lies.any(axis=1)
+    ink = cv2.threshold(edge, 40, 1, cv2.THRESH_BINARY)[1]
     for _, b in words:
         cv2.rectangle(ink, (b[0] - 3, b[1] - 3), (b[2] + 2, b[3] + 2), 0, -1)
+    bare = ink.copy()                           # without the words, also not the thin ends of their letters, and still with all outlines
+    for _, b in words:
+        cv2.rectangle(bare, (b[0] - 5, b[1] - 5), (b[2] + 4, b[3] + 4), 0, -1)
     for b in outer:
         if max(b[2] - b[0], b[3] - b[1]) > 48 * s:
             cv2.rectangle(ink, b[:2], b[2:], 0, max(3, round(3 * s)))
-    n, _, stats, _ = cv2.connectedComponentsWithStats(cv2.dilate(ink, np.ones((max(3, round(3 * s)),) * 2, np.uint8)))
+    ink = cv2.dilate(ink, np.ones((max(3, round(3 * s)),) * 2, np.uint8))
+    shapes, tree = cv2.findContours(ink, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)         # a tenth of the time that connectedComponentsWithStats takes
     icons = []
-    for x, y, iw, ih, area in sorted(stats[1:n].tolist(), key=lambda v: -v[2] * v[3]):
+    for x, y, iw, ih in sorted((cv2.boundingRect(shape) for shape, (*_, parent) in zip(shapes, tree[0] if shapes else ()) if parent < 0), key=lambda v: -v[2] * v[3]):
         i = x, y, x + iw, y + ih
-        if 9 * s <= max(iw, ih) <= 60 * s and min(iw, ih) >= 5 * s and max(iw, ih) < 3 * min(iw, ih) and .15 * iw * ih < area and not any(inside(i, o, 2) for o in icons):
+        if 9 * s <= max(iw, ih) <= 60 * s and min(iw, ih) >= 5 * s and max(iw, ih) < 3 * min(iw, ih) and .15 * iw * ih < cv2.countNonZero(ink[y:y + ih, x:x + iw]) and not any(inside(i, o, 2) for o in icons):
             icons.append(i)
 
     def beside(b, right=False):
-        """The words that belong to a box without any: after a tick box, before or above a field."""
+        """The words that belong to a box without any: after a tick box, before or above a field. What stands in another box is not its name."""
         x0, y0, x1, y1 = b
-        free = [t for t in words if t not in filled]            # what he wrote in one box is not the name of the next
+        around = (all_[:, 0] <= x0) & (all_[:, 1] <= y0) & (all_[:, 2] >= x1) & (all_[:, 3] >= y1)
+        free = [words[i] for i in np.flatnonzero(~(lies & ~around).any(axis=1))]
         level = [t for t in free if t[1][1] < y1 and t[1][3] > y0]
         near = ([(t[1][0] - x1, t[0]) for t in level if 0 <= t[1][0] - x1 < 16 * s] if right else
                 [(x0 - t[1][2], t[0]) for t in level if 0 <= x0 - t[1][2] < 60 * s] or
-                [(y0 - t[1][3], t[0]) for t in free if 0 <= y0 - t[1][3] < 22 * s and t[1][0] < x0 + (x1 - x0) / 2 and t[1][2] > x0])
+                [(y0 - t[1][3], t[0]) for t in free if 0 <= y0 - t[1][3] < 22 * s and t[1][0] < x0 + (x1 - x0) / 2 and t[1][2] > x0] or
+                [(x0 - t[1][2], t[0]) for t in level if 0 <= x0 - t[1][2] < 180 * s and not ((all_[:, 0] >= t[1][2]) & (all_[:, 2] <= x0) & (all_[:, 1] < y1) & (all_[:, 3] > y0)).any()])        # a column of names with the boxes in a second one
         return min(near)[1] if near else ""
 
-    for b in outer:
-        bw, bh, had = b[2] - b[0], b[3] - b[1], [i for i, t in enumerate(words) if i not in used and inside(t[1], b, 2)]
+    far = round(6 * s) + 1
+
+    def goes_on(b):
+        """Do its left and right sides go on above or below it, or are they the end of the window? Then it is a row or a cell of a table, not a box of its own."""
+        def side(x, end):
+            strip = edge[:, max(0, x - 1):x + 2]
+            return end or any(len(v) == far and (v.max(axis=1) <= 5).sum() <= (s > 1.4) for v in (strip[max(0, b[1] - far):max(0, b[1])], strip[b[3]:b[3] + far]))
+        return side(b[0], b[0] < 5 * s) and side(b[2] - 1, b[2] > wide - 2)
+
+    def apart(had):
+        """Each of them can be pressed by itself. One that deletes or sends stays a button, because Enter asks for those."""
+        for i in had:
+            if i not in used and acts(words[i][0]):
+                used.add(i)
+                out.append(("Button", words[i][0], "", words[i][1]))
+
+    look, cells = [], {}
+    for n, b in enumerate(outer):               # first how each of them looks, because a cell is told by those above and below it
+        had, row = np.flatnonzero(lies[:, n]).tolist(), b[3] - b[1] > 14 * s and goes_on(b)
+        left, right = (at[had, 0].min() - b[0], b[2] - at[had, 2].max()) if had else (0, 0)
+        look.append((had, row, left, right, abs(left - right) < 6 * s))
+        if row:
+            cells.setdefault((round(b[0] / (4 * s)), round(b[2] / (4 * s))), []).append(n)
+    grid = sum(row and not had for had, row, *_ in look) > 8         # the empty cells of a spreadsheet are no fields to fill in
+
+    for n, b in enumerate(outer):
+        (had, row, left, right, centred), bw, bh = look[n], b[2] - b[0], b[3] - b[1]
+        if not had and (row and grid or b[1] < 1 or b[3] > high - 1 or b[0] < 1 and b[2] > wide - 1):       # the room between two lines across the window is no box either
+            continue
+        single = bh <= 72 * s and had and len({round(words[i][1][1] / (12 * s)) for i in had}) < 3         # one line or two
+        if single:
+            parts = 1 + max(sum(at[j, 0] > at[i, 2] and min(at[i, 3], at[j, 3]) - max(at[i, 1], at[j, 1]) > .5 * (at[i, 3] - at[i, 1]) for j in had) for i in had)
+            if row and parts == 1 and centred and all(look[m][4] or len(look[m][0]) != 1 for m in cells[round(b[0] / (4 * s)), round(b[2] / (4 * s))]):
+                row = False                     # buttons that share their edges have their words in the middle, all of them
+            if row or lies[had, :n].any():      # also a card with a button in it: that one has its own words
+                apart(had)
+                continue
         fill = np.median(image[b[1] + 3:b[3] - 3:3, b[0] + 3:b[2] - 3:3].reshape(-1, 3), axis=0)
-        outlined = any(np.abs(fill - np.median(np.concatenate([image[max(0, b[1] - far), max(0, b[0]):b[2]], image[min(high - 1, b[3] + far - 1), max(0, b[0]):b[2]]]), axis=0)).max() < 12
-                       for far in (4, round(4 + 3 * s))) or fill.min() > 247 and any(inside(b, o, 4) and inside(o, b, 4) for o in sure)      # the line is thicker around the box with the cursor
-        if had and len({round(words[i][1][1] / (12 * s)) for i in had}) < 3:
-            text, left = " ".join(words[i][0] for i in had), min(words[i][1][0] for i in had) - b[0]
-            right = b[2] - max(words[i][1][2] for i in had)
-            if outlined and left < .2 * bw and right > 2.5 * left + 10 * s:
-                filled += [words[i] for i in had]
-                out.append(("Edit", beside(b), text, b))        # words at the left end of an outline: a box that has something in it
-            elif len(had) == 1 or bw < 260 * s:
+        near = [np.median(np.concatenate([image[max(0, b[1] - far), max(0, b[0]):b[2]], image[min(high - 1, b[3] + far - 1), max(0, b[0]):b[2]]]), axis=0) for far in (4, round(4 + 3 * s))]
+        outlined = any(np.abs(fill - x).max() < 12 for x in near) or fill.min() > 247 and any(inside(b, o, 4) and inside(o, b, 4) for o in sure)      # the line is thicker around the box with the cursor
+        bordered = all(((line < np.minimum(fill, near[1]) - 8) | (line > np.maximum(fill, near[1]) + 8)).any() for x in (b[0] + 1, b[2] - 1) if len(line := image[(b[1] + b[3]) // 2, max(0, x - 2):x + 2].astype(np.float64)))         # a line of its own, and not only another shade
+        field = outlined or np.ptp(fill) <= 24 and (fill.min() > 235 or np.abs(fill - near[1]).max() <= 60)      # a grey box is one as well, a blue one is a button
+        inset = round(max(4 * s, .22 * bh))
+        rest = bare[b[1] + inset:b[3] - inset, b[0] + round(4 * s):b[2] - round(4 * s)]            # what is drawn in it besides words, without its round corners
+        marks = np.flatnonzero(rest.any(axis=0)) if rest.size else np.zeros(0, int)
+        arrow = False
+        if len(marks) and (end := marks[marks > marks[-1] - 16 * s])[0] > rest.shape[1] - 26 * s and (not had or end[0] + b[0] + 4 * s >= at[had, 2].max() - 2):
+            ys = np.flatnonzero(rest[:, end[0]:].any(axis=1))
+            arrow = 6 * s <= end[-1] - end[0] + 1 <= 16 * s and 1.2 < (end[-1] - end[0] - 1) / max(1, ys[-1] - ys[0] - 1) < 3.4 and abs(ys[0] + ys[-1] + 1 - rest.shape[0]) < 8 * s         # wide and low, in the middle of the right end: it opens a list
+        if bh > 72 * s:                         # room for several lines: one to write in is empty, or has a few words at its top. Anything else is a part of the window
+            if field and not row and bw > 1.6 * bh and not len(marks) and not ((all_[:, 0] > b[0]) & (all_[:, 1] > b[1]) & (all_[:, 2] < b[2]) & (all_[:, 3] < b[3])).any() and \
+                    (len(had) == 1 and left < 24 * s and at[had[0], 3] < b[1] + min(.45 * bh, 40 * s) and len(words[had[0]][0].split()) < 6 or not had and beside(b)):
+                out.append(("Edit", beside(b), words[had[0]][0] if had else "", b))
+                used.update(had)
+            continue
+        if single:
+            text, first = " ".join(words[i][0] for i in had), min(had, key=lambda i: at[i, 0])
+            pitch = np.abs(at[:, 1] + at[:, 3] - at[first, 1] - at[first, 3]) / 2
+            tiled = (np.abs(all_[:, 1] - b[1]) < 3) & (np.abs(all_[:, 3] - b[3]) < 3) & ((np.abs(all_[:, 0] - b[2]) < 3) | (np.abs(all_[:, 2] - b[0]) < 3))         # the cells of one coloured row, with a thin seam between them
+            listed = not bordered and (not centred or parts > 1) and (tiled.any() and not arrow or (~boxed & (np.abs(at[:, 0] - at[first, 0]) < 2.5 * s) & (pitch > bh - 5 * s) & (pitch < bh + 5 * s)).any())        # the row that is selected, or every second one
+            if listed or parts > 2 or parts == 2 and bw >= 260 * s and not (field and at[first, 2] < b[0] + .6 * bw and right < 40 * s):
+                apart(had)
+                continue
+            had = [i for i in had if i not in used]
+            if not had:
+                continue
+            if parts == 2 and bw >= 260 * s:
+                right = b[2] - at[first, 2]
+            roomier = right > 2.5 * left + 10 * s or not len(marks) and left < 16 * s and right > left + 10 * s
+            certain = outlined and left < .2 * bw and right > 2.5 * left + 10 * s
+            if field and not arrow and left < max(.2 * bw, 38 * s) and roomier and (certain or not acts(text) and len(text.split()) < 6):
+                out.append(("Edit", beside(b), text, b))        # words at the left end: a box that has something in it. In doubt a button, because that asks before it deletes
+            elif parts == 1 or bw < 260 * s:
                 out.append(("Button", text, "", b))
             else:
                 continue                        # a bar with several things in it
@@ -165,8 +271,25 @@ def things(image, words, s, sure=()):
         elif had:
             continue
         elif max(bw, bh) <= 26 * s and bw < 1.4 * bh and bh < 1.4 * bw and beside(b, True):
+            whole = next((i for i in icons if inside(b, i) and max(i[2] - i[0], i[3] - i[1]) <= 30 * s), b)        # the box can be a part of it: the lid of a bin, the dot of a radio button
+            if whole[2] - whole[0] - bw > (14 if max(abs(p - q) for p, q in zip(middle(b), middle(whole))) < 1.6 * s else 9) * s or not ticked(image[max(0, whole[1]):whole[3], max(0, whole[0]):whole[2]], s):
+                continue                        # stays an icon, and has to be named before it is pressed
             out.append(("CheckBox", beside(b, True), "", b))
-        elif outlined and not any(inside(i, b, 2) for i in icons) and bw > 2.2 * bh and bw > 50 * s:
+            icons = [i for i in icons if i != whole]
+        elif arrow and field and len(marks) and marks[0] > rest.shape[1] - 26 * s and bw > 36 * s:
+            out.append(("Button", beside(b), "", b))
+        elif field and bh >= 15 * s and bw > 1.7 * bh and bw > 36 * s and (outlined or bordered or bh >= 20 * s):
+            drawn = [i for i in icons if inside(i, b, 2)]
+            if drawn and len(marks):                           # an empty box with a magnifier at one end is one to write in, and the magnifier can be pressed as well
+                if bw > 110 * s and len(drawn) == 1 and (drawn[0][2] < b[0] + 40 * s and marks[-1] < 40 * s or drawn[0][0] > b[2] - 40 * s and marks[0] > rest.shape[1] - 40 * s):
+                    out.append(("Edit", beside(b), "", b))
+                continue
+            if len(marks) > 3 * s:              # something is written in it that could not be read. At its left end it can be what he wrote, in the middle it is a button, and nobody knows what that does
+                if outlined:
+                    end = rest.shape[1] - marks[-1] + 3 * s > 2.5 * (marks[0] + 4 * s) + 10 * s
+                    out.append(("Edit", beside(b), "", b) if end else ("Icon", "", "", b))
+                    icons = [i for i in icons if not inside(i, b, round(4 * s))]
+                continue
             out.append(("Edit", beside(b), "", b))
         else:
             continue

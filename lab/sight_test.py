@@ -81,6 +81,74 @@ def rules():
     ms = 1000 * (time.perf_counter() - t); now = {r["label"]: (i, r["look"]) for i, r in s.rows.items()}
     check("only the button that looks different counts as changed, and all keep their numbers", len(had) >= 60 and had.keys() == now.keys() and [x for x in now if now[x] != had[x]] == ["Open 7"] and now["Open 7"] == (had["Open 7"][0], 1), {x: (had.get(x), now[x]) for x in now if now[x] != had.get(x)})
     check("the two pictures are compared once, not for each of the 60", len(runs) == 1, (len(runs), round(ms)))
+    class Drawn:                                    # a window as it is painted, at any display scaling: what stands where is known, so nothing has to be read
+        def __init__(self, s, paper=(255, 255, 255), wide=640, high=360): self.s, self.page, self.words = s, np.full((round(high * s), round(wide * s), 3), paper, np.uint8), []
+        def at(self, *v): return tuple(round(x * self.s) for x in v)
+        def box(self, x, y, wide, high, line=(150, 150, 150), fill=None):
+            a, b = self.at(x, y), self.at(x + wide, y + high)
+            if fill: cv2.rectangle(self.page, a, b, fill, -1)
+            if line: cv2.rectangle(self.page, a, b, line, round(self.s))
+            return self
+        def line(self, *points, ink=(40, 40, 40), thick=1.5): cv2.polylines(self.page, [np.array([self.at(*p) for p in points])], False, ink, round(thick * self.s), cv2.LINE_AA); return self
+        def text(self, text, x, y, ink=(40, 40, 40), read=True):
+            big = .42 * self.s; (wide, high), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, big, round(self.s)); a, b = self.at(x, y)
+            cv2.putText(self.page, text, (a, b + high), cv2.FONT_HERSHEY_SIMPLEX, big, ink, round(self.s), cv2.LINE_AA)
+            if read: self.words.append((text, (a, b - 1, a + wide, b + high + 1)))
+            return self
+        def things(self): return sight.things(self.page, self.words, self.s)
+        def seen(self): return [t[:3] for t in self.things()]
+    every = lambda draw: {s: d.seen() for s in (1.0, 1.25, 1.5, 2.0) for d in [Drawn(s)] if draw(d) or True}
+    def everywhere(name, draw, want):
+        seen = every(draw); wrong = {s: x for s, x in seen.items() if x != want}
+        check(name, not wrong, wrong)
+    T, B, E = lambda t: ("Text", t, ""), lambda t: ("Button", t, ""), lambda v="", n="": ("Edit", n, v)
+    files = [("Notes", "2 KB"), ("Garden", "14 KB"), ("Budget", "9 KB")]
+    def table(d, cells=False):
+        for n, (name, size) in enumerate(files):
+            d.box(-2 if not cells else 20, 40 + 28 * n, 700 if not cells else 300, 28); cells and d.box(320, 40 + 28 * n, 200, 28); d.text(name, 34, 49 + 28 * n).text(size, 334, 49 + 28 * n)
+    cells = [T(t) for row in files for t in row]
+    everywhere("the cells of a table row are pressed one by one", table, cells)
+    everywhere("also with lines between the columns", lambda d: table(d, True), cells)
+    def bin_row(d): table(d); d.text("Delete", 480, 77)
+    everywhere("a word that deletes stays a button in a row", bin_row, cells[:4] + [B("Delete")] + cells[4:])
+    def chosen(d):
+        for n, name in enumerate(("Inbox", "Outbox", "Drafts")): n == 1 and d.box(10, 40 + 30 * n, 200, 30, None, (225, 225, 225)); d.text(name, 24, 50 + 30 * n)
+    everywhere("the line that is selected in a list is no box to write in", chosen, [T("Inbox"), T("Outbox"), T("Drafts")])
+    everywhere("a card with a button in it is not one large button", lambda d: d.box(20, 30, 560, 60).text("Night light", 36, 52).box(480, 44, 80, 30).text("Change", 494, 53), [T("Night light"), B("Change")])
+    everywhere("two boxes side by side, on a bar of another grey", lambda d: d.box(-2, -2, 700, 60, None, (243, 243, 243)).box(20, 14, 250, 28, fill=(255, 255, 255)).text("Projects", 30, 23).box(274, 14, 160, 28, fill=(255, 255, 255)).box(440, 14, 70, 28).text("Open", 458, 23), [E("Projects"), E(), B("Open")])
+    everywhere("a grey box without a line, and a short number in a small one", lambda d: d.text("Street", 20, 38).box(90, 28, 220, 32, None, (238, 238, 238)).box(330, 28, 60, 32).text("5", 338, 39), [T("Street"), E("", "Street"), E("5")])
+    everywhere("a list to choose from is a button, by the arrow at its end", lambda d: d.box(20, 30, 200, 30).text("Norway", 30, 40).line((200, 43), (204, 47), (208, 43)), [B("Norway")])
+    everywhere("buttons that share their edges stay buttons", lambda d: [d.box(20 + 60 * x, 30 + 40 * y, 60, 40).text(str(3 * y + x + 1), 46 + 60 * x, 45 + 40 * y) for y in range(3) for x in range(3)], [B(str(n)) for n in range(1, 10)])
+    def notes(d): d.text("Notes", 20, 20).box(20, 40, 300, 110).text("Write here", 30, 50)
+    everywhere("a box for several lines", notes, [T("Notes"), E("Write here", "Notes")])
+    def sheet(d):
+        for y in range(8):
+            for x in range(6): d.box(100 * x, 24 * y, 100, 24)
+        d.text("Total", 6, 7)
+    everywhere("the empty cells of a spreadsheet are not listed", sheet, [T("Total")])
+    red, accent, paper = (40, 40, 210), (190, 100, 0), (255, 255, 255)
+    def ticks(d):
+        d.box(20, 20, 16, 16).text("Hidden", 44, 22).box(20, 50, 16, 16, accent, accent).line((23, 58), (26, 61), (32, 54), ink=paper).text("Wide", 44, 52)
+        for y, n in (80, "Small"), (110, "Large"): cv2.circle(d.page, d.at(28, y + 8), round(8 * d.s), accent if n == "Large" else (150, 150, 150), -1 if n == "Large" else round(d.s), cv2.LINE_AA); d.text(n, 44, y + 2)
+        cv2.circle(d.page, d.at(28, 118), round(3.5 * d.s), paper, -1, cv2.LINE_AA)
+    everywhere("tick boxes and radio buttons, on and off", ticks, [x for n in ("Hidden", "Wide", "Small", "Large") for x in [("CheckBox", n, ""), T(n)]])
+    minus = every(lambda d: d.box(20, 20, 16, 16, red, red).line((24, 28), (32, 28), ink=paper, thick=2).text("Ada", 44, 22))
+    check("a red minus beside a name is no tick box: it has to be named before it is pressed", all(x == [("Icon", "", ""), T("Ada")] for x in minus.values()), minus)
+    unread = every(lambda d: d.box(20, 20, 130, 30).text("Delete", 62, 29, read=False))
+    check("a button whose words could not be read is no empty box, which would not ask", all(x and "Edit" not in {t[0] for t in x} for x in unread.values()), unread)
+    dark = [d.seen() for d in [Drawn(1.25, (32, 32, 32))] if table(d) or d.box(20, 150, 220, 30, None, (51, 51, 51)).box(260, 150, 90, 30, None, (255, 194, 76)).text("Share", 284, 160)]
+    check("the same in a dark window", dark == [cells + [E(), B("Share")]], dark)
+    def asks_at(d, x, y):
+        w.painted = w.rows = {n: dict(id=n, role=r, label=t, value=v, seen=True, look=0) for n, (r, t, v, _) in enumerate(d.things())}
+        return [ask(do="click", id=n) for n, t in enumerate(d.things()) if sight.holds(t[3], d.at(x, y))]
+    def places(d, word="Delete"): table(d); d.text(word, 480, 77).box(20, 150, 300, 30, None, (235, 235, 235)).text(word, 30, 160).box(20, 200, 100, 30).text(word, 42, 210); return d
+    asked = {(s, word): [asks_at(places(Drawn(s), word), *p) for p in ((500, 82), (50, 165), (60, 215))] for s in (1.0, 1.5) for word in ("Delete", "Send")}
+    check("Delete and Send ask in a row, at the left end of a wide box and on a button", all(x == [[True]] * 3 for x in asked.values()), asked)
+    half = Drawn(1.5); half.text("Name", 20, 20); found = sight.things(half.page, half.words, 1.5, [(900, 520, 1100, 580), (-60, 300, 200, 340), (2000, 90, 2200, 130)])
+    check("a field that lies half outside of the window stops nothing", ("Text", "Name", "") in [t[:3] for t in found], found)
+    big = Drawn(1.0, wide=2560, high=1440); [big.box(40 + 250 * x, 20 + 46 * y, 200, 30).text("Open it", 90 + 250 * x, 30 + 46 * y) for x in range(10) for y in range(30)]
+    t = time.perf_counter(); n = len(big.things()); ms = 1000 * (time.perf_counter() - t)
+    check("300 buttons in a picture of 2560 x 1440 are found, and not one after the other", n == 300 and ms < 1500, (n, round(ms)))
     out = []; w.at = dict(window_id=ctypes.windll.user32.GetDesktopWindow())
     t = threading.Thread(target=lambda: out.append(Gone().after(w, (np.zeros((90, 90, 3), np.uint8), np.zeros((90, 90), bool)), wait=.3)), daemon=True); t.start(); t.join(5)
     check("a window that gives no picture any more is not waited for without end", out == ["elsewhere"], out)
