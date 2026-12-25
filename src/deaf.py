@@ -373,6 +373,12 @@ def front(me, window, tool, args):
     return outcome(me.knob(watched, hwnd, "mouse" if press else "keys", "front", go))
 
 
+def unsent(r):
+    """Did it send nothing, because this window takes that only while it is in front? Then it can be done there. When the press had begun already ("unverifiable"), it may have arrived, and is never done again."""
+    d = r.get("data") or {}
+    return not r["ok"] and d.get("effect", "refused") == "refused" and ("Background delivery is not available" in r["text"] or d.get("code") == "background_unavailable")
+
+
 def deliver(me, window, tool, args):
     """What the driver does with a normal window, and with a deaf one what reaches it."""
     hwnd, what = window.at["window_id"], "mouse" if tool == "click" else "keys"
@@ -388,7 +394,7 @@ def deliver(me, window, tool, args):
     if how:
         return outcome(me.knob(watched, hwnd, what, how, lambda: send(tool, args, me.check)))
     r = me.hands.call(tool, **args)
-    if not r["ok"] and "Background delivery is not available" in r["text"] and not terminal.WINDOW.match(native.kind(hwnd)):         # nothing was sent: this window only takes that while it is in front, as its menus do
+    if unsent(r) and not terminal.WINDOW.match(native.kind(hwnd)):         # nothing was sent: this window only takes that while it is in front, as its menus do
         gaming.keys_free()
         return front(me, window, tool, args)
     return r
