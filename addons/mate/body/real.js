@@ -28,7 +28,7 @@ const plain = name => RAW.test(name) ? 'meat' : MEALS.test(name) ? 'food' : name
 
 class Real {
   constructor (bot, Vec3) {
-    this.bot = bot; this.Vec3 = Vec3; this.age = 0; this.deaths = 0; this.how = ''; this.call = null; this.placed = new Set(); this.seen = {}; this.tried = new Map(); this.sour = new Map(); this.kind = 'yours'
+    this.bot = bot; this.Vec3 = Vec3; this.age = 0; this.deaths = 0; this.how = ''; this.call = null; this.placed = new Set(); this.given = new Set(); this.seen = {}; this.tried = new Map(); this.sour = new Map(); this.kind = 'yours'
     this.limit = { place: 6, craft: 10, give: 10, drop: 10, dig: 4 }                 // seconds. The real game answers later than a made-up one
     const R = this.R = bot.registry, top = Math.max(...R.blocksArray.map(b => b.maxStateId)) + 1
     this.flags = new Uint16Array(top); this.hard = new Float32Array(top); this.ids = {}
@@ -44,7 +44,7 @@ class Real {
     this.rare = new Uint8Array(this.flags.length); this.map = new Map()
     RARE.forEach((k, n) => { for (const id of this.ids[k]) { const b = R.blocks[id]; this.rare.fill(n + 1, b.minStateId, b.maxStateId + 1) } })
     const gone = p => this.map.delete((p.x >> 4) + ',' + (p.z >> 4)); bot.on('chunkColumnLoad', gone); bot.on('chunkColumnUnload', gone)
-    bot.on('blockUpdate', (old, now) => { const p = (now || old)?.position, c = p && this.map.get((p.x >> 4) + ',' + (p.z >> 4)); if (c) c[(p.y - this.low) >> 4] = undefined; if (p && this.flags[now?.stateId] & FREE) this.placed.delete(this.key(p)) })          // its own block is gone: what stands there next may be his
+    bot.on('blockUpdate', (old, now) => { const p = (now || old)?.position, c = p && this.map.get((p.x >> 4) + ',' + (p.z >> 4)); if (c) c[(p.y - this.low) >> 4] = undefined; if (p && this.flags[now?.stateId] & FREE) { this.placed.delete(this.key(p)); this.given.delete(this.key(p)) } })          // its own block is gone: what stands there next may be his
     this.low = bot.game.minY ?? -64; this.high = this.low + (bot.game.height ?? 384)
     this.slow = 1; let was = null                    // how many times slower than a clock the world runs right now
     bot._client.on('update_time', () => { const now = [Date.now(), Number(bot.time.age)]; if (was && now[1] > was[1]) this.slow = Math.max(1, Math.min(5, (now[0] - was[0]) / (now[1] - was[1]) / 50)); was = now })
