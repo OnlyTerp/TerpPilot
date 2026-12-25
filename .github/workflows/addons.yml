@@ -3,9 +3,9 @@ name: add-ons
 on:
   push:
     branches: [main, next]
-    paths: ['addons/**', 'kit/**', 'src/extras.py', '.github/workflows/addons.yml']
+    paths: ['addons/**', 'kit/**', 'src/extras.py', 'src/sites.py', 'docs/GALLERY.md', '.github/workflows/addons.yml']
   pull_request:
-    paths: ['addons/**', 'kit/**', 'src/extras.py', '.github/workflows/addons.yml']
+    paths: ['addons/**', 'kit/**', 'src/extras.py', 'src/sites.py', 'docs/GALLERY.md', '.github/workflows/addons.yml']
 concurrency:
   group: addons-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -34,3 +34,5 @@ jobs:
         run: python kit/kit.py check all
       - name: The loader and the kit
         run: python lab/kit_test.py
+      - name: The page that lists them is up to date
+        run: python kit/gallery.py --check

@@ -1,0 +1,110 @@
+<!-- Made by `python kit/gallery.py` from the addon.toml files. Do not change it by hand. -->
+# Add-ons you can switch on
+
+What each one does, two things to say to it, and what it may do on your PC. All of this is what the add-on says about itself.
+
+They are all off until you switch them on. [Add-ons that others wrote](ADDONS.md) says how to get one from somebody else, and what protects you. To make one, see [kit/GUIDE.md](../kit/GUIDE.md); to hand it in, [CONTRIBUTING.md](../CONTRIBUTING.md#hand-in-an-add-on).
+
+## Come with TerpPilot
+
+Switch them on in TerpPilot's settings, under **Add-ons**.
+
+### convert
+
+Converts units exactly, without a model: lengths, weights, temperatures, cooking measures, speed, area, fuel use, data sizes, pressure, energy, power and time. It says which gallon, cup, ton or ounce it took. No currencies.
+
+- **Say:** "How many ounces is 250 grams?" "The oven wants 350 Fahrenheit, what do I set on my Celsius one?"
+- **It may:** nothing but keep things in a folder of its own
+- **By:** TerpPilot, version 1\.0
+
+### mate
+
+A Minecraft teammate you talk to: it gets wood, stone and iron, follows, smelts, cooks, guards you, builds walls, bridges and houses where you look, and gets the two of you ready for the night. Early version: it lives in a small made-up practice world, or in a private Minecraft server on this PC that you set up yourself. It joins no other server. Needs Node.js.
+
+- **Say:** "Start the practice world with my Minecraft teammate and have it get ten iron." "Send my teammate in the practice world to get some wood."
+- **It may:** start programs and use Windows directly; say things out loud; know what you said; read and write files
+- **By:** TerpPilot, version 0\.1
+
+### repo
+
+Tells you about your git repositories: what is changed and not committed, which branch you are on, what is not pushed, and what you committed on a day. It only reads, never talks to a server, and looks only in the folders you name. Needs Git.
+
+- **Say:** "What did I change in terppilot?" "Which branch am I on?"
+- **It may:** start programs and use Windows directly; read and write files; keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 0\.1
+
+### rounds
+
+An interval timer that talks: rounds of work and rest, or paced breathing. It says each start, halfway and a short countdown, and ends when you say stop.
+
+- **Say:** "Eight rounds of forty seconds work and twenty rest." "Start a tabata."
+- **It may:** say things out loud
+- **By:** TerpPilot, version 1\.0
+
+### score
+
+Keeps the score of a game at the table or on the sofa: you say who gets how many, it adds up, says it back, knows whose turn it is and when somebody has won.
+
+- **Say:** "Keep score for Sam and Alex." "Can you count our points? It's me, Kim and Lee, first to eleven wins, by two."
+- **It may:** nothing but keep things in a folder of its own
+- **By:** TerpPilot, version 1\.0
+
+### spending
+
+Keeps a list of what you spend: say what it cost and what for, ask for totals or the biggest one. It is one plain table on this PC, spending.csv in data/addons-data/spending, that opens in Excel. It connects to no bank and gives no advice about money.
+
+- **Say:** "I spent 12.50 on lunch." "Forty dollars for gas yesterday."
+- **It may:** keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 1\.0
+
+### streaks
+
+Counts the habits you ask it to track, such as running or glasses of water: how often, and how many days in a row. They lie in a plain file on this PC that you can read, data/addons-data/streaks/habits.json. A new day begins at four in the morning.
+
+- **Say:** "Track running for me as a habit." "I'm tracking running, and I went for a run with Sam this morning, so count it."
+- **It may:** keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 1\.0
+
+### tally
+
+Adds up, averages and compares the prices, ratings and other numbers that show in the window in front. It only reads.
+
+- **Say:** "Add up the prices on this page." "What do these come to together?"
+- **It may:** read the window in front and work in it
+- **By:** TerpPilot, version 0\.1
+
+### worldclock
+
+Tells the time in about 220 cities, turns a time there into yours, says whether it is too late to call somebody, and finds hours that suit several places. People and their cities lie in a plain file on this PC. It uses no internet: the times come from a table from November 2026. Governments change their clocks, sometimes with a few weeks' notice, so a later change is not in it. A city it does not have, it says so.
+
+- **Say:** "What time is it in Tokyo?" "When it's 3 pm in New York, what time is it here?"
+- **It may:** nothing but keep things in a folder of its own
+- **By:** TerpPilot, version 1\.0
+
+## Examples to learn from
+
+They work, and each shows how something is done. `python kit/kit.py new NAME` puts a copy into `data/addons`. Then it is in the settings with the others.
+
+### clips
+
+Finds what you copied earlier today by what it was, and keeps texts under a name for good. The history is only in memory; kept texts lie in a plain file on this PC. Passwords from a password manager are never read.
+
+- **Say:** "Get me back the link I copied this morning." "What have I copied today?"
+- **It may:** start programs and use Windows directly; keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 1\.0
+
+### focus
+
+A focus timer that switches Windows' notifications off while it runs, puts them back afterwards, and says when the time is up.
+
+- **Say:** "Let me focus on the report for twenty five minutes." "Start a pomodoro."
+- **It may:** start programs and use Windows directly; say things out loud
+- **By:** TerpPilot, version 1\.0
+
+### player
+
+Tells you what is playing, and jumps, shuffles, repeats or pauses in the player you name: Spotify, a video in the browser, anything that shows up in Windows' media controls.
+
+- **Say:** "What song is this?" "Pause Spotify but leave the video running."
+- **It may:** start programs and use Windows directly
+- **By:** TerpPilot, version 1\.0
