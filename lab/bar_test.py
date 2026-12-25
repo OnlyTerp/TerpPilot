@@ -121,19 +121,19 @@ def clearing(server, js, push):
 
 def cues(js, push):
     """The short sounds for eyes that are elsewhere: it needs him, it is done, it did not work. Counted, never heard."""
-    js("""window.was=[ctx,tones,sound,over,A,pc];window.cues=[];tones=(c,n)=>cues.push(Object.keys(NOTES).find(k=>NOTES[k]===n));sound=()=>Promise.resolve();gone=true;over=false;pc=null;ctx=null;1""")
+    js("""window.had_=[ctx,tones,sound,over,A,pc];window.cues=[];tones=(c,n)=>cues.push(Object.keys(NOTES).find(k=>NOTES[k]===n));sound=()=>Promise.resolve();gone=true;over=false;pc=null;ctx=null;1""")
     def got(*messages, wait=.3):
         js("cues=[];1")
         for m in messages: push(**m)
         time.sleep(wait); return js("cues")
     ask = dict(t="hold", what="Post", item="Hi", who="", of="a"); done = dict(t="result", status="done", text="Done: Posted.", ms=9000, unsaid=True)
-    check("no call was open yet: no sound, and nothing opens the loudspeakers for one", got(ask) == [] and js("ctx===null")); push(t="held", yes=False); js("cued='';ctx={};1")
+    check("no call was open yet: no sound, and nothing opens the loudspeakers for one", got(ask) == [] and js("ctx===null")); push(t="held", yes=False); js("cued='';ctx={suspend(){}};1")
     check("a question sounds once, also when it is shown again", got(ask, ask, dict(ask, quick=True), dict(ask, again=True)) == ["ask"], js("cues")); push(t="held", yes=True)
     check("done after a while, and done at once", (got(done), got(dict(done, ms=900))) == (["done"], []), js("cues")); check("it did not work, and it cannot tell", got(dict(done, status="error")) == got(dict(done, status="unproven")) == ["fail"], js("cues")); check("it asks which one he means", got(dict(done, status="ask", ms=900)) == ["ask"], js("cues"))
     check("what is said aloud, and what he stopped, has none", got(dict(done, unsaid=False)) == got(dict(done, status="stopped")) == [], js("cues"))
-    js("quiet=true;1"); check("none with Silent on", got(dict(ask, of="b"), done) == []); push(t="held", yes=False); js("quiet=false;A={...A,mode:'text'};1"); check("none beside a screen reader", got(dict(ask, of="c")) == []); push(t="held", yes=False); js("A=was[4];1")
+    js("quiet=true;1"); check("none with Silent on", got(dict(ask, of="b"), done) == []); push(t="held", yes=False); js("quiet=false;A={...A,mode:'text'};1"); check("none beside a screen reader", got(dict(ask, of="c")) == []); push(t="held", yes=False); js("A=had_[4];1")
     js("own=true;1"); check("none into a dictation", got(dict(ask, of="d"), wait=.6) == []); js("own=false;1"); time.sleep(.4); check("the question sounds after it", js("cues") == ["ask"], js("cues")); push(t="held", yes=False)
-    js("clearTimeout(due);[ctx,tones,sound,over,A,pc]=was;gone=false;say('','','quiet');1")
+    js("clearTimeout(due);[ctx,tones,sound,over,A,pc]=had_;gone=false;say('','','quiet');1")
 
 
 def stuck(js, push, server):
@@ -284,7 +284,7 @@ def main():
         push(t="result", status="done", text="The shop on Mill Street is open until six today. " * 12, ms=900); js("near_(true);1"); time.sleep(.5); low = js("[document.body.classList.contains('long')||!!document.querySelector('.long'),$('cap').getBoundingClientRect().bottom-$('main').getBoundingClientRect().bottom]"); check("beside a long answer Talk stays at the bottom", low[0] and low[1] <= 14, low); js("near_(false);1"); time.sleep(.5)
         # errors, no sound
         push(t="broken", why="No such file: " + "C:" + "/somewhere/deep" * 9 + "/" + "model.bin"); js("near_(true);1"); time.sleep(.3); check("an error can be read to the end", js("$('sub').scrollTop=1e6;$('sub').scrollTop+$('sub').clientHeight>=$('sub').scrollHeight-2&&$('sub').clientHeight>60") and js("$('sub').textContent").endswith("model.bin")); js("near_(false);1"); time.sleep(.5)
-        push(t="ready", learned=9); js("ctx=new AudioContext();mic=pretend();ear=meter(mic);pc={};mood='listening';muted=false;say('','','quiet');listen();1"); time.sleep(13.5)
+        push(t="ready", learned=9); js("host.mic=async()=>'granted';ctx=new AudioContext();mic=pretend();ear=meter(mic);pc={};mood='listening';muted=false;say('','','quiet');listen();1"); time.sleep(13.5)
         check("a dead microphone is told", js("$('line').textContent+'|'+$('sub').textContent") == "Your microphone is silent|Is it muted or switched off?", js("$('line').textContent")); shot("no-sound"); js("ear=null;mic=null;say('','','quiet');1")
         # whose turn it is, by the outline of the mark alone: the middle against the two ends
         sound, tall = "({level:()=>%s,bands:()=>new Uint8Array(256).fill(200)})", "(()=>{const h=[...document.querySelectorAll('#mark i')].map(b=>b.offsetHeight);return [h[2],h[0],h[4]]})()"; js("pc={};busy='';held=false;1"); seen = {}
@@ -308,7 +308,7 @@ def main():
             window.RTCPeerConnection=class{constructor(){this.connectionState='new';this.iceGatheringState='complete';this.sent=[]}addTrack(t){this.sent.push({track:t,replaceTrack:async t=>{this.sent[0].track=t}})}getSenders(){return this.sent}createDataChannel(){return this.dc={readyState:'open'}}
             async createOffer(){return {}}async setLocalDescription(){this.localDescription={sdp:'v=0'}}close(){this.connectionState='closed'}state(s){this.connectionState=s;this.onconnectionstatechange()}};pc=null;mood='idle';ready=true;how='chatgpt';busy='';holding=false;call();1""")
         time.sleep(.5); js("pc.dc.onopen();1"); check("a call is open", js("live()") and js("mics.length") == 1); push(t="job", text="Post this"); push(t="hold", what="Post", item="Hello world")
-        js("pc.state('disconnected');pc.connectionState='connected';1"); time.sleep(5.3); check("a short gap in the wireless ends nothing", js("live()") and not went(t="end", dropped=True))
+        n0 = len(went(t="end", dropped=True)); js("pc.state('disconnected');pc.connectionState='connected';1"); time.sleep(5.3); check("a short gap in the wireless ends nothing", js("live()") and len(went(t="end", dropped=True)) == n0, went(t="end")[n0:])
         js("pc.state('failed');1"); time.sleep(.2); check("the call drops: the question stays open", js("!pc&&holding&&!$('ask').hidden") and len(went(t="end", dropped=True, back=True)) == 1, went(t="end")[-1:])
         push(t="held", yes=True); push(t="ended", why="The connection dropped. I call back when it is there", kept=True); check("and so does the Stop", js("!!busy&&$('main').textContent==='Stop'")); shot("dropped")
         push(t="again", back=True); time.sleep(.5); js("pc.dc.onopen();1"); check("it is back: the call opens again and the work is still there", js("live()&&!!busy") and js("mics.length") == 2)
