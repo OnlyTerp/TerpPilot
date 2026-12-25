@@ -114,7 +114,12 @@ class Offer:
         self.place = place(window, kind)
 
     def holds(self, window):
-        return bool(window is not None and window.at["window_id"] == self.hwnd and time.time() - self.time < LASTS and place(window, self.kind) in (self.place, "") and not grey(self.hwnd))
+        """Does "the third one" still mean what was read out?"""
+        return time.time() - self.time < LASTS and self.there(window)
+
+    def there(self, window):
+        """Is he still where it was read out? A menu on a page can stand open much longer than its numbers count."""
+        return bool(window is not None and window.at["window_id"] == self.hwnd and place(window, self.kind) in (self.place, "") and not grey(self.hwnd))
 
 
 def place(window, kind):
@@ -138,7 +143,7 @@ class Menuing:
             return None
         asked = getattr(getattr(self.host, "terppilot", None), "open", False)          # "Which Kim?" was asked since, and "the second one" is his answer to that
         now = self.now if self.now and not asked and not self.now.old and self.now.holds(window) else None
-        if not now and self.now and self.now.kind != "rows" and SHUT.fullmatch(text) and self.now.holds(window):       # it can still stand open
+        if not now and self.now and self.now.kind != "rows" and SHUT.fullmatch(text) and (self.now.holds(window) or self.now.kind in ("page", "browser") and self.now.there(window) and self.stands(window, self.now)):       # it can still stand open
             return dict(do="menuing", act="close")
         step = self.in_menu(text, now) if now and now.kind != "rows" else self.in_rows(text, now) if now else None
         return step or self.anywhere(text, window, now)
@@ -377,7 +382,7 @@ class Menuing:
         self.outcome, act, self.mine = "", step["act"], True
         if window is None:
             raise Trouble("no window is open in front")
-        if self.now and (self.now.old and act != "close" or act != "right" and not self.now.holds(window)):
+        if self.now and (self.now.old and act != "close" or act != "right" and not (self.now.there if act == "close" else self.now.holds)(window)):
             self.now = None
         try:
             if act != "close":
@@ -593,7 +598,7 @@ class Menuing:
         now, self.now = self.now, None
         if up := self.popup(window):
             self.escape(up[0])
-        elif now and now.kind in ("page", "browser") and now.holds(window) and self.stands(window, now):
+        elif now and now.kind in ("page", "browser") and now.there(window) and self.stands(window, now):
             self.act(dict(do="key", keys="escape"), window)
             knobs.until(lambda: not self.stands(window, now), .6)
             window.steady()
