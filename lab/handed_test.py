@@ -65,6 +65,7 @@ for careful in (False, True):
     check(f"{who}: the path of a menu as one text", handed(dict(do="menu", path="File > Export"), careful) == dict(do="menu", path=["File", "Export"]))
     check(f"{who}: scrolling to a word still looks for that word", handed(dict(do="scroll", to="release-notes"), careful) == dict(do="scroll", to="release-notes"), handed(dict(do="scroll", to="release-notes"), careful))
     check(f"{who}: what is typed stays a text", handed(dict(do="set", id="8", value="5"), careful) == dict(do="set", id=8, value="5"))
+    check(f"{who}: a yes or no as text", handed(dict(do="set", id=8, value="false", add="false"), careful) == dict(do="set", id=8, value="false", add=False), handed(dict(do="set", id=8, value="false", add="false"), careful))
 
 
 class Desk(pilot.Window):
@@ -76,6 +77,8 @@ class Desk(pilot.Window):
         self.text = "Name\nCity\nOK"; return self
 
 
+r, had, asked = job(lambda step: "", '{"do":"thing","act":"tidy","bin":"false","name":"true","all":"True"}\n{"do":"pc","act":"x","alarm":"true","for":"false"}\n{"do":"done","say":"Done."}')
+check("\"bin\":\"false\" keeps the Recycle Bin out of it, and \"alarm\":\"true\" is an alarm", [had[0]["bin"], had[0]["all"], had[1]["alarm"]] == [False, True, True] and had[0]["name"] == "true" and had[1]["for"] == "false", had)
 w = Desk(); b = Brain(False, '{"do":"type","id":1,"text":"Rome"}\n{"do":"done"}'); pilot.TerpPilot(w, b, lambda *a: False).run("put Rome in the city", w, 5); told = b.asked[1] if len(b.asked) > 1 else ""
 check("typing into a certain box does not go wherever the cursor is", not [x for x in w.did if x[0] in ("type_text", "set_value")] and "Problem: type has no id" in told and '"add":true' in told, (w.did, told[:300]))
 w = Desk(); b = Brain(False, '{"do":"key","key":"enter"}'); pilot.TerpPilot(w, b, lambda *a: False).run("press enter", w, 5); told = b.asked[1] if len(b.asked) > 1 else ""
@@ -95,4 +98,9 @@ try:
     check("other words for the same", [pc_(act=x)[0][0] for x in ("volume up", "volume_down")] == ["louder", "quieter"], pc_(act="volume up"))
     seen = pc_(act="explode"); check("what it cannot do says what it can", "mute" in seen and "minimize" in seen and "close tab" in seen, seen)
 finally: pc.sound = real
+long = []; me = Fake(timers=Fake(trouble="", add=lambda s, what, kind=None: long.append((s, what)) or dict(what=what, at=0)), s=None)
+real, app.undo.note = app.undo.note, lambda *a, **k: None
+try: seen = why(app.Session.timer, me, dict(do="timer", hours=1, minutes=30, **{"for": "bread"}), None), why(app.Session.timer, me, dict(do="timer", hours="2", **{"for": "tea"}), None)
+finally: app.undo.note = real
+check("an hour and thirty minutes is not half an hour", long == [(5400.0, "bread"), (7200.0, "tea")], (long, seen))
 print(f"{good}/{good + bad}", flush=True); __import__("os")._exit(bad > 0)

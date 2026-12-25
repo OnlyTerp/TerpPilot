@@ -209,11 +209,24 @@ def whole(v):
     return int(m[1]) if m else v
 
 
+# What is only ever switched on or off in a step. In any other place "true" may be a word he wants written.
+FLAGS = frozenset("alarm all bin bold clear dash did each go light loop mine newest quiet real silence subtitles team undo vertical whole".split())
+
+
+def flags(step, names=FLAGS):
+    """"false" as text counts as yes everywhere in Python, so a model that wrote "bin":"false" had things thrown away."""
+    for k in names & step.keys():
+        if isinstance(step[k], str) and step[k].strip().casefold() in ("true", "false"):
+            step[k] = step[k].strip().casefold() == "true"
+    return step
+
+
 def sane(step, owner=None):
     """For every model: a number that came as text is that number, and "File > Export" is a way through the menus. Nothing else is read into a step here."""
     do = step.get("do")
     if not isinstance(do, str) or owner and owner(do):
         return step
+    flags(step, {"add"})
     for k in ("id", "window"):
         if k in step:
             step[k] = whole(step[k])

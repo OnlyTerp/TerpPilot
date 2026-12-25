@@ -1943,8 +1943,10 @@ class TerpPilot:
         if not self.past.busy:
             step.pop("mark", None)              # which change of the notes to take back: only undo says that, never a brain
         extra = self.host and self.host.owner(step["do"])
-        if isinstance(step.get("act"), str) and not isinstance(extra, extras.Extra):      # "Mute" is mute. What the words of somebody else's add-on mean is its own business
-            step["act"] = " ".join(step["act"].casefold().split())
+        if not isinstance(extra, extras.Extra):         # what the words of somebody else's add-on mean is its own business
+            small.flags(step)
+            if isinstance(step.get("act"), str):        # "Mute" is mute
+                step["act"] = " ".join(step["act"].casefold().split())
         self.draft = None                       # "delete it" is about this now, and no longer about what was typed before
         call, start = (lambda step, window: door.step(self.host, extra, step, window, lambda: self.halted)) if extra else self.take_back if step["do"] == "undo" else self.services.get(step["do"]), time.perf_counter()
         known = undo.before(self, step, window)
@@ -3509,7 +3511,8 @@ class TerpPilot:
 
         def put(found):
             for step in found:
-                lines.put(("step", (small.tidy if getattr(self.brain, "careful", False) else small.sane)(step, self.host and self.host.owner)))
+                owner = self.host and self.host.owner
+                lines.put(("step", small.sane(small.tidy(step, owner) if getattr(self.brain, "careful", False) else step, owner)))
 
         def feed(text):
             if getattr(lines, "unwanted", False):       # given up while the question was on its way
