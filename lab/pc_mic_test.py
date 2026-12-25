@@ -56,6 +56,23 @@ def devices():
         cam.muted = 1; mic("unmute"); check("unmute opens both", not cam.muted and not head.muted, (cam.muted, head.muted))
         windows(cam, cam, cam); check("one for everything, as on most PCs", "everywhere" in str(mic("mute")) and cam.muted and mic("unmute") is None and not cam.muted, cam.muted)
         windows(None, None, None); e = mic("mute"); check("no microphone at all: he is told so", isinstance(e, pc.Trouble) and "no microphone" in str(e), e)
+
+        # a Bluetooth headset on Windows 10: one for music, one that sounds like a telephone
+        class Sound:
+            def __init__(s, *names): s.names, s.now = names, {0: 0, 1: 10}
+            def all(s, flow=0): return [(i, n, i == s.now[flow]) for i, n in enumerate(s.names, 10 * flow)]
+            def use(s, id): s.now[id // 10] = id
+        def out(to, *names, flow=0):
+            me.sound = Sound(*names); e = tried(lambda: system.System.do_output(me, dict(to=to), None, flow)); return e or me.sound.names[me.sound.now[flow] % 10]
+        TWICE = "Speakers (Realtek(R) Audio)", "Headset (WH-1000XM4 Hands-Free AG Audio)", "Headphones (WH-1000XM4 Stereo)"
+        for to in ("headset", "WH-1000XM4", "headphones"): check(f"a Bluetooth headset that is there twice, {to!r}: the one for music", out(to, *TWICE) == TWICE[2], out(to, *TWICE))
+        check("  the other one if he names it", out("hands-free", *TWICE) == TWICE[1], out("hands-free", *TWICE))
+        check("  as a microphone it stays what it is", out("headset", "Microphone (Webcam)", TWICE[1], flow=1) == TWICE[1], out("headset", "Microphone (Webcam)", TWICE[1], flow=1))
+        check("  only the telephone is there: then that", out("headset", *TWICE[:2]) == TWICE[1], out("headset", *TWICE[:2]))
+        two = "Speakers (Realtek(R) Audio)", "Headset (Jabra Hands-Free AG Audio)", "Headphones (Jabra Stereo)", "Headset (Bose Hands-Free AG Audio)", "Headphones (Bose Stereo)"
+        check("  two of them: it still asks which", isinstance(e := out("headset", *two), pc.Trouble) and "Jabra Stereo" in str(e) and "Bose Stereo" in str(e), e)
+        past.done.clear(); out("headset", "Microphone (Webcam)", "Headset (Arctis)", flow=1); e = back()
+        check("another microphone taken back: the first one again", not e and me.sound.now[1] == 10, (e, me.sound.now))
     finally:
         AudioUtilities.GetDeviceEnumerator, AudioUtilities.GetMicrophone, page.client = kept
 

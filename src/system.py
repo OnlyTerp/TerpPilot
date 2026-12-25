@@ -436,6 +436,14 @@ class Sound:
         return Mics([d.Activate(IAudioEndpointVolume._iid_, 23, None).QueryInterface(IAudioEndpointVolume) for d in found.values()])
 
 
+PHONE = re.compile(r"(?i)\bhands.?free\b")
+
+
+def model(name):
+    """"WH-1000XM4" for both "Headphones (WH-1000XM4 Stereo)" and "Headset (WH-1000XM4 Hands-Free AG Audio)"."""
+    return re.sub(r"(?i)^[^(]*\(|\)$|\s*\b(?:stereo|hands.?free\b.*)", "", name).strip().casefold()
+
+
 class Mics:
     """The microphones that Windows gives to programs, as one. It is muted when none of them hears him."""
 
@@ -2248,12 +2256,15 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             return f"Sound plays on {listed(n for _, n, on in every if on)}." + (f" There is also {listed(n for _, n, on in every if not on)}." if len(every) > 1 else "")
         hits = [d for d in every if to in simple(d[1])] or [d for d in every if set(to.split()) & (set(simple(d[1]).split()) - {"audio", "device", "high", "definition"})] or \
                ([d for d in every if not d[2]] if to in ("other", "the other one", "other one") and len(every) == 2 else [])
+        if not flow and "hands" not in to:       # Windows 10 lists a Bluetooth headset twice: once for music, and once as "Hands-Free", which sounds like a telephone
+            twin = lambda d: next((x for x in every if not PHONE.search(x[1]) and model(x[1]) == model(d[1])), d) if PHONE.search(d[1]) else d
+            hits = list(dict.fromkeys(map(twin, hits)))
         if len(hits) != 1:
             raise Trouble(("more than one device fits: " if hits else f"there is no {step['to']}; there is ") + listed(n for _, n, _ in hits or every))
         self.sound.use(hits[0][0])
         if not until(lambda: any(on and id == hits[0][0] for id, _, on in self.sound.all(flow)), .6, .03):
             raise Trouble("Windows did not switch to it")
-        undo.setting(self.host, "sound", "where the sound plays", next((id for id, _, on in every if on), None), lambda: next((id for id, _, on in self.sound.all(0) if on), None), self.sound.use, now=hits[0][0])
+        undo.setting(self.host, "sound", "which microphone is used" if flow else "where the sound plays", next((id for id, _, on in every if on), None), lambda: next((id for id, _, on in self.sound.all(flow) if on), None), self.sound.use, now=hits[0][0])
 
     def do_app(self, step, window):
         to, every = str(step.get("to")).casefold(), [(simple(program(pid)), v) for pid, v in self.sound.apps()]
