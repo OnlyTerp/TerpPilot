@@ -133,8 +133,11 @@ def long(path):
 
 
 def lies(path):
-    """Where it really lies, with every link followed."""
-    return os.path.realpath(long(path)).removeprefix("\\\\?\\")
+    """Where it really lies, with every link followed, or "" when Windows cannot say: then it is not looked at."""
+    try:
+        return os.path.realpath(long(path)).removeprefix("\\\\?\\")
+    except OSError:
+        return ""
 
 
 def text_of(path):
