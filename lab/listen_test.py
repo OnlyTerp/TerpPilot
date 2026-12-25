@@ -168,9 +168,9 @@ if len(sys.argv) < 2 or sys.argv[1] == "plain":         # no sound, no model, no
 
     # ---- a video that stands still: Windows sends nothing at all then
     class Still:
-        """Where Windows would hand over the sound: a second of it, and then nothing."""
-        def __init__(s, *a, **k): s.left = 50
-        def take(s): s.left -= 1; time.sleep(.02 if s.left >= 0 else .5); return np.full((960, 2) if s.left >= 0 else (0, 2), .3, np.float32)
+        """Where Windows would hand over the sound: a second of it, and then nothing. By the clock: a sleep of 20 ms can take 30, and then a second of sound would last longer than a second."""
+        def __init__(s, *a, **k): s.left, s.due = 50, time.perf_counter()
+        def take(s): s.left -= 1; s.due += .02 if s.left >= 0 else .5; time.sleep(max(0, s.due - time.perf_counter())); return np.full((960, 2) if s.left >= 0 else (0, 2), .3, np.float32)
         def close(s): pass
     real, listen.Tap = listen.Tap, Still; H3 = Host(); L3 = H3.listen; L3.on = lambda: True; H3.live = True
     H3.s.ears.model = types.SimpleNamespace(transcribe=lambda x, **k: ([types.SimpleNamespace(start=0, text="The code is 4711.", no_speech_prob=0, avg_logprob=0, compression_ratio=1)], None))
