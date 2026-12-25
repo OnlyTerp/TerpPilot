@@ -891,7 +891,7 @@ class Choices:
         s = server.session
         swap, undo = refit(s, new, self.halt) if s else (lambda: None, lambda: None)
         try:
-            before = parts.FILE.read_text("utf-8-sig") if parts.FILE.is_file() else ""
+            before = parts.FILE.read_text("utf-8-sig", errors="replace") if parts.FILE.is_file() else ""          # an editor may have saved it in another writing. That is a mistake like any other, and what he wrote is copied below
             if before and (raw() is None or not before.startswith(OURS)):        # what he wrote himself is never the one that is lost
                 shutil.copyfile(parts.FILE, parts.FILE.with_name("setup.before.toml"))
             pc.keep(parts.FILE, edited(before, said))
