@@ -84,7 +84,7 @@ def read(logs, since=0.0, most=MOST):
         try:
             if path.stat().st_mtime < since:
                 continue
-            lines = path.read_text("utf-8", "replace").splitlines()
+            lines = path.read_text("utf-8", "replace").split("\n")          # not splitlines: that also cuts at U+2028, which stands in JSON as it is
         except OSError:                         # it went away just now: he had it forgotten
             continue
         book = Ledger()

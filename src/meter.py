@@ -97,13 +97,17 @@ class Book:
                 return
             self.tick()
             self.saved, self.dirty = time.monotonic(), False
-            for old in sorted(self.days)[:-WEEK]:
-                del self.days[old]
+            self.drop()
             text = json.dumps({d: x.told() for d, x in self.days.items()})
         try:
             pc.keep(self.path, text)
         except pc.Trouble:                      # a full disk: it is counted on, and tried again
             self.dirty = True
+
+    def drop(self):
+        """By their date, not by how many there are: this program can run for weeks and be used on Sundays only."""
+        for old in [d for d in self.days if d <= day(time.time() - WEEK * 86400)]:
+            del self.days[old]
 
     def today(self):
         return self.days.setdefault(day(), Count())
@@ -201,6 +205,7 @@ class Book:
 
     # ---- for the page and for his ears ----------------------------------------------
     def week(self):
+        self.drop()
         out = Count()
         for x in self.days.values():
             out.call += x.call

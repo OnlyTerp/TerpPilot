@@ -315,6 +315,8 @@ class Gaming:
         return [v for pid, v in self.sound.apps() if privacy.file(pid).casefold() == file.casefold()]
 
     def turn_down(self, game):
+        if game in self.old.get("sound", {}):   # closed while it was quiet, and Windows starts it as quiet as that: what it has now is not what he had
+            self.turn_up(game)
         self.low, mine = game, [(v, v.GetMasterVolume()) for v in self.volumes(game)]
         mine = [(v, was) for v, was in mine if was > .02]
         if not mine:

@@ -253,9 +253,16 @@ class Surf:
                 try:
                     self.show(page, t)
                     self.there(page)
-                except pages.Stop:
+                except (pages.Stop, comtypes.COMError):
                     continue
-            hits = places(page, want)
+            try:
+                hits = places(page, want)
+            except comtypes.COMError:           # it was put in the place of another page at that very moment, as a tab that slept is: once more, and then the others can still have it
+                try:
+                    page.steady()
+                    hits = places(page, want)
+                except (pages.Stop, comtypes.COMError):
+                    continue
             if hits:
                 self.where = t["label"][:80]
                 self.last = Last(page.at["window_id"], page.url, want, 0, time.time())

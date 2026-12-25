@@ -589,6 +589,8 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
 
     def paint(self, tone):
         tone = scene.TONE_WORDS.get(str(tone).casefold())
+        if not tone:                                            # before anything is touched: the drawing keeps the colour it has
+            raise pc.Trouble("I do not have that colour")
         with self.lock:
             last = max((m["batch"] for m in self.made), default=0)
             items = [m for m in self.made if m["batch"] == last and m["k"] != "board"]
@@ -598,8 +600,8 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
                         p["c"] = tone
                 if m["raw"]:
                     m["raw"] = dict(m["raw"], tone=tone)
-        if not tone or not items:
-            raise pc.Trouble("there is nothing to recolour" if tone else "I do not have that colour")
+        if not items:
+            raise pc.Trouble("there is nothing to recolour")
         for n in {m["screen"] for m in items}:
             self.host.push(t="draw", op="tone", screen=n, ids=[m["id"] for m in items if m["screen"] == n], tone=tone)
 
@@ -1179,6 +1181,8 @@ class Lesson:
                 self.host.log("note", text=f"lesson: {e!r}"[:300])
                 if not any(b["shapes"] for b in self.beats):
                     self.host.say("I could not draw that one.")
+        if self.beats:                      # cut off in the middle of a line: what is there of it is all of it, or the pen would wait for the rest for ever
+            self.beats[-1].update(say=self.beats[-1]["say"] or "", done=True)
         self.ended = True
 
     def type(self):
@@ -1210,7 +1214,7 @@ class Lesson:
             m = re.match(r'\s*\{\s*"title"\s*:\s*("(?:[^"\\]|\\.)*")', line)
             if m:
                 if not self.title and self.window is None and not self.over.is_set():
-                    self.headline(json.loads(m[1], strict=False)[:60])
+                    self.headline(unquoted(m[1])[:60])
                 return
             if not re.search(r'"(?:say|draw)"\s*:', line):
                 return
@@ -1220,7 +1224,7 @@ class Lesson:
         if beat["say"] is None:
             m = re.search(r'"say"\s*:\s*("(?:[^"\\]|\\.)*")', line)
             if m:
-                beat["say"] = json.loads(m[1], strict=False)
+                beat["say"] = unquoted(m[1])
         if not beat.get("at"):
             m = re.search(r'"draw"\s*:\s*\[', line)
             beat["at"] = m.end() if m else 0
@@ -1341,6 +1345,11 @@ class Lesson:
         self.over.set()
         if not self.ended:                  # it may be thinking for a long time before the first word, and a model on his own PC answers one question at a time
             getattr(self.host.brain("art" if self.free else "deep"), "drop", int)()
+
+
+def unquoted(text):
+    """A JSON string as a model writes it: it's and $5 often come with a backslash that JSON does not know, and one of those must not end the lesson."""
+    return json.loads(re.sub(r"\\(u[0-9a-fA-F]{4}|.)", lambda m: m[0] if len(m[1]) > 1 or m[1] in '"\\/bfnrt' else m[1], text, flags=re.S), strict=False)
 
 
 def plain_words(text):
