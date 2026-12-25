@@ -65,6 +65,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         self.was = {}                       # how each button was before its press
         self.himself = {}                   # was this row in already, because he did it by hand? What he said to that
         self.stood = None                   # what the form said before the first row was saved: its own words, whatever they are
+        self.grows = False                  # he wants more than have been found so far, so how many it comes to is not known yet
         self.usual = {}                     # what a list to choose from shows when nobody has chosen, by its field
         self.begun, self.kept, self.beyond = 0, [], 0           # what the lists before this one in the same request came to, and what there is to say about them; beyond: not even looked at
 
@@ -99,7 +100,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             self.total, self.again = len(self.done) + len(self.left), True
         else:                               # "like those five and follow these two": a list of its own
             self.begun, self.kept, self.again, self.stood = self.total, self.notes, False, None
-        self.half, self.broke = "", False
+        self.half, self.broke, self.grows = "", False, False
         self.window, self.web, self.where = window, hasattr(window, "tap"), None
         self.yes, self.dialog, L.report = (set(), set()), None, ""      # yes: the items and the buttons it was given for; dialog: the question that came after a press, and its words
         try:
@@ -142,7 +143,8 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
     def ahead(self, name):
         """How far it is, on the bar."""
         self.host.shown = time.time() + 5
-        self.host.push(t="bulk", text=f"{len(self.done) + len(self.left) + 1} of {self.total}", item=name)
+        n = len(self.done) + len(self.left) + 1
+        self.host.push(t="bulk", text=f"{n} of {self.total}", item=name, **({} if self.grows else dict(n=n, of=self.total)))
 
     def ended(self, name, why, most):
         """Write down how one went. Says whether to give up, because the last few all went wrong."""
@@ -369,6 +371,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             items = self.pick(step, one, most - (self.total - self.begun))
             cut, self.own = self.beyond, one.get("own")
             self.total += len(items)
+            self.grows = asked.isdigit() and not isinstance(ids, list) and self.total - self.begun < most
             if items and self.run(one, items, then) or not asked.isdigit() or isinstance(ids, list) or self.total - self.begun >= most:
                 break
             far = 0 if items else far + 1   # he wants more than there were: look again, and only then further down
