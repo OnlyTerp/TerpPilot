@@ -314,7 +314,7 @@ def after(me, step, window, known):
 
 def sent(me, step, known):
     """A part that presses many times in one step counts them itself (lasting). Also after a step that was stopped or broke off: what went out is out. Says whether that settles it."""
-    part = me.host and me.host.owner(step["do"])
+    part = (host := getattr(me, "host", None)) and host.owner(step["do"])
     if me.past.busy or CONTRACT.get(step["do"]) != "final" or not hasattr(part, "lasting"):
         return False
     if me.past.count == known[0] and (said := part.lasting()):
