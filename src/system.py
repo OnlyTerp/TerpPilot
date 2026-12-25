@@ -738,14 +738,23 @@ class Files:
             pass
         return out
 
+    def again(self, root):
+        """Look through a folder of which Windows does not say what changes."""
+        try:
+            self.rest[root] = collections.deque([root])
+            self.walk(root, root, time.perf_counter() + 1.5)
+        finally:
+            self.blind[root] = time.monotonic()
+
     def fresh(self):
         """Look again at the folders Windows said have changed."""
         time.sleep(.004)
         for r, last in list(self.blind.items()):
             if self.ready[r].is_set() and time.monotonic() - last > 3:
-                self.rest[r] = collections.deque([r])
-                self.walk(r, r, time.perf_counter() + 1.5)
-                self.blind[r] = time.monotonic()
+                self.blind[r] = float("inf")
+                t = threading.Thread(target=self.again, args=(r,), daemon=True)
+                t.start()
+                t.join(1.7)                     # one that is out of reach by now can keep whoever asks for half a minute
         for d in [self.dirty.pop() for _ in range(len(self.dirty))]:
             root = next((r for r in self.roots if under(d, r)), None)
             if d.endswith("\\*"):

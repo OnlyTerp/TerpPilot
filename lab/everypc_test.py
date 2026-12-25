@@ -275,6 +275,16 @@ def silent():
     return got
 check("a server that does not tell what changed is looked at again: a new file is found", lambda: silent() == {"in", "old.pdf", "new.pdf"})
 
+def out_of_reach():
+    """He left the office, and Windows takes its time to say that the server cannot be reached."""
+    d = HOME / "nas2"; d.mkdir(); (d / "old.pdf").write_text("x"); slow = [0]
+    def refuse(*a): raise pywintypes.error(1, "CreateFile", "Incorrect function.")
+    def scan(p, only=None): time.sleep(slow[0]); return rows(p)
+    with instead((win32file, "CreateFile", refuse), (system.Files, "scan", staticmethod(scan))):
+        f = system.Files(dict(documents=[d]), wait=0, used=HOME / "recent"); f.ready[str(d)].wait(5); time.sleep(.1); slow[0] = 6
+        t = time.perf_counter(); got = [r[0] for _, some in f.all()[0] for r in some]; f.all(); f.close(); return time.perf_counter() - t < 4 and got == ["old.pdf"]
+check("  one that is out of reach by now does not hold up a search", out_of_reach)
+
 def folder_of(name):
     f = object.__new__(system.Files); f.places, f.dirs = {}, {}
     with instead((system.os.path, "isdir", lambda p: str(p).casefold() == "d:\\")): return [str(x).upper() for x in f.where(name)]
