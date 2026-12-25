@@ -223,4 +223,52 @@ check("  the disk is full", lambda: "room" in cannot(OSError(errno.ENOSPC, "No s
 check("  a virus scanner keeps it from being written", lambda: "damaged" not in cannot(PermissionError(13, "Access is denied")) and "ccess is denied" in cannot(PermissionError(13, "Access is denied")))
 check("  one that is damaged is still called that", lambda: "damaged" in cannot(zipfile.BadZipFile("bad")))
 
+# ---- what is found, and opened ----------------------------------------------------------------
+import pywintypes, win32file
+def rows(d, only=None): return [(e.name, "folder" if e.is_dir() else os.path.splitext(e.name)[1][1:], 5, time.time(), time.time()) for e in os.scandir(d)]
+def silent():
+    """A folder on a server that never says when something in it has changed."""
+    d = HOME / "nas"; (d / "in").mkdir(parents=True); (d / "old.pdf").write_text("x")
+    def refuse(*a): raise pywintypes.error(1, "CreateFile", "Incorrect function.")
+    with instead((win32file, "CreateFile", refuse), (system.Files, "scan", staticmethod(rows))):
+        f = system.Files(dict(documents=[d]), wait=0, used=HOME / "recent"); f.ready[str(d)].wait(5); time.sleep(.1)
+        (d / "in" / "new.pdf").write_text("x"); got = {r[0] for _, some in f.all()[0] for r in some}; f.close()
+    return got
+check("a server that does not tell what changed is looked at again: a new file is found", lambda: silent() == {"in", "old.pdf", "new.pdf"})
+
+def folder_of(name):
+    f = object.__new__(system.Files); f.places, f.dirs = {}, {}
+    with instead((system.os.path, "isdir", lambda p: str(p).casefold() == "d:\\")): return [str(x).upper() for x in f.where(name)]
+check("his D drive, however it is said", lambda: all(folder_of(x) == [str(Path("D:\\"))] for x in ("D:", "D drive", "my D: drive", "drive D", "d:\\")))
+check("  a drive that is not there, and a letter alone, are no folder", lambda: all("do not know a folder" in said(lambda: folder_of(x)) for x in ("E:", "D", "drive")))
+
+def again(title, name="Taxes"):
+    """He opens what is open already. Windows brings its window up again, and there is no new one."""
+    s, front = mine(), []; s.windows, s.front = lambda: [(7, 1, "explorer.exe", title), (8, 1, "notes.exe", "Notes")], front.append
+    with instead((os, "startfile", lambda p: None), (system, "starts", lambda p: False), (system, "until", lambda f, *a: f()), (system.u, "IsWindow", lambda h: 1)): return s.open(str(HOME / name)), front
+check("opening what is open already: its window counts, and he does not hear that nothing came up", lambda: again("Taxes \u2013 File Explorer") == (None, [7]))
+check("  no window with its name: he hears that, as before", lambda: "no window" in again("Music")[0])
+
+# ---- names ---------------------------------------------------------------------------------------
+def renamed(busy, times):
+    """A virus scanner looks at a file for a moment, right after it got its first new name."""
+    d = Path(tempfile.mkdtemp(dir=HOME)); real, left = os.rename, [times]
+    for n in "ab": (d / f"{n}.txt").write_text(n)
+    def rename(a, b):
+        if os.path.basename(b) == busy and left[0]:
+            left[0] -= 1; e = PermissionError(13, "in use"); e.winerror = 32; raise e
+        return real(a, b)
+    with instead((os, "rename", rename)): out = said(lambda: tidy.rename([(str(d / "a.txt"), str(d / "1.txt")), (str(d / "b.txt"), str(d / "2.txt"))]))
+    return out, sorted(os.listdir(d))
+check("many names at once, and a scanner holds one for a moment: it is tried again", lambda: renamed("2.txt", 2) == ("it did not refuse", ["1.txt", "2.txt"]))
+check("  for good: nothing is renamed", lambda: (lambda t, x: "renamed nothing" in t and x == ["a.txt", "b.txt"])(*renamed("2.txt", 10**6)))
+def scanned():
+    a, b, real, left = A / "fresh.pdf", B / "fresh.pdf", os.rename, [2]; a.write_text("x")
+    def rename(x, y):
+        if left[0]: left[0] -= 1; raise PermissionError(13, "in use")
+        return real(x, y)
+    with instead((os, "rename", rename)): mine().carry(str(a), str(b), True, [])
+    return b.exists() and not a.exists()
+check("one file that is just being scanned moves all the same", scanned)
+
 print(f"{sum(good)}/{len(good)}"); shutil.rmtree(HOME, True); sys.stdout.flush(); os._exit(0 if all(good) else 1)

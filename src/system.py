@@ -660,6 +660,7 @@ class Files:
         self.lock, self.hurry, self.halt, self.handles = threading.RLock(), threading.Event(), False, []
         self.rest, self.used, self.reader, self.stopped = {}, tidy.Used(used), tidy.Reader(), False           # rest: where the first look round ended, on a disk with very much on it
         self.days = {}                          # photo -> (its size and date, the day it was taken)
+        self.blind = {}                         # folder of which Windows does not say what changes, as some servers do not -> when it was last looked through
         self.roots = list(dict.fromkeys(str(p) for name in ("recordings", "downloads", "desktop", "videos", "pictures", "documents", "music") for p in places.get(name, [])))
         self.ready = {r: threading.Event() for r in self.roots}
         threading.Thread(target=self.warm, args=(wait,), daemon=True).start()
@@ -681,7 +682,7 @@ class Files:
                 for _, name in win32file.ReadDirectoryChangesW(h, 65536, True, 0x53) or [(0, None)]:
                     self.dirty.add(os.path.dirname(os.path.join(root, name)) if name else root + "\\*")     # too much at once: everything there again
         except pywintypes.error:
-            pass
+            self.halt or self.blind.setdefault(root, 0)
 
     @staticmethod
     def inside(name, ext):
@@ -721,6 +722,11 @@ class Files:
     def fresh(self):
         """Look again at the folders Windows said have changed."""
         time.sleep(.004)
+        for r, last in list(self.blind.items()):
+            if self.ready[r].is_set() and time.monotonic() - last > 3:
+                self.rest[r] = collections.deque([r])
+                self.walk(r, r, time.perf_counter() + 1.5)
+                self.blind[r] = time.monotonic()
         for d in [self.dirty.pop() for _ in range(len(self.dirty))]:
             root = next((r for r in self.roots if (d + "\\").startswith(r + "\\")), None)
             if d.endswith("\\*"):
@@ -858,6 +864,8 @@ class Files:
             return [p / rest for p in known] if rest else known
         if re.match(r"[a-z]:[\\/]", name, re.I) and os.path.isdir(name):
             return [Path(os.path.normpath(name))]
+        if (m := re.fullmatch(r"(?:my |the )?(?:([a-z]):(?: drive)?|([a-z]) drive|drive ([a-z]):?)", name, re.I)) and os.path.isdir(at := f"{m[1] or m[2] or m[3]}:\\".upper()):
+            return [Path(at)]                   # "my D drive"
         want = re.sub(r"^my | folder$", "", name.casefold())
         same = [d for d in list(self.dirs) if os.path.basename(d).casefold() == want]
         if len(same) != 1:
@@ -1754,7 +1762,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         before, stem = {x[0]: x[3] for x in self.windows()}, os.path.splitext(os.path.basename(path))[0].casefold()[:30]
         start()
         new = lambda: next((x[0] for x in self.windows() if x[0] not in before or before[x[0]] != x[3] and stem in x[3].casefold()), None)
-        if not until(new, 6, .04):
+        open_ = next((h for h, title in before.items() if len(stem) > 2 and re.search(rf"(?<!\w){re.escape(stem)}(?!\w)", title.casefold())), None)
+        if not until(new, 2.5 if open_ else 6, .04):
+            if open_ and u.IsWindow(open_):     # it was open already, and a folder or a document does not open twice
+                return self.front(open_)
             return f"Windows took {os.path.basename(path)}, but no window has come up for it yet. Do not open it again: that would open it twice."
         self.front(new())
 
@@ -1871,7 +1882,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if not self.host.approve(f"{how.capitalize()} {f'{len(paths)} things' if len(paths) > 1 else whole(names, 200)} to {folder if out else folder.name or folder}", [os.path.basename(p) for p in paths]):
                 raise Declined("the user said no, so nothing was changed")
         elif how == "move" or not usual:        # a copy in his own usual folders does no harm
-            self.allowed(how, f"{how.capitalize()} {whole(names, 200)} to {folder.name}", to if re.match(r"[a-zA-Z]:", to) else re.split(r"[\\/]", to)[0])       # "documents/2026": a new folder in one he named
+            self.allowed(how, f"{how.capitalize()} {whole(names, 200)} to {folder.name or folder}", to if re.match(r"[a-zA-Z]:", to) else re.split(r"[\\/]", to)[0])       # "documents/2026": a new folder in one he named
         if not folder.is_dir():
             if not folder.parent.is_dir():
                 raise Trouble(f"there is no folder {to!r}")
@@ -2117,7 +2128,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         try:
             if move and not far:
                 try:
-                    os.rename(a, b)
+                    patient(lambda: os.rename(a, b), .6)
                 except OSError as e:            # the same letter, and still another drive: his Documents can be a link to one
                     if e.errno != errno.EXDEV:
                         raise

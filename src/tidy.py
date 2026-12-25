@@ -412,17 +412,29 @@ def names(paths, to="", swap=None):
     return out
 
 
+def again(a, b, wait=.6):
+    """A new name, tried for a moment: a virus scanner looks at a file just after it got one, and Windows says then that it is in use."""
+    end = time.monotonic() + wait
+    while True:
+        try:
+            return os.rename(a, b)
+        except PermissionError:
+            if time.monotonic() > end:
+                raise
+            time.sleep(.03)
+
+
 def rename(pairs):
     """All or none. Through names nobody has, because 1 may have to become 2."""
     between, done = [(a, os.path.join(os.path.dirname(a), f"~{os.getpid()}-{i}{os.path.splitext(a)[1]}"), b) for i, (a, b) in enumerate(pairs)], []
     try:
         for step in (0, 1):
             for row in between:
-                os.rename(row[step], row[step + 1])
+                again(row[step], row[step + 1])
                 done.append((row[step], row[step + 1]))
     except OSError as e:
         for a, b in reversed(done):
-            os.rename(b, a)
+            again(b, a)
         raise Trouble("one of them is open in another program, so I renamed nothing" if e.winerror == 32 else f"Windows said no, so I renamed nothing: {e.strerror}")
 
 
