@@ -32,7 +32,7 @@ _W = r"(?!(?:to|on|off|in|from|and|or|of|with|my|our|the|a|an|this|that|your|new
 NAME = rf"(?P<name>to[ -]?dos?|{_W}(?: {_W}){{0,2}})"
 LIST = rf"(?:(?P<whose>my|our|the|that)(?: new)? (?:{NAME} )?(?:check)?list|(?:my|our) (?P<alone>to[ -]?dos?|tasks|groceries|notes))"
 IT = r"(?P<it>it|them)"
-FIRST = dict(first=0, second=1, third=2, fourth=3, fifth=4, last=-1)
+FIRST = dict(first=0, second=1, third=2, fourth=3, fifth=4, sixth=5, seventh=6, eighth=7, ninth=8, tenth=9, last=-1)
 ADD = [rule(rf"(?:add|put|write|get|stick|throw|include)(?: down)? (?P<items>.+?),? (?:down )?(?:to|on|onto|in) {LIST}(?:[,.;]? (?:and also|and|also|plus) (?P<more>.+))?"),
        rule(rf"(?:to|on|in) {LIST}[,:]? (?:add|put|write)(?: down)? (?P<items>.+)")]
 START = rule(rf"(?:make|start|create|begin)(?: me)? an?(?: new)? {NAME} list(?: with|:|,? and (?:add|put)(?: on it)?) (?P<items>.+)")
@@ -78,6 +78,10 @@ SIZE = (r"(?! ?(?:inch(?:es)?|mm|cm|km|m(?! and\b)|(?:milli|centi|kilo)?met(?:er
 AMOUNT = rule(rf"(?P<n>half a dozen|a dozen|a couple(?: of)?|an?(?= {UNIT}\b)|(?:\d+(?:[.,]\d+)?|{'|'.join([*reflex.NUMBERS, *reflex.TENS])}){SIZE})(?:(?P<more> more)?(?: (?P<unit>{UNIT})(?: of)?(?= ))?|(?P<short>kg|g|l|ml|oz|lbs?)(?: of)?) (?P<thing>.+)")
 WORTH = {"half a dozen": 6, "a dozen": 12, "a couple": 2, "a couple of": 2, "a": 1, "an": 1, **reflex.NUMBERS, **reflex.TENS}
 SECRET = "that looks like a password, a key or a card number, and I never keep those"
+
+
+PLACE = rule(rf"(?:the )?({'|'.join(FIRST)})(?: (?:one|item|thing|entry|note))?")          # a thing by where it stands
+COUNTED = rule(rf"(?:the )?(?:{'|'.join(FIRST)}|number \d+)\b")
 
 
 def one(text, n=400):
@@ -381,10 +385,13 @@ class Lists:
 
     def found(self, name, said):
         """What is to go: the things he names, one by one, or "the last one"."""
-        if m := re.fullmatch(rf"(?i)the ({'|'.join(FIRST)})(?: (?:one|item|thing|entry|note))?", said):
-            have, n = self.items(name), FIRST[m[1].casefold()]
-            return [have[n]] if len(have) > n and have else None
-        return None if LOOSE.search(said) or re.match(r"(?i)(?:the )?(?:first|last|next|other|top|bottom)\b", said) else [said] if self.hits(name, said) else pieces(said, name)
+        if all(some := [PLACE.fullmatch(x) for x in re.split(r"(?i),? and |, ?", said)]) and re.match(r"(?i)the ", said):
+            have, at = self.items(name), [FIRST[m[1].casefold()] for m in some]        # all of them counted before anything goes
+            return [have[n] for n in at] if have and max(at) < len(have) else None
+        if LOOSE.search(said) or re.match(r"(?i)(?:the )?(?:first|last|next|other|top|bottom)\b", said):
+            return None
+        got = [said] if self.hits(name, said) else pieces(said, name)
+        return None if got and any(COUNTED.match(x) and not self.hits(name, x) or PLACE.fullmatch(x) for x in got) else got         # "number 3", "the second to last one": somebody has to look at the list for that
 
     # ---- doing it ----------------------------------------------------------------
     def serve(self, step, window=None):
@@ -459,7 +466,7 @@ class Lists:
             if len(hit) == 1 and (rest := less(hit[0], want)):
                 fewer.append((hit[0], rest))
                 continue
-            if len(hit) > 1:
+            if len({x.casefold() for x in hit}) > 1:      # "milk" and "Milk" are one thing, and no answer tells them apart
                 return f"There is {listed(hit[:5])} on {self.his(name)}. Say which one."
             (gone if hit else missing).extend(hit or [want])
         gone = list(dict.fromkeys(gone))
