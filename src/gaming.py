@@ -3,7 +3,7 @@
 What is never done to a game: nothing is pressed or typed in its window, its controls are not read, and its memory is never read or changed; nothing is loaded into it.
 From outside three things are seen: which program a window belongs to, as Task Manager sees it, how loud it is in the volume mixer, and its picture, only when he asks about it.
 Which program is a game: Windows keeps a list of its own for Game Mode, the shops have folders of their own, and what he says himself counts more than both (data/games.txt).
-Each of the four can be switched off in the settings.
+Each of these can be switched off in the settings.
 """
 import ctypes as c
 import json
@@ -19,7 +19,7 @@ import privacy
 from native import u
 from pc import Trouble, keep
 
-wants = dict(games=True, brief=True, duck=True, quiet=True)         # the switches in the settings
+wants = dict(games=True, brief=True, duck=True, quiet=True, health=True)         # the switches in the settings
 live = dict(hand=True)                      # one more: while he streams, a yes to what cannot be taken back is given by hand, see app.py
 GAME = ("it is a game, and in a game nothing is ever pressed, typed or read. What it shows can only be looked at: think, needs picture. Every other window works as usual")
 NO = "That's a game, and I never press or type in one. If it isn't, say: this is not a game."
@@ -349,6 +349,8 @@ class Gaming:
         hid = air.streams(live) if air else ""          # said together: a second line in the bar would take the place of this one
         if began and (viewers := getattr(self.host, "onair", None)):
             viewers.began()                     # which title they see
+        if his := getattr(self.host, "obs", None):
+            his.look_after(bool(live and wants["health"]))
         if began and wants["quiet"]:
             more = bare()
             seen, hush = f" Open on your screen: {' and '.join(more)}." if more else "", ""

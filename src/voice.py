@@ -80,7 +80,7 @@ CAN = {
     "teach": "When they say watch me do this, you watch what they do by hand once and can do it again later, also for somebody else. You never keep passwords.",
     "lesson": "You make a lesson file out of what they showed you, for somebody else, and play a lesson they were given: you point at each step, they press.",
     "media": "You cut recordings, make vertical clips with small subtitles, GIFs and zips, and rename files in bulk.",
-    "obs": "While OBS is open you run it: scenes, sources, its microphone, a clip of what just happened, and whether they are live. Going live and ending a stream always asks them first.",
+    "obs": "While OBS is open you run it: scenes, sources, its microphone, a clip of what just happened, a chapter mark in the recording, and whether they are live. Going live and ending a stream always asks them first.",
     "onair": "You change the title and category of their stream on Twitch, YouTube or Kick, read its chat and write in it. They are asked with the exact words first.",
     "listen": "You sum up the YouTube video that is showing, jump to a part of it, and read pages aloud. If they switch on Hear what the PC plays in the settings, you also know what was just said in a video, stream or call.",
     "captions": "You put live captions on what the PC plays, also translated into English, and stop, move, resize or save them. Hand it over; it needs Hear what the PC plays.",

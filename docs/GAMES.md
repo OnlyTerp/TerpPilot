@@ -40,10 +40,21 @@ When OBS goes live, Windows' pop-ups go off, and when the stream ends they come 
 
 It knows from the log OBS writes for itself (`%APPDATA%\obs-studio\logs`). It looks there for two lines, "Streaming Start" and "Streaming Stop", and keeps nothing of it. Other streaming programs are not known to it.
 
+**Say it to OBS.** Connect it once in the settings, under OBS. In OBS: Tools, WebSocket Server Settings, tick Enable WebSocket server; Show Connect Info has the password. Then these work at once, also while OBS is minimised:
+
+- "Switch to the BRB scene." "Go back to the previous scene." "What scenes do I have in OBS?"
+- "Hide my webcam on stream." "Show the chat overlay in OBS." "Mute my mic in OBS." "Mute the music on stream."
+- "Start the replay buffer." From then on "clip that" saves what just happened, and "clip that and make it vertical with subtitles" makes a short of it too, which needs [ffmpeg](https://ffmpeg.org).
+- "Go live." "End the stream." Both always ask first. "Am I live, and how many dropped frames?"
+- "Start recording." "Pause the recording." "Stop recording."
+- "Mark that: great fight." While OBS records, that puts a chapter with this name into the recording; "mark that" one without. OBS can do it since version 30.2 and only in its Hybrid MP4 format, and TerpPilot says so if yours cannot.
+
+**When something goes wrong while you are live,** the bar shows one line, and one more when it is over: OBS drops frames, it lost the connection, or you talk while your microphone is muted in OBS. It is never said out loud, because your viewers would hear it. For the last one OBS tells how loud your microphone is, only while it is muted; no sound reaches TerpPilot and nothing is kept. It needs the same connection. Chapters and these lines were tried with a stand-in for OBS.
+
 **Title and category.** "Set my Twitch title to Ranked grind, category Valorant." It opens your own stream form in a new tab of your browser, fills it in, and asks you with exactly what viewers will see. Only your yes saves it. Then it loads the form again to see whether the site kept it, and closes the tab. YouTube (title only) and Kick work the same way. You have to be signed in there yourself; it needs no key and never signs in for you. In Firefox this works only while Firefox is in front: over a game or while you are live it does not come up by itself, so go to it first. It leaves the notification to your followers and the tags alone.
 
 **The chat.** Keep it open in a browser window of its own, it may lie behind the game. "Read me chat", "what's chat saying", "tell me when chat asks a question", "stop reading chat". "Tell chat I'll be right back" asks with the exact words before anything is sent, every time.
 
 **When you go live** in OBS, the bar shows the title and category viewers see, once it knows where you stream, and says if another game is running. For that it opens your stream form in a tab behind the game for a few seconds, which Firefox does not allow, so there it does not look. "Don't check my title when I go live" ends that.
 
-Each of these four has a switch in the settings.
+Leaving games alone, short answers, the quieter game, the pop-ups and the lines about trouble each have a switch in the settings.

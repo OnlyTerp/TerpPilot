@@ -209,6 +209,7 @@ settings(){const out=el('div','page',head('Settings')),P=C?parts():{},group=(tit
   set_('Short answers in a game','One sentence out loud. All of it is on the bar.','',sw('Short answers in a game','brief',set.brief!==false)),
   !set.silent&&set_('Turn the game down while it talks','And back up right after.','',sw('Turn the game down while it talks','duck',set.duck!==false)),
   set_('No pop-ups while you stream','Turns on Do Not Disturb when OBS goes live, and off again at the end.','',sw('No pop-ups while you stream','quiet',set.quiet!==false)),
+  set_('Say when your stream has trouble','One line on the bar, never out loud: dropped frames, a lost connection, or you talk with your microphone muted in OBS.','Needs the connection to OBS above. For the microphone OBS says how loud it is; nothing is recorded.',sw('Say when your stream has trouble','health',set.health!==false)),
   set_('A click for yes while you stream','While OBS is live, a yes to what cannot be taken back is given with the mouse or a key, not out loud. No and stop still work by voice.','A paid message that is read out can say yes as well.',sw('A click for yes while you stream','hand',set.hand!==false)));
  group('Privacy',C&&set_('What leaves this PC',C.leaves,'',btn('Show what was sent',()=>{location.hash='last'})),
   set_('Show in recordings and streams','Off hides the bar and drawings from OBS and screen shares. You still see them.','',sw('Show in recordings','record',set.record!==false)),
