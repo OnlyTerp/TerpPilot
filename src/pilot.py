@@ -312,6 +312,9 @@ def in_view(row, frames):
     return bool(a and a["w"] > 0 and a["h"] > 0) and (not b or a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"] and a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"])
 
 
+PACKED = json.JSONEncoder(ensure_ascii=False, separators=(",", ":")).encode          # json.dumps makes a new one of these for every row
+
+
 class Window(Fresh):
     """What the driver sees in one window, as rows the brain can address."""
     kept, most = "title rows options labels text snapshot blind canvas app term".split(), 250       # most: so many controls are always given, further on only what is in view
@@ -467,7 +470,7 @@ class Window(Fresh):
             if i in self.options:
                 row["options"] = self.options[i][:60] + [f"({len(self.options[i]) - 60} more, set takes them too)"] * (len(self.options[i]) > 60)
             trees = trees or "open" in row
-            lines.append(json.dumps(row, ensure_ascii=False, separators=(",", ":")))
+            lines.append(PACKED(row))
         size = 0
         for n, line in enumerate(lines):            # a huge window: keep the first part, and say so
             size += len(line)

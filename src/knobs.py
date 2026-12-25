@@ -228,17 +228,17 @@ def crowd(window, most=100):
     """Which rows not to tell, and which to tell first. Parts of scroll bars and the numbers beside a table are nothing to anybody, and of a long table or list
     the beginning is enough: every row costs reading time. What was looked for comes first, with the rest of its line."""
     skip, first, lines, count = set(), set(), set(), {}
-    line = lambda e: (m := re.search(r"\bRow (\d+)\b", e.get("label") or "")) and m[1]
+    at = {i: m[1] for i, e in window.rows.items() if "Row " in (x := e.get("label") or "") and (m := re.search(r"\bRow (\d+)\b", x))}       # once for each, because a big window has thousands of them
     for i, e in window.rows.items():
         if window.sought and window.sought in f"{e.get('label') or ''} {e.get('value') or ''}".casefold():
             first.add(i)
-            lines.add(line(e))
-    first |= {i for i, e in window.rows.items() if line(e) and line(e) in lines}
+            lines.add(at.get(i))
+    first |= {i for i, row in at.items() if row in lines}
     for i, e in window.rows.items():
         if e["role"] in ("Thumb", "ScrollBar") or e["role"] == "Header" and re.fullmatch(r"Row \d+|Top Left Header Cell", e.get("label") or ""):
             skip.add(i)
-        elif i not in first and (line(e) or e["role"] in ("DataItem", "ListItem", "TreeItem")):
-            group = "table" if line(e) else (e.get("parent_index"), e["role"])
+        elif i not in first and (i in at or e["role"] in ("DataItem", "ListItem", "TreeItem")):
+            group = "table" if i in at else (e.get("parent_index"), e["role"])
             count[group] = count.get(group, 0) + 1
             if count[group] > most and not e.get("selected"):
                 skip.add(i)
