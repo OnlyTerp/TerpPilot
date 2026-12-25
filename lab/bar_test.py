@@ -70,6 +70,8 @@ def moves(server, js, push):
         n = len(went(server, t=kind)); push(**card); time.sleep(1); on = js(f"document.elementFromPoint({x},{y}).id"); lies()
         check(f"{name} comes up under the mouse that lies on Stop: a click there is none, and it says why", on == id and len(went(server, t=kind)) == n and "Move it a little" in js(f"$('{why}').textContent"), (on, went(server, t=kind)[n:], js(f"$('{why}').textContent")))
         lies(True); check("  moved a little, it is one", len(went(server, t=kind)) == n + 1, went(server, t=kind)[n:]); push(t="held", yes=False); push(t="rung", text="")
+    js(RESTS[:-1] + "pc=null;mood='idle';window.calls=0;window.real=call;call=()=>{calls++};1"); push(t="job", text="Send it"); time.sleep(.4); push(t="result", status="done", text="Done: Sent.", ms=900); js("0"); x, y = spot("main"); lies(); early = js("$('main').textContent+calls")
+    time.sleep(.7); lies(); check("the work ends as he clicks on Stop: Talk there opens no call, a moment later it does", early == "Talk0" and js("calls") == 1, (early, js("calls"))); js("call=real;1")
     js(RESTS); ask(server, cursor=dict(x=5, y=5)); time.sleep(.4); ask(server, window="capsule", media=[dict(name="prefers-reduced-motion", value="reduce")]); one("less movement asked for in Windows: one step", "near_(true)", 0); ask(server, window="capsule", media=[]); js(RESTS); time.sleep(.4)
     rows = film(f"on({hold})"); check("a question over the small mark: one height from the first frame on, no overshoot", len({r[3] for r in rows[1:]}) == 1, sorted({r[3] for r in rows[1:]})); js(RESTS); time.sleep(.4)
     left = "(()=>{const r=$('%s').getBoundingClientRect();return [r.left,r.right,r.top,r.bottom].map(Math.round)})()"
