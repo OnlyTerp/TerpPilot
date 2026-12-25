@@ -347,6 +347,7 @@ TESTS.append("facts_test.py"); STRICT.add("facts")
 TESTS.append("outline_test.py")
 TESTS.append("mixed_test.py")
 TESTS.append("writing_safe_test.py"); STRICT.add("writing_safe")
+TESTS.append("marked_test.py")
 TESTS += [p.name for p in LAB.glob("publicgate_*.py")]          # only in the workshop: the public copy has no copy to build
 ELSEWHERE["guardrun"] = "up to three minutes of its own, and only who changes lab/guardrun.py needs it"
 

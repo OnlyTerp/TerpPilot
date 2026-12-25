@@ -88,11 +88,14 @@ MORE = asks.rules(IT, SHAPE, TONGUE)
 LETS = re.compile(r"^(?:(?:okay|ok|so|and|now|then|yes|yeah|well) )*(?:let's|can we|could we|shall we|should we) ")
 
 
+CASE = re.compile(r"(?:(?:in|to) )?(?:all caps|(?:all )?(?:upper|lower|title|sentence) ?case)")          # nobody types these over "hello world"
+
+
 def order(said, text):
     """Is this an order about the marked text? Otherwise he is saying what should stand there instead: "Thursday at four"."""
     if tongue.code != "en" and tongue.edits(said):
         return True
-    if tongue.code == "en" and plainly.asked(said) and (len(plain(text).split()) > 3 or not BARE.fullmatch(plainly.bared(said))):
+    if tongue.code == "en" and plainly.asked(said) and (len(plain(text).split()) > 3 or not BARE.fullmatch(plainly.bared(said)) or CASE.fullmatch(plainly.bared(said)) and not re.search(r"\b(?:\w*case|caps|letters|capitals)\b", plain(text))):
         return True
     whole = plain(said)
     lets, said = LETS.match(whole + " "), END.sub("", FRONT.sub("", plain(said) + " ").strip())
@@ -102,14 +105,20 @@ def order(said, text):
         return False
     if lets:                                # "let's make it Thursday" is said to somebody, "let's make it shorter" to me
         return bool(re.fullmatch(rf"(?:make|keep|get) {IT} (?:(?:in|into|to|sound|read|look|be) )?{SHAPE}|{TEXT} {IT}", said))
+    if re.fullmatch(r"add .+ to (?:the|this|my) list", said) and len(re.findall(r"(?m)^\s*(?:[-*\u2022]|\d+[.)]) ", str(text))) > 1:          # to this one
+        return True
     return ordered(said, f" {plain(text)} ")
 
 
 def ordered(said, there, deep=0):
     """order(), for the bare words of it. there: those of the text, with a space on both sides."""
+    if asks.MADE.fullmatch(said):
+        return asks.seen(said, there.strip(), IT)
     if any(rule.fullmatch(said) for rule in asks.NEVER):
         return False
-    if BARE.fullmatch(said):                # one word over another is the other word: "short" becomes "shorter", "in French" "in Spanish"
+    if re.fullmatch(r"(?:in |into |to )?(?:the )?(?:past|present|future)", said):         # without "tense" it is a time
+        return False
+    if BARE.fullmatch(said) or asks.TOO_MUCH.fullmatch(said):                # one word over another is the other word: "short" becomes "shorter", "in French" "in Spanish"
         return len(there.split()) > 3 and not re.fullmatch(COUNT + " words", said)
     if AWAY.fullmatch(said) or any(rule.fullmatch(said) for rule in NAMED):
         return True
