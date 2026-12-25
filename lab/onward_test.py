@@ -6,7 +6,7 @@ from here import LAB, ROOT
 import sys, time
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import dictate, native, onward, placed, plainly, rewrite, tongue, undo
+import dictate, lastsaid, native, onward, placed, plainly, rewrite, tongue, undo
 bad, n = [], 0
 
 
@@ -98,6 +98,10 @@ def going_on():
     s, doc = session(ONE, TWO), Doc("Before. " + OLD + " After.", 8, 8 + len(OLD))
     check("marked: changed", (say(s, doc, "Shorter."), doc.text), (CHANGED, "Before. " + ONE + " After."))
     check("even shorter, with nothing marked", (say(s, doc, "Even shorter."), doc.text), (CHANGED, "Before. " + TWO + " After."))
+    f, fd = session(ONE, TWO), Doc("Before. " + OLD + " After.", 8, 8 + len(OLD)); say(f, fd, "Shorter."); lastsaid.forget(time.time() - 600, f)
+    check("forget the last ten minutes: no version of it is left", getattr(f, "changed", None), None); say(f, fd, "Try again."); check("  and nothing of it goes to the model again", len(f.asked), 1)
+    f, fd = session(ONE, TWO), Doc("Before. " + OLD + " After.", 8, 8 + len(OLD)); say(f, fd, "Shorter."); f.dictation = Fake(unkept=True); onward.remember(f, None, OLD, ONE, "shorter", "")
+    check("  also when it was still being changed at that moment", f.changed, None)
     check("the model got the new text, and the old one no more", (ONE in s.asked[1], OLD in s.asked[1]), (True, False))
     check("the first version", (say(s, doc, "The first version."), doc.text, len(s.asked)), (CHANGED, "Before. " + ONE + " After.", 2))
     check("the first version again: it stands there already", say(s, doc, "The first version."), ("That is the one that stands there", ""))

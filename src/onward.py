@@ -66,6 +66,8 @@ def over(s):
 
 def remember(s, mark, old, new, said, source):
     past = went(s)
+    if getattr(getattr(s, "dictation", None), "unkept", False):          # he said "forget" while the model was still at it
+        return over(s)
     if not new:                                 # only emojis were marked, and they are gone: there is nothing to go on with
         return over(s)
     if not past or past.text.strip() != old.strip():
