@@ -21,7 +21,7 @@ check("a voice that he has set to talk twice as fast is through with the beginni
 check("not a word or two alone", cut("Okay, I moved the meeting with Priya to Thursday and told everybody in the team about that.") == ["Okay, I moved the meeting with Priya to Thursday and told everybody in the team about that."])
 for text in ("Max Verstappen won the season finale in Abu Dhabi on December 6, 2026 with a pass very late in the race.", "It comes to more than a hundred dollars, 1,250 to be exact with all of the taxes in it today."):
     check("a date and a number stay whole", cut(text) == [text], cut(text))
-FOLDER = "It is saved in C:\\Users\\robby\\Documents\\Projects\\TerpPilot\\data\\voices\\old\\recordings\\march\\notes.txt, and I have closed the editor again, so you can move it."
+FOLDER = "It is saved in C:\\Users\\you\\Documents\\Projects\\TerpPilot\\data\\voices\\old\\recordings\\march\\notes.txt, and I have closed the editor again, so you can move it."
 check("of a long folder only two words are said, so the rest would come too late", cut(FOLDER, .03) == [FOLDER] and len(cut(FOLDER, .02)) == 2, (cut(FOLDER, .03), cut(FOLDER, .02)))
 text = "The files are in C:\\Program Files\\Some App, Version Two\\bin and I have opened that folder for you right now."
 check("a comma in the name of a folder is no place to breathe", cut(text) == [text], cut(text))
