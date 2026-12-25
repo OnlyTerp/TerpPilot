@@ -6,7 +6,8 @@ name = "Bahasa Indonesia"
 english = "Indonesian"
 windows = 0x21
 # "ya" is the yes and at the same time the softener behind every request ("buka YouTube ya"). It cannot be polite here, or every "makasih ya" would be a yes. So the commands below have it at their end, as [ ya].
-please = ["tolong", "mohon", "coba", "dong", "deh", "aja", "saja", "dulu", "sekarang", "oke", "ok", "hei", "hey", "terp", "yuk", "bisa", "bisakah", "bisa tolong", "bisa nggak", "bisa gak", "bisa tidak", "bisakah kamu", "kamu bisa", "bolehkah", "boleh tolong", "minta tolong", "boleh minta tolong", "saya mau", "aku mau", "saya ingin", "aku pengen", "makasih", "terima kasih", "saya mau kamu", "saya ingin kamu", "aku mau kamu", "aku pengen kamu"]
+openers = ["boleh tolong", "boleh minta tolong"]
+please = ["tolong", "mohon", "coba", "dong", "deh", "aja", "saja", "dulu", "sekarang", "oke", "ok", "hei", "hey", "terp", "yuk", "bisa", "bisakah", "bisa tolong", "bisa nggak", "bisa gak", "bisa tidak", "bisakah kamu", "kamu bisa", "bolehkah", "minta tolong", "saya mau", "aku mau", "saya ingin", "aku pengen", "makasih", "terima kasih", "saya mau kamu", "saya ingin kamu", "aku mau kamu", "aku pengen kamu"]
 calls = ["hei", "hey", "hai", "halo", "hallo", "ok", "oke", "eh", "woi"]
 yes = ["ya", "iya", "ya tentu", "iya tentu", "ya silakan", "iya silakan", "ya boleh", "iya boleh", "lakukan", "lakuin", "lakukan itu", "saya konfirmasi", "ya lanjutkan", "iya lanjutkan", "ya kirim", "iya kirim", "ya kirimkan", "iya kirimin", "ya hapus", "iya hapus", "ya kirimin", "iya kirimkan", "ya hapusin", "iya hapusin", "ya hapus itu", "iya hapus itu", "ya kirim itu", "iya kirim itu"]
 no = ["nggak", "tidak", "enggak", "engga", "gak", "ga", "ndak", "tak", "kagak", "jangan", "bukan", "belum", "nanti", "tunggu", "sebentar", "bentar", "dulu", "tapi", "tetapi", "batal", "batalkan", "batalin", "stop", "setop", "berhenti", "hentikan", "lupakan", "lupain", "mending", "kecuali", "eh", "bisa ya", "coba ya", "oke ya", "ok ya", "makasih ya", "terima kasih ya", "ya hei", "ya hey", "ya terp", "ya yuk", "ya coba", "ya oke", "ya ok", "ya bisa", "ya bisakah", "ya kamu bisa", "ya bolehkah", "ya boleh tolong", "ya minta tolong", "ya boleh minta tolong", "ya saya mau", "ya aku mau", "ya saya ingin", "ya aku pengen", "iya hei", "iya hey", "iya terp", "iya yuk", "iya coba", "iya oke", "iya ok", "iya bisa", "iya bisakah", "iya kamu bisa", "iya bolehkah", "iya boleh tolong", "iya minta tolong", "iya boleh minta tolong", "iya saya mau", "iya aku mau", "iya saya ingin", "iya aku pengen", "ya ya", "iya iya", "ya iya", "iya ya", "tentu ya", "boleh ya", "hei ya", "hey ya", "hei iya", "hey iya", "bisa lakukan", "bisa lakuin", "bisakah lakukan", "bisakah lakuin", "bisakah kamu lakukan", "bisakah kamu lakuin", "kamu bisa lakukan", "kamu bisa lakuin", "bolehkah lakukan", "bolehkah lakuin", "saya mau lakukan", "saya mau lakuin", "aku mau lakukan", "aku mau lakuin", "saya ingin lakukan", "saya ingin lakuin", "aku pengen lakukan", "aku pengen lakuin", "ngga", "nda", "ora", "emoh", "kaga", "ogah", "belom", "blom", "jgn", "janganlah", "tidaklah", "enggaklah", "nggaklah", "gaklah", "gausah", "gajadi", "ntar", "entar", "besok", "lusa", "mungkin", "sedetik", "semenit", "sabar", "ragu", "salah", "keliru", "jangankan", "cancel", "berenti", "brenti", "tahan", "urungkan", "biarin", "biarkan", "sebelum", "pikir pikir", "jam berapa", "pesan dari", "chat dari"]
@@ -845,3 +846,11 @@ tonight = ["nanti malam", "ntar malam", "nanti malem", "ntar malem", "malam ini"
 "every evening" = ["setiap malam", "tiap malam", "tiap malem"]
 "every weekday" = ["setiap hari kerja", "tiap hari kerja", "hari kerja", "pada hari kerja", "senin sampai jumat", "dari senin sampai jumat"]
 "every weekend" = ["setiap akhir pekan", "tiap akhir pekan", "setiap weekend", "tiap weekend"]
+
+[id.quiz]
+hint = ["[beri saya ](petunjuk|petunjuk lagi)", "huruf pertama"]
+show = ["[pertanyaan ]berikutnya", "saya tidak tahu", "saya lupa", "saya menyerah", "(apa jawabannya|beri tahu jawabannya)"]
+again = ["(sekali lagi|ulangi)", "ulangi pertanyaannya"]
+counts = ["itu yang saya bilang", "itu dihitung", "saya benar"]
+wait = ["biar saya pikir dulu", "(sebentar|tunggu sebentar)", "saya sedang berpikir"]
+over = ["(akhiri|hentikan) (tes|kuis)", "tidak ada pertanyaan lagi", "cukup pertanyaannya"]

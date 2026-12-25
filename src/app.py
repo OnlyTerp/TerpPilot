@@ -429,6 +429,7 @@ class Session:
             elif new:                           # he chose another one meanwhile
                 new.close()
         self.warming = threading.Thread(target=warm, daemon=True)
+        threading.Thread(target=tongue.warm, daemon=True).start()
         self.warming.start()                    # so the first question about the world does not wait for it
 
     def introduce(self):

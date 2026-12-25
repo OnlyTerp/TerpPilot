@@ -131,7 +131,7 @@ for lang, its in tongue.ALL.items():
             FOREIGN[k][lang] = "|".join(re.escape(p).replace("\\ ", " ") for p in sorted({" ".join(p.split()) for x in some for p in tongue.spread(x)} - {""}, key=len, reverse=True))
 both = lambda table, k: table | {c: "|".join(filter(None, (table.get(c), x))) for c, x in FOREIGN[k].items()}
 ENDS, NOUNS = {k: both(v, k) for k, v in ENDS.items()}, both(NOUNS, "nouns")
-own = lambda k: "".join(f"|{x}" for c, x in FOREIGN[k].items())
+abroad = lambda k: "".join(f"|{x}" for c, x in FOREIGN[k].items())
 def hears(kind, text):
     """How he says it in a language with a file of its own: its words in what he said. In a script without spaces they may stand anywhere."""
     c, some = tongue.code, FOREIGN[kind].get(tongue.code)
@@ -142,7 +142,7 @@ def every(*tables):
 ANYWHERE = {k: every(ENDS[k]) for k in ALONE}
 FRONT = re.compile(r"\W*(?:(?:yes|ok|okay|confirm|now|also|permanently|\w+ (?:and|&|\+))\W+)*(?:block|leave|exit|quit)\b|(?!.*\b(?:block|leave|exit|quit)\b)", re.I)       # "Block Tom" and "Report and block", not "Code block"
 HEAVY = every(*ENDS.values())
-SAYS = {k: tongue.Late(rf"(?<!\w)(?:{v}{own('say_' + k)})(?!\w)|{ANYWHERE[k].pattern}", re.I) for k, v in SAYS.items()}
+SAYS = {k: tongue.Late(rf"(?<!\w)(?:{v}{abroad('say_' + k)})(?!\w)|{ANYWHERE[k].pattern}", re.I) for k, v in SAYS.items()}
 PLAIN = tongue.Late(rf"(?<!\w)(?:button|icon|link|entry|option|{'|'.join(NOUNS.values())})(?!\w)", re.I)        # says nothing about whom
 CALLS = re.compile(r"(?<!\w)(?:call|meeting|anruf|besprechung|llamada|reunión|appel|réunion|chamada|reunião|chiamata|riunione)(?!\w)", re.I)       # to leave one is nothing, to leave the server it is on is another thing
 CLAUSE = re.compile(r"[.,;:!?\u2026\u3002\uff01\uff1f\uff0c\n]+|(?<!\w)(?:but|aber|sondern|pero|mais|mas|ma)(?!\w)", re.I)

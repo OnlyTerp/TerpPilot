@@ -961,3 +961,11 @@ tonight = ["diseară", "deseară", "astă-seară", "în seara asta", "in seara a
 "every wednesday" = ["miercurea"]
 "every thursday" = ["joia"]
 "every friday" = ["vinerea"]
+
+[ro.quiz]
+hint = ["[dă-mi ](un indiciu|încă un indiciu)", "prima literă"]
+show = ["următoarea întrebare", "nu știu", "nu-mi amintesc", "mă dau bătut", "(care este|spune) răspunsul", "habar n-am"]
+again = ["(încă o dată|din nou)", "repetă [întrebarea]"]
+counts = ["asta am spus", "asta contează", "am avut dreptate"]
+wait = ["lasă-mă să mă gândesc", "(un moment|o secundă)", "mă gândesc"]
+over = ["(termină|încheie) (testul|quizul)", "gata cu întrebările"]

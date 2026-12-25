@@ -1019,8 +1019,8 @@ class TerpPilot:
         if box and (RISK.search(box) or UNSAVED.search(box)) and not re.match(r"(?:cancel|no|stay)\b", name, re.I):
             return f"Press {name}: {whole(box, 300)}"
         if role in ("ListItem", "TabItem", "Image", "Text"):    # picking something, however it is worded; but web menus are made of these too, and in a picture of a window everything is text
-            if role == "Text" and window.blind and some(effects.vague):
-                return self.unclear(id, window)
+            if role == "Text" and window.blind and some(effects.vague) and ((asks := self.unclear(id, window)) or not some(STRONG.search)):
+                return asks                     # "\u540c\u610f\u3059\u308b" is a plain yes in its language, and agreeing asks with no question above it as well
             few = lambda x: len(x.split()) <= 4 and (page or window.blind or role in ("Image", "Text")) and ((STRONG.search if window.blind else STRONG.match)(x) or FIRST.search(x) or (role != "Text" or window.blind and len(x.split()) < 3) and effects.effect(x))
             ends = lambda x: role != "TabItem" and len(x.split()) <= 4 and (page or window.blind or not effects.about(x)) and self.unasked(x)       # in a normal window "Block Tom" can be the name of a file
             return name if some(few) or some(effects.alone) or some(ends) else None

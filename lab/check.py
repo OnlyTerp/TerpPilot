@@ -62,6 +62,10 @@ TESTS.insert(12, "chores_test.py"); STRICT.add("chores")
 TESTS.insert(20, "java_test.py plain"); ELSEWHERE["tk"] = "a hidden desktop"
 
 TESTS.insert(8, "renew_test.py"); STRICT.add("renew")
+# One run for all 31 languages takes longer than a test may. The groups are about as long as each other
+LANGUAGES = "es de fr pt it", "nl pl sv", "da no fi", "cs sk hu", "ro tr", "ru uk", "el bg hr", "id vi", "ca he", "ar hi", "ja zh", "ko th"
+for t in ("tongue_test.py", "ends_test.py", "longtalk_test.py"): TESTS[TESTS.index(t):TESTS.index(t) + 1] = [f"{t} {x}" for x in LANGUAGES]
+TESTS.append("longtalk_test.py rules en")
 TESTS.append("start_test.py")
 TESTS.append("users_timers_test.py")
 TESTS.append("afresh_test.py")

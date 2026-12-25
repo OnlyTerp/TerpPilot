@@ -6,6 +6,7 @@ only the words in the file count. While the language is English every function h
 """
 import functools
 import re
+import time
 import tomllib
 import unicodedata
 from pathlib import Path
@@ -50,13 +51,23 @@ NAME = r"terp?[ -]?pilot|terp"          # its own name, however the ears write i
 class Late:
     """A pattern that is made when it is first used: the words of all languages take a second to prepare, and most of it is for windows that are not open yet."""
 
+    waiting = []            # those that are not made yet
+
     def __init__(self, pattern, flags=0):
         self.pattern, self.flags = pattern, flags
+        self.waiting.append(self)
 
     def __getattr__(self, name):            # asked for only until it is made
         made = re.compile(self.pattern, self.flags)
         self.__dict__.update({k: getattr(made, k) for k in ("search", "match", "fullmatch", "sub", "split", "findall", "finditer")})
         return getattr(made, name)
+
+
+def warm():
+    """Makes them all while he is not waiting for anything, so that his first sentence and the first press do not."""
+    while Late.waiting:
+        Late.waiting.pop().search
+        time.sleep(.001)                    # what he does meanwhile comes first
 
 
 def use(choice):
@@ -177,7 +188,7 @@ class Words:
         no, before = either(d["no"]), either(d.get("before", []))
         self.back_out = re.compile(rf"(?:\S+ ){{0,2}}(?:{no})(?: |$)|.* (?:{no})$")             # "mach das nicht", but not "sag Anna, dass ich nicht komme"
         self.sooner = re.compile(rf"(?:.* )?(?!(?:{either(d['the'])}) )\S+ (?:{before})(?: |$)|(?:{before})(?: |$)")          # "leggi prima", but not "leggi la prima"
-        self.also = re.compile(rf"(?:(?:{either(d['and'])}) )+")
+        self.also = re.compile(rf"(?:(?:{row(d['and'])}) )+")
         self.instead = re.compile(rf"(?:{either(d.get('instead', []))})(?: |$)")
         self.hail = re.compile(rf"^(?:(?:{polite}) )*?(?P<hey>(?:{either(CALLS)}) )?(?P<name>{NAME})(?: |$)")
         self.between = re.compile(rf"(?: (?:{row(d['please'] + d.get('amid', []))}))+(?= )")
@@ -189,7 +200,7 @@ class Words:
         self.more = re.compile(rf"(?:^| )(?:{either(d['more'])})$")
         self.nothing = re.compile("|".join(re.escape(plain(x)) + (".*" if x.endswith("*") else "") for x in d["nothing"]))
         # what only stands around a command and never belongs to a yes: "könnten Sie", "euh", and behind it "stp", "pra mim"
-        self.opens, self.closes = re.compile(rf"(?:(?:{either(d['please'] + d.get('openers', []))}) )+(?=\S)"), re.compile(rf"(?: (?:{either(d['please'] + d.get('closers', []))}))+$")
+        self.opens, self.closes = re.compile(rf"(?:(?:{row(d['please'] + d.get('openers', []))}) )+(?=\S)"), re.compile(rf"(?: (?:{row(d['please'] + d.get('closers', []))}))+$")
         self.forms = {plain(k): v for k, v in d.get("forms", {}).items()}         # "abrí" is "abre", "öffnen Sie" is "öffne"
         self.formed = re.compile(rf"({either(self.forms)}) (?=\S)")
         self.unsought = re.compile("|".join((".* " if x.startswith("...") else "") + re.escape(plain(x)) + (r"$" if x[0] in ".=" else r"(?: |$)") for x in d.get("unsought", [])) or "(?!)")
@@ -209,7 +220,7 @@ class Words:
         slots = dict(n=rf"(?P<n>\d+|{either(self.numbers)})", x=rf"(?P<x>\S+(?: \S+){{0,{14 if self.packed else 4}}})", words=r"(?P<words>\S.*)",
                      site=rf"(?P<site>{reflex.WHERE}|{either(k for k, v in self.names.items() if v.casefold() in reflex.ENGINES)})",
                      items=r"(?P<items>\S+(?: \S+){0,19}?)", when=rf"(?P<when>{self.clock.words})" if self.clock else "(?!)")
-        self.amid = re.compile(rf" (?:{either(d.get('amid', []))})(?: (?:{either(d.get('amid', []))}))*(?= )")
+        self.amid = re.compile(rf" (?:{either(d.get('amid', []))})(?: (?:{row(d.get('amid', []))}))*(?= )")
         self.trail = re.compile(rf" (?:{either(d.get('amid', []))})$")
         self.nicely = re.compile(rf"\b(?:{either(x for x in d.get('amid', []) if len(x) > 2 and x not in ('mal', 'eben', 'kurz', 'doch', 'bitte'))})\b(?= (?!de |di |do ))")        # not "Mal sehen", which is a film, and not the song "Por favor de Pitbull"
         self.some = re.compile("(?:" + "|".join(re.escape(plain(x)) + ("" if x.endswith(("'", "-")) else " ") for x in sorted(d["the"] + d.get("some", []), key=len, reverse=True)) + ")")
@@ -228,7 +239,7 @@ class Words:
                     self.fixed.setdefault(plain(p), english)
                 else:
                     ways.setdefault("".join(bits[1:]), []).append(bits[0])
-            self.open += [(re.compile(f"(?:{'|'.join(fronts)}){rest}"), english) for rest, fronts in (sorted(ways.items(), key=lambda x: -len(x[0])) if self.own else ways.items())]         # what stands behind a gap first, or the gap takes it
+            self.open += [(Late(f"(?:{'|'.join(fronts)}){rest}"), english) for rest, fronts in (sorted(ways.items(), key=lambda x: -len(x[0])) if self.own else ways.items())]         # what stands behind a gap first, or the gap takes it
 
     def peel(self, said):
         """Without the politeness around it, and how much of that was in front."""
