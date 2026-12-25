@@ -1064,7 +1064,7 @@ class Session:
 
     def moded(self, text, source):
         """Words that change how it listens, or that belong to the mode it is in. True when they are dealt with."""
-        ask, self.besides = words.mode(text), ""        # besides: what he wants done in the same breath as "be quiet"
+        ask, self.besides = words.turns_to(text), ""        # besides: what he wants done in the same breath as "be quiet"
         if self.mode == "count":
             return self.counts(text, time.perf_counter(), typed=True)
         if self.mode == "dictate":
