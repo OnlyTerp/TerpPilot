@@ -59,7 +59,7 @@ def clear(m, topic, his):
         named = lambda n: called(n) and called(n)[0] == 0 and {same(x) for x in called(n)[1].split()} - {""} == who
         return [n for n in notes if who and named(n)]
     if topic in ("my name", "our name"):
-        return [n for n in notes if called(n) and called(n)[0] == 1 and re.search(r"(?i:\b(?:name is|call me|called)) [A-Z][\w'-]*(?:[ .]{1,2}[A-Z][\w'-]*)*\.?$", n)]
+        return [n for n in notes if called(n) and called(n)[0] == 1 and re.search(r"\b(?i:name is|call me|called) [A-Z][\w'-]*(?:[ .]{1,2}[A-Z][\w'-]*)*\.?$", n)]
     if m_ := re.fullmatch(r"(?:where )?(?:i (live|work)|my (work|job))", topic):
         does = re.compile(rf"(?:i|we|(?:the )?user|he|she) (?:(?:now|also|still|mostly|usually|currently) )?{'live' if m_[1] == 'live' else 'work'}s? (?:in|at|for|as|on|from|with|near)\b" + ("" if m_[1] == "live" else rf"|{THE} (?:work|job)\b"), re.I)
         return [n for n in notes if does.match(n.replace("’", "'"))]

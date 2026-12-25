@@ -311,7 +311,7 @@ class Memory:
             if not first and not tongue.wants("keep", best) and shared and "?" not in best and not ASKING.match(best) and not words.has_order(best):
                 return best.rstrip(" .!")
         whole = m or ASKED.search(best) or FACT.search(best) and "?" not in best and not words.has_order(best) and not words.QUESTION.match(" ".join(words.clean(best)))
-        if shared and whole and not (m and half(one(m[1]))) and not re.search(r"(?i)\b(?:this|these|those|here)\b", best):
+        if shared and whole and not (m and re.search(r"(?i)\w['’]s\b", m[1]) and half(one(m[1]))) and not re.search(r"(?i)\b(?:this|these|those|here)\b", best):
             best = one(m[1]) if m else best.rstrip(" .!")
             return best[:1].upper() + best[1:]
         if (ASKED.search(said) or tongue.wants("keep", said)) and self.host.approve("Remember this", note.rstrip(" .")):
