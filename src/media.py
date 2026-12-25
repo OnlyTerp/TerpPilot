@@ -87,8 +87,11 @@ def add(terms):
 
 
 def probe(path):
-    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration,size:stream=codec_type,codec_name,profile,width,height,pix_fmt,r_frame_rate,avg_frame_rate,sample_rate,channels,extradata_hash,duration,disposition:stream_side_data=rotation",
-                        "-show_data_hash", "crc32", "-of", "json", str(path)], capture_output=True, creationflags=NOWINDOW, timeout=30)
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration,size:stream=codec_type,codec_name,profile,width,height,pix_fmt,r_frame_rate,avg_frame_rate,sample_rate,channels,extradata_hash,duration,disposition:stream_side_data=rotation",
+                            "-show_data_hash", "crc32", "-of", "json", str(path)], capture_output=True, creationflags=NOWINDOW, timeout=30)
+    except FileNotFoundError:               # every edit comes through here first
+        raise trouble("that needs ffmpeg, which is not on this PC. Say \"install ffmpeg\", and then start me again")
     try:
         d = json.loads(r.stdout or b"{}")
         v = next((s for s in d["streams"] if s["codec_type"] == "video" and not (s.get("disposition") or {}).get("attached_pic")), None)
@@ -775,6 +778,8 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         if not after:
             self.closed(files)
             infos = [probe(f) for f in files]
+            if len(files) > 1 and len({i["video"] for i in infos}) > 1:
+                raise trouble(f"{next(f.name for f, i in zip(files, infos) if not i['video'])} is only sound, and I join videos to videos and sound to sound")
             much, room = sum(i["seconds"] for i in infos), sum(i["size"] for i in infos)
             if len(files) < 2:
                 keep, kind, speed = self.plan(e, infos[0])
@@ -800,12 +805,13 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         source, tmp, infos = files[0], Path(tempfile.mkdtemp(prefix=".terp-media-", dir=files[0].parent if len(files) > 1 and not only else None)), [probe(f) for f in files]         # what is joined first is as big as all of them: it goes where the room was looked at, into a folder that the search for files leaves out
         try:
             if len(files) > 1:
-                path = self.path(source, e, "joined", ".mp4") if only else (tmp / "joined.mp4", None)
+                end = ".mp4" if infos[0]["video"] else ".mp3"
+                path = self.path(source, e, "joined", end) if only else (tmp / f"joined{end}", None)
                 try:
                     self.join(job, infos, path[0], tmp)
                     infos = [self.right(path[0], sum(x["seconds"] for x in infos), .05 * len(infos), any(x["sound"] for x in infos))]
                     if only:
-                        return self.done(path, f"Your video is ready: {spoken(infos[0]['seconds'])}, {len(files)} joined into one.")
+                        return self.done(path, f"{'Your video' if infos[0]['video'] else 'The sound'} is ready: {spoken(infos[0]['seconds'])}, {len(files)} joined into one.")
                 finally:
                     only and path[0].unlink(missing_ok=True)
             return self.make(job, e, infos[0], *self.plan(e, infos[0]), source, tmp)
@@ -839,6 +845,9 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
 
     def join(self, job, infos, out, tmp):
         length = sum(i["seconds"] for i in infos)
+        if not infos[0]["video"]:           # songs, or notes he has spoken: there is no picture to put one after the other
+            g = "".join(f"[{n}:a:0]aresample=48000,aformat=channel_layouts=stereo[a{n}];" for n in range(len(infos))) + "".join(f"[a{n}]" for n in range(len(infos))) + f"concat=n={len(infos)}:v=0:a=1[a]"
+            return job.ffmpeg([*(x for i in infos for x in ("-i", i["path"])), "-filter_complex", g, "-map", "[a]", "-c:a", "libmp3lame", "-q:a", "2", str(out)], length, "Joining", tmp)
         if all(i["same"] == infos[0]["same"] and i["sound"] in ("aac", None) for i in infos):       # recorded alike: one after the other, untouched
             (tmp / "list.txt").write_text("".join("file '{}'\n".format(i["path"].replace("\\", "/").replace("'", "'\\''")) for i in infos), "utf-8")
             return job.ffmpeg(["-f", "concat", "-safe", "0", "-i", "list.txt", "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", "-movflags", "+faststart", str(out)], length, "Joining", tmp)

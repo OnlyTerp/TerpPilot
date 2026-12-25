@@ -69,4 +69,17 @@ check("stopped while it asked: the clips can still be made afterwards", lambda: 
 m.kept = dict(made=["a.mp4"], renames=[["old", "new"]]); m.keep(); (RUN / "before").unlink(missing_ok=True); os.link(m.book, RUN / "before"); was = m.book.read_bytes(); m.kept["made"].append("b.mp4"); m.keep()
 check("the list of what it made and renamed is replaced as a whole, never written over", lambda: (RUN / "before").read_bytes() == was and media.Media(host, RUN / "obs").kept["made"] == ["a.mp4", "b.mp4"])
 
+# ---- sound files put together, and a PC without ffmpeg
+def says(f):
+    try: return f()
+    except pc.Trouble as e: return str(e)
+real = media.probe, media.Job.ffmpeg; ran = []; (RUN / "songs").mkdir(); songs = [RUN / "songs" / x for x in ("one.mp3", "two.mp3", "film.mp4")]; [p.write_text("x") for p in songs]; host.system.found = [str(p) for p in songs]
+media.probe = lambda p: dict(path=str(p), seconds=5 if "joined" in Path(p).name else 2.5, size=9, video=".mp4" in str(p), sound="mp3", w=0, h=0, fps="0/1", rate=0, even=True, same=[("mp3",)])
+def ffmpeg(job, args, *a): ran.append(args); Path(args[-1]).write_text("made")
+media.Job.ffmpeg = ffmpeg; m.serve(dict(act="edit", file=["1", "2"])); j = done()
+check("two sound files make one, and no picture is looked for in them", lambda: (j.state, [p.name for p in j.files]) == ("done", ["one - joined.mp3"]) and j.result.startswith("The sound is ready") and ":v:0" not in " ".join(ran[0]) or (j.state, j.result, ran))
+r = says(lambda: m.serve(dict(act="edit", file=["film", "two"]))); check("a film and a song are not joined: said at once", lambda: "two.mp3 is only sound" in r or r)
+media.probe, media.Job.ffmpeg = real; was, os.environ["PATH"] = os.environ["PATH"], str(RUN)
+check("no ffmpeg on this PC: it says so", lambda: "needs ffmpeg" in says(lambda: m.serve(dict(act="edit", file="film", speed=2)))); os.environ["PATH"] = was
+
 print(f"{sum(good)} of {len(good)}"); sys.exit(sum(good) != len(good))
