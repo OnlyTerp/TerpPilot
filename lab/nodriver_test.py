@@ -86,7 +86,7 @@ finally: hands.gaming.closed = was
 
 # ---- which windows there are
 h = start("good", there=False); rows = {11: ("chrome.exe", "Orders", (0, 0, 900, 700, False, 0)), 12: ("notepad.exe", "Notes", (-32000, -32000, -31840, -31972, True, 0)), 13: ("excel.exe", "Elsewhere", (0, 0, 900, 700, False, 2)), 14: ("tool.exe", "Palette", (0, 0, 300, 300, False, 0)), 15: ("explorer.exe", "Program Manager", (0, 0, 1920, 1080, False, 0)), 16: ("word.exe", "Letter", (5, 5, 800, 600, False, 0)), 17: ("me.exe", "TerpPilot", (0, 0, 400, 90, False, 0))}
-native.titles, native.shape, system.program = lambda: [(n, n + 100, x[1]) for n, x in rows.items()], lambda n: rows[n][2], lambda pid: rows[pid - 100][0]
+first = native.u, native.titles; native.titles, native.shape, system.program = lambda: [(n, n + 100, x[1]) for n, x in rows.items()], lambda n: rows[n][2], lambda pid: rows[pid - 100][0]
 native.u, desktop.page.modern = Fake(GetWindowLongW=lambda n, _: 0x80 if getattr(n, "value", n) == 14 else 0), lambda n: False
 d = desktop.Desktop(h, mine=lambda pid: pid == 117); d.watching = False; seen = d.windows()
 check("without a driver Windows' own list does: in order, not what is hidden, and never TerpPilot itself", [x["window_id"] for x in seen] == [11, 16, 12] and [x["app_name"] for x in seen] == ["chrome.exe", "word.exe", "notepad.exe"], seen)
@@ -105,4 +105,24 @@ except dictate.NoBox as e: why = str(e)
 check('"scratch that" without a driver does not count as done', why, why)
 for h in made: h.close()
 check("all of them can be closed", True)
+
+
+def whole():
+    """The program itself, as it starts for him: a brain that is a stand-in, no voice and no driver."""
+    import soak_test as soak; from soak_test import app, parts
+    soak.how(); parts.NOW = parts.read("none"); parts.NOW["voice"]["use"], parts.NOW["ears"]["use"], parts.NOW["addons"]["use"] = "none", "off", ["none"]
+    app.pc.player.ask = lambda *a: {}          # what plays is no matter here, and is asked in PowerShell
+    app.Hands = lambda session: hands.Hands(session, exe); exe.unlink(missing_ok=True); out = []
+    server = app.Server(port=soak.free(), logs=home / "calls"); server.push = lambda **m: out.append(m); server.prepare(); s = server.session
+    try:
+        kinds, notes = [m["t"] for m in out], [m["text"] for m in out if m["t"] == "note" and "Cua Driver" in m["text"]]
+        check("TerpPilot starts without a driver, and the bar says so once, after it is ready", s and "ready" in kinds and len(notes) == 1 and kinds.index("ready") < next(i for i, m in enumerate(out) if m.get("text") == notes[0]), out)
+        s.desktop.windows(); s.hands.call("click", **at, x=1, y=1); s.hands.call("click", **at, x=1, y=1)
+        check("no request says it a second time in the bar", sum("Cua Driver" in str(m.get("text")) for m in out) == 1, out)
+        s.timers.add(600, "tea"); check("a timer needs no driver", len(s.timers.list) == 1)
+        soak.how(claude="say"); r = s.terppilot.run("What is the capital of France?", s.desktop.current(), 4, s.desktop); check("nor does a question", r and r["status"] in ("answer", "done") and not r.get("why"), r)
+    finally: s.close(); soak.clear_up()
+
+
+native.u, native.titles = first; whole()
 print("all good" if all(good) else f"{good.count(False)} WRONG"); sys.exit(not all(good))
