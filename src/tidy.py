@@ -436,7 +436,12 @@ def unzip(path, stopped=lambda: False):
     """Into a new folder of the same name beside it. Everything has to land inside that folder, and has to fit on the disk."""
     if not zipfile.is_zipfile(path):
         raise Trouble("I can only unpack zip files")
-    with zipfile.ZipFile(path) as z:
+    broken = "the zip is damaged, or packed in a way I cannot read"
+    try:
+        z = zipfile.ZipFile(path)
+    except (NotImplementedError, zipfile.BadZipFile, ValueError):       # its list of what is in it is broken: the end of the file, all that is looked at above, can still be whole
+        raise Trouble(broken)
+    with z:
         every, to = z.infolist(), free(os.path.splitext(path)[0], folder=True)
         if any(x.flag_bits & 1 for x in every):
             raise Trouble("it needs a password, and that is for you to type")
@@ -462,9 +467,9 @@ def unzip(path, stopped=lambda: False):
                 if mark and not x.is_dir():
                     with open(out + ":Zone.Identifier", "wb") as f:
                         f.write(mark)
-        except (OSError, RuntimeError, NotImplementedError, zipfile.BadZipFile, zipfile.zlib.error, Trouble) as e:
+        except (OSError, RuntimeError, NotImplementedError, EOFError, zipfile.BadZipFile, zipfile.zlib.error, Trouble) as e:
             shutil.rmtree(to, True)             # only what this very call has made
-            raise e if isinstance(e, Trouble) else Trouble("the zip is damaged, or packed in a way I cannot read")
+            raise e if isinstance(e, Trouble) else Trouble(broken)
     return to, sum(not x.is_dir() for x in every)
 
 

@@ -188,6 +188,7 @@ zipped("trip.zip", [("a.txt", "new")]); check("a folder that is there is not tou
 zipped("own.zip", [("own/x.txt", "x")]); check("one that brings its own folder", lambda: do("file", how="unzip") and (D / "Documents/own/x.txt").exists() and not (D / "Documents/own/own").exists())
 zipped("evil.zip", [("ok.txt", "x"), ("../../out.txt", "x")]); check("one that wants out of its folder is left packed", lambda: refuses(lambda: do("file", how="unzip"), "somewhere else") and not (D / "Documents/evil").exists() and not (D / "out.txt").exists())
 put("Documents/bad.zip", b"PK\3\4" + b"x" * 90); time.sleep(.15); do("find", words="bad", kind="zip"); check("a damaged one", lambda: refuses(lambda: do("file", how="unzip")) and not (D / "Documents/bad").exists())
+zipped("list.zip", [("a.txt", "a"), ("b.txt", "b")]); whole = (D / "Documents/list.zip").read_bytes(); at = whole.index(b"PK\1\2"); put("Documents/list.zip", whole[:at] + b"XX" + whole[at + 2:]); check("one whose list of what is in it is damaged, while its end is whole", lambda: refuses(lambda: do("file", how="unzip"), "damaged") and not (D / "Documents/list").exists())
 
 # ---- open with ------------------------------------------------------------------
 offered = tidy.openers(str(D / "Documents/todo.txt")); print("     Windows offers", len(offered), "apps for a text file")
