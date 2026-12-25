@@ -39,6 +39,7 @@ STRONG = re.compile(rf"(?:(?:turn on |switch on |use |give me |i want |i need )?
 WEAK = re.compile(rf"(?:(?:turn off |switch off )(?:the )?(?:strong|high|extra) contrast {SHOWS} {MINE}|(?:use |back to |go back to )?(?:the )?(?:usual|normal|less|lower|weaker|regular) contrast {SHOWS} {MINE}|"
                   rf"(?:make|turn|set) (?:the )?contrast {SHOWS} {MINE} (?:back )?(?:to )?(?:usual|normal|lower|weaker|down)|(?:decrease|reduce|lower|turn down) (?:the )?contrast {SHOWS} {MINE}){AGAIN}")
 ASKS = re.compile(rf"(?:how (?:big|large) (?:is|are)|what size (?:is|are)) {MINE}(?: now)?")
+NAMES = re.compile(r"\b(?:your|terp|bar|size)")         # one of these is in everything that is understood here. The rules themselves are long, and most talk needs none of them
 ABOUT = re.compile(r"(?i)\b(?:your|the bar|terp ?\w*)\b.*\b(?:text|letters?|words|bar|size|contrast|read|see)\b|\b(?:bar|size|contrast)\b.*\b(?:your|terp ?\w*)\b")
 
 
@@ -50,6 +51,8 @@ class Barsize:
 
     def quick(self, text, window):
         t = reflex.plain(text)
+        if len(t) > 150 or not NAMES.search(t):
+            return None
         if m := EXACT.fullmatch(HUNDRED.sub(lambda m: str(100 * int(m[1]) + int(m[2] or 0)), " ".join(words.numbers(t)))):
             return dict(do="barsize", size=int(m[1])) if SIZES[0] <= int(m[1]) <= SIZES[-1] else None
         if TWICE.fullmatch(t):

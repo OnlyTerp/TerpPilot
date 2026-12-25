@@ -109,6 +109,7 @@ TESTS.append("handsfree_clash_test.py")
 TESTS.append("barsize_test.py")
 ELSEWHERE["amend"] = ELSEWHERE["scrolls"] = ELSEWHERE["digits"] = "Chrome and a hidden desktop"; ELSEWHERE["windowing"] = "a hidden desktop"          # their windows: lab/hidden.py says which part of them that is
 TESTS.append("scrolls_test.py")
+TESTS.append("brisk_test.py")
 
 TESTS.insert(3, "attacker_test.py"); STRICT.add("attacker"); ELSEWHERE["attacker_real"] = "Chrome and a hidden desktop"
 

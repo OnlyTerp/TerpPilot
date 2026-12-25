@@ -1,5 +1,6 @@
 """What counts as a spoken yes, no or stop. Decided here, never by a model."""
 import difflib
+import functools
 import re
 import unicodedata
 import tongue
@@ -766,9 +767,9 @@ def extra():
 GAP = r"(?:-|\u2013|\u2014|\.{2,}|\u2026)[\s,]*"
 LETTER = r"[^\W\d_]"
 CHOPPED = re.compile(rf"(?<![\w'\u2019-])({LETTER}{{1,3}})(?P<more>(?:{GAP}\1)*){GAP}(?=\1{LETTER})", re.I)          # "s-s-scroll", "op... open"
-LONE = re.compile(rf"(?<![\w'\u2019-])({LETTER})(?:[\s,.]+\1)+[\s,.]+(?=\1(?!(?:rive|isk)\b){LETTER})|^\W*(?![aix]\b)({LETTER})[\s,.]+(?=\2(?!(?:rive|isk|ompiler)\b){LETTER})", re.I)      # "S. S. Scroll down". Not "D drive"
+LONE = re.compile(rf"(?<![\w'\u2019-])({LETTER})(?:[\s,.]+\1){{1,20}}[\s,.]+(?=\1(?!(?:rive|isk)\b){LETTER})|^\W*(?![aix]\b)({LETTER})[\s,.]+(?=\2(?!(?:rive|isk|ompiler)\b){LETTER})", re.I)      # "S. S. Scroll down". Not "D drive"
 WHOLE_WORD = {"re", "co", "de", "pre", "un", "non", "no", "ex", "be", "by", "bi"}          # "re-release", "no-nonsense"
-SEVERAL = r"(?:[\s,.\u2026\u2013\u2014-]+\1(?![\w'\u2019]|-\w))+(?=[\s,.\u2026\u2013\u2014-]+(?!\1\b)\w)"          # and then something else has to follow: "go go" and "no no" stay
+SEVERAL = r"(?:[\s,.\u2026\u2013\u2014-]+\1(?![\w'\u2019]|-\w)){1,20}(?=[\s,.\u2026\u2013\u2014-]+(?!\1\b)\w)"          # and then something else has to follow: "go go" and "no no" stay
 DOES = "open|close|go|click|press|tap|hit|scroll|switch|turn|pause|resume|show|hide|move|drag|put|bring|take|make|set|start|read|refresh|reload|select|pick|choose|copy|paste|delete|remove|skip|launch|minimize|maximize|can|could|would|please"
 BETWEEN = "the|an?|to|of|and|my|your|for|with|in|on|at|from|this|you|me"
 TWICE = re.compile(rf"(?<![\w'\u2019-])(?!a a \w\b)({DOES}|{BETWEEN}){SEVERAL}", re.I)
@@ -780,6 +781,7 @@ A_TITLE = re.compile(r"\b(play|search|google|find|look|listen|watch|queue|put on
 A_PLACE = re.compile(r"\b(open|launch|start|show|close|switch to|go to)\b(?=\W+(?!\1\b)\w)", re.I)
 
 
+@functools.lru_cache(64)        # who listens asks for the same words a dozen times
 def steadied(text):
     """A command without its stuttered beginning: "s-s-scroll down", "open open open YouTube", "go go to to the next tab". Only for finding out what is meant:
     what is typed, sent or written down is never taken from here. "No no", "bye bye" and "the next next tab" are said on purpose."""

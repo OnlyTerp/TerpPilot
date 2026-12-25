@@ -261,6 +261,8 @@ class Dwell:
     # ---- his words
     def quick(self, text, window):
         t = reflex.plain(re.sub(r"(\d)[.,](\d)", r"\1 point \2", text))
+        if len(t) > 200:
+            return None
         step = lambda act, **more: Sure(do="dwell", act=act, **more)
         if m := ON.fullmatch(t):
             return step("on", **({"for": seconds(m["span"])} if m["span"] else dict(more=True)))

@@ -14,7 +14,6 @@ from types import SimpleNamespace as Plan
 import dictate
 import native
 import pilot
-import rewrite
 import spelling
 import tongue
 import undo
@@ -132,6 +131,8 @@ def aims(t, dictating):
 
 def readings(said, dictating=False):
     """All that his words can mean, the likeliest first. sure: it can only be about text, so it is answered here also when there is none. While he dictates less counts: "delete invoice" may be a line of his list."""
+    if len(str(said or "")) > 600:              # a long dictation, or a listener that repeats itself
+        return []
     t = TAIL.sub("", LEAD.sub("", " ".join(str(said or "").replace("\u2019", "'").split())).rstrip(" .!?,"))
     out = []
 
@@ -366,6 +367,7 @@ def opens(text, a):
 
 def fitted(new, old, st, a, b, said=False):
     """The new words as they go into the place of the old ones: with a capital where they begin a sentence, in capitals among capitals. said: a phrase of its own, which the listener writes like a sentence."""
+    import rewrite
     if said and old.rstrip()[-1:] not in tuple(".!?"):
         new = re.sub(r"(?<!\.)\.$", "", new)
     first, begins = TOKEN.search(new), opens(st.text, a)
@@ -408,6 +410,7 @@ def cased(text, how, sentence):
 
 def inserted(step, st, a, b):
     """(from, to, what then stands there) for "insert X before Y"."""
+    import rewrite
     new, text, after = step["to"], st.text, step["side"] == "after"
     if "\n" in new:
         return (b, b + (text[b:b + 1] == " "), new) if after else (a - (text[a - 1:a] == " "), a, new)
@@ -534,6 +537,7 @@ class Place:
     home = None             # where the cursor was before something was selected here: (window, length of the text, what was selected, the cursor)
 
     def __init__(self, session, host=None):
+        import rewrite
         self.s, self.host = session, host or session
         self.box = box = dictate.Box(session)
         if not box.page and box.el is None:         # a program that draws its boxes itself, and still tells Windows what is in them
@@ -548,6 +552,7 @@ class Place:
 
     def read(self, lines=False):
         """The text and what is marked in it, as it is now."""
+        import rewrite
         tidy = rewrite.tidy
         if not self.box.el:
             raise Trouble(BLIND)
@@ -586,12 +591,14 @@ class Place:
 
     def index(self, part, end):
         """Which letter of the text this end of a part is."""
+        import rewrite
         to = self.base.Clone()
         to.MoveEndpointByRange(1, part, end)
         return len(rewrite.tidy(to.GetText(-1)))
 
     def part(self, a, b):
         """These letters, for Windows. A new line is one step in some boxes and two in others, so it looks where it got to and goes on from there."""
+        import rewrite
         st, out = self.state, self.spot.Clone()
         for end, want in ((0, a), (1, b)):
             for _ in range(12):
@@ -860,7 +867,7 @@ class Amend:
         self.host, self.outcome, self.last = host, "", None         # last: when, which window and what he selected, for "the second one"
 
     def quick(self, text, window):
-        if window is None:
+        if window is None or len(text) > 600:
             return None
         steps = readings(text)
         if not steps and (m := ONES.fullmatch(TAIL.sub("", LEAD.sub("", text.strip())).rstrip(" .!?,"))) and self.last and time.time() - self.last[0] < AFTER and self.last[1] == window.at["window_id"]:

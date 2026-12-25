@@ -459,7 +459,7 @@ class Scrolls:
         self.host, self.last, self.outcome = host, None, ""         # last: the scroll that "a little more" goes on from
 
     def quick(self, text, window):
-        if window is None:
+        if window is None or len(text) > 400:           # nobody says a scroll in that many words
             return None
         if step := asked(text):
             if step.get("until") and not step.keys() & {"part", "name", "side"} and str(getattr(window, "app", "")).casefold() in reflex.BROWSERS and " until it " not in f" {core(text)}":

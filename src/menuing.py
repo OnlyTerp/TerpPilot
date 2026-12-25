@@ -300,7 +300,8 @@ class Menuing:
         if not page and not (hits and hits[0][1]["role"] != "MenuItem"):
             if gaming.closed(window.at["window_id"]):
                 return None
-            own = [p[0] for p in knobs.commands(window.at["window_id"])] + [r["label"] for _, r in hits]
+            hwnd = window.at["window_id"]                   # while he is still talking only the names on the bar are read, and never a Java program: that takes long
+            own = ([x[0] for x in knobs.entries(u.GetMenu(hwnd))] if getattr(window, "hasty", False) else [p[0] for p in knobs.commands(hwnd)]) + [r["label"] for _, r in hits]
             return next(((tidy(x), None) for x in own if bare(tidy(x)) == name), None)
         return (tidy(hits[0][1]["label"]), hits[0][0]) if len(hits) == 1 else None
 
