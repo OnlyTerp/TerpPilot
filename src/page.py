@@ -1248,9 +1248,9 @@ class Page(Window):
 
     def renewed(self, r):
         """Some sites put another box in the place of the one that was pressed, as Wikipedia does with its search. The new one, if it is certain, or else the old one."""
-        end = time.perf_counter() + .5
+        end, role = time.perf_counter() + .5, lambda x: x["role"].replace("ComboBox", "Edit")        # choose() has one with a list typed into like any other
         while True:
-            same = [x for x in self.steady().body if (x["role"], x["label"], x.get("is_password")) == (r["role"], r["label"], r.get("is_password")) and abs(x["at"][0] - r["at"][0]) < 24 and abs(x["at"][1] - r["at"][1]) < 24]
+            same = [x for x in self.steady().body if (role(x), x["label"], x.get("is_password")) == (role(r), r["label"], r.get("is_password")) and abs(x["at"][0] - r["at"][0]) < 24 and abs(x["at"][1] - r["at"][1]) < 24]
             if len(same) == 1 and not self.lost(same[0]):
                 self.swapped = {**self.swapped, r["id"]: same[0]["id"]}
                 return same[0]

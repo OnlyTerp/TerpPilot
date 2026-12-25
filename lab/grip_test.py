@@ -84,9 +84,11 @@ def masks():
             P = bare(now=1, pictures=lambda r: 0, reach=lambda r: (1, 1), point=lambda r: (1, 1), tap=tap, chord=lambda keys: held.update({P.now: ""}), chars=chars, value_of=lambda r: held[r["id"]] if r["id"] == P.now else "")
             boxes = {1: row(1, "Edit", "Search", el=Old()), 2: row(2, "Edit", "Search", el=one())}; P.steady = lambda: P.__dict__.update(body=[boxes[P.now]]) or P
             got = said(lambda: P.set(boxes[1], "tides")); check(f"a box that is replaced with the {when} is filled all the same", not got and held[2] == "tides" and P.swapped == {1: 2}, (got, held))
+            P.now, P.swapped = 1, {}; held.update({1: "", 2: ""}); [b.update(role="ComboBox") for b in boxes.values()]
+            got = said(lambda: P.set(dict(boxes[1], role="Edit"), "tides")); check("  also one that offers a list, which is typed into like any other", not got and held[2] == "tides" and P.swapped == {1: 2}, (got, held))
     finally: page.knobs.page_put = was
-    P = bare(text=""); P.rows = {1: row(1, "Edit", "Phone", "(555) 123-4567"), 2: row(2, "Slider", "Zoom", "1,250")}
-    check("and the check afterwards knows it as well", pilot.Window.holds(P, dict(id=1, value="5551234567")) and not pilot.Window.holds(P, dict(id=1, value="5551234568")) and not pilot.Window.holds(P, dict(id=2, value="1250")))
+    P = bare(text=""); P.rows = {1: row(1, "Edit", "Phone", "(555) 123-4567"), 2: row(2, "Slider", "Line", "555-1234")}
+    check("and the check afterwards knows it as well", pilot.Window.holds(P, dict(id=1, value="5551234567")) and not pilot.Window.holds(P, dict(id=1, value="5551234568")) and not pilot.Window.holds(P, dict(id=2, value="5551234")))
 
 
 def listed():
@@ -105,16 +107,19 @@ def listed():
 def picked():
     """Drop-downs that a page has made: the entry counts, not the letters in the box."""
     clock = lambda: time.perf_counter()
-    def shop(entries, after=lambda P, name: None, late=0, first=()):
-        """A box that offers entries once something was typed, those from its server a moment later."""
+    def shop(entries, after=lambda P, name: None, late=0, first=(), closed=None):
+        """A box that offers entries once something was typed, those from its server a moment later. closed: one that takes no letters says this, and opens with a press."""
         P = bare(fox=False, seen=None, at_=clock()); state = dict(value="", typed=None, chosen=[])
-        el = Fake(CurrentName="Tags", CurrentExpandCollapseState=0, GetCurrentPattern=lambda n: Fake(QueryInterface=lambda _: None) if n == 10014 else None)
+        el = Fake(CurrentName="Tags", CurrentExpandCollapseState=0, GetCurrentPattern=lambda n: Fake(QueryInterface=lambda _: None) if n == 10014 and closed is None else None)
+        if closed is not None: state.update(value=closed); P.keys = []; P.key = P.keys.append
         P.box = row(1, "ComboBox", "Tags", el=el); P.state = state; P.after = []
-        entry = lambda n, name: row(100 + n, "ListItem", name, selected=False, at=(0, 30 + 20 * n, 200, 50 + 20 * n), el=None, name=name)
+        entry = lambda n, name: row(100 + n, "ListItem", name, selected=closed is not None and name in closed.split(", "), at=(0, 30 + 20 * n, 200, 50 + 20 * n), el=None, name=name)
         def steady():
             shown = [] if state["typed"] is None or state["chosen"] else entries if clock() - state["typed"] >= late else first
             P.body = [P.box] + [entry(n + (0 if shown is entries else 50), x) for n, x in enumerate(shown)] + P.after; P.rows = {r["id"]: r for r in P.body}; return P
-        def tap(name): state["chosen"].append(name); state["value"] = ""; after(P, name)
+        def tap(name):
+            if name is None: state["typed"] = clock(); return
+            state["chosen"].append(name); state["value"] = ""; after(P, name)
         P.steady, P.value_of, P.point, P.tap, P.set = steady, lambda r: state["value"], lambda r: (r.get("name"),), tap, lambda r, v: state.update(value=v, typed=clock())
         return P
     was, knobs.inside, knobs.elements = (knobs.inside, knobs.elements), lambda *_: False, lambda *_: []
@@ -123,9 +128,13 @@ def picked():
         P = shop(["Paris"], whole, .3, ("Rome", "Oslo")); got = said(lambda: knobs.choose(P, P.box, "Paris")); check("a list that still shows what it had before is waited for", not got and P.state["chosen"] == ["Paris"], (got, P.state))
         P = shop(["Rome", "Oslo"], whole); t = clock(); got = said(lambda: knobs.choose(P, P.box, "Lima")); check("  a name that is not in it stays as it was typed", not got and not P.state["chosen"] and P.state["value"] == "Lima" and clock() - t < 1.2, (got, P.state))
         P = shop(["Red", "Redwood"], lambda P, name: P.after.append(row(9, "Button", name, at=(300, 0, 340, 20)))); got = said(lambda: knobs.choose(P, P.box, "Red")); check("a box for several things that puts what was chosen beside itself has taken it", not got and P.state["chosen"] == ["Red"], got)
-        P = shop(["Red"], lambda P, name: P.state.update(value="Blue, Red")); got = said(lambda: knobs.choose(P, P.box, "Red")); check("  and so has one that lists them", not got, got)
+        P = shop(["Red"], lambda P, name: P.state.update(value="Blue, Red")); P.state["value"] = "Blue"; got = said(lambda: knobs.choose(P, P.box, "Red")); check("  and so has one that lists them", not got, got)
         P = shop(["Red"]); got = said(lambda: knobs.choose(P, P.box, "Red")); check("  one that shows it nowhere has not", "not 'Red'" in got, got)
         P = shop(["Red"], lambda P, name: P.after.extend([row(8, "ListItem", "Red", selected=False, at=(0, 90, 200, 110)), row(9, "Text", "Red", at=(5, 92, 60, 108))])); got = said(lambda: knobs.choose(P, P.box, "Red")); check("  nor one whose list only came up again", "not 'Red'" in got, got)
+        P = shop(["Paris"], lambda P, name: P.state.update(value="Paris, Texas")); got = said(lambda: knobs.choose(P, P.box, "Paris")); check("  a place with a comma in its name is one thing and not two", "not 'Paris'" in got, got)
+        P = shop(["Paris", "Paris, Texas"], lambda P, name: P.state.update(value="Paris, Texas"), closed="Paris, Texas"); got = said(lambda: knobs.choose(P, P.box, "Paris")); check("  also where the press was missed and it still says that", "not 'Paris'" in got and P.state["chosen"] == ["Paris"], (got, P.state))
+        P = shop(["Red", "Green", "Blue"], lambda P, name: P.state.update(value="Blue, Red, Green"), closed="Blue, Red"); got = said(lambda: knobs.choose(P, P.box, "Green")); check("  a closed one that takes several things gets one more", not got and P.state["chosen"] == ["Green"], (got, P.state))
+        P = shop(["Red", "Green", "Blue"], lambda P, name: P.state.update(value="Blue"), closed="Blue, Red"); got = said(lambda: knobs.choose(P, P.box, "Red")); check("  what is in it already is not pressed: that would take it out", not got and not P.state["chosen"] and P.keys == ["escape"], (got, P.state))
         P = shop(["Red"], lambda P, name: P.state.update(value="Dark red")); got = said(lambda: knobs.choose(P, P.box, "Red")); check("  and another choice is another one", "not 'Red'" in got, got)
     finally: knobs.inside, knobs.elements = was
 

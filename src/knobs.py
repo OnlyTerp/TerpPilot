@@ -905,8 +905,13 @@ def choose(page, r, value):
     if not typed:
         shut()                                      # an open one cannot be opened, and what is new in it could not be told
     had = {x["id"] for x in page.steady().body}
+    parts = lambda text: {flat(x) for x in re.split("[,;]", text)} - {""}
+    before = parts(page.value_of(r))
     if typed:                                       # typing narrows the list down, and what counts for the page is the entry that is picked
         page.set(dict(r, role="Edit"), value)
+        if (new := getattr(page, "swapped", {}).get(r["id"])) in page.rows:        # the page put another box in its place
+            r = page.rows[new]
+            p = opener(r["el"])
     elif said():
         return True
     else:
@@ -928,6 +933,7 @@ def choose(page, r, value):
         if got and [g[0] for g in got] == [g[0] for g in last] and (not typed or any(flat(g[0]) == flat(value) for g in got)):        # typed: until the answer from its server is there, the list shows what it had before
             break
         time.sleep(.025)
+    names = {flat(g[0]) for g in got}
     if typed:
         got = [g for g in got if flat(g[0]) == flat(value)]
         if not got:
@@ -950,6 +956,11 @@ def choose(page, r, value):
     name, hit = got[i]
     if isinstance(hit, dict) and inside(hit["el"], r["el"]):        # the browser's own list, which was a moment late. It lies in a window of its own: a press there would go through it to what is under it, "Save" for one
         hit = hit["el"]
+    if not typed and isinstance(hit, dict) and hit.get("selected") and flat(name) in before and before <= names:
+        page.key("escape")                          # one that takes several things has it already, and a press would take it out again
+        until(lambda: not opened(), .2)
+        shut()
+        return True
     if isinstance(hit, dict):
         if hit["id"] not in page.steady().rows:     # the page has drawn its list anew
             hit = next((x for x in page.body if x["id"] not in had and x["label"] == name), hit)
@@ -963,7 +974,7 @@ def choose(page, r, value):
         """One that takes several things says "Red, Blue", or empties itself and puts what was chosen beside it as a small button."""
         now = page.value_of(r)
         if flat(now):
-            return flat(name) in [flat(x) for x in re.split(r"[,;]", now)]
+            return flat(now) not in names and flat(name) in parts(now) <= names | before        # "Paris, Texas" is one place, and another one than Paris
         body = page.steady().body
         lists = [x["at"] for x in body if x["role"] in ("ListItem", "MenuItem", "TreeItem", "RadioButton")]
         within = lambda a, b: a[0] >= b[0] - 3 and a[1] >= b[1] - 3 and a[2] <= b[2] + 3 and a[3] <= b[3] + 3
