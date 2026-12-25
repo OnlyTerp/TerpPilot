@@ -1092,7 +1092,7 @@ class Session:
             if why:
                 self.speak(tongue.say(why) + ".")
                 return True
-            line = for_ and time.strftime("Quiet until %I:%M %p" if tongue.code == "en" else "Quiet until %H:%M", time.localtime(time.time() + for_)).replace(" 0", " ")
+            line = for_ and for_ <= 86400 and time.strftime("Quiet until %I:%M %p" if tongue.code == "en" else "Quiet until %H:%M", time.localtime(time.time() + for_)).replace(" 0", " ")
             self.set_mode(ask, line or dict(hush="Quiet. Still working", hold="On hold. Say \"I'm back\"", dictate="Dictating. Say \"done\" to end")[ask])
             if ask == "hush":
                 self.quiet_till = for_ and time.time() + for_

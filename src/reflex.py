@@ -190,9 +190,12 @@ def quiet_for(text):
     said = " ".join(words.clean(re.sub(r"(\d)[.,](\d)", r"\1point\2", said)))
     for rule, short in LENGTHS:
         said = rule.sub(short, said)
-    m = re.search(rf" for (?:(?:[\w']+ ){{1,5}}?(?:to|or) )?(?:(?:the next|the|about|around|like|just|another) )*{SPANS}(?: (?:please|or so|now|thanks))*$", said)        # "thirty minutes to one hour": the longer one
+    quiet = words.HUSH.match(said)
+    if not quiet:
+        return None
+    m = re.match(rf"(?: (?:please|now|okay|ok|just|for me|if you (?:can|could|please)|if possible))* for (?:(?:[\w']+ ){{1,5}}?(?:to|or) )?(?:(?:the next|the|about|around|like|just|another|at least) )*{SPANS}(?![\w'])", said[quiet.end():])        # right behind it: in "be quiet, I have worked for ten hours" that is no length of it. "Thirty minutes to one hour": the longer one
     n = m and seconds(m[1])
-    return n if n and n <= 86400 else None
+    return n if n and n <= 30 * 86400 else None
 
 
 def clock(said):

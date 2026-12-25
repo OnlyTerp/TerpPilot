@@ -171,7 +171,7 @@ def adding():
             try: P.add(dict(id=1, role="Edit", label="Notes", plain=False, at=(0, 0, 400, 20), el=el), more)
             except pilot.Stop as e: did.append(f"Stop: {e}")
             return did
-        for had, want in (("    if x:\n        y()", "    if x:\n        y()\nsee you"), ("one\n\n", "one\n\nsee you"), ("  Hi", "  Hi see you"), ("", "see you"), ("\n", "see you")): got = kept(had); check(f"the spaces and empty lines around {had!r} stay", got == [want], got)
+        for had, want in (("    if ready:\n        go()", "    if ready:\n        go()\nsee you"), ("one\n\n", "one\n\nsee you"), ("  Hi", "  Hi see you"), ("", "see you"), ("\n", "see you")): got = kept(had); check(f"the spaces and empty lines around {had!r} stay", got == [want], got)
         got = kept("his long letter", breaks=True); check("a box that cannot be read is not emptied for that", len(got) == 1 and got[0].startswith("Stop") and "nothing was changed" in got[0], got)
     finally: page.gecko.ours, page.client, page.u.GetForegroundWindow = was
 
