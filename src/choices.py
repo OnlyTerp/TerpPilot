@@ -889,6 +889,35 @@ class Choices:
         self.doing = dict(self.doing or {}, say=text)
         self.show()
 
+    def tune(self, **new):
+        """How fast and how loud it talks, in percent. None: as it is by itself. In force with the next sentence, also in the middle of a call, so nothing is built anew for it.
+        Gives why it could not be written down, if so: then it holds until TerpPilot is closed."""
+        free = self.one.acquire(timeout=3)      # a new part can be on trial for minutes
+        try:
+            now, said, why = parts.now()["voice"], raw(), ""
+            change = lambda v: {**{k: x for k, x in v.items() if k not in new}, **{k: x for k, x in new.items() if x is not None}}
+            try:
+                if said is None or not free:
+                    raise pc.Trouble(f"{parts.FILE.name} has a mistake in it" if free else "another part is just being changed")
+                said["voice"] = change(said.get("voice", {}))
+                parts.read(said=said)
+                before = parts.FILE.read_text("utf-8-sig") if parts.FILE.is_file() else ""
+                text = edited(before, said)
+                if before and text.startswith(OURS) and not before.startswith(OURS):         # his own notes would be lost
+                    shutil.copyfile(parts.FILE, parts.FILE.with_name("setup.before.toml"))
+                pc.keep(parts.FILE, text)
+            except (OSError, parts.Wrong, pc.Trouble) as e:
+                why = str(e)
+            now.update(change({}))              # the same table stays: the voice that talks right now looks into it
+            for k in new:
+                if new[k] is None:
+                    now.pop(k, None)
+        finally:
+            free and self.one.release()
+        if self.server.session:
+            self.server.session.introduce()
+        return why
+
     def put(self, said):
         """In force, now and at the next start."""
         if self.starts.locked():

@@ -435,6 +435,8 @@ class Session:
     def introduce(self):
         """What the voice knows about itself, from the next call on."""
         self.voice.about = ABOUT + "".join(f"- {CAN[name]}\n" for name in self.host.addons if name in CAN) + RUNS_ON % parts.told(whose="their own")
+        if how := speech.wish(parts.now()["voice"]):
+            self.voice.about += "\n" + how
 
     names = None
 
@@ -3359,6 +3361,9 @@ class Server:
             return self.set(silent=m["on"])
         if m["t"] == "say steps":
             return self.set(steps=m["on"])
+        if m["t"] == "own voice":
+            why = self.choices.tune(**{k: m[k] for k in ("speed", "loud") if k in m})
+            return why and self.push(t="note", text=f"That holds until I am closed: {why}")
         if m["t"] == "leave out":
             return self.set(skip="\n".join(x for x in (self.settings["skip"].strip(), m["name"]) if x))
         if m["t"] == "result":
