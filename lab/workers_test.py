@@ -2,7 +2,7 @@
 
     python lab/workers_test.py            everything
     python lab/workers_test.py box gate   only these
-    python lab/workers_test.py gate       alone it starts nothing at all: no Claude Code, no toolbox
+    python lab/workers_test.py gate       alone it starts nothing at all: no Claude Code, no toolbox. The same for apart
 """
 from here import LAB, ROOT, SCRATCH
 import csv
@@ -60,7 +60,7 @@ class Host:
         self.logs.append((kind, d))
 
 
-host, still = Host(), sys.argv[1:] == ["gate"]
+host, still = Host(), sys.argv[1:] in (["gate"], ["apart"])
 if still:
     W.Workers.ready = lambda team: team.tools.set()
 team = W.Workers(host)
@@ -313,6 +313,14 @@ def begun(t, **step):
     job = t.all[-1]
     until(lambda: job.claude and job.claude.orders)
     return job
+
+
+def apart():
+    """Two agents or two files that look alike, and one that is told more after its Claude Code has ended. Starts nothing."""
+    named = SCRATCH / "apart"; named.mkdir(parents=True, exist_ok=True); host.said = "have an agent look into it"
+    # two that wait for their place at the same time, with names that say nothing to a file name: none of them has made its folder yet
+    host.yes, t = True, Pretend(host); them = [t.add(n, "look into it") for n in ("\u0446\u0435\u043d\u044b", "\u043e\u0442\u0447\u0451\u0442", "C++", "C")]; boss = t.add("trip", "plan it", lead=True); them += [t.add(n, "look into it", boss=boss) for n in ("\u6771\u4eac", "\u5927\u962a")]
+    check("each agent has a folder of its own, whatever it is called", len({x.own for x in them}) == len(them) and all(x.own.parent == (boss.own / "parts" if x.boss else W.WORK) for x in them), [x.own.name for x in them]); t.close()
 
 
 def results():
@@ -669,7 +677,7 @@ def swarm():
     check("a team did it and made one result", len(job.kids) >= 2 and all(x in text for x in ("Oslo", "Lisbon", "Vienna")) and "http" in text, f"{len(job.kids)} agents: " + ", ".join(f"{x.name} {x.seconds()} s" for x in job.kids))
 
 
-ALL = (box, gate, results, teams, notes, sheet, research, two, halfway, crash, pickup, idle, line, outside, folder, swarm)
+ALL = (box, gate, apart, results, teams, notes, sheet, research, two, halfway, crash, pickup, idle, line, outside, folder, swarm)
 if __name__ == "__main__":
     picked = [f for f in ALL if f.__name__ in sys.argv[1:]] or ALL
     try:

@@ -94,6 +94,7 @@ TESTS.insert(20, "pdfform_test.py"); STRICT.add("pdfform")
 TESTS.append("local_test.py")
 ELSEWHERE["paint"] = "Paint itself, which only Windows 11 has; GitHub opens it there when the drawing has changed"
 ELSEWHERE["explorer"] = "a File Explorer window; GitHub runs it as a step of its own"
+TESTS.append("workers_test.py apart")
 TESTS.append("borrow_test.py")          # with "page" it opens excalidraw.com in a Chrome
 TESTS.append("asked_test.py")
 TESTS.append("said_test.py"); STRICT.add("said")         # every sentence the documents tell people to say

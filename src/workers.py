@@ -526,8 +526,8 @@ class Worker:
         self.steps, self.tokens, self.most, self.turn = 0, 0, dict(minutes=60, steps=300), None          # what it used, what it may use, and the answer that is being counted
         slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40] or "job"
         base = boss.own / "parts" / slug if boss else WORK / f"{datetime.date.today()}-{slug}"
-        self.own, n = base, 2
-        while self.own.exists():
+        self.own, n, others = base, 2, {x.own for x in list(team.all)}         # the others as well: one that waits for its place has not made its folder yet
+        while self.own.exists() or self.own in others:
             self.own, n = Path(f"{base}-{n}"), n + 1
 
     model = property(lambda self: DEFAULT if self.light else THINKER)
