@@ -723,7 +723,7 @@ def as_it_was(window):
 def contents(window):
     """All of a normal window but where things stand in it. While he is asked he may scroll a list, to look at what it is about: then the brain would be told other lines of it, and nothing has changed."""
     rows = {i: (e["role"], e.get("label"), e.get("parent_index"), e.get("value"), e.get("selected"), e.get("enabled"), e.get("open"), str(e.get("range"))) for i, e in window.rows.items() if e["role"] not in ("ScrollBar", "Thumb")}
-    return (rows, *(getattr(window, x, None) for x in ("title", "labels", "options", "cut")))
+    return rows, getattr(window, "title", ""), list(getattr(window, "labels", ())), {k: list(x) for k, x in getattr(window, "options", {}).items()}, window.cut         # copies: a reading can be changed in place
 
 
 def added(was, now):
