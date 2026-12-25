@@ -1,14 +1,14 @@
 """Editing text by voice: what the words mean, what they mean in a text, and what then stands in the box.
 
-    python lab/amend_test.py                                    no window: the rules, and a pretend box that counts its letters the way Windows does
-    TERPPILOT_LAB=amend python lab/aside.py lab/amend_test.py boxes      practice boxes in a window and a page, on the hidden desktop
+    python lab/retouch_test.py                                    no window: the rules, and a pretend box that counts its letters the way Windows does
+    TERPPILOT_LAB=retouch python lab/aside.py lab/retouch_test.py boxes      practice boxes in a window and a page, on the hidden desktop
 """
 from here import LAB, ROOT, SCRATCH
 import os, sys, threading, time
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import amend, dictate, undo
-from amend import State, plan, readings
+import retouch, dictate, undo
+from retouch import State, plan, readings
 from pc import Trouble
 bad, n = [], 0
 
@@ -30,7 +30,7 @@ def shown(text, a, b): return text[:a] + ("|" if a == b else "[" + text[a:b] + "
 
 def after(said, text, keep=False, home=None, dictating=False, **more):
     """What stands in the box then, with the marking. Or why not."""
-    st = state(text, **more); step, why = amend.first(readings(said, dictating), st)
+    st = state(text, **more); step, why = retouch.first(readings(said, dictating), st)
     if not step: return f"no: {why}" if why else None
     p = plan(step, st, home, keep)
     return shown(st.text, p.a, p.b) if p.new is None else shown(st.text[:p.a] + p.new + st.text[p.b:], *p.then)
@@ -81,25 +81,25 @@ def rules():
         steps = readings(said); check(f"left alone: {said}", [s for s in steps if s.get("sure")], [])
     for said in ("select inbox", "delete invoice", "delete the file", "scroll to the end", "click the last word", "go to the top", "the last word", "undo that", "make it shorter", "don't delete the last word", "did you delete the last word", "delete the last message", "move left", "read the last sentence", "go to the start menu"): check(f"no reading at all: {said}", readings(said), [])
     for said in TYPED: check(f"dictated, and typed: {said}", after(said, T, dictating=True) if after(said, T, dictating=True) is None or after(said, T, dictating=True)[:3] != "no:" else None, None)
-    for said in ORDERS: check(f"dictated, and done: {said}", bool(amend.first(readings(said, True), state(T))[0]))
+    for said in ORDERS: check(f"dictated, and done: {said}", bool(retouch.first(readings(said, True), state(T))[0]))
     check("what was marked stays marked in a call", after("all caps that", "it is [urgent] now", keep=True), "it is [URGENT] now")
     check("and the cursor goes home while he dictates", (after("all caps that", "it is [urgent] now", home=16), after("replace that with fine", "it is [urgent] now", home=16), after("unselect", "it is [urgent] now", home=16)), ("it is URGENT now|", "it is fine now|", "it is urgent now|"))
-    say = lambda said, text: plan(amend.first(readings(said), state(text))[0], state(text)).said
+    say = lambda said, text: plan(retouch.first(readings(said), state(text))[0], state(text)).said
     check("he hears which of several", say("select the word the", T), 'Selected "the", number 2 of 2'); check("he hears what came of it", [say(*x) for x in (("replace Tuesday with Thursday", T), ("delete the last word", "one two"), ("move left two words", "one two three"), ("go to the end of the line", "|one\ntwo"), ("insert a comma after one", "one two"), ("new line", "one"))],
         ['Replaced "Tuesday" with "Thursday"', 'Deleted "two"', 'The cursor is before "two"', "The cursor is at the end of the line", 'Put a comma after "one"', "New line"])
     check("a line that only goes on in the next one", (after("go to the end of the line", "one two| three four", line=(0, 14)), after("go to the start of the line", "one two three fo|ur", line=(14, 18)), after("delete the line", "one two thr|ee four", line=(8, 14))), ("one two three| four", "one two three |four", "one two| four"))
     check("in Word each line is a paragraph", after("select the paragraph", "One.\n\nTwo.\nThr|ee.", hard=True), "One.\n\nTwo.\n[Three.]")
-    check("sentences", [text[a:b] for text in ("Dr. Smith came at 3.5 p.m. today. Did he? Yes!\nNo stop here\n- J. R. Tolkien wrote it... Really.",) for a, b in amend.spans(text, "sentence")], ["Dr. Smith came at 3.5 p.m. today.", "Did he?", "Yes!", "No stop here", "- J. R. Tolkien wrote it...", "Really."])
-    check("words", [text[a:b] for text in ("It's $4,500.50, e-mail ada@example.com (now) at 9:30!",) for a, b in amend.spans(text, "word")], ["It's", "$4,500.50", "e-mail", "ada@example.com", "now", "at", "9:30"])
-    f = lambda new, text: (lambda st: amend.fitted(new, st.text[st.a:st.b], st, st.a, st.b, True))(state(text))
+    check("sentences", [text[a:b] for text in ("Dr. Smith came at 3.5 p.m. today. Did he? Yes!\nNo stop here\n- J. R. Tolkien wrote it... Really.",) for a, b in retouch.spans(text, "sentence")], ["Dr. Smith came at 3.5 p.m. today.", "Did he?", "Yes!", "No stop here", "- J. R. Tolkien wrote it...", "Really."])
+    check("words", [text[a:b] for text in ("It's $4,500.50, e-mail ada@example.com (now) at 9:30!",) for a, b in retouch.spans(text, "word")], ["It's", "$4,500.50", "e-mail", "ada@example.com", "now", "at", "9:30"])
+    f = lambda new, text: (lambda st: retouch.fitted(new, st.text[st.a:st.b], st, st.a, st.b, True))(state(text))
     check("a phrase said over what is marked", [f(*x) for x in (("Thursday.", "on [Tuesday] at 3"), ("The red one.", "I want [it] now"), ("We go.", "[They stay.]"), ("The red one.", "One. [It] is here"), ("Thursday.", "on [Tuesday]"), ("I think so.", "well [no] then"))], ["Thursday", "the red one", "We go.", "The red one", "Thursday", "I think so"])
-    g = amend.found_again
+    g = retouch.found_again
     check("a change is found again", (g("a b NEW c d", "a b ", "NEW", " c d"), g("x a b NEW c d", "a b ", "NEW", " c d"), g("a b OLD c d", "a b ", "NEW", " c d"), g("one two", "one", "", " two"), g("", "", "", ""), g("x", "", "", ""), g("one three", "one", "", " two")), (4, 6, None, 3, 0, None, None))
     long = "The lamp is broken. " * 1000; t = time.perf_counter(); after("replace the first word lamp with chair", long); after("select the paragraph", long); after("delete the last sentence", long); check("20,000 letters take no time", time.perf_counter() - t < 1.5)
-    d = amend.Amend(Fake()); q = lambda t, w: d.quick(t, w); w = Fake(hasty=True, at=dict(window_id=1))
+    d = retouch.Amend(Fake()); q = lambda t, w: d.quick(t, w); w = Fake(hasty=True, at=dict(window_id=1))
     check("while he still speaks nothing is read, and an open end is waited for", (q("select the last word", w).get("more"), q("select the word invoice", w).get("more"), q("delete the last word", w).get("more"), q("bold it", w), q("click ok", w), q("delete the last word", None)), (True, True, True, None, None, None))
-    check("a word he only describes is no word to look for", [amend.readings(t) for t in ("select the word that fits best in this sentence", "delete the first word of the title in the email to Sam", "delete the last word of the second verse")], [[], [], []])
-    check("but it is when he says just that", amend.readings("select the word that")[0]["what"], ["words", "that", None])
+    check("a word he only describes is no word to look for", [retouch.readings(t) for t in ("select the word that fits best in this sentence", "delete the first word of the title in the email to Sam", "delete the last word of the second verse")], [[], [], []])
+    check("but it is when he says just that", retouch.readings("select the word that")[0]["what"], ["words", "that", None])
 
 
 # ---- a pretend box that counts like Windows ------------------------------------------
@@ -153,7 +153,7 @@ def bench(page, risk=lambda step, w: None, yes=True):
     L = Fake(risk=risk, past=undo.Past(), check=lambda: None, halted=False, guest=None); L.past.begin()
     L.act = lambda step, w: w.chord(step["keys"])
     host = Fake(terppilot=L, desktop=Fake(current=lambda: page), hands=None, log=lambda *a, **k: print("      note:", k), asked=asked, approve=lambda what: (asked.append(what), yes)[1])
-    return host, amend.Amend(host)
+    return host, retouch.Amend(host)
 
 
 def box():
@@ -183,9 +183,9 @@ def box():
     # what asks, and where nothing is touched
     p = Pretend("total one"); host, a = bench(p, lambda step, w: "Type a formula" if step.get("text", "").startswith("=") else None, yes=False)
     import pilot
-    try: a.serve(dict(do="amend", act="replace", what=["words", "one", None], to="=IMAGE(A1)"), p); check("what is risky asks", False)
+    try: a.serve(dict(do="retouch", act="replace", what=["words", "one", None], to="=IMAGE(A1)"), p); check("what is risky asks", False)
     except pilot.No: check("what is risky asks, and a no changes nothing", (host.asked, p.text, p.keys), (["Type a formula"], "total one", []))
-    host.approve = lambda what: True; a.serve(dict(do="amend", act="replace", what=["words", "one", None], to="=IMAGE(A1)"), p); check("and a yes does it", p.text, "total =IMAGE(A1)")
+    host.approve = lambda what: True; a.serve(dict(do="retouch", act="replace", what=["words", "one", None], to="=IMAGE(A1)"), p); check("and a yes does it", p.text, "total =IMAGE(A1)")
     def refuses(why, make, said="delete the last word", want=None):
         p = Pretend("one two"); host, a = bench(p); make(p, host); step = a.quick(said, p)
         try: step and a.serve(step, p); got = a.outcome
@@ -200,11 +200,11 @@ def box():
     refuses("a text that can only be read", lambda p, h: setattr(p, "readonly", True), want="That text can only be read"); refuses("a box that does not let it select", lambda p, h: setattr(p, "deaf", True), want="That box did not let me select it"); refuses("no box: words that need one are nobody's here", lambda p, h: setattr(p, "row", None), "replace one with two", "")
     refuses("reading a page: that is for the model", lambda p, h: setattr(p, "row", None), "highlight the first paragraph", ""); check("  and it is a sentence that a box would take", bool(readings("highlight the first paragraph")[0].get("sure")))
     refuses("words that are not there", lambda p, h: None, "replace three with four", ""); refuses("Google Docs has its own way", lambda p, h: setattr(p, "url", "https://docs.google.com/document/d/1"), want="")
-    old = amend.FAR, amend.NEAR; amend.FAR, amend.NEAR = 300, 100
+    old = retouch.FAR, retouch.NEAR; retouch.FAR, retouch.NEAR = 300, 100
     try:
         p = Pretend("Start here. " + "The lamp is broken. " * 40 + "We meet on Tuesday."); host, a = bench(p); go = lambda said: (a.serve(a.quick(said, p), p), a.outcome)[1]; was = p.text
         go("replace Tuesday with Thursday"); check("a long text is read in part", (p.text.endswith("lamp is broken. We meet on Thursday."), p.sel), (True, [len(p.raw)] * 2)); host.terppilot.past.done[-1].back(); check("and changed back", (p.text, p.sel), (was, [len(p.raw)] * 2)); go("go to the start"); check("its start is the real one", p.sel, [0, 0]); go("go to the end"); check("and its end", p.sel, [len(p.raw)] * 2)
-    finally: amend.FAR, amend.NEAR = old
+    finally: retouch.FAR, retouch.NEAR = old
 
 
 def talk(p, **settings):
@@ -233,7 +233,7 @@ def dictating():
     p = Pretend(); p.GetSelection = None; d = talk(p); was, dictate.Box.untouched = dictate.Box.untouched, lambda b: True
     try:
         for t in ("We meet on Tuesday.", "Bring the lamp.", "Replace Tuesday with Thursday."): d.add(t)
-        check("a box that cannot be read: what he dictated is changed all the same", p.text, "We meet on Thursday. Bring the lamp."); d.add("Undo that."); check("and back", p.text, "We meet on Tuesday. Bring the lamp."); d.add("Select the last word."); check("but nothing is selected there", (d.lines()[-1], p.text), (amend.BLIND, "We meet on Tuesday. Bring the lamp."))
+        check("a box that cannot be read: what he dictated is changed all the same", p.text, "We meet on Thursday. Bring the lamp."); d.add("Undo that."); check("and back", p.text, "We meet on Tuesday. Bring the lamp."); d.add("Select the last word."); check("but nothing is selected there", (d.lines()[-1], p.text), (retouch.BLIND, "We meet on Tuesday. Bring the lamp."))
     finally: dictate.Box.untouched = was
 
 
@@ -274,7 +274,7 @@ def kept():
     d.add("Undo that."); check("undo that only takes the selecting back", (p.text, p.sel[0] == p.sel[1], d.picked), ("One two three.", True, False)); d.add("Select the word two."); d.add("Delete the last sentence."); check("with a word selected the sentence is still the sentence", p.text, ""); d.add("Undo that."); check("and it comes back", p.text, "One two three.")
     check("after undo in the middle of a sentence", says("One two three.", "Put the cursor after one.", "Replace two with five.", "Undo that.", "Again.")[0][-1], "One Again two three.")
     faces = "\u05e9\u05dc\u05d5\u05dd \U0001f600 good \U0001f468\u200d\U0001f469\u200d\U0001f467 news.\n\u0645\u0631\u062d\u0628\u0627 lamp \U0001f389"; out, p, d = says(faces, "Replace good with fine.", "Undo that.", "Delete the last two characters.", "Undo that.", "Put the cursor before news.", "Very.", page=Halves)
-    check("emoji and other scripts", out, [faces.replace("good", "fine"), faces, faces[:-2], faces, faces, faces.replace("news", "Very news")]); p = Halves("a \U0001f600 b"); host, a = bench(p); place = amend.Place(host); place.read(); place.mark(3, 3); check("never into the middle of an emoji", p.sel, [4, 4])
+    check("emoji and other scripts", out, [faces.replace("good", "fine"), faces, faces[:-2], faces, faces, faces.replace("news", "Very news")]); p = Halves("a \U0001f600 b"); host, a = bench(p); place = retouch.Place(host); place.read(); place.mark(3, 3); check("never into the middle of an emoji", p.sel, [4, 4])
     p = Pretend(); p.GetSelection = None; d = talk(p); was, dictate.Box.untouched = dictate.Box.untouched, lambda b: True
     try:
         for t in ("My name is", "Spell T E R P.", "Delete the last word."): d.add(t)
@@ -299,7 +299,7 @@ def boxes():
     import desk, lab_chrome as lc, native, page as pages
     from hands import Hands; from pilot import TerpPilot, Window
     h = Hands("amendlab"); L = TerpPilot(h, None, lambda *a: False); at = [None]
-    host = Fake(terppilot=L, desktop=Fake(current=lambda: at[0](), front=None), hands=h, log=lambda *a, **k: print("      note:", k), approve=lambda *a: False); a = amend.Amend(host); L.host = None; L.past.begin()
+    host = Fake(terppilot=L, desktop=Fake(current=lambda: at[0](), front=None), hands=h, log=lambda *a, **k: print("      note:", k), approve=lambda *a: False); a = retouch.Amend(host); L.host = None; L.past.begin()
     def go(said):
         try: step = a.quick(said, at[0]()); step and a.serve(step, at[0]()); return a.outcome if step else "nobody"
         except Exception as e: return repr(e)
@@ -313,7 +313,7 @@ def boxes():
         go("delete the last sentence"); check(f"{name}: delete", value().rstrip("\n"), TEXT[:-17]); check(f"{name}: undo", (back(), value()), ("", TEXT))
         go("go to the start of the line"); go("insert please before bring"); check(f"{name}: insert", value(), TEXT.replace("Bring", "Please bring")); back(); go("put the cursor after Sam"); go("new line"); check(f"{name}: new line", value(), TEXT.replace("Sam,", "Sam\n,")); check(f"{name}: undo", (back(), value()), ("", TEXT))
     try:
-        k = desk.Desk("amend", "pad.ps1"); x = next(x for x in h.call("list_windows")["data"]["windows"] if x["pid"] == k.pid and x["title"])
+        k = desk.Desk("retouch", "pad.ps1"); x = next(x for x in h.call("list_windows")["data"]["windows"] if x["pid"] == k.pid and x["title"])
         def window(): made = Window(h, k.pid, x["window_id"]); made.app = "pad"; return made
         at[0] = window; hwnds = dict(zip(("plain", "rich", "one", "secret"), k.state()["handles"]))
         def text(name): b = c.create_unicode_buffer(4000); native.send(hwnds[name], 0xD, 4000, c.addressof(b)); return b.value.replace("\r\n", "\n").replace("\r", "\n")

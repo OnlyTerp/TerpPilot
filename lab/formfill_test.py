@@ -1,4 +1,4 @@
-"""A form, field by field (fields.py): what the words mean, what is said about each field, what is filled in and read back, and the way through a whole form.
+"""A form, field by field (formfill.py): what the words mean, what is said about each field, what is filled in and read back, and the way through a whole form.
 
     python lab/fields_test.py       with stand-ins for the page, the classic window and the voice. What fills in is the real TerpPilot.act, down to the last step before the page
 """
@@ -6,11 +6,11 @@ from here import LAB, ROOT
 import sys, threading, time
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import fields, gaming, page, reflex
+import formfill, gaming, page, reflex
 from pc import Trouble
 from pilot import No, TerpPilot, Unsure
 bad = []
-fields.page.client = lambda: Fake(ControlViewWalker=Fake(GetParentElement=lambda el: None))
+formfill.page.client = lambda: Fake(ControlViewWalker=Fake(GetParentElement=lambda el: None))
 gaming.closed = lambda hwnd, *a, **k: None
 
 
@@ -22,7 +22,7 @@ def check(what, ok, more=""):
 class El:
     """A control as Windows gives it. It counts who asks for what."""
     def __init__(self, page_, id, **knows): self.page, self.id, self.knows = page_, id, knows
-    def GetCurrentPropertyValue(self, what): return self.knows.get({fields.REQUIRED: "must", fields.ERRORS: "about", fields.POSITION: "nth", page.VALUE: "value"}.get(what))
+    def GetCurrentPropertyValue(self, what): return self.knows.get({formfill.REQUIRED: "must", formfill.ERRORS: "about", formfill.POSITION: "nth", page.VALUE: "value"}.get(what))
     def GetCachedPropertyValue(self, what): return self.knows.get("shut", False)
     def SetFocus(self): self.page.focus = self.id
     CurrentHasKeyboardFocus = property(lambda self: self.page.focus == self.id)
@@ -73,7 +73,7 @@ class Thread:                                           # the walk is told line 
     def start(self): self.go[0].__name__ == "work" or self.go[0](*self.go[1])
 
 
-fields.threading = Fake(Thread=Thread, RLock=threading.RLock)
+formfill.threading = Fake(Thread=Thread, RLock=threading.RLock)
 
 
 def desk(window, yes=True):
@@ -83,7 +83,7 @@ def desk(window, yes=True):
     L = TerpPilot(None, None, approve); L.window = window; L.spoken = "go through this form with me"; L.on_page = lambda step, w, row: window.play(L, step, w, row); L.steps, L.waited, L.focus_ms = [], 0, 0; L.past.begin()
     s.terppilot, s.set_mode = L, lambda to, line="", sub=None: (setattr(s, "mode", to), modes.append((to, line)))
     host = Fake(s=s, terppilot=L, private=lambda: setattr(s, "hush", True), push=lambda **m: None, log=lambda *a, **k: print("      log", a, k), said="", asked="", draw=Fake(touch=lambda *a, **k: None, untouch=lambda: None)); L.host = host
-    host.addons = {}; f = fields.Fields(host); s.stop = lambda: (setattr(s, "stops", s.stops + 1), setattr(L, "halted", True), f.stop()); f.asked_, f.modes = asked, modes; return f, s, L
+    host.addons = {}; f = formfill.Fields(host); s.stop = lambda: (setattr(s, "stops", s.stops + 1), setattr(L, "halted", True), f.stop()); f.asked_, f.modes = asked, modes; return f, s, L
 
 
 def ask(f, window, text):
@@ -123,11 +123,11 @@ def meanings():
 
 
 def names():
-    has = ["Full name", "E-mail address", "Mobile number", "Work e-mail", "Date of birth", "Postcode", "Last name", "Company name"]; get = lambda t: [has[i] for i in fields.fits(t, has)]
+    has = ["Full name", "E-mail address", "Mobile number", "Work e-mail", "Date of birth", "Postcode", "Last name", "Company name"]; get = lambda t: [has[i] for i in formfill.fits(t, has)]
     for t, want in {"email": ["E-mail address"], "phone number": ["Mobile number"], "telephone": ["Mobile number"], "birthday": ["Date of birth"], "zip code": ["Postcode"], "surname": ["Last name"], "work email": ["Work e-mail"], "company": ["Company name"], "name": ["Full name", "Last name", "Company name"], "colour": [], "the": []}.items(): check(f"which field: {t}", get(t) == want, get(t))
     some = ["First class", "Second class", "New Zealand", "Yes", "No"]
-    for t, want in {"first class": ["First class"], "the third one": ["New Zealand"], "option two": ["Second class"], "the last one": ["No"], "new zealand please": ["New Zealand"], "class": ["First class", "Second class"], "yes please": ["Yes"], "nope": ["No"], "the tenth one": [], "Peru": []}.items(): check(f"which choice: {t}", fields.chosen(t, some) == want, fields.chosen(t, some))
-    as_ = lambda label, text, role="Edit": fields.shape(text, Fake(name=label, row=dict(role=role, hint="")))
+    for t, want in {"first class": ["First class"], "the third one": ["New Zealand"], "option two": ["Second class"], "the last one": ["No"], "new zealand please": ["New Zealand"], "class": ["First class", "Second class"], "yes please": ["Yes"], "nope": ["No"], "the tenth one": [], "Peru": []}.items(): check(f"which choice: {t}", formfill.chosen(t, some) == want, formfill.chosen(t, some))
+    as_ = lambda label, text, role="Edit": formfill.shape(text, Fake(name=label, row=dict(role=role, hint="")))
     for (label, text), want in {("E-mail address", "Ada at home dot example."): "ada@home.example", ("Email", "ada_l@home.example"): "ada_l@home.example", ("Email", "ada underscore l at my dash home dot example"): "ada_l@my-home.example", ("Email", "the same as before"): "the same as before", ("Phone", "555 12 34."): "5551234", ("Mobile number", "plus four four seven seven"): "+4477",
                                 ("Mobile number", "five five five oh one"): "55501", ("Phone", "ask my office"): "ask my office", ("House number", "12 b"): "12 b", ("Full name", "Ada Lovelace."): "Ada Lovelace", ("Comments", "I like it. Thank you."): "I like it. Thank you.", ("Website", "www dot terp dot example"): "www.terp.example", ("Company", "Terp and Sons Ltd."): "Terp and Sons Ltd"}.items():
         check(f"{label}: {text}", as_(label, text) == want, as_(label, text))
@@ -156,8 +156,8 @@ def one_by_one():
     p = Page((B, "Buy"), (T, "Hello")); g, *_ = desk(p); check("no form", ask(g, p, "next field") == "Trouble: I see no form here that can be filled in" and ask(g, p, "tick it").startswith("Unsure"))
     for t in ("what are the errors", "what's in this box", "which boxes are empty"): check(f"no form, so {t!r} is about something else", ask(g, p, t).startswith("Unsure"), ask(g, p, t))
     p = Page((E, "Email"), (E, "Name"), (E, "Email")); g, *_ = desk(p); a = ask(g, p, "go to the email field"), p.focus, ask(g, p, "go to the email field"), p.focus; check("two of one name: the second time the next one", (a[1], a[3]) == (1, 3), a)
-    p = Page((R, "Yes", dict(nth=1)), (R, "No", dict(nth=2)), (R, "Car", dict(nth=1)), (R, "Bus", dict(nth=2))); g, *_ = desk(p); check("two groups behind each other", [len(x.rows) for x in fields.Form(p).all] == [2, 2])
-    p = Page((E, "Total", dict(shut=True)), (E, "Name", dict(enabled=False)), (E, "City")); check("what cannot be written in is no field", [x.name for x in fields.Form(p).all] == ["City"])
+    p = Page((R, "Yes", dict(nth=1)), (R, "No", dict(nth=2)), (R, "Car", dict(nth=1)), (R, "Bus", dict(nth=2))); g, *_ = desk(p); check("two groups behind each other", [len(x.rows) for x in formfill.Form(p).all] == [2, 2])
+    p = Page((E, "Total", dict(shut=True)), (E, "Name", dict(enabled=False)), (E, "City")); check("what cannot be written in is no field", [x.name for x in formfill.Form(p).all] == ["City"])
 
 
 def classic():
@@ -167,7 +167,7 @@ def classic():
         def __init__(self): self.n, self.kept, self.done = 0, [dict(role="Group", label="Size"), dict(role=R, label="Small", selected=False, up=0), dict(role=R, label="Large", selected=True, up=0), dict(role=E, label="Name:", value="Ada"), dict(role=D, label="Course", value="Art"), dict(role=E, label="", value="Art", up=4), dict(role=C, label="Lunch", selected=False)], []
         def read(self):
             self.n += 10; self.rows = {self.n + i: dict({k: v for k, v in r.items() if k != "up"}, enabled=True, **(dict(parent_index=self.n + r["up"]) if "up" in r else {})) for i, r in enumerate(self.kept)}; return self
-    w = Window(); form = fields.Form(w); check("a classic window: groups by their frame, no part of a drop-down by itself", [(x.name, x.kind) for x in form.all] == [("Size", "choice"), ("Name", "text"), ("Course", "list"), ("Lunch", "tick")], [(x.name, x.kind) for x in form.all])
+    w = Window(); form = formfill.Form(w); check("a classic window: groups by their frame, no part of a drop-down by itself", [(x.name, x.kind) for x in form.all] == [("Size", "choice"), ("Name", "text"), ("Course", "list"), ("Lunch", "tick")], [(x.name, x.kind) for x in form.all])
     key = form.all[1].key; check("the same field after another look", form.read().find(key).name == "Name" and form.find(key).row["id"] == 23, form.find(key))
     f, s, L = desk(w); L.act = lambda step, window: w.done.append((step["do"], window.rows[step["id"]]["label"]))
     said = ask(f, w, "next field"), ask(f, w, "next field"), ask(f, w, "next field"); check("it remembers where he is when the window does not say", [x.split(",")[0] for x in said] == ["Size", "Name", "Course"] and "It says: Ada." in said[1], said); check("only a text box is clicked for it", w.done == [("click", "Name:")], w.done)
@@ -253,8 +253,8 @@ def way_out():
     w = Page((E, "Email"), (E, "Name"), (E, "Email")); f, s, L = desk(w); ask(f, w, "go through this form with me"); tell(f, "go to the email field"); check("two of one name on the way: the next one", f.walk.at == 2, f.walk.at); f.stop()
     w = signup(); f, s, L = desk(w); ask(f, w, "go to the country field"); ask(f, w, "what are the choices"); f.noted("what are the choices", {}); check("the third one is of the choices", (f.quick("the third one", w) or {}).get("name") == "New Zealand"); f.noted("find me a restaurant", dict(steps=[dict(do="answer")])); check("something else was told since: the third one is of that", f.quick("the third one", w) is None)
     p = Page((R, "Yes", dict(nth=0)), (R, "No", dict(nth=0)), (R, "Yes", dict(nth=0)), (R, "No", dict(nth=0))); g, *_ = desk(p); ask(g, p, "next field"); said = ask(g, p, "the third one"); check("two choices of one name: none is guessed", not p.done and "2 choices called Yes" in said, (p.done, said))
-    for n in ("Passwort", "Mot de passe", "Contrase\u00f1a", "Kartennummer", "Secret answer", "Mother's maiden name", "Enter the code we sent"): check(f"his alone: {n}", fields.Form(Page((E, n), (E, "Name"))).all[0].his)
-    for n in ("Postcode", "Promo code", "Country code", "Name", "Question"): check(f"not his alone: {n}", not fields.Form(Page((E, n), (E, "Name"))).all[0].his)
+    for n in ("Passwort", "Mot de passe", "Contrase\u00f1a", "Kartennummer", "Secret answer", "Mother's maiden name", "Enter the code we sent"): check(f"his alone: {n}", formfill.Form(Page((E, n), (E, "Name"))).all[0].his)
+    for n in ("Postcode", "Promo code", "Country code", "Name", "Question"): check(f"not his alone: {n}", not formfill.Form(Page((E, n), (E, "Name"))).all[0].his)
     f, s, L = desk(w := signup()); ask(f, w, "go to the email field"); check("what stands in a form stays out of the logs", s.hush)
 
 
@@ -265,7 +265,7 @@ def in_the_app():
         def __init__(self, host): self.host, self.mode, self.alone, self.hush, self.lane, self.turn, self.file, self.sent, self.voice = host, "count", True, False, threading.RLock(), [], io.StringIO(), [], Fake(hush=lambda: None, know=lambda t: None)
         def push(self, **m): self.sent.append(m)
         def no_head(self): pass
-    f, s, L = desk(w := signup()); ask(f, w, "go through this form with me"); got = []; f.host.fields, f.host.broken = f, lambda *a: None; f.host.count = Fake(held=False, on=False, listen=lambda text, began, **k: got.append((text, k)), hush=lambda: got.append("hush"), stop=lambda: got.append("stop"))
+    f, s, L = desk(w := signup()); ask(f, w, "go through this form with me"); got = []; f.host.formfill, f.host.broken = f, lambda *a: None; f.host.count = Fake(held=False, on=False, listen=lambda text, began, **k: got.append((text, k)), hush=lambda: got.append("hush"), stop=lambda: got.append("stop"))
     c = Call(f.host); c.counts("Ada", 5.0); c.counts("Grace", 6.0, typed=True); check("his words go to the walk", [f.walk.phrases.get(timeout=2) for _ in range(2)] == [("Ada", 5.0), ("Grace", 6.0)] and not got, got)
     c.log("here", text="Ada Lovelace"); c.log("said", text="Ada Lovelace. E-mail"); check("nothing of it stands in the log, nor does what is said back", "Ada" not in c.file.getvalue() and "(not kept)" in c.file.getvalue(), c.file.getvalue())
     c.log("step", text="Set Address to 12 Elm Street", ok=True, ms=5); check("nor the step that fills it in", "Elm" not in c.file.getvalue() and '"ok": true' in c.file.getvalue(), c.file.getvalue())

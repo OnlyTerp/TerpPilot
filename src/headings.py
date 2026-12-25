@@ -379,7 +379,7 @@ class Talk:
 
 
 class Outline:
-    DO, WHOLE, PROMPT = {"outline"}, True, ""       # said in a few fixed ways, and none of them needs a model
+    DO, WHOLE, PROMPT = {"headings"}, True, ""       # said in a few fixed ways, and none of them needs a model
     TREE = Tree
 
     def __init__(self, host):
@@ -396,7 +396,7 @@ class Outline:
         if window is None or tongue.code != "en" or getattr(getattr(self.host, "terppilot", None), "guest", None):       # the answers are put together here, in English
             return None
         t = COUNTED.sub(lambda m: f"{m[1]} {' '.join(words.numbers(m[2]))}{' ' * m[2].endswith(' ')}", reflex.plain(text))
-        go = lambda act, **more: dict({k: v for k, v in more.items() if v}, do="outline", act=act, aloud=True)
+        go = lambda act, **more: dict({k: v for k, v in more.items() if v}, do="headings", act=act, aloud=True)
         if m := LIST.fullmatch(t):
             return go("list", kind=self.sort(re.search(SOME, t)[0]), here=bool(m["here"]), more=not m["here"])         # more: he may go on, "in this section", or "what links the two"
         fresh, now = self.fresh(window), self.places.get(window.at["window_id"])

@@ -52,7 +52,7 @@ QUIET["inbox"] = {"", "missed", "read", "from"}
 QUIET["pointed"] = None         # pointat.py: what it does goes down by itself, and copying needs no way back
 QUIET["gamefeed"] = None        # a connection to a game is noted by the part itself
 QUIET |= dict(mail=None, event=None)        # mailweb.py says itself what it did
-QUIET["outline"] = None             # it reads and scrolls, and what it presses counts by itself
+QUIET["headings"] = None             # it reads and scrolls, and what it presses counts by itself
 QUIET["lesson"] = None              # the file it makes is noted down by itself
 QUIET["captions"] = {"", "on", "off", "bigger", "smaller", "higher", "lower", "top", "bottom", "both", "single", "place"}
 PICKS = {"ListItem", "TabItem", "TreeItem", "DataItem", "RadioButton", "Text"}      # one of several: pressing it again changes nothing
@@ -117,7 +117,7 @@ QUIET["pointer"] = None         # moving the mouse changes nothing, and what it 
 QUIET["dwell"] = None           # a switch with its own words for off
 QUIET["ease"] = None            # ease.py notes down what it changed, and a page that opened is nothing to put back
 QUIET["spell"] = None           # what it types it writes down itself
-QUIET["amend"] = None           # it notes each change with its way back; selecting is none
+QUIET["retouch"] = None           # it notes each change with its way back; selecting is none
 QUIET["keyboard"] = None        # keys.py: every key it presses counts by itself
 QUIET["barsize"] = None         # it writes down what it was, and telling its size is nothing to put back
 QUIET["windowing"] = None       # it writes down itself what can go back

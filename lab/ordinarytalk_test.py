@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import host, reflex, scrolls
-bad, PARTS = [], "pointer digits barsize ease dwell spelling scrolls amend outline keys menuing fields windowing unhurried".split()
+bad, PARTS = [], "pointer digits barsize ease dwell spelling scrolls retouch headings keys menuing formfill windowing unhurried".split()
 
 
 def check(what, ok, more=""):
@@ -111,7 +111,7 @@ def main():
         got = hits(t); check(f"{t} ... {rest}", got and all(s.get("more") for s in got.values()), got)
     for t in DONE:
         got = hits(t); check(f"at once: {t}", got and not any(s.get("more") for s in got.values()), got)
-    got = hits("tick the box"); check("the box is the one with the keyboard, and none that is called The", got["fields"].get("name") is None and hits("tick the newsletter box")["fields"]["name"] == "newsletter", got)
+    got = hits("tick the box"); check("the box is the one with the keyboard, and none that is called The", got["formfill"].get("name") is None and hits("tick the newsletter box")["formfill"]["name"] == "newsletter", got)
     warm(); check("more, after a scroll and a list", {"scrolls", "windowing", "pointer"} <= set(hits("more")), hits("more"))
     for t in ("no more", "no more, thanks"): check(f"nothing: {t}", not (got := hits(t)), got)
     for t in ("more wine please", "a bit more salt", "too much salt in this", "again with the excuses", "up a bit late yesterday", "the other way round is better"): check(f"nothing, although it is warm: {t}", not (got := hits(t)), got)

@@ -13,7 +13,7 @@ import check
 SITES = {"diagram", "board", "strokes"}                 # these open excalidraw.com: a site that others may change at any time
 THERE = {k for k, needs in check.ELSEWHERE.items() if ("hidden desktop" in needs or "Cua Driver" in needs) and not any(x in needs for x in ("speech", "voices", "Electron", "ffmpeg", "Claude", "clips")) and (check.LAB / f"{k}_test.py").is_file()} | SITES
 LONG = {"flow": 3, "drops": 3, "ordinary": 3, "teach": 3, "screenreader": 3, "bar": 3, "undo": 3, "day": 3, "digits": 3, "carry": 2, "card": 2, "sight": 2, "reader": 2, "guide": 2, "controls": 2, "deck": 2, "strokes": 2}          # minutes, about. The others take one
-REAL = {"amend": "boxes", "scrolls": "window", "windowing": "window", "digits": "window"}          # these try the words alone unless they are told to open windows
+REAL = {"retouch": "boxes", "scrolls": "window", "windowing": "window", "digits": "window"}          # these try the words alone unless they are told to open windows
 MACHINES, LIMIT = 12, 600
 
 

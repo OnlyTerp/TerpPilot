@@ -6,7 +6,7 @@ from here import LAB, ROOT
 import sys, tempfile, threading, time, types
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import subprocess
-import amend, barsize, digits, dwell, ease, keys, knobs, menuing, outline, pointer, reflex, scrolls, spelling, tongue, unhurried, windowing, words
+import retouch, barsize, digits, dwell, ease, keys, knobs, menuing, headings, pointer, reflex, scrolls, spelling, tongue, unhurried, windowing, words
 Fake, bad = types.SimpleNamespace, []
 
 
@@ -25,7 +25,7 @@ class Window:
 host = Fake(data=tempfile.mkdtemp(), s=Fake(state="live", mode="", saying="", lastly=""), terppilot=Fake(guest=None, open=False), desktop=Fake(current=lambda: None, front=None, allowed=lambda pid: True), addons={}, live=True, said="", asked="",
             log=lambda *a, **k: None, push=lambda *a, **k: None, screens=lambda: [])
 before = threading.active_count()
-parts = {m.__name__: getattr(m, name)(host) for m, name in ((digits, "Digits"), (pointer, "Pointer"), (barsize, "Barsize"), (ease, "Ease"), (dwell, "Dwell"), (spelling, "Spelling"), (scrolls, "Scrolls"), (amend, "Amend"), (outline, "Outline"), (keys, "Keys"), (menuing, "Menuing"), (windowing, "Windowing"), (unhurried, "Unhurried"))}
+parts = {m.__name__: getattr(m, name)(host) for m, name in ((digits, "Digits"), (pointer, "Pointer"), (barsize, "Barsize"), (ease, "Ease"), (dwell, "Dwell"), (spelling, "Spelling"), (scrolls, "Scrolls"), (retouch, "Amend"), (headings, "Outline"), (keys, "Keys"), (menuing, "Menuing"), (windowing, "Windowing"), (unhurried, "Unhurried"))}
 check("nothing runs in the background for a part that he has not switched on", threading.active_count() == before, [t.name for t in threading.enumerate()])
 
 
@@ -89,7 +89,7 @@ try:
 finally:
     knobs.commands, knobs.entries, menuing.u, menuing.gaming.closed = kept
 
-took = subprocess.run([sys.executable, "-c", "import sys; sys.path[:0] = [sys.argv[1]]; import page, amend; print('rewrite' in sys.modules)", ROOT], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+took = subprocess.run([sys.executable, "-c", "import sys; sys.path[:0] = [sys.argv[1]]; import page, retouch; print('rewrite' in sys.modules)", ROOT], capture_output=True, text=True, stdin=subprocess.DEVNULL)
 check("what only writes over text is not loaded at the start", took.stdout.strip() == "False", took.stdout + took.stderr[-300:])
 print("\n" + (f"{len(bad)} of them failed: {bad}" if bad else "all of them passed"))
 sys.exit(1 if bad else 0)

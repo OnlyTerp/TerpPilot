@@ -64,9 +64,9 @@ About yourself. When they ask whether you can do something, answer from this lis
 RUNS_ON = "- What you run on, if they ask: your voice is OpenAI's live voice, on their own ChatGPT sign-in. The work on the screen is planned by %(brain)s. The hard thinking is done by %(thinker)s. Short commands are heard and done right on this PC."
 SLOWLY = "\nThe user asked for more time to speak: they may talk slowly, stutter, or stop for seconds in the middle of a sentence. After a pause in half a sentence say nothing and wait for the rest. Never finish a sentence for them, never hurry them, and never remark on how they speak."
 CAN = {
-    "amend": "You edit the text they are writing by their word: select, delete, replace, capitalize, move the cursor, new line. Hand it over word for word.",
+    "retouch": "You edit the text they are writing by their word: select, delete, replace, capitalize, move the cursor, new line. Hand it over word for word.",
     "keys": "You press keys for them: press enter, press tab three times, press control shift T, save, copy that, paste, select all. Hand all of that over word for word, also a single key.",
-    "outline": "They can move through a page by its structure: read the headings, next heading, go to the heading Pricing, read this section, list the links, more, open the third one, what does the table say, next row, read column Price, where am I. Hand all of that over, and never answer it from memory.",
+    "headings": "They can move through a page by its structure: read the headings, next heading, go to the heading Pricing, read this section, list the links, more, open the third one, what does the table say, next row, read column Price, where am I. Hand all of that over, and never answer it from memory.",
     "digits": "When they say show numbers, you put a small number on everything that can be pressed, and click 14, or just 14, presses that one. Right click 14, double click 14, hover over 14 and drag 5 to 12 work too, and keep the numbers on. Grid does it for windows without buttons. Hand all of that over.",
     "barsize": "You can be bigger yourself: your bar, your panel and what you write on the screen, up to twice the size, and with stronger contrast. Hand that over.",
     "pointer": "You move their real mouse when they say so: mouse left, faster, stop, up a little, to the top right corner, then click, double click, right click, drag from here and drop it here. Where is the mouse tells what lies under it. Hand each of these over at once, also a bare left, down or click.",
@@ -124,7 +124,7 @@ CAN = {
     "guide": "You show them how to do something themselves, pointing at each control and waiting until they did it.",
     "follow": "You follow a YouTube tutorial or recipe together with them: it stops after each step until they did it, and you point at the place in their own window. Hand over next, again and back.",
 }
-CAN["fields"] = "You go through a form with them field by field: next field, what is in it, what is still empty, what is wrong with it, or go through this form with me. Hand that over. You never send a form that way."
+CAN["formfill"] = "You go through a form with them field by field: next field, what is in it, what is still empty, what is wrong with it, or go through this form with me. Hand that over. You never send a form that way."
 
 
 OUT = "ChatGPT is signed out. Sign in once, then press Talk."

@@ -138,7 +138,7 @@ NOT_KEYS = dict(de="Nicht die Eingabetaste drücken|Drück nicht die Eingabetast
                 it="Non premere invio|Ho premuto invio|Devo premere invio|Premi forte|La copia|Copia|Una copia del contratto|Non incollare|Il prossimo campo è bello|I numeri più grandi sono belli|Pagina successiva|A destra|Copiare e incollare è facile|Pagina giù di morale|Le paste")
 # doubles that are good German, Spanish and so on. In English they would be a stutter
 DOUBLES = dict(de="die die wir kennen|dass sie sie mag|in in Ordnung|D-Dur|S-Bahn|sie sie", es="muy muy grande|me me gusta|a a la izquierda|y yo|y ya está|la la la", fr="nous nous levons|vous vous levez|on on verra|a-t-il fini|c'est-à-dire|à à droite", pt="a a direita|muito muito bom|e era tarde|o ovo|da da casa", it="piano piano|da da mangiare|in in Italia|e era tardi|a a casa|quasi quasi")
-import amend, spelling
+import retouch, spelling
 for c, some in KEYS.items():
     tongue.use(c)
     for said, want in some.items():
@@ -147,7 +147,7 @@ for c, some in KEYS.items():
     ok(f"{c}: enter does not go through the keyboard's own questions: {pressed}", pressed[0] and pressed[0].get("do") == "keyboard" and pressed[0]["keys"] == "enter")
     for said in NOT_KEYS[c].split("|"):
         got = [(going, x) for going in ("", "waiting") for x in own.asked(EVERY, said, going) if x and not (isinstance(x, list) and x[0] == "stop")]
-        ok(f"{c}: {said!r} does {got}", not got); ok(f"{c}: {said!r} is an order about the text while he dictates", not amend.readings(tongue.en(said), True) and spelling.spelled(said) is None)
+        ok(f"{c}: {said!r} does {got}", not got); ok(f"{c}: {said!r} is an order about the text while he dictates", not retouch.readings(tongue.en(said), True) and spelling.spelled(said) is None)
     for said in DOUBLES[c].split("|"): ok(f"{c}: {said!r} is taken for {words.steadied(said)!r}", words.steadied(said) == said)
 tongue.use("de"); ok("a stuttered beginning counts in every language", words.steadied("ö-ö-öffne Discord") == "öffne Discord" and words.steadied("s-s-schließ das") == "schließ das" and words.steadied("m-mach auf") == "mach auf")
 tongue.use("en"); ok("in English a double is still a stutter", words.steadied("go go to to the next tab") == "go to the next tab")

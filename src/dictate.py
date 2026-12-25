@@ -671,7 +671,7 @@ class Dictation:
         self.due = False                            # an order after a tap, that ends with his next long pause
         self.shut = False                           # the call dropped, and the microphone went with it. What he has said is still written
         self.speller, self.heard = spelling.Speller(self), ""         # "spell t e r p", and what the last reading made of all of it
-        self.picked, self.amend, self.inner = False, None, None         # see amend.py: he selected something by voice; the last change by voice, for "undo that"; what goes behind his words when they are put into the middle of a sentence
+        self.picked, self.amend, self.inner = False, None, None         # see retouch.py: he selected something by voice; the last change by voice, for "undo that"; what goes behind his words when they are put into the middle of a sentence
         self.after, self.taken, self.until = None, 0, 0     # the one before it, while that is still being written; how many pieces of sound were taken from the queue, and how many he had said when he let go
 
     def start(self, key=False, settings=None, model=None, after=None):
@@ -843,8 +843,8 @@ class Dictation:
 
     def edits(self, text):
         """"Delete the last word", "replace Tuesday with Thursday": is it about the text that stands there?"""
-        import amend
-        return amend.spoken(self, text)
+        import retouch
+        return retouch.spoken(self, text)
 
     def tell(self, text, sub=None):
         if self.on and not self.shut:           # stopped in the middle of a reading, or the call is gone: this would open the microphone again

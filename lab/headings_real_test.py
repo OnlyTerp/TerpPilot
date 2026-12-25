@@ -1,11 +1,11 @@
-"""A page by its structure, in a real browser: lab/pages/outline.html says itself what was pressed and where it is scrolled to. The words alone are in outline_test.py.
+"""A page by its structure, in a real browser: lab/pages/outline.html says itself what was pressed and where it is scrolled to. The words alone are in headings_test.py.
 
-    python lab/aside.py lab/outline_real_test.py
+    python lab/aside.py lab/headings_real_test.py
 """
 from here import LAB, ROOT, SCRATCH
 import json, os, sys, time, types
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import outline, pilot
+import headings, pilot
 import pages as lab
 from hands import Hands
 bad, clock = [], time.perf_counter
@@ -22,11 +22,11 @@ class Script:                       # no model may be asked for any of this
     def drop(self): return True
 
 
-h = Hands("outline"); h.call("set_agent_cursor_enabled", enabled=False); site = lab.Site(h); asked, yes = [], [False]
+h = Hands("headings"); h.call("set_agent_cursor_enabled", enabled=False); site = lab.Site(h); asked, yes = [], [False]
 L = pilot.TerpPilot(h, Script(), lambda what, chosen=(): (asked.append(what), yes[0])[1])
 desk = types.SimpleNamespace(front=None, seen={}, elsewhere=lambda *a, **k: None, has=lambda n: False, running=lambda n: None, describe=lambda w: "", rolling=lambda: False)
-host = types.SimpleNamespace(terppilot=L, private=lambda: None, desktop=desk, hands=h, draw=None, s=None); o = outline.Outline(host)
-host.quick, host.owner = o.quick, lambda do: o if do == "outline" else None; L.host = host
+host = types.SimpleNamespace(terppilot=L, private=lambda: None, desktop=desk, hands=h, draw=None, s=None); o = headings.Outline(host)
+host.quick, host.owner = o.quick, lambda do: o if do == "headings" else None; L.host = host
 
 
 def go(text, g):
@@ -36,7 +36,7 @@ def go(text, g):
 
 try:
     g = site.show("outline.html"); did = lambda: site.js("did"); top = lambda what: site.js(f"document.querySelector('{what}').getBoundingClientRect().top"); high = site.js("innerHeight")
-    tree = outline.Tree(g); print("     ", [(x["kind"], x["level"], x["name"], x["off"]) for x in tree.items])
+    tree = headings.Tree(g); print("     ", [(x["kind"], x["level"], x["name"], x["off"]) for x in tree.items])
     check("the headings of all of the page", (s := go("read the headings", g)) == "5 headings here. 1: Lamp shop. 2: Pricing. 3: Shipping costs. 4: Contact and help. 5: Trip news.", s)
     check("their levels", [x["level"] for x in tree.items if x["kind"] == "heading"] == [1, 2, 3, 2, 2])
     check("where he is", (s := go("where am I", g)).startswith("Lamp shop. You are under Lamp shop, heading 1 of 5. This is the top"), s)

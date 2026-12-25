@@ -60,8 +60,8 @@ ADDONS["spelling"] = "Spelling"
 ADDONS["gamefeed"] = "Gamefeed"
 ADDONS["veil"] = "Veil"
 ADDONS["scrolls"] = "Scrolls"
-ADDONS["amend"] = "Amend"           # late: what another part does with these words comes first
-ADDONS["outline"] = "Outline"         # after the others: "next section" belongs to the reading out loud while that goes on
+ADDONS["retouch"] = "Amend"           # late: what another part does with these words comes first
+ADDONS["headings"] = "Outline"         # after the others: "next section" belongs to the reading out loud while that goes on
 
 
 def craft():
@@ -76,7 +76,7 @@ ADDONS = dict(backup="Backup") | ADDONS         # before the routines: "what's s
 ADDONS["onair"] = "Onair"
 ADDONS["keys"] = "Keys"             # late: the numbers, a canvas and a held key come before a plain "press"
 ADDONS["menuing"] = "Menuing"       # after the others: "add" and "open" mean other things first
-ADDONS["fields"] = "Fields"
+ADDONS["formfill"] = "Fields"
 ADDONS["windowing"] = "Windowing"         # after system: "show desktop" and "bring them back" are answered there
 
 
@@ -178,7 +178,7 @@ def hears(addon, name):
 
 
 # In these a few words ("more", "the third one", "faster", "down", "click") mean what he did last, so the one he used last is asked first, before the order above.
-LATELY, LASTS = ("quiz", "pointat", "digits", "pointer", "scrolls", "outline", "menuing", "windowing", "fields", "listen", "captions"), 120        # seconds
+LATELY, LASTS = ("quiz", "pointat", "digits", "pointer", "scrolls", "headings", "menuing", "windowing", "formfill", "listen", "captions"), 120        # seconds
 
 
 class Host:

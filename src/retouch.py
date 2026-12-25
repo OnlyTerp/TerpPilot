@@ -137,7 +137,7 @@ def readings(said, dictating=False):
     out = []
 
     def add(act, sure, open_=False, **more):
-        out.append(dict(do="amend", act=act, **more) | (dict(sure=True) if sure else {}) | (dict(open=True) if open_ else {}))
+        out.append(dict(do="retouch", act=act, **more) | (dict(sure=True) if sure else {}) | (dict(open=True) if open_ else {}))
     if not 0 < len(t.split()) < 40 or re.search(r"[.!?;] ", t) or dictating and ASKS.match(str(said)):          # "Could you delete the last line?" is a question to whom he writes to
         return []
     if m := UNSELECT.fullmatch(t):
@@ -860,7 +860,7 @@ def first(steps, st):
 
 # ---- the add-on -----------------------------------------------------------------------
 class Amend:
-    DO, PROMPT = {"amend"}, ""          # said in fixed ways, and none of them needs a model
+    DO, PROMPT = {"retouch"}, ""          # said in fixed ways, and none of them needs a model
     WHOLE = True                        # what is written is written as he said it
 
     def __init__(self, host):
@@ -938,7 +938,7 @@ def spoken(d, text):
         d.show(d.text, True)
         return undone(d)
     if d.picked and words.SCRATCH.match(plain) and not whole:
-        steps = [dict(do="amend", act="unselect" if re.search(r"\b(?:undo|forget)\b", plain) else "delete", what=["that"])]
+        steps = [dict(do="retouch", act="unselect" if re.search(r"\b(?:undo|forget)\b", plain) else "delete", what=["that"])]
     if not steps and not d.picked or d.held():
         return False
     try:
@@ -960,12 +960,12 @@ def spoken(d, text):
             to = dictate.written(text, d.own, d.ordinary)
             if not to.strip(" .,"):             # "Um." It stays selected
                 return True
-            step = dict(do="amend", act="replace", what=["that"], to=to, said=True)
+            step = dict(do="retouch", act="replace", what=["that"], to=to, said=True)
         if not step:
             return False
     except Exception as e:                      # then it is typed, as before
         if not isinstance(e, (dictate.NoBox, Trouble)):
-            d.s.log("note", text=f"amend: {e!r}"[:200])
+            d.s.log("note", text=f"retouch: {e!r}"[:200])
         d.picked = False
         return False
     try:
@@ -974,7 +974,7 @@ def spoken(d, text):
         told = "That needs your yes, so say it without dictating"
     except Exception as e:
         if not isinstance(e, (Trouble, dictate.NoBox)):
-            d.s.log("note", text=f"amend: {e!r}"[:200])
+            d.s.log("note", text=f"retouch: {e!r}"[:200])
         told = str(e) if isinstance(e, (Trouble, dictate.NoBox)) else "That did not work. Look at the text"
     now = getattr(place, "state", None)
     renew(d, now)
@@ -1002,7 +1002,7 @@ def undone(d):
     except (undo.Left, undo.Gone) as e:
         told = str(e).rstrip(".") or "It is as it was already"
     except Exception as e:
-        d.s.log("note", text=f"amend: {e!r}"[:200])
+        d.s.log("note", text=f"retouch: {e!r}"[:200])
         told = "I could not put it back"
     past and past.drop(deed)
     try:                                        # the cursor may stand in the middle of a sentence

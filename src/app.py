@@ -886,7 +886,7 @@ class Session:
         if self.state != "live":
             return
         self.state, self.desktop.eager, self.goes_on = "idle", False, kept
-        for one in ("count", "fields"):         # also when he dictates in the middle of it
+        for one in ("count", "formfill"):         # also when he dictates in the middle of it
             door.ask(self.host, one, "stop")
         p = self.pending
         if p and kept:                          # it was heard in this call. In the next one a yes may be about anything, so it is asked again first
@@ -1064,8 +1064,8 @@ class Session:
     # ---- ways of listening ------------------------------------------------
     def taker(self, what):
         """Who takes his words while the mode is "count": the way through a form, if he is on one, or else the count. As door.ask wants it."""
-        fields = getattr(self.host, "fields", None)
-        return ("fields", "walk." + what) if fields and (door.ask(self.host, "fields", "walk.on", broke=False, wait=.5) or not getattr(self.host, "count", None)) else ("count", what)
+        walks = getattr(self.host, "formfill", None)
+        return ("formfill", "walk." + what) if walks and (door.ask(self.host, "formfill", "walk.on", broke=False, wait=.5) or not getattr(self.host, "count", None)) else ("count", what)
 
     def set_mode(self, to, line="", sub=None):
         """"" as always; hush: works, says nothing; hold: he is talking to somebody else; dictate: what he says is typed."""

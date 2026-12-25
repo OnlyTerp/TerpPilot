@@ -6,7 +6,7 @@ from here import LAB, ROOT
 import ctypes as c, os, sys
 from ctypes import wintypes as w
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import amend, digits, dwell, fields, glide, keys, menuing, native, outline, page, pointer, scrolls, windowing          # all of them, because they share native.u and the last to set a type wins
+import retouch, digits, dwell, formfill, glide, keys, menuing, native, headings, page, pointer, scrolls, windowing          # all of them, because they share native.u and the last to set a type wins
 bad = []
 
 
@@ -39,9 +39,9 @@ try:
 finally: u.DestroyMenu(menu); u.DestroyWindow(h)
 
 # ---- Microsoft's numbers: learn.microsoft.com, "Property / Pattern / Text Attribute Identifiers" -----------------------------
-WANT = {"UIA_FontWeightAttributeId": (40007, amend.WEIGHT["b"]), "UIA_IsItalicAttributeId": (40014, amend.WEIGHT["i"]), "UIA_UnderlineStyleAttributeId": (40030, amend.WEIGHT["u"]),
-        "UIA_AriaRolePropertyId": (30101, outline.ROLE), "UIA_AriaPropertiesPropertyId": (30102, outline.MARKS), "UIA_LevelPropertyId": (30154, outline.LEVEL), "UIA_LandmarkTypePropertyId": (30157, outline.LAND), "UIA_LocalizedLandmarkTypePropertyId": (30158, outline.LANDED), "UIA_HeadingLevelPropertyId": (30173, outline.HEADING),
-        "UIA_IsRequiredForFormPropertyId": (30025, fields.REQUIRED), "UIA_FullDescriptionPropertyId": (30159, fields.ERRORS), "UIA_PositionInSetPropertyId": (30152, fields.POSITION), "UIA_HelpTextPropertyId": (30013, fields.HELP),
+WANT = {"UIA_FontWeightAttributeId": (40007, retouch.WEIGHT["b"]), "UIA_IsItalicAttributeId": (40014, retouch.WEIGHT["i"]), "UIA_UnderlineStyleAttributeId": (40030, retouch.WEIGHT["u"]),
+        "UIA_AriaRolePropertyId": (30101, headings.ROLE), "UIA_AriaPropertiesPropertyId": (30102, headings.MARKS), "UIA_LevelPropertyId": (30154, headings.LEVEL), "UIA_LandmarkTypePropertyId": (30157, headings.LAND), "UIA_LocalizedLandmarkTypePropertyId": (30158, headings.LANDED), "UIA_HeadingLevelPropertyId": (30173, headings.HEADING),
+        "UIA_IsRequiredForFormPropertyId": (30025, formfill.REQUIRED), "UIA_FullDescriptionPropertyId": (30159, formfill.ERRORS), "UIA_PositionInSetPropertyId": (30152, formfill.POSITION), "UIA_HelpTextPropertyId": (30013, formfill.HELP),
         "UIA_RuntimeIdPropertyId": (30000, page.RUNTIME), "UIA_ScrollVerticallyScrollablePropertyId": (30058, page.SCROLLS), "UIA_IsTextEditPatternAvailablePropertyId": (30149, page.CANTYPE), "UIA_IsTextPatternAvailablePropertyId": (30040, 30040),
         "UIA_ScrollPatternId": (10004, 10004), "UIA_GridPatternId": (10006, 10006), "UIA_SelectionItemPatternId": (10010, 10010), "UIA_TablePatternId": (10012, 10012), "UIA_TextPatternId": (10014, 10014), "UIA_ScrollItemPatternId": (10017, 10017)}
 for n, (right, ours) in WANT.items(): check(f"{n} is {right}", ours == right, ours)

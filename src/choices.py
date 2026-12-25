@@ -90,8 +90,8 @@ PARTS["pointat"] = "What you point at", "\"Copy this\", \"delete these three\", 
 PARTS["scrolls"] = "Scrolling", "Half a page or three, sideways, or only the sidebar or a list. A little more goes on from there"
 PARTS["react"] = "The right moment", "Presses something the moment it appears, one target after another if you like, and plays 2048"
 PARTS["spelling"] = ("Spelling", "Say spell and the letters, or spell mode. Spell that says a word letter by letter")
-PARTS["amend"] = "Editing by voice", "Select the last sentence, replace Tuesday with Thursday, all caps that. Also while you dictate"
-PARTS["fields"] = "Forms, field by field", "Next field, what is still empty, or go through this form with me. It never sends the form"
+PARTS["retouch"] = "Editing by voice", "Select the last sentence, replace Tuesday with Thursday, all caps that. Also while you dictate"
+PARTS["formfill"] = "Forms, field by field", "Next field, what is still empty, or go through this form with me. It never sends the form"
 
 
 PARTS["pointer"] = ("The mouse by voice", "Say mouse left, then stop, then click. Also drag from here, and where is the mouse")
@@ -99,7 +99,7 @@ PARTS["dwell"] = ("Clicking by resting", "Say click when I rest the mouse, for w
 PARTS["keys"] = ("The keyboard by voice", "Say press enter, press tab three times or press control shift T. Asks before the same keys as ever")
 PARTS["menuing"] = ("Menus and lists by voice", "Say open the File menu, the third one, right click on a file, or select the first three")
 PARTS["windowing"] = ("Windows by voice", "Say what windows are open, next window, make the window bigger or what is on the taskbar")
-PARTS["outline"] = ("A page by its headings", "Reads out headings, links, buttons and tables, goes to the one you name, and tells you where you are")
+PARTS["headings"] = ("A page by its headings", "Reads out headings, links, buttons and tables, goes to the one you name, and tells you where you are")
 PARTS["digits"] = ("Numbers on buttons", "Say show numbers, then click 14. Grid does it where there are no buttons")
 PARTS["barsize"] = "Its own size", "Say make your text bigger, normal size again, or stronger contrast on the bar"
 

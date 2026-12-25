@@ -88,10 +88,10 @@ TESTS.insert(8, "callers_test.py"); STRICT.add("callers")
 TEXT = {".py", ".md", ".toml", ".json", ".js", ".cjs", ".mjs", ".html", ".css", ".ps1", ".cmd", ".yml", ".txt", ".svg", ".java", ".cs", ""}
 TESTS.append("gamefeed_test.py")
 TESTS.insert(9, "veil_test.py"); STRICT.add("veil")          # with "window" it opens a real Chrome and a real Edge
-TESTS.append("amend_test.py")
+TESTS.append("retouch_test.py")
 TESTS.append("ordinarytalk_test.py")
 TESTS.append("keys_test.py"); STRICT.add("keys")
-TESTS.append("fields_test.py")
+TESTS.append("formfill_test.py")
 TESTS.append("handsfree_guide_test.py")
 TESTS.append("readalong_test.py")
 TESTS.insert(12, "oddpcs_test.py")
@@ -105,7 +105,7 @@ TESTS.append("users_langs_test.py")       # short commands in the five other lan
 TESTS.append("saves_test.py")
 TESTS.append("handsfree_clash_test.py")
 TESTS.append("barsize_test.py")
-ELSEWHERE["amend"] = ELSEWHERE["scrolls"] = ELSEWHERE["digits"] = "Chrome and a hidden desktop"; ELSEWHERE["windowing"] = "a hidden desktop"          # their windows: lab/hidden.py says which part of them that is
+ELSEWHERE["retouch"] = ELSEWHERE["scrolls"] = ELSEWHERE["digits"] = "Chrome and a hidden desktop"; ELSEWHERE["windowing"] = "a hidden desktop"          # their windows: lab/hidden.py says which part of them that is
 TESTS.append("scrolls_test.py")
 TESTS.append("brisk_test.py")
 TESTS.append("users_yes_test.py"); STRICT.add("users_yes")
@@ -371,7 +371,7 @@ def whole():
 # ---- the tests ---------------------------------------------------------------------
 GOING = set()
 TESTS.append("oneword_test.py")
-TESTS.append("outline_test.py"); STRICT.add("outline"); ELSEWHERE["outline_real"] = "Chrome and a hidden desktop"
+TESTS.append("headings_test.py"); STRICT.add("headings"); ELSEWHERE["headings_real"] = "Chrome and a hidden desktop"
 ELSEWHERE["dwell_real"] = "Chrome and a hidden desktop"
 TESTS += ["launch_test.py", "sight_test.py rules", "strokes_test.py rules"]
 TESTS += ["idle_test.py", "field_test.py"]

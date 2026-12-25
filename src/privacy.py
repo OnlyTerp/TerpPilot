@@ -552,7 +552,7 @@ class Privacy:
                     held.append("system.json")
             elif name == "listen":
                 a.forget()
-            elif name in ("inbox", "hearsay", "captions", "outline"):
+            elif name in ("inbox", "hearsay", "captions", "headings"):
                 a.forget()
             elif name == "memory":
                 held += a.lately(since)

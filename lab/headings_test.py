@@ -1,12 +1,12 @@
 """A page by its structure: what is understood and what is left alone, what is said, and what is pressed.
 
-    python lab/outline_test.py        no window, no model: a made-up page behind the real add-on, and a made-up window behind the real hands. The real page is in outline_real_test.py
+    python lab/headings_test.py        no window, no model: a made-up page behind the real add-on, and a made-up window behind the real hands. The real page is in headings_real_test.py
 """
 from here import LAB, ROOT, SCRATCH
 import os, sys
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import native, outline, pilot, plain, tongue
+import native, headings, pilot, plain, tongue
 from pc import Trouble
 bad = []
 native.u.IsWindow = lambda h: True              # the windows below are only made up, and they are there all the time
@@ -36,7 +36,7 @@ class Table:                        # stands in for the grid that Windows gives
 
 
 def grid(rows, tops):
-    class Stand(outline.Grid):
+    class Stand(headings.Grid):
         def tops(self): return tops
     el = Fake(GetCurrentPattern=lambda n: Fake(QueryInterface=lambda i: Table(rows)))
     return Stand(el)
@@ -56,7 +56,7 @@ class Shop:
         self.words = {"Pricing": "Pricing\nAll prices are in pounds. Tax is in them.\nLamps\n" + " ".join(f"This is sentence number {n} about what a lamp costs and why." for n in range(20)), "Shipping costs": "Shipping costs\nFree over fifty pounds.", "Contact and help": "Contact\nand help\nWrite to us."}
 
 
-class Tree(outline.Tree):
+class Tree(headings.Tree):
     """The page above in the place of Windows' answers. All that decides is the real one."""
     page = None
     def __init__(self, window):
@@ -76,7 +76,7 @@ class Tree(outline.Tree):
 
 def add_on(page=None):
     Tree.page = page or Shop(); quiet = []
-    o = outline.Outline(Fake(terppilot=Fake(guest=None, check=lambda: None, halted=False), private=lambda: quiet.append(1), quiet=quiet)); o.TREE = Tree; return o
+    o = headings.Outline(Fake(terppilot=Fake(guest=None, check=lambda: None, halted=False), private=lambda: quiet.append(1), quiet=quiet)); o.TREE = Tree; return o
 
 
 def ask(o, text, window=None):
@@ -84,7 +84,7 @@ def ask(o, text, window=None):
     window = window or Web(); window.stir = lambda: None; step = o.quick(text, window)
     if not step: return None
     try: said = o.serve(step, window)
-    except outline.Unsure as e: said = f"(the planner: {e})"
+    except headings.Unsure as e: said = f"(the planner: {e})"
     except (Trouble, pilot.Stop) as e: said = f"(refused: {e})"
     o.told(step); o.noted(text, dict(steps=[step], status="done")); return said
 
@@ -116,7 +116,7 @@ def understood():
     check("no window, no answer", o.quick("read the headings", None) is None)
     o.host.terppilot.guest = 1; check("another program does not walk about in his page", q("read the headings") is None); o.host.terppilot.guest = None
     tongue.use("de"); check("what it answers is English, so in another language the planner does it", q("next heading") is None); tongue.use("en")
-    check("only on his own word", "Only the user" in fails(lambda: o.serve(dict(do="outline", act="wipe"), Web())))
+    check("only on his own word", "Only the user" in fails(lambda: o.serve(dict(do="headings", act="wipe"), Web())))
     check("every step has a line for the bar", all(o.told(dict(act=a, kind="link", way="next", name="x")) for a in "list more move go part section table row column where pick it".split()))
 
 
@@ -204,7 +204,7 @@ def reading():
     g = grid([["Ada", "1"], ["Bo", "2"], ["Cy", "3"]], []); check("a table without headings", g.rows == 3 and g.says(0) == "Row 1. Ada; 1." and g.column("price") is None and g.column("2") == 1)
     g = grid([["Name", "Age"], ["Bo", "2"]], []); check("one that does not say so, and he does", g.column("age") == 1 and g.rows == 1 and g.says(0) == "Row 1. Name: Bo; Age: 2.")
     g = grid([[f"c{n}" for n in range(30)], ["x" * 50] * 30], []); check("a very wide row is cut", len(g.says(1)) < 420 and "more columns" in g.says(1), g.says(1))
-    check("no longer than one can listen to", max(map(len, outline.pieces("word " * 500))) <= 1.5 * outline.SAID + 1)
+    check("no longer than one can listen to", max(map(len, headings.pieces("word " * 500))) <= 1.5 * headings.SAID + 1)
 
 
 def pressing():
@@ -265,14 +265,14 @@ def pressing():
 
 
 def pieces():
-    e = lambda **k: Fake(GetCachedPropertyValue=lambda p: k.get("props", {}).get(p), CachedBoundingRectangle=Fake(left=1, top=2, right=3, bottom=4), CachedControlType=k["kind"], CachedName=k.get("name", ""), CachedIsEnabled=True); it = outline.Tree.item
-    R, H, M, L, D = outline.ROLE, outline.HEADING, outline.MARKS, outline.LAND, outline.LANDED
+    e = lambda **k: Fake(GetCachedPropertyValue=lambda p: k.get("props", {}).get(p), CachedBoundingRectangle=Fake(left=1, top=2, right=3, bottom=4), CachedControlType=k["kind"], CachedName=k.get("name", ""), CachedIsEnabled=True); it = headings.Tree.item
+    R, H, M, L, D = headings.ROLE, headings.HEADING, headings.MARKS, headings.LAND, headings.LANDED
     check("a heading by the page's own word", (x := it(e(kind=50020, name="Pricing", props={R: "heading", M: "level=3;readonly=true", H: 80050})))["kind"] == "heading" and x["level"] == 3, x)
     check("a heading by Windows' word", (x := it(e(kind=50020, name="Display", props={H: 80052})))["level"] == 2 and x["kind"] == "heading", x)
     check("plain text is none of it", it(e(kind=50020, name="Hello", props={H: 80050})) is None and it(e(kind=50020, props={R: "heading"})) is None)
     check("the large parts", [it(e(kind=50026, name=n, props={L: l, R: r, D: r}))["name"] for n, l, r in (("", 80002, "main"), ("Site", 80003, "navigation"), ("", 80000, "contentinfo"), ("Basket", 80000, "region"))] == ["main part", "navigation (Site)", "foot of the page", "Basket"])
-    check("where a page ends and another begins", outline.re.sub(r"#[^/]*$", "", "https://a.b/c#pricing") == "https://a.b/c" and outline.re.sub(r"#[^/]*$", "", "https://a.b/#inbox/1") == "https://a.b/#inbox/1")
-    check("the name of a heading over two lines", outline.words_after("Contact\nand help\nWrite", "Contact and help") == "Write" and outline.words_after("Other", "Contact") == "Other" and outline.words_after("Contact", "Contact") == "")
+    check("where a page ends and another begins", headings.re.sub(r"#[^/]*$", "", "https://a.b/c#pricing") == "https://a.b/c" and headings.re.sub(r"#[^/]*$", "", "https://a.b/#inbox/1") == "https://a.b/#inbox/1")
+    check("the name of a heading over two lines", headings.words_after("Contact\nand help\nWrite", "Contact and help") == "Write" and headings.words_after("Other", "Contact") == "Other" and headings.words_after("Contact", "Contact") == "")
 
 
 if __name__ == "__main__":

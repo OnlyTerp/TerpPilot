@@ -10,7 +10,7 @@ from here import LAB, ROOT
 import os, re, sys, tempfile, threading, time, types
 from pathlib import Path
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
-import access, amend, glide, host, listen, menuing, parts, pilot, reflex, scrolls, words
+import access, retouch, glide, host, listen, menuing, parts, pilot, reflex, scrolls, words
 Fake, bad, DOCS = types.SimpleNamespace, [], Path(LAB).parent / "docs"
 
 
@@ -81,34 +81,34 @@ class Session:
 
 
 class Box:
-    """The box with the cursor, as amend.py reads it."""
+    """The box with the cursor, as retouch.py reads it."""
     text = "Hello Sam. We meet on Tuesday at 3. Bring the red folder."
     def __init__(self, host): pass
     def id(self): return 1
-    def read(self, line=False): return amend.State(self.text, 22, 29, line=(0, len(self.text)))
+    def read(self, line=False): return retouch.State(self.text, 22, 29, line=(0, len(self.text)))
 
 
 def load():
     """All parts, in their order. A folder of its own keeps them from anything he has."""
     global S, A
     S = Session(); S.host.fill(S.host.addons, host.ADDONS, parts.now())
-    A = S.host.addons; amend.Place = Box
+    A = S.host.addons; retouch.Place = Box
 
 
 def before(state=""):
     """Nothing is up and nothing was said just now, but for this one thing."""
-    glide.now = None; A["digits"].shown, A["digits"].gone = None, 0.0; A["pointer"].spoken, A["pointer"].held = -1e9, None; A["windowing"].at = A["outline"].when = 0.0; A["menuing"].now = A["scrolls"].last = A["listen"].book = None
-    A["listen"].reading = False; A["fields"].offered, A["dwell"].on, A["barsize"].changed, access.wants["size"] = (0.0, 0, None, []), None, -1e9, 100; now, window = time.time(), Page(); Desktop.now, S.lastly = window, "Hello there."
+    glide.now = None; A["digits"].shown, A["digits"].gone = None, 0.0; A["pointer"].spoken, A["pointer"].held = -1e9, None; A["windowing"].at = A["headings"].when = 0.0; A["menuing"].now = A["scrolls"].last = A["listen"].book = None
+    A["listen"].reading = False; A["formfill"].offered, A["dwell"].on, A["barsize"].changed, access.wants["size"] = (0.0, 0, None, []), None, -1e9, 100; now, window = time.time(), Page(); Desktop.now, S.lastly = window, "Hello there."
     items = [dict(id=(n,), name=x, kind="link", off=False) for n, x in enumerate(("Prices", "News", "Help"), 1)]
     if state in ("numbers", "grid"): A["digits"].shown = Fake(grid=[(0, 0, 900, 900)] if state == "grid" else None, marks={n: dict(label="") for n in range(1, 60)}, hwnd=1)
     elif state == "mouse": A["pointer"].spoken = time.monotonic()
     elif state == "gliding": glide.now = Fake(end=threading.Event(), way=(1, 0), pace=1)
     elif state == "dragging": A["pointer"].held = dict(since=time.monotonic(), hwnd=1, at=(5, 5), frame=None, name="Budget")
     elif state == "windows": A["windowing"].at, A["windowing"].told_, A["windowing"].here = now, [(1, 1), (2, 2), (3, 3)], 1
-    elif state in ("links", "table"): o = A["outline"]; o.when, o.last, o.kind, o.talk = now, 1, "link", Fake(what="link", those=items, n=9, at=3); o.places[1] = dict(id=(1,), table=state == "table")
+    elif state in ("links", "table"): o = A["headings"]; o.when, o.last, o.kind, o.talk = now, 1, "link", Fake(what="link", those=items, n=9, at=3); o.places[1] = dict(id=(1,), table=state == "table")
     elif state == "menu": A["menuing"].now = menuing.Offer(window, "page", ["New", "Open", "Save as"])
     elif state == "list": A["menuing"].now = menuing.Offer(window, "rows", ["Budget", "Letter", "Notes", "Plan"])
-    elif state == "choices": A["fields"].offered = now, 1, (3,), ["Small", "Medium", "Large"]
+    elif state == "choices": A["formfill"].offered = now, 1, (3,), ["Small", "Medium", "Large"]
     elif state == "reading": A["listen"].book = b = listen.Book("Shop", window.url, [(False, "One. Two. Three.")]); b.at, b.when, b.hwnd = 1, time.monotonic(), 1; A["listen"].reading = True
     elif state == "paused": before("reading"); A["listen"].reading = False
     elif state == "resting": A["dwell"].on = object()
@@ -133,8 +133,8 @@ def takes(said, state=""):
 
 # ---- the guide --------------------------------------------------------------------
 # heading: the parts its phrases may go to. "short", "mode", "stop" and "bye" are those of reflex.py and words.py, which belong to no part
-PARTS = {"Three ways in": "numbers narrate outline windowing barsize ease patience hello stop", "Setting it up, with a helper": "numbers stop", "Always": "stop short hello narrate mode bye", "Press anything by its number": "numbers", "The mouse": "pointer dwell stop",
-         "The keyboard": "keyboard sys amend", "Write and correct": "amend spell mode", "Read and get around": "narrate listen outline scrolls short web", "Forms": "field stop", "Menus and lists": "menuing", "Windows": "windowing short sys", "Easier to see, hear and type": "barsize ease",
+PARTS = {"Three ways in": "numbers narrate headings windowing barsize ease patience hello stop", "Setting it up, with a helper": "numbers stop", "Always": "stop short hello narrate mode bye", "Press anything by its number": "numbers", "The mouse": "pointer dwell stop",
+         "The keyboard": "keyboard sys retouch", "Write and correct": "retouch spell mode", "Read and get around": "narrate listen headings scrolls short web", "Forms": "field stop", "Menus and lists": "menuing", "Windows": "windowing short sys", "Easier to see, hear and type": "barsize ease",
          "More time to speak": "patience", "What it asks before it does it": "keyboard pointer windowing numbers", "What does not work yet": "sys narrate"}
 # what means something only after something else: the state it needs, under its heading
 AFTER = {"Three ways in": dict(numbers="click 14"),

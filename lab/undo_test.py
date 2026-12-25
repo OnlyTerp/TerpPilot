@@ -123,7 +123,7 @@ S.terppilot.past = undo.Past()
 def looked():
     """Only asked about a form, a menu or its own size: "undo that" still means what was done before."""
     past, me = undo.Past(), type("Me", (), dict(host=type("Host", (), dict(addons={}, owner=staticmethod(lambda do: None))))); me.past = past; past.add("text", "the text", lambda: None)
-    for do, act in dict(field="empty", menuing="look", barsize="tell", patience="how", outline="list", scrolls="").items(): undo.after(me, dict(do=do, act=act), None, (past.count, None))
+    for do, act in dict(field="empty", menuing="look", barsize="tell", patience="how", headings="list", scrolls="").items(): undo.after(me, dict(do=do, act=act), None, (past.count, None))
     return [d.said for d in past.done] == ["the text"]
 check("what was only looked at does not stand in front of what was done", looked)
 check("volume, undo that", lambda: go("volume to 60") and his[0] == 60 and go("undo that") and his == [20, False])
