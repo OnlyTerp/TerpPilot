@@ -184,6 +184,16 @@ def more(P, tab, box, shows, flow, said):
                 try: why = said(lambda: put(box("Readme"), "1. milk\n2. eggs\nThanks"))
                 finally: delattr(P, moment)
                 now = tab.js("readme.value"); check(f"Readme, {how}: he clicks at letter {spot} of the same box {'before' if moment != 'chord' else 'after'} the sign is marked: not a letter is taken away, and he is told", not left and now.startswith("Dear Ada, my own words") and "\n1. milk\n2. eggs\n" in now and "another line" in why, (left, now, why))
+    # or into another box, right after the sign was marked: there the last letter of his would go
+    for how, put in (("at once", lambda r, t: P.add(r, t)), ("while it is written", lambda r, t: flow(r, t, True))):
+        tab.js("readme.value='Dear Ada';plain.value='DRAFT'"); real, left = P.chord, [1]
+        def goes(keys):
+            real(keys)
+            if left and keys == "shift+home": left.pop(); tab.js("plain.focus();plain.setSelectionRange(5,5)"); time.sleep(.08)
+        P.chord = goes
+        try: why = said(lambda: put(box("Readme"), "1. milk\n2. eggs\nThanks"))
+        finally: del P.chord
+        now = tab.js("plain.value"); check(f"Readme, {how}: he clicks into another box after the sign is marked: nothing is taken away there", not left and now == "DRAFT", (left, now, why, tab.js("readme.value")))
     # he clicks beside the box, in a dialog that can have the cursor itself, or on a button of the editor
     tab.js("window.ask=document.createElement('div');ask.setAttribute('role','dialog');ask.tabIndex=-1;ask.got=[];notes.before(ask);ask.append(notes);const b=document.createElement('button');b.id='bold';b.textContent='Bold';ask.append(b);ask.addEventListener('keydown',e=>{if(e.target!=notes)ask.got.push(e.key)});ask.addEventListener('keypress',e=>{if(e.target!=notes)ask.got.push(e.key)});show()")
     for where in ("ask", "bold"):
@@ -243,6 +253,7 @@ def more(P, tab, box, shows, flow, said):
     for text, want in (("- [x] eggs", "- milk\n- [x] eggs"), ("- [ ] eggs", "- milk\n- [ ] eggs"), ("1. step", "- milk\n1. step"), ("\nHi", "- milk\nHi")):
         for how, put in (("at once", lambda r, t: P.add(r, t)), ("while it is written", lambda r, t: flow(r, t, True))):
             tab.js("readme.value='- milk\\n- [ ] '"); time.sleep(.2); why = said(lambda: put(box("Readme"), text)); check(f"Readme, {how}: {text!r} behind a box to tick that waits", not why and shows("Readme") == want, (why, shows("Readme")))
+            tab.js("readme.value='- milk\\n-\\n   '"); time.sleep(.2); why = said(lambda: put(box("Readme"), "- jam")); now = tab.js("readme.value"); check(f"Readme, {how}: a line of spaces behind the sign: that one waits for nothing, and the new line keeps its own", not why and now.startswith("- milk\n-\n   ") and now.endswith("\n- jam"), (why, now))
     # dots that are drawn, and texts that themselves begin with something like a sign
     for how, put in ways:
         for text in ("- *important*\n- eggs", "- -5 degrees\n- -7 degrees\n- 3 degrees", "- [ ] milk\n- [ ] eggs\n- [x] tea", "- milk\n1. step", "- milk\n1. step\n2. next\n3. last", "1. step\n2. next\n- milk\n- eggs"):

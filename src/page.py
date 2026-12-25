@@ -1998,7 +1998,10 @@ class Page(Window):
             if self.further_up(box):
                 raise Stop(HIS)
             self.chord("shift+home")
-            if not self.only_a_sign(box):
+            sign = self.only_a_sign(box)
+            if self.astray(box):                # he can have clicked somewhere else since, and there a letter of his would go
+                raise Astray("the cursor went somewhere else while I was typing, so I stopped there")
+            if not sign:
                 self.key("right")               # what was marked is not any more, and the cursor is where he put it
                 raise Stop(HIS)
             self.key("backspace")
@@ -2043,8 +2046,9 @@ class Page(Window):
         return ""
 
     def waits(self, box, had):
-        """Does it end with the sign of a list and nothing behind it, so that what comes belongs there? "5." alone is only that if a space follows, and the box says whether one does."""
-        return bool(READY.search(had)) and (self.bare_line(box)[-1:].isspace() or had[-1] in "\u2022\u25e6\u25aa\u2023")
+        """Does it end with the sign of a list and nothing behind it, so that what comes belongs there? "5." alone is only that if a space follows, and the box says whether one does. A line with nothing but spaces under it is a line of its own."""
+        bare = self.bare_line(box)
+        return bool(READY.search(had)) and (bare[-1:].isspace() or had[-1] in "\u2022\u25e6\u25aa\u2023") and not (bare and not bare.strip())
 
     def so_far(self, box, had):
         """What its last line has in it already. An editor can leave out the space behind a sign that waits."""
