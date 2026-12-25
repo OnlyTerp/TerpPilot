@@ -114,7 +114,7 @@ ODD = re.compile(r"[+#@$%&/\\*=<>]")                # "C++" and "$SOL" do not su
 HOMEPAGE = re.compile(r"(?:(?:go|take me|bring me|get me)(?: back)?(?: over)? to |open |show me )?(?:the |my )?(?:(?:home ?page|home|main page|front page) (?:of|on|for) (?:the )?([a-z ]+)|([a-z ]+?)(?:'s)? (?:home ?page|main page|front page))")
 VERBS = re.compile(rf"^{VERB}\b")
 DANGLING = {"should", "could", "would", "can", "will", "if", "and", "but", "or", "because", "when", "while", "we", "i", "you", "they", "he", "she", "was", "is", "are", "be", "not", "don't", "never", "think", "want", "maybe", "about", "than", "then", "so"}
-CORRECTS = re.compile(r"^(?:(?:oh|uh|um|no|wait|okay|ok) )*(?:no|wait|actually|i mean|i meant|sorry|never ?mind|not that|instead|rather|don't)\b")
+CORRECTS = re.compile(r"^(?:(?:oh|uh|um|uhm|er|ah|hm+|well|so|and|or|yeah|no|wait|okay|ok) )*(?:no|nah|nope|wait|actually|i mean|i meant|sorry|never ?mind|not that|instead|rather|don't|oops|whoops|hold on|hang on|my (?:bad|mistake)|on second thoughts?|(?:scratch|cancel|undo|forget|drop) (?:that|it)|make (?:that|it (?=\d|(?:" + "|".join([*NUMBERS, *TENS]) + r")\b)))\b|^.*\binstead(?: (?:please|thanks|thank you))*$")
 UNFINISHED = {"the", "a", "an", "my", "to", "on", "of", "in", "for", "at", "with", "this", "that", "new", "um", "uh", "like"}     # more is coming
 JOINED = re.compile(r"\b(?:and|then|but)\b")
 LISTED = re.compile(r"(?:(?:chat|dms?|conversation|messages) with )(.+)|(?!(?:new|group|voice|video|live|private|direct|next|last|first|other|same|this|that) \w+$)(.+) (?:channel|chat|dms?|conversation|playlist)")

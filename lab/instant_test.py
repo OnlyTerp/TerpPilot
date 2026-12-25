@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT), str(ROOT / "lab")]; sys.stdout.reconfigure(encoding="utf-8")
-import draw, effects, pilot, reflex, words
+import draw, effects, pilot, reflex, tongue, words
 good = bad = 0
 
 
@@ -162,6 +162,33 @@ for text in ("close this tap", "close the tap", "close the clothes tab", "on mut
 for text in ("delete dis", "erase dat", "clear dis", "send dis", "send dat message", "buy dis", "post dis", "undo dat", "yes dis", "do dat", "close dis"):
     check("nothing that erases, sends or answers is mended: " + text, not any(at_once(text, Elsewhere)) and reflex.plain(text).split()[-1] != "this" and words.verdict(text) == words.verdict(reflex.plain(text)), reflex.plain(text))
 check("more may come after it: mute dis(cord)", reflex.half("mute dis") and reflex.half("refresh dat"))
+
+# ---- he takes a word back: what he no longer wants is not done ---------------------------------------
+class Handy(Desktop):
+    def has(self, name): return name in ("discord", "calculator", "spotify")
+    def running(self, name): return dict(window_id=7) if self.has(name) else None
+def does_first(text):
+    """What is done before the brain is asked, by its kind and name."""
+    out = []
+    for piece in tongue.parts(text):
+        if not (r := reflex.find(piece, Page(), desktop=Handy())): return out + ["brain"]
+        out.append(f"{r.kind} {r.name}")
+    return out
+for text in ("Open Spotify. Um, my mistake, open Discord.", "Open Spotify. Open Discord instead.", "Close Spotify. Hang on, don't close it.",
+             "Open Discord and close Spotify. Don't close Spotify.", "Open Spotify and open Discord. Actually, never mind the first part.", "Pause it. Wait, don't pause it.", "Set the volume to 50. Hmm, make it 30.", "Open Spotify, no wait, Discord",
+             "Search for cats, no wait, dogs", "search for cats I mean dogs", "Search YouTube for cats. Sorry, dogs.", "Look for a hotel in Leeds, or rather Bath", "Search for cats. Search for dogs instead.", "Open Discord and then search for cats, no, dogs",
+             "Remind me in ten minutes to call Sam, no, Anna", "Remind me to call Sam, I mean Anna, in ten minutes", "Remind me at nine to call Sam, sorry, Anna", "Set a timer for 5 minutes for the pasta, sorry, the rice", "Remind me in ten minutes to call Sam. Actually, never mind.", "Open Spotify. Scratch that. Open Discord."):
+    got = does_first(text); check("taken back, so the brain hears all of it: " + text, got == ["brain"], got)
+for text in ("Open Discord, open Spotify.", "Open Discord. Right, now open Spotify.", "Can you open Discord, can you open Spotify", "Search for cats, search for dogs"):
+    got = does_first(text); check("two wishes, and none is dropped: " + text, got == ["brain"], got)
+for text, want in {"Close Spotify, sorry, close Discord": ["close discord"], "Open Spotify. Well, actually, open Discord.": ["app discord"], "Open Spot, open Spotify": ["app spotify"], "Can you open the, can you open Discord?": ["app discord"], "Go back, go back": ["page back"], "Open Discord. Okay, now open Spotify.": ["app discord", "app spotify"],
+                   "Sorry, open Discord.": ["app discord"], "No, open Discord.": ["app discord"], "Search for sorry by Justin Bieber": ["search results for sorry by justin bieber"], "Search for love actually": ["search results for love actually"],
+                   "Search for no country for old men": ["search results for no country for old men"], 'Search for "Yes, no, maybe"': ["search results for Yes, no, maybe"], "Search for Paris, Texas": ["search results for paris texas"],
+                   "Remind me in ten minutes to say sorry to Anna": ["timer 10 minutes, to say sorry to Anna"], "Scratch that.": ["erase erase"]}.items():
+    got = does_first(text); check("what he means is clear, so it is done at once: " + text, got == want, got)
+FORM = "Put 5 in the quantity of the lamp and save it"
+for text in ("Never mind the last part.", "Actually, never mind the saving.", "Sorry, put 6.", "I mean six.", "Not the lamp, the desk."): check("a change to what is being done: " + text, words.goes_on(FORM, text))
+for text in ("Never mind.", "Never mind the last part, stop.", "Stop.", "Open Spotify.", "Thanks."): check("  and this is none: " + text, not words.goes_on(FORM, text))
 
 # ---- talk that ends in the name of a button ----------------------------------------------------
 class Buttons(Page): body = [row(n, "Button", x) for n, x in enumerate("Like Follow Share Subscribe Save Post Reply Delete Home".split(), 1)]
