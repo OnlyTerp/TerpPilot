@@ -596,7 +596,7 @@ class Sight:
     def __init__(self):
         self.image = self.read = self.given = None      # the last picture, the one that was read, and the one the brain got
         self.rows, self.words, self.lock, self.sent = {}, "", threading.RLock(), 1.0
-        self.meant = {}                         # what was in the picture that the brain got: how each number looked there
+        self.meant, self.stood = {}, {}         # what was in the picture that the brain got: how each number looked there, and where it was
         self.reads = 0                          # how many different pictures were read
         self.cursor = None                      # where it stood in the picture of a Git Bash that was read
         self.place = None                       # where the picture that was read is on the screen, and how large everything is
@@ -684,7 +684,7 @@ class Sight:
         self.given = given = self.read
         high, wide = given.shape[:2]
         self.sent = f = min(1.0, 1400 / max(high, wide), (1.3e6 / (high * wide)) ** .5)
-        self.meant = {i: self.part(given, r["box"]) for i, r in rows.items()}
+        self.meant, self.stood = {i: self.part(given, r["box"]) for i, r in rows.items()}, {i: r["box"] for i, r in rows.items()}
         page = cv2.resize(given, None, fx=f, fy=f, interpolation=cv2.INTER_AREA) if f < 1 else given.copy()
         names = Counter(r["label"] for r in rows.values())
         small = {i: tuple(round(v * f) for v in r["box"]) for i, r in rows.items()}
@@ -736,7 +736,8 @@ class Sight:
             raise ValueError(f"that place is between {near[0]['id']} and {near[1]['id']}; give the number of the one you mean, or a place in the middle of it")
         hit = near[0] if near else hit
         if hit:
-            if told and not self.still(hit):
+            # In a list that moved by a line, another "Edit" stands at that place and looks the same. Its number says that it came from elsewhere
+            if told and (not self.still(hit) or max(abs(a - b) for a, b in zip(middle(hit["box"]), middle(self.stood[hit["id"]]))) > 5 * self.size):
                 raise ValueError("the picture has changed there since; look again")
             return dict(hit, called=said)
         e = 12 * self.size

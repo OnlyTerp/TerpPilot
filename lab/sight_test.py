@@ -396,6 +396,12 @@ def lines():
         for kind in ("Button", "Icon"):
             r = ready(table(names[:8]), table(names[1:9]), ("Dan", kind)); check(f"the list moved by a line since it was read, and the {kind} looks the same there: the right one is pressed", r[0] == "Dan" and 175 < r[1] < 195, r)
         r = ready(table(names[:8]), table(names[1:9]), ("Ada", "Button")); check("or none, when its line is gone", "changed since" in r, r)
+        def pointed(then, x):                       # at a place in Dan's line, and the list was scrolled after that picture was given
+            s = page[0] = Page(); s.see(table(names[:8])); s.drawn(s.rows); mine = s.see(then)
+            try: return mine[s.spot(dict(target="it", at=[x * s.sent, 228 * s.sent]), s.rows)["id"]]
+            except ValueError as e: return str(e)
+        for x, what in ((775, "button"), (868, "icon")):
+            r = pointed(table(names[:8]), x), pointed(table(names[1:9]), x); check(f"a place in a list that moved by a line since is not the same {what} of the next line", r[0] == "Dan" and "changed" in r[1], r)
     finally:
         sight.lines_in = real
     class Film(sight.Sight):                        # a window that shows what the time says
