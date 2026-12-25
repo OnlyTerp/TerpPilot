@@ -2907,7 +2907,8 @@ class Session:
                     return self.terppilot.run(goal, page, 8, self.desktop, [f"{who}: {t}" for who, t in talk if t], early, **(dict(went=went) if went else {}),
                                            **(dict(head=lambda known: self.all_said(head, known, slow)) if head else {}), **(dict(late=lambda: self.went_on(more)) if more else {}),
                                            **(dict(second=lambda: self.right_words(more)) if more and not self.alone and (head or upto == "whole") else {}))
-                deck.left.clear()               # what a watch or he himself has left behind is not this request's
+                deck.left.clear()               # what a watch, another agent or he himself has left behind is not this request's
+                deck.over[:] = None, []
                 try:
                     r = go()
                 finally:
