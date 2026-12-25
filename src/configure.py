@@ -225,6 +225,8 @@ def before():
 
 
 def toml(v):
+    if isinstance(v, list):                     # a table can stand in a list as well, as in extra = { plugins = [{ id = "web" }] }
+        return "[" + ", ".join(map(toml, v)) + "]"
     return "{ " + ", ".join(f"{json.dumps(k)} = {toml(x)}" for k, x in v.items()) + " }" if isinstance(v, dict) else json.dumps(v, ensure_ascii=False)
 
 

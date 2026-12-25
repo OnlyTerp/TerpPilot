@@ -33,4 +33,9 @@ with socket.create_server(("127.0.0.1", 0)) as door:
     said, _ = run("", "--brain", "local", "--address", f"127.0.0.1:{door.getsockname()[1]}", "--yes")
     check("a port where no web server answers: said in plain words, no traceback", "No model answers at" in said and "Traceback" not in said, said[-600:])
 
+# ---- a_table_in_a_list: OpenRouter takes its plugins like that. Without it the file could not be written any more, whatever he wanted to change
+had = '[brain]\nuse = "api"\nmaker = "openai"\nkey = "SOME_KEY"\nmodel = "a/b"\naddress = "https://openrouter.ai/api/v1"\nextra = { plugins = [{ id = "web", max_results = 3 }], stop = ["x", "é"] }\n'
+said, now = run(had, "--voice", "local")
+check("extra with a table in a list: another voice can still be chosen, and it stays", now["voice"]["use"] == "local" and now["brain"] == tomllib.loads(had)["brain"], (said, now))
+
 print(f"\n{good} of {good + bad}"); sys.exit(bool(bad))
