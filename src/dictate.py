@@ -642,6 +642,7 @@ class Dictation:
         self.s, self.on, self.key, self.own, self.count, self.wrong, self.neat = session, False, False, [], 0, "", False
         self.box, self.old, self.raw, self.text = None, "", "", ""       # old: written and settled; raw: the last sentences as heard; text: all of it as it should stand in the box
         self.sound, self.model, self.ending, self.simple = queue.Queue(), None, 0.0, {}
+        self.onto = None                            # the text that was changed a moment ago, if "even shorter" could be about it here: see onward.py
         self.mark, self.looked, self.asked = None, None, ""          # what is marked while the key is down, the look at it, and "undo that" or an order said after a tap
         self.where, self.before_that, self.lock = None, None, threading.RLock()     # the window he is in, and the one before it; add() and watch() are two threads
         self.kept = ""                              # all of it up to the last sentence that had to wait
@@ -684,6 +685,9 @@ class Dictation:
         import rewrite
         try:
             mark = rewrite.Marked(self.s)
+            if not mark.text:
+                import onward
+                self.onto = onward.further(self.s, mark)
             if mark.text:
                 self.mark = mark
                 if self.on and self.key and not self.text:
@@ -701,7 +705,8 @@ class Dictation:
     def order(self, text):
         """Is this an order about what is marked, and not words to type?"""
         import rewrite
-        return bool(self.mark and text and rewrite.order(text, self.mark.text))
+        import onward
+        return bool(text and (self.mark and (rewrite.order(text, self.mark.text) or onward.step(self.s, self.mark, text)) or not self.mark and self.onto and self.onto.order(text)))
 
     def front(self):
         return in_front(self.s)
@@ -888,11 +893,13 @@ class Dictation:
             self.asked = self.asked or self.text * self.order(self.text)
         if self.asked:
             import rewrite
-            said = (rewrite.undone(self) if self.asked != self.text else rewrite.change(self, self.mark, self.text)) or ("", "")
+            said = (rewrite.undone(self) if self.asked != self.text else rewrite.change(self, self.mark or self.onto, self.text)) or ("", "")
             if self.on:
                 self.on = False
                 self.s.dictated(*said)
             return
+        if self.text:
+            self.s.changed = None               # they go on with other words, so "shorter" is no longer about the text that was changed
         over = by_key and self.mark and self.mark.same()
         if by_key:
             self.show(self.text, True)
