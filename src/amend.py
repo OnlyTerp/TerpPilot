@@ -952,6 +952,9 @@ def spoken(d, text):
             if st.a == st.b:                    # he clicked somewhere else meanwhile
                 d.picked = False
                 return False
+            if why and any(s.get("sure") for s in steps):          # "replace the word chair with stool", and there is no chair: an order, and nothing to write over what is selected
+                d.tell(str(why), "Say what should stand there")
+                return True
             to = dictate.written(text, d.own, d.ordinary)
             if not to.strip(" .,"):             # "Um." It stays selected
                 return True

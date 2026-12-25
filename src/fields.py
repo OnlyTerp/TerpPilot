@@ -634,9 +634,16 @@ class Fields:
         return f"{f.name + ': ' if f.name else ''}{stop(short(form.value(f)))}"
 
     def do_clear(self, form, step):
-        if (name := step.get("name")) and len(some := {g.name for i in fits(name, [g.name for g in form.all]) if (g := form.all[i])}) > 1 and not ((now := self.current(form)) and now.name in some):
-            raise Trouble(f"there is more than one of that name: {many(sorted(some))}. Say which one")         # what is in the wrong one would be gone
-        f = self.this(form, step.get("name"))
+        if name := step.get("name"):            # what is in the wrong one would be gone: so not simply the next one of that name, as when he only goes there
+            some, now = [form.all[i] for i in fits(name, [g.name for g in form.all]) or fits(name, [g.row.get("hint") for g in form.all])], self.current(form)
+            if not some:
+                raise Unsure(f"there is no field called {name}")
+            if len(some) > 1 and now not in some:
+                names = sorted({g.name or name for g in some})
+                raise Trouble(f"there is more than one of that name: {many(names)}. Say which one" if len(names) > 1 else f"there are {len(some)} fields called {names[0]}. Go to the one you mean and say clear this field")
+            f = now if now in some else some[0]
+        else:
+            f = self.this(form)
         if f.his:
             raise Trouble("that one is yours, so I leave it alone")
         if f.kind == "choice" or f.kind == "list":
@@ -995,8 +1002,8 @@ class Walk:
                 self.show(f"{self.at + 1} of {len(self.form.all)}: {f.name or 'no name'}")
         if f.his or f.kind in ("choice", "list"):
             return self.say(YOURS + "." if f.his else "A choice cannot be emptied. Say another one, or skip.")
-        if f.kind == "tick":
-            return self.fill(f, False, said)
+        if f.kind == "tick":                    # a press turns it round, so one that is off is left alone
+            return self.fill(f, False, said) if f.row.get("selected") else self.move(f, 1, f"{stop(upper(spoken(self.form.value(f), f)))} ")
         if self.form.value(f) and not self.do(f, "", said):
             return
         self.say("It is empty now. What should go in?")
