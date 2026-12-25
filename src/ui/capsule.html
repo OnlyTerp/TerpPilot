@@ -5,7 +5,8 @@
      grey = stopped. Buttons come only when the mouse does. What his agents wrote waits behind one dot until he wants it. -->
 <style>
 :root{--lime:#b6ff3b;--amber:#ffb545;--red:#ff7a6b;--ink:#f4f6f0;--dim:#a6ac9f;--off:#7b8174;--solid:#0e0f0c;--hair:rgba(255,255,255,.12);--soft:rgba(255,255,255,.085);--softer:rgba(255,255,255,.055);
- --shade:0 0 0 1px var(--hair),0 8px 24px rgba(0,0,0,.38),0 2px 6px rgba(0,0,0,.26);
+ --edge:rgba(255,255,255,.22);--round:28px;      /* edge: seen on a black game, gone on a white page */
+ --shade:0 0 0 1px var(--edge),0 8px 24px rgba(0,0,0,.24),0 2px 6px rgba(0,0,0,.2);
  --ease:cubic-bezier(.22,1,.36,1);color-scheme:dark;font-family:"Segoe UI Variable Text","Segoe UI Variable","Segoe UI",system-ui,sans-serif}
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
@@ -17,7 +18,7 @@ button{cursor:default;transition:background .12s,color .12s,transform .12s}butto
 /* everything hangs from the bottom middle, so it grows upwards and the words stay where they are */
 #stage{position:absolute;left:0;right:0;bottom:0;padding:18px 28px var(--shell-pad,34px);display:flex;flex-direction:column;align-items:center;gap:8px}
 #wrap{position:relative}
-#cap{width:var(--w,196px);background:var(--solid);border-radius:28px;box-shadow:var(--shade);overflow:hidden;transition:width .24s var(--ease);
+#cap{width:var(--w,196px);background:var(--solid);border-radius:var(--round);box-shadow:var(--shade);overflow:hidden;transition:width .24s var(--ease);
  display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-rows:repeat(4,max-content);grid-template-areas:"tools tools tools" "told told told" "row row main" "more more more";align-items:center;align-content:end}      /* max-content: a row is as high as what is in it, also while the bar is not yet. end: on its way to another height the lower edge and what stands on it are in place at once */
 .inline #cap{grid-template-areas:"row tools main" "more more more";grid-template-rows:repeat(2,max-content)}
 .ask #cap{box-shadow:0 0 0 1.5px var(--amber),0 8px 24px rgba(0,0,0,.38)}
@@ -44,7 +45,7 @@ button{cursor:default;transition:background .12s,color .12s,transform .12s}butto
 #time{flex:none;color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}#time:empty{display:none}
 #main{grid-area:main;height:36px;margin-right:10px;min-width:58px;padding:0 15px;border-radius:18px;background:var(--soft);font-weight:550}#main:hover{background:rgba(255,255,255,.16)}
 .off #main,.typed #main{background:var(--lime);color:#11160a;font-weight:650}.off #main:hover,.typed #main:hover{background:#c8ff6e}
-#main:disabled{opacity:.45}
+#main:disabled,#main:disabled:hover{background:var(--soft);color:var(--dim);font-weight:550}      /* not yet: grey, as lime is what works */
 #tools{grid-area:tools;display:flex;align-items:center;gap:2px;padding:9px 10px 0 45px}.inline #tools{padding:0 10px 0 0}
 #tools button{height:36px;border-radius:18px}
 .icon{width:36px;height:36px;border-radius:18px;color:var(--dim);display:grid;place-items:center}.icon:hover{background:var(--soft);color:var(--ink)}.icon[aria-pressed=true]{color:var(--ink);background:var(--soft)}
@@ -89,7 +90,7 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
 #ears span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}#ears em{flex:none}#ears:hover em{color:var(--ink)}
 #wipe{padding:0 14px;color:var(--dim);white-space:nowrap}#wipe:hover{color:var(--ink)}#wrap #wipe{position:absolute;bottom:11px;left:calc(100% + 8px)}#wrap #wipe.left{left:auto;right:calc(100% + 8px)}.tiny #wrap #wipe{bottom:4px}
 /* what one of them wrote */
-#card{width:440px;max-width:100%;background:var(--solid);border-radius:22px;box-shadow:var(--shade);overflow:hidden;animation:in .2s var(--ease)}
+#card{width:440px;max-width:100%;background:var(--solid);border-radius:var(--round);box-shadow:var(--shade);overflow:hidden;animation:in .2s var(--ease)}
 #card header{display:flex;align-items:center;gap:8px;padding:12px 10px 0 10px}
 #tabs{--l:0px;--r:0px;flex:1;min-width:0;display:flex;gap:4px;overflow-x:auto;mask-image:linear-gradient(90deg,transparent,#000 var(--l),#000 calc(100% - var(--r)),transparent)}
 #tabs h2{padding-left:8px;font-size:16px;line-height:36px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -362,7 +363,7 @@ function crews(fresh){const t=now(),room=Math.min(screen.availHeight,innerHeight
  const all=[...crew.values()].reverse(),shown=cur?[]:all.filter(a=>a.until>t||over).slice(0,3);
  for(const[k,b]of boxes)if(!shown.some(a=>a.key===k)){b.remove();boxes.delete(k)}
  for(const a of shown){let b=boxes.get(a.key);if(!b){b=document.createElement('button');b.className='chip';b.dataset.solid='';b.append(dot(''),document.createElement('span'));b.onclick=()=>card(a.key);boxes.set(a.key,b);$('chips').append(b)}
-  const sig=a.state+'/'+a.name+'/'+a.step;if(b.sig!==sig){b.sig=sig;b.firstChild.className='state '+a.state;const n=document.createElement('b'),e=document.createElement('em');n.textContent=cut(a.name,24);e.textContent=cut(a.step||'',26);b.title=a.name+': '+a.step;b.lastChild.replaceChildren(n,e)}}
+  const name=shown.length>2?cut(a.name,24):a.name,sig=a.state+'/'+name+'/'+a.step;if(b.sig!==sig){b.sig=sig;b.firstChild.className='state '+a.state;const n=document.createElement('b'),e=document.createElement('em');n.textContent=name;e.textContent=cut(a.step||'',26);b.title=a.name+': '+a.step;b.lastChild.replaceChildren(n,e)}}
  /* the dot stands for whatever has no box of its own right now; it stays put while the mouse is near, so it can be hit */
  const rest=cur?[]:all.filter(a=>(a.unread||a.state==='waiting'||a.state==='needs')&&a.until<=t),n=rest.filter(a=>a.unread).length,d=$('dot'),i=d.firstChild;
  const top=rest.find(a=>a.state==='needs')||rest.find(a=>a.unread)||rest[0];if(d.hidden===!!top)d.hidden=!top;
