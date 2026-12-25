@@ -106,6 +106,7 @@ TESTS.append("whynot_test.py")
 TESTS.append("questions_test.py")       # a yes that comes too soon
 TESTS.insert(1, "nearby_test.py")          # with "window" it clicks through the settings page in a Chrome
 TESTS.append("setup_questions_test.py")
+TESTS.append("barmic_test.py")          # the bar while the microphone is blocked, held or silent, in a Chrome without a window
 
 
 def name(test): return re.sub(r"_test$", "", Path(test.split()[0]).stem)
@@ -430,6 +431,7 @@ def main(words):
             subprocess.run([sys.executable, "-c", "import comtypes.client as c; c.GetModule('UIAutomationCore.dll')"], capture_output=True, creationflags=HIDE)      # written once per PC; two tests that write it at once spoil it
             picked = [t for t in TESTS if not words or name(t) in words]
             if not CHROME and "sheet_test.py startup" in picked: picked.remove("sheet_test.py startup"); print("LOOK  no Chrome here, so lab/sheet_test.py was left out")
+            if not CHROME and not os.environ.get("TERPPILOT_CHROMIUM") and "barmic_test.py" in picked: picked.remove("barmic_test.py"); print("LOOK  no Chrome here, so lab/barmic_test.py was left out")
             if not shutil.which("node") and "mate_test.py" in picked: picked.remove("mate_test.py"); print("LOOK  no Node.js here, so lab/mate_test.py was left out")
             if CI and "bell_test.py" in picked: picked.remove("bell_test.py"); print("LOOK  nobody has tried yet whether Windows keeps timers for programs on GitHub's machines, so lab/bell_test.py was left out")
             failed = tests(picked, tmp, once)

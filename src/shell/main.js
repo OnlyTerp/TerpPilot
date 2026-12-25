@@ -5,7 +5,7 @@
    overlays   one per monitor, hidden until something is drawn, never in the way of a click
    panel      a normal window
    All places are in DIP (Electron's units); what the server sends and gets is in physical pixels. */
-const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, nativeTheme, screen, session, systemPreferences } = require('electron')
+const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, nativeTheme, screen, session, shell, systemPreferences } = require('electron')
 const fs = require('fs'), path = require('path')
 
 const flag = (name, or) => { const a = process.argv.find(a => a.startsWith(`--${name}=`)); return a ? a.slice(name.length + 3) : or }
@@ -300,6 +300,7 @@ function openTray() {
 }
 
 /* ---- what the pages and the server ask for ---- */
+const WINDOWS = { microphone: 'ms-settings:privacy-microphone', sound: 'ms-settings:sound' }       // the only pages of Windows' own settings the bar can open. It sends the name, never an address
 const DO = {
   size: (w, m) => { if (w === capsule && !rects) { box = { w: clamp(m.w, 40, STAGE.w), h: clamp(m.h, 20, STAGE.h - PAD) }; settle(false) } },
   rects: (w, m) => {
@@ -326,11 +327,13 @@ const DO = {
   panel: (w, m) => openPanel(m),
   front: w => { if (w === capsule) capsule.moveTop() },
   muted: (w, m) => { muted = m; tray && menu() },
+  settings: (w, m) => { if (w === capsule && Object.hasOwn(WINDOWS, m)) shell.openExternal(WINDOWS[m]).catch(e => say({ t: 'shell trouble', why: String(e.message || e) })) },
   quit: () => leave('page')
 }
 const known = e => { const w = BrowserWindow.fromWebContents(e.sender); return e.senderFrame && e.senderFrame.origin === ORIGIN && w }
 ipcMain.on('shell', (e, kind, data) => { const w = known(e); if (w && Object.hasOwn(DO, kind)) DO[kind](w, data) })
 ipcMain.handle('typing', (e, on) => known(e) === capsule && typing(on))
+ipcMain.handle('mic', e => known(e) === capsule ? systemPreferences.getMediaAccessStatus('microphone') : 'unknown')        // what Windows' switches say; nothing is opened for it
 const ORDER = {
   'show-overlay': m => overlay(m.screen, true), 'hide-overlay': m => { for (const o of overlays) if (!o.busy && (m.screen ?? o.screen) === o.screen) overlay(o.screen, false) },     // not when its page has just drawn something new
  

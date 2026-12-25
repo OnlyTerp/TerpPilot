@@ -1,0 +1,80 @@
+"""The bar's page alone, in a Chrome without a window, while something is missing: the microphone is blocked, held or silent. Windows and the microphone are made up here; nothing is opened and nothing is heard.
+    python lab/barmic_test.py [folder for pictures]"""
+from here import ROOT
+import os, re, sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+good = bad = 0; PAGE = Path(ROOT) / "ui/capsule.html"; MAIN = (Path(ROOT) / "shell/main.js").read_text("utf-8"); SHOTS = sys.argv[1] if len(sys.argv) > 1 else ""
+FAKE = """window.OUT=[];window.ASKED=[];window.STATUS='granted';window.WRONG='';
+window.shell={typing:async()=>true,muted(){},on(){},front(){},settings:p=>ASKED.push(p),mic:async()=>STATUS};
+window.WebSocket=class{constructor(){window.S=this;this.readyState=1;setTimeout(()=>this.onopen&&this.onopen({}),20)}send(x){typeof x==='string'&&OUT.push(JSON.parse(x))}close(){}};
+navigator.mediaDevices.enumerateDevices=async()=>[{kind:'audioinput',deviceId:'default',label:'Desk',groupId:'1'}];
+navigator.mediaDevices.getUserMedia=async()=>{if(WRONG)throw new DOMException('no',WRONG);const c=new AudioContext(),o=c.createOscillator(),g=c.createGain(),d=c.createMediaStreamDestination();window.LOUD=g.gain;g.gain.value=0;o.connect(g).connect(d);o.start();return d.stream};"""
+
+
+def check(name, ok, more=""):
+    global good, bad
+    good, bad = good + bool(ok), bad + (not ok); print(("ok    " if ok else "FAIL  ") + name + ("" if ok else f"   {more}"), flush=True)
+
+
+class Bar:
+    def __init__(self, chrome, learned=3):
+        self.p = chrome.new_page(viewport=dict(width=760, height=420), device_scale_factor=2); self.wrong = []; self.p.on("pageerror", lambda e: self.wrong.append(str(e)))
+        self.p.add_init_script(FAKE); self.p.goto(PAGE.as_uri() + "?k=x"); self.p.wait_for_timeout(100); self.learned = learned
+    def say(self, **m): self.p.evaluate("m=>S.onmessage({data:JSON.stringify(m)})", m); return self
+    def ready(self, voice="local"): self.say(t="ready", learned=self.learned, voice=voice).say(t="key", name="Ctrl + Alt + J", write="Ctrl + Alt + K"); return self
+    def js(self, code): return self.p.evaluate(code)
+    def wait(self, code, ms=4000):
+        try: self.p.wait_for_function(code, timeout=ms); return True
+        except Exception: return False
+    def seen(self): return self.js("[$('line').innerText.replace(/\\s+/g,' '),$('sub').textContent,$('main').offsetParent?$('main').textContent:'']")
+    def whole(self): return self.js("[$('line'),$('sub'),...$('line').children].every(e=>e.scrollWidth<=e.clientWidth+1&&e.scrollHeight<=e.clientHeight+1)&&!$('line').innerText.includes('\\u2026')&&!$('line').classList.contains('more')")
+    def later(self, s): self.js(f"last-={1000 * s};1"); self.p.wait_for_timeout(700)      # as if he had looked away that long
+    def picture(self, name):
+        self.p.wait_for_timeout(350)
+        if SHOTS: self.p.evaluate("document.body.style.background='#8b98a8'"); self.p.screenshot(path=str(Path(SHOTS) / f"{name}.png")); self.p.evaluate("document.body.style.background=''")
+
+
+def blocked(chrome):
+    b = Bar(chrome).ready(); b.js("STATUS='denied';WRONG='NotAllowedError';1"); b.say(t="toggle"); b.wait("$('main').textContent==='Settings'"); b.picture("blocked"); got = b.seen()
+    check("blocked by Windows: what, how to type instead, and a button to the settings", got == ["Windows blocked the microphone. Allow it in Settings, then try again.", "Or press Ctrl + Alt + K and type", "Settings"], got)
+    check("all of it can be read without a mouse", b.whole(), b.seen()); b.later(60); check("it is still there a minute later", b.seen() == got, b.seen())
+    check("a screen reader hears it, with the way to type", "Allow it in Settings" in (t := b.js("$('aloud').textContent")) and "Ctrl + Alt + K" in t, t)
+    b.js("$('main').click()"); check("the button asks for that page by its name, and starts no call", b.js("ASKED") == ["microphone"] and b.js("!pc&&!opening"), b.js("ASKED"))
+    b.say(t="write"); b.p.wait_for_timeout(150); b.p.keyboard.press("Tab"); b.p.wait_for_timeout(50); check("with the keyboard alone: the box, then Tab to the button", b.js("document.activeElement.id+$('main').textContent") == "mainSettings", b.js("document.activeElement.id+$('main').textContent"))
+    b.js("$('box').focus()"); b.p.keyboard.type("open YouTube"); check("once he has typed something it is Send", b.js("$('main').textContent") == "Send"); b.js("$('box').value='';write(false)")
+    b.p.wait_for_timeout(1200); b.js("STATUS='granted';WRONG='';1"); check("allowed: it says so by itself, with the key that is his", b.wait("$('line').innerText.includes('allowed now')") and b.seen()[1:] == ["Press Ctrl + Alt + J and talk", "Talk"], b.seen()); b.picture("allowed")
+    check("and the microphone did not open by itself", b.js("!pc&&!mic&&!opening")); b.say(t="toggle"); check("the key works then", b.wait("pc&&mic"), b.wrong); check("nothing went wrong in the page", not b.wrong, b.wrong); b.p.close()
+    b = Bar(chrome).ready(); b.js("STATUS='denied';WRONG='NotAllowedError';1"); b.say(t="toggle"); b.wait("ill()"); b.js("full=true;1"); b.later(60); check("over a film it does not stay", b.js("$('wrap').hidden"), b.seen()); b.p.close()
+    b = Bar(chrome).ready(); b.js("STATUS='denied';WRONG='NotAllowedError';1"); b.say(t="wait", phrase="Hey Terp"); b.wait("ill()"); b.p.wait_for_timeout(400); check("waiting for his start phrase and blocked: the same line and the same button", b.seen()[2] == "Settings" and b.whole(), b.seen())
+    b.wait("barred"); b.js("STATUS='granted';WRONG='';1"); check("and allowed again it waits for the phrase again, as he had chosen", b.wait("waiting", 8000), b.seen()); b.p.close()
+
+
+def held(chrome):
+    b = Bar(chrome).ready(); b.js("WRONG='NotReadableError';1"); b.say(t="toggle"); b.wait("ill()"); b.later(60); got = b.seen(); b.picture("held")
+    check("another program holds it: it stays, and the button tries again", got == ["Another program holds the microphone. Close it, then try again.", "Or press Ctrl + Alt + K and type", "Talk"] and b.whole(), got)
+    b.js("STATUS='denied';1"); check("it was Windows after all: then it says that", b.wait("$('main').textContent==='Settings'") and b.seen()[0].startswith("Windows blocked"), b.seen()); b.p.close()
+
+
+def silent(chrome):
+    b = Bar(chrome).ready(); b.say(t="toggle"); b.wait("mic"); b.say(t="answer"); check("a call with a microphone that gives not one bit of sound", b.wait("$('line').innerText.startsWith('Your microphone is silent')", 20000), b.seen()); b.picture("silent")
+    b.later(60); got = b.seen(); check("it stays, all of it can be read, and the button opens the sound settings", got[2] == "Settings" and b.whole(), (got, b.js("[$('line').scrollWidth,$('line').clientWidth]"))); b.js("$('main').click()"); check("by its name, and the call goes on", b.js("ASKED") == ["sound"] and b.js("!!pc"), b.js("ASKED"))
+    b.js("LOUD.value=.5;1"); check("the first sound takes it away", b.wait("!$('line').innerText.startsWith('Your microphone is silent')"), b.seen())
+    b.js("OUT.length=0;const was=navigator.mediaDevices.enumerateDevices;navigator.mediaDevices.enumerateDevices=async()=>[{kind:'audioinput',deviceId:'default',label:'Headset',groupId:'2'}];changed();1"); b.p.wait_for_timeout(1200); b.js("LOUD.value=.5;1")
+    check("another microphone in the middle of a call: the program still hears when he talks", b.wait("OUT.some(m=>m.t==='ear'&&m.on)"), b.js("OUT")); check("nothing went wrong in the page", not b.wrong, b.wrong); b.p.close()
+
+
+def window(chrome):
+    """The part of main.js that opens a page of Windows, with a made-up Windows."""
+    names, act = re.search(r"^const WINDOWS = .*$", MAIN, re.M)[0], re.search(r"^  settings: (\(w, m\) => .*),$", MAIN, re.M)[1]; p = chrome.new_page()
+    went = p.evaluate("""([names, act]) => { const out = [], w = {}, run = new Function('capsule', 'shell', 'say', names + '\\nreturn ' + act)(w, { openExternal: async u => { out.push(u) } }, () => {});
+        for (const m of ['microphone', 'sound', 'https://example.com', 'ms-settings:windowsupdate', 'constructor', '__proto__', '', undefined, null, {}]) run(w, m); run({}, 'microphone'); return out }""", [names, act])
+    check("the window opens those two pages and nothing else, and only for the bar", went == ["ms-settings:privacy-microphone", "ms-settings:sound"], went); check("and there is no other way out of it", MAIN.count("openExternal") == 1); p.close()
+
+
+if __name__ == "__main__":
+    with sync_playwright() as play:
+        exe = os.environ.get("TERPPILOT_CHROMIUM"); chrome = play.chromium.launch(**(dict(executable_path=exe) if exe else dict(channel="chrome")), args=["--autoplay-policy=no-user-gesture-required", "--mute-audio"])
+        for part in (blocked, held, silent, window): part(chrome)
+        chrome.close()
+    print(f"{good} good, {bad} bad"); sys.exit(bool(bad))

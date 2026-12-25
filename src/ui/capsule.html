@@ -42,7 +42,7 @@ button{cursor:default;transition:background .12s,color .12s,transform .12s}butto
 /* why it did not start: two lines of it without a mouse, all of it with one */
 .why #words{padding:8px 0}.why:not(.near,.ask) #sub{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}.why:not(.near,.ask) #sub:empty{display:none}
 #time{flex:none;color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}#time:empty{display:none}
-#main{grid-area:main;height:36px;margin-right:10px;min-width:58px;padding:0 15px;border-radius:18px;background:var(--soft);font-weight:550}#main:hover{background:rgba(255,255,255,.16)}
+#main{grid-area:main;height:36px;margin-right:10px;min-width:58px;width:max-content;padding:0 15px;border-radius:18px;background:var(--soft);font-weight:550}#main:hover{background:rgba(255,255,255,.16)}
 .off #main,.typed #main{background:var(--lime);color:#11160a;font-weight:650}.off #main:hover,.typed #main:hover{background:#c8ff6e}
 #main:disabled{opacity:.45}
 #tools{grid-area:tools;display:flex;align-items:center;gap:2px;padding:9px 10px 0 45px}.inline #tools{padding:0 10px 0 0}
@@ -160,7 +160,8 @@ let yours='';       // what only he can do; it stays until it is done
 const byHand=()=>quiet||deaf||how==='none',calm=()=>quiet?'Silent':waiting&&!pc?muted?'Muted':'Say \u201c'+phrase+'\u201d':'Terp',resting=()=>text[0]==='Terp'||!!calmed&&text[0]===calmed;let calmed='';
 function rest(){calmed=calm();if(fix)return;if(yours)return say(yours,'','it');if(done){done=false;return say('That\u2019s it. Ask \u201cwhat can you do?\u201d anywhere.','','it')}const t=tip();if(!t)say(live()?'':calmed,'','quiet');else say(t,live()?'':waiting&&!muted?'Say \u201c'+phrase+'\u201d, then that':byHand()?writeKey?'Press '+writeKey+' and write it':'Click Type and write it':keyName?'Press '+keyName+', then say it':'Click Talk, then say it','tip')}
 let text=['Waking up',''],kind='quiet',time='',width=0,next=null;     // kind: you = his words, it = its own, quiet = in passing
-function say(line,sub='',as='',took='',partly){if(holding){next=[line,sub,as,took];return paint()}         // the question stays word for word until it is answered; what happened meanwhile comes after it
+function say(line,sub='',as='',took='',partly){if(!sub&&!live()&&ails(line)){sub='Or '+(writeKey?'press '+writeKey:'click the keyboard here')+' and type';as='it'}
+ if(holding){next=[line,sub,as,took];return paint()}         // the question stays word for word until it is answered; what happened meanwhile comes after it
  text=[line,sub];kind=as;time=took;last=now();part=!!partly;paint();clearTimeout(reading);if(as==='it'&&!part)read();else reading=setTimeout(read,A.mode&&busy&&!as?1500:350)}     // beside a reader a step is worth a word only when it takes long
 /* For a screen reader: what is shown, once it stands still. Not his own words, not what the voice says aloud, not the question (that is a dialog of its own). */
 let reading=0,part=false,passed={text:'',at:-1e9};function read(){const t=text.filter(Boolean).join('. ');if(!holding&&kind!=='you'&&!part&&t&&!resting()&&!(live()&&!way&&A.mode!=='text'&&(kind==='it'||A.mode==='voice')))tellReader(t)}
@@ -171,11 +172,16 @@ function tellReader(t,ask){if(ask!=='card'&&t===passed.text&&now()-passed.at<150
  const next=()=>{if(!all.length)return;const p=document.createElement('p');p.textContent=all[0];$(where).replaceChildren(p);setTimeout(()=>{all.shift();next()},A.mode?400:0)};next()}
 function beside(m){const other=m.answer!==A.answer||m.pace!==A.pace;A=m;for(const b of['ask','rang'])$(b).setAttribute('role',m.mode?'dialog':'alertdialog');hear();if(other){mark();rested()}}      // a dialog reads itself out only when the keyboard is in it
 function hear(){if(mic)mic.getAudioTracks()[0].enabled=!muted&&!A.shut;if(pc&&pc.sound)pc.sound.muted=!!way||A.mode==='text'}
+/* Something is wrong with the microphone. That stays until it is put right or he does something else, but not over a film. The button beside it opens the page of Windows where he can change it, and once Windows lets the bar hear, it says so by itself. */
+const BARRED='Windows blocked the microphone. Allow it in Settings, then try again.',AILS=[[/^Windows blocked the microphone/,'microphone'],[/^(Your microphone is silent|The microphone is gone)/,'sound'],[/^Another program holds the microphone/,'held']];
+const ails=t=>(AILS.find(x=>x[0].test(t))||[])[1]||'',ill=()=>busy||holding||kind==='you'?'':ails(text[0]),page=()=>{const p=ill();return !host.settings||p==='held'||own||yours||fix||cure||typing&&$('box').value.trim()?'':p};
+let barred=false;setInterval(async()=>{if(!ill()||!host.mic)return barred=false;const s=await host.mic().catch(none),no=s==='denied'||s==='restricted',p=ill();
+ if(no&&p){barred=true;if(p!=='microphone')live()?fail(BARRED):say(BARRED)}else if(p==='microphone'&&barred){barred=false;say('The microphone is allowed now',keyName?'Press '+keyName+' and talk':'Click Talk and talk','it');arm()}},1000);
 /* A few widths, and while there are words it only ever gets wider: nothing jumps about. */
 const STEPS=[208,264,320,380],WORDS=380;
 function paint(){
  const state=holding?'ask':flash==='stopped'?'stopped':busy?'working':way==='hold'?'stopped':mood==='broken'&&!fix?'broken':yours?'yours':live()||own||catching?'on':'off';
- const idle=live()&&!busy&&!holding&&way!=='hold'&&!text[0]&&!typing,awaits=waiting&&!pc&&!muted,tiny=(idle||full&&awaits&&(resting()||kind==='tip')&&!busy&&!holding&&!typing)&&!over&&!ringer,main=!holding&&!tiny&&(!!busy||!!yours||!live()&&(mood!=='broken'||!!fix||cure)||typing),line=text[0]||(keyed&&muted&&keyName?'Hold '+keyName+' to talk':muted?'Muted':'Listening');
+ const idle=live()&&!busy&&!holding&&way!=='hold'&&!text[0]&&!typing,awaits=waiting&&!pc&&!muted,tiny=(idle||full&&awaits&&(resting()||kind==='tip')&&!busy&&!holding&&!typing)&&!over&&!ringer,main=!holding&&!tiny&&(!!busy||!!yours||!live()&&(mood!=='broken'||!!fix||cure)||typing||!!page()),line=text[0]||(keyed&&muted&&keyName?'Hold '+keyName+' to talk':muted?'Muted':'Listening');
  const spoken=kind==='you'||kind==='it',tools=over&&!holding,rings=!!ringer&&!holding,inline=tools&&!rings&&!typing&&!spoken&&!busy&&!text[1]&&wide(line,15)<130;
  /* at rest and without a call it has no business over a film or a game: gone until the key, or until there is something to tell */
  const away=full&&!awaits&&!yours&&!ringer&&!live()&&!own&&!busy&&!holding&&!typing&&!cur&&!inked&&!hears.text&&mood!=='calling'&&(kind==='quiet'||kind==='tip'||mood==='broken');$('wrap').hidden=$('chips').hidden=away;
@@ -188,6 +194,7 @@ function paint(){
  $('tools').hidden=!tools;$('mute').hidden=$('end').hidden=!live();$('ask').hidden=!holding;$('rang').hidden=!rings;$('by').textContent=!byHand()?'':typing?'Alt + O or Alt + S':writeKey?writeKey+', then Alt + O or Alt + S':'';$('type').hidden=!typing||holding;$('words').hidden=typing&&!holding||swap;$('write').setAttribute('aria-pressed',typing);
  const m=$('main');m.hidden=!main;m.textContent=busy?'Stop':typing&&ready?'Send':yours?'Stop':own?'Done':fix?fix==='key'?'Set key':'Sign in':cure?'Settings':byHand()?'Type':'Talk';m.disabled=!fix&&!cure&&!own&&!live()&&!busy&&!yours&&(!ready||mood==='calling');
  $('time').textContent=typing||holding?'':time;$('sub').textContent=text[1];
+ if(ill())B.classList.add('why');if(page()){m.textContent='Settings';m.disabled=false}
  const beside=16+26+12+(main?m.offsetWidth+20:20)+($('time').textContent?$('time').offsetWidth+12:0),px=holding&&big?17:15,need=Math.max(wide(line,px),wide(text[1],13))+beside+(inline&&!swap?$('tools').offsetWidth:0);
  let w=tiny?58:holding||rings||typing||busy||spoken&&(live()||need>320)?WORDS:STEPS.find(s=>s>=need)||WORDS;
  if(tiny||inline||!live()&&resting())width=0;else w=width=Math.max(w,width);
@@ -218,7 +225,7 @@ function above(){const fresh=answer&&now()-answer.at<120000,note=quiet&&late&&no
   [a,b]=!typing||holding?[]:!ready?text[1]?text:['',text[0]]:busy?[wanted===text[0]?'':wanted,text[0]]:note?['',late.text]:fresh?[answer.ask,answer.text]:[],box=$('told');
  box.hidden=!b;[a,b].forEach((t,i)=>{if(box.children[i].textContent!==(t||''))box.children[i].textContent=t||''})}
 function more(){for(const b of[$('line'),$('item')])b.classList.toggle('more',b.scrollHeight-b.clientHeight-b.scrollTop>4&&(b.id==='item'||b.className.includes('all')))}
-for(const b of['line','item'])$(b).addEventListener('scroll',more);
+for(const b of['line','item'])$(b).addEventListener('scroll',more);$('cap').addEventListener('transitionend',more);       // while it was still getting wider, there seemed to be more under it
 const pen=document.createElement('canvas').getContext('2d');
 function wide(t,px){pen.font=(px>16?'600 ':'')+px+'px "Segoe UI Variable Text","Segoe UI Variable","Segoe UI",system-ui';return Math.ceil(pen.measureText(t).width)+2}
 /* The breaks are made here, from the first word on, so lines that are already there never change while more words come. */
@@ -240,7 +247,7 @@ let told='';
 function fit(){if(window.shell)return;const h=Math.ceil($('stage').getBoundingClientRect().height+(rise?tall-$('cap').getBoundingClientRect().height:0));if(h===told||rise&&h<told)return;told=h;send({t:'size',w:Math.round((516+Math.max(0,outerWidth-innerWidth))*devicePixelRatio),h:Math.round((h+Math.max(0,outerHeight-innerHeight))*devicePixelRatio)})}
 new ResizeObserver(fit).observe($('stage'));
 /* what was said or done stays for a moment, then only the mark is left */
-setInterval(()=>{const age=now()-last;if(yours&&text[0]===yours);else if(live()&&!busy&&!holding&&!over&&way!=='hold'&&way!=='dictate'&&text[0]&&kind!=='tip'&&age>(kind==='you'?2600:Math.max(3200,1200+text[0].length*55)))rest();
+setInterval(()=>{const age=now()-last;if(yours&&text[0]===yours||ill()&&!full);else if(live()&&!busy&&!holding&&!over&&way!=='hold'&&way!=='dictate'&&text[0]&&kind!=='tip'&&age>(kind==='you'?2600:Math.max(3200,1200+text[0].length*55)))rest();
  else if(!live()&&!own&&!busy&&!holding&&!over&&ready&&!resting()&&kind!=='tip'&&age>Math.max(6000,1200+text[0].length*55))rest();
  if(busy&&!holding){const s=Math.floor((now()-since)/1000),t=s>2?s+' s':'';if(t!==time){time=t;paint()}}crews();drafts()},300);
 /* Words that stand in the box or in an answer and are not sent yet: the program does not close under them to make way for a new version of itself */
@@ -392,7 +399,7 @@ $('back').oninput=()=>{$('go').disabled=!$('back').value.trim()};
 $('reply').onsubmit=e=>{e.preventDefault();const a=crew.get(cur),v=$('back').value.trim();if(!a||!v)return;$('back').value=a.draft='';$('go').disabled=true;
  note(a,'me',v);a.log[a.log.length-1].sending=true;a.state='waiting';a.step='answering';a.until=now()+LONG;send({t:'agent',do:'send',app:a.app,id:a.id,text:v});crews(1)};
 /* ---- clicks -------------------------------------------------------------------------------------------------------- */
-$('main').onclick=()=>busy?send({t:'stop'}):typing&&(ready||!fix&&!cure)?$('type').requestSubmit():yours?send({t:'stop'}):own?send({t:'dictate',do:'end'}):fix?send({t:'signin',who:fix}):cure?send({t:'panel',page:cure}):call();$('end').onclick=()=>end();
+$('main').onclick=()=>page()?host.settings(page()):busy?send({t:'stop'}):typing&&(ready||!fix&&!cure)?$('type').requestSubmit():yours?send({t:'stop'}):own?send({t:'dictate',do:'end'}):fix?send({t:'signin',who:fix}):cure?send({t:'panel',page:cure}):call();$('end').onclick=()=>end();
 /* The card opens under a mouse that may be on its way to something else, Stop for one: a click that comes sooner than anybody can read is not a yes. */
 $('yes').onclick=()=>!tooSoon()&&send({t:'answer',yes:true});$('no').onclick=()=>send({t:'answer',yes:false});
 $('okay').onclick=()=>!tooSoon()&&send({t:'rung'});$('later').onclick=()=>!tooSoon()&&send({t:'rung',later:true});
@@ -418,7 +425,7 @@ const HOW={key:()=>'Press '+A.press+' when your answer is marked',rest:()=>'Rest
 function aim(on,why){keys=on;text[1]=[facts,why?why:A.answer!=='usual'?HOW[A.answer]():hand&&!A.mode?(hand==='live'?'You are live':'Somebody else can be heard')+', so press "'+$('yes').firstChild.nodeValue+'"'+(on||!writeKey?'':' or '+writeKey+', then Alt + Y'):on||live()&&!hand&&facts?'':live()&&!hand?'Say yes or no':writeKey?writeKey+', then Alt + Y or Alt + N':''].filter(Boolean).join('\n');paint();if(on){$('ask').focus();grab($('ask'))}}
 function earlier(e,by){const b=$('box'),same=b.value===past[at];if(b.clientHeight>40&&!same&&b.selectionEnd)return;if(by<0?!at:at===past.length)return;
  e.preventDefault();at+=by;b.value=at===past.length?draft:past[at];b.setSelectionRange(b.value.length,b.value.length)}
-$('box').oninput=()=>{draft=$('box').value;at=past.length;grow()};
+$('box').oninput=()=>{draft=$('box').value;at=past.length;ill()?paint():grow()};
 addEventListener('keydown',e=>{down.add(e.code);if(leaving){e.preventDefault();return back()}
  if(e.key==='Tab'){if(!over){over='tab';paint();crews()}       // round and round: past the last button Windows would take the keyboard away
   const all=[...document.querySelectorAll('button,input,textarea')].filter(x=>x.offsetParent&&!x.disabled),i=all.indexOf(document.activeElement);
@@ -508,7 +515,7 @@ let using='',plugs,shy=false;    // shy: he was muted when the call dropped, so 
 const known=async()=>{if(!mic)return;hear();mic.getAudioTracks()[0].onended=changed;using=await chosen()};
 function changed(){clearTimeout(plugs);plugs=setTimeout(async()=>{if(!mic)return arm();if(opening||mic.getAudioTracks()[0].readyState!=='ended'&&await chosen()===using)return;const me=pc;
  try{const s=await mike(),t=s.getAudioTracks()[0];if(me!==pc||!mic)return t.stop();t.enabled=!muted&&!A.shut;if(pc&&pc.getSenders&&!aside&&!apart)await pc.getSenders()[0].replaceTrack(t);
-  mic.getTracks().forEach(x=>x.stop());near.close();mic=s;near=tap(s);known();if(waiting)return;ear=meter(s);pass('Using the other microphone')}
+  mic.getTracks().forEach(x=>x.stop());near.close();mic=s;near=tap(s);known();if(waiting)return;ear=meter(s);pass('Using the other microphone');if(mood==='listening')listen()}
  catch{if(waiting)return unwait(true);if(me===pc&&mic)pass('The microphone is gone. Plug one in')}},700)}
 /* Is there one at all? Only asked, nothing is opened. Without one the bar offers to type, and Talk is back as soon as he plugs one in; call() asks once more, in case Windows did not tell. */
 async function plugged(ask=!test){if(!ask)return;const was=deaf;deaf=!(await navigator.mediaDevices.enumerateDevices()).some(d=>d.kind==='audioinput');if(deaf!==was)kind==='tip'?rest():paint()}
@@ -559,9 +566,9 @@ function pretend(){const d=ctx.createMediaStreamDestination(),g=ctx.createGain()
  feed=async n=>{const b=await ctx.decodeAudioData(await(await fetch(`/clip/${n}?k=${encodeURIComponent(key)}`)).arrayBuffer());const s=ctx.createBufferSource();s.buffer=b;s.connect(d);s.onended=()=>send({t:'clip end',clip:n});s.start();send({t:'clip start',clip:n})};return d.stream}
 function hearing(){let loud=false,q=0;const t=setInterval(()=>{if(!mouth)return clearInterval(t);if(held||mouth.level()>.03){q=0;if(!loud){loud=true;send({t:'sound on'})}}else if(loud&&++q>50){loud=false;send({t:'sound off'})}},10)}
 /* tells the program when you are talking and when you are not */
-function listen(){let on=false,q=0,dead=0,mine=ear;const t=setInterval(()=>{if(!ear||ear!==mine)return clearInterval(t);const v=ear.level();
+function listen(){let on=false,q=0,dead=0,mine=ear;const t=setInterval(()=>{if(!ear||ear!==mine)return clearInterval(t);const v=ear.level();if(v&&/^Your microphone is silent/.test(text[0]))rest();
   /* not one bit of sound since the call began: a mic that is switched off or muted. Said once, because he would only see that nothing happens */
-  if(dead>=0&&!muted&&!A.shut){dead=v?-1:dead+1;if(dead===(mic&&mic.getAudioTracks()[0].muted?20:240)){dead=-1;if((!text[0]||kind==='tip')&&!busy&&!holding)say('No sound from your microphone','Is it muted or switched off?')}}
+  if(dead>=0&&!muted&&!A.shut){dead=v?-1:dead+1;if(dead===(mic&&mic.getAudioTracks()[0].muted?20:240)){dead=-1;if((!text[0]||kind==='tip')&&!busy&&!holding)say('Your microphone is silent','Is it muted or switched off?')}}
   if(v>.03){q=0;if(!on){on=true;send({t:'ear',on})}}else if(on&&++q>6){on=false;send({t:'ear',on})}},50)}
 /* the mark moves with whoever is talking; it rests when nobody is. Whole pixels of this screen, so the five are the same at every size */
 let grain=0,high=[];const px=v=>Math.max(1,Math.round(v*grain))/grain;

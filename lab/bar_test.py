@@ -230,7 +230,7 @@ def main():
         # errors, no sound
         push(t="broken", why="No such file: " + "C:" + "/somewhere/deep" * 9 + "/" + "model.bin"); js("near_(true);1"); time.sleep(.3); check("an error can be read to the end", js("$('sub').scrollTop=1e6;$('sub').scrollTop+$('sub').clientHeight>=$('sub').scrollHeight-2&&$('sub').clientHeight>60") and js("$('sub').textContent").endswith("model.bin")); js("near_(false);1"); time.sleep(.5)
         push(t="ready", learned=9); js("ctx=new AudioContext();mic=pretend();ear=meter(mic);pc={};mood='listening';muted=false;say('','','quiet');listen();1"); time.sleep(13.5)
-        check("a dead microphone is told", js("$('line').textContent+'|'+$('sub').textContent") == "No sound from your microphone|Is it muted or switched off?", js("$('line').textContent")); shot("no-sound"); js("ear=null;mic=null;say('','','quiet');1")
+        check("a dead microphone is told", js("$('line').textContent+'|'+$('sub').textContent") == "Your microphone is silent|Is it muted or switched off?", js("$('line').textContent")); shot("no-sound"); js("ear=null;mic=null;say('','','quiet');1")
         # a screen reader
         js("$('aloud').textContent='';1"); push(t="heard", text="and this is me talking", final=False); time.sleep(.6); quiet = js("$('aloud').textContent"); js("pc=null;1"); push(t="saying", text="It is four."); time.sleep(.6)
         check("a screen reader gets the answers, not his own words", quiet == "" and js("$('aloud').textContent") == "It is four." and js("$('cap').ariaLabel") == "TerpPilot, no call", (quiet, js("$('aloud').textContent"), js("$('cap').ariaLabel")))
