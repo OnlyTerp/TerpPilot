@@ -103,7 +103,7 @@ def yes_said_before_but_written_after():       # the voice service writes it dow
         s = fresh(); t, out = asked(s); s.ear = time.perf_counter() - 1; says(s, "Delete the standing mat order?"); time.sleep(.05); hear(s, "Yeah."); open_ = not out; s.ear = time.perf_counter() + .4; hear(s, "Yeah."); t.join(.5); return open_ and out == [True]
     got = [one(1, "Yeah."), one(None, "Yeah."), one(8, "Yeah."), one(1, "No."), again()]; return got == [[], [True], [True], [False], True] or print("   ", got)
 def yes_and_is_not_over():
-    if wrong := [t for t, want in (("Yes, and", None), ("Yeah, so...", None), ("Yes and, um", True), ("Yes, and do it.", True), ("And yes.", True), ("So, yes.", True), ("No, and", False)) if words.verdict(t) is not want]: return print("   ", wrong)
+    if wrong := [t for t, want in (("Yes, and", None), ("Yeah, so...", None), ("Yes and, um", True), ("Yes, and do it.", True), ("And yes.", True), ("So, yes.", True), ("Yes, do so.", True), ("Definitely so.", True), ("Do so and", None), ("No, and", False)) if words.verdict(t) is not want]: return print("   ", wrong)
     s = fresh(); t, out = asked(s); says(s, "Delete the standing mat order?"); part(s, "Yes, and"); settle(.9); hear(s, "Yes, and tell Tom to wait."); open_ = not out; s.answer(False, "test"); t.join(2); return open_
 def yes_and_stop_ends_the_job():         # "Yeah, stop" did, and "Ja, stopp" went on as another request
     import tongue
