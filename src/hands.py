@@ -23,6 +23,8 @@ GONE = re.compile(r"no reviewed risk classification|unknown tool|tool not found"
 NEW = dict(right_click=lambda a: ("click", dict(a, button="right")), double_click=lambda a: ("click", dict(a, count=2)), set_agent_cursor_enabled=lambda a: ("set_agent_cursor", a),
            hotkey=lambda a: ("press_key", dict({k: v for k, v in a.items() if k != "keys"}, key=a["keys"][-1], modifiers=list(a["keys"][:-1]))))        # Cua Driver 0.86 has dropped these four and does them this way
 STUCK = 60              # seconds after which it is not slow any more but stuck. The longest real call takes ten
+UNKNOWN = "the driver had to be started again just now, so nobody knows whether this step still ran. Look at the window before doing it again"
+STALE = "the driver was started again since this window was read, so nothing was done. Look at the window again"
 DRIVER = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Cua/cua-driver/bin/cua-driver.exe"
 
 
@@ -30,11 +32,16 @@ class Hands:
     def __init__(self, session="terppilot", driver=DRIVER):
         self.session, self.driver, self.lock, self.n = session, driver, threading.Lock(), 0
         self.begun, self.closed, self.started, self.cursor = None, False, 0.0, None        # begun: since when a call is running
-        self.start()
-        threading.Thread(target=self.watch, daemon=True).start()
+        self.life = 0                       # how many drivers there were. Each counts its readings from 1, so the number alone can mean another control later
+        threading.Thread(target=self.watch, daemon=True).start()       # first: the very first start can hang as well
+        try:
+            self.start()
+        except BaseException:
+            self.closed = True              # or it would be watched for good
+            raise
 
     def start(self):
-        self.started, self.gone = time.monotonic(), set()            # gone: what this driver does not have any more
+        self.started, self.gone, self.life = time.monotonic(), set(), self.life + 1            # gone: what this driver does not have any more
         self.p = subprocess.Popen([str(self.driver), "mcp", "--legacy-mcp"], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                   creationflags=0x08000000,
@@ -72,16 +79,27 @@ class Hands:
         with self.lock:
             if self.p.poll() is not None:
                 self.again()
+            row, at, rest = str((params.get("arguments") or {}).get("element_token") or "").partition("@")
+            if at:                              # see pass_on
+                life, _, n = rest.partition(":")
+                if life != str(self.life):
+                    return dict(isError=True, content=[dict(type="text", text=STALE)])
+                params = dict(params, arguments=dict(params["arguments"], element_token=f"{row}:{n}"))
             try:
                 return self.trade(method, params)
             except (EOFError, OSError):
-                self.again()
+                try:
+                    self.again()
+                except RuntimeError:            # it is being renewed, say. The next call tries again, and what may have happened has to be told now
+                    if params.get("name") in LOOKS:
+                        raise
+                    return dict(isError=True, content=[dict(type="text", text=UNKNOWN)])
                 if params.get("name") in LOOKS:
                     try:
                         return self.trade(method, params)
                     except (EOFError, OSError):
                         raise RuntimeError("driver exited")
-                return dict(isError=True, content=[dict(type="text", text="the driver had to be started again just now, so nobody knows whether this step still ran. Look at the window before doing it again")])
+                return dict(isError=True, content=[dict(type="text", text=UNKNOWN)])
 
     def trade(self, method, params):
         """One question, one answer. A command that a newer driver has dropped is asked for the way it wants it now."""
@@ -109,13 +127,13 @@ class Hands:
             self.send(dict(jsonrpc="2.0", id=self.n, method=method, params=params))
             while True:
                 line = self.p.stdout.readline()
-                if not line:
+                if not line.endswith(b"\n"):        # also half an answer: it ended while it wrote it
                     raise EOFError("driver exited")
                 reply = json.loads(line)
                 if reply.get("id") == self.n:
                     if "error" in reply:
                         raise RuntimeError(str(reply["error"])[:400])
-                    return reply["result"]
+                    return dict(reply["result"], life=self.life)
         finally:
             self.begun = None
 
@@ -140,7 +158,10 @@ class Hands:
         ms = round(1000 * (time.perf_counter() - start), 1)
         text = "\n".join(p.get("text", "") for p in result.get("content", []) if p.get("type") == "text")
         image = next((p["data"] for p in result.get("content", []) if p.get("type") == "image"), None)
-        return dict(ok=not result.get("isError"), text=text, data=result.get("structuredContent") or {}, ms=ms, image=image)
+        data = result.get("structuredContent") or {}
+        if data.get("snapshot_id"):             # with the driver it came from
+            data = dict(data, snapshot_id=f"{data['snapshot_id']}@{result['life']}")
+        return dict(ok=not result.get("isError"), text=text, data=data, ms=ms, image=image)
 
     def close(self):
         self.closed = True

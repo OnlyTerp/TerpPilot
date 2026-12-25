@@ -304,6 +304,10 @@ class Unsure(Stop):
 
 TABLE = 1500        # rows in a classic table: with more, the driver gives up after a second and a half and the app hangs for ten. Then only its picture is read
 
+LONGER = 6000       # ms for a window that could not be read in the usual two seconds
+PATIENCE = {}       # by window: how long it gets from then on. Where even that was not enough: 0, and since when. A program that was only just starting is given another chance
+CHANCE = 300         # seconds until that chance
+
 
 def in_view(row, frames):
     """Can this control be seen in the list it stands in, or has it been scrolled out?"""
@@ -346,7 +350,7 @@ class Window(Fresh):
             self.rows, self.labels, self.text, self.blind = dict(self.painted), [], "", True        # look() reads its picture. Its scroll bar is all that Windows knows of it
             return self
         # it fetches all the controls in any case, and with less than 5000 the buttons under a long list were missing
-        r = self.hands.call("get_window_state", **self.at, include_screenshot=False, tree_format="both", max_elements=5000, timeout_ms=3000 if self.sought else 2000)
+        r = self.patiently(lambda ms: self.hands.call("get_window_state", **self.at, include_screenshot=False, tree_format="both", max_elements=5000, timeout_ms=ms), 3000 if self.sought else 2000)
         if not r["ok"]:
             raise (Private if r.get("private") else Stop)("cannot read the window: " + r["text"][:200])
         d, self.old = r["data"], False
@@ -375,6 +379,17 @@ class Window(Fresh):
             self.rows.update(self.painted)
         self.keep(begun)
         return self
+
+    def patiently(self, ask, usual):
+        """A reading that ran out of time is a part of the window, or nothing, and it does not look like it. On a slow PC, or in a big window, it gets longer once, and it is kept whether that helped."""
+        late, hwnd = lambda r: r["ok"] and r["data"].get("truncation_reason") == "timeout", self.at["window_id"]
+        wait, since = PATIENCE.get(hwnd, (0, 0))
+        r = ask(max(usual, wait))
+        if late(r) and (wait or not since or time.monotonic() - since > CHANCE):
+            if not wait:
+                r = ask(LONGER)                 # only the numbers of the last reading can be pressed, so this one counts also when it is late again
+            PATIENCE[hwnd] = (0, time.monotonic()) if late(r) else (LONGER, 0)
+        return r
 
     def console(self):
         """A window that is a terminal and nothing else, read without the driver. Gives what it shows."""
@@ -1555,7 +1570,7 @@ class TerpPilot:
         else:
             r = self.send(window, "hotkey" if "+" in step["keys"] else "press_key", **window.at,
                                 **(dict(keys=step["keys"].split("+")) if "+" in step["keys"] else dict(key=step["keys"])))
-            if not r["ok"] and "Background delivery is not available" in r["text"]:      # nothing was sent: this window only takes such keys while it is in front, as its menus do
+            if deaf.unsent(r):                      # nothing was sent: this window only takes such keys while it is in front, as its menus do
                 r = self.keys_in_front(step["keys"], window)
             if re.fullmatch(r"(?i)\s*(?:enter|return)\s*", step["keys"]) and runs(window):
                 window.ran = window.term.before if getattr(window, "term", None) else terminal.standing(window) or window.ran
