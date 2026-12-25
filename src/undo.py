@@ -251,8 +251,9 @@ def take(me, step):
             except pc.Busy as e:            # as with Held: the file is as it was, and the way back is still good
                 bad.append(f"I could not put back {'it' if d.said.endswith('.') else d.said}: {e}.")
                 continue
-            except PermissionError:
-                bad.append("You said no, so I left it.")
+            except PermissionError as e:
+                # his no has no number of an error, Windows' no has one: a file that another program holds, mostly
+                bad.append("You said no, so I left it." if e.errno is None else f"I could not put back {'it' if d.said.endswith('.') else d.said}: Windows did not let me. If it is open in another program, close it there and say undo that again.")
                 continue                # he may still want it later, as after a stop in the middle
             except Exception as e:
                 bad.append(f"I could not put back {'it' if d.said.endswith('.') else d.said}: {str(e).rstrip('.')[:160]}.")
