@@ -263,6 +263,8 @@ else:
 part("what is never opened")
 
 # ---- the folders he opened in his editor
+climb = place.project
+m.place.project = lambda d: found if (found := climb(d)) and place.under(found, str(top)) else ""        # lab/check.py puts the temporary folder into this repository, which is a project too
 store = settings / "Code" / "User" / "globalStorage" / "storage.json"
 store.parent.mkdir(parents=True)
 uri = lambda d: "file:///" + d.as_posix().lstrip("/").replace(":", "%3A").replace(" ", "%20")
