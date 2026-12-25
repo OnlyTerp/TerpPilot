@@ -213,3 +213,10 @@ class Hands:
             self.p.wait(5)
         except Exception:
             self.p.kill()
+
+
+class Ready(Hands):
+    """For the app itself: it starts without the driver too, see spare."""
+
+    def __init__(self, session="terppilot", driver=DRIVER):
+        super().__init__(session, driver, spare=True)

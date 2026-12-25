@@ -1,6 +1,8 @@
 # Problems and answers
 
-Always first, in TerpPilot's folder:
+**While TerpPilot runs:** open Settings, go to **Health check** and press **Check**. It lists what is wrong, mostly with a button that brings you to the right place. **Copy the report** gives you a text for asking, without names, folders, addresses or keys.
+
+In a terminal, also when it does not run, in TerpPilot's folder:
 
 ```powershell
 .venv\Scripts\python src\doctor.py
@@ -31,7 +33,7 @@ It was built and measured on Windows 11. The health check accepts Windows 10 fro
 Any one of these: a Claude plan, a ChatGPT plan, an API key, or a graphics card that holds a good model. A Claude plan with the local voice was the quickest one measured. Background agents need Claude.
 
 **It says "Sign in".**
-Click it. That opens Claude Code's or Codex's own sign-in in your browser. TerpPilot never sees your password, and goes on by itself afterwards. If only the live voice is missing its ChatGPT sign-in, everything else runs already: type meanwhile, or choose another voice in Settings.
+Click it. That opens Claude Code's or Codex's own sign-in in your browser. If Claude Code or Codex is missing, it offers to install it first. You closed the window, or none came? Click again. TerpPilot never sees your password, and goes on by itself afterwards. If only the live voice is missing its ChatGPT sign-in, everything else runs already: type meanwhile, or choose another voice in Settings.
 
 ### Setting it up by hand
 
@@ -81,21 +83,25 @@ It says what happened and what to do. Here is a little more, by the words you se
 
 | What it says | What to do |
 |---|---|
-| "is signed out on this PC" | Click **Sign in** on the bar, or run `claude auth login`, `codex login` or `ollama signin` yourself. Then ask again |
+| "is signed out on this PC" | Click **Sign in** on the bar. If it is not there: Settings, **What it runs on**, open the part that uses that plan, and click it there. Or run `claude auth login`, `codex login` or `ollama signin` yourself. Then ask again |
 | "plan is used up for now" | It is your plan's own limit, shared with everything else you use it for. Wait for the time it names, or choose another brain in the settings |
 | "has no credit left", "There is no credit left for this key" | Add credit where the account or the key is from. A spending limit that you set there counts as well |
 | "did not accept the key" | The key is wrong, old or was deleted. Put a new one into the variable it names (search Windows for "environment variables"), then quit TerpPilot and start it again. If it says to delete `ANTHROPIC_API_KEY`: Claude Code takes that key before your plan |
+| "Your key is missing" | Click **Set key** on the bar. In Windows' window click New, take the name that the bar shows, and put your key under Value. TerpPilot goes on by itself |
 | "does not have the model I use", "has no model called" | Choose another model on the settings page. For Ollama, `ollama list` shows what you have |
 | "that is too much right now", "is overloaded right now", "has a problem of its own right now" | Nothing is wrong on your PC. Wait a few minutes |
 | "That was too much at once" | Ask for a smaller part. With a local model, load it with a longer context: [LOCAL.md](LOCAL.md#when-it-does-not-work) |
 | "cannot be reached" | The internet is gone, or something blocks it. If it is your own model server on another PC, see whether that one is on. Your request waits up to ten minutes and goes on by itself |
 | "Nothing answers at", "does not answer. Is it running?" | Start Ollama, LM Studio or your own server. The request goes on by itself when it was waiting |
 | "is still loading" | A model on your own PC can take a minute the first time |
+| "Windows blocked the microphone", "Your microphone is silent" | Click **Settings** on the bar: it opens the page of Windows where you can change that. Look for a mute switch on the headset too. Typing works meanwhile |
+| "Another program holds the microphone" | Close that program, often one for calls or recording |
+| "TerpPilot could not start" | Say yes to the repair in that box. It puts back what is missing and keeps your settings. If the box says that another program uses a port, close that program or restart the PC |
 | "There is not enough memory" | Close games and other programs that use the graphics card, or choose a smaller model |
 | "cannot use the chat template" | That model file does not fit your server. Update the server, or choose another model |
 | "does not trust the connection" | Set the date and time in Windows. If they are right, a virus scanner or your company's network looks into the traffic: ask whoever runs it. Do not switch protection off for this |
 | "Your network wants you to sign in first" | Open any page in your browser and sign in there, as in a hotel |
-| "is missing on this PC", "is too old" | Run `install.cmd` again for a missing one. To update: `claude update`, or Codex the way you installed it |
+| "is missing on this PC", "is too old" | For a missing one, quit TerpPilot, run `install.cmd` again and start it. To update: `claude update`, or Codex the way you installed it |
 | "stopped by itself", "took too long to answer", "broke off in the middle" | Ask once more. If it keeps happening, run the health check at the top of this page |
 | "does not take what I send it" | That model or service does not fit. Choose another one on the settings page |
 | "this plan's voice is used up for now" | Live voice has a limit of its own. Type meanwhile, or choose the voice on this PC in the settings |

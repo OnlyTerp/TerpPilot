@@ -124,7 +124,7 @@ def driver():
 def without():
     """Cua Driver is not on this PC: he said no to it, or his virus scanner took it away."""
     import pilot
-    at, usual, listed = OUT / "gone/cua-driver.exe", hands.DRIVER, (native.titles, native.shape); app.Hands = lambda *a, **k: hands.Hands(*a, driver=at, **k)
+    at, usual, listed = OUT / "gone/cua-driver.exe", hands.DRIVER, (native.titles, native.shape); app.Hands = lambda *a: hands.Ready(*a, driver=at)
     try:
         try: hands.Hands("strict", driver=at); check("who cannot do without it is told", False)
         except OSError: check("who cannot do without it is told", True)
@@ -138,7 +138,7 @@ def without():
         at.parent.mkdir(); at.write_text(""); os.chmod(at, 0o600); s.hands.started = -99; check("it is there and does not start: that is something else", s.hands.call("click", x=1, y=1)["text"] == hands.BROKEN, s.hands.lack)
         hands.DRIVER = at; check("one that failed just now is not started over and over", not s.hands.call("click", x=1, y=1)["ok"]); s.hands.started = -99; r = s.hands.call("click", x=1, y=1); check("installed meanwhile: it works without a new start", r["ok"] and not s.hands.lack, r)
         [p.kill() for p in kids("driver")]; hands.DRIVER = usual; at.unlink(); time.sleep(.2); r = s.hands.call("click", x=1, y=1); check("taken away while TerpPilot runs: said the same way", r["text"] == hands.MISSING, r); return s
-    finally: app.Hands, hands.DRIVER, (native.titles, native.shape) = hands.Hands, usual, listed
+    finally: app.Hands, hands.DRIVER, (native.titles, native.shape) = hands.Ready, usual, listed
 
 
 def disk():

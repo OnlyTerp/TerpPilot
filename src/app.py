@@ -98,7 +98,7 @@ from stage import film, shell
 from desktop import Desktop
 from ears import Ears
 from likely import Around
-from hands import Hands
+from hands import Ready as Hands
 from pilot import Halt, TerpPilot, Stop, full
 from memory import Memory
 from voice import ABOUT, CAN, RUNS_ON, VOICES, plainly
@@ -278,7 +278,7 @@ class Session:
         self.moved = time.time()
         self.goes_on, self.opened, self.tick, self.full_at, self.odd = False, 0.0, None, 0.0, {}     # goes_on: the call dropped, but what he asked for goes on
         self.ringing = False                # a call that dropped is about to come back by itself
-        self.hands = Hands("terppilot-live", spare=True)         # without the driver he can still talk, see hands.py
+        self.hands = Hands("terppilot-live")         # without the driver he can still talk, see hands.py
         self.hands.call("set_agent_cursor_enabled", enabled=False)
         self.shell_pid, self.real = window_pid, self.data == DATA and not os.environ.get("TERPPILOT_DATA")       # real: not a test with a folder of its own
         self.speakers = Speakers()
@@ -373,7 +373,7 @@ class Session:
     def rehearse(self):
         """The brain needs a second or two to wake up. Meanwhile everything that a request looks at is looked at once, so the first one is as quick as the tenth."""
         def apps():
-            own = Hands("terppilot-apps", spare=True)
+            own = Hands("terppilot-apps")
             try:
                 self.desktop.installed(own)
             finally:

@@ -39,12 +39,12 @@ winget install Ollama.Ollama
 .\install.cmd -Brain local -Voice local
 ```
 
-If Ollama has no model yet, the setup offers the one for your card. To get it yourself:
+If Ollama has no model yet, the setup offers the one for your card, from 12 GB on. If the only one is a model that runs in Ollama's cloud, it says so and asks before it takes it. All of this was tested with a pretend Ollama, not yet with real cards and downloads. To get it yourself:
 
 | Your card | Command | Download |
 |---|---|---|
 | 24 GB or more | `ollama pull qwen3.8:27b-q4_K_M` | 18 GB |
-| 12 to 16 GB | `ollama pull gemma4:12b-it-qat` | 7.2 GB |
+| 12 GB or more, but less than 24 | `ollama pull gemma4:12b-it-qat` | 7.2 GB |
 
 Sizes from Ollama's library, December 2026. For another model, `ollama pull MODEL`, and add `-Model MODEL` to the line above.
 
@@ -62,7 +62,7 @@ lms server start --port 1234
 .\install.cmd -Brain local -Voice local
 ```
 
-LM Studio also lists models that are not loaded, and loads one when the first question comes ("just-in-time loading"). Then it takes the context length that is set for that model, which is often far less than 32768, and it takes the model out again after an hour without a question. So load it yourself as above, or set the context length for good: **My Models**, the gear beside the model. The setup tells you when the model you choose is not loaded or has too little room.
+LM Studio also lists models that are not loaded, and loads one when the first question comes (it calls that just-in-time loading). Then it takes the context length that is set for that model, which is often far less than 32768, and it takes the model out again after an hour without a question. So load it yourself as above, or set the context length for good: **My Models**, the gear beside the model. The setup tells you when the model you choose is not loaded or has too little room.
 
 ### llama.cpp
 

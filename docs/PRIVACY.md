@@ -22,7 +22,7 @@ With ChatGPT as the brain, read OpenAI where it says Anthropic. If you give hard
 
 ### ElevenLabs as the ears
 
-Off unless you choose it in the settings, under **Ears**, and it needs your own key in the Windows variable `ELEVENLABS_API_KEY`. To set one: open the Start menu, type "environment variables", choose **Edit environment variables for your account**, press **New**, and start TerpPilot again.
+Off unless you choose it in the settings, under **Ears**, and it needs your own key in the Windows variable `ELEVENLABS_API_KEY`. To set one: open the Start menu, type "environment variables", choose **Edit environment variables for your account**, press **New**, and then **Look again** under **Ears**.
 
 - **What goes to ElevenLabs:** the moments in a call in which somebody speaks, as sound, and up to 100 short names from the window in front, so that it writes them right. Of a browser that is only the page itself: no other tabs and no bookmarks. This PC decides when somebody speaks; the rest of the microphone is not sent.
 - **What does not:** what stands in text boxes, addresses, long numbers, anything that looks like a key or a password, and any name while an app or a site on your private list is in front. What you dictate, what is said while the start phrase is waited for, and what you say after "hold on a second" until "I'm back" are heard on this PC alone. (While a test waits for your answer, "hold on a second" only gives you more time. Say "be right back" there.) The ChatGPT voice gets silence meanwhile, as long as the ears of this PC are on. Words in the same breath as "type what I say" do go there, because only then is it known that you dictate: pause after it, or dictate with [the key](COMMANDS.md).
