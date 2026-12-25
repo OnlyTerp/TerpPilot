@@ -227,17 +227,23 @@ def needs(folder, seen=None):
             raise Bad(f"{folder.name}: {path.name} is not valid Python: {str(e)[:100]}")
         if seen is not None and seen.get(path.relative_to(folder).as_posix()) not in (None, hashlib.sha256(raw).hexdigest()):
             raise Bad(f"{folder.name}: {path.name} changed while it was read")
-        every = list(ast.walk(tree))            # once: a long add-on has a hundred thousand of them
+        every = [n for n in ast.walk(tree) if n._fields]           # once: a long add-on has a hundred thousand of them, and half are a bare "load", "pass" or "and", which name nothing
         called = names(every)
         plainly = {id(n.func) for n in every if isinstance(n, ast.Call)}
         for n in more(every):
             at = f"{path.name}:{getattr(n, 'lineno', 0)}"
+            if isinstance(n, ast.Constant):     # a third of it all, and nothing else below is about them
+                if isinstance(n.value, str) and (lead := fence.telling(n.value)):
+                    never.append(f"{at} has the text {lead}, a name that leads to what is behind a thing")
+                continue
             if isinstance(n, ast.Name) and n.id == "super" and id(n) not in plainly:
                 never.append(f"{at} hands on super. Call it where it stands: super()....")
             if isinstance(n, ast.MatchClass) and not fence.plain(n):
                 never.append(f"{at} has the pattern {ast.unparse(n)[:60]}. A pattern can ask for {', '.join(fence.KINDS)}, with one name in it at most. For anything else use isinstance")
             for x in filter(fence.lasting, fence.bound(n)):
                 never.append(f"{at} uses {x}, a name that leads to what is behind a thing")
+            if not isinstance(n, (ast.Name, ast.Attribute, ast.Call, ast.Import, ast.ImportFrom)):
+                continue
             for full in wholes(n, called):
                 want, why = fence.read(full)
                 if want == "never":
@@ -246,8 +252,6 @@ def needs(folder, seen=None):
                     used.setdefault(want, f"{at} uses {full}")
             if isinstance(n, ast.Attribute) and not isinstance(n.ctx, ast.Load) and (full := dotted(n.value, called)) and full.split(".")[0] in PLAIN and isinstance(fence.found(full), (type, type(ast))):
                 never.append(f"{at} changes {full}, which others use too. Keep it in something of your own")
-            if isinstance(n, ast.Constant) and isinstance(n.value, str) and (lead := fence.telling(n.value)):
-                never.append(f"{at} has the text {lead}, a name that leads to what is behind a thing")
             if isinstance(n, ast.ImportFrom) and n.level:                   # a file of its own
                 if n.level > 1 or "test" in [(n.module or "").split(".")[0], *(a.name for a in n.names if not n.module)]:
                     never.append(f"{at} imports {'test.py, which nobody checks' if n.level == 1 else 'from outside its own folder'}")

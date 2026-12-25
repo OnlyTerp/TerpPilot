@@ -39,7 +39,7 @@ class App:
     """The program without its windows: a real host with real add-ons, and planners that are only made and closed."""
     def __init__(self):
         self.out, self.data, self.stuck, self.learned, self.closed, self.made = [], HOME / "data", None, 3, threading.Event(), 0
-        s = self.session = Fake(push=self.push, approve=None, log=lambda *a, **k: None, hands=None, desktop=None, data=self.data, active=False, state="idle", alone=False, ears=None, voice=None, thinker=None, searcher=None, goals=0, outside=Fake(goals=0), terppilot=Fake(busy=threading.Lock(), brain=None, sent=0), introduce=lambda: None)
+        s = self.session = Fake(push=self.push, standin=None, approve=None, log=lambda *a, **k: None, hands=None, desktop=None, data=self.data, active=False, state="idle", alone=False, ears=None, voice=None, thinker=None, searcher=None, goals=0, outside=Fake(goals=0), terppilot=Fake(busy=threading.Lock(), brain=None, sent=0), introduce=lambda: None)
         s.new_brain = self.brain; s.host = host.Host(s); s.host.addons = {}
     def brain(self, new, mine): self.made += 1; return Fake(close=lambda: None)
     def push(self, **m): self.out.append(json.loads(json.dumps(m)))

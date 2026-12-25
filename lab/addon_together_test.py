@@ -59,7 +59,7 @@ class Desktop(Quiet):
 
 class Window:
     """A shop in the browser, for the add-on that reads what shows there."""
-    app, title, url, text, blind, canvas = "chrome.exe", "Laptops - Shop - Google Chrome", "https://shop.example/", "Aero 14 999 dollars", False, None
+    app, title, url, text, blind, canvas = "chrome.exe", "Laptops - Shop - Google Chrome", "https://shop.example/", "Aero 14 999 dollars", False, None; term = None
     at, painted, tabs, menus, labels, options = dict(window_id=7, pid=7), {}, [], {}, {}, {}
     rows = {1: dict(id=1, role="Text", label="Aero 14 999 dollars", value="", at=(0, 0, 9, 9), enabled=True)}
     def read(s, *a): return s
