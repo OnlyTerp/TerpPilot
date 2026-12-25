@@ -276,21 +276,44 @@ def told(value):
     return SAID[value] if value in SAID else written(value)
 
 
-def told_text(text):
+def told_text(text, marks=".,"):
     """What stands in a cell: a number as it is said back, anything else as it is."""
-    n = amount(text)
-    return told(int(n)) if n is not None and n >= 0 and n == int(n) else words.shown(text)[:60]
+    n, *more = reads(text, marks) or [None]
+    return told(int(n)) if n is not None and not more and n >= 0 and n == int(n) else words.shown(text)[:60]
 
 
-def written(value):
-    return value if isinstance(value, str) else str(int(value)) if value == int(value) else str(round(value, 4))
+def written(value, marks="."):
+    """marks: what the list has before the cents, "," or ".". Where nothing tells, it is a point."""
+    text = value if isinstance(value, str) else str(int(value)) if value == int(value) else str(round(value, 4))
+    return text.replace(".", ",") if marks == "," and not isinstance(value, str) else text
 
 
-def amount(text):
-    try:
-        return float(re.sub(r"[\s,$\u20ac\u00a3]", "", str(text)))
-    except ValueError:
-        return None
+def reads(text, marks=".,"):
+    """The numbers this can be. 1.200 and 1,200 can be two: marks says what the list has before the cents, both where nothing there tells."""
+    text, out = re.sub(r"[\s'\u2019$\u20ac\u00a3]", "", str(text)), set()
+    for mark in marks:
+        of = re.escape(".,".replace(mark, ""))
+        if m := re.fullmatch(rf"([-+]?)(\d{{1,3}}(?:{of}\d{{2,3}})*{of}\d{{3}}|\d*)(?:{re.escape(mark)}(\d*))?", text):
+            if m[2] or m[3]:
+                out.add(float(f"{m[1]}{re.sub(of, '', m[2]) or 0}.{m[3] or 0}"))
+    return out
+
+
+def amount(text, marks=".,"):
+    """The number in a cell, or nothing. Where it can be two it is the one with thousands: this is only to tell what is far too big, and not to count on."""
+    return max(reads(text, marks), default=None)
+
+
+def marks_of(cells):
+    """What this list has before the cents. 1.200 alone can be both, next to 5,50 it cannot."""
+    some = [x for x in cells if reads(x)]
+    return "".join(mark for mark in ".," if all(reads(x, mark) for x in some)) or ".,"
+
+
+def same(want, got, marks=".,"):
+    """across.py's alike() takes 12,5 for 125."""
+    a, b = reads(want, marks), reads(got, marks)
+    return want == got or bool(a & b) and not re.match(r"\D*0\d", want) if a and b else across.alike(want, got)
 
 
 def listed(some, last="and"):
@@ -402,6 +425,8 @@ class Rows:
 class Grid:
     """A table as Windows describes it, in a page or a program."""
 
+    marks = None                                # what stands before the cents is seen by its numbers
+
     def __init__(self, host, window):
         # The cells are written the way across.py does it, one at a time and each read back. No request is running that "stop" could end: that ends the count
         self.window, self.pen = window, across.Across(Bag(terppilot=Bag(check=lambda: None)))
@@ -464,7 +489,7 @@ class Grid:
         end = time.perf_counter() + .6
         while True:
             to.read(only=want)
-            if all(across.alike(v, to.text(*at)) for at, v in want.items()):
+            if all(same(v, to.text(*at), self.marks or ".,") for at, v in want.items()):
                 return True
             if time.perf_counter() > end:
                 return False
@@ -473,6 +498,7 @@ class Grid:
 
 class Book:
     """The sheet that is open in Excel or LibreOffice, by way of office.py."""
+    marks = "."                                 # office.py gives and takes plain numbers, however the sheet shows them
 
     def __init__(self, host, window):
         self.window, self.office = window, host.office
@@ -607,7 +633,7 @@ class Count:
     def clear(self):
         self.phrases, self.done, self.doubts, self.lost = queue.Queue(), [], [], []         # done: each number that is in, as Bag(row, value, was, text)
         self.asking = self.last = self.stood = self.at = self.col = self.old = None      # asking: the doubt he is being asked about, only at the end; last: the number or doubt that "no, sixteen" is about; at: the row that was filled last
-        self.head, self.line, self.back = "", "", ""                        # line: what the bar shows; back: what is being said back
+        self.head, self.line, self.back, self.marks = "", "", "", ".,"                        # line: what the bar shows; back: what is being said back
         self.strangers, self.rest = [], False               # names that are not in the list and had no number; rest: the one that waits now only came behind a number
         self.between, self.typed = False, False         # somebody said something else after the name that waits; he wrote this one, so its letters count
         self.waiting, self.unsaid, self.loud, self.over, self.ending, self.held, self.cut = [], {}, 0.0, False, False, False, False          # waiting: a row he named, whose number is still to come; unsaid: lines that were not heard to their end, because he talked (cut); held: he talks to somebody else
@@ -669,6 +695,7 @@ class Count:
             kind = Online if google.fits(window, "spreadsheets") else Grid
         self.list = kind(self.host, window)
         self.heads, self.body, takes = self.list.load()
+        self.marks = self.list.marks = getattr(self.list, "marks", None) or marks_of(x for _, row in self.body for x in row)
         self.names = self.name_by()
         self.rows = Rows(self.named())
         if not self.rows.all:
@@ -753,9 +780,9 @@ class Count:
         self.col, self.head = col, self.heads[col] or "the empty column"
         self.list.cols = *self.names, col
         rows = dict(self.body)
-        self.old = next((c for c, h in enumerate(self.heads) if c not in (col, *self.names) and OLD.search(h) and any(amount(row[c]) for row in rows.values())), None)
+        self.old = next((c for c, h in enumerate(self.heads) if c not in (col, *self.names) and OLD.search(h) and any(amount(row[c], self.marks) for row in rows.values())), None)
         for x in self.rows.all:
-            x.was, x.old = rows[x.r][col], amount(rows[x.r][self.old]) if self.old is not None else None
+            x.was, x.old = rows[x.r][col], amount(rows[x.r][self.old], self.marks) if self.old is not None else None
         full = sum(bool(x.was) for x in self.rows.all)
         if full > max(2, .8 * len(self.rows.all)) and not self.over:
             return self.ask(Bag(kind="over", full=full, tries=0))
@@ -987,11 +1014,15 @@ class Count:
             return ""
         if now is None:
             return doubt("gone")
-        mine = mine if mine and across.alike(mine.text, now) else None
-        if add and isinstance(value, (int, float)) and amount(now) is not None:
-            value = written(amount(now) + value)
+        mine = mine if mine and same(mine.text, now, self.marks) else None
+        if add and isinstance(value, (int, float)) and now:
+            had = reads(now, self.marks)
+            had = had & {mine.value} or had if mine and not isinstance(mine.value, str) else had
+            if len(had) != 1:                       # 1,200 can be two numbers, and to a word nothing can be added
+                return doubt("sum", now=now)
+            value = written(sum(had) + value)
             value = float(value) if "." in value else int(value)
-        elif now and across.alike(self.form(value), now):
+        elif now and same(self.form(value), now, self.marks):
             self.at, self.last, self.stood = row, mine or self.last, row          # stood: it says that already, and "two more" is about this one
             self.known(row)
             return self.keep_line(row, value)
@@ -999,7 +1030,7 @@ class Count:
             return doubt("filled", now=now)
         if mine and not add and not fix and self.last is not mine and "twice" not in agreed:
             return doubt("twice", first=mine.value)
-        old = amount(now) if self.over and not mine else row.old
+        old = amount(now, self.marks) if self.over and not mine else row.old
         if isinstance(value, (int, float)) and old and value > max(BIG * old, 10) and "big" not in agreed:
             return doubt("big", old=old)
         return self.put(row, value, now, None if add else mine)
@@ -1027,7 +1058,7 @@ class Count:
 
     def form(self, value):
         """A mark is written the way the others in that column are."""
-        return next((x.was for x in self.rows.all if x.was.casefold() == value), value) if isinstance(value, str) else written(value)
+        return next((x.was for x in self.rows.all if x.was.casefold() == value), value) if isinstance(value, str) else written(value, self.marks)
 
     def put(self, row, value, now, mine=None):
         """mine: the number of his that this one puts right. Taking it back gives what was there before both."""
@@ -1041,9 +1072,9 @@ class Count:
             if (self.there(row) or "") == now:
                 self.done.remove(entry)
                 raise
-        if not across.alike(text, got):
+        if not same(text, got, self.marks):
             got = self.there(row) or ""                     # a list that sorts itself has put the row somewhere else by now
-        if not across.alike(text, got):
+        if not same(text, got, self.marks):
             entry.text = got                                # half of it, or something the list made of it
             got == now or self.reverse(entry)
             entry in self.done and self.done.remove(entry)
@@ -1082,7 +1113,7 @@ class Count:
         if entry in self.done:
             self.done.remove(entry)
         now = self.there(entry.row)
-        return now is not None and across.alike(entry.text, now) and across.alike(entry.was, self.list.write(entry.row.r, self.col, entry.was))
+        return now is not None and same(entry.text, now, self.marks) and same(entry.was, self.list.write(entry.row.r, self.col, entry.was), self.marks)
 
     def take_back(self):
         what, rows = self.last or (self.done[-1] if self.done else None), self.rows.all
@@ -1106,7 +1137,7 @@ class Count:
 
     def undo(self, state, done):
         """All of it, when he says "undo that" afterwards. What somebody has changed since stays."""
-        self.list, self.rows, self.body, self.heads, self.names, self.col = state
+        self.list, self.rows, self.body, self.heads, self.names, self.col, self.marks = state
         left = 0
         while done:
             self.host.terppilot.check()
@@ -1142,8 +1173,9 @@ class Count:
                     norow=lambda: f"{n}: which row does that belong to?",
                     guess=lambda: f"{name}, {n}: is that {some[0]}?",
                     two=lambda: f"{name}, {n}: {listed(some, 'or')}?" if len(some) < 5 else f"{name}, {n}: {len(some)} rows fit. Which one?",
-                    filled=lambda: f"{name} says {told_text(d.now)} already. Put {n} there instead?",
-                    big=lambda: f"{name}, {n}? It was {told_text(written(d.old))} before.",
+                    filled=lambda: f"{name} says {told_text(d.now, self.marks)} already. Put {n} there instead?",
+                    big=lambda: f"{name}, {n}? It was {told_text(written(d.old), '.')} before.",
+                    sum=lambda: f"{name} says {told_text(d.now, self.marks)}. How many is it with {n} more?",
                     twice=lambda: f"{name}: first {told(d.first)}, then {n}. Which one, or both together?",
                     number=lambda: f"{name}: which number?" if d.row else f"{name}: {listed(some, 'or') if len(some) < 5 else f'{len(some)} rows fit. Which one'}, and which number?",
                     talk=lambda: f"{name}, {n}: was that for the list?",
@@ -1231,7 +1263,7 @@ class Count:
             d.kind = "which"
             self.ask(d)
             d.at = 0                                        # "no ... nine": the nine may be on its way already
-        elif d.kind in ("filled", "big", "talk") and yes is not None or d.kind in ("which", "number") and yes is False:          # a yes to "which number is it then?" is none to the one he has just turned down
+        elif d.kind in ("filled", "big", "talk") and yes is not None or d.kind in ("which", "number", "sum") and yes is False:          # a yes to "which number is it then?" is none to the one he has just turned down
             return go(d.value) if yes else self.answered(d, say="It stays." if d.kind == "filled" else "Left out.")
         else:
             self.unclear(d)
@@ -1274,7 +1306,7 @@ class Count:
         if heard := [x for x in dict.fromkeys(self.strangers) if len(x.split()) < 4 and not any(x == d.said for d in left)]:           # more words than that were for somebody else
             line = f"{line.rstrip('.')}. Not in this list, and without a number: {listed(heard[-3:])}."
         if self.done:
-            state = self.list, self.rows, self.body, self.heads, self.names, self.col
+            state = self.list, self.rows, self.body, self.heads, self.names, self.col, self.marks
             undo.note(self.host, "text", "Took the count out again.", lambda done=list(self.done): self.undo(state, done), job=self.job)
         s.set_mode("", line)
         if self.ending and s.state == "live":
