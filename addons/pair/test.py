@@ -401,7 +401,7 @@ for name, edge in (("claude_bash", L), ("claude_edit", L), ("claude_nested", L),
             except RuntimeError:
                 p.keys and through.append(n)
     check(f"{name}: a box drawn into it is none", not through and not host.asked, through)
-real.pause = .01
+real.pause = .02
 p = show(Pane(work, "⠂ Shop")); do("watch"); p.title, p.body = GOLD["claude_lies_close"]; until(lambda: host.aloud); check("not called finished when it may be asking", host.aloud and "finished" not in host.aloud[0] and "looks like a question" in host.aloud[0] and "looks like a question" in do(), host.aloud)
 stream = "\n".join(f"line {n} of a long answer" for n in range(40)) + "\n▓"
 p = show(Pane(GOLD["aider_working"][1], "cmd")); do("watch"); p.body = stream; time.sleep(.2); check("aider writes a long answer: it is not gone", not host.aloud and a.busy(), host.aloud)

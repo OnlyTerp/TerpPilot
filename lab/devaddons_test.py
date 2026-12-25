@@ -114,7 +114,7 @@ for name in picked:
         together()
         continue
     r = subprocess.run([sys.executable, str(TOP / "kit" / "kit.py"), "check", name], cwd=TOP, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    rows = [x for x in r.stdout.splitlines() if x.startswith("FAIL")]
+    rows = [x for x in r.stdout.splitlines() if x.startswith("FAIL") or re.match(r"\s*\d+ failed: ", x)]          # the second tells which, also when it passes the next time
     if any("its own test" in x for x in rows):          # kit.py tells only the end of it
         own = subprocess.run([sys.executable, *([str(TOP / "lab" / "aside.py")] if "windows" in tomllib.loads((TOP / "addons" / name / "addon.toml").read_text("utf-8"))["may"] else []), str(TOP / "addons" / name / "test.py")],
                              cwd=TOP, capture_output=True, text=True, encoding="utf-8", errors="replace")

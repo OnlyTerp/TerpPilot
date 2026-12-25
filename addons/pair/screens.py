@@ -69,9 +69,13 @@ nothing = lambda x: not bare(x) or rule(x)
 
 def which(rows, title):
     """The agent all this belongs to. What stands at the bottom counts most: a file that is shown further up may talk about any of them."""
-    low = "\n".join([x for x in map(bare, rows) if x][-9:])
-    all_ = "\n".join(rows)
-    points = {who: 5 * bool(foot.search(low)) + 2 * bool(there.search(all_)) + 2 * bool(name.search(title)) for who, (foot, there, name) in KNOWN.items()}
+    low = []
+    for x in reversed(rows):
+        if len(low) < 9 and (x := bare(x)):
+            low.insert(0, x)
+    low, all_ = "\n".join(low), "\n".join(rows)
+    points = {who: 5 * bool(foot.search(low)) + 2 * bool(name.search(title)) for who, (foot, _, name) in KNOWN.items()}
+    points = {who: n and n + 2 * bool(KNOWN[who][1].search(all_)) for who, n in points.items()}          # the whole screen alone is never enough, and reading it takes the longest
     best = max(points, key=points.get)
     return best if points[best] >= 3 and sum(p == points[best] for p in points.values()) == 1 else None
 
