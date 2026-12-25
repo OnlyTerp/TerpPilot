@@ -184,13 +184,13 @@ class Box:
 
 
 def printed(raw):
-    """What a command wrote, as text. Most write UTF-8, but Windows' own (dir, find, tasklist) write as its console does, and on a German or Japanese PC that is another way. Told line by line, because one command can mix them."""
-    def one(line):
+    """What a command wrote. Python and Node write UTF-8, but dir, type and most of Windows' own programs the old letters of a console: with one for all, "Müller" came as "M?ller", and no such file was there. One output can have both."""
+    def line(x):
         try:
-            return line.decode("utf-8")
+            return x.decode("utf-8")
         except UnicodeDecodeError:
-            return line.decode("oem", "replace")
-    return "\n".join(map(one, raw.split(b"\n")))
+            return x.decode("oem", "replace")
+    return "\n".join(map(line, raw.split(b"\n")))
 
 
 def follow(out, p, job, seconds):
@@ -256,6 +256,12 @@ SECRET = re.compile(r"(?i)^(\.env(?!\.(example|sample|template)$).*|.*\.(pem|key
                     r"cookies(\.\w+)?|login data.*|web data|\.netrc|_netrc|\.npmrc|\.pypirc|\.git-credentials|wallet\.dat|passwords?(\..*)?|seed[-_ ]?phrase.*)$")
 SPAWNERS = {".exe", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".msi", ".lnk", ".reg", ".scr", ".com", ".hta", ".jar", ".py", ".pyw", ".url"}
 SCRIPTS = SPAWNERS | {".mjs", ".cjs", ".ts", ".sh", ".wsf"}         # what an agent can write and then run with a command
+
+
+def copied(a, b):
+    """A read-only file gives a copy that can be written: else the next fresh copy could not go over it, and it would stay when the folder is emptied."""
+    shutil.copy2(a, b)
+    os.chmod(b, 0o600)
 
 
 def real(path):
@@ -541,8 +547,8 @@ class Worker:
         slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40] or "job"
         slug = f"private-{self.id}" if self.private else slug          # the name of the folder stands in the note, and on the disk
         base = boss.own / "parts" / slug if boss else WORK / f"{datetime.date.today()}-{slug}"
-        self.own, n = base, 2
-        while self.own.exists():
+        self.own, n, others = base, 2, {x.own for x in list(team.all)}         # the others as well: one that waits for its place has not made its folder yet
+        while self.own.exists() or self.own in others:
             self.own, n = Path(f"{base}-{n}"), n + 1
 
     model = property(lambda self: DEFAULT if self.light else THINKER)
@@ -776,8 +782,16 @@ class Worker:
                 self.claude.tell("End the job with the finish tool.")
             else:
                 self.close_with("done", aloud(self.result) or "It is done.")
-        elif kind == "gone" and self.state in BUSY and not self.killed:
-            self.revive(e) or self.fail(sorry(""))
+        elif kind == "gone" and not self.killed:
+            with self.lock:                             # it was done and only kept awake for a follow-up: that one goes to a new one, or it would wait for an answer of this one
+                idle = self.state not in BUSY and e is self.claude
+                if idle:
+                    self.claude = e.worker = None
+            if idle:
+                self.team.let_go(e)
+                self.save()
+            elif self.state in BUSY:
+                self.revive(e) or self.fail(sorry(""))
 
     @meter.odd
     def count(self, event):
@@ -1045,18 +1059,18 @@ class Worker:
 
     def fetch(self, use):
         """Fresh copies of his files for the box, without private ones."""
-        room = 500_000_000
-        for x in use or ():
-            path = real(x)
-            if inside(path, self.own):
-                continue
+        room, taken, paths = 500_000_000, {}, [path for x in use or () if not inside(path := real(x), self.own)]
+        for path in paths:
+            if (first := taken.setdefault(os.path.normcase(path.name), path)) != path:
+                raise pc.Trouble(f"{first} and {path} would both be {path.name} in the \"in\" folder. Nothing was copied. Name one at a time and give the copy another name in between, or name the folder that both are in.")
+        for path in paths:
             if not self.mine(path) or private(path) or not path.exists():
                 raise pc.Trouble(f"{path} is not in the folder he named, or is private.")
             to = self.own / "in" / path.name
             shutil.rmtree(to, ignore_errors=True)
             to.parent.mkdir(exist_ok=True)
             if path.is_file():
-                shutil.copy2(path, to)
+                copied(path, to)
                 continue
             for at, dirs, files in os.walk(path):
                 dirs[:] = [d for d in dirs if d not in SKIP and not SECRET.match(d) and inside(os.path.realpath(os.path.join(at, d)), path)]
@@ -1068,7 +1082,7 @@ class Worker:
                     room -= source.stat().st_size
                     if room < 0:
                         raise pc.Trouble("Too big to copy, over 500 MB. Name only the files the command needs.")
-                    shutil.copy2(source, to / os.path.relpath(at, path) / f)
+                    copied(source, to / os.path.relpath(at, path) / f)
 
     def do_move(self, moves):
         plan, done, taken = [], [], {}
@@ -1093,10 +1107,10 @@ class Worker:
                 raise pc.Trouble(NO)
         try:
             for a, b in plan:
-                if b.exists():                          # by now: he can have been asked for minutes, and shutil.move writes over it
+                if b.exists():                          # by now: he can have been asked for minutes, and a move to another drive writes over it
                     raise pc.Trouble(f"{b} is there by now, so {a} was not moved, nor what comes after it. Moved before that: {len(done)} of {len(plan)}.")
                 b.parent.mkdir(parents=True, exist_ok=True)
-                shutil.move(a, b)
+                undo.carry(a, b)                        # shutil.move copies a file that he has open and then cannot take the first one away
                 done.append((a, b))
         finally:                                        # enough to put everything back
             with open(self.own / "moved.jsonl", "a", encoding="utf-8") as f:
@@ -1138,7 +1152,14 @@ class Worker:
             raise pc.Trouble("You are not leading a team. Do it yourself.")
         if self.kids or not 1 <= len(parts) <= CAP:
             raise pc.Trouble(f"Once, with at most {CAP} parts.")
+        claude, over = self.claude, lambda: self.state not in BUSY or self.claude is not claude
+        if over():
+            raise pc.Trouble("Stopped.")
         self.kids = kids = [self.team.add(p["name"], p["job"], light=bool(p.get("light")), folder=self.named, boss=self) for p in parts]
+        if over():                                      # stopped while they were made: whoever stopped it did not see them yet, and they would work on for nobody
+            for kid in kids:
+                kid.stop()
+            raise pc.Trouble("Stopped.")
         self.resting = True                             # it only waits now, so its place goes to one of its agents
         self.team.pump()
         while not all([kid.over.wait(1 / len(kids)) for kid in kids]):

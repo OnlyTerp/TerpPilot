@@ -13,7 +13,7 @@ import privacy
 import reflex
 import undo
 import words
-from pc import Declined, Trouble, keep
+from pc import Busy, Declined, Trouble, bytes_of, keep, older
 
 NEAR, AGAIN = 600, 60           # seconds that "the list" means the one just spoken of; that "add bread" alone does
 SHOPPING, TODO, NOTES = "shopping", "to-do", "notes"
@@ -227,8 +227,7 @@ class Lists:
         try:
             text = raw.decode(code)
         except UnicodeDecodeError:
-            code = native.ansi()
-            text = raw.decode(code, "replace")
+            text, code = older(raw)
         return path, raw, re.findall(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$", text), code
 
     @staticmethod
@@ -252,9 +251,11 @@ class Lists:
             except UnicodeEncodeError:
                 raw = "".join(new).encode("utf-8-sig")
             keep(path, raw)
-            if path.read_bytes() != raw:
+            if bytes_of(path) != raw:
                 raise Trouble(f"{path.name} did not take that")
             olds, news = list(map(self.item, lines)), list(map(self.item, new))
+            if name == self.near:               # what was read out and is gone by now does not count, or "the rest" would leave out as many that he has not heard
+                self.read_to = sum(x in news for x in [x for x in olds if x][:self.read_to])
             had = set(olds)
             for n, x in enumerate(news if back else ()):        # what lately() puts back is not new
                 if x and x not in had:          # as long as nothing was taken off, they stand in the same order. Else it is the one that went and was the same thing
@@ -263,9 +264,12 @@ class Lists:
 
         def put_back():
             with self.lock:
-                if not path.exists() or path.read_bytes() != raw:
+                if bytes_of(path) != raw:
                     raise undo.Left(f"{cap(self.his(name))} changed since, so I left that alone.")
-                path.unlink() if was is None else keep(path, was)
+                try:
+                    path.unlink() if was is None else keep(path, was)
+                except OSError:                 # it is open in another program. A PermissionError would be taken for his no
+                    raise Busy(f"{path.name} cannot be deleted right now")
             self.show()
         if back:
             past = undo.past(self.host)         # a click in the panel is one thing by itself, whatever he asked for last or is still being done
@@ -418,6 +422,8 @@ class Lists:
         do = dict(add=self.add, remove=self.remove, clear=self.clear, read=self.tell, has=self.has, copy=self.copy, open=self.open, change=self.change).get(act)
         if not do:
             raise Trouble(f"there is no {act!r} for a list, only add, remove, read, clear, copy and open")
+        if name != self.near:
+            self.read_to = 0                    # "the rest" was of the other list
         out, tells = do(step, name, items, sure), act in ("read", "has")
         self.near, self.at = name, time.time()
         step["said"] = f"Looked at {self.his(name)}" if tells else out        # this goes into the call log, and what is on a list does not

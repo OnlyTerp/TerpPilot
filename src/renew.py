@@ -323,7 +323,7 @@ class Renew:
         n = Counter()
         for path in sorted((self.host.data / "calls").glob("*.jsonl"))[-40:]:
             try:
-                for line in path.read_text("utf-8", "replace").splitlines():
+                for line in path.read_text("utf-8", "replace").split("\n"):          # not splitlines: that also cuts at U+2028 and U+0085, which stand in JSON as they are
                     if '"trace"' in line:
                         n.update(common(str(json.loads(line).get("goal") or "")))
             except (OSError, ValueError, AttributeError):

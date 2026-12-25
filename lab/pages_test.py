@@ -1,0 +1,86 @@
+"""The pages of src/ui in a browser that nobody sees: what they do when the program, Windows or he himself comes at a bad moment. No window, no microphone, no model.
+    python lab/pages_test.py"""
+from here import LAB, ROOT, SCRATCH
+import os, shutil, socket, sys, time
+from pathlib import Path
+from types import SimpleNamespace as Fake
+sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
+from playwright.sync_api import Error, sync_playwright
+UI, OUT, bad, count = Path(ROOT) / "ui", Path(SCRATCH) / "pages-test", [], [0]
+
+
+def check(name, ok, seen=""):
+    count[0] += 1; print("PASS" if ok else "FAIL", name, "" if ok else f"| {seen!r}"[:500], flush=True); ok or bad.append(name)
+
+
+def browser(play):
+    """Chrome, or Edge, which every Windows has, or the one that came with Playwright."""
+    for how in (dict(channel="chrome"), dict(channel="msedge"), {}):
+        try: return play.chromium.launch(headless=True, **how)
+        except Error as e: why = e
+    raise why
+
+
+def opened(b):
+    g = b.new_page(viewport=dict(width=1000, height=900)); g.wrong = []; g.on("pageerror", lambda e: g.wrong.append(str(e))); return g
+
+
+def tray(b):
+    """Windows ticks Mute in the tray's menu by itself, whatever the page makes of the click."""
+    g = opened(b); g.add_init_script("window.ticks=[];window.shell={typing(){},front(){},muted:x=>ticks.push(x),on:f=>{window.fromShell=f}}"); g.goto((UI / "capsule.html").as_uri() + "?preview")
+    g.evaluate("preview({t:'ready',voice:'local',learned:3});fromShell({do:'mute'})")
+    check("Mute in the tray while no microphone is open: the tick goes off again, because nothing is muted", g.evaluate("[ticks,muted]") == [[False], False], g.evaluate("[ticks,muted]")); check("  and no error", not g.wrong, g.wrong); g.close()
+
+
+def boxes(b):
+    """The settings ask five parts of the program how things are, and some answer only seconds later: he is typing by then."""
+    g = opened(b); g.goto((UI / "panel.html").as_uri() + "?preview#settings")
+    g.evaluate("window.out=[];ws={readyState:1,send:t=>out.push(JSON.parse(t))};on({t:'settings',words:'',skip:'',inbox:true,phrase:'',language:'en',tongues:[['en','English',true]]})")
+    for box in ("own", "skip", "own-phrase"):
+        for late in ("{t:'obs',say:'OBS is open',has:true,port:4455}", "{t:'skills',rows:[],more:0}", "{t:'agenda',rows:[]}", "{t:'agent',do:'hook',on:false}"):
+            g.evaluate("()=>{set.words=set.skip=set.phrase='';draw();out.length=0}"); g.focus("#" + box); g.keyboard.type("Siob"); g.evaluate(f"on({late})"); g.wait_for_timeout(150); g.keyboard.type("han")
+            got = g.evaluate("[document.activeElement.id,document.activeElement.value,out.filter(m=>m.t==='set')]"); check(f"{late[4:late.index(',') - 1]} comes while he types in {box}: he types on, and no half word is kept", got == [box, "Siobhan", []], got)
+    g.evaluate("document.activeElement.blur()"); g.evaluate("on({t:'obs',say:'OBS is closed',has:true,port:4455})"); g.wait_for_timeout(150); check("out of the box: what came is shown", "OBS is closed" in g.inner_text("#main")); check("  and no error", not g.wrong, g.wrong); g.close()
+
+
+def link(b):
+    """A pasted link, a key or a picture as text: one word of thousands of letters."""
+    g = opened(b); g.goto((UI / "capsule.html").as_uri() + "?preview"); g.evaluate("preview({t:'ready',voice:'none',learned:3})")
+    took = g.evaluate("(()=>{const t=performance.now();preview({t:'job',text:'open https://practice.test/?a='+'aB3%'.repeat(990)});paint();return performance.now()-t})()"); check("a link of 4000 letters does not hold the bar and its Stop", took < 1500, f"{took:.0f} ms")
+    rows = g.evaluate("(()=>{const t='aW.%i'.repeat(80);const r=wrap(t,300);return [r.join('')===t,r.every(x=>wide(x,15)<=300),r.slice(0,-1).every((x,i)=>wide(x+r[i+1][0],15)>300),wrap('i',20),wrap('two words',300)]})()"); check("each line of it is as full as it can be, and nothing is left out", rows == [True, True, True, ["i"], ["two words"]], rows); g.close()
+
+
+def again(b):
+    """The real program behind the real page, and the line between them cut, as with every sleep of the PC."""
+    import app, handover, teach, type_test
+    logs = OUT / "calls"; shutil.rmtree(OUT, ignore_errors=True); logs.mkdir(parents=True)
+    with socket.socket() as s: s.bind(("127.0.0.1", 0)); free = s.getsockname()[1]
+    server = app.Server(port=free, logs=logs); server.run(); s = type_test.session(server, []); h = s.host; h.push, h.log, h.live, h.s = server.push, lambda *a, **k: None, False, s
+    his = handover.Handover(h); his.watch = lambda turn: None; eyes = teach.Teach(h); h.addons = dict(handover=his, teach=eyes); h.clicked = lambda d: app.Host.clicked(h, d); server.session = s
+    say = "Your turn: sign in, then I go on"; wait = lambda: his.wait(Fake(rounds=1, say=say, steps=[], kind="password", page=False, window=None), "Show me my invoice", "", Fake(put=lambda r: None), 1)
+    g = opened(b); g.goto(f"http://127.0.0.1:{free}/?k={server.key}"); line = lambda: g.evaluate("$('line').textContent")
+    def until(ok, most=5):
+        end = time.time() + most
+        while time.time() < end and not ok(): g.wait_for_timeout(40)
+        return ok()
+    def there(): check("the page is there", until(lambda: g.evaluate("ready"), 10))
+    def cut(meanwhile=lambda: None): g.evaluate("ready=false;ws.close();1"); until(lambda: server.socket is None); meanwhile(); there(); g.wait_for_timeout(500)
+    there(); wait(); check("it is his turn, and the bar says so", until(lambda: line() == say), line())
+    cut(); check("the line was cut, and he has not done it yet: it still says so", until(lambda: line() == say), line())
+    cut(his.take); check("it was over while the line was cut: the bar does not wait for him for ever", until(lambda: "Your turn" not in line()), line())
+    wait(); g.reload(); there(); check("a page that begins anew says it as well", until(lambda: line() == say), line()); his.take()
+    for rows, end in ((False, "say done"), (True, "say you do the rest")):
+        eyes.watch = Fake(on=True, rows=rows, steps=[], end=lambda: []); h.push(t="teach", do="on", text="Watching you", **(dict(end="you do the rest") if rows else {})); until(lambda: line() == "Watching you")
+        cut(); check("he is watched, and the bar says so after a cut as well", until(lambda: line() == "Watching you") and end in g.evaluate("text[1]"), (line(), g.evaluate("text[1]")))
+        cut(eyes.end); server.push(t="result", status="done", text="Done: Opened.", ms=5); g.wait_for_timeout(300); check("nobody watches any more: the bar does not say so after the next request", "Watching" not in line(), line())
+    check("no error in the page", not g.wrong, g.wrong); g.close()
+
+
+PARTS = [tray, boxes, link, again]
+
+if __name__ == "__main__":
+    with sync_playwright() as play:
+        b = browser(play)
+        for part in PARTS: part(b)
+        b.close()
+    print(f"{count[0] - len(bad)}/{count[0]}", bad or "", flush=True); os._exit(bool(bad))

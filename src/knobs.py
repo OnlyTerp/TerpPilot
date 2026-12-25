@@ -294,7 +294,8 @@ def put(window, row, value):
         if not r["ok"]:
             raise ValueError(r["text"][:240])
         send(h, 0x100, ENTER, 1)                    # sent to the box alone, so no button of the window hears it. Until then the app does not know the number
-        if flat(text_of(h)) != flat(value) and number(text_of(h))[0] != number(value)[0]:       # some step through words instead
+        plain = text_of(h).replace(local(0xF) or ",", "")                                       # the box may have put this PC's mark between the thousands: 1.250 in German is 1250
+        if flat(text_of(h)) != flat(value) and number(value)[0] not in (number(text_of(h))[0], number(plain)[0]):       # some step through words instead
             raise ValueError(f"the box now says {text_of(h)!r}")
         return True
     cell = window.rows.get(row.get("parent_index")) if row["role"] == "Edit" else None
