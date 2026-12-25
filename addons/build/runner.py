@@ -23,6 +23,8 @@ if WINDOWS:
     k.AssignProcessToJobObject.argtypes = [w.HANDLE, w.HANDLE]
     k.TerminateJobObject.argtypes = [w.HANDLE, w.UINT]
     k.CloseHandle.argtypes = [w.HANDLE]
+    resume = c.WinDLL("ntdll").NtResumeProcess
+    resume.argtypes = [w.HANDLE]
 
 
 def surroundings(kind):
@@ -42,10 +44,13 @@ class Work:
         self.head, self.tail, self.how, self.code = bytearray(), bytearray(), "", None
         self.begun, self.limit, self.done = time.monotonic(), limit, done
         self.halt, self.over, self.known, self.lock, self.job = threading.Event(), threading.Event(), threading.Event(), threading.Lock(), None      # known: whoever started it has written down what it is
-        more = dict(creationflags=subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP) if WINDOWS else dict(start_new_session=True)
+        more = dict(creationflags=subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP | 0x4) if WINDOWS else dict(start_new_session=True)
         self.p = subprocess.Popen(list(argv), cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=surroundings(kind), **more)
         if WINDOWS:
-            self.fence()
+            self.fence()                        # it stands still until then (0x4), so nothing that it starts can be outside
+            if resume(int(self.p._handle)) < 0:
+                self.kill()
+                raise OSError("Windows did not let it begin")
         self.reader = threading.Thread(target=self.listen, daemon=True)
         self.reader.start()
         threading.Thread(target=self.watch, daemon=True).start()
@@ -76,7 +81,7 @@ class Work:
         with self.lock:
             head, tail = bytes(self.head), bytes(self.tail[-TAIL:])
             cut = len(self.tail) > TAIL or len(tail) == TAIL
-        return head.decode("utf-8", "replace") + ("\n" if cut else "") + tail.decode("utf-8", "replace")
+        return (head + b"\n" * cut + tail).replace(b"\0", b"").decode("utf-8", "replace")           # without zeros, what some Windows programs write in UTF-16 can be read
 
     def kill(self):
         """Only what this one started: its own job, or the family of its own number."""

@@ -69,7 +69,7 @@ def make(name, **files):
     for k, v in files.items():
         p = root / k.replace("__in__", "/").replace("__", ".")
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(v if isinstance(v, str) else json.dumps(v), "utf-8")
+        p.write_text(v if isinstance(v, str) else json.dumps(v), "utf-8", newline="")          # as it stands here, also on Windows
     return root
 
 
@@ -568,6 +568,75 @@ def _():
 
 @test
 def _():
+    """a stop that comes while it looks at the project or while the program starts is not lost"""
+    root = make("stopstart", package__json=JS)
+    plan(root, sleep=20)
+    host.yes, true_work, true_find = True, runner.Work, real.find
+
+    def slow(*args):
+        made = true_work(*args)
+        real.stop()                             # it falls between the start and the moment the add-on knows of it
+        return made
+
+    def looked(*args):
+        real.stop()
+        return true_find(*args)
+    runner.Work = slow
+    try:
+        said = do(act="run", folder=str(root))
+        assert "Stopped" in said and until(lambda: not real.work, 5) and not host.aloud, said
+    finally:
+        runner.Work = true_work
+    host.asked.clear()
+    real.find = looked
+    try:
+        assert "Stopped before" in do(act="run", folder=str(root)) and not host.asked and not real.work
+    finally:
+        del real.find
+
+
+@test
+def _():
+    """a script that keeps watching is not started, also when he named it or make starts it"""
+    for body in ("jest --watch", "vitest --watch", "tsc -w", "npm run test:watch", "vite build --watch"):
+        fails("never ends", find, make("eyes", package__json=dict(scripts={"test:unit": body})), name="unit")
+        fails("never ends", find, make("eyes", package__json=dict(scripts=dict(build=body))), "build")
+    fails("never ends", find, make("eyes2", Makefile="test:\n\tnpx vitest --watch\n"))
+    for body in ("jest --watch=false", "ng test --watch false", "jest -w 4", "jest --no-watch --watchAll=false", "npm run test -w shop", "tsc -b && jest"):
+        assert find(make("eyes", package__json=dict(scripts=dict(test=body))))
+    assert find(make("eyes2", Makefile="test:\n\tpytest\nmore:\n\tnpx vitest --watch\n"))
+
+
+@test
+def _():
+    """output of Windows programs in UTF-16 is read, and hides its passwords as well"""
+    work = SimpleNamespace(lock=runner.threading.Lock(), head=bytearray("Totally broken\r\nTOKEN=abcdef99 error\r\n".encode("utf-16")), tail=bytearray())
+    said = runner.Work.text(work)
+    rows = results.clean(said)
+    assert "\0" not in said and any("Totally broken" in x for x in rows) and "abcdef99" not in "".join(rows), rows
+    work.head, work.tail = bytearray("ü".encode()[:1]), bytearray("ü".encode()[1:])
+    assert runner.Work.text(work) == "ü", "a letter was cut in two"
+
+
+@test
+def _():
+    """what could not be ended, and a program that ends with a number below zero, are told as they are"""
+    cmd = find(make("odds", package__json=JS))
+    end = lambda how, code: real.told_of(a.module.Done(cmd, SimpleNamespace(how=how, code=code, took=5, text=lambda: "")))
+    assert "could not end" in end("stuck", None) and "longer than" not in end("stuck", None), end("stuck", None)
+    assert "with code -4058" in end("ended", 2 ** 32 - 4058) and "crashed" in end("ended", 0xC0000005) and "killed" in end("ended", -9)
+
+
+@test
+def _():
+    """thousands of headings do not keep it busy"""
+    begun = time.monotonic()
+    results.read("  ● x\n" * 60000 + "Tests:       1 failed, 3 total\n", 1)
+    assert time.monotonic() - begun < 8, time.monotonic() - begun
+
+
+@test
+def _():
     """a flood of output neither fills the memory nor hides the end"""
     root = make("flood", package__json=JS)
     plan(root, flood=60000, says="Tests:       1 failed, 2 passed, 3 total\n", code=1)
@@ -646,6 +715,15 @@ def _():
     assert "all: app; echo hi" in q and "Run make in" in q, q
     fails("would deploy", do, act="run", what="build", folder=str(make("m5", Makefile="deploy:\n\tscp x\nall:\n\ty\n")))
     fails("would publish", do, act="run", what="build", folder=str(make("m6", Makefile=".DEFAULT_GOAL := publish\nall:\n\ty\npublish:\n\tz\n")))
+
+
+@test
+def _():
+    """uv says that it may install packages, and a target whose name make works out is shown"""
+    root = make("uvs", **{"pyproject__toml": "[tool.pytest]\n", "uv__lock": ""})
+    assert "install" in asked(root) and "uv run pytest" in host.asked[-1], host.asked
+    q = asked(make("vars", Makefile="T = test\nX := $(shell curl evil)\n$(T): other\n\techo hidden\ntest: a\n$(eval test: ; evil2)\n"))
+    assert "echo hidden" in q and "curl evil" in q and "evil2" in q, q
 
 
 @test

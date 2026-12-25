@@ -65,7 +65,7 @@ def once(slips):
 
 def blocks(rows, head):
     """From every line that fits to the next one that does: [(match, the lines after it)]."""
-    at = [(n, m) for n, x in enumerate(rows) if (m := head.match(x))]
+    at = [(n, m) for n, x in enumerate(rows) if (m := head.match(x))][:3000]           # nobody listens to more, and a flood of them would take minutes
     return [(m, rows[n + 1:min(at[i + 1][0] if i + 1 < len(at) else len(rows), n + 400)]) for i, (n, m) in enumerate(at)]
 
 

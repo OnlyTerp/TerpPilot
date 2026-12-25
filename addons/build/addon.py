@@ -192,6 +192,7 @@ class Addon:
         if kind not in SAID:
             raise RuntimeError("I can run tests, a build, a lint check or a type check")
         self.free()
+        halts = self.halts                      # looking at a project can take seconds, and "stop" counts from the first one
         root, failed, only = self.root(step, window), None, 0
         if step.get("failed") and kind == "test":
             was = self.done.get((os.path.normcase(root), "test"))
@@ -202,7 +203,9 @@ class Addon:
             step = {**(was.by if was else {}), **step}          # with the script they failed in
             if was and was.found and was.found.failed > len(was.slips):
                 failed = []                     # some have no name here, so a list would leave them out without a word
-        cmd, halts = self.find(root, step, kind, failed), self.halts
+        cmd = self.find(root, step, kind, failed)
+        if self.halts != halts:
+            return "Stopped before it started."
         if not self.host.approve(self.question(cmd, only), os.path.basename(root)):
             return "Then I did not start it."
         if self.closed or self.halts != halts:
@@ -218,6 +221,9 @@ class Addon:
             self.work, self.cmd, self.part = work, cmd, "the ones that failed" if failed is not None else " ".join(project.wanted(step["for"])) if step.get("for") and kind == "test" else ""
             self.by = {k: step[k] for k in ("script", "with") if step.get(k)}
             work.known.set()
+        if self.halts != halts:                 # "stop" came while it started, when there was nothing yet to stop
+            work.stop()
+            return "Stopped right after it started."
         try:
             self.keep(root)
         except OSError:
@@ -256,8 +262,10 @@ class Addon:
         the = f"The {what} in {at}" if kind != "build" else f"The build of {at}"
         if d.how == "stopped":
             return f"{the} {'were' if kind == 'test' else 'was'} stopped before {'they were' if kind == 'test' else 'it was'} done."
-        if d.how in ("late", "stuck"):
-            return f"{the} took longer than {lasting(d.took)}, so I ended {'them' if kind == 'test' else 'it'}." + (" But something of it is still there." if d.how == "stuck" else "")
+        if d.how == "stuck":
+            return f"{the} should be over, but I could not end {'them' if kind == 'test' else 'it'}. Something of it is still there."
+        if d.how == "late":
+            return f"{the} took longer than {lasting(d.took)}, so I ended {'them' if kind == 'test' else 'it'}."
         if d.idle:
             return f"Nothing ran in {at}: make says it is up to date already. If that is wrong, a file or folder called {results.short(d.idle, 40)} is in its way."
         if d.skipped and not (f and f.failed):
@@ -278,7 +286,8 @@ class Addon:
         if d.code:
             if f and f.failed:
                 return f"{the} failed with {results.many(f.failed, 'error')}{warned}. {'First, ' if f.failed > 1 else ''}{results.one(d.slips[0]) if d.slips else results.short(d.last)}.{long}"
-            how = f"with code {d.code}" if 0 < d.code < 256 else "because it was killed or crashed"
+            code = d.code - 2 ** 32 if d.code >= 0xF0000000 else d.code          # Windows has no numbers below zero here: npm's -4058 comes as 4294963238
+            how = f"with code {code}" if 0 < d.code < 0xC0000000 or d.code >= 0xF0000000 else "because it was killed or crashed"
             why = f" {results.short(d.last)}." if d.last else ""
             if f and f.test and f.ran:
                 return f"All {results.many(f.ran, 'test')} passed in {at}, but the command still ended {how}.{why}{long}"
@@ -339,8 +348,8 @@ class Addon:
                 raise RuntimeError(f"I could not end the {SAID[cmd.kind]}. Something of it is still there")
             return f"Stopped the {SAID[cmd.kind]}." if work.how == "stopped" else f"The {SAID[cmd.kind]} {IS[cmd.kind]} over already."
         if act == "wait":
-            if self.work:
-                return self.going() + " I will tell you when it is over."
+            if going := self.going():
+                return going + " I will tell you when it is over."
             return self.told_of(self.past(step, window))
         if act == "status":
             with self.lock:

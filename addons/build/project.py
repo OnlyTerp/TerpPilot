@@ -25,7 +25,8 @@ KINDS = dict(test=("test", "tests", "test:run", "test:ci", "test:unit", "unit"),
 SAID = dict(test="tests", build="build", lint="lint check", types="type check")
 BETWEEN = re.compile(r"(?i)^(?!\s*[#;]).*\b(?:script-?shell|node-?options|yarn-?path|shell|preload)\b.*[=: ]")          # settings that put a program of the project before or around the script
 SETTINGS = dict(npm=(".npmrc",), pnpm=(".npmrc", "pnpm-workspace.yaml"), yarn=(".yarnrc.yml", ".yarnrc", ".npmrc"), bun=("bunfig.toml", ".npmrc"))
-STEERS = re.compile(r"-?include\b|sinclude\b|import\b|mod\b|set\s+(?:windows-)?(?:shell|script)|(?:(?:export|override|private)\s+)*(?:SHELL|\.SHELLFLAGS|\.RECIPEPREFIX|MAKEFLAGS|\.DEFAULT_GOAL)\s*[:?+!]*=")         # lines of a Makefile or justfile that count for every target
+STEERS = re.compile(r"-?include\b|sinclude\b|import\b|mod\b|set\s+(?:windows-)?(?:shell|script)|(?:(?:export|override|private)\s+)*(?:SHELL|\.SHELLFLAGS|\.RECIPEPREFIX|MAKEFLAGS|\.DEFAULT_GOAL)\s*[:?+!]*=|\$[({](?:eval|call|foreach|shell)\b|[^#]*=\s*\$[({]shell\b|[\w-]+\s*!=")         # lines of a Makefile or justfile that count for every target
+WATCHES = re.compile(r"--watch(?!(?:All)?[= ]false)(?:All)?(?![\w-])|\b(?:tsc|webpack|rollup|mocha|ava)\b[^&|;]*\s-c?w(?![\w-])|\b(?:run|pnpm|yarn|bun) [\w:.-]*\bwatch\b|\b(?:vitest|cargo) watch\b|\b(?:nodemon|chokidar|ptw|pytest-watch)\b")          # what never ends
 squash = lambda x: re.sub(r"[\W_]+", "", str(x).casefold())
 
 
@@ -325,9 +326,11 @@ class Looked:
             if len(fits) > 1 and squash(fits[0]) not in (squash(name), squash(kind + name)):
                 raise RuntimeError(f"there are several: {', '.join(fits[:5])}. Say which one")
             key = fits[0]
+            if WATCHES.search(usable[key]):
+                raise RuntimeError(f"the script {key} keeps watching and never ends, so I did not start it")
         else:
             fits = [k for k in KINDS[kind] if k in usable]
-            quiet = [k for k in fits if not re.search(r"--watch(?!=false|All=false)|\bvitest watch\b|\bnodemon\b|\bchokidar\b", usable[k])]
+            quiet = [k for k in fits if not WATCHES.search(usable[k])]
             if fits and not quiet:
                 raise RuntimeError(f"the script {fits[0]} keeps watching and never ends, so I did not start it")
             key = next(iter(quiet), "")
@@ -371,9 +374,10 @@ class Looked:
             """The project's own one first, then the one its package manager gives, then the one on this PC."""
             if (module or name) in packages:
                 return self.make(kind, [own], ["-m", module or name, *args], name, watch=watch, shown=shown)
+            first = "it first installs the packages of this project that are missing, then runs the project's own code"
             if packed:
-                return self.make(kind, packed[0], ["run", name, *args], name, watch=[*watch, packed[0] + ".lock"])
-            return self.make(kind, name, args, name, watch=watch) if which(name, self.root) else None
+                return self.make(kind, packed[0], ["run", name, *args], name, first if packed[0] == "uv" else "", watch=[*watch, packed[0] + ".lock"])
+            return self.make(kind, name, args, name, first if name == "tox" else "", watch=watch) if which(name, self.root) else None
 
         if kind == "test":
             says = "pytest" in tools or self.has("pytest.ini", "conftest.py") or any("pytest" in t for t in parts.values()) or tests and self.has(tests) and "conftest.py" in listed(os.path.join(self.root, tests))
@@ -467,7 +471,7 @@ class Looked:
                 steers.append(row)
             elif not re.match(r"(?:ifn?eq|ifn?def|else|endif)\b", row):       # a recipe goes on behind these
                 m = re.match(r"([^:=]+?)\s*::?(?!=)", row)
-                on = bool(m) and goal in (m[1].split() if tool == "make" else m[1].lstrip("@").split()[:1])
+                on = bool(m) and (goal in (m[1].split() if tool == "make" else m[1].lstrip("@").split()[:1]) or tool == "make" and any("$" in t and "%" not in t for t in m[1].split()))         # only make knows which target $(NAME) is, so it is shown
                 out += [row] if on else []
         return "; ".join(steers + out)
 
@@ -488,7 +492,10 @@ class Looked:
                 goal = m[1] if m else there[0]
                 if NEVER.search(goal):
                     raise RuntimeError(f"plain make would {' '.join(goal.split())[:40]} in this project, so I did not start it. Say which target builds it")
-            return self.make(kind, tool, want[:1], tool, self.recipe(body, goal, tool), [file])
+            does = self.recipe(body, goal, tool)
+            if WATCHES.search(does):
+                raise RuntimeError(f"{tool} {' '.join(goal.split())[:40]} keeps watching and never ends, so I did not start it")
+            return self.make(kind, tool, want[:1], tool, does, [file])
         return None
 
     def cmake(self, kind):
