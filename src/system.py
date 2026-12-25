@@ -421,9 +421,35 @@ class Sound:
 
     def mic(self):
         page.client()
+        from comtypes import COMError
         from pycaw.pycaw import IAudioEndpointVolume
         from pycaw.utils import AudioUtilities
-        return AudioUtilities.GetMicrophone().Activate(IAudioEndpointVolume._iid_, 23, None).QueryInterface(IAudioEndpointVolume)
+        them, found = AudioUtilities.GetDeviceEnumerator(), {}
+        for role in range(3):                   # Windows can keep another one for calls: Teams takes the headset while the rest takes the webcam's
+            try:
+                d = them.GetDefaultAudioEndpoint(1, role)
+                found.setdefault(d.GetId(), d)
+            except COMError:                    # there is none
+                pass
+        if not found:
+            raise Trouble("Windows has no microphone right now: none is plugged in, or it is switched off")
+        return Mics([d.Activate(IAudioEndpointVolume._iid_, 23, None).QueryInterface(IAudioEndpointVolume) for d in found.values()])
+
+
+class Mics:
+    """The microphones that Windows gives to programs, as one. It is muted when none of them hears him."""
+
+    def __init__(self, each):
+        self.each, self.mine = each, []         # mine: those that were muted here. Taking that back does not open one that he had muted himself
+
+    def GetMute(self):
+        return all(m.GetMute() for m in self.each)
+
+    def SetMute(self, on, why):
+        if on:
+            self.mine = [m for m in self.each if not m.GetMute()]
+        for m in self.mine or self.each:
+            m.SetMute(on, why)
 
 
 class Power:

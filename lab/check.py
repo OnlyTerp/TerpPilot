@@ -381,6 +381,7 @@ def run(test, tmp, limit=170):
 
 
 TESTS.append("pc_kbd_test.py")
+TESTS.append("pc_mic_test.py")
 
 
 def failures(text):
