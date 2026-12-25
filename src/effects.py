@@ -259,21 +259,21 @@ def company(label, window):
     return len(own) > 1 and not re.search(r"(?i)document[oi]|contratt?[oi]|accordo|acuerdo|annulla|cancelar|accett|acept|unterschr|signatur", text)
 
 
-def titled(label, risky, goes=False):
-    """Is this only the name of a page, however it begins: "How to delete your account", "Purchase history"? risky: does a piece of it need his yes? goes: it is a link with an address.
-    It takes a question away, so it has to be sure: a button's name can be a heading and a button in one ("What is Premium Buy Premium"), and any sign, sentence or other script in it ends it."""
+def titled(label, risky):
+    """Is this only the name of a page, however it begins: "How to delete your account", "Purchase history"? risky: does a piece of it need his yes?
+    Only for a link with an address: a button's name can be a heading and a button in one ("What is Premium Buy Premium"), so a button asks. It takes a question away, so it has to be sure, and any sign, sentence or other script in it ends it."""
     raw = unicodedata.normalize("NFC", str(label or "")).strip().lstrip("\u00bf\u00a1 ")
     plain = bare(raw)
     if len(plain) != len(raw):
         return False
     m = TITLES.match(plain)
-    if not m or len(plain) > 120 or not re.fullmatch(r"[ -]?(?:[A-Za-z0-9\u00df'\u2019]|(?<=\w)[ -](?=\w)|vs\.)*(?: ?\?)?", plain[m.end():]) or not goes and plain.isupper():
+    if not m or len(plain) > 120 or not re.fullmatch(r"[ -]?(?:[A-Za-z0-9\u00df'\u2019]|(?<=\w)[ -](?=\w)|vs\.)*(?: ?\?)?", plain[m.end():]):
         return False
     rest = plain[m.end():]
     if re.search(r"(?<!\w)(?:and|or|then|now|with|to all|und|oder|jetzt|y|ahora|et|ou|maintenant|e|agora)(?!\w)", rest, re.I):
         return False
-    if not re.match(r"(?:how|what|why|where|when|wie|was|warum|wo|como|comment|pourquoi)\b", plain, re.I):       # "Purchase history", and behind it nothing that does something. "Share prices" on a button can be sharing them
-        return not (risky(raw[m.end():].strip(" -?")) and not (goes and re.match("(?i)review", plain)) or not goes and re.fullmatch(r"(?i)(?:share|stock) prices?\W*", plain))
+    if not re.match(r"(?:how|what|why|where|when|wie|was|warum|wo|como|comment|pourquoi)\b", plain, re.I):       # "Purchase history", and behind it nothing that does something.
+        return not (risky(raw[m.end():].strip(" -?")) and not re.match("(?i)review", plain))
     if re.match(r"(?:why|warum|pourquoi) (?:not|wait\w*|nicht|noch|warten|zogern|pas|attendre|no|esperar)\b|como (?!\w*[aei]r(?:se|l[aeo]s?)?\b|(?:se|puedo|puede|puedes|podemos|posso|pode|podes|hago|faco|funciona\w*|cancelo|elimino|excluo|apago|borro|compro|pago|devuelvo|devolvo)\b)", plain, re.I):
         return False                            # "Warum warten kaufen", and "Como socio pagar" is "Pay as a member"
     german = re.match(r"(?:wie|was|warum|wo)\b", plain, re.I)      # there every noun has a capital
@@ -283,7 +283,7 @@ def titled(label, risky, goes=False):
 def leads_with(text, risky):
     """Is the beginning of this the risky part: "Buy Premium", "Place order"?"""
     first = text.split()
-    return any(risky(" ".join(first[:n])) for n in (1, 2))
+    return any(risky(" ".join(first[:n])) for n in (1, 2, 3, 4))
 
 
 def heavy(label):

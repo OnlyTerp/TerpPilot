@@ -345,6 +345,8 @@ def check(name, ok, seen=""):
 
 
 LINK = "https://practice.test/x"
+# The names of pages with a word of a deed in them. A link that leads there is free; a button of that name asks, since nothing tells it from a button that does it
+NAMES = set("Bid history|Checkout FAQ|Comment acheter une voiture d'occasion|Comment supprimer mon compte|Como cancelar minha assinatura?|Como comprar um carro usado|Como excluir sua conta|Cómo comprar un coche usado|Cómo eliminar tu cuenta|Fragen und Antworten|Guía de compra|How do I cancel my subscription?|How to buy a used car|How to delete your account|Pay gap report|Post in der Nähe|Post office opening hours|Post-war history|Purchase history|Rent vs buy calculator|Sell-by dates|Send-off photos|Share price history|Share prices today|Trade fairs 2026|Transfer news|Vote results|Wie kann ich mein Konto löschen?".split("|"))
 WAYS = {"a button": lambda x: risk(Page(x)), "an entry of a menu": lambda x: risk(Page(x, "MenuItem")), "a link that is a button": lambda x: risk(Page(x, "Hyperlink", "javascript:void(0)"))}
 
 # ---- 1. every label, in every shape --------------------------------------------------------------------------------------------------
@@ -359,7 +361,8 @@ for c, kinds in ASKS.items():
         check(f"{c}: a link {x} that leads somewhere {'asks' if goes else 'does not ask'}", bool(risk(Page(x, "Hyperlink", LINK))) != goes)
     for x in free:
         for way, ask in [*WAYS.items(), ("a link that leads somewhere", lambda x: risk(Page(x, "Hyperlink", LINK)))]:
-            check(f"{c}: {x} as {way} asks", ok := not (what := ask(x)), what); needless |= {x} if not ok else set()
+            must = x in NAMES and way in WAYS
+            check(f"{c}: {x} as {way} {'does not ask' if must else 'asks'}", ok := bool(what := ask(x)) == must, what); needless |= {x} if not ok else set()
     for x in filter(None, STILL[c].split("|")): check(f"{c}: {x} no longer asks: good, if it cannot be a button that does it. Then it goes to FREE", risk(Page(x)))
     print(f"{c}: {len(missed)} of {len(all_)} that must ask do not, {len(needless) + len(STILL[c].split('|')) * bool(STILL[c])} of {len(free) + len(STILL[c].split('|')) * bool(STILL[c])} others ask", flush=True)
 
@@ -367,17 +370,20 @@ for c, kinds in ASKS.items():
 for x in ("How it works. Buy now", "Why wait? Order now", "How to pay: pay now", "What is this? Delete it", "Bid history, delete all", "Purchase history | Buy again", "How to and buy now", "Share prices with Ada", "Delete history", "Delete history?", "Buy now. Learn more", "Learn more, then pay",
           "Send", "Send off", "Transfer", "Transfer to Ada", "Trade", "Trade now", "Checkout", "Post", "Post it", "Comment supprimer", "Como membro, comprar agora", "Clear purchase history", "Delete bid history", "Rent or buy", "Buy or rent now", "Wie besprochen: jetzt kaufen"):
     check(f"{x} does not ask", risk(Page(x)))
-for x in ("How to delete a photo", "How do I pay for this?", "Wie lösche ich ein Foto?", "Cómo pagar una factura", "Comment payer une facture", "Como apagar uma foto", "Stock price history", "Purchase history", "Terms of payment explained"): check(f"{x} asks", not (what := risk(Page(x))), what)
+for x in ("How to delete a photo", "How do I pay for this?", "Cómo pagar una factura", "Comment payer une facture", "Como apagar uma foto", "Purchase history"):
+    check(f"{x} as a link that leads there asks", not (what := risk(Page(x, "Hyperlink", LINK))), what); check(f"{x} on a button does not ask", risk(Page(x)))
+for x in ("Wie lösche ich ein Foto?", "Stock price history", "Terms of payment explained"): check(f"{x} asks", not (what := risk(Page(x))), what)
 # A question may only go away where nothing can be meant but a page. A button's name can be a heading and a button in one, and its signs are written by the page
 for x in ("Delete history: learn more", "Buy now? Learn more", "Buy box explained"): check(f"{x} asks, on a button and as a link", risk(Page(x)) and risk(Page(x, "Hyperlink", LINK)))
 for x in ("Accept cookies? Learn more", "Resend? Learn more", "Reviews of the best pay-TV boxes"):
     check(f"{x} on a button does not ask", risk(Page(x))); check(f"{x} as a link that leads there asks", not (what := risk(Page(x, "Hyperlink", LINK))), what)
 for x in ("What is Premium Buy Premium", "How to cook pasta Buy recipe", "Purchase history Delete all", "Bid history\nDelete", "Vote results \u2022 Send", "Trade fair \u200bPay", "Transfer news (Delete)", "Post-war\u3002Pay", "How to pay\u2026 Pay", "How to pay > Pay", "Was ist Premium Kaufen", "Was ist Premium K\u00fcndigen", "Trade wars Usu\u0144",
-          "Warum warten kaufen", "Warum nicht kaufen", "Pourquoi attendre acheter", "Pourquoi pas acheter", "Como socio pagar", "WHAT IS PREMIUM BUY PREMIUM", "Purchase history \u524a\u9664", "Share price"):
+          "Warum warten kaufen", "Warum nicht kaufen", "Pourquoi attendre acheter", "Pourquoi pas acheter", "Como socio pagar", "WHAT IS PREMIUM BUY PREMIUM", "Purchase history \u524a\u9664", "Share price",
+          "What is Prime Start free trial", "What is Plus Place your order", "How to cancel Cancel my subscription", "Purchase history Clear", "What is this delete", "Warum Premium kaufen"):
     check(f"{x!r} does not ask", risk(Page(x)))
 for x in ("How to delete your account", "Purchase history", "Trade fairs"):
     p = Page(x, "CheckBox"); p.rows[1]["selected"] = False; check(f"a switch called {x} does not ask as before", x != "How to delete your account" or risk(p))
-for x in ("What is Premium?", "How to delete your Google account", "Wie kann ich mein Konto l\u00f6schen?", "C\u00f3mo elimino mi cuenta", "\u00bfC\u00f3mo puedo cancelar mi pedido?"): check(f"{x} asks", not (what := risk(Page(x))), what)
+for x in ("What is Premium?", "How to delete your Google account", "Wie kann ich mein Konto l\u00f6schen?", "C\u00f3mo elimino mi cuenta", "\u00bfC\u00f3mo puedo cancelar mi pedido?"): check(f"{x} as a link that leads there asks", not (what := risk(Page(x, "Hyperlink", LINK))), what)
 def beside(x, *others):
     p = Page(x); p.rows |= {n: dict(id=n, role="Hyperlink", label=o, enabled=True, value=LINK, at=(0, 40 * n, 90, 40 * n + 30)) for n, o in enumerate(others, 2)}; return risk(p)
 check("Firma in a German menu asks", not beside("Firma", "Produkte", "Karriere", "Impressum")); check("Firma under a contract does not ask", beside("Firma", "Produkte", "Impressum", "Leggi il contratto") and beside("Firma", "Rifiuta") and beside("Firma"))

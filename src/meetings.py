@@ -61,10 +61,10 @@ IN = r"(?: (?:in|on|for|from) (?:my |the )?(?:google |microsoft )?(zoom|teams|me
 CALL = r"(?:(?:google |microsoft )?(zoom|teams|meet|discord|slack) )?(?:video )?(?:call|meeting|huddle|voice chat|voice channel)"
 LENS = r"(?:(?:my |the )?(?:camera|cam|webcam)|my video)"
 ASKS = [(re.compile(rf"(?:{x}){IN}"), act) for x, act in (
-    (r"mute (?:me|myself)|(?:put|set) (?:me|myself) on mute", "mute"), (r"unmute (?:me|myself)|take me off mute", "unmute"),
-    (r"mute (?:my |the )?(?:mic|microphone)|turn (?:off my (?:mic|microphone)|my (?:mic|microphone) off)|(?:mic|microphone) off", "mute mic"),
+    (r"mute (?:me|myself)|(?:put|set) (?:me|myself) on mute|go on mute", "mute"), (r"unmute (?:me|myself)|take me off mute", "unmute"),
+    (r"mute (?:my |the )?(?:mic|microphone)|turn (?:off (?:my|the) (?:mic|microphone)|(?:my|the) (?:mic|microphone) off)|(?:mic|microphone) off", "mute mic"),
     (r"unmute (?:my |the )?(?:mic|microphone)|turn (?:on my (?:mic|microphone)|my (?:mic|microphone) (?:back )?on)|(?:mic|microphone) on", "unmute mic"),
-    (rf"(?:turn |switch )?{LENS} off|(?:turn off|switch off|stop) {LENS}", "camera off"), (rf"(?:turn |switch )?{LENS} (?:back )?on|(?:turn on|switch on|start) {LENS}", "camera on"),
+    (rf"(?:turn |switch )?{LENS} off|(?:turn off|switch off|shut off|kill|stop) {LENS}", "camera off"), (rf"(?:turn |switch )?{LENS} (?:back )?on|(?:turn on|switch on|start) {LENS}", "camera on"),
     (r"(?:raise|put up) my hand|put my hand up", "raise hand"), (r"(?:lower|put down|take down) my hand|(?:put|take) my hand down", "lower hand"),
     (r"am i (?:muted|unmuted|on mute)", "muted"), (r"(?:is )?my (?:mic|microphone) (?:muted|on|off)", "muted mic"), (rf"is {LENS} (?:on|off)|am i on camera|can they see me", "seen"))]
 LEAVE = re.compile(rf"(?:leave|exit|quit|get out of|get me out of|drop out of) (?:(?:the|this|my) )?{CALL}(?: (?:now|please))?|leave (zoom)")      # "quit zoom" closes the program
@@ -553,5 +553,5 @@ class Meetings:
         self.aloud = aloud
         try:
             pc.keep(self.file, json.dumps(dict(aloud=aloud)))
-        except OSError as e:
-            raise pc.Trouble(f"it holds until I am closed, but I could not write it down: {e.strerror}")
+        except pc.Trouble as e:
+            raise pc.Trouble(f"it holds until I am closed, but I could not write it down: {e}")
