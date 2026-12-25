@@ -225,6 +225,13 @@ def test_later():
         try: got.append(teach.find(t.ready("edit ...", r, {"name": who})[0][1], people)["id"])
         except Trouble: got.append("stop")
     ok("the card of whom he names this time", got == [13, 3, "stop"], got)
+    def named(was, *now, role="Hyperlink"):
+        """He pressed the one with Sam's name in it, and it is about Sam again."""
+        r = dict(steps=["x"], taught={"x": dict(seen(b(was, role), []), of=1, nth=0)}, blanks={"name": "Sam"}, order=["name"]); host.terppilot.spoken = "message sam"
+        try: return (teach.find(t.ready("message ...", r, {"name": "sam"})[0][1], [b(x, y, id=i) for i, (x, y) in enumerate(now, 1)]) or {}).get("id")
+        except Trouble: return "stop"
+    got = named("Sam Lee", ("Block Sam", "Button")), named("Message Sam", ("Block Sam", "Hyperlink")), named("Message Sam", ("Block Sam", "Hyperlink"), ("Message Sam Lee", "Hyperlink")), named("Sam Lee", ("Unread, Sam Lee", "ListItem"), role="ListItem")
+    ok("a link with his name that does something else is not it", got == (None, None, 2, 1), got)
     pages = [b(f"Order {1042 + i}", "Hyperlink", id=i + 1, y=40 * i) for i in range(3)]; ok("of numbered ones only that number", later(pages, pages[:1] + pages[2:], 1) is None and later(pages, pages, 1) == 2)
 
     # two windows of one app: the letter he is in is slow

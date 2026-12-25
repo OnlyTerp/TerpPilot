@@ -180,7 +180,8 @@ def find(d, rows):
         a, b, same_id = whole(r["label"]), whole(want), bool(d["auto"]) and r["hint"] == d["auto"]
         x, y = set(flat(a).split()), set(flat(b).split())
         if d.get("slot"):                       # picked from a list, and it is somebody else this time
-            score = 9 if a == whole(d.get("was")) else 8 if a == b else 7 if re.match(re.escape(b) + r"(?!\w)", a) else 6 if re.search(r"(?<!\w)" + re.escape(b) + r"(?!\w)", a) else 0
+            score = 9 if a == whole(d.get("was")) else 8 if a == b else 7 if re.match(re.escape(b) + r"(?!\w)", a) else 6 if (m := re.search(r"(?<!\w)" + re.escape(b) + r"(?!\w)", a)) and (
+                r["role"] in LISTED or a[:m.start()] == whole(d.get("was")).partition(b)[0]) else 0          # a link or a button says what it does in front of the name: "Block Sam" is not "Message Sam"
         elif a == b:
             score = 8 if want else 5 if same_id and (not (r.get("web") and MADE.search(d["auto"])) or not d["near"] or company(r) >= .5) else 4 if company(r) >= .5 else 0
         elif x and flat(a) == flat(b):
