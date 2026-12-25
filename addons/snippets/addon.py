@@ -194,13 +194,15 @@ class Addon:
             if state() != seen:
                 raise RuntimeError("the selection changed while you were asked, so I wrote nothing")
         want, had = squash(text), self.seen(window, text)
-        with clipboard.Lent(text) as lent:
-            self.host.step({"do": "key", "keys": "ctrl+v"}, window)
-            there, end = False, time.monotonic() + self.wait          # the editor takes it a moment later, and until then it has to lie there
+        with clipboard.Lent(text, (getattr(window, "at", None) or {}).get("window_id")) as lent:
+            lent.press(lambda: self.host.step({"do": "key", "keys": "ctrl+v"}, window))
+            there, end = False, time.monotonic() + self.wait
             while want and not there and time.monotonic() < end:
                 time.sleep(.05)
                 window.read()
-                there = self.seen(window, text) > had
+                lent.seen = there = self.seen(window, text) > had
+        if lent.late:                           # the code stays there until it is taken: his old copy would land in the file instead
+            return f"I pasted {what}, but the editor has not taken it yet. What you had copied before comes back as soon as it has, or in {lent.TAKES} seconds. Have a look."
         return (f"Wrote {what}." if there else f"I pasted {what}, but this editor does not let me read it back. Have a look.") + " What you had copied before is gone, because another program was holding the clipboard." * lent.lost
 
     @staticmethod
@@ -337,6 +339,9 @@ class Addon:
 
     def around(self):
         return f"His saved snippets: {', '.join(sorted(self.saved)[:20])}" if self.saved else ""
+
+    def close(self):
+        clipboard.close()
 
     def told(self, step):
         act, name = step.get("act"), flat(step.get("name"))[:60]

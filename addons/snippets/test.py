@@ -270,10 +270,14 @@ part("honest about what does not go")
 
 # ---- a pretend editor and a pretend clipboard ----------------------------------------
 class Board:
-    now, seen, log, lost = "what he copied", None, [], False
+    now, seen, log, lost, late, TAKES = "what he copied", None, [], False, False, 20
 
-    def __init__(self, text):
+    def __init__(self, text, window=None):
         self.text = text
+        assert window == 7
+
+    def press(self, how):
+        how()
 
     def __enter__(self):
         self.was, Board.now = Board.now, self.text
@@ -336,6 +340,8 @@ ok("his clipboard is back", Board.now == "what he copied" and Board.log == ["len
 ok("nothing was asked", not host.asked)
 m.clipboard = SimpleNamespace(Lent=Lost)
 ok("he hears that his copy is gone", "copied before" in do(Editor(), "try"))
+m.clipboard = SimpleNamespace(Lent=type("Slow", (Board,), dict(late=True)))
+ok("an editor that has taken nothing yet", "has not taken it yet" in do(Editor(dead=True), "try"))
 m.clipboard = SimpleNamespace(Lent=Board)
 e = Editor(late=2)
 ok("it waits for a slow editor", do(e, "try").startswith("Wrote a try block") and Board.now == "what he copied")
@@ -535,27 +541,51 @@ class Windows:
 
     def __init__(self):
         self.mem, self.on, self.open, self.ids, self.names, self.busy = {}, [], False, itertools.count(1000), {}, 0
+        self.mine, self.reader, self.windows, self.proc, self.pids = 0, 0, itertools.count(5), {}, {7: 70, 8: 80}
 
     def RegisterClipboardFormatW(self, name):
         return self.names.setdefault(name, 0xC000 + len(self.names))
 
     def CreateWindowExW(self, *_):
-        return 5
+        return next(self.windows) + 100
 
-    def DestroyWindow(self, _):
+    def DestroyWindow(self, me):
+        self.proc.pop(me, None)
+        self.mine = self.mine if self.mine != me else 0
         return 1
 
-    def OpenClipboard(self, _):
+    def SetWindowLongPtrW(self, me, _, proc):
+        self.proc[me] = ctypes.cast(proc, board.PROC)
+        return 1
+
+    def GetWindowThreadProcessId(self, window, at):
+        at._obj.value = self.pids.get(window, 0)
+
+    PeekMessageW = lambda self, *_: 0
+    GetClipboardOwner = lambda self: self.mine
+    GetOpenClipboardWindow = lambda self: self.reader
+    IsClipboardFormatAvailable = lambda self, kind: kind in dict(self.on)
+
+    def OpenClipboard(self, me):
         self.busy -= 1
-        self.open = self.busy < 0
+        self.open, self.me = self.busy < 0, me
         return self.open
+
+    def taken(self, by=0):
+        """Somebody pastes: the text, for which Windows asks its owner when it was only promised."""
+        self.reader, self.open = by, True
+        if dict(self.on).get(13, 0) is None:
+            self.on = [x for x in self.on if x[0] != 13]
+            self.proc[self.mine](self.mine, 0x305, 13, 0)
+        self.open = False
+        return self.mem[dict(self.on)[13]].raw.decode("utf-16-le").rstrip("\0") if 13 in dict(self.on) else ""
 
     def CloseClipboard(self):
         self.open = False
 
     def EmptyClipboard(self):
         assert self.open
-        self.on = []
+        self.on, self.mine = [], self.me
 
     def EnumClipboardFormats(self, after):
         kinds = [0] + [x for x, _ in self.on] + [0]
@@ -583,7 +613,7 @@ class Windows:
     GlobalUnlock = GlobalFree = lambda self, h: 1
 
     def put(self, *them):
-        self.on = []
+        self.on, self.mine = [], 0
         for kind, raw in them:
             h = self.GlobalAlloc(2, len(raw))
             ctypes.memmove(self.GlobalLock(h), raw, len(raw))
@@ -599,6 +629,7 @@ uni = lambda x: x.encode("utf-16-le") + b"\0\0"
 for had in ([(13, uni("Grüße 👋\r\nx"))], [(8, b"picture" * 1000)], [], [(board.SHY, b"\0\0\0\0"), (13, uni("hunter2"))], [(15, b"files"), (49161, b"more")]):
     w.put(*had)
     with board.Lent("def a():\n    pass"):
+        w.taken()
         ok("the code is on it, and no history keeps it", w.all == [(board.SHY, bytes(4)), (13, uni("def a():\r\n    pass"))])
     same("all of it is back", w.all, had)
 NO = w.RegisterClipboardFormatW("CanIncludeInClipboardHistory")
@@ -624,6 +655,91 @@ w.put((13, uni("old")))
 with board.Lent("code"):
     w.put((13, uni("he copied this meanwhile")))
 same("what he copied meanwhile stays", w.all, [(13, uni("he copied this meanwhile"))])
+Lent, TAKES = board.Lent, board.Lent.TAKES
+
+
+def until(what, good):
+    end = time.monotonic() + 5
+    while not good() and time.monotonic() < end:
+        time.sleep(.01)
+    ok(what, good(), w.all)
+
+
+now = lambda: w.all == [(13, uni("mine"))]
+for by in (7, 0, 90):                           # the editor, one that does not say who it is, and a window nobody knows
+    w.put((13, uni("mine")))
+    with board.Lent("code", 7) as lent:
+        lent.press(lambda: None)
+    ok("an editor that is busy does not get his old copy", lent.late and not now())
+    fails("and nothing else in between", "has not taken the last piece", lambda: board.Lent("more", 7).__enter__())
+    same("it takes the code seconds later", w.taken(by), "code")
+    until("and then his copy is back", now)
+    Lent.owing.thread.join(5)
+with board.Lent("code", 7) as lent:
+    lent.press(lambda: None)
+    w.taken(7)
+ok("taken at once, so it is back at once", now() and not lent.late)
+with board.Lent("code", 7) as lent:
+    lent.press(lambda: None)
+    w.taken(8)                                  # a program that notes down what is copied
+ok("somebody else took it, which says nothing about the editor", lent.late and lent.blind and w.taken(7) == "code")
+board.close()
+ok("TerpPilot ends, and it is back", now())
+with board.Lent("code", 7) as lent:
+    w.taken(0)
+    lent.press(lambda: None)
+ok("taken before the keys were pressed", lent.late and lent.blind)
+board.close()
+Lent.TAKES = .1
+with board.Lent("code", 7) as lent:
+    lent.press(lambda: None)
+until("an editor that never takes it", now)
+Lent.TAKES = TAKES
+with board.Lent("code", 7) as lent:
+    lent.press(lambda: None)
+w.put((13, uni("he copied this meanwhile")))
+until("he copies something while it waits", lent.given.is_set)
+same("and that stays", w.all, [(13, uni("he copied this meanwhile"))])
+w.put((13, uni("mine")))
+try:
+    with board.Lent("code", 7) as lent:
+        lent.press(lambda: fails.nothing)
+except AttributeError:
+    ok("stopped in the middle, when the keys may be on their way", lent.late)
+board.close()
+
+
+def no():
+    raise RuntimeError("no such key")
+
+
+def unpressed():
+    with board.Lent("code", 7) as lent:
+        lent.press(no)
+
+
+fails("no key was pressed", "no such key", unpressed)
+ok("so his copy is back at once", now())
+Lent.SECRET = .3
+w.put((NO, bytes(4)), (13, uni("hunter2")))
+with board.Lent("code", 7) as lent:
+    pass
+same("a password is back", w.all, [(NO, bytes(4)), (13, uni("hunter2"))])
+until("and not for ever: its password manager may have looked just then", lambda: not w.on)
+w.put((NO, bytes(4)), (13, uni("hunter2")))
+with board.Lent("code", 7) as lent:
+    lent.press(lambda: None)
+    w.open, w.me = True, 0
+    w.EmptyClipboard()                          # the password manager takes it off itself
+    w.open = False
+    lent.seen = True
+same("a password that was taken off stays off", w.all, [])
+w.put((NO, bytes(4)), (13, uni("hunter2")))
+with board.Lent("code", 7) as lent:
+    pass
+w.put((13, uni("mine")))
+lent.thread.join(5)
+ok("what he copied after the password stays", now())
 w.put((13, uni("x")))
 w.busy = 3
 with board.Lent("code"):
@@ -651,9 +767,19 @@ def windows():
         with board.Held():
             now = dict(board.everything())
         assert now[board.TEXT].startswith(uni("def a():\r\n    pass")) and board.SHY in now, now
+    def back():
+        with board.Held():
+            now = dict(board.everything())
+        assert now[board.TEXT].startswith(uni("Grüße 👋")) and board.SHY not in now, now
+    back()
+    with board.Lent("slow") as lent:            # the editor comes for it after we have stopped looking
+        lent.press(lambda: None)
+    assert lent.late and board.u.GetClipboardOwner()
+    time.sleep(.3)
     with board.Held():
-        now = dict(board.everything())
-    assert now[board.TEXT].startswith(uni("Grüße 👋")) and board.SHY not in now, now
+        assert dict(board.everything())[board.TEXT].startswith(uni("slow"))
+    assert lent.given.wait(5) and lent.taken and not lent.lost
+    back()
 
 
 if sys.platform == "win32":
@@ -669,6 +795,7 @@ if sys.platform == "win32":
 else:
     print("note: not on Windows, so the real clipboard was not tried")
 part("the clipboard")
+m.clipboard = board
 
 print(f"{done - len(bad)} of {done} checks passed")
 sys.exit(1 if bad else 0)
