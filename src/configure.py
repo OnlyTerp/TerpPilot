@@ -11,6 +11,7 @@
 --key takes the NAME of an environment variable, never the key. What you do not name stays as it was. An older setup.toml is kept as setup.before.toml.
 """
 import argparse
+import http.client
 import json
 import os
 import re
@@ -36,8 +37,11 @@ DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))           
 
 def get(url, send=None, wait=2):
     ask = urllib.request.Request(url, json.dumps(send).encode() if send is not None else None, {"Content-Type": "application/json"})
-    with (DIRECT.open if parts.at_home(dict(address=url)) else urllib.request.urlopen)(ask, timeout=wait) as r:
-        return json.loads(r.read() or b"{}")
+    try:
+        with (DIRECT.open if parts.at_home(dict(address=url)) else urllib.request.urlopen)(ask, timeout=wait) as r:
+            return json.loads(r.read() or b"{}")
+    except http.client.HTTPException as e:      # another program has that port and does not speak HTTP, or only HTTPS. For whoever asks that is the same as nobody there, and it is no OSError by itself
+        raise OSError(f"no web server answers there: {e!r}"[:120]) from e
 
 
 def base(address):

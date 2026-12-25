@@ -1,0 +1,36 @@
+"""Choosing what it runs on: configure.py, as install.cmd starts it, with a setup file of its own. No model, no window, nothing of his.
+
+    python lab/configure_test.py
+"""
+import os, socket, subprocess, sys, tempfile, threading, tomllib
+from pathlib import Path
+SRC, TMP = Path(__file__).resolve().parents[1] / "src", tempfile.TemporaryDirectory(prefix="configure-", ignore_cleanup_errors=True); FILE = Path(TMP.name) / "setup.toml"
+SRC = SRC if (SRC / "configure.py").is_file() else SRC.parent           # the workshop has all files in one folder
+sys.stdout.reconfigure(encoding="utf-8"); good = bad = 0
+
+
+def check(name, ok, seen=""):
+    global good, bad
+    good, bad = good + bool(ok), bad + (not ok)
+    print("PASS" if ok else "FAIL", name, "" if ok else f"| {seen!r}"[:900], flush=True)
+
+
+def run(had, *args):
+    """What it says, and the file afterwards."""
+    FILE.write_text(had, "utf-8")
+    r = subprocess.run([sys.executable, str(SRC / "configure.py"), *args], env=dict(os.environ, TERPPILOT_SETUP=str(FILE)), stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, creationflags=0x08000000 if os.name == "nt" else 0)
+    return r.stdout + r.stderr, tomllib.loads(FILE.read_text("utf-8"))
+
+
+# ---- a_port_that_speaks_no_http: 8080 and 8000 belong to all sorts of programs, and one that only does HTTPS answers with an alert
+with socket.create_server(("127.0.0.1", 0)) as door:
+    def answer():
+        while True:
+            try: c, _ = door.accept()
+            except OSError: return
+            with c: c.recv(4096); c.sendall(b"\x15\x03\x03\x00\x02\x02\x32")
+    threading.Thread(target=answer, daemon=True).start()
+    said, _ = run("", "--brain", "local", "--address", f"127.0.0.1:{door.getsockname()[1]}", "--yes")
+    check("a port where no web server answers: said in plain words, no traceback", "No model answers at" in said and "Traceback" not in said, said[-600:])
+
+print(f"\n{good} of {good + bad}"); sys.exit(bool(bad))
