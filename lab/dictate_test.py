@@ -117,6 +117,9 @@ The new line at the airport was very long. We were told to make that turn at the
 
 def rules():
     check("the first letter goes alone, then more and more at a time, and each line break for itself", [len(x) for x in dictate.at_once("a" * 300 + "\n\nHi")], [1, 40, 120, 120, 19, 1, 1, 2])
+    own = (("- milk", "milk"), ('"Hi" -- Ada', "\u201cHi\u201d \u2014 Ada"), ("a 1/2 cup", "a \u00bd cup"), ("so...", "so\u2026"), ("fine :)", "fine \U0001f642"), ("-> \U0001f642 go", "\u2192 \U0001f642 go"))
+    late = (("Draft [\U0001f468\u200d\U0001f469", "Draft ["), ("call 12", "call "), ("a -- b \U0001f642", "a \u2014 b "), ("room 12 -- 4", "room 12 \u2014 "), ("Hi Ada", "Hi Bob"), ("Hi", "Hi there"), ("$5 -- $6", "$5 \u2014 "))
+    check("an editor's own way to write it is known, and what is still on its way is none", ([dictate.rewritten(b, a) for a, b in own], [dictate.rewritten(b, a) for a, b in late]), ([True] * len(own), [False] * len(late)))
     check("and nothing is lost on the way", ["".join(dictate.at_once(x)) for x in ("", "a", "\n", "Hi\nthere\n" * 40)], ["", "a", "\n", "Hi\nthere\n" * 40])
     for heard, want in WRITTEN.items():
         check(heard, written(heard), want); check("the same when read again: " + want, written(want), want)

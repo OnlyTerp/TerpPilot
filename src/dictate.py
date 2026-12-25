@@ -15,6 +15,7 @@ import queue
 import re
 import threading
 import time
+import unicodedata
 
 import numpy as np
 
@@ -393,7 +394,13 @@ def visible(text):
 
 ROUND = str.maketrans("\u2018\u2019\u201c\u201d", "''\"\"")
 plain = lambda text: text.translate(ROUND)          # many editors make round quotes of straight ones while he dictates. One letter stays one letter
-bones = lambda text: "".join(x for x in text.casefold() if x.isalpha())          # "- milk" is a list there, "--" a long dash and ":)" a face, and the words are the same
+bones = lambda text: "".join(x for x in unicodedata.normalize("NFKC", text).casefold() if x.isalnum())          # "- milk" is a list there, "--" a long dash and "1/2" one sign, and the words are the same
+signs = lambda text: collections.Counter(x for x in text if unicodedata.category(x) in ("So", "Sk", "Sc"))      # an emoji is no letter, but it has to arrive too
+
+
+def rewritten(text, left):
+    """Did the editor write what was typed, left, its own way? What is only the beginning of it is still on its way."""
+    return not plain(left).startswith(plain(text)) and bones(text) == bones(left) and not signs(left) - signs(text)
 
 
 def reading(part, most=-1, raw=None):
@@ -999,7 +1006,7 @@ class Box:
             if text != last[0]:
                 last = text, time.perf_counter()
             if plain(text) != plain(left):      # does the editor write it its own way? Then the same words stand there, between what stood there before
-                if time.perf_counter() - last[1] < .06 or not text.startswith(begun) or bones(text) != bones(left) or side(now, 1) not in (behind, ""):
+                if time.perf_counter() - last[1] < .06 or not text.startswith(begun) or not rewritten(text, left) or side(now, 1) not in (behind, ""):
                     return None
                 self.changed = True
             if getattr(window, "fox", False) and not self.here(self.session):
