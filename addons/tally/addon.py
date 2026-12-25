@@ -12,7 +12,7 @@ from bisect import bisect_left, bisect_right
 from collections import Counter
 from decimal import Decimal, InvalidOperation
 
-from .figures import CUR, MONEY, NUM, TOTAL, currency, figures, settle, value
+from .figures import CUR, MONEY, NUM, TOTAL, Figure, currency, figures, settle, value
 
 WANTS = {"sum", "average", "min", "max", "count"}
 MOST, LONG = 4000, 1500                         # pieces of text, and letters of each, that are looked at
@@ -22,6 +22,11 @@ SHEETS = re.compile(r"(?i)\bgoogle sheets\b|- excel\b|\bmicrosoft excel\b|\blibr
 SHEETAPPS = {"excel.exe", "soffice.exe", "soffice.bin"}
 FREE = re.compile(r"(?i)\W*(?:free|gratis|kostenlos|gratuit)\W*")
 NOISE = re.compile(r"(?i)\b(?:delivery|shipping|stars?|ratings?|reviews?|in stock|sponsored|bestseller|per (?:night|month|week|day)|save|was|coupon|vat|tax|versand|lieferung|auf lager)\b")
+ACCOUNT = re.compile(r"(?i)\b(?:balance|saldo|kontostand|solde)\b")
+CODE = re.compile(r"(?i)\W*(?:(?:order|invoice|item|customer|account|article|bestell|rechnungs?|artikel|kunden)?[ -]?(?:no|nr|number|nummer|id|code)|order|invoice|sku|ref(?:erence)?|year|jahr|zip|plz|postcode|phone|#)\W*")
+STRANGE = re.compile(r"(?:\b(?:AED|SAR|QAR|KWD|BHD|OMR|JOD|EGP|ZAR|THB|VND|IDR|MYR|PHP|TWD|RON|BGN|ISK|ARS|CLP|COP|PEN|NGN|KES|PKR|BDT|LKR|BTC|ETH)|[฿₫₱₦₿៛₸₾]) ?\d|\d ?(?:(?:AED|SAR|QAR|KWD|BHD|OMR|JOD|EGP|ZAR|THB|VND|IDR|MYR|PHP|TWD|RON|BGN|ISK|ARS|CLP|COP|PEN|NGN|KES|PKR|BDT|LKR|BTC|ETH)\b|[฿₫₱₦₿៛₸₾])")
+SIDES = [re.compile(rf"(?i)\W*(?:{x})\W*") for x in (r"debits?|money out|paid out|withdrawals?|soll|belastung|ausgaben|débit|expenses", r"credits?|money in|paid in|deposits?|haben|gutschrift|einnahmen|crédit|income")]
+CENTS = re.compile(r"(?i)(?<![\w.,])\d{1,2} ?(?:¢|cents?\b|ct\b|p\b)")
 AMOUNT = re.compile(r"(?i)\b(?:qty|quantity|menge|anzahl|pcs|units)\b")
 KINDS = dict(price="money", cost="money", amount="money", money="money", payment="money", expense="money", rating="rating", star="rating", score="rating", review="rating",
              percent="percent", percentage="percent", number="plain", figure="plain", value="plain")
@@ -29,7 +34,7 @@ SPOKEN = dict(euro="EUR", eur="EUR", dollar="USD", usd="USD", buck="USD", pound=
 LEFT = dict(total=("total", "totals"), balance=("balance", "balances"), old=("old price", "old prices"), saving=("saving", "savings"), limit=("price limit", "price limits"), range=("end of a range", "ends of ranges"),
             unit=("unit price", "unit prices"), held=("tax that is already in the prices", "taxes that are already in the prices"), bracket=("number in brackets, which can mean minus", "numbers in brackets, which can mean minus"),
             twice=("price written twice", "prices written twice"), button=("price that a button repeats", "prices that buttons repeat"), box=("number in a box to type in", "numbers in boxes to type in"),
-            sending=("delivery cost", "delivery costs"), tax=("tax", "taxes"), minus=("amount below zero", "amounts below zero"), apart=("one outside the columns", "others outside the columns"))
+            sending=("delivery cost", "delivery costs"), tax=("tax", "taxes"), minus=("amount below zero", "amounts below zero"), code=("number that only names something, such as an order", "numbers that only name something, such as an order"), apart=("one outside the columns", "others outside the columns"))
 
 # ---- what the user says. It comes with its signs and capitals, because "$50" and "1,200.50" do not survive being cut to plain words
 SOFT = re.compile(r"^(?:(?:hey|ok|okay|so|and|now|please|just|terp|can you|could you|would you|will you|tell me)\b[\s,]*)+|[\s,]*(?:\bplease\b|\bfor me\b|\bthanks\b|[.?!,])[\s.?!,]*$")
@@ -245,10 +250,30 @@ class Seen:
         for x in self.all:
             if self.cells[x.line].role == "Button" and real[x.kind, x.value] and not x.why:
                 x.why = "button"
+        self.twins(lone)
+        rated = {x.kind[1] for x in self.all if x.kind[0] == "rating" and x.kind[1]}
+        for i, cell in enumerate(self.cells):   # "4/5" could be a date, but not beside "4.5/5"
+            m = re.fullmatch(r"(\d+) ?/ ?(\d+)", cell.text)
+            if m and int(m[2]) in rated and int(m[1]) <= int(m[2]):
+                self.all = [x for x in self.all if x.line != i] + [Figure(Decimal(m[1]), ("rating", int(m[2])), cell.text, lone=True, at=cell.at, line=i)]
+        self.all.sort(key=lambda x: x.line)
         scales = {x.kind[1] for x in self.all if x.kind[0] == "rating" and x.kind[1]}
         for x in self.all:                      # "4.5 stars" beside "4 out of 5"
             if x.kind == ("rating", 0) and len(scales) == 1 and abs(x.value) <= max(scales):
                 x.kind = "rating", max(scales)
+
+    def twins(self, lone):
+        """A link says "Mug €10" in one piece, and then its parts stand there once more: "Mug", "€10"."""
+        first = {}
+        for x in self.all:
+            first.setdefault((x.line, x.kind, x.value), x)
+        for x, cell in lone:
+            for i in range(x.line - 1, max(-1, x.line - 7), -1):
+                old = self.cells[i]
+                if old.words and cell.text in old.text and (i, x.kind, x.value) in first and not first[i, x.kind, x.value].why:
+                    x.why = x.why or "twice"
+                if old.text not in self.cells[max(0, x.line - 6)].text and not any(old.text in up.text for up in self.cells[max(0, i - 6):i]):
+                    break
 
     def label(self, x):
         cell = self.cells[x.line]
@@ -266,6 +291,9 @@ class Seen:
             raise RuntimeError(f"I see no numbers called {short(of)} in this window")
         if cols:
             return self.split(cols[:1], [k for k in dict.fromkeys(x.kind for x, _ in cols[0].all) if not code or k == ("money", code)]), []
+        for c in self.columns:                  # what was left in the account each time. That is nothing to add up
+            for x, _ in c.all if ACCOUNT.search(c.head) or CODE.fullmatch(c.head) else ():
+                x.why = x.why or ("balance" if ACCOUNT.search(c.head) else "code" if x.kind[0] == "plain" else "")
         real = [x for x in self.all if x.kind[0] != "plain" or x.lone or x.why == "total"]            # a bare number inside a sentence is not one of a list
         if want:
             real = [x for x in real if x.kind[0] == want and (want != "unit" or x.kind[1] == of)] or (real if want == "plain" else [])
@@ -281,6 +309,34 @@ class Seen:
             inside = {id(x) for c in cols for x, _ in c.all}
             return self.split(cols, kinds), [x for x in real if id(x) not in inside]
         return [("", k, [x for x in real if x.kind == k]) for k in kinds], []
+
+    def sides(self, used):
+        """Raises when money in and money out both stand here without a sign: one sum of them would be wrong, whatever is said beside it."""
+        marked = {"DR", "CR"} <= set().union(*(x.also for x in used)) or any("CR" in x.also and x.kind[1] == "INR" for x in used)       # "₹1.2 Cr" can be crores
+        if marked or len(used) > 1 and all(x.value >= 0 for x in used) and all(any(side.fullmatch(c.text) for c in self.cells) for side in SIDES):
+            raise RuntimeError("Some amounts here are marked Dr or Cr, and I am not sure how to count those, so I give no sum" if marked else
+                               "Money in and money out both stand here without a minus, and I am not sure which is which, so I give no sum. Name one of the columns and I add that up")
+
+    def doubts(self, used):
+        """What makes a sum of these too large, and cannot be told from the numbers."""
+        runs = []                               # prices with nothing between them
+        for x in used:
+            if x.lone and x.kind[0] == "money":
+                if runs and runs[-1][-1].line + 1 == x.line:
+                    runs[-1].append(x)
+                else:
+                    runs.append([x])
+        pairs = sum(len(run) > 1 for run in runs)
+        if pairs and len(runs) > 1 and max(map(len, runs)) < 4:
+            yield f"In {pairs} place{'s' * (pairs > 1)} several prices stand together, such as an old and a new one, and I counted each."
+        if len(used) > 2 and used[-1].kind[0] == "money" and used[-1].value == used[0].value - sum(x.value for x in used[1:-1]) > 0 and used[-1].value not in {x.value for x in used[:-1]}:
+            yield "The last one is exactly the first less the others. If it is what is left over, there is nothing to add up here."
+        lines = [x.line for x in used if not x.lone]
+        same = sum(b - a == 1 and self.cells[a].text == self.cells[b].text for a, b in zip(lines, lines[1:]))
+        if same:
+            yield f"{same} {'line stands' if same == 1 else 'lines stand'} there twice in the same words, and I counted both."
+        if len(used) > 2 and any(x.lone for x in used) and not any(c.at for c in self.cells):
+            yield "Windows did not tell me where things stand, so if this is a table, its columns are mixed up."
 
     def split(self, cols, kinds):
         return [(c.head or f"column {n}", k, got) for n, c in enumerate(cols, 1) for k in kinds if (got := [x for x, _ in c.all if x.kind == k])]
@@ -327,11 +383,14 @@ class Addon:
         if code:
             others = Counter(k for _, k, got in groups for x in got if k != ("money", code) and not x.why)
             groups = [g for g in groups if g[1] == ("money", code)]
-        groups = [g for g in groups if any(not x.why for x in g[2])] or groups
+        good = [g for g in groups if any(not x.why for x in g[2])] or groups
+        gone, groups = Counter(x.why for g in groups if g not in good for x in g[2] if x.why in ("balance", "code")), good
         if not groups:
             here = f" There are only {' and '.join(f'{n}{these(k)}' for k, n in others.items())}, and I do not convert." if code and others else ""
             raise RuntimeError(f"I see no {'prices' + these(('money', code)) if code else str(step.get('of') or 'numbers')} in what shows of this window." + here)
-        left, notes, used, lines = Counter(apart=sum(not x.why for x in apart)), [], [], []
+        if want in ("sum", "average") and not any(h for h, _, _ in groups):
+            seen.sides([x for _, _, got in groups for x in got if not x.why])
+        left, notes, used, lines = Counter(apart=sum(not x.why for x in apart), **gone), [], [], []
         for head, kind, got in groups[:6]:
             line, own = self.work(seen, want, kind, got, rules, left, notes)
             lines.append(f"{short(head)}: {line}" if head else line)
@@ -388,6 +447,7 @@ class Addon:
                 same = "the same" if last.value == all_ else "not the same, so something is missing from what I see, or counted that does not belong"
                 notes.append(f"The page has a total of its own, {told(last.value, kind)}, which I left out. It is {same}." if len(totals) == 1 else
                              f"I left out {len(totals)} totals that stand there. The last one says {told(last.value, kind)}, which is {same}.")
+            notes += seen.doubts(keep)
             for name, says in (("sending", "for delivery"), ("tax", "for tax")):
                 if part := [x for x in keep if name in x.also]:
                     notes.append(f"In that is {told(sum(x.value for x in part), kind)} {says}.")
@@ -432,6 +492,10 @@ class Addon:
                 out.append(f"{n} of them {'is' if n == 1 else 'are'} {says}.")
         if want == "sum" and (any("times" in x.also for x in used) or used and used[0].kind[0] == "money" and any(AMOUNT.search(c.head) for c in seen.columns)):
             out.append("There are quantities beside prices, and I did not multiply by them.")
+        if any(x.kind[0] == "money" for x in used) and (cents := sum(bool(CENTS.search(c.text)) and not any(x.kind[0] == "money" for x in figures(c.text)) for c in seen.cells)):
+            out.append(f"{cents} {'stands' if cents == 1 else 'stand'} there in cents or pence, which I did not count.")
+        if want != "count" and any(x.kind[0] == "money" for x in used) and (odd := sum(bool(STRANGE.search(c.text)) for c in seen.cells)):
+            out.append(f"{odd} {'is' if odd == 1 else 'are'} in a currency that I do not know, and not counted.")
         every = Counter(x.every for x in used)
         if len(every) > 1:
             out.append("Some are " + " and some ".join(f"per {k}" if k else "for once" for k in every) + ", and I took them all as they stand.")

@@ -31,9 +31,9 @@ NOT = re.compile(rf"(?i)https?://\S+|www\.\S+|\S+@\S+|\b\d{{4}}-\d\d-\d\d(?:T\S+
 BEFORE = re.compile(rf"(?P<far>(?:^|(?<=[\s(]))[-\u2212\u2013](?P<room> ?))?(?P<cur>{CUR})? ?(?P<near>[-\u2212])?$")
 STAR = r"(?:★|⭐|stars?\b|stern(?:e|en)?\b|étoiles?\b|estrellas?\b|stelle\b)"
 OUTOF = re.compile(rf"(?i)\s?(?P<by>/|out of|of|von|sur|de|su) ?(?P<most>100|10|5)(?![\d.,]?\d)(?P<star>\s?{STAR})?")
-RATED = re.compile(r"(?i)(?:★|⭐|\b(?:rated|ratings?|score|bewertung)\b)[\s:]*$")
-BIG = re.compile(r"(?:(?P<k>[kK])|(?P<m>[mM])|(?P<b>[bB]n?))\b(?! ?[²2³3])| ?(?i:(?P<k2>thousand|tsd\.?)|(?P<m2>million|mio\.?)|(?P<b2>billion|mrd\.?))(?![^\W\d_])")
-SCALE = dict(k=10 ** 3, m=10 ** 6, b=10 ** 9)
+RATED = re.compile(r"(?i)(?:★|⭐|☆|\b(?:rated|ratings?|score|bewertung)\b)[\s:]*$")
+BIG = re.compile(r"(?:(?P<k>[kK])|(?P<m>[mM])|(?P<b>[bB]n?)|(?P<t>T))\b(?! ?[²2³3])| ?(?:(?P<k3>[kK])|(?P<m3>M))(?= ?(?:[€$£]|EUR\b))| ?(?i:(?P<k2>thousand|tsd\.?)|(?P<m2>millions?|millionen|millones|mio\.?|mln\.?)|(?P<b2>billions?|milliarden?|milliards?|mrd\.?)|(?P<t2>trillions?)|(?P<l2>lakhs?|lacs?)|(?P<c2>crores?))(?![^\W\d_])")
+SCALE = dict(k=10 ** 3, m=10 ** 6, b=10 ** 9, t=10 ** 12, l=10 ** 5, c=10 ** 7)
 PER = re.compile(r"(?i)\s?(?:/|per\b|pro\b|je\b) ?(?:(?P<unit>\d* ?(?:kg|kilo|g|100g|l|lit(?:er|re)|ml|oz|ounce|lb|pound|m[²2]|sqm|sq ?ft|unit|count|piece|stück|stk|wash|sheet|kwh))|(?P<time>month|mo|monat|year|yr|jahr|week|woche|night|nacht|day|tag|hour|hr|h|stunde))\b")
 SPAN = re.compile(rf"\s*(?:{CUR})?\s*(?:-|\u2013|\u2014|to|bis|à)\s*(?:{CUR})?\s*")
 TIMES = dict(mo="month", monat="month", yr="year", jahr="year", woche="week", nacht="night", tag="day", hr="hour", h="hour", stunde="hour")
@@ -48,13 +48,14 @@ OFF = re.compile(r"(?i)\s?(?:off|discount|rabatt|saved|cheaper)\b")
 LIMIT = re.compile(r"(?i)\b(?:over|above|under|below|more than|less than|up to|at least|minimum|min\.|mindestens|unter|über|bis zu|bis)[\s:]*$")
 LEAST = re.compile(r"(?i)\s?(?:& (?:above|up|under)|and (?:above|up|under|over)|or (?:more|less))\b")
 SINCE = re.compile(r"(?i)\b(?:from|starting at|ab|à partir de|desde)[\s:]*$")
-TOTAL = re.compile(rf"(?i)(?:\b(?:(?:sub|grand|order|cart|sous)?[- ]?totale?s?|(?:gesamt|zwischen|end)(?:summe|betrag|preis)|gesamt|summe|suma|soma|somme|rechnungsbetrag|(?:amount|balance) due|to pay|zu zahlen)\b)"
-                   rf"(?:\b(?:price|amount|costs?|sum|items?|articles?|artikel|products?|for|of|the|due|to|pay|incl|excl|including|excluding|vat|tax(?:es)?|mwst|order|today|is|so|far)\b|{CUR}|[\W\d_])*$")
+TOTAL = re.compile(rf"(?i)(?:\b(?:(?:sub|grand|order|cart|sous)?[- ]?totale?s?|(?:gesamt|zwischen|end)(?:summe|betrag|preis)|gesamt|summe|suma|soma|somme|rechnungsbetrag|(?:amount|balance) due|(?:amount|you) paid|(?:you|to) pay|items? ?\(\d+(?=\))|zu zahlen)\b)"
+                   rf"(?:\b(?:price|amount|costs?|sum|items?|articles?|artikel|products?|for|of|the|due|to|pay|incl|excl|including|excluding|vat|tax(?:es)?|mwst|order|today|is|so|far|before|paid|ttc|ht|tva|iva|incluido|inclus[ao]?|compris[ea]?)\b|{CUR}|[\W\d_])*$")
 TOTALLED = re.compile(r"(?i)\s?(?:in )?(?:total|altogether|insgesamt)\W*$")
 BALANCE = re.compile(r"(?i)\b(?:balance|kontostand|saldo)\W*$")
 SENDING = re.compile(r"(?i)^\W*(?:[^\W\d]+ ){0,2}(?:shipping|delivery|postage|versand\w*|lieferung|livraison|envío|spedizione)(?: (?:costs?|fees?|charges?|and handling|kosten))*\W*$")
 SENT = re.compile(r"(?i)\s?(?:for )?(?:shipping|delivery|postage|versand)\b")
-TAX = re.compile(r"(?i)^\W*(?:(?:sales|estimated|plus|zzgl\.?|\d+ ?%) )*(?:vat|tax(?:es)?|mwst|ust|iva|tva)(?: (?:rate|amount)| ?\(?\d+(?:[.,]\d+)? ?%\)?)*\W*$")
+TAX = re.compile(r"(?i)^\W*(?:(?:sales|estimated|plus|zzgl\.?|\d+ ?%) )*(?:vat|tax(?:es)?|mwst|ust|iva|tva)(?: (?:rate|amount|to be collected)| ?\(?\d+(?:[.,]\d+)? ?%\)?)*\W*$")
+SIDE = re.compile(r"\s?(DR|CR|Dr|Cr)\b\.?")
 HELD = re.compile(r"(?i)^\W*(?:of which|incl(?:uded|udes|uding)?|inkl|davon|enthalten\w*|dont)\b.*\b(?:vat|tax(?:es)?|mwst|ust|iva|tva)\b")
 
 
@@ -65,7 +66,7 @@ class Figure:
     said: str                   # as it stands there
     other: Decimal = None       # the second way to read it
     why: str = ""               # why it is left out: total, old, saving, limit, range, unit, held, balance, bracket, twice, button, box
-    also: set = field(default_factory=set)      # what is worth telling though it counts: rough, from, sending, tax, times
+    also: set = field(default_factory=set)      # what is worth telling though it counts: rough, from, sending, tax, times, DR, CR
     every: str = ""             # month, night ...
     lone: bool = False          # nothing else stands in its text
     sure: str = ""              # which sign before the decimals it proves: "." or ","
@@ -115,7 +116,9 @@ def post(text, b):
 
 def figures(text):
     """All numbers in this text, from left to right."""
-    text = NOT.sub(lambda m: "_" * len(m[0]), " ".join(re.split(r"[ \t\r\n]+", str(text))).strip())
+    text = NOT.sub(lambda m: "_" * len(m[0]), " ".join(re.split(r"[ \t\r\n]+", str(text).translate({0xFF08: "(", 0xFF09: ")"}))).strip())
+    text = re.sub(rf"({CUR}) ?\((\d[\d.,]*)\)", r"(\1\2)", text)          # "USD (45.10)" is "(USD 45.10)"
+    text = re.sub(r"(\d ?[kKM])(?=[€$£])", r"\1 ", text)
     out, used, was, paid = [], 0, 0, 0                   # used: how far the last number and its unit went; was: the same for the last one that counts; paid: for the last price
     todo = [m.span() for m in NUM.finditer(text)]
     while todo:
@@ -181,9 +184,12 @@ def figures(text):
         if x.why == "" and x.kind[0] == "money":
             x.also |= {"from"} if SINCE.search(lead) or rest[:1] == "+" else set()
             x.also |= {"sending"} if SENDING.search(since) or SENT.match(rest) else {"tax"} if TAX.search(since) else set()
+            x.also |= {side[1].upper()} if (side := SIDE.match(rest)) else set()
             x.also |= {"times"} if TIMED.search(whole) or MANY.match(rest) else set()
         if x.lone and re.fullmatch(r"\W*\(.*\)\W*", text) and not minus and not x.why:
             x.why = "bracket"
+        elif x.kind[0] == "money" and not minus and not x.why and re.search(r"\($", text[:used + len(lead)].rstrip()) and re.match(r" ?\)", text[to:]) and not paid:
+            x.why = "bracket"                   # "Refund (€30)"
         if out and SPAN.fullmatch(text[was:a]) and re.search(r"[-\u2013\u2014]|[^\W\d_]", text[was:a]) and (out[-1].kind == x.kind or out[-1].kind[0] == "plain" and x.kind[0] != "plain" and not pre["cur"]):
             x.why = out[-1].why = "range"
         elif out and out[-1].kind == x.kind and out[-1].value == x.value and x.kind[0] == "money" and not text[used:a].strip(" ").replace(pre["cur"] or " ", "").strip():

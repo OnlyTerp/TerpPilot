@@ -69,6 +69,9 @@ for text, want in {
     "Was €50 Now €40": [("50", "EUR", "old"), ("40", "EUR", "")], "€20 – €40": [("20", "EUR", "range"), ("40", "EUR", "range")], "20-40 €": [("20", "plain", "range"), ("40", "EUR", "range")], "£5k-£6k": [("5000", "GBP", "range"), ("6000", "GBP", "range")],
     "€3.20 / kg": [("3.20", "EUR", "unit")], "Free delivery over €50": [("50", "EUR", "limit")], "You save €5": [("5", "EUR", "saving")], "€9 €9": [("9", "EUR", ""), ("9", "EUR", "twice")],
     "Total (3 items): €30.00": [("3", "plain", "total"), ("30.00", "EUR", "total")], "Total War: Warhammer €40": [("40", "EUR", "")], "€30 in total": [("30", "EUR", "total")], "Gesamtsumme 30,00 €": [("30.00", "EUR", "total")],
+    "₹2.5 lakh": [("250000.0", "INR", "")], "₹1.2 crore": [("12000000.0", "INR", "")], "€2 millions": [("2000000", "EUR", "")], "1,2 k€": [("1200.0", "EUR", "")], "2k€": [("2000", "EUR", "")], "$1.2T": [("1200000000000.0", "USD", "")], "$5 T-shirt": [("5", "USD", "")],
+    "USD (45.10)": [("45.10", "USD", "bracket")], "Refund (€30)": [("30", "EUR", "bracket")], "（€5.00）": [("5.00", "EUR", "bracket")], "Items (2): $30.00": [("2", "plain", ""), ("30.00", "USD", "total")], "Total TTC 30,00 €": [("30.00", "EUR", "total")],
+    "Total before tax: $30.00": [("30.00", "USD", "total")], "You pay: $30.00": [("30.00", "USD", "total")], "Amount paid $30.00": [("30.00", "USD", "total")], "☆ 4.2": [("4.2", "rating", "")],
     "4.5 out of 5 stars": [("4.5", 5, "")], "4,5 von 5 Sternen": [("4.5", 5, "")], "page 2 of 5": [("2", "plain", ""), ("5", "plain", "")], "25%": [("25", "percent", "")],
     **dict.fromkeys(("12.03.2025", "2025-03-12", "12:30", "v1.2.3", "1.2.3", "#1234", "A-1234", "0012", "+49 30 1234567", "5 May 2024", "12.345.67", "see https://x.example/1234", "try", ""), []),
 }.items():
@@ -101,6 +104,35 @@ says(["Tax software €40", "Delivery van toy €20"], "60 euros together", no="
 bank = ["Opening balance €1.200,00", "Rent", "-€850,00", "Salary", "€2.400,00", "Shop", "-€32,50", "Balance", "€2.717,50"]
 says(bank, "3 amounts, 1,517.50 euros together.", "2 balances")
 says(bank, "The lowest of 3 amounts is -850 euros, next to \"Rent\"", want="min")
+
+# a sum that would be wrong whatever is said beside it: none is given
+def table(*rows, xs=(0, 200, 300, 400)):
+    return [(t, x, 30 * n) for n, row in enumerate(rows) for t, x in zip(row, xs) if t]
+
+
+fails(["Rent", "£850.00 DR", "Salary", "£2,000.00 CR"], "marked Dr or Cr")
+fails(["₹2.5 Cr", "₹500"], "marked Dr or Cr")                                        # crores, or money that came in
+both = table(["What", "Debit", "Credit"], ["Rent", "850.00", ""], ["Salary", "", "2,400.00"], ["Shop", "32.50", ""])
+fails(both, "not sure which is which")
+says(both, "882.5 together", of="Debit")
+says(table(["Debit card fee", "$10.00"], ["Credit", "$5.00"]), "15 dollars")
+# numbers that are no amounts, and what was left in the account
+says(table(["Date", "What", "Amount", "Balance"], ["01/02", "Coffee", "-3.50", "996.50"], ["01/03", "Pay", "100.00", "1,096.50"]), "2 numbers, 96.5 together.", "Left out: 2 balances", no="2,093")
+says(table(["Date", "Amount", "Balance"], ["01/02", "€5.00", "€15.00"], ["01/03", "€7.00", "€22.00"]), "12 euros together", "Left out: 2 balances", no="37")
+says(table(["Date", "Amount", "Balance"], ["01/02", "€5.00", "€15.00"], ["01/03", "€7.00", "€22.00"]), "highest of 2 prices is 22 euros", want="max", of="Balance")
+says(table(["Order", "Amount"], ["10234", "12.00"], ["10235", "15.00"]), "2 numbers, 27 together.", "2 numbers that only name something", no="20,469")
+# it counts, but the user has to hear why it may be too much or too little
+says(["Mug", "$20.00", "$12.99", "Pan", "$8.00"], "In 1 place several prices stand together")
+says(["Price", "$20.00", "$12.99", "$8.00"], no="stand together")
+says(["Coffee €3.50", "Coffee €3.50", "Tea €2.00"], "9 euros", "1 line stands there twice")
+says([("Hyperlink", "Mug $12.99"), "Mug", "$12.99", ("Hyperlink", "Pan $20.00"), "Pan", "$20.00"], "2 prices, 32.99 dollars together.", "2 prices written twice")
+says(table(["Gross pay", "£3,000.00"], ["Income tax", "£400.00"], ["Insurance", "£200.00"], ["Net pay", "£2,400.00"]), "exactly the first less the others")
+says(["€10", "€5", "€5"], no="less the others")
+says(["€1.00", "50¢", "KWD 1.234"], "1 stands there in cents", "1 is in a currency that I do not know")
+says(["Mug", "€10", "Pan", "€20", "Cup", "€5"], "Windows did not tell me where things stand")
+says(table(["Mug", "€10"], ["Pan", "€20"], ["Cup", "€5"]), no="did not tell me")
+says(["Mug", "4.5/5", "Pan", "3.5/5", "Cup", "1/5"], "average of 3 ratings is 3 out of 5", want="average", of="ratings")
+says(["Mug $10.00", "Pan $20.00", "Items (2): $30.00", "Savings: -$3.00", "Shipping & handling: $5.00", "Total before tax: $32.00", "Estimated tax to be collected: $2.56", "Order total: $34.56"], "34.56 dollars together", "which is the same")
 
 # never two currencies in one sum, and never one as if it were the other
 out = says(["€10", "€20.50", "$25", "$1", "£3"], "2 prices, 30.50 euros together.", "2 prices, 26 dollars together.", "There is only one: 3 pounds.", "do not mix", no=["59", "56", "33"])
