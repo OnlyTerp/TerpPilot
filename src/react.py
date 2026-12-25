@@ -742,7 +742,7 @@ class React:
             if not hits:
                 self.unchanged(page, row, scene)
                 self.before = self.rest(page, row)
-                if says := next((name for _, name, at, _ in scene if pages.inside(at, row["at"]) and len(name.split()) < 7 and risky(name)), ""):
+                if says := next((name for _, name, at, _ in scene if pages.inside(at, row["at"]) and len(name.split()) < 7 and (risky(name) or STAKES.search(name))), ""):
                     raise Trouble(f"what turned that colour says {words.shown(says)[:80]!r}, so I did not press it")
                 pilot.check()
                 page.tap(x, y, pause=PAUSE)
