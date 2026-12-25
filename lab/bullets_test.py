@@ -23,6 +23,9 @@ for want, now, yes in (("- milk\n- eggs", "• milk\n• eggs", True), ("- milk\
                        ("- @ada hello", "• @ada hello", True), ("- @ada hello", "• Ada Lovelace hello", True), ("1. @ada hi", "1. Ada Lovelace hi", True), ("> @ada", "Ada", True), ("- @ada hello", "• Bob hello", False),
                        ("- *important*\n- eggs", "*important*\neggs", True), ("- -5 degrees", "-5 degrees", True), ("- -5 degrees", "5 degrees", False), ("1. 20 apples\n2. 30 pears", "20 apples\n30 pears", True), ("1. 20 apples", "0 apples", False), ("- [ ] [a] milk", "[a] milk", True), ("# #1 of all", "#1 of all", True), ("> >> more", ">> more", True)):
     check(f"{want!r} and the box shows {now!r}: {'the same' if yes else 'not the same'}", bool(page.same(want, now)) == yes)
+for want, now, yes in (("1. First\n3. Third", "1. First\n2. Third", False), ("1. First\n3. Third\n7. Seventh", "1. First\n2. Third\n3. Seventh", False), ("3. c\n4. d", "1. c\n2. d", False), ("1. First\n3. Third", "First\nThird", True), ("1. a\n1. b\n1. c", "1. a\n2. b\n3. c", True), ("1. a\n1. b", "1. a\n1. b", True),
+                       ("1. a\n2. b\nAnd:\n1. c", "1. a\n2. b\nAnd:\n3. c", False), ("1. @ada hi\n3. @bob yo", "1. Ada Lovelace hi\n2. Bob yo", False), ("1. @ada hi\n2. @bob yo", "1. Ada Lovelace hi\n2. Bob yo", True), ("- milk\n3) step", "• milk\n1) step", False), ("5. five @ada", "5. five Ada Lovelace", True)):
+    check(f"numbers: {want!r} and the box shows {now!r}: {'the same' if yes else 'he hears of it'}", bool(page.same(want, now)) == yes)
 for want, now, yes in (("- jam", "• milk • jam", True), ("- jam", "• • jam", False), ("- jam\n- salt", "• jam • - salt", False), ("- jam\n- salt", "Buy: • jam • salt. Bye", True), ("- jam", "• milk", False), ("jam", "• jam", True)):
     check(f"  {want!r} is a part of {now!r}: {'yes' if yes else 'no'}", bool(page.same(want, now, True)) == yes)
 check("  'Thanks' is not where another number stands in front of it", not page.same("Thanks", "3Thanks", "start") and bool(page.same("Thanks", "Thanks 5", "start")))
@@ -155,6 +158,52 @@ def more(P, tab, box, shows, flow, said):
             finally: delattr(P, real[1])
             got = tab.js("[send.sent,send.got.join()].join('|')"); check(f"{name}, {how}: he clicks on a button before the first letter of {(begins + ' ...').strip()!r}: it is not pressed", got == "0|" and not left and (why or shows(name) == (begins + "\n" + text).strip()), (got, why, shows(name)))
     tab.js("send.remove();inbox.remove();notes.removeAttribute('aria-haspopup')")
+    # he clicks into an earlier line of the very same box, just before a sign is taken away again
+    for name, js, begins, mine in (("Readme", "readme.setSelectionRange(12,12)", "Dear Ada, my own words\n", "Dear Ada, my own words"), ("Readme", "readme.setSelectionRange(0,0)", "Dear Ada, my own words\n", "Dear Ada, my own words"), ("Readme", "readme.setSelectionRange(8,8)", "", "1. milk\n2. eggs"),
+                                   ("Notes", "(r=>{r.setStart(notes.children[0].firstChild,5);r.collapse(true);getSelection().removeAllRanges();getSelection().addRange(r)})(document.createRange())", "", "1. milk\n2. eggs")):
+        for how, put in (("at once", (lambda r, t: P.add(r, t)) if begins else ways[0][1]), ("while it is written", (lambda r, t: flow(r, t, True)) if begins else flow)):
+            tab.js("lines=[''];show();readme.value='';keys.length=0"); begins and tab.js(f"readme.value={begins!r}"); real, left = P.signed, [1]
+            def goes(*a):
+                got = real(*a)
+                if left and got == "3.": left.pop(); tab.js(js); time.sleep(.08)
+                return got
+            P.signed = goes
+            try: why = said(lambda: put(box(name), "1. milk\n2. eggs\nThanks"))
+            finally: del P.signed
+            now = tab.js({"Notes": "lines.join('\\n')", "Readme": "readme.value"}[name]); check(f"{name}, {how}: he clicks into an earlier line of the same box ({js[24:-1] if name == 'Readme' else 'the first one'}): not a letter of his is taken away, and he is told", not left and mine in now and "1. milk\n2. eggs" in now and "another line" in why, (left, now, why))
+    # he clicks beside the box, in a dialog that can have the cursor itself, or on a button of the editor
+    tab.js("window.ask=document.createElement('div');ask.setAttribute('role','dialog');ask.tabIndex=-1;ask.got=[];notes.before(ask);ask.append(notes);const b=document.createElement('button');b.id='bold';b.textContent='Bold';ask.append(b);ask.addEventListener('keydown',e=>{if(e.target!=notes)ask.got.push(e.key)});ask.addEventListener('keypress',e=>{if(e.target!=notes)ask.got.push(e.key)});show()")
+    for where in ("ask", "bold"):
+        for how, put in ways:
+            tab.js("lines=[''];show();ask.got.length=0"); real, n = P.chord, [0]
+            def chord(keys):
+                real(keys); n[0] += keys == "shift+enter"
+                if n[0] == 3: n[0] = 99; tab.js(where + ".focus()"); time.sleep(.15)
+            P.chord = chord
+            try: why = said(lambda: put(box("Notes"), long))
+            finally: del P.chord
+            got = tab.js("ask.got.join()"); check(f"he clicks {'beside the box in its dialog' if where == 'ask' else 'on a button in that dialog'}, {how}: no key goes there, and it is all in its box or he is told", got == "" and n[0] >= 99 and (why or shows("Notes") == long.replace("- ", "• ")), (got, why, shows("Notes")))
+    tab.js("ask.before(notes);ask.remove();show()")
+    # a box around the part that is written in: Chrome calls that one a group, and says that it is only to be read. The cursor goes nowhere at all then
+    tab.js("window.outer=document.createElement('div');outer.setAttribute('role','textbox');outer.ariaMultiLine='true';outer.ariaLabel='Outer';outer.innerHTML='<div id=inner contenteditable=true style=\"height:120px\"></div>';notes.before(outer);window.stray=[];document.body.addEventListener('keydown',e=>{if(e.target==document.body)stray.push(e.key)});document.body.addEventListener('keypress',e=>{if(e.target==document.body)stray.push(e.key)})"); time.sleep(.6)
+    for how, put in (("at once", lambda r, t: P.set(r, t)), ("behind what is there", lambda r, t: P.add(r, t)), ("while it is written", flow)):
+        try: r = box("Outer")
+        except StopIteration: check("the box around a box is found", False, [x["label"] for x in P.body]); break
+        tab.js("inner.innerText='Hi';stray.length=0"); real, n = P.chord, [0]
+        def chord(keys):
+            real(keys); n[0] += keys == "shift+enter"
+            if n[0] == 2: n[0] = 99; tab.js("inner.blur()"); time.sleep(.15)
+        P.chord = chord
+        try: why = said(lambda: put(r, lots))
+        finally: del P.chord
+        got = tab.js("stray.join()"); check(f"a box around a box, and he clicks on the empty page, {how}: no key goes there, and it is all in its box or he is told", got == "" and n[0] >= 99 and (why or tab.js("inner.innerText").strip().endswith("line 11")), (got, n, why, tab.js("inner.innerText")[:200]))
+    tab.js("outer.remove()")
+    # an editor that counts for itself, whatever is typed
+    tab.js("window.own=()=>{let n=0;const was=lines.join();lines=lines.map(x=>{const m=x.match(/^(\\d+)\\. (.+)$/s);return m?++n+'. '+m[2]:x});if(lines.join()!=was)show()};window.beat=new MutationObserver(own);beat.observe(notes,{childList:true})")
+    for how, put in ways:
+        tab.js("lines=[''];show()"); why = said(lambda: put(box("Notes"), "1. First\n3. Third")); check(f"an editor that makes 2 of his 3, {how}: he is told what the box shows", "2. Third" in why and "2. Third" in shows("Notes"), (why, shows("Notes")))
+        tab.js("lines=[''];show()"); why = said(lambda: put(box("Notes"), "1. First\n1. Second\n1. Third")); check(f"  and 1, 2, 3 for 1, 1, 1 is what he meant", not why and shows("Notes") == "1. First\n2. Second\n3. Third", (why, shows("Notes")))
+    tab.js("beat.disconnect();lines=[''];show()")
     # a sign that waits, and more than one line for it
     for name, js in (("Notes", "lines=['• milk','• '];show();notes.focus()"), ("Readme", "readme.value='- milk\\n- '")):
         for text, want in (("jam\n- salt", "• milk\n• jam\n• salt"), ("- jam\n- salt", "• milk\n• jam\n• salt"), ("jam\nThanks", "• milk\n• jam\nThanks"), ("  - pear", "• milk\n• pear"), ("jam\n- salt\nThanks", "• milk\n• jam\n• salt\nThanks")):

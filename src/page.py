@@ -136,14 +136,19 @@ SIGN = r"(?:[-+*\u2022\u25e6\u25aa\u2023]|\d{1,3}[.)])"
 TICK = r"(?:[ \t]+\[[ xX]\](?=\s|$))?"               # "- [ ] milk": one to tick off
 LISTED = re.compile(rf"([ \t]*){SIGN}({TICK})[ \t]+(?=\S)")
 READY = re.compile(rf"(?:^|\n)[ \t]*{SIGN}({TICK})\s*$")         # a sign with nothing behind it yet
+BARE = re.compile(rf"\s*(?:(?:{SIGN})?\s*(?:\[[ xX]?\]?)?|#{{1,6}}|>)\s*")          # nothing but a sign
+HIS = "the cursor is in another line of that box by now, so I stopped there. The end of the text may be missing"
 HEADS = re.compile(rf"(?m)^[ \t]*(?:{SIGN}{TICK}|#{{1,6}}|>)[ \t]+(?=\S)")
 TWICE = re.compile(rf"(?<!\S){SIGN}{TICK}(?=\s+{SIGN}\s)")          # "• - milk"
 DOT = r"(?>[\u2022\u25e6\u25aa\u2023]|[-+*](?=\s)|)"       # a dash is only a sign with a space behind it: of "- -5 degrees" a box can show "-5 degrees" beside a dot that nobody can read
-SHOWN = {"\ue000": DOT, "\ue001": r"(?>\d{1,3}[.)]|)", "\ue002": r"(?>(?:#{1,6}|>)(?=\s)|)",
+SHOWN = {"\ue000": DOT, "\ue001": r"(?>(\d{1,3})[.)]|)", "\ue002": r"(?>(?:#{1,6}|>)(?=\s)|)",
          "\ue003": DOT + r"\s*+(?>\[[ xX]\]|)"}       # what can stand there for a dash, a number, a mark of a heading and a box to tick, if anything does. "?>": once found it stays, see same(). Not "(...)?+": Python 3.11 does not go back to where it was if only the beginning of that fits
 AS_SHOWN = re.compile(rf"{TURNS.pattern}|(?P<head>[\ue000-\ue003])", re.I)
 HALF = re.compile(rf"(?:^|\n)[ \t]*(?:{SIGN}{TICK}|{SIGN}[ \t]+\[[ xX]?|\d{{1,3}})?[ \t]*(?:@[\w.-]*)?$|(?:^|\s)@[\w.-]*$")         # half a name, or the sign of a list
 numbered = lambda sign: any(x.isdigit() for x in sign)
+
+
+PRESSED = 50000, 50002, 50005, 50007, 50011, 50013, 50019, 50031        # buttons, ticks, links, lines of a list or a menu, tabs
 
 
 class Astray(Stop):
@@ -161,27 +166,46 @@ def beyond(had, now):
     return now[n:]
 
 
+def skips(text):
+    """Are its lines numbered, and not just 1, 2, 3?"""
+    said = [int(re.search(r"\d+", m[0])[0]) for m in HEADS.finditer(text) if numbered(m[0])]
+    return any(n not in (before + 1, 1) for before, n in zip([0] + said, said))
+
+
+def counted(want, now):
+    """Does the box show the numbers that were typed? An editor can count for itself: 1, 2, 3 for 1, 1, 1 is what was meant, and 1, 2 for 1, 3 is not. One that only draws them says nothing."""
+    before = last = None
+    for one, its in zip(want, now):
+        if its and int(its) != one and not (one == before == 1 and int(its) == (last or 0) + 1):
+            return False
+        before, last = one, its and int(its)
+    return True
+
+
 def same(want, now, part=False):
     """Is this the text that was typed, apart from emoji that became pictures, names that were filled in, and dashes that became the dots of a list? Gives it with the names as they are now.
     part: it can be a part of what stands there. "start": but nothing may stand in front of it."""
     if HEADS.search(want) and len(TWICE.findall(now)) > len(TWICE.findall(want)):
         return ""
     heads = " ".join(HEADS.sub(lambda m: "\ue001 " if numbered(m[0]) else "\ue002 " if m[0].strip()[0] in "#>" else "\ue003 " if "[" in m[0] else "\ue000 ", want).split())
-    want, now = (" ".join(x.split()) for x in (want, now))
+    typed, (want, now) = want, (" ".join(x.split()) for x in (want, now))
     if want.casefold() == now.casefold() or part and (now.casefold().startswith(want.casefold()) if part == "start" else want.casefold() in now.casefold()):
         return want or " "
     letters = lambda t: r"\s*+".join(map(re.escape, "".join(t.split())))        # a picture leaves empty lines where it is. "+": what is behind a gap never changes how long it was, and to try that out takes for ever with a long list
-    rule, at = "", 0
+    rule, at, kinds = "", 0, []
     for m in AS_SHOWN.finditer(heads):
         rule = r"\s*+".join(filter(None, (rule, letters(heads[at:m.start()]))))
         if not m["emoji"]:                      # the next line of a list does not stick to the one before
             rule += (r"\s++" if m["head"] else r"\s*+") * bool(rule) + (SHOWN[m["head"]] if m["head"] else f"(@?{re.escape(m[0][1:])}(?:[ .]?[\\w'-]++){{0,2}}?)")
+        kinds += ["number"] * (m["head"] == "\ue001") + ["name"] * bool(m["who"])
         at = m.end()
     if not at:
         return ""
     rule = r"\s*+".join(filter(None, (rule, letters(heads[at:]))))
     hit = (re.match if part == "start" else re.search if part else re.fullmatch)(rule, re.sub(EMOJI + "|\ufffc", "", now, flags=re.I).strip(), re.I)
-    names = iter(hit.groups()) if hit else ()
+    if hit and not counted([int(re.search(r"\d+", m[0])[0]) for m in HEADS.finditer(typed) if numbered(m[0])], [x for x, kind in zip(hit.groups(), kinds) if kind == "number"]):
+        return ""
+    names = iter([x for x, kind in zip(hit.groups(), kinds) if kind == "name"]) if hit else ()
     return TURNS.sub(lambda m: next(names) if m["who"] else m[0], want) if hit else ""
 
 
@@ -1501,7 +1525,7 @@ class Page(Window):
                 return makes_sound(e.CurrentName or "")
         return False
 
-    def loud(self, slider, act, to=None):
+    def loud(self, slider, act, to=None, by=None):
         """The video's own sound, as its slider and its button do it. Gives the volume it ended up at."""
         button = lambda: next((r for r in self.steady().body if r["role"] == "Button" and re.match(r"(?:un)?mute\b", r["label"], re.I)), None)
         silent = lambda b: b["label"].casefold().startswith("unmute")
@@ -1529,7 +1553,7 @@ class Page(Window):
         now = lambda: 100 * (q.CurrentValue - low) / ((high - low) or 1)
         was = now()
         self.loudness = was, now
-        want = max(0, min(100, was + 10 if act == "louder" else was - 10 if act == "quieter" else float(to)))
+        want = max(0, min(100, was + (by or 10) if act == "louder" else was - (by or 10) if act == "quieter" else float(to)))
 
         def settled(old, wait):
             end = time.perf_counter() + wait
@@ -1766,6 +1790,9 @@ class Page(Window):
             e = self.writes_in()
             if e is False:                      # in no box at all: on a button, the next new line would press it. Unless the page says that he goes through a list, that is about what is typed
                 e = self.focused()
+                if e and self.kin(box["el"], e):        # the page calls it a group, and it is what is written in inside this box
+                    self.was_in = True
+                    return False
                 return (bool(e.CurrentIsKeyboardFocusable) if e else self.was_in) and self.astray(box)
             if e and self.kin(box["el"], e):
                 self.was_in = True
@@ -1787,13 +1814,16 @@ class Page(Window):
         return self.doc and self.doc.FindFirst(4, client().CreatePropertyCondition(FOCUS, True))
 
     def kin(self, el, e):
-        """Is e this box, a part of it, what stands around it, or what is chosen in the list under it? The page as a whole is not: then the cursor is in no box."""
-        a = client()
-        if e.CurrentControlType == 50030 and e.GetCurrentPropertyValue(READONLY) is True:
+        """Is e this box, a part of it that takes letters, an editor around it, or what is chosen in the list under it? The page as a whole is not, nor is a dialog around it or a button in it: they would take the keys for themselves."""
+        a, kind = client(), e.CurrentControlType
+        if kind == 50030 and e.GetCurrentPropertyValue(READONLY) is True:
             return False
-        if e.CurrentControlType in (50007, 50011) and self.under(el, e):
+        if kind in (50007, 50011) and self.under(el, e):
             return True
+        writes = kind in (50003, 50004, 50030) or bool(e.GetCurrentPropertyValue(CANTYPE)) and e.GetCurrentPropertyValue(READONLY) is not True
         for up, other in ((e, el), (el, e)):
+            if not writes and (up is el or kind in PRESSED):
+                return a.CompareElements(e, el)
             for _ in range(12):
                 if not up:
                     break
@@ -1847,10 +1877,41 @@ class Page(Window):
                 break
             if self.astray(box):
                 raise Astray("the cursor went somewhere else while I was typing, so I stopped there")
+            if self.further_up(box):
+                raise Stop(HIS)
             self.chord("shift+home")
+            if not self.only_a_sign(box):
+                self.key("right")               # what was marked is not any more, and the cursor is where he put it
+                raise Stop(HIS)
             self.key("backspace")
             time.sleep(.05)
         self.signs = None
+
+    def marked(self, box):
+        """What is marked in this box, and what stands behind that or behind the cursor. Nothing: the box does not say it."""
+        with contextlib.suppress(comtypes.COMError, ValueError, AttributeError):
+            text = box["el"].GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern)
+            its, rest = text.GetSelection(), text.DocumentRange
+            if its.Length:
+                rest.MoveEndpointByRange(0, its.GetElement(0), 1)
+                return tuple(re.sub("[\u200b\ufeff\ufffc]", "", x.GetText(-1) or "") for x in (its.GetElement(0), rest))
+        return None
+
+    def further_up(self, box):
+        """Did he click into an earlier line of this very box? What would be marked and taken away then are words of his. Only a yes that lasts is one: the page can be late to say where the cursor is."""
+        flat, end = lambda t: "".join(t.split()), time.perf_counter() + .3
+        while (now := self.marked(box)) and (behind := flat(now[1])) and flat(self.value_of(box)).endswith(behind):       # else that is a part of the editor, such as its buttons, and not of the text
+            if time.perf_counter() > end:
+                return True
+            time.sleep(.02)
+        return False
+
+    def only_a_sign(self, box):
+        """Is nothing marked but the sign of a list, and spaces? A dot that is drawn cannot be marked, so then it is nothing at all."""
+        end = time.perf_counter() + .08
+        while (now := self.marked(box)) and not now[0] and time.perf_counter() < end:
+            time.sleep(.01)
+        return not now or bool(BARE.fullmatch(now[0]))
 
     def bare_line(self, box):
         """The last line of a box with the spaces in it, if it says those."""
@@ -1926,6 +1987,13 @@ class Page(Window):
         hit, many = same(text, now, part), len(re.findall(EMOJI, text, re.I))
         return hit if hit and (not many or len(re.findall(EMOJI, now, re.I)) + self.pictures(r) >= many) else ""
 
+    def keeps_numbers(self, r, text):
+        """It is all there. But an editor can put a number of its own in the place of his a moment later, and with "1, 3, 7" that matters."""
+        if not skips(text):
+            return True
+        time.sleep(.25)
+        return bool(self.took(r, text, None, True))
+
     def mixed(self, r):
         """Firefox: would this box lose something if it were given its text anew? Of an editor of the page's own only the beginning is read."""
         try:
@@ -1933,10 +2001,22 @@ class Page(Window):
         except comtypes.COMError:
             return True
 
+    def exact(self, r):
+        """All that is in a box, with the spaces and empty lines at both ends, for giving it back whole. When it cannot be read that is said: it may be full."""
+        try:
+            if r.get("is_password") or knobs.says(self, r) is not None:
+                return self.value_of(r)
+            text = r["el"].GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern).DocumentRange.GetText(-1) if r.get("plain") else r["el"].GetCurrentPropertyValue(VALUE)
+            return str(text or "").replace("\u200b", "").replace("\ufeff", "")
+        except (comtypes.COMError, ValueError, AttributeError):
+            raise Stop("Firefox does not say what is in that box just now, and it only takes the whole text anew. So nothing was changed")
+
     def add(self, r, value):
         """Type after what is already in the box."""
+        full = self.exact(r) if self.fox else ""
         had = self.value_of(r)
-        if self.fox and not ((had.strip() or self.pictures(r)) and self.mixed(r)):
+        if self.fox and not ((full.strip() or had.strip() or self.pictures(r)) and self.mixed(r)):
+            had = full if full.strip() else had
             return self.set(r, had + ("" if not had or had[-1:].isspace() or value[:1] in "\n ,.;:!?" else "\n" if "\n" in had else " ") + value)
         if self.fox and u.GetForegroundWindow() != self.at["window_id"]:
             raise Stop("behind other windows Firefox only takes the whole text of this box anew, and the links, pictures and bold words in it would be lost. Nothing was changed. Bring its window to the front first")
@@ -1953,7 +2033,7 @@ class Page(Window):
         while time.perf_counter() < end:
             time.sleep(.03)
             now = " ".join(self.value_of(r).split())
-            if self.took(r, value, new := beyond(had, now), True if new == now else "start") and len(now) >= len(old):
+            if self.took(r, value, new := beyond(had, now), True if new == now else "start") and len(now) >= len(old) and self.keeps_numbers(r, value):
                 return
         raise Stop(f"the box shows {now[-80:]!r} at its end, not what was typed")
 
@@ -2015,7 +2095,7 @@ class Page(Window):
         while not lost and time.perf_counter() < end:
             now = " ".join(self.value_of(r).split())
             new = beyond(had, now) if add and not here else now
-            if self.took(r, text, new, True if new == now else "start") and (add or len(now) <= len(flat(text)) + 2 or self.took(r, text, now)):
+            if self.took(r, text, new, True if new == now else "start") and (add or len(now) <= len(flat(text)) + 2 or self.took(r, text, now)) and self.keeps_numbers(r, text):
                 return
             time.sleep(.03)
         if here:
@@ -2060,9 +2140,7 @@ class Page(Window):
             self.left = self.url, self.loading(), overlay.waiting(self.body)
         hwnd, scan = self.at["window_id"], u.MapVirtualKeyW(code, 0)
         wide = 1 << 24 if code in (33, 34, 35, 36, 37, 38, 39, 40, 46) else 0
-        u.PostMessageW(hwnd, 0x100, code, 1 | scan << 16 | wide)
-        if code in (13, 32, 8, 27, 9):
-            u.PostMessageW(hwnd, 0x102, code, 1 | scan << 16)
+        u.PostMessageW(hwnd, 0x100, code, 1 | scan << 16 | wide)       # the browser makes the letter of it by itself, as with a real key. One from here as well sent a form twice
         u.PostMessageW(hwnd, 0x101, code, 1 | scan << 16 | wide | 3 << 30)
 
     def value_of(self, r):
@@ -2130,7 +2208,7 @@ class Page(Window):
             while time.perf_counter() < end:
                 time.sleep(.03)
                 seen = text()
-                if seen == want or self.took(r, flat, seen):
+                if (seen == want or self.took(r, flat, seen)) and self.keeps_numbers(r, flat):
                     return
                 if seen != now:
                     now, since = seen, time.perf_counter()
@@ -2138,7 +2216,8 @@ class Page(Window):
                     break                       # it settled on something else
             if now == first and not had:
                 break
-        if now == first and not self.pictures(r):
+        apart = lambda t: re.sub(r"\d+", "", t)
+        if now == first and not self.pictures(r) and not (skips(flat) and apart(now) == apart(want)):       # that one took the keys, and counts by itself
             return self.put(r, value)
         if not want or want.casefold() not in now.casefold() or len(TWICE.findall(now)) > len(TWICE.findall(want)) or first and first.casefold() in now.casefold() and first.casefold() not in want.casefold():
             raise Stop(f"the box shows {now[:80]!r} instead of just what was typed")

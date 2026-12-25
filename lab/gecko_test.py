@@ -156,12 +156,23 @@ def adding():
                 ("a link in it", True, [text(), link()], "Hi Tom\nsee this", "see you", ["tap", "ctrl+end", ("\nsee you", True)]), ("the same, behind other windows", False, [text(), link()], "Hi Tom\nsee this", "see you", ["Stop"]),
                 ("all of it in one paragraph", True, [El(50020, "", [text(), link()])], "Hi Tom, see this", "See you.", ["tap", "ctrl+end", (" See you.", False)]), ("more lines for it", True, [text(), link()], "see this", "one\ntwo", ["tap", "ctrl+end", ("\none\ntwo", True)]),
                 ("bare text", True, [text()], "Hi Tom", "see you", ["anew Hi Tom see you"]), ("bare text, behind other windows", False, [text()], "Hi Tom", "see you", ["anew Hi Tom see you"]), ("only an empty line in it, behind other windows", False, [El(50026)], "\n", "see you", ["anew \nsee you"])):
-            page.u.GetForegroundWindow = lambda: 5 if front else 6; did, now, P = [], [had], page.Page.__new__(page.Page); P.at = dict(window_id=5)
+            page.u.GetForegroundWindow = lambda: 5 if front else 6; did, now, P = [], [had], page.Page.__new__(page.Page); P.at, P.body = dict(window_id=5), []
             P.value_of, P.pictures, P.lines, P.reach, P.tap, P.chord, P.set = lambda r: now[-1], lambda r: 0, lambda r: False, lambda r: (1, 1), lambda *_: did.append("tap"), did.append, lambda r, v: did.append("anew " + v)
             P.write = lambda v, many, **_: (did.append((v, many)), now.append(now[-1] + v))
-            try: P.add(dict(id=1, role="Edit", label="Message", plain=False, el=El(50004, "Message", kids)), more)
+            try: P.add(dict(id=1, role="Edit", label="Message", plain=False, at=(0, 0, 400, 20), el=El(50004, "Message", kids, had)), more)
             except pilot.Stop as e: did.append("Stop" if "front" in str(e) else str(e))
             check(f"words added to a box: {what}", did == want, did)
+        def kept(had, more="see you", breaks=False):
+            """With the real reading: what the box is given anew, or what he is told."""
+            def value(_):
+                if breaks: raise page.comtypes.COMError(0, "", None)
+                return had
+            el, did, P = El(50004, "Message", [text(had)]), [], page.Page.__new__(page.Page); el.GetCurrentPropertyValue, P.at, P.body, P.pictures, P.set = value, dict(window_id=5), [], lambda r: 0, lambda r, v: did.append(v)
+            try: P.add(dict(id=1, role="Edit", label="Notes", plain=False, at=(0, 0, 400, 20), el=el), more)
+            except pilot.Stop as e: did.append(f"Stop: {e}")
+            return did
+        for had, want in (("    if ready:\n        go()", "    if ready:\n        go()\nsee you"), ("one\n\n", "one\n\nsee you"), ("  Hi", "  Hi see you"), ("", "see you"), ("\n", "see you")): got = kept(had); check(f"the spaces and empty lines around {had!r} stay", got == [want], got)
+        got = kept("his long letter", breaks=True); check("a box that cannot be read is not emptied for that", len(got) == 1 and got[0].startswith("Stop") and "nothing was changed" in got[0], got)
     finally: page.gecko.ours, page.client, page.u.GetForegroundWindow = was
 
 

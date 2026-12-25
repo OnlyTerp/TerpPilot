@@ -33,6 +33,10 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **What it did is compared with what you said before "done".** Half of it done, Friday chosen when you said Monday, or a field changed that you never mentioned: it looks once more and puts it right, or tells you what is missing.
 - **A video, a stream or another PC in the room cannot say yes for you.** When TerpPilot is not sure that it was you, it asks you to say it again or to click. A "stop" that a stream alert reads out stops nothing, and yours still does.
 - **While you are live in OBS or share your screen, notes, lists, your day and your notifications are hidden,** and it asks before it reads any of them out. While you are live in OBS, anything that cannot be taken back also needs a click or a key, not a spoken yes. You can switch both off in Settings.
+- **Stop is understood the way people say it:** "What are you doing? Stop!", "stop you're deleting the wrong ones", "hang on", and "nein stopp", "mais arrête" or "para tío" in the other languages. The reason you give is passed on.
+- **"Be quiet and open YouTube" does both.** And "shut up Kyle" is not taken as meant for it.
+- **Corrections and lists of orders.** "Open Word, open Excel, open Spotify" opens all three, "close Notepad, don't close the calculator" leaves the calculator open, and "volume up ten" is ten more, not ten.
+- **Reminders and notes.** "Dentist on Tuesday the 29th at 3" does not ring today, "every day until Friday" does not ring for ever, and "take a note, never mind" saves nothing. Where it is not sure, a model reads the sentence.
 - **What you had copied is still there** after it draws or pastes for you: text, pictures, files and Excel cells, also when you stop it halfway.
 - **Short commands start sooner,** "set the copies to twelve" and "check the gift wrap box" need no model any more, and the bar says at once what it is opening.
 - **Its name can stand in front of anything, and an uh in the middle does no harm.** "Hey TerpPilot, uh, next song."
@@ -73,6 +77,32 @@ The biggest step so far. It understands what you point at, speaks five more lang
 
 - [giBiLatoR](https://github.com/giBiLatoR) for measuring ten small local models, and for publishing the bad results as well.
 
+## 0.4.18
+
+One press of enter counts once, what is yours is no longer looked for on websites, and quiet for ten minutes is ten minutes.
+
+### New
+
+- **"Be quiet for ten minutes" ends by itself.** Before, TerpPilot was quiet until you told it to talk again, however long you had said. The bar shows until when. It works in all six languages. Try this: "Be quiet for ten minutes."
+
+### Fixed
+
+- **"Search my files for the lease" is no longer typed into a website.** With a page open that has a search box, such as YouTube or X, your words went into that box, "my files for the lease" and all. What is yours, your files, mails, notes, a chat or a program on this PC, is now looked for there. And "search the web for ..." searches the web, not the site you are on.
+- **One press of enter counted twice in a browser.** A page got the letter of the key a second time, so a form could be sent twice, a button pressed twice, and a box ticked and unticked again. The same happened with space, and with a key that is held down.
+- **Half a sentence is no yes.** "Yes, and ...", "yeah, right" and "yes, delete one" counted as leave for what it had just asked you, such as sending or deleting. It asks again now. "Delete it" is no answer to a question about sending any more, and a long "Nooo" is a no.
+- **"Be quiet when I'm in a game"** made it quiet at once, and for good. When, if and after are for later now.
+- **"Go to the tab with my mail" when no mail is open.** TerpPilot looked into every tab and stopped at the first page that has a box for an e-mail address. Now it says that none of your tabs is your mail.
+- **Moving a read-only file to another drive** copied it and then ended with an error, because Windows does not remove a file with that mark. It moves now, as it does in Explorer. If the old file is in use, you hear that the copy is there and the old one still is, too.
+
+### Known gaps
+
+- Painted letters of 10 pixels on a dark background are still hard to read: about one in five is missed.
+- If you hold shift, ctrl or alt in another program just when TerpPilot presses a key in a browser, the page can take it for shift+enter or the like, and letters can get lost. That is being repaired for the next larger version.
+
+### Thanks
+
+- [giBiLatoR](https://github.com/giBiLatoR) for finding out why one press of enter counted twice, with a test that shows it.
+
 ## 0.4.17
 
 Presses in small tools made with Python no longer get lost, a form is never sent with the choice of the row before, two videos no longer play at once, and TerpPilot sees when what you asked for was open already.
@@ -88,7 +118,7 @@ Presses in small tools made with Python no longer get lost, a form is never sent
 - **"Remember that my favorite restaurant is closed on Mondays"** took the place of which one it is. How something is just now is a fact of its own now.
 - **Copying a folder into one of its own folders** copied the copy as well, on and on. Now TerpPilot says that it would end up inside itself, and does nothing. And a folder "Harbor" that lies in another "Harbor" can no longer replace the one it lies in.
 - **"Stop" while a whole folder is being copied** ends it at once, and the half copy goes away again. Before, only single files listened for it. If one file in the folder cannot be copied, you hear which one, not a long technical list. A link in the folder that leads back into it is left out.
-- **What hangs on a file is copied with it,** such as Windows' mark that it came from the internet. TerpPilot copied only what is in the file, so a copy of a downloaded program opened without the usual warning.
+- **What hangs on a file is copied with it,** such as Windows' mark that it came from the internet. TerpPilot copied only what is in the file, so a copy of a downloaded program opened without the usual warning. What comes out of a downloaded zip gets that mark now as well.
 - **Headings you wrote yourself in `memory.md`** went away together with the last note. They stay now. "Forget everything you know about me" takes them along, after a yes, and "undo that" brings back all of it, also what was learned from how you ask.
 - "Forget the last ten minutes" while another program holds one of your lists: saying it again now does the rest. Before, that list was no longer known to have anything new in it.
 - "Oh là, stop !" stops in French, as "Oh non, stop !" did.

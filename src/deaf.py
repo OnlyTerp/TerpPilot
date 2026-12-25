@@ -94,6 +94,11 @@ def way(hwnd, what):
     return max(WAYS, key=lambda x: has.get(x, 0))              # the one that disturbs him less, when nothing speaks for the other
 
 
+def pressed(hwnd):
+    """Does a text get there as real keys, see text() below? Then a space in it presses the button that has the cursor."""
+    return bool(way(hwnd, "keys")) and not TOOLS.fullmatch(native.kind(hwnd))
+
+
 def learn(hwnd, what, how, saw):
     """Seen to work counts more than seen to do nothing: a key can have nothing to do."""
     if TOOLS.fullmatch(native.kind(hwnd)):          # known, and a shortcut there often shows nothing

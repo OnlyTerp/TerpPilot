@@ -266,6 +266,7 @@ def gate():
     check("an agent of a private window, asked about at another one: he hears it, and the log does not get it", all([unlogged(**a) for a in asks]) and "gold rings" in " ".join(host.spoke[-3:]), host.spoke[-3:]); check("what goes along with every request says no more than that it is there", t.around() == "Your agents: wedding rings (working)", t.around())
     x.do_finish("Three shops have them."); check("nor when it is over", all([unlogged(**a) for a in asks]) and "Three shops" in host.spoke[-2] and "shops" not in t.around(), (host.spoke[-3:], t.around()))
     x.private = False; check("one of an ordinary window is logged as ever", not any([unlogged(**a) for a in asks]) and "Three shops" in t.around(), (host.s.secrets, t.around())); t.close(); host.yes = False; del host.s
+    unseen()
 
 
 class Fake:
@@ -299,6 +300,24 @@ class Pretend(W.Workers):
         claude = Fake()
         claude.n = -1
         return claude
+
+
+def unseen():
+    """What he says at a private window stands on no page and in no note, also not with the parts of a team."""
+    book, here, host.yes, host.said = W.agentlog.BOOK, W.sent.BOOK.here, True, "have a team of agents look into the trip"; t = Pretend(host)
+    split = lambda x, *names: (threading.Thread(target=x.do_split, args=([dict(name=n, job="look up " + n) for n in names],), daemon=True).start(), until(lambda: len(x.kids) == len(names) and all(k.claude and k.claude.orders for k in x.kids)))
+    note = lambda x: (W.WORK / ".jobs" / f"{x.id}.json").read_text("utf-8")
+    try:
+        for whom in ("trip", "hotels"):                     # said to its lead, or to one of its parts
+            x = begun(t, name="trip", team=True, ask="look into the trip"); split(x, "hotels", "flights"); all_ = [x, *x.kids]; shown = [f"work/{y.id}" in book.all for y in all_]
+            W.sent.BOOK.here = lambda: True; t.serve(dict(do="work", act="tell", name=whom, ask="the clinic in Lausanne"), None); W.sent.BOOK.here = here
+            check(f"told {whom} at a private window: the whole team is private from then on", all(shown) and all(y.private for y in all_) and not any(f"work/{y.id}" in book.all for y in all_) and any("Lausanne" in str(y.claude.orders) for y in x.kids), (shown, [y.private for y in all_]))
+            x.kids[0].do_finish("The clinic in Lausanne has rooms."); check("nor does the note have what a part found", "Lausanne" not in note(x), note(x)); x.stop()
+        W.sent.BOOK.here = lambda: True; x, y = (begun(t, name=n, team=True, ask="look into it") for n in ("divorce lawyer", "divorce costs")); W.sent.BOOK.here = here
+        check("one started there: its name is not in the note, and not on its folder", not any("divorce" in note(z).lower() or "divorce" in str(z.own) for z in (x, y)) and x.own != y.own and x.own.is_dir(), (note(x), str(y.own)))
+        split(x, "judges", "fees"); check("and not on those of its parts, which have a folder each", len({k.own for k in x.kids}) == 2 and not any("judges" in str(k.own) or "fees" in str(k.own) for k in x.kids), [str(k.own) for k in x.kids])
+        z = begun(t, name="bakery hours", ask="look into it"); check("one of an ordinary window has its name on the folder as ever", z.own.name.endswith("-bakery-hours") and f"work/{z.id}" in book.all, str(z.own))
+    finally: W.sent.BOOK.here = here; t.close(); host.yes = False
 
 
 def until(ok, seconds=5):
