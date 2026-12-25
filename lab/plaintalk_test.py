@@ -43,13 +43,13 @@ def right():
 
 
 def wrong(texts):
-    """The changes nobody has called right, each once. A capital alone is one as well."""
+    """The changes nobody has called right, each once. A capital alone is one as well ("march => march")."""
     known, seen, out = right(), set(), []
     for text in texts:
         now = written(text).replace("\u2060", "")          # a mark without width that keeps a word a word; it never reaches a box
         for was, new, around in changes(text, now) if now != text else ():
             key = was.casefold(), new.casefold()
-            if key[0] != key[1] and any(a in text.casefold() for a in known.get(key, ())) or (was, new, around) in seen: continue
+            if any(a in text.casefold() for a in known.get(key, ())) or (was, new, around) in seen: continue
             seen.add((was, new, around)); out.append((text, now, was, new, around))
     return out
 
