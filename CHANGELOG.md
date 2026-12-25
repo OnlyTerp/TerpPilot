@@ -34,6 +34,8 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **A video, a stream or another PC in the room cannot say yes for you.** When TerpPilot is not sure that it was you, it asks you to say it again or to click. A "stop" that a stream alert reads out stops nothing, and yours still does.
 - **While you are live in OBS or share your screen, notes, lists, your day and your notifications are hidden,** and it asks before it reads any of them out. While you are live in OBS, anything that cannot be taken back also needs a click or a key, not a spoken yes. You can switch both off in Settings.
 - **Stop is understood the way people say it:** "What are you doing? Stop!", "stop you're deleting the wrong ones", "hang on", and "nein stopp", "mais arrête" or "para tío" in the other languages. The reason you give is passed on.
+- **"Delete it" is no yes to a question about paying, buying or posting,** and what you take back at the end of a sentence is not done: "Close the calculator and open Spotify, just kidding."
+- "Every five minutes for an hour" no longer rings for ever, and "delete all reminders" leaves the timer for the pasta alone.
 - **"Be quiet and open YouTube" does both.** And "shut up Kyle" is not taken as meant for it.
 - **Corrections and lists of orders.** "Open Word, open Excel, open Spotify" opens all three, "close Notepad, don't close the calculator" leaves the calculator open, and "volume up ten" is ten more, not ten.
 - **Reminders and notes.** "Dentist on Tuesday the 29th at 3" does not ring today, "every day until Friday" does not ring for ever, and "take a note, never mind" saves nothing. Where it is not sure, a model reads the sentence.
