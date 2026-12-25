@@ -556,7 +556,7 @@ class Privacy:
                 a.forget()
             elif name == "memory":
                 held += a.lately(since)
-            elif name == "narrate":
+            elif name in ("narrate", "dictated"):
                 a.forget(since)
             elif name in ("lists", "pins", "quiz"):
                 held += a.lately(since)
