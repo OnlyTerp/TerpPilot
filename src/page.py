@@ -1585,7 +1585,7 @@ class Page(Window):
         self.stir()
         *mods, last = [k.strip().casefold() for k in keys.split("+")]
         held = [dict(ctrl=17, control=17, shift=16, alt=18).get(m) for m in mods]
-        code = KEYS.get(last) or (ord(last.upper()) if len(last) == 1 and last.isalnum() else None)
+        code = KEYS.get(last) or (ord(last.upper()) if len(last) == 1 and last.isascii() and last.isalnum() else None)       # the number of \u00fc is the one of another key
         if None in held or code is None:
             raise Stop(f"the keys {keys!r} cannot be pressed here")
         hwnd, me = w.HWND(self.at["window_id"]), c.windll.kernel32.GetCurrentThreadId()
@@ -1597,6 +1597,7 @@ class Page(Window):
         try:
             u.GetKeyboardState(was)
             u.GetKeyboardState(now)
+            now[0x14] = 0                       # with Caps Lock on, a page would see J and not j
             for h in held:
                 now[h] = 0x80
             u.SetKeyboardState(now)
@@ -1818,7 +1819,7 @@ class Page(Window):
     def key(self, name):
         name = name.casefold().replace(" ", "").replace("arrow", "")
         if len(name) == 1 and name.isalnum():
-            return self.chord(name) if self.writes_in() is False else self.chars(name, True)       # "l" on YouTube, "j" in Gmail: a page's own shortcut wants the key itself, and a letter alone is none
+            return self.chord(name) if name.isascii() and self.writes_in() is False else self.chars(name, True)       # "l" on YouTube, "j" in Gmail: a page's own shortcut wants the key itself, and a letter alone is none
         self.stir()
         code = KEYS.get(name)
         if code is None:
