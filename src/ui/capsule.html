@@ -505,7 +505,9 @@ $('yes').onclick=()=>!tooSoon()&&send({t:'answer',yes:true});$('no').onclick=()=
 $('okay').onclick=()=>!tooSoon()&&send({t:'rung'});$('later').onclick=()=>!tooSoon()&&send({t:'rung',later:true});
 host.on(m=>{if(m.do==='mute')$('mute').click();if(m.do==='full'){full=m.on;paint();crews()}});
 $('mute').onclick=()=>{if(!mic)return;keyed=false;hush(!muted);waiting?rest():say('','','quiet')};
-function hush(on){if(!mic)return;muted=on;ended='';hear();$('mute').setAttribute('aria-pressed',String(muted));$('mute').title=muted?'Unmute':'Mute';$('slash').setAttribute('visibility',muted?'visible':'hidden');host.muted(muted);paint()}
+/* Its name stays, and whether it is pressed says the rest: a screen reader gets "Mute, pressed", and then the title */
+function muteLooks(){$('mute').setAttribute('aria-pressed',String(muted));$('mute').title=muted?'Muted. Click to unmute':'Mute';$('slash').setAttribute('visibility',muted?'visible':'hidden')}
+function hush(on){if(!mic)return;muted=on;ended='';hear();muteLooks();host.muted(muted);paint()}
 $('book').onclick=()=>send({t:'panel',page:'history'});
 $('write').onclick=()=>write(!typing);
 function write(on){typing=on;if(on)close();paint();if(!on)return back();if(!seeded)send({t:'history'});$('told').scrollTop=0;grab($('box'))}
@@ -590,7 +592,7 @@ let phrase='',waiting=false,arming=false,catching=false,quietly=false;      // q
 async function arm(){if(quiet||!phrase||!ready||mic||pc||own||opening||arming)return;arming=true;
  try{const s=await mike();if(!phrase||mic||pc||own||opening)s.getTracks().forEach(t=>t.stop());else{mic=s;if(quietly)hush(true);quietly=false;near=tap(s);waiting=true;known();if(resting()||kind==='tip')rest();else paint()}}
  catch(e){if(resting())happened(deafWhy(e),'quiet')}finally{arming=false}}
-function unwait(on){if(!on)quietly=false;if(waiting){quietly=!!on&&muted;if(muted)host.muted(false);waiting=muted=false;shut();if(resting())rest()}}
+function unwait(on){if(!on)quietly=false;if(waiting){quietly=!!on&&muted;if(muted)host.muted(false);waiting=muted=false;muteLooks();shut();if(resting())rest()}}
 /* The call key, held: he is heard for as long as it is down. A tap starts and ends a call as always. */
 let keyed=false,talking=false,was=false;
 function byHold(m){if(m.on){was=!!pc||opening;talking=true;if(was){hush(false);if(!busy&&!holding)say('Listening','','quiet')}else call();return}
@@ -626,7 +628,7 @@ async function plugged(ask=!test){if(!ask)return;const was=deaf;deaf=!(await nav
 if(navigator.mediaDevices){navigator.mediaDevices.addEventListener('devicechange',changed);navigator.mediaDevices.addEventListener('devicechange',()=>plugged().catch(none));plugged().catch(none)}
 function end(){send({t:'end'});hang()}
 function recall(...how){const k=keyed,m=muted;hang(...how);keyed=k;call(m)}      // somebody who holds the key, or had muted it, does not find the microphone open afterwards
-function hang(why,kept){if(!kept){trail=blank();busy='';count=null;holding=keys=false}if(pc)shy=muted||keyed;if(muted)host.muted(false);muted=keyed=waiting=catching=false;flash='';way='';from=turn=0;B.dataset.way='';$('mute').setAttribute('aria-pressed','false');$('slash').setAttribute('visibility','hidden');
+function hang(why,kept){if(!kept){trail=blank();busy='';count=null;holding=keys=false}if(pc)shy=muted||keyed;if(muted)host.muted(false);muted=keyed=waiting=catching=false;flash='';way='';from=turn=0;B.dataset.way='';muteLooks();
  shut();own=aside=apart=false;if(pc){pc.sound&&(pc.sound.srcObject=null);const p=pc;pc=null;p.close()}mouth=null;mood=ready?'idle':'warming';if(why)happened(why);else if(!kept||!busy&&!holding)say(ready?calmed=quiet?'Silent':'Terp':'Waking up','','quiet');else paint();setTimeout(arm)}
 /* speech made on this PC, one sentence after the other. The moment you talk it is quiet; if that was only a cough, it goes on from a little before */
 let how='',out=null,line=Promise.resolve(),round=0,play=null,held=false,wake=.04,fooled=0;
