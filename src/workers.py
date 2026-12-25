@@ -183,6 +183,16 @@ class Box:
         return follow(out, p, job, seconds)
 
 
+def printed(raw):
+    """What a command wrote, as text. Most write UTF-8, but Windows' own (dir, find, tasklist) write as its console does, and on a German or Japanese PC that is another way. Told line by line, because one command can mix them."""
+    def one(line):
+        try:
+            return line.decode("utf-8")
+        except UnicodeDecodeError:
+            return line.decode("oem", "replace")
+    return "\n".join(map(one, raw.split(b"\n")))
+
+
 def follow(out, p, job, seconds):
     got = []
 
@@ -200,7 +210,7 @@ def follow(out, p, job, seconds):
     t.join(5)
     for h in (p.thread, p.process):
         k.CloseHandle(w.HANDLE(h))
-    return None if late else code.value, b"".join(got).decode("utf-8", "replace")
+    return None if late else code.value, printed(b"".join(got))
 
 
 def libraries(here, into):
@@ -1027,7 +1037,7 @@ class Worker:
             out, code = p.communicate()[0], None
         self.did[n] += " (not finished)" if code is None else f" (exit code {code})"
         self.save()
-        return code, out.decode("utf-8", "replace")
+        return code, printed(out)
 
     def fetch(self, use):
         """Fresh copies of his files for the box, without private ones."""
