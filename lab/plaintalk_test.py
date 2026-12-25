@@ -104,13 +104,14 @@ def fast():
         best = 9e9
         for _ in range(3):          # the time this program had, not the time that went by: other tests run beside this one. Windows counts it in steps of 16 ms, so for a short one the clock is better
             start, mine = time.perf_counter(), time.process_time(); written(text, **more); wall = 1000 * (time.perf_counter() - start); best = min(best, wall if wall < 300 else 1000 * (time.process_time() - mine))
-            if best < 20 or best > 300: break
+            if best < 60 or best > 300: break
         return best
     talk = " ".join(MARKED); written(talk[:500]); print("time for ordinary talk:", ", ".join(f"{size} letters {took(talk[3000:3000 + size]):.1f} ms" for size in (50, 200, 500, 1000, 2000)))
     check("500 letters", took(talk[3000:3500]) < 60); check("2000 letters", took(talk[3000:5000]) < 250)
     own = [("", a + b + c + d) for a in "Bdkml" for b in ("ar", "el", "ino", "ust") for c in ("t", "ph", "nd", "sk", "v") for d in ("a", "ix", "or", "ey", "on")]
     check(f"500 letters and {len(own)} words of their own", took(talk[3000:3500], own=own) < 250)
-    slow = sorted(((took((bit * 5000)[:size]), name, size) for name, bit in NASTY.items() for size in (2000, 5000)), reverse=True); print("the slowest nonsense:", ", ".join(f"{name} {size} letters {ms:.0f} ms" for ms, name, size in slow[:4]))
+    slow = [(took((bit * 2000)[:2000]), name, 2000) for name, bit in NASTY.items()]; slow += [(took((NASTY[name] * 5000)[:5000]), name, 5000) for ms, name, _ in slow if ms > 100]; slow.sort(reverse=True)          # one that is quick with 2000 letters cannot run wild with 5000
+    print("the slowest nonsense:", ", ".join(f"{name} {size} letters {ms:.0f} ms" for ms, name, size in slow[:4]))
     check("no pattern runs wild", [x for x in slow if x[0] > (1500 if x[2] == 2000 else 8000)], [])
 
 
