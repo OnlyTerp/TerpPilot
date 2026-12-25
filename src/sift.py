@@ -111,6 +111,7 @@ CLEAR = re.compile(r"(?:clear|reset|remove|delete)(?: all)?(?: (?:the )?filters?
 TAKES = r"(?:remove|clear|delete|entfernen?|löschen?|supprimer|retirer|quitar|eliminar|rimuovi|elimina|verwijder(?:en)?)"
 CHIP = re.compile(rf"{TAKES}(?: (?:the )?filters?)? (.+)|(.+) (?:x|{TAKES})")
 MONEY = re.compile(r"(?:from |ab |now |jetzt |à partir de |desde |da |vanaf )?(?:([$\u00a3\u20ac]) ?(\d[\d.,\u202f\xa0' ]*)|(\d[\d.,\u202f\xa0' ]*) ?([$\u00a3\u20ac]))(?: ?/ ?\w+)?", re.I)
+PER_UNIT = re.compile(r"/ ?(?:fl|oz|lbs?|pounds?|kg|g|mg|ml|cl|l|lit(?:er|re)|count|ct|each|ea|units?|pieces?|pcs?|st|stk|stück|sheets?|m|m2|m²|qm|100\w*)\.?$", re.I)
 STARS = re.compile(r"(?:rated )?(\d(?:\.\d)?)(?: out of 5)?(?: ?(?:stars?|sterne?n?|étoiles?|estrellas?|stelle?|sterren))?(?P<up> ?(?:\+(?: stars?)?|(?:and|und|et|y|e|en)?(?: ?(?:up|above|more|higher|better|mehr|plus|más|più|oltre|hoger|meer))| or (?:more|higher|better|above)| (?:oder|ou|o|of) (?:mehr|höher|plus|más|più|meer|hoger)))?")
 CURRENCY = {"$": "$", "dollar": "$", "dollars": "$", "bucks": "$", "\u20ac": "\u20ac", "euro": "\u20ac", "euros": "\u20ac", "\u00a3": "\u00a3", "pound": "\u00a3", "pounds": "\u00a3", "quid": "\u00a3"}
 PRESS = {"Button", "Hyperlink", "SplitButton", "CheckBox", "RadioButton", "TabItem", "MenuItem", "ListItem", "TreeItem"}
@@ -197,11 +198,13 @@ def prices(rows):
         m = MONEY.fullmatch(" ".join(r["label"].split())) if r["role"] == "Text" and len(r["label"]) < 30 else None
         if not m:
             continue
+        if PER_UNIT.search(r["label"]):         # "$0.12/oz" goes another way than the prices do
+            continue
         try:
             n = float(re.sub(r"[^\d.]", "", flat(m[2] or m[3])))
         except ValueError:
             continue
-        if last and abs(r["at"][1] - last[1]) < 34 and 0 <= r["at"][0] - last[0] < 130:
+        if last and abs(r["at"][1] - last[1]) < 34 and -130 < r["at"][0] - last[0] < 130:
             out[-1] = min(out[-1], n)
         else:
             out.append(n)
@@ -396,7 +399,7 @@ OFF = re.compile(r"(?:(?:take|turn|switch) off|remove|clear|drop|get rid of|undo
 CLEARS = re.compile(r"(?:(?:clear|remove|reset|delete|drop|get rid of|undo|(?:take|turn|switch) off) (?:all(?: of)? )?(?:the |my |these |those |every |all )?filters|(?:clear|reset|remove) every filter|(?:take|turn|switch) (?:all(?: of)? )?(?:the |my |these |those )?filters (?:all )?off)(?: again)?")
 SORTS = re.compile(r"(?:(?:sort|order|arrange)(?: (?:it|this|these|them|everything|all|(?:the |these |those )?(?:results|list|products|items|shoes|page)))?(?: again)? (?:by|from)|sort(?: (?:it|this|these|them))?|sortiere?(?: (?:es|das|die \w+))? nach|tri(?:e|er|ez)(?:-les)?(?: les \w+)? par|ordena(?:r|los)?(?: los \w+)? por|ordina(?:re|li)?(?: i \w+)? per|sorteer(?: \w+)? op) (?P<x>.+)")
 AHEAD = re.compile(r"(?:(?:show|list|put|give|display)(?: me)? (?:the )?|(?:the )?)?(?P<x>.+ (?:first|zuerst|d'abord|en premier|primero|per primi|eerst))")
-ONES = re.compile(rf"(?P<v>{VERB}) (?:the |things |items |products |anything |stuff )?(?:that are |that is |which are |in |with |from )?(?P<x>.+?)(?P<ones> (?:ones|items|products|things|only))?")
+ONES = re.compile(rf"(?P<v>{VERB}) (?:the |things |items |products |anything |stuff )?(?:that are |that is |which are |in (?!stock\b)|with |from )?(?P<x>.+?)(?P<ones> (?:ones|items|products|things|only))?")
 LABELS = re.compile(r"(?P<g>size|colou?r|brand|material)s? (?P<x>.+)|(?P<y>.+) (?P<h>size|colou?r|brand)")
 # "Only show unread" belongs to a mail program, "only show me the first page" to nobody here
 ELSE = re.compile(r"\b(?:unread|read|starred|flagged|important|e ?mails?|mails?|messages?|chats?|dms?|inbox|notes?|files?|folders?|photos?|pictures?|videos?|songs?|tabs?|windows?|apps?|desktop|screens?|pages?|rows?|columns?|cells?|tables?|today|tomorrow|yesterday|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday|"
