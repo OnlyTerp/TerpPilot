@@ -60,9 +60,21 @@ MODEL = [
     "Search for a used thinkpad on eBay.", "search eBay for a used thinkpad", "search Wikipedia for Alan Turing", "Search my downloads for the invoice.", "search the logs for timeout", "search online for tailwind templates",
     "Google the error on my screen.", "google this error message", "google the error I just got", "google the selected text", "google my clipboard", "Search for Bitcoin in a new tab.", "google sol price in another tab", "search in a new tab for figma plugins",
     "Search for the field trip form and print it", "search youtube for lofi and turn down the volume", "search for solana and close this tab", "search for sol, then close the youtube tab",
+    # second wave: taken back with other words, at the end of two orders. Closing it first would be too late to listen
+    *(f"close the calculator and open Discord{x}" for x in (", just kidding", " just kidding", ", cancel that", ", stop", " on second thought don't", ", on second thought leave it", ", keep the calculator", ", hang on, leave it open", ", hold on", " oh wait leave it open", ", ah leave it open", ". Oops, not that.")),
+    "no full screen, thanks", "Search for Rome or rather Milan", "search for cats, okay", "search for cats, that's it", "Search for cats. Stop.", "search bing for cats", "search mail for invoice",
+    # and more that is no chatter in front
+    "In a bit. Close the calculator.", "Soon. Close the calculator.", "On Friday. Open Discord.", "On weekdays. Open Discord.", "Next week. Open Discord.", "Each evening. Open Discord.", "In case it rains. Open Discord.", "At the end of the video. Close this tab.",
+    "Repeat after me. Close the calculator.", "Say I say party. Open Discord.", "Let's say he calls. Close the calculator.", "I don't want you to do this. Close the calculator.", "You should never do this. Close the calculator.", "As he said. Close the calculator.",
+    "go to to-do", "start recording", "start YouTube",
+    # taken back at the very end
+    "pause the video, never mind", "turn the volume to fifty. No. Stop.", "mute it, no, don't", "open Discord, actually no", "close the calculator... forget it",
     # another name, not another spelling
     "Click Christina", "Open Contacts"]
 AT_ONCE = {
+    # he stops and begins again with the same words
+    "google error, uh google error 0x80070005": ["site google results for error 0x80070005"], "search for Drop the, um, search for Drop the Mic": ["search results for drop the mic"], "volume to... volume to forty": ["pc volume 40"], "open Word... open Excel": ["app word", "app excel"],
+    "set a timer for ten minutes, um, set a timer for ten minutes and mute it": ["timer 10 minutes", "pc mute"],
     "go to the, um, go to the Hacker News tab": ["tab Hacker News"], "open Spotify, no, open Discord": ["app discord"], "open Spotify, I mean open Discord": ["app discord"], "click Home, sorry, click Explore": ["click Explore"], "open Disc, open Discord": ["app discord"],
     "like, uh, um, scroll, scroll down a bit": ["scroll scrolled down"], "scroll down scroll down": ["scroll scrolled down"], "search for the, um, search for rainy piano": ["search results for rainy piano"], "can you open the, can you open Discord": ["app discord"], "can you, uh, can you scroll down": ["scroll scrolled down"],
     "Could you open Discord? Could you open Spotify?": ["app discord", "app spotify"], "Open Word. Open Excel. Open Spotify.": ["app word", "app excel", "app spotify"], "Close the calculator and open Discord": ["close calculator", "app discord"],
@@ -74,12 +86,26 @@ AT_ONCE = {
     "Close this tab. Close this tab.": ["pc close tab"], "Next song. Next song.": ["pc next"] * 2, "Louder. Louder.": ["pc louder"] * 2,
     "Search for lofi hip hop. Thank you for watching.": ["search results for lofi hip hop"], "Search for lofi hip hop. Bye.": ["search results for lofi hip hop"], "Pause. Thank you for watching.": ["pc pause"], "Search for thank you for watching.": ["search results for thank you for watching"],
     "Search for the um the dinosaur song": ["search results for the dinosaur song"], "Direct massages.": ["click Direct Messages"], "Stationary": ["click Stationery"], "Christian": ["click Christian"]}
-for x in ("show and tell", "plug and play drivers", "point and click games", "no country for old men", "No Doubt", "love actually trailer", "sorry by justin bieber", "never mind by nirvana", "wait wait don't tell me podcast", "Actually Romantic", "i mean it lyrics", "salt and pepper",
+AT_ONCE |= {
+    # chatter in front that only looks like a condition
+    "Like I said. Open Discord.": ["app discord"], "That's not what I said. Open Discord.": ["app discord"], "This Friday is my birthday. Open Discord.": ["app discord"], "Everybody is asleep. Turn it down.": ["pc quieter"], "I don't want this. Close the calculator.": ["close calculator"],
+    "hey can you hear me, can you open Discord": ["app discord"], "close the calculator and open Discord, thanks": ["close calculator", "app discord"],
+    "start Word": ["app word"], "start up the calculator": ["app calculator"], "fire up Discord please": ["app discord"], "open Discord and start Spotify": ["app discord", "app spotify"],
+    "search here for refund": ["search results for refund"], "google search cats": ["site google results for cats"], "google search for cats": ["site google results for cats"], "google for cats": ["site google results for cats"], "google search console": ["site google results for search console"], "No. Full screen.": ["full full screen"]}
+for x in ("hold on by wilson phillips", "leave the door open", "keep the faith", "just kidding rowling", "oops I did it again", "that's it I'm done", "Yeah Yeah Yeahs", "stop",
+          "show and tell", "plug and play drivers", "point and click games", "no country for old men", "No Doubt", "love actually trailer", "sorry by justin bieber", "never mind by nirvana", "wait wait don't tell me podcast", "Actually Romantic", "i mean it lyrics", "salt and pepper",
           "copy and paste in vim", "the web summit", "cats or dogs", "new tab page extension", "this is america", "the error function"):
     AT_ONCE["Search for " + x] = ["search results for " + x.lower()]
 AT_ONCE |= {"Search the web for free icon packs.": ["site google results for free icon packs"], "search Amazon for a used thinkpad": ["site amazon results for a used thinkpad"], "search for lofi and play the first one": ["search results for lofi", "model"]}
 
 bad = [(t, got, "should be for the model") for t in MODEL if (got := does(t)) != ["model"]] + [(t, got, "should be", want) for t, want in AT_ONCE.items() if (got := does(t)) != want]
+# what add-ons are asked with, and that nobody asks them when all of it is taken back
+for said, want in {"install, uh install VLC": "install VLC", "uninstall, um, uninstall Spotify": "uninstall Spotify", "add an event... add an event called dinner on Monday at 8": "add an event called dinner on Monday at 8", "did I install, uh, install VLC": "did I install install VLC"}.items():
+    if reflex.smooth(said) != want: bad.append((said, reflex.smooth(said), "should be", want))
+for said in ("watch me do this, never mind", "switch the sound to my headphones, no, don't", "Install VLC. No, wait.", "add an event Friday titled budget review, scratch that"):
+    if not reflex.TAKES_BACK.search(said): bad.append((said, "is not taken back"))
+for said in ("play Never Mind", "never mind", "No. Stop.", "tell Sam I said no", "stop, please", "note to self: say never mind", 'type "yes, never mind"'):
+    if reflex.TAKES_BACK.search(said): bad.append((said, "takes nothing back"))
 for b in bad:
     print("WRONG", *b)
 print(f"{len(MODEL) + len(AT_ONCE) - len(bad)} of {len(MODEL) + len(AT_ONCE)}")

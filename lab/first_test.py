@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
-import accounts, app
+import accounts, app, voice
 good = bad = 0
 
 
@@ -108,8 +108,25 @@ def server():
     check("signed out later on: a click, and it notices when it is done", until(lambda: last("signed in").get("who") == "ChatGPT") and opened == ["chatgpt"], (opened, last("signed in")))
 
 
+def failures():
+    """What goes wrong at the start or with a call: what he reads, and the button that helps."""
+    s, seen, ran, launch = app.Server(port=47799, logs=Path(tempfile.mkdtemp()) / "data/calls"), [], [], app.native.launch
+    s.push = lambda **m: seen.append(m); app.native.launch = ran.append
+    try:
+        s.asks(dict(t="microphone", page="ms-settings:about", to="https://example.com")); check("the bar can have one page of Windows opened, whatever the message says", until(lambda: ran) and ran == ["ms-settings:privacy-microphone"], ran)
+    finally: app.native.launch = launch
+    tried = []; s.asks(dict(t="retry")); s.stuck = lambda: tried.append(1); s.asks(dict(t="retry")); s.asks(dict(t="retry")); check("Try again starts once, and only what is stuck", until(lambda: tried) and tried == [1] and [m["t"] for m in seen] == ["warming"], (tried, seen))
+    gone = app.unstarted(FileNotFoundError(2, "No such file", str(Path("models") / "model.bin"))); check("a missing file: its name first, the folder only with the mouse", gone["why"].startswith("model.bin is missing.") and "models" not in gone["why"] and gone["more"].endswith("models") and gone["again"], gone)
+    odd = app.unstarted(KeyError("brain")); check("what Python says is not the first thing he reads", "brain" not in odd["why"] and "KeyError" in odd["more"], odd)
+    for e, fix in ((RuntimeError(app.brains.plainly(RuntimeError("oauth token expired"))), "claude"), (RuntimeError(app.chatgpt.OUT), "chatgpt")): check(f"signed out at the start: Sign in, {fix}", app.unstarted(e).get("fix") == fix, app.unstarted(e))
+    for raw, key in (("401 Unauthorized", "fix"), (app.chatgpt.BILLED, "fix"), ("429 rate limit", "page"), ("the codex app is not installed", "page"), ("Codex still offers tools to its own agent: x", "page"), (app.EARS, "page")):
+        why = app.plainly(RuntimeError(raw)); check(f"a call that fails has its button: {raw[:30]}", key in app.HELP.get(why, {}) and app.plainly(RuntimeError(why)) == why, why)
+    check("what a program says to a program is not shown", app.plainly(RuntimeError("account/read: no answer")) == app.plainly(OSError(2, "x")) == voice.FAILED, app.plainly(RuntimeError("account/read: no answer")))
+
+
 says()
 billed()
 server()
+failures()
 print(f"{good}/{good + bad}", flush=True)
 os._exit(bool(bad))
