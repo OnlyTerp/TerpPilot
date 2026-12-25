@@ -8,7 +8,7 @@ import queue, re, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
-import app, bulk, dictate, ears, gaming, lists, pilot, narrate, reflex, rest, speech, system, tongue, tunes, redpen, renew, undo, when, words
+import app, bulk, dictate, ears, gaming, habits, lists, pilot, narrate, reflex, rest, speech, system, tongue, tunes, redpen, renew, undo, when, words
 import quiz
 
 import gamefeed
@@ -44,6 +44,7 @@ def known(command):
     """Does the program do something for this English sentence, without a model?"""
     if any(p.fullmatch(reflex.plain(command)) for p in (quiz.START, quiz.COVER, quiz.MISSED, *(r for _, r in quiz.IN))): return True
     said = reflex.plain(command)
+    if reflex.SKIP_IT.fullmatch(said) or reflex.moves(said) or habits.LEFT.fullmatch(said) or habits.OFF.fullmatch(said): return True         # while a video or a timer runs
     if any(p.fullmatch(said) for p in (gamefeed.HAVE, gamefeed.TELL, *gamefeed.ASKS.values())): return True
     return bool(reflex.find(command, Page(), desktop=Desktop()) or words.mode(command) or words.is_enough(command) or words.is_goodbye(command) or words.SCRATCH.match(said) or words.DONE.match(said)
                 or gaming.SAID.fullmatch(said) or undo.SAID.match(said) or narrate.AGAIN.fullmatch(said) or redpen.ASKS.fullmatch(said) or reflex.PICK.fullmatch(said) or rest.GO.fullmatch(said) or any(r.fullmatch(said) for r in (renew.LOOK, renew.NEWS, renew.UPDATE)) or rest.START.fullmatch(said) or any(p.fullmatch(said) for p, _ in system.CERTAIN)) or command.startswith("click ")
@@ -68,7 +69,7 @@ for c, d in tongue.ALL.items():
     for kind in set(d.get("wants", ())) - {"not"}:
         for said in [p for x in d["wants"][kind] for p in tongue.spread(x)]: ok(f"{c}.wants: {said!r} does not find itself", tongue.wants(kind, said.replace("{n}", "7").replace("...", " x ").replace("*", "a")))
     for english, patterns in d["do"].items():                               # every way of saying it, through to what is done
-        fill = FILL | dict(x={"play {x}": "Jazz", "play {x} on spotify": "Jazz", "switch to the {x} scene": "Gaming"}.get(english, FILL["x"]))
+        fill = FILL | dict(x={"play {x}": "Jazz", "play {x} on spotify": "Jazz", "switch to the {x} scene": "Gaming", "close the {x} tab": "Hacker News"}.get(english, FILL["x"]))
         want = english.format(**fill)
         ok(f"{c}: nothing happens for {want!r}", does(want) or numbered(want))
         for p in patterns:

@@ -329,7 +329,7 @@ def trails(text):
     """"Can you search for some...": the rest is still to come."""
     if re.match(r"(?i)\W*(?:what|who|where|which)\b.* (?:for|like|with|of|to|called|named)\?$", re.split(r"(?<=[.!?])\s+", text.strip())[-1]):
         return False                            # "what is this for?" is all of it
-    return bool(TRAILS.search(text.strip()) or TOWARDS.search(text.strip()) or tongue.has("more", text))
+    return bool(TRAILS.search(text.strip()) or TOWARDS.search(text.strip()) or tongue.has("more", text)) and not tongue.finished(text)        # "mach den Tab zu" ends there
 
 
 def breaks_off(text):
