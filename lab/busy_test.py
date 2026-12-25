@@ -198,6 +198,7 @@ def awake():
     ask(b); b.kill(); check("nor for a talk that is over", not busy.USED, busy.USED); time.sleep(.6)
     S.models[:] = [dict(name="qwen:latest", expires_at="2318-01-01T00:00:00.123456789+01:00")]; S.pings.clear(); ask(local()); time.sleep(1.2); check("one that he keeps for good himself needs nothing", not pinged() and S.pings, S.pings)
     busy.USED.clear(); time.sleep(2); S.models = None; S.pings.clear(); c = local(); ask(c); until(lambda: S.pings); time.sleep(.2); ask(c); time.sleep(.8); check("a server that is no Ollama is asked about it once", S.pings == ["/api/ps"], S.pings)
+    busy.OTHER.clear(); busy.USED.clear(); b = local(); b = brain.made(dict(use="local", model="qwen", address=str(b.client.base_url), effort="", context=32768, sees=False), "x", False); b.ask("Hello?"); check("one made from the setup, as in the app, answers and is held as well", b.home is True and busy.USED, busy.USED); b.kill(); check("and let go", not busy.USED, busy.USED)
     busy.OTHER.clear(); S.pings.clear(); ask(local(key="TERP_PRACTICE")); check("a service with a key never", not busy.USED); busy.AHEAD = was
 
 
