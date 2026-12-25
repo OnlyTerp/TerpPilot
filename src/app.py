@@ -735,7 +735,7 @@ class Session:
             f["text"] = "(dictated)"
         if self.mode == "count" and kind == "here" and door.ask(self.host, "count", "held", broke=True):
             f["text"] = "(not kept)"                    # he talks to somebody else
-        line = json.dumps(dict(at=round(time.time(), 2), kind=kind, **privacy.clean(f)), ensure_ascii=False, default=str) + "\n"
+        line = json.dumps(dict(at=round(time.time(), 2), kind=kind, **privacy.clean(f)), ensure_ascii=False, default=str).encode("utf-8", "replace").decode("utf-8") + "\n"        # half an emoji, as in a title that was cut off, cannot be written, and what was just done must not fail over that
         try:
             with self.PEN:
                 self.file.write(line)

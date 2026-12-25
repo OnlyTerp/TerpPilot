@@ -249,6 +249,8 @@ def half_emoji():
     check("half an emoji in a plan: it is kept, and so is the next one", [e["request"] for e in now.get("schedules", [])] == ["open Plan ?", "water the plants"], (r, now))
     h = bare("agents"); a = agents.Agents.__new__(agents.Agents); a.host, a.file, a.off, a.lock, a.was, a.open = h, h.data / "agents_open.json", threading.Event(), threading.RLock(), dict(kept=[], open=[]), {}
     a.kept = [dict(app="codex", name="Plan \ud83d", id="1", text="go on", answer=True, at=time.time())]; r = within(20, a.save); check("half an emoji in the name of a chat: his message to it is kept", r is True and a.left()["kept"][0]["text"] == "go on", r)
+    s = session(); r = within(20, lambda: s.on_step("step", step=dict(do="open", app="Plan \ud83d"), ok=True, ms=1, name="Plan \ud83d")); book = "".join(f.read_text("utf-8") for f in (OUT / "data/calls").glob("*_typed.jsonl"))
+    check("half an emoji in what was just done: that did not fail over its line in the log", r is None and "Plan ?" in book, (r, book[-200:]))
 
 
 def held_layouts():
