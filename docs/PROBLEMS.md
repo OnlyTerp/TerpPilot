@@ -60,8 +60,9 @@ Click it. That opens Claude Code's or Codex's own sign-in in your browser. If Cl
 
 **It says "Claude Code cannot run here".**
 Claude Code needs a processor with AVX. Most PCs from before about 2012 lack it, and so do cheap ones until about 2020 (Celeron, Pentium) and some virtual machines. Choose something else to think with, such as an API key. In a virtual machine, switch AVX on in its settings.
+
 **It says "Could not start", or a box says "TerpPilot could not start".**
-Run the health check above and do what stands behind FIX. Without Cua Driver, which does the clicking, TerpPilot does not start. If it was there before, your security software may have taken it away.
+Run the health check above and do what stands behind FIX. Without Cua Driver, which does the clicking, TerpPilot starts and talks, but presses and types nothing in your apps. If it was there before, your security software may have taken it away.
 
 **It says "Waiting for the internet", but the internet works.**
 It cannot reach the service you chose, such as Claude or ChatGPT, and starts by itself when it can. If your browser opens other pages, run the health check: it says so when a proxy in the way does not answer, often one that a VPN or a filter left behind.
@@ -192,7 +193,7 @@ That is a part of Microsoft Defender that lets only programs it knows write into
 
 **How do I change what it runs on?** On the settings page: it looks for what you have, tries your choice, and switches while it runs. Or run `install.cmd` again, or edit `data/setup.toml`.
 
-**How do I get rid of it?** Run `remove.cmd`. It asks about each thing: the program (with the copies of Python and Node in `TerpPilot/.tools` in your user folder), your settings and calls, the speech models, the second names in Ollama, and Cua Driver. Python, Claude Code and Codex stay, because other programs may need them. Windows Settings, Apps lists what can be uninstalled there.
+**How do I get rid of it?** Run `remove.cmd`. It asks about each thing: the program, your settings and calls, the speech models, the second names in Ollama, Cua Driver, and the copies of Python and Node that background agents worked with. Python, Claude Code and Codex stay, because other programs may need them. Windows Settings, Apps lists what can be uninstalled there.
 
 **Where is what I said?** In the `data` folder, as plain text. Call logs go after 30 days, and "forget the last ten minutes" works at once. [Everything about it](PRIVACY.md).
 

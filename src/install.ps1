@@ -399,7 +399,7 @@ $cua = -not (Test-Path -LiteralPath $driver)
 if ($cua) {
     Say 'To click and type in your apps, TerpPilot needs Cua Driver (open source, by Cua)'
     $cua = Ask-Yes 'Run its official installer, https://cua.ai/driver/install.ps1?'
-    if (-not $cua) { Note 'Left out. Without it TerpPilot can talk, but not press or type anything.' }
+    if (-not $cua) { Note 'Left out. Without it TerpPilot can talk, but not press or type anything.'; $env:TERPPILOT_HANDLESS = '1' }          # his own choice: the check at the end takes it as one
 }
 $accounts = Join-Path $Root 'src\accounts.py'
 $plans = @{

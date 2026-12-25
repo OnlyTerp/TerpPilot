@@ -50,6 +50,14 @@ class Away(Down):
 blind = False           # he said to try anyway: there is a way out that is not seen from here, so only what Claude or ChatGPT itself says about the connection counts
 
 
+def sees(ways):
+    """Everything runs. If all of it can be seen from here after all, it waits for the internet again as ever. If not, "Try anyway" stays, which is what it is for."""
+    global blind
+    ways = [w for w in ways if w[1] not in HOME]
+    if blind and ways and all(outside(*w[1:], 4) for w in ways):
+        blind = False
+
+
 def reaches(host, port, wait=4, asking=False):
     """Looking up a name in vain can take far longer than `wait`, and nothing ends that early, so it happens beside."""
     found, refused = [], []
