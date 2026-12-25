@@ -262,6 +262,20 @@ def stand_in():
         saves.native, proof.native, saves.written = real
 
 
+def silent():
+    """What a window that does not answer says is waited for. One that is private is not looked at a second time."""
+    import page, pilot, saves
+    for error, waits in ((page.Stop, True), (page.Deaf, True), (pilot.Private, False)):
+        asked, s = [], saves.Save.__new__(saves.Save)
+        def read(): asked.append(1); raise error("no")
+        s.state, s.page, s.place, s.working, s.began, s.asked, s.window = "open", True, None, False, time.perf_counter(), lambda: False, types.SimpleNamespace(read=read)
+        s.unknown = lambda disk: "open"; was, saves.SLOW = saves.SLOW, .3
+        try: s.look(wait=.05); ended = "waited"
+        except page.Stop as e: ended = type(e).__name__
+        finally: saves.SLOW = was
+        check(f"the page answers with {error.__name__}: {'it is asked again' if waits else 'that ends it'}", (ended == "waited" and len(asked) > 2) if waits else (ended, len(asked)) == ("Private", 1), (ended, len(asked)))
+
+
 if __name__ == "__main__":
-    windows() if NAMES else plain()
+    windows() if NAMES else (plain(), silent())
     sys.exit(bad > 0)
