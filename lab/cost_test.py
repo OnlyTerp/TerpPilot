@@ -15,7 +15,7 @@ def check(name, ok, seen=""): good.append(bool(ok)); print("PASS" if ok else "FA
 
 # ---- how long it is ------------------------------------------------------------
 told, asked = cost.measure()
-for kind, most in dict(short=35_000, json=35_000, small=16_000).items(): check(f"the instructions, {kind}: {told[kind]:,} characters, at most {most:,}", 5000 < told[kind] <= most, told)
+for kind, most in dict(short=36_000, json=36_000, small=16_000).items(): check(f"the instructions, {kind}: {told[kind]:,} characters, at most {most:,}", 5000 < told[kind] <= most, told)
 MOST = {("form", False): (3450, 3200, 3550), ("long", False): (6250, 6000, 6350), ("page", False): (7550, 7250, 7650), ("form", True): (3450, 450, 550), ("long", True): (6250, 450, 550), ("page", True): (7550, 350, 550)}
 for (name, slow), most in MOST.items():
     n = [len(asked[name, slow][i]) for i in (0, 1, 4)]

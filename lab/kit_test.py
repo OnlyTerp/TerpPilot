@@ -154,7 +154,7 @@ p_ = HOME / box("badbox") / "addon.py"; p_.write_text(p_.read_text().replace("de
 class Talk:
     """A pretend model. It says what it was told in this conversation, and who paid for it."""
     long = 10 ** 9
-    def __init__(self, role, system=None): self.role, self.said, self.ended, self.gate = role, [], False, None; made.append(self)
+    def __init__(self, role, system=None, setup=None): self.role, self.said, self.ended, self.gate = role, [], False, None; made.append(self)
     def warm(self): return self
     def gone(self): return self.ended
     def ask(self, text, on_text=None, picture=None): self.said.append(text.split("\n")[0]); self.gate and self.gate.wait(3); return dict(text="|".join(self.said), final="")
@@ -166,7 +166,7 @@ session = Fake(push=lambda **k: None, log=lambda *a, **k: None, approve=None, ha
 B = host.Host(session); shared = B.minds["fast"]; shared.ask("the letter from his doctor")
 for n in ("asks", "asks2"): B.addons[n] = extras.load(B, put(n, "self.host.brain(step.get('kind', 'fast')).ask(step['text'])['text']", '"brain"'), ())
 says_ = lambda n, text, **k: says(lambda: B.addons[n].serve(dict(k, do=n, text=text), None))
-check("a conversation is made at the first use", len(made) == 1 and len(B.minds) == 5, made)
+check("a conversation is made at the first use", len(made) == 1 and len(B.minds) == 6, (made, len(B.minds)))
 w = [says_("asks", "one"), says_("asks2", "two"), says_("asks", "three"), says_("asks", "hard", kind="deep"), shared.ask("four")["text"]]
 check("each add-on has its own, and it goes on", w == ["one", "two", "one|three", "hard", "the letter from his doctor|four"], w)
 check("the same models as before, so it is counted as before", [x.role for x in made] == ["brain", "brain", "brain", "thinker"], [x.role for x in made])
