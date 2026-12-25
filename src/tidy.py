@@ -451,6 +451,8 @@ def unzip(path, stopped=lambda: False):
                         f.write(mark)
         except (OSError, RuntimeError, NotImplementedError, zipfile.BadZipFile, zipfile.zlib.error, Trouble) as e:
             shutil.rmtree(to, True)             # only what this very call has made
+            if (getattr(e, "winerror", 0) == 206 or isinstance(e, FileNotFoundError)) and len(os.path.join(into, x.filename)) > 247:         # Windows ends at 260 characters unless that is switched off, and a company's OneDrive is long already
+                raise Trouble("a name in it is too long for Windows in this folder. Move the zip to a folder with a short path and say it again")
             raise e if isinstance(e, Trouble) else Trouble("the zip is damaged, or packed in a way I cannot read")
     return to, sum(not x.is_dir() for x in every)
 
