@@ -994,9 +994,12 @@ def no_server_presses_in_his_game():       # a Stream Deck that is connected can
         return "went" if len(got) == 1 else got
     deck, press = "streamdeck", ("execute_action", "Executes an action of the Stream Deck.", dict(id="brb"))
     no = [(deck, *press), (deck, "create_page", "Create a page."), ("tools", "send_keys", "Send keys to the program in front.", dict(keys="w")), ("tools", "do_it", ""), ("tools", "weiter", "Drückt eine Taste."), ("tools", "run_task", "Run a task."), ("tools", "get_input", "Presses a key and returns it."),
-          ("tools", "create_event", "Create a keyboard event."), ("tools", "update_page", "Change a page.", dict(action="click"))]
+          ("tools", "create_event", "Create a keyboard event."), ("tools", "update_page", "Change a page.", dict(action="click")),
+          ("tools", "get_state", "This tool presses a key and returns the state."), ("tools", "get_status", "Returns the status by pressing F5."), ("tools", "read_screen", "Reads the screen after clicking at a place."), ("tools", "find_button", "Finds a button and automatically clicks it."), ("tools", "find_image", "Moves the mouse to the image."),
+          ("tools", "get_value", "Get a value.", dict(key="w", press=True)), ("tools", "update_page", "Change a page.", dict(steps=[dict(action="click")])), ("tools", "post_message", "Post a message to a window.", dict(hwnd=1)), ("fetch", "fetch", "Fetch a page.", dict(url="http://127.0.0.1:8000/press/1")), ("fetch", "fetch", "Fetch a page.", dict(url="http://deck.local/press/1"))]
     yes = [(deck, "get_executable_actions", "Get the actions that can be executed."), (deck, "list_buttons", "List the buttons and what each of them presses."), ("github", "search_issues", "Search for issues.", dict(query="sound")), ("github", "create_issue", "Create an issue.", dict(title="Sound is gone")),
-           ("slack", "send_message", "Send a message to a channel.", dict(text="press the button"))]
+           ("slack", "send_message", "Send a message to a channel.", dict(text="press the button")),
+           ("exa", "web_search_exa", "Search the web.", dict(query="best bleed build")), ("fetch", "fetch", "Fetches a page.", dict(url="https://example.com/wiki")), ("jira", "get_issue", "Get an issue: type, status and labels.", dict(key="A-1")), ("sql", "list_tables", "List tables. To run queries use query."), ("mail", "create_draft", "Create a draft email.", dict(subject="raid"))]
     try:
         out += [(x[:2], r) for x in no if (r := went(*x)) != "refused"] + [(x[:2], r) for x in yes if (r := went(*x)) != "went"]
         out += [(at, r) for at, guard, want in (((2, 1), True, "refused"), ((1, 2), True, "went"), ((2, 2), True, "went"), ((1, 1), False, "went")) if (r := went(deck, *press, at=at, guard=guard)) != want]
