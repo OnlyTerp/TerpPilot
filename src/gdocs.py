@@ -97,6 +97,7 @@ def held(want, got):
 
 class Sheet(Table):
     """The sheet that is showing, as Google's plain copy has it. Its rows and columns are called what they are called in the sheet."""
+    beyond = ""                             # which rows are not in the list that block() gave, in words
 
     def __init__(self, home, key, grid, doc):
         self.home, self.key, self.el, self.where, self.name, self.sheet, self.part, self.first = home, key, None, "", "", True, False, 0
@@ -159,7 +160,7 @@ class Sheet(Table):
         return [" | ".join(["row"] + [letters(c) for c in cols])] + [f"{n} | " + " | ".join(x) for n, x in rows if any(x)]
 
     def block(self, at=1):
-        """The list in this sheet, its headings first, as (row, texts): the one around that row, or the first one. Two empty rows end a list."""
+        """The list in this sheet, its headings first, as (row, texts): the one around that row, or the first one. Two empty rows end a list. What stands beyond them is told in beyond."""
         rows, lists, gap = [(n, [self.text(n, c) for c in range(self.wide)]) for n in range(1, self.high)], [[]], 0
         for n, texts in rows:
             gap = 0 if any(texts) else gap + 1
@@ -167,10 +168,13 @@ class Sheet(Table):
                 lists.append([])
             if not gap:
                 lists[-1].append((n, texts))
-        lettered = lambda texts: sum(bool(re.search(r"[^\W\d_]", x)) for x in texts) > 1
+        every, lettered = lists, lambda texts: sum(bool(re.search(r"[^\W\d_]", x)) for x in texts) > 1
         lists = [some[next((i for i, (_, texts) in enumerate(some[:10]) if lettered(texts)), len(some)):] for some in lists]        # what stands above the headings is a title
         lists = [some for some in lists if len(some) > 1]
-        return next((some for some in lists if some[0][0] <= at <= some[-1][0]), lists[0] if lists else [])
+        one = next((some for some in lists if some[0][0] <= at <= some[-1][0]), lists[0] if lists else [])
+        other = sorted({n for some in lists if some is not one for n, _ in some} | {n for some in every for n, _ in some if one and n > one[-1][0]})
+        self.beyond = f"The sheet has {len(other)} more row{'s' * (len(other) != 1)}, from row {other[0]} on. Two empty rows end a list, so {'they are' if len(other) > 1 else 'it is'} not in this one" if other else ""
+        return one
 
     # what fill in across.py needs of a table that it writes to
     same = staticmethod(held)
@@ -366,7 +370,9 @@ For a question about the text use page."""
             names = ", ".join(json.dumps(s[2][:60], ensure_ascii=False) for s in (hits or found)[:6])
             raise Trouble(f"{'more than one Google sheet fits that' if hits else 'no Google sheet of that name is open'}: {names}. Ask him which one" if found else "I see no Google sheet that is open")
         x, tab, title = hits[0]
-        return self.read_tab(x, tab["id"]).all().block(), title
+        sheet = self.read_tab(x, tab["id"]).all()
+        rows, self.beyond = sheet.block(), sheet.beyond
+        return rows, title
 
     def read_tab(self, x, id):
         """The sheet in this tab of a window, all of it."""
@@ -458,6 +464,17 @@ For a question about the text use page."""
                 return False
         if not undo.until(same, .3):                # a busy browser says nothing for a moment
             raise Trouble("another tab or sheet was opened meanwhile, so it ends there")
+
+    def drop(self, window, on):
+        """Give up what is being typed into a cell, so that it has in it again what it had before. No: the cursor is somewhere else by now, and escape would go there."""
+        try:
+            self.stay(window, on)
+            if not on["cells"].CurrentHasKeyboardFocus:
+                return False
+            window.chord("escape")
+            return True
+        except (Trouble, Stop, comtypes.COMError):
+            return False
 
     def go(self, window, on, ref):
         """To a cell or a range, by its name."""
@@ -583,16 +600,24 @@ For a question about the text use page."""
                 raise Trouble(f"{named(at)} has {seen[:60]!r} in it now, so it ends there")
             if "disabled-input" in (on["bar"]["el"].CurrentClassName or ""):
                 raise Trouble(f"{named(at)} is locked")
+            kept[at] = undo.Begun(want[at])
+            try:
+                if not want[at]:
+                    window.chord("delete")
+                for n, line in enumerate(raw(want[at]).split("\n") if want[at] else ()):
+                    if n:
+                        window.chord("alt+enter")
+                    window.chars(line, True, lambda: self.stay(window, on))
+                if slow and want[at]:                   # a sheet likes to finish a word from the cells above it: take that away again
+                    time.sleep(.15)
+                    window.chord("delete")
+            except (Trouble, Stop) as e:           # to go on to another cell would keep the half of it that is there
+                if self.drop(window, on):
+                    raise
+                raise type(e)(f"{e}. A part of it can be in {named(at)} now") from None
             kept[at] = want[at]
             if not want[at]:
-                return window.chord("delete")
-            for n, line in enumerate(raw(want[at]).split("\n")):
-                if n:
-                    window.chord("alt+enter")
-                window.chars(line, True, lambda: self.stay(window, on))
-            if slow:                                    # a sheet likes to finish a word from the cells above it: take that away again
-                time.sleep(.15)
-                window.chord("delete")
+                return
             if not self.lags:                           # what was typed has to be in the bar before he goes on, or how late it is cannot be measured
                 time.sleep(.4)
                 on["calm"] = True
@@ -680,7 +705,7 @@ For a question about the text use page."""
             raise undo.Left("That sheet is not showing any more, so its cells stay as they are.")
         seen = self.walk(window, kept)
         other = {c for c, x in seen.items() if not held(was[c], x)}         # not as it was
-        mine = {c: was[c] for c in kept if c in other and held(now.get(c, kept[c]), seen[c])}
+        mine = {c: was[c] for c in kept if c in other and (held(now.get(c, kept[c]), seen[c]) or isinstance(kept[c], undo.Begun) and kept[c].left(seen[c]))}
         if not mine:
             raise undo.Left("You changed those cells since, so I left them.") if other else undo.Gone("Those cells are as they were already.")
         self.kept.pop(window.at["window_id"], None)

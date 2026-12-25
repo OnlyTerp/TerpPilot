@@ -14,7 +14,8 @@ u, k = c.WinDLL("user32", use_last_error=True), c.WinDLL("kernel32", use_last_er
 PROC = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
 u.SendMessageTimeoutW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, c.POINTER(c.c_size_t)]
 u.EnumChildWindows.argtypes = [w.HWND, PROC, w.LPARAM]
-u.GetForegroundWindow.restype = w.HWND
+u.GetForegroundWindow.restype = u.GetLastActivePopup.restype = w.HWND
+u.GetLastActivePopup.argtypes = u.IsWindowEnabled.argtypes = [w.HWND]
 for f in (u.SetForegroundWindow, u.IsWindow, u.GetWindowThreadProcessId):
     f.argtypes = [w.HWND] + ([c.POINTER(w.DWORD)] if f is u.GetWindowThreadProcessId else [])
 u.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, c.c_int]

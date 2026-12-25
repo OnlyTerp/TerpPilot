@@ -258,6 +258,13 @@ def stand_in():
             press = proof.Press(dict(do="click", id=2), "Save", page(), [dict(do="set", id=1, value=title)]); s = saves.Save("Save", press, page(), [("Name", title)]); press.seen(page(says)); return s.signs(page(says))
         got = listed("Weekend in Barcelona already exists.", "Weekend in Barcelona"), listed("Weekend in Barcelona", "Weekend in Barcelona"), listed("The wrong trousers, 2 nights", "The wrong trousers")
         check("a name in a line that says no is not listed", not got[0] and got[1] and got[2], got)
+
+        def loads(*buttons):                    # is the page loaded again to see whether it was saved?
+            went, body = [], [dict(role="Edit", label="City", value="Rome"), *(dict(role="Button", label=l, value=v) for l, v in (("Save", None), *buttons))]
+            page = types.SimpleNamespace(at=dict(window_id=1, pid=0), rows={n: dict(r, id=n, web=True) for n, r in enumerate(body, 1)}, tap=1, url="https://x.example/a", title="Trips", text="", labels=(), travel=went.append); page.read = lambda: page
+            s = saves.Save("Save", proof.Press(dict(do="click", id=2), "Save", page), page, [("City", "Rome")]); s.coming = lambda: False; s.fetch(dict(City="Oslo")); return went
+        got = loads(("Edit profile", None)), loads(("Choose File: No file chosen", None)), loads(("Datei auswählen: cv.pdf", None)), loads(("Resume", "cv.pdf"))
+        check("a page where he can have chosen a file is not loaded again: the file would be gone", got == (["reload"], [], [], []), got)
     finally:
         saves.native, proof.native, saves.written = real
 

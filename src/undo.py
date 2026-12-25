@@ -63,6 +63,14 @@ class Left(Exception):
     """It is not as it was left, so it stays. The message says why."""
 
 
+class Begun(str):
+    """What was to be typed somewhere when it ended in the middle. Perhaps only the beginning of it is there."""
+
+    def left(self, seen):
+        """Is that what is there now? A sheet can have put a mark before it."""
+        return bool(seen) and (self.startswith(seen) or seen[0] == "'" and self.startswith(seen[1:]))
+
+
 class Held(Left):
     """Another program does not let go of it. "Undo that" once more tries it again."""
 
@@ -251,6 +259,8 @@ def take(me, step):
                 continue                # he may still want it later, as after a stop in the middle
             except Exception as e:
                 bad.append(f"I could not put back {'it' if d.said.endswith('.') else d.said}: {str(e).rstrip('.')[:160]}.")
+                if d.kind == "note" and isinstance(e, pc.Trouble):
+                    continue            # his notes are in one file, and another program holds it just now: this may be the only way back to all of them, so it stays on the list
             past.drop(d)
         if theirs:                      # he hears whose it was
             done, things = good[had[0]:], [x for x in good[had[0]:] if x and not x.endswith(".")]

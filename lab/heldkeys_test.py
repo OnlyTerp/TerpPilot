@@ -4,7 +4,7 @@ became shift+enter, and ctrl+a became ctrl+shift+a. A Chrome of its own, on the 
     TERPPILOT_LAB=heldkeys python lab/aside.py lab/heldkeys_test.py
 """
 from here import LAB, ROOT
-import http.server, json, os, sys, threading, time
+import http.server, json, os, sys, threading, time, urllib.request
 import psutil
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import lab_chrome as lc
@@ -94,6 +94,37 @@ try:
             except page.Stop as e: return str(e)
         got = seen(lambda: STOPS.append(tried()), 0)[0]; check("he holds shift in this browser itself: nothing is pressed, and it says so", not got and "holding" in str(STOPS[-1]) and time.time() - began < 4, (got, STOPS))
         threading.Timer(.4, lambda: holds([], [])).start(); got = seen(lambda: STOPS.append(tried()), 1)[0]; check("and when he lets go, it goes on", got == ["Enter"] and STOPS[-1] is None, (got, STOPS))
+        # What he held was a shortcut of his own, and it took him somewhere else in that browser
+        def meanwhile(does, do):
+            """He holds ctrl from now on, does this in the middle of it, and lets go."""
+            holds([17, 0xA2], []); threading.Timer(.25, does).start(); threading.Timer(.6, lambda: holds([], [])).start()
+            try: do(); said = ""
+            except page.Stop as e: said = f"{type(e).__name__}: {e}"
+            finally: time.sleep(.5); holds([], [])
+            return said
+        b_ = page.field(hwnd).CurrentBoundingRectangle; bar = lambda: page.Page.tap(other, (b_.left + b_.right) // 2, (b_.top + b_.bottom) // 2)
+        def back():
+            g.read(); g.click(next(r for r in g.rows.values() if r.get("web") and r["role"] in ("Edit", "ComboBox"))); end = time.time() + 3
+            while page.field(hwnd).CurrentHasKeyboardFocus and time.time() < end: time.sleep(.05)
+            tab.js("LOG.length = 0; a.value = ''; a.focus(); 1"); time.sleep(.1); g.read()
+        for what, does in (("another box", lambda: tab.js("c.focus(); 1")), ("the address field", bar)):
+            for name, do in (("enter", lambda: g.key("enter")), ("ctrl+a", lambda: g.chord("ctrl+a")), ("letters", lambda: g.chars("Hello"))):
+                back(); tab.js("N = 0; 1"); said = meanwhile(does, do); got = js("[LOG, a.value, N]"); check(f"he goes to {what} while {name} waits for him to let go: it is not pressed there", said.startswith("Moved") and got == [[], "", 0] and "Hello" not in (page.field(hwnd).GetCurrentPropertyValue(page.VALUE) or ""), (said, got))
+        back(); said = meanwhile(lambda: None, lambda: g.key("enter")); got = js("[LOG, a.value]"); check("he only copied something and stays: it goes on", not said and got == [["Enter"], "\n"], (said, got))
+        asked = []; back(); said = meanwhile(lambda: asked.append("he is gone"), lambda: g.chars("Hello", True, lambda: asked and (_ for _ in ()).throw(page.Stop("not there any more")))); got = js("a.value"); check("letters: whoever types them is asked again after the wait", "not there any more" in said and got == "", (said, got))
+        many_ = "".join(chr(97 + n % 26) for n in range(60)); back(); count, real = [0], page.Page.held
+        def later(self, *a, **k): count[0] += 1; count[0] == 2 and (holds([17, 0xA2], []), threading.Timer(.25, lambda: tab.js("c.focus(); 1")).start(), threading.Timer(.6, lambda: holds([], [])).start()); return real(self, *a, **k)
+        page.Page.held = later
+        try: got = "" ; g.chars(many_)
+        except page.Stop as e: got = str(e)
+        finally: page.Page.held = real; holds([], [])
+        now = js("a.value"); check("he goes away in the middle of a text: he hears that the beginning of it is there", "Only the beginning" in got and now == many_[:20], (got, now))
+        # An address: it is right that the cursor is in the address field then
+        back(); said = meanwhile(lambda: None, lambda: g.visit(at + "?two")); check("he holds ctrl while an address is opened, and stays: it opens", not said and js("location.search") == "?two", (said, js("location.href")))
+        time.sleep(.3); g.read(); new = lambda: urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{lc.PORT}/json/new?{at}other", method="PUT"), timeout=5).read()
+        said = meanwhile(new, lambda: g.key("enter")); other_ = lc.Tab(next(x for x in lc.pages() if x["url"].endswith("/other"))["webSocketDebuggerUrl"]); got = [[x for x in js("LOG") if x == "Enter"], json.loads(other_.js("JSON.stringify(LOG)"))]
+        check("he goes to another tab while enter waits for him to let go: it is pressed in neither", said.startswith("Moved") and got == [[], []], (said, got))
+        other_.close(); urllib.request.urlopen(f"http://127.0.0.1:{lc.PORT}/json/close/" + next(x["id"] for x in lc.pages() if x["url"].endswith("/other")), timeout=5).read(); time.sleep(.5); g.read(); back()
     finally: u.GetForegroundWindow = front
     # A browser that does not answer: he is told, and nothing is done halfway
     holds([], []); whole = psutil.Process(p.pid); tab.js("LOG.length = 0; a.value = ''; a.focus(); 1"); whole.suspend()
@@ -107,6 +138,16 @@ try:
     def told(do):
         try: do(); return "no word about it"
         except page.Stop as e: return f"{type(e).__name__}: {e}"
+    # It is only busy for a moment, and longer than a key is waited for: what it did not take in that time is dropped, so that is said as well
+    for name, what, do, want in (("a key", 0x100, lambda: g.key("enter"), [[], ""]), ("the letter of a key", 0x102, lambda: g.key("enter"), [["Enter"], ""]), ("a shortcut", 0x100, lambda: g.chord("ctrl+a"), [[], ""])):
+        tab.js("LOG.length = 0; a.value = ''; a.focus(); 1"); send = u.SendMessageTimeoutW
+        def slow(h_, m, *more):
+            if m == what: whole.suspend(); threading.Timer(.85, whole.resume).start()
+            return send(h_, m, *more)
+        u.SendMessageTimeoutW = slow
+        try: got = told(do)
+        finally: u.SendMessageTimeoutW = send
+        time.sleep(.6); now = js("[LOG, a.value]"); check(f"it is busy for a moment, just as {name} comes: he hears that it perhaps did not arrive", "perhaps that key did not arrive" in got and now == want, (got, now))
     # It stops answering right after a letter, or in the middle of a key: no letter or key-up of it comes later without the key
     for name, do in (("enter", lambda: g.key("enter")), ("space", lambda: g.key("space")), ("ctrl+a", lambda: g.chord("ctrl+a")), ("a letter", lambda: g.chars("b"))):
         tab.js("LOG.length = UPS = LETTERS = 0; a.value = ''; a.focus(); 1"); g.chars("A"); whole.suspend()
@@ -141,11 +182,9 @@ try:
     finally: del g.quit
     time.sleep(.2); check("stop in the middle of a long text ends it there", "said stop" in got and 0 < js("a.value.length") < 200, (got, js("a.value.length")))
     # The window closes
-    g.chars("A"); got = told(lambda: (g.chord("ctrl+w"), g.key("escape"), time.sleep(.1), g.key("escape"), g.chars(""))); check("the key closes the window: no error, and none for the next key", got == "no word about it", got)
+    g.chars("A"); got = told(lambda: g.chord("ctrl+w")); check("the key closes the window: no error", got == "no word about it", got)
     lc.stop(); time.sleep(1)
-    try: g.key("escape"); got = "quiet"
-    except Exception as e: got = repr(e)
-    check("the window is gone: a key for it is no error", got == "quiet", got)
+    for name, do in (("a key", lambda: g.key("escape")), ("a shortcut", lambda: g.chord("ctrl+a"))): got = told(do); check(f"the window is gone: {name} for it does not count as pressed", "is closed" in got, got)
 finally:
     u.GetAsyncKeyState, u.GetKeyboardState, u.PostMessageW = async_, state, post
     lc.stop(); web.shutdown(); h.close()
