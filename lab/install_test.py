@@ -481,7 +481,8 @@ def getting():
 def removing():
     root, me = tree("remove me", first), HOME / "goer"
     hub = me / ".cache/huggingface/hub"
-    for p in (root / "data/calls", root / "addons/dice", hub / "models--Systran--faster-whisper-base.en/x", hub / "models--someone--else"):
+    for p in (root / "data/calls", root / "addons/dice", hub / "models--Systran--faster-whisper-base.en/x", hub / "models--Systran--faster-whisper-small/x", hub / "models--mobiuslabsgmbh--faster-whisper-large-v3-turbo/x", hub / "models--someone--else",
+              me / "TerpPilot/.tools/python", me / "TerpPilot/my job"):
         p.mkdir(parents=True)
     (root / "src/start.py").chmod(0o444)
     (root / "holiday.jpg").write_text("x")
@@ -496,6 +497,7 @@ def removing():
     check("  what is yours stays when you say no", (root / "data/calls").is_dir() and (root / "addons/dice").is_dir() and (root / "holiday.jpg").is_file(), said)
     check("  a link is taken away, not what is behind it", not (root / "lab").exists() and (keep / "precious.txt").is_file())
     check("  its speech models go, others stay", [p.name for p in hub.iterdir()] == ["models--someone--else"], [p.name for p in hub.iterdir()])
+    check("  the agents' tools go, their work stays", [p.name for p in (me / "TerpPilot").iterdir()] == ["my job"], [p.name for p in (me / "TerpPilot").iterdir()])
     # remove.ps1 looks at the desktop, and only reads there: an icon that starts another copy is not its own
     root = tree("remove all")
     (root / "data").mkdir()
