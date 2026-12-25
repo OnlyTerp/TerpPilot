@@ -22,7 +22,7 @@ READ = re.compile(rf"read (?:me |out |me out )?(?:the|that|this) (?:last |latest
 OPEN = re.compile(rf"(?:take me|bring me|go|jump|get me|navigate|scroll) (?:right |straight )?to (?:where it (?:crashed|failed|broke|happened)|the (?:crash|failing line|broken line|line (?:that|which|where it) (?:crashed|failed|broke)|line (?:of|with) (?:the|that) error|{ERR}(?: line| location)?)){OUT}|"
                   rf"open (?:the file|the line|it) (?:where it|that|at the line where it) (?:crashed|failed|broke)|show me (?:the line that crashed|where it (?:crashed|failed|broke))(?: in (?:the|my) (?:editor|code))?")
 THERE = re.compile(r"(?:take me|bring me|go|jump|get me) (?:right |straight )?(?:to (?:it|that|that line|that file|the line|the file|that place)|there)|open (?:that|the) (?:file|line)|open (?:it|that) (?:in|at) (?:my|the) (?:editor|code|line)|show me (?:that|the) line")
-SIGNS = re.compile(r"Traceback \(|\b[A-Za-z]*(?:Error|Exception)\b|\berror\b|\bERR!|\bfatal\b|\bpanick?(?:ed)?\b|^CONFLICT |not recognized|not found|denied|[Ss]egmentation|Unresolved|refused|FAILED", re.M)
+SIGNS = re.compile(r"Traceback \(|\b[A-Za-z]*(?:Error|Exception)\b|\berror\b|\bERR!|\bfatal\b|\bpanick?(?:ed)?\b|^CONFLICT |not recognized|not found|denied|[Ss]egmentation|Unresolved|refused|Unable to connect|FAILED|--- FAIL", re.M)
 PROGRAMS = re.compile(r"(?i)\b(?:code|cursor|windsurf|vscodium|devenv|idea|pycharm|webstorm|rider|clion|goland|studio64|zed|sublime|notepad\+\+|terminal|powershell|pwsh|cmd|conhost|alacritty|wezterm|mintty|putty|warp|tabby)(?![a-z])")
 FRESH = 600                             # so long "take me to it" means the error that was told last
 
@@ -77,6 +77,7 @@ class Addon:
         return voice.read(got)
 
     def open(self, got, window):
+        self.over.clear()                       # first of all, so that a "stop" while it still looks for the file is not lost
         spot, at = got.spot, voice.place(got.spot, False)
         if not at:
             raise RuntimeError("the error does not say in which file it is")
@@ -88,9 +89,10 @@ class Addon:
         program, title = place.editor(getattr(window, "app", ""), [r for r in (place.project(place.native(got.folder)) if got.folder else "", *place.opened()) if r])
         if not program:
             return f"It is in {at}. I found no VS Code or Cursor on this PC to open it with."
-        self.over.clear()
         there = place.lines(path)
         gone = f" It has only {there} lines now, so it changed since the error." if spot.line > there > 0 else ""
+        if self.over.is_set():
+            return "I stopped, and opened nothing."
         p = place.goto(program, path, spot.line, spot.col)
         seen = place.up(lambda: self.host.desktop.windows(), path, title, self.over)
         if p.poll():

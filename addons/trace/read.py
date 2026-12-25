@@ -266,6 +266,30 @@ def go(lines, taken):
     return taken
 
 
+def gotest(lines, taken):
+    """A failed test of Go. Its own words stand below its name, and with -v above it."""
+    say = re.compile(r"^\s+(\S+_test\.go):(\d+): ?(.*)$")
+    for n, x in enumerate(lines):
+        if not (m := re.match(r"^(\s*)--- FAIL: (\S+)", x)):
+            continue
+        rows, k = [], n + 1
+        while k < len(lines) and re.match(r"^\s+(?!--- |=== )\S", lines[k]):
+            rows.append(k)
+            k += 1
+        if not any(say.match(lines[k]) for k in rows):
+            rows, k = [], n - 1
+            while k >= 0 and re.match(r"^\s+(?!--- |=== )\S", lines[k]):
+                rows.insert(0, k)
+                k -= 1
+        at = next((k for k in reversed(rows) if say.match(lines[k])), None)         # what it only logs comes first, and what it stops for last
+        if at is None:
+            continue
+        s, more = say.match(lines[at]), [y for k in rows if k > at and not re.match(r"^\s*(?:Error Trace|Test|Messages):", y := lines[k])]
+        text = re.sub(r"^Error:\s*", "", " ".join([s[3], *more]).strip())
+        taken.append(Fault("TestFailure", text, [Spot(s[1], s[2], 0, m[2].split("/")[0])], min(at, n), max(n, rows[-1]), sort="compile go test"))
+    return taken
+
+
 def rust(lines, taken):
     n = 0
     while n < len(lines):
@@ -379,7 +403,7 @@ WEAK = re.compile(r"^(?:make(?:\[\d+\])?: \*\*\*|npm (?:ERR!|error) (?!code (?:E
 FALSE = re.compile(r"(?i)^\W*(?:0 errors?|no errors?|errors?: 0|error (?:handling|log|page|messages?)\b|.*\b0 (?:failed|errors)\b)")
 PLAIN = re.compile(r"^(?:\[?(?:ERROR|FATAL|CRITICAL|PANIC|Error|error|fatal|Fatal|Uncaught)\b(?: \d+ \(\w+\))?\]?[: ]+(?:\[[^\]]*\] ?)?|(?:docker|git|npm|pip|pnpm|yarn|psql|bash|sh|zsh|cmd|python\d?|node|java|cargo|go|dotnet|mysql|Remote|remote|ssh|curl): (?!warn|notice|\(\d+\) 0)(?:line \d+: )?|npm (?:ERR!|error) |pnpm: |curl: |CONFLICT |CMake Error at |✖ | ERR_PNPM_|\s?! \[(?:remote )?rejected\] |Msg \d+, Level|\w+(?:-\w+)+ ?: |Fatal Python error: )(?P<text>.*)")
 ALONE = re.compile(r"(?i)^(?:/\S+: line \d+: +\d+ )?(?:segmentation fault|access is denied|permission denied|killed$|aborted \(|the system cannot find|bus error|\S+: (?:command )?not found|\S+: .*(?:no such file or directory|permission denied|cannot open shared|is a directory)|"
-                   r"'.{1,80}' is not recognized|the term '.{1,80}' is not recognized|.{0,80}command not found|cannot connect to the docker|automatic merge failed|no such file or directory|parse error: |error during connect|out of memory|java: |address already in use|there is not enough space|.{0,60}has terminated|please commit your changes or stash|"
+                   r"'.{1,80}' is not recognized|the term '.{1,80}' is not recognized|.{0,80}command not found|cannot connect to the docker|automatic merge failed|no such file or directory|parse error: |error during connect|out of memory|java: |address already in use|there is not enough space|the connection to the server \S+ was refused|unable to connect to the server: |.{0,60}has terminated|please commit your changes or stash|"
                    r".{0,120}cannot be loaded because running scripts)")
 
 
@@ -430,11 +454,14 @@ def split(lines):
 def newest(lines, term=True):
     """The error that counts, or nothing: of the last run that has one, a real one before the "it failed" of whatever started it. A trace is the last of its run,
     a compiler's error the first, because the others often only come of it."""
-    lines = mask("\n".join(joined([JUNK.sub("", x).replace("\t", "    ").rstrip()[:MOST] for x in lines[-600:]], term))).split("\n")
+    lines, room = [JUNK.sub("", x).replace("\t", "    ").rstrip()[:MOST] for x in lines[-600:]], 150_000
+    while len(lines) > 1 and sum(map(len, lines)) > room:         # hundreds of endless rows would take many seconds, and the news is at the end
+        lines = lines[len(lines) // 8 or 1:]
+    lines = mask("\n".join(joined(lines, term))).split("\n")
     first = [LEAD.sub("", x) for x in lines]
     runs, folders = split(lines)
     taken = []
-    for find in (python, ats, go, rust):
+    for find in (python, ats, go, gotest, rust):
         taken = find(first, taken)
     held = [(f.first, f.last) for f in taken]
     more = [f for f in powershell(first, compilers(first, [])) if not any(a <= f.first <= b for a, b in held)]

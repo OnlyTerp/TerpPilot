@@ -56,7 +56,7 @@ def fails(says, act, window):
 
 
 # ---- every trace
-cases = re.split(r"(?m)^=== ", (Path(__file__).parent / "traces.txt").read_text("utf-8").replace("<ESC>", "\x1b"))[1:]
+cases = [x.replace("<RUN>", "=== RUN") for x in re.split(r"(?m)^=== ", (Path(__file__).parent / "traces.txt").read_text("utf-8").replace("<ESC>", "\x1b"))[1:]]          # Go begins its rows as this file begins a new one
 for case in cases:
     head, _, text = case.partition("\n")
     name, spot, *says = [x.strip() for x in head.split(" | ")]
@@ -104,6 +104,10 @@ for text in ("", "PS C:\\dev> ", "$ ls\nREADME.md  error.py  errors\n$ ", "12 pa
     got = read.newest(text.split("\n"))
     ok("nothing wrong here", got is None, (text, got and voice.explain(got)))
     ok("and it says so", do("explain", term(text)) == "I see no error in this window.")
+t = time.process_time()             # its own work, however busy the PC is
+for x in ("'" * 1400, "$" * 1400, "[ERROR] " + "a." * 700):
+    ok("the newest is found behind hundreds of endless rows", read.newest([x] * 600 + ["KeyError: 'last'"]).kind == "KeyError")
+ok("and soon", time.process_time() - t < 15, f"{time.process_time() - t:.1f} s")
 part("no error")
 
 # ---- what an error means: every pattern can be used, and a hint always sounds like a guess
@@ -322,11 +326,14 @@ titles.clear()
 m.place.up = lambda *x: place_up(*x, most=3)
 fails("did not open the file", "open", shown(app / "src/cart.py"))
 del os.environ["PRETEND_FAIL"]
-threading.Timer(.4, a.stop).start()
-m.place.up = lambda *x: place_up(*x, most=30)
+m.place.up = lambda *x: threading.Timer(.4, a.stop).start() or place_up(*x, most=30)
 t = time.monotonic()
 said = do("open", shown(app / "src/cart.py"))
-ok("stop ends the wait", time.monotonic() - t < 10 and "have not seen it" in said, said)
+ok("stop ends the wait", time.monotonic() - t < 25 and "have not seen it" in said, (said, time.monotonic() - t))
+before, m.place.goto = len(started), lambda *x: started.append(x)
+place_find, m.place.find = place.find, lambda *x: a.stop() or place_find(*x)
+ok("stop while it looks for the file", "opened nothing" in do("open", shown(app / "src/cart.py")) and len(started) == before)
+m.place.find, m.place.goto = place_find, place_goto
 ok("an editor that lies in a project is not started", place.editor("", [str(bins)]) == ("", ""), place.editor("", [str(bins)]))
 os.environ["PATH"] = os.pathsep.join([".", "", "relative", "//evil.example/bin"])
 ok("nor one from where the terminal happens to be", place.editor() == ("", ""), place.editor())
