@@ -61,7 +61,8 @@ QUOTES = [re.compile(p, re.I) for p in (
     r"(?:,|(?<= says)|(?<= said)|(?<= called)|(?<= titled)|(?<= named)|(?<= word)|(?<= words)|(?<= phrase)) in quotes,? (?!and\b|or\b|but\b|on\b|at\b|for\b|with\b|to\b|when\b|because\b|please\b)((?:[^\s,.!?;]+ ?){1,5}),?(?=[\s.!?;]|$)")]
 AFTER = re.compile(r"\b(says?|said|called|titled|named|words?|phrase) (?!(?:it|that|this|so|them) in quotes)((?:[^\s,.!?;]+ ){0,3}[^\s,.!?;]+) in quotes(?=[.,!?;]|$)", re.I)
 QUOTED = re.compile(r"\bquote,? un-?quote,? (\w[\w'’-]*)", re.I)
-CAPS = [(re.compile(r"(?<!\bin )\ball caps on\b(?! (?:the|these|this|my|our|your|his|her|their|sale|it|them)\b(?!.{0,400}?\ball caps off))[,.]?\s*(.+?)(?:[,.]?\s*\ball caps off\b|$)", re.I | re.S), 1),
+CAPS = [(re.compile(r"(?<!\bin )\ball caps,? (?!(?:on|off|and|or|is|are)\b)([^.!?\n]{1,200}?)[,.]?\s*\ball caps off\b", re.I), 1),
+        (re.compile(r"(?<!\bin )\ball caps on\b(?! (?:the|these|this|my|our|your|his|her|their|sale|it|them)\b(?!.{0,400}?\ball caps off))[,.]?\s*(.+?)(?:[,.]?\s*\ball caps off\b|$)", re.I | re.S), 1),
         (re.compile(r"(?<!\bin )\ball caps,? (?!(?:and|or|is|are|was|but|with|for|in|on|off|to|text|letters|please|lock|must|may|might|should|can|could|will|would|has|have|had|do|does|did|feels?|looks?|means?|makes?|at|from|under|as|like)\b)([\w'’-]+)", re.I), 1)]
 
 # "Tuesday, no, make that Thursday". A day replaces a day, a number a number, a name a name; anything else only when it is plain which words are meant.
@@ -185,18 +186,26 @@ def corrected(text):
         if not spot:
             continue
         middle, after = head[spot[1]:], rest[size:]
-        if middle.split() and after.split() and words.clean(middle.split()[0]) == words.clean(after.split()[0]):
-            middle = ""                                 # "five chairs, no, make that six chairs"
+        more = re.match(r"[^,.!?;\n]*", after)[0]
+        was, now = ([re.sub(r"\W", "", w).casefold() for w in x.split()] for x in (middle, more))
+        whole = bool(was and now[:len(was)] == was and (len(now) == len(was) or now[len(was)] in JOINS))      # "25 Oak Street, no, 26 Oak Street"
+        if VERBS.intersection(was) and not whole and not cue or re.search("00$|hundred$|thousand$|illion$", rest[:size]) and after.strip() in ("and", "point"):
+            continue                                    # "Monday morning is bad, actually Tuesday morning is good" says two things, and "one hundred and" is half a number
+        if was and now and was[0] == now[0]:            # "five chairs, no, make that six chairs". And "five chairs in the hall, no, six chairs" are still in the hall
+            left = "" if len(now) >= len(was) or was[:len(now)] != now else " " + " ".join(middle.split()[len(now):])
+            middle, after = "", more.rstrip() + left + after[len(more.rstrip()):] if left else after
         if kind == "name" and m[1] == "." and "mean" in cue and len(middle.split()) > 4:
             continue                                    # "Only Owen ever saw it, and he was a real whaleman. I mean the captain" explains, it does not mend
         if kind in (0, 1, 2) and pieced(kind, head[:spot[0]], head[slice(*spot)], middle, rest[:size], after):
             continue
-        if not cue.startswith(("make", "change", "that should")) and not swapped(head[:spot[0]], middle, after or "." * rest[:size].endswith("."), kind == 2):
+        if not cue.startswith(("make", "change", "that should")) and not swapped(head[:spot[0]], middle, "." if whole else after or "." * rest[:size].endswith("."), kind == 2):
             continue
         if m[1] == "," and not middle:
             again = head[spot[1]:].strip()
             after = re.sub(rf"^((?: {re.escape(again)})?),(?= )", r"\1", after)       # the comma only closed the remark
-        new = rest[:size]
+        new, old = rest[:size], head[slice(*spot)]
+        if kind == 2 and re.fullmatch(r"\d[\d,]*(?:[.:]\d+)?", new) and re.match(figures.FREE_SUM, after):          # "$50, no, 60" is money still
+            new = (old[0] if old[0] in "$\u20ac\u00a3" else "") + new + (sign[0] if (sign := re.search(r"%$| ?[ap]\.?m\b\.?$", old, re.I)) else "")
         if spot[0] == 0 or re.search(r"[.!?]\s+$|\n$", head[:spot[0]]):
             new = new[0].upper() + new[1:]
         text = head[:spot[0]] + new + middle + after
@@ -222,9 +231,12 @@ def written(text, own=(), ordinary=lambda word: False):
     text = restart.smooth(TWICE.sub(lambda m: m[0] if restart.quoted(m.string, m.start()) else meant.twice(m), MORE_UM.sub(lambda m: "." if m[0][-1] == "." and m[0][-2:] != ".." else "", text)))
     while m := TAKE_BACK.search(text):
         head, rest = text[:m.start()].rstrip(), text[m.end():]
-        head = cut_last(head) if head else ""
+        was, head = head, cut_last(head) if head else ""
+        last_said = was[len(head):].lstrip(" ")
+        if (item := outline.opens(last_said)) and rest.strip(" .,") and not outline.opens(rest):          # "Number one, call Sam, scratch that, call Jane" is number one still
+            head = (head + (" " if head and head[-1] != "\n" else "") + item).rstrip()
         text = head + (" " if head and rest and head[-1] != "\n" else "") + rest[:1].upper() + rest[1:]
-    text = mended(figures.settled(signs.put(text), lambda t: restart.mind(corrected(t)), [x for pair in own for x in pair] + [*styles.kept.texts]), own, ordinary)
+    text = mended(figures.settled(signs.put(text), lambda t: restart.mind(corrected(signs.put(t))), [x for pair in own for x in pair] + [*styles.kept.texts]), own, ordinary)
     text = QUOTED.sub(r'"\1"', text)
     for rule in QUOTES:
         text = rule.sub(lambda m: ' "' + m[1].strip(" ,") + '"', text)

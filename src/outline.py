@@ -67,6 +67,12 @@ def kept(text):
     return re.match(r"\n*(?:\t?-(?: \[ \])?(?=\s|$)\s*)?", text)[0]
 
 
+def opens(text):
+    """The words, or the mark, that begin an item at the front of this text."""
+    m = re.match(rf"\n*(?:{MARK}(?= )|(?:(?:and|then) )?(?:{NEXT.pattern}|{POINT.pattern}|{SUB.pattern}|{NUMBER.pattern}|{BOX.pattern}|{END.pattern}))[,.:]?", text, re.I)
+    return m[0] if m and (m[0][-1] in "-.:,]" or word(text[m.end():]) not in RANK | TALK) else ""
+
+
 def edge(text, at):
     """What stands right before a command: (where the text before it ends, the mark there). The mark is "" in the middle of a sentence. The "and" of ", and next item" belongs to the command."""
     m = re.search(r"(?:^|(?<=[,;:.!?\n]))[ \t]*(?:(?:and|then|and then) *,? *)?$", text[:at], re.I)

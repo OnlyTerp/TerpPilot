@@ -315,7 +315,7 @@ def at_time(m):
 # ---- money, percent, units ----------------------------------------------------------------
 SIGN = dict(dollar="$", euro="\u20ac", pound="\u00a3")
 RANGE = rf"(?:(?P<a>(?>{QTY}))(?P<to> (?:to|or|and|through) ))?(?P<n>{QTY})"
-MONEY = rule(rf"{B}{RANGE}[- ](?P<of>dollar|euro|pound)(?P<s>s?)\b(?:(?P<and> and)? (?P<c>{TWO})\b(?P<cents>[ -](?:cents?|pence|p)\b)?(?(cents)|{FREE}))?(?!['\u2019]s)")
+MONEY = rule(rf"{B}{RANGE}[- ](?P<of>dollar|euro|pound)(?P<s>s?)\b(?! (?:sign|symbol)\b)(?:(?P<and> and)? (?P<c>{TWO})\b(?P<cents>[ -](?:cents?|pence|p)\b)?(?(cents)|{FREE}))?(?!['\u2019]s)")
 CENT = rule(rf"{B}{RANGE} (?P<unit>cents|pence|bucks|yen|rupees|francs|pesos|kron(?:or|er|a)|yuan|won|dirhams?)\b")
 PERCENT = rule(rf"{B}(?P<minus>minus )?{RANGE} per ?cent\b")
 LONG_UNITS = r"(?:(?:kilo|centi|milli)?met(?:er|re)s?|miles?|inch(?:es)?|feet|foot|yards?|acres?|(?:kilo|milli)?grams?|kilos?|pounds?|ounces?|tons?|tonnes?|(?:milli)?lit(?:er|re)s?|gallons?|degrees?|volts?|(?:kilo|mega)?watts?|kilowatt hours?|amps?|(?:kilo|mega|giga)?hertz|(?:kilo|mega|giga|tera)?bytes?|(?:mega|giga)bits?|gigs?|pixels?|calories|decibels?|knots|square (?:feet|met(?:er|re)s|miles|kilomet(?:er|re)s|inches))"
@@ -454,7 +454,7 @@ def age(m):
         return None
     cue = YEAR_CUE.search(before[-20:])
     if said.startswith("two "):
-        return year(said) if cue and not re.search(r"\b(?:of|and|around|before|after) $", before[-10:], re.I) and re.match(FREE, after, re.I) else None      # "in two thousand cases"
+        return year(said) if (cue and not re.search(r"\b(?:of|and|around|before|after) $", before[-10:], re.I) or len(said.split()) > 2 and re.search(r"\b(?:budget|plans?|goals?|calendar|forecast|report|numbers|targets?) for $", before[-20:], re.I)) and re.match(FREE, after, re.I) else None      # "in two thousand cases"
     first = said.split()[0].split("-")[0]
     if PRICE.search(before[-25:]) or first == "nineteen" and re.search(r"\b(?:for|at) $", before, re.I) or said in ("twenty twenty", "twenty-twenty") and re.search(r"\b(?:hindsight|vision|sight|foresight)\b", before[-30:], re.I):
         return None
@@ -522,7 +522,7 @@ def plain(m):
 # "Twenty dollars, no, thirty": both are money. Without that the sign would be gone with the first one.
 # "December twenty fifth, no, twenty sixth": the day of that date.
 AGAIN = [(rule(rf"(?P<had>\b(?:{MONTHS}) \d\d?{WRONG})(?P<n>{ORD}){FREE}(?! of\b)"), lambda m: m["had"] + str(nth(m["n"]))),
-         (rule(rf"(?P<had>(?P<sign>[$\u20ac\u00a3])\d[\d,]*(?:\.\d+)?(?: {SCALE})?{WRONG})(?P<n>{QTY}){FREE_SUM}"), lambda m: (n := amount(m["n"])) and m["had"] + m["sign"] + n),
+         (rule(rf"(?P<had>(?P<sign>[$\u20ac\u00a3])\d[\d,]*(?:\.\d+)?(?: {SCALE})?{WRONG})(?P<n>{QTY})(?! (?:and|point)\Z){FREE_SUM}"), lambda m: (n := amount(m["n"])) and m["had"] + m["sign"] + n),
          (rule(rf"(?P<had>\d%{WRONG})(?P<n>{QTY}){FREE_SUM}"), lambda m: (n := amount(m["n"])) and m["had"] + n + "%"),
          (rule(rf"(?P<had>\d (?P<ap>[AP]M){WRONG})(?P<h>{HOUR})\b(?: (?P<m>{MINUTE}))?{FREE}"), lambda m: m["had"] + clock(m["h"], m["m"]) + " " + m["ap"].upper())]
 
