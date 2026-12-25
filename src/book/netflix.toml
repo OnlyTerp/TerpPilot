@@ -15,4 +15,5 @@ url = "https://www.netflix.com/viewingactivity"
 
 [[find]]
 say = ["titles", "shows", "movies", "series"]
+main = true
 url = "https://www.netflix.com/search?q={}"

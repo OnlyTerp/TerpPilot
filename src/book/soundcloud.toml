@@ -35,6 +35,7 @@ url = "https://soundcloud.com/discover"
 
 [[find]]
 say = ["tracks", "songs"]
+main = true
 url = "https://soundcloud.com/search/sounds?q={}"
 
 [[find]]

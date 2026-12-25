@@ -15,6 +15,7 @@ url = "https://drive.google.com/drive/search?q=is:starred"
 
 [[find]]
 say = ["files", "everything"]
+main = true
 url = "https://drive.google.com/drive/search?q={}"
 
 [[find]]

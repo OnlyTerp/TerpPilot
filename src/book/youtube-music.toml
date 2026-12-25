@@ -43,4 +43,5 @@ url = "https://music.youtube.com/new_releases/albums"
 
 [[find]]
 say = ["music", "songs", "albums", "artists", "playlists"]
+main = true
 url = "https://music.youtube.com/search?q={}"

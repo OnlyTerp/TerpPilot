@@ -39,4 +39,5 @@ url = "https://calendar.google.com/calendar/r/trash"
 
 [[find]]
 say = ["events", "meetings", "appointments"]
+main = true
 url = "https://calendar.google.com/calendar/r/search?q={}"
