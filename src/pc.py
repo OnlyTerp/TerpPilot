@@ -2,6 +2,7 @@
 
 Everything here is done and then read back by this program, so "done" is a fact and not a guess.
 """
+import collections
 import concurrent.futures
 import contextlib
 import ctypes
@@ -215,6 +216,9 @@ class Player:
                     raise Trouble(self.RULE if getattr(e, "winerror", None) in stage.RULED else "Windows' media controls did not answer")
                 self.lines = lines = queue.Queue()
                 threading.Thread(target=lambda out=self.p.stdout: [lines.put(x) for x in itertools.chain(iter(out.readline, b""), [None])], daemon=True).start()          # None: it has ended, and nobody has to wait for it
+                self.wrong = wrong = collections.deque(maxlen=60)          # the last lines of what went wrong. They are read all the time: a pipe that nobody empties is full one day, and then it stands still
+                self.reads = threading.Thread(target=lambda err=self.p.stderr: wrong.extend(iter(lambda: err.readline(4096), b"")), daemon=True)
+                self.reads.start()
                 wait += 8
             try:
                 self.p.stdin.write(what.encode() + b"\n")
@@ -223,7 +227,8 @@ class Player:
             except (OSError, ValueError, TypeError, queue.Empty):
                 self.p.kill()
                 self.silent = time.monotonic()
-                raise Trouble(self.RULE if REFUSED.search(b"".join(self.p.stderr.read().split())) else "Windows' media controls did not answer")
+                self.reads.join(2)              # to the end of what it said
+                raise Trouble(self.RULE if REFUSED.search(b"".join(b"".join(list(self.wrong)).split())) else "Windows' media controls did not answer")
             self.silent = time.monotonic() if r.get("why") == "no answer" else None
         if not r.pop("ok"):
             raise Trouble(r.get("why") or "that did not work")
