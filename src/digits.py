@@ -31,9 +31,9 @@ KEEN = 1.5              # seconds: a control that said something else so short a
 AFTER = 30              # seconds in which "click 14" still means the numbers that have just gone
 
 N = r"(?:number |box |button |link |field )*(\d{1,3}|(?:(?:a|and|hundred|" + "|".join(words.DIGITS) + r")\b[ -]?)+)"
-SHOW = re.compile(r"(?!show me the numbers$)(?:show|put|turn on|display|give me)(?: me)?(?: the)? numbers(?: (?:on|for|over) (?:everything|the (?:screen|page|window|buttons)))?(?: again| here)?|numbers on|number everything")        # "the numbers" can be those of his business
-GRID = re.compile(r"(?:(?:show|put|open|turn on|give me)(?: me)? )?(?:the |a )?(?:mouse )?grid(?: on| again)?")
-HIDE = re.compile(r"(?:hide|remove|clear|turn off|get rid of|take away|close)(?: all)?(?: the| these| those)? (?:numbers|grid)|(?:numbers|grid) off|no more numbers")
+SHOW = re.compile(r"(?!show me the numbers$)(?:show|put|turn on|display|give me)(?: me)?(?: the)? numbers(?: (?:on|for|over) (?:everything|the (?:screen|page|window|buttons)))?(?: again| here)?|(?:(?:turn|switch|put) (?:the )?)?numbers on|number everything")        # "the numbers" can be those of his business
+GRID = re.compile(r"(?:(?:show|put|open|turn on|give me)(?: me)? )?(?:the |a )?(?:mouse )?grid(?: on| again)?|(?:turn|switch|put) (?:the )?(?:mouse )?grid on")
+HIDE = re.compile(r"(?:hide|remove|clear|turn off|get rid of|take away|switch off|close)(?: all)?(?: the| these| those)? (?:numbers|grid)|(?:turn|switch|take) (?:the |these |those )?(?:numbers|grid) (?:off|away)|(?:numbers|grid) off|no more numbers")
 PRESS = re.compile(r"(click|press|tap|hit|push|open|select|choose|pick|go to|check|tick|untick|uncheck)(?: on)?(?: the)? " + N)
 FILLS = re.compile(r"(?:type|write|enter|put|choose|pick|select|set|change|fill)\b")
 TYPE = re.compile(r"(?i)\b(?:type|write|enter|put|choose|pick|select)\s+(.+?)\s+(?:in|into|from)\s+(?:the )?" + N + r"\W*(?:please\W*)?$")

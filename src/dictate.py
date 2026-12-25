@@ -40,7 +40,7 @@ UM = r"(?:um+|uh+|uhm+|erm+)\b(?!-\w)"                                      # "u
 FIRST_UM = re.compile(rf"(^|[.!?]\s+|\n)(?:{UM}[,.]?\s*)+(\w?)", re.I)
 MORE_UM = re.compile(rf"(?:[,.]?\s+{UM})+[,.]?(?=\s|$)", re.I)
 # "To, to go" is one "to". But "the people I live with, with no exception" and "is it for, for example, Sam?" are whole, "vitamin A a day" has a letter in it, and "he, he said" two people
-TWICE = re.compile(r"\b(?!(?<=[a-z,] )(?-i:A)\b)(the|a|an|to|of|and|i|we|my|your)(?:,? \1\b)+|\b(for|with|he|she|they|i['\u2019]m)(?: \2\b)+(?= [a-z])", re.I)
+TWICE = re.compile(r"\b(?!(?<=[a-z,] )(?-i:A)\b)(the|a|an|to|of|and|i|we|my|your)(?:,? \1\b)+|\b(for|with)(?: \2\b)+|\b(he|she|they|i['\u2019]m)(?: \3\b)+(?= [a-z])", re.I)
 # "B-b-because". Once is not enough: "t-test" and "C-clamp" are words
 BROKEN = re.compile(r"(?<![\w-])((?:[a-z]|[cstw]h)-)\1+(?=(\w))", re.I)
 TAKE_BACK = re.compile(r"(?:^|(?<=[.,!?;:\n]))\s*(?:(?:no|wait|oh|actually|okay),? )*(?:scratch|strike) that(?=\s*(?:[.,!?;]|$))[.,!?;]*\s*", re.I)
@@ -207,7 +207,7 @@ def written(text, own=(), ordinary=lambda word: False):
     text = FIRST_UM.sub(lambda m: m[1] + (m[2].upper() if m[1] or m.start() == 0 else m[2]), text)
     text = BROKEN.sub(lambda m: "" if m[1][0].islower() else "\0", text)
     text = re.sub("\0(.)", lambda m: m[1].upper(), text)
-    text = TWICE.sub(lambda m: m[1] or m[2], MORE_UM.sub(lambda m: "." if m[0][-1] == "." else "", text))
+    text = TWICE.sub(lambda m: m[1] or m[2] or m[3], MORE_UM.sub(lambda m: "." if m[0][-1] == "." else "", text))
     while m := TAKE_BACK.search(text):
         head, rest = text[:m.start()].rstrip(), text[m.end():]
         head = cut_last(head) if head else ""

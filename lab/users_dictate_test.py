@@ -29,7 +29,7 @@ WRITTEN = {
     "Bring the A, a B and a C.": "Bring the A, a B and a C.", "He had had enough.": "He had had enough.", "I think that that is fine.": "I think that that is fine.", "It was very very good.": "It was very very good.",
     "He said, he said it.": "He said, he said it.", "What it is is a mess.": "What it is is a mess.", "I told you you could.": "I told you you could.",
     # twice, and not meant
-    "I, I, I want to, to go.": "I want to go.", "the the parcel": "the parcel", "it is for for Sam": "it is for Sam", "B-b-because he he said no": "Because he said no", "The c-c-cat sat.": "The cat sat.", "I'm I'm fine": "I'm fine", "W-w-we go": "We go",
+    "I, I, I want to, to go.": "I want to go.", "the the parcel": "the parcel", "it is for for Sam": "it is for Sam", "Set an alarm for for.": "Set an alarm for.", "B-b-because he he said no": "Because he said no", "The c-c-cat sat.": "The cat sat.", "I'm I'm fine": "I'm fine", "W-w-we go": "We go",
     "Take the t-test and wear a t-shirt.": "Take the t-test and wear a t-shirt.", "She got an x-ray on D-Day.": "She got an x-ray on D-Day.", "Do the cha-cha-cha": "Do the cha-cha-cha",
     # a part of it is no correction
     "The budget is $5,000, actually $4,000 of it is spent.": "The budget is $5,000, actually $4,000 of it is spent.", "The invoice is $9,200, actually $3,000 of that is tax.": "The invoice is $9,200, actually $3,000 of that is tax.",
@@ -44,6 +44,8 @@ TYPED = ["The bus will stop", "stop by the shop", "I'm done with him", "I'm fini
 NUMBERS = {"type I'll be back in five": None, "type I'll be back in 5": None, "type see you in ten": None, "type I was born in ninety": None, "pick one for me": None, "just pick one": None, "choose one for me please": None,
            "open one": (1, None), "press one": (1, None), "select two": (2, None), "pick number one": (1, None), "pick two": (2, None), "type hello into 7": (7, "hello"), "write hi there in box seven": (7, "hi there"), "type I'll be back in box 5": (5, "I'll be back"),
            "write see you at 5 into 12": (12, "see you at 5"), "type hello in 7": (7, "hello")}
+SEEN = {"turn the numbers off": "hide", "take the numbers away": "hide", "switch off the numbers": "hide", "turn off the numbers": "hide", "numbers off": "hide", "turn the grid off": "hide", "turn the grid on": "grid", "grid": "grid", "turn the numbers on": "show", "show numbers": "show",
+        "show me the numbers": None, "turn the lights off": None}
 # all of it, so nobody has to wait for more
 WHOLE = ["Run git status in this window and tell me what it says.", "tell me what it says", "read me what it says", "do what it says", "what's chat saying", "tell me what he's saying", "what are people saying", "what is this song called", "What's this song called?",
          "what does my day look like", "What does my day look like?", "what does tomorrow look like", "What does he look like", "What's it like", "Tell me what the photo looks like", "Tell me what this error says.", "Tell me what this font is called.",
@@ -85,9 +87,10 @@ def number(text):
 bad = [(t, "is written as", dictate.written(t), "and not as", w) for t, w in WRITTEN.items() if dictate.written(t) != w]
 bad += [(t, "should end dictation") for t in ENDS if not ended(t)] + [(t, "should be typed") for t in TYPED if ended(t)]
 bad += [(t, "gives", number(t), "and not", w) for t, w in NUMBERS.items() if number(t) != w]
+bad += [(t, "is taken as", got, "and not as", w) for t, w in SEEN.items() for got in [(digits.Digits(None).quick(t, None) or {}).get("act")] if got != w]
 bad += [(t, "is whole") for t in WHOLE if words.trails(t) or words.breaks_off(t)] + [(t, "is not finished") for t in HALF if not words.trails(t)]
 bad += [(t, "is taken as", reflex.plain(t), "and not as", w) for t, w in ONCE.items() if reflex.plain(t) != w]
 for b in bad:
     print("WRONG", *b)
-n = sum(map(len, (WRITTEN, ENDS, TYPED, NUMBERS, WHOLE, HALF, ONCE)))
+n = sum(map(len, (WRITTEN, ENDS, TYPED, NUMBERS, SEEN, WHOLE, HALF, ONCE)))
 print(f"{n - len(bad)}/{n}"); sys.exit(bool(bad))
