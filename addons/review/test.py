@@ -437,7 +437,10 @@ real.at = None
 has("a full path", do("start", folder=str(shop)), "util.py")
 has("a folder inside of it", do("start", folder=str(shop / "tests")), "util.py")
 has("a path to another PC", do("start", folder="\\\\evil\\share"), "ERROR I only look at folders on this PC")
+# This test may lie in a repository itself, as on GitHub, where the folder for temporary files is inside of the program's: Git is told not to look further up than here.
+real.git.exe = [sys.executable, "-c", f"import os, subprocess, sys; sys.exit(subprocess.call([{GIT!r}, *sys.argv[1:]], env=os.environ | dict(GIT_CEILING_DIRECTORIES={str(WORK)!r})))"]
 has("no repository", do("start", folder=str(WORK / "editor")), "ERROR", "not a Git repository")
+real.git.exe = None
 has("no such name", do("start", folder="nowhere"), "ERROR I found no Git repository called nowhere")
 has("a browser in front: the last one goes on", do("start", win("News - Chrome", "chrome.exe")), "util.py")
 real.at = None
