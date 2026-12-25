@@ -98,6 +98,7 @@ PARTS["pointer"] = ("The mouse by voice", "Say mouse left, then stop, then click
 PARTS["dwell"] = ("Clicking by resting", "Say click when I rest the mouse, for when you can aim but not press. A small ring fills, then it clicks. Off until you say so")
 PARTS["keys"] = ("The keyboard by voice", "Say press enter, press tab three times or press control shift T. Asks before the same keys as ever")
 PARTS["menuing"] = ("Menus and lists by voice", "Say open the File menu, the third one, right click on a file, or select the first three")
+PARTS["windowing"] = ("Windows by voice", "Say what windows are open, next window, make the window bigger or what is on the taskbar")
 PARTS["digits"] = ("Numbers on buttons", "Say show numbers, then click 14. Grid does it where there are no buttons")
 PARTS["barsize"] = "Its own size", "Say make your text bigger, normal size again, or stronger contrast on the bar"
 

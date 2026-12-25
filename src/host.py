@@ -76,6 +76,7 @@ ADDONS["onair"] = "Onair"
 ADDONS["keys"] = "Keys"             # late: the numbers, a canvas and a held key come before a plain "press"
 ADDONS["menuing"] = "Menuing"       # after the others: "add" and "open" mean other things first
 ADDONS["fields"] = "Fields"
+ADDONS["windowing"] = "Windowing"         # after system: "show desktop" and "bring them back" are answered there
 
 
 def screens():

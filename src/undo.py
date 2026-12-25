@@ -118,6 +118,7 @@ QUIET["ease"] = None            # ease.py notes down what it changed, and a page
 QUIET["spell"] = None           # what it types it writes down itself
 QUIET["amend"] = None           # it notes each change with its way back; selecting is none
 QUIET["keyboard"] = None        # keys.py: every key it presses counts by itself
+QUIET["windowing"] = None       # it writes down itself what can go back
 QUIET["numbers"] = None         # what was pressed by its number counts by itself
 QUIET["scrolls"] = None         # a scroll changes nothing
 
@@ -448,6 +449,9 @@ def look(h):
 def windows(host, was, then=lambda: None, **more):
     """was: look() of each window before. Those that are different now were moved, and only what he left alone since goes back."""
     def name(h):
+        import privacy
+        if privacy.names.shut(h):       # one that he keeps private has no name here
+            return "the window"
         text = native.c.create_unicode_buffer(300)
         native.u.GetWindowTextW(native.w.HWND(h), text, 300)
         return short(re.split(r" [-\u2013\u2014] ", text.value)[-1]) or "the window"

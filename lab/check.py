@@ -70,6 +70,7 @@ TESTS.insert(8, "mate_test.py"); TESTS.append("patience_test.py")          # not
 TESTS.append("react_test.py"); STRICT.add("react")
 
 TESTS.append("pointer_test.py")
+TESTS.append("windowing_test.py"); STRICT.add("windowing")
 TESTS.append("held_test.py plain")
 TESTS.append("pages_test.py")          # the pages of src/ui in a Chrome or Edge without a window
 TESTS.append("gecko_test.py"); ELSEWHERE["tour"] = "Chrome or Edge, and a hidden desktop"
