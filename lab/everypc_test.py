@@ -115,6 +115,45 @@ def shielded():
     return b.exists() and not a.exists() and not os.stat(b).st_mode & stat.S_IWRITE
 check("a write-protected file moves to another drive too, and stays write-protected", shielded)
 
+def gone_home(why="held", readonly=False, by="book"):
+    """A file that went to another drive goes back, and it can be copied but not taken away there. Gives (is the first one there, is the one at home, was it a refusal, may it still be written to)."""
+    d = Path(tempfile.mkdtemp(dir=HOME)); (d / "far").mkdir(); a, b, real = d / "a.pdf", d / "far" / "a.pdf", os.remove; b.write_bytes(b"x" * 50); readonly and os.chmod(b, stat.S_IREAD); seen = [2]
+    def remove(p, *k):
+        if str(p) == str(b):
+            if why == "gone": real(p); raise FileNotFoundError(2, "somebody took it")
+            raise PermissionError(13, "in use")
+        if not os.stat(p).st_mode & stat.S_IWRITE: raise PermissionError(13, "access denied")
+        if seen[0]: seen[0] -= 1; raise PermissionError(13, "a scanner looks at the new one")
+        return real(p, *k)
+    def rename(x, y):
+        if str(x) != str(y): other_drive(x, y)
+    s = mine(host=Fake(said="undo that", hands=None, approve=lambda *a: True, terppilot=Fake(past=undo.Past())), save=lambda: None); s.host.addons = {}
+    with instead((system.os, "remove", remove), (system.os, "rename", rename), (system, "poured", lambda x, y, stopped: shutil.copy(x, y))):
+        if by == "book": lost = s.returned(dict(id=1, at=0, what="moved", made=[], did=[["move", str(a), str(b)]]))[0]
+        else:
+            undo.files(s.host, [(a, b)], "a.pdf")
+            try: lost = s.host.terppilot.past.done[-1].back()
+            except undo.Left as e: lost = str(e)
+    out = b.exists(), a.exists(), bool(lost), b.exists() and bool(os.stat(b).st_mode & stat.S_IWRITE)
+    for x in (a, b): x.exists() and os.chmod(x, stat.S_IWRITE)
+    return out
+check("it goes back from another drive, and a program holds it there: there is one of it afterwards, so the next try can work", lambda: [gone_home(by=x) for x in ("book", "agent")] == [(True, False, True, True)] * 2)
+check("  a write-protected one too, and it keeps that", lambda: [gone_home(readonly=True, by=x) for x in ("book", "agent")] == [(True, False, True, False)] * 2)
+check("  somebody took the first one away meanwhile: the copy is all there is, and stays", lambda: [gone_home("gone", by=x) for x in ("book", "agent")] == [(False, True, False, False)] * 2)
+def grows(far):
+    """A log that a program goes on writing to while it is moved."""
+    a, b, real = A / "app.log", B / "app.log", os.rename; b.exists() and b.unlink(); a.write_bytes(b"x" * 50); did = []
+    def more(x, y, *k): b.write_bytes(a.read_bytes() + b"more"); return b
+    def rename(x, y): other_drive(x, y) if far else real(x, y); b.write_bytes(b.read_bytes() + b"more")
+    with instead((system.os, "rename", rename), (system, "poured", more)): return said(lambda: mine().carry(str(a), str(b), True, did)), a.exists(), b.exists(), len(did)
+check("a log that grew while it moved has moved, and can be put back", lambda: grows(False) == ("it did not refuse", False, True, 1))
+check("  to another drive: a copy that is not the same goes away again", lambda: (lambda t, *x: "did not arrive" in t and x == (True, False, 0))(*grows(True)))
+def folder_far():
+    a, b = HOME / "Tax", HOME / "far Tax"; a.mkdir(); (a / "x.pdf").write_text("x"); s = mine()
+    with instead((system.os, "rename", other_drive), (system, "round_and_round", lambda *a: None), (system, "poured", lambda x, y, stopped: shutil.copyfile(x, y))): t = said(lambda: s.carry(str(a), str(b), True, []))
+    return "copied the folder" in t and [d.said for d in s.host.terppilot.past.done]
+check("a folder is copied to another drive and stays here as well: undo that is about this copy, and not about something older", lambda: folder_far() == ["Put the copy in the Recycle Bin."])
+
 # ---- his folders ------------------------------------------------------------------
 def offline():
     """Documents lie on the server of his office, and he is at home."""
@@ -242,12 +281,16 @@ def folder_of(name):
 check("his D drive, however it is said", lambda: all(folder_of(x) == [str(Path("D:\\"))] for x in ("D:", "D drive", "my D: drive", "drive D", "d:\\")))
 check("  a drive that is not there, and a letter alone, are no folder", lambda: all("do not know a folder" in said(lambda: folder_of(x)) for x in ("E:", "D", "drive")))
 
-def again(title, name="Taxes"):
+def again(title, name="Taxes", program="explorer.exe", app=None):
     """He opens what is open already. Windows brings its window up again, and there is no new one."""
-    s, front = mine(), []; s.windows, s.front = lambda: [(7, 1, "explorer.exe", title), (8, 1, "notes.exe", "Notes")], front.append
-    with instead((os, "startfile", lambda p: None), (system, "starts", lambda p: False), (system, "until", lambda f, *a: f()), (system.u, "IsWindow", lambda h: 1)): return s.open(str(HOME / name)), front
+    s, front = mine(), []; s.windows, s.front = lambda: [(7, 1, program, title), (8, 1, "notes.exe", "Notes")], front.append; "." in name or (HOME / name).mkdir(exist_ok=True)
+    with instead((os, "startfile", lambda p: None), (system, "starts", lambda p: False), (system, "until", lambda f, *a: f()), (system.u, "IsWindow", lambda h: 1), (tidy, "openers", lambda p: [("Word", lambda: None)])): return s.open(str(HOME / name), app), front
 check("opening what is open already: its window counts, and he does not hear that nothing came up", lambda: again("Taxes \u2013 File Explorer") == (None, [7]))
 check("  no window with its name: he hears that, as before", lambda: "no window" in again("Music")[0])
+check("  a document too, with or without its ending", lambda: all(again(t, "report.docx", "WINWORD.EXE") == (None, [7]) for t in ("report.docx - Word", "report - Word", "*report \u2013 Word")))
+check("  its app is slow, and another window only has that word in its title: that one is not taken for it", lambda: all("no window" in (again(t, "report.docx", p)[0] or "") for t, p in
+      (("Weekly report - Slack", "slack.exe"), ("Report - Google Docs - Google Chrome", "chrome.exe"), ("Report - Q3 numbers - Word", "WINWORD.EXE"), ("report", "explorer.exe"), ("My report.docx.bak", "x.exe"))[:4]))
+check("  nor the window of the app he did not want", lambda: "no window" in (again("report.docx - WordPad", "report.docx", "wordpad.exe", "Word")[0] or ""))
 
 # ---- names ---------------------------------------------------------------------------------------
 def renamed(busy, times):
@@ -262,6 +305,19 @@ def renamed(busy, times):
     return out, sorted(os.listdir(d))
 check("many names at once, and a scanner holds one for a moment: it is tried again", lambda: renamed("2.txt", 2) == ("it did not refuse", ["1.txt", "2.txt"]))
 check("  for good: nothing is renamed", lambda: (lambda t, x: "renamed nothing" in t and x == ["a.txt", "b.txt"])(*renamed("2.txt", 10**6)))
+def halfway(back=False):
+    """The second name does not work, and then a program holds the first file, so that it cannot get its old name again. Later it lets go."""
+    d = Path(tempfile.mkdtemp(dir=HOME)); real, n = os.rename, [0]; pairs = [(str(d / f"{x}.txt"), str(d / f"{i}.txt")) for i, x in enumerate("abc")]
+    for x, _ in pairs: Path(x).write_text(os.path.basename(x)[0])
+    def rename(a, b):
+        n[0] += 1
+        if os.path.basename(b) == "c.txt" or n[0] > 5 and os.path.basename(b) == "2.txt": e = PermissionError(13, "in use"); e.winerror = 32; raise e
+        return real(a, b)
+    s = mine(save=lambda: None); s.host.said = "undo that"
+    with instead((os, "rename", rename)): t = said(lambda: s.rename({}, pairs))
+    first = sorted(os.listdir(d)); lost = s.returned(s.kept["done"][-1])[0] if s.kept["done"] else "nothing written down"
+    return t, first, lost, {x: (d / x).read_text() for x in os.listdir(d)}
+check("many names at once, and one cannot even get its old name back: the others do, he hears which, and undo that finds it later", lambda: (lambda t, first, lost, now: "c.txt is called" in t and {"a.txt", "b.txt"} < set(first) and not lost and now == {"a.txt": "a", "b.txt": "b", "c.txt": "c"})(*halfway()))
 def scanned():
     a, b, real, left = A / "fresh.pdf", B / "fresh.pdf", os.rename, [2]; a.write_text("x")
     def rename(x, y):

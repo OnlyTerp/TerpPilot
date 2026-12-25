@@ -268,7 +268,7 @@ def undone():
         except undo.Left as e: return "left"
         return here.trips
     at = "https://www.youtube.com/watch?v="; check("from one video to the next in the same tab: undo leads back", ask(at + "A", at + "B") == ["back"], ask(at + "A", at + "B"))
-    check("  also when the site has added something to its address since", ask(at + "A", at + "B", at + "B&t=9") == ["back"]); check("  and he went elsewhere himself: it stays", ask(at + "A", at + "B", "https://www.youtube.com/feed") == "left"); check("  the same page is no trip", ask(at + "A", at + "A") == [])
+    check("  also when the site has added something to its address since", ask(at + "A", at + "B", at + "B&t=9") == ["back"]); check("  and he went elsewhere himself: it stays", ask(at + "A", at + "B", "https://www.youtube.com/feed") == "left"); check("  and he put on a third video since: it stays too, that is not the one he was brought to", ask(at + "A", at + "B", at + "C") == "left", ask(at + "A", at + "B", at + "C")); check("  the same page is no trip", ask(at + "A", at + "A") == [])
 
 
 loading(); undone(); folders(); addresses(); back(); back_slowly(); new_tabs(); led_elsewhere(); one_tab(); strips()

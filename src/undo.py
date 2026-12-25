@@ -11,6 +11,7 @@ import re
 import shutil
 import threading
 import time
+import urllib.parse
 from types import SimpleNamespace as Deed
 
 import win32gui
@@ -480,6 +481,12 @@ def same_page(window, was):
     return now[1] == was[1] and site(now) == site(was)
 
 
+def moved_on(was, now):
+    """Is this another video or search than the one that was left? A page adds something behind the question mark by itself; what stood there and says something else now was he."""
+    was, now = (dict(urllib.parse.parse_qsl(at[3], True)) for at in (was, now))
+    return any(now[x] != was[x] for x in was.keys() & now.keys())
+
+
 def went(me, desktop, was):
     """He was brought somewhere else."""
     now = spot(me.window)
@@ -489,7 +496,7 @@ def went(me, desktop, was):
     def back():
         here = desktop.current()
         at = here and spot(here.read())
-        if not at or at[0] != now[0] or now[1] and at[1] != now[1] or was[:2] == now[:2] and at[:3] != now[:3]:
+        if not at or at[0] != now[0] or now[1] and at[1] != now[1] or was[:2] == now[:2] and (at[:3] != now[:3] or moved_on(now, at)):
             raise Left("You have gone somewhere else since, so I stay here.")
         if was[:2] == now[:2]:
             here.travel("back")
@@ -825,7 +832,16 @@ def carry_home(b, a):
         if e.errno != errno.EXDEV:
             raise
         os.rename(b, b)                 # on another drive it has to be copied. This moves nothing, and Windows refuses it for a file that is open
-        shutil.move(b, a)
+        if os.path.isdir(b):
+            shutil.move(b, a)
+            return
+        import system
+        try:
+            shutil.copy2(b, a)
+            system.left_behind(b)
+        except OSError:                 # a disk that is full, or a program that opened it just now: one of it stays, where it was
+            os.path.exists(b) and system.unmade(a)
+            raise
 
 
 def files(host, pairs, said, ask=None, **more):

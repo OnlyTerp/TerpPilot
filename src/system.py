@@ -656,6 +656,19 @@ def under(path, top):
     return (path + "\\").startswith(top.rstrip("\\") + "\\")
 
 
+def shows(path, program, title):
+    """Does this window show that file or folder? "Meeting notes - Chrome" is not notes.txt: it counts by its whole name with the ending, or when nothing else but the program stands beside it."""
+    (stem, ext), title, folder = os.path.splitext(os.path.basename(path).casefold()), title.casefold(), os.path.isdir(path)
+    if folder:
+        stem, ext = stem + ext, ""
+    if ext in (".exe", ".lnk"):                 # an app that runs already only comes to the front
+        return program.casefold() == stem + ".exe" or bool(re.search(rf"(?:^| [-\u2013\u2014] ){re.escape(stem)}$", title))
+    if not stem or folder != (program.casefold() == "explorer.exe"):
+        return False
+    alone = re.fullmatch(rf"[*\u25cf\u2022 ]*{re.escape(stem)}(?: and \d+ more tabs?)?(?: +[-\u2013\u2014] +(?:(?! [-\u2013\u2014] ).)+)?", title)
+    return bool(ext and re.search(rf"(?<!\w){re.escape(stem + ext)}(?!\w)", title) or alone and program.casefold() not in reflex.BROWSERS)
+
+
 class Files:
     """What is in his usual folders, kept in memory. Windows says which folder changed, and only that one is looked at again."""
     ask = None                                  # a test can put a stand-in here for the question to the Windows index
@@ -910,6 +923,33 @@ def cleared(folder):
             do(path)
     shutil.rmtree(folder, onerror=again)
     return not os.path.lexists(folder)
+
+
+def unmade(path):
+    """Takes away a copy that was made a moment ago: a scanner may be looking at it, and it can be write-protected like the first one. Is it gone?"""
+    with contextlib.suppress(OSError):
+        os.chmod(path, stat.S_IWRITE)
+        patient(lambda: os.remove(path), .6)
+    return not os.path.lexists(path)
+
+
+def left_behind(path):
+    """Deletes the first one, after it was copied. Write-protected is no reason to stay: that does not stop a file from moving on one drive either. OSError: it is still there, as it was."""
+    with contextlib.suppress(FileNotFoundError):        # somebody else took it away meanwhile, and the copy is all there is
+        try:
+            return patient(lambda: os.remove(path), .3)
+        except FileNotFoundError:
+            raise
+        except OSError:
+            mode = os.stat(path).st_mode
+        os.chmod(path, stat.S_IWRITE)
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            raise
+        except OSError:
+            os.chmod(path, mode)
+            raise
 
 
 def round_and_round(top, to):
@@ -1781,10 +1821,11 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if starts(path):
             if not self.host.approve(f"Run {os.path.basename(path)}", "This file is a program"):
                 raise Declined("the user said no, so it was not opened")
-        before, stem = {x[0]: x[3] for x in self.windows()}, os.path.splitext(os.path.basename(path))[0].casefold()[:30]
+        was = self.windows()
+        before, stem = {x[0]: x[3] for x in was}, os.path.splitext(os.path.basename(path))[0].casefold()[:30]
         start()
         new = lambda: next((x[0] for x in self.windows() if x[0] not in before or before[x[0]] != x[3] and stem in x[3].casefold()), None)
-        open_ = next((h for h, title in before.items() if len(stem) > 2 and re.search(rf"(?<!\w){re.escape(stem)}(?!\w)", title.casefold())), None)
+        open_ = None if app else next((x[0] for x in was if shows(path, x[2], x[3])), None)
         if not until(new, 2.5 if open_ else 6, .04):
             if open_ and u.IsWindow(open_):     # it was open already, and a folder or a document does not open twice
                 return self.front(open_)
@@ -1951,7 +1992,12 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if not self.host.approve(f"Rename {len(pairs)} file{'s' * (len(pairs) != 1)}", "\n".join(show)):
             raise Declined("the user said no, so nothing was renamed")
         with self.noting(step, "renamed") as did:
-            tidy.rename(pairs)
+            try:
+                tidy.rename(pairs)
+            except Trouble as e:                # one that could not even get its old name back has to be found again
+                did += [["move", a, b] for a, b in getattr(e, "left", ())]
+                self.files.dirty |= {os.path.dirname(b) for _, b in pairs}
+                raise
             did += [["move", a, b] for a, b in pairs]
         now = dict(pairs)
         self.every = [now.get(p, p) for p in self.whole()]
@@ -2077,8 +2123,9 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 tidy.rename([(b, a) for _, a, b in todo])
                 count, todo = len(todo), []
                 self.files.dirty |= {os.path.dirname(a) for _, a, _ in one["did"]}
-            except (OSError, Trouble, ValueError):
-                pass
+            except (OSError, Trouble, ValueError) as e:
+                now = dict(getattr(e, "left", ()))
+                todo = [[kind, a, now.get(b, b)] for kind, a, b in todo]
         while todo and not self.halt:
             kind, a, *b = row = todo.pop()
             try:
@@ -2099,7 +2146,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                     no = f"There is another {name(a)} in {place(a)} now, so I left both." if os.path.exists(b[0]) else f"{name(b[0])} is not in {place(b[0])} any more."
                     ok = os.path.exists(b[0]) and (not os.path.lexists(a) or os.path.normcase(a) == os.path.normcase(b[0]))
                     os.makedirs(os.path.dirname(a), exist_ok=True)
-                    ok and self.carry(b[0], a, True)
+                    ok and self.carry(b[0], a, True, home=True)
             except (OSError, Trouble) as e:
                 self.held = self.held or isinstance(e, PermissionError) or isinstance(e.__context__, PermissionError)      # another program has it open, and that ends
                 ok, no = False, f"{name(a)} is still in the Recycle Bin. Windows did not let me take it out." if kind == "bin" and isinstance(e, PermissionError) else \
@@ -2124,8 +2171,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         self.save()
         return lost, why, count
 
-    def carry(self, a, b, move, did=None, new=None, stopped=None):
-        """Move, rename or copy one thing. What is already there is never replaced without a yes, and then it goes to the Recycle Bin. stopped: has he called it off, for who has a stop of its own."""
+    def carry(self, a, b, move, did=None, new=None, stopped=None, home=False):
+        """Move, rename or copy one thing. What is already there is never replaced without a yes, and then it goes to the Recycle Bin. stopped: has he called it off, for who has a stop of its own. home: it goes back to where it was."""
         bring = lambda x, y: poured(x, y, stopped or (lambda: self.halt))
         real, ours = lambda p: os.path.normcase(os.path.realpath(p)), False
         same = os.path.normcase(a) == os.path.normcase(b) or os.path.exists(b) and real(a) == real(b)       # the second: one of them is said through a short name or a linked folder
@@ -2169,23 +2216,22 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 raise Trouble(f"{os.path.basename(b)} already exists there by now, so I left both as they are")
             why = str(e) if isinstance(e, Trouble) else "another program has that file open" if getattr(e, "winerror", 0) == 32 else f"Windows said no: {e.strerror or e}"
             raise Trouble(f"{why}. Part of the copy is still in {os.path.basename(b)}, because Windows did not let me take it away") if stays else e if isinstance(e, Trouble) else Trouble(why)
-        if not os.path.exists(b) or os.path.isfile(b) and os.path.getsize(b) != size_ or move and not far and not same and os.path.exists(a):
+        if ours and not folder and os.path.isfile(b) and os.path.getsize(b) != size_:        # only a copy can be too short. One that moved may have grown since, as a log does
+            unmade(b)
+            raise Trouble("it did not arrive as it should, so I left the old one where it is" if move else "it did not arrive as it should")
+        if not os.path.exists(b) or move and not far and not same and os.path.exists(a):
             raise Trouble("it did not arrive as it should")
         if move and far:
-            if os.path.isdir(a):
+            if folder:
+                undo.made(self.host, b, "the copy")
                 raise Trouble("I copied the folder to the other drive and left the old one where it is")
             try:
-                patient(lambda: os.remove(a), .3)
+                left_behind(a)
             except OSError:
-                try:
-                    os.chmod(a, stat.S_IWRITE)  # write-protected, which does not stop a file from moving on one drive either
-                    os.remove(a)
-                except OSError:
-                    if ours and getattr(undo.past(self.host), "busy", False):       # on the way back nothing is noted down, and a second one there would stop the next try
-                        os.remove(b)
-                        raise Trouble("another program has that file open")
-                    undo.made(self.host, b, "the copy")
-                    raise Trouble(f"I copied {os.path.basename(a)} there, but the old one is still where it was: another program has it open")
+                if (home or getattr(undo.past(self.host), "busy", False)) and os.path.exists(a) and unmade(b):       # a second one there would stop the next try. Never when the first cannot be seen any more, as on a stick that was pulled out
+                    raise Trouble("another program has that file open")
+                undo.made(self.host, b, "the copy")
+                raise Trouble(f"I copied {os.path.basename(a)} there, but the old one is still where it was: another program has it open")
         if move:
             self.found, self.every = ([b if x == a else x for x in y] for y in (self.found, self.whole()))
             if did is not None:

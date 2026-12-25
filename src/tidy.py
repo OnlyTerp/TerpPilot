@@ -428,15 +428,23 @@ def again(a, b, wait=.6):
 
 def rename(pairs):
     """All or none. Through names nobody has, because 1 may have to become 2."""
-    between, done = [(a, os.path.join(os.path.dirname(a), f"~{os.getpid()}-{i}{os.path.splitext(a)[1]}"), b) for i, (a, b) in enumerate(pairs)], []
+    between, done, left = [(a, os.path.join(os.path.dirname(a), f"~{os.getpid()}-{i}{os.path.splitext(a)[1]}"), b) for i, (a, b) in enumerate(pairs)], [], {}
     try:
         for step in (0, 1):
             for row in between:
                 again(row[step], row[step + 1])
-                done.append((row[step], row[step + 1]))
+                done.append((row, step))
     except OSError as e:
-        for a, b in reversed(done):
-            again(b, a)
+        for row, step in reversed(done):
+            try:
+                row[0] in left or again(row[step + 1], row[step])
+            except OSError:                     # held just now: the others get their old names all the same
+                left[row[0]] = row[step + 1]
+        if left:
+            a, b = next(iter(left.items()))
+            no = Trouble(f"another program held some of them halfway: {os.path.basename(a)} is called {os.path.basename(b)} now" + f", and {len(left) - 1} more have a wrong name" * (len(left) > 1) + ". Close it there and say undo that")
+            no.left = list(left.items())        # whoever asked for it can put these back later
+            raise no
         raise Trouble("one of them is open in another program, so I renamed nothing" if e.winerror == 32 else f"Windows said no, so I renamed nothing: {e.strerror}")
 
 
