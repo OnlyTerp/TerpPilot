@@ -17,15 +17,28 @@ FILE = re.compile(r"(?<![\w/\\.:-])(?:[\w.-]+[\\/])*[\w-][\w.-]*\.(?:py|pyw|js|j
 
 
 def git(folder, *what):
-    """What git says, or None where there is no git. It never waits for its lock: the agent may be at work in there."""
-    env = dict({k: v for k, v in os.environ.items() if not k.startswith("GIT_")}, GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1")
-    try:
-        r = subprocess.run(["git", "-c", "core.fsmonitor=false", "-c", "log.showSignature=false", *what], cwd=folder, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=20, creationflags=NOWINDOW)
-    except subprocess.TimeoutExpired:
-        raise pc.Trouble(f"git took too long in {folder}")
-    except OSError:
-        return None
-    return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
+    """What git says, or None where there is no git. It never waits for its lock: the agent may be at work in there.
+    The folder's own settings can name programs for git to start, and an agent can write them: none of those runs."""
+    env = dict({k: v for k, v in os.environ.items() if not k.startswith("GIT_")}, GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="none")
+
+    def run(*a):
+        try:
+            r = subprocess.run(["git", "--no-pager", "-c", "core.fsmonitor=false", "-c", f"core.hooksPath={os.devnull}", "-c", "log.showSignature=false", *a], cwd=folder, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=20, creationflags=NOWINDOW)
+        except subprocess.TimeoutExpired:
+            raise pc.Trouble(f"git took too long in {folder}")
+        except OSError:
+            return None
+        return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
+    if what[0] != "diff":
+        return run(*what)
+    # A diff also starts the filters of the folder, and those of a repository inside it. There is no switch for all of them, so each is emptied by its name.
+    off = []
+    for key in {k for k in (run("config", "--list", "--name-only", "-z") or "").split("\0") if k.startswith("filter.")}:
+        if "=" in key or "\ufffd" in key:           # it could not be named on the command line
+            raise pc.Trouble(f"the git settings in {folder} are not safe to use")
+        if key.endswith((".clean", ".smudge", ".process", ".required")):
+            off += ["-c", f"{key}={'false' if key.endswith('.required') else ''}"]
+    return run(*off, "diff", "--ignore-submodules=dirty", *what[1:])
 
 
 def home(name, extra, named=""):
@@ -61,6 +74,58 @@ def changes(folder, since):
             files[n] = "deleted" if not os.path.lexists(path) else f"new{lines(path)}" if not plus or n in new else f"+{plus} -{minus}" if plus != "-" else "changed"
     subjects = (git(folder, "log", "-20", "--format=%s", head if base == EMPTY else f"{base}..HEAD") or "").splitlines() if head and base != head else []
     return dict(files=files, before=before, git=True, base=base, branch=(git(folder, "branch", "--show-current") or "").strip(), commits=subjects)
+
+
+TEST = re.compile(r"(?i)(?:^|/)(?:tests?|specs?|__tests__)/|(?:^|/)(?:test[_-][^/]*|conftest\.py|[^/]*[._-](?:test|tests|spec)\.\w+)$|(?-i:[a-z0-9]Tests?\.\w+$)")
+
+
+def sums(folder, did):
+    """The same changes in numbers: lines added and removed, how many files have no lines to count, how many are not committed, and whether tests are among them."""
+    folder, files, plus, minus, blind, seen = Path(folder), did["files"], 0, 0, 0, set()
+    diff = "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--relative", "-z"
+    rows = git(folder, *diff, "--numstat", did["base"])
+    if rows is None:                            # then the list of files is not whole either
+        raise pc.Trouble(f"git could not compare the files in {folder.name}, so I do not know what changed there")
+    for row in rows.split("\0"):
+        a, _, rest = row.partition("\t")
+        b, _, n = rest.partition("\t")
+        if n in files:
+            seen.add(n)
+            plus, minus, blind = (plus, minus, blind + 1) if a == "-" else (plus + int(a), minus + int(b), blind)
+    for n in files.keys() - seen:               # git does not know these yet
+        found = re.search(r"\d+", files[n])
+        plus, blind = plus + int(found[0] if found else 0), blind + (not found)
+    head = (git(folder, "rev-parse", "--verify", "-q", "HEAD") or "").strip() or EMPTY
+    known = set((git(folder, "ls-files", "-z") or "").split("\0"))
+    loose = {n for n in (git(folder, *diff, "--name-only", head) or "").split("\0") if n in files} | {n for n in files if n not in known and os.path.lexists(folder / n)}
+    return dict(plus=plus, minus=minus, blind=blind, loose=len(loose), tests=any(map(TEST.search, files)))
+
+
+def told(folder, did, name, since, still=False, others=()):
+    """Two sentences for "what did the login one change". others: agents that worked in that folder as well."""
+    import workers
+    folder, files, n = Path(folder), did["files"], len(did["files"])
+    many = lambda k, what: f"{k} {what}{'s' * (k != 1)}"
+    lead = f"{name} is still at work: " if still else f"{name}: "
+    who = f"{' and '.join(others[:2])} worked in that folder too, so some of it may not be from this one" if others else "somebody else may have changed some of it too"
+    if not did["git"]:
+        why = f"git cannot read {folder.name}" if any((p / ".git").exists() for p in (folder, *folder.parents)) else f"{folder.name} is not a git repository"
+        return f"{lead}{why}, so I only see that {many(n, 'file') if n else 'no file'} {'was' if n < 2 else 'were'} written there since {since}. " + (f"I cannot tell which lines, and {who}." if n else "A deleted file would not show.")
+    x = sums(folder, did)
+    if not n:
+        return f"{lead}git sees no change in {folder.name} since {since}." + (f" {many(did['before'], 'file')} there had changes from before that." if did["before"] else "")
+    # A file can have any name, also one that reads like an order, so only plain ones are said.
+    size = lambda f: sum(map(int, re.findall(r"\d+", files[f])))
+    top = [Path(f).name for f in sorted(files, key=lambda f: (-size(f), f)) if re.fullmatch(r"[\w.-]{1,40}", Path(f).name) and not workers.private(folder / f)][:2]
+    named = "" if not top else f", {'mostly' if n > len(top) else 'namely'} {' and '.join(top)}"
+    lines_ = f"{many(x['plus'], 'line')} added and {x['minus']} removed" + (f", not counting {many(x['blind'], 'file')} without lines" if x["blind"] else "")
+    c = len(did["commits"])
+    commits = "20 commits or more" if c > 19 else many(c, "commit")
+    kept = "nothing is committed" if x["loose"] == n else f"all of it is committed, in {commits}" if not x["loose"] else f"{x['loose']} of the {n} files {'is' if x['loose'] == 1 else 'are'} not committed yet"
+    if x["loose"] == n and c:
+        kept = f"there {'is' if c == 1 else 'are'} {commits}, but every one of these files has changes that are not committed"
+    return (f"{lead}git shows {many(n, 'file')} changed in {folder.name} since {since}{named}, with {lines_}, and {'tests are among them' if x['tests'] else 'no tests among them'}. "
+            f"{kept[0].upper()}{kept[1:]}, and {who}.")
 
 
 def stamp(path):
