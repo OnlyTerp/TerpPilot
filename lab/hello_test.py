@@ -11,7 +11,8 @@ sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import hello, reflex, tongue
 from hello import Hello
 good = bad = 0
-hello.online, hello.slow = lambda: True, lambda: False          # not whatever this PC happens to have
+SLOW = hello.slow
+hello.online, hello.slow, hello.agents = lambda: True, lambda: False, lambda: True          # not whatever this PC happens to have
 
 
 def check(name, ok, seen=""):
@@ -183,6 +184,18 @@ def news():
     h.addons["guide"] = Fake(going=lambda: True); check("while it shows him the steps, 'what now' is about the next one", act("what now") is None); h.addons["guide"] = None
     at[0] = 3; check("later they are about what he sees", not any(map(act, asked)), [x for x in asked if act(x)])
 
+    at[0] = 0; h.addons["follow"] = Fake(going=lambda: True); check("nor while they follow a video together", act("what now") is None); h.addons["follow"] = None
+    H.noted("explain recursion", dict(status="answer", steps=[]))
+    check("right after an answer they are about that answer", not any(map(act, ("give me an example", "what should I do next", "how does this work", "what now"))) and act("what can I say") == "ideas", [act(x) for x in asked])
+    H.talked = time.time() - 61; check("and a minute later no more", act("give me an example") == "ideas"); H.talked = 0.0
+
+    # a page or a film can have one of its own
+    own = page("https://shop.example/", [("Button", "Start the tour", ""), ("Button", "Skip intro", "")]); on = lambda text, w: (setattr(h, "asked", text), H.quick(reflex.plain(text), w) or {})[1].get("act")
+    check("a tour on the page is the page's", on("start the tour", own) is None and on("skip the intro", own) is None, (on("start the tour", own), on("skip the intro", own)))
+    check("ours can still be had there", on("show me around", own) == on("start the tour again", own) == "around" and on("no more tips", own) == "skip", [on(x, own) for x in ("show me around", "start the tour again", "no more tips")])
+    plain = page("https://nowhere.example/"); check("and where there is none it is ours", on("start the tour", plain) == "around" and on("skip the intro", plain) == "skip", [on(x, own) for x in ("show me around", "start the tour again", "no more tips")])
+    plain.snapshot = None; at[0] = 3; check("a page nobody has read yet: ours only for somebody new", on("start the tutorial", plain) is None); at[0] = 0; check("who gets it", on("start the tutorial", plain) == "around"); at[0] = 3
+
     # back to the introduction
     for x in ("Show me around again.", "show me around", "can you give me the tour again", "start the introduction over", "bring back the tips"): check(f"the way back: {x}", act(x) == "around", act(x))
     for x in ("show me around Rome", "show me the introduction of this paper", "give me tips for Rome"): check(f"is none: {x}", act(x) is None, act(x))
@@ -210,6 +223,13 @@ def news():
     quiet = Hello(host()); quiet.host.s.voice.kind = "none"; note = page("", app="notepad.exe"); check("typing only: no dictation", "type everything I say" not in quiet.ideas(note) and "type everything I say" in H.ideas(note), quiet.ideas(note))
     check("nothing that makes the bar disappear comes first", H.three(page("https://www.youtube.com/watch?v=aaaaaaa"))[0] == "turn it down a bit")
     check("no agents of his to somebody who has none yet", "what are my agents doing" not in H.anywhere()); at[0] = 3; check("later it is", "what are my agents doing" in H.anywhere()); at[0] = 0
+
+    hello.agents = lambda: False; check("no Claude Code, no agents of its own", not any("agent" in x for x in H.anywhere()) and "agent" not in H.serve(dict(do="hello", act="ideas"), None), H.anywhere()); hello.agents = lambda: True
+    was = hello.parts.now
+    try:
+        for model, want in (("qwen3:8b", True), ("gpt-oss:120b-cloud", False)):
+            hello.parts.now = lambda setup=None: dict(brain=dict(use="local", model=model)); check(f"{model}: {'on this PC' if want else 'needs the internet'}", SLOW() is want)
+    finally: hello.parts.now = was
 
     # the first request went wrong
     r = dict(status="error", say="The model did not answer.", steps=[]); h.s.active = "draw me how a rocket flies"

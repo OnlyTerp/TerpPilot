@@ -12,6 +12,7 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+import accounts
 import parts
 import reflex
 import silent
@@ -63,6 +64,10 @@ SKIP = re.compile(r"(?:(?:skip|stop|no|no more|hide|drop|turn off|enough) (?:the
 NEW = re.compile(rf"(?:ok(?:ay)? |so |and )?(?:help me|(?:and )?(?:what now|now what)|what (?:can|should|do) i (?:say|do|ask|try)(?: (?:now|next|first|here|with (?:this|it)))?|how (?:does this(?: thing)?|do you) work{HERE}?|how do i (?:start|begin|use (?:this|it))|where do i (?:start|begin)|"
                  r"(?:give me )?(?:a|an|some) (?:hint|examples?|ideas?)|i(?:'m| am) (?:lost|stuck|new(?: here)?)|i (?:don't|do not) know what to (?:do|say|ask|try))")
 AROUND = re.compile(r"(?:show me (?:around|the ropes)|(?:give me|start|do|restart|repeat|replay|show me|bring back|go through|turn on) (?:the |your |a |those )?(?:tour|intro|introduction|tutorial|first steps|tips))(?: (?:again|over|once more|one more time|back on|from the (?:start|beginning)))*|introduce yourself(?: again)?")
+# Of these a page or a film can have its own, and right after an answer these are about that answer
+OWN = re.compile(r"\b(?:tour|intro|introduction|tutorial|first steps|tips|hints|suggestions|examples)\b")
+BACK = re.compile(r"\b(?:again|over|once more|one more time|back|repeat|replay|restart|yourself|around|ropes)\b")
+ON = re.compile(r"(?:.* )?(?:help me|what now|now what|what (?:should|do) i .*|how does this .*|(?:hint|examples?|ideas?)|lost|stuck|know what to do)")
 # How the planner says that it has no idea what was meant. A real question ("Which marketplace?") is not one of these.
 # "I couldn't get that page" or "What would you like me to do with it?" is none either.
 LOST = re.compile(r"(?i)\b(?:(?:didn't|did not|couldn't|could not|don't|do not) (?:quite |really )?(?:(?:catch|understand|make out|make sense of)\b|(?:get|follow) (?:that|it|what you \w+)(?=\W*(?:$|[.,;?!]))|know what (?:you|that) mean)|(?:what would you like(?: me)? to do|what do you want me to do)(?=\W*$)|not sure what (?:you|that)|"
@@ -87,9 +92,15 @@ def online():
 def slow():
     """Does a model on this PC do the thinking? That can take a minute the first time, and a small one cannot draw."""
     try:
-        return parts.now()["brain"]["use"] == "local"
+        m = parts.now()["brain"]
+        return m["use"] == "local" and not parts.cloud(m)
     except (parts.Wrong, KeyError, TypeError):
         return False
+
+
+def agents():
+    """Is Claude Code on this PC? Agents of its own run on nothing else."""
+    return bool(accounts.program("claude"))
 
 
 def short(text):
@@ -139,6 +150,7 @@ class Hello:
         self.level, self.skip = lambda: LESSONS, lambda: None       # until begin(): nobody is taught anything
         self.shown, self.counts, self.given = "", False, []
         self.missed = 0                             # how many failed before anything worked
+        self.talked = 0.0                           # when a question of his was last answered
         self.quiet, self.scrolls, self.typed, self.greeted, self.asked = 0.0, [], 0, 0.0, 0.0
         try:
             self.told_ = [str(x) for x in json.loads(self.file.read_text("utf-8"))]
@@ -217,7 +229,7 @@ class Hello:
         return [text for need, text in SURE if not need or need in self.host.addons]
 
     def anywhere(self):
-        out, sure = [text for need, text in ANYWHERE if (not need or need in self.host.addons) and not (self.teaching and text in LATER)], self.sure()
+        out, sure = [text for need, text in ANYWHERE if (not need or need in self.host.addons) and not (self.teaching and text in LATER) and (need != "workers" or agents())], self.sure()
         if not online():
             return sure + [x for x in out if x not in sure and slow() and "YouTube" not in x]
         return sure + [x for x in out if x not in sure] if slow() else out
@@ -305,20 +317,32 @@ class Hello:
     def quick(self, text, window):
         said = getattr(self.host, "asked", text)       # as he said it: "what now" without its "now" is nothing, and other languages need their accents
         does = lambda act, **more: dict(do="hello", act=act, **more)
-        if AROUND.fullmatch(text) or asks("around", said):
+        if AROUND.fullmatch(text) and not self.theirs(text, window) or asks("around", said):
             return does("around")
-        if SKIP.fullmatch(text) or text == "skip" and time.time() - self.greeted < 25 or asks("skip", said):
+        whole = " ".join(words.clean(said))         # "no more tips" is "more tips" without its "no"
+        if (SKIP.fullmatch(text) or SKIP.fullmatch(whole)) and not self.theirs(text, window) or text == "skip" and time.time() - self.greeted < 25 or asks("skip", said):
             return does("skip") if self.teaching else None
         if ELSE.fullmatch(text) or (MORE.fullmatch(text) or asks("more", said)) and time.time() - self.asked < 40:
             return does("more")
         if CAN.fullmatch(text) or asks("help", said):
             return does("ideas")
-        return does("ideas", more=True) if self.teaching and not self.busy() and (NEW.fullmatch(text) or NEW.fullmatch(" ".join(words.clean(said))) or asks("new", said)) else None
+        if not self.teaching or self.busy():
+            return None
+        just = time.time() - self.talked < 60
+        if just and (ON.fullmatch(text) or ON.fullmatch(whole)):
+            return None                             # "give me an example", right after something was explained
+        return does("ideas", more=True) if NEW.fullmatch(text) or NEW.fullmatch(whole) or not just and asks("new", said) else None
 
     def busy(self):
         """While it shows him something step by step, "what now" is about the next step."""
-        guide = self.host.addons.get("guide")
-        return bool(guide and getattr(guide, "going", bool)())
+        return any(a and getattr(a, "going", bool)() for a in map(self.host.addons.get, ("guide", "follow")))
+
+    def theirs(self, text, window):
+        """"Start the tour" or "skip the intro", where the page or the film in front has one: then that is meant. Not read yet, it is ours only for somebody new."""
+        word = OWN.search(text)
+        if window is None or not word or BACK.search(text):
+            return False
+        return bool(re.search(rf"\b{word[0]}\b", window.text.casefold())) if getattr(window, "snapshot", None) else not self.teaching
 
     def at(self, window):
         """How a sentence about this window begins: "On YouTube, try", "In Word, try", or just "Try"."""
@@ -393,6 +417,7 @@ class Hello:
         about = any(s.get("do") == "hello" for s in steps)
         # talk alone is no lesson, but the answer to something it offered itself is
         self.counts = not about and (r["status"] == "done" or r["status"] == "answer" and bool(self.shown) and words.same_start(words.clean(self.shown), words.clean(goal)))
+        self.talked = time.time() if r["status"] == "answer" and not about else 0.0
         if self.told_ is None or self.teaching or about or r["status"] not in ("done", "answer"):
             return
         self.scrolls = [t for t in self.scrolls if time.time() - t < 60] + [time.time()] * any(s.get("do") == "scroll" for s in steps)
