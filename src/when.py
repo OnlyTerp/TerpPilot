@@ -239,6 +239,9 @@ def row(step, now):
     except ValueError:
         raise ValueError("that is not a date")
     out["at"] = at(date, clock) if date else following(dict(clock=clock, days=SPANS["daily"]), now)
+    today = date or dt.datetime.fromtimestamp(now).date()
+    if at(today, clock) <= now < (again := at(today, clock, 1)):       # the night the clocks go back has this time twice, and only the first one is over
+        out["at"] = again
     if out["at"] <= now:
         raise ValueError("that time is already over")
     if out["at"] > now + FAR:
@@ -246,8 +249,9 @@ def row(step, now):
     return out
 
 
-def at(date, clock):
-    return dt.datetime.combine(date, dt.time(*map(int, clock.split(":")))).timestamp()
+def at(date, clock, fold=0):
+    """fold=1: the second time it is this late, where the clocks go back."""
+    return dt.datetime.combine(date, dt.time(*map(int, clock.split(":")), fold=fold)).timestamp()
 
 
 def following(t, after):
