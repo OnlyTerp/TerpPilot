@@ -45,9 +45,9 @@ from brain import DEFAULT, THINKER
 from pilot import whole
 
 NOWINDOW = 0x08000000
-WORK = Path.home() / "TerpPilot"
+HOME = Path(os.path.realpath(Path.home()))      # where it really is: some have moved it to another drive and left a link, and real() below follows that. What is private is told by this
+WORK = HOME / "TerpPilot"
 TOOLS = WORK / ".tools"
-HOME = Path.home()
 CAP, KEEP, LINGER = 6, 2, 600       # working at once; finished ones kept awake for a follow-up, and for how many seconds
 LONGEST = 3600                      # seconds that one command of an agent may take. How long the whole job may take is a setting, see LIMITS in meter.py
 SHOWN = 2 * 86400           # seconds: how long results stay known
@@ -194,12 +194,13 @@ def printed(raw):
 
 
 def follow(out, p, job, seconds):
-    got = []
+    got, cut = [], []
 
     def read():
         with open(out, "rb", 0) as f:
             while piece := f.read(65536):
                 got.append(piece)
+                cut[:] = cut or got[200:-200]
                 del got[200:-200]                   # a command that never stops printing must not fill the memory
     t = threading.Thread(target=read, daemon=True)
     t.start()
@@ -210,6 +211,8 @@ def follow(out, p, job, seconds):
     t.join(5)
     for h in (p.thread, p.process):
         k.CloseHandle(w.HANDLE(h))
+    if cut:                     # half a letter on either side of the gap would make a whole line of UTF-8 look like the console's own way of writing
+        got[199], got[200] = re.sub(rb"[\xc0-\xff][\x80-\xbf]{0,3}$", b"", got[199]), got[200].lstrip(bytes(range(0x80, 0xc0)))
     return None if late else code.value, printed(b"".join(got))
 
 
@@ -248,6 +251,7 @@ def toolbox():
 
 # ---- what is his alone --------------------------------------------------------
 PRIVATE = [HOME / n for n in ("AppData", ".ssh", ".aws", ".azure", ".gnupg", ".kube", ".docker", ".config", ".claude", ".claude.json", ".codex", ".gemini", ".grok", ".omp")] + [Path(__file__).resolve().parents[1] / "data"]
+PRIVATE += [x for p in PRIVATE if (x := Path(os.path.realpath(p))) != p]          # one of them alone can be such a link too
 SECRET = re.compile(r"(?i)^(\.env(?!\.(example|sample|template)$).*|.*\.(pem|key|pfx|p12|kdbx|ppk|jks|keystore)|id_(rsa|dsa|ecdsa|ed25519).*|\.?credentials?(\..*)?|(client_)?secrets?(\..*)?|(auth|access|refresh)?[-_]?tokens?(\.(json|txt|yaml|yml))?|"
                     r"cookies(\.\w+)?|login data.*|web data|\.netrc|_netrc|\.npmrc|\.pypirc|\.git-credentials|wallet\.dat|passwords?(\..*)?|seed[-_ ]?phrase.*)$")
 SPAWNERS = {".exe", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".msi", ".lnk", ".reg", ".scr", ".com", ".hta", ".jar", ".py", ".pyw", ".url"}
@@ -256,6 +260,8 @@ SCRIPTS = SPAWNERS | {".mjs", ".cjs", ".ts", ".sh", ".wsf"}         # what an ag
 
 def copied(a, b):
     """A read-only file gives a copy that can be written: else the next fresh copy could not go over it, and it would stay when the folder is emptied."""
+    if os.path.exists(b):                       # one from before this was so
+        os.chmod(b, 0o600)
     shutil.copy2(a, b)
     os.chmod(b, 0o600)
 
@@ -593,7 +599,7 @@ class Worker:
                     d.update(name=self.known, private=True, ask="", said="", result="", details="", had=[], did=[])
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.with_suffix(".new").write_text(json.dumps(d), "utf-8")
-                os.replace(file.with_suffix(".new"), file)
+                pc.patient(lambda: os.replace(file.with_suffix(".new"), file))
         except OSError as e:
             self.team.log(f"not written down: {e!r}")
 
@@ -827,7 +833,7 @@ class Worker:
         if name == "WebFetch":
             return f"Reading {urlsplit(str(a.get('url'))).netloc.removeprefix('www.')}"
         return {"WebSearch": f"Searching for {a.get('query')}", "Read": f"Reading {file}", "Write": f"Writing {file}", "Edit": f"Changing {file}", "Glob": "Looking through files",
-                "Grep": f"Looking for {a.get('pattern')}", "mcp__pc__run": str(a.get("why") or "Running a command"), "mcp__pc__move": f"Moving {len(a.get('moves') or [])} files",
+                "Grep": f"Looking for {a.get('pattern')}", "mcp__pc__run": str(a.get("why") or "Running a command"), "mcp__pc__move": f"Moving {len(a.get('moves') or [])} file{'s' * (len(a.get('moves') or []) != 1)}",
                 "mcp__pc__delete": "Asking about deleting files", "mcp__pc__split": f"Handing out {len(a.get('parts') or [])} parts", "mcp__pc__finish": "Checking the result"}.get(name)
 
     def kill(self):
@@ -910,7 +916,7 @@ class Worker:
             if name == "Glob" and re.search(r":|\.\.|^[/\\~]", str(a.get("pattern"))):
                 return "deny", "Put the folder in path and only a relative pattern in pattern.", a, None
         path = real(a[key])
-        if name == "Read" and self.claude and self.claude.session in path.parts and "tool-results" in path.parts and inside(path, HOME / ".claude/projects"):
+        if name == "Read" and self.claude and self.claude.session in path.parts and "tool-results" in path.parts and inside(path, os.path.realpath(HOME / ".claude/projects")):
             return "allow", "", a, None                 # a long answer Claude Code set aside for this very worker
         if inside(path, self.own):
             return "allow", "", a, None
@@ -1155,6 +1161,8 @@ class Worker:
         if over():                                      # stopped while they were made: whoever stopped it did not see them yet, and they would work on for nobody
             for kid in kids:
                 kid.stop()
+            if self.state in BUSY and self.kids is kids:         # it was not he who stopped it, Claude Code ended: the new one hands the parts out again
+                self.kids = []
             raise pc.Trouble("Stopped.")
         self.resting = True                             # it only waits now, so its place goes to one of its agents
         self.team.pump()
@@ -1322,7 +1330,7 @@ After a start say in a few words that an agent is on it, never that the job is d
                 x.card()
 
     def ready(self):
-        self.prepare()                                  # first, so his next job does not wait for old ones
+        threading.Thread(target=self.ahead, daemon=True).start()        # beside the rest, so his next job does not wait for old ones
         try:
             self.recall()
         except Exception as e:
@@ -1332,6 +1340,14 @@ After a start say in a few words that an agent is on it, never that the job is d
         except Exception as e:
             self.log(f"no toolbox: {e!r}")
         self.tools.set()
+
+    def ahead(self):
+        """The first one, once the planner is up. A job that comes before that starts its own, see take."""
+        def one():
+            self.prepare()
+            for claude in self.warm[:1]:
+                claude.ready.wait(20)                   # until it has started, so that the next thing to get ready does not start beside it
+        getattr(self.host, "when_up", lambda warm, over: warm())(one, lambda: self.closed)
 
     def log(self, text, **f):
         try:

@@ -11,6 +11,9 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **Point while you talk.** "This", "these three" and "there" mean what your mouse was on at that word. It outlines what it understood first, and asks when two things are equally near. Try this: "Put this there."
 - **Everyday requests in five more languages, at once.** German, Spanish, French, Portuguese and Italian need no model for them any more, and what it asks you a yes for is in your language. Choose it in Settings, Language. Try this: "Weck mich morgen um halb acht."
 - **Captions on anything that plays.** Small white lines at the bottom of the screen, made on your PC, also translated into English. They stay until you stop them or it goes quiet. "Hear what the PC plays" has to be on in Settings. Try this: "Put captions on this video."
+- **Your own names for apps, and the apps you prefer.** Tell it once, and "my editor" or "my music app" opens without a model. Try this: "Remember that when I say the studio I mean OBS."
+- **It notices what you ask for again and again,** such as the same app at nine on four days, and has a routine or a time for it ready when you ask. It never brings it up and never does it by itself. It keeps counts on your PC for 30 days, and "stop noticing" deletes them. Try this: "What have you noticed?"
+- **Ask about one thing it knows, or erase just that.** One question shows every note that would go. The Memory page has a search. Try this: "What do you know about my dog?"
 - **It presses what moves.** One target after another as they appear, without a model. Try this: "Press the green ones, not the red ones."
 - **Firefox, and browsers made from it.** From about version 143 on. Tabs, pages and scrolling work much as they do in Chrome. What is missing there is under Known gaps. Try this: "Go to the tab with my mail."
 - **Your terminals.** It types into Git Bash and into the Windows Terminal tab you see while you work in another window, and shows you the text first. Never into vim, less or a question for a password. Try this: "Paste that into the terminal."
@@ -46,10 +49,21 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **Its name can stand in front of anything, and an uh in the middle does no harm.** "Hey TerpPilot, uh, next song."
 - **Programs that ignore keys sent in the background now hear many of them.** The others come to the front for a moment. You are told why the first time, and you are put back where you were.
 - **It uses what stands anywhere on a long page,** not only the part you see, and finds something far up in a long chat several times faster. If it runs out of time, it says how far back it looked.
+- **A round for security and privacy.** Many more kinds of keys, and passwords and codes in six languages, stay out of the logs. An app or a chat on your private list is not asked and not named any more. A spoken yes answers one question only, and one that you can have known of. While others see your screen a reminder only says that there is one; what it is about comes afterwards. A key goes to its own service only, and an address on the internet gets https.
+- **Less waiting between your last word and the action.** Without a graphics card a short phrase is recognised in about half the time, with nearly as many words right (it was measured with 531 sentences, see [the pull request](https://github.com/OnlyTerp/TerpPilot/pull/59)). Programs that open are noticed sooner, a question for the stronger model is passed on at once, and "turn it down, I can't hear myself think" no longer waits for a model.
 - **With a model on your own PC the first answer after a start comes in about half the time.**
 - **One broken part no longer takes anything else down.** It costs its own answer only. You are told once which part it is, and `doctor.py` names it with what is wrong.
+- **You can talk sooner after a start, and what is over gives its memory back.** Talk no longer waits for the model for hard questions. A speech model you swapped for another one, the settings window you closed and old steps of undo are let go, and the installer leaves out about 70 MB that nothing uses.
 - **It can stay open for days.** After your PC slept it comes back by itself, and a question that was open is asked again.
 - Undo brings back deleted files also when you have deleted a lot since, and while another program is using the Recycle Bin.
+- **Stop always frees the model.** If Claude or ChatGPT was running but said nothing any more, every later request waited behind it. After ten seconds it is replaced now.
+- "Undo that" says what cannot be taken back, such as forms that went out, and no longer undoes something older instead.
+- After a crash in the middle of a long list, the question before the next try says how many of its rows went into that form already.
+- "Copy for a report" says where in the program it went wrong, with the version. It never holds a name, a path or a text of yours.
+- It only plays 2048 on a page that is a 2048.
+- It understands more of how people talk, in six languages: words taken back, several requests in one breath, half sentences, stutters, an accent, spoken addresses, "one point five hours". A television in the room holds it up for less long. No real voices were used to check this, only written sentences.
+- With ElevenLabs as the ears, the names you put under "Your words" in the settings are sent there as hints. Before, only names from the window in front were. What is in `words.txt` and your notes stays on your PC.
+- More programs that let others onto your PC are only opened after your yes, among them Parsec, NoMachine and LogMeIn.
 - The e-mail address of your Claude account is only typed or passed on after your yes.
 - Jobs that need several looks at a web page go on sooner. It notices when a page has stopped changing instead of waiting a fixed time, and when the page changes while it is thinking, it looks again instead of pressing on the old one.
 - On a busy PC the second half of a sentence could be put aside and never come back.
@@ -57,18 +71,26 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - Asked for something that was so already, like a window that is on that monitor, it now tells you. Before, nothing moved and nothing was said.
 - "Pause the music", "next song" and "louder" work at once while something else is being done, instead of after it.
 - "Doom scroll for me" and "scroll through my feed" begin at once, without asking a model.
+- **Lists arrive whole in editors that make them by themselves.** Many show a dot for a dash and begin the next line with its sign on their own. Before, the signs stood there twice, or it said that the text had not arrived although it had.
 - **The bar says how it ended and what helps.** A check, a question mark when it could not see whether it worked, a cross, or a square when you stopped it. Every failure has the button for just that: Windows' microphone page, Try again, Sign in, Type or the voices. A thin line shows how far a list, a routine or a lesson is, and with the mouse on the bar you see what you asked and the last steps.
-- **A small Undo beside the bar** for a few seconds after something that can be taken back. It does what "undo that" does.
+- **A small Undo beside the bar** for a few seconds after something that can be taken back. It does what "undo that" does, says what it takes back, and says so when it did nothing.
 - **A question can be judged in a second.** What it does, to whom and for how much stand out, and it says how many lines there are still to read.
+- **A click that was meant for Stop no longer answers a question.** Yes stands where Stop was, so a click there counts only once the mouse has moved. "Be quiet" together with something else leaves an open question open as well.
 - Short sounds when a call is open and nobody says it aloud: it needs you, it is done, it did not work.
 - In TerpPilot's window, Remove and Forget ask once more, long lists start short, and History can show only what went wrong. All of it can be read with a screen reader, in a contrast theme and at twice the size.
-- **A hunt through the whole program for mistakes.** About a hundred were made to happen first and then repaired, each with a test of its own. The ones you would have noticed most:
+- **A hunt through the whole program for mistakes.** More than a hundred and fifty were made to happen first and then repaired, each with a test of its own. The ones you would have noticed most:
 - Settings, routines, plans, timers, calendars, window layouts and sticky notes could be gone, or start again from the first day, when a virus scanner looked at their file just as the PC started. It tries again for a moment now, and never writes over a file that it could not read.
 - "Stop", a yes or no, and what you type work while a call is still coming up. What you had asked for before a call dropped is no longer let go when the next one is slow to start.
 - "No cookies" pressed "Allow essential and optional cookies" on some pages.
 - On a PC in Russian, Japanese or another script that is not Latin, apps, windows, headphones and videos were mixed up, and the wrong file could be attached.
 - Numbers as half of the world writes them: 3,5 in a chart was drawn as 35, a right sum such as "1.25 x 1.25 = 1.5625" was marked as wrong in a letter, and a sheet that turned 1,5 into 15 was told as filled in.
 - "Tomorrow from six to ten am" is the morning, "1:20 h" of a recording is an hour and twenty minutes, and a "stop" at the very end of a job no longer slows down the next one.
+- "Am I free tonight from one to seven" is about the coming night, and a total that lacks a zero is not "corrected" to nonsense.
+- "You do the rest" writes a birthday of 85 as 1985, and a price of .75 stays .75.
+- "Start recording" tells you when the recording is paused, and "unmute my mic" opens every microphone it had muted in OBS.
+- A backup keeps the copy it had when a virus scanner holds the new one, and undo says so when a backup's time is over.
+- A key of another service that you name to the setup moves to that service. In a hotel's Wi-Fi you are told to sign in there first, not to switch the router off.
+- "What came in" shows all of it, without what is settled by now. The Usage page counts no night with the lid closed as a call.
 - Dictation: ".NET", "C++" and "vitamin A" stay as you said them, and a word of your own beside a small one no longer swallows it.
 - Undo, or an agent, that moved a file which was open in another program left a second copy of it.
 - Without Cua Driver, the part that clicks and types, TerpPilot did not start at all. Now it talks, and says what is missing when a window is needed.
@@ -95,6 +117,30 @@ The biggest step so far. It understands what you point at, speaks five more lang
 ### Thanks
 
 - [giBiLatoR](https://github.com/giBiLatoR) for keys that arrive once and as they were meant, also while you hold ctrl or shift for something else, and for measuring ten small local models and publishing the bad results as well.
+
+## 0.4.19
+
+Setup works on PCs with an ARM chip and on a new Windows, opening the settings no longer ends TerpPilot there, and other programs can begin on an empty desktop.
+
+### Fixed
+
+- **Opening the settings ended TerpPilot on ARM PCs.** To list Windows' voices it let one of them say a letter, and Windows' oldest one crashes on such a PC when an Intel program uses it. The settings read the list now, no voice speaks for it, and on ARM PCs that voice is left out.
+- **Setup on ARM PCs** got the Python for ARM and then did not take it, because not all packages are made for it. It gets the one for Intel and AMD now, which runs there too.
+- **Setup for typing only** did not install Microsoft's Visual C++ runtime where it was missing, and then ended with an error. It installs it now, as it does with a voice.
+- **"Press Ctrl+Alt+L and talk"** was the last line of setup with the voice off as well. Then it says now: press Ctrl+Alt+K and type.
+- **A script that ran `start.cmd` and read its output** waited until TerpPilot was closed. It goes on at once now.
+- **The line that adds TerpPilot to Claude Code** named any Python, and most lack the packages for it. The settings and `python src/terppilot.py --help` give it with TerpPilot's own Python and the whole paths. If you added it before and it does not start, remove it and add it again with the new line. Started with another Python, it says that and shows the line.
+- **`act open Notepad` from another program** failed when no window was open, or all were minimized. It opens the app now. A step that needs a window still says that there is none.
+
+### Known gaps
+
+- The repairs for ARM PCs follow a report from one, made in a virtual PC. We have no ARM PC to try them on.
+- Painted letters of 10 pixels on a dark background are still hard to read: about one in five is missed.
+- If you hold shift, ctrl or alt in another program just when TerpPilot presses a key in a browser, the page can take it for shift+enter or the like, and letters can get lost. That is being repaired for the next larger version.
+
+### Thanks
+
+- [coygeek](https://github.com/coygeek) for seven reports from a new Windows on ARM, each with the cause.
 
 ## 0.4.18
 

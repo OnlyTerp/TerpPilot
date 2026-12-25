@@ -45,7 +45,7 @@ PLANS = [
     ("Claude", "Prompt is too long", "smaller part"), ("Claude", "There's an issue with the selected model (x). It may not exist or you may not have access to it.", "does not have the model I use"),
     ("Claude", "Claude Opus is not available with the Claude Pro plan. " + MARK, "does not have the model I use"),
     ("Claude", "It looks like your version of Claude Code (2.1.1) needs an update.", "Claude Code on this PC is too old. Update it"), ("Claude", "claude exited: error: unknown option '--effort'", "too old"),
-    ("Claude", "Unable to connect to API: SSL certificate verification failed (X)", "does not trust the connection to Claude"), ("Claude", "Unable to connect to API: sign in to network or proxy. " + MARK, "network wants you to sign in"),
+    ("Claude", "Unable to connect to API: SSL certificate verification failed (X)", "Windows does not trust a filter or virus scanner on the way"), ("Claude", "Unable to connect to API: sign in to network or proxy. " + MARK, "has a sign-in page, sign in there first"),
     ("Claude", "claude exited: " + MARK, "Claude Code stopped by itself. Ask me once more"),
     ("ChatGPT", codex("unauthorized", "Your access token could not be refreshed."), chatgpt.OUT), ("ChatGPT", chatgpt.OUT, chatgpt.OUT), ("ChatGPT", codex(dict(httpConnectionFailed=dict(httpStatusCode=401)), "unexpected status 401 Unauthorized:"), chatgpt.OUT),
     ("ChatGPT", codex("usageLimitExceeded", "You\u2019ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 3:45 PM."), "Your ChatGPT plan is used up for now. It resets 3:45 PM."),
@@ -56,7 +56,7 @@ PLANS = [
     ("ChatGPT", codex(dict(responseTooManyFailedAttempts=dict(httpStatusCode=429)), "exceeded retry limit, last status: 429 Too Many Requests"), "Wait a minute"),
     ("ChatGPT", codex(dict(httpConnectionFailed=dict(httpStatusCode=403)), "unexpected status 403 Forbidden:"), "does not let this account in"),
     ("ChatGPT", codex(dict(responseStreamDisconnected=dict(httpStatusCode=None)), "stream disconnected before completion:"), "broke off in the middle"),
-    ("Claude", "API Error: Rate limit reached", "Wait a minute"), ("Claude", "Unable to connect to API (UNABLE_TO_VERIFY_LEAF_SIGNATURE)", "does not trust the connection"),
+    ("Claude", "API Error: Rate limit reached", "Wait a minute"), ("Claude", "Unable to connect to API (UNABLE_TO_VERIFY_LEAF_SIGNATURE)", "Windows does not trust a filter"),
     ("ChatGPT", codex(None, "stream disconnected before completion: tls handshake eof"), "broke off in the middle"), ("ChatGPT", codex("policyCapacityUnavailable", "x"), "ChatGPT is overloaded"),
     ("ChatGPT", "the codex app is not installed", "Codex is missing on this PC. Run install.cmd again"), ("ChatGPT", chatgpt.BILLED, chatgpt.BILLED), ("ChatGPT", "codex exited", "Codex stopped by itself"),
     ("ChatGPT", "Codex still offers tools to its own agent: a, b", "Switch them off in Codex")]
@@ -152,8 +152,8 @@ def through(text, who="Claude"):
     def ask(*a): raise RuntimeError(text)
     try: line.guard(Fake(ask=ask, kill=lambda: None), (who, "api.anthropic.com", 443)).ask("Hi")
     except Exception as e: return e
-check("a certificate is told at once and not waited for", not isinstance(e := through("Unable to connect to API: SSL certificate has expired"), line.Away) and "does not trust" in brain.plainly(e), e)
-for text in ("(SELF_SIGNED_CERT_IN_CHAIN)", "(UNABLE_TO_VERIFY_LEAF_SIGNATURE)"): check(f"nor under another name: {text}", not isinstance(e := through("Unable to connect to API " + text), line.Away), e)
+check("a certificate that ran out: the clock is named, and it is asked again once the way is good", isinstance(e := through("Unable to connect to API: SSL certificate has expired"), line.Away) and "date or time of this PC" in str(e), e)
+for text in ("(SELF_SIGNED_CERT_IN_CHAIN)", "(UNABLE_TO_VERIFY_LEAF_SIGNATURE)"): check(f"something else answers, as in a hotel: {text}", isinstance(e := through("Unable to connect to API " + text), line.Away) and "sign-in page" in str(e), e)
 check("a broken line still is", isinstance(through("Unable to connect to API (ConnectionRefused)"), line.Away))
 check("whoever was asked is named", brain.plainly(through("API Error: 401", "ChatGPT")).startswith("ChatGPT") and brain.plainly(through("API Error: 401")).startswith("Claude")); line.reaches = real
 check("for a report: out of credit ran out, a long question did not", sent.wrong(brain.Down(whynot.of_service("credit", "OpenAI"))) == "It ran out" == sent.wrong(brain.Down(whynot.of_service("rate", "OpenAI"))) != sent.wrong(brain.Down(whynot.of_service("long", "OpenAI"))))

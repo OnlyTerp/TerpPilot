@@ -17,6 +17,7 @@ import gaming
 import java
 import native
 import parts
+import stage
 import terminal
 import tk
 from native import kind
@@ -40,6 +41,15 @@ def program(pid):
         return ""
 
 
+def barred(e):
+    """Did a rule on this PC or security software keep the driver from starting? What he is told then, or ""."""
+    return stage.refusal(e) or ("The security software on this PC does not let Cua Driver start, and it does the clicks and the typing. Its history says why" if parts.stopped(e) else "")
+
+
+class Handless(RuntimeError):
+    """There is no driver here, or something on this PC does not let it start. Whatever needs no window goes on without it."""
+
+
 class Hands:
     def __init__(self, session="terppilot", driver=DRIVER, spare=False):
         """spare: it may be missing. Then lack says so and how to get it, every call gives that back, and it is looked for again now and then."""
@@ -49,8 +59,8 @@ class Hands:
         threading.Thread(target=self.watch, daemon=True).start()        # first, because one can hang while it starts as well
         try:
             self.start()
-        except (OSError, EOFError, RuntimeError, ValueError):
-            self.gave_up()
+        except (OSError, EOFError, RuntimeError, ValueError) as e:
+            self.gave_up(e)
             if not spare:
                 self.closed = True
                 raise
@@ -67,11 +77,11 @@ class Hands:
         self.send(dict(jsonrpc="2.0", method="notifications/initialized"))
         self.lack = ""
 
-    def gave_up(self):
+    def gave_up(self, e):
         p, self.p = self.p, None
         if p:
             p.kill()
-        self.lack = BROKEN if Path(self.driver).is_file() else MISSING
+        self.lack = str(e) if isinstance(e, Handless) else barred(e) or (BROKEN if Path(self.driver).is_file() else MISSING)
 
     def there(self):
         """Is there a driver to ask? One that was put in meanwhile is started, so nobody has to start TerpPilot anew for it."""
@@ -89,8 +99,8 @@ class Hands:
             try:
                 self.again()
                 return True
-            except (RuntimeError, ValueError):
-                self.gave_up()
+            except (RuntimeError, ValueError) as e:
+                self.gave_up(e)
                 return False
 
     def without(self, tool):
@@ -123,9 +133,11 @@ class Hands:
                 self.trade("tools/call", self.cursor)
         except FileNotFoundError:
             self.started = 0.0              # nothing ran, so the next one need not wait
-            raise RuntimeError(MISSING)
+            raise Handless(MISSING)
         except (EOFError, OSError) as e:
-            raise RuntimeError(f"the driver does not start: {e}")
+            if why := barred(e):
+                raise Handless(why) from e
+            raise RuntimeError(f"the driver does not start: {e}") from e
 
     def send(self, message):
         self.p.stdin.write(json.dumps(message).encode() + b"\n")

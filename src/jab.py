@@ -6,7 +6,9 @@ because every question waits for the answer, and one that hangs must not hang an
 It needs nothing but Python itself. The functions are those of AccessBridgeCalls.h, which comes with every JDK.
 """
 import ctypes as c
+import html
 import json
+import math
 import os
 import queue
 import re
@@ -42,7 +44,9 @@ FIELDS, ROWS = ("Edit", "ComboBox", "Slider", "Spinner", "ProgressBar"), ("ListI
 LONG, ALL, MORE, MOST = 1000, 150, 5, 2          # letters that can be written at once; so many cells are read in any case, else those in view and a few more on both sides; seconds for one reading of a window
 KEYS = {"enter": "insert-break", "return": "insert-break", "backspace": "delete-previous", "delete": "delete-next", "del": "delete-next", "home": "caret-begin-line", "end": "caret-end-line", "left": "caret-backward",
         "right": "caret-forward", "up": "caret-up", "down": "caret-down", "ctrl+a": "select-all", "ctrl+c": "copy-to-clipboard", "ctrl+x": "cut-to-clipboard", "ctrl+v": "paste-from-clipboard", "ctrl+home": "caret-begin", "ctrl+end": "caret-end"}
-plain = lambda x: " ".join((re.sub(r"(?is)<(?:style|head).*?</(?:style|head)>|<[^<>]*>", " ", x) if re.match(r"(?i)\s*<html", x) else x).split())
+CODES = {8: "backspace", 9: "tab", 32: "space", 33: "pageup", 34: "pagedown", 35: "end", 36: "home", 37: "left", 38: "up", 39: "right", 40: "down", 127: "delete", 155: "insert",
+         224: "up", 225: "down", 226: "left", 227: "right"}             # ACCESSIBLE_VK_... in AccessBridgePackages.h, the last four from the number pad
+plain = lambda x: " ".join((html.unescape(re.sub(r"(?is)<(?:style|head).*?</(?:style|head)>|<[^<>]*>", " ", x)) if re.match(r"(?i)\s*<html", x) else x).split())
 flat = lambda x: " ".join(str(x).split()).casefold()
 coded = lambda x: x.encode("utf-16-le", "surrogatepass")         # Java counts an emoji as two letters, Python as one. So places and lengths are counted in this
 
@@ -116,7 +120,7 @@ class Thing:
 
 class Bridge:
     def __init__(self, dll):
-        self.d, self.vm, self.held, self.old, self.things, self.n, self.box, self.far, self.asked = c.CDLL(dll), 0, [], [], {}, int(10 * time.time()), None, ("", "", 0, 0), k.CreateEventW(None, False, False, None)
+        self.d, self.vm, self.held, self.old, self.things, self.n, self.box, self.far, self.asked = c.CDLL(dll), 0, [], [], {}, int(10 * time.time()), None, ("", None, 0), k.CreateEventW(None, False, False, None)
         for name, args in FUNCTIONS.items():
             getattr(self.d, name).argtypes = args
         self.d.getAccessibleChildFromContext.restype = self.d.getAccessibleParentFromContext.restype = A
@@ -324,7 +328,10 @@ class Bridge:
             return ""
         for one in all_.all[:max(0, min(all_.n, 50))]:
             held = [name for bit, name in ((2, "ctrl"), (8, "alt"), (1, "shift")) if one.held & bit]
-            if one.held & 256 or "ctrl" in held:
+            if one.held & 512:                  # a key without a letter: 40 is the arrow down then, and not a bracket
+                if ord(one.letter) in CODES:
+                    return "+".join(held + [CODES[ord(one.letter)]])
+            elif one.held & 256 or "ctrl" in held:
                 return "+".join(held + [f"f{ord(one.letter)}" if one.held & 256 else one.letter.casefold() if one.letter > " " else chr(ord(one.letter) + 96)])
         return ""
 
@@ -411,23 +418,25 @@ class Bridge:
 
     def turn(self, x, value):
         """A slider or a counter goes there step by step, as with its arrows."""
-        m, (low, high) = re.fullmatch(r"\s*(-?\d+(?:[.,]\d+)?)\s*(%?).*", value), (x.number("Minimum"), x.number("Maximum"))
-        if not m:
+        m, (low, high) = re.fullmatch(r"\s*(-?\d+(?:[.,]\d+)*)\s*(%?)\D*", value), (x.number("Minimum"), x.number("Maximum"))       # no other digits behind it: "1 000" is not 1
+        far = amount(m[1]) if m else None
+        if far is None:
             raise ValueError(f"{value!r} is not a number")
-        real = lambda v: float(v) if re.fullmatch(r"-?\d+(?:\.\d+)?", v) else None
-        far, least, most = real(m[1].replace(",", ".")), real(low), real(high)
+        real = lambda v: float(v) if re.fullmatch(r"-?\d+(?:\.\d+)?(?:E-?\d+)?", v) else None          # Java writes 1.0E7, and what is left of 0.3 after three steps of 0.1 as 2.7E-17
+        there = lambda v: v is not None and math.isclose(v, far, rel_tol=1e-12, abs_tol=1e-9)       # three steps of 0.1 are 0.30000000000000004
+        least, most = real(low), real(high)
         if m[2] and x.role == "Slider" and None not in (least, most):
             far = round(least + far / 100 * (most - least))
         if least is not None and far < least or most is not None and far > most:
             raise ValueError(f"this goes from {low} to {high}")
         acts, end = {a.casefold(): a for a in x.actions()}, time.perf_counter() + 3
         now = real(x.number())
-        while now != far:
+        while not there(now):
             if now is None or "increment" not in acts or "decrement" not in acts:
                 raise ValueError("this one cannot be moved through Java's bridge")
             x.do(acts["increment" if far > now else "decrement"])
             was, now = now, real(x.number())
-            if now == was or now is not None and (was - far) * (now - far) < 0 or time.perf_counter() > end:       # stuck, or stepped over it
+            if now == was or now is not None and not there(now) and (was - far) * (now - far) < 0 or time.perf_counter() > end:       # stuck, or stepped over it
                 raise ValueError(f"it stands at {x.number()} and does not go to {value} exactly")
 
     def cursor(self):
@@ -471,20 +480,20 @@ class Bridge:
         """The first row with these words in the long lists and tables of the last reading: its number, and that of the list. The wheel goes there, see java.py.
         After 2.5 seconds it says that there is nothing yet, and goes on there when it is asked for the same again."""
         want, end = flat(query), time.perf_counter() + 2.5
-        far = self.far if self.far[0] == want else (want, "", 0, 0)
-        self.far = "", "", 0, 0
-        for n, x in list(self.things.items()):
-            if x.role not in ("List", "Table"):
-                continue
+        long = [(n, x) for n, x in self.things.items() if x.role in ("List", "Table")]
+        which = lambda at: (at, self.rows[long[at][0] - 1]["window"], long[at][1].kind, self.size(long[at][1])[0])      # two tables can have as many rows, so it also counts which one it is
+        (said, spot, row), self.far = self.far, ("", None, 0)
+        begin, row = (spot[0], row) if said == want and spot[0] < len(long) and which(spot[0]) == spot else (0, 0)
+        for at, (n, x) in enumerate(long[begin:], begin):
             (count, cols), mark = self.size(x), len(self.held)
-            for i in range(far[3] if far[1:3] == (x.kind, count) else 0, count):
+            for i in range(row if at == begin else 0, count):
                 if want in flat(self.line(x, i, cols)[1]):
                     return [n, i, count]
                 if i % 100 == 99 or i == count - 1:
                     self.free(self.held[mark:])
                     del self.held[mark:]
                     if time.perf_counter() > end:
-                        self.far = want, x.kind, count, i + 1
+                        self.far = want, which(at), i + 1
                         return None
         return None
 
@@ -500,6 +509,14 @@ class Bridge:
                 if up.kind == "viewport" and a[3] - a[1] > b[3] - b[1] + 2:
                     out.append(((b[2] - b[0]) * (b[3] - b[1]), i, a, b))
         return max(out)[1:] if out else None
+
+
+def amount(said):
+    """1,000 and 1.000.000 and 1.000,5 have marks between the thousands, 3,5 and 0.125 have none. Nothing for what is neither, like 1.2.3. One point alone is never such a mark: 1.500 is one and a half, as Java writes it."""
+    for mark, point in ",.", ".,":
+        if re.fullmatch(rf"-?[1-9]\d{{0,2}}(?:[{mark}]\d{{3}})+(?:[{point}]\d+)?", said) and (mark == "," or said.count(".") > 1 or "," in said):
+            return float(said.replace(mark, "").replace(point, "."))
+    return float(said.replace(",", ".")) if len(re.findall("[.,]", said)) < 2 else None
 
 
 def one(want, names):

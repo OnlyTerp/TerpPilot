@@ -31,6 +31,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import parts
+import pc
 
 SERVERS = (("Ollama", 11434), ("LM Studio", 1234), ("llama.cpp", 8080), ("vLLM", 8000))
 ROOM = 32768                    # tokens. The rules alone are about 12,000
@@ -42,14 +43,14 @@ SERVICES = dict(OPENROUTER="https://openrouter.ai/api/v1", GROQ="https://api.gro
                 DEEPSEEK="https://api.deepseek.com/v1", GEMINI="https://generativelanguage.googleapis.com/v1beta/openai", AIMLAPI="https://api.aimlapi.com/v1")      # by the name of the key
 WEIGHT = {"distil-large-v3": "1.5 GB", "small.en": "480 MB", "base.en": "145 MB", "tiny.en": "75 MB",
           "large-v3-turbo": "1.6 GB", "small": "480 MB", "tiny": "75 MB"}
-DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))           # a company's proxy cannot reach this PC itself
-ODD = OSError, ValueError, LookupError, TypeError, AttributeError, http.client.HTTPException          # whatever comes back from an address where something else lives, or that is no address
+DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))           # a company's proxy cannot reach this PC itself, nor a server at home
+ODD = OSError, ValueError, LookupError, TypeError, AttributeError, RecursionError, http.client.HTTPException          # what asking a server can end in: nobody there, or something else that lives at this address, or it is no address
 
 
 def get(url, send=None, wait=2):
     ask = urllib.request.Request(url, json.dumps(send).encode() if send is not None else None, {"Content-Type": "application/json"})
     try:
-        with (DIRECT.open if parts.at_home(dict(address=url)) else urllib.request.urlopen)(ask, timeout=wait) as r:
+        with DIRECT.open(ask, timeout=wait) as r:       # only a model server of his own is asked here, and later on its brain goes past every proxy as well
             return json.loads(r.read(1 << 24) or b"{}")
     except http.client.HTTPException as e:      # another program has that port and does not speak HTTP, or only HTTPS. For whoever asks that is the same as nobody there, and it is no OSError by itself
         raise OSError(f"no web server answers there: {e!r}"[:120]) from e
@@ -57,7 +58,7 @@ def get(url, send=None, wait=2):
 
 def base(address):
     """What people type, as the address of an OpenAI-style service."""
-    address = address if "://" in address else "http://" + address
+    address = parts.full(address)
     try:
         urlsplit(address)
     except ValueError:                          # half a pair of [ ]
@@ -105,7 +106,7 @@ def roomy(root, model):
 def can(root, model):
     """What Ollama says about it: vision, thinking, ..."""
     try:
-        return get(root + "/api/show", dict(model=model)).get("capabilities") or []
+        return list(get(root + "/api/show", dict(model=model)).get("capabilities") or [])
     except ODD:
         return []
 
@@ -163,6 +164,12 @@ def others():
         if re.search(r"(?i)\b(amd|radeon|intel|arc)\b", name) and (name, gb) not in out:
             out.append((name, gb))
     return sorted(out, key=lambda c: -(c[1] or 0))
+
+
+def largest():
+    """Memory of the card that a model at home would use, in GB. NVIDIA's comes first, because the servers use that one. Graphics inside the processor have next to nothing of their own, and do not count."""
+    has = card() or max((gb or 0 for _, gb in others()), default=0)
+    return has if has > 2 else 0
 
 
 def quick(address, model):
@@ -671,14 +678,8 @@ def fetched(url, key, maker):
     ask = urllib.request.Request(url, headers={"User-Agent": "TerpPilot"} | ({"anthropic-version": "2023-06-01"} if maker == "anthropic" else {}))       # some services turn Python's own name away
     if key:                                     # a redirect to somewhere else does not take the key along
         ask.add_unredirected_header(*(("x-api-key", key) if maker == "anthropic" else ("Authorization", "Bearer " + key)))
-    with (DIRECT.open if parts.at_home(dict(address=url)) else by_script(url) or urllib.request.urlopen)(ask, timeout=8) as r:
+    with urllib.request.build_opener(parts.through()).open(ask, timeout=8) as r:          # the way the brain itself goes
         return json.loads(r.read(1 << 24))
-
-
-def by_script(url):
-    """The way out that a company's script names, as the brain itself takes it, see through() in brain.py. Nothing if there is none."""
-    way = "" if os.environ.get("HTTPS_PROXY") or os.environ.get("ALL_PROXY") else parts.scripted(urlsplit(url).hostname or "")
-    return way and urllib.request.build_opener(urllib.request.ProxyHandler(dict(http=way, https=way))).open
 
 
 def asked_at(m):
@@ -758,9 +759,11 @@ def which(have, name, now=""):
 
 
 def carried(a, was, model=""):
-    """The same kind of brain, with something else about it: what he did not name stays. But a key belongs to its service, so neither goes along when only the other one is new."""
+    """The same kind of brain, with something else about it: what he did not name stays. But a key belongs to its service, so neither goes along when only the other one is new.
+    A server of his own is no service that the name of a key could speak of: its address stays."""
     lived = lives(was["address"]) if was.get("address") else was["maker"].upper()
-    if a.key and (a.address or belongs(a.key) not in ("", lived)) or a.maker not in ("", was["maker"]):
+    says = belongs(a.key) or (re.match(r"(?:([A-Z\d]+)_API_(?:KEY|TOKEN)$)?", a.key.upper())[1] or "") if a.key else ""
+    if a.key and a.key != was["key"] and (a.address or lived and says not in ("", lived)) or a.maker not in ("", was["maker"]):
         return
     if a.address and urlsplit(far(a.address)).netloc != urlsplit(was.get("address", "")).netloc:
         return
@@ -796,6 +799,8 @@ def api(a, was=None):
         address = placed(address)
     if address:
         out["address"] = locked(address, a.yes)
+        if to := parts.bare(out):
+            print(f"    Careful with {to}: {parts.BARE[0].lower() + parts.BARE[1:]}")
     if not parts.key(key):
         print(f"    {key} is not set on this PC yet. " + (set_it(key) if a.yes else "It is the name under which Windows keeps your key. TerpPilot writes down only that name"))
         if not a.yes:
@@ -876,7 +881,7 @@ def write(tables, keep=True):
         stop(str(e).replace("setup.new.toml", "setup.toml"))
     if keep and parts.FILE.is_file():
         shutil.copyfile(parts.FILE, parts.FILE.with_name("setup.before.toml"))
-    os.replace(new, parts.FILE)
+    pc.patient(lambda: os.replace(new, parts.FILE), 5)          # a virus scanner looks at what was written just now
 
 
 def ears(device, said, languages=False):
@@ -895,7 +900,7 @@ def ears(device, said, languages=False):
         names = []
     elif languages:
         names.append(dict(small="small", tiny="tiny").get(want) or ("large-v3-turbo" if device == "gpu" else "small"))
-    os.environ.update(HF_HUB_DISABLE_SYMLINKS_WARNING="1", HF_HUB_DISABLE_TELEMETRY="1")
+    os.environ.update(HF_HUB_DISABLE_SYMLINKS_WARNING="1", HF_HUB_DISABLE_TELEMETRY="1", **parts.way_out("huggingface.co"))
     try:
         from faster_whisper import download_model
         for n in names:
@@ -903,6 +908,8 @@ def ears(device, said, languages=False):
             download_model(n)
             print("is here")
     except Exception as e:                      # a library, the network or the disk: he can do the same about all of them
+        if why := parts.unsealed(e):
+            stop(f"That did not work: {why}\n    Then run install.cmd -Keep. It goes on where it stopped.")
         stop(f"That did not work: {str(e).strip().splitlines()[0][:200] if str(e).strip() else type(e).__name__}\n    Check the internet connection and run install.cmd -Keep. It goes on where it stopped.")
 
 
@@ -921,7 +928,7 @@ def speaker(which, yes):
     if not yes and not re.fullmatch(YES, input("    Download and install it? y or n [n]: ")):
         stop("Nothing was downloaded.")
     own = parts.HERE.parent / ".venv/Scripts/python.exe"        # TerpPilot's own Python, whichever one runs this
-    if subprocess.run([str(own) if own.is_file() else sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-q", package]).returncode:
+    if subprocess.run([str(own) if own.is_file() else sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-q", package], env=os.environ | parts.way_out("pypi.org")).returncode:
         stop(f"{package} could not be installed. The lines above say why.")
     room.mkdir(parents=True, exist_ok=True)
     for f in files:
@@ -929,14 +936,14 @@ def speaker(which, yes):
             print(f"    {f}", end=" ", flush=True)
             part = room / (f + ".part")         # half a file never looks like a whole one
             try:
-                with urllib.request.urlopen(place + f, timeout=60) as r, open(part, "wb") as out:
+                with urllib.request.build_opener(parts.through()).open(place + f, timeout=60) as r, open(part, "wb") as out:
                     shutil.copyfileobj(r, out, 1 << 20)
                     if out.tell() != int(r.headers.get("Content-Length") or out.tell()):
                         raise OSError("it broke off")
             except OSError as e:
                 part.unlink(missing_ok=True)
-                stop(f"could not be downloaded: {str(e)[:120]}. Run this again.")
-            os.replace(part, room / f)
+                stop(f"could not be downloaded: {parts.unsealed(e) or str(e)[:120] + '.'} Run this again.")
+            pc.patient(lambda: os.replace(part, room / f), 30)          # a hundred megabytes, and a virus scanner reads all of it first
             print("is here")
     print("    Start TerpPilot again, and it talks with it" + ("" if parts.read()["voice"]["use"] == "local" else ' once [voice] in data/setup.toml says use = "local"'))
 

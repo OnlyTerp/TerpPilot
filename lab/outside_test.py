@@ -15,6 +15,7 @@ from desk import Desk
 PORT, HOME = int(os.environ.get("TERPPILOT_PORT", 47733)), Path(tempfile.mkdtemp(prefix="door-", dir=SCRATCH))
 os.environ.update(TERPPILOT_DATA=str(HOME), TERPPILOT_PORT=str(PORT))
 import terppilot
+terppilot.DATA = HOME            # app has loaded it already
 good = bad = 0
 LIVE = "quick" not in sys.argv
 
@@ -56,8 +57,44 @@ def rules():
     code = "import sys; sys.path.insert(0, sys.argv.pop(1)); import terppilot as t; t.follow = lambda verb, who, tell, **more: dict(status='done', say=ascii(more['steps'][0]['value'])); t.main()"
     r = subprocess.run([sys.executable, "-c", code, str(ROOT), "act", "-"], input='[{"do":"set","name":"City","value":"Z\u00fcrich"}]'.encode(), capture_output=True, env=dict(os.environ, PYTHONUTF8="0", PYTHONIOENCODING="cp1252"))
     check("steps from a pipe keep their umlauts", b"Z\\xfcrich" in r.stdout, r.stdout + r.stderr[-300:])
+    halves()
+    o.s = Fake(data=HOME, log=lambda *a, **k: None); job = Fake(who="Codex", ask=dict(who="x"), verb="task", text="write to Ada \ud83d")
+    try: o.note(job, dict(status="done"), 5); told = (HOME / "agents.jsonl").read_text("utf-8"); (HOME / "agents.jsonl").unlink()
+    except Exception as e: told = repr(e)
+    check("a goal with half an emoji is written down like any other", '"asked": "write to Ada ?"' in told, told)
 
+    nothing()
     adding()
+
+def halves():
+    """Windows cuts a long title off after so many letters, and that can be in the middle of an emoji."""
+    import http.server
+    answer = json.dumps(dict(status="done", say="ok", view='Window "Trip \U0001f600 and \ud83d"')).encode()
+    class Stand(http.server.BaseHTTPRequestHandler):
+        def do_POST(s): s.rfile.read(int(s.headers["Content-Length"])); s.send_response(200); s.send_header("Content-Length", str(len(answer))); s.end_headers(); s.wfile.write(answer)
+        def log_message(s, *a): pass
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Stand); threading.Thread(target=server.serve_forever, daemon=True).start()
+    (HOME / "agents.key").write_text("k", "utf-8"); was, terppilot.port = terppilot.port, lambda: server.server_port
+    said = terppilot.words(terppilot.ask("look", "x")); terppilot.port = was; server.shutdown(); server.server_close(); (HOME / "agents.key").unlink()
+    check("half an emoji on the screen does not end the MCP server", said.encode("utf-8", "replace").decode() == said and "\U0001f600 and ?" in said, ascii(said))
+
+
+def nothing():
+    """No window is open, or all are minimized: something can be opened all the same, and whatever needs a window says that there is none."""
+    o = outside.Outside.__new__(outside.Outside); o.s, o.seen, went = Fake(desktop=Fake(current=lambda: None, windows=lambda: [], numbers={}, allowed=lambda pid: True)), {}, []
+    def act(*steps, says="", **more):
+        def run(text, window, turns, desktop):
+            went.append(window); g.brain.ask("", said.append); g.steps.append(steps[0]); g.window = says or None; g.brain.ask("", said.append); return dict(status="fail" if not says else "answer", say="there is no such app")
+        said, g = [], Fake(steps=[], window=None, run=run)
+        try: return o.act(Fake(me="x", ask=dict(steps=list(steps), **more), text="", halted=False, ran=[]), g)
+        except outside.Stop as e: return str(e)
+    r = act(dict(do="open", app="Notepad")); check("nothing is open: an app can be opened, and one that is not there is told as that", went == [None] and r["status"] == "fail" and "no such app" in r["say"] and "closed" not in r["say"], r)
+    here = Fake(at=dict(window_id=5, pid=1), app="notepad.exe", title="Untitled", rows={}, text="", labels=[], settle=lambda: None); here.look = here.read = lambda *a, **k: here
+    real, outside.sight = outside.sight, lambda w: ("Untitled", ""); r = act(dict(do="open", app="Notepad"), says=here); outside.sight = real
+    check("  one that opens is not told as nothing", r["status"] == "done" and "Nothing" not in r["say"] and r["view"] == "Untitled", r); o.seen = {}
+    check("  a press still needs a window", act(dict(do="click", name="Save")) == act(dict(do="key", keys="ctrl+s")) == "no window is open in front" and len(went) == 2, went)
+    check("  and so does a window that is named", "no windows fit" in act(dict(do="open", app="Notepad"), window="Paint"))
+    o.seen = {"x": (Fake(at=dict(window_id=0, pid=1)), {}, None)}; act(dict(do="open", app="Notepad")); check("the window from before is closed: the same", len(went) == 3 and "is closed" in act(dict(do="click", name="Save")))
 
 
 def adding():

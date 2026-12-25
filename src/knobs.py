@@ -12,6 +12,7 @@ import json
 import re
 import threading
 import time
+import unicodedata
 
 from _ctypes import COMError                        # the window or the control went away meanwhile
 
@@ -54,7 +55,7 @@ def flat(text):
 
 
 # "Pin (Ctrl+Shift+P)", "Pin Ctrl+Shift+P": many programs that are made of a web page write the shortcut into the name. One key alone counts only if nobody would name a thing like that
-MOD = r"(?:ctrl|control|strg|alt|altgr|option|shift|umschalt|maj|cmd|command|win|windows|super|meta)"
+MOD = r"(?:ctrl|control|strg|alt|altgr|option|shift|umschalt|skift|vaihto|maj|cmd|command|win|windows|super|meta)"
 KEY = r"(?:\S|f\d{1,2}|enter|return|esc|escape|tab|space|spacebar|backspace|del|delete|ins|insert|home|end|pgup|pgdn|page ?(?:up|down)|(?:arrow ?)?(?:up|down|left|right)|plus|minus|entf|einfg|eingabe|leertaste|pos1|ende|suppr|entr\u00e9e)"
 SHORTCUT = re.compile(rf"\s*(?:[(\[](?:(?:{MOD}\s?\+\s?)+{KEY}|f\d{{1,2}}|del|entf|suppr)[)\]]|\s(?:{MOD}\+)+{KEY})$")
 bare = lambda name: name if re.search(r"(?:ctrl|control|strg)\s?\+\s?alt\s?\+\s?(?:del|entf)", name) else re.sub(r"(?:\.{3}|\u2026)$", "", SHORTCUT.sub("", name))       # "Send Ctrl+Alt+Del" sends just that
@@ -229,17 +230,17 @@ def crowd(window, most=100):
     """Which rows not to tell, and which to tell first. Parts of scroll bars and the numbers beside a table are nothing to anybody, and of a long table or list
     the beginning is enough: every row costs reading time. What was looked for comes first, with the rest of its line."""
     skip, first, lines, count = set(), set(), set(), {}
-    line = lambda e: (m := re.search(r"\bRow (\d+)\b", e.get("label") or "")) and m[1]
+    at = {i: m[1] for i, e in window.rows.items() if "Row " in (x := e.get("label") or "") and (m := re.search(r"\bRow (\d+)\b", x))}       # once for each, because a big window has thousands of them
     for i, e in window.rows.items():
         if window.sought and window.sought in f"{e.get('label') or ''} {e.get('value') or ''}".casefold():
             first.add(i)
-            lines.add(line(e))
-    first |= {i for i, e in window.rows.items() if line(e) and line(e) in lines}
+            lines.add(at.get(i))
+    first |= {i for i, row in at.items() if row in lines}
     for i, e in window.rows.items():
         if e["role"] in ("Thumb", "ScrollBar") or e["role"] == "Header" and re.fullmatch(r"Row \d+|Top Left Header Cell", e.get("label") or ""):
             skip.add(i)
-        elif i not in first and (line(e) or e["role"] in ("DataItem", "ListItem", "TreeItem")):
-            group = "table" if line(e) else (e.get("parent_index"), e["role"])
+        elif i not in first and (i in at or e["role"] in ("DataItem", "ListItem", "TreeItem")):
+            group = "table" if i in at else (e.get("parent_index"), e["role"])
             count[group] = count.get(group, 0) + 1
             if count[group] > most and not e.get("selected"):
                 skip.add(i)
@@ -248,11 +249,16 @@ def crowd(window, most=100):
 
 # ---- setting a value ------------------------------------------------------------
 def number(value):
-    m = re.fullmatch(r"\s*(-?[\d.,]+)\s*(%?).*", str(value))
+    m = re.fullmatch(r"\s*(-?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?![\d.])(?:,\d+)?|[\d.,]+))\s*(%?).*", str(value))
     if not m:
         raise ValueError(f"{value!r} is not a number")
-    said = m[1].replace(",", "." if re.fullmatch(r"-?\d+,\d\d?", m[1]) else "")        # 3,5 is three and a half
-    return float(said), bool(m[2])
+    said = re.sub(r"\s", "", m[1]).rstrip(".,")
+    if re.fullmatch(r"-?(?:\d{1,3}(?:\.\d{3})+,\d+|\d{1,3}(?:\.\d{3}){2,}|\d+,\d\d?|0,\d+)", said):      # 1.234,5 and 1.234.567 as half the world writes them, and 3,5 is three and a half
+        said = said.replace(".", "").replace(",", ".")
+    try:
+        return float(said.replace(",", "")), bool(m[2])
+    except ValueError:
+        raise ValueError(f"{value!r} is not a number") from None
 
 
 def put(window, row, value):
@@ -327,14 +333,19 @@ def months():
     return months.names
 
 
-def when(text):
-    """What a date or a time says, in parts. 3/4 is read the way this PC writes dates."""
+def when(text, dot=False):
+    """What a date or a time says, in parts. 3/4 is read the way this PC writes dates. dot: 14.30 is a time, as Finnish, Danish and Indonesian Windows write it."""
     names, out, spare = months(), {}, []
-    if m := re.search(r"(\d{1,2}):(\d{2})(?::(\d{2}))?", text):
+    if m := re.search(r"(?<![\d.])(\d{1,2})\.(\d{2})(?:\.(\d{2}))?(?![.\d])" if dot else r"(\d{1,2}):(\d{2})(?::(\d{2}))?", text):
         out.update({k: int(v) for k, v in zip(("h", "mi", "s"), m.groups()) if v})
         text = text[:m.start()] + " " + text[m.end():]
     before = None
-    for word in re.findall(r"\d+|[^\W\d_]+", re.sub(r"(?<=\d)(?:st|nd|rd|th)\b|(?<=\d)T(?=\s|$)", " ", text)):
+    line = re.sub(r"(?<=\d)(?:st|nd|rd|th)\b|(?<=\d)T(?=\s|$)", " ", text)
+    if not line.isascii():
+        for name in sorted((x for x in names if re.search(r"[.\u0970]", x) and not re.search(r"\d", x)), key=len, reverse=True):       # Thai "ม.ค." and Hindi "जन॰" are one word each
+            line = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", lambda _: f" {next(iter(k for k, n in names.items() if n == names[name]))} ", line)
+        line = "".join(x if x.isalpha() or x.isdecimal() or unicodedata.category(x)[0] == "M" else " " for x in line)         # their vowels are marks, and belong to the word
+    for word in re.findall(r"\d+|[^\W\d_]+" if line.isascii() else r"\d+|[^\d\s]+", line):
         key = word.casefold()
         if word.isdigit():
             spare.append(word)
@@ -364,9 +375,16 @@ def when(text):
     return out
 
 
+ORDER = "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth".split()
+DAYS = {w: i + 1 for i, w in enumerate(ORDER)} | {f"{ten} {w}": n + i + 1 for ten, n in (("twenty", 20), ("thirty", 30)) for i, w in enumerate(ORDER[:9]) if n + i < 31} | {"thirtieth": 30}
+SPELLED = re.compile(rf"(?i)\b(?:{'|'.join(sorted((d.replace(' ', '[ -]') for d in DAYS), key=len, reverse=True))})\b")
+LOOSE = re.compile(r"(?i)\bat \d+\b(?!:| ?[ap]\b| ?[ap]\.?m\b)|\b\d+ ?o['\u2019 ]?clock\b|\b(?:half|quarter) (?:past|to)\b")       # a time that is not written out: its number would be taken for the day or the year
+
+
 def wish(value):
     """The date or the time he wants. Looked at before anything is touched: a wrong one must not leave half a date behind."""
-    want = when(value)
+    said = re.sub(r"(?i)\b(?:12(?::00)? ?)?(noon|midnight)\b", lambda m: "12:00" if m[1].lower() == "noon" else "0:00", SPELLED.sub(lambda m: str(DAYS[m[0].lower().replace("-", " ")]), value))
+    want = when(said) if not LOOSE.search(said) else {}
     if want.get("y", 100) < 100:
         want["y"] += 2000
     try:
@@ -381,6 +399,12 @@ def wish(value):
 def date(hwnd, value):
     """Windows' own box for a date or a time takes no text. Each of its fields goes up and down with the arrow keys, and what it shows tells which one that was."""
     want, have = wish(value), when(text_of(hwnd))
+    dot = "h" in want and "h" not in have and local(0x1E) == "."
+    have = when(text_of(hwnd), dot)
+    if 1000 < have.get("y", 9999) < 1700:
+        raise ValueError(f"this box counts the years in another calendar, it shows {text_of(hwnd)!r}")
+    if have.get("y", 0) > 2400 and want.get("y", 9999) < 2400:        # Thai Windows counts from the Buddha: 2569 is 2026
+        want["y"] += 543
     if not set(want) & set(have):
         raise ValueError(f"this box only holds something like {text_of(hwnd)!r}")
     if "h" in want:                                 # with or without am and pm, as the box has it
@@ -390,7 +414,7 @@ def date(hwnd, value):
     goal = {p: want.get(p, have[p]) for p in PARTS if p in have}
     if have.get("y", 9999) < 100:
         goal["y"] %= 100
-    now = lambda: when(text_of(hwnd))
+    now = lambda: when(text_of(hwnd), dot)
     for order in (PARTS, ("d", "m", "y", "h", "mi", "s", "pm")):       # the other way round when an earliest or a latest day stood in between
         for part in [p for p in order if p in goal]:
             for turn in range(2 * len(PARTS)):

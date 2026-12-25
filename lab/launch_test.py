@@ -25,7 +25,7 @@ class Shell:
 
 
 def started(command, code=42):
-    shell = Shell(code); real, native.c = native.c, type("C", (), dict(windll=type("W", (), dict(shell32=shell))(), __getattr__=lambda s, k: getattr(c, k)))()
+    shell = Shell(code); real, native.c = native.c, type("C", (), dict(WinDLL=lambda s, *a, **k: shell, __getattr__=lambda s, k: getattr(c, k)))()
     try:
         native.launch(command)
     finally:

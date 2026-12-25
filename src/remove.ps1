@@ -46,8 +46,9 @@ $mine = @($Yours | Where-Object { Test-In $_ })
 $all = $mine -and (Ask-Yes "Also delete your settings, calls and memory, and add-ons of your own ($($mine -join ', '))? They cannot be brought back")
 
 $hub = if ($env:HF_HUB_CACHE) { $env:HF_HUB_CACHE } elseif ($env:HF_HOME) { Join-Path $env:HF_HOME 'hub' } else { Join-Path $env:USERPROFILE '.cache\huggingface\hub' }
-$ears = @('Systran--faster-whisper-base.en', 'Systran--faster-whisper-small.en', 'Systran--faster-whisper-tiny.en', 'Systran--faster-distil-whisper-large-v3',
-    'mobiuslabsgmbh--faster-whisper-large-v3-turbo', 'Systran--faster-whisper-small', 'Systran--faster-whisper-tiny' | ForEach-Object { Join-Path $hub "models--$_" } | Where-Object { Test-Path -LiteralPath $_ })
+# the last three hear other languages than English
+$ears = @('Systran--faster-whisper-base.en', 'Systran--faster-whisper-small.en', 'Systran--faster-whisper-tiny.en', 'Systran--faster-distil-whisper-large-v3', 'Systran--faster-whisper-small', 'Systran--faster-whisper-tiny', 'mobiuslabsgmbh--faster-whisper-large-v3-turbo' |
+    ForEach-Object { Join-Path $hub "models--$_" } | Where-Object { Test-Path -LiteralPath $_ })
 if ($ears -and -not (Ask-Yes "Delete the $($ears.Count) speech recognition models too? Another program that uses the same ones would download them again")) { $ears = @() }
 
 $copies = @()
@@ -71,6 +72,9 @@ foreach ($n in $Ours) {
 }
 if ($all) { foreach ($n in $mine) { $null = Remove-All (Join-Path $Root $n) } }
 foreach ($p in $ears) { $null = Remove-All $p }
+foreach ($n in '.tools\ready', '.tools', '.tools-new') { $null = Remove-All (Join-Path $env:USERPROFILE "TerpPilot\$n") }        # copies of Python and Node for the background agents. Their work beside it is yours
+$bell = 'HKCU:\Software\Classes\AppUserModelId\OnlyTerp.TerpPilot'          # its name for Windows' notifications, only if it is this copy's
+if ("$((Get-ItemProperty -LiteralPath $bell -ErrorAction SilentlyContinue).IconUri)".StartsWith("$Root\", 'OrdinalIgnoreCase')) { Remove-Item -LiteralPath $bell -Recurse -ErrorAction SilentlyContinue }
 foreach ($m in $copies) {
     try { $null = Invoke-RestMethod 'http://127.0.0.1:11434/api/delete' -Method Delete -ContentType 'application/json' -Body (@{ model = $m } | ConvertTo-Json) -TimeoutSec 20 }
     catch { Note "Ollama kept $m. This removes it: ollama rm $m" }

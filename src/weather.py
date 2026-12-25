@@ -34,9 +34,9 @@ SKY = {0: "clear", 1: "mostly clear", 2: "partly cloudy", 3: "cloudy", 45: "fogg
 SNOW = {71, 73, 75, 77, 85, 86}
 
 # ---- what he says ----------------------------------------------------------
-_DAY, _PART = rf"(?:(?:on|for|next|this|coming) )*(?:{'|'.join(WEEK)})", "(?:morning|afternoon|evening|night)"
+_DAY, _PART = rf"(?:(?:on|for|next|this|coming) )*+(?:{'|'.join(WEEK)})", "(?:morning|afternoon|evening|night)"
 DAY = re.compile(rf"\b(?:right now|now|currently|at the moment|(?:for )?tonight|(?:for )?(?:this|tomorrow|today|{_DAY}) {_PART}|(?:for )?(?:today|tomorrow)|later(?: on)?(?: today)?|{_DAY}|"
-                 r"(?:(?:over|on|at|for|this|the|next|coming) )*weekend|(?:(?:over|for|in|this|the|next|coming|all) )*week|(?:(?:over|for|in|the) )*(?:next|coming) (?:few |couple of |\w+ )?days)\b")
+                 r"(?:(?:over|on|at|for|this|the|next|coming) )*+weekend|(?:(?:over|for|in|this|the|next|coming|all) )*+week|(?:(?:over|for|in|the) )*+(?:next|coming) (?:few |couple of |\w+ )?days)\b")
 _BE = r"(?: (?:is|be|been|like|look|looks|looking|going to|gonna|will|doing|still|get|getting|supposed to|likely to|it|there|any|a chance of|some|start|expected|too|very|really|to))*"
 _ASK = r"(?:(?:tell me|give me|check|get me|look up|do you know|let me know) )?(?:(?:what's|what is|whats|what|how's|how is|hows|how|what will|how will|what does|how does|if|whether) )?(?:the )?"
 _CARRY = r"(?:do|will|would|should|shall) i (?:(?:have to|need to|want to|need|want|take|bring|wear|carry|pack|grab|be wearing|better) )+(?:(?:a|an|my|the|some|any) )?(?:(?:warm|light|winter|thick|big) )?"
@@ -56,7 +56,7 @@ RULES = [(re.compile(rule), about, alone) for rule, about, alone in (        # a
 ABOUT = re.compile(r"weather|forecast|\brain|pouring|drizzl|shower|umbrella|snow|coat|jacket|sweater|hoodie|jumper|temp|windy|\bsun|\bit\b.*\b(?:like|warm|hot|cold|freezing|chilly|nice|cloudy|foggy|dry)\b|\bhow (?:warm|hot|cold|chilly)")
 IN = re.compile(r"(?P<said>.+?) (?:(?:over|down|up|out) )?(?:in|for|at|near|around) (?P<town>.+)")
 HERE = {"here", "town", "my town", "our town", "my city", "my area", "the city", "this area", "my place"}
-NOWHERE = re.compile(r"(?:the(?! hague\b)|this|that|these|those|my|your|his|her|our|their|a|an|it|general|space|which|what|here|there|me|us|him|them|great(?= ?$)|something|somewhere)\b|.*\b(?:and|or|but|then|if|when|because|please)\b|\d(?!\d{4}$)")          # five digits are a ZIP code, "5 pm" is no place
+NOWHERE = re.compile(r"(?:the(?! hague\b)|this|that|these|those|my|your|his|her|our|their|a|an|it|general|space|which|what|here|there|me|us|him|them|great(?= ?$)|something|somewhere)\b|.*\b(?:and|or|but|then|if|when|because|please|sorry|not|no|wait|actually|i mean|(?:make|scratch) that)\b|\d(?!\d{4}$)")          # five digits are a ZIP code, "5 pm" is no place
 SET = re.compile(r"(?:(?:change|set|switch) (?:my |the )?(?:weather )?(?:home ?town|town|city)(?: for the weather)? to|my (?:home ?town|town|city)(?: for the weather)? is(?: now)?) (.+)|use (.+) for the weather")
 DROP = re.compile(r"forget (?:my|which|what) (?:home ?town|town|city)(?: (?:i live in|i'm in|it is))?")
 REPLY = re.compile(r"(?:(?:it's|it is|i'm in|i am in|i live in|we're in|we live in|in|use|try|near|my (?:town|city) is) )?(.+)")
@@ -80,7 +80,7 @@ def fold(text):
 
 def ask(url, **what):
     """One request, with nothing in it but this."""
-    with urllib.request.urlopen(urllib.request.Request(url + "?" + urlencode(what), headers={"User-Agent": "TerpPilot"}), timeout=WAIT) as r:
+    with urllib.request.build_opener(parts.through()).open(urllib.request.Request(url + "?" + urlencode(what), headers={"User-Agent": "TerpPilot"}), timeout=WAIT) as r:
         return json.loads(r.read(2_000_000))
 
 
@@ -445,7 +445,7 @@ class Weather:
         except (OSError, ValueError, http.client.HTTPException) as e:      # no internet, too slow, or an answer that is none
             self.silent = time.time()
             self.host.log("note", text=f"weather: {e!r}"[:200])
-            raise Trouble("the weather service does not answer")
+            raise Trouble(parts.unsealed(e, "the weather service").rstrip(".") or "the weather service does not answer")
 
     def find(self, name):
         """The town of that name. The service knows names only, so what stands behind one is compared here: "London, Ontario", "Portland Maine"."""

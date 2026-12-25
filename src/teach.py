@@ -25,7 +25,7 @@ import sent
 import tongue
 from guide import Sight
 from habits import cap, foreign, key, one, short
-from pilot import CAPTION, FIRST, RISKY_LINK, SEARCHY, SHELL_APP, SHELL_WINDOW, STRONG, risky, wording
+from pilot import CAPTION, FIRST, RISKY_LINK, SEARCHY, SHELL_APP, SHELL_WINDOW, SHUT, STRONG, risky, wording
 from native import u, w
 from outside import PRIVATE
 from pc import Trouble
@@ -100,7 +100,7 @@ def swap(text, blanks, values):
 def near(row, rows):
     """What stands next to a control, nearest first. That tells one "Delete" from the next, and a box without a name from another."""
     x0, y0, x1, y1 = row["at"]
-    out = []
+    out, most = [], max(500, 333 * native.scale_at(row["at"]))          # 500 was measured at 150%. Never less, or what he showed at 100% is not found again
     for r in rows:
         a0, b0, a1, b1 = r["at"]
         text = flat(r["label"])
@@ -112,7 +112,7 @@ def near(row, rows):
             far = 1.5 * (y0 - b1)
         else:
             continue
-        if far < 500:
+        if far < most:
             out.append((far, text[:80]))
     return list(dict.fromkeys(t for _, t in sorted(out)))[:5]
 
@@ -134,8 +134,8 @@ def side(row, rows, alike=None):
         return []
 
     def line(r):
-        x0, y0, x1, y1 = r["at"]
-        return [" ".join(x["label"].split())[:300] for x in sorted(rows, key=lambda x: x["at"][0]) if min(y1, x["at"][3]) - max(y0, x["at"][1]) > .5 * (y1 - y0) and max(x["at"][0] - x1, x0 - x["at"][2]) < 600
+        (x0, y0, x1, y1), most = r["at"], max(600, 400 * native.scale_at(r["at"]))          # as in near()
+        return [" ".join(x["label"].split())[:300] for x in sorted(rows, key=lambda x: x["at"][0]) if min(y1, x["at"][3]) - max(y0, x["at"][1]) > .5 * (y1 - y0) and max(x["at"][0] - x1, x0 - x["at"][2]) < most
                 and whole(x["label"]) not in ("", whole(r["label"]))]
     others = {whole(x) for r in alike or () if r["id"] != row["id"] for x in line(r)}
     return [x for x in line(row) if whole(x) not in others][:6]
@@ -444,7 +444,7 @@ class Watch:
         if role not in PRESSED:
             return self.out(f"a press on {short(label, 40)!r}, which does not say it is a button" if label else "a press on something without a name")
         if label in CAPTION and not row["web"]:
-            return self.out("closing a window") if label == "Close" else None
+            return self.out("closing a window") if label in SHUT else None
         sight = self.snap.get(hwnd) or self.read(hwnd)
         if role == "TabItem" and sight and any(t["at"] == row["at"] for t in sight.tabs):
             return self.lead(hwnd)
@@ -664,7 +664,7 @@ class Teach:
 
     def noted(self, request, result):
         """What he asked for in words while he showed the rest by hand is a step as well."""
-        if self.watch and not self.watch.rows and (result or {}).get("status") == "done" and not any(s.get("do") in ("teach", "lesson") for s in result.get("steps") or []) and not sent.BOOK.here():
+        if self.watch and not getattr(self.host, "by_phone", False) and not self.watch.rows and (result or {}).get("status") == "done" and not any(s.get("do") in ("teach", "lesson") for s in result.get("steps") or []) and not sent.BOOK.here():
             self.watch.steps.append(dict(do="ask", text=one(request, 300), name="", role="", when=time.time(), asks=False, hwnd=None))
             self.watch.show(cap(request))
 
@@ -691,6 +691,8 @@ class Teach:
             self.watch.todo.put("end")
 
     def serve(self, step, window=None):
+        if getattr(self.host, "by_phone", False):         # what is kept here runs later as his own word
+            raise Trouble("showing me something is done at the PC")
         do = dict(watch=self.begin, done=self.done, drop=self.drop, undo=self.undo, name=self.name, blank=self.blank, less=self.less, step=self.step).get(str(step.get("act")))
         if not do:
             raise Trouble(f"{step.get('act')!r} is not something I can do with what he shows me")
@@ -844,13 +846,13 @@ class Teach:
         self.store(self.fresh[0], r)
 
     # ---- doing it again --------------------------------------------------------
-    def ready(self, name, r, given):
-        """The steps with this time's words in them, as (request, step). habits.py asks for them before a routine starts."""
+    def ready(self, name, r, given, said=None):
+        """The steps with this time's words in them, as (request, step). habits.py asks for them before a routine starts. said: his sentence, if it was an earlier one."""
         blanks, sets = r["blanks"], [d["as"] for d in r["taught"].values() if d["do"] == "set"]
         if not isinstance(given, dict):
             one_way = list(blanks) or sets
             given = {one_way[0]: given} if given and len(one_way) == 1 else {}
-        given = {key(k): spelled(one(v, 2000), self.host.said or "") for k, v in given.items() if v}
+        given = {key(k): spelled(one(v, 2000), (self.host.said if said is None else said) or "") for k, v in given.items() if v}
         if missing := [b for b in blanks if b not in given]:
             raise Trouble(f"{name} needs to know: {', '.join(missing)}")
         if wrong := [k for k in given if k not in blanks and k not in sets]:

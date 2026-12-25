@@ -72,12 +72,13 @@ def later():
 did, gone, r = later(); check("renewed while TerpPilot runs: its cursor stays hidden and the right click works", did == [["set_agent_cursor_enabled", dict(enabled=False)], ["set_agent_cursor", dict(enabled=False)], want[1]] and not gone["ok"] and r["ok"], (did, gone, r))
 def missing():
     """He said no to it at setup, or security software took it away. Then it comes."""
-    was, hands.subprocess = hands.subprocess, subprocess; h = None; t = time.perf_counter(); why = []; exe = Path(tempfile.mkdtemp()) / "cua-driver.exe"
+    was, hands.subprocess = hands.subprocess, subprocess; h = None; why = []; exe = Path(tempfile.mkdtemp()) / "cua-driver.exe"
+    import desktop; t = time.perf_counter()          # loading that part takes seconds on a slow PC, and is not the waiting meant here
     try:
         h = hands.Ready("driver-test", exe)
         for _ in range(5):
             why.append(h.call("click", **at)["text"])
-        import desktop; seen = desktop.Desktop.windows(types.SimpleNamespace(listed=((), [], 0), hands=h, allowed=lambda pid: True, front=None, counting=threading.Lock(), numbers={})); took = time.perf_counter() - t
+        seen = desktop.Desktop.windows(types.SimpleNamespace(listed=((), [], 0), hands=h, allowed=lambda pid: True, front=None, counting=threading.Lock(), numbers={})); took = time.perf_counter() - t
         hands.subprocess = was; now[0] = "old"; exe.touch(); h.started = -99; return why, seen, took, h.call("click", **at)["ok"]
     except Exception as e: return repr(e), None, 0, None
     finally: hands.subprocess = was; h and h.close()

@@ -21,14 +21,15 @@ import privacy
 import reflex
 import tongue
 import undo
+import veil
 from native import u, w
 from system import OBS, procs, program, rect, until
 
 APPS = {"zoom.exe": "Zoom", "ms-teams.exe": "Teams", "teams.exe": "Teams", "discord.exe": "Discord", "discordptb.exe": "Discord", "discordcanary.exe": "Discord", "slack.exe": "Slack"}
-OTHERS = {"webex.exe": "Webex", "ciscocollabhost.exe": "Webex", "skype.exe": "Skype", "whatsapp.exe": "WhatsApp", "telegram.exe": "Telegram", "signal.exe": "Signal"}     # calls too, but their buttons are not known here
+OTHERS = {"webex.exe": "Webex", "ciscocollabhost.exe": "Webex", "skype.exe": "Skype", "whatsapp.exe": "WhatsApp", "whatsapp.root.exe": "WhatsApp", "telegram.exe": "Telegram", "signal.exe": "Signal"}     # calls too, but their buttons are not known here
 WEB = {**{x: x[:-4].capitalize() for x in reflex.BROWSERS}, "msedge.exe": "Edge", "firefox.exe": "Firefox"}
 # the address of the page, and the title of its tab when another one is showing
-SITES = [("Meet", r"https?://meet\.google\.com/\w", r"Meet(?: [-\u2013] .+)?$"), ("Teams", r"https?://teams\.(?:microsoft|live|cloud)\.\w", r".*\bMicrosoft Teams$"),
+SITES = [("Meet", r"https?://meet\.google\.com/\w", r"Meet(?: [-\u2013] .+)?$"), ("Teams", r"https?://teams\.(?:microsoft\.(?:com|us)|live\.com|cloud\.microsoft)(?:[/:?#]|$)", r".*\bMicrosoft Teams$"),
          ("Zoom", r"https?://(?:[\w-]+\.)*zoom\.us/(?:wc|j)/", r".*\bZoom\b"), ("Discord", r"https?://(?:\w+\.)?discord\.com/", r".*\bDiscord\b"), ("Slack", r"https?://app\.slack\.com/", r".*\bSlack$")]
 USES = re.compile(r" [-\u2013] (?:Camera|Microphone)[\w ]* recording\b")        # Chrome and Edge write that behind the title of a tab
 
@@ -225,9 +226,11 @@ class Meetings:
     DO, EVERY = {"call"}, 3             # seconds between two looks whether he is done, only while something waits for that
     PROMPT = '{"do":"call","act":"mute"}  his own video call. act: unmute, camera on, camera off, leave, end for all'
 
+    outcome = ""
+
     def __init__(self, host):
         self.host, self.file, self.lock, self.off = host, host.data / "addons-data" / "meetings.json", threading.Lock(), threading.Event()
-        self.kept, self.where, self.waiting = [], None, False       # kept: [text, exact, of] of what came in while he was busy. where: with what, as busy() says it
+        self.kept, self.where, self.waiting = [], None, False       # kept: [text, exact, of, still] of what came in while he was busy. where: with what, as busy() says it
         try:
             self.aloud = [str(x) for x in json.loads(self.file.read_text("utf-8"))["aloud"]]
         except (OSError, ValueError, KeyError, TypeError):
@@ -250,12 +253,13 @@ class Meetings:
             return dict(do="call", act="missed")
 
     def serve(self, step, window=None):
+        self.outcome = ""
         act, app = " ".join(str(step.get("act") or "").casefold().replace("_", " ").split()), str(step.get("app") or "")
         app = next((x for x, *_ in SITES if x.casefold() in app.casefold()), app)            # "google meet"
         if act in ("talk", "write", "missed"):
             if not self.host.said:              # another program neither hears what came in nor decides about it
                 raise pc.Trouble("only the user can ask for that")
-            if act != "write" and not (self.where if act == "talk" else self.kept):
+            if act != "write" and not (self.where if act == "talk" else self.untold()):
                 return "Nothing was written instead of said."
             return getattr(self, act)()
         act, mic = act.removesuffix(" mic"), act.endswith(" mic")
@@ -503,13 +507,20 @@ class Meetings:
         """Does this still wait for him?"""
         return self.waiting and any(x is item for x in self.kept)
 
-    def hold(self, text, exact=False, of=None):
-        """What it became in the list when it is written instead of said, or nothing. Only while a call with TerpPilot is open: without one nothing is said anyway."""
+    def untold(self):
+        """What there still is to tell him. Not that an agent needs his yes, when he has stopped it meanwhile, and no answer that he has asked for and heard, or that his next call began with."""
+        with self.lock:
+            self.kept = [x for x in self.kept if (not x[3] or x[3]()) and not (x[2] and x[2].get("heard"))]
+            return self.kept[:]
+
+    def hold(self, text, exact=False, of=None, still=None):
+        """What it became in the list when it is written instead of said, or nothing. Only while a call with TerpPilot is open: without one nothing is said anyway.
+        still: whether it is so yet, for what may be over before he hears of it."""
         at = self.host.live and not getattr(self.host.s, "mode", "") and self.others()
         if not at:
             return None
         with self.lock:
-            first, self.where, item = not self.waiting, at, [text, exact, of]
+            first, self.where, item = not self.waiting, at, [text, exact, of, still]
             self.kept.append(item)
             if first:
                 self.waiting = True
@@ -523,14 +534,18 @@ class Meetings:
         clear = 0
         while clear < 2 and not self.off.wait(self.EVERY):       # twice, because a call may let go of the microphone for a moment
             clear = 0 if self.others() else clear + 1
+        self.untold()
         with self.lock:
             self.waiting, some = False, self.kept[:]
-            if len(some) == 1:
+            shy = some and some[0][1] and veil.why(self.host)       # somebody else's words are not for whoever sees his screen
+            if len(some) == 1 and not shy:
                 self.kept.clear()
-        if len(some) > 1:
+        if len(some) == 1 and shy:
+            self.host.say("Something came in meanwhile. Say \u201cwhat came in\u201d to hear it.")
+        elif len(some) > 1:
             self.host.say(f"{NUMBERS.get(len(some), len(some))} things came in meanwhile. Say \u201cwhat came in\u201d to hear them.")
         elif some:
-            self.say("Meanwhile this came in: " + some[0][0], *some[0][1:])
+            self.say("Meanwhile this came in: " + some[0][0], *some[0][1:3])
 
     def say(self, text, exact, of=None):
         self.host.quote(text, secret=exact == "secret") if exact else self.host.say(text, of=of)
@@ -538,8 +553,16 @@ class Meetings:
     def missed(self):
         with self.lock:
             some, self.kept = self.kept, []
+        if not self.host.live or getattr(self.host.s, "mode", ""):          # nobody says it. One after the other on the bar he would see the last one, and that only until "What came in" stands there
+            if any(x[1] for x in some):             # somebody else's words: what comes of this is in no log
+                self.host.private()
+            self.outcome = "\n".join(x[0] for x in some)
+            for x in some:
+                if x[2]:
+                    x[2]["heard"] = True
+            return self.say(self.outcome, "secret" if any(x[1] == "secret" for x in some) else any(x[1] for x in some))
         for item in some:
-            self.say(*item)
+            self.say(*item[:3])
 
     def talk(self):
         self.save(sorted({*self.aloud, self.where[1]}))
@@ -548,6 +571,10 @@ class Meetings:
     def write(self):
         self.save([])
         return "All right, I only write while you are in a call."
+
+    def forget(self):
+        """Everything about him is deleted: where it may talk as well, else the next save writes it down again."""
+        self.aloud, self.kept = [], []
 
     def save(self, aloud):
         self.aloud = aloud

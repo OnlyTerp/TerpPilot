@@ -147,6 +147,8 @@ def plainly(e):
         return text
     if text == "the voice is not connected":
         return "The voice is not ready yet. Wait a moment, then press Talk."
+    if why := parts.unsealed(text):
+        return why
     kind = whynot.kind(text)
     if kind in ("old", "region", "certificate", "proxy", "denied", "credit", "busy", "broken"):
         return whynot.of_plan(kind, "ChatGPT").replace("ask me again", "press Talk again").replace("Ask me again", "Press Talk again").replace("another brain", "another voice")

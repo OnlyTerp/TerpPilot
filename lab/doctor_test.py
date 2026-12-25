@@ -105,7 +105,8 @@ def unseen():
         del d.os.environ["HTTPS_PROXY"], d.os.environ["NO_PROXY"]; import contextlib, winreg; asked, web = [], d.urllib.request; here = hasattr(web, "getproxies_registry")
         if not here: web.getproxies_registry = dict          # only Windows' Python has it
         def shut(at, wait): asked.append(at[0]); raise OSError
-        with Swap(winreg, OpenKey=lambda *a: contextlib.nullcontext(), QueryValueEx=lambda *a: ("http://pac.example/x.pac", 1)), Swap(d.urllib.request, getproxies_registry=dict), Swap(d.socket, create_connection=shut), Swap(parts, way_out=lambda *a: {}): r = rows(d.the_way, only("chatgpt"))
+        class Open(contextlib.nullcontext): Close = lambda self: None
+        with Swap(winreg, OpenKey=lambda *a: Open(), QueryValueEx=lambda *a: ("http://pac.example/x.pac", 1)), Swap(d.urllib.request, getproxies_registry=dict), Swap(d.socket, create_connection=shut), Swap(parts, way_out=lambda *a: {}): r = rows(d.the_way, only("chatgpt"))
         check("  a script for the proxy: asked whether ChatGPT is reached, not Claude", asked == ["chatgpt.com"] and [x["needed"] for x in r] == [False] and "Claude" not in r[0]["fix"], (asked, r))
         if not here: del web.getproxies_registry
     finally: [d.os.environ.pop(k, None) for k in ways]; d.os.environ.update({k: v for k, v in ways.items() if v})

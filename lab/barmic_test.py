@@ -119,9 +119,9 @@ def twice(chrome):
     b.say(t="job", text="open YouTube"); hit(1); b.say(t="result", status="stopped", text="Stopped", ms=900); was = b.seen()[2]; hit(2); b.p.wait_for_timeout(200)
     check("the second click on Stop is not for the Talk that stands there by then", was == "Talk" and sent("stop") == 1 and b.js("!pc&&!opening&&!mic"), (was, b.js("OUT")))
     b.say(t="job", text="open YouTube"); hit(1, 2); check("while it still is Stop each of them counts", sent("stop") == 3, sent("stop")); b.say(t="result", status="stopped", text="Stopped", ms=900)
-    b.say(t="write"); b.p.wait_for_timeout(150); b.p.keyboard.type("open YouTube"); hit(1); b.say(t="job", text="open YouTube"); hit(2); check("a double click on Send does not stop what it sent", sent("type") == 1 and sent("stop") == 3, b.js("OUT")); b.say(t="result", status="stopped", text="Stopped", ms=900)
+    b.say(t="write"); b.p.wait_for_timeout(750); b.p.keyboard.type("open YouTube"); hit(1); b.say(t="job", text="open YouTube"); hit(2); check("a double click on Send does not stop what it sent", sent("type") == 1 and sent("stop") == 3, b.js("OUT")); b.say(t="result", status="stopped", text="Stopped", ms=900)
     b.say(t="job", text="open YouTube"); b.js("$('main').focus()"); b.p.keyboard.down("Enter"); b.say(t="result", status="stopped", text="Stopped", ms=900); b.p.keyboard.down("Enter"); b.p.wait_for_timeout(200); check("nor does an Enter that is held on Stop begin a call", sent("stop") == 4 and b.js("!pc&&!opening&&!mic"), sent("stop")); b.p.keyboard.up("Enter")
-    hit(1); check("and a click of its own does", b.wait("pc&&mic"), b.wrong); b.p.close()
+    b.p.wait_for_timeout(750); hit(1); check("and a click of its own does", b.wait("pc&&mic"), b.wrong); b.p.close()
 
 
 def reader(chrome):

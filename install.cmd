@@ -32,7 +32,7 @@ if %errorlevel%==8 (
 )
 if %errorlevel%==9 (
   echo.
-  echo   Whoever manages this PC does not allow PowerShell scripts, and the installer is one, src\install.ps1.
+  echo   Whoever manages this PC does not allow PowerShell scripts like the installer, src\install.ps1, to run here.
   echo   Ask them about it, or follow "Setting it up by hand" in docs\PROBLEMS.md.
   echo.
   goto end

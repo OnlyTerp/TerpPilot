@@ -11,7 +11,7 @@ Code decides, not the AI model, and there is no switch to turn it off. It asks b
 - opens a web address with a code, a long text or several words from your screen in it that you did not say, because an address can carry things out
 - restarts or shuts down the PC, starts a program file, or ends an app by force
 - turns off Wi-Fi or Bluetooth, or changes which programs start with Windows
-- repairs something on the PC, such as the printer or the Wi-Fi. Where that takes an administrator, Windows asks you as well, and only you can answer that
+- repairs something on the PC, such as the printer or the Wi-Fi. Where that takes an administrator, Windows asks you as well, or for the password of one, and only you can answer that
 - replaces a file, puts one in the Recycle Bin, or copies, moves or renames many
 - drops a file on a page, or uploads one you did not name
 - empties cells, deletes rows or columns, or replaces more than ten filled cells of a spreadsheet, or puts in a formula that reaches outside the file
@@ -25,9 +25,11 @@ It knows the words on such buttons in the six languages it can listen in.
 
 Two more things to know. A file you name yourself is attached without another question, and some pages upload it at once. And a routine or something you showed it still asks at each step that needs a yes.
 
-**How it asks.** The bar turns amber and shows exactly what would be sent or done. Say yes or no, or click. Half a sentence is no yes, and neither is one that does not fit the question: words about deleting do not count when it asks whether to send, and a yes to only one does not count for a whole list. It asks again then, or leaves the question open. While somebody can be heard from the PC, a yes takes a click or a key, and so does a yes to something that cannot be taken back while OBS is live (that one has a switch in Settings). No answer is a no: after about a minute in a call, five minutes without one, and 30 if the screen is locked as well. Beside a screen reader, or with one key or a resting mouse for the answer, it waits at least ten. If a spoken yes is clearly softer than you usually are, it asks you to say it again, louder. If it sounds like another voice in the room, it takes a click. That finds a reason to doubt, but it cannot prove who spoke. Your yes counts only for what was on the screen then: if another row got selected or the text changed meanwhile, that yes no longer counts.
+**How it asks.** The bar turns amber and shows exactly what would be sent or done. Say yes or no, or click. Half a sentence is no yes, and neither is one that does not fit the question: words about deleting do not count when it asks whether to send, and a yes to only one does not count for a whole list. It asks again then, or leaves the question open. While somebody can be heard from the PC, a yes takes a click or a key, and so does a yes to something that cannot be taken back while OBS is live (that one has a switch in Settings). Where Windows does not let it listen to what the PC plays, it cannot tell, and a yes out of the loudspeakers can count: use headphones there, or click. A yes that comes before you can have read something that cannot be taken back is asked once more: with a click, and in quiet mode, where the question is not read to you, a spoken one too. No answer is a no: after about a minute in a call, five minutes without one, and 30 if the screen is locked as well. Beside a screen reader, or with one key or a resting mouse for the answer, it waits at least ten. If a spoken yes is clearly softer than you usually are, it asks you to say it again, louder. If it sounds like another voice in the room, it takes a click. That finds a reason to doubt, but it cannot prove who spoke. Your yes counts only for what was on the screen then: if another row got selected or the text changed meanwhile, that yes no longer counts.
 
 **Who can say yes.** Only you. Text on a page, in a window or in a file is data, and so is what another agent writes. None of it can approve anything or give it orders. A yes you speak is what your ears or the live voice wrote down. So if you choose a [speech server](LOCAL.md#4-give-it-a-better-voice-or-other-ears) on another PC as your ears, that PC could write down a yes, or an order, that you never said. The same goes for somebody in your network who can change what it sends, unless its address begins with https. It only gets its turn when somebody seems to talk near your microphone, but then any word will do. Choose one you trust as much as this PC. [ElevenLabs as the ears](PRIVACY.md#elevenlabs-as-the-ears) writes down your yes as well; its address does begin with https.
+
+**From your phone.** [A phone that you paired](PHONE.md) can ask for things and say no. It can never say yes: a question is answered on this PC. What it wants done later, and a message to another AI app, are asked about here as well. Letting a phone in takes a click or the key for yes, never a spoken word. After that, whoever holds the phone can have TerpPilot do and read whatever needs no yes.
 
 **When the call drops.** It calls back by itself if the connection returns within two minutes. A question that was open is asked again, and only then does a spoken yes count.
 
@@ -39,14 +41,14 @@ Two more things to know. A file you name yourself is attached without another qu
 
 ## When others see your screen or hear you
 
-**They see it.** While you are live in OBS, or share your screen or a window in a call, TerpPilot takes your sticky notes off the screen. In its own window it covers the pages History, Last request, Memory, Lists and Routines. It asks before it reads out your day, your notifications or your lists, and before it tells all it remembers about you. Afterwards the notes and pages come back by themselves. "Show my sticky notes" brings the notes back sooner, after your yes, and a covered page has a button "Show it anyway". The switch is "Private while others watch" in Settings, on at first.
+**They see it.** While you are live in OBS, or share your screen or a window in a call, TerpPilot takes your sticky notes off the screen. In its own window it covers the pages History, Last request, Memory, Lists, Routines and Agents. A reminder still rings, but it only says that there is one until nobody else sees your screen any more. It asks before it reads out your day, your notifications or your lists, and before it tells all it remembers about you. Afterwards the notes and pages come back by themselves. "Show my sticky notes" brings the notes back sooner, after your yes, and a covered page has a button "Show it anyway". The switch is "Private while others watch" in Settings, on at first.
 
 Do not rely on it alone. What it leaves open:
 
 - **It starts late.** It takes a few seconds to notice, and until then all of it can be seen. Put away what matters before you share.
-- **It can miss that you share.** It knows Zoom, Teams, Discord, Slack, Webex and the usual browsers, by a small window they show or by Windows' own list. This was tried for real in Chrome only. In another language Firefox and Teams may go unnoticed. If you hide the small bar with which a browser says that you share, it may think the sharing is over and show your notes again. So look for "Your screen is shared in ..." on the bar, or "You are live" for a stream in OBS. If neither came up, nothing is hidden.
+- **It can miss that you share.** It knows Zoom, Teams, Discord, Slack, Webex and the usual browsers, by a small window they show or by Windows' own list. This was tried for real in Chrome only. In another language Firefox and Teams may go unnoticed. Hiding the small bar with which Chrome or Firefox says that you share should change nothing (not tried on a real PC yet). With the one of Zoom or Teams, TerpPilot may think that the sharing is over and show your notes again. So look for "Your screen is shared in ..." on the bar, or "You are live" for a stream in OBS. If neither came up, nothing is hidden.
 - **It does not look for** other streaming programs, a recording, OBS as a camera in a call, a program for remote control, a projector, or somebody beside you.
-- **The bar stays visible,** with what you ask, what it answers and what it asks you. A reminder that is due stands there in full, and so does news from your agents. The page Agents is not covered either.
+- **The bar stays visible,** with what you ask, what it answers and what it asks you. News from your agents stands there in full.
 - **An answer can still use something it remembers about you.** Only the question for all of it is held back.
 - **Everything else stays as it is:** your mail, your files and every other window.
 
@@ -57,6 +59,8 @@ To keep TerpPilot out of the picture, switch off "Show in recordings and streams
 ### What this does not protect from
 
 It goes by the words on a button. For "OK", "Yes" and "Next" it also reads the question that stands above. An icon with no name is judged by what the program calls it and by the model's description, and a "Next" that sends something without a word about it is not recognised. So stay close when it matters. Do not leave it alone with accounts or files you cannot afford to lose.
+
+**Add-ons** run inside TerpPilot with your rights. The questions above guard what TerpPilot does, and what an add-on has it do. They do not guard what an add-on does by itself with your files, programs or the internet. Read [what its permissions hold back and what not](ADDONS.md#what-the-permissions-hold-back-and-what-not) before you switch on one that somebody else wrote.
 
 ## Privacy: what goes where
 
@@ -73,6 +77,6 @@ It never asks for the password of an account, and never copies or sends a sign-i
 - **Claude:** Anthropic asks products built on Claude to use an API key: choose `use = "api"` in the settings file. If you signed in to Claude Code with your own plan, it uses that, under your agreement with Anthropic. A key in the Windows variable `ANTHROPIC_API_KEY` comes first, though: Claude Code then bills every call to it. TerpPilot tells you so when it starts, and in Settings.
 - **ChatGPT:** OpenAI allows this kind of sign-in for local and open-source apps, and not for commercial or hosted services. If you build a product on TerpPilot, use an API key or [Sign in with ChatGPT](https://developers.openai.com/siwc).
 - **Voice:** the live voice uses a part of Codex that OpenAI marks as experimental. It can change or stop working at any time. The local voice does not depend on it.
-- **API keys:** the settings file holds the name of an environment variable, never the key itself. Setup does not take what looks like a key itself, and does not keep it. The key stands in Windows' own variables, where every program that runs as you can read it.
+- **API keys:** the settings file holds the name of an environment variable, never the key itself. Setup does not take what looks like a key itself, and does not keep it. One that was written there by mistake is refused, and not shown again. The key stands in Windows' own variables, where every program that runs as you can read it.
 
 Found a hole in any of this? [SECURITY.md](../SECURITY.md) says how to report it privately.

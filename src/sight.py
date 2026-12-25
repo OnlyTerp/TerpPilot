@@ -56,7 +56,7 @@ def capture(window):
             high, wide = (round(v / stretch) for v in image.shape[:2])
             rest = image[:, wide + 4:]
             if rest.size and (rest == rest[0, 0]).all():
-                image, k, size = image[:high, :wide], stretch, 1.0
+                image, k, size = image[:high, :wide], stretch, size / stretch
     return image, corner, k, size
 
 
@@ -207,9 +207,11 @@ def lines_in(image, reader, size):
         lines = get(2, cv2.INTER_LANCZOS4, 40) if size < 1.2 and max(image.shape) < 1700 else get(1.5)          # twice as large reads the smallest ones best, and in a wide window it takes too long
     finally:
         other.join()
-    had = [t for line in lines for t in line]
+    had = np.array([t[1:] for line in lines for t in line], np.float64).reshape(-1, 4)
     same = lambda t, line: any(x - 3 < t[1] + t[3] / 2 < x + w + 3 and y - 3 < t[2] + t[4] / 2 < y + h + 3 for _, x, y, w, h in line)
-    lost = [(line, left) for line in plain if (left := [t for t in line if not same(t, had)])]
+    x0, y0, x1, y1 = had[:, 0] - 3, had[:, 1] - 3, had[:, 0] + had[:, 2] + 3, had[:, 1] + had[:, 3] + 3
+    read = lambda x, y: bool(((x0 < x) & (x < x1) & (y0 < y) & (y < y1)).any())       # the same question as same() asks, of all words at once: a full page has a thousand, and one by one that took a tenth of a second
+    lost = [(line, left) for line in plain if (left := [t for t in line if not read(t[1] + t[3] / 2, t[2] + t[4] / 2)])]
     def gap(line, left):
         """How far apart the two are, in heights of their letters. Words of one label have about a third of one between them, two buttons more."""
         return min((max(a[1] - b[1] - b[3], b[1] - a[1] - a[3], 0) / min(a[4], b[4]) for a in line for b in left if min(a[2] + a[4], b[2] + b[4]) - max(a[2], b[2]) > .5 * min(a[4], b[4])), default=99)
@@ -246,7 +248,7 @@ class Sight:
         l, t, r, b = (max(0, round((v - (x, y)[i % 2]) / self.k)) for i, v in enumerate(part))
         image, x, y = image[t:b, l:r], x + l * self.k, y + t * self.k
         if min(image.shape[:2]) < 8 or image[::8, ::8].min() == image[::8, ::8].max():
-            raise OSError("Windows gives no picture of it right now")
+            raise OSError(native.dark() or "Windows gives no picture of it right now")
         self.corner = x, y
         return np.ascontiguousarray(image)
 

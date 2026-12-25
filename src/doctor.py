@@ -21,6 +21,7 @@ import socket
 import subprocess
 import sys
 import textwrap
+import sysconfig
 import threading
 import time
 import urllib.parse
@@ -29,6 +30,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 rows, AGAIN = [], "Run in the TerpPilot folder: .\\install.cmd -Keep"
+
+TAKEN = ". Was it there before? Then security software may have taken it away, and its history says so"
+THEIRS = "Windows' app control or the security software on this PC does not let it start, and TerpPilot does not work around that. Look in Windows Security under Protection history, or in the history of your own scanner, to see what was stopped and why. On a company's PC, ask whoever manages it"
 
 
 MINE = threading.local()          # rows: where a check that runs beside the others keeps its lines until it is their turn
@@ -83,16 +87,32 @@ def disk():
             row("Room on the disk", False, f"{free:.1f} GB left on {at.rstrip(chr(92))}", "Make room: Windows Settings, System, Storage, Temporary files" + ("" if free < .3 else ". An update or a speech model needs 2 GB or more"), needed=free < .3)
 
 
+def python():
+    """The one for Intel and AMD, also on a Snapdragon PC, where Windows translates it: some packages are not made for ARM."""
+    v, made = sys.version_info, sysconfig.get_platform()
+    return row("Python", v >= (3, 11) and made == "win-amd64", sys.version.split()[0] + {"win-arm64": ", made for ARM", "win32": ", 32-bit"}.get(made, ""),
+               "TerpPilot needs the Python for Intel and AMD, which runs on this PC too. Delete the folder .venv and run install.cmd. It brings that one" if made == "win-arm64" else "Delete the folder .venv and run install.cmd. It brings a Python that fits")
+
+
 def packages():
-    missing = []
+    import stage
+    missing, held, ruled = [], False, ""
     for name in "aiohttp anthropic comtypes cv2 faster_whisper mcp numpy openai PIL psutil pycaw pynvml pypdf win32api winrt.windows.media.ocr".split():
         try:
             importlib.import_module(name)
         except Exception as e:                  # a broken one counts as missing
             missing.append(f"{name} ({type(e).__name__})")
+            ruled = ruled or stage.refusal(e)
+            if not held and sys.version_info >= (3, 11):            # parts cannot be read by an older Python
+                import parts
+                held = parts.stopped(e)
     own = HERE.parent / ".venv"
-    if missing and own.is_dir() and own != Path(sys.prefix):
+    if ruled:
+        fix = ruled
+    elif missing and own.is_dir() and own != Path(sys.prefix):
         fix = r"This is another Python than TerpPilot's own. Run in the TerpPilot folder: .venv\Scripts\python src\doctor.py"
+    elif held:
+        fix = THEIRS
     elif not Path(os.environ.get("SystemRoot", r"C:\Windows"), "System32/msvcp140_1.dll").is_file():
         fix = "Install Microsoft's Visual C++ runtime, https://aka.ms/vs/17/release/vc_redist.x64.exe, then try again"
     else:
@@ -102,6 +122,8 @@ def packages():
 
 def hands():
     import hands as h
+    import parts
+    import stage
     here = h.DRIVER.is_file()
     gone = not here and (h.DRIVER.parent.exists() or h.DRIVER.parent.parent.exists())          # its folder without it: it was here
     if not row("Cua Driver, for clicks and typing", here, "its folder is here, the program is not" if gone else "",
@@ -114,7 +136,7 @@ def hands():
         n = len(one.call("list_windows")["data"]["windows"])
         row("Cua Driver answers", n > 0, f"version {one.version}, sees {n} windows", "Sign in to Windows normally (not over SSH), then try again")
     except Exception as e:
-        row("Cua Driver answers", False, repr(e)[:160], "Restart the PC and check again. Still the same? Then ask us, with the report that this makes in the TerpPilot folder: .venv\\Scripts\\python src\\doctor.py --report")
+        row("Cua Driver answers", False, repr(e)[:160], stage.refusal(e.__cause__ or e) or (THEIRS if parts.stopped(e.__cause__ or e) else "Restart the PC and check again. Still the same? Then ask us, with the report that this makes in the TerpPilot folder: .venv\\Scripts\\python src\\doctor.py --report"))
     finally:
         if one:
             one.close()
@@ -127,7 +149,7 @@ def the_way(s):
     if parts.stays(s):
         return
     his, needs = os.environ.get("HTTPS_PROXY"), [host for _, host, port in parts.reaches(s) if port == 443 and not parts.at_home(dict(address=f"//{host}"))]          # Claude, ChatGPT, also only as the voice, or a service with a key
-    way = his or urllib.request.getproxies_registry().get("https", "")
+    way = his or urllib.request.getproxies_registry().get("https", "") or next((way for host in needs if (way := parts.scripted(host))), "")
     if his:
         needs = [host for host in needs if not urllib.request.proxy_bypass_environment(host)]            # NO_PROXY: Claude Code and Codex go around it
     if way:
@@ -140,7 +162,7 @@ def the_way(s):
             socket.create_connection((u.hostname, port), 3).close()
             row("The proxy on the way to the internet", True, "it answers")
         except (OSError, ValueError):
-            row("The proxy on the way to the internet", False, f"nothing answers at {u.hostname}, port {port}" if port else f"its address is not complete: {plain}", "Start the program it belongs to, often a VPN or a filter. Is that gone? " +
+            row("The proxy on the way to the internet", False, f"nothing answers at {u.hostname}, port {port}" if port else f"its address is not complete: {plain}", "Signs such as # / ? or [ in its password have to be written as %23 %2F %3F %5B" if not port else "Start the program it belongs to, often a VPN or a filter. Is that gone? " +
                 ("Then delete the variable HTTPS_PROXY: search Windows for 'environment variables'" if his else "Then switch it off: Windows Settings, Network and internet, Proxy"), needed=bool(his and needs))
     elif needs:
         try:
@@ -153,6 +175,19 @@ def the_way(s):
                 parts.way_out(host) or socket.create_connection((host, 443), 3).close()          # what the script names is used, see parts.way_out
         except OSError:
             row("The proxy on the way to the internet", False, "Windows gets it from a script", "What TerpPilot works with may not read that script. If it cannot connect, ask whoever manages this PC for the proxy's address. Then search Windows for 'environment variables', and add one called HTTPS_PROXY with that address", needed=False)
+
+
+def room():
+    """Can it keep its settings, and does Windows guard his folders? Then a file that he asks for cannot be put there."""
+    import pc
+    at = Path(os.environ.get("TERPPILOT_DATA") or HERE.parent / "data") / "doctor.tmp"
+    try:
+        at.parent.is_dir() and at.write_text("", "utf-8")
+        at.unlink(missing_ok=True)
+    except OSError as e:
+        row("It can write into its own folder", False, pc.barred(e, at) or e.strerror, r"Move the whole TerpPilot folder to one that Windows lets it write into, such as TerpPilot in your user folder, and run install.cmd there")
+    if pc.guarding():
+        row("It may write into your folders", False, "Controlled folder access is on", "Windows may keep it from putting files into Documents, Pictures and the desktop. It tells you when that happens, and everything else works. The list of folders is in Windows Security, Ransomware protection", needed=False)
 
 
 def rights():
@@ -186,6 +221,8 @@ def signed_in(use):
     how = accounts.state(use)
     if use == "claude" and accounts.billed():
         row("Claude runs on your plan", False, "", accounts.HOW, needed=False)
+    if how == "unfit":
+        return row(app, False, "this PC's processor lacks AVX, which it needs", "Run .\\install.cmd and choose something else to think with, such as an API key. Is this a virtual machine? Then switch AVX on in its settings")
     if row(app, how != "missing", "", AGAIN + ". It offers to install it"):
         row(f"Signed in to {name}", how in ("in", "unknown"), "it does not say, so the first call will tell" if how == "unknown" else "it uses an API key now, which costs per use" if how == "key" else "" if how == "in" else "not yet",
             "Click Sign in on TerpPilot's bar, as soon as it runs")
@@ -236,7 +273,7 @@ def quicker(m):
     else:
         look += "."
     try:
-        gb = configure.card() if parts.at_home(m) else 0
+        gb = configure.largest() if parts.at_home(m) else 0
         fits = [name for least, name, *_ in configure.BEST if gb >= least][:1]
         best = bare(m["model"]) in map(bare, fits + [configure.BEST[-1][1]]) or gb and not fits
     except Exception:
@@ -257,7 +294,7 @@ def mind(role, m, ask):
             return
         bare = configure.unlocked(configure.asked_at(m))         # nobody has asked for anything yet, so his key does not go out where others can read it
         if bare:
-            row("The way to the service is locked", False, "its address begins with http, so others on the way could read your key. It was not tried", "If that service has an address with https, set it up again with that one", needed=False)
+            row(f"{name}: its key goes out encrypted", False, "", parts.BARE + " It stands in data/setup.toml, and was not tried now", needed=False)
         (have, wrong), who = (None, "bare") if bare else configure.tried(m), configure.service(m) if m.get("address") in (None, *configure.SERVICES.values()) else "The service"         # only asks for its list of models. The name of a company's own stays out of the report
         if wrong in ("", "key") and not row(f"{who} accepts the key", not wrong, "", f"Copy the key from {who} once more, or make a new one there. Then search Windows for 'environment variables', and put it into {m['key']}"):
             return
@@ -315,12 +352,18 @@ def mind(role, m, ask):
             made.pop().close()
 
 
+SLOW = 2             # seconds for a sentence, from when on the wait is a nuisance
 LISTEN = """import json, os, sys, time
 sys.path.insert(0, sys.argv[1])
 import ears
 t = time.perf_counter()
 model = ears.load(*sys.argv[2:])
-print(json.dumps([model.model.device, time.perf_counter() - t]), flush=True)
+took = [time.perf_counter() - t]
+for _ in range(2 * hasattr(model.model, "encode")):         # how long he waits for each sentence. The first one takes longer
+    t = time.perf_counter()
+    ears.read(model, ears.np.zeros(2 * ears.RATE, ears.np.float32))
+    took[1:] = [time.perf_counter() - t]
+print(json.dumps([model.model.device, getattr(model, "why", ""), *took]), flush=True)
 os._exit(0)"""
 
 
@@ -353,15 +396,22 @@ def ears(s):
             return
         if r.returncode:
             raise RuntimeError(r.stderr.strip().splitlines()[-1])
-        where, took = json.loads(r.stdout.splitlines()[-1])
+        where, why, took, *each = json.loads(r.stdout.splitlines()[-1])
         import parts
         if want == "server":
             row("Your speech server", where == "server", f"{parts.told(s)['ears']}, answers in {took:.1f} s" if where == "server" else f"nothing at {s['ears']['address']} writes down what it hears", "Start the server, or choose other ears in the settings"
                 + ("" if where == "nowhere" else ". Until then this PC hears by itself"), needed=where == "nowhere" and s["voice"]["use"] == "local")
             return
-        row("Speech recognition on this PC", True, f"{'on the graphics card' if where == 'cuda' else 'on the processor'}, loads in {took:.1f} s")
+        row("Speech recognition on this PC", True, f"{'on the graphics card' if where == 'cuda' else 'on the processor'}, loads in {took:.1f} s" + (f", writes a sentence down in {each[0]:.1f} s" if each else ""))
+        if each and each[0] > SLOW:
+            row("Quick enough to hear you", False, f"each sentence takes {each[0]:.1f} s", "Close programs that keep this PC busy" + ("" if want == "tiny" or where == "cuda" else
+                '. If it stays like this: write use = "tiny" under [ears] in data/setup.toml, then run .\\install.cmd -Keep. That model is twice as quick and makes more mistakes'), needed=False)
         if where != "cuda" and s["ears"]["device"] != "cpu" and shutil.which("nvidia-smi") and not parts.at_home(s["brain"]):       # a model at home needs the card more
-            row("It could use your NVIDIA card", False, "", "Run in the TerpPilot folder: .\\install.cmd -Keep -Gpu on", needed=False)
+            import configure
+            if list(HERE.parent.glob(".venv/Lib/site-packages/nvidia/cudnn")):          # what it needs is here, so fetching it again changes nothing
+                row("Your NVIDIA card does not do the hearing", False, why[:160], "Close what fills the card, and get its newest driver from nvidia.com. Cards before the GTX 10 series cannot do it, and then all is well as it is", needed=False)
+            elif configure.card() >= 6:   # the same limit as in install.ps1
+                row("It could use your NVIDIA card", False, "", "Run in the TerpPilot folder: .\\install.cmd -Keep -Gpu on", needed=False)
     except Exception as x:
         row("Speech recognition on this PC", False, unheard(repr(x))[:160], AGAIN + ". It gets the speech models", needed=s["voice"]["use"] == "local")
 
@@ -449,6 +499,12 @@ def allow_it(build):
             "Windows Settings, Privacy, Microphone: click Change and switch it on, then switch on 'Allow apps to access your microphone' and 'Allow desktop apps to access your microphone'")
 
 
+def far():
+    """Where to let the microphone through when he sits at another PC, for the bar as well; nothing at this one. It can change while the program runs."""
+    return "Remote Desktop leaves your microphone on the PC you sit at. Close the connection. In Remote Desktop Connection choose Show Options, Local Resources, Remote audio, Settings, Record from this computer, and connect again" \
+        if ctypes.windll.user32.GetSystemMetrics(0x1000) else ""
+
+
 def microphone(s):
     """Only asks Windows whether there is one and whether programs may use it. It is never opened here."""
     if s["voice"]["use"] == "none":
@@ -462,7 +518,7 @@ def microphone(s):
         except OSError:
             pass
     if row("Programs may use the microphone", not off, "", allow_it(sys.getwindowsversion().build)):
-        row("Microphone", ctypes.windll.winmm.waveInGetNumDevs() > 0, "", "Windows sees none. Plug one in, or a headset, and start the call again", needed=False)
+        row("Microphone", ctypes.windll.winmm.waveInGetNumDevs() > 0, "", far() or "Windows sees none. Plug one in, or a headset, and start the call again", needed=False)
 
 
 def voice():
@@ -520,7 +576,7 @@ def clean(text):
     who = {os.environ.get("USERNAME"), Path.home().name, os.environ.get("COMPUTERNAME"), os.environ.get("USERDOMAIN"), platform.node()} - {None, ""}
     for name in sorted(who, key=len, reverse=True):             # before the folders: an apostrophe in a name would cut one in two
         text = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", "\ue000", text, flags=re.I)
-    text = re.sub(r"(?i)\bbearer\s+\S+|\b(?:sk|pk|gh[pousr]|github_pat|hf|xox[abpr]|AIza)[-_]?[\w-]{12,}|\b(?=\w*\d)(?=\w*[a-z])[a-z\d]{24,}\b", "<key>", text)
+    text = re.sub(r"(?i)\bbearer\s+\S+|(?<![a-z\d])(?:(?:[gprw]?sk|pk|xai|gh[pousr]|github_pat|glpat|ntn|hf|xox[a-z]|AIza)[-_]?|AQ\.)[\w-]{12,}|(?<![a-z\d])(?=[a-z]*\d)(?=\d*[a-z])[a-z\d]{24,}(?![a-z\d])", "<key>", text)
     text = re.sub(r"(?i)\b(https?://)(?!(?:127\.0\.0\.1|localhost|\[::1\]|aka\.ms|cua\.ai|openrouter\.ai|api\.openai\.com|api\.anthropic\.com|huggingface\.co)(?![\w.@-]))[^\s/'\"]+", r"\1<address>", text)
     text = re.sub(r"(?i)(?<![a-z])(?:file:/+)?(?:[a-z]:|\\{2,4}[^\\/\s]+)[\\/]+(?:[^\\/:*?\"<>|']+[\\/]+)*", "<folder>/", text)
     text = re.sub(r"(?<![\d.])(?<!driver )(?!127\.)(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])", "<address>", text)
@@ -575,12 +631,22 @@ def screens():
     return ", ".join(out) + (", over Remote Desktop" if u.GetSystemMetrics(0x1000) else "") + (", mouse for the left hand" if u.GetSystemMetrics(23) else "")
 
 
+def real_pc():
+    """What the names of the parts do not say: an ARM processor under a translated Python, and a PC that is only a window on another one."""
+    here, there = ctypes.c_ushort(), ctypes.c_ushort()
+    ctypes.windll.kernel32.IsWow64Process2(ctypes.c_void_p(-1), ctypes.byref(here), ctypes.byref(there))         # -1: this process. What Windows itself runs on, whatever it tells translated programs
+    made = " ".join(map(str, registry(r"HARDWARE\DESCRIPTION\System\BIOS", "SystemManufacturer", "SystemProductName")))
+    guest = re.search(r"(?i)vmware|virtualbox|parallels|qemu|kvm|\bxen\b|virtual machine", made)
+    return (", ARM" if there.value == 0xAA64 else ""), ([f"A virtual PC: {'Hyper-V, Windows 365 or Azure' if guest[0].casefold() == 'virtual machine' else guest[0]}"] if guest else [])
+
+
 def this_pc():
     """What kind of PC it is. Python's own means only, because the packages may be what is missing."""
     import parts
     git = subprocess.run(["git", "-C", str(HERE.parent), "rev-parse", "--short", "HEAD"], capture_output=True, text=True, creationflags=0x08000000).stdout.strip() if (HERE.parent / ".git").exists() and shutil.which("git") else ""
-    v, (name, small) = sys.getwindowsversion(), registry(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "DisplayVersion", "UBR")
+    v, (small, kind, name, old) = sys.getwindowsversion(), (registry(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", n)[0] for n in ("UBR", "EditionID", "DisplayVersion", "ReleaseId"))        # one by one: version 2004 has no DisplayVersion yet
     has = ctypes.windll.kernel32.IsProcessorFeaturePresent
+    arm, guest = real_pc()
     chip = registry(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString")[0].strip()
     ram = (ctypes.c_ulonglong * 8)(64)                      # MEMORYSTATUSEX: its own size, then all the memory there is
     ctypes.windll.kernel32.GlobalMemoryStatusEx(ram)
@@ -588,12 +654,13 @@ def this_pc():
     if shutil.which("nvidia-smi"):
         try:
             mb = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10, creationflags=0x08000000).stdout.split()
-            cards += [f"NVIDIA memory {', '.join(f'{int(x) / 1024:.0f} GB' for x in mb if x.isdigit())}"]
+            gb = ", ".join(f"{int(x) / 1024:.0f} GB" for x in mb if x.isdigit())       # with a broken driver it writes a sentence instead
+            cards += [f"NVIDIA memory {gb}" if gb else "nvidia-smi does not answer"]
         except (OSError, subprocess.TimeoutExpired):
             cards += ["nvidia-smi does not answer"]
-    return [f"TerpPilot {parts.version()}{f', git {git}' if git else ''}", f"Windows {11 if v.build >= 22000 else 10} {name}, build {v.build}.{small}",
-            f"Processor: {chip}, {os.cpu_count()} threads, AVX2 {'yes' if has(40) else 'no'}, AVX-512 {'yes' if has(41) else 'no'}",
-            f"Memory: {ram[1] / 2 ** 30:.0f} GB", *(f"Graphics: {c}" for c in dict.fromkeys(cards)), f"Screens: {screens()}", f"Python {sys.version.split()[0]}"]
+    return [f"TerpPilot {parts.version()}{f', git {git}' if git else ''}", f"Windows {11 if v.build >= 22000 else 10} {name or old} {kind}, build {v.build}.{small}",
+            f"Processor: {chip}{arm}, {os.cpu_count()} threads, AVX2 {'yes' if has(40) else 'no'}, AVX-512 {'yes' if has(41) else 'no'}",
+            f"Memory: {ram[1] / 2 ** 30:.0f} GB", *guest, *(f"Graphics: {c}" for c in dict.fromkeys(cards)), f"Screens: {screens()}", f"Python {sys.version.split()[0]}"]
 
 
 def copied(text):
@@ -616,11 +683,10 @@ def report(ok):
 
 
 def main():
-    v = sys.version_info
     if ARGS.report:
         print("Looking at everything once. That can take a minute.", flush=True)
     row("Windows", sys.platform == "win32" and sys.getwindowsversion().build >= 19041, f"build {sys.getwindowsversion().build}" if sys.platform == "win32" else sys.platform, "TerpPilot needs Windows 10, version 2004, or newer. Search Windows for 'Check for updates' and install what it offers")
-    row("Python", v >= (3, 11) and sys.maxsize > 2 ** 32, sys.version.split()[0], "Delete the folder .venv in the TerpPilot folder, then run there: .\\install.cmd -Keep. It brings a Python that fits")
+    python()
     disk()
     runs = False
     if packages():
@@ -642,6 +708,7 @@ def main():
         hands()
         rights()
         window()
+        room()
         runs = running()
         if s:
             the_way(s)
