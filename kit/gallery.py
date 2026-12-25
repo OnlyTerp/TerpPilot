@@ -23,10 +23,10 @@ TOP = """<!-- Made by `python kit/gallery.py` from the addon.toml files. Do not 
 
 What each one does, two things to say to it, and what it may do on your PC. All of this is what the add-on says about itself.
 
-They are all off until you switch them on. [Add-ons that others wrote](ADDONS.md) says how to get one from somebody else, and what protects you. To make one, see [kit/GUIDE.md](../kit/GUIDE.md); to hand it in, [CONTRIBUTING.md](../CONTRIBUTING.md#hand-in-an-add-on).
+They are all off until you switch them on. [ADDONS.md](ADDONS.md) shows how, how to get one from somebody else, and what protects you. To make one, see [kit/GUIDE.md](../kit/GUIDE.md); to hand it in, [CONTRIBUTING.md](../CONTRIBUTING.md#hand-in-an-add-on).
 """
 PARTS = (("addons", "Come with TerpPilot", "Switch them on in TerpPilot's settings, under **Add-ons**."),
-         ("kit/examples", "Examples to learn from", "They work, and each shows how something is done. `python kit/kit.py new NAME` puts a copy into `data/addons`. Then it is in the settings with the others."))
+         ("kit/examples", "Examples to learn from", r"They work, and each shows how something is done. In a terminal in the TerpPilot folder, `.venv\Scripts\python kit\kit.py new NAME` puts a copy of the one with that name into `data/addons`. Then it is in the settings with the others."))
 
 
 def plain(text):

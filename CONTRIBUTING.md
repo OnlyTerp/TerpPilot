@@ -6,7 +6,7 @@
 - **Reports from other PCs.** It was built on one. Say what worked and what did not, and paste what `.venv\Scripts\python src\doctor.py --report` says into an [issue](https://github.com/OnlyTerp/TerpPilot/issues/new/choose).
 - **Short commands you say differently.** Add your words to [lab/commands_test.py](lab/commands_test.py), and open a pull request even if you cannot make them pass.
 - **The guides.** If a sentence in [docs/](docs) is wrong or did not help you, change it. `python lab\docs_test.py` checks the links, and that the short commands in there really are short commands.
-- **Add-ons.** [docs/GALLERY.md](docs/GALLERY.md) shows those there are, and [docs/ADDONS.md](docs/ADDONS.md) how to use one that somebody else wrote. [kit/GUIDE.md](kit/GUIDE.md) takes you, or your coding agent, from an idea to a tested one. [How to hand it in](#hand-in-an-add-on).
+- **Add-ons.** [docs/GALLERY.md](docs/GALLERY.md) shows those there are. [kit/GUIDE.md](kit/GUIDE.md) has your first one running in five minutes, and takes you or your coding agent to a tested one. [How to hand it in](#hand-in-an-add-on).
 
 **Before a pull request**
 
@@ -28,18 +28,18 @@ For changes to how it works in windows, also run `python lab/aside.py lab/quick.
 
 ## Hand in an add-on
 
-Only an idea, or it lies in a repository of your own? Fill in [the add-on form](https://github.com/OnlyTerp/TerpPilot/issues/new?template=addon.yml). To have it come with TerpPilot:
+Only an idea, or it stays in a repository of your own? Fill in [the add-on form](https://github.com/OnlyTerp/TerpPilot/issues/new?template=addon.yml). To have it come with TerpPilot (on Windows, `python` is `.venv\Scripts\python` here):
 
-1. Move its folder to `addons/NAME`, and run `python kit/kit.py check NAME` until every line says PASS.
-2. Run `python kit/gallery.py`. It writes your add-on into [docs/GALLERY.md](docs/GALLERY.md), from its `addon.toml`. GitHub checks that this was done.
-3. Open a pull request with the score card that `python kit/kit.py check NAME --live` prints at the end, and a sentence on why it needs what stands in `may`.
+1. Move its folder to `addons/NAME`, and run `python kit/kit.py check NAME` until no line says FAIL.
+2. Run `python kit/gallery.py`. It writes your add-on into [docs/GALLERY.md](docs/GALLERY.md), from its `addon.toml`. GitHub checks that this was done, and runs the check of every add-on on Windows and on Linux.
+3. Open a pull request with the score card, the last lines of `python kit/kit.py check NAME --live`, and a sentence on why it needs what stands in `may`. `--live` asks your AI model and counts towards your plan. Without it is fine too: say so.
 
 ### Before somebody else's add-on is merged
 
-Read first, run later: `kit.py check` runs its code, and a check that passes says nothing about what somebody meant. `python kit/share.py read https://github.com/OWNER/REPO/tree/BRANCH/addons/NAME` runs nothing and shows where each permission is used.
+Read first, run later: `kit.py check` runs its code, and a check that passes says nothing about what somebody meant. `python kit/share.py read https://github.com/OWNER/REPO/tree/BRANCH/addons/NAME` runs nothing and shows the first place that uses each permission. For a new version of one that is here already it also says WRONG, because that name is taken; the rest of what it shows still counts. A branch with a `/` in its name does not work there: take the commit instead.
 
-- **Every file.** Programs and scripts beside the Python are not read by any check, so read them line by line. What nobody can read, such as an `.exe`, does not go in.
-- **What it may do.** Is each word in `may` needed for what `about` promises? `programs` and `network` hold nothing back. Would `sites` do?
+- **Every file.** `test.py`, and programs and scripts beside the Python, are not read by any check, so read them line by line. What nobody can read, such as an `.exe`, does not go in.
+- **What it may do.** Is each word in `may` needed for what `about` promises? `programs`, `files` and `network` hold nothing back. Would `sites` do?
 - **Sites.** Who runs each one? What stands in the address goes there without a question.
 - **What leaves the PC.** What it tells the user also goes to their AI model and into the logs. If it is personal, does it ask for `private`, and does `about` say where things are kept?
 - **Questions.** Does everything that can be lost or sent wait for a yes, and does the card say what really happens? After a no, nothing has changed.

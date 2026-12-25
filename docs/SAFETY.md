@@ -35,7 +35,7 @@ Two more things to know. A file you name yourself is attached without another qu
 
 It goes by the words on a button. For "OK", "Yes" and "Next" it also reads the question that stands above. An icon with no name is judged by what the program calls it and by the model's description, and a "Next" that sends something without a word about it is not recognised. So stay close when it matters. Do not leave it alone with accounts or files you cannot afford to lose.
 
-**Add-ons that others wrote** run inside TerpPilot with your rights. The questions above guard what TerpPilot does, and what an add-on has it do. What an add-on does by itself, with your files, programs or the internet, they do not guard. Read [what its permissions hold back and what not](ADDONS.md#what-the-permissions-hold-back-and-what-not) before you switch one on.
+**Add-ons** run inside TerpPilot with your rights. The questions above guard what TerpPilot does, and what an add-on has it do. They do not guard what an add-on does by itself with your files, programs or the internet. Read [what its permissions hold back and what not](ADDONS.md#what-the-permissions-hold-back-and-what-not) before you switch on one that somebody else wrote.
 
 ## Privacy: what goes where
 

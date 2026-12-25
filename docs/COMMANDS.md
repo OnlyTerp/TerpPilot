@@ -158,9 +158,16 @@ These come with TerpPilot and are off until you switch them on, in Settings unde
 - *Track running for me as a habit.* (`streaks`)
 - *Add up the prices on this page.* (`tally`)
 - *Do I have anything not pushed?* (`repo`, needs Git)
+- *Tick all the boxes.* (`boxes`)
+- *I lent Sam my drill until Friday.* (`loans`)
+- *Make a checklist called packing: passport, charger, socks and toothbrush.* (`checklists`)
+- *Give Anna, Ben and Cleo two minutes each.* (`turns`)
+- *Walk me through the recipe on this page, one step at a time.* (`cook`)
+- *Keep track of when I water the plants, it should be about every ten days.* (`care`)
+- *Read me the file lighthouse.epub from my downloads.* (`bookmark`)
 - *How is the air quality in Lisbon?* (`air`, asks Open-Meteo.com)
 
-Those that [somebody else wrote](ADDONS.md) are worth reading first.
+[How to switch one on](ADDONS.md#try-one-now). Those that [somebody else wrote](ADDONS.md#get-one-from-somebody-else) are worth reading first.
 
 ## When something is wrong with the PC
 

@@ -46,7 +46,7 @@ If the user wants you to look at windows and work in them, see [docs/AGENTS.md](
 
 ## Teach it something new
 
-Do not edit `src/` for a new ability. Make an add-on: `python kit/kit.py new NAME`, then follow [kit/GUIDE.md](kit/GUIDE.md) until `python kit/kit.py check NAME` passes.
+Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do it already. If not, do not edit `src/` for a new ability. Make an add-on: `.venv\Scripts\python kit\kit.py new NAME --kind KIND` (`says`, `keeps`, `site` or `acts`), then follow [kit/GUIDE.md](kit/GUIDE.md) until `.venv\Scripts\python kit\kit.py check NAME` passes. Never run `check` or `try` on somebody else's add-on that nobody has read, and leave switching one on to the user.
 
 ## Where things are
 
