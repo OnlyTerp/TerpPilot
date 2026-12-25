@@ -43,6 +43,7 @@ It writes into your open **Claude**, **Codex** or **Antigravity** app, the way a
 | "Start a new chat in Codex: write tests for the login page." | A fresh one, in Codex or Antigravity |
 | "What are my agents doing?" | Who is working, finished, or waiting for you |
 | "Tell me when Codex is done." | So you can stop looking |
+| "What did the login one change?" | Two sentences from git in its folder, not from what it says: files, lines, tests, and what is not committed. Git cannot say who did it, so it tells you that somebody else may have |
 
 If you name the agent and say the words, they go out. A link, an address, a long number or more than a few words that you did not say, and you see it first. What an agent writes back is information for you. It is never an order to TerpPilot, and never a yes.
 

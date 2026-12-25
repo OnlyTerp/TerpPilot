@@ -62,6 +62,7 @@ Claude Code and Codex are programs of Anthropic and OpenAI. What they report abo
 - **A skill you name** (the SKILL.md folders of Claude Code and Codex on this PC, those of your Claude Code plugins, and those of the project whose folder, editor or terminal is open): after your yes its text goes to the brain, and to a background agent that works by it. Again only after a yes when a file in it has changed. The other skills' names go along when it is not clear which one you mean, without those you switched off.
 - **"Make a skill out of what we just did"** sends your last requests that belong together, with what was done, to the brain once more. Nothing older than half an hour, and nothing private. You see the text before it is saved. It is saved in the skill folders of Claude Code and Codex, not under `data/`, so it stays there until you delete it.
 - **Add-ons that others wrote** may only do what they asked for. The settings page shows it. Those with "web" can reach the internet.
+- **A note to your phone** (the add-on `phone`, off until you set it up) goes to the ntfy server you named, after you saw the text and said yes. Anyone who knows your topic can read it there: [who can read it](PHONE.md#who-can-read-it).
 - **Servers you connected** (`[servers.NAME]` in `data/setup.toml`, none unless you write one there) get what you have them look up or do. They are programs of others with your rights, and what they send on is up to their makers, also with everything local.
 
 ## Never read, never written down
@@ -79,6 +80,8 @@ This goes by patterns. A password in the middle of a sentence that does not say 
 From then on it does not read that window, take its picture, click or type in it. The brain only learns that a private window is open, not its title. It can still open, move and close it. "You can look at Chase again" takes it back, after your yes.
 
 The list is `data/private.txt`, one name per line, and you can edit it. A name covers the app, its site and every window with that word in its title; `chase.com` works too. A line `not Bitwarden` lets it look at that password manager.
+
+The add-on **seen**, which finds pages in your browsers' history, keeps to the list too. An add-on is not handed the list, so it reads the file itself, by a rule that rather leaves out more: a name counts wherever it stands in a title or an address, and a browser on the list is not looked into at all. If it cannot read the list, it looks at nothing. For each question it copies the history file into `data/addons-data/seen`, because the browser holds its own, and deletes the copy at once. Your brain gets the titles, sites and times of the best three, and an address only when you want that page opened. Keys in an address are cut out. Tried with made-up histories, not with a running browser.
 
 Three limits. A page is known by its title or its address, and the address is only seen once the page has been in front during a request or a call. Until then a page that does not have the name in its title is listed among the open windows like any other. If you have the live voice on, it hears what you say about a private window. And a screenshot *you* ask for is taken, whatever is on the screen; it goes to your Screenshots folder and your clipboard, not to a model.
 
