@@ -5,6 +5,7 @@ set "PYTHONHOME="
 set "PYTHONPATH="
 if /i "%~1"=="-Repair" goto repair
 :start
+set "TERPPILOT_STARTS="
 if not exist "%~dp0.venv\Scripts\pythonw.exe" goto missing
 if exist "%~dp0.venv\unfinished" goto missing
 "%~dp0.venv\Scripts\python.exe" -c "" >nul 2>nul || goto missing
@@ -24,6 +25,8 @@ if not exist "%~dp0data\setup.toml" (
   call "%~dp0install.cmd"
   goto end
 )
+rem it is started from here after that, so setup does not ask about it
+set "TERPPILOT_STARTS=1"
 call "%~dp0install.cmd" -Keep
 if not errorlevel 1 goto start
 :failed

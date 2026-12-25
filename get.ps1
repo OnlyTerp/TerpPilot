@@ -208,10 +208,11 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
     finally { Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue }
     $ErrorActionPreference = 'Continue'
     $choice = @(if ($kept) { '-Keep' } elseif ($env:TERPPILOT_INSTALL) { -split $env:TERPPILOT_INSTALL } else { '-Shortcut' })          # an update asks before it installs a program that is missing
+    if ($kept) { $env:TERPPILOT_STARTS = '1' }          # the question whether to start it comes from here, after the news
     $was = $env:PSModulePath; $env:PSModulePath = $null         # PowerShell 7 would send the older one to the wrong place
     Remove-Item -LiteralPath $mark -ErrorAction SilentlyContinue
     powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $to 'src\install.ps1') @choice
-    $code = $LASTEXITCODE; $env:PSModulePath = $was
+    $code = $LASTEXITCODE; $env:PSModulePath = $was; $env:TERPPILOT_STARTS = $null
     $now = Get-Version $to
     if ($code -eq 0 -and $it.version -ne 'main') { Set-Content -LiteralPath $mark $now -ErrorAction SilentlyContinue }
     if ($it.version -eq 'main') { $now = "$now and later changes".Trim() }

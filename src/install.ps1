@@ -532,6 +532,12 @@ $voice = "$(& $Py -c 'import sys; sys.path.insert(0, sys.argv[1]); import parts;
 $first = "$(if ($ok -eq 2) { 'click Sign in on it, then ' })press $(if ($voice -eq 'none') { 'Ctrl+Alt+K and type' } else { 'Ctrl+Alt+L and say' }): Open YouTube"
 Write-Host "  Ready$(if ($ok -eq 2) { ', except for signing in' })." -ForegroundColor Green
 $goes = $false
+if ($env:TERPPILOT_STARTS) {         # update.cmd and start.cmd start it themselves after this, so nobody is asked twice
+    Write-Host "  When its small bar is at the bottom of your screen, $first" -ForegroundColor Green
+    Note "Later on: $how."
+    Write-Host ''
+    exit 0
+}
 if (-not $Yes -and (Ask-Yes 'Start it now?')) {
     try { Start-Process $starts "`"$start`"" -WorkingDirectory $Root -ErrorAction Stop; $goes = $true }
     catch { Warn "It did not start: $($_.Exception.Message)" }

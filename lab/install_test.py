@@ -197,6 +197,8 @@ def by_hand():
     (root / "data/setup.toml").write_text('[brain]\nuse = "claude"\n[voice]\nuse = "local"\n[ears]\nuse = "off"\n', "utf-8")
     said, code, called = setup(root, "-Keep", answers="n\nn\nn\n")
     check("  not started: how to do that later, and what to say", code == 0 and "start " not in called and "To start it, press the Windows key" in said and "Ctrl+Alt+L and say: Open YouTube" in said, said + called)
+    said, code, called = setup(root, "-Keep", answers="n\nn\ny\n", TERPPILOT_STARTS="1")
+    check("  run by update.cmd or start.cmd, which start it themselves: not asked here as well, and still told what to say", code == 0 and "Start it now?" not in said and "start " not in called and "Ctrl+Alt+L and say: Open YouTube" in said, said + called)
     # doctor.py, once for each look: what it says and how it ends
     looks = """import pathlib, sys
 seen = pathlib.Path(__file__).with_name("looks")
@@ -506,7 +508,7 @@ def starting():
     (root / ".venv/unfinished").write_text("")
     r = cmd(root / "start.cmd")
     check("start.cmd after a cut-off setup: says what to run", r.returncode == 1 and "Run install.cmd" in r.stdout, r.stdout)
-    (root / "src/install.ps1").write_text("Set-Content -LiteralPath \"$PSScriptRoot\\asked\" \"args: $args\"\nRemove-Item -LiteralPath \"$PSScriptRoot\\..\\.venv\\unfinished\" -ErrorAction SilentlyContinue\nexit [int](Test-Path -LiteralPath \"$PSScriptRoot\\fails\")\n", "utf-8")
+    (root / "src/install.ps1").write_text("Set-Content -LiteralPath \"$PSScriptRoot\\asked\" \"args: $args$(if ($env:TERPPILOT_STARTS) { ' no question' })\"\nRemove-Item -LiteralPath \"$PSScriptRoot\\..\\.venv\\unfinished\" -ErrorAction SilentlyContinue\nexit [int](Test-Path -LiteralPath \"$PSScriptRoot\\fails\")\n", "utf-8")
     asked = lambda: (root / "src/asked").read_text("utf-8").strip() if (root / "src/asked").exists() else None
     check("  nobody there to answer: nothing is run", asked() is None, r.stdout)
     (root / "data").mkdir(exist_ok=True)
@@ -517,11 +519,11 @@ def starting():
         if end.exists() and end.read_text("utf-8"):
             break
         time.sleep(.1)
-    check("  Y: it is repaired with the settings as they are, and starts", r.returncode == 0 and asked() == "args: -Keep" and end.exists(), (asked(), r.stdout + r.stderr))
+    check("  Y: it is repaired with the settings as they are, and starts", r.returncode == 0 and asked() == "args: -Keep no question" and end.exists(), (asked(), r.stdout + r.stderr))
     end.unlink(missing_ok=True)
     (root / "src/fails").write_text("")
     r = cmd(root / "start.cmd", "-Repair")
-    check("  the box's Yes runs it without asking again. One that fails stays open and starts nothing", r.returncode == 1 and "Run it now" not in r.stdout and asked() == "args: -Keep" and not end.exists(), r.stdout + r.stderr)
+    check("  the box's Yes runs it without asking again. One that fails stays open and starts nothing", r.returncode == 1 and "Run it now" not in r.stdout and asked() == "args: -Keep no question" and not end.exists(), r.stdout + r.stderr)
     (root / "data/setup.toml").unlink()
     r = cmd(root / "start.cmd", "-Repair")
     check("  no settings yet: the whole setup, which asks", r.returncode == 1 and asked() == "args:", (asked(), r.stdout + r.stderr))
@@ -697,12 +699,12 @@ def getting():
     check("  the files before it go back too, so all of the old version is there and nothing of the new one", text(to / "README.md") == "as it was" and not (to / "LICENSE").exists() and "Wings" in text(to / "CHANGELOG.md") and "version from before" in said, said)
     # from here on setup goes well, and somebody sits there who answers with Enter
     (to / ".venv").mkdir(exist_ok=True)
-    works, there = 'function global:powershell { Log "powershell $args"; $global:LASTEXITCODE = 0 }', HOME / "line/there.ps1"
+    works, there = 'function global:powershell { Log "powershell $args [starts: $env:TERPPILOT_STARTS]"; $global:LASTEXITCODE = 0 }', HOME / "line/there.ps1"
     there.write_text(text(PUBLIC / "get.ps1").replace("[Console]::IsInputRedirected", "$false"), "utf-8")
     sits = works + "\nfunction global:Read-Host($q) { Log \"asked $q\"; '' }"
     at = dict(more=sits, TERPPILOT_HOME=str(to))
     said, code, called = get(me, there, **at, TERPPILOT_VERSION="1.2.0")
-    check("an update that went well offers to start it, and Enter does", code == 0 and "asked   Start TerpPilot now?" in called and "pythonw.exe -E" in called and "did not finish" not in said, said + called)
+    check("an update that went well offers to start it, and Enter does", code == 0 and called.count("asked   Start TerpPilot now?") == 1 and "[starts: 1]" in called and "pythonw.exe -E" in called and "did not finish" not in said, said + called)
     said, code, called = get(me, there, **at)
     check("  the next one", text(to / "VERSION") == "1.3.0\n" and "-Keep" in called, said + called)
     said, code, called = get(me, there, **at)
