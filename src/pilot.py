@@ -673,6 +673,19 @@ def runs(window, row=None):
 
 
 RIGHT = "in a terminal a right click can paste what is on the clipboard, and that runs. Use {\"do\":\"sys\",\"act\":\"paste\"}, where he sees it first"
+def takes_lines(window):
+    """Is there a text in this window where enter only begins a new line? A page inside a usual window counts as a document as well, as in WhatsApp, and there enter sends:
+    it is one with a box and a button of its own in it. A letter in Word may have boxes, and an editor's buttons are beside its text."""
+    inside = {}
+    for r in window.rows.values():
+        up, far = window.rows.get(r.get("parent_index")), 0
+        while up and far < 60:                  # so deep no window is
+            if up["role"] == "Document":
+                inside.setdefault(id(up), set()).add(r["role"])
+            up, far = window.rows.get(up.get("parent_index")), far + 1
+    return any(r["role"] == "Document" for r in window.rows.values()) and not any({"Edit", "Button"} <= x for x in inside.values())
+
+
 def pastes(step, window):
     """Does this step put in what is on the clipboard? By key, from a menu, or with a button of that name."""
     if step["do"] == "key":
@@ -969,7 +982,7 @@ class TerpPilot:
                 return what
             if do in ("set", "type") and "\n" in typed and getattr(window, "painted", None) and not page:
                 return f'Type "{whole(typed)}" in {window.app or "this window"}, where a new line may send it'
-            if do == "type" and "\n" in typed and (not page or window.blind) and not any(r["role"] == "Document" for r in window.rows.values()):
+            if do == "type" and "\n" in typed and (not page or window.blind) and not takes_lines(window):
                 return f'Type "{whole(typed)}" in {window.app or "this window"}, where a new line can send it'        # there it is the Enter key
             if do == "type" and disguise.menu_open(self.steps):
                 return f'Type "{whole(typed)}" while a menu is open, where each letter is a command'
@@ -1872,7 +1885,7 @@ class TerpPilot:
             raise His()
         if self.guest or getattr(window, "painted", None) and (not box or box.get("seen")) or step["do"] == "set" and (not box or box["role"] not in ("Edit", "Document") or box.get("is_password") or box.get("enabled") is False):
             return False
-        if step["do"] == "type" and (not page or window.blind) and not any(r["role"] == "Document" for r in window.rows.values()):
+        if step["do"] == "type" and (not page or window.blind) and not takes_lines(window):
             return False                            # there a new line can send it, so all of the text has to be known first
         if step.get("late") and (window.value_of(box) if page else box.get("value")):
             return False
