@@ -338,6 +338,14 @@ def wrong_places():
     (root / "src/install.ps1").write_text('param($A) "got $A in $PSScriptRoot"; exit 7', "utf-8-sig")
     r = cmd(root / "install.cmd", "hello", env=dict(os.environ, PSModulePath=r"C:\Program Files\PowerShell\7\Modules"))
     check("install.cmd in a folder with & and brackets: runs, and hands the result on", r.returncode == 7 and f"got hello in {root}" in r.stdout and "recognized" not in r.stderr, (r.returncode, r.stdout, r.stderr))
+    mess = HOME / "Downloads"           # where somebody stands who types the whole way to these files
+    mess.mkdir(exist_ok=True)
+    for name in "powershell", "choice":
+        (mess / f"{name}.cmd").write_text("@echo TAKEN\n@exit /b 1\n", "utf-8")
+    r = cmd(root / "install.cmd", "hello", cwd=mess)
+    check("  a powershell.cmd in the folder he stands in is not started instead", r.returncode == 7 and "TAKEN" not in r.stdout, r.stdout + r.stderr)
+    r = cmd(root / "start.cmd", cwd=mess)
+    check("  nor a choice.cmd by start.cmd, before it is set up", r.returncode == 1 and "Run it now" in r.stdout and "TAKEN" not in r.stdout, r.stdout + r.stderr)
     r = cmd(root / "install.cmd", "hello", env={**{k: v for k, v in os.environ.items() if k.upper() != "PATH"}, "PATH": str(HOME / "Tools (x86) & more")})
     check("  also where the PATH has lost Windows' own folders, instead of blaming whoever manages the PC", r.returncode == 7 and "manages this PC" not in r.stdout, (r.returncode, r.stdout, r.stderr))
 

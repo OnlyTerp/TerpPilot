@@ -16,8 +16,8 @@ echo.
 echo   TerpPilot is not set up yet, its setup was cut off, or the Python it was made with is gone.
 echo   Run install.cmd, it goes on from there and keeps your settings.
 echo.
-rem nobody there to answer is a no
-choice /c YN /m "  Run it now"
+rem nobody there to answer is a no. By its full name: cmd looks in the folder somebody stands in first, and that can be one full of downloads
+"%SystemRoot%\System32\choice.exe" /c YN /m "  Run it now"
 if not "%errorlevel%"=="1" goto failed
 :repair
 rem without settings it was never set up to the end, and then it has to ask what to run on. It starts TerpPilot by itself after that

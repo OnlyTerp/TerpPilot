@@ -296,7 +296,7 @@ def ears(s):
     # With the live voice, short commands are heard twice, and these ears are only the quicker ones.
     # In a program of its own: on some PCs the graphics card's part does not fail but takes the whole program down with it
     try:
-        r = subprocess.run([sys.executable, "-c", LISTEN, str(HERE), want, s["ears"]["device"]], capture_output=True, encoding="utf-8", errors="replace", timeout=300, creationflags=0x08000000)
+        r = subprocess.run([sys.executable, "-P", "-c", LISTEN, str(HERE), want, s["ears"]["device"]], capture_output=True, encoding="utf-8", errors="replace", timeout=300, creationflags=0x08000000)
         if r.returncode and "Traceback" not in r.stderr:
             card = s["ears"]["device"] != "cpu"
             row("Speech recognition on this PC", False, f"it crashed, {r.returncode & 0xFFFFFFFF:#x}", "Run in the TerpPilot folder: .\\install.cmd -Keep -Gpu off. Then the processor does the hearing" if card else

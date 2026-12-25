@@ -877,7 +877,7 @@ class Choices:
         size, said = configure.WEIGHT[name], []
         env = {k: v for k, v in os.environ.items() if k != "HF_HUB_OFFLINE"} | parts.way_out() | dict(HF_HUB_DISABLE_SYMLINKS_WARNING="1", HF_HUB_DISABLE_TELEMETRY="1", HF_HUB_DISABLE_PROGRESS_BARS="1")
         self.say(f"Downloading {size}")
-        p = tied(subprocess.Popen([python(), "-c", FETCH, name], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", creationflags=0x08000000))
+        p = tied(subprocess.Popen([python(), "-P", "-c", FETCH, name], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", creationflags=0x08000000))
 
         def read():
             for x in p.stdout:

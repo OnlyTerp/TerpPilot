@@ -12,10 +12,14 @@ if not exist "%~dp0src\install.ps1" (
   goto end
 )
 rem some program's setup has damaged the PATH of this PC: the parts of Windows that this needs are still there
-for %%p in (powershell.exe) do if not "%%~$PATH:p"=="" goto found
+rem and it is started by its full name: cmd looks in the folder somebody stands in first, and that can be one full of downloads
+set "ps="
+for %%p in (powershell.exe) do set "ps=%%~$PATH:p"
+if defined ps goto found
+set "ps=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 set "PATH=%PATH%;%SystemRoot%\System32;%SystemRoot%\System32\WindowsPowerShell\v1.0"
 :found
-powershell -NoProfile -Command "foreach ($s in 'MachinePolicy', 'UserPolicy') { if ((Get-ExecutionPolicy -Scope $s) -in 'Restricted', 'AllSigned') { exit 9 } }"
+"%ps%" -NoProfile -Command "foreach ($s in 'MachinePolicy', 'UserPolicy') { if ((Get-ExecutionPolicy -Scope $s) -in 'Restricted', 'AllSigned') { exit 9 } }"
 if %errorlevel%==9 (
   echo.
   echo   Whoever manages this PC does not allow PowerShell scripts, and the installer is one, src\install.ps1.
@@ -23,7 +27,7 @@ if %errorlevel%==9 (
   echo.
   goto end
 )
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0src\install.ps1" %*
+"%ps%" -NoProfile -ExecutionPolicy Bypass -File "%~dp0src\install.ps1" %*
 set code=%errorlevel%
 :end
 rem double-clicked: the window would close before anybody could read it
