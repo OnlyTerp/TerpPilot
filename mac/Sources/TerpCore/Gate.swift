@@ -226,17 +226,27 @@ public enum Gate {
     /// not in a browser or a page, not in a dialog, and not while the cursor stands in text that could go out with it. Every other question is asked as before.
     static func light(_ step: Step, _ s: Screen, _ question: String) -> Bool {
         guard step.act == "key", let keys = step.string("keys"), let c = Chord(keys), question == "Press \(keys) in \(s.app)" else { return false }
-        guard !s.isBrowser, s.dialog == nil, !["return", "space", "tab", "escape"].contains(c.key), !c.erases, s.command(c) == nil else { return false }
+        guard !s.isBrowser, s.dialog == nil, !["return", "space", "tab", "escape"].contains(c.key), !c.erases, s.command(c) == nil, s.menusKnown else { return false }
         if let r = s.focused(), r.web || r.kind.holdsText && !s.whole(r).isEmpty { return false }
         return true
     }
 
-    private static let fileName = Rule(#"\W*(?:save as|export as|name|go to(?: the)? folder|go to)\W*"#, .caseInsensitive)
+    private static let fileName = Rule(#"\W*(?:save as|export as|go to(?: the)? folder)\W*"#, .caseInsensitive)
+    /// A folder or a file in a folder that is there. "/giphy cats" in a chat is none.
+    static func isPath(_ text: String) -> Bool {
+        guard text.hasPrefix("/") || text.hasPrefix("~"), !text.contains("\n"), text.count < 1024 else { return false }
+        let p = URL(fileURLWithPath: (text as NSString).expandingTildeInPath).standardizedFileURL
+        var dir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: p.path) { return true }
+        let up = p.deletingLastPathComponent().path
+        return up != "/" && FileManager.default.fileExists(atPath: up, isDirectory: &dir) && dir.boolValue
+    }
     /// The window of macOS for saving or opening a file, if that is what is open here: its own button. Not in a browser, where a file that is opened goes to a site.
     static func filePanel(_ s: Screen) -> Row? {
         guard s.dialog != nil, !s.isBrowser else { return nil }
         let buttons = s.rows.filter { $0.kind == .button && !$0.web }
-        guard buttons.contains(where: { $0.label == "Cancel" }) else { return nil }
+        // Its buttons are Cancel, the one that saves or opens, and such as "New Folder". With a button that sends or deletes beside them it is another window.
+        guard buttons.contains(where: { $0.label == "Cancel" }), !buttons.contains(where: { label($0.name) || sends.has($0.name) }) else { return nil }
         return buttons.first { $0.enabled && ["Save", "Open", "Choose", "Export", "Go"].contains($0.label) }
     }
 
@@ -256,7 +266,7 @@ public enum Gate {
         if plain, c.key.count == 1, s.isBrowser || at?.web == true, at?.kind.holdsText != true, !Film.isOpen(s.url) { return "Press \(keys) in \(s.app), where no text box is chosen. A page can take letters for commands" }
         let box = at?.name ?? typed?.box ?? "", text = (at.map { s.whole($0) }).flatMap { $0.isEmpty ? nil : $0 } ?? typed?.text ?? ""
         // In the window for saving or opening a file, return is the button of that window, and is asked about as that button is. Nothing is sent to anybody there.
-        if c.key == "return", c.mods.isEmpty, let r = at, r.kind.holdsText, r.kind != .area, !r.web, let b = filePanel(s), fileName.full(r.name) != nil || text.hasPrefix("/") || text.hasPrefix("~") {
+        if c.key == "return", c.mods.isEmpty, let r = at, r.kind.holdsText, r.kind != .area, !r.web, let b = filePanel(s), fileName.full(r.name) != nil || isPath(text) {
             return s.dialog.flatMap { dialog(b.name, $0) } ?? press(b, typed)
         }
         if c.key == "return" {

@@ -84,9 +84,9 @@ private let list = "Do these six things in order: 1. write line 1. 2. write line
         #expect(b.asked[10].hasPrefix("Goal: ")); #expect(b.asked[10].contains("write line 6 and leave it there")); #expect(b.asked[10].contains("Steps that already ran"))
         #expect(!b.asked[9].hasPrefix("Goal: "))
     }
-    @Test(arguments: ["continue", "Continue.", "keep going", "ok go on", "please continue with the task", "resume", "carry on where you left off", "finish the checklist", "do the rest"])
+    @Test(arguments: ["continue", "Continue.", "keep going", "ok go on", "please continue with the task", "resume the task", "carry on where you left off", "finish the checklist", "do the rest"])
     func resumes(_ t: String) { #expect(Words.resumes(t)) }
-    @Test(arguments: ["continue to the next page", "go on to the settings", "resume the video", "finish the email to Ada", "yes", "go ahead", "the rest of the page"])
+    @Test(arguments: ["continue to the next page", "go on to the settings", "resume the video", "resume", "resume it", "finish the email to Ada", "yes", "go ahead", "the rest of the page"])
     func isNoResume(_ t: String) { #expect(!Words.resumes(t)) }
 }
 
@@ -100,7 +100,16 @@ private func key(_ k: String, _ s: Fake) -> String? { Gate.risk(Step(["do": "key
 
 @Suite struct SavingAFile {
     @Test func returnInTheNameOfAFileIsNoSending() { #expect(key("return", panel("Save As:", "expenses-clean.csv")) == nil); #expect(key("return", panel("Export As:", "report.pdf", button: "Export")) == nil) }
-    @Test func aFolderToGoTo() { #expect(key("return", panel("", "~/skybench/work", button: "Open")) == nil) }
+    @Test func aFolderToGoTo() { #expect(key("return", panel("", "~/Library/terp-nothing-here", button: "Open")) == nil); #expect(key("return", panel("", "/tmp", button: "Go")) == nil) }
+    // What the second look found: a window of an app's own with a box and "Save" is not the window of macOS.
+    @Test func aNameInAnAppsOwnDialogIsAsked() { #expect(key("return", panel("Name", "Launch on Friday")) != nil); #expect(key("return", panel("Go to", "general")) != nil) }
+    @Test func aCommandInAChatIsNoPath() { #expect(key("return", panel("", "/giphy cats", button: "Open")) != nil); #expect(!Gate.isPath("/giphy cats")); #expect(!Gate.isPath("/remind me\nat 5")) }
+    @Test func withAButtonThatSendsBesideItIsAnotherWindow() {
+        let s = panel("Save As:", "a.txt"); s.rows.append(Row(id: 4, kind: .button, label: "Post"))
+        #expect(key("return", s) != nil)
+        let d = panel("Save As:", "a.txt"); d.rows.append(Row(id: 4, kind: .button, label: "Delete"))
+        #expect(key("return", d) != nil)
+    }
     @Test func replacingIsStillAskedAbout() {
         let s = panel("Save As:", "a.txt", button: "Replace", texts: ["“a.txt” already exists. Do you want to replace it?"])
         #expect(key("return", s) != nil); #expect(Gate.risk(Step(["do": "click", "id": 3]), s, typed: nil) != nil)
@@ -159,6 +168,10 @@ private func key(_ k: String, _ s: Fake) -> String? { Gate.risk(Step(["do": "key
     @Test func aShortcutThatSendsByItsMenu() async {
         let s = Fake(form); s.commands = ["cmd+shift+d": "Message/Send"]
         #expect(await job(s, #"{"do":"key","keys":"cmd+shift+d"}"#, asks: false).asked.count == 1)
+    }
+    @Test func notWhenTheMenusWereNotReadToTheEnd() async {
+        let s = Fake(form); s.menusKnown = false
+        #expect(await job(s, #"{"do":"key","keys":"cmd+shift+j"}"#, asks: false).asked.count == 1)
     }
     @Test func onlyThatOneQuestion() {
         let s = Fake(form), k = Step(["do": "key", "keys": "cmd+shift+j"])

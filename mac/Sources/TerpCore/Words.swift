@@ -42,7 +42,7 @@ public enum Words {
     private static let stop = Rule(#"(?:(?:oh|no|wait|okay|ok|hey|terp|terp ?pilot|please|just|whoa|yo) )*(?:stop|cancel|abort|never ?mind|forget it|hold on|stop (?:it|that|everything|right there|now)|cancel (?:it|that|everything)|forget (?:about )?(?:it|that))(?: (?:please|terp ?pilot|terp|now|it|that))*"#)
     public static func isStop(_ text: String) -> Bool { stop.full(joined(text)) != nil }
 
-    private static let resume = Rule(#"(?:(?:ok|okay|yes|yeah|alright|all right|please|terp ?pilot|terp|hey|now|and|so|just|then|can you|could you|you can) )*(?:continue|keep going|keep at it|go on|carry on|resume|proceed|pick (?:it|that) (?:back )?up|finish (?:it|that|up|the (?:task|job|rest|list|checklist))|do the rest|the rest)(?: (?:please|now|it|that|this|the|task|job|rest|list|checklist|with|where|you|stopped|left|off|from|there|what|were|doing|same|of|working|on|again))*"#)
+    private static let resume = Rule(#"(?:(?:ok|okay|yes|yeah|alright|all right|please|terp ?pilot|terp|hey|now|and|so|just|then|can you|could you|you can) )*(?:continue|keep going|keep at it|go on|carry on|resume(?= (?:the |that )?(?:task|job|list|checklist))|proceed|pick (?:it|that) (?:back )?up|finish (?:it|that|up|the (?:task|job|rest|list|checklist))|do the rest|the rest)(?: (?:please|now|it|that|this|the|task|job|rest|list|checklist|with|where|you|stopped|left|off|from|there|what|were|doing|same|of|working|on|again))*"#)
     /// "Continue", and nothing else: the job that broke off is meant. "Continue to the next page" is a request of its own.
     public static func resumes(_ text: String) -> Bool { resume.full(joined(text)) != nil }
 
