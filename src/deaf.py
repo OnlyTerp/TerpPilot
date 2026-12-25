@@ -315,7 +315,11 @@ def send(tool, args, check=lambda: None):
             text(hwnd, args["text"], check)
         else:
             held, last = chords.read(args.get("key") or "+".join(args["keys"]))
-            strike(hwnd, *chords.number(held, last))
+            sign = dict(plus="+", minus="-").get(last, last)
+            if not held and len(sign) == 1 and not sign.isalpha() and chords.scan(hwnd, sign) & 0x700:         # + on most keyboards, a digit on a French one: as a bare key it would be another sign
+                text(hwnd, sign, check)
+            else:
+                strike(hwnd, *chords.number(held, last, hwnd))
             return
         chords.settled(hwnd)
 

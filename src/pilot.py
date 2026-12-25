@@ -1033,7 +1033,7 @@ class TerpPilot:
     def letter(self, keys, window):
         """A bare letter on a page, with no box to take it: on many sites # deletes and e puts away. He says it himself, or it is a player, or he is asked."""
         said = self.order or self.spoken
-        if window.blind or getattr(window, "canvas", None) or window.cursor() and window.cursor()["role"] in ("Edit", "ComboBox") or PLAYER.search(getattr(window, "url", "") or "") or \
+        if window.blind and keys[-1].isalnum() or getattr(window, "canvas", None) or window.cursor() and window.cursor()["role"] in ("Edit", "ComboBox") or PLAYER.search(getattr(window, "url", "") or "") or \
                 PRESSES.search(said) or keys in words.clean(said) or keys in ("j", "k") or window.typing():       # j and k only go to the next one, wherever they do something
             return None
         return f"Press {keys}, which can be a shortcut on this page"
@@ -1359,8 +1359,12 @@ class TerpPilot:
 
     def keys_in_front(self, keys, window):
         """Ctrl+S in an older program: it has to be in front for a moment, and he gets the keyboard back straight after."""
+        try:
+            tool, args = chords.driven(keys, window.at["window_id"])
+        except ValueError as e:
+            return dict(ok=False, ms=0, text=str(e))
         gaming.keys_free()                      # taking the keyboard from a game would send his next keys here, and these to the game if it does not let go
-        return deaf.front(self, window, "hotkey" if "+" in keys else "press_key", dict(window.at, **(dict(keys=keys.split("+")) if "+" in keys else dict(key=keys))))
+        return deaf.front(self, window, tool, dict(window.at, **args))
 
     def send(self, window, tool, **args):
         """The driver, for a normal window. A program that would take this without a word and do nothing gets it in the way it hears."""
@@ -1382,7 +1386,8 @@ class TerpPilot:
         """anew: he has said yes to this already, and then something changed. part: what scrolls there, if that was looked up just now."""
         do, self.led, self.kept, given = step["do"], False, None, step
         if do == "key":
-            step = dict(step, keys=key_name(step["keys"], hasattr(window, "tap")))
+            bare = "".join(str(step["keys"]).split())
+            step = dict(step, keys=bare if len(bare) == 1 and runs(window) else key_name(step["keys"], hasattr(window, "tap")))            # in vim and less G is not g
             if not hasattr(window, "tap") and not disguise.KEYS.fullmatch(step["keys"]) and not (chords.ours(step["keys"]) and chords.read(step["keys"])):
                 raise Stop(f"there is no key {step['keys'][:40]!r}")
         self.check()
@@ -1634,8 +1639,11 @@ class TerpPilot:
         elif chords.ours(step["keys"]) and not runs(window):        # a terminal has a way of its own for ctrl+c, see terminal.py
             r = self.shortcut(step["keys"], window, self.box(window), lambda: (self.risk(step, window) or step.get("careful")) == what)
         else:
-            r = self.send(window, "hotkey" if "+" in step["keys"] else "press_key", **window.at,
-                                **(dict(keys=step["keys"].split("+")) if "+" in step["keys"] else dict(key=step["keys"])))
+            try:
+                tool, args = chords.driven(step["keys"], window.at["window_id"])
+            except ValueError as e:
+                raise Stop(str(e))
+            r = self.send(window, tool, **window.at, **args)
             if deaf.unsent(r):                      # nothing was sent: this window only takes such keys while it is in front, as its menus do
                 r = self.keys_in_front(step["keys"], window)
             if re.fullmatch(r"(?i)\s*(?:enter|return)\s*", step["keys"]) and runs(window):
@@ -1913,7 +1921,7 @@ class TerpPilot:
                 if back := knobs.page_menu(window, step["path"], row, self.check):
                     self.led = True
                     self.told.append("In that menu: " + ", ".join(p[-1] for p in back))
-            elif do == "key" and "+" not in step["keys"]:
+            elif do == "key" and "+" not in step["keys"][1:]:
                 window.key(step["keys"])
             elif do == "key":
                 window.chord(step["keys"])

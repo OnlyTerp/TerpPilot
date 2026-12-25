@@ -11,7 +11,8 @@ import threading
 
 JSON = json.JSONDecoder(strict=False)
 FORMS = "click|set|add|menu|key|point|scroll|type|look|done|ask|fail|answer|think|tab|go|open|window"
-KEY = re.compile(r"(?i)(?:(?:ctrl|control|alt|shift|win|cmd)\+)*(?:enter|return|tab|esc|escape|space|backspace|delete|del|home|end|insert|page_?up|page_?down|up|down|left|right|f\d{1,2}|\S)")
+HOLD = r"(?i)\b(ctrl|control|alt|shift|win|cmd)\s*[+-]\s*(?=\S)"
+KEY = re.compile(r"(?i)(?:(?:ctrl|control|alt|shift|win|cmd)\+)*(?:enter|return|tab|esc|escape|space(?: ?bar)?|backspace|delete|del|home|end|insert|(?:page|pg)[_ ]?(?:up|down|dn)|(?:arrow[_ ]?)?(?:up|down|left|right)(?:[_ ]?arrow)?|f\d{1,2}|plus|minus|\S)")
 LINE = re.compile(rf"^[ \t`>*-]*({FORMS})\b(?!\s*[:,.'’]?\s*$|['’-])(?=\s)|^[ \t`>*-]*(look|done)[ \t`.]*$", re.M)
 
 
@@ -77,8 +78,8 @@ def short(line):
     if do == "menu" and rest:
         m = re.match(r"\[?(\d+)\]?\s*[:,]\s*", rest)         # the menu of a control
         return dict(do=do, **(dict(id=int(m[1])) if m else {}), path=[p.strip().strip('"') for p in rest[m.end() if m else 0:].split(">")])
-    if do == "key" and KEY.fullmatch(rest.strip('"')):
-        return dict(do=do, keys=rest.strip('"'))
+    if do == "key" and KEY.fullmatch(keys := re.sub(HOLD, r"\1+", rest.strip('"'))):          # "Ctrl-S" and "ctrl + s" as well
+        return dict(do=do, keys=keys)
     if do == "scroll" and (m := re.fullmatch(r"(up|down|top|bottom)(?: (?:at )?\[?(\d+)\]?)?", rest)):
         return dict(do=do, way=m[1], **(dict(id=int(m[2])) if m[2] else {}))
     if do == "scroll" and re.match(r"to |[\"“]", rest):

@@ -1639,9 +1639,13 @@ class Page(Window):
         """A key with ctrl, shift or alt held, for this window only: the user's own keyboard never sees it."""
         self.stir()
         self.through()
-        *mods, last = [k.strip().casefold() for k in keys.split("+")]
+        *mods, last = [k.strip().casefold() for k in re.split(r"\+(?=.)", keys.strip())]
         held = [dict(ctrl=17, control=17, shift=16, alt=18).get(m) for m in mods]
-        code = KEYS.get(last) or (ord(last.upper()) if len(last) == 1 and last.isalnum() else None)
+        code, sign = KEYS.get(last) or (ord(last.upper()) if len(last) == 1 and last.isascii() and last.isalnum() else None), ""
+        if not code and len(last) == 1:         # "/" and "?" are somewhere else on every keyboard, and often with shift
+            code = u.VkKeyScanExW(last, u.GetKeyboardLayout(u.GetWindowThreadProcessId(w.HWND(self.at["window_id"]), None)))
+            held, sign = held + [16] * (code & 0x100 > 0 and 16 not in held), "" if mods else last
+            code = None if code & 0x600 or code & 0xFF == 0xFF else code & 0xFF
         if None in held or code is None:
             raise Stop(f"the keys {keys!r} cannot be pressed here")
         hwnd, me = w.HWND(self.at["window_id"]), c.windll.kernel32.GetCurrentThreadId()
@@ -1653,6 +1657,8 @@ class Page(Window):
         try:
             u.GetKeyboardState(was)
             u.GetKeyboardState(now)
+            for m in (16, 17, 18, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5):       # one of them can hang there from when he left the window, or he holds it for something else: enter would be ctrl+enter
+                now[m] = 0
             for h in held:
                 now[h] = 0x80
             u.SetKeyboardState(now)
@@ -1660,6 +1666,8 @@ class Page(Window):
             u.SendMessageTimeoutW(hwnd, down, code, 1 | scan << 16 | wide, 2, 800, c.byref(out))
             if code == 13 and held in ([], [16]):
                 u.SendMessageTimeoutW(hwnd, 0x102, 13, 1 | scan << 16, 2, 800, c.byref(out))
+            elif sign:
+                u.SendMessageTimeoutW(hwnd, 0x102, ord(sign), 1 | scan << 16, 2, 800, c.byref(out))
             elif held in ([], [16]) and len(last) == 1 and (last.isalpha() or not held):       # as a keyboard does it: some pages wait for the letter and not for the key. One that took the key is sent no letter, Chrome sees to that
                 u.SendMessageTimeoutW(hwnd, 0x102, ord(last.upper() if held else last), 1 | scan << 16, 2, 800, c.byref(out))
             u.SendMessageTimeoutW(hwnd, up, code, 1 | scan << 16 | wide | 3 << 30, 2, 800, c.byref(out))
@@ -1885,7 +1893,7 @@ class Page(Window):
 
     def key(self, name):
         name = name.casefold().replace(" ", "").replace("arrow", "")
-        if len(name) == 1 and name.isalnum():
+        if len(name) == 1:
             return self.chord(name) if self.writes_in() is False else self.chars(name, True)       # "l" on YouTube, "j" in Gmail: a page's own shortcut wants the key itself, and a letter alone is none
         self.stir()
         code = KEYS.get(name)
