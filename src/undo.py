@@ -55,6 +55,7 @@ QUIET["lesson"] = None              # the file it makes is noted down by itself
 QUIET["captions"] = {"", "on", "off", "bigger", "smaller", "higher", "lower", "top", "bottom", "both", "single", "place"}
 PICKS = {"ListItem", "TabItem", "TreeItem", "DataItem", "RadioButton", "Text"}      # one of several: pressing it again changes nothing
 # The two names of one switch. "Save" that became "Saved" is none: pressed again, it saves again.
+QUIET["web"].add("close tabs")          # manytabs.py says itself which ones it closed
 QUIET["meter"] = {"used", "show"}; QUIET["work"].add("used")
 SIDES = [("like", "liked"), ("follow", "following"), ("star", "starred"), ("bookmark", "bookmarked"), ("upvote", "upvoted"), ("show", "hide"), ("expand", "collapse"), ("play", "pause"), ("on", "off"), ("enable", "disable"), ("add", "remove")]
 

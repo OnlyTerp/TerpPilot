@@ -290,6 +290,8 @@ class Memory:
             return
         had, said = self.notes.all(True), self.host.said or ""
         if step.get("all"):
+            if texts := getattr(self.host, "addons", {}).get("dictated"):
+                texts.forget()                  # he is not asked about these: they are gone in an hour anyway
             if not self.ways and not self.meant and not "".join(self.notes.lines(True)).strip():
                 return "There was nothing in my memory about you."
             if not self.host.approve("Forget everything I know about you", "; ".join(had) or "the ways and corrections I learned, and what else is in memory.md"):

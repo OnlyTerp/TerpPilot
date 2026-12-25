@@ -46,7 +46,7 @@ WANTS = {**dict.fromkeys("csv fnmatch glob gzip io os pathlib shutil sqlite3 tar
 ACTS = {"add", "put", "pour", "chars", "choose", "seek", "loud", "travel", "leave_full", "close_tab", "hands", "opener", "doc", "eyes"}      # and these, or they lead to what does
 HANDS = {"click", "tap", "set", "write", "chord", "key", "type", "press", "drag", "visit"}      # on a window these act without asking anybody
 SECRET = {"eval", "exec", "compile", "__import__", "globals", "vars", "breakpoint", "input"}
-PARTS = dict(serve=2, quick=2, told=1, around=0, busy=0, there=0, stop=0, close=0)         # what the app calls on an Addon, and with how many things
+PARTS = dict(serve=2, quick=2, told=1, around=0, busy=0, there=0, forget=1, stop=0, close=0)         # what the app calls on an Addon, and with how many things
 
 
 class Bad(RuntimeError):
@@ -424,6 +424,15 @@ class Extra:
         try:
             return bool(hasattr(self.real, what) and getattr(self.real, what)())
         except Exception:                       # one that cannot say is not: nothing waits for it
+            return False
+
+    def forget(self, since):
+        """ "Forget the last ten minutes": what it kept from then on goes. False when it could not."""
+        try:
+            hasattr(self.real, "forget") and self.real.forget(since)
+            return True
+        except Exception as e:
+            self.host.log("addon", name=self.name, what="forget", went=place(e, self.folder))
             return False
 
     def stop(self):

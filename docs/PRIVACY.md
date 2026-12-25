@@ -63,6 +63,8 @@ Claude Code and Codex are programs of Anthropic and OpenAI. What they report abo
 - **A skill you name** (the SKILL.md folders of Claude Code and Codex on this PC, those of your Claude Code plugins, and those of the project whose folder, editor or terminal is open): after your yes its text goes to the brain, and to a background agent that works by it. Again only after a yes when a file in it has changed. The other skills' names go along when it is not clear which one you mean, without those you switched off.
 - **"Make a skill out of what we just did"** sends your last requests that belong together, with what was done, to the brain once more. Nothing older than half an hour, and nothing private. You see the text before it is saved. It is saved in the skill folders of Claude Code and Codex, not under `data/`, so it stays there until you delete it.
 - **Add-ons that others wrote** may only do what they asked for. The settings page shows it. Those with "web" can reach the internet.
+- **The add-on home**, off until you switch it on, talks to the one address of your Home Assistant that you wrote down. What it tells you about your home goes to your brain and your voice, and into no log.
+- **A note to your phone** (the add-on `phone`, off until you set it up) goes to the ntfy server you named, after you saw the text and said yes. Anyone who knows your topic can read it there: [who can read it](PHONE.md#who-can-read-it).
 - **Servers you connected** (`[servers.NAME]` in `data/setup.toml`, none unless you write one there) get what you have them look up or do. They are programs of others with your rights, and what they send on is up to their makers, also with everything local.
 
 ## Never read, never written down
@@ -70,6 +72,7 @@ Claude Code and Codex are programs of Anthropic and OpenAI. What they report abo
 - **Password boxes.** Not read, in normal windows and on pages. What you tell it to type into one is not shown on the bar and not logged.
 - **Password managers.** 1Password, Bitwarden, KeePass, LastPass, Dashlane, Proton Pass, NordPass, Enpass, RoboForm, Keeper, and the password pages of Chrome and Edge. Not read, not pictured, nothing is clicked or typed there. What they copy to the clipboard is skipped.
 - **Secrets in logs.** Passwords, API keys, card numbers, one-time codes, seed phrases and the like are replaced by `(not kept)` before a line is written. What you dictate is not logged either. "Remember my password" is refused.
+- **Your last dictations.** The last five stay in memory for an hour, so that "bring back what I just dictated" works. Never on disk, and gone when TerpPilot closes or you say "forget what I dictated". Not kept: what is for a password box, a private browser window or an app you keep private. In the settings it is "Dictated texts back".
 
 This goes by patterns. A password in the middle of a sentence that does not say it is one cannot be recognized. And what you *say* to a cloud voice or brain has been sent by then: type passwords yourself.
 
@@ -81,6 +84,8 @@ From then on it does not read that window, take its picture, click or type in it
 
 The list is `data/private.txt`, one name per line, and you can edit it. A name covers the app, its site and every window with that word in its title; `chase.com` works too. A line `not Bitwarden` lets it look at that password manager.
 
+The add-on **seen**, which finds pages in your browsers' history, keeps to the list too. An add-on is not handed the list, so it reads the file itself, by a rule that rather leaves out more: a name counts wherever it stands in a title or an address, and a browser on the list is not looked into at all. If it cannot read the list, it looks at nothing. For each question it copies the history file into `data/addons-data/seen`, because the browser holds its own, and deletes the copy at once. Your brain gets the titles, sites and times of the best three, and an address only when you want that page opened. Keys in an address are cut out. Tried with made-up histories, not with a running browser.
+
 Three limits. A page is known by its title or its address, and the address is only seen once the page has been in front during a request or a call. Until then a page that does not have the name in its title is listed among the open windows like any other. If you have the live voice on, it hears what you say about a private window. And a screenshot *you* ask for is taken, whatever is on the screen; it goes to your Screenshots folder and your clipboard, not to a model.
 
 ## What is on your disk
@@ -89,7 +94,7 @@ Plain files in the `data` folder, for you to open, change or delete.
 
 | File | What it is | "Delete everything" |
 |---|---|---|
-| `calls/` | One log per call, and one per day for what you typed: what you said, what it said, did and how long it took. **Deleted after 30 days** | deletes it |
+| `calls/` | One log per call, and one per day for what you typed: what you said, what it said, did, what it asked you and your answer, and how long it took. "What did I say yes to today?" is read from here. **Deleted after 30 days** | deletes it |
 | `agents.jsonl`, `agents.old.jsonl` | Which other program asked for what, and what it calls itself. No window contents. **Lines go after 30 days** | deletes it |
 | `memory.md` | What you told it to remember | deletes it |
 | `dictation.toml` | Your saved texts, and how dictation writes in each program. Plain text: passwords, keys and card numbers are refused | deletes it |
@@ -110,7 +115,7 @@ Plain files in the `data` folder, for you to open, change or delete.
 | `weather.json` | Your town and its position, if you told it for the weather, and that you know where the weather comes from | deletes it |
 | `tests.json` | What you missed when it tested you on a page: the word, its sentence, a short tip and the day it comes back. A word goes once you knew it three times, on three different days. Nothing from a private window | deletes it |
 | `menus/` | What is in the menus of your apps, with the window's title as file name. **Deleted after 30 days** | deletes it |
-| `addons-data/` | What add-ons by others keep, the call programs in which TerpPilot may talk anyway (`meetings.json`), which of your skills you agreed to or switched off, and what a server you connected writes into the folder it is started in | deletes it |
+| `addons-data/` | What add-ons by others keep, the call programs in which TerpPilot may talk anyway (`meetings.json`), which of your skills you agreed to or switched off, and what a server you connected writes into the folder it is started in. If you switched on the add-on `hours` and said yes to it: `hours/hours.json`, with the minutes per program and day, and when the first and the last of them were. 30 days at most, no titles, no addresses, nothing from private windows | deletes it, and the counting ends |
 | `installers/` | The setup scripts of Cua Driver and other programs that `install.cmd` started, and what they said | stays |
 | `voices/` | Files of another voice, if you put them there | stays |
 | `settings.json`, `settings.unreadable.json`, `setup.toml`, `setup.before.toml`, `choices.json` | Your switches, a damaged copy of them if there was one, your setup, the setup file before the settings page changed it, and what each choice there was set to | stays |
@@ -143,7 +148,7 @@ Only in memory, and gone when you close it: the last 20 texts you copied, what m
 
 ## Make it forget
 
-- **"Forget the last ten minutes."** Also "the last hour", "today", "this conversation". Said just like that it happens at once; more than a day back, or in other words, it asks first. Those lines go out of every log, along with what you told it to remember in that time and all copied texts. A message that still waits for a closed AI chat does not go out any more, and it says which one. Files it moved in that time cannot be put back by voice any more. Things to remember from before its last start have no date, so those stay, and it says so. The models start a new conversation, and an open call with the live voice reconnects. Timers, routines and the private list stay.
+- **"Forget the last ten minutes."** Also "the last hour", "today", "this conversation". Said just like that it happens at once; more than a day back, or in other words, it asks first. Those lines go out of every log, along with what you told it to remember in that time and all copied texts. A message that still waits for a closed AI chat does not go out any more, and it says which one. Files it moved in that time cannot be put back by voice any more. Things to remember from before its last start have no date, so those stay, and it says so. The models start a new conversation, and an open call with the live voice reconnects. Minutes that the add-on `hours` counted in that time go as well; what it had counted before its last start it only knows by the day, so if part of that is meant, the whole day goes. Timers, routines and the private list stay.
 - **"Delete everything you have on me."** It says what there is and waits for your yes. Then the files marked above are gone, for good.
 
 What has already reached Anthropic, OpenAI or another service is there under their terms, and TerpPilot cannot take it back. It says so when you ask.

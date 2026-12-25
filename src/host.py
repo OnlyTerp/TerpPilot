@@ -86,6 +86,7 @@ def screens():
     out.sort(key=lambda s: (not s["main"], s["x"], s["y"]))
     return [dict(s, id=i) for i, s in enumerate(out)]
 
+ADDONS = dict(dictated="Dictated", **ADDONS)         # before the saved texts: "type my last dictation" is not the name of one
 ADDONS = dict(quiz="Quiz", **ADDONS)         # asked first: while a test is on, "again" and "next" are about it
 
 
