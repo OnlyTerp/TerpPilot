@@ -1025,7 +1025,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
     def warm(self):
         try:
             diagram.make("title Ready\nrow\n  card a user: One\n  card b: Two\na -> b: go")     # letters and icons are read from disk once, not on his time
-            getattr(self.host.brain("chart"), "warm", int)()
+            getattr(self.host, "when_up", lambda warm, over: warm())(lambda: getattr(self.host.brain("chart"), "warm", int)(), lambda: self.closed)
         except Exception:                       # no model right now: the first diagram will say so
             pass
 

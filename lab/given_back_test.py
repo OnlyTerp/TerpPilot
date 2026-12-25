@@ -56,6 +56,8 @@ def ways_back():
         now[0] += undo.AGE - 1; past.begin(); past.add("click", "a click"); check("for ten minutes all of it can be put back", held() and len(past.jobs()) == 2, past.jobs())
         now[0] += 2; past.begin(); past.add("click", "a click"); gc.collect(); check("after that the windows it held are let go", held() is None)
         check("  files can still be put back all day", file() and [d.said for job in past.jobs("files") for d in job] == ["the file"]); check("  and what was done is still known", len(past.done) == 4 and len(past.jobs()) == 2, past.done)
+        held = Window(); d = past.add("text", "late", lambda: held); now[0] += undo.AGE + 1; past.busy = True; past.add("files", "an agent's", job=99); check("nothing is let go while things are being put back", d.back is not None)
+        past.busy = False; past.add("click", "a click"); check("  but after it", d.back is None)
     finally: undo.time = was
 
 
@@ -63,12 +65,17 @@ def thinkers():
     go, made = threading.Event(), []
     def new():
         go.wait(10); made.append(b := Fake(shut=[], gone=lambda: False)); b.close = lambda: b.shut.append(1); return b
-    def fresh(): go.clear(); made.clear(); s = app.Session.__new__(app.Session); s.thinker, s.new_thinker, s.log = None, new, lambda *a, **k: None; s.warm_thinker(); return s
+    def fresh(): go.clear(); made.clear(); s = app.Session.__new__(app.Session); s.thinker, s.new_thinker, s.log, s.terppilot = None, new, lambda *a, **k: None, Fake(gone=lambda: False); s.warm_thinker(); return s
     s = fresh(); check("the start does not wait for the thinker", s.thinker is None); threading.Timer(.2, go.set).start(); got = s.mind_for("words")
     check("a hard question waits for the one on its way and makes no second one", got is s.thinker and made == [got] and not got.shut, made)
     s = fresh(); s.gone = True; go.set(); s.waking.join(10); check("one that comes after the end is closed", s.thinker is None and made[0].shut == [1], made)
     s = fresh(); s.thinker = other = Fake(gone=lambda: False); go.set(); s.waking.join(10); check("and one that comes after another was chosen", s.thinker is other and made[0].shut == [1], made)
-    s = fresh(); was, parts.NOW = parts.NOW, dict(parts.now()); go.set(); s.waking.join(10); parts.NOW = was; check("and one for a setup that no longer holds", s.thinker is None and made[0].shut == [1], made)
+    s = fresh(); was, parts.NOW = parts.NOW, {**parts.now(), "thinker": {**parts.now()["thinker"], "model": "another"}}; go.set(); s.waking.join(10); parts.NOW = was; check("and one for a setup that no longer holds", s.thinker is None and made[0].shut == [1], made)
+    s = fresh(); was, parts.NOW = parts.NOW, {**parts.now(), "voice": {}}; go.set(); s.waking.join(10); parts.NOW = was; check("but not because of another voice", s.thinker is made[0] and not made[0].shut, made)
+    s = fresh(); s.terppilot = Fake(gone=lambda: True); t = time.monotonic()
+    try: s.mind_for("words"); said = "nothing"
+    except app.Halt as e: said = str(e)
+    check("stop ends the waiting at once", said == "stop" and time.monotonic() - t < 2, said); go.set()
     s = fresh(); s.new_thinker = lambda: (_ for _ in ()).throw(RuntimeError("no")); s.warm_thinker(); s.waking.join(10); check("without one the start goes on", s.thinker is None); go.set()
 
 

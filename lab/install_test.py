@@ -288,7 +288,7 @@ def the_window():
     said, _, _ = setup(root, *LOCAL, "-Yes", ELECTRON_MIRROR=at)
     check("the window, without Node", (dist / "electron.exe").is_file() and not (dist.parent / "new").exists(), said)
     check("  without the languages that none of its windows has", [f.name for f in (dist / "locales").iterdir()] == ["en-US.pak"], said)
-    check("  and what it runs is compiled", any((root / "src/__pycache__").glob("parts.*.pyc")), said)
+    check("  and what it runs is compiled", any((root / "src/__pycache__").glob("hands.*.pyc")), said)
     said, _, _ = setup(root, "-Keep", "-Yes", ELECTRON_MIRROR=at)
     check("  the second time it is not fetched", "The window" not in said, said)
     (dist / "version").write_text("44.0.0")

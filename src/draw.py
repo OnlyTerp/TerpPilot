@@ -203,7 +203,7 @@ More: big text, arrows and shapes anywhere, charts, math, colours, change the di
         scene.wide("The quick brown fox jumps over the lazy dog 0123456789", 20)
         scene.wide("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.,:;!?'()-", 20)
         try:
-            getattr(self.host.brain("deep"), "warm", int)()
+            getattr(self.host, "when_up", lambda warm, over: warm())(lambda: getattr(self.host.brain("deep"), "warm", int)(), lambda: self.closed)
         except Exception:                                       # no model right now, or the program is closing: the first lesson will say so if it matters
             pass
 

@@ -6,12 +6,12 @@ No model, no window, no sound: the same stand-ins as in soak_test.py.
     python lab/weigh.py shell           the windows, which needs Electron and shows them for half a minute, so on a desktop of its own: python lab/aside.py lab/weigh.py shell
     python lab/weigh.py out=FILE        and as JSON into that file
 """
-import importlib.metadata, json, os, re, shutil, subprocess, sys, tempfile, threading, time
+import contextlib, importlib.metadata, json, os, re, shutil, subprocess, sys, tempfile, threading, time
 from collections import Counter
 from pathlib import Path
 from statistics import median
 LAB = Path(__file__).resolve().parent; SRC = LAB.parent / "src"
-sys.stdout.reconfigure(encoding="utf-8")
+sys.stdout.reconfigure(encoding="utf-8"); sys.path[:0] = [str(SRC)]
 ALL = "import app, importlib, parts\nfor n in app.ADDONS: importlib.import_module(n)\n"
 SAYS = "import json, psutil, sys, threading, time\nm = psutil.Process().memory_info()\nprint(json.dumps(dict(s=round(time.perf_counter() - T, 3), mb=round(m.private / 2**20, 1), rss=round(m.rss / 2**20, 1), modules=len(sys.modules), threads=threading.active_count())))"
 
@@ -106,10 +106,13 @@ def shell():
     panel = lambda: (getattr(server, "windows", None) or {}).get("panel")
 
     def now(seconds=5):
-        alive = [q for q in [psutil.Process(p.pid)] + psutil.Process(p.pid).children(recursive=True) if q.is_running()]
-        cpu = {q: sum(q.cpu_times()[:2]) for q in alive}; time.sleep(seconds)
-        kind = lambda q: next((a[7:] for a in q.cmdline() if a.startswith("--type=")), "main")
-        rows = [(kind(q), round(q.memory_info().private / 2**20, 1), round(100 * (sum(q.cpu_times()[:2]) - cpu[q]) / seconds, 1)) for q in alive if q.is_running()]
+        cpu, rows = {}, []
+        for q in [psutil.Process(p.pid)] + psutil.Process(p.pid).children(recursive=True):
+            with contextlib.suppress(psutil.Error): cpu[q] = sum(q.cpu_times()[:2])
+        time.sleep(seconds)
+        for q, was in cpu.items():
+            with contextlib.suppress(psutil.Error):         # one that has just ended
+                rows.append((next((a[7:] for a in q.cmdline() if a.startswith("--type=")), "main"), round(q.memory_info().private / 2**20, 1), round(100 * (sum(q.cpu_times()[:2]) - was) / seconds, 1)))
         return dict(mb=round(sum(r[1] for r in rows), 1), cpu_percent=round(sum(r[2] for r in rows), 1), each=rows)
 
     def opened(page):

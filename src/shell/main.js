@@ -271,13 +271,14 @@ function up() {
 
 /* ---- the panel ---- */
 const SPARE = +flag('spare', 300) * 1000       // so long after it was closed it is kept. Then its memory goes back, and it opens where he was, as long as nothing he typed would be lost
-let bye = null, stood = ''
+let bye = null, stood = '', wide = false
 async function spare() {
   const was = panel
   if (!was || was.isVisible()) return
-  const at = await was.webContents.executeJavaScript(`typed.size || writing || C?.doing || document.activeElement?.matches('input,textarea') ? null : page`).catch(() => null)
-  if (typeof at !== 'string' || was.isDestroyed() || was !== panel || was.isVisible()) return
-  stood = at; was.destroy(); up()
+  const at = await was.webContents.executeJavaScript(`[...typed].some(([k, v]) => v && !/^(speaker |voice$|way$)/.test(k)) || q || writing || C?.doing || document.activeElement?.matches('input,textarea') ? null : page`).catch(() => null)
+  if (was.isDestroyed() || was !== panel || was.isVisible()) return
+  if (typeof at !== 'string') { clearTimeout(bye); bye = setTimeout(spare, SPARE); return }       // not now, so later
+  stood = at; wide = was.isMaximized(); was.destroy(); up()
 }
 function openPanel(page = '') {
   clearTimeout(bye)
@@ -289,7 +290,7 @@ function openPanel(page = '') {
   if (p) { const w = screen.getDisplayMatching(p).workArea; if (hits({ x: p.x + 60, y: p.y, w: p.width - 120, h: 40 }, { x: w.x, y: w.y, w: w.width, h: w.height })) b = p }
   panel = make('panel', { ...b, minWidth: 720, minHeight: 480, titleBarStyle: 'hidden', titleBarOverlay: { color: BLANK, symbolColor: '#a0a69a', height: 44 }, backgroundColor: DARK },
     url('/panel') + (page ? '#' + encodeURIComponent(page) : ''))
-  panel.once('ready-to-show', () => { panel.show(); up() })
+  panel.once('ready-to-show', () => { if (wide) panel.maximize(); wide = false; panel.show(); up() })
   let wait
   const keep = () => { clearTimeout(wait); wait = setTimeout(() => panel && !panel.isMaximized() && !panel.isMinimized() && remember('panel', panel.getBounds()), 400) }
   panel.on('moved', keep); panel.on('resized', keep)
