@@ -369,7 +369,8 @@ for x in ("How it works. Buy now", "Why wait? Order now", "How to pay: pay now",
     check(f"{x} does not ask", risk(Page(x)))
 for x in ("How to delete a photo", "How do I pay for this?", "Wie lösche ich ein Foto?", "Cómo pagar una factura", "Comment payer une facture", "Como apagar uma foto", "Stock price history", "Purchase history", "Terms of payment explained"): check(f"{x} asks", not (what := risk(Page(x))), what)
 # A question may only go away where nothing can be meant but a page. A button's name can be a heading and a button in one, and its signs are written by the page
-for x in ("Delete history: learn more", "Buy now? Learn more", "Accept cookies? Learn more", "Resend? Learn more", "Buy box explained", "Reviews of the best pay-TV boxes"):
+for x in ("Delete history: learn more", "Buy now? Learn more", "Buy box explained"): check(f"{x} asks, on a button and as a link", risk(Page(x)) and risk(Page(x, "Hyperlink", LINK)))
+for x in ("Accept cookies? Learn more", "Resend? Learn more", "Reviews of the best pay-TV boxes"):
     check(f"{x} on a button does not ask", risk(Page(x))); check(f"{x} as a link that leads there asks", not (what := risk(Page(x, "Hyperlink", LINK))), what)
 for x in ("What is Premium Buy Premium", "How to cook pasta Buy recipe", "Purchase history Delete all", "Bid history\nDelete", "Vote results \u2022 Send", "Trade fair \u200bPay", "Transfer news (Delete)", "Post-war\u3002Pay", "How to pay\u2026 Pay", "How to pay > Pay", "Was ist Premium Kaufen", "Was ist Premium K\u00fcndigen", "Trade wars Usu\u0144",
           "Warum warten kaufen", "Warum nicht kaufen", "Pourquoi attendre acheter", "Pourquoi pas acheter", "Como socio pagar", "WHAT IS PREMIUM BUY PREMIUM", "Purchase history \u524a\u9664", "Share price"):

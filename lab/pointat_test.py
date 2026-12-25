@@ -355,8 +355,46 @@ def whole_way():
     got = through("close this", app="word.exe", begun=5, moves=False); check("close this, in a young call, the mouse lies on the window in front: that one", got[2] == [("pc", "close", 5)], got)
 
 
+# ---- an earlier sentence, a thing on the way, and a thing that is gone --------------------------------
+def mix_ups():
+    import door
+    # these ears wrote "this" as another word, and it stands in what he said twelve seconds before
+    for text, old, new in (("put this there", "put this away", "put the there"), ("open this link", "open this please", "open the link"), ("move this one there", "move this window", "move his one there")):
+        first, last = said(old, 2), said(new, 14); got = pointat.matched(bare(text), first + last); check(f"{text}, heard as {new!r} after {old!r}: every word has its time from this sentence", got and min(t[0] for t in got.values()) >= 14, got)
+    got = pointat.matched(bare("copy this"), said("copy this", 2) + said("um well", 14)); check("nothing of it was heard in the last sentence: the one where it stands", got[1][0] < 3, got)
+    got = pointat.matched(bare("delete these three"), said("delete", 2) + [(x, a + .9, b + .9) for x, a, b in said("these three", 2.4)]); check("a breath in the middle of a sentence does not cut it", len(got) == 3, got)
+    # several, with the mouse on something else before
+    def many(text, ends, *stops):
+        P = pointat.Pointat(Fake(live=True, addons={}, terppilot=Fake(check=lambda: None)), lambda: None); b = clock() - ends; w = [(x, b + .3 * i, b + .3 * i + .25) for i, x in enumerate(text.split())]; P.trail.heard(w); last = None
+        for k in range(int((ends + 2) / .03)):
+            t = b - 2 + .03 * k; name, n = next((name, n) for n, (a, name) in reversed(list(enumerate(stops))) if a <= t - b)
+            P.trail.path.append((t, 100 + 30 * n, 100))
+            if name != last: P.trail.spots.append((t, 100 + 30 * n, 100, pointat.Bag(top=7, ours=[], leaf=pointat.Bag(key=name)))); last = name
+        P.meant = lambda s, *a: [pointat.Bag(key=s[3].leaf.key, ours=None, top=7, role="File")]; cmd = command(text); return "".join(t.key for t in P.several(cmd, Fake(refs=[Fake(span=P.ready(cmd.said, *cmd.what))])))
+    way = (-9, "X"), (.35, "A"), (.8, "B"), (1.25, "C")
+    check("delete these three, asked before he is at the third: never what the mouse was on before", "X" not in (got := many("delete these three", 1.2, *way)), got); check("     and once his hand rests on the third: those three", (got := many("delete these three", 1.9, *way)) == "ABC", got)
+    check("     he left the first late, and the third comes later still: nothing", (got := many("delete these three", 1.5, (-9, "X"), (.52, "A"), (.9, "B"), (4, "C"))) == "", got)
+    check("     he was on the first already when he began to speak, and rested there: it counts", (got := many("delete these three", 2.2, (-9, "A"), (.7, "B"), (1.2, "C"))) == "ABC", got)
+    check("copy these: not what the mouse was on before, nor what it only passed", (got := many("copy these", 1.6, (-9, "X"), (.1, "A"), (.7, "B"), (.82, "C"), (.94, "D"))) == "AD", got)
+    # a part of what is written has no Delete of its own
+    mail = bit("Text", "see you tomorrow", (700, 300, 900, 320)), bit("Edit", "Message Body", (690, 250, 1190, 600)), bit("Group", "New Message", (690, 200, 1200, 660)); how = dict(kind="Chrome_WidgetWin_1", app="chrome.exe", tabs=(), rows=[(5, "Button", "Discard draft", (1150, 620, 1180, 650))])
+    for text in ("delete this word", "delete this sentence", "delete this paragraph", "remove this link", "remove this text"): got = on(text, *mail, **how); check(f"{text}, in a mail he writes: the draft is not discarded, the brain gets it", got[0] == [] and "see you tomorrow" in got[1], got)
+    got = on("delete this message", *mail, **how); check("     the message is another matter", got[0] == [("click", 5)], got)
+    # "Which one?", and before he answers the window changes. The rows of a normal window have only their numbers
+    P = pointat.Pointat(Fake(live=True, addons={}, terppilot=Fake(guest=None, check=lambda: None, touch=lambda r: None)), lambda: None); it = Fake(at=dict(window_id=77), title="A window", app="notes.exe", rows={}); it.read = lambda: it; P.win = lambda top, window: it; P.turn = door.me()
+    place = lambda n: (100 * n, 100, 100 * n + 80, 130); name = lambda *names: {i: dict(role="Button", label=x, at=place(n)) for i, (x, n) in enumerate(names, 11)}
+    for what, now, want in (("nothing changed", (("New", 1), ("Cancel", 2), ("Save", 3)), 13), ("a row was added, so its number is another one's", (("New", 1), ("Open", 5), ("Cancel", 2), ("Save", 3)), 14), ("it moved", (("New", 1), ("Cancel", 2), ("Save", 7)), 13), ("it is gone", (("New", 1), ("Cancel", 2), ("Open", 3)), None), ("a second one of that name came", (("Save", 3), ("Cancel", 2), ("Save", 4)), None)):
+        it.rows = name(("New", 1), ("Cancel", 2), ("Save", 3)); things = [P.row(dict(it.rows[n], id=n)) for n in (12, 13)]
+        for t in things: t.top, t.point = 77, (0, 0)
+        P.ask(pointat.Bag(act="open", verb="press", noun="", many=False, what=things, to=None), it); it.rows = name(*now)
+        try: got = P.quick("Save", it); got = got.value["id"], got.value["label"]
+        except pointat.Trouble as e: got = str(e)
+        check(f"his answer to which one, and {what}: {'that one' if want else 'nothing is pressed'}", got == (want, "Save") if want else "gone meanwhile" in got, got)
+    t = pointat.Trail(lambda: True, lambda: True, None); t.heard([("old", clock() - 60, clock() - 59.5)]); t.words.append(("old", clock() - 60, clock() - 59.5)); had = t.words; t.heard([]); check("words that grow old are not taken from under the watch", len(had) == 1 and not t.words, (had, t.words))
+
+
 def plain():
-    words_(); arithmetic(); screens(); folders(); right_one(); drawings(); watch(); cost(); whole_way()
+    mix_ups(); words_(); arithmetic(); screens(); folders(); right_one(); drawings(); watch(); cost(); whole_way()
 
 
 # ---- the sentences -------------------------------------------------------------------------------
