@@ -112,7 +112,7 @@ def step(on, act="click", **more): return dict(on=on, act=act, say="Do it.", **m
 for text, want in (("Ctrl+Shift+S", "Control Shift S"), ("Alt+F", "Alt F"), ("Alt, H, B", "Alt, then H, then B"), ("Ctrl+K Ctrl+S", "Control K, then Control S"), ("Strg+S", "Control S"), ("Ctrl+Y or F4", "Control Y"), ("F5", "F5"), ("pagedown", "Page Down")):
     ok(f"{text!r} is said as {want!r}", bykeys.spoken(text) == want, bykeys.spoken(text))
 ok("a letter alone is no shortcut, it would be typed", not bykeys.steps("s") and not bykeys.steps("") and not bykeys.steps(None) and not bykeys.steps("the red one"))
-ok("a guess that closes, deletes or sends is known as one", all(map(bykeys.loses, ("alt+f4", "ctrl+w", "ctrl+shift+w", "delete", "shift+delete", "ctrl+enter", "win+l", "ctrl+alt+delete", "ctrl+k ctrl+w"))) and not any(map(bykeys.loses, ("ctrl+s", "enter", "f5", "alt+down", "ctrl+shift+n"))))
+ok("a guess that closes, deletes or sends is known as one", all(map(bykeys.loses, ("alt+f4", "ctrl+w", "ctrl+shift+w", "delete", "shift+delete", "ctrl+enter", "win+l", "ctrl+alt+delete", "ctrl+k ctrl+w", "alt+space, c"))) and not any(map(bykeys.loses, ("ctrl+s", "enter", "f5", "alt+down", "ctrl+shift+n"))))
 
 G = guide.Guide(Fake()); W = Fake(rows={}, at=dict(window_id=1))
 for text, goal in (("show me how to change the theme with the keyboard", "change the theme"), ("can you show me how to export this file using only the keyboard", "export this file"), ("show me with the keyboard how to add a comment", "add a comment"), ("teach me how to change the font without the mouse", "change the font")):
@@ -188,6 +188,32 @@ p = Play(Window([(1, "Edit", "Password", dict(is_password=True, value="hunter2")
 p = Play(Window(NAMES(), 1), [dict(look=True)]); ok("no picture: it says it cannot, and stops", p.hears("can't lead you there") and not p.g.open, p.said); p.close()
 
 p = Play(Window(NAMES(), 1), [step(1, "key", keys="ctrl+enter")]); x = p.hears("Press"); ok("a key of the model alone is a guess, and careful where it could send", "Careful, this can" in x and "my guess" in x, x); p.close()
+
+# ---- keys that lose something, and keys that hit something else ------------
+p = Play(Window([(1, "Edit", "Name", {}), (3, "Button", "Close", dict(accel="Alt+F4"))], 1), [step(3)]); x = p.hears("Press"); ok("Alt F4 is walked round, even if the window names it", "Alt F4" not in x and x.endswith("Press Tab."), x); p.close()
+
+p = Play(Window([(1, "Edit", "Name", {}), (3, "Button", "Reset", dict(accel="Ctrl+R"))], 1), [step(3)]); x = p.hears("Press"); ok("nor a button that would need his yes, of whatever kind", x.endswith("Press Tab."), x)
+p.win.keys("tab"); x = p.hears("You are"); ok("which is warned of as well", x.startswith("You are on the Reset button. Careful, ") and x.endswith("Press Space."), x); p.close()
+
+p = Play(Window([(1, "Edit", "Name", {}), (3, "Hyperlink", "Delete account", dict(accel="Ctrl+D"))], 1), [step(3)]); x = p.hears("Press"); ok("a link that deletes is walked to", x.endswith("Press Tab."), x)
+p.win.keys("tab"); x = p.hears("You are"); ok("and warned of", "Careful, this really deletes it. Press Enter." in x, x); p.close()
+
+p = Play(Window([(1, "Edit", "Message", {}), (3, "Button", "Send", dict(accel="Ctrl+Enter"))], 3), [step(3, "key", keys="enter")]); x = p.hears("Press"); ok("Enter on a Send button is warned of, though the model said nothing", "Careful, this really sends it." in x, x); p.close()
+p = Play(Window([(1, "Edit", "Message", {}), (3, "Button", "Send", {})], 3), [step(None, "key", keys="enter")]); x = p.hears("Press"); ok("also when the model names no control", "Careful, this" in x, x); p.close()
+p = Play(Window([(1, "Edit", "Message", {}), (3, "Button", "Send", {})], 1), [step(1, "key", keys="enter")]); x = p.hears("Press"); ok("and Enter in a box, which often sends it", "Careful, this can" in x and "my guess" in x, x); p.close()
+p = Play(Window([(1, "Edit", "Search", {})], 1), [step(1, "key", keys="enter")]); x = p.hears("Press"); ok("but not in a search box", "Careful" not in x and "Press Enter." in x, x); p.close()
+p = Play(Window([(1, "ListItem", "A mail", {})], 1), [step(1, "key", keys="#")]); x = p.hears("Press"); ok("a sign alone may do anything", "Careful, this can" in x, x); p.close()
+
+p = Play(Window(NAMES(), 1), [dict(act="do", say="Press Alt+F4 to close it.")]); x = p.hears("Alt+F4"); ok("a key in the model's own words is a guess too, and careful", x.index("Careful") < x.index("Alt+F4") and "my guess" in x, x); p.close()
+p = Play(Window(NAMES(), 1), [dict(act="do", say="Open the Settings app.")]); x = p.hears("Settings"); ok("words without a key stay as they are", x == "You are in the Name box. Open the Settings app.", x); p.close()
+
+p = Play(Window(NAMES(), 3), [step(3)]); p.hears("Press Space"); p.win.keys("shift+tab", "space"); time.sleep(1); ok("Space on another control is not this step", p.win.did == ["Cancel"] and not any(x.say == "Do it." for x in p.g.past), p.said); p.close()
+
+p = Play(Window([(1, "Edit", "Name", {}), (3, "Button", "Bold", dict(letter="Alt, H, B"))], 1), [step(3)]); p.hears("then B"); WIN.down.add(66); p.win.ring(True); time.sleep(2); ok("a b in his text is not Alt, then H, then B", p.g.n == 1 and not p.g.step.hit, p.said)
+WIN.down.add(18); p.win.ring(True); time.sleep(.4); WIN.down.add(72); p.win.ring(True); time.sleep(.4); WIN.down.add(66); p.win.ring(True); time.sleep(2); ok("all three are", p.g.n == 2, p.said); p.close()
+
+p = Play(Window(NAMES(accel="Ctrl+S"), 1), [step(3)]); p.hears("Control S"); p.g.host.desktop.front = 7; guide.native.u.GetWindowThreadProcessId = lambda h, out: setattr(out._obj, "value", h.value); time.sleep(.5); WIN.down.update({17, 83}); time.sleep(.5); p.g.host.desktop.front = None; time.sleep(2)
+ok("the same shortcut in another window is not this step", p.g.n == 1 and not p.win.did, (p.g.n, p.said)); p.close()
 
 p = Play(Window(NAMES(), 1), [step(3)]); p.hears("Press"); p.win.focus = None; p.win.ring(True); x = p.hears("can't read", 4); ok("focus on something it cannot read: it says so", "I can't read where the focus is." in x, x)
 ok("nothing was pressed in any of these for him", not p.ran and not p.win.did); p.close()

@@ -13,10 +13,12 @@ import re
 import time
 
 import chords
+import effects
 import guide
 import narrate
 import native
 import page
+import pilot
 
 SHORTCUT, LETTER = 30006, 30007         # what the window calls the accelerator key and the access key of a control
 RULES = guide.RULES + """
@@ -24,7 +26,8 @@ RULES = guide.RULES + """
 This user works with the keyboard alone and may not see the screen. All rules above hold, but:
 - Never speak of a mouse, clicking, colours or where something is. Another part of the program turns your step into keys and tells him which control has the focus, so "act" stays click, type, choose, key, scroll or do.
 - If you know a shortcut that does exactly this step in this very app, add "short":"ctrl+shift+n" to the step. He is told that it is a guess. Leave it out if you are not sure.
-- Never answer with look or at: he cannot use a picture. If the control has no name here, say so with stuck."""
+- Never answer with look or at: he cannot use a picture. If the control has no name here, say so with stuck.
+- This is for this goal only. If the rules come again later without this part, that goal is for the mouse."""
 WORDS = dict(ctrl="Control", shift="Shift", alt="Alt", win="Windows", enter="Enter", tab="Tab", escape="Escape", space="Space", backspace="Backspace", delete="Delete", insert="Insert", up="Up arrow", down="Down arrow",
              left="Left arrow", right="Right arrow", pageup="Page Up", pagedown="Page Down", home="Home", end="End", plus="Plus", minus="Minus")
 LOSES = {"delete", "backspace", "f4", "w", "q", "enter"}                                   # with something held, these close, delete or send
@@ -32,6 +35,9 @@ PLAIN = {"Button", "SplitButton", "CheckBox", "RadioButton", "TabItem"}         
 ROWS = {"TabItem", "ListItem", "DataItem", "TreeItem", "MenuItem", "RadioButton"}          # inside a group of these the arrows go from one to the next
 BOXES = {"Edit", "Document", "Spinner"}
 NOTHING = re.compile(r"nothing(?:s)? happen|(?:didnt|doesnt|wont|not) (?:work|do anything|open)")
+CARE, MINE = "Careful, this can close, delete or send something.", "That key is my guess, the window does not name one."
+TELLS = re.compile(r"\bpress(?:ing)? |\b(?:ctrl|control|strg|alt|shift|win|windows) ?[+-]", re.I)      # the model's own words name a key
+HARMS = re.compile(r"\b(?:ctrl|control|strg|alt|shift)\b[ +-]+(?:\w+[ +-]+)?(?:delete|del|backspace|f4|w|q|enter)\b|\bpress(?:ing)? (?:the )?(?:delete|del|backspace|enter|return)\b|\bwin(?:dows)? ?[+-]", re.I)
 BLIND = "This window does not tell me the names of what is in it, so I can't lead you there with the keyboard."
 ROUND = "That went all the way round without getting to"
 
@@ -56,16 +62,18 @@ def spoken(keys):
 
 def loses(keys):
     """Could this shortcut close, delete or send something?"""
-    return any(last in LOSES and (held or last in ("delete", "backspace")) or "win" in held or {"ctrl", "alt"} <= held for held, last in steps(keys))
+    return any(last in LOSES and (held or last in ("delete", "backspace")) or "win" in held or {"ctrl", "alt"} <= held or (held, last) == ({"alt"}, "space") for held, last in steps(keys))
 
 
 def pressed(keys, seen):
     """Has he pressed all of it within a second? An "s" in his text is no Ctrl+S. Only the keys he was just told to press are looked at. seen: when each was last down."""
-    held, last = (steps(keys) or [chords.read(keys)])[-1]
-    for code in (codes := [*(17 if k == "ctrl" else 16 if k == "shift" else 18 if k == "alt" else 91 for k in held), chords.CODES.get(last) or (18 if last == "alt" else ord(last.upper()) if re.fullmatch(r"[a-z0-9]", last) else 0)]):
-        if code and native.since(code, "bykeys", guide.u.GetAsyncKeyState):
+    presses = [[*(17 if k == "ctrl" else 16 if k == "shift" else 18 if k == "alt" else 91 for k in held), chords.CODES.get(last) or (18 if last == "alt" else ord(last.upper()) if re.fullmatch(r"[a-z0-9]", last) else 0)]
+               for held, last in steps(keys) or [chords.read(keys)]]
+    for code in {x for codes in presses for x in codes if x}:
+        if native.since(code, "bykeys", guide.u.GetAsyncKeyState):
             seen[code] = time.perf_counter()
-    return all(time.perf_counter() - seen.get(code, 0) < 1 for code in codes)
+    now = time.perf_counter()               # one after the other takes longer: a "b" in his text is no "Alt, H, B" either
+    return all(code in seen and now - seen[code] < (1 if codes is presses[-1] else 6) for codes in presses for code in codes)
 
 
 def called(r):
@@ -117,10 +125,28 @@ class ByKeys(guide.Lesson):
     def careful(self, s):
         """guide.py asks for the line of a step here. Where he is comes first, then one thing to press."""
         s.told, s.slow, s.round, s.f6, s.hit, s.heard = s.say, False, 0, False, 0, None
-        warned = super().careful(s)
-        s.alarm = guide.WARN[s.warn] if s.warn in guide.WARN and warned else ""
+        super().careful(s)
+        s.alarm = guide.WARN.get(s.warn) or (self.alarm(s.row) if s.row and (s.act == "click" or s.act == "key" and s.row["role"] not in BOXES) else "")
+        s.warn = s.warn or next((k for k, x in guide.WARN.items() if x == s.alarm), None)
         self.went = [self.here["cursor"]]
         return self.line(s)
+
+    def alarm(self, r):
+        """What to warn of before this control is pressed. guide.py knows it of buttons; a link can delete as well, and what needs his yes for another reason gets a warning too."""
+        name = r.get("label") or ""
+        if not (r["role"] in ("Button", "SplitButton", "MenuItem") and pilot.risky(name) or r["role"] == "Hyperlink" and len(name.split()) < 4 and (effects.effect(name) or pilot.LINK_DOES.search(name))):
+            return ""
+        s = guide.Step({})
+        s.act, s.warn, s.row, s.say = "click", None, dict(r, role="Button"), ""
+        super().careful(s)
+        return guide.WARN.get(s.warn, CARE)
+
+    @staticmethod
+    def told(s):
+        """The step in the model's own words. A key in them is a guess like any other."""
+        if not TELLS.search(s.told):
+            return s.told
+        return (f"{s.alarm or CARE} " if s.alarm or HARMS.search(s.told) else "") + f"{s.told} {MINE}"
 
     def line(self, s):
         here = self.focused()
@@ -130,7 +156,7 @@ class ByKeys(guide.Lesson):
         if not s.row:
             if s.act == "scroll":
                 return self.press(s, "pageup" if s.way == "up" else "pagedown", "walk", at + "Press {}.")
-            return at + (self.guess(s, s.keys) if s.act == "key" and chords.read(s.keys) else s.told)
+            return at + (self.guess(s, s.keys) if s.act == "key" and chords.read(s.keys) else self.told(s))
         if here and here["id"] == s.row["id"]:
             return at + self.there(s)
         return at + self.towards(s, here)
@@ -142,8 +168,11 @@ class ByKeys(guide.Lesson):
         return text.format(spoken(keys))
 
     def guess(self, s, keys):
-        care = s.alarm or ("Careful, this can close, delete or send something." if loses(keys) else "")
-        return f"{care} ".lstrip() + self.press(s, keys, "guess", "Press {}. That key is my guess, the window does not name one.")
+        here, care = self.focused(), s.alarm
+        if not care and steps(keys) in ([(frozenset(), "enter")], [(frozenset(), "space")]):       # these press what has the focus. Enter in a box often sends what is in it
+            care = CARE if not here else self.alarm(here) or (CARE if "enter" in spoken(keys).casefold() and here["role"] in BOXES and not pilot.SEARCHY.search(here.get("label") or "") else "")
+        care = care or (CARE if loses(keys) or not steps(keys) else "")      # a letter or a sign alone does whatever that program likes: # deletes a mail
+        return f"{care} ".lstrip() + self.press(s, keys, "guess", "Press {}. " + MINE)
 
     def there(self, s):
         """The control has the focus."""
@@ -151,12 +180,12 @@ class ByKeys(guide.Lesson):
         if r.get("is_password"):
             return "Type your password. I do not read it."
         if s.act in ("type", "choose") and (s.act == "type" or not s.text):
-            return f"Type: {s.text}" if s.text else s.told
+            return f"Type: {s.text}" if s.text else self.told(s)
         if s.act == "choose" and s.text:
             s.heard = self.sight.value_of(r)
             return (f"It says {narrate.short(s.heard, 50)}. " if s.heard else "") + f"Press Down arrow until it says {s.text}. I tell you what it says after each one."
         if s.act == "key":
-            return self.guess(s, s.keys) if chords.read(s.keys) else s.told
+            return self.guess(s, s.keys) if chords.read(s.keys) else self.told(s)
         if r["role"] in BOXES:
             return "That is the one."
         return f"{s.alarm} ".lstrip() + self.press(s, "alt+down" if r["role"] == "ComboBox" else "space" if r["role"] in PLAIN else "enter", "on", "Press {}.")
@@ -170,9 +199,9 @@ class ByKeys(guide.Lesson):
         """The control is somewhere else. A key the window names, then a guess, then one key nearer."""
         r, name = s.row, called(s.row)
         menu = r["role"] == "MenuItem" and here and here["role"] == "MenuItem"           # in an open menu its shortcuts rest
-        if not s.slow and not s.warn and not menu:
+        if not s.slow and not s.alarm and not menu:
             for which in (SHORTCUT, LETTER):
-                if keys := self.own(r, which):
+                if (keys := self.own(r, which)) and not loses(keys):
                     return self.press(s, keys, "window", "Press {}. " + (f"The window names that key for {name}." if which == SHORTCUT else f"That is the window's own letter for {name}."))
             if s.act == "click" and steps(s.short) and not loses(s.short):
                 return self.press(s, s.short, "guess", "Try {}. " + f"I think that is for {name}, but it is my guess: the window does not name a key.")
@@ -205,11 +234,14 @@ class ByKeys(guide.Lesson):
         now = time.perf_counter()
         if s.via in ("on", "window", "guess") and s.press and not s.hit and pressed(s.press, s.keyed):
             s.hit = now
-        if s.hit and s.act == "click" and not s.pressed and (s.via == "on" or s.via == "window" and now - s.hit > .5 and touch and not touch["focus"]):
+        if s.hit and s.act == "click" and not s.pressed and (s.via == "on" and (not touch or touch["focus"]) or s.via == "window" and now - s.hit > .5 and touch and not touch["focus"]):
             s.pressed = s.hit                   # a letter may only have brought the focus there: then it is not pressed yet
         said = super().judge(s, touch, fresh)
         if s.act == "choose" and said == "else" and touch and touch["focus"]:
             return None                         # he is on his way through the list
+        if not said and s.via == "on" and s.act == "click" and s.hit and not s.pressed and now - s.hit > .5:
+            s.hit, s.keyed = 0, {}              # the focus was elsewhere by then: it may have hit that instead, so the brain looks
+            return "maybe"
         if not said and s.via == "guess" and s.hit and now - s.hit > 1.5:
             s.hit, s.slow = 0, True             # nothing shows that the guess did anything
             return "maybe"
@@ -218,6 +250,9 @@ class ByKeys(guide.Lesson):
     def watch(self):
         super().watch()
         s, now = self.step, time.perf_counter()
+        if s and self.hidden and s.press:       # what he presses in another window is not for this step
+            s.keyed, s.hit = {}, 0
+            pressed(s.press, {})
         if not s or not self.open or self.hidden or self.lending is s:
             return
         here = self.here["cursor"]
