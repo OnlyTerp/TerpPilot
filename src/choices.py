@@ -716,9 +716,20 @@ class Choices:
             if "ears" not in self.found or "voices" not in self.found:         # those do not change while it runs, and the first time they take seconds
                 self.show()
                 self.found.update(together(ears=lambda: {n: heard_by(n) for n, _, _ in EARS if n != "off"}, voices=lambda: speech.Engine().names))
+            self.settle()
         finally:
             self.looks.release()
         self.show()
+
+    def settle(self):
+        """He signed in after the health check: that line of it is right now. The others stay as they were found, until the next check."""
+        h, names = self.health, {f"Signed in to {accounts.NAMES[who]}" for who in accounts.NAMES if self.found.get(who) == "in"}
+        if any(c["name"] in names and not c["ok"] for c in h.get("checks", [])):
+            checks = [{**{k: v for k, v in c.items() if k != "do"}, "ok": True, "seen": "since the check", "fix": ""} if c["name"] in names and not c["ok"] else c for c in h["checks"]]
+            ok = all(c["ok"] or not c["needed"] for c in checks)
+            new = dict(h, ok=ok, checks=checks, report=report(ok, checks))
+            if self.health is h:                # no other check has begun meanwhile
+                self.health = new
 
     def rows(self, s):
         """Every brain he could have, as the page shows it."""
