@@ -41,6 +41,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **With a model on your own PC the first answer after a start comes in about half the time.**
 - **One broken part no longer takes anything else down.** It costs its own answer only. You are told once which part it is, and `doctor.py` names it with what is wrong.
 - **It can stay open for days.** After your PC slept it comes back by itself, and a question that was open is asked again.
+- **A menu entry is found by its name also when its shortcut is part of it,** as in "Rename (F2)" or "Pin Ctrl+Shift+P". Many programs that are made of a web page write it like that. Before, it was told that there is no such entry and had to try again.
 - Undo brings back deleted files also when you have deleted a lot since, and while another program is using the Recycle Bin.
 - The e-mail address of your Claude account is only typed or passed on after your yes.
 - Jobs that need several looks at a web page go on sooner. It notices when a page has stopped changing instead of waiting a fixed time, and when the page changes while it is thinking, it looks again instead of pressing on the old one.

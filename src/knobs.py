@@ -52,11 +52,16 @@ def flat(text):
     return " ".join(re.sub(r"(?:\t.*|\.{3}|\u2026)$", "", str(text or "")).replace("&", "").split()).casefold()
 
 
+# "Pin (Ctrl+Shift+P)", "Pin Ctrl+Shift+P": many programs that are made of a web page write the shortcut into the name. One key alone counts only if nobody would name a thing like that
+MOD = r"(?:ctrl|control|strg|alt|altgr|option|shift|umschalt|maj|cmd|command|win|windows|super|meta)"
+SHORTCUT = re.compile(rf"\s*(?:[(\[](?:(?:{MOD}\s?\+\s?)+[^\s()\[\]]+|f\d{{1,2}}|del|entf|suppr)[)\]]|\s(?:{MOD}\+)+[^\s+]+)$")
+
+
 def one(want, names, what="here", loose=False):
     """Which of these names is meant. Loose also takes the only one that begins with the words, holds them or is one of what they are many of: right for a list of countries, never for a menu,
     where he is asked about the words that were given and not about the entry they happen to fit."""
     want, have = flat(want), [flat(n) for n in names]
-    for fits in (lambda n: n == want, lambda n: n.startswith(want), lambda n: want in n, lambda n: words.stem(n) == words.stem(want) != [])[:4 if loose else 1]:
+    for fits in (lambda n: n == want, lambda n: SHORTCUT.sub("", n) == want, lambda n: n.startswith(want), lambda n: want in n, lambda n: words.stem(n) == words.stem(want) != [])[:5 if loose else 2]:
         hits = [i for i, n in enumerate(have) if want and n and fits(n)]
         if len(hits) == 1:
             return hits[0]
