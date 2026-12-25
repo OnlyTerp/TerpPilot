@@ -284,7 +284,7 @@ def switch():
         h.end(); h = Him(root); check("  and says so", until(lambda: h.said) and h.said[0] == f"The update to 0.3.1 did not work: {why if 'ended' in why else 'it ' + why}. I'm on 0.3.0 again, and nothing of yours has changed.", h.said); h.end()
     root = install("no old release"); fresh(); del SITE["/OnlyTerp/TerpPilot/releases/download/v0.3.0/SHA256SUMS.txt"]; lay(root, {"README.md": "my own words\n"}); h = Him(root); r = h.ask("update yourself"); over(root)
     check("nobody can tell how the old one was released: all that differs is kept aside", ran(root) == ["0.3.1"] and "could not tell" in r and (root / "data/changed/0.3.0/README.md").read_text() == "my own words\n" and (root / "data/changed/0.3.0/src/one.py").exists(), r); h.end()
-    n = swap.read(staged("long enough") / ".update")["wait"]; check("the new one gets as long as the app gives itself for a start: window 15 s, server 4, sign-ins 25, brains 60, ears 90", n >= 194, n)
+    n = swap.read(staged("long enough") / ".update")["wait"]; check("the new one gets as long as the app gives itself for a start: window 60 s, server 4, sign-ins 25, brains 60, ears 90", n >= 239, n)
 def is_old(root): return (root / "VERSION").read_text().strip() == "0.3.0"
 
 

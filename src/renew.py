@@ -437,7 +437,7 @@ class Renew:
         (home / "room").write_bytes(os.urandom(200_000))                # the last lines of the switch fit in here if the disk is full by then
         local = "local" in (parts.now()["brain"]["use"], parts.now()["thinker"]["use"])
         swap.mark(home, plan, **{"state": "ready", "from": here, "to": to, "pid": os.getpid(), "born": swap.born(os.getpid()), "start": [str(python("pythonw")), "-E", str(ROOT / "src/start.py")],
-                                 "wait": 450 if local else 210, "commit": commit, "git": shutil.which("git") or "", "note": note})       # wait: all that app.py gives itself for a start. Its window 15 s, a server 4, sign-ins 25, the brains 60 (on this PC 300), its ears 90
+                                 "wait": 495 if local else 255, "commit": commit, "git": shutil.which("git") or "", "note": note})       # wait: all that app.py gives itself for a start. Its window 60 s, a server 4, sign-ins 25, the brains 60 (on this PC 300), its ears 90
         return note
 
     def released(self, here, going):
