@@ -9,6 +9,13 @@ import threading
 import time
 from dataclasses import dataclass, field
 
+if os.name == "nt":
+    import ctypes as c
+    from ctypes import wintypes as w
+    k = c.WinDLL("kernel32", use_last_error=True)
+    k.CreateJobObjectW.restype, k.CreateJobObjectW.argtypes = w.HANDLE, [c.c_void_p, w.LPCWSTR]
+    k.AssignProcessToJobObject.argtypes, k.TerminateJobObject.argtypes, k.CloseHandle.argtypes = [w.HANDLE, w.HANDLE], [w.HANDLE, w.UINT], [w.HANDLE]
+
 LOOK, CHANGE, LONG = 20, 120, 600           # seconds. Long is for what waits for a server or for the project's own tests
 MOST = 40_000_000                           # letters of an answer
 KEEP = {"GIT_CEILING_DIRECTORIES", "GIT_SSH", "GIT_SSH_COMMAND", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM"}     # of what is set for Git around us. The rest could lead it to another repository
@@ -105,6 +112,7 @@ class Git:
                 p = subprocess.Popen(command, cwd=self.home, env=self.around(repo, look) | (dict(GIT_LITERAL_PATHSPECS="1") if "--" in args or "--pathspec-from-file=-" in args else {}), stdin=subprocess.DEVNULL if feed is None else subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **alone)
             except (OSError, ValueError) as e:
                 raise RuntimeError(f"Git could not be started: {getattr(e, 'strerror', None) or 'a name with a character it cannot take'}") from None
+            p.job = self.fence(p) if os.name == "nt" and not look else None
             self.running.add(p)
         out, end = ([], []), time.monotonic() + wait
         readers = [threading.Thread(target=self.read, args=(p, f, x), daemon=True) for f, x in ((p.stdout, out[0]), (p.stderr, out[1]))]
@@ -123,6 +131,9 @@ class Git:
         finally:
             with self.lock:
                 self.running.discard(p)
+                if p.job:
+                    k.CloseHandle(p.job)            # that ends nothing. What a hook leaves running on purpose goes on
+                    p.job = None
         for t in readers:
             t.join(2)                       # something it left running may still hold the pipe. Nobody waits for that
         if self.halted and not after:
@@ -151,8 +162,18 @@ class Git:
         except (OSError, ValueError):
             pass                            # it ended before it had read all of it, and says why itself
 
+    def fence(self, p):
+        """A job of Windows around it and all it starts. The shell of Git for Windows, which runs the hooks, leaves its children without a parent, so taskkill alone does not find them."""
+        job = k.CreateJobObjectW(None, None)
+        if job and not k.AssignProcessToJobObject(job, int(p._handle)):
+            k.CloseHandle(job)
+            return None
+        return job
+
     def kill(self, p):
         """It and everything it started: hooks, ssh, a sign-in helper."""
+        with self.lock:
+            p.job and k.TerminateJobObject(p.job, 1)
         try:
             if os.name == "nt":
                 subprocess.run([os.path.join(os.environ.get("SystemRoot") or "C:\\Windows", "System32", "taskkill.exe"), "/F", "/T", "/PID", str(p.pid)], capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW, timeout=10)

@@ -561,7 +561,7 @@ def slow():
     """A hook that hangs: stop ends it at once, with what it started, and nothing is changed."""
     at = make("slow", server=False)
     mark = ROOT / "begun"
-    hook(at, "pre-commit", f"echo x > '{mark.as_posix()}'; sleep 30")
+    hook(at, "pre-commit", f"(i=0; while [ $i -lt 200 ]; do echo x >> '{mark.as_posix()}'; sleep .1; i=$((i+1)); done) & sleep 30")
     put(at, "a.txt", "1")
     was, begun, stop = (head(at), now(at)), time.monotonic(), a.stop
 
@@ -572,6 +572,9 @@ def slow():
     threading.Thread(target=halt).start()
     r = do("commit", at, message="x", yes=True)
     ok("stop ends a hook", r == "!stopped, and nothing was committed" and time.monotonic() - begun < 20 and head(at) == was[0], r)
+    beats = mark.stat().st_size
+    time.sleep(.7)
+    ok("and what the hook had started", mark.stat().st_size == beats, (beats, mark.stat().st_size))
     lock = at / ".git/index.lock"
     ok("and the files are as they were", lock.exists() or now(at) == was[1], now(at))
     lock.exists() and lock.unlink()
