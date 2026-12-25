@@ -162,10 +162,17 @@ def back(home, plan, why):
 
 def finish(home, plan):
     """The new one is up. Nothing in here may bring the old one back, and what did not get done is done at the next start."""
-    with contextlib.suppress(OSError, subprocess.SubprocessError):
-        if plan.get("commit"):      # a git clone: git is told that this is the release now. Its files are that already
-            subprocess.run([plan["git"], "-C", str(home.parent), "reset", "--quiet", plan["commit"]], capture_output=True, stdin=subprocess.DEVNULL, creationflags=HIDE, timeout=60)
-        mark(home, plan, state="done")
+    note, told = plan.get("note") or "", not plan.get("commit")
+    with contextlib.suppress(OSError, subprocess.SubprocessError):          # git is gone or hangs: that is not tried twice
+        for again in range(20 * (not told)):        # a git clone: git is told that this is the release now. Its files are that already. Another git program can be at work there for a moment
+            told = not subprocess.run([plan["git"], "-C", str(home.parent), "reset", "--quiet", plan["commit"]], capture_output=True, stdin=subprocess.DEVNULL, creationflags=HIDE, timeout=60).returncode
+            if told:
+                break
+            time.sleep(.25)
+    if not told:
+        note += f" Git could not be told and takes the new files for changes of your own. Before the next update, run this in my folder: git reset {plan['commit'][:10]}."
+    with contextlib.suppress(OSError):
+        mark(home, plan, state="done", note=note)
 
 
 # ---- who asks --------------------------------------------------------------

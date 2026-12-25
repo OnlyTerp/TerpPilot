@@ -16,6 +16,7 @@ import zipfile
 from ctypes import wintypes as w
 from pathlib import Path
 
+import copies
 import page
 from pc import Trouble
 
@@ -447,7 +448,7 @@ def unzip(path, stopped=lambda: False):
                     raise Trouble("stopped")
                 out = z.extract(x, into)
                 if mark and not x.is_dir():
-                    with open(out + ":Zone.Identifier", "wb") as f:
+                    with open(copies.long(os.path.abspath(out)) + ":Zone.Identifier", "wb") as f:         # the mark makes the path longer, and for a file that just fits it would be too long
                         f.write(mark)
         except (OSError, RuntimeError, NotImplementedError, zipfile.BadZipFile, zipfile.zlib.error, Trouble) as e:
             shutil.rmtree(to, True)             # only what this very call has made
