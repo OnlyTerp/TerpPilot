@@ -124,17 +124,17 @@ SAYS = dict(unsubscribe=r"unsubscrib(?:e|ing)|da(?:me|te|rme|rte|rse)? de baja|(
             unfriend=r"unfriend|(?:remove|delete) (?:\w+ ){0,4}friends?|(?:beend|kündig)\w* (?:\w+ ){0,3}freundschaft|desfa\w+ (?:a )?amizade")
 UNSPACED = ("ja", "zh", "ko", "ar", "he", "th")             # no spaces between the words, or something that is put in front of them
 # The languages with a file of their own in languages/ bring their words along in [xx.presses], as plain words and not as rules.
-OWN = {k: {} for k in (*ENDS, "nouns", "lets", "mild", "writes", "never", *(f"say_{x}" for x in ALONE))}
+FOREIGN = {k: {} for k in (*ENDS, "nouns", "lets", "mild", "writes", "never", *(f"say_{x}" for x in ALONE))}
 for lang, its in tongue.ALL.items():
     for k, some in its.get("presses", {}).items():
-        if k in OWN and some:
-            OWN[k][lang] = "|".join(re.escape(p).replace("\\ ", " ") for p in sorted({" ".join(p.split()) for x in some for p in tongue.spread(x)} - {""}, key=len, reverse=True))
-both = lambda table, k: table | {c: "|".join(filter(None, (table.get(c), x))) for c, x in OWN[k].items()}
+        if k in FOREIGN and some:
+            FOREIGN[k][lang] = "|".join(re.escape(p).replace("\\ ", " ") for p in sorted({" ".join(p.split()) for x in some for p in tongue.spread(x)} - {""}, key=len, reverse=True))
+both = lambda table, k: table | {c: "|".join(filter(None, (table.get(c), x))) for c, x in FOREIGN[k].items()}
 ENDS, NOUNS = {k: both(v, k) for k, v in ENDS.items()}, both(NOUNS, "nouns")
-own = lambda k: "".join(f"|{x}" for c, x in OWN[k].items())
+own = lambda k: "".join(f"|{x}" for c, x in FOREIGN[k].items())
 def hears(kind, text):
     """How he says it in a language with a file of its own: its words in what he said. In a script without spaces they may stand anywhere."""
-    c, some = tongue.code, OWN[kind].get(tongue.code)
+    c, some = tongue.code, FOREIGN[kind].get(tongue.code)
     return some and re.compile(some if c in ("ja", "zh", "th") else rf"(?<![\w{tongue.MARKS}])(?:{some})(?![\w{tongue.MARKS}])", re.I).search(text)
 def every(*tables):
     """One pattern for the words of many languages: as whole words, or anywhere where there are no spaces."""

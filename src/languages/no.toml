@@ -45,6 +45,9 @@ words = ["null", "en", "to", "tre", "fire", "fem", "seks", "sju", "åtte", "ni",
 more = { "ett" = 1, "et" = 1, "ei" = 1, "syv" = 7, "tyve" = 20, "tjuefem" = 25, "tretti" = 30, "tredve" = 30, "trettifem" = 35, "førti" = 40, "førtifem" = 45, "femti" = 50, "seksti" = 60, "sytti" = 70, "åtti" = 80, "nitti" = 90, "hundre" = 100 }
 
 [no.do]
+"go to {site}" = ["søk på {site}"]
+"remind me in {n} hours to {words}" = ["minn meg på om {n} (time|timer) (å|at) {words}", "minn meg om {n} (time|timer) på (å |at |){words}"]
+"close the {x} tab" = ["lukk fanen [med ]{x}", "lukk {x} fanen"]
 "this is a game" = ["dette er et spill", "det er et spill", "det her er et spill"]
 "this is not a game" = ["dette er ikke et spill", "det er ikke et spill", "det her er ikke noe spill", "dette er ikke noe spill"]
 "how much health do i have" = ["hvor mye (liv|helse) har jeg [igjen]", "hvor mange liv har jeg [igjen]"]
@@ -89,6 +92,7 @@ more = { "ett" = 1, "et" = 1, "ei" = 1, "syv" = 7, "tyve" = 20, "tjuefem" = 25, 
 "take a screenshot" = ["ta [et ](skjermbilde|skjermdump)", "ta en (skjermdump|screenshot)", "skjermbilde", "skjermdump"]
 "show the desktop" = ["vis [meg ]skrivebordet", "minimer (alt|alle vinduer|alle vinduene)"]
 "search {site} for {words}" = ["(søk|søke|let|lete) (på|i|hos) {site} etter {words}", "(søk|søke|let|lete) etter {words} på {site}", "søk opp {words} på {site}", "(finn|finne) {words} på {site}"]
+"search google for {words}" = ["google {words}", "søk på google etter {words}"]
 "search for {words}" = ["(søk|søke) etter {words}", "(søk|søke|let|lete) på (nettet|internett) etter {words}", "(søk|søke) etter {words} på (nettet|internett)", "(søk|søke) opp {words}", "googl {words}"]
 "set a timer for {n} seconds" = ["(sett|sette|start|starte|still|stille|lag) [på |meg ]en (timer|nedtelling|eggeklokke) på {n} (sekund|sekunder)", "timer på {n} sekunder"]
 "set a timer for {n} minutes" = ["(sett|sette|start|starte|still|stille|lag) [på |meg ]en (timer|nedtelling|eggeklokke) på {n} (minutt|minutter)", "timer på {n} minutter"]
@@ -159,6 +163,19 @@ snooze = ["snooze", "slumre", "(minn|minne) meg på det [igjen ]senere", "(vekk|
 "test me on what i missed" = ["(test|teste|overhør|overhøre) meg i det jeg (hadde feil|bommet på|ikke visste|ikke kunne)", "(gjenta|repeter) feilene mine"]
 "give me a hint" = ["(gi|gi meg) et (hint|tips)", "[et ]hint"]
 "i don't know" = ["[det ](vet|veit) jeg ikke", "jeg (vet|veit) [det ]ikke", "[jeg ]aner ikke", "ingen anelse"]
+"skip the ad" = ["hopp over reklamen", "hopp over annonsen", "skip reklamen"]
+"skip ahead {n} seconds" = ["spol {n} sekunder (frem|fremover)", "{n} sekunder frem"]
+"rewind {n} seconds" = ["spol {n} sekunder tilbake", "{n} sekunder tilbake"]
+"start the video over" = ["(start|spill) videoen (på nytt|fra begynnelsen|fra starten)", "videoen fra starten"]
+"volume to 100" = ["[sett |skru ](volumet|lyden) (på|til|opp til) maks", "full lydstyrke"]
+"set a timer for half an hour" = ["(sett|start) en timer på en halvtime", "timer på en halvtime"]
+"set a timer for 90 minutes" = ["(sett|start) en timer på halvannen time", "timer på halvannen time"]
+"remind me in 30 minutes to {words}" = ["minn meg om en halvtime på (å |at |){words}"]
+"cancel the timer" = ["(avbryt|stopp|slett|slå av) (timeren|nedtellingen)"]
+"how long is left on the timer" = ["hvor (lenge|lang tid|mye tid) er det igjen på timeren"]
+"turn off my camera" = ["(slå|skru) av [mitt ](kameraet|kamera)", "kameraet av"]
+"turn on my camera" = ["(slå|skru) på [mitt ](kameraet|kamera)", "kameraet på"]
+"leave the call" = ["forlat (samtalen|møtet)"]
 
 [no.says]
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "Det er et spill, og der trykker og skriver jeg aldri noe. Hvis det ikke er det, si: Dette er ikke et spill."

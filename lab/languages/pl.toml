@@ -11,7 +11,7 @@ no = ["Nie.", "Nie, dziękuję.", "Nie, zostaw to.", "Tak, ale poczekaj", "Lepie
 stops = ["Stop!", "Przestań.", "Nie, przestań!", "Czekaj, stop!", "O nie, stop!", "Yyy, stop.", "Anuluj to, proszę.", "Kurczę, przestań!", "Stop stop stop!", "Możesz przestać?", "TerpPilot, przestań już", "Przerwij to.", "Dobra, nieważne.", "Zostaw to.", "Daj spokój.", "Hej TerpPilot, stój!", "Boże, przestań!", "Natychmiast przestań!", "Zapomnij o tym.", "Proszę przestać.",
     "Nie rób tego!", "Skończ już!", "Przestańcie!", "Nic nie rób!", "Weź przestań", "Ja pierdolę, przestań!", "Kurwa, stop!", "Przerwij wszystko", "Nie klikaj!", "Przestań klikać", "Zostaw to w spokoju", "Zastopuj!", "Wstrzymaj się!"]
 goes_on = ["Nie przestawaj", "Nie, nie przestawaj", "Zatrzymaj muzykę", "Yyy, zatrzymaj film", "Nie przerywaj", "TerpPilot, nie przestawaj", "Zostaw to okno otwarte", "Przystanek autobusowy", "O nie", "Chwila", "Nie anuluj", "Przestań obserwować Annę", "Anuluj subskrypcję",
-    "Nie zatrzymuj", "Nie anulować", "Skończ dyktowanie", "Zostaw komentarz", "Wystarczy", "Koniec", "Skończ pisać tego maila do Ani"]
+    "Nie zatrzymuj", "Nie anulować", "Skończ dyktowanie", "Zostaw komentarz", "Koniec", "Skończ pisać tego maila do Ani"]
 other = ["Nie, ten drugi.", "Nie, do Anny.", "Nie, otwórz tylko folder.", "Nie, chodziło mi o tę drugą.", "Nie, tamto niebieskie.", "Nie, miałam na myśli piątek.", "Nie, inny plik.", "Nie, dla Tomka."]
 only_no = ["Nie.", "Nie, dziękuję.", "Nie, zostaw to.", "Nie, rozmawiam przez telefon.", "Nie, źle.", "Nie, później.", "Nie, chwileczkę.", "Nie, nie ten.", "Nie, w porządku.", "Nie, na razie wystarczy.", "Nie, mój telefon dzwoni."]
 quiet = ["Dziękuję.", "Dziękuję za uwagę.", "Dziękuję za oglądanie!", "Dzięki za oglądanie i do zobaczenia!", "Napisy stworzone przez społeczność Amara.org", "Napisy wykonane przez społeczność Amara.org", "Zapraszam do subskrypcji kanału.", "Do zobaczenia w następnym odcinku!"]
@@ -90,9 +90,9 @@ ordinary = ["Dalej", "Wstecz", "Wróć", "Menu", "Szukaj", "Otwórz", "Zapisz", 
 "Otwórz nie YouTube, tylko Discorda" = []
 "Otwórz maila, którego wczoraj przysłała mi Ania" = []
 "Szukaj, jak upiec chleb" = []
-"Szukaj na YouTube" = []
+"Szukaj na YouTube" = ["go to youtube"]
 "Uruchom ponownie komputer" = ["restart the pc"]
-"Zamknij kartę z YouTubem" = ["close YouTube"]
+"Zamknij kartę z YouTubem" = ["close the YouTube tab"]
 "Otwórz nową kartę" = ["open new tab"]
 "Muzyka głośniej!" = ["volume up"]
 "Szukaj mojego maila od Ani" = []

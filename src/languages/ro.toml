@@ -111,6 +111,9 @@ more = { "un" = 1, "o" = 1, "una" = 1, "două" = 2, "unșpe" = 11, "doișpe" = 1
 "filă nouă" = "new tab"
 
 [ro.do]
+"go to {site}" = ["caută pe {site}"]
+"remind me in {n} hours to {words}" = ["(amintește-mi|adu-mi aminte) peste {n} (oră|ore) [să |că ]{words}"]
+"close the {x} tab" = ["închide fila [cu ]{x}"]
 "this is a game" = ["(ăsta|asta|acesta) (e|este|îi) [un ]joc"]
 "this is not a game" = ["(ăsta|asta|acesta) nu (e|este|îi) [un ]joc"]
 "how much health do i have" = ["câtă viață [mai ]am", "cât hp [mai ]am"]
@@ -155,6 +158,7 @@ more = { "un" = 1, "o" = 1, "una" = 1, "două" = 2, "unșpe" = 11, "doișpe" = 1
 "take a screenshot" = ["[(fă|fa|faci|faceți) ][o ]captură [de ecran]", "(fă|fa|faci) [un ](screenshot|print screen|printscreen)", "screenshot", "(dă-mi|fă-mi) [un |o ](screenshot|print screen|printscreen|captură de ecran)"]
 "show the desktop" = ["(arată|arată-mi|afișează) (desktopul|desktop-ul)", "minimizează (tot|toate ferestrele)"]
 "search {site} for {words}" = ["(caută|cauți|căutați) pe {site} [după] {words}", "(caută|cauți|căutați) {words} pe {site}", "caută-mi pe {site} {words}", "caută-mi {words} pe {site}", "(dă|da) [un ]search pe {site} după {words}"]
+"search google for {words}" = ["caută pe google {words}", "dă un google după {words}"]
 "search for {words}" = ["(caută|cauți|căutați|caută-mi) pe (net|internet|web) [după] {words}", "(caută|cauți|căutați|caută-mi) {words} pe (net|internet|web)"]
 "set a timer for {n} seconds" = ["(pune|puneți|pune-mi|setează|setează-mi|pornește|fă-mi) un (timer|cronometru|temporizator) (de|pentru|la|pe) {n} [de] secunde", "(timer|cronometru|temporizator) [de|pentru] {n} [de] secunde"]
 "set a timer for {n} minutes" = ["(pune|puneți|pune-mi|setează|setează-mi|pornește|fă-mi) un (timer|cronometru|temporizator) (de|pentru|la|pe) {n} (minut|minute|de minute)", "(timer|cronometru|temporizator) [de|pentru] {n} [de] minute"]
@@ -225,6 +229,19 @@ snooze = ["(amână|amâni|amânați) [alarma|puțin|un pic]", "(amintește-mi|a
 "test me on what i missed" = ["(testează-mă|testeaza-ma|întreabă-mă|ascultă-mă|examinează-mă) (din ce am greșit|ce am greșit|la ce am greșit|din ce nu am știut|din ce n-am știut|din greșeli)", "(repetă|repetăm|să repetăm|reia) (greșelile mele|ce am greșit|ce nu am știut|ce n-am știut)"]
 "give me a hint" = ["(dă-mi|da-mi|îmi dai|vreau) un (indiciu|pont|hint)", "[un ]indiciu", "ajută-mă cu un indiciu"]
 "i don't know" = ["nu știu", "(habar n-am|n-am habar|nu am habar|n-am idee|nu am idee|nicio idee)", "(nu îmi amintesc|nu-mi amintesc)", "asta nu [o ]știu"]
+"skip the ad" = ["(sari|sări|treci) peste reclamă", "omite reclama"]
+"skip ahead {n} seconds" = ["(derulează|mergi) {n} [de ]secunde înainte", "{n} [de ]secunde înainte"]
+"rewind {n} seconds" = ["(derulează|mergi) {n} [de ]secunde înapoi", "{n} [de ]secunde înapoi"]
+"start the video over" = ["(pornește|redă|ia) videoclipul (de la început|de la capăt)", "videoclipul de la început"]
+"volume to 100" = ["[pune |dă ]volumul la maxim", "volum maxim"]
+"set a timer for half an hour" = ["(pune|setează|pornește) un (cronometru|temporizator|timer) (de|pentru) (o jumătate de oră|jumătate de oră)", "(cronometru|temporizator|timer) de jumătate de oră"]
+"set a timer for 90 minutes" = ["(pune|setează|pornește) un (cronometru|temporizator|timer) (de|pentru) o oră și jumătate", "(cronometru|temporizator|timer) de o oră și jumătate"]
+"remind me in 30 minutes to {words}" = ["(amintește-mi|adu-mi aminte) peste (o jumătate|jumătate) de oră [să |că ]{words}"]
+"cancel the timer" = ["(anulează|oprește|șterge) (cronometrul|temporizatorul|timerul)"]
+"how long is left on the timer" = ["cât [timp ](mai este|a mai rămas) (pe|la|din) (cronometru|temporizator|timer)"]
+"turn off my camera" = ["(oprește|închide) camera [mea]"]
+"turn on my camera" = ["(pornește|deschide) camera [mea]"]
+"leave the call" = ["(ieși din|părăsește) (apel|întâlnire|apelul|întâlnirea)"]
 
 [ro.says]
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "Ăsta e un joc, iar în jocuri nu apăs și nu scriu niciodată nimic. Dacă nu e, spune: ăsta nu e un joc."

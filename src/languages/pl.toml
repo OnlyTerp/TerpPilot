@@ -304,6 +304,9 @@ words = ["zero", "jeden", "dwa", "trzy", "cztery", "pięć", "sześć", "siedem"
 more = { "jedna" = 1, "jedną" = 1, "jedno" = 1, "dwie" = 2, "pół godziny" = 30, "sto" = 100, "dwadzieścia jeden" = 21, "dwadzieścia dwa" = 22, "dwadzieścia trzy" = 23, "dwadzieścia cztery" = 24, "dwadzieścia pięć" = 25, "dwadzieścia sześć" = 26, "dwadzieścia siedem" = 27, "dwadzieścia osiem" = 28, "dwadzieścia dziewięć" = 29, "dwadzieścia dwie" = 22, "trzydzieści" = 30, "trzydzieści jeden" = 31, "trzydzieści dwa" = 32, "trzydzieści trzy" = 33, "trzydzieści cztery" = 34, "trzydzieści pięć" = 35, "trzydzieści sześć" = 36, "trzydzieści siedem" = 37, "trzydzieści osiem" = 38, "trzydzieści dziewięć" = 39, "trzydzieści dwie" = 32, "czterdzieści" = 40, "czterdzieści jeden" = 41, "czterdzieści dwa" = 42, "czterdzieści trzy" = 43, "czterdzieści cztery" = 44, "czterdzieści pięć" = 45, "czterdzieści sześć" = 46, "czterdzieści siedem" = 47, "czterdzieści osiem" = 48, "czterdzieści dziewięć" = 49, "czterdzieści dwie" = 42, "pięćdziesiąt" = 50, "pięćdziesiąt jeden" = 51, "pięćdziesiąt dwa" = 52, "pięćdziesiąt trzy" = 53, "pięćdziesiąt cztery" = 54, "pięćdziesiąt pięć" = 55, "pięćdziesiąt sześć" = 56, "pięćdziesiąt siedem" = 57, "pięćdziesiąt osiem" = 58, "pięćdziesiąt dziewięć" = 59, "pięćdziesiąt dwie" = 52, "sześćdziesiąt" = 60, "sześćdziesiąt jeden" = 61, "sześćdziesiąt dwa" = 62, "sześćdziesiąt trzy" = 63, "sześćdziesiąt cztery" = 64, "sześćdziesiąt pięć" = 65, "sześćdziesiąt sześć" = 66, "sześćdziesiąt siedem" = 67, "sześćdziesiąt osiem" = 68, "sześćdziesiąt dziewięć" = 69, "sześćdziesiąt dwie" = 62, "siedemdziesiąt" = 70, "siedemdziesiąt jeden" = 71, "siedemdziesiąt dwa" = 72, "siedemdziesiąt trzy" = 73, "siedemdziesiąt cztery" = 74, "siedemdziesiąt pięć" = 75, "siedemdziesiąt sześć" = 76, "siedemdziesiąt siedem" = 77, "siedemdziesiąt osiem" = 78, "siedemdziesiąt dziewięć" = 79, "siedemdziesiąt dwie" = 72, "osiemdziesiąt" = 80, "osiemdziesiąt jeden" = 81, "osiemdziesiąt dwa" = 82, "osiemdziesiąt trzy" = 83, "osiemdziesiąt cztery" = 84, "osiemdziesiąt pięć" = 85, "osiemdziesiąt sześć" = 86, "osiemdziesiąt siedem" = 87, "osiemdziesiąt osiem" = 88, "osiemdziesiąt dziewięć" = 89, "osiemdziesiąt dwie" = 82, "dziewięćdziesiąt" = 90, "dziewięćdziesiąt jeden" = 91, "dziewięćdziesiąt dwa" = 92, "dziewięćdziesiąt trzy" = 93, "dziewięćdziesiąt cztery" = 94, "dziewięćdziesiąt pięć" = 95, "dziewięćdziesiąt sześć" = 96, "dziewięćdziesiąt siedem" = 97, "dziewięćdziesiąt osiem" = 98, "dziewięćdziesiąt dziewięć" = 99, "dziewięćdziesiąt dwie" = 92, "pierwsza" = 1, "pierwszej" = 1, "pierwszą" = 1, "druga" = 2, "drugiej" = 2, "drugą" = 2, "trzecia" = 3, "trzeciej" = 3, "trzecią" = 3, "czwarta" = 4, "czwartej" = 4, "czwartą" = 4, "piąta" = 5, "piątej" = 5, "piątą" = 5, "szósta" = 6, "szóstej" = 6, "szóstą" = 6, "siódma" = 7, "siódmej" = 7, "siódmą" = 7, "ósma" = 8, "ósmej" = 8, "ósmą" = 8, "dziewiąta" = 9, "dziewiątej" = 9, "dziewiątą" = 9, "dziesiąta" = 10, "dziesiątej" = 10, "dziesiątą" = 10, "jedenasta" = 11, "jedenastej" = 11, "jedenastą" = 11, "dwunasta" = 12, "dwunastej" = 12, "dwunastą" = 12, "trzynasta" = 13, "trzynastej" = 13, "trzynastą" = 13, "czternasta" = 14, "czternastej" = 14, "czternastą" = 14, "piętnasta" = 15, "piętnastej" = 15, "piętnastą" = 15, "szesnasta" = 16, "szesnastej" = 16, "szesnastą" = 16, "siedemnasta" = 17, "siedemnastej" = 17, "siedemnastą" = 17, "osiemnasta" = 18, "osiemnastej" = 18, "osiemnastą" = 18, "dziewiętnasta" = 19, "dziewiętnastej" = 19, "dziewiętnastą" = 19, "dwudziesta" = 20, "dwudziestej" = 20, "dwudziestą" = 20, "dwudziesta pierwsza" = 21, "dwudziestej pierwszej" = 21, "dwudziestą pierwszą" = 21, "dwudziesta druga" = 22, "dwudziestej drugiej" = 22, "dwudziestą drugą" = 22, "dwudziesta trzecia" = 23, "dwudziestej trzeciej" = 23, "dwudziestą trzecią" = 23, "dwudziesta czwarta" = 24, "dwudziestej czwartej" = 24, "dwudziestą czwartą" = 24 }
 
 [pl.do]
+"go to {site}" = ["szukaj (na|w) {site}"]
+"remind me in {n} hours to {words}" = ["przypomnij mi za {n} (godzinę|godziny|godzin) [o |żeby ]{words}"]
+"close the {x} tab" = ["zamknij kartę [z ]{x}"]
 "this is a game" = ["to [jest ]gra"]
 "this is not a game" = ["to nie [jest ]gra", "to nie jest żadna gra"]
 "how much health do i have" = ["ile [ja ]mam [jeszcze ](życia|zdrowia|punktów życia|hp)", "ile [jeszcze ]zostało mi (życia|zdrowia)", "ile (życia|zdrowia|hp) mi zostało"]
@@ -356,8 +359,8 @@ more = { "jedna" = 1, "jedną" = 1, "jedno" = 1, "dwie" = 2, "pół godziny" = 3
 "take a screenshot" = ["(zrób|zrobić|wykonaj) [mi ](zrzut ekranu|zrzut|screena|screenshota|screenshot|screen|skrina)", "zrzut ekranu", "screenshot"]
 "show the desktop" = ["(pokaż|pokazać) [mi ]pulpit", "(zminimalizuj|minimalizuj) wszystko", "(zminimalizuj|zwiń|schowaj) wszystkie okna"]
 "search {site} for {words}" = ["(szukaj|szukać|poszukaj|poszukać|wyszukaj|wyszukać|znajdź|znaleźć) [mi ](na|w) {site} {words}", "(szukaj|szukać|poszukaj|poszukać|wyszukaj|wyszukać|znajdź|znaleźć) [mi ]{words} (na|w) {site}"]
-"search for {words}" = ["(szukaj|szukać|poszukaj|poszukać|wyszukaj|wyszukać) [mi ]{words}", "(szukaj|szukać|poszukaj|poszukać|wyszukaj|wyszukać) [mi ](w internecie|w sieci|w necie) {words}",
-    "(szukaj|szukać|poszukaj|poszukać|wyszukaj|wyszukać) [mi ]{words} (w internecie|w sieci|w necie)", "(wygoogluj|wygooglaj|wygugluj|zgoogluj) [mi ]{words}"]
+"search google for {words}" = ["(wygoogluj|wygooglaj|wygugluj|zgoogluj) [mi ]{words}", "wygugluj {words}", "wyszukaj w google {words}"]
+"search for {words}" = ["(szukaj|szukać|poszukaj|poszukać|wyszukaj|wyszukać) [mi ]{words}", "(szukaj|szukać|poszukaj|poszukać|wyszukaj|wyszukać) [mi ](w internecie|w sieci|w necie) {words}", "(szukaj|szukać|poszukaj|poszukać|wyszukaj|wyszukać) [mi ]{words} (w internecie|w sieci|w necie)"]
 "set a timer for {n} seconds" = ["(ustaw|ustawić|nastaw|nastawić|włącz|włączyć|uruchom|zrób|daj) [mi ](minutnik|timer|stoper) na {n} (sekundę|sekundy|sekund)", "(minutnik|timer) [na] {n} (sekundy|sekund)",
     "odliczaj {n} (sekundy|sekund)"]
 "set a timer for {n} minutes" = ["(ustaw|ustawić|nastaw|nastawić|włącz|włączyć|uruchom|zrób|daj) [mi ](minutnik|timer|stoper) na {n} [minutę|minuty|minut]", "(minutnik|timer) [na] {n} [minutę|minuty|minut]",
@@ -368,7 +371,7 @@ more = { "jedna" = 1, "jedną" = 1, "jedno" = 1, "dwie" = 2, "pół godziny" = 3
 "wake me at {n}" = ["(obudź|obudzić|zbudź) mnie o [godzinie ]{n} [00]"]
 "set an alarm for {n}" = ["(ustaw|ustawić|nastaw|nastawić|włącz|zrób|daj) [mi ](budzik|alarm) na [godzinę ]{n} [00]", "(budzik|alarm) na [godzinę ]{n} [00]"]
 "remind me in {n} minutes to {words}" = ["(przypomnij|przypomnieć) mi za {n} (minutę|minuty|minut) [o tym] [żeby|aby|by|o|że] {words}", "za {n} (minutę|minuty|minut) przypomnij mi [żeby|aby|by|o|że] {words}"]
-"close {x}" = ["(zamknij|zamykaj|zamknąć) [mi |proszę ][okno |program |aplikację |kartę |zakładkę ]{x}", "(zamknij|zamykaj|zamknąć) (kartę|zakładkę|okno) z {x}"]
+"close {x}" = ["(zamknij|zamykaj|zamknąć) [mi |proszę ][okno |program |aplikację ]{x}", "(zamknij|zamykaj|zamknąć) (okno) z {x}"]
 "click {x}" = ["(kliknij|kliknąć|klikaj|naciśnij|nacisnąć|wciśnij|wcisnąć|stuknij) [w |na |przycisk |w przycisk |na przycisk |ikonę |link |w link |przycisk z napisem ]{x}"]
 "go to {x}" = ["(przejdź|przejść|idź|pójdź|wejdź|wejść|wróć|wrócić|przełącz się|przełącz) (do|na) [karty |kartę |zakładki |zakładkę |okna |okno |strony |stronę ]{x}", "(wejdź|wejść) w {x}"]
 "open {x}" = ["(otwórz|otwieraj|otworzyć|odpal|odpalić|uruchom|uruchomić) [mi |proszę ][program |aplikację |stronę |kartę |zakładkę ]{x}"]
@@ -432,6 +435,19 @@ snooze = ["drzemka", "(włącz|włączyć|ustaw|daj) drzemkę", "(przypomnij mi|
 "test me on what i missed" = ["(przepytaj|odpytaj) mnie z (moich błędów|tego czego nie wiedziałem|tego czego nie wiedziałam)", "powtórz (moje błędy|ze mną moje błędy)"]
 "give me a hint" = ["(daj|podaj) [mi ][jakąś |małą ](wskazówkę|podpowiedź)", "podpowiedz [mi]", "(wskazówka|podpowiedź)"]
 "i don't know" = ["nie wiem [tego]", "nie mam [zielonego ]pojęcia", "nie pamiętam [tego]"]
+"skip the ad" = ["pomiń reklamę", "przewiń reklamę"]
+"skip ahead {n} seconds" = ["przewiń [o ]{n} (sekund|sekundy) do przodu", "{n} (sekund|sekundy) do przodu"]
+"rewind {n} seconds" = ["(cofnij|przewiń) [o ]{n} (sekund|sekundy) do tyłu", "cofnij o {n} (sekund|sekundy)"]
+"start the video over" = ["(odtwórz|puść) (film|wideo) od początku", "(film|wideo) od początku"]
+"volume to 100" = ["[ustaw ]głośność na (maksimum|maksa)", "głośność na (pełną|cały regulator)"]
+"set a timer for half an hour" = ["(ustaw|nastaw) (minutnik|timer) na pół godziny", "(minutnik|timer) na pół godziny"]
+"set a timer for 90 minutes" = ["(ustaw|nastaw) (minutnik|timer) na półtorej godziny", "(minutnik|timer) na półtorej godziny"]
+"remind me in 30 minutes to {words}" = ["przypomnij mi za pół godziny [o |żeby ]{words}"]
+"cancel the timer" = ["(anuluj|wyłącz|zatrzymaj|skasuj) (minutnik|timer)"]
+"how long is left on the timer" = ["ile (zostało|czasu zostało) na (minutniku|timerze)", "ile jeszcze na (minutniku|timerze)"]
+"turn off my camera" = ["wyłącz [moją ](kamerę|kamerkę)"]
+"turn on my camera" = ["włącz [moją ](kamerę|kamerkę)"]
+"leave the call" = ["opuść rozmowę", "opuść spotkanie", "opuść połączenie", "zakończ spotkanie", "zakończ połączenie"]
 
 [pl.says]
 "That's a game, and I never press or type in one. If it isn't, say: this is not a game." = "To jest gra, a w grach niczego nie naciskam ani nie piszę. Jeśli to nie gra, powiedz: to nie jest gra."
