@@ -53,6 +53,7 @@ mimetypes.inited = known
 
 import accounts
 import agentlog
+import begun
 import bell
 import brain as brains
 import callers
@@ -272,6 +273,7 @@ class Session:
     counted, warned, planned = 0.0, None, -1e9      # since when this call counts against his limit; for which of those the bar said that the end is near; when the plan was looked up
     data, away, worker = "", False, None      # his folder; is a request waiting for the internet; the thread that does what is asked for
     fell = "", 0.0                  # the speech server that failed last, and when
+    begun = None                    # what of the request he is saying right now is done already, see sooner()
     phones = None                   # the phones he paired, if that is switched on: see phones.py
     Errand = Errand                 # for phonedesk.py: this file runs as __main__, and imported there it would be here twice
 
@@ -365,7 +367,7 @@ class Session:
         self.terppilot.roll.over = lambda why: self.log("rolled", why=why)
         self.desktop.rolling = lambda: self.terppilot.roll.on
         self.desktop.talking = lambda: self.state == "live" and self.mode != "hold" and not self.active and self.ears.talking
-        self.desktop.idle = lambda: not (self.active or self.trying or self.head) and self.jobs.empty()
+        self.desktop.idle = lambda: not (self.active or self.trying or self.head or self.part()) and self.jobs.empty()
         self.terppilot.services = dict(pc=self.pc, timer=self.timer, feedback=self.feedback,
                                     remember=self.memory.serve, forget=self.memory.serve)
         self.wake = wake.Wake(self)
@@ -864,6 +866,9 @@ class Session:
         self.fired = self.covered = self.caught = 0.0                         # when early() last acted; everything he had said by then is done
         self.got, self.got_for = [], ("", 0)                    # the voice service's words for the claim, also after it is closed; the request they belong to, and how many words stand in front of it
         self.off, self.over, self.put_off = (0.0, ""), 0.0, []
+        if self.begun and self.begun.parts and not self.begun.busy:
+            self.let_go(self.begun)
+        self.begun = None
         self.traced = collections.deque(maxlen=8)               # what this PC's ears heard last: when, the words, and whether they came out of the loudspeaker
         self.ear, self.speaking = None, False                   # since when the microphone is quiet; is the voice in the middle of a reply
 
@@ -1304,6 +1309,10 @@ class Session:
                     self.complaint(data["text"])
                 self.recent = (self.recent + [("user", data["text"])])[-8:]
             self.hear(words.clean(data["text"]), data["final"])
+            try:
+                self.sooner(data["text"], data["final"])
+            except Exception as e:              # it is only a head start
+                self.survive("sooner", e)
             if data["final"]:
                 said = self.without(data["text"])
                 self.better(said)
@@ -1474,6 +1483,102 @@ class Session:
             self.trying = text
             self.asked, self.fired = (self.ear - .3, now), now
             self.jobs.put((self.epoch, text, self.recent[-8:], len(self.turn)))
+
+    def sooner(self, text, final):
+        """"Open Notepad, open Spotify, and then write my list": Notepad can be there before he is done saying it. See begun.py for which parts, and when one is over.
+        Only the live voice writes his words down while he talks. This PC's own ears and the speech services have a phrase when he pauses, and then here() is as fast."""
+        b, key = self.begun, (self.turns - final, self.taken)
+        if final:                               # what he asked for is on its way now, with all of it
+            if b and b.key[0] == key[0]:
+                b.hears(words.tail(text, len(words.clean(text)) - b.key[1]))
+                b.held, b.next = True, None
+                if b.busy and begun.stops(text)[1]:
+                    self.stop()
+            return
+        if self.alone or self.state != "live" or (far := getattr(self.ears, "far", None)) and not far.failed:
+            return
+        with self.lane:
+            if b and b.key != key and b.parts and not b.over:
+                b.held = True                   # some of these words are done with, or this is the next thing he says: first comes what has begun
+                return
+            if not b or b.key != key:
+                b = self.begun = begun.Begun(key)
+                b.held = bool(self.kept or self.since and time.perf_counter() - self.closed < AGAIN + 1)       # these go on with what he said before
+            b.held = b.held or bool(self.mode or self.active or self.pending or self.trying or self.head or self.claim or self.speaking or self.his_part()) or not (b.busy or self.jobs.empty())
+            text = words.tail(text, len(self.turn) - self.taken)
+            if b.hears(text) and not b.busy:
+                if self.host.doing(text) or self.routine() or self.played(text):
+                    b.held = True
+                else:
+                    self.jobs.put((self.epoch, "", self.recent[-8:], b.begins()))
+        if b.busy and begun.stops(text)[1]:     # as in hear(): freeze first, it may still become "stop the music"
+            self.terppilot.clear.clear()
+            t = threading.Timer(.35, lambda: b.busy and b.text == text and (self.stop(), self.terppilot.clear.set()))
+            t.daemon = True
+            t.start()
+
+    def part(self):
+        """What is being done right now although he is still talking, if anything."""
+        b = self.begun
+        return b.parts[-1].text if b and b.busy else ""
+
+    def first_parts(self, epoch, talk, part):
+        """One finished part after the other, until he is done talking or something is in doubt. The bar shows each as it is done; the rest of it comes with the whole request, see carry_out."""
+        b, past = part.of, undo.past(self.host)
+        if len(b.parts) == 1:                   # from here on it is one request
+            b.earlier = getattr(past, "last", 0)
+            deck.left.clear()
+            deck.over[:] = None, []
+        while part:
+            r = page = None
+            try:
+                if epoch == self.epoch and self.state == "live":
+                    self.terppilot.gone = lambda: epoch != self.epoch
+                    sent.BOOK.begin("")
+                    page = self.desktop.current()
+                    r = self.terppilot.run(part.text, page, 8, self.desktop, [f"{who}: {t}" for who, t in talk if t], "part", begun=b)
+            except (pc.Trouble, Stop) as e:
+                self.log("note", text=f"a first part: {plain.failed(e)}"[:300])
+            except Exception as e:
+                sent.BOOK.note("fault", dict(error=e))
+                self.log("note", text=f"a first part broke off: {e!r}"[:300])
+            part.ends(r, self.terppilot)
+            b.front = b.front or str(getattr(page, "title", "") or "")[:80]
+            self.log("begun", text=part.text, done=part.done, ms=round(1000 * (time.perf_counter() - part.at)))
+            with self.lane:
+                more = b.next and not b.held and epoch == self.epoch and self.jobs.empty() and not self.pending
+                b.busy = bool(more)
+                part = b.begins() if more else None
+        if epoch != self.epoch:
+            self.let_go(b, "stopped")
+
+    def takes(self, goal, early):
+        """What of this request is done already, because he was still talking. If this is about something else, that was a request of its own."""
+        b = self.begun
+        if not goal or not b or not b.parts or b.over:
+            return None
+        if b.done and b.about(goal):
+            return b
+        if not early:                           # a short command that is only being tried says nothing about the rest
+            self.let_go(b)
+
+    def let_go(self, b, status="done"):
+        """The rest of it never came: he dropped it, or said stop. What was done stands in his history as a request of its own then, and "undo that" takes it back."""
+        if b.over:
+            return
+        b.over = b.held = True
+        steps = [x for p in b.parts for x in p.ran]
+        if not steps and status != "stopped":
+            return
+        goal, past = ", ".join(p.text for p in b.parts if p.ran or status == "stopped"), undo.past(self.host)
+        say = self.halfway(len(steps)) if status == "stopped" else "While you were talking, " + " and ".join(p.told() for p in b.parts if p.ran) + "."
+        took = round(1000 * (time.perf_counter() - b.parts[0].at))
+        sent.BOOK.over(goal, status, say, took, b.parts[0].at)
+        self.log("result", status=status, say=say, ms=took, calls=0)
+        self.push(t="result", status=status, text=say, ms=took, **self.offers(b.earlier if past and b.parts[-1].job == past.job else None))
+        self.host.noted(goal, dict(status=status, say=say, steps=steps, calls=0, repairs=0, first_action_ms=None, total_ms=took, focus_ms=0, quick=True))
+        if status == "stopped" and self.state == "live":
+            self.speak(say)
 
     def here(self, text, began, ended):
         """This PC's own ears heard a phrase, about a second before the voice service sends its words. Only a stop and a short, finished
@@ -2354,6 +2459,8 @@ class Session:
         self.early()
         if tick % 4:
             return
+        if (b := self.begun) and b.parts and not (b.over or b.busy or self.active or self.trying or self.head) and self.jobs.empty() and time.perf_counter() - b.last > begun.WAITS:
+            self.let_go(b)
         if tick % 12 == 0:
             self.line.show()
         if tick % 40 == 0 and self.state == "live":
@@ -2458,11 +2565,11 @@ class Session:
 
     def at_work(self):
         """Is there anything that a typed stop, or Escape twice, could end?"""
-        return bool(self.active or self.pending or self.trying or self.his_part() or not self.jobs.empty() or self.alone and self.speaking or self.dictation.on or self.terppilot.roll.on or self.ringing or self.host.busy())
+        return bool(self.active or self.pending or self.trying or self.part() or self.his_part() or not self.jobs.empty() or self.alone and self.speaking or self.dictation.on or self.terppilot.roll.on or self.ringing or self.host.busy())
 
     def running(self, text):
         """Is there anything that these words could end? A teammate that an add-on has at work beside the PC, and a video he follows, count only for a plain stop, and only when there is no job. So does a PC about to shut down."""
-        return bool(self.active or self.pending or self.his_part() or (words.is_stop(text) or words.stops_all(text)) and self.routine() or not self.terppilot.roll.on and (words.is_stop(text) or words.stops_all(text)) and (extras.those(self.host, "busy") or self.followed() or "system" in self.host.addons and self.host.system.busy()))
+        return bool(self.active or self.pending or self.part() or self.his_part() or (words.is_stop(text) or words.stops_all(text)) and self.routine() or not self.terppilot.roll.on and (words.is_stop(text) or words.stops_all(text)) and (extras.those(self.host, "busy") or self.followed() or "system" in self.host.addons and self.host.system.busy()))
 
     def routine(self):
         """A routine is going on, perhaps in a step that only waits: then nothing else shows that there is something to stop."""
@@ -2471,10 +2578,10 @@ class Session:
     def stop(self, quiet=False, everybody=False):
         """With a job on the PC, an add-on that works by itself beside it goes on, unless he means everybody or the call is over."""
         beside = extras.those(self.host, "busy")
-        if self.active or self.pending or beside or self.his_part():
+        if self.active or self.pending or beside or self.part() or self.his_part():
             self.over = time.perf_counter()
-            self.off = self.over, self.active or self.his_part() or self.off[1]
-        job = self.active or self.pending or self.his_part() or self.trying or not self.jobs.empty()
+            self.off = self.over, self.active or self.part() or self.his_part() or self.off[1]
+        job = self.active or self.pending or self.part() or self.his_part() or self.trying or not self.jobs.empty()
         if not (job or quiet) and (v := self.followed()):
             v.halt = True
         spare = [a for a in beside if a is not self.terppilot.serving] if job and not (quiet or everybody) else []
@@ -3079,6 +3186,9 @@ class Session:
     def carry_out(self):
         while True:
             self.job = epoch, goal, talk, upto = self.jobs.get()
+            if isinstance(upto, begun.Part):    # he is still saying the rest
+                self.first_parts(epoch, talk, upto)
+                continue
             early = isinstance(upto, int)       # the voice has not passed this on yet
             head = upto if isinstance(upto, Head) else None                 # he may not be done talking
             errand = upto if isinstance(upto, queue.Queue) else None        # typed, from a routine, or another program's: works without a call too
@@ -3099,6 +3209,7 @@ class Session:
                 errand.put(dict(status="stopped", say="Stopped before it began."))
                 continue
             self.terppilot.gone = lambda: epoch != self.epoch or bool(errand and (errand.late or errand.off))
+            ours = None if errand else self.takes(goal, early)          # what of it was done while he was still talking
             sent.BOOK.begin(goal)
             self.active, self.pondering = None if head and not self.alone else goal, False         # with a voice service nobody knows yet whether it is a request
             if not early and not head:
@@ -3114,7 +3225,7 @@ class Session:
             slow = threading.Timer(4, lambda: self.active == (more.text if more else goal) and time.time() > self.host.shown and not self.pending and not self.pondering and self.speak(random.choice(WAIT)))
             slow.daemon = True
             had = getattr(self.terppilot, "steps", ())     # those of the request before this one
-            before = getattr(undo.past(self.host), "last", 0)      # and its number, see offers()
+            before = ours.earlier if ours else getattr(undo.past(self.host), "last", 0)      # and its number, see offers()
             if not head:                        # otherwise once he is done talking
                 slow.start()
             try:
@@ -3128,11 +3239,12 @@ class Session:
                         return dict(status="error", say=plain.failed(e))
                     if about and not page:          # what was wanted for that window is not done in another one
                         return dict(status="error", say="The window this was for is gone, so I did nothing.")
-                    return self.terppilot.run(goal, page, 8, self.desktop, [f"{who}: {t}" for who, t in talk if t], early, **(dict(went=went) if went else {}),
+                    return self.terppilot.run(goal, page, 8, self.desktop, [f"{who}: {t}" for who, t in talk if t], early, **(dict(went=went) if went else {}), **(dict(begun=ours) if ours else {}),
                                            **(dict(head=lambda known: self.all_said(head, known, slow)) if head else {}), **(dict(late=lambda: self.went_on(more)) if more else {}),
                                            **(dict(second=lambda: self.right_words(more)) if more and not self.alone and (head or upto == "whole") else {}))
-                deck.left.clear()               # what a watch, another agent or he himself has left behind is not this request's
-                deck.over[:] = None, []
+                if not ours:
+                    deck.left.clear()           # what a watch, another agent or he himself has left behind is not this request's
+                    deck.over[:] = None, []
                 try:
                     r = go()
                 finally:
@@ -3184,6 +3296,8 @@ class Session:
                 if early and self.trying and self.dealt is not self.job:
                     self.tried_it(goal, upto, r)
             slow.cancel()
+            if ours:
+                ours.over = ours.held = True    # its steps are among those of this request now
             start = head and head.sure or start
             stopped, turn = r["status"] == "stopped" or epoch != self.epoch or bool(errand and (errand.over or errand.off)), r.pop("turn", None)
             if turn and not stopped and door.ask(self.host, "handover", "wait", turn, goal, talk, back := errand or Errand(), epoch):
@@ -3200,7 +3314,7 @@ class Session:
             quiet, came = self.asked
             since = lambda t: round(1000 * (t - quiet))
             self.log("trace", goal=privacy.scrub(goal)[:80], **(dict(whole=goal) if len(goal) > 80 else {}), way="here" if early and upto < 0 else "early" if early else "reflex" if r.get("calls") == 0 else "brain", last_word=since(self.wrote), passed_on=since(came), started=since(start),
-                     acted=since(start + r["first_action_ms"] / 1000) if r.get("first_action_ms") else None, finished=since(start + took / 1000), status=r["status"], **(dict(rounds=self.terppilot.clock) if r.get("calls") else {}))
+                     acted=since(start + r["first_action_ms"] / 1000) if r.get("first_action_ms") else None, finished=since(start + took / 1000), status=r["status"], **(dict(begun=since(ours.parts[0].at)) if ours else {}), **(dict(rounds=self.terppilot.clock) if r.get("calls") else {}))
             self.active, self.outcome = None, (time.time(), sent.SHUT if (shut := sent.BOOK.here()) else privacy.scrub(goal)[:200], sent.SHUT if shut else "(not kept)" if self.hush else privacy.scrub(str(r["say"]))[:200], took)
             self.moved = self.moved if errand else time.time()          # quiet begins after his work, not during it
             self.latest = (goal, more.ended if more else self.asked[0]) if r["status"] in ("done", "unproven", "unverified", "answer") and not stopped and not errand else None
@@ -3211,8 +3325,7 @@ class Session:
                 errand.put(dict(r, status="stopped" if stopped else r["status"]))
             if stopped:
                 n = len(r.get("steps") or [])
-                part, back = getattr(self.terppilot, "midway", lambda: (False, False))()
-                say = r["say"] if r.get("report") else too_long(n) if errand and errand.late else f"Stopped in the middle of a step, so part of it may be there.{' Say undo that and I take it back.' if back else ''}" if part else f"Stopped. {n} step{'s' * (n != 1)} had already run." if n else "Stopped before I changed anything."
+                say = r["say"] if r.get("report") else too_long(n) if errand and errand.late else self.halfway(n)
                 self.push(t="result", status="stopped", text=say, ms=took, **way)
                 if errand and ("user", goal) in self.recent:        # "ok do it after all" has to know what "it" is. Behind his words, because he may have typed on since
                     at = len(self.recent) - self.recent[::-1].index(("user", goal))
@@ -3240,6 +3353,11 @@ class Session:
                 self.refresh()
             else:
                 self.rests()
+
+    def halfway(self, n):
+        """What he hears after a stop, when n steps had run."""
+        part, back = getattr(self.terppilot, "midway", lambda: (False, False))()
+        return f"Stopped in the middle of a step, so part of it may be there.{' Say undo that and I take it back.' if back else ''}" if part else f"Stopped. {n} step{'s' * (n != 1)} had already run." if n else "Stopped before I changed anything."
 
     def answered_ahead(self, question, start):
         """He often sees the question coming, and says "the second one" while the work that ends in it still runs. That is the answer, so nobody asks any more."""

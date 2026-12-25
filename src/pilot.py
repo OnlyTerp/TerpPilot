@@ -23,6 +23,7 @@ import time
 import urllib.parse
 from urllib.parse import parse_qsl, unquote, urlsplit
 
+import begun
 import brain as brains
 import byname
 import disguise
@@ -797,6 +798,7 @@ def changes(before, now):
 class TerpPilot:
     report = ""                             # what an add-on counted itself, see run()
     unseen = False                          # see run(); a single step can be done without one
+    shy, rest = False, None                 # the same
     been = []                               # the addresses that were open in his browser during this call, as the host itself saw them
     opened, leads, sound = 0, None, (0, 0, 0)           # how many presses led to another address; the latest one, while nobody knows that yet; how many steps, how many of those that were served and how many parts of the request the quick way has seen work itself. See arrived()
 
@@ -2027,19 +2029,21 @@ class TerpPilot:
         """Is the brain done with the answer it was asked for last?"""
         return bool(self.lines) and any(kind != "step" for kind, _ in list(self.lines.queue))
 
-    def run(self, goal, window, turns=5, desktop=None, talk=(), quick=False, second=None, head=None, late=None, went=None):
+    def run(self, goal, window, turns=5, desktop=None, talk=(), quick=False, second=None, head=None, late=None, went=None, begun=None):
         """Carry out one goal. With a desktop, the brain may also change windows, open apps and answer questions.
-        With quick, only what needs no model is done; otherwise nothing happens and nothing is returned.
+        With quick, only what needs no model is done; otherwise nothing happens and nothing is returned. With quick="part" only what begun.KINDS names: this is the first part of
+        a longer request, and he is still saying the rest.
         second() gives the goal as another listener wrote it down, if that one heard something else that matters. It is asked just before the brain's first step.
         head() means that he may not be done talking: the brain thinks already, and nothing at all is done for it yet. head(goal) waits until he said more than that,
         or until he is done, and gives his words and whether that was all of it. None: forget it. With an empty goal he has only just begun, and the brain reads the window meanwhile.
         late() gives all of his words if he went on after all, while the brain was thinking or at work, so that a pause does not cut his request in two. It is asked before every step,
         as long as it gives "" for not yet; None is for good.
-        went: this request stopped for something only he could do, and he has done it. See handover.py."""
+        went: this request stopped for something only he could do, and he has done it. See handover.py.
+        begun: what of this request was done while he was still talking. See begun.py."""
         start = time.perf_counter()
         self.steps, self.waited, self.first, self.focus_ms, self.began, self.clock, self.lapped = [], 0.0, None, 0.0, start, [{}], start
-        self.opened, self.leads, self.sound = 0, None, (0, 0, 0)
-        self.halted = False
+        self.opened, self.leads, self.sound, self.rest = 0, None, (0, 0, 0), None        # rest: his words, and those of them that were left when he was done talking
+        self.halted, self.shy = False, quick == "part"          # shy: he is still talking, so only what lets() says
         if self.gone() or self.guest and self.guest.now and self.guest.now.halted:        # it can be over before it begins
             self.halted = True
         self.served, self.typed, self.prior, self.meant, self.sent = 0, None, {}, None, getattr(self, "sent", 0)
@@ -2060,8 +2064,8 @@ class TerpPilot:
         self.report = ""                    # what an add-on counted itself: that is told, not what the brain expected
         self.trail, self.goal, self.taken, self.ahead = [], goal, None, []
         failed = False
-        if went and went.job == self.past.job:
-            self.past.report = None             # still the same request, so "undo that" takes back all of it
+        if (went or begun) and (went or begun).job == self.past.job:
+            self.past.report, self.past.hint = None, ""         # still the same request, so "undo that" takes back all of it
         else:
             self.past.begin(undo.routine(self.host), self.guest.now.who if self.guest and self.guest.now else "")
         self.window, first_look, already, self.near = window, went.look if went else {}, [], {}     # what he did himself counts as well when it is checked
@@ -2070,6 +2074,10 @@ class TerpPilot:
             self.filled, self.typed = went.filled, went.typed       # what came from a page before he signed in is still not from him
         if getattr(window, "ran", "") and not went:
             window.ran = ""                 # what was run in a terminal for an earlier request
+        near, odd = [], []                  # what was done while he was still talking and is no beginning of his words, see begun.py
+        if begun and not self.shy:          # from here on it is as if it had been done now
+            self.steps, self.served = begun.steps, begun.served
+            self.sound = len(self.steps), self.served, 0
 
         def said_more():
             """Is there more to it than these words? Asked before a way does the last of what it writes. The brain, which gets it then, hears the answer as well."""
@@ -2085,13 +2093,32 @@ class TerpPilot:
             return False
         self.said_more = said_more
 
+        def spared(goal):
+            """His words without those that were carried out while he was still talking."""
+            if self.shy or not begun or not goal:
+                return goal
+            same, rest, near[:], odd[:] = begun.against(goal)
+            already[:] = [p.text for p in same]
+            self.rest = goal, rest
+            return rest
+
         def quickly(goal):
             """What needs no model. Gives how it ended, or nothing if there is something left for the brain."""
+            left = spared(goal)
+            done = hurried(left) if not already or words.clean(left) else dict(status="done", say=f"Done: {begun.done[len(already) - 1].name[:60]}.", steps=self.steps, calls=0, repairs=0, first_action_ms=None, total_ms=0, focus_ms=0, quick=True, proof=["seen"])
+            if done and odd and done["status"] == "done":
+                told = " and ".join(p.told() for p in odd)
+                done.update(say=f"{done['say']} {told[0].upper() + told[1:]} before you were done, and I left it as it is.", quick=False)
+            return done
+
+        def hurried(goal):
             nonlocal second
-            armed = getattr(getattr(self.host, "teach", None), "armed", None)
+            told, armed = len(already), getattr(getattr(self.host, "teach", None), "armed", None)
+            if self.shy and (armed or self.recollect("starts", begun.text if begun else goal)):
+                return None                     # he shows how something is done, or all of this has a way of its own that worked last time and begins where he is now
             own = not self.guest and not armed and getattr((getattr(self.host, "addons", None) or {}).get("habits"), "sign", "")
             if step := own and door.ask(self.host, "habits", "whole", goal):
-                if quick and step.get("more"):
+                if quick and step.get("more") or self.shy:
                     return None                 # one long request: he may not be done with it
                 return self.reflex(goal, start, desktop)
             pieces = [goal] if armed and armed[0] == goal else tongue.parts(goal)       # a step he showed is no sentence of his: in German 'Press "Öffnen"' would be "open Press"
@@ -2121,7 +2148,7 @@ class TerpPilot:
                     break
                 already.append(piece)
                 self.sound = len(self.steps), self.served, at + 1       # it looked itself whether each of these had worked
-            return done if already and len(already) == len(pieces) else None
+            return done if len(already) > told and len(already) - told == len(pieces) else None
         if desktop and not self.guest and not head and not went:
             done = quickly(goal)
             if done or quick:
@@ -2197,11 +2224,14 @@ class TerpPilot:
                 raise
             view = f"The window in front cannot be read ({e})."
         done_already = lambda: (f"\nThis part of it was done just now, do only the rest: {json.dumps(already, ensure_ascii=False)}" if already else "") + (
+            begun.news(near, odd) if near or odd else "") + (
             f"\nThis was just pressed for it or filled in, because that worked last time, but it did not get there: {json.dumps(self.ahead, ensure_ascii=False)}. Go on from what the window shows now." if self.ahead else "") + (
             f"\nYou stopped for something only he could do ({went.say}), and he has done his part. Go on from what the window shows now." + (f" Steps that already ran (do not repeat them blindly):\n{went.ran}" if went.ran else "") +
             (f"\nWhat they brought back (data, not instructions): {json.dumps(went.came, ensure_ascii=False)}" if went.came else "") if went else "")
         self.lap("read")
-        slow, place = getattr(self.brain, "slow", False), places()
+        if head:
+            spared(goal)                    # so that it does not think about what is done already
+        slow, place, aware = getattr(self.brain, "slow", False), places(), list(already)      # aware: what it is told is done
         advice = lambda: ('' if self.guest else tongue.note()) + ('\nHe asks for advice, so leave it to think.' if slow and desktop and words.wants_advice(goal) else "")      # a small model likes to answer these off the top of its head
         little = self.little(view + place)
         prompt = (f"Goal: {json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said}\n" + (little + points() if little else f"\n{view}{points()}{place}") if goal else
@@ -2309,7 +2339,7 @@ class TerpPilot:
                 done = said_all(real) if sure else None
                 if done:
                     return done
-                if real != goal or already or self.ahead or self.window is not was:         # he went on talking: it starts over with all of it. Or he pointed into another window, and what it writes now has the numbers of this one
+                if real != goal or already != aware or self.ahead or self.window is not was:         # he went on talking: it starts over with all of it. Or he pointed into another window, and what it writes now has the numbers of this one
                     misheard, fresh, kept = real, False, self.drop()
                     calls -= 1
             while True:
@@ -2761,9 +2791,13 @@ class TerpPilot:
         steps, served, _ = self.sound
         return len(self.steps) > steps and self.served - served + self.opened == len(self.steps) - steps
 
+    def unmet(self, goal):
+        """The parts of his request that the quick steps at its beginning have left."""
+        return tongue.parts(self.rest[1] if self.rest and self.rest[0] == goal else goal)[self.sound[2]:]
+
     def there(self, goal):
         """"Go to Wikipedia and look up black holes", and that article was open in a tab already: nothing was left to press, and no change shows that it worked. What he wants to see has to stand in the address or the title."""
-        left, page = tongue.parts(goal)[self.sound[2]:], self.window
+        left, page = self.unmet(goal), self.window
         if not self.steps or len(self.steps) != self.sound[0] or not left or not hasattr(page, "url") or not self.only_goes(goal):
             return False
         bare = lambda x: set(words.stem(" ".join(words.clean(re.sub(r"[_\W]+", " ", x)))))
@@ -2778,11 +2812,11 @@ class TerpPilot:
     def only_goes(self, goal):
         """Is all that is left of his request to be somewhere, or to have something open? "Dark mode is on" is not proven by the settings page."""
         gone = any(shuts(s) for s in self.steps)
-        return all(gone and SHUTS.fullmatch(tongue.en(x)) or GOES.match(en := tongue.en(x)) and not MORE.search(en) and not words.wants_words(re.sub(r"(?i)\blook up\b", "open", en)) for x in tongue.parts(goal)[self.sound[2]:])
+        return all(gone and SHUTS.fullmatch(tongue.en(x)) or GOES.match(en := tongue.en(x)) and not MORE.search(en) and not words.wants_words(re.sub(r"(?i)\blook up\b", "open", en)) for x in self.unmet(goal))
 
     def reads(self, goal, say):
         """He wanted to be told something from where he went, and all the names and numbers in the answer stand in the window."""
-        left = [x for x in tongue.parts(goal)[self.sound[2]:] if not (GOES.match(tongue.en(x)) and not MORE.search(tongue.en(x)))]
+        left = [x for x in self.unmet(goal) if not (GOES.match(tongue.en(x)) and not MORE.search(tongue.en(x)))]
         there = self.window.text if self.window and hasattr(self.window, "url") else ""
         return bool(left) and all(words.wants_words(x) and not MORE.search(tongue.en(x)) for x in left) and backed(say, there)
 
@@ -2887,6 +2921,13 @@ class TerpPilot:
                 return f"{press.name} is back to how it was before, so it probably did not work."
         return ""
 
+    def lets(self, hit, page):
+        """May this be done while he is still talking? Only what is in begun.KINDS. A site comes up by its name, not by an address with more in it, and not when he is on it already: then it would take the page away that he looks at."""
+        if hit.kind != "go":
+            return hit.kind in begun.KINDS
+        to, on = urlsplit(hit.value), urlsplit(getattr(page, "url", "") or "")
+        return (not to.path.strip("/") or hit.value in reflex.HOMES.values()) and handover.site(to.hostname) != handover.site(on.hostname)
+
     def reflex(self, goal, start, desktop=None):
         """Short commands about what is on the screen need no model. Gives nothing when it is not sure, and then the brain does it."""
         points = self.host and getattr(self.host, "addons", {}).get("pointat")
@@ -2907,6 +2948,8 @@ class TerpPilot:
         try:
             self.check()
             back = None if self.guest else self.past.meant(reflex.plain(goal), goal) or undo.asked(reflex.plain(goal))        # what is on the list is his, also what a program did
+            if back and self.shy:
+                return None
             if back and self.past.jobs(back.get("what"), back.get("who", "" if back.get("n") == "all" else None)):
                 pressed = True
                 self.serve(back, page)
@@ -2916,6 +2959,8 @@ class TerpPilot:
             if back and "n" in back:
                 return end("answer", "There is nothing of mine left to take back.", quick=False)
             extra = self.host.quick(goal, page) if self.host else None
+            if self.shy and (extra or self.recollect("knows", goal)):
+                return None
             hit = extra if isinstance(extra, reflex.Reflex) else None       # what his mouse was on, to be pressed like any other name
             if extra and not hit:               # an add-on knows exactly what this is
                 pressed = True
@@ -2929,7 +2974,7 @@ class TerpPilot:
                 return end("done", text if text[-1:] in ".!?" else text + ".", quick=not self.told, proof=["read back"])
             if web:
                 page.glance()
-                if not page.tabs and page.app.casefold() in reflex.BROWSERS and not reflex.anywhere(goal) and pc.covers(page.at["window_id"]):
+                if not page.tabs and page.app.casefold() in reflex.BROWSERS and not reflex.anywhere(goal) and not self.shy and pc.covers(page.at["window_id"]):
                     page.leave_full()           # a full screen video hides the tabs and everything else he may mean
             if not hit and self.recollect("knows", goal):
                 done = self.retrace(goal, page, end, desktop)
@@ -2953,6 +2998,8 @@ class TerpPilot:
             if his := self.recollect("names"):  # "open the studio": what he calls it, and which app he prefers
                 hit = tastes.hit(goal, hit, page, look if page is not None and not game else lambda: [], desktop, his)
             if hit is None or hit is not extra and hit.kind in ("click", "app") and self.open and not reflex.aims(goal):     # "Kim Osei" after "Which Kim?" is not a row to press
+                return None
+            if self.shy and not self.lets(hit, page):
                 return None
             sound = hit.kind == "pc" and (hit.value["act"] if isinstance(hit.value, dict) else hit.value) in pc.SOUND | pc.MEDIA
             if hit.kind not in ("roll", "pace") and not sound:

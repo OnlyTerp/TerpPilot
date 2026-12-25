@@ -249,6 +249,7 @@ TESTS.append("notices_test.py"); STRICT.add("notices")
 TESTS.append("ramble_test.py")          # no rule may take long, whatever he says
 TESTS.append("stepsdeep_test.py")
 TESTS.append("order_test.py")
+TESTS.append("parts_early_test.py"); STRICT.add("parts_early")          # what begins while he is still talking
 
 
 def javascript(job):
