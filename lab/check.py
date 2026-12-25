@@ -49,6 +49,7 @@ ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Dr
 TESTS.append("deck_test.py plain"); ELSEWHERE["deck"] = "Chrome and a hidden desktop"
 TESTS.append("quiz_test.py")
 TESTS.append("grip_test.py")
+TESTS.append("teach_test.py later")          # its other parts need windows
 TESTS.append("handed_test.py")
 ELSEWHERE["board"] = "excalidraw.com in a Chrome"
 TESTS.append("pointat_test.py")

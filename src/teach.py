@@ -97,14 +97,38 @@ def swap(text, blanks, values):
     return re.sub(r"(?<!\w)(?:" + "|".join(map(re.escape, sorted(new, key=len, reverse=True))) + r")(?!\w)", lambda m: new[m[0].casefold()], text, flags=re.I) if new else text
 
 
-def near(row, rows):
+SMALL = set("now this that it the a an my your to and required optional".split())       # "Send" is "Send now" today. "Reply all" is not "Reply", nor "Don't save" "Save"
+TURNS = set("all everyone everything not don t no never stop un without other another later delete remove cancel".split())      # with these it does something else, also when the page still calls it the same inside
+MADE = re.compile(r"\d|^[:_]|^$")        # an id that the page counts through, "input-3" or ":r5:": once a box is added, the next one has it
+NUMBERED = re.compile(r"(?i)\b(?:page|chapter|part|step|order|invoice|ticket|case|room|day|week|version|level|lesson|episode|season|tab|option|slot|line|table|unit|no|nr|seite|kapitel|teil|schritt|auftrag|rechnung|tag|woche)\W{0,3}\d|"
+                      r"\d[:./,-]\d|\d{4}|[$\u20ac\u00a3%]\s?\d|\d\s?[$\u20ac\u00a3%]")
+
+
+def another(d, label):
+    """The same words with another number: is that another thing? "Page 3" is not "Page 2", and "Inbox (12)" is "Inbox (3)"."""
+    a, b = (re.sub(r"\([^)]*\)", " ", str(x or "")) for x in (d["name"], label))
+    return re.findall(r"\d+", a) != re.findall(r"\d+", b) and bool(d["of"] > 1 or d["asks"] or NUMBERED.search(a) or NUMBERED.search(b))      # one of several, or one that needs a yes: there every number counts
+
+
+def owned(row, rows, alike):
+    """The words next to it that no other of its name has as near, "Blue lamp" above one of many "Edit": without them it is another one. And how they are compared: with their numbers only if nothing else differs."""
+    for how in (flat, whole):
+        mine, theirs = near(row, rows, how), [near(r, rows, how) for r in alike[:40] if r["id"] != row["id"]]
+        for n, text in enumerate(mine):
+            if theirs and not any(text in x[:n + 1] for x in theirs):
+                return [text, how.__name__]
+    return []
+
+
+def near(row, rows, how=None):
     """What stands next to a control, nearest first. That tells one "Delete" from the next, and a box without a name from another."""
+    how = how or flat
     x0, y0, x1, y1 = row["at"]
     out = []
     for r in rows:
         a0, b0, a1, b1 = r["at"]
-        text = flat(r["label"])
-        if r["id"] == row["id"] or not text or text == flat(row["label"]):
+        text = how(r["label"])
+        if r["id"] == row["id"] or not text or text == how(row["label"]):
             continue
         if min(y1, b1) - max(y0, b0) > .5 * min(y1 - y0, b1 - b0):          # on the same line
             far = max(a0 - x1, x0 - a1, 0)
@@ -161,13 +185,13 @@ def find(d, rows):
         if d.get("slot"):                       # picked from a list, and it is somebody else this time
             score = 9 if a == whole(d.get("was")) else 8 if a == b else 7 if re.match(re.escape(b) + r"(?!\w)", a) else 6 if re.search(r"(?<!\w)" + re.escape(b) + r"(?!\w)", a) else 0
         elif a == b:
-            score = 8 if want else 5 if same_id else 4 if company(r) >= .5 else 0
+            score = 8 if want else 5 if same_id and (not (r.get("web") and MADE.search(d["auto"])) or not d["near"] or company(r) >= .5) else 4 if company(r) >= .5 else 0
         elif x and flat(a) == flat(b):
-            score = 7
-        elif same_id and r["role"] in BOXES:
+            score = 0 if another(d, r["label"]) else 7
+        elif same_id and r["role"] in BOXES and not (r.get("web") and MADE.search(d["auto"])):
             score = 6
         else:                                   # "Send" is "Send now" today, in the same place
-            score = 4 if x and y and (x <= y or y <= x) and (same_id or company(r) >= .5) else 0
+            score = 4 if x and y and (x ^ y <= SMALL or r["role"] in BOXES and x & y == {"search"} or same_id and not MADE.search(d["auto"]) and not (x ^ y) & TURNS) and not another(d, r["label"]) and (same_id or company(r) >= .5) else 0
         score += .5 * (r["role"] == d["role"]) if score else 0
         if score > top:
             best, top = [], score
@@ -187,6 +211,14 @@ def find(d, rows):
         mine = [r for r in best for now in [side(r, rows)] if all(any(same(a, b) for b in now) for a in d["side"])]
         if len(mine) != 1:
             raise Trouble(f"there is {'more than one' if mine else 'no'} {name} next to {short(d['side'][0], 40)!r}")
+        return mine[0]
+    if d.get("own"):                            # the same where his words stand above it, as on a card
+        text, how = d["own"]
+        ranks = [(next((n for n, t in enumerate(near(r, rows, whole if how == "whole" else flat)) if (re.search(rf"(?<!\w){re.escape(text)}(?!\w)", t) if d.get("whose") else t == text)), 9), r) for r in best]
+        first = min(n for n, _ in ranks)
+        mine = [r for n, r in ranks if n == first < 9]
+        if len(mine) != 1:
+            raise Trouble(f"there is {'more than one' if mine else 'no'} {name} next to {short(text, 40)!r}")
         return mine[0]
     if len(best) == 1:
         return best[0]
@@ -402,7 +434,7 @@ class Watch:
         rows, row = rows_in(sight) if sight else [], row or dict(id=0, role="", label="", hint="", at=(0, 0, 0, 0))
         alike = [r for r in rows if r["role"] == row["role"] and flat(r["label"]) == flat(row["label"])]
         same = [r["id"] for r in alike]
-        return dict(side=side(row, rows, alike) if row["role"] else [], role=row["role"], name=one(row["label"], 160), auto=row["hint"], near=near(row, rows) if row["role"] else [], nth=same.index(row["id"]) if row["id"] in same else 0, of=max(1, len(same)),
+        return dict(side=side(row, rows, alike) if row["role"] else [], own=owned(row, rows, alike) if len(same) > 1 else [], role=row["role"], name=one(row["label"], 160), auto=row["hint"], near=near(row, rows) if row["role"] else [], nth=same.index(row["id"]) if row["id"] in same else 0, of=max(1, len(same)),
                     app=self.app(hwnd), title=sight.title if sight else "", url=address(sight.url) if sight else "", hwnd=hwnd)
 
     def add(self, do, about, **more):
@@ -603,7 +635,7 @@ class Teach:
         self.host, self.keys, self.lock = host, Keys, threading.RLock()
         self.watch = self.draft = self.fresh = self.armed = None         # what is going on; what has no name yet; the one saved last, for "the subject changes each time"; the step that is next
         self.line = ""
-        self.hwnd, self.typed, self.filled, self.sights, self.still, self.at_step, self.rest = None, None, {}, {}, False, "", ()        # while a routine runs; filled: what it put in which box; rest: the steps still to come
+        self.hwnd, self.open_then, self.typed, self.filled, self.sights, self.still, self.at_step, self.rest = None, None, None, {}, {}, False, "", ()        # while a routine runs; open_then: the windows there were at its first step; filled: what it put in which box; rest: the steps still to come
 
     # ---- the host's side ---------------------------------------------------
     def quick(self, text, window=None):
@@ -845,7 +877,7 @@ class Teach:
             raise Trouble(f"{name} needs to know: {', '.join(missing)}")
         if wrong := [k for k in given if k not in blanks and k not in sets]:
             raise Trouble(f"{name} has no blank called {wrong[0]!r}; there are: {', '.join(dict.fromkeys([*blanks, *sets]))}")
-        self.hwnd, self.typed, self.filled, self.sights, self.still, out = None, None, {}, {}, False, []
+        self.hwnd, self.open_then, self.typed, self.filled, self.sights, self.still, out = None, None, None, {}, {}, False, []
         for line in r["steps"]:
             d = r["taught"].get(line)
             if d:
@@ -853,6 +885,8 @@ class Teach:
                 d["name"] = swap(had, blanks, given)
                 if (whose := [swap(x, blanks, given) for x in d["side"]]) != d["side"]:
                     d["side"], d["other"] = whose, True
+                if d.get("own") and (who := [b for b in blanks if swap(d["own"][0], {b: blanks[b]}, {b: "\0"}) != d["own"][0]]):
+                    d["own"], d["whose"] = [(flat if d["own"][1] == "flat" else whole)(given[who[0]]), d["own"][1]], True
                 if d["do"] == "set":
                     d["text"] = given[d["as"]] if d["as"] in given else swap(d["text"], blanks, given)
                 if d["do"] == "click" and d["role"] in LISTED | {"Hyperlink"} and (who := [b for b in blanks if swap(had, {b: blanks[b]}, {b: "\0"}) != had]):
@@ -903,11 +937,15 @@ class Teach:
             there, why = None, None
             for sight in self.looks(d):
                 there = there or sight
+                if self.elsewhere(d, sight, time.perf_counter() - start):
+                    continue
                 try:
                     row = find(d, rows_in(sight))
                 except Trouble as e:
                     row, why = None, why or e
                 if row:
+                    if self.open_then is None:
+                        self.open_then = {x["window_id"] for x in self.host.desktop.windows()}
                     self.hwnd, L.window = sight.at["window_id"], sight
                     return sight, row
             gone = time.perf_counter() - start
@@ -922,6 +960,14 @@ class Teach:
             if there and there.doc and gone > .3 and not why:
                 self.further(d, there)
             time.sleep(.12)
+
+    def elsewhere(self, d, sight, gone):
+        """A second window of the same app that was open before, while the one the last step was in is still there and may only be slow: the "Send" in it belongs to another letter.
+        It is taken later, and for what needs a yes only if it is called what the one he showed it in was called."""
+        i = sight.at["window_id"]
+        if i == self.hwnd or i not in (self.open_then or ()) or not any(x["window_id"] == self.hwnd and not x["minimized"] for x in self.host.desktop.windows()):
+            return False
+        return gone < 2 or d["asks"] and page.tab_name(sight.title).strip("* ") != page.tab_name(d["title"]).strip("* ")
 
     def alike(self, d):
         """The same form on another site or in another app, in front of him: it has to have this very control, with the same things around it."""
