@@ -14,6 +14,7 @@ from pathlib import Path
 import gaming
 import java
 import parts
+import stage
 import terminal
 import tk
 from native import kind
@@ -67,7 +68,7 @@ class Hands:
             if self.cursor:
                 self.trade("tools/call", self.cursor)
         except (EOFError, OSError) as e:
-            raise RuntimeError(f"the driver does not start: {e}")
+            raise RuntimeError(stage.refusal(e) or f"the driver does not start: {e}")
 
     def send(self, message):
         self.p.stdin.write(json.dumps(message).encode() + b"\n")

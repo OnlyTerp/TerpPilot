@@ -24,6 +24,9 @@ You started it inside the ZIP. Right-click the ZIP, choose Extract All, and run 
 **Do I need to be an administrator?**
 Not for TerpPilot itself: it lives in one folder of yours. Windows may ask when a missing program such as Python or Microsoft's Visual C++ runtime is installed, and before some repairs, such as starting the print service again.
 
+**It says that a rule on this PC allows only programs it knows.**
+Windows can be set to run only programs that somebody has approved. At work or school that is AppLocker or App Control, and only whoever manages the PC can allow TerpPilot. On your own PC it is Windows' Smart App Control. TerpPilot does not work around either, and installing it again changes nothing.
+
 **Can two people who share this PC both use it?**
 Yes, also when both are signed in at the same time. Give each their own copy, in a folder of their own: settings, memory and calls are kept in that folder. Two at once from one folder are refused.
 

@@ -60,6 +60,42 @@ def two_people(home):
     finally: app.os = me; callers.holder = holder; app.shell, app.SPARE, app.find_window, system.entries = kept
 
 
+def ruled_out(home):
+    """AppLocker at work, or Smart App Control on a new PC at home: Windows does not let a file of ours run."""
+    import doctor, hands, stage
+    words, usual = "Dieses Programm wurde durch eine Gruppenrichtlinie geblockt.", ctypes.FormatError        # as a German Windows puts it
+    ctypes.FormatError = lambda n=0: {1260: words, 4551: "Diese Datei wurde von einer Richtlinie blockiert."}.get(n) or usual(n); program, library = OSError(None, words, None, 1260), ImportError(f"DLL load failed while importing _core: {words}")
+    check("a program that a rule refuses", "a rule on this PC" in stage.refusal(program) and "does not change that" in stage.refusal(program), stage.refusal(program))
+    check("  App Control says it with a number of its own", bool(stage.refusal(OSError(None, "", None, 4551))))
+    check("  a library, where only Windows' own words tell", stage.refusal(library) == stage.refusal(program), stage.refusal(library))
+    check("a file that is gone, no rights, a missing package: none of that is a rule", not any(map(stage.refusal, (FileNotFoundError(2, "gone"), PermissionError(13, "no"), ImportError("No module named 'cv2'"), RuntimeError("")))))
+    # the box at the start
+    at, box, says = home / "start", ctypes.windll.user32.MessageBoxW, []; at.mkdir(); shutil.copy(ROOT / "src/start.py", at)
+    import runpy
+    ctypes.windll.user32.MessageBoxW = lambda _, text, *more: says.append(text)
+    try:
+        for e in (f"ImportError({str(library)!r})", "ImportError('No module named aiohttp')"):
+            (at / "app.py").write_text("raise " + e, "utf-8")
+            try: runpy.run_path(str(at / "start.py"), run_name="__main__")
+            except SystemExit: pass
+    finally: ctypes.windll.user32.MessageBoxW = box
+    check("the start says so, and does not send him to install it again", len(says) == 2 and "a rule on this PC" in says[0] and "install.cmd" not in says[0], says)
+    check("  where a part is only missing, it still does", "install.cmd" in says[1], says)
+    # the hands, and the health check
+    real, hands.subprocess = hands.subprocess, NS(Popen=lambda *a, **k: raised_(program), PIPE=-1, DEVNULL=-3)
+    try:
+        h = object.__new__(hands.Hands); h.closed, h.started, h.cursor, h.session, h.driver = False, -9e9, None, "x", "x"
+        check("the driver is refused later on: the same words", str(raised(h.again)) == stage.refusal(program), raised(h.again))
+        doctor.rows.clear(); doctor.SHORT, driver, hands.DRIVER = True, hands.DRIVER, Path(__file__); doctor.hands(); hands.DRIVER = driver
+        check("the health check names the rule as well", doctor.rows[-1]["fix"] == stage.refusal(program), doctor.rows)
+    finally: hands.subprocess = real
+    load, doctor.importlib = doctor.importlib, NS(import_module=lambda name: raised_(library)); doctor.packages(); doctor.importlib = load
+    ctypes.FormatError = usual; check("  also where it is a library", doctor.rows[-1]["fix"] == stage.refusal(program), doctor.rows[-1])
+
+
+def raised_(e): raise e
+
+
 def main():
     home = Path(tempfile.mkdtemp(prefix="admin-"))
     try:
@@ -68,5 +104,5 @@ def main():
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)
 
 
-PARTS = [two_people]
+PARTS = [two_people, ruled_out]
 if __name__ == "__main__": main()

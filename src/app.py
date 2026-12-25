@@ -4021,7 +4021,7 @@ def main(server=None, data=DATA, more=(), ready=None):
                     threading.Thread(target=ready, args=(server,), daemon=True).start()
             except Exception as e:
                 server.stuck = begin            # tried again once he has chosen something else
-                server.push(t="broken", why=f"{Path(e.filename).name} is missing, in {Path(e.filename).absolute().parent}" if isinstance(e, FileNotFoundError) and e.filename else str(e)[:300])
+                server.push(t="broken", why=f"{Path(e.filename).name} is missing, in {Path(e.filename).absolute().parent}" if isinstance(e, FileNotFoundError) and e.filename else stage.refusal(e) or str(e)[:300])
         begin()
         full = None
         while window.poll() is None and not server.closed.is_set():
@@ -4047,5 +4047,6 @@ if __name__ == "__main__":
     except Exception as e:          # started without a console, so say it in a box
         if os.environ.get("TERPPILOT_TRYING"):     # a new version that does not start is taken back, see swap.py
             sys.exit(1)
-        more = "" if isinstance(e, Settled) else "\n\nStart it once more. If that does not help, run install.cmd in its folder: it repairs what is missing."
-        ctypes.windll.user32.MessageBoxW(None, f"TerpPilot could not start.\n\n{e or repr(e)}{more}", "TerpPilot", 0x20 if silent.kept(DATA) else 0x10)        # a box with this sign makes no sound
+        ruled = stage.refusal(e)
+        more = "" if ruled or isinstance(e, Settled) else "\n\nStart it once more. If that does not help, run install.cmd in its folder: it repairs what is missing."
+        ctypes.windll.user32.MessageBoxW(None, f"TerpPilot could not start.\n\n{ruled or e or repr(e)}{more}", "TerpPilot", 0x20 if silent.kept(DATA) else 0x10)        # a box with this sign makes no sound

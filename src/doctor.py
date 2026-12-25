@@ -48,15 +48,19 @@ def python():
 
 
 def packages():
-    missing, held = [], False
+    import stage
+    missing, held, ruled = [], False, ""
     for name in "aiohttp anthropic comtypes cv2 faster_whisper mcp numpy openai PIL psutil pycaw pynvml pypdf win32api winrt.windows.media.ocr".split():
         try:
             importlib.import_module(name)
         except Exception as e:                  # a broken one counts as missing
             missing.append(f"{name} ({type(e).__name__})")
+            ruled = ruled or stage.refusal(e)
             held = held or sys.version_info >= (3, 11) and importlib.import_module("parts").stopped(e)
     own = HERE.parent / ".venv"
-    if missing and own.is_dir() and own != Path(sys.prefix):
+    if ruled:
+        fix = ruled
+    elif missing and own.is_dir() and own != Path(sys.prefix):
         fix = r"This is another Python than TerpPilot's own. Run in the TerpPilot folder: .venv\Scripts\python src\doctor.py"
     elif held:
         fix = THEIRS
@@ -70,6 +74,7 @@ def packages():
 def hands():
     import hands as h
     import parts
+    import stage
     if not row("Cua Driver, for clicks and typing", h.DRIVER.is_file(), "", AGAIN + TAKEN + ". The maker's own page: https://cua.ai/docs/cua-driver"):
         return
     one = None
@@ -78,7 +83,7 @@ def hands():
         n = len(one.call("list_windows")["data"]["windows"])
         row("Cua Driver answers", n > 0, f"version {one.version}, sees {n} windows", "Sign in to Windows normally (not over SSH), then try again")
     except Exception as e:
-        row("Cua Driver answers", False, repr(e)[:160], THEIRS if parts.stopped(e.__cause__) else "Run: cua-driver doctor")
+        row("Cua Driver answers", False, repr(e)[:160], stage.refusal(e.__cause__ or e) or (THEIRS if parts.stopped(e.__cause__ or e) else "Run: cua-driver doctor"))
     finally:
         if one:
             one.close()
