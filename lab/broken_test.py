@@ -1,6 +1,6 @@
 """One part of the program is broken, and everything else goes on. Each part is broken on purpose, one after the other, in every way there is. No model, no window, no sound.
 
-    python lab/broken_test.py [every | NAME ... | WAY ... | safe | start | files | held_habits | held_settings | doctor | speed]        without a word: every sixth part and the rest. every: all of them, a quarter of an hour
+    python lab/broken_test.py [every | NAME ... | WAY ... | safe | start | files | held_habits | held_settings | half_emoji | doctor | speed]        without a word: every sixth part and the rest. every: all of them, a quarter of an hour
 """
 import importlib.util, json, os, sys, threading, time
 from pathlib import Path
@@ -241,6 +241,16 @@ def held_settings():
         check("  a change does not take the others away", (now["record"], now["skip"]) == (False, "Bank") and now["name"] == ("Kim" if tries == 1 else "Robin") and (tries == 1 or any("until I am closed" in str(t) for t in told)), (now, told))
 
 
+def half_emoji():
+    """The title of a window or of a chat, cut off by its program in the middle of an emoji. That half cannot be written as UTF-8."""
+    import agents, habits
+    h = bare("habits"); x = habits.Habits(h); r = within(20, lambda: [x.put("schedules", dict(request=t, next=time.time() + 9999)) for t in ("open Plan \ud83d", "water the plants")])
+    now = json.loads((h.data / "habits.json").read_text("utf-8")) if (h.data / "habits.json").exists() else {}; x.close()
+    check("half an emoji in a plan: it is kept, and so is the next one", [e["request"] for e in now.get("schedules", [])] == ["open Plan ?", "water the plants"], (r, now))
+    h = bare("agents"); a = agents.Agents.__new__(agents.Agents); a.host, a.file, a.off, a.lock, a.was, a.open = h, h.data / "agents_open.json", threading.Event(), threading.RLock(), dict(kept=[], open=[]), {}
+    a.kept = [dict(app="codex", name="Plan \ud83d", id="1", text="go on", answer=True, at=time.time())]; r = within(20, a.save); check("half an emoji in the name of a chat: his message to it is kept", r is True and a.left()["kept"][0]["text"] == "go on", r)
+
+
 def doctor():
     """doctor.py names a part that cannot be used, and one whose shape is wrong."""
     at = next(p for p in (Path(app.__file__).parent / "doctor.py", Path(app.__file__).parent / "release/public/src/doctor.py") if p.is_file()); spec = importlib.util.spec_from_file_location("doctor", at); d = importlib.util.module_from_spec(spec); spec.loader.exec_module(d); d.SHORT = True
@@ -259,7 +269,7 @@ def speed():
     mid = [sorted(x)[3] for x in zip(*rows)]; print("7 rounds of 400, middle one, ms: 45 parts asked directly %.3f, through the door %.3f, busy %.3f, one part %.3f" % tuple(mid)); check("a round of all parts costs less than 5 ms", mid[1] < 5, mid); return s
 
 
-ALL = dict(safe=safe, start=start, files=files, held_habits=held_habits, held_settings=held_settings, doctor=doctor, speed=speed)
+ALL = dict(safe=safe, start=start, files=files, held_habits=held_habits, held_settings=held_settings, half_emoji=half_emoji, doctor=doctor, speed=speed)
 if __name__ == "__main__":
     args = sys.argv[1:]; mine, ways = [a for a in args if a in REAL], [a for a in args if a in WAYS]
     if mine or ways or not args or "every" in args: every(mine or list(REAL) if "every" in args or mine else [n for i, n in enumerate(REAL) if i % 6 == 0], ways or WAYS)

@@ -445,7 +445,7 @@ After these, end with done and no expect.'''
             raise Trouble("the habits file could not be read when I started, so I keep nothing new until I am started again")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         new = self.path.with_suffix(".new")
-        with open(new, "w", encoding="utf-8") as f:
+        with open(new, "w", encoding="utf-8", errors="replace") as f:           # as in pc.keep: a name on the screen can be cut off in the middle of an emoji, and must not cost him everything that is kept from then on
             json.dump(dict(self.state, watchers=[x for x in self.state["watchers"] if not x.get("private")]), f, ensure_ascii=False, indent=1)       # what he waits for in a private window stands in no file
             f.flush()
             os.fsync(f.fileno())
