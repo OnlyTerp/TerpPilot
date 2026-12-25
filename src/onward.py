@@ -1,0 +1,230 @@
+"""Going on after a change without marking again: "even shorter", "no, warmer", "try again", "the first version".
+
+These are about the text that was put there a moment ago. It is only touched when it still stands right there, letter for letter: in the same box, with the cursor
+behind it, or in an edit box of Windows at the very place it was written to. Else they are told, and nothing is changed.
+
+  remember()  after a change: what stood there, what stands there now, and how it came about
+  further()   while the key goes down: could they go on with it here?
+  asked()     is this said about it? Rules, and narrow ones, because everything else is typed
+  step()      what has to be done now: which text, which order, or a version from before
+"""
+import re
+import time
+
+import asks
+import native
+import plainly
+import tongue
+import undo
+
+AGE = 120                       # seconds. After that "shorter" is a word again
+LOST = "I cannot find my text there any more"
+LEAD = r"(?:(?:no|nah|nope|hmm|okay|ok|yes|yeah|good|great|nice|now|and|but|please|actually|also|then|can you|could you|just|hey) )*"
+AGAIN = re.compile(r"(?:(?:try|do|say|write|rewrite|phrase) (?:it |that |this )?(?:again|once more|one more time|differently|another way)|try (?:something else|another one|another version|once more|one more)|(?:give me |show me |make |i want |try )?(?:another|a different|a new|one more) (?:version|try|wording|take|variant)|(?:give me |show me )(?:another|a different) one|another one|something else|not like that|redo (?:it|that)|again|once more|one more time)(?: please)?")
+WANT = r"(?:(?:go |take me |switch |change )?back to |(?:use|take|keep|give me|put back|bring back|i want|i prefer|i liked|i like|restore|show me) )?"
+FORMER = re.compile(rf"{WANT}(?:(?:the |my )?(?P<which>first|second|third|fourth|original|previous|earlier|old|last) (?:version|one|try|text|wording)(?: (?:back|again|please))*|(?P<own>the original|my (?:own )?(?:version|text|words|original)|what i (?:had|wrote))(?: (?:back|again|please))*|(?P<before>the (?:one|version) before(?: (?:that|this))?))")
+MOOD = re.compile(r"(?:(?:even|much|way|far|a lot|so much|a little|a bit|little|somewhat|not|no|really|very|slightly) )*(?:better|easier|stronger|nicer|cleaner|smoother|funnier|catchier|colder)(?: (?:and|but) .+)?")          # said about it, and not to it: "much better"
+TOO = re.compile(r"(?:(?:that|this|it)(?:'s| is| sounds)? )?(?:still |now )?(?:a bit |a little |way |much |far )?too (?P<x>long|short|formal|casual|stiff|wordy|cold|harsh|friendly|complicated|direct|pushy|vague|informal|polite|technical|dramatic|aggressive|cheesy|salesy|rude|soft|apologetic|detailed|simple|serious)(?: now| still)?")
+OTHERWISE = dict(long="shorter", short="a bit longer", simple="more detailed")
+OURS = re.compile(r"\b(?:typos?|spelling|grammar|punctuation|sentences?|paragraphs?|bullets?|bullet points|emojis?|greeting|sign ?off|closing|ending|wording|tone|title|headline|word for|line breaks|blank lines|quotes|thank you|commas?|exclamation marks?|words|synonyms?)\b")
+
+
+class Went:
+    """One text and its changes. now: what stands there, the newest last. made: every version there was, their own first. Each is (text, order, the text that order was about)."""
+
+    def __init__(self, mark, old):
+        self.now = [(old, "", "")]
+        self.made = [self.now[0]]
+        self.put(mark, None)
+
+    def put(self, mark, new):
+        if new:
+            self.now.append(new)
+            if new not in self.made:
+                self.made.append(new)
+        self.at, box = time.time(), getattr(mark, "box", None)
+        self.stands = getattr(mark, "wrote", None) or self.text
+        self.window, self.hwnd, self.el, self.start = box and box.window.at["window_id"], box and box.hwnd, box and box.el, getattr(mark, "start", None)
+
+    @property
+    def text(self):
+        return self.now[-1][0]
+
+
+def went(s):
+    past = getattr(s, "changed", None)
+    if past and time.time() - past.at > AGE:
+        past = s.changed = None                 # and nobody keeps their text for nothing
+    return past
+
+
+def over(s):
+    """They have dictated something else, so there is nothing to go on with."""
+    s.changed = None
+
+
+def remember(s, mark, old, new, said, source):
+    past = went(s)
+    if not past or past.text.strip() != old.strip():
+        past = Went(mark, old)
+    past.put(mark, next((x for x in past.made if x[0] == new), None) or (new, said, source))
+    s.changed = past
+
+
+def undone(s, new, old):
+    """"Undo that" put the old text back, and that one stands there now."""
+    past = went(s)
+    if past and len(past.now) > 1 and past.text.strip() == new.strip():
+        past.now.pop()
+        past.stands, past.at = old, time.time()
+    else:
+        over(s)
+
+
+# ---- what they say --------------------------------------------------------------
+def asked(said, text):
+    """"again", "former", "more" or nothing. text: what stands there."""
+    import rewrite
+    if tongue.code != "en":
+        return None
+    bare = rewrite.plain(said)
+    said = re.sub(rf"^{LEAD}", "", bare + " ").strip()
+    said = re.sub(r"(?: (?:please|now|thanks|thank you|for me|then))+$", "", said)
+    if AGAIN.fullmatch(said):
+        return "again"
+    if FORMER.fullmatch(said):
+        return "former"
+    if not said or len(said.split()) > 12 or MOOD.fullmatch(said) or any(rule.fullmatch(said) for rule in asks.NEVER):
+        return None
+    if TOO.fullmatch(said) or plainly.COUNT.fullmatch(said):
+        return "more"
+    IT, SHAPE = r"(?:it|this|that|them|these|the whole thing|the text)", rewrite.SHAPE
+    said = re.sub(r"^(?:even|still) ", "", said)
+    if rewrite.BARE.fullmatch(said) and (re.match(r"(?:in|into|as|to) ", said) or re.search(rewrite.THAN, said) or plainly.asked(said)):
+        return "more"
+    if re.fullmatch(rf"(?:make|keep|get|write|put|say|turn|change|translate|convert) {IT} (?:(?:even|still|sound|read|in|into|to|as|back to) )*{SHAPE}(?: .+)?|{rewrite.TEXT} {IT}|(?:a (?:bit|little|lot) |much |even |slightly |still )?(?:more|less|not so|not as|not that|not quite so) {asks.FEEL}(?: (?:and|but) .+)?|{SHAPE} but .+", said):
+        return "more" if rewrite.ordered(said, f" {rewrite.plain(text)} ") else None
+    return "more" if OURS.search(said) and rewrite.ordered(said, f" {rewrite.plain(text)} ") and not said.startswith(("in ", "no ", "a ", "the ")) else None
+
+
+def step(s, mark, said):
+    """What to do, as (the text it is about, the order, a finished text or None, the try they did not like), or a line for the bar, or nothing: an order like any other."""
+    past = went(s)
+    if not past or past.text.strip() != mark.text.strip() or not (kind := asked(said, past.text)):
+        return None
+    now = past.now[-1]
+    if kind == "again":
+        return (now[2], now[1], None, now[0]) if now[1] and now[2] else "Say what to change"
+    import rewrite
+    bare = rewrite.plain(said)
+    if kind == "former":
+        m, made = FORMER.fullmatch(re.sub(r"(?: (?:please|now|thanks|thank you|for me|then))+$", "", re.sub(rf"^{LEAD}", "", bare + " ").strip())), past.made
+        which = m["which"] or ("previous" if m["before"] else "original")
+        if which in ("previous", "earlier", "last"):
+            to = past.now[-2] if len(past.now) > 1 else None
+        elif which in ("original", "old"):
+            to = made[0]
+        else:                                   # their own is the first one only while there is but one other
+            n = ("first", "second", "third", "fourth").index(which) + (len(made) > 2)
+            to = made[n] if n < len(made) else None
+        return "There is no such version" if not to else "That is the one that stands there" if to[0] == now[0] else (now[0], said, to[0], "")
+    core = re.sub(rf"^{LEAD}", "", bare + " ").strip()
+    if m := TOO.fullmatch(core):
+        core = OTHERWISE.get(m["x"], f"less {m['x']}")
+        return now[0], core, None, ""
+    if re.match(r"(?:(?:hmm|okay|ok) )*(?:no|nah|nope)\b", bare) and now[1] and now[2]:          # "no, warmer": the last change was wrong, unless they want more of the same
+        known = lambda text: set(re.findall(r"\w{4,}", rewrite.plain(text))) - {"make", "more", "less", "this", "that", "even", "sound", "much", "with", "text", "please"}
+        if not known(core) & known(now[1]):
+            return now[2], core, None, ""
+    return now[0], core or said, None, ""
+
+
+# ---- where it stands -------------------------------------------------------------
+def further(s, mark):
+    """Nothing is marked. Are they still in the box where the last changed text was put? Then "even shorter" is said about that."""
+    past, box = went(s), getattr(mark, "box", None)
+    if not past or not box or not box.el or not past.window or box.window.at["window_id"] != past.window:
+        return None
+    if box.hwnd or past.hwnd:
+        if box.hwnd != past.hwnd:
+            return None
+    elif not mark.behind(past.stands) and not alike(box.el, past.el):
+        return None
+    return Onward(s, past, mark)
+
+
+def alike(a, b):
+    import page
+    try:
+        return bool(page.client().CompareElements(a, b))
+    except Exception:                           # the page has built its box anew: then only the text can show that it is the same
+        return False
+
+
+class Onward:
+    """The text that was put there, as if they had marked it. It is really marked only in the moment when the new one goes over it."""
+
+    def __init__(self, s, past, mark):
+        self.s, self.past, self.mark, self.text = s, past, mark, past.text
+
+    box = property(lambda self: self.mark.box)
+    window = property(lambda self: self.mark.window)
+    start = property(lambda self: getattr(self.mark, "start", None))
+    wrote = property(lambda self: getattr(self.mark, "wrote", None))
+
+    def order(self, said):
+        return bool(asked(said, self.text))
+
+    def there(self):
+        """Does it stand there? Nothing is touched. For an edit box that is only known once it is marked."""
+        return bool(self.mark.behind(self.past.stands)) or self.box.at_once and self.past.start is not None
+
+    def write(self, new):
+        why = self.grab()
+        if why:
+            return why
+        why = self.mark.write(new)
+        if why and why != "?":
+            self.release()
+        return why
+
+    def grab(self):
+        """Mark it, and look that it is exactly this. Says why not, or nothing."""
+        from rewrite import ends, tidy
+        mark, box, want = self.mark, self.box, self.past.stands
+        self.release = lambda: None
+        if not box.here(self.s):
+            return "The cursor is not there any more"
+        if mark.spot():
+            return "Something else is marked now"
+        spot = mark.behind(want)
+        if box.at_once:
+            was, size = ends(box.hwnd), box.size(want)
+            start = was[1] - size if spot else self.past.start
+            if start is None or start < 0:
+                return LOST
+            self.release = lambda: native.send(box.hwnd, 0xB1, *was)
+            native.send(box.hwnd, 0xB1, start, start + size)
+        else:
+            if not spot:
+                return LOST
+            caret = spot.Clone()
+            caret.MoveEndpointByRange(0, spot, 1)
+            self.release = caret.Select
+            if box.page:
+                mark.was = undo.full(mark.window, box.row)
+            spot.Select()
+            time.sleep(.2 if box.page else .05)
+        try:
+            now = mark.spot()
+            if not now or tidy(now.GetText(-1)) != want:
+                self.release()
+                return LOST
+            mark.held, mark.text = want, want.strip()
+            mark.why = "That cannot be written over" if mark.fixed() else "There is a link or a picture in it" if mark.linked(now) else ""
+        except Exception:
+            self.release()
+            return LOST
+        if mark.why:
+            self.release()
+        return mark.why

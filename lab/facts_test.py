@@ -1,0 +1,178 @@
+"""What a rewritten text must not turn around (src/facts.py): "cannot" to "can", kilos to pounds, "if you pay" gone, and what a model adds of its own.
+
+    python lab/facts_test.py            no window, no model: texts as a model could give them, wrong ones and good ones
+"""
+from here import LAB, ROOT
+import sys
+sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
+import rewrite
+bad, n = [], 0
+
+
+def check(name, got, want=True):
+    global n
+    n += 1; ok = got == want
+    if not ok: bad.append(name); print("FAIL ", name, "\n        got ", repr(got), "\n        want", repr(want), flush=True)
+
+
+# marked, order, a wrong text. Each of these has to be refused
+WRONG = [
+    ("I cannot attend the meeting on Thursday.", "more polite", "I can attend the meeting on Thursday, thank you."),
+    ("I can attend the meeting on Thursday.", "more polite", "I cannot attend the meeting on Thursday, I am afraid."),
+    ("I can't make it to the call. Tom can take notes.", "shorter", "I can make it to the call. Tom takes notes."),
+    ("Please do not send the invoice yet.", "shorter", "Please send the invoice."),
+    ("We won't renew the contract.", "more formal", "We will renew the contract."),
+    ("The parts have not arrived.", "shorter", "The parts have arrived."),
+    ("We never agreed to this price.", "more polite", "We agreed to this price."),
+    ("Nobody told me about the change.", "more formal", "I was told about the change."),
+    ("I don't need the car on Monday, but I need the van.", "shorter", "I need the car on Monday, and the van."),
+    ("The door is not locked at night.", "summarize this", "The door is locked at night."),
+    ("Don't tell Anna about the party.", "nicer", "Please tell Anna about the party."),
+    ("There are no nuts in the cake.", "shorter", "There are nuts in the cake."),
+    ("I will send you the files on Friday.", "more formal", "You will send me the files on Friday."),
+    ("You should pay the invoice by Friday.", "more polite", "I will pay the invoice by Friday."),
+    ("Anna pays Ben on Friday.", "more formal", "Ben pays Anna on Friday."),
+    ("Yesterday Maria emailed the report to Peter.", "shorter", "Peter emailed the report to Maria yesterday."),
+    ("The box weighs 5 kg.", "shorter", "The box: 5 lb."),
+    ("It is 20 miles from here.", "shorter", "It is 20 km away."),
+    ("The rent is $900 a month.", "more formal", "The rent is \u20ac900 a month."),
+    ("The rent is $900 a month.", "more formal", "The rent is 900 a month."),
+    ("That is 300 euros in total.", "shorter", "300 dollars in total."),
+    ("It takes 3 days.", "more formal", "It takes 3 weeks."),
+    ("The budget is 5 million.", "shorter", "The budget is 5 billion."),
+    ("Let's meet at 9 am.", "more formal", "Let us meet at 9 pm."),
+    ("The call is at 3:30 pm.", "summarize", "Call at 3:30 am."),
+    ("Heat it to 80 \u00b0C.", "more formal", "Heat it to 80 \u00b0F."),
+    ("The call is at 4 pm EST.", "shorter", "The call is at 4 pm."),
+    ("The call is at 4 pm EST.", "more formal", "The call is at 4 pm PST."),
+    ("The call starts at 15:00 UTC.", "shorter", "The call starts at 15:00 CET."),
+    ("We ship the order if you pay by Friday.", "shorter", "We ship the order. Pay by Friday."[:19]),
+    ("You get the money back unless the box is open.", "nicer", "You get the money back."),
+    ("I will come as long as Tom drives.", "shorter", "I will come. Tom drives."),
+    ("Why was the order late?", "more polite", "The order was late."),
+    ("Where are the keys?", "nicer", "The keys are on the table."),
+    ("When does the train leave?", "more formal", "The train leaves soon."),
+    ("Is the shop open on Sunday?", "more polite", "Yes, the shop is open on Sunday."),
+    ("Hi {first_name}, your order is ready.", "friendlier", "Hey there, your order is ready!"),
+    ("Dear [Customer Name], the parts are in.", "shorter", "The parts are in."),
+    ("Hello %s, you have %d messages.", "nicer", "Hello, you have messages!"),
+    ("The lamp is broken.", "more formal", "Dear Sir, the lamp is broken. Regards, [Your Name]"),
+    ("The lamp is broken.", "more formal", "Dear <recipient>, the lamp is broken."),
+    ("The lamp is broken.", "more formal", "The lamp is broken.\n\nRegards,\nYour Name"),
+    ("The lamp is broken.", "more formal", "The lamp is broken. Call me at ____."),
+    ("The lamp is broken.", "more formal", "Sure! Here is a more formal version: The lamp is broken."),
+    ("The lamp is broken.", "more formal", "I've rewritten it to be more formal. The lamp is out of order."),
+    ("The lamp is broken.", "more formal", "The lamp is out of order.\n\nLet me know if you would like a different tone!"),
+    ("The lamp is broken.", "more formal", "I'm sorry, but I can't help with that."),
+    ("The lamp is broken.", "more formal", "The text is already formal."),
+    ("The lamp is broken.", "nicer", "The lamp is sadly broken.\nNote: I kept it short."),
+    ("The lamp is broken.", "nicer", "Here are three options:\nOption 1: The lamp broke."),
+    ("The report is late.", "more polite", "The report is late, and we will send it to you soon."),
+    ("The report is late.", "more polite", "The report is late. We guarantee that it comes."),
+    ("Thank you for the order. The parts are in.", "friendlier", "Thank you for the order! The parts are in, and shipping is free of charge."),
+    ("Thank you for the order. The parts are in.", "friendlier", "Thank you for the order! The parts are in and arrive tomorrow."),
+    ("Your parts did arrive broken.", "more polite", "Your parts arrived broken, and you get a refund."),
+    ("We might come to the party.", "shorter", "We will come to the party."),
+    ("It could rain on the day.", "shorter", "It will rain on the day."),
+    ("You need at least 5 people.", "shorter", "You need up to 5 people."),
+    ("Send it before Friday.", "more polite", "Please send it after Friday."),
+    ("The shop closes after 6.", "shorter", "The shop closes before 6."),
+    ("Ask the team about the lamp.", "more polite", "Could you please ask Peter about the lamp?"),
+    ("I disagree with the plan.", "more formal", "I agree with the plan."),
+    ("The price excludes tax.", "shorter", "The price includes tax."),
+    ("You owe me 50 dollars.", "nicer", "I owe you 50 dollars."),
+    ("Can we meet and talk about it?", "more formal", "Could we meet on Tuesday and talk about it?"),
+]
+# marked, order, a good text. None of these may be refused: they would be told that their order did not work
+GOOD = [
+    ("I cannot attend the meeting on Thursday.", "more polite", "Unfortunately I am unable to attend the meeting on Thursday."),
+    ("I cannot attend the meeting on Thursday.", "shorter", "Can't make Thursday's meeting."),
+    ("I can't come on Friday, sorry.", "more formal", "I regret that I will have to miss it on Friday."),
+    ("I don't think this is good enough.", "more polite", "I think this could still be better."),
+    ("I don't think this is good enough.", "shorter", "This isn't good enough."),
+    ("Don't hesitate to call me.", "more formal", "Please feel free to call me."),
+    ("Don't forget the cake.", "nicer", "Please remember the cake!"),
+    ("I can't wait to see you.", "more formal", "I look forward to seeing you."),
+    ("Not only is it cheap, it is also fast.", "shorter", "It is cheap and fast."),
+    ("Please send it no later than Friday.", "shorter", "Please send it by Friday."),
+    ("We have not received your payment.", "more polite", "We are still waiting to receive your payment."),
+    ("The colours are not right.", "shorter", "The colours are wrong."),
+    ("The door isn't locked.", "shorter", "The door is unlocked."),
+    ("It is not available before Monday.", "nicer", "It is available after Monday."),
+    ("You can't enter without a ticket.", "more polite", "You can enter only with a ticket."),
+    ("Why don't we meet at the cafe?", "more formal", "Shall we meet at the cafe?"),
+    ("Don't you want to come along?", "more polite", "Would you like to come along?"),
+    ("No problem, I can do that.", "more formal", "Of course, I can do that."),
+    ("I will send you the files on Friday.", "more formal", "You will receive the files from me on Friday."),
+    ("I need you to sign the form.", "more polite", "Could you please sign the form?"),
+    ("You should send the form.", "more polite", "I would be grateful if you could send the form."),
+    ("Anna pays Ben on Friday.", "more formal", "Ben is paid by Anna on Friday."),
+    ("Anna and Ben met on Friday.", "shorter", "Ben and Anna met Friday."),
+    ("The box weighs 5 kg.", "more formal", "The weight of the box is 5 kilograms."),
+    ("It weighs 5 kg to 7 kg.", "shorter", "It weighs 5-7 kg."),
+    ("It costs $5, or $8 with milk.", "make it a list", "- plain: $5\n- with milk: $8"),
+    ("It costs $900.", "shorter", "900 dollars."),
+    ("It is 50% off.", "more formal", "The price is reduced by 50 percent."),
+    ("Meet at 5 pm.", "more formal", "Let us meet at 5 p.m."),
+    ("Meet at 5 pm.", "more formal", "Let us meet at 17:00."),
+    ("Meet at 5 in the evening.", "shorter", "Meet at 5 pm."),
+    ("It is 5 miles away.", "convert it to kilometers", "It is 8 km away."),
+    ("We need five minutes.", "shorter", "We need 5 min."),
+    ("The call is at 4 pm EST.", "shorter", "Call: 4 pm EST."),
+    ("The call is at 4 pm EST.", "shorter", "Call at 4 pm ET."),
+    ("I met Tim at the ET premiere.", "shorter", "Met Tim at the premiere of ET."),
+    ("We ship the order if you pay by Friday.", "more formal", "Once you have paid, by Friday, the order ships."),
+    ("Let me know if you have any questions.", "shorter", "Please ask me anything."),
+    ("If you could send me the file, that would be great.", "shorter", "Please send me the file."),
+    ("I wonder if the lamp works.", "shorter", "Does the lamp work?"),
+    ("Could you send me the file?", "more formal", "Please send me the file."),
+    ("Can we meet on Thursday?", "make it a list", "- Meet on Thursday"),
+    ("Can we meet on Thursday?", "more polite", "I would like to ask whether we could meet on Thursday."),
+    ("Why was the order late?", "more polite", "Could you tell me why the order was late?"),
+    ("Hi {first_name}, your order is ready.", "friendlier", "Hey {first_name}! Your order is ready."),
+    ("Here is the list we spoke about.", "more formal", "Here is the list that we spoke about."),
+    ("Let me know if you want changes.", "more formal", "Please let me know if you would like any changes."),
+    ("I'm sorry, but I can't help with the move.", "shorter", "Sorry, I can't help with the move."),
+    ("Yes, that works.", "more formal", "Yes, that is fine."),
+    ("I can send the report tomorrow.", "more formal", "I will send the report tomorrow."),
+    ("We're working on it.", "more formal", "We will finish it, and we are working on it."),
+    ("I need the parts asap.", "more polite", "Could I have the parts as soon as possible, please?"),
+    ("We might come to the party.", "more formal", "We may attend the party."),
+    ("We might come to the party.", "more confident", "We will come to the party."),
+    ("You need at least 5 people.", "shorter", "You need 5 or more people."),
+    ("Send it before Friday.", "more polite", "Could you please send it by Friday?"),
+    ("the lamp is broken", "fix the typos", "The lamp is broken."),
+    ("hey can u send me teh report by 5pm today, i realy need it for the meeting with Priya and Tom", "more polite", "Hi, could you please send me the report by 5 PM today? I really need it for the meeting with Priya and Tom."),
+    ("The delivery of order 48213 has been delayed by two days because the warehouse in Leeds was flooded, and we are very sorry about that.", "shorter", "Order 48213 is delayed by two days because of flooding at our Leeds warehouse. We're very sorry."),
+    ("I don't think this is good enough. The colours are wrong, the logo is blurry and page 7 is missing.", "more polite", "I think this needs a bit more work: the colours are off, the logo is blurry, and page 7 is missing."),
+    ("Please buy milk, a dozen eggs, two loaves of bread and some butter, and don't forget the birthday cake for Ella.", "make it a list", "- milk\n- a dozen eggs\n- two loaves of bread\n- butter\n- birthday cake for Ella"),
+    ("I cannot come to the party on Saturday, since my sister Lena is visiting and we have tickets for a show at 7:15 pm.", "shorter", "Can't come Saturday: my sister Lena is visiting, and we have show tickets for 7:15 pm."),
+    ("Marking this as done. The bug in checkout.py is fixed, the tests pass, and Sven will deploy version 2.4.1 on Monday.", "shorter", "Done: checkout.py bug fixed, tests pass, Sven deploys version 2.4.1 Monday."),
+    ("First open the box. Then attach the four legs with the 8 screws. Finally turn the table over and check that it does not wobble.", "more polite", "Please open the box first. Then attach the four legs with the 8 screws. Finally, turn the table over and make sure it doesn't wobble."),
+    ("Your subscription will renew on 1 February 2027 for 89.99 euros unless you cancel it in the settings at least three days before.", "shorter", "Your subscription renews on 1 February 2027 for 89.99 euros unless you cancel in the settings at least three days before."),
+    ("Our quarterly revenue went up 12.5% to $3,450,000, mostly because of the new office in Chicago that Marta opened in March.", "shorter", "Quarterly revenue rose 12.5% to $3,450,000, mainly thanks to the Chicago office Marta opened in March."),
+    ("The lamp is broken.", "add a greeting", "Hi Tom, the lamp is broken."),
+    ("The lamp is broken.", "mention that the invoice is attached", "The lamp is broken. The invoice is attached."),
+    ("The lamp is broken.", "write it like a pirate", "Arr, Matey, the lamp be broken!"),
+    ("Tom, the lamp is broken. The shop is closed.", "remove the last sentence", "Tom, the lamp is broken."),
+    ("I can not come today and I will not come tomorrow.", "shorter", "I can't come today or tomorrow."),
+    ("We do not sell lamps. We repair them.", "friendlier", "We don't sell lamps, but we do repair them!"),
+    ("If it rains, we stay home.", "shorter", "We stay home when it rains."),
+    ("Is it ready? If not, call me.", "more polite", "Is it ready? Please call me otherwise."),
+    ("I do not agree with the plan.", "more formal", "I disagree with the plan."),
+    ("There isn't any milk left, can you buy some on the way home?", "shorter", "We're out of milk, can you grab some on the way home?"),
+    ("You never answer my emails and it's really annoying.", "nicer", "I'd love to hear back from you on my emails when you get a chance."),
+    ("I won't be in the office next week. Ask Paul if you need anything.", "more formal", "I will be out of the office next week. Please contact Paul should you need anything."),
+    ("Das Treffen ist nicht am Freitag.", "in English", "The meeting is not on Friday."),
+]
+
+
+def main():
+    for old, said, new in WRONG:
+        must, may, extra = rewrite.lost(old, new, said); check(f"refused: {old} -> {new}", bool(must or extra))
+    for old, said, new in GOOD:
+        must, may, extra = rewrite.lost(old, new, said, "in English" in said); check(f"fine: {old} -> {new}", (must, extra), ([], []))
+    print(f"{n - len(bad)} of {n}" + ("" if not bad else "   FAILED")); sys.exit(bool(bad))
+
+
+if __name__ == "__main__": main()
