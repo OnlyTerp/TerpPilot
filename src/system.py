@@ -1472,8 +1472,13 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     @staticmethod
     def spaces():
         """(which virtual desktop is showing, how many there are)."""
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, SPACES) as key:
-            every, now = (winreg.QueryValueEx(key, x)[0] or b"" for x in ("VirtualDesktopIDs", "CurrentVirtualDesktop"))
+        def value(key, name):                   # neither is there before he has made a second desktop for the first time
+            with contextlib.suppress(OSError), winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as h:
+                return winreg.QueryValueEx(h, name)[0]
+        mine = w.DWORD()
+        k.ProcessIdToSessionId(os.getpid(), c.byref(mine))
+        every = value(SPACES, "VirtualDesktopIDs") or b""
+        now = value(SPACES, "CurrentVirtualDesktop") or value(SPACES.replace("VirtualDesktops", rf"SessionInfo\{mine.value}\VirtualDesktops"), "CurrentVirtualDesktop") or b""       # Windows 10 keeps it for each session
         every = [every[i:i + 16] for i in range(0, len(every), 16)]
         return (every.index(now) if now in every else 0), max(1, len(every))
 
