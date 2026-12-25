@@ -11,12 +11,13 @@ import re
 
 import styles
 
-SHOWN = {ord(x): y for xs, y in (("\xa0\u2007\u2009\u202f", " "), ("\u201c\u201d\u201e\u201f", '"'), ("\u2018\u2019\u201a\u201b", "'"), ("\u200b\u2060\ufeff", None)) for x in xs}
+SHOWN = {ord(x): y for xs, y in (("\xa0\u2007\u2009\u202f", " "), ("\u201c\u201d\u201e\u201f", '"'), ("\u2018\u2019\u201a\u201b", "'"), ("\u2011\u2013", "-"), ("\u200b\u2060\ufeff", None)) for x in xs}
 BITS = {ord(x): None for x in "\u200b\u2060\ufeff"}
 _ONE = "[\u00a9\u00ae\u203c-\u3299\U0001f000-\U0001faff]\ufe0f?[\U0001f3fb-\U0001f3ff]?[\U000e0020-\U000e007f]*"
 EMOJI = re.compile(f"[\U0001f1e6-\U0001f1ff]{{2}}|[0-9#*]\ufe0f?\u20e3|{_ONE}(?:\u200d{_ONE})*")
 POINT = re.compile(r"\s*(?:(?:[-*+>\u2022\u2013]|\d{1,3}[.)]|[a-z][.)]|\[[ xX]?\]) *)+")        # "- ", "3. ", "a) ", "- [ ] "
 ABOUT = {"e.g", "i.e", "vs", "cf", "approx", "incl", "a.k.a", "viz"}           # behind these the sentence goes on
+DOTS = re.compile(r"(?<!\.)\.\.\.(?= )")
 TITLES = {"mr", "mrs", "ms", "dr", "prof"}      # and behind these comes a name, and "Dr Will" is no "Dr will"
 
 
@@ -154,4 +155,6 @@ def standing(typed, now, stood, then=None):
     for k in range(len(typed) - 1, 0, -1):
         if now.endswith(((stood if k < 60 else "") + typed[max(0, k - 60):k])[-60:]) and (stood or len(now) == k):
             return None if then and fold(then).startswith(typed[k:][:5]) else k
+    if stood.strip() and typed.strip() and now.endswith(stood[-60:]) and not (then and fold(then).startswith(typed[:5])):           # it was full before. One that never tells what is in it looks empty, so there it is not certain
+        return 0
     return None

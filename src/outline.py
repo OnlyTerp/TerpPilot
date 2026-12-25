@@ -341,10 +341,12 @@ def laid(text, lead="", before="", many=True, sort=""):
         return lead, text
     if not many:
         return lead, flat(lines)
-    first, out, deep = ITEM.fullmatch(lines[0]), [], "  "
+    first, out, deep, round, dot = ITEM.fullmatch(lines[0]), [], "  ", sort == "forms", sort == "forms"
     if (first or HEAD.fullmatch(lines[0])) and before.strip():
         if first and re.fullmatch(rf"\s*(?:{MARK}|\u2022|\d+\))\s*", before):         # the program has begun the item already
             lines[0] = first[2]
+            lines[1:] = going_on(lines[1:], before.strip())
+            round, dot = round or before.strip()[-1] == ")", dot or before.strip() == "\u2022"
         else:
             lead = lead.rstrip(" ") + "\n"
     for i, line in enumerate(lines):
@@ -357,12 +359,25 @@ def laid(text, lead="", before="", many=True, sort=""):
             if mark == "- [ ]" and sort != "marks":
                 mark = "-"
             if mark[0].isdigit():
-                deep, mark = " " * (len(mark) + 1), mark[:-1] + ")" if sort == "forms" else mark
+                deep, mark = " " * (len(mark) + 1), mark[:-1] + ")" if round else mark
             elif not below:
                 deep = "  "
-            line = deep * below + (mark.replace("-", "\u2022") if sort == "forms" else mark) + " " * bool(body) + body
+            line = deep * below + (mark.replace("-", "\u2022") if dot else mark) + " " * bool(body) + body
         out.append(line)
     return lead, "\n".join(out)
+
+
+def going_on(lines, there):
+    """The other items of a list whose first one goes behind a mark that stands there already. They follow that one: behind "4. " comes 5, and behind "- " no number."""
+    count, wanted = int(there[:-1]) if there[:-1].isdigit() else 0, "-" if there == "\u2022" else there
+    for i, line in enumerate(lines):
+        m = ITEM.fullmatch(line)
+        if m and m[1][0] != "\t":
+            count += 1
+            lines[i] = f"{count}. {m[2]}" if there[:-1].isdigit() else f"{wanted} {m[2]}"
+        elif not line.strip():                  # an empty line ends the list, and another one counts for itself
+            break
+    return lines
 
 
 def flat(lines):

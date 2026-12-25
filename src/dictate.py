@@ -366,6 +366,7 @@ class Box:
     bars = {}                       # the address bar of each browser window
     latest = ()                     # the window and the end of what was typed last, and when: the page may not show it yet
     stood, trail, inner, sealed = "", "", False, False          # what stood before the cursor, the space behind his words, is it the middle of a sentence, is the box only to be read
+    dots = False                    # does the program turn "..." into one letter
 
     def __init__(self, session, where=None):
         """where: the window he is in. Another one may have come up a moment ago."""
@@ -538,7 +539,7 @@ class Box:
             text, held = styles.kept.marked(text, self.had, whole)
             if any(styles.outward(self.brain, x, self.window, self.row) for x in held + [text] * bool(re.search(r"[=|(]", text))):          # a formula can be said as well
                 raise NoBox("That formula can reach outside the sheet. Paste it, and I ask you first")
-        lead, text = outline.laid(text, self.lead, self.line, self.many, self.sort)
+        lead, text = outline.laid(text, self.lead, self.line, self.many and self.style not in styles.ONE_LINE, self.sort)
         first = re.match(r"[A-Za-z']+", text)
         self.inner = bool(self.then) and joins.inner(self.line, self.then, self.small, text, STARTS)
         if self.small and lead == self.lead and first and (first[0].casefold() in STARTS or self.inner and self.loose(first[0])) and (len(first[0]) < 2 or first[0][1:].islower()) and not re.match(r"i\b", first[0], re.I):      # "IT" is no "it"
@@ -574,12 +575,14 @@ class Box:
         if not self.reads or not self.typed or not self.untouched() or self.owns(min(60, len(self.typed))):
             return None
         end, last, moved = time.perf_counter() + 3, None, time.perf_counter()
-        while (at := time.perf_counter()) < end and at - moved < .4:        # until it has come to rest: a slow page is no full box
+        n = then = None
+        while (at := time.perf_counter()) < end and at - moved < (.4 if n != 0 else 1.5):        # until it has come to rest: a slow page is no full box, above all when it shows nothing yet
             now, then = self.beside(len(self.typed) + 80)
             if now != last:
                 last, moved = now, at
+                n = joins.standing(self.typed, last or "", self.stood, then)
             time.sleep(.02)
-        return joins.standing(self.typed, last or "", self.stood, then) if at < end and self.untouched() else None
+        return n if at < end and self.untouched() else None
 
     def lacks(self, text):
         """After typing: did the box take all of it? One that is full, or that lost the first letters while it opened, must not cost him a word."""
@@ -590,7 +593,7 @@ class Box:
             self.whole = ""
             raise NoBox(HEADLESS)
         self.keep_to(n, text)
-        raise NoBox(FULL)
+        raise NoBox(FULL if n else NOTHING_IN)
 
     def keep_to(self, n, text):
         """Only the first n letters of what was typed really stand there. text: what that was written from."""
@@ -669,6 +672,7 @@ class Box:
             raise NoBox("That box is only to be read")
         if self.due and not self.caught_up(.4):
             raise NoBox(SLOW)
+        text = self.three_dots(text)
         same = joins.whole(self.typed, next((i for i, (a, b) in enumerate(zip(self.typed, text)) if a != b), min(len(self.typed), len(text))))
         back = len(self.typed) - same
         if back:
@@ -697,6 +701,15 @@ class Box:
         self.typed, self.wrote = text, c.windll.kernel32.GetTickCount()
         Box.latest = (self.window.at["window_id"], joins.fold(text[-20:]), time.perf_counter()) if text else ()
         return True
+
+    def three_dots(self, text):
+        """Word makes one letter of "..." as soon as a space follows. From then on it is written that way here as well: with two letters too many nothing could be taken back."""
+        one = joins.DOTS.sub("\u2026", self.typed)
+        if not self.dots and one != self.typed and self.reads:
+            self.dots = joins.fold(self.before(len(one))) == joins.fold(one)
+        if self.dots:
+            self.typed, text = one, joins.DOTS.sub("\u2026", text)
+        return text
 
     def size(self, text):
         """How many places an edit box counts for this text."""
@@ -771,6 +784,7 @@ STOP = re.compile(r"(?:please )?stop(?: (?:it|now|that))?(?: please)?$")
 AWAY, CARD = "Another window came up. Click back into the box", "Yes or no first, on the card"
 SLOW, STAYS = "The page did not keep up", "I could not change it. It stays as it was"
 FULL, HEADLESS = "The box took only part of it", "The box lost the first letters"
+NOTHING_IN = "The box took none of it"
 
 
 def in_front(session):
