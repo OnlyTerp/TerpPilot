@@ -42,7 +42,14 @@ def boxes(b):
     g.evaluate("document.activeElement.blur()"); g.evaluate("on({t:'obs',say:'OBS is closed',has:true,port:4455})"); g.wait_for_timeout(150); check("out of the box: what came is shown", "OBS is closed" in g.inner_text("#main")); check("  and no error", not g.wrong, g.wrong); g.close()
 
 
-PARTS = [tray, boxes]
+def link(b):
+    """A pasted link, a key or a picture as text: one word of thousands of letters."""
+    g = opened(b); g.goto((UI / "capsule.html").as_uri() + "?preview"); g.evaluate("preview({t:'ready',voice:'none',learned:3})")
+    took = g.evaluate("(()=>{const t=performance.now();preview({t:'job',text:'open https://practice.test/?a='+'aB3%'.repeat(990)});paint();return performance.now()-t})()"); check("a link of 4000 letters does not hold the bar and its Stop", took < 1500, f"{took:.0f} ms")
+    rows = g.evaluate("(()=>{const t='aW.%i'.repeat(80);const r=wrap(t,300);return [r.join('')===t,r.every(x=>wide(x,15)<=300),r.slice(0,-1).every((x,i)=>wide(x+r[i+1][0],15)>300),wrap('i',20),wrap('two words',300)]})()"); check("each line of it is as full as it can be, and nothing is left out", rows == [True, True, True, ["i"], ["two words"]], rows); g.close()
+
+
+PARTS = [tray, boxes, link]
 
 if __name__ == "__main__":
     with sync_playwright() as play:
