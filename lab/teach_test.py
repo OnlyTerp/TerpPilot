@@ -84,6 +84,11 @@ def test_words():
     sets = [dict(do="set", role="Edit", name="To", text="Sam", **{"as": "to"}), dict(do="set", role="Edit", name="Subject", text="Weekly report", **{"as": "subject"})]
     ok("the name says what the blank is", teach.blanked("send the weekly report to Sam", sets, {}) == ("send the weekly report to ...", {"to": "Sam"}, ["to"]), teach.blanked("send the weekly report to Sam", sets, {}))
     ok("or he says it himself", teach.blanked("send the weekly report to someone", sets, {}) == ("send the weekly report to ...", {"to": "Sam"}, ["to"]))
+    host.habits.state["routines"]["send the mail about ... to ..."] = dict(steps=["x"], blanks={}, order=teach.blanked("send the mail about weekly report to Sam", sets, {})[2])
+    got = t.called("send the mail about travel to Priya"); ok("two blanks are filled in the order of the name, not of the steps", got and got["with"] == {"subject": "travel", "to": "priya"}, got); del host.habits.state["routines"]["send the mail about ... to ..."]
+    rows = [box(1, "ListItem", "Inbox", 0, 0), box(2, "ListItem", "Archive", 0, 40)]; took = [seen(r, rows) for r in rows]; name, blanks, order = teach.blanked("copy it from Inbox to Archive", took, {}); host.terppilot.spoken = "copy it from Work to Done"
+    got = [d["name"] for _, d in t.ready(name, dict(steps=["a", "b"], taught=dict(zip("ab", took)), blanks=blanks, order=order), dict(zip(order, ("Work", "Done"))))]
+    ok("two that he picked are two blanks", got == ["Work", "Done"], (got, blanks, order))
     pick = [dict(do="click", role="ListItem", name="Sam Lee, online")]
     ok("picked from a list", teach.blanked("message Sam", pick, {}) == ("message ...", {"name": "Sam"}, ["name"]) and teach.blanked("open the settings", [dict(do="click", role="Hyperlink", name="Settings")], {})[1] == {})
     ok("several blanks at once", teach.swap("Hi Sam, Samples for sam", {"to": "Sam"}, {"to": "Priya"}) == "Hi Priya, Samples for Priya")

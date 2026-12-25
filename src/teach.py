@@ -1102,22 +1102,22 @@ def joined(steps):
 
 def blanked(name, steps, blanks):
     """What in his name for it is a blank: "to Sam", when Sam is what he typed or picked. Or "to someone", when he says so himself."""
-    said, order = name.split(), []
-    bare = [key(x) for x in said]
+    said = name.split()
+    bare, whose = [key(x) for x in said], [None] * len(said)       # whose: the blank each "..." of the name stands for. called() fills them in the order of the name, and he may have filled in To before Subject
+    boxes = {d["as"] for d in steps if d["do"] == "set"}
     for d in steps:
         picked = d["do"] == "click" and d["role"] in LISTED | {"Hyperlink"}
         want = key(d["text"] if d["do"] == "set" else d["name"] if picked else "").split()
         for i in range(1, len(bare)):
             n = next((n for n in range(min(len(want), len(bare) - i, 6), 0, -1) if bare[i:i + n] == want[:n] and (n == len(want) or picked and i + n == len(bare))), 0)     # "message Sam", and he picks "Sam Lee, online"
             if n and bare[i - 1] in LEADS:
-                b = d.get("as") or "name"
-                blanks[b] = " ".join(said[i:i + n]).strip(".,!?\"'")
-                said[i:i + n], bare[i:i + n] = ["..."], ["..."]
-                order.append(b)
+                his = " ".join(said[i:i + n]).strip(".,!?\"'")
+                b = d.get("as") or next(x for k in range(1, 99) for x in [f"name {k}" if k > 1 else "name"] if x not in boxes and key(blanks.get(x, his)) == key(his))      # "from Inbox to Archive": two that he picked are two blanks
+                blanks[b] = his
+                said[i:i + n], bare[i:i + n], whose[i:i + n] = ["..."], ["..."], [b]
                 break
     sets = [d for d in steps if d["do"] == "set" and d["as"] not in blanks]
     if len(bare) > 1 and bare[-1] in OPEN_END and sets:
         d = next((d for d in sets if d["as"].split()[0] == bare[-2]), sets[0])
-        blanks[d["as"]], said[-1] = d["text"], "..."
-        order.append(d["as"])
-    return " ".join(said), blanks, order
+        blanks[d["as"]], said[-1], whose[-1] = d["text"], "...", d["as"]
+    return " ".join(said), blanks, [b for b in whose if b]
