@@ -5,6 +5,7 @@ No window, no installer, nothing of his: stand-ins take the place of Windows and
 """
 import ast, importlib.util, json, os, shutil, subprocess, sys, tempfile
 from pathlib import Path
+from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 HOME, TMP = Path(importlib.util.find_spec("app").origin).parent, tempfile.TemporaryDirectory(prefix="mend-", ignore_cleanup_errors=True); OUT = Path(TMP.name)
 good = bad = 0
@@ -41,5 +42,66 @@ def boxes():
     check("another program at the port: no repair is offered, there is nothing to repair", told[0][1] is False, told)
 
 
-boxes()
+def twice():
+    """The second start: the port is taken, and TerpPilot answers there."""
+    import app, native, stage
+    def run(noted=None, bar=True):
+        got, data = [], OUT / f"data {noted} {bar}"; data.mkdir()
+        if noted: (data / "port").write_text(str(noted))
+        def taken(): raise OSError(10048, "in use")
+        server, was = Fake(port=app.PORT, run=taken), (app.find_window, app.another, native.u, stage.wake)
+        app.find_window, app.another, stage.wake = lambda pid=None: 77, lambda port: True, lambda *a: got.append(("knock", a[0]))
+        native.u = Fake(GetWindowLongW=lambda h, n: 0x08000088 if bar else 8, SetForegroundWindow=lambda h: got.append("front"))
+        try: app.main(server, data=data)
+        finally: app.find_window, app.another, native.u, stage.wake = was
+        return got
+    check("the bar is not given the keyboard: it would take it from the window that opens", run() == [], "")
+    check("the window in Edge comes to the front", run(bar=False) == ["front"])
+    check("it runs at another port: its windows are told there", (got := run(noted=app.SPARE[0])) == [("knock", app.SPARE[0])], got)
+    if not shutil.which("node"): return print("LOOK  no Node.js here, so the windows' side of a second click was not tried")
+    (OUT / "twice.js").write_text(TWICE, "utf-8")
+    r = subprocess.run(["node", str(OUT / "twice.js"), str(HOME / "shell/main.js"), str(OUT / "shell.json")], input="KEY 1\n", capture_output=True, text=True, encoding="utf-8", timeout=60, creationflags=0x08000000)
+    try: got = json.loads(r.stdout.splitlines()[-1])
+    except (IndexError, ValueError): got = {}
+    check("a second click before the bar is there: no error, nothing opens", got.get("early") == 0, got or r.stderr)
+    check("while it has just come: impatience, the bar is enough", got.get("soon") == 0, got or r.stderr)
+    check("later: its window opens, and the bar comes on top of the others", got.get("later") == 1 and got.get("top"), got or r.stderr)
+    check("  the third time it is that same window, shown again", got.get("again") == 1 and got.get("shown"), got or r.stderr)
+
+
+# main.js in Node, with an Electron that does nothing and remembers. Its clock is set forward by hand.
+TWICE = """const Module = require('module'), { EventEmitter } = require('events'), load = Module._load, made = []
+const any = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : any(), apply: () => any(), construct: () => any(), set: () => true })
+const quiet = (o, more) => new Proxy(Object.assign(o, more), { get: (t, k) => k in t ? t[k] : any() })
+const box = { x: 0, y: 0, width: 1920, height: 1080 }, display = { id: 1, scaleFactor: 1, bounds: box, workArea: box }
+class Win extends EventEmitter {
+  constructor(o) {
+    super(); this.o = o; this.did = []; made.push(this)
+    this.webContents = quiet(new EventEmitter(), { loadURL: () => {} })
+    return new Proxy(this, { get: (t, k) => k in t ? t[k] : k === 'isDestroyed' ? () => false : k === 'getBounds' ? () => box : k === 'getNativeWindowHandle' ? () => Buffer.alloc(8) : (...a) => { t.did.push(k) }, set: (t, k, v) => { t[k] = v; return true } })
+  }
+  loadURL(u) { this.url = u }
+}
+const app = quiet(new EventEmitter(), { requestSingleInstanceLock: () => true, whenReady: () => Promise.resolve() })
+const screen = quiet(new EventEmitter(), { getAllDisplays: () => [display], getPrimaryDisplay: () => display, getDisplayNearestPoint: () => display, getDisplayMatching: () => display, dipToScreenRect: (w, b) => b, getCursorScreenPoint: () => ({ x: 5, y: 5 }) })
+Module._load = (name, ...a) => name === 'electron' ? { app, screen, BrowserWindow: Win, Menu: any(), Tray: any(), ipcMain: any(), nativeImage: any(), nativeTheme: {}, session: any(), systemPreferences: any() } : load(name, ...a)
+global.WebSocket = class { }
+const now = Date.now, born = now(); let ahead = 0; Date.now = () => now() + ahead
+process.getCreationTime = () => born; process.argv.push('--port=1', '--key-stdin', '--data=' + process.argv[3])
+require(process.argv[2])
+const panels = () => made.filter(w => /[/]panel/.test(w.url)), click = () => app.emit('second-instance')
+const end = Date.now() + 20000, out = {}
+click(); out.early = panels().length
+const wait = setInterval(() => {
+  const bar = made.find(w => !/panel|overlay/.test(w.url))
+  if (!bar && Date.now() < end) return
+  clearInterval(wait); click(); bar.emit('ready-to-show'); click(); out.soon = panels().length
+  ahead = 60000; bar.did.length = 0; click(); out.later = panels().length; out.top = bar.did.includes('moveTop')
+  panels()[0]?.did.splice(0); click(); out.again = panels().length; out.shown = !!panels()[0]?.did.includes('show')
+  console.log(JSON.stringify(out)); process.exit(0)
+}, 20)
+"""
+
+
+boxes(); twice()
 print(f"{good} good, {bad} bad"); sys.stdout.flush(); os._exit(bool(bad))

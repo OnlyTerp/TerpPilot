@@ -381,7 +381,12 @@ const secret = new Promise((ok, no) => {        // one line on stdin; a key on t
   more()
 })
 if (!app.requestSingleInstanceLock()) app.exit(0)
-app.on('second-instance', () => { if (capsule) { capsule.showInactive(); capsule.moveTop() } })
+/* The icon was clicked again. While it starts that is impatience, and the bar is on its way. Later he looks for TerpPilot, and the bar alone, which was there all along, looks like nothing happened: its window opens. */
+app.on('second-instance', () => {
+  if (!capsule || leaving) return
+  capsule.showInactive(); capsule.moveTop()
+  if (Date.now() - born > marks.capsule + 10000) openPanel()
+})
 app.on('window-all-closed', () => leave('closed'))
 app.on('web-contents-created', (_, page) => page.on('will-attach-webview', e => e.preventDefault()))
 Promise.all([secret, app.whenReady()]).then(([line]) => {

@@ -3929,6 +3929,12 @@ def hotkey(pressed, *keys, talk=lambda down, held=False: False):
     return result.get(timeout=5)
 
 
+def front(hwnd):
+    """A second click on the icon. The Electron windows saw it themselves, see second-instance in main.js, and their bar never takes the keyboard: it would take it from the window that opens now."""
+    if not native.u.GetWindowLongW(native.w.HWND(hwnd), -20) & 0x08000000:
+        native.u.SetForegroundWindow(native.w.HWND(hwnd))
+
+
 class Taken(RuntimeError):
     """Another program has the port. Nothing in here is broken, so there is nothing to repair."""
 
@@ -3940,7 +3946,9 @@ def main(server=None, data=DATA, more=(), ready=None):
     try:                                    # it may be running at another port than the usual one, which is free again by now
         noted = int((data / "port").read_text("utf-8"))
         if noted in SPARE and (hwnd := find_window()) and another(noted):
-            native.u.SetForegroundWindow(hwnd)
+            stage.wake(noted, data / "shell.json")          # the windows woken above knocked at the usual port, where nobody is
+            stage.rest()
+            front(hwnd)
             return
     except (OSError, ValueError):
         pass
@@ -3953,7 +3961,7 @@ def main(server=None, data=DATA, more=(), ready=None):
             stage.rest()                    # or its windows, started a moment before, would find ours in the way
             hwnd, ours = find_window(), another(server.port)
             if hwnd and ours:
-                native.u.SetForegroundWindow(hwnd)
+                front(hwnd)
                 return
             if time.time() > end:           # until then it is just starting, or just closing and makes room in a moment
                 if ours:
