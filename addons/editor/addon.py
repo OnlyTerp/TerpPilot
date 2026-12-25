@@ -8,19 +8,21 @@ import re
 import threading
 import time
 
-from .keys import FOR, HERE, MOVES, which
+from .keys import FOR, HERE, LOOKS, MOVES, which
 from .words import MOST, meant, number
 
 BOXES = {"Edit", "ComboBox"}
 SHELL = re.compile(r"terminal(?: \d+)?(?:[, ]|$)", re.I)      # "Terminal 1, pwsh". A file terminal.py is none
 CLOSED = re.compile(r"editor is not accessible", re.I)      # what VS Code calls the code while no screen reader is in use
-LOUD = re.compile(r"ctrl\+[cdyz]\b")                        # in a terminal: end the program, close the shell, paste, put it to sleep
+LOUD = re.compile(r"ctrl\+[cdsyz]\b")                       # in a terminal: end the program, close the shell, freeze it, paste, put it to sleep
 VIM = re.compile(r"-- ?(?:NORMAL|INSERT|VISUAL|REPLACE)\b")
 QUICK = re.compile(r"Type (?:the|a) (?:line|name)\b|Search files\b|Go to (?:line|symbol)\b", re.I)       # how VS Code names its box at the top, whatever it is asking for. "Type a message" is a chat
 PLACE = re.compile(r"\bLn\s*:?\s*(\d[\d,.]*)|\bLine (\d+), Column")
 PANEL = re.compile(r"\bDeveloper (?:PowerShell|Command Prompt)\b|\bTerminal\b")
 CLOCK = re.compile(r"(?<![\d:])(\d+):\d+(?![\d:])")        # how JetBrains says it. A time of day looks the same, so it only counts for the line he wanted
 FOUND = re.compile(r"\b[\d,.]+ results? in [\d,.]+ files?\b|\bNo results found\b", re.I)
+RENAMED = re.compile(r"Successfully renamed '[^'\n]*' to '([^'\n]*)'")       # what VS Code tells a screen reader
+UNNAMED = re.compile(r"Rename failed to \w+ edits|\bNo result\.|error occurred while resolving rename")
 RUNNING = re.compile(r"\((?:Debugging|Running)\) - ")          # in the title of Visual Studio
 BAD = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
 flat = lambda x: re.sub(r"[\s_-]+", "", str(x)).casefold()
@@ -141,8 +143,10 @@ class Addon:
             return getattr(self, "to_" + act)(ed, window, way, step)
         if act in ("debug", "go_on", "stop", "over", "into", "out"):
             return self.program(ed, window, act, way)
-        doubt = act in HERE and not at and ed.shell and (ed.kind != "wpf" or PANEL.search(str(window.text or "")))
-        if doubt and LOUD.search(way["keys"]) and not self.ask(window, f"Press {spoken(way['keys'])} in {ed.name} to {FOR[act]}. I cannot see where the cursor is, and in a terminal that key can end a program"):
+        doubt = (act in HERE or act == "save_all") and not at and ed.shell and (ed.kind != "wpf" or PANEL.search(str(window.text or "")))
+        if doubt and ed.kind != "page" and "ctrl+d" in way["keys"].split():       # TerpPilot asks about that key itself, outside of a page. One question is enough
+            way = dict(way, careful=True)
+        elif doubt and LOUD.search(way["keys"]) and not self.ask(window, f"Press {spoken(way['keys'])} in {ed.name} to {FOR[act]}. I cannot see where the cursor is, and in a terminal that key can end or freeze a program"):
             return "Nothing was pressed."
         if act == "terminal" and at == "terminal":
             return "The terminal is open already."
@@ -161,12 +165,13 @@ class Addon:
             raise RuntimeError("the editor changed while I asked, so I did nothing")
         return True
 
-    def keys(self, window, keys):
+    def keys(self, window, keys, careful=False):
+        """careful: ctrl+d gets a question in any case, also where TerpPilot would have none."""
         for n, one in enumerate(keys.split()):
             try:
                 if self.over.is_set():
                     raise RuntimeError("stopped")
-                self.host.step({"do": "key", "keys": one}, window)
+                self.host.step({"do": "key", "keys": one, **({"careful": True} if careful and one == "ctrl+d" else {})}, window)
             except Exception:
                 if n:                           # else the editor goes on waiting for the second one, and takes his next key for it
                     self.leave(window)
@@ -176,7 +181,7 @@ class Addon:
         """The first way that can be gone: the key, the button, the menu, its list of commands. Says what was done."""
         if way["keys"]:
             try:
-                self.keys(window, way["keys"])
+                self.keys(window, way["keys"], way.get("careful"))
                 return f"Pressed {spoken(way['keys'])} to {FOR[act]}" + (", which is one key for both ways" if act in ed.toggles else "")
             except Exception as e:              # in a page TerpPilot can press only some keys. It says so before anything was sent
                 if ed.kind != "page" or "cannot be pressed here" not in str(e):
@@ -195,7 +200,7 @@ class Addon:
                         raise
                     window.read()
         if way["command"]:
-            return f"Chose {self.run(ed, window, way['command'])} from the list of commands"
+            return f"Chose {self.run(ed, window, way['command'], act not in LOOKS)} from the list of commands"
         raise RuntimeError(f"I found no way to {FOR[act]} in {ed.name}")
 
     def after(self, ed, window, act, done):
@@ -210,7 +215,9 @@ class Addon:
         if act == "save_all" and "\u25cf" in self.title:
             if not self.until(lambda: window.read() is not None and "\u25cf" not in window.title, 1.5):
                 raise RuntimeError(f"{ed.name} still marks this file as not saved")
-            return "Saved."
+            if self.file(ed, window) != self.was[0]:         # the mark is gone because another file shows now
+                return f"{done} in {ed.name}, but another file shows now, so I cannot see whether {self.was[0] or 'it'} is saved."
+            return f"{self.was[0] or 'This file'} is saved. {ed.name} was told to save the others as well, but those I cannot see."
         if act == "close":
             gone = self.until(lambda: window.read() is not None and (self.file(ed, window) != self.was[0]), 1)       # only a mark for "not saved" is no other file
             return f"{self.was[0]} is closed." if gone and self.was[0] else f"{done} in {ed.name}. If something in it was not saved, {ed.name} asks you about that itself."
@@ -292,8 +299,8 @@ class Addon:
         except Exception:                       # it only tidies up behind something that did not work
             pass
 
-    def run(self, ed, window, name):
-        """One entry of the list of commands, by its own name. Always asked about, because a command can do anything."""
+    def run(self, ed, window, name, careful=True):
+        """One entry of the list of commands, by its own name. Asked about, because a command can do anything, but for the ones in LOOKS under exactly the name that the editor gives them."""
         hits = self.quickly(ed, window, ed.ways["palette"]["keys"], name)
         fits = [r for r in hits if (bare(r["label"]) + ",").startswith(bare(name) + ",")]          # its key stands behind it
         fits = fits if len(fits) < 2 else [r for r in fits if str(r["label"]).casefold().startswith(name.casefold())]
@@ -302,7 +309,8 @@ class Addon:
             near = list(dict.fromkeys(str(r["label"]).split(",")[0][:50] for r in hits))[:3]
             raise RuntimeError(f"{ed.name} has no command called {name[:60]}" + (f". It offers {', '.join(near)}" if near else ""))
         try:
-            self.host.step({"do": "click", "id": fits[0]["id"], "careful": True}, window)
+            careful = careful or not (str(fits[0]["label"]) + ",").casefold().startswith(name.casefold() + ",")         # "Evil: Rename Symbol" is one of an extension
+            self.host.step({"do": "click", "id": fits[0]["id"], **({"careful": True} if careful else {})}, window)
         except PermissionError:
             self.leave(window)
             raise
@@ -425,14 +433,19 @@ class Addon:
         if not box:
             raise RuntimeError(f"{done}, but I cannot see a box for the new name, so I typed nothing. The cursor may not be on a name")
         self.host.step({"do": "set", "id": box["id"], "value": to}, window)
+        said = lambda: (RENAMED.findall(str(window.text or "")).count(to), len(UNNAMED.findall(str(window.text or ""))))
+        yes, no = said()
         try:
             self.host.step({"do": "key", "keys": "enter", "careful": True}, window)
         except PermissionError:
             self.leave(window)
             raise
-        if self.until(lambda: not look(), 4):
-            return f"Renamed to {to}, as far as I can see. Control Z takes it back."
-        raise RuntimeError(f"the box for the new name is still open in {ed.name}, so it did not take {to}")
+        if not self.until(lambda: not look(), 4):
+            raise RuntimeError(f"the box for the new name is still open in {ed.name}, so it did not take {to}")
+        self.until(lambda: window.read() is not None and said() != (yes, no), 1.5)         # the box goes away first, and it also does when nothing comes of it
+        if said()[1] > no:
+            raise RuntimeError(f"{ed.name} says that it could not rename that")
+        return f"Renamed to {to}. Control Z takes it back." if said()[0] > yes else f"I gave {ed.name} the new name {to}, but I cannot see whether it changed the code. Have a look. Control Z takes it back."
 
     def to_command(self, ed, window, way, step):
         return f"Chose {self.run(ed, window, self.text(step))} from the list of commands in {ed.name}."

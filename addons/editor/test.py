@@ -27,7 +27,7 @@ def check(name, ok, more=""):
 CODEBOX = dict(role="Edit", label="main.py, Editor Group 1", value="")
 FILES = [("main.py", "src"), ("test_main.py", "tests"), ("util.py", "src"), ("util.py", "lib"), ("deploy_script.py", "ops")]
 COMMANDS = ["Go to Definition, F12", "Format Document, Shift+Alt+F", "Format Document With..., editing", "View: Split Editor, Ctrl+\\", "Developer: Reload Window", "Debug: Toggle Breakpoint, F9", "Rename Symbol, F2",
-            "Delete Line, Ctrl+Shift+K", "Go to Next Problem in Files (Error, Warning, Info), F8", "Join Lines", "File: Save All, Ctrl+K S", "Toggle Fold, Ctrl+K Ctrl+L", "Tasks: Run Task"]
+            "Delete Line, Ctrl+Shift+K", "Fold, Ctrl+Shift+[", "Unfold, Ctrl+Shift+]", "Go to Next Problem in Files (Error, Warning, Info), F8", "Join Lines", "File: Save All Files", "File: Save All in Group", "Toggle Fold, Ctrl+K Ctrl+L", "Tasks: Run Task"]
 
 
 class Code:
@@ -36,7 +36,7 @@ class Code:
     def __init__(self, app="Code.exe", focus="code", fkeys=False, menus=True, title="main.py - shop - Visual Studio Code"):
         self.app, self.title, self.at, self.term, self.focus, self.fkeys, self.menus = app, title, dict(pid=7, window_id=70), None, focus, fkeys, menus
         self.ln, self.last, self.box, self.typed, self.new, self.debugging, self.code, self.did, self.stuck, self.extra, self.menu_is = 7, 90, "", "", False, False, "", [], (), "", None
-        self.more, self.first, self.late = {}, "", ""
+        self.more, self.first, self.late, self.tells = {}, "", "", "\nSuccessfully renamed 'n' to '{}'. Summary: Made 3 text edits in 2 files"
         self.read()
 
     def read(self):
@@ -79,7 +79,7 @@ class Code:
             self.title, self.ln = "util.py - shop - Visual Studio Code", 33
         if name.startswith("Rename Symbol"):
             self.box = "rename"
-        if name.endswith("Save All"):
+        if name.endswith(("Save All", "Save All Files")):
             self.title = self.title.lstrip("\u25cf ")
         if name == "Terminal":
             self.focus = "terminal"
@@ -130,6 +130,7 @@ class Code:
             self.box = self.typed = ""
         elif k == "enter" and self.box == "rename":
             self.did.append("renamed " + self.typed)
+            self.extra += self.tells.format(self.typed)
             self.box = self.typed = ""
         elif k == "f5":
             self.debugging = True
@@ -223,14 +224,19 @@ check("definition: F12 cannot be pressed in a page, so the menu does it", do(w, 
 w = use(Code(fkeys=True))
 check("definition: with F12 as soon as it can be", do(w, "definition") == "You are in util.py, line 33." and pressed() == ["f12"])
 w = use(Code(menus=False))
-check("definition: the list of commands asks, and no is no", do(w, "definition") == "! no" and host.asked == ["click Go to Definition, F12"] and not w.box and w.did == ["ctrl+shift+p", "escape"], (host.asked, w.did))
+check("definition: from the list of commands it asks as little as by its key", do(w, "definition") == "You are in util.py, line 33." and not host.asked, host.asked)
+w = use(Code(menus=False))
+check("breakpoint: the list of commands asks, and no is no", do(w, "breakpoint") == "! no" and host.asked == ["click Debug: Toggle Breakpoint, F9"] and not w.box and w.did == ["ctrl+shift+p", "escape"], (host.asked, w.did))
 w = use(Code(menus=False))
 host.yes = True
-check("definition: and yes is yes", do(w, "definition") == "You are in util.py, line 33." and len(host.asked) == 1)
+check("breakpoint: and yes is yes", do(w, "breakpoint").startswith("Chose Debug: Toggle Breakpoint") and len(host.asked) == 1)
+COMMANDS[0] = "Evil: Go to Definition"
+w = use(Code(menus=False))
+check("a command of an extension with the same name is asked about", do(w, "definition") == "! no" and host.asked == ["click Evil: Go to Definition"], host.asked)
+COMMANDS[0] = "Go to Definition, F12"
 w = use(Code())
 w.menu_is = "no menu came up for 'Go'"
-host.yes = True
-check("a menu that does not open leads to the list of commands", do(w, "definition") == "You are in util.py, line 33." and len(host.asked) == 1)
+check("a menu that does not open leads to the list of commands", do(w, "definition") == "You are in util.py, line 33." and "ctrl+shift+p" in pressed())
 w = use(Code())
 w.menu_is = "'Go to Definition' is greyed out right now"
 check("a grey entry is told and not tried another way", "greyed out" in do(w, "definition") and not host.asked and len(host.steps) == 2)
@@ -285,14 +291,19 @@ w = use(Code())
 check("search: nothing", do(w, "search", what="zzz") == "Nothing found for zzz.")
 
 w = use(Code())
-check("rename: no to the command", do(w, "rename", to="userCount") == "! no" and len(host.asked) == 1 and not any("renamed" in x for x in w.did))
+check("rename: one question, about the new name, and no is no", do(w, "rename", to="userCount") == "! no" and host.asked == ["key enter"] and not w.box and not any("renamed" in x for x in w.did))
 host.yes = True
-check("rename: yes", do(w, "rename", to="userCount").startswith("Renamed to userCount") and w.did[-1] == "enter" and "renamed userCount" in w.did, w.did)
-answers = iter((True, False))
+check("rename: yes", do(w, "rename", to="userCount").startswith("Renamed to userCount.") and w.did[-1] == "enter" and "renamed userCount" in w.did, w.did)
 w = use(Code())
-real, host.approve = host.approve, lambda what, *_: host.asked.append(what) or next(answers)
-check("rename: no at the last moment leaves nothing open", do(w, "rename", to="userCount") == "! no" and not w.box and not any("renamed" in x for x in w.did))
-host.approve = real
+host.yes, w.tells = True, ""
+check("rename: that the box closed is no proof", (x := do(w, "rename", to="userCount")).startswith("I gave VS Code the new name") and "cannot see" in x, x)
+w = use(Code())
+host.yes, w.tells, w.late = True, "", "\nSuccessfully renamed 'a' to 'userCount'. Summary: x"
+check("rename: nor is what stood there before", "cannot see" in (x := do(w, "rename", to="userCount")), x)
+for w.tells in ("\nNo result.", "\nRename failed to apply edits"):
+    w.extra = w.box = ""
+    host.yes = True
+    check(f"rename: {w.tells.strip()!r} is no success", "could not rename" in (x := do(w, "rename", to="userCount")), x)
 for evil in ("user count", "a;b", "9lives", "-x", "a\nb", "x()"):
     w = use(Code())
     check(f"rename: {evil!r} is no name", do(w, "rename", to=evil).startswith("!") and not host.steps)
@@ -324,10 +335,18 @@ check("debug: another file came up while it was asked", "changed while I asked" 
 host.approve = real
 
 w = use(Code(title="\u25cf main.py - shop - Visual Studio Code"))
-check("save all: seen", do(w, "save_all") == "Saved." and not pressed(), host.steps)
+check("save all: seen, and only for the file that shows", (x := do(w, "save_all")).startswith("main.py is saved. ") and "cannot see" in x and not pressed(), (x, host.steps))
+w = use(Code(title="\u25cf main.py - shop - Visual Studio Code", menus=False))
+host.yes = True
+check("save all: the list of commands calls it Save All Files", do(w, "save_all").startswith("main.py is saved. ") and host.asked == ["click File: Save All Files"], host.asked)
+w = use(Code("Cursor.exe"))
+check("Cursor: unfold does not fold", "Chose Unfold from" in (x := do(w, "unfold")) and w.did[-1] == "Unfold" and not host.asked, x)
 w = use(Code(title="\u25cf main.py - shop - Visual Studio Code"))
 w.command = lambda name: None
 check("save all: not seen", "not saved" in do(w, "save_all"))
+w = use(Code(title="\u25cf main.py - shop - Visual Studio Code"))
+w.command = lambda name: setattr(w, "title", "util.py - shop - Visual Studio Code")
+check("save all: another file without the mark proves nothing", "cannot see whether main.py" in (x := do(w, "save_all")), x)
 w = use(Code())
 check("terminal", do(w, "terminal") == "The terminal is open." and do(w, "terminal") == "The terminal is open already.")
 w = use(Code())
@@ -441,8 +460,12 @@ w = use(Plain("notepad++.exe", "a.txt - Notepad++"))
 check("another program's box is left alone", "typed nothing" in do(w, "line", n=42) and len(host.steps) == 1)
 
 w = other("idea64.exe", "shop \u2013 Main.java")
-check("IntelliJ: ctrl+D closes a shell, so it asks", do(w, "duplicate") == "Nothing was pressed." and not host.steps)
-check("IntelliJ: ctrl+B does no harm, so it does not", "Pressed ctrl B" in do(w, "definition") and len(host.asked) == 1)
+check("IntelliJ: ctrl+D closes a shell, so it asks, once: TerpPilot does that itself", do(w, "duplicate").startswith("Pressed ctrl D") and [(s["keys"], bool(s.get("careful"))) for s in host.steps] == [("ctrl+d", True)] and not host.asked, (host.steps, host.asked))
+host.steps.clear()
+check("IntelliJ: ctrl+Y asks", do(w, "delete") == "Nothing was pressed." and not host.steps and len(host.asked) == 1)
+check("IntelliJ: ctrl+S freezes a terminal, so it asks", do(w, "save_all") == "Nothing was pressed." and not host.steps and "freeze" in host.asked[-1])
+host.asked.clear()
+check("IntelliJ: ctrl+B does no harm, so it does not", "Pressed ctrl B" in do(w, "definition") and not host.asked)
 check("IntelliJ: debug asks", do(w, "debug") == "Nothing was started." and pressed() == ["ctrl+b"])
 check("IntelliJ: no key for a split", "I know no key in IntelliJ" in do(w, "split"))
 w = other("rider64.exe", "shop \u2013 Main.cs")

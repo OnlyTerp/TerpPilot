@@ -27,6 +27,8 @@ FOR = dict(definition="go to the definition", implementation="go to the implemen
 # These mean the place in the code where the cursor is. In a terminal or a box beside it they would do something else.
 HERE = set("definition implementation references breakpoint comment uncomment format fold unfold duplicate up down delete next_match all_matches rename".split())
 MOVES = set("definition next_error previous_error next_tab previous_tab back forward".split())         # somewhere else, which can be read afterwards
+# These change no file and run nothing, and by key or menu nobody is asked about them, so they are not asked about from the list of commands either. rename only opens its box there: the new name is asked about
+LOOKS = MOVES | set("implementation references fold unfold fold_all unfold_all next_match all_matches split terminal rename".split())
 
 way = lambda keys="", menu=(), command="", button="": dict(keys=keys, menu=tuple(menu.split(" > ")) if menu else (), command=command, button=button)
 
@@ -38,7 +40,7 @@ CODE = dict(
     breakpoint=way("f9", "Run > Toggle Breakpoint", "Debug: Toggle Breakpoint"), debug=way("f5", "Run > Start Debugging", "Debug: Start Debugging"),
     go_on=way(button="Continue"), over=way(button="Step Over"), into=way(button="Step Into"), out=way(button="Step Out"), stop=way(button="Stop|Disconnect"),
     comment=way("ctrl+k ctrl+c", "Edit > Toggle Line Comment", "Add Line Comment"), uncomment=way("ctrl+k ctrl+u", "Edit > Toggle Line Comment", "Remove Line Comment"),
-    format=way("shift+alt+f", "", "Format Document"), fold=way("ctrl+k ctrl+l", "", "Toggle Fold"), unfold=way("ctrl+k ctrl+l", "", "Toggle Fold"),
+    format=way("shift+alt+f", "", "Format Document"), fold=way("ctrl+k ctrl+l", "", "Fold"), unfold=way("ctrl+k ctrl+l", "", "Unfold"),
     fold_all=way("ctrl+k ctrl+0", "", "Fold All"), unfold_all=way("ctrl+k ctrl+j", "", "Unfold All"),
     duplicate=way("shift+alt+down", "Selection > Copy Line Down", "Copy Line Down"), up=way("alt+up", "Selection > Move Line Up", "Move Line Up"), down=way("alt+down", "Selection > Move Line Down", "Move Line Down"),
     delete=way("ctrl+shift+k", "", "Delete Line"), next_match=way("ctrl+d", "Selection > Add Next Occurrence", "Add Selection To Next Find Match"),
@@ -46,7 +48,7 @@ CODE = dict(
     split=way("", "View > Editor Layout > Split Right", "View: Split Editor", "Split Editor Right"),       # its key is ctrl+\, but the button says what it does
     next_tab=way("ctrl+pagedown", "", "View: Open Next Editor"), previous_tab=way("ctrl+pageup", "", "View: Open Previous Editor"),
     terminal=way("ctrl+`", "View > Terminal", "View: Toggle Terminal"), palette=way("ctrl+shift+p"), back=way("alt+left", "Go > Back", "Go Back"), forward=way("alt+right", "Go > Forward", "Go Forward"),
-    save_all=way("", "File > Save All", "File: Save All"),         # its key is ctrl+k and then a bare s. If the first got lost, the s would stand in the code
+    save_all=way("", "File > Save All", "File: Save All Files"),         # its key is ctrl+k and then a bare s. If the first got lost, the s would stand in the code
     close=way("ctrl+w", "File > Close Editor", "View: Close Editor"), rename=way("f2", "", "Rename Symbol"),
     line=way("ctrl+g"), file=way("ctrl+p"), symbol=way("ctrl+shift+o"), search=way("ctrl+shift+f"), command=way("ctrl+shift+p"))
 # Cursor: no ctrl+k in front of anything, and none of the others that its chat may have taken
@@ -72,7 +74,7 @@ SUBLIME = plain(
 NOTEPAD = plain(
     comment="ctrl+k", uncomment="ctrl+shift+k", fold="ctrl+alt+f", unfold="ctrl+alt+shift+f", fold_all="alt+0", unfold_all="alt+shift+0", duplicate="ctrl+d", up="ctrl+shift+up", down="ctrl+shift+down", delete="ctrl+shift+l",
     next_tab="ctrl+pagedown", previous_tab="ctrl+pageup", save_all="ctrl+shift+s", close="ctrl+w", line="ctrl+g", search="ctrl+shift+f")
-TOGGLES = {id(JETBRAINS): {"comment", "uncomment"}, id(SUBLIME): {"comment", "uncomment"}, id(STUDIO): {"fold", "unfold"}, id(CODE): {"fold", "unfold"}, id(CURSOR): {"comment", "uncomment", "fold", "unfold"}}       # one key for both ways
+TOGGLES = {id(JETBRAINS): {"comment", "uncomment"}, id(SUBLIME): {"comment", "uncomment"}, id(STUDIO): {"fold", "unfold"}, id(CODE): {"fold", "unfold"}, id(CURSOR): {"comment", "uncomment"}}       # one key for both ways
 
 
 class Editor:
