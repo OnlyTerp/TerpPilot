@@ -94,6 +94,46 @@ def early(chrome):
     b = Bar(chrome); b.say(t="warming").say(t="toggle").ready("none"); check("without a voice it opens the box to type in", b.wait("typing") and b.js("!mic"), b.seen()); check("nothing went wrong in the page", not b.wrong, b.wrong); b.p.close()
 
 
+def stuck(chrome):
+    """Before the sign-in, or without a key, with the keyboard alone."""
+    why = dict(t="broken", head="Sign in to Claude", why="Once, in its own window. Then I start", waiting=True, fix="claude"); keys = dict(t="key", name="Ctrl + Alt + J", write="Ctrl + Alt + K"); aloud = "$('aloud').textContent"
+    b = Bar(chrome).say(**keys).say(t="warming").say(**why); b.p.wait_for_timeout(500); b.say(t="toggle"); b.p.wait_for_timeout(500); b.picture("sign-in-first")
+    check("the call key before the sign-in: it says so, and how to get to the button", b.seen() == ["Sign in first", "Press Ctrl + Alt + K, then Tab and Enter", "Sign in"] and b.whole(), b.seen()); check("a screen reader hears that", b.js(aloud) == "Sign in first. Press Ctrl + Alt + K, then Tab and Enter", b.js(aloud))
+    b.say(**why); check("the program says again what it waits for: the way to the button still stands there", b.seen()[0] == "Sign in first", b.seen()); check("a call does not begin", b.js("!pc&&!mic&&!opening&&!soon"))
+    check("after a moment what it waits for is back", b.wait("text[0]==='Sign in to Claude'", 10000) and b.seen()[1:] == [why["why"], "Sign in"], b.seen())
+    b.say(t="toggle").say(**dict(why, why="Finish it in its window")); check("something new to say does not wait for that", b.seen()[:2] == ["Sign in to Claude", "Finish it in its window"], b.seen()); b.say(**why)
+    b.say(t="write"); b.p.wait_for_timeout(150); b.p.keyboard.type("open YouTube"); b.p.keyboard.press("Enter"); b.p.wait_for_timeout(100); told = b.js("$('told').innerText")
+    check("Enter before the sign-in: no word of a moment", "Sign in first" in told and "Press Tab, then Enter" in told and "moment" not in told and b.js("$('box').value") == "open YouTube", told)
+    b.p.keyboard.press("Tab"); b.p.wait_for_timeout(50); b.p.keyboard.press("Enter"); check("and that way leads to the sign-in", b.js("OUT.filter(m=>m.t==='signin').map(m=>m.who).join()") == "claude", b.js("OUT")); check("what he wrote is not sent, and still there", b.js("$('box').value") == "open YouTube" and not b.js("OUT.some(m=>m.t==='type')"))
+    b.ready(); b.p.wait_for_timeout(100); check("signed in: one Enter sends it", b.js("$('main').textContent") == "Send"); b.p.close()
+    b = Bar(chrome).say(**keys).say(t="broken", head="Your key is missing", why="Click New there, name it SOME_NAME", waiting=True, fix="key").say(t="toggle"); b.p.wait_for_timeout(350); check("without a key the same", b.seen() == ["Set your key first", "Press Ctrl + Alt + K, then Tab and Enter", "Set key"] and b.whole(), b.seen())
+    b.say(t="write"); b.p.wait_for_timeout(150); b.p.keyboard.press("Tab"); b.p.wait_for_timeout(50); b.p.keyboard.press("Enter"); check("  and the way is right", b.js("OUT.filter(m=>m.t==='signin').map(m=>m.who).join()") == "key", b.js("OUT")); b.p.close()
+    b = Bar(chrome).say(**keys).say(t="broken", head="Waiting for Ollama", why="Start Ollama, or pick another model", waiting=True).say(t="toggle"); b.p.wait_for_timeout(350); check("waiting for his model: the way to the settings", b.seen() == ["Waiting for Ollama", "For Settings, press Ctrl + Alt + K, then Tab and Enter", "Settings"] and b.whole(), b.seen())
+    b.js("full=true;paint()"); check("over a film the key is answered as well", not b.js("$('wrap').hidden")); check("  and then the bar is gone again", b.wait("$('wrap').hidden", 10000), b.seen()); check("nothing went wrong in the page", not b.wrong, b.wrong); b.p.close()
+    b = Bar(chrome).say(t="key", name="", write="").say(**why).say(t="toggle"); check("both keys belong to other programs: nothing is promised", b.seen() == ["Sign in first", why["why"], "Sign in"], b.seen()); b.p.close()
+
+
+def twice(chrome):
+    """A click too many on a button that is another one by then."""
+    b = Bar(chrome).ready(); hit = lambda *n: [b.js(f"$('main').dispatchEvent(new MouseEvent('click',{{detail:{k},bubbles:true}}))") for k in n]; sent = lambda t: b.js(f"OUT.filter(m=>m.t==='{t}').length")
+    b.say(t="job", text="open YouTube"); hit(1); b.say(t="result", status="stopped", text="Stopped", ms=900); was = b.seen()[2]; hit(2); b.p.wait_for_timeout(200)
+    check("the second click on Stop is not for the Talk that stands there by then", was == "Talk" and sent("stop") == 1 and b.js("!pc&&!opening&&!mic"), (was, b.js("OUT")))
+    b.say(t="job", text="open YouTube"); hit(1, 2); check("while it still is Stop each of them counts", sent("stop") == 3, sent("stop")); b.say(t="result", status="stopped", text="Stopped", ms=900)
+    b.say(t="write"); b.p.wait_for_timeout(150); b.p.keyboard.type("open YouTube"); hit(1); b.say(t="job", text="open YouTube"); hit(2); check("a double click on Send does not stop what it sent", sent("type") == 1 and sent("stop") == 3, b.js("OUT")); b.say(t="result", status="stopped", text="Stopped", ms=900)
+    b.say(t="job", text="open YouTube"); b.js("$('main').focus()"); b.p.keyboard.down("Enter"); b.say(t="result", status="stopped", text="Stopped", ms=900); b.p.keyboard.down("Enter"); b.p.wait_for_timeout(200); check("nor does an Enter that is held on Stop begin a call", sent("stop") == 4 and b.js("!pc&&!opening&&!mic"), sent("stop")); b.p.keyboard.up("Enter")
+    hit(1); check("and a click of its own does", b.wait("pc&&mic"), b.wrong); b.p.close()
+
+
+def reader(chrome):
+    """What a screen reader is told, and how often."""
+    b = Bar(chrome, 0); b.js("window.READ=[];new MutationObserver(()=>READ.push($('aloud').textContent)).observe($('aloud'),{childList:true});1"); b.ready(); b.p.wait_for_timeout(500)
+    for t in ("scroll down", "open YouTube", "scroll down"): b.say(t="tip", text=t); b.p.wait_for_timeout(500)
+    b.js("passed.at=-1e9;1"); got = b.js("READ"); check("the thing to try is read once, not for every window he goes to", len(got) == 1 and "Ctrl + Alt + J" in got[0] and "scroll down" in b.seen()[0], (got, b.seen()))
+    b.say(t="learned", n=1).say(t="tip", text="open the calculator"); b.p.wait_for_timeout(500); check("the next one is read again", len(b.js("READ")) == 2 and "calculator" in b.js("READ[1]"), b.js("READ"))
+    b.say(t="write"); b.p.wait_for_timeout(100); b.js("READ.length=0;1"); b.say(t="job", text="open YouTube").say(t="result", status="ask", text="Which one?", ms=900); b.p.wait_for_timeout(500)
+    check("an answer over the box: read out in one place only", b.js("$('told').innerText").strip().endswith("Which one?") and sum("Which one?" in x for x in b.js("READ")) == 1 and b.js("[...document.querySelectorAll('[aria-live],[role=status],[role=alert]')].filter(x=>x.textContent.includes('Which one?')).length") == 1, b.js("READ")); check("nothing went wrong in the page", not b.wrong, b.wrong); b.p.close()
+
+
 def spoken(chrome):
     """The same trouble in each language, and the line that offers one. Every line is longer there, and has to be readable all the same."""
     for c, d in tomllib.loads((Path(ROOT) / "languages.toml").read_text("utf-8")).items():
@@ -106,6 +146,9 @@ def spoken(chrome):
                                      ("Sign in to Claude", "First of two, in its own window. ChatGPT is next, for the voice", "claude", [fill("Sign in to {}", "Claude"), fill("First of two, in its own window. {} is next, for the voice", "ChatGPT"), bar["Sign in"]]),
                                      ("Waiting for your model", "Start Ollama, or pick another model for hard questions", "", [fill("Waiting for {}", bar["your model"]), fill("Start {}, or pick another model for hard questions", "Ollama"), bar["Settings"]])):
             b.say(t="broken", head=head, why=why, waiting=True, fix=fix); b.p.wait_for_timeout(350); check(f"  {head}", b.seen() == want and b.whole(), (b.seen(), want))
+        b.say(t="key", name="Ctrl + Alt + J", write="Ctrl + Alt + K")
+        for fix, line, under in (("key", bar["Set your key first"], "Press {}, then Tab and Enter"), ("claude", bar["Sign in first"], "Press {}, then Tab and Enter"), ("", fill("Waiting for {}", "Ollama"), "For Settings, press {}, then Tab and Enter")):
+            b.say(t="broken", head="Waiting for Ollama", why="Start Ollama, or pick another model", waiting=True, fix=fix).say(t="toggle"); b.p.wait_for_timeout(350); check(f"  the key then: {line}", b.seen()[:2] == [line, fill(under, "Ctrl + Alt + K")] and b.whole(), b.seen())
         b.say(t="warming").say(t="toggle"); check("  the key while it wakes up", b.seen()[:2] == [bar["Waking up"], bar["I start as soon as I am ready"]], b.seen()); b.say(t="toggle").ready(); b.say(t="tip", text=d["hello"]["try"]["open YouTube"]); b.picture(f"{c}-tip")
         check("  the first thing to try", b.seen() == [fill("Try \u201c{}\u201d", d["hello"]["try"]["open YouTube"]), fill("Press {}, then say it", "Ctrl + Alt + J"), bar["Talk"]] and b.whole(), b.seen())
         b.js("WRONG='NotReadableError';1"); b.say(t="toggle"); b.wait("ill()"); check("  the microphone is held", b.seen() == [bar["Another program holds the microphone. Close it, then try again."], fill("Or press {} and type", "Ctrl + Alt + K"), bar["Talk"]] and b.whole(), b.seen())
@@ -125,6 +168,6 @@ def window(chrome):
 if __name__ == "__main__":
     with sync_playwright() as play:
         exe = os.environ.get("TERPPILOT_CHROMIUM"); chrome = play.chromium.launch(**(dict(executable_path=exe) if exe else dict(channel="chrome")), args=["--autoplay-policy=no-user-gesture-required", "--mute-audio"])
-        for part in (blocked, held, silent, waiting, refused, early, spoken, window): part(chrome)
+        for part in (blocked, held, silent, waiting, refused, early, stuck, twice, reader, spoken, window): part(chrome)
         chrome.close()
     print(f"{good} good, {bad} bad"); sys.exit(bool(bad))
