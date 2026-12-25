@@ -405,14 +405,27 @@ def wrong(page, before=None, pressed=False):
     return f"{it.text} {(UNKNOWN if it.kind in NETWORK | {'server'} else '') if pressed else it.help}".strip()
 
 
+READS = re.compile(r"(?i)(?:q|query|search|search_query|k|keywords?|page|start|offset|sort|view|v|hl|lang|utm_\w+)")
+SENDS = re.compile(r"(?i)(?:^|[/_.-])(?:api|\w*hooks?|send|submit|vote|verify|confirm\w*|activate|subscribe|book|checkout|complete|pay\w*|order|publish|post|add|new|create|claim|redeem|callback|oauth\d?|auth|trigger|run)(?=$|[/_.-])")
+
+
+def only_reads(url):
+    """Does nobody mind if this address is opened twice? Anything else in it may be a message, a vote or a code that counts once, and he said yes to it once."""
+    u = urlsplit(url if "//" in url else "//" + url)
+    return not (effects.LEAVES.search(url) or disguise.acts(url, "") or SENDS.search(u.path)) and all(READS.fullmatch(x.partition("=")[0]) for x in re.split("[&;]", u.query) if x)
+
+
 def again(page, url):
     """A page that was just opened by its address and failed for a moment is loaded once more. Only desktop.go asks for it: after a press it may be a form that is sent twice. Says whether it did."""
     from pilot import Stop
     it = of(page)
-    if not it or effects.LEAVES.search(url) or disguise.acts(url, "") or not (it.kind in ("timeout", "reset") or it.kind == "server" and it.code in PASSING) or page.quit() or getattr(page, "retried", False):
+    if not it or not only_reads(url) or LIVES.match(page.url or "") and not only_reads(page.url) or not (it.kind in ("timeout", "reset") or it.kind == "server" and it.code in PASSING) or page.quit() or getattr(page, "retried", False):
         return False
-    page.retried = True
+    page.retried, was = True, page.url
     try:
+        page.steady()
+        if page.url != was:                     # he went on to another tab or page meanwhile, and that one is not reloaded
+            return False
         page.travel("reload")
         page.settle(3)
     except Stop:                                # the browser asks something first, and that is for him
