@@ -766,3 +766,10 @@ def test_a_bus_that_says_nothing_holds_up_no_bell(tmp_path, monkeypatch):
 def test_a_quarter_to_midnight():
     from terp import when
     assert when.asked("remind me at quarter to 0 to sleep", datetime(2026, 12, 25, 10)) == {"at": "23:45", "on": "2026-12-25", "for": "to sleep"}
+
+
+def test_the_last_no_minutes_are_nothing(tmp_path):
+    h = History(Store(tmp_path))
+    h.add("one", Outcome("done"))
+    assert h.clear(0) == 0 and len(h.all()) == 1
+    assert h.clear() == 1

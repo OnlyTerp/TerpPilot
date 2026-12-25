@@ -803,7 +803,14 @@ class Bell:
         finally:
             for s in subs:
                 bus.signal_unsubscribe(s)
+            if bus and not bus.is_closed():
+                try:
+                    bus.close_sync(None)
+                except GLib.Error:
+                    pass
             own.close()
+            while ctx.iteration(False):             # GLib tidies up in here. Without it a file would stay open for each timer that rang
+                pass
             ctx.pop_thread_default()
 
 

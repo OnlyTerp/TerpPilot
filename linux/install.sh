@@ -294,7 +294,7 @@ fi
 half=$venv/unfinished
 flags=(--system-site-packages)
 kde=0; if [[ $desk == *kde* ]]; then kde=1; flags+=(--copies); fi        # KDE gives pictures of windows to a program by its file. A copy keeps that to TerpPilot, and away from every other Python program
-usable() { [[ ! -e $half ]] && timeout 30 "$venv/bin/python" -I -c "import sys, pip, gi; assert sys._base_executable and sys.version_info[:2] == tuple(map(int, '$("$py" -c 'import sys; print("%d,%d" % sys.version_info[:2])')'.split(',')))" 2>/dev/null \
+usable() { have "$py" && [[ ! -e $half ]] && timeout 30 "$venv/bin/python" -I -c "import sys, pip, gi; assert sys._base_executable and sys.version_info[:2] == tuple(map(int, '$("$py" -c 'import sys; print("%d,%d" % sys.version_info[:2])')'.split(',')))" 2>/dev/null \
     && { ((!kde)) || [[ ! -L $venv/bin/python && $("$venv/bin/python" -I -c 'import sys; print(sys.version)') == "$("$py" -I -c 'import sys; print(sys.version)')" ]]; }; }       # a copy does not get the system's updates, so it is made anew after one
 if ! usable; then
     say "A Python of its own, in $venv"

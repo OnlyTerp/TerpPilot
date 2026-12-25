@@ -6,6 +6,7 @@ Each desktop takes about a quarter of a minute. It prints a table and one line o
     memory ...      after the start, and after many short commands
     a press ...     from the request until the button in the practice window was really pressed, by the clock of that window
     first step      the same for the first line of a brain that is still writing the others
+Times are only worth something on a PC with nothing else to do: "how busy" is its load, which should be below the number of its processors.
 
     python lab/speed.py soak [x11|sway|kwin] [seconds=300] [seed=1]
 windows that open and close, jobs, stops, corrections and questions at random. It counts what hangs, what stays behind and what breaks.
@@ -31,7 +32,7 @@ sys.path[:0] = [str(LINUX), str(HERE.parent)]
 from app_live import until          # noqa: E402
 
 CLOCK = os.sysconf("SC_CLK_TCK")
-GOOD = dict(key=1.5, ready=4, idle=.5, wakes=25, press=200, press_worst=400, first=200, grown=15, more_files=8, more_threads=6)       # the most that is still fine
+GOOD = dict(key=1.5, ready=4, idle=.5, wakes=25, press=200, press_worst=400, first=200, work=100, grown=15, more_files=8, more_threads=6)       # the most that is still fine
 WINDOW = """
 import gi, sys, time
 gi.require_version("Gtk", "3.0")
@@ -103,6 +104,26 @@ class Proc:
         return dict(mb=round(int(re.search(r"\nPss:\s*(\d+)", s)[1]) / 1024, 1), files=len(os.listdir(f"/proc/{self.pid}/fd")), threads=len(os.listdir(f"/proc/{self.pid}/task")), children=len(kids))
 
 
+def program(args: list[str]) -> int:
+    """TerpPilot as it is, and somebody who types into it: other programs have to ask first, and are held to a number of requests a minute."""
+    from terp import __main__, run
+
+    class Typed(run.Assistant):
+        def start(self):
+            threading.Thread(target=self.typing, daemon=True).start()
+            return super().start()
+
+        def typing(self) -> None:
+            for line in sys.stdin:
+                how, n, text = json.loads(line)
+                if how == "says":
+                    self.said(text)
+                else:
+                    self.request(text, done=lambda o, n=n: print(json.dumps([n, o.status, o.say, o.ms]), flush=True))
+    run.Assistant = Typed
+    return __main__.main(args)
+
+
 class Lab:
     def __init__(self):
         from terp import ipc
@@ -110,9 +131,11 @@ class Lab:
         os.environ["TERPPILOT_HOME"] = str(self.home)
         (self.home / "brain.json").write_text(json.dumps(BRAIN))
         (self.home / "config").mkdir()
-        (self.home / "config" / "settings.json").write_text(json.dumps(dict(ready=True, pictures=False, agents=True, speaks=False)))
+        (self.home / "config" / "settings.json").write_text(json.dumps(dict(ready=True, pictures=False, speaks=False)))
         self.out = open(self.home / "terp.log", "w")
         self.windows: list[tuple[subprocess.Popen, Path]] = []
+        self.asked: dict[int, tuple[threading.Event, dict]] = {}
+        self.lock, self.n = threading.Lock(), 0
 
     def window(self, title: str = "") -> Path:
         self.opened += 1
@@ -130,7 +153,8 @@ class Lab:
 
     def start(self) -> dict[str, float]:
         began = time.monotonic()
-        self.p = subprocess.Popen([sys.executable, "-m", "terp", "--fake-brain", str(self.home / "brain.json"), "--quiet"], cwd=LINUX, stdin=subprocess.DEVNULL, stdout=self.out, stderr=self.out)
+        self.p = subprocess.Popen([sys.executable, str(HERE), "--program", "--fake-brain", str(self.home / "brain.json"), "--quiet"], cwd=LINUX, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.out, text=True)
+        threading.Thread(target=self._read, daemon=True).start()
         self.proc = Proc(self.p.pid)
         key = until(lambda: (self.status()["state"]["shortcut"] or self.status()["took"].get("keys")) and time.monotonic() - began, 15)
         ready = until(lambda: len(self.status()["took"]) == 5 and time.monotonic() - began, 30)
@@ -140,9 +164,28 @@ class Lab:
     def status(self) -> dict:
         return self.ipc.call(dict(cmd="status"))
 
+    def _read(self) -> None:
+        for line in self.p.stdout:
+            n, *more = json.loads(line)
+            over, got = self.asked.pop(n)
+            got.update(zip(("status", "say", "ms"), more))
+            over.set()
+
     def do(self, text: str, wait: float = 30) -> dict:
-        a = self.ipc.call(dict(cmd="do", text=text, wait=True), None, wait)
-        return a.get("outcome") or dict(status="refused", say=a.get("error"))
+        """A request as the user makes it, and what came of it."""
+        over, got = threading.Event(), {}
+        with self.lock:
+            self.n += 1
+            self.asked[self.n] = over, got
+            print(json.dumps(["do", self.n, text]), file=self.p.stdin, flush=True)
+        if not over.wait(wait):
+            raise TimeoutError(f"no end after {wait} s")
+        return got
+
+    def says(self, text: str) -> None:
+        """An answer to a question, or a word in between."""
+        with self.lock:
+            print(json.dumps(["says", 0, text]), file=self.p.stdin, flush=True)
 
     def idle(self, seconds: float) -> dict:
         a, t, c = self.proc.wakes(), time.monotonic(), self.proc.cpu()
@@ -167,7 +210,7 @@ class Lab:
 
     def errors(self) -> list[str]:
         f = self.home / "cache" / "terppilot.log"
-        return [x for x in (f.read_text().splitlines() if f.exists() else []) if " E " in x] + [x for x in (self.home / "terp.log").read_text().splitlines() if x.strip()]
+        return [x for x in (f.read_text().splitlines() if f.exists() else []) if " E " in x] + [x for x in (self.home / "terp.log").read_text().splitlines() if x.strip() and "gtk_widget_get_scale_factor: assertion" not in x]        # that is the tray's own library, where no desktop shows a tray
 
     def end(self) -> bool:
         """Does it close by itself, and quickly?"""
@@ -198,13 +241,14 @@ def speed(desk: str, many: int) -> dict:
         fruit = [("click apple", "Apple"), ("click banana", "Banana"), ("click cherry", "Cherry"), ("click gift wrap", "gift")]
         ms = [lab.pressed(*fruit[n % 4], to) for n in range(24)]
         stream = [lab.pressed("press both fruits please", "Apple", to) for _ in range(3)]
+        warm, cpu = lab.proc.now(), lab.proc.cpu()             # connections that are kept for the next time are open now
         end, n = time.monotonic() + 15, 0
         while n < many and time.monotonic() < end:
             lab.do(fruit[n % 4][0])
             n += 1
-        b = lab.proc.now()
+        cpu, b = lab.proc.cpu() - cpu, lab.proc.now()
         got.update(press_first=round(first), press=round(statistics.median(ms)), press_worst=round(max(ms)), first=round(statistics.median(stream)),
-                   memory=a["mb"], grown=round(b["mb"] - a["mb"], 1), files=a["files"], more_files=b["files"] - a["files"], threads=a["threads"], more_threads=b["threads"] - a["threads"], commands=n)
+                   memory=a["mb"], grown=round(b["mb"] - a["mb"], 1), files=a["files"], more_files=b["files"] - warm["files"], threads=a["threads"], more_threads=b["threads"] - warm["threads"], commands=n, work=round(1000 * cpu / max(n, 1)), load=round(os.getloadavg()[0], 1))
     finally:
         got["closed"] = lab.end()
     got["errors"] = lab.errors()[:10]
@@ -214,7 +258,8 @@ def speed(desk: str, many: int) -> dict:
 
 SHOWN = (("key", "the key works after", "s"), ("ready", "everything is ready after", "s"), ("idle", "idle, of one processor", "%"), ("wakes", "wakes up while idle", "/s"), ("memory", "memory of its own", "MB"), ("grown", "  more after the commands", "MB"),
          ("commands", "  commands", ""), ("files", "open files", ""), ("more_files", "  more afterwards", ""), ("threads", "threads", ""), ("more_threads", "  more afterwards", ""), ("press_first", "the very first press", "ms"),
-         ("press", "a press, half are quicker", "ms"), ("press_worst", "a press, the slowest", "ms"), ("first", "first step of a brain", "ms"))
+         ("press", "a press, half are quicker", "ms"), ("press_worst", "a press, the slowest", "ms"), ("first", "first step of a brain", "ms"),
+         ("work", "processor time of a command", "ms"), ("load", "how busy this PC was", ""))
 
 
 def table(all_: list[dict]) -> None:
@@ -239,6 +284,7 @@ def soak(desk: str, seconds: float, seed: int) -> dict:
     lab.do("click apple")
     time.sleep(1)
     count: dict[str, int] = {}
+    said: dict[str, int] = {}                               # what it said where something was not done
     bad: list[str] = []
     jobs: list[tuple[threading.Thread, str, float]] = []
     first, marks, end, last = lab.proc.now(), [], time.monotonic() + seconds, 0.0
@@ -248,9 +294,12 @@ def soak(desk: str, seconds: float, seed: int) -> dict:
             try:
                 o = lab.do(text, 60)
                 count["-> " + o["status"]] = count.get("-> " + o["status"], 0) + 1
+                if o["status"] not in ("done", "stopped", "answer"):
+                    say = f"{o['status']}: {str(o['say'])[:110]}"
+                    said[say] = said.get(say, 0) + 1
                 if "inside me" in str(o["say"]):
                     bad.append(f"{text}: {o['say']}")
-            except Exception as e:
+            except (OSError, TimeoutError) as e:
                 bad.append(f"{text}: {type(e).__name__} {e}")
         t = threading.Thread(target=go, daemon=True)
         t.start()
@@ -264,7 +313,7 @@ def soak(desk: str, seconds: float, seed: int) -> dict:
         if not a["ok"] and cmd not in ("question",):
             bad.append(f"{cmd}: {a['error']}")
     does = {"click apple": 8, "click banana": 6, "click gift wrap": 6, "type hello": 3, "scroll down": 2, "undo that": 3, "click delete all": 4, "press both fruits please": 6, "write for ever": 4, "how many apples are there": 4, "click cherry slowly please": 4,
-            "no, click banana": 4, "actually, press both fruits": 3, "do something nobody knows": 1, "which windows are open": 1, "+window": 4, "-window": 4, "stop": 8, "status": 4, "talk": 1, "type": 1, "show": 1}
+            "no, click banana": 4, "actually, press both fruits": 3, "do something nobody knows": 1, "which windows are open": 1, "+window": 4, "-window": 4, "stop": 8, "yes": 4, "no": 3, "status": 4, "talk": 1, "type": 1, "show": 1}
     try:
         while time.monotonic() < end and len(bad) < 20:
             what = dice.choices(list(does), list(does.values()))[0]
@@ -276,6 +325,9 @@ def soak(desk: str, seconds: float, seed: int) -> dict:
                     lab.shut(dice.randrange(len(lab.windows)))
                 elif what in ("stop", "talk", "type", "show", "status"):
                     quick(what)
+                elif what in ("yes", "no"):                 # counts only where it asks
+                    if lab.status()["state"]["phase"] == "holding":
+                        lab.says(what)
                 elif " " in what and len([1 for t, *_ in jobs if t.is_alive()]) < 5:
                     ask(what)
             except Exception as e:
@@ -312,7 +364,7 @@ def soak(desk: str, seconds: float, seed: int) -> dict:
     if rest["idle"] > 1:
         bad.append("it does not come to rest")
     bad += ["it did not close by itself"] * (not closed) + lab.errors()[:10]
-    return dict(desk=desk, seed=seed, seconds=seconds, count=count, first=first, half=half, after=after, rest=rest, bad=bad)
+    return dict(desk=desk, seed=seed, seconds=seconds, count=count, first=first, half=half, after=after, rest=rest, said=said, bad=bad)
 
 
 def outside(args: list[str]) -> int:
@@ -343,6 +395,8 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if a[:1] == ["--inside"]:
         Path(a[2]).write_text(json.dumps(soak(a[1], float(a[4]), int(a[5])) if a[3:4] == ["soak"] else speed(a[1], 500)))
+    elif a[:1] == ["--program"]:
+        sys.exit(program(a[1:]))
     elif {"-h", "--help"} & set(a):
         print(__doc__)
     else:

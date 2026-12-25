@@ -49,7 +49,7 @@ class Desk:
             s = a.state()
             if m.get("agent"):
                 return dict(ok=True, version=__version__, state=dict(phase=s["phase"], busy=s["busy"]))
-            return dict(ok=True, version=__version__, pid=os.getpid(), state={k: s[k] for k in SHOWN}, parts=dict(a.parts.told(), window="yes" if self.window() else "no"),
+            return dict(ok=True, version=__version__, pid=os.getpid(), state={k: s[k] for k in SHOWN} | ({} if self.allowed(peer) else dict(question="")), parts=dict(a.parts.told(), window="yes" if self.window() else "no"),
                         took=a.parts.took, problems=[dict(part=p, why=sentence(w)) for p, w in list(a.parts.problems.items())])
         if cmd == "talk":
             a.toggle()
@@ -117,7 +117,7 @@ class Desk:
             return dict(ok=False, error="TerpPilot waits for a yes or a no first.")
         source = "you" if hand else (str(m.get("source") or "")[:30] or "a script")
         more: dict[str, Any] = {}
-        if m.get("agent"):
+        if not hand:                                        # whatever it says about itself: only the user's own hand needs no letting in
             who, program, key = self.known(m, peer)
             try:
                 self.guests.guest(key)

@@ -240,3 +240,19 @@ def test_a_new_line_ends_the_thread_of_the_old_one(mock):
     while old.loop.is_running() and time.monotonic() < end:
         time.sleep(.02)
     assert not old.loop.is_running() and new.loop.is_running()
+
+
+def test_plasma_layout_on_a_bus_that_says_nothing(tmp_path, monkeypatch):
+    import socket
+    from terp.hands import kwin
+    s = socket.socket(socket.AF_UNIX)
+    s.bind(str(tmp_path / "bus"))
+    s.listen(5)
+    # in a process of its own, because GLib keeps one connection for all of them
+    code = "import sys; sys.path.insert(0, sys.argv[1]); from terp.hands import kwin; print(kwin._layout())"
+    root = str(Path(kwin.__file__).resolve().parents[2])
+    try:
+        out = subprocess.run([sys.executable, "-c", code, root], capture_output=True, text=True, timeout=8, env={"PATH": "/usr/bin:/bin", "DBUS_SESSION_BUS_ADDRESS": f"unix:path={tmp_path / 'bus'}"}).stdout
+    finally:
+        s.close()
+    assert out.strip() == "0"

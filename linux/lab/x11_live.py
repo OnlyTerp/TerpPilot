@@ -366,11 +366,29 @@ def _types(w: Win, text: str) -> float:
     ms = took(H.type, text)
     want = text.replace("\r\n", "\n")
     got = w.wait(lambda l: l["text"] == want, 6)["text"]
-    assert got == want, f"\n  want {want[-200:]!r}\n  got  {got[-200:]!r}"
+    at = next((n for n, (a, b) in enumerate(zip(got, want)) if a != b), min(len(got), len(want)))
+    assert got == want, f"{len(got)} characters of {len(want)}, and not the same from {at} on\n  want {want[max(0, at - 20):at + 80]!r}\n  got  {got[max(0, at - 20):at + 80]!r}"
     H.key("ctrl+a")
     H.key("backspace")
     assert w.wait(lambda l: l["text"] == "")["text"] == ""
     return ms
+
+
+def _caught_up() -> float:
+    """Each new key and each new layout makes window managers grab all of their keys again. Until they are through with that, for seconds, they put no new window on the screen."""
+    from Xlib import X as C, display
+    d, t = display.Display(), time.time()
+    w = d.screen().root.create_window(0, 0, 20, 20, 0, C.CopyFromParent)
+    w.set_wm_name("caught up?")
+    w.map()
+    d.sync()
+    try:
+        assert soon(lambda: w.id in (X._get(X._root, "_NET_CLIENT_LIST") or []), 60), "the window manager is busy for more than a minute"
+        return time.time() - t
+    finally:
+        w.destroy()
+        d.close()
+        time.sleep(.1)
 
 
 def check_typing_in_layouts():
@@ -382,7 +400,7 @@ def check_typing_in_layouts():
                 out.append(f"{l.split()[0]} {_types(w, HARD):.0f}")
     finally:
         layout("-option", "", "-layout", "us")
-    return f"{len(HARD)} characters, in ms: " + ", ".join(out)
+    return f"{len(HARD)} characters, in ms: " + ", ".join(out) + f". The window manager was busy with it for another {_caught_up():.1f} s"
 
 
 def check_typing_in_toolkits():
@@ -391,6 +409,7 @@ def check_typing_in_toolkits():
         with Win(kind, "Kit " + kind) as w:
             out.append(f"{kind} {_types(w, HARD):.0f} ms")
             _types(w, HARD * 6)
+        _caught_up()
     with Win("xterm", "Kit xterm") as w:
         text = "ls -la | grep 'é' && echo \"漢字 €\" ~/x\n"
         H.type(text * 5)
@@ -428,8 +447,8 @@ def check_many_strange_characters():
     text = "".join(chr(0x4e00 + n * 7) for n in range(400))
     with Win("gtk3", "Many") as w:
         ms = _types(w, text)
-    time.sleep(6)               # each new key makes window managers grab all of theirs again, and they need seconds to catch up with 400
-    return f"400 different ones in {ms:.0f} ms, with {len(H._spare)} spare keys"
+    busy = _caught_up()
+    return f"400 different ones in {ms:.0f} ms, with {len(H._spare)} spare keys. The window manager was busy with it for another {busy:.1f} s"
 
 
 def check_long_text():

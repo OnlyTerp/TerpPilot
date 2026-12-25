@@ -53,9 +53,9 @@ class Brains:
                 return have
             made = self.make(slot != "planner", slot == "web")           # outside of the lock: it can take a moment
             with self.lock:
-                if self.count == n:
-                    return self.kept.setdefault(slot, made)
-            made.close()                                    # the settings changed meanwhile
+                if self.count == n and self.kept.setdefault(slot, made) is made:
+                    return made
+            made.close()                                    # the settings changed meanwhile, or somebody else was sooner
 
     def planner(self) -> Any:
         return self._get("planner")

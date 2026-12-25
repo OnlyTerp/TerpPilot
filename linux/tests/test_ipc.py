@@ -214,6 +214,16 @@ def test_do_never_answers():
     assert len(a.did) == 1
 
 
+def test_a_question_is_not_for_everybody():
+    """It may hold a whole message that is about to be sent."""
+    a = App(agents=False)
+    a.s.update(phase="holding", question="Send “see you at 7” to Ada?")
+    d = Desk(a)
+    assert "see you" in d.handle(dict(cmd="status"), YOU, nobody)["state"]["question"]
+    got = d.handle(dict(cmd="status"), SCRIPT, nobody)["state"]
+    assert got["phase"] == "holding" and got["question"] == ""
+
+
 def test_other_programs_need_leave():
     a = App(agents=False)
     d = Desk(a)

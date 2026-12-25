@@ -599,6 +599,8 @@ def test_window_asks(terp, face):
     answer(None)                                                            # another card took its place: that is no answer
     time.sleep(.65)
     assert terp.state()["phase"] == "holding"
+    terp.said("the weather is nice")
+    assert until(lambda: "Please say yes or no" in [a[0] for a, _ in face.ui.named("note")])
     answer(True)
     assert idle(terp) and terp.state()["line"] == "Sent" and face.ui.named("answered") == [((True,), {})]
 
@@ -762,3 +764,21 @@ def test_closing_tells_whoever_waits(terp):
     assert until(lambda: terp.pilot.ran)
     terp.quit()
     assert until(lambda: got, 1) and got[0].status == "stopped"
+
+
+def test_only_one_brain_stays_when_two_ask_for_it():
+    from terp.wiring import Brains as Kept
+    both, made, got = threading.Barrier(2), [], []
+
+    class One:
+        closed = False
+        def close(self): self.closed = True
+
+    def make(thinking, web):
+        both.wait(3)
+        made.append(One())
+        return made[-1]
+    b = Kept(make)
+    all_ = [threading.Thread(target=lambda: got.append(b.planner())) for _ in range(2)]
+    [t.start() for t in all_], [t.join(5) for t in all_]
+    assert got[0] is got[1] and sorted(m.closed for m in made) == [False, True] and not got[0].closed

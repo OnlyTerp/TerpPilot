@@ -156,6 +156,7 @@ class Talk:
         self.mic: mic_.Mic | None = None
         self.answers = 0                                # push to talk outside a call: it is closed again after so many sentences
         self.closed, self.held_at, self.count = False, 0.0, 0
+        self.stop_at = 0.0                              # when "stop" was heard over the voice, until it is clear whether that was all
         self.out: queue.Queue = queue.Queue()
         threading.Thread(target=self._hand_over, name="voice-events", daemon=True).start()
         self.line: queue.Queue = queue.Queue()          # opening and closing take their turns: a quick double tap must not open twice, or leave the microphone on
@@ -188,7 +189,7 @@ class Talk:
         self._send("note", text)
 
     def _new_ears(self) -> None:
-        self.ears = ears_.Ears(self._heard, self.settings, self._begins, self._nothing, self._note, lambda: self._do("reading"))
+        self.ears = ears_.Ears(self._heard, self.settings, self._begins, self._nothing, self._note, lambda: self._do("reading"), self._spotted)
 
     def _new_tongue(self) -> None:
         self.tongue = tongue_.Tongue(self.settings, self._talks, self._silent, lambda x: self._level(x, True), self._note)
@@ -390,6 +391,11 @@ class Talk:
 
     def _over_it(self) -> None:
         """While the voice talks and comes back through the microphone, a phrase never ends, and is a mix of two. So when somebody is louder it begins anew, with them alone."""
+        if self.stop_at and time.monotonic() - self.stop_at > .35:
+            self.stop_at = 0.0
+            if self.paused and self.ears.still >= 5:    # the voice holds still, and nobody says more: that was the whole order
+                self.ears.reset()
+                return self._heard("Stop.", True)
         if self.paused:
             if self.ears.talking or self.doing == "reading":
                 self.held_at = time.monotonic()
@@ -415,6 +421,14 @@ class Talk:
             self.held_at, self.paused = time.monotonic(), True      # quiet first, and then it is seen whether that was anything
             self.tongue.pause(True)
         self._show()
+
+    def _spotted(self) -> None:
+        """Somebody said "stop" while the voice talks, and it was not the voice. It is quiet at once, and in a moment it is seen whether more follows."""
+        if self.tongue.speaking and not self.held and "stop" not in words(self._own()):
+            self.stop_at = self.held_at = time.monotonic()
+            self.paused = True
+            self.tongue.pause(True)
+            self._show()
 
     def _go_on(self) -> None:
         if self.paused:
@@ -443,6 +457,7 @@ class Talk:
 
     def _heard(self, text: str, final: bool) -> None:
         during = bool(self.tongue.waiting) and not self.held
+        self.stop_at = 0.0 if final else self.stop_at
         own = "" if self.held else self._own()
         left = not_own(text, own) if own else text
         said = " ".join(words(left))

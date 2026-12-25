@@ -322,6 +322,24 @@ def test_a_window_manager_that_is_busy(desk):
     assert desk.open("alpha").app == "Alpha" and len(calls) > 5
 
 
+def test_a_window_manager_that_freezes_while_the_app_starts(desk):
+    """KWin 5 does with Chrome: longer than an app may take, and once more when the window is there."""
+    real, began, calls = desk.comp.windows, [], []
+    def windows():
+        if began and (time.monotonic() - began[0] < .9 or len(calls) == 1 and calls.append(2) is None):
+            time.sleep(.05)
+            raise Trouble("KWin does not answer")
+        if began:
+            calls.append(1)
+        return real()
+    def then(app, url):
+        began.append(time.monotonic())
+        desk.comp.add("Alpha", "one", front=False)
+    desk.comp.add("Beta")
+    desk.apps.then, desk.comp.windows = then, windows
+    assert desk.open("alpha").title == "one" and desk.current().title == "one"
+
+
 def test_open_that_does_not_come(desk):
     desk.apps.then = lambda a, u: None
     with pytest.raises(Trouble, match="Alpha was started, but no window came up"):

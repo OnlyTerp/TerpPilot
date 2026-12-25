@@ -123,8 +123,9 @@ class Practice:
 
     def ask(self, _):
         d = Gtk.MessageDialog(transient_for=self.w, modal=True, message_type=Gtk.MessageType.QUESTION, buttons=Gtk.ButtonsType.OK_CANCEL, text="Delete all orders?", secondary_text="This can not be undone.", title="Please confirm")
-        d.connect("response", lambda d, r: (self.did("deleted" if r == Gtk.ResponseType.OK else "kept"), d.destroy()))
-        d.show_all()
+        r = d.run()                             # as most programs do it: nothing goes on until there is an answer
+        d.destroy()
+        self.did("deleted" if r == Gtk.ResponseType.OK else "kept")
 
     def save(self, *_):
         b, s, row = self.notes.get_buffer(), self.table.get_selection().get_selected(), self.list.get_selected_row()

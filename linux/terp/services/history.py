@@ -54,7 +54,7 @@ class History:
 
     def clear(self, minutes: float | None = None) -> int:
         """All of it, or only the last so many minutes. For good: nothing brings it back. Gives how many went."""
-        since, n = self.now() - minutes * 60 if minutes else -math.inf, len(self.all())
+        since, n = self.now() - minutes * 60 if minutes is not None else -math.inf, len(self.all())
         self._change(lambda d: [r for r in d if r["at"] < since])
         for old in self.store.at.glob("history.unreadable*.json") if minutes is None else ():
             old.unlink(missing_ok=True)

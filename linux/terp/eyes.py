@@ -7,7 +7,7 @@ from __future__ import annotations
 import io
 import re
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, NamedTuple
 
 import numpy as np
@@ -390,7 +390,7 @@ class Painted:
 
     def __init__(self, screen: Screen, eyes: Any, covered: Callable[[], list[Rect]] = list):
         """`eyes`: whatever gives sight(screen), as Eyes does. `covered`: where TerpPilot's own windows are, whose words are not those of this window."""
-        self._screen, self._eyes, self._covered, self._drawn, self._lost, self.sight = screen, eyes, covered, [], [], None
+        self._screen, self._eyes, self._covered, self._drawn, self._lost, self._held, self.sight = screen, eyes, covered, [], [], [], None
 
     @property
     def bare(self) -> Screen:
@@ -426,9 +426,25 @@ class Painted:
             self._keep([])
             return
         if self.sight is None or self.sight.frame != s.frame or compare(self.sight, s):
-            over = self._covered()
-            self._keep([r for r in rows_from_picture(s, self._drawn + self._lost) if not any(_meet(r.frame, o) for o in over)])
+            over, known = [*self._covered(), *self._held], self._drawn + self._lost
+            name = loose(self._screen.title)            # the bar on top of the window looks another way while something else has the keyboard, and the title is known anyway
+            now = [r for r in rows_from_picture(s, known) if not any(_meet(r.frame, o) for o in over) and not (r.frame.y < s.frame.y + 40 and loose(r.label) == name)]
+            if self._held:              # while a yes is waited for, TerpPilot's bar may grow over a part of the window. Words stay as they were, but a number has to be seen
+                have = {r.id for r in now}
+                now += [replace(r, enabled=False) for r in self._drawn if r.id not in have and any(_meet(r.frame, o) for o in over) and not re.search(r"[\d@:]", r.label)]
+            self._keep(now)
         self.sight = s
+
+    @property
+    def covered(self) -> bool:
+        """TerpPilot's own windows lie over a part of it, so not everything that happens there can be seen."""
+        f = self._screen.frame
+        return f is None or any(_meet(f, o) for o in self._covered())
+
+    def hold(self, on: bool) -> None:
+        """From the question to the yes. What TerpPilot's own windows covered at the question is not compared: nobody could see it."""
+        self._held = (self._covered() or [Rect(-9, -9, 1, 1)]) if on else []
+        self.sight = None
 
     def _keep(self, rows: list[Row]) -> None:
         """Something may lie over a button for a moment. When it is back, it is still the same one."""

@@ -325,7 +325,7 @@ def find(pid: int, title: str = "", app: str = "") -> Acc | None:
     def bare(t: str) -> str:
         return re.sub(r"\W+", " ", t).strip().lower()
     all_, want = windows(), bare(title)
-    family = {pid} | _relatives(pid) if pid else set()
+    family = {pid} | _relatives(pid) - {os.getpid()} if pid else set()       # TerpPilot starts apps, and one in Python looks like a part of it
 
     def fits(w) -> int:
         t = bare(w[3])
@@ -372,7 +372,7 @@ OFF = frozenset(("false", "off", "0", "no", "unchecked", "unticked"))
 HUSH = re.compile(r"\b(?:pass ?(?:word|phrase|code)s?|pin|secret|passwor[dt]|kennwort|contrase\w+|mot de passe|senha|wachtwoord|has[lł]o|parol\w*|пароль|cvv|cvc|token|api key)\b", re.I)
 SHOWN = re.compile(r"(?:(?:your|current|new|old|confirm|repeat|re-?enter) )*(?:pass ?(?:word|phrase|code)|passwort|kennwort|contraseña|mot de passe|senha|wachtwoord|hasło|пароль)\W*", re.I)     # a page's button "show password" makes a plain box of it
 MASK = re.compile(r"[•●*∙◦⚫\u2022\u25cf]+")
-GOOD = ("press", "click", "activate", "dodefault", "jump", "open", "toggle", "select", "check", "uncheck", "switch", "showmenu", "expand", "listitem.select", "item.activate")
+GOOD = ("press", "click", "activate", "dodefault", "jump", "open", "toggle", "select", "check", "uncheck", "switch", "showmenu", "expand", "listitem.select", "item.activate", "clickancestor")
 BROWSERS = re.compile(r"\b(?:firefox|librewolf|waterfox|chrom(?:e|ium)|google-chrome|brave|vivaldi|opera|microsoft-edge|msedge|edge|epiphany|gnome web|falkon|konqueror|zen|tor browser|floorp|midori|qutebrowser|thorium|ungoogled)\b", re.I)
 
 
@@ -478,7 +478,8 @@ class AtspiScreen:
         self._openers: list[Node] = []
         self._shift, self._k = (0.0, 0.0), 1.0      # real place = shift + place in the app * k
         self._info: Any = None          # what the window manager says about this window
-        self._cells: set[Acc] = set()   # of a spreadsheet
+        self._cells: dict[Acc, str] = {}        # of a spreadsheet, and their names
+        self._grid: dict[tuple[Acc, int, int], Acc] = {}
         self._wants_off = False         # only scrolling wants to know what is out of sight
         self.pid, self.kit, self.gtk4, self.qt, self.gecko, self.bundle, self.app, self.is_browser = 0, "", False, False, False, "", "", False
         self._know()
@@ -556,7 +557,7 @@ class AtspiScreen:
     # ---- eyes ----
 
     def read(self) -> None:
-        self._read(1.6 if self.is_browser else 1.1, 900)
+        self._read(1.6 if self.is_browser or "office" in self.bundle else 1.1, 900)
 
     def read_all(self) -> None:
         self._read(5, 4000)
@@ -640,7 +641,7 @@ class AtspiScreen:
     def _tree(self, top: Node, over: list[Node], end: float, most: int) -> bool:
         """Finds what is in sight, level by level. Is something missing? What is not showing is not followed."""
         self._off, self._page, self._pagenode, self._bar, self._panes = [], None, None, None, []
-        self._cells = set()
+        self._cells = {}
         short, seen, budget = False, 0, most * 12
         level = [top] + over
         if over:
@@ -649,7 +650,7 @@ class AtspiScreen:
         clip: dict[int, Rect | None] = {}
         mine: list[Node] = []
         for n in level:
-            if n is top or n.states & SHOWING and n.role not in FRAMES - {69} and n.role != 64 or n.role == 69 and n.states & SHOWING and n.role != 23:
+            if n is top or n.states & SHOWING and (n.role not in FRAMES - {69} or self._loose(n)) and n.role != 64 or n.role == 69 and n.states & SHOWING and n.role != 23:
                 mine.append(n)
         level = mine
         self._url = "" if not self.is_browser else self._url
@@ -698,6 +699,9 @@ class AtspiScreen:
             if seen > budget:
                 nxt, short = nxt[:max(0, budget - seen + len(nxt))], True
             self._first(nxt, end)
+            for n in nxt:
+                if n.role == MENU_BAR and self._loose([*n.above()][-1]):
+                    n.role = 39
             level = []
             for n in nxt:
                 up = n.up
@@ -720,6 +724,10 @@ class AtspiScreen:
             level = [n for n in level if not (n.role in (35, 8, 45) and n.up and n.up.role == COMBO)]
             depth += 1
         return short
+
+    def _loose(self, n: Node) -> bool:
+        """The menus of Electron are open in windows of their own, without a name."""
+        return self.kit == "chromium" and n.role == 23 and not n.name and not n.up
 
     def _hidden_use(self, n: Node) -> bool:
         """Out of sight, but good to know: what a popup offers, and the scroll bars."""
@@ -759,13 +767,21 @@ class AtspiScreen:
             return []
         (left, top), (right, low) = [(functools.reduce(lambda k, c: k * 26 + ord(c) - 64, m[1], 0) - 1, int(m[2]) - 1) for m in at]
         spots = [(y, x) for y in range(top, min(low, top + 60) + 1) for x in range(left, min(right, left + 25) + 1)]
-        cells = {p: Acc(*c) for p, c in zip(spots, ask_all([(n.acc, TABLE, "GetAccessibleAt", "ii", *p) for p in spots], end - time.monotonic())) if not _none(c) and c[1] != NULL}
-        got = ask_all([q for c in cells.values() for q in (_get(c, TEXT, "CharacterCount"), (c, ACC, "GetState", ""))], end - time.monotonic())
-        full = [p for i, p in enumerate(cells) if _or(got[2 * i], 0) or _states(got[2 * i + 1]) & (SELECTED | FOCUSED)]
+        new = [p for p in spots if (n.acc, *p) not in self._grid]
+        self._grid = self._grid if len(self._grid) < 50_000 else {}
+        self._grid.update({(n.acc, *p): Acc(*c) for p, c in zip(new, ask_all([(n.acc, TABLE, "GetAccessibleAt", "ii", *p) for p in new], end - time.monotonic())) if not _none(c) and c[1] != NULL})
+        cells = {p: c for p in spots if (c := self._grid.get((n.acc, *p)))}
+        got = dict(zip(cells, ask_all([_get(c, TEXT, "CharacterCount") for c in cells.values()], end - time.monotonic())))
+        for p, k in got.items():
+            if isinstance(k, No) and not k.late:                        # gone: asked for again the next time
+                self._grid.pop((n.acc, *p), None)
+        full = [p for p, k in got.items() if _or(k, 0)]
         y1, x1 = max([y for y, _ in full], default=top) + 2, max([x for _, x in full], default=left) + 1
-        keep = [c for (y, x), c in cells.items() if y <= max(y1, top + 4) and x <= max(x1, left + 3)][:600]
+        def letters(x: int) -> str:
+            return (letters(x // 26 - 1) if x > 25 else "") + chr(65 + x % 26)
+        keep = {c: f"{letters(x)}{y + 1}" for (y, x), c in cells.items() if y <= max(y1, top + 4) and x <= max(x1, left + 3)}
         self._cells.update(keep)
-        return keep
+        return list(keep)[:600]
 
     def _in_sight(self, n: Node, count: int, end: float) -> list[Acc]:
         """A long list or table is not read from its first row to its last. It is asked what lies at some places on the screen, and then only for what is there."""
@@ -828,7 +844,7 @@ class AtspiScreen:
                     want(_get(n.acc, ACC, "Description"), put(n, "about"))
                     want((n.acc, ACC, "GetAttributes", ""), put(n, "attrs"))
                     continue
-                if self.gecko and n.web and n.role != 29 and not n.name and not n.states & EDITABLE and kind in ("para", "text", None, "other", "row"):
+                if self.gecko and n.web and n.role != 29 and (not n.name or n.role in DOCS) and not n.states & EDITABLE and kind in ("para", "text", None, "other", "row"):
                     want((n.acc, TEXT, "GetText", "ii", 0, -1), put(n, "text"))         # Firefox has the words of a page nowhere else
                 if self.gecko and kind == "popup":
                     want((n.acc, ACC, "GetAttributes", ""), put(n, "attrs"))
@@ -903,6 +919,9 @@ class AtspiScreen:
     def _fit(self, top: Node, place: Rect) -> None:
         """Lays the app's idea of its window over the window manager's. They may count in other units, and a shadow or a title bar may belong to only one of them."""
         t, i = top.frame or Rect(0, 0, 0, 0), self._info
+        if t.w and not self.gtk4 and not os.environ.get("WAYLAND_DISPLAY") and all(0 <= d < 80 for d in (t.x - place.x, t.y - place.y, place.x + place.w - t.x - t.w, place.y + place.h - t.y - t.h)):
+            self._shift, self._k = (0.0, 0.0), 1.0                      # on X11 it knows its place, and the window manager's has a border around it
+            return
         spots = [r for r in (getattr(i, "surface", None), place, getattr(i, "buffer", None)) if r]
         k = getattr(i, "scale", None)
         if t.w and any(abs(r.w - t.w) <= 2 for r in spots):
@@ -972,7 +991,13 @@ class AtspiScreen:
         def wrote(n: Node) -> str:
             s = n.text or ""
             if HOLE in s:
-                parts = iter([" ".join(words(k)) for k in n.kids])
+                def inner(k: Node, depth: int = 0) -> str:              # the paragraphs of an editor
+                    if not k.states & EDITABLE or depth > 9:
+                        return " ".join(words(k))
+                    own = iter(k.kids)
+                    return re.sub(HOLE, lambda _: inner(o, depth + 1) if (o := next(own, None)) else "", k.text) if k.text else "".join(inner(o, depth + 1) for o in k.kids) or k.name
+                s = re.sub(f"{HOLE}(?={HOLE})", HOLE + "\n", s) if n.role == 85 or n.role == 61 and n.states & MULTI_LINE else s
+                parts = iter([inner(k) for k in n.kids])
                 s = "\n".join(p for p in (re.sub(HOLE, lambda _: next(parts, ""), s)).split("\n")) if s.strip(HOLE + "\n ") or n.kids else ""
             return s.rstrip("\n") if n.web else s
 
@@ -991,7 +1016,7 @@ class AtspiScreen:
             if n.role == SECRET:
                 return add(n, "field", n.label or name or flat(n.about) or flat(n.attrs.get("placeholder-text", "")) or "password", secret=True)
             if n.acc in self._cells:
-                return add(n, "field", name, n.text or "", n.attrs.get("Formula", ""), True if n.states & (SELECTED | FOCUSED) else None)
+                return add(n, "field", self._cells[n.acc], n.text or "", n.attrs.get("Formula", ""), True if n.states & (SELECTED | FOCUSED) else None)
             if any(k.acc in self._cells for k in n.kids[:1]):
                 for k in n.kids:
                     walk(k)
@@ -1030,8 +1055,8 @@ class AtspiScreen:
                 value = wrote(n)
                 if n.role == 52 and not value and n.num:
                     value = f"{n.num['now']:g}"
-                if n.role == 12 and n.kids and not value.strip(HOLE):            # a date in a page: one part for each number
-                    kind, value = "field", "/".join(v for k in n.kids if k.role == 52 and (v := k.attrs.get("valuetext", "")))
+                if n.role == 12 and n.web and n.kids:            # a date in a page: one part for each number
+                    kind, value = "field", "/".join(v for k in n.below() if k.role == 52 and (v := k.attrs.get("valuetext", "")))
                 if value and len(value) > 1 and MASK.fullmatch(value) or n.web and kind == "field" and SHOWN.fullmatch(n.label or name or hint) or self.gtk4 and (not value and n.chars or kind == "field" and HUSH.search(f"{n.label} {name} {hint} {n.about}")):       # dots, or it says how long the text is but not what it is
                     return add(n, "field", n.label or name or "password", secret=True)
                 if n.web and not hint and name == flat(n.about):
@@ -1072,7 +1097,7 @@ class AtspiScreen:
                 chosen = bool(n.states & (CHECKED | PRESSED)) if not (kind == "checkbox" and n.role == 130) else bool(n.states & (CHECKED | PRESSED | ACTIVE))
             elif kind in ("tab", "row"):
                 chosen = True if n.states & SELECTED or kind == "row" and n.states & CHECKED else False if kind == "tab" else None
-            elif kind == "button" and n.states & PRESSED:
+            elif kind == "button" and n.states & (PRESSED | CHECKED if n.role == 62 else PRESSED):
                 chosen = True
             if kind == "progress":
                 v = n.num or {}
@@ -1218,7 +1243,8 @@ class AtspiScreen:
         if was and self._state(was) & FOCUSED and not self._role(was) in DOCS:
             return was
         import dbus
-        got = ask_all([(self.acc, COLL, "GetMatches", "(aiia{ss}iaiiasib)uib", dbus.Struct((dbus.Array([FOCUSED, 0], "i"), 1, dbus.Dictionary({}, "ss"), 1, dbus.Array([0, 0, 0, 0], "i"), 1, dbus.Array([], "s"), 1, False)), dbus.UInt32(1), 20, True)], 1.0)[0]
+        # LibreOffice would look at every cell of a sheet for this, and there are a thousand million
+        got = None if "office" in self.bundle else ask_all([(self.acc, COLL, "GetMatches", "(aiia{ss}iaiiasib)uib", dbus.Struct((dbus.Array([FOCUSED, 0], "i"), 1, dbus.Dictionary({}, "ss"), 1, dbus.Array([0, 0, 0, 0], "i"), 1, dbus.Array([], "s"), 1, False)), dbus.UInt32(1), 20, True)], 1.0)[0]
         if not _none(got):
             hits = _refs(got)
             roles = ask_all([(h, ACC, "GetRole", "") for h in hits], .5)
@@ -1317,6 +1343,8 @@ class AtspiScreen:
 
     def _never_secret(self) -> Acc | None:
         """The cursor may be in a password box without anybody having said so. Nothing is ever typed there."""
+        if self._cells:                         # a spreadsheet has none, and looking for the cursor takes it half a second. Its password questions are windows of their own
+            return None
         f = self._focused()
         if not f:
             return None
@@ -1334,7 +1362,7 @@ class AtspiScreen:
         if _none(got):
             return []
         names = [g[0] for g in got]
-        if names and not all(re.search(r"\w", n) for n in names):          # Firefox gives signs here instead of names
+        if names and (self.gecko or not all(names)):            # Firefox gives the shortcuts here instead of the names
             names = [_or(v, "") for v in ask_all([(a, ACT, "GetName", "i", i) for i in range(len(names))], .6)]
         return [n.lower().replace(" ", "").replace("_", "") for n in names]
 
@@ -1451,7 +1479,8 @@ class AtspiScreen:
         if self.gtk4:               # margins count twice there, so things are a little further up and left than it says
             x, y = max(f.x + 2, x - round(6 * self._k)), y - min(round(6 * self._k), f.h // 4)
         else:
-            hit = ask_all([(self.acc, COMP, "GetAccessibleAtPoint", "iiu", round((x - self._shift[0]) / self._k), round((y - self._shift[1]) / self._k), 0)], .5)[0]
+            within = self._pagenode.acc if n.web and self._pagenode and self.kit == "chromium" else self.acc           # from its window it does not look into the page
+            hit = ask_all([(within, COMP, "GetAccessibleAtPoint", "iiu", round((x - self._shift[0]) / self._k), round((y - self._shift[1]) / self._k), 0)], .5)[0]
             if not _none(hit) and hit[1] != NULL and not self._leads(Acc(*hit), n.acc):
                 raise Trouble(f"something else lies over {quote(row.name)}")
         hands.click(x, y)
@@ -1596,7 +1625,7 @@ class AtspiScreen:
                 hands.key("delete")
         else:
             hands.key("ctrl+end")
-        self._typed(gap + value if add else value, row.kind == "area")
+        self._typed((gap + value if add else value).replace("\t", "    "), row.kind == "area")        # a tab would leave the box, and a space behind it would press what comes next
         if shows(1.5) or written():
             return
         raise Trouble(f"{quote(row.name)} does not show the text that was written")
@@ -1622,9 +1651,9 @@ class AtspiScreen:
             raise Trouble(f"{quote(row.name)} does not show what was written")
 
     def _date(self, row: Row, n: Node, value: str) -> None:
-        """A date in a page of Firefox: a small box for each number, in the order of the user's country."""
+        """A date in a page: a small box for each number, in the order of the user's country."""
         m = re.fullmatch(r"\s*(\d{4})-(\d{1,2})-(\d{1,2})\s*", value)
-        parts = [k for k in n.kids if k.role == 52]
+        parts = [k for k in n.below() if k.role == 52]
         if not m or len(parts) != 3:
             raise Trouble(f"{quote(row.name)} needs a date like 2031-05-06" if len(parts) == 3 else f"{quote(row.name)} can't be written by me")
         year = next((k for k in parts if len(k.attrs.get("valuetext", "")) == 4 or re.match(r"(?i)y|j[aä]|a[nñ]|å", k.name)), None)
@@ -1690,7 +1719,7 @@ class AtspiScreen:
         if self.gtk4 and self._state(n.acc) & EXPANDED:                 # it may be sliding shut from the last time
             self._soon(lambda: not self._state(n.acc) & EXPANDED, .5)
         if not offers and not self._state(n.acc) & EXPANDED:            # it has to be opened to say what it offers
-            self._do(n.act, ("press", "click", "showmenu", "dodefault", "activate", "expand"))
+            self._do(n.act, ("press", "click", "open", "showmenu", "dodefault", "activate", "expand"))
             opened = True
         if not offers:
             end = time.monotonic() + 1.2
@@ -1701,7 +1730,7 @@ class AtspiScreen:
         def close() -> None:
             if opened or self._state(n.acc) & EXPANDED:
                 if self._state(n.act) & (EXPANDED | PRESSED) or self._state(n.acc) & EXPANDED:
-                    self._do(n.act, ("press", "click", "showmenu", "dodefault"))
+                    self._do(n.act, ("press", "click", "open", "close", "showmenu", "dodefault"))
             shut()
 
         def shut() -> None:
@@ -1748,7 +1777,7 @@ class AtspiScreen:
         if self.hands:                                                  # as a person does it with keys
             hands = self._front()
             if not opened and not self._state(n.acc) & EXPANDED:
-                self._do(n.act, ("press", "click", "showmenu", "dodefault"))
+                self._do(n.act, ("press", "click", "open", "close", "showmenu", "dodefault"))
                 time.sleep(.15)
             if n.web:
                 hands.type(hit[0])
@@ -1863,7 +1892,7 @@ class AtspiScreen:
             if i:
                 if self.stopped():
                     raise Halt()
-                self.hands.key("shift+enter" if lines else "space")
+                self.hands.key(("enter" if "office" in self.bundle else "shift+enter") if lines else "space")
             for at in range(0, len(line), 80):
                 if self.stopped():
                     raise Halt()
@@ -1946,12 +1975,54 @@ class AtspiScreen:
             f = self._focus
             if parts and not (f and self._marked(f) and self._role(f) not in DOCS):
                 return flat(" ".join(_or(t, "").replace(HOLE, "") for t in ask_all([(a, TEXT, "GetText", "ii", s, e) for a, s, e in parts], .8)))
+        if len(marks := self._paragraphs(marked=True)) > 1:
+            return "\n".join(t for _, t in marks)
         h = self._holder()
         return h[3].replace(HOLE, "") if h else ""
+
+    def _paragraphs(self, marked: bool = False) -> list[tuple[Acc, str]]:
+        """LibreOffice has a box for each paragraph of a letter that is in sight: all of them with their text, or those that are selected with what is selected in them."""
+        if "office" not in self.bundle:
+            return []
+        try:
+            self.read()
+        except Trouble:
+            return []
+        with self._lock:
+            all_ = [n.acc for r in self.rows if r.kind == "area" and not r.secret and (n := self._nodes.get(r.id)) and n.role in (73, 83)]
+        if not marked:
+            return [(a, _or(v, "")) for a, v in zip(all_, ask_all([(a, TEXT, "GetText", "ii", 0, -1) for a in all_], .8))]
+        spots = [(a, m) for a in all_ if (m := self._marked(a))]
+        return [(a, _or(v, "")) for (a, _), v in zip(spots, ask_all([(a, TEXT, "GetText", "ii", *m) for a, m in spots], .8))]
+
+    def _replace_paragraphs(self, text: str) -> Callable[[], None]:
+        """Several paragraphs at once: typed over them, and taken back with the program's own undo."""
+        def now() -> list[str]:
+            return [t for _, t in self._paragraphs()]
+        was = now()
+        hands = self._front("the selected text can't be changed here")
+        self._typed(text)
+        if not self._soon(lambda: _joined(text) in _joined(" ".join(now())), 1.5):
+            raise Unsure(f"{self.app} does not show the new text as I wrote it")
+        new = now()
+
+        def back() -> None:
+            self._check()
+            if now() != new:
+                raise Trouble("that text was changed since I wrote it, so I left it alone")
+            self._front()
+            for _ in range(20 + 2 * text.count("\n")):
+                hands.key("ctrl+z")
+                if self._soon(lambda: now() == was, .1):
+                    return
+            raise Unsure("the window does not show the old text")
+        return back
 
     def replace(self, text: str) -> Callable[[], None]:
         self._check()
         self._never_secret()
+        if len(self._paragraphs(marked=True)) > 1:
+            return self._replace_paragraphs(text)
         h = self._holder()
         if not h:
             raise Trouble("nothing is selected")
@@ -1965,7 +2036,7 @@ class AtspiScreen:
         def put(at: int, end: int, new: str) -> None:
             self._never_secret()
             got = ask_all([(a, EDIT, "DeleteText", "ii", at, end)], 1.0)[0]
-            if got is True and all_() == before[0][:at] + before[0][end:]:
+            if got is True and self._soon(lambda: all_() == before[0][:at] + before[0][end:], .5 if self.gecko else 0):
                 if new:
                     ask_all([(a, EDIT, "InsertText", "isi", at, new, self._long(new))], 1.0)
                     ask_all([(a, TEXT, "SetCaretOffset", "i", at + len(new))], .3)
@@ -2153,7 +2224,7 @@ class AtspiScreen:
 
     # ---- menus ----
 
-    def _read_menus(self) -> None:
+    def _read_menus(self, wait: float = .8) -> None:
         with self._lock:
             if self._menus is not None and (time.monotonic() - self._menus_at < 30 or not self._bar):
                 return
@@ -2161,7 +2232,7 @@ class AtspiScreen:
             if not bar:
                 self._menus = self._menus or []
                 return
-            end = time.monotonic() + .8
+            end = time.monotonic() + wait
             out: list[tuple[list[str], str, Acc, int, tuple]] = []
             level = [((i,), [], a) for i, a in enumerate(_refs(ask_all([(bar, ACC, "GetChildren", "")], .5)[0]))]
             for depth in range(6):
@@ -2185,7 +2256,7 @@ class AtspiScreen:
                 level = nxt[:900]
             out.sort(key=lambda m: m[4])
             self._menus = [m[:4] for m in out]
-            self._menus_at = time.monotonic() if time.monotonic() < end else time.monotonic() - 27        # an unfinished list is made again soon
+            self._menus_at = time.monotonic() - (0 if time.monotonic() < end else 27)        # an unfinished list is made again soon
 
     def _labelled(self, a: Acc) -> str:
         got = _or(ask_all([(a, ACC, "GetRelationSet", "")], .4)[0], [])
@@ -2226,6 +2297,10 @@ class AtspiScreen:
         path = [str(p) for p in path]
         if self._bar and self._menus:
             hit = self._pick(path, [(m[0], m) for m in self._menus])
+            if not hit and time.monotonic() - self._menus_at > 1:       # a busy program had not told all of them, or it has others now
+                self._menus = None
+                self._read_menus(3)
+                hit = self._pick(path, [(m[0], m) for m in self._menus or []])
             if hit:
                 _, _, a, _ = hit
                 if hit[0][-1] != path[-1] and _sly(path[-1], hit[0][-1]):
@@ -2239,7 +2314,7 @@ class AtspiScreen:
                 if got is False:
                     raise Trouble(f"the menu command {quote(path[-1])} could not be chosen")
                 return
-        if self.gecko and self._lazy_menu(path):
+        if self.kit in ("gecko", "chromium") and self._lazy_menu(path):
             return
         if not self._openers and not self.rows:
             self.read()
@@ -2248,7 +2323,7 @@ class AtspiScreen:
         raise Trouble(f"there is no menu command {quote(path[-1])} there")
 
     def _lazy_menu(self, path: list[str]) -> bool:
-        """Firefox and Thunderbird have a menu bar also when it is hidden, but they only fill a menu when it opens."""
+        """Firefox and Thunderbird have a menu bar also when it is hidden, but they only fill a menu when it opens. Electron opens each one in a window of its own."""
         level, bar = [self.acc], None
         for _ in range(4):
             got = ask_all([q for a in level for q in ((a, ACC, "GetRole", ""), (a, ACC, "GetChildren", ""))], .6)
@@ -2259,8 +2334,12 @@ class AtspiScreen:
         at, opened = bar, 0
 
         def named(a: Acc, name: str) -> tuple[Acc, str] | None:
-            kids = _refs(ask_all([(a, ACC, "GetChildren", "")], .5)[0])[:200]
-            names = [flat(_or(v, "")) for v in ask_all([_get(k, ACC, "Name") for k in kids], .5)]
+            if a != bar and self.kit == "chromium":
+                self._read(.6, 700)
+                kids = [n.acc for n in self._nodes.values() if n.role in MENUS and self._loose([n, *n.above()][-1])]
+            else:
+                kids = _refs(ask_all([(a, ACC, "GetChildren", "")], .5)[0])[:200]
+            names = [re.sub(r"\s+(?:(?:Ctrl|Alt|Shift|Super|Meta)\+)+\S+$|\s+F\d{1,2}$", "", flat(_or(v, ""))) for v in ask_all([_get(k, ACC, "Name") for k in kids], .5)]
             return next((x for x in zip(kids, names) if x[1] == name), None) or next((x for x in zip(kids, names) if _joined(x[1]) == _joined(name) != ""), None)
 
         def close() -> None:

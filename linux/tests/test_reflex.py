@@ -733,9 +733,15 @@ def test_fast():
 
 
 def test_ticks_and_lists_by_their_names():
-    s = FakeScreen([row(1, "checkbox", "Gift wrap", selected=False), row(2, "popup", "Country", "Germany"), row(3, "button", "Order")])
+    s = Screen(rows(("checkbox", "Gift wrap", dict(selected=False)), ("popup", "Country"), ("button", "Order")))
     for said, want in (("tick gift wrap", (1, "on")), ("untick the gift wrap box", (1, "off")), ("check Gift Wrap", (1, "on")), ("set the country to Spain", (2, "Spain")), ("change country to New Zealand", (2, "New Zealand"))):
-        got = match(said, s, FakeDesktop(s))
+        got = reflex.match(said, s, Desk())
         assert [(g["do"], g["id"], g["value"]) for g in got] == [("set", *want)], said
     for said in ("check the order", "check my mail", "set the order to fast"):
-        assert not any(g["do"] == "set" for g in match(said, s, FakeDesktop(s)) or []), said
+        assert not any(g["do"] == "set" for g in reflex.match(said, s, Desk()) or []), said
+
+
+def test_a_box_by_its_name_without_the_word_box():
+    s = Screen(rows(("field", "Name"), ("area", "Notes")), cursor=1)
+    step = reflex.match("type eggs and milk in notes", s, Desk())[0]
+    assert (step["do"], step.get("id"), step.get("value")) == ("set", 2, "eggs and milk")

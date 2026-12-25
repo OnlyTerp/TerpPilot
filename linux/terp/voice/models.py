@@ -22,7 +22,7 @@ MB = 1_000_000
 
 @dataclass(frozen=True)
 class Model:
-    use: str                            # vad, ears, voice
+    use: str                            # vad, stop, ears, voice
     title: str                          # for the settings window and the installer
     size: int                           # bytes to download
     sha256: str
@@ -35,6 +35,7 @@ class Model:
 EU = tuple("en de es fr it pt nl pl ru uk cs sk sl hr bg da sv fi et lv lt hu ro el mt".split())
 CATALOG: dict[str, Model] = {
     "vad": Model("vad", "Tells a voice from other sounds", 643854, "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6", "asr-models/silero_vad.onnx", "file", (), "MIT"),
+    "stop": Model("stop", "Hears the word stop at once, English", 17626723, "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a", "kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2", "keyword", ("en",), "Apache-2.0"),
     "parakeet": Model("ears", "Best for English", 482424266, "624433efdbb37737d72289eb1fe3e192c0adbb7b4a66dab2df99025bd96f887a", "asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2", "nemo", ("en",), "CC-BY-4.0"),
     "parakeet-many": Model("ears", "25 European languages", 488140271, "46d1344b2f1ec4caf879625f21cba990e52b45832405c4ac4cac3172e5fbf3f9", "asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2", "nemo", EU, "CC-BY-4.0"),
     "moonshine-base": Model("ears", "English, half the size", 250807309, "21870cecaa2e44e4e2bf63e02d1072bed183ccd10284871353bd9d24dad14e5e", "asr-models/sherpa-onnx-moonshine-base-en-int8.tar.bz2", "moonshine", ("en",), "MIT"),

@@ -61,7 +61,7 @@ def web(desk) -> None:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     at = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "applications"
     at.mkdir(parents=True, exist_ok=True)
-    more = "" if program == "firefox" else " --no-sandbox --no-first-run --no-default-browser-check --no-proxy-server --password-store=basic --disable-gpu --disable-background-networking"
+    more = "" if program == "firefox" else f" --no-sandbox --no-first-run --no-default-browser-check --no-proxy-server --password-store=basic --disable-gpu --disable-background-networking --user-data-dir={at.parent}/web"
     (at / "google-chrome.desktop").write_text(f"[Desktop Entry]\nType=Application\nName=Google Chrome\nExec={program}{more} %U\nCategories=Network;WebBrowser;\nMimeType=text/html;x-scheme-handler/https;x-scheme-handler/http;\n")
     url = f"http://127.0.0.1:{server.server_port}/"
     def shows(s, words):

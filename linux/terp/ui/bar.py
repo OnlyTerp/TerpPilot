@@ -833,7 +833,7 @@ class Bar:
             self.before = self._active()
         self.win.set_accept_focus(on)
         if on:
-            look.GLib.idle_add(self._take)
+            look.GLib.idle_add(self._take, priority=look.GLib.PRIORITY_DEFAULT)         # before anything is drawn: the user types already
         elif self.before and look.KIND == "x11":
             try:
                 from gi.repository import GdkX11

@@ -194,7 +194,7 @@ class Keymap:
 
 def _run(*cmd: str) -> str:
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=2, stdin=subprocess.DEVNULL).stdout
+        return subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=2, stdin=subprocess.DEVNULL).stdout
     except (OSError, subprocess.SubprocessError):
         return ""
 
@@ -234,7 +234,7 @@ def _settings() -> tuple[str, str, str, str]:
         return ",".join(a for a, _ in split), ",".join(b for _, b in split), "", ""
     if "kde" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower():
         try:
-            text = open(os.path.expanduser(os.path.join(os.environ.get("XDG_CONFIG_HOME") or "~/.config", "kxkbrc")), encoding="utf-8").read()
+            text = open(os.path.expanduser(os.path.join(os.environ.get("XDG_CONFIG_HOME") or "~/.config", "kxkbrc")), encoding="utf-8", errors="replace").read()
             f = {k: v.strip() for k, v in re.findall(r"^(\w+)=(.*)$", text, re.M)}
             if f.get("LayoutList") and f.get("Use", "true") == "true":
                 return f["LayoutList"], f.get("VariantList", ""), f.get("Model", ""), f.get("Options", "")
@@ -249,7 +249,7 @@ def _settings() -> tuple[str, str, str, str]:
             return f["layout"], f.get("variant", ""), f.get("model", ""), f.get("options", "")
     for path, pattern in (("/etc/X11/xorg.conf.d/00-keyboard.conf", r'Option\s+"Xkb(\w+)"\s+"([^"]*)"'), ("/etc/default/keyboard", r'^XKB(\w+)="?([^"\n]*)"?'), ("/etc/vconsole.conf", r'^XKB(\w+)="?([^"\n]*)"?')):
         try:
-            f = {k.lower(): v for k, v in re.findall(pattern, open(path, encoding="utf-8").read(), re.M)}
+            f = {k.lower(): v for k, v in re.findall(pattern, open(path, encoding="utf-8", errors="replace").read(), re.M)}
         except OSError:
             continue
         if f.get("layout"):

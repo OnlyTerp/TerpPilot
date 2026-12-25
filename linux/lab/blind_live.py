@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -18,7 +19,7 @@ DISPLAY = os.environ.get("TERP_LAB_DISPLAY", ":250")
 
 def inside() -> int:
     from fake import FakeBrain, FakeServices, lines
-    from terp import ui
+    from terp import gate, ui
     from terp.core import Rect
     from terp.desktops import pick
     from terp.eyes import Eyes
@@ -26,7 +27,9 @@ def inside() -> int:
     home, desk, bad = Path(tempfile.mkdtemp()), pick(), 0
     eyes, asked, events, says = Eyes(desk), [], [], [True]
     eyes.warm()
-    marks = ui.UI({}) if "marks" in sys.argv else None            # with the real pointer, outline and numbers over the window
+    marks = ui.Ui({}) if "marks" in sys.argv else None            # with the real bar, pointer, outline and numbers over the window
+    if marks:
+        threading.Thread(target=marks.run, daemon=True).start()
 
     def tell(what, **more):
         events.append((what, more))
@@ -43,11 +46,24 @@ def inside() -> int:
                 marks.numbers(more["frames"])
 
     def approve(q):
+        if marks:
+            marks.ask(q, lambda yes: None)
         asked.append(q)
         time.sleep(.5)
-        return says[0]() if callable(says[0]) else says[0]
-    brain = FakeBrain(name="scripted")
-    pilot = Pilot(desk, FakeServices(), lambda: brain, lambda web: brain, sight=eyes.sight, approve=approve, emit=tell)
+        yes = says[0]() if callable(says[0]) else says[0]
+        if marks:
+            marks.show("working", goal="x")
+        return yes
+    brain, prints = FakeBrain(name="scripted"), []
+
+    class Gate:
+        """The real one. It keeps what a yes was bound to, to show what was different."""
+        def __getattr__(self, name): return getattr(gate, name)
+
+        def fingerprint(self, *a):
+            prints.append(gate.fingerprint(*a))
+            return prints[-1]
+    pilot = Pilot(desk, FakeServices(), lambda: brain, lambda web: brain, gate=Gate(), sight=eyes.sight, approve=approve, emit=tell)
 
     def start(*more):
         state = home / f"{time.time_ns()}.json"
@@ -63,6 +79,9 @@ def inside() -> int:
         before, says[0] = seen()["log"], yes
         asked.clear(), events.clear()
         brain.answers[:] = answers
+        prints.clear()
+        if marks:
+            marks.show("working", goal=goal)
         t = time.monotonic()
         o = pilot.run(goal, quick=not answers)
         ms = 1000 * (time.monotonic() - t)
@@ -70,7 +89,9 @@ def inside() -> int:
         new = seen()["log"][len(before):]
         fine = new == did and (not asked if asks is None else len(asked) == 1 and asks in asked[0]) and (status is None or (o.status if o else None) == status) and (text is None or seen()["text"] == text)
         bad += not fine
-        print(f"{'ok  ' if fine else 'BAD '} {ms:6.0f} ms  {goal!r}: did {new}, asked {asked}, {(o.status, o.say) if o else None}" + ("" if fine else f"\n     rows {[(r.id, r.kind, r.label) for r in pilot.screen.rows]}\n     wrong {pilot.wrong!r}"), flush=True)
+        print(f"{'ok  ' if fine else 'BAD '} {ms:6.0f} ms  {goal!r}: did {new}, asked {asked}, {(o.status, o.say) if o else None}" + ("" if fine else f"\n     rows {[(r.id, r.kind, r.label) for r in pilot.screen.rows]}\n     {type(pilot.screen).__name__} {pilot.screen.app!r} {pilot.screen.title!r} {eyes.why!r} {desk.hidden()} wrong {pilot.wrong!r}"), flush=True)
+        if not fine and len(prints) > 1 and prints[0] != prints[-1]:
+            print("     bound to", prints[0], "\n     and then", prints[-1])
         return o
     p, seen = start()
     try:
@@ -103,10 +124,11 @@ def inside() -> int:
         go("where is export", [], status="done")
         go("click save", ["Save"])
         id_ = lambda name: next(r.id for r in pilot.screen.rows if r.label == name)
-        go("take one step back, then tell me", ["Undo step"], None, "done", True, lines({"do": "click", "id": id_("Undo step")}, {"do": "done", "say": "Done.", "expect": [{"shows": "Done: Undo step"}]}))
+        go("step back in this picture of mine", ["Undo step"], None, "done", True, lines({"do": "click", "id": id_("Undo step")}, {"do": "done", "say": "Done.", "expect": [{"shows": "Done: Undo step"}]}))
         go("delete it", ["Delete picture"], "Delete picture", "done", True, lines({"do": "click", "id": id_("Delete picture")}, {"do": "done", "say": "Gone.", "expect": [{"shows": "Done: Delete picture"}]}))
         desk.hands.click(desk.current().frame.x + 200, desk.current().frame.y + 420)
         go("write hello in it", [], None, "done", True, lines({"do": "type", "text": "hello"}, {"do": "done", "say": "Written.", "expect": [{"shows": "hello"}]}), text="hello")
+        (Path(os.environ.get("TERP_LAB_TO", str(home))) / "hello.png").write_bytes(desk.picture()[0])
         # Terp's own bar over a button: neither its words nor a click on it belong to this window
         if hasattr(desk.comp, "own_frames"):
             desk.own_frames = lambda at=desk.current().frame: [Rect(at.x + 40, at.y + 80, 260, 90)]

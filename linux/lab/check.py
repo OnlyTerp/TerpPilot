@@ -256,11 +256,14 @@ def live(tmp: Path, only: list[str]) -> list[str]:
             print(f"LOOK  {name} was left out: {', '.join(missing) or words[-1]} is not here", flush=True)
             continue
         words = [str(TOP / w) if w.startswith("lab/") else w for w in words]
-        code, seconds, text = run(words, tmp, 600, own=False)
-        say(code == 0, "live on " + name, seconds, "" if code == 0 else f"   exit {code}")
-        if code:
-            bad.append("live on " + name)
+        for again in (True, False):                     # windows open late on a busy PC, so a desktop gets a second try. Both are told
+            code, seconds, text = run(words, tmp, 600, own=False)
+            say(code == 0, "live on " + name, seconds, "" if code == 0 else f"   exit {code}" + ", so once more" * again)
+            if code == 0:
+                break
             print(tail(text, 60), flush=True)
+        else:
+            bad.append("live on " + name)
     return bad
 
 

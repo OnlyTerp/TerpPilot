@@ -9,7 +9,7 @@ class Practice:
         self.to, self.log = to, []
         w = self.w = tk.Tk(className="PracticePaint")
         w.title("Sure?" if sure else "Practice paint")
-        w.geometry("560x260+300+200" if sure else "760x560+300+200")
+        w.geometry("560x260+300+60" if sure else "760x560+300+60")
         w.configure(bg="#ececec")
         if sure:
             tk.Label(w, text="All of your pictures will be lost for good.", bg="#ececec", font=("DejaVu Sans", 12)).place(x=60, y=60)

@@ -14,6 +14,7 @@ import os
 import queue
 import re
 import ssl
+import tempfile
 import threading
 import time
 import unicodedata
@@ -26,6 +27,7 @@ from . import models
 
 RATE, WINDOW = 16000, 512               # the model that tells voices looks at 32 ms at a time
 READ = 5                                # quiet windows until the model starts reading
+STOPS = 16, 40                          # loud windows in a phrase that is nothing but "stop", and in one that may be, if the model for sentences cannot read it either
 SURE = 7                                # loud windows until it is somebody talking and not a click
 BEFORE = 12                             # windows kept from before it was loud: soft beginnings
 LONGEST = 22 * RATE                     # after so much it is read in parts
@@ -352,17 +354,52 @@ class Gate:
         return voice and level > max(.0015, 1.3 * floor if not top and len(self.lately) > 60 else 0, .15 * top), level
 
 
+class Spot:
+    """Knows one word, "stop", and hears it where the model for sentences writes "Dump" or "Sup". A small model of its own, 5 MB."""
+
+    def __init__(self):
+        import sherpa_onnx as so
+        f = lambda what: models.find("stop", what + "*.int8.onnx")
+        with tempfile.NamedTemporaryFile("w", suffix=".txt") as t:
+            t.write("▁ST O P\n")
+            t.flush()
+            self.model = so.KeywordSpotter(tokens=models.find("stop", "tokens.txt"), encoder=f("encoder"), decoder=f("decoder"), joiner=f("joiner"), num_threads=1, keywords_file=t.name, keywords_score=1.0, keywords_threshold=.25)
+        self.begin()
+
+    def begin(self) -> None:
+        self.stream = self.model.create_stream()
+
+    def hears(self, sound) -> bool:
+        self.stream.accept_waveform(RATE, sound)
+        got = False
+        while self.model.is_ready(self.stream):
+            self.model.decode_stream(self.stream)
+            if self.model.get_result(self.stream):
+                got = True
+                self.model.reset_stream(self.stream)
+        return got
+
+
+def spot(settings: dict) -> Spot | None:
+    """Only for who speaks English, and has fetched it."""
+    try:
+        return Spot() if settings.get("language", "en") in ("en", "") and models.have("stop") else None
+    except Exception:                   # another version of sherpa-onnx, a file that is missing: the big model hears "stop" too, only not as well
+        return None
+
+
 class Ears:
     """feed() gets 20 ms at a time. heard(text, final), begins(): somebody is really talking now. nothing(): there were no words in it. note(text): for the user."""
 
-    def __init__(self, heard: Callable[[str, bool], None], settings: dict | None = None, begins: Callable[[], None] = lambda: None, nothing: Callable[[], None] = lambda: None, note: Callable[[str], None] = lambda t: None, reading: Callable[[], None] = lambda: None):
+    def __init__(self, heard: Callable[[str, bool], None], settings: dict | None = None, begins: Callable[[], None] = lambda: None, nothing: Callable[[], None] = lambda: None, note: Callable[[str], None] = lambda t: None, reading: Callable[[], None] = lambda: None, spotted: Callable[[], None] = lambda: None):
         self.heard, self.begins, self.nothing, self.note, self.reading, self.settings = heard, begins, nothing, note, reading, dict(settings or {})
+        self.spotted = spotted          # the word "stop" was in it, alone or in a sentence: comes while somebody still talks
         self.names: list[str] = []
         self.soon = False               # is the voice talking? Then begins() comes earlier: it only holds its breath
         self.sound: queue.Queue = queue.Queue(maxsize=1500)         # half a minute
         self.jobs, self.model, self.spare, self.failed, self.fell = Latest(), None, None, "", 0.0
         self.ready, self.lock, self.up, self.holding, self.took = threading.Event(), threading.Lock(), False, False, .3
-        self.talking, self.level, self.began = False, 0.0, 0.0
+        self.talking, self.level, self.began, self.still = False, 0.0, 0.0, 0          # still: quiet windows since somebody talked
         self.last: dict = {}            # of the latest sentence: ended, told (monotonic seconds), took: for the tests and the doctor
 
     def warm(self) -> None:
@@ -458,7 +495,7 @@ class Ears:
     def _listen(self, sound: queue.Queue, jobs: Latest) -> None:
         if np is None:
             return
-        gate, rest = Gate(), np.zeros(0, np.float32)
+        gate, rest, spots, stop = Gate(), np.zeros(0, np.float32), spot(self.settings), False
         before, phrase = collections.deque(maxlen=BEFORE), []
         loud, quiet, begun = 0, 0, False
         top, held, turn, kept, text, read_at, asked, last = 0.0, False, 0, "", None, -1, 0, 0.0
@@ -496,8 +533,11 @@ class Ears:
                     if held is None:                    # the key was let go: that was all of it
                         held = False
                         over(text)
-                    elif said:
-                        tell(self.heard, core.flat(kept + " " + said), False)
+                    else:
+                        if stop and not kept and loud <= STOPS[1] and len(words(said)) < 3 and "stop" not in words(said):
+                            text = said = "Stop."
+                        if said:
+                            tell(self.heard, core.flat(kept + " " + said), False)
                 continue
             if isinstance(got, str):
                 if got == "hold":
@@ -523,13 +563,16 @@ class Ears:
             while len(rest) >= WINDOW:
                 window, rest = rest[:WINDOW], rest[WINDOW:]
                 talking, level = gate.talks(window, top)
-                self.level = level
+                self.level, self.still = level, 0 if talking else self.still + 1
                 if not phrase and not held:
                     before.append(window)
                     loud = loud + 1 if talking else 0
                     if loud >= 2:
                         phrase, quiet, self.talking, self.began, last = list(before), 0, True, at, at
-                        turn, begun = turn + 1, False
+                        turn, begun, stop = turn + 1, False, False
+                        if spots:
+                            spots.begin()
+                            spots.hears(np.concatenate(phrase))
                     continue
                 phrase.append(window)
                 top = max(top * .998, level if talking else 0)
@@ -542,6 +585,12 @@ class Ears:
                         tell(self.begins)
                 else:
                     quiet += 1
+                if spots and not held and (spots.hears(window) or quiet == READ and loud <= STOPS[0] and spots.hears(np.zeros(RATE // 2, np.float32))):     # it answers a third of a second late, so a short one is pushed through
+                    stop = True
+                    tell(self.spotted)
+                if stop and quiet >= READ and not kept and 2 < loud <= STOPS[0]:       # and nothing else was said
+                    over("Stop.")
+                    continue
                 gap = max(12, int(3 * self.took / .032))        # as often as the PC can take
                 if loud >= SURE and quiet < 2 and len(phrase) - max(asked, BEFORE) >= gap and jobs.idle and self.ready.is_set():
                     ask(False, list(phrase))

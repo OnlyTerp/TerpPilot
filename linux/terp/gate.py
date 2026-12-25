@@ -214,7 +214,7 @@ def _known(*names: str) -> re.Pattern:
 
 # Whatever is typed into a terminal can run as a command, so each piece of typing there needs a yes, not only Enter. A launcher runs what it is given, too, and nobody sees into another PC.
 _SHELL = _known(r"[\w-]*terminal[\w-]*", r"terminal\.\w+", r"ptyxis[\w.-]*", r"kgx", r"org\.gnome\.console", r"console", r"konsole[\w-]*", r"yakuake", r"guake(?:-\w+)?", r"tilix(?:-\w+)?", r"terminator", r"kitty", r"alacritty", r"foot(?:client|server)?", r"(?:org\.wezfurlong\.)?wezterm[\w-]*", r"[ux]*xterm(?:-\w+)?", r"u?rxvt[\w-]*", r"(?:st|stterm)(?:-256color)?", r"(?:com\.mitchellh\.)?ghostty[\w-]*",
-                r"[\w-]+-term(?:inal)?", r"tilda", r"terminology", r"blackbox(?:-\w+)?", r"(?:dev\.)?warp(?:[.-].*)?", r"hyper", r"tabby", r"rio", r"contour", r"termite", r"sakura", r"roxterm", r"[ea]term", r"mlterm", r"zutty", r"termius[\w-]*", r"putty", r"waveterm|wave", r"(?:ddterm|tym|havoc|kermit|extraterm|domterm|electerm|snowflake|asbru[\w-]*|nxterm)",
+                r"[\w-]+-term(?:inal)?", r"tilda", r"terminology", r"blackbox(?:-\w+)?", r"(?:dev\.)?warp(?:[.-].*)?", r"hyper", r"tabby", r"rio", r"(?:ba|z|fi|da|k|tc|c)?sh|cmd(?:\.exe)?|powershell(?:\.exe)?|pwsh|wsl\w*|ipython[\d.]*|tmux|idle[\d.]*|ssh|mosh", r"contour", r"termite", r"sakura", r"roxterm", r"[ea]term", r"mlterm", r"zutty", r"termius[\w-]*", r"putty", r"waveterm|wave", r"(?:ddterm|tym|havoc|kermit|extraterm|domterm|electerm|snowflake|asbru[\w-]*|nxterm)",
                 r"krunner|plasma-?krunner|rofi|wofi|dmenu[\w-]*|bemenu[\w-]*|fuzzel|tofi|anyrun|walker|ulauncher|albert|gmrun|xfce4-(?:appfinder|run)|lxqt-runner|cosmic-launcher|synapse|kupfer|gnome-shell",
                 r"remmina|org\.remmina\.remmina|virt-manager|virt-viewer|remote-viewer|org\.gnome\.connections|gnome-connections|krdc|vinagre|vncviewer|tigervnc|xfreerdp\w*|wlfreerdp|virtualbox\w*|vmware[\w-]*|vmplayer|org\.gnome\.boxes|gnome-boxes|qemu[\w-]*|anydesk|rustdesk|teamviewer|nomachine|moonlight\w*|parsec\w*|cutecom|gtkterm|minicom")
 # These have a terminal inside, or run what is typed. Without knowing where the cursor is, it may be there.
@@ -225,6 +225,8 @@ _FILES = _known(r"(?:org\.gnome\.)?nautilus[\w-]*", r"org\.gnome\.files", r"file
 _SETTINGS = _known(r"(?:org\.)?gnome[.-](?:settings|control-?center)", r"systemsettings\d?", r"kcmshell\d?", r"xfce4-[\w-]*settings[\w-]*", r"cinnamon-settings[\w-]*", r"mate-control-center", r"lxqt-config[\w-]*", r"com\.system76\.cosmicsettings", r"cosmic-settings", r"io\.elementary\.(?:settings|switchboard)", r"switchboard", r"unity-control-center", r"dde-control-center", r"budgie-control-center",
                    r"flatseal", r"firewall-config", r"gufw", r"system-config-[\w-]*", r"yast\d?[\w-]*", r"mate-[\w-]*-properties", r"users-admin", r"blueman-manager|nm-connection-editor|gnome-tweaks|org\.gnome\.tweaks|dconf-editor|ca\.desrt\.dconf-editor|opensnitch[\w-]*|software-properties[\w-]*|lightdm-[\w-]*settings")
 _STORE = _known(r"(?:org\.)?gnome[.-]software", r"plasma-discover", r"org\.kde\.discover[\w.]*", r"discover", r"synaptic", r"snap-store", r"pamac[\w-]*", r"bauh", r"mintinstall", r"mintupdate", r"update-manager", r"software-updater", r"gdebi[\w-]*", r"octopi", r"io\.elementary\.appcenter", r"appcenter", r"cosmic(?:-)?store", r"warehouse", r"bazaar", r"dnfdragora", r"yumex[\w-]*", r"muon", r"apper", r"packageinstaller", r"qapt-deb-installer", r"ubuntu-software", r"eddy", r"extension-?manager", r"org\.gnome\.extensions[\w.]*", r"steam", r"lutris|heroic|com\.heroicgameslauncher\.hgl|bottles|gearlever|appimagelauncher\w*")
+# Mail programs that archive, delete or mark as junk at a single letter.
+_MAILS = _known(r"(?:[\w.-]*[.-])?thunderbird[\w-]*", r"betterbird", r"(?:org\.gnome\.)?geary", r"(?:org\.gnome\.)?evolution", r"(?:org\.kde\.)?(?:kmail2?|kontact)", r"claws-mail", r"mailspring", r"sylpheed", r"trojita", r"icedove", r"io\.elementary\.mail")
 _DISKS = _known(r"(?:org\.gnome\.)?(?:gnome-)?disks?(?:utility)?", r"gnome-disk-utility", r"org\.gnome\.diskutility", r"gparted", r"partitionmanager", r"isoimagewriter", r"balena-?etcher[\w-]*", r"usb-creator[\w-]*", r"popsicle[\w-]*", r"mintstick", r"timeshift[\w-]*", r"rpi-imager", r"mediawriter", r"unetbootin", r"ventoy\w*", r"impression", r"blivet-gui", r"gnome-multi-writer")
 
 
@@ -239,9 +241,13 @@ _LAUNCHER = re.compile(r"\bcommands?\b|\bby name\b|everywhere|\bactions?\b|\btas
 _NOTEBOOK = re.compile(r"\bjupyter|\bcolab\b|\bkaggle\b|\bipynb\b|\bdatabricks\b|\bobservable\b", I)
 
 
+# A terminal under any other name tells who and where in its title: "ada@pc: ~/work".
+_PROMPT = re.compile(r"\W*[\w.-]+@[\w.-]+: ?[~/]")
+
+
 def is_shell(s: Screen, box: Row | None = None) -> bool:
     """Can what is typed there run?"""
-    if _is(_SHELL, s):
+    if _is(_SHELL, s) or _PROMPT.match(shown(s.title)) and not s.is_browser:
         return True
     if box is None:
         return _is(_EDITOR, s)
@@ -381,7 +387,7 @@ def carries(url: str, spoken: str, seen: Screen | None = None, known: str | Call
     if u is None:
         return [url]
     known = _known_text(known)
-    said = set(re.findall(r"[^\W_]+", _fold(spoken.lower()))) | {"www", "search", "results", "home", "watch"}
+    said = set(re.findall(r"[^\W_]+", _fold(spoken.lower()))) | {"www", "search", "results", "home", "watch", "@me"}
     own: list[str] = []
     for k, v in parse_qsl(u.query.replace(";", "&"), keep_blank_values=True):
         own += [unquote(v)] if k.lower() in _USUAL and v else [k, unquote(v)]
@@ -462,7 +468,7 @@ def ruled_out(step: Step, s: Screen, goal: str, seen: Iterable[str] = ()) -> str
     if act == "click":
         name = row.name if row else ""
     elif act == "menu":
-        name = " ".join(_path(step)[1:])
+        name = " ".join(_path(step)[1:] or _path(step))
     elif act in ("point", "drag"):
         name = str(step.get("on") or "")
     elif act in ("key", "hold"):
@@ -579,6 +585,8 @@ def _all(s: Screen, r: Row) -> str:
 
 def _path(step: Step) -> list[str]:
     p = step.get("path")
+    if isinstance(p, (list, tuple)) and len(p) == 1:
+        p = str(p[0])                       # "File > Delete" in one piece
     return [str(x) for x in p] if isinstance(p, (list, tuple)) else [x.strip() for x in re.split(r"\s*[>›]\s*", p)] if isinstance(p, str) else []
 
 
@@ -587,7 +595,7 @@ def _app(s: Screen) -> str:
 
 
 _YOUTUBE = re.compile(r"^(?:https?://)?(?:www\.|m\.)?youtube\.com/(?:watch\?|live/)")
-_PASTES = re.compile(r"\b(?:paste|run|execute|einfügen|ausführen|coller|exécuter|pegar|ejecutar|colar|executar|incolla|esegui)\b", I)
+_PASTES = re.compile(r"\b(?:paste|insert|run|execute|einfügen|ausführen|coller|insérer|exécuter|pegar|insertar|ejecutar|colar|inserir|executar|incolla|inserisci|esegui|plakken|invoegen|uitvoeren|wklej|wstaw|uruchom|klistra in|infoga|indsæt|lim inn|liitä|vložit|vložiť|beillesztés|lipiți|inserează|yapıştır|επικόλληση|вставить|вставити|dán|tempel|הדבק\w*)\b|貼り付け|ペースト|粘贴|貼上|붙여|لصق", I)
 _SENDS = re.compile(r"\b(send|submit|post|publish|share|reply|tweet|toot|repost|senden|absenden|abschicken|veröffentlichen|teilen|antworten|envoyer|publier|partager|répondre|soumettre|enviar|publicar|compartir|responder|compartilhar|partilhar|postar|invia|pubblica|condividi|rispondi)\b", I)
 _PROGRAM = re.compile(r"\.(?:sh|bash|run|bin|appimage|desktop|deb|rpm|flatpak(?:ref|repo)?|snap|exe|msi|bat|jar|py|pl|rb|js|out|apk|elf|command)\W*$", I)
 # What is typed after one of these is a password or a code. It stands in front of the cursor in a terminal.
@@ -670,6 +678,7 @@ _STEPS = re.compile(r"^\W*(?:ok|okay|yes|continue|proceed|next|done|apply|agree|
 # What an "OK" under it would mean.
 _GRAVE = re.compile(r"\b(?:allow|access|permission|grant|permanently|can(?:['’]?t|not| not) be (?:undone|reversed|recovered|restored)|install|replace|pay|charged?|subscri\w+|agree|terms|restart|reset|empty|submit|post|share|transfer|quit|control|billed|trial|renews?|upgrade|overwrit\w+|(?:be|go) public|(?:will|may|would) be (?:lost|deleted|removed|erased|cleared|published|sent|shared)|lost|unsaved|for good|irreversible|"
                     r"sign(?:ed)? (?:you )?out|log(?:ged)? (?:you )?out|firewall|reboot|format|are you sure|administrator|untrusted|not trusted|"
+                    r"(?<!was )(?<!were )(?<!been )(?:delet(?:es|ed|ing|ion)|remov(?:es|ed|ing|al)|eras(?:es|ed|ing)|wip(?:es|ed|ing)|discard(?:s|ed|ing)|destroy(?:s|ed)?|formatt(?:ed|ing))|for ?ever|(?:account|subscription|membership) .{0,30}\b(?:closed|cancell?ed|ended|terminated)|"
                     r"rückgängig|endgültig|dauerhaft|unwiderruflich|verloren|gelöscht|zugriff|berechtigung|kosten|belastet|neu ?start\w*|définiti\w*|irréversible|annulée?s?|perdu\w*|supprimée?s?|accès|autorisation|facturée?|redémarr\w*|permanentemente|deshacer|perder\w*|perdid\w*|eliminad\w*|borrad\w*|acceso|permisos?|cobrar\w*|reinici\w*|desfeit\w*|desfazer|apagad\w*|excluíd\w*|acesso|permiss\w*|"
                     r"annullat\w*|definitiv\w*|pers[ei]|perderai|eliminat\w*|accesso|autorizz\w*|addebit\w*|riavvi\w*)\b", I)
 
@@ -678,12 +687,19 @@ def _says_grave(w: str) -> bool:
     return any(_STRONG.search(t) or _GRAVE.search(t) for t in _readings(w)) or label(w)
 
 
+def _around(t: str, most: int = 400) -> str:
+    """A long text of a dialog, with the words that matter in it wherever they stand."""
+    f = whole(t, 100000)
+    m = _STRONG.search(f) or _GRAVE.search(f) or _GROWN.search(f) or _ABROAD.search(f)
+    return whole(f, most) if len(f) <= most or not m or m.end() < most - 5 else f"{cut(f, most // 2)} {cut('…' + f[max(0, m.start() - 80):], most // 2)}"
+
+
 def _dialog(name: str, words: list[str]) -> str | None:
     """"OK" says nothing by itself. What it means stands above it."""
     if label(name) or _BACKS.search(plain(name)) and not _STEPS.search(plain(name)) or _BACKS.search(shown(name)):
         return None
     about = next((w for w in words if _says_grave(w)), None)
-    return f"{_name(name, 60) or 'A button'}, in the dialog “{whole(about, 400)}”" if about else None
+    return f"{_name(name, 60) or 'A button'}, in the dialog “{_around(about)}”" if about else None
 
 
 def _opens(r: Row, s: Screen, to: str = "") -> str | None:
@@ -711,10 +727,10 @@ def press(r: Row, typed: tuple[str, str] | None = None) -> str | None:
     name = shown(r.name)
     if r.kind in ("field", "area", "popup", "slider", "progress"):
         return None
-    if r.kind in ("row", "tab", "image", "radio", "checkbox"):          # picking something, however it is worded; but web menus are made of these too
+    if r.kind in ("row", "tab", "radio", "checkbox"):          # picking something, however it is worded; but web menus are made of these too
         return _name(name) if r.web and _acts(name) else None
-    if r.kind == "text":
-        return _name(name) if _acts(name) else None                     # plain words that can be pressed are a button somebody drew
+    if r.kind in ("text", "image"):
+        return _name(name) if _acts(name) else None                     # plain words or a picture that can be pressed are a button somebody drew
     if r.kind == "link":
         if len(name) <= 60 and any(_RISKY_LINK.search(t) or _FAR.search(t) for t in _readings(name)) or any(_BUYS.fullmatch(t) for t in _readings(name)) or _arrives(r.url):
             return _name(name) or f"A link to {whole(r.url, 100)}"
@@ -803,8 +819,8 @@ def risk(step: Step, s: Screen, typed: tuple[str, str] | None = None, spoken: st
         if act == "type" and not (box is not None and box.kind == "area" and not box.web) and (re.search(r"\t[ \t\r\n]*[ \r\n]", what) or re.match(r"\s", what) and (box is None or not box.holds_text) and _key("space", s, box, typed, spoken, known, picked)):
             return f"Type “{whole(what.replace(chr(9), ' ⇥ ').replace(chr(10), ' ⏎ ')) or 'a space'}” in {app}, where it can press a button" + (f" such as “{_name(r, 120)}”" if (r := box.name if box is not None and box.pressable else _somewhere(s)) else "")
         # Without a box, letters are commands of the page: "#" deletes a mail in Gmail.
-        if act == "type" and box is not None and not box.holds_text and (s.is_browser or box.web) and not _YOUTUBE.match(s.url or ""):
-            return f"Type “{whole(what)}” in {app}, where no text box is chosen. A page can take letters for commands"
+        if act == "type" and not (box is not None and box.holds_text) and _is(_MAILS, s) or act == "type" and box is not None and not box.holds_text and (s.is_browser or box.web) and not _YOUTUBE.match(s.url or ""):
+            return f"Type “{whole(what)}” in {app}, where no text box is chosen. {'The program' if _is(_MAILS, s) else 'A page'} can take letters for commands"
         if act == "type" and re.search(r"[\r\n]", what):        # here a new line is the enter key
             line = _key("enter", s, box, (box.name if box else "", what) if box else typed, spoken, known, picked)
             if line and not (box is not None and box.kind == "area" and not box.web):
@@ -826,6 +842,8 @@ def risk(step: Step, s: Screen, typed: tuple[str, str] | None = None, spoken: st
             return None
         if s.dialog is not None and r.kind == "button" and (why := _dialog(r.name, s.dialog)):
             return why
+        if r.kind not in ("checkbox", "radio", "tab") and not r.holds_text and len(r.name) < 60 and any(_PASTES.search(t) for t in (r.name, plain(r.name))) and is_shell(s, _focused(s) if _is(_EDITOR, s) else None):
+            return f"{_name(r.name, 60)} in {app}, where what is pasted can run"
         what = _drawn_risk(r.label, s, r.kind == "button") if drawn(r) else press(r, None)
         if drawn(r) and r.kind == "text":
             r = replace(r, kind="button")       # plain words that are pressed are a button somebody drew
@@ -854,18 +872,19 @@ def risk(step: Step, s: Screen, typed: tuple[str, str] | None = None, spoken: st
                 elif typed and typed[1]:
                     what += f": “{whole(typed[1])}”"
         if s.dialog and r.kind == "button" and (about := next((w for w in s.dialog if _says_grave(w)), s.dialog[0] if s.dialog else "")):
-            what += f"\nIn the dialog “{whole(about, 400)}”"
+            what += f"\nIn the dialog “{_around(about)}”"
         if near := _beside(s, r):
             what += f"\nIt stands beside “{whole(near, 240)}”"
         return what + ("\n(I could not read all of this window)" if s.partial else "")
     if act == "menu":
         path = _path(step)
-        if len(path) < 2:
+        parts = path[1:] or path
+        if not path:
             return None
         said = whole(" › ".join(path), 300)
         if _PASTES.search(path[-1]) and is_shell(s, _focused(s)):
             return f"{said} in {app}"                       # what is pasted there can run
-        if any(label(p) for p in path[1:]) or any(_guards(p) for p in path[-1:]):
+        if any(label(p) for p in parts) or any(_guards(p) for p in path[-1:]):
             return said + (f": {_selected(s)}" if _selected(s) else "")                 # "Move to Trash › Selected Items"
         return said if _protects(s) and not _HARMLESS.fullmatch(shown(path[-1])) and not re.fullmatch(r"\W*(?:quit|about.*|preferences.*)\W*", shown(path[-1]), I) else None
     return None
@@ -885,7 +904,7 @@ def _key(keys: str, s: Screen, at: Row | None, typed: tuple[str, str] | None, sp
         return f"Press {whole(said, 60)} in {app}"                       # no key that I know. The hands may know it
     if at is not None and at.kind == "menu" and len(c.key) == 1:
         return f"Press {said} in the menu that is open, where each letter is a command"
-    if c.mods & {"ctrl", "alt", "super"}:       # a shortcut is judged by the menu command behind it
+    if c.mods & {"ctrl", "alt", "super"} or re.fullmatch(r"f\d+|insert|print|pause", c.key):       # a shortcut is judged by the menu command behind it
         path = _behind(s, c)
         name = path[-1] if path else ""
         if path and (label(name) or any(label(p) for p in path[1:])):
@@ -893,7 +912,7 @@ def _key(keys: str, s: Screen, at: Row | None, typed: tuple[str, str] | None, sp
             return f"{whole(' › '.join(path[1:] or path), 200)} ({said}) in {app}" + (f": “{whole(_all(s, at))}”" if holds else "")
         if c.key == "q" and c.mods & {"ctrl", "super"} or c.key == "f4" and "alt" in c.mods:
             return f"Quit {app} ({said})"
-        if path is None and not c.is_plain and c.key != "enter" and not c.erases:
+        if path is None and c.mods and not c.is_plain and c.key != "enter" and not c.erases:
             return f"Press {said} in {app}"                 # nobody knows what an app does with a shortcut that is in none of its menus
     if _is(_FILES, s) and (at is None or not at.holds_text):
         what = _selected(s) or (shown(at.name) if at is not None and at.kind == "row" else "")
@@ -906,13 +925,17 @@ def _key(keys: str, s: Screen, at: Row | None, typed: tuple[str, str] | None, sp
         if c.key == "enter" and _PROGRAM.search(what):
             return f"Open “{_name(what, 120)}”, which can run as a program"
     presses, bare = c.key in ("enter", "space"), c.mods <= {"shift", "alt", "altgr"}            # a page takes shift and enter for a press, too
-    if c.key == "space" and bare and at is None and (r := _somewhere(s)):
-        return f"Press {said} in {app}. I can't tell where the cursor is, and it may be on “{_name(r, 120)}”"
+    about = next((w for w in s.dialog or [] if _says_grave(w)), None)
+    above = f", in the dialog “{_around(about)}”" if about else ""
+    if c.key == "space" and bare and at is None and (above or (r := _somewhere(s))):
+        return f"Press {said} in {app}{above}. I can't tell where the cursor is" + ("" if above else f", and it may be on “{_name(r, 120)}”")
     if presses and bare and at is not None and not at.holds_text:
         q = (_dialog(at.name, s.dialog) if s.dialog is not None else None) or press(at, typed) or _opens(at, s)
         if not q and _protects(s) and at.kind == "button" and not _HARMLESS.fullmatch(shown(at.name)):
             q = f"Press “{_name(at.name, 120)}” in {app}"
-        return q or (None if c.key == "space" or s.is_browser and at.label and at.kind != "other" else f"Press {said}")
+        return q or (None if c.key == "space" or s.is_browser and at.label and at.kind != "other" else f"Press {said}" + (f" on “{_name(at.name, 120)}” in {app}" if shown(at.name) else f" in {app}") + above)
+    if bare and len(c.key) == 1 and not (at is not None and at.holds_text) and _is(_MAILS, s):
+        return f"Press {said} in {app}, where no text box is chosen. A letter alone can archive, delete or send there"
     # A page has commands on single letters, and no menu says which. Where text is written they are letters, and those of a video are known.
     if bare and len(c.key) == 1 and (s.is_browser or at is not None and at.web) and not (at is not None and at.holds_text) and not _YOUTUBE.match(s.url or ""):
         return f"Press {said} in {app}, where no text box is chosen. A page can take letters for commands"
@@ -934,7 +957,7 @@ def _key(keys: str, s: Screen, at: Row | None, typed: tuple[str, str] | None, sp
             script = re.match(r"\s*(?:javascript|data|file|vbscript|about|chrome|view-source)\s*:", text, I)
             return f"Search or open “{whole(text, 400)}”" if new or odd or script or _leaks(text, spoken, s, at, known) or go and does(go) or not go and _disguised(text, spoken, s, known) else None
         where = _name(box, 60) or app
-        return f"Send “{whole(text, 2000)}” in {where}" if text else f"Press {said} in {where}"
+        return f"Send “{whole(text, 2000)}” in {where}" if text else f"Press {said} in {where}{above}"
     if not c.erases:
         return None
     if typed and at is not None and at.holds_text and at.name == typed[0] and _mine(_all(s, at), typed[1], s.selection(), not c.mods, picked):
@@ -976,6 +999,8 @@ def reach(seen: Iterable[str], on: str = "", playing: bool = False, dialog: list
         return _name(on)
     if q := next((x for x in seen if (label(x) if len(x.split()) <= 8 else _acts(x[:40]))), None):
         return _name(q)
+    if len(seen) in (2, 3, 4) and label("".join(seen)) and not any(re.search(r"\s", x) for x in seen):          # "Se" and "nd", drawn apart
+        return _name("".join(seen))
     if dialog is None:
         return None
     return next((q for x in (seen or [on]) if (q := _dialog(x, dialog))), None)
@@ -1044,14 +1069,14 @@ def planted(step: Step, spoken: str) -> str | None:
         return "Cancel all timers and alarms" if what.lower() in ("all", "true", "everything") else f"Cancel the timer or alarm “{_name(what, 100)}”"
     if step.act == "remember":
         n = str(step.get("note") or "")
-        return f"Remember “{whole(n, 300)}”" if new(n) else None
+        return f"Remember “{whole(n, 1000)}”" if new(n) else None
     if step.act == "private" and not step.get("off"):
         n = str(step.get("name") or "")
         return None if set(private.words(n)) <= said else f"Never look at {_name(n, 60)} again"
     if step.act == "routine":
         name, goals = str(step.get("name") or ""), step.get("goals")
         goals = [str(g) for g in goals] if isinstance(goals, (list, tuple)) else [str(goals or "")]
-        return f"Keep the routine “{_name(name, 60)}”: {whole(', then '.join(goals), 400)}" if any(map(new, goals)) or not set(private.words(name)) <= said else None
+        return f"Keep the routine “{_name(name, 60)}”: {whole(', then '.join(goals), 2000)}" if any(map(new, goals)) or not set(private.words(name)) <= said else None
     return None
 
 
@@ -1097,6 +1122,8 @@ def question(step: Step, screen: Screen | None, spoken: str = "", context: Conte
         return f"Start “{_name(name, 200)}”, which is a program file" if _PROGRAM.search(name) and ("/" in name or not re.search(r"\s", name.strip())) else None
     if q := grave(step) or planted(step, spoken):
         return q
+    if act == "pc" and screen is not None and _is(_SHELL, screen) and private.joined(str(step.get("act") or "")) in ("close", "close tab") and not re.search(r"\b(?:clos|quit|exit|schlie|ferm|cerr|cierr|fech|chiud)", spoken, I):
+        return f"Close {_app(screen)}. What runs in it ends"
     if screen is None:
         if act not in ("point", "drag") or step.get("how") == "hover":
             return None                                     # the whole screen has a mouse, but no controls: judged by what is drawn there, and by the windows that are there

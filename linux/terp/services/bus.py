@@ -129,9 +129,12 @@ class Bus:
             context = GLib.MainContext()
             context.push_thread_default()
             self._context, self._loop = context, GLib.MainLoop.new(context, False)
-            link.signal_subscribe(dest, iface, None, path, None, Gio.DBusSignalFlags.NONE, told)
+            n = link.signal_subscribe(dest, iface, None, path, None, Gio.DBusSignalFlags.NONE, told)
             ready.set()
             self._loop.run()
+            link.signal_unsubscribe(n)
+            while context.iteration(False):         # GLib tidies up in here. Without it the context, and a file with it, would stay for ever
+                pass
             context.pop_thread_default()
         threading.Thread(target=turn, daemon=True, name="terp-bus").start()
         ready.wait(2)
@@ -145,7 +148,10 @@ class Bus:
     def close(self) -> None:
         self.stop()
         if self._loop:
-            self._loop.quit()
+            from gi.repository import GLib
+            loop, end, self._loop = self._loop, GLib.idle_source_new(), None
+            end.set_callback(lambda *_: loop.quit())            # in its own thread: a loop that has not begun yet would not hear it from here
+            end.attach(self._context)
         with self._lock:
             link, self._link = self._link, None
         if link and not link.is_closed():

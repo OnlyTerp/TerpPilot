@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -95,6 +96,12 @@ def inside(pictures: Path) -> int:
         tried("a second one only brings up the window", lambda: terp().returncode == 0 and program.poll() is None)
         time.sleep(1)
         tried("a picture with the window", lambda: picture("window"))
+        first = subprocess.Popen([*run, "do", "how many apples are there", "--json"], cwd=LINUX, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        tried("a script has to be let in first", lambda: until(lambda: "Let it look" in status()["state"]["question"], 8))
+        time.sleep(.7)
+        from agents_live import by_hand
+        by_hand("yes")
+        tried("and it is, once", lambda: first.wait(10) == 0)
         tried("a question", lambda: (o := outcome("how many apples are there"))["say"] == "There are three apples." and o)
         # TerpPilot's own window is in front now. The practice window has to be found behind it.
         tried("press a button by its name", lambda: (o := outcome("click refresh")) and until(lambda: "refresh" in practice()["log"], 2) and o)
@@ -136,6 +143,14 @@ def inside(pictures: Path) -> int:
         terp("stop")
         print("          ", {k: v for k, v in status()["state"].items() if k in ("phase", "open", "voice", "voice_note", "failed")})
         tried("the status in words", lambda: terp("status").stdout.replace("\n", " | "))
+        if os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY") and shutil.which("i3lock"):
+            lock = subprocess.Popen(["i3lock", "-n"])
+            time.sleep(.5)
+            tried("nothing runs behind i3lock, which tells nobody", lambda: "locked" in outcome("click refresh")["say"])
+            tried("and it is noticed by itself", lambda: until(lambda: status()["state"]["locked"], 4))
+            lock.terminate()
+            lock.wait(5)
+            tried("then it goes on", lambda: until(lambda: not status()["state"]["locked"], 4) and (o := outcome("click refresh"))["status"] == "done" and o)
         tried("the log keeps no words", lambda: (t := (home / "cache" / "terppilot.log").read_text()) and not any(w in t for w in ("apples", "delete", "ractice")) and f"{len(t.splitlines())} lines")
         tried("quit", lambda: terp("quit").returncode == 0 and program.wait(12) == 0 and "it is gone")
         tried("nothing stays behind", lambda: not ipc.path().exists() and not ipc.running())

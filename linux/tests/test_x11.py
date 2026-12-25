@@ -105,6 +105,16 @@ def test_not_here(monkeypatch):
         desk.X11()
 
 
+def test_connecting_leaves_stdout_alone(server):
+    from concurrent.futures import ThreadPoolExecutor
+    before = sys.stdout
+    with ThreadPoolExecutor(8) as pool:
+        for d in pool.map(lambda _: desk.connect(), range(40)):
+            d.close()
+            assert sys.stdout is before
+    assert sys.stdout is before
+
+
 def test_windows(x, clean):
     from Xlib import Xatom
     assert desk.X11.here() and hands.X11Hands.here()

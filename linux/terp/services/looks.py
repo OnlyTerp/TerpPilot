@@ -274,7 +274,7 @@ class Quiet:
         if who == "mako" and there("makoctl"):
             def mode(on: bool) -> None:
                 try:
-                    with open(os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "mako/config")) as f:
+                    with open(os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "mako/config"), encoding="utf-8", errors="replace") as f:
                         known = "mode=do-not-disturb" in f.read()
                 except OSError:
                     known = False

@@ -81,6 +81,13 @@ N, P, on = "org.gnome.ScreenSaver", "/org/gnome/ScreenSaver", [True]
 node = Gio.DBusNodeInfo.new_for_xml(f'<node><interface name="{N}"><method name="GetActive"><arg type="b" direction="out"/></method></interface></node>')
 bus.register_object(P, node.interfaces[0], lambda *a: a[-1].return_value(GLib.Variant("(b)", (on[0],))), None, None)
 Gio.bus_own_name_on_connection(bus, N, 0, None, None)
+S = "/org/freedesktop/login1/session/"
+props = '<node><interface name="org.freedesktop.login1.Session"><property name="Id" type="s" access="read"/><property name="LockedHint" type="b" access="read"/></interface></node>'
+for at in ("auto", "_32"):
+    bus.register_object(S + at, Gio.DBusNodeInfo.new_for_xml(props).interfaces[0], None, lambda _c, _s, _p, _i, name: GLib.Variant("s", "2") if name == "Id" else GLib.Variant("b", False), None)
+node = Gio.DBusNodeInfo.new_for_xml('<node><interface name="org.freedesktop.login1.Manager"><method name="GetSession"><arg type="s" direction="in"/><arg type="o" direction="out"/></method></interface></node>')
+bus.register_object("/org/freedesktop/login1", node.interfaces[0], lambda *a: a[-1].return_value(GLib.Variant("(o)", (S + "_32",))), None, None)
+Gio.bus_own_name_on_connection(bus, "org.freedesktop.login1", 0, None, None)
 told = []
 def until(what):
     end = time.monotonic() + 5
@@ -99,12 +106,34 @@ time.sleep(.1)
 on[0] = False
 bus.emit_signal(None, P, N, "ActiveChanged", GLib.Variant("(b)", (False,)))
 until(lambda: told == [True, False])
+L, S = "org.freedesktop.login1", S + "_32"
+def emit(iface, path, name, value):
+    bus.emit_signal(None, path, iface, name, value)
+def hint(on, seat=True):
+    emit("org.freedesktop.DBus.Properties", S, "PropertiesChanged", GLib.Variant("(sa{sv}as)", (L + ".Session", dict(LockedHint=GLib.Variant("b", on), Active=GLib.Variant("b", seat)), [])))
+def sleep(on):
+    emit(L + ".Manager", "/org/freedesktop/login1", "PrepareForSleep", GLib.Variant("(b)", (on,)))
+hint(True)
+until(lambda: told[2:] == [True])
+sleep(True)
+sleep(False)                                    # awake, and the password was not typed yet
+end = time.monotonic() + .4
+while time.monotonic() < end:
+    GLib.MainContext.default().iteration(False)
+assert told[2:] == [True] and a.gone, told
+hint(False)
+until(lambda: told[3:] == [False])
+hint(False, False)                              # somebody else is at the PC
+until(lambda: told[4:] == [True])
+hint(False)
+until(lambda: told[5:] == [False])
 print("fine")
 """
 
 
 @pytest.mark.skipif(not shutil.which("dbus-run-session"), reason="no dbus-run-session")
-def test_locked_before_the_start():
+def test_what_the_desktop_says():
     pytest.importorskip("gi")
-    r = subprocess.run(["dbus-run-session", "--", sys.executable, "-c", SAVER, str(Path(__file__).resolve().parent.parent)], capture_output=True, text=True, timeout=30, env={**os.environ, "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/nonexistent"})
+    env = {k: v for k, v in os.environ.items() if k != "XDG_SESSION_ID"}
+    r = subprocess.run(["dbus-run-session", "--", sys.executable, "-c", "import os, sys; os.environ['DBUS_SYSTEM_BUS_ADDRESS'] = os.environ['DBUS_SESSION_BUS_ADDRESS']; exec(sys.argv.pop())", str(Path(__file__).resolve().parent.parent), SAVER], capture_output=True, text=True, timeout=40, env=env)
     assert r.stdout.strip() == "fine", r.stderr[-1500:]

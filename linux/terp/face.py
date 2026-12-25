@@ -79,6 +79,9 @@ class Face:
             if s["asked"] != self.asked:
                 self.asked, self.now = s["asked"], ("holding",)
                 ui.ask(s["question"], lambda yes, asked=s["asked"]: None if yes is None else self.app.answer(yes, asked))
+            elif s["sub"] and s["sub"] != self.sub:         # "Please say yes or no"
+                ui.note(s["sub"])
+            self.sub = s["sub"]
             return
         if phase == "working":
             now: tuple = ("working", s["since"])

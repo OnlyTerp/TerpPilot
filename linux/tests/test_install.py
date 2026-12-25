@@ -34,7 +34,7 @@ def pc(tmp_path):
 
     def run(manager, *words, desktop="GNOME", wayland=True, script="install.sh", say="", extra=None, before=None):
         (root / "etc/os-release").write_text(OS[manager])
-        for name, body in dict(apt={"apt-get": ":", "apt-cache": 'echo "$2:"; echo "  Candidate: 1.0"'}, dnf={"dnf": '[[ "$*" == *repoquery* ]] && echo x; true'}, pacman={"pacman": ":"}, zypper={"zypper": ":"},
+        for name, body in dict(apt={"apt-get": ":", "apt-cache": 'echo "$2:"; echo "  Candidate: 1.0"; sleep .03; echo "  Version table:" || exit 141'}, dnf={"dnf": '[[ "$*" == *repoquery* ]] && echo x; true'}, pacman={"pacman": ":"}, zypper={"zypper": ":"},
                                apk={"apk": '[[ $1 == search ]] && echo x; true'}).get(manager, {}).items():
             stand_in(name, body)
         stand_in("sudo", '[[ $1 != -n ]] || shift; "$@"')
@@ -52,6 +52,7 @@ def pc(tmp_path):
 def test_dry_run_shows_the_packages_and_changes_nothing(pc, manager, line):
     r = pc(manager, "--dry-run", "--brain", "none", "--voice", "local")
     assert r.returncode == 0, r.all
+    assert "does not have" not in r.stdout and "not found" not in r.stderr, r.all      # apt-cache writes in several goes, and nobody may hang up on it
     assert line in r.stdout and "at-spi2-core" in r.stdout and "reading and pressing the controls" in r.stdout
     assert not re.search(r"^\S+ (?:.* )?(?:install|add|-S) ", r.log, re.M), r.log             # only looked things up
     assert not list(r.home.iterdir())
@@ -252,3 +253,17 @@ def test_update(tmp_path):
     (near / "VERSION").write_text("1.0\n")
     r = update()
     assert r.returncode == 0 and "Something new" in r.stdout and ran.read_text().strip() == "--keep" and (near / "linux/new").exists()
+
+
+def test_a_word_for_the_running_program_is_not_held_up(tmp_path):
+    """`terppilot talk` may be what a key starts, so Python is started once for it, not also to look what is there."""
+    mine, log = tmp_path / "venv/bin/python", tmp_path / "log"
+    mine.parent.mkdir(parents=True)
+    mine.write_text(f'#!/bin/sh\necho x >>{log}\nexec {sys.executable} "$@"\n')
+    mine.chmod(0o755)
+    env = {**os.environ, "HOME": str(tmp_path), "TERPPILOT_VENV": str(tmp_path / "venv"), "TERPPILOT_HOME": str(tmp_path), "XDG_RUNTIME_DIR": str(tmp_path)}
+    r = subprocess.run([str(TOP / "terppilot"), "talk"], env=env, capture_output=True, text=True, timeout=30)
+    assert "is not running" in r.stderr and log.read_text() == "x\n"
+    mine.write_text("#!/bin/sh\nexit 1\n")                             # broken: another Python takes over where it can, and says what is wrong where not
+    r = subprocess.run([str(TOP / "terppilot"), "version"], env={**env, "TERPPILOT_PYTHON": sys.executable}, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0 and r.stdout.strip()

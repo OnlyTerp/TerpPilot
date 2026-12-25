@@ -313,6 +313,91 @@ def test_read_out():
     assert aloud.spoken("It is $5.50 at 9:30.") == "It is 5 dollars and 50 cents at 9 30."
 
 
+# ---- "stop", heard by a model of its own ----
+
+class Spots:
+    """Hears "stop" in everything that is this loud."""
+
+    def begin(self):
+        self.n = 0
+
+    def hears(self, sound):
+        self.n += bool(np.abs(sound).max() > .2)
+        return self.n == 3
+
+
+@pytest.fixture
+def spotting(monkeypatch):
+    monkeypatch.setattr(ears, "spot", lambda settings: Spots())
+
+
+def test_misheard_stop(hearing, spotting):
+    e, got = hearing(lambda s: "Dump.")
+    feed(e, sound(1, .0005) + sound(.4, .1) + sound(1, .0005))
+    assert until(lambda: [x for x in got if x[1]]) == [("Stop.", True)]
+
+
+def test_slow_stop_is_looked_at_twice(hearing, spotting):
+    e, got = hearing(lambda s: "Dump.")
+    feed(e, sound(1, .0005) + sound(.8, .1) + sound(1.5, .0005))
+    assert until(lambda: [x for x in got if x[1]]) == [("Stop.", True)]
+
+
+def test_stop_in_a_sentence(hearing, spotting):
+    e, got = hearing(lambda s: "The bus stop is closed.")
+    feed(e, sound(1, .0005) + sound(1.6, .1) + sound(2, .0005))
+    assert until(lambda: [x for x in got if x[1]]) == [("The bus stop is closed.", True)]
+
+
+@pytest.mark.parametrize("own, still, stops", [("I looked through your mail.", 9, True), ("I looked through your mail.", 0, False), ("The next stop is Hamburg.", 9, False)])
+def test_stop_over_the_voice(talking, own, still, stops):
+    heard = []
+    t = talk.Talk(dict(ears="off", echo="off"), heard=lambda text, final: heard.append((text, final)))
+    t.live = True
+    t.say(own + " " + own)
+    assert until(lambda: t.speaking)
+    t._spotted()
+    assert t.paused is ("stop" not in own)              # quiet at once, whatever comes next
+    t.ears.still, t.ears.talking = still, not still
+    time.sleep(.4)
+    t._over_it()
+    assert until(lambda: heard, 1 if stops else .2) == ([("Stop.", True)] if stops else [])
+    assert "stop" in own or stops is not bool(t.tongue.waiting)
+    t.close()
+
+
+# ---- trouble is told in plain words ----
+
+@pytest.mark.parametrize("broken", [tongue.subprocess.TimeoutExpired(["spd-say", "-C"], 2), FileNotFoundError(2, "No such file", "/x/y.onnx"), RuntimeError("ORT_FAIL 0x3"), OSError(5, "Input/output error")])
+def test_no_raw_exceptions(monkeypatch, broken):
+    class Broken(Voice):
+        def sound(self, text, speed):
+            raise broken
+    notes = []
+    monkeypatch.setattr(tongue, "pick", lambda settings, note=None: Broken())
+    t = tongue.Tongue(note=notes.append)
+    t.say("Hello.")
+    assert until(lambda: notes) and not t.speaking
+    assert notes[0].startswith("I cannot talk: ") and not any(x in notes[0] for x in ("Expired", "Error", "[", "/", "0x", "spd-say"))
+    t.close()
+
+
+def test_desktop_voice_that_hangs(monkeypatch):
+    real = tongue.subprocess.Popen
+
+    def run(cmd, **more):
+        if "-O" in cmd:
+            return tongue.subprocess.CompletedProcess(cmd, 0, "OUTPUT MODULES\nespeak-ng\n")
+        raise tongue.subprocess.TimeoutExpired(cmd, 2)
+    monkeypatch.setattr(tongue.shutil, "which", lambda x: "/usr/bin/" + x)
+    monkeypatch.setattr(tongue.subprocess, "run", run)
+    monkeypatch.setattr(tongue.subprocess, "Popen", lambda cmd, **more: real(["sleep", "60"], **more))
+    clock = iter([0.0] + [1000.0] * 5)
+    monkeypatch.setattr(tongue.time, "monotonic", lambda: next(clock, 1000.0))
+    with pytest.raises(core.Down, match="does not answer"):
+        tongue.Dispatcher().talk("Hello.", 1, lambda: False)
+
+
 # ---- models ----
 
 def test_fetch(monkeypatch, tmp_path):

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -305,7 +306,7 @@ def scaled() -> None:
     w = until(lambda: named(k, "terp gtk"))
     time.sleep(1)
     w = named(k, "terp gtk")
-    check("the window in real pixels", w.frame.w == 630, w.frame)
+    check("the window in real pixels", 630 <= w.frame.w <= 660, w.frame)              # 420 wide, and in some themes a border around it
     place = (w.surface.x + 300, w.surface.y + 150)
     hand.click(*place)
     until(lambda: read(Path(str(text) + ".click")), 2)
@@ -350,7 +351,7 @@ def strict() -> None:
     run = lambda py, *a: (lambda p: p.stdout.strip() or p.stderr[-600:])(subprocess.run([py, "-c", STRICT, str(HERE.parent.parent), *a], capture_output=True, text=True, timeout=40))
     own = str(venv / "bin/python")
     check("without the file: no pictures from KWin, no keys", (got := run(own)).split() == ["refused", "False"], got)
-    if Path("/dev/dri").exists() or os.environ.get("KDE_SESSION_VERSION") == "5":
+    if shutil.which("spectacle") and Path("/dev/dri").exists() or os.environ.get("KDE_SESSION_VERSION") == "5":
         got = run(own, "picture")
         check("Spectacle takes the picture then", got.split()[-1].isdigit(), got)
     apps.mkdir(parents=True)

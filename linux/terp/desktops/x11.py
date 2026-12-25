@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 import contextlib
-import io
 import os
 import re
 import select
@@ -38,12 +37,12 @@ def on_x11() -> bool:
 def connect() -> Any:
     """A connection to the X server. Errors of requests that nobody waits for are not worth a word: the window was gone."""
     try:
-        from Xlib import display, error
+        from Xlib import display, error, xauth
     except ImportError:
         raise Trouble("python3-xlib is not installed") from None
+    xauth.print = lambda *_: None                               # it warns on stdout where there is no .Xauthority. Taking stdout away meanwhile would take it from all threads
     try:
-        with contextlib.redirect_stdout(io.StringIO()):         # it prints a warning where there is no .Xauthority
-            d = display.Display()
+        d = display.Display()
     except (error.DisplayError, error.ConnectionClosedError, OSError, AssertionError) as e:
         raise Trouble("the X11 desktop cannot be reached") from e
     d.set_error_handler(lambda *_: None)

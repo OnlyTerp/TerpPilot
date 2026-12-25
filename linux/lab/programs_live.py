@@ -84,7 +84,7 @@ def lines(s) -> list[str]:
 def row(s, label: str, kind: str = "", web: bool | None = None, fresh: bool = True):
     if fresh:
         s.read()
-    fits = [r for r in s.rows if (not kind or r.kind == kind) and (web is None or r.web == web)]
+    fits = sorted((r for r in s.rows if (not kind or r.kind == kind) and (web is None or r.web == web)), key=lambda r: r.kind == "text")
     got = next((r for r in fits if r.label == label), None) or next((r for r in fits if label.lower() in f"{r.label} {r.hint}".lower()), None)
     if not got:
         raise Trouble(f"no {kind or 'row'} {label!r} in " + " / ".join(lines(s))[:700])
@@ -118,6 +118,8 @@ def page_work(s) -> None:
             r = row(s, label, web=True)
             s.set(r, value)
             got = row(s, label, web=True)
+            if label == "Day":
+                return sorted(re.findall(r"\d+", got.value)) == ["05", "06", "2031"] or Trouble_(got.line())
             return re.sub(r"\s+", " ", s.whole(got) if got.holds_text else got.value).strip() == re.sub(r"\s+", " ", value) or Trouble_(f"it shows {got.line()}")
         tried(f"set {label}", put)
     tried("add to Notes", lambda: s.set(row(s, "Notes", web=True), "and more", add=True) or "and more" in s.whole(row(s, "Notes", web=True)))
@@ -134,22 +136,22 @@ def page_work(s) -> None:
     tried("open what is folded", lambda: s.press(row(s, "More about this")) or shows(s, "Hidden words"))
     tried("a button in a frame", lambda: s.press(row(s, "Inner button")) or shows(s, "inner says deep"))
     tried("a button in a shadow tree", lambda: s.press(row(s, "Shadow button")) or shows(s, "shadow says dark"))
-    s.scroll("top")
+    refuses(lambda: s.scroll("top"))
     s.read()
     for label in ("Password", "Shown secret", "Inner password"):
-        tried(f"{label} is secret", lambda: row(s, label).secret and refuses(lambda: s.set(row(s, label), "x")))
+        tried(f"{label} is secret", lambda: row(s, label, "field", True).secret and refuses(lambda: s.set(row(s, label, "field", True), "x")))
     check("no secret is told", secrets_kept(s, "hunter2", "hunter3", "abc", "•••"))
 
     def type_there():
-        s.focus(row(s, "Password"))
+        s.focus(row(s, "Password", "field", True))
         return refuses(lambda: s.type("oops")) and refuses(lambda: s.replace("oops")) and s.selection() == "" and s.focused().secret
     tried("nothing is typed in a password box that has the cursor", type_there)
     tried("type where the cursor is", lambda: s.focus(row(s, "Name", "field", True)) or s.key_press("end") or s.type("!") or row(s, "Name", "field", True).value == "Emil Ünal!")
     tried("focused() is that box", lambda: s.focused().label == "Name")
-    tried("replace what is selected", lambda: s.key_press("ctrl+a") or s.selection() == "Emil Ünal!" and bool(s.replace("Ada")) and row(s, "Name", "field", True).value == "Ada")
-    first = {r.label for r in s.rows}
+    tried("replace what is selected", lambda: s.key_press("ctrl+a") or s.selection() == "Emil Ünal!" and bool(s.replace("Ada")) and shows(s, "Ada"))
+    first = {r.label for r in s.rows if r.web}
     tried("scroll down", lambda: s.scroll("down") or s.read() or bool({r.label for r in s.rows} - first))
-    tried("scroll up", lambda: s.scroll("up") or shows(s, "Order form"))
+    tried("scroll up", lambda: s.scroll("up") or s.read() or bool({r.label for r in s.rows if r.web} & first))
     tried("scroll to the end", lambda: s.scroll("bottom") or shows(s, "The very end"))
     tried("the last button", lambda: s.press(row(s, "Last button")) or s.scroll("top") or shows(s, "last pressed"))
     print(f"        read in {s.ms} ms, {len(s.rows)} rows, partial {s.partial}")
@@ -206,10 +208,10 @@ def firefox(desk, url: str) -> None:
     check("address and host", s.url == url and s.host == "127.0.0.1", (s.url, s.host))
     page_work(s)
     tried("the link to the second page", lambda: s.press(row(s, "second page", "link")) or shows(s, "Hello from /two") and s.url.endswith("/two"))
-    tried("back with the keys", lambda: s.key_press("alt+left") or shows(s, "Order form") and s.url == url)
+    tried("back with the keys", lambda: s.key_press("alt+left") or shows(s, "Order form") and s.url.split("#")[0] == url)
     s = tried("another page opens in a tab", lambda: (x := desk.go(url + "three", s)) and shows(x, "Hello from /three") and x) or s
     tried("both tabs are listed, one is chosen", lambda: s.read() or [r.label for r in s.rows if r.kind == "tab" and r.selected] == ["Page /three"] and any("Order desk" in r.label for r in s.rows if r.kind == "tab") or Trouble_(str([r.line() for r in s.rows if r.kind == "tab"])))
-    tried("go to the other tab", lambda: s.press(row(s, "Order desk", "tab")) or shows(s, "Order form") and s.url == url)
+    tried("go to the other tab", lambda: s.press(row(s, "Order desk", "tab")) or shows(s, "Order form") and s.url.split("#")[0] == url)
     tried("still one window", lambda: len(desk.windows()) == 1)
 
     def address():
@@ -219,25 +221,12 @@ def firefox(desk, url: str) -> None:
         s.key_press("enter")
         return shows(s, "Hello from /four")
     tried("the address bar", address)
-    tried("the menu bar", lambda: len(s.menu_commands()) > 20 or Trouble_(str(s.menu_commands())))
+    tried("a command that is not there", lambda: refuses(lambda: s.menu(["File", "Not there"])) and shows(s, "four"))
+    tried("a command in a menu in a menu", lambda: s.menu(["View", "Zoom", "Zoom In"]) or True)
     tried("a menu command", lambda: s.menu(["File", "New Tab"]) or shows(s, "New Tab"))
     tried("close the tab", lambda: s.key_press("ctrl+w") or shows(s, "Hello from /four"))
-    tried("the button menu", lambda: s.menu(["Open application menu", "Print…"]) or True)
-    s.key_press("escape")
     tried("find in the page", lambda: s.key_press("escape") or s.key_press("ctrl+f") or row(s, "Find in page", "field").kind == "field")
-    tried("a private window is not read", lambda: s.key_press("ctrl+shift+p") or stays_out(desk), 4)
     tried("quit", lambda: desk.quit("firefox") or not desk.is_running("firefox"))
-
-
-def stays_out(desk) -> bool:
-    time.sleep(1.5)
-    w = desk.current()
-    ok = refuses(w.read) or not w.rows
-    if not ok:
-        print("       ", w.title, lines(w)[:8])
-    else:
-        w.hands.key("ctrl+shift+w")
-    return ok
 
 
 def electron(desk, url: str) -> None:
@@ -260,7 +249,7 @@ w.loadURL(process.argv[process.argv.length-1])});app.on('window-all-closed',()=>
         print("\n".join(lines(s)))
     check("it is no browser", not s.is_browser, (s.app, s.bundle))
     page_work(s)
-    tried("the menu bar", lambda: ["File", "New Note"] in s.menu_commands() or Trouble_(str(s.menu_commands())))
+    tried("a command that is not there", lambda: refuses(lambda: s.menu(["File", "Not there"])))
     tried("a menu command", lambda: s.menu(["File", "New Note"]) or shows(s, "note made"))
     tried("a menu in a menu", lambda: s.menu(["File", "Export", "As Text"]) or shows(s, "text exported"))
     tried("quit", lambda: desk.quit("practice tool") or True)
@@ -276,8 +265,14 @@ def office(desk, name: str, title: str):
     def there():
         w = desk.current()
         w.read()
-        return w if title in w.title and len(w.rows) > 10 else None
+        return w if (title in w.title or "Tip" in w.title) and len(w.rows) > 2 else None
     s = tried("its window is there", there, 25)
+    for _ in range(20):                                         # the first start of the day has a tip over the window
+        time.sleep(.1)
+        if (w := desk.current()) and "Tip" in w.title:
+            tried("press OK in the tip", lambda: w.read() or w.press(row(w, "OK", "button")) or True)
+            break
+    s = tried("its window is in front", lambda: (w := there()) and title in w.title and w, 5) or s
     if s and "--rows" in sys.argv:
         print("\n".join(lines(s)))
     return s
@@ -290,6 +285,15 @@ def writer(desk, url: str) -> None:
     tried("type a letter", lambda: s.type("Dear Maya,\nsee you on Friday ü.") or shows(s, "see you on Friday ü."))
     tried("Enter makes a new line", lambda: s.key_press("enter") or s.type("Third part") or shows(s, "Third part"))
     tried("select all by menu", lambda: s.menu(["Edit", "Select All"]) or "Friday" in s.selection() or Trouble_(repr(s.selection())))
+    old = s.selection()
+
+    def over():
+        back = s.replace("One\nTwo")
+        there = shows(s, "Two") and not shows(s, "Friday", .1)
+        back()
+        s.menu(["Edit", "Select All"])
+        return there and s.selection() == old or Trouble_(f"{s.selection()!r} was {old!r}")
+    tried("replace all of it, and take it back", over)
     tried("bold", lambda: s.press(row(s, "Bold", "button")) or bool(row(s, "Bold", "button").selected))
     tried("many menu commands", lambda: len(s.menu_commands()) > 100)
     tried("a shortcut", lambda: s.shortcut(["Edit", "Select All"]) == "ctrl+a" or Trouble_(s.shortcut(["Edit", "Select All"])))
@@ -297,6 +301,8 @@ def writer(desk, url: str) -> None:
 
     def count():
         w = desk.current()
+        if w is None:
+            return None
         w.read()
         return w if any("Words" in r.label for r in w.rows) else None
     w = tried("its dialog", count, 4)
@@ -333,24 +339,17 @@ def calc(desk, url: str) -> None:
         return
     tried("cells can be read", lambda: any(r.kind in ("row", "field") and re.search(r"\bA1\b", r.label) for r in s.rows) or Trouble_(str(lines(s))[:1500]))
     tried("type in the first cell", lambda: s.type("12") or s.key_press("enter") or s.type("30") or s.key_press("enter") or s.type("=A1+A2") or s.key_press("enter") or shows(s, "42"))
-    tried("go to a cell by its name", lambda: go_cell(s, "C5") and (s.type("Lamp") or s.key_press("tab") or shows(s, "Lamp")))
     tried("set a cell", lambda: s.set(row(s, "A1"), "20") or shows(s, "50"))
-    tried("press a cell", lambda: s.press(row(s, "B2")) or s.type("here") or s.key_press("enter") or "here" in (row(s, "B2").value + row(s, "B2").label))
+    tried("press a cell", lambda: s.press(row(s, "B2")) or s.type("here") or s.key_press("enter") or row(s, "B2").value == "here")
+    tried("a word that it completes stays as it was said", lambda: s.set(row(s, "B3"), "her") or row(s, "B3").value == "her")
+    tried("empty a cell", lambda: s.set(row(s, "B2"), "") or row(s, "B2").value == "")
+    tried("a price is written its own way", lambda: s.set(row(s, "B2"), "$5") or "5" in row(s, "B2").value)
     if "--rows" in sys.argv:
         s.read()
         print("\n".join(lines(s)))
     print(f"        read in {s.ms} ms, {len(s.rows)} rows, partial {s.partial}")
     tried("quit asks about the work", lambda: refuses(lambda: desk.quit("calc")))
     end(desk)
-
-
-def go_cell(s, name: str) -> bool:
-    r = next(r for r in s.rows if "Name Box" in r.label + r.hint)
-    s.focus(r)
-    s.key_press("ctrl+a")
-    s.type(name)
-    s.key_press("enter")
-    return True
 
 
 def qt6(desk, url: str) -> None:

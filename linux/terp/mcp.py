@@ -24,7 +24,7 @@ STEP = """Steps, carried out in order until one does not work. A control is its 
 If several controls have one name, add "role" (button, field, checkbox ...) or use the id. "set" replaces; "add":true writes after what is there. Never put a password in a step."""
 
 
-def tool(name: str, description: str, required: tuple = (), reads: bool = False, **takes: dict) -> dict:
+def tool(name: str, description: str, required: tuple = (), /, reads: bool = False, **takes: dict) -> dict:
     t = dict(name=name, description=description, inputSchema=dict(type="object", properties=takes, additionalProperties=False, **(dict(required=list(required)) if required else {})))
     return dict(t, annotations=dict(readOnlyHint=True, openWorldHint=False)) if reads else t
 

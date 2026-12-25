@@ -148,3 +148,12 @@ def test_pick(monkeypatch):
     monkeypatch.setattr(hands, "ORDER", {"plain": (("terp.hands.nothing", "X"), ("terp.hands", "Nobody"))})
     assert hands.pick("what").name == "nobody"
     assert combo.parse("ctrl+a")
+
+
+def test_settings_that_are_no_utf8(tmp_path, monkeypatch):
+    from terp.hands import keymap
+    (tmp_path / "kxkbrc").write_bytes(b"[Layout]\n# Tastatur f\xfcr Zuhause\nLayoutList=de\n")
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "KDE")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    assert keymap._settings()[0] == "de"
+    assert "f" in keymap._run("printf", r"f\374r")

@@ -79,10 +79,10 @@ def steps_of(raw: Any) -> list[Step]:
             wrong = f"{act} needs {quote(miss)}"
         elif any(not isinstance(x[k], (str, int, float)) for k in ("value", "text", "keys", "app", "url", "name", "role", "shows", "gone", "act", "way") if x.get(k) is not None):
             wrong = "its values have to be text or numbers"
-        elif act in ("click", "set") and s.id is None and not flat(str(x.get("name") or "")):
-            wrong = f"{act} needs a \"name\" or an \"id\""
         elif x.get("id") is not None and s.id is None:
             wrong = "\"id\" is a number from the last look"
+        elif act in ("click", "set") and s.id is None and not flat(str(x.get("name") or "")):
+            wrong = f"{act} needs a \"name\" or an \"id\""
         elif act == "wait" and not any(x.get(k) is not None for k in ("shows", "gone", "name", "seconds")):
             wrong = "wait needs \"shows\", \"gone\", \"name\" or \"seconds\""
         elif act == "menu" and not (isinstance(x["path"], list) and 0 < len(x["path"]) < 8 and all(isinstance(p, str) and p.strip() for p in x["path"])):
@@ -245,7 +245,8 @@ class Work:
         o = self.p._finish("done", "This is the window.", aloud=False)
         o.view = self.view(find) + ("" if find else "\n" + self.list(self.windows()))
         if picture:
-            shot = self.p._see(self.p.screen)
+            allowed = getattr(getattr(self.p.services, "settings", None), "get", lambda k: True)("pictures")
+            shot = self.p._see(self.p.screen) if allowed else None               # reading the words in one takes a while
             if shot is None or not shot.image:
                 o.say += " There is no picture: the user has to switch on “Pictures of windows” in TerpPilot's settings, or this desktop gives none."
             elif len(shot.image) > PICTURE:
@@ -443,7 +444,7 @@ def told(r: Row, s: Any = None) -> dict:
 
 def answer(o: Outcome) -> dict:
     """As it goes over the socket."""
-    d = dict(status=o.status, say=o.say, ms=o.ms)
+    d = dict(status=o.status, say=o.say or ("The user stopped it, or needs the PC." if o.status == "stopped" else ""), ms=o.ms)
     for k in ("now", "opened", "controls", "view", "picture"):
         if v := getattr(o, k, None):
             d[k] = v

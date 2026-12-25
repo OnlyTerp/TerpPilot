@@ -276,7 +276,8 @@ def test_not_allowed(pc, mock):
         pc.do("shut down", {})
 
 
-def test_lock_and_brightness(pc, mock):
+def test_lock_and_brightness(pc, mock, monkeypatch):
+    monkeypatch.setattr("terp.services.system.there", lambda *a: "")            # one that is installed here would start
     mock("logind", "org.freedesktop.login1")
     login, at = "org.freedesktop.login1", "/org/freedesktop/login1"
     pc.system.call(login, at, "org.freedesktop.DBus.Mock.AddSession", "ssusb", ("auto", "seat0", 500, "me", True))
@@ -703,3 +704,27 @@ def test_balance_comes_back_from_silence(pc, pulse):
     pc.do("volume", {"to": 0})
     pc.undo[-1]()
     assert "20%" in ask("get-sink-volume", "speakers") and "40%" in ask("get-sink-volume", "speakers")
+
+
+def test_nothing_piles_up(pc, bus):
+    """A thread and a file for each time that somebody listened, or that a timer rang."""
+    from terp.services import timers
+    from terp.services.bus import Bus
+    have = lambda: (len(os.listdir("/proc/self/fd")), sum(t.name == "terp-bus" for t in threading.enumerate()))
+    bell = timers.Bell(lambda: False)
+    bus("-m", "dbusmock", "--session", "--template", "notification_daemon", wait="-org.freedesktop.Notifications")
+
+    def once():
+        b = Bus()
+        b.listen("org.freedesktop.Notifications", "org.freedesktop.Notifications", "/x", lambda *a: None)
+        b.close()
+        assert bell.show(timers.Rung(dict(id="", what="", kind="timer"), 0, "x"), None, threading.Event(), .01)
+    once()
+    time.sleep(.3)
+    files_, threads = have()
+    for _ in range(40):
+        once()
+    end = time.monotonic() + 3
+    while (have()[1] > threads or have()[0] > files_ + 5) and time.monotonic() < end:
+        time.sleep(.05)
+    assert have()[1] <= threads and have()[0] <= files_ + 5

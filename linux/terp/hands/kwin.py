@@ -138,10 +138,7 @@ class FakeInputHands(KeyHands):
 def _layout() -> int:
     """Which of the user's keyboard layouts is on."""
     try:
-        import gi
-        gi.require_version("Gio", "2.0")
-        from gi.repository import Gio
-        con = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-        return int(con.call_sync("org.kde.keyboard", "/Layouts", "org.kde.KeyboardLayouts", "getLayout", None, None, Gio.DBusCallFlags.NO_AUTO_START, 500, None).unpack()[0])
-    except Exception:                                   # gi, GLib.Error, or an answer that is none
+        from .portal import Bus
+        return int(Bus.get().call("org.kde.KeyboardLayouts", "getLayout", "()", (), timeout=.5, path="/Layouts", name="org.kde.keyboard")[0])
+    except (Trouble, ValueError, TypeError, IndexError):       # no D-Bus, or an answer that is none
         return 0

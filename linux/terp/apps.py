@@ -387,6 +387,15 @@ def _is_qt5(path: str) -> bool:
         return False
 
 
+def _draws_pages(argv: list[str]) -> bool:
+    """Is it made with Electron? Such a program has the files of Chromium beside it, whatever its name is."""
+    at = shutil.which((_bare(argv) or [""])[0])
+    if not at:
+        return False
+    home = os.path.dirname(os.path.realpath(at))
+    return any(os.path.exists(os.path.join(home, f)) for f in ("chrome_100_percent.pak", "resources/app.asar", "resources/default_app.asar"))
+
+
 def _spawn(argv: list[str], app: App, token: str = "") -> Started:
     env = _environment(token)
     if _bare(argv) and _is_qt5(os.path.realpath(shutil.which(_bare(argv)[0]) or "/")):
@@ -502,7 +511,7 @@ class Apps:
             self._pids.clear()
             self._stamp, self._scanned = self._look(), time.monotonic()
             if time.time_ns() - max((x[1] for x in self._stamp[9:]), default=0) < 20_000_000:
-                self._stamp = ("",) * 9                                     # the clock of files goes in steps: what comes right after this could bear the same time
+                self._stamp = self._stamp[:9]                                 # the clock of files goes in steps: what comes right after this could bear the same time
 
     @staticmethod
     def _read(path: str, key: str, langs: list[str], here: list[str], which) -> tuple[App | None, bool]:
@@ -795,10 +804,10 @@ class Apps:
         if not app.exec:
             raise Trouble(f"{app.name} could not be started")
         argv = _expand(app, uris)
-        if _CHROMIUM.search(app.program) or _ELECTRON.search(app.program) or _CHROMIUM.search(app.id) or _ELECTRON.search(app.id):
-            at = len(argv) - len(uris)
-            if "@@u" not in argv and argv[at:] == uris:
-                argv[at:at] = ["--force-renderer-accessibility"]
+        if _CHROMIUM.search(app.program) or _ELECTRON.search(app.program) or _CHROMIUM.search(app.id) or _ELECTRON.search(app.id) or _draws_pages(argv):
+            at = len(argv) - len(_bare(argv)) + 1               # right behind the program: what comes after the folder of an Electron app is for the app
+            if "@@u" not in argv:
+                argv[at if os.path.basename(argv[at - 1]) not in _WRAPPERS - {"electron"} else len(argv) - len(uris):0] = ["--force-renderer-accessibility"]
             elif "@@u" in argv:
                 argv.insert(argv.index("@@u"), "--force-renderer-accessibility")
         return _spawn(argv, app, token)

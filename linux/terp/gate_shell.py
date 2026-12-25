@@ -485,7 +485,7 @@ class _Look:
             return DISK
         if name in ("tee", "sponge") and any(re.match(r"/(?:proc/sys|sys/)", _place(a, self.at)) for a in plain):
             return WRECK
-        if any(re.search(r"terppilot/\S*private\.json", _place(a, self.at)) for a in plain) and name not in ("ls", "stat"):
+        if any(re.search(r"terppilot/\S*private\.json", _place(a, self.at)) for a in plain) and name not in ("ls", "stat") or any(re.search(r"terppilot/\S*settings\S*\.json", _place(a, self.at)) for a in plain) and name not in ("ls", "stat", "cat", "less", "head", "tail", "grep", "jq", "wc", "diff", "file"):
             return LIST
         if name in _VAULTS and not (name in ("pass", "security", "op", "keyring") and not plain) and not set(plain) & {"--help", "--version"}:
             return SECRETS

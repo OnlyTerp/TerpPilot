@@ -481,7 +481,7 @@ def _nth(n: int, rows: list[Row], url: str) -> Row | None:
 
 # ---- more than one thing in a sentence ----
 
-_VERBS = (r"(?:hit|press) (?:play|pause|enter|return)|rewind|fast forward|unmute|unpause|tell|open|go|click|play|search|scroll|refresh|reload|pause|read|write|close|quit|show|find|type|press|turn|what|give|like|check|look|summarize|explain|mute|skip|drag|move|switch|"
+_VERBS = (r"(?:hit|press) (?:play|pause|enter|return)|rewind|untick|uncheck|tick|fast forward|unmute|unpause|tell|open|go|click|play|search|scroll|refresh|reload|pause|read|write|close|quit|show|find|type|press|turn|what|give|like|check|look|summarize|explain|mute|skip|drag|move|switch|"
           r"let me know|see|describe|full ?screen|maximi[sz]e|minimi[sz]e|put|make|set|start|post|send|reply|delete|buy|follow|launch|lock|take|undo|remind|wake|snap|tile|copy|paste|save|rename|zoom")
 # One of what was found: "pick a song", "choose the second one". But "compare and choose a laptop" is all one search.
 _RESULT = r"(?:(?:the|a|an|any|some|me|one of) )*(?:\w+ )?(?:ones?|songs?|videos?|results?|links?|tracks?|playlists?|albums?|mix|something|whatever|first|second|third|last)\b"
@@ -637,6 +637,8 @@ def _typed(text: str, screen, rows) -> dict | None:
     if not q and (at := _INTO.match(what)):
         row = next((r for r in [_one_field(at[2], rows())] if r), None)
         return dict(do="set", id=row.id, value=at[1]) if row else None
+    if not q and (at := re.match(r"(?i)(.+) in(?:to)? ([\w ]+)\W*$", what)) and (row := _one_field(at[2], rows())):         # "type milk in notes", and Notes is a box here
+        return dict(do="set", id=row.id, value=at[1])
     if not q and re.search(r"(?i)\b(?:in|into) (?:the|this|that|my)\b[^.,]*$", what):
         return None
     try:

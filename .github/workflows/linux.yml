@@ -95,5 +95,5 @@ jobs:
       - run: sudo apt-get update -qq
       - run: >
           sudo apt-get install -y --no-install-recommends $(./install.sh --list) python3-pytest python3-pyflakes
-          xvfb openbox xfwm4 x11-utils xterm sway kwin-wayland kwin-x11 kcalc kate gnome-calculator gir1.2-gtk-4.0 gir1.2-gtksource-5 python3-pyqt5 xwayland dbus-x11 fonts-dejavu-core
+          xvfb openbox xfwm4 x11-utils x11-xserver-utils xterm sway foot kwin-wayland kwin-x11 kcalc kate gnome-calculator gir1.2-gtk-4.0 gir1.2-gtksource-5 python3-pyqt5 xwayland dbus-x11 fonts-dejavu-core
       - run: /usr/bin/python3 lab/check.py live

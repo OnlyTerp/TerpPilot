@@ -195,5 +195,5 @@ def test_wanted_models_are_ones_everybody_may_use(monkeypatch):
         monkeypatch.setenv("LANG", lang)
         monkeypatch.delenv("LC_ALL", raising=False)
         names = d.wanted()
-        assert names[0] == "vad" and [models.CATALOG[n].use for n in names] == ["vad", "ears", "voice"]
+        assert names[0] == "vad" and [models.CATALOG[n].use for n in names] == (["vad", "ears", "voice"] if lang[:2] in ("de", "fr") else ["vad", "stop", "ears", "voice"])
         assert not {"lessac", "ryan", "amy"} & set(names)               # their recordings may not be used by everybody for everything

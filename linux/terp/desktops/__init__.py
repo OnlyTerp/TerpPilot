@@ -465,7 +465,7 @@ class LinuxDesktop:
             if node is None:                                        # it has no title there, or this window manager does not tell the process: its app has to do
                 mine = self.app_of(w)
                 if mine and sum(self.app_of(x) is mine for x in stack) == 1:
-                    fits = [n for n, pid, app, _, _ in self._spi.windows() if self.apps.owner(pid, app) is mine]
+                    fits = [n for n, pid, app, _, _ in self._spi.windows() if pid != os.getpid() and self.apps.owner(pid, app) is mine]           # TerpPilot itself runs in Python, as many small programs do
                     return fits[0] if len(fits) == 1 else None
                 return None
             others = [x for x in stack if x.pid == w.pid and self._id(x) != self._id(w)]
@@ -638,13 +638,20 @@ class LinuxDesktop:
         app, began = begun.app, time.monotonic()
         end = began + (_SLOW if app.slow or app.is_browser else _LATE)
         strange: dict[Any, float] = {}
+        last = end + _LATE
+        def busy(since: float) -> None:
+            """A window manager can be too busy to answer while a big app starts: KWin 5 reads the whole program first, for seconds with Chrome. That is not the app's fault, so it does not count."""
+            nonlocal end
+            self._nap(.2)
+            end = min(last, end + time.monotonic() - since)
         while time.monotonic() < end:
             self.check()
-            passed = time.monotonic() - began
+            asked = time.monotonic()
+            passed = asked - began
             try:
                 stack = [w for w in self.stack() if not off_limits(w)]
-            except Trouble:                                         # a window manager can be too busy to answer while a big app starts
-                self._nap(.2)
+            except Trouble:
+                busy(asked)
                 continue
             new = [w for w in stack if self._id(w) not in before]
             mine = [w for w in stack if self._belongs(w, app)]
@@ -660,13 +667,17 @@ class LinuxDesktop:
                         self.apps.learn(w.bundle, app)
                         break
             if got:
-                if not got.current:
-                    try:
-                        self.front(got)
-                    except Trouble:
-                        if self.same(got) is None:                  # a picture that only shows while it starts
-                            continue
-                got = self.same(got) or got
+                try:
+                    if not got.current:
+                        try:
+                            self.front(got)
+                        except Trouble:
+                            if self.same(got) is None:              # a picture that only shows while it starts
+                                continue
+                    got = self.same(got) or got
+                except Trouble:
+                    busy(asked)
+                    continue
                 return self.screen(got, 4 if self._talks(got.pid or begun.pid) else .2)
             if begun.failed and passed > .3:
                 raise Trouble(f"{app.name} ended right after it was started")
