@@ -303,7 +303,8 @@ class Calc(Libre):
                 for y in range(part[0] - box[0], part[2] - box[0] + 1):
                     for x in range(part[1] - box[1], part[3] - box[1] + 1):
                         if isinstance(rows[y][x], (int, float)):
-                            rows[y][x] = day(zero + dt.timedelta(days=rows[y][x]), kind & 2, kind & 4)
+                            with contextlib.suppress(OverflowError):            # 20260331 typed into a cell for dates is the year 57371: that one stays a number, and the rest of the table can be read
+                                rows[y][x] = day(zero + dt.timedelta(days=rows[y][x]), kind & 2, kind & 4)
         return rows
 
     def write(self, box, rows):

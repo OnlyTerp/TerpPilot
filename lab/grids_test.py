@@ -68,4 +68,18 @@ check("one copied column: a comma in a name or a price parts nothing", lambda: r
 check("  and quotes around it are still taken off", lambda: rows('Name\r\n"Smith, John"\r\n'), [["Name"], ["Smith, John"]])
 check("a file that Excel saved as Unicode Text can be read", lambda: rows(raw="Name\tTown\r\nZo\u00eb\tK\u00f6ln\r\n".encode("utf-16")), [["Name", "Town"], ["Zo\u00eb", "K\u00f6ln"]])
 check("  and the others as before", lambda: (rows(raw="Name;Town\r\nZo\u00eb;K\u00f6ln".encode("utf-8-sig")), rows(raw="Name;Town\r\nZo\u00eb;K\u00f6ln".encode("cp1252"))), ([["Name", "Town"], ["Zo\u00eb", "K\u00f6ln"]],) * 2)
+
+
+# ---- a number that is no date, in a cell for dates --------------------------------------
+def calc(rows):
+    """A sheet in LibreOffice in which every cell is shown as a date."""
+    block = Fake(getDataArray=lambda: rows, getUniqueCellFormatRanges=lambda: Fake(getCount=lambda: 1, getByIndex=lambda i: Fake(getCount=lambda: 1, getByIndex=lambda n: area)))
+    area = Fake(NumberFormat=36, getRangeAddress=lambda: Fake(StartRow=0, StartColumn=0, EndRow=len(rows) - 1, EndColumn=len(rows[0]) - 1))
+    doc = Fake(NullDate=Fake(Year=1899, Month=12, Day=30), getNumberFormats=lambda: Fake(getByKey=lambda k: Fake(Type=2)))
+    return office.Calc(None, doc, Fake(getActiveSheet=lambda: Fake(getCellRangeByName=lambda at: block)))
+
+
+check("20260331 typed into a cell for dates: the rest of the table can still be read", lambda: calc((("Paid",), (46112.0,), (20260331.0,), (-9e9,))).values((0, 0, 3, 0)), [["Paid"], ["2026-03-31"], [20260331.0], [-9e9]])
+
+
 sys.stdout.flush(); print(f"{len(failed)} failed"); sys.exit(bool(failed))
