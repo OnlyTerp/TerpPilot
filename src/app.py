@@ -1320,7 +1320,7 @@ class Session:
         """The voice service hears the loudspeaker as well, and writes it down a second later than this PC's ears, which know where each phrase came from. The latest one like it decides,
         and one of the loudspeaker's in the middle of his talk spoils all of it."""
         said, ends = words.clean(text), words.quiets(text)
-        for at, had, theirs in reversed(self.traced if not self.alone else ()):
+        for at, had, theirs in reversed(list(self.traced) if not self.alone else ()):          # a list: this PC's ears go on writing into it meanwhile
             if time.perf_counter() - at < (4 if ends else 10) and (ends and words.quiets(" ".join(had)) or difflib.SequenceMatcher(None, said, had, autojunk=False).ratio() > .7
                                                   or theirs and len(had) > 1 and f" {' '.join(had)} " in f" {' '.join(said)} "):
                 return theirs
