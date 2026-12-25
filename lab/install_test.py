@@ -669,6 +669,13 @@ def getting():
         msvcrt.locking(held.fileno(), msvcrt.LK_NBLCK, 1)
         said, code, called = get(me, to / "get.ps1", TERPPILOT_VERSION="1.2.0")
     check("a file that another program holds: says so, and the copy does not call itself the other version", code == 1 and "could not be written" in said and text(to / "VERSION") == "1.3.0\n" and "powershell" not in called, said + called)
+    with open(to / "CHANGELOG.md", "rb"), open(to / "src/start.py", "rb") as held:
+        import msvcrt
+        (to / "README.md").write_text("as it was", "utf-8")
+        (to / "LICENSE").unlink()
+        msvcrt.locking(held.fileno(), msvcrt.LK_NBLCK, 1)
+        said, code, called = get(me, to / "get.ps1", TERPPILOT_VERSION="1.2.0")
+    check("  the files before it go back too, so all of the old version is there and nothing of the new one", text(to / "README.md") == "as it was" and not (to / "LICENSE").exists() and "Wings" in text(to / "CHANGELOG.md") and "version from before" in said, said)
     other = HOME / "mine"
     other.mkdir()
     (other / "thesis.txt").write_text("x")

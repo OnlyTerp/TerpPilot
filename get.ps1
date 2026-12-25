@@ -72,9 +72,36 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
             Write-Host '    It did not arrive whole. Getting it once more' -ForegroundColor DarkGray           # Windows does not always say when a download broke off
         }
         Expand-Archive -LiteralPath $zip (Join-Path $temp 'files') -ErrorAction Stop
-        $null = New-Item -ItemType Directory -Force $to
-        Get-ChildItem -LiteralPath (Join-Path $temp $(if ($main) { 'files\TerpPilot-main' } else { 'files\TerpPilot' })) -Force -ErrorAction Stop | Sort-Object { $_.Name -eq 'VERSION' } |
-            Copy-Item -Destination $to -Recurse -Force -ErrorAction Stop            # VERSION last: a copy that was cut off does not say it is the new one
+        Copy-Over (Join-Path $temp $(if ($main) { 'files\TerpPilot-main' } else { 'files\TerpPilot' })) $to (Join-Path $temp 'old')
+    }
+    function Get-Names($folder, $before = '') {             # every file in there, by its way from there
+        foreach ($x in Get-ChildItem -LiteralPath $folder -Force -ErrorAction Stop) { if ($x.PSIsContainer) { Get-Names $x.FullName "$before$($x.Name)\" } else { "$before$($x.Name)" } }
+    }
+    function Copy-Over($from, $to, $old) {  # all files or none: half of a new version on top of half of an old one may not start. What stood there waits in $old until the last one is in
+        $done, $was, $fresh = $false, @(), @()
+        try {
+            foreach ($f in Get-Names $from | Sort-Object { $_ -eq 'VERSION' }) {            # VERSION last: a copy that was cut off does not say it is the new one
+                $at, $back = (Join-Path $to $f), (Join-Path $old $f)
+                foreach ($d in (Split-Path $at), (Split-Path $back)) { if (-not (Test-Path -LiteralPath $d)) { $null = New-Item -ItemType Directory -Force $d -ErrorAction Stop } }
+                $there, $safe = (Test-Path -LiteralPath $at), $false
+                if (-not $there) { $fresh += $f }
+                foreach ($wait in 1, 2, 0) {                # an antivirus holds a file for a moment
+                    try {
+                        if ($there -and -not $safe) { Copy-Item -LiteralPath $at -Destination $back -Force -ErrorAction Stop; $was += $f; $safe = $true }
+                        Copy-Item -LiteralPath (Join-Path $from $f) -Destination $at -Force -ErrorAction Stop
+                        break
+                    }
+                    catch { if ($wait) { Start-Sleep $wait } else { Write-Host "    $f" -ForegroundColor DarkGray; throw } }
+                }
+            }
+            $done = $true
+        }
+        finally {                           # also after Ctrl+C
+            if (-not $done) {
+                foreach ($f in $fresh) { Remove-Item -LiteralPath (Join-Path $to $f) -Force -ErrorAction SilentlyContinue }
+                foreach ($f in $was) { try { Copy-Item -LiteralPath (Join-Path $old $f) -Destination (Join-Path $to $f) -Force -ErrorAction Stop } catch { Write-Host "    $f could not be put back" -ForegroundColor DarkGray } }
+            }
+        }
     }
     function Show-News($from) {             # what there is to try since the version $from, out of CHANGELOG.md
         $take, $new = $false, @()
@@ -151,7 +178,7 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
     catch {
         if ($_.Exception -is [ApplicationException] -or $_.Exception -is [IO.FileNotFoundException]) { return Stop-Here $_.Exception.Message }
         Write-Host "    $($_.Exception.Message)" -ForegroundColor DarkGray
-        return Stop-Here "The files could not be written into $to. Make room on the disk, close what uses that folder, and run this again."
+        return Stop-Here "The files could not be written into $to$(if (-not $new) { ', so it is still the version from before' }). Make room on the disk, close what uses that folder, and run this again."
     }
     finally { Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue }
     $ErrorActionPreference = 'Continue'
