@@ -83,6 +83,7 @@ TESTS.insert(8, "callers_test.py"); STRICT.add("callers")
 TEXT = {".py", ".md", ".toml", ".json", ".js", ".cjs", ".mjs", ".html", ".css", ".ps1", ".cmd", ".yml", ".txt", ".svg", ".java", ".cs", ""}
 TESTS.append("sums_test.py")
 TESTS.append("gamefeed_test.py")
+TESTS.append("form_bench.py check")          # no model: are the small jobs fair, and is each kind of mistake noticed
 TESTS.insert(9, "veil_test.py"); STRICT.add("veil")          # with "window" it opens a real Chrome and a real Edge
 TESTS.append("busy_test.py")          # a model server that is busy, restarts or loads its model
 TESTS.insert(12, "oddpcs_test.py")
@@ -309,7 +310,7 @@ def settings(example, code, parts):
         elif type(value) is not fields[name] or value not in parts.CHOICES.get((at, name), (value,)): out.append((n, f"shows {name} = {value!r} in [{at}], and TerpPilot refuses it"))
     for at, fields in {**parts.FIELDS, "servers": dict.fromkeys(parts.SERVER)}.items():
         first, shown, words = there.get(at) or (0, {}, "")
-        if at == "thinker": shown, words = {**there.get("brain", (0, {}))[1], **shown}, words + there.get("brain", (0, {}, ""))[2]          # takes the same as the brain
+        if at in ("thinker", "spare", "helper"): shown, words = {**there.get("brain", (0, {}))[1], **shown}, words + there.get("brain", (0, {}, ""))[2]          # takes the same as the brain
         out += [(first, f"does not show {name}, which can be set in [{at}]") for name in fields if name not in shown]
         out += [(first, f'does not say that {name} in [{at}] can be "{c}"') for name in fields for c in parts.CHOICES.get((at, name), ()) if name in shown and f'"{c}"' not in words]
     every = "\n".join(code.values()); reads = {x for how in (r"\['(\w+)'\]", r"\.get\('(\w+)'(?:, \{\})?\)") for x in re.findall(how + r"(?:\.get\(|\[)'(\w+)'", every.replace('"', "'"))}

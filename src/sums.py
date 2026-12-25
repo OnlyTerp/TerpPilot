@@ -811,6 +811,9 @@ class Sums:
             raise Unsure("that is not one sum")
         return back
 
+    def told(self, step):
+        return "Worked it out"
+
     def stop(self):
         pass
 
