@@ -58,12 +58,12 @@ import agentlog
 import bell
 import brain as brains
 import callers
+import chatgpt
 import ears
 import gaming
 import page             # first: it sets up Windows' accessibility before anything else loads comtypes its own way
 import access
 import silent
-import chatgpt
 import choices
 import deck
 import deaf
@@ -77,6 +77,7 @@ import line
 import meter
 import native
 import extras
+import offer
 import fault
 import outside
 import parts
@@ -91,11 +92,13 @@ import sheet
 import speech
 from speakers import Speakers
 from whose import Whose
+import terppilot
 import system
 import tongue
 import undo
 import veil
 import wake
+import whynot
 import when
 import words
 from host import ADDONS, Host, instructions
@@ -104,10 +107,10 @@ import terppilot
 from desktop import Desktop
 from ears import Ears
 from likely import Around
-from hands import Hands
+from hands import Ready as Hands
 from pilot import Halt, TerpPilot, Stop, full
 from memory import Memory
-from voice import ABOUT, CAN, EARS, HELP, RUNS_ON, VOICES, plainly
+from voice import ABOUT, CAN, EARS, helps, RUNS_ON, VOICES, plainly
 
 EDGE = [Path(os.environ.get(v, "")) / "Microsoft/Edge/Application/msedge.exe" for v in ("ProgramFiles(x86)", "ProgramFiles")]
 KEPT = {"agent", "work", "habit", "settings", "key", "access", "news", "veil"}       # what a panel that opens later still needs to know
@@ -116,6 +119,7 @@ COMPANY = 7200      # and as long as an add-on says that somebody is still there
 BRIEF = 45          # seconds of silence before a call ends that a phrase or a held key began: the next one begins as easily
 MINE = "What the user just said was a request for the PC, and it is being done now. Ask nothing about it and add nothing. You are told how it went."
 THINKS = "What the user is asking right now goes to the stronger thinker, already and without you. Say nothing about it and give no view of your own. You are given the answer to say in a few seconds."
+PASSES = re.compile(r"^(.+?) cannot be reached|does not trust the connection to (.+?)\. |network wants you to sign in first")       # the sentences of whynot.py and line.py for what can end without him saying so here
 LATE = 600          # seconds a request may wait for the internet. After that nobody expects it any more
 ANEW = 15           # seconds until a start that did not reach the model is tried again
 BACK = 120          # seconds in which a call that dropped comes back by itself
@@ -307,12 +311,9 @@ class Session:
         self.goes_on, self.opened, self.tick, self.full_at, self.odd = False, 0.0, None, 0.0, {}     # goes_on: the call dropped, but what he asked for goes on
         self.ringing = False                # a call that dropped is about to come back by itself
         self.fell = 0.0                     # when the last call ended
-        self.hands = Hands("terppilot-live")
-        handless = ""
-        try:
-            self.hands.call("set_agent_cursor_enabled", enabled=False)
-        except RuntimeError as e:           # setup lets him leave the driver out: then he can still talk
-            handless = str(e)
+        self.hands = Hands("terppilot-live")         # without the driver he can still talk, see hands.py
+        self.hands.call("set_agent_cursor_enabled", enabled=False)
+        handless = getattr(self.hands, "lack", "")          # a stand-in in a test has none
         self.shell_pid, self.real = window_pid, self.data == DATA and not os.environ.get("TERPPILOT_DATA")       # real: not a test with a folder of its own
         self.speakers = Speakers()
         self.speakers.start(window_pid or os.getpid(), lambda: self.state == "live" or self.dictation.on or self.wake and self.wake.listens(), lambda why: self.log("note", text=why))
@@ -326,7 +327,7 @@ class Session:
         self.timers.thread.start()          # not before it is there: something may ring at once
         self.pictures, self.terppilot = 0, None
         self.host = Host(self).load()
-        handless and self.host.note(f"{handless}. Everything that needs no window works.")
+        handless and self.host.note(f"{handless} Everything that needs no window works.")
         self.names = self.ears.names = Around(self.desktop, self.own_words, lambda: self.pending or self.mode == "hold", lambda: [right for _, right in self.taught_words()])      # a yes or a no is heard without any help
         self.ears.here = lambda: self.mode in ("hold", "dictate")
         threading.Thread(target=self.rehearse, daemon=True).start()
@@ -360,7 +361,7 @@ class Session:
             self.timers.close()                 # Windows rings meanwhile, and the next start reads them from the file
             for x in (self.voice, self.host, self.ears, self.hands, self.speakers, self.thinker, up.pop("brain", None)):         # he can choose another brain now, and then all of this starts anew
                 x and x.close()
-            if "brain" not in broke and brains.BUSY or re.search(r"(?i)(?:hit|reached) your|usage limit|limit reached|rate.?limit|out of (?:extra )?usage|credit balance|no credit|overloaded|too much .*right now|internal server|problem \(5", str(broke.get("brain"))):
+            if "brain" not in broke and brains.BUSY or re.search(r"(?i)(?:hit|reached) your|usage limit|limit reached|rate.?limit|out of (?:extra )?usage|credit balance|no credit|overloaded|too much .*right now|internal server|problem \(5|problem of its own", str(broke.get("brain"))):
                 renew.up()                      # a plan that is used up or a busy service is no fault of a new version, so that one stays
             e = broke.get("brain")
             if e is None and not brains.BUSY and parts.now()["brain"]["use"] != "local":         # Claude Code goes on trying in silence for three minutes when it cannot get through, and says so when it is the service that is busy
@@ -3207,6 +3208,7 @@ class Session:
                     self.goals = FRESH
                 if early and self.trying and self.dealt is not self.job:
                     self.tried_it(goal, upto, r)
+                r = door.ask(self.host, "hello", "easier", r, other=r, right=lambda x: isinstance(x, dict) and "say" in x)
             slow.cancel()
             start = head and head.sure or start
             stopped, turn = r["status"] == "stopped" or epoch != self.epoch or bool(errand and (errand.over or errand.off)), r.pop("turn", None)
@@ -3437,13 +3439,16 @@ class Server:
         self.others, self.latest = {}, {}                      # the other pages and what each is for; the newest state, for a page that opens late
         self.holds = None                       # the key for dictation, once it works
         self.button = self.began = False         # the mouse: is it down, and did that begin over the bar
-        self.shelled, self.signing, self.waits = False, set(), ""         # what it waits for, before there is a session
+        self.shelled, self.signing, self.waits = False, {}, ""            # when he last clicked which sign-in; what it waits for, before there is a session
+        self.under, self.hurry = {}, threading.Event()         # what the bar says under a sign-in that is going on; that it has to look again now
+        self.halted = False                     # does the bar say what it waits for, or why it did not start
         self.first = {}                         # what the start has to know before it goes on, asked ahead: the question -> its answer on the way
         self.early = None                       # reminders that came while the session was still being made
         self.phones, self.desk, self.phoning = None, None, asyncio.Lock()              # his phone as a remote control, see phones.py and phonedesk.py. Nothing of it is there while the switch is off
         self.unpaired = False                   # it was switched off since the last look, also if it is on again by now: that forgets the phones
         self.unphoned = ""                      # why it could not be opened, for the panel
         self.data = Path(logs).parent
+        self.fails, self.retry = 0, threading.Lock()         # how many starts in a row failed because of the connection
         self.choices, self.stuck = choices.Choices(self), None       # stuck: starts over, when the start did not work out
         self.settings, path = dict(record=True, listen=False, name="", agents=False, hold="Ctrl+Alt+D", words="", tidy=False, nudge=True, language="en", steps=False, keep=privacy.KEEP, talk=False, wake=False, phrase="Hey Terp", **dict.fromkeys(gaming.wants | gaming.live, True), **access.wants), self.data / "settings.json"
         self.lost, self.held = "", False                       # what could not be read at the start, for him; is his file still as he left it, and only out of reach
@@ -3453,6 +3458,8 @@ class Server:
         self.settings.update(inbox=False, skip="")             # may his notifications be read, and whose never
         self.settings.update(silent=False)                     # no microphone and no sound, see silent.py
         self.settings.update(news=True)                        # may it look for a new version of itself, see renew.py
+        self.settings.update(coming="")                        # the language he said yes to, while its speech model is still on the way
+        self.offer, new = offer.Offer(self), False
         self.settings.update(phone=False)       # may a phone in his own network that he paired give orders
         try:
             try:
@@ -3462,6 +3469,7 @@ class Server:
                 raise
             kept = json.loads(raw.decode("utf-8-sig")) if raw is not None else {}
             self.settings.update({k: v for k, v in kept.items() if type(v) is type(self.settings.get(k))})       # an older file may hold settings that are gone
+            new = "language" not in kept        # every change writes all of the settings, so he has made none
             if "keep" not in kept:              # logs from before they had an end stay: nobody asked him
                 self.settings["keep"] = 0 if any(Path(logs).glob("*.jsonl")) else privacy.KEEP
                 pc.keep(path, json.dumps(dict(kept, keep=self.settings["keep"]), indent=1))
@@ -3482,6 +3490,7 @@ class Server:
         silent.use(self.settings)
         # how many of the first three things to try are behind him. Somebody who has made calls before needs none of them
         self.learned = 3 if clips or any(Path(logs).glob("*.jsonl")) and not any((self.data / x).exists() for x in ("learned", "hints.json")) else self.lessons()
+        self.new = new and not clips and not self.learned and not any(Path(logs).glob("*.jsonl"))         # nothing asked, nothing chosen: only somebody like that is offered another language
 
     def lessons(self):
         try:
@@ -3532,6 +3541,9 @@ class Server:
             return self.set(silent=m["on"])
         if m["t"] == "say steps":
             return self.set(steps=m["on"])
+        if m["t"] == "tour":                    # "show me around again"
+            self.learned = 0
+            return self.learn(0)
         if m["t"] == "say notice":
             return self.set(notice=m["on"])
         if m["t"] == "leave out":
@@ -3574,6 +3586,8 @@ class Server:
             del new[k]
         if new.get("press", self.settings["press"]) != self.settings["press"] and not access.free(new["press"]):
             self.push(t="note", text=f"{new.pop('press')} belongs to another program, so the key stays {self.settings['press']}")
+        if "language" in new:
+            new.setdefault("coming", "")        # what he chooses now counts: the next start does not go back to the one that was on its way
         was = self.settings["phone"]
         self.settings.update({k: v for k, v in new.items() if k in self.settings and type(v) in (str, int, float, bool)})
         try:
@@ -3594,8 +3608,10 @@ class Server:
             self.phone_line()
         if "language" in new:
             tongue.use(self.settings["language"])
+            self.offer.over()
             if self.session:
                 self.session.language()
+            self.offer.show()                   # the bar speaks it too
         if "silent" in new and silent.use(self.settings):
             self.push(t="silent", on=silent.on, text=silent.told(access.beside.write, bool(s) and any(t.get("kind") == "alarm" for t in s.timers.list)) if silent.on else tongue.say("The microphone and the sounds are back."))
             s and threading.Thread(target=s.silence, daemon=True).start()
@@ -3842,7 +3858,9 @@ class Server:
         if self.session and self.session.wake:  # this page knows nothing yet
             self.session.wake.told = None
         await ws.send_json(dict(t="silent", on=silent.on))
-        await ws.send_json(dict(t="ready" if self.session else "warming", voices=VOICES, voice=parts.shown()["voice"]["use"], learned=self.learned, local=parts.shown()["brain"]["use"] == "local"))
+        if tongue.code != "en" or self.offer.state:     # before anything it could show in English
+            await ws.send_json(self.offer.told())
+        await ws.send_json(dict(t="ready" if self.session else "warming", shut=bool(native.locked()), voices=VOICES, voice=parts.shown()["voice"]["use"], learned=self.learned, local=parts.shown()["brain"]["use"] == "local"))
         if self.failed_start and not self.session:
             await ws.send_json(self.failed_start)
         await ws.send_json(access.told())
@@ -3863,7 +3881,7 @@ class Server:
             if d["t"] == "size":
                 self.wanted = int(d["w"]), int(d["h"])
                 self.fit()
-            elif d["t"] in ("signin", "panel", "retry", "microphone"):     # these have to work also while nothing else does
+            elif d["t"] in ("signin", "panel", "tongue", "retry", "microphone"):     # these have to work also while nothing else does
                 self.asks(d)
                 return
             if s is None:
@@ -3875,8 +3893,8 @@ class Server:
                 try:
                     await ws.send_json(dict(t="answer", sdp=await run(None, s.start, d["sdp"], d.get("voice"))))
                 except Exception as e:
-                    why = plainly(e)
-                    self.push(t="failed", why=why[:300], **HELP.get(why, {}))
+                    who, why = accounts.whose(str(e)), plainly(e)
+                    self.push(t="failed", why=why[:300], **(dict(fix=who) if who else helps(why)))
             elif d["t"] == "ear":           # the user's microphone went loud or quiet
                 now = time.perf_counter()
                 if d.get("on"):
@@ -4081,6 +4099,8 @@ class Server:
             return threading.Thread(target=lambda: asyncio.run_coroutine_threadsafe(self.send(dict(self.told(d), t="sent")), self.loop), daemon=True).start()
         if kind == "signin":
             return self.sign_in(d.get("who"))
+        if kind == "tongue":
+            return threading.Thread(target=self.offer.clicked, args=(d.get("yes") is True,), daemon=True).start()
         if kind == "microphone":                # always this one page of Windows, whatever else the message says
             return threading.Thread(target=self.microphone, daemon=True).start()
         if kind == "retry":                     # the start did not work out, and he wants it tried again
@@ -4138,23 +4158,109 @@ class Server:
             self.push(t="note", text="Windows did not open that page. Look for Microphone in its settings")
 
     def sign_in(self, who):
-        """He clicked "Sign in". The program itself does it, in a window of its own; here it is only noticed when it is done."""
-        if who not in accounts.NAMES or who in self.signing:
+        """He clicked "Sign in". The program itself does it, in a window of its own; here it is only noticed when it is done, or when he closed it. Another click after a moment opens it again."""
+        if who == "anyway":                     # "Try anyway", while it waits for the internet
+            line.blind = True
+            return self.hurry.set()
+        if who == "again":                      # the same after a start that failed because of the connection
+            return self.once_more(self.stuck)
+        if who not in (*accounts.NAMES, "key") or time.time() - self.signing.get(who, 0) < 5:
             return
-        self.signing.add(who)
+        self.signing[who] = mine = time.time()
+        if who == "key":                        # Windows' own window for it. prepare() sees when it is there
+            parts.variables()
+            return
 
         def wait():
             try:
-                end = time.time() + 600
-                if accounts.start(who) and self.session:         # before there is a session, prepare() is watching already
-                    while time.time() < end and not self.closed.wait(3):
-                        if accounts.state(who) == "in":
-                            return self.push(t="signed in", who=accounts.NAMES[who])
-                else:
-                    self.closed.wait(5)
-            finally:
-                self.signing.discard(who)
+                p = accounts.start(who)
+            except OSError:
+                p = None
+            starting = lambda: not (self.session or self.stuck)         # then prepare() is watching. It can fail while that window is still open, and then nobody else does
+            began = starting()
+            self.sign_said(who, "Finish it in its window or your browser. Nothing there? Click again" if p else f"{accounts.PROGRAMS[who]} did not open. Click to try again")
+            if not p and self.session:          # nothing above the bar's own button says it then
+                self.push(t="note", text=f"{accounts.PROGRAMS[who]} did not open. Click Sign in to try again")
+            if not p and self.signing.get(who) is mine:
+                self.signing[who] = 0           # "try again" counts at once
+            over, out = lambda: getattr(p, "poll", lambda: None)(), began          # out: nobody was signed in when he clicked
+            while p and self.signing.get(who) is mine and time.time() < mine + 600 and not self.closed.is_set():
+                code = over()                   # before it is asked: what it wrote down last counts
+                now = "" if starting() else accounts.state(who)
+                if began and self.session and now == "in":           # prepare() saw it and went on
+                    return self.sign_said(who, "")
+                if now == "in" and (out or code == 0) or now == "unknown" and code == 0:         # one that ChatGPT or Claude refuses still looks like a sign-in, so "in" alone says nothing
+                    return self.signed(who)
+                out = out or now in ("out", "key", "missing")
+                if self.signing.get(who) is not mine:           # he clicked again meanwhile, and that one is watched by another of these
+                    return
+                if code is not None:
+                    self.signing[who] = 0
+                    self.sign_said(who, "It was not finished. Click to try again" if code and (now or accounts.state(who)) != "in" or code and not began or now in ("out", "key", "missing") else "")
+                    return self.choices.found and self.choices.look()          # the program itself may be there now
+                for _ in range(15):
+                    if self.closed.wait(.2) or over() is not None:
+                        break
         threading.Thread(target=wait, daemon=True).start()
+
+    def sign_said(self, who, text):
+        """What the bar says under "Sign in" from now on, while the start waits for that."""
+        self.under[who] = text
+        self.hurry.set()
+        if self.stuck and text:                 # nothing looks again there
+            self.push(t="broken", head=accounts.words(who, "out")[0], why=text, waiting=True, fix=who)
+
+    def signed(self, who):
+        self.under.pop(who, None)
+        again, self.stuck = self.stuck, None
+        if again:                               # the start had failed because of it
+            self.push(t="warming")
+            return again()
+        self.push(t="signed in", who=accounts.NAMES[who])
+
+    def pause(self, seconds):
+        """Between two looks at what the start waits for. Over at once when he chose something else, or a sign-in ended."""
+        self.halted, setup, end = True, parts.NOW, time.time() + seconds
+        while time.time() < end and parts.NOW is setup and not self.hurry.is_set() and not self.closed.wait(.1):
+            pass
+        self.hurry.clear()
+
+    def failed(self, e, again):
+        """The start did not work out. It is tried again once he has chosen something else, or has signed in if it was that."""
+        self.stuck, self.halted = again, True
+        why = f"{Path(e.filename).name} is missing, in {Path(e.filename).absolute().parent}" if isinstance(e, FileNotFoundError) and e.filename else str(e)[:300]
+        if who := accounts.whose(why):
+            line, under, _ = accounts.words(who, "key" if "with a key" in why else "out")
+            return self.push(t="broken", head=line, why=under, waiting=True, fix=who)
+        if not (passes := PASSES.search(why)):
+            return self.push(t="broken", **unstarted(e))
+        who = passes[1] or passes[2]            # two short lines are all the room there is
+        head, under = ("", f"No answer from {who}. Hotel Wi-Fi? Sign in to it") if passes[1] else ("Check the date and time", f"No safe way to {who}. Hotel Wi-Fi? Sign in to it") if who else ("Sign in to your network", "Do that in the browser. Then I start")
+        self.push(t="broken", head=head, why=under, waiting=True, fix="again")
+        self.fails += 1
+        n = self.fails
+
+        def wait():                             # a hotel's network before the sign-in, a clock that is wrong, a VPN that is still off: that is put right outside, and nobody tells this program
+            if not self.closed.wait(min(120, 15 * n)) and self.fails == n:
+                self.once_more(again)
+        threading.Thread(target=wait, daemon=True).start()
+
+    def once_more(self, again):
+        """Starts over, unless that has happened meanwhile."""
+        with self.retry:
+            if not again or self.stuck is not again:
+                return
+            self.stuck = None
+        self.push(t="warming")
+        threading.Thread(target=again, daemon=True).start()
+
+    def voiceless(self, how, after=0):
+        """Only the voice needs ChatGPT, and that sign-in is missing: everything else works, so he can type meanwhile. after: seconds for what stands on the bar to be read first."""
+        if self.closed.wait(after) or silent.on or parts.now()["voice"]["use"] != "chatgpt" or accounts.state("chatgpt") == "in":           # he had time for all of that while the rest was starting
+            return
+        click, key = accounts.words("chatgpt", how)[2], access.beside.write
+        need = "Sign in to ChatGPT to talk" if how != "missing" else "Talking needs Codex. Sign in gets it, and asks first" if click else "Talking needs Codex. Quit me and run install.cmd, or pick another voice in Settings"
+        self.push(t="failed", why=f"{need}. {f'Or press {key} and type' if key else 'You can type already'}", **(dict(fix="chatgpt") if click else {}))
 
     def ahead(self):
         """What the start waits for, and only other programs or the disk are busy with, happens while the windows open."""
@@ -4166,6 +4272,7 @@ class Server:
         return ask() if ahead is None or ahead.exception() else ahead.result()
 
     def prepare(self, window_pid=None):
+        threading.Thread(target=self.offer.begin, args=(self.new,), daemon=True).start()          # also while he still has to sign in
         while not self.closed.is_set():         # a slip in the setup file: he sees where it is, and it goes on once that is put right
             try:
                 parts.now()
@@ -4173,27 +4280,44 @@ class Server:
             except parts.Wrong as e:
                 self.waits = f"{e}."
                 self.push(t="broken", head="The setup file has a mistake", why=re.sub(r"^(\S+) cannot be read: (.*?) \(at line (\d+).*", r"\1, line \3: \2", str(e)), waiting=True)
-                self.closed.wait(2)
-        while not self.closed.is_set() and (gone := self.answer(missing)):         # it starts by itself once there is a connection
-            if gone == [parts.VOICE] and parts.VOICE not in [parts.where(parts.now()[x]) for x in ("brain", "thinker")]:         # only the voice cannot be reached, as with a model at home and no internet: he can type all the same
-                self.lost = " ".join(filter(None, (self.lost, "ChatGPT cannot be reached, so there is no voice yet. You can type, and Talk tries again.")))
-                break
+                self.pause(2)
+        while not self.closed.is_set() and (m := parts.now()["brain"])["use"] == "api" and not parts.key(m["key"]):         # it goes on by itself once he has set it, or chosen something else
+            self.waits = f"Your key is missing. Set {m['key']} in Windows."
+            self.push(t="broken", head="Your key is missing", why=f"Click New there, name it {m['key']}", waiting=True, fix="key")
+            self.pause(2)
+            self.first.clear()                  # that was asked for what he had chosen before
+        looks = 0
+        away = []
+        while not self.closed.is_set() and (gone := holds_up(away := self.answer(missing))):         # it starts by itself once there is a connection
+            looks += 1
             at, host, port = gone[0]
             name, own = choices.SERVERS.get(f"http://{host.replace('localhost', '127.0.0.1')}:{port}/v1"), all(":" in label for label, _, _ in gone)         # only a model server of his own is called by its port
             hard = own and parts.where(parts.now()["brain"]) not in gone         # planning is fine, it is the other one
-            self.push(t="broken", why=f"Hard questions need {name or 'the one at ' + at}" if hard else f"Start {name or 'the one at ' + at}, or pick another model" if own else "I start by myself when it is back", waiting=True, head=f"Waiting for {name or 'your model'}" if own else "", page="settings/" + ("thinker" if hard else "brain"))
-            self.closed.wait(4)
+            who = whynot.called(host) if at not in whynot.PROGRAM else at
+            self.waits = "" if own else f"No answer from {who} yet."
+            still = not own and looks > 2       # by now it is more than a moment. What is looked at here is not all there is: he may know better
+            self.push(t="broken", why=f"Start {name or 'the one at ' + at}, or pick another model" + " for hard questions" * hard if own else f"No answer from {who}. Hotel Wi-Fi? Sign in to it" if still else "I start by myself when it is back", waiting=True, head=f"Waiting for {name or 'your model'}" if own else "", page="settings/" + ("thinker" if hard else "brain"), **(dict(fix="anyway") if still else {}))
+            self.pause(4)
             self.first.clear()                  # asked before that wait
+        if parts.VOICE in away:                 # as with a model at home and no internet: he can type all the same
+            self.lost = " ".join(filter(None, (self.lost, "ChatGPT cannot be reached, so there is no voice yet. You can type, and Talk tries again.")))
         wanting = []
         while not self.closed.is_set() and (wanting := self.answer(accounts.wanting)):       # a new PC: he signs in once, and it goes on by itself
-            head, under, click = accounts.words(*wanting[0])
-            if wanting[0][0] == "chatgpt" and not {parts.now()[x]["use"] for x in ("brain", "thinker")} & {"chatgpt"}:
-                under = "Only the voice needs it. To type: Silent in Settings" if click else "Run install.cmd again. Or to type: Silent in Settings"
+            needs = {parts.now()[role]["use"] for role in ("brain", "thinker")}
+            if not (first := [x for x in wanting if x[0] in needs]):
+                break                           # the voice alone does not hold up the rest
+            who, how = first[0]
+            head, under, click = accounts.words(who, how)
+            if how == "out" and (then := next((x for x, _ in wanting if x != who), None)):          # so that the second one is no surprise
+                under = f"First of two, in its own window. {accounts.NAMES[then]} is next" + ", for the voice" * (then not in needs)
             self.waits = head + "."
-            self.push(t="broken", head=head, why=under, waiting=True, fix=wanting[0][0] if click else "", page="settings" if "Silent" in under else "")
-            self.closed.wait(3)
+            self.push(t="broken", head=head, why=click and self.under.get(who) or under, waiting=True, fix=who if click else "", page="settings" if "Silent" in under else "")
+            self.pause(3)
         if self.closed.is_set():
             return
+        if self.halted:                         # what it waited for is there: the button for it goes, or he clicks it again
+            self.halted, self.waits = False, ""
+            self.push(t="warming", local=parts.now()["brain"]["use"] == "local")
         self.early = []
         while not self.session:
             try:
@@ -4208,8 +4332,9 @@ class Server:
                         return
         if window_pid and "listen" in self.session.host.addons:
             self.session.host.listen.skip = self.session.shell_pid          # the voice comes out of that window; it must not hear itself
+        self.fails = 0
         door.ask(self.session.host, "hello", "begin", lambda: self.learned, lambda: self.learn(3))
-        self.push(t="ready", voices=VOICES, voice=parts.now()["voice"]["use"], learned=self.learned)
+        self.push(t="ready", shut=bool(native.locked()), voices=VOICES, voice=parts.now()["voice"]["use"], learned=self.learned)
         self.waits_for()
         if self.settings["phone"] is True:
             self.phone_line()
@@ -4220,12 +4345,21 @@ class Server:
                 for x, was in early:
                     was or self.session.hides(x, "")
             self.push(**dict(card or dict(t="ring"), text=card["text"] if hid and card else tongue.say("You have a reminder.") if hid else " ".join(x for x, _ in early)))
-        for text in filter(None, (self.lost, accounts.billed() and accounts.BILLED, *getattr(getattr(self.session, "host", None), "unsaid", ()))):         # and what could not start
+        notes = [x for x in (self.lost, accounts.billed() and accounts.BILLED, *getattr(getattr(self.session, "host", None), "unsaid", ())) if x]         # and what could not start
+        for text in notes:
             self.push(t="note", text=text, **(dict(page="settings/brain") if text == accounts.BILLED else {}))
+        if wanting:
+            self.callers.submit(self.voiceless, wanting[0][1], 8 if notes else 0)
 
     @property
     def url(self):
         return f"http://127.0.0.1:{self.port}/?k={self.key}"
+
+
+def holds_up(gone):
+    """Of what does not answer, what the start has to wait for: the model that plans, and a model server on this PC. Without the internet for the hard questions or for the voice it starts all the same."""
+    brain = parts.where(parts.now()["brain"])
+    return [n for n in gone if n == brain or parts.at_home(dict(address=f"//{n[1]}")) or ":" in n[0]]
 
 
 def missing(needed=None):
@@ -4403,6 +4537,16 @@ def hotkey(pressed, *keys, talk=lambda down, held=False: False):
     return result.get(timeout=5)
 
 
+def front(hwnd):
+    """A second click on the icon. The Electron windows saw it themselves, see second-instance in main.js, and their bar never takes the keyboard: it would take it from the window that opens now."""
+    if not native.u.GetWindowLongW(native.w.HWND(hwnd), -20) & 0x08000000:
+        native.u.SetForegroundWindow(native.w.HWND(hwnd))
+
+
+class Taken(RuntimeError):
+    """Another program has the port. Nothing in here is broken, so there is nothing to repair."""
+
+
 def main(server=None, data=DATA, more=(), ready=None):
     if server is None:
         argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
@@ -4412,7 +4556,9 @@ def main(server=None, data=DATA, more=(), ready=None):
     try:                                    # it may be running at another port than the usual one, which is free again by now
         noted = int((data / "port").read_text("utf-8"))
         if noted in SPARE and (hwnd := find_window()) and another(noted):
-            native.u.SetForegroundWindow(hwnd)
+            stage.wake(noted, data / "shell.json")          # the windows woken above knocked at the usual port, where nobody is
+            stage.rest()
+            front(hwnd)
             return
     except (OSError, ValueError):
         pass
@@ -4426,7 +4572,7 @@ def main(server=None, data=DATA, more=(), ready=None):
             hwnd, ours = find_window(), another(server.port)
             theirs = ours and elsewhere(server.port)
             if hwnd and ours and not theirs:
-                native.u.SetForegroundWindow(hwnd)
+                front(hwnd)
                 return
             if theirs and taken(data):
                 raise Settled(SHARED)
@@ -4436,7 +4582,7 @@ def main(server=None, data=DATA, more=(), ready=None):
                 if not spare and theirs:
                     raise Settled("TerpPilot is running for too many people who are signed in to this PC. One of them has to close it first.")
                 if not spare:
-                    raise RuntimeError(f"Another program is using port {server.port}, which TerpPilot needs. Close that program, or restart the PC.")
+                    raise Taken(f"Another program is using port {server.port}, which TerpPilot needs. Close that program, or restart the PC.")
             elif ours or not spare or not isinstance(e, PermissionError):           # refused outright: nobody will make room there
                 time.sleep(.25)
                 continue
@@ -4471,7 +4617,7 @@ def main(server=None, data=DATA, more=(), ready=None):
     try:
         end, hwnd = time.time() + 60, None      # the first time after the PC was switched on it comes from a hard disk, past a virus scanner. One that ended is not waited for
         if server.shelled:
-            left = 6
+            left = 6                    # as long as it runs, it is on its way
             while server.socket is None and time.time() < end and (left or window.poll() is None):
                 if window.poll() is not None:                   # it made room for an earlier one that was still closing, or for that of a second start, which goes in a moment
                     left -= 1
@@ -4510,12 +4656,11 @@ def main(server=None, data=DATA, more=(), ready=None):
             try:
                 server.prepare(window.pid)
                 pc.player.glance(0)             # it takes a second to wake up, so now and not with his first request
-                server.push(t="key", **keys, far=afar)
                 if ready:
                     threading.Thread(target=ready, args=(server,), daemon=True).start()
             except Exception as e:
-                server.stuck = begin            # tried again once he has chosen something else
-                server.push(t="broken", **unstarted(e))
+                server.failed(e, begin)
+        server.push(t="key", **keys, far=afar)        # before all else: while it still waits for a sign-in or a key, the bar names the keys that get him there
         begin()
         full, due = None, 0
         while (window.poll() is None or server.shelled and fell(window) and not server.left) and not server.closed.is_set():
@@ -4559,7 +4704,7 @@ if __name__ == "__main__":
     except Exception as e:          # started without a console, so say it in a box
         if os.environ.get("TERPPILOT_TRYING"):     # a new version that does not start is taken back, see swap.py
             sys.exit(1)
+        import start
         ruled = stage.refusal(e)
-        more = "" if ruled or isinstance(e, Settled) else "\n\nStart it once more. If that does not help, run install.cmd in its folder: it repairs what is missing."
-        ctypes.windll.user32.MessageBoxW(None, f"TerpPilot {'had to close' if isinstance(e, Gone) else 'could not start'}.\n\n{ruled or e or repr(e)}{more}", "TerpPilot", 0x20 if silent.kept(DATA) else 0x10)        # a box with this sign makes no sound
+        start.sorry(f"TerpPilot {'had to close' if isinstance(e, Gone) else 'could not start'}.\n\n{ruled or e or repr(e)}", repair=not ruled and not isinstance(e, (Taken, Settled)))
         os._exit(1)                     # whatever was already running, such as the server with its threads, must not keep it alive without a window

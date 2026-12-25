@@ -33,7 +33,7 @@ def python():
     check("the one for ARM is not, and it says which one is", not seen["win-arm64"]["ok"] and "ARM" in seen["win-arm64"]["seen"] and "Intel and AMD" in seen["win-arm64"]["fix"], seen)
     check("a 32-bit one is not either, and nobody is told about ARM", not seen["win32"]["ok"] and "Intel" not in seen["win32"]["fix"], seen)
     text = (Path(doctor.HERE) / "install.ps1").read_text("utf-8-sig")
-    check("the installer asks winget for that one by name", re.search(r"Get-Program 'Python\.Python\.3\.11'.*'--architecture', 'x64'", text) and text.count("@Always | Out-Host") == 2)
+    check("the installer asks winget for that one by name", re.search(r"winget install -e --id Python\.Python\.3\.11 .*--architecture x64", text))
 
 
 def report():

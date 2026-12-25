@@ -5,8 +5,8 @@ Only what TerpPilot itself brought into its folder is deleted, by name. Anything
 $ErrorActionPreference = 'Continue'
 $Root = Split-Path -Parent $PSScriptRoot
 $Venv = Join-Path $Root '.venv'
-$Ours = '.venv', '.update', 'src', 'docs', 'kit', 'lab', 'licences', 'mac', 'results', 'seen', '.github', '.git', '.gitignore', '.gitattributes', 'README.md', 'CHANGELOG.md', 'VERSION', 'LICENSE', 'NOTICE', 'AGENTS.md', 'CLAUDE.md',
-    'CONTRIBUTING.md', 'SECURITY.md', 'requirements.txt', 'setup.example.toml', 'get.ps1', 'install.cmd', 'start.cmd', 'update.cmd', 'remove.cmd'         # .venv first: if something is still running, it shows there
+$Ours = '.venv', '.update', 'docs', 'kit', 'lab', 'licences', 'mac', 'results', 'seen', '.github', '.git', '.gitignore', '.gitattributes', 'README.md', 'CHANGELOG.md', 'VERSION', 'LICENSE', 'NOTICE', 'AGENTS.md', 'CLAUDE.md',
+    'CONTRIBUTING.md', 'SECURITY.md', 'requirements.txt', 'setup.example.toml', 'get.ps1', 'install.cmd', 'start.cmd', 'update.cmd', 'src', 'remove.cmd'         # .venv first: if something is still running, it shows there. The last two are what goes on if this is cut off
 $Yours = 'data', 'addons'
 
 function Say($text) { Write-Host ''; Write-Host "  $text" -ForegroundColor Green }
@@ -84,10 +84,19 @@ if ($cua) {
     if (Test-Path -LiteralPath $exe) { $null = & $exe autostart disable 2>&1; $null = & $exe stop 2>&1 }
     foreach ($p in $driver, (Join-Path $env:USERPROFILE '.cua-driver')) { if (-not (Remove-All $p)) { Note "Cua Driver is still in use. Delete $p after the next restart." } }
 }
-$icon = Join-Path ([Environment]::GetFolderPath('Desktop')) 'TerpPilot.lnk'
-if (Test-Path -LiteralPath $icon) {         # only if it starts this copy
-    if ((New-Object -ComObject WScript.Shell).CreateShortcut($icon).TargetPath -like "*$([Management.Automation.WildcardPattern]::Escape($Root))\*") { Remove-Item -LiteralPath $icon }
+$places = [Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop'), "$env:USERPROFILE\Desktop", $(if ($env:OneDrive) { "$env:OneDrive\Desktop" })          # OneDrive may have taken the desktop over, or given it back, since the icon was made
+foreach ($icon in $places | Where-Object { $_ } | Select-Object -Unique | ForEach-Object { Join-Path $_ 'TerpPilot.lnk' }) {
+    if (-not (Test-Path -LiteralPath $icon)) { continue }
+    if ("$((New-Object -ComObject WScript.Shell).CreateShortcut($icon).TargetPath)".StartsWith("$Root\", 'OrdinalIgnoreCase')) { Remove-Item -LiteralPath $icon -Force }         # only if it starts this copy
 }
+$work = Join-Path $env:USERPROFILE 'TerpPilot'          # what background agents made is in here, and that is his. The two are copies of Python and Node, which TerpPilot makes again when it needs them
+$null = Remove-All (Join-Path $work '.tools\ready')           # first: another copy of TerpPilot then knows that it has to make them anew, also if some of it is in use
+foreach ($n in '.tools', '.tools-new') { if (-not (Remove-All (Join-Path $work $n))) { Note "Still in use: $(Join-Path $work $n). Delete it after the next restart." } }
+if ((Test-Path -LiteralPath $work) -and -not (Test-Path -LiteralPath (Join-Path $work 'src'))) {         # with src it is a copy of the program itself
+    if (Get-ChildItem -LiteralPath $work -Force -ErrorAction SilentlyContinue) { Note "What background agents made for you stays in $work" } else { $null = Remove-All $work }
+}
+$name = 'HKCU:\Software\Classes\AppUserModelId\OnlyTerp.TerpPilot'          # its name and picture on Windows' notifications
+if ("$((Get-ItemProperty -LiteralPath $name -ErrorAction SilentlyContinue).IconUri)".StartsWith("$Root\", 'OrdinalIgnoreCase')) { Remove-Item -LiteralPath $name -Recurse -Force -ErrorAction SilentlyContinue }      # another copy of it keeps it
 $left = @(Get-ChildItem -LiteralPath $Root -Force -ErrorAction SilentlyContinue)
 if (-not $left) { Remove-Item -LiteralPath $Root -Force -ErrorAction SilentlyContinue }
 

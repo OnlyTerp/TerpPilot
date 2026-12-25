@@ -8,6 +8,8 @@ With a local brain and the local voice, what you say and what is on your screen 
 .\install.cmd -Brain local -Voice local
 ```
 
+**Nothing there yet?** Run that line all the same. It says what is missing: no program for models, Ollama that is not running, or Ollama without a model. It can start Ollama, and have it download the model for your card, after you said yes to the size. With `-Yes` it does neither, and only says what to do.
+
 ## 1. Pick a model
 
 TerpPilot reads the names of the buttons and fields in a window and writes short JSON steps. So it needs a model that follows rules well. It does not need to see pictures.
@@ -18,7 +20,9 @@ TerpPilot reads the names of the buttons and fields in a window and writes short
 - **12 to 16 GB:** a 12B to 14B model with thinking **on**. Gemma 4 12B needs about 10 GB with a 32k context. It got most of the small order program right, and you wait for it. It has not been run on the harder jobs.
 - **Less than that:** no model to recommend yet. Models under 7B fit, most of them in about 7 GB, but none of those measured can be trusted alone: they change things you did not ask for, or get stuck ([small-model results in MODELS.md](MODELS.md#small-models-under-7b-25-december-2026)). Short commands such as "scroll down" or "open Discord" need no model and are quick on any PC.
 
-These sizes were measured on NVIDIA cards only. Ollama, LM Studio and llama.cpp also use many AMD and Intel cards, and setup reads how much memory those have. How quick a model is on them with TerpPilot, nobody has measured. Speech recognition uses only NVIDIA cards, from the GTX 10 series on. With any other card this PC hears on the processor, which takes nothing from the card.
+**A card from AMD or Intel?** Ollama, LM Studio and llama.cpp can use many of them, and what fits depends on the memory in the same way. The setup reads from Windows which card you have. The two models named here were measured on NVIDIA cards only, so nobody can say yet how quick yours is. The speech recognition of this PC uses only NVIDIA cards, from the GTX 10 series on, and the processor otherwise.
+
+**Several cards?** Ollama puts a model on one of them if it fits there, and spreads it over all of them if not. The setup recommends a model for the biggest one, and counts all of them when it says that a model is too big.
 
 **No such card, but a lot of shared memory:** Mistral 5 Nano 95B A7B (59 GB) ran on a mini PC with 128 GB. It did well in its one run of the harder jobs, but it is slow: several seconds before the first action.
 
@@ -36,9 +40,17 @@ On an NVIDIA card, leave room for speech recognition: about 2.5 GB, or use `-Gpu
 
 ```powershell
 winget install Ollama.Ollama
-ollama pull MODEL
-.\install.cmd -Brain local -Voice local -Model MODEL
+.\install.cmd -Brain local -Voice local
 ```
+
+If Ollama has no model yet, the setup offers the one for your card, from 12 GB on. If the only one is a model that runs in Ollama's cloud, it says so and asks before it takes it. All of this was tested with a pretend Ollama, not yet with real cards and downloads. To get it yourself:
+
+| Your card | Command | Download |
+|---|---|---|
+| 24 GB or more | `ollama pull qwen3.8:27b-q4_K_M` | 18 GB |
+| 12 GB or more, but less than 24 | `ollama pull gemma4:12b-it-qat` | 7.2 GB |
+
+Sizes from Ollama's library, December 2026. For another model, `ollama pull MODEL`, and add `-Model MODEL` to the line above.
 
 Nothing else to set. Ollama gives a model only 4,000 tokens on cards under 24 GB and silently cuts off the rest, which here means the rules. So the installer makes a second name for your model, with room for 32,768: `qwen3.8:27b` becomes `terppilot-qwen3.8-27b`. It uses the same files and takes no more disk space. Choosing the model on the settings page does the same. `ollama rm` with the second name removes it.
 
@@ -53,6 +65,8 @@ lms load MODEL --context-length 32768 --gpu max
 lms server start --port 1234
 .\install.cmd -Brain local -Voice local
 ```
+
+LM Studio also lists models that are not loaded, and loads one when the first question comes (it calls that just-in-time loading). Then it takes the context length that is set for that model, which is often far less than 32768, and it takes the model out again after an hour without a question. So load it yourself as above, or set the context length for good: **My Models**, the gear beside the model. The setup tells you when the model you choose is not loaded or has too little room.
 
 ### llama.cpp
 
@@ -78,6 +92,8 @@ Start the server there so that your network can reach it (`--host 0.0.0.0` for l
 ```powershell
 .\install.cmd -Brain local -Voice local -Address http://OTHER-PC:8080/v1
 ```
+
+Without a port, as in `-Address OTHER-PC`, it tries the usual ones. You can also type the address when the setup finds no model on this PC. If nothing answers, the firewall of the other PC may be in the way.
 
 The text of your windows then travels over your network without encryption, and these servers have no password. Do this only at home.
 

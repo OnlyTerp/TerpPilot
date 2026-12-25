@@ -5,7 +5,7 @@
    overlays   one per monitor, hidden until something is drawn, never in the way of a click
    panel      a normal window
    All places are in DIP (Electron's units); what the server sends and gets is in physical pixels. */
-const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, nativeTheme, screen, session, systemPreferences } = require('electron')
+const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, nativeTheme, screen, session, shell, systemPreferences } = require('electron')
 const fs = require('fs'), path = require('path')
 
 const flag = (name, or) => { const a = process.argv.find(a => a.startsWith(`--${name}=`)); return a ? a.slice(name.length + 3) : or }
@@ -341,6 +341,7 @@ function openTray() {
 }
 
 /* ---- what the pages and the server ask for ---- */
+const WINDOWS = { microphone: 'ms-settings:privacy-microphone', sound: 'ms-settings:sound' }       // the only pages of Windows' own settings the bar can open. It sends the name, never an address
 const DO = {
   size: (w, m) => { if (w === capsule && !rects) { box = { w: clamp(m.w, 40, STAGE.w), h: clamp(m.h, 20, STAGE.h - PAD) }; settle(false) } },
   rects: (w, m) => {
@@ -367,11 +368,13 @@ const DO = {
   panel: (w, m) => openPanel(m),
   front: w => { if (w === capsule) capsule.moveTop() },
   muted: (w, m) => { muted = m; tray && menu() },
+  settings: (w, m) => { if (w === capsule && Object.hasOwn(WINDOWS, m)) shell.openExternal(WINDOWS[m]).catch(e => say({ t: 'shell trouble', why: String(e.message || e) })) },
   quit: () => leave('page')
 }
 const known = e => { const w = BrowserWindow.fromWebContents(e.sender); return e.senderFrame && e.senderFrame.origin === ORIGIN && w }
 ipcMain.on('shell', (e, kind, data) => { const w = known(e); if (w && Object.hasOwn(DO, kind)) DO[kind](w, data) })
 ipcMain.handle('typing', (e, on) => known(e) === capsule && typing(on))
+ipcMain.handle('mic', e => known(e) === capsule ? systemPreferences.getMediaAccessStatus('microphone') : 'unknown')        // what Windows' switches say; nothing is opened for it
 const ORDER = {
   'show-overlay': m => overlay(m.screen, true), 'hide-overlay': m => { for (const o of overlays) if (!o.busy && (m.screen ?? o.screen) === o.screen) overlay(o.screen, false) },     // not when its page has just drawn something new
  
@@ -422,7 +425,12 @@ const secret = new Promise((ok, no) => {        // one line on stdin; a key on t
   more()
 })
 if (!app.requestSingleInstanceLock()) app.exit(0)
-app.on('second-instance', () => { if (capsule) { capsule.showInactive(); capsule.moveTop() } })
+/* The icon was clicked again. While it starts that is impatience, and the bar is on its way. Later he looks for TerpPilot, and the bar alone, which was there all along, looks like nothing happened: its window opens. */
+app.on('second-instance', () => {
+  if (!capsule || leaving) return
+  capsule.showInactive(); capsule.moveTop()
+  if (Date.now() - born > marks.capsule + 10000) openPanel()
+})
 app.on('child-process-gone', (_, d) => {        // the graphics part above all. Electron starts it again by itself; when that has failed a few times this whole program ends, and app.py brings it back without the graphics card
   if (!leaving && d.reason !== 'clean-exit') odd(`${d.type}${d.name ? ` (${d.name})` : ''} went away: ${d.reason}, ${d.exitCode}`)
 })

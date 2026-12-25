@@ -33,7 +33,7 @@ def app_server(*extra):
     env = {k: v for k, v in os.environ.items() if k.upper() not in KEYS} | parts.way_out("chatgpt.com")
     return subprocess.Popen([exe, "app-server", *sum((["-c", f"mcp_servers.{n}.enabled=false"] for n in servers()), []),
                              *sum((["--disable", f] for f in OFF), []), *extra],
-                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env | parts.way_out("chatgpt.com"),
                             cwd=tempfile.gettempdir(), creationflags=0x08000000)
 
 

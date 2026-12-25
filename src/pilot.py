@@ -2573,6 +2573,8 @@ class TerpPilot:
                     elif step.get("do") in ACTIONS:
                         if self.window is None:
                             raise Stop("there is no window in front; open an app first")
+                        if not self.window.rows and not getattr(self.window, "term", None) and getattr(self.hands, "lack", ""):
+                            raise Stop(self.hands.lack)         # an ordinary window, which only the driver can read
                         knew = None
                         if step["do"] in ("click", "set") and step.get("id") is None and step.get("name") and self.names and not (guard and not self.names.opened(self.steps)):
                             step, knew = self.names.find(self, step, self.window)
@@ -2871,6 +2873,8 @@ class TerpPilot:
                            closed + ". If that is all there is to see of it, end the same way again" if closed else
                            (after + ". If that is what he wanted, repeat the same ending. Besides, " if tick else "") + "your checks already held before you started, so they prove nothing. Compare the window with the goal. "
                            "If something is still missing, do that now. If all of it is there, give a check that shows the change, or repeat the same ending if the window shows none")
+            if trouble and isinstance(gone_ := getattr(self.hands, "lack", ""), str) and gone_ and gone_ in trouble:
+                return finish("fail", gone_ + " What I did before that stays." * bool(self.steps))         # no other way round helps, so he hears at once what is missing
             if trouble:
                 repairs += fault
                 if repairs > 2 + (guard.nudges if guard else 0):

@@ -9,8 +9,8 @@ TerpPilot is a voice assistant for Windows that works in the user's own apps. Py
    - *What should do the thinking?* `claude` (their Claude plan, best tested), `chatgpt` (their ChatGPT plan), `local` (a model on their PC) or `api` (a key).
    - *How do they want to talk to it?* `chatgpt` (live voice, sounds best, needs a ChatGPT plan), `local` (Whisper and Windows' own voice: their speech stays on the PC, and it was the quickest one measured) or `none` (typing). A better voice or other ears on a speech server of their own come later, on the settings page: [docs/LOCAL.md](docs/LOCAL.md#4-give-it-a-better-voice-or-other-ears).
 3. **For `local`, look first:** `nvidia-smi` for the card, and which server runs (Ollama 11434, LM Studio 1234, llama.cpp 8080, vLLM 8000). Read [docs/LOCAL.md](docs/LOCAL.md) for models by card size. Ask before you download a model: they are many gigabytes.
-4. **Say what will be installed and get a yes**, because `-Yes` accepts it all: Python packages in `.venv`, Electron, [Cua Driver](https://cua.ai/docs/cua-driver), speech models, with an NVIDIA card of 6 GB or more (14 GB if a local model shares it) also NVIDIA's libraries for hearing on the card (about 1.3 GB to download, `-Gpu off` leaves them out), and, if they are missing, Python, Microsoft's Visual C++ runtime, Claude Code or Codex. Node.js is not needed. It takes about 3 GB.
-5. **Run it** from the repository's folder. It asks nothing with `-Yes` and takes a few minutes. If it stops halfway, run it again: it goes on where it was.
+4. **Say what will be installed and get a yes**, because `-Yes` accepts it all: Python packages in `.venv`, Electron, [Cua Driver](https://cua.ai/docs/cua-driver), speech models, and, if they are missing, Python, Microsoft's Visual C++ runtime, Claude Code or Codex. Node.js is not needed. It takes about 3 GB. With an NVIDIA card of 6 GB or more (14 GB if a local model shares it), another 2.8 GB for hearing with it, about 1.3 GB of it to download: `-Gpu off` leaves that out.
+5. **Run it** from the repository's folder. It asks nothing with `-Yes`. Give the command 30 minutes, or run it in the background: most of it is downloads. If it was cut off, run it again: it goes on where it was. If Windows asks for permission, for the Visual C++ runtime, the user answers.
 
    ```powershell
    .\install.cmd -Brain claude -Voice chatgpt -Yes
@@ -20,14 +20,16 @@ TerpPilot is a voice assistant for Windows that works in the user's own apps. Py
    .\install.cmd -Brain api -Address https://openrouter.ai/api/v1 -Key OPENROUTER_API_KEY -Model MODEL -Voice local -Yes
    ```
 
-   `-Gpu on|off` decides where speech is recognised, `-Shortcut` puts it on the desktop, `-Keep` leaves the settings alone.
-6. **Check it:** `.venv\Scripts\python src\doctor.py --json` gives `{"ok": true, "checks": [...]}`. Each failed check has a `fix`. Do it and check again, until `ok` is true. A check with `"needed": false` is only advice.
-7. **Leave these to the user:** signing in, and setting a key. If only `Signed in to ...` fails, start the app: it shows a **Sign in** button that opens Claude Code's or Codex's own sign-in, and goes on by itself afterwards. For a key, they set the environment variable themselves and open a new window.
+   `-Gpu on|off` decides whether the card or the processor does the hearing, `-Shortcut` puts it on the desktop too (it is always in the Start menu), `-Keep` leaves the settings alone. `-Key ANTHROPIC_API_KEY` needs no `-Address` and no `-Model`, `-Key OPENAI_API_KEY` no `-Address`. With `-Yes` it stops, and says what to do, where a person would have to decide: no model server runs or it has no model (it neither starts one nor downloads a model), it has several models and there is no `-Model`, or the only one runs in Ollama's cloud. It does not start TerpPilot either.
+
+   It ends with 0 when all is there or only a sign-in is missing, and with 1 when it stopped or something else is missing: its last lines say what. With `-Brain api` and a key that is not set yet, 1 is normal: go on with step 6.
+6. **Check it:** `.venv\Scripts\python src\doctor.py --json` gives `{"ok": true, "checks": [...], "next": null}`. It ends with 0 when `ok` is true, 2 when only a sign-in is missing, 1 otherwise. Each failed check has a `fix`, and `next` is the one to start with. Do it and check again, until only step 7 is left. Where a `fix` names `install.cmd`, add `-Yes`, or it asks. A check with `"needed": false` is only advice. For `api`, once the key is there, add `--ask`: one small question to the model, which costs a little. Only that shows that it answers.
+7. **Leave these to the user:** signing in, and setting a key. If only `Signed in to ...` or `Key in ...` fails, start the app (step 8). For a sign-in it shows a **Sign in** button that opens Claude Code's or Codex's own sign-in, and goes on by itself afterwards. If Claude Code or Codex is not there, the same button offers to install it first, when winget or npm is on the PC. For a missing key the bar has a **Set key** button, which opens Windows' own window for environment variables: they click New, take the name that the bar shows, and put the key under Value. It goes on by itself then. A key that replaces a wrong one counts after a new start.
 8. **Start it:** `.\start.cmd`. Tell them: press **Ctrl+Alt+L** and talk, press it again to hang up, say "stop" to stop. With typing only: press **Ctrl+Alt+K** and type. The first time, the bar itself gives them three things to try, and [docs/FIRST.md](docs/FIRST.md) has ten.
 
-**To update it later:** the user says "update yourself" to it. You cannot start that for them; what you can do is close TerpPilot, then run `.\update.cmd`. Settings and history stay.
+**To update it later:** the user says "update yourself" to it. You cannot start that for them. What you can do: ask them to close it (its icon next to the clock, Quit), then run `cmd /c ".\update.cmd < nul"`, which asks nothing and does not start it. Settings and history stay.
 
-**Something is missing or broken:** `.\install.cmd -Keep` puts it back and leaves the settings alone.
+**Something is missing or broken:** with TerpPilot closed, `.\install.cmd -Keep -Yes` puts it back and leaves the settings alone. It installs missing programs too, so step 4 counts here as well.
 
 **To remove it:** the user runs `remove.cmd`. It asks about each thing, and some of it cannot be brought back, so leave the answers to them.
 
@@ -69,19 +71,19 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/choices.py` | the settings page: tries a new part before it replaces the old one |
 | `src/voice.py`, `src/speech.py`, `src/ears.py` | live voice, local voice, speech recognition |
 | `src/scribe.py` | ElevenLabs as the ears: what is sent, and when this PC hears by itself |
-| `src/deck.py` | pause, play, next, ads, and moving a video: which player is meant |
 | `src/phones.py`, `src/phonedesk.py`, `src/qr.py`, `src/ui/phone.html` | the phone as a remote control: the door and who gets in, what a phone may do here, the code it scans, and its page |
 | `src/nearby.py` | speech servers: hearing and talking with models that run in another program or on another PC |
 | `src/alike.py` | which one of several controls with the same name: the words the brain is told beside them |
 | `src/spots.py` | "the button at the bottom left": which controls lie there, told to a brain that sees no picture |
 | `src/placed.py` | rewriting: what kind of place the marked text stands in |
+| `src/deck.py` | pause, play, next, ads, and moving a video: which player is meant, the one in front first |
 | `src/fault.py` | where something went wrong, as a code for the report: kinds and places, never a message |
 | `src/rowbook.py` | which rows went into a form, so that a list that was cut off is not entered twice without a word |
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
 | `src/tastes.py` | the user's own names for things and the apps they prefer, read out of their notes |
 | `src/notices.py` | what they ask for again and again, counted and offered, never set up by itself |
 | `src/recalls.py` | what it knows about one topic, and forgetting that or what it learned |
-| `src/tongue.py`, `src/languages.toml` | languages other than English. The words themselves are all in the second file |
+| `src/tongue.py`, `src/languages.toml`, `src/offer.py` | languages other than English: what is understood and said, and the offer to somebody new. The words themselves are all in the second file |
 | `src/likely.py`, `src/speakers.py`, `src/whose.py`, `src/wake.py`, `src/aloud.py` | names on the screen as a help for hearing, telling the PC's own sound from the user, whether a yes came from another voice, the start phrase, how text is read out |
 | `src/desktop.py`, `src/page.py`, `src/hands.py` | windows, web pages, clicks and typing |
 | `src/dictate.py` | writing by voice: from what was heard to what stands in the box. The files below down to `src/lastsaid.py` each do one part of it, by rules and without a model |

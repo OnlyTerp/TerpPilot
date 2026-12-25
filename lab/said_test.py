@@ -26,11 +26,13 @@ keys = lambda t: [key(x) for x in t.split("|")]
 # ---- what stands in quotes and is not for saying to it --------------------------
 QUOTES = {
     "what counts in another language, see tongue_test.py": "Weck mich morgen um halb acht.",
-    "a button or a switch": "Knowing your apps|Your words|Read my notifications|Show in recordings and streams|Streaming Start|Streaming Stop|Hear what the PC plays|Tidy up after dictating|Hold to talk|Start with a phrase|web|Sign in|Talk|Look again|Like|Save|Your yes|Show it anyway|Private while others watch|Answer Claude Code here|Say when an agent waits|What it runs on",
-    "what the app shows, or its name": "Say Hey Terp|failed|40 of these went in earlier|TerpPilot|Claude Code cannot run here|Could not start|Could not start. My brain stopped working on that.|Should I still do it?|saved|Waiting for Ollama|Not running here: llama.cpp|Nothing answers at ...|only read a part of what I sent|Hear it|Try|Your speech server ... does not work|TerpPilot could not start|Waiting for the internet|Claude is billed to your API key, not to your plan|Taken by another program|The microphone did not open|No sound from your microphone|Your screen is shared in ...|You are live",
+    "a button or a switch": "Your words|Read my notifications|Show in recordings and streams|Streaming Start|Streaming Stop|Hear what the PC plays|Tidy up after dictating|Hold to talk|Start with a phrase|web|Sign in|Talk|Look again|Download|Like|Save|Your yes|Show it anyway|Private while others watch|Answer Claude Code here|Say when an agent waits|What it runs on|Knowing your apps",
+    "what the app shows, or its name": "TerpPilot|Could not start|Could not start. My brain stopped working on that.|Should I still do it?|saved|Waiting for Ollama|Not running here: llama.cpp|Nothing answers at ...|only read a part of what I sent|Hear it|Try|Your speech server ... does not work|is signed out on this PC|plan is used up for now|has no credit left|There is no credit left for this key|did not accept the key|does not have the model I use|has no model called|that is too much right now|is overloaded right now|has a problem of its own right now|That was too much at once|cannot be reached|does not answer. Is it running?|is still loading|There is not enough memory|cannot use the chat template|does not trust the connection|Your network wants you to sign in first|is missing on this PC|is too old|stopped by itself|took too long to answer|broke off in the middle|does not take what I send it|Your plan's voice is used up|The voice did not start|My brain stopped working on that|Your key is missing|Windows blocked the microphone|Your microphone is silent|TerpPilot could not start|Waiting for the internet|Claude is billed to your API key, not to your plan|Taken by another program|Your screen is shared in ...|You are live|Say Hey Terp|failed|40 of these went in earlier|Claude Code cannot run here|The microphone did not open",
+    "answered only while he is new, hello_test.py has it": "what now?|how does this work?",
+    "only an example of a name on the screen": "click Subscriptions",
+    "a heading": "Delete everything|my antivirus stopped it|it mishears me|That was wrong|It is slow|Dictation fits the program",
+    "a word on a page, or a sound": "gears|um|OK|Yes|Next|Trip|Road trip|block Tom|type|environment variables|by clicking you agree to pay|Click Kubek|Click back|Numbers as digits",
     "what counts only while a certain app is in front, see appbook_test.py": "Jump to a channel|Show the word count|Next unread channel.",
-    "a heading": "Dictation fits the program|Delete everything|my antivirus stopped it|it mishears me|That was wrong|It is slow",
-    "a word on a page, or a sound": "Numbers as digits|gears|um|OK|Yes|Next|Trip|Road trip|block Tom|type|environment variables|by clicking you agree to pay|Click Kubek|Click back",
     "what he counts into a table, see count_test.py": "blue mugs, fourteen, tea towels, six, no, sixteen",
     "what it does not do": "Remember my password",
     "it counts only right behind a request that opened the wrong app, see tastes_test.py": "no, I meant OBS",
@@ -107,7 +109,7 @@ class Clip(Quiet):
 
 
 class Hands:
-    def __init__(s, *a): pass
+    def __init__(s, *a, **k): pass
     def call(s, what, **k): return dict(ok=True, ms=1, text="", data=dict(windows=[], apps=[]))
     def close(s): pass
 

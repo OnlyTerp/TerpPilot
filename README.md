@@ -39,9 +39,13 @@ irm https://raw.githubusercontent.com/OnlyTerp/TerpPilot/main/get.ps1 | iex
 
 **Or without it**, for example when [your antivirus stops that line](docs/PROBLEMS.md#setting-it-up). Get the TerpPilot ZIP of the [newest release](https://github.com/OnlyTerp/TerpPilot/releases/latest), extract it to a folder that can stay, and double-click `install.cmd` in it.
 
-Setup asks what you want to run on, gets what TerpPilot needs, asks before it installs any other program, offers to sign you in, and ends with a health check. Everything goes into that one folder, except the speech models and a few programs it asks you about.
+Setup looks at what this PC has already, such as a sign-in or a model server, and asks what you want to run on and how you want to talk. It gets what TerpPilot needs, asks before it installs any other program, and ends with a health check. If something is missing, it names the one thing to do next. Everything goes into that one folder, except the speech models, an icon and a few programs it asks you about.
 
-**Then start it with `start.cmd`, press Ctrl+Alt+L and talk.** Press the keys again to hang up. **[Ten things to say first](docs/FIRST.md)** shows you around.
+- **With a plan** there is nothing to prepare. If Claude Code or Codex is missing, setup offers to install it. You sign in after the start, with the **Sign in** button on the bar.
+- **With a graphics card** it finds your model server. If Ollama is there without a model, it offers to download one that fits an NVIDIA, AMD or Intel card of 12 GB or more. [What to do if you have none of that yet](docs/LOCAL.md)
+- **With an API key** it asks where the key is from, opens Windows' own window for it, and tries it. Do not paste the key into setup itself: TerpPilot writes down only the name of the variable that holds it.
+
+**At the end it offers to start. When the small bar is there, press Ctrl+Alt+L and talk.** Press the keys again to hang up. Next time, press the Windows key, type TerpPilot and press Enter, or run `start.cmd`. The setup times above are from an earlier version of the setup. **[Ten things to say first](docs/FIRST.md)** shows you around.
 
 Say "update yourself" to get a new version (from 0.5.0 on), or run `update.cmd`. Both keep your settings. `remove.cmd` removes it and asks about each thing first.
 
@@ -146,6 +150,8 @@ It reads the names of the buttons and fields in a window, and looks at a picture
 - **Teach it something new.** [docs/GALLERY.md](docs/GALLERY.md) shows the add-ons that come with it, all off until you switch them on. [kit/GUIDE.md](kit/GUIDE.md) has your own first one running in five minutes, and a coding agent can go on from there. Those that others write are checked for mistakes, not for bad intentions: [read one](docs/ADDONS.md#get-one-from-somebody-else) before you switch it on.
 
 ## Something wrong?
+
+If TerpPilot runs: **Settings**, **Health check**, **Check**. If it does not, or you like a terminal better:
 
 ```powershell
 .venv\Scripts\python src\doctor.py

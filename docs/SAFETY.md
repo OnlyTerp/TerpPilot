@@ -78,6 +78,6 @@ It never asks for the password of an account, and never copies or sends a sign-i
 - **Claude:** Anthropic asks products built on Claude to use an API key: choose `use = "api"` in the settings file. If you signed in to Claude Code with your own plan, it uses that, under your agreement with Anthropic. A key in the Windows variable `ANTHROPIC_API_KEY` comes first, though: Claude Code then bills every call to it. TerpPilot tells you so when it starts, and in Settings.
 - **ChatGPT:** OpenAI allows this kind of sign-in for local and open-source apps, and not for commercial or hosted services. If you build a product on TerpPilot, use an API key or [Sign in with ChatGPT](https://developers.openai.com/siwc).
 - **Voice:** the live voice uses a part of Codex that OpenAI marks as experimental. It can change or stop working at any time. The local voice does not depend on it.
-- **API keys:** the settings file holds the name of an environment variable, never the key itself. A key written there by mistake is refused, and not shown again.
+- **API keys:** the settings file holds the name of an environment variable, never the key itself. Setup does not take what looks like a key itself, and does not keep it. One that was written there by mistake is refused, and not shown again. The key stands in Windows' own variables, where every program that runs as you can read it.
 
 Found a hole in any of this? [SECURITY.md](../SECURITY.md) says how to report it privately.

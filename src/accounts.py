@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import winreg
@@ -18,6 +19,7 @@ import silent
 NAMES = dict(claude="Claude", chatgpt="ChatGPT")
 PROGRAMS = dict(claude="Claude Code", chatgpt="Codex")
 MAIL, ASKED, ASKING = [], [0.0], threading.Lock()     # the address of the Claude account, "" if there is none, and when that was asked. Empty until it is known
+GET = dict(claude=("winget", "install", "-e", "--source", "winget", "--id", "Anthropic.ClaudeCode"), chatgpt=("npm.cmd", "install", "-g", "@openai/codex"))          # as in install.ps1, but whoever has terms asks him himself. Without a source winget asks the Microsoft Store as well, and stops when that one fails
 
 
 def find(name):
@@ -119,7 +121,9 @@ def wanting():
 def words(who, how):
     """(what the bar says, the line under it, is there something to click)."""
     if how == "missing":
-        return f"{PROGRAMS[who]} is missing", "Run install.cmd again, then start me", False
+        if getter(who):
+            return f"{PROGRAMS[who]} is missing", "Sign in gets it first. It asks before it installs", True
+        return f"{PROGRAMS[who]} is missing", "Quit me, run install.cmd again, then start me", False           # it does not run beside this program
     if how == "unfit":
         return f"{PROGRAMS[who]} cannot run here", "This PC's processor lacks AVX, which it needs. Choose another model in the settings", False
     if how == "key":
@@ -127,19 +131,49 @@ def words(who, how):
     return f"Sign in to {NAMES[who]}", "Once, in its own window. Then I start", True
 
 
+def getter(who):
+    """What fetches the program when it is missing, or None: then only install.cmd knows a way."""
+    return shutil.which(GET[who][0])
+
+
+def whose(why):
+    """Which sign-in would help against this trouble, or "". The sentences are from brain.py, chatgpt.py and voice.py."""
+    return "claude" if why.startswith("Claude is signed out") else "chatgpt" if why.startswith(("ChatGPT is signed out", "Codex is signed in with a key", "Codex runs on an API key")) else ""
+
+
 def login(who):
     return [program(who), *(("auth", "login") if who == "claude" else ("login",))]
 
 
 def start(who):
-    """Its own sign-in, in a window he can see. It opens his browser."""
+    """Its own sign-in, in a window he can see. It opens his browser. A program that is missing is fetched there first, after his yes. Gives what runs in that window, or None."""
+    at = Path.home()
     if program(who):
-        subprocess.Popen(login(who), cwd=Path.home(), env=os.environ | parts.way_out(), creationflags=0x10)
-    return bool(program(who))
+        do = login(who)
+    elif getter(who):
+        do = [str(Path(sys.executable).with_name("python.exe")), str(Path(__file__).resolve()), who, "--get"]        # pythonw has no window to ask in
+        at = Path(__file__).resolve().parent            # Python looks for winget and npm in the folder it stands in first, and in here nobody puts one
+    else:
+        return None
+    return subprocess.Popen(do, cwd=at, env=os.environ | parts.way_out(*["chatgpt.com"] * (who == "chatgpt")), creationflags=0x10)
 
 
-if __name__ == "__main__":              # for the installer: accounts.py claude [--sign-in]
-    import sys
+def get(who):
+    """In that window: asks, fetches the program and goes on to its sign-in. True once he is signed in."""
+    print(f"\n  {PROGRAMS[who]} is missing. TerpPilot reaches your {NAMES[who]} plan through it.\n")
+    if input(f"  Install it now with {GET[who][0].removesuffix('.cmd')}, {GET[who][-1]}? [y/N] ").strip().lower() not in ("y", "yes"):
+        return False
+    subprocess.run([getter(who), *GET[who][1:]], cwd=Path.home())
+    if program(who):
+        subprocess.run(login(who), cwd=Path.home())
+        return state(who) == "in"
+    input("\n  That did not work. The lines above say why.\n  Other way: right-click TerpPilot's icon next to the clock, choose Quit, and run install.cmd again.\n  Press Enter to close this window. ")
+    return False
+
+
+if __name__ == "__main__":              # for the installer: accounts.py claude [--sign-in]. And for the window that start() opens: --get
+    if "--get" in sys.argv:
+        sys.exit(not get(sys.argv[1]))
     if "--sign-in" in sys.argv and program(sys.argv[1]):
         subprocess.run(login(sys.argv[1]))
     print(state(sys.argv[1]))

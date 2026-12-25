@@ -153,6 +153,57 @@ def servers(said, path):
             raise Wrong(f"{path.name}: keys in [servers.{name}] are names of environment variables, never a key itself")
 
 
+SHAPE = re.compile(r"(?:sk|pk|rk|gsk|csk|hf|xai|pplx|nvapi|r8|fw|tgp|gh[pousr]|github_pat|glpat)[-_](?=[\w-]*\d)[\w-]{12,}|AIza[\w-]{20,}|AQ\.[\w-]{12,}|A(?:KIA|SIA)[A-Z\d]{16}|eyJ[\w.-]{16,}")       # how the keys of the known services begin
+
+
+def as_meant(value):
+    """A key as it was meant: many are copied with quotes or the end of the line."""
+    return str(value).strip(" \t\r\n\"'\u201c\u201d")
+
+
+def looked_up(name=""):
+    """What Windows itself has in this variable, for him or for the whole PC. Without a name: what his own variables are called."""
+    import winreg
+    out = []
+    for root, at in ((winreg.HKEY_CURRENT_USER, "Environment"), (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")):
+        try:
+            with winreg.OpenKey(root, at) as k:
+                if name and (found := as_meant(winreg.QueryValueEx(k, name)[0])):
+                    return found
+                while not name:
+                    out.append(winreg.EnumValue(k, len(out))[0])
+        except OSError:                         # no such variable, or the end of the list
+            pass
+        if not name:
+            return out
+    return ""
+
+
+def key(name, fresh=False):
+    """The key in this variable, or "". A program that runs is not told what he sets in Windows meanwhile, so it is looked up there: nobody has to start anything again.
+    fresh: Windows comes first, because he has just put another one there. It is only for the service: it is never shown, written down or logged."""
+    had = os.environ.get(name, "")
+    value = (fresh or not had.strip()) and looked_up(name) or had
+    value = as_meant(value)
+    if value and value != had:
+        os.environ[name] = value
+    return value
+
+
+def has(name):
+    """Is there a key in this variable, here or in Windows by now? Only looked at. key() takes it over into this program, and what it starts from then on has it too: Claude Code would go on at that key's cost."""
+    return bool(as_meant(os.environ.get(name, "")) or looked_up(name))
+
+
+def variables():
+    """Windows' own window for his environment variables, where he puts a key in himself. The program behind it, or None."""
+    import subprocess
+    try:
+        return subprocess.Popen([os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "rundll32.exe"), "sysdm.cpl,EditEnvironmentVariables"])
+    except OSError:
+        return None
+
+
 def options(said, path):
     """What the user set for add-ons that others wrote. Only its shape: which options there are, the add-on says itself, see options.py."""
     plain = lambda v: isinstance(v, (str, bool, int)) or isinstance(v, float) and math.isfinite(v)

@@ -900,7 +900,7 @@ class Box:
         if not self.hwnd:                               # enter may send there, so a new line is only a space
             r = self.hands.call("type_text", **self.window.at, text=re.sub(r"[\r\n\t]", " ", text))
             if not r["ok"]:
-                raise NoBox("Could not type there. Click into the box")
+                raise NoBox(getattr(self.hands, "lack", "") or "Could not type there. Click into the box")
             return
         raw = text.replace("\n", "\r").encode("utf-16-le")
         for i in range(0, len(raw), 2):

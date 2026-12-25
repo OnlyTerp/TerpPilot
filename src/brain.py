@@ -30,6 +30,7 @@ import parts
 import accounts
 import sent
 import small
+import whynot
 from line import Down
 from steps import wording
 
@@ -54,14 +55,20 @@ def plainly(e):
     text = str(e)
     if isinstance(e, (Refused, Down, parts.Wrong)):
         return text
-    if re.search(r"(?i)/login|oauth token|authentication_error|invalid api key", text):
-        return "Claude is signed out on this PC. Sign in to Claude Code, then ask me again."
-    if chatgpt.signed_out(e):
-        return chatgpt.OUT
-    if why := parts.unsealed(e):
+    kind = whynot.kind(text)
+    if kind != "out" and (why := parts.unsealed(e)):
         return why
-    limit = re.search(r"(?i)(?:you've (?:hit|reached)|you have hit|(?:you're|your org is) out of|(?:your )?credit balance|usage limit|limit reached)[^\n]{0,90}", text)
-    return limit[0].strip().rstrip(".") + "." if limit else "My brain stopped working on that. Ask me once more."
+    who = getattr(e, "asked", "") or ("ChatGPT" if re.search(r"(?i)codex|chatgpt", text) or kind == "out" and not re.search(r"(?i)/login|oauth token|authentication_error|api key|api error", text) else "Claude")
+    return who in whynot.PROGRAM and whynot.of_plan(kind, who, text) or "My brain stopped working on that. Ask me once more."
+
+
+def broke(e, *a, **k):
+    """What a service or a server at home said instead of an answer, as something for him."""
+    say, why = whynot.from_service(e, *a, **k)
+    down = Down(say)
+    down.why = why                              # for the log
+    return down
+
 
 
 class Timed:
@@ -512,7 +519,7 @@ class CodexBrain(Numbered):
                     turn = params.get("turn", {})
                     if turn.get("status") == "failed":
                         why = turn.get("error") or {}
-                        if re.search(r"(?i)policy|safety|cyber", str(why.get("codexErrorInfo") or "")):
+                        if re.search(r"(?i)(?:policy|safety|cyber)(?!_?capacity)", str(why.get("codexErrorInfo") or "")):
                             raise Refused(str(why.get("message"))[:600], "ChatGPT")
                         raise RuntimeError(str(why)[:600])
                     break
@@ -655,9 +662,9 @@ class Web(Warm):
 
     @staticmethod
     def key(name):
-        value = os.environ.get(name, "")
+        value = parts.key(name)
         if not value:
-            raise Down(f"There is no key in {name}. Set that variable, then start TerpPilot again.")
+            raise Down(f"There is no key in {name}. Set that variable in Windows, then try again.")
         return value
 
 
@@ -679,7 +686,7 @@ class AnthropicBrain(Web):
     def __init__(self, model, system, key="ANTHROPIC_API_KEY", effort="low", web=False, client=None):
         system = wording(system, self.short)
         import anthropic
-        self.lib, self.name, self.effort, self.talk = anthropic, model, effort, []
+        self.lib, self.name, self.effort, self.talk, self.kept = anthropic, model, effort, [], key
         self.client, self.rules = client or anthropic.Anthropic(api_key=self.key(key), max_retries=1, http_client=self.goes(anthropic, os.environ.get("ANTHROPIC_BASE_URL") or "https://api.anthropic.com")), system
         self.system = [dict(type="text", text=system, cache_control=dict(type="ephemeral", ttl="1h"))]        # long, and the same all day
         self.tools = dict(tools=[dict(type="web_search_20260318", name="web_search", max_uses=2)]) if web else {}
@@ -726,29 +733,11 @@ class AnthropicBrain(Web):
                 del self.talk[before:]
 
     def trouble(self, e):
-        a = self.lib
-        try:
-            raise e
-        except a.AuthenticationError:
-            return Down("Anthropic did not accept the key.")
-        except a.NotFoundError:
-            return Down(f"Anthropic has no model called {self.name}.")
-        except a.RateLimitError:
-            return Down("Anthropic says that is too much for this key right now.")
-        except a.APIStatusError:
-            code, body = e.status_code, e.body if isinstance(e.body, dict) else {}
-            if code < 400:                      # it broke off in the middle of the answer: the number is still that of a good one, and only the kind says what it was
-                kind = body["error"].get("type") if isinstance(body.get("error"), dict) else ""
-                code = dict(rate_limit_error=429, overloaded_error=529, timeout_error=504).get(kind, 500)
-            if code == 429:
-                return Down("Anthropic says that is too much for this key right now.")
-            if code == 529:
-                return Down("Anthropic is overloaded right now.")
-            return Down("The key's account has no credit left." if "credit balance" in str(e) else f"Anthropic had a problem ({code}).")
-        except a.APIConnectionError:
-            return Down(parts.unsealed(e, "Anthropic") or "Anthropic cannot be reached.")
-        except Exception:
-            return e
+        if not isinstance(e, self.lib.APIStatusError) and (why := parts.unsealed(e, "Anthropic")):
+            return Down(why)
+        if isinstance(e, self.lib.APIError) or type(e).__module__.startswith("httpx"):         # the second one: the line broke in the middle of an answer, and the library may let that through as it is
+            return broke(e, "Anthropic", self.name, self.kept, begun=self.stream is not None)
+        return e
 
 
 ENDING = re.compile(r'^[ \t]*\{"do": ?"(?:done|ask|fail|look)".*\}[ \t]*$', re.M)
@@ -771,6 +760,8 @@ class OpenBrain(Web):
         system = wording(system, self.short)
         import openai
         self.lib, self.name, self.sees, self.where = openai, model, sees, re.sub(r"^https?://|/v1/?$", "", address or "api.openai.com")
+        self.called, self.kept = whynot.at(address), key or ""          # how he hears of it, and which variable has the key
+        self.near = not key or self.called in ("Ollama", "LM Studio", whynot.HOME)
         self.client = client or openai.OpenAI(base_url=address, api_key=self.key(key) if key else "none", max_retries=1, timeout=openai.Timeout(180, connect=5),
                                               http_client=self.goes(openai, address or os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com") if key and not parts.at_home(dict(use="api", address=address or "")) else openai.DefaultHttpxClient(verify=(address or "").startswith("http://") or parts.trusted(), trust_env=False, follow_redirects=False))      # a model at home: past every proxy, and nowhere else
         if not client and address and not re.search(r"(?:^|\.)api\.openai\.com$", parts.urlsplit(address).hostname or ""):       # eu.api.openai.com is OpenAI too
@@ -882,35 +873,24 @@ class OpenBrain(Web):
                         raise Down(f"{self.name} got stuck repeating itself. Ask me once more. If it happens often, use a larger model.")
                 if time.perf_counter() - t.start > self.most:
                     self.stream.close()
-                    raise Down(f"{self.name} took too long to answer.")
-        except o.AuthenticationError:
-            raise Down(f"{self.where} did not accept the key.")
-        except o.NotFoundError:
-            raise Down(f"{self.where} has no model called {self.name}.")
-        except o.RateLimitError:
-            raise Down(f"{self.where} says that is too much right now.")
-        except o.APIStatusError as e:
-            if self.form:                   # asked again without it. Nothing has come in yet. Some say 400 to a form they cannot use, some 500
-                self.unformed()
-                return self.read(t)
-            raise Down(f"{self.where} had a problem ({e.status_code}).") from e
-        except o.APITimeoutError as e:
-            if self.moved(e):
-                return self.read(t)
-            raise Down(f"{self.name} took too long to answer.") from e
-        except o.APIConnectionError as e:
+                    raise Down(whynot.of_service("late", self.called, self.name, home=self.near))
+        except Exception as e:
+            if not isinstance(e, o.APIError) and not type(e).__module__.startswith("httpx"):        # the second one: the line broke in the middle of an answer, and the library lets that through as it is
+                raise
             if self.dead:
                 raise RuntimeError("stopped") from e
-            if self.moved(e):
+            if isinstance(e, o.APIConnectionError) and self.moved(e):
                 return self.read(t)
-            raise Down(parts.unsealed(e, self.where, own=self.slow) or f"Nothing answers at {self.where}. Is it running?") from e
-        except o.APIError as e:             # it said 200 and then what went wrong, in the middle of its answer or in place of it
-            if self.form and not wrote:     # some servers say no to a form in this way
+            if self.form and not wrote and (not isinstance(e, o.APIStatusError) and not isinstance(e, o.APIConnectionError) and isinstance(e, o.APIError)          # some servers say no to a form in this way: 200 first, and then what went wrong
+                                            or self.stream is None and isinstance(e, o.APIStatusError) and e.status_code not in (401, 404, 429)):         # asked again without it. Nothing has come in yet. Some say 400 to a form they cannot use, some 500
                 self.unformed()
                 return self.read(t)
-            if line.BROKEN.search(str(e)):  # a line further on broke: asked again by whoever waits for it
-                raise
-            raise Down(f"{self.where} says that is too much right now." if str(getattr(e, "code", "")) in ("429", "rate_limit_exceeded") else f"{self.where} had a problem in the middle of its answer. Ask me once more.") from e
+            if not isinstance(e, o.APIStatusError):
+                if why := parts.unsealed(e, self.where, own=self.slow):
+                    raise Down(why) from e
+                if self.stream is not None and line.BROKEN.search(str(e)):         # a line further on broke: asked again by whoever waits for it
+                    raise
+            raise broke(e, self.called, self.name, self.kept, self.near, begun=self.stream is not None) from e
         finally:
             self.stream = None
         if self.dead:
@@ -933,7 +913,7 @@ class OpenBrain(Web):
         if used and used.prompt_tokens and used.prompt_tokens < sent / 9:       # some servers silently drop the beginning, and with it every rule it has
             raise Down(f"{self.name} only read a part of what I sent. Give it a longer context, 32,000 tokens or more.")
         if not t.out:
-            raise Down(f"{self.name} gave no answer" + (" before it ran out of room." if why == "length" else "."))
+            raise Down(f"{self.name} gave no answer" + (" before it ran out of room. Give it a longer context, 32,000 tokens or more." if why == "length" and self.near else ". Ask me once more."))
 
 
 class Hidden:
@@ -978,7 +958,13 @@ def lost(brain, e):
 def make(role, system, web=False, setup=None):
     """A brain for this role, "brain" (plans) or "thinker", as the setup says. web: it may search the web, if this kind can."""
     m = (setup or parts.now())[role]
-    return sent.watch(line.guard(meter.watch(made(m, system, web), m), parts.where(m)), m, system, web)
+    where = parts.where(m)
+    try:
+        one = made(m, system, web)
+    except Exception as e:
+        e.asked = where[0]                      # so that he is told the right name
+        raise
+    return sent.watch(line.guard(meter.watch(one, m), where), m, system, web)
 
 
 def made(m, system, web):
