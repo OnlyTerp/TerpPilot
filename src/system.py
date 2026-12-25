@@ -656,6 +656,11 @@ def ago(t):
     return f"today at {clock}" if n == 0 else f"yesterday at {clock}" if n == 1 else then.strftime("%A at ") + clock if n < 7 else then.strftime("%B ") + str(then.day) + (f", {then.year}" if then.year != now.year else "")
 
 
+def under(path, folder):
+    """Is it this folder, or something in it? A drive ends with a backslash of its own, and so does what a server shares: D:\\ and \\\\server\\docs\\. Some keep their Documents right there."""
+    return (path + "\\").startswith(folder.rstrip("\\") + "\\")
+
+
 class Files:
     """What is in his usual folders, kept in memory. Windows says which folder changed, and only that one is looked at again."""
     ask = None                                  # a test can put a stand-in here for the question to the Windows index
@@ -727,7 +732,7 @@ class Files:
         """Look again at the folders Windows said have changed."""
         time.sleep(.004)
         for d in [self.dirty.pop() for _ in range(len(self.dirty))]:
-            root = next((r for r in self.roots if (d + "\\").startswith(r + "\\")), None)
+            root = next((r for r in self.roots if under(d, r)), None)
             if d.endswith("\\*"):
                 self.walk(d[:-2], d[:-2])
             elif root and not os.path.isdir(d):
@@ -766,10 +771,10 @@ class Files:
         self.hurry.set()
         known = [] if kind == "folder" or strict else tidy.index(want, ends, roots, when and (a, b), self.ask)
         end = time.perf_counter() + 4 * (not known)
-        behind = [r for r in self.roots if any((x + "\\").startswith(r + "\\") for x in roots) and not self.ready[r].wait(max(0, end - time.perf_counter()))]
+        behind = [r for r in self.roots if any(under(x, r) for x in roots) and not self.ready[r].wait(max(0, end - time.perf_counter()))]
         self.fresh()
         with self.lock:
-            there = [(d, rows) for d, rows in self.dirs.items() if any((d + "\\").startswith(r + "\\") for r in roots)]
+            there = [(d, rows) for d, rows in self.dirs.items() if any(under(d, r) for r in roots)]
         for r in [r for r in roots if r not in self.dirs]:                      # a folder outside the usual ones is looked through now, as far as a moment goes
             there += self.beyond(r)
         used, found, near, may = self.used.all(), {}, {}, []
@@ -812,7 +817,7 @@ class Files:
         for p, n, t in known:
             if not named or all(x in p.casefold().translate(GLUE) for x in want):
                 found.setdefault(p, (50, t, n))
-        slow = [r for r in self.rest if any((x + "\\").startswith(r + "\\") or (r + "\\").startswith(x + "\\") for x in roots)]
+        slow = [r for r in self.rest if any(under(x, r) or under(r, x) for x in roots)]
         if want and not known and (deep or not found):
             rows = [(os.path.join(d, name), size_, t) for t, size_, d, name in heapq.nlargest(3000, may)]
             inside, n = self.reader.look(rows, want, stopped=lambda: self.stopped)
@@ -825,7 +830,7 @@ class Files:
             end, had = time.perf_counter() + 3, set(self.dirs)
             for r in slow:
                 self.walk(r, r, end)
-            see((d, *r) for d in list(self.dirs) if d not in had and any((d + "\\").startswith(x + "\\") for x in roots) for r in self.dirs[d])
+            see((d, *r) for d in list(self.dirs) if d not in had and any(under(d, x) for x in roots) for r in self.dirs[d])
         if not found and later:
             found, self.how = {p: (1, t, n) for p, (t, n) in later.items()}, "saved then, but the photos are from another time"
         if shots and time.perf_counter() > end_shots:
