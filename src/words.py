@@ -495,6 +495,24 @@ AGREES = re.compile(r"(?i)(?:^|[\s,.!]+)(?:why not|no (?:problem|worries)(?: at 
 DOUBTS = re.compile(r"^(?:(?:um|uh|er|oh|hey|wait|what|well|okay|ok|so|and) )*(?:are )?you(?:'re)? (?:sure|send|delete|confirm)\b")       # "you sure?", and the word service leaves out the mark
 
 
+# How a yes goes on, in whole phrases. Each of these words belongs to a yes somewhere, but not in any order: "yeah, I'm fine, thanks", "yeah, go right" and "yes, delete one" are none.
+# "Right" only behind a plain yes: "yeah, right" is mostly said for the opposite.
+YES_ON = (r"(?:(?:yes|yeah|yep|yup|sure|absolutely|definitely|confirm|confirmed|approved|affirmative|of course|go ahead|go for it|for sure|do|okay|ok|fine|correct|right now|now|"
+          r"i'?m sure|(?:that|this) one|that'?s (?:fine|right|correct|okay|ok|it)|(?:do|send|delete|remove)(?: (?:it|them|that|this)(?: one)?)?)\b|(?<=\byes )right\b|(?<=\byep )right\b|(?<=\byup )right\b)")
+KINDLY = r"(?:please|terp|terppilot|man|bro|thanks|thank you)\b"
+# He may be looking for a word in the middle, but nothing ends with "yes, and", "yes, well", "go ahead and"
+WHOLE = re.compile(rf"(?:(?:{KINDLY}|(?:uh|um|er|hey|oh|well|just|so|and)\b) )*{YES_ON}(?: (?:(?:uh|um|er|oh|well) )*(?:{KINDLY}|(?:(?:and|so|just|hey) (?:(?:uh|um|er|please|terp|terppilot) )*)*(?:{YES_ON}|thanks\b|thank you\b)))*$")
+# A long sentence is a no if it begins with one: "No, please don't delete those files, I still need them". Not "no problem, ...", and not if there is a yes behind it
+LONG_NO = re.compile(r"(?i)^\W*(?:(?:um|uh|er|oh|well|please|terp|terp ?pilot|god)\b\W*)*(?:(?:no|nope|nah)\b(?:\W+(?:no|nope|nah|please|thanks|thank you|wait)\b)*(?:\s*[,.;:!\u2014\u2026]|\W+(?:don't|dont|do not)\b)|"
+                     r"(?:don't|dont|do not) (?!worry|mind|bother|forget|stop|hesitate|care|you (?!dare)|we |they |i )(?!.*\?))(?!.*\b(?:yes|yeah|yep|sure|okay|ok|fine|go ahead|go on|keep going)\b)")
+
+
+def drawn(word):
+    """"Nooo" and "nahhh" as they are written. Only a no is looked for in this, never a yes."""
+    short = re.sub(r"([^\W\d_])\1{2,}", r"\1", word)
+    return "no" if short in ("noo", "naw", "nuh") else short
+
+
 def asks_back(text):
     """Is this a short question of his about ours: "you sure?", "send it?", "which one?"?"""
     return len(clean(text)) < 7 and ("?" in text or bool(DOUBTS.match(" ".join(clean(text)))))
@@ -510,11 +528,14 @@ def verdict(text):
         return False if rest and verdict(rest[0]) is False else None          # "You sure? No!"
     text = AGREES.sub("", tongue.spared(text))
     said = [w for w in clean(text) if w not in FILLER]
-    if not said or len(said) > 8:
+    if not said:
         return None
-    if AGAINST & set(said):
+    if len(said) > 8:
+        return False if tongue.code == "en" and len(said) <= 20 and LONG_NO.match(text.replace("\u2019", "'")) else None
+    noes = {drawn(w) for w in said}
+    if AGAINST & (noes if said[0] in AGAINST else noes - tongue.harmless()):
         return False
-    if "?" in text:
+    if "?" in text or not WHOLE.match(" ".join(clean(text))):
         return None
     for n in (3, 2, 1):
         if " ".join(said[:n]) in YES and set(said[n:]) <= AFTER_YES:

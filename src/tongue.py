@@ -114,6 +114,9 @@ class Words:
         self.nay = re.compile(rf"(?:(?:{row(d['no'] + d['stop'] + d['please'] + d.get('sounds', []) + [*CALLS])})(?: |$))+")
         self.sounds = re.compile(rf"^(?:(?:{row(d.get('sounds', []))}) )+")
         self.agrees = re.compile(rf"(?:^| )(?:{either(d.get('agrees', []))})$")
+        self.yea = re.compile(rf"\b(?:{yes})\b")
+        self.opens = re.compile(rf"(?:^| )(?:{either(d.get('opens', []))})(?: (?:{polite}))*$")
+        self.unsure = re.compile(rf"(?:^| )(?:{either(d.get('unsure', []))})(?: |$)")
         self.nope = re.compile(rf"(?:{re.escape(plain(d['no'][0]))} )+")
         no, before = either(d["no"]), either(d.get("before", []))
         self.back_out = re.compile(rf"(?:\S+ ){{0,2}}(?:{no})(?: |$)|.* (?:{no})$")             # "mach das nicht", but not "sag Anna, dass ich nicht komme"
@@ -393,14 +396,25 @@ def stops(text):
 
 def verdict(text):
     """True and False for a yes and a no of the language in force, None for everything else."""
-    said = plain(text) if code != "en" else ""
-    if not said or len(said.split()) > 8:
+    whole = plain(text) if code != "en" else ""
+    if not whole or len(whole.split()) > 20:
         return None
-    w, text = known(code), spared(text)
+    w = known(code)
+    if len(whole.split()) > 8:                  # "Nein, bitte lösch die nicht, ich brauche die Dateien": only a no with a mark behind it, and only without any word of a yes
+        first = plain(re.split(r"[,.;:!\u2026\u2014]", tidy(text), maxsplit=1)[0]) + " "
+        return False if w.nope.fullmatch(first) and not w.yea.search(whole) else None
+    text = spared(text)
     said = plain(text)
-    if w.no.search(said):
+    if w.no.search(said) or w.no.search(plain(re.sub(r"([^\W\d_])\1{2,}", r"\1", tidy(text).casefold()))):          # "Neeein", "nãããão"
         return False
+    if w.opens.search(said) or w.unsure.search(whole):          # "ja, kannst du kurz" goes on, and "mach's gut" is a goodbye
+        return None
     return True if w.yes.fullmatch(said) and not w.join.fullmatch(said.split()[-1]) and "?" not in text else None      # "¿Sí?" is a question, and "sí, y" is not over
+
+
+def harmless():
+    """Words that are a no in English and something else in the language in force: "sim, manda no grupo"."""
+    return set(ALL[code].get("harmless", ())) if code != "en" else set()
 
 
 def asks(text):

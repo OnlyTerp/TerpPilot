@@ -31,6 +31,9 @@
 #   calls     how somebody is called, in front of the name: "hallo TerpPilot". These count whatever language is chosen
 #   sounds    may be left out, as the next two. What people say in front of a stop without thinking: "äh, stopp", "oddio, fermati". Nothing that changes what the stop means
 #   agrees    what has a "no" in it and is none at the end of a yes: "ja, warum nicht", "oui, pas de problème". Alone it is no answer
+#   opens     from "please" what begins something new when it ends an answer, so "ja, kannst du kurz" is no yes yet. What also gives leave ("sim, pode", "sí, puedes") does not belong here
+#   unsure    what is made of the words of a yes and is none: "mach's gut" says goodbye, "sì, come no" means the opposite as often as not. It is asked once more
+#   harmless  words that are a no in English and something else here: "sim, manda no grupo". Alone or in front they stay a no
 #   instead   behind a no, how something else begins that he wants: "ich meinte", "das andere", "nur die". Commands, names and most of "the" are known without
 #   before    what he says of a second order that has to be done before the first: "close Word and save it first". The planner gets both then
 #   some      what stands in front of a thing on a list, besides "the": "du lait"
@@ -238,6 +241,7 @@ no = ["no", "nunca", "jamás", "espera", "cancela", "cancelar", "detente", "pero
 stop = ["para", "páralo", "para todo", "detente", "alto", "basta", "cancela", "cancélalo", "cancela todo", "cancelar", "olvídalo", "déjalo", "stop", "parar", "para ahora mismo", "detente ahora mismo", "páralo ahora mismo", "cancela eso", "deja eso", "deja de hacer eso"]
 sounds = ["oh", "ah", "ay", "uy", "uf", "eh", "um", "uh", "hum", "hm", "ups", "vaya", "dios", "dios mío", "madre mía", "perdón", "perdona", "disculpa", "lo siento", "un momento", "un segundo", "mierda", "joder", "hombre", "oh no"]
 agrees = ["por qué no", "cómo no", "sin problema", "sin problemas", "no hay problema", "ningún problema"]
+opens = ["oye", "bueno", "podrías", "quiero que", "necesito que", "a ver", "entonces"]
 instead = ["quise decir", "mejor el", "mejor la", "mejor los", "mejor las", "mejor otro", "mejor otra", "quería decir", "me refería a", "digo", "otro", "otra", "otros", "otras", "solo el", "solo la", "solo los", "solo las", "sólo el", "sólo la", "al otro", "a la otra", "en el", "en la", "en otro", "en otra", "para el", "para la", "con el", "con la", "sin el", "sin la", "del", "de la"]
 go = ["lo hago"]
 risky = ["enviar", "envía", "mandar", "publicar", "eliminar", "suprimir", "borrar", "comprar", "pagar", "vender", "transferir", "retirar", "desinstalar", "descartar", "sobrescribir", "reemplazar todo", "reemplazar todos", "vaciar", "cerrar sesión", "realizar pedido", "finalizar compra", "tramitar pedido", "apagar", "desactivar", "autorizar", "aprobar"]
@@ -993,6 +997,8 @@ stop = ["stopp", "stop", "halt", "hör auf", "aufhören", "abbrechen", "brich ab
     "nein stopp", "nein stop", "nein halt", "nein hör auf", "warte stopp", "warte stop"]          # said in one breath, with no comma. "No para" and "não para" are not such: there it is "don't stop"
 sounds = ["oh", "ah", "ach", "äh", "ähm", "öh", "öhm", "uh", "um", "hm", "hmm", "oje", "ups", "hoppla", "gott", "oh gott", "mein gott", "mann", "oh no", "mist", "scheiße", "verdammt", "sorry", "entschuldigung", "moment", "moment mal", "einen moment", "sekunde"]
 agrees = ["warum nicht", "wieso nicht", "kein problem", "gar kein problem"]
+opens = ["also", "kannst du", "könntest du", "ich möchte dass du"]
+unsure = ["mach's gut", "mach es gut"]
 instead = ["ich meinte", "lieber der", "lieber die", "lieber das", "lieber den", "lieber an", "ich meine", "ich wollte", "das andere", "das nächste", "das letzte", "das erste", "das zweite", "das dritte", "das obere", "das untere", "das linke", "das rechte", "das rote", "das blaue", "das grüne", "das große", "das kleine", "das neue", "das alte", "das von", "das mit", "das aus", "nur das", "nur der", "nur die", "nur den", "an den", "an die", "an das", "an meinen", "an meine", "in den", "in die", "ins", "für den", "für die", "für das", "mit dem", "mit der", "ohne den", "ohne die", "ohne das", "vom", "von der", "zum", "zur", "beide"]
 go = ["soll ich das tun"]
 risky = ["senden", "absenden", "abschicken", "verschicken", "löschen", "entfernen", "verwerfen", "deinstallieren", "veröffentlichen", "kaufen", "bezahlen", "zahlen", "verkaufen", "bestellen", "bestellung aufgeben", "zur kasse", "überweisen", "auszahlen", "abmelden", "ausloggen", "herunterfahren", "überschreiben", "alle ersetzen", "leeren", "deaktivieren", "autorisieren", "genehmigen", "freigeben", "in den papierkorb"]
@@ -1746,6 +1752,7 @@ no = ["non", "pas", "ne", "jamais", "arrête", "stop", "attends", "annule", "mai
 stop = ["stop", "arrête", "arrête ça", "arrête tout", "arrête-toi", "arrêtez", "annule", "annule ça", "annule tout", "laisse tomber", "oublie", "oublie ça", "ça suffit", "halte", "arrêter", "t'arrêter", "arrête tout de suite", "arrête ça tout de suite", "arrête de faire ça", "arrête avec ça", "non arrête", "non arrêtez", "attends arrête", "attends stop"]          # not "non stop": that is one word of its own
 sounds = ["oh", "oh là", "oh là là", "oh la", "oh la la", "holà", "eh ben", "ah", "euh", "heu", "hum", "hm", "hé", "eh", "ben", "oups", "zut", "mince", "merde", "putain", "mon dieu", "pardon", "désolé", "désolée", "un instant", "un moment", "une seconde", "oh no"]
 agrees = ["pourquoi pas", "pas de problème", "pas de souci", "aucun problème", "aucun souci", "sans problème"]
+opens = ["bon", "alors", "peux-tu", "est-ce que tu peux", "pourrais-tu", "tu pourrais", "je veux que tu", "eh bien"]
 instead = ["je voulais dire", "plutôt le", "plutôt la", "plutôt les", "plutôt l'autre", "plutôt celui", "plutôt celle", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche", "je voulais", "je parlais de", "celui", "celle", "ceux", "celles", "l'autre", "un autre", "une autre", "juste le", "juste la", "juste les", "seulement le", "seulement la", "seulement les", "au", "aux", "à la", "à l'autre", "dans le", "dans la", "dans l'autre", "pour le", "pour la", "avec le", "avec la", "sans le", "sans la"]
 go = ["je le fais"]
 risky = ["envoyer", "supprimer", "effacer", "publier", "acheter", "payer", "vendre", "passer la commande", "passer commande", "valider la commande", "transférer", "virer", "retirer", "désinstaller", "abandonner les modifications", "écraser", "tout remplacer", "vider", "se déconnecter", "déconnexion", "éteindre", "arrêter l'ordinateur", "désactiver", "autoriser", "approuver"]
@@ -2500,6 +2507,8 @@ no = ["não", "nunca", "jamais", "espera", "espere", "cancela", "cancele", "pare
 stop = ["para", "pare", "parar", "para tudo", "pare tudo", "para com isso", "cancela", "cancele", "cancela tudo", "cancelar", "chega", "esquece", "esqueça", "deixa pra lá", "deixa para lá", "stop", "para agora mesmo", "pare agora mesmo", "pare imediatamente", "para imediatamente", "pare com isso", "para de fazer isso", "pare de fazer isso", "cancela isso", "cancele isso", "esquece isso", "esqueça isso"]
 sounds = ["oh", "ah", "ai", "ih", "uh", "um", "hum", "hm", "eh", "opa", "ops", "nossa", "meu deus", "caramba", "puxa", "merda", "droga", "desculpa", "desculpe", "perdão", "um momento", "um segundo", "um instante", "oh no"]
 agrees = ["por que não", "porque não", "sem problema", "sem problemas", "não tem problema", "não há problema", "nenhum problema"]
+opens = ["ei", "então", "poderia", "quero que você", "preciso que você", "bom", "aí"]
+harmless = ["no"]
 instead = ["eu quis dizer", "melhor o", "melhor a", "na segunda", "na terça", "na quarta", "na quinta", "na sexta", "no sábado", "no domingo", "quis dizer", "eu queria dizer", "eu queria", "outro", "outra", "outros", "outras", "só o", "só a", "só os", "só as", "ao outro", "à outra", "no outro", "na outra", "para o", "para a", "pra", "pro", "com o", "com a", "sem o", "sem a", "do", "da"]
 go = ["posso fazer"]
 risky = ["enviar", "envie", "mandar", "publicar", "excluir", "apagar", "eliminar", "deletar", "remover", "comprar", "pagar", "vender", "transferir", "sacar", "desinstalar", "descartar", "sobrescrever", "substituir tudo", "esvaziar", "sair da conta", "terminar sessão", "encerrar sessão", "fazer pedido", "finalizar compra", "finalizar pedido", "fechar pedido", "desligar", "desativar", "autorizar", "aprovar"]
@@ -3255,6 +3264,8 @@ no = ["no", "non", "mai", "fermo", "ferma", "fermati", "aspetta", "annulla", "ma
 stop = ["stop", "ferma", "fermati", "fermo", "ferma tutto", "basta", "basta così", "annulla", "annulla tutto", "lascia perdere", "lascia stare", "smettila", "alt", "fermati subito", "ferma subito", "stop subito", "fermarti", "smetti", "smettere", "smettila subito", "smettila di farlo", "annullalo", "no fermati", "no smettila", "aspetta fermati", "aspetta stop"]          # not "non fermati"
 sounds = ["oh", "ah", "eh", "ehm", "uhm", "uh", "um", "mm", "ops", "oddio", "dio", "dio mio", "mamma mia", "cavolo", "accidenti", "merda", "cazzo", "scusa", "scusami", "un momento", "un attimo", "un secondo", "oh no"]
 agrees = ["perché no", "come no", "nessun problema", "non c'è problema", "senza problemi"]
+opens = ["ehi", "allora", "potresti", "voglio che tu", "senti"]
+unsure = ["come no"]
 instead = ["intendevo", "meglio il", "meglio la", "meglio l'altro", "meglio l'altra", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica", "volevo dire", "volevo", "quello di", "quella di", "quelli di", "quelle di", "quello del", "quella del", "l'altro", "l'altra", "un altro", "un'altra", "gli altri", "le altre", "solo il", "solo la", "solo i", "solo le", "solo lo", "solo l'", "al", "alla", "all'", "nel", "nella", "nell'altro", "nell'altra", "per il", "per la", "con il", "con la", "senza il", "senza la", "del", "della"]
 go = ["lo faccio"]
 risky = ["invia", "inviare", "manda", "pubblica", "elimina", "cancella", "rimuovi", "acquista", "compra", "paga", "vendi", "ordina ora", "effettua ordine", "completa ordine", "completa l'ordine", "procedi all'acquisto", "trasferisci", "preleva", "disinstalla", "scarta", "sovrascrivi", "sostituisci tutto", "sostituisci tutti", "svuota", "esci dall'account", "disconnetti", "spegni", "arresta il sistema", "disattiva", "autorizza", "approva"]
