@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src")]; sys.stdout.reconfigure(encoding="utf-8")
-import light, offline, parts, speech, ears            # noqa: F401
+import light, planes, parts, speech, ears            # noqa: F401
 from host import ADDONS
 good = bad = 0
 
@@ -52,12 +52,12 @@ def look(text, models=("base.en", "small"), voice="Zira - English", switches={},
         [say(x) for x in tell]
         if not voice: raise RuntimeError("there is none")
         return voice
-    return {r["name"]: Fake(**r) for r in offline.look(setup(text), switches, kept=lambda n: n in models and n, sample=sample, card=False, **more)}
+    return {r["name"]: Fake(**r) for r in planes.look(setup(text), switches, kept=lambda n: n in models and n, sample=sample, card=False, **more)}
 
 
 # ---- each setup -------------------------------------------------------------------
 r = look(LOCAL + '[voice]\nuse="local"')
-check("everything on this PC: all that he talks to works", {r[n].works for n in offline.NEEDED} == {"yes"} and r["Documents"].works == "yes", r)
+check("everything on this PC: all that he talks to works", {r[n].works for n in planes.NEEDED} == {"yes"} and r["Documents"].works == "yes", r)
 check("  the weather does not, and says where it comes from", r["Weather"].works == "no" and "Open-Meteo" in r["Weather"].seen, r["Weather"])
 check("  the server was asked for its list and for nothing else", Models.asked and set(Models.asked) == {("GET", "/v1/models")}, Models.asked)
 r = look("")
@@ -93,8 +93,8 @@ check("Kokoro's files are missing: it talks, and says how to get them", r["Voice
 r = look(LOCAL + '[voice]\nuse="local"', voice="")
 check("no voice at all", r["Voice"].works == "if" and "Speech" in r["Voice"].fix, r["Voice"])
 r = look(LOCAL + '[voice]\nuse="none"\n[ears]\nuse="off"\n[addons]\nleave_out=["weather", "papers"]')
-check("typing only, without weather and documents: nothing is missing", {r[n].works for n in (*offline.NEEDED, "Weather", "Documents")} == {"yes"}, r)
-r = {x["name"]: x for x in offline.look(setup(LOCAL + '[voice]\nuse="local"'), {}, kept=lambda n: 1 / 0, sample=lambda *a: "Zira")}
+check("typing only, without weather and documents: nothing is missing", {r[n].works for n in (*planes.NEEDED, "Weather", "Documents")} == {"yes"}, r)
+r = {x["name"]: x for x in planes.look(setup(LOCAL + '[voice]\nuse="local"'), {}, kept=lambda n: 1 / 0, sample=lambda *a: "Zira")}
 check("a part that cannot be looked at is not said to work, and the others are", r["Ears"]["works"] == "if" and r["Planner"]["works"] == "yes", r)
 check("NOBODY OUTSIDE THIS PC WAS ASKED", not OUT, OUT)
 import socket
@@ -103,8 +103,8 @@ except OSError: pass
 check("  control: one that goes out is caught", bool(OUT), OUT)
 
 text = (ROOT / "docs/COMMANDS.md").read_text("utf-8"); easy = text.split("## At once")[1].split("## It plans")[0]
-check("the short commands it names stand in the guide among those without a model", all(x in easy for x in offline.SHORT), [x for x in offline.SHORT if x not in easy])
-check("the add-ons it names are there", set(offline.OUT) <= set(ADDONS), set(offline.OUT) - set(ADDONS))
+check("the short commands it names stand in the guide among those without a model", all(x in easy for x in planes.SHORT), [x for x in planes.SHORT if x not in easy])
+check("the add-ons it names are there", set(planes.OUT) <= set(ADDONS), set(planes.OUT) - set(ADDONS))
 
 # ---- what is on the disk is found there -------------------------------------------
 top = Path(tempfile.mkdtemp()); (top / "half").mkdir(); (top / "half/config.json").write_text("{}"); (top / "whole").mkdir(); (top / "whole/model.bin").write_text("x")
