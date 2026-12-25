@@ -333,7 +333,7 @@ if ($cua) {
 $accounts = Join-Path $Root 'src\accounts.py'
 $plans = @{
     claude  = @{ name = 'Claude'; app = 'Claude Code'; what = 'Claude Code: your Claude plan is reached through it'; from = 'https://claude.ai/install.ps1'; page = 'https://code.claude.com/docs/en/setup'
-        with = 'winget'; pack = 'install', '-e', '--id', 'Anthropic.ClaudeCode', '--accept-source-agreements', '--accept-package-agreements' }
+        with = 'winget'; pack = 'install', '-e', '--source', 'winget', '--id', 'Anthropic.ClaudeCode', '--accept-source-agreements', '--accept-package-agreements' }
     chatgpt = @{ name = 'ChatGPT'; app = 'Codex'; what = 'Codex CLI: your ChatGPT plan and the live voice are reached through it'; from = 'https://chatgpt.com/codex/install.ps1'; page = 'https://learn.chatgpt.com/docs/codex/cli'
         with = 'npm.cmd'; pack = 'install', '-g', '@openai/codex' }
 }

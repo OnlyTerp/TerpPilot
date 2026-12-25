@@ -18,7 +18,7 @@ import silent
 NAMES = dict(claude="Claude", chatgpt="ChatGPT")
 PROGRAMS = dict(claude="Claude Code", chatgpt="Codex")
 MAIL, ASKED, ASKING = [], [0.0], threading.Lock()     # the address of the Claude account, "" if there is none, and when that was asked. Empty until it is known
-GET = dict(claude=("winget", "install", "-e", "--id", "Anthropic.ClaudeCode"), chatgpt=("npm.cmd", "install", "-g", "@openai/codex"))          # as in install.ps1, but whoever has terms asks him himself
+GET = dict(claude=("winget", "install", "-e", "--source", "winget", "--id", "Anthropic.ClaudeCode"), chatgpt=("npm.cmd", "install", "-g", "@openai/codex"))          # as in install.ps1, but whoever has terms asks him himself. Without a source winget asks the Microsoft Store as well, and stops when that one fails
 
 
 def find(name):

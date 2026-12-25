@@ -43,7 +43,7 @@ def says():
     accounts.input, accounts.print = lambda text: asked.append(text) or "", lambda *a: None
     check("  only Enter is no yes: nothing is installed", not accounts.get("claude") and not ran and "Install it now with winget" in asked[0], (ran, asked))
     accounts.input = lambda text: asked.append(text) or "y"; there = ["claude.exe"]; accounts.program = lambda who: there[0]
-    check("  yes: it is fetched, and its sign-in follows", accounts.get("claude") and ran[:2] == [["winget", "install", "-e", "--id", "Anthropic.ClaudeCode"], ["claude.exe", "auth", "login"]], ran)
+    check("  yes: it is fetched, and its sign-in follows", accounts.get("claude") and ran[:2] == [["winget", "install", "-e", "--source", "winget", "--id", "Anthropic.ClaudeCode"], ["claude.exe", "auth", "login"]], ran)
     check("  and whoever has terms asks him himself", not any("accept" in x for line in accounts.GET.values() for x in line))
     ran.clear(); asked.clear(); there[:] = [None]; check("  that did not work: it says what else to do, and nobody is signed in to anything", not accounts.get("claude") and len(ran) == 1 and "install.cmd" in asked[-1], (ran, asked))
     began, popen, accounts.subprocess.Popen = [], accounts.subprocess.Popen, lambda line, **k: began.append((line, k["creationflags"])) or "p"
