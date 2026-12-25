@@ -37,6 +37,7 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - **A video, a stream or another PC in the room cannot say yes for you.** When TerpPilot is not sure that it was you, it asks you to say it again or to click. A "stop" that a stream alert reads out stops nothing, and yours still does.
 - **While you are live in OBS or share your screen, notes, lists, your day and your notifications are hidden,** and it asks before it reads any of them out. While you are live in OBS, anything that cannot be taken back also needs a click or a key, not a spoken yes. You can switch both off in Settings.
 - **Stop is understood the way people say it:** "What are you doing? Stop!", "stop you're deleting the wrong ones", "hang on", and "nein stopp", "mais arrête" or "para tío" in the other languages. The reason you give is passed on.
+- **A yes only counts for the question that was asked.** If the voice had asked "Should I press Cancel?" while "Buy now" waited for you, your yes to that bought it. Now it asks about "Buy now" by name first, in all six languages.
 - **"Delete it" is no yes to a question about paying, buying or posting,** and what you take back at the end of a sentence is not done: "Close the calculator and open Spotify, just kidding."
 - "Every five minutes for an hour" no longer rings for ever, and "delete all reminders" leaves the timer for the pasta alone.
 - **"Be quiet and open YouTube" does both.** And "shut up Kyle" is not taken as meant for it.
@@ -134,7 +135,7 @@ Setup works on PCs with an ARM chip and on a new Windows, opening the settings n
 
 ### Known gaps
 
-- The repairs for ARM PCs follow a report from one, made in a virtual PC. We have no ARM PC to try them on.
+- On ARM PCs, setup, the health check, Windows' voices and typing into Notepad are tried on a Windows 11 for ARM without anybody at it. The microphone, a call and a local model have not been tried there.
 - Painted letters of 10 pixels on a dark background are still hard to read: about one in five is missed.
 - If you hold shift, ctrl or alt in another program just when TerpPilot presses a key in a browser, the page can take it for shift+enter or the like, and letters can get lost. That is being repaired for the next larger version.
 
