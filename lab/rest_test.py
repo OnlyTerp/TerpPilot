@@ -135,6 +135,12 @@ def test_choices():
     gap = rows("High", "Low", "Low", "High"); gap[2][1] = ""; got = others(Form("Normal", False), gap, "High", [["A3", "", "Low"]]); ok("nor one with any other empty cell", got[0] == both and "Left out: A3 is in the form's own list already" in got[1], got)
     gap[2][0], gap[2][1] = "", "Rome"; got = others(Form("Normal", False), gap, "High", [["", "Rome", "Low"]]); ok("two rows can be that one: the one with the empty cell is not sent on a guess", got[0] == both and "Left out: Rome may be in the form's own list already" in got[1], got)
     got = others(Form("Normal", False), gap, "High", [["A2", "Rome", "Low"]]); ok("and what is another row's entry holds nobody up", got[0] == [["", "Rome", "Low"], both[1]] and "Left out: A2 is in" in got[1], got)
+    import across; watch = object.__new__(rest.Look); watch.outset, watch.books, watch.forms, watch.sheets, watch.steps, watch.snap = {}, {}, {}, {}, [], {}; was, across.tables = (across.tables, rest.gaming.closed), lambda *a: []; rest.gaming.closed = lambda h: False
+    try:
+        row = lambda i, name, value: dict(id=i, role="ComboBox", label=name, value=value, hint="", at=(0, 30 * i, 100, 30 * i + 20)); boxes = [row(0, "Size 1", "M"), row(1, "Colour", "Red"), row(2, "Size 2", "L")]
+        sight = watch.snap[1] = types.SimpleNamespace(body=boxes, extra=[], url="", title="Form", tabs=[]); watch.app = lambda h: "x"; watch.keep(1, sight); said = [teach.Watch.about(watch, r, 1) for r in boxes]
+        got = [watch.outset.get(((1, None), "", d["name"], d["auto"], d["nth"])) for d in said]; ok("lists with a number in their name are known again by what they began with", got == ["M", "Red", "L"], (got, watch.outset))
+    finally: across.tables, rest.gaming.closed = was
 
 
 def test_words():

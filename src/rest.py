@@ -313,9 +313,9 @@ class Look(teach.Watch):
             count = {}
             for r in sight.body:
                 if r["role"] == "ComboBox":
-                    name = flat(r["label"])[:99]
-                    count[name] = count.get(name, -1) + 1
-                    self.outset.setdefault((spot, teach.address(sight.url), name, r["hint"], count[name]), flat(r.get("value")))
+                    name, twin = flat(r["label"])[:99], teach.flat(r["label"])        # teach.py counts without numbers: "Size 1" and "Size 2" are two of one name
+                    count[twin] = count.get(twin, -1) + 1
+                    self.outset.setdefault((spot, teach.address(sight.url), name, r["hint"], count[twin]), flat(r.get("value")))
         at = (*spot, teach.address(sight.url))
         old, begun = self.books.get(at), any(d["do"] == "set" for d in self.steps)
         if old and time.time() - old["at"] < 3:
