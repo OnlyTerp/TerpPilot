@@ -6,6 +6,7 @@ It is turned into words when he asks, for an answer or for captions, never befor
 voice: Windows leaves out everything that comes from the program `skip` and what it started.
 """
 import ctypes as c
+import http.client
 import json
 import os
 import re
@@ -502,10 +503,13 @@ More: jump in the video, read on or from a part.'''
             try:
                 skip, due, thin = self.skip, 0.0, Thin()
                 tap, self.failed = Tap(skip, full=True), None
-                self.flows = True
+                self.flows, came = True, time.monotonic()
                 while skip == self.skip and (time.monotonic() < due or self.wanted()):
                     due = due if time.monotonic() < due else time.monotonic() + .25     # by the clock: where nothing plays, a look can take half a second
-                    new = tap.take()
+                    new, now = tap.take(), time.monotonic()
+                    if not len(new) and now - came > .4:        # where nothing plays, Windows sends nothing at all, not even silence. It is put in here, or a video that was paused long ago would count as just heard
+                        new = np.zeros((int(min(now - came, AGAIN) * FULL), 2), np.float32)
+                    came = now if len(new) else came
                     self.full.put(new)
                     self.ring.put(thin(new))
             except Exception as e:              # no sound card right now, or a Windows too old for this
@@ -607,7 +611,7 @@ More: jump in the video, read on or from a part.'''
             with urllib.request.urlopen(url, timeout=8) as r:
                 events = json.loads(r.read(20_000_000)).get("events") or []
             return lines([(e.get("tStartMs", 0) / 1000, "".join(x.get("utf8", "") for x in e.get("segs") or [])) for e in events], 0)
-        except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired) as e:
+        except (OSError, ValueError, AttributeError, http.client.HTTPException, subprocess.TimeoutExpired) as e:          # HTTPException: the line broke in the middle of it
             if getattr(e, "code", 0) == 429:     # too many questions from this address: it is left alone for a while, and the page's own transcript is used at once
                 self.refused = time.monotonic() + 600
             if self.halted:

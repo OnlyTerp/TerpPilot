@@ -68,6 +68,17 @@ def filled(f, rows):
     return bool(held) and not cells and f in str(held)
 
 
+def commas():
+    """A sheet set to another country takes 1,5 for 15. across.py reads each cell back, and has to see that."""
+    def shows(want, got):
+        cells = {}; to = Fake(cells=cells, rows=[1], first=2, name="Costs", high=9, el=1, same=across.alike, text=lambda r, c: cells.get((r, c), ""))
+        me = Fake(table=lambda t: to, reach=lambda *a: to, plan=lambda s, t: {(0, 1): want}, keep=lambda *a: None, back=[(0, 0, {})], put=lambda *a: cells.update({(0, 1): got}), host=Fake(terppilot=pilot.TerpPilot(None, None, None), approve=lambda *a: True))
+        try: return "filled in" in across.Across.fill(me, dict(do="fill", to="Costs", rows=[[want]]), SHEETS["calc"]())
+        except system.Trouble: return False
+    bad = [x for x in (("1,5", "15"), ("3,75 \u20ac", "375"), ("12,34", "1234")) if shows(*x)]; check("a comma that a sheet swallowed is told, not taken for thousands", not bad, bad)
+    bad = [x for x in (("1200", "1,200.00"), ("1,234,567", "1234567"), ("-1,200", "-1200"), ("100000", "1,00,000"), ("1,5", "1,5")) if not shows(*x)]; check("and 1,200.00 is still 1200", not bad, bad)
+
+
 def googled(f):
     """gdocs.py, up to the point where it would type."""
     asked, typed = [], []; g = gdocs.Gdocs(Fake(approve=lambda *a: asked.append(a)))
@@ -227,5 +238,5 @@ def window():
 
 if __name__ == "__main__":
     if "window" in sys.argv: window()
-    else: formulas(); pastes()
+    else: formulas(); commas(); pastes()
     print(f"{sum(good)}/{len(good)}", flush=True); os._exit(not all(good))

@@ -607,7 +607,7 @@ class Web(Warm):
                     return None
                 wait = None if len(t.out) > self.whole or isinstance(e, Refused) else 0 if self.without(e, tries) else self.passes(e, tries, time.monotonic() - start)
                 if wait is None:
-                    known = Cut() if t.out and not isinstance(e, Down) and (broken(e, self.lib) or self.midway(e)) else self.trouble(e)
+                    known = Cut() if t.out and not isinstance(e, Down) and not self.midway(e) and broken(e, self.lib) else self.trouble(e)
                     raise known from (e if known is not e else None)
             end = time.monotonic() + wait
             while time.monotonic() < end and not self.dead and not self.dropped:
@@ -618,8 +618,8 @@ class Web(Warm):
                 return None
 
     def midway(self, e):
-        """Did the service itself break off an answer that had begun well?"""
-        return isinstance(e, self.lib.APIError) and getattr(e, "status_code", 200) == 200
+        """Did the service itself break off an answer that had begun well, and say why? Then he hears that."""
+        return isinstance(e, self.lib.APIError) and getattr(e, "status_code", None) == 200
 
     def passes(self, e, tries, gone):
         """In how many seconds to ask again after this, or nothing if that is no use."""
@@ -706,7 +706,8 @@ class AnthropicBrain(Web):
                 raise Cut()
             if m.stop_reason != "pause_turn" and not t.out:         # kept, it would make the service turn down every question after it
                 raise Empty("Claude gave no answer.")
-            self.talk.append(dict(role="assistant", content=m.content))         # as it came, thinking included: the service checks that
+            kept = [b for b in m.content if b.type != "text" or b.text]         # the service turns down an empty text as well
+            self.talk.append(dict(role="assistant", content=kept or [dict(type="text", text="...")]))         # else as it came, thinking included: the service checks that
             if m.stop_reason != "pause_turn":
                 break
             self.whole = len(t.out)
@@ -730,7 +731,17 @@ class AnthropicBrain(Web):
         except a.RateLimitError:
             return Down("Anthropic says that is too much for this key right now.")
         except a.APIStatusError:
-            return Down("The key's account has no credit left." if "credit balance" in str(e) else "Anthropic is overloaded right now." if "overloaded" in str(e).lower() or e.status_code == 529 else f"Anthropic had a problem ({e.status_code}).")
+            code, body = e.status_code, e.body if isinstance(e.body, dict) else {}
+            if code < 400:                      # it broke off in the middle of the answer: the number is still that of a good one, and only the kind says what it was
+                kind = body["error"].get("type") if isinstance(body.get("error"), dict) else ""
+                code = dict(rate_limit_error=429, overloaded_error=529, timeout_error=504).get(kind, 500)
+            if code == 429:
+                return Down("Anthropic says that is too much for this key right now.")
+            if code == 529 or e.status_code >= 400 and "overloaded" in str(e).lower():
+                return Down("Anthropic is overloaded right now.")
+            return Down("The key's account has no credit left." if "credit balance" in str(e) else f"Anthropic had a problem ({code}).")
+        except a.APIConnectionError:
+            return Down("Anthropic cannot be reached.")
         except Exception:
             return Down("Anthropic cannot be reached.") if broken(e, a) else e
 
@@ -798,6 +809,11 @@ class OpenBrain(Web):
     @staticmethod
     def size(m):
         return len(m["content"]) if isinstance(m["content"], str) else sum(len(p.get("text", "")) or 6000 for p in m["content"])
+
+    @staticmethod
+    def words(m):
+        """The characters of text alone. A picture is a few thousand tokens to one model and 256 to another, so it says nothing about how much was read."""
+        return len(m["content"]) if isinstance(m["content"], str) else sum(len(p.get("text", "")) for p in m["content"])
 
     @property
     def place(self):
@@ -880,7 +896,7 @@ class OpenBrain(Web):
         return e
 
     def read(self, t):
-        sent, used, why, hidden = sum(map(self.size, self.talk)), None, None, Hidden(t.add)
+        sent, used, why, hidden = sum(map(self.words, self.talk)), None, None, Hidden(t.add)
         said = self.talk[-1]["content"]
         said = said if isinstance(said, str) else said[-1]["text"]
         wrote, looked, mused, start = "", 0, False, time.perf_counter()      # everything it writes, its thoughts as well

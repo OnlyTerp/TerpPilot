@@ -788,12 +788,13 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                 raise Trouble("that file is too big for this")
             raw = path.read_bytes()
             try:
-                text = raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")          # the first is what Excel calls Unicode text
+                text = raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")         # "Unicode Text" out of Excel is the first one
             except UnicodeDecodeError:
                 text = raw.decode("cp1252", "replace")
-        text = re.sub(r"\A(?:[^\S\n]*\n)+", "", text).rstrip()        # a tab in front of the first name stays: that is a column without a heading
+        text = re.sub(r"\A(?:\s*\n)?[^\S\t]*", "", text).rstrip()             # a tab in front stays: it is an empty first cell, and without it every heading moves over by one
         first = text.partition("\n")[0]
         mark = "\t" if "\t" in first else max(",;|", key=first.count)
+        mark = mark if mark in first else "\t"          # one column under one heading: the comma in "Smith, John" parts nothing
         rows = [[x.strip() for x in r] for r in csv.reader(io.StringIO(text), delimiter=mark)]
         if mark == "|":                     # a table as it stands in notes and chats
             rows = [r[bool(r and not r[0]):len(r) - bool(r and not r[-1]) or None] for r in rows if not all(re.fullmatch(r":?-*:?", x) for x in r)]

@@ -52,6 +52,10 @@ def rules():
     except outside.Stop as e: told = str(e)
     del outside.privacy.names.shut
     check("a window on his private list is not named to them", "Northbank" not in told and '"todo"' in told, told)
+    # what stands behind a pipe is UTF-8, whatever code page Windows has for it. The answer is given here, so nothing is asked of a running TerpPilot
+    code = "import sys; sys.path.insert(0, sys.argv.pop(1)); import terppilot as t; t.follow = lambda verb, who, tell, **more: dict(status='done', say=ascii(more['steps'][0]['value'])); t.main()"
+    r = subprocess.run([sys.executable, "-c", code, str(ROOT), "act", "-"], input='[{"do":"set","name":"City","value":"Z\u00fcrich"}]'.encode(), capture_output=True, env=dict(os.environ, PYTHONUTF8="0", PYTHONIOENCODING="cp1252"))
+    check("steps from a pipe keep their umlauts", b"Z\\xfcrich" in r.stdout, r.stdout + r.stderr[-300:])
 
 
 def main():

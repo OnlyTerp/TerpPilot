@@ -1,6 +1,6 @@
 """His calendar: reading the format, what he can ask, the private address, and the summary. No model, no window, no internet: the calendar comes from a port on this PC.
 
-    python lab/agenda_test.py [part ...]        parts: hours format says address brief session speed
+    python lab/agenda_test.py [part ...]        parts: hours format zone spans says address brief session speed
 """
 import http.server, json, os, re, sys, tempfile, threading, time
 from datetime import datetime, timedelta
@@ -321,7 +321,25 @@ def speed():
     check(f"it costs every other request {sorted(qs)[100] * 1000:.2f} ms (middle of 200, the worst {max(qs) * 1000:.1f})", sorted(qs)[100] < .002, max(qs))
 
 
-ALL = dict(hours=hours, format=format_, says=says, address=address, brief=brief, session=session, speed=speed)
+def zone_():
+    """A rule for summer time that cannot be read. Its zone is left out, and what stands in the file is still there: every question failed, also about the other entries."""
+    raw = cal(OWN.replace("BYDAY=-1SU", "BYDAY=-1XX"), "SUMMARY:Standup\nDTSTART;TZID=Customized Time Zone:20270104T093000\nRRULE:FREQ=DAILY", "SUMMARY:Dentist\nDTSTART:20270201T140000", "SUMMARY:Review\nDTSTART;TZID=Customized Time Zone:20270201T160000"); here = ics.Zone()
+    try: got = [(e.name, e.sure) for e in ics.Calendar(raw, here).between(here.stamp(datetime(2027, 2, 1)), here.stamp(datetime(2027, 2, 2)))]
+    except Exception as e: got = repr(e)
+    check("a zone with a rule that cannot be read takes no entry with it", got == [("Standup", False), ("Dentist", True), ("Review", False)], got)
+
+
+def spans():
+    """From one time to another, when he does not say which half of the day."""
+    for said, want in (("from 9 to 5", "today from 9 AM to 5 PM, 10:05 to 17:00"), ("between 10 and 2", "today from 10 AM to 2 PM, 10:05 to 14:00"), ("from 9 to 12", "today from 9 AM to noon, 10:05 to 12:00"),       # it is still going on
+                       ("from 7 to 8", "today from 7 to 8 PM, 19:00 to 20:00"), ("from 9 to 10", "today from 9 to 10 PM, 21:00 to 22:00"), ("from 10 to 11 tonight", "tonight from 10 to 11 PM, 22:00 to 23:00"), ("tomorrow from 9 to 5", "tomorrow from 9 AM to 5 PM, 09:00 to 17:00")):       # it is over, or he says which one
+        s = span(said, datetime(2026, 12, 23, 10, 5)); got = s and f"{s.label}, {s.since:%H:%M} to {s.until:%H:%M}"; check(f"at five past ten, {said!r}", got == want, got)
+    for said, want in (("tomorrow from 6 to 10 am", "tomorrow from 6 to 10 AM"), ("tomorrow from 10 to 11 pm", "tomorrow from 10 to 11 PM"), ("tomorrow from 10 to 2 am", "tomorrow from 10 PM to 2 AM"), ("from 10 to 11 am", "today from 10 to 11 AM"),
+                       ("tomorrow from 9 to 5 pm", "tomorrow from 9 AM to 5 PM"), ("tomorrow from 12 to 1 pm", "tomorrow from noon to 1 PM"), ("tomorrow from quarter to 9 to 10 am", "tomorrow from 8:45 to 10 AM"), ("friday night from 12 to 2 am", "on Friday night from midnight to 2 AM")):
+        s = span(said, datetime(2026, 12, 23, 10, 5)); check(f"one am or pm for both: {said!r}", s and s.label == want, s)
+
+
+ALL = dict(hours=hours, format=format_, zone=zone_, spans=spans, says=says, address=address, brief=brief, session=session, speed=speed)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True)

@@ -59,6 +59,19 @@ def clock(text, part, floor=None):
     return 3600 * h + 60 * more
 
 
+def stretch(a, b, part, floor=None):
+    """The same for "from nine to five": where it begins and ends. An a.m. or p.m. behind the second one is about the first one too: "from six to ten am" is no evening."""
+    x = clock(a, part, floor)
+    if re.search(r"[ap] ?m$", b) and not re.search(r"[ap] ?m$|noon|midnight", a):
+        y = clock(b, part)
+        y += 86400 * (y <= x % 43200)                   # "from ten to two am"
+        return range(x % 43200, y, 43200)[-1], y
+    y = clock(b, part, x)
+    if y <= x:                                          # "from ten to two"
+        y += 43200 if x < y + 43200 else 86400
+    return x, y
+
+
 def nth(text):
     if m := re.match(r"\d+", text):
         return int(m[0])
@@ -111,10 +124,10 @@ def span(said, now):
         lo, hi = PARTS.get(part, (0, 24))
         label, since, until = named(day, now, part), day + timedelta(hours=lo), day + timedelta(hours=hi)
         if how:
-            x = clock(a, part, (now - day).total_seconds() if day == today else None)
-            y = b and clock(b, part, x)
-            if b and y <= x:                            # "from ten to two"
-                y += 43200 if x < y + 43200 else 86400
+            past = (now - day).total_seconds() if day == today else None
+            x, y = stretch(a, b, part) if b else (clock(a, part, past), None)
+            if b and past is not None and y <= past:    # "from nine to five", said at ten, is the one that is still going on. Only when it is over he means the evening
+                x, y = stretch(a, b, part, past)
             t, u = day + timedelta(seconds=x), day + timedelta(seconds=y or x)
             if not text and not part and how != "after" and u < now - timedelta(minutes=30):
                 return span("tomorrow " + hours, now)       # "am I free at eight", said in the evening
@@ -278,9 +291,9 @@ class Agenda:
 
     def __init__(self, host):
         self.host, self.path, self.here, self.now, self.last = host, Path(host.data) / "calendar.json", ics.Here(), time.time, None      # last: what "and on Friday?" is about, and since when
-        self.feeds, self.hinted = [], False
+        self.feeds, self.hinted, self.unread = [], False, False         # unread: another program held the file at the start
         try:
-            kept = json.loads(self.path.read_text("utf-8"))
+            kept = json.loads((pc.bytes_of(self.path, 30) or b"").decode("utf-8"))      # tries for a moment: a virus scanner looks at it just when the PC starts
             self.hinted = bool(kept.get("hinted"))
             for x in kept.get("calendars") or []:
                 try:
@@ -288,6 +301,8 @@ class Agenda:
                 except (OSError, ValueError):
                     secret = ""
                 self.feeds.append(Feed(secret, str(x["host"]), x["key"]))
+        except Trouble:
+            self.unread = True
         except (OSError, ValueError, AttributeError, TypeError, KeyError):
             pass
         self.speaks()
@@ -297,6 +312,8 @@ class Agenda:
         self.PROMPT = Agenda.PROMPT if self.feeds else ""
 
     def save(self):
+        if self.unread:                         # his calendars are still in it, and nobody can give him their addresses back
+            raise Trouble("calendar.json could not be read when I started. Start me again, then it works")
         pc.keep(self.path, json.dumps(dict(hinted=self.hinted, calendars=[dict(host=f.home, key=f.key) for f in self.feeds]), indent=1))
 
     # ---- the settings page, and an address in the box of the bar
@@ -330,7 +347,7 @@ class Agenda:
 
     def forget(self):
         """Everything he had here is deleted, the file by whoever asks for this."""
-        self.feeds, self.last, self.hinted = [], None, False
+        self.feeds, self.last, self.hinted, self.unread = [], None, False, False
         self.speaks()
         self.show()
 

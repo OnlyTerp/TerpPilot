@@ -108,7 +108,7 @@ def words_():
                             ((2026, 12, 23, 17, 0), "remind me at five to call", "12-24 17:00"), ((2026, 12, 23, 1, 0), "remind me tonight at two to look", "12-23 02:00"), ((2026, 2, 27, 22, 0), "remind me in two days at nine to look", "03-01 09:00"), ((2026, 4, 30, 12, 0), "remind me on the 31st to look", "05-31 09:00")):
         with Clock(*now) as c: r = when.row(find(text).value, c.at)["at"]; ok(f"{text}, said at {now[3]}:{now[4]:02}", dt.datetime.fromtimestamp(r).strftime("%m-%d %H:%M") == want, dt.datetime.fromtimestamp(r))
     for now, want in (((2026, 12, 24, 0, 30), "the alarm rings at 7:00 AM tomorrow, on Friday"), ((2026, 12, 24, 9, 0), "the alarm rings at 7:00 AM tomorrow")):
-        with Clock(*now) as c: r = when.told(when.row(find("wake me tomorrow at 7").value, c.at), c.at); ok(f"tomorrow, said at {now[3]}:{now[4]:02}", r == want, r)
+        with Clock(*now) as c: r = when.told(when.row(dict(at="07:00", on="2026-12-25", alarm=True), c.at), c.at); ok(f"tomorrow, said at {now[3]}:{now[4]:02}", r == want, r)
     for step in (dict(at="7"), dict(at="25:00"), dict(at="07:00", on="2020-01-01"), dict(at="07:00", on="soon"), dict(on="2027-01-01"), dict(at="07:00", days="sometimes"), dict(every=0.1), dict(every="x"), dict(at="07:00", on="2099-01-01"), dict(at=7), dict(at="07:00", days=[9])):
         try: when.row(step, time.time()); got = "taken"
         except (ValueError, TypeError) as e: got = str(e)
@@ -122,6 +122,11 @@ f = lambda x: dt.datetime.fromtimestamp(x).strftime("%d %H:%M"); out = []
 for y, m, d in ((2027, 3, 12), (2026, 10, 30)):
     now = dt.datetime(y, m, d, 12).timestamp(); r = when.row(dict(at="09:00", days="daily"), now); out += [f(x) for x in when.ahead(r, 4)]; out.append(round((when.ahead(r, 4)[3] - now) / 3600))
     out.append(f(when.row(dict(at="02:30", days="daily"), dt.datetime(y, m, d + 1, 12).timestamp())["at"]))
+now = dt.datetime(2026, 11, 1, 1, 40, fold=1).timestamp()
+for step in (when.asked("wake me at 1 50 am", now), dict(at="01:50"), dict(at="01:50", on="2026-11-01"), dict(at="01:30", on="2026-11-01")):
+    try: out.append(f"{(when.row(step, now)['at'] - now) / 60:g} min")
+    except ValueError as e: out.append(str(e))
+now = dt.datetime(2027, 3, 14, 1, 40).timestamp(); out.append(f"{(when.row(dict(at='02:30'), now)['at'] - now) / 60:g} min")
 print(out)
 """
 
@@ -129,6 +134,7 @@ print(out)
 def clock_():
     env = dict(os.environ, TZ="EST5EDT"); r = subprocess.run([sys.executable, "-c", CHANGE, os.path.dirname(os.path.abspath(when.__file__))], capture_output=True, text=True, env=env).stdout.strip()
     ok("every day at nine stays nine when the clocks change, both ways", "'13 09:00', '14 09:00', '15 09:00', '16 09:00'" in r and "'31 09:00', '01 09:00', '02 09:00', '03 09:00'" in r and "92, " in r and "94, " in r, r)
+    ok("the night the clocks go back: ten to two, said in the second hour of it, is in ten minutes, and what is over twice is over", r.endswith("'10 min', '10 min', '10 min', 'that time is already over', '50 min']"), r)
     ok("half past two on the night without one still rings", "'14 03:30'" in r or "'14 01:30'" in r, r)
 
 

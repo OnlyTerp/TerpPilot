@@ -9,6 +9,7 @@ OLD = {"click", "right_click", "double_click", "press_key", "hotkey", "set_agent
 KINDS = dict(old=OLD, new=OLD - {"right_click", "double_click", "hotkey", "set_agent_cursor_enabled"} | {"set_agent_cursor"}, error=OLD - {"right_click", "hotkey"})
 KINDS["busy"] = KINDS["old"]
 for kind in ("half", "whole"): KINDS[kind] = OLD | {"get_window_state"}
+KINDS["cut"] = KINDS["old"]
 
 
 def stand(kind, book):
@@ -32,11 +33,12 @@ def stand(kind, book):
                 if name == "get_window_state":
                     reads += 1; r["result"]["structuredContent"] = dict(snapshot_id=f"s{reads:08x}")
                     if kind == "half": print(json.dumps(r)[:40], end="", flush=True); sys.exit()
+        if kind == "cut" and m["method"] == "tools/call": print(json.dumps(r)[:-9], end="", flush=True); sys.exit()
         print(json.dumps(r), flush=True)
 
 
 if sys.argv[1:2] == ["stand"]: stand(*sys.argv[2:4]); sys.exit()
-import tempfile, time
+import tempfile, threading, time, types
 import hands
 good = []
 
@@ -115,7 +117,7 @@ def hung():
         try: hands.Hands("driver-test"); out.append("started")
         except Exception as e: out.append(repr(e))
     t = threading.Thread(target=go, daemon=True); t.start(); t.join(12); hands.STUCK = was; return out
-r = hung(); check("the very first start hangs: that is found out, too", r and r != ["started"], r)
+r = hung(); check("the very first start hangs: that is found out, too, and TerpPilot starts without it", r == ["started"], r)
 # a window that takes longer to read than usual
 import pilot
 class Slow:
@@ -131,4 +133,25 @@ asked, got = reads(990002, 3500, 3); check("one that needs longer gets longer, a
 asked, got = reads(990003, 99999, 3); check("one that never answers is waited for once, not each time", asked == [2000, pilot.LONGER, 2000, 2000] and got[0][1] == "s2", asked)
 pilot.PATIENCE[990003] = 0, time.monotonic() - pilot.CHANCE - 1; asked, got = reads(990003, 3500, 2); check("  minutes later it is given another chance", asked == [2000, pilot.LONGER, pilot.LONGER] and whole(got), asked)
 asked, got = reads(990002, 99999, 2); check("one that stops answering is not waited for so long each time", asked == [pilot.LONGER, 2000], asked)
+def left_out():
+    """He said no to it at setup, or security software took it away. Then it comes."""
+    was, hands.subprocess = hands.subprocess, subprocess; h = None; t = time.perf_counter(); why = []
+    try:
+        h = hands.Hands("driver-test", Path(tempfile.gettempdir()) / "not here" / "cua-driver.exe")
+        for _ in range(5):
+            try: h.call("click", **at)
+            except RuntimeError as e: why.append(str(e))
+        import desktop; none = desktop.Desktop.windows(types.SimpleNamespace(listed=((), [], 0), hands=h, allowed=lambda pid: True, front=None, counting=threading.Lock(), numbers={})); took = time.perf_counter() - t
+        hands.subprocess = was; now[0] = "old"; return why, none, took, h.call("click", **at)["ok"]
+    except Exception as e: return repr(e), None, 0, None
+    finally: hands.subprocess = was; h and h.close()
+why, none, took, after = left_out(); check("without a driver TerpPilot still starts, and a press says what is missing", len(why) == 5 and all("install.cmd -Keep" in x for x in why), why)
+check("there are no windows to work in then, nobody waits for it, and once it is installed it is used", none == [] and took < 3 and after is True, (none, took, after))
+def cut():
+    """It ends in the middle of a long answer."""
+    book.write_text("", "utf-8"); now[0] = "cut"; h = hands.Hands("driver-test"); now[0] = "old"
+    try: return h.call("list_windows")
+    except Exception as e: return dict(ok=False, text=repr(e))
+    finally: h.close()
+r = cut(); check("ended in the middle of an answer: a look is asked for again", r["ok"], r)
 print("all good" if all(good) else f"{good.count(False)} WRONG"); sys.exit(not all(good))

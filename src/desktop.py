@@ -25,6 +25,7 @@ import sent
 import went
 import words
 from fresh import changes, owner
+from hands import MISSING
 from pilot import TABLE, Private, Stop, Window, web_address
 
 BROWSERS = reflex.BROWSERS
@@ -238,7 +239,13 @@ class Desktop:
         """Windows itself says within a few milliseconds which windows there are, in which order, where and with which titles. The driver's list takes 40 to 180, so it is only asked for again when that changed."""
         now, (names, listed, when) = [(*x, *native.shape(x[0])) for x in native.titles()], self.listed
         if now != names or not listed or time.perf_counter() - when > 2 or not {x["window_id"] for x in listed} <= {x[0] for x in now}:        # a driver that is only just starting knows of none
-            when, r = time.perf_counter(), self.hands.call("list_windows")
+            when = time.perf_counter()
+            try:
+                r = self.hands.call("list_windows")
+            except RuntimeError as e:
+                if str(e) != MISSING:
+                    raise
+                r = dict(ok=True, data=dict(windows=[]))         # without the driver no window can be worked in, but a question, a timer and his lists need none
             if not r["ok"]:
                 raise Stop("cannot list the windows: " + r["text"][:200])
             listed = [x for x in r["data"]["windows"] if x.get("title")]

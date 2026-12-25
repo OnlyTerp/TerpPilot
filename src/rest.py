@@ -966,6 +966,7 @@ class Rest:
     def column(self, d, said, book, at, others):
         """Where the value of a field comes from, or None if what he typed stands in no column."""
         name, role = field(d), d["role"]
+        box, one = (role, name, d["auto"], d["nth"]), f"{name} number {d['nth'] + 1}" if d["of"] > 1 and d["name"] and role != "RadioButton" else name        # a form can have two that are called City, and his answer is about one of them
         if role == "CheckBox":
             return self.ticked(d["name"], said, book, at)
         i = next((i for i, x in enumerate(said) if x), 0)
@@ -981,7 +982,7 @@ class Rest:
             near = [c for c, x in enumerate(cells) if role not in CHOSEN and min(len(x), len(said[0])) > 3 and (difflib.SequenceMatcher(None, x.casefold(), said[0].casefold()).ratio() >= .75 or bare(said[0]) in bare(x))]
             if near:
                 head, always = book.head(near[0]), "always " + said[0]
-                if self.ask(name, f"You typed {quoted(said[0])} in {name}, and the list says {quoted(cells[near[0]])}. Should I take {head} as the list has it, or is it always {quoted(said[0])}?", [head, always]) == 0:
+                if self.ask(box, f"You typed {quoted(said[0])} in {one}, and the list says {quoted(cells[near[0]])}. Should I take {head} as the list has it, or is it always {quoted(said[0])}?", [head, always]) == 0:
                     return Way((near[0],), 0, "same", lambda r, c=near[0]: r[c])
             return None
         apart, seen = [], []
@@ -995,10 +996,10 @@ class Rest:
         if len({w.cols for w in apart}) == 1:       # one column, read in two ways
             row = next(r for r in others if len({w.make(r) for w in apart}) > 1)
             gives = list(dict.fromkeys(str(w.make(row) or "left out") for w in apart))
-            n = self.ask(name, f"{name}: where the list says {quoted(row[apart[0].cols[0]])}, should it be {' or '.join(map(quoted, gives))}? The first or the second?", gives)
+            n = self.ask(box, f"{one}: where the list says {quoted(row[apart[0].cols[0]])}, should it be {' or '.join(map(quoted, gives))}? The first or the second?", gives)
             return next(w for w in apart if str(w.make(row) or "left out") == gives[n])
         names = [" and ".join(map(book.head, w.cols)) for w in apart]
-        return apart[self.ask(name, f"{name} was {quoted(said[i])}, and that stands under {' and under '.join(names[:4])}. Which one is it?", names)]
+        return apart[self.ask(box, f"{one} was {quoted(said[i])}, and that stands under {' and under '.join(names[:4])}. Which one is it?", names)]
 
     @staticmethod
     def ticked(name, said, book, at):

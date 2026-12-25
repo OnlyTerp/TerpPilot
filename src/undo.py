@@ -253,6 +253,9 @@ def take(me, step):
                 continue
             except Left as e:
                 bad += [] if away else [str(e)]         # it was on the page that he has just left again
+            except pc.Busy as e:            # as with Held: the file is as it was, and the way back is still good
+                bad.append(f"I could not put back {'it' if d.said.endswith('.') else d.said}: {e}.")
+                continue
             except PermissionError as e:
                 bad.append("You said no, so I left it." if not e.errno else        # with a number it is Windows that said no
                            f"Windows did not let me change {os.path.basename(str(e.filename)) if e.filename else 'that'}. It may be open in another program; close it there and say undo that again.")
@@ -854,7 +857,7 @@ def files(host, pairs, said, ask=None, **more):
             his_order(host, f"Put back {said}")
         elif not host.approve(ask, ", ".join(sorted({place(b) for _, b in pairs}))[:180]):
             raise PermissionError(said)
-        bad, moved, held = [], {}, False
+        bad, moved, held, count = [], {}, [], len(pairs)
         for a, b in reversed(pairs):
             if not os.path.exists(b):
                 bad += [] if os.path.exists(a) else [f"{name(b)} is not in {place(b)} any more."]
@@ -866,11 +869,13 @@ def files(host, pairs, said, ask=None, **more):
                     carry_home(b, a)
                     moved[os.path.normcase(b)] = a
                 except OSError as e:
-                    held = held or isinstance(e, PermissionError)
                     bad.append(f"{name(b)} stays in {place(b)}: " + ("it is open in another program." if getattr(e, "winerror", 0) == 32 else f"Windows said no, {e.strerror or e}."))
+                    if isinstance(e, PermissionError):
+                        held.insert(0, (a, b))
         known(host, moved, {os.path.dirname(p) for pair in pairs for p in pair})
-        if held:                        # what is back already is passed over the next time
-            raise Held(f"Put back {len(moved)} of {said}. " * bool(moved) + " ".join(bad[:3]))
+        if held:
+            pairs[:] = held             # only these are left to do
+            raise Held((f"Put back {len(moved)} of {count} files. " if moved else "") + " ".join(bad[:3]))
         if not moved:
             raise Left(" ".join(bad[:3])) if bad else Gone(f"{big(said)} {'is' if len(pairs) == 1 else 'are'} back already.")
         if bad and deed:

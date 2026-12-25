@@ -23,7 +23,7 @@ import privacy
 import tidy
 import words
 from listen import sentences
-from pc import Declined, Trouble
+from pc import Declined, Trouble, older
 from reader import NOTHING, ORDER, STOPS, Read, Reader, pick
 
 LOOSE = {"txt", "md", "csv", "tsv", "html", "htm"}      # inside a program's folder these are not his papers
@@ -33,7 +33,7 @@ WHOLE, ROOM, FEW = 30_000, 16_000, 6000                 # letters that go to the
 SHELF = 300_000_000                                     # letters that are kept in all, the newest files first
 WAIT = 7                                                # seconds the first question waits for the reading
 TEXT = 5600                                             # letters of a document that the planner gets at once
-VERSION = 2
+VERSION = 3
 VAGUE = STOPS | set("my our mine his her me us we i am be been being if or not no yes of on in at to by do so as up it's i'm look looking search find check tell according much many long often big ever still have's let know need want files documents paper papers paperwork "
                     "folder folders pc computer anything something mention mentions mentioned state states written stand stands somewhere please just really exactly under will again then than also more most other some them they he she s ll ve re m t".split())
 JOINED = str.maketrans({"\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi", "\ufb04": "ffl", "\u00a0": " ", "\u00ad": None, "\u200b": None, "\ufeff": None, "\ufff9": None, "\ufffa": None, "\ufffb": None, "\x07": " | "})
@@ -155,7 +155,7 @@ def table(name, rows):
         cells = [" ".join(str(x).split()) for x in cells]
         if not any(cells):
             continue
-        line, looked = " | ".join(cells).strip(" |"), looked + 1
+        line, looked = " | ".join(cells).rstrip(" |").lstrip(), looked + 1         # empty ones in front stay: without them each number stands under the name of the column before it
         if not head and looked <= 5 and sum(map(bool, cells)) > 1 and not any(re.search(r"\d{3}|^\d", x) for x in cells):
             head = line[:300]
         yield f"sheet {name}" if name else "", f"row {n}: {line}", head
@@ -169,7 +169,9 @@ def excel(z):
         styles = part(z, "xl/styles.xml")
         own = {attr(f, "numFmtId"): re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', "", attr(f, "formatCode")).casefold() for f in styles.iter() if tag(f) == "numFmt"}
         looks = [attr(x, "numFmtId") for g in styles if tag(g) == "cellXfs" for x in g]
+        long = {attr(f, "numFmtId") for f in styles.iter() if tag(f) == "numFmt" and re.search(r"(?i)\[h+\]", attr(f, "formatCode"))} | {"46"}          # hours that go on after 24, as on a time sheet
     days = [bool(re.search(r"[yd]|mmm", own[x])) if x in own else x in ("14", "15", "16", "17", "22") for x in looks]
+    clocks = [x in long or (bool(re.search(r"h+\W*(?:m|am)", own[x])) if x in own else x in ("18", "19", "20", "21", "22")) for x in looks]
     book, links = part(z, "xl/workbook.xml"), linked(z, "xl/workbook.xml")
     first = dt.date(1904, 1, 1) if any(tag(x) == "workbookPr" and attr(x, "date1904") in ("1", "true") for x in book) else dt.date(1899, 12, 30)
 
@@ -180,8 +182,12 @@ def excel(z):
         if kind == "inlineStr":
             return "".join(t.text or "" for t in x.iter() if tag(t) == "t")
         if value and kind in ("", "n"):
-            if look < len(days) and days[look] and 1 <= float(value) < 200_000:
-                return str(first + dt.timedelta(days=int(float(value))))
+            if look < len(days) and (days[look] or clocks[look]) and 0 <= float(value) < 200_000:
+                day, clock = divmod(round(float(value) * 1440), 1440)         # in minutes: half past ten is 0.4375 in the file
+                if clocks[look] and not (days[look] and day):
+                    return f"{clock // 60 + 24 * day * (looks[look] in long)}:{clock % 60:02}"
+                if day:
+                    return str(first + dt.timedelta(days=day if clocks[look] else int(float(value)))) + (f" {clock // 60}:{clock % 60:02}" if clocks[look] and clock else "")
             return f"{float(value):.12g}" if "." in value else value
         return value
 
@@ -250,14 +256,15 @@ def plain(path, ext):
     else:
         try:
             text = raw.decode("utf-8-sig")
-        except UnicodeDecodeError as e:         # cut in the middle of a letter, or older than UTF-8
-            text = raw[:e.start].decode("utf-8-sig") if len(raw) == MOST and e.start > MOST - 4 else raw.decode("cp1252", "replace")
+        except UnicodeDecodeError as e:         # cut in the middle of a letter, or older than UTF-8. e.object: without the mark at the front, which e.start does not count either
+            text = e.object[:e.start].decode() if len(raw) == MOST and e.start > len(e.object) - 4 else older(raw)[0]
     if "\0" in text[:2000]:
         raise Unread("it is not text")
     if ext in ("csv", "tsv"):
-        lines = [x for x in text[:4000].split("\n")[:5] if x.strip()] or [""]
+        csv.field_size_limit(MOST)              # behind a quote that nobody closed, as in 24" of tape, the rest of the table is one cell. By itself Python takes 131,072 letters and then gives up on the whole file
+        lines = [x for x in text[:4000].splitlines()[:5] if x.strip()] or [""]
         mark = "\t" if ext == "tsv" else max(",;\t|", key=lambda x: min(line.count(x) for line in lines))
-        yield from table("", zip(range(1, ROWS), csv.reader(io.StringIO(text), delimiter=mark)))
+        yield from table("", zip(range(1, ROWS), csv.reader(io.StringIO(text, None), delimiter=mark)))
         return
     if ext in ("html", "htm"):
         text = re.sub(r"\s+", " ", re.sub(r"(?is)<(script|style|head)\b.*?</\1>|<!--.*?-->", " ", text))
@@ -370,9 +377,9 @@ class Shelf:
         for x in ("synchronous=off", "journal_mode=memory", "secure_delete=on"):         # all of it in one file, and what goes out of it is overwritten
             db.execute("pragma " + x)
         was = db.execute("pragma user_version").fetchone()[0]
-        if was not in (0, 1, VERSION):
+        if was not in (0, 1, 2, VERSION):
             raise sqlite3.DatabaseError("another version")
-        if was == 1:                            # of a table it had read the first 20,000 rows only, so these are read once more
+        if was in (1, 2):                       # of a table it had read the first 20,000 rows only, or lost its empty cells in front, so these are read once more
             db.execute("update files set size=-1 where " + " or ".join(f"path like '%.{x}'" for x in ("csv", "tsv", "xlsx", "ods")))
         db.executescript(f"""create table if not exists files(path text primary key, size, time, tries, first, last, letters default 0, note default '') without rowid;
             create virtual table if not exists bits using fts5(name, text, path unindexed, place unindexed, tokenize='porter unicode61 remove_diacritics 2'); pragma user_version={VERSION};""")

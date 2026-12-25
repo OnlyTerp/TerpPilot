@@ -154,6 +154,21 @@ def agent():
     P, to = S.terppilot.past, D / "Documents/song.mp3"; P.begin(); order, busy = P.job, [True]; os.rename(D / "Downloads/song.mp3", to); undo.files(S.host, [(D / "Downloads/song.mp3", to)], "1 file that tidy moved", "Put back 1 file that tidy moved", job=order, waits=lambda: busy[0])
     r = go("put the files back"); early = to.exists() and "still working" in r["say"]; busy[0] = False; go("volume to 60"); go("undo that"); first = his[0] == 20 and to.exists(); asked.clear(); go("undo that"); return early and first and asked == ["Put back 1 file that tidy moved"] and names() == start
 check("what an agent moved: not while it works, after his newer request, and it asks", agent)
+def still_open(far):
+    """The file is open in another program. Here the refusal is played, as Windows gives it, so that it is the same everywhere. far: its old place is on another drive."""
+    P, was, to, rename, unlink = S.terppilot.past, D / "Downloads/song.mp3", D / "Documents/song.mp3", os.rename, os.unlink; P.begin(); os.rename(was, to); undo.files(S.host, [(was, to)], "1 file that Codex moved", "Put it back")
+    def shut(real):
+        def do(path, *a, **k):
+            if real is rename and far and os.path.normcase(path) == os.path.normcase(to): raise OSError(18, "another drive")
+            if os.path.normcase(path) == os.path.normcase(to): e = PermissionError(13, "in use"); e.winerror = 32; raise e
+            return real(path, *a, **k)
+        return do
+    os.rename, os.unlink = shut(rename), shut(unlink)
+    try: r = go("undo that")
+    finally: os.rename, os.unlink = rename, unlink
+    ok = "open in another program" in r["say"] and to.exists() and not was.exists(); go("undo that"); return ok and names() == start
+check("a moved file that is open: no second copy of it, and once closed it goes back", lambda: still_open(False))
+check("the same, from another drive", lambda: still_open(True))
 def silent(): S.terppilot.past = undo.Past(); go("volume to 60"); r = S.steps(sysdo(act="file", n=9, how="open")); S.steps(dict(do="pc", act="pause")); r = go("undo that"); return his[0] == 60 and r["say"]
 pc.media = lambda act: played.append(act); pc.playing = lambda: dict(playing=not played or played[-1] == "play"); played = []
 check("pause, undo that: it plays on, and nothing older is touched", lambda: silent() and played == ["pause", "play"])

@@ -13,7 +13,7 @@ Fake = types.SimpleNamespace; bad = []
 def check(name, ok, more=""): print(("ok    " if ok else "FAIL  ") + name + (f"   {more}" if not ok else ""), flush=True); ok or bad.append(name)
 def says(f, *a):
     try: return f(*a)
-    except (ValueError, pc.Trouble) as e: return str(e)
+    except (ValueError, IndexError, pc.Trouble) as e: return str(e)
 
 
 # ---- screens nobody here has: x, y, wide, high, scale. The first one is the main one --------------------------------------
@@ -84,6 +84,7 @@ print("--- saved layouts and undo")
 L = [box(s) for s in made_up(LAYOUTS["three in a row, main in the middle"][0])]; row = lambda b, n, main=False: dict(screen=list(b), n=n, main=main)
 check("a layout: the same screen", monitors.again(row(L[1], 0), L, 0) == 1); check("its screen stands on the other side now", monitors.again(row((-1920, 0, 0, 1080), 0), [(0, 0, 2560, 1440), (2560, 0, 4480, 1080)], 0) == 1)
 check("its screen is gone: the main one", monitors.again(row((1920, 0, 3840, 1080), 2), L[:2], 0) == 0); check("main stays main", monitors.again(row((0, 0, 1280, 720), 1, True), L, 0) == 0)
+check("a layout from the laptop beside the main screen, and only the laptop is left", says(monitors.again, row((-1920, 0, 0, 1080), 0), [(0, 0, 1920, 1080)], 0) == 0)
 there = []; was = system.put, system.lift, system.until, system.undo.look, pc.screens, system.u.IsWindow; RECT = lambda b: Fake(left=b[0], top=b[1], right=b[2], bottom=b[3])
 system.put, system.lift, system.until, system.undo.look, pc.screens, system.u.IsWindow = lambda h, b, s=None: there.append(tuple(b)), lambda h: None, lambda *a: True, lambda h: (h, "normal", (0, 0, 1, 1), None), lambda: [(1, RECT((0, 0, 1920, 1080)), RECT((0, 0, 1920, 1032)), True)], lambda h: True
 system.restore([(1, "normal", (2000, 100, 2900, 700), None), (2, "normal", (-300, 50, 600, 650), None)]); system.put, system.lift, system.until, system.undo.look, pc.screens, system.u.IsWindow = was

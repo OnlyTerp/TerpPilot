@@ -49,7 +49,7 @@ def spelled(body):
         return JSON.decode('"' + re.sub(r'\\(\\|["/bfnrt]|u[0-9a-fA-F]{4})|\\', lambda m: m[0] if m[1] else "\\\\", body) + '"')
 
 
-def proper(text):
+def respelled(text):
     """The same JSON with every text in it written as it should be."""
     out = ""
     while '"' in text:
@@ -82,8 +82,10 @@ def checks(s):
     out, say = [], None
     while s:
         s = re.sub(r"^(?:[,;]|and\b)\s*", "", s)
-        if not s:                               # "and" what?
-            raise ValueError("done")
+        if not s:                           # a comma too many at its end, or it goes on in the next line
+            if out:
+                break
+            raise ValueError(s)
         if m := re.match(r"(shows|gone|address)\s*:?\s*(?=[\"“])", s):
             value, s = text_at(s[m.end():])
             out.append({m[1]: value})
@@ -246,6 +248,31 @@ def brief(step):
     return json.dumps(step, ensure_ascii=False, separators=(",", ":"))
 
 
+def proper(step):
+    """JSON lets a model write 42 where a sentence belongs, [3] for 3, and one check without the list around it. Put right in place, because everything after this counts on it.
+    A check that says nothing, like true, is left out: then it proves nothing."""
+    def number(of, k):                                      # the window writes its numbers as [3]
+        if isinstance(v := of.get(k), (list, dict)):
+            of[k] = v[0] if isinstance(v, list) and len(v) == 1 and not isinstance(v[0], (list, dict)) else json.dumps(v, ensure_ascii=False)
+    do = step.get("do")
+    if do in ("click", "set", "menu", "point", "scroll", "tab", "window"):
+        number(step, "id")
+        number(step, "window")
+    if do in ("done", "ask", "fail", "answer", "tab", "window", "go", "open") and "say" in step and not isinstance(say := step["say"], str):
+        if say is None:                                     # nothing to say
+            del step["say"]
+        else:                                               # true stays true, as he would write it: "is seven a prime number"
+            step["say"] = " ".join(map(str, say)) if isinstance(say, list) else json.dumps(say, ensure_ascii=False)
+    if do == "done" and "expect" in step:
+        expect = step["expect"]
+        step["expect"] = [x for x in (expect if isinstance(expect, list) else [expect]) if isinstance(x, (str, dict))]
+        for x in step["expect"]:
+            if isinstance(x, dict):
+                number(x, "id")
+                number(x, "changed")
+    return step
+
+
 def wording(text, brief):
     """The instructions hold both ways to write a step: ⟦as JSON¦short⟧. Takes one of them."""
     return re.sub(r"⟦(.*?)¦(.*?)⟧", lambda m: m[2 if brief else 1], text, flags=re.S)
@@ -329,7 +356,7 @@ def inside(raw, last=False):
 def whole_object(text):
     """The JSON that text begins with, and how long it is."""
     step, size = JSON.raw_decode(text)
-    return JSON.decode(proper(text[:size])) if DRIVE.search(text[:size]) or RUNG.search(text[:size]) else step, size
+    return JSON.decode(respelled(text[:size])) if DRIVE.search(text[:size]) or RUNG.search(text[:size]) else step, size
 
 
 def mend(line):
@@ -516,12 +543,13 @@ class Steps:
                 size = size if not self.goes_on(body[:size]) else len(body)
                 raw, step = body[:size].strip().strip("`").strip(), None
                 cut = last and size == len(body) and re.search(r":\s*\d+$", raw)         # it broke off in a number: that was 1, or 12
-                for way in () if cut else (lambda: whole_object(mend(raw))[0], lambda: whole_object(mend(proper(raw)))[0], lambda: loosely(mend(raw))):
+                for way in () if cut else (lambda: whole_object(mend(raw))[0], lambda: whole_object(mend(respelled(raw)))[0], lambda: loosely(mend(raw))):
                     try:
                         step = way()
+                        json.dumps(step)                    # {{"shows": "x"}} is a set to Python, and nothing after this could write that down
                         break
-                    except (ValueError, SyntaxError, MemoryError):
-                        pass
+                    except (ValueError, SyntaxError, MemoryError, TypeError):
+                        step = None
             self.text = self.text[m.start() + size:]
             if isinstance(step, dict) and "do" not in step:         # {"steps": [...]}
                 inner = next((v for v in step.values() if isinstance(v, list) and v and all(isinstance(s, dict) and "do" in s for s in v)), None)

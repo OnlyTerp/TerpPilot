@@ -1545,7 +1545,7 @@ class Page(Window):
                 return makes_sound(e.CurrentName or "")
         return False
 
-    def loud(self, slider, act, to=None):
+    def loud(self, slider, act, to=None, by=None):
         """The video's own sound, as its slider and its button do it. Gives the volume it ended up at."""
         button = lambda: next((r for r in self.steady().body if r["role"] == "Button" and (QUIET.match(r["label"]) or LOUD.match(r["label"]))), None)
         silent = lambda b: bool(LOUD.match(b["label"]))
@@ -1573,7 +1573,7 @@ class Page(Window):
         now = lambda: 100 * (q.CurrentValue - low) / ((high - low) or 1)
         was = now()
         self.loudness = was, now
-        want = max(0, min(100, was + 10 if act == "louder" else was - 10 if act == "quieter" else float(to)))
+        want = max(0, min(100, was + (by or 10) if act == "louder" else was - (by or 10) if act == "quieter" else float(to)))
 
         def settled(old, wait):
             end = time.perf_counter() + wait

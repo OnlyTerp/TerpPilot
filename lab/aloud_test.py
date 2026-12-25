@@ -2,7 +2,7 @@
 
     python lab/aloud_test.py        no window, and no sound: Windows' voice speaks into memory. Stand-ins for Kokoro and Piper, which are not installed for this
 """
-import io, os, sys, tempfile, threading, time, types, wave
+import gc, io, os, sys, tempfile, threading, time, types, wave, weakref
 from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 import numpy as np
@@ -26,6 +26,7 @@ for text, want in {
     "See https://github.com/OnlyTerp/TerpPilot/issues/12?tab=all#x for more.": "See a page on github dot com for more.", "Go to example.com/pricing.": "Go to example dot com slash pricing.",
     "Mail ada.lovelace@example.com today.": "Mail ada dot lovelace at example dot com today.",
     r"It is in C:\Program Files\Foo Bar\report_final.docx.": "It is in report final dot doc X in Foo Bar.", "Open src/app/main.py now": "Open main dot pie in app now",
+    "Run cd ../../.. first.": "Run cd dot dot, dot dot, dot dot first.", "Look in ~/../..": "Look in home, dot dot, dot dot",
     "Call getUserName() and set MAX_ITEMS": "Call get User Name and set MAX ITEMS", "Order #10482 is 45% done 🎉 → next step.": "Order 1 0 4 8 2 is 45 percent done, then next step.",
     "Commit 8f3a2b9c1d is in.": "Commit 8 F 3 A, and so on, is in.", "Call (555) 123-4567.": "Call 5 5 5, 1 2 3, 4 5 6 7.",
     "It takes 10-15 min, about 3.5 GB, on v3.11.9.": "It takes 10 to 15 minutes, about 3.5 gigabytes, on version 3 point 11 point 9.", "Mat x5, w/ 7/22 done": "Mat times 5, with 7 out of 22 done",
@@ -80,6 +81,8 @@ def until(ok, wait=5):
 v, sent, told = voice(Stub()); v.say("[read] It is $5. See you at 14:30."); until(lambda: told and told[-1][1]["final"])
 check("the ear gets words, the screen gets the text", asked == ["It is 5 dollars.", "See you at 2 30 P M."] and told[-1] == ("said", dict(text="It is $5. See you at 14:30.", final=True)), (asked, told))
 check("a breath between two sentences, and none before the first", [m["gap"] for m in sent] in ([0, .3], [0, 0]), sent and [m["gap"] for m in sent])
+v, sent, told = voice(Stub()); v.say("Run cd ../../.. first. Then build it again."); until(lambda: told and told[-1][1]["final"] if told and told[-1][0] == "said" else False)
+check("a way up through folders is said, and by the same voice", asked == ["Run cd dot dot, dot dot, dot dot first.", "Then build it again."] and [k for k, _ in told if k != "said"] == [], (asked, told))
 v, sent, told = voice(Stub(), plays=False); add = v.flow(); text = "Take the lighter one. You carry it every day, e.g. to work. The rest hardly matters."; seen = []
 for i in range(0, len(text), 5):
     add(text[i:i + 5]); seen.append(len(v.saying))
@@ -102,6 +105,8 @@ v.say("Five is here. Six is here."); until(lambda: len(sent) == 7); v.spoke(v.sa
 v.say("Seven is here."); v.spoke(v.saying[0][0], False); v.spoke(v.saying[0][0], True); check("heard to its end: nothing is left", told[-1] == ("said", dict(text="Seven is here.", final=True)), told[-1])
 slow = Stub(); slow.slow = .3; v, sent, told = voice(slow, plays=False); time.sleep(.3); v.say("This takes a while to make."); time.sleep(.1); v.hush(); time.sleep(.5)
 check("what was still being made when he spoke never arrives", [m for m in sent if m.get("wav")] == [], sent)
+one = Stub(); left = weakref.ref(one); v, sent, told = voice(one); v.say("Hello there."); until(lambda: sent); v.close(); speech.choose = real; one = None; until(lambda: gc.collect() and not left() or not left())
+check("another voice was chosen: the old one is gone from memory", left() is None, threading.enumerate())
 
 # ---- the voices
 speech.choose = real; now = parts.now()["voice"]; home = Path(tempfile.mkdtemp()); speech.VOICES = home
