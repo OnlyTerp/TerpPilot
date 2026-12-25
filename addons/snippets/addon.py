@@ -64,7 +64,7 @@ class Addon:
     {"do":"snippets","act":"test","name":"parse config"}
     {"do":"snippets","act":"comment","text":"fix the timeout","todo":true}
     {"do":"snippets","act":"element","tag":"ul","count":3}  HTML; page. CSS: rule. SQL: select with "what","from","where"
-    {"do":"snippets","act":"put","name":"header"}  his saved snippet; list, drop, save with "text"
+    {"do":"snippets","act":"put","name":"header"}  his saved code snippet; list, drop, save with "text"
     Optional: "lang" only if he names one, "body" with code he dictated, "indent" levels only if he says so. End with done, no expect.
     """
 
