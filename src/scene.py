@@ -938,7 +938,9 @@ class Scene:
         else:
             every = [v for d in data for v in (d[1][:4] if kind.startswith("candle") else d[1][:1])]
             low, high = min(every), max(every)
-            low = min(0, low) if kind == "bar" else low - .12 * ((high - low) or 1)
+            if kind == "bar":                   # they stand on zero, so that has to be in the picture when there are only losses too, and below a loss is room for its number
+                low, high = min(0, low), max(0, high)
+            low -= .12 * ((high - low) or 1) if kind != "bar" or low < 0 else 0
             high += .06 * ((high - low) or 1)
             step, foot, small = W / len(data), Y + H - 34 * e, 20 * e
             yy = lambda v: foot - (v - low) / ((high - low) or 1) * (foot - Y - 20 * e)

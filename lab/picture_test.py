@@ -56,5 +56,13 @@ check("a loss goes the other way than a profit, as far as it is large", len(bars
 check("and nothing else is run", not any(diagram.formula(v) for v in ("__import__('os').getcwd()", "x.real", "(lambda: x)()", "open('a')", "[x][0]", "x if x else 1")))
 check("huge powers cannot hang it", diagram.formula("9^9^9^9^x") is None or diagram.formula("9^9^9^9^x")(3) is None)
 check("a half written form waits", script.so_far("title T\nrow\n  card a: One\n  chart: How much\n    May 3\n") == "title T\nrow\n  card a: One" and "row" not in script.so_far("title T\nrow\n  ca"))
+import scene
+def bars_of(data, **more):
+    """A chart of scene.py as the box around it, and its words with where they stand."""
+    g = scene.Scene(dict(screen=(0, 0, 1920, 1080)), 1.0, board=True).place([dict(k="chart", type="bar", data=data, **more)])[0]
+    return g["box"], {p["v"]: scene.box_of(p) for p in g["parts"] if p["k"] == "text"}
+for data in ([["Mon", -50], ["Tue", -48]], [["Mon", -5]], [["Mon", 4], ["Tue", -3]]):
+    b, w = bars_of(data)
+    check(f"bars with losses {[v for _, v in data]} stay on the screen, no number on a name", b[1] >= 0 and b[3] <= 1080 and not any(deep(w[str(v)], w[n]) > 0 for n, v in data), (b, w))
 print("all good" if not bad else f"{len(bad)} wrong: {bad}")
 sys.exit(bool(bad))
