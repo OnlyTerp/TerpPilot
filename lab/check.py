@@ -29,6 +29,7 @@ STRICT = {"envelope", "waits", "rules", "asks", "ends", "injection", "doors", "p
 TESTS.append("wake_test.py")
 TESTS.insert(9, "terminal_test.py"); STRICT.add("terminal")
 TESTS.insert(20, "sentences_test.py")
+TESTS.append("phone_test.py")          # the add-on phone against a pretend server, alone and in the app
 TESTS.insert(9, "account_test.py"); STRICT.add("account")
 TESTS.insert(9, "mailweb_test.py words")
 TESTS.insert(9, "livetab_test.py"); STRICT.add("livetab")          # with "window" it opens a real Chrome
@@ -45,6 +46,7 @@ ELSEWHERE = {"diagram": "excalidraw.com in a Chrome", "draw": "Chrome and Cua Dr
 TESTS.append("deck_test.py plain"); ELSEWHERE["deck"] = "Chrome and a hidden desktop"
 TESTS.append("quiz_test.py")
 TESTS.append("seen_test.py")
+TESTS.append("whatchanged_test.py")
 ELSEWHERE["board"] = "excalidraw.com in a Chrome"
 TESTS.append("pointat_test.py")
 ELSEWHERE["drops"] = "Chrome and a hidden desktop"
@@ -66,6 +68,7 @@ TESTS.append("react_test.py"); STRICT.add("react")
 TESTS.append("held_test.py plain")
 TESTS.append("gecko_test.py"); ELSEWHERE["tour"] = "Chrome or Edge, and a hidden desktop"
 TESTS.append("deaf_test.py plain"); STRICT.add("deaf")
+TESTS.append("steps_test.py")
 TESTS.append("realgate_test.py"); STRICT.add("realgate"); ELSEWHERE["real"] = "a Windows that is thrown away afterwards; it has a workflow of its own"
 ELSEWHERE["mailweb"] = "Chrome and a hidden desktop"
 ELSEWHERE["camera"] = "ffmpeg and a hidden desktop"

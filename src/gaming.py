@@ -129,9 +129,14 @@ def closed(hwnd, url=None, look=False):
     return GAME if wants["games"] and not look and games.at(hwnd) else None
 
 
+def playing_now():
+    """Is a game that is left alone in front at this moment?"""
+    return bool(wants["games"] and games.at(u.GetForegroundWindow()))
+
+
 def keys_free():
     """Real keys and the real mouse reach whatever is in front, whichever window they are meant for."""
-    if wants["games"] and games.at(u.GetForegroundWindow()):
+    if playing_now():
         raise Trouble("a game is in front, and I press nothing there")
 
 

@@ -12,6 +12,8 @@ TerpPilot leaves a game alone. What it never does there:
 
 So it cannot play for you, and that is meant to stay so: an anti-cheat takes a program that presses keys for a cheat, whatever it was for.
 
+**Servers you connected** (MCP, such as the one of a Stream Deck) can press keys too. While a game is in front, TerpPilot uses none of their tools that could: it looks at the moment of the call, also after your yes, and says that it left it. What only looks something up works, and so does plain work on notes, mails, issues and the like: try "make an issue of this in GitHub". It goes by what a tool says about itself, so one that hides what it does is not found out. This was tried with stand-ins, not with a real Stream Deck.
+
 A web page is not the window of a game: there it can play 2048, or press something the moment it appears, when you ask for it. If the page says that other people are playing, it does not.
 
 Every other window works as usual, and so do timers, music, notes and questions. "What does this item do?" is answered from a picture of the game, taken only when you ask.
