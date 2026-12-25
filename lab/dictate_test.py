@@ -93,6 +93,18 @@ WRITTEN = {        # as the listener writes it down -> as it should stand in the
     "Take version 2.1.3, no, 2.1.4.": "Take version 2.1.3, no, 2.1.4.", "Add 1/2 cup, no, 1 cup.": "Add 1/2 cup, no, 1 cup.", "On 5/9, no, make that 10.": "On 5/10.", "Come on 12/9, no, 10.": "Come on 12/10.", "Until 5/12, no, 9.": "Until 5/9.",
     "On 5/12/2026, no, 2027.": "On 5/12/2027.", "Open from 9 to 5, no, 6.": "Open from 9 to 6.", "Read pages 10, no, 10-20.": "Read pages 10-20.", "On May 3 5 pm, no, 6 pm.": "On May 3 6 pm.",
 }
+TALKED_ABOUT = {   # a mark that is only talked about, and a correction that is none, stay as he said them (nothing on the right)
+    "Add another comma.": "", "There should be no comma here.": "", "The list is comma-separated.": "", "Is the file tab or comma delimited?": "", "Comma splices are bad.": "", "Is that a full stop or comma?": "", "Type question mark to see the help.": "", "It needs another question mark.": "",
+    "He was tested for colon, breast and lung cancer.": "", "The open paren and the close paren must match.": "", "Press open paren and close paren.": "", "You forgot an open paren and a close paren.": "", "The big one, open parens, red, close parens, is his.": "The big one (red), is his.",
+    "Can I have another question mark": "Can I have another?", "How are you? Question mark.": "How are you?", "See you soon! Exclamation mark.": "See you soon!", "He came, semi-colon, she left.": "He came; she left.", "Shopping list colon new line milk new line eggs": "Shopping list:\nmilk\neggs",
+    "He is 5'11, no, 6'1.": "", "In 2025, well, 3 of us left.": "", "I invited 10, actually 3 of my friends came.": "", "There are ten houses, no one lives there.": "", "Yes on Monday, no on Tuesday.": "",
+    "We need 5, no, 6 of those.": "We need 6 of those.", "Buy 5, no, 6 of the red ones.": "Buy 6 of the red ones.", "Meet Dr. Brown, no, make that Dr. Green.": "Meet Dr. Green.", "It's Tuesday \u2014 no, Wednesday.": "It's Wednesday.",
+    "We need 5 dogs, uh, no, 6 dogs.": "We need 6 dogs.", "See you Monday, um, no, Tuesday.": "See you Tuesday.", "See you Monday, uh, wait, no, Tuesday.": "See you Tuesday.", "There were 5 dogs, uh, no cats.": "There were 5 dogs no cats.",
+}
+OWN_WITH_MARKS = ("Yavuz\nMV7+\nC++\nGPT-4o\nTerp & Co.\nAtlassian\n9/11\nacme = Acme Inc.\nat home = @home", {        # his word list, and the same: heard -> written
+    "I use the MV7+.": "", "I use mv7 daily.": "I use MV7+ daily.", "We write C++ here.": "", "Vitamin C is good.": "", "I met Terp & Co. today.": "", "I work for acme.": "I work for Acme Inc.", "Acme Inc. called.": "", "I was at home.": "I was @home.",
+    "He uses GPT-4o a lot.": "", "I met Yvuz a day ago.": "I met Yavuz a day ago.", "I work at Atlassian.": "", "Call 911 now.": "", "It was 9/11.": "",
+})
 PROSE = """Thanks for the call yesterday. I went over the numbers again and I think we should wait until the end of the month before we sign anything. The planner said the carton boxes are too small, so somebody has to
 measure them, no matter how long it takes. My sister is coming on Sunday and we will make it a long weekend. If you want, I can change it to two rooms. That's all right for me, either way. No worries if not, I mean, we have time.
 The new line at the airport was very long. We were told to make that turn at the bridge, and in quotes from the paper they said the same. The period after the war was hard. She is not only right, but also kind."""
@@ -101,11 +113,39 @@ The new line at the airport was very long. We were told to make that turn at the
 def rules():
     for heard, want in WRITTEN.items():
         check(heard, written(heard), want); check("the same when read again: " + want, written(want), want)
+    for name, said, own in ("only talked about", TALKED_ABOUT, ()), ("his words with marks in them", OWN_WITH_MARKS[1], dictate.word_list(OWN_WITH_MARKS[0])):
+        for heard, want in said.items():
+            check(f"{name}: {heard}", written(heard, own), want or heard); check(f"{name}, read again: {want or heard}", written(want or heard, own), want or heard)
     flat = " ".join(PROSE.split()); check("plain talk stays exactly as it was", written(flat), flat)
     own = dictate.word_list("Yavuz\nExcalidraw\nKubernetes\nMV7+\ncloud code = Claude Code\n\n"); common = set(PROSE.split()) | {"yours", "yes", "cloud", "extra", "drawer"}
     plain = lambda w: w in common
     check("his own words", written("I showed it to Yvuz and Yovuz's friend, in Excaladr and cloud code, on kubernetes.", own, plain), "I showed it to Yavuz and Yavuz's friend, in Excalidraw and Claude Code, on Kubernetes.")
     check("his own words leave others alone", written(flat + " Is this yours? The cloud is an extra drawer.", own, plain), flat + " Is this yours? The cloud is an extra drawer.")
+    file_too = dictate.both_lists(dictate.word_list("shivaun = Siobhan\nYavuz"), dictate.word_list("Shivaun\nyavuz\nsiobhan = Shivon\nYAVUZ = Yavus\nZsofia\nmarlo = Marlow"))
+    check("words.txt adds to his words and never turns one of them back", file_too, [("shivaun", "Siobhan"), ("", "Yavuz"), ("", "Zsofia"), ("marlo", "Marlow")])
+    def with_file(model, text, more=dictate.word_list("Zsofia\nWill\nTerp Lab\ncloud code = Claude Code")):
+        s, d, _ = pad(); d.drop(); d = dictate.Dictation(s); d.begin = lambda *a: None; d.start(True, dict(words="Yavuz"), model, None, more); d.on = False; return written(text, d.own, d.ordinary)
+    knows = Fake(hf_tokenizer=Fake(encode=lambda w, **k: Fake(ids=[1] if w.strip() in ("will", "I", "ask", "about", "and") else [1, 2]))); said = "I will ask Zsofya and Yavus about cloud code and terp lab."
+    check("a name from words.txt is written right, and his Will is not put into I will", with_file(knows, said), "I will ask Zsofia and Yavuz about Claude Code and Terp Lab.")
+    check("nobody can tell what is an everyday word: no single word from that file", with_file(None, said), "I will ask Zsofya and Yavuz about Claude Code and Terp Lab.")
+    # App names as they are misheard. The same words in an ordinary sentence stay as they are
+    for said, want in (("Open cloud code and tell it to run the tests.", "Open Claude Code and tell it to run the tests."), ("Ask cloud and codecs what they think.", "Ask Claude and Codex what they think."), ("Open cloud, please.", "Open Claude, please."), ("Did cloud code finish?", "Did Claude Code finish?"),
+                       ("which is better, Chat G P T or cloud?", "which is better, ChatGPT or Claude?"), ("Ask chat GBT.", "Ask ChatGPT."), ("Open code X.", "Open Codex."), ("tell Grok but to check the posts", "tell Grokbot to check the posts"), ("Ask grog to explain it.", "Ask Grok to explain it."),
+                       ("Hey, Turpilot, stop.", "Hey, TerpPilot, stop."), ("Hey twerp, open this cord.", "Hey Terp, open Discord."), ("play jazz on spot a fly", "play jazz on Spotify"), ("Open vs. code.", "Open VS Code."), ("search for desks on read it", "search for desks on Reddit"), ("open git hub and you tube", "open GitHub and YouTube"),
+                       ("post it on linked in", "post it on LinkedIn"), ("Open anti-gravity.", "Open Antigravity.")):
+        check(f"app names, misheard: {said}", words.names(said), want)
+    for said in ("Open cloud storage settings.", "open cloud", "Our cloud code runs on AWS.", "We want an open cloud.", "Back it up to the cloud. Codex reads it.", "Ask cloud support to call me.", "Tell cloud from fog.", "I like Grok but it's slow.", "Grok bought a company.", "Install the video codecs.", "The error code X means nothing.",
+                 "the anti-gravity scene in the film", "He had a TURP last year.", "Hey, turf wars are back.", "the terp levels", "grow bought plants", "Shuffle the deck of cards.", "Plug in this cord.", "open discard pile", "Can you spot a fly on the wall?", "no-code vs. code", "Open it and read it.", "Go on, read it.", "Search the page and read it for me.",
+                 "The file is linked in the footer.", "What's app development like?", "Tick tock goes the clock.", "I need to scale draw the kitchen.", "a short-term pilot"):
+        check(f"no app name: {said}", words.names(said), said)
+    slow = time.perf_counter(); words.names("search for a on " * 190); words.names("x " * 1500); check("app names: a very long text takes no time", time.perf_counter() - slow < 1)
+    for word, heard, want in (("Yavuz", "Yavuz is here.", "Yavuz is here."), ("Kubernetes", "Kubernetes is down in Kubernetes on Azure.", "Kubernetes is down in Kubernetes on Azure."), ("Astrid", "I see it as Astrid does.", "I see it as Astrid does."), ("Kubernetes", "The kubernete is down.", "The Kubernetes is down."),
+                              ("Anna Berg", "Tell Anna Berg to call me, and Anna Burg as well.", "Tell Anna Berg to call me, and Anna Berg as well."), ("Excalidraw", "Open Excali draw to sketch.", "Open Excalidraw to sketch."), ("Yavuz", "Ask Yovuz to come.", "Ask Yavuz to come.")):
+        check("no small word beside his own is swallowed: " + heard, written(heard, dictate.word_list(word)), want)
+    for text in ("I take vitamin A, a good one.", "He got an A, a very good mark.", "Plan A a day later."): check("the letter A is no word said twice: " + text, written(text), text)
+    for heard, want in (("It is a, a cat.", "It is a cat."), ("A, a cat sat there.", "A cat sat there."), ("Yes. A a cat.", "Yes. A cat."), ("Vitamin A, a a good one.", "Vitamin A, a good one.")): check("but a word said twice still is: " + heard, written(heard), want)
+    for text in ("Use .NET for it.", ".NET is what I use.", "Save it as a .PDF file."): check("the dot stays with its word: " + text, (written(text), dictate.words.names(text)), (text, text))
+    check("and a mark that slipped still goes where it belongs", [dictate.words.names(t) for t in (". And then .So we go", "Hi , Bob", "And .Network is down")], ["And then. So we go", "Hi, Bob", "And. Network is down"])
     check("a word spelled out", [dictate.new_word(t) for t in ("Add Y-A-V-U-Z to my words.", "add Terp Pilot to my word list", "Add milk to the list.")], ["Yavuz", "Terp Pilot", None])
     said, same = "so i think we should not pay the 40 dollars because the lamp is broken", dictate.same_meaning
     check("tidying may mend", same("so i think we we should not pay the 40 dollars because the lamp is broke", "I think we should not pay the 40 dollars because the lamp is broken."))
@@ -192,6 +232,28 @@ def go():
     talk = lambda: [d.feed((r.normal(0, .05 if i % 6 < 4 else .0005, 512) * 32767).astype(np.int16).tobytes()) for i in range(25)]; d.start(True, {}, object()); talk(); time.sleep(.15); talk(); d.end(); end = time.time() + 5
     while d.on and time.time() < end: time.sleep(.01)
     dictate.hear = hear; check("he lets go while a slow reading is on: what waited meanwhile is heard as well", heard[-1] > 45)
+    # how often the model reads: every reading takes a quarter of a second without a graphics card, and he waits for it
+    def reads(pieces, now=None, key=True):
+        """The text and the readings when he takes a breath behind the last of these pieces, each so many seconds long. now: the last look was at just this sound."""
+        s, d, p = pad(); d.drop(); d, r, got, hear = dictate.Dictation(s), np.random.default_rng(2), [], dictate.hear; d.on, d.key, d.model = True, key, object()
+        dictate.hear = lambda model, x: (got.append(len(x)), f"Part {len(x) // 16000} is here.")[1]
+        try:
+            d.cur = [[30 + i, r.normal(0, .05, int(n * 16000)).astype(np.float32)] for i, n in enumerate(pieces)]
+            if now: d.heard(np.concatenate([x[1] for x in d.cur])); got.clear()
+            d.breath(40); return d.text, [round(n / 16000) for n in got]
+        finally: dictate.hear = hear; d.on = False
+    check("one short piece is read once", reads([2]), ("Part 2 is here.", [2])); check("not at all when the last look was at just that", reads([2], True), ("Part 2 is here.", []))
+    check("a short piece behind another: alone, for it may be a command, and together", reads([5, 2]), ("Part 7 is here.", [2, 7]))
+    check("too long for one reading: both halves, and never all of it", reads([9, 4, 8]), ("Part 13 is here. Part 8 is here.", [13, 8])); check("and a short one at its end: that one alone, then the halves", reads([12, 6, 2]), ("Part 12 is here. Part 8 is here.", [2, 12, 8]))
+    s, d, p = pad(); d.drop(); d, r, looks, hear = dictate.Dictation(s), np.random.default_rng(1), [], dictate.hear; dictate.hear = lambda model, x: (looks.append((bool(d.ending), len(x))), time.sleep(.1), "All of it.")[2]
+    d.start(True, {}, object())
+    for i in range(60):
+        if i == 40: d.end()
+        if not d.on: break
+        d.feed((r.normal(0, .05 if i % 6 < 4 else .0005, 512) * 32767).astype(np.int16).tobytes()); time.sleep(.032)
+    end = time.time() + 3
+    while d.on and time.time() < end: time.sleep(.01)
+    dictate.hear = hear; check("once he has let go it reads once more at most", (len([1 for late, _ in looks if late]) <= 1, len(looks) > 1), (True, True))
     # a page that takes its keys one after the other
     before = dictate.Box.before; had = "Hi Ana, I looked at the offer again and I think we should take it, because the paper is better and they can deliver it long before the fair begins in May"; want = had.replace("Ana", "Anna") + ". Tell me."
     def slow(most=9999):
@@ -212,6 +274,28 @@ def go():
     for key, ago in ((True, 1), (True, .1), (False, 1)):
         s.desktop.front, s.desktop.since = 1, time.monotonic() - ago; d = dictate.Dictation(s); d.start(key); got.append(d.where); d.on = False; time.sleep(.05)
     check("he presses the key a second after a new window came up: he means that one, but not one that has only just come, and by voice it stays as it was", got, [2, 1, 1])
+
+
+def onward():
+    """All of it is read again with every sentence that is added. What is right already has to stay as it is."""
+    def said(*all_, **settings):
+        s, d, p = pad(**settings); [d.add(t) for t in (*all_, "Done.")]; return p.text
+    was, dictate.Box.untouched = dictate.Box.untouched, lambda b: True
+    try:
+        check("a word that stands in what is written for it is put in once, however often he goes on", said("I work at acme in the usa.", "Write to my mail.", "See you.", words="acme = Acme Corp\nusa = USA\nmy mail = my mail sam@example.com\ncloud code = Cloud"),
+              "I work at Acme Corp in the USA. Write to my mail sam@example.com. See you.")
+        check("a word of his that ends in signs does not get more of them with every sentence", said("I write C++ on my MV7+ at Yahoo!", "See you.", "Bye.", words="C++\nMV7+\nYahoo!"), "I write C++ on my MV7+ at Yahoo! See you. Bye. ".strip())
+        check("nor of signs in front of it, or when they were heard small", said("I use .NET at @home.", "And c++ and mv7+.", "Bye.", words=".NET\n@home\nC++\nMV7+"), "I use .NET at @home. And C++ and MV7+. Bye.")
+        check("two words of his that differ in their signs stay two", said("I write C++ and C#.", "Bye.", words="C++\nC#"), "I write C++ and C#. Bye.")
+        check("a list that he begins with keeps its first dash", said("Bullet point milk.", "Next bullet point eggs."), "- Milk.\n- Eggs.")
+        check("and also when he takes a breath behind it", said("Bullet point.", "Milk.", "Next bullet point.", "Eggs."), "- Milk.\n- Eggs.")
+        check("a new paragraph as the first thing he says stays", said("New paragraph.", "See you."), "\n\nSee you.")
+        points = [f"Next bullet point {w} is a fairly long point about the lamp and the table in the kitchen." for w in "Anna Ben Carl Dora Emil Fay Gus Hal".split()]
+        check("a long list keeps its dashes, however far back they are", [x[:2] for x in said("To do:", *points).split("\n")[1:]], ["- "] * 8)
+        check("a scratched point leaves nothing of it", said("Bullet point milk.", "Scratch that.", "Hello Sam."), "Hello Sam.")
+        check("marks at the start of what was only heard still go", said(". And then", "- we go."), "And then - we go.")
+    finally:
+        dictate.Box.untouched = was
 
 
 def speech():
@@ -362,7 +446,7 @@ def main():
     if "speech" in sys.argv: speech()
     elif "boxes" in sys.argv: boxes()
     elif "bar" in sys.argv: bar()
-    else: rules(); go()
+    else: rules(); onward(); go()
     print(f"{n - len(bad)} of {n}" + ("" if not bad else "   FAILED")); sys.stdout.flush(); os._exit(bool(bad))
 
 

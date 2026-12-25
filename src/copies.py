@@ -142,40 +142,60 @@ def folders(top, name, aside):
 
 
 def keep(base, name):
-    """What stands there now goes to the earlier versions. A file and a folder of one name are both kept there."""
+    """What stands there now goes to the earlier versions. A file and a folder of one name are both kept there. Says where it is now."""
     top = os.path.join(base, EARLIER)
     free = lambda path: next(x for n in range(2, 999) if not os.path.lexists(x := f"{path} {n}"))
     folders(top, name, lambda up: os.replace(old := long(os.path.join(top, up)), free(old)))
     old = long(os.path.join(top, name))
-    swap(long(os.path.join(base, name)), free(old) if os.path.isdir(old) else old)
+    old = free(old) if os.path.isdir(old) else old
+    swap(long(os.path.join(base, name)), old)
+    return old
+
+
+@contextlib.contextmanager
+def swept(part):
+    """What does not get to its place goes again: it can be as big as a film, and after a backup that runs only once nobody comes back for it."""
+    try:
+        yield
+    except Exception:
+        with contextlib.suppress(OSError):
+            os.chmod(part, stat.S_IWRITE)
+            os.remove(part)
+        raise
 
 
 def copy(src, dst, base, name, part):
     """One file: whole or not at all. What stood there before goes to the earlier versions. False when another backup has brought it there meanwhile."""
     part = long(os.path.join(base, part))
-    for _ in range(2):
-        before = os.stat(long(src))
-        if (there := look(dst)) and like(before, there):
-            return False
-        if os.path.lexists(part):
-            os.chmod(part, stat.S_IWRITE)
-        if not k.CopyFileExW(long(src), part, None, None, None, 0):
-            raise c.WinError(c.get_last_error())
-        after = os.stat(long(src))
-        if (before.st_size, before.st_mtime_ns) == (after.st_size, after.st_mtime_ns) and like(after, os.stat(part)):
-            break
-    else:
-        raise OSError(0, "it was being written to")
-    with alone(base):                           # two backups with a folder in common can run at the same hour: the second must not put the first one's new copy over the version before
-        if (there := look(dst)) and (like(after, there) or there.st_mtime > after.st_mtime + 2):
-            os.chmod(part, stat.S_IWRITE)
-            os.remove(part)
-            return False
-        if os.path.lexists(long(dst)):
-            keep(base, name)
-        folders(base, name, lambda up: keep(base, up))
-        os.replace(part, long(dst))
-    return True
+    with swept(part):
+        for _ in range(2):
+            before = os.stat(long(src))
+            if (there := look(dst)) and like(before, there):
+                return False
+            if os.path.lexists(part):
+                os.chmod(part, stat.S_IWRITE)
+            if not k.CopyFileExW(long(src), part, None, None, None, 0):
+                raise c.WinError(c.get_last_error())
+            after = os.stat(long(src))
+            if (before.st_size, before.st_mtime_ns) == (after.st_size, after.st_mtime_ns) and like(after, os.stat(part)):
+                break
+        else:
+            raise OSError(0, "it was being written to")
+        with alone(base):                           # two backups with a folder in common can run at the same hour: the second must not put the first one's new copy over the version before
+            if (there := look(dst)) and (like(after, there) or there.st_mtime > after.st_mtime + 2):
+                os.chmod(part, stat.S_IWRITE)
+                os.remove(part)
+                return False
+            kept = keep(base, name) if os.path.lexists(long(dst)) else None
+            folders(base, name, lambda up: keep(base, up))
+            try:
+                os.replace(part, long(dst))
+            except OSError:                     # a virus scanner can be looking at it. Then the one from before goes back, or the backup would have none in its place
+                if kept:
+                    with contextlib.suppress(OSError):
+                        os.replace(kept, long(dst))
+                raise
+        return True
 
 
 def run(plan, tell=lambda **more: None):
@@ -251,7 +271,7 @@ def write(path, d):
     """The old file or the new one, never half of one."""
     new = path.with_suffix(".new")
     with open(new, "w", encoding="utf-8") as f:
-        f.write(json.dumps(d, ensure_ascii=False))
+        f.write(json.dumps(d))                  # as plain letters: half an emoji in a name could not be written, and the backup would stop there
         f.flush()
         os.fsync(f.fileno())                    # on the disk, and not only on its way there: else a power cut leaves the new name with nothing in it
     for again in range(10):

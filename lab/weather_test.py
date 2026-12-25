@@ -29,7 +29,14 @@ PLACES = [place("London", "England", "United Kingdom", "GB", 8961989, 51.50853, 
           place("Bathinda", "Punjab", "India", "IN", 285788, 30.2, 74.9), place("Bath", "England", "United Kingdom", "GB", 101557, 51.38, -2.36), place("Rio Branco", "Acre", "Brazil", "BR", 419452, -9.97, -67.8), place("Rio de Janeiro", "Rio de Janeiro", "Brazil", "BR", 6747815, -22.9, -43.2),
           place("Bali", "West Bengal", "India", "IN", 296973, 22.6, 88.3), place("Bali", "Bali", "Indonesia", "ID", 4225384, -8.5, 115.0, "ISL"), place("Florida", "Florida", "Uruguay", "UY", 36471, -34.1, -56.2),
           place("Oslo", "Oslo", "Norway", "NO", 580000, 59.91273, 10.74609, "PPLC"), place("New York", "New York", "United States", "US", 8804190, 40.71427, -74.00597), place("Spain", None, "Spain", "ES", 46723749, 40.0, -4.0, "PCLI")]
-asked, mode = [], dict(how="well")
+asked, mode, gate = [], dict(how="well"), threading.Event()
+
+
+def came():
+    """The question that nobody waited for is with the service, once; only now is it let go. One that came in later would count as asked by the test after this one."""
+    end = time.monotonic() + 20
+    while not asked and time.monotonic() < end: time.sleep(.01)
+    gate.set(); return len(asked) == 1
 
 
 def forecast():
@@ -46,9 +53,8 @@ def forecast():
 class Service(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path); q = {k: v[0] for k, v in parse_qs(url.query).items()}
-        if mode["how"] == "hangs":
-            time.sleep(1.5)
         asked.append(dict(path=url.path, q=q, agent=self.headers["User-Agent"]))
+        if mode["how"] == "hangs": gate.wait(30)
         if url.path == "/towns":
             body = dict(results=[p for p in PLACES if p["name"].casefold().startswith(q["name"].casefold())]) if mode["how"] != "empty" else {}
         else:
@@ -116,6 +122,8 @@ def days():
     for text, label, since, until in [("tomorrow", "tomorrow", d(24), d(25)), ("on friday", "Friday", d(25), d(26)), ("wednesday", "today", d(23, 12), d(24)), ("next friday", "Friday the 1st", datetime.datetime(2027, 1, 1), datetime.datetime(2027, 1, 2)), ("tonight", "tonight", d(23, 18), d(24, 6)),
                                       ("this weekend", "this weekend", d(26), d(28)), ("tomorrow morning", "tomorrow morning", d(24, 6), d(24, 12)), ("2026-12-26", "Saturday", d(26), d(27)), ("this evening", "this evening", d(23, 18), d(24)), ("next week", "next week", d(28), datetime.datetime(2027, 1, 4))]:
         got = day(text); check(f"{text} is {label}", got[:3] == (label, since, until), got)
+    for text, n in (("for the next eight days", 8), ("next twelve days", 12), ("next 9 days", 9), ("next few days", 3)):
+        got = day(text); check(f"{text}: as many as he said", got.label == f"the next {n} days" and got.until == d(23) + datetime.timedelta(days=n), got)
     for text in ("this morning", "2026-12-01", "someday", "2026-13-45"):
         try: check(f"no answer for {text}", False, day(text))
         except weather.Trouble as e: check(f"no answer for {text}", True); print("  ", e)
@@ -128,6 +136,8 @@ def told():
                         ("What's the weather this weekend?", "Saturday 7 to 11 degrees, snow likely; Sunday 6 to 10 degrees, partly cloudy and dry."), ("Do I need a coat tomorrow?", "Yes, a warm one."), ("How windy is it tomorrow?", "Quite windy in London tomorrow, up to 30 kilometers an hour."),
                         ("What's the weather next Wednesday?", "On Wednesday the 30th in London: 3 to 7 degrees")]:
         got = tell(w, text); check(text, got and wants in got, got)
+    got = forecast(); h = got["hourly"]; h["precipitation_probability"] = [80 if t[8:10] in ("24", "31") else 5 for t in h["time"]]; ten = [weather.Sky(got, LONDON["town"], dict(f=False, miles=False, noon=True)).say("next 10 days", x) for x in ("", "rain")]
+    check("in ten days there are two Thursdays, and he hears which is which", all("Thursday and Thursday the 31st" in x for x in ten), ten)
     check("one forecast served them all", len(asked) == 1 and not w.host.models, asked)
     check("all that went out: a position to about a kilometer, and no word of his", set(asked[0]["q"]) == {"latitude", "longitude", "timezone", "forecast_days", "current", "hourly", "daily"} and asked[0]["q"]["latitude"] == "51.51" and asked[0]["agent"] == "TerpPilot", asked)
     check("and tomorrow?", "tomorrow" in (tell(w, "And tomorrow?") or "").casefold()); got = tell(w, "What about in Paris?"); check("what about in Paris?", got and "Tomorrow in Paris" in got, got)
@@ -193,12 +203,12 @@ def outside():
     w = fresh(LONDON); mode["how"], w.host.terppilot.check, start = "hangs", lambda: time.perf_counter() - start > .2 and (_ for _ in ()).throw(pilot.Halt()), time.perf_counter()
     try: got = tell(w, "What's the weather?")
     except pilot.Halt as e: got = e
-    check("his stop does not wait for the service", isinstance(got, pilot.Halt) and time.perf_counter() - start < 1, (got, time.perf_counter() - start))
-    w = fresh(LONDON); mode["how"], weather.WAIT, old, start = "hangs", .3, weather.WAIT, time.perf_counter()
+    check("his stop does not wait for the service", isinstance(got, pilot.Halt) and time.perf_counter() - start < 1, (got, time.perf_counter() - start)); check("and it was asked", came(), asked)
+    gate.clear(); w = fresh(LONDON); mode["how"], weather.WAIT, old, start = "hangs", .3, weather.WAIT, time.perf_counter()
     try: got = tell(w, "What's the weather?")
     except pilot.Unsure as e: got = e
     finally: weather.WAIT = old
-    check("a service that hangs is given up in time", isinstance(got, pilot.Unsure) and time.perf_counter() - start < 1, (got, time.perf_counter() - start)); mode["how"] = "well"
+    check("a service that hangs is given up in time", isinstance(got, pilot.Unsure) and time.perf_counter() - start < 1, (got, time.perf_counter() - start)); check("that one was asked as well", came(), asked); mode["how"] = "well"
     w = fresh(); tell(w, "What's the weather?"); check("no credit where nothing was looked up", not w.credit); tell(w, "London"); check("and one where it was", w.credit == w.BY)
     w = fresh(LONDON, yes=False); w.serve(dict(do="weather", place="k4 9x"), None); check("short bits of something need his yes as well", len(w.host.questions) == 1 and not asked, w.host.questions)
     for text in ("What's the weather in Spain?", "What's the weather in Minecraft?"):

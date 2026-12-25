@@ -5,11 +5,13 @@ import re
 NOTICE = re.compile(r"\b(?:use|uses|using|store|stores|accept|our|these|of) cookies\b|\bcookies? (?:policy|notice|settings|preferences|consent|choices|to|help|on|and similar|sowie|pour|para)\b|\byour (?:privacy|cookie)|gdpr|\btracking technolog|"
                     r"\bcookies (?:zu|verwenden|utiliz|usiamo|gebruik)|(?:verwenden|utilisons|utilizamos|usiamo|gebruiken|używamy)\b.{0,30}\bcookies", re.I)
 ONLY = r"(?:strictly |technically )?(?:necessary|essential|required|needed|functional)"
+# "Allow essential and optional cookies" is a yes to all of them. What may follow a no is another needed kind, or that it goes on
+MORE = r"(?!.*(?:\band\b|\bplus\b|[&+,/])(?!\s*(?:and |the |strictly |technically )*(?:necessary|essential|required|needed|functional|similar|close|continue|proceed|save|dismiss|hide|exit|leave|go|don['\u2019]?t|do not|please|reject|refuse|decline|deny|no)\b))"
 # In this order: "Accept selected" saves a choice, "Accept only necessary" is a no.
 KINDS = [(kind, re.compile(rule, re.I)) for kind, rule in (
     ("save", r"save\b|confirm\b|(?:accept|allow|use) (?:my |the )?(?:selected|selection|choices)|auswahl|enregistrer|guardar|salva\b|opslaan|zapisz"),
-    ("no", rf"(?:i )?(?:reject|decline|refuse|deny|disagree)\b|opt out|no,? thanks?\b|no$|(?:i )?(?:do not|don't) (?:accept|allow|agree|consent|sell)|continue without|(?:continue |proceed )?(?:with )?(?:use |accept |allow |keep )?only (?:the )?{ONLY}|"
-           rf"(?:use|accept|allow) {ONLY}|{ONLY}(?: cookies)? only|(?:alle(?: cookies)? )?ablehnen|nur (?:notwendige|erforderliche|essen[zt]ielle|technisch)|(?:tout |tous )?refuser|continuer sans|rechazar|solo (?:necesari|las necesari|necessar)|"
+    ("no", rf"(?:i )?(?:reject|decline|refuse|deny|disagree)\b|opt out|no,? thanks?\b|no$|(?:i )?(?:do not|don't) (?:accept|allow|agree|consent|sell)|continue without|(?:continue |proceed )?(?:with )?(?:use |accept |allow |keep )?only (?:use |accept |allow |keep )?(?:the )?{ONLY}{MORE}|"
+           rf"(?:use|accept|allow) {ONLY}{MORE}|{ONLY}(?: cookies)? only|(?:alle(?: cookies)? )?ablehnen|nur (?:notwendige|erforderliche|essen[zt]ielle|technisch)|(?:tout |tous )?refuser|continuer sans|rechazar|solo (?:necesari|las necesari|necessar)|"
            r"rifiuta|(?:alles )?(?:weiger|afwijzen)|rejeitar|recusar|odrzu"),
     ("more", r"(?:cookies? |privacy |manage |more |show |view |change |your )*(?:manage|settings|preferences|options|choices|customi[sz]e|purposes|let me choose|cookie-einstellungen|einstellungen|personnaliser|param[ée]trer|configurar|personalizza|instellingen)\b"),
     ("yes", r"(?:yes,? )?(?:i )?(?:accept|allow|agree|consent|got it|ok|okay|understand|enable all)\b|(?:alle(?: cookies)? )?akzeptieren|zustimmen|einverstanden|(?:tout )?accepter|aceptar|accett|accepteren|aceitar|akceptuj"),

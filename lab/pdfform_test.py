@@ -95,6 +95,14 @@ def paper():
     T = pdfpage.Form(made.pdf([("q 0 1 -1 0 595 0 cm\n" + made.text((50, 500, "Name")) + made.line(100, 498, 400) + "Q\n", [], "/Rotate 90")])); check("a wide page that is stored on its side reads as he sees it", [b.label for b in T.blanks] == ["Name"], [(b.label, b.spots) for b in T.blanks])
     if T.blanks: (OUT / "t.pdf").write_bytes(T.write({1: "Ada Lovelace"})); check("and is written the right way up", pdfpage.Form((OUT / "t.pdf").read_bytes()).reads(1, T) == "Ada Lovelace"); see = made.drawn(OUT / "t.pdf", OUT / "t.png"); check("in Windows' drawing too", see.width > see.height and dark(see, (102, 500, 160, 510), 595) > .02, see.size)
 
+    # what a program took out leaves a number that leads nowhere, and an empty page has nothing to draw with
+    name, bare = made.text((50, 700, "Name")) + made.line(100, 698, 400), lambda raw: (lambda at: raw[:at] + raw[at:].replace(b"<</Font<</F1 3 0 R/ZaDb 4 0 R>>>>", b"<<>>"))(raw.rindex(b"/Type/Page/")); one = made.pdf([(name, [made.box(100, 698, 400, 712, "Name")])])
+    for what, raw in (("a field that was taken out", one.replace(b"/Annots[", b"/Annots[99 0 R ")), ("a page without entries of its own", made.pdf([(name, [made.box(100, 698, 400, 712, "Name")]), ("", [])]).replace(b"/Annots[]", b"/Annots null")), ("a page whose words were taken out", bare(made.pdf([(name, []), ("", [])])).replace(b"/Contents 9 0 R", b"/Contents 99 0 R")),
+                      ("a last page with only a line on it", bare(made.pdf([(name, []), (made.line(50, 700, 300), [])])))):
+        try: F = pdfpage.Form(raw); got = [b.label for b in F.blanks], pdfpage.Form(F.write({1: "Ada"})).reads(1, F)
+        except pdfpage.Closed as e: got = e
+        check(f"nothing where something was does not make a form unreadable: {what}", got == (["Name"], "Ada"), got)
+
     # circles 1 to 5 that are called 0 to 4 inside, and a list like that
     said = [("HE SAYS NOW", "a 4")]; p, asked = pdfform.Pdfform(None), []; p.host = Fake(brain=lambda name: Fake(ask=lambda text: (asked.append(text.split("THE BLANKS:")[1]), dict(final="[]"))[1]))
     rate = made.pdf([(made.text((50, 700, "How satisfied were you?"), *((235 + 60 * i, 700, str(i + 1)) for i in range(5))), [("<</FT/Btn/Ff 49152/T(rate)/V/Off/Kids[{KIDS}]>>", [made.dot(220 + 60 * i, 698, str(i)) for i in range(5)])])], more=made.LOOKS)
@@ -254,8 +262,11 @@ def chrome():
                 time.sleep(.1)
         def photo(name): time.sleep(2); (OUT / name).write_bytes(base64.b64decode(native.photo(h, w.at))); return Image.open(OUT / name).convert("RGB")
         check("the file in front is known from the browser itself", until(lambda: r.p.shows(w) == str(p)), w.url); plain = photo("chrome0.png"); say = r.says("Fill in this form, my social is 123-45-6789", w); check("filled in, and the copy is in front", until(lambda: r.p.shows(w) == str(copy)) and "13 of 13" in say, (say, w.url)); a = photo("chrome1.png")
-        check("Chrome draws what was filled in", ImageChops.difference(a, plain).crop((a.width // 4, a.height // 5, a.width, a.height)).convert("L").point(lambda v: 255 * (v > 90)).histogram()[255] > 1500)
-        r.brain.say = {"City or town": ("Berkeley", "the city is Berkeley")}; say = r.says("no, the city is Berkeley", w); b = photo("chrome2.png"); spot = ImageChops.difference(a, b).crop((a.width // 4, 0, a.width, a.height)).getbbox(); check("a correction shows by itself, in one place", spot and spot[3] - spot[1] < 60 and "City or town" in say, (say, spot))
+        check("the browser draws what was filled in", ImageChops.difference(a, plain).crop((a.width // 4, a.height // 5, a.width, a.height)).convert("L").point(lambda v: 255 * (v > 90)).histogram()[255] > 1500)
+        r.brain.say = {"City or town": ("Berkeley", "the city is Berkeley")}; say = r.says("no, the city is Berkeley", w); b = photo("chrome2.png"); spot = ImageChops.difference(a, b).crop((a.width // 4, 0, a.width, a.height)).getbbox()
+        if "leaving?" in say:                 # Firefox takes some filled forms for changed as soon as it shows them, and asks before it shows them anew
+            check("a correction is in the file, and he hears why it does not show", "City or town" in say and "I could not show it" in say and r.reads(copy, p.read_bytes())["City or town"] == "Berkeley", say)
+        else: check("a correction shows by itself, in one place", spot and spot[3] - spot[1] < 60 and "City or town" in say, (say, spot))
     finally: q.kill(); q.wait(30)          # a busy PC takes its time
 
 

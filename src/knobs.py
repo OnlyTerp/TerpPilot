@@ -5,6 +5,7 @@ On pages: drop-downs, dates, sliders, trees, menus that open in steps, lists tha
 Everything happens in the window itself, by messages and Windows' accessibility: no window comes to the front, the keyboard and the mouse stay where they are.
 Each change is read back. What did not take raises a ValueError with the reason in plain words, and gives nothing if a control is not of a kind it knows.
 """
+import contextlib
 import ctypes as c
 import datetime
 import json
@@ -228,17 +229,17 @@ def crowd(window, most=100):
     """Which rows not to tell, and which to tell first. Parts of scroll bars and the numbers beside a table are nothing to anybody, and of a long table or list
     the beginning is enough: every row costs reading time. What was looked for comes first, with the rest of its line."""
     skip, first, lines, count = set(), set(), set(), {}
-    line = lambda e: (m := re.search(r"\bRow (\d+)\b", e.get("label") or "")) and m[1]
+    at = {i: m[1] for i, e in window.rows.items() if "Row " in (x := e.get("label") or "") and (m := re.search(r"\bRow (\d+)\b", x))}       # once for each, because a big window has thousands of them
     for i, e in window.rows.items():
         if window.sought and window.sought in f"{e.get('label') or ''} {e.get('value') or ''}".casefold():
             first.add(i)
-            lines.add(line(e))
-    first |= {i for i, e in window.rows.items() if line(e) and line(e) in lines}
+            lines.add(at.get(i))
+    first |= {i for i, row in at.items() if row in lines}
     for i, e in window.rows.items():
         if e["role"] in ("Thumb", "ScrollBar") or e["role"] == "Header" and re.fullmatch(r"Row \d+|Top Left Header Cell", e.get("label") or ""):
             skip.add(i)
-        elif i not in first and (line(e) or e["role"] in ("DataItem", "ListItem", "TreeItem")):
-            group = "table" if line(e) else (e.get("parent_index"), e["role"])
+        elif i not in first and (i in at or e["role"] in ("DataItem", "ListItem", "TreeItem")):
+            group = "table" if i in at else (e.get("parent_index"), e["role"])
             count[group] = count.get(group, 0) + 1
             if count[group] > most and not e.get("selected"):
                 skip.add(i)
@@ -247,11 +248,16 @@ def crowd(window, most=100):
 
 # ---- setting a value ------------------------------------------------------------
 def number(value):
-    m = re.fullmatch(r"\s*(-?[\d.,]+)\s*(%?).*", str(value))
+    m = re.fullmatch(r"\s*(-?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?![\d.])(?:,\d+)?|[\d.,]+))\s*(%?).*", str(value))
     if not m:
         raise ValueError(f"{value!r} is not a number")
-    said = m[1].replace(",", "." if re.fullmatch(r"-?\d+,\d\d?", m[1]) else "")        # 3,5 is three and a half
-    return float(said), bool(m[2])
+    said = re.sub(r"\s", "", m[1]).rstrip(".,")
+    if re.fullmatch(r"-?(?:\d{1,3}(?:\.\d{3})+,\d+|\d{1,3}(?:\.\d{3}){2,}|\d+,\d\d?|0,\d+)", said):      # 1.234,5 and 1.234.567 as half the world writes them, and 3,5 is three and a half
+        said = said.replace(".", "").replace(",", ".")
+    try:
+        return float(said.replace(",", "")), bool(m[2])
+    except ValueError:
+        raise ValueError(f"{value!r} is not a number") from None
 
 
 def put(window, row, value):
@@ -293,7 +299,8 @@ def put(window, row, value):
         if not r["ok"]:
             raise ValueError(r["text"][:240])
         send(h, 0x100, ENTER, 1)                    # sent to the box alone, so no button of the window hears it. Until then the app does not know the number
-        if flat(text_of(h)) != flat(value) and number(text_of(h))[0] != number(value)[0]:       # some step through words instead
+        plain = text_of(h).replace(local(0xF) or ",", "")                                       # the box may have put this PC's mark between the thousands: 1.250 in German is 1250
+        if flat(text_of(h)) != flat(value) and number(value)[0] not in (number(text_of(h))[0], number(plain)[0]):       # some step through words instead
             raise ValueError(f"the box now says {text_of(h)!r}")
         return True
     cell = window.rows.get(row.get("parent_index")) if row["role"] == "Edit" else None
@@ -362,9 +369,16 @@ def when(text):
     return out
 
 
+ORDER = "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth".split()
+DAYS = {w: i + 1 for i, w in enumerate(ORDER)} | {f"{ten} {w}": n + i + 1 for ten, n in (("twenty", 20), ("thirty", 30)) for i, w in enumerate(ORDER[:9]) if n + i < 31} | {"thirtieth": 30}
+SPELLED = re.compile(rf"(?i)\b(?:{'|'.join(sorted((d.replace(' ', '[ -]') for d in DAYS), key=len, reverse=True))})\b")
+LOOSE = re.compile(r"(?i)\bat \d+\b(?!:| ?[ap]\b| ?[ap]\.?m\b)|\b\d+ ?o['\u2019 ]?clock\b|\b(?:half|quarter) (?:past|to)\b")       # a time that is not written out: its number would be taken for the day or the year
+
+
 def wish(value):
     """The date or the time he wants. Looked at before anything is touched: a wrong one must not leave half a date behind."""
-    want = when(value)
+    said = re.sub(r"(?i)\b(?:12(?::00)? ?)?(noon|midnight)\b", lambda m: "12:00" if m[1].lower() == "noon" else "0:00", SPELLED.sub(lambda m: str(DAYS[m[0].lower().replace("-", " ")]), value))
+    want = when(said) if not LOOSE.search(said) else {}
     if want.get("y", 100) < 100:
         want["y"] += 2000
     try:
@@ -771,7 +785,7 @@ def turn(page, r, value):
     goal = low + goal / 100 * (high - low) if share else goal
     if not low <= goal <= high:
         raise ValueError(f"this slider goes from {low:g} to {high:g}")
-    tick = q.CurrentSmallChange or 0
+    tick = max(0, q.CurrentSmallChange or 0)        # some say "not a number"
     there = lambda: abs(q.CurrentValue - goal) <= tick / 2 + 1e-9
     try:
         q.SetValue(goal)
@@ -821,7 +835,10 @@ def choose(page, r, value):
 
     def shut():
         if opened():
-            p.Collapse()
+            try:
+                p.Collapse()
+            except COMError:                        # it has closed by itself in the meantime, and Firefox calls that a mistake
+                pass
             if not until(lambda: not opened(), .25):
                 page.tap(*page.point(r))            # one that the page has made may only listen to a press
                 until(lambda: not opened(), .4)
@@ -836,11 +853,7 @@ def choose(page, r, value):
         p.Expand() if p and not opened() else page.tap(*page.point(r))
 
     def options():
-        kids = elements(r["el"], 50007)
-        if not kids and page.fox:                   # Firefox shows them in a part of its own, which stays there with the old ones when it is closed
-            import gecko
-            box = gecko.called(a, a.ElementFromHandle(page.at["window_id"]), "ContentSelectDropdownPopup")
-            kids = elements(box, 50007) if box and not box.CurrentIsOffscreen and opened() else []
+        kids = elements(r["el"], 50007) or ([] if typed or not opened() else page.dropped())
         return [(e.CurrentName or "", e) for e in kids] if kids else [(x["label"], x) for x in page.steady().body if x["id"] not in had and x["role"] in ("ListItem", "MenuItem", "TreeItem", "RadioButton")]
     got, end = [], time.perf_counter() + (.7 if typed else 1.2)
     while time.perf_counter() < end:                # a long list comes in pieces: it is there when two looks agree
@@ -866,7 +879,8 @@ def choose(page, r, value):
             if flat(got[i][0]) != flat(value) and (risky(got[i][0]) or FIRM.search(got[i][0])):
                 raise ValueError(f"write the whole name of the option: {got[i][0]!r}")
         except ValueError:
-            page.key("escape")
+            with contextlib.suppress(Exception):    # which one was not there is what he should hear
+                page.key("escape")
             until(lambda: not opened(), .2)
             shut()                                  # not every page listens to Escape
             raise
@@ -878,7 +892,7 @@ def choose(page, r, value):
             hit = next((x for x in page.body if x["id"] not in had and x["label"] == name), hit)
         page.tap(*page.point(hit))
     else:
-        pick = pattern(hit, 10010, U.IUIAutomationSelectionItemPattern)
+        pick = not page.fox and pattern(hit, 10010, U.IUIAutomationSelectionItemPattern)        # in Firefox that only marks it
         pick.Select() if pick else invoke(hit)
     done = lambda: flat(name) in (flat(page.value_of(r)), flat(r["el"].CurrentName)) or flat(name) in flat(r["el"].CurrentName)
     if not until(done, 1):
@@ -901,8 +915,8 @@ def parts_of(page, r, spins=None):
             groups.append([])
         groups[-1].append(x)
     row = next((g for g in groups if r["role"] == "Edit" or any(x["id"] == r["id"] for x in g)), [])
-    out, tops_ = [], []
-    for x in row:
+    out, tops_ = [(x["part"], x) for x in row if "part" in x], []
+    for x in [] if out else row:
         q = pattern(x["el"], 10003, uia()[1].IUIAutomationRangeValuePattern)
         tops_.append(q.CurrentMaximum if q else 0)
     for n, (x, most) in enumerate(zip(row, tops_)):
@@ -914,8 +928,14 @@ def parts_of(page, r, spins=None):
     return out if len(out) > 1 and all(kinds) and len(set(kinds)) == len(kinds) else []
 
 
+MORNING = re.compile(r"a|오전|上午|午前|ص|π|पूर्व", re.I)        # AM, where the clock has twelve hours
+
+
 def field(page, x):
     """The number in one field of such a box, also where it is written as December or in another language: AM is 1 and PM is 2. None while it is empty."""
+    if "part" in x:                                 # Firefox gives no numbers, only what stands there
+        now = page.value_of(x)
+        return (1 if MORNING.match(now) else 2) if x["part"] == "pm" and re.search(r"\w", now) else int(now) if now.isdecimal() else None
     q = page.value_of(x) != "0" and pattern(x["el"], 10003, uia()[1].IUIAutomationRangeValuePattern)       # a filled one shows 00
     return int(q.CurrentValue) if q else None
 
@@ -933,12 +953,21 @@ def says(page, r, spins=None):
     return "T".join(x for x in (day, ":".join(f"{n[k]:02d}" for k in ("h", "mi", "s") if k in n)) if x)
 
 
+def into(page, x):
+    """Press on one field of a date. In Firefox a press can be lost, and the digits would go into what he is writing."""
+    if page.fox:
+        if not page.aim(x, page.point(x)):
+            raise ValueError(f"{x['label']!r} did not take the cursor")
+        return
+    page.tap(*page.point(x))
+    time.sleep(.05)
+
+
 def fill(page, r, fields, value):
     """Type a date or a time into the browser's own box, one field after the other. Nothing at all empties it."""
     if not value.strip():
         for _, x in [f for f in fields if f[1]["id"] == r["id"]] or fields:        # one field, or the whole box
-            page.tap(*page.point(x))
-            time.sleep(.05)
+            into(page, x)
             page.key("backspace")
             if not until(lambda: field(page, x) is None, .5):
                 raise ValueError(f"{x['label']!r} cannot be emptied")
@@ -961,9 +990,8 @@ def fill(page, r, fields, value):
         goal = want[kind] + (kind == "pm")
         right = lambda: field(page, x) == goal
         if not right():
-            page.tap(*page.point(x))
-            time.sleep(.05)
-            page.key("up") if kind == "pm" else page.chars(f"{goal:0{4 if kind == 'y' else 2}d}")       # no letter means PM in every language, but there are only two
+            into(page, x)
+            page.key("up") if kind == "pm" else page.digits(f"{goal:0{4 if kind == 'y' else 2}d}")       # no letter means PM in every language, but there are only two
             if not until(right, .5) and not (kind == "pm" and (page.key("up"), until(right, .5))[1]):
                 raise ValueError(f"{x['label']!r} shows {page.value_of(x)!r}, not {'PM' if goal == 2 else 'AM' if kind == 'pm' else goal}")
     return True
@@ -1013,6 +1041,7 @@ def page_menu(page, path, r, check=lambda: None):
         u.ScreenToClient(page.at["window_id"], c.byref(p))
         for message, keys in ((0x204, 2), (0x205, 0)):
             u.PostMessageW(page.at["window_id"], message, keys, (p.y & 0xFFFF) << 16 | p.x & 0xFFFF)
+            native.FED.pop(page.at["window_id"], None)
             time.sleep(.012)
     try:
         got = popped(1.2)
@@ -1039,5 +1068,6 @@ def page_menu(page, path, r, check=lambda: None):
                 got = popped(1)
         return [] if path else [[g[0]] for g in got]
     except BaseException:                           # a stop, too
-        page.key("escape")
+        with contextlib.suppress(Exception):
+            page.key("escape")
         raise

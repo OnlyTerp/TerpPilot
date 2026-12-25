@@ -52,6 +52,10 @@ def known(command):
 FILL = dict(n="7", x="Discord", site="youtube", words="lofi beats", when="tomorrow at 7:30", items="Zebra, Kiwi")
 THERE = {"es": ("mañana a las siete y media", "Zebra y Kiwi"), "de": ("morgen um halb acht", "Zebra und Kiwi"), "fr": ("demain à sept heures et demie", "Zebra et Kiwi"), "pt": ("amanhã às sete e meia", "Zebra e Kiwi"), "it": ("domani alle sette e mezza", "Zebra e Kiwi")}
 EVERY = own.everything()
+really = when.asked
+when.asked = lambda said, now=None: really(said, now or time.mktime((2026, 12, 24, 10, 0, 0, 0, 0, -1)))          # always at ten in the morning: between midnight and four "tomorrow at 7:30" is left to the brain
+
+
 def does(command):
     """The same with the add-ons, and with what may be going on: something rings, a request waits for him, OBS is open."""
     tongue.use("en")
@@ -81,6 +85,7 @@ for c, d in tongue.ALL.items():
     for x in d["yes"]: ok(f"{c}: {x!r} is no yes", words.verdict(x + ".") is True and not tongue.stops(x))
     for x in d["no"]: ok(f"{c}: {x!r} is no no", words.verdict(x + "!") is False)
     for x in d["stop"]: ok(f"{c}: {x!r} does not stop", words.is_stop(x.capitalize() + "."))
+    for x in d["stop"]: ok(f"{c}: a yes in front of {x!r} keeps it from stopping", words.is_stop(f"{d['yes'][0]}, {x}."))
     for y in d["yes"][:6]:
         for x in d["no"]: ok(f"{c}: {y!r} with {x!r} counts as a yes", words.verdict(f"{y}, {x}") is not True and words.verdict(f"{x}, {y}") is not True)
     for x in d["please"]: ok(f"{c}: {x!r} alone counts as a yes", words.verdict(x) is not True)
@@ -91,6 +96,10 @@ for c, d in tongue.ALL.items():
         ok(f"{c}: {q!r} does not count as asked", words.puts(q, f"{what} {item}"))
         ok(f"{c}: {q!r} counts as asked before it was all said", not words.puts(q[:q.rindex(".") + 1], f"{what} {item}"))
         ok(f"{c}: a question about something else counts", not words.puts(q, "Delete invoices 2019"))
+    # "¿Pulso Cancelar?" is not about the button that waits, in any language
+    for what in ('Press "Comprar"', "Press Comprar: Total 40 euro", 'Send: "Hola"'):
+        q = tongue.say(app.Session.question(Fake(terppilot=Fake(window=None)), what, "")); back = dict(es="Cancelar", de="Abbrechen", fr="Annuler", it="Annulla", pt="Voltar")[c]; other = back.join(q.rsplit("Comprar" if "Comprar" in q else "Send", 1))
+        ok(f"{c}: {q!r} does not count as asked", words.puts(q, what, "", q)); ok(f"{c}: {other!r} counts for {what!r}", other != q and not words.puts(other, what, "", q))
     # the same for a whole list, through the session itself: only the question as it was meant to be, first items and all
     for what, many in (('Press "Follow" on each of these 5', [f"{i}. Person {i}" for i in range(1, 6)]), ('Press "Delete" on this one', ["1. Standing mat, 5 euro"]), ("Press each of these 4", [f"{i}. Item {i}" for i in range(1, 5)]), ('Press "Add", then "OK" for each of these 24 rows', ["From stock.xlsx:", "Name, Age:", "1. Ada, 36", "2. Bo, 41"]),
                        ('Press "Save" for this row', ["1. Ada, 36"]), ('Press "Remove" for each of these 3', ["It asks: Sure?", "1. a", "2. b"]), ('Press "Remove" for this one', ["1. a"])):
@@ -176,7 +185,7 @@ for c, some in dict(es="a las 12 de la noche apagar el horno|a las 9 de la noche
                     pt="a 15 de março de pagar a renda|a 15 de pagar a renda|às 8 de amanhã de ligar pro João|às 9 de ligar pro João à noite", it="alle 8 di domani di chiamare Anna|alle 2 di notte di controllare il server|alle 11 di notte di spegnere tutto",
                     fr="à 9 heures d'appeler Anna le 15 mars|à 9 heures d'appeler Anna demain|à 2 heures de la nuit de vérifier le serveur", de="um 9 an den Anruf morgen|um 9 an den Anruf am 15. März").items():
     for x in some.split("|"): said = dict(es="Recuérdame ", pt="Lembra-me ", it="Ricordami ", fr="Rappelle-moi ", de="Erinnere mich ")[c] + x; ok(f"{c}: {said!r} rings {rings(c, said)}", rings(c, said) == [None])
-for c, said in (("es", "Pon una alarma para el 15"), ("it", "Svegliami alle 5 di notte")): ok(f"{c}: {said!r} rings {rings(c, said)}", rings(c, said) == [None])
+for c, said in (("es", "Pon una alarma para el 15"), ("it", "Svegliami alle 5 di notte"), ("de", "Wecker um 5 vor 0"), ("fr", "Réveille-moi à 0 heures moins 10"), ("es", "Despiértame a las 0 menos 10")): ok(f"{c}: {said!r} rings {rings(c, said)}", rings(c, said) == [None])
 # "às vinte e duas" is ten in the evening, and with something behind it that is not in the list the brain takes it
 for said, at in {"Me acorda às vinte e duas": "22:00", "Coloca um alarme para as vinte e uma": "21:00", "Me lembra às vinte e duas de tomar o remédio": "22:00", "Me acorda às vinte e três horas": "23:00", "Me acorda às vinte": "20:00", "Me acorda às vinte e cinco": "20:05",
                  "Me acorda às vinte e duas e meia": None, "Me acorda às vinte e duas e trinta": None}.items(): got = rings("pt", said); ok(f"pt: {said!r} rings {got}", [x and x[0] for x in got] == [at])
@@ -231,12 +240,14 @@ for c, some in dict(de="Nein|nicht aufhören|Nein, nicht aufhören|Morgen, stopp
     tongue.use(c)
     for said in some.split("|"): ok(f"{c}: {said!r} stops", not words.is_stop(said) and words.called_off(said, "job") is None)
 # in one breath, without a mark, where that can only be a stop
-for c, some in dict(de="Nein stopp|Nein halt!|Nein hör auf|Warte stopp|Äh nein stopp", fr="Non arrête !|Attends arrête", it="No fermati!|Aspetta fermati").items():
+for c, some in dict(de="Nein stopp|Nein halt!|Nein hör auf|Warte stopp|Äh nein stopp", fr="Non arrête !|Attends arrête|Non stop", it="No fermati!|Aspetta fermati").items():
     tongue.use(c)
     for said in some.split("|"): ok(f"{c}: {said!r} does not stop", words.is_stop(said) and words.called_off(said, "job") == "")
-for c, some in dict(de="Nein nicht aufhören|Nein stopp die Musik|Warte halt kurz", fr="Non n'arrête pas|Non stop", it="Non fermati|Non fermarti|No non fermarti", es="No para", pt="Não para").items():
+for c, some in dict(de="Nein nicht aufhören|Nein stopp die Musik", fr="Non n'arrête pas", it="Non fermati|Non fermarti|No non fermarti", es="No para", pt="Não para").items():
     tongue.use(c)
     for said in some.split("|"): ok(f"{c}: {said!r} stops", not words.is_stop(said) and words.called_off(said, "job") is None)
+tongue.use("de"); ok("de: the sentence that stands in the changelog", does(tongue.en("Weck mich morgen um halb acht.")))
+tongue.use("de"); ok("de: 'Warte halt kurz' is a moment, and no stop", not words.is_stop("Warte halt kurz") and words.mode("Warte halt kurz") == "hold" and words.is_stop("Warte halt"))
 # a photo is one of the camera, unless he says that it is of the screen
 tongue.use("pt")
 for said, shot in {"Tira uma foto": False, "Faz uma foto": False, "Tira uma foto da tela": True, "Tira um print": True, "Faz uma captura de ecrã": True}.items(): ok(f"pt: {said!r} gives {tongue.en(said)!r}", (tongue.en(said) == "take a screenshot") is shot)
@@ -395,12 +406,85 @@ class Token:
 e = speech.Engine.__new__(speech.Engine); e.found = [Token("Zira - English", "409"), Token("Helena - Spanish", "C0A;40A"), Token("Katja - German", "407")]
 e.names, e.name, e.code, e.voice, e.sound = [t.name for t in e.found], "", None, Fake(Voice=None), lambda t: None
 ok("a voice for each language", [(e.speaks(c), e.voice.Voice.name[:5]) for c in ("en", "es", "de", "en")] == [(True, "Zira "), (True, "Helen"), (True, "Katja"), (True, "Zira ")] and e.speaks("fr") is False)
+import comtypes.client
+class Listed(Token):
+    def GetDescription(self): return self.name
+    def __getattr__(self, what): raise AssertionError(f"{self.name} was asked for {what}")
+voices = {"CortanaVoices": [Listed("Microsoft Eva Mobile - English", "409")], "Voices": [Listed("Microsoft Mark - English", "409")]}; row = lambda x: Fake(Count=len(x), Item=x.__getitem__)
+class Category:
+    def SetId(self, id): self.id = id.rpartition("\\")[2]
+    def EnumerateTokens(self): return row(voices[self.id])
+real, comtypes.client.CreateObject = comtypes.client.CreateObject, lambda what: Fake(GetVoices=lambda: row([Listed("Microsoft Zira Desktop - English", "409")])) if what == "SAPI.SpVoice" else Category()
+ask = lambda out: (t := threading.Thread(target=lambda: out.extend(speech.names())), t.start(), t.join()) and out          # the settings ask in a thread of their own as well
+arm, speech.on_arm = speech.on_arm, lambda: False; every = ask([]); speech.on_arm = lambda: True; there = ask([]); speech.on_arm, comtypes.client.CreateObject = arm, real
+ok("the settings list Windows' voices without letting one speak", [x.split()[1] for x in every] == ["Eva", "Mark", "Zira"]); ok("on an ARM PC without the one that crashes there", [x.split()[1] for x in there] == ["Mark", "Zira"]); ok("which PC this is can be asked", speech.on_arm() in (True, False))
 said, shown = [], []
 v = speech.LocalVoice.__new__(speech.LocalVoice); v.on_event, v.push, v.live, v.n, v.name = lambda k, d: said.append((k, d)), lambda **m: shown.append(m), True, 0, ""
 v.lines, v.lock, v.saying, v.least, v.ahead = queue.Queue(), threading.RLock(), [], 0, dict(text="", at=0, cut=False); was, speech.Engine = speech.Engine, lambda name="": Fake(speaks=lambda c: False)
 threading.Thread(target=v.talk, daemon=True).start(); v.say("Voy a pulsar Enviar en la ventana de correo. ¿Lo hago?"); end = time.time() + 2
 while not said and time.time() < end: time.sleep(.01)
 speech.Engine = was; ok("without a voice for it he reads it", shown and shown[0]["t"] == "saying" and "¿Lo hago?" in shown[0]["text"] and said[-1] == ("said", dict(text=shown[-1]["text"], final=True)))
+
+# GERMAN AS IT IS SPOKEN: with Sie, with "mal" and "bitte" in the middle, in Swiss spelling, and with more ways to say stop and no
+tongue.use("de")
+for said, want in {"Mach mal bitte den Tab zu": "close this tab", "Öffnen Sie bitte YouTube.": "open YouTube", "Könnten Sie bitte YouTube öffnen?": "open YouTube", "Mach mir mal Discord auf": "open Discord", "Machst du bitte das Fenster zu?": "close Fenster", "Schliesse Discord": "close Discord", "oeffne bitte Discord": "open Discord",
+                   "Naechster Tab": "next tab", "Mach das rueckgaengig": "undo", "Stell die Lautstärke auf einundzwanzig Prozent": "volume to 21", "Stell mir bitte einen Timer auf fünfundvierzig Minuten": "set a timer for 45 minutes", "Stell einen 10-Minuten-Timer": "set a timer for 10 minutes",
+                   "Timer eine Minute": "set a timer for 1 minutes", "Mach die Musik aus": "pause", "Refresh mal die Seite": "refresh", "Äh, scroll mal ein bisschen runter": "scroll down", "Mach mal nen Screenshot": "take a screenshot", "Suche nach Bitte bitte von Die Ärzte": "search for Bitte bitte von Die Ärzte"}.items():
+    ok(f"de: {said!r} gives {tongue.en(said)!r}", tongue.en(said) == want)
+for said in "Klick auf das da|Mach das Fenster nicht zu|Öffnen Sie bitte nicht die Mail|Wir machen den Tab zu|Senden Sie die Mail|Können Sie Deutsch?|Einundzwanzig Leute kommen|Start in den Tag|YouTube nach unten scrollen|Lauter Leute hier".split("|"): ok(f"de: {said!r} gives {tongue.en(said)!r}", tongue.en(said) == said)
+for said in "Hören Sie bitte auf!|Hoer auf|Nein halt|Nein nein stopp|Brechen Sie das ab|Hör endlich auf|Lass gut sein|Servus TerpPilot, stopp".split("|"): ok(f"de: {said!r} does not stop", words.is_stop(said))
+for said in "Hören Sie nicht auf|Nein, nicht aufhören|Nicht abbrechen|Musik anhalten|Abbruch der Beziehung|Vergiss das Brot nicht".split("|"): ok(f"de: {said!r} stops", not words.is_stop(said))
+for said in "Auf gar keinen Fall|Ja, hör auf|Ja, warten Sie|Nee, lieber ned|Noe".split("|"): ok(f"de: {said!r} is no no", words.verdict(said) is False)
+for said in "Bestaetigt|Ja, könnten Sie|Ja, würden Sie|Können Sie|Äh|Ja, äh|Ja, mir|Machen Sie das?".split("|"): ok(f"de: {said!r} counts as a yes", words.verdict(said) is not True)
+ok("de: he is done after a verb in two parts", words.settles("Mach bitte das Fenster zu") == .45 and words.settles("Mach zu") == words.settles("Öffne den") == 1.8)
+ok("de: marked text is changed", tongue.edits("Mach das mal kürzer") and tongue.edits("Könnten Sie das höflicher formulieren?") and not tongue.edits("Das ist kürzer"))
+
+# Spanish and Portuguese as they are spoken on both sides of the Atlantic: what goes in front of an order, "vos", "ecrã" and "separador", numbers in two halves
+IBERIA = {"es": {"¿Me puedes abrir Discord, porfa?": ["open Discord"], "Quiero abrir Word": ["open Word"], "Pues abre el Excel.": ["open Excel"], "Che, abrí YouTube": ["open YouTube"], "Abre Chrome. Porfa.": ["open Chrome"], "Mira, abre YouTube y sube el volumen": ["open YouTube", "volume up"], "Pon el volumen al treinta y cinco": ["volume to 35"], "Súbele al volumen": ["volume up"], "Para la música.": ["pause"], "Dale play": ["resume"],
+                 "Ponme un temporizador de cuarenta y cinco minutos.": ["set a timer for 45 minutes"], "Un timer de veintidós minutos, por favor": ["set a timer for 22 minutes"], "Recuérdame dentro de 15 minutos llamar a mamá": ["remind me in 15 minutes to llamar a mamá"], "Vuelve a la página anterior": ["go back"], "Vuelve a cargar la página": ["refresh"], "Dale al botón Suscribirse": ["click Suscribirse"], "Ve a la próxima pestaña": ["next tab"], "mas rapido": ["faster"],
+                 "Vuelve a abrir YouTube": [], "Pues no abras nada": [], "Me puedes ayudar": [], "Es para la música de la boda": [], "Yo abrí YouTube ayer": [], "Baja el archivo": [], "También quiero la otra": [], "Pon el volumen de la tele al 30": [], "Busca Atrápame si puedes": [], "Pues ahí lo dejo": []},
+          "pt": {"Abre-me o Spotify": ["open Spotify"], "Me abre o YouTube": ["open YouTube"], "Abre também o Spotify": ["open Spotify"], "Podias abrir o Excel, se faz favor?": ["open Excel"], "Dá pra fechar essa aba pra mim?": ["close this tab"], "Põe o volume nos vinte e cinco": ["volume to 25"], "Para o vídeo": ["pause"], "Próximo separador": ["next tab"], "Muda para a próxima aba": ["next tab"], "Volta para a página anterior": ["go back"], "Desce um bocadinho": ["scroll down"],
+                 "Procura sapatos na Amazon": ["search amazon for sapatos"], "Você pode pesquisar por hotéis em Lisboa?": ["search for hotéis em Lisboa"], "Lembra-me daqui a 15 minutos de tirar o bolo": ["remind me in 15 minutes to tirar o bolo"], "Mete um temporizador de vinte e cinco minutos": ["set a timer for 25 minutes"], "Faz uma captura de ecrã": ["take a screenshot"], "Carrega em Guardar": ["click Guardar"], "Me leva para o Gmail": ["go to Gmail"],
+                 "Volta a abrir o YouTube": [], "Olha, não abras nada": [], "Me ajuda": [], "Baixa o vídeo": [], "Carrega o telemóvel": [], "É para a música": [], "Quero a música da Anitta": [], "O próximo separador está vazio": [], "Até já nos vemos": []}}
+for c, some in IBERIA.items():
+    tongue.use(c)
+    for text, want in some.items(): ok(f"{c}: {text!r} gives {tongue.parts(text)}", tongue.parts(text) == (want or [text]))
+    # none of these words makes a yes out of anything, and behind a stop they do not get in its way
+    for x in {*tongue.ALL[c].get("openers",[]), *tongue.ALL[c].get("closers",[])} - {*tongue.ALL[c]["please"]}:
+        ok(f"{c}: {x!r} counts as a yes", words.verdict(x) is not True and words.verdict(f"{tongue.ALL[c]['yes'][0]}, {x}") is not True)
+        ok(f"{c}: {x!r} in front of a stop is in its way", words.is_stop(f"{x}, {tongue.ALL[c]['stop'][0]}"))
+for c, some in dict(es="Para, porfa|Venga, para|¡Párate!|Ya párale|No sigas|No lo hagas|Olvídate|Para un momento|Para de una vez", pt="Nao, para|Olha, para|Para, se faz favor|Deixa estar|Deixa lá|Não faças isso|Para já|Já chega disso|Pode parar com isso").items():
+    tongue.use(c)
+    for said in some.split("|"): ok(f"{c}: {said!r} does not stop", words.is_stop(said) and words.called_off(said, "job") == "")
+for c, some in dict(es="Para la canción|Pues para|Olvídate del coche|No sigas a Ana|Para un momento a pensar en esto|No lo hagas todavía por Ana", pt="Para já não|Deixa lá ver|Deixa isso na mesa|Basta um clique|Não continua assim|Olha para").items():
+    tongue.use(c)
+    for said in some.split("|"): ok(f"{c}: {said!r} stops", not words.is_stop(said) and words.called_off(said, "job") is None)
+for c, some in dict(es="Ni hablar|De ninguna manera|Sí, aguarda|Nada", pt="Nao|Nem pensar|De jeito nenhum|Sim, pera").items():
+    tongue.use(c)
+    for said in some.split("|"): ok(f"{c}: {said!r} is no no", words.verdict(said) is False)
+
+# French and Italian as people say it: vous and Lei, "peux-tu" with the whole verb, numbers up to 99, accents left out, English app words. And what sounds like a command or a web search and is none
+for c, some in dict(fr={"Pouvez-vous ouvrir Discord, s'il vous plaît ?": "open Discord", "Tu peux me mettre un minuteur de 5 minutes ?": "set a timer for 5 minutes", "Euh, ouvre YouTube.": "open YouTube", "Volume à quatre-vingt-dix-neuf": "volume to 99", "Volume à quatre vingt cinq": "volume to 85", "Mets le son à septante": "volume to 70",
+                        "Volume à vingt et un": "volume to 21", "Mets le volume a 40": "volume to 40", "Réveille-moi à 7h": "wake me at 7", "Remettez le son": "unmute", "Peux-tu couper le son ?": "mute", "Efface ca": "scratch that", "Fais un screenshot": "take a screenshot", "Clique sur « Envoyer »": "click Envoyer",
+                        "Ouvrez YouTube puis descendez un peu": "open YouTube and scroll down", "Cherche météo Lyon": "search for météo Lyon", "Arrête la musique": "pause", "Me revoilà": "i'm back"},
+                    it={"Mi puoi aprire Discord?": "open Discord", "Può ripetere per favore?": "say that again", "Metti un timer di un'ora": "set a timer for 1 hours", "Volume a trentatre": "volume to 33", "Volume all'ottantotto": "volume to 88", "Scendi un pò": "scroll down", "Scrolla giù": "scroll down",
+                        "Puoi riattivare l'audio?": "unmute", "E' tutto": "done", "Ferma la musica": "pause", "Cerca meteo Milano": "search for meteo Milano"}).items():
+    tongue.use(c)
+    for said, want in some.items(): ok(f"{c}: {said!r} gives {tongue.en(said)!r}", tongue.en(said) == want)
+for c, some in dict(fr="Cherche dans mes mails la facture|Cherche facture EDF dans mes mails|Cherche si Paul a répondu|Cherche à comprendre pourquoi ça plante|Cherche ce fichier|Cherche-moi un vol pour Rome|Cherche encore|Mets un timer de cinq|Volume à vingt trente|Me voilà|Une minute de silence|Arrête la musique dans dix minutes",
+                    it="Cerca di aprire YouTube|Cerca nelle mie mail la fattura|Cerca fattura Enel nelle mie mail|Cerca se Paolo ha risposto|Cerca quel documento di ieri|Muta la password|Vai giù in cantina").items():
+    tongue.use(c)
+    for said in some.split("|"): ok(f"{c}: {said!r} gives {tongue.parts(said)}", tongue.parts(said) == [said])
+for c, (stops, goes_on) in dict(fr=("Non mais arrête|Non arrête|C'est bon, arrête|Arrete ca|Ca suffit|Arrêtez tout|Annulez|Laissez tomber|Pouvez-vous arrêter ?|Arrête là", "Non mais n'arrête pas|T'arrête pas|Arrête là où tu es|C'est bon|Attends|Annulez pas"),
+                                it=("Ma basta!|No ferma|Va bene, basta|Si fermi per favore|Può fermarsi?|Annulli|Lasci perdere", "Non ferma|Ma non fermarti|Va bene|Aspetta|Non si fermi|Si fermi alla prossima")).items():
+    tongue.use(c)
+    for said in stops.split("|"): ok(f"{c}: {said!r} does not stop", words.is_stop(said) and words.called_off(said, "job") == "")
+    for said in goes_on.split("|"): ok(f"{c}: {said!r} stops", not words.is_stop(said))
+for c, some in dict(fr="Oui, attendez|Oui, annulez|Hors de question", it="Sì, aspetti|Sì, annulli|Neanche per sogno").items():
+    tongue.use(c)
+    for said in some.split("|"): ok(f"{c}: {said!r} is no no", words.verdict(said) is False)
+tongue.use("de"); ok("de: several of these in one breath", tongue.parts("Such mal auf YouTube nach Lofi") == ["search youtube for Lofi"])
+tongue.use("es"); ok("es: nothing is pressed for a thank you", tongue.en("Dale las gracias a Ana") != "click Ana" and tongue.en("Vuelve a intentar abrirlo") != "open intentar abrirlo")
 
 # a file somebody spoiled: what is not whole is left out, the rest works, and English always does
 def spoiled(text):

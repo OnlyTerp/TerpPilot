@@ -93,8 +93,8 @@ def address(url):
 
 def swap(text, blanks, values):
     """This time's name in place of the one he used while he showed it, wherever it stands as a word of its own."""
-    new = {was.casefold(): values[b] for b, was in blanks.items() if values.get(b) is not None}
-    return re.sub(r"(?<!\w)(?:" + "|".join(map(re.escape, sorted(new, key=len, reverse=True))) + r")(?!\w)", lambda m: new[m[0].casefold()], text, flags=re.I) if new else text
+    new = {re.escape(x).replace("ss", "(?:ss|\u00df)"): values[b] for b, was in blanks.items() if values.get(b) is not None for x in (was.casefold(), was)}        # casefold() makes "Strauss" of "Strau\u00df", and it was that one's chat that opened next time
+    return re.sub(r"(?<!\w)(?:" + "|".join(sorted(new, key=len, reverse=True)) + r")(?!\w)", lambda m: next(v for x, v in new.items() if re.fullmatch(x, m[0], re.I)), text, flags=re.I) if new else text
 
 
 def near(row, rows):
@@ -485,7 +485,7 @@ class Watch:
             return self.pressed(row, hwnd)
         if keys == "shift+enter" or plain == "space" or plain == "delete" and row and row["role"] in BOXES or keys == "enter" and not b:
             return                              # a part of the text, or nothing this can repeat
-        if keys == "enter" and "Omnibox" in (b["row"]["el"].CurrentClassName or ""):
+        if keys == "enter" and page.BARS.search(b["row"]["el"].CurrentClassName or ""):
             self.box = None
             return self.lead(hwnd)
         if keys == "enter" and not b["secret"] and self.lines(b):       # a new line, or does this chat send with enter? The box tells in a moment
@@ -570,7 +570,7 @@ class Watch:
             if not any(d["do"] == "yours" and d["name"] == about["name"] for d in self.steps):
                 self.add("yours", about)
             return
-        if now == was or not now or "Omnibox" in about["auto"] or not about["app"]:
+        if now == was or not now or page.BARS.search(about["auto"]) or not about["app"]:
             return
         more = len(was) > 60 and now.startswith(was)
         same = lambda d: d["do"] == "set" and all(d[k] == about[k] for k in ("name", "nth", "hwnd"))
@@ -595,7 +595,7 @@ class Watch:
 
 
 class Teach:
-    DO = {"teach"}
+    DO, PAGE = {"teach"}, ("draw bar",)            # the bar's page has just begun, or found its way back after the PC slept
     SHORT = '''teach: {"do":"teach","act":"watch"} "watch me do this", "let me show you how": he does it, you learn it.'''
     PROMPT = '''{"do":"teach","act":"watch","name":"send the weekly report to Sam"}   "watch me do this", "let me show you how": he does it once and it becomes a routine. name: only if he said one. Then done, no expect'''
 
@@ -664,12 +664,20 @@ class Teach:
 
     def noted(self, request, result):
         """What he asked for in words while he showed the rest by hand is a step as well."""
-        if self.watch and not self.watch.rows and (result or {}).get("status") == "done" and not any(s.get("do") in ("teach", "lesson") for s in result.get("steps") or []) and not sent.BOOK.here():
+        if self.watch and not getattr(self.host, "by_phone", False) and not self.watch.rows and (result or {}).get("status") == "done" and not any(s.get("do") in ("teach", "lesson") for s in result.get("steps") or []) and not sent.BOOK.here():
             self.watch.steps.append(dict(do="ask", text=one(request, 300), name="", role="", when=time.time(), asks=False, hwnd=None))
             self.watch.show(cap(request))
 
     def busy(self):
         return bool(self.watch)
+
+    def clicked(self, d):
+        """The bar says that he is watched for as long as he is, and not longer."""
+        with self.lock:
+            if self.watch:
+                self.host.push(t="teach", do="on", text="Watching you", **(dict(end="you do the rest") if self.watch.rows else {}))
+            else:
+                self.host.push(t="teach", do="off", text="Stopped watching")
 
     def stop(self):
         """Nothing is watched any more. What he showed so far waits for a name."""
@@ -683,6 +691,8 @@ class Teach:
             self.watch.todo.put("end")
 
     def serve(self, step, window=None):
+        if getattr(self.host, "by_phone", False):         # what is kept here runs later as his own word
+            raise Trouble("showing me something is done at the PC")
         do = dict(watch=self.begin, done=self.done, drop=self.drop, undo=self.undo, name=self.name, blank=self.blank, less=self.less, step=self.step).get(str(step.get("act")))
         if not do:
             raise Trouble(f"{step.get('act')!r} is not something I can do with what he shows me")
@@ -828,19 +838,21 @@ class Teach:
         r, n = self.draft or self.shown(), COUNT.get(str(step.get("step")), 99)
         if not r or n >= len(r["steps"]) or len(r["steps"]) < 2:
             raise Trouble("there is no such step to leave out")
-        r["steps"].pop(n)
+        b, left = r["steps"].pop(n).get("as"), r["blanks"]
+        if b in left and b not in r["order"] and all(told(d, {b: left[b]}) == told(d) for d in r["steps"]):       # its blank goes with it, or the routine asks for something it has no use for, and does not start
+            r["blanks"] = {k: v for k, v in left.items() if k != b}
         if self.draft:
             return self.say(self.summary(r["steps"], r["blanks"]) + " What should I call it?")
         self.store(self.fresh[0], r)
 
     # ---- doing it again --------------------------------------------------------
-    def ready(self, name, r, given):
-        """The steps with this time's words in them, as (request, step). habits.py asks for them before a routine starts."""
+    def ready(self, name, r, given, said=None):
+        """The steps with this time's words in them, as (request, step). habits.py asks for them before a routine starts. said: his sentence, if it was an earlier one."""
         blanks, sets = r["blanks"], [d["as"] for d in r["taught"].values() if d["do"] == "set"]
         if not isinstance(given, dict):
             one_way = list(blanks) or sets
             given = {one_way[0]: given} if given and len(one_way) == 1 else {}
-        given = {key(k): spelled(one(v, 2000), self.host.said or "") for k, v in given.items() if v}
+        given = {key(k): spelled(one(v, 2000), (self.host.said if said is None else said) or "") for k, v in given.items() if v}
         if missing := [b for b in blanks if b not in given]:
             raise Trouble(f"{name} needs to know: {', '.join(missing)}")
         if wrong := [k for k in given if k not in blanks and k not in sets]:
@@ -1102,22 +1114,22 @@ def joined(steps):
 
 def blanked(name, steps, blanks):
     """What in his name for it is a blank: "to Sam", when Sam is what he typed or picked. Or "to someone", when he says so himself."""
-    said, order = name.split(), []
-    bare = [key(x) for x in said]
+    said = name.split()
+    bare, whose = [key(x) for x in said], [None] * len(said)       # whose: the blank each "..." of the name stands for. called() fills them in the order of the name, and he may have filled in To before Subject
+    boxes = {d["as"] for d in steps if d["do"] == "set"}
     for d in steps:
         picked = d["do"] == "click" and d["role"] in LISTED | {"Hyperlink"}
         want = key(d["text"] if d["do"] == "set" else d["name"] if picked else "").split()
         for i in range(1, len(bare)):
             n = next((n for n in range(min(len(want), len(bare) - i, 6), 0, -1) if bare[i:i + n] == want[:n] and (n == len(want) or picked and i + n == len(bare))), 0)     # "message Sam", and he picks "Sam Lee, online"
             if n and bare[i - 1] in LEADS:
-                b = d.get("as") or "name"
-                blanks[b] = " ".join(said[i:i + n]).strip(".,!?\"'")
-                said[i:i + n], bare[i:i + n] = ["..."], ["..."]
-                order.append(b)
+                his = " ".join(said[i:i + n]).strip(".,!?\"'")
+                b = d.get("as") or next(x for k in range(1, 99) for x in [f"name {k}" if k > 1 else "name"] if x not in boxes and key(blanks.get(x, his)) == key(his))      # "from Inbox to Archive": two that he picked are two blanks
+                blanks[b] = his
+                said[i:i + n], bare[i:i + n], whose[i:i + n] = ["..."], ["..."], [b]
                 break
     sets = [d for d in steps if d["do"] == "set" and d["as"] not in blanks]
     if len(bare) > 1 and bare[-1] in OPEN_END and sets:
         d = next((d for d in sets if d["as"].split()[0] == bare[-2]), sets[0])
-        blanks[d["as"]], said[-1] = d["text"], "..."
-        order.append(d["as"])
-    return " ".join(said), blanks, order
+        blanks[d["as"]], said[-1], whose[-1] = d["text"], "...", d["as"]
+    return " ".join(said), blanks, [b for b in whose if b]

@@ -17,9 +17,44 @@ If another program has one of these already, TerpPilot takes the next: Ctrl+Alt+
 
 You can also start without a key: switch on "Start with a phrase" in Settings and say **"Hey Terp, open YouTube"**. The microphone is then open all the time, except while the PC is locked, and the bar shows that. What is heard before the phrase stays in memory on your PC for a few seconds. Anybody near your PC can say it.
 
+**What the short sounds mean**, for when you look at a game and not at the bar: one short blip, it took your request. Two equal knocks, it needs you. Three notes up, it is done, after more than four seconds of work. Two notes down, it did not work or it cannot tell, so have a look. You only hear the last three when nobody says it aloud anyway, and not while your mouse is on the bar or a screen reader is running. None of the four comes before the first call, dictation or alarm since TerpPilot started, and none with **Silent** on.
+
 ### Without a microphone, without a sound
 
 Switch on **Silent** at the top of Settings, or tell it **"Be silent from now on"**. No part opens the microphone and none makes a sound, and the voice needs no sign-in. Press **Ctrl+Alt+K** and type; everything it says is on the bar, and its hints say "type". What rings shows there with a bright edge until you press **Ctrl+Alt+K**, then **Alt+O** (okay) or **Alt+S** (ten more minutes). So an alarm cannot wake you. It stays that way after a restart, until **"Talk to me again"**.
+
+### What the bar shows
+
+The five dots on the left say what is going on. They grow into moving bars while somebody talks or it works.
+
+| The dots | |
+|---|---|
+| Lime | It listens, talks or works. During a call without words the bar shrinks to the dots. Lime beside "Say Hey Terp": it waits for that phrase |
+| Amber | It needs you. With an amber edge: a yes or no. Without one: something only you can do, such as typing a password |
+| Grey | It is starting, no call is open, you put it on hold, or it waits for the internet |
+| Red | It is not running yet. The words beside them say why |
+| A crossed-out microphone | You are muted |
+
+When a request ends, a sign takes their place. In a call it goes after a few seconds.
+
+| The sign | |
+|---|---|
+| Check | Done |
+| Question mark | It cannot tell whether it worked, so have a look |
+| Cross | It did not work |
+| Square | It stopped before the end, for example because you said stop or no |
+
+An answer or a question back to you has no sign.
+
+**While it works** you see the step, the seconds and **Stop**. A thin line under the words fills up when it knows how many there are: a list, a routine, a lesson. Rest the mouse on the bar to see what you asked and the last steps, with "failed" at those that did not work. The mouse also brings the keyboard for typing, the three lines for history, agents and settings, and in a call the microphone, which mutes you, and **End**, which hangs up.
+
+**Undo** stands beside the bar for about eight seconds, longer while your mouse is near, and goes when something new comes up. Over a full screen program, and for what another program did through TerpPilot, it shows only with the mouse on the bar. In quiet mode and after a routine there is no button; "undo that" still works. **Clear drawing** stands there instead while something is drawn on your screen.
+
+**When something goes wrong**, the button is the one that helps: **Sign in**, **Try again**, **Type** when it cannot hear you, or **Settings**, which opens the right page. For a blocked microphone that is Windows' own page: allow it there, then press **Talk**.
+
+**The small dot on its corner** is about your [agents](TEAM.md): lime, one has something for you; a ring, one is still working; amber, one needs you; red, one failed. Click it to read.
+
+The signs, Undo, the line and the sounds are new. They were checked in automatic tests; how they do in daily use is not known yet.
 
 ## At once, without an AI model
 
@@ -32,12 +67,12 @@ These are matched against what is really on your screen, so they work the moment
 | Search | "Search for lofi hip hop." "Google best pizza in Miami." "Play the second video." |
 | Scroll | "Scroll down." "Scroll to the top." "Keep scrolling until I say stop." "Doom scroll for me." Then "faster", "slower" or "that's good" |
 | Apps and windows | "Open Discord." "Put Discord on the left screen." "Move this to my other monitor." "Full screen it." "Close the calculator." |
-| Sound | "Volume to thirty." "Turn it down a bit." "Pause." "Next song." |
+| Sound | "Volume to thirty." "Volume up ten" makes it ten louder than it is now. "Turn it down a bit." "Pause." "Next song." |
 | Videos on YouTube | "Skip ahead 30 seconds." "Rewind." "Jump to 2:30." "Start it over." "Skip the ad." "Mute it." |
 | Timers | "Set a timer for ten minutes for the pasta." "Remind me in half an hour to call Sam." |
 | Alarms | "Wake me at half past six." "Set an alarm for every weekday at 6:45." |
 
-A site that is already open is shown, not opened a second time. In Firefox it cannot keep a page scrolling by itself: say "scroll down" as often as you like. [What else is different there](APPS.md#which-browser-is-tried-how). Two buttons with the same name? Then the brain decides, or asks. You can put its name in front of anything, and an uh in the middle does no harm: "Hey TerpPilot, uh, next song."
+A site that is already open is shown, not opened a second time. A few things are different in Firefox. [Which ones](APPS.md#which-browser-is-tried-how). Two buttons with the same name? Then the brain decides, or asks. You can put its name in front of anything, and an uh in the middle does no harm: "Hey TerpPilot, uh, next song."
 
 In Counter-Strike 2 and Dota 2 it knows your numbers the same way: "How much health do I have?" "What's the score?" "Tell me when I respawn." [How that works](GAMES.md#your-numbers-from-the-game-itself).
 
@@ -61,7 +96,7 @@ Sending, posting, buying and deleting wait for your yes. Say it, or click it. [W
 
 **Point while you talk.** "Copy this." "Delete these three." "Put this there." Each word means what your mouse was on when you said it. TerpPilot outlines what it understood first, and asks when two things are equally near.
 
-**Change your mind any time.** "No wait, make that four." "Stop."
+**Change your mind any time.** "No wait, make that four." "Stop." If you correct yourself in the same breath, what you took back is not done first.
 
 **Take it back.** "Undo that" puts back all of your last request: text, files, windows, sound, drawings. Also "undo the last three", "undo everything" and "undo the rename". [What it cannot take back](APPS.md#undo).
 
@@ -125,12 +160,16 @@ More: [Routines and reminders](ROUTINES.md).
 - "Tell me when the render is done." "Let me know when Bitcoin is above 150 thousand."
 - "As soon as it says Uploaded, open Twitch." It watches the window and acts within a second.
 - "When I say stream mode, open OBS, open Discord and turn the volume to 30."
+- "Where did you stop?" "Try again." "Skip it." When a routine stopped midway. "Let me teach you a routine called podcast setup" makes one step by step.
 - "When Sam writes, read it to me." "What are you watching?"
 - "Every weekday at nine, open my calendar." Only while TerpPilot is running. "Every weekday at nine, open my calendar, even when you're closed" also works while it is closed: Windows starts it first, after your yes. "Back up my documents to the external drive every Sunday at 8 pm" needs no such words.
 - "Make a lesson out of that." After you showed it something: a small file for somebody else, whose TerpPilot then points at each step. What you typed is not in it.
 - "Watch me do this: send the weekly report to Sam." Do it once, say "done". Later: "Send the weekly report to Priya."
 - "Make a skill out of what we just did, and call it weekly report." You see it before it is saved. Claude Code and Codex can use it too. TerpPilot uses the skills they have, also those of your plugins and of the project you have open, after a yes for each new one.
 - "Remember that my dog is called Biscuit." "What do you know about me?"
+- "Remember that when I say the den I mean Discord." "Remember that my browser is Brave." Then "open the den" and "bring up my browser" are understood. [More](ROUTINES.md#your-names-and-your-apps)
+- "What did you learn from me?" "Forget what you learned." [What it learns, and how to forget it](PRIVACY.md#what-it-learns-from-you).
+- "What have you noticed?" What you ask for again and again, as an offer. It counts from the start; "forget what you noticed" deletes the counts, and "stop noticing" ends it as well.
 
 ## Your day and your papers
 
@@ -180,7 +219,7 @@ More: [Windows, files and clips](PC.md).
 | Say | It |
 |---|---|
 | "Quiet mode." | keeps working and stops talking. "You can talk again" ends it |
-| "Hold on a second." | ignores everything until "I'm back". While a test waits for your answer it only gives you more time, so say "be right back" there |
+| "Hold on a second." | ignores everything until "I'm back". While it is doing something for you, it stops that instead and goes on listening, so say it once more. While a test waits for your answer it only gives you more time, so say "be right back" there |
 | "Type everything I say." | writes down your words where the cursor is, until "done" |
 | "What can you do?" | names a few things that fit the window in front. "Skip the tips" ends the first hints |
 | "Goodbye." | hangs up |

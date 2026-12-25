@@ -4,7 +4,7 @@
     python lab/outside_test.py rules        only who may do what: no window, no app
 """
 from here import LAB, ROOT, SCRATCH
-import asyncio, json, os, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+import asyncio, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 from pathlib import Path
 from types import SimpleNamespace as Fake
 ROOT = Path(ROOT)
@@ -15,6 +15,7 @@ from desk import Desk
 PORT, HOME = int(os.environ.get("TERPPILOT_PORT", 47733)), Path(tempfile.mkdtemp(prefix="door-", dir=SCRATCH))
 os.environ.update(TERPPILOT_DATA=str(HOME), TERPPILOT_PORT=str(PORT))
 import terppilot
+terppilot.DATA = HOME            # app has loaded it already
 good = bad = 0
 LIVE = "quick" not in sys.argv
 
@@ -52,6 +53,70 @@ def rules():
     except outside.Stop as e: told = str(e)
     del outside.privacy.names.shut
     check("a window on his private list is not named to them", "Northbank" not in told and '"todo"' in told, told)
+    # what stands behind a pipe is UTF-8, whatever code page Windows has for it. The answer is given here, so nothing is asked of a running TerpPilot
+    code = "import sys; sys.path.insert(0, sys.argv.pop(1)); import terppilot as t; t.follow = lambda verb, who, tell, **more: dict(status='done', say=ascii(more['steps'][0]['value'])); t.main()"
+    r = subprocess.run([sys.executable, "-c", code, str(ROOT), "act", "-"], input='[{"do":"set","name":"City","value":"Z\u00fcrich"}]'.encode(), capture_output=True, env=dict(os.environ, PYTHONUTF8="0", PYTHONIOENCODING="cp1252"))
+    check("steps from a pipe keep their umlauts", b"Z\\xfcrich" in r.stdout, r.stdout + r.stderr[-300:])
+    halves()
+    o.s = Fake(data=HOME, log=lambda *a, **k: None); job = Fake(who="Codex", ask=dict(who="x"), verb="task", text="write to Ada \ud83d")
+    try: o.note(job, dict(status="done"), 5); told = (HOME / "agents.jsonl").read_text("utf-8"); (HOME / "agents.jsonl").unlink()
+    except Exception as e: told = repr(e)
+    check("a goal with half an emoji is written down like any other", '"asked": "write to Ada ?"' in told, told)
+
+    nothing()
+    adding()
+
+def halves():
+    """Windows cuts a long title off after so many letters, and that can be in the middle of an emoji."""
+    import http.server
+    answer = json.dumps(dict(status="done", say="ok", view='Window "Trip \U0001f600 and \ud83d"')).encode()
+    class Stand(http.server.BaseHTTPRequestHandler):
+        def do_POST(s): s.rfile.read(int(s.headers["Content-Length"])); s.send_response(200); s.send_header("Content-Length", str(len(answer))); s.end_headers(); s.wfile.write(answer)
+        def log_message(s, *a): pass
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Stand); threading.Thread(target=server.serve_forever, daemon=True).start()
+    (HOME / "agents.key").write_text("k", "utf-8"); was, terppilot.port = terppilot.port, lambda: server.server_port
+    said = terppilot.words(terppilot.ask("look", "x")); terppilot.port = was; server.shutdown(); server.server_close(); (HOME / "agents.key").unlink()
+    check("half an emoji on the screen does not end the MCP server", said.encode("utf-8", "replace").decode() == said and "\U0001f600 and ?" in said, ascii(said))
+
+
+def nothing():
+    """No window is open, or all are minimized: something can be opened all the same, and whatever needs a window says that there is none."""
+    o = outside.Outside.__new__(outside.Outside); o.s, o.seen, went = Fake(desktop=Fake(current=lambda: None, windows=lambda: [], numbers={}, allowed=lambda pid: True)), {}, []
+    def act(*steps, says="", **more):
+        def run(text, window, turns, desktop):
+            went.append(window); g.brain.ask("", said.append); g.steps.append(steps[0]); g.window = says or None; g.brain.ask("", said.append); return dict(status="fail" if not says else "answer", say="there is no such app")
+        said, g = [], Fake(steps=[], window=None, run=run)
+        try: return o.act(Fake(me="x", ask=dict(steps=list(steps), **more), text="", halted=False, ran=[]), g)
+        except outside.Stop as e: return str(e)
+    r = act(dict(do="open", app="Notepad")); check("nothing is open: an app can be opened, and one that is not there is told as that", went == [None] and r["status"] == "fail" and "no such app" in r["say"] and "closed" not in r["say"], r)
+    here = Fake(at=dict(window_id=5, pid=1), app="notepad.exe", title="Untitled", rows={}, text="", labels=[], settle=lambda: None); here.look = here.read = lambda *a, **k: here
+    real, outside.sight = outside.sight, lambda w: ("Untitled", ""); r = act(dict(do="open", app="Notepad"), says=here); outside.sight = real
+    check("  one that opens is not told as nothing", r["status"] == "done" and "Nothing" not in r["say"] and r["view"] == "Untitled", r); o.seen = {}
+    check("  a press still needs a window", act(dict(do="click", name="Save")) == act(dict(do="key", keys="ctrl+s")) == "no window is open in front" and len(went) == 2, went)
+    check("  and so does a window that is named", "no windows fit" in act(dict(do="open", app="Notepad"), window="Paint"))
+    o.seen = {"x": (Fake(at=dict(window_id=0, pid=1)), {}, None)}; act(dict(do="open", app="Notepad")); check("the window from before is closed: the same", len(went) == 3 and "is closed" in act(dict(do="click", name="Save")))
+
+
+def adding():
+    """The line that adds it to Claude Code or Codex: whole paths in quotes, and the Python that has the packages. In a folder with a space in its name."""
+    root = HOME / "Program Files/Terp Pilot"; (root / "src").mkdir(parents=True); client, own = root / "src/terppilot.py", root / ".venv/Scripts/python.exe"; shutil.copyfile(terppilot.__file__, client)
+    run = lambda *a: subprocess.run([sys.executable, *a], capture_output=True, text=True, encoding="utf-8", env=dict(os.environ, PYTHONUTF8="1")); lines = lambda r: re.findall(r"(?m)^ *((?:claude|codex) mcp add .+)$", r.stdout + r.stderr)
+    r = run(str(client), "--help"); paths = [re.findall('"([^"]+)"', x) for x in lines(r)]; check("without a .venv: this Python, never a bare name", len(paths) == 2 and all(len(p) == 2 and Path(p[0]).is_file() and Path(p[1]).samefile(client) for p in paths), r)
+    own.parent.mkdir(parents=True); own.write_text(""); r = run(str(client), "--help"); want = f'-- "{own.resolve()}" "{client.resolve()}" mcp'
+    check("--help shows both lines as they are to be copied", lines(r) == [f"{who} mcp add terppilot {want}" for who in ("claude", "codex")], lines(r))
+    r = run("-S", str(client), "mcp"); check("another Python, without the packages: it says so, with the line that works", r.returncode == 1 and "Traceback" not in r.stderr and "is missing" in r.stderr and lines(r) == [f"claude mcp add terppilot {want}"], r)
+    exe, sys.executable = sys.executable, str(own.with_name("pythonw.exe")); had, terppilot.__file__ = terppilot.__file__, str(HOME / "none/src/terppilot.py")
+    try: said = terppilot.connect()
+    finally: sys.executable, terppilot.__file__ = exe, had
+    check("TerpPilot runs in pythonw, and that has no way to answer: python.exe beside it is named", f'"{own}"' in said, said)
+    odd = HOME / "Łódź 日本 $Work/src"; odd.mkdir(parents=True); shutil.copyfile(terppilot.__file__, odd / "terppilot.py")
+    r = subprocess.run([sys.executable, str(odd / "terppilot.py"), "--help"], capture_output=True, env={**{k: v for k, v in os.environ.items() if k != "PYTHONUTF8"}, "PYTHONIOENCODING": "cp1252"})
+    check("read by another program from a folder that Windows' old code page has no letters for: all of it comes, and PowerShell leaves the $ alone", r.returncode == 0 and f"'{(odd / 'terppilot.py').resolve()}' mcp" in r.stdout.decode("utf-8"), r)
+    had, terppilot.__file__ = terppilot.__file__, str(HOME / "O\u2019Neil's $Work/src/terppilot.py")
+    try: said = terppilot.connect()
+    finally: terppilot.__file__ = had
+    check("PowerShell ends such a text at a curly apostrophe as well, so each kind stands there twice", "O\u2019\u2019Neil''s $Work" in said, said)
+    page = (Path(app.__file__).parent / "ui/panel.html").read_text("utf-8"); check("the settings page shows that line", "line=set.connect||" in page and "connect=terppilot.connect()" in Path(app.__file__).read_text("utf-8"))
 
 
 def main():

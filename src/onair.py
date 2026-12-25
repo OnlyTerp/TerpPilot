@@ -31,7 +31,7 @@ import sent
 import system
 import undo
 import words
-from pilot import No, Stop
+from pilot import No, Stop, staying, visits
 from pc import Trouble
 
 # home: where the site sends him to his own dashboard. form: the page with title and category, for a site that has one by itself. mine, chat: which pages are his dashboard, and which can show a chat.
@@ -199,12 +199,13 @@ def lines(items, site):
 
 
 def fresh(had, now):
-    """The lines that have come in since. A chat moves up, and old lines leave at the top or are taken out by a moderator."""
-    for most in dict.fromkeys((len(had), 4, 2, 1)):
-        for i in range(len(now), 0, -1):
-            n = min(i, len(had), most)
-            if n and now[i - n:i] == had[-n:]:
-                return now[i:]
+    """The lines that have come in since. A chat moves up, and old lines leave at the top or are taken out by a moderator, mostly the newest: then the last one that is still there counts."""
+    for end in range(len(had), 0, -1):
+        for most in dict.fromkeys((end, 4, 2, 1)):
+            for i in range(len(now), 0, -1):
+                n = min(i, end, most)
+                if now[i - n:i] == had[end - n:end]:
+                    return now[i:]
     return now
 
 
@@ -237,7 +238,7 @@ class Onair:
             self.state = now
             try:
                 pc.keep(self.file, json.dumps(now))
-            except OSError as e:                # it is known until he closes the program
+            except (OSError, Trouble) as e:     # it is known until he closes the program
                 self.host.log("note", text=f"stream.json: {e!r}"[:200])
 
     def over(self):
@@ -272,12 +273,12 @@ class Onair:
         return site
 
     def window(self, site):
-        """A window of his browser to work in: the one with his dashboard, or else the last one. A Firefox behind other windows comes last, see gecko.raised."""
-        behind = lambda x: getattr(x, "fox", False) and x.at["window_id"] != page.u.GetForegroundWindow()
+        """A window of his browser to work in: the one with his dashboard, or else the last one. While he is in one window of Firefox, its others come last, see gecko.raised."""
+        behind = lambda x: getattr(x, "fox", False) and gecko.elsewhere(x.at["window_id"])
         some = lambda: sorted((x for x in self.browsers() if page.tabs(x.at["window_id"])), key=lambda x: ((key(page.address(x.at["window_id"])) or [""])[0] != site, behind(x)))
         if not (found := some()):
             if gaming.games.at(page.u.GetForegroundWindow()):
-                raise Trouble("I need your browser for that. Open it behind the game, or go to it if it is Firefox, then ask me again")
+                raise Trouble("I need your browser for that. Open it behind the game, then ask me again")
             self.host.desktop.go(SITES[site].home)
             found = some()
         if not found:
@@ -298,7 +299,12 @@ class Onair:
             if not undo.until(lambda: showing().get("id", was) not in had, 2):
                 raise Trouble("your browser did not open another tab")
             new = side.mine = showing()["id"]
-            side.visit(url)
+            self.check()
+            try:
+                side.visit(url)
+            except Stop:
+                self.check()                    # he said stop while the address was typed: then that is all
+                raise
             yield side
         except comtypes.COMError:
             raise Trouble("your browser does not answer")
@@ -318,18 +324,17 @@ class Onair:
             if id_ is None or not (mine := find(id_)):
                 return
             here = mine["selected"]
-            x = mine["el"].FindFirst(4, page.client().CreatePropertyCondition(page.KIND, 50000))
-            b = x and x.CurrentBoundingRectangle
-            if b and b.right > b.left:
-                side.tap((b.left + b.right) // 2, (b.top + b.bottom) // 2)
-            elif here:
-                side.close_tab()
+            side.close_that(id_)
             end = time.perf_counter() + 3
+            again = end - 2.5
             while find(id_) and time.perf_counter() < end:
                 time.sleep(.05)
                 if leave := self.leaves(side):
                     side.click(leave)
                     undo.until(lambda: not find(id_), 1)
+                elif time.perf_counter() > again:
+                    again += .8
+                    side.close_that(id_)
             shows = lambda: (t := find(was)) and t["selected"]
             if here and not find(id_) and find(was) and not undo.until(shows, .3):
                 side.click(find(was))
@@ -357,6 +362,8 @@ class Onair:
         whose = whose or self.state.get("site") == site and self.state.get("name") or ""
         with gecko.raised(self.host, window, threading.current_thread() is not self.looks), self.aside(window, x.form.format(whose) if x.form and whose else x.home) as side:
             if x.form and not whose:
+                still = staying(side)
+
                 def came():
                     self.check()
                     self.signed_in(side.steady(), x)
@@ -364,7 +371,7 @@ class Onair:
                 whose = undo.until(came, 12)
                 if not whose:
                     raise Trouble(f"{x.called} did not open your dashboard")
-                side.visit(x.form.format(whose))
+                visits(side, x.form.format(whose), still)
             try:
                 form = self.form(side, x)
             except Trouble:
@@ -514,7 +521,7 @@ class Onair:
     def seen(hwnd, site):
         """The lines that chat shows now."""
         a, x = page.client(), SITES[site]
-        doc = page.showing(a.ElementFromHandle(hwnd), hwnd)
+        doc = page.awake(a.ElementFromHandle(hwnd), hwnd)
         if not doc or (talks(doc.GetCurrentPropertyValue(page.VALUE) or "") or [""])[0] != site:
             raise Trouble("the chat is not showing any more")
         if x.list:
@@ -536,6 +543,8 @@ class Onair:
                 got = self.seen(c[3].at["window_id"], c[1])
             except (Trouble, comtypes.COMError):
                 continue
+            if not got and c[1] == "youtube" and page.fox(c[3].at["window_id"]):
+                raise Trouble("Firefox does not say who wrote what in YouTube's chat, so I cannot work with it there. Open the chat in Chrome or Edge")
             if got or c[0]:
                 return c, got
         raise Trouble("your chat is not showing in any window. Open it in a window of its own, it may lie behind the game")

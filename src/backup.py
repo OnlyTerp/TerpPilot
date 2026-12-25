@@ -252,8 +252,11 @@ class Backup:
             raise Trouble("that needs the part called Windows and files, and it is switched off")
         with contextlib.suppress(OSError):
             system.files.places.update(places())          # they can have moved since the start
+        one = bool(re.search(r"[\\/]", str(what)))
+        with contextlib.suppress(Trouble):
+            one = one or not isinstance(what, list) and bool(system.files.where(str(what or "")))            # "Research and Development" is one folder, if he has one of that name
         out = []
-        for name in what if isinstance(what, list) else [what] if re.search(r"[\\/]", str(what)) else re.split(r",\s*(?:and )?| and ", str(what or "")):
+        for name in what if isinstance(what, list) else [what] if one else re.split(r",\s*(?:and )?| and ", str(what or "")):
             name = str(name).strip()
             if name.casefold() in ALL:
                 out += [p for x in EVERYTHING for p in system.files.places.get(x, [])]
@@ -459,6 +462,7 @@ class Backup:
         if not self.yes(step, f"Stop backing up {'; '.join(self.line(p) for p in hit)}", "The copies that are there stay"):
             return "Okay, it goes on as before."
         with self.lock:
+            still = [p for p in hit if self.ahead(p)]
             for p in hit:
                 self.back(p)
             if {str(p["id"]) for p in hit} & set(self.tasks.list()):
@@ -466,9 +470,13 @@ class Backup:
 
         def back():
             with self.lock:
-                for p in hit:
-                    if self.ahead(p):
-                        self.put(p)
+                now = [p for p in still if self.ahead(p)]
+                for p in now:
+                    self.put(p)
+            late = [f"The time for the backup of {p['what']} is over by now, so it does not run. Say back it up now." for p in still if p not in now]
+            if not now:                         # he must not count on copies that nobody makes
+                raise undo.Left(" ".join(late)) if late else undo.Gone("That backup was not going to run again, so there is nothing to put back.")
+            return late
         undo.note(self.host, "setting", f"{'; '.join(self.line(p) for p in hit)}: backed up as before.", back)
         return f"Done. No more backups of {'; '.join(p['what'] for p in hit)}. The copies that are there stay."
 

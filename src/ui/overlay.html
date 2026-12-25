@@ -30,8 +30,8 @@
   #digits text { font-weight: 700; font-variant-numeric: tabular-nums; fill: #b6ff3b; stroke: #10130a; stroke-linejoin: round; paint-order: stroke; }
   #digits path { fill: none; }
   #touch rect { fill: none; }
-  #touch .once { animation: touched .42s linear forwards; }
-  @keyframes touched { 0%, 62% { opacity: 1; animation-timing-function: ease-out; } 100% { opacity: 0; } }
+  #touch .once { animation: touched .6s linear forwards; }          /* nothing waits for it, and the next touch takes its place */
+  @keyframes touched { 0%, 70% { opacity: 1; animation-timing-function: ease-out; } 100% { opacity: 0; } }
   #touch .pointer { transition: transform 60ms linear, opacity 90ms ease-out; }
   #touch .pointer.off { opacity: 0; transition: transform 60ms linear, opacity .3s cubic-bezier(.6, 0, .8, .7); }     /* hardly dims in the short gap between two strokes */
   #words { position: fixed; left: 50%; transform: translateX(-50%); color: #fff; line-height: 1.36; text-align: start; white-space: pre; transition: bottom .18s ease-out;
@@ -265,18 +265,37 @@ function digits(m) {
   if (m.marks.length && window.shell) shell.show();
   counted.replaceChildren();
   const d = m.lines.map(q => `M${q[0]} ${q[1]}L${q[2]} ${q[3]}`).join("");
-  if (d) for (const [wide, stroke, a] of [[3, "#10130a", .4], [1, TONES.lime, .75]]) make("path", { d, stroke, "stroke-width": wide * S, "stroke-opacity": a }, counted);
-  for (const [n, x, y] of m.marks) make("text", { x, y, "font-size": m.size * S, "stroke-width": 3 * S }, counted).textContent = n;
+  if (d) for (const [wide, stroke, a] of [[3, "#10130a", .7], [1.2, TONES.lime, .9]]) make("path", { d, stroke, "stroke-width": wide * S, "stroke-opacity": a }, counted);
+  const small = crowd(m.marks, m.size * S);
+  m.marks.forEach(([n, x, y], i) => { make("text", { x, y, "font-size": R(m.size * S * small[i]), "stroke-width": R(3 * S * small[i]) }, counted).textContent = n; });
   say({ t: "digits done", seq: m.seq });
   if (!m.marks.length) empty();
+}
+/* how much smaller each number is written: where two on one line would run into each other, both give way, so that 43 44 never reads 4344 */
+function crowd(marks, size) {
+  const small = marks.map(() => 1), row = marks.map((q, i) => [q[1], q[2], .633 * size * String(q[0]).length, i]).sort((a, b) => a[0] - b[0]);
+  row.forEach(([x, y, wide, i], a) => {
+    for (let b = a + 1; b < row.length && row[b][0] - x < wide + 1.5 * S; b++) {
+      if (Math.abs(row[b][1] - y) > .6 * size) continue;
+      const k = Math.max(.7, (row[b][0] - x - 1.5 * S) / wide), j = row[b][3];
+      small[i] = Math.min(small[i], k); small[j] = Math.min(small[j], k);
+    }
+  });
+  return small;
 }
 // ---- the signature: what is about to be pressed, outlined
 function touch(m) {
   const [x, y, w, h] = m.rect, tone = TONES[m.tone] || TONES.lime, g = make("g", { class: m.hold ? "hold" : "once" });
-  const line = (out, width, stroke, a) => make("rect", { x: x - out * S, y: y - out * S, width: w + 2 * out * S, height: h + 2 * out * S, rx: Math.min(4 + out, 40) * S, stroke, "stroke-width": width * S, "stroke-opacity": a }, g);
-  for (const [out, width, a] of [[13, 6, .03], [10, 6, .06], [7.5, 5, .11]]) line(out, width, tone, a);
-  line(5, 3.6, "#12160a", .38);               // so that it is seen on white too
-  line(5, 2, tone, 1);
+  const near = Math.min(5, Math.max(2, Math.min(w, h) / (6 * S))), body = m.hold ? 3 : 2, W = innerWidth * S, H = innerHeight * S;       // close round a small thing, or it lies on its neighbours
+  const line = (more, width, stroke, a) => {
+    const out = (near + more) * S, in_ = more ? -out : (body / 2 + 1) * S;          // the line itself stays on the screen, so a thing in a corner has four sides too
+    const l = Math.max(x - out, in_), t = Math.max(y - out, in_), wide = Math.min(x + w + out, W - in_) - l, high = Math.min(y + h + out, H - in_) - t;
+    make("rect", { x: l, y: t, width: Math.max(0, wide), height: Math.max(0, high), rx: Math.min(4 + near + more, 40) * S, stroke, "stroke-width": width * S, "stroke-opacity": a }, g);
+  };
+  for (const [more, width, a] of [[8, 6, .03], [5, 6, .06], [2.5, 5, .11]]) line(more, width, tone, a);
+  line(0, body + 2, "#12160a", .75);          // so that it is seen on white, on lime and on a picture too
+  line(0, body, tone, 1);                     // thicker while a question is open
+  if (window.shell) shell.show();             // the "draw empty" of the touch before may still be on its way, and it hides the window
   finger.querySelector(".once, .hold")?.remove();
   finger.append(g);
   if (!m.hold) g.onanimationend = () => { if (g.isConnected) untouch(); };
@@ -304,7 +323,7 @@ function point(m) {
     const id = "halo", halo = make("radialGradient", { id }, pointer);
     for (const [at, a] of [[0, .5], [.45, .16], [1, 0]]) make("stop", { offset: at, "stop-color": TONES.lime, "stop-opacity": a }, halo);
     make("circle", { cx: 5 * S, cy: 7 * S, r: 24 * S, fill: `url(#${id})` }, pointer);
-    make("path", { d: "M0 0 L0 19.2 Q0 20.6 1.1 19.7 L5.3 15.9 Q5.9 15.4 6.7 15.4 L12.6 15.2 Q14 15.1 13 14.1 L1.2 .9 Q.4 0 0 0 Z", transform: `scale(${1.25 * S})`, fill: TONES.lime, stroke: "#10130a", "stroke-width": 1.5, "stroke-linejoin": "round", "paint-order": "stroke" }, pointer);
+    make("path", { d: "M0 0 L0 19.2 Q0 20.6 1.1 19.7 L5.3 15.9 Q5.9 15.4 6.7 15.4 L12.6 15.2 Q14 15.1 13 14.1 L1.2 .9 Q.4 0 0 0 Z", transform: `scale(${1.25 * S})`, fill: TONES.lime, stroke: "#10130a", "stroke-width": 2.2, "stroke-linejoin": "round", "paint-order": "stroke" }, pointer);
     pointer.style.transform = to;
     finger.append(pointer);
   }

@@ -362,14 +362,16 @@ IT = r"(?:it|this|that|(?:this|that) (?:one|app|program))"
 PC = r"(?: (?:from|on|off|to) (?:my|the|this) (?:pc|computer|laptop|machine|system))"
 # "Install the update", "install this extension", "install it from their site": somebody who sees the screen has to say what that is
 OTHER = re.compile(r"\b(?:extensions?|add ?ons?|plug ?ins?|mods?|drivers?|packages?|themes?|updates?|an?|some|something|fonts?|skills?|everything|all|button|page|version|pip|npm|it|this|that|these|those|them|one|first|second|last|from|with|using|in|on|for|by|if|when|then|windows|"
-                   # "Uninstall Steam later", "... but keep my games", "... no wait, Teams", "install the dependencies": no name ends like that. After Effects is one
-                   r"later|tomorrow|tonight|today|(?<!^)(?:after|before|until|unless|once)|but|not|no|never|never ?mind|actually|wait|instead|completely|dependenc(?:y|ies)|requirements|modules?|certificates?|dotfiles)\b|^(?:apps?|programs?|software)$")
+                   # "Uninstall Steam later", "... but keep my games", "... no wait, Teams", "install the dependencies", "... and install Teams": no name ends like that. After Effects and No Man's Sky are some
+                   r"later|tomorrow|tonight|today|(?<!^)(?:after(?! effects)|before|until|unless|once)|never ?mind|actually|wait|instead|but|(?<!^)(?:no|never)|not|nothing|and (?:then |also )?(?:(?:un)?install|open|launch|start|run|close|delete|remove|update|restart|reboot)|completely|dependenc(?:y|ies)|requirements|modules?|certificates?|dotfiles)\b|^(?:apps?|programs?|software)$")
 INSTALL = re.compile(rf"(?:download and |go )?install (?:me )?(?:the )?(?:program |app )?(.+?)(?: (?:program|app))?{PC}?(?: again)?")
 REMOVE = re.compile(rf"(?:uninstall|un install|deinstall) (?:the )?(?:program |app )?(.+?)(?: (?:program|app))?{PC}?|(?:remove|delete|get rid of) (?:the )?(?:(?:program|app) (.+?){PC}?|(.+?) (?:program|app){PC}?|(.+?){PC})")
 UPDATE = re.compile(rf"(?:update|upgrade) (?:the )?(?:program |app )?(.+?)(?: (?:program|app))?{PC}?(?: to the (?:latest|newest)(?: version)?)?")
 ALL = re.compile(rf"(?:install all (?:the )?|install (?:the |my )?(?:program|app) )updates|(?:update|upgrade) (?:everything|(?:all )?(?:of )?(?:my |the )?(?:programs|apps|software))(?: that needs (?:it|updating|an update))?{PC}?")
 WHAT = re.compile(r"(?:what|which(?: (?:programs|apps|ones))?|does anything|do any (?:of my )?(?:programs|apps)) (?:needs?|has|have) (?:updating|updates?|an update|to be updated|upgrading)|what can be updated|check (?:my |the )?(?:programs|apps) for updates|"
                   r"(?:are there|do i have|check for|any|show me|look for|list) (?:any |the |my )?(?:(?:program|app|software) updates|updates (?:for|on|to) (?:any of )?(?:my |the )?(?:programs|apps|software))")
+LATER = re.compile(r"(?i)\b(?:tomorrow(?: \w+)?|tonight|later(?: on| today)?|(?:next|this) (?:week|weekend|month|evening|afternoon)|(?:on|next) (?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:in|after) (?:\w+ ){1,3}(?:minutes?|hours?|days?|weeks?)|"
+                   r"at (?:\d[\d:]*(?: ?[ap]\.?m\.?)?|noon|midnight|\w+ o'?clock))\W*(?:please\W*)?$")
 STOP = re.compile(r"(?:stop|cancel|abort) (?:the |my |all (?:the )?)?(?:installs?|installing|installation|uninstall|uninstalling|updates?|updating|upgrades?)(?: (?:the |my )?(?:programs|apps|everything))?")
 ELSEWHERE = re.compile(r"(?i)\b(?:(?:on|in|from) (?:this|the|that) \w+|here)\W*$")        # "update everything on this page" is about the page. "On this PC" is not elsewhere
 PICK = re.compile(rf"(?:(?:install|update|uninstall|remove|take|i (?:mean|want)) )?(?:the )?(?:({'|'.join(reflex.FIRSTS)})(?: one)?|(?:number )?(one|two|three|four))(?: please)?")
@@ -405,6 +407,8 @@ class Programs:
             n = reflex.FIRSTS[m[1]] if m and m[1] else int(words.DIGITS[m[2]]) - 1 if m else next((n for n, r in enumerate(rows) if key(re.sub(r"^(?:install|update|uninstall|remove) ", "", t)) in (key(r["id"]), key(called(r)))), len(rows))
             if n < len(rows):               # "remove the second one" is not a yes to installing it
                 return Sure(do="program", act=dict(uninstall="remove").get(w := t.split()[0], w if w in ("install", "update", "remove") else self.open["act"]), row=rows[n])
+        if LATER.search(text):                  # "install Spotify tomorrow" is for the schedule, and no program is called that
+            return None
         if ELSEWHERE.search(text) and not re.search(rf"(?i){PC}\W*$", text):
             return None
         if ALL.fullmatch(t):

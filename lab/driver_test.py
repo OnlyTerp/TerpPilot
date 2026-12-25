@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 OLD = {"click", "right_click", "double_click", "press_key", "hotkey", "set_agent_cursor_enabled", "list_windows"}
 KINDS = dict(old=OLD, new=OLD - {"right_click", "double_click", "hotkey", "set_agent_cursor_enabled"} | {"set_agent_cursor"}, error=OLD - {"right_click", "hotkey"})
-KINDS["busy"] = KINDS["old"]
+KINDS["busy"] = KINDS["half"] = KINDS["old"]
 
 
 def stand(kind, book):
@@ -26,11 +26,12 @@ def stand(kind, book):
             else:
                 with open(book, "a", encoding="utf-8") as f: f.write(json.dumps([name, {k: v for k, v in a.items() if k != "session"}]) + "\n")
                 r["result"] = dict(isError=True, content=[dict(type="text", text="background_unavailable")]) if kind == "busy" else dict(content=[dict(type="text", text="ok")])
+        if kind == "half" and m["method"] == "tools/call": print(json.dumps(r)[:-9], end="", flush=True); sys.exit()
         print(json.dumps(r), flush=True)
 
 
 if sys.argv[1:2] == ["stand"]: stand(*sys.argv[2:4]); sys.exit()
-import tempfile, time
+import tempfile, threading, time, types
 import hands
 good = []
 
@@ -69,4 +70,26 @@ def later():
         return [json.loads(x) for x in book.read_text("utf-8").splitlines()], gone, r
     finally: h.close()
 did, gone, r = later(); check("renewed while TerpPilot runs: its cursor stays hidden and the right click works", did == [["set_agent_cursor_enabled", dict(enabled=False)], ["set_agent_cursor", dict(enabled=False)], want[1]] and not gone["ok"] and r["ok"], (did, gone, r))
+def missing():
+    """He said no to it at setup, or security software took it away. Then it comes."""
+    was, hands.subprocess = hands.subprocess, subprocess; h = None; why = []
+    import desktop; t = time.perf_counter()          # loading that part takes seconds on a slow PC, and is not the waiting meant here
+    try:
+        h = hands.Hands("driver-test", Path(tempfile.gettempdir()) / "not here" / "cua-driver.exe")
+        for _ in range(5):
+            try: h.call("click", **at)
+            except RuntimeError as e: why.append(str(e))
+        none = desktop.Desktop.windows(types.SimpleNamespace(listed=((), [], 0), hands=h, allowed=lambda pid: True, front=None, counting=threading.Lock(), numbers={})); took = time.perf_counter() - t
+        hands.subprocess = was; now[0] = "old"; return why, none, took, h.call("click", **at)["ok"]
+    except Exception as e: return repr(e), None, 0, None
+    finally: hands.subprocess = was; h and h.close()
+why, none, took, after = missing(); check("without a driver TerpPilot still starts, and a press says what is missing", len(why) == 5 and all("install.cmd -Keep" in x for x in why), why)
+check("there are no windows to work in then, nobody waits for it, and once it is installed it is used", none == [] and took < 3 and after is True, (none, took, after))
+def half():
+    """It ends in the middle of a long answer."""
+    book.write_text("", "utf-8"); now[0] = "half"; h = hands.Hands("driver-test"); now[0] = "old"
+    try: return h.call("list_windows")
+    except Exception as e: return dict(ok=False, text=repr(e))
+    finally: h.close()
+r = half(); check("ended in the middle of an answer: a look is asked for again", r["ok"], r)
 print("all good" if all(good) else f"{good.count(False)} WRONG"); sys.exit(not all(good))

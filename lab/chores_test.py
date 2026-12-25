@@ -102,6 +102,16 @@ try:
     F.found, F.fresh = [str(P / "beach.jpg")], time.time(); check("a photo he found a minute ago is meant when he says photo, not when he says it in a letter", H.quick("make this photo smaller", sheet) == dict(do="chore", act="small") and not hit("make it smaller", sheet) and not hit("turn this into a pdf", sheet)); F.found = []
     lines = [reflex.plain(x) for x in [*WORDS, *ELSE]]; t = time.perf_counter(); [C.quick(x, folder) for x in lines * 20]; ms = 1000 * (time.perf_counter() - t) / 20 / len(lines); check("under 1 ms for each", ms < 1, f"{ms:.3f}")
 
+    # ---- what a picture may be: what is in the file counts, not its ending ------------------------------------------------------
+    import pdfform; (ROOT / "kinds").mkdir(); odd, plain, given, others = [], [], [], ["JPEG2000", "PPM", "PCX", "TGA", "SGI", "ICO", "DDS"]; away, tidy.away = tidy.away, lambda p: False; windows, chores.by_windows = chores.by_windows, lambda p: given.append(Path(p).stem) or Image.new("RGB", (9, 9))
+    for kind in [*others, *tidy.OPENS]: Image.new("RGB", (64, 48), "red").save(ROOT / "kinds" / f"{kind}.png", kind)
+    def kept_out(f):
+        try: f()
+        except (Image.UnidentifiedImageError, pc.Trouble) as e: return "UnidentifiedImageError" in f"{type(e).__name__} {e}"
+    for kind in others: p = ROOT / "kinds" / f"{kind}.png"; next(chores.opened(p)); chores.moves(p) or kept_out(lambda: tidy.exif(p)) and kept_out(lambda: pdfform.ink(p)) or odd.append(kind)
+    for kind in tidy.OPENS: p = ROOT / "kinds" / f"{kind}.png"; next(chores.opened(p)).size == (64, 48) and not kept_out(lambda: pdfform.ink(p)) and not kept_out(lambda: tidy.exif(p)) or plain.append(kind)
+    chores.by_windows, tidy.away = windows, away; check("a rare kind of picture behind an everyday name is not opened by Pillow: at most by Windows", given == others and not odd, (given, odd)); check("the everyday kinds open as before", not plain, plain)
+
     # ---- which time he means: against a fixed day, a Wednesday -----------------------------------------------------------------
     now, d = day(2026, 12, 23, 15, 0), lambda *a: day(*a).timestamp(); south, system.south = system.south, lambda: False
     TIMES = {"last summer": (d(2026, 6, 1), d(2026, 9, 1)), "summer 2023": (d(2023, 6, 1), d(2023, 9, 1)), "the summer of 2023": (d(2023, 6, 1), d(2023, 9, 1)), "this summer": (d(2026, 6, 1), d(2026, 9, 1)), "last winter": (d(2025, 12, 1), d(2026, 3, 1)), "spring": (d(2026, 3, 1), d(2026, 6, 1)), "last fall": (d(2026, 9, 1), d(2026, 12, 1)),
@@ -174,6 +184,7 @@ try:
     clear(); scans = [f"scan {i}.jpg" for i in range(1, 11)]; [picture(f"Pictures/{n}", (300 + 10 * i, 400), turn=6 if i == 2 else 1) for i, n in enumerate(scans)]; was = tree(); r = do("make a PDF out of these scans called tax receipts", mark(*reversed(scans))); out = P / "tax receipts.pdf"; raw = out.read_bytes()
     check("ten pictures are ten pages, scan 2 before scan 10, under his name", "One PDF with 10 pages" in r and raw.count(b"/Type/Page/") == 10 and [int(x.split(b"/")[0]) for x in raw.split(b"/Width ")[1:]] == [400 if i == 2 else 300 + 10 * i for i in range(10)], r)
     at = int(raw.rsplit(b"startxref\n", 1)[1].split()[0]); rows = raw[at:].split(b"\n")[3:35]; check("every address in it is right", raw[at:at + 4] == b"xref" and all(len(x) == 19 and raw[int(x[:10]):].startswith(b"%d 0 obj" % i) for i, x in enumerate(rows, 1)))
+    left = P / "after a crash.pdf.part"; left.write_bytes(b"%PDF half"); r = do("make a PDF out of these scans called after a crash", mark("scan 1.jpg")); check("half a PDF that a crash left does not stop the next one", (P / "after a crash.pdf").read_bytes().endswith(b"%%EOF\n") and left.read_bytes() == b"%PDF half" and len(list(P.glob("*.part"))) == 1, r); back(); left.unlink()
     try: import pypdf
     except ImportError: print("skip  no pypdf here to read it with")
     else: p = pypdf.PdfReader(out, strict=True); one = p.pages[2].images[0].image; check("another program reads it: ten pages, the turned one upright", len(p.pages) == 10 and one.size == (400, 320) and red(one, 390, 9) and float(p.pages[0].mediabox.height) == 842)

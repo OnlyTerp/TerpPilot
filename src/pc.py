@@ -37,26 +37,34 @@ class Declined(Trouble):
     """He was asked and said no. That ends the request: the brain does not get to try the same thing again."""
 
 
+class Busy(Trouble):
+    """A small file could not be read or written just now, because another program holds it or the disk is full. A moment later it may work."""
+
+
+KEEPS = {}                      # small file -> its lock: two that write the same one at once share its .new, and one takes it away from under the other. Each has its own: a lesson saved on a drive that has to wake up must not hold up an alarm, which is written down before it rings
+
+
 def keep(path, text):
     """Writes a small file as a whole or not at all: the old one stays until the new one is complete."""
-    new = path.with_name(path.name + ".new")
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with open(new, "wb") if isinstance(text, bytes) else open(new, "w", encoding="utf-8") as f:
-            f.write(text)
-            f.flush()
-            os.fsync(f.fileno())                # on the disk, and not only on its way there: else a power cut leaves the new name with nothing in it
-        for left in range(9, -1, -1):
-            try:
-                return new.replace(path)
-            except PermissionError:             # a virus scanner or an editor is looking at it
-                if not left:
-                    raise
-                time.sleep(.03)
-    except OSError as e:
-        with contextlib.suppress(OSError):
-            new.unlink()                        # half of it, or all of it under a name that nobody looks for
-        raise Trouble("the disk is full" if e.errno == 28 or getattr(e, "winerror", 0) in (39, 112) else f"{path.name} cannot be written")
+    with KEEPS.setdefault(os.path.normcase(path), threading.Lock()):
+        new = path.with_name(path.name + ".new")
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(new, "wb") if isinstance(text, bytes) else open(new, "w", encoding="utf-8", errors="replace") as f:         # a name on the screen can be cut off in the middle of an emoji. That half cannot be written, and must not cost all the rest
+                f.write(text)
+                f.flush()
+                os.fsync(f.fileno())                # on the disk, and not only on its way there: else a power cut leaves the new name with nothing in it
+            for left in range(9, -1, -1):
+                try:
+                    return new.replace(path)
+                except PermissionError:             # a virus scanner or an editor is looking at it
+                    if not left:
+                        raise
+                    time.sleep(.03)
+        except OSError as e:
+            with contextlib.suppress(OSError):
+                new.unlink()                        # half of it, or all of it under a name that nobody looks for
+            raise Busy("the disk is full" if e.errno == 28 or getattr(e, "winerror", 0) in (39, 112) else f"{path.name} cannot be written")
 
 
 def bytes_of(path, tries=10):
@@ -68,8 +76,19 @@ def bytes_of(path, tries=10):
             return None
         except OSError:                         # another program is looking at it, or puts a new one in its place
             if not left:
-                raise Trouble(f"{path.name} cannot be read right now")
+                raise Busy(f"{path.name} cannot be read right now")
             time.sleep(.03)
+
+
+OLD = "mbcs"                    # how this Windows writes letters where a program does not use Unicode
+
+
+def older(raw):
+    """A text that is not UTF-8, and how it is written: as this Windows does it, like an old Notepad and Excel's CSV. Read as western Europe writes, one in Russian or Czech would be noise, and be saved as noise."""
+    for code in (OLD, "cp1252"):
+        with contextlib.suppress(UnicodeDecodeError, LookupError):
+            return raw.decode(code), code
+    return raw.decode("cp1252", "replace"), "cp1252"
 
 
 def news(host, text, exact=False, of=None):
@@ -84,8 +103,8 @@ def news(host, text, exact=False, of=None):
 UNSURE = "unsure"
 
 
-def held(host, text, exact=False, of=None):
-    return door.ask(host, "meetings", "hold", text, exact, of, broke=UNSURE)
+def held(host, text, exact=False, of=None, still=None):
+    return door.ask(host, "meetings", "hold", text, exact, of, *[still] * bool(still), broke=UNSURE)
 
 
 def others(host):
@@ -95,7 +114,7 @@ def others(host):
 
 def later(host, text, still):
     """Before work in the background asks him something: not into his call. It waits until he is done, or asks what came in."""
-    item = held(host, text)
+    item = held(host, text, still=still)
     while item and still() and door.ask(host, "meetings", "keeps", item):
         time.sleep(.5)
 
@@ -359,9 +378,9 @@ class Notes:
                 raise
             return []
         try:                                    # he may write in it himself: with any editor, and without the dash
-            return raw.decode("utf-8-sig").splitlines()
+            return raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig").splitlines()         # the first is what PowerShell's > and an old Notepad's "Unicode" write
         except UnicodeDecodeError:
-            return raw.decode("cp1252", "replace").splitlines()
+            return older(raw)[0].splitlines()
 
     @staticmethod
     def note(line):
@@ -374,8 +393,10 @@ class Notes:
 
     def fit(self, room=1500, text=""):
         """As many as there is room for, in letters, so that a long memory never makes a request slower: first what the text is about, then the newest."""
-        notes, want, out = self.all(), words.about(text), []
+        notes, want, out, whole = self.all(), words.about(text), [], room
         for n, note in sorted(enumerate(notes), key=lambda x: (len(want & words.about(x[1])) if want else 0, x[0]), reverse=True):
+            if len(note) + 3 > whole:           # a whole page that he put on one line himself would keep out every other one too
+                continue
             room -= len(note) + 3
             if room < 0:
                 break
@@ -504,16 +525,22 @@ class Timers:
             out.append(t)
         return out
 
+    @staticmethod
+    def bare(what):
+        """Its name without a key or a card number in it, because it stands in a file and on Windows' own list. All else stays, word for word: it is all he hears when it rings."""
+        import privacy                          # here, because it needs this file
+        return privacy.sure(str(what))
+
     def add(self, seconds, what, kind=None):
         seconds = float(seconds)
         if not 1 <= seconds <= 30 * 86400:
             raise Trouble("that is not a time I can set")
-        return self.again(dict(at=time.time() + seconds, what=str(what or kind or "Timer")[:120].encode("utf-8", "ignore").decode(), **({"kind": kind} if kind else {})))
+        return self.again(dict(at=time.time() + seconds, what=self.bare(what or kind or "Timer")[:120].encode("utf-8", "ignore").decode(), **({"kind": kind} if kind else {})))
 
     def set(self, step):
         """At a time on the clock, once or again and again, see when.py. The same one twice is still one."""
         try:
-            new = when.row(step, time.time())
+            new = when.row(dict(step, **{"for": self.bare(step["for"])}) if step.get("for") else step, time.time())
         except (ValueError, TypeError, OverflowError) as e:
             raise Trouble(str(e))
         with self.lock:

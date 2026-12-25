@@ -1,6 +1,6 @@
 """backup.py, copies.py, scheduler.py: backups by Windows' own scheduler. Practice folders, and a folder of its own in the scheduler that is gone afterwards. No window, no model, no sound.
 
-    python lab/backup_test.py [part ...]      parts: words files plan kept windows app closed wake
+    python lab/backup_test.py [part ...]      parts: words called files halves plan kept windows app closed wake
 """
 import ctypes, datetime as dt, hashlib, json, os, random, shutil, stat, subprocess, sys, tempfile, threading, time
 from pathlib import Path
@@ -73,6 +73,7 @@ def words():
             "make a backup of my desktop every monday and thursday at 18:00": dict(what="my desktop", **at("18:00", 0, 3)),
             "Back up my documents to the external drive every week on Friday": dict(what="my documents", to="the external drive", **at("19:00", 4)), "back up my documents to E once a week on friday at 8 pm": dict(what="my documents", to="e", **at("20:00", 4)), "every week on fridays back up my documents": dict(what="my documents", **at("19:00", 4)),
             "back up my documents once a week every friday": dict(what="my documents", **at("19:00", 4)), "back up my documents weekly friday and sunday": dict(what="my documents", **at("19:00", 4, 6)), "back up my documents weekly at 8 pm": dict(what="my documents", **at("20:00", 6)), "what backups do I have?": dict(act="list"), "did my backup work?": dict(act="list"), "list my scheduled jobs": dict(act="list", jobs=True)}
+    if dt.datetime.now().hour < 4: SAID.pop("back up my documents to the external drive tomorrow at 9")         # after midnight nobody knows which day he means, so that goes to the brain
     got = {x: h.quick(x, None) for x in SAID}; bad = {x: got[x] for x, want in SAID.items() if got[x] != dict(want, do="backup")}; check(f"{len(SAID)} ways to ask are understood without a model", not bad, bad)
     OTHER = ["back up", "back up a little", "go back up", "back it up", "back up the video", "back up this document", "copy my pictures to E", "copy this", "copy that to my notes every time", "stop that job", "cancel my backup", "run it now", "what's scheduled", "back up my documents every hour to e", "scroll back up", "back up this page", "stop backing up", "is my inbox full", "copy the address to the form", "back up my documents to Dropbox every sunday", r"back up C:\Work to E:\folder every sunday"]
     bad = {x: s for x in OTHER if (s := h.quick(x, None))}; check("what is something else, or needs a brain, stays that", not bad, bad)
@@ -131,6 +132,10 @@ def plans():
     said = h.ask("back up my documents", **dict(step, days=["fri"])); check("the same with another day takes its place, and the question says so", "Until now it was every Sunday at 8 PM" in h.cards[-1][1] and len(W.rows) == 1 and "<Friday/>" in W.rows["1"]["text"], h.cards[-1]); h.back(); check("undo brings the old day back", "<Sunday/>" in W.rows["1"]["text"] and b.plans["1"]["days"] == [6])
     h.ask("and pictures", what="pictures", to=to, days="daily"); check("which one? is asked", refuses(lambda: h.ask("Stop my backup"), "which one", pilot.Unsure)); said = h.ask("What backups do I have?"); check("all of them are listed", "Documents to" in said and "Pictures to" in said and "every day at 7 PM" in said, said)
     n = len(h.cards); h.yes = False; h.ask("stop backing up my pictures"); check("stopping one asks, and a no keeps it", len(h.cards) == n + 1 and len(W.rows) == 2 and "Stop backing up Pictures" in h.cards[-1][0], h.cards[-1]); h.yes = True; h.ask("stop backing up my pictures"); check("a yes takes it off Windows' list", list(W.rows) == ["1"] and list(b.plans) == ["1"]); h.back(); check("and undo puts it back", set(W.rows) == {"1", "2"})
+    h.ask("back up my desktop tomorrow", what="desktop", to=to, on=(dt.date.today() + dt.timedelta(1)).isoformat(), at="17:00"); late = next(p for p in b.plans.values() if p.get("on")); h.ask("stop it", act="drop", what="desktop"); n = len(W.rows); late["on"] = (dt.date.today() - dt.timedelta(1)).isoformat()
+    try: h.back(); why = "it says backed up as before"
+    except undo.Left as e: why = str(e)
+    check("undo of stopping a backup whose time is over by now: he hears that it does not run", "is over" in why and len(W.rows) == n, (why, W.rows.keys()))
     twin = put(top / "Work/Documents/a.txt", b"work").parent; h.ask("and these", what=str(twin), to=to, days="daily"); check("two folders of one name, from two plans, do not end up in one, and the question says which is meant", b.plans[max(b.plans)]["from"] == [[str(twin), "Documents 2"]] and f"From {twin}" in h.cards[-1][1] and "From " not in h.cards[0][1], (b.plans, h.cards[-1])); b.drop(dict(what="work"))
     n = len(h.cards); h.ask("run the documents backup now"); h.ask("back up my documents"); check("one that is set up runs at once when he says so", W.ran == ["1", "1"] and len(h.cards) == n, W.ran)
     check("stop all my backups", (h.ask("stop all my backups"), not W.rows and not b.plans)[1])
@@ -175,6 +180,40 @@ def plans():
     mine, was = b.plans["1"]["below"], os.environ.get("USERNAME"); os.environ["USERNAME"] = "Mara"
     h, b, top = rig("network2", start=False); b.target = lambda to: (nas, [1, ""], nas); h.ask("back up my documents", what="documents", to=nas, days="daily"); copies.look = real; os.environ.pop("USERNAME"); os.environ.update({"USERNAME": was} if was else {})
     check("and so has each person on one PC: their Documents do not end up in one", b.plans["1"]["below"] != mine and "(Mara)" in b.plans["1"]["below"], (mine, b.plans["1"]["below"]))
+
+
+
+
+def called():
+    """Folders with "and" in their name, as a brain gives them."""
+    top = OUT / "called"; at = {x: [put(top / x / "a.txt").parent] for x in ("research and development", "photos and videos", "pictures", "videos", "documents")}; b = backup.Backup.__new__(backup.Backup); b.host = Host(top / "data", at)
+    got = lambda what: [os.path.basename(p) for p in b.folders(what)]
+    check("a folder whose name has an \"and\" in it is one folder, and that one", got("Research and Development") == ["research and development"] and got("Photos and Videos") == ["photos and videos"], got("Photos and Videos"))
+    check("two folders are still two", got("documents and pictures") == ["documents", "pictures"] and got("Documents, videos and pictures") == ["documents", "videos", "pictures"])
+
+
+def halves():
+    """A copy that does not get to its place leaves nothing behind. Runs also where there is no Windows, with a stand-in for its copying."""
+    top = OUT / "halves"; src, to, half = put(top / "src/film.mkv", b"film" * 500), top / "to", "unfinished 1.terppilot"; put(to / "Documents/film.mkv", b"old"); was = copies.long, copies.k
+    if os.name != "nt": copies.long, copies.k = lambda p: p, Fake(CopyFileExW=lambda a, b, *_: bool(shutil.copy2(a, b)), CreateMutexW=lambda *a: 1, WaitForSingleObject=lambda *a: 0, ReleaseMutex=lambda h: 1, CloseHandle=lambda h: 1)
+    def copied(name): copies.copy(str(src), str(to / name), str(to), os.path.normpath(name), half)         # with Windows' own strokes, as a backup hands them over: long paths take no others
+    real_move = copies.os.replace
+    def scanned(end):
+        def move(a, b):
+            if str(a).endswith(end): raise PermissionError(13, "a virus scanner is looking at it")
+            real_move(a, b)
+        copies.os.replace = move
+    scanned("film.mkv")
+    try: said = refuses(lambda: copied("Documents/film.mkv"), "virus scanner", OSError)
+    finally: copies.os.replace = real_move
+    check("the old one cannot be moved out of the way: no half file stays there", said and (to / "Documents/film.mkv").read_bytes() == b"old" and not (to / half).exists(), os.listdir(to))
+    real = copies.k; copies.k = Fake(**{x: getattr(real, x) for x in ("CreateMutexW", "WaitForSingleObject", "ReleaseMutex", "CloseHandle")}, CopyFileExW=lambda a, b, *_: real.CopyFileExW(a, b, *_) and src.open("ab").write(b"more"))
+    check("a recording that is still being written: nor here", refuses(lambda: copied("Documents/new.mkv"), "being written", OSError) and not (to / "Documents/new.mkv").exists() and not (to / half).exists(), os.listdir(to))
+    copies.k = real; copied("Documents/new.mkv"); check("and when it is done, it is copied", (to / "Documents/new.mkv").read_bytes() == src.read_bytes())
+    scanned(half)
+    try: said = refuses(lambda: copied("Documents/film.mkv"), "virus scanner", OSError)
+    finally: copies.os.replace = real_move
+    film = to / "Documents/film.mkv"; check("the new copy cannot take its place: the one from before is back in it", said and film.is_file() and film.read_bytes() == b"old" and not (to / half).exists(), sorted(tree(to))); copies.long, copies.k = was
 
 
 def kept():
@@ -298,9 +337,9 @@ def wake():
 
 
 if __name__ == "__main__":
-    if os.environ.get("GITHUB_ACTIONS") and not PARTS: PARTS = {"words", "files", "plan", "kept", "wake"}; print("left out: windows app closed   nobody is signed in there, and Windows runs these only for somebody who is")
+    if os.environ.get("GITHUB_ACTIONS") and not PARTS: PARTS = {"words", "called", "files", "halves", "plan", "kept", "wake"}; print("left out: windows app closed   nobody is signed in there, and Windows runs these only for somebody who is")
     try:
-        for name, part in dict(words=words, files=files, plan=plans, kept=kept, windows=windows, app=app_, closed=closed, wake=wake).items():
+        for name, part in dict(words=words, called=called, files=files, halves=halves, plan=plans, kept=kept, windows=windows, app=app_, closed=closed, wake=wake).items():
             if not PARTS or name in PARTS: part()
     finally:
         (OUT / "f/src/loop").exists() and os.rmdir(OUT / "f/src/loop")          # only the link

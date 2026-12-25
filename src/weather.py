@@ -34,9 +34,9 @@ SKY = {0: "clear", 1: "mostly clear", 2: "partly cloudy", 3: "cloudy", 45: "fogg
 SNOW = {71, 73, 75, 77, 85, 86}
 
 # ---- what he says ----------------------------------------------------------
-_DAY, _PART = rf"(?:(?:on|for|next|this|coming) )*(?:{'|'.join(WEEK)})", "(?:morning|afternoon|evening|night)"
+_DAY, _PART = rf"(?:(?:on|for|next|this|coming) )*+(?:{'|'.join(WEEK)})", "(?:morning|afternoon|evening|night)"
 DAY = re.compile(rf"\b(?:right now|now|currently|at the moment|(?:for )?tonight|(?:for )?(?:this|tomorrow|today|{_DAY}) {_PART}|(?:for )?(?:today|tomorrow)|later(?: on)?(?: today)?|{_DAY}|"
-                 r"(?:(?:over|on|at|for|this|the|next|coming) )*weekend|(?:(?:over|for|in|this|the|next|coming|all) )*week|(?:(?:over|for|in|the) )*(?:next|coming) (?:few |couple of |\w+ )?days)\b")
+                 r"(?:(?:over|on|at|for|this|the|next|coming) )*+weekend|(?:(?:over|for|in|this|the|next|coming|all) )*+week|(?:(?:over|for|in|the) )*+(?:next|coming) (?:few |couple of |\w+ )?days)\b")
 _BE = r"(?: (?:is|be|been|like|look|looks|looking|going to|gonna|will|doing|still|get|getting|supposed to|likely to|it|there|any|a chance of|some|start|expected|too|very|really|to))*"
 _ASK = r"(?:(?:tell me|give me|check|get me|look up|do you know|let me know) )?(?:(?:what's|what is|whats|what|how's|how is|hows|how|what will|how will|what does|how does|if|whether) )?(?:the )?"
 _CARRY = r"(?:do|will|would|should|shall) i (?:(?:have to|need to|want to|need|want|take|bring|wear|carry|pack|grab|be wearing|better) )+(?:(?:a|an|my|the|some|any) )?(?:(?:warm|light|winter|thick|big) )?"
@@ -56,7 +56,7 @@ RULES = [(re.compile(rule), about, alone) for rule, about, alone in (        # a
 ABOUT = re.compile(r"weather|forecast|\brain|pouring|drizzl|shower|umbrella|snow|coat|jacket|sweater|hoodie|jumper|temp|windy|\bsun|\bit\b.*\b(?:like|warm|hot|cold|freezing|chilly|nice|cloudy|foggy|dry)\b|\bhow (?:warm|hot|cold|chilly)")
 IN = re.compile(r"(?P<said>.+?) (?:(?:over|down|up|out) )?(?:in|for|at|near|around) (?P<town>.+)")
 HERE = {"here", "town", "my town", "our town", "my city", "my area", "the city", "this area", "my place"}
-NOWHERE = re.compile(r"(?:the(?! hague\b)|this|that|these|those|my|your|his|her|our|their|a|an|it|general|space|which|what|here|there|me|us|him|them|great(?= ?$)|something|somewhere)\b|.*\b(?:and|or|but|then|if|when|because|please)\b|\d(?!\d{4}$)")          # five digits are a ZIP code, "5 pm" is no place
+NOWHERE = re.compile(r"(?:the(?! hague\b)|this|that|these|those|my|your|his|her|our|their|a|an|it|general|space|which|what|here|there|me|us|him|them|great(?= ?$)|something|somewhere)\b|.*\b(?:and|or|but|then|if|when|because|please|sorry|not|no|wait|actually|i mean|(?:make|scratch) that)\b|\d(?!\d{4}$)")          # five digits are a ZIP code, "5 pm" is no place
 SET = re.compile(r"(?:(?:change|set|switch) (?:my |the )?(?:weather )?(?:home ?town|town|city)(?: for the weather)? to|my (?:home ?town|town|city)(?: for the weather)? is(?: now)?) (.+)|use (.+) for the weather")
 DROP = re.compile(r"forget (?:my|which|what) (?:home ?town|town|city)(?: (?:i live in|i'm in|it is))?")
 REPLY = re.compile(r"(?:(?:it's|it is|i'm in|i am in|i live in|we're in|we live in|in|use|try|near|my (?:town|city) is) )?(.+)")
@@ -117,7 +117,7 @@ def span(day, now):
         monday = midnight + one * (7 - now.weekday())
         return Span(said, monday, monday + 7 * one, True)
     if m := re.fullmatch(r"(?:this |all )?week|(?:next )?(?:(\w+) |couple of )?days", said):
-        n = 7 if "week" in said else int(m[1]) if (m[1] or "").isdigit() else dict(two=2, four=4, five=5, six=6, seven=7, ten=10).get(m[1], 3)
+        n = 7 if "week" in said else int(m[1]) if (m[1] or "").isdigit() else m[1] and reflex.number(m[1]) or 3
         n = min(max(n, 1), AHEAD)
         return Span(f"the next {n} days", hour, midnight + one * n, True)
     if said in ("weekend", "this weekend", "next weekend"):
@@ -263,7 +263,8 @@ class Sky:
         days = {}
         for h in hours:
             days.setdefault(h.at.date(), []).append(h)
-        name = lambda d: "today" if d == self.now().date() else d.strftime("%A")
+        called = lambda d: d.strftime("%A") + (f" the {nth(d.day)}" if (d - min(days)).days > 6 else "")         # in ten days there are two Fridays
+        name = lambda d: "today" if d == self.now().date() else called(d)
         both = lambda hs: self.deg(min(h.warm for h in hs), max(h.warm for h in hs))
         lead = f"{label[0].upper()}{label[1:]}{there}: "
         if about in ("rain", "snow", "umbrella"):
@@ -279,7 +280,7 @@ class Sky:
             return lead + "; ".join(out) + "."
         likely = [d for d, hs in days.items() if self.wet(hs)[0] >= 60]
         what = "Snow" if likely and all(self.wet(days[d])[1].code in SNOW for d in likely) else "Rain"
-        return f"{lead}{both(hours)}. " + (f"{what} is likely {'nearly every day' if len(likely) > len(days) - 2 else 'on ' + listed([d.strftime('%A') for d in likely])}." if likely else "No day with much rain.")
+        return f"{lead}{both(hours)}. " + (f"{what} is likely {'nearly every day' if len(likely) > len(days) - 2 else 'on ' + listed([called(d) for d in likely])}." if likely else "No day with much rain.")
 
 
 class Weather:

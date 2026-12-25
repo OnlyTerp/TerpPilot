@@ -130,6 +130,8 @@ print("     his own clipboard was not touched by this:", before == u.GetClipboar
 now = dt.datetime(2026, 12, 22, 4, 40); T = lambda *a: dt.datetime(2026, 12, *a).timestamp(); inside = lambda when, *a, at=now: (lambda s: s[0] <= T(*a) <= s[1])(system.span(when, at))
 check("times, at 4:40 in the morning", lambda: inside("last night", 22, 2) and inside("today", 21, 22) and inside("yesterday", 21, 15) and not inside("last night", 21, 9) and inside("sunday", 20, 12) and inside("2 days ago", 20, 9) and inside("last week", 16, 1))
 check("times, in the afternoon", lambda: (lambda n: inside("last night", 21, 23, at=n) and not inside("last night", 22, 13, at=n) and not inside("today", 21, 23, at=n) and inside("last 3 hours", 22, 14, at=n))(dt.datetime(2026, 12, 22, 16)))
+check("February 29 is the last one there was, also in a year without one", lambda: [dt.datetime.fromtimestamp(system.span(t, dt.datetime(y, 7, 1, 12))[0]).strftime("%Y-%m-%d") for y, t in ((2026, "february 29"), (2027, "last february 29"), (2028, "29 feb"))] == ["2024-02-29", "2024-02-29", "2028-02-29"])
+check("and there is no February 31, nor a 29th in 2023", lambda: refuses(system.span, "february 31") and refuses(system.span, "february 29 2023"))
 check("a time nobody understands", lambda: refuses(system.span, "the before times"))
 
 D = ROOT / "files"; shutil.rmtree(D, True)
@@ -342,8 +344,9 @@ try:
     # browser: selection, copy, paste
     import lab_chrome as lc, page
     (ROOT / "page.html").write_text('''<title>paste lab</title><p id=p>The quick brown fox jumps.</p><input id=i aria-label="Name"><textarea id=t aria-label="Note" rows=4></textarea><input id=c aria-label="Terminal input"><input id=s type=password aria-label="Secret" value=zzz>
-<script>getSelection().setBaseAndExtent(p.firstChild,4,p.firstChild,19)</script>''', "utf-8")
+''', "utf-8")
     pid, hwnd = lc.reuse(hands, "file:///" + SCRATCH + "/system/page.html"); H.desktop.only |= {pid}; P = page.Page(hands, pid, hwnd); P.app = "chrome.exe"; time.sleep(1); P.read(); box = lambda n: next(r for r in P.read().body if r["label"] == n)
+    lc.Tab(next(t["webSocketDebuggerUrl"] for t in lc.pages() if "system/page.html" in t["url"])).js("getSelection().setBaseAndExtent(p.firstChild,4,p.firstChild,19)"); time.sleep(.3)
     check("the selected text of a web page", lambda: do("read", P) == "quick brown fox", 150); check("copy it", lambda: do("copy", P) is None and S.clip.past[0] == "quick brown fox", 150)
     S.clip.text("older words"); S.clip.text("line one\nline two"); P.tap(*P.point(box("Name"))); time.sleep(.3)
     check("paste into the box with the cursor", lambda: do("paste", P, n=2) is None and P.value_of(box("Name")) == "older words", 400)

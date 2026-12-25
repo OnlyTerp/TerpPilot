@@ -62,6 +62,19 @@ BRAIN = ["remind me at nine to call Ana in the evening", "remind me at 9 to wate
          "remind me on February 30 at 9 to call", "wake me at 7 and play music", "remind me at five to turn off the alarm", "remind me tomorrow morning at 7 pm to call", "set the alarm on the page to seven", "play the alarm song at 7", "remind me when the download is done",
          "remind me at five", "remind me to buy four tickets", "remind me at five to call mom tomorrow", "remind me on Friday at midnight to post", "remind me every other day at nine to run", "set the time to 7", "wake me when it is done", "what is a wake word"]
 
+# A wrong time that is set without a word is the worst of all. Said at two in the afternoon, like the others
+SAID_SLIPS = {
+    "Set an alarm for 0630": ("12-24 06:30", "alarm"), "wake me at ten to seven": ("12-24 06:50", "alarm"), "set an alarm for 20 minutes to seven pm": ("12-23 18:40", "alarm"), "remind me tomorrow at ten to noon to eat": ("12-24 11:50", "reminder", "to eat"),
+    "remind me at a quarter to midnight to go to bed": ("12-23 23:45", "reminder", "to go to bed"), "remind me at quarter past midnight to go to bed": ("12-24 00:15", "reminder", "to go to bed"), "wake me up at quarter to 12 at night": ("12-23 23:45", "alarm"),
+    "Okay so, um, wake me up at like seven": ("12-24 07:00", "alarm"), "Set a reminder for tomorrow at 10 a.m. to water the plants.": ("12-24 10:00", "reminder", "to water the plants"), "remind me to go to the ER at 5 pm": ("12-23 17:00", "reminder", "to go to the ER"),
+    "remind me to call her at 6 pm": ("12-23 18:00", "reminder", "to call her"), "set a laundry alarm for 5 pm": ("12-23 17:00", "alarm", "laundry"), "7 am alarm": ("12-24 07:00", "alarm"),
+}
+BRAIN_SLIPS = ["wake me at quarter to 12 pm", "remind me to leave at 5 or 5:30 pm", "Set an alarm for 6 AM, no, 7 AM.", "Remind me to call mom at 4 pm, no, 5 pm", "Remind me to call mom at 4 pm, I mean 5 pm", "remind me to call mom at 4 actually 5 pm", "remind me at 5 to call mom, actually at 6", "remind me to leave at 3 or 3:30 pm",
+               "wake me up at six, seven", "wake me up at six to seven", "wake me up at quarter to 12 am", "remind me tomorrow at quarter to 12 pm to eat", "no alarm at seven", "cancel alarm at 7", "delete alarm at 7 am", "snooze alarm for ten minutes", "change alarm for 7 am",
+               "the alarm at seven", "my 7 am alarm", "the fire alarm at 3 am", "set the other alarm for 5 pm", "remind me that the store closes at 9 pm", "remind me that the meeting is at 3 pm", "remind me to take the bus that leaves at 6 pm", "remind me about my 3 pm",
+               "remind me about the 3 pm meeting on Friday"]
+SAID |= SAID_SLIPS; BRAIN += BRAIN_SLIPS
+
 
 def words_():
     find = lambda text: reflex.find(text, PAGE)
@@ -77,7 +90,7 @@ def words_():
         ok(f"{len(SAID)} ways to say it: {len(SAID) - bad} at the right moment", not bad and len(SAID) >= 40); ok("each in less than 5 ms", max(times) < 5, max(times)); print(f"     slowest {max(times):.2f} ms, median {sorted(times)[len(times) // 2]:.2f} ms")
         for text in BRAIN:
             hit = find(text); ok("for the brain: " + text, not (hit and hit.kind == "timer"), hit)
-        for text, want in {"wake me in twenty minutes": 1200, "set an alarm for an hour and a half": 5400}.items(): r = find(text); ok(text, r and r.value == dict(seconds=want, alarm=True), r)
+        for text, want in {"wake me in twenty minutes": 1200, "wake me in 1.5 hours": 5400, "set an alarm for twenty minutes from now": 1200, "set an alarm for an hour and a half": 5400}.items(): r = find(text); ok(text, r and r.value == dict(seconds=want, alarm=True), r)
         for text, want in {"wake me at 6:30": "the alarm rings at 6:30 AM tomorrow", "remind me every weekday at 9 to call my mom": "I'll remind you every weekday at 9:00 AM to call your mom", "remind me on March 3 at noon to renew": "I'll remind you at 12:00 PM on March 3, 2027 to renew"}.items():
             r = when.told(when.row(find(text).value, c.at), c.at); ok("said back: " + want, r == want, r)
     for now, text, want in (((2026, 12, 23, 22, 0), "wake me at seven", "12-24 07:00"), ((2026, 12, 23, 1, 0), "wake me at seven", "12-23 07:00"), ((2026, 12, 23, 6, 0), "remind me at five to call", "12-23 17:00"), ((2026, 12, 23, 16, 59), "remind me at five to call", "12-23 17:00"),
@@ -96,6 +109,11 @@ f = lambda x: dt.datetime.fromtimestamp(x).strftime("%d %H:%M"); out = []
 for y, m, d in ((2027, 3, 12), (2026, 10, 30)):
     now = dt.datetime(y, m, d, 12).timestamp(); r = when.row(dict(at="09:00", days="daily"), now); out += [f(x) for x in when.ahead(r, 4)]; out.append(round((when.ahead(r, 4)[3] - now) / 3600))
     out.append(f(when.row(dict(at="02:30", days="daily"), dt.datetime(y, m, d + 1, 12).timestamp())["at"]))
+now = dt.datetime(2026, 11, 1, 1, 40, fold=1).timestamp()
+for step in (when.asked("wake me at 1 50 am", now), dict(at="01:50"), dict(at="01:50", on="2026-11-01"), dict(at="01:30", on="2026-11-01")):
+    try: out.append(f"{(when.row(step, now)['at'] - now) / 60:g} min")
+    except ValueError as e: out.append(str(e))
+now = dt.datetime(2027, 3, 14, 1, 40).timestamp(); out.append(f"{(when.row(dict(at='02:30'), now)['at'] - now) / 60:g} min")
 print(out)
 """
 
@@ -103,6 +121,7 @@ print(out)
 def clock_():
     env = dict(os.environ, TZ="EST5EDT"); r = subprocess.run([sys.executable, "-c", CHANGE, os.path.dirname(os.path.abspath(when.__file__))], capture_output=True, text=True, env=env).stdout.strip()
     ok("every day at nine stays nine when the clocks change, both ways", "'13 09:00', '14 09:00', '15 09:00', '16 09:00'" in r and "'31 09:00', '01 09:00', '02 09:00', '03 09:00'" in r and "92, " in r and "94, " in r, r)
+    ok("the night the clocks go back: ten to two, said in the second hour of it, is in ten minutes, and what is over twice is over", r.endswith("'10 min', '10 min', '10 min', 'that time is already over', '50 min']"), r)
     ok("half past two on the night without one still rings", "'14 03:30'" in r or "'14 01:30'" in r, r)
 
 
@@ -164,6 +183,7 @@ def answers_():
         say(s, "snooze five minutes"); ok(f"{way}: snooze", not s.timers.ringing and len(s.timers.list) == 1 and 290 < s.timers.list[0]["at"] - time.time() <= 300 and s.pushed[-1]["t"] == "rung", (s.pushed[-1], s.timers.list)); s.timers.put([])
         ring(s); say(s, "okay"); ok(f"{way}: okay", not s.timers.ringing and not s.timers.list and s.jobs.empty(), (s.timers.ringing, s.timers.list, s.jobs.qsize(), s.saying)); ring(s); s.active = "work"; say(s, "stop"); ok(f"{way}: stop ends the ringing and the work", not s.timers.ringing and dict(t="stopped") in s.pushed); s.active = None
         s.timers.close()
+    s = session("turkish"); ring(s, "reminder", "to call İ. Kaya for me"); said = [m["text"] for m in s.pushed if m.get("on")]; ok("a name with a Turkish İ in a reminder: it rings", said == ["Time to call İ. Kaya for you."] and s.told, (said, s.told)); s.timers.close()
     s = session(); ring(s); n = s.jobs.qsize(); s.here("snooze", now(), now()); s.sort_out(dict(text="snooze", talk=[])); ok("the voice passes the snooze on a second later: not done twice", len(s.timers.list) == 1 and s.jobs.qsize() == n, s.timers.list); s.timers.close()
     def asked(s):
         out = []; t = threading.Thread(target=lambda: out.append(s.approve("Delete order", ["Standing mat"])), daemon=True); t.start(); until(lambda: s.pending); return t, out
@@ -197,6 +217,14 @@ def habits_():
     ok("one that comes back is not dropped without a yes", kept and len(L()) == 2 and "every weekday at 6:30 AM" in yes[-1][0], (L(), yes)); yes[0] = True; say("cancel all my alarms"); ok("cancel all my alarms", L() == [("to take my pills", "09:00")], L())
     with Clock(2027, 6, 1, 12, 0) as c: backs[-1][2](); a = min(t["at"] for t in host.timers.list if t["kind"] == "alarm"); ok("undone long after: it comes back for its next time, and does not ring at once", c.at < a < c.at + 86400, a); host.timers.put([t for t in host.timers.list if t["kind"] != "alarm"])
     ok("the panel says how often", h.listed()["timers"][0]["about"] == "Every day at 9:00 AM", h.listed()["timers"])
+    call = dict(act="schedule", request="remind me to call mum", **{"in": 30}); ask("remind me to call mum in 30 minutes", **call); back = backs[-1][2]; host.timers.put([])
+    try: back(); why = "it says cancelled"
+    except habits.undo.Gone as e: why = str(e)
+    ok("undo that, when the reminder has rung already: it does not say cancelled", "rung already" in why, why)
+    host.timers.put([]); daily = dict(act="schedule", request="remind me to stretch", at="09:00", days="daily"); ask("every day at nine remind me to stretch", **daily); ask("every day at nine remind me to stretch", **daily)
+    try: backs[-1][2]()
+    except habits.undo.Gone: pass
+    ok("a reminder that was there already, undone: the first one stays", len(L()) == 1, L())
     host.timers.put([]); r = ask("every day at nine remind me to stretch", act="schedule", request="remind me to stretch", at="09:00", days="daily"); ok("a schedule that only reminds is a reminder", L() == [("to stretch", "09:00")] and not h.state["schedules"], (r, L())); r = backs[-1]; r[2](); ok("undo that: gone again", L() == [] and "every day at 9:00 AM" in r[1], (r, L())); host.timers.set(dict(at="09:00", days="daily", **{"for": "to stretch"}))
     ask("every day at nine tell me about the news", act="schedule", request="tell me about the news", at="09:00", days="daily"); ask("every day at nine remind me to look and read me the mail", act="schedule", request="remind me to look and read me the mail", at="09:00", days="daily"); ok("one with work in it stays a schedule", len(h.state["schedules"]) == 2 and len(L()) == 1)
     h.state["schedules"][:] = [dict(id=1, request="remind me to drink", next=time.time() - 1)]; h.due(); ok("one from before rings too, and no brain is asked", until(lambda: host.timers.ringing) and not host.did, host.did)

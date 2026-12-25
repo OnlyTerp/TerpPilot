@@ -212,7 +212,7 @@ class Turn:
 
 
 class Handover:
-    DO, PROMPT = {"his turn"}, ""
+    DO, PROMPT, PAGE = {"his turn"}, "", ("draw bar",)       # the bar's page has just begun, or found its way back after the PC slept
 
     def __init__(self, host):
         self.host, self.turn, self.back, self.lock = host, None, None, threading.Lock()
@@ -290,6 +290,8 @@ class Handover:
         return dict(do="his turn") if self.turn and (DONE.fullmatch(text) or tongue.through(self.host.said and self.host.goal)) else None          # goal: this one sentence. said has the talk before it as well, and is empty for another program
 
     def serve(self, step, window):
+        if self.host.s.from_phone():
+            raise RuntimeError("only somebody at the PC can say that his part is done")
         if not self.go():
             raise RuntimeError("nothing waits for him")
 
@@ -302,6 +304,11 @@ class Handover:
 
     def busy(self):
         return self.turn is not None
+
+    def clicked(self, d):
+        """What the bar was told last may have got lost on the way, and it would ask for his part for ever."""
+        with self.lock:
+            self.host.push(t="turn", text=self.turn.say if self.turn else "")
 
     def stop(self):
         self.end(STOPPED)

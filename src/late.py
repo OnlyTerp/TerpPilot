@@ -216,6 +216,8 @@ class Late:
 
     def say(self, text):
         if text := text.replace("\n", " "):
+            if hides := getattr(getattr(self.host, "s", None), "hides", None):
+                text = hides(text, "Something was due and was not done in time.")
             self.host.push(t="habit", do="missed", text=text)
             self.host.log("habit", missed=text)
             pc.news(self.host, text)
@@ -316,7 +318,7 @@ class Line:
         rows, now = self.rows(), time.monotonic()
         asks = [r for r in rows if isinstance(r[1], dict)]          # "the last one" is one of those he is being asked about, if there are any
         if m.re is WAITS:
-            self.told = now, rows
+            self.told = (now, rows) if rows else (-99.0, [])          # of nothing there is no first and no last: what comes in line after this is meant
             if len(rows) < 2:
                 return f"One thing is waiting: {cut(rows[0][0])}." if rows else "Nothing is waiting.", False
             some = [f"{n}, {cut(t, 60)}" for n, (t, _) in enumerate(rows[:5], 1)]

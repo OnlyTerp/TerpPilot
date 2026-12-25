@@ -6,6 +6,7 @@ It is turned into words when he asks, for an answer or for captions, never befor
 voice: Windows leaves out everything that comes from the program `skip` and what it started.
 """
 import ctypes as c
+import http.client
 import json
 import os
 import re
@@ -27,6 +28,7 @@ import words
 from comtypes import COMMETHOD, GUID, HRESULT, COMObject, IUnknown
 from native import u
 from pc import Trouble
+from pilot import staying, visits
 
 U = page.U
 RATE, KEEP = 16000, 180                     # what the ears' model wants; seconds kept
@@ -363,7 +365,7 @@ def whole(el, doc=None):
     """All the text of a page, or of one part of it, also what is further down."""
     try:
         text = (doc or el).GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern)
-        return (text.RangeFromChild(el) if doc else text.DocumentRange).GetText(-1) or ""
+        return page.paragraphs(text.RangeFromChild(el) if doc else text.DocumentRange)
     except (comtypes.COMError, ValueError, AttributeError):
         return ""
 
@@ -465,7 +467,7 @@ More: jump in the video, read on or from a part.'''
     def on(self):
         """The switch in the settings, as it is now."""
         try:
-            return json.loads((self.host.data / "settings.json").read_text("utf-8")).get("listen") is True
+            return json.loads((self.host.data / "settings.json").read_text("utf-8-sig")).get("listen") is True
         except (OSError, ValueError, AttributeError):
             return False                        # other people may be talking: only when he switched it on
 
@@ -494,10 +496,13 @@ More: jump in the video, read on or from a part.'''
             try:
                 skip, due, thin = self.skip, 0.0, Thin()
                 tap, self.failed = Tap(skip, full=True), None
-                self.flows = True
+                self.flows, came = True, time.monotonic()
                 while skip == self.skip and (time.monotonic() < due or self.wanted()):
                     due = due if time.monotonic() < due else time.monotonic() + .25     # by the clock: where nothing plays, a look can take half a second
-                    new = tap.take()
+                    new, now = tap.take(), time.monotonic()
+                    if not len(new) and now - came > .4:        # where nothing plays, Windows sends nothing at all, not even silence. It is put in here, or a video that was paused long ago would count as just heard
+                        new = np.zeros((int(min(now - came, AGAIN) * FULL), 2), np.float32)
+                    came = now if len(new) else came
                     self.full.put(new)
                     self.ring.put(thin(new))
             except Exception as e:              # no sound card right now, or a Windows too old for this
@@ -599,7 +604,7 @@ More: jump in the video, read on or from a part.'''
             with urllib.request.urlopen(url, timeout=8) as r:
                 events = json.loads(r.read(20_000_000)).get("events") or []
             return lines([(e.get("tStartMs", 0) / 1000, "".join(x.get("utf8", "") for x in e.get("segs") or [])) for e in events], 0)
-        except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired) as e:
+        except (OSError, ValueError, AttributeError, http.client.HTTPException, subprocess.TimeoutExpired) as e:          # HTTPException: the line broke in the middle of it
             if getattr(e, "code", 0) == 429:     # too many questions from this address: it is left alone for a while, and the page's own transcript is used at once
                 self.refused = time.monotonic() + 600
             if self.halted:
@@ -679,8 +684,8 @@ More: jump in the video, read on or from a part.'''
                 if was:
                     press(was, lambda: True, 0)
                 if down is not None and abs((page.depth(window.doc) or 0) - down) > .5:
-                    window.doc.GetCurrentPattern(10004).QueryInterface(U.IUIAutomationScrollPattern).SetScrollPercent(-1, down)
-            except (page.Stop, comtypes.COMError, ValueError):
+                    page.scrolling(window.doc).SetScrollPercent(-1, down)
+            except (page.Stop, comtypes.COMError, ValueError, AttributeError):
                 pass
 
     def ask(self, text):
@@ -719,6 +724,7 @@ More: jump in the video, read on or from a part.'''
 
     def jump(self, step, window):
         self.video(window)
+        there = staying(window)                 # to look for the part he means can take a while
         to = str(step.get("to") or "")
         at = seconds(to)
         if not to and step.get("by") is not None:
@@ -741,11 +747,13 @@ More: jump in the video, read on or from a part.'''
             if not m:
                 raise Trouble(f"I went through the whole video and found nothing about {re.sub(r'^(?:where|when) (?:he|she|they|it) (?:talks?|says?|gets?)(?: about| to)? |^about ', '', to)}")
             at = max(0, seconds(m[0]) - 1)
-        steadily(lambda: self.seek(window, at))         # to a moment, so a second time does no harm
+        steadily(lambda: self.seek(window, at, there))         # to a moment, so a second time does no harm
         step["at"] = clock(at)
 
-    def seek(self, window, at):
-        """A click on that line, which is good to a second or so. When the page has none, or it did not listen: the address with the time in it."""
+    def seek(self, window, at, still=None):
+        """A click on that line, which is good to a second or so. When the page has none, or it did not listen: the address with the time in it. still: from staying(), if it is tried more than once."""
+        still = still or staying(window)
+        still()
         window.hover()
         found = self.bar(window)
         if found:
@@ -759,7 +767,7 @@ More: jump in the video, read on or from a part.'''
                 window.tap(x, y)
                 if self.arrived(window, at, max(3, 3 * (high - low) / wide), 1.5):
                     return
-        window.visit(f"https://www.youtube.com/watch?v={video_id(window.url)}&t={int(at)}s")
+        visits(window, f"https://www.youtube.com/watch?v={video_id(window.url)}&t={int(at)}s", still)
         if not self.arrived(window, at, 6, 6):
             raise Trouble("the video did not go there; an ad may be playing")
 
@@ -940,7 +948,7 @@ More: jump in the video, read on or from a part.'''
         if window is None or not hasattr(window, "tap"):
             return False
         u.GetWindowTextW(w.HWND(window.at["window_id"]), name, 300)
-        return re.search(r".\s-\sYouTube(?:\s-\s|$)", name.value) is not None
+        return re.search(r".\s-\sYouTube(?:\s[-—]\s|$)", name.value) is not None
 
     def quick(self, text, window):
         go, hit = lambda act, **more: dict(do="listen", act=act, **more), None

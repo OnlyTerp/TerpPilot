@@ -80,13 +80,13 @@ def get(url, most=1_000_000, going=lambda: None):
     end = time.time() + LONG
     try:
         with urllib.request.build_opener(Straight).open(urllib.request.Request(url, headers={"User-Agent": "TerpPilot"}), timeout=20) as r:
-            some = bytearray()
-            while more := r.read(65536):
+            some, whole = bytearray(), r.length
+            while more := r.read1(65536):           # what is there: read waits until it is full, and the time would not be looked at
                 going()
                 some += more
                 if len(some) > most or time.time() > end:
                     raise Trouble("the download is larger or slower than a release can be, so I took nothing")
-            if r.length:
+            if whole and len(some) < whole:
                 raise Trouble("the download broke off")
             return bytes(some)
     except urllib.error.HTTPError as e:
@@ -323,7 +323,7 @@ class Renew:
         n = Counter()
         for path in sorted((self.host.data / "calls").glob("*.jsonl"))[-40:]:
             try:
-                for line in path.read_text("utf-8", "replace").splitlines():
+                for line in path.read_text("utf-8", "replace").split("\n"):          # not splitlines: that also cuts at U+2028 and U+0085, which stand in JSON as they are
                     if '"trace"' in line:
                         n.update(common(str(json.loads(line).get("goal") or "")))
             except (OSError, ValueError, AttributeError):

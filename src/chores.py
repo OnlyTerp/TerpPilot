@@ -66,7 +66,7 @@ def opened(path, side=0):
         raise Trouble("it is only in the cloud; open it once, then it is here")
     windows = False
     try:
-        im = Image.open(path)
+        im = Image.open(path, formats=tidy.OPENS)
     except Image.UnidentifiedImageError:
         im, windows = by_windows(path), True
     except Image.DecompressionBombError:        # 200 megapixels, as some phones make them. Read smaller it is no trouble
@@ -125,7 +125,7 @@ def moves(path):
     """A GIF and the like. A small copy of it would be one still picture."""
     from PIL import Image
     try:
-        with Image.open(path) as im:
+        with Image.open(path, formats=tidy.OPENS) as im:
             return im.format in ("GIF", "WEBP", "PNG", "AVIF") and getattr(im, "n_frames", 1) > 1
     except (*WRONG, Image.DecompressionBombError):
         return False                            # whoever reads it says what is wrong with it
@@ -573,7 +573,7 @@ def is_picture(path):
 
 def write(to, fill):
     """A new file, whole or not at all, and never over one that is there. Gives what fill gives."""
-    part = f"{to}.part"
+    part = tidy.free(f"{to}.part")              # one that a crash left behind must not keep this name shut for good
     with open(part, "xb") as f:
         try:
             back = fill(f)

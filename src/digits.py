@@ -30,24 +30,27 @@ STALE = "The numbers changed, say show numbers again"
 KEEN = 1.5              # seconds: a control that said something else so short ago is not the one he read the number on
 AFTER = 30              # seconds in which "click 14" still means the numbers that have just gone
 
-N = r"(?:number |box |button |link |field )*(\d{1,3}|(?:(?:a|and|hundred|" + "|".join(words.DIGITS) + r")\b[ -]?)+)"
+N = r"(?:number |box |button |link |field )*(\d{1,3}|(?<=number )(?:to|too|for)\b|(?:(?:a|and|hundred|oh|o|" + "|".join(words.DIGITS) + r")\b[ -]?)+)"
 SHOW = re.compile(r"(?!show me the numbers$)(?:show|put|turn on|display|give me)(?: me)?(?: the)? numbers(?: (?:on|for|over) (?:everything|the (?:screen|page|window|buttons)))?(?: again| here)?|(?:(?:turn|switch|put) (?:the )?)?numbers on|number everything")        # "the numbers" can be those of his business
 GRID = re.compile(r"(?:(?:show|put|open|turn on|give me)(?: me)? )?(?:the |a )?(?:mouse )?grid(?: on| again)?|(?:turn|switch|put) (?:the )?(?:mouse )?grid on")
 HIDE = re.compile(r"(?:hide|remove|clear|turn off|get rid of|take away|switch off|close)(?: all)?(?: the| these| those)? (?:numbers|grid)|(?:turn|switch|take) (?:the |these |those )?(?:numbers|grid) (?:off|away)|(?:numbers|grid) off|no more numbers")
 PRESS = re.compile(r"(click|press|tap|hit|push|open|select|choose|pick|go to|check|tick|untick|uncheck)(?: on)?(?: the)? " + N)
 FILLS = re.compile(r"(?:type|write|enter|put|choose|pick|select|set|change|fill)\b")
 TYPE = re.compile(r"(?i)\b(?:type|write|enter|put|choose|pick|select)\s+(.+?)\s+(?:in|into|from)\s+(?:the )?" + N + r"\W*(?:please\W*)?$")
-LATER = re.compile(rf"(?i)\b(?:back|there|here|you|home|ready|done|over|finished|born|starts?|ends?|leav(?:e|ing)|again|call you|meet)\s+in\s+(?!(?:the )?(?:number|box|button|link|field)\b){N}\W*(?:please\W*)?$")       # "type I'll be back in five"
-SET = re.compile(r"(?i)\b(?:set|change|fill|fill in)\s+(?:the )?" + N + r"\s*(?:to|with)\s+(.+?)\W*$")
+LATER = re.compile(rf"(?i)\b(?:is|are|was|be|back|there|here|you|home|ready|done|over|finished|born|starts?|ends?|leav(?:e|ing)|again|call you|meet)\s+in\s+(?!(?:the )?(?:number|box|button|link|field)\b){N}\W*(?:please\W*)?$")       # "type I'll be back in five"
+SET = re.compile(r"(?i)\b(?:set|change|fill|fill in)\s+(?:the )?" + N + r"\s*(?:to|with)\s+(.+?)[\s.,;:!?\u2026\u2014\"\u201c\u201d]*$")        # "50%" and "C++" keep what is behind them
 IN = re.compile(r"(?:(?:number|square) )?((?:[1-9] ?)+)")
 HERE = re.compile(r"(?:click|press|tap)(?: (?:it|here|there|that|on it))?(?: (?:(?:number|square) )?((?:[1-9] ?)+))?")
 BACK = re.compile(r"back|(?:go )?(?:back )?(?:one|a) step(?: back)?|zoom out|bigger")
 
 
 def number(text):
-    """"14", "fourteen", "one hundred and twelve", "one twelve"."""
+    """"14", "fourteen", "one hundred and twelve", "one twelve", "one oh five"."""
+    text = {"to": "two", "too": "two", "for": "four"}.get(text, text)          # only heard behind "number"
     x = [t for t in words.numbers(text.replace("-", " ")) if t != "and"]
-    x = ["1"] + x[1:] if x[:2] == ["a", "hundred"] else x
+    x = ["1"] + x[1:] if x[:2] == ["a", "hundred"] else ["1"] + x if x[:1] == ["hundred"] and len(x) > 1 else x
+    if len(x) == 3 and x[1] in ("oh", "o", "0") and re.fullmatch("[1-9]", x[0]) and re.fullmatch("[1-9]", x[2]):
+        return int(x[0] + "0" + x[2])
     if len(x) in (2, 3) and x[1] == "hundred" and x[0].isdigit():
         x = [str(int(x[0]) * 100 + int(x[2] if len(x) == 3 and x[2].isdigit() else 0))] if len(x) == 2 or x[2].isdigit() else x
     elif len(x) == 2 and all(t.isdigit() for t in x) and len(x[0]) == 1 and len(x[1]) == 2:
@@ -122,7 +125,7 @@ def cell(b, k):
 
 
 def lay(marks, texts, box, k):
-    """Where each number stands: in front of its control if that is free, else over it, else on its corner. [(number, x, baseline)]"""
+    """Where each number stands: in front of its control if that is free, else over it, else under a row of small icons, else on its corner. [(number, x, baseline)]"""
     step, taken, out, high = 4 * k, {}, [], 12 * k
 
     def lines(a, b, x, y):                      # which squares of a fine raster it covers: a row of bits for each line
@@ -133,18 +136,40 @@ def lay(marks, texts, box, k):
     def take(*rect):
         for j, bits in lines(*rect):
             taken[j] = taken.get(j, 0) | bits
+
+    def free(x, y, wide):
+        return box[0] <= x and x + wide <= box[2] and box[1] <= y and not any(taken.get(j, 0) & bits for j, bits in lines(x, y, x + wide, y + high))
     for b in texts + [m["at"] for m in marks.values()]:
         if b[3] - b[1] < 70 * k:
             take(b[0] + 1, b[1] + 1, b[2] - 1, b[3] - 1)
+    under = below(marks, free, box[3], high, k)
     for n, m in marks.items():
         l, t, r, b = m["at"]
         wide, large = 7.6 * k * len(str(n)), b - t >= 70 * k
-        for x, y in ([] if large or m.get("tight") else [(l - wide - 3 * k, (t + b - high) / 2), (l, t - high - k)]) + [(l + 3 * k, t + 2 * k) if large else (l - 3 * k, t - 5 * k)]:
-            if box[0] <= x and x + wide <= box[2] and box[1] <= y and not any(taken.get(j, 0) & bits for j, bits in lines(x, y, x + wide, y + high)):
-                break
+        corner = (l + 3 * k, t + 2 * k) if large else (l - 3 * k, t - 5 * k)
+        spots = [corner, (corner[0], corner[1] + high + 2 * k)] if large else [] if m.get("tight") else [(l - wide - 3 * k, (t + b - high) / 2), (l, t - high - k)]
+        x, y = next((q for q in spots if free(*q, wide)), under[n] if n in under and free(under[n][0], under[n][1] + 2 * k, wide) else corner)
         x, y = min(max(x, box[0] + k), box[2] - wide - k), min(max(y, box[1] + k), box[3] - high - k)
         take(x, y, x + wide, y + high)
         out.append((n, x, y + .84 * high))
+    return out
+
+
+def below(marks, free, floor, high, k):
+    """The places under a toolbar's small icons, which a number on the corner would cover. The whole row or none of it, and only where nobody could take
+    the numbers for those of something underneath: not in a table or a list, and with nothing else to press close below."""
+    rows, out, small = {}, {}, [m["at"] for m in marks.values() if m["at"][3] - m["at"][1] < 70 * k]
+    for n, m in marks.items():
+        if m["at"][3] - m["at"][1] <= 26 * k:
+            rows.setdefault((m["at"][1], m["at"][3]), []).append(n)
+    for (t, b), row in rows.items():
+        at = {n: marks[n]["at"] for n in row}
+        left, right, sides = min(q[0] for q in at.values()), max(q[2] for q in at.values()), {(q[0], q[2]) for q in at.values()}
+        if len(row) < 3 or b + 3 * k + high > floor or any(b <= q[1] < b + 3 * high and q[0] < right and left < q[2] or q[3] <= t and (q[0], q[2]) in sides for q in small):
+            continue
+        spots = sorted(((q[0] + q[2] - 7.6 * k * len(str(n))) / 2, 7.6 * k * len(str(n)), n) for n, q in at.items())
+        if all(free(x, b + 4 * k, wide) for x, wide, _ in spots) and all(p[0] + p[1] + 2 * k <= q[0] for p, q in zip(spots, spots[1:])):
+            out.update({n: (x, b + 2 * k) for x, _, n in spots})
     return out
 
 

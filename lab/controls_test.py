@@ -82,6 +82,10 @@ def asks():
                            ('set 5 "Team"', False, combo), ('set 5 "D&elete account"', True, combo), ('set 5 "Delete everything in this whole account"', True, combo), ('set 5 "please do not send it to anybody before May"', False, combo),
                            ('set 5 "open"', True, dict(tree, label="Send now")), ('set 5 "open"', False, dict(tree, label="Projects"))):
         ok = bool(risk(step, **how)) == ask; good.append(ok); print("PASS" if ok else "FAIL", f"{'asks' if ask else 'does not ask'}: {step}", how or "")
+    for text, want in (("March third", dict(m=3, d=3)), ("March twenty-first", dict(m=3, d=21)), ("March 3 at noon", dict(m=3, d=3, h=12, mi=0)), ("3 PM on January 5", dict(m=1, d=5, h=3, pm=1)), ("March 3 at 5", None), ("5 o'clock on March 3", None), ("March 3, half past 2", None)):
+        try: got = knobs.wish(text)             # all of it or nothing: the 5 of "at 5" was once the year 2005
+        except ValueError: got = None
+        good.append(got == want); print("PASS" if got == want else "FAIL", f"a date in words: {text}", "" if got == want else got)
     from outside import Outside
     for step in ("menu 5: Always allow", 'set 5 "Always allow"', 'set 5 "Al&low"'):
         ok = bool(Outside.risk(Fake(shown=Outside.shown), short(step), Fake(rows={5: dict(role="ComboBox", label="Access")}, app="", url=""))); good.append(ok); print("PASS" if ok else "FAIL", "another program is held back:", step)

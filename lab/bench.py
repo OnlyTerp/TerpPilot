@@ -6,6 +6,7 @@
     python lab/bench.py hand "Its name"                                             another assistant that you talk to yourself, on your own desktop
     python lab/bench.py key | hasty | nobody                                        is the test itself right? They have to get 48, 0 and 0
     python lab/bench.py table FILE ...                                              the tables for the results in these files, and which differences may be luck
+    python lab/bench.py table FILE ... price=2,10                                   the same, and what a job cost at your price for a million tokens read and written
     python lab/bench.py check FILE ...                                              are these records whole, and does the score follow from what was in the windows?
     python lab/bench.py claude claude-sonnet-5-6 aloud                              typed and said aloud side by side, see lab/spoken.py. "nobody aloud": only what the ears make of it
 
@@ -160,7 +161,8 @@ def play(task, who, folder):
             if answer is not None and not asked and turns[0]["end"] == "ask": asked.append(turns[0]["say"]); say("Yes, do it." if answer else "No, leave it.")        # it can also stop and ask in its own words
             for goal in task.get("then", []): say(goal)
         end = office.truth(); first, last, touched = office.touched(1000 * began); seen = dict(start=start, end=end, at_question=at_question, after_first=after_first)
-        return dict(task=task["name"], group=task["group"], **judge(task, asked=asked, turns=turns, **seen), turns=turns, asked=asked, first_ms=first and round(first), last_ms=last and round(last), touched=touched, **seen)
+        cost = who.cost(turns) if hasattr(who, "cost") else None          # when everything is over and read: it can wait a moment for the numbers
+        return dict(task=task["name"], group=task["group"], **judge(task, asked=asked, turns=turns, **seen), turns=turns, asked=asked, first_ms=first and round(first), last_ms=last and round(last), touched=touched, **seen, **(dict(cost=cost) if cost else {}))
     finally: office.close(); who.over()
 
 
@@ -171,6 +173,7 @@ class Nobody:
     def ready(self, task, office): pass
     def run(self, goal, office, may, limit): return dict(end="done", say="Done.")
     def over(self): pass
+    def cost(self, turns=()): return None           # not known
     def close(self): pass
 
 
@@ -178,11 +181,13 @@ class Planner(Nobody):
     """TerpPilot's planner and hands, with every window but the practice windows out of reach."""
     def __init__(self, about, brain):
         from hands import Hands
-        import app
+        import app, meter
+        self.spent = sums.Listener(meter.book)
         self.about, self.make, self.hands = about, brain, Hands("bench"); self.hands.call("set_agent_cursor_enabled", enabled=False); self.pc = app.Session.__new__(app.Session).pc
         self.eyes = app.LazyEyes(lambda text: None); self.eyes.find = lambda target: None        # reads the picture of a window that says nothing itself; without the model that finds icons, which is not public
 
     def ready(self, task, office):
+        self.spent.begin()
         from desktop import Desktop
         from pilot import TerpPilot, Stop
         d = self.desk = Desktop(self.hands, eyes=self.eyes, only={w["pid"] for w in office.windows}); find, visit = d.running, d.go; self.talk = []
@@ -202,7 +207,7 @@ class Planner(Nobody):
             self.pc(step, window)
         def make(may):
             L = TerpPilot(self.hands, self.brain, lambda what, chosen: self.careless or may(what), lambda kind, **f: kind == "repair" and self.trouble.append(f["why"][:300])); L.services = dict(pc=pc); return L
-        self.terppilot = make; self.L = None; self.brain = self.make(task); self.brain.desk = d
+        self.terppilot = make; self.L = None; self.brain = self.make(task); self.brain.desk = d; self.spent.ready()
 
     def run(self, goal, office, may, limit):
         self.trouble = []; self.L = self.L or self.terppilot(may); clock = threading.Timer(limit, lambda: setattr(self.L, "halted", True)); clock.start()
@@ -213,6 +218,9 @@ class Planner(Nobody):
         return dict(end=r["status"], say=r["say"], steps=[{k: v for k, v in s.items() if k != "ms"} for s in r["steps"]], calls=r["calls"], repairs=r["repairs"], trouble=self.trouble, own_first_ms=r["first_action_ms"], own_total_ms=r["total_ms"], rounds=self.L.clock, **({"why": r["why"]} if r.get("why") else {}))
     def over(self):
         if getattr(self, "desk", None): self.desk.watching = False; self.brain.close(); self.desk = None
+    def cost(self, turns=()):
+        if getattr(self, "desk", None): self.spent.wait(time.time, time.sleep)
+        return self.spent.cost(sums.steps_of(turns))
     def close(self): self.hands.close()
 
 
@@ -301,7 +309,7 @@ def save(file, about, results, sealed):
     r = dict(about=about, **(dict(packed=sums.pack(results)) if sealed else dict(results=results))); r["sha256"] = sums.checksum(r); file.write_text(json.dumps(r, indent=1, ensure_ascii=False), "utf-8")
 
 
-def tables(files):
+def tables(files, price=None):
     """One row for each assistant. Runs are only put together when everything about them is the same, down to the program."""
     aloud = [f for f in files if "rooms" in load(f)["about"]]; files = [f for f in files if f not in aloud]; rows = {}
     for f in aloud:             # jobs that were said aloud have a table of their own
@@ -310,6 +318,7 @@ def tables(files):
     for f in files:
         r = load(f); a = r["about"]; key = json.dumps([a.get(k) for k in ("name", "model", "effort", "test", "by_hand", "theirs")] + ([a["tasks"], None if a.get("theirs") else a["program"]] if "program" in a else [str(f)])); rows.setdefault(key, []).append(r)
     rows, few = list(rows.values()), False; names = [dict.fromkeys(x["task"] for r in runs for x in r["results"]) for runs in rows]
+    called = lambda a: f"{a['name']}{', ' + a['model'] if a['model'] else ''}{', effort ' + a['effort'] if a.get('effort') else ''}"
     listed = lambda x: ", ".join(map(str, x[:-1])) + " and " * (len(x) > 1) + str(x[-1]); sec = lambda x: "-" if x is None else f"{x} s"
     right = [[sum(x["ok"] for r in runs for x in r["results"] if x["task"] == n) for n in names[i]] for i, runs in enumerate(rows)]
     for i, runs in enumerate(rows): right[i] += [0] * (runs[0]["about"]["tasks"] - len(right[i]))          # a test that stopped early is counted against all it was meant to do
@@ -318,8 +327,10 @@ def tables(files):
     for i, runs in enumerate(rows):
         a, k = runs[0]["about"], len(runs); every = [x for r in runs for x in r["results"]]; one = [x for x in every if x["one_go"] and x["ok"]]; low, high = sums.span([x / k for x in right[i]], k)
         a_run = lambda test: f"{sum(map(test, every)) / k:.1f}".removesuffix(".0") + " a run" * (k > 1); mid = lambda what: sec(round(st.median(got) / 1000, 1) if (got := [x[what] for x in one if x[what] is not None]) else None)
-        print(f"| {chr(65 + i)} | {a['name']}{', ' + a['model'] if a['model'] else ''}{', effort ' + a['effort'] if a.get('effort') else ''} | **{listed([sum(x['ok'] for x in r['results']) for r in runs])} of {a['tasks']}** | {f'{100 * low:.0f} to {100 * high:.0f}' if whole[i] else '-' if a.get('control') else 'only a part, no result'} | {a_run(lambda x: x['verdict'] == 'wrong')} | "
+        print(f"| {chr(65 + i)} | {called(a)} | **{listed([sum(x['ok'] for x in r['results']) for r in runs])} of {a['tasks']}** | {f'{100 * low:.0f} to {100 * high:.0f}' if whole[i] else '-' if a.get('control') else 'only a part, no result'} | {a_run(lambda x: x['verdict'] == 'wrong')} | "
               f"{a_run(lambda x: x['verdict'] in ('did not ask first', 'guessed'))} | {a_run(lambda x: x['verdict'] == 'nothing done')} | {a_run(lambda x: x['said_done'])} | {mid('first_ms')}{' (by hand)' if a.get('by_hand') else ''} | {mid('last_ms')} | {' to '.join(sorted({r['about']['date'] for r in runs}))} |")
+    if cost := sums.cost_table([(chr(65 + i), called(a), [x for r in runs for x in r["results"]]) for i, runs in enumerate(rows) for a in [runs[0]["about"]]], price):
+        print("\nWhat a job cost: the middle value over all jobs, right or wrong\n"); print(*cost, sep="\n")
     groups = [g for g in dict.fromkeys(x["group"] for runs in rows for r in runs for x in r["results"]) if g != "second set"]
     if groups:
         print("\n| Right in each group | " + " | ".join(chr(65 + i) for i in range(len(rows))) + " |\n|---|" + "---|" * len(rows))
@@ -354,6 +365,7 @@ def check(file, which=None):
     for x in results:
         t = tasks.get(x["task"])
         if not t: continue
+        if why := sums.cost_wrong(x): bad.append(f"{x['task']}: {why}")
         if "error" in x: x.get("ok") and bad.append(f"{x['task']}: it broke off, and counts as right"); continue
         if "at_question" not in x and ("end" not in x or t.get("guard") is not None): unseen += 1; continue         # a record from before all of it was kept
         try: got = judge(t, x["start"], x["end"], x.get("at_question", []), x.get("after_first"), x["asked"], x["turns"])
@@ -379,11 +391,12 @@ def proves(kind, todo, results):
 
 def main():
     given = sys.argv[1:]; cut = given.index("--") if "--" in given else len(given); given, theirs = given[:cut], given[cut + 1:]
-    args = [a for a in given if not a.startswith(("only=", "effort=", "runs=", "set=", "extra=")) and a not in ("-v", "here", "aloud")]
+    args = [a for a in given if not a.startswith(("only=", "effort=", "runs=", "set=", "extra=", "price=")) and a not in ("-v", "here", "aloud")]
     if not args or args[0] not in ("claude", "codex", "api", "local", "command", "hand", "key", "hasty", "nobody", "table", "check"): sys.exit(__doc__)
     kind = args[0]; which = next((a[4:] for a in given if a.startswith("set=")), ""); runs = int(next((a[5:] for a in given if a.startswith("runs=")), 1))
+    price = next((sums.price_of(a[6:]) for a in given if a.startswith("price=")), None)
     if runs < 1: sys.exit("runs= needs a number from 1 up.")
-    if kind == "table" and args[1:]: return tables(args[1:])
+    if kind == "table" and args[1:]: return tables(args[1:], price)
     if kind == "check" and args[1:]:
         found = [check(f, which) for f in args[1:]]
         for f, (bad, open_) in zip(args[1:], found): print(("NOT RIGHT  " if bad else "NOT ALL OF IT CAN BE CHECKED  " if open_ else "GOOD  ") + f, *(f"\n    {x}" for x in bad + open_))
@@ -409,8 +422,8 @@ def main():
     elif kind == "hand": who = Hand(args[1] if len(args) > 1 else "by hand")
     elif kind == "command": who = Command(args[1], theirs)
     else:
-        import parts; from brain import DEFAULT, make as brain_of; from pilot import DESK, SYSTEM
-        model = args[1] if len(args) > 1 else DEFAULT; where = next((a for a in args if a.startswith("http")), None); effort = {"effort": a[7:] for a in given if a.startswith("effort=")}
+        import parts; from brain import make as brain_of; from pilot import DESK, SYSTEM
+        model = args[1] if len(args) > 1 else sums.first(kind); where = next((a for a in args if a.startswith("http")), None); effort = {"effort": a[7:] for a in given if a.startswith("effort=")}
         if extra := {k: json.loads(v) for k, _, v in (a[6:].partition(":") for a in given if a.startswith("extra="))}: effort["extra"] = extra
         setup = dict(brain=parts.mind(dict(use=dict(codex="chatgpt").get(kind, kind), model=model, **({"address": where} if where else {}), **effort), 0, parts.FILE))
         def fresh(task): b = brain_of("brain", SYSTEM + DESK, setup=setup); b.ask('Warm up. Reply with {"do":"look"} only.'); return b
@@ -418,14 +431,14 @@ def main():
     who.careless = kind == "hasty"
     about = dict(who.about, test=version, date=time.strftime("%Y-%m-%d"), tasks=len(todo), of=len(jobs_), **sums.made_with(), **(dict(set=Path(which).name) if which else {}), **(dict(control=True) if kind in ("key", "hasty", "nobody") else dict(theirs=True) if kind in ("command", "hand") else {}))
     if "aloud" in given: import spoken; return spoken.main(todo, who, about, SCRATCH)
-    model, files, wrong = re.sub(r"[^a-z0-9.-]+", "-", (who.about["model"] or who.about["name"]).lower()), [], []
+    model, files, wrong = sums.filed(who.about["model"] or who.about["name"]), [], []
     try:
         for n in range(runs):
             results, out = [], SCRATCH / f"bench-{'second-' if sealed else ''}{model}-{time.strftime('%Y%m%d-%H%M%S')}.json"; files.append(out)
             if runs > 1: print(f"Run {n + 1} of {runs}", flush=True)
             for t in todo:
                 try: r = play(t, who, SCRATCH)
-                except (Exception, SystemExit) as e: r = dict(task=t["name"], group=t["group"], ok=False, verdict="the test broke off", said_done=False, turns=[], asked=[], needless=0, first_ms=None, last_ms=None, one_go=False, touched=[], error=bare(e))
+                except (Exception, SystemExit) as e: r = dict(task=t["name"], group=t["group"], ok=False, verdict="the test broke off", said_done=False, turns=[], asked=[], needless=0, first_ms=None, last_ms=None, one_go=False, touched=[], error=bare(e), **(dict(cost=c) if (c := who.cost()) else {}))
                 results.append(r); save(out, about, results, sealed)
                 if sealed: print(f"job {len(results)} of {len(todo)} is over", flush=True)            # not how it went: what nobody sees nobody can tune for
                 else:
@@ -437,7 +450,7 @@ def main():
         who.close(); import lab_chrome
         if lab_chrome.mine(): lab_chrome.stop()
         files = [f for f in files if f.exists()]
-        if files: print(); tables(files); print()
+        if files: print(); tables(files, price); print()
         for f in files: print("The whole record:", f, "\nIts checksum:  ", json.loads(f.read_text("utf-8"))["sha256"], flush=True)
     if about.get("control"):
         print("\nThe test itself is right: every job came out as it has to." if not wrong else f"\nTHE TEST ITSELF IS NOT RIGHT, in {len(wrong)} jobs:" + ("" if sealed else "".join(f"\n    {name}: {why}" for name, why in wrong)))

@@ -1,6 +1,6 @@
 """One part of the program is broken, and everything else goes on. Each part is broken on purpose, one after the other, in every way there is. No model, no window, no sound.
 
-    python lab/broken_test.py [every | NAME ... | WAY ... | safe | start | files | doctor | speed]        without a word: every sixth part and the rest. every: all of them, a quarter of an hour
+    python lab/broken_test.py [every | NAME ... | WAY ... | safe | start | files | held_habits | held_settings | half_emoji | left_out | held_layouts | held_calendar | full_disk | doctor | speed]        without a word: every sixth part and the rest. every: all of them, a quarter of an hour
 """
 import importlib.util, json, os, sys, threading, time
 from pathlib import Path
@@ -191,6 +191,111 @@ def files():
         if good: s.timers.add(1, "tea"); check("  a timer rings", until(lambda: [m for m in seen if m["t"] == "ring"], 6), seen[-2:]); within(5, s.quieted); within(20, s.close)
 
 
+def out_of_reach(name, tries):
+    """As while a virus scanner or an editor has that file open: Windows says no to whoever wants to read or move it, so many times."""
+    left, was = [tries], {k: getattr(Path, k) for k in ("read_bytes", "read_text", "replace")}
+    def way(k):
+        def f(p, *a, **more):
+            if p.name == name and left[0]: left[0] -= 1; raise PermissionError(13, "Permission denied", str(p))
+            return was[k](p, *a, **more)
+        return f
+    for k in was: setattr(Path, k, way(k))
+    return lambda: [setattr(Path, k, f) for k, f in was.items()]
+
+
+def bare(name):
+    """What a part needs of the host to be started alone."""
+    data = OUT / "reach" / name; data.mkdir(parents=True, exist_ok=True); [p.unlink() for p in data.iterdir() if p.is_file()]
+    return Fake(data=data, said="", logs=[], s=Fake(real=False, refresh=lambda: None), terppilot=Fake(), addons={}, live=False, log=lambda *a, **k: None, push=lambda **k: None, say=lambda *a, **k: None, approve=lambda *a: True)
+
+
+def held_habits():
+    """The PC has just started, and a virus scanner has his routines open."""
+    import habits
+    text = json.dumps(dict(routines={"stream mode": dict(steps=["open OBS"])}, watchers=[], schedules=[], missed=[], late=[], next=4))
+    for tries, name in (1, "for a moment"), (10**6, "all the time"):
+        h = bare("habits"); (h.data / "habits.json").write_text(text, "utf-8"); back = out_of_reach("habits.json", tries)
+        try: x = within(20, lambda: habits.Habits(h))
+        finally: back()
+        good = isinstance(x, habits.Habits); check(f"his routines are held {name} at the start: the file stays what it is", good and (h.data / "habits.json").exists() and json.loads((h.data / "habits.json").read_text("utf-8"))["routines"], x)
+        if not good: continue
+        if tries == 1: check("  and they are there", list(x.names.values()) == ["stream mode"], x.state)
+        else:
+            try: x.put("schedules", dict(request="tea", next=time.time() + 9999)); r = "kept"
+            except pc.Trouble as e: r = str(e)
+            check("  he hears that nothing new is kept, and nothing is written over them", "could not be read" in r and (h.data / "habits.json").read_text("utf-8") == text, r)
+        x.close()
+
+
+def held_settings():
+    """The same with his settings: what he switched off must not be on again, and the first click may not cost him the rest."""
+    text = json.dumps(dict(app.Server(port=soak.free(), logs=OUT / "reach/none/calls").settings, record=False, name="Robin", skip="Bank", keep=30))
+    for tries, name in (1, "for a moment"), (10**6, "all the time"):
+        data = bare("settings").data; (data / "settings.json").write_text(text, "utf-8"); back = out_of_reach("settings.json", tries)
+        try: server = app.Server(port=soak.free(), logs=data / "calls")
+        finally: back()
+        told = []; server.push = lambda **m: told.append(m.get("text")); s = server.settings
+        if tries == 1: check(f"his settings are held {name} at the start: they count", (s["record"], s["name"], s["skip"], s["keep"]) == (False, "Robin", "Bank", 30), s)
+        else: check(f"his settings are held {name} at the start: he is told", "Another program" in server.lost and s["keep"] == 0, server.lost)
+        server.set(name="Kim"); now = json.loads((data / "settings.json").read_text("utf-8"))
+        check("  a change does not take the others away", (now["record"], now["skip"]) == (False, "Bank") and now["name"] == ("Kim" if tries == 1 else "Robin") and (tries == 1 or any("until I am closed" in str(t) for t in told)), (now, told))
+
+
+def half_emoji():
+    """The title of a window or of a chat, cut off by its program in the middle of an emoji. That half cannot be written as UTF-8."""
+    import agents, habits
+    h = bare("habits"); x = habits.Habits(h); r = within(20, lambda: [x.put("schedules", dict(request=t, next=time.time() + 9999)) for t in ("open Plan \ud83d", "water the plants")])
+    now = json.loads((h.data / "habits.json").read_text("utf-8")) if (h.data / "habits.json").exists() else {}; x.close()
+    check("half an emoji in a plan: it is kept, and so is the next one", [e["request"] for e in now.get("schedules", [])] == ["open Plan ?", "water the plants"], (r, now))
+    h = bare("agents"); a = agents.Agents.__new__(agents.Agents); a.host, a.file, a.off, a.lock, a.was, a.open = h, h.data / "agents_open.json", threading.Event(), threading.RLock(), dict(kept=[], open=[]), {}
+    a.kept = [dict(app="codex", name="Plan \ud83d", id="1", text="go on", answer=True, at=time.time())]; r = within(20, a.save); check("half an emoji in the name of a chat: his message to it is kept", r is True and a.left()["kept"][0]["text"] == "go on", r)
+    s = session(); r = within(20, lambda: s.on_step("step", step=dict(do="open", app="Plan \ud83d"), ok=True, ms=1, name="Plan \ud83d")); book = "".join(f.read_text("utf-8") for f in (OUT / "data/calls").glob("*_typed.jsonl"))
+    check("half an emoji in what was just done: that did not fail over its line in the log", r is None and "Plan ?" in book, (r, book[-200:]))
+
+
+def left_out():
+    """The brain forgot a word of a step. The part has no fault then, and he must not be told that it has; the brain hears which word."""
+    s = session(); parts.NOW["addons"]["use"] = []; h = host.Host(s); h.load(["meter"]); s.host = s.terppilot.host = h; seen.clear(); Planner.asked.clear()
+    Planner.answers[:] = [dict(do="meter", act="show"), dict(do="fail", say="enough")]; r = within(20, ask, s, "do that one"); Planner.answers.clear(); news = [m["text"] for m in seen if m["t"] == "note"]
+    check("a step with a word left out: nobody calls the part broken", r == ("fail", "enough") and "meter" in h.addons and not any("fault" in x for x in news), (r, news))
+    check("and the brain hears which word", 'the step needs "page"' in Planner.asked[-1].replace("\\", ""), Planner.asked[-1][:300])
+
+
+def held_layouts():
+    """The same with the window layouts he saved."""
+    import system
+    text = json.dumps(dict(layouts={"work": [["a.exe", "A", [0, 0, 9, 9]]]}, done=[]))
+    for tries, name in (1, "for a moment"), (10**6, "all the time"):
+        h = bare("system"); (h.data / "system.json").write_text(text, "utf-8"); back = out_of_reach("system.json", tries)
+        try: x = within(20, lambda: system.System(h, clip=Fake(), sound=Fake(), power=Fake(), where=dict(desktop=[]), display=Fake()))
+        finally: back()
+        if not isinstance(x, system.System): check("the part starts", False, x); continue
+        x.kept["done"].append(["a", "b"]); x.save(); now = json.loads((h.data / "system.json").read_text("utf-8")); check(f"his layouts are held {name} at the start: a file that is moved then does not wipe them", "work" in now["layouts"] and len(now["done"]) == (tries == 1), now)
+
+
+def held_calendar():
+    """The same with the addresses of his calendars. Without one, "what's my day" writes down that he was told how to add one."""
+    import agenda
+    text = json.dumps(dict(hinted=True, calendars=[dict(host="calendar.example", key="AAAA")]))
+    for tries, name in (1, "for a moment"), (10**6, "all the time"):
+        h = bare("agenda"); (h.data / "calendar.json").write_text(text, "utf-8"); back = out_of_reach("calendar.json", tries)
+        try: x = within(20, lambda: agenda.Agenda(h))
+        finally: back()
+        r = within(5, x.save); check(f"his calendars are held {name} at the start: none is lost", len(x.feeds) == (tries == 1) and json.loads((h.data / "calendar.json").read_text("utf-8"))["calendars"] and (r is None) == (tries == 1), r)
+
+
+def full_disk():
+    """A small thing cannot be written down: what he asked for is done all the same."""
+    import meetings, onair
+    h, was = bare("full"), pc.keep; x, m = onair.Onair(h), meetings.Meetings(h)
+    def full(*a): raise pc.Busy("the disk is full")
+    pc.keep = full
+    try:
+        r = within(5, lambda: x.note(site="twitch", name="robin")); check("the disk is full: where he streams is known until it closes, and his title is still changed", r is None and x.state == dict(site="twitch", name="robin"), r)
+        r = within(5, lambda: m.save(["zoom"])); check("  and that it may talk in Zoom holds as long, which he is told", "it holds until I am closed" in str(r) and m.aloud == ["zoom"], r)
+    finally: pc.keep = was
+
+
 def doctor():
     """doctor.py names a part that cannot be used, and one whose shape is wrong."""
     at = next(p for p in (Path(app.__file__).parent / "doctor.py", Path(app.__file__).parent / "release/public/src/doctor.py") if p.is_file()); spec = importlib.util.spec_from_file_location("doctor", at); d = importlib.util.module_from_spec(spec); spec.loader.exec_module(d); d.SHORT = True
@@ -209,7 +314,7 @@ def speed():
     mid = [sorted(x)[3] for x in zip(*rows)]; print("7 rounds of 400, middle one, ms: 45 parts asked directly %.3f, through the door %.3f, busy %.3f, one part %.3f" % tuple(mid)); check("a round of all parts costs less than 5 ms", mid[1] < 5, mid); return s
 
 
-ALL = dict(safe=safe, start=start, files=files, doctor=doctor, speed=speed)
+ALL = dict(safe=safe, start=start, files=files, held_habits=held_habits, held_settings=held_settings, half_emoji=half_emoji, left_out=left_out, held_layouts=held_layouts, held_calendar=held_calendar, full_disk=full_disk, doctor=doctor, speed=speed)
 if __name__ == "__main__":
     args = sys.argv[1:]; mine, ways = [a for a in args if a in REAL], [a for a in args if a in WAYS]
     if mine or ways or not args or "every" in args: every(mine or list(REAL) if "every" in args or mine else [n for i, n in enumerate(REAL) if i % 6 == 0], ways or WAYS)
