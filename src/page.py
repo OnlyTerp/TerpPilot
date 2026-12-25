@@ -1310,7 +1310,7 @@ class Page(Window):
         no = (overlay.notice(self.body) or {}).get("no")
         no = no if no and inside(no["at"], over) else None      # a notice somewhere else on the page is not what is in the way
         for r in ([no] if no else []) + (overlay.closer(self.body, over) if popups else []):
-            if FIRST.search(r["label"]) or STRONG.search(r["label"]):
+            if FIRST.search(r["label"]) or STRONG.search(r["label"]) or overlay.AGREES.match(r["label"]):
                 continue
             try:
                 what = self.lying(over)         # first, because it takes a moment, and between looking and pressing there must be none

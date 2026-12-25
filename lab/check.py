@@ -127,6 +127,7 @@ def files(top=TOP):
 
 
 TESTS.append("byname_test.py"); STRICT.add("byname")
+TESTS.append("notices_test.py"); STRICT.add("notices")          # what is pressed away on a web page, and what never is
 TESTS.append("lesson_test.py"); STRICT.add("lesson")          # its page, desk and whole parts need Chrome and a hidden desktop
 
 
