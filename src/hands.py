@@ -130,7 +130,7 @@ class Hands:
 
     def rpc(self, method, params):
         with self.lock:
-            if self.p.poll() is not None:
+            if not self.p or self.p.poll() is not None:          # none: it could not be started, or this is being closed
                 self.again()
             try:
                 return self.trade(method, params)

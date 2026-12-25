@@ -132,12 +132,17 @@ def without():
         native.titles, native.shape = lambda: [(7, os.getpid(), "Order Desk"), (8, os.getpid(), "Behind")], lambda h: (10, 20, 810, 620, h == 8, 0); s.desktop.only = None; s.desktop.own = None; s.desktop.mine = lambda pid: False
         found = [(x["window_id"], x["title"], x["minimized"], bool(x["app_name"])) for x in s.desktop.windows()]; check("Windows itself says which windows are open", found == [(7, "Order Desk", False, True), (8, "Behind", True, True)], found)
         s.desktop.current = lambda: pilot.Window(s.hands, os.getpid(), 7)
+        asked = lambda: [m for m in got("claude") if not str(m.get("what")).startswith("Warm up")]          # the next conversation is warmed up in the background, at any moment
         for step in dict(do="click", id=5), dict(do="set", name="City", value="Rome"), dict(do="key", keys="ctrl+s"), dict(do="open", app="Paint the town"):
-            n = len(got("claude")); how(steps=[step, dict(do="done", say="Done.")]); r = ask(s, "press the button"); check(f"{step['do']}: says what is missing and how to get it, at once", r[0] == "fail" and r[1].startswith(hands.MISSING) and len(got("claude")) == n + 1, r)
+            n = len(asked()); how(steps=[step, dict(do="done", say="Done.")]); r = ask(s, "press the button"); check(f"{step['do']}: says what is missing and how to get it, at once", r[0] == "fail" and r[1].startswith(hands.MISSING) and len(asked()) == n + 1, r)
         how(); r = ask(s); check("and the next question is answered", r[1] == "Fine.", r)
         at.parent.mkdir(); at.write_text(""); os.chmod(at, 0o600); s.hands.started = -99; check("it is there and does not start: that is something else", s.hands.call("click", x=1, y=1)["text"] == hands.BROKEN, s.hands.lack)
         hands.DRIVER = at; check("one that failed just now is not started over and over", not s.hands.call("click", x=1, y=1)["ok"]); s.hands.started = -99; r = s.hands.call("click", x=1, y=1); check("installed meanwhile: it works without a new start", r["ok"] and not s.hands.lack, r)
-        [p.kill() for p in kids("driver")]; hands.DRIVER = usual; at.unlink(); time.sleep(.2); r = s.hands.call("click", x=1, y=1); check("taken away while TerpPilot runs: said the same way", r["text"] == hands.MISSING, r); return s
+        [p.kill() for p in kids("driver")]; hands.DRIVER = usual; at.unlink(); time.sleep(.2); r = s.hands.call("click", x=1, y=1); check("taken away while TerpPilot runs: said the same way", r["text"] == hands.MISSING, r)
+        gone = hands.Ready("gone", at); gone.close()
+        try: gone.call("click", x=1, y=1); why = None
+        except Exception as e: why = e
+        check("a step that is still under way when it closes ends as it does with a driver", type(why) is RuntimeError, repr(why)); return s
     finally: app.Hands, hands.DRIVER, (native.titles, native.shape) = hands.Ready, usual, listed
 
 
