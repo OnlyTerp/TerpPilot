@@ -112,7 +112,7 @@ class Addon:
             some = linked(section(section(source(answer.json()), language), "Synonyms", 0), word)
             groups = [list(dict.fromkeys(sum(groups, []) + some))] if some else groups
         if not groups:
-            raise Missing(f"Wiktionary lists no synonyms for \"{word}\"")
+            raise Missing(f"I found no synonyms for \"{word}\" that I can read on its page in Wiktionary")
         groups = [g[:8 if len(groups) == 1 else 4] for g in groups[:3]]
         return f"Other words for {word}: " + "; in another meaning ".join(", ".join(g) for g in groups) + "." + FROM
 
