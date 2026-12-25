@@ -85,6 +85,8 @@ In Counter-Strike 2 and Dota 2 it knows your numbers the same way: "How much hea
 
 ## It plans the steps
 
+There’s no fixed number of turns for a job you give TerpPilot here. It keeps going as long as it sees progress. It can wait for a slow app or another player. If nothing changes after several attempts, it stops and tells you what it could check. A move alone won’t count as finishing a chess game.
+
 More about this: [Working in your apps](APPS.md).
 
 - "Add an order for Ada, two brass gears, high priority, gift wrapped."
@@ -142,6 +144,10 @@ More: [Drawing and teaching](DRAW.md).
 - "Erase that."
 
 ## It gets others to work
+
+Try “Watch my sessions until I tell you to stop” or “Handle my sessions while I’m gone.” TerpPilot checks the connected apps locally between changes. If they stop answering, it waits up to a minute between checks until they come back. It can take another request meanwhile. For a single app, try “Watch this window until I say stop.” If the page changes to another address, it stops watching.
+
+You can have one watch at a time. The bar shows when it’s watching. Say or type **Stop**, press **Stop** on the bar, or hang up to end it. If the call goes quiet and ends by itself, the watch stays with the running app. Quitting TerpPilot clears it. An approval still needs your answer.
 
 More: [Agents: yours, and its own](TEAM.md).
 

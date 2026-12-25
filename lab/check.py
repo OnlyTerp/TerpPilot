@@ -419,6 +419,8 @@ TESTS.insert(14, "undodeep_test.py"); STRICT.add("undodeep")
 TESTS += ["launch_test.py", "sight_test.py rules", "strokes_test.py rules"]
 TESTS += ["idle_test.py", "field_test.py"]
 TESTS += ["been_test.py", "scribe_test.py", "truth_test.py"]
+TESTS.append("horizon_test.py")
+ELSEWHERE["horizon_page"] = "Chrome and a hidden desktop"
 TESTS.append("agentlog_test.py"); STRICT.add("agentlog")
 TESTS.append("elsewhere_test.py")          # the stand-in for Windows: it is for Linux, and here it only says so
 TESTS += [p.name for p in LAB.glob("publicgate_*.py")]          # only in the workshop: the public copy has no copy to build

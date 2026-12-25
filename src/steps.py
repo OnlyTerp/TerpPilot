@@ -94,6 +94,8 @@ def short(line):
             return dict(do=do, to=value)
     if do == "look" and not rest:
         return dict(do=do)
+    if do == "look" and rest == "wait":
+        return dict(do=do, wait=True)
     if do == "done":
         expect, say = checks(rest)
         return dict(do=do, expect=expect, **(dict(say=say) if say is not None else {}))
@@ -151,6 +153,8 @@ def brief(step):
         out = f"point {q(str(step['target']))} " + (str(step["id"]) if "id" in have else ",".join(map(str, step["at"])))
     elif do == "look" and not have:
         out = "look"
+    elif do == "look" and have == {"wait"} and step["wait"] is True:
+        out = "look wait"
     elif do in ("ask", "fail", "answer") and have == {"say"}:
         out = do + say
     elif do == "think" and have == {"needs"}:

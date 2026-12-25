@@ -70,6 +70,7 @@ import dictate
 import door
 import effects
 import held
+import horizon
 import late
 import line
 import meter
@@ -102,7 +103,7 @@ from desktop import Desktop
 from ears import Ears
 from likely import Around
 from hands import Hands
-from pilot import Halt, TerpPilot, Stop, full
+from pilot import LOCAL_TURNS, Halt, TerpPilot, Stop, full
 from memory import Memory
 from voice import ABOUT, CAN, EARS, HELP, RUNS_ON, VOICES, plainly
 
@@ -255,6 +256,7 @@ def narrates(s):
 class Session:
     """Everything behind one call window."""
     waking, gone = None, False              # the thread that fetches the thinker; is all of this over
+    standing = None                # an explicit request to watch until Stop, in this session only
     wake, idle, soon = None, 0, -99         # see wake.py; the seconds of silence for this call if it is a short one, and when one was begun that is not up yet
     lastly, rest = "", None         # the last thing it was given to say, for "say that again"; what he did not hear of it because he cut in
     unseen = ()                         # what rang while others saw his screen and what it was about, for when that is over
@@ -358,6 +360,7 @@ class Session:
         self.searcher = None
         self.terppilot, self.goals = TerpPilot(self.hands, up["brain"], self.approve, self.on_step), 0
         self.terppilot.host, self.terppilot.mend = self.host, self.mend
+        self.terppilot.renew = self.next_planner
         self.terppilot.memory = self.host.addons.get("memory")
         self.memory = self.terppilot.memory or Memory(self.host)       # left out as an add-on, it still keeps what he asks it to, and nothing learned is used
         sent.BOOK.session = self
@@ -578,7 +581,7 @@ class Session:
         self.push(t="note", text="Written down for whoever builds me")
         self.log("feedback", text=text)
         try:
-            self.voice.know("What the user just said is already written down for whoever builds you, together with what happened. One or two words are enough.")
+            self.voice.know("Feedback recorded for whoever builds you. No setting or approval rule changed. If you speak, say only that you noted the feedback.")
         except RuntimeError as e:
             self.log("note", text=str(e))
 
@@ -764,6 +767,22 @@ class Session:
                 self.log("note", text=str(e))
         self.seen_front = now
 
+    def next_planner(self):
+        """Start the next turn with room for a full view. Do not replay
+        anything, including a warm-up. Keep the same tools and approvals."""
+        mine = self.terppilot
+        old, setup, addons = mine.brain, parts.now(), self.host.addons
+        if mine.halted or mine.gone():
+            return False
+        fresh = brains.make("brain", instructions(addons, setup), setup=setup)
+        with mine.busy:
+            changed = old is not mine.brain or setup is not parts.now() or addons is not self.host.addons
+            keep = not (changed or mine.halted or mine.gone())
+            if keep:
+                mine.brain, mine.sent, self.goals = fresh, 0, 0
+        (old if keep else fresh).close()
+        return keep
+
     def refresh(self):
         """Swap in a planner with a clean memory, between goals."""
         mine = self.terppilot                      # another program's can stand in its place by the time the new one is ready
@@ -933,6 +952,13 @@ class Session:
             if call is None or call == self.call:
                 self.finish(why, **(dict(kept=True) if kept else {}))
 
+    def after_silence(self, why):
+        """Close the microphone as usual. Only a standing order survives silence."""
+        if not self.standing:
+            return self.end(why)
+        with self.door:
+            self.finish(why, kept=bool(self.standing))
+
     def finish(self, why, kept=False):
         """kept: he did not end it, so what he asked for goes on."""
         if self.state != "live":
@@ -1041,12 +1067,12 @@ class Session:
             still = time.time() - self.moved
             if extras.those(self.host, "there"):
                 if time.time() - self.his > COMPANY:        # what is told about the teammate is not him
-                    return self.end("Nobody spoke for two hours, so I hung up.")
+                    return self.after_silence("Nobody spoke for two hours, so I hung up.")
             elif self.idle and self.idle < still < 60 * n and not (self.speaking or self.pending or self.terppilot.roll.on or not self.jobs.empty() or self.host.busy()):       # hanging up ends what goes on in front of him, a lesson for one
-                return self.end("Nobody spoke, so I hung up.")
+                return self.after_silence("Nobody spoke, so I hung up.")
             elif (over := still - 60 * n) > 10 or over > 0 and time.perf_counter() - self.wrote > 4:     # he may be in the middle of a sentence. A television talks on for ever
                 heard = time.time() - self.his < 60 * n                 # somebody talks, or a television does
-                return self.end(f"Nobody {'asked me anything' if heard else 'spoke'} for {'three' if n == 3 else f'{n:g}'} minute{'s' * (n != 1)}, so I hung up.", **(dict(kept=True) if self.routine() else {}))       # "wait ten minutes" is silence that he asked for
+                return self.end(f"Nobody {'asked me anything' if heard else 'spoke'} for {'three' if n == 3 else f'{n:g}'} minute{'s' * (n != 1)}, so I hung up.", **(dict(kept=True) if self.standing or self.routine() else {}))       # "wait ten minutes" is silence that he asked for
             self.ask_plan(180)
             gone = time.monotonic() - self.counted
             if self.pending:
@@ -1759,7 +1785,7 @@ class Session:
 
     def begins(self):
         """He starts to say something. A model on his own PC reads slowly, so it gets the window now, and only his words once he has said them."""
-        if self.mode == "count":                # no word for a model
+        if self.mode == "count" or self.standing:       # a watch is no reason to read the foreground
             return
         with self.lane:
             if self.head and self.head.idle:
@@ -1773,7 +1799,7 @@ class Session:
     def rests(self):
         """Nothing to do for a moment. A model on his own PC reads the window now, so that his next words are all it still has to read."""
         with self.lane:
-            if (self.alone and self.state == "live" and self.mode != "hold" and not (self.active or self.pending or self.head or self.his_part()) and self.jobs.empty()
+            if (self.alone and self.state == "live" and self.mode != "hold" and not (self.standing or self.active or self.pending or self.head or self.his_part()) and self.jobs.empty()
                     and getattr(self.terppilot.brain, "slow", False)):
                 self.head = Head("")
                 self.head.idle = not self.ears.talking
@@ -2565,11 +2591,11 @@ class Session:
 
     def at_work(self):
         """Is there anything that a typed stop, or Escape twice, could end?"""
-        return bool(self.active or self.pending or self.trying or self.part() or self.his_part() or not self.jobs.empty() or self.alone and self.speaking or self.dictation.on or self.terppilot.roll.on or self.ringing or self.host.busy())
+        return bool(self.standing or self.active or self.pending or self.trying or self.part() or self.his_part() or not self.jobs.empty() or self.alone and self.speaking or self.dictation.on or self.terppilot.roll.on or self.ringing or self.host.busy())
 
     def running(self, text):
         """Is there anything that these words could end? A teammate that an add-on has at work beside the PC, and a video he follows, count only for a plain stop, and only when there is no job. So does a PC about to shut down."""
-        return bool(self.active or self.pending or self.part() or self.his_part() or (words.is_stop(text) or words.stops_all(text)) and self.routine() or not self.terppilot.roll.on and (words.is_stop(text) or words.stops_all(text)) and (extras.those(self.host, "busy") or self.followed() or "system" in self.host.addons and self.host.system.busy()))
+        return bool(self.standing or self.active or self.pending or self.part() or self.his_part() or (words.is_stop(text) or words.stops_all(text)) and self.routine() or not self.terppilot.roll.on and (words.is_stop(text) or words.stops_all(text)) and (extras.those(self.host, "busy") or self.followed() or "system" in self.host.addons and self.host.system.busy()))
 
     def routine(self):
         """A routine is going on, perhaps in a step that only waits: then nothing else shows that there is something to stop."""
@@ -2587,8 +2613,12 @@ class Session:
         spare = [a for a in beside if a is not self.terppilot.serving] if job and not (quiet or everybody) else []
         if self.alone:
             self.voice.hush()
-        self.epoch += 1             # drops anything still waiting or thinking. First, so that what is just beginning sees it too
-        self.terppilot.halted = True
+        with self.lane:
+            self.epoch += 1             # invalidate work in flight before accepting another job
+            self.terppilot.halted = True
+            watch, self.standing = self.standing, None
+        if watch and not self.active and not quiet:
+            self.push(t="result", status="stopped", text="Stopped watching.", ms=0)
         self.unasked()
         self.terppilot.roll.stop()
         self.dictation.drop()
@@ -3185,14 +3215,16 @@ class Session:
 
     def carry_out(self):
         while True:
-            self.job = epoch, goal, talk, upto = self.jobs.get()
+            watch = getattr(self, "standing", None)
+            self.job = epoch, goal, talk, upto = watch.next_job(self) if watch else self.jobs.get()
+            returning = upto if isinstance(upto, horizon.Watch) else None
             if isinstance(upto, begun.Part):    # he is still saying the rest
                 self.first_parts(epoch, talk, upto)
                 continue
             early = isinstance(upto, int)       # the voice has not passed this on yet
             head = upto if isinstance(upto, Head) else None                 # he may not be done talking
             errand = upto if isinstance(upto, queue.Queue) else None        # typed, from a routine, or another program's: works without a call too
-            if epoch != self.epoch or self.state != "live" and not errand and not self.goes_on:
+            if epoch != self.epoch or self.state != "live" and not (errand or returning or self.goes_on):
                 if early:
                     self.tried_it(goal, upto, None)
                 if errand:
@@ -3208,14 +3240,14 @@ class Session:
             if errand and not errand.begin():
                 errand.put(dict(status="stopped", say="Stopped before it began."))
                 continue
-            self.terppilot.gone = lambda: epoch != self.epoch or bool(errand and (errand.late or errand.off))
-            ours = None if errand else self.takes(goal, early)          # what of it was done while he was still talking
+            self.terppilot.gone = lambda epoch=epoch, errand=errand: epoch != self.epoch or bool(errand and (errand.late or errand.off))
+            ours = None if errand or returning else self.takes(goal, early)          # what of it was done while he was still talking
             sent.BOOK.begin(goal)
             self.active, self.pondering = None if head and not self.alone else goal, False         # with a voice service nobody knows yet whether it is a request
             if not early and not head:
                 self.push(t="working", text=goal)
             start, more = time.perf_counter(), head     # more: he may still go on with it
-            if not (head or early or errand):
+            if not (head or early or errand or returning):
                 self.going = more = Head(goal)
                 more.ended = self.asked[0]
                 more.hold = more.ended + rest_of(goal)
@@ -3226,20 +3258,35 @@ class Session:
             slow.daemon = True
             had = getattr(self.terppilot, "steps", ())     # those of the request before this one
             before = ours.earlier if ours else getattr(undo.past(self.host), "last", 0)      # and its number, see offers()
-            if not head:                        # otherwise once he is done talking
+            if not head and not returning:      # a watch doesn't need to announce each check
                 slow.start()
             try:
                 about, went = getattr(errand, "window", None), getattr(errand, "turn", None)
+                # Only the owner at this PC can ask for open-ended work.
+                turns = 8 if early or errand and (errand.waits or getattr(errand, "phone", False)) else LOCAL_TURNS
 
                 def go():
                     ready = getattr(about, "ready", None)       # a watch knows more than the window: which tab, and whether it is still so
+                    mode = horizon.watching(goal) if turns is LOCAL_TURNS else ""
+                    if returning and returning.error:
+                        return dict(status="fail", say=returning.error + " I stopped watching.")
+                    if mode and getattr(self, "standing", None) and returning is None:
+                        return dict(status="ask", say="I'm already watching. Stop that first?")
+                    if mode == "sessions" and "agents" not in self.host.addons:
+                        return dict(status="fail", say="I can't watch your sessions without the connection to your agents.")
                     try:
-                        page = ready(self.desktop) if ready else self.desktop.known(about) if about else self.desktop.current()
+                        if returning:
+                            page = returning.page
+                        elif mode == "sessions":
+                            page = None
+                        else:
+                            page = ready(self.desktop) if ready else self.desktop.known(about) if about else self.desktop.current()
                     except (pc.Trouble, Stop) as e:
                         return dict(status="error", say=plain.failed(e))
                     if about and not page:          # what was wanted for that window is not done in another one
                         return dict(status="error", say="The window this was for is gone, so I did nothing.")
-                    return self.terppilot.run(goal, page, 8, self.desktop, [f"{who}: {t}" for who, t in talk if t], early, **(dict(went=went) if went else {}), **(dict(begun=ours) if ours else {}),
+                    return self.terppilot.run(goal, page, turns, self.desktop, [f"{who}: {t}" for who, t in talk if t], early, **(dict(went=went) if went else {}), **(dict(begun=ours) if ours else {}),
+                                           **(dict(returning=returning) if returning else {}),
                                            **(dict(head=lambda known: self.all_said(head, known, slow)) if head else {}), **(dict(late=lambda: self.went_on(more)) if more else {}),
                                            **(dict(second=lambda: self.right_words(more)) if more and not self.alone and (head or upto == "whole") else {}))
                 if not ours:
@@ -3275,6 +3322,20 @@ class Session:
                     self.push(t="job", text=goal)
                 if r["status"] == "think":
                     r = self.drawn(goal, dict(r, say=self.think(goal, talk, r.get("needs")), status="answer"))
+                if r["status"] in ("done", "answer") and r.get("steps") and all(step.get("do") == "feedback" for step in r["steps"]):
+                    if re.search(r"\b(?:ask\w*|approv\w*|confirm\w*|permission\w*|questions?)\b", goal, re.I):
+                        r = dict(r, status="answer", say="I noted your feedback. Your approval settings haven't changed.", quick=False)
+                mode = horizon.watching(goal) if turns is LOCAL_TURNS else ""
+                if mode and r["status"] in ("waiting", "done", "answer") and not horizon.chess(goal, self.terppilot.window, ()) and (returning or not getattr(self, "standing", None)):
+                    try:
+                        onward = horizon.Watch(epoch, goal, mode, self, returning)
+                    except Exception:
+                        r = dict(r, status="fail", say="I could not keep watching that " + ("set of sessions." if mode == "sessions" else "window."))
+                    else:
+                        with self.lane:
+                            if epoch == self.epoch and not self.terppilot.halted:
+                                self.standing = onward
+                                r = dict(r, status="watching", say=r["say"] if returning else onward.line + ". Say Stop when you're done.")
                 if not r.get("turn"):
                     r = door.ask(self.host, "hello", "helped", r, other=r, right=lambda x: isinstance(x, dict) and "say" in x)
             except Exception as e:
@@ -3296,6 +3357,8 @@ class Session:
                 if early and self.trying and self.dealt is not self.job:
                     self.tried_it(goal, upto, r)
             slow.cancel()
+            if returning and getattr(self, "standing", None) is returning:
+                self.standing = None       # an error, a refusal or an unanswered question ends the watch
             if ours:
                 ours.over = ours.held = True    # its steps are among those of this request now
             start = head and head.sure or start
@@ -3316,7 +3379,8 @@ class Session:
             self.log("trace", goal=privacy.scrub(goal)[:80], **(dict(whole=goal) if len(goal) > 80 else {}), way="here" if early and upto < 0 else "early" if early else "reflex" if r.get("calls") == 0 else "brain", last_word=since(self.wrote), passed_on=since(came), started=since(start),
                      acted=since(start + r["first_action_ms"] / 1000) if r.get("first_action_ms") else None, finished=since(start + took / 1000), status=r["status"], **(dict(begun=since(ours.parts[0].at)) if ours else {}), **(dict(rounds=self.terppilot.clock) if r.get("calls") else {}))
             self.active, self.outcome = None, (time.time(), sent.SHUT if (shut := sent.BOOK.here()) else privacy.scrub(goal)[:200], sent.SHUT if shut else "(not kept)" if self.hush else privacy.scrub(str(r["say"]))[:200], took)
-            self.moved = self.moved if errand else time.time()          # quiet begins after his work, not during it
+            if not (errand or returning):        # a background change must not keep his microphone open
+                self.moved = time.time()
             self.latest = (goal, more.ended if more else self.asked[0]) if r["status"] in ("done", "unproven", "unverified", "answer") and not stopped and not errand else None
             self.goals += 1
             if r["status"] != "turn":
@@ -3353,6 +3417,8 @@ class Session:
                 self.refresh()
             else:
                 self.rests()
+            if (ongoing := getattr(self, "standing", None)) and ongoing.epoch == self.epoch and self.jobs.empty():
+                self.push(t="working", text=ongoing.line + ". Say Stop to finish.")
 
     def halfway(self, n):
         """What he hears after a stop, when n steps had run."""
