@@ -1295,9 +1295,10 @@ class Count:
     def hush(self):
         """He talks. What was not said to its end by then is said with the next one."""
         waiting = list(self.voice.saying)
-        rest = " ".join(x[1] for x in waiting[max((i for i, x in enumerate(waiting) if x[2]), default=0):])
+        at = max((i for i, x in enumerate(waiting) if x[2]), default=0)
+        told, rest = (" ".join(x[1] for x in some) for some in (waiting[:at], waiting[at:]))
         with self.lock:
             if waiting or not self.cut:                 # hushed twice for the same words: the first time counts
-                self.unsaid = {k: x for k, x in self.unsaid.items() if x in rest or x not in self.back}       # the last one may be in its cell and not with the voice yet
+                self.unsaid = {k: x for k, x in self.unsaid.items() if x in rest or x not in self.back or waiting and x not in told}       # the last one may be in its cell and not with the voice yet, and a long one may be said in two halves
             self.cut = self.cut or bool(waiting)
         self.voice.hush()
