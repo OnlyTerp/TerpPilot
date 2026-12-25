@@ -34,6 +34,7 @@ FILES = [("calls", "call logs", True), ("agents.jsonl", "what other programs did
          ("private.txt", "apps and sites to leave alone", False), ("agents.key", "the key for other programs, while that switch is on", False), ("callers.json", "which programs you let in", True), ("addons-read.json", "how each added add-on was when you switched it on", False), ("claude.key", "the key with which Claude Code asks him something, while that switch is on", False), ("obs.key", "the password of OBS", True), ("stream.json", "where you stream", True), ("words.txt", "your own list of words", False), ("games.txt", "programs you called a game, or not one", False), ("gaming.json", "how loud a game was, and whether pop-ups were on, before I changed it", False), ("choices.json", "which model each source last used", False),
          ("learned", "how many of the first tips are done", False), ("hints.json", "which tips he has had", False), ("shell.json", "where the bar sits", False), ("captions.json", "how large and how high captions stand", False), ("port", "where other programs reach me on this PC, when the usual port was taken", False), ("shell-*", "the bar's own browser profile", False),
          ("window", "the same, without Electron", False), ("news.json", "which version of me is the newest, and when I looked", False), ("changed", "my own files that you had changed, from before an update", False), ("windows.json", "how your Windows settings were before I changed them", False), ("addons", "add-ons he put there", False)]
+FILES.append(("weather.json", "your town, for the weather", True))
 FILES.append(("deaf.json", "which programs hear keys only in a way of their own", True))
 FILES.append(("games.key", "the key with which your games tell me your numbers", True))
 FILES.append(("backups", "the plans for your backups, which stop with them", True))
@@ -287,8 +288,9 @@ def tidy(data, days):
 def leaves(setup=None):
     """What leaves this PC, for saying out loud. The settings page says the same."""
     s = setup or parts.now()
-    if parts.stays(s) and not s["addons"].get("extra") and not parts.addons(["servers"], s):
-        return "Nothing. The model, the voice and the ears are all on this PC." + (" Only when you ask for the weather, the town goes to Open-Meteo.com." if parts.addons(["weather"], s) else "")
+    if parts.stays(s) and not s["addons"].get("extra") and not parts.addons(["servers", "workers"], s):
+        asks = [what for name, what in dict(weather="the town goes to Open-Meteo.com for the weather", renew="GitHub is asked for a new version of me").items() if parts.addons([name], s)]
+        return "Nothing. The model, the voice and the ears are all on this PC." + (f" Only when you ask for it, {', and '.join(asks)}." if asks else "") + " A calendar you connected is fetched from its own service." * bool(parts.addons(["agenda"], s))
     return parts.leaves(s) + " Password boxes and private apps are never read."
 
 
