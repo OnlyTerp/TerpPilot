@@ -276,6 +276,17 @@ class HyprKeys:
     def _say(self, *words: str) -> bool:
         return _out(["hyprctl", *words]).strip() == "ok"
 
+    def _has_stale(self, down: str, up: str) -> bool:
+        try:
+            binds = json.loads(_out(["hyprctl", "binds", "-j"]) or "[]")
+        except (ValueError, TypeError):
+            return False
+        want = {down, up}
+        return any(
+            isinstance(b, dict) and (b.get("description") in want or b.get("arg") in want)
+            for b in binds
+        )
+
     def bind(self, name: str, combo: str) -> str:
         if self.sock is None:
             self._listen()
@@ -283,11 +294,16 @@ class HyprKeys:
         old_keys = " ".join(self.MODS[m] for m in mods) + ", " + _xkb(key)
         lua_keys = " + ".join([self.MODS[m] for m in mods] + [_xkb(key)])
         down, up = f"terppilot-{name}-down", f"terppilot-{name}-up"
+        stale = self._has_stale(down, up)
         for way in (False, True) if self.lua is None else (self.lua,):
             if way:
+                if stale:
+                    self._say("eval", f"hl.unbind({json.dumps(lua_keys)})")
                 ok = (self._say("eval", f"hl.bind({json.dumps(lua_keys)}, hl.dsp.event({json.dumps(down)}), {{ description = {json.dumps(down)} }})")
                       and self._say("eval", f"hl.bind({json.dumps(lua_keys)}, hl.dsp.event({json.dumps(up)}), {{ release = true, transparent = true, description = {json.dumps(up)} }})"))
             else:
+                if stale:
+                    self._say("keyword", "unbind", old_keys)
                 ok = self._say("keyword", "bind", f"{old_keys}, event, {down}") and self._say("keyword", "bindrt", f"{old_keys}, event, {up}")
             if ok:
                 self.lua = way

@@ -229,8 +229,6 @@ def run(window: bool = True, quiet: bool = False, fake: str = "") -> int:
     log.info("start %s window=%s", __version__, window)
     for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(s, lambda *_: app.quit())
-    app.start()
-    ready.set()
     try:
         if window:
             try:
@@ -241,8 +239,10 @@ def run(window: bool = True, quiet: bool = False, fake: str = "") -> int:
                 app.parts.problems["window"] = f"it did not start ({type(e).__name__})"
                 log.error("window: %s", trace(e))
                 print("There is no window: " + sentence(str(e)) + " TerpPilot goes on without it.", file=sys.stderr)
-            if face:
-                face.run()                                  # until quit
+        app.start()
+        ready.set()
+        if face:
+            face.run()                                  # until quit
         while not app.over.wait(.5):                        # short waits, so that signals are heard
             pass
     finally:

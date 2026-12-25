@@ -151,6 +151,29 @@ def test_hyprkeys_bind_and_unbind(monkeypatch, lua):
         assert said[-1] == ("keyword", "unbind", "CTRL ALT, l")
 
 
+@pytest.mark.parametrize("lua", (False, True))
+def test_hyprkeys_clears_stale_binds(monkeypatch, lua):
+    said = []
+
+    def say(self, *args):
+        said.append(args)
+        return args[0] == ("eval" if lua else "keyword")
+
+    monkeypatch.setattr(h.HyprKeys, "_listen", lambda self: setattr(self, "sock", object()))
+    monkeypatch.setattr(h.HyprKeys, "_say", say)
+    monkeypatch.setattr(h.HyprKeys, "_has_stale", lambda self, down, up: True)
+    k = h.HyprKeys(lambda name, down: None)
+    assert k.bind("talk", "ctrl+alt+l") == "ctrl+alt+l"
+    if lua:
+        unbind_idx = said.index(("eval", 'hl.unbind("CTRL + ALT + l")'))
+        bind_idx = next(i for i, a in enumerate(said) if a[0] == "eval" and "hl.bind(" in a[1])
+        assert unbind_idx < bind_idx
+    else:
+        unbind_idx = said.index(("keyword", "unbind", "CTRL ALT, l"))
+        bind_idx = said.index(("keyword", "bind", "CTRL ALT, l, event, terppilot-talk-down"))
+        assert unbind_idx < bind_idx
+
+
 def test_lines_for_a_config_file(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     assert h.lines("sway", "ctrl+alt+l", "terppilot") == ["bindsym Ctrl+Mod1+l exec terppilot talk"]
