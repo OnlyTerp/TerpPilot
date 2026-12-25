@@ -309,6 +309,8 @@ def no_way():
     app.line.sees([away]); check("  while none can be seen from here that stays, also when everything runs", app.line.blind)
     look, app.line.outside = app.line.outside, lambda *a: True; app.line.sees([own]); still = app.line.blind; app.line.sees([own, away]); app.line.outside = look; check("  and once one is seen it waits for the internet again, as ever", still and not app.line.blind)
     app.line.socket.create_connection, app.line.blind = real, False
+    look, app.line.outside = app.line.outside, lambda *a: True; app.line.blind = True; app.missing = lambda *_: []; s, seen, last, _ = rig([], {}, dict(brain=dict(use="claude"), voice=dict(use="none"))); s.prepare()
+    check("  that look is taken as soon as everything runs", bool(last("ready")) and until(lambda: not app.line.blind, 5)); app.line.outside, app.line.blind = look, False
     s, seen, last, _ = rig([], {}, dict(brain=dict(use="local", model="m", address="http://127.0.0.1:9/v1"), thinker=dict(use="claude"), voice=dict(use="chatgpt"))); app.missing = lambda *_: [away, parts.VOICE]; s.pause = lambda n: s.closed.set(); s.prepare()
     check("the model that plans is on this PC: no internet for the rest holds it up", bool(last("ready")) and not last("broken"), seen)
     s, seen, last, _ = rig([], {}, dict(brain=dict(use="local", model="m", address="http://127.0.0.1:9/v1"), thinker=dict(use="claude"))); app.missing = lambda *_: [parts.where(parts.now()["brain"]), away]; s.pause = lambda n: s.closed.set(); s.prepare()
