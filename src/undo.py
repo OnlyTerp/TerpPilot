@@ -9,6 +9,7 @@ import errno
 import os
 import re
 import shutil
+import stat
 import threading
 import time
 from types import SimpleNamespace as Deed
@@ -813,12 +814,19 @@ def carry(b, a):
     except OSError as e:
         if e.errno != errno.EXDEV:      # another drive: only there it has to be copied
             raise
+    mark = os.path.isfile(b) and not os.stat(b).st_mode & stat.S_IWRITE         # read-only: Windows removes no such file, so he had it twice. It gets the mark again, wherever it is then
     try:
+        if mark:
+            os.chmod(b, stat.S_IREAD | stat.S_IWRITE)
         shutil.move(b, a)
     except OSError:
         if os.path.isfile(b) and os.path.isfile(a):         # it could not go from there, so the copy is one too many
             os.remove(a)
         raise
+    finally:
+        if mark:
+            with contextlib.suppress(OSError):
+                os.chmod(b if os.path.exists(b) else a, stat.S_IREAD)
 
 
 def files(host, pairs, said, ask=None, **more):

@@ -169,6 +169,22 @@ def still_open(far):
     ok = "open in another program" in r["say"] and to.exists() and not was.exists(); go("undo that"); return ok and names() == start
 check("a moved file that is open: no second copy of it, and once closed it goes back", lambda: still_open(False))
 check("the same, from another drive", lambda: still_open(True))
+def read_only():
+    """From another drive, and marked read-only: Windows removes no such file. That is played as well, so that it is the same everywhere."""
+    P, was, to, real = S.terppilot.past, D / "Downloads/song.mp3", D / "Documents/song.mp3", (os.rename, os.unlink, os.remove); P.begin(); os.rename(was, to); os.chmod(to, 0o444); undo.files(S.host, [(was, to)], "1 file that Codex moved", "Put it back")
+    def far(a, b, *more, **k): raise OSError(18, "another drive")
+    def marked(do):
+        def gone(path, *a, **k):
+            if os.path.exists(path) and not os.stat(path).st_mode & 0o200: raise PermissionError(13, "Access is denied")
+            return do(path, *a, **k)
+        return gone
+    os.rename, os.unlink, os.remove = far, *map(marked, real[1:])
+    try: go("undo that")
+    finally: os.rename, os.unlink, os.remove = real
+    ok = was.exists() and not to.exists() and not was.stat().st_mode & 0o200; [os.chmod(x, 0o666) for x in (was, to) if x.exists()]
+    if to.exists(): os.remove(to)
+    return ok and names() == start
+check("a read-only file from another drive: it goes back, once, and is still read-only", read_only)
 def silent(): S.terppilot.past = undo.Past(); go("volume to 60"); r = S.steps(sysdo(act="file", n=9, how="open")); S.steps(dict(do="pc", act="pause")); r = go("undo that"); return his[0] == 60 and r["say"]
 pc.media = lambda act: played.append(act); pc.playing = lambda: dict(playing=not played or played[-1] == "play"); played = []
 check("pause, undo that: it plays on, and nothing older is touched", lambda: silent() and played == ["pause", "play"])
