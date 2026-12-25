@@ -165,6 +165,7 @@ class Window:
 
     def __init__(self, *rows, title="Example", **more):
         self.at, self.title, self.painted, self.options = dict(window_id=1, pid=1), title, {}, {}
+        self.term = None                        # it is no terminal
         rows = [dict(dict(id=n, role="Text", label="", value="", selected=False, enabled=True), **(dict(label=r) if isinstance(r, str) else r)) for n, r in enumerate(rows, 1)]
         self.rows = {r["id"]: r for r in rows if r["role"] != "Text"}
         self.labels = [r["label"] for r in rows if r["role"] == "Text"]

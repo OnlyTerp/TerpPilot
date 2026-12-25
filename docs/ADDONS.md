@@ -153,7 +153,7 @@ They are off until you switch them on. [GALLERY.md](GALLERY.md) has all of them,
 | `headlines` | *What is in the news?* | Reads the feeds of the publishers you chose, and says who wrote what |
 | `house` | *Are any lights on?* *Turn off the kitchen light.* | Your own Home Assistant. Asks before each change, and only reads locks, garages and alarms |
 | `phone` | *Send this address to my phone.* | Through ntfy. You see all of it first. Needs a topic that only your account may read |
-| `hub` | *Which pull requests wait for me?* | GitHub, reading only, with a key of yours that can only read |
+| `hub` | *Are there any pull requests waiting for me?* | GitHub through its own program gh, with the account that is signed in there. It writes only after your yes |
 | `air` | *How is the air quality in Lisbon?* | Also UV and pollen, pollen only in Europe and in the season. A forecast by CAMS from Open-Meteo.com, free for private use. It gets the town and roughly where it is. Set yours in the options, or name one |
 
 What they keep is in `data/addons-data/NAME`, not encrypted. *Delete everything you have on me* removes it too.

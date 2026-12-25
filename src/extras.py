@@ -56,7 +56,8 @@ WANTS = {**dict.fromkeys("csv fnmatch glob gzip io os pathlib shutil sqlite3 tar
 ACTS = {"add", "put", "pour", "chars", "choose", "seek", "loud", "travel", "leave_full", "close_tab", "hands", "opener", "doc", "eyes"}      # and these, or they lead to what does
 HANDS = {"click", "tap", "set", "write", "chord", "key", "type", "press", "drag", "visit"}      # on a window these act without asking anybody
 # What there is to look at in a window and on the desktop. Everything else in them does something, brings a window to the front or leads to what does
-SEES = set("""read look rows body painted canvas text title url app at labels options menus blind around describe cursor signature settle loading recent current windows known names running titled has front numbers""".split())
+SEES = set("""read look rows body painted canvas text title url app at labels options menus blind around describe cursor signature settle loading recent current windows known names running titled has front numbers
+    term lines before works since sign shy""".split())         # term: what a terminal shows, and these are what can be asked of it. shy: only whether a window is private
 DRAWS = {"show", "put", "erase", "clear", "paint", "touch", "untouch", "screens", "free"}
 SHELL = {"show-overlay", "hide-overlay", "open-panel", "close-panel"}         # the others end TerpPilot, or let other programs film it
 ENDLESS = re.compile(rb"(?:\.(?:[ \t\f]|\\(?:\r\n?|\n))*[\w\x80-\xff]+(?:[ \t\f]|\\(?:\r\n?|\n))*){51}")
@@ -381,7 +382,8 @@ def glass(x, lent=None):
         return {k: glass(v, lent) for k, v in x.items() if k != "el" and (v is None or isinstance(v, (str, int, float, list, tuple, set, dict)) or hasattr(v, "rows"))}
     if isinstance(x, (list, tuple, set)) and type(x) in (list, tuple, set):
         return type(x)(glass(v, lent) for v in x)
-    return Glass(x, OURS, lent) if hasattr(x, "rows") and hasattr(x, "at") and not isinstance(x, Glass) else x
+    window, shown = hasattr(x, "rows") and hasattr(x, "at"), hasattr(x, "lines") and hasattr(x, "before")           # shown: a terminal
+    return Glass(x, OURS, lent) if (window or shown) and not isinstance(x, Glass) else x
 
 
 def bare(x):

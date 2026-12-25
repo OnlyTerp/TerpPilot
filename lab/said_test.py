@@ -63,8 +63,8 @@ LATE = 12           # so many new sentences may wait for a model: fifty lanes wr
 
 
 def documents():
-    """The pages he reads. Three left out are for whoever builds on it: what they quote is a rule or a task of a model test. KNOWN.md is written from src/book, and appbook_test.py says every phrase of that."""
-    return [p for p in (PUBLIC / "README.md", PUBLIC / "CHANGELOG.md", *sorted((PUBLIC / "docs").glob("*.md"))) if p.is_file() and p.name not in ("AGENTS.md", "BENCHMARK.md", "MODELS.md", "KNOWN.md")]
+    """The pages he reads. Four left out are for whoever builds on it: what they quote is a rule or a task of a model test. KNOWN.md is written from src/book, and appbook_test.py says every phrase of that. CODING.md is about add-ons that are off here: devaddons_test.py has them on and says its sentences."""
+    return [p for p in (PUBLIC / "README.md", PUBLIC / "CHANGELOG.md", *sorted((PUBLIC / "docs").glob("*.md"))) if p.is_file() and p.name not in ("AGENTS.md", "BENCHMARK.md", "MODELS.md", "KNOWN.md", "CODING.md")]
 
 
 def quotes(paths):
@@ -76,6 +76,7 @@ def quotes(paths):
         for n, line in enumerate(whole.splitlines(), 1):
             head = line if line.startswith("#") else head
             if p.name == "CHANGELOG.md" and re.match(r"### (?:Fixed|Known gaps|Thanks)", head): continue          # tells what went wrong, in the words it went wrong with
+            if "CODING.md" in line: continue        # these too are for those add-ons
             for m in re.finditer(r'["\u201c]([^"\u201c\u201d]+)["\u201d]', line):
                 k = key(m[1])
                 if k:

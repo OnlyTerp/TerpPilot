@@ -33,6 +33,14 @@ Ticks or clears all the check boxes in the window in front at once, or those you
 - **It may:** read your open windows and work in them
 - **By:** TerpPilot, version 0\.1
 
+### build
+
+Runs a project's own tests, build, lint and type check in the background, after a yes to the exact command, and tells you what came of it: how many failed, which ones, and the first error with its file and line. One run at a time, 30 minutes at most unless you say more.
+
+- **Say:** *Run the tests for the parser.* *Build this project and tell me when it's done.*
+- **It may:** read your open windows and work in them; read, change and delete files; start programs and use Windows directly; say things out loud; keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 0\.1
+
 ### care
 
 Knows when you last did the things that come round again at home: water the plants, change a filter, have the car serviced. It counts from the day you did it, and says what is due when you ask. It does not ring: for that there are TerpPilot's own reminders. Not for medicine. All of it lies in a plain file on this PC, data/addons-data/care/care.json.
@@ -48,6 +56,22 @@ Checklists to use again and again, such as packing or closing the shop: it reads
 - **Say:** *Make a checklist called packing: passport, charger, socks and toothbrush.* *I close the shop every evening. Make me a checklist for that: lights, till, back door, alarm, and go through it with me.*
 - **It may:** nothing but keep things in a folder of its own
 - **By:** TerpPilot, version 1\.0
+
+### code
+
+Types names, symbols and single lines of code that you say, where the cursor is: "camel case user name", "if x equals five colon". By fixed rules, without a model. In a terminal, and whenever there is a new line in it, you are asked first. It cannot tell when the cursor is in the terminal inside a JetBrains editor or Visual Studio, so there it does not ask.
+
+- **Say:** *Camel case user name.* *Type x equals open bracket one comma two close bracket.*
+- **It may:** read your open windows and work in them
+- **By:** TerpPilot, version 0\.1
+
+### codefind
+
+Finds code in your project by how its name sounds: where something is defined, which files use it, what is in a folder, and opens it at the line in VS Code, Cursor or another editor made from VS Code. It only reads. The names it finds stay in memory; only the folders you name are written down.
+
+- **Say:** *Where is parse config defined?* *Find the function that is called load all settings.*
+- **It may:** read your open windows and work in them; read, change and delete files; start programs and use Windows directly; keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 0\.1
 
 ### convert
 
@@ -73,6 +97,22 @@ Says what a word means, gives words that mean the same, and spells it, from Wikt
 - **It may:** use the internet, only en.wiktionary.org
 - **By:** TerpPilot, version 0\.1
 
+### editor
+
+Works the code editor in front by voice: go to a line, a file or a definition, search, comment, breakpoints, step through a program. For VS Code, Cursor, Windsurf, VSCodium, JetBrains IDEs, Visual Studio, Sublime Text and Notepad++, with the shortcuts they come with. If you changed those, it presses the wrong ones. In Rider it can only go to a line, search and duplicate a line.
+
+- **Say:** *Go to line forty two in the editor.* *In VS Code, jump to where this function is defined.*
+- **It may:** read your open windows and work in them
+- **By:** TerpPilot, version 0\.1
+
+### git
+
+Works Git by voice in a project on this PC: what changed, which branch, the last commits, and committing, branches, stash, fetch, pull, push and merge, each after your yes. Fetch, pull and push go over the internet to the project's own server. It never forces a push, never resets hard and never rebases. It can undo the last commit while that is not pushed, and what was in it stays. After your yes, the project's own hooks run as they would in your terminal. Passwords and keys are never read out, and files that look like them are left out of a commit unless you name them.
+
+- **Say:** *What did I change in this project since the last commit?* *Commit everything with the message fix the login page.*
+- **It may:** read your open windows and work in them; read, change and delete files; start programs and use Windows directly; keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 0\.1
+
 ### headlines
 
 Reads you the headlines of the publishers you chose, from the feeds they put out, and says who wrote each one and how old the newest is. Tells you more about one of them in the publisher's own words.
@@ -91,10 +131,10 @@ Early version, not tried with a real Home Assistant yet. Tells you what your hom
 
 ### hub
 
-Tells you what waits for you on GitHub: pull requests that want your review, whether the checks passed on your last one, new issues, and what is assigned to you. It only reads. It needs a key of yours that can only read: a fine-grained token in the Windows variable TERPPILOT\_GITHUB\_TOKEN.
+GitHub by voice, over the internet, through GitHub's own program gh on this PC and the account it uses, which every question names: pull requests that wait for you, whether the checks are green and why they failed, review comments. Comments, new issues, new pull requests, approving, merging and running checks again only after your yes. Only github.com. It never asks for a token and deletes nothing.
 
-- **Say:** *Which pull requests wait for me?* *Did the checks pass on my last pull request?*
-- **It may:** use the internet, only api.github.com (which gets your key from TERPPILOT\_GITHUB\_TOKEN); keep what it finds out of TerpPilot's own logs
+- **Say:** *Are there any pull requests waiting for me?* *Why did the checks fail on pull request forty two?*
+- **It may:** start programs and use Windows directly; read, change and delete files; read your open windows and work in them; know what you and TerpPilot said; keep what it finds out of TerpPilot's own logs
 - **By:** TerpPilot, version 0\.1
 
 ### loans
@@ -121,6 +161,14 @@ Converts between 30 currencies with the reference rates of the European Central 
 - **It may:** use the internet, only api.frankfurter.dev
 - **By:** TerpPilot, version 0\.1
 
+### pair
+
+For coding agents that run in a terminal: Claude Code, Codex, Gemini, Copilot, opencode and aider. Says what one is doing, what it said and what it wants to know, types a message into it after your yes (not into opencode), and tells you when it is finished. It never answers a question of theirs for you. It reads console windows and the tab in front of Windows Terminal, not a terminal inside an editor.
+
+- **Say:** *What is Claude Code doing in the terminal?* *Tell Claude Code in the terminal to also add a test.*
+- **It may:** read your open windows and work in them; say things out loud; keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 0\.1
+
 ### phone
 
 Sends a note or a link to your own phone through ntfy, at ntfy.sh or on a server of yours. You see all of it and say yes each time. Before the first one: install the ntfy app, and close your topic so that only your account may read it.
@@ -129,12 +177,28 @@ Sends a note or a link to your own phone through ntfy, at ntfy.sh or on a server
 - **It may:** use the internet, only ntfy.sh (which gets your key from NTFY\_TOKEN) and your own server in NTFY\_URL (which gets your key from NTFY\_OWN\_TOKEN); keep what it finds out of TerpPilot's own logs
 - **By:** TerpPilot, version 0\.1
 
+### ports
+
+Knows the servers that run on this PC: which program is on which port, for which project folder, for how long, and whether others on your network can reach it. Opens the local site in your browser, and frees a port after your yes. It only sees that something listens and does not test whether it answers. It cannot start or restart a server.
+
+- **Say:** *What's running on port three thousand?* *Which dev servers do I have running?*
+- **It may:** start programs and use Windows directly; keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 0\.1
+
 ### repo
 
 Tells you about your git repositories: what is changed and not committed, which branch you are on, what is not pushed, and what you committed on a day. It only reads, never talks to a server, and looks only in the folders you name. Needs Git.
 
 - **Say:** *What did I change in terppilot?* *Which branch am I on?*
 - **It may:** start programs and use Windows directly; read, change and delete files; keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 0\.1
+
+### review
+
+Walks you through changes in code by ear, one after the other in plain words: what is not committed, what is staged, a branch, a commit. Says what is worth a look, with file and line. It only looks: it changes nothing in your repository and starts nothing but Git.
+
+- **Say:** *Walk me through my changes.* *Review this branch against main.*
+- **It may:** read your open windows and work in them; start programs and use Windows directly; read, change and delete files; keep what it finds out of TerpPilot's own logs
 - **By:** TerpPilot, version 0\.1
 
 ### rounds
@@ -152,6 +216,14 @@ Keeps the score of a game at the table or on the sofa: you say who gets how many
 - **Say:** *Keep score for Sam and Alex.* *Can you count our points? It's me, Kim and Lee, first to eleven wins, by two.*
 - **It may:** nothing but keep things in a folder of its own
 - **By:** TerpPilot, version 1\.0
+
+### snippets
+
+Writes whole pieces of code by voice in the language of the open file: functions, classes, loops, imports, tests and more, in 14 languages. It pastes them at the cursor of your editor and puts back what you had copied. It asks before it replaces marked text. It never writes into a terminal. In an editor with Vim keys, be in insert mode. Your own snippets lie in a plain file on this PC.
+
+- **Say:** *New function parse config with path and strict default true, returning a dict.* *In this Python file, make a class user with name and email.*
+- **It may:** read your open windows and work in them; start programs and use Windows directly
+- **By:** TerpPilot, version 0\.1
 
 ### spending
 
@@ -175,6 +247,22 @@ Adds up, averages and compares the prices, ratings and other numbers that show i
 
 - **Say:** *Add up the prices on this page.* *What do these come to together?*
 - **It may:** read your open windows and work in them
+- **By:** TerpPilot, version 0\.1
+
+### terminal
+
+Writes the commands you say into the terminal in front, such as "git checkout dash b feature slash login", after your yes, and runs them only when you say run. Windows Terminal and the ordinary console window, not a terminal inside an editor. It says in plain words what a dangerous command would do before it asks you, and leaves the worst ones out. It knows many commands but not all: read the line before you say yes.
+
+- **Say:** *Type git checkout dash b feature slash login into the terminal.* *In the terminal, run npm run dev.*
+- **It may:** read your open windows and work in them; keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 0\.1
+
+### trace
+
+Says in plain words what went wrong when a program prints an error or a stack trace in your terminal or editor: what it means, in which file and line of your own code, and it takes you there in VS Code, Cursor or another editor made from VS Code. It goes by English error messages. No model and no internet. What it takes to be the cause is a likely guess, and it never runs what an error tells you to run.
+
+- **Say:** *Explain this stack trace.* *What went wrong when I ran that script?*
+- **It may:** read your open windows and work in them; read, change and delete files; start programs and use Windows directly; keep what it finds out of TerpPilot's own logs
 - **By:** TerpPilot, version 0\.1
 
 ### turns

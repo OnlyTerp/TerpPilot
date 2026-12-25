@@ -144,7 +144,7 @@ One is enough: take the closest. `player`, `clips`, `focus` and those without Py
 | `headlines` | the news from feeds | several sites, a strict reader for XML (Python's own are refused), other people's words said as theirs |
 | `house` | lights and temperatures from Home Assistant | a server of the user's own, reading back after a change, things it leaves alone on purpose |
 | `phone` | sends a note to the user's phone | sending with a key it never sees, refusing what looks like a password |
-| `hub` | what waits on GitHub | a key that can only read, pages and limits, "at least" when not all was seen |
+| `hub` | what waits on GitHub, and answers there | another program on the PC, which account it uses, a yes with the words that go out |
 | `air` | air quality, UV and pollen | a town from an option or from the sentence, numbers that are missing in an answer |
 | `mate` | a Minecraft teammate you talk to | a long-lived helper in another language, `there`, reports that wait their turn |
 
