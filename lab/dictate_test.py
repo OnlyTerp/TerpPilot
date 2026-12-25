@@ -217,6 +217,18 @@ def go():
     check("he presses the key a second after a new window came up: he means that one, but not one that has only just come, and by voice it stays as it was", got, [2, 1, 1])
 
 
+def onward():
+    """All of it is read again with every sentence that is added. What is right already has to stay as it is."""
+    def said(*all_, **settings):
+        s, d, p = pad(**settings); [d.add(t) for t in (*all_, "Done.")]; return p.text
+    was, dictate.Box.untouched = dictate.Box.untouched, lambda b: True
+    try:
+        check("a word that stands in what is written for it is put in once, however often he goes on", said("I work at acme in the usa.", "Write to my mail.", "See you.", words="acme = Acme Corp\nusa = USA\nmy mail = my mail sam@example.com\ncloud code = Cloud"),
+              "I work at Acme Corp in the USA. Write to my mail sam@example.com. See you.")
+    finally:
+        dictate.Box.untouched = was
+
+
 def speech():
     """Every clip is fed at the speed it was spoken. When do the first words stand there, and when the last?"""
     import numpy as np, ears, dictate_say as D
@@ -365,7 +377,7 @@ def main():
     if "speech" in sys.argv: speech()
     elif "boxes" in sys.argv: boxes()
     elif "bar" in sys.argv: bar()
-    else: rules(); go()
+    else: rules(); onward(); go()
     print(f"{n - len(bad)} of {n}" + ("" if not bad else "   FAILED")); sys.stdout.flush(); os._exit(bool(bad))
 
 

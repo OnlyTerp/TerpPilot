@@ -234,7 +234,8 @@ def mended(text, own, ordinary):
     """Names and words of his that the listener writes the way they sound. An everyday word is never taken for one of them."""
     for heard, right in own:
         if heard:
-            text = re.sub(rf"(?<!\w){re.escape(heard)}(?!\w)", lambda _: right, text, flags=re.I)
+            there = re.escape(right) + "|" if heard.casefold() in right.casefold() else ""         # "acme = Acme Corp": this is read again with every sentence, and must not grow each time
+            text = re.sub(rf"(?<!\w)(?:{there}{re.escape(heard)})(?!\w)", lambda _: right, text, flags=re.I)
     flat = lambda t: re.sub(r"[\W_]", "", t).casefold()
     for heard, right in own:
         key, size = flat(right), len(right.split())
