@@ -1936,8 +1936,8 @@ class AtspiScreen:
     # ---- keys ----
 
     def _typed(self, text: str, lines: bool = True) -> None:
-        """Types it with real keys. A new line is one, never "send"."""
-        parts = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+        """Types it with real keys. A new line is one, never "send", and a tab is a space: as a key it goes to the next control, and a space behind it presses that."""
+        parts = text.replace("\t", " ").replace("\r\n", "\n").replace("\r", "\n").split("\n")
         for i, line in enumerate(parts):
             if i:
                 if self.stopped():
@@ -2107,8 +2107,10 @@ class AtspiScreen:
         was = before[0]
         want = was[:s] + text + was[e:]
         put(s, e, text)
-        if not self._soon(lambda: all_() == want, .9):
+        if not self._soon(lambda: all_() in (want, was[:s] + text.replace("\t", " ") + was[e:]), .9):
             raise Unsure(f"{self.app} does not show the new text as I wrote it")
+        if "\t" in text and all_() != want:
+            text = text.replace("\t", " ")          # it had to be typed
         left, right = was[max(0, s - 40):s], was[e:e + 40]
 
         def back() -> None:

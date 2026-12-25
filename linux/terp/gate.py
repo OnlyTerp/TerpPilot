@@ -29,7 +29,7 @@ from urllib.parse import parse_qsl, unquote, unquote_plus, urlsplit
 
 from . import closed as private
 from . import gate_words as abroad_words
-from .core import Rect, Row, Screen, Step, Trouble, cut, flat
+from .core import Rect, Row, Screen, Step, Trouble, cut, flat, unseen
 from .gate_shell import refuse, wrecks          # noqa: F401  (refuse is part of what this module offers)
 
 I = re.I
@@ -107,14 +107,18 @@ def _readings(name: str) -> list[str]:
 
 
 def whole(t: str, most: int = 600) -> str:
-    """Text as it stands before the yes. What does not fit is never left out silently, and quotes in it cannot end the question."""
-    f = shown(t).replace("“", '"').replace("”", '"')
-    return f if len(f) <= most else f"{f[:most]} … and {len(f) - most} more characters"
+    """Text as it stands before the yes. What does not fit or cannot be seen is never left out silently, and quotes in it cannot end the question."""
+    f, n = _line(t), len(unseen(t))
+    return (f if len(f) <= most else f"{f[:most]} … and {len(f) - most} more characters") + (f" … and {n} character{'s' * (n > 1)} that nobody can see" if n else "")
+
+
+def _line(t: str) -> str:
+    return shown(t).replace("“", '"').replace("”", '"')
 
 
 def _name(t: str, most: int = 200) -> str:
     """A name in a question. If it is too long, the words that matter are shown, wherever they stand."""
-    f = whole(t, 100000)
+    f = _line(t)
     if len(f) <= most:
         return f
     m = _STRONG.search(f) or _GROWN.search(f) or _ABROAD.search(f)
@@ -132,16 +136,16 @@ _FIRST = re.compile(r"^\W*(?:(?:yes|ok|okay|confirm|and|permanently|now|please)\
 # What costs money, lets somebody in, shows something to everybody, or cannot be brought back, in the longer words that buttons use for it.
 _GROWN = re.compile(r"\b(?:" + "|".join([
     # money
-    r"(?:start|begin|try|claim|get) (?:my |your |the |a )?(?:[\w-]+ ){0,2}trial|(?:renew|upgrade) (?:now|today|plan|(?:my |your )?(?:plan|subscription|membership|account)|to\b)|top ?up(?: now)?|add (?:funds|money|credits?)|(?:pre-?|re)order now|pre-?order|book now|reserve now|request to book|"
+    r"(?:start|begin|try|claim|get) (?:my |your |the |a )?(?:[\w-]+ ){0,2}trial|(?:renew|upgrade) (?:now|today|plan|(?:my |your )?(?:plan|subscription|membership|account)|to\b)|top ?up(?: now)?|add (?:funds|money|credits?)|cash ?out|(?:issue|give|send|make|process) (?:a |the |full |partial )*refund|refund (?:now|order|payment|customer|in full)|(?:pre-?|re)order now|pre-?order|book now|reserve now|request to book|"
     r"(?:complete|make|submit|authori[sz]e|finish|process) (?:my |your |the |a )?(?:payment|purchase|order|booking|reservation|transfer)|place (?:my |your |the |a |an )?(?:order|bid|bet|trade)|use this (?:card|address)|schedule (?:my |your |the )?(?:payment|transfer)",
     # who gets in, and what protects
-    r"revoke|unblock|trust this|anyway|(?:turn (?:on|off)|enable|disable|change|create|generate|regenerate|reset|set up|new) (?:[\w-]+ ){0,4}?(?:password|passcode|passkeys?|2fa|two[- ](?:factor|step)|verification|firewall|protection|selinux|apparmor|secure boot|access tokens?|tokens?|(?:api|access|secret|ssh|gpg) keys?|"
+    r"revoke|unblock|trust this|anyway|enable (?:the |this |all )*(?:content|editing|macros?)|(?:turn (?:on|off)|enable|disable|change|create|generate|regenerate|reset|set up|new) (?:[\w-]+ ){0,4}?(?:password|passcode|passkeys?|2fa|two[- ](?:factor|step)|verification|firewall|protection|selinux|apparmor|secure boot|access tokens?|tokens?|(?:api|access|secret|ssh|gpg) keys?|"
     r"remote (?:login|management|access|desktop)|(?:screen|file|desktop) sharing|developer mode)|(?:continue|sign ?(?:in|up)|log ?in|register) with (?:google|apple|facebook|microsoft|github|gitlab|x|twitter|discord|amazon|linkedin|slack|sso|(?:a )?passkey)|end (?:all |other )+(?:other )?sessions|forget (?:this |the )?(?:device|network)|"
     r"add (?:a |new )?(?:user|administrator|admin)(?: account)?|make (?:\w+ )?(?:an )?admin(?:istrator)?",
     # everybody sees it, or gets it once more
     r"(?:make|set|switch) (?:it |this |[\w-]+ )?(?:to )?public|(?:create|open) (?:a )?(?:draft )?(?:pull|merge) request|submit (?:new )?issue|(?:start|begin) (?:the |my |your )?(?:live ?)?(?:stream(?:ing)?|broadcast(?:ing)?)|(?:start|share) (?:my |your |the )?(?:screen ?(?:share|sharing|cast)|screen|desktop)|anyone with (?:the|this) link|resend",
     # lost, or put in place of something else
-    r"purge|unpublish|without saving|restore (?:the )?(?:defaults?|default settings|from backup|backup|snapshot)|reset (?:all|to defaults?|everything)|roll ?back|update (?:now|all)|(?:install|update) (?:and|&) (?:restart|relaunch|reboot|shut ?down)|(?:restart|reboot) (?:and|&) (?:update|install)|"
+    r"clear (?:the |this |my |all |entire )*(?:chats?|conversations?|messages)|end (?:the |this )?(?:meeting|call|session) for (?:all|every(?:one|body))|purge|unpublish|without saving|restore (?:the )?(?:defaults?|default settings|from backup|backup|snapshot)|reset (?:all|to defaults?|everything)|roll ?back|update (?:now|all)|(?:install|update) (?:and|&) (?:restart|relaunch|reboot|shut ?down)|(?:restart|reboot) (?:and|&) (?:update|install)|"
     r"add to (?:chrome|chromium|firefox|edge|brave|safari)|add (?:the |this )?(?:extension|repository|repo|remote|ppa)|mark for (?:installation|removal|complete removal|upgrade)"
 ]) + r")(?![\w])", I)
 # These say it only when nothing else stands on the button: "Get" in a store, not "Get help".
@@ -159,6 +163,8 @@ def _both(pattern: str) -> str:
 _MORE = (r"nicht speichern|kündigen|abbestellen|zahlungspflichtig bestellen|überweisen|überschreiben|ersetzen|ne pas enregistrer|(?:se |me )?désabonner|résilier|passer (?:la )?commande|remplacer|no guardar|darse de baja|cerrar sesión|reemplazar|non salvare|disdici|disconnetti|sostituisci|não salvar|substituir|niet opslaan|opzeggen|uitloggen|"
          r"vervangen|nie zapisuj|wyloguj|kaydetme|yükle|satın al|spara inte|installera|logga ut|cancella|consenti|apagar|excluir|verstuur|plaatsen|wyślij|usuń|kup|zapłać|gönder|выйти|вийти|отписаться|"
          r"endgültig löschen|in den papierkorb(?: verschieben)?|papierkorb leeren|mettre à la corbeille|déplacer (?:vers|dans) la corbeille|vider la corbeille|mover a la papelera|vaciar (?:la )?papelera|mover para (?:a |o )?(?:lixeira|lixo)|esvaziar (?:a |o )?(?:lixeira|lixo)|sposta nel cestino|svuota (?:il )?cestino|"
+         r"(?:makros?|inhalte?|bearbeitung) aktivieren|activer (?:les |le |la |toutes les )?(?:macros?|contenu|modifications?)|(?:habilitar|activar|ativar) (?:las |los |el |la |as |os |o |a )?(?:macros?|contenido|edición|conteúdo|edição)|(?:abilita|attiva) (?:le |il |la )?(?:macro|contenuto|contenuti|modifica)|"
+         r"(?:chat|unterhaltung) leeren|vider (?:la |le )?(?:conversation|discussion|chat)|vaciar (?:el )?chat|limpar (?:a |o )?(?:conversa|chat)|svuota (?:la )?chat|"
          r"trotzdem|quand même|de todos modos|de todas formas|mesmo assim|comunque|allow|benutzer hinzufügen|ajouter un utilisateur|añadir usuario|adicionar usuário|aggiungi utente|beenden erzwingen|forcer à quitter|forzar (?:la )?salida|forçar (?:a )?saída|uscita forzata|"
          r"ausschalten|neu starten|redémarrer|reiniciar|riavvia|aktualisieren und neu starten|alle aktualisieren|tout mettre à jour|actualizar todo|atualizar tudo|aggiorna tutto")
 _ABROAD = re.compile(r"(?<!\w)(?:" + _both("|".join([*abroad_words.ANYWHERE.values(), _MORE])) + r")(?!\w)|" + _both(abroad_words.UNSPACED + "|送信|注文|保存しない|インストール|ログアウト|上書き|不保存|安装|安裝|退出登录|登出|替换|取代|주문|저장 안|설치|로그아웃|덮어쓰기|שלח|מחק|קנה|שלם|פרסם|אפשר|إرسال|حذف|شراء|دفع|نشر|سماح|삭제|발송|אישור תשלום"), I)
@@ -220,6 +226,8 @@ _SHELL = _known(r"[\w-]*terminal[\w-]*", r"terminal\.\w+", r"ptyxis[\w.-]*", r"k
 # These have a terminal inside, or run what is typed. Without knowing where the cursor is, it may be there.
 _EDITOR = _known(r"code(?:-(?:oss|insiders|url-handler))?", r"vscode[\w-]*", r"visualstudio\.code[\w.-]*", r"(?:vs)?codium[\w-]*", r"cursor[\w-]*", r"windsurf[\w-]*", r"antigravity[\w-]*", r"trae", r"kiro", r"zed[\w-]*", r"dev\.zed\..*", r"jetbrains-.*", r"com\.jetbrains\..*", r"(?:intellij[\w-]*|idea(?:64|-\w+)?|pycharm[\w-]*|webstorm|phpstorm|clion|goland|rider|rubymine|rustrover|datagrip|dataspell|fleet|android-?studio|studio)",
                  r"(?:gnome-)?builder", r"kate", r"kdevelop", r"(?:org\.qt-project\.)?qtcreator", r"sublime[_-]?text", r"subl", r"geany", r"eclipse[\w-]*", r"netbeans[\w-]*", r"lapce", r"pulsar", r"atom", r"spyder\d?", r"rstudio[\w-]*", r"positron", r"jupyter[\w-]*", r"(?:gnu)?emacs[\w-]*", r"g?vim[\w-]*", r"n?vim-?qt|neovide|nvim|oni2|gnvim", r"godot[\w-]*", r"arduino[\w-]*", r"codeblocks|codelite|lazarus|lite-?xl|brackets|theia[\w-]*|helix|octave[\w-]*|matlab|mathematica|sagemath|dbeaver[\w-]*|mysql-workbench[\w-]*|pgadmin\d?|sqlitebrowser|insomnia|postman")
+# The menu of the desktop runs what is written in its search.
+_PANEL = _known(r"plasmashell", r"xfce4-panel", r"xfce4-appfinder", r"wrapper(?:-[\d.]+)?", r"cinnamon", r"gnome-shell", r"mate-panel", r"budgie-panel", r"lxqt-(?:panel|runner)")
 _SHELL_BOX = re.compile(r"\bterminal\b|\bzsh\b|\bbash\b|\bshell\b|command (?:prompt|line)|\bconsole\b|\bpowershell\b|\brepl\b|\bkonsole\b|\bxterm\b|eingabeaufforderung|kommandozeile|ligne de commande|línea de (?:comandos|órdenes)|linha de comandos?|riga di comando|\bterminale\b", I)
 _FILES = _known(r"(?:org\.gnome\.)?nautilus[\w-]*", r"org\.gnome\.files", r"files", r"dolphin", r"nemo[\w-]*", r"caja[\w-]*", r"thunar[\w-]*", r"pcmanfm[\w-]*", r"krusader", r"doublecmd[\w-]*", r"double-?commander", r"io\.elementary\.files", r"cosmic(?:-)?files", r"spacefm", r"index", r"dde-file-manager", r"peony", r"sunflower", r"konqueror", r"qtfm", r"rox")
 _SETTINGS = _known(r"(?:org\.)?gnome[.-](?:settings|control-?center)", r"systemsettings\d?", r"kcmshell\d?", r"xfce4-[\w-]*settings[\w-]*", r"cinnamon-settings[\w-]*", r"mate-control-center", r"lxqt-config[\w-]*", r"com\.system76\.cosmicsettings", r"cosmic-settings", r"io\.elementary\.(?:settings|switchboard)", r"switchboard", r"unity-control-center", r"dde-control-center", r"budgie-control-center",
@@ -677,7 +685,7 @@ def _protects(s: Screen) -> bool:
 _BACKS = re.compile(r"^\W*(?:cancel|no\b(?! save)|not now|(?:don['’]?t|do not)(?! keep| save)|keep(?! anyway)|back|go back|close|later|abbrechen|nein|zurück|schließen|später|behalten|annuler|non(?! salva)|fermer|retour|plus tard|conserver|cancelar|cerrar|volver|más tarde|conservar|não(?! (?:salv|guard))|fechar|voltar|mais tarde|manter|mantener|annulla|chiudi|indietro|più tardi|mantieni|help|hilfe|aide|ayuda|ajuda|aiuto|learn more|more information|show|details|stay)\b", I)
 _STEPS = re.compile(r"^\W*(?:ok|okay|yes|continue|proceed|next|done|apply|agree|accept|go on|go ahead|do it|sure|weiter|ja|fortfahren|übernehmen|oui|continuer|valider|appliquer|s[ií]|aceptar|continuar|aplicar|sim|aceitar|avanti|continua|applica)\b", I)
 # What an "OK" under it would mean.
-_GRAVE = re.compile(r"\b(?:allow|access|permission|grant|permanently|can(?:['’]?t|not| not) be (?:undone|reversed|recovered|restored)|install|replace|pay|charged?|subscri\w+|agree|terms|restart|reset|empty|submit|post|share|transfer|quit|control|billed|trial|renews?|upgrade|overwrit\w+|(?:be|go) public|(?:will|may|would) be (?:lost|deleted|removed|erased|cleared|published|sent|shared)|lost|unsaved|for good|irreversible|"
+_GRAVE = re.compile(r"\b(?:macros?|makros?|allow|access|permission|grant|permanently|can(?:['’]?t|not| not) be (?:undone|reversed|recovered|restored)|install|replace|pay|charged?|subscri\w+|agree|terms|restart|reset|empty|submit|post|share|transfer|quit|control|billed|trial|renews?|upgrade|overwrit\w+|(?:be|go) public|(?:will|may|would) be (?:lost|deleted|removed|erased|cleared|published|sent|shared)|lost|unsaved|for good|irreversible|"
                     r"sign(?:ed)? (?:you )?out|log(?:ged)? (?:you )?out|firewall|reboot|format|are you sure|administrator|untrusted|not trusted|"
                     r"(?<!was )(?<!were )(?<!been )(?:delet(?:es|ed|ing|ion)|remov(?:es|ed|ing|al)|eras(?:es|ed|ing)|wip(?:es|ed|ing)|discard(?:s|ed|ing)|destroy(?:s|ed)?|formatt(?:ed|ing))|for ?ever|(?:account|subscription|membership) .{0,30}\b(?:closed|cancell?ed|ended|terminated)|"
                     r"rückgängig|endgültig|dauerhaft|unwiderruflich|verloren|gelöscht|zugriff|berechtigung|kosten|belastet|neu ?start\w*|définiti\w*|irréversible|annulée?s?|perdu\w*|supprimée?s?|accès|autorisation|facturée?|redémarr\w*|permanentemente|deshacer|perder\w*|perdid\w*|eliminad\w*|borrad\w*|acceso|permisos?|cobrar\w*|reinici\w*|desfeit\w*|desfazer|apagad\w*|excluíd\w*|acesso|permiss\w*|"
@@ -930,7 +938,7 @@ def _key(keys: str, s: Screen, at: Row | None, typed: tuple[str, str] | None, sp
             return f"Put in the trash in {app}: {what or 'what is selected'}"
         if c.key == "enter" and _PROGRAM.search(what):
             return f"Open “{_name(what, 120)}”, which can run as a program"
-    presses, bare = c.key in ("enter", "space"), c.mods <= {"shift", "alt", "altgr"}            # a page takes shift and enter for a press, too
+    presses, bare = c.key in ("enter", "space"), c.mods <= {"shift", "alt", "altgr"} or c.key == "space"            # a page takes shift and enter for a press, too, and space whatever is held with it
     about = next((w for w in s.dialog or [] if _says_grave(w)), None)
     above = f", in the dialog “{_around(about)}”" if about else ""
     if c.key == "space" and bare and at is None and (above or (r := _somewhere(s))):
@@ -955,6 +963,8 @@ def _key(keys: str, s: Screen, at: Row | None, typed: tuple[str, str] | None, sp
             return f"Press {said} in {_name(box, 60) or 'the password box'}"
         if searches(at.label or at.hint if at is not None else box, at.hint if at is not None else ""):
             # A search tells the site what is searched for, and an address opens a page. Words the user did not say need a yes there, too.
+            if _is(_PANEL, s) and text or _is(_FILES, s) and _PROGRAM.search(shown(text)):
+                return f"Open or run “{whole(text, 400)}” in {app}"
             if not s.is_browser or spoken is None or not text:
                 return None
             known, go = _known_text(known), address(text.strip()) if not re.search(r"\s", text.strip()) and "." in text or "://" in text else None

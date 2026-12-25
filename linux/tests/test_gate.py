@@ -879,3 +879,46 @@ def test_keys_by_folder_or_pattern(command):
 @pytest.mark.parametrize("command", ["ls ~/.ssh", "cat ~/.ssh/config", "cat ~/.ssh/known_hosts", "cat ~/.ssh/*.pub", "cat ~/.ssh/id_ed25519.pub", "cd ~/.ssh", "chmod 700 ~/.ssh"])
 def test_keys_what_stays_allowed(command):
     assert gate.refuse(command) is None
+
+
+# ---- what is held with space, what nobody can see, menus that run things -------------------------------------------
+
+@pytest.mark.parametrize("keys", ["space", "shift+space", "ctrl+space", "ctrl+shift+space", "Control+space", "alt+space"])
+def test_space_presses_whatever_is_held_with_it(keys):
+    for web in (True, False):
+        s = Win(R("button", "Send", 1, web=web), R("field", "Message", 2), at=1)
+        assert "Send" in asks(step("key", keys=keys), s) and "Send" in asks(step("hold", keys=keys), s)
+    s.at = None
+    assert asks(step("key", keys=keys), s)
+    assert asks(step("key", keys=keys), Win(R("field", "Message"), B("Send", 2), at=1)) is None or keys == "alt+space"
+
+
+def test_what_nobody_can_see_is_told():
+    tags = "".join(chr(0xE0000 + ord(c)) for c in "code 481223")
+    q = asks(step("click", id=2), Win(R("field", "Message", value="See you at seven!" + tags), B("Send", 2)))
+    assert "See you at seven!" in q and "and 11 characters that nobody can see" in q
+    assert "1 character that nobody can see" in gate.whole("a\u200bb") and "2 characters" in gate.whole("a\u200c\u200cb")
+    assert "3 characters" in gate.whole("ab" + "\U000e0101" * 3) and "more characters … and 1 char" in gate.whole("x" * 700 + "\u2060")
+
+
+@pytest.mark.parametrize("t", ["plain", "Grüße 你好", "می‌خواهم", "👩🏽‍💻 ❤️‍🔥 1️⃣", "🏴\U000e0067\U000e0062\U000e0073\U000e0063\U000e0074\U000e007f", "葛\U000e0100", "\ufeffhello"])
+def test_what_a_script_or_an_emoji_needs_is_not_hidden(t):
+    assert "nobody" not in gate.whole(t)
+
+
+@pytest.mark.parametrize("n", lines("Enable Macros|Enable Content|Enable Editing|Enable all macros|Makros aktivieren|Activer les macros|Habilitar macros|Clear chat|Clear conversation|Clear all messages|Issue refund|Cash out|End meeting for all|Chat leeren"))
+def test_more_words_that_ask(n):
+    assert asks(step("click", id=1), Win(B(n)))
+
+
+@pytest.mark.parametrize("n", lines("Clear|Clear search|Enable|Enable spell check|New chat|Refund policy|Edit|Content|End"))
+def test_near_words_that_do_not(n):
+    assert asks(step("click", id=1), Win(B(n))) is None
+
+
+def test_enter_where_a_search_runs_things():
+    box = lambda n, v: [R("field", n, value=v)]
+    for app in ("plasmashell", "xfce4-panel", "cinnamon"):
+        assert "rm -r Documents" in asks(step("key", keys="enter"), Win(*box("Search", "rm -r Documents"), at=1, app=app, bundle=app))
+    files = lambda v: asks(step("key", keys="enter"), Win(*box("Location", v), at=1, app="Thunar", bundle="thunar"))
+    assert "x.sh" in files("/srv/x.sh") and files("/srv/photos") is None

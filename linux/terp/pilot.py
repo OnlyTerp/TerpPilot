@@ -24,7 +24,7 @@ from types import SimpleNamespace
 from typing import Any, Callable, Iterable, Iterator
 from urllib.parse import urlsplit
 
-from .core import Brain, Desktop, Down, Failed, Halt, Outcome, Rect, Row, Screen, Services, Step, Trouble, Unsure, cut, flat, quote
+from .core import Brain, Desktop, Down, Failed, Halt, Outcome, Rect, Row, Screen, Services, Step, Trouble, Unsure, cut, flat, quote, visible
 from .steps import Broken, Flow, Steps
 from .watch import Press, Watch, bad, looks_of, row_of, text_of
 
@@ -1192,6 +1192,10 @@ class Pilot:
         pour = flow is not None and act == "set" and self._pours(step, flow, row, s)
         if flow is not None and not pour:
             step[need] = self._whole(flow)
+        if act in ("set", "type", "replace") and not pour and isinstance(step[need], str) and (text := visible(step[need])) != step[need]:
+            if not text.strip():
+                raise Trouble("there is nothing in that text that anybody could see")
+            step[need] = text
         approved = None if pour else self._cleared(step, s, row)
         if approved and row is not None:
             row = row_of(s, row.id)
@@ -1320,9 +1324,10 @@ class Pilot:
                 for piece in flow.pieces(self._check):              # whole words only: a window puts a space before what is added to a word
                     rest += piece
                     if n := max(rest.rfind(" "), rest.rfind("\n")) + 1:
-                        s.set(row, rest[:n], add or bool(value))
-                        value, rest = value + rest[:n], rest[n:]
-                if rest:
+                        whole, rest = visible(rest[:n]), rest[n:]
+                        s.set(row, whole, add or bool(value))
+                        value += whole
+                if rest := visible(rest):
                     s.set(row, rest, add or bool(value))
                     value += rest
                 if not value:

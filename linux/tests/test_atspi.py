@@ -582,3 +582,12 @@ def test_one_paragraph_of_a_letter_is_not_all_of_it(monkeypatch):
     with pytest.raises(Trouble, match="just this part"):                    # this app does not let a part be selected: then nothing is typed
         s.set(next(r for r in s.rows if r.value == "See you at 8"), "See you at 9")
     assert keys == []
+
+
+def test_a_tab_is_never_a_key():
+    from unittest.mock import MagicMock
+    from terp.atspi import AtspiScreen
+    s = MagicMock(bundle="firefox")
+    s.stopped.return_value = False
+    AtspiScreen._typed(s, "hello\t and\t\t more")
+    assert "".join(c[0][0] for c in s.hands.type.call_args_list) == "hello  and   more" and not s.hands.key.called

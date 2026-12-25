@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, NamedTuple, Protocol, runtime_checkable
@@ -234,6 +235,38 @@ class Brain(Protocol):
 
 
 # ---- steps ----
+
+_GHOST = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\uffa0\ufe00-\ufe0f\U000e0000-\U000e0fff]")          # drawn by nothing, though not called a format sign
+_FLAGS = re.compile("\U0001f3f4\U000e0067\U000e0062(?:\U000e0065\U000e006e\U000e0067|\U000e0073\U000e0063\U000e0074|\U000e0077\U000e006c\U000e0073)\U000e007f")      # England, Scotland, Wales
+
+
+def unseen(t: str) -> list[int]:
+    """The places of the characters that nobody can see, without those that a script or an emoji needs."""
+    t = str(t or "")
+    if t.isascii():
+        return []
+    ghost = [bool(_GHOST.match(c)) or unicodedata.category(c) in ("Cf", "Co", "Cs") for c in t]
+    fine = {i for m in _FLAGS.finditer(t) for i in range(*m.span())}
+    for i, c in enumerate(t):
+        if not ghost[i] or not i:
+            continue
+        before, after = t[i - 1], t[i + 1:i + 2]
+        if c in "\u200c\u200d":             # between two letters of Persian or Hindi, or two emoji
+            if not before.isascii() and (not ghost[i - 1] or i - 1 in fine) and after and not after.isascii() and not ghost[i + 1]:
+                fine.add(i)
+        elif "\ufe00" <= c <= "\ufe0f" or "\U000e0100" <= c <= "\U000e01ef" or "\u180b" <= c <= "\u180d":         # one after a sign says how that is drawn
+            if not ghost[i - 1] and (not before.isascii() or after == "\u20e3"):
+                fine.add(i)
+    if t[0] == "\ufeff":
+        fine.add(0)
+    return [i for i, g in enumerate(ghost) if g and i not in fine]
+
+
+def visible(t: str) -> str:
+    """Without them."""
+    gone = set(unseen(t))
+    return "".join(c for i, c in enumerate(t) if i not in gone) if gone else t
+
 
 class Step(dict):
     """One step, from a brain or made here: {"do": "click", "id": 5}."""

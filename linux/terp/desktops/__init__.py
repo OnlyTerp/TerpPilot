@@ -154,7 +154,7 @@ class BlindScreen:
         app = self._desk.app_of(self._info)
         if hasattr(hands, "paste"):
             hands.paste = "ctrl+shift+v" if app and "TerminalEmulator" in app.categories else "ctrl+v"
-        hands.type(text)
+        hands.type(text.replace("\t", " "))        # as a key it goes to the next control
 
     def key_press(self, combo: str) -> None:
         self._ready()[1].key(combo)

@@ -1332,3 +1332,11 @@ def test_closing_a_window_that_asks_first():
     p, b = make(d, lines({"do": "pc", "act": "close"}, {"do": "look"}), lines(CLICK(2), DONE(CHANGED)), lines(DONE(CHANGED)), services=Closes())
     p.run("put this text away for good")
     assert ask.did == ["press Cancel"] and "Save the changes?" in b.asked[1]
+
+
+@needs_gate
+def test_what_nobody_can_see_is_not_written():
+    s = FakeScreen(form())
+    box = next(r for r in s.rows if r.kind == "field")
+    make(s, {"do": "set", "id": box.id, "value": "Ada\u200b\U000e0041\U000e0042 L"}, gate=real)[0].run("write my name")
+    assert next(r for r in s.rows if r.id == box.id).value == "Ada L"
