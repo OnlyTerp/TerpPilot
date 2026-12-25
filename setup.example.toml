@@ -50,6 +50,7 @@
 # model = "..."
 [voice]
 # use = "chatgpt"               # live voice on your ChatGPT plan
+# spare = false                 # when ChatGPT cannot be reached or its limit is used up, a call runs on this PC's own voice and ears. This switches that off
 # use = "local"                 # Windows' own voice, and this PC's ears. No sound leaves the PC
 # use = "none"                  # typing only
 # name = "Zira"                 # which voice, for "local". Without it, the most natural one that Windows has

@@ -78,6 +78,7 @@ import extras
 import offline
 import outside
 import parts
+import spare_voice
 import pc
 import plain
 import privacy
@@ -257,6 +258,7 @@ class Session:
     data, away, worker = "", False, None      # his folder; is a request waiting for the internet; the thread that does what is asked for
     fell = "", 0.0                  # the speech server that failed last, and when
     limited = None                  # there until the model is, when it could not be reached at the start. See offline.py
+    instead = None                  # what this PC's own voice stands in for during this call, see spare_voice.py
 
     def __init__(self, push, only=None, logs=DATA / "calls", window_pid=None, gone=()):
         """gone: what did not answer just now, see missing()."""
@@ -831,14 +833,7 @@ class Session:
         try:
             if self.alone and not self.ears.model:
                 raise RuntimeError("This PC's own ears could not start. Type to me instead.")
-            try:
-                answer = self.voice.start(sdp, voice, before)
-            except RuntimeError as e:
-                if not self.voice.lost(e):
-                    raise
-                self.log("note", text=f"new connection, because: {e}"[:300])
-                self.renew_voice()
-                answer = self.voice.start(sdp, voice, before)
+            answer = spare_voice.start(self, lambda: self.ring_up(sdp, voice, before))
         except RuntimeError as e:
             self.log("failed", why=str(e)[:500])
             self.desktop.eager = False
@@ -855,7 +850,18 @@ class Session:
             self.moved_by = "here"              # there is no service that could be deaf
         self.log("start", voice=voice if not self.alone else "local")
         self.rests()
+        spare_voice.tell(self)
         return answer
+
+    def ring_up(self, sdp, voice, before):
+        try:
+            return self.voice.start(sdp, voice, before)
+        except RuntimeError as e:
+            if not self.voice.lost(e):
+                raise
+            self.log("note", text=f"new connection, because: {e}"[:300])
+            self.renew_voice()
+            return self.voice.start(sdp, voice, before)
 
     def end(self, why="", call=None):
         """Ends the call that is open. Given a call number, only that one: a late goodbye must not cut off the next call."""
@@ -882,6 +888,7 @@ class Session:
                 one.shut, one = True, one.after
         held.let_go()                           # nobody hears his "stop" any more
         self.voice.hang_up()
+        spare_voice.over(self)
         self.mode = ""
         meter.book.stop()
         self.log("end", why=why)

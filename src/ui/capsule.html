@@ -269,7 +269,7 @@ function on(m){switch(m.t){
  case'line':lined(m.rows);break;
  case'replay':replay(m);break;
  case'speak':m.stop?hushed():m.go?goOn():aloud(m);break;
- case'answer':if(pc&&pc.here){tries=0;mood='listening';if(!catching)say('Listening','','quiet');send({t:'open'});listen();break}pc&&pc.setRemoteDescription({type:'answer',sdp:m.sdp}).catch(fail);break;
+ case'answer':if(pc&&!pc.here&&m.sdp==='local')stays();if(pc&&pc.here){tries=0;mood='listening';if(!catching)say('Listening','','quiet');send({t:'open'});listen();break}pc&&pc.setRemoteDescription({type:'answer',sdp:m.sdp}).catch(fail);break;
  case'failed':fail(m.why);fix=m.fix||'';paint();break;
  case'signed in':fix='';say('Signed in to '+m.who,byHand()?'':'Click Talk and go on','it');break;
  case'again':if(quiet)break;if(m.back){if(shy)say('The connection is back','Press Talk to go on');else call();break}send({t:'end'});recall();say('One second, reconnecting',m.fresh?'With a clean memory':'Please say that again');break;
@@ -459,7 +459,7 @@ addEventListener('mousemove',e=>e.target===wipe?clearTimeout(leave):near_(!!e.ta
 async function call(still=false){if(pc||opening||own||!ready)return;if(deaf&&!quiet){opening=true;await plugged().catch(none);opening=false}if(byHand())return byKey();opening=true;mood='calling';if(!catching)pass('Connecting');
  try{sound().catch(none);        // not waited for: it takes 20 ms after a rest, and without speakers it may never answer
   if(waiting){waiting=false;hush(false)}else{mic=await mike();near=tap(mic);known()}ear=meter(mic);if((keyed||still)&&!talking)hush(true);
-  if(how==='local'){pc={here:1,close:hushed};out=ctx.createMediaStreamDestination();mouth=meter(out.stream);hearing();cutIn();send({t:'offer',sdp:'here'});return}
+  if(how==='local'){stays();send({t:'offer',sdp:'here'});return}
   pc=new RTCPeerConnection();const me=pc;pc.addTrack(mic.getAudioTracks()[0],mic);voiced();
   const dc=pc.createDataChannel('oai-events');dc.onopen=()=>{if(me===pc){tries=0;mood='listening';if(!catching)pass(muted?'':'Listening');send({t:'open'});listen()}};
   setTimeout(()=>{if(me!==pc||dc.readyState==='open')return;send({t:'slow',ice:pc.iceConnectionState,state:pc.connectionState,answered:!!pc.remoteDescription});if(tries++){tries=0;fail('The voice did not connect. Try again.')}else{lost();recall('',true)}},8000);
@@ -470,6 +470,8 @@ async function call(still=false){if(pc||opening||own||!ready)return;if(deaf&&!qu
   send({t:'offer',sdp:pc.localDescription.sdp,voice:localStorage.voice||null})
  }catch(e){fail(deafWhy(e))}finally{opening=false}}
 const deafWhy=e=>e.name==='NotAllowedError'?'Windows blocked the microphone. Allow it in Settings, then try again.':e.name==='NotFoundError'?'No microphone found. Plug one in, or '+(writeKey?'press '+writeKey+' and type':'click the keyboard here and type'):e.name==='NotReadableError'?'Another program holds the microphone. Close it, then try again.':String(e.message||e);
+/* A call with this PC's own voice. Also where the live one was asked for and cannot be had (spare_voice.py): that connection is given up before a sound went out */
+function stays(){const was=pc;pc={here:1,close:hushed};if(was)was.close();out=ctx.createMediaStreamDestination();mouth=meter(out.stream);hearing();cutIn()}
 /* Dictation. In a call the voice service gets silence meanwhile; without one the microphone opens for just as long, for this PC's own ears alone. False while it is still opening. */
 let aside=false,newest={};
 let apart=false;      // "hold on a second": he talks to somebody else, and this PC's own ears wait for "I'm back"

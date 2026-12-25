@@ -72,6 +72,9 @@ With the local voice, a whole sentence ends after a third to half a second of qu
 **The call ended by itself.**
 If the connection drops, it calls back within two minutes when it can. After sleep, press the keys again.
 
+**It suddenly sounds different.**
+When you start a call and ChatGPT cannot be reached, or your plan's live voice is used up, that call runs on this PC's own voice and ears, and it says so. The next call tries the live voice again. A call that is already open does not change over: when it drops, press the keys. Without internet, short commands work; what needs a brain in the cloud waits for it. It needs the speech model on this PC. If that is missing, it tells you and downloads nothing: `.\install.cmd -Keep` gets it. To switch this off, write `spare = false` under `[voice]` in `data/setup.toml`.
+
 **It gets a name wrong.**
 Put it into Settings, "Your words", one to a line.
 

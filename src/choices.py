@@ -408,7 +408,7 @@ def refit(s, new, halt):
     old, h, made = parts.now(), s.host, []
     plans = any(new[r] != old[r] for r in ("brain", "thinker"))
     speaks = new["voice"] != old["voice"]
-    hears = new["ears"] != old["ears"] or (new["voice"]["use"] == "local") != s.alone
+    hears = new["ears"] != old["ears"] or (new["voice"]["use"] == "local") != (old["voice"]["use"] == "local")          # not s.alone: a call may just run on this PC's own voice for once, see spare_voice.py
     want = wanted(new)
     again = anew(h, old)
     was = [n for n in wanted(old) if n not in again]
