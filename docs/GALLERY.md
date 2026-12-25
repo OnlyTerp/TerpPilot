@@ -121,6 +121,22 @@ Reads you the headlines of the publishers you chose, from the feeds they put out
 - **It may:** use the internet, only feeds.bbci.co.uk, www\.theguardian.com, rss.dw.com, www\.france24.com, feeds.npr.org, www\.aljazeera.com, feeds.arstechnica.com and www\.tagesschau.de
 - **By:** TerpPilot, version 0\.1
 
+### home
+
+Lights, heating, blinds, doors and locks through your own Home Assistant. It says how something is, changes it, and reads it back. Opening, unlocking, disarming, scenes and whatever it does not know wait for your yes. You give it the address and the name of the environment variable with the token.
+
+- **Say:** *Turn off the office lights.* *Is the garage door open?*
+- **It may:** use the internet; read, change and delete files; know what you and TerpPilot said; keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 0\.1
+
+### hours
+
+Counts how long each program was in front, so that you can ask where your time went. It begins only after you say "count my hours" and then yes. It keeps the program's name and the time per day, for 30 days at most, and no titles, addresses or pictures. It counts nothing while you are away or the PC is locked, and nothing in private windows or programs you told TerpPilot never to look at.
+
+- **Say:** *How long was I in Excel today?* *Where did my time go today?*
+- **It may:** read your open windows and work in them; start programs and use Windows directly; keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 1\.0
+
 ### house
 
 Early version, not tried with a real Home Assistant yet. Tells you what your home says (lights, temperatures, doors, windows) and, after your yes, switches lights, plugs and fans or dims lights. It only reads locks, doors, garages, blinds and alarms: it never opens, closes, locks or arms them. People, their places and cameras are told only when you say the exact name.
@@ -177,12 +193,28 @@ Sends a note or a link to your own phone through ntfy, at ntfy.sh or on a server
 - **It may:** use the internet, only ntfy.sh (which gets your key from NTFY\_TOKEN) and your own server in NTFY\_URL (which gets your key from NTFY\_OWN\_TOKEN); keep what it finds out of TerpPilot's own logs
 - **By:** TerpPilot, version 0\.1
 
+### phonenote
+
+Sends a short text to your phone through ntfy, a push service. You choose the server and the topic; the last part of docs/PHONE.md says how. You see every text and say yes before it leaves this PC. On a public server anyone who knows the topic's name can read it. One way only: it reads nothing from your phone, and nobody can say yes from there.
+
+- **Say:** *Send this to my phone: buy milk.* *Tell my phone that the meeting moved to three.*
+- **It may:** use the internet; read, change and delete files; keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 0\.1
+
 ### ports
 
 Knows the servers that run on this PC: which program is on which port, for which project folder, for how long, and whether others on your network can reach it. Opens the local site in your browser, and frees a port after your yes. It only sees that something listens and does not test whether it answers. It cannot start or restart a server.
 
 - **Say:** *What's running on port three thousand?* *Which dev servers do I have running?*
 - **It may:** start programs and use Windows directly; keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 0\.1
+
+### reckon
+
+Sums, percentages, units and the time in other places, answered at once and without a model. In English. It sends nothing and keeps nothing.
+
+- **Say:** *What's 18 percent of 240?* *72 Fahrenheit in Celsius.*
+- **It may:** start programs and use Windows directly
 - **By:** TerpPilot, version 0\.1
 
 ### repo
@@ -217,6 +249,14 @@ Keeps the score of a game at the table or on the sofa: you say who gets how many
 - **It may:** nothing but keep things in a folder of its own
 - **By:** TerpPilot, version 1\.0
 
+### seen
+
+Finds a web page you were on before by its title and address, in the history that Chrome, Edge, Brave and Firefox keep on this PC anyway. It records nothing. The titles it finds are read by your AI model. It reads your private list, and leaves out what is on it.
+
+- **Say:** *Where did I see that article about heat pumps?* *Which page did I read on Tuesday about sourdough?*
+- **It may:** read, change and delete files; keep what it finds out of TerpPilot's own logs; know what you and TerpPilot said
+- **By:** TerpPilot, version 1\.0
+
 ### snippets
 
 Writes whole pieces of code by voice in the language of the open file: functions, classes, loops, imports, tests and more, in 14 languages. It pastes them at the cursor of your editor and puts back what you had copied. It asks before it replaces marked text. It never writes into a terminal. In an editor with Vim keys, be in insert mode. Your own snippets lie in a plain file on this PC.
@@ -232,6 +272,14 @@ Keeps a list of what you spend: say what it cost and what for, ask for totals or
 - **Say:** *I spent 12.50 on lunch.* *Forty dollars for gas yesterday.*
 - **It may:** keep what it finds out of TerpPilot's own logs
 - **By:** TerpPilot, version 1\.0
+
+### steps
+
+For when it is hard to start: it makes a few small steps out of one thing and gives them to you one at a time. It never reminds you, and the list is only in memory.
+
+- **Say:** *Break this down, I can't start: tidy the kitchen.* *I need to do my taxes and I just can't get going. Give me one tiny step at a time.*
+- **It may:** ask your AI models, which counts towards your plan; say things out loud; keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 0\.1
 
 ### streaks
 

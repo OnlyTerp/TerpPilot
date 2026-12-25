@@ -110,11 +110,11 @@ def broken(): raise RuntimeError("the model is not there")
 def wiped(): real.mark.unlink(); return "Take one\nTake two"
 
 
-host.brain = lambda kind: Brain(broken)
+host.brain = lambda kind, *_: Brain(broken)
 fails("not there", "smaller")
 fails("not there", "start", what="something else")
 assert real.plan is kept, "the steps he had are gone because the model was away"
-host.brain = lambda kind: Brain(wiped)
+host.brain = lambda kind, *_: Brain(wiped)
 fails("put away meanwhile", "smaller")
 assert real.plan is None
 host.brain = ask

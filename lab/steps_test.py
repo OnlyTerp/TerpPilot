@@ -13,7 +13,7 @@ check("the add-on's own test", r.returncode == 0, "\n".join((r.stdout + r.stderr
 how(); parts.NOW = parts.read("none"); parts.NOW["voice"]["use"], parts.NOW["ears"]["use"], parts.NOW["addons"]["extra"] = "none", "off", ["steps"]
 s = app.Session(S.push, set(), S.OUT / "data/calls"); steps = s.host.addons.get("steps"); check("the add-on is there", isinstance(steps, extras.Extra), s.host.failed)
 s.said = []; s.voice = Fake(say=s.said.append, know=lambda t: None, kind="chatgpt", hush=lambda: None, hang_up=lambda: None, sure=True, close=lambda: None, start=lambda *a: "sdp", lost=lambda e: False); s.state = "live"
-s.host.minds["fast"] = Fake(ask=lambda text, *_: dict(text=STEPS), close=lambda: None, drop=lambda: None)
+s.host.brain = lambda kind="fast", whose=None: Fake(ask=lambda text, *_: dict(text=STEPS), close=lambda: None, drop=lambda: None)          # an add-on has a conversation of its own
 who = lambda text: (s.host.quick(reflex.gist(text), None) or {}).get("do")
 check("with no steps open nobody of the others wants these words either, so none is lost", not any(map(who, SHORT)), {x: who(x) for x in SHORT})
 

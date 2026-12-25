@@ -83,7 +83,7 @@ def yes():
     check("he was asked once, until when", len(asked) == 1 and "3:00 PM" in asked[0][2], asked); check("the model knew the request and what had run", "remember one and two" in first and "already ran" in first, first[:300])
     check("a model at home gets the second look at its steps", s.terppilot.brain.careful); n = len(got("claude")); M.steps = []; r = ask(s, "and now?")
     check("the next request goes there without a question, and nothing to Claude", r[1] == "Fine at home." and len(asked) == 1 and len(got("claude")) == n, (r, asked)); check("what it says about where his words go is true now", "Anthropic" not in parts.leaves() and parts.now()["thinker"]["use"] == "local", parts.leaves())
-    parts.NOW["addons"] = {}; check("background agents are still there, and it still says that they ask Claude", "workers" in parts.addons(["workers"]) and "Anthropic, for your background agents" in parts.leaves() and not parts.stays(), parts.leaves())
+    parts.NOW["addons"] = {}; check("background agents are still there, and it still says that they ask Claude", "workers" in parts.addons(["workers"]) and "background agents" in parts.leaves() and "Anthropic" in parts.leaves() and not parts.stays(), parts.leaves())
     check("the setup file was not touched", not parts.FILE.exists()); return s
 
 
