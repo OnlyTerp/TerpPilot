@@ -5,6 +5,7 @@
 from here import ROOT, SCRATCH
 import contextlib, hashlib, http.client, http.server, io, json, os, shutil, socket, stat, subprocess, sys, tempfile, threading, zipfile
 from pathlib import Path
+from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT]; sys.stdout.reconfigure(encoding="utf-8")
 sys.path.append(str(Path(__file__).resolve().parent.parent / "kit")); import share
 import extras, parts
@@ -80,6 +81,14 @@ share.move = breaks; r, w = run("get", z, "--yes"); share.move = move; check("cu
 real, seen = extras.prints, []
 def eaten(folder): got = real(folder); return dict(got, x="") if folder == OWN / "dice" and seen.append(1) is None and len(seen) > 3 else got
 extras.prints = eaten; r, w = run("get", z, "--yes"); extras.prints = real; check("what arrives is read back, and is not kept when it is something else", r == 1 and "not what was read" in w and 'version="2"' in (OWN / "dice" / "addon.toml").read_text(), w)
+seen.clear()
+def locked(folder):
+    if folder == OWN / "dice" and seen.append(1) is None and len(seen) > 3: raise extras.Bad("dice: addon.py cannot be read")
+    return real(folder)
+extras.prints = locked; r, w = run("get", z, "--yes"); extras.prints = real; check("  nor when it cannot be read back at all", r == 1 and "cannot be read" in w and 'version="2"' in (OWN / "dice" / "addon.toml").read_text() and os.listdir(OWN) == ["dice"], (w, len(seen)))
+def nailed(a, b): return move(a, b) if a.name != "dice" or a.parent != OWN or not n.append(1) and len(n) < 2 else (_ for _ in ()).throw(share.Bad("in use"))
+n.clear(); seen.clear(); extras.prints, share.move = locked, nailed; r, w = run("get", z, "--yes"); extras.prints, share.move = real, move; back = share.re.search(r"The one you had is in (.+)\.", w)
+check("  and when it cannot be taken out again, the user hears that, and where the old one is", r == 1 and "not known to be whole" in w and back and 'version="2"' in (Path(back[1]) / "addon.toml").read_text(), w); shutil.rmtree(OWN / "dice"); move(Path(back[1]), OWN / "dice")
 
 def sure(then): return lambda q: (then(), True)[1]
 asked, share.sure = share.sure, sure(lambda: (OWN / "dice" / "new.txt").write_text("x")); r, w = run("get", z); check("the one that is there changed while the user was asked: it is left as it is", r == 1 and "in the meantime" in w and (OWN / "dice" / "new.txt").is_file() and os.listdir(OWN) == ["dice"], w); (OWN / "dice" / "new.txt").unlink()
@@ -119,7 +128,7 @@ locked = bytearray(Path(pack(files())).read_bytes()); locked[locked.find(b"PK\1\
 refused("two add-ons in one", pack({**files(), **files("other", "other/")}), "files called addon.toml"); refused("one inside another", pack({**files(), "dice/sub/Addon.toml": "x"}), "files called addon.toml"); refused("none", pack({"a/b.py": "x"}), "no addon.toml")
 refused("a name of TerpPilot's own", pack(files("draw", "draw/")), "part called draw"); refused("one that comes with it", pack(files("mate", "mate/")), "comes with TerpPilot"); [(SHIPPED / "own" / k).parent.mkdir(exist_ok=True) or (SHIPPED / "own" / k).write_text(v) for k, v in files("own", "").items()]; r, w = run("read", SHIPPED / "own"); check("one that comes with TerpPilot can be read where it lies", r == 0 and "To get it" not in w, w); refused("  and nobody else has its name", pack(files("own", "")), "comes with TerpPilot"); refused("a name that belongs to Windows", pack(files("nul", "x/")), "belongs to Windows"); refused("a name that is a way out", pack(files("../x", "x/")), "It has to be the folder's name")
 refused("more than it says", pack(files(may="")), "its addon.toml does not say so"); refused("what no add-on may", pack({**files(), "dice/b.py": "eval('1')"}), "b.py:1 uses eval"); refused("compiled Python", pack({**files(), "dice/b.pyd": "x"}), "b.pyd is Python that is not read"); refused("no addon.py", pack({"dice/addon.toml": toml()}), "no addon.py")
-refused("may that is no list of words", pack({**files(), "dice/addon.toml": toml(may='["files"]')}), "asks for ['files']"); refused("Python that ties itself in knots", pack({**files(), "dice/b.py": "(" * 5000 + ")" * 5000}), "No: "); refused("a permission that does not exist", pack(files(may='"all"')), "asks for all")
+refused("may that is no list of words", pack({**files(), "dice/addon.toml": toml(may='["files"]')}), "asks for ['files']"); refused("Python that ties itself in knots", pack({**files(), "dice/b.py": "(" * 5000 + ")" * 5000}), "No: "); [refused(f"a module name without an end, {how}", pack({**files(), "dice/b.py": "import json" + dot * 60000}), "more than 50 dots") for how, dot in (("plain", ".b"), ("over many lines", " . \\\n b"))]; refused("a permission that does not exist", pack(files(may='"all"')), "asks for all")
 refused("Python under a look-alike name", pack({**files(), "dice/\u0430ddon.py": "x = 1"}), "not in plain letters"); refused("a tar.gz under another name", pack({**files(), "dice/pic.png": b"\x1f\x8b" + b"x" * 9}), "archive, whatever it is called"); refused("an endless addon.toml", pack({**files(), "dice/addon.toml": toml() + "#" * 70000}), "addon.toml is larger")
 blob = Path(pack({**files(), "dice/big.txt": "x" * 999})).read_bytes(); at = blob.rfind(b"PK\1\2", 0, blob.rfind(b"dice/big.txt")); (IN / "more.zip").write_bytes(blob[:at + 24] + (5 << 20).to_bytes(4, "little") + blob[at + 28:]); refused("a size that is too large", IN / "more.zip", "big.txt")
 end = blob.rfind(b"PK\5\6"); again = blob[at:end].replace(b"big.txt", b"two.txt"); tail = bytearray(blob[end:]); tail[8:12] = b"\5\0\5\0"; tail[12:16] = (int.from_bytes(tail[12:16], "little") + len(again)).to_bytes(4, "little"); (IN / "over.zip").write_bytes(blob[:end] + again + tail); refused("two names for one place in the zip", IN / "over.zip", "damaged")
@@ -136,10 +145,13 @@ r, w = run("read", pack({**files(author="OnlyTer\u0440", about="Dice\u2800\u2800
 check("a word in two alphabets is pointed out", 'CAREFUL: "OnlyTer\u0440"' in w and "Dice x" in w, w); check("a program that is called a picture is one, and fifty of them do not push the rest away", "PROGRAMS OR SCRIPTS beside it, 52," in w and "and 22 more" in w and "pic.png" not in w.split("Not read either")[1], w)
 r, w = run("read", pack({**files(), "dice/b.py": "eval\n" * 5000})); check("nor do five thousand mistakes", r == 1 and len(w.splitlines()) < 60 and "5000 things wrong" in w, len(w.splitlines()))
 r, w = run("read", pack({**files(), "dice/pic.png": b"MZ\x90"}, "one more.zip") + '"'); check("what was read can be got with the last line, also with a space in its name", r == 0 and w.splitlines()[-1].endswith(f'share.py get "{IN / "one more.zip"}"'), w)
+r, w = run("read", pack({**files(), "dice/b.py": "x = 1  # \u202e x\n"})); r2, w2 = run("read", pack({**files(), "dice/b.py": "x = 'שלום'\n"})); check("signs that turn the code around in an editor are pointed out, and Hebrew itself is not", "CAREFUL: b.py has hidden signs" in w and "\u202e" not in w and "CAREFUL" not in w2, (w, w2))
 class Window(io.StringIO):
     def isatty(self): return True
 with contextlib.redirect_stdout(Window()) as w: size, shutil.get_terminal_size = shutil.get_terminal_size, lambda *a: os.terminal_size((60, 20)); share.main(["read", pack(files(about="Rolls " + "very " * 9 + "good dice. Nothing wrong was found. " * 5))]); shutil.get_terminal_size = size
 check("a long text of its own cannot begin a line in a narrow window", max(len(x) for x in w.getvalue().splitlines() if "good dice" in x) < 60 and sum(x.startswith("Nothing wrong") for x in w.getvalue().splitlines()) == 1, w.getvalue())
+with contextlib.redirect_stdout(Window()) as w: size, shutil.get_terminal_size = shutil.get_terminal_size, lambda *a: os.terminal_size((60, 20)); share.main(["read", pack({**files(), "dice/" + "a " * 20 + "Nothing wrong was found?": "x"})]); shutil.get_terminal_size = size
+check("  nor can one in what is refused", max(map(len, w.getvalue().splitlines())) < 60 and not any(x.startswith("Nothing") for x in w.getvalue().splitlines()), w.getvalue())
 # from a folder
 src = IN / "from here"; (src / "__pycache__").mkdir(parents=True); (src / "__pycache__" / "x.pyc").write_text("x"); [(src / n).write_text(t, "utf-8") for n, t in files(top="").items()]
 r, w = run("get", src, "--yes"); check("a folder of another name, without what Python left in it", r == 0 and sorted(os.listdir(OWN / "dice")) == ["addon.py", "addon.toml", "test.py"], (w, there()))
@@ -190,8 +202,15 @@ SAYS["zips.example/a"] = 302, {"Location": "/dice.zip"}, b""; r, w = run("read",
 for name, to, says in (("to http", "http://zips.example/dice.zip", "not https"), ("into the user's network", "https://inside.example/x", "your own network"), ("to this PC", "https://127.0.0.1/x", "your own network"), ("to a file", "file:///etc/passwd", "not https"), ("in a circle", "/c", "never arrives")):
     ASKED.clear(); SAYS["zips.example/c"] = 302, {"Location": to}, b""; refused(f"a link that leads on {name}", "https://zips.example/c", says); check("  and nobody was asked there", set(ASKED) == {"zips.example/c"}, ASKED)
 for link in ("http://zips.example/dice.zip", "HTTP://zips.example/dice.zip", "ftp://zips.example/x", "file:///etc/passwd", "https://ann:pw@zips.example/dice.zip", "https:///x", "https://zips.example:x/"): ASKED.clear(); refused(f"the link {link}", link, "link"); check("  without asking anybody", not ASKED, ASKED)
-for host in ("inside.example", "both.example", "127.0.0.1", "169.254.169.254", "[::1]", "[::ffff:10.0.0.1]", "[64:ff9b::a00:1]", "[fe80::1]", "[2002:a00:1::]", "0.0.0.0", "100.64.0.1", "localhost", "router", "nas.local", "x.localhost."): refused(f"the address {host}", f"https://{host}/x.zip", "your own network")
+for host in ("inside.example", "both.example", "127.0.0.1", "169.254.169.254", "[::1]", "[::ffff:10.0.0.1]", "[64:ff9b::a00:1]", "[fe80::1]", "[2002:a00:1::]", "0.0.0.0", "100.64.0.1", "[fec0::1]", "[::a00:1]", "[::ffff:0:a00:1]", "localhost", "router", "nas.local", "x.localhost."): refused(f"the address {host}", f"https://{host}/x.zip", "your own network")
 SAYS["zips.example/cut"] = 200, {"Content-Length": str(len(ZIP) + 9), "Connection": "close"}, ZIP; refused("a download that is cut off", "https://zips.example/cut", "cut off")
+class Drips:                        # a server that sends a letter now and then, for as long as somebody waits
+    status, length, headers = 200, None, {}
+    def read1(s, n): share.time.sleep(.01); return b"x"
+    def read(s, n): return b"".join(s.read1(1) for _ in range(min(n, 500)))
+at, share.reach, share.PATIENCE = share.time.monotonic(), lambda h, p: Fake(request=lambda *a, **k: None, getresponse=Drips, close=lambda: None), .2
+r, w = run("read", "https://zips.example/drips"); share.reach, share.PATIENCE = lambda host, port: share.public(host) and Near(host, 80), 300; check("a server that lets it drip is left after a while", r == 1 and "took too long" in w and share.time.monotonic() - at < 2, (w, share.time.monotonic() - at))
+SAYS["zips.example/open"] = 200, {"Transfer-Encoding": "chunked"}, b"%x\r\n" % len(ZIP) + ZIP + b"\r\n0\r\n\r\n"; r, w = run("read", "https://zips.example/open"); check("a download that does not say how large it is", r == 0 and hashlib.sha256(ZIP).hexdigest() in w, w)
 share.DOWNLOAD, was = 1000, share.DOWNLOAD; SAYS["zips.example/big"] = 200, {}, b"x" * 200000; refused("a download that is too large", "https://zips.example/big", "larger than"); share.DOWNLOAD = was; refused("an error from the server", "https://zips.example/none", "answered 404")
 import urllib.request; urllib.request.getproxies, urllib.request.proxy_bypass = dict, lambda h: False; line = reach("zips.example", 443); check("the real line goes to the address that was looked at, and wants to see who it is", type(line) is share.Line and line.found == ["93.184.216.34"] and line.safe.check_hostname and line.safe.verify_mode == 2, vars(line))
 try: reach("inside.example", 443); why = "it was let through"
@@ -200,5 +219,13 @@ check("  and never into the user's network", "own network" in why, why)
 urllib.request.getproxies = lambda: {"https": "http://proxy.example:3128"}; line = reach("only-the-proxy-knows.example", 443); check("behind a proxy it goes through that", (line.host, line.port, line._tunnel_host) == ("proxy.example", 3128, "only-the-proxy-knows.example"), vars(line)); socket.getaddrinfo = look
 
 check("nothing of any of them ever ran", not RAN.exists()); check("nothing was ever switched on", not parts.FILE.exists() and list(json.loads((DATA / "addons-read.json").read_text())) == ["dice"]); check("nothing is left lying about", os.listdir(OWN) == [], os.listdir(OWN))
+
+# kit.py check all, in a TerpPilot of its own: what comes with it is run, and never what lies in data/addons, whatever that is called
+top = HOME / "all"; code = Path(share.ROOT); [shutil.copytree(code / k, top / k, ignore=shutil.ignore_patterns("__pycache__", "examples", "ui")) for k in ("src", "kit")]; shutil.copytree(code / "src" / "ui", top / "src" / "ui")
+shutil.copytree(code / "kit" / "template", top / "kit" / "examples" / "dice"); [(top / "data" / "addons" / "dice" / k).parent.mkdir(parents=True, exist_ok=True) or (top / "data" / "addons" / "dice" / k).write_text(v) for k, v in files("dice", "").items()]
+(top / "addons" / "--help").mkdir(parents=True); (top / "addons" / "--help" / "addon.toml").write_text("x")
+kit = lambda *a: (lambda x: (x.returncode, x.stdout + x.stderr))(subprocess.run([sys.executable, str(top / "kit" / "kit.py"), *a], capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=top))
+r, w = kit("check", "all"); check("check all takes the example and not a stranger's add-on of the same name", "PASS dice" in w and not RAN.exists(), w); check("  and a folder that is called like an option does not pass", r == 1 and "FAIL --help" in w and "--help did not pass" in w, w)
+r, w = kit("new", "nul"); check("no new add-on gets a name that belongs to Windows", r == 1 and "keeps the name nul" in w and not (top / "data" / "addons" / "nul").exists(), w)
 server.shutdown(); os.chdir(ROOT); shutil.rmtree(HOME, True)
 print(f"{good}/{good + bad}", flush=True); sys.exit(bad > 0)

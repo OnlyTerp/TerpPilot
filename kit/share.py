@@ -275,9 +275,11 @@ def public(name, far=False):
         ip = ipaddress.ip_address(x.split("%")[0])
         inner = [ip]
         if ip.version == 6:                     # an old address can sit in a new one
-            inner += [i for i in (ip.ipv4_mapped, ip.sixtofour, *(ip.teredo or ())) if i]
+            inner += [i for i in (ip.sixtofour, *(ip.teredo or ())) if i]
             if ip in ipaddress.ip_network("64:ff9b::/96"):
                 inner.append(ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF))
+            elif ip not in ipaddress.ip_network("2000::/3"):        # all of the internet is in there
+                raise no
         if any(not i.is_global or i.is_multicast for i in inner):
             raise no
     return found
@@ -335,14 +337,14 @@ def fetch(url):
                 continue
             if r.status != 200:
                 raise Bad(f"{clean(u.hostname, 80)} answered {r.status}" + (": there is nothing at that link, or it is private" if r.status in (401, 403, 404) else ""))
-            blob = bytearray()
-            while piece := r.read(1 << 16):
+            blob, told = bytearray(), r.length
+            while (told is None or len(blob) < told) and (piece := r.read1(1 << 16)):      # what has come so far. To wait for a full piece, a slow server could hold on to us for days
                 blob += piece
                 if len(blob) > DOWNLOAD:
                     raise Bad(f"the download is larger than {size(DOWNLOAD)}, which is the most")
                 if time.monotonic() > until:
                     raise Bad("the download took too long")
-            if r.length:                        # it said how much would come, and less came
+            if told and len(blob) < told:       # it said how much would come, and less came
                 raise Bad("the download was cut off")
             return bytes(blob)
         except ssl.SSLCertVerificationError:
@@ -464,6 +466,8 @@ def describe(p, wrong):
     for what in ("author", "about"):
         if odd := mixed(m[what]):
             tell(f"CAREFUL: \"{clean(odd, 60)}\" is written with letters of two alphabets, so it may not be the word it looks like.", True)
+    if turned := [f for f in p.files if f.casefold().endswith(".py") and re.search("[\u202a-\u202e\u2066-\u2069]", (p.folder / f).read_text("utf-8", "replace"))]:
+        tell(f"CAREFUL: {clean(', '.join(turned))} has hidden signs in it that turn the writing around, so an editor may show other code than the one that runs.", True)
     tell()
     if wrong:
         tell("WRONG, so TerpPilot does not take it:")
@@ -491,7 +495,7 @@ def describe(p, wrong):
         some([f"{k}: {clean(options.shown(o['is']), 100)}. {clean(o['about'], 120)}" + (f" (one of {clean(', '.join(map(options.shown, o['one_of'])), 200)})" if "one_of" in o else "") for k, o in m["options"].items()])
     tell()
     for at, line in enumerate(p.where):
-        tell(("From " if not at else "     ") + clean(line, 400))
+        tell(("From " if not at else "     ") + clean(line, 400), True)
     if p.seal:
         tell(f"sha256 of the zip: {p.seal}")
     tell(f"{many(len(p.files), 'file')}, {size(sum(p.files.values()))}")
@@ -548,10 +552,10 @@ def those():
             m = extras.manifest(folder)
             why = extras.changed(OWN.parent, folder.name, extras.prints(folder)) if folder.name in on else ""
         except (Bad, TypeError, RecursionError) as e:
-            tell(f"{clean(folder.name, 60)}: cannot be used. {clean(e)}")
+            tell(f"{clean(folder.name, 60)}: cannot be used. {clean(e)}", True)
             continue
         state = "off" if folder.name not in on else f"does not run: {clean(why, 160)}" if why else "on"
-        tell(f"{folder.name} {clean(m['version'], 40)}, {state}. {clean(m['about'], 160)} By {clean(m['author'], 80)}" + (", comes with TerpPilot" if place == SHIPPED else ""))
+        tell(f"{folder.name} {clean(m['version'], 40)}, {state}. {clean(m['about'], 160)} By {clean(m['author'], 80)}" + (", comes with TerpPilot" if place == SHIPPED else ""), True)
         tell("    " + (f"It may {', '.join(asks(m).values())}" if m["may"] else "It asks for nothing"), True)
     for name in on:
         if name not in {f.name for _, f in found}:
@@ -592,15 +596,15 @@ def compare(p, there):
         m = extras.manifest(there)
     except (Bad, TypeError, RecursionError):
         m = {}
-    tell(f"You have {p.name} already, version {clean(m.get('version', 'unknown'), 40)}. This one is {clean(p.about['version'], 40)}.")
+    tell(f"You have {p.name} already, version {clean(m.get('version', 'unknown'), 40)}. This one is {clean(p.about['version'], 40)}.", True)
     if m and m["author"] != p.about["author"]:
-        tell(f"ANOTHER AUTHOR: yours is by {clean(m['author'], 80)}, this one by {clean(p.about['author'], 80)}.")
+        tell(f"ANOTHER AUTHOR: yours is by {clean(m['author'], 80)}, this one by {clean(p.about['author'], 80)}.", True)
     more = [says for k, says in asks(p.about).items() if k not in m.get("may", []) or k == "sites" and p.about["sites"] != m["sites"]]
     if m and more:
         tell(f"NEW: it also wants to {', '.join(more)}.", True)
     diff = [(f, "new" if f not in was else "gone" if f not in p.prints else "changed") for f in sorted({*was, *p.prints}) if was.get(f) != p.prints.get(f)]
     for f, how in diff[:40]:
-        tell(f"  {how:8}{clean(f, 160)}")
+        tell(f"  {how:8}{clean(f, 160)}", True)
     if len(diff) > 40:
         tell(f"  and {len(diff) - 40} more")
     tell()
@@ -629,14 +633,20 @@ def get(what, yes=False):
             return False
         if state(there) != was:
             raise Bad(f"{there} changed in the meantime, so it was left as it is. Start again")
-        kept = away(p.name) if old else None
+        kept, came = away(p.name) if old else None, False
         try:
             old and move(there, kept)
             move(p.folder, there)
+            came = True
             if extras.prints(there) != p.prints:
-                move(there, p.folder)
                 raise Bad("what arrived is not what was read. Did a virus scanner take a file out?")
         except BaseException:
+            if came:                            # also when it could not be read back at all
+                try:
+                    move(there, p.folder)
+                except (Bad, OSError):
+                    tell(f"The new {p.name} could not be taken out again. It is in {there}, and it is not known to be whole.")
+                    kept and tell(f"The one you had is in {kept}.")
             if kept and os.path.lexists(kept) and not os.path.lexists(there):
                 try:
                     move(kept, there)
@@ -742,7 +752,7 @@ def main(argv=None):
     try:
         return 0 if (those() if a.do == "list" else get(a.what, a.yes) if a.do == "get" else dict(read=read, pack=pack, remove=remove)[a.do](a.what)) else 1
     except (Bad, parts.Wrong) as e:
-        tell(f"No: {clean(e, 600)}")
+        tell(f"No: {clean(e, 600)}", True)
     except OSError as e:
         tell("No: " + (f"{clean(e.filename, 300)}: " if e.filename else "") + clean(e.strerror or e, 200))
     except KeyboardInterrupt:

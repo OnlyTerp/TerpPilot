@@ -58,6 +58,7 @@ HANDS = {"click", "tap", "set", "write", "chord", "key", "type", "press", "drag"
 SEES = set("""read look rows body painted canvas text title url app at labels options menus blind around describe cursor signature settle loading recent current windows known names running titled has front numbers""".split())
 DRAWS = {"show", "put", "erase", "clear", "paint", "touch", "untouch", "screens", "free"}
 SHELL = {"show-overlay", "hide-overlay", "open-panel", "close-panel"}         # the others end TerpPilot, or let other programs film it
+ENDLESS = re.compile(rb"(?:\.(?:[ \t\f]|\\(?:\r\n?|\n))*[\w\x80-\xff]+(?:[ \t\f]|\\(?:\r\n?|\n))*){51}")
 SECRET = {"eval", "exec", "compile", "__import__", "globals", "vars", "breakpoint", "input"}
 PARTS = dict(serve=2, quick=2, told=1, way_back=1, around=0, busy=0, there=0, stop=0, close=0)         # what the app calls on an Addon, and with how many things
 
@@ -205,6 +206,8 @@ def needs(folder, seen=None):
             raw = path.read_bytes()
             if tokenize.detect_encoding(io.BytesIO(raw).readline)[0] not in ("utf-8", "utf-8-sig"):       # in another one the same letters can be other code
                 raise Bad(f"{folder.name}: {path.name} has to be written in UTF-8, without a line that says coding")
+            if ENDLESS.search(raw):             # Python copies such a name once for each of its parts, and that can take all the memory of the PC
+                raise Bad(f"{folder.name}: {path.name} has a name with more than 50 dots in it")
             tree = ast.parse(raw)
         except (SyntaxError, ValueError) as e:
             raise Bad(f"{folder.name}: {path.name} is not valid Python: {str(e)[:100]}")
