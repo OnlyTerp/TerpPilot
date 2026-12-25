@@ -97,7 +97,7 @@ def amount(text):
     for a, b in ((",", r"\."), (r"\.", ",")):
         if re.fullmatch(rf"-?\d+(?:{a}\d{{3}}){{2,}}(?:{b}\d+)?", text) or re.fullmatch(rf"-?\d+{a}\d{{3}}{b}\d+", text):
             return float(re.sub(a, "", text).replace(",", "."))
-    if re.fullmatch(r"-?\d+,\d+", text) and not re.search(r",\d{3}$", text):
+    if re.fullmatch(r"-?\d+,\d+", text) and not re.search(r"[1-9]\d*,\d{3}$", text):           # 0,125 is an eighth
         return float(text.replace(",", "."))
     try:
         return float(text.replace(",", ""))
