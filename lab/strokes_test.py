@@ -298,6 +298,44 @@ def longlist():
     r = dropped(None, False, False, True); check("  a place that refused it has not got it", "does not take it" in str(r), r)
 
 
+def farhand(lifts=False, stop=False):
+    """A card at (100, 100), to be dragged to one that is far out of sight, on a screen at 200%. lifts: it comes along. stop: he says stop once it is held. Gives the moves, where it was let go, and what he is told."""
+    import strokes; from types import SimpleNamespace as N; from pc import Trouble
+    s, moves, ends, kept, jumps = object.__new__(strokes.Strokes), [], [], (strokes.picture, strokes.stretch, strokes.carry.Trip, strokes.native.zoom), iter(range(10 ** 6))
+    class P(strokes.Pen):
+        def spot(self, x, y): return round(x), round(y)
+        def send(self, messages, hold=()): [(ends if m[0] == 0x202 else moves).append(m[2]) for m in messages if m[0] in (0x200, 0x202)]
+    class Moving: CurrentName, CurrentBoundingRectangle = "Card", N(left=60, top=80, right=140, bottom=120); CurrentIsOffscreen = property(lambda _: next(jumps) + 1)         # it lies elsewhere each time: bringing one into view moves the other away
+    held = []
+    def going():
+        if stop and moves[-1][1] > 110: held.append(time.perf_counter())
+        if held and time.perf_counter() - held[0] > .4: raise Trouble("you said stop")
+    def picture(hwnd): im = strokes.np.zeros((600, 800, 3), strokes.np.uint8); im[80:120, 60:140] = 0 if lifts and moves and moves[-1][1] > 110 else 200; return im, (0, 0)
+    card, far = dict(label="Card", role="Button", web=True, at=(60, 80, 140, 120), el=Moving()), dict(label="Later", role="Button", web=True, at=(60, 2080, 140, 2120), el=N(CurrentIsOffscreen=True, GetCurrentPattern=lambda _: None))
+    s.host, s.halt, s.going, s.pen = N(said=""), False, going, lambda w: P(0, going=going); s.meant = s.asked = lambda *a: None; s.held = lambda *a: ""
+    s.find = lambda w, v: ((100, 100), card) if v == "Card" else ((100, 500), far); s.apart = lambda *a: ((100, 100), (100, 2100), far); s.rolled = lambda w, r: type("R", (), dict(__call__=lambda _: (0, 0), back=staticmethod(lambda: None)))(); s.landed = lambda *a: lambda got: None
+    page = N(tap=1, at=dict(window_id=0), url="https://mail.test/", rows={}, body=[card], doc=N(CurrentBoundingRectangle=N(left=0, top=0, right=800, bottom=600)), point=lambda r: (100, 100))
+    strokes.picture, strokes.stretch, strokes.native.zoom = picture, lambda h: 1, lambda h: 2; strokes.carry.Trip = lambda *a, **k: N(set=lambda: None, end=lambda: None, on=lambda: False, lost=lambda: False, began=False)
+    try: s.drag({"from": "Card", "to": "Later"}, page); why = ""
+    except Trouble as e: why = str(e)
+    finally: strokes.picture, strokes.stretch, strokes.carry.Trip, strokes.native.zoom = kept
+    return moves, ends, why
+
+
+def farhands():
+    """What the hand does on the way to something far out of sight."""
+    import strokes; from pc import Trouble
+    kept = strokes.picture, strokes.stretch; strokes.picture, strokes.stretch = lambda h: (strokes.np.zeros((600, 800, 3), strokes.np.uint8), (0, 0)), lambda h: 1
+    def late(at, lift=None):
+        aim = strokes.Aim(0, (100, 100), lambda: (100, 500), (0, 4), lift); aim.first = aim.there = time.perf_counter() - 7
+        try: return aim(at)
+        except Trouble as e: return str(e)
+    try: r = late((100, 390)), late((100, 500)), late((100, 504)), late((100, 128), lambda: False)
+    finally: strokes.picture, strokes.stretch = kept
+    check("a PC that is far too busy: nothing is let go on the way, over something else", "put it back" in str(r[0]) and "put it back" in str(r[3]), r); check("  but where it was to go it is", r[1:3] == (None, None), r)
+    moves, ends, why = farhand(); check("at 200% the first pull is as long for the page as at 100%", max(y for x, y in moves[:60] if x == 100) == 128, moves[:60])
+
+
 def rules():
     """What needs no window: his own mouse, faked; what is said; and the layout."""
     import numpy as np
@@ -428,7 +466,7 @@ if __name__ == "__main__":
         except BaseException: __import__("traceback").print_exc(); bad.append("it broke")
         os._exit(bool(bad))
     part = sys.argv[1:] or ["rules", "desktop", "drawings"]
-    if "rules" in part: rules(), sliders(), longlist()
+    if "rules" in part: rules(), sliders(), longlist(), farhands()
     if "desktop" in part: desktop()
     if "drawings" in part and apart(): bad.append("drawings")
     print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.exit(bool(bad))

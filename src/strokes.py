@@ -281,7 +281,9 @@ class Aim:
     def __call__(self, at, trip=None):
         now = time.perf_counter()
         self.there, self.first = self.there or now, self.first or now
-        if now - self.first > 6:                # it never comes to rest; where it lies then is read afterwards
+        if now - self.first > 6:                # it never comes to rest; where it lies then is read afterwards. But on the way there it lies over something else
+            if self.lift or math.dist(at, self.goal) > 4.5:
+                raise Trouble("this PC is too busy to bring it there, so I put it back")
             return None
         if self.lift:
             if not trip and self.still():
@@ -1291,7 +1293,8 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             aim.once, aim.home = True, self.nowhere(window, a, b)
         way = "across" if abs(b[0] - a[0]) > abs(b[1] - a[1]) else "down"
         landed = self.landed(window, row, target, step.get("edge"), way, aim, bool(far))
-        first = [a, tuple(p + 14 * (q - p) / long for p, q in zip(a, b))] if far else points
+        pull = far and 14 * native.zoom(window.at["window_id"])         # a page counts in points of its own, and many wait for 8 or 10 of them
+        first = [a, tuple(p + pull * (q - p) / long for p, q in zip(a, b))] if far else points
         got = self.stroke(window, first, min(long, 500) if far else long, button, hold, aim, row)
         if why := landed(got):
             raise Trouble(why)
