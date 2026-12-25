@@ -126,6 +126,13 @@ def plain():
     new(); m = scene(Video("video", False), music=True)
     def unseen(act): log.append(("music", act)); raise pc.Sent("I pressed next, and the song did not change")
     pc.media = unseen; check("the player took next and nobody saw a new song: the video in front is not skipped as well", "did not change" in say("next") and log == [("music", "next")], log)
+    def hours(n): deck.since -= 3600 * n
+    new(); v = Video("video", False); scene(v, music=True); say("pause"); hours(5); check("the music was stopped hours ago: play is for the video in front", not say("play") and log == [("video", "play")], log)
+    new(); far, v = Video("far", True), Video("video", False); scene(v, [far]); say("pause"); hours(5); check("the same for a video in another window", not say("play") and log == [("video", "play")], log)
+    new(); far = Video("far", True); scene(None, [far], music=False); say("pause"); hours(5); check("no video in front: then Windows is asked first", not say("play") and log == [("music", "play")], log)
+    new(); far = Video("far", True); scene(None, [far]); say("pause"); hours(5); check("and with nothing else there, that old video still is what he can mean", not say("play") and log == [("far", "play")], log)
+    new(); v = Video("video", False); m = scene(v, music=True); say("pause"); m.playing = True; check("the music goes on already by his own hand: play is for the video in front", not say("play") and log == [("video", "play")], log)
+    new(); v = Video("video", False, works=False); scene(v, music=True); check("the button of the video does nothing, and music plays: play does not say that it worked", "did nothing" in say("play") and ("music", "play") not in log, log)
     for title, yes in (("One - YouTube", 1), ("One - YouTube - Google Chrome", 1), ("One - YouTube and 3 more pages - Personal - Microsoft Edge", 1), ("One - YouTube und 1 weitere Seite - Microsoft Edge", 1), ("One - YouTube Music - Google Chrome", 0), ("How YouTube works - Blog", 0)):
         check(f"{title}: {'a video' if yes else 'no video'}", bool(deck.TITLE.search(title)) == bool(yes))
     # what "undo that" asks first: is it still as it was left

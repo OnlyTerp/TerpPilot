@@ -22,6 +22,7 @@ PLAIN = re.compile(r"(?i)(play|pause|wiedergeben|wiedergabe|abspielen|pausieren|
 WINDOWS = "windows"
 TEST = os.path.basename(os.path.dirname(os.path.abspath(sys.argv[0]))) == "lab"      # a test never presses anything in a browser window that is not its own
 last = None, None, False                               # what was done last, play or pause, by whom (Windows, or these videos), and whether they were in windows further back. "Play" goes on with what "pause" stopped
+since, LONG = 0.0, 3600                                 # and when. After an hour "play" is for the video in front, or for what Windows thinks of
 
 
 class Deck(listen.Player):
@@ -211,12 +212,12 @@ def settled(d):
 
 def press(videos, play, far=False):
     """All of these, and seen to have done so."""
-    global last
+    global last, since
     done = [d for d in videos if d.playing == play or d.press(play)]
     for d in done if not play else ():
         settled(d)
     if done:
-        last = "play" if play else "pause", [(d, where(d)) for d in done], far
+        last, since = ("play" if play else "pause", [(d, where(d)) for d in done], far), time.monotonic()
         if play:
             begun(done[0].window)
     return len(done) == len(videos) > 0
@@ -229,10 +230,10 @@ def stopped():
 
 def windows(act):
     """Gives whether it did something. When it was so already, "play" still goes on with what was really stopped last."""
-    global last
+    global last, since
     did = not (pc.media(act) or {}).get("idle")
     if did and act not in SKIP:
-        last = act, WINDOWS, False
+        last, since = (act, WINDOWS, False), time.monotonic()
     return did
 
 
@@ -254,19 +255,20 @@ def media(act, window=None, skips="", halted=bool):
             if d and not d.playing and skip(d, act):
                 return
             raise
-    play = act == "play"
-    if play and last[:2] == ("pause", WINDOWS):     # the music was stopped, not the video that happens to be in front
+    play, fresh = act == "play", time.monotonic() - since < LONG
+    if play and fresh and last[:2] == ("pause", WINDOWS):     # the music was stopped, not the video that happens to be in front
         try:
-            return windows(act)
+            if windows(act) or not d or d.playing:
+                return                          # else the music goes on already, so it is not what he means
         except pc.Trouble:
             pass
-    if play and not (d and d.playing) and (last[2] or not d) and press(stopped(), True):       # not the one in front, when that stood still before
+    if play and fresh and not (d and d.playing) and (last[2] or not d) and press(stopped(), True):       # not the one in front, when that stood still before
         return
     if d and (d.playing != play and press([d], play) or play and d.playing):
         return
     why = None
     try:
-        if windows(act) or play:
+        if windows(act) or play and not d:
             return
     except pc.Trouble as e:
         why = e
@@ -276,7 +278,9 @@ def media(act, window=None, skips="", halted=bool):
     on = [] if play else [x for x in others(window) if x.playing]        # also when Windows says that nothing plays: it does not know every video
     if on and press(on, False, True) or not on and (d.playing == play if d else not why):
         return
-    raise why or pc.Trouble("a video plays on, its button did nothing")
+    if play and not fresh and not d and press(stopped(), True):       # from hours ago, but there is nothing else he can mean
+        return
+    raise why or pc.Trouble("the video does not start, its button did nothing" if play else "a video plays on, its button did nothing")
 
 
 def playing(window):
