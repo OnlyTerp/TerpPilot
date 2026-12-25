@@ -180,6 +180,7 @@ function hear(){if(mic)mic.getAudioTracks()[0].enabled=!muted&&!A.shut;if(pc&&pc
 /* A few widths, and while there are words it only ever gets wider: nothing jumps about. */
 const STEPS=[208,264,320,380],WORDS=380;
 function paint(){
+ stir();
  const state=holding?'ask':flash==='stopped'?'stopped':busy?'working':way==='hold'?'stopped':mood==='broken'&&!fix?'broken':yours?'yours':live()||own||catching?'on':'off';
  const idle=live()&&!busy&&!holding&&way!=='hold'&&!text[0]&&!typing,awaits=waiting&&!pc&&!muted,tiny=(idle||full&&awaits&&(resting()||kind==='tip')&&!busy&&!holding&&!typing)&&!over&&!ringer,main=!holding&&!tiny&&(!!busy||!!yours||!live()&&(mood!=='broken'||!!fix||cure)||typing),line=text[0]||(keyed&&muted&&keyName?'Hold '+keyName+' to talk':muted?'Muted':'Listening');
  const spoken=kind==='you'||kind==='it',tools=over&&!holding,rings=!!ringer&&!holding,inline=tools&&!rings&&!typing&&!spoken&&!busy&&!text[1]&&wide(line,15)<130;
@@ -248,7 +249,7 @@ new ResizeObserver(fit).observe($('stage'));
 /* what was said or done stays for a moment, then only the mark is left */
 setInterval(()=>{const age=now()-last;if(yours&&text[0]===yours);else if(live()&&!busy&&!holding&&!over&&way!=='hold'&&way!=='dictate'&&text[0]&&kind!=='tip'&&age>(kind==='you'?2600:Math.max(3200,1200+text[0].length*55)))rest();
  else if(!live()&&!own&&!busy&&!holding&&!over&&ready&&!resting()&&kind!=='tip'&&age>Math.max(6000,1200+text[0].length*55))rest();
- if(busy&&!holding){const s=Math.floor((now()-since)/1000),t=s>2?s+' s':'';if(t!==time){time=t;paint()}}crews();drafts()},300);
+ if(busy&&!holding){const s=Math.floor((now()-since)/1000),t=s>2?s+' s':'';if(t!==time){time=t;paint()}}crews();drafts();if(grain!==devicePixelRatio)stir()},300);
 /* Words that stand in the box or in an answer and are not sent yet: the program does not close under them to make way for a new version of itself */
 let unsent=false;function drafts(){const on=!!((typing?$('box').value:'')+(cur?$('back').value:'')).trim();if(on!==unsent)send({t:'drafting',on:unsent=on})}
 /* What he says arrives as everything since it last answered. Shown is only what is new since the last pause, or since the last thing that was done;
@@ -552,14 +553,13 @@ setInterval(()=>{if(ctx&&(pc||own)&&ctx.state==='suspended')ctx.resume().catch(n
 /* ---- sound --------------------------------------------------------------------------------------------------------- */
 /* What rings goes on until he answers: an alarm every 5 seconds and louder each time, a reminder after 5, 10, 20, 40 and 60 seconds and then once a minute, both for as long as the program says.
    Not into his own words or the voice's, but three times in a row it does not wait for them: a loud room would keep it silent. */
-function strike(){const r=ringer,t=now();if(!r||t<r.at||r.n&&t>=r.end)return;if(r.n&&r.skipped<3&&(play||ear&&!muted&&ear.level()>.04)){r.skipped++;r.at=t+1000;return}
+let tolls=0;function strike(){const r=ringer,t=now();if(!r||r.n&&t>=r.end)return void(tolls=clearInterval(tolls));tolls=tolls||setInterval(strike,200);if(t<r.at)return;if(r.n&&r.skipped<3&&(play||ear&&!muted&&ear.level()>.04)){r.skipped++;r.at=t+1000;return}
  r.skipped=0;r.at=t+1000*(r.alarm?5:[5,5,10,20,20][r.n]||60);chime(Math.min(.5,.16+(r.alarm?.05:.02)*r.n++))}
-setInterval(strike,200);
 /* Everything that sounds goes through here. A quarter of a minute after the last of it the machinery rests: left on, it takes some of the processor all day long. */
 let nap=0;function sound(){ctx=ctx||new AudioContext();clearTimeout(nap);nap=setTimeout(()=>pc||opening||once||mic&&!waiting?sound():ctx.suspend(),15000);return ctx.resume()}
 function chime(v=.16){if(quiet)return;sound();const c=ctx;for(let k=0;k<3;k++)for(const[f,d]of[[880,0],[1175,.13],[1568,.26]]){const t=c.currentTime+k*1.1+d,o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g).connect(c.destination);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.6);o.start(t);o.stop(t+.62)}}
 function blip(){if(!ctx||quiet)return;sound();const t=ctx.currentTime,g=ctx.createGain();g.connect(ctx.destination);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.05,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+.16);for(const[f,d]of[[660,0],[990,.05]]){const o=ctx.createOscillator();o.frequency.value=f;o.connect(g);o.start(t+d);o.stop(t+.17)}}
-function meter(stream){const n=ctx.createAnalyser();n.fftSize=512;n.smoothingTimeConstant=.5;ctx.createMediaStreamSource(stream).connect(n);const b=new Float32Array(512),f=new Uint8Array(256);
+function meter(stream){stir();const n=ctx.createAnalyser();n.fftSize=512;n.smoothingTimeConstant=.5;ctx.createMediaStreamSource(stream).connect(n);const b=new Float32Array(512),f=new Uint8Array(256);
  return{level(){n.getFloatTimeDomainData(b);let s=0;for(const x of b)s+=x*x;return Math.min(1,Math.sqrt(s/512)*5)},bands(){n.getByteFrequencyData(f);return f}}}
 /* the same microphone, to this PC's own ears: short commands need not wait for the voice service. Only while a call is open.
    It plays nothing, so it has no output: with one, headphones pulled out or taken over by another program would stop it, and he was not heard for the rest of the call. */
@@ -574,11 +574,12 @@ function listen(){let on=false,q=0,dead=0,mine=pc;const t=setInterval(()=>{if(!e
   /* not one bit of sound since the call began: a mic that is switched off or muted. Said once, because he would only see that nothing happens */
   if(dead>=0&&!muted&&!A.shut){dead=v?-1:dead+1;if(dead===(mic&&mic.getAudioTracks()[0].muted?20:240)){dead=-1;if((!text[0]||kind==='tip')&&!busy&&!holding)say('No sound from your microphone','Is it muted or switched off?')}}
   if(v>.03){q=0;if(!on){on=true;send({t:'ear',on})}}else if(on&&++q>6){on=false;send({t:'ear',on})}},50)}
-/* the mark moves with whoever is talking; it rests when nobody is. Whole pixels of this screen, so the five are the same at every size */
+/* the mark moves with whoever is talking; it rests when nobody is, and then its clock stands still until somebody is heard or there is work. Whole pixels of this screen, so the five are the same at every size */
 let grain=0,high=[];const px=v=>Math.max(1,Math.round(v*grain))/grain;
 const bars=[...document.querySelectorAll('#mark i')],h=[0,0,0,0,0];
-(function beat(){setTimeout(beat,pc||ear||busy||h.some(v=>v>.03)?33:100);const you=ear&&!muted&&way!=='hold'?ear.level():0,her=mouth?mouth.level():0,src=her>.02?mouth:ear,f=src&&Math.max(you,her)>.02?src.bands():null,t=now()/1000;
+let beats=0;function stir(){beats=beats||setTimeout(beat)}
+function beat(){beats=ear||mouth||busy||h.some(v=>v>.02)?setTimeout(beat,33):0;const you=ear&&!muted&&way!=='hold'?ear.level():0,her=mouth?mouth.level():0,src=her>.02?mouth:ear,f=src&&Math.max(you,her)>.02?src.bands():null,t=now()/1000;
  if(grain!==devicePixelRatio){grain=devicePixelRatio;$('mark').style.setProperty('--bar',px(3)+'px');$('mark').style.setProperty('--gap',Math.floor(2.5*grain)/grain+'px')}
- bars.forEach((b,i)=>{let v=f?Math.pow(f[[14,7,3,9,18][i]]/255,1.6)*1.05:0;if(busy&&!holding&&!f&&flash!=='stopped')v=still.matches?.3:.26+.2*Math.sin(t*4-i*.9);const n=h[i]+(v-h[i])*(v>h[i]?.6:.22);if(Math.abs(n-h[i])>.004||n<.01&&h[i]>0){h[i]=n<.01?0:n;const s=px(3+19*Math.min(1,h[i]))+'px';if(high[i]!==s)b.style.height=high[i]=s}})})();
-say('Waking up','','quiet');if(K.has('preview')){window.preview=on;window.poke=(o)=>{eval(o)}}else connect();
+ bars.forEach((b,i)=>{let v=f?Math.pow(f[[14,7,3,9,18][i]]/255,1.6)*1.05:0;if(busy&&!holding&&!f&&flash!=='stopped')v=still.matches?.3:.26+.2*Math.sin(t*4-i*.9);const n=h[i]+(v-h[i])*(v>h[i]?.6:.22);if(Math.abs(n-h[i])>.004||n<.01&&h[i]>0){h[i]=n<.01?0:n;const s=px(3+19*Math.min(1,h[i]))+'px';if(high[i]!==s)b.style.height=high[i]=s}})}
+stir();say('Waking up','','quiet');if(K.has('preview')){window.preview=on;window.poke=(o)=>{eval(o)}}else connect();
 </script></body></html>

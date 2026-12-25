@@ -2242,8 +2242,9 @@ class Session:
     def watch_orders(self):
         tick = 0
         while True:
-            time.sleep(.025)
-            tick += 1
+            live = self.state == "live"             # without a call only the Escape key can wait for this, and twenty looks a second tell two quick presses apart as well
+            time.sleep(.025 if live else .05)
+            tick += 1 if live else 2 - tick % 2
             try:
                 self.watch_order(tick)
             except Exception as e:              # the Escape key is watched here as well: this never ends

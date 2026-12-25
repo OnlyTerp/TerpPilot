@@ -3,7 +3,7 @@
     python lab/pc_low_test.py
 """
 from here import SCRATCH
-import os, subprocess, sys, tempfile, threading, time, types
+import json, os, shutil, subprocess, sys, tempfile, threading, time, types
 from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
 import numpy as np
@@ -237,4 +237,51 @@ def crash():
 
 if __name__ == "__main__":
     for part in threads, behind, unfit, hearing, disk, window, crash: part()
+def resting():
+    """Nobody talks and nothing is open: how often a second it wakes the processor all the same. What waits for him is noticed as soon as before."""
+    import access, app
+    s, ticks, down, stopped = app.Session.__new__(app.Session), [], [0], []; since = app.native.since
+    s.state, s.early, s.drifted, s.deaf, s.overdue, s.line = "off", lambda: None, lambda: ticks.append(1), lambda: False, lambda: "", types.SimpleNamespace(show=lambda: None)
+    s.timers, s.at_work, s.log, s.stop, s.survive = None, lambda: True, lambda *a, **k: None, lambda: stopped.append(1), lambda *a: print("   ", a)
+    looks = []
+    def key(*a): looks.append(1); was, down[0] = down[0], 0; return was
+    app.native.since = key; threading.Thread(target=s.watch_orders, daemon=True).start()
+    def counted(): looks.clear(); ticks.clear(); time.sleep(3); return len(looks) / 3, len(ticks) / 3
+    try:
+        n, slow = counted(); check("without a call it looks at the Escape key 20 times a second at most", 8 < n < 21, n); check("  and at everything else as often as before", 4 < slow < 10.5, slow)
+        for gap in .08, .15, .3: stopped.clear(); down[0] = 1; time.sleep(gap); down[0] = 1; time.sleep(.2); check(f"  Escape twice, {gap} s apart, still stops everything", stopped == [1], stopped); time.sleep(.7)
+        s.state = "live"; n, slow = counted(); check("in a call it looks as often as before", 22 < n < 41 and 5 < slow < 10.5, (n, slow))
+    finally: s.watch_order = lambda tick: sys.exit(); app.native.since = since
+    names, turns, over = {1: "explorer.exe"}, [], threading.Event(); had = access.running, access.called, access.Watch.turn, access.beside.name
+    access.running, access.called, access.beside.name = lambda: list(names), names.get, ""; access.Watch.turn = lambda self, now: turns.append(now) or had[2](self, now)
+    try:
+        access.Watch(lambda **m: None, lambda: False, over).start(); time.sleep(4); check("with no screen reader on the PC it looks for one every three seconds, and does nothing in between", 2 <= len(turns) <= 3, turns)
+        names[2] = "nvda.exe"; time.sleep(3); check("  one that starts is found as soon as before", access.beside.name == "NVDA", access.beside.name)
+        turns.clear(); time.sleep(1); check("  and from then on it looks more often, for a call that begins", len(turns) >= 3, turns)
+    finally: over.set(); access.running, access.called, access.Watch.turn, access.beside.name = had
+
+
+def bar():
+    """The bar's own clocks, out of the real page: they stand still at rest, start with work or a voice, and the bell goes on ringing."""
+    node = shutil.which("node")
+    if not node: return print("left out: no Node.js here")
+    page = (Path(__file__).resolve().parents[1] / "src/ui/capsule.html").read_text("utf-8"); cut = lambda a, b: page[page.index(a):page.index(b, page.index(a))]
+    js = """let at=0,ran=0,ids=0,ringer=null,busy='',ear=null,mouth=null,pc=null,play=null,muted=false,way='',holding=false,flash='',chimes=0,devicePixelRatio=1;const todo=new Map(),still={matches:false},now=()=>at,chime=()=>{chimes++};
+const setTimeout=(f,ms=0)=>(todo.set(++ids,[at+ms,f]),ids),setInterval=(f,ms)=>{const id=++ids,go=()=>{todo.set(id,[at+ms,go]);f()};todo.set(id,[at+ms,go]);return id},clearInterval=id=>{todo.delete(id)};
+const marks=[0,0,0,0,0].map(()=>({style:{}})),document={querySelectorAll:()=>marks},$=()=>({style:{setProperty(){}}}),high_=()=>marks.map(m=>m.style.height).join();
+function pass(ms){const end=at+ms,was=ran;for(;;){const n=[...todo].sort((a,b)=>a[1][0]-b[1][0])[0];if(!n||n[1][0]>end)break;at=n[1][0];todo.delete(n[0]);ran++;n[1][1]()}at=end;return ran-was}
+""" + cut("let tolls=0;", "/* Everything that sounds") + cut("let grain=0,", "say('Waking up'") + """
+const out={};pass(1000);out.rest=pass(10000);const flat=high_();
+busy='working';stir();const t=at;while(high_()===flat&&at-t<500)pass(1);out.moves=at-t;out.busy=pass(3000);busy='';pass(3000);out.after=pass(10000);out.flat=high_();
+ear={level:()=>.5,bands:()=>new Uint8Array(256).fill(200)};stir();pass(200);out.voice=high_();ear=null;pass(3000);out.quiet=pass(10000);
+ringer={at:0,n:0,skipped:0,alarm:true,end:at+20000};strike();pass(19000);out.chimes=chimes;pass(9000);out.ended=pass(10000);ringer={at:0,n:0,skipped:0,alarm:false,end:at+60000};strike();pass(5400);out.again=chimes-out.chimes;ringer=null;pass(1000);out.gone=pass(10000);console.log(JSON.stringify(out))"""
+    p = subprocess.run([node, "-e", js], capture_output=True, text=True, encoding="utf-8"); got = json.loads(p.stdout or "{}")
+    if not got: return check("the bar's clocks run", False, p.stderr)
+    check("at rest the mark and the bell run no clock at all", got["rest"] == got["after"] == got["quiet"] == got["ended"] == got["gone"] == 0, got)
+    check("  the mark moves at once when work begins, and rests flat after it", got["moves"] <= 40 and got["busy"] > 80 and got["flat"] == ",".join(["3px"] * 5), got)
+    check("  it moves with a voice", got["voice"] != got["flat"], got); check("  an alarm rings every five seconds, and the next one rings as well", got["chimes"] == 4 and got["again"] == 2, got)
+
+
+if __name__ == "__main__":
+    for part in threads, behind, unfit, hearing, disk, window, resting, bar: part()
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)
