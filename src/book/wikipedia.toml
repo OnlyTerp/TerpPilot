@@ -1,5 +1,5 @@
 name = "Wikipedia"
-says = ["wikipedia", "english wikipedia"]
+says = ["wikipedia"]
 site = ["en.wikipedia.org"]
 tried = false
 sources = [
@@ -8,7 +8,7 @@ sources = [
   "https://raw.githubusercontent.com/wikimedia/mediawiki/master/includes/Specials/SpecialSearch.php",
   "https://raw.githubusercontent.com/DIYgod/RSSHub/master/lib/routes/wikipedia/current-events.ts",
 ]
-note = "Enter in the search box opens the article at once when a title matches exactly, and only otherwise shows a list of results. To get the list anyway, go to /w/index.php?search=WORDS&fulltext=1. Other languages are sites of their own, such as de.wikipedia.org, with their own articles."
+note = "The search box opens the article at once when a title matches exactly. For a list of results: en.wikipedia.org/w/index.php?search=WORDS&fulltext=1. Other languages are sites of their own, such as de.wikipedia.org."
 
 [[place]]
 say = ["watchlist"]
@@ -27,7 +27,7 @@ say = ["contributions", "edits"]
 url = "https://en.wikipedia.org/wiki/Special:MyContributions"
 
 [[place]]
-say = ["talk page"]
+say = ["user talk page"]
 url = "https://en.wikipedia.org/wiki/Special:MyTalk"
 
 [[place]]

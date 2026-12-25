@@ -13,8 +13,10 @@ sources = [
   "https://raw.githubusercontent.com/firebase/flutterfire/main/docs/crashlytics/_get-started.md",
   "https://raw.githubusercontent.com/firebase/firebase-tools/master/src/commands/open.ts",
   "https://raw.githubusercontent.com/firebase/firebase-tools/master/src/utils.ts",
+  "https://raw.githubusercontent.com/firebase/quickstart-flutter/main/firestore/README.md",
+  "https://raw.githubusercontent.com/GoogleCloudPlatform/firebase-extensions/main/firestore-genai-chatbot/POSTINSTALL.md",
 ]
-note = "_ in an address stands for a project that is still to be chosen. When the project is known, put its ID there and go straight to the page: /project/ID/overview, /firestore/data, /firestore/rules, /authentication/users, /functions/list, /hosting/sites, /config. Data edited in the database pages is the live data of the app, and published rules apply to its users."
+note = "console.firebase.google.com/project/ID/ goes on with overview, firestore/data, firestore/rules, authentication/users, functions/list or hosting/sites; _ in place of ID asks for the project. Database pages show live data, and published rules apply to the app's users."
 
 [[place]]
 say = ["projects", "project list"]
@@ -25,11 +27,19 @@ say = ["project settings", "settings"]
 url = "https://console.firebase.google.com/project/_/settings/general/"
 
 [[place]]
-say = ["sign in providers", "authentication", "authentication providers"]
+say = ["sign in providers", "authentication providers"]
 url = "https://console.firebase.google.com/project/_/authentication/providers"
 
 [[place]]
-say = ["realtime database", "database"]
+say = ["users", "authentication", "authentication users"]
+url = "https://console.firebase.google.com/project/_/authentication/users"
+
+[[place]]
+say = ["firestore", "firestore database"]
+url = "https://console.firebase.google.com/project/_/firestore"
+
+[[place]]
+say = ["realtime database"]
 url = "https://console.firebase.google.com/project/_/database"
 
 [[place]]

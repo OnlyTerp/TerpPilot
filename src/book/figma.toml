@@ -3,7 +3,7 @@ name = "Figma"
 exe = ["figma.exe"]
 tried = false
 sources = ["https://raw.githubusercontent.com/microsoft/PowerToys/main/src/modules/ShortcutGuide/ShortcutGuide.Ui/Assets/ShortcutGuide/Manifests/Figma.Figma.en-US.yml"]
-note = "While no text is open for writing, single letters are tools: v move, f frame, t text, r rectangle, o ellipse, p pen, c comment. Digits then change the opacity of what is selected. So open a text first and look before you type. Enter on a selection goes into it, shift+enter goes to its parent."
+note = "While no text is open, single letters are tools (v move, f frame, t text, r rectangle, o ellipse, p pen, c comment) and digits change the opacity of the selection. Open a text first and look before you type."
 
 [[do]]
 say = ["group these layers", "group the selected layers", "group these objects"]

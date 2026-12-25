@@ -7,7 +7,7 @@ sources = [
   "https://raw.githubusercontent.com/Doist/todoist-cli/main/skills/todoist-cli/SKILL.md",
   "https://raw.githubusercontent.com/raycast/extensions/main/extensions/todoist/src/home.tsx",
 ]
-note = "Quick add reads one line: dates in plain words (tomorrow at 2pm), p1 to p4 for the priority (p1 is the highest), #Project, @label, /Section, +Person in a shared project. So write it all in one line instead of opening the date, project and priority menus. A #, @ or / that belongs to the task's own name can be read as one of these: check the result."
+note = "Quick add reads one line: dates in plain words (tomorrow at 2pm), p1 (highest) to p4, #Project, @label, /Section, +Person. A #, @ or / in the task's own name can be read as one of these: check the result."
 
 [[place]]
 say = ["today", "today view", "tasks for today", "tasks today"]

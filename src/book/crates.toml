@@ -13,7 +13,7 @@ sources = [
   "https://raw.githubusercontent.com/rust-lang/crates.io/main/svelte/src/routes/categories/+page.svelte",
   "https://raw.githubusercontent.com/rust-lang/crates.io/main/svelte/src/routes/keywords/+page.svelte",
 ]
-note = "A crate has fixed addresses: /crates/NAME, /crates/NAME/versions, /crates/NAME/reverse_dependencies, and /crates/NAME/docs leads to its documentation. With an exact name a go step there is quicker than the search. Signing in is needed for the dashboard and the settings."
+note = "crates.io/crates/NAME is a crate; behind it /versions, /reverse_dependencies and /docs, its documentation."
 
 [[place]]
 say = ["dashboard"]

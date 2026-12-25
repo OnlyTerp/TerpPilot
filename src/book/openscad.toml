@@ -3,12 +3,7 @@ name = "OpenSCAD"
 exe = ["openscad.exe"]
 tried = false
 sources = ["https://raw.githubusercontent.com/openscad/openscad/openscad-2021.01/src/MainWindow.ui", "https://raw.githubusercontent.com/openscad/openscad/master/src/gui/MainWindow.ui", "https://raw.githubusercontent.com/openscad/openscad/openscad-2021.01/src/mainwin.cc"]
-note = "The model is only what the code says: change the code, then f5 for a quick preview or f6 for the full render, which can take long. An export needs a finished f6 after the last change. Errors stand in the console, not in the picture. Other keys than usual: ctrl+d comments lines out, ctrl+e puts the selection into the search, ctrl+g finds the next one, ctrl+r reloads the file from the disk, ctrl+shift+v fits the whole model in the view."
-
-[[do]]
-say = ["render the model", "do a full render", "start the full render"]
-keys = "f6"
-told = "Started the full render"
+note = "The model is what the code says: change the code, then f5 for a preview or f6 for the full render, which can take long. An export needs a finished f6 after the last change. Errors stand in the console. ctrl+d comments lines out, ctrl+r reloads the file from the disk, ctrl+shift+v fits the model in the view."
 
 [[do]]
 say = ["view from the top", "show the top view"]

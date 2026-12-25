@@ -6,4 +6,4 @@ sources = [
   "https://raw.githubusercontent.com/linear/linear/master/packages/import/src/importIssues.ts",
   "https://raw.githubusercontent.com/raycast/extensions/main/extensions/linear/src/notifications.tsx",
 ]
-note = "Fixed addresses, quicker with a go step than the sidebar: linear.app/issue/KEY-123 opens an issue by its number, linear.app/team/KEY/all shows all issues of a team, where KEY is the letters in front of its issue numbers. linear.app/WORKSPACE/inbox is the inbox: take WORKSPACE from the address of the page in front."
+note = "linear.app/issue/KEY-123 opens an issue, linear.app/team/KEY/all all issues of a team; KEY is the letters in front of its issue numbers. linear.app/WORKSPACE/inbox is the inbox: take WORKSPACE from the address in front."

@@ -2,8 +2,8 @@ name = "Stripe"
 says = ["stripe", "stripe dashboard"]
 site = ["dashboard.stripe.com"]
 tried = false
-sources = ["https://raw.githubusercontent.com/stripe/stripe-cli/master/pkg/cmd/open.go"]
-note = "Test data has its own addresses, with /test after the host: dashboard.stripe.com/test/payments. Without /test it is live data and real money. Look at which one is open before reading out numbers or changing anything."
+sources = ["https://raw.githubusercontent.com/stripe/stripe-cli/master/pkg/cmd/open.go", "https://raw.githubusercontent.com/basecamp/fizzy/main/saas/README.md"]
+note = "Test data has /test in the address: dashboard.stripe.com/test/payments or dashboard.stripe.com/acct_ID/test/payments. Without it, it is live data and real money: check which one is open before reading out numbers or changing anything."
 
 [[place]]
 say = ["payments", "payment list"]

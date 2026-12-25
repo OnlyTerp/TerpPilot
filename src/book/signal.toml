@@ -2,7 +2,7 @@ name = "Signal"
 exe = ["signal.exe", "signal beta.exe"]
 tried = false
 sources = ["https://raw.githubusercontent.com/signalapp/Signal-Desktop/main/ts/components/ShortcutGuide.dom.tsx", "https://raw.githubusercontent.com/signalapp/Signal-Desktop/main/ts/services/addGlobalKeyboardShortcuts.preload.ts", "https://raw.githubusercontent.com/signalapp/Signal-Desktop/main/ts/components/LeftPane.dom.tsx", "https://raw.githubusercontent.com/signalapp/Signal-Desktop/main/ts/components/fun/FunPicker.dom.tsx", "https://raw.githubusercontent.com/signalapp/Signal-Desktop/main/scripts/prepare_beta_build.mts"]
-note = "Enter in the message box sends, shift+enter makes a new line. In the expanded message box ctrl+enter sends. Up in an empty message box starts to edit the last message that was sent. Some keys are not what they are elsewhere: ctrl+shift+c closes the chat, ctrl+shift+a archives it, ctrl+p removes the link preview from the draft."
+note = "Enter in the message box sends, shift+enter makes a new line; in the expanded box ctrl+enter sends. Up in an empty box edits the last message sent. ctrl+shift+c closes the chat, ctrl+shift+a archives it."
 
 [[do]]
 say = ["start a new chat", "open a new chat", "start a new conversation"]

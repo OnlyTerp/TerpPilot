@@ -3,7 +3,7 @@ says = ["tradingview", "trading view"]
 site = ["tradingview.com"]
 tried = false
 sources = ["https://www.tradingview.com/support/shortcuts/", "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json"]
-note = "/chart/?symbol=AAPL opens a chart. It takes a ticker symbol, not a company name."
+note = "www.tradingview.com/chart/?symbol=AAPL opens a chart of a ticker symbol, not of a company name."
 
 [[place]]
 say = ["stock screener"]
@@ -36,7 +36,3 @@ url = "https://www.tradingview.com/news-flow/"
 [[place]]
 say = ["ideas", "trading ideas"]
 url = "https://www.tradingview.com/ideas/"
-
-[[find]]
-say = ["symbols", "tickers"]
-url = "https://www.tradingview.com/chart/?symbol={}"

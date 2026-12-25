@@ -6,10 +6,10 @@ sources = [
   "https://raw.githubusercontent.com/dbeaver/dbeaver/devel/plugins/org.jkiss.dbeaver.ui.editors.sql/plugin.xml",
   "https://raw.githubusercontent.com/dbeaver/dbeaver/devel/plugins/org.jkiss.dbeaver.ui.navigator/plugin.xml",
 ]
-note = "In the SQL editor ctrl+enter executes the statement at the cursor and alt+x the whole script, on the real database: check the connection of this editor first. Ctrl+d there deletes a line. In the data grid enter starts editing a cell, escape puts its old value back, ctrl+s applies the changes and ctrl+r rejects them. ctrl+shift+f formats the SQL; it does not search."
+note = "In the SQL editor ctrl+enter executes the statement at the cursor and alt+x the whole script, on the real database: check the connection first. ctrl+d deletes a line there. In the data grid ctrl+d copies the values of the row above over this row, ctrl+s applies the changes and ctrl+r rejects them."
 
 [[do]]
-say = ["add a new connection", "create a new connection", "connect to a database"]
+say = ["add a new connection", "create a new connection"]
 keys = "ctrl+shift+n"
 told = "Opened the window for a new connection"
 
@@ -39,7 +39,7 @@ keys = "ctrl+3"
 told = "Opened the box to find an action"
 
 [[do]]
-say = ["open the search window", "search the database"]
+say = ["open the search window", "open the search dialog"]
 keys = "ctrl+h"
 told = "Opened the search window"
 

@@ -2,7 +2,7 @@ name = "Evernote"
 exe = ["evernote.exe"]
 tried = false
 sources = ["https://help.evernote.com/hc/en-us/articles/34296687388307"]
-note = "Ctrl+k searches, but adds a link while the cursor is in a note: click Search in the sidebar instead. Ctrl+f finds only inside the open note. The user can change or switch off shortcuts: if one does nothing, click instead. Delete in the note list moves the note to the trash."
+note = "While the cursor is in a note, ctrl+k adds a link; to search, click Search in the sidebar. ctrl+f finds only in the open note. Delete in the note list moves the note to the trash."
 
 [[do]]
 say = ["new note", "make a new note", "create a new note"]

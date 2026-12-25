@@ -2,7 +2,7 @@ name = "qBittorrent"
 exe = ["qbittorrent.exe"]
 tried = false
 sources = ["https://raw.githubusercontent.com/qbittorrent/qBittorrent/v5_0_x/src/gui/mainwindow.cpp", "https://raw.githubusercontent.com/qbittorrent/qBittorrent/master/src/gui/mainwindow.cpp", "https://raw.githubusercontent.com/qbittorrent/qBittorrent/master/src/gui/transferlistwidget.cpp", "https://raw.githubusercontent.com/qbittorrent/qBittorrent/v5_0_x/src/base/preferences.cpp"]
-note = "Ctrl+S starts and ctrl+P stops the selected torrents: they do not save or print. Enter or a double click on an unfinished torrent starts or stops it by default; on a finished one it opens its folder. With ctrl+shift these two act on the whole session. The search tab looks for new torrents on the web; the filter box above the list only filters the user's own."
+note = "ctrl+s starts and ctrl+p stops the selected torrents, with shift the whole session. The search tab looks for new torrents on the web; the filter box above the list only filters the user's own."
 
 [[do]]
 say = ["add a torrent file", "open a torrent file"]

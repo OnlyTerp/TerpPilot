@@ -2,7 +2,7 @@ name = "Visual Studio Code"
 exe = ["code.exe"]
 tried = false
 sources = ["https://code.visualstudio.com/docs/reference/default-keybindings", "https://raw.githubusercontent.com/microsoft/vscode-docs/main/docs/editing/editingevolved.md", "https://raw.githubusercontent.com/codebling/vs-code-default-keybindings/master/windows.keybindings.json"]
-note = "The box on ctrl+p opens files by name; commands have their own box, on ctrl+shift+p. The terminal is a real shell: Enter there starts the command. In the editor, typed text goes straight into the file, so open the right box first and look that it is there before typing."
+note = "The terminal is a real shell: enter there starts the command. In the editor typed text goes straight into the file: open the right box first and look that it is there."
 
 [[do]]
 say = ["open the command palette", "show the command palette", "show all commands"]
@@ -59,3 +59,9 @@ toggle = true
 say = ["open the chat view", "show the chat view", "open copilot chat"]
 keys = "ctrl+alt+i"
 told = "Opened the chat"
+
+[[do]]
+say = ["toggle the sidebar", "toggle the side bar"]
+keys = "ctrl+b"
+told = "Toggled the sidebar"
+toggle = true

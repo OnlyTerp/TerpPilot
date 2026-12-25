@@ -9,7 +9,7 @@ sources = [
   "https://raw.githubusercontent.com/SteamDatabase/SteamTracking/master/Random/SsrRoutes.txt",
   "https://raw.githubusercontent.com/SteamDatabase/SteamTracking/master/urls.txt",
 ]
-note = "The Steam app shows the store as web pages, and next to it the library, downloads and friends. The store site has no library: to play or install a game use the app, not the site. In a browser the user may be signed out although the app is signed in; the wishlist and preferences then ask to sign in. Fixed addresses: /app/NUMBER is a game, /wishlist/?min_discount=any what is on sale from the wishlist."
+note = "The library is only in the app: to play or install a game use the app, not the site. A browser may be signed out although the app is signed in. /wishlist/?min_discount=any shows what is on sale from the wishlist."
 
 [[place]]
 say = ["wishlist", "wish list"]

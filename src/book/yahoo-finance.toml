@@ -3,9 +3,8 @@ says = ["yahoo finance"]
 site = ["finance.yahoo.com"]
 tried = false
 sources = ["https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json", "https://raw.githubusercontent.com/ranaroussi/yfinance/main/yfinance/base.py"]
-note = "Its addresses take a ticker symbol, not a company name: /quote/AAPL, /chart/AAPL, /quote/AAPL/profile, /calendar/earnings?symbol=AAPL. If only the company is named and the symbol is not certain, look it up in the site's search box first."
+note = "finance.yahoo.com/quote/AAPL, /chart/AAPL and /calendar/earnings?symbol=AAPL take a ticker symbol, not a company name. If the symbol is not certain, use the site's search."
 
 [[find]]
-say = ["symbols", "tickers"]
+say = ["quotes", "ticker quotes"]
 url = "https://finance.yahoo.com/quote/{}"
-

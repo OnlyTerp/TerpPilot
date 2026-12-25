@@ -2,7 +2,7 @@ name = "7-Zip File Manager"
 exe = ["7zfm.exe"]
 tried = false
 sources = ["https://raw.githubusercontent.com/ip7z/7zip/main/CPP/7zip/UI/FileManager/PanelKey.cpp", "https://raw.githubusercontent.com/ip7z/7zip/main/CPP/7zip/UI/FileManager/resource.rc"]
-note = "Ctrl+Z is not undo here: it opens Comment. F5 is Copy To and F6 is Move To, not refresh, which is ctrl+r. Backspace goes up one folder, also out of an archive. The keys work while the list of files has the focus, not the address box. With two panels each has its own folder and selection: check which one is meant."
+note = "ctrl+z opens Comment, it is not undo. f5 is Copy To and f6 Move To; ctrl+r refreshes. Backspace goes up one folder. With two panels each has its own folder and selection: check which one is meant."
 
 [[do]]
 say = ["make a new folder", "create a new folder", "create a folder"]

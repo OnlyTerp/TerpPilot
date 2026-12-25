@@ -3,18 +3,12 @@ says = ["quizlet"]
 site = ["quizlet.com"]
 tried = false
 sources = [
-  "https://raw.githubusercontent.com/gendotnew/websites/HEAD/readme.md",
-  "https://raw.githubusercontent.com/n0an/VivaDicta/HEAD/VivaDicta/VivaDictaApp.swift",
   "https://raw.githubusercontent.com/vishnujayvel/flashcard-skill/HEAD/README.md",
   "https://raw.githubusercontent.com/IvanWeissVanDerPol/aiw-istqb-prep/HEAD/04_flashcards/README.md",
   "https://raw.githubusercontent.com/apple/password-manager-resources/main/quirks/change-password-URLs.json",
   "https://raw.githubusercontent.com/nlweb-ai/MSR-Web-Verbs/HEAD/verbs-batch8/quizlet_com/quizlet_search.py",
   "https://raw.githubusercontent.com/Lasyareddy26/EduAI/HEAD/ml_service/main.py",
 ]
-
-[[place]]
-say = ["home", "recent sets"]
-url = "https://quizlet.com/latest"
 
 [[place]]
 say = ["new set", "new set form", "new flashcard set"]

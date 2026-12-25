@@ -3,7 +3,7 @@ name = "Blender"
 exe = ["blender.exe"]
 tried = false
 sources = ["https://raw.githubusercontent.com/blender/blender/main/scripts/presets/keyconfig/keymap_data/blender_default.py", "https://raw.githubusercontent.com/blender/blender/v4.2.0/scripts/presets/keyconfig/keymap_data/blender_default.py", "https://raw.githubusercontent.com/blender/blender/main/source/blender/windowmanager/intern/wm_event_system.cc"]
-note = "A key goes to the area under the mouse pointer, and the same key means something else in another area: point at the right one first. Bare letters act at once, so never type text unless a text field is open. Surest way to any command: f3, type its name, look, then enter takes the marked result. After g, r or s the object follows the mouse until enter confirms or escape cancels. Exact values: f9 right after the action, or the n sidebar. ctrl+s saves the file, f12 starts a render, ctrl+a opens the apply menu and does not select all."
+note = "A key goes to the area under the mouse pointer and means something else in each area. Bare letters act at once: type only into an open text field. After g, r or s the object follows the mouse; escape cancels. Exact values: f9 right after the action, or the n sidebar. f12 starts a render; ctrl+a is the apply menu, not select all."
 
 [[do]]
 say = ["search for a command", "open the command search", "open the operator search"]
@@ -56,3 +56,9 @@ told = "Went to the next workspace"
 say = ["go to the previous workspace", "switch to the previous workspace"]
 keys = "ctrl+pageup"
 told = "Went to the previous workspace"
+
+[[do]]
+say = ["toggle the maximized area", "switch the maximized area"]
+keys = "ctrl+space"
+told = "Toggled the maximized area"
+toggle = true

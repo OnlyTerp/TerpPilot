@@ -2,7 +2,7 @@ name = "Zotero"
 exe = ["zotero.exe"]
 tried = false
 sources = ["https://raw.githubusercontent.com/zotero/zotero/9.0/chrome/content/zotero/zoteroPane.xhtml", "https://raw.githubusercontent.com/zotero/zotero/9.0/chrome/content/zotero/zoteroPane.js", "https://raw.githubusercontent.com/zotero/zotero/9.0/defaults/preferences/zotero.js", "https://raw.githubusercontent.com/zotero/zotero/9.0/chrome/locale/en-US/zotero/standalone.dtd"]
-note = "A new note goes under the chosen item, or stands alone if none or several are chosen: choose the item first. The quick search looks only in the collection chosen on the left; choose My Library to search everything. A new item gets the type used last: check the type before filling it in. A PDF opens in a tab of its own; the first tab is the library."
+note = "A new note goes under the chosen item: choose the item first. The quick search looks only in the collection chosen on the left; My Library searches everything. A new item gets the type used last: check it before filling it in."
 
 [[do]]
 say = ["search my library", "go to the quick search", "jump to the quick search"]

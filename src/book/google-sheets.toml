@@ -2,7 +2,7 @@ name = "Google Sheets"
 site = ["docs.google.com/spreadsheets"]
 tried = false
 sources = ["https://support.google.com/docs/answer/181110?hl=en&co=GENIE.Platform%3DDesktop"]
-note = "Some keys change cells here: ctrl+r fills to the right and does not reload, ctrl+d fills down, ctrl+enter fills the whole marked range. alt+down and alt+up go to the next and the previous sheet of the file. ctrl+space marks the column."
+note = "Some keys change cells here: ctrl+r fills to the right and does not reload, ctrl+d fills down, ctrl+enter fills the marked range. alt+down and alt+up go to the next and the previous sheet."
 
 [[do]]
 say = ["add a new sheet", "insert a new sheet", "add another sheet"]

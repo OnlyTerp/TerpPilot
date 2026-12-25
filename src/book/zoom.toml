@@ -2,7 +2,7 @@ name = "Zoom"
 exe = ["zoom.exe"]
 tried = false
 sources = ["https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0067050"]
-note = "The meeting and the main Zoom window are separate windows with keys of their own. If the meeting toolbar is out of sight, ctrl+alt+shift moves the focus to it. Do not press alt alone: it switches whether the toolbar always shows. A click on a reaction shows it to everyone at once. The user can change every shortcut in Zoom's settings, so look whether a key did what it should."
+note = "The meeting and the main window are separate windows with their own keys. Do not press alt alone: it switches whether the toolbar always shows. A click on a reaction shows it to everyone at once."
 
 [[do]]
 say = ["switch to speaker view", "go to speaker view", "show the speaker view"]

@@ -1,0 +1,10 @@
+name = "Newegg"
+says = ["newegg", "new egg"]
+site = ["newegg.com"]
+tried = false
+sources = ["https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json"]
+
+[[find]]
+say = ["products", "items", "parts"]
+url = "https://www.newegg.com/Product/ProductList.aspx?Submit=ENE&DEPA=0&Description={}"
+main = true

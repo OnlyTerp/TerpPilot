@@ -2,7 +2,7 @@ name = "Visual Studio"
 exe = ["devenv.exe"]
 tried = false
 sources = ["https://learn.microsoft.com/en-us/visualstudio/ide/default-keyboard-shortcuts-in-visual-studio?view=visualstudio", "https://learn.microsoft.com/en-us/visualstudio/ide/go-to?view=vs-2022"]
-note = "Never press ctrl+alt+l (Solution Explorer) or ctrl+alt+k (Call Hierarchy) here: TerpPilot uses those keys itself. Use the View menu. To reach a file, type or member: ctrl+t, type the name, look, then pick the right result. f12, shift+f12 and alt+f12 are about the word at the text cursor, so click it first."
+note = "Never press ctrl+alt+l (Solution Explorer) or ctrl+alt+k (Call Hierarchy): TerpPilot uses those keys itself. Use the View menu. f12, shift+f12 and alt+f12 are about the word at the text cursor: click it first."
 
 [[do]]
 say = ["go to a file", "find a file or type", "open code search"]

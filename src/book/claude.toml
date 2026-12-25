@@ -17,7 +17,7 @@ sources = [
   "https://raw.githubusercontent.com/mozilla-firefox/firefox/main/browser/components/genai/GenAI.sys.mjs",
   "https://code.claude.com/docs/en/desktop.md",
 ]
-note = "There are two looks. In the new one older chats and artifacts are in Your library, shared and archived chats are filters there, and plugins, connectors and scheduled tasks are under Explore. A chat that belongs to a project is found in that project, not in the library. While the cursor is in a Claude document, ctrl+k makes a link instead of opening the search. The diff and browser panes exist only in the desktop app's Code tab."
+note = "In the new look older chats and artifacts are in Your library, with filters for shared and archived ones; plugins, connectors and scheduled tasks are under Explore. A chat of a project is found in that project. In a Claude document ctrl+k makes a link."
 
 [[place]]
 say = ["new chat"]

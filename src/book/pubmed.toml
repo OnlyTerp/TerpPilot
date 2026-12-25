@@ -6,7 +6,7 @@ sources = [
   "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json",
   "https://raw.githubusercontent.com/DIYgod/RSSHub/master/lib/routes/pubmed/trending.tsx",
 ]
-note = "A paper has a fixed address made of its PubMed number: pubmed.ncbi.nlm.nih.gov/NUMBER."
+note = "A paper is pubmed.ncbi.nlm.nih.gov/NUMBER, its PubMed number."
 
 [[place]]
 say = ["trending articles", "trending papers"]

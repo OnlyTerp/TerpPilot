@@ -9,12 +9,12 @@ sources = [
   "https://raw.githubusercontent.com/dguo/dannyguo.com/HEAD/src/pages/blog/my-salary-history.md",
   "https://raw.githubusercontent.com/Phileosopher/toolbox/HEAD/jobs-4_hunt-osint.md",
   "https://raw.githubusercontent.com/College-of-Wooster-CS/College-of-Wooster-CS.github.io/HEAD/research-%26-internships.html",
-  "https://raw.githubusercontent.com/apple/password-manager-resources/main/quirks/change-password-URLs.json",
   "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json",
+  "https://raw.githubusercontent.com/keon/browser-control/HEAD/skills/domain-skills/glassdoor/scraping.md",
 ]
 
 [[place]]
-say = ["company reviews", "reviews"]
+say = ["company reviews"]
 url = "https://www.glassdoor.com/Reviews/index.htm"
 
 [[place]]
@@ -24,10 +24,6 @@ url = "https://www.glassdoor.com/Salaries/index.htm"
 [[place]]
 say = ["community", "communities"]
 url = "https://www.glassdoor.com/Community/index.htm"
-
-[[place]]
-say = ["settings", "account settings"]
-url = "https://www.glassdoor.com/member/profile/settings.htm"
 
 [[find]]
 say = ["companies", "employers"]

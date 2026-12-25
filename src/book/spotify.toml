@@ -4,7 +4,7 @@ exe = ["spotify.exe"]
 site = ["open.spotify.com"]
 tried = false
 sources = ["https://support.spotify.com/uk/article/keyboard-shortcuts/", "https://support.spotify.com/us/article/search", "https://raw.githubusercontent.com/syntaxfm/website/HEAD/src/server/seo_tracker/fixtures/spotify_search.txt", "https://raw.githubusercontent.com/raycast/extensions/HEAD/extensions/spotify-player/src/components/PlaylistLikedTracksItem.tsx", "https://raw.githubusercontent.com/mehdibha/dotUI/HEAD/packages/capture/refs/spotify/targets.json"]
-note = "To start music by name use the play step, not the search box. In the web player, results of one kind have a fixed address: /search/WORDS/tracks, /artists, /albums, /playlists, /podcastAndEpisodes, /audiobooks, with %20 for a space. Search understands artist:NAME, album:NAME, year:1982 and genre:rock, also together. A song by a line of its lyrics: search three words of it or more."
+note = "To start music by name use the play step. In the web player open.spotify.com/search/WORDS/tracks (artists, albums, playlists, podcastAndEpisodes, audiobooks) shows one kind. Search understands artist:, album:, year:1982 and genre:, and a few words of the lyrics."
 
 [[place]]
 say = ["liked songs", "liked songs list", "saved songs"]

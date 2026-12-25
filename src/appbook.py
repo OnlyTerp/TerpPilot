@@ -11,6 +11,7 @@ A file can only open an address on its own site, or press a shortcut that loses 
 A shortcut goes through pilot.act like every key the planner presses, so what needs a yes there needs one here.
 """
 import re
+import threading
 import time
 import tomllib
 from functools import cached_property
@@ -22,13 +23,26 @@ import words
 
 BOOK = Path(__file__).parent / "book"
 BROWSERS = reflex.BROWSERS
-OPEN = r"(?:open(?: up)?|go(?: back)? to|show(?: me)?|take me to|bring me to|bring up|pull up|get me to|jump to|switch to|check|see)"
+OPEN = r"(?:open(?: up)?|go(?: back)? to|show(?: me)?|take me to|bring me to|bring up|pull up|get me to|jump to|switch to|check|see|let me see|load|view|navigate to|head(?: over)? to|go into)"
 SEEK = r"(?:search|look|find)"
 # He wants more than a search, or something else: then the planner takes the whole sentence
 ONWARD = re.compile(r"\b(?:and|then) (?:then |also |please |just )*(?:send|e ?mail|text|message|share|save|copy|add|reply|forward|apply|delete|remove|archive|move|put|make|create|write|buy|order|book|call|tell|open|read|give|show|play|click|pick|choose|"
                     r"compare|download|print|star|like|mark|label|unsubscribe|post|invite|remind|sort|filter|sum|summari[sz]e|check|see|let|do|go|start|note|paste|attach|cancel|accept|decline|schedule|rename|find|search|follow|merge|close|assign)\b")
+AND_THEN = re.compile(r"\b(?:and|then) (?:(?:then|also|please|just|maybe|quickly) )*(?!(?:the|a|an|my|then)\b)[\w']+ (?:it|them|me|us|one|the|a|an|my|that|this|these|both|all|two)\b|"          # by its shape, for the verbs that nobody listed
+                      r"\band (?:i'll|i'm|if|we|maybe|quickly|report|bring|pull|get|look|scroll|work out|take|count|rank) \w")
+# He takes it back, says when or how, or tells what became of it
+BACK = re.compile(r"(?<=\w )(?:no (?:wait|not|don't|i)|wait (?:no|not|that)|actually|never ?mind|scratch that|cancel (?:it|that)|forget (?:it|that)|i (?:mean|meant)|or (?:rather|no)|make that|hold on|sorry|instead|but|because|unless|while (?:i|you|we)|if|so (?:i|we|that|you)|as soon as|"
+                  r"(?:when(?:ever)?|once|before|after) (?:i|i'm|you|we|the|it|he|she|that)|every (?:morning|evening|night|day|week|month|hour|\w+day)|at (?:\d+$|\d.*(?:am|pm|a m|p m|o'clock)|noon|midnight)|in (?:\w+ ){1,2}(?:minutes?|hours?|seconds?)|later|tonight|tomorrow|yesterday|"
+                  r"(?:from|since|next|last) (?:last|this|week|month|\w+day)|in (?:a|the|another) (?:\w+ )?(?:background|window|tab)|without opening|sorted by|using the|(?:he|she|they) (?:said|says|told|wanted)|(?:didn't|doesn't|did not|isn't|won't) work|is (?:what|broken|terrible|a))\b")
+# He points at a thing in place of naming it
+POINTS = re.compile(r"^(?:(?:whatever|whichever|whoever|both|(?:all|more|some|any) of|(?:his|her|their) (?:\w+ )?(?:name|number|address|email|book)|anything|something (?:like|to)|the (?:selected|highlighted|attached|one|ones|thing|usual)|(?:the )?(?:other|same|first|last|next) (?:one|ones|thing|item|file|word|text|address|place|result)|"
+                    r"(?:the|this|that) (?:exact )?(?:error|name|title|text|word|song|address|one)\b.*(?:in|on|that|of|this|again|i))\b)|\b(?:in|on|from|of) (?:my|this) (?:\w+ )?(?:screen|page|clipboard|list|email|terminal|photo|tab)\b|\bthat's playing\b|\b(?:mentioned|recommended|talked about|copied|highlighted|booked|shared)\b")
+NO_NAME = re.compile(r"(?:example|some reason)\b.*|(?:me|us|once|free|fun|now|ages|years|a (?:while|bit|change|second|sec|minute|moment))(?: (?:is|are|was|it|and|there)\b.*)?")          # "look on Etsy for a bit"
 ABOUT_US = re.compile(r"\b(?:i|we|he|she|they|you) (?:was|were|had|have|has|sent|made|got|saw|wrote|did|am|are|is|meet|need|worked|opened|bought)\b|\b(?:sent|gave|showed|told) (?:me|us)\b")
-WAY = re.compile(r"\b(?:from|via|by|avoiding|without|through|starting|then|and|on|using|with a stop|after|before)\b|^(?:where|my next|my last|how|this|that|the next|the first|an? .* near|assemble|use|make|do|fix|install|change|build|set|get|follow|cook|play|open|write|draw|create|connect|clean|tie|wash|apply|start|put|turn)\b")
+WAY = re.compile(r"\b(?:from|via|by|avoiding|without|through|starting|then|and|on|using|with a stop|after|before)\b|^(?:where|my next|my last|how|this|that|the next|the first|an? .* near|assemble|use|make|do|fix|install|change|build|set|get|follow|cook|play|open|write|draw|create|connect|clean|tie|wash|apply|start|put|turn)\b|"
+                 r"\b(?:with|if|in (?:waze|apple maps)|or|for (?:tomorrow|today|later|me|\w+ at)|passing|stopping|leaving|arriving|when|please|are|is|were|was|should|not?)\b|^(?!the )\w+ (?:the|a|an|this|that|it|my|your)\b|^(?:log|sign|be) |^(?:\w+'s|his|her|their|our) (?:house|place|home|flat|apartment|office|car)$|"
+                 r"^(?:his|her|their|our|someone|somebody|somewhere|anywhere|patients|users|children)\b|^(?:the|my) (?:meeting|party|wedding|staff|jury|users?|patients|actors|car|.* o'clock)$")
+NOT_THERE = re.compile(r"^(?:and|the|my|an?|me|us|out|for|on|in|up|through|this|that|these|those|it|one|some\w*|any\w*|what\w*|where|who|help|customer|\w+'s)\b|\b(?:button|link|settings?|support|orders?|account|updates?|cheaper|better|more)\b")         # "find the login button on Netflix" is no search
 NAMES = r"[a-z0-9][a-z0-9 .&+'-]*"
 FIELDS = dict(top={"name", "says", "exe", "site", "note", "sources", "tried", "place", "find", "do"}, place={"say", "url", "here"}, find={"say", "url", "here", "asks", "main"}, do={"say", "keys", "told", "toggle", "only"})
 # What a shortcut here may not be about, whatever the app calls it. Such things stay with the planner, which asks first.
@@ -63,10 +77,10 @@ def keyed(keys, page):
 
 def on(host, site):
     """Is this address on that site? "google.com/maps" stands for a part of a site."""
-    if re.search(r"\\|/\.|%2e|%5c", host, re.I):          # read in one way here and in another by a browser
-        return False
     name, _, path = site.partition("/")
     at = urlsplit(host if "//" in host else "https://" + host)
+    if "\\" in host or re.search(r"/(?:\.|%2e){1,2}(?=/|$)|%5c", at.path, re.I):          # read in one way here and in another by a browser
+        return False
     where = (at.hostname or "").casefold()
     return (where == name or where.endswith("." + name)) and (not path or (at.path.strip("/") + "/").startswith(path.strip("/") + "/"))
 
@@ -191,6 +205,7 @@ class Book:
         site = "|".join(sorted(map(re.escape, {n for n, _ in [*self.places, *self.finds]}), key=lambda x: (-len(x), x))) or r"(?!)"
         mains = "|".join(sorted(map(re.escape, self.main), key=lambda x: (-len(x), x))) or r"(?!)"
         self.whole = re.compile(rf"(?:search|look)(?: (?:on|in|through))?(?: the)? (?P<a>{mains}) for (?P<q>.+)|(?:search|look) for (?P<r>.+) (?:on|in) (?P<b>{mains})")
+        self.short = re.compile(rf"(?:find|look up|search(?: up)?) (?!for )(?P<q>.+) on (?P<n>{mains})")
         self.open = re.compile(rf"{OPEN} (?:(?:the|my) )?(?:(?P<a>{site})(?:'s)? (?P<b>.+)|(?P<c>.+?) (?:on|in|at|from) (?:the |my )?(?P<d>{site}))(?: page)?")
         self.seek = [re.compile(x) for x in (
             rf"{SEEK}(?: (?:in|on|through))? (?:(?:the|my) )?(?P<n>{site})(?:'s)? (?P<s>.+?) for (?P<q>.+)",
@@ -198,14 +213,16 @@ class Book:
             rf"{SEEK} for (?P<q>.+) (?:in|on) (?:(?:the|my) )?(?P<n>{site})(?:'s)? (?P<s>.+)")]
 
     def place(self, text):
-        m = self.open.fullmatch(text)
-        return m and self.places.get((m["a"], m["b"]) if m["a"] else (m["d"], m["c"]))
+        for t in dict.fromkeys((text, re.sub(r" (?:page|section|tab)(?= (?:on|in|at|from) )", "", text))):
+            if (m := self.open.fullmatch(t)) and (hit := self.places.get((m["a"], m["b"]) if m["a"] else (m["d"], m["c"]))):
+                return hit
+        return None
 
     def find(self, text):
         """Which search, and for what. Nothing when the sentence goes on after it, or tells a thing instead of naming it."""
         hit = self.sought(text)
         what = hit and hit[2]
-        if not hit or ONWARD.search(what) or ABOUT_US.search(what) or words.QUESTION.match(what) or len(what.split()) > 12 or words.trails(what) or words.more_to_do(text):
+        if not hit or any(x.search(what) for x in (ONWARD, AND_THEN, BACK, POINTS, ABOUT_US)) or NO_NAME.fullmatch(what) or words.QUESTION.match(what) and not re.match(r"how to |(?:could|does|did|would|should|will|can) not ", what) or len(what.split()) > 12 or words.trails(what) or words.more_to_do(text):
             return None
         return hit
 
@@ -214,9 +231,16 @@ class Book:
             if (m := rule.fullmatch(text)) and (hit := self.finds.get((m["n"], m["s"]))) and not reflex.NO_SEARCH.fullmatch(m["q"]):
                 return *hit, m["q"]
         if (m := self.whole.fullmatch(text)) and not reflex.NO_SEARCH.fullmatch(q := m["q"] or m["r"]):
-            return *self.main[m["a"] or m["b"]], q
-        said = re.sub(r"^(?:get|give|show|find)(?: me)? (?:the )?", "", text)          # "directions to the airport" says it all without the name of a site
-        return next(((app, x, m["q"]) for rule, app, x in self.asks if (m := rule.fullmatch(said)) and not WAY.search(m["q"]) and not reflex.NO_SEARCH.fullmatch(m["q"])), None)
+            app, x = self.main[m["a"] or m["b"]]
+            return self.asked(q, app) or (app, x, q)                # "search Google Maps for directions to the airport"
+        if (m := self.short.fullmatch(text)) and not NOT_THERE.search(m["q"]) and not reflex.NO_SEARCH.fullmatch(m["q"]):
+            return *self.main[m["n"]], m["q"]
+        return self.asked(text)
+
+    def asked(self, text, of=None):
+        """"Directions to the airport" says it all without the name of a site."""
+        said = re.sub(r"^(?:get|give|show|find)(?: me)? (?:the )?", "", text)
+        return next(((app, x, m["q"]) for rule, app, x in self.asks if of in (None, app) and (m := rule.fullmatch(said)) and not WAY.search(m["q"]) and not reflex.NO_SEARCH.fullmatch(m["q"])), None)
 
     def key(self, text, app, address):
         """What this phrase means in the app in front. address: gives where the page is, and is asked only when a site has this phrase."""
@@ -250,8 +274,8 @@ def filled(url, said):
 
 def account(url, here):
     """Google counts the accounts of a browser, /u/0 and /u/1: stay in the one that is in front."""
-    a, b = re.match(r"https://en(\.wikipedia\.org/.*)", url), re.match(r"https://([\w-]+)\.(?:m\.)?wikipedia\.org/", here or "")
-    if a and b and b[1] != "www":               # and in the language of the Wikipedia in front
+    a, b = re.match(r"https://en(\.(wikipedia|wiktionary)\.org/(?:w/|wiki/Special:).*)", url), re.match(r"https://([\w-]+)\.(?:m\.)?(wikipedia|wiktionary)\.org/", here or "")
+    if a and b and a[2] == b[2] and b[1] != "www":              # and in the language of the Wikipedia in front, for the pages that every language has
         return f"https://{b[1]}{a[1]}"
     a, b = re.match(r"(https://[^/]+/(?:[\w-]+/)*u/)\d+(?=/|$)", url), re.match(r"(https://[^/]+/(?:[\w-]+/)*u/)(\d+)(?=/|$)", here or "")
     return a[1] + b[2] + url[a.end():] if a and b and a[1] == b[1] else url
@@ -268,11 +292,15 @@ class Appbook:
     PROMPT = ""
 
     def __init__(self, host):
-        self.host = host
+        self.host, self.reads = host, threading.Lock()
+        threading.Thread(target=lambda: self.book, daemon=True).start()          # it takes a moment, and his first words should not wait for it
 
     @cached_property
     def book(self):
-        return Book(load(log=lambda text: self.host.log("note", text=text)))
+        with self.reads:                        # whoever comes meanwhile waits for the rest of it, and does not read it all again
+            if "book" not in vars(self):
+                vars(self).setdefault("book", Book(load(log=lambda text: self.host.log("note", text=text))))
+        return vars(self)["book"]
 
     @staticmethod
     def where(window):
@@ -290,6 +318,9 @@ class Appbook:
             return Sure(do="appbook", go=url, told=f"Opened {hit[0]['name']}: {hit[1]['say'][0]}", more=True)
         if hit := self.book.find(t):
             app, x, said = hit
+            his = str(getattr(self.host, "asked", "") or "")
+            if (m := re.search(r"[,;.!?]\s+(\S.*)$", his)) and len(words.clean(his[:m.start()])) > 2 and not reflex.END.fullmatch(" " + spoken(m[1])):
+                return None                     # something follows, and the plain words have lost the comma in front of it
             if not (url := self.address(app, x, window)):
                 return None
             return Sure(do="appbook", go=filled(url, self.as_said(said)), told=f"Searched {app['name']} for {self.as_said(said)}", more=True)
@@ -312,9 +343,12 @@ class Appbook:
         """"Memory leak in C++" as he wrote it: the plain words have lost the signs."""
         his = str(getattr(self.host, "asked", "") or "").split()[:60]
         for i in range(len(his)):
+            if not said.startswith(spoken(his[i])):          # it cannot begin here
+                continue
             for j in range(i + 1, len(his) + 1):
                 if spoken(words.pluses(" ".join(his[i:j]))) == said:
-                    return " ".join(his[i:j]).strip(" .,!?;:\"")
+                    man = " ".join(his[j:]).strip(" .!?") if his[j - 1][-1:].isalnum() else ""
+                    return " ".join(his[i:j]).strip(" .,!?;:\"") + (" " + man if man in ("man", "Man") else "")        # Iron Man: at the end it counts as a manner of speaking
         return said
 
     def around(self):
@@ -335,8 +369,11 @@ class Appbook:
             if not step["go"].startswith("https://") or not any(on(step["go"], s) for a in self.book.apps for s in a.get("site", [])):
                 raise Trouble("that address is not in the book")
             pilot.check()
-            web, was = hasattr(window, "tap"), undo.spot(window)
-            here = web and self.where(window)() or ""
+            if web := hasattr(window, "tap"):
+                window.glance()                 # which tab he comes from
+            was, here = undo.spot(window), web and self.where(window)() or ""
+            if was and here != step["go"]:
+                was = (*was[:2], "")            # another search is another page, though only the words behind the question mark changed
             same = urlsplit(here).hostname == urlsplit(step["go"]).hostname      # Maps does not take the place of a document, though both are Google's
             pilot.window = desktop.go(account(step["go"], here), False, window if same else None)
             undo.went(pilot, desktop, was)
@@ -349,7 +386,8 @@ class Appbook:
         try:
             pilot.act(dict(do="key", keys=step["keys"]), window)
         except PermissionError as e:                # it was asked about after all, and he said no
-            raise Declined(str(e))
+            from pilot import Unheard
+            raise Declined("I pressed nothing, because " + ("nobody answered" if isinstance(e, Unheard) else "you did not want it"))
         end = time.perf_counter() + 1.5
         while time.perf_counter() < end:
             time.sleep(.05)

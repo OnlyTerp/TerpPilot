@@ -8,7 +8,7 @@ sources = [
   "https://raw.githubusercontent.com/mdn/fred/main/components/menu/server.js",
   "https://raw.githubusercontent.com/mdn/fred/main/components/site-search/element.js",
 ]
-note = "Pages have fixed addresses under /en-US/docs/: Web/CSS/Reference/Properties, Web/HTML/Reference/Elements, Web/JavaScript/Reference/Global_Objects, Web/API. The search takes q= for the words and locale= for the language."
+note = "Under developer.mozilla.org/en-US/docs/ there are Web/CSS/Reference/Properties, Web/HTML/Reference/Elements, Web/JavaScript/Reference/Global_Objects and Web/API."
 
 [[place]]
 say = ["html elements", "html tags"]

@@ -3,7 +3,7 @@ name = "paint.net"
 exe = ["paintdotnet.exe"]
 tried = false
 sources = ["https://paint.net/doc/latest/KeyboardMouseCommands.html"]
-note = "Resize stretches the picture; canvas size only changes the room around it. Ctrl+shift+i inverts the colors, not the selection. Ctrl+d drops the selection. Ctrl+shift+f flattens all layers into one, ctrl+m joins the layer with the one below. Painting goes to the layer that is chosen in the layers window. Letters alone switch tools, x swaps the two colors."
+note = "Resize stretches the picture; canvas size only changes the room around it. ctrl+shift+i inverts the colors, not the selection. ctrl+d drops the selection. ctrl+shift+f flattens all layers, ctrl+m joins the layer with the one below. Painting goes to the chosen layer. Letters alone switch tools."
 
 [[do]]
 say = ["resize the image", "resize this image", "resize the picture", "change the image size"]

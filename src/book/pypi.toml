@@ -1,12 +1,12 @@
 name = "PyPI"
-says = ["pypi", "pie pie"]
+says = ["pypi"]
 site = ["pypi.org"]
 tried = false
 sources = [
   "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json",
   "https://raw.githubusercontent.com/pypi/warehouse/main/warehouse/routes.py",
 ]
-note = "A project has a fixed address: /project/NAME/, and one version /project/NAME/VERSION/. With an exact name a go step there is quicker than the search. The user's own projects are under /manage/projects/, and one of them is /manage/project/NAME/releases/."
+note = "pypi.org/project/NAME/ is a project, /project/NAME/VERSION/ one version. The user's own are under /manage/projects/, with /manage/project/NAME/releases/ for one."
 
 [[place]]
 say = ["projects", "own projects"]

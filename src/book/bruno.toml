@@ -6,17 +6,12 @@ sources = [
   "https://raw.githubusercontent.com/usebruno/bruno/main/packages/bruno-app/src/providers/Hotkeys/index.js",
   "https://raw.githubusercontent.com/usebruno/bruno-docs/main/get-started/configure/keybindings.mdx",
 ]
-note = "Ctrl+enter sends the open request. Requests are files in a folder on this PC, and a change counts only after ctrl+s. In the sidebar ctrl+r renames and ctrl+d clones the selected item: ctrl+r is not a refresh. Shortcuts can be changed or switched off in the preferences."
+note = "Requests are files on this PC, and ctrl+s writes a change to its file. ctrl+enter sends the open request. In the sidebar ctrl+r renames and ctrl+d clones the selected item. ctrl+f searches the text while the cursor is in an editor, otherwise it toggles the sidebar search."
 
 [[do]]
 say = ["open the global search", "search everywhere", "find a request"]
 keys = "ctrl+k"
 told = "Opened the global search"
-
-[[do]]
-say = ["search the sidebar", "search in the sidebar", "filter the sidebar"]
-keys = "ctrl+f"
-told = "Opened the search in the sidebar"
 
 [[do]]
 say = ["edit the environment", "edit the environments", "show the environments"]

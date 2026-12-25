@@ -9,7 +9,7 @@ sources = [
   "https://raw.githubusercontent.com/Kaggle/kaggle-api/main/docs/simulation_competitions.md",
   "https://raw.githubusercontent.com/Kaggle/kaggle-api/main/docs/models_metadata.md",
 ]
-note = "Fixed addresses: a competition is /competitions/NAME, a model /models/OWNER/NAME. What the user made is under Your Work, /work, with a tab each for datasets, code and models. Making a new API token is a button on the API settings page."
+note = "www.kaggle.com/competitions/NAME is a competition, /models/OWNER/NAME a model. The user's own datasets, code and models are under Your Work, /work."
 
 [[place]]
 say = ["competitions"]

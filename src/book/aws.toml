@@ -15,7 +15,7 @@ sources = [
   "https://raw.githubusercontent.com/awsdocs/aws-cloudtrail-user-guide/master/doc_source/view-cloudtrail-events-console.md",
   "https://raw.githubusercontent.com/awsdocs/iam-user-guide/main/doc_source/id_users_manage.md",
 ]
-note = "EC2 and most other services show only what is in the Region chosen in the bar at the top. If something seems to be missing, look at the Region first, and say which one it is. An address without a Region opens the one the console picks, so read the Region again after going to another service. Starting, stopping or creating a resource can cost money or break something that is in use."
+note = "Most services show only the Region chosen in the bar at the top. If something seems to be missing, check the Region and say which one it is. Starting, stopping or creating a resource can cost money or break something in use."
 
 [[place]]
 say = ["s3", "s3 console"]

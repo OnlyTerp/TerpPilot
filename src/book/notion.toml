@@ -3,7 +3,7 @@ exe = ["notion.exe"]
 site = ["app.notion.com", "www.notion.so"]
 tried = false
 sources = ["https://www.notion.com/help/keyboard-shortcuts", "https://matthiasfrank.de/en/notion-updates/notion-web-address-moving-to-app-notion-com.md"]
-note = "To reach a page: ctrl+p, type its name, look, click the right result. Not ctrl+k: with text selected it adds a link, and in a database peek it goes to the previous page. In the desktop app only, ctrl+n makes a new page. In a page, Enter starts a new block and shift+enter a new line in the same one. Typing / or @ or [[ opens a menu: Escape shuts it. Otherwise Escape selects the whole block, and Backspace then deletes it."
+note = "ctrl+k is no search: it adds a link to selected text. In a page enter starts a new block, shift+enter a new line. Typing / or @ or [[ opens a menu that escape shuts; otherwise escape selects the whole block, and backspace then deletes it."
 
 [[do]]
 say = ["jump to a page", "open the page search", "search my pages"]

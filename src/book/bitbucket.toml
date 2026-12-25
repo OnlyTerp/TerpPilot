@@ -5,16 +5,11 @@ tried = false
 sources = [
   "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json",
   "https://raw.githubusercontent.com/raycast/extensions/main/extensions/bitbucket/src/components/pullRequests/pullRequestDetail.tsx",
-  "https://raw.githubusercontent.com/raycast/extensions/main/extensions/bitbucket/src/queries/index.ts",
   "https://raw.githubusercontent.com/raycast/extensions/main/extensions/bitbucket/src/notifications.tsx",
 ]
-note = "Fixed addresses: a repository is /WORKSPACE/REPO, one pull request /WORKSPACE/REPO/pull-requests/NUMBER, one pipeline /WORKSPACE/REPO/pipelines/results/NUMBER, and all pull requests of a workspace /WORKSPACE/workspace/pull-requests. A go step there is quicker than the menus."
+note = "bitbucket.org/WORKSPACE/REPO is a repository, with /pull-requests/NUMBER behind it one pull request. bitbucket.org/WORKSPACE/workspace/pull-requests has all of a workspace."
 
 [[find]]
 main = true
 say = ["repositories", "repos"]
 url = "https://bitbucket.org/repo/all/?name={}"
-
-[[find]]
-say = ["code"]
-url = "https://bitbucket.org/search?q={}"

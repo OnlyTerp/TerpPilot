@@ -2,7 +2,7 @@ name = "Microsoft Teams"
 exe = ["ms-teams.exe"]
 tried = false
 sources = ["https://support.microsoft.com/en-us/accessibility/teams/keyboard-shortcuts-for-microsoft-teams", "https://support.microsoft.com/en-us/topic/use-shortcuts-from-other-apps-in-microsoft-teams-ee332652-cefc-4b68-94d9-a8e1c391ac47"]
-note = "In the expanded message box ctrl+enter sends. ctrl+1 to ctrl+9 follow the order of the app bar, which differs per person: click Chat, Calendar or Teams by its name instead. If a shortcut does something else, the user may have chosen the shortcuts of another app under Keyboard shortcuts."
+note = "In the expanded message box ctrl+enter sends. The order of the app bar differs per person: click Chat, Calendar or Teams by its name, not ctrl+1 to ctrl+9."
 
 [[do]]
 say = ["jump to a chat", "jump to a channel", "go to a chat or channel"]

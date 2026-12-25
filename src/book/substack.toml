@@ -3,6 +3,7 @@ says = ["substack", "sub stack"]
 site = ["substack.com"]
 tried = false
 sources = [
+  "https://on.substack.com/p/notes-faq",
   "https://raw.githubusercontent.com/vierisid/jarvis/main/webapp-templates/substack.yaml",
   "https://raw.githubusercontent.com/AboutRSS/ALL-about-RSS/HEAD/README.md",
   "https://raw.githubusercontent.com/shiftshapr/skills/HEAD/substack-lens-replies/SKILL.md",
@@ -12,7 +13,7 @@ sources = [
   "https://raw.githubusercontent.com/jdm-contrib/jdm/master/_data/sites.json",
   "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json",
 ]
-note = "Every publication has its own address, NAME.substack.com: /archive lists all its posts, /search/WORDS searches only there. Some publications use a domain of their own with the same paths."
+note = "Every publication has its own address, NAME.substack.com or a domain of its own: /archive lists its posts, /search/WORDS searches only there."
 
 [[place]]
 say = ["inbox", "reader"]

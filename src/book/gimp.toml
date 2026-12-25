@@ -13,7 +13,7 @@ sources = [
   "https://raw.githubusercontent.com/GNOME/gimp/GIMP_3_2_0/app/actions/select-actions.c",
   "https://raw.githubusercontent.com/GNOME/gimp/GIMP_3_2_0/app/dialogs/file-save-dialog.c",
 ]
-note = "Save and save as only write GIMP's own xcf file. For png or jpg use export as; plain ctrl+e can write straight to the file exported before. Ctrl+d duplicates the whole image, ctrl+shift+d the layer. Paint and filters work on the selected layer and only inside the selection: if nothing seems to happen, check both. Letters alone switch tools, so click into a field before typing."
+note = "Save writes only GIMP's own xcf file; for png or jpg export. ctrl+e can write straight over the file exported before. ctrl+d duplicates the whole image. Paint and filters work on the selected layer and only inside the selection. Letters alone switch tools: click into a field before typing."
 
 [[do]]
 say = ["show the layers panel", "open the layers panel", "show my layers"]
@@ -54,11 +54,6 @@ told = "Fitted the image in the window"
 say = ["select nothing", "deselect everything", "drop the selection"]
 keys = "ctrl+shift+a"
 told = "Selected nothing"
-
-[[do]]
-say = ["invert the selection", "invert my selection"]
-keys = "ctrl+i"
-told = "Inverted the selection"
 
 [[do]]
 say = ["toggle the rulers", "switch the rulers"]

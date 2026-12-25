@@ -6,10 +6,10 @@ sources = [
   "https://raw.githubusercontent.com/openstreetmap/openstreetmap-website/master/config/routes.rb",
   "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json",
 ]
-note = "A spot has a fixed address: /#map=ZOOM/LATITUDE/LONGITUDE. Objects are /node/ID, /way/ID and /relation/ID, a mapper is /user/NAME."
+note = "www.openstreetmap.org/#map=ZOOM/LATITUDE/LONGITUDE is a spot, /node/ID, /way/ID and /relation/ID are objects, /user/NAME a mapper."
 
 [[place]]
-say = ["changesets", "recent changes", "history"]
+say = ["recent changesets", "recent changes"]
 url = "https://www.openstreetmap.org/history"
 
 [[place]]

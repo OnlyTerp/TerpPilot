@@ -11,12 +11,7 @@ sources = [
   "https://raw.githubusercontent.com/WordPress/WordPress/master/wp-admin/edit.php",
   "https://raw.githubusercontent.com/WordPress/WordPress/master/wp-includes/script-loader.php",
 ]
-note = "Fixed pages under /wp-admin/: edit.php posts, edit.php?post_type=page pages, post-new.php a new post, upload.php media, edit-comments.php comments. edit.php?s=WORDS searches the posts. In the editor ctrl+s saves at once: on a post that is already published the change is live. With text selected ctrl+k is for a link, not the command palette."
-
-[[do]]
-say = ["open the command palette", "show the command palette"]
-keys = "ctrl+k"
-told = "Opened the command palette"
+note = "Under the site's own /wp-admin/: edit.php posts (?s=WORDS searches them), edit.php?post_type=page pages, post-new.php a new post, upload.php media, edit-comments.php comments. On a published post ctrl+s puts the change live at once. ctrl+k opens or closes the command palette, but makes a link while text is selected."
 
 [[do]]
 say = ["toggle the code editor", "switch between visual and code editor"]

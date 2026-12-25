@@ -2,7 +2,7 @@ name = "Notepad++"
 exe = ["notepad++.exe"]
 tried = false
 sources = ["https://github.com/notepad-plus-plus/notepad-plus-plus/blob/master/PowerEditor/src/Parameters.cpp", "https://github.com/notepad-plus-plus/notepad-plus-plus/blob/master/PowerEditor/installer/nativeLang/english.xml"]
-note = "Keys differ from other editors: ctrl+p prints, f5 opens the box that runs a program, ctrl+l cuts the whole line and ctrl+shift+l deletes it, ctrl+d duplicates. The Find in Files box also has Replace in Files, which changes files on the disk, also ones that are not open: to search, press only Find All. Users can change every key in the Shortcut Mapper."
+note = "Some keys differ here: f5 opens the box that runs a program, ctrl+l cuts the line, ctrl+shift+l deletes it, ctrl+d duplicates. Replace in Files changes files on the disk, also ones that are not open: to search, use only Find All."
 
 [[do]]
 say = ["find in files", "search in files", "open find in files"]

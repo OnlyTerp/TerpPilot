@@ -5,7 +5,7 @@ tried = false
 sources = [
   "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json",
 ]
-note = "A question can go straight into the address: /input/?i=WORDS. A plus sign in a formula has to be written %2B there, because + means a space."
+note = "A question can go into the address: www.wolframalpha.com/input/?i=WORDS, with %2B for a plus sign."
 
 [[find]]
 say = ["answers"]

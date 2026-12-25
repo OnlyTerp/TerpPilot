@@ -1,6 +1,6 @@
 name = "Cloudflare"
 says = ["cloudflare"]
-site = ["dash.cloudflare.com", "developers.cloudflare.com", "www.cloudflare.com/domains"]
+site = ["dash.cloudflare.com", "developers.cloudflare.com"]
 tried = false
 sources = [
   "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json",
@@ -14,7 +14,7 @@ sources = [
   "https://raw.githubusercontent.com/cloudflare/cloudflare-docs/production/src/content/partials/fundamentals/edit-member-permissions.mdx",
   "https://raw.githubusercontent.com/cloudflare/cloudflare-docs/production/src/content/partials/fundamentals/ubb-recommendation.mdx",
 ]
-note = "In the dashboard, addresses hold account and zone ids. /?to=/:account/... fills in the account and asks when there are several, and /?to=/:account/:zone/dns/records leads to the DNS records after a domain is chosen. ctrl+k in the dashboard opens its search, which also finds commands such as Copy account ID."
+note = "In addresses /?to=/:account/... stands for the account and :zone for a domain, as in dash.cloudflare.com/?to=/:account/:zone/dns/records. ctrl+k opens the dashboard's search."
 
 [[place]]
 say = ["dashboard", "account home"]
@@ -54,13 +54,9 @@ url = "https://dash.cloudflare.com/?to=/:account/notifications"
 
 [[place]]
 say = ["api tokens"]
-url = "https://dash.cloudflare.com/profile/api-tokens"
+url = "https://dash.cloudflare.com/?to=/:account/settings/profile/api-tokens"
 
 [[find]]
 main = true
 say = ["docs", "documentation"]
 url = "https://developers.cloudflare.com/?q={}"
-
-[[find]]
-say = ["available domains", "new domains"]
-url = "https://www.cloudflare.com/domains/search?q={}"

@@ -3,7 +3,7 @@ name = "FreeCAD"
 exe = ["freecad.exe"]
 tried = false
 sources = ["https://raw.githubusercontent.com/FreeCAD/FreeCAD/1.1.0/src/Gui/CommandView.cpp", "https://raw.githubusercontent.com/FreeCAD/FreeCAD/1.1.0/src/Gui/CommandDoc.cpp", "https://raw.githubusercontent.com/FreeCAD/FreeCAD/1.0.0/src/Gui/CommandView.cpp", "https://raw.githubusercontent.com/FreeCAD/FreeCAD/1.1.0/src/Mod/Sketcher/Gui/ViewProviderSketch.cpp"]
-note = "With the 3D view in focus single digits turn it: 0 isometric, 1 front, 2 top, 3 right, 4 rear, 5 bottom, 6 left. Two keys one after the other: v then f fits all, v then s fits the selection. In a number field they are typed instead. In a sketch escape first stops the tool, and once more leaves the sketch: do not press it just to tidy up. f5 recomputes the model. space hides or shows what is selected."
+note = "With the 3D view in focus single digits turn it: 0 isometric, 1 front, 2 top, 3 right, 4 rear, 5 bottom, 6 left; v and then f fits all. Space hides or shows the selection. In a sketch escape stops the tool, and once more leaves the sketch. f5 recomputes the model."
 
 [[do]]
 say = ["go to the home view", "show the home view", "back to the home view"]

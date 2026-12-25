@@ -9,15 +9,11 @@ sources = [
   "https://raw.githubusercontent.com/mastodon/mastodon/main/app/javascript/mastodon/features/search/index.tsx",
   "https://raw.githubusercontent.com/mastodon/mastodon/main/app/javascript/mastodon/features/navigation_panel/index.tsx",
 ]
-note = "Mastodon is many servers, and an account lives on one of them. These addresses are for mastodon.social. If the user is signed in on another server, use the same path there. Fixed paths: /@NAME is a person here, /@NAME@SERVER one from elsewhere, /tags/TAG a hashtag. In the advanced view /deck stands before the path."
+note = "Every server is a site of its own: if the user is signed in on another one than mastodon.social, use the same path there. /@NAME is a person, /@NAME@SERVER one from elsewhere, /tags/TAG a hashtag."
 
 [[place]]
 say = ["home", "home feed", "home timeline"]
 url = "https://mastodon.social/home"
-
-[[place]]
-say = ["notifications"]
-url = "https://mastodon.social/notifications"
 
 [[place]]
 say = ["private mentions", "direct messages"]
@@ -40,7 +36,7 @@ say = ["explore", "trending posts", "trending"]
 url = "https://mastodon.social/explore"
 
 [[place]]
-say = ["live feed", "live feeds"]
+say = ["public feed", "public feeds", "live feed", "live feeds"]
 url = "https://mastodon.social/public"
 
 [[place]]

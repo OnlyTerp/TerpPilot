@@ -3,6 +3,7 @@ name = "Grafana"
 site = ["grafana.net"]
 tried = false
 sources = [
+  "https://raw.githubusercontent.com/timc1/kbar/main/src/InternalEvents.tsx",
   "https://raw.githubusercontent.com/grafana/grafana/main/docs/sources/visualizations/dashboards/use-dashboards/index.md",
   "https://raw.githubusercontent.com/grafana/grafana/main/docs/sources/shared/dashboards/time-range-URLs.md",
   "https://raw.githubusercontent.com/grafana/grafana/main/docs/sources/visualizations/dashboards/build-dashboards/create-dashboard-url-variables/index.md",
@@ -10,15 +11,10 @@ sources = [
   "https://raw.githubusercontent.com/grafana/grafana/main/public/app/features/dashboard-scene/scene/keyboardShortcuts.ts",
   "https://raw.githubusercontent.com/grafana/grafana/main/pkg/services/navtree/navtreeimpl/navtree.go",
 ]
-note = "The address sets what a dashboard shows, quicker than the pickers: ?from=now-6h&to=now for the time, &var-NAME=VALUE for a variable, given twice for two values. Fixed pages: /dashboards, /explore, /alerting/list. Letters typed outside a text box are shortcuts for the panel under the mouse, and p and then r removes it: click into a field before you type."
+note = "The address sets what a dashboard shows: ?from=now-6h&to=now the time, &var-NAME=VALUE a variable. Letters outside a text box are shortcuts for the panel under the mouse, and while editing p and then r removes it: click into a field before typing."
 
 [[do]]
-say = ["open the command palette", "show the command palette"]
+say = ["toggle the command palette", "switch the command palette"]
 keys = "ctrl+k"
-told = "Opened the command palette"
-
-[[do]]
-say = ["toggle the shared crosshair", "switch the shared crosshair"]
-keys = "ctrl+o"
-told = "Switched the shared crosshair"
+told = "Switched the command palette"
 toggle = true

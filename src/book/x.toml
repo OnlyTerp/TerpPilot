@@ -3,7 +3,7 @@ says = ["twitter", "x"]
 site = ["x.com"]
 tried = false
 sources = ["https://raw.githubusercontent.com/insin/control-panel-for-twitter/master/script.js", "https://raw.githubusercontent.com/dimdenGD/OldTwitter/master/scripts/injection.js", "https://raw.githubusercontent.com/dimdenGD/OldTwitter/master/layouts/header/script.js", "https://raw.githubusercontent.com/Griff1018/X-Bookmark-Library/HEAD/README.md", "https://raw.githubusercontent.com/fotoner/blue-badge-remover/HEAD/src/content/page-utils.ts", "https://raw.githubusercontent.com/jackwener/OpenCLI/HEAD/clis/twitter/search.js", "https://raw.githubusercontent.com/yushui2022/Moltskin-Browser/HEAD/moltskin/site_adapters/urls.py"]
-note = "Fixed addresses: /USER, /USER/with_replies, /USER/lists (the user's own lists too, with their name). /search?q=WORDS gives the top posts, &f=live the latest, &f=user people. WORDS may hold from:USER or since:2026-01-31. Bookmarks and likes are tabs of the History page."
+note = "x.com/USER is a person, /USER/with_replies also their replies, /USER/lists their lists. /search?q=WORDS gives the top posts, &f=live the latest, &f=user people; WORDS may hold from:USER or since:2026-01-31. Bookmarks and likes are tabs of the History page."
 
 [[place]]
 say = ["bookmarks", "bookmarked posts", "saved posts"]

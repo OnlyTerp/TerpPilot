@@ -2,22 +2,7 @@ name = "Classic Outlook"
 exe = ["outlook.exe"]
 tried = false
 sources = ["https://www.slipstick.com/outlook/keyboard-shortcuts-outlook/", "https://learn.microsoft.com/en-us/answers/questions/4732975/the-executable-file-path-of-outlook-new"]
-note = "The shortcuts for a new item work from any folder. ctrl+f forwards the chosen message, it does not search. ctrl+enter can send. To reach a folder that is not in view: ctrl+y opens the folder picker."
-
-[[do]]
-say = ["go to my inbox", "switch to the inbox", "show my inbox"]
-keys = "ctrl+shift+i"
-told = "Went to the inbox"
-
-[[do]]
-say = ["go to my contacts", "switch to contacts", "show my contacts"]
-keys = "ctrl+3"
-told = "Went to the contacts"
-
-[[do]]
-say = ["go to my tasks", "switch to tasks"]
-keys = "ctrl+4"
-told = "Went to the tasks"
+note = "ctrl+f forwards the chosen message, it does not search. ctrl+enter can send. ctrl+y opens the folder picker."
 
 [[do]]
 say = ["open the search", "go to the search box", "jump to the search box"]
@@ -50,6 +35,6 @@ keys = "ctrl+shift+k"
 told = "Opened a new task window"
 
 [[do]]
-say = ["go to a date", "jump to a date"]
+say = ["go to a date in the calendar", "jump to a date in the calendar"]
 keys = "ctrl+g"
 told = "Opened the box to choose a date"

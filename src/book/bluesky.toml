@@ -8,11 +8,7 @@ sources = [
   "https://raw.githubusercontent.com/bluesky-social/social-app/main/src/screens/Search/Shell.tsx",
   "https://raw.githubusercontent.com/bluesky-social/social-app/main/src/screens/Search/searchParams.ts",
 ]
-note = "Fixed addresses: /profile/HANDLE is a person, /profile/HANDLE/search?q=... searches only that person's posts (or the user's own), /hashtag/TAG a hashtag. In a search address &tab=latest gives the newest first."
-
-[[place]]
-say = ["notifications"]
-url = "https://bsky.app/notifications"
+note = "bsky.app/profile/HANDLE/search?q=WORDS searches the posts of one person, bsky.app/hashtag/TAG is a hashtag. In a search &tab=latest gives the newest first."
 
 [[place]]
 say = ["messages", "chats", "direct messages", "dms"]

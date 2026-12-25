@@ -9,7 +9,7 @@ sources = [
   "https://raw.githubusercontent.com/openai/codex/main/README.md",
   "https://raw.githubusercontent.com/openai/codex/main/codex-rs/tui/src/status/card.rs",
 ]
-note = "The desktop app holds both ChatGPT and Codex, and some parts exist in only one of them: temporary chats in ChatGPT; the review tab, bottom panel, terminal and file search in Codex. Its shortcuts can be changed in Settings > Keyboard Shortcuts, so if one does nothing, use the button. Searching all chats has no shortcut by default; ctrl+f looks only in the open chat."
+note = "The desktop app holds ChatGPT and Codex: temporary chats are only in ChatGPT, the review tab, terminal and file search only in Codex. ctrl+f looks only in the open chat; searching all chats has no shortcut by default."
 
 [[place]]
 say = ["codex", "codex web", "codex on the web"]
@@ -21,7 +21,7 @@ url = "https://chatgpt.com/settings/usage"
 
 [[do]]
 say = ["open the command menu", "show the command menu"]
-keys = "ctrl+k"
+keys = "ctrl+shift+p"
 told = "Opened the command menu"
 only = "app"
 
@@ -50,20 +50,8 @@ told = "Opened the model picker"
 only = "app"
 
 [[do]]
-say = ["go to the next chat", "switch to the next chat"]
-keys = "ctrl+pagedown"
-told = "Went to the next chat"
-only = "app"
-
-[[do]]
-say = ["go to the previous chat", "switch to the previous chat"]
-keys = "ctrl+pageup"
-told = "Went to the previous chat"
-only = "app"
-
-[[do]]
 say = ["toggle the sidebar", "toggle the side bar"]
-keys = "ctrl+b"
+keys = "ctrl+shift+s"
 told = "Switched the sidebar"
 toggle = true
 only = "app"

@@ -13,8 +13,9 @@ sources = [
   "https://raw.githubusercontent.com/afterpartyai/llms_txt_store/HEAD/com/i/n/d/e/e/d/llms.txt",
   "https://raw.githubusercontent.com/fusedio/fused-render/HEAD/fused_render/bots/presets/indeed/salary-range.md",
   "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json",
+  "https://raw.githubusercontent.com/browser-act/skills/HEAD/solutions/lead-generation/indeed-job-search/SKILL.md",
 ]
-note = "Search has two parts in its address: /jobs?q=WORDS&l=CITY. A search without l uses whatever place Indeed assumes, so put the city there when one is named."
+note = "A search in one place is www.indeed.com/jobs?q=WORDS&l=CITY."
 
 [[place]]
 say = ["saved jobs"]

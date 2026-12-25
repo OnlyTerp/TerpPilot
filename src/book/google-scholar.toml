@@ -6,7 +6,7 @@ sources = [
   "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json",
   "https://raw.githubusercontent.com/DIYgod/RSSHub/master/lib/routes/google/scholar.ts",
 ]
-note = "The address holds the filters, which is quicker than the advanced search form: /scholar?q=WORDS&as_ylo=2018&as_yhi=2020 limits the years, as_sauthors=NAME the author, as_publication=NAME the journal."
+note = "Filters in the address: scholar.google.com/scholar?q=WORDS&as_ylo=2018&as_yhi=2020 for the years, as_sauthors=NAME the author, as_publication=NAME the journal."
 
 [[find]]
 say = ["papers", "articles"]

@@ -7,4 +7,4 @@ sources = [
   "https://raw.githubusercontent.com/duracelltomi/gtm-version-change-to-ga-annotation/main/source/main.gs",
   "https://raw.githubusercontent.com/google/site-kit-wp/develop/assets/js/modules/analytics-4/datastore/service.js",
 ]
-note = "Pages stand behind the #: /analytics/web/#/pPROPERTY/reports/intelligenthome is the reports home of one property, sometimes with aACCOUNT before the p. Take the number from the address in front, never make one up. PROPERTY is digits only; the G-... code is the measurement ID of a data stream and does not work there."
+note = "analytics.google.com/analytics/web/#/pPROPERTY/reports/intelligenthome is the reports home of a property. PROPERTY is digits only: take it from the address in front, never make one up. The G-... code does not work there."

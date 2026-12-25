@@ -12,11 +12,11 @@ sources = [
   "https://raw.githubusercontent.com/huggingface/hub-docs/main/docs/hub/security-tokens.md",
   "https://raw.githubusercontent.com/huggingface/hub-docs/main/docs/hub/billing.md",
 ]
-note = "Fixed addresses: a model is /OWNER/NAME, a dataset /datasets/OWNER/NAME, a Space /spaces/OWNER/NAME, a paper /papers/ARXIV-ID. Full-text search reads model cards, dataset cards and the app.py of Spaces; the search of models or datasets filters that list."
+note = "huggingface.co/OWNER/NAME is a model, /datasets/OWNER/NAME a dataset, /spaces/OWNER/NAME a Space, /papers/ARXIV-ID a paper. Full-text search also reads the model and dataset cards."
 
 [[place]]
 say = ["models", "model list"]
-url = "https://huggingface.co/models?sort=trending"
+url = "https://huggingface.co/models"
 
 [[place]]
 say = ["datasets"]

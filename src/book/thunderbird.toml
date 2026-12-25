@@ -1,39 +1,14 @@
-# Read from Thunderbird's own source: the keys for Windows in the main window. A new task is ctrl+d, which the engine does not take.
+# Read from Thunderbird's own source. The window for writing a mail is the same program, so only keys that do the same there, or nothing, are here. A new task is ctrl+d, which the engine does not take.
 name = "Thunderbird"
 exe = ["thunderbird.exe"]
 tried = false
-sources = ["https://raw.githubusercontent.com/mozilla/releases-comm-central/master/mail/base/content/mainKeySet.inc.xhtml", "https://raw.githubusercontent.com/mozilla/releases-comm-central/master/mail/base/content/messenger.xhtml", "https://raw.githubusercontent.com/mozilla/releases-comm-central/master/mail/locales/en-US/chrome/messenger/messenger.dtd", "https://raw.githubusercontent.com/mozilla/releases-comm-central/master/mail/locales/en-US/messenger/messenger.ftl", "https://raw.githubusercontent.com/mozilla/releases-comm-central/master/calendar/base/content/calendar-keys.inc.xhtml", "https://raw.githubusercontent.com/mozilla/releases-comm-central/master/calendar/locales/en-US/chrome/lightning/lightning.dtd", "https://raw.githubusercontent.com/mozilla/releases-comm-central/master/mail/components/compose/content/messengercompose.xhtml"]
-note = "In the main window single letters act at once on the chosen message: a archives it, c and shift+c mark mail as read, k ignores the thread. So click into a text box and look before typing. The quick filter only narrows the list of the open folder; ctrl+k searches all mail. The window for writing a mail has other shortcuts than these."
-
-[[do]]
-say = ["search all my mail", "search all my email", "go to the mail search"]
-keys = "ctrl+k"
-told = "Went to the search box for all mail"
-
-[[do]]
-say = ["open the quick filter", "filter this folder", "filter these messages", "filter the message list"]
-keys = "ctrl+shift+k"
-told = "Opened the quick filter"
+sources = ["https://raw.githubusercontent.com/mozilla/releases-comm-central/master/mail/base/content/mainKeySet.inc.xhtml", "https://raw.githubusercontent.com/mozilla/releases-comm-central/master/mail/base/content/messenger.xhtml", "https://raw.githubusercontent.com/mozilla/releases-comm-central/master/mail/locales/en-US/chrome/messenger/messenger.dtd", "https://raw.githubusercontent.com/mozilla/releases-comm-central/master/mail/components/compose/content/MsgComposeCommands.js", "https://raw.githubusercontent.com/mozilla/releases-comm-central/master/calendar/base/content/calendar-keys.inc.xhtml", "https://raw.githubusercontent.com/mozilla/releases-comm-central/master/mail/components/compose/content/messengercompose.xhtml", "https://raw.githubusercontent.com/mozilla/releases-comm-central/master/mail/locales/en-US/chrome/messenger/messengercompose/editorOverlay.dtd"]
+note = "In the main window single letters act at once on the chosen message: a archives it, c marks mail as read, k ignores the thread. Click into a text box and look before typing. The quick filter only narrows the open folder. While writing a mail ctrl+k makes a link and ctrl+shift+b shows Bcc."
 
 [[do]]
 say = ["start a new email", "write a new email", "create a new email", "compose a new email"]
 keys = "ctrl+n"
 told = "Opened a new message"
-
-[[do]]
-say = ["open the address book", "show the address book"]
-keys = "ctrl+shift+b"
-told = "Opened the address book"
-
-[[do]]
-say = ["create a new event", "make a new event", "add a calendar event"]
-keys = "ctrl+i"
-told = "Opened a new event"
-
-[[do]]
-say = ["show the whole conversation", "open this conversation", "open the whole conversation"]
-keys = "ctrl+shift+o"
-told = "Opened the conversation"
 
 [[do]]
 say = ["toggle the message pane", "toggle the preview pane"]

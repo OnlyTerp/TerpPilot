@@ -9,7 +9,7 @@ sources = [
   "https://raw.githubusercontent.com/arXiv/arxiv-base/develop/arxiv/taxonomy/definitions.py",
   "https://raw.githubusercontent.com/arXiv/arxiv-docs/develop/source/help/find/index.md",
 ]
-note = "Fixed addresses: /abs/ID is the page of a paper, /list/CATEGORY/recent and /list/CATEGORY/new are its latest papers, with categories such as cs.LG or math, and /list/cs.HC/2019-01 is one month."
+note = "arxiv.org/abs/ID is a paper, arxiv.org/list/CATEGORY/recent the latest of a category such as cs.LG, /list/cs.HC/2019-01 one month."
 
 [[place]]
 say = ["advanced search"]

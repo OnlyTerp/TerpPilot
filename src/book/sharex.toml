@@ -3,4 +3,4 @@ name = "ShareX"
 exe = ["sharex.exe"]
 tried = false
 sources = ["https://raw.githubusercontent.com/ShareX/ShareX/master/ShareX/HotkeyManager.cs", "https://raw.githubusercontent.com/ShareX/ShareX/master/ShareX/TaskSettings.cs"]
-note = "By default a capture is copied to the clipboard and saved as a file, not uploaded, and an upload puts its link on the clipboard, over what was there. The user can change both under after capture and after upload tasks: look there before a capture of something private. The keys are global and all use Print Screen, with ctrl for a region and alt for the active window; shift+Print Screen starts a screen recording, not a picture. They may have been changed."
+note = "A capture is copied to the clipboard and saved as a file, and an upload puts its link on the clipboard, unless the user changed that under after capture and after upload tasks: look there before a capture of something private. Shift+Print Screen starts a screen recording, not a picture."

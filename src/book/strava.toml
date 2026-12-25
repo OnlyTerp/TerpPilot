@@ -3,6 +3,7 @@ says = ["strava"]
 site = ["strava.com"]
 tried = false
 sources = [
+  "https://support.strava.com/en-us/articles/15401985-what-are-starred-segments",
   "https://raw.githubusercontent.com/raycast/extensions/HEAD/extensions/workouts/src/workouts.tsx",
   "https://raw.githubusercontent.com/MGHollander/strava-bulk-edit/HEAD/README.md",
   "https://raw.githubusercontent.com/indieweb/wiki/HEAD/data/S/Strava.txt",
@@ -20,8 +21,9 @@ sources = [
   "https://raw.githubusercontent.com/alexandear/strava/HEAD/README.md",
   "https://raw.githubusercontent.com/janmoesen/bookmarklets/HEAD/site-specific/strava/sclub.js",
   "https://raw.githubusercontent.com/freezingsaddles/freezing/HEAD/docs/new-season.md",
+  "https://raw.githubusercontent.com/scottpdawson/scottpdawson/HEAD/posts/running/export-strava-workout-data.md",
 ]
-note = "The search in find looks for people, not for activities: for the user's own activities go to /athlete/training, a table with its own search and filters. /activities/ID, /athletes/ID and /segments/ID are fixed addresses."
+note = "The search for athletes finds people, not activities. The user's own activities are at www.strava.com/athlete/training, a table with its own search and filters. /activities/ID, /athletes/ID and /segments/ID are single pages."
 
 [[place]]
 say = ["activities", "activity list"]

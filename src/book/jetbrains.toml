@@ -2,7 +2,7 @@ name = "JetBrains IDE"
 exe = ["idea64.exe", "pycharm64.exe", "webstorm64.exe", "clion64.exe", "goland64.exe", "phpstorm64.exe"]
 tried = false
 sources = ["https://www.jetbrains.com/help/idea/reference-keymap-win-default.html", "https://raw.githubusercontent.com/JetBrains/intellij-community/master/platform/platform-resources/src/keymaps/%24default.xml"]
-note = "f5 does not refresh here: it copies the chosen file or class. Never press ctrl+alt+l (Reformat Code): TerpPilot uses those keys itself. Use the Code menu. For anything without a visible button: ctrl+shift+a, type the name of the action, look, then pick it. ctrl+b and ctrl+alt+b are about the word at the text cursor, so click it first."
+note = "Never press ctrl+alt+l (Reformat Code): TerpPilot uses those keys itself. Use the Code menu. f5 copies the chosen file or class, it does not refresh. ctrl+b and ctrl+alt+b are about the word at the text cursor: click it first."
 
 [[do]]
 say = ["go to a class", "find a class", "jump to a class"]

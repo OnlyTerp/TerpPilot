@@ -6,7 +6,7 @@ sources = [
   "https://raw.githubusercontent.com/zed-industries/zed/main/docs/src/getting-started.md",
   "https://raw.githubusercontent.com/zed-industries/zed/main/script/bundle-windows.ps1",
 ]
-note = "Text typed in the editor goes straight into the file: open the right box first and look that it is there. In the terminal enter starts the command, and keys such as ctrl+r and ctrl+b go to the shell, not to Zed. Ctrl+shift+r and alt+t run the last task again. In the agent panel enter normally sends the message."
+note = "Text typed in the editor goes straight into the file: open the right box first and look that it is there. In the terminal enter starts the command, and ctrl+r and ctrl+b go to the shell. ctrl+shift+r and alt+t run the last task again."
 
 [[do]]
 say = ["open the command palette", "show the command palette", "show all commands"]

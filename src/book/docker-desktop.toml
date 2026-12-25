@@ -7,9 +7,9 @@ sources = [
   "https://raw.githubusercontent.com/docker/docs/main/content/manuals/desktop/use-desktop/logs.md",
   "https://raw.githubusercontent.com/docker/docs/main/content/manuals/desktop/release-notes.md",
 ]
-note = "Version 4.103 and later has a new look and a button to switch back to the classic one, so places differ: read the window first. Quick search at the top left jumps to a container, image, volume or setting. Buttons on the row of a Compose project act on all its containers. The Shell or Exec tab is a real shell inside the container: enter starts the command. Logs that were cleared cannot be brought back."
+note = "Quick search at the top left finds a container, image, volume or setting. Buttons on the row of a Compose project act on all its containers. The Exec tab is a real shell in the container. Cleared logs cannot be brought back."
 
 [[do]]
-say = ["search the container logs", "search in the container logs", "find something in the container logs"]
+say = ["search in these container logs", "find something in these container logs"]
 keys = "ctrl+f"
 told = "Opened the search in the logs"

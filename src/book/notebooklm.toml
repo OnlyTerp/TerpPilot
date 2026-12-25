@@ -8,7 +8,7 @@ sources = [
   "https://raw.githubusercontent.com/teng-lin/notebooklm-py/main/README.md",
   "https://raw.githubusercontent.com/teng-lin/notebooklm-py/main/CHANGELOG.md",
 ]
-note = "NotebookLM and Gemini Notebook are the same product: Google renamed it in 2026, and notebooklm.google.com and notebook.google.com both lead to it. It is not the Gemini chat on gemini.google.com."
+note = "NotebookLM and Gemini Notebook are the same product, renamed in 2026; both addresses work. It is not the Gemini chat on gemini.google.com."
 
 [[place]]
 say = ["notebooks", "notebook list", "home page"]

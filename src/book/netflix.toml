@@ -3,7 +3,7 @@ says = ["netflix"]
 site = ["www.netflix.com"]
 tried = false
 sources = ["https://github.com/timbillapp/netflix-watchlist-manager/blob/main/README.md", "https://github.com/tgebarowski/netflix-viewing-stats/blob/main/README.md", "https://github.com/kagisearch/bangs/blob/main/data/bangs.json", "https://github.com/jtvberg/StreamDock/blob/main/public/js/facets.js"]
-note = "Watch history belongs to one profile: a selector at the top of its page shows whose it is. A genre whose number is known has a fixed address: /browse/genre/NUMBER."
+note = "Watch history belongs to one profile, named at the top of its page. www.netflix.com/browse/genre/NUMBER is a genre whose number is known."
 
 [[place]]
 say = ["list", "watchlist", "watch list", "saved shows"]

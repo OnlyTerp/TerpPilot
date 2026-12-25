@@ -16,7 +16,7 @@ sources = [
   "https://raw.githubusercontent.com/mehdibha/dotUI/main/packages/capture/scripts/local-capture/RUNBOOK.md",
   "https://raw.githubusercontent.com/Shopify/cli/main/packages/e2e/setup/store.ts",
 ]
-note = "An address without a store, such as admin.shopify.com/orders, goes on to /store/NAME/orders. With several stores keep the /store/NAME part that is in the address now, or the wrong store may open. Single letters typed outside a text box are shortcuts: a and then p starts a new product. So click into a field before you type."
+note = "With several stores keep the /store/NAME of the address in front, or the wrong store may open. Single letters outside a text box are shortcuts, a and then p starts a new product: click into a field before typing."
 
 [[place]]
 say = ["orders", "order list"]

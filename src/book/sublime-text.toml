@@ -2,7 +2,7 @@ name = "Sublime Text"
 exe = ["sublime_text.exe"]
 tried = false
 sources = ["https://docs.sublimetext.io/reference/keyboard_shortcuts_win.html", "https://sublime-text-unofficial-documentation.readthedocs.io/en/latest/file_management/file_navigation.html", "https://github.com/chromium/chromium/blob/main/docs/sublime_ide.md"]
-note = "The ctrl+p box takes part of a file name, and models:100 opens that file at line 100. In it @ looks for a symbol and : for a line. Enter goes there, escape puts the box away. Some shortcuts are two key steps in a row: ctrl+k, then ctrl+b switches the side bar. f7 and ctrl+b alone start a build, and ctrl+d adds the next match to the selection, so typing then changes all of them."
+note = "In the ctrl+p box @ looks for a symbol, and models:100 is line 100 of that file. ctrl+k, then ctrl+b switches the side bar. f7 and ctrl+b alone start a build. ctrl+d adds the next match to the selection, so typing then changes all of them."
 
 [[do]]
 say = ["find a file by name", "open goto anything", "go to a file"]

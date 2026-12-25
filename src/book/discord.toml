@@ -3,7 +3,7 @@ exe = ["discord.exe"]
 site = ["discord.com/channels"]
 tried = false
 sources = ["https://support.discord.com/hc/en-us/articles/225977308", "https://support.discord.com/hc/de/articles/31232432266647-Discord-Commands-Shortcuts-and-Navigation-Guide", "https://discord.com/blog/how-to-use-keyboard-shortcuts-on-discord-create-custom-keybinds"]
-note = "Ctrl+k finds any place by name: start with @ for a person, # for a text channel, ! for a voice channel, * for a server. Traps: Escape marks the open channel as read and declines a ringing call, Shift+Escape marks the whole server as read, Ctrl+Enter answers a call. Up in the message box edits the last message sent. While a message is highlighted, single keys act on it: Backspace deletes, P pins."
+note = "In the quick switcher @ finds a person, # a text channel, ! a voice channel, * a server. Escape marks the channel as read and declines a ringing call, shift+escape marks the whole server as read, ctrl+enter answers a call. Up in the message box edits the last message sent. On a highlighted message single keys act: backspace deletes, p pins."
 
 [[do]]
 say = ["open the quick switcher", "jump to a channel", "jump to a server", "find a direct message"]

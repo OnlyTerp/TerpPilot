@@ -3,7 +3,7 @@ name = "Unity"
 exe = ["unity.exe"]
 tried = false
 sources = ["https://raw.githubusercontent.com/Unity-Technologies/UnityCsReference/6000.3/Editor/Mono/GUI/WindowLayout.cs", "https://raw.githubusercontent.com/Unity-Technologies/UnityCsReference/2021.3/Editor/Mono/GUI/WindowLayout.cs", "https://raw.githubusercontent.com/Unity-Technologies/UnityCsReference/2022.3/Modules/QuickSearch/Editor/UI/QuickSearch.cs", "https://raw.githubusercontent.com/Unity-Technologies/UnityCsReference/6000.3/Editor/Mono/SceneView/SceneView.cs", "https://raw.githubusercontent.com/Unity-Technologies/UnityCsReference/6000.3/Editor/Mono/Commands/GOCreationCommands.cs"]
-note = "ctrl+shift+f does not search: it moves the selected object to where the Scene view looks from. ctrl+shift+n makes an empty object, not a window. A panel gets keys only when it is in focus, so go to Scene, Hierarchy or Project first. ctrl+k searches assets, the scene and menu commands in one place. shift+space makes the panel under the mouse big, and small again."
+note = "ctrl+shift+f moves the selected object to where the Scene view looks from, it does not search. ctrl+shift+n makes an empty object. A panel gets keys only when it is in focus: go to Scene, Hierarchy or Project first."
 
 [[do]]
 say = ["search everything in unity", "open unity search", "search the whole project"]

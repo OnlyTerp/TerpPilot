@@ -2,7 +2,7 @@ name = "Google Slides"
 site = ["docs.google.com/presentation"]
 tried = false
 sources = ["https://support.google.com/docs/answer/1696717?hl=en&co=GENIE.Platform%3DDesktop"]
-note = "While the slides are presented: a slide number and then enter goes to that slide, home to the first one, end to the last one, escape ends it. In the list of slides ctrl+up and ctrl+down move the slide itself, and ctrl+d makes a copy of it."
+note = "In the list of slides ctrl+up and ctrl+down move the slide itself, and ctrl+d copies it. While presenting, home goes to the first slide, end to the last, escape ends it."
 
 [[do]]
 say = ["add a new slide", "insert a new slide", "make a new slide"]

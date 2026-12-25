@@ -6,7 +6,7 @@ sources = [
   "https://raw.githubusercontent.com/vercel/vercel/main/README.md",
   "https://raw.githubusercontent.com/vercel/ai/main/content/docs/02-getting-started/02-nextjs-app-router.mdx",
 ]
-note = "Addresses in the dashboard hold the team and the project. Vercel's own links of the form /d?to=/[team]/... ask which team first: let the user choose when there are several."
+note = "Addresses in the dashboard hold the team and the project. When there are several teams, check which one is chosen before you read or change something."
 
 [[place]]
 say = ["new project page", "project import"]

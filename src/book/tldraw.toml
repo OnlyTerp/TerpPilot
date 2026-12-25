@@ -6,23 +6,13 @@ sources = [
   "https://raw.githubusercontent.com/tldraw/tldraw/main/packages/tldraw/src/lib/ui/hooks/useTools.tsx",
   "https://raw.githubusercontent.com/tldraw/tldraw/production/apps/dotcom/client/src/pages/tla-new.tsx",
 ]
-note = "While no text is open, single letters are tools: v select, d draw, r rectangle, o ellipse, a arrow, t text, n note. So open a text first and look before you type. For someone who is signed in, www.tldraw.com/new makes a new file at once. alt+right on the last page makes a new page. ctrl+g on one group ungroups it."
+note = "While no text is open, single letters are tools: v select, d draw, r rectangle, o ellipse, a arrow, t text, n note. Open a text first and look before you type. alt+right on the last page makes a new page."
 
 [[do]]
 say = ["toggle the command palette", "switch the command palette"]
 keys = "ctrl+k"
 told = "Switched the command palette"
 toggle = true
-
-[[do]]
-say = ["insert an image", "add an image", "insert an image or video"]
-keys = "ctrl+u"
-told = "Opened the choice of a file"
-
-[[do]]
-say = ["insert an embed", "embed a website", "add an embed"]
-keys = "ctrl+i"
-told = "Opened the embeds"
 
 [[do]]
 say = ["ungroup these shapes", "ungroup the selected shapes", "ungroup the selection"]

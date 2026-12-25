@@ -5,7 +5,7 @@ tried = false
 sources = [
   "https://gitlab.com/inkscape/inkscape/-/raw/INKSCAPE_1_4_2/share/keys/inkscape.xml",
 ]
-note = "Save writes the svg drawing. For png or pdf open the export panel, choose what and where, then press its Export button. Panels open docked at the right, often as one tab among others. Letters alone switch tools, unless a text is being edited: press escape first, then s for the select tool. Ctrl+shift+c turns a text or shape into a path, and then its words can no longer be edited."
+note = "Save writes the svg; png or pdf come from the export panel and its own Export button. Panels open docked at the right, often as one tab among others. Letters alone switch tools while no text is being edited. ctrl+shift+c turns a text into a path, whose words can no longer be edited."
 
 [[do]]
 say = ["open fill and stroke", "show fill and stroke", "open the fill and stroke panel"]
@@ -46,11 +46,6 @@ told = "Opened transform"
 say = ["open the undo history", "show the undo history"]
 keys = "ctrl+shift+h"
 told = "Opened the undo history"
-
-[[do]]
-say = ["import an image", "import a picture", "import a file"]
-keys = "ctrl+i"
-told = "Opened the import window"
 
 [[do]]
 say = ["add a new layer", "create a new layer", "make a new layer"]

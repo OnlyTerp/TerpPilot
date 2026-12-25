@@ -4,9 +4,9 @@ says = ["perplexity", "perplexity ai"]
 site = ["perplexity.ai"]
 tried = false
 sources = ["https://raw.githubusercontent.com/mozilla-firefox/firefox/main/services/settings/dumps/main/search-config-v2.json"]
-note = "A new question needs no typing: a go step to https://www.perplexity.ai/search?q=WORDS asks it."
+note = "https://www.perplexity.ai/search?q=WORDS asks a new question at once: put in only the words the user wants to ask."
 
 [[find]]
-say = ["answers", "web"]
+say = ["web"]
 url = "https://www.perplexity.ai/search?q={}"
 main = true

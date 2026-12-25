@@ -12,7 +12,7 @@ sources = [
   "https://raw.githubusercontent.com/element-hq/element-web/develop/apps/desktop/element.io/release/build.json",
   "https://raw.githubusercontent.com/element-hq/element-web/develop/README.md",
 ]
-note = "ctrl+k searches for rooms, people and spaces, not for messages. In the message box ctrl+home and ctrl+end move the cursor, not the conversation, and the up arrow in an empty box starts to edit the last message. Escape in a room drops the mark for unread messages and jumps to the newest one: do not press it just to tidy up. In a browser #/room/ and then the room's address goes straight to a room."
+note = "ctrl+k finds rooms, people and spaces, not messages. Up in an empty message box edits the last message sent. Escape in a room marks it as read and jumps to the newest message: do not press it just to tidy up."
 
 [[place]]
 say = ["home", "home screen"]
@@ -30,26 +30,6 @@ url = "https://app.element.io/#/directory"
 say = ["jump to a room", "search for a room", "find a room", "search my rooms"]
 keys = "ctrl+k"
 told = "Opened the room search"
-
-[[do]]
-say = ["go to the next unread room", "jump to the next unread room", "next unread room"]
-keys = "alt+shift+down"
-told = "Went to the next unread room"
-
-[[do]]
-say = ["go to the previous unread room", "previous unread room"]
-keys = "alt+shift+up"
-told = "Went to the previous unread room"
-
-[[do]]
-say = ["go to the next room", "next room"]
-keys = "alt+down"
-told = "Went to the next room"
-
-[[do]]
-say = ["go to the previous room", "previous room"]
-keys = "alt+up"
-told = "Went to the previous room"
 
 [[do]]
 say = ["jump to the oldest unread message", "go to the oldest unread message", "jump to the first unread message"]

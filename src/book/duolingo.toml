@@ -13,7 +13,7 @@ sources = [
   "https://raw.githubusercontent.com/Zensud/Duolingo-Pro-BETA-Support-/HEAD/Duolingo%20Pro%20Beta%20%28Support%29.user.js",
   "https://raw.githubusercontent.com/apple/password-manager-resources/main/quirks/change-password-URLs.json",
 ]
-note = "A profile has a fixed address, /profile/USERNAME, with streak, total XP and league as text: quicker to read than the path of lessons."
+note = "A profile is at www.duolingo.com/profile/USERNAME. USERNAME is not the display name: read it from the page."
 
 [[place]]
 say = ["lessons", "learning path"]

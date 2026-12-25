@@ -16,7 +16,7 @@ sources = [
   "https://raw.githubusercontent.com/jdm-contrib/jdm/master/_data/sites.json",
   "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json",
 ]
-note = "Signed out, /me/stories/drafts shows an empty list instead of a sign-in page: look for Sign in before saying there are no drafts. The editor saves a draft by itself while typing. /tag/TOPIC lists a topic (small letters and hyphens), /@NAME an author."
+note = "Signed out, medium.com/me/stories/drafts shows an empty list: look for Sign in before saying there are no drafts. Drafts save themselves. /tag/TOPIC lists a topic (small letters and hyphens), /@NAME an author."
 
 [[place]]
 say = ["library", "reading lists", "lists"]

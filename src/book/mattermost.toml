@@ -12,12 +12,13 @@ sources = [
   "https://raw.githubusercontent.com/mattermost/mattermost/master/webapp/channels/src/components/sidebar/channel_filter/channel_filter.tsx",
   "https://raw.githubusercontent.com/mattermost/desktop/master/src/app/menus/appMenu/window.ts",
 ]
-note = "A channel or person that is not in the list: ctrl+k, type the name, look, click the right result. With text selected ctrl+k makes a link instead. ctrl+shift+l goes to the message box, but in a call it leaves the call. Up arrow in an empty message box starts to edit the last message. Shift+enter makes a new line. Shift+escape is about marking everything as read: do not press it just to tidy up. A search takes from:name and in:channel."
+note = "With text selected ctrl+k makes a link. ctrl+shift+l goes to the message box, but leaves a call. Up in an empty message box edits the last message. Shift+enter makes a new line. Shift+escape is about marking everything as read: do not press it just to tidy up. A search takes from:name and in:channel."
 
 [[do]]
-say = ["jump to a channel", "find a channel", "switch to another channel", "open the channel switcher"]
+say = ["jump to a channel", "find a channel", "switch to another channel", "toggle the channel switcher"]
 keys = "ctrl+k"
-told = "Opened the channel search"
+told = "Toggled the channel search"
+toggle = true
 
 [[do]]
 say = ["search this channel", "search in this channel"]
@@ -25,24 +26,16 @@ keys = "ctrl+shift+f"
 told = "Opened the search in this channel"
 
 [[do]]
-say = ["open my direct messages", "start a direct message", "find a direct message"]
+say = ["find a direct message", "toggle the direct messages list"]
 keys = "ctrl+shift+k"
-told = "Opened the list of direct messages"
+told = "Toggled the list of direct messages"
+toggle = true
 
 [[do]]
-say = ["show my recent mentions", "open my recent mentions", "show my mentions"]
+say = ["toggle my recent mentions", "toggle the recent mentions"]
 keys = "ctrl+shift+m"
-told = "Opened your recent mentions"
-
-[[do]]
-say = ["go to the next unread channel", "jump to the next unread channel", "next unread channel"]
-keys = "alt+shift+down"
-told = "Went to the next unread channel"
-
-[[do]]
-say = ["go to the previous unread channel", "previous unread channel"]
-keys = "alt+shift+up"
-told = "Went to the previous unread channel"
+told = "Toggled your recent mentions"
+toggle = true
 
 [[do]]
 say = ["toggle the unread filter", "toggle the unread channels filter"]

@@ -3,7 +3,7 @@ name = "Notepad"
 exe = ["notepad.exe"]
 tried = false
 sources = ["https://raw.githubusercontent.com/microsoft/PowerToys/main/src/modules/ShortcutGuide/ShortcutGuide.Ui/Assets/ShortcutGuide/Manifests/+WindowsNT.Notepad.en-US.yml"]
-note = "In Windows 11 one window holds several tabs: check which file is in front before typing. Ctrl+E searches the web with Bing for the selected text, so it leaves the PC. Ctrl+W closes a tab, ctrl+shift+w the whole window with all its tabs."
+note = "One window can hold several tabs: check which file is in front before typing. ctrl+e searches the web with Bing for the selected text, so it leaves the PC. ctrl+shift+w closes the window with all tabs."
 
 [[do]]
 say = ["go to a line", "go to a line number", "jump to a line"]

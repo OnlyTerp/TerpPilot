@@ -16,7 +16,7 @@ sources = [
   "https://raw.githubusercontent.com/github/docs/main/data/variables/explore.yml",
   "https://raw.githubusercontent.com/github/docs/main/data/variables/gists.yml",
 ]
-note = "Every repository has fixed addresses: /OWNER/REPO/issues, /pulls, /actions, /releases, /settings. A go step there is quicker than the tabs. /issues/new?title=...&body=... opens a new issue already filled in. In a comment box ctrl+k makes a link and ctrl+enter submits the comment. Code search sees only the default branch."
+note = "github.com/OWNER/REPO goes on with /issues, /pulls, /actions, /releases or /settings. /issues/new?title=...&body=... opens a filled-in issue, not submitted yet. Code search sees only the default branch. In a comment box ctrl+k makes a link."
 
 [[place]]
 say = ["pull requests", "prs", "pull request list"]

@@ -11,7 +11,7 @@ sources = [
   "https://raw.githubusercontent.com/hashicorp/terraform-provider-google/main/website/docs/guides/getting_started.html.markdown",
   "https://raw.githubusercontent.com/GoogleCloudPlatform/generative-ai/main/setup-env/README.md",
 ]
-note = "Nearly every page shows one project only. If something seems to be missing, look at the project named at the top first, and say which one it is. ?project=PROJECT_ID at the end of an address opens the page for that project, for example https://console.cloud.google.com/logs/query?project=PROJECT_ID. It takes the project's ID, which can differ from its name."
+note = "Nearly every page shows one project only. If something seems to be missing, check the project named at the top and say which one it is. ?project=PROJECT_ID behind an address opens it for that project; the ID can differ from the name."
 
 [[place]]
 say = ["logs", "logs explorer"]

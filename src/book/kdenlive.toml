@@ -6,17 +6,17 @@ sources = [
   "https://raw.githubusercontent.com/KDE/kdenlive/release/25.12/src/mainwindow.cpp",
   "https://raw.githubusercontent.com/KDE/kdenlive/release/25.08/src/mainwindow.cpp",
 ]
-note = "Single letters are commands here, such as x for the razor tool: type text only in a field that has the focus. The keys for guides, snap points and zones work on the monitor that is active, clip or project, so click the right one first. Render opens a window with the settings; nothing is written before its own button is pressed."
+note = "Single letters are commands here, such as x for the razor: type only in a field that has the focus. Guides are found only from the project monitor, and a zone goes into the bin only from the clip monitor: click the right one first. Render only opens the settings."
 
 [[do]]
 say = ["go to the next guide", "jump to the next guide", "next guide"]
 keys = "ctrl+right"
-told = "Went to the next guide"
+told = "Went to the next guide or snap point"
 
 [[do]]
 say = ["go to the previous guide", "jump to the previous guide", "previous guide"]
 keys = "ctrl+left"
-told = "Went to the previous guide"
+told = "Went to the previous guide or snap point"
 
 [[do]]
 say = ["go to the next snap point", "jump to the next snap point", "next snap point"]

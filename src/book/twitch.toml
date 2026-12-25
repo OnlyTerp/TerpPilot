@@ -2,8 +2,8 @@ name = "Twitch"
 says = ["twitch"]
 site = ["www.twitch.tv"]
 tried = false
-sources = ["https://github.com/FrankerFaceZ/FrankerFaceZ/blob/master/src/sites/twitch-twilight/index.js", "https://github.com/DevilXD/TwitchDropsMiner/blob/master/README.md", "https://github.com/kagisearch/bangs/blob/main/data/bangs.json"]
-note = "A channel has fixed addresses: /NAME, /NAME/videos for past streams, /NAME/clips, /NAME/schedule and /NAME/about. A category is /directory/category/GAME. A search is /search?term=WORDS. Drops campaigns lists what can be earned, the drops inventory shows the user's own progress."
+sources = ["https://github.com/FrankerFaceZ/FrankerFaceZ/blob/master/src/sites/twitch-twilight/index.js", "https://github.com/DevilXD/TwitchDropsMiner/blob/master/README.md", "https://github.com/kagisearch/bangs/blob/main/data/bangs.json", "https://github.com/DevilXD/TwitchDropsMiner/blob/master/gui.py", "https://github.com/Panonim/dynacat/blob/main/internal/dynacat/widget-twitch-channels.go", "https://github.com/pop-os/launcher/blob/master/plugins/src/web/config.ron"]
+note = "www.twitch.tv/NAME is a channel; behind it /videos has past streams, /clips, /schedule and /about. /directory/category/GAME is a category, /search?term=WORDS a search. The drops inventory shows the user's own progress."
 
 [[place]]
 say = ["following", "following list", "followed channels"]

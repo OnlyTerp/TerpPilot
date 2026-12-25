@@ -14,7 +14,7 @@ sources = [
   "https://raw.githubusercontent.com/darktable-org/dtdocs/master/content/overview/sidecar-files/sidecar.md",
   "https://raw.githubusercontent.com/darktable-org/dtdocs/master/content/overview/user-interface/views.md",
 ]
-note = "There is no save: every edit is kept by itself and the raw file is never changed. A jpg or tiff comes from the export module in the lighttable; ctrl+e starts that export at once with the settings as they are. L alone goes to the lighttable (all pictures), d to the darkroom (edit one). The same key differs by view: ctrl+g groups pictures in the lighttable and is the gamut check in the darkroom, where ctrl+s is soft proofing."
+note = "There is no save: every edit is kept and the raw file never changes. A jpg or tiff comes from the export module in the lighttable; ctrl+e starts that export at once. L opens the lighttable (all pictures), d the darkroom (edit one). Keys differ by view."
 
 [[do]]
 say = ["copy and import photos", "copy and import pictures", "import photos from my camera", "import pictures from my camera"]

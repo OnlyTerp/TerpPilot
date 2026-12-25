@@ -9,7 +9,7 @@ sources = [
   "https://raw.githubusercontent.com/audacity/audacity/master/src/app/configs/data/shortcuts.json",
   "https://raw.githubusercontent.com/audacity/audacity/master/src/app/CMakeLists.txt",
 ]
-note = "Most edits and effects need selected audio. In version 3 they are also grey while it plays or is paused: stop first. Saving writes a project, not a sound file: for an mp3 or wav use the export. Some keys differ by version: ctrl+shift+x expands the tracks in 3 but cuts audio in 4. ctrl+r repeats the last effect at once, ctrl+t trims away everything outside the selection."
+note = "Most edits and effects need selected audio, and in version 3 they are grey while it plays or is paused: stop first. Saving writes a project; for mp3 or wav use the export. ctrl+r repeats the last effect at once, ctrl+t trims away all but the selection. In version 4 ctrl+shift+x cuts audio."
 
 [[do]]
 say = ["zoom to the selection", "zoom in on the selection", "zoom to selection"]

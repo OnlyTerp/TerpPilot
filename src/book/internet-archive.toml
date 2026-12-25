@@ -5,7 +5,7 @@ tried = false
 sources = [
   "https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json",
 ]
-note = "Old copies of web pages are not in the normal search: they are in the Wayback Machine, at web.archive.org/web/*/ADDRESS. A search can be kept to one collection by adding AND collection:NAME."
+note = "Old copies of web pages are in the Wayback Machine: web.archive.org/web/*/ADDRESS. AND collection:NAME keeps a search to one collection."
 
 [[place]]
 say = ["tv news", "tv news archive"]

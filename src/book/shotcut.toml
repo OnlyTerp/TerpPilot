@@ -7,7 +7,7 @@ sources = [
   "https://raw.githubusercontent.com/mltframework/shotcut/master/src/docks/timelinedock.cpp",
   "https://raw.githubusercontent.com/mltframework/shotcut/master/src/player.cpp",
 ]
-note = "Single letters are commands here, such as s to split at the playhead: type text only in a field that has the focus. Filters go on the clip that is selected, so select it first. With ripple on, a trim or removal also moves the later clips. ctrl+w closes the project and ctrl+d only deselects. A file must be put on the timeline before it is part of the edit."
+note = "Single letters are commands here, such as s to split at the playhead: type only in a field that has the focus. Filters go on the selected clip. With ripple on, a trim or removal also moves the later clips. ctrl+w closes the project, ctrl+d deselects."
 
 [[do]]
 say = ["toggle the timeline panel", "toggle the timeline"]
@@ -62,12 +62,12 @@ told = "Toggled ripple"
 toggle = true
 
 [[do]]
-say = ["select the next clip", "go to the next clip"]
+say = ["select the next clip"]
 keys = "ctrl+right"
 told = "Selected the next clip"
 
 [[do]]
-say = ["select the previous clip", "go to the previous clip"]
+say = ["select the previous clip"]
 keys = "ctrl+left"
 told = "Selected the previous clip"
 

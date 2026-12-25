@@ -7,7 +7,7 @@ sources = [
   "https://raw.githubusercontent.com/soscripted/sox/master/sox.features.info.json",
   "https://raw.githubusercontent.com/soscripted/sox/master/sox.features.js",
 ]
-note = "A tag in square brackets keeps a search to that tag: /search?q=[python]+WORDS. All questions with one tag are at /questions/tagged/TAG."
+note = "stackoverflow.com/search?q=[python]+WORDS keeps a search to a tag; /questions/tagged/TAG has all its questions."
 
 [[place]]
 say = ["questions", "question list"]

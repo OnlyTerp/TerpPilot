@@ -11,22 +11,14 @@ sources = [
   "https://raw.githubusercontent.com/docker/docs/main/content/manuals/docker-hub/usage/manage.md",
   "https://raw.githubusercontent.com/docker/docs/main/content/manuals/docker-hub/usage/pulls.md",
 ]
-note = "An official image has the address /_/NAME, such as /_/python; any other is /r/OWNER/NAME. With an exact name a go step there is quicker than the search. The search also finds extensions, Helm charts and AI models, so look at the type of a result."
+note = "An official image is hub.docker.com/_/NAME, any other hub.docker.com/r/OWNER/NAME. The search also finds extensions, Helm charts and AI models: look at the type of a result."
 
 [[place]]
 say = ["repositories", "repos"]
 url = "https://hub.docker.com/repositories"
 
 [[place]]
-say = ["explore page", "catalog"]
-url = "https://hub.docker.com/explore"
-
-[[place]]
-say = ["usage"]
-url = "https://hub.docker.com/usage"
-
-[[place]]
-say = ["pull usage", "pulls"]
+say = ["usage", "pull usage"]
 url = "https://hub.docker.com/usage/pulls"
 
 [[place]]

@@ -1,8 +1,8 @@
 name = "Joplin"
 exe = ["joplin.exe"]
 tried = false
-sources = ["https://raw.githubusercontent.com/laurent22/joplin/release-3.5/packages/lib/services/KeymapService.ts", "https://raw.githubusercontent.com/laurent22/joplin/dev/readme/apps/search.md"]
-note = "To open a note: ctrl+p, type part of its title, look, enter. There # and a word finds tags, @ finds notebooks. A search takes \"exact words\", tag:, notebook:, title:, type:todo, iscompleted:0, updated:day-7, and - in front to leave something out. The editor layout switches between Markdown, both and reading only: in reading only no text can be typed. ctrl+d removes a whole line in the editor."
+sources = ["https://raw.githubusercontent.com/laurent22/joplin/release-3.5/packages/lib/services/KeymapService.ts", "https://raw.githubusercontent.com/laurent22/joplin/dev/readme/apps/search.md", "https://raw.githubusercontent.com/laurent22/joplin/dev/packages/lib/commands/synchronize.ts"]
+note = 'In the box on ctrl+p # finds tags and @ notebooks. A search takes "exact words", tag:, notebook:, title:, type:todo, iscompleted:0, updated:day-7. In the reading layout no text can be typed. ctrl+d removes a line in the editor. ctrl+s starts a sync, or cancels the one going on.'
 
 [[do]]
 say = ["jump to a note", "go to a note", "open goto anything", "find a note"]
@@ -58,11 +58,6 @@ told = "Switched the editor layout"
 toggle = true
 
 [[do]]
-say = ["insert the date", "insert the date and time", "insert the current time"]
+say = ["insert the date and time", "insert the current date and time"]
 keys = "ctrl+shift+t"
 told = "Inserted the date and time"
-
-[[do]]
-say = ["sync my notes", "synchronize my notes"]
-keys = "ctrl+s"
-told = "Started the sync"

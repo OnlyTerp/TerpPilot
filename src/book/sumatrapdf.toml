@@ -1,8 +1,8 @@
 name = "SumatraPDF"
 exe = ["sumatrapdf.exe"]
 tried = false
-sources = ["https://raw.githubusercontent.com/sumatrapdfreader/sumatrapdf/rel3.6working/docs/md/Keyboard-shortcuts.md", "https://raw.githubusercontent.com/sumatrapdfreader/sumatrapdf/rel3.6working/docs/md/Command-Palette.md", "https://raw.githubusercontent.com/sumatrapdfreader/sumatrapdf/rel3.6working/src/Accelerators.cpp"]
-note = "Single letters act at once while no text box is open: q closes the document, a highlights the chosen text, r reloads. So open a box and look before typing. To go to a page: ctrl+g, the number, enter. For anything without a button: ctrl+k, type its name, look, enter. In that box # lists files opened before and @ the open tabs (version 3.6 or newer)."
+sources = ["https://raw.githubusercontent.com/sumatrapdfreader/sumatrapdf/rel3.6working/docs/md/Keyboard-shortcuts.md", "https://raw.githubusercontent.com/sumatrapdfreader/sumatrapdf/rel3.6working/docs/md/Command-Palette.md", "https://raw.githubusercontent.com/sumatrapdfreader/sumatrapdf/rel3.6working/src/Accelerators.cpp", "https://raw.githubusercontent.com/sumatrapdfreader/sumatrapdf/rel3.6working/src/SumatraPDF.cpp"]
+note = "Single letters act at once while no text box is open: q closes the document, a highlights the chosen text, r reloads. Open a box and look before typing. ctrl+shift+right or left opens the next file in the same tab and does not ask about unsaved annotations. In the ctrl+k box # lists files opened before and @ the open tabs."
 
 [[do]]
 say = ["go to a page", "jump to a page", "go to a page number"]
@@ -45,16 +45,6 @@ told = "Showed two pages side by side"
 say = ["show one page", "show a single page", "show one page at a time"]
 keys = "ctrl+6"
 told = "Showed a single page"
-
-[[do]]
-say = ["open the next file in this folder", "open the next document in this folder"]
-keys = "ctrl+shift+right"
-told = "Opened the next file in the folder"
-
-[[do]]
-say = ["open the previous file in this folder", "open the previous document in this folder"]
-keys = "ctrl+shift+left"
-told = "Opened the previous file in the folder"
 
 [[do]]
 say = ["reopen the last file", "reopen the last document", "bring back the last document"]

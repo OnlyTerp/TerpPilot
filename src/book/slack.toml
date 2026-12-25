@@ -3,7 +3,7 @@ name = "Slack"
 exe = ["slack.exe"]
 tried = false
 sources = ["https://slack.com/help/articles/201374536-Slack-keyboard-shortcuts", "https://slack.com/help/articles/202528808-Search-in-Slack"]
-note = "A channel or person that is not in the list: ctrl+k, type the name, look, click the right result. In the message box treat enter as sending; shift+enter makes a new line. Escape in a conversation marks all of it as read, shift+escape marks everything: do not press them just to tidy up. A search takes in:#channel, from:@name, before:, after:, on: with a date, has:pin, is:thread and \"exact words\"."
+note = 'Enter in the message box sends; shift+enter makes a new line. Escape in a conversation marks it as read, shift+escape marks everything: do not press them just to tidy up. A search takes in:#channel, from:@name, before:, after:, has:pin and "exact words".'
 
 [[do]]
 say = ["jump to a channel", "jump to a conversation", "open the quick switcher"]

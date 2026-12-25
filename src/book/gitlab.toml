@@ -13,7 +13,7 @@ sources = [
   "https://raw.githubusercontent.com/gitlabhq/gitlabhq/master/doc/user/shortcuts.md",
   "https://raw.githubusercontent.com/gitlabhq/gitlabhq/master/doc/user/project/merge_requests/homepage.md",
 ]
-note = "In a project, fixed addresses come after /-/: /GROUP/PROJECT/-/merge_requests, /-/pipelines, /-/jobs, /-/releases. Issues are now listed as work items. Global search finds projects, work items, merge requests and users; code is searched inside a project. In a comment ctrl+k makes a link and ctrl+enter submits."
+note = "Behind a project's address: /-/merge_requests, /-/pipelines, /-/jobs, /-/releases. Issues are listed as work items. The basic search finds code only inside a project; the global one finds projects, work items, merge requests and users."
 
 [[place]]
 say = ["merge requests", "mrs"]

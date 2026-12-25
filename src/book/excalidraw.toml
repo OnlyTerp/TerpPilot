@@ -6,7 +6,7 @@ sources = [
   "https://raw.githubusercontent.com/excalidraw/excalidraw/master/packages/excalidraw/actions/shortcuts.ts",
   "https://raw.githubusercontent.com/excalidraw/excalidraw/master/packages/excalidraw/components/App.tsx",
 ]
-note = "While no text is open, single letters and digits are tools, so typed words would switch tools. In a text enter makes a new line; escape or ctrl+enter finishes it. ctrl+delete asks to clear the whole canvas. Ctrl and an arrow key adds a linked shape to the selected one. The command palette is ctrl+shift+p, but not in Firefox."
+note = "While no text is open, single letters and digits are tools. In a text, escape finishes it. ctrl+delete asks to clear the whole canvas. Ctrl and an arrow key adds a linked shape."
 
 [[do]]
 say = ["search the canvas", "find text on the canvas", "search this drawing"]

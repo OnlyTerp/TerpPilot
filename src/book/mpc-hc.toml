@@ -7,7 +7,7 @@ sources = [
   "https://raw.githubusercontent.com/clsid2/mpc-hc/develop/src/mpc-hc/MainFrm.cpp",
   "https://raw.githubusercontent.com/clsid2/mpc-hc/develop/src/mpc-hc/mpc-hc.rc",
 ]
-note = "Some keys are not what they are elsewhere: ctrl+c closes the file, ctrl+v opens a capture device, ctrl+s saves the subtitles, ctrl+p switches shaders. Never use ctrl+c to copy here."
+note = "Some keys differ here: ctrl+c closes the file, ctrl+v opens a capture device, ctrl+s saves the subtitles, ctrl+p switches shaders."
 
 [[do]]
 say = ["go to a specific time", "jump to a time", "jump to a specific time"]

@@ -9,7 +9,7 @@ sources = [
   "https://raw.githubusercontent.com/RocketChat/Rocket.Chat/develop/apps/meteor/client/navbar/NavBarSearch/NavBarSearch.tsx",
   "https://raw.githubusercontent.com/RocketChat/Rocket.Chat/develop/packages/i18n/src/locales/en.i18n.json",
 ]
-note = "ctrl+k finds channels and people by name, not messages. ctrl+f looks through the text that is on the page. Every workspace in the app is a server of its own, with its own channels and people: look at which one is in front before you search."
+note = "ctrl+k finds channels and people by name, not messages. Every workspace is a server of its own with its own channels: check which one is in front."
 
 [[do]]
 say = ["jump to a channel", "find a channel", "search for a channel", "find a person"]

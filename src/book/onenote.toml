@@ -2,7 +2,7 @@ name = "OneNote"
 exe = ["onenote.exe"]
 tried = false
 sources = ["https://support.microsoft.com/accessibility/onenote/keyboard-shortcuts-in-onenote"]
-note = "Ctrl+e searches all notebooks, ctrl+f only this page. In the search box, down previews the next result and enter goes to it. Ctrl+n puts the new page at the end of this section, so be in the right section first. Ctrl+t makes a new section, not a tab. Ctrl+shift+e puts the selected pages into an email, it is no search. Ctrl+1 on a line that already has a to-do tag changes or clears that tag."
+note = "ctrl+n puts the new page at the end of the section in front, and ctrl+t makes a section, not a tab. ctrl+shift+e puts the selected pages into an email. ctrl+1 on a line with a to-do tag changes or clears that tag."
 
 [[do]]
 say = ["search all notebooks", "search all my notebooks", "search my notes"]

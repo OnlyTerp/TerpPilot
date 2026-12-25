@@ -1,5 +1,5 @@
 name = "Wiktionary"
-says = ["wiktionary", "english wiktionary"]
+says = ["wiktionary"]
 site = ["en.wiktionary.org"]
 tried = false
 sources = [
@@ -7,7 +7,7 @@ sources = [
   "https://raw.githubusercontent.com/wikimedia/mediawiki/master/languages/messages/MessagesEn.php",
   "https://raw.githubusercontent.com/wikimedia/mediawiki/master/includes/Specials/SpecialSearch.php",
 ]
-note = "One page holds a spelling in every language that has it, so look for the heading of the right language first. Enter in the search box opens the page at once when a title matches exactly. To get a list of results anyway, go to /w/index.php?search=WORDS&fulltext=1."
+note = "One page holds a spelling in every language: look for the heading of the right one. The search box opens a page at once when a title matches; for a list of results: en.wiktionary.org/w/index.php?search=WORDS&fulltext=1."
 
 [[place]]
 say = ["random word", "random entry", "random page"]

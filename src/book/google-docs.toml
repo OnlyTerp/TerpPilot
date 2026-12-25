@@ -2,7 +2,7 @@ name = "Google Docs"
 site = ["docs.google.com/document"]
 tried = false
 sources = ["https://support.google.com/docs/answer/179738?hl=en&co=GENIE.Platform%3DDesktop"]
-note = "Some keys mean something else here: ctrl+enter puts in a page break, ctrl+shift+s starts voice typing, ctrl+shift+c is the word count. alt+enter opens the link at the cursor. ctrl+alt+1 to ctrl+alt+6 make the paragraph at the cursor a heading of that level, ctrl+alt+0 makes it normal text. ctrl+shift+pagedown and ctrl+shift+pageup go to the next and the previous tab of the document."
+note = "Some keys differ here: ctrl+enter puts in a page break, ctrl+shift+s starts voice typing, alt+enter opens the link at the cursor. ctrl+alt+1 to 6 make the paragraph a heading, ctrl+alt+0 normal text. ctrl+shift+pagedown goes to the next tab of the document."
 
 [[do]]
 say = ["switch to suggesting", "switch to suggesting mode", "go to suggesting mode"]

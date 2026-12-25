@@ -1,0 +1,10 @@
+name = "Allrecipes"
+says = ["allrecipes", "all recipes"]
+site = ["allrecipes.com"]
+tried = false
+sources = ["https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json"]
+
+[[find]]
+say = ["recipes"]
+url = "https://allrecipes.com/search/results/?wt={}"
+main = true

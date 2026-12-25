@@ -3,7 +3,7 @@ says = ["amazon"]
 site = ["www.amazon.com"]
 tried = false
 sources = ["https://raw.githubusercontent.com/kagisearch/bangs/main/data/bangs.json", "https://raw.githubusercontent.com/alexdlaird/amazon-orders/main/amazonorders/constants.py"]
-note = "To find something bought before, search the orders, not the shop: www.amazon.com/your-orders/search?search=WORDS. Orders of one year: www.amazon.com/your-orders/orders?timeFilter=year-2025."
+note = "To find something bought before, search the orders: www.amazon.com/your-orders/search?search=WORDS. One year: www.amazon.com/your-orders/orders?timeFilter=year-2025."
 
 [[place]]
 say = ["orders", "order history", "purchases", "purchase history"]

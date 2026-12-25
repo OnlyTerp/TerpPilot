@@ -2,7 +2,7 @@ name = "WinSCP"
 exe = ["winscp.exe"]
 tried = false
 sources = ["https://raw.githubusercontent.com/winscp/winscp/master/source/forms/NonVisual.dfm", "https://raw.githubusercontent.com/winscp/winscp/master/source/forms/NonVisual.cpp", "https://raw.githubusercontent.com/winscp/winscp/master/source/windows/WinConfiguration.cpp", "https://raw.githubusercontent.com/winscp/winscp/master/source/core/SessionData.cpp"]
-note = "Two looks. Commander has two panels, usually this PC and the server: F5 copies to the other panel, F6 moves, and ctrl+r refreshes. Explorer has one panel, where F5 refreshes. Ctrl+S opens Synchronize, it does not save. A double click on a file opens it in an editor by default. Files deleted on the server do not go to a recycle bin by default. Check which panel has the focus before acting on files."
+note = "Commander has two panels, usually this PC and the server: check which one has the focus. There f5 copies to the other panel, f6 moves, ctrl+r refreshes. Explorer has one panel, where f5 refreshes. ctrl+s opens Synchronize, it does not save. Files deleted on the server do not go to a recycle bin by default."
 
 [[do]]
 say = ["go to the home folder", "go to the home directory", "open the home directory"]
@@ -28,12 +28,7 @@ toggle = true
 [[do]]
 say = ["compare the directories", "compare the two folders", "compare directories"]
 keys = "shift+f2"
-told = "Compared the directories"
-
-[[do]]
-say = ["open this in putty", "open the session in putty"]
-keys = "ctrl+p"
-told = "Opened the session in PuTTY"
+told = "Compared the directories and marked the files that differ"
 
 [[do]]
 say = ["sort by name", "sort the files by name"]

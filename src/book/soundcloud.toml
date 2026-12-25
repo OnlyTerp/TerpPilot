@@ -3,7 +3,7 @@ says = ["soundcloud", "sound cloud"]
 site = ["soundcloud.com"]
 tried = false
 sources = ["https://help.soundcloud.com/hc/en-us/articles/115003570748-Anatomy-of-SoundCloud", "https://help.soundcloud.com/hc/en-us/articles/360019252753-Search-Your-Likes", "https://raw.githubusercontent.com/futo-org/grayjay-plugin-soundcloud/master/src/script.ts", "https://raw.githubusercontent.com/iMeanAI/WebCanvas/main/data/example/example_130.json", "https://raw.githubusercontent.com/R74nCom/R74n-Main/HEAD/sitesearch/search_engines.js"]
-note = "Playlists are called sets in addresses. To find something among the user's own likes, open soundcloud.com/you/likes and use the search at the top right of that page: the main search looks through all of SoundCloud."
+note = "Playlists are called sets in addresses. The user's own likes have a search of their own at the top right of soundcloud.com/you/likes; the main search looks through all of SoundCloud."
 
 [[place]]
 say = ["likes", "liked tracks", "liked songs"]

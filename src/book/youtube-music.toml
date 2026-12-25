@@ -3,7 +3,7 @@ says = ["youtube music", "yt music"]
 site = ["music.youtube.com"]
 tried = false
 sources = ["https://raw.githubusercontent.com/LuciusChen/ytm-radio/HEAD/helper/src/ytmusic.rs", "https://raw.githubusercontent.com/ignisda/ryot/HEAD/apps/docs/src/integrations/youtube-music.md", "https://raw.githubusercontent.com/weytools/youtube-music-new-albums/HEAD/background.js", "https://raw.githubusercontent.com/yt-dlp/yt-dlp/master/yt_dlp/extractor/youtube/_search.py"]
-note = "A search has a fixed address: music.youtube.com/search?q=WORDS. It finds songs, videos, albums, artists and playlists together, so check the kind and the artist of a result before playing it."
+note = "music.youtube.com/search?q=WORDS finds songs, videos, albums, artists and playlists together: check the kind and the artist before playing one."
 
 [[place]]
 say = ["library"]

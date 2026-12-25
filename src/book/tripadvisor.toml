@@ -26,6 +26,6 @@ say = ["things to do", "attractions"]
 url = "https://www.tripadvisor.com/Attractions"
 
 [[find]]
-say = ["places", "hotels", "restaurants", "attractions"]
+say = ["places"]
 url = "https://www.tripadvisor.com/Search?q={}"
 main = true

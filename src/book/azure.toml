@@ -11,7 +11,7 @@ sources = [
   "https://raw.githubusercontent.com/MicrosoftDocs/azure-docs/main/articles/azure-functions/ip-addresses.md",
   "https://raw.githubusercontent.com/MicrosoftDocs/azure-docs/main/articles/app-service/configure-authentication-api-version.md",
 ]
-note = "The list of one kind of resource has a fixed address: https://portal.azure.com/#view/HubsExtension/BrowseResource/resourceType/ and then the type with %2F for the slash, such as Microsoft.Storage%2FStorageAccounts. In Resource Graph Explorer a query only reads. Stopping a virtual machine or an app takes it away from whoever is using it."
+note = "All resources of one type: portal.azure.com/#view/HubsExtension/BrowseResource/resourceType/ and the type, such as Microsoft.Storage%2FStorageAccounts. Stopping a virtual machine or an app takes it away from whoever is using it."
 
 [[place]]
 say = ["subscriptions", "subscription list"]

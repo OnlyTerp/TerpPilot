@@ -7,7 +7,7 @@ sources = [
   "https://raw.githubusercontent.com/HandBrake/HandBrake/master/win/CS/HandBrakeWPF/Views/ShellView.xaml.cs",
   "https://raw.githubusercontent.com/HandBrake/HandBrake/master/win/CS/HandBrakeWPF/Views/MainView.xaml",
 ]
-note = "First open a source and wait for its scan, then choose the preset, then change the tabs: choosing a preset later replaces those changes. ctrl+s chooses where the new file goes, it saves nothing. ctrl+q opens the queue, it does not quit. ctrl+e starts the encode at once and ctrl+k stops it."
+note = "Open a source and wait for its scan, choose the preset, and only then change the tabs: a preset replaces those changes. ctrl+q opens the queue, ctrl+e starts the encode at once, ctrl+k stops it."
 
 [[do]]
 say = ["open a source file", "choose a source file", "open a video to convert"]
