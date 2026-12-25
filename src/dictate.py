@@ -18,6 +18,7 @@ import time
 
 import numpy as np
 
+import figures
 import gaming
 import meant
 import native
@@ -220,7 +221,7 @@ def written(text, own=(), ordinary=lambda word: False):
         head, rest = text[:m.start()].rstrip(), text[m.end():]
         head = cut_last(head) if head else ""
         text = head + (" " if head and rest and head[-1] != "\n" else "") + rest[:1].upper() + rest[1:]
-    text = mended(restart.mind(corrected(signs.put(text))), own, ordinary)
+    text = mended(figures.settled(signs.put(text), lambda t: restart.mind(corrected(t)), [x for pair in own for x in pair] + [*styles.kept.texts]), own, ordinary)
     text = QUOTED.sub(r'"\1"', text)
     for rule in QUOTES:
         text = rule.sub(lambda m: ' "' + m[1].strip(" ,") + '"', text)
