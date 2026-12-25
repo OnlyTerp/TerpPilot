@@ -705,6 +705,20 @@ def twins(window, row):
     return [i for i, r in window.rows.items() if (r["role"], r.get("label")) == (row["role"], row.get("label"))]
 
 
+def which_one(window, id, chosen):
+    """What he is told below the question when several controls of a normal window say the same: which of them it is, or that there are several. chosen: what is selected there.
+    In the line of a list only the line counts, as on a page. Elsewhere it can be about what is selected, so that stays. They are names from the screen: shown to him, and nothing is decided by them.
+    Gives that, and for the card: line, if this alone says which it is; among, if it only says that there are several."""
+    row = window.rows[id]
+    same = [i for i in twins(window, row) if not window.rows[i].get("seen") and not window.spare(window.rows[i])]
+    if len(same) < 2 or id not in same or not words.plain(row.get("label")):
+        return [], {}
+    if not (at := alike.its_place(getattr(window, "tree", ""), window.rows, id)):
+        return [*chosen, f"there are {len(same)} with this name"], {} if chosen else dict(among="yes")
+    of = [at[0]] if at[1] else [*chosen, f"in {at[0]}"]
+    return of, dict(line=of[0]) if len(of) == 1 else {}
+
+
 def as_it_was(window):
     """A normal window, to see after his yes whether it is still the same one: all that has to stay, the lines of its lists, each with what stands in it, where one more may come, and its words. All in their order."""
     def line(i):
@@ -1497,7 +1511,7 @@ class TerpPilot:
             if page and do == "click" and effects.effect(row.get("label")) == "delete":
                 chosen = door.ask(self.host, "mailweb", "marked", window, wait=6, broke=[*chosen, "whatever else is ticked: I cannot read that just now"], right=lambda x: isinstance(x, list)) or chosen          # also the ticked mails that do not show
             term = getattr(window, "term", None) or native.kind(window.at["window_id"]) == terminal.MINTTY
-            was, of, before = None, [], None if page or painted or term else (as_it_was(window), not has() and contents(window))
+            was, of, mark, which, before = None, [], {}, None, None if page or painted or term else (as_it_was(window), not has() and contents(window))
             if do == "click" and not painted and step["id"] not in window.rows:
                 raise Stop("that control is gone")
             if do == "click" and not painted and hasattr(window, "whose"):
@@ -1505,6 +1519,12 @@ class TerpPilot:
                 was = window.whose(step["id"], same == 1), same == 1, window.around(step["id"])[1]
                 other = next((i for i in twins(window, row) if i != step["id"]), None)
                 of = [" ".join(was[0].split())[:160]] if same > 1 and window.whose(other, False) != was[0] else []        # "Delete" is on every line, so he hears which one
+                mark = dict(line=of[0]) if of else {}
+            elif do == "click" and not painted and not page and not term:
+                says, said = (re.sub(r"\d+", "", str(x.get("label") or "")) for x in (window.rows[step["id"]], row))
+                if says != said:                # the numbers moved while this was got ready: the question would be about one control and the press on another
+                    raise Stop(f"that control now says {says!r}")
+                of, mark = which = which_one(window, step["id"], chosen)
             meant, self.meant = self.meant, None
             if meant and meant[0] == what and meant[1] and meant[1] != chosen:      # somebody selected another row meanwhile, and the brain did not notice
                 raise Stop(f"not done, because now {json.dumps(chosen, ensure_ascii=False)} is selected and it was about {json.dumps(meant[1], ensure_ascii=False)}. Select the right one first")
@@ -1512,7 +1532,7 @@ class TerpPilot:
             self.emit("hold", what=what, selected=chosen)
             self.touch(row if painted else window.rows.get(step.get("id")), tone="amber", hold=True)
             told = self.beside(step, window, what)
-            self.card = dict(told, **(dict(again="yes") if anew else {}), **(dict(line=of[0]) if of else {})) if told else told
+            self.card = dict(told, **(dict(again="yes") if anew else {}), **mark) if told else told
             try:
                 yes = self.approve(what, of or chosen)
             finally:
@@ -1536,6 +1556,8 @@ class TerpPilot:
                 same = twins(window, row) if row else []
                 if not row or len(same) == 1:
                     now, step = seen, dict(step, id=same[0]) if row else step
+            elif which and which[0] and step["id"] in window.rows and which_one(window, step["id"], chosen) != which:        # all the words are the same, but this one stands in another part now
+                there = False
             self.check()                        # "yes", and "stop" right after it
             if (do in ("click", "set") or do == "menu" and step.get("id") is not None) and step["id"] not in window.rows:
                 raise Stop("that control is gone")

@@ -304,7 +304,7 @@ function on(m){switch(m.t){
   holding=false;hand=m.press||false;if(!m.again&&!m.quick)next=null;asking=now();close();host.front();facts=[m.quick&&'That was quick. Read it first',m.by,made?(m.sub||[]).map(x=>/[\u0590-\u08ff]/.test(x)?'\u2068'+x+'\u2069':x).join(' \u00b7 '):[m.cost?m.does+', '+m.cost:m.does,m.to&&'To '+m.to,m.place].filter(Boolean).join(' \u00b7 ')].filter(Boolean).join('\n');         // by: who is behind it, first and on a line of its own
   $('item').className=[m.many&&'many',m.code&&'code'].filter(Boolean).join(' ');
   /* the headline is TerpPilot's own (effects.py). What the window or he himself wrote stands in the box, and in front of it in grey what it is */
-  if(made)boxed([['Not in your request: ',m.new],['It says: ',m.about||m.says],...lines.filter(first).map(cells),['',m.body],...lines.filter(x=>!first(x)).map(cells),m.picked?['Files: ',h.includes(m.picked)?'':m.picked]:[m.line?'It is this one: ':'Selected: ',m.item]]);
+  if(made)boxed([['Not in your request: ',m.new],['It says: ',m.about||m.says],...lines.filter(first).map(cells),['',m.body],...lines.filter(x=>!first(x)).map(cells),m.picked?['Files: ',h.includes(m.picked)?'':m.picked]:[m.line?'It is this one: ':m.among?'':'Selected: ',m.item]]);
   else $('item').textContent=[m.new&&'Not in your request: '+m.new,m.says,q,m.item&&m.item!==q&&!h.includes(m.item)?m.item:'',...lines].filter(Boolean).join('\n');
   of_=m.of;$('yes').firstChild.nodeValue=m.yes||'Yes, do it';$('no').firstChild.nodeValue=m.no||'No, leave it';big=h.length<=90;
   say(h,'');holding=true;aim(here||!!m.again);mark();lay=mouse;rested();if(A.mode&&!keys&&!(live()&&!way&&A.mode==='voice'))tellReader(spokenCard(),'card');$('line').scrollTop=$('item').scrollTop=0;more()}break;

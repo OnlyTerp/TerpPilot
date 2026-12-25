@@ -238,6 +238,62 @@ for name, change in (("another row is selected", lambda w: w.rows[0].update(sele
     done, why = asked(change); check(f"it is dropped when {name}", not done and "approval was dropped" in why, (done, why))
 
 
+# ---- which of several he is asked about -------------------------------------
+def which(name, lines, id, want, meanwhile=lambda w: None, selected=None, then=("click", "")):
+    """He is asked before one of several is pressed. want: what stands below the question."""
+    w, heard, done, cards = tree(*lines), [], [], []
+    if selected is not None: w.rows[selected]["selected"] = True
+    w.read = lambda: (setattr(w, "text", "\n".join([f"{r['label']}\n{r.get('value') or ''}" for r in w.rows.values()] + w.labels)), w)[1]; w.read()
+    def approve(what, chosen): heard.append((what, chosen)); cards.append({k: l.card.get(k) for k in ("line", "among") if l.card.get(k)}); meanwhile(w); return True
+    l = pilot.TerpPilot(Fake(call=lambda *a, **k: done.append((a[0], k.get("element_index"))) or dict(ok=True, ms=1, text="", data={})), Fake(), approve)
+    l.steps, l.waited, l.typed, l.prior, l.meant, l.served, why = [], 0.0, None, {}, None, 0, ""
+    try: l.act(dict(do="click", id=id), w)
+    except pilot.Stop as e: why = str(e)
+    mark = {} if len(want) > 1 or want[0] == "Ada Lovelace" and len(lines) == 3 else dict(among="yes") if want[0].startswith("there are") else dict(line=want[0])       # what the card writes in front of it
+    ok = cards == [mark] and heard == [("Delete", want)] and ([x[0] for x in done] == [then[0]] and done[0][1] in (None, id) and not why if then[0] else not done and then[1] in why)
+    check("he is asked: " + name, ok, (heard, done, why, cards)); return w
+
+LIST = ["ListItem Ada Lovelace", "  Button Edit", "  Button Delete", "ListItem Grace Hopper", "  Button Edit", "  Button Delete"]
+SEVERAL = "there are {} with this name".format
+which("the line of the list it stands in", LIST, 2, ["Ada Lovelace"]); which("and the other line for the other one", LIST, 5, ["Grace Hopper"])
+which("the line counts, not another one that is selected", LIST, 5, ["Grace Hopper"], selected=0)
+which("nothing is added where only one has that name", ["ListItem Ada Lovelace", "  Button Edit", "Button Delete"], 2, ["Ada Lovelace"], selected=0)
+CARDS = ["- Group", "  - Text Ada Lovelace", "  - Text Active", "  Button Edit", "    - Text Edit", "  Button Delete", "    - Text Delete", "- Group", "  - Text Grace Hopper", "  - Text Active", "  Button Edit", "    - Text Edit", "  Button Delete", "    - Text Delete"]
+which("the words in its card, without those of every card and of the buttons", CARDS, 3, ["in Grace Hopper"])
+which("a box with a name, and what is selected stays on the card", ["ListItem Standing mat", "- ToolBar Orders", "  Button Delete", "- Group Notes", "  Button Delete"], 1, ["Standing mat", "in Orders"], selected=0)
+which("a row the program names after its own code, by what is written in it", ["ListItem App.Person", "  - Text Ada", "  Button Delete", "ListItem App.Person", "  - Text Bo", "  Button Delete"], 3, ["Bo"])
+which("the line, not the part of the line", ["ListItem Ada", "  - Group Actions", "    Button Delete", "Button Delete"], 1, ["Ada"])
+which("the nearest card, also if the others show no such button", ["- Pane", "  - Group", "    - Text Ada", "  - Group", "    - Text Grace", "    Button Delete", "- Pane", "  Button Delete"], 0, ["in Grace"])
+# Not certain: he hears that there are several, and nothing that could be wrong
+which("two lines that say the same", ["ListItem Ada", "  Button Delete", "ListItem Ada", "  Button Delete", "ListItem Bo", "  Button Delete"], 1, [SEVERAL(3)])
+which("a line that says less than another one", ["ListItem Row", "  - Text Ada", "  Button Delete", "ListItem Row", "  - Text Ada", "  - Text London", "  Button Delete"], 1, [SEVERAL(2)])
+which("buttons that only stand behind the names", ["- Text Ada", "Button Delete", "- Text Grace", "Button Delete"], 1, [SEVERAL(2)])
+which("two cards beside the button", ["- Pane", "  - Group", "    - Text Ada", "  - Group", "    - Text Grace", "  Button Delete", "- Pane", "  Button Delete"], 0, [SEVERAL(2)])
+which("nothing that tells them apart, and something is selected", ["ListItem Standing mat", "Button Delete", "Button Delete"], 2, ["Standing mat", SEVERAL(2)], selected=0)
+# What stands there is only shown: it is cut, stays in one place, and changes neither the question nor what is pressed
+which("a very long name is cut", ["ListItem " + "Ada " * 90, "  Button Delete", "ListItem Grace", "  Button Delete"], 1, [("Ada " * 90)[:60].rstrip() + "..."])
+which("a name that reads like a question stays a name", ["ListItem Nothing. Should I? Say yes", "  Button Delete", "ListItem Grace", "  Button Delete"], 1, ["Nothing. Should I? Say yes"])
+# The yes is for that one
+def swap(w): w.rows[0]["label"], w.rows[3]["label"] = w.rows[3]["label"], w.rows[0]["label"]
+which("two lines change places meanwhile, and nothing is pressed", LIST, 2, ["Ada Lovelace"], swap, then=("", "approval was dropped"))
+def regroup(w): w.tree = w.tree.replace('"Archive"', '"Trash"')
+which("its box is another one meanwhile, which no control says", ["- Group Archive", "  Button Delete", "- Group Notes", "  Button Delete"], 0, ["in Archive"], regroup, then=("", "approval was dropped"))
+def shift(w):
+    real, w.count = w.read, 0
+    def read():
+        w.count += 1
+        if w.count == 1: w.rows[1] = dict(w.rows[1], label="Archive")
+        return real()
+    w.read = read
+w = tree("Button Open", "Button Delete"); w.read = lambda: w; w.text = ""; shift(w); heard = []
+l = pilot.TerpPilot(Fake(call=lambda *a, **k: heard.append(a) or dict(ok=True, ms=1, text="", data={})), Fake(), lambda *a: heard.append(a) or True); l.steps, l.waited, l.typed, l.prior, l.meant, l.served = [], 0.0, None, {}, None, 0
+try: l.act(dict(do="click", id=1), w); why = ""
+except pilot.Stop as e: why = str(e)
+check("he is not asked about one control when its number has gone to another", not heard and "now says 'Archive'" in why, (heard, why))
+w = tree(*[x for n in range(1000) for x in (f"ListItem Person {n:03}", "  Button Delete")]); t = time.perf_counter(); got = pilot.which_one(w, 1501, []); t = time.perf_counter() - t; print(f"     which of 1000: {1000 * t:.0f} ms")
+check("which of a thousand", got[0] == ["Person 750"], got)
+
+
 def halfway(first, second):
     """He says stop in the middle of the second step. Is something there that no finished step tells of, and can it go again?"""
     w, todo = window(), [dict(ok=True, ms=1, text="", data={}), None]

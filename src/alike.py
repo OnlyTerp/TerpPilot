@@ -212,6 +212,52 @@ def context(tree, rows, told, order=True, whole=True):
     return out
 
 
+def its_place(tree, rows, id):
+    """For the question he gets before a press: what this one stands in, if several say the same. (words, is it a line of a list), or nothing unless it is certain.
+    Stricter than context(): only what holds it in the tree counts, the nearest first, never what merely stands before or beside it, and no other one may be said to be in the same."""
+    lines = Lines(tree or "", rows)
+    n = lines.at.get(id)
+    if n is None or lines.all[n]["role"] != rows[id]["role"]:
+        return None
+    same = lines.named[lines.all[n]["role"], lines.all[n]["name"]]
+    if not 1 < len(same) <= 1000:
+        return None
+
+    def around(n):
+        """What holds it, from the inside out: (is it a line of a list, the words)."""
+        out, last = [], n
+        for up in list(lines.path(n))[1:]:
+            box = lines.all[up]
+            shared = bisect_left(same, box["end"]) - bisect_left(same, up) > 1
+            if box["role"] == "Window" or shared and box["role"] not in ROWS:
+                break
+            some = [up] if box["role"] not in FIELDS else []
+            if not shared:
+                within = range(up + 1, box["end"])
+                texts = [k for k in within if lines.all[k]["role"] == "Text" and lines.all[k]["name"] and not any(x > up and lines.all[x]["role"] in PRESSED for x in lines.path(k))] if len(within) < 60 else []       # the text in a button is its own name
+                parts = {next(x for x in lines.path(k) if lines.all[x]["up"] == up) for k in texts}
+                boxes = [x for x in parts if lines.all[x]["role"] != "Text" and x != last]
+                if 0 < len(parts) < 9 and len(boxes) < 2 and not any(lines.all[k]["role"] in ROWS and not k <= n < lines.all[k]["end"] for k in within):       # two cards beside it: nobody knows which of them it is for
+                    some += texts
+            if said := lines.words(some, False):
+                out.append((box["role"] in ROWS, said))
+            last = up
+        return sorted(out, key=lambda x: not x[0])          # "Actions" in the line of Ada: the line says more
+    held = {k: around(k) for k in same}
+    all_ = [{flat(w) for _, said in x for w in said} for x in held.values() if x]
+    everywhere = set.intersection(*all_) if len(all_) > 1 else set()
+    first = {k: next(((row, left) for row, said in x if (left := [w for w in said if flat(w) not in everywhere])), None) for k, x in held.items()}
+    mine = first.pop(n)
+    others = [x[1] for x in first.values() if x]
+    if not mine or any(set(map(flat, mine[1])) <= set(map(flat, x)) for x in others):
+        return None
+    for most in (SHORT, 160):
+        cut = lambda x: x if len(x := ", ".join(x)) <= most else x[:most].rstrip() + "..."
+        if flat(cut(mine[1])) not in [flat(cut(x)) for x in others]:
+            return cut(mine[1]), mine[0]
+    return None
+
+
 def labels(lines, ids):
     """The text in front of fields that have no name. In a form they take turns: text, field, text, field. Text behind the last one can mean that each text belongs to the field before it,
     unless they end with a colon; and where all the texts come first and then all the fields, the last text would go to the first field."""
