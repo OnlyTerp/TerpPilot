@@ -657,7 +657,7 @@ function strike(){const r=ringer,t=now();if(!r||t<r.at||r.n&&t>=r.end)return;if(
  r.skipped=0;r.at=t+1000*(r.alarm?5:[5,5,10,20,20][r.n]||60);chime(Math.min(.5,.16+(r.alarm?.05:.02)*r.n++))}
 setInterval(strike,200);
 /* Everything that sounds goes through here. A quarter of a minute after the last of it the machinery rests: left on, it takes some of the processor all day long. */
-let nap=0;function sound(){ctx=ctx||new AudioContext();clearTimeout(nap);nap=setTimeout(()=>pc||opening||once||mic&&!waiting?sound():ctx.suspend(),15000);return ctx.resume()}
+let nap=0;function sound(){ctx=ctx||new AudioContext();clearTimeout(nap);nap=setTimeout(()=>pc||opening||once||mic&&!waiting?sound():ctx?.suspend(),15000);return ctx.resume()}
 function chime(v=.16){if(quiet)return;sound();const c=ctx;for(let k=0;k<3;k++)for(const[f,d]of[[880,0],[1175,.13],[1568,.26]]){const t=c.currentTime+k*1.1+d,o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g).connect(c.destination);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.6);o.start(t);o.stop(t+.62)}}
 function blip(){if(!ctx||quiet)return;sound();const t=ctx.currentTime,g=ctx.createGain();g.connect(ctx.destination);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.05,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+.16);for(const[f,d]of[[660,0],[990,.05]]){const o=ctx.createOscillator();o.frequency.value=f;o.connect(g);o.start(t+d);o.stop(t+.17)}}
 /* For somebody whose eyes are on a game: it needs him, it is done, it did not work. Family of blip(), and like it never a reason to open the loudspeakers: only where a call or a dictation had opened them before.
