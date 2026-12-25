@@ -84,6 +84,7 @@ check("only the voice is a question: only Codex is looked at", asked == ["chatgp
 
 
 # ---- the whole way, with somebody who presses Enter ----
+home = configure.local
 def go(*args, found=None, answer=()):
     answer, said, looked, real = list(answer), [], [], builtins.input
     configure.look = lambda brain=True, **k: looked.append(brain) or found
@@ -149,6 +150,29 @@ got = model(many, "sonnet", "9", "9", "nope", "nope"); check("  a number that is
 got = model([], "", "", "3", "yes", "my/model"); check("no list and no name: each time it says what it needs and how to get out", got[:2] == ("my/model", 0) and got[2].count("It needs the name of a model") == 4 and "Ctrl+C" in got[2], got)
 got = model(many, "", "", "m7"); check("  with a list too", got[0] == "OUT" and got[2].count("type a part of the name") == 2, got)
 check("a card of 8 to 11 GB holds a small model, whoever made it, and that is said with what it is worth", all("holds a small model" in x and "reliable" in x and "slowly" not in x and "that is too small" not in x for x in (amd(8), amd(11), text(pc(card=8), "local"))) and "too small" in amd(6) and "slowly" in text(pc(card=12), "local"), amd(8))
+
+from_where = lambda *answer: says(lambda: configure.whose(), *answer); at = configure.SERVICES
+for word, want in (("claude", ("ANTHROPIC_API_KEY", "")), ("ChatGPT", ("OPENAI_API_KEY", "")), ("google", ("GEMINI_API_KEY", at["GEMINI"])), ("openrouter", ("OPENROUTER_API_KEY", at["OPENROUTER"]))): got = from_where(word); check(f"where the key is from: {word}", got[0] == want, got)
+got = from_where("yes", "banana", "banana"); check("  a word is only taken as the name of a variable when he insists", got[:2] == (("banana", ""), 0) and "No variable called banana" in got[2] and "called yes" not in got[2], got)
+got = from_where("9", "yes", "", "3", "api.example.com", "EXAMPLE_API_KEY"); check("  another service: no address is asked again, with a word on what it wants", got[:2] == (("EXAMPLE_API_KEY", "api.example.com"), 0) and got[2].count("It needs the address") == 3, got)
+ran = []; was = configure.subprocess; configure.subprocess = types.SimpleNamespace(run=lambda a, **k: ran.append(a) or types.SimpleNamespace(returncode=1))
+got = [says(lambda: configure.speaker("piper", False), w) for w in ("nein", "")], len(ran), says(lambda: configure.speaker("piper", False), "ja"), len(ran); configure.subprocess = was
+check("another voice: a no and Enter fetch nothing, ja does", [x[0] for x in got[0]] == ["STOP"] * 2 and (got[1], got[3]) == (0, 1), got)
+
+# a model of his own, and nothing is there
+def main(*args, had="", found=None, answer=(), serves=lambda: []):
+    """The whole setup, with the real local()."""
+    fresh(); had and parts.FILE.write_text(had, "utf-8"); sys.argv = ["configure.py", *args]
+    configure.look, configure.local, configure.servers, configure.models = lambda *a, **k: found or pc("in", "in"), home, serves, lambda *a, **k: None
+    configure.others = configure.cards = lambda: []; configure.program = lambda n: ""
+    got = says(configure.main, *answer); return got[0], got[1], got[2], parts.tomllib.loads(parts.FILE.read_text("utf-8")) if parts.FILE.is_file() else {}
+got = main(answer=["local", "local", "back", "claude", "none"]); check("he picks a model of his own, has none, and goes back", got[1] == 0 and got[3].get("brain") == dict(use="claude") and got[3]["voice"]["use"] == "none", got)
+got = main(answer=["local", "local", "y", "nein", "my-pc", "", "here", "", "back", "chatgpt", ""]); check("  a yes there is no address, and from a wrong address he gets back to this PC", got[1] == 0 and "http://y" not in got[2] and "nein" not in got[2] and got[2].count("No model answers at http://my-pc") == 2 and got[2].count("No program for models") == 5 and got[3]["brain"]["use"] == "chatgpt", got)
+got = main("--brain", "local", "--voice", "none", answer=["back"]); check("  where the brain was named, back is not offered", got[0] == "OUT" and "Type back" not in got[2], got)
+old = '[brain]\nuse = "claude"\n'
+for args, what in ((("--address", "http://pc:8080"), "-Address"), (("--key", "GROQ_API_KEY"), "-Key"), (("--brain", "chatgpt", "--address", "x", "--key", "GROQ_API_KEY"), "-Address and -Key"), (("--brain", "local", "--key", "GROQ_API_KEY"), "-Key"), (("--yes", "--address", "http://pc:8080"), "-Address")):
+    got = main(*args, had=old); check(f"{' '.join(args)}: what the brain cannot use is said, and nothing is written", got[0] == "STOP" and f"{what} ha" in got[2] and "-Brain api" in got[2] and ("-Brain local" in got[2]) == (what == "-Address") and parts.FILE.read_text("utf-8") == old, got)
+got = main("--address", "http://pc:8080", answer=["claude", "none"]); check("  one who chose the brain from the list goes on, and hears it too", got[3].get("brain") == dict(use="claude") and "-Address has no use with your Claude plan, so that is left out" in got[2], got)
 
 print(f"{good}/{good + bad}")
 sys.stdout.flush(); os._exit(bad > 0)         # one pretend sign-in still hangs, on purpose

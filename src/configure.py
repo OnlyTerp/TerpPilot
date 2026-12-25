@@ -396,6 +396,10 @@ def reach(said):
     return address, have
 
 
+class Back(Exception):
+    """He wants to choose something else than a model of his own after all."""
+
+
 def found_at(a):
     """The address of a server, and its models. While there is none, he hears what is missing, and gets time to do it."""
     while True:
@@ -420,7 +424,14 @@ def found_at(a):
         if a.yes:
             stop(text)
         print(f"\n    {text}")
-        a.address = typed("    Then press Enter, and I look again. Is the model on another PC? Type the address of that one. Ctrl+C stops: ") or a.address
+        back = getattr(a, "back", False)            # only where the setup asked who should think
+        said = typed(f"    Then press Enter, and I look {f'at {a.address} ' if a.address else ''}again. {'Type here to look on this PC instead.' if a.address else 'Is the model on another PC? Type the address of that one.'}{' Type back to choose something else.' if back else ''} Ctrl+C stops: ")
+        if back and said.lower() == "back":
+            raise Back
+        if said.lower() == "here":
+            a.address = ""
+        elif said and not re.fullmatch(f"{YES}|{NO[4:]}", said):         # a yes is no address: he would never get away from it again
+            a.address = said
 
 
 def local(a):
@@ -470,6 +481,7 @@ def local(a):
 LABELS = dict(ANTHROPIC="Anthropic", OPENAI="OpenAI", OPENROUTER="OpenRouter", MISTRAL="Mistral", DEEPSEEK="DeepSeek", GEMINI="Google Gemini", AIMLAPI="AI/ML API")       # where the name of the key does not say it well
 ALSO = dict(GEMINI=["GOOGLE_API_KEY"])          # other names that a key of theirs often has
 TESTED = r"claude-sonnet-5[.-]6", r"gpt-6\.2-sol"        # docs/MODELS.md. Offered where the service has one of them
+CALLED = {"claude": "ANTHROPIC", "chatgpt": "OPENAI", "gpt": "OPENAI", "google": "GEMINI", "open router": "OPENROUTER"}          # what people type for them
 NAME = r"[A-Za-z_][A-Za-z0-9_]{2,60}"
 
 
@@ -579,6 +591,7 @@ def whose(was=None):
         if (n, k) != now:
             print(f"      {i}  {LABELS.get(n, n.title())}{f'. {k} is set on this PC' if (n, k) in there else ''}")
     print(f"      {len(rows) + 1}  Another service")
+    before = ""
     while True:
         said = typed("    Number, or the name of the variable that holds it [1]: ") or "1"
         if said.isdecimal() and 0 < int(said) <= len(rows):
@@ -586,13 +599,17 @@ def whose(was=None):
                 return now
             return rows[int(said) - 1][1], SERVICES.get(rows[int(said) - 1][0], "")
         if said == str(len(rows) + 1):
-            while not (address := typed("    Address of the service, such as https://api.example.com/v1: ")):
-                pass
+            while not (address := typed("    Address of the service, such as https://api.example.com/v1: ")) or re.fullmatch(rf"{YES}|{NO[4:]}|\d+", address):
+                print("    It needs the address that the service gives for its API. Ctrl+C stops, and nothing is changed")
             return named(address, "\n    A name for the variable that holds your key"), address
-        if row := next((r for r in rows if r != now and said.lower() == LABELS.get(r[0], r[0]).lower()), None):
+        if row := next((r for r in rows if r != now and CALLED.get(said.lower(), said).lower() in (LABELS.get(r[0], r[0]).lower(), r[0].lower())), None):
             return row[1], SERVICES.get(row[0], "")
-        if re.fullmatch(NAME, said) and not said.isdecimal():
-            return said, ""
+        if re.fullmatch(NAME, said) and not re.fullmatch(f"{YES}|{NO[4:]}", said):
+            if "_" in said or said == before or parts.key(said):
+                return said, ""
+            before = said
+            print(f"    No variable called {said} is set on this PC. If yours will have that name, type it once more")
+            continue
         print(f"    A number from 1 to {len(rows) + 1}, please, or a name such as OPENROUTER_API_KEY")
 
 
@@ -730,7 +747,8 @@ def api(a, was=None):
     out = dict(use="api", maker=maker, key=key)
     address = address or (SERVICES.get(belongs(key), "") if maker == "openai" else "")
     if not address and maker == "openai" and belongs(key) != "OPENAI" and not a.yes and not mine and not a.maker:
-        address = typed("    Address of the service [https://api.openai.com/v1]: ")
+        while re.fullmatch(rf"{YES}|{NO[4:]}|\d+", address := typed("    Address of the service [https://api.openai.com/v1]: ")) and address:
+            print("    An address, please. Enter alone takes the one in brackets")
     if address:
         out["address"] = locked(address, a.yes)
     if not parts.key(key):
@@ -888,6 +906,17 @@ def uses():
     return out | ({"chatgpt"} if s["voice"]["use"] == "chatgpt" else set()) | ({"ears"} if s["voice"]["use"] != "none" and s["ears"]["use"] != "off" else set())
 
 
+def unused(a, brain, asks):
+    """What he named and this brain has no use for is said, never dropped without a word. asks: he has just chosen the brain from the list, so that goes on."""
+    left = [what for value, what in ((a.address, "-Address"), (a.key, "-Key"), (a.maker, "-Maker")) if value and (brain in ("claude", "chatgpt") or brain == "local" and what != "-Address")]
+    if not left:
+        return
+    text = f"{' and '.join(left)} {'has' if len(left) == 1 else 'have'} no use with {dict(claude='your Claude plan', chatgpt='your ChatGPT plan', local='a model of your own')[brain]}"
+    if asks:
+        return print(f"    {text}, so that is left out")
+    stop(f"{text}. Use it with -Brain api, for a service with a key" + (", or with -Brain local, for a model on your own PC or network." if left == ["-Address"] else "."))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for n in "brain voice model address key maker ears".split():
@@ -917,17 +946,25 @@ def main():
     if (asked or talk) and not a.yes:
         print("\n    Looking at what is on this PC already. That takes a few seconds", flush=True)
         found = look(asked)
-    brain = a.brain or (source if not asked else "claude" if a.yes else choose("Who should do the thinking?", thinking(found, source if had else ""), False))
-    itself(a, brain)
-    now = parts.read()["brain"] if had and brain == source else None                        # the same source: what he does not name about it stays
-    if now and brain == "api" and (more or a.yes):
-        carried(a, now, was.get("model", ""))
-    elif now and brain == "local" and more and not a.brain:
-        a.address = a.address or was.get("address", "")
-    stays = had and (brain != "local" or source == "local")                 # a model of his own is new: then the voice at home is the likelier one
-    voice = a.voice or (spoke if not talk else ("local" if brain == "local" else spoke) if a.yes else choose("How do you want to talk to it?", talking(found, brain, spoke if stays else ""), False))
-    same = had and not a.brain and not more and not asked                  # only the voice is new
-    table = dict(was) if same else local(a) if brain == "local" else api(a, now) if brain == "api" else dict(use=brain, **(dict(model=a.model) if a.model else {}))
+    named = dict(vars(a), back=asked and not a.yes)
+    a = argparse.Namespace(**named)
+    while True:
+        brain = a.brain or (source if not asked else "claude" if a.yes else choose("Who should do the thinking?", thinking(found, source if had else ""), False))
+        itself(a, brain)
+        unused(a, brain, asked and not a.yes)
+        now = parts.read()["brain"] if had and brain == source else None                        # the same source: what he does not name about it stays
+        if now and brain == "api" and (more or a.yes):
+            carried(a, now, was.get("model", ""))
+        elif now and brain == "local" and more and not a.brain:
+            a.address = a.address or was.get("address", "")
+        stays = had and (brain != "local" or source == "local")                 # a model of his own is new: then the voice at home is the likelier one
+        voice = a.voice or (spoke if not talk else ("local" if brain == "local" else spoke) if a.yes else choose("How do you want to talk to it?", talking(found, brain, spoke if stays else ""), False))
+        same = had and not a.brain and not more and not asked                  # only the voice is new
+        try:
+            table = dict(was) if same else local(a) if brain == "local" else api(a, now) if brain == "api" else dict(use=brain, **(dict(model=a.model) if a.model else {}))
+            break
+        except Back:
+            a = argparse.Namespace(**named)
     if now and not same:
         table = kept(was, now, table)
     hears = had.get("ears") or (dict(use="small") if voice == "local" else {})
