@@ -2,6 +2,7 @@
 
 The microphone's sound comes in while a call is open, stays in memory, and is never written down or sent anywhere. A phrase is over after
 a quarter of a second of quiet. The model starts reading halfway through that quarter, so the words are there when it ends.
+That is no judgement that he is done: app.py puts the phrases together and waits, longer if he asked for it (words.extra). Here the pause stays the same for everybody, so a "stop" is a phrase of its own and as quick as ever.
 """
 import collections
 import ctypes

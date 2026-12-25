@@ -21,7 +21,7 @@ def ok(what, true):
 def row(i, label): return dict(id=i, role="Button", label=label, web=True, enabled=True)
 def tab(i, label, on=False): return dict(id=i, label=label, selected=on, role="TabItem")
 def numbered(command):
-    import digits; return any(p.fullmatch(reflex.plain(command)) for p in (digits.SHOW, digits.HIDE, digits.GRID))
+    import digits; return any(p.fullmatch(reflex.plain(command)) for p in (digits.SHOW, digits.HIDE, digits.GRID, digits.SIZE)) or bool(re.fullmatch(r"right click \d+", command) and digits.POKE.fullmatch(command))          # the last two only do something while numbers are up
 class Page:
     at, url, tabs, body = dict(window_id=1), "https://www.youtube.com/", [tab(20, "YouTube", True), tab(21, "Hacker News")], [row(1, "Configuración"), row(2, "Einstellungen")]
     def tap(self): pass
@@ -139,6 +139,33 @@ SAID = {"es": {"¿Puedes abrir YouTube, por favor?": ["open YouTube"], "Oye, sub
 for c, said in SAID.items():
     tongue.use(c)
     for text, want in said.items(): ok(f"{c}: {text!r} gives {tongue.parts(text)}", tongue.parts(text) == (want or [text]))
+# hands-free: what a person says who has no keyboard, and what only sounds like it. No native speaker has checked these phrases
+KEYS = dict(de={"Drück die Eingabetaste.": "press enter", "Drück bitte die Escapetaste": "press escape", "Seite runter": "page down", "Scroll nach rechts": "scroll right", "Alles markieren": "select all", "Kopier das": "copy that", "Füg das ein": "paste", "Nächstes Feld": "next field", "Rechtsklick auf 14": "right click 14", "Größere Nummern": "bigger numbers"},
+            es={"Pulsa intro.": "press enter", "Pulsa la tecla escape, por favor": "press escape", "Baja una página": "page down", "Desplázate a la derecha": "scroll right", "Selecciona todo": "select all", "Copia esto": "copy that", "Pega esto aquí": "paste", "Siguiente campo": "next field", "Haz clic derecho en el cinco": "right click 5", "Números más grandes": "bigger numbers"},
+            fr={"Appuie sur entrée.": "press enter", "Appuie sur la touche échap s'il te plaît": "press escape", "Descends d'une page": "page down", "Fais défiler vers la droite": "scroll right", "Tout sélectionner": "select all", "Copie ça": "copy that", "Colle ça ici": "paste", "Champ suivant": "next field", "Clic droit sur le 14": "right click 14", "Numéros plus gros": "bigger numbers"},
+            pt={"Aperta a tecla enter.": "press enter", "Pressione a tecla esc, por favor": "press escape", "Desce uma página": "page down", "Rola para a direita": "scroll right", "Seleciona tudo": "select all", "Copia isso": "copy that", "Cola isso aqui": "paste", "Próximo campo": "next field", "Clique com o botão direito no 14": "right click 14", "Números maiores": "bigger numbers"},
+            it={"Premi invio.": "press enter", "Premi il tasto esc per favore": "press escape", "Pagina giù": "page down", "Scorri a destra": "scroll right", "Seleziona tutto": "select all", "Copia questo": "copy that", "Incolla qui": "paste", "Prossimo campo": "next field", "Clicca col destro sul 14": "right click 14", "Numeri più grandi": "bigger numbers"})
+NOT_KEYS = dict(de="Nicht die Eingabetaste drücken|Drück nicht die Eingabetaste|Ich drücke die Eingabetaste|Soll ich die Eingabetaste drücken?|Drück mir die Daumen|Die Seite runter ist kaputt|Alles markieren war falsch|Kopier das nicht|Füg das nicht ein|Kopieren kostet Geld|Das nächste Feld ist schön|Größere Nummern wären gut|Eine Seite weiter unten steht es|Links|Rechts|Kopie",
+                es="No pulses intro|He pulsado intro|Copia|La copia de seguridad|El niño pega a su hermano|Pega fuerte|No copies eso|No pegues eso|Copiar y pegar es fácil|El siguiente campo está vacío|Los números más grandes son mejores|La página de abajo|Página siguiente|A la derecha|Me copia todo|Corta el pan",
+                fr="N'appuie pas sur entrée|J'appuie sur entrée|Il faut appuyer sur entrée|La copie|Une copie du contrat|La colle|Ne colle pas ça|Le champ suivant est vide|Des numéros plus grands seraient bien|Page suivante s'il te plaît|À droite|Elle copie tout|L'entrée",
+                pt="Não aperta a tecla enter|Eu aperto a tecla enter|Copia|Cola|Coca-Cola|A cola secou|A cópia|Não cola isso|O próximo campo é grande|Os números maiores são melhores|A página para baixo está vazia|Direita|Copiar e colar é fácil|Seleciona tudo o que for azul",
+                it="Non premere invio|Ho premuto invio|Devo premere invio|Premi forte|La copia|Copia|Una copia del contratto|Non incollare|Il prossimo campo è bello|I numeri più grandi sono belli|Pagina successiva|A destra|Copiare e incollare è facile|Pagina giù di morale|Le paste")
+# doubles that are good German, Spanish and so on. In English they would be a stutter
+DOUBLES = dict(de="die die wir kennen|dass sie sie mag|in in Ordnung|D-Dur|S-Bahn|sie sie", es="muy muy grande|me me gusta|a a la izquierda|y yo|y ya está|la la la", fr="nous nous levons|vous vous levez|on on verra|a-t-il fini|c'est-à-dire|à à droite", pt="a a direita|muito muito bom|e era tarde|o ovo|da da casa", it="piano piano|da da mangiare|in in Italia|e era tardi|a a casa|quasi quasi")
+import retouch, spelling
+for c, some in KEYS.items():
+    tongue.use(c)
+    for said, want in some.items():
+        ok(f"{c}: {said!r} gives {tongue.parts(said)}", tongue.parts(said) == [want])
+    pressed = own.asked(EVERY, next(iter(some)))
+    ok(f"{c}: enter does not go through the keyboard's own questions: {pressed}", pressed[0] and pressed[0].get("do") == "keyboard" and pressed[0]["keys"] == "enter")
+    for said in NOT_KEYS[c].split("|"):
+        got = [(going, x) for going in ("", "waiting") for x in own.asked(EVERY, said, going) if x and not (isinstance(x, list) and x[0] == "stop")]
+        ok(f"{c}: {said!r} does {got}", not got); ok(f"{c}: {said!r} is an order about the text while he dictates", not retouch.readings(tongue.en(said), True) and spelling.spelled(said) is None)
+    for said in DOUBLES[c].split("|"): ok(f"{c}: {said!r} is taken for {words.steadied(said)!r}", words.steadied(said) == said)
+tongue.use("de"); ok("a stuttered beginning counts in every language", words.steadied("ö-ö-öffne Discord") == "öffne Discord" and words.steadied("s-s-schließ das") == "schließ das" and words.steadied("m-mach auf") == "mach auf")
+tongue.use("en"); ok("in English a double is still a stutter", words.steadied("go go to to the next tab") == "go to the next tab")
+
 # an order, and then he takes it back or puts something before it: nothing is done at once, the brain hears all of it
 for c, (orders, backs, sooner) in dict(
         de=("Schließ Word|Lösch das|Sperr den PC|Mach das Mikro an|Streich Milch von der Einkaufsliste|Aktualisiere dich", "Nein, doch nicht.|Ach nein.|Warte, doch nicht|Warte.|Moment!|Doch nicht.|Stopp.|Okay, lieber nicht.|Äh, ich meinte das andere.|Mach das nicht.|Ich hab's mir anders überlegt.|Aber erst wenn ich fertig bin.", "speicher vorher|speicher bitte zuerst"),

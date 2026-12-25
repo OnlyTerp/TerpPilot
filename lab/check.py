@@ -101,6 +101,7 @@ TESTS.append("results_test.py")
 TESTS.append("gather_test.py")
 TESTS.append("users_timers_test.py")
 TESTS.append("afresh_test.py")
+TESTS.append("ease_test.py")
 TESTS.insert(8, "mate_test.py"); TESTS.append("patience_test.py")          # not in the list above: every lane writes there
 TESTS.append("filling_test.py")
 TESTS.append("winlist_test.py")
@@ -109,6 +110,8 @@ TESTS.append("react_test.py"); STRICT.add("react")
 TESTS.append("fresh_test.py plain")
 TESTS.append("doctor_test.py")
 
+TESTS.append("pointer_test.py")
+TESTS.append("windowing_test.py"); STRICT.add("windowing")
 TESTS.append("held_test.py plain")
 TESTS.append("home_addon_test.py")
 TESTS.append("jab_test.py")
@@ -142,6 +145,12 @@ TESTS.append("disguise_test.py"); STRICT.add("disguise")
 TESTS.insert(6, "everyday_test.py")
 TESTS.insert(9, "veil_test.py"); STRICT.add("veil")          # with "window" it opens a real Chrome and a real Edge
 TESTS.append("busy_test.py")          # a model server that is busy, restarts or loads its model
+TESTS.append("retouch_test.py")
+TESTS.append("ordinarytalk_test.py")
+TESTS.append("keys_test.py"); STRICT.add("keys")
+TESTS.append("formfill_test.py")
+TESTS.append("handsfree_guide_test.py")
+TESTS.append("readalong_test.py")
 TESTS.append("glimpse_test.py")
 TESTS.append("openline_test.py")
 TESTS.append("handedon_test.py")
@@ -165,10 +174,14 @@ TESTS.append("users_langs_test.py")       # short commands in the five other lan
 TESTS.append("formcheck_test.py"); TESTS.append("webstate_test.py")
 TESTS.append("webparts_test.py"); STRICT.add("webparts")          # who of them gets which sentence
 TESTS.append("saves_test.py")
+TESTS.append("handsfree_clash_test.py")
+TESTS.append("barsize_test.py")
+ELSEWHERE["retouch"] = ELSEWHERE["scrolls"] = ELSEWHERE["digits"] = "Chrome and a hidden desktop"; ELSEWHERE["windowing"] = "a hidden desktop"          # their windows: lab/hidden.py says which part of them that is
+TESTS.append("scrolls_test.py")
+TESTS.append("brisk_test.py")
 TESTS.append("keptdeep_test.py")
 TESTS.append("tabkeeper_test.py"); STRICT.add("tabkeeper")
 ELSEWHERE |= dict.fromkeys(("results", "gather", "trail", "sitesearch", "sift", "tabkeeper", "formcheck", "webstate"), "Chrome and a hidden desktop")          # the part with a browser
-TESTS.append("users_langs_test.py")       # short commands in the five other languages, and what only looks like one
 TESTS.append("users_yes_test.py"); STRICT.add("users_yes")
 TESTS.append("users_route_test.py")       # half a list lost, a second thought typed into a search box
 TESTS.append("users_sound_test.py")
@@ -229,6 +242,7 @@ TESTS.append("pc_low_test.py")
 
 TESTS.append("pc_dpi_test.py")
 TESTS.append("ways_test.py")
+TESTS.append("spelling_test.py")
 TESTS.append("homemodel_test.py")
 TESTS.append("lease_test.py")          # a model that is alive and says nothing, after "stop"
 TESTS.append("recalls_test.py"); STRICT.add("recalls")
@@ -249,6 +263,8 @@ def files(top=TOP):
     return sorted(p for p in set(found) if p.is_file())
 
 
+TESTS.append("menuing_test.py")
+TESTS.append("winapi_test.py")
 TESTS.append("pc_paths_test.py")
 
 
@@ -302,6 +318,7 @@ def private(path, text, public=True):
     return [(n, kind) for n, line in enumerate(text.splitlines(), 1) for kind, r in PRIVATE.items() if re.search(r, line)]
 
 
+TESTS.append("unhurried_test.py")
 TESTS.append("pc_lang_test.py")
 
 
@@ -328,6 +345,7 @@ TESTS.append("appbook_test.py")
 ELSEWHERE["appbook_real"] = "Chrome and a hidden desktop"
 TESTS.append("stepsdeep_test.py")
 TESTS.append("order_test.py")
+TESTS.append("dwell_test.py")
 
 
 def javascript(job):
@@ -491,6 +509,8 @@ def whole():
 # ---- the tests ---------------------------------------------------------------------
 GOING = set()
 TESTS.append("oneword_test.py")
+TESTS.append("headings_test.py"); STRICT.add("headings"); ELSEWHERE["headings_real"] = "Chrome and a hidden desktop"
+ELSEWHERE["dwell_real"] = "Chrome and a hidden desktop"
 TESTS.append("signs_test.py")
 TESTS.append("figures_test.py")
 TESTS.insert(14, "extrasdeep_test.py"); STRICT.add("extrasdeep")

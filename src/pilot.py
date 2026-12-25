@@ -714,7 +714,7 @@ def letters(step):
     """What this step types, as far as it types. After a paste or a saved text a formula may stand there, begun with that."""
     if step["do"] == "key":
         return m[1] if (m := re.fullmatch(r"(?i)(?:shift\+)?(\S)", "".join(str(step.get("keys") or "").split()))) else ""
-    return str(step.get("text") or "") if step["do"] == "type" else "=" * (step["do"] == "sys" and step.get("act") == "paste" or step["do"] == "saved")
+    return str(step.get("text") or "") if step["do"] in ("type", "spell") else "=" * (step["do"] == "sys" and step.get("act") == "paste" or step["do"] == "saved")
 
 
 def formula(me, step, window, row=None):
@@ -937,6 +937,7 @@ def changes(before, now):
 
 class TerpPilot:
     report = ""                             # what an add-on counted itself, see run()
+    offers = ()                             # what is in the menu that the last step opened, as paths; see menuing.py
     unseen = False                          # see run(); a single step can be done without one
     been = []                               # the addresses that were open in his browser during this call, as the host itself saw them
     opened, leads, sound = 0, None, (0, 0, 0)           # how many presses led to another address; the latest one, while nobody knows that yet; how many steps, how many of those that were served and how many parts of the request the quick way has seen work itself. See arrived()
@@ -1063,7 +1064,7 @@ class TerpPilot:
             if row:
                 asks = asks or any(STRONG.search(p) or FIRST.search(p) for p in said) or self.pressing(step["id"], window)
             asks = asks or saves.about(step, window) and self.beyond(window, dict(role="Button", label="Save"))
-            return whole(words.plain(" > ".join(path))) + (f': {words.plain(row.get("label"))[:120]}' if row else "") if asks else None
+            return whole(words.plain(" > ".join(path)) or "Right click") + (f': {words.plain(row.get("label"))[:120]}' if row else "") if asks else None
         if do == "key":
             keys = key_name(step["keys"], page)
             if page and (len(keys) == 1 or pastes(step, window)) and secret(window.read().cursor(), window):
@@ -1655,7 +1656,7 @@ class TerpPilot:
                 return self.act(given, window, meant)
         done = undo.about(self, step, window, row, bool(what))
         press = proof.Press(step, name or step.get("keys") or step.get("target") or " > ".join(step.get("path", ())), window, self.steps) if \
-            do in ("key", "menu", "point") or do == "click" and row["role"] not in (("Edit",) if painted else ("Edit", "Text", "ComboBox")) else None
+            do in ("key", "point") or do == "menu" and step["path"] or do == "click" and row["role"] not in (("Edit",) if painted else ("Edit", "Text", "ComboBox")) else None
         if do in ("click", "set") or painted:
             self.touch(window.rows.get(step.get("id")) or row)
         held.let_go(window.at["window_id"])         # a key that stays down would go on into whatever this opens
@@ -1704,7 +1705,7 @@ class TerpPilot:
             if r["back"] and step.get("id") is None:
                 window.keep_paths(r["back"])
             if r["back"]:                       # it only led to another menu
-                self.led = True
+                self.led, self.offers = True, r["back"]
                 self.told.append("In that menu: " + ", ".join(p[-1] + " (on)" * (p[-1] in window.ticks) for p in r["back"]))
         elif do == "menu":
             menus = {e.get("label") for e in window.rows.values() if e["role"] == "MenuItem"}
@@ -1713,11 +1714,12 @@ class TerpPilot:
                 if not r["ok"] and "activated" in r["text"]:        # Windows does not always let another window come to the front. A menu that can be read can be pressed without that
                     r = self.menu_by_name(window, step["path"]) or r
                 if r["ok"] and len(step["path"]) == 1:      # opened a menu to see what is in it
-                    if not window.learn(step["path"], menus):
+                    self.offers = window.learn(step["path"], menus)
+                    if not self.offers:
                         # Some apps close a menu at once unless their window is active. Bring it forward for one read.
                         self.hands.call("bring_to_front", **window.at)
                         r = self.hands.call("invoke_menu", **window.at, path=step["path"])
-                        window.learn(step["path"], menus)
+                        self.offers = window.learn(step["path"], menus)
             self.focus_ms += focus.ms
             if not focus.back:
                 self.emit("focus", lost=True)
@@ -1765,7 +1767,7 @@ class TerpPilot:
             self.typed = self.typed if row["role"] == "Edit" else None
         elif do == "click" and not (self.typed and row["role"] in ("Edit", "Text")):
             self.typed = self.typed if page else None
-        if row and do in ("click", "set", "type") or do in ("key", "menu"):
+        if row and do in ("click", "set", "type") or do in ("key", "menu") and step.get("path") != []:       # that was only a look into a right-click menu
             self.learn(row, window, what, step)
         self.steps.append(dict(step, ms=r["ms"]))
         if java.waits(window.at["window_id"]):
@@ -1863,6 +1865,8 @@ class TerpPilot:
     def learn(self, row, window, asked=None, step=None):
         """For memory.py: which control that was, whether it was the only one of its name, and what went into it. What needed his yes is never learned."""
         do, step = (step or {}).get("do", "click"), step or {}
+        if do == "menu" and not step["path"]:       # it only looked what is in there
+            return
         if do in ("key", "menu"):
             name = step["keys"] if do == "key" else " > ".join(step["path"])
             sure = do == "menu" or hasattr(window, "tap") or "+" in name         # a normal window is filled in without moving the cursor, and then nobody knows where Enter goes the next time
@@ -1897,7 +1901,7 @@ class TerpPilot:
             seen = (getattr(window, "painted", None) or {}).get(step.get("id")) if do == "point" else row if row.get("seen") else None
             if do == "menu":                    # as it stands in the menu, where nothing else is pressed
                 path = [step["path"]] if isinstance(step["path"], str) else step["path"]
-            label = read_as(seen) if seen else str(path[-1]) if do == "menu" else str(step["value"]) if do == "set" and row.get("role") == "ComboBox" else called(row) if do == "click" else ""
+            label = read_as(seen) if seen else str(path[-1]) if do == "menu" and path else str(step["value"]) if do == "set" and row.get("role") == "ComboBox" else called(row) if do == "click" else ""
             files = window.app.casefold() == "explorer.exe" and do in ("key", "click", "menu")
             picked = [r["label"] for r in window.rows.values() if files and r.get("selected") and r["role"] in ("ListItem", "DataItem") and r.get("label")]
             picked = picked or [row["label"]] * (do == "menu" and row.get("role") in ("ListItem", "DataItem", "TreeItem") and bool(row.get("label")))
@@ -2023,7 +2027,7 @@ class TerpPilot:
                 window.scroll(str(step.get("way") or "down"), at)
             elif do == "menu" and row:
                 if back := knobs.page_menu(window, step["path"], row, self.check):
-                    self.led = True
+                    self.led, self.offers = True, back
                     self.told.append("In that menu: " + ", ".join(p[-1] for p in back))
             elif do == "key" and "+" not in step["keys"]:
                 window.key(step["keys"])

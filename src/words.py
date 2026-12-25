@@ -95,7 +95,7 @@ ENOUGH = re.compile(rf"^(?:(?:ok|okay|yeah(?! no )|yep|hey|oh|no|wait|there|stop
 
 def is_enough(text):
     text = steady(text)
-    return bool(ENOUGH.match(" ".join(clean(tongue.en(text))))) or is_stop(text)
+    return bool(ENOUGH.match(" ".join(clean(tongue.en(steadied(text)))))) or is_stop(text)
 
 
 # "S-s-stop!", "sto- stop it", "c-cancel that": a first sound said more than once. Only in front of these words, so "T-shirt" and "e-mail" stay what they are, and not the end of "let's stop"
@@ -353,7 +353,8 @@ HOLD = re.compile(BEGINS + r"(?:(?:(?:hold on|hang on|give me|bear with me)(?: (
                   r"(?:i'll|i will|i'm gonna|let me)? ?be right back|brb)(?: (?:please|bro|man|dude|terp ?pilot|terp))*(?: (?:(?:i|i'm|i've|let|somebody|somebody's|someone|someone's|my|the|there's|got|gotta|just|this|he|she|they|we)\b.*))?$")
 BACK = re.compile(START + r"(?:i'm back|(?:(?:you can )?start listening|you can listen) again|resume listening|(?:i am|we're) back|back|keep going|go on|go ahead|continue|(?:where were we|you there)|i'm here)\b")
 # Everything he says goes into the box under his cursor until he says he is done.
-DICTATE = re.compile(BEGINS + r"(?:(?:type|start typing) (?:everything|what|whatever) i say|(?:start|take|begin|turn on|switch on) (?:a |the )?dictat(?:e|ing|ion)(?! (?:mode )?(?:later|tomorrow|tonight|after|once|when|if|software|apps?)\b)|dictation(?: mode)?(?: on)?(?=$| (?:please|now|till|until|terp|terppilot)\b)|"
+SPELLING = r"(?:(?:turn on|start|begin|enter|go into|go to|switch to|use) (?:the )?)?spell(?:ing)? mode(?: on)?(?: (?:please|now))?|(?:start|begin) spelling(?: (?:please|now))?"         # letter by letter: spelling.py
+DICTATE = re.compile(START + rf"(?:{SPELLING})$|" + BEGINS + r"(?:(?:type|start typing) (?:everything|what|whatever) i say|(?:start|take|begin|turn on|switch on) (?:a |the )?dictat(?:e|ing|ion)(?! (?:mode )?(?:later|tomorrow|tonight|after|once|when|if|software|apps?)\b)|dictation(?: mode)?(?: on)?(?=$| (?:please|now|till|until|terp|terppilot)\b)|"
                      r"write down everything i say|let me dictate|i'm (?:gonna|going to) dictate|(?:i want|i need|i'd like) to dictate)\b")
 DONE = re.compile(r"^(?:(?:okay|ok|alright|and|now|yeah|um|uh|so|well(?! done$)|please|you can|terp ?pilot|terp) )*(?:(?:that's (?:it|all) )?(?:i'm |i am |we're |all )?done(?: (?:dictating|typing|with that))?|(?:i'm|i am) finished(?: (?:dictating|typing))?|"
                   r"(?:stop|end|finish|quit|exit|leave|(?:turn|switch) off) (?:the )?(?:dictating|dictation(?: mode)?|typing|writing)|(?:(?:turn|switch) (?:the )?)?dictation(?: mode)? off|that's (?:it|all)|"
@@ -472,7 +473,7 @@ def mode(text):
 
 def heard_mode(text):
     """mode(), the words it goes by, without his "um" and what comes after the quiet, and the match in them."""
-    said = re.sub(r"(?<=\w) (?:uh|um|uhm|erm)(?= \w)", "", " ".join(clean(tongue.en(steady(text)))))         # "hold on, uh, a second"
+    said = re.sub(r"(?<=\w) (?:uh|um|uhm|erm)(?= \w)", "", " ".join(clean(tongue.en(steady(steadied(text))))))         # "hold on, uh, a second"
     if CALLS.search(said):
         return None, said, None
     name, m = next(((name, m) for name, rule in (("dictate", DICTATE), ("loud", LOUD), ("hush", HUSH), ("hold", HOLD), ("back", BACK)) if (m := rule.match(said))), (None, None))
@@ -557,6 +558,8 @@ def behind(text):
     """What he already says in the same breath as "type what I say". "Until I say done" is not part of it."""
     said = " ".join(clean(text))
     m = DICTATE.match(said)
+    if m and re.search(r"\bspell", m[0]):
+        return "Spell mode."
     more = said[m.end():].split() if m else []
     if m and re.search(r"dictat\w+$", m[0]) and re.match(r"(?:an?|my|the|this|another|some) (?:\w+ ){0,2}?(?:e-?mails?|mail|messages?|letters?|texts?|notes?|reply|answer|post|essay|report|list|story|paragraph|comment)\b", " ".join(more)):
         return text.partition(":")[2].strip()       # "let me dictate an email to Priya: dear Priya": what it will be is no part of it
@@ -566,7 +569,7 @@ def behind(text):
 
 def is_goodbye(text):
     """He is done and wants the microphone closed. "Turn it off" is about something else."""
-    return bool(GOODBYE.match(" ".join(clean(tongue.en(text)))))
+    return bool(GOODBYE.match(" ".join(clean(tongue.en(steadied(text))))))
 
 
 TRAILS = re.compile(r"(?:\.\.+|\u2026)\W*$|\b(?:for|some|a|an|the|to|and|or|but|because|if|like|uh|um|uhm|with|of|my|your|our|their|saying|says|called|named|titled)\W*$|"
@@ -638,6 +641,7 @@ PLACED = re.compile(r"(?i)\W*(?:in|on|from) [^,]{2,40},\s*(?=\w)")
 
 
 def has_order(text, rule=ORDER):
+    text = steadied(text)
     return any(rule.match(" ".join(clean(part))) or rule is ORDER and (m := PLACED.match(part)) and ORDER.match(" ".join(clean(part[m.end():]))) for part in re.split(r"[.!?;\u2014]+\s*", text)) or tongue.has_order(text)
 
 
@@ -897,7 +901,10 @@ def asks_back(text):
 
 
 def verdict(text):
-    """True for a clear yes, False for a clear no, None for anything else. A question of his is never a yes: "you sure?", "send it?"."""
+    """True for a clear yes, False for a clear no, None for anything else. A question of his is never a yes: "you sure?", "send it?".
+    A no may be stuttered. A yes has to be a clear one, so "y-yes" is asked again: there is also a key for it, and resting the mouse."""
+    if (firm := steadied(text)) != text:
+        return False if verdict(firm) is False else None
     theirs = tongue.verdict(text)
     if theirs is not None:
         return theirs
@@ -1012,6 +1019,7 @@ def puts(said, what, own="", question=""):
 
 def only_answer(text):
     """Nothing in it but an answer, or a leftover of one. "No, delete the lamp order instead" is an answer and a new request."""
+    text = steadied(text)
     return set(clean(text)) <= FILLER | AGAINST | AFTER_YES or verdict(text) is True and bool(AGREES.search(text)) or tongue.only_answer(text)
 
 
@@ -1109,6 +1117,62 @@ def patience(text, sure=None):
         return max(1.1, wait)                   # the brain needs about as long, so if that was all after all, he hardly notices
     asks = ("?" in last(text) or QUESTION.match(" ".join(clean(last(text))))) and len(said) > 3 and not re.search(r"\b(?:is|are) there (?:an?|any)(?: \w+){1,2}$", " ".join(said))
     return .1 if wait <= .5 and 2 < len(said) < 17 and said[0] != "i" and (asks or has_order(text) or BIDS.match(" ".join(clean(last(text))))) else wait
+
+
+# ---- somebody who speaks slowly, stutters, or stops in the middle of a sentence -----------------
+LONGER = dict(usual=0.0, longer=1.3, longest=2.8)       # seconds of quiet that he gets on top of everybody else's, wherever it is decided that he is done
+pace = "usual"
+
+
+def unhurried(name):
+    """The setting. access.py keeps it, and everybody who waits for him asks here."""
+    global pace
+    pace = name if name in LONGER else "usual"
+
+
+def extra():
+    """How many seconds more he gets. Never added to a stop, a no, a goodbye or an answer to a question."""
+    return LONGER[pace]
+
+
+GAP = r"(?:-|\u2013|\u2014|\.{2,}|\u2026)[\s,]*"
+LETTER = r"[^\W\d_]"
+CHOPPED = re.compile(rf"(?<![\w'\u2019-])({LETTER}{{1,3}})(?P<more>(?:{GAP}\1)*){GAP}(?=\1{LETTER})", re.I)          # "s-s-scroll", "op... open"
+LONE = re.compile(rf"(?<![\w'\u2019-])({LETTER})(?:[\s,.]+\1){{1,20}}[\s,.]+(?=\1(?!(?:rive|isk)\b){LETTER})|^\W*(?![aix]\b)({LETTER})[\s,.]+(?=\2(?!(?:rive|isk|ompiler)\b){LETTER})", re.I)      # "S. S. Scroll down". Not "D drive"
+A_LETTER = re.compile(r"[a-z]-(?:tests?|day|clamps?|class|corps?|cups?|cells?|dimers?|boys?|balls?|girls?|hour)\b", re.I)          # "t-test", "D-Day", "C-clamp": one word with a letter in front, not a stutter
+WHOLE_WORD = {"re", "co", "de", "pre", "un", "non", "no", "ex", "be", "by", "bi"}          # "re-release", "no-nonsense"
+SEVERAL = r"(?:[\s,.\u2026\u2013\u2014-]+\1(?![\w'\u2019]|-\w)){1,20}(?=[\s,.\u2026\u2013\u2014-]+(?!\1\b)\w)"          # and then something else has to follow: "go go" and "no no" stay
+DEEDS = "open|close|go|click|press|tap|hit|scroll|switch|turn|pause|resume|show|hide|move|drag|put|bring|take|make|set|start|read|refresh|reload|select|pick|choose|copy|paste|delete|remove|skip|launch|minimize|maximize|can|could|would|please"
+BETWEEN = "the|an?|to|of|and|my|your|for|with|in|on|at|from|this|you|me"
+TWICE = re.compile(rf"(?<![\w'\u2019-])(?!a a \w\b|to to[ -]do\b)({DEEDS}|{BETWEEN}){SEVERAL}", re.I)
+JOINT = re.compile(BETWEEN, re.I)
+FALTERS = re.compile(rf"(?<![\w'\u2019])([^\W\d_]+)(?:[\s,.\u2026\u2013\u2014-]+)\1", re.I)          # a look at all of it that costs next to nothing
+# Behind these come words of his own: not one of them is touched. A title or a name may be a double as well, "Duran Duran", "The The"
+HIS_OWN = re.compile(r"\b(?:type|write|say|tell|send|text|message|reply|respond|answer|post|tweet|ask|note|remind|remember|dictate|add|call|name|rename|title|spell|e-?mail|mail|jot|draft|caption|replace)\b", re.I)
+A_TITLE = re.compile(r"\b(play|search|google|find|look|listen|watch|queue|put on)(?:[\s,.\u2026\u2013\u2014-]+\1(?![\w'\u2019]|-\w))*(?=\W+(?!\1\b)\w)", re.I)
+A_PLACE = re.compile(r"\b(open|launch|start|show|close|switch to|go to)\b(?=\W+(?!\1\b)\w)", re.I)
+
+
+@functools.lru_cache(64)        # who listens asks for the same words a dozen times
+def steadied(text):
+    """A command without its stuttered beginning: "s-s-scroll down", "open open open YouTube", "go go to to the next tab". Only for finding out what is meant:
+    what is typed, sent or written down is never taken from here. "No no", "bye bye" and "the next next tab" are said on purpose."""
+    if len(text) > 600 or not FALTERS.search(text) or re.search(r'["\u201c\u201d]', text):
+        return text
+    if tongue.code != "en":                     # "nous nous levons", "die die kommen", "a a direita": there a double may well be meant, and "e era" is no stutter. Only "s-s-schließ" is one everywhere
+        return CHOPPED.sub(lambda m: "" if m["more"] or not A_LETTER.match(m.string, m.start()) and m[1].islower() and m[1] not in "aeiouyàáâãéêèíìóôòúù" and "-" in m[0] else m[0], text)
+    own = HIS_OWN.search(text)
+    said, kept = (text[:own.end()], text[own.end():]) if own else (text, "")
+    before = None
+    while before != said:                       # "s-sc-scroll"
+        before = said
+        said = LONE.sub("", CHOPPED.sub(lambda m: m[0] if not m["more"] and (A_LETTER.match(m.string, m.start()) or m[1].casefold() in WHOLE_WORD or "." in m[0] and m[1].casefold() in SMALL | {"go", "so", "he", "you", "the", "and", "how"}) else "", said))
+    title, place = A_TITLE.search(said), A_PLACE.search(said)
+    end = title.end() if title else len(said)
+    if title:                                   # "play play play the next song"
+        said, end = said[:title.start()] + title[1] + said[title.end():], title.start() + len(title[1])
+    named = place.end() if place else end       # "open Go Go Curry"
+    return TWICE.sub(lambda m: m[0] if m.start() > named and not JOINT.fullmatch(m[1]) else m[1], said[:end]) + said[end:] + kept
 
 
 # Taking back in other words than a stop: "scratch that", "no, forget the form", "actually, open the calculator instead".
@@ -1280,7 +1344,7 @@ DOUBLED = re.compile(r"\b(\w[\w']*(?: [\w']+){0,2})(?: \1\b)+")
 
 
 def is_stop(text):
-    text = steady(text)
+    text = steadied(steady(text))
     said = " ".join(clean(text))
     if STOP.match(said) or tongue.stops(text):
         return True

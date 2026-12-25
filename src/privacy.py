@@ -626,7 +626,7 @@ class Privacy:
                     held.append("system.json")
             elif name == "listen":
                 a.forget()
-            elif name in ("inbox", "hearsay", "captions"):
+            elif name in ("inbox", "hearsay", "captions", "headings"):
                 a.forget()
             elif name == "trail":
                 a.lists = {k: x for k, x in a.lists.items() if x.when < since}        # the results he looked at

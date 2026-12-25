@@ -18,7 +18,7 @@ def session(best=True):
                       pending=None, active=None, trying="", head=None, jobs=queue.Queue(), lane=threading.RLock(), ear=now, wrote=now - 1, closed=now, turned=0.0, silenced=(0.0, ""), outcome=None, alone=False, claim=None,
                       phrase=0, began=None, near=0.0, recent=[], tried="", epoch=1, got_for=("", []), last=None, ears=N(best=best, far=N(failed=None) if best else None, talking=False, level=1.0, model=1), log=lambda kind, **k: ran.append((kind, k)))
     s.without.side_effect = s.meant.side_effect = lambda t: t
-    for quiet in "played rung moded quoting ends in_line beside adds far running".split():
+    for quiet in "played rung moded quoting ends in_line beside adds far running may_go_on".split():
         if hasattr(s, quiet): getattr(s, quiet).return_value = False
     s.traced = []; s.push = MagicMock(); s.voice = N(kind='chatgpt', hush=lambda: None); s.lined, s.going, s.quiet, s.raw, s.answered = -99.0, None, None, '', -99.0; s.line = MagicMock(); s.line.about.return_value = False; s.called_off.return_value = None; s.host.doing.return_value = s.host.awaits.return_value = False; s.onto.return_value = []
     return s, ran

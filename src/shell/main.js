@@ -11,7 +11,7 @@ const fs = require('fs'), path = require('path')
 const flag = (name, or) => { const a = process.argv.find(a => a.startsWith(`--${name}=`)); return a ? a.slice(name.length + 3) : or }
 const TEST = process.argv.includes('--test'), PORT = +flag('port', 0), ORIGIN = `http://127.0.0.1:${PORT}`
 const DATA = path.resolve(flag('data', path.join(__dirname, '..', '..', 'data'))), FILE = DATA.endsWith('.json') ? DATA : path.join(DATA, 'shell.json')
-const STAGE = { w: 760, h: 760 }, PAD = 64, ABOVE = 22, EDGE = 8        // PAD: room for the shadow, same number as --shell-pad in preload.js
+const STAGE = { w: 760, h: 760 }, ROOM = 760, PAD = 64, ABOVE = 22, EDGE = 8        // PAD: room for the shadow, same number as --shell-pad in preload.js. ROOM: the stage for a bar of the usual size
 const BLANK = '#00000000', DARK = '#0c0e0a', ICON = path.join(__dirname, 'icon.ico')
 
 let key = '', socket = null, tray = null, capsule = null, panel = null, leaving = false, captured = flag('show-in-captures', '1') !== '0'
@@ -143,6 +143,25 @@ function settle(smooth) {
     if (t === 1) { clearInterval(glide); glide = null }
   }, 8)
 }
+/* He wants the bar bigger: the page draws it so, and the stage it stands on grows with it. Its lower middle stays where it is. */
+let grown = 1
+function growStage(m) {
+  const z = clamp(+m || 1, 1, 2)
+  if (z === grown) return
+  grown = z; STAGE.w = STAGE.h = Math.round(ROOM * z)
+  if (capsule && at) { put(at); settle(false) }
+}
+function growPanel(m) {         // the same words need more room. Back at the usual size it is as it was, unless he has pulled it bigger himself
+  const z = clamp(+m || 1, 1, 2)
+  if (panel.isMaximized() || panel.isMinimized()) return
+  const b = panel.getBounds()
+  if (z === 1) { if (panel.before && same(b, panel.grown)) panel.setBounds(panel.before); panel.before = null; return }
+  const a = screen.getDisplayMatching(b).workArea, w = Math.min(a.width, Math.max(b.width, Math.round(1040 * z))), h = Math.min(a.height, Math.max(b.height, Math.round(720 * z)))
+  if (w <= b.width && h <= b.height) return
+  panel.before ??= b
+  panel.setBounds({ x: clamp(Math.round(b.x + (b.width - w) / 2), a.x, a.x + a.width - w), y: clamp(Math.round(b.y + (b.height - h) / 2), a.y, a.y + a.height - h), width: w, height: h }); panel.grown = panel.getBounds()
+}
+const same = (a, b) => !!b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
 function avoid(q) {
   const b = q && screen.screenToDipRect(null, { x: Math.round(q.x), y: Math.round(q.y), width: Math.max(1, Math.round(q.w)), height: Math.max(1, Math.round(q.h)) })
   block = b ? { x: b.x, y: b.y, w: b.width, h: b.height } : null
@@ -352,6 +371,7 @@ const DO = {
     if (Math.abs(w_ - box.w) > .5 || Math.abs(h - box.h) > .5) { box = { w: w_, h }; if (!glide) settle(!!block) }
     room(); look()
   },
+  grow: (w, m) => { if (w === capsule) growStage(m); else if (w === panel) growPanel(m) },
   solid: (w, m) => { if (w === capsule) { force = m; look() } },
   held: (w, m) => { if (w === capsule) { held = m; if (m) pressed = Date.now(); look() } },
   drag: w => {

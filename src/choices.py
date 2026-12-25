@@ -91,15 +91,30 @@ PARTS = dict(tunes=("Music", "Finds music and plays it, without leaving what you
              gamefeed=("Your numbers in a game", "Health, money and score from Counter-Strike 2 and Dota 2 themselves"),
              handover=("Your part", "Waits while you sign in or type a code, then goes on by itself"))
 PARTS["mailweb"] = "Web mail and calendar", "Finds, answers and clears mail in Gmail or Outlook in the browser, and adds to your calendar. Asks before anything is deleted or ended"
+PARTS["ease"] = "Easier to see, hear and type", "Magnifier, Narrator, contrast, Sticky Keys, the pointer and more of Windows' own, on and off when you say so"
 PARTS["meter"] = "Usage", "Answers how much you used, and sets limits when you say so"      # not in the list above: every lane writes there
 PARTS["pointat"] = "What you point at", "\"Copy this\", \"delete these three\", \"put this there\": it knows where your mouse was at each word. Kept for half a minute, only during a call"
+PARTS["scrolls"] = "Scrolling", "Half a page or three, sideways, or only the sidebar or a list. A little more goes on from there"
 PARTS["react"] = "The right moment", "Presses something the moment it appears, one target after another if you like, and plays 2048"
 PARTS["sums"] = "Sums and dates", "Answers sums, units, dates and the time at once, without a model"
+PARTS["spelling"] = ("Spelling", "Say spell and the letters, or spell mode. Spell that says a word letter by letter")
+PARTS["retouch"] = "Editing by voice", "Select the last sentence, replace Tuesday with Thursday, all caps that. Also while you dictate"
+PARTS["formfill"] = "Forms, field by field", "Next field, what is still empty, or go through this form with me. It never sends the form"
 PARTS["appbook"] = "Knowing your apps", "Pages, searches and shortcuts of certain apps and sites, done at once when you name them"
 
 
+PARTS["pointer"] = ("The mouse by voice", "Say mouse left, then stop, then click. Also drag from here, and where is the mouse")
+PARTS["dwell"] = ("Clicking by resting", "Say click when I rest the mouse, for when you can aim but not press. A small ring fills, then it clicks. Off until you say so")
+PARTS["keys"] = ("The keyboard by voice", "Say press enter, press tab three times or press control shift T. Asks before the same keys as ever")
+PARTS["menuing"] = ("Menus and lists by voice", "Say open the File menu, the third one, right click on a file, or select the first three")
+PARTS["windowing"] = ("Windows by voice", "Say what windows are open, next window, make the window bigger or what is on the taskbar")
+PARTS["headings"] = ("A page by its headings", "Reads out headings, links, buttons and tables, goes to the one you name, and tells you where you are")
 PARTS["notices"] = "What it noticed", "Offers a routine or a time for what you ask for again and again. Never does it by itself"
 PARTS["digits"] = ("Numbers on buttons", "Say show numbers, then click 14. Grid does it where there are no buttons")
+PARTS["barsize"] = "Its own size", "Say make your text bigger, normal size again, or stronger contrast on the bar"
+
+
+PARTS["unhurried"] = "More time to speak", "Waits longer when you pause, once you say give me more time to speak"
 
 
 def part(name):
@@ -1219,6 +1234,35 @@ class Choices:
     def say(self, text):
         self.doing = dict(self.doing or {}, say=text)
         self.show()
+
+    def tune(self, **new):
+        """How fast and how loud it talks, in percent. None: as it is by itself. In force with the next sentence, also in the middle of a call, so nothing is built anew for it.
+        Gives why it could not be written down, if so: then it holds until TerpPilot is closed."""
+        free = self.one.acquire(timeout=3)      # a new part can be on trial for minutes
+        try:
+            now, said, why = parts.now()["voice"], raw(), ""
+            change = lambda v: {**{k: x for k, x in v.items() if k not in new}, **{k: x for k, x in new.items() if x is not None}}
+            try:
+                if said is None or not free:
+                    raise pc.Trouble(f"{parts.FILE.name} has a mistake in it" if free else "another part is just being changed")
+                said["voice"] = change(said.get("voice", {}))
+                parts.read(said=said)
+                before = parts.FILE.read_text("utf-8-sig") if parts.FILE.is_file() else ""
+                text = edited(before, said)
+                if before and text.startswith(OURS) and not before.startswith(OURS):         # his own notes would be lost
+                    shutil.copyfile(parts.FILE, parts.FILE.with_name("setup.before.toml"))
+                pc.keep(parts.FILE, text)
+            except (OSError, parts.Wrong, pc.Trouble) as e:
+                why = str(e)
+            now.update(change({}))              # the same table stays: the voice that talks right now looks into it
+            for k in new:
+                if new[k] is None:
+                    now.pop(k, None)
+        finally:
+            free and self.one.release()
+        if self.server.session:
+            self.server.session.introduce()
+        return why
 
     def put(self, said, redo=()):
         """In force, now and at the next start."""

@@ -87,6 +87,15 @@ In Counter-Strike 2 and Dota 2 it knows your numbers the same way: "How much hea
 - "How many days until Easter?" "What day is March 3rd?" "What's the date in three weeks?" "How long until 5:30?" In English only. The time in other cities, exchange rates and anything about your window go to the model.
 - "What did I say yes to today?" Also "no", "yesterday" and "this week". It says how many, and the last three: the question, and what came of it. In the panel, **History** shows the exact question beside every request, and **What you said yes and no to** lists those of the last seven days, up to 300. What it asked about a private window is not written down, so there it only says that there was a question.
 
+## Without hands, or without the screen
+
+For somebody who cannot use a mouse or keyboard, or does not see the screen well. [The whole guide](HANDSFREE.md) has the setup, everything to say, and what does not work yet.
+
+- "Show numbers." "Mouse left." "Click when I rest the mouse."
+- "Press tab three times." "Hold shift." "Spell T E R P."
+- "What is on the screen?" "Read the headings." "What windows are open?"
+- "Go through this form with me." "Turn on the magnifier." "Give me more time to speak."
+
 ## Pages and searches by name
 
 For some apps and sites it knows the pages, the searches and the shortcuts, so these need no model either. [All it knows by name](KNOWN.md).

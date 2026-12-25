@@ -88,6 +88,11 @@ PAGES = {"windows": "", "pc": "", "computer": "", "display": "display", "screen"
 PLAIN = {"display", "screen", "monitor", "night light", "bluetooth", "sound", "audio", "volume mixer", "wifi", "wi fi", "ethernet", "vpn", "windows update", "mouse", "keyboard", "printer", "power", "battery", "storage", "default app",
          "startup", "startup app", "taskbar", "lock screen", "wallpaper", "windows", "pc", "computer", "microphone", "airplane mode", "touchpad"}      # a site has no page like these, so they can only mean Windows
 OBS = "OBSApp.OBSBasic.controlsDock.OBSBasicControls.controlsFrame."
+HELPS = {"magnifier": "magnifier", "narrator": "narrator", "high contrast": "highcontrast", "contrast theme": "highcontrast", "color filter": "colorfilter", "colour filter": "colorfilter", "caption": "closedcaptioning", "live caption": "closedcaptioning", "captions": "closedcaptioning",
+         "mouse pointer": "mousepointer", "pointer": "mousepointer", "text cursor": "cursor", "visual effects": "visualeffects", "visual effect": "visualeffects", "audio accessibility": "audio", "mono audio": "audio", "keyboard accessibility": "keyboard", "sticky key": "keyboard",
+         "filter key": "keyboard", "toggle key": "keyboard", "mouse key": "mouse"}      # the pages for eyes, ears and hands, see ease.py
+PAGES |= {name: "easeofaccess-" + at for name, at in HELPS.items()}
+PLAIN |= HELPS.keys() | {"accessibility", "text size"}
 LOOKS, SPACES = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops"
 
 
