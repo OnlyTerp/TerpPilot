@@ -795,11 +795,20 @@ def on_page(want, rows, going=False):
     return exact[0] if exact and len(places) == 1 else None
 
 
+KEYS_BEHIND = re.compile(r"\([^()]*\+[^()]*\)\s*\Z")             # "Back to Photos (Alt + Left Arrow)"
+
+
 def own_way(way, rows, app=""):
     """An app that is no browser goes back and forward with a button of its own: Explorer, the Windows settings, Spotify, T3 Code. Only one that is called just that, and only if there is one of it.
-    "Forward" alone sends a mail or a message on in many apps, so that name counts in Explorer only. "Go forward" is clear anywhere."""
+    "Forward" alone sends a mail or a message on in many apps, so that name counts in Explorer only. "Go forward" is clear anywhere.
+    In a German Windows it is called "Zurück". The name that its programmer gave it is the same in every language: these are Explorer's, and those of the apps that are built like the Windows settings of Windows 11 and 10.
+    Explorer in Windows 10 has none. There back, forward and up stand next to each other in this order, and they are the only ones with their keys behind the name."""
     names = [f"go {way}", f"navigate {way}"] + [way] * (way == "back" or app == "explorer.exe")
-    hits = [r for r in rows or [] if r["role"] in ("Button", "SplitButton") and " ".join(words.clean(r.get("label") or "")) in names]
+    inside = {"backbutton", "navigationviewbackbutton", "back"} if way == "back" else {"forwardbutton"} if app == "explorer.exe" else set()
+    able = [r for r in rows or [] if r["role"] in ("Button", "SplitButton")]
+    hits = [r for r in able if " ".join(words.clean(r.get("label") or "")) in names or str(r.get("automation_id") or r.get("hint") or "").lower() in inside]
+    if not hits and app == "explorer.exe" and len(keyed := [r for r in able if KEYS_BEHIND.search(r.get("label") or "")]) == 3:
+        hits = keyed[way == "forward":][:1]
     return hits[0] if len(hits) == 1 and hits[0].get("enabled") is not False else None
 
 
