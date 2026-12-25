@@ -47,6 +47,7 @@ TESTS.append("quiz_test.py")
 TESTS.append("filework_test.py")
 TESTS.append("stepback_test.py")
 ELSEWHERE["board"] = "excalidraw.com in a Chrome"
+TESTS.append("broken_test.py held_habits held_settings half_emoji held_layouts held_calendar full_disk")
 TESTS.append("pointat_test.py")
 ELSEWHERE["drops"] = "Chrome and a hidden desktop"
 ELSEWHERE["yourown"] = "a hidden desktop"
