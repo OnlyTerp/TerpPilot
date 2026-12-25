@@ -61,6 +61,10 @@ button{cursor:default;transition:background .12s,color .12s,transform .12s}butto
 #far{position:absolute;left:54px;right:28px;bottom:5px;height:2px;border-radius:1px;overflow:hidden;background:var(--hair)}#far i{display:block;height:100%;border-radius:1px;background:var(--lime);transition:width .24s var(--ease)}
 /* waiting: only the mark is left, until he speaks or comes near */
 .tiny #row{min-height:42px;padding:0;justify-content:center}.tiny #words,.tiny #time{display:none}
+/* with the mouse on it: what he asked and the steps before the one that stands there now. It is the top row, so the bar grows upwards and no button moves when a step comes in */
+.trailed #cap{grid-template-rows:repeat(5,max-content);grid-template-areas:"trail trail trail" "tools tools tools" "told told told" "row row main" "more more more"}
+#trail{grid-area:trail;list-style:none;padding:13px 18px 0 54px;color:var(--dim);font-size:13px;line-height:19px}#trail li{display:flex;gap:10px}#trail li:not(.did){color:var(--ink)}
+#trail span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#trail em{flex:none;font-style:normal;color:var(--dim)}#trail em.bad{color:var(--red)}
 /* needs a yes */
 #ask{grid-area:more;padding:0 14px 14px}
 #ask p{padding:12px 14px;margin-bottom:10px;background:var(--softer);border-radius:14px;font-size:16px;line-height:23px;max-height:min(186px,calc(var(--room,900px) - 300px));overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap;user-select:text}
@@ -146,6 +150,7 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
  <div id="chips"></div>
  <div id="wrap">
   <section id="cap" data-solid data-drag role="group" aria-label="TerpPilot">
+   <ul id="trail" role="list" aria-label="What was done" hidden></ul>
    <div id="tools" hidden>
     <button class="icon" id="write" aria-label="Type instead" title="Type instead" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="4.2" width="14.4" height="9.6" rx="2.4"/><path d="M5 7.3h.01M8 7.3h.01M11 7.3h.01M13.6 7.3h.01M5.6 10.7h6.8"/></svg></button>
     <button class="icon" id="book" aria-label="History, agents and settings" title="History, agents and settings"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h12M3 9h12M3 13h7"/></svg></button>
@@ -183,7 +188,7 @@ const tip=()=>learned<LESSONS?'Try \u201c'+trying+'\u201d':'';
 let yours='';       // what only he can do; it stays until it is done
 /* What stands there while nothing goes on. With the microphone open for his start phrase it says so, all the time. */
 const byHand=()=>quiet||deaf||how==='none',calm=()=>quiet?'Silent':waiting&&!pc?muted?'Muted':'Say \u201c'+phrase+'\u201d':'Terp',resting=()=>text[0]==='Terp'||!!calmed&&text[0]===calmed;let calmed='';
-function rest(){calmed=calm();if(fix)return;if(yours)return say(yours,'','it');if(done){done=false;return say('That\u2019s it. Ask \u201cwhat can you do?\u201d anywhere.','','it')}const t=tip();if(!t)say(live()?'':calmed,'','quiet');else say(t,live()?'':waiting&&!muted?'Say \u201c'+phrase+'\u201d, then that':byHand()?writeKey?'Press '+writeKey+' and write it':'Click Type and write it':keyName?'Press '+keyName+', then say it':'Click Talk, then say it','tip')}
+function rest(){if(!busy)trail=blank();calmed=calm();if(fix)return;if(yours)return say(yours,'','it');if(done){done=false;return say('That\u2019s it. Ask \u201cwhat can you do?\u201d anywhere.','','it')}const t=tip();if(!t)say(live()?'':calmed,'','quiet');else say(t,live()?'':waiting&&!muted?'Say \u201c'+phrase+'\u201d, then that':byHand()?writeKey?'Press '+writeKey+' and write it':'Click Type and write it':keyName?'Press '+keyName+', then say it':'Click Talk, then say it','tip')}
 let text=['Waking up',''],kind='quiet',time='',width=0,next=null;     // kind: you = his words, it = its own, quiet = in passing
 function say(line,sub='',as='',took='',partly){if(holding){next=[line,sub,as,took];return paint()}         // the question stays word for word until it is answered; what happened meanwhile comes after it
  if(as!=='it'||!live())ended='';        // in a call its voice says the same thing in other words
@@ -224,7 +229,7 @@ function paint(){
  const state=holding?'ask':flash==='stopped'?'stopped':busy?'working':way==='hold'?'stopped':mood==='broken'&&!fix?heals?'heals':'broken':yours?'yours':live()||own||catching?'on':'off';
  const end=!(typing&&$('box').value)&&!busy&&!holding&&!own&&!catching&&!yours&&state!=='broken'&&way!=='hold'&&way!=='dictate'?ended:'';if(end)$('ends').firstChild.setAttribute('d',SHAPE[end]);
  const idle=live()&&!busy&&!holding&&way!=='hold'&&!text[0]&&!typing,awaits=waiting&&!pc&&!muted,tiny=(idle||full&&awaits&&(resting()||kind==='tip')&&!busy&&!holding&&!typing)&&!over&&!ringer,main=!holding&&!tiny&&(!!busy||!!yours||!live()&&(mood!=='broken'||!!fix||cure||retry)||typing),line=text[0]||(keyed&&muted&&keyName?'Hold '+keyName+' to talk':muted?'Muted':'Listening');
- const spoken=kind==='you'||kind==='it',tools=over&&!holding,rings=!!ringer&&!holding,inline=tools&&!rings&&!typing&&!spoken&&!busy&&!text[1]&&wide(line,15)<130&&!stacked;stacked=!!over&&(stacked||tools&&!inline);
+ const spoken=kind==='you'||kind==='it',tools=over&&!holding,rings=!!ringer&&!holding,inline=tools&&!rings&&!typing&&!spoken&&!busy&&!text[1]&&!trailed(tools).length&&wide(line,15)<130&&!stacked;stacked=!!over&&(stacked||tools&&!inline);
  /* at rest and without a call it has no business over a film or a game: gone until the key, or until there is something to tell */
  const away=full&&!awaits&&!yours&&!ringer&&!live()&&!own&&!busy&&!holding&&!typing&&!cur&&!inked&&!hears.text&&mood!=='calling'&&(kind==='quiet'||kind==='tip'||mood==='broken');$('wrap').hidden=$('chips').hidden=away;
  if(inked&&!holding){wipe.classList.toggle('left',screenX+innerWidth/2+310>screen.availLeft+screen.availWidth);wipe.isConnected||(window.shell?$('wrap').append(wipe):$('chips').prepend(wipe))}else wipe.remove();
@@ -233,6 +238,7 @@ function paint(){
  const swap=inline&&!live()&&resting();        // resting: the two buttons take the place of the name, so Talk stays under the mouse that is on its way to it
  $('cap').ariaLabel='TerpPilot, '+(end?SAYS[end]+', ':'')+(muted?'muted':{ask:'needs your yes or no',yours:'waits for you',working:'working',stopped:way==='hold'?'on hold':'stopped',broken:'not running',heals:'waiting for the internet',on:own?'dictating':'listening',off:awaits?'waiting for '+phrase:'no call'}[state]);
  B.className=[state,end&&'ended '+end,awaits&&'waits',tools&&'near',(kind==='quiet'||idle)&&'quiet',muted&&'muted',tiny&&'tiny',main&&'acts',typing&&!busy&&'typed',rings&&'rings',inline&&'inline',keys&&'keys',mood==='broken'&&'why',holding&&big&&'big',rings&&quiet&&'seen'].filter(Boolean).join(' ');
+ steps(tools);
  $('tools').hidden=!tools;$('mute').hidden=$('end').hidden=!live();$('ask').hidden=!holding;$('rang').hidden=!rings;$('by').textContent=!byHand()?'':typing?'Alt + O or Alt + S':writeKey?writeKey+', then Alt + O or Alt + S':'';$('type').hidden=!typing||holding;$('words').hidden=typing&&!holding||swap;$('write').setAttribute('aria-pressed',typing);
  const m=$('main');m.hidden=!main;m.textContent=busy?'Stop':typing&&ready?'Send':yours?'Stop':own?'Done':fix?'Sign in':retry?'Try again':helps()?helper(helps()):cure?'Settings':byHand()?'Type':'Talk';m.disabled=!fix&&!cure&&!own&&!live()&&!busy&&!yours&&!retry&&(!ready||mood==='calling')||stopping();
  $('time').textContent=typing||holding?'':time;$('sub').textContent=text[1]+(detail&&over&&mood==='broken'?'\n'+detail:'');if(holding)weigh();
@@ -271,6 +277,21 @@ function lined(rows){const at=now(),n=rows.length;queue.replaceChildren(...rows.
   b.className='chip';b.dataset.solid='';w.textContent=(!i?'Next: ':n>2?`Then (${n-1} more): `:'Then: ')+r.text;e.textContent='Skip';s.append(w);b.append(dot(''),s,e);b.title=b.ariaLabel=`Waits: ${r.text}${i&&n>2?`, and ${n-2} more`:''}. Click to skip it`;
   b.onclick=()=>{if(now()-at>400)send({t:'skip',id:r.id,text:r.text})};return b}));paint()}
 function ink(on){clearTimeout(wiping);if(inked!==on){inked=on;paint()}}
+/* What was asked and what was done for it, for whoever comes with the mouse. Only what stood on the bar itself, only of this one request, and gone once the bar rests again.
+   Several beginnings and ends come for one step (doing: begun), and they are one row. */
+const KEEP=3,blank=()=>({ask:'',rows:[],n:0,over:false});let trail=blank();
+function begun(t){if(trail.over||trail.ask&&(!busy||!t.startsWith(trail.ask)))trail=blank();trail.ask=t}      // the first steps of a short command can be there before its words are; and he may still add some
+function stepped(m){if(trail.over||!busy&&trail.ask)trail=blank();const all=trail.rows,was=all[all.length-1],bad=m.ok===false;
+ if(was&&was.doing&&(was.doing==='save'||was.doing===(m.do||m.doing)))all.pop(),trail.n--;
+ const same=all[all.length-1];if(same&&same.text===m.text&&same.bad===bad&&!same.doing&&!m.doing)return same.times++;
+ all.push({text:m.text,bad,times:1,doing:m.doing||''});trail.n++;if(all.length>KEEP+1)all.shift()}
+/* The step that stands there now is not said twice, unless there is more to say about it. */
+function trailed(near){if(trail.over&&(kind==='you'||eyes||way))trail=blank();if(!near||typing||holding||ringer||way)return[];
+ const all=trail.rows,end=all[all.length-1],rows=(end&&end.text===text[0]&&!end.bad&&end.times<2?all.slice(0,-1):all).slice(-KEEP),left=trail.n-rows.length-(rows.at(-1)===end?0:1);
+ const out=rows.map(r=>['did',r.text,r.bad?'failed'+(r.times>1?' \u00d7'+r.times:''):r.times>1?'\u00d7'+r.times:'',r.bad]);if(trail.ask&&trail.ask!==text[0])out.unshift(['',trail.ask,left>0?left+' earlier':'']);return out}
+function steps(near){const box=$('trail'),rows=trailed(near);if(rows.length&&!box.hidden&&document.querySelector('.chip:hover,#dot:hover'))return B.classList.add('trailed');       // what stands over the bar would move under the mouse that is on it
+ B.classList.toggle('trailed',!!rows.length);box.hidden=!rows.length;const sig=JSON.stringify(rows);if(box.sig===sig)return;box.sig=sig;
+ box.replaceChildren(...rows.map(([as,t,tag,bad])=>{const li=document.createElement('li'),a=document.createElement('span');li.className=as;a.textContent=t;li.append(a);if(tag){const e=document.createElement('em');e.textContent=tag;if(bad)e.className='bad';li.append(e)}return li}))}
 /* While he types: the work that is going on, or else the last answer, until it is old */
 function above(){const fresh=answer&&now()-answer.at<120000,note=quiet&&late&&now()-late.at<120000&&!(answer&&answer.at>late.at),       // nobody says a note or some news aloud, so with Silent on it shows over the box as well
   [a,b]=!typing||holding?[]:!ready?text[1]?text:['',text[0]]:busy?[wanted===text[0]?'':wanted,text[0]]:note?['',late.text]:fresh?[answer.ask,answer.text]:[],box=$('told');
@@ -352,10 +373,10 @@ function on(m){counted(m);switch(m.t){
  case'saying':if((!live()||way||m.quiet)&&!holding){late={text:m.text,at:now()};say(m.text,'','it')}break;
  case'mode':way=m.to;if(apart!==(way==='hold'&&!!m.here)){apart=!apart;voiced()}if(!take(way==='dictate'||way==='count'&&!!(pc&&pc.getSenders),m))break;hear();B.dataset.way=way;if(way==='hold')say('On hold','Say \u201cI\u2019m back\u201d','quiet');else if(m.text)say(m.text,m.sub??'','','',way==='count'&&A.mode==='text');else if(!holding)rest();break;      // the count comes as a sentence of its own, and the reader need not have both
  case'job':blip();flash='';if(!busy)wanted=m.text;mine=m.text===wrote;if(live())keepIt(m.text);      // also what he said: a misheard one is quicker to mend than to say again
-  if(!busy){busy='working';since=now()}from=turn;asked={text:plain(m.text),at:now()};say(m.text);break;
- case'working':wanted=m.text;busy='working';since=now();say(m.text);break;
+  if(!busy){begun(m.text);busy='working';since=now()}from=turn;asked={text:plain(m.text),at:now()};say(m.text);break;
+ case'working':begun(m.text);wanted=m.text;busy='working';since=now();say(m.text);break;
  case'thinking':busy='thinking';say(m.web?'Checking the web':m.picture?'Looking at it':'Thinking it through','','',time);break;
- case'step':if(!holding)say(m.text,'','',time);break;
+ case'step':if(!holding)stepped(m),say(m.text,'','',time);break;
  case'bulk':if(!holding)say(m.text,m.item||'','',time);break;
  case'guide':if(m.do==='step'&&!holding)say(m.say,m.done?'Done':'Step '+m.n+(m.of?' of '+m.of:''));break;
  case'habit':if(['run','ran','fired','missed','lost'].includes(m.do)&&m.text&&!holding){if(!m.do.startsWith('r'))late={text:m.text,at:now()};say(m.text,m.do==='run'&&m.of?`Step ${m.step} of ${m.of}`:'')}break;
@@ -364,7 +385,7 @@ function on(m){counted(m);switch(m.t){
  case'stopping':flash='stopped';say('Stopping');break;
  case'ring':if(!m.on){chime();say(m.text);break}if(!ringer||ringer.text!==m.text){asking=now();host.front()}ringer={at:0,n:ringer&&ringer.text===m.text?ringer.n:m.quiet?1:0,skipped:0,text:m.text,alarm:m.alarm,end:now()+1000*m.loud};$('bell').textContent=m.text;if(!A.mode)$('aloud').textContent=m.text;else if(!live()||A.mode==='text')tellReader(m.text,true);strike();paint();break;
  case'rung':ringer=null;if(m.text&&!holding&&!busy)say(m.text,'','quiet');else paint();break;
- case'note':if(!holding&&!busy){late={text:m.text,at:now()};if(m.page)offer(m.text,m.page);say(m.text,'','quiet')}break;
+ case'note':if(!holding&&!busy){trail=blank();late={text:m.text,at:now()};if(m.page)offer(m.text,m.page);say(m.text,'','quiet')}break;
  case'hold':{const here=has(),made=!!m.head,p=m.many||made?null:/^Press ([^"]+?): ([^"][\s\S]*)$/.exec(m.what),q=m.many||made?'':p?p[2]:quoted(m.what);     // what it does, to whom and where under the question; what goes out, all of it, in the box
   const h=(m.who?m.who+': ':'')+(made?m.head:m.many?m.what+'?':p?'Press '+p[1]+'?':head(m.what,m.told?'\u2026':'this')),lines=m.lines||[],first=x=>/^(?:To|Cc|Bcc|Subject|Title)\b/i.test(x);
   holding=false;hand=m.press||false;if(!m.again&&!m.quick)next=null;asking=now();close();host.front();facts=[m.quick&&'That was quick. Read it first',m.by,made?(m.sub||[]).map(x=>/[\u0590-\u08ff]/.test(x)?'\u2068'+x+'\u2069':x).join(' \u00b7 '):[m.cost?m.does+', '+m.cost:m.does,m.to&&'To '+m.to,m.place].filter(Boolean).join(' \u00b7 ')].filter(Boolean).join('\n');         // by: who is behind it, first and on a line of its own
@@ -377,7 +398,7 @@ function on(m){counted(m);switch(m.t){
   say(h,'');holding=true;aim(here||!!m.again);mark();lay=mouse;rested();if(A.mode&&!keys&&!(live()&&!way&&A.mode==='voice'))tellReader(spokenCard(),'card');$('line').scrollTop=$('item').scrollTop=0;more()}break;
  case'press':if(holding){hand=m.how||true;aim(keys)}break;
  case'held':if(!holding)break;holding=false;mark();if(ringer)asking=now();{const k=keys;keys=false;if(way==='hold')on({t:'mode',to:way,here:apart});else if(next)say(...next);else if(m.yes)say(text[0].replace(/\?$/,''),'',busy?'':'quiet',busy&&time),A.mode&&clearTimeout(reading);else say(m.gone?'Answered over there':'Left it','','quiet');if(k)typing?$('box').focus():back()}break;
- case'result':busy='';from=turn;answer={ask:wanted,text:m.text.replace(/^Done: /,''),at:now()};{const s=(m.ms/1000).toFixed(1)+' s';flash=m.status==='stopped'?'stopped':'';if(flash)setTimeout(()=>{flash='';paint()},1800);
+ case'result':trail.over=true;busy='';from=turn;answer={ask:wanted,text:m.text.replace(/^Done: /,''),at:now()};{const s=(m.ms/1000).toFixed(1)+' s';flash=m.status==='stopped'?'stopped':'';if(flash)setTimeout(()=>{flash='';paint()},1800);
   if(m.status==='done'&&/^Done: /.test(m.text))say(cap(m.text.slice(6)),'','quiet',s);else if(m.status==='turn')rest();else if(!live()||m.status==='stopped')say(m.text,m.status==='ask'&&!live()&&writeKey?writeKey+' to answer':m.by||'','it');else{time=s;last=now();paint()}}outcome(m);if(eyes)watch();break;
  case'ended':if(m.why)hang(m.why,m.kept);break;
  case'work':if(m.do==='card')worker(m);break;
@@ -589,7 +610,7 @@ async function plugged(ask=!test){if(!ask)return;const was=deaf;deaf=!(await nav
 if(navigator.mediaDevices){navigator.mediaDevices.addEventListener('devicechange',changed);navigator.mediaDevices.addEventListener('devicechange',()=>plugged().catch(none));plugged().catch(none)}
 function end(){send({t:'end'});hang()}
 function recall(...how){const k=keyed,m=muted;hang(...how);keyed=k;call(m)}      // somebody who holds the key, or had muted it, does not find the microphone open afterwards
-function hang(why,kept){if(!kept){busy='';count=null;holding=keys=false}if(pc)shy=muted||keyed;if(muted)host.muted(false);muted=keyed=waiting=catching=false;flash='';way='';from=turn=0;B.dataset.way='';$('mute').setAttribute('aria-pressed','false');$('slash').setAttribute('visibility','hidden');
+function hang(why,kept){if(!kept){trail=blank();busy='';count=null;holding=keys=false}if(pc)shy=muted||keyed;if(muted)host.muted(false);muted=keyed=waiting=catching=false;flash='';way='';from=turn=0;B.dataset.way='';$('mute').setAttribute('aria-pressed','false');$('slash').setAttribute('visibility','hidden');
  shut();own=aside=apart=false;if(pc){pc.sound&&(pc.sound.srcObject=null);const p=pc;pc=null;p.close()}mouth=null;mood=ready?'idle':'warming';if(why)happened(why);else if(!kept||!busy&&!holding)say(ready?calmed=quiet?'Silent':'Terp':'Waking up','','quiet');else paint();setTimeout(arm)}
 /* speech made on this PC, one sentence after the other. The moment you talk it is quiet; if that was only a cough, it goes on from a little before */
 let how='',out=null,line=Promise.resolve(),round=0,play=null,held=false,wake=.04,fooled=0;
