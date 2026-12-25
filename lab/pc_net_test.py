@@ -78,6 +78,11 @@ def script():
             got = [t._pool._proxy_url for t in b.client._client._mounts.values() if t]; check(f"  and {b.where if hasattr(b, 'where') else 'Anthropic'} with a key goes through it", got and got[0].port == at, got); b.kill()
         n = len(asked); parts.door("api.anthropic.com", 443); check("  the script is not run for every look", len(asked) == n, asked)
         check("a host it lets through goes straight there, and so does this PC", parts.door("straight.example", 443) == ("straight.example", 443) and parts.proxy("127.0.0.1", 80) == "", parts.door("straight.example", 443))
+        check("  nor does this PC under its other number", parts.proxy("::1", 80) == "" and parts.door("::1", 11434) == ("::1", 11434), parts.door("::1", 11434))
+        os.environ["ANTHROPIC_BASE_URL"] = "http://localhost:4000"; b = brain.AnthropicBrain("claude-x", "You plan.", "PC_NET_KEY"); del os.environ["ANTHROPIC_BASE_URL"]
+        got = [t for t in b.client._client._mounts.values() if t]; check("Anthropic's address is one on this PC: the key does not go to the company's proxy", not got, got); b.kill()
+        parts.KEPT.clear(); slow[0] = .5; says["AutoConfigURL"] += "?three"; got = []; every = [threading.Thread(target=lambda: got.append(parts.door("api.anthropic.com", 443))) for _ in range(3)]
+        [(t.start(), time.sleep(.05)) for t in every]; [t.join() for t in every]; check("three ask at once while the script is fetched: each is told the proxy", got == [("127.0.0.1", at)] * 3, got)
         parts.KEPT.clear(); slow[0] = 5; says["AutoConfigURL"] += "?home"
         with swapped(parts, RUN=.5): t = time.time(); got = parts.door("api.anthropic.com", 443); check("the script cannot be reached: straight there, and nobody waits long", got == ("api.anthropic.com", 443) and time.time() - t < 2, (got, time.time() - t))
         parts.KEPT.clear(); slow[0] = 0; gate.close(); check("the proxy it names is gone: Claude Code is not told", parts.way_out() == {}, parts.way_out())

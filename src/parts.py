@@ -195,9 +195,13 @@ def cloud(m):
     return m["use"] == "local" and bool(re.search(r"(?i)[:-]cloud$", m.get("model", "")))
 
 
+def here(host):
+    return host in ("127.0.0.1", "localhost", "::1")
+
+
 def at_home(m):
     """Does this model run on this PC itself, not just on one nearby?"""
-    return (urlsplit(m.get("address", "")).hostname or "") in ("127.0.0.1", "localhost", "::1")
+    return here(urlsplit(m.get("address", "")).hostname or "")
 
 
 def stays(setup=None):
@@ -323,8 +327,10 @@ SCRIPT, KEPT, RUN = r"Software\Microsoft\Windows\CurrentVersion\Internet Setting
 
 def scripted(host, port=443):
     """The proxy for this host on a PC where a script says which one (a PAC file, as many companies have it), or "". Windows fetches and runs the script itself, as it does for a browser.
-    At home the company's script cannot be reached, and finding that out takes long, so nobody waits for more than a moment."""
+    At home the company's script cannot be reached, and finding that out takes long, so nobody waits for more than a moment. This PC itself is never asked for through a proxy, whatever the script says."""
     import threading, time, winreg
+    if here(host):
+        return ""
     try:
         key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, SCRIPT)
         try:
@@ -336,14 +342,15 @@ def scripted(host, port=443):
     if not script.lower().startswith(("http://", "https://")):
         return ""
     ask = script, host, port
-    said, at = KEPT.get(ask, ("", 0))
+    said, at, t = KEPT.get(ask, ("", 0, None))
     if time.monotonic() - at > 60 or not at:
         def run():
-            KEPT[ask] = by_script(script, f"{'https' if port == 443 else 'http'}://{host}{'' if port in (80, 443) else f':{port}'}/"), time.monotonic()
-        KEPT[ask] = said, time.monotonic()         # whoever asks meanwhile takes the last answer
-        t = threading.Thread(target=run, daemon=True)
+            KEPT[ask] = by_script(script, f"{'https' if port == 443 else 'http'}://{host}{'' if port in (80, 443) else f':{port}'}/"), time.monotonic(), None
+        t, at = threading.Thread(target=run, daemon=True), time.monotonic()
+        KEPT[ask] = said, at, t
         t.start()
-        t.join(RUN)
+    if t:                       # also for who asks meanwhile: at the start several do at once, and "no proxy" would send them where nobody answers
+        t.join(max(0, at + RUN - time.monotonic()))
     return KEPT[ask][0]
 
 
@@ -375,7 +382,7 @@ def by_script(script, url):
 def proxy(host, port=443):
     """The proxy on the way to this host, as an address, or "" when it goes straight there: from the variables, from Windows' settings, or from the script that stands in them."""
     import urllib.request
-    if at_home(dict(address=f"//{host}")):
+    if here(host):
         return ""
     way = urllib.request.getproxies().get("https" if port == 443 else "http", "")
     if way:
