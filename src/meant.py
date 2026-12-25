@@ -24,6 +24,7 @@ OWN = dict(to=r"(?:talk|speak|spoke|listen|refer|reply|write|wrote|belong|forwar
 def twice(m):
     """The the plan. But "so do I, I think", "who do I talk to to cancel it", "he got an A, a B" and "my, my" are no slips."""
     word, comma, before, after = m[1].casefold(), "," in m[0], m.string[max(0, m.start() - 40):m.start()].casefold(), m.string[m.end():m.end() + 12].casefold()
+    before = re.sub(r"\b(?:item|bullet|point)[,.] (?=\w+ $)", ". ", before)          # "next item, and we, we went": the item begins there
     said = re.search(r"([\w'\u2019]+) $", before)
     said, start = said[1] if said else "", not before.strip() or before.rstrip()[-1] in ".!?;:"
     if re.match(r"-\w", after):                                     # "go to to-do lists"

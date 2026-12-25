@@ -21,7 +21,7 @@ SCALE = "(?:" + "|".join(SCALES) + ")"
 TWO = rf"(?:{TEN}(?:[- ]{ONE}\b)?|{TEEN}|{ONE})"                                     # one to ninety-nine
 ANY = rf"(?:{TEN}|{TEEN}|{ONE}|zero|hundred|{SCALE})"
 # Any row of number words. Whether it is one number is for value() to say: "twenty five fifteen" is none, and stays.
-CARD = rf"(?:(?:a(?= (?:hundred|{SCALE})\b)|{TEN}|{TEEN}|{ONE}|zero)\b(?:[- ](?:(?:(?<=hundred )|(?<=thousand )|(?<=llion ))and )?{ANY}\b)*)"
+CARD = rf"(?:(?:a(?= (?:hundred|{SCALE})\b)|{TEN}|{TEEN}|{ONE}|zero)\b(?:[- ](?:(?:(?<=hundred )|(?<=thousand )|(?<=llion ))and )?{ANY}\b){{0,24}})"
 D = rf"(?:{ONE}|zero|oh)"
 TAIL = rf"(?:{D}\b(?: {D}\b)*|{TWO}\b)"                                              # what follows "point": "one four" and "twenty five"
 QTY = rf"(?:{CARD}(?: point {TAIL}| and (?:a|one) half\b| and (?:a|one) quarter\b| and three quarters\b)?(?: {SCALE}\b)?)"
@@ -39,6 +39,7 @@ FREE = rf"(?=\s*(?:[.,;:!?)\"\u201d\u2014\n]|$)|\s+(?:and|or|to|until|till|from|
 
 FREE_SUM = FREE.replace("and|or|", "and|or|per|each|a|an|", 1)
 BEFORE = re.compile(rf"(?:\b(?:{ANY}|point|oh|double|triple)(?: (?:and|or|to|by))?[ -]|\d(?: [AP]M)? )$", re.I)
+HEADING = re.compile(r"\b(?:heading (?:level )?(?:one|two|three)|(?:bullet|sub|next)[ -]?point|check ?box) $", re.I)         # that number is the size of the heading, and that point is no decimal one
 BEHIND = re.compile(rf"[ -](?:(?:{ANY}|{ORD}|double|triple)\b|(?:oh|point) {ANY}\b|something|odd|ish\b|fold\b)", re.I)
 POINT = re.compile(r"\b(?:at|from|to|this|that|any|every|than|only|not|by|on|the|up|make|made|makes)(?: about)? $", re.I)       # "at one point five people left"
 START = re.compile(r"(?:^|[.!?]|\n|\n-)[\s\"'(\u201c]*$")
@@ -140,7 +141,7 @@ def swap(rule, make, text):
     """Like re.sub, but where make() says None the text stays, and what comes one word later gets its turn."""
     out, last, at = [], 0, 0
     while m := rule.search(text, at):
-        new = None if BEFORE.search(text[max(0, m.start() - 20):m.start()]) or re.match(r"one point\b", m[0], re.I) and POINT.search(text[max(0, m.start() - 20):m.start()]) else make(m)
+        new = None if BEFORE.search(text[max(0, m.start() - 20):m.start()]) and not HEADING.search(text[max(0, m.start() - 24):m.start()]) or re.match(r"one point\b", m[0], re.I) and POINT.search(text[max(0, m.start() - 20):m.start()]) else make(m)
         if new is None:
             at = re.compile(r"\w+|\W").match(text, m.start()).end()
             continue
@@ -158,8 +159,8 @@ SURE = "com|org|edu|gov|io|dev|app|ai|uk|de|fr|es|pt|nl|eu|ca|au|info|biz|tv|tes
 RISKY = "net|it|me|us|no|be|in|at|to|so"                         # these are words too, so they need a sign that an address is meant: "put a dot in"
 FILES = "py|js|ts|html|css|json|txt|md|pdf|docx|xlsx|pptx|csv|png|jpg|jpeg|svg|exe|zip|toml|yaml"
 LINK = r"(?:dash|hyphen|underscore|dot|plus)"
-HOST = rf"[a-z\d]+(?:-[a-z\d]+)*(?: (?:dash|hyphen) [a-z\d]+)*(?:(?: dot |\.)[a-z\d-]+(?: (?:dash|hyphen) [a-z\d-]+)*)*?(?: dot |\.)(?:{SURE}|{RISKY})\b(?:(?: dot |\.)(?:uk|au|br|nz|jp)\b)?"
-MAIL = rule(rf"(?<![\w@.])(?P<me>[a-z\d]+(?:[._+-][a-z\d]+)*(?: (?:dash|hyphen|underscore|dot|plus) [a-z\d]+)*(?P<n>(?: (?:{TWO}|zero|oh)\b)+)?) (?P<at>at|at[- ]sign) (?P<host>{HOST})(?![\w@])")
+HOST = rf"[a-z\d]+(?:-[a-z\d]+)*(?: (?:dash|hyphen) [a-z\d]+)*(?:(?: dot |\.)[a-z\d-]+(?: (?:dash|hyphen) [a-z\d-]+)*){{0,8}}?(?: dot |\.)(?:{SURE}|{RISKY})\b(?:(?: dot |\.)(?:uk|au|br|nz|jp)\b)?"
+MAIL = rule(rf"(?<![\w@.])(?P<me>[a-z\d]+(?:[._+-][a-z\d]+)*(?: (?:dash|hyphen|underscore|dot|plus) [a-z\d]+){{0,8}}(?P<n>(?>(?: (?:{TWO}|zero|oh)\b){{1,24}}))?) (?P<at>at|at[- ]sign) (?P<host>{HOST})(?![\w@])")
 MAIL_CUE = re.compile(r"\b(?:e-?mail(?: address)?|mail|address|write|cc|bcc|contact|reach|send(?: (?:it|this|that|them))?|forward(?: (?:it|this|that|them))?|invite|account|log ?in)(?: (?:is|was|to|at|as|with|address|me|him|her|us|them))*[:,]? $|\bto $", re.I)
 NOBODY = re.compile(r"(?:me|us|him|her|it|them|you|this|that|these|those|here|there|is|are|was|were|be|look|looks|shop|meet|buy|bought|work|works|read|see|saw|find|found|visit|check|sign|up|in|out|on|log|order|watch|listen|start|apply|register|join|book|stay|go|live|stop|online|store|site|website|page|more|info|details|free|help|support team|people|and|or|not|now|today|one|sale|time|stuff|things|job|account|\w+(?:ing|ed|able|ly))$", re.I)
 WEB = rule(rf"(?<![\w@.,-])(?P<pre>(?:https?(?: colon |:)(?:(?: ?(?:forward )?slash){{2}} |//))?(?:(?:www|w w w)(?: dot |\.))?)(?P<host>{HOST})(?P<path>(?: (?:forward )?slash(?: (?!(?:and|or|slash|forward)\b)[a-z\d]+(?: {LINK} [a-z\d]+)*)?|/[\w./-]*)*)(?![\w@])")
@@ -315,7 +316,7 @@ def at_time(m):
 # ---- money, percent, units ----------------------------------------------------------------
 SIGN = dict(dollar="$", euro="\u20ac", pound="\u00a3")
 RANGE = rf"(?:(?P<a>(?>{QTY}))(?P<to> (?:to|or|and|through) ))?(?P<n>{QTY})"
-MONEY = rule(rf"{B}{RANGE}[- ](?P<of>dollar|euro|pound)(?P<s>s?)\b(?:(?P<and> and)? (?P<c>{TWO})\b(?P<cents>[ -](?:cents?|pence|p)\b)?(?(cents)|{FREE}))?(?!['\u2019]s)")
+MONEY = rule(rf"{B}{RANGE}[- ](?P<of>dollar|euro|pound)(?P<s>s?)\b(?! (?:sign|symbol)\b)(?:(?P<and> and)? (?P<c>{TWO})\b(?P<cents>[ -](?:cents?|pence|p)\b)?(?(cents)|{FREE}))?(?!['\u2019]s)")
 CENT = rule(rf"{B}{RANGE} (?P<unit>cents|pence|bucks|yen|rupees|francs|pesos|kron(?:or|er|a)|yuan|won|dirhams?)\b")
 PERCENT = rule(rf"{B}(?P<minus>minus )?{RANGE} per ?cent\b")
 LONG_UNITS = r"(?:(?:kilo|centi|milli)?met(?:er|re)s?|miles?|inch(?:es)?|feet|foot|yards?|acres?|(?:kilo|milli)?grams?|kilos?|pounds?|ounces?|tons?|tonnes?|(?:milli)?lit(?:er|re)s?|gallons?|degrees?|volts?|(?:kilo|mega)?watts?|kilowatt hours?|amps?|(?:kilo|mega|giga)?hertz|(?:kilo|mega|giga|tera)?bytes?|(?:mega|giga)bits?|gigs?|pixels?|calories|decibels?|knots|square (?:feet|met(?:er|re)s|miles|kilomet(?:er|re)s|inches))"
@@ -454,7 +455,7 @@ def age(m):
         return None
     cue = YEAR_CUE.search(before[-20:])
     if said.startswith("two "):
-        return year(said) if cue and not re.search(r"\b(?:of|and|around|before|after) $", before[-10:], re.I) and re.match(FREE, after, re.I) else None      # "in two thousand cases"
+        return year(said) if (cue and not re.search(r"\b(?:of|and|around|before|after) $", before[-10:], re.I) or len(said.split()) > 2 and re.search(r"\b(?:budget|costs|sales|results|plans?|goals?|calendar|forecast|report|numbers|targets?) for $", before[-20:], re.I)) and re.match(FREE, after, re.I) else None      # "in two thousand cases"
     first = said.split()[0].split("-")[0]
     if PRICE.search(before[-25:]) or first == "nineteen" and re.search(r"\b(?:for|at) $", before, re.I) or said in ("twenty twenty", "twenty-twenty") and re.search(r"\b(?:hindsight|vision|sight|foresight)\b", before[-30:], re.I):
         return None
@@ -522,7 +523,7 @@ def plain(m):
 # "Twenty dollars, no, thirty": both are money. Without that the sign would be gone with the first one.
 # "December twenty fifth, no, twenty sixth": the day of that date.
 AGAIN = [(rule(rf"(?P<had>\b(?:{MONTHS}) \d\d?{WRONG})(?P<n>{ORD}){FREE}(?! of\b)"), lambda m: m["had"] + str(nth(m["n"]))),
-         (rule(rf"(?P<had>(?P<sign>[$\u20ac\u00a3])\d[\d,]*(?:\.\d+)?(?: {SCALE})?{WRONG})(?P<n>{QTY}){FREE_SUM}"), lambda m: (n := amount(m["n"])) and m["had"] + m["sign"] + n),
+         (rule(rf"(?P<had>(?P<sign>[$\u20ac\u00a3])\d[\d,]*(?:\.\d+)?(?: {SCALE})?{WRONG})(?P<n>{QTY})(?! (?:and|point)\Z){FREE_SUM}"), lambda m: (n := amount(m["n"])) and m["had"] + m["sign"] + n),
          (rule(rf"(?P<had>\d%{WRONG})(?P<n>{QTY}){FREE_SUM}"), lambda m: (n := amount(m["n"])) and m["had"] + n + "%"),
          (rule(rf"(?P<had>\d (?P<ap>[AP]M){WRONG})(?P<h>{HOUR})\b(?: (?P<m>{MINUTE}))?{FREE}"), lambda m: m["had"] + clock(m["h"], m["m"]) + " " + m["ap"].upper())]
 

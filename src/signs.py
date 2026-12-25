@@ -65,7 +65,7 @@ NAMES = [(re.compile(p, re.I), kind, sign, sure) for p, kind, sign, sure in (   
 NAME = re.compile(rf"([,.]?)([ \t]*)(?:(?<![\w'\u2019-])|(?=[^\w\s]))({'|'.join(f'(?:{p.pattern})' for p, *_ in NAMES)})(?![\w'\u2019]|-\w)([,.]?)", re.I)
 ANY = re.compile(rf"(?:a |an |the )?(?:{'|'.join(p.pattern for p, kind, *_ in NAMES if kind != 'emoji')}|quotes?|commas?|colons?|slash|dash|period)(?!\w)", re.I)
 PAIRED = re.compile(rf"(?:{'|'.join(p.pattern for p, kind, *_ in NAMES if kind != 'emoji')}|quotes?|comma|colon|slash|dash|period) (?:and|or)$", re.I)
-SITE = re.compile(r"((?:[\w-]+\.)+[a-z]{2,}|[\w-]+(?: dot [\w-]+)* dot (?:com|org|net|edu|gov|io|dev|app|ai|eu|uk|test|example))(?!\w)", re.I)
+SITE = re.compile(r"((?:[\w-]+\.)+[a-z]{2,}|[\w-]+(?: dot [\w-]+){0,8} dot (?:com|org|net|edu|gov|io|dev|app|ai|eu|uk|test|example))(?!\w)", re.I)
 AT = re.compile(r"\b(?:look|wave|arrive|stop|point|star|stare|smile|laugh|shout|yell|shoot|glance|aim|good|bad|great)(?:s|p?ed|p?ing|d|ing)?$|\b(?:staring|arriving|waving|smiling|glancing|shot)$", re.I)          # "he looked at sign 4"
 SPACED = split("home work school noon lunch the my our your a an night midnight least")          # "me @ home". Anything else behind an at sign is somebody: "thanks @jane"
 
@@ -162,13 +162,14 @@ def named(text):
         name = " ".join(m[3].split())
         kind, mark, sure = next((kind, mark, sure) for p, kind, mark, sure in NAMES if p.fullmatch(name))
         head, tail = text[:m.start()].rstrip(" ") if m.start() else "", text[m.end():]
-        got = sign(kind, mark, sure, name, head, tail, m[1], m[4])
+        far = 0 if kind == "star" else max(0, len(head) - 200)          # only the words right before it decide. Reading all of a long text again for each name took seconds
+        got = sign(kind, mark, sure, name, head[far:], tail, m[1], m[4])
         if not got:
             at = m.start(3) + 1
             continue
-        head, left, mark, right = got
+        head, left, mark, right = head[:far] + got[0], *got[1:]
         rest = tail.lstrip(" ")
-        if "." in (m[1], m[4]) and left != ". " and kind not in ("emoji", "stops", "tag", "before") and first(rest) in SMALL:
+        if "." in (m[1], m[4]) and "." not in left + right and kind not in ("emoji", "stops", "tag", "before") and first(rest) in SMALL:
             rest = rest[:1].lower() + rest[1:]
         if kind in ("tag", "number", "money") and rest[:1] == mark:             # the listener wrote it as well: "dollar sign $50"
             rest = rest[1:]
@@ -240,7 +241,7 @@ def bracketed(text):
             while open_[-1][0] != shape:
                 open_.pop()
             pre, tail, stop = open_.pop()[1], tail.lstrip(" "), m["post"]
-            stop = "" if stop == "," and pre == "," or stop == "." and tail and not tail[:1].isupper() else stop          # the commas on both sides were the listener's
+            stop = "" if stop == "," and pre == "," or stop == "." and tail[:1].isalnum() and not tail[0].isupper() else stop          # the commas on both sides were the listener's
             new = head + "." * (pre == stop == ".") + SHAPES[shape] + ("" if pre == "." else stop)          # a whole sentence keeps its full stop inside
             tail = (" " if tail and tail[0] not in ".,;:!?)]}\n" else "") + tail
         text, at = new + tail, len(new)
@@ -303,4 +304,4 @@ def put(text):
     for rule, new in EVERYDAY:
         text = rule.sub(new, text)
     text = bracketed(owned(named(text)))
-    return text if text == was else LEAD.sub(KEEP, text)          # signs at the very front would be taken for noise the next time
+    return text if text == was or LEAD.match(was) else LEAD.sub(KEEP, text)          # signs at the very front would be taken for noise the next time
