@@ -1,4 +1,5 @@
 @echo off
+setlocal DisableDelayedExpansion
 rem Starts TerpPilot. Then press Ctrl+Alt+L and talk. With -Repair it first puts back what is missing: src\start.py asks for that, after a Yes
 rem Another Python on this PC may have set these for all of them. The one in here would look for its own parts there, and not start
 set "PYTHONHOME="

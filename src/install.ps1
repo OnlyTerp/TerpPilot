@@ -166,7 +166,7 @@ function Start-Theirs($name, $url, $page, [string[]]$More) {     # somebody else
         Note "$url is saved as $file and runs from there. That can take a minute"
         $script = "$(Get-Content -LiteralPath $file -Raw -ErrorAction SilentlyContinue)"
         $known = @($More | Where-Object { $_ -and $script.Contains("[switch]`$$($_.TrimStart('-'))") })         # one that it does not know would stop it at once
-        $told = @(powershell -NoProfile -ExecutionPolicy Bypass -File $file @known *>&1 | ForEach-Object { "$_" })
+        $told = @(powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $file @known *>&1 | ForEach-Object { "$_" })           # what it asked would not be on the screen, and it would wait for ever
         $told | Set-Content -LiteralPath "$file.txt" -Encoding UTF8
         if (-not (Test-Path -LiteralPath $file) -or (Get-Why ($told -join "`n")) -eq $Stopped) { Warn $Stopped; $script:Blocked = $true }
         $told | Select-Object -Last 12 | ForEach-Object { Note $_ }
@@ -231,6 +231,7 @@ function Start-Python($file) {          # from python.org, and only if its maker
 function Install-Packages([string[]]$What) {        # says what is big, so that nobody thinks it hangs, and everything if it fails
     $all = New-Object 'Collections.Generic.List[string]'
     $null = New-Item -ItemType File -Force $Half
+    $global:LASTEXITCODE = 1            # a program that cannot even start, because a scanner has just taken it, leaves the number of the one before it
     & $Py -m pip install --disable-pip-version-check --progress-bar off @What 2>&1 | ForEach-Object {
         $all.Add("$_")
         if ("$_" -match '^\s*Downloading (\S+?)-\d\S* \((\d[\d.]* MB)\)') { Note "$($Matches[1]), $($Matches[2])" }
@@ -501,6 +502,7 @@ function Test-Health {              # shows what doctor.py says while it says it
     $said = New-Object 'Collections.Generic.List[string]'; $end = $false
     $was = [Console]::OutputEncoding
     try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch {}
+    $global:LASTEXITCODE = 1            # stays if it cannot even start: that is never a "Ready"
     & $Py (Join-Path $Root 'src\doctor.py') | ForEach-Object {
         $said.Add("$_")
         if ("$_" -match '^    (Do this first, for: |All that )') { $end = $true }          # its last words are for somebody who runs it alone. Here the ones below say it
@@ -552,7 +554,7 @@ if ($env:TERPPILOT_STARTS) {         # update.cmd and start.cmd start it themsel
     exit 0
 }
 if (-not $Yes -and (Ask-Yes 'Start it now?')) {
-    try { Start-Process $starts "`"$start`"" -WorkingDirectory $Root -ErrorAction Stop; $goes = $true }
+    try { Start-Process $starts "`"$start`"" -ErrorAction Stop; $goes = $true }         # in this folder already. Said outright, the older PowerShell reads a [ ] in its name as a pattern and finds nothing
     catch { Warn "It did not start: $($_.Exception.Message)" }
 }
 Write-Host ''
