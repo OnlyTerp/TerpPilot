@@ -151,7 +151,7 @@ def the_values():
     for (table, field), choices in parts.CHOICES.items():
         for word in ("", "nonsense", choices[0].upper(), choices[0] + " ", *choices):
             rest = 'model = "m"\naddress = "http://127.0.0.1:1/v1"\n'
-            got = read(f'[{table}]\n{field} = "{word}"\n{rest}')
+            got = read(f'[{table}]\n{field} = "{word}"\n{rest}' + 'use = "api"\n' * (table in ("spare", "helper") and field != "use"))
             if (word in choices) != isinstance(got, dict) or word not in choices and not all(x in str(got) for x in (field, table, *choices)):
                 odd.append((table, field, word, got))
     check("where there is a choice: each one is taken as written, anything else is told what there is", not odd, odd[:2])

@@ -66,7 +66,7 @@ def look(s, doc, many=True, app="notes", style="plain", window_id=7, at_once=Fal
     box = dictate.Box.__new__(dictate.Box); box.window = Fake(at=dict(window_id=window_id), app=app, title="", value_of=lambda row: doc.text, tabs=None)
     box.page, box.el, box.hwnd, box.at_once, box.many, box.style, box.row, box.rich = False, doc, None, False, many, style, dict(role="Edit", id=1, label="Text"), False
     box.here = lambda session: doc.focus; box.hwnd = 55 if many else None        # a usual window that takes lines
-    box.at_once = at_once; box.put = (lambda text: box.swap('', text)) if at_once else lambda text: text and doc.put(text)          # typing nothing leaves what is marked
+    box.at_once = at_once; box.ask = lambda what, a=0, b=0: native.send(55, what, a, b); box.put = (lambda text: box.swap('', text)) if at_once else lambda text: text and doc.put(text)          # typing nothing leaves what is marked
     box.erase = lambda n: doc.put("")
     m = rewrite.Marked.__new__(rewrite.Marked); m.s, m.box, m.window, m.was, m.why, m.held = s, box, box.window, None, "", ""
     spot = m.spot(); m.held = rewrite.tidy(spot.GetText(-1)) if spot else ""; m.text = m.held.strip(); return m

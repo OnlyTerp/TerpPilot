@@ -435,7 +435,7 @@ def session():
     for name, Slow.said, stays in (("the service is too busy and Claude Code still tries again when the minute is over: the new version stays", [again(error_status=529, error="rate_limit")], True), ("  the service is broken: the same", [again(error_status=500, error="server_error")], True),
                                    ("  not a word: that may be its own mistake, so it is taken back", [], False), ("  no connection: the same", [again(error_status=None, error="unknown")], False)):
         (root / ".update/up").unlink(missing_ok=True); swap.write(root / ".update/plan.json", json.dumps(plan)); r, brain.BUSY, Slow.over = None, False, threading.Event()
-        with mock.patch.object(threading.Thread, "join", lambda t, timeout=None: join(t, timeout and min(timeout, 1))):          # the minute is a second here
+        with mock.patch.object(threading.Thread, "join", lambda t, timeout=None: join(t, timeout and min(timeout, 1))), mock.patch.dict(os.environ, TERPPILOT_TRYING="1"):          # the minute is a second here
             try: app.Session(lambda **m: None, None, root / "data/calls")
             except RuntimeError as e: r = str(e)
         Slow.over.set(); check(name, r == ("The brain took too long to start." if stays else "Claude cannot be reached.") and swap.came(root / ".update", plan) is stays, r)

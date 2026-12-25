@@ -131,7 +131,7 @@ class Surf:
         if m and (m[0] != "zoom" and not (m["b"] and number(m["b"]) is None and not re.fullmatch(r"[1-5]\d\d", m["b"]))):
             return go("zoom", to=m["b"] or {"bigger": "in", "larger": "in", "smaller": "out"}.get(m["a"], m["a"]) or "normal")
         if of := manytabs.meant(text):
-            return go("close tabs", of=of)
+            return go("close tabs", of=of, more=True)
         m = TAB.fullmatch(text)
         if m:
             return go("tab", text=m["w"] or m["x"])

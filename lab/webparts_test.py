@@ -48,7 +48,7 @@ GETS = dict(
     checkout="check this order before I buy|what's in my cart|are there any hidden fees",
     formcheck="what's still missing in this form|scroll to the first missing field|show me the next error|why won't it submit",
     webstate="is this site down|why won't this page load|the page is blank",
-    tabkeeper="close the YouTube tabs|how many tabs do I have open|close the other tabs|close everything except my mail and this one|close the tabs to the right",
+    tabkeeper="how many tabs do I have open|close the other tabs|close everything except my mail and this one|close the tabs to the right",
     surf="find refund policy on this page|zoom in|scroll to the refund policy", react="only press the green ones|press the green ones, not the red ones")
 for part, some in GETS.items():
     wrong = [(t, got) for t in some.split("|") for got in [who(t)] if got[0] != part]

@@ -375,7 +375,7 @@ class Session:
             self.ears.up.wait(90)               # nobody else listens, so there is no Talk without them
         if "brain" not in up and "brain" not in broke and not brains.BUSY and parts.now()["brain"]["use"] != "local":         # Claude Code goes on trying in silence for three minutes when it cannot get through, and says so when it is the service that is busy
             broke["brain"] = line.Away(parts.where(parts.now()["brain"]))
-        if isinstance(broke.get("brain"), line.Away):        # that passes. Until then short commands work
+        if isinstance(broke.get("brain"), line.Away) and not os.environ.get("TERPPILOT_TRYING"):        # that passes. Until then short commands work. A new version that is only being tried may be the reason itself, so it is taken back
             over.append("brain")
             self.limited = offline.Limited(self)
             up["brain"] = self.limited.brain
