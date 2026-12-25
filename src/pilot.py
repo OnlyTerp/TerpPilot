@@ -426,7 +426,7 @@ class Window(Fresh):
         """The inside of a window, when next to nothing in it can be read: a drawing program with one field, a tool that only names its panes."""
         r, rows = native.inside(self.at["window_id"]), [e for i, e in self.rows.items() if i not in mute and e["role"] not in FRAME | BOXES and e.get("label") not in CAPTION]
         room, taken = (r[2] - r[0]) * (r[3] - r[1]), sum(f["w"] * f["h"] for e in rows if (f := e.get("frame")))
-        small = room < 240000 * (native.u.GetDpiForWindow(self.at["window_id"]) / 96) ** 2 or native.kind(self.at["window_id"]) == "#32770"       # a message with two buttons has no more to say
+        small = room < 240000 * native.zoom(self.at["window_id"]) ** 2 or native.kind(self.at["window_id"]) == "#32770"       # a message with two buttons has no more to say
         return r if not rows or len(rows) < 4 and taken < .15 * room and not small else None
 
     def look(self):

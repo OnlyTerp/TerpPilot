@@ -100,13 +100,16 @@ def places(w):
         def GetAwarenessFromDpiAwarenessContext(self, x): return self.aware
     class C:                                        # a monitor at 150 %
         def __getattr__(self, name): return getattr(ctypes, name)
-        windll = Fake(shcore=Fake(GetDpiForMonitor=lambda m, kind, x, y: setattr(x._obj, "value", 144) or 0))
+        windll = Fake(user32=ctypes.windll.user32, shcore=Fake(GetDpiForMonitor=lambda m, kind, x, y: setattr(x._obj, "value", 144) or 0))
     real, was = native.u, (native.u, native.c); native.u, native.c = U(), C()
     try:
         plain = native.inside(5); native.u.mirror = True
         check("the inside of a window left of and above the main monitor, also of a mirrored one in Arabic", plain == native.inside(5) == (-1900, -300, -1100, 300), (plain, native.inside(5)))
         grown = []
         for native.u.own, native.u.aware in ((96, 0), (120, 1), (144, 2), (120, 2), (0, 0)): grown.append(native.stretch(5))
+        native.u.own, native.u.aware = 96, 0; it = Window(None, 5, 5); it.rows = {1: dict(role="Text", label="Saved.", frame=dict(x=0, y=0, w=90, h=20)), 2: dict(role="Button", label="Fine", frame=dict(x=0, y=40, w=90, h=30))}; had = []
+        for native.u.wide, native.u.high in ((630, 540), (1500, 900)): had.append(bool(it.paints(())))         # 420 by 360 and 1000 by 600 before Windows enlarges them
+        check("a small message of an old program is not taken for one that paints itself because Windows enlarges it", had == [False, True], had)
         check("a program that only knows the scaling of the main monitor (125 %) is enlarged on one at 150 %, one that knows each is not", grown == [1.5, 1.2, 1.0, 1.0, 1.0], grown)
     finally: native.u, native.c = was
     class Page(sight.Sight):                        # a list with a mark for each line, or whatever stands in "drawn": (words or "", x, y)
