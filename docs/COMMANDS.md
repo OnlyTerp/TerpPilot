@@ -167,6 +167,7 @@ More: [Windows, files and clips](PC.md).
 - "Put this on the left half of my second screen." "Move the diagram to my other screen."
 - "Cut the first ten seconds off my last recording and add subtitles." Needs [ffmpeg](https://ffmpeg.org).
 - "Make three short vertical clips of the best parts with small white subtitles."
+- With [OBS connected](GAMES.md#on-a-stream): "Switch to the BRB scene." "Mute my mic in OBS." "Clip that." "Am I live?" While it records: "Mark that: great fight."
 - "Read this page to me."
 - "Tell me when they say my name." It follows what your PC plays, a meeting for example, and shows on the bar that it does. "Play that again" repeats the last seconds.
 - "Follow this video with me." It plays one step, points at the place in your own window, and goes on when you did it.
