@@ -222,7 +222,7 @@ class Pen:
                 time.sleep(.01)
         except BaseException:
             if aim and mine:                    # he said stop: it goes back to where it was, and so does a list that has scrolled, else another row lies there by now
-                at = aim.home
+                at = aim.aside if aim.lift and aim.lies else aim.home
                 try:
                     aim.back()
                 except comtypes.COMError:       # the page is gone
@@ -248,16 +248,17 @@ class Aim:
     Called with where the hand is, gives where it goes next, or None: let go. place: where the target is by now. inner: a few points from there further into it.
     lift: brings a target that is out of sight into view, once the thing is held, and says whether it is to be seen.
     back: puts a list that has scrolled meanwhile back. home: where it is let go when it is given up. once: he was asked about it, so there is no second try.
+    aside: for a thing that did not even come along (lies): let go where it was pressed, that would be a click on it.
     own: where the thing itself lay. That it looks pressed there is no news of a target beside it."""
 
     def __init__(self, hwnd, start, place, inner, lift=None, own=None):
         self.hwnd, self.start, self.place, self.inner, self.raises, self.goal, self.own = hwnd, start, place, inner, lift, place(), own
         self.begin()
-        self.source, self.back, self.home, self.once = self.look(start), lambda: None, start, False
+        self.source, self.back, self.home, self.aside, self.once = self.look(start), lambda: None, start, start, False
         self.before = None if lift else self.look(self.goal, own)
 
     def begin(self):
-        self.slow, self.there, self.first, self.turn, self.last, self.seen, self.carried, self.gone, self.lift = 0.0, 0.0, 0.0, 0, None, False, False, 0.0, self.raises
+        self.lies, self.slow, self.there, self.first, self.turn, self.last, self.seen, self.carried, self.gone, self.lift = True, 0.0, 0.0, 0.0, 0, None, False, False, 0.0, self.raises
 
     def look(self, at, own=None):
         """The window around this place. own: a part of it that is left blank."""
@@ -290,6 +291,7 @@ class Aim:
                 if now - self.there > 1.5:
                     raise Trouble("I dragged it, but nothing on the page moved")
                 return at
+            self.lies = False
             try:
                 there = self.lift()
             except comtypes.COMError:           # it answers nobody just now
@@ -1195,9 +1197,10 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         if b and effects.icon(b[0][2].get("label") or "") in ("delete", "send", "buy", "post"):
             return f"Drag {a[0][2].get('label') or 'this' if a else 'this'} to {b[0][2]['label']}"
 
-    def nowhere(self, window, start, end):
-        """Where a drag that he said yes to is let go when he stops it after all: where it began, but not when that is a press he has to be asked for. Then close by, where nothing lies."""
-        if not self.meant(window, start, start):
+    def nowhere(self, window, start, end, beside=False):
+        """Where a drag that he said yes to is let go when he stops it after all: where it began, but not when that is a press he has to be asked for. Then close by, where nothing lies.
+        beside: there in any case."""
+        if not beside and not self.meant(window, start, start):
             return start
         r = self.rect(window)
         l, t, r, b = pages.box_of(window.doc) if window.doc else (r.left, r.top, r.right, r.bottom)
@@ -1291,6 +1294,8 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         aim.back = rolled.back
         if asked:
             aim.once, aim.home = True, self.nowhere(window, a, b)
+        if far:
+            aim.aside = self.nowhere(window, a, b, True)
         way = "across" if abs(b[0] - a[0]) > abs(b[1] - a[1]) else "down"
         landed = self.landed(window, row, target, step.get("edge"), way, aim, bool(far))
         pull = far and 14 * native.zoom(window.at["window_id"])         # a page counts in points of its own, and many wait for 8 or 10 of them

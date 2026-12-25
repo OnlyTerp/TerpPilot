@@ -334,6 +334,9 @@ def farhands():
     finally: strokes.picture, strokes.stretch = kept
     check("a PC that is far too busy: nothing is let go on the way, over something else", "put it back" in str(r[0]) and "put it back" in str(r[3]), r); check("  but where it was to go it is", r[1:3] == (None, None), r)
     moves, ends, why = farhand(); check("at 200% the first pull is as long for the page as at 100%", max(y for x, y in moves[:60] if x == 100) == 128, moves[:60])
+    x, y = ends[0]; check("something that cannot be dragged is not clicked by that: it is let go beside it", len(ends) == 1 and not (54 <= x <= 146 and 74 <= y <= 126) and "nothing on the page moved" in why, (ends, why))
+    moves, ends, why = farhand(stop=True); x, y = ends[0]; check("  nor when he says stop meanwhile", len(ends) == 1 and not (54 <= x <= 146 and 74 <= y <= 126) and "stop" in why, (ends, why))
+    moves, ends, why = farhand(lifts=True, stop=True); check("  what did come along goes back to where it was", ends == [(100, 100)] and "stop" in why, (ends, why))
 
 
 def rules():
