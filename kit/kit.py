@@ -30,6 +30,7 @@ import pilot
 import parts
 import practice
 import reflex
+import steps
 
 EXAMPLES, OWN = ROOT / "kit" / "examples", extras.PLACES
 extras.PLACES += (EXAMPLES,)                                    # only here: TerpPilot itself never looks among the examples
@@ -198,7 +199,8 @@ def score(x, own, tries, reps):
         try:
             for t in tries:
                 r = b.ask(f'Goal: {json.dumps(t["say"])}\n\nNo window is open in front.\nOpen windows:\n{{"window": 1, "app": "chrome.exe", "title": "New Tab"}}\nNow: Tuesday, 2:10 PM')
-                step = next((json.loads(line) for line in r["text"].splitlines() if line.strip().startswith("{")), {})
+                read = steps.Steps()            # as TerpPilot reads it: a short "click 3" is a step too, and one that is badly written is no reason to break off
+                step = next(iter(read.add(r["text"]) + read.end()), {})
                 ok = step.get("do") == t["do"] if t["do"] else step.get("do") not in x.DO
                 right, total = right + ok, total + 1
                 if not ok:

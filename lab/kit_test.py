@@ -110,6 +110,18 @@ p = NEW / "coin" / "addon.py"; p.write_text(p.read_text("utf-8").replace('"n":2}
 run(kit.new, "pomo", "focus"); r, w = run(kit.check, "pomo", False, 1); check("new --like: the example under another name", r and '"do":"pomo"' in (NEW / "pomo" / "addon.py").read_text("utf-8"), w)
 for name in ("player", "clips", "focus"): r, w = run(kit.check, name, False, 1); check(f"the example {name} holds", r, w[-1500:])
 
+# the score: a planner that writes as real ones do, the short form and the slips with it
+import brain
+class Says:
+    long = 0
+    def warm(self, *_): return self
+    def ask(self, text): return dict(text=next(a for q, a in SAID.items() if q in text))
+    def kill(self): pass
+SAID = {"flip it": '{"do":"dice","sides":2}\ndone', "over lines": '{"do":"dice",\n "sides":2}\ndone', "row three": 'click 3\n{"do":"dice"}', "a slip": '{"do":"look",,}\ndone "No."', "mine": 'click 3\n{"do":"dice"}'}
+make, brain.make = brain.make, lambda *_: Says()
+r, w = run(kit.score, Fake(DO={"dice"}, PROMPT="x"), [], [dict(say=k, do="dice" if k in ("flip it", "over lines", "mine") else "") for k in SAID], 1); brain.make = make
+check("the score reads the planner as TerpPilot does", r and r[2] == '4/5; "mine" gave click', (r, w))
+
 shutil.rmtree(NEW, True); extras.PLACES = (HOME,)
 parts.NOW = dict(parts.read("none"), addons=dict(extra=["fine", "net2", "draw"], leave_out=[n for n in host.ADDONS if n != "draw"])); put("net2", more="import socket\n"); put("draw")
 class S: pass
