@@ -21,6 +21,10 @@ check("a voice that he has set to talk twice as fast is through with the beginni
 check("not a word or two alone", cut("Okay, I moved the meeting with Priya to Thursday and told everybody in the team about that.") == ["Okay, I moved the meeting with Priya to Thursday and told everybody in the team about that."])
 for text in ("Max Verstappen won the season finale in Abu Dhabi on December 6, 2026 with a pass very late in the race.", "It comes to more than a hundred dollars, 1,250 to be exact with all of the taxes in it today."):
     check("a date and a number stay whole", cut(text) == [text], cut(text))
+FOLDER = "It is saved in C:\\Users\\robby\\Documents\\Projects\\TerpPilot\\data\\voices\\old\\recordings\\march\\notes.txt, and I have closed the editor again, so you can move it."
+check("of a long folder only two words are said, so the rest would come too late", cut(FOLDER, .03) == [FOLDER] and len(cut(FOLDER, .02)) == 2, (cut(FOLDER, .03), cut(FOLDER, .02)))
+text = "The files are in C:\\Program Files\\Some App, Version Two\\bin and I have opened that folder for you right now."
+check("a comma in the name of a folder is no place to breathe", cut(text) == [text], cut(text))
 check("nothing is lost", all(" ".join(cut(t)) == t for t in (LONG, "One is here; two is over there on the left side: and three, four and five are somewhere else entirely, I think.")))
 
 
@@ -53,5 +57,7 @@ check("what counts as said is the whole sentence", [d["text"] for k, d in told i
 check("how fast it talks is measured", 17 < v.quick < 19, v.quick)
 sent.clear(); question = "Delete the standing mat order from Priya Nair in the list, and the note about it as well. Should I?"; v.say(question); time.sleep(1.2)
 check("a question that waits for his yes is not cut", [s[1] for s in v.saying] == aloud.pieces(question, least=25, whole=True), v.saying)
+v.hush(); says(FOLDER, 1); check("a long folder does not make it seem quicker than it is", .007 < v.pace and 17 < v.quick < 19, (v.pace, v.quick))
+v.say(question)
 v.hush(); check("and he can cut it off", not v.saying and sent[-1][1].get("stop"))
 print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bad > 0)
