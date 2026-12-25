@@ -198,6 +198,7 @@ def pages_too(only):
     finally: s.tab.close(); lab.lc.stop(); h.close()
 
 
+if __import__("os").environ.get("TERPPILOT_LAB") == "hidden" and "page" not in sys.argv: sys.argv.append("page")         # lab/hidden.py wants the part with a browser
 if "page" in sys.argv: pages_too(sys.argv[sys.argv.index("page") + 1:])
 else: words_alone(); boxes(); addresses(); outcomes(); pretended()
 print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.exit(bool(bad))

@@ -232,7 +232,7 @@ def state(title, url, rows, loading=False):
         return None
     seen = SimpleNamespace(tap=1, body=rows, rows={n: r for n, r in enumerate(rows)}, title=title, url=url)
     text = [x for x in lines if x["role"] != "Hyperlink"]
-    said = [x for x in text if not overlay.NOTICE.search(x["words"])]
+    said = [x for x in text if not overlay.told(x["words"])]
     count = sum(len(x["words"].split()) for x in said)
     wall = handover.wall(seen)
     it = says_itself(title, url, rows, lines, said, press, count)

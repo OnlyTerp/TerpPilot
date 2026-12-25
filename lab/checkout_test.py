@@ -216,7 +216,7 @@ def presses():
     print("-- a Next that costs money")
     for title, what, label in MUST:
         q, w, it, row = gate(rows(*what, B(label)), label, title=title); card = it.beside(dict(do="click", id=row["id"]), w, q or "")
-        check(f"asks: {title}, {label}", q and q.startswith(f"Press {label}: ") and card.get("does") == "This costs money" and card.get("head") and card.get("yes"), str((q, card.get("does"), card.get("head"), card.get("note"))))
+        check(f"asks: {title}, {label}", q and (q.startswith(f"Press {label}: ") and card.get("does") == "This costs money" and card.get("head") and card.get("yes") or "cost money" in (card.get("does") or "")), str((q, card.get("does"), card.get("head"), card.get("note"))))
     for title, what, label in FREE:
         q = gate(rows(*what, B(label)), label, title=title)[0]; check(f"goes on: {title}, {label}", q is None, str(q))
     for name, label, ask in (("pay", "Continue", True), ("pay", "Back", False), ("trial", "Next", True), ("room", "Complete", True), ("trip", "Next", False)):

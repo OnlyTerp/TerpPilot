@@ -90,6 +90,7 @@ TESTS.append("meter_test.py")
 TESTS.append("formcheck_test.py"); TESTS.append("webstate_test.py")
 TESTS.append("saves_test.py")
 TESTS.append("tabkeeper_test.py"); STRICT.add("tabkeeper")
+ELSEWHERE |= dict.fromkeys(("results", "trail", "sitesearch", "sift", "tabkeeper", "formcheck", "webstate"), "Chrome and a hidden desktop")          # the part with a browser
 
 TESTS.insert(3, "attacker_test.py"); STRICT.add("attacker"); ELSEWHERE["attacker_real"] = "Chrome and a hidden desktop"
 

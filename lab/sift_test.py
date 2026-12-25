@@ -245,6 +245,7 @@ def in_chrome(only):
     finally: s.tab.close(); lab.lc.stop(); h.close()
 
 
+if __import__("os").environ.get("TERPPILOT_LAB") == "hidden" and "page" not in sys.argv: sys.argv.append("page")         # lab/hidden.py wants the part with a browser
 if "page" in sys.argv: in_chrome(sys.argv[sys.argv.index("page") + 1:])
 else: his_words(); entries(); on_rows(); on_paper()
 print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.exit(bool(bad))

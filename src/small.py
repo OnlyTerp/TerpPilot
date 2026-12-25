@@ -94,6 +94,12 @@ More last lines:
 # The abilities that everybody is told in one line, in a few words more for a small model. A longer one has its short form in its own file, SHORT.
 LINES = dict(
     tabkeeper='''{"do":"tabs","act":"close","which":"YouTube"}   closes several browser tabs. which can also be "others", "right", "left", "duplicates". It asks the user by itself. act can also be count, list''',
+    results='''{"do":"results","act":"best","by":"price"}   the cheapest in a list of results. by can also be rating. act can also be open, compare. "under":100''',
+    trail='''{"do":"trail","act":"next"}   the next page of results. act can also be previous, more, results (back to them)''',
+    sitesearch='''{"do":"sitesearch","text":"red shoes"}   searches the site in front''',
+    sift='''{"do":"sift","act":"sort","by":"price"}   the site's own sort order. Or "act":"filter","text":"blue"''',
+    checkout='''{"do":"checkout","act":"check"}   reads the order before the user buys. It buys nothing''',
+    formcheck='''{"do":"formcheck"}   what is still empty or wrong in this web form''',
     redpen='''{"do":"check"}   finds and marks the mistakes in the text the user is writing, and says them itself. Then done without say''',
     quiz='''{"do":"quiz"}   "test me": covers the key words of this page and asks for them itself. Then done without say''',
     papers='''{"do":"papers","ask":"what does my lease say about pets"}   answers from the user's own files on this PC and says it itself. Then done without say. {"do":"papers","file":"lease"} gives you the text of that file, then look''',
