@@ -3,7 +3,7 @@
     python lab/dwell_test.py            touches nothing: the pointer, the windows and the buttons are made up
 """
 from here import LAB, ROOT, SCRATCH
-import ctypes, math, random, sys, types
+import ctypes, math, random, sys, threading, time, types
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import app, dwell, gaming, host as hosting, privacy, undo
 from pc import Trouble
@@ -69,6 +69,9 @@ class Hand:
     def held(self, ours=False): return self.his or self.down and not ours
     def holds(self): return self.down
     def press(self, kind): self.done.append(kind); self.down = self.works and kind == "drag"; return self.works
+    words = ()
+    def says(self, at): return list(self.words)
+    def put(self, at): self.at = at; return True
     def drop(self): self.done.append("drop"); self.down = False; return True
     def back(self, hwnd, near, k=1.0): self.done.append(("back", hwnd, near)); self.down = self.down and not self.works; return self.works
 
@@ -140,6 +143,23 @@ def part():
     d = rig(); d.said("click when I rest the mouse"); d.go(1, (300, 300)); d.hand.window = lambda at: (2, 22); d.go(2); check("another window in the very last moment: not pressed", not d.hand.done)
     d = rig(); d.said("click when I rest the mouse"); check("longer and shorter", "2 seconds" in d.said("rest a bit longer") and "1.5" in d.said("rest shorter")); d.said("rest for 60 seconds") ; check("never longer than makes sense", d.rest.hold == dwell.MOST)
     d.said("rest for half a second"); d.said("click sooner"); check("  nor shorter", d.rest.hold == dwell.LEAST); check("off, and off already", "not click any more" in d.said("stop clicking by itself") and "already" in d.said("stop clicking by itself"))
+    def risky(words, yes=True, meanwhile=lambda d: None, kind=None):
+        d = rig(); asked = []; d.hand.words = words; d.host.approve = lambda what, chosen="": asked.append(what) or meanwhile(d) or yes; d.said("click when I rest the mouse"); d.said(kind) if kind else None; d.go(2, (300, 300))
+        for t in threading.enumerate():
+            if t is not threading.current_thread() and getattr(t, "_target", None) == d.asked: t.join(5)
+        for n in range(200):
+            if not d.asking: break
+            time.sleep(.01)
+        return d, asked
+    d, asked = risky(["Send"]); check("a button that sends asks first, and a yes presses it", d.hand.done == ["left"] and len(asked) == 1 and "Send" in asked[0], (d.hand.done, asked)); d.go(3); check("  once", d.hand.done == ["left"] and len(asked) == 1)
+    d, asked = risky(["icon", "Delete account"], yes=False); check("  a no presses nothing", not d.hand.done and "Delete account" in asked[0], (d.hand.done, asked)); d.go(4); check("  and it does not ask again before the pointer has left", len(asked) == 1 and not d.hand.done, asked)
+    d, asked = risky(["Send"], meanwhile=lambda d: setattr(d.hand, "at", (900, 900))); check("  the pointer went to the card for his yes: back to where he rested", d.hand.done == ["left"] and d.hand.at == (300, 300), d.hand.done)
+    d, asked = risky(["Send"], meanwhile=lambda d: setattr(d.hand, "there", button("Pay now"))); check("  something else is there after the yes: nothing", not d.hand.done and "changed" in d.sent[-1].get("text", ""), (d.hand.done, d.sent[-1]))
+    d, asked = risky(["Send"], meanwhile=lambda d: d.stop()); check("  a stop while it asks: nothing", not d.hand.done, d.hand.done)
+    d, asked = risky(["Delete"], kind="next one is a double click"); check("  a double click asks too", d.hand.done == ["double"] and len(asked) == 1, (d.hand.done, asked))
+    d, asked = risky(["Delete"], kind="next one is a right click"); check("  a right click only brings up a menu", d.hand.done == ["right"] and not asked, (d.hand.done, asked))
+    d, asked = risky(["Save", "Next"]); check("  ordinary words do not ask", d.hand.done == ["left"] and not asked, (d.hand.done, asked))
+    d = dragging(); d.host.s.active = "open the mail"; d.go(2); check("a request runs in the middle of a drag: let go, not dropped", d.hand.done[-1][0] == "back" and not d.drag and "drop" not in d.hand.done, d.hand.done)
     d = rig(); check("the time alone does not switch it on", "off now" in d.said("rest for two seconds") and not d.on and d.rest.hold == 2)
 
 

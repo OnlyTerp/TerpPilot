@@ -215,7 +215,8 @@ class Digits:
             return None                             # "pick one for me" is no number
         if (m := PRESS.fullmatch(t)) and (n := number(m[2])) is not None:
             return dict(do="numbers", act="press", n=n, verb=m[1], **self.more(n))
-        if s and not getattr(getattr(self.host, "terppilot", None), "open", False) and (n := self.meant(t)) in s.marks:         # after a question of ours it is his answer
+        asked = getattr(getattr(self.host, "terppilot", None), "open", False) or (self.keep or getattr(s, "auto", False)) and words.offers(getattr(getattr(self.host, "s", None), "saying", "") or "")      # numbers that are always there: "how many people?" was not about them
+        if s and not asked and (n := self.meant(t)) in s.marks:         # after a question of ours it is his answer
             return dict(do="numbers", act="press", n=n, more=True)
         if (m := MIS.fullmatch(t)) and (n := self.meant(m[1], True)):
             return dict(do="numbers", act="press", n=n, more=True)

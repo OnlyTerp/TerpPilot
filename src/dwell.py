@@ -1,7 +1,7 @@
 """Clicking by resting the mouse, for somebody who moves the pointer with the head, the eyes or a trackball and cannot press a button: "click when I rest the mouse",
 "rest for two seconds", "next one is a right click", "stop clicking by itself".
 
-He aims himself, so it is his own click and nobody asks him about it. That is only right as long as these hold:
+He aims himself, so it is his own click. Still a pointer comes to rest where nobody meant it to, so what sends, buys or deletes by its words is asked about first. And these hold:
 
     it is off until his own words switch it on, and off again after a restart, a stop, and the end of a call, when no words could stop it any more
     TerpPilot's own windows are never pressed. A question of its own is answered as ever, and while one is open, or a request runs, nothing is clicked at all: the pointer may be moved by the request
@@ -23,6 +23,7 @@ import handover
 import native
 import page
 import pc
+import pilot
 import reflex
 from pc import Trouble
 from privacy import Sure
@@ -31,6 +32,8 @@ HOLD, LEAST, MOST = 1.5, .5, 10         # seconds of rest before a click
 SLACK, LEAVE = 10, 26                   # points: so far to each side a hand may tremble; so far off it has really left
 EARLY, AWAY, LOOK, GAP = .1, .1, .1, 1  # seconds: before the ring begins; outside, so that one wrong reading of a tracker is no leaving; between two looks at what is there; without a look at the pointer nobody knows where it was
 LONG = 120                              # seconds after which a drag that was never dropped is given up
+PRESSED = {50000, 50002, 50005, 50011, 50013, 50019, 50031}         # button, check box, link, menu entry, radio button, tab, split button: whoever looks for the words on a thing goes up as far as one of these
+HOLDERS = {50004, 50007, 50024, 50029, 50030, 50032, 50033}         # a box, an entry of a list, tree or table, a document, a window, a pane: what they are called is what is in them, and no word on a button
 KINDS = dict(left="click", right="right click", double="double click", drag="drag")
 
 # ---- his words ------------------------------------------------------------------
@@ -202,6 +205,27 @@ class Hand:
         except (page.comtypes.COMError, OSError, ValueError):           # a program that describes nothing. Then its windows have to do
             return ()
 
+    def says(self, at):
+        """The words on what would be pressed there, from the inside out. Asked only right before a press, also in a private window: they are weighed and not kept."""
+        try:
+            a, out, kind = page.client(), [], 0
+            el, up = a.ElementFromPoint(w.POINT(*at)), a.ControlViewWalker
+            for _ in range(4):
+                if not el or (kind := el.CurrentControlType) in HOLDERS:
+                    break
+                out.append(" ".join((el.CurrentName or "").split())[:300])
+                if kind in PRESSED:
+                    break
+                el = up.GetParentElement(el)
+            most = {50005: 3}.get(kind, 8 if kind in PRESSED else 4)         # more words than that are a headline or a sentence
+            return [x for x in out if x and len(x.split()) <= most]
+        except (page.comtypes.COMError, OSError, ValueError):
+            return []
+
+    def put(self, at):
+        """The pointer goes back to where he rested."""
+        return bool(u.SetCursorPos(*map(round, at)))
+
     def held(self, ours=False):
         """Is a button down? ours: not counted is the one that is held for him."""
         return any(u.GetAsyncKeyState(k) & 0x8000 for k in (1, 2, 4) if not (ours and k == self.main()))
@@ -256,6 +280,7 @@ class Dwell:
         self.drag, self.lost = None, False              # where something was picked up, in which window, when; lost: it is to be let go without dropping it
         self.ring, self.waits, self.warned, self.at = None, "", False, (0, 0)       # ring: what is on the glass; waits: why it waits; warned: he knows about windows with more rights
         self.called, self.moved = False, False          # called: it was switched on in a call, and goes with it; moved: somebody else has moved the pointer
+        self.asking, self.since = False, 0.0            # asking: a press waits for his yes; since: when the request began that runs
         self.during, self.mine, self.looked, self.drawn = None, None, -1e9, []        # during: the request that runs; mine: the last one that was only about this; drawn: the monitors
 
     # ---- his words
@@ -373,8 +398,12 @@ class Dwell:
             self.rest.leave(at)
         elif self.hand.held(ours=bool(self.drag)):
             self.rest.leave(at)
-        elif busy := getattr(s, "active", None) or getattr(self.host, "waiting", False) or self.moved:         # the request may move the pointer, and a question is for him to answer
+        elif busy := self.asking or getattr(s, "active", None) or getattr(self.host, "waiting", False) or self.moved:         # the request may move the pointer, and a question is for him to answer
+            if not self.during:
+                self.since = now
             self.during = busy
+            if self.drag and getattr(s, "active", None) not in (None, self.mine) and now - self.since > 1:         # nothing is carried about while something else works. It takes a moment to know that a request is only about this
+                self.lost = True
             self.rest.over()
         elif self.during:
             if self.during != self.mine:
@@ -399,6 +428,10 @@ class Dwell:
     def click(self, me, at, now):
         """Once more, right before: is the pointer still there, and the same window under it? Then it is pressed."""
         thing, done = self.rest.thing, False
+        if not self.drag and self.kind != "right" and (what := self.risky(at)):       # the right button only brings up a menu
+            self.asking, self.during, self.since = True, "a question", now       # afterwards, too, the pointer has to leave first
+            self.rest.over()
+            return threading.Thread(target=self.asked, args=(me, at, thing, self.kind, what), daemon=True).start()
         with self.lock:
             if self.on is not me or self.moved or glide.moving() or self.hung_up():
                 return
@@ -416,6 +449,29 @@ class Dwell:
         if done and self.ring:
             self.draw(self.ring, done=True)
             self.ring = None
+
+    def risky(self, at):
+        """The words there that need his yes, or nothing."""
+        return next((x for x in self.hand.says(at) if pilot.risky(x)), "")
+
+    def asked(self, me, at, thing, kind, what):
+        """Asks first. After a yes it presses only if the very same thing is still there."""
+        try:
+            private = gaming.closed(thing[0])
+            if not self.host.approve("Press what the mouse rested on, in a private window" if private else f'Press "{what[:80]}", where the mouse rested', ""):
+                return
+            with self.lock:
+                if self.on is not me or self.hung_up() or glide.moving():
+                    return
+                if not self.hand.put(at) or self.hand.look(at) != thing or self.risky(at) != what:
+                    return self.host.push(t="note", text="The window changed while I asked, so nothing was pressed")
+                done = self.hand.press(kind)
+                self.drag, self.lost = (at, thing[0], time.perf_counter()) if done and kind == "drag" else None, False
+                self.kind = "left" if done else self.kind
+        except Exception as e:
+            self.host.log("dwell", trouble=repr(e)[:200])
+        finally:
+            self.asking = False
 
     def let_go(self):
         """What is being dragged is not dropped where the pointer happens to be. Under the lock."""

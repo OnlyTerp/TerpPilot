@@ -75,7 +75,7 @@ If you can move the mouse but not press, let it click by resting:
 | "Next one is a right click." "Next one is a double click." "Next one is a drag." | for one time, while it is on |
 | "Stop clicking by itself." | ends it. So do "stop", the end of the call and a restart |
 
-**These clicks are your own, so nothing asks before them.** Rest on Send, and it is sent.
+**It asks before a button whose words say that it sends, buys or deletes something.** Everything else is pressed without a question, also a button that has only a picture on it.
 
 ## The keyboard
 
@@ -183,7 +183,7 @@ All of this goes by the same rules as everything else in TerpPilot. Before it se
 - "Close all the browser windows" asks first. Closing one window does not.
 - A form is never sent by going through it. Sending it is a request of its own, with its own question.
 - In a game the numbers, the keys and the mouse on this page press nothing.
-- Only clicks by resting the mouse ask nothing, see above.
+- A click by resting the mouse asks only where the words on the button say what it does, see above.
 
 Say yes or no. Words said together with the start phrase never count as a yes. If there is no answer, it is a no. [All of it](SAFETY.md).
 

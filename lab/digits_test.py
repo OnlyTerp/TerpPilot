@@ -23,6 +23,8 @@ def words_alone():
     for t, n in {"14": 14, "fourteen": 14, "twenty three": 23, "one hundred and twelve": 112, "one twelve": 112, "a hundred": 100, "two hundred": 200, "one hundred twenty three": 123, "a": None, "hundred": None, "one two": None, "and": None}.items(): check(f"number {t}", digits.number(t) == n, digits.number(t))
     for t in ("Show numbers.", "show me numbers", "can you show the numbers please", "put numbers on everything", "numbers on"): check(t, q(t).get("act") == "show")
     for t in ("Show me the numbers.", "show the numbers for March", "what are the numbers", "click 14", "open 3", "4", "type hello into 7", "click"): check(f"nothing while no numbers are up: {t}", not q(t), q(t))
+    keeps, was, d.shown = d.keep, getattr(d.host, "s", None), types.SimpleNamespace(grid=None, auto=True, marks={2: dict(label="")}); d.keep = dict(only=None, live=False); d.host.s = types.SimpleNamespace(saying="How many people should I book it for?")
+    check("numbers that are always there: two is his answer to the voice", not q("two"), q("two")); check("  click two is still the number", q("click two").get("n") == 2); d.host.s.saying = "Done."; check("  and so is two after no question", q("two").get("n") == 2); d.keep, d.host.s, d.shown = keeps, was, None
     for t in ("grid", "show the grid"): check(t, q(t).get("act") == "grid")
     s = d.shown = types.SimpleNamespace(grid=None, marks={i: dict(label="") for i in range(1, 60)})
     for t, n in {"Click 14.": 14, "click fourteen": 14, "can you click on number 14 please": 14, "press 7": 7, "open 3": 3, "tick box 9": 9, "Go to number 21": 21}.items(): check(t, q(t).get("n") == n, q(t))
