@@ -416,13 +416,13 @@ class Timers:
         want = re.sub(r"(?<=\S) (?:timer|alarm|reminder)$", "", want)
         if want in ("all", "everything", "timers", "alarms", "reminders", "all timers", "all alarms", "all reminders"):
             kind = {"alarms": "alarm", "all alarms": "alarm", "reminders": "reminder", "all reminders": "reminder"}.get(want)
-            hits = [t for t in all_ if not kind or t["kind"] == kind]
+            hits = [t for t in all_ if not kind or self._is(t, kind)]
             if not hits:
                 raise Trouble("there is no timer")
         else:
             hits = [t for t in all_ if t["what"] and named(t["what"]) == want]
             if not hits and want in ANY:
-                same = [t for t in all_ if t["kind"] == want]
+                same = [t for t in all_ if self._is(t, want)]
                 hits = same if len(same) == 1 else all_ if len(all_) == 1 else []
                 if not hits and len(all_) > 1:
                     raise Trouble("there are several: " + ", ".join(self._name(t) for t in all_[:6]) + ". Say which one")
@@ -437,6 +437,11 @@ class Timers:
         self._change(lambda d: d.update(timers=[t for t in d["timers"] if t["id"] not in ids]))
         self.keep(lambda: self._change(lambda d: d["timers"].extend(t for t in old if t["id"] not in {x["id"] for x in d["timers"]})))
         return ""
+
+    @staticmethod
+    def _is(t: dict, kind: str) -> bool:
+        """ "Remind me in ten minutes to call Ada" is kept as a timer, and the user calls it a reminder."""
+        return t["kind"] == kind or kind == "reminder" and str(t["what"] or "").lower().startswith("to ")
 
     def _name(self, t: dict) -> str:
         return quote(t["what"]) if t["what"] else f"one that rings at {self.says(t['at'])}" if t.get("wall") else f"one with {lasting(t['at'] - self.clock.now())} left"

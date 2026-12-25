@@ -426,10 +426,10 @@ def check_typing_in_chrome():
         p = subprocess.Popen([exe, "--no-sandbox", "--no-first-run", "--disable-gpu", "--password-store=basic", "--disable-background-networking", "--user-data-dir=" + home, "--app=" + page], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         try:
             assert soon(lambda: any(w.title == "empty" for w in X.windows()), 25), X.windows()
+            time.sleep(1)                       # it moves, and gets a warning about its flags above the page
             w = next(w for w in X.windows() if w.title == "empty")
-            time.sleep(1)
             X.activate(w.handle)
-            H.click(w.frame.x + 100, w.frame.y + 90)
+            H.click(w.frame.x + 100, w.frame.y + 150)
             text = HARD.replace("\t", " ").replace("  ", " ")
             ms = took(H.type, text)
             want = "T:" + json.dumps(text, ensure_ascii=False).replace("  ", " ")

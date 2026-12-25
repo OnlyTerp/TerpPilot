@@ -56,7 +56,8 @@ def not_own(heard: str, saying: str) -> str:
 
 def asks_something(said: str) -> bool:
     """What is left of the voice after echo cancelling is read as a word or two that nobody said: "Later". Over the voice so few words count only if they are an order, a question or an answer."""
-    return len(said.split()) > 2 or any(p.match(said) for p in (ears_.ORDER, ears_.ASKS)) or bool(ears_.SHORT.fullmatch(said))
+    n = len(said.split())
+    return n > 2 or n > 1 and any(p.match(said) for p in (ears_.ORDER, ears_.ASKS)) or bool(ears_.SHORT.fullmatch(said))
 
 
 class Echo:

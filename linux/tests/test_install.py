@@ -209,6 +209,7 @@ def test_login(tmp_path, monkeypatch):
     from terp import core, login
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "d"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "c"))
+    monkeypatch.setattr(login, "PACKAGED", tmp_path / "all")
     with pytest.raises(core.Trouble):
         login.set_on(True)
     login.menu().parent.mkdir(parents=True)
@@ -267,3 +268,37 @@ def test_a_word_for_the_running_program_is_not_held_up(tmp_path):
     mine.write_text("#!/bin/sh\nexit 1\n")                             # broken: another Python takes over where it can, and says what is wrong where not
     r = subprocess.run([str(TOP / "terppilot"), "version"], env={**env, "TERPPILOT_PYTHON": sys.executable}, capture_output=True, text=True, timeout=30)
     assert r.returncode == 0 and r.stdout.strip()
+
+
+def test_login_from_a_package(tmp_path, monkeypatch):
+    """With a .deb the entry of the menu is there for everybody, until the user's own setup writes one."""
+    from terp import login
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "d"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "c"))
+    monkeypatch.setattr(login, "PACKAGED", tmp_path)
+    (tmp_path / login.NAME).write_text("[Desktop Entry]\nExec=/usr/bin/terppilot\nX-TerpPilot=yes\n")
+    login.set_on(True)
+    assert login.is_on() and "Exec=/usr/bin/terppilot --quiet" in login.file().read_text()
+    (tmp_path / "d/applications").mkdir(parents=True)
+    (tmp_path / "d/applications" / login.NAME).write_text("x")
+    assert login.menu() == tmp_path / "d/applications" / login.NAME
+
+
+@pytest.mark.skipif(not shutil.which("dpkg-deb"), reason="no dpkg-deb")
+def test_deb(tmp_path):
+    """The package holds the program and nothing of whoever built it, runs no script of its own, and the launcher in it starts."""
+    r = subprocess.run([str(TOP / "packaging/build_deb.sh"), str(tmp_path)], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    deb = r.stdout.strip()
+    root = tmp_path / "root"
+    subprocess.run(["dpkg-deb", "-R", deb, str(root)], check=True, timeout=60)
+    assert {f.name for f in (root / "DEBIAN").iterdir()} == {"control", "md5sums"}
+    control = (root / "DEBIAN/control").read_text()
+    must = re.search(r"^Depends: (.*)$", control, re.M)[1]
+    assert "python3-gi" in must and "python3-xlib" in must and "tesseract-ocr" not in must and "tesseract-ocr" in re.search(r"^Recommends: (.*)$", control, re.M)[1]
+    here = root / "usr/share/terppilot"
+    assert not list(here.rglob("__pycache__")) and not (here / "tests").exists() and not (here / "data").exists() and all(not f.stat().st_mode & 0o022 for f in root.rglob("*") if not f.is_symlink())
+    assert os.readlink(root / "usr/bin/terppilot") == "../share/terppilot/terppilot"
+    env = {**os.environ, "HOME": str(tmp_path), "TERPPILOT_PYTHON": sys.executable, "TERPPILOT_VENV": str(tmp_path / "none"), "PYTHONDONTWRITEBYTECODE": "1"}
+    r = subprocess.run([str(root / "usr/bin/terppilot"), "setup", "--help"], env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0 and "--brain" in r.stdout

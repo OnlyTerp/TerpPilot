@@ -175,6 +175,7 @@ def test_fewer_threads_on_a_busy_pc(monkeypatch):
     monkeypatch.setattr(ears.os, "cpu_count", lambda: 4)
     monkeypatch.setattr(ears.os, "sched_getaffinity", lambda pid: range(4))
     m = ears.Local.__new__(ears.Local)
+    m.model = None
     loaded = []
     monkeypatch.setattr(ears.Local, "_load", lambda self: (setattr(self, "threads", ears.threads()), loaded.append(self.threads)))
     m._load()
@@ -380,7 +381,7 @@ def test_stop_over_the_voice(talking, own, still, stops):
     t.close()
 
 
-@pytest.mark.parametrize("own, said, counts", [("I looked through your mail.", "Later?", False), ("I looked through your mail.", "Next.", True), ("I looked through your mail.", "Open Firefox.", True), ("Which city?", "Berlin.", True), ("I looked through your mail.", "Mister Miller called again.", True)])
+@pytest.mark.parametrize("own, said, counts", [("I looked through your mail.", "Later?", False), ("The next stop is Hamburg.", "Why?", False), ("I looked through your mail.", "Next.", True), ("I looked through your mail.", "Open Firefox.", True), ("Which city?", "Berlin.", True), ("I looked through your mail.", "Mister Miller called again.", True)])
 def test_a_rest_of_echo_is_nobody(talking, own, said, counts):
     heard = []
     t = talk.Talk(dict(ears="off", echo="off"), heard=lambda text, final: heard.append(text))

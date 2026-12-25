@@ -11,7 +11,7 @@ version=$(tr -d '[:space:]' <"$top/VERSION")
 for x in dpkg-deb gzip; do command -v "$x" >/dev/null || { echo "$x is missing" >&2; exit 1; }; done
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$top" log -1 --format=%ct 2>/dev/null || stat -c %Y "$top/VERSION")}
 at=$(mktemp -d); trap 'rm -rf "$at"' EXIT
-root=$at/root id=org.onlyterp.TerpPilot
+root=$at/root
 bash "$here/packaging/stage.sh" "$root"
 
 # What it needs, from packages.txt: "must" for every desktop and X11 is a dependency, the rest is recommended

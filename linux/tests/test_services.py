@@ -282,6 +282,16 @@ def test_months(timers, clock):
     assert got == ["2027-02-28", "2027-03-31", "2027-04-30", "2027-05-31"]
 
 
+def test_cancel_reminders(timers):
+    for w in ("to call Ada", "to water the plants", "pasta"):
+        timers.set({"minutes": 5, "for": w})
+    timers.cancel("all reminders")
+    assert [t["what"] for t in timers.all()] == ["pasta"]
+    timers.set({"minutes": 5, "for": "to call Ada"})
+    timers.cancel("reminder")
+    assert [t["what"] for t in timers.all()] == ["pasta"]
+
+
 def test_cancel(timers):
     for w in ("pasta water", "to call Mom", ""):
         timers.set({"minutes": 5, "for": w})

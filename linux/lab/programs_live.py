@@ -148,7 +148,7 @@ def page_work(s) -> None:
     tried("nothing is typed in a password box that has the cursor", type_there)
     tried("type where the cursor is", lambda: s.focus(row(s, "Name", "field", True)) or s.key_press("end") or s.type("!") or row(s, "Name", "field", True).value == "Emil Ünal!")
     tried("focused() is that box", lambda: s.focused().label == "Name")
-    tried("replace what is selected", lambda: s.key_press("ctrl+a") or s.selection() == "Emil Ünal!" and bool(s.replace("Ada")) and shows(s, "Ada"))
+    tried("replace what is selected", lambda: s.key_press("ctrl+a") or time.sleep(.3) or s.selection() == "Emil Ünal!" and bool(s.replace("Ada")) and shows(s, "Ada"))
     first = {r.label for r in s.rows if r.web}
     tried("scroll down", lambda: s.scroll("down") or s.read() or bool({r.label for r in s.rows} - first))
     tried("scroll up", lambda: s.scroll("up") or s.read() or bool({r.label for r in s.rows if r.web} & first))
@@ -225,7 +225,7 @@ def firefox(desk, url: str) -> None:
     tried("a command in a menu in a menu", lambda: s.menu(["View", "Zoom", "Zoom In"]) or True)
     tried("a menu command", lambda: s.menu(["File", "New Tab"]) or shows(s, "New Tab"))
     tried("close the tab", lambda: s.key_press("ctrl+w") or shows(s, "Hello from /four"))
-    tried("find in the page", lambda: s.key_press("escape") or s.key_press("ctrl+f") or row(s, "Find in page", "field").kind == "field")
+    tried("find in the page", lambda: s.key_press("escape") or s.key_press("ctrl+f") or time.sleep(.6) or row(s, "Find in page", "field").kind == "field")
     tried("quit", lambda: desk.quit("firefox") or not desk.is_running("firefox"))
 
 
@@ -294,6 +294,7 @@ def writer(desk, url: str) -> None:
         s.menu(["Edit", "Select All"])
         return there and s.selection() == old or Trouble_(f"{s.selection()!r} was {old!r}")
     tried("replace all of it, and take it back", over)
+    shows(s, "Bold")
     tried("bold", lambda: s.press(row(s, "Bold", "button")) or bool(row(s, "Bold", "button").selected))
     tried("many menu commands", lambda: len(s.menu_commands()) > 100)
     tried("a shortcut", lambda: s.shortcut(["Edit", "Select All"]) == "ctrl+a" or Trouble_(s.shortcut(["Edit", "Select All"])))
@@ -419,6 +420,17 @@ def thunderbird(desk, url: str) -> None:
     if "--rows" in sys.argv:
         w.read()
         print("\n".join(lines(w)))
+
+    def second():
+        r = next(r for r in w.rows if r.kind == "area" and "See you" in r.value)
+        w.focus(r)
+        w.key_press("ctrl+end")
+        w.key_press("enter")
+        w.type("Below")
+        w.read()
+        w.set(next(r for r in w.rows if r.kind == "area" and "See you" in r.value), "See you at 9.")
+        return shows(w, "See you at 9.") and shows(w, "Below", .5) and not shows(w, "at 8", .1) or Trouble_(str(lines(w)[-4:]))
+    tried("one paragraph anew, the others stay", second)
     tried("the button that sends is there", lambda: row(w, "Send", "button").enabled)
 
 

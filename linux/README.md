@@ -148,6 +148,9 @@ Real keys and the mouse are only needed where a control does not answer by itsel
 **Known limits by app**
 
 - **Chrome and Electron apps**, such as VS Code, Slack and Discord, tell about their controls only if they were started with accessibility on. The installer offers to switch that on, and it counts from your next sign-in.
+- **Firefox and Thunderbird** do not list the commands of their menus. "File, New Tab" works by name. On Wayland, the list of a page's selection box opens with a real click.
+- **LibreOffice** keeps the boxes in its toolbars to itself, such as the font, the paragraph style and the name of the cell. Letters are read as far as they are in sight, and of a sheet the filled cells in sight and a few beside them.
+- **Electron apps** do not list the commands of their menus either, and on Wayland their menus open with a real click.
 - **Flatpak and Snap apps** work, but a few keep their controls to themselves.
 - **Apps that draw everything themselves**, such as many games, need pictures switched on and a brain that can see them.
 - **The icon next to the clock** needs an extension on GNOME. Terp works without it.
@@ -204,9 +207,10 @@ Measured on 25 December 2026, on the version before its first release. Everythin
 |---|---|
 | Unit tests | About 3,200. GitHub runs them on Ubuntu 22.04 and 24.04, Debian 12 and 13, Fedora, Arch and openSUSE for each change |
 | X11, with Openbox and Xfwm4 (GitHub) | Umlauts, Russian, Chinese and emoji arrive whole, on the keyboards of 7 countries. A click takes 64 ms, Ctrl+S 14 ms, 3,150 letters 1.4 s |
+| Sway, without a screen (GitHub) | Windows, keys, mouse, pictures and the clipboard: every check passed |
 | KDE Plasma (KWin 5.27, GitHub) | Windows, keys, mouse, pictures and the key to talk, also with two screens at 150 % |
 | GNOME (Shell 46 without a screen, the server) | The same with the extension: moving a window takes 30 to 820 ms, with GNOME's own animation in it |
-| Practice jobs with ready answers in place of a brain (the server) | @KEY@. This shows that hands and checks work. It says nothing about how good a model is |
+| Practice jobs with ready answers in place of a brain (the server) | 48 of 48 right. This shows that hands and checks work. It says nothing about how good a model is |
 | Hearing (the server) | 5 of 113 words wrong with Parakeet, spoken by a computer voice, not by a person |
 
 <!-- RESULTS END -->

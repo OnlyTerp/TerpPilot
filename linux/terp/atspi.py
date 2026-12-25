@@ -1368,11 +1368,14 @@ class AtspiScreen:
 
     def _acts(self, a: Acc) -> list[str]:
         """The names of its actions, in small letters. Some give them translated, and the plain name only when asked for one."""
-        got = ask_all([(a, ACT, "GetActions", "")], .6)[0]
-        if _none(got):
-            return []
-        names = [g[0] for g in got]
-        if names and (self.gecko or not all(names)):            # Firefox gives the shortcuts here instead of the names
+        if self.gecko:                          # it would give the shortcuts instead of the names, and Thunderbird falls over when it is asked this about a menu command
+            names = [""] * min(5, _or(ask_all([_get(a, ACT, "NActions")], .6)[0], 0))
+        else:
+            got = ask_all([(a, ACT, "GetActions", "")], .6)[0]
+            if _none(got):
+                return []
+            names = [g[0] for g in got]
+        if names and not all(names):
             names = [_or(v, "") for v in ask_all([(a, ACT, "GetName", "i", i) for i in range(len(names))], .6)]
         return [n.lower().replace(" ", "").replace("_", "") for n in names]
 
@@ -1555,7 +1558,9 @@ class AtspiScreen:
         raise Trouble(f"{quote(row.name)} does not take the cursor")
 
     def _holds(self, n: Node) -> bool:
-        """Is the cursor in something inside of it?"""
+        """Is the cursor in something inside of it? Or in the page around it that can be written in as a whole: Thunderbird says so for a letter."""
+        if n.web and any(u.role in DOCS and self._state(u.acc) & (FOCUSED | EDITABLE) == FOCUSED | EDITABLE for u in n.above()):
+            return True
         kids = [k.acc for k in n.below()][:20] or _refs(ask_all([(n.acc, ACC, "GetChildren", "")], .4)[0])[:20]
         return any(_states(s) & FOCUSED for s in ask_all([(k, ACC, "GetState", "") for k in kids], .4))
 
@@ -1627,6 +1632,8 @@ class AtspiScreen:
         if not self.hands:
             raise Trouble(f"{quote(row.name)} does not let its text be changed from outside, and there are no keys I can use here")
         hands = self._front()
+        if (page := next((u for u in n.above() if u.role in DOCS and u.states & EDITABLE), None)):
+            return self._paragraph(row, n, page, was, text)
         self.focus(row)
         self._never_secret()
         if not add or not was:
@@ -1643,6 +1650,27 @@ class AtspiScreen:
         if shows(1.5) or written():
             return
         raise Trouble(f"{quote(row.name)} does not show the text that was written")
+
+    def _paragraph(self, row: Row, n: Node, page: Node, was: str, text: str) -> None:
+        """One paragraph of a letter. Ctrl+A would take all of the letter, so only this one is selected before it is typed over."""
+        self._never_secret()
+        long = _or(ask_all([_get(n.acc, TEXT, "CharacterCount")], .5)[0], 0)
+        ask_all([(n.acc, COMP, "GrabFocus", ""), (n.acc, TEXT, "SetCaretOffset", "i", 0)], .5)
+        if was and long:
+            ask_all([(n.acc, TEXT, "SetSelection", "iii", 0, 0, long)] if self._marked(n.acc) else [(n.acc, TEXT, "AddSelection", "ii", 0, long)], .5)
+            if not self._soon(lambda: self._marked(n.acc) == (0, long), .5):
+                raise Trouble(f"I can't choose just this part of the text in {self.app}")
+        elif not self._soon(lambda: ask_all([_get(n.acc, TEXT, "CaretOffset")], .4)[0] == 0, .2):
+            self._click(row, n)
+            here = self._soon(lambda: _or(ask_all([_get(n.acc, TEXT, "CaretOffset")], .4)[0], -1) >= 0, .4)
+            if not here and (_joined(self._text(page)) or not self._soon(lambda: self._state(page.acc) & FOCUSED, .4)):       # an empty letter has only one place to write in
+                raise Trouble(f"{quote(row.name)} does not take the cursor")
+        if text:
+            self._typed(text)
+        elif was:
+            self.hands.key("delete")
+        if not self._soon(lambda: _joined(text) in _joined(self._text(page)), 1.5):
+            raise Unsure(f"{self.app} does not show the text as I wrote it")
 
     def _cell(self, row: Row, n: Node, value: str, add: bool) -> None:
         """A cell of a spreadsheet takes only keys."""
@@ -2260,7 +2288,7 @@ class AtspiScreen:
             for depth in range(6):
                 if not level or time.monotonic() > end:
                     break
-                got = ask_all([q for _, _, a in level for q in ((a, ACC, "GetRole", ""), _get(a, ACC, "Name"), (a, ACC, "GetState", ""), (a, ACC, "GetChildren", ""), (a, ACT, "GetKeyBinding", "i", 0))], end - time.monotonic())
+                got = ask_all([q for _, _, a in level for q in ((a, ACC, "GetRole", ""), _get(a, ACC, "Name"), (a, ACC, "GetState", ""), (a, ACC, "GetChildren", ""), (a, ACC, "GetRole", "") if self.gecko else (a, ACT, "GetKeyBinding", "i", 0))], end - time.monotonic())
                 nxt = []
                 for i, (at, path, a) in enumerate(level):
                     role, name, st, kids, key = got[5 * i:5 * i + 5]
@@ -2274,7 +2302,7 @@ class AtspiScreen:
                     elif name and kids:
                         nxt += [((*at, j), path + [name], k) for j, k in enumerate(kids[:80])]
                     elif name and path:
-                        out.append((path + [name], _keys(_or(key, "")), a, _states(st), at))
+                        out.append((path + [name], _keys("" if self.gecko else _or(key, "")), a, _states(st), at))
                 level = nxt[:900]
             out.sort(key=lambda m: m[4])
             self._menus = [m[:4] for m in out]
@@ -2416,7 +2444,7 @@ class AtspiScreen:
             rows = [(r, n) for r, n in rows if n.role in MENUS and not (n.up and n.up.role == MENU_BAR) or any(u.role in (41, 33) for u in n.above())]
             if rows and not {n.act for _, n in rows} <= old:
                 break
-        keys = ask_all([(n.act, ACT, "GetKeyBinding", "i", 0) for _, n in rows], .5)
+        keys = [""] * len(rows) if self.gecko else ask_all([(n.act, ACT, "GetKeyBinding", "i", 0) for _, n in rows], .5)
         return [(r.label, n.act, n.states, _keys(_or(k, "")), n.role == 33 or bool(n.states & HAS_POPUP)) for (r, n), k in zip(rows, keys)]
 
     def _close_menu(self, opener: Acc) -> None:

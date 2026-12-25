@@ -197,3 +197,17 @@ def test_no_place_grows_the_window_off_the_screen(tmp_path):
         ui.ask("Send: ok", asked.append); later(.4)
         assert ui._bar.to[3] < 200 and not ui._bar.long.get_visible()
     """, tmp_path)
+
+
+def test_marks_below_the_panel_of_gnome(monkeypatch):
+    """A normal Wayland window cannot say where it stands: the extension does, and the drawing is moved back by that much."""
+    import os
+    import types
+    from terp.desktops import gnome
+    from terp.ui import overlay
+    mine = dict(pid=os.getpid(), title="TerpPilot marks")
+    monkeypatch.setattr(gnome.door, "json", lambda method: [dict(pid=1, title="TerpPilot marks", frame=[0, 5, 1600, 900]), dict(mine, frame=[0, 32, 1600, 968]), dict(mine, frame=[1600, 0, 1600, 1000])])
+    monkeypatch.setattr(overlay.look, "GLib", types.SimpleNamespace(idle_add=lambda f: f()), raising=False)
+    panes = [(types.SimpleNamespace(off=(0, 0), queue_draw=lambda: None), types.SimpleNamespace(x=x, y=0, width=1600, height=1000)) for x in (0, 1600)]
+    overlay.Overlay(None)._find(panes)
+    assert [w.off for w, _ in panes] == [(0, 32), (0, 0)]

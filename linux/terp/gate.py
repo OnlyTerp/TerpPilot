@@ -247,7 +247,7 @@ _PROMPT = re.compile(r"\W*[\w.-]+@[\w.-]+: ?[~/]")
 
 def is_shell(s: Screen, box: Row | None = None) -> bool:
     """Can what is typed there run?"""
-    if _is(_SHELL, s) or _PROMPT.match(shown(s.title)) and not s.is_browser:
+    if _is(_SHELL, s) or _PROMPT.match(shown(s.title)) and not getattr(s, "is_browser", False):
         return True
     if box is None:
         return _is(_EDITOR, s)

@@ -1,6 +1,6 @@
 """How quick TerpPilot is and what it costs, with the whole program on a screen of its own: python lab/speed.py [x11|sway|kwin ...] [to=FILE.json]
 
-Each desktop takes about a quarter of a minute. It prints a table and one line of JSON:
+Each desktop takes about 20 seconds. It prints a table and one line of JSON:
     key, ready      from the start until the key works, and until every part is there
     idle            how much of one processor it takes while nobody talks to it, and how often it wakes up a second
     memory ...      after the start, and after many short commands
@@ -236,15 +236,15 @@ def speed(desk: str, many: int) -> dict:
     try:
         s = lab.start()
         got.update(key=round(s["key"], 2), ready=round(s["ready"], 2), took=s["took"], shortcut=s["works"], problems=s["problems"])
-        first = lab.pressed("click apple", "Apple", to)
-        time.sleep(8)                                       # what was said goes away again
-        got.update(lab.idle(4))
+        time.sleep(2)
+        got.update(lab.idle(3))
         a = lab.proc.now()
+        first = lab.pressed("click apple", "Apple", to)
         fruit = [("click apple", "Apple"), ("click banana", "Banana"), ("click cherry", "Cherry"), ("click gift wrap", "gift")]
         ms = [lab.pressed(*fruit[n % 4], to) for n in range(24)]
-        stream = [lab.pressed("press both fruits please", "Apple", to) for _ in range(3)]
+        stream = [lab.pressed("press both fruits please", "Apple", to) for _ in range(2)]
         warm, cpu = lab.proc.now(), lab.proc.cpu()             # connections that are kept for the next time are open now
-        end, n = time.monotonic() + 15, 0
+        end, n = time.monotonic() + 4, 0
         while n < many and time.monotonic() < end:
             lab.do(fruit[n % 4][0])
             n += 1

@@ -660,6 +660,7 @@ def test_starting_at_login(terp, face, tmp_path, monkeypatch):
     from terp import login
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "share"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setattr(login, "PACKAGED", tmp_path)                  # this PC may have the .deb
     face.setting("login", True)
     assert not login.is_on() and not face.names.get("login") and not terp.settings.get("login") and "menu" in face.ui.named("show")[-1][1]["text"]
     login.menu().parent.mkdir(parents=True)

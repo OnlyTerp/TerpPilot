@@ -154,6 +154,16 @@ def test_writing(monkeypatch):
         s.key_press("ctrl+s")
 
 
+@pytest.mark.parametrize("outer, inner", [(S.HAS_POPUP, 0), (0, S.HAS_POPUP)])
+def test_gtk4_menu_button(monkeypatch, outer, inner):
+    """Only the button inside says that it has a menu, since GTK 4.22. Before, the one around it did."""
+    w = window(Thing(43, "Main Menu", states=ON | outer, kids=[Thing(62, "Main Menu", states=ON | inner, acts=["click"])]))
+    Bus(monkeypatch, w, version="4.22")
+    s = S.AtspiScreen(w.acc)
+    s.read()
+    assert [b.act for b in s._openers] == [w.kids[0].kids[0].acc]
+
+
 def test_gtk4_hides_a_pin(monkeypatch):
     """GTK 4 gives away the text of a box that shows dots."""
     w = window(Thing(61, "PIN", text="4711", states=ON | S.EDITABLE), Thing(61, "Pinboard", text="hello", states=ON | S.EDITABLE))
@@ -400,7 +410,7 @@ def test_a_tab_never_leaves_the_box_that_is_written_in():
     from terp.atspi import AtspiScreen
     from terp.core import Row
     now, s = [""], MagicMock()
-    s._node.return_value = N(role=61, acc=("x", "y"), web=True)
+    s._node.return_value = N(role=61, acc=("x", "y"), web=True, above=lambda: ())
     s._role.return_value, s._state.return_value, s.whole.return_value = 61, 0, ""
     s._text.side_effect = lambda n: now[0]
     s._typed.side_effect = lambda t, lines=True: now.__setitem__(0, t)
@@ -446,7 +456,7 @@ def test_one_that_hangs_does_not_silence_the_others(monkeypatch):
 
 
 def firefox(monkeypatch, *in_page, more=()):
-    """Firefox gives its shortcuts where the names of actions belong, and no text at all to whoever asks for more letters than there are."""
+    """Firefox gives no text at all to whoever asks for more letters than there are."""
     page = Thing(95, "Shop", (0, 40, 800, 500), in_page)
     w = window(*more, page, title="Shop — Mozilla Firefox")
     bus = Bus(monkeypatch, w, kit="Gecko", version="162.0", name="Firefox")
@@ -454,8 +464,9 @@ def firefox(monkeypatch, *in_page, more=()):
 
     def answer(a, iface, method, sig="", *args):
         t = bus.all.get(a)
-        if t and method == "GetActions":
-            return [(";;", ";;", ";;")]
+        assert method not in ("GetActions", "GetKeyBinding")                    # Thunderbird 162 ends when it is asked this about a menu command
+        if t and method == "Get" and args[1] == "NActions":
+            return len(t.acts or ())
         if t and method == "GetName" and iface == S.ACT:
             return t.acts[args[0]] if t.acts else ""
         if t and method == "GetText" and t.text is not None and args[1] > len(t.text):
@@ -552,3 +563,22 @@ def test_a_form_that_is_still_changing(monkeypatch):
     monkeypatch.setattr(s, "press", lambda r: asked.append(r.label))
     s.set(row, "on")
     assert asked == ["Gift wrap"]
+
+
+def test_one_paragraph_of_a_letter_is_not_all_of_it(monkeypatch):
+    """Ctrl+A in Writer or in a mail takes the whole letter. Setting one paragraph must leave the others."""
+    kids = [Thing(73, "", (0, 40 + 30 * i, 700, 20), text=t, locked=True, states=ON | S.EDITABLE | S.FOCUSABLE) for i, t in enumerate(("Dear Maya", "See you at 8"))]
+    page = Thing(95, "Letter", (0, 40, 800, 500), kids, states=ON | S.EDITABLE | S.FOCUSABLE, text=S.HOLE * 2)
+    s, bus = firefox(monkeypatch, more=[page])
+    keys = []
+
+    class Hands:
+        def key(self, combo): keys.append(combo)
+        def type(self, text): keys.append(text)
+    s.hands = Hands()
+    s.activate = lambda: None
+    s.read()
+    monkeypatch.setattr(s, "_ahead", lambda: True)
+    with pytest.raises(Trouble, match="just this part"):                    # this app does not let a part be selected: then nothing is typed
+        s.set(next(r for r in s.rows if r.value == "See you at 8"), "See you at 9")
+    assert keys == []

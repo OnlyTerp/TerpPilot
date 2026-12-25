@@ -195,6 +195,15 @@ class Desk:
         return dict(ok=o.status in ("done", "answer"), **guests.answer(o))
 
 
+def _thrifty() -> None:
+    """Each job has a thread of its own, and glibc keeps a heap for each of them. Two heaps are enough, and save many megabytes in long use."""
+    try:
+        import ctypes
+        ctypes.CDLL(None).mallopt(-8, 2)                    # M_ARENA_MAX
+    except (OSError, AttributeError):                       # another C library
+        pass
+
+
 def run(window: bool = True, quiet: bool = False, fake: str = "") -> int:
     from .wiring import Parts
     resource.setrlimit(resource.RLIMIT_CORE, (0, resource.getrlimit(resource.RLIMIT_CORE)[1]))      # a crash must not leave what was said, typed and read on the disk
@@ -212,6 +221,7 @@ def run(window: bool = True, quiet: bool = False, fake: str = "") -> int:
     except OSError as e:
         print(sentence(str(e)), file=sys.stderr)
         return 1
+    _thrifty()
     app = Assistant(Parts(fake=fake))
     box["desk"] = Desk(app, lambda: face is not None and face.up)
     app.unseen = lambda: face is None or not face.up or getattr(face.ui, "kind", "") == "wayland"       # GNOME lets no window stay on top

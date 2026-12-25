@@ -50,6 +50,7 @@ Nothing outside your own home folder is changed, except for the system packages.
   ("remind me in ten minutes to call mom"), "search YouTube for lofi", "remember that …"
 - **Videos on YouTube:** "skip ahead 30 seconds", "go back a minute", "jump to 2:30", "skip the ad".
 - **Numbers:** "show numbers" puts a number on every control. Say the one you mean.
+- **Windows that tell nothing about themselves**, as some games and small programs do: Terp reads the words in their picture, on this PC, and clicks with the real mouse. "Click save" works there, too. It asks sooner, because it can read a word wrong, and it types nothing where the window speaks of a password.
 - **Looking for something:** "scroll down until you see the refund policy", then "next one".
 - **Windows:** "Firefox left, Files right", "put it back". Not on every desktop: see the [table](../README.md#your-desktop).
 - **Waiting:** "tell me when this is done" watches a progress bar, or words that will show up.
@@ -155,10 +156,11 @@ Measured on 25 December 2026, on the version before its first release, on virtua
 | | |
 |---|---|
 | Unit tests | About 3,200, without a desktop. GitHub also installs all system packages and runs the installer and remove.sh on Ubuntu 22.04 and 24.04, Debian 12 and 13, Fedora, Arch and openSUSE Tumbleweed |
-| X11 (GitHub), Openbox and Xfwm4 | Listing all windows 2 ms, switching 6 ms at most, a picture of the whole screen 30 ms, a click 64 ms, Ctrl+S 14 ms. 136 letters of many scripts in 59 to 206 ms on the keyboards of 7 countries, 3,150 letters in 1.4 s. GTK 3, GTK 4, Qt and Chrome |
+| X11 (GitHub), Openbox and Xfwm4 | Listing all windows 2 ms, switching 6 ms at most, a picture of the whole screen 30 ms, a click 64 ms, Ctrl+S 14 ms. 136 letters of many scripts in 59 to 206 ms on the keyboards of 7 countries, 3,150 letters in 1.4 s. GTK 3, GTK 4 and Qt. In Chrome with Openbox; with Xfwm4 the letters did not arrive in GitHub's Chrome, while they do in the server's Chromium, and the reason is not known for sure |
+| Sway (GitHub), without a screen | Keys, mouse, windows and pictures: every check passed |
 | KDE Plasma (GitHub), KWin 5.27 | Listing, moving and closing windows, keys, mouse, pictures and the key to talk, with KCalc, Kate and a GTK window, also with two screens at 150 % |
 | GNOME (the server), Shell 46 without a screen | Listing 2 ms, switching 39 ms, moving 30 to 820 ms, typing in Calculator, Text Editor and gedit in several languages and keyboards, and the key to talk. All through the extension |
-| Practice jobs (the server) | @KEY@, with ready answers in place of a brain: forms, tables, pages in Chromium, and questions before sending and deleting. It shows that hands and checks work, not how good a model is |
+| Practice jobs (the server) | 48 of 48 right, with ready answers in place of a brain: forms, tables, pages in Chromium, and questions before sending and deleting. It shows that hands and checks work, not how good a model is |
 | Hearing (the server) | Parakeet: 5 of 113 words wrong, spoken by a computer voice. The three short sentences with a mistake were "Stop" as "Jump", "Undo that" as "And do that", "tomorrow" as "to morrow" |
 | Speaking (the server) | The first sound after 0.1 s with espeak-ng and 1 s with a Piper voice. Silent 11 ms after it is told to stop, at worst |
 | Talking over it (the server) | With the loudspeaker right in the microphone, "stop" ended its voice after 0.3 s. In one run on the busy server it also took its own voice for words and stopped by itself. Headphones avoid that |

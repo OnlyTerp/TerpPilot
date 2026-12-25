@@ -342,7 +342,7 @@ class LinuxDesktop:
             found = [WindowInfo(0, app, title, active, "", pid, node) for node, pid, app, title, active in self._spi.windows()]
             found.sort(key=lambda w: not w.current)
         else:
-            raise Trouble("I can't see the windows of this desktop. Accessibility is off, or its Python package is missing")
+            raise Trouble("I can't see the windows of this desktop. Accessibility is off, or its Python package is missing. The command terppilot doctor says what to do")
         me = os.getpid()
         out = [w for w in found if w.pid != me and not _OURS.search(w.bundle) and not _SHELL.search(w.bundle)]
         for w in out:
@@ -682,6 +682,8 @@ class LinuxDesktop:
             if begun.failed and passed > .3:
                 raise Trouble(f"{app.name} ended right after it was started")
             self._nap(.03 if self.comp else .1)
+        if not self.comp:                                           # it may well be there
+            raise Trouble(f"{app.name} was started, but I can't see its window. On this desktop I only see the apps that tell what is in their windows")
         raise Trouble(f"{app.name} was started, but no window came up")
 
     def quit(self, app: str) -> None:
@@ -743,6 +745,8 @@ class LinuxDesktop:
     def whole(self, number: int = 1) -> Screen:
         """A whole display, to use the mouse on it."""
         all_ = self.screens()
+        if not all_:
+            raise Trouble("this desktop does not tell me about its screens, so I can only work inside a window")
         if not 0 < number <= len(all_):
             raise Trouble(f"there is no screen {number}")
         return WholeScreen(self, number, all_[number - 1][1])
@@ -812,7 +816,12 @@ class LinuxDesktop:
             except Exception:
                 raise Trouble("this desktop gives me no picture of the screen") from None
             self._portal = portal_picture
-        return self._portal()
+        try:
+            return self._portal()
+        except Trouble as e:
+            if "no portal" in str(e):
+                raise Trouble("this desktop gives me no picture of the screen. The package xdg-desktop-portal and the one for this desktop may help") from e
+            raise
 
 
 @functools.lru_cache(4)

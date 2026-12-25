@@ -451,7 +451,8 @@ class Assistant:
             self._show("type")
             if self.parts.voice and not deaf:
                 return
-            why = deaf or self.voice_note or ("My ears are still starting. You can type meanwhile." if self.parts.loading("voice") else "I can't hear you here, so type to me.")
+            self.voice_note = deaf or self.voice_note                          # so that the settings and `terppilot status` say it, too
+            why = self.voice_note or ("My ears are still starting. You can type meanwhile." if self.parts.loading("voice") else "I can't hear you here, so type to me.")
             return self._tell(why, aloud=False)
         self.end_after = self.settling = self.failed = False
         self.partial = self.tried = ""

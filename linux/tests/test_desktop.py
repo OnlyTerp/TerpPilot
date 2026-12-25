@@ -500,3 +500,37 @@ def test_a_broken_one_does_not_stop_the_others(monkeypatch):
     monkeypatch.setattr(D, "_class", lambda kind: {"kwin": Bad, "wlr": type("Good", (Comp,), {"here": staticmethod(lambda: True)})}.get(kind))
     assert D.compositor(dict(WAYLAND_DISPLAY="w", XDG_CURRENT_DESKTOP="KDE")).name == "fake"
     assert D.compositor({}) is None
+
+
+def test_without_a_window_manager_it_says_what_is_missing(monkeypatch, tmp_path):
+    monkeypatch.setattr(D, "_LATE", .3)
+    monkeypatch.setattr(Spi, "speaks", {"one": ""})
+    comp = Comp()
+    def none(): raise Trouble("this desktop has no portal for that")
+    d = D.LinuxDesktop(None, apps=Store(comp), closed=Closed(False), spi=Spi, portal=none)
+    for do, words in ((lambda: d.open("beta"), "Beta was started, but I can't see its window"), (d.whole, "does not tell me about its screens"), (d.picture, "xdg-desktop-portal")):
+        with pytest.raises(Trouble, match=words):
+            do()
+    d._spi_module = False
+    for do in (d.windows, d.current, d.picture, lambda: d.open("beta"), lambda: d.quit("beta"), lambda: d.view(1)):
+        with pytest.raises(Trouble, match="terppilot doctor"):
+            do()
+
+
+def test_a_window_that_closes_while_it_is_read(desk):
+    class Reads(Spi.AtspiScreen):
+        def _read(self, *a): self.rows = []
+        def _gone(self): self.rows = []
+        def _place(self): return self.more["frame"]()
+        read = lambda self: self._read()                        # noqa: E731
+    Spi.speaks = {"one": ""}
+    old, Spi.AtspiScreen = Spi.AtspiScreen, Reads
+    try:
+        desk.comp.add("Alpha", "one")
+        s = desk.current()
+        s.read()                                                # empty, but there
+        desk.comp.list = []
+        with pytest.raises(Trouble, match="gone"):
+            s.read()
+    finally:
+        Spi.AtspiScreen = old

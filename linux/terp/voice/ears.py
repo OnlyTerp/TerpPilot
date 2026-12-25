@@ -189,7 +189,7 @@ class Local:
     near = True
 
     def __init__(self, what: str):
-        self.name, self.boosts = what, False
+        self.name, self.boosts, self.slow = what, False, False
         self._load()
 
     def _load(self) -> None:
@@ -214,7 +214,11 @@ class Local:
         """Between two sentences: the PC became busy, or calm again, so it is loaded anew with as many threads as suit that."""
         n = threads()
         if n < self.threads and self.slow or n > self.threads and busy() < .5:
-            self._load()
+            old = self.model
+            try:
+                self._load()
+            except Exception:           # no room for it: then as it was
+                self.model = old
 
     def close(self) -> None:
         self.model = None
@@ -501,8 +505,6 @@ class Ears:
             sound, done = job
             try:
                 done(self._words(sound) if not self.failed else "")
-                if self.jobs.empty and not self.talking and hasattr(self.model, "settle"):
-                    self.model.settle()
             except core.Down as e:      # the server is away and there is no model here
                 self.note(str(e) + ".")
                 done("")
@@ -510,6 +512,8 @@ class Ears:
                 self.failed_to_tell = repr(e)[:300]
                 self.note("The speech model stopped in the middle of that. Say it again, please.")
                 done("")
+            if jobs.empty and not self.talking and isinstance(self.model, Local):
+                self.model.settle()
         for m in (self.model, self.spare):
             if m:
                 m.close()
