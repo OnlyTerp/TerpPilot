@@ -54,8 +54,8 @@ FIXED = [(re.compile(p), kind, value) for p, kind, value in (
     (r"close (?:this|that|the) tab", "pc", "close tab"),
     (r"(?:go to (?:the )?|switch to (?:the )?|the )?next tab", "next tab", 1), (r"(?:go to (?:the )?|switch to (?:the )?|the )?(?:previous|last) tab", "next tab", -1))]
 WHOSE = r"(?:(?:whole |entire )?(?:pc|computer|system|windows|laptop|master)(?:'s|s)? )"
-LEVEL = re.compile(rf"(?:(?:set|turn|put) )?(?:the |my )?{WHOSE}?(?:volume|sound) (?:back |(?:up|down) (?=(?:to|at|but|too|max|full|half|halfway)\b))?(?:to |at |but |too )?([a-z0-9 ]+?)(?: percent)?|"       # "volume up ten" is ten more, not ten
-                   r"turn (?:it|that|this|the (?:volume|sound|music|video|song|stream)) (?:up |down |back )?(?:to |at )([a-z0-9 ]+?)(?: percent)?")
+LEVEL = re.compile(rf"(?:(?:set|turn|put) )?(?:the |my )?{WHOSE}?(?:volume|sound) (?:back |(?:up|down) (?=(?:to|but|too|max|full|half|halfway)\b))?(?:to |at |but |too )?([a-z0-9 ]+?)(?: percent)?|"       # "volume up ten" is ten more, not ten
+                   r"turn (?:it|that|this|the (?:volume|sound|music|video|song|stream)) (?:(?:up |down |back )?to |at )([a-z0-9 ]+?)(?: percent)?")
 MUCH = r"((?:[a-z]+|\d+)(?:[ -](?!more\b|seconds?\b|secs?\b|minutes?\b|mins?\b)[a-z]+)?|a|half a)(?: more)? (seconds?|secs?|minutes?|mins?)"
 FILM = r"(?: (?:the|this|that) (?:video|song|clip|movie|one)| it| this| that)?"
 SEEK = re.compile(rf"(skip|go|jump|move|seek|fast forward|forward|rewind)(?: me)?{FILM}(?: (ahead|forwards?|back|backwards?))?{FILM}(?: (?:by|about|like|another|for))* {MUCH}(?: (ahead|forwards?|back|backwards?|in))?{FILM}")
@@ -549,9 +549,14 @@ def shaped(text):
     return bool(AIM.fullmatch(said)) or bool(level) and number(next(g for g in level.groups() if g)) is not None
 
 
+# When it is to begin, what it is to stop for, or that he takes it back
+NO_ROLL = re.compile(r"\b(?:when|once|if|unless|except|before|after|not|no|never|nevermind|only|again|later|tomorrow|tonight|twice|times|every|is|was|does|doesn't|did|didn't|won't|isn't|why|kidding|at (?!a\b)|"
+                     r"in (?:a|an|\d+|\w+) (?:\w+ )?(?:seconds?|minutes?|hours?|moment|sec|bit)|on (?:my|the) (?:phone|tv|other \w+)|until (?!i\b|you hear\b|(?:you (?:reach|hit|get to) )?the (?:very )?(?:end|bottom|top)\b))")
+
+
 def rolls(said):
     """Does he want the page to keep moving by itself? Not when he only talks about it, or wants something else done meanwhile."""
-    return bool(ROLL.match(said)) and len(said.split()) <= 18 and said.split()[-1] not in UNFINISHED and not re.search(r"\b(?:and|then|but|find|see|look|tell|don't)\b", said)
+    return not NO_ROLL.search(re.sub(r"\buntil (?:i|you hear)\b.*", "", said)) and bool(ROLL.match(said)) and len(said.split()) <= 18 and said.split()[-1] not in UNFINISHED and not re.search(r"\b(?:and|then|but|find|see|look|tell|don't)\b", said)
 
 
 def in_front(where, tabs, recent):
@@ -602,7 +607,7 @@ GOOGLES = set("meet chat play home chrome classroom cloud ads analytics earth ne
 
 def placed(what, site, desktop):
     """Is more in it than what to search for: a place that is not known here, or something to do with what is found? In the search box of the page in front those words would find nothing."""
-    if THEREUPON.fullmatch(what) or re.search(r"\b(?:in (?:a|another) (?:new |private |incognito )?(?:tab|window)|but|not)$|\bwithout (?:opening|leaving|closing)\b", what):
+    if THEREUPON.fullmatch(what) or re.search(r"\b(?:in (?:a|another) (?:new |private |incognito )?(?:tab|window)|but|not)$|.\b(?:never ?mind|no wait|wait no|no don't|actually no(?:t)?|not yet|just kidding|forget (?:it|that))$|\bwithout (?:opening|leaving|closing)\b", what):
         return True
     if site:
         return site == "google" and (what in GOOGLES or any(name.startswith("google ") and f"google {what}".startswith(name + " ") for name in HOMES))

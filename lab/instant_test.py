@@ -161,11 +161,17 @@ for text in ("open a new tab", "Open new tab.", "go to a new tab"): check("a new
 check("which is still pressed by its name", at_once("click new", Shop) == [("click", "New")] == at_once("go to new", Shop), at_once("go to new", Shop))
 for text in ("search my emails for the invoice", "search the web for cats", "search this document for total", "search Spotify for drake", "search for drake on Spotify", "search Google Drive for the report", "search for a job on LinkedIn", "search for Anna in my contacts",
              "search downloads for the pdf", "search for cats on Google and YouTube", "search for shoes on Amazon under fifty dollars", "search for cats but not on YouTube", "search for headphones and buy the cheapest one", "search for spam and delete it", "search for cats in a new tab",
-             "Search for cats. Never mind.", "Search for cats. Actually, dogs.", "search again", "search for the same thing on YouTube", "Google Meet", "search for Anna in Discord"):
+             "Search for cats. Never mind.", "Search for cats. Actually, dogs.", "search for cats never mind", "Search for cats, no wait.", "Search for cats. Not yet.", "search again", "search for the same thing on YouTube", "Google Meet", "search for Anna in Discord"):
     check("not only the words for the box in front: " + text, not any(at_once(text, Shop)), at_once(text, Shop))
 for text, what in {"search for search engines": "search engines", "search for iced tea and lemonade": "iced tea and lemonade", "search for hotels in paris for two people": "hotels in paris for two people", "search YouTube for the best apps on my phone": "the best apps on my phone", "google pizza": "pizza"}.items():
     got = at_once(text, Shop); check("and these are words to search for: " + text, got[0] and got[0][1].endswith("results for " + what), got)
 check("five minutes in is a place in the video, and not five minutes further", at_once("skip five minutes in") == [None] and at_once("skip five minutes") == [("pc", "ahead 300 seconds")], at_once("skip five minutes in"))
+
+for text in ("turn it up at five", "turn the volume down at ten"): check("that can be a time: " + text, at_once(text) == [None], at_once(text))
+for text in ("keep scrolling in five minutes", "start scrolling at five", "keep scrolling when I say so", "start scrolling after this", "keep scrolling, never mind", "keep scrolling didn't work", "keep scrolling unless it's an ad", "start scrolling? No.", "keep scrolling until the comments"):
+    check("no page starts to move for this: " + text, not any(at_once(text)), at_once(text))
+for text in ("keep scrolling", "Can you continue scrolling, like continuously, until I say stop?", "keep scrolling until I say it's enough", "start scrolling slowly", "scroll slowly by itself", "keep scrolling to the bottom", "keep scrolling until you reach the end", "scroll slowly at a nice pace"):
+    check("and for this it does: " + text, at_once(text) == [("roll", "until you say stop")], at_once(text))
 
 # ---- a drawing of ours, and something of his -----------------------------------------------------
 q = lambda text, d: (d.quick(reflex.plain(text), None) or {})
