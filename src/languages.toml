@@ -34,7 +34,7 @@
 #   instead   behind a no, how something else begins that he wants: "ich meinte", "das andere", "nur die". Commands, names and most of "the" are known without
 #   openers   may be left out, as the next six. What else stands in front of a command: "könnten Sie", "euh", "me puedes". It never belongs to a yes, as "please" does. closers: behind it, "stp", "pra mim"
 #   forms     other forms of the first words of a command, with the one that the patterns below use: "poné" is "pon", "öffnen Sie" is "öffne", "cherche-moi" is "cherche"
-#   unsought  what is not looked for, though it stands behind "search": "cerca di aprire" is "try to open", "cherche pas" is "don't". With ... in front only at the end
+#   unsought  what is not looked for, though it stands behind "search": "cerca di aprire" is "try to open", "cherche pas" is "don't". With ... in front only at the end, with = only if it is all
 #   remarks   what stands behind "Google" when it is no search: "Google ist heute langsam", "Google öffnen"
 #   apart     how a second thing, another time or a condition begins in what a timer is for: "y otro de 5", "si llega", ", anzi dodici". The planner takes all of it then
 #   some      what stands in front of a thing on a list, besides "the": "du lait"
@@ -262,7 +262,7 @@ edits = ["más (corto|corta|breve|largo|larga|amable|educado|educada|formal|info
 openers = ["me puedes", "puede", "podría", "puede usted", "podés", "podrías", "me podrías", "quiero que me", "eh", "pues", "che", "me"]
 closers = ["porfa", "porfis", "para mí", "por fa", "rápido", "si puedes"]
 forms = { "abrí" = "Abre", "abres" = "Abre", "abrime" = "Abre", "poné" = "Pon", "ponés" = "Pon", "poneme" = "Pon", "ponga" = "Pon", "cerrá" = "Cierra", "cierras" = "Cierra", "subí" = "Sube", "subes" = "Sube", "subile" = "Súbele", "bajes" = "Baja", "bajas" = "Baja", "bajale" = "Bájale", "volvé" = "Vuelve", "andá" = "Ve", "hacé" = "Haz", "haga" = "Haz", "mové" = "Mueve", "mueva" = "Mueve", "seguí" = "Sigue", "siga" = "Sigue", "recordame" = "Recuérdame", "recuérdeme" = "Recuérdame", "despertame" = "Despiértame", "despiérteme" = "Despiértame", "buscame" = "Busca", "busques" = "Busca", "mostrame" = "Muéstrame", "muéstreme" = "Muéstrame", "reproducí" = "Reproduce", "apagá" = "Apaga", "apague" = "Apaga", "quite" = "Quita", "minimice" = "Minimiza", "maximice" = "Maximiza", "pause" = "Pausa", "silencie" = "Silencia" }
-unsought = ["nada", "algo", "otra cosa", "aquí", "en la página", "en esta página", "a ver", "...en esta página", "...en la página"]
+unsought = ["nada", "=algo", "otra cosa", "aquí", "en la página", "en esta página", "a ver", "...en esta página", "...en la página"]
 apart = ["otro de", "otra de", "otro", "otra vez", "si", "no", "mejor", "cuando", "en cuanto", "me avisas"]
 amid = ["por favor", "porfa"]
 some = ["algo de", "un poco de", "unos", "unas"]
@@ -2588,7 +2588,7 @@ edits = ["mais (curto|curta|longo|longa|educado|educada|formal|informal|simples|
 openers = ["dá pra", "dá para", "valeu", "consegue", "você consegue", "pode me", "podes me", "tá", "olha", "o senhor pode", "a senhora pode", "é", "hum"]
 closers = ["pra mim", "para mim", "valeu", "se faz favor", "faz favor", "por gentileza", "pra gente", "rapidinho"]
 forms = { "abre-me" = "Abre", "me abre" = "Abre", "abra-me" = "Abre", "fecha-me" = "Fecha", "me fecha" = "Fecha", "procura-me" = "Procura", "me procura" = "Procura", "toca-me" = "Toca", "me toca" = "Toca", "aumente" = "Aumenta", "diminua" = "Diminui", "rola a página" = "Rola" }
-unsought = ["nada", "algo", "outra coisa", "na página", "nesta página", "nessa página", "...nesta página", "...nessa página", "...na página"]
+unsought = ["nada", "=algo", "outra coisa", "na página", "nesta página", "nessa página", "...nesta página", "...nessa página", "...na página"]
 apart = ["outro", "outra", "de novo", "se", "não", "quando", "assim que", "melhor", "na verdade"]
 amid = ["por favor"]
 some = ["um pouco de", "uns", "umas"]
@@ -3362,8 +3362,8 @@ paragraph = ["nuovo paragrafo"]
 edits = ["più (corto|corta|breve|lungo|lunga|gentile|educato|formale|informale|semplice|chiaro|diretto|professionale|cordiale)", "meno (formale|aggressivo|lungo)", "(rendilo|rendila|fallo|falla|mettilo|mettila|trasformalo) (più|meno|in|come)", "(traducilo|accorcialo|riassumilo|semplificalo|riscrivilo|correggilo)", "(traduci|accorcia|riassumi|semplifica|riscrivi|correggi) (questo|questo testo|il testo|gli errori|l'ortografia)", "in (inglese|tedesco|francese|spagnolo|portoghese|italiano)", "come [un ]elenco"]
 openers = ["può", "potrebbe", "puoi", "potresti", "mi puoi", "mi può", "vorrei che tu", "ehm", "eh", "quindi", "dunque", "mi"]
 closers = ["perfavore", "per me", "grazie mille", "per cortesia"]
-forms = { "apra" = "Apri", "mi apri" = "Apri", "aprirmi" = "Apri", "chiuda" = "Chiudi", "chiudimi" = "Chiudi", "metta" = "Metti", "mettimi" = "Metti", "alzi" = "Alza", "alzami" = "Alza", "abbassi" = "Abbassa", "abbassami" = "Abbassa", "cerchi" = "Cerca", "vada" = "Vai", "torni" = "Torna", "scorra" = "Scorri", "mostri" = "Mostra", "mi ricordi" = "Ricordami", "mi svegli" = "Svegliami", "mi mostri" = "Mostrami", "mutami" = "Muta", "prema" = "Premi", "clicchi" = "Clicca", "spenga" = "Spegni", "faccia" = "Fai" }
-unsought = ["di", "niente", "nulla", "dappertutto", "altro", "qualcos'altro", "qualcosa", "nella pagina", "in questa pagina", "...in questa pagina", "...nella pagina"]
+forms = { "apra" = "Apri", "mi apri" = "Apri", "aprirmi" = "Apri", "chiuda" = "Chiudi", "chiudimi" = "Chiudi", "metta" = "Metti", "mettimi" = "Metti", "alzi" = "Alza", "alzami" = "Alza", "abbassi" = "Abbassa", "abbassami" = "Abbassa", "cerchi" = "Cerca", "vada" = "Vai", "torni" = "Torna", "scorra" = "Scorri", "mostri" = "Mostra", "ricordi" = "Ricordami", "ricordarmi" = "Ricordami", "svegli" = "Svegliami", "mutami" = "Muta", "prema" = "Premi", "clicchi" = "Clicca", "spenga" = "Spegni", "faccia" = "Fai" }
+unsought = ["di", "niente", "nulla", "dappertutto", "=altro", "qualcos'altro", "=qualcosa", "nella pagina", "in questa pagina", "...in questa pagina", "...nella pagina"]
 apart = ["un altro", "un'altra", "se", "no", "anzi", "quando", "appena", "meglio"]
 amid = ["per favore", "per piacere"]
 some = ["del", "dello", "della", "dell'", "dei", "degli", "delle", "un po' di", "dei"]
