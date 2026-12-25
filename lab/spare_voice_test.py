@@ -104,7 +104,7 @@ def beside():
     check("he hangs up while it changes over: it opens, ends at once, and nothing of it stays", box == ["local"] and s.state == "idle" and as_live(s, live) and s.start("v=0", None) == "local", box); s.end(); live.left = 0
     NET[0] = False; start, Quiet.start = Quiet.start, lambda *a, **k: 1 / 0
     try: s.start("v=0", None); check("a voice that breaks as it starts is told", False)
-    except ZeroDivisionError: check("this PC's voice breaks as it starts: put back as well", as_live(s, live) and s.state == "idle")
+    except RuntimeError: check("this PC's voice breaks as it starts: put back as well", as_live(s, live) and s.state == "idle")
     Quiet.start = start; old = s.understudy[1]; parts.NOW = parts.read(said=dict(voice=dict(name="eva"))); s.start("v=0", None); check("another voice in the setup: a new one is made, and the old one is over", s.voice is not old and not old.live); s.end()
     real = voice.Voice(lambda *a: None); real.p, real.thread, real.reader = Fake(stdin=Fake(write=lambda b: None, flush=lambda: None), poll=lambda: None, pid=0), "t", None; ended = []; real.end = ended.append
     box = []; t = threading.Thread(target=lambda: wrong(real, box), daemon=True); t.start(); until(lambda: real.waiting, 2); began = time.perf_counter(); real.give_up(spare_voice.AWAY); t.join(3)

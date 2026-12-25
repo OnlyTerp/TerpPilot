@@ -185,7 +185,7 @@ def settings(name, text):
 for name, text in {"setup.example.toml": find("setup.example.toml").read_text("utf-8"), **{n: "\n".join(re.findall(r"```toml\n(.*?)```", t, re.S)) for n, t in GUIDES.items()}}.items():
     for part, key, values in settings(name, text):
         table, _, server = part.partition(".")
-        beside = dict(command="x") if server else dict(model="x", address="http://127.0.0.1:1/v1") if table in ("brain", "thinker", "voice", "ears") else {}
+        beside = dict(command="x") if server else dict(model="x", address="http://127.0.0.1:1/v1") if table in ("brain", "thinker", "voice", "ears") else dict(use="local", model="x") if table in ("spare", "helper") else {}
         for value in values:
             one = {**beside, key: value}
             try:
