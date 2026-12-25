@@ -33,6 +33,7 @@ SERVICES = dict(OPENROUTER="https://openrouter.ai/api/v1", GROQ="https://api.gro
 WEIGHT = {"distil-large-v3": "1.5 GB", "small.en": "480 MB", "base.en": "145 MB", "tiny.en": "75 MB",
           "large-v3-turbo": "1.6 GB", "small": "480 MB", "tiny": "75 MB"}
 DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))           # a company's proxy cannot reach this PC itself
+ODD = OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError          # what asking a server can end in: nobody there, or a program that answers something else
 
 
 def get(url, send=None, wait=2):
@@ -55,7 +56,7 @@ def models(address):
     try:
         got = get(address + "/models")
         return [m["id"] for m in got.get("data") or [] if not re.search(r"(?i)embed|rerank|whisper", m["id"])]
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    except ODD:
         return None
 
 
@@ -74,7 +75,7 @@ def ollama(address):
     root = address.removesuffix("/v1")
     try:
         return root if "version" in get(root + "/api/version") else None
-    except (OSError, ValueError):
+    except ODD:
         return None
 
 
@@ -91,8 +92,8 @@ def roomy(root, model):
 def can(root, model):
     """What Ollama says about it: vision, thinking, ..."""
     try:
-        return get(root + "/api/show", dict(model=model)).get("capabilities") or []
-    except (OSError, ValueError):
+        return list(get(root + "/api/show", dict(model=model)).get("capabilities") or [])
+    except ODD:
         return []
 
 
@@ -100,7 +101,7 @@ def sizes(root):
     """How big Ollama's models are, in GB."""
     try:
         return {m["name"]: m["size"] / 1e9 for m in get(root + "/api/tags")["models"]}
-    except (OSError, ValueError, KeyError, TypeError):
+    except ODD:
         return {}
 
 
@@ -122,7 +123,7 @@ def quick(address, model):
         got = get(address + "/chat/completions", dict(model=model, messages=[dict(role="user", content="Reply with the one word: ready")], max_tokens=30, reasoning_effort="none"), wait=180)
         said = got["choices"][0]["message"]
         return "ready" in (said.get("content") or "").lower() and "<think" not in said["content"] and not (said.get("reasoning_content") or said.get("reasoning"))
-    except (OSError, ValueError, KeyError, IndexError, TypeError):
+    except ODD:
         return False
 
 
@@ -135,7 +136,7 @@ def choose(question, choices, yes, at=0):
         print(f"      {i}  {text}")
     while True:
         said = input(f"    Number [{at + 1}]: ").strip() or str(at + 1)
-        if said.isdigit() and 0 < int(said) <= len(choices):
+        if said.isdecimal() and 0 < int(said) <= len(choices):
             return choices[int(said) - 1][0]
         print(f"    A number from 1 to {len(choices)}, please. Enter alone takes the one in brackets")
 

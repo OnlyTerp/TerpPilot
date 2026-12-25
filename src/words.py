@@ -199,10 +199,26 @@ def takes_back(a, b):
     return bool(diff & TURNS) or any(w.endswith("n't") for w in diff) or tongue.has("no", " ".join(diff))
 
 
+PAIRS = [{"on", "off"}, {"up", "down"}, {"in", "out"}, {"left", "right"}, {"to", "from"}, {"ascending", "descending"}]
+
+
+def turned(text):
+    """Every no in it with the word it is about. As a set, "send it, do not close it" and "do not send it, do not close it" would have the same ones."""
+    said = [x for x in nots(numbers(text)) if x not in FILLER]
+    return [(x, y) for x, y in zip(said, said[1:] + [""]) if x in TURNS or x.endswith("n't") or tongue.has("no", x)]
+
+
+def opposite(a, b):
+    """Is a word of the one turned around in the other? "mute" and "unmute", "move" and "remove" are nearly the same letters, and "on" is too small a word to be missed."""
+    a, b = set(a) - set(b), set(b) - set(a)
+    undone = lambda x, y: any(x.startswith(p) and (x[len(p):] == y or len(y) > 3 and x[len(p):][:4] == y[:4]) for p in ("un", "dis", "de", "re", "in"))
+    return any({x, y} in PAIRS or undone(x, y) or undone(y, x) for x in a for y in b)
+
+
 def same_request(first, second):
     """May the first writing of a request stand for the second one? Never if the second says more, says something else, or takes anything back."""
     a, b = clean(first), clean(second)
-    return a == b or numbers(first) == numbers(second) or .7 * len(a) <= len(b) <= len(a) + 2 and not takes_back(a, b) and not heard_better(first, second)
+    return a == b or numbers(first) == numbers(second) or .7 * len(a) <= len(b) <= len(a) + 2 and turned(first) == turned(second) and not opposite(a, b) and not takes_back(a, b) and not heard_better(first, second)
 
 
 def truer(best, other):

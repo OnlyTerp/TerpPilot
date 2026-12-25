@@ -13,6 +13,9 @@ JSON = json.JSONDecoder(strict=False)
 FORMS = "click|set|add|menu|key|point|scroll|type|look|done|ask|fail|answer|think|tab|go|open|window"
 KEY = re.compile(r"(?i)(?:(?:ctrl|control|alt|shift|win|cmd)\+)*(?:enter|return|tab|esc|escape|space|backspace|delete|del|home|end|insert|page_?up|page_?down|up|down|left|right|f\d{1,2}|\S)")
 LINE = re.compile(rf"^[ \t`>*-]*({FORMS})\b(?!\s*[:,.'’]?\s*$|['’-])(?=\s)|^[ \t`>*-]*(look|done)[ \t`.]*$", re.M)
+OBJECT = re.compile(r"""[ \t`>*-]*\{\s*(["']?)(?:do|action)\1\s*:""")          # a step as JSON begins here
+UNQUOTED = re.compile(r'(?:[^"\n]++|"(?:[^"\\]|\\.)*+")*+', re.S)              # up to the end of the line, not counting line breaks inside quotes
+TOKEN = re.compile(r""""(?:[^"\\]|\\.)*+"?|'(?:[^'\\\n]|\\.)*+'(?=\s*[\]},:])|[\[\]{}]|\n\s*""", re.S)
 
 
 def text_at(s):
@@ -258,6 +261,7 @@ def inside(raw, last=False):
     """The text behind an opening quote, as far as it can be read already, and where it ends, if it does."""
     body = re.match(r'(?:[^"\\]|\\.)*', raw, re.S)[0]
     end = len(body) + 1 if raw[len(body):len(body) + 1] == '"' else None
+    behind = raw[len(body):]
     lines = body.split("\n")                                # a forgotten quote: the text is over where the next step begins
     for n in range(1, len(lines)):
         if n == len(lines) - 1 and end is None and not last:
@@ -266,6 +270,12 @@ def inside(raw, last=False):
             body = "\n".join(lines[:n])
             end = len(body)
             break
+        elif lines[n].strip() == "{" and not "".join(lines[n + 1:]).strip():         # the bracket of an object over several lines, if a name stands behind it
+            named = re.match(r'"\w+"\s*:', behind)
+            if named or not last and re.fullmatch(r'(?:"(?:\w+(?:"\s*)?)?)?', behind):     # or can still come
+                body = "\n".join(lines[:n])
+                end = len(body) if named else None
+                break
     if end is None:
         body = re.sub(r"(?<!\\)((?:\\\\)*)\\(?:u[0-9a-fA-F]{0,3})?$", r"\1", body)
     try:
@@ -317,7 +327,10 @@ def loosely(text):
     """An object that is not JSON but means the same: single quotes, names without quotes, True, a comma too many."""
     names = dict(true="True", false="False", null="None")
     text = re.sub(r'("(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\')|\b([A-Za-z_]\w*)\b(\s*:)?', lambda m: m[1] or (f'"{m[2]}"{m[3]}' if m[3] else names.get(m[2], m[2])), text, flags=re.S)
-    return ast.literal_eval(text)
+    try:
+        return ast.literal_eval(text)
+    except (TypeError, RecursionError) as e:                # a list as a name, or too many brackets
+        raise ValueError(str(e)) from None
 
 
 class Steps:
@@ -342,10 +355,12 @@ class Steps:
             self.text, self.rest = self.text.partition("\n")[2], False
         out = self.take(False) if "\n" in text or "}" in text else []
         m = len(self.text) > Flow.LONG and (self.POUR.search(self.text) or self.POUR_JSON.search(self.text))
+        if m and any(ahead and ahead.start() < m.start() for ahead in (self.START.search(self.text), LINE.search(self.text))):
+            m = None                            # a step before it is not over yet, or this one is a part of it: first things first, or that one is lost
         if m and not out and len(self.text) - m.end() > Flow.LONG and '"' not in re.sub(r"\\.", "", self.text[m.end():]):
             self.text, self.late = self.text[m.end():], m.re is self.POUR_JSON
             flow = Flow(inside(self.text)[0])
-            named = dict(name=json.loads(m["name"])) if self.late and m["name"] else {}
+            named = dict(name=inside(m["name"][1:])[0]) if self.late and m["name"] else {}
             self.flow = dict(do="set", **named, id=int(m[m.lastindex]), value=flow, **(dict(add=True) if m[1] == "add" else {})) if m[1] else dict(do="type", text=flow)
             if self.late and m[1]:
                 self.flow["late"] = True        # "add" can still follow behind the text, so until then nobody may empty the box
@@ -362,10 +377,11 @@ class Steps:
             return False
         rest = self.text[end:] if end is not None else ""
         whole = self.late and end is not None and self.text[end - 1:end] == '"'
-        if whole and "}" not in rest and not last:
+        after = self.following(rest, last) if whole else None                       # its bracket is forgotten, and the next step begins
+        if whole and "}" not in rest and after is None and not last:
             return False
         if whole:
-            tail, _, rest = rest.partition("}")
+            tail, _, rest = rest.partition("}") if after is None else (rest[:after], "", rest[after:])
             if re.search(r'"add"\s*:\s*true', tail):
                 self.flow["add"] = True
         self.flow.pop("late", None)
@@ -389,12 +405,41 @@ class Steps:
             self.flow = None
 
     @staticmethod
-    def goes_on(text):
-        """It broke off inside quotes or behind a comma, so the rest is on the next line."""
-        inside, skip = False, False
-        for ch in text:
-            inside, skip = inside ^ (ch == '"' and not skip), inside and ch == "\\" and not skip
-        return inside or text.rstrip()[-1:] in ("{", "[", ",", ":")
+    def following(rest, last):
+        """Where the line break is behind which another step begins, before any closing bracket."""
+        at = rest.find("\n")
+        while 0 <= at and "}" not in rest[:at]:
+            line, whole, _ = rest[at + 1:].partition("\n")
+            if OBJECT.match(rest, at + 1) or (whole or last) and LINE.match(line):
+                return at
+            at = rest.find("\n", at + 1)
+
+    @staticmethod
+    def reach(body):
+        """How far an object goes that is not proper JSON: to the end of the line with its last bracket, or to where something else begins,
+        if that is forgotten. None: the next line has to tell."""
+        open_, start = [], 0
+        for t in TOKEN.finditer(body):
+            ch = t[0][0]
+            if ch in "[{":
+                open_.append("]" if ch == "[" else "}")
+            elif ch in "]}" and open_[-1] == ch:
+                open_.pop()
+                if not open_:
+                    return body.find("\n", t.end()) + 1 or len(body)
+            elif ch == "\n":
+                if t.end() == len(body):
+                    return None
+                end = body.find("\n", t.end())
+                line, before = body[t.end():end if end >= 0 else None], body[start:t.start()].rstrip()[-1:]
+                start = t.end()
+                named = re.match(r"\w+\s*:", line)
+                if before in "{[,:":                         # it goes on, if that is not plainly a step of its own
+                    over = LINE.match(line) and not named or before == "," and open_[-1] == "}" and OBJECT.match(body, t.end())
+                else:
+                    over = not re.match(r"""[,\]}:]|(["'])\w+\1\s*:""", line)
+                if over:
+                    return t.start() + 1
 
     def take(self, last):
         out = []
@@ -403,13 +448,13 @@ class Steps:
             m, plain = self.START.search(done), LINE.search(done)
             if plain and (not m or plain.start() < m.start()):
                 rest = done[plain.start():]
-                line = rest.partition("\n")[0]
-                while self.goes_on(line + " .") and len(line) < len(rest):      # a line break inside the quotes
-                    line = rest[:len(line) + 1] + rest[len(line) + 1:].partition("\n")[0]
-                if not last and self.goes_on(line + " ."):
+                line = UNQUOTED.match(rest)[0]
+                unclosed = rest[len(line):len(line) + 1] == '"'
+                if not last and unclosed:
                     self.text = self.text[plain.start():]
                     self.all += out
                     return out
+                line = rest if unclosed else line
                 self.text = self.text[plain.start() + len(line) + 1:]
                 try:
                     out.append(short(line.strip(" \t`>*-")))
@@ -421,7 +466,7 @@ class Steps:
                 if m and not LINE.search(self.text[:m.start()]):
                     try:
                         step, size = JSON.raw_decode(self.text[m.start():])
-                    except ValueError:
+                    except (ValueError, RecursionError):
                         step = None
                     if isinstance(step, dict) and "do" in step:
                         self.text = self.text[m.start() + size:]
@@ -436,16 +481,16 @@ class Steps:
             body = done[m.start():]
             try:
                 step, size = JSON.raw_decode(body)
-            except ValueError:
-                size = len(body) if last else body.find("\n") + 1
-                if not last and self.goes_on(body):
+            except (ValueError, RecursionError):            # the second: a model that writes nothing but brackets
+                size = self.reach(body)
+                if not last and size is None:
                     self.text = self.text[m.start():]
                     self.all += out
                     return out
-                size = size if not self.goes_on(body[:size]) else len(body)
+                size = len(body) if size is None else size
                 try:
                     step = json.loads(mend(body[:size].strip().strip("`").strip()))
-                except ValueError:
+                except (ValueError, RecursionError):
                     try:
                         step = loosely(mend(body[:size].strip().strip("`").strip()))
                         json.dumps(step)                    # {{"shows": "x"}} is a set to Python, and nothing after this could write that down

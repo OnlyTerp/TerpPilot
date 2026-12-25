@@ -63,7 +63,7 @@ class Narrate:
     def on(self):
         """The switch in the settings."""
         try:
-            return json.loads((self.host.data / "settings.json").read_text("utf-8")).get("steps") is True
+            return json.loads((self.host.data / "settings.json").read_text("utf-8-sig")).get("steps") is True
         except (OSError, ValueError, AttributeError):
             return False
 

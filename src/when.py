@@ -88,7 +88,7 @@ def of_time(m):
         early, night = m["way"] not in ("past", "after"), m["twelve"] == "midnight"
         return None if not off or off > 59 or m["off"] == "half" and m["way"] != "past" else (23 if night else 11, 60 - off, "", True) if early else (0, off, "midnight", True) if night else (12, off, "", True)
     raw = m["h"] or m["h2"] or m["both"][:-2]
-    h, minute, exact = n(raw), n(m["m"] or (m["both"] or "")[-2:] or "0"), bool(m["m"] or m["both"]) and raw[0] == "0"
+    h, minute, exact = n(raw), n(m["m"] or (m["both"] or "")[-2:] or "0"), raw[0] == "0" and bool(m["m"] or m["both"] and not m["part"])        # "0605" is as sure as "06:05"
     if m["off"]:
         off = 30 if m["off"] == "half" else 15 if "quarter" in m["off"] else n(m["off"])
         if not off or off > 59 or h > 12 or m["off"] == "half" and m["way"] != "past" or off < 13 and off not in (5, 10) and m["way"] in ("to", "till") and " minute" not in m[0]:
@@ -96,6 +96,8 @@ def of_time(m):
         if h == 12 and m["way"] not in ("past", "after") and m["part"] in ("am", "pm"):
             return None                         # "a quarter to 12 pm": before noon, or in the evening?
         h, minute = (h, off) if m["way"] in ("past", "after") else (h - 1 if h > 1 else 12, 60 - off)
+        if h and not n(raw):
+            h = 23                              # "quarter to 0" is before midnight, not before one
     return None if h > 23 or minute > 59 or m["oc"] and h > 12 else (h, minute, m["part"] or "", exact or h > 12 or h == 0)
 
 
@@ -391,8 +393,8 @@ def called(t, name):
 
 def yours(what):
     """His words, said back to him: "to call my mom" is "to call your mom"."""
-    turn = {"my": "your", "i": "you", "i'm": "you're", "i've": "you've", "i'll": "you'll", "me": "you", "mine": "yours", "myself": "yourself", "am": "are"}
-    return re.sub(r"(?i)\b(?:i'm|i've|i'll|myself|mine|my|me|i(?! am\b)|i am)\b", lambda m: "you are" if m[0].casefold() == "i am" else turn.get(m[0].casefold(), m[0]), what)        # "call İ. Kaya": without case that letter is an i to a pattern, but not one of these words
+    turn = {"my": "your", "i": "you", "i'm": "you're", "i've": "you've", "i'll": "you'll", "me": "you", "mine": "yours", "myself": "yourself", "i am": "you are", "am i": "are you"}
+    return re.sub(rf"(?i)(?:\d|\b(?:{any_of([*reflex.NUMBERS, *reflex.TENS])}|clock)) am\b|\b(?:am i(?!')|i'm|i've|i'll|myself|mine|my|me|i(?! am\b)|i am)\b", lambda m: turn.get(m[0].casefold(), m[0]), what)        # the "am" of "7 am" stays
 
 
 # ---- his answer ---------------------------------------------------------------

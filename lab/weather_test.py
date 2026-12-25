@@ -29,7 +29,14 @@ PLACES = [place("London", "England", "United Kingdom", "GB", 8961989, 51.50853, 
           place("Bathinda", "Punjab", "India", "IN", 285788, 30.2, 74.9), place("Bath", "England", "United Kingdom", "GB", 101557, 51.38, -2.36), place("Rio Branco", "Acre", "Brazil", "BR", 419452, -9.97, -67.8), place("Rio de Janeiro", "Rio de Janeiro", "Brazil", "BR", 6747815, -22.9, -43.2),
           place("Bali", "West Bengal", "India", "IN", 296973, 22.6, 88.3), place("Bali", "Bali", "Indonesia", "ID", 4225384, -8.5, 115.0, "ISL"), place("Florida", "Florida", "Uruguay", "UY", 36471, -34.1, -56.2),
           place("Oslo", "Oslo", "Norway", "NO", 580000, 59.91273, 10.74609, "PPLC"), place("New York", "New York", "United States", "US", 8804190, 40.71427, -74.00597), place("Spain", None, "Spain", "ES", 46723749, 40.0, -4.0, "PCLI")]
-asked, mode = [], dict(how="well")
+asked, mode, gate = [], dict(how="well"), threading.Event()
+
+
+def came():
+    """The question that nobody waited for is with the service, once; only now is it let go. One that came in later would count as asked by the test after this one."""
+    end = time.monotonic() + 20
+    while not asked and time.monotonic() < end: time.sleep(.01)
+    gate.set(); return len(asked) == 1
 
 
 def forecast():
@@ -46,9 +53,8 @@ def forecast():
 class Service(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path); q = {k: v[0] for k, v in parse_qs(url.query).items()}
-        if mode["how"] == "hangs":
-            time.sleep(1.5)
         asked.append(dict(path=url.path, q=q, agent=self.headers["User-Agent"]))
+        if mode["how"] == "hangs": gate.wait(30)
         if url.path == "/towns":
             body = dict(results=[p for p in PLACES if p["name"].casefold().startswith(q["name"].casefold())]) if mode["how"] != "empty" else {}
         else:
@@ -197,12 +203,12 @@ def outside():
     w = fresh(LONDON); mode["how"], w.host.terppilot.check, start = "hangs", lambda: time.perf_counter() - start > .2 and (_ for _ in ()).throw(pilot.Halt()), time.perf_counter()
     try: got = tell(w, "What's the weather?")
     except pilot.Halt as e: got = e
-    check("his stop does not wait for the service", isinstance(got, pilot.Halt) and time.perf_counter() - start < 1, (got, time.perf_counter() - start))
-    w = fresh(LONDON); mode["how"], weather.WAIT, old, start = "hangs", .3, weather.WAIT, time.perf_counter()
+    check("his stop does not wait for the service", isinstance(got, pilot.Halt) and time.perf_counter() - start < 1, (got, time.perf_counter() - start)); check("and it was asked", came(), asked)
+    gate.clear(); w = fresh(LONDON); mode["how"], weather.WAIT, old, start = "hangs", .3, weather.WAIT, time.perf_counter()
     try: got = tell(w, "What's the weather?")
     except pilot.Unsure as e: got = e
     finally: weather.WAIT = old
-    check("a service that hangs is given up in time", isinstance(got, pilot.Unsure) and time.perf_counter() - start < 1, (got, time.perf_counter() - start)); mode["how"] = "well"
+    check("a service that hangs is given up in time", isinstance(got, pilot.Unsure) and time.perf_counter() - start < 1, (got, time.perf_counter() - start)); check("that one was asked as well", came(), asked); mode["how"] = "well"
     w = fresh(); tell(w, "What's the weather?"); check("no credit where nothing was looked up", not w.credit); tell(w, "London"); check("and one where it was", w.credit == w.BY)
     w = fresh(LONDON, yes=False); w.serve(dict(do="weather", place="k4 9x"), None); check("short bits of something need his yes as well", len(w.host.questions) == 1 and not asked, w.host.questions)
     for text in ("What's the weather in Spain?", "What's the weather in Minecraft?"):

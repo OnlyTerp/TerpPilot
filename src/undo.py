@@ -281,7 +281,7 @@ def take(me, step):
                 bad += [str(e)] if str(e) else []
                 alone = alone or getattr(e, "alone", "")
             except Held as e:
-                bad.append(str(e))
+                bad += [str(e)] if str(e) else []
                 continue
             except Left as e:
                 bad += [] if away else [str(e)]         # it was on the page that he has just left again
@@ -933,10 +933,12 @@ def folder(host, path):
         try:
             os.rmdir(path)
         except OSError:
+            if os.path.isdir(path) and any(d.job == deed.job and d.n > deed.n and d.kind == "files" and d.back for d in past(host).done):
+                raise Held          # what was put into it can still go back later, when he said no to that just now: then the folder waits for it
             e = Gone()
             e.alone = "The folder I made is gone or has something in it, so I left it."
             raise e
-    note(host, "files", "", back)
+    deed = note(host, "files", "", back)
 
 
 def recycled(host, paths, **more):
@@ -978,7 +980,7 @@ def made(host, path, what):
     base = os.path.basename
 
     def state(p):
-        inside = set()                          # stays empty for a file. A folder itself does not tell that a file in it was saved again
+        inside = set()                          # stays empty for a file
         for at, folders, some in os.walk(p):
             inside.update((at, x) for x in folders)
             for x in some:
@@ -987,7 +989,8 @@ def made(host, path, what):
                     inside.add((at, x, s.st_size, s.st_mtime_ns))
                 except OSError:                 # its path is too long for Windows, or it is just going
                     inside.add((at, x))
-        return os.path.getsize(p), os.path.getmtime(p), hash(frozenset(inside))
+        # A folder is what is in it. Its own date does not tell that a file in it was saved again, and it changes when something of mine was in there and is out again
+        return hash(frozenset(inside)) if os.path.isdir(p) else (os.path.getsize(p), os.path.getmtime(p))
     was, name, it = {p: state(p) for p in paths}, base(paths[0]) if len(paths) == 1 else f"{len(paths)} files", "it" if len(paths) == 1 else "them"
 
     def back():

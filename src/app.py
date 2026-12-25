@@ -481,7 +481,7 @@ class Session:
 
     def kept_settings(self):
         try:
-            return dict(json.loads((self.data / "settings.json").read_text("utf-8")))
+            return dict(json.loads((self.data / "settings.json").read_text("utf-8-sig")))
         except (OSError, ValueError, TypeError, AttributeError):
             return {}
 
@@ -3401,7 +3401,7 @@ class Server:
                 pc.keep(path, json.dumps(dict(kept, keep=self.settings["keep"]), indent=1))
         except (OSError, pc.Trouble):
             self.settings["keep"] = 0           # it cannot be read, and may say that the logs stay
-        except (ValueError, AttributeError):
+        except (ValueError, AttributeError, RecursionError):    # the last: brackets in brackets without an end
             self.settings["keep"] = 0
             pc.aside(path)
             self.lost = "Your settings could not be read, so they are as on the first day"
