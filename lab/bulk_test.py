@@ -82,6 +82,14 @@ def words(T):
     def told(line): b.seen = lambda: {1: field, 9: dict(id=9, role="Text", label=line)}; return b.saved([(field, who)], dict(parts=[who]), {1: 0})
     no = [f"{who} is already registered", f"A user with {who} already exists", f"{who} has already been invited", f"Duplicate entry '{who}' for key", f"The invitation to {who} was not sent", f"{who} ist bereits registriert"]; check("a form that says it has that one already did not take it", [told(x) for x in no] == no, [told(x) for x in no])
     yes = [f"Saved: {who}", f"{who} has been added", f"{who} Graz Edit Duplicate Delete", f"{who} Invoice: not sent"]; check("and a row that it took is saved", [told(x) for x in yes] == [None] * 4, [told(x) for x in yes])
+    def drawn(*rounds):
+        """A form that empties itself and is drawn anew: for each row what it said before the press, and what it says after."""
+        b.holds, b.stood, out = lambda row, value: False, None, []
+        for was, now in rounds: b.seen = lambda: {9: dict(id=9, role="Text", label=now)}; out.append(b.saved([(field, who)], dict(parts=[who]), {1: field, 8: dict(id=8, role="Text", label=was)}))
+        b.holds, b.stood = lambda row, value: True, None; return out
+    got = [drawn((x, x), (x, x)) for x in ("Name * Pflichtfeld", "Nombre (obligatorio)", "Name * required")]; check("a mark that stood in the form all along is no refusal, in any language", got == [[None, None]] * 3, got)
+    got = [drawn(("Name", x)) for x in ("Gespeichert. Keine Fehler", "Guardado. No hay errores", "Enregistr\u00e9. Aucune erreur", "Salvato. Nessun errore", "Saved. No error")]; check("nor is a line that says there was no error", got == [[None]] * 5, got)
+    no = ["Fehler", "Keine Verbindung. Fehler", "Error: no hay sitio", "10 errors, invalid"]; got = [drawn(("Name", x), (x, x)) for x in no]; check("and a refusal is one, also when it stands there still from the row before", got == [[x, x] for x in no], got)
     shown = lambda cells, *said: bulk.Bulk.listed(dict(parts=cells), said); ben, al = ("2", "Ben Nair"), ("Al", "al@x.example")
     got = [shown(al, "Please enter a valid email address"), shown(ben, "step 2 of 3"), shown(ben, "2"), shown(al, "al@x.example is no address"), shown(("Max", "max@x.example"), "Max 20 letters")]; check("a short name or a number that is only a part of what is said does not show that row", not any(got), got)
     got = [shown(al, "Al", "al@x.example"), shown(al, "Al al@x.example Edit"), shown(al, "Al"), shown(ben, "2", "Ben Nair"), shown(("4711023",), "Customer 4711023 was created"), shown(("\u674e\u660e",), "\u5df2\u6dfb\u52a0\u674e\u660e")]; check("and a list that has it does", all(got), got)

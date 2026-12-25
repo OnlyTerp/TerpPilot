@@ -25,7 +25,8 @@ NAMED = {"CheckBox", "RadioButton", "ListItem", "DataItem", "TreeItem"}         
 FIELDS = {"Edit", "ComboBox", "Spinner", "Slider", "CheckBox"}
 WRONG = re.compile(r"\b(?:error|wrong|failed|try again|too (?:many|fast|often)|limit|invalid|required|must|cannot|can't|could not|couldn't|not (?:allowed|complete|valid|found)|(?:was|were) not (?:saved|sent|added|created)|already (?:exists?|registered|taken|been|in use|used|booked|a member)|exists already|duplicate (?:entry|record|value)|(?:name|e-?mail|address|number) is taken|session (?:has |is )?expired)\b", re.I)
 BAD = tongue.Risky(WRONG, "wrong")        # these words tell that a step went wrong, in every language: a page can be in another one than its user
-bad = lambda text: bool(BAD.search(text))
+FINE = re.compile(r"\b(?:no|zero|0|without(?: any)?|keine?|ohne|aucune?|sans|sin|ning[u\u00fa]n|nessun|senza|nenhum|sem)\s+(?:(?:other|further|new|hay|hubo|weiteren?|autres?|altr[io]|h\u00e1)\s+)?(?:errors?|fehler|erreurs?|error(?:es|e|i)|erros?)\b", re.I)          # "Saved. No errors"
+bad = lambda text: bool(BAD.search(FINE.sub(" ", text)))
 SHEET = re.compile(r"(?i)(?:google )?sheet(?:[: ]+((?!.*\.(?:csv|tsv|txt)$).*))?")         # "sheet music.csv" is a file. An Excel file that is open in Google Sheets keeps its .xlsx
 LISTS = re.compile(r"\b(?:(?:spread)?sheets?|lists?|tables?|rows?|every(?:body|one)|each|tabellen?|listen?|zeilen?|alle[ns]?|jede[nmrs]?|hojas?|listas?|tablas?|filas?|tod[oa]s|cada|feuilles?|tableaux?|lignes?|tous|toutes|chaque|planilhas?|tabelas?|linhas?|fogli[oa]?|tabell[ae]|rig(?:a|he)|tutt[ie]|ogni)\b", re.I)
 ASKS = re.compile(r"\b(?:please (?:enter|fill (?:in|out)|provide|include|choose|select)|too (?:short|long)|(?:is|are) full)\b", re.I)       # what a form says when it did not take a row. Many have such a line all the time
@@ -44,7 +45,7 @@ flat = lambda text: " ".join(str(text or "").split()).casefold()
 
 
 class Bulk:
-    DO = {"each"}
+    DO, stood = {"each"}, None
     SHORT = '''each: "all of these", "every ...", "the first three": one step, never single clicks. {"do":"each","id":12,"only":"about cats"} this button on every item that fits, also further down; "most":3. {"do":"each","rows":"clipboard","then":[14]} a form filled once per row, 14 saves it. No say.
 More: certain ids, a second button after each, columns by hand, rows he did himself.'''
     WHEN = re.compile(r"(?i)\b(?:(?:delete|remove|archive|mark|like|unlike|follow|unfollow|unsubscribe|(?:un)?tick|check|uncheck|accept|decline|mute|add|star|report)\b.*\b(?:all|every\w*|each|these|those|(?:first|last|next) (?:\d+|two|three|four|five|six|ten|dozen)))\b")          # his words that need all of PROMPT at once
@@ -63,6 +64,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         self.done, self.left, self.total, self.unfit, self.notes, self.pressed = [], [], 0, 0, [], []       # left: (name, why)
         self.was = {}                       # how each button was before its press
         self.himself = {}                   # was this row in already, because he did it by hand? What he said to that
+        self.stood = None                   # what the form said before the first row was saved: its own words, whatever they are
         self.usual = {}                     # what a list to choose from shows when nobody has chosen, by its field
         self.begun, self.kept, self.beyond = 0, [], 0           # what the lists before this one in the same request came to, and what there is to say about them; beyond: not even looked at
 
@@ -96,7 +98,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         elif self.broke:                    # what it had not got to yet is counted when it is found again
             self.total, self.again = len(self.done) + len(self.left), True
         else:                               # "like those five and follow these two": a list of its own
-            self.begun, self.kept, self.again = self.total, self.notes, False
+            self.begun, self.kept, self.again, self.stood = self.total, self.notes, False, None
         self.half, self.broke = "", False
         self.window, self.web, self.where = window, hasattr(window, "tap"), None
         self.yes, self.dialog, L.report = (set(), set()), None, ""      # yes: the items and the buttons it was given for; dialog: the question that came after a press, and its words
@@ -1015,9 +1017,11 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         """Did the form take it? It empties itself, goes away, or shows the row somewhere else."""
         start, full = time.perf_counter(), [(row, value) for row, value in here if value and row["role"] == "Edit"]
         old = {r.get("label") for r in before.values() if r}
+        if self.stood is None:              # what came up later can be why the row before this one was not taken, and it can say the same about this one
+            self.stood = old
         while True:
             said = [r["label"] for i, r in self.seen().items() if i not in before and r["role"] in ("Text", "ListItem", "DataItem") and r["label"]]
-            why, t = next((x for x in said if bad(x)), None), time.perf_counter() - start
+            why, t = next((x for x in said if x not in self.stood and bad(x)), None), time.perf_counter() - start
             if why and t > .25:
                 return why[:100]
             if not why:
