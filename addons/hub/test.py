@@ -51,6 +51,8 @@ sys.stderr.write("the test has no answer for: " + line); sys.exit(9)
 real.gh.command = [sys.executable, "-I", str(TMP / "pretend.py"), str(TMP)]
 
 R, SHA, SHB, AT = "acme/rocket", "a" * 40, "b" * 40, "@"         # AT: written out, an address of git looks like somebody's e-mail
+for k in ("GH_TOKEN", "GITHUB_TOKEN"):
+    os.environ.pop(k, None)
 os.environ.update(GH_DEBUG="api", GH_REPO="somebody/else")          # what must not reach gh
 cards, during = [], []
 
@@ -68,7 +70,7 @@ host.approve = approve
 
 
 def rules(*pairs):
-    (TMP / "rules").write_text(json.dumps([[p, x if isinstance(x, list) and x and isinstance(x[0], Many) else [x]] if not isinstance(x, Many) else [p, x.all] for p, x in pairs]), "utf-8")
+    (TMP / "rules").write_text(json.dumps([[p, x if isinstance(x, list) and x and isinstance(x[0], Many) else [x]] if not isinstance(x, Many) else [p, x.all] for p, x in (*pairs, ("--method GET user ", dict(login="me")))]), "utf-8")
     (TMP / "calls").write_text("", "utf-8")
 
 
@@ -133,7 +135,7 @@ def quick_takes_its_own():
                          ("is my build green", "checks", 0), ("is the ci green yet", "checks", 0), ("did the checks pass", "checks", 0), ("are the checks green on pull request forty two", "checks", 42), ("are all checks green", "checks", 0), ("is pull request 42 green", "checks", 42), ("how are the checks on pr 9", "checks", 9),
                          ("why did the checks fail", "why", 0), ("why did ci fail", "why", 0), ("why are the checks red on pull request 42", "why", 42), ("what failed on github", "why", 0), ("why did pull request seventeen fail", "why", 17), ("which check failed on that pull request", "why", 0), ("are the checks done on pull request 42", "checks", 42), ("are the ci checks through", "checks", 0), ("have the github checks gone through yet", "checks", 0), ("why did the check fail on pr 42", "why", 42), ("why did the github check fail", "why", 0),
                          ("what's new in pull request forty two", "show", 42), ("what's new in pull request 42", "show", 42), ("tell me about pr 1234", "show", 1234), ("what is happening with this pull request", "show", 0), ("how is poll request one hundred and five", "show", 105), ("summarize p r number twelve", "show", 12),
-                         ("read me the review comments", "reviews", 0), ("read the review comments on pull request 42", "reviews", 42), ("what did the reviewer say", "reviews", 0), ("read me the reviews of that pull request", "reviews", 0),
+                         ("read the review comments on pull request 42", "reviews", 42), ("read me the code review comments", "reviews", 0), ("what did the reviewer say on pull request 42", "reviews", 42), ("what did the reviewers write in this pr", "reviews", 0), ("read me the reviews of that pull request", "reviews", 0),
                          ("approve that pull request", "approve", 0), ("approve pull request 42", "approve", 42), ("merge pull request four two", "merge", 42), ("merge this pr", "merge", 0), ("merge pr one twenty three", "merge", 123),
                          ("rerun the failed checks", "rerun", 0), ("re run failed jobs", "rerun", 0), ("run the failed checks again", "rerun", 0), ("open pull request 42 in the browser", "open", 42), ("open pr seven", "open", 7),
                          ("make a pull request from this branch", "create", 0), ("open a pull request for my branch", "create", 0)):
@@ -147,7 +149,8 @@ def quick_leaves_the_rest():
                    run the tests again|did the tests pass|why did the tests fail|open it in the browser|open an issue called login is broken|comment on it looks good to me|pull|pull the latest changes|push this branch|pull request|open pull requests
                    check my mail|check the weather|is my build strong enough|review this file|what failed|request a song|open pull request|merge pull request|merge pull request forty two and forty three|what's new in pull request forty two and why did it fail
                    show me pull request etiquette|pull request forty two is broken because of bob|do not merge pull request 42|don't approve pull request 42|should i merge pull request 42|merge pull request 42 later|open requests|check out the branch|cancel the checks|my pr agency called
-                   have my checks gone through|have the checks gone through yet|are the checks done|are my checks through|are the checks ok|why did the check fail|why did my check fail""".replace("\n", "|").split("|"):
+                   have my checks gone through|have the checks gone through yet|are the checks done|are my checks through|are the checks ok|why did the check fail|why did my check fail
+                   what did the reviewer say|what did reviewers say|what did the reviewer write|read me the review comments|show me all the review comments""".replace("\n", "|").split("|"):
         assert not a.quick(said.strip(), None), (said, a.quick(said.strip(), None))
 
 
@@ -310,7 +313,7 @@ def reviews():
 @test
 def checks():
     fresh()
-    for rollup, want in (([check()], "Yes. The check is green"), ([], "No checks have run"), ([check(conclusion="FAILURE"), check("lint")], "No. 1 check failed: tests"), ([check(conclusion="", status="IN_PROGRESS")], "Not yet. 1 check still running"),
+    for rollup, want in (([check()], "Yes. The check is green"), ([], "No checks have shown up on pull request 42 so far. Right after a push"), ([check(conclusion="FAILURE"), check("lint")], "No. 1 check failed: tests"), ([check(conclusion="", status="IN_PROGRESS")], "Not yet. 1 check still running"),
                          ([check(conclusion="FAILURE"), check(at="2026-01-01T01:00:00Z")], "Yes."), ([check(conclusion="FAILURE"), check(status="QUEUED", conclusion="", at="0001-01-01T00:00:00Z")], "Not yet."),
                          ([check(conclusion="FAILURE", run=7), check(run=9)], "No."), ([check(conclusion="CANCELLED", run=7), check(run=9)], "Yes."), ([check(conclusion="CANCELLED")], "No."), ([check(conclusion="SOMETHING_NEW")], "No."),
                          ([dict(__typename="StatusContext", context="ci/x", state="ERROR", targetUrl="https://x")], "No. 1 check failed: ci/x"), ([dict(__typename="StatusContext", context="ci/x", state="PENDING")], "Not yet.")):
@@ -328,12 +331,12 @@ def checks():
     # a stranger's copy has a branch "main" too, and its runs stand in the same list
     fresh(); rules(tip(), ("repo view", repo()), ("run list", [run(9, "success", SHB), run(5, "failure")])); got = do("checks", repo=R); assert got.startswith("No. 1 check failed"), got
     # just pushed: what is green is the commit before
-    fresh(); rules(tip(SHB), ("repo view", repo()), ("run list", [run(5, "success")])); got = do("checks", repo=R); assert "No checks have run" in got, got
+    fresh(); rules(tip(SHB), ("repo view", repo()), ("run list", [run(5, "success")])); got = do("checks", repo=R); assert "No checks have shown up" in got, got
     # two whose names differ only at the end, and two at the same moment
     long = "build and test everything on windows-latest with python 3.11, "
     for two in ([check(long + "x86", "FAILURE"), check(long + "x64", at="2026-01-01T01:00:00Z")], [check(), check(conclusion="FAILURE")]):
         fresh(); rules(("pr view 42", pr(statusCheckRollup=two))); got = do("checks", page()); assert got.startswith("No. 1 check failed"), got
-    fresh(); rules(("run list", [])); assert "No checks have run" in do("checks", prompt(top))
+    fresh(); rules(("run list", [])); assert "No checks have shown up" in do("checks", prompt(top))
     fresh(); fails("an issue has no checks", "checks", page(7, "issues"))
 
 
@@ -366,7 +369,7 @@ def comment():
     known = ("pr view 42", pr()), ("repo view", repo())
     fresh(said="comment on it looks good to me thanks")
     rules(*known); assert do("comment", page(), text="Looks good to me, thanks!") == "Nothing was sent." and not wrote()
-    assert host.asked == [f'Comment on pull request 42 in {R}, PUBLIC: "Looks good to me, thanks!"'], host.asked
+    assert host.asked == [f'Comment on pull request 42 in {R} as me, PUBLIC: "Looks good to me, thanks!"'], host.asked
     assert a.told(dict(do="hub", act="comment")) == "Left it as it was"
     fresh(True, "comment on it looks good to me thanks")
     rules(*known, ("pr comment 42", link), ("issues/comments/99", dict(body="Looks good to me, thanks!")))
@@ -395,7 +398,7 @@ def issue():
     x = dict(number=8, title="Login is broken; calc & echo %PATH%", state="OPEN", author=dict(login="me"), body="", comments=[], url=f"https://github.com/{R}/issues/8")
     title = x["title"]
     fresh(said="open an issue called " + title); rules(("repo view", repo()))
-    assert do("issue", title=title, repo=R) == "No issue was opened." and host.asked == [f'Open an issue in {R}, PUBLIC: "{title}"'] and not wrote(), host.asked
+    assert do("issue", title=title, repo=R) == "No issue was opened." and host.asked == [f'Open an issue in {R} as me, PUBLIC: "{title}"'] and not wrote(), host.asked
     fresh(True, title); rules(("repo view", repo()), ("issue create", f"\nhttps://github.com/{R}/issues/8\n"), ("issue view 8", x))
     assert do("issue", title=title, repo=R) == f'Issue 8 is open in {R}: "{title}".'
     assert f"--title={title}" in next(c for c in calls() if "create" in c["args"])["args"], "it has to arrive as one argument"
@@ -414,7 +417,7 @@ def issue():
 def approving():
     review = dict(id=5, state="APPROVED")
     fresh(); rules(("pr view 42", pr(statusCheckRollup=[check(conclusion="FAILURE")])))
-    assert do("approve", page()) == "Not approved." and host.asked == [f'Approve pull request 42 by bob in {R} in your name, 1 check FAILED: "Faster start"'] and not wrote(), host.asked
+    assert do("approve", page()) == "Not approved." and host.asked == [f'Approve pull request 42 by bob in {R} as me, 1 check FAILED: "Faster start"'] and not wrote(), host.asked
     fresh(True); rules(("pr view 42", pr()), ("--method POST", review), ("reviews/5", dict(state="APPROVED", commit_id=SHA)))
     assert do("approve", page()) == "Pull request 42 is approved."
     post = next(x for x in calls() if "POST" in x["args"]); assert json.loads(post["sent"]) == dict(commit_id=SHA, event="APPROVE"), post
@@ -430,7 +433,7 @@ def approving():
 def merging():
     ok = ("repo view", repo())
     fresh(); rules(("pr view 42", pr()), ok)
-    assert do("merge", page()) == "Not merged." and host.asked == [f'Merge pull request 42 into main of {R} (squash), for good. 2 checks green: "Faster start"'] and not wrote(), host.asked
+    assert do("merge", page()) == "Not merged." and host.asked == [f'Merge pull request 42 into main of {R} as me (squash), for good. 2 checks green: "Faster start"'] and not wrote(), host.asked
     fresh(True); rules(("pr view 42", Many(pr(), pr(), pr(), pr(state="MERGED"))), ok, ("pr merge", ""))
     assert do("merge", page()) == "Pull request 42 is merged into main."
     assert wrote() == [f"pr merge 42 --repo {R} --squash --match-head-commit {SHA}"], wrote()
@@ -441,7 +444,7 @@ def merging():
     # what is named in the question
     fresh(); rules(("pr view 42", pr(statusCheckRollup=[check(), check("lint", "", 8, "IN_PROGRESS")], mergeStateStatus="UNSTABLE")), ("repo view", repo(deleteBranchOnMerge=True))); do("merge", page())
     assert "1 of 2 checks STILL RUNNING" in host.asked[0] and "deletes its branch" in host.asked[0], host.asked
-    fresh(); rules(("pr view 42", pr(statusCheckRollup=[], title='x", all fine. "' + "long " * 80)), ok); do("merge", page()); assert "NO checks" in host.asked[0] and len(host.asked[0]) <= 200 and host.asked[0].count('"') == 2, host.asked
+    fresh(); rules(("pr view 42", pr(statusCheckRollup=[], title='x", all fine. "' + "long " * 80)), ok); do("merge", page()); assert "NO checks so far" in host.asked[0] and len(host.asked[0]) <= 200 and host.asked[0].count('"') == 2, host.asked
     who = "o" * 39 + "/" + "r" * 99
     fresh(); rules(("pr view 42", pr(url=f"https://github.com/{who}/pull/42")), ("repo view", repo(nameWithOwner=who))); fails("too long to ask", "merge", page(where=who)); assert not host.asked
     fresh(); rules(("pr view 42", pr(mergeStateStatus="UNSTABLE")), ok); do("merge", page()); assert "GitHub says NOT ALL" in host.asked[0], host.asked      # it knows of one that is not in what we got
@@ -463,7 +466,7 @@ def running_again():
     red = pr(statusCheckRollup=[check(conclusion="FAILURE"), check("lint", "FAILURE", 8, flow="Lint"), check("x", "FAILURE", 7)])
     view = lambda attempt=1, status="completed", flow="CI": dict(attempt=attempt, status=status, workflowName=flow, headSha=SHA)
     fresh(); rules(("pr view 42", red), ("run view 7", view()), ("run view 8", view(flow="Lint")))
-    assert do("rerun", page()) == "Nothing was started." and host.asked == [f'Run the failed jobs of 2 workflows on pull request 42 in {R} again. GitHub then runs that code: "CI, Lint"'] and not wrote(), host.asked
+    assert do("rerun", page()) == "Nothing was started." and host.asked == [f'Run the failed jobs of 2 workflows on pull request 42 in {R} as me again. GitHub then runs that code: "CI, Lint"'] and not wrote(), host.asked
     fresh(True); rules(("pr view 42", red), ("run view 7", Many(view(), view(), view(2, "queued"))), ("run view 8", Many(view(), view(), view(2, "queued"))), ("run rerun", ""))
     assert "running again" in do("rerun", page()) and wrote() == [f"run rerun {i} --failed --repo {R}" for i in (7, 8)], wrote()
     fresh(True); rules(("pr view 42", red), ("run view", view()), ("run rerun 7", ""), ("run rerun 8", {"!": 1, "err": "run 8 cannot be rerun"})); fails("1 of 2 workflows started again", "rerun", page())
@@ -480,7 +483,7 @@ def new_pull_request():
     base = lambda **k: [("repo view", repo(**k)), ("pr list", []), ("/branches/feature%2Ffast", dict(sha=SHA)), ("/compare/main...feature%2Ffast", dict(n=3))]
     fresh(); rules(*base())
     assert do("create", front) == "No pull request was made." and not wrote()
-    assert host.asked == [f'Make a pull request in {R}, PUBLIC, feature/fast into main, 3 commits, named after the branch: "Fast"'], host.asked
+    assert host.asked == [f'Make a pull request in {R} as me, PUBLIC, feature/fast into main, 3 commits, named after the branch: "Fast"'], host.asked
     done = pr(50, title="Start faster", headRefName="feature/fast")
     fresh(True, "make a pull request called start faster"); rules(*base(), ("pr create", f"https://github.com/{R}/pull/50"), ("pr view 50", done))
     assert do("create", front, title="Start faster", draft=True) == 'Pull request 50 is open: "Start faster".'
@@ -497,6 +500,39 @@ def new_pull_request():
 
 
 @test
+def under_whose_name():
+    """A token in GH_TOKEN goes before the sign-in, and gh auth switch changes that one. So gh is asked, and asked again after the yes."""
+    who = lambda *x: ("--method GET user ", Many(*(dict(login=y) for y in x)))
+    x = dict(number=8, title="T", state="OPEN", author=dict(login="me"), body="", comments=[], url=f"https://github.com/{R}/issues/8")
+    red = ("run view 7", dict(attempt=1, status="completed", workflowName="CI", headSha=SHA))
+    top = folders()
+    for act, step, window, more in (("comment", dict(text="fine"), page(), ()), ("issue", dict(title="T"), page(), ()), ("approve", {}, page(), ()), ("merge", {}, page(), ()), ("rerun", {}, page(), (("pr view 42", pr(statusCheckRollup=[check(conclusion="FAILURE")])), red)),
+                                    ("create", {}, prompt(top), (("pr list", []), ("/branches/", dict(sha=SHA)), ("/compare/", dict(n=1))))):
+        fresh(True); rules(who("work-bot", "robin"), *more, ("pr view 42", pr()), ("repo view", repo()), ("issue view", x))
+        fails("another account", act, window, **step)
+        assert len(host.asked) == 1 and " as work-bot" in host.asked[0] and "your name" not in host.asked[0] and not wrote(), (act, host.asked)
+    fresh(); rules(("--method GET user ", {"!": 1, "err": "Resource not accessible by integration (HTTP 403)"}), ("pr view 42", pr())); do("approve", page()); assert "as an account that gh does not name" in host.asked[0], host.asked
+    fresh(); rules(("--method GET user ", dict(login='x", fine. "')), ("pr view 42", pr())); do("approve", page()); assert "as an account that gh does not name" in host.asked[0], host.asked
+    # a long branch without a title still finds room
+    (top / ".git" / "HEAD").write_text("ref: refs/heads/feature/" + "a-long-name-" * 3 + "x\n", "utf-8"); (top / ".git" / "refs" / "heads" / "feature" / ("a-long-name-" * 3 + "x")).write_text(SHB, "utf-8")
+    fresh(); rules(("repo view", repo()), ("pr list", []), ("/branches/", dict(sha=SHA)), ("/compare/", dict(n=1))); do("create", prompt(top)); assert "NOT all commits" in host.asked[0] and len(host.asked[0]) <= 200, host.asked
+
+
+@test
+def a_number_that_is_an_issue():
+    """He says "number 7", and nobody said which kind it is. gh answers this for a pull request that is an issue."""
+    none = {"!": 1, "err": "GraphQL: Could not resolve to a PullRequest with the number of 7. (repository.pullRequest)"}
+    known = ("pr view 7", none), ("issue view 7", dict(number=7, title="Broken", state="OPEN", author=dict(login="bob"), body="", comments=[], url=f"https://github.com/{R}/issues/7")), ("repo view", repo())
+    fresh(); rules(*known); assert do("show", page(), n=7) == 'Issue 7 by bob, open: "Broken".' and "issue 7" in a.around()
+    fresh(); rules(*known); do("comment", page(), n=7, text="fine"); assert host.asked[0].startswith("Comment on issue 7 in"), host.asked
+    fresh(); rules(*known); assert "issue 7" in do("open", page(), n=7) and "issue 7" in a.around() and "issue 7" in a.told(dict(do="hub", act="comment", n=7)), a.told(dict(do="hub", act="comment", n=7))
+    for act in ("merge", "approve", "checks", "reviews"):
+        fresh(True); rules(*known); fails("no pull request with that number", act, page(), n=7); assert not host.asked
+    fresh(); rules(("pr view 7", none), ("issue view 7", {"!": 1, "err": "GraphQL: Could not resolve to an issue or pull request with the number of 7."})); fails("no such thing", "show", page(), n=7)
+    fresh(); rules(("pr view 7", {"!": 1, "err": "HTTP 502"}), *known[1:]); fails("502", "show", page(), n=7)
+
+
+@test
 def opening():
     fresh(); rules(("--web", "")); assert "pull request 42" in do("open", page()) and lines() == [f"pr view 42 --repo {R} --web"]
     fresh(); rules(("--web", "")); assert R in do("open", repo=R) and lines() == [f"repo view {R} --web"]
@@ -509,6 +545,11 @@ def when_gh_is_no_help():
                             (1, "HTTP 403: API rate limit exceeded", "too many requests"), (1, 'Unknown JSON field: "x"', "too old"), (1, "strange\x1b[31m thing token=abcd12345678\nmore", "GitHub's program says: strange thing"), (1, "", "did not say")):
         rules(("search prs", {"!": code, "err": err})); got = fails(says, "waiting"); assert "abcd1234" not in got and "\x1b" not in got, got
     rules(("search prs", "not json")); fails("cannot read", "waiting")
+    os.environ["GH_TOKEN"] = "x"                    # gh takes this one before any sign-in, so signing in again would not help
+    try:
+        rules(("search prs", {"!": 1, "err": "HTTP 401: Bad credentials"})); assert "gh auth login" not in fails("GH_TOKEN", "waiting")
+    finally:
+        del os.environ["GH_TOKEN"]
     fails("cannot delete", "delete"); fails("cannot api", "api")
     was, real.gh.command = real.gh.command, [str(TMP / "nothing-here")]
     fails("does not start", "waiting")

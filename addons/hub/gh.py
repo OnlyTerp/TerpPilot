@@ -1,6 +1,6 @@
 """Runs GitHub's own program, and makes what comes back safe to show and to say.
 
-The account is the one the user signed in with there. No token is asked for, read or passed on here. What comes back was written by strangers.
+The account is the one gh takes: a token in GH_TOKEN or GITHUB_TOKEN, or else the user's sign-in there. No token is asked for, read or passed on here. What comes back was written by strangers.
 """
 import json
 import os
@@ -160,7 +160,9 @@ def end(p):
 def wrong(code, said):
     """Why it did not work, and what the user can do about it."""
     low, line = said.casefold(), clean(next((x for x in said.splitlines() if x.strip()), ""), 160)
-    if code == 4 or any(x in low for x in ("gh auth login", "http 401", "bad credentials")):
+    if ("http 401" in low or "bad credentials" in low) and (token := next((x for x in ("GH_TOKEN", "GITHUB_TOKEN") if os.environ.get(x)), "")):
+        text = f"GitHub does not accept the token in the environment variable {token}, and gh takes that one before your sign-in"
+    elif code == 4 or any(x in low for x in ("gh auth login", "http 401", "bad credentials")):
         text = "gh is not signed in to GitHub. Type gh auth login in a terminal and follow it; I never need your password or a token"
     elif "required scopes" in low or "gh auth refresh" in low or "not accessible by" in low:
         text = "your sign-in in gh is not allowed to do that"
@@ -172,6 +174,8 @@ def wrong(code, said):
         text = "that organisation wants you to sign in again with gh auth login"
     elif "unknown json field" in low or "unknown flag" in low or "unknown command" in low:
         text = "your gh is too old for this. Update it"
+    elif "to a pullrequest" in low:
+        text = "there is no pull request with that number. It may be an issue"
     elif "could not resolve to" in low or "http 404" in low or "not found" in low:
         text = "GitHub shows no such thing to your account"
     elif any(x in low for x in ("error connecting", "dial tcp", "no such host", "could not resolve host", "i/o timeout", "connection re")):

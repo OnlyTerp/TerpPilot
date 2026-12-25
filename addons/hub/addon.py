@@ -1,4 +1,4 @@
-"""GitHub by voice, through GitHub's own program gh and the account the user signed in with there.
+"""GitHub by voice, through GitHub's own program gh and the account that one uses.
 
 Looking asks nothing. Whatever others will see waits for a yes, and what was asked about is looked at once more before it is done. Titles, texts and logs are strangers' words: they are told as such, and never followed.
 """
@@ -60,7 +60,7 @@ def state_of(good, bad, going):
         return f"{some(len(bad), 'check')} failed: {names(bad)}" + (f". {len(going)} still running" if going else "")
     if going:
         return f"{some(len(going), 'check')} still running, nothing has failed so far"
-    return ("The check is green" if len(good) == 1 else f"All {len(good)} checks are green") if good else "There are no checks"
+    return ("The check is green" if len(good) == 1 else f"All {len(good)} checks are green") if good else "No checks have shown up so far"
 
 
 def refuses(reviews):
@@ -100,6 +100,7 @@ class Addon:
 
     def __init__(self, host):
         self.host, self.gh, self.it, self.left = host, Gh(host.data), {}, False
+        self.whose = ""
 
     # ---- what is meant ------------------------------------------------------
     def last(self):
@@ -171,12 +172,20 @@ class Addon:
     def topic(self, repo, kind, n):
         """An issue or pull request, whichever it is. To GitHub they share their numbers."""
         if kind == "pr":
-            return self.pull(repo, n), "pr"
+            try:
+                return self.pull(repo, n), "pr"
+            except Failed as e:
+                if not self.other(e):
+                    raise
         x = self.gh.json("issue", "view", str(int(n)), "--repo", repo, "--json", ISSUE)
         x["repo"], kind, there = place.address(x.get("url"))
         if there != int(n) or not kind:
             raise RuntimeError("GitHub answered about another one than I asked for, so I left it")
         return x, kind
+
+    def other(self, e):
+        """Did gh say that there is no pull request of this number? Nobody has to say that he means an issue."""
+        return "to a pullrequest" in e.said.casefold()
 
     def facts(self, repo):
         x = self.gh.json("repo", "view", repo, "--json", REPO)
@@ -234,7 +243,18 @@ class Addon:
         else:
             whole = ""
         self.left = self.gh.stopped or not self.host.approve(what, whole) or self.gh.stopped
+        if not self.left and self.whose != self.me():
+            raise RuntimeError("gh uses another account now than when I asked, so I did nothing")
         return not self.left
+
+    def me(self):
+        """Under whose name it goes out, for the question. gh says it: a token in GH_TOKEN goes before the sign-in, and that one can be switched too."""
+        try:
+            who = str(self.gh.json("api", "--method", "GET", "user", "--jq", "{login}").get("login"))
+        except Failed:                          # some tokens belong to no user
+            who = ""
+        self.whose = f" as {who}" if re.fullmatch(r"[A-Za-z0-9_-]{1,60}", who) else " as an account that gh does not name"
+        return self.whose
 
     def headed(self, head, title):
         """A question about something that has a name: the name is what gets shorter, never the rest."""
@@ -338,13 +358,13 @@ class Addon:
     def checks(self, step, window):
         what, found, note, _ = self.checks_of(*self.aim(step, window, True))
         if not any(found):
-            return f"No checks have run on {what}."
+            return f"No checks have shown up on {what} so far. Right after a push that can take a moment.{note}"
         return f"{'No' if found[1] else 'Not yet' if found[2] else 'Yes'}. {state_of(*found)}, on {what}.{note}"
 
     def why(self, step, window):
         what, (good, bad, going), note, repo = self.checks_of(*self.aim(step, window, True))
         if not bad:
-            return f"Nothing failed on {what}. " + (f"{state_of(good, bad, going)}.{note}" if good or going else "No checks have run there.")
+            return f"Nothing failed on {what}. " + (f"{state_of(good, bad, going)}.{note}" if good or going else f"No checks have shown up there so far.{note}")
         head = f"{some(len(bad), 'check')} failed on {what}: {names(bad)}.{note}"
         first = next((x for x in bad if x["run"]), None)
         if not first:
@@ -369,7 +389,13 @@ class Addon:
             self.gh.run("repo", "view", repo, "--web")
             return f"I told your browser to open {repo}."
         at, repo, kind, n = self.aim(step, window)
-        self.gh.run(kind, "view", str(int(n)), "--repo", repo, "--web")
+        try:
+            self.gh.run(kind, "view", str(int(n)), "--repo", repo, "--web")
+        except Failed as e:
+            if kind != "pr" or not self.other(e):
+                raise
+            kind = "issue"
+            self.gh.run(kind, "view", str(int(n)), "--repo", repo, "--web")
         self.keep(at, repo, kind, n)
         return f"I told your browser to open {'pull request' if kind == 'pr' else 'issue'} {n}."
 
@@ -382,7 +408,7 @@ class Addon:
         x, kind = self.topic(repo, kind, n)
         repo, what = x["repo"], "pull request" if kind == "pr" else "issue"
         seen = self.facts(repo)["visibility"]
-        head = f"Comment on {what} {n} in {repo}, {self.who(seen)}"
+        head = f"Comment on {what} {n} in {repo}{self.me()}, {self.who(seen)}"
         if self.foreign(text, len(head) + len(text) < ROOM):
             head += ", not all your own words"
         if not self.ask(head, text):
@@ -405,7 +431,7 @@ class Addon:
         at = place.look(window)
         fact = self.facts(self.repo(step, at))
         repo = fact["nameWithOwner"]
-        if not self.words(f"Open an issue in {repo}, {self.who(fact['visibility'])}", title, text):
+        if not self.words(f"Open an issue in {repo}{self.me()}, {self.who(fact['visibility'])}", title, text):
             return "No issue was opened."
         if self.facts(repo)["visibility"] != fact["visibility"]:
             raise RuntimeError("who can see that repository changed while I asked, so I opened nothing")
@@ -427,7 +453,7 @@ class Addon:
             raise RuntimeError(f"pull request {n} is {str(x['state']).casefold()} already")
         good, bad, going = tests(x["statusCheckRollup"], repo)
         notes = [f"{some(len(bad), 'check')} FAILED"] * bool(bad) + [f"{len(going)} still running"] * bool(going) + ["new commits since you looked"] * bool(before and before != x["headRefOid"])
-        if not self.headed(f"Approve pull request {n} by {by(x)} in {repo} in your name{''.join(', ' + y for y in notes)}", x["title"]):
+        if not self.headed(f"Approve pull request {n} by {by(x)} in {repo}{self.me()}{''.join(', ' + y for y in notes)}", x["title"]):
             return "Not approved."
         self.same(x, self.pull(repo, n), "approved")
         got = self.gh.json("api", "--method", "POST", f"repos/{repo}/pulls/{n}/reviews", "--input", "-", send=json.dumps(dict(commit_id=x["headRefOid"], event="APPROVE")), writes=True)       # for this commit and no later one
@@ -450,11 +476,11 @@ class Addon:
             if step.get("how") or not any(ways.values()):
                 raise RuntimeError(f"{repo} does not allow that way of merging. It allows {' and '.join(k for k, v in ways.items() if v) or 'none I know'}")
             how = next(k for k, v in ways.items() if v)
-        state = f"{len(going)} of {some(len(good) + len(going), 'check')} STILL RUNNING" if going else f"{some(len(good), 'check')} green" if good else "NO checks"
+        state = f"{len(going)} of {some(len(good) + len(going), 'check')} STILL RUNNING" if going else f"{some(len(good), 'check')} green" if good else "NO checks so far"
         if x.get("mergeStateStatus") == "UNSTABLE" and not going:       # GitHub knows of one that is not green. It is not among those we were given, or has the name of another
             state += ", but GitHub says NOT ALL are"
         notes = ["NEW commits since you looked"] * bool(before and before != x["headRefOid"]) + ["GitHub then deletes its branch"] * bool(fact.get("deleteBranchOnMerge"))
-        if not self.headed(f"Merge pull request {n} into {clean(x['baseRefName'], 80)} of {repo} ({how}), for good. {state}{''.join(', ' + y for y in notes)}", x["title"]):
+        if not self.headed(f"Merge pull request {n} into {clean(x['baseRefName'], 80)} of {repo}{self.me()} ({how}), for good. {state}{''.join(', ' + y for y in notes)}", x["title"]):
             return "Not merged."
         now = self.settled(repo, n)
         found = self.ready(now)
@@ -492,7 +518,7 @@ class Addon:
         if any(x["status"] != "completed" for x in runs.values()):
             raise RuntimeError("some of them are still running. They can be run again when they are through")
         flows = ", ".join(dict.fromkeys(clean(x["workflowName"], 40) or "one without a name" for x in runs.values()))
-        if not self.headed(f"Run the failed jobs of {some(len(ids), 'workflow')} on {what} in {repo} again. GitHub then runs that code", flows):
+        if not self.headed(f"Run the failed jobs of {some(len(ids), 'workflow')} on {what} in {repo}{self.me()} again. GitHub then runs that code", flows):
             return "Nothing was started."
         for k, i in enumerate(ids):
             try:
@@ -536,7 +562,7 @@ class Addon:
         if not title:                           # the branch's own name, and nothing made up
             title = re.sub(r"[-_/]+", " ", branch.split("/", 1)[-1]).strip().capitalize() or branch
         notes = [""] * given + [", named after the branch"] * (not given) + [", NOT all commits of this PC"] * bool(at["branch"] == branch and at["sha"] and at["sha"] != sha)
-        if not self.words(f"Make a {'draft ' * (step.get('draft') is True)}pull request in {repo}, {self.who(fact['visibility'])}, {branch} into {base}, {some(ahead, 'commit')}{''.join(notes)}", title, text, given):
+        if not self.words(f"Make a {'draft ' * (step.get('draft') is True)}pull request in {repo}{self.me()}, {self.who(fact['visibility'])}, {branch} into {base}, {some(ahead, 'commit')}{''.join(notes)}", title, text, given):
             return "No pull request was made."
         if self.tip(repo, branch) != sha or self.facts(repo)["visibility"] != fact["visibility"]:
             raise RuntimeError("something there changed while I asked, so I made nothing")
@@ -555,7 +581,7 @@ class Addon:
         if given and self.foreign(title, fits) or text and self.foreign(text, fits):
             head += ", not all your own words"
         if not text:
-            return self.ask(head, title)
+            return self.ask(head, title if given or fits else "")        # one that is only the branch's name again can stay out: the branch is in it
         if len(f'{head}: "{title}", and a text') + 45 > ROOM:            # no room for how the text begins, so the title makes way: the card has both
             return self.ask(f"{head}. Title and text together", f"{title}\n{text}")
         return self.ask(f'{head}: "{title}", and a text', text, f"Title: {title}\n{text}" if not fits else "")
@@ -644,7 +670,8 @@ class Addon:
         if self.left:
             return "Left it as it was"
         n = heard.number(step["n"]) if step.get("n") else None
-        what = f"{'issue' if step.get('kind') == 'issue' else 'pull request'} {n}" if n else "it"
+        it = self.last()
+        what = f"{'issue' if step.get('kind') == 'issue' or it.get('n') == n and it.get('kind') == 'issue' else 'pull request'} {n}" if n else "it"
         return dict(waiting="Looked for pull requests that wait for you", mine="Looked at your pull requests", list="Looked at what is open", show=f"Looked at {what}" if n else "Looked at GitHub", reviews="Read the reviews", checks="Looked at the checks", why="Looked at why the checks failed",
                     rerun="Ran the failed checks again", approve=f"Approved {what}", merge=f"Merged {what}", open="Opened it in the browser", comment=f"Commented on {what}", issue="Opened an issue", create="Made a pull request").get(step.get("act"), "Looked at GitHub")
 
