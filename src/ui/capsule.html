@@ -39,8 +39,8 @@ button{cursor:default;transition:background .12s,color .12s,transform .12s}butto
 ::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{margin:8px 0}::-webkit-scrollbar-thumb{border-radius:3px;background:rgba(255,255,255,.22)}::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.4)}#tabs::-webkit-scrollbar{display:none}
 .quiet #line{color:var(--dim)}
 #sub{color:var(--dim);font-size:13px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#sub:empty{display:none}.near:not(.long,.ask) #words{padding:8px 0}.near #sub,.ask #sub{white-space:pre-line;overflow-wrap:anywhere;max-height:108px;overflow:auto;user-select:text}
-/* why it did not start: two lines of it without a mouse, all of it with one */
-.why #words{padding:8px 0}.why:not(.near,.ask) #sub{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}.why:not(.near,.ask) #sub:empty{display:none}
+/* why it did not start: three lines of it without a mouse, all of it with one. More than one line has its own room above and below, level with the mark */
+.why #words{padding:8px 0}.why.long #words{padding:0}.why:not(.near,.ask) #sub{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}.why:not(.near,.ask) #sub:empty{display:none}
 #time{flex:none;color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}#time:empty{display:none}
 #main{grid-area:main;height:36px;margin-right:10px;min-width:58px;width:max-content;padding:0 15px;border-radius:18px;background:var(--soft);font-weight:550}#main:hover{background:rgba(255,255,255,.16)}
 .off #main,.typed #main{background:var(--lime);color:#11160a;font-weight:650}.off #main:hover,.typed #main:hover{background:#c8ff6e}
@@ -210,8 +210,8 @@ function paint(){
  if(tiny||inline||!live()&&resting())width=0;else w=width=Math.max(w,width);
  $('cap').style.setProperty('--w',w+'px');above();
  if(tiny||typing&&!holding)return $('line').replaceChildren(),grow(),fit();
- /* two lines at most: of what is being said the newest two, of anything else the first two, also of a tip in another language, which takes more letters; all of it when he comes to read it, when no call is open and nobody says it, and always of a question */
- const all=wrap(line,w-beside,px),most=text[1]&&!(kind==='tip'&&lines.length)?1:2,box=$('line'),whole=(holding||yours&&text[0]===yours||(over||(mine||!live())&&kind==='it')&&!busy&&kind!=='you')&&all.length>most;box.className=whole?'all':'';B.classList.toggle('long',whole);
+ /* two lines at most: of what is being said the newest two, of anything else the first two, also of a tip in another language, which takes more letters, and of why it did not start; all of it when he comes to read it, when no call is open and nobody says it, and always of a question */
+ const all=wrap(line,w-beside,px),most=text[1]&&mood!=='broken'&&!(kind==='tip'&&lines.length)?1:2,box=$('line'),whole=(holding||yours&&text[0]===yours||(over||(mine||!live())&&kind==='it')&&!busy&&kind!=='you')&&all.length>most;box.className=whole?'all':'';B.classList.toggle('long',whole);
  if(whole){if(box.textContent!==line||box.firstElementChild)box.textContent=line}
  else{const newest=spoken&&live()&&!busy,some=!newest?all.slice(0,most):most>1?all.slice(-most):[tail(line,w-beside)];if(!newest&&all.length>most){const e=some[most-1];some[most-1]=(wide(e+'\u2026',15)>w-beside?e.replace(/\s*\S+$/,''):e).replace(/[\s.,;:]+$/,'')+'\u2026'};
   if(box.firstChild&&!box.firstElementChild)box.replaceChildren();while(box.childNodes.length>some.length)box.lastChild.remove();
@@ -539,7 +539,7 @@ if(navigator.mediaDevices){navigator.mediaDevices.addEventListener('devicechange
 function end(){send({t:'end'});hang()}
 function recall(...how){const k=keyed,m=muted;hang(...how);keyed=k;call(m)}      // somebody who holds the key, or had muted it, does not find the microphone open afterwards
 function hang(why,kept){if(!kept){busy='';holding=keys=false}if(pc)shy=muted||keyed;if(muted)host.muted(false);muted=keyed=waiting=catching=false;flash='';way='';from=turn=0;B.dataset.way='';$('mute').setAttribute('aria-pressed','false');$('slash').setAttribute('visibility','hidden');
- shut();own=aside=apart=false;if(pc){pc.sound&&(pc.sound.srcObject=null);const p=pc;pc=null;p.close()}mouth=null;mood=ready?'idle':'warming';if(!kept||why||!busy&&!holding)say(why||(ready?calmed=quiet?'Silent':'Terp':'Waking up'),'',why?'':'quiet');else paint();setTimeout(arm)}
+ shut();own=aside=apart=false;if(pc){pc.sound&&(pc.sound.srcObject=null);const p=pc;pc=null;p.close()}mouth=null;mood=ready?'idle':'warming';if(!kept||why||!busy&&!holding)say(why||(ready?calmed=quiet?'Silent':'Terp':'Waking up'),'',why?'it':'quiet');else paint();setTimeout(arm)}
 /* speech made on this PC, one sentence after the other. The moment you talk it is quiet; if that was only a cough, it goes on from a little before */
 let how='',out=null,line=Promise.resolve(),round=0,play=null,held=false,wake=.04,fooled=0;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
