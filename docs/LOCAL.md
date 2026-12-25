@@ -18,7 +18,9 @@ TerpPilot reads the names of the buttons and fields in a window and writes short
 - **12 to 16 GB:** a 12B to 14B model with thinking **on**. Gemma 4 12B needs about 10 GB with a 32k context. It gets most things right, and you wait for it.
 - **Less than that:** models under 7B fit on an 8 to 12 GB card, but none of the ones measured is reliable enough to be trusted alone yet because they too often change things you did not ask for ([small-model results in MODELS.md](MODELS.md#small-models-under-7b-25-december-2026)). Short commands such as "scroll down" or "open Discord" need no model and are quick on any PC.
 
-Leave room for speech recognition: about 2.5 GB on the card, or use `-Gpu off` to hear on the processor. A [better voice](#4-give-it-a-better-voice-or-other-ears) wants 1 to 3 GB more. The settings page says what is free.
+These sizes were measured on NVIDIA cards only. Ollama, LM Studio and llama.cpp also use many AMD and Intel cards, and setup reads how much memory those have. How quick a model is on them with TerpPilot, nobody has measured. Speech recognition uses only NVIDIA cards, from the GTX 10 series on. With any other card this PC hears on the processor, which takes nothing from the card.
+
+On an NVIDIA card, leave room for speech recognition: about 2.5 GB, or use `-Gpu off` to hear on the processor. A [better voice](#4-give-it-a-better-voice-or-other-ears) wants 1 to 3 GB more. The settings page says what is free on an NVIDIA card.
 
 **Thinking on or off?** It depends on the model, so measure it. With Qwen 3.8 27B, off is quicker and was at least as accurate, so the installer turns it off for Qwen 3 models of 27B to 32B. With Gemma 12B, off made it change the wrong thing far too often. It is one line in `data/setup.toml`: `effort = "none"`. Hard questions still get thought about either way.
 

@@ -31,7 +31,10 @@ Windows can be set to run only programs that somebody has approved. At work or s
 Yes, also when both are signed in at the same time. Give each their own copy, in a folder of their own: settings, memory and calls are kept in that folder. Two at once from one folder are refused. What an agent or Claude Code asks goes only to the one of whoever it runs for, never to the other.
 
 **Does it run on Windows 10? On a Mac or Linux?**
-It was built and measured on Windows 11. The health check accepts 64-bit Windows 10 from version 2004 on, but nobody has measured it there. Mac and Linux: no.
+It was built and measured on Windows 11. Setup accepts 64-bit Windows 10 from version 2004 on, and says so at the start if yours is older or 32-bit. What we know to be different there, such as second desktops and the search, is taken into account, but only tested with stand-ins: nobody has used it on a real Windows 10 PC yet, so [tell us](https://github.com/OnlyTerp/TerpPilot/issues/new/choose) how it goes. For a Mac there is [a program of its own](../mac/README.md), which is new and does less. Linux: no.
+
+**Does it run on a PC with a Snapdragon processor?**
+Setup brings the Python made for Intel and AMD, which Windows 11 translates. Nobody has measured how well or how quickly TerpPilot works there. Windows 10 on such a PC cannot translate it.
 
 **Does it run on Windows in S mode, LTSC or Server?**
 Not in S mode: that only runs apps from the Microsoft Store. You can [leave S mode](https://support.microsoft.com/help/4023898) without charge, but there is no way back into it. LTSC and Server come without the Store and mostly without winget, so "install VLC" does not work there until you add winget as [Microsoft describes](https://learn.microsoft.com/windows/iot/iot-enterprise/deployment/install-winget-windows-iot). Nobody has measured TerpPilot on them.
