@@ -3,7 +3,7 @@
 The PC it plays has nobody at it, no screen and no window open. What Windows would say of such a PC is said, with the value it documents for that: no window is in front, no key is down,
 that window does not exist. Everything else raises NeedsWindows, and is written down as well, because a program that catches every mistake would go on as if nothing was: a test that came by such a place has not passed.
 """
-import codecs, collections, ctypes as c, faulthandler, functools, importlib.abc, importlib.machinery, json, os, re, shutil, signal, stat, subprocess, sys, threading, time, types, zlib
+import ast, codecs, collections, ctypes as c, faulthandler, functools, importlib.abc, importlib.machinery, json, os, re, shutil, signal, stat, subprocess, sys, threading, time, types, zlib
 import asyncio, getpass, mimetypes          # noqa: F401, E401  they look which PC they are on when they are loaded, and that has to be before the modules below are there
 from pathlib import Path
 
@@ -529,6 +529,11 @@ os.startfile, os.add_dll_directory = only("os.startfile"), only("os.add_dll_dire
 sys.getwindowsversion = only("sys.getwindowsversion")
 os.O_BINARY = os.O_NOINHERIT = 0
 signal.CTRL_C_EVENT, signal.CTRL_BREAK_EVENT, signal.SIGBREAK = 0, 1, 21
+
+
+import urllib.request          # noqa: E402
+for x in ast.walk(ast.parse(Path(urllib.request.__file__).read_text("utf-8"))):          # which proxy is set in Windows: Python has the code for it here as well, and leaves it out
+    if isinstance(x, ast.FunctionDef) and x.name in ("getproxies_registry", "proxy_bypass_registry"): exec(compile(ast.Module([x], []), urllib.request.__file__, "exec"), vars(urllib.request))
 HOME = Path(os.environ.get("ELSEWHERE_HOME") or os.environ.get("TEMP") or "/tmp")
 for name, at in dict(USERPROFILE="", APPDATA="AppData/Roaming", LOCALAPPDATA="AppData/Local", ProgramData="ProgramData", ProgramFiles="Program Files", PUBLIC="Public").items(): os.environ.setdefault(name, str(HOME / at))
 os.environ.setdefault("ProgramFiles(x86)", str(HOME / "Program Files (x86)")); os.environ.setdefault("SystemDrive", "C:"); os.environ.setdefault("SystemRoot", "C:\\Windows"); os.environ.setdefault("windir", "C:\\Windows"); os.environ.setdefault("USERNAME", "somebody"); os.environ.setdefault("COMPUTERNAME", "ELSEWHERE"); os.environ.setdefault("PATHEXT", ".COM;.EXE;.BAT;.CMD")

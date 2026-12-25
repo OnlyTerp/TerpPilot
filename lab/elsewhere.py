@@ -30,6 +30,11 @@ LINUX = {          # checks that cannot hold here, looked at one by one. A test 
     "the file a title names": "paths with a drive letter",
     "saved under another name: the new file counts, not the old one": "paths with a drive letter",
     "nor beside a folder that is called like it and more": "paths with \\ in them",
+    "I do not know in which folder x works": "paths with a drive letter",
+    "a terminal in front: the project it stands in": "paths with a drive letter",
+    "the file is held open: he is told, nothing breaks": "files that nobody else can touch while a program has them open",
+    **dict.fromkeys(("and for longer: he hears it, and none is lost", "it names the notes when they could not follow", "and the ways it learned", "and for longer: nothing goes over it", "and for longer: the file and Windows' own list stay"),
+                    "files that nobody else can touch while a program has them open"),
     "closed: whoever waits is told now": "sockets that wake whoever waits when they are closed",
 }
 BAD = re.compile(r"\s*(FAIL|BAD|WRONG)\b")
@@ -58,11 +63,11 @@ def verdict(code, rows, text):
         then = "" if code == 0 and not bad else next((f"; then {x}" for x in bad if "needs Windows" not in x), "") if ended or bad else f"; then {(text.splitlines()[-1:] or [''])[0]}"
         return NEEDS, f"{at[1]} ({at[2]})" + {0: "" if bad else f", and it went on without: {held(text)}", None: ", and then it did not end"}.get(code, "") + then
     if code is None: return LATE, (f"{bad[0]}, and it stands " if bad else "") + "at " + next((f"{Path(at).name}:{n}" for at, n in re.findall(r'File "([^"]+)", line (\d+) in', text.rpartition("Current thread")[2]) if str(TOP) in at), "?")
-    known = [next((why for name, why in LINUX.items() if name in x), None) for x in bad]
-    if bad and all(known): return NEEDS, f"{known[0]}: {bad[0]}"
+    ends = [x.strip() for x in text.splitlines() if re.match(r"\w[\w.]*(Error|Exception|Exit|Interrupt|Expired|Trouble)\b", x)]; says = bad or (ends[-1:] if code else [])
+    known = [next((why for name, why in LINUX.items() if name in x), None) for x in says]
+    if says and all(known): return NEEDS, f"{known[0]}: {says[0]}"
     if (code or bad) and (hint := next((f"{r[1]} ({r[2]})" for r in rows if r[0] == "perhaps"), None) or (m := ONLY.search(text)) and m[0]): return NEEDS, f"{hint}, it seems: {(bad or text.splitlines()[-1:] or [''])[0]}"
     if code == 0 and not bad: return PASSED, next((x.strip() for x in text.splitlines() if re.match(r"\s*(SKIP|LOOK)\b", x)), "")          # what it left out, by its own words
-    ends = [x.strip() for x in text.splitlines() if re.match(r"\w[\w.]*(Error|Exception|Exit|Interrupt|Expired)\b", x)]
     return FAILED, (bad or ends[-1:] or text.splitlines()[-1:] or [f"exit {code}"])[0]
 
 
