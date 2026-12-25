@@ -89,8 +89,9 @@ ELSEWHERE["mailweb"] = "Chrome and a hidden desktop"
 ELSEWHERE["camera"] = "ffmpeg and a hidden desktop"
 TESTS.append("backup_test.py")
 TESTS.append("users_dictate_test.py")
+TESTS.append("privately_test.py")
 TESTS.append("configure_test.py")
-PRIVATE = {"a path on somebody's PC": r"(?<![A-Za-z\\])[ABD-Zabd-z]:[\\/]{1,2}(?=\w)(?!folder)|(?i:[\\/]Users[\\/]+(?!Public\b|you\b|name\b)\w)|/home/\w|/mnt/\w",
+PRIVATE = {"a path on somebody's PC": r"(?<![A-Za-z\\])[ABD-Zabd-z]:[\\/]{1,2}(?=\w)(?!folder)|(?i:[\\/]Users[\\/]+(?!Public\b|you\b|name\b)\w)|(?<![A-Za-z])/home/\w|/mnt/\w",
            "a key": r"sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|hf_[A-Za-z0-9]{20,}|eyJ[\w-]{15,}\.[\w-]{10,}|-----BEGIN [A-Z ]*PRIVATE",
            "somebody's e-mail address": r"[\w.+-]+@(?!example\.|x\.com|users\.noreply|[\w.-]+\.(?:example|test|invalid)\b)[\w-]+\.[a-z]{2,}"}
 TESTS.insert(8, "callers_test.py"); STRICT.add("callers")
@@ -224,6 +225,8 @@ TESTS.append("undone_test.py")
 TESTS.append("tastes_test.py"); STRICT.add("tastes")          # whom a name put in for his may not speak for
 TESTS.append("notices_test.py"); STRICT.add("notices")
 TESTS.append("ramble_test.py")          # no rule may take long, whatever he says
+TESTS.append("appbook_test.py")
+ELSEWHERE["appbook_real"] = "Chrome and a hidden desktop"
 TESTS.append("order_test.py")
 
 

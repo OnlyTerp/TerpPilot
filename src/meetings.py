@@ -26,7 +26,7 @@ from native import u, w
 from system import OBS, procs, program, rect, until
 
 APPS = {"zoom.exe": "Zoom", "ms-teams.exe": "Teams", "teams.exe": "Teams", "discord.exe": "Discord", "discordptb.exe": "Discord", "discordcanary.exe": "Discord", "slack.exe": "Slack"}
-OTHERS = {"webex.exe": "Webex", "ciscocollabhost.exe": "Webex", "skype.exe": "Skype", "whatsapp.exe": "WhatsApp", "telegram.exe": "Telegram", "signal.exe": "Signal"}     # calls too, but their buttons are not known here
+OTHERS = {"webex.exe": "Webex", "ciscocollabhost.exe": "Webex", "skype.exe": "Skype", "whatsapp.exe": "WhatsApp", "whatsapp.root.exe": "WhatsApp", "telegram.exe": "Telegram", "signal.exe": "Signal"}     # calls too, but their buttons are not known here
 WEB = {**{x: x[:-4].capitalize() for x in reflex.BROWSERS}, "msedge.exe": "Edge", "firefox.exe": "Firefox"}
 # the address of the page, and the title of its tab when another one is showing
 SITES = [("Meet", r"https?://meet\.google\.com/\w", r"Meet(?: [-\u2013] .+)?$"), ("Teams", r"https?://teams\.(?:microsoft\.(?:com|us)|live\.com|cloud\.microsoft)(?:[/:?#]|$)", r".*\bMicrosoft Teams$"),

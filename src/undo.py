@@ -123,6 +123,7 @@ def big(text):
 
 
 QUIET["notice"] = None              # what he takes is a habit, and habits.py notes that itself
+QUIET["appbook"] = None         # a page it opened goes back like any other, and a key is noted by the step it is
 QUIET["numbers"] = None         # what was pressed by its number counts by itself
 
 

@@ -88,7 +88,7 @@ TELL = re.compile(rf"(?i)(?:tell|say to|write to) {CHAT}(?! ?gpt)(?: that\b|:|,)
 SAYS = re.compile(r"(?i)\b(?:twitch|youtube|kick|stream)\b")
 ABOUT = re.compile(r"(?i)\b(?:twitch|kick|viewers)\b|\b(?:stream|streaming|live|broadcast)\b.*\b(?:title|category|chat|game|called)\b|\b(?:title|category)\b.*\b(?:stream|live|category|title)\b")
 ANY_CHAT = re.compile(r"(?i)\b(?:tell|in|my|read|the) chat\b")         # about his stream only once he has one
-TALKS = {"discord.exe", "whatsapp.exe", "telegram.exe", "slack.exe", "ms-teams.exe", "teams.exe", "signal.exe", "claude.exe", "chatgpt.exe"}      # there "the chat" is another one
+TALKS = {"discord.exe", "whatsapp.exe", "whatsapp.root.exe", "telegram.exe", "slack.exe", "ms-teams.exe", "teams.exe", "signal.exe", "claude.exe", "chatgpt.exe"}      # there "the chat" is another one
 TALKS_ON = re.compile(r"(?i)\b(?:discord|whatsapp|messenger|telegram|slack|teams|instagram|google chat|claude|chatgpt|gemini)\b")       # the same in a browser, by its title
 
 flat = lambda x: " ".join(words.clean(str(x)))

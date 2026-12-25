@@ -7,9 +7,12 @@ import contextlib
 import difflib
 import json
 import re
+import subprocess
 import threading
 import time
 from urllib.parse import urlsplit
+
+import psutil
 
 import gaming
 import handover
@@ -26,6 +29,9 @@ from hands import MISSING
 from pilot import TABLE, Private, Stop, Window
 
 BROWSERS = reflex.BROWSERS
+# How each browser is told to open an address in a private window: in the one that is open, or in another private one. Arc is not known to have a word for it, and Tor Browser takes no address from outside
+PRIVATELY = {"chrome.exe": "--incognito", "chromium.exe": "--incognito", "brave.exe": "--incognito", "vivaldi.exe": "--incognito", "msedge.exe": "--inprivate", "opera.exe": "--private", **dict.fromkeys(reflex.FOXES, "-private-window")}
+PROFILE = re.compile(r"--?(?:user-data-dir|profile-directory|profile|p)(?:=.*)?", re.I)         # which of his browsers it is
 FOLDERS = {k: "shell:" + v for k, v in dict(downloads="Downloads", documents="Personal", desktop="Desktop", pictures="My Pictures", videos="My Video",
                                             music="My Music").items()}
 HIDDEN = {"cua-driver.exe", "textinputhost.exe", "shellexperiencehost.exe", "searchhost.exe", "startmenuexperiencehost.exe", "lockapp.exe"}
@@ -43,6 +49,14 @@ def looked(window):
         return window.read()
     except Private:
         return window
+
+
+def arguments(pid):
+    """What a program was started with."""
+    try:
+        return psutil.Process(pid).cmdline()[1:]
+    except (psutil.Error, OSError):
+        return []
 
 
 def site(host):
@@ -292,13 +306,31 @@ class Desktop:
             time.sleep(.05)
         raise Stop(f"the tab {hit['label'][:60]!r} did not come up")
 
+    def veiled(self, current=None):
+        """The private window of a browser that he is in, as (window, process), or nothing."""
+        for hwnd in dict.fromkeys(((getattr(current, "at", None) or {}).get("window_id"), self.front)):
+            if hwnd and privacy.program(pid := owner(hwnd)).casefold() in BROWSERS and sent.BOOK.shut(hwnd):
+                return hwnd, pid
+        return None
+
+    def privately(self, url, pid):
+        """Opens an address in a private window of this browser. Windows itself would take the normal one, and there it stays in the history."""
+        exe = privacy.file(pid)
+        word = PRIVATELY.get(privacy.program(pid).casefold())
+        if not word or re.search(r"(?i)\btor browser\b", exe):
+            raise Stop("a private window is in front, and this browser cannot be told to open a page there. I did not open it in the normal one, where it would stay in the history. Open a new tab there yourself, or go to a normal window first")
+        his = arguments(pid)
+        same = [x for i, x in enumerate(his) if PROFILE.fullmatch(x) or i and PROFILE.fullmatch(his[i - 1]) and "=" not in his[i - 1] and not x.startswith("-")]
+        self.start(f'"{exe}" ' + subprocess.list2cmdline([*same, word, url]))
+
     def go(self, url, stay=True, current=None):
-        """Open an address in the user's own browser and wait for the page. A new tab, unless this site is the one in front."""
+        """Open an address in the user's own browser and wait for the page. A new tab, unless this site is the one in front. From a private window it stays in private ones."""
         parts = urlsplit(url if "//" in url else "https://" + url)
         if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password or re.search(r"[\s\"<>|^`]", parts.geturl()):
             raise Stop("that is not a web address I can open")
         browsers = lambda: [x for x in self.windows() if x["app_name"].casefold() in BROWSERS]
-        if current is not None and hasattr(current, "visit") and current.app.casefold() in BROWSERS:
+        veil = self.veiled(current)
+        if current is not None and hasattr(current, "visit") and current.app.casefold() in BROWSERS and (not veil or current.at["window_id"] == veil[0]):
             looked(current)
             if site(urlsplit(current.url).hostname) == site(parts.hostname):        # already on this site: stay in the same tab
                 with contextlib.suppress(page.NoBar):       # then in a new tab
@@ -310,11 +342,13 @@ class Desktop:
         mute = {x["window_id"]: shows(x) for x, ts in open_ if not ts}       # some do not tell their tabs: Vivaldi draws them itself, an older Firefox. Where the others of a program do, it is a site opened as an app
         import deck
         deck.leave(current)
-        self.opener(parts.geturl())
+        self.privately(parts.geturl(), veil[1]) if veil else self.opener(parts.geturl())
         end = time.perf_counter() + 12
         while time.perf_counter() < end:
             time.sleep(.05)
             for x in browsers():
+                if veil and not sent.BOOK.shut(x["window_id"]):
+                    continue                    # a normal window that did something of its own
                 known = page.tabs(x["window_id"])
                 new = [t for t in known if (x["window_id"], t["id"]) not in before]
                 if not new and (known or x["app_name"] in tells or not self.came(parts, *shows(x), mute.get(x["window_id"]))):

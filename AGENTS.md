@@ -95,6 +95,7 @@ Do not edit `src/` for a new ability. Make an add-on: `.venv\Scripts\python kit/
 | `src/placed.py` | what kind of place the marked text stands in, for the model |
 | `src/onward.py` | "even shorter", "the first version": going on without marking again |
 | `src/lazy.py` | patterns that are only built when they are first used, so that the program starts sooner |
+| `src/appbook.py`, `src/book/` | pages, searches and shortcuts of certain apps, one small file each. `python lab/appbook_test.py NAME` checks one, on any system |
 | `src/native.py`, `src/fresh.py`, `src/byname.py` | small Windows calls, whether a window changed since it was read, and controls that are not there yet |
 | `src/pointat.py`, `src/went.py` | what the mouse was on when the user said "this", and whether they went to a window themselves or it just came up |
 | `src/borrow.py` | using the clipboard for a moment and giving it back as it was |

@@ -5,6 +5,7 @@ import ctypes as c
 import functools
 import io
 import os
+import re
 import sys
 import threading
 import time
@@ -244,7 +245,7 @@ def program(command):
 def launch(command):
     """Start an installed app from its Start menu entry, the way a click on it would."""
     shell = c.windll.shell32
-    if command.lower().startswith(("https://", "http://")) and (os.environ.get("TERPPILOT_LAB") or os.path.basename(os.path.dirname(os.path.abspath(sys.argv[0]))) == "lab"):
+    if re.search(r"(?i)(?:^|\s)https?://", command) and (os.environ.get("TERPPILOT_LAB") or os.path.basename(os.path.dirname(os.path.abspath(sys.argv[0]))) == "lab"):
         raise OSError(f"a test wanted to open {command[:80]} in the browser of whoever uses this PC. Give its Desktop an opener of its own")
     if command.lower().startswith(("shell:", "https://", "http://")):
         exe, rest = command, None
