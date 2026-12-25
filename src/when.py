@@ -56,7 +56,7 @@ LIMIT = re.compile(rf"\b(?:the rest of|until|till|except|excluding|unless|apart 
 # A day in front of "at 3" that is not understood: with the time alone it would ring today. "A ticket for Friday at five" is meant as it is
 DATED = re.compile(rf"\b(?:(?:by|to|from|on|after|before|until|till|since)(?: the)? (?:{'|'.join(DAYS)}|today|tomorrow|tonight|weekends?)|(?:days?|weeks?|months?) (?:from|after|before) [\w' ]+|new year'?s?(?: eve| day)?|(?:christmas|xmas|boxing|valentine'?s|mother'?s|father'?s)(?: eve| day)?|"
                    rf"easter(?: \w+)?|halloween|thanksgiving|on (?:[\w']+ ){{0,3}}(?:birthday|anniversary|eve)|(?:day|end|beginning|start|middle) of (?:the |next |this )?(?:month|week|year|{'|'.join(MONTHS)})|(?:in|by|early|late) (?:{'|'.join(MONTHS)})|(?:{'|'.join(DAYS)}|the)(?: the)? (?:\d\d?(?:st|nd|rd|th)|{any_of(UNITS)})|"
-                   rf"(?:{'|'.join(MONTHS)}) (?:the )?\d\d?(?:st|nd|rd|th)?|(?:no|not) later than|(?:on|every|each) (?:(?:{'|'.join(DAYS)}|weekday|weekend) )?(?:mornings?|afternoons?|evenings?|nights?)|by|until|till|before|after)$")
+                   rf"(?:{'|'.join(MONTHS)}) (?:the )?\d\d?(?:st|nd|rd|th)?|(?:no|not) later than|(?:on|every|each) (?:(?:{'|'.join(DAYS)}|weekday|weekend) )?(?:mornings?|afternoons?|evenings?|nights?)|in the (?:mornings|afternoons|evenings)|(?:on )?(?:week|school|work)(?:nights|days)|by|until|till|before|after)$")
 FEAST = re.compile(r"\b(?:black|good|cyber|ash|palm|easter|fat|shrove|super bowl) (?:friday|monday|tuesday|wednesday|sunday)\b")       # days with a name of their own: "about Black Friday at 9" is not "Black", on Friday
 HALF = re.compile(r"\b(?:(morning|breakfast)|evening|night|nightly|bedtime|dinner|supper)\b")
 SPEAKS = re.compile(r"\b(?:wake|get me up|alarm|remind|reminder)\b")
@@ -237,7 +237,7 @@ def asked(said, now=None):
         if name and (read(re.sub("^to ", "", name)) or re.match(r"(?:to|through|thru) (?:" + "|".join(DAYS) + r")\b", name) or alarm and DATED.search(name)):
             return None                         # "for seven, for seven thirty", "at seven Tuesday to Friday"
         open_ = lambda text: re.sub(r" for the (?:day|night)$", "", text) if got and "every" in got else text        # "every night at 11 to lock up for the night" has no end, "every hour ... for the night" has one
-        if got and ("every" in got or "often" in got) and (LIMIT.search(open_(name)) or re.search(r"\b(?:until|till|except|unless|for (?!every|each)\w+ (?:days?|weeks?|months?))\b", open_(said)) or "often" in got and re.search(r"\bfor (?:[\w-]+ ){1,2}hours?\b", name)):
+        if got and ("every" in got or "often" in got) and (LIMIT.search(open_(name)) or re.search(r"\b(?:until|till|except|unless|for (?!every|each)\w+ (?:days?|weeks?|months?))\b", open_(said)) or "often" in got and re.search(r"\bfor (?:[\w-]+ ){1,2}hours?\b", said)):
             return None
         if got and (name or alarm) and not (reflex.unclear(name) or VAGUE.search(name) or SPEAKS.search(name) or first in ("recurring", "repeating")):
             step = meant(got, alarm, "wake me" in said or "get me up" in said, now)

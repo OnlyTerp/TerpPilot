@@ -42,7 +42,7 @@ ENDS = one_of(r"abmelden|cancelar suscripción|annulla iscrizione")       # besi
 UNREAD = re.compile(r"(?i)^(?:unread|ungelesen|no leído|non lus?|non letto|ongelezen)\W+")
 SUBJECT = re.compile(r"(.+) - \S+@\S+ - ")  # how Gmail calls the tab of an open mail
 WAIT, MOST = 8, 25                          # seconds for a page; senders in one go
-EVENING = re.compile(r"(?i)\b(?:dinner|supper|drinks?|party|concert|movies?|cinema|theat(?:er|re)|evening|night(?: (?:out|shift|class|walk|market))|(?:date|game|quiz|trivia|poker|bowling|family|girls'?|boys'?|guys'?) night|table for|abendessen|cena|dîner)\b")
+EVENING = re.compile(r"(?i)\b(?:dinner|supper|drinks?|party|concert|movies?|cinema|theat(?:er|re)|evening(?! (?:gown|dress))|bedtime|good ?night|night(?: (?:out|shift|class|walk|market|train|bus|flight))|(?:date|game|quiz|trivia|poker|bowling|family|girls'?|boys'?|guys'?) night|table for|abendessen|cena|dîner)\b")
 MORNING = re.compile(r"(?i)\b(?:breakfast|morning|sunrise|frühstück|desayuno)\b")
 
 flat = lambda text: " ".join(words.shown(text).casefold().split())
@@ -137,7 +137,7 @@ def timed(text, now, about=""):
     if b is None:
         return None
     midnight = dt.datetime.combine(start.date(), dt.time())
-    ends = [midnight + dt.timedelta(minutes=x) for x in ([b % 1440] if until[1] or b >= 720 else [b, b + 720])]
+    ends = [midnight + dt.timedelta(minutes=x) for x in ([b % 1440] if until[1] or b >= 780 or until[0] == "noon" else [b % 720, b % 720 + 720])]        # "from 4 to 12" ends at midnight
     return start, min(x + dt.timedelta(x <= start) for x in ends), False
 
 
@@ -163,6 +163,8 @@ def heard(said, now):
         return None
     if not got or not title or VAGUE.search(title) or when.VAGUE.search(title) or when.SPEAKS.search(title) or STRAY.search(title):      # STRAY: another time in it, so one of the two was not understood
         return None
+    if re.search(rf"\bfor {reflex.SPANS}(?= |$)", title):
+        return None                         # "party for 2 hours ... at 9"
     title = re.sub(r"^(?:called|named) (?=\w)", "", title)
     if m2 := LASTS.fullmatch(title):
         long = 1800 if "half" in m2["span"].split()[:2] and "and a half" not in m2["span"] else reflex.seconds(m2["span"])
