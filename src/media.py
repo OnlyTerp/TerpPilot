@@ -1130,10 +1130,13 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         his = bool(self.host.said) and self.host.said != plan["said"]
 
         def work(job):
-            if his or self.shown(job, plan, want):
-                return self.cut(job, plan, want)
-            plan["busy"] -= set(want)
-            return "I made no clips.", []
+            yes = his
+            try:
+                yes = yes or self.shown(job, plan, want)
+            finally:                            # also when he stops it while it asks: else they count as being made for good
+                if not yes:
+                    plan["busy"] -= set(want)
+            return self.cut(job, plan, want) if yes else ("I made no clips.", [])
         self.job("Clips", work)
         return "On it"
 

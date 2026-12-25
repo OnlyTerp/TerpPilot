@@ -56,4 +56,12 @@ check("two files of the same name from two folders are both there after unpackin
 check("two folders of the same name as well", lambda: (lambda x: x == {"notes/one.txt": "a", "notes 2/one.txt": "b"} or x)(packed("a/notes", "b/notes")))
 check("one folder is as it was", lambda: (lambda x: x == {"a/report.pdf": "a", "a/notes/one.txt": "a"} or x)(packed("a")))
 
+# ---- clips he stopped while it asked
+gate = threading.Event(); host.yes = lambda: gate.wait(20) or True; host.said = ""
+m.planned = dict(at=time.time(), src=RUN / "gone.mp4", said="", how={}, words=[], keep=[(0, 9)], whole=9, few=False, parts=[(0, 5, "one")], faces={}, busy=set(), made=set())
+m.serve(dict(act="clips", go=True)); j = m.jobs[-1]; end = time.time() + 20
+while j.state != "needs_you" and time.time() < end: time.sleep(.01)
+j.stop(); gate.set(); done()
+check("stopped while it asked: the clips can still be made afterwards", lambda: j.state == "stopped" and not m.planned["busy"] and m.waiting()[1] == [1] and m.serve(dict(act="clips", go=True)) == "On it"); done()
+
 print(f"{sum(good)} of {len(good)}"); sys.exit(sum(good) != len(good))
