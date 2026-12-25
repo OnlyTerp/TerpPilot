@@ -858,7 +858,7 @@ class Choices:
         finally:
             self.doing = None
             self.one.release()
-            self.show(last=dict(self.tried.get(mark, {}), id=id))
+            self.show(last=dict(last, id=id) if (last := self.tried.get(mark)) else {})
 
     def address(self, typed):
         """A model server on another PC. It is looked at, and then it is a row like the others."""
