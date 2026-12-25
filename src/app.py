@@ -2964,8 +2964,7 @@ class Session:
                     self.goals = FRESH
                 if early and self.trying and self.dealt is not self.job:
                     self.tried_it(goal, upto, r)
-                if "hello" in self.host.addons:
-                    r = self.host.hello.easier(r)
+                r = door.ask(self.host, "hello", "easier", r, other=r, right=lambda x: isinstance(x, dict) and "say" in x)
             slow.cancel()
             start = head and head.sure or start
             stopped, turn = r["status"] == "stopped" or epoch != self.epoch or bool(errand and errand.over), r.pop("turn", None)
@@ -3307,6 +3306,8 @@ class Server:
             del new[k]
         if new.get("press", self.settings["press"]) != self.settings["press"] and not access.free(new["press"]):
             self.push(t="note", text=f"{new.pop('press')} belongs to another program, so the key stays {self.settings['press']}")
+        if "language" in new:
+            new.setdefault("coming", "")        # what he chooses now counts: the next start does not go back to the one that was on its way
         self.settings.update({k: v for k, v in new.items() if k in self.settings and type(v) in (str, int, float, bool)})
         try:
             pc.keep(self.data / "settings.json", json.dumps(self.settings, indent=1))
@@ -3733,6 +3734,8 @@ class Server:
             starting = lambda: not (self.session or self.stuck)         # then prepare() is watching. It can fail while that window is still open, and then nobody else does
             began = starting()
             self.sign_said(who, "Finish it in its window or your browser. Nothing there? Click again" if p else f"{accounts.PROGRAMS[who]} did not open. Click to try again")
+            if not p and self.session:          # nothing above the bar's own button says it then
+                self.push(t="note", text=f"{accounts.PROGRAMS[who]} did not open. Click Sign in to try again")
             if not p and self.signing.get(who) is mine:
                 self.signing[who] = 0           # "try again" counts at once
             over, out = lambda: getattr(p, "poll", lambda: None)(), began          # out: nobody was signed in when he clicked
@@ -3840,7 +3843,7 @@ class Server:
         if self.closed.is_set():
             return
         if self.halted:                         # what it waited for is there: the button for it goes, or he clicks it again
-            self.halted = False
+            self.halted, self.waits = False, ""
             self.push(t="warming", local=parts.now()["brain"]["use"] == "local")
         self.early = []
         with self.choices.starts:               # what he chooses while this is built comes after it, not half into it

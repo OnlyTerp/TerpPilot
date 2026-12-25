@@ -47,9 +47,13 @@ class Offer:
 
     def __init__(self, server):
         self.server, self.state, self.code, self.need, self.job, self.lock = server, "", "", "", None, threading.Lock()
+        self.begun = False
 
     def begin(self, new):
-        """new: he is here for the first time. Or he had said yes, and closed the program before the model was here."""
+        """new: he is here for the first time. Or he had said yes, and closed the program before the model was here. Once per run: a start that fails is tried again, and that neither asks again nor fetches twice."""
+        if self.begun:
+            return
+        self.begun = True
         code = self.server.settings["coming"]
         if code in tongue.ALL:
             self.code = code
@@ -92,8 +96,8 @@ class Offer:
             self.job = subprocess.Popen([sys.executable, __file__, "--load", self.need], env={k: v for k, v in (os.environ | parts.way_out()).items() if k != "HF_HUB_OFFLINE"},
                                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)
             while self.job.poll() is None:
-                if self.server.closed.wait(.5):
-                    return self.job.kill()      # what is here already stays
+                if self.server.closed.wait(.5) or self.state != "loads":           # closed, or called off, maybe before this program ran. What is here already stays
+                    return self.job.kill()
         except OSError:
             pass
         with self.lock:
