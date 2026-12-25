@@ -328,6 +328,23 @@ def starting():
     check("a missing package is said, not swallowed", "a_package_that_is_missing" in r.stdout and "install.cmd" in r.stdout, r.stdout + r.stderr)
 
 
+def own_powershell():
+    """cmd looks in the folder it stands in before anywhere else, and remove.cmd stands in the temp folder. What lies there under the name of PowerShell is not started."""
+    for f in ("install.cmd", "update.cmd", "remove.cmd", "start.cmd"):
+        text = (PUBLIC / f).read_text("utf-8")
+        calls = [line for line in re.split(r"[\n&]", text) if re.search(r"(?i)powershell(?:\.exe)?\"? +-", line)]
+        check(f"{f}: PowerShell by its whole path", (calls or f == "start.cmd") and all(line.strip().startswith('"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -') for line in calls), calls)
+    if not os.path.isfile(SYSTEM + r"\cmd.exe"):
+        return print("LOOK  no cmd here, so it was only read")
+    root, trap = tree("whose powershell"), HOME / "a trap"
+    trap.mkdir()
+    (trap / "powershell.cmd").write_text(f'@echo x>"{trap}\\sprung"\n', "utf-8")
+    for file, script in ("install.cmd", "src/install.ps1"), ("update.cmd", "get.ps1"), ("remove.cmd", "src/remove.ps1"):
+        (root / script).write_text('"the right one"', "utf-8-sig")
+        r = cmd(root / file, answers="\n", cwd=trap, env=dict(os.environ, TEMP=str(trap)))
+        check(f"  {file}, started in a folder with another powershell in it", "the right one" in r.stdout and not (trap / "sprung").exists(), r.stdout + r.stderr)
+
+
 def getting():
     """The one line from the README, and update.cmd. GitHub is a small server on this PC, with real releases made by lab/release.py."""
     git = shutil.which("git")
@@ -752,7 +769,7 @@ def the_proxy():
 
 if __name__ == "__main__":
     want = sys.argv[1:]
-    for part in (clean_install, by_hand, cut_off, the_ears, no_python, no_way_through, wrong_places, running, the_card, the_window, starting, getting, removing, choosing, the_health_check, the_proxy):
+    for part in (clean_install, by_hand, cut_off, the_ears, no_python, no_way_through, wrong_places, running, the_card, the_window, starting, own_powershell, getting, removing, choosing, the_health_check, the_proxy):
         if part is clean_install or not want or any(w in part.__name__ for w in want):
             print(f"\n{part.__name__.replace('_', ' ')}", flush=True)
             try:
