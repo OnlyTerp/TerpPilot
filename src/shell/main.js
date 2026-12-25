@@ -33,11 +33,19 @@ nativeTheme.themeSource = 'dark'
 Menu.setApplicationMenu(null)
 
 /* ---- what is remembered: one place per set of monitors ---- */
-let saved = {}
-try { saved = JSON.parse(fs.readFileSync(FILE, 'utf8')) } catch {}
+let saved = {}, unread = true
+function recall() {         // another program may have the file open, a virus scanner at the start: then it is looked at again, and not taken for empty. What came since counts more
+  let old = {}
+  try { old = JSON.parse(fs.readFileSync(FILE, 'utf8')) || {}; unread = false } catch (e) { unread = !!e.code && e.code !== 'ENOENT' }
+  for (const k in saved) old[k] = { ...old[k], ...saved[k] }
+  saved = old
+}
+recall()
 const setup = () => screen.getAllDisplays().map(d => { const b = physical(d); return `${b.x},${b.y},${b.width}x${b.height}@${d.scaleFactor}` }).sort().join(' ')
 function remember(what, place) {
   (saved[setup()] ??= {})[what] = place
+  if (unread) recall()
+  if (unread) return          // written now, it would take the place of all the others
   try { fs.mkdirSync(path.dirname(FILE), { recursive: true }); fs.writeFileSync(FILE + '.new', JSON.stringify(saved, null, 1)); fs.renameSync(FILE + '.new', FILE) } catch (e) { say({ t: 'shell trouble', why: String(e.message) }) }
 }
 
@@ -199,6 +207,7 @@ function endDrag() {
   home = inside(at); put(home); (saved.last ??= {}).capsule = corner(home); remember('capsule', { x: Math.round(home.x), y: Math.round(home.y) }); full()
 }
 function openCapsule() {
+  if (unread) recall()
   home = place()
   const a = inside(home)
   capsule = make('capsule', { ...CLEAR, x: Math.round(a.x - STAGE.w / 2), y: Math.round(a.y + PAD - STAGE.h), width: STAGE.w, height: STAGE.h }, url('/'), { backgroundThrottling: false })
