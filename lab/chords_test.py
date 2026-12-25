@@ -121,7 +121,7 @@ def names():
         page.u.PostMessageW = lambda h, m, a, *_: out.append(("posted", m, a)); P.leaning = lambda: page.Page.leaning(P)
         for key, code in (("enter", 13), ("escape", 27), ("space", 32)):
             got = on_page("key", key); check(f"{key} on a page while ctrl hangs there comes without the ctrl, once", [x[:2] for x in got] == [(0x100, code), (0x102, code), (0x101, code)] and not any(x[2]["ctrl"] or x[2]["left"] for x in got[:2]), got)
-        page.u.GetKeyboardState = lambda buf: 1; got = on_page("key", "enter"); check("  and when nothing hangs there it is posted, as ever", [x[0] for x in got] == ["posted"] * 3, got); page.u.GetKeyboardState = get
+        page.u.GetKeyboardState = lambda buf: 1; got = on_page("key", "enter"); check("  and when nothing hangs there it is posted, and the browser makes the letter of it", got == [("posted", 0x100, 13), ("posted", 0x101, 13)], got); page.u.GetKeyboardState = get
         got = on_page("key", "@"); check("  a sign that needs AltGr is not pressed", len(got) == 1 and "cannot be pressed" in str(got[0]), got)
         P.writes_in = lambda: True; got = on_page("key", "/"); check("  and in a box it is typed", got == ["/"], got)
     finally: chords.u, deaf.u, page.u, pilot.runs, deaf.deliver, deaf.front, deaf.strike, deaf.text = was
