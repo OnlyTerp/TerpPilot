@@ -146,7 +146,25 @@ def devices():
     got = [(s.match(x) or [None])[0] for x in ("блокнот", "微信", "Почта")]; check("a window by its Russian or Chinese name", got == [1, 2, None], got)
 
 
-for part in (old_files, commands, dates, frames, sliders, devices):
+def explorer():
+    import pilot
+    from types import SimpleNamespace as N
+    T = pilot.TerpPilot.__new__(pilot.TerpPilot); T.typed, T.guest, T.memory, T.filled, T.looked, T.spoken = None, None, None, {}, {}, "delete these"; T.emit = lambda *a, **k: print(a, k)
+    def card(labels, marked, shown=40):
+        rows = {n: dict(role="ListItem", label=f"{n}.txt", selected=n in marked) for n in range(shown)}
+        return T.beside(dict(do="key", keys="shift+delete"), N(rows=rows, labels=labels, app="explorer.exe", title="X", text="\n".join(labels), at=dict(window_id=1)), "Press shift+delete").get("head")
+    for land, foot in (("German", ["500 Elemente", "120 Elemente ausgewählt", "2,5 MB"]), ("Russian", ["Элементов: 500", "Выбрано 120 элементов", "2,5 МБ"]), ("Chinese", ["500 个项目", "选中 120 个项目", "2.5 MB"]), ("Japanese", ["500 個の項目", "120 個の項目を選択 2.5 MB"])):
+        got = card(foot, range(40)); check(f"{land} Explorer: more are chosen than can be seen", got == "Delete 120 items or more?", got)
+        got = card(foot, [0]); check(f"{land} Explorer: one of them in view", got == "Delete 120 items or more?", got)
+    got = card(["1\u202f500 éléments", "1\u202f200 éléments sélectionnés"], range(40)); check("French: 1 200 is not 1", got == "Delete 1200 items or more?", got)
+    for how, labels, marked, want in (("no line at the foot", [], range(40), "Delete 40 items or more?"), ("less than can be seen is not believed", ["500 Elemente", "3 Elemente ausgewählt"], range(40), "Delete 40 items or more?"),
+            ("headings of groups, sizes and dates are no count", ["Heute (500)", "Gestern (120)", "500 KB", "120 KB", "03.04.2026 09:10", "05.06.2026 09:10"], range(40), "Delete 40 items or more?"),
+            ("two lines that could be it", ["500 Elemente", "120 Elemente ausgewählt", "90 Bilder"], range(40), "Delete 40 items or more?"), ("all in view", ["40 Elemente", "3 Elemente ausgewählt"], range(4, 7), "Delete 3 items?"),
+            ("English as before", ["500 items", "120 items selected"], range(40), "Delete 120 items?")):
+        got = card(labels, marked); check(f"Explorer: {how}", got == want, got)
+
+
+for part in (old_files, commands, dates, frames, sliders, devices, explorer):
     try: part()
     except Exception as e:
         import traceback; traceback.print_exc(); check(part.__name__, False, repr(e))

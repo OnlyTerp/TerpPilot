@@ -1695,6 +1695,20 @@ class TerpPilot:
             more = dict(do="set", value=str(step.get("value", step.get("text"))), full=bool(had), choice=step.get("id") in window.options)
         self.trail.append(dict(more, place=place(window), role=row["role"], name=row.get("label") or "", on=bool(row.get("selected")), alone=alone))
 
+    @staticmethod
+    def chosen(window, picked, listed):
+        """How many files are chosen by the line at the foot of Explorer, in any language: "500 Elemente" stands there, and next to it "120 Elemente ausgewählt". Only one that says more
+        than can be seen counts, and only if there is no other line like it. 0: not known."""
+        first = re.compile(r"\d+(?:[\s.,'\u2019\u066c]\d{2,3}(?!\d))*")      # 1.500, 1 500, 1,50,000
+        lines, found = [x.strip() for x in getattr(window, "labels", None) or ()], set()
+        fit = [first.findall(x) if re.search(r"[^\W\d_]{3}|[^\W\d_a-zA-Z\u0400-\u04ff]", x) and not re.search(r"[()\[\]]|\d[:/]\d|\d\.\d+\.\d{4}", x) else [] for x in lines]       # no size, date or heading
+        for all_, some in zip(fit, fit[1:]):
+            if len(all_) == 1 and some:
+                total, n = (int(re.sub(r"\D", "", x[0])) for x in (all_, some))
+                if len(picked) < n <= total >= len(listed):
+                    found.add(n)
+        return found.pop() if len(found) == 1 else 0
+
     def beside(self, step, window, what):
         """For the card: what it does, to whom, where, and what else is filled in there."""
         try:
@@ -1708,7 +1722,7 @@ class TerpPilot:
             picked = [r["label"] for r in window.rows.values() if files and r.get("selected") and r["role"] in ("ListItem", "DataItem") and r.get("label")]
             picked = picked or [row["label"]] * (do == "menu" and row.get("role") in ("ListItem", "DataItem", "TreeItem") and bool(row.get("label")))
             count, listed = re.search(r"(?m)^(\d[\d.,]*) items? selected\b", window.text) if files else None, [r for r in window.rows.values() if r["role"] in ("ListItem", "DataItem") and r.get("label")] if files else []
-            count = f"{count[1]} items" * (count[1] != "1") if count else f"{len(picked)} items or more" if len(picked) > 1 and (listed[0].get("selected") or listed[-1].get("selected")) else ""        # Explorer tells only of the rows in view, and the choice can go on above or below them
+            count = f"{count[1]} items" * (count[1] != "1") if count else f"{n} items or more" if picked and (n := self.chosen(window, picked, listed)) else f"{len(picked)} items or more" if len(picked) > 1 and (listed[0].get("selected") or listed[-1].get("selected")) else ""        # Explorer tells only of the rows in view, and the choice can go on above or below them
             code = (row.get("hint"), row.get("automation_id"), window.called(row) if do == "click" and hasattr(window, "called") else "")
             card = effects.card(what, row, list(window.rows.values()), getattr(window, "title", ""), (self.typed or ("",))[0] or "", *around, do, words.plain(re.sub(r"\t.*$|&(?=\w)|(?:\.{3}|\u2026)$", "", label)), picked, code, count)
             return dict(card, **self.news(card, window, row))
