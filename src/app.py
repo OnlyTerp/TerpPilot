@@ -3152,6 +3152,8 @@ class Session:
             new.close()
             setup, new = parts.now(), self.new_thinker()
         old, self.thinker = self.thinker, new
+        while self.pondering and self.active:   # his next question may have gone to the old one meanwhile: it finishes that answer, or it would break off and be thought out all over again
+            time.sleep(.1)
         if old:
             old.close()
 
