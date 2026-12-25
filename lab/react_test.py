@@ -295,7 +295,23 @@ $t = [Windows.Forms.Timer]::new(); $t.Interval = 40; $t.add_Tick({ if (Test-Path
         s.close(); lab.lc.stop()
 
 
+def number_game_manners():
+    """A planner may say "play" on any page, and a 2 can stand in a button that pays."""
+    import react
+    def lies(*roles):             # what stands at that spot, from the inside out
+        part = None
+        for r in reversed(roles): part = Fake(accRole=lambda _, r=r: r, accParent=part, QueryInterface=lambda _, me=[]: me[0]); part.QueryInterface.__defaults__[0].append(part)
+        return Fake(guess=lambda x, y: Fake(accHitTest=lambda x, y: part))
+    free = react.React.idle_spot
+    check("a number on a board may be clicked", free(lies(41, 42, 15), 1, 1)); check("one in a button may not", not free(lies(41, 43, 15), 1, 1)); check("nor one in a link, however deep", not free(lies(41, 20, 20, 30, 15), 1, 1))
+    check("nor one where nothing answers", not free(Fake(guess=lambda x, y: None), 1, 1) and not free(lies(), 1, 1))
+    pressed = []; page = Fake(title="Pay 2 or 4", url="https://shop.test/", key=pressed.append, tap=lambda *a: pressed.append(a)); r = react.React(Fake(terppilot=Fake(order="sort this out", spoken="", check=lambda: None)))
+    try: r.play(page, 0, 5); said = ""
+    except react.Trouble as e: said = str(e)
+    check("a page that is no 2048 gets no key and no click", "not a 2048" in said and not pressed, (said, pressed))
+
+
 if __name__ == "__main__":
     if "page" in sys.argv: whole([x for x in sys.argv[1:] if x != "page"])
-    else: words_alone(); again(); standing(); board()
+    else: words_alone(); again(); standing(); board(); number_game_manners()
     print("ALL GOOD" if not bad else f"{len(bad)} BAD: {bad}"); sys.stdout.flush(); os._exit(bool(bad))

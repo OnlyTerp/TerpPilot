@@ -77,7 +77,7 @@ REVIEWED = {
     "pdfform.Pdfform.show": "harmless: loads the PDF again that it has just written",
     "react.Pane.push": "asks in React.press, by question(): risk(), the stakes and what a message box says",
     "react.React.press": "asks right there, by question(). A bare spot in a picture has no control under it, and is refused where risky words stand in it",
-    "react.React.find_board": "OPEN: a play step is taken on any page, and the press goes to the biggest 2, 4, 8 ... that stands there, without a look at what it is part of. Its arrow keys go to whatever has the keyboard",
+    "react.React.find_board": "harmless: only on a page that is a 2048 or that he called one, and idle_spot() refuses a number that is part of anything a click would press",
     "react.React.pushed": "harmless: arrow keys, after find_board saw a board of four by four that answers to them",
     "rest.Filler.swiftly": "asks on the card with all rows (Filler.fill). A box that risk() would ask about is left to Bulk.put, which refuses it",
     "rest.Filler.tap": "asks on that card, where enter stands as one of the presses, or in Bulk.gate",
