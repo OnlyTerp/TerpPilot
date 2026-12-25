@@ -217,6 +217,18 @@ def big_sites():
     check("the button behind the one that sorts does not sort", [r["label"] for r in sift.sorters([dict(id=n, role=r, label=x, value="", at=(90 * n, 0, 90 * n + 80, 20)) for n, (r, x) in enumerate((("Button", "Sort by: Best match"), ("Text", "Sort by: Best match"), ("Button", "Save")))])] == ["Sort by: Best match"])
 
 
+def spot(n, role, label, value="", y=0, **k): return dict(dict(id=n, role=role, label=label, value=value, enabled=True, is_password=False, focused=False, selected=None, hint="", wrong=False, web=True, el=None, at=(20, y or 40 * n + 40, 320, (y or 40 * n + 40) + 30)), **k)
+
+
+def hostile():
+    print("-- a page that wants to be misread")
+    shop = lambda price: [x for i in range(6) for x in (spot(3 * i, "Hyperlink", f"Lamp number {i}", f"https://shop.example/dp/lamp-{i}", 200 * i + 40), spot(3 * i + 1, "Text", price(i), y=200 * i + 72), spot(3 * i + 2, "Text", "4.5 out of 5 stars", y=200 * i + 104))]
+    x = R.cards(shop(lambda i: f"$1\u200b{i}.50"), ()); check("a price with an invisible character in it is read whole", [i.price for i in x] == [10.5, 11.5, 12.5, 13.5, 14.5, 15.5], [i.price for i in x])
+    x = R.cards([dict(r, label=r["label"] + "\u202e") for r in shop(lambda i: f"${i + 5}.00")], ()); check("nothing that turns the words around is said", x and not any("\u202e" in R.tell(i) for i in x))
+    for bit in (" ", "404 ", "1,", "$1 ", "4.5 stars ", "(", "a1"):
+        t = time.perf_counter(); R.cards(shop(lambda i: f"${i}.00 " + bit * (20000 // len(bit))), ()); t = time.perf_counter() - t; check(f"20,000 characters of {bit!r} hold nothing up", t < 4, f"{t:.2f} s")
+
+
 def opening():
     """Everything but the window: a page that is only its rows."""
     all_, asked, pressed = rows("shop"), [], []
@@ -239,6 +251,20 @@ def opening():
         g = Fake(); R.surf.seen = lambda p, r: all_.__setitem__(slice(None), [x for x in all_ if "B01011" not in x["value"]]); n = len(pressed)
         check("gone meanwhile: nothing else is pressed", "not there any more" in raised(Trouble, lambda: r.serve(step, g)) and len(pressed) == n); all_[:] = rows("shop"); R.surf.seen = lambda p, r: None
         g = Fake(); risk[0], yes[0] = "Pay now", False; n = len(pressed); check("what needs his yes waits for it", raised(Trouble, lambda: r.serve(step, g)) and asked == ["Pay now"] and len(pressed) == n); risk[0] = None
+        n = len(pressed)
+        g = Fake(); yes[0] = False; asked.clear(); was = [dict(r) for r in all_]
+        for r_ in all_: r_["value"] = "https://shop.example/cart/add?id=" + r_["value"].rpartition("/")[2] if "/dp/" in str(r_["value"]) else r_["value"]
+        try: r.serve(step, g)
+        except (Trouble, Unsure): pass
+        check("an address that puts it into the basket is not opened without a question", len(pressed) == n and asked and "more than show a page" in asked[0], asked); all_[:] = was
+        class Turns(Fake):                      # a page that puts something else there while the question is open
+            turned = False
+            def steady(self):
+                super().steady()
+                if self.turned: self.rows = {k: dict(r, label="Pay now") for k, r in self.rows.items()}
+                return self
+        g = Turns(); risk[0], yes[0], n = "Open it", True, len(pressed); was, host.approve = host.approve, lambda what: setattr(g, "turned", True) or True
+        check("his yes is only for what stood there", "changed" in raised(Trouble, lambda: r.serve(step, g)) and len(pressed) == n); host.approve, risk[0] = was, None
         g = Fake(); g.goes, now = False, R.time; ticks = iter(range(0, 999, 3)); R.time = types.SimpleNamespace(perf_counter=lambda: next(ticks), sleep=lambda s: None)
         try: check("no other page came: it does not say done", "no other page came" in raised(Trouble, lambda: r.serve(step, g)))
         finally: R.time = now
@@ -262,5 +288,5 @@ def pages_too():
 if __import__("os").environ.get("TERPPILOT_LAB") == "hidden" and "page" not in sys.argv: sys.argv.append("page")         # lab/hidden.py wants the part with a browser
 if "page" in sys.argv: pages_too()
 else:
-    for part in (money, keys, lists, layouts, screens, answers, words_alone, big_sites, opening): part()
+    for part in (money, keys, lists, layouts, screens, answers, words_alone, big_sites, hostile, opening): part()
 print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.exit(bool(bad))

@@ -11,6 +11,7 @@ from urllib.parse import parse_qsl, urlsplit
 import reflex
 import undo
 import webstate
+import words
 from pilot import Private, Stop, Unsure
 from pc import Trouble
 
@@ -48,7 +49,7 @@ Order = namedtuple("Order", "by down plus")                      # down: None if
 
 def flat(text):
     """Small letters (casefold would make "Grösse" of "Größe") and single spaces, "$ 1,299.50" as 1299.50, and nothing that is only there to be looked at."""
-    text = str(text or "").lower().replace("\u2019", "'").replace("\u202f", " ").replace("\xa0", " ")
+    text = words.shown(text)[:1500].lower().replace("\u2019", "'").replace("\u202f", " ").replace("\xa0", " ")
     text = re.sub(r"(?<=\d)[., '](?=\d{3}(?!\d))", "", text)
     text = re.sub(r"(?<=\d),(?=\d)", ".", text)
     return " ".join(re.sub(r"[^\w'.+]|_|\.(?!\d)|(?<!\d)\.", " ", text).split())
@@ -99,7 +100,7 @@ SAME = [(name, re.compile(rf"(?:{rule})(?!\w)")) for name, rule in (
         yellow="yellow|gelb|jaune|amarillo|giallo|geel", brown="brown|braun|marron|marrón|marrone|bruin", pink="pink|rosa|rose|roze", purple="purple|lila|violett?e?|morado|viola|paars", orange="orange|naranja|arancione|oranje", beige="beige", silver="silver|silber|argent|plata|argento|zilver", gold="gold(?:en)?|dorée?|dorado|oro|goud").items()))]
 COLOURS = "blue|red|green|black|white|gr[ae]y|yellow|brown|pink|purple|orange|beige|silver|gold|navy blue|navy|light blue|dark blue|light grey|dark grey|dark green|light green"
 FACTS = r"free (?:delivery|shipping|postage)|(?:things |items |ones )?(?:that are )?(?:in stock|on sale|on offer)|discounted(?: items)?|(?:next|same) day delivery"
-COUNTED = re.compile(r"\s*[(\[]\s*([\d.,\u202f\xa0 ]+)\+?\s*[)\]]\s*$")
+COUNTED = re.compile(r"(?<!\s)\s*[(\[]\s*([\d.,\u202f\xa0 ]+)\+?\s*[)\]]\s*$")
 FILTERS = re.compile(r"\b(?:filters?|refine|narrow(?: by| down| your)|filtern?|filtrer|filtres?|affiner|filtrar|filtros?|filtra|filtri|affina|filteren|verfijn(?:en)?)\b")
 THINGS = r"results?|products?|items?|properties|homes|jobs|hotels|stays|articles?|matches|listings?|ergebnisse?|treffer|artikel[ns]?|produkte?|angebote|résultats?|produits?|resultados?|productos?|artículos?|risultat[oi]|prodott[oi]|articol[oi]|resulta(?:at|ten)|product(?:en)?"
 BASKET = r"(?:cart|basket|bag|trolley|warenkorb|panier|cesta|carrito|carrello|carrinho|winkelwagen)\b"
@@ -610,7 +611,10 @@ class Sift:
         self.check()
         row = self.ready(page, row)
         self.allowed(page, dict(do="click", id=row["id"]))
-        row = self.ready(page, page.steady().rows.get(row["id"]) or row)
+        page.steady()
+        row, was = self.ready(page, row), row       # a page can change while he thinks, and his yes was for what stood there
+        if row["role"] == "Hyperlink" and row.get("value") != was.get("value"):
+            raise Trouble("the page changed while I was at it")
         self.host.terppilot.touch(row)
         page.click(row)
 
@@ -987,7 +991,7 @@ class Sift:
         return ""
 
     def told(self, step):
-        return self.outcome.rstrip(".") or "Did it"
+        return words.shown(self.outcome).rstrip(".") or "Did it"
 
     def stop(self):
         pass                                    # it asks before every move whether he said stop

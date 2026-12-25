@@ -135,7 +135,7 @@ def asked(text):
 
 # ---- which tabs ---------------------------------------------------------------
 def title(tab):
-    return reflex.bare(" ".join(tab["label"].split()))
+    return reflex.bare(words.shown(tab["label"]))
 
 
 def short(tab, most=60):

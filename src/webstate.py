@@ -15,6 +15,7 @@ import effects
 import handover
 import overlay
 import reflex
+import words
 from pc import Trouble
 
 State = namedtuple("State", "kind text help code", defaults=(None,))        # the kind, one sentence that is true of the page, what he can do about it, the number of the error if it shows one
@@ -154,7 +155,7 @@ OWN = re.compile(r"^(?:chrome-error:|about:(?:neterror|certerror|blocked|tabcras
 
 
 def plain_line(text):
-    return " ".join(str(text or "").replace("\u2019", "'").replace("\u2018", "'").replace("\u00ad", "").split()).casefold()
+    return words.shown(text).replace("\u2019", "'").replace("\u2018", "'").casefold()
 
 
 def lines_of(rows):

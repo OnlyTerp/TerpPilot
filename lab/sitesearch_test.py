@@ -106,6 +106,11 @@ def outcomes():
     check("in pieces on one line", ss.nothing([T("No results for", x=20, wide=100), T("red shoes", x=125, wide=80)], was) == "No results for red shoes")
 
 
+def hostile():
+    many = [R("Hyperlink", "Search", 20, 40 + n % 900) for n in range(20000)]; t = time.perf_counter(); ss.opener(many); t = time.perf_counter() - t; check("20,000 magnifiers hold nothing up", t < 4, f"{t:.2f} s")
+    was = ss.before("https://w.example/", "Willow", []); some = [R("Text", f"Thing {n}", 20, 40 + n % 900) for n in range(20000)]; t = time.perf_counter(); ss.nothing(some, was); ss.landed("red shoes", was.url, was.title, some, was); t = time.perf_counter() - t; check("nor 20,000 lines", t < 5, f"{t:.2f} s")
+
+
 class Pretend:
     """A page that behaves as told, so that what is typed, pressed and asked can be counted without a browser. way: button, dead, pick, clear, wrong, none, icon"""
     app, at, title, tabs = "chrome.exe", dict(window_id=1), "Willow", [dict(id=1, label="Willow", selected=True)]
@@ -215,5 +220,5 @@ def pages_too(only):
 
 if __import__("os").environ.get("TERPPILOT_LAB") == "hidden" and "page" not in sys.argv: sys.argv.append("page")         # lab/hidden.py wants the part with a browser
 if "page" in sys.argv: pages_too(sys.argv[sys.argv.index("page") + 1:])
-else: words_alone(); boxes(); addresses(); outcomes(); pretended(); heard()
+else: words_alone(); boxes(); addresses(); outcomes(); hostile(); pretended(); heard()
 print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.exit(bool(bad))
