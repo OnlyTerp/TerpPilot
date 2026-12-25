@@ -31,6 +31,12 @@ def words_alone():
     check("an invitation is no notice", overlay.notice([T("Sam invites you to lunch"), B("Accept"), B("Decline")]) is None)
     box = (0, 0, 500, 500)
     check("what closes a popup", [r["label"] for r in overlay.closer([T("Join us"), B("Sign up"), B("No thanks"), B("Closed deals"), B("Close account"), B("Skip to checkout")], box)] == ["No thanks"])
+    shut = "Schließen", "Nein, danke", "Nicht jetzt", "Vielleicht später", "Fermer", "Non merci", "Plus tard", "Cerrar", "No, gracias", "Ahora no", "Chiudi", "No grazie", "Sluiten", "Nee, bedankt", "Fechar", "Não, obrigado", "Zamknij"
+    got = [r["label"] for r in overlay.closer([B(x) for x in shut], box)]; check("what closes a popup in other languages", got == list(shut), str(set(shut) - set(got)))
+    also = "Konto schließen", "Ticket schließen", "Nein, danke, kündigen", "Später bezahlen", "Fermer le compte", "Cerrar sesión", "Cerrar la cuenta", "No, gracias, cancelar", "Chiudi conto", "Nein", "Sluiten en verwijderen"
+    got = [r["label"] for r in overlay.closer([B(x) for x in also], box)]; check("and what does more than that is not pressed on the way", got == [], str(got))
+    wait = "Loading...", "Wird geladen…", "Bitte warten", "Einen Moment bitte", "Chargement en cours…", "Veuillez patienter", "Cargando...", "Un momento, por favor", "Caricamento in corso", "Even geduld", "Carregando", "Ładowanie…"
+    got = [x for x in wait if not overlay.waiting([T(x)])]; check("a page that only says it is loading, in other languages", not got and not overlay.waiting([T("Laden"), T("Der Wagen wird geladen und fährt dann nach Hamburg weiter"), T("Un momento inolvidable en la playa")]), str(got))
     check("not while his own words are in it", overlay.closer([B("subject", "Edit", value="Dear Ada"), B("Close")], box) == [])
     check("human or not", bool(overlay.HUMAN.search("Verify you are human")) and bool(overlay.HUMAN.search("I'm not a robot")) and not overlay.HUMAN.search("The human body"))
     s = surf.Surf(types.SimpleNamespace()); page = types.SimpleNamespace(tap=1, app="chrome.exe", at=dict(window_id=1)); s.last = surf.Last(1, "", "refund", 0, time.time())

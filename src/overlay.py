@@ -16,8 +16,12 @@ KINDS = [(kind, re.compile(rule, re.I)) for kind, rule in (
     ("close", r"(?:close|dismiss|x|[\u00d7\u2715\u2716]|schlie\u00dfen|fermer|cerrar|chiudi|sluiten)(?:$| (?:this |the )?(?:banner|notice|dialog|message|cookie))"))]
 # "No thanks, I like paying full price" is a no. "No thanks, I still want to cancel" does something
 CLOSE = re.compile(r"(?:close|dismiss|x|[\u00d7\u2715\u2716]|no,? (?:thanks?|thank you)(?:[,.!:\u2013\u2014-]+ ?i\b(?!.*\b(?:cancel|unsub|delet|remov|clos|leav|end|stop|quit|downgrad|continu|proceed|finish|complet|order|buy|check|confirm|agree|accept|allow|submit|send|sign|join)\w*)[^?]*)?|not (?:now|today|interested)|maybe later|later|remind me later|skip(?: for now| this)?|continue reading|i'm not interested|"
-                   r"close (?:this |the )?(?:dialog|popup|pop-up|modal|window|banner|ad|overlay|message))[.!]?", re.I)
-WAITING = re.compile(r"(?:loading|please wait|one moment|just a (?:moment|second)|fetching|searching)\b[\w ,]{0,24}[.\u2026]*", re.I)
+                   r"close (?:this |the )?(?:dialog|popup|pop-up|modal|window|banner|ad|overlay|message)|"
+                   r"schlie\u00dfen|nein,? danke|(?:jetzt nicht|nicht jetzt)|(?:vielleicht )?sp\u00e4ter|fermer|non,? merci|pas maintenant|(?:peut-\u00eatre )?plus tard|cerrar|no,? gracias|ahora no|(?:quiz\u00e1s? )?m\u00e1s tarde|"
+                   r"chiudi|no,? grazie|non ora|(?:forse )?pi\u00f9 tardi|sluiten|nee,? (?:bedankt|dank (?:je|u))|niet nu|(?:misschien )?later|fechar|n\u00e3o,? obrigad[oa]|agora n\u00e3o|mais tarde|zamknij|nie,? dzi\u0119kuj\u0119|nie teraz|(?:mo\u017ce )?p\u00f3\u017aniej)[.!]?", re.I)
+WAITING = re.compile(r"(?:loading|please wait|one moment|just a (?:moment|second)|fetching|searching)\b[\w ,]{0,24}[.\u2026]*|"
+                     r"(?:(?:wird|werden) geladen|l\u00e4dt|(?:bitte warten|einen (?:moment|augenblick))(?:,? bitte)?|chargement(?: en cours)?|(?:veuillez patienter|un instant)(?:,? s['\u2019]il vous pla\u00eet)?|cargando|(?:espere|un momento)(?:,? por favor)?|"
+                     r"caricamento(?: in corso)?|(?:attendere|un momento)(?:,? (?:prego|per favore))?|(?:bezig met|aan het) laden|even geduld(?: a\.?u\.?b\.?)?|carregando|(?:aguarde|um momento)(?:,? por favor)?|\u0142adowanie|prosz\u0119 czeka\u0107)[ .\u2026]*", re.I)
 HUMAN = re.compile(r"\bi(?:['\u2019]m| am) (?:not a robot|(?:a )?human)\b|\b(?:verify|confirm|prove)(?: that)? (?:you(?:['\u2019]re| are) (?:a )?(?:human|not a robot)|(?:you|your) human)|\bcaptcha\b|(?:press|click)(?: and| &) hold|"
                    r"kein roboter|ein mensch (?:sind|bist)|pas un robot|\b(?:no soy|non sono) un robot|não sou um robô|geen robot|nie jestem robotem|не робот|不是机器人|不是機器人|ロボットではありません|로봇이 아닙니다", re.I)
 CHECKING = re.compile(r"(?:just a moment|attention required|robot check|are you (?:a )?(?:human|robot)|human verification|access to this page has been denied)", re.I)       # the whole page is only that
