@@ -646,6 +646,7 @@ class Dictation:
         self.where, self.before_that, self.lock = None, None, threading.RLock()     # the window he is in, and the one before it; add() and watch() are two threads
         self.kept = ""                              # all of it up to the last sentence that had to wait
         self.cur, self.now = [], []                 # the sound of the last sentences, one piece per breath: [quiet frames before it, sound]; and of the piece he is saying
+        self.latest = None                          # what was read last, and what was heard in it
         self.shut = False                           # the call dropped, and the microphone went with it. What he has said is still written
         self.after, self.taken, self.until = None, 0, 0     # the one before it, while that is still being written; how many pieces of sound were taken from the queue, and how many he had said when he let go
 
@@ -990,8 +991,8 @@ class Dictation:
                     still, loud, last = 0, 0, self.raw
                     before.clear()
             at = time.perf_counter()
-            if self.on and self.now and loud > 8 and at - read_at > max(.3, 1.5 * took) and self.sound.qsize() < 8:
-                got = hear(self.model, np.concatenate([p[1] for p in self.cur] + self.now))
+            if self.on and self.now and loud > 8 and at - read_at > max(.3, 1.5 * took) and self.sound.qsize() < 8 and (not self.ending or sum(len(p[1]) for p in self.cur) + FRAME * len(self.now) > MOST):       # once he has let go only the end counts, and a look at the middle would hold it up
+                got = self.heard(np.concatenate([p[1] for p in self.cur] + self.now))
                 read_at, took = time.perf_counter(), time.perf_counter() - at
                 sure, last = got if self.key else agreed(last, got), got
                 new = self.all(sure)
@@ -1011,11 +1012,18 @@ class Dictation:
             if self.on:
                 self.finish()
 
+    def heard(self, sound):
+        """What is said in it. The very same sound is not read twice in a row: the last look while he speaks is often all of it already. With "any" language each reading is also a vote on which one it is."""
+        key = tongue.pick, tongue.code, len(sound)
+        if tongue.pick == "any" or not self.latest or self.latest[0] != key or not np.array_equal(self.latest[1], sound):
+            self.latest = key, sound, hear(self.model, sound)
+        return self.latest[2]
+
     def breath(self, loud):
         """He took a breath. Everything since the last settled sentence is read once more, all of it together, so a pause in the middle makes no full stop."""
         self.s.moved = time.time()              # the call stays open while he dictates
         piece, short = self.cur[-1][1], len(self.cur[-1][1]) < 2.8 * RATE
-        alone = hear(self.model, piece) if short or len(self.cur) == 1 else None
+        alone = self.heard(piece) if short or len(self.cur) == 1 else None
         if alone == "" or alone and loud < 9 and (NOTHING.fullmatch(alone) or tongue.has("nothing", alone)):          # out of silence or a cough it hears "Thank you."
             return self.cur.pop()
         if short:
@@ -1023,13 +1031,14 @@ class Dictation:
             if self.command(alone):
                 return
             self.cur.append([0, piece])
-        self.raw = alone if len(self.cur) == 1 else hear(self.model, np.concatenate([p[1] for p in self.cur]))
-        if len(self.cur) > 1 and sum(len(p[1]) for p in self.cur) > LONG:
+        if len(self.cur) > 1 and sum(len(p[1]) for p in self.cur) > LONG:           # two halves are read, so nobody needs all of it in one
             cut = max(range(1, len(self.cur)), key=lambda k: self.cur[k][0])        # at the longest pause
             left = self.cur[cut:]
-            self.raw = hear(self.model, np.concatenate([p[1] for p in self.cur[:cut]]))
+            self.raw = self.heard(np.concatenate([p[1] for p in self.cur[:cut]]))
             self.settle()
-            self.cur, self.raw = left, hear(self.model, np.concatenate([p[1] for p in left]))
+            self.cur, self.raw = left, self.heard(np.concatenate([p[1] for p in left]))
+        else:
+            self.raw = alone if len(self.cur) == 1 else self.heard(np.concatenate([p[1] for p in self.cur]))
         self.text = self.all(self.raw)
         if not self.key and not self.box and self.order(self.text):         # after a tap nobody lets go, so the first breath ends the order
             self.asked = self.text
@@ -1041,7 +1050,7 @@ class Dictation:
         a = len(self.now) // 2
         at = min(range(a, max(a + 1, len(self.now) - 8)), key=lambda i: float(np.mean(self.now[i] ** 2)))
         first, self.now = self.now[:at], self.now[at:]
-        self.raw = hear(self.model, np.concatenate([p[1] for p in self.cur] + first))
+        self.raw = self.heard(np.concatenate([p[1] for p in self.cur] + first))
         self.settle()
 
 
