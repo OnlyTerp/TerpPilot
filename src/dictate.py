@@ -409,6 +409,9 @@ def ends(hwnd):
     return a.value, b.value
 
 
+place = lambda text: (len(text), hash(plain(text)))
+
+
 def at_once(text):
     """What goes between two looks at the page. A page that jumps to the next box or shuts this one does so at the first letter, so that one goes alone. After it, more and more at a time."""
     most = 1, 40, 120
@@ -494,6 +497,7 @@ class Box:
         if session.terppilot.risk(dict(do="type", text="words"), window):          # there every line can run
             raise NoBox("Not into a terminal")
         self.session, self.caret, self.sent, self.initial = session, None, None, None
+        self.stand = None                       # all text in front of the cursor, as a number: where he is in the box, also after the page has drawn itself again
         self.last_letter, self.changed = None, False          # where the last letter went, and did the editor write some of it its own way
         self.offset = ends(self.hwnd) if self.at_once else None
         self.original_prefix = self.begin_at() if self.page and self.el else self.before(40)
@@ -579,6 +583,23 @@ class Box:
             r.MoveEndpointByRange(0, doc, 0)
         return reading(r).replace("\u200b", "")[-n:]
 
+    def upto(self, now, end=0, pattern=None):
+        """All text of the box in front of this place, or behind it with end=1."""
+        # Read from the end of the box each time. A range kept over a line break or
+        # a change to a combined character can move in Chromium.
+        span = (pattern or self.selection()[0]).DocumentRange
+        span.MoveEndpointByRange(1 - end, now, end)
+        return reading(span) if getattr(self.window, "fox", False) else visible(span.GetText(-1))
+
+    def stands(self, part, now):
+        """Is this the place that was remembered? A page that draws itself again throws away what was remembered, though nobody typed or moved there. Then it is the same place if all text in front of it is the same."""
+        try:
+            if same_place(now, part):
+                return True
+        except Exception:
+            pass                                # thrown away
+        return self.stand is not None and (part is self.caret or bool(self.initial) and part is self.initial[0]) and place(self.upto(now)) == self.stand
+
     def begin_at(self):
         """The cursor, or the exact text marked for replacement, before the first word."""
         try:
@@ -589,6 +610,10 @@ class Box:
                 cursor.MoveEndpointByRange(1, cursor, 0)
             else:
                 self.caret = cursor
+            try:
+                self.stand = place(self.upto(cursor, 0, pattern))
+            except Exception:
+                self.stand = None
             return self.preceding(pattern, cursor, 40)
         except NoBox:
             raise
@@ -736,11 +761,16 @@ class Box:
         if not cursor:
             raise NoBox(SLOW)
         self.caret, self.typed, self.sent, self.initial = cursor, self.sent, None, None
+        if self.stand is None:
+            try:
+                self.stand = place(self.upto(cursor))
+            except Exception:
+                pass                            # then only the place itself counts
 
     def marked(self, part, old):
         try:
             _, now = self.selection()
-            return reading(now) == old and same_place(now, part)
+            return reading(now) == old and self.stands(part, now)
         except Exception:
             return False
 
@@ -780,8 +810,9 @@ class Box:
         back = len(self.typed) - same
         if self.typed or self.caret:
             cursor = self.at_end(self.typed)
-            if not cursor or not self.caret or not same_place(cursor, self.caret):
+            if not cursor or not self.caret or not self.stands(self.caret, cursor):
                 raise NoBox(STAYS)
+            self.caret = cursor
             if back:
                 found = ending(cursor, visible(self.typed), back)
                 if not found or not self.still_marked(cursor, ""):
@@ -796,11 +827,13 @@ class Box:
             raise NoBox(STAYS)                  # a selection made during dictation is not an invitation to overwrite it
         if not self.here(self.session):
             raise NoBox(AWAY)
-        self.sent = text
+        self.sent, before = text, self.stand
         if text[same:]:
             self.put(text[same:], (part, old) if back else None)
         else:
             self.remove(part, old)
+        if self.stand == before:
+            self.stand = None                   # nobody has looked yet where it ends now
         self.arrived(1 + len(text[same:]) / 1000)
 
     def show(self, text):
@@ -926,15 +959,9 @@ class Box:
         window, check = self.window, self.guard()
         cursor, old = target or self.initial or (self.caret, "")
         pattern, now = self.selection()
-        if not cursor or not same_place(cursor, now):
+        if not cursor or not self.stands(cursor, now):
             raise NoBox(STAYS)
-
-        def side(point, end):
-            # Re-read the start of the box. A range kept over a line break or
-            # a change to a combined character can move in Chromium.
-            span = pattern.DocumentRange
-            span.MoveEndpointByRange(1 - end, point, end)
-            return reading(span) if getattr(window, "fox", False) else visible(span.GetText(-1))
+        cursor, side = now, lambda point, end: self.upto(point, end, pattern)
         prefix = lambda point: side(point, 0)
 
         if left is None:
@@ -996,6 +1023,7 @@ class Box:
                 left += visible(piece)
                 ready = after
             self.last_letter = cursor = after()
+            self.stand = place(left)
             old = ""
         return send
 

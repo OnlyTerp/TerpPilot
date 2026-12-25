@@ -516,7 +516,7 @@ def boxes():
             for x in said: d.add(x)
             time.sleep(.3)
             got = tab.js("document.getElementById('rich').textContent").replace("\xa0", " ")
-            d.drop(); return got, s.over
+            over = list(s.over); d.drop(); return got, over
         long = "I don't know why Ada's lamp isn't there and that's what I'd ask them about before it's noon on Friday"
         check("an editor with round quotes gets all of it", his_way("", long), (long.replace("'", "\u2019"), []))
         check("and what was said wrong is put right there", his_way("", "Let's meet on Tuesday.", "No, make that Thursday."), ("Let\u2019s meet on Thursday.", []))
@@ -524,6 +524,16 @@ def boxes():
         box = dictate.Box(middle("rich", "", "")[0]); box.show("- milk for Ada's cat -- and a lamp"); box.show("- milk for Ada's cat -- and a lamp, and two more")
         check("a dash for a list and a long dash are its own way as well", later(lambda: tab.js("document.getElementById('rich').textContent"), "milk for Ada\u2019s cat \u2014 and a lamp, and two more"), "milk for Ada\u2019s cat \u2014 and a lamp, and two more")
         tab.js("document.getElementById('rich').removeEventListener('input', own)")
+        # Many editors put new text nodes in place of the old ones whenever something changes, and set the cursor again
+        again = lambda to=-1: tab.js(f"""(b => {{ const at = {to} < 0 ? getSelection().focusOffset : {to}, n = document.createTextNode(b.textContent); b.replaceChildren(n); getSelection().collapse(n, at) }})(document.getElementById('rich'))""")
+        s, d = middle("rich", "Hi. ", " And the rest."); box = dictate.Box(s); began = box.begin_at(); again(); time.sleep(.3)
+        check("the box was drawn again while he spoke, and it is the same place", (bool(box.at_start()), box.show("Call Ada")), (True, True))
+        again(); time.sleep(.3)
+        check("and again between two readings", (box.show("Call Ada today"), later(lambda: tab.js("document.getElementById('rich').textContent"), "Hi. Call Ada today And the rest.")), (True, "Hi. Call Ada today And the rest."))
+        s, d = middle("rich", "Ada here. ", " Ada here. "); box = dictate.Box(s); box.show("Ada here."); again(9); time.sleep(.3)
+        try: went = box.show("Ada there.")
+        except dictate.NoBox: went = False
+        check("but the same words further up are another place", (went, tab.js("document.getElementById('rich').textContent")), (False, "Ada here. Ada here. Ada here. "))
         for name in ("body", "rich"):           # a look at the page after every letter made five seconds of this
             s, d = middle(name, "", ""); t = time.perf_counter(); d.box = box = dictate.Box(s); box.show(" ".join([long] * 3)); took = time.perf_counter() - t
             check(f"sixty words stand there at once, {name}: {1000 * took:.0f} ms", took < 1.5)
