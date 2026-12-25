@@ -20,7 +20,7 @@ say = ["merge requests", "mrs"]
 url = "https://gitlab.com/dashboard/merge_requests"
 
 [[place]]
-say = ["to do list", "todo list", "to dos", "todos"]
+say = ["to do list", "todo list", "todos"]
 url = "https://gitlab.com/dashboard/todos"
 
 [[place]]

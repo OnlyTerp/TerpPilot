@@ -273,7 +273,7 @@ For these, TerpPilot has a small file with their pages, their searches and their
 
 One app is one file, `src/book/NAME.toml`, and needs no code. This is all there is to it:
 
-```toml
+```
 name = "Thing"                               # as it is written
 says = ["thing"]                             # as it is spoken: small letters, no signs
 exe = ["thing.exe"]                          # its program, and

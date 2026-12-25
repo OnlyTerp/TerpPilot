@@ -60,7 +60,7 @@ TEACH = """
 
 One app is one file, `src/book/NAME.toml`, and needs no code. This is all there is to it:
 
-```toml
+```
 {sample}```
 
 - Take addresses and shortcuts from the maker's own pages, never from memory, and name those pages in `sources`.
