@@ -86,10 +86,10 @@ let clock=0,due=[],n=0;const at=(f,ms,every)=>{due.push({id:++n,f,at:clock+(+ms|
 const pass=async ms=>{const end=clock+ms;for(;;){await new Promise(r=>setImmediate(r));const t=due.filter(t=>t.at<=end).sort((a,b)=>a.at-b.at||a.id-b.id)[0];if(!t)break;clock=Math.max(clock,t.at);if(t.every)t.at=clock+t.every;else off(t.id);t.f()}clock=end};
 /* a page in which everything is there and nothing happens */
 const thing=()=>{const own={dataset:{},textContent:'',className:''};return new Proxy(function(){},{get:(_,k)=>k in own?own[k]:k===Symbol.toPrimitive?()=>0:k===Symbol.iterator?function*(){}:k==='length'?0:k==='then'?undefined:(own[k]=thing()),set:(_,k,v)=>(own[k]=v,true),apply:()=>thing(),construct:()=>thing()})};
-const heard={};let sent=0,mics=[],other='A',wrong='';const rooms=[];
+const heard={};let sent=0,noise=.001,told=[],mics=[],other='A',wrong='';const rooms=[];
 class Room{constructor(o={}){this.none=o.sinkId?.type==='none';this.state='running';this.currentTime=0;this.sampleRate=o.sampleRate||48000;rooms.push(this)}
- async resume(){this.state='running'}async close(){this.state='closed'}createScriptProcessor(){return this.tap={connect:x=>x}}
- createMediaStreamSource(s){this.from=s;return{connect:x=>x}}createAnalyser(){return{connect:x=>x,getFloatTimeDomainData(b){b.fill(.001)},getByteFrequencyData(){}}}createMediaStreamDestination(){return{stream:{}}}}
+ async resume(){this.state='running'}async suspend(){this.state='suspended'}async close(){this.state='closed'}createScriptProcessor(){return this.tap={connect:x=>x}}
+ createMediaStreamSource(s){this.from=s;return{connect:x=>x}}createAnalyser(){return{connect:x=>x,getFloatTimeDomainData(b){b.fill(noise)},getByteFrequencyData(){}}}createMediaStreamDestination(){return{stream:{}}}}
 const talk=()=>{const was=sent;for(const r of rooms)if(r.tap?.onaudioprocess&&r.state==='running')r.tap.onaudioprocess({inputBuffer:{getChannelData:()=>new Float32Array(512).fill(.1)}});return sent-was};
 const open=async()=>{if(wrong)throw Object.assign(new Error('x'),{name:wrong});const t={readyState:'live',enabled:true,stop(){t.readyState='ended'}},s={of:other,getTracks:()=>[t],getAudioTracks:()=>[t]};mics.push(s);return s};
 const g={console,Math,JSON,Date,URLSearchParams,Intl,setTimeout:(f,ms)=>at(f,ms),setInterval:(f,ms)=>at(f,ms,ms||1),clearTimeout:off,clearInterval:off,requestAnimationFrame:f=>at(f,16),performance:{now:()=>clock},
@@ -97,7 +97,7 @@ const g={console,Math,JSON,Date,URLSearchParams,Intl,setTimeout:(f,ms)=>at(f,ms)
  addEventListener(){},getComputedStyle:()=>thing(),ResizeObserver:class{observe(){}},MutationObserver:class{observe(){}},Audio:class{},WebSocket:class{},AudioContext:Room,
  navigator:{mediaDevices:{getUserMedia:open,enumerateDevices:async()=>[{kind:'audioinput',deviceId:'default',label:other,groupId:''}],addEventListener:(k,f)=>{heard[k]=[...heard[k]||[],f]}}}};
 g.window=g;g.document.querySelectorAll=()=>[];vm.createContext(g);vm.runInContext(code,g);const js=x=>vm.runInContext(x,g),plug=(o,w='')=>{other=o;wrong=w;for(const f of heard.devicechange)f({type:'devicechange'})};
-g.count=x=>{if(x instanceof ArrayBuffer||x?.byteLength)sent++};js("window.why=deafWhy;ws={readyState:1,send:count};ready=true;how='local';phrase=''");
+g.count=x=>{if(x instanceof ArrayBuffer||x?.byteLength)sent++;else if(/"ear"/.test(x))told.push(JSON.parse(x).on)};js("window.why=deafWhy;ws={readyState:1,send:count};ready=true;how='local';phrase=''");
 const shown=()=>js('text.join(" ")'),out={};
 (async()=>{
  js('call()');await pass(1000);out.call=[js('!!pc&&!!mic'),talk()];
@@ -110,6 +110,12 @@ const shown=()=>js('text.join(" ")'),out={};
  await fresh();js('mic').getTracks()[0].stop();plug('B','NotReadableError');await pass(1000);out.held=[now(),shown()];await pass(21500);out.held.push(shown());
  await fresh();js('mic').getTracks()[0].stop();plug('','NotFoundError');await pass(1000);out.gone=shown();plug('C');await pass(1000);out.back=now();
  js("hang();phrase='Hey Terp';");await pass(3000);out.waits=[js('waiting'),now()];plug('D','NotReadableError');await pass(1500);out.waits.push(js('waiting'),now());wrong='';await pass(3000);out.waits.push(js('waiting'),now());
+ js("hang();phrase=''");await pass(3000);
+ /* in a call with the voice service, whose connection needs a moment for the new track: he hangs up, or Silent begins, just then */
+ const slow=()=>js("(()=>{window.given=[];const p={close(){},getSenders:()=>[{replaceTrack:t=>{given.push(t);return new Promise((y,n)=>setTimeout(()=>p.shut?n(new Error('closed')):y(),300))}}]};p.close=()=>{p.shut=true};pc=p})()"),live=()=>mics.filter(m=>m.getTracks()[0].readyState==='live').length;
+ g.given=[];for(const[k,do_]of[['hung',"hang()"],['silent',"silence({on:true})"]]){await fresh();slow();plug('B');await pass(850);js(do_);await pass(3000);out[k]=live();js("silence({on:false})")}
+ await fresh();slow();js('catching=true');plug('B');await pass(3000);out.caught=[now(),js('given').filter(Boolean).length];js('catching=false;voiced()');await pass(500);out.caught.push(js('given').filter(Boolean).length);
+ await fresh();js('listen()');plug('B');await pass(1500);told=[];noise=.1;await pass(500);noise=.001;await pass(1000);out.talks=told;
  out.why=['NotReadableError','AbortError'].map(name=>g.why({name,message:'Timeout starting audio source'}));
  console.log(JSON.stringify(out));process.exit()
 })().catch(e=>{console.log(String(e.stack));process.exit(1)})
@@ -134,6 +140,9 @@ def bar():
     check("  and with no other one he is told that it did not open, not that there is none", "Waiting for" in out["held"][1] and "did not open" in out["held"][2], out["held"])
     check("the only one unplugged: told at once, and the next one is taken", "microphone is gone" in out["gone"] and out["back"] == "C live", (out["gone"], out["back"]))
     check("it waits for the start phrase, and such a headset comes: it goes on waiting, then with that one", out["waits"] == [True, "C live", True, "C live", True, "D live"], out["waits"])
+    check("he hangs up, or Silent begins, while the call changes over to another microphone: none stays open", (out["hung"], out["silent"]) == (0, 0), (out["hung"], out["silent"]))
+    check("his start phrase was just heard and the microphone changes: the voice service gets the new one only after that", out["caught"] == ["B live", 0, 1], out["caught"])
+    check("after another microphone the program still hears when he begins and stops talking", out["talks"] == [True, False], out["talks"])
     check("one that did not begin gets a sentence, not Chromium's own words", all("did not open" in x and len(x) < 140 for x in out["why"]), out["why"])
 
 

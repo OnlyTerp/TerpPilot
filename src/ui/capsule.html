@@ -510,8 +510,8 @@ let using='',plugs,tried=0,shy=false;    // shy: he was muted when the call drop
 const known=async()=>{if(!mic)return;hear();mic.getAudioTracks()[0].onended=changed;using=await chosen()};
 /* A Bluetooth headset that was only just switched on can take seconds to begin, so it is tried again for a while. Until then the one before it goes on, if it is still there. */
 function changed(e){if(e)tried=0;clearTimeout(plugs);plugs=setTimeout(async()=>{if(!mic)return arm();if(opening||mic.getAudioTracks()[0].readyState!=='ended'&&await chosen()===using)return;const me=pc;
- try{const s=await mike(),t=s.getAudioTracks()[0];if(me!==pc||!mic)return t.stop();t.enabled=!muted&&!A.shut;if(pc&&pc.getSenders&&!aside&&!apart)await pc.getSenders()[0].replaceTrack(t);
-  mic.getTracks().forEach(x=>x.stop());near.close();mic=s;near=tap(s);known();if(waiting)return;ear=meter(s);pass('Using the other microphone')}
+ try{const s=await mike(),t=s.getAudioTracks()[0];if(me!==pc||!mic)return t.stop();t.enabled=!muted&&!A.shut;     // from here on nothing is waited for: he may hang up or turn Silent on meanwhile, and this one would stay open
+  mic.getTracks().forEach(x=>x.stop());near.close();mic=s;voiced();near=tap(s);known();if(waiting)return;ear=meter(s);pass('Using the other microphone')}
  catch(e){if(me!==pc||!mic)return;const over=mic.getAudioTracks()[0].readyState==='ended',gone=e.name==='NotFoundError',again=!gone&&tried++<4;
   if(over&&!waiting)pass(gone?'The microphone is gone. Plug one in':again?'Waiting for the microphone':deafWhy(e));else if(over&&!again)unwait(true);if(again)changed()}},700*2**tried)}
 /* Is there one at all? Only asked, nothing is opened. Without one the bar offers to type, and Talk is back as soon as he plugs one in; call() asks once more, in case Windows did not tell. */
@@ -565,8 +565,8 @@ function tap(stream){const c=new AudioContext({sampleRate:16000,sinkId:{type:'no
 function pretend(){const d=ctx.createMediaStreamDestination(),g=ctx.createGain();g.gain.value=0;const o=ctx.createOscillator();o.connect(g).connect(d);pretend.was?.stop();pretend.was=o;o.start();
  feed=async n=>{const b=await ctx.decodeAudioData(await(await fetch(`/clip/${n}?k=${encodeURIComponent(key)}`)).arrayBuffer());const s=ctx.createBufferSource();s.buffer=b;s.connect(d);s.onended=()=>send({t:'clip end',clip:n});s.start();send({t:'clip start',clip:n})};return d.stream}
 function hearing(){let loud=false,q=0;const t=setInterval(()=>{if(!mouth)return clearInterval(t);if(held||mouth.level()>.03){q=0;if(!loud){loud=true;send({t:'sound on'})}}else if(loud&&++q>50){loud=false;send({t:'sound off'})}},10)}
-/* tells the program when you are talking and when you are not */
-function listen(){let on=false,q=0,dead=0,mine=ear;const t=setInterval(()=>{if(!ear||ear!==mine)return clearInterval(t);const v=ear.level();
+/* tells the program when you are talking and when you are not, for the whole call: also after it went on with another microphone */
+function listen(){let on=false,q=0,dead=0,mine=pc;const t=setInterval(()=>{if(!ear||pc!==mine)return clearInterval(t);const v=ear.level();
   /* not one bit of sound since the call began: a mic that is switched off or muted. Said once, because he would only see that nothing happens */
   if(dead>=0&&!muted&&!A.shut){dead=v?-1:dead+1;if(dead===(mic&&mic.getAudioTracks()[0].muted?20:240)){dead=-1;if((!text[0]||kind==='tip')&&!busy&&!holding)say('No sound from your microphone','Is it muted or switched off?')}}
   if(v>.03){q=0;if(!on){on=true;send({t:'ear',on})}}else if(on&&++q>6){on=false;send({t:'ear',on})}},50)}
