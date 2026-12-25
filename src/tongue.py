@@ -435,8 +435,9 @@ def spare(name):
 
 def spares():
     some = {" ".join(p.split()) for c in ALL for x in ALL[c].get("presses", {}).get("spares", ()) for p in spread(x) if p[:1] != "="} - {""}
-    edge = lambda x: re.escape(x) if re.search(rf"[{PACKED}\u0600-\u06ff\u0590-\u05ff\uac00-\ud7a3]", x) else rf"(?<![\w{MARKS}]){re.escape(x)}(?![\w{MARKS}])"
-    return re.compile("|".join(edge(x) for x in sorted(some, key=len, reverse=True)), re.I) if some else None
+    inside = {x for x in some if re.search(rf"[{PACKED}\u0600-\u06ff\u0590-\u05ff\uac00-\ud7a3]", x)}          # those may have something put in front of them, or stand without spaces
+    any_of = lambda them: "|".join(re.escape(x) for x in sorted(them, key=len, reverse=True)) or "(?!)"
+    return re.compile(rf"(?<![\w{MARKS}])(?:{any_of(some - inside)})(?![\w{MARKS}])|{any_of(inside)}", re.I) if some else None
 
 
 SPARES, WHOLE = spares(), {plain(p[1:]) for c in ALL for x in ALL[c].get("presses", {}).get("spares", ()) for p in spread(x) if p[:1] == "="} - {""}         # "=find and replace" only as all that stands there: "find and replace all" does it
