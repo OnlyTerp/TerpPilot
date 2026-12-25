@@ -722,7 +722,8 @@ def put(host, form, f, value, ask=None):
     step = step_for(form, f, value)
     if ask and (L.risk(step, form.window) or step.get("careful")):
         ask()
-    partly = f.kind == "tick" and form.ticked(f) is None
+    partly, alike = f.kind == "tick" and form.ticked(f) is None, lambda: [g for g in form.all if g.kind == f.kind and flat(g.name) == flat(f.name)]
+    alone = f.kind == "tick" and f.name and len(alike()) == 1
     L.act(step, form.window)
     says = lambda g: flat(form.value(g))
     if f.kind == "tick":
@@ -732,11 +733,13 @@ def put(host, form, f, value, ask=None):
     else:                                       # the page may write it in its own way
         want = lambda g: flat(value) in says(g) and bool(says(g)) == bool(flat(value))
     now = form.later(f.key, want, 1.2 if f.kind in ("tick", "choice") else .4)
+    if now is None and alone and len(anew := alike()) == 1:         # the page drew it anew, and there is only one of that name
+        now = form.later(anew[0].key, want)
     if partly and now and form.ticked(now) is (not value):         # the first press went the other way, so one more
         f = form.bring(now)
         if form.ticked(f) is (not value):
             L.act(step_for(form, f, value), form.window)
-        now = form.later(f.key, want, 1.2)
+        now = form.later(f.key, want, 1.2) or next((g for g in alike() if alone and len(alike()) == 1), None)
     if now is None:
         raise Trouble("the form changed when that went in, so look at it again")
     if not want(now) and (f.kind in ("tick", "choice") or not value or says(now) == before):
@@ -926,7 +929,9 @@ class Walk:
         if f.his:                                       # whatever that was, it is not kept and not repeated
             return self.say(YOURS + ".")
         if m := WORDED.fullmatch(text):
-            return self.fill(f, m[1], text)
+            if f.kind == "text":
+                return self.fill(f, m[1], text)
+            text, raw = m[1], " ".join(words.clean(tongue.en(m[1])))        # "the answer is no", at a tick box
         getattr(self, "answer_" + f.kind)(f, text, raw)
 
     def fresh(self):
