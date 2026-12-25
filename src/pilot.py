@@ -1934,7 +1934,7 @@ class TerpPilot:
         """The checks that do not hold. Decided by the host from the window, not claimed by the model."""
         page = hasattr(window, "tap")
         begun = start = still = time.perf_counter()
-        last = None
+        last, times = None, 0
 
         press = self.pressed if self.pressed and self.pressed.window == window.at["window_id"] else None
         self.no = ""
@@ -1963,7 +1963,7 @@ class TerpPilot:
                 return any(r != now for r in old)
             return window.holds(x)
         while True:
-            lost = False
+            lost, times = False, times + 1
             try:
                 window.read()
                 getattr(window, "eyes", None) and window.see()
@@ -1974,7 +1974,7 @@ class TerpPilot:
                 if not native.u.IsWindowVisible(window.at["window_id"]):       # it will not show anything any more
                     return missing
             now = time.perf_counter()
-            busy = bool(missing) and getattr(window, "busy", bool)() and now - begun < 10         # a command in a terminal takes its time
+            busy = bool(missing) and now - begun < 10 and bool(getattr(window, "busy", bool)() or lost and native.u.IsHungAppWindow(window.at["window_id"]))         # a command in a terminal takes its time, and so does an app that answers nobody while it saves
             if press:
                 self.no, busy = press.complaint(window), busy or press.busy(window)
                 press.idle = not press.moved(window)
@@ -1998,7 +1998,7 @@ class TerpPilot:
                 enough = 2.5 if press and window.url != press.url else 1.3      # on a new page the name often comes later than the address
                 if now - start > 4 or now - start > enough and now - still > .7:
                     return missing
-            elif now - start > 1.5:
+            elif now - start > 1.5 and times > 1:          # on a slow PC one look can take that long, and it shows how the window was before
                 return missing
             time.sleep(.05)
 

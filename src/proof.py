@@ -14,7 +14,7 @@ import words
 
 # Words that say no, in what came up after a press. A wrong guess costs one more question, never a wrong step, so it may be generous.
 WRONG = re.compile(r"\b(?:errors?|invalid|incorrect|wrong|fail(?:ed|ure|s)?|denied|expired|rejected|declined|unavailable|unable to|required|mandatory|missing|cannot|"
-                   r"(?:can|could|did|does|do|is|was|were|has|have|must|may|should)(?:n[’']t| not)|not (?:yet |been )?(?:\w+ed|sent|found|possible|valid|a valid)|"
+                   r"(?:ca|wo)n[’']t|(?:can|could|did|does|do|is|was|were|has|have|must|may|should)(?:n[’']t| not)|not (?:yet |been )?(?:\w+ed|sent|found|possible|valid|a valid)|"
                    r"too (?:long|short|large|big|small|many|few|weak)|already (?:taken|exists?|in use|used|booked)|must (?:be|have|contain|match)|has to be|try again|(?:log|sign) in (?:again|to|first)|"
                    r"please (?:enter|select|choose|fill|check|provide|correct|add|pick|tick|specify|complete)|no longer|"
                    r"fehler\w*|ungültig\w*|erforderlich|fehlgeschlagen|bitte (?:geben|wählen|füllen)|pflichtfeld|obligatori[oa]s?|inválid[oa]s?|erreurs?|invalides?|obligatoires?|échoué\w*|"
@@ -54,11 +54,15 @@ def turned_on(was, now):
     for off, on in PAIRS:                       # the whole name, also when it got longer: "Folgen" and then "Folge ich"
         if " ".join(a) in off and " ".join(b) in on or " ".join(a) in on and " ".join(b) in off:
             return " ".join(b) in on
+    if ["exit", *a] == b or ["exit", *b] == a:              # "Full screen (f)" and then "Exit full screen (f)"
+        return len(b) > len(a)
+    if {"turn", "switch"} & set(a) & set(b) and {*a, *b} >= {"on", "off"} and [x for x in a if x not in ("on", "off")] == [x for x in b if x not in ("on", "off")]:      # it says what the next press does
+        return "off" in b
     if len(b) > len(a) or bad(now) or ELSEWHERE.search(now) or BUSY.fullmatch(now):
         return None
     for off, on in PAIRS:
         for x, y, to in ((off, on, True), (on, off, False)):
-            if (set(x) & set(a)) and (set(y) & set(b)) and set(b) - set(y) <= set(a) - set(x):
+            if (set(x) & set(a)) and (set(y) & set(b)) and set(b) - set(y) - {"from", "to"} <= set(a) - set(x):       # "Add to favorites", "Remove from favorites"
                 return to
     done = lambda x, y: len(x) > 2 and (y == "un" + x or x[-1] == "y" and y == x[:-1] + "ied" or x[3:] and x[-1] == "e" and y == x + "d" or re.fullmatch(re.escape(x) + r"\w?ed", y) or y == x + "ing" and x in ("follow", "play"))
     new, gone = [x for x in b if x not in a], [x for x in a if x not in b]

@@ -229,6 +229,30 @@ tabs = page((1, "TabItem", "Drafts", True), (2, "Button", "Save")); check("an op
 turn = lambda a, b: proof.Press(dict(do="click", id=1), a, one(a)).turned(one(b)); check("a follow that was taken back is seen, a button that says Saved for a moment is none of that", (turn("Follow", "Following"), turn("Follow", "Follow"), turn("Save", "Saved"), turn("Copy", "Copy"), turn("Play", "Pause")) == (True, False, None, None, None))
 
 
+way = proof.turned_on
+check("add and remove, turn on and turn off, full screen and out of it", [way(*x) for x in (("Add to favorites", "Remove from favorites"), ("Remove from Watch later", "Add to Watch later"), ("Turn on Bluetooth", "Turn off Bluetooth"), ("Turn camera off", "Turn camera on"), ("Full screen (f)", "Exit full screen (f)"), ("Exit full screen", "Full screen"))] == [True, False, True, False, True, False])
+check("not the button of another thing", not any(way(*x) is not None for x in (("Turn on Bluetooth", "Turn off Wi-Fi"), ("Add to favorites", "Remove from list"), ("Turn on", "Turn on"), ("Full screen", "Exit"))))
+check("a no written with can't or won't is one", refused("You can't use this name", "Ada") and refused("The file won\u2019t be saved here", "Ada") and not refused("Saved in Cantor's folder", "Ada"))
+
+
+def slow(change, hung, wait=0.0):
+    """An app that is busy: it shows the result only from this look on, and each look takes so long. How often was it looked at, and what is missing at the end?"""
+    n, was = [0], pilot.native
+    def read():
+        n[0] += 1; time.sleep(wait)
+        if hung and n[0] < change: raise pilot.Stop("cannot read the window: no answer")
+        w.text = "Ada" if n[0] >= change else "nobody"
+    w = Fake(at=dict(window_id=1), rows={}, text="", title="", read=read, holds=lambda x: pilot.Window.holds(w, x)); l = pilot.TerpPilot(Fake(), Fake(), None)
+    pilot.native = Fake(u=Fake(IsWindowVisible=lambda h: True, IsWindow=lambda h: True, IsHungAppWindow=lambda h: hung))
+    try: return l.shows(w, [dict(shows="Ada")])
+    finally: pilot.native = was
+
+
+check("one look that takes longer than the whole wait is not the last one", slow(2, False, 1.6) == [])
+check("an app that answers nobody while it saves gets its time", slow(40, True) == [])
+check("and one that never shows it is given up", slow(10 ** 9, False) == [dict(shows="Ada")])
+
+
 def gone():
     """The browser goes away between the press on an open tab and the look at it."""
     def read(): raise pilot.Stop("the window is gone")
