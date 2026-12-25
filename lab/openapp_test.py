@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace as NS
 TOP = Path(__file__).resolve().parents[1]; sys.path[:0] = [str(TOP / "src"), str(TOP)]
-import desktop, native
+import desktop, envelope, native
 from pilot import Stop
 failed = []
 
@@ -122,4 +122,9 @@ pc = PC(shop, then=[(1, 9, win(5, "Photoshop.exe", "Adobe Photoshop 2025", "vani
 pc = PC(shop, then=[(16, 99, win(7, "Photoshop.exe", "Adobe Photoshop 2025"))]); got = pc.says("Photoshop"); check("a slow PC gets 20 seconds", got == 7, got)
 pc = PC(shop, then=[(1, 99, win(5, "Other.exe", "A note"))]); got = pc.says("Photoshop"); check("somebody else's window is not taken for it", "its window did not appear" in str(got), got)
 pc = PC([DISCORD], then=[(1, 99, updater)]); got = pc.says("Discord"); check("still updating: it says so", got == "Discord is still starting", got)
+for name, asks_for in (("Registrierungs-Editor", "öffne den Registrierungs-Editor"), ("Invite de commandes", "ouvre l'invite de commandes"), ("Símbolo del sistema", "abre el símbolo del sistema"), ("Prompt dei comandi", "apri il prompt dei comandi"),
+                       ("Prompt de Comando", "abra o prompt de comando"), ("Conexión a Escritorio remoto", "abre el escritorio remoto"), ("Connexion Bureau à distance", "ouvre le bureau à distance"), ("Connessione Desktop remoto", "apri desktop remoto"), ("Assistance rapide", "ouvre assistance rapide")):
+    entry = desktop.plain(name); part = entry.split()[-1]
+    check(f"{name} runs commands or lets others in: only when he said it, and not by half its name", envelope.launches(name, "open that page") and not envelope.launches(name, asks_for) and desktop.Desktop.fair(entry, entry) and not desktop.Desktop.fair(entry, part), (part, envelope.launches(name, "open that page"), envelope.launches(name, asks_for)))
+check("other editors and assistants are only apps", not any(envelope.launches(x, "open that page") for x in ("Editor", "Video Editor", "Google Assistant", "Remote Mouse", "Desktop", "Registro de horas")))
 print("\nFAILED: " + ", ".join(failed) if failed else "\nall ok"); sys.exit(bool(failed))
