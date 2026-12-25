@@ -161,6 +161,8 @@ def call():
     try: s.start("v=0", None); came = True
     except RuntimeError: came = False
     how(steps=TWO); worked = lambda: [m["text"] for m in seen if m["t"] == "working"]; check("the first try to call again fails: what waited behind the running request is still done", not came and until(lambda: "what is new" in worked(), 8), worked()); until(lambda: not s.active and s.jobs.empty()); how(); s.start("v=0", None); s.end("", s.call)
+    s.start("v=0", None); s.on_voice("heard", dict(text="My sister is called Ada.", final=True)); s.end("", s.call); time.sleep(.05); ask(s); talk = [("user", "My sister is called Ada.")]; check("something typed after a call: the next one still knows what the last was about", s.earlier() == talk, s.earlier())
+    time.sleep(.05); (s.logs / "cut.jsonl").write_bytes(b'{"kind": "start"}\n{"kind": "heard", "text": "K\xc3'); check("  also when a call that said nothing came after it, and the PC went off in the middle of a line", s.earlier() == talk, s.earlier()); (s.logs / "cut.jsonl").unlink()
     s.start("v=0", None); s.opened -= 60; s.mode = "hold"; s.dropped("x", s.call); check("on hold it does not call by itself", not [m for m in seen if m["t"] == "again"], texts("ended")); s.mode = None
     def drop(): seen.clear(); s.start("v=0", None); s.opened -= 60; threading.Thread(target=s.dropped, args=("x", s.call), daemon=True).start(); return until(lambda: s.ringing, 3)
     rang = lambda: [m for m in seen if m["t"] == "again"]

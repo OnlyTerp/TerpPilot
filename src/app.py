@@ -626,13 +626,19 @@ class Session:
     def earlier(self):
         """The end of the last call, so a new one does not start from nothing."""
         try:
-            last = max(self.logs.glob("*.jsonl"), key=lambda p: p.stat().st_mtime)
-            if time.time() - last.stat().st_mtime > RECENT:
-                return []
-            said = [json.loads(x) for x in last.read_text("utf-8").splitlines()]
-        except (OSError, ValueError):
-            return []
-        return [(dict(heard="user", said="assistant")[d["kind"]], d["text"][:300]) for d in said if d["kind"] in ("heard", "said") and d.get("text") and d["text"] != sent.SHUT][-10:]
+            logs = sorted(((p.stat().st_mtime, p) for p in self.logs.glob("*.jsonl")), reverse=True)
+            for at, p in logs:                  # the newest one is often no talk at all: what was done without a call, or a call that did not come up
+                if time.time() - at > RECENT:
+                    break
+                said = []
+                for x in p.read_bytes().splitlines():
+                    with contextlib.suppress(ValueError):       # the PC went off in the middle of a line
+                        said.append(json.loads(x))
+                if talk := [(dict(heard="user", said="assistant")[d["kind"]], d["text"][:300]) for d in said if d["kind"] in ("heard", "said") and d.get("text") and d["text"] != sent.SHUT]:
+                    return talk[-10:]
+        except OSError:
+            pass
+        return []
 
     def before(self):
         """What the voice should already know when a call opens."""
