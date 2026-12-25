@@ -314,7 +314,7 @@ class Hand:
     def press(self, kind, at=None):
         """Right where the pointer is, or there."""
         name = "right" if kind == "right" else "left"
-        return self.send(([self.to(at)] if at else []) + [self.button(name, True)] if kind == "drag" else [self.button(name, d) for d in (True, False)] * (1 + (kind == "double")))
+        return self.send(([self.to(at)] if at else []) + ([self.button(name, True)] if kind == "drag" else [self.button(name, d) for d in (True, False)] * (1 + (kind == "double"))))
 
     def drop(self, at=None):
         return self.send(([self.to(at)] if at else []) + [self.button("left", False)])
