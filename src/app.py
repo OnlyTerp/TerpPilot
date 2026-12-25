@@ -111,6 +111,7 @@ THINKS = "What the user is asking right now goes to the stronger thinker, alread
 LATE = 600          # seconds a request may wait for the internet. After that nobody expects it any more
 BACK = 120          # seconds in which a call that dropped comes back by itself
 AGAIN = 2.5         # seconds of thinking after which what he says still goes on with his request
+EARLY = .1, .35                          # seconds since the voice service's latest words until a short command among them is done: finished words, and ones that may still go on
 FRESH = 24          # goals before the planner gets a clean memory; long memories make it slower
 RECENT = 12 * 3600  # how long the last call still counts as "earlier"
 WAIT = ("On it.", "Working on it.", "Bear with me.", "Nearly there.")         # said only when a job is taking a while
@@ -1368,7 +1369,7 @@ class Session:
     def early(self):
         """A short, finished command and a quiet microphone. The voice takes a second or more to pass words on, so do not wait for it."""
         now = time.perf_counter()
-        if self.state != "live" or self.pending or self.active or self.trying or self.head or not self.jobs.empty() or self.ear is None or now - self.wrote < .1:
+        if self.state != "live" or self.pending or self.active or self.trying or self.head or not self.jobs.empty() or self.ear is None or now - self.wrote < EARLY[0]:
             return
         if (far := getattr(self.ears, "far", None)) and not far.failed:
             return                              # half a second later there are better words: "Open G" was "Open Kubek", and another song played
@@ -1376,7 +1377,7 @@ class Session:
             text = self.without(self.unsaid())
             if not text or words.clean(text) == self.tried or self.claim or not reflex.shaped(text) or words.is_stop(text):
                 return
-            if now - self.wrote < .35 and self.closed < self.wrote and (reflex.half(text) or getattr(self.ears, "model", None) and words.clean(self.piece[0]) != words.clean(text)):
+            if now - self.wrote < EARLY[1] and self.closed < self.wrote and (reflex.half(text) or getattr(self.ears, "model", None) and words.clean(self.piece[0]) != words.clean(text)):
                 return                          # still being written, and this PC's ears have not heard the same: it can be half of it
             self.tried = words.clean(text)
             if self.played(text):
@@ -2233,12 +2234,17 @@ class Session:
     def watch_orders(self):
         tick = 0
         while True:
-            time.sleep(.025)
+            time.sleep(self.next_look())
             tick += 1
             try:
                 self.watch_order(tick)
             except Exception as e:              # the Escape key is watched here as well: this never ends
                 self.survive("watch_orders", e)
+
+    def next_look(self):
+        """Seconds until it looks again: 25 ms, or less if the words of the voice service are old enough for early() before that. A command waited 12 ms too long for the next look."""
+        now = time.perf_counter()
+        return next((max(.001, due) for due in (self.wrote + old + .0005 - now for old in EARLY) if 0 < due < .025), .025)
 
     def watch_order(self, tick):
         self.escape()
