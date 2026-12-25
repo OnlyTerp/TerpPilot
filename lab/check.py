@@ -228,6 +228,8 @@ def loaded(src):
 POWERSHELL = r"""foreach ($f in $input) { $bad = $null; [void][Management.Automation.Language.Parser]::ParseFile($f, [ref]$null, [ref]$bad)
 foreach ($b in $bad) { "$f|$($b.Extent.StartLineNumber)|$($b.Message -replace '\s+', ' ')" } }"""
 
+TESTS.append("pc_gpu_test.py")
+
 
 def read(paths, tmp, top=TOP, public=SRC != TOP):
     """Every mistake in these files: (file, line, what)."""
