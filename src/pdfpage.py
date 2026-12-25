@@ -12,8 +12,14 @@ import unicodedata
 
 from pdfink import Tight, arial, cross, inked, laid, latin, width
 
-SIGN = re.compile(r"(?i)\bsig\b|\bsign(?:ature|atory|ed|s)?\b(?! (?:up|in)\b)|\binitials?\b|unterschrift|unterzeichne|\bsignatur\b|\bfirma (?:d|autori|legg|legi)|assinatura|handtekening|podpis|подпись|підпис|\bimza|署名|签名|簽名|서명")
-PRINTED = re.compile(r"(?i)\b(?:print(?:ed)?|typed?|block)\b.{0,30}\bname|\bname\b.{0,20}\b(?:print|of|in block)|\bdate\b.{0,12}\bsign|\bsign.{0,12}\bdate\b|\bmiddle initial|(?:name|title|datum)\b.{0,12}(?:sign|unterz|unterschrift)")
+SIGN = re.compile(r"(?i)\bsig\b|\bsign(?:ature|atory|ed|s)?\b(?! (?:up|in)\b)|\binitials?\b|unterschrift|unterzeichne|\bsignatur\b|\bfirma (?:d|autori|legg|legi)|assinatura|handtekening|podpis|подпись|підпис|\bimza|署名|签名|簽名|서명"
+                  r"|underskrift(?:er)?\b|\bnamnteckning\b|\bondertekening\b|\ballekirjoitus\b|\baláírás(?:a|ok)?\b(?! (?:dátum|kelt|nap))|\bυπογραφ[ήη]\b")
+PRINTED = re.compile(r"(?i)\b(?:print(?:ed)?|typed?|block)\b.{0,30}\bname|\bname\b.{0,20}\b(?:print|of|in block)|\bdate\b.{0,12}\bsign|\bsign.{0,12}\bdate\b|\bmiddle initial|(?:name|title|datum)\b.{0,12}(?:sign|unterz|unterschrift)"
+                     r"|\bdat(?:um|o)(?: (?:van|för|for|av))? (?:underskrift|namnteckning|ondertekening)")
+AND = r"(?:[,;/&+|]| [-\u2013\u2014] |\b(?:and|und|et|en|og|och)\b)"
+# "Date, signature" asks for both on one line, so somebody signs there. "Date of signature" and "Signature date" ask only for the date
+BOTH = re.compile(rf"(?i){AND}\W*(?:(?!(?:of|der|the)\b)\w+\W+){{0,2}}(?:sign|signatur(?:e|es|en)?|unterschrift(?:en)?)\b(?! (?:up|in|date|datum)\b)"
+                  rf"|(?:^signed|(?<!of )(?<!of the )(?<!der )\b(?:sign|signatur(?:es?)?))\b\W*?{AND}")
 FIRMA = re.compile(r"(?i)firma\W*")                # a signature in Spanish and Italian, a company in German, Dutch, Polish and the north
 ROMAN = re.compile(r"(?i)\b(?:nombre|apellidos?|fecha|lugar|direcci[oó]n|cognome|luogo|indirizzo|nascita|nato|codice)\b")
 NAMELESS = re.compile(r"(?i)(?:form\d*|topmost.*|text ?(?:field)?|check ?box|undefined|untitled|[fc]\d+_.*|field|group|cb)[ _]?\d*.*")
@@ -103,9 +109,13 @@ class Print:
                     self.chars.append((x0, x1, y0, high, ch))
                 tm = mul((1, 0, 0, 1, step, 0), tm)
 
+        start, shut = at, []                    # where this outline began, and the sides that only closing it draws
         for args, op in ContentStream(body, doc).operations:
             if time.perf_counter() > self.end:
                 return
+            if op in (b"h", b"s", b"b", b"b*") and at != start:
+                shut.append((*at, *start))
+                at = start
             if op == b"q":
                 stack.append(dict(now))
             elif op == b"Q":
@@ -140,16 +150,18 @@ class Print:
             elif op in (b"m", b"l"):
                 was, at = at, put(now["m"], float(args[0]), float(args[1]))
                 path += [(*was, *at)] if op == b"l" else []
+                start = at if op == b"m" else start
             elif op in (b"c", b"v", b"y"):      # a round corner: no line of ours, but the next one starts there
                 at = put(now["m"], float(args[-2]), float(args[-1]))
             elif op == b"re":
                 x, y, wide, high = map(float, args)
                 path.append(box(now["m"], (x, y, x + wide, y + high)) + (True,))
+                start = at = put(now["m"], x, y)
             elif op in STROKED or op in FILLED:
-                self.painted(path, op in STROKED)
-                path = []
+                self.painted(path + shut * (op in STROKED), op in STROKED)       # a patch that is only coloured is no box to write in
+                path, shut, start = [], [], at
             elif op == b"n":
-                path = []
+                path, shut, start = [], [], at
             elif op == b"Do" and deep < 6:
                 form = (res.get("/XObject") or {}).get(args[0])
                 form = form and form.get_object()
@@ -239,7 +251,7 @@ class Blank:
     def sign(self):
         """Is this where somebody signs? Then no text of ours goes there. An X alone before a line says so too."""
         spoken = re.sub(r"[_.\d]+|(?<=[a-z])(?=[A-Z])", " ", self.name)
-        return self.kind == "sign" or self.kind == "text" and self.near in ("X", "x", "\u2717", "\u2715", "\u00d7") or self.kind == "text" and any(SIGN.search(x) and not PRINTED.search(x) for x in (self.tip, self.near, spoken))
+        return self.kind == "sign" or self.kind == "text" and self.near in ("X", "x", "\u2717", "\u2715", "\u00d7") or self.kind == "text" and any(SIGN.search(x) and (BOTH.search(x) or not PRINTED.search(x)) for x in (self.tip, self.near, spoken))
 
 
 class Form:
@@ -313,7 +325,9 @@ class Form:
         found, sums = {}, {id(x.get_object()) for x in self.acro.get("/CO") or []}
         for n, w in self.widgets():
             top, kind, bits, rect = w, up(w, "/FT"), int(up(w, "/Ff") or 0), box(turned(self.pages[n]), w["/Rect"])
-            while "/T" not in top and "/Parent" in top:
+            for _ in range(12):                 # as far as up() goes: in a damaged file an entry can stand above itself
+                if "/T" in top or "/Parent" not in top:
+                    break
                 top = top["/Parent"].get_object()
             if int(w.get("/F") or 0) & 0x22 or min(rect[2] - rect[0], rect[3] - rect[1]) < 3 or kind == "/Btn" and bits & 1 << 16 or kind not in ("/Tx", "/Btn", "/Ch", "/Sig"):
                 continue                        # out of sight, or a button to press

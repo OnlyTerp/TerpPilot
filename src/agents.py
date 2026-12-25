@@ -988,7 +988,7 @@ More: only deliver, compare several, new chat, tell him when one is done, pass o
     def notice(self, now=None):
         """Who has waited too long, or gone quiet? On the bar at once; said when he is in a call and not in the middle of something."""
         try:                                    # the switch in the settings, as it is now
-            if json.loads((Path(self.host.data) / "settings.json").read_text("utf-8")).get("nudge") is False:
+            if json.loads((Path(self.host.data) / "settings.json").read_text("utf-8-sig")).get("nudge") is False:
                 return
         except (OSError, ValueError, AttributeError):
             pass

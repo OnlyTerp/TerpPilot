@@ -45,6 +45,8 @@ def read(path=None, said=None):
         said = {}
     except (OSError, ValueError) as e:
         raise Wrong(f"{path.name} cannot be read: {str(e)[:120]}")
+    except RecursionError:
+        raise Wrong(f"{path.name} cannot be read: it has too many brackets inside each other")
     for table, fields in said.items():
         if table == "servers":
             servers(fields, path)
@@ -60,6 +62,8 @@ def read(path=None, said=None):
                 raise Wrong(f"{path.name}: [{table}] has no setting called {name}. It has {', '.join(FIELDS[table])}")
             if type(value) is not kind:
                 raise Wrong(f"{path.name}: {name} in [{table}] should be {dict(str='text in quotes', int='a number', bool='true or false', list='a list', dict='a table')[kind.__name__]}")
+            if table == "addons" and not all(isinstance(x, str) for x in value):
+                raise Wrong(f"{path.name}: {name} in [addons] should be a list of names in quotes")
             choices = CHOICES.get((table, name))
             if choices and value not in choices:
                 raise Wrong(f"{path.name}: {name} in [{table}] can be {', '.join(choices)}, not {value}")

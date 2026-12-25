@@ -40,6 +40,19 @@ A model does not do the same thing twice, and 48 jobs are not all jobs. So the t
 - **Two jobs more mean nothing.** With one run each, a gap of five jobs or fewer can always be luck, even when all five went the same way. Six can be enough, if the other one was not better anywhere.
 - **More runs help.** `runs=3` does the whole test three times. Runs only share a row when everything is the same: model, effort, version of the test, and the program itself.
 
+## What a job cost
+
+Every record also says, for each job, how many steps were carried out, how many questions went to a model, and how many tokens were read, taken from a cache and written. The numbers are the ones the model's service gives, the same that TerpPilot counts for its own settings page. When a record has them, there is a table for them: the middle value over all jobs, right or wrong, and the tokens of all jobs shared out among those that came out right. An assistant that is cheap for each job and often wrong is not cheap.
+
+```powershell
+python lab\bench.py table results\FILE.json price=2,10
+```
+
+- **A price only if you give one:** what a million tokens read and a million written cost. None are built in, because they change. It is used for every row, so make one table for each price. Tokens from a cache count like any others, so a real bill can differ.
+- **"Not known" is not zero.** Some servers do not say how many tokens they used, or nothing about a cache. If an answer was cut off, what it wrote is not known. "At least" means that some jobs are missing from the sum. Records from before this show their steps and nothing else, and another assistant's numbers are not known.
+- **Getting the model ready is not in it.** That is one question before each job, and in real use one for a whole call. It is in the record, as `warm_up`.
+- None of this is part of the score.
+
 ## Check a record
 
 Every run writes a record: for each job what was in the windows at the start, at each question, after the first part, and at the end, and every step. With it go the version of the test, the version of TerpPilot and a fingerprint of its code, the model and effort, the day, and the PC: version and language of Windows, size and scale of the screen. No names and no folders.
@@ -178,3 +191,25 @@ What it does not do: the windows are the same as in the first set, and 12 jobs g
 - The people who made TerpPilot made this test. The tasks were finished before any model was run on them, and everything it got wrong is in the results. But they know what it can do, and that shapes what they think of. Tasks from others are welcome: `lab/practice/tasks.py` is one list, and each entry says in plain words what has to be true at the end.
 - The records that name a PC come from two, both with a large screen and Windows in English. How it does on a small laptop or in another language is not tested.
 - No other finished assistant has taken it yet. `command` has been used for [three small models](MODELS.md#small-models-under-7b-25-december-2026) that work from pictures. `hand` was only tried with a stand-in.
+
+## Said the way people say it
+
+`lab/bench.py` asks whether the job got done. This one asks something earlier: what happens in the first moment after somebody has spoken? 800 requests in 20 areas, from sound and timers to mail, games, German, Spanish and French, were written by 20 Claude agents who had been given a list of what TerpPilot can do, and not its code, its rules or its tests. 279 of them need thought, and many of those are traps: they hold the words of a command and mean something else ("remind me why we stopped using Slack"). The other 521 are plain commands.
+
+```powershell
+.venv\Scripts\python lab\everyday_test.py
+.venv\Scripts\python lab\everyday_test.py show timers
+```
+
+It needs no model, no window and no microphone. The real session runs with stand-ins for the hands, the screen and the planner. Each request ends as one of four:
+
+| | |
+|---|---|
+| at once | the right kind of thing was done without waiting for a model, and not its opposite |
+| planner | it was handed to the model. That is right for what needs thought, and only slower for the rest. Sometimes the first half was already begun: the last line says how often, and `show` lists them, because nobody has labelled whether that half was right |
+| WRONG | something was done at once, and it was not what was meant |
+| lost | nothing was done and nobody was asked |
+
+The percentage is the plain commands done at once, out of the 521. It says how much works without a wait, and not how many requests end well: what the model makes of the others is not measured here, and neither is whether a deed works on a real PC. "At once" means the right kind, the right direction, and the one word or number that a label names. A second mistake in the same request can still slip through, so read `show all` as well.
+
+The labels are the opinion of the agents who wrote them, and no native speaker has checked the other languages. A rule that is written to please one row makes the number worth less: look at the kind of sentence, not at the sentence. `keep` writes the score down in `lab/everyday/score.json`, and from then on nothing that was right may become wrong.
