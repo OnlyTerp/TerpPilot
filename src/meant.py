@@ -5,7 +5,7 @@ dictate.written() asks here before a rule changes anything. When in doubt it sta
 import re
 
 ONE = r"(?:a|an|one|another|every|each|any|some|the|this|that|our|my|your|his|her|their|its)"
-SORT = r"(?:big|huge|giant|large|small|little|tiny|long|red|green|black|white|blue|bold|double|single|complete|total|utter|proper|real|classic|silly|odd|lone|and)"
+SORT = r"(?:big|huge|giant|large|small|little|tiny|long|red|green|black|white|blue|bold|double|single|complete|total|utter|proper|real|classic|silly|odd|lone|abrupt|sudden|massive|and)"
 SPARE = r"(?:missing|extra|stray|trailing|leading|unnecessary|misplaced|more|added|serial|oxford|single|classic)"
 NTH = r"(?:first|second|third|last|final|next|other|only)"
 NONE = r"\b(?:there(?: is|'s|\u2019s| was)|with|needs|has|had) no $"
@@ -40,6 +40,8 @@ def twice(m):
     elif word == "if":
         stay = said in ("big", "an", "the", "what", "no")
     elif word in OWN:
+        if word == "for" and said in ("is", "are") and not re.search(r"\b(?:what|who|which|that|all|everything)\b", before):
+            return m[1]                                             # "it is for for Sam", but "what it is for for me"
         stay = (not re.fullmatch(SMALL_TO, said) and not re.match(r" (?:the|a|an|my|your|our|their)\b", after) if comma else bool(re.fullmatch(OWN[word], said))) and (word != "of" or comma or after.startswith(" course"))
     else:
         stay = False
