@@ -18,6 +18,7 @@ from pathlib import Path
 import door
 import monitors
 import native
+import stage
 import when
 import words
 from native import u, w
@@ -137,10 +138,15 @@ def aside(path):
         pass
 
 
+# What PowerShell writes when a rule stops our script, whatever we ask for on the way in: only signed ones may run, none at all, or it may not call Windows. These names are the same in every language, and are looked for without spaces because long lines are broken anywhere
+REFUSED = re.compile(rb"(?i)FullyQualifiedErrorId:UnauthorizedAccess(?!Exception)|ConstrainedLanguage")
+
+
 class Player:
     """A warm helper that talks to Windows' own media controls, so it works for Spotify, YouTube and anything else that plays."""
 
     REST = 60                                   # seconds it is left alone after it gave no answer, by whoever only wants to know
+    RULE = "a rule on this PC does not let PowerShell run my part for play, pause and next. Only whoever manages the PC can change that"
     GOOD = 30                                   # seconds an answer that came too late for one request is still good enough for the next
 
     def __init__(self):
@@ -181,9 +187,13 @@ class Player:
         with self.lock:
             if self.p is None or self.p.poll() is not None:
                 exe = Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
-                self.p = subprocess.Popen([str(exe), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
-                                           str(Path(__file__).with_name("player.ps1"))], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                          stderr=subprocess.DEVNULL, creationflags=0x08000000)
+                try:
+                    self.p = subprocess.Popen([str(exe), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
+                                               str(Path(__file__).with_name("player.ps1"))], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                              stderr=subprocess.PIPE, creationflags=0x08000000)
+                except OSError as e:
+                    self.silent = time.monotonic()
+                    raise Trouble(self.RULE if getattr(e, "winerror", None) in stage.RULED else "Windows' media controls did not answer")
                 self.lines = lines = queue.Queue()
                 threading.Thread(target=lambda out=self.p.stdout: [lines.put(x) for x in itertools.chain(iter(out.readline, b""), [None])], daemon=True).start()          # None: it has ended, and nobody has to wait for it
                 wait += 8
@@ -194,7 +204,7 @@ class Player:
             except (OSError, ValueError, TypeError, queue.Empty):
                 self.p.kill()
                 self.silent = time.monotonic()
-                raise Trouble("Windows' media controls did not answer")
+                raise Trouble(self.RULE if REFUSED.search(b"".join(self.p.stderr.read().split())) else "Windows' media controls did not answer")
             self.silent = time.monotonic() if r.get("why") == "no answer" else None
         if not r.pop("ok"):
             raise Trouble(r.get("why") or "that did not work")

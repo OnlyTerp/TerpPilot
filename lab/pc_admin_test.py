@@ -96,6 +96,22 @@ def ruled_out(home):
 def raised_(e): raise e
 
 
+def no_scripts(home):
+    """A company PC where only signed scripts may run, by Group Policy: what our command line asks for does not count there."""
+    import pc
+    real, wrote = pc.subprocess.Popen, dict(signed="player.ps1 : File player.ps1 cannot be loaded.\n    + CategoryInfo          : SecurityError: (:) [], ParentContainsErrorRecordException\n    + FullyQualifiedErrorId : UnauthorizedAccess\n",
+                                            locked="New-Object : ...\n    + FullyQualifiedErrorId : CannotCreateTypeConstrainedLang\n   uage,Microsoft.PowerShell.Commands.NewObjectCommand\n", other="    + FullyQualifiedErrorId : TypeNotFound\n", nothing="")
+    try:
+        for name, want in dict(signed=True, locked=True, other=False, nothing=False).items():
+            f = home / f"{name}.py"; f.write_text(f"import sys; sys.stderr.write({wrote[name]!r}); sys.exit(1)", "utf-8")
+            pc.subprocess.Popen = lambda cmd, **k: real([sys.executable, str(f)], **k); p = pc.Player(); r = raised(lambda: p.ask("pause"))
+            check(f"PowerShell ends, {name}: {'the rule is named' if want else 'as before'}", isinstance(r, pc.Trouble) and str(r) == (p.RULE if want else "Windows' media controls did not answer") and p.quiet(), r)
+        def no(*a, **k): raise OSError(None, "blocked", None, 1260)
+        pc.subprocess.Popen = no; p = pc.Player(); r = raised(lambda: p.ask("pause")); check("PowerShell itself is refused", isinstance(r, pc.Trouble) and str(r) == p.RULE, r)
+        check("  and what is playing is just not known", pc.Player().glance() == {})
+    finally: pc.subprocess.Popen = real
+
+
 class Rules:
     """The registry, as far as rules of whoever manages the PC stand in it. All other keys are not there."""
     HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER = 1, 2
@@ -148,5 +164,5 @@ def main():
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)
 
 
-PARTS = [two_people, ruled_out, switched_off]
+PARTS = [two_people, ruled_out, switched_off, no_scripts]
 if __name__ == "__main__": main()
