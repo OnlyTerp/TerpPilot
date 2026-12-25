@@ -26,8 +26,8 @@ class Focus(c.Structure):
 for f, args, back in ((u.GetGUIThreadInfo, [w.DWORD, c.c_void_p], w.BOOL), (u.GetAncestor, [w.HWND, w.UINT], w.HWND), (u.VkKeyScanW, [w.WCHAR], c.c_short), (u.GetWindowLongW, [w.HWND, c.c_int], c.c_long)):
     f.argtypes, f.restype = args, back
 
-# What menus call the keys, also in German, French, Spanish, Italian, Portuguese and Dutch.
-SAME = {a: k for k, all_ in dict(ctrl="control strg", shift="umschalt maj mayús mayus mayúsculas maiusc maiúsc", alt="", win="windows super cmd meta", enter="return eingabe entrée entrée intro invio", delete="del entf suppr supr canc",
+# What menus call the keys, also in German, French, Spanish, Italian, Portuguese and Dutch, and shift in Swedish, Danish, Norwegian and Finnish.
+SAME = {a: k for k, all_ in dict(ctrl="control strg", shift="umschalt skift vaihto maj mayús mayus mayúsculas maiusc maiúsc", alt="", win="windows super cmd meta", enter="return eingabe entrée entrée intro invio", delete="del entf suppr supr canc",
                                  insert="ins einfg inser", escape="esc", backspace="back rück retour", pageup="pgup pageup bild↑", pagedown="pgdn pgdown pagedn", home="pos1 début inicio", end="ende fin", space="spacebar leertaste",
                                  plus="+", minus="-", up="↑", down="↓", left="←", right="→").items() for a in (k, *all_.split())}
 CODES = dict(enter=13, tab=9, escape=27, space=32, backspace=8, delete=46, insert=45, up=38, down=40, left=37, right=39, pageup=33, pagedown=34, home=36, end=35, plus=0xBB, minus=0xBD, **{f"f{i}": 111 + i for i in range(1, 25)})

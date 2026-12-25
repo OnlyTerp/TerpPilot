@@ -380,6 +380,9 @@ def run(test, tmp, limit=170):
         said.seek(0); return code, time.perf_counter() - start, said.read().decode("utf-8", "replace")
 
 
+TESTS.append("pc_kbd_test.py")
+
+
 def failures(text):
     """The lines that say what went wrong, or the end of it when it broke off."""
     rows = [x for x in text.splitlines() if re.match(r"\s*(FAIL|BAD|WRONG)\b", x)]
