@@ -324,6 +324,15 @@ def apart():
     # Claude Code ended while its agent was done and kept awake for a follow-up
     t = Pretend(host); x = begun(t, name="menu", ask="write a menu"); gone = x.claude; x.do_finish("It is ready."); awake = x.claude is gone; gone.dies(); x.tell("make it shorter")
     check("more for one whose Claude Code has ended meanwhile: a new one gets it", awake and until(lambda: x.claude not in (None, gone) and x.claude.orders, 3) and "make it shorter" in x.claude.orders[0] and "It is ready" in x.claude.orders[0], (x.state, gone.orders)); t.close()
+    # two files of one name in one order: the box had only the last of them
+    x = W.Worker(team, "sales", "compare them", folder=named); real, W.real, x.mine = W.real, lambda p: Path(os.path.realpath(p)), lambda p: True; two = [named / y / "sales.csv" for y in ("2024", "2025")]
+    for p in two: p.parent.mkdir(exist_ok=True); p.write_text("of " + p.parent.name)
+    x.own.mkdir(parents=True)
+    try: x.fetch(map(str, two)); said = "copied"
+    except pc.Trouble as e: said = str(e)
+    check("two files of one name for the box: it is told, instead of getting one of them for both", "both be" in said and not (x.own / "in").exists(), (said, [p.read_text() for p in (x.own / "in").glob("*")]))
+    x.fetch([str(two[0]), str(two[0])]); two[0].write_text("newer"); x.fetch([str(two[0])]); check("the same one again is a fresh copy", (x.own / "in/sales.csv").read_text() == "newer")
+    [shutil.rmtree(p.parent) for p in two]; W.real, host.yes = real, False
 
 
 def results():

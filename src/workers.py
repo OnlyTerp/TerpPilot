@@ -1038,11 +1038,11 @@ class Worker:
 
     def fetch(self, use):
         """Fresh copies of his files for the box, without private ones."""
-        room = 500_000_000
-        for x in use or ():
-            path = real(x)
-            if inside(path, self.own):
-                continue
+        room, taken, paths = 500_000_000, {}, [path for x in use or () if not inside(path := real(x), self.own)]
+        for path in paths:
+            if (first := taken.setdefault(os.path.normcase(path.name), path)) != path:
+                raise pc.Trouble(f"{first} and {path} would both be {path.name} in the \"in\" folder. Nothing was copied. Name one at a time and give the copy another name in between, or name the folder that both are in.")
+        for path in paths:
             if not self.mine(path) or private(path) or not path.exists():
                 raise pc.Trouble(f"{path} is not in the folder he named, or is private.")
             to = self.own / "in" / path.name
