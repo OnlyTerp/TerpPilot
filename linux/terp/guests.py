@@ -39,6 +39,8 @@ def more(step: Step, s: Screen | None, row: Row | None, gate: Any) -> str | None
     act = step.act
     if act == "open" and _AGENT.search(str(step.get("app") or "")):
         return f"Open {cut(flat(str(step['app'])), 60)}, another agent"
+    if act == "quit" or act == "pc" and re.match(r"(?:close|quit)\b", str(step.get("act") or "").strip().lower()):
+        return f"Quit {cut(flat(str(step.get('app') or '')), 60) or 'this app'}" if act == "quit" else f"{cut(flat(str(step['act'])), 30).capitalize()}" + (f" in {flat(s.app)}" if s is not None else "")
     if s is None or act not in ("click", "set", "type", "key", "menu", "point", "drag", "hold", "replace"):
         return None
     app = flat(s.app)

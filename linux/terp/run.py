@@ -88,7 +88,7 @@ class Desk:
         if not peer.by_hand():                              # not even with `agents` on: only the user says yes
             return dict(ok=False, error="Only you can answer that: by voice, with a click, or in a terminal of your own.")
         if cmd == "question":
-            seen = self.window() or self.seen == s["asked"]
+            seen = self.seen == s["asked"]           # that there is a bar does not say that anybody saw this question in it
             self.seen = s["asked"]
             return dict(ok=True, question=s["question"], asked=s["asked"], seen=seen)
         if m.get("asked") != s["asked"]:

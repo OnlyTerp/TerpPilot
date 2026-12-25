@@ -59,7 +59,7 @@ Nothing outside your own home folder is changed, except for the system packages 
 - **Routines:** "When I say stream mode, open OBS, mute the sound and turn on dark mode."
 - **Dictation:** tap the key, say "start dictation", and "done" to end it. "Scratch that" takes back what you dictated last. It does not write into terminals or password boxes.
 - **Timers** ring while Terp is closed as well, where your session has systemd. Elsewhere it has to be running.
-- **Terminal commands:** you see each one whole, and it runs only after your yes. Never as root, and some never run at all.
+- **Terminal commands:** you see each one whole, and it runs only after your yes. Never as root, and some never run at all. That list is a net below the question and not a wall: it knows many harmful commands, but nobody can list them all. So read a command before you say yes.
 
 [REFLEX.md](REFLEX.md) is for people who work on the code: the steps that the short commands turn into.
 
@@ -71,7 +71,7 @@ Nothing outside your own home folder is changed, except for the system packages 
 | `terppilot hold`, `terppilot release` | Push to talk, for desktops that can bind both |
 | `terppilot do "open Files"` | A request. `--wait` waits until it is done, `--json` gives the whole answer |
 | `terppilot stop` | Ends what it is doing |
-| `terppilot yes`, `terppilot no` | Answers an open question. Only typed by hand in a terminal, so that no script or agent can agree for you |
+| `terppilot yes`, `terppilot no` | Answers an open question. `yes` shows the question first and asks once more. Only typed by hand, in a terminal that Terp knows and not inside tmux or screen, so that no script or agent can agree for you |
 | `terppilot look`, `act`, `check`, `mcp` | For other agents, such as Claude Code. Off until you allow it: [AGENTS.md](AGENTS.md) |
 | `terppilot bind` | The line for your desktop's settings |
 | `terppilot type`, `terppilot settings` | The box to type in, the settings |

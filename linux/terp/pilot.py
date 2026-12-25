@@ -466,6 +466,7 @@ class Pilot:
             self.guest = guest
             if guest:
                 self._guests.add(self._job)
+                self._draft = None                                  # what the user dictated is not for another program to erase
         talk, draft = [] if guest else list(talk), None if guest else self._draft
         self._reset(goal, talk)
         if self.halted:

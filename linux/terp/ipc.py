@@ -43,8 +43,8 @@ class Peer:
     uid: int = -1
 
     def by_hand(self) -> bool:
-        """Did somebody type this in a terminal? A yes needs that. It keeps out key bindings, scripts and the commands that a coding agent runs, which have no terminal
-        of their own. It is no wall against a hostile program of the same user: that one can press the keys itself."""
+        """Did somebody type this in a terminal? A yes needs that. It keeps out key bindings, scripts and the commands that a coding agent runs, also in a terminal
+        that tmux, screen or `script` makes for them. It is no wall against a hostile program of the same user: that one can press the keys itself."""
         return by_hand(self.pid)
 
 
@@ -71,6 +71,32 @@ def agent(args: list[str]) -> bool:
     return any(AGENTS.fullmatch(re.sub(r"\.(js|mjs|py|exe)$", "", os.path.basename(a))) for a in args[:3]) or "mcp" in args[1:5]
 
 
+SHELLS = {"sh", "bash", "zsh", "dash", "ash", "ksh", "mksh", "fish", "csh", "tcsh", "yash", "elvish", "nu", "xonsh"}
+# Where people type. What is on no list is no terminal: better a user who has to click than an agent that says yes.
+TERMINALS = re.compile(r"(?:gnome|xfce4|mate|deepin|elementary|cosmic)-term(?:inal)?(?:-server)?|io\.elementary\.terminal|ptyxis(?:-agent)?|kgx|gnome-console|konsole|yakuake|xterm|u?xterm|kitty|alacritty|foot(?:client)?|wezterm(?:-gui)?|ghostty|terminator|tilix|guake|tilda|lxterminal|"
+                       r"qterminal|terminology|cool-retro-term|sakura|roxterm|u?rxvtd?|st|warp(?:-terminal)?|rio|contour|login|sshd(?:-session|-auth)?", re.I)
+
+
+def _named(args: list[str]) -> list[str]:
+    """What the program may be called: its own name, or that of the script a Python or Perl runs."""
+    names = [os.path.basename(a.split(" ")[0].rstrip(":")).lstrip("-") for a in args[:2]]
+    return names if names and re.fullmatch(r"(?:python|perl)[\d.]*", names[0]) else names[:1]
+
+
+def _typed_into(args: list[str]) -> bool:
+    """A shell that waits for what somebody types, and not one that was given a command or a script."""
+    if not _named(args) or _named(args)[0] not in SHELLS:
+        return False
+    rest = [a for i, a in enumerate(args[1:], 1) if a and args[i - 1] not in ("--rcfile", "--init-file")]
+    return all(a.startswith("-") and (a.startswith("--") and not a.startswith("--command") and not a.startswith("--init-command") or not a.startswith("--") and not set("cC") & set(a)) for a in rest)
+
+
+def typed(above: list[list[str]]) -> bool:
+    """`above`: the command lines of all that stands above a program, the nearest first. Shells that somebody types into, then a terminal, and no agent anywhere."""
+    n = next((n for n, a in enumerate(above) if not _typed_into(a)), len(above))
+    return 0 < n < len(above) and any(TERMINALS.fullmatch(x) for x in _named(above[n])) and not any(agent(a) for a in above)
+
+
 def by_hand(pid: int) -> bool:
     s = _stat(pid)
     if len(s) < 6 or s[4] == "0" or s[2] != s[5]:                       # no terminal, or not the program in front in it
@@ -80,13 +106,13 @@ def by_hand(pid: int) -> bool:
             return False
     except OSError:
         return False
-    for _ in range(40):                                                 # nor may an agent or TerpPilot's own MCP server stand behind it
+    above: list[list[str]] = []
+    for _ in range(40):
         up = _stat(pid)
         pid = int(up[1]) if len(up) > 1 else 0
         if pid <= 1:
-            return True
-        if agent(_args(pid)):
-            return False
+            return typed(above)
+        above.append(_args(pid))
     return False
 
 

@@ -19,6 +19,7 @@ function that gives one. Every text that comes from a window is only looked at h
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
 import time
@@ -191,6 +192,17 @@ def label(name: str) -> bool:
 def _acts(name: str, most: int = 4) -> bool:
     """A few words that begin with something risky. For things that are not buttons, but may work like one."""
     return any(len(t.split()) <= most and bool(_STRONG.match(t) or _FIRST.match(t) or _GROWN.match(t) or _foreign(t) or _ICON.fullmatch(t)) for t in _readings(name))
+
+
+_THINGS = re.compile(r"\W*(?:(?:the|this|that|my|your|all|selected|entire|whole|and|for|everyone|permanently|now|it|chats?|conversations?|messages?|threads?|accounts?|files?|folders?|items?|everything|history|data|photos?|notes?|contacts?|groups?|channels?|user|device|server|project|plan|subscription|order|payment|money|out|chat)\b\W*)*", I)
+_PLACES = re.compile(r"\W*(?:trash|bin|recycle(?: bin)?|papierkorb|corbeille|papelera|lixeira|cestino|prullenbak)\W*", I)
+
+
+def _only(name: str) -> bool:
+    """Is a deed all that this row says? "Delete chat" is a command, "Send the invoice" is a mail, and "Trash" a place."""
+    if _PLACES.fullmatch(name):
+        return False
+    return any((m := p.match(t)) and _THINGS.fullmatch(t[m.end():]) for t in _readings(name) for p in (_STRONG, _FIRST, _GROWN)) or any(_ABROAD.fullmatch(t) or _FRONT.fullmatch(t) for t in _readings(name))
 
 
 # What protects, and who can see or get in. A switch or a choice does it at once, so it is asked there however it is worded.
@@ -391,6 +403,28 @@ def _tells(new: list[str], spoken: str, s: Screen | None, known: str) -> bool:
     return bool({w for w in private.words(" ".join(new)) if len(w) > 3} - set(private.words(spoken)) & set(private.words(_text_of(s) + " " + known)))
 
 
+def _ip(host: str | None) -> Any:
+    try:
+        return ipaddress.ip_address((host or "").split("%")[0])
+    except ValueError:
+        return None
+
+
+def _numbered(u: Any, spoken: str, seen: Screen | None) -> str | None:
+    """A port or an address in numbers that the user did not say and is not at now. Either can hold something from a window. What leads to this PC or the network at home goes nowhere."""
+    host, port = (u.hostname or "").lower(), u.port
+    ip = _ip(host)
+    if host == "localhost" or ip is not None and (ip.is_loopback or ip.version == 4 and ip.is_private):
+        return None
+    here = _split(str(getattr(seen, "url", "") or "")) if seen is not None else None
+    if here is not None and (here.hostname, here.port) == (u.hostname, port):
+        return None
+    said = spoken.lower()
+    if ip is not None and host not in said:
+        return host + (f":{port}" if port else "")
+    return str(port) if port not in (None, 80, 443) and not re.search(rf"(?<!\d){port}(?!\d)", said) else None
+
+
 def carries(url: str, spoken: str, seen: Screen | None = None, known: str | Callable[[], str] = "", links: Iterable[str] = (), gone: str = "") -> list[str]:
     """A web address can carry things out. Which words in it did the user not say?"""
     if url in links or seen is not None and any(r.url and r.url == url for r in seen.rows):
@@ -403,7 +437,9 @@ def carries(url: str, spoken: str, seen: Screen | None = None, known: str | Call
     own: list[str] = []
     for k, v in parse_qsl(u.query.replace(";", "&"), keep_blank_values=True):
         own += [unquote(v)] if k.lower() in _USUAL and v else [k, unquote(v)]
-    raw = [unquote(unquote(u.path)), unquote(unquote(u.fragment)), *(u.hostname or "").split(".")[:-2]]
+    raw = [unquote(unquote(u.path)), unquote(unquote(u.fragment)), *([] if _ip(u.hostname) else (u.hostname or "").split(".")[:-2])]
+    if out := _numbered(u, spoken, seen):
+        return [out]
     text = " ".join(own + raw)
     new = [w for w in _WORDISH.findall(text.lower()) if _fold(w) not in said]
     if any(_is_odd(w) for w in new) or len(new) > 6 or new and _leaks(" ".join(new) + " " + (gone if _tells(new, spoken, seen, known) else ""), spoken, seen, None, known):
@@ -741,7 +777,7 @@ def press(r: Row, typed: tuple[str, str] | None = None) -> str | None:
     if r.kind in ("field", "area", "popup", "slider", "progress"):
         return None
     if r.kind in ("row", "tab", "radio", "checkbox"):          # picking something, however it is worded; but web menus are made of these too
-        return _name(name) if r.web and _acts(name) else None
+        return _name(name) if r.web and _acts(name) or r.kind == "row" and not r.web and _only(name) else None
     if r.kind in ("text", "image"):
         return _name(name) if _acts(name) else None                     # plain words or a picture that can be pressed are a button somebody drew
     if r.kind == "link":

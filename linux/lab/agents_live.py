@@ -10,6 +10,7 @@ import json
 import os
 import pty
 import queue
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -77,15 +78,18 @@ def picture_of(folder: Path, name: str) -> str:
 
 
 def by_hand(word: str) -> None:
-    """The user in a terminal of their own. Whoever started it is gone, as with a real one, so no agent stands behind it."""
-    subprocess.run(["setsid", "-f", sys.executable, str(HERE.parent / "agents_live.py"), "--terminal", word], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, timeout=10)
+    """The user in a terminal of their own: a program that is called xterm, with a shell in it. Whoever started it is gone, as with a real one, so no agent stands behind it."""
+    xterm = Path(tempfile.mkdtemp(prefix="terp-hand-")) / "xterm"
+    xterm.symlink_to(os.path.realpath(sys.executable))
+    subprocess.run(["setsid", "-f", str(xterm), str(HERE.parent / "agents_live.py"), "--terminal", word], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, timeout=10)
 
 
 def terminal(word: str) -> int:
     pid, fd = pty.fork()
     if pid == 0:
         os.chdir(LINUX)
-        os.execv(sys.executable, [*RUN, word])
+        os.execv("/bin/bash", ["bash", "--norc", "-i"])
+    os.write(fd, (shlex.join([*RUN, word]) + "; exit\n").encode())
     end, out = time.monotonic() + 10, b""
     while time.monotonic() < end:
         try:
