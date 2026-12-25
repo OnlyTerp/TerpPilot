@@ -88,11 +88,11 @@ struct Privates: View {
 struct Permissions: View {
     @Bindable var terp: Assistant
     var all = false
-    private var handsHelp: String { HandsPane.help(terp.permits.appName, bundled: terp.permits.isAppBundle, on: terp.permits.hands) }
+    private var handsHelp: String { HandsPane.help(terp.permits.appName, bundled: terp.permits.isAppBundle, terp.permits.reach) }
     var body: some View {
         Block {
             VStack(alignment: .leading, spacing: 10) {
-                row(HandsPane.name, handsHelp, terp.permits.hands, label: terp.permits.askedHands ? "Open Settings" : "Allow") { terp.permits.askHands() }
+                row(HandsPane.name, handsHelp, terp.permits.reach == .all, label: terp.permits.reach == .some || terp.permits.askedHands ? "Open Settings" : "Allow") { terp.permits.askHands() }
                 if !terp.permits.hands && terp.permits.askedHands && terp.permits.isAppBundle {
                     HStack(spacing: 12) {
                         Text(HandsPane.hint(terp.permits.appName))
@@ -280,7 +280,7 @@ struct Welcome: View {
             VStack(spacing: 24) {
                 switch step {
                 case 0: title("Talk to your Mac.\nIt does the rest.", "Terp presses the real buttons in the apps you already have open, in the background, without touching your mouse.")
-                case 1: title("Two things to allow", "macOS asks you for each. You can take them back at any time."); Permissions(terp: terp).frame(width: 540)
+                case 1: title("Two things to allow", "macOS needs your okay for each. You can take it back at any time."); Permissions(terp: terp).frame(width: 540)
                 case 2: title("Who does the thinking?", "Short commands never need it. For longer ones, choose where the text of your window may go."); BrainPicker(terp: terp, short: true).frame(width: 540)
                 default: title("Tap this and talk", "It works in every app. Say “open Calculator”, or “set a timer for ten minutes”. Say “stop” to end anything."); Key(text: terp.shortcut).scaleEffect(1.9).padding(.vertical, 18)
                 }
