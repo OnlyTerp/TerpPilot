@@ -8,7 +8,7 @@ numpy>=1.26,<3
 nvidia-ml-py>=13
 openai>=2.20,<3
 opencv-python-headless>=4.10,<5
-pillow>=12.1,<13
+pillow>=13,<14
 psutil>=7.2,<8
 pycaw>=20251023
 pypdf==6.19.0
