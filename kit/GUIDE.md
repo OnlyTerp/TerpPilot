@@ -115,6 +115,7 @@ Whole add-ons, each with its test. One of them is enough: take the closest. `pla
 | `house` | lights and temperatures from Home Assistant | a server of the user's own, reading back after a change, things it leaves alone on purpose |
 | `phone` | sends a note to the user's phone | sending with a key it never sees, refusing what looks like a password |
 | `hub` | what waits on GitHub | a key that can only read, pages and limits, "at least" when not all was seen |
+| `air` | air quality, UV index and pollen | a town from an option or from the sentence, `quick` with names of places, numbers that are missing in an answer |
 | `mate` | a Minecraft teammate you talk to | a long-lived helper in another language, `there`, reports that wait their turn |
 
 ## addon.py
@@ -251,12 +252,15 @@ self.host.fetch("home:/api/states/light.desk").text
 - **The user reads the list** before switching the add-on on. The name has to be exact: `example.com` does not cover `api.example.com`. Eight are the most.
 - **`key` is the name of a Windows variable** that the user sets, ending in `KEY`, `TOKEN`, `SECRET` or `PASSWORD`. Your code never sees what is in it; only that site gets it. `header` and `as` can be left out: then it is `Authorization: Bearer ...`, or the bare key in another header.
 - **A server of the user's**, such as Home Assistant, gets a short name. Where it is stands in a variable that ends in `URL` or `ADDRESS`, such as `http://192.168.1.20:8123`. Without https it has to be in the home network. All other sites are https and on the public internet.
-- **`query` takes a dict** and writes it into the address the right way. Put what the user said there, never into the address yourself.
+- **`query` takes a dict** and writes it into the address the right way. Put what the user said there, never into the address yourself. A list writes the name once for each: `{"id": [1, 2]}` is `id=1&id=2`. For a site that wants commas, join them yourself.
 - **Reading asks nobody, sending always asks.** With `send` (a dict, a list or a text) it is a POST; `how="PUT"`, `"PATCH"` or `"DELETE"` for the others. TerpPilot asks in its own words and shows all of it, 5000 letters at most, so do not call `host.approve` as well. After a no, `fetch` raises an error.
 - **What stands in an address leaves the PC too**, without a question. Put in only what the lookup needs. If reading an address changes something there, ask with `host.approve` first.
 - **It gives back** `.text`, `.json()` and `.status`, or raises a `RuntimeError` with a sentence for the user. `e.status` is the number the site gave, such as 404, or 0. An answer may have 2 MB and take 20 seconds, so nothing of this belongs in `quick`. A site can send you on only to another listed one, without the key. If one always does, list that one too and name it in a comment, or `check` calls it unused.
+- **`.json()` says itself when an answer is no JSON.** That is a `RuntimeError` too, so do not catch `ValueError`. Whether what you need is in it, and is a number, you have to look: a site can leave things out or send `null`.
+- **Nothing is kept.** Each `fetch` asks the site again, so keep what does not change. You cannot set headers other than the key's.
+- **Read the site's terms.** Many free ones want to be named beside the answer, or are not for business use. Say so in what you give back and in a comment, and say in `about` what goes out.
 
-In a test, `host.web["https://api.frankfurter.dev/v1/latest?base=EUR"] = {"rates": {"USD": 1.1}}` is the answer, `host.web["POST https://api.example.com/v1/notes"] = {}` that to something sent, and a number such as `404` or an error stands for trouble. `host.fetched` has every request. One you did not prepare fails the test. Keys and addresses need not be set there. `kit.py try` really reads the sites.
+In a test, `host.web["https://api.frankfurter.dev/v1/latest?base=EUR"] = {"rates": {"USD": 1.1}}` is the answer, `host.web["POST https://api.example.com/v1/notes"] = {}` that to something sent, and a number such as `404` or an error stands for trouble. `host.fetched` has every request. One you did not prepare fails the test, and the message shows the address to write down. What `query` was given stands there as in a real address, with `+` for a space and `%2C` for a comma: `"https://api.example.com/v1?" + urlencode({"q": "São Paulo"})` with `urlencode` from `urllib.parse` writes the same. Keys and addresses need not be set there. `kit.py try` really reads the sites.
 
 ## What the user can set
 
@@ -300,7 +304,7 @@ In a test `load(__file__, currency="USD")` sets them, as often as you like. `che
 
 **As a zip:** `python kit/share.py pack NAME` makes `NAME-VERSION.zip` in the folder you are in, lists every file in it and shows its sha256. Look for anything that is only yours, and raise `version` for each new one. Others get it with `python kit/share.py get`. A public repository on GitHub works as well. [docs/ADDONS.md](../docs/ADDONS.md) is written for the people who get it.
 
-**With TerpPilot:** move the folder to `addons/NAME`, open a pull request, and paste the score card that `check --live` prints at the end. Somebody reads every line before it is merged. Before that, `python lab/check.py quick` looks for what must not be public, also in `test.py` and comments: keys, e-mail addresses other than those at `example.com`, and paths. An example path begins with `C:\`, because other drive letters are refused, and so are home folders other than `C:\Users\you`. It also refuses an import that nothing uses, which `check` only notes.
+**With TerpPilot:** move the folder from `data/addons`, which Git leaves out, to `addons/NAME`, run `python kit/gallery.py`, which writes it into docs/GALLERY.md (a sentence you add to docs/COMMANDS.md has to be one of your `[[try]]` ones, word for word), open a pull request, and paste the score card that `check --live` prints at the end. Somebody reads every line before it is merged. Before that, `python lab/check.py quick` looks for what must not be public, also in `test.py` and comments: keys, e-mail addresses other than those at `example.com`, and paths. An example path begins with `C:\`, because other drive letters are refused, and so are home folders other than `C:\Users\you`. It also refuses an import that nothing uses, which `check` only notes.
 
 **Somebody else's:** `python kit/share.py read` shows what it is and what it may do, and runs nothing. `kit.py try` and `kit.py check` do run its code and its test, with all that your account may do. So read first.
 

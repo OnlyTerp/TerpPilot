@@ -158,6 +158,7 @@ These come with TerpPilot and are off until you switch them on, in Settings unde
 - *Track running for me as a habit.* (`streaks`)
 - *Add up the prices on this page.* (`tally`)
 - *Do I have anything not pushed?* (`repo`, needs Git)
+- *How is the air quality in Lisbon?* (`air`, asks Open-Meteo.com)
 
 Those that [somebody else wrote](ADDONS.md) are worth reading first.
 

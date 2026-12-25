@@ -156,8 +156,9 @@ They are in `addons/` and off until you switch them on. The settings treat them 
 | `house` | *Are any lights on?* *Turn off the kitchen light.* | Your own Home Assistant. Asks before each change, and leaves locks, garages and alarms alone |
 | `phone` | *Send this address to my phone.* | Through ntfy. You see all of it first. Needs a topic that only your account may read |
 | `hub` | *Which pull requests wait for me?* | GitHub, reading only, with a key of yours that can only read |
+| `air` | *How is the air quality in Lisbon?* *Do I need sunscreen tomorrow?* | A forecast by CAMS, from Open-Meteo.com, free for private use. Gets the town and roughly where it is. Put yours under `[options.air]`, or name one. Pollen only in Europe and in the season. TerpPilot does the weather without it |
 
-The last six were tested with made-up answers, and not yet with the real sites.
+The last seven were tested with made-up answers, and not yet with the real sites.
 
 What they keep is in `data/addons-data/NAME`, not encrypted. *Delete everything you have on me* removes it too.
 
