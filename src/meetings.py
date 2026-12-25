@@ -21,6 +21,7 @@ import privacy
 import reflex
 import tongue
 import undo
+import veil
 from native import u, w
 from system import OBS, procs, program, rect, until
 
@@ -525,9 +526,12 @@ class Meetings:
             clear = 0 if self.others() else clear + 1
         with self.lock:
             self.waiting, some = False, self.kept[:]
-            if len(some) == 1:
+            shy = some and some[0][1] and veil.why(self.host)       # somebody else's words are not for whoever sees his screen
+            if len(some) == 1 and not shy:
                 self.kept.clear()
-        if len(some) > 1:
+        if len(some) == 1 and shy:
+            self.host.say("Something came in meanwhile. Say \u201cwhat came in\u201d to hear it.")
+        elif len(some) > 1:
             self.host.say(f"{NUMBERS.get(len(some), len(some))} things came in meanwhile. Say \u201cwhat came in\u201d to hear them.")
         elif some:
             self.say("Meanwhile this came in: " + some[0][0], *some[0][1:])
