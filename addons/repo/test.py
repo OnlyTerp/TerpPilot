@@ -253,8 +253,9 @@ git(trap, "update-index", "--add", "--cacheinfo", f"160000,{git(trap, 'rev-parse
 fails("leads to another PC", "changes", name="trap")
 git(trap, "update-index", "--force-remove", "node_modules/x")
 shutil.rmtree(packages), (trap / ".gitignore").unlink()
+free = next(d for n in range(256) if not (d := trap / ".git" / "objects" / f"{n:02x}").exists())          # git names these folders by chance, so a fixed name is there already now and then
 if os.name != "nt":                             # making a link needs a right on Windows that not everybody has
-    for at, to in ((trap / ".git" / "refs" / "heads" / "far", "//far/away/x"), (trap / ".git" / "objects" / "ab", "//far/away/ab"), (trap / ".git" / "commondir", "//far/away/x"), (trap / ".git" / "info" / "hop", TMP / "hop")):
+    for at, to in ((trap / ".git" / "refs" / "heads" / "far", "//far/away/x"), (free, f"//far/away/{free.name}"), (trap / ".git" / "commondir", "//far/away/x"), (trap / ".git" / "info" / "hop", TMP / "hop")):
         (TMP / "hop").is_symlink() or (TMP / "hop").symlink_to("//far/away")
         hidden("leads to another PC", lambda: at.symlink_to(to), at.unlink)
     (trap / "deep").mkdir()
