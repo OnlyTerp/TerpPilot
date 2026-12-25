@@ -70,13 +70,16 @@ def renamed(step, old, new, have, will):
             if (cues.parse(x, will) or {}).get("name") == new:
                 return x
         raise Trouble(f"another routine runs {old} in the step {step!r}, and with the new name that would be something else")
-    for part in {cue.get(k) for k in ("what", "then", "other")} - {None, ""} if cue.get("kind") in ("repeat", "if") else ():
-        if (now := renamed(part, old, new, have, will)) != part:
-            if part not in step:
-                step = step.replace("\u2019", "'")          # as cues.py reads it
-            if part not in step:
+    for k in ("what", "then", "other") if cue.get("kind") in ("repeat", "if") else ():
+        part = cue.get(k)
+        if part and (now := renamed(part, old, new, have, will)) != part:
+            cue = dict(cue, **{k: now})             # only this may change: the text that an "if" looks for can have the same words
+            for text, m in ((text, m) for text in dict.fromkeys((step, step.replace("\u2019", "'"))) for m in re.finditer(re.escape(part), text)):        # with straight apostrophes cues.py reads it
+                if cues.parse(better := text[:m.start()] + now + text[m.end():], {*have, new}) == cue:
+                    step = better
+                    break
+            else:
                 raise Trouble(f"another routine runs {old} in the step {step!r}, and I can't put the new name in there")
-            step = step.replace(part, now)
     return step
 
 

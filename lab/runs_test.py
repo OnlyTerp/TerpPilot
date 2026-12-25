@@ -228,4 +228,8 @@ host, h = begin("rename_taken", audio_setup=["mute Discord"], stream_mode=["audi
 ok("the new name with run in front is another routine: the step still means this one", [x for x, _ in h.prepare(h.steps("stream mode"), None, h.plain())] == ["mute Discord"], (h.steps("stream mode"), host.told)); h.close()
 host, h = begin("rename_quote", stream_mode=["if it says Ready, run editor\u2019s setup, otherwise open OBS"]); h.store("editor\u2019s setup", ["mute Discord"]); say(h, "rename editor's setup to focus")
 ok("a curly apostrophe in the step", "focus" in h.names and "run focus" in h.steps("stream mode")[0], (h.state["routines"], host.told)); h.close()
+for mark in ("'", "\u2019"):
+    host, h = begin("rename_shown", stream_mode=[f'if it says "run editor{mark}s setup", run editor{mark}s setup, otherwise open OBS', f"if it says Ready, run editor{mark}s setup, otherwise run editor{mark}s setup"]); h.store(f"editor{mark}s setup", ["mute Discord"])
+    h.window = "press run editor's setup"; say(h, "rename editor's setup to focus"); say(h, "stream mode"); over(h)
+    ok(f"what an if looks for keeps its words, only the order gets the new name {mark!a}", host.did == ["mute Discord"] * 2 and "focus" in h.names, (host.did, h.steps("stream mode"), host.told)); h.close()
 print(f"{count[0]}/{count[1]}"); sys.exit(count[0] != count[1])
