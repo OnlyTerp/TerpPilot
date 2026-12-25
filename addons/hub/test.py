@@ -23,7 +23,7 @@ real.pace = 0
 
 # Rules: [part of the command line, [answers one after the other, the last one stays]]. {"!": 1, "err": "..."} fails, {"sleep": 9} is slow.
 (TMP / "pretend.py").write_text(r"""
-import json, os, subprocess, sys, time
+import json, os, sys, time
 sys.stdout.reconfigure(encoding="utf-8", newline="\n"); sys.stderr.reconfigure(encoding="utf-8")
 where, args = sys.argv[1], sys.argv[2:]
 sent = sys.stdin.buffer.read().decode("utf-8")
@@ -38,6 +38,7 @@ for part, answers in rules:
         with open(where + "/rules", "w", encoding="utf-8") as f:
             json.dump(rules, f)
         if isinstance(x, dict) and "sleep" in x:
+            import subprocess               # only here: it takes long to load, and this is started hundreds of times
             child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             open(where + "/child", "w").write(str(child.pid)); time.sleep(x["sleep"])
         if isinstance(x, dict) and "!" in x:
@@ -48,7 +49,7 @@ for part, answers in rules:
         sys.stdout.write(x if isinstance(x, str) else json.dumps(x)); sys.exit(0)
 sys.stderr.write("the test has no answer for: " + line); sys.exit(9)
 """, "utf-8")
-real.gh.command = [sys.executable, "-I", str(TMP / "pretend.py"), str(TMP)]
+real.gh.command = [sys.executable, "-I", "-S", str(TMP / "pretend.py"), str(TMP)]
 
 R, SHA, SHB, AT = "acme/rocket", "a" * 40, "b" * 40, "@"         # AT: written out, an address of git looks like somebody's e-mail
 for k in ("GH_TOKEN", "GITHUB_TOKEN"):
@@ -85,6 +86,26 @@ def calls():
 
 def lines():
     return [" ".join(x["args"]) for x in calls()]
+
+
+started = real.gh.run
+
+
+def at_once(*args, send=None, writes=False, part=False):
+    """The same answers without starting a program, which takes Windows its time and is wanted hundreds of times. The tests in REAL start one."""
+    if real.gh.stopped:
+        raise RuntimeError("Stopped")
+    all_, line = json.loads((TMP / "rules").read_text("utf-8")), " ".join(args)
+    answers = next((x for p, x in all_ if p in line), [{"!": 9, "err": "the test has no answer for: " + line}])
+    if isinstance(answers[0], dict) and ("flood" in answers[0] or "sleep" in answers[0]):
+        return started(*args, send=send, writes=writes, part=part)
+    x = answers.pop(0) if len(answers) > 1 else answers[0]
+    (TMP / "rules").write_text(json.dumps(all_), "utf-8")
+    with open(TMP / "calls", "a", encoding="utf-8") as f:
+        f.write(json.dumps(dict(args=args, sent=send or "")) + "\n")
+    if isinstance(x, dict) and "!" in x:
+        raise gh.wrong(x["!"], x["err"])
+    return x if isinstance(x, str) else json.dumps(x)
 
 
 WRITES = ("pr merge", "pr create", "pr comment", "issue comment", "issue create", "run rerun", "--method POST")
@@ -631,9 +652,10 @@ def only_these():
     assert a.told(dict(do="hub")) and a.told(dict(do="hub", act="merge", n=42))
 
 
-bad = 0
+bad, REAL = 0, {"waiting", "show", "why", "comment", "issue", "when_gh_is_no_help", "slow_and_stopped"}
 for t in TESTS:
     try:
+        real.gh.run = started if t.__name__ in REAL else at_once
         real.gh.stopped = real.left = False
         t()
         print("PASS", t.__name__)
