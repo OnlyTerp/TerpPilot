@@ -65,6 +65,14 @@ class Left(Exception):
     """It is not as it was left, so it stays. The message says why."""
 
 
+class Begun(str):
+    """What was to be typed somewhere when it ended in the middle. Perhaps only the beginning of it is there."""
+
+    def left(self, seen):
+        """Is that what is there now? A sheet can have put a mark before it."""
+        return bool(seen) and (self.startswith(seen) or seen[0] == "'" and self.startswith(seen[1:]))
+
+
 class Held(Left):
     """Another program does not let go of it. "Undo that" once more tries it again."""
 
