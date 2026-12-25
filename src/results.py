@@ -614,7 +614,7 @@ def tried(rows, groups, known=None):
     # a list without boxes that has scrolled a little: the price above the first name is that of the one before it, and so on down the page
     heads = [(some, title) for some, title, at in groups if at is None and title is not None]
     if len(heads) == len(groups) and max(t["at"][0] for _, t in heads) - min(t["at"][0] for _, t in heads) < 5:
-        above = [all(r["at"][3] <= t["at"][1] + 4 for r in some if r["role"] == "Text" and MONEY.search(r["label"])) and not any(MONEY.search(r["label"]) for r in some[next(n for n, r in enumerate(some) if r is t):] if r["role"] == "Text") and any(r["at"][1] >= t["at"][3] - 2 and r["role"] == "Text" for r in some) for (some, t), i in zip(heads, items) if i.price is not None]
+        above = [all(r["at"][3] <= t["at"][1] + 4 for r in some if r["role"] == "Text" and MONEY.search(r["label"])) and not any(MONEY.search(r["label"]) for r in some[next(n for n, r in enumerate(some) if r is t):] if r["role"] == "Text") and any(r["at"][1] >= t["at"][3] - 2 and r["role"] == "Text" for r in some) for (some, title), i in zip(heads, items) if i.price is not None for t in [next((r for r in some if r is i.row), title)]]
         if above and sum(above) > .5 * len(above):
             return 0, []
     elif len(heads) == len(groups):             # one that reaches over two columns has two prices in it
