@@ -203,9 +203,9 @@ class Desktop:
         now, (names, listed, when) = [(*x, *native.shape(x[0])) for x in native.titles()], self.listed
         if now != names or not listed or time.perf_counter() - when > 2 or not {x["window_id"] for x in listed} <= {x[0] for x in now}:        # a driver that is only just starting knows of none
             when, r = time.perf_counter(), self.hands.call("list_windows")
-            if not r["ok"] and not r.get("missing"):
+            if not r["ok"]:
                 raise Stop("cannot list the windows: " + r["text"][:200])
-            listed = [x for x in r["data"]["windows"] if x.get("title")] if r["ok"] else self.bare(now)
+            listed = [x for x in r["data"]["windows"] if x.get("title")]
             self.listed = now, listed, when
         found = [x for x in listed
                  if x["title"] != "Program Manager" and x["app_name"].casefold() not in HIDDEN
@@ -215,14 +215,6 @@ class Desktop:
             for x in found:
                 self.numbers.setdefault(x["window_id"], len(self.numbers) + 1)
         return found
-
-    @staticmethod
-    def bare(now):
-        """The same list without a driver, from what Windows says itself. Otherwise not even a question could be answered, because each request begins with the window in front."""
-        import system
-        return [dict(window_id=h, pid=pid, title=title, app_name=system.program(pid), is_on_screen=not small and not hidden, minimized=small, z_index=len(now) - n,
-                     bounds=dict(x=left, y=top, width=right - left, height=bottom - top))
-                for n, (h, pid, title, left, top, right, bottom, small, hidden) in enumerate(now) if not native.u.GetWindowLongW(native.w.HWND(h), -20) & 0x80]        # that mark: a tool window, which nobody means
 
     def at(self, x):
         made = (page.Page if page.modern(x["window_id"]) else Window)(self.hands, x["pid"], x["window_id"], self.memory, self.eyes)

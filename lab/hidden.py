@@ -33,7 +33,7 @@ def about():
     import ctypes
     sys.path[:0] = [str(check.SRC)]; import hands; u = ctypes.windll.user32
     if GITHUB: u.SystemParametersInfoW(0x1043, 0, 1, 2)         # Windows Server moves nothing smoothly. A PC at home does, and so the bar grows and shrinks another way
-    try: h = hands.Hands("hidden"); h.close(); driver = "none" if h.missing else h.version
+    try: h = hands.Hands("hidden"); h.close(); driver = h.version
     except OSError: driver = "none"
     return f"Cua Driver {driver}, screen {u.GetSystemMetrics(0)} x {u.GetSystemMetrics(1)}, {os.cpu_count()} processors, Python {sys.version.split()[0]}"
 
