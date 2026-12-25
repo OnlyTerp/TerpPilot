@@ -5,6 +5,7 @@ a quarter of a second of quiet. The model starts reading halfway through that qu
 """
 import collections
 import ctypes
+import difflib
 import importlib.util
 import os
 from pathlib import Path
@@ -27,12 +28,29 @@ RATE, FRAME = 16000, 512                # 32 ms at a time
 READ, OVER = 4, 8                       # quiet frames until the model starts, and until the phrase is over
 SURE = 9                                # loud frames until it is somebody talking and not a click
 SO_FAR = 14, 26, 44, 66                 # after so many loud frames the first words are looked at, if somebody wants them
-LONGEST = 7 * RATE                      # longer than this is not a short command
+BEHIND = 48                             # after a second and a half far below his loudest word it is not he who still talks, but a television or a full room. After one second a reader was cut off behind a stressed word
+LEAD = 12                               # frames from before he was noticed: behind a fan or music a soft first sound is noticed late
+LONGEST = 7 * RATE + (LEAD - 8) * FRAME # longer than this is not a short command
 
 
 # What this model writes down for breathing, music and keyboard noise. None of it asks for anything.
-NOTHING = re.compile(r"(?i)(?:(?:thank you|thanks)(?: (?:so|very) much)?(?: for watching)?|you|i'll see you (?:next time|in the next one)|please subscribe|\W*)[.!]*")
-
+# A sound between brackets, as in subtitles: "(sighs)", "[MUSIC PLAYING]", "*coughs*". Only sounds: "(stop)" and "[Delete it]" are words.
+# Nor "(except music)", "(don't play music)" and "(please pause the music)": a no in it, or an order in front, is his. "(music stops)" is not
+SOUND_NOTE = (r"[\[(*](?!\W*(?:stop|pause|play|turn|mute|no(?! (?:audio|speech|sound)\b)|please|can|could|would|will|okay|ok|hey|terppilot|wait|the|my|this|that|these|those|with|for|to|and|but|open|close|start|resume|skip|delete|remove|send|save|clear|cancel|quiet|shut|lower|click \w+|silence (?!and\b|continues\b|falls\b)\w+)\b)"
+              r"(?![^\[\]()*]{0,80}(?:n['’]t\b|\b(?:not|never|except|without|unless|only|but|stop|cancel|louder|quieter)\b))(?=[^\[\]()*]{0,60}\b(?:music(?:al)?|singing|humming|applau(?:se|ds|ding)|clapping|whoosh(?:es|ing)|rustling|cheer(?:s|ing)|laugh(?:s|ing|ter)?|chuckl(?:es?|ing)|giggl(?:es?|ing)|sigh(?:s|ing)?|cough(?:s|ing)?|sneez(?:es?|ing)|sniff(?:s|l\w+|ing)?|"
+              r"snor(?:es?|ing)|gasp(?:s|ing)?|groan(?:s|ing)?|yawn(?:s|ing)?|breath(?:s|es?|ing)?|inhal(?:es?|ing)|exhal(?:es?|ing)|throat|silen(?:ce|t)|blank_audio|no (?:audio|speech|sound)|inaudible|unintelligible|indistinct|foreign language|noises?|static|beep(?:s|ing)?|buzz(?:es|ing)?|click(?:s|ing)?|"
+              r"clack(?:s|ing)?|typing|knock(?:s|ing)?|ring(?:s|ing)|chim(?:es?|ing)|dings?|bark(?:s|ing)?|blowing|footsteps|door (?:opens|closes|slams))\b)[^\[\]()*]{1,80}[\])*]")
+# The end of a video: it learned from subtitles. "Subscribe to this channel" is not among them, that can be meant
+VIDEO_END = (r"(?:(?:thank you|thanks)(?: (?:all|guys|everyone|everybody))?(?: (?:so|very) much)? for (?:watching|listening)(?:,? (?:everyone|everybody|guys))?(?:\W+(?:and )?see you next time)?|(?:i['’]ll |we['’]ll )?see you in the next (?:one|video))(?:\W+(?:good)?bye(?:\W?bye)?)?|"
+             r"i['’]ll see you next time|i hope you (?:enjoyed|liked) (?:this|the|today['’]s) video|(?:if you (?:enjoyed|liked) (?:this|the) video,? )?please subscribe(?: to (?:my|our) channel)?|don['’]t forget to (?:(?:like|comment|share)(?:, and |, | and ))*subscribe(?: to (?:my|our) channel)?")
+# Who made the subtitles. "Captions by Friday" is his own, so only the names and addresses that it is known for
+SUBTITLED = (r"(?:(?:subtitles?|subs|caption(?:s|ing|ed)?|transcri(?:ption|pts?|bed)|translat(?:ion|ed)) (?:(?:made|created|provided) )?by (?:the )?(?:amara\.org\b|castingwords|gettranscribed|eso\b|(?:https?://)?otter\.ai|https?://|www\.|\W*$)|"
+             r"(?:sous-titr|untertitel|subt[ií]tul|sottotitol|legenda|ondertitel|napisy|undertext|titulky)[^.!?\n]{0,60}\bamara\.org|(?:untertitel im auftrag|untertitelung) des zdf|sous-titrage (?:st['’]|société radio)|©? ?bf-watch tv|www\.mooji\.org|"
+             r"субтитры \w+ dimatorzok|редактор субтитров|продолжение следует|ご視聴ありがとうござい|字幕(?:by|志愿者)|请不吝点赞|mbc 뉴스|시청해 ?주셔서 감사합니다|altyazı m\.k)(?:(?!\W(?:no|not|stop|wait|cancel|don['’]?t|delete|send|open|read)\b)(?:[^\n.!?]|[.!?](?=\S))){0,60}")          # up to the end of the sentence, or to words of his: a "stop" may follow
+MADE_UP = rf"(?>(?:{VIDEO_END}|(?:thank you|thanks)(?: (?:so|very) much)?|you)\b|{SOUND_NOTE}|{SUBTITLED})"
+NOTHING = re.compile(rf"(?i)\W*(?:{MADE_UP}(?:\W*(?:\band )?{MADE_UP})*\W*)?")
+OVER_MUSIC = re.compile(r"(?:please )?(?:(?:pause|mute|quiet|quieter|louder|next song|skip)(?: (?:it|this|that|song|the (?:music|song|sound)|this song))?|turn (?:(?:it|this|that|the (?:music|volume|sound)) (?:off|down|up)|(?:off|down|up) the (?:music|volume|sound)))(?: please)?")      # what one says to music that is too loud
+NOTE_FIRST, NOTE_LAST = re.compile(rf"(?i)[\s.,-]*(?:{SOUND_NOTE}[\s.,-]*)+"), re.compile(rf"(?i)(?<=[.!?])(?:\s{{0,3}}{SOUND_NOTE})+\W{{0,3}}$")
 
 MODELS = dict(large="distil-large-v3", small="small.en", tiny="tiny.en")
 # Those above know English only, and are quicker at it. These know every language; the first one that is on this PC is used.
@@ -63,6 +81,12 @@ def whisper(use, device):
         except Exception:                   # not here
             pass
     return usual[0]
+
+
+def hands_free():
+    """How many threads read a phrase on the processor. More than it can run at once wait for each other at every step of the model: on four cores six of them took longer than four, and
+    nearly three times as long while other programs were busy as well."""
+    return min(6, os.cpu_count() or 6)
 
 
 def load(use="auto", device="auto", other=False, want=None, tell=None):
@@ -101,8 +125,10 @@ def load(use="auto", device="auto", other=False, want=None, tell=None):
     except Exception:
         if device == "gpu":
             raise
-        model = WhisperModel((many(use, "cpu", english) or many(use, "auto", english)) if other else whisper(use, "cpu"), device="cpu", compute_type="int8", cpu_threads=6)
+        model = WhisperModel((many(use, "cpu", english) or many(use, "auto", english)) if other else whisper(use, "cpu"), device="cpu", compute_type="int8", cpu_threads=hands_free())
         model.many = other
+        if not other and whisper(use, "cpu") in BRISK:
+            brisk(model)
     try:
         model.judge = Judge(model)
     except Exception:                           # another version of the speech model's program: he is heard all the same, only without the names
@@ -110,12 +136,52 @@ def load(use="auto", device="auto", other=False, want=None, tell=None):
     return model
 
 
-def take(model, sound):
-    """What the model writes down, in the language he speaks, and which one that is."""
+SHORT, ROOM = 2000, 300                   # hundredths of a second the model is given at least, and how much silence behind his last word
+BRISK = {"base.en", "small.en"}           # measured on Windows with its own voices. base.en, 531 sentences, a third of them quiet and the rest in noise: 355 right with all of it and 355 with twenty seconds, 351 with fifteen. Not so tiny.en and distil-large-v3
+
+
+def brisk(model):
+    """The model takes in thirty seconds of sound for every phrase, and behind his words that is nothing but filling. Without a graphics card reading the filling is most of the
+    time he waits. So a third of the thirty seconds is left out while take() asks for that; whoever else listens with this model gets it as it always was."""
+    whole, model.short = model.encode, threading.local()
+
+    def encode(features):
+        if getattr(model.short, "on", False) and getattr(features, "ndim", 0) == 2 and features.shape[1] == 3000:
+            filled = np.flatnonzero(features.any(0))
+            features = features[:, :min(3000, max(SHORT, (int(filled[-1]) + 1 if len(filled) else 0) + ROOM + 49) // 50 * 50)]
+        return whole(features)
+    model.encode = encode
+
+
+def over_again(said):
+    """Is it the same words two times or more? With less filling a model now and then writes a phrase down twice. He may also have said it twice: that is for all of the filling to tell."""
+    said = words.clean(said)
+    if any(all(x == y for x, y in zip(said, said[n:])) for n in range(1, len(said) // 2 + 1)):
+        return True
+    half = len(said) // 2                   # "Close tab. Close tabs.": the second time it need not come out the same, and then it would be two orders
+    return 1 < half < 13 and len(said) == 2 * half and difflib.SequenceMatcher(None, " ".join(said[:half]), " ".join(said[half:]), autojunk=False).ratio() > .85
+
+
+def only_stop(said):
+    """"Stop" is as good as "stop stop stop", so that is not read again: nothing he says is more urgent."""
+    return set(words.clean(said)) == {"stop"}
+
+
+def take(model, sound, enough=lambda said: False):
+    """What the model writes down, in the language he speaks, and which one that is. enough: words that need not be read again, even if they are there twice."""
     if isinstance(model, nearby.Hears):
         return there(model, sound)
     write = lambda language: model.transcribe(sound, language=language, beam_size=1, without_timestamps=True, condition_on_previous_text=False, temperature=0)
     if not getattr(model, "many", False):
+        if short := getattr(model, "short", None):
+            short.on = True
+            try:
+                found = list(write("en")[0])
+            finally:
+                short.on = False
+            said = " ".join(p.text for p in found)
+            if not over_again(said) or enough(said):
+                return found, "en"
         return list(write("en")[0]), "en"
     if tongue.pick == "any" and not tongue.asked and len(sound) > 1.2 * RATE:       # which language that is; a word or two are too little to tell
         found, about = write(None)
@@ -143,10 +209,19 @@ def own(model):
 def read(model, sound, likely=None):
     """What was said. likely: the names on the screen, for words the model is not sure of. How they sound is only known for English."""
     start = time.perf_counter()
-    parts, language = take(model, sound)
-    if not parts or parts[0].no_speech_prob > .6 or min(p.avg_logprob for p in parts) < -.8:
+    parts, language = take(model, sound, only_stop)
+    all_ = parts
+    if len(parts) > 1:                          # a server tells it part by part: what it made up out of the quiet before or behind his words goes, and the words stay
+        parts = [p for p in parts if not (NOTHING.fullmatch(p.text.strip()) and (p.no_speech_prob > .6 or NOTE_FIRST.fullmatch(p.text)))]
+    quiet = [p.no_speech_prob > .6 for p in parts]
+    if all(quiet) or min(p.avg_logprob for p in parts) < -.8:
         return ""
-    said = " ".join(p.text.strip() for p in parts)
+    said = " ".join(p.text.strip() for p in parts)      # also a part that may be quiet: without its "Do not", "Do not send" was "send"
+    if (any(quiet) or len(parts) < len(all_)) and agrees(said):
+        if any(quiet) or all_[0].no_speech_prob > .6:
+            return ""                           # but nobody's yes is made of that
+        said = " ".join(p.text.strip() for p in all_)        # he did say it, and the quiet came behind it: with all that was heard, it counts for as much as it always did
+    said = unlooped(said, len(sound) / RATE)
     if likely and said and language == "en":
         sure = sum(p.avg_logprob * (len(p.tokens) + 1) for p in parts) > -.69      # the whole sentence is more likely right than not: no name needed, and no time spent
         try:
@@ -154,13 +229,46 @@ def read(model, sound, likely=None):
         except Exception:                       # what was heard still counts
             pass
     said = words.names(re.sub(r"\bOpen(X|Twitter|YouTube|Discord|Spotify|Chrome|Twitch)\b", r"Open \1", said))
-    return "" if NOTHING.fullmatch(said.strip()) or tongue.has("nothing", said) else said
+    return real(said)
 
 
 def clean(said):
     """The same care for words that ElevenLabs wrote down."""
-    said = words.names(said)
-    return "" if NOTHING.fullmatch(said.strip()) or tongue.has("nothing", said) else said
+    return real(words.names(said))
+
+
+def agrees(said):
+    """Could this be a yes, and no stop or no?"""
+    return bool(words.clean(said)) and words.only_answer(said) and words.verdict(said) is not False and not words.quiets(said)
+
+
+def unsaid(text, quiet):
+    """For the subtitles of a recording: made up, and not the end of a video that he really spoke."""
+    return bool(NOTHING.fullmatch(text.strip())) and (quiet > .3 or not re.search(r"(?i)\b(?:watching|listening|video|subscribe|next (?:one|time))\b", text))
+
+
+def real(said):
+    """The words without what was made up around them, or "" if that is all there is."""
+    left = NOTE_LAST.sub("", NOTE_FIRST.sub("", said, count=1) if NOTE_FIRST.match(said) else said)
+    said = said if left != said and agrees(left) else left        # "[Music] Yes" does not become a plain yes
+    sung = said.lstrip().startswith("\u266a") and not (words.quiets(said) or words.verdict(said) is False or OVER_MUSIC.fullmatch(" ".join(words.clean(said))))         # a song goes on somewhere: its words are not his
+    return "" if sung or NOTHING.fullmatch(said.strip()) or tongue.has("nothing", said) else said
+
+
+def unlooped(said, seconds):
+    """Out of noise it can write the same words over and over, and is very sure of them. More than anybody can say in that time is no "yes" and
+    no order, whatever it says. Only a stop or a no still counts."""
+    all_, first = words.clean(said), 0
+    if len(all_) <= 10 + 8 * seconds:
+        return said
+    for n in range(1, 13):
+        first = len(all_) - n                   # where the last n words began to come back
+        while first and all_[first - 1] == all_[first - 1 + n]:
+            first -= 1
+        if len(all_) - first >= 4 * n:
+            once = " ".join(all_[:first + n])
+            return once if words.quiets(once) or words.verdict(once) is False else ""
+    return said
 
 
 # "This week" as well: that costs two milliseconds, and pointat.py knows better.
@@ -241,8 +349,8 @@ class Ears:
         threading.Thread(target=self.listen, daemon=True).start()
 
     def feed(self, data):
-        if self.model:
-            self.sound.put((time.perf_counter(), np.frombuffer(data, np.int16).astype(np.float32) / 32768))
+        if self.model:                          # half a number at the end says nothing, and must not stop the rest
+            self.sound.put((time.perf_counter(), np.frombuffer(data, np.int16, len(data) // 2).astype(np.float32) / 32768))
 
     @staticmethod
     def timed(model, text, start, length, quiet):
@@ -298,10 +406,10 @@ class Ears:
                     if self.sound is sound:
                         self.model = model
             return ""
-        before, phrase, rest = collections.deque(maxlen=16 if self.far else 8), [], np.zeros(0, np.float32)
+        before, phrase, rest = collections.deque(maxlen=16 if self.far else LEAD), [], np.zeros(0, np.float32)
         missing = ""                            # what is wrong with ElevenLabs, as he was told
         lately, loud, quiet, began, text = collections.deque(maxlen=110), 0, 0, 0.0, ""     # how loud the last 3.5 s were
-        talks, top, levels, closer, first, burst, near_at = voices(), 0.0, [], 0, 0, 0, -99
+        talks, top, levels, closer, first, burst, near_at, behind = voices(), 0.0, [], 0, 0, 0, -99, 0
 
         def tell(who, *what):
             try:
@@ -325,15 +433,17 @@ class Ears:
                         self.far = None
                     self.model = model = None
                 return
-            at, new = got
+            came, new = got
             rest = np.concatenate((rest, new))
             while len(rest) >= FRAME:
                 frame, rest = rest[:FRAME], rest[FRAME:]
-                level = float(np.sqrt(np.mean(frame * frame)))
+                at = came - len(rest) / RATE    # a late, big piece holds many frames, and he did not say them all at its end
+                level = float(frame.std())      # not from zero: some microphones have a constant offset, and that is no loudness
                 lately.append(level)
                 near, held = sum(list(lately)[-3:]) / 3, min(list(lately)[-4:])     # held: loud for an eighth of a second, as a voice is and a bump on the desk is not
-                if talks:                       # far behind the voice of this phrase somebody else goes on, or a television: that does not keep it open
-                    talking = talks(frame) > (.35 if phrase else .5) and level > max(.002, .25 * top if phrase else 0)
+                if talks:                       # far behind the voice of this phrase somebody else goes on, or a television: that does not keep it open. Nor does a nearer one for long. With a very quiet microphone his own soft endings are below what a phrase has to begin with
+                    talking = talks(frame) > (.35 if phrase else .5) and level > (max(.0007, .25 * top) if phrase else .002) and behind < BEHIND
+                    behind = behind + 1 if phrase and near < .45 * top else 0          # at .6 a sentence that began a bit louder was cut in two
                 else:
                     floor = sorted(lately)[len(lately) // 8]    # even while somebody talks there are gaps, so this is the room
                     talking = level > max(.006, 2.5 * floor)
@@ -403,7 +513,7 @@ class Ears:
                     text = clean(said) if self.best else mine if mine is not None else words_in(np.concatenate(phrase), self.names) if fits else ""
                     if text and self.when and (POINTS.search(text) or tongue.has("points", text)):
                         length = len(phrase) * FRAME / RATE
-                        start = at - len(rest) / RATE - length
+                        start = at - length
                         by_it = not self.best and text == mine or not self.best and mine is None              # the model on this PC wrote this down itself, so it knows when each word was said
                         tell(self.when, self.timed(model, text, start, length, quiet * FRAME / RATE) if by_it else spread(text, start + min(.2, length / 4), start + length - quiet * FRAME / RATE))
                     if text and burst and quiet == READ and len(phrase) - burst < 48:     # a short "stop" right on top of its own voice: read by itself as well

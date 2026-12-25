@@ -13,13 +13,15 @@ from bisect import bisect_right
 from calendar import monthrange
 from collections import namedtuple
 from datetime import date, datetime, timedelta
-from itertools import islice
+from itertools import count, islice
 
 Entry = namedtuple("Entry", "start end name where whole free sure")       # start, end: seconds since 1970. whole: all day. free: the time still counts as free. sure: False if its zone or its rule could not be read
 EPOCH, DAY = datetime(1970, 1, 1), 86400
 DAYS = "MO TU WE TH FR SA SU".split()
 LONG = 3660                 # days one entry can last
 MANY, MOST = 50000, 3000    # steps of one rule at most, and times it gives. Strangers can put an invitation into a calendar, and none of them may keep this busy
+CROWDED = 96                # times that a rule gives for one day at most: every quarter of an hour
+TURNS = 10000               # steps of all rules of one zone together. Outlook's begin in 1601 and need about 450 each
 WANTED = {b"BEGIN", b"END", b"UID", b"DTSTART", b"DTEND", b"DURATION", b"RRULE", b"RDATE", b"EXDATE", b"RECURRENCE-ID", b"SUMMARY", b"LOCATION", b"STATUS", b"TRANSP", b"SEQUENCE", b"LAST-MODIFIED",
           b"ATTENDEE", b"X-WR-CALNAME", b"X-MICROSOFT-CDO-BUSYSTATUS", b"TZID", b"TZOFFSETFROM", b"TZOFFSETTO"}
 LINE = re.compile(r'([\w-]+)((?:;[^=:;"]+=(?:"[^"]*"|[^":;])*)*):(.*)', re.S)
@@ -84,17 +86,18 @@ class Own(Zone):
     """A zone as the file describes it: since when, or by which rule, its clocks change from one offset to another."""
 
     def __init__(self, changes):
-        for start, _, _, rule, _ in changes:            # one that cannot be read is found out here, where its zone is left out, and not at every later question about any day
-            rule and Rule(rule, start, None)
-        self.changes, self.known = changes, (None, [], [min(changes)[1]])         # until when it is worked out, when it changes, and the offsets. All three at once: two may ask at the same time
+        self.changes = [(start, old, new, rule and Rule(rule, start, lambda w, old=old: secs(w) - old), more) for start, old, new, rule, more in changes]        # a rule that cannot be read is found here, and not at the first question
+        self.known = (None, [], [min(changes)[1]])         # until when it is worked out, when it changes, and the offsets. All three at once: two may ask at the same time
 
     def offset(self, at):
         until, times, offsets = self.known
         if until is None or at > until:
-            until, all_ = at + 5 * 366 * DAY, set()
+            until, all_, left = at + 5 * 366 * DAY, set(), iter(range(TURNS))          # one number for all of them: a small file can hold hundreds of rules
             for start, old, new, rule, more in self.changes:
-                walls = [start, *more] + (list(Rule(rule, start, lambda w, old=old: secs(w) - old).walls(start, EPOCH + timedelta(seconds=until))) if rule else [])
+                walls = [start, *more] + (list(islice(rule.walls(start, EPOCH + timedelta(seconds=until), left), MOST)) if rule else [])
                 all_ |= {(secs(w) - old, new) for w in walls}
+            if next(left, None) is None:                # no farther than this, and never tried again
+                until = float("inf")
             self.known = until, times, offsets = until, [t for t, _ in sorted(all_)], offsets[:1] + [o for _, o in sorted(all_)]
         return offsets[bisect_right(times, at)]
 
@@ -122,13 +125,16 @@ class Rule:
 
     def __init__(self, text, start, stamp):
         p = dict(x.split("=", 1) for x in text.upper().replace(" ", "").split(";") if "=" in x)
-        numbers = lambda name: [int(x) for x in p.get(name, "").split(",") if x]
+        numbers = lambda name: sorted({int(x) for x in p.get(name, "").split(",") if x})
         self.start, self.stamp, self.freq = start, stamp, p["FREQ"]
         self.step = dict(YEARLY=0, MONTHLY=0, WEEKLY=7 * DAY, DAILY=DAY, HOURLY=3600, MINUTELY=60, SECONDLY=1)[self.freq]
         self.every, self.count, self.first = max(1, int(p.get("INTERVAL", 1))), int(p.get("COUNT", 0)), DAYS.index(p.get("WKST", "MO"))
         self.months, self.dates, self.yeardays, self.weeks, self.pick = map(numbers, ("BYMONTH", "BYMONTHDAY", "BYYEARDAY", "BYWEEKNO", "BYSETPOS"))
         self.hours, self.minutes, self.seconds = map(numbers, ("BYHOUR", "BYMINUTE", "BYSECOND"))
-        self.days = [(int(x[:-2] or 0), DAYS.index(x[-2:])) for x in p.get("BYDAY", "").split(",") if x]
+        self.days = sorted({(int(x[:-2] or 0), DAYS.index(x[-2:])) for x in p.get("BYDAY", "").split(",") if x})
+        listed = (*self.months, *self.dates, *self.yeardays, *self.weeks, *self.pick, *self.hours, *self.minutes, *self.seconds, *(n for n, _ in self.days))
+        if not 0 < self.step < DAY and len(self.hours or [0]) * len(self.minutes or [0]) * len(self.seconds or [0]) > CROWDED or any(abs(n) > 366 for n in listed):
+            raise ValueError("too much for one day")        # all of these are worked out before one of them is counted
         self.until = p.get("UNTIL", "")
         self.end = moment(self.until)[0] if self.until else None
 
@@ -138,21 +144,24 @@ class Rule:
             return False
         return wall.date() > self.end.date() if len(self.until) == 8 or not self.stamp else self.stamp(wall) > secs(self.end) if self.until[-1] == "Z" else wall > self.end
 
-    def walls(self, since, until):
-        """Its starts from one time on the wall to another. The first one is always the entry's own, also where the rule would not have it."""
-        s, n = self.start, 1
+    def walls(self, since, until, left=None):
+        """Its starts from one time on the wall to another. The first one is always the entry's own, also where the rule would not have it. left: the steps it may take, where several share them."""
+        s, n, made = self.start, 1, 0
         if since <= s <= until:
             yield s
         k = 0
         if not self.count and since > s:                # nothing has to be counted, so the years before are left out
             d = since - s
             k = max(0, ((since.year - s.year) * (12 if self.freq == "MONTHLY" else 1) + (since.month - s.month) * (self.freq == "MONTHLY") if not self.step else (d.days * DAY + d.seconds) // self.step) // self.every - 1)
-        for k in range(k, k + MANY):
+        for k, _ in zip(count(k), left or iter(range(MANY))):
             try:
                 began, all_ = self.period(k * self.every)
             except (OverflowError, ValueError):         # the year 10000
                 return
             if began > until:
+                return
+            made += len(all_)
+            if made > MANY:                             # also those count that are before the time he asked about
                 return
             all_ = sorted(set(all_))
             if self.pick:
@@ -171,7 +180,10 @@ class Rule:
         s, day = self.start, self.start.date()
         if 0 < self.step < DAY:
             w = s + timedelta(seconds=k * self.step)
-            return w, [w] if self.fits(w.date()) and w.hour in (self.hours or [w.hour]) and w.minute in (self.minutes or [w.minute]) else []
+            hour, second = self.step == 3600, self.step == 1               # what is smaller than the step is picked in it (every hour at :00 and :30), the rest has to fit
+            fits = self.fits(w.date()) and w.hour in (self.hours or [w.hour]) and (hour or w.minute in (self.minutes or [w.minute])) and (not second or w.second in (self.seconds or [w.second]))
+            return w - timedelta(seconds=(60 * w.minute + w.second) % self.step), [w + timedelta(minutes=m - w.minute, seconds=x - w.second) for m in hour and self.minutes or [w.minute]
+                                                                                   for x in not second and self.seconds or [w.second]] if fits else []
         if self.freq == "DAILY":
             first = day + timedelta(k)
             found = [first] if self.fits(first) else []
@@ -201,9 +213,10 @@ class Rule:
     def year(self, y):
         if self.weeks:                                  # week 1 is the one with January 4 in it
             begins = lambda y: date(y, 1, 4) - timedelta((date(y, 1, 4).weekday() - self.first) % 7)
-            a, b, want = begins(y), begins(y + 1), {d for _, d in self.days} or {self.start.weekday()}
-            starts = [a + timedelta(7 * (n - 1)) if n > 0 else b + timedelta(7 * n) for n in self.weeks if n]
-            return [d for x in starts if a <= x < b for d in (x + timedelta(i) for i in range(7)) if d.weekday() in want and d.month in (self.months or [d.month])]
+            want, starts = {d for _, d in self.days} or {self.start.weekday()}, []
+            for a, b in ((begins(z), begins(z + 1)) for z in (y - 1, y, y + 1)):           # the last days of December can be in week 1 of the next year, and the first of January in the last week of the one before
+                starts += [x for n in self.weeks if n for x in [a + timedelta(7 * (n - 1)) if n > 0 else b + timedelta(7 * n)] if a <= x < b]
+            return [d for x in starts for d in (x + timedelta(i) for i in range(7)) if d.year == y and d.weekday() in want and d.month in (self.months or [d.month])]
         if self.yeardays:
             a, b = date(y, 1, 1), date(y + 1, 1, 1)
             return [d for d in (a + timedelta(n - 1) if n > 0 else b + timedelta(n) for n in self.yeardays if n) if a <= d < b and self.fits(d)]
@@ -244,7 +257,7 @@ def told(text):
 
 def blocks(raw):
     """Every VEVENT, every VTIMEZONE and the calendar itself: name -> [(value, its parameters)]. What stands inside another one, such as an alarm with times of its own, does not get mixed up with it."""
-    raw = re.sub(rb"(?:\r\n?|\n)[ \t]", b"", raw)         # a long line goes on in the next. On the bytes, because some cut a letter in two
+    raw = re.sub(rb"(?:\r\n?|\n)[ \t]", b"", raw.removeprefix(b"\xef\xbb\xbf"))         # a long line goes on in the next. On the bytes, because some cut a letter in two
     open_, out = [], []
     for line in re.split(rb"[\r\n]+", raw):
         if re.split(rb"[;:]", line, maxsplit=1)[0].upper() not in WANTED:
@@ -275,15 +288,18 @@ class Calendar:
     def __init__(self, raw, here=None, mine=()):
         if b"BEGIN:VCALENDAR" not in raw[:2000].upper() or b"END:VCALENDAR" not in raw[-2000:].upper():
             raise NoCalendar
-        self.here, self.zones, self.odd, found = here or Here(), {}, 0, blocks(raw)
+        self.here, self.zones, self.odd, self.lost, found = here or Here(), {}, 0, set(), blocks(raw)          # lost: which of the series could not be worked out when somebody asked
         self.name = next((told(one(p.get("X-WR-CALNAME"))[0]) for kind, p, _ in found if kind == "VCALENDAR" and p.get("X-WR-CALNAME")), "")
         self.mine = {x.strip().casefold() for x in (*mine, self.name)} - {""}
         for kind, p, inner in found:
             if kind == "VTIMEZONE":
                 try:
-                    self.zones[one(p["TZID"])[0].strip()] = Own([(moment(one(x["DTSTART"])[0])[0], ahead(one(x["TZOFFSETFROM"])[0]), ahead(one(x["TZOFFSETTO"])[0]), one(x.get("RRULE"))[0],
+                    place = Own([(moment(one(x["DTSTART"])[0])[0], ahead(one(x["TZOFFSETFROM"])[0]), ahead(one(x["TZOFFSETTO"])[0]), one(x.get("RRULE"))[0],
                                                                   [moment(v)[0] for r, _ in x.get("RDATE", ()) for v in r.split(",")]) for _, x, _ in inner])
-                except (KeyError, ValueError, TypeError, AttributeError):
+                    place.offset(int(time.time()))
+                    if place.known[0] < float("inf"):   # else no clock on earth changes like that, and what it says is not certain
+                        self.zones[one(p["TZID"])[0].strip()] = place
+                except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
                     pass
         self.single, self.series, last = [], [], {}
         for n, (_, p, _) in enumerate(x for x in found if x[0] == "VEVENT"):
@@ -300,13 +316,27 @@ class Calendar:
             if again is not None:
                 moved.setdefault(uid, set()).add(again)
         gone = {uid for (uid, again), (_, p) in last.items() if again is None and one(p.get("STATUS"))[0].strip().upper() == "CANCELLED"}        # of one that he only declined he may still go to a single day
+        whole, later = {}, {}
         for (uid, again), (_, p) in last.items():
+            onward = again is not None and p["RECURRENCE-ID"][0][1].get("RANGE", "").upper() == "THISANDFUTURE"
             if uid in gone or self.off(p):
+                if onward:
+                    later.setdefault(uid, []).append((again, None))
                 continue
             try:
-                self.take(p, moved.get(uid, set()) if again is None else None)
+                x = self.take(p, moved.get(uid, set()) if again is None else None)
+                if again is None:
+                    whole[uid] = x
+                elif onward:
+                    later.setdefault(uid, []).append((again, x))
             except (ValueError, KeyError, TypeError, AttributeError, OverflowError):          # one odd entry must not take the others with it
                 self.odd += 1
+        for uid, turns in later.items():
+            if uid in whole:
+                try:
+                    self.turn(whole[uid], turns)
+                except (ValueError, OverflowError):
+                    self.odd += 1
         self.count = len(self.single) + len(self.series)
         self.names = {e.name for e in self.single} | {x["name"] for x in self.series}
 
@@ -342,18 +372,43 @@ class Calendar:
         if days * DAY + more > LONG * DAY:
             raise ValueError("ten years")
         free = one(p.get("TRANSP"))[0].strip().upper() == "TRANSPARENT" or one(p.get("X-MICROSOFT-CDO-BUSYSTATUS"))[0].strip().upper() == "FREE"
-        x = dict(wall=wall, place=place, days=days, more=more, name=told(one(p.get("SUMMARY"))[0]), where=told(one(p.get("LOCATION"))[0]), whole=whole, free=free, sure=sure, skip=set(), extra=[], rule=None)
+        x = dict(wall=wall, place=place, of=place, shift=timedelta(0), first=datetime.min, last=datetime.max, days=days, more=more, name=told(one(p.get("SUMMARY"))[0]), where=told(one(p.get("LOCATION"))[0]), whole=whole, free=free, sure=sure, skip=set(), extra=[], rule=None)
         if moved is None or not (p.get("RRULE") or p.get("RDATE")):
-            return self.single.append(self.entry(x, wall))
+            self.single.append(self.entry(x, wall))
+            return x
         x["skip"] = moved | {self.day(v, q) for r, q in p.get("EXDATE", ()) for v in r.split(",") if v.strip()}
         if whole:                                       # Outlook writes these as midnight somewhere
             x["skip"] |= {moment(v)[0].date() for r, _ in p.get("EXDATE", ()) for v in r.split(",") if v.strip()}
-        x["extra"] = [w if whole else place.wall(self.place(v, q)[0].stamp(w)) for r, q in p.get("RDATE", ()) for v in r.split(",") if v.strip() for w in [moment(v)[0]]]
+        for v, q in ((v, q) for r, q in p.get("RDATE", ()) for v in r.split(",") if v.strip()):
+            v, _, long = v.partition("/")               # "start/end" or "start/how long": a day more that has a length of its own
+            w, own = moment(v)[0], {}
+            if not whole:
+                start = self.place(v, q)[0].stamp(w)
+                w = place.wall(start)
+                if long:
+                    own = dict(zip(("days", "more"), lasting(long) if "P" in long.upper() else (0, max(0, self.place(long, q)[0].stamp(moment(long)[0]) - start))))
+                    if own["days"] * DAY + own["more"] > LONG * DAY:
+                        raise ValueError("ten years")
+            x["extra"].append((w, own))
         try:
             x["rule"] = Rule(p["RRULE"][0][0], wall, None if whole else place.stamp) if p.get("RRULE") else None
         except (KeyError, ValueError, AttributeError):  # at least its first day is known
             x["sure"] = False
         self.series.append(x)
+        return x
+
+    def turn(self, x, turns):
+        """"This one and all that follow" were changed: the series ends there, and goes on as another one. turns: from which start on, and the entry that says how, or None if they are cancelled."""
+        if not x["rule"] and not x["extra"]:
+            return
+        for wall, y in sorted(((x["of"].wall(at) if isinstance(at, int) else datetime.combine(at, x["wall"].time()), y) for at, y in turns), key=lambda t: t[0]):
+            if y and abs(y["wall"] - wall) > timedelta(LONG):
+                raise ValueError("ten years")
+            x["last"] = wall
+            x = {**x, "first": wall, "last": datetime.max}
+            if y:
+                x.update({k: y[k] for k in ("place", "days", "more", "name", "where", "whole", "free", "sure")}, shift=y["wall"] - wall)
+                self.series.append(x)
 
     @staticmethod
     def entry(x, wall):
@@ -363,15 +418,25 @@ class Calendar:
         midnight = x["whole"] or end - start >= DAY and not (wall.hour or wall.minute) and not (end - start) % DAY
         return Entry(start, end, x["name"], x["where"], midnight, x["free"], x["sure"])
 
+    def times(self, x, since, until):
+        """When one series is on between these two moments."""
+        place, room, shift, out = x["place"], timedelta(x["days"] + 1, x["more"]), x["shift"], []          # shift: how far these were moved from where the rule has them
+        a, b = place.wall(since) - room - shift, place.wall(until) + timedelta(1) - shift
+        walls = dict.fromkeys(islice(x["rule"].walls(a, b), MOST) if x["rule"] else [x["wall"]], {}) | {w: own for w, own in x["extra"] if a - timedelta(own.get("days", 0), own.get("more", 0)) <= w <= b}
+        for w, own in walls.items():
+            if not x["first"] <= w < x["last"]:
+                continue
+            e = self.entry({**x, **own} if own else x, w + shift)
+            if e.start < until and (e.end > since or e.start >= since) and w.date() not in x["skip"] and (not x["skip"] or x["of"].stamp(w) not in x["skip"]):
+                out.append(e)
+        return out
+
     def between(self, since, until):
         """Everything that is on at some time between these two moments."""
         out = [e for e in self.single if e.start < until and (e.end > since or e.start >= since)]
-        for x in self.series:
-            place, room = x["place"], timedelta(x["days"] + 1, x["more"])
-            a, b = place.wall(since) - room, place.wall(until) + timedelta(1)
-            walls = set(w for w in x["extra"] if a <= w <= b) | set(islice(x["rule"].walls(a, b), MOST) if x["rule"] else [x["wall"]])
-            for w in walls:
-                e = self.entry(x, w)
-                if e.start < until and (e.end > since or e.start >= since) and w.date() not in x["skip"] and e.start not in x["skip"]:
-                    out.append(e)
+        for n, x in enumerate(self.series):
+            try:
+                out += self.times(x, since, until)
+            except (ValueError, KeyError, TypeError, AttributeError, OverflowError):          # the others are still told, and he hears that one is missing
+                self.lost.add(n)
         return sorted(out, key=lambda e: (e.start, not e.whole, e.end, e.name))

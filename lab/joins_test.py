@@ -21,6 +21,7 @@ class Range:
     def __init__(r, box, a, b): r.box, r.a, r.b = box, a, b
     def Clone(r): return Range(r.box, r.a, r.b)
     def GetText(r, most): t = r.box.text[r.a:r.b]; return t if most < 0 else t[:most]
+    def GetEnclosingElement(r): return Fake(CurrentFrameworkId="Win32")
     def MoveEndpointByUnit(r, end, unit, by):
         at = max(0, min(len(r.box.text), (r.b if end else r.a) + by))
         if end: r.b = at; r.a = min(r.a, at)

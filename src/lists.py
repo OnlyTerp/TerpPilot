@@ -26,18 +26,20 @@ APPS = re.compile(r"(?i)todoist|microsoft to[ -]do|any\.do|ticktick|trello|asana
 
 # ---- how he says it ----------------------------------------------------------
 rule = lambda pattern: re.compile(pattern, re.I)
-HEAD = rule(reflex.START.pattern.removesuffix(" )+") + r"[\s,.!?]+)+")         # the same politeness as everywhere, with the commas it was written down with
-TAIL = rule(r"(?:[\s,]+(?:please|thanks|thank you|for me|right now|now|too|as well|real quick|bro|man|dude|terp))*[\s,.!?]*$")
+HEAD = rule(reflex.START.pattern.removesuffix(" )+") + r"[\s,.!?]++)+")         # the same politeness as everywhere, with the commas it was written down with
+WISH = rule(r"^(?:i(?: really)? (?:need|want|would like) to|i'd like to|can we|could we|we need to|let me) (?=(?:add|put|take|cross|remove)\b)")
+TAIL = rule(r"(?:[\s,]++(?:please|thanks|thank you|cheers|for me|right now|now|too|as well|real quick|bro|man|dude|terp))*[\s,.!?]*$")
 _W = r"(?!(?:to|on|off|in|from|and|or|of|with|my|our|the|a|an|this|that|your|new)\b)[\w'-]+"
 NAME = rf"(?P<name>to[ -]?dos?|{_W}(?: {_W}){{0,2}})"
 LIST = rf"(?:(?P<whose>my|our|the|that)(?: new)? (?:{NAME} )?(?:check)?list|(?:my|our) (?P<alone>to[ -]?dos?|tasks|groceries|notes))"
 IT = r"(?P<it>it|them)"
 FIRST = dict(first=0, second=1, third=2, fourth=3, fifth=4, last=-1)
-ADD = [rule(rf"(?:add|put|write|get|stick|throw|include)(?: down)? (?P<items>.+?),? (?:down )?(?:to|on|onto|in) {LIST}(?:[,.;]? (?:and also|and|also|plus) (?P<more>.+))?"),
+ADD = [rule(rf"(?:add|put|write|get|stick|throw|pop|chuck|include)(?: down)? (?P<items>.+?),? (?:down )?(?:to|on|onto|in) {LIST}(?:[,.;]? (?:and also|and|also|plus) (?P<more>.+))?"),
        rule(rf"(?:to|on|in) {LIST}[,:]? (?:add|put|write)(?: down)? (?P<items>.+)")]
 START = rule(rf"(?:make|start|create|begin)(?: me)? an?(?: new)? {NAME} list(?: with|:|,? and (?:add|put)(?: on it)?) (?P<items>.+)")
 MORE = rule(r"add (?P<items>.+)")
 OFF = rule(rf"(?:take|cross|tick|check|scratch|strike|remove|delete|drop|erase)(?: off| out)? (?P<items>.+?) (?:off|from|out of|on)(?: of)? {LIST}")
+LOOKS = rule(r"(?:check|drop) (?!off\b|out\b).* on (?:my|our|the|that)\b.*")         # "check the price of milk on my list" looks, and "drop milk on my list" adds: neither takes it off
 OFF_IT = [rule(r"(?:take|cross|tick|check|scratch|strike) off (?P<items>.+)"), rule(r"(?:take|cross|tick|check|scratch|strike|remove|delete|drop) (?P<items>.+?)(?: off| from it)")]
 CLEAR = rule(rf"(?:clear|empty|wipe|erase|reset|delete|get rid of|throw away)(?: out)?(?: (?:all|everything)(?: (?:on|from|off|of))?)? {LIST}")
 _BACK = r"(?: (?:back|to me|out|out loud|aloud|again|so far))*"
@@ -71,24 +73,39 @@ POLITE = rule(r"(?<!\bsay)(?<!\bsaying)(?<!\bsays)(?<!\bword)(?<!\bis)(?<!\band)
 LOOSE = rule(r"\b(?:this|that|these|those|here|there|it|them|they|no|wait|actually|i mean|sorry|never ?mind|selected|highlighted|marked|the list|my list|(?:my|our|the) [\w-]+ list|my notes)\b|\?|"
              r"^(?:all |all of )?(?:the )?(?:ingredients?|rest|same|stuff|things?|something|anything|everything|whatever|what|all|which|who|how|items?|(?:(?:an?|another|one|two|three|a few|a couple(?: of)?|some|\d+) )?(?:(?:more|new|other) )*(?:items?|things?|tasks?|entry|entries)$|following$|nothing|on|an? (?:poem|e-?mail|letter|message|story|song|joke))\b|^(?:add|put|take|remove)\b|(?:^|\band )(?:go|switch|jump|return|scroll|move)(?: back| over)?$|"
              rf"^(?:some |{'|'.join([*reflex.NUMBERS, *reflex.TENS])}|\d)*\s*(?:more)?$")
+# On a shopping list: "milk but not eggs", "milk or cream", "milk back", "a star on the milk" are more than the names of things
+HEDGED = rule(r"\b(?:or|not|but|except|either|rather|instead|if|unless|whether|because)\b|\b(?:again|back|twice)$|(?<!-)\b(?:to|on|off|through|next to)\b(?!-)|^another\b(?! .* of )|"
+              # and written down without its commas, "milk eggs" is two things
+              r"\b(?:eggs|apples|bananas|onions|potatoes|tomatoes|carrots|lemons|oranges|grapes|avocados|cucumbers|mushrooms) (?!and\b|with\b|from\b|for\b|in\b)[^\W\d]|\bmilk (?:eggs|butter|cheese|apples|bananas|onions|potatoes|tomatoes)\b")
+# Something done to a thing that is on a list, or asked about it, is no new thing for it
+ABOUT = rule(r"^(?:up|me|rid of)\b|^(?:the )?(?:usual(?: stuff| things?)?|both|(?:first|second|third|last|other|next|another|same) (?:one|thing|item)s?)$|^(?:an? |the )?(?:deadline|due date|date|note|star|check ?mark|tick|comment|price|label|tag|priority|line)\b.* (?:to|on|next to|through|for)\b|"
+             r"^(?:a |the )?(?:prices?|cost|number|total|sum|summary|cheapest|most expensive)\b.*\b(?:of|things?|items?)\b")
 _LOOK = "red green white black brown yellow orange blue sweet sour hot cold mild spicy big small large fresh frozen dark light".replace(" ", "|")
-TWO = rule(r"\b(?:salt and (?:pepper|vinegar)|mac(?:aroni)? and cheese|half and half|peanut butter and jelly|ham and cheese|cream and onion|fish and chips|cookies and cream|black and decker|head and shoulders|ben and jerry'?s?|arm and hammer|"
-           rf"johnson and johnson|m and m'?s?|[a-z] and [a-z](?!')|profit and loss|(?:payable|receivable) and (?:payable|receivable)|health and safety|research and development|terms and conditions|pros and cons|ernst and young|gin and tonic|pork and beans|biscuits and gravy|dungeons and dragons|(?:{_LOOK}) and (?:{_LOOK})(?= \w))\b")
+TWO = rule((r"\b(?:salt and (?:pepper|vinegar)|mac(?:aroni)? and cheese|half and half|peanut butter and jelly|ham and cheese|cream and onion|fish and chips|cookies and cream|black and decker|head and shoulders|ben and jerry'?s?|arm and hammer|"
+           rf"johnson and johnson|m and m'?s?|[a-z] and [a-z](?!')|profit and loss|(?:payable|receivable) and (?:payable|receivable)|health and safety|terms and conditions|pros and cons|ernst and young|gin and tonic|pork and beans|biscuits and gravy|dungeons and dragons|(?:{_LOOK}) and (?:{_LOOK})(?= \w)|"
+           r"(?:cheese and onion|bread and butter)(?= (?:crisps?|chips|pies?|pasty|pasties|rolls?|pickles?|pudding)\b)|rum and raisin|research and development)\b").replace(" and ", " (?:and|&) "))
 # What is heard between the things in a kitchen: "add eggs, Emma sit down, and milk", "milk or cream", "milk, not cream". And a run without commas: "eggs milk cheese". Somebody has to think about those
 _FOOD = "(?:milk|bread|butter|cheese|yogh?urt|flour|sugar|coffee|juice|bananas|apples|onions|potatoes|tomatoes|chicken|rice|pasta|ham)"
 MIXED = rule(rf"\b(?:sit|get|come|calm|settle|lie|climb) (?:down|off|out|up|back|over|away)\b|\bor\b|\bnot\b|\b{_FOOD} eggs\b|\beggs {_FOOD}\b|\b{_FOOD} {_FOOD} {_FOOD}\b")
 FILLS = rule(r"^(?:(?:also|just(?! (?:for|right)\b)|please(?! and\b)|maybe|perhaps|like(?= (?:an?|some|\d+|two|three|four|five|six|ten)\b))\s+)+|(?:[\s,]+(?:back|again|as well|too|also|maybe))+$")          # "put milk back on my shopping list"
-DOER = rule(r"(?:accept|answer|apply|arrange|ask|bake|book|bring|build|buy|call|cancel|change|charge|check|clean|collect|cook|deliver|do|draft|drop|edit|email|empty|feed|fill|find|finish|fix|follow|get|give|go|hang|install|iron|keep|learn|look|mail|"
-            r"make|meet|message|mow|move|order|organize|pack|paint|pay|phone|pick|plan|post|practice|prepare|print|put|read|record|remind|renew|repair|replace|reply|return|review|schedule|sell|send|set|sign|start|stop|study|submit|take|talk|tell|"
-            r"test|text|throw|try|update|upload|vacuum|visit|walk|wash|water|wrap|write)\b")
+DOER = rule(r"(?:accept|answer|apply|arrange|ask|bake|book|bring|build|buy|call|cancel|change|charge|check|clean|collect|confirm|cook|defrost|delete|deliver|do|draft|drop|edit|email|empty|feed|fill|find|finish|fix|fold|follow|get|give|go|hang|install|iron|keep|learn|look|mail|"
+            r"make|meet|message|mop|mow|move|order|organize|pack|paint|pay|phone|pick|plan|post|practice|prepare|print|put|rake|read|record|refill|register|remind|renew|repair|replace|reply|return|review|schedule|sell|send|set|sign|start|stop|study|submit|sweep|take|talk|tell|"
+            r"test|text|throw|trim|try|unsubscribe|update|upload|vacuum|visit|walk|wash|water|wrap|write)\b")
 TITLES = rule(r"\b(?:movies?|films?|books?|songs?|music|albums?|shows?|series|games?|bands?)\b")     # "Fast and Furious" is one of them, "Alien and Dune" are two
 UNIT = (r"(?:bottles?|cans?|bags?|box(?:es)?|packs?|packets?|packages?|cartons?|jars?|loa(?:f|ves)|pounds?|lbs?|kilos?|kilograms?|kg|grams?|g|liters?|litres?|l|ml|gallons?|dozen|bunch(?:es)?|heads?|sticks?|rolls?|cups?|ounces?|oz|slices?|pieces?|"
         r"cases?|tubs?|tins?|bars?|sacks?|pints?|quarts?|six-?packs?|pairs?|sets?)")
 # "2 inch nails" and "9 am standup" are no two or nine of something: that number belongs to the name. "3 meters of rope" is an amount
 SIZE = (r"(?! ?(?:inch(?:es)?|mm|cm|km|m(?! and\b)|(?:milli|centi|kilo)?met(?:er|re)s?|miles?|feet|foot|ft|yards?|by|gauge|grit|ply|mg|watts?|volts?|amps?|gb|tb|gigabytes?|terabytes?|percent|degrees?|"
         r"am|pm|a\.m|p\.m|o'?clock|minutes?|mins?|hours?|days?|weeks?|months?|years?)\b(?! of\b))")
-AMOUNT = rule(rf"(?P<n>half a dozen|a dozen|a couple(?: of)?|an?(?= {UNIT}\b)|(?:\d+(?:[.,]\d+)?|{'|'.join([*reflex.NUMBERS, *reflex.TENS])}){SIZE})(?:(?P<more> more)?(?: (?P<unit>{UNIT})(?: of)?(?= ))?|(?P<short>kg|g|l|ml|oz|lbs?)(?: of)?) (?P<thing>.+)")
-WORTH = {"half a dozen": 6, "a dozen": 12, "a couple": 2, "a couple of": 2, "a": 1, "an": 1, **reflex.NUMBERS, **reflex.TENS}
+DOT = r"(?<!\b(?i:dr|mr|ms|st|mt))(?<!\b(?i:mrs))\."         # the end of a sentence, and not the one in "Dr. Pepper"
+_ONES = "|".join([*reflex.NUMBERS][1:10])
+_NUM = rf"(?:\d{{1,3}}(?:,\d{{3}})+(?![.,]?\d)|\d+(?:[.,]\d+)?|(?:{'|'.join(reflex.TENS)})[ -](?:{_ONES})\b|(?:{'|'.join(reflex.TENS)})(?![ -](?:{_ONES})\b)|{'|'.join(reflex.NUMBERS)})"
+HALF = rule(rf"\b(?:{_NUM}|an? {UNIT}) and a half\b")          # "two and a half pounds" and "a pound and a half", but "eggs and a half gallon of milk" are two things
+UNIT_HALF = rule(rf"an? (?P<unit>{UNIT}) and a half(?= of\b)")
+AMOUNT = rule(rf"(?P<n>half a dozen|a dozen|a couple(?: of)?|(?:half )?an?(?= {UNIT}\b)|{_NUM}(?: and a half)?(?! and a half\b){SIZE})(?:(?P<more> more)?(?: (?P<unit>{UNIT})(?: of)?(?= ))?|(?P<short>kg|g|l|ml|oz|lbs?)(?: of)?) (?P<thing>.+)")
+WORTH = {"half a dozen": 6, "a dozen": 12, "a couple": 2, "a couple of": 2, "a": 1, "an": 1, "half a": .5, "half an": .5, **reflex.NUMBERS, **reflex.TENS}
+ODD = {"loaves": "loaf", "knives": "knife", "leaves": "leaf", "halves": "half", "shelves": "shelf", "scarves": "scarf", "shoes": "shoe"}
+OTHERS = rule(r"(?:peanut|almond|cashew|cocoa|body) butter|(?:ice|shaving|hand|face) cream|cream cheese")      # "butter" is none of these
 SECRET = "that looks like a password, a key or a card number, and I never keep those"
 
 
@@ -109,18 +126,41 @@ def things(n):
 
 
 def single(word):
-    if len(word) > 4 and word.endswith("ies"):
-        return word[:-3] + "y"
+    if word in ODD:
+        return ODD[word]
+    if len(word) > 4 and (m := re.search(r"ies?$", word)):          # berries and berry, and cookies and cookie as well
+        return word[:m.start()] + "y"
     return word[:-2] if len(word) > 4 and re.search(r"(?:ch|sh|x|ss|o)es$", word) else word[:-1] if len(word) > 3 and re.search(r"[^su']s$", word) else word
+
+
+def worth(said):
+    """"Twenty-four" is 24, "two and a half" is 2.5."""
+    said, half = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", said.casefold().replace("-", " ")), 0          # "1,000 g" is a thousand
+    if said not in WORTH and said.endswith(" and a half"):
+        said, half = said.removesuffix(" and a half"), .5
+    return (WORTH[said] if said in WORTH else sum(WORTH[w] for w in said.split()) if said[0].isalpha() else float(said.replace(",", "."))) + half
+
+
+SHORT = {"kg", "g", "l", "ml", "oz", "dozen"}         # these are the same for one and for many
+
+
+def many(word):
+    return word if word in SHORT else next((more for more, x in ODD.items() if x == word), word + ("es" if re.search(r"(?:x|ch)$", word) else "s"))
+
+
+def even(item):
+    """"A pound and a half of flour" is 1.5 pounds of flour, so that it can be counted."""
+    m = UNIT_HALF.match(item)
+    return f"1.5 {many(single(m['unit'].casefold()))}{item[m.end():]}" if m else item
 
 
 def amount(item):
     """How many, of what kind, more of it or not, and of what: "two bottles of milk" is 2, bottle, False, milk."""
-    m = AMOUNT.fullmatch(item)
+    m = AMOUNT.fullmatch(even(item))
     if not m:
         return None, "", False, item
-    said = m["n"].casefold()
-    return WORTH.get(said) or float(said.replace(",", ".")), single((m["unit"] or m["short"] or "").casefold()), bool(m["more"]), m["thing"]
+    unit = single((m["unit"] or m["short"] or "").casefold())
+    return worth(m["n"]), "lb" if unit == "lbs" else unit, bool(m["more"]), m["thing"]
 
 
 def key(item):
@@ -138,13 +178,25 @@ def merged(old, new):
         return new
     if n is None:
         return without(new)
-    return f"{n + m:g}{new[re.search(r'(?i) more', new).end():]}" if unit == kind else None
+    if unit != kind:
+        return None
+    old, new = even(old), even(new)
+    tail = old[AMOUNT.fullmatch(old).end("n"):] if n > 1 else new[re.search(r"(?i) more", new).end():]          # "2 pounds" and one more pound are 3 pounds
+    if n <= 1 and m <= 1 < n + m and len(unit) > 2 and unit != "dozen" and (w := tail.split()[0].casefold()) == unit:         # and a loaf and one more are 2 loaves
+        tail = tail.replace(tail.split()[0], many(w), 1)
+    return f"{n + m:g}{tail}"
 
 
 def less(old, want):
     """"Take two eggs off", when there are 12, leaves 10 eggs. None when all of it is meant."""
-    (n, unit, _, _), (m, kind, _, _), at = amount(old), amount(want), AMOUNT.fullmatch(old)
-    return f"{n - m:g}{old[at.end('n'):]}" if n and m and n > m and unit == kind else None
+    (n, unit, _, _), (m, kind, _, _), at = amount(old), amount(want), AMOUNT.fullmatch(even(old))
+    if not (n and m and n > m and unit == kind):
+        return None
+    tail = even(old)[at.end("n"):]
+    if n - m == 1 and unit and at["unit"]:                      # 1.5 pounds without half a pound are 1 pound
+        first, last = (x - at.end("n") for x in at.span("unit"))
+        tail = tail[:first] + unit + tail[last:]
+    return f"{n - m:g}{tail}"
 
 
 def without(item):
@@ -155,6 +207,7 @@ def without(item):
 def clean(item, shop=False):
     item = re.sub(r"^(?:[-*•#]+ |\[[ xX]?\] )+", "", one(item)).strip(" ,;:").rstrip(".!")
     if shop:
+        item = re.sub(rf"(?i)^another (?:({_NUM})|(?={UNIT}\b))(?= ?\w)", lambda m: f"{m[1] or 'one'} more" + " " * (not m[1]), item)       # "another 2 eggs" are 2 more
         item = re.sub(r"(?i)^(?:some more|some|the|buy|get)\s+(?=\w)", "", item)
         if not AMOUNT.fullmatch(item) and not re.match(r"(?i)a (?:lot|few|couple|dozen|half)\b", item):
             item = re.sub(r"(?i)^an?\s+(?!and\b)(?=\w)", "", item)
@@ -163,21 +216,28 @@ def clean(item, shop=False):
 
 def pieces(text, name):
     """The things in "milk, two bottles of wine and salt and pepper", or None when that is not certain."""
-    text = one(re.sub(r"(?i)(?:^|[\s,]+)\b(?:um+|uh+|uhm|hmm)\b,?", " ", text), 4000).strip(" ,.;:!")
+    text = one(re.sub(r"(?i)(?:^|[\s,]++)\b(?:um+|uh+|uhm|hmm)\b,?", " ", text), 4000).strip(" ,.;:!")
     shop = name == SHOPPING
     text = re.sub(r",\s*please\s*,", ",", POLITE.sub("", text), flags=re.I)
-    if not text or LOOSE.search(text) or shop and MIXED.search(text) or TITLES.search(name) and re.search(r"(?i)\band\b", text):
+    chore = re.sub(r"(?i)^(?:take|put)(?= )(?!.* (?:off|on)\b)", "do", text) if name == TODO else text      # "take out the trash" is a thing to do
+    if not text or LOOSE.search(chore) or shop and MIXED.search(text) or TITLES.search(name) and re.search(r"(?i)\band\b", text):
         return None
     if name == NOTES:
         return [cap(text)]
+    if ABOUT.search(text):
+        return None
     if shop:                                    # he paused, and it was written down as sentences: "Milk. Eggs."
-        text = re.sub(r"\.\s+[A-Z](?=[a-z])", lambda m: m[0].lower(), text)
-    hold = TWO.sub(lambda m: re.sub(r"(?i) and ", "\0", m[0]), text)
-    gap = r"(?:\s*[,;]\s+(?:and (?:also |then )?|also |then |plus )?" + r"|\.\s+(?:and |also )*" * shop + r"|\s+(?:and(?: also| then)?|plus|as well as)\s+)"
+        text = re.sub(DOT + r"\s+[A-Z](?=[a-z])", lambda m: m[0].lower(), text)
+    hold = text
+    for both in (TWO, HALF):
+        hold = both.sub(lambda m: re.sub(r"(?i) and ", "\0", m[0]).replace(" & ", "\1"), hold)
+    gap = r"(?:\s*[,;]\s+(?:and (?:also |then )?|also |then |plus )?" + ("|" + DOT + r"\s+(?:and |also )*") * shop + r"|\s+(?:and(?: also| then)?|plus|as well as)\s+)" + r"|\s+&\s+(?=(?-i:[a-z\d]))" * shop         # "milk & eggs", but "Procter & Gamble"
     if not shop and DOER.match(hold):
         gap += rf"(?={DOER.pattern})"           # "call mom and dad, and pay the rent" are two things to do
-    out = [clean((FILLS.sub("", x) if shop else x).replace("\0", " and "), shop) for x in re.split(gap, hold, flags=re.I)]
-    if not all(out) or any(map(LOOSE.search, out)) or shop and any(len(x.split()) > 4 and " of " not in x for x in out):
+    out = [clean(FILLS.sub("", x) if shop else x, shop) for x in re.split(gap, hold, flags=re.I)]
+    many = shop and any(HEDGED.search(x) or len(amount(x)[3].split()) > 4 and " of " not in x for x in out)
+    out = [x.replace("\0", " and ").replace("\1", " & ") for x in out]
+    if not all(out) or any(LOOSE.search(x) or ABOUT.search(x) for x in (out[1:] if chore != text else out)) or many:
         return None                             # "milk eggs bread cheese butter ham": somebody has to think about where one ends
     return out
 
@@ -317,7 +377,7 @@ class Lists:
         near = self.recent()
         if len(said) > 1500 or not (near or MENTION.search(said)):
             return None
-        text = HEAD.sub("", one(said, 1500).replace("’", "'"))
+        text = WISH.sub("", HEAD.sub("", one(said, 1500).replace("’", "'")))
         step = self.dictated(text) or self.meant(TAIL.sub("", text), near)
         if not step or step.get("list") and self.elsewhere(step["list"], window, not near and bool(BARE.search(text))):
             return None
@@ -357,6 +417,8 @@ class Lists:
                 if name is None or ("buy" in got or act == "open") and not (name and self.path(name).exists()):
                     return None
                 return dict(act=act, list=name, count="count" in got)
+        if LOOKS.fullmatch(text):
+            return None
         if m := OFF.fullmatch(text) or near and first(OFF_IT, text):
             name = self.which(m) if m.re is OFF else near
             if re.fullmatch(r"(?i)(?:everything|all(?: of (?:it|them)| (?:the )?(?:items|things))?|the whole thing)", m["items"]):
@@ -368,7 +430,7 @@ class Lists:
             name, to = self.which(m) if m.re in CHANGE else near, clean(m["to"], True)
             old = name and self.hits(name, m.groupdict().get("items") or amount(to)[3])
             just = AMOUNT.fullmatch(to + " x")
-            if not old or len(old) > 1 or not (just and just["thing"] == "x") and LOOSE.search(to):
+            if not old or len(old) > 1 or m.groupdict().get("items") and not self.meets(name, m["items"], old[0]) or not (just and just["thing"] == "x") and LOOSE.search(to):
                 return None
             if just and just["thing"] == "x":       # "change the eggs to 12"
                 to += " of " * bool(just["unit"] or just["short"]) or " "
@@ -388,7 +450,7 @@ class Lists:
             return dict(act="add", list=name, items=got + rest) if got and rest is not None else None
         if self.recent(AGAIN) == SHOPPING and (m := MORE.fullmatch(text)):
             got = pieces(m["items"], near) or []        # "add bread", right after it. Not "add a row": that is about the window
-            other = re.search(r"(?i)\b(?:row|column|cell|caption|subtitle|chart|table|graph|music|sound|voice|effect|filter|layer|border|bold|italic|mode|colou?r|button|section|paragraph|heading|header|footer|formula|bookmark|extension|window|person|people|member|comment|tab|page|photo|picture|image|friend|note|event|file|folder|filter|link|contact|account|user|song|video|title|text|line|slide|reminder|timer|to|in|on|at|cart|basket|bag)s?\b", m["items"])
+            other = re.search(r"(?i)\b(?:row|column|cell|caption|subtitle|chart|table|graph|music|sound|voice|effect|filter|layer|border|bold|italic|mode|colou?r|button|section|paragraph|heading|header|footer|formula|bookmark|extension|window|person|people|member|comment|tab|page|photo|picture|image|friend|note|event|file|folder|filter|link|contact|account|user|song|video|title|text|line|slide|reminder|timer|to|in|on|at|cart|basket|bag|contrast|brightness|shadow|blur|emoji|password|meeting|appointment|me|us|him|her)s?\b", m["items"])
             if got and not other and not any(len(x.split()) > 4 or words.has_order(x) or DOER.match(x) for x in got):
                 return dict(act="add", list=near, items=got)
         return None
@@ -399,12 +461,22 @@ class Lists:
         same = [x for x in have if x.casefold() == one(want).casefold()] or [x for x in have if key(x) == wanted]
         return list(dict.fromkeys(same or [x for x in have if set(wanted) <= set(key(x))]))
 
+    def meets(self, name, want, entry):
+        """Is it certainly this one? "Milk" is "oat milk", but on a shopping list "egg" may not be "egg noodles", nor "pepper" "salt and pepper"."""
+        wanted, there = key(clean(want, True)), key(re.split(r"(?i) (?:for|from|with|in) | \(|, ", entry)[0])
+        return name != SHOPPING or one(want).casefold() == entry.casefold() or wanted == key(entry) or wanted[-1] == there[-1] and "and" not in there and not OTHERS.fullmatch(" ".join(there))
+
     def found(self, name, said):
         """What is to go: the things he names, one by one, or "the last one"."""
         if m := re.fullmatch(rf"(?i)the ({'|'.join(FIRST)})(?: (?:one|item|thing|entry|note))?", said):
             have, n = self.items(name), FIRST[m[1].casefold()]
             return [have[n]] if len(have) > n and have else None
-        return None if LOOSE.search(said) or re.match(r"(?i)(?:the )?(?:first|last|next|other|top|bottom)\b", said) else [said] if self.hits(name, said) else pieces(said, name)
+        return None if LOOSE.search(said) or re.match(r"(?i)(?:the )?(?:first|last|next|other|top|bottom)\b", said) or re.match(r"(?i)number (?:\w+)$", said) else [said] if self.hits(name, said) else self.apart(name, said) or pieces(said, name)
+
+    def apart(self, name, said):
+        """"Take salt and pepper off", when they stand there as two."""
+        two = re.split(r"(?i) (?:and|&) ", said)
+        return two if len(two) == 2 and all(any(key(x) == key(clean(want, True)) for x in self.items(name)) for want in two) else None
 
     # ---- doing it ----------------------------------------------------------------
     def serve(self, step, window=None):
@@ -483,6 +555,8 @@ class Lists:
                 continue
             if len(hit) > 1:
                 return f"There is {listed(hit[:5])} on {self.his(name)}. Say which one."
+            if hit and sure and not self.meets(name, want, hit[0]):
+                return f"There is no {clean(want, True)} on {self.his(name)}, only {hit[0]}. Say that if you mean it."
             (gone if hit else missing).extend(hit or [want])
         gone = list(dict.fromkeys(gone))
         if not gone and not fewer:

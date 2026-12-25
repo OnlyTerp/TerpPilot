@@ -60,11 +60,11 @@ function Update-Path {      # a program that was installed a moment ago is not o
     $all = (@([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User'), $env:Path) -join ';') -split ';'
     $env:Path = ($all | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') } | Select-Object -Unique) -join ';'
 }
-function Get-Program($id, $name, [string[]]$More) {
+function Get-Program($id, $name, [string[]]$More, [string[]]$Always) {
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { return }
     if (-not (Ask-Yes "$name is missing. Install it with winget?")) { return }
-    winget install -e --id $id --accept-source-agreements --accept-package-agreements @More | Out-Host
-    if ($LASTEXITCODE -ne 0 -and $More) { winget install -e --id $id --accept-source-agreements --accept-package-agreements | Out-Host }
+    winget install -e --id $id --accept-source-agreements --accept-package-agreements @More @Always | Out-Host
+    if ($LASTEXITCODE -ne 0 -and $More) { winget install -e --id $id --accept-source-agreements --accept-package-agreements @Always | Out-Host }
     Update-Path
 }
 function Get-File($url, $to) {
@@ -174,7 +174,7 @@ $good = $false
 if ((Test-Path -LiteralPath $Py) -and -not (Test-Path -LiteralPath $Half)) { $null = & $Py -c 'import pip' 2>$null; $good = $LASTEXITCODE -eq 0 }
 if (-not $good) {
     $found = Find-Python
-    if (-not $found) { Get-Program 'Python.Python.3.11' 'Python 3.11' @('--scope', 'user'); $found = Find-Python }
+    if (-not $found) { Get-Program 'Python.Python.3.11' 'Python 3.11' @('--scope', 'user') @('--architecture', 'x64'); $found = Find-Python }          # on a Snapdragon PC winget would take the one for ARM, for which not all packages are made
     if (-not $found) { Stop-Here "Python 3.11 is needed, next to any other Python you have. Get the 'Windows installer (64-bit)' from https://www.python.org/downloads/release/python-3119/, click Install Now (no administrator needed), then run this again." }
     if (Test-Path -LiteralPath $Venv) { Say 'Its own Python was cut off halfway, or the one it came from is gone. Making it again' } else { Say 'Making a Python of its own, in .venv' }
     & $found -m venv --clear $Venv
@@ -229,11 +229,11 @@ if ($uses -contains 'ears') {
         if ($uses -contains 'home' -and $mb -ge 6000 -and $mb -lt 14000) { Say 'Speech recognition'; Note "Your card has $([Math]::Round($mb / 1024)) GB, and the model needs all of it. So the processor does the hearing. -Gpu on changes that." }
         elseif ($mb -ge 6000) { Say 'Speech recognition'; $card = Ask-Yes 'Hear with your NVIDIA card? More accurate, about 1.3 GB more to download and 2.5 GB of its memory' }
     }
-    if (-not (Test-Path "$env:SystemRoot\System32\msvcp140_1.dll")) {        # speech recognition is built with it, and a new Windows does not have it
-        Say "Microsoft's Visual C++ runtime: speech recognition needs it"
-        Get-Program 'Microsoft.VCRedist.2015+.x64' "Microsoft's Visual C++ runtime"
-        if (-not (Test-Path "$env:SystemRoot\System32\msvcp140_1.dll")) { Warn 'Not there yet. If the check at the end cannot load speech recognition, install https://aka.ms/vs/17/release/vc_redist.x64.exe' }
-    }
+}
+if (-not (Test-Path "$env:SystemRoot\System32\msvcp140_1.dll")) {        # speech recognition is built with it, and a new Windows does not have it. With typing only as well: its package comes along, and the voice can be switched on later
+    Say "Microsoft's Visual C++ runtime: speech recognition needs it"
+    Get-Program 'Microsoft.VCRedist.2015+.x64' "Microsoft's Visual C++ runtime"
+    if (-not (Test-Path "$env:SystemRoot\System32\msvcp140_1.dll")) { Warn 'Not there yet. If the check at the end cannot load speech recognition, install https://aka.ms/vs/17/release/vc_redist.x64.exe' }
 }
 
 # ---- and now everything that takes time ----
@@ -282,6 +282,11 @@ if ($have -ne $want) {          # an update may ask for a newer one, for its sec
     if (Test-Path -LiteralPath "$electron\dist\electron.exe") { Note 'done' }
     else { Note 'Not there. TerpPilot opens in Edge instead: it works, but without drawing on the screen. install.cmd -Keep tries again.' }
 }
+
+# What came along and nobody here loads, about 70 MB: the windows' own menus in 50 languages, and OpenCV's reader for video files. If one stays, that is no harm
+Get-ChildItem -LiteralPath "$electron\dist\locales" -Filter '*.pak' -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'en-US.pak' } | Remove-Item -Force -ErrorAction SilentlyContinue
+Get-ChildItem -LiteralPath (Join-Path $Venv 'Lib\site-packages\cv2') -Filter 'opencv_videoio_ffmpeg*.dll' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+try { & $Py -m compileall -q -x node_modules (Join-Path $Root 'src') 2>&1 | Out-Null } catch {}           # or the first start does it, while he waits
 
 $env:CODEX_NON_INTERACTIVE = '1'        # or its installer asks whether to start Codex right away
 foreach ($who in $get) {
@@ -332,7 +337,9 @@ Say 'Health check'
 & $Py (Join-Path $Root 'src\doctor.py')
 $ok = $LASTEXITCODE         # 0 all there, 2 only a sign-in is missing
 Write-Host ''
-if ($ok -eq 0) { Write-Host '  Ready. Start it with the icon or start.cmd, then press Ctrl+Alt+L and talk.' -ForegroundColor Green }
+$voice = "$(& $Py -c 'import sys; sys.path.insert(0, sys.argv[1]); import parts; print(parts.read()[sys.argv[2]][sys.argv[3]])' (Join-Path $Root 'src') voice use 2>$null)"
+$first = $(if ($voice -eq 'none') { 'Ctrl+Alt+K and type' } else { 'Ctrl+Alt+L and talk' })
+if ($ok -eq 0) { Write-Host "  Ready. Start it with the icon or start.cmd, then press $first." -ForegroundColor Green }
 elseif ($ok -eq 2) { Write-Host '  Ready, except for signing in. Start it with the icon or start.cmd, and click Sign in.' -ForegroundColor Green }
 else {
     Write-Host '  Almost. Do what stands behind FIX above. It can be repeated as often as you like.' -ForegroundColor Yellow

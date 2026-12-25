@@ -1,342 +1,366 @@
-"""One box of a form, and how what is said into it is written: "sam dot lee at example dot com" is sam.lee@example.com where the box is called "Email".
+"""Routines with more than one blank: "send update to Sam about the launch" fills {who} and {topic}.
 
-What a box is called comes from the page, so it is only ever compared with the lists below. It can pick one of FORMS and nothing else: it causes no step, is never
-typed, and never reaches a model. Even a wrong pick does little: an address, a number or a date is only rewritten when all that was said is one.
+    names(steps)                    the blanks in these steps, in the order they come
+    fill(steps, values)             the steps with his words in them. rest="..." shows what is still open; without it an open blank is an error
+    heard(said, name, steps, raw)   the values in what he said, or None. Some may be missing, then missing() has the question
+    missing(steps, values)          that question, or ""
+    blank(steps, words)             the steps with words that change every time made into blanks
 
-  form()     the label and the role of a box -> the way it is written, or "" for a box like any other
-  put()      what was said, written that way
-  remark()   in a code editor: does the cursor stand in a comment, where people write sentences?
+{it} alone: "research mode for salt". If the name is an order of its own, the rest may come right behind it: "find recipe tiramisu", "message team
+lunch is ready". Not behind "open" and the like, because "open mail settings" is something else than "open mail". With several, the small word in front says which one is meant:
+the one in front of the blank in a step ("send it to {who}", "by {artist}"), or the one that goes with its name ({topic}: about). What it is
+helps too: a {time} holds a time, an {amount} a number, and {who} neither. Only a first blank that has no such word may come right behind the
+name: "play request Yellow by Coldplay". If what he said can be divided in two ways ("about the trip to Rome"), nothing is filled in here and the model decides.
 """
-import datetime
-from lazy import re
-from decimal import Decimal
+import re
 
-import tongue
+import amend
+import reflex
 import words
 
-FORMS = dict(email="an e-mail address in one piece, in small letters", people="addresses or names, no full stop at the end", contact="an e-mail address, a phone number or a name, no full stop at the end", web="a web address in one piece",
-             phone="a phone number in digits", user="a user name, no full stop at the end", number="a number in digits", amount="an amount in digits", date="a date, no full stop at the end", title="no full stop at the end",
-             tags="no full stop at the end", file="a file name, no full stop at the end", name="no full stop at the end", line="no full stop at the end", commit="no full stop behind the first line")
+BLANK = re.compile(r"\{(?!I[tT]\}|iT\})([A-Za-z]\w*(?: \w+){0,2})\}")          # {It} was never a blank
+AGAIN = re.compile(r"(?:\b([Tt]he|[Aa]n?|[Mm]y) )?" + BLANK.pattern)
+BEFORE = re.compile(r"(?:\b(\w+) )?(?:\b(\w+) )?$")
+PREPS = ("to", "for", "about", "with", "on", "called")
+MARKS = {*PREPS, "by", "from", "over", "at", "in", "into", "of", "as", "under", "until", "before", "after", "via", "saying", "named", "titled"}      # in front of a blank in a step they say which one is meant
+STRAY = MARKS - {"of", "as"} | {"till", "through", "using", "without", "per", "because"}      # inside a name or a place such a word began something else
+TITLES = {"called", "named", "titled", "by", "saying", ""}                     # behind these "Friday" is a title, not a day
+ARTICLES = {"the", "a", "an", "my"}
+IT = {"for", "on", "about", "with"}                                            # what habits.py takes in front of {it}
+WHO = "who whom person people name contact friend client customer recipient someone somebody team guest colleague".split()
+CLOCKS, DAYS = "time hour".split(), "day date month".split()
+WHEN = ["when", "deadline", *CLOCKS, *DAYS]
+WHERE = "where place city town country address".split()
+EDGES = {"start": "from", "origin": "from", "from": "from", "end": "to", "destination": "to"}
+TOPIC = "topic subject matter theme about reason".split()
+MONEY = "amount price sum cost total fee".split()
+COUNTS = "nights days weeks hours minutes seconds guests seats tickets copies count quantity".split()
+TEXT = "text message words body reply comment caption".split()
+MAKERS = "artist singer band author writer composer".split()
+GOES = {**dict.fromkeys(WHO, {"to"}), **dict.fromkeys(WHEN, {"on", "at"}), "deadline": {"by", "until", "on", "at"}, **dict.fromkeys(WHERE, {"to", "at", "in"}), **dict.fromkeys(TOPIC, {"about"}),
+        **{k: {v} for k, v in EDGES.items()}, **dict.fromkeys(MONEY, {"over", "of", "for"}), **dict.fromkeys(TEXT, {"saying"}), **dict.fromkeys(MAKERS, {"by"}), "language": {"in", "into", "to"},
+        "title": {"called"}, "to": {"to"}, "for": {"for"}, "with": {"with"}, "on": {"on"}, "called": {"called"}}
+MAYBE = {**dict.fromkeys(WHO, {"for", "with"}), **dict.fromkeys(WHEN, {"for"})}      # "for Sam about lunch" is clear, "for the launch" alone may be either
+TELLS = set("message text call phone ring email mail dm ping tell ask invite write notify".split())       # behind these stands a person
+BRIEF = {*WHO, *WHEN, *WHERE, *EDGES, *MONEY, *COUNTS, *MAKERS, "to", "number", "app", "language"}       # these have no "about" or "to" inside them, a topic can
+POLITE = r"(?:(?:hey|hi|ok|okay|alright|um|uh|er|please|terp ?pilot|terp|(?:can|could|would|will) you|now|let's|lets|go ahead and) )*"
+LEAD = re.compile(POLITE + r"(?:(?:start|run|do|launch|activate|begin|turn on|go into|switch to|enter|hit)(?: up)? (?:the |my )?)?")
+TAIL, TAIL_IT = re.compile(r"(?: (?:please|now|for me|thanks|thank you))+$"), re.compile(r"(?: (?:please|now|for me))+$")       # the second is the one in habits.py
+OPEN = set("someone somebody whoever anyone anybody something whatever anything blank it that this him her them these those me us you one here there".split())       # not the thing itself: the model sees what he means
+DANGLES = set("to the a an my for with of about on in at and or but not called um uh".split())
+MORE = re.compile(r"\b(?:that|saying|because|instead|too|then|or|no|not|sorry|wait|actually|mean|rather|and back)\b")
+AGAINST = re.compile(r"\b(?:no wait|no sorry|sorry (?:to|about|for|with|i)|i mean|i meant|scratch that|make that)\b")      # he corrects himself
+AFTER = set("is was isn't are were does doesn't did has had can can't will should needs fails failed stopped off on again and or but then now later instead too that when if after before".split())       # behind the name of a routine they talk about it
+LATER = re.compile(r"\b(?:today|tonight|tomorrow|later|every(?! ?(?:one|body|thing))|daily|hourly|weekly|at (?:\d+|noon|midnight|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half|quarter)|(?:in|after) (?:\w+ ){1,3}(?:seconds?|minutes?|hours?|days?|weeks?)|"
+                   r"on (?:mon|tues|wednes|thurs|fri|satur|sun)days?|(?<=\w )(?:when(?:ever)?|if|once|unless|until|till|before|after|as soon as|and then|then))\b")
 
-# ---- what the box is called ----------------------------------------------------
-_P = r"(?:(?:what is|what's|please|enter|type|add|provide|edit|new|your|the|a|an|their|my|our|this|work|home|office|business|personal|private|primary|secondary|main|contact|customer|client|guest|company|billing|shipping|delivery|invoice|login|account|confirm|repeat|recovery|backup|alternative|mobile|unit|total|minimum|maximum|min|max|sender's|recipient's|recipient|reply-to) )*"
-_OF = r"(?: (?:of|for|on) .{1,60})?"
-_MAIL, _PHONE, _USER = r"e-?mail(?: ?-?address(?:es)?| id)?", r"(?:(?:tele)?phone|mobile|cell|cell phone|mobile phone|tel|fax)(?: (?:number|no\.?|nr\.?))?", r"(?:user ?name|user id|login(?: name)?|screen name|handle)"
-_COIN = {"$": r"\$|\b(?:usd|dollars?)\b", "\u20ac": r"\u20ac|\b(?:eur|euros?)\b", "\u00a3": r"\u00a3|\b(?:gbp|pounds?)\b"}
-COMMIT = re.compile(r"(?:git )?commit message\b|message \([^)]*\bcommit\b|source control input\b")
-TITLE = re.compile(r"(?:(?:add|enter|edit|new|the|a|an|your|mail|e-?mail|message|event|meeting|issue|task|post|page|document|card|pull request|pr|merge request|ticket|video|article|job|untitled) )*(?:subject|title|headline)(?: line)?(?: (?:of|for) .{1,60})?|issue summary|betreff|asunto|objet|assunto|oggetto")
-TALK = re.compile(r"(?:message|reply|respond|comment|write|compose|draft|ask|describe|tell|explain|why|send|search|find|filter|notes?|body|description)\b")          # a box for sentences, whatever comes behind
-CONTACT = re.compile(rf"{_P}(?:{_MAIL}|{_PHONE}|{_USER})(?:, (?:{_MAIL}|{_PHONE}|{_USER}))*(?:,? or |,? and |/| / ){_P}(?:{_MAIL}|{_PHONE}|{_USER})")
-RULES = [(kind, re.compile(rule)) for kind, rule in dict(
-    file=_P + r"(?:file ?name|name of the file)", people=r"(?:to|cc|bcc|recipients?|(?:to|cc|bcc) recipients)", email=_P + _MAIL + _OF + r"|e-mail-adresse|correo electr\u00f3nico|adresse e-?mail|indirizzo e-?mail|endere\u00e7o de e-?mail",
-    web=rf"{_P}(?:(?:web ?site|web ?page|web|page|link|profile|portfolio|linkedin|github) ){{0,2}}(?:web ?site|web ?page|url|link|web address)(?: (?:url|address|link))?{_OF}", phone=rf"{_P}{_PHONE}{_OF}", user=_P + _USER,
-    number=rf"{_P}(?:quantity|qty|age|percentage|percent|how many .{{1,60}}|number of (?!the\b|your\b).{{1,60}})", amount=rf"{_P}(?:amount|price|cost|total|budget|salary|fee|discount|tip|rate)(?: (?:due|paid|per \w+|in \w+))?{_OF}",
-    date=rf"{_P}(?:(?:\w+ )?date|deadline|birthday|dob|date of birth)(?: of birth)?{_OF}", tags=_P + r"(?:tags?|keywords?|hashtags?|labels)", name=r"(?:[\w'\u2019-]+ ){0,5}(?:names?|nickname)(?: (?:of|on|for|as) .{1,60})?",
-    line=_P + r"(?:street|city|town|country|state|county|region|post(?:al)? ?code|zip(?: code)?|company|organi[sz]ation|employer|job title|occupation|department|location|(?:street )?address(?: line \d)?|(?:order|reference|account|invoice|customer) number)").items()]
-SHAPE = re.compile(r"\b(d{1,2}|m{1,2}|y{4})([/.-])(d{1,2}|m{1,2}|y{4})\2(d{1,2}|m{1,2}|y{4})\b")
+WIDE = set("open close start stop launch turn set switch go scroll click press select show hide pause resume play mute unmute end begin quit exit run".split())       # what comes behind these belongs to the name of the thing
+JOINED = set("routine routines step steps mode lead leader leaders member members chat channel group meeting call list book books app site website page window tab file folder button settings history again here there never always "
+             "works keeps takes crashed broke just only first last this these those".split())      # "message team leader hello" is for somebody else, and "find recipe never works" is no request
+
+ONES = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve"
+TEENS = "thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty"
+NUMBER = rf"(?:\d+k?|{ONES}|{TEENS}|sixty|seventy|eighty|ninety|hundred|thousand|million|half|dozen)"
+NUMBERS = rf"(?:(?:about|around|exactly|a|an) )?{NUMBER}(?: (?:and )?{NUMBER}){{0,7}}"
+COUNT = re.compile(rf"({NUMBERS})(?: (\w+)(?: (\w+))?)?")
+HOUR = rf"(?:\d{{1,2}}(?:am|pm)?|{ONES})"
+PART = "(?:morning|afternoon|evening|night)"
+WEEKDAY = "(?:mon|tues|wednes|thurs|fri|satur|sun)day"
+MONTH = "(?:january|february|march|april|may|june|july|august|september|october|november|december)"
+NTH = r"(?:\d{1,2}(?:st|nd|rd|th)?|(?:twenty |thirty )?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)|(?:ten|eleven|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)th|twelfth|twentieth|thirtieth)"
+CLOCK = rf"(?:(?:(?:(?:a )?(?:half|quarter)|(?:\d{{1,2}}|five|ten|twenty|twenty five)(?: minutes)?) (?:past|to|after|before) {HOUR}|half {HOUR}|{HOUR}(?: (?:[0-5]\d(?:am|pm)?|oh five|(?:twenty|thirty|forty|fifty) five|ten|{TEENS}|o'clock|o clock))?|[01]\d[0-5]\d|2[0-3][0-5]\d)" \
+        rf"(?: (?:am|pm|a m|p m|sharp|in the {PART}|at night))?|noon|midnight|midday)"
+DAY = rf"(?:today|tonight|tomorrow(?: {PART})?|(?:(?:next|this|the) )?{WEEKDAY}(?: {PART})?|(?:next|this) (?:week|weekend|month|{PART})|the weekend|(?:(?:next|this) )?{WEEKDAY} (?:the )?{NTH}(?: of)?(?: {MONTH})?|(?:the )?{NTH}(?: of)? {MONTH}|{MONTH} (?:the )?{NTH}|the (?!second$){NTH})"
+IS_CLOCK, IS_DAY, IS_BOTH, IS_MONTH = (re.compile(x) for x in (CLOCK, DAY, rf"{DAY}(?: at)? {CLOCK}|{CLOCK}(?: on)? {DAY}", rf"(?:next )?{MONTH}"))
+IS_AT = re.compile(rf"\b(?:is|are|was|starts|begins|opens|closes|ends|leaves)(?: (?:(?:on|at) )?(?:{DAY}|{CLOCK})){{1,3}}(?= |$)")       # this time is a part of what he says: "lunch is at one today"
+QUOTES = re.compile(r"\bwith (?:the|a) (?:text|caption|message|words)(?= )")
+BARE = re.compile(rf"today|tonight|tomorrow|next|this|{WEEKDAY}")               # a day needs no small word: "with Sam tomorrow at nine"
+
+def names(steps):
+    return list(dict.fromkeys(m[1].casefold() for x in steps for m in BLANK.finditer(x)))
 
 
-def form(label, role=""):
-    """How to write in the box that is called this. role: what kind of box it says it is; a Spinner takes a number and nothing else, a Document is a whole page."""
-    low = " ".join(str(label or "")[:200].casefold().replace("\u2019", "'").split())
-    if role == "Document":
+def given(steps, values):
+    """The values by name, as text. One text alone is for {it}, or for the only blank there is."""
+    if not isinstance(values, dict):
+        all_ = names(steps)
+        values = {all_[0] if len(all_) == 1 else "it": values}
+    return {str(k).casefold(): str(v) for k, v in values.items() if v is not None and str(v).strip()}
+
+
+def fill(steps, values, rest=None):
+    """In one go: a value with "{topic}" in it stays what he said."""
+    has = given(steps, values)
+    if rest is None and (ask := missing(steps, has)):
+        raise ValueError(ask)
+
+    def put(m):
+        name, article = m[2].casefold(), m[1]
+        new = has.get(name, rest)
+        double = article and name != "it" and new.casefold().startswith(article.casefold() + " ")        # "the {topic}" and "the launch"
+        return (article + " " if article and not double else "") + new
+    return [AGAIN.sub(put, x) for x in steps]
+
+
+def missing(steps, values):
+    has = given(steps, values)
+    left = [x for x in names(steps) if x not in has]
+    asks = [x if x == "what" else f"what should I put for {x.replace('_', ' ')}" if x not in GOES and x != "it" else "what is it for" if x in ("it", "for") else "who is it for" if x in WHO or x in ("to", "with") else
+            "when" if x == "when" else "where" if x == "where" else "what is it about" if x in ("about", "on") else "what is it called" if x == "called" else f"what is the {x}" for x in left]
+    asks = list(dict.fromkeys(asks))
+    text = ", ".join(asks[:-1]) + (", and " if len(asks) > 1 else "") + asks[-1] if asks else ""
+    return text[:1].upper() + text[1:] + "?" if text else ""
+
+
+def signs(steps):
+    """The small words that say which blank is meant, those that only may, and which blanks are people."""
+    out, person = {x: set(GOES.get(x, ())) for x in names(steps)}, set()
+    found = {x: set() for x in out}
+    for step in steps:
+        for m in BLANK.finditer(step):
+            near, name = before(step, m), m[1].casefold()
+            if near in MARKS:
+                found[name].add(near)
+            elif near in TELLS and name not in GOES and name != "it" and not re.search(r"(?i)\b(?:the|a|an|my) \w+ $", step[:m.start()]):       # "the text {what}" is no person
+                out[name].add("to")
+                person.add(name)
+            elif name in GOES:
+                found[name].add("")
+    away = {x for x, has in found.items() if has and has <= {"from", "by"} and x in WHO + WHERE}      # "mail from {who}": then "to Sam" is somebody else
+    for name, has in found.items():
+        out[name] = has if name in away else out[name] | has - {""}
+    if len(out) == 1:                                   # one blank: as loose as {it}
+        return {x: has if x in away else has | IT for x, has in out.items()}, {}, person
+    known = set().union(*out.values())
+    return out, {x: {"for", "with"} if x in person else set() if x in away else MAYBE.get(x, set()) if has else set(PREPS) - known for x, has in out.items()}, person
+
+
+def before(step, m):
+    two, last = BEFORE.search(step[max(0, m.start() - 60):m.start()]).groups()
+    return ((two if last and last.casefold() in ARTICLES else last) or two or "").casefold()
+
+
+def direct(said, called, rest, raw):
+    """May the words right behind the name be what goes into {it}? Only if they cannot be anything else."""
+    verb, value = called.split()[0], " ".join(rest)
+    tells = verb in TELLS
+    if " " not in called or verb not in amend.VERBS | TELLS or verb in WIDE or not 0 < len(rest) <= 60 or rest[0] in JOINED or value.isdigit() or not whole(IS_AT.sub("", value) or "it", "it"):
+        return False
+    if len(re.split(r"(?<=[.!?\u2026])\s+", (raw or "").strip())) > 1 or len(reflex.parts(raw or said)) > 1 or "?" in (raw or "") and not re.search(r"\b(?:can|could|would|will) you\b", said[:said.find(called)]):
+        return False
+    if any(words.clean(x)[:1] and words.clean(x)[0] in amend.VERBS for x in re.split(r"[,;:\u2013\u2014]", raw or "")[1:]):       # "tiramisu, delete the last mail"
+        return False
+    if tells:                                       # "message team the photo" is no text
+        return not (rest[0] in ARTICLES and len(rest) < 4) and not re.search(r"\b(?:actually|wait|instead|never ?mind)\b", value)
+    return not MORE.search(value) and not re.search(r"\b(?:this|these|those|them|him|her)\b|\bit$", value)
+
+
+def leads(steps, sure, person, called=""):
+    """The blank that may come right behind the name of the routine: the first one, if no small word goes with it."""
+    first = names(steps)[0]
+    if first in WHO and called.split()[-1:] and called.split()[-1] in WHO:       # "invite guest Jordan to the party"
+        return first
+    if first in person or first in GOES and first not in TEXT or first == "it" or any(before(x, m) in MARKS for x in steps for m in BLANK.finditer(x) if m[1].casefold() == first):
         return ""
-    if role == "Spinner":
-        return "number" + next((" " + sign for sign, rule in _COIN.items() if re.search(rule, low)), " %" if re.search(r"%|\bpercent", low) else " ")
-    if COMMIT.match(low):
-        return "commit"
-    name = re.sub(r"\([^)]*\)|\[[^\]]*\]|\*", " ", low)
-    if CONTACT.fullmatch(" ".join(name.split()).strip(" :?.\u2026")):
-        return "contact"
-    name = " ".join(re.split(r"[,;:?\u2026]|\.(?:\s|$)| - ", name)[0].split())           # "Tags, separated by commas", "Email: we never share it"
-    if not name or len(name) > 80 or "#" in name or "@" in name:
-        return ""
-    if TITLE.fullmatch(name):
-        return "title"
-    if TALK.match(name):
-        return ""
-    kind = next((kind for kind, rule in RULES if rule.fullmatch(name)), "")
-    if kind in ("number", "amount"):
-        sign = next((sign for sign, rule in _COIN.items() if re.search(rule, low)), "%" if "%" in low or "percent" in low else "")
-        return f"number {sign}" if sign else kind
-    m = SHAPE.search(low) if kind == "date" else None
-    return f"date {m[0]}" if m and {m[1][0], m[3][0], m[4][0]} == set("dmy") else kind
+    joined = any(m[1].casefold() == first and (after := re.match(r" (\w+) (?:the |an? |my )?\{", x[m.end():])) and after[1].casefold() in MARKS for x in steps for m in BLANK.finditer(x))
+    return first if joined or not sure[first] else ""   # "translate {text} into {language}"
 
 
-# ---- what was said -----------------------------------------------------------------
-IS = re.compile(r"^(?:(?:(?:my|our|the|his|her|their) )?(?:new |work |home |private )?(?:e-?mail(?: address)?|web ?site|web address|url|(?:(?:tele)?phone |mobile |cell )?number) is|it's|it is),? ", re.I)       # only taken off when an address or a number is all that follows
-ASIDE = re.compile(r",? (?:and )?(?:it's )?(?:all )?(?:in )?(?:one word|lower ?case|small letters|no spaces)(?=[,.]|$)", re.I)
-SIGNS = {"dot": ".", "period": ".", "underscore": "_", "dash": "-", "hyphen": "-", "plus": "+"}
-NOT_LOCAL = set("me my to the is are was a an it send or and for please i you your his her their our from with at on in of that this write not call meet look see we he she they us be here there by email mail contact reach visit".split())
-NOT_HOST = set("to is are at me it see look please on for go visit and or i open check find from with in of that".split())
-EMAIL = re.compile(r"[\w%+-]+(?:\.[\w%+-]+)*@(?:[^\W_][\w-]*\.)+[^\W\d_]{2,24}")
-WEB = re.compile(r"(https?://)?((?:[^\W_][\w-]*\.)+[^\W\d_]{2,24})(:\d+)?([/?#]\S*)?", re.I)
+def fits(value, name, mark, all_, person):
+    """Can this be such a thing at all? A time is a time, an amount has a number, and nobody is called "nine" or "50 euros"."""
+    clock, day, both = (x.fullmatch(value) for x in (IS_CLOCK, IS_DAY, IS_BOTH))
+    if name in WHEN:
+        if name in CLOCKS:
+            return bool(clock or both and not any(x in DAYS for x in all_))
+        if name in DAYS:
+            return bool(day or IS_MONTH.fullmatch(value) or both and not any(x in CLOCKS for x in all_))
+        return bool(clock or day or both or IS_MONTH.fullmatch(value))
+    number = COUNT.fullmatch(value)
+    if name in MONEY or name in COUNTS:
+        unit = (number[2] or "").rstrip("s") if number else ""
+        return bool(number) and not set(number.groups()[1:]) & (STRAY | DANGLES) and (
+            not number[3] and unit in ("", name.rstrip("s")) if name in COUNTS and name not in ("count", "quantity") else name not in MONEY or unit not in ("people", "person", "day", "night", "week", "month", "hour", "minute", "time"))
+    if name == "people" and number:
+        return True
+    plain = number and not number[2] and mark not in ("at", "on") and name not in GOES and name not in person         # "to 14" can be a size
+    if (clock and not plain or day or both) and mark not in TITLES and name not in EDGES:
+        return False
+    return not (number and (name in WHO or name in person) and (not number[2] or re.fullmatch(r"dollars?|euros?|pounds?|cents?|bucks|percent|francs?|yen|usd|eur", number[2])))
 
 
-def signs(text, which=SIGNS):
-    """"Sam dot lee" is sam.lee. Only between two words: Dot is a name as well."""
-    return re.sub(rf"(?<=\w)\s+({'|'.join(which)})\s+(?=\w)", lambda m: which[m[1].casefold()], text, flags=re.I)
+def times(said):
+    """{place: is that certain} for the words where a time begins, the small word in front of it or the day itself."""
+    out = {}
+    for n, x in enumerate(said):
+        at = n + 1 if x in ("at", "on") else n if BARE.fullmatch(x) and (not n or said[n - 1] not in MARKS | ARTICLES) else None
+        if at is not None:
+            texts = [" ".join(said[at:end]) for end in range(at + 1, min(len(said), at + 10) + 1)]
+            clock = any(IS_CLOCK.fullmatch(t) or IS_BOTH.fullmatch(t) for t in texts)
+            if clock or any(IS_DAY.fullmatch(t) for t in texts):
+                out[n] = x == "on" or clock and not re.fullmatch(WEEKDAY, x)
+    return out
 
 
-def joined(part, never, most=3):
-    """Words that are one piece in an address, or nothing if they are a sentence."""
-    pieces = [re.sub("-", "", p) if re.fullmatch(r"(?:[A-Z]-){2,}[A-Z]", p) else p for p in part.split()]           # spelled: S-A-M
-    if not pieces or len(pieces) > 1 and not all(len(p) == 1 for p in pieces) and (len(pieces) > most or any(p.casefold() in never for p in pieces)):
-        return ""
-    if len(pieces) > 1 and all(p.casefold() in words.DIGITS or p.isdigit() for p in pieces[1:]):           # "anna twenty two" and "anna 22"
-        pieces = pieces[:1] + words.numbers(" ".join(pieces[1:]))
-    return "".join(pieces)
+def divide(said, can, brief, person=(), first=""):
+    """Every way to divide these words over the blanks, up to two: more than one is already too many. {name: (from, to, its small word)}"""
+    whens = [x for x in can if x in WHEN]
+    time = times(said) if whens else {}
+    known, out = set().union(*can.values()), []
+    marks = [n for n, x in enumerate(said) if x in known or x in PREPS or n in time]
+    if len(marks) > 12:
+        return []
+
+    def go(at, had):
+        for name in can:
+            start = at + 1 if said[at] in can[name] else at if name in whens and at in time and said[at] not in MARKS else None
+            if name in had or start is None:
+                continue
+            mark = said[at] if start > at else "on"
+            for end in [n for n in marks if n > start] + [len(said)]:
+                inside = [n for n in time if start < n < end] if name not in whens and mark != "saying" and any(x not in had for x in whens) else []
+                if any(time[n] or name in brief for n in inside):
+                    break                               # "about colors at nine", and there is a blank for the time
+                if end > start and len(out) < 2 and fits(" ".join(said[start:end]), name, mark, can, person):
+                    now = {**had, name: (start, end, mark)}
+                    if end == len(said):
+                        out.append(now)
+                    else:
+                        go(end, now)
+                if name in brief and name not in whens and end < len(said):
+                    break
+    if first and said[0] not in known:
+        for end in marks:
+            if end and not any(n < end and (said[n] != "by" or said[end] != "by") for n in marks):       # "Stand by Me by Ben E King"
+                go(end, {first: (0, end, "")})
+    elif marks[:1] == [0]:
+        go(0, {})
+    return out
 
 
-def email(text):
-    """One e-mail address, or nothing if this is something else."""
-    text = signs(ASIDE.sub("", IS.sub("", re.sub(r"[.!?]+$", "", text.strip()))))
-    text = re.sub(r"[.,]\s+", " ", text)            # a breath in the middle of it
-    text = re.sub(r"\s*@\s*", "@", text) if "@" in text else re.sub(r"\s+at(?: sign)?\s+", "@", text, flags=re.I)
-    local, _, host = text.partition("@")
-    if not local or not host or "@" in host:
-        return ""
-    whole = f"{joined(local, NOT_LOCAL)}@{joined(host, NOT_LOCAL)}".lower()
-    return whole if EMAIL.fullmatch(whole) else ""
+def whole(value, name, mark="", brief=BRIEF):
+    """Is this a thing he can have meant, and all of it? "Sam at nine" is a schedule, "Sam that I'm late" a message."""
+    said = value.split()
+    core = [x for x in said if x not in ARTICLES]
+    if not core or len(core) == 1 and core[0] in OPEN:
+        return False
+    if name in WHEN or mark == "saying":                # a time was looked at already, and a message can be anything
+        return True
+    return said[-1] not in DANGLES and (name in TEXT and not mark and len(said) > 2 or not LATER.search(value)) and not AGAINST.search(value) and (mark or said[0] not in AFTER | MARKS and not re.search(r"\bby\b.* and\b", value)) and (
+        name not in brief or len(said) <= 6 and not MORE.search(value) and said[0] not in DANGLES - {"the", "a", "an", "my"} and not STRAY & set(re.sub(r"\bin laws?\b", "", value).split()))
 
 
-def emails(text):
-    """One or several, or nothing."""
-    if one := email(text):
-        return one
-    each = [email(x) for x in re.split(r"[,;]\s+(?:and\s+)?|\s+and\s+", text.strip())]
-    return ", ".join(each) if len(each) > 1 and all(each) else ""
+def once(value, name, steps):
+    """"three nights" for "a hotel for {nights} nights": the word that stands in the step already goes."""
+    after = [re.match(r" (\w+)", x[m.end():]) for x in steps for m in BLANK.finditer(x) if m[1].casefold() == name]
+    said, unit = value.split(), after[0][1].casefold().rstrip("s") if after and all(after) else ""
+    same = unit and all(x[1].casefold().rstrip("s") == unit for x in after)
+    return len(said) - 1 if same and said[-1].rstrip("s") == unit and set(said[:-1]) - ARTICLES else len(said)
 
 
-def web(text):
-    """A web address, or nothing."""
-    text = IS.sub("", re.sub(r"[.!?]+$", "", text.strip()))
-    spoken = re.search(r"(?i)\w\s+dot\s+\w", text)
-    text = re.sub(r"(?i)\s*\bcolon,?\s+(?:(?:forward )?slash (?:forward )?slash|double slash)\s+", "://", text)
-    text = re.sub(r"(?i)(?<=\w)(?:\s+forward)?\s+slash(?:\s+(?=\w)|$)", "/", re.sub(r"(?i)\b(?:w w w|double-?u double-?u double-?u)\b", "www", text))
-    text = signs(text, {k: v for k, v in SIGNS.items() if k not in ("period", "plus")})
-    host, slash, path = re.match(r"((?:https?://)?[^/?#]*)([/?#]?)(.*)", text, re.S | re.I).groups()
-    if " " in host:
-        host = joined(host, NOT_HOST) if spoken else ""
-    if not host or " " in path:
-        return ""
-    if spoken:                                      # the capital is the listener's: "slash Docs"
-        path = re.sub(r"\b[A-Z][a-z]+\b", lambda m: m[0].lower(), path)
-    m = WEB.fullmatch(host + slash + path)
-    return (m[1] or "").lower() + m[2].lower() + (m[3] or "") + (m[4] or "") if m else ""
+def capitals(said, raw, spans, free=()):
+    """Words a to b of what he said, as he or the voice service wrote them."""
+    chunks = list(re.finditer(r"[^\s,;:\u2013\u2014]+", raw or ""))
+    got = [words.clean(m[0]) for m in chunks]
+    if [x for g in got for x in g] != said:             # a name was mended on the way: word by word then
+        was = {}
+        for m, g in zip(chunks, got):
+            if len(g) == 1:
+                was.setdefault(g[0], trim(m[0]))
+        return {k: " ".join(was.get(x, x) for x in said[a:b]) for k, (a, b) in spans.items()}
+    owner = [m for m, g in zip(chunks, got) for _ in g]
+    out = {}
+    for k, (a, b) in spans.items():
+        cut = a and owner[a - 1] is owner[a] or b < len(said) and owner[b - 1] is owner[b]      # "Sam/about"
+        out[k] = " ".join(said[a:b]) if cut else " ".join(trim(raw[owner[a].start():owner[b - 1].end()], " .,;:\t\r\n" if k in free else " .,;:!?\t\r\n").split())
+    return out
 
 
-TENS = set("twenty thirty forty fourty fifty sixty seventy eighty ninety".split())
-
-
-def phone(text):
-    """A phone number in digits, in the groups in which it was said, or nothing."""
-    text, more = IS.sub("", re.sub(r"[.!?]+$", "", text.strip())), ""
-    if m := re.search(r"(?i),? (?:extension|ext\.?) ([\w ]+)$", text):
-        more = "".join(words.numbers(m[1]))
-        if not more.isdigit():
-            return ""
-        text, more = text[:m.start()], " ext. " + more
-    if re.fullmatch(r"\+?[\d(][\d\s()./-]*\d", text):
-        out = " ".join(text.split())
-        out = re.sub(r"\s", "", out) if re.fullmatch(r"\+?\d(?: \d)+", out) else out
-    else:
-        chunks, plus = [], bool(re.match(r"(?i)plus ", text))
-        for chunk in re.split(r"[,.;]\s+", re.sub(r"(?i)^plus ", "", text)):
-            run, times, before = [], 1, ""                      # pieces, and whether the last one grows: digits that are said one by one stand together
-            said = re.sub(r"(?<=[a-z])-(?=[a-z])", " ", chunk.casefold()).split()
-            for i, w in enumerate(said):
-                if w in ("double", "triple"):
-                    times = 2 if w == "double" else 3
-                    continue
-                if w == "hundred" and run and run[-1][0] in "123456789" and len(run[-1]) == 1:
-                    run[-1] += "00"
-                    continue
-                if w == "hundred" and run and run[-1][-1] in "123456789" and run[-1].isdigit():
-                    run[-1:] = [run[-1][:-1], run[-1][-1] + "00"]           # "one eight hundred"
-                    continue
-                d = "0" if w in ("oh", "o") else words.DIGITS.get(w) or w
-                if not re.fullmatch(r"\+?\(?\d[\d()/-]*", d) or times > 1 and len(d) > 1:
-                    return ""
-                d, times = d * times, 1
-                if w in TENS and run and run[-1].isdigit() and not run[-1].endswith("00") and words.DIGITS.get("".join(said[i + 1:i + 2]), "0") in tuple("123456789"):
-                    run[-1] += d[0]                     # "five fifty five" is 555 and not 5505: the five of it comes next
-                    before = w
-                    continue
-                grown = run and run[-1].isdigit() and not run[-1].endswith("00") or run and w in ("oh", "o", "zero", "0")
-                tens = run and grown and len(run[-1]) == 2 and run[-1][1] == "0" and len(d) == 1 and d != "0" and words.DIGITS.get(before) == run[-1]
-                if tens:                            # "twenty five"
-                    run[-1] = run[-1][0] + d
-                elif grown and w in words.DIGITS | {"oh": "0", "o": "0"} or grown and len(w) == 1 and len(before) == 1:
-                    run[-1] += d
-                else:
-                    run.append(d)
-                before = w
-            if times > 1:
-                return ""
-            chunks += run
-        out = ("+" if plus else "") + " ".join(chunks)
-    return out + more if 5 <= sum(x.isdigit() for x in out) <= 15 else ""
-
-
-SCALES = {"thousand": 1000, "million": 10 ** 6, "billion": 10 ** 9}
-
-
-def number(text):
-    """Digits for a number that was said, or nothing if it is not one single number: "nineteen ninety nine" is a year or a price, so it is neither here."""
-    text = re.sub(r"(?<=\d),(?=\d{3}(?:\D|$))", "", text.strip().casefold())
-    if re.match(r"0\d", text):                      # a postcode or a code, and its zero is part of it
-        return ""
-    said = re.sub(r"(?<=[a-z])-(?=[a-z])", " ", text).split()
-    minus = bool(said) and said[0] in ("minus", "negative")
-    said = said[minus:]
-    if said[:1] in (["a"], ["an"]) and said[1:2] and said[1] in {"hundred", *SCALES}:
-        said[0] = "one"
-    total, cur, last, seen = Decimal(0), None, 10 ** 12, ""
-    for i, w in enumerate(said):
-        if re.fullmatch(r"-?\d+(?:\.\d+)?", w):
-            if cur is not None or seen:
-                return ""
-            cur = Decimal(w)
-        elif w in words.DIGITS:
-            n = int(words.DIGITS[w])
-            if cur is not None and (seen == "digits" or n == 0 or (cur % 100 if n > 9 else cur % 10 or cur % 100 == 10)):
-                return ""
-            cur = (cur or 0) + n
-        elif w == "hundred" and cur and cur < 100 and cur % 1 == 0:
-            cur *= 100
-        elif w in SCALES and cur and SCALES[w] < last:
-            total, cur, last = total + cur * SCALES[w], None, SCALES[w]
-        elif w == "and" and i + 1 < len(said) and said[i - 1] in {"hundred", *SCALES}:
-            continue
-        elif w == "point" and i and i + 1 < len(said) and seen != "digits" and all(re.fullmatch(r"\d", words.DIGITS.get(x, x)) for x in said[i + 1:]):
-            return ("-" if minus else "") + str(total + (cur or 0)) + "." + "".join(words.DIGITS.get(x, x) for x in said[i + 1:])
-        else:
-            return ""
-        seen = "digits" if w[0].isdigit() or w[0] == "-" else w
-    if not said or seen == "and":
-        return ""
-    whole = format((total + (cur or 0)).normalize(), "f") if total else str(cur)
-    return ("-" if minus else "") + whole
-
-
-PRICE = re.compile(r"(?i)(.+?)[ -]((?:forty|ninety)[- ](?:five|nine))[.!]?$")
-
-
-def price(text):
-    """"Nineteen ninety-nine" in a box for a price is 19.99. Only with an ending that prices have: "twelve fifty" is as often 1,250."""
-    m = PRICE.match(text.strip())
-    whole, part = (number(m[1]), number(m[2])) if m else ("", "")
-    return f"{whole}.{part}" if whole.isdigit() and int(whole) < 100 else ""
-
-
-HOUSE = re.compile(rf"(?i)((?!one\b)(?:{'|'.join(words.DIGITS)})(?:[ -](?:{'|'.join(w for w, n in words.DIGITS.items() if 0 < int(n) < 10)}))?) (?!mile )(?=[A-Za-z']+ )(?![A-Za-z']+s )(?=[^\d]*?\b(?:street|st|road|rd|avenue|ave|lane|ln|drive|dr|way|court|place|square|boulevard|blvd|close|terrace)\b(?! \d))")
-
-
-def street(text):
-    """"Twelve Oak Street, apartment 4" is number 12. "Seven Sisters Road" and "Eight Mile Road" are names."""
-    m = HOUSE.match(text)
-    n = number(m[1]) if m else ""
-    return n and n + text[m.end(1):]
-
-
-COIN = re.compile(r"(?i)(-?)([$\u20ac\u00a3])? ?(.+?)(?: ?(%|\u20ac)| (percent|dollars?|euros?|pounds?|usd|eur|gbp)(?: (?:and )?(.+?) cents?)?)?")
-
-
-def amount(text, only=None, sheet=False):
-    """A number in digits, or nothing. only: the sign that the box has already, so it is not written again; " " for a box that takes no sign at all. sheet: with the signs a sheet understands."""
-    m = COIN.fullmatch(re.sub(r"[.!]+$", "", text.strip()))
-    if sheet and re.fullmatch(r"\d[\d ,.]* ?pounds?[.!]?", text.strip(), re.I):          # a weight as well as money
-        return ""
-    if not m or not (n := number(m[3])) or m[2] and m[4] or m[1] and n[0] == "-":
-        return ""
-    if m[6]:
-        cents = number(m[6])
-        if not cents.isdigit() or int(cents) > 99 or "." in n:
-            return ""
-        n += f".{int(cents):02}"
-    n, word = m[1] + n, (m[5] or "").casefold()
-    unit = m[2] or m[4] or ("%" if word == "percent" else next((sign for sign, rule in _COIN.items() if word and re.search(rule, word)), ""))
-    if not unit or only == unit or only == " ":
-        return n
-    if only and unit:                               # euros into a box for dollars: that is for them to sort out
-        return ""
-    if sheet:
-        return n + "%" if unit == "%" else unit + n if n[0] != "-" else f"-{unit}{n[1:]}"
-    return n + "%" if unit == "%" else re.sub(r"[.!]+$", "", text.strip()) if re.search(r"\d", text) else f"{n} {word}"          # "$1,200" stays as it was heard
-
-
-MONTHS = "january february march april may june july august september october november december".split()
-_M = "(" + "|".join(f"{m[:3]}(?:{m[3:]})?" if m[3:] else m for m in MONTHS) + r")\.?"
-DATES = [re.compile(r"(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,? )?" + p, re.I) for p in (rf"(?P<m>{_M}) (?P<d>\d\d?)(?:st|nd|rd|th)?,? (?P<y>\d{{4}})", rf"(?:the )?(?P<d>\d\d?)(?:st|nd|rd|th)?(?: of)? (?P<m>{_M}),? (?P<y>\d{{4}})", r"(?P<y>\d{4})-(?P<m>\d\d)-(?P<d>\d\d)")]
-
-
-def date(text, shape):
-    """A whole date, the way the box asks for it: DD/MM/YYYY. Nothing when the year was not said, or when it could be read in two ways."""
-    m = next((m for rule in DATES if (m := rule.fullmatch(re.sub(r"[.!]+$", "", text.strip())))), None)
-    if not m:
-        return ""
-    try:
-        d = datetime.date(int(m["y"]), int(m["m"]) if m["m"].isdigit() else next(i for i, name in enumerate(MONTHS, 1) if name.startswith(m["m"][:3].casefold())), int(m["d"]))
-    except ValueError:                              # February 30
-        return ""
-    return re.sub(r"y{4}|m+|d+", lambda x: str(dict(y=d.year, m=d.month, d=d.day)[x[0][0]]).zfill(len(x[0])), shape)
-
-
-ENDINGS = "docx?|xlsx?|pptx?|pdf|txt|md|csv|json|xml|html?|css|js|ts|py|png|jpe?g|gif|svg|mp[34]|wav|zip|psd|rtf|odt|ods|toml|ya?ml|ini|log|bat|ps1|sql"
-INNER = re.compile(r"(?<!\b[A-Z])(?<!\b[JSDM]r)(?<!\bMrs)(?<!\bMs)(?<!\bSt)(?<!\bNo)(?<!\bInc)(?<!\bLtd)[.!?](?=\s+\S)")
-
-
-def put(text, kind, unstopped):
-    """What was said, as it goes into a box of this kind. unstopped: takes the last full stop off."""
-    kind, _, more = kind.partition(" ")
-    if kind == "commit":
-        first, line, rest = text.partition("\n")
-        return (first if INNER.search(first) else unstopped(first)) + line + rest
-    if tongue.code == "en":
-        new = dict(email=emails, people=emails, web=web, phone=phone).get(kind, lambda t: "")(text)
-        if kind == "contact":
-            new = email(text) or phone(text)
-        elif kind in ("number", "amount"):
-            new = amount(text, more or (" " if text and kind == "number" and _ else None))
-        elif kind == "date" and more:
-            new = date(text, more)
-        elif kind == "file" and "\n" not in text:
-            new = signs(re.sub(rf"(?i)\s+dot\s+({ENDINGS})(?=\W*$)", lambda m: "." + m[1].lower(), unstopped(text)), {"underscore": "_", "hyphen": "-"})
-        if kind == "user" or kind == "contact" and not new:
-            new = email(text) or signs(unstopped(text), {k: SIGNS[k] for k in ("dot", "underscore", "hyphen", "dash")})
-        elif kind == "line" and (spelled := re.sub(r"[.!]+$", "", text)) and re.fullmatch(r"\w(?:[ -]\w){2,}", spelled) and re.search(r"\d", spelled):       # a postcode or an order number, said one by one
-            new = re.sub(r"[ -]", "", spelled)
-        if kind == "amount" or kind == "number" and more in _COIN:
-            new = new or price(text)
-        elif kind == "line":
-            new = new or street(unstopped(text))
-        if new:
-            return new
-    elif kind in ("email", "people", "contact") and EMAIL.fullmatch(text.rstrip(".")):
-        return text.rstrip(".").lower()
-    if kind == "title" or len(text.split()) < 13 and not INNER.search(text):           # several sentences are no name and no address: that box is for something else
-        return unstopped(text)
+def trim(text, signs=" .,;:!?\t\r\n"):
+    text = text.strip(signs)
+    for a, b in ('""', "\u201c\u201d", "''", "\u2018\u2019"):
+        if len(text) > 2 and text[0] == a and text[-1] == b and a not in text[1:-1]:
+            text = text[1:-1].strip(signs)
     return text
 
 
-# ---- comments in code --------------------------------------------------------------
-REMARK = re.compile(r"\s*(?://+!?|/\*+!?|\*(?= )|#+(?= |$)|--(?= |$)|<!--|;;+|\"\"\"|''')(.*)", re.S)
-BEHIND = re.compile(r".*?[;{},]\s*//(.*)|.*?\S\s{2,}#(?: (.*)|$)", re.S)
-PROSE = re.compile(r"[^\s/\\:*?\"<>|][^/\\:*?\"<>|]*\.(?:md|markdown|txt|rst|adoc)(?=$|[\s,)*\u2022\u25cf])", re.I)
+def heard(said, name, steps, raw=""):
+    all_, called = names(steps), " ".join(words.clean(name))
+    if not all_ or not called:
+        return None
+    lead = LEAD.match(said).end()
+    lead = next((n for n in (0, lead) if said.startswith(called + " ", n)), None)        # a routine can be called "start work"
+    if lead is None:                                    # "please start work for Sam": only the first words go
+        lead = re.match(POLITE, said).end()
+        if not said.startswith(called + " ", lead):
+            return None
+    end, at = (TAIL_IT if all_ == ["it"] else TAIL).sub("", said), lead + len(called) + 1
+    if all_ != ["it"] and end[at:].startswith("routine "):
+        at += len("routine ")
+    skip, rest = len(said[:at].split()), end[at:].split()
+    if all_ == ["it"]:
+        if rest[:1] and rest[0] in IT:
+            return capitals(said.split(), raw, {"it": (skip + 1, skip + len(rest))}) if 1 < len(rest) and len(reflex.parts(raw or said)) < 2 else None
+        tells = called.split()[0] in TELLS
+        if tells:                                       # "the build is green now": that word is his message
+            rest = re.sub(r"(?: (?:please|for me))+$", "", said[at:]).split()
+        return capitals(said.split(), raw, {"it": (skip, skip + len(rest))}, {"it"} if tells and "?" not in (raw or "") else ()) if direct(said, called, rest, raw) else None
+    if not 1 < len(rest) <= 60 or len(all_) > 6 or sum(x in PREPS for x in rest) > 8 or len(reflex.parts(raw or said)) > 1:
+        return None
+    sure, maybe, person = signs(steps)
+    if "saying" in rest and any("saying" in x for x in sure.values()):
+        rest = said[at:].split()                        # "saying no thanks": the last word is his message
+    place, full = list(range(len(rest))), said[at:].split()
+    for k in all_:                                      # "with the text" is as good as "saying"
+        m = QUOTES.search(" ".join(rest))
+        if m and (k in TEXT or any(re.search(rf"(?i)\b{m[0]} \{{{re.escape(k)}\}}", x) for x in steps)):
+            n = len(" ".join(rest)[:m.start()].split())
+            rest, place = full[:n] + ["saying"] + full[n + 3:], [*range(n), n + 2, *range(n + 3, len(full))]
+            sure[k], maybe[k] = sure[k] | {"saying"}, set()
+            break
+    brief = BRIEF | person | {k for k, v in sure.items() if v and v <= {"by", "from"}}
+    if (start := {k for k, v in sure.items() if "from" in v}) and (end_ := {k for k, v in sure.items() if "to" in v and k not in start}):
+        brief |= start | end_                           # "to Paris from Lyon"
+    first = leads(steps, sure, person, called) if len(all_) > 1 and " " in called and rest[0] not in JOINED else ""
+    ways = divide(rest, {k: v | maybe.get(k, set()) for k, v in sure.items()}, brief, person, first)
+    if len(ways) != 1 or not all(whole(" ".join(rest[a:b]), "who" if k in person else k, mark, brief) for k, (a, b, mark) in ways[0].items()):
+        return None
+    if first in ways[0] and not ways[0][first][2] and rest[ways[0][first][1]] == "for" and not any("for" in x for x in sure.values()):       # "budget for Q3" is one file
+        return None
+    open_ = set(sure) - set(ways[0])
+    if any(set(rest[a + 1:b]) & sure[k] for a, b, mark in ways[0].values() if mark != "saying" for k in open_):       # "called Emma by nobody I know": that word was for the other blank
+        return None
+    if any(mark and mark not in sure[k] and (open_ - brief or not sure[k]) for k, (a, _, mark) in ways[0].items()):       # "with Sam" and no day yet is clear, "for the launch" and nobody yet is not
+        return None
+    if "saying" in rest and any(words.has_order(x) for x in re.split(r"(?<=[.!?\u2026])\s+", (raw or "").strip())[1:]):       # "saying hi. Open Discord."
+        return None
+    spans = {k: (place[a] + skip, place[a + once(" ".join(rest[a:b]), k, steps) - 1] + 1 + skip) for k, (a, b, _) in ways[0].items()}
+    return capitals(said.split(), raw, spans, {k for k, x in ways[0].items() if x[2] == "saying"})
 
 
-def remark(before):
-    """What stands in the comment so far, if the line before the cursor is one, or None. "a // b" divides in Python, and "https://" is in the middle of a text, so a comment behind code has to look like one."""
-    line = str(before or "").split("\n")[-1]
-    m = REMARK.fullmatch(line)
-    if m:
-        return m[1]
-    m = BEHIND.fullmatch(line)
-    code = line[:m.start(1) if m[1] is not None else m.start(2)] if m else ""
-    return None if not m or any(code.count(q) % 2 for q in "\"'`") else m[1] or m[2] or ""
-
-
-def prose(*names):
-    """Is this a file for sentences? A code editor also opens notes.md and todo.txt."""
-    return any(PROSE.search(re.split(r" [-\u2013\u2014] ", str(name or ""))[0][:200]) for name in names)
+def blank(steps, words_):
+    """words_: {"who": "Sam", "topic": "the launch"}, or only the words; then each blank gets its name from what stands in front of it."""
+    named = isinstance(words_, dict)
+    todo = list(words_.items()) if named else [("", v) for v in ([words_] if isinstance(words_, str) else words_)]
+    used, rules = set(names(steps)), []
+    for name, text in todo:
+        name, text = str(name).strip(" {}").casefold(), " ".join(str(text).split()).strip(" .,;:!?\"")
+        if named and not BLANK.fullmatch("{" + name + "}"):
+            raise ValueError(f"{name!r} cannot be the name of a blank")
+        if not set(words.clean(text)) - ARTICLES - DANGLES:
+            raise ValueError("I need to know which words change each time")
+        for want in dict.fromkeys((text, re.sub(r"(?i)^(?:the|an?|my) ", "", text))):
+            rule = r"(?<![\w{])" + r"\s+".join("['\u2019]".join(map(re.escape, re.split("['\u2019]", x))) for x in want.split()) + r"(?!\w)"
+            hit = next(((x, m) for x in steps for m in re.finditer(rule + r"|" + BLANK.pattern, x, re.I) if not m[0].startswith("{")), None)
+            if hit:
+                break
+        else:
+            raise ValueError(f"none of the steps has {text!r} in it")
+        if not name:
+            before = [x for x in words.clean(hit[0][:hit[1].start()]) if x not in ARTICLES][-1:]
+            first = "who" if before and before[0] in TELLS | {"to", "with"} else "topic" if before and before[0] in ("about", "on") else "title" if before == ["called"] else "what"
+            name = next(x for x in (first, *(f"{first}{n}" for n in range(2, 99))) if x not in used)
+        used.add(name)
+        rules.append((len(want), name, rule))
+    rules.sort(key=lambda x: -x[0])                     # "Sam Lee" before "Sam"
+    all_ = re.compile("|".join([r"\{[^{}]*\}"] + [f"(?P<n{n}>{r})" for n, (_, _, r) in enumerate(rules)]), re.I)
+    return [all_.sub(lambda m: m[0] if m.lastgroup is None else "{" + rules[int(m.lastgroup[1:])][1] + "}", x) for x in steps]

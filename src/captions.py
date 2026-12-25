@@ -7,6 +7,7 @@ A word is shown once two looks at the sound, half a second apart, agree on it, a
 """
 import collections
 import ctypes
+import itertools
 import json
 import re
 import threading
@@ -187,9 +188,16 @@ class Board:
 def srt(rows):
     """The lines as a subtitle file. rows: [seconds, words], in their order."""
     at = lambda s: f"{int(s // 3600):02}:{int(s // 60 % 60):02}:{int(s % 60):02},{int(s * 1000 % 1000):03}"
-    out = []
+    need, out, placed = lambda text: max(1.5, room(text) / 12), [], []
+    said = [(start, [text for _, text in some]) for start, some in itertools.groupby(rows, key=lambda row: row[0])]
+    for (start, some), (after, _) in zip(said, said[1:] + [(float("inf"), [])]):        # a translated sentence comes all at once, so its lines have one time. They share what there is until the next one, or all but the last would flash by together
+        share = min(1, (after - start) / sum(map(need, some)))
+        for text in some:
+            placed.append((start, text))
+            start += share * need(text)
+    rows = placed
     for i, (start, text) in enumerate(rows):
-        end = start + max(1.5, room(text) / 12)
+        end = start + need(text)
         if i + 1 < len(rows):
             end = max(start + .3, min(end, rows[i + 1][0]))
         out.append(f"{i + 1}\n{at(start)} --> {at(end)}\n{text}\n")

@@ -4,7 +4,7 @@ In a chat the last full stop is left out, a mail gets its greeting and its closi
 no full stop he did not ask for. "Insert my address" puts in the text he saved under that name. All of it is one small file, data/dictation.toml:
 
   Kept       that file, read again whenever it has changed
-  shape()    what he said, as it is written in that kind of place. Rules only: no word is added, and none is lost. Boxes of a form are in fields.py
+  shape()    what he said, as it is written in that kind of place. Rules only: no word is added, and none is lost. Boxes of a form are in formbox.py
   Styles     what he can say and click about it
 """
 import re
@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 
 import tomllib
 
-import fields
+import formbox
 import pilot
 import pc
 import privacy
@@ -246,14 +246,14 @@ def shape(text, kind, own=(), start=True):
     """own: words he wants written just so. start: nothing stands before it in the box."""
     if not text or kind == "plain":
         return text
-    if kind.split()[0] in fields.FORMS:
-        return fields.put(text, kind, unstopped) if start or kind != "commit" else text
+    if kind.split()[0] in formbox.FORMS:
+        return formbox.put(text, kind, unstopped) if start or kind != "commit" else text
     if kind == "mail":
         return letter(text) if start or not re.match(rf"(?i:{GREET.get(tongue.code, GREET['en'])})\b", text) else text
     text, keep = unstopped(text), {x for name in own for x in name.split()}
     if kind == "cell":
         text = " ".join(text.split())
-        return tongue.code == "en" and start and fields.amount(text, sheet=True) or text
+        return tongue.code == "en" and start and formbox.amount(text, sheet=True) or text
     if kind == "casual":                        # only where a sentence begins, because there the capital says nothing. Inside one it is a name, a day or "I"
         begins = re.compile(r"(?:(?<![^\n])|(?<=[.!?\u2026][ \n]))(?<!\bDr\. )(?<!\bMr\. )(?<!\bMrs\. )(?<!\bMs\. )(?<!\bSt\. )(?:- )?([^\W\d_][\w'\u2019]*)")
         names = {m[0] for m in re.finditer(r"(?<=[\w,] )[^\W\d_][\w'\u2019]*", text) if m[0][0].isupper()} | keep | {"I"}
@@ -295,7 +295,7 @@ class Kept:
                     raise ValueError("[programs], [writing] and [texts] stand in brackets")
                 odd = [str(n) for n, v in programs.items() if not isinstance(v, str) or v not in KINDS or n in GROUPS and v not in GROUPS[n][1]] + [n for n, v in texts.items() if not isinstance(v, str) or not squash(n)] + [n for n, v in writing.items() if n not in WRITING or not isinstance(v, bool)]
                 self.programs = {Styles.key(n): v for n, v in programs.items() if n not in odd}
-                self.texts = {n: v[:LONG] for n, v in list(texts.items())[:MOST] if n not in odd}
+                self.texts = {n: v for n, v in texts.items() if n not in odd}        # all of it, however long: what is left out here would be gone from his file with the next text he saves
                 self.writing = {n: writing.get(n) is not False for n in WRITING}
                 self.wrong = f"In dictation.toml I do not understand {', '.join(odd[:3])}" if odd else ""
             except OSError:                     # an editor has it open right now
@@ -336,7 +336,7 @@ class Kept:
         return app, site, known, title
 
     def style(self, window, label="", search=False, role=""):
-        """One of KINDS, or one of fields.FORMS for a box whose name says what goes in. label: what the box is called. search: it says of itself that it is one. role: what kind of box it is."""
+        """One of KINDS, or one of formbox.FORMS for a box whose name says what goes in. label: what the box is called. search: it says of itself that it is one. role: what kind of box it is."""
         if not self.path:
             return "plain"
         app, site, known, title = self.place(window)
@@ -344,9 +344,9 @@ class Kept:
         kind = known[0] if known else "plain"
         if own != "plain" and (search or SEARCH.search(label)):
             own, kind = None, "search"
-        elif own != "plain" and self.programs.get("field") != "plain" and (form := fields.form(label, role)):
+        elif own != "plain" and self.programs.get("field") != "plain" and (form := formbox.form(label, role)):
             return form
-        elif kind == "code" and (TALKS.search(label) or fields.prose(label, getattr(window, "title", ""))) or kind == "cell" and TALKS.search(label):
+        elif kind == "code" and (TALKS.search(label) or formbox.prose(label, getattr(window, "title", ""))) or kind == "cell" and TALKS.search(label):
             kind = "plain"
         way = own or self.programs.get(kind, "plain" if kind in WHOLE else kind)
         return "plain" if way == "field" else way
@@ -357,7 +357,7 @@ class Kept:
         def rule(name):
             digit = {n: w for w, n in words.DIGITS.items()}
             return r"[\s-]*".join(f"(?:{x}|{digit[x]})" if x in digit else re.escape(x).replace("'", "['\u2019]?") for x in (words.DIGITS.get(w, w) for w in words.clean(name)))
-        names = sorted(self.texts, key=len, reverse=True)
+        names = sorted(list(self.texts)[:MOST], key=len, reverse=True)
         if not names:
             return None
         every, long_ = "|".join(map(rule, names)), "|".join(rule(n) for n in names if len(words.clean(n)) > 1) or "(?!)"
@@ -567,6 +567,7 @@ class Styles:
         """was: what it was called before, "" for a new one. Without it, one of that name is replaced: he has said yes to that."""
         text = text.replace("\r\n", "\n").replace("\r", "\n").strip("\n").encode("utf-8", "ignore").decode()
         name = " ".join(name.split())[:40]
+        kept.look()                             # while he was asked he may have written in the file himself, and that stays
         if not text.strip() or len(squash(name)) < 3:
             raise Trouble("it needs a name of three letters or more, and a text")
         if len(text) > LONG or len(kept.texts) >= MOST and name not in kept.texts and not was:
@@ -596,6 +597,7 @@ class Styles:
         name = self.named(step)
         if not self.host.approve(f"Delete your saved text \u201c{name}\u201d", kept.texts[name][:200]):
             raise Trouble("it stays")
+        kept.look()
         self.change(texts={n: v for n, v in kept.texts.items() if n != name}, said=f"the saved text {name}")
         return f"Deleted {name}."
 
@@ -630,7 +632,7 @@ class Styles:
         row = window.cursor() if hasattr(window, "cursor") else None
         way = kept.style(window, (row or {}).get("label") or "", role=(row or {}).get("role") or "")
         name = way.split()[0]
-        return f"The {way} style: {KINDS[way]}." if way in KINDS else f"This box is for {dict(web='a web address', email='an e-mail address', amount='an amount', line='one line', people='names and addresses', user='a user name', tags='tags', contact='a way to reach somebody').get(name, 'a ' + name)}: {fields.FORMS[name]}."
+        return f"The {way} style: {KINDS[way]}." if way in KINDS else f"This box is for {dict(web='a web address', email='an e-mail address', amount='an amount', line='one line', people='names and addresses', user='a user name', tags='tags', contact='a way to reach somebody').get(name, 'a ' + name)}: {formbox.FORMS[name]}."
 
     # ---- the settings page
     def show(self, wrong=""):

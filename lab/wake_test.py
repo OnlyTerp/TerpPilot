@@ -35,6 +35,17 @@ def rules():
     check("phrases that are too short, too long or mean something already", [bool(wake.usable(p)) for p in ("Hey", "Hi", "Oh no", "Yes do it", "Stop it", "", "one two three four five six seven", "Hey Terp", "Pilot, wake up", "Oye piloto")], [True] * 7 + [False] * 3)
     for text, want in (("Hey Terp, open YouTube.", "Open YouTube."), ("Hey, Turb. Open YouTube", "Open YouTube"), ("Hey Terp.", ""), ("Hey Terp! Hey Terp, what time is it?", "What time is it?"), ("Open YouTube.", "Open YouTube."), ("", ""), ("Hey Terp, stop.", "Stop."), ("Hey Terp, \u00f6ffne die Karte", "\u00d6ffne die Karte")):
         check(f"behind the phrase in {text!r}", wake.behind(text, "Hey Terp"), want)
+    # what he wants begins like the phrase, or the model wrote the phrase its own way
+    for phrase, text, want in (("Hey Terp", "Hey Terp, heat up the soup.", "Heat up the soup."), ("Hey Terp", "Hey Terp. Hey, turn it up", "Hey, turn it up"), ("Hey Terp", "Hey Terp, trip to Rome, find flights", "Trip to Rome, find flights"), ("Hey Terp", "Hey Terp, hey there Delilah on Spotify", "Hey there Delilah on Spotify"),
+                               ("Hey Terp", "Hey Turb! Hey Terb, turn it up.", "Turn it up."), ("Hey Terp", "Hey, turn it up", "Turn it up"), ("Hey Terp", "Hey Turn, open YouTube", "Open YouTube"), ("Hey Terp", "Hey, turn open YouTube", "Open YouTube"), ("Hey Terp", "Hey, turn stop.", "Stop."), ("Hey Terp", "Hey, turn turn it up", "Turn it up"), ("Hey Terp", "Hey, turn scroll down.", "Scroll down."), ("Hey Terp", "Hey, turn off the light", "Turn off the light"), ("Hey Terp", "Hey, turn Bluetooth off please.", "Turn Bluetooth off please."), ("Hey Terp", "Hey Tap.", ""), ("Pilot, wake up", "Pilot, wakeup, pile it up on the left", "Pile it up on the left"),
+                               ("Hey Stella", "Hey Stella, hey, stop.", "Hey, stop."), ("Hey Stella", "Hey, stop.", "Hey, stop.")):
+        check(f"behind {phrase!r} in {text!r}", wake.behind(text, phrase), want)
+    import likely
+    def begins(phrase, text):                       # only the words decide here: what comes after them, how well the phrase fits the sound, says yes to everything
+        said = phrase.split(); p = wake.Phrase.__new__(wake.Phrase); p.phrase, p.names, p.starts = phrase, likely.Sounds([phrase]), likely.Sounds([" ".join(said[:k]) for k in range(1, len(said))]); p.slow, p.wide, p.start, p.weigh = False, 1, [0], lambda taken, text: 0
+        p.model = Fake(encode=lambda x: x, feature_extractor=lambda x: np.zeros((80, 9)), model=Fake(generate=lambda *a, **k: [Fake(sequences_ids=[text])])); p.tokens = Fake(decode=lambda x: x); return p.hears(noise(.1))
+    for phrase, text, want in (("Pilot, wake up", "Pilot, wakeup.", True), ("Pilot, wake up", "Pilot,", None), ("Pilot, wake up", "Pilot, wake", None), ("Pilot, wake up", "The weather is nice.", False), ("Hey Terp Pilot", "Hey TerpPilot.", True), ("Hey Terp Pilot", "Hey Terp", None), ("Hey Terp", "Hey.", None), ("Hey Terp", "Hey Kirk.", False)):
+        check(f"{text!r} while it waits for {phrase!r}", begins(phrase, text), want)
     import soak_test as S, app, native
     ears.voices = lambda: None                      # loudness decides who talks here, because nobody does
     said, looked = [""], []; ears.read = lambda model, sound, names=None: (looked.append(len(sound)), said[0])[1]

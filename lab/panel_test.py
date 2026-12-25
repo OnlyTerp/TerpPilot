@@ -1,7 +1,7 @@
-"""What stands behind the panel's buttons, without a window: which old requests can be done again word for word, and a question that is put into the bar once more.
+"""What stands behind the panel's buttons, without a window: which old requests can be done again word for word, a question that is put into the bar once more, and what a new window is told first.
     python lab/panel_test.py"""
 from here import LAB, ROOT, SCRATCH
-import json, os, re, shutil, sys, threading, time, types
+import asyncio, json, os, re, shutil, sys, threading, time, types
 from pathlib import Path
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import app, habits, media, pc, privacy, workers
@@ -162,5 +162,39 @@ def pages():
     check("and whatever opens a page or fills one finds it", len(opened) > 5 and not set(opened) - set(drawn), {k: v for k, v in opened.items() if k not in drawn})
 
 
+def opening():
+    """A settings window that opens while the speech library still loads."""
+    class Page:
+        """The connection to it. It asks for one thing at once, and closes when it is told to."""
+        def __init__(self): self.got, self.asks, self.shut = [], [dict(t="history")], asyncio.Event()
+        async def send_json(self, m): self.got.append(json.loads(json.dumps(m)))
+        def __aiter__(self): return self
+        async def __anext__(self):
+            if self.asks: return types.SimpleNamespace(type=app.WSMsgType.TEXT, data=json.dumps(self.asks.pop()))
+            await self.shut.wait(); raise StopAsyncIteration
+
+    async def go(hears, early=False):
+        s, known, asked = object.__new__(app.Server), threading.Event(), []; s.others, s.session, s.settings = {}, None, dict(language="en", talk=True); s.latest = {("settings", None): dict(t="settings", language="de")}
+        s.saw, s.asks = lambda d: None, asked.append
+        def other_ears():
+            known.wait(5)
+            if isinstance(hears, Exception): raise hears
+            return hears
+        s.other_ears = other_ears; w = Page(); run = asyncio.create_task(s.other(w, "panel")); end = time.time() + 3
+        while not asked and time.time() < end: await asyncio.sleep(.005)
+        before = list(w.got)
+        if early: w.shut.set(); await run
+        known.set(); n = len(w.got)
+        while not early and len(w.got) == n and time.time() < end: await asyncio.sleep(.005)
+        await asyncio.sleep(.05); w.shut.set(); await run
+        return before, w.got[n:], asked, s.others
+    before, after, asked, _ = asyncio.run(go(True))
+    check("a new settings window has its settings before anybody knows what this PC can hear", before and before[0]["talk"] is True and before[0]["tongues"] and "ears" not in before[0], before); check("and is answered as well", asked == [dict(t="history")], asked)
+    check("the ears come by themselves, with nothing that could undo what he changed meanwhile", after == [dict(t="settings", ears=True)], after)
+    check("a speech library that does not load: it hears no other language, and the window works", asyncio.run(go(ImportError("no library")))[1] == [dict(t="settings", ears=False)])
+    before, after, _, others = asyncio.run(go(True, early=True)); check("closed before that: nothing more is sent, and nothing is left", before and not after and not others, (after, others))
+    text = (Path(app.__file__).parent / "ui/panel.html").read_text("utf-8"); check("the rows of the history share what writes their times", not re.search(r"toLocale(Time|Date)String", text) and text.count("new Intl.DateTimeFormat") == 1)
+
+
 if __name__ == "__main__":
-    pages(); rows(); cut_lines(); order(); answers(); again(); jobs(); coming_up(); timers(); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))
+    pages(); opening(); rows(); cut_lines(); order(); answers(); again(); jobs(); coming_up(); timers(); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))

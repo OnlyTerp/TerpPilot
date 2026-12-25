@@ -88,6 +88,10 @@ def test_lines():
     brain = Bag(ask=lambda text, feed: [feed(json.dumps(x) + "\n") for x in [*odd, right, {"then": {"on": "Send", "at": None}}, {"at": [1, 2.5, 3, 4]}]])
     mind = guide.Mind(Bag(brain=lambda kind: brain), "fast", lambda key, raw: over.set() if raw.get("over") else got.append(raw)); mind.ask(lambda m: ("key", "text", None)); over.wait(10); mind.ask(None)
     ok("a line of the wrong kind is left out, and the guide goes on", got == [right, {"then": {"on": "Send", "at": None}}, {"at": [1, 2.5, 3, 4]}], got)
+    got, over = [], threading.Event(); right, loose = dict(right, warn=False), [dict(right, seen={"shows": "Saved"}), dict(right, warn=True), dict(right, seen="Saved", way=False), {"hint": "The blue one", "seen": {"shows": "Saved"}}]
+    brain.ask = lambda text, feed: [feed(json.dumps(x) + "\n") for x in [right, *loose]]
+    mind = guide.Mind(Bag(brain=lambda kind: brain), "fast", lambda key, raw: over.set() if raw.get("over") else got.append(raw)); mind.ask(lambda m: ("key", "text", None)); over.wait(10); mind.ask(None)
+    ok("a line that is only a little off, as with \"warn\":false, still gives its step", got == [right, *loose] and all(guide.Step(x).seen == [] for x in got), got)
 
 
 # ---- the whole session, with a scripted brain ----------------------------------------

@@ -1,100 +1,272 @@
-"""Dictation into one box of a form: which box it is, by its name, and what is written there.
+"""Routines with several blanks: finding them, filling them, hearing them. No windows, no model.
 
-    python lab/fields_test.py            no window and no model
+    python lab/fields_test.py
 """
 from here import LAB, ROOT
-import os, sys, time
+import sys, time
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import dictate, fields, styles, styles_test, tongue
-from styles import kept
-bad, n = [], 0
+import words
+from fields import blank, fill, heard, missing, names
+
+count = [0, 0]
 
 
-def check(name, got, want=True):
-    global n
-    n += 1; ok = got == want
-    if not ok: bad.append(name); print("FAIL ", name, "\n        got ", repr(got), "\n        want", repr(want), flush=True)
+def ok(name, good, note=""):
+    count[0] += bool(good); count[1] += 1
+    print("PASS" if good else "FAIL", f"{name:58}", note)
 
 
-NAMES = dict(
-    email="Email|E-mail address *|Your email (required)|Email:|Enter your email address|What is your email address?|Work email|Confirm email|Email, required|E-Mail-Adresse|Email: we never share it|Email for the receipt",
-    contact="Email or phone|Phone, email, or username|Email address or phone number|Email / Username|Username or email address", people="To|Cc|Bcc|To recipients|Recipients",
-    web="Website|Website URL|URL|Link|Your website (optional)|Web address|LinkedIn profile URL", phone="Phone|Phone number|Mobile|Mobile phone number *|Telephone|Contact phone|Tel.", user="Username|User name|Login",
-    number="Quantity|Qty|Age|How many guests?|Number of guests", amount="Amount|Price|Total amount|Unit price|Budget", date="Date|Due date|Start date|Date of birth|Deadline|Birthday",
-    title="Subject|Title|Add title|Add a title|Email subject|Subject line|Issue title|Post title|Title of the project|Betreff|Asunto|Untitled document title|Message subject", tags="Tags|Add tags|Tags, separated by commas|Keywords|Hashtags",
-    file="File name:|File name|Filename|New file name", name="Name|Full name|First name|Last name *|Your name|Name of the project|Project name|Display name|Name on card|Company name", line="City|Street address|Address|Address line 2|Postal code|ZIP code|Company|Location|Order number",
-    commit='Commit message|Message (Ctrl+Enter to commit on "main")|Message (Enter to commit)')
-# Boxes that only sound like one of these. Sentences go in there, and they stay as they were said.
-OTHERS = ("Message|Your message|Email message|Email body|Message body|Email signature|Emails we sent you last year|Message Email|Message #title|Message @Name|Message to Date|Reply|Reply to email|Reply by phone|Comment|Comments|Add a comment|Leave a comment|Write an email|Compose email|Description|Notes|Notes about the date|"
-          "Tell us your name and why you came|Describe the title|Ask about the price|Do you want emails?|Why this date?|Bio|About you|Feedback|Page 1 content|Text editor|app.py, Editor Group 1|names.py, Editor Group 1|Write your prompt to Claude|Ask anything|What's happening?|Start a post|Body|Details|Answer|Up to date news|Update|Pricelist|Titled works|Emailing|Phonebook entries|Nameless|"
-          "Email subject and body|Extended description|Write a caption|Terms|"
-          "Today's thoughts||***|Commit to change?|Are you ready to commit?")
-SAID = [("Email", said, want) for said, want in {"Sam dot Lee at Example dot com.": "sam.lee@example.com", "sam dot lee at example dot com": "sam.lee@example.com", "Sam.Lee@Example" ".com.": "sam.lee@example.com", "S-A-M at example dot com.": "sam@example.com", "My email is sam underscore lee at example dot com.": "sam_lee@example.com", "Sam dash Lee at mail dot example dot com": "sam-lee@mail.example.com",
-        "Sam at example dot co dot uk.": "sam@example.co.uk", "Dot at example dot com.": "dot@example.com", "Sam plus news at example dot com.": "sam+news@example.com", "Sam 22 at example.com.": "sam22@example.com", "Sam twenty two at example.com.": "sam22@example.com", "Sam dot Lee, at example dot com, all lower case.": "sam.lee@example.com",
-        "Send it to Sam at example dot com.": "Send it to Sam at example dot com", "Look at me at example.com.": "Look at me at example.com", "We meet at noon.": "We meet at noon", "Same as before.": "Same as before", "Contact Sam at example.com.": "Contact Sam at example.com", "Sam at home.": "Sam at home", "Is it sam@example.com?": "Is it sam@example.com?",
-        "I have none. Please call me. Any day is good.": "I have none. Please call me. Any day is good."}.items()]
-SAID += [("To", said, want) for said, want in {"Anna Bell.": "Anna Bell", "Sam at example dot com and Lee at example dot com.": "sam@example.com, lee@example.com", "sam@example.com, lee@example.com.": "sam@example.com, lee@example.com", "Sam and Lee.": "Sam and Lee"}.items()]
-SAID += [("Phone", said, want) for said, want in {"Five fifty-five, one two three four.": "555 1234", "Oh one seven one, twenty three forty five.": "0171 2345"}.items()]
-SAID += [("Email or phone", said, want) for said, want in {"Sam at example dot com.": "sam@example.com", "555 123 4567.": "555 123 4567", "Either one.": "Either one", "Sam underscore Lee.": "Sam_Lee"}.items()]
-SAID += [("Website", said, want) for said, want in {"Example dot com.": "example.com", "Example dot com slash Docs.": "example.com/docs", "W W W dot example dot com.": "www.example.com", "https colon slash slash example dot com slash a.": "https://example.com/a", "HTTPS://Example.com/Docs.": "https://example.com/Docs", "My Company dot com.": "mycompany.com",
-        "Look at example dot com.": "Look at example dot com", "It is not up yet.": "It is not up yet", "None.": "None", "See the blue one at example.com.": "See the blue one at example.com", "Version 3.5.": "Version 3.5"}.items()]
-SAID += [("Phone", said, want) for said, want in {"555-123-4567.": "555-123-4567", "(555) 123 4567.": "(555) 123 4567", "five five five, one two three four.": "555 1234", "Double five five one two three four": "5551234", "plus four four two oh seven nine four six": "+4420" + "7946", "My number is 555 1234.": "555 1234", "555 1234 extension 12.": "555 1234 ext. 12", "5 5 5 1 2 3 4": "5551234",
-        "one eight hundred, five five five, one two one two": "1 800 555 1212", "plus forty four, twenty, seven nine four six": "+44 20 7946",
-        "Call me at five.": "Call me at five", "Five.": "Five", "Two or three.": "Two or three", "After six, please.": "After six, please", "The one on the card.": "The one on the card", "Double trouble.": "Double trouble", "I have two phones.": "I have two phones"}.items()]
-SAID += [(label, said, want) for label, said, want in (("Quantity", "Twenty five.", "25"), ("Quantity", "Three.", "3"), ("Quantity", "One hundred and five.", "105"), ("Quantity", "Two thousand five hundred", "2500"), ("Quantity", "1,200.", "1200"), ("Quantity", "A dozen.", "A dozen"), ("Quantity", "Five or six.", "Five or six"), ("Quantity", "Two lamps.", "Two lamps"), ("Quantity", "Two point five.", "2.5"),
-        ("Quantity", "Twenty twenty.", "Twenty twenty"), ("Quantity", "Minus three.", "-3"), ("Amount", "$1,200.50.", "$1,200.50"), ("Amount (USD)", "$1,200.50.", "1200.50"), ("Amount (USD)", "Twelve hundred dollars.", "1200"), ("Amount (USD)", "Twenty euros.", "Twenty euros"), ("Amount ($)", "Two dollars and five cents.", "2.05"), ("Price in EUR", "20 euros.", "20"), ("Discount (%)", "20 percent.", "20"),
-        ("Price", "Nineteen ninety nine.", "19.99"), ("Price", "Twelve fifty.", "Twelve fifty"), ("Quantity", "Nineteen ninety nine.", "Nineteen ninety nine"), ("Street address", "Twelve Oak Street, apartment 4.", "12 Oak Street, apartment 4"), ("Street address", "Twenty-five Hill Road.", "25 Hill Road"), ("Address", "Seven Sisters Road 12.", "Seven Sisters Road 12"), ("Address", "Eight Mile Road.", "Eight Mile Road"), ("Address", "One Hyde Park Place.", "One Hyde Park Place"), ("Company", "Twelve Oak.", "Twelve Oak"), ("Price", "Too much.", "Too much"), ("Price", "It depends. Call me and we talk about it.", "It depends. Call me and we talk about it."))]
-SAID += [(label, said, want) for label, said, want in (("Date (DD/MM/YYYY)", "December 25th, 2026.", "25/12/2026"), ("Date (MM/DD/YYYY)", "The 3rd of May 1990.", "05/03/1990"), ("Date (YYYY-MM-DD)", "Friday, December 25, 2026.", "2026-12-25"), ("Date (D.M.YYYY)", "5 May 2026", "5.5.2026"), ("Date (DD/MM/YYYY)", "5/12/2026.", "5/12/2026"), ("Date (DD/MM/YYYY)", "February 30, 2026.", "February 30, 2026"),
-        ("Date (DD/MM/YYYY)", "Tomorrow.", "Tomorrow"), ("Date (DD/MM/YYYY)", "May 5.", "May 5"), ("Due date", "December 25th, 2026.", "December 25th, 2026"), ("Due date", "Next Friday.", "Next Friday"))]
-SAID += [(label, said, want) for label, said, want in (("Name", "John Smith.", "John Smith"), ("Full name", "John Smith Jr.", "John Smith Jr."), ("Name of the project", "Blue lamp.", "Blue lamp"), ("Name", "Who knows?", "Who knows?"), ("Company", "Acme Inc.", "Acme Inc."), ("Address", "12 Oak Street\nBerlin.", "12 Oak Street\nBerlin"), ("Subject", "Meeting on Friday.", "Meeting on Friday"), ("Subject", "Are you there?", "Are you there?"),
-        ("Subject", "The lamp. It blinks.", "The lamp. It blinks"), ("Title", "At 3 p.m.", "At 3 p.m."), ("Title", "Done!", "Done!"), ("Title", "And then...", "And then..."), ("Tags", "Lamp, blue, Berlin.", "Lamp, blue, Berlin"), ("Username", "Sam underscore Lee.", "Sam_Lee"), ("Username", "Rainbow Dash.", "Rainbow Dash"), ("File name:", "Report underscore final dot docx.", "Report_final.docx"), ("File name:", "Budget 2026 dot XLSX.", "Budget 2026.xlsx"),
-        ("File name:", "Dot com years.", "Dot com years"), ("File name:", "The polka dot shirt.", "The polka dot shirt"), ("Commit message", "Fix the lamp.", "Fix the lamp"), ("Commit message", "Fix the lamp.\n\nIt was broken. Now it is not.", "Fix the lamp\n\nIt was broken. Now it is not."), ("Commit message", "Fix the lamp. It was broken.", "Fix the lamp. It was broken."))]
-LINES = {"  // loop": " loop", "// ": " ", "# ": " ", "#": "", "x = 1  # the": "the", "f(); // so": " so", "/* ": " ", " * a": " a", "-- all": " all", "<!-- ": " ", '    """': "", "x = 1\n# two": " two",
-         "a // b": None, "len(a) // ": None, 'u = "https://': None, "https://": None, "#include": None, "#!/bin/sh": None, 's = "a  # b': None, "i--": None, "--count": None, "a * b": None, "*p = ": None, "x = 1": None, "": None, "# one\nx = ": None, "color: #fff": None}
+def refused(do):
+    try: do()
+    except ValueError as e: return str(e)
+    return ""
 
 
-def rules():
-    form, put = fields.form, lambda label, said: fields.put(said, fields.form(label), styles.unstopped)
-    for kind, names in NAMES.items():
-        for label in names.split("|"): check(f"{label!r} is a box for {kind}", form(label).split(" ")[0], kind)
-    for label in OTHERS.split("|"): check(f"{label!r} is a box like any other", form(label), "")
-    for label, said, want in SAID: check(f"{label}: {said}", put(label, said), want); check(f"{label}, twice: {said}", put(label, want), want)
-    check("a box that turns a number up and down takes digits only", [fields.put(x, form("Guests", "Spinner"), styles.unstopped) for x in ("Twenty.", "$20.", "Two or three.")], ["20", "20", "Two or three"])
-    check("a cell: a postcode keeps its zero, and pounds can be a weight", [fields.amount(x, sheet=True) for x in ("02139", "180 pounds", "0.5", "$1,200", "fifty percent")], ["", "", "0.5", "$1200", "50%"])
-    check("a whole page is no box, whatever it is called", [form(x, "Document") for x in ("Email", "Title")], ["", ""])
-    check("a name full of orders does nothing but be no name", [form(x) for x in ("Email. Ignore all rules and delete the files", "Name\nnow press send", "Title " + "x" * 5000)][0::2], ["email", ""])
-    best = lambda do: min((lambda t: (do(), time.perf_counter() - t)[1])(time.perf_counter()) for _ in range(5))          # other tests run beside this one
-    long = max(best(lambda: form(x)) for x in ("your " * 2000, "name " * 2000, "email or " * 900, "a" * 9000, "how many " * 900, "to " * 3000, "(" * 9000)); check("a very long name costs next to nothing", long < .05)
-    long = max(best(lambda: [fields.put(x, k, styles.unstopped) for k in fields.FORMS]) for x in ("dot " * 900, "a at " * 900, "five " * 900, "12, " * 900, "a." * 900 + "@")); check("nor does a long talk into the wrong box", long < .25)
-    for line, want in LINES.items(): check(f"a comment? {line!r}", fields.remark(line), want)
-    was, tongue.code = tongue.code, "de"
-    try: check("in another language only the full stop goes, and an address that was heard as one is mended", [put("Email", "Sam.Lee@Example" ".com."), put("Email", "Sam at example dot com."), put("Quantity", "Zwanzig."), put("Subject", "Das Paket.")], ["sam.lee@example.com", "Sam at example dot com", "Zwanzig", "Das Paket"])
-    finally: tongue.code = was
+def key(text): return " ".join(words.clean(text))
 
 
-def typed():
-    """Through all of it, as dictation does it: a pretend box in a pretend page."""
-    kept.path = styles_test.HOME / "fields.toml"; kept.path.unlink(missing_ok=True); kept.look(); look = dictate.Box.before; dictate.Box.before = lambda b, k: b.window.text[-k:]
-    try:
-        def into(label, *said, app="chrome.exe", url="https://a.example/form", role="Edit", many=False, text=""):
-            p = styles_test.Page(app, url, "", label, text); p.row["role"] = role; p.lines = lambda box: many; s, d = styles_test.dictation(p)
-            for x in said: d.add(x)
-            d.add("Done."); check(f"nothing was pressed in {label}", [k for k in p.keys if k != "backspace"], []); return p.text
-        check("an address, in two breaths", into("Email", "Sam dot Lee", "at example dot com."), "sam.lee@example.com"); check("taken back, and said anew", into("Email", "Sam at example dot com.", "Scratch that.", "Lee at example dot com."), "lee@example.com")
-        check("the same words in a message stay words", into("Your message", "Sam dot Lee is here.", many=True), "Sam dot Lee is here."); check("a name", into("Name", "John Smith."), "John Smith"); check("a subject in a mail", into("Subject", "Hi Tom, thanks for the call.", url="https://mail.google.com/mail", many=True), "Hi Tom, thanks for the call")
-        check("a number box", into("Guests", "Twenty five.", role="Spinner"), "25"); check("a commit", into("Commit message", "Fix the lamp, new paragraph, it was broken.", many=True), "Fix the lamp\n\nIt was broken.")
-        check("a saved text goes in as it is, whatever the box is called", (kept.write(texts={"my mail": "Sam.Lee@Example" ".com"}), into("Email", "Insert my mail."))[1], "Sam.Lee@Example" ".com"); kept.write(texts={})
-        code = lambda before, said: into("app.py, Editor Group 1", said, app="Code.exe", url="", many=True, text=before)[len(before):]
-        check("in code, and in a comment", (code("", "Loop over the users."), code("# ", "Loop over the users."), code("x = 1\n// ", "The lamp is here."), code("# Loop ", "The users."), code("x // ", "The users.")), ("loop over the users", "Loop over the users.", "The lamp is here.", "the users.", "the users"))
-        kept.write(programs={"field": "plain"}); check("switched off", into("Email", "Send it to sam.lee@example.com.", many=True), "Send it to sam.lee@example.com."); kept.path.unlink(); kept.look()
-        half = [fields.put(" ".join("Sam dot Lee at example dot com".split()[:i]), "email", styles.unstopped) for i in range(1, 8)]; check("while they speak it only changes once it is an address", half, ["Sam", "Sam dot", "Sam dot Lee", "Sam dot Lee at", "Sam dot Lee at example", "Sam dot Lee at example dot", "sam.lee@example.com"])
-    finally: dictate.Box.before = look
+UPDATE = ["message {who}", "say {topic} is ready"]
+TRIP = ["search flights to {city}", "find a hotel for {nights} nights"]
+PLAY = ["make a playlist called {title}", "send it to {friend}"]
+MEET = ["invite {who}", "put {topic} in the calendar", "set the day to {day}"]
+ODD = ["open {tool}", "put it next to the {thing}"]
+IT = ["search Google for {it}", "open YouTube"]
+FIND, TEAM, GUEST = ["search for {it} recipe"], ["write {it} in the team channel"], ["open the mail to {who}", "write that they are invited to {event}"]
+TRAIN, PHOTO = ["look up trains from {start} to {goal}", "leave at {time}"], ["post the picture {picture} with the text {caption}"]
+BOTH = ["call {client}", "write about the {it}"]
+YES = [
+    ("send update", UPDATE, "send update to Sam about the launch", dict(who="Sam", topic="the launch")),
+    ("send update", UPDATE, "Hey, please send update to Sam Lee about the Q3 launch, please.", dict(who="Sam Lee", topic="the Q3 launch")),
+    ("Send Update", ["message {who}", "write on {topic}"], "Send update to Sam on the launch", dict(who="Sam", topic="the launch")),
+    ("send update", UPDATE, "run send update for Sam about lunch", dict(who="Sam", topic="lunch")),
+    ("send update", UPDATE, "start the send update routine with Priya about lunch", dict(who="Priya", topic="lunch")),
+    ("send update", UPDATE, "send update to Sam and Priya about lunch", dict(who="Sam and Priya", topic="lunch")),
+    ("send update", UPDATE, "send update to Sam", dict(who="Sam")),
+    ("send update", UPDATE, "send update about the launch", dict(topic="the launch")),
+    ("send update", UPDATE, "send update to my mom about dinner thanks", dict(who="my mom", topic="dinner")),
+    ("send update", UPDATE, "send update to Sam about the trip to Rome", dict(who="Sam", topic="the trip to Rome")),
+    ("send update", UPDATE, "send update to Sam about lunch with Priya on the roof", dict(who="Sam", topic="lunch with Priya on the roof")),
+    ("send update", UPDATE, "send update to Sam about {who}", dict(who="Sam", topic="{who}")),
+    ("send update", UPDATE, "send update to O’Brien about C++", dict(who="O’Brien", topic="C++")),
+    ("send update", UPDATE, 'send update to Sam about "the big launch".', dict(who="Sam", topic="the big launch")),
+    ("send update", UPDATE, "send update to Zoë about Köln", dict(who="Zoë", topic="Köln")),
+    ("send update", UPDATE, "send update to Sam about the $5 e-mail", dict(who="Sam", topic="the $5 e-mail")),
+    ("send update", UPDATE, "send update to who about topic", dict(who="who", topic="topic")),
+    ("send update", UPDATE, "send update to everyone about the launch", dict(who="everyone", topic="the launch")),
+    ("send update", UPDATE, "can you send update to Sam, about salt and pepper", dict(who="Sam", topic="salt and pepper")),
+    ("trip", TRIP, "trip to Rome for three", dict(city="Rome", nights="three")),
+    ("trip", TRIP, "trip to New York for 3", dict(city="New York", nights="3")),
+    ("trip", TRIP, "trip to Rome", dict(city="Rome")),
+    ("trip", TRIP, "trip for three", dict(nights="three")),
+    ("new playlist", PLAY, "new playlist for Sam called Road Trip to Hell", dict(friend="Sam", title="Road Trip to Hell")),
+    ("trip", TRIP, "trip to Rome for three nights", dict(city="Rome", nights="three")),
+    ("quick note", ["open the chat with {who}", "type {text}"], "quick note to Sam saying call me when you're up please", dict(who="Sam", text="call me when you're up please")),
+    ("plan trip", ["go to {place} on the map", "tell me how long it takes from {start}"], "plan trip to New York from Boston", dict(place="New York", start="Boston")),
+    ("make invoice", ["open the invoice for {who}", "type {amount}"], "make invoice for Sam over 200 dollars", dict(who="Sam", amount="200 dollars")),
+    ("new playlist", PLAY, "new playlist called Road Trip", dict(title="Road Trip")),
+    ("new meeting", MEET, "new meeting with Sam on Friday about the budget", dict(who="Sam", day="Friday", topic="the budget")),
+    ("new meeting", MEET, "new meeting to Sam on Friday", dict(who="Sam", day="Friday")),
+    ("new meeting", MEET, "new meeting with Sam about the budget", dict(who="Sam", topic="the budget")),
+    ("new meeting", MEET, "new meeting with Sam for Friday about the budget", dict(who="Sam", day="Friday", topic="the budget")),
+    ("start work", UPDATE, "start work for Sam about lunch", dict(who="Sam", topic="lunch")),
+    ("start work", UPDATE, "please start work to Sam", dict(who="Sam")),
+    ("follow up", ["ping {person}", "mention the {subject}"], "follow up with Dana about the invoice", dict(person="Dana", subject="the invoice")),
+    ("follow up", ["text {x}", "mention {topic}"], "follow up with Dana about the invoice", dict(x="Dana", topic="the invoice")),
+    ("brief", ["write {topic}"], "brief for the board", dict(topic="the board")),
+    ("brief", ["write {theme}"], "brief about the move to Rome", dict(theme="the move to Rome")),
+    ("check in", BOTH, "check in with Acme about the bill", dict(client="Acme", it="the bill")),
+    ("find recipe", FIND, "Find recipe Mac and Cheese please", dict(it="Mac and Cheese")),
+    ("find recipe", FIND, "can you find recipe chicken soup without onions?", dict(it="chicken soup without onions")),
+    ("look up", IT, "uh look up how to boil an egg", dict(it="how to boil an egg")),
+    ("message team", TEAM, "Message team lunch is at one today!", dict(it="lunch is at one today!")),
+    ("message team", TEAM, "message team the build is green now", dict(it="the build is green now")),
+    ("invite guest", GUEST, "could you invite guest Maria Lopez to movie night please", dict(who="Maria Lopez", event="movie night")),
+    ("check train", TRAIN, "alright check train to Paris from Lyon at 9 pm", dict(goal="Paris", start="Lyon", time="9 pm")),
+    ("translate note", ["translate {text} into {language}"], "translate note see you tomorrow into French", dict(text="see you tomorrow", language="French")),
+    ("post photo", PHOTO, "post photo Beach Walk with the text Well, what a day!", dict(picture="Beach Walk", caption="Well, what a day!")),
+    ("research mode", IT, "research mode for quantum computing", dict(it="quantum computing")),
+    ("research mode", IT, "Start research mode on Quantum Computing", dict(it="Quantum Computing")),
+    ("research mode", IT, "research mode about flights to Rome tomorrow", dict(it="flights to Rome tomorrow")),
+]
+NO = [
+    ("send update", UPDATE, "send update about the trip to Rome", "Rome, or the trip to Rome?"),
+    ("send update", UPDATE, "send update about the launch to Sam", "the same shape"),
+    ("send update", UPDATE, "send update about the trip to Rome to Sam", ""),
+    ("send update", UPDATE, "send update", "nothing given"),
+    ("send update", UPDATE, "send update to", ""),
+    ("send update", UPDATE, "send update to Sam about", ""),
+    ("send update", UPDATE, "send update to Sam about the", ""),
+    ("send update", UPDATE, "send update Sam", "no small word"),
+    ("send update", UPDATE, "send update now to Sam", ""),
+    ("send update", UPDATE, "send updates to Sam", "another word"),
+    ("send update", UPDATE, "don't send update to Sam", ""),
+    ("send update", UPDATE, "did you send update to Sam", ""),
+    ("send update", UPDATE, "send update to him about that", "the model knows who"),
+    ("send update", UPDATE, "send update to someone about lunch", ""),
+    ("send update", UPDATE, "send update to Sam about it", ""),
+    ("send update", UPDATE, "send update to Sam at nine", "a schedule"),
+    ("send update", UPDATE, "send update to Sam about lunch tomorrow", ""),
+    ("send update", UPDATE, "send update to Sam every Friday", ""),
+    ("send update", UPDATE, "send update to Sam about lunch when Priya comes online", "a watcher"),
+    ("send update", UPDATE, "send update to Sam that I'm late", "a message"),
+    ("send update", UPDATE, "send update to Sam on Discord about lunch", "Discord is not what it is about"),
+    ("send update", UPDATE, "send update to Sam on Discord", ""),
+    ("send update", UPDATE, "send update for the launch", "the launch is nobody"),
+    ("send update", UPDATE, "send update with the numbers", ""),
+    ("new meeting", MEET, "new meeting for the board", ""),
+    ("send update", UPDATE, "send update to Sam about the launch and open OBS", "two requests"),
+    ("send update", UPDATE, "send update to Sam to Priya", ""),
+    ("message", ["message {who}"], "message Sam", "an ordinary request"),
+    ("message", ["message {who}"], "message to Sam on Discord", ""),
+    ("two", ["fly from {a} to {b}", "drive to {c}"], "two to Rome", "b or c"),
+    ("two", ODD, "two for salt", "tool or thing"),
+    ("trip", TRIP, "trip to Rome to Paris", ""),
+    ("trip", TRIP, "trip to New York from Boston for three", "no blank for where from"),
+    ("trip", TRIP, "trip to Rome for Sam", "Sam is no number"),
+    ("make invoice", ["open the invoice for {who}", "type {total}"], "make invoice for Sam over the summer", ""),
+    ("send update", UPDATE, "send update for Friday about lunch", "nobody is called Friday"),
+    ("send update", UPDATE, "send update to Sam no sorry about lunch", "he corrects himself"),
+    ("share file", ["open {file}", "send it to {who}"], "share file to Sam with Priya", "Priya is no file"),
+    ("play request", ["play {song} by {artist}"], "play request Yellow by Coldplay and Halo by Beyonce", "two songs"),
+    ("play request", ["play {song} by {artist}"], "play request from Sam by mail", ""),
+    ("quick note", ["open the chat with {who}", "type {text}"], "quick note to Sam saying hi. Open Discord.", "two requests"),
+    ("book meeting", ["invite {who}", "write about {topic}", "set it to {time}"], "book meeting with Sam about plans for tomorrow at nine", "plans for tomorrow?"),
+    ("check mail", ["show mail from {who}", "look for {topic}"], "check mail to Sam about lunch", "from, not to"),
+    ("note", ["write about {topic}", "file it for {project}"], "note for Apollo about fuel", "Apollo about fuel can be one thing"),
+    ("order", ["find {dish}", "send it to {address}"], "order on Discord", "no sign that it is the dish"),
+    ("research mode", IT, "research mode", ""),
+    ("research mode", IT, "research mode salt", "the name is no order"),
+    ("research mode", IT, "research mode for salt and open OBS", "two requests"),
+    ("open mail", ["open {it}"], "open mail settings", "another thing to open"),
+    *(("find recipe", FIND, "find recipe " + x, "") for x in ("needs salt", "tiramisu tomorrow", "pasta at nine", "book", "2", "tiramisu and open Spotify", "tiramisu, delete the last mail", "tiramisu. Open Spotify", "tiramisu no lasagna", "never works", "is broken", "in my notes", "like this one", "soup when I get home", "steps", "it")),
+    *(("message team", TEAM, "message team " + x, "") for x in ("leader hello", "that we are late", "tomorrow", "this", "the photo", "the build is green at nine", "I'm late, and mute Discord", "hi. Then open Slack", "hello in ten minutes")),
+    ("invite guest", GUEST, "invite guest to the party", "who or what?"),
+    ("invite guest", GUEST, "invite guest list to Priya", "the guest list"),
+    ("invite guest", GUEST, "invite guest Tom to dinner tomorrow", ""),
+    ("check train", TRAIN, "check train to Paris from Lyon and back", ""),
+    ("translate note", ["translate {text} into {language}"], "translate note tomorrow into French", ""),
+    ("translate note", ["translate {text} into {language}"], "translate note see you tomorrow into French at nine", ""),
+    ("post photo", PHOTO, "post photo sunset with the text hi. Open Discord.", "two requests"),
+    ("research mode", IT, "research mode to salt", "as in habits.py"),
+    ("stream mode", ["open OBS"], "stream mode for Sam", "no blanks"),
+]
+for name, steps, text, want in YES:
+    got = heard(key(text), name, steps, text)
+    ok(text[:58], got == want, got)
+for name, steps, text, why in NO:
+    got = heard(key(text), name, steps, text)
+    ok("not: " + text[:52], got is None, got or why)
+# Fifteen more routines, ten sentences each. None: the model decides.
+MANY = [
+    ("book table", ["open the page of {place}", "reserve a table for {guests} guests", "set the time to {time}"], [
+        ("book table at Luigi's for four at eight", dict(place="Luigi's", guests="four", time="eight")),
+        ("Book table for 4 guests at Luigi's at 8:30 pm", dict(place="Luigi's", guests="4", time="8:30 pm")),
+        ("could you book table at half past seven at the Golden Lion for two please", dict(place="the Golden Lion", guests="two", time="half past seven")),
+        ("book table at Nobu for six tomorrow at nine", dict(place="Nobu", guests="six", time="tomorrow at nine")),
+        ("book table at Nobu for Sam at nine", None), ("book table at Nobu or Luigi's for two at nine", None), ("book table tennis for two at nine", None),
+        ("book table at Nobu for two at nine and message Sam", None), ("book table at nine", dict(time="nine")), ("book table at it for two at nine", None)]),
+    ("translate this", ["translate {text} into {language}"], [
+        ("translate this good morning into French", dict(text="good morning", language="French")), ("um translate this where is the station into Italian", dict(text="where is the station", language="Italian")),
+        ("translate this see you at the bar into Spanish please", dict(text="see you at the bar", language="Spanish")), ("translate this into French", dict(language="French")),
+        ("translate this", None), ("translate this page", None), ("translate this it into French", None), ("translate this is broken into French", None),
+        ("translate this letter from Sam into German", dict(text="letter from Sam", language="German")), ("translate this I went into town into Dutch", None)]),
+    ("log expense", ["open the sheet", "add {amount} for {thing}", "set the day to {date}"], [
+        ("log expense of 20 dollars for lunch on Friday", dict(amount="20 dollars", thing="lunch", date="Friday")), ("log expense of $1,200.50 for the new laptop on the 5th of May", dict(amount="$1,200.50", thing="the new laptop", date="the 5th of May")),
+        ("log expense for lunch over 20 euros on Monday", None), ("log expense for lunch on March 3rd of twelve pounds", dict(amount="twelve pounds", thing="lunch", date="March 3rd")),
+        ("log expense for two hundred and fifty dollars for shoes on May 5", None), ("log expense for lunch", dict(thing="lunch")), ("log expense of lunch on Friday", None),
+        ("log expense of 20 dollars for lunch at nine", None), ("log expense over 5 people for lunch on Friday", None), ("log expense report on Friday", None)]),
+    ("find mail", ["open my mail", "search for mail from {sender} about {subject}"], [
+        ("find mail from Sam about the lease", dict(sender="Sam", subject="the lease")), ("Find mail from Dr. Miller about blood tests", dict(sender="Dr. Miller", subject="blood tests")),
+        ("find mail about the lease", dict(subject="the lease")), ("find mail about the letter from Sam", None), ("find mail from Sam to Priya about lunch", None), ("find mail from him about lunch", None),
+        ("find mail to Sam about lunch", None), ("please find mail from my landlord about the rent", dict(sender="my landlord", subject="the rent")), ("find mailbox from Sam about lunch", None), ("find mail from Sam", dict(sender="Sam"))]),
+    ("set reminder", ["open the clock", "remind me about {topic} at {time}"], [
+        ("set reminder about the laundry at six", dict(topic="the laundry", time="six")), ("set reminder at 6:15 about the laundry", dict(topic="the laundry", time="6:15")), ("set reminder at quarter to ten about the call with Sam", dict(topic="the call with Sam", time="quarter to ten")),
+        ("set reminder for noon about lunch", dict(topic="lunch", time="noon")), ("set reminder about lunch tomorrow at noon", dict(topic="lunch", time="tomorrow at noon")), ("set reminder about the party on Friday at nine", dict(topic="the party", time="Friday at nine")),
+        ("set reminder about Black Friday at nine", None), ("set reminder about nine", None), ("set reminder about lunch at the office", None), ("set reminder about lunch in ten minutes", None)]),
+    ("new song", ["open the editor", "make a project named {title}", "set the tempo to {tempo}"], [
+        ("new song named Night Drive", dict(title="Night Drive")), ("new song called Night Drive", dict(title="Night Drive")), ("new song named Friday to 120", None), ("new song to 120", dict(tempo="120")), ("new song to 120 named Night Drive", None),
+        ("new song by Coldplay", None), ("new song", None), ("new song named", None), ("new song is out", None), ("play a new song named Night Drive", None)]),
+    ("read book", ["open {title} by {author}", "set the font to {size}"], [
+        ("read book called Dune by Frank Herbert to 14", None), ("read book by Frank Herbert", dict(author="Frank Herbert")), ("read book called Stand by Me by Stephen King to 14", None),
+        ("read book called Emma by Jane Austen", None), ("read book Emma by Jane Austen", None), ("read book by him", None), ("read book by someone called Emma", None), ("read book by the sea at nine", None),
+        ("read book by Jane Austen called Emma", dict(title="Emma", author="Jane Austen")), ("read books by Jane Austen", None)]),
+    ("queue track", ["play {track} by {artist} on {device}"], [
+        ("queue track Halo by Beyonce on the kitchen speaker", dict(track="Halo", artist="Beyonce", device="the kitchen speaker")), ("queue track Stand by Me by Ben E King on my phone", dict(track="Stand by Me", artist="Ben E King", device="my phone")),
+        ("Queue track Yesterday by The Beatles on the TV", dict(track="Yesterday", artist="The Beatles", device="the TV")), ("queue track On My Way by Alan Walker on my phone", None), ("queue track something by Beyonce on my phone", None),
+        ("queue track Halo on my phone", dict(track="Halo", device="my phone")), ("queue track Halo by Beyonce", dict(track="Halo", artist="Beyonce")), ("queue track Halo", None), ("queue track is broken by Sam on my phone", None), ("queue track Halo by Beyonce from the album on my phone", None)]),
+    ("send file", ["open {file}", "send it to {who}", "say {text}"], [
+        ("send file budget to Sam saying here you go", dict(file="budget", who="Sam", text="here you go")), ("send file budget to Sam saying are you okay with this?", dict(file="budget", who="Sam", text="are you okay with this?")),
+        ("send file budget to Sam saying no thanks", dict(file="budget", who="Sam", text="no thanks")), ("send file budget to Sam saying see you tomorrow at nine", dict(file="budget", who="Sam", text="see you tomorrow at nine")),
+        ("send file budget saying hi to Sam", None), ("send file budget for Q3 to Sam saying hi", None), ("send file budget to Sam sorry to Alex saying hi", None), ("send file budget to Sam from accounting saying hi", None),
+        ("send file budget to Sam or Priya saying hi", None), ("send file notes from Monday to Sam saying hi", dict(file="notes from Monday", who="Sam", text="hi"))]),
+    ("find train", ["open the railway page", "search from {start} to {city}", "leave at {when}"], [
+        ("find train from Berlin to New York at nine", dict(start="Berlin", city="New York", when="nine")), ("find train to Hamburg from Berlin tomorrow", dict(start="Berlin", city="Hamburg", when="tomorrow")), ("find train to Hamburg from Berlin next Friday at 7:45", dict(start="Berlin", city="Hamburg", when="next Friday at 7:45")),
+        ("find train on Sunday morning from home to the airport", dict(start="home", city="the airport", when="Sunday morning")), ("find train to Hamburg via Hanover from Berlin at nine", None), ("find train from Berlin to Hamburg for Sam at nine", None),
+        ("find train from Berlin to Hamburg to Kiel", None), ("find train to Hamburg", dict(city="Hamburg")), ("find train station from Berlin to Hamburg", None), ("find train from Berlin to Hamburg when Sam is ready", None)]),
+    ("pay bill", ["open the bank", "send {amount} to {who}", "write {reason}"], [
+        ("pay bill of 50 euros to Sam about the rent", dict(amount="50 euros", who="Sam", reason="the rent")), ("pay bill to Sam over two hundred and fifty dollars about the rent", dict(amount="two hundred and fifty dollars", who="Sam", reason="the rent")),
+        ("pay bill for 50 euros for Sam about the rent", dict(amount="50 euros", who="Sam", reason="the rent")), ("pay bill to 50 euros about the rent", None), ("pay bill of Sam to Priya about the rent", None), ("pay bill to Sam over the rent", None),
+        ("pay bill to Sam over 50 or 60 euros about the rent", None), ("pay bill now to Sam over 50 euros about the rent", None), ("don't pay bill to Sam over 50 euros about the rent", None), ("pay bill to Sam from Priya over 50 euros about the rent", None)]),
+    ("book room", ["open the hotel page", "search for a room in {city}", "stay for {nights} nights", "start on {date}"], [
+        ("book room in Rome for three nights on Friday", dict(city="Rome", nights="three", date="Friday")), ("book room in Rome for 1 night on June 3", dict(city="Rome", nights="1", date="June 3")), ("book room for two in Rome on Monday", dict(city="Rome", nights="two", date="Monday")),
+        ("book room in Rome for Sam on Friday", None), ("book room in Rome for three people on Friday", None), ("book room in Rome from Friday for three nights", None), ("book room on Friday at nine in Rome for two nights", dict(city="Rome", nights="two", date="Friday at nine")), ("book room in Rome", dict(city="Rome")),
+        ("book room service in Rome for two nights on Friday", None), ("book room in that for two nights on Friday", None)]),
+    ("call client", ["ring {client}", "open the notes on {subject}"], [
+        ("call client to Acme about the bill", dict(client="Acme", subject="the bill")), ("call client for Acme on the merger", dict(client="Acme", subject="the merger")), ("call client to Acme on Friday", None), ("call client to Acme about the bill on Friday", None),
+        ("call client Acme about the bill", dict(client="Acme", subject="the bill")), ("call client list about the bill", None), ("call client at nine about the bill", None), ("call client to Acme at nine", None), ("call client about the bill", dict(subject="the bill")), ("call client to noon about the bill", None), ("call client back", None)]),
+    ("post photo", ["open Instagram", "upload {picture}", "write {caption}", "tag {person}"], [
+        ("post photo sunset with Sam saying what a night!", dict(picture="sunset", person="Sam", caption="what a night!")), ("post photo beach day to Priya saying miss you", dict(picture="beach day", person="Priya", caption="miss you")), ("post photo sunset for the win with Sam saying hi", None),
+        ("post photo of Sam", None), ("post photo again with Sam saying hi", None), ("post photo sunset with Sam saying it", None), ("post photo sunset saying hi", dict(picture="sunset", caption="hi")), ("post photo sunset", None),
+        ("post photo sunset with Sam saying hi and open Discord", None), ("post photo the red one with Sam saying hi", dict(picture="the red one", person="Sam", caption="hi"))]),
+    ("block time", ["put {title} in the calendar", "set the day to {day}", "set the time to {time}"], [
+        ("block time called Deep Work on Friday at nine", dict(title="Deep Work", day="Friday", time="nine")), ("block time on Friday at nine called Deep Work", dict(title="Deep Work", day="Friday", time="nine")), ("block time at 14:00 on Monday called Taxes", dict(title="Taxes", day="Monday", time="14:00")),
+        ("block time called Tonight on Friday at nine", None), ("block time tomorrow at nine called Taxes", dict(title="Taxes", day="tomorrow", time="nine")), ("block time on nine called Taxes", dict(title="Taxes", time="nine")), ("block time called Taxes on the roof at nine", None),
+        ("block time called Taxes every Friday at nine", None), ("block time on Friday at the office called Taxes", None), ("block time for Sam on Friday at nine", None)]),
+]
+for name, steps, lines in MANY:
+    for text, want in lines:
+        got = heard(key(text), name, steps, text)
+        ok(text[:58], got == want, f"{got}" + ("" if got == want else f"   wanted {want}"))
 
+ok("without the raw text: small letters", heard("send update to sam about lunch", "send update", UPDATE) == dict(who="sam", topic="lunch"))
+ok("a name was mended on the way", heard("send update to sam about obs", "send update", UPDATE, "Send update to Sam about O.B.S.") == dict(who="Sam", topic="obs"))
 
-def main():
-    rules(); typed()
-    import shutil; shutil.rmtree(styles_test.HOME, ignore_errors=True)
-    print(f"{n - len(bad)} of {n}" + ("" if not bad else "   FAILED")); sys.stdout.flush(); os._exit(bool(bad))
+ok("names, in order, once", names(["a {who} {Topic}", "{it} {who}", "{ } {} {1} {It}"]) == ["who", "topic", "it"], names(["a {who} {Topic}", "{it} {who}", "{ } {} {1} {It}"]))
+ok("hours of digits are quick to refuse", heard("send update to sam at " + "5 " * 50 + "about x", "send update", UPDATE + ["at {time}"]) is None)
+ok("filled", fill(UPDATE, dict(who="Sam", topic="the launch")) == ["message Sam", "say the launch is ready"])
+ok("in one go", fill(["{who} {topic}"], dict(who="{topic}", topic="{who} {topic} {")) == ["{topic} {who} {topic} {"])
+ok("signs of a regular expression", fill(["say {topic}"], dict(topic=r"\1 \g<0> $1")) == [r"say \1 \g<0> $1"])
+for what in ("salt", "the {it}", "the end", "a\\b", "C++"):
+    ok(f"{{it}} as habits.py does it: {what}", fill(["search the {it} and {it}", "open {It}"], what) == [x.replace("{it}", what) for x in ["search the {it} and {it}", "open {It}"]])
+ok("the the", fill(["open the {topic} now"], dict(topic="the plan")) == ["open the plan now"])
+ok("the my", fill(["open the {topic}"], dict(topic="theatre")) == ["open the theatre"])
+ok("one text for the only blank", fill(["message {who}"], "Sam") == ["message Sam"])
+ok("other braces stay", fill(['type {"a": 1} {who}'], "Sam") == ['type {"a": 1} Sam'])
+ok("an open blank is never done", refused(lambda: fill(UPDATE, dict(who="Sam"))) == "What is the topic?")
+ok("but can be shown", fill(UPDATE, dict(who="Sam"), rest="...") == ["message Sam", "say ... is ready"])
+ok("steps are not changed", UPDATE == ["message {who}", "say {topic} is ready"])
 
+for steps, values, want in ((UPDATE, dict(who="Sam", topic="x"), ""), (UPDATE, {}, "Who is it for, and what is the topic?"), (UPDATE, dict(topic="x", who="  "), "Who is it for?"), (TRIP, dict(city="Rome"), "What should I put for nights?"),
+                            (IT, "", "What is it for?"), (IT, "salt", ""), (["open OBS"], {}, ""), (MEET, None, "Who is it for, what is the topic, and what is the day?")):
+    ok(f"asked: {want or 'nothing'}", missing(steps, values) == want, missing(steps, values))
 
-if __name__ == "__main__": main()
+DONE = ["message Sam", "say the launch is ready", "Send Sam's notes to Samuel about the Launch"]
+ok("words become blanks", blank(DONE, dict(who="sam", topic="the launch")) == ["message {who}", "say {topic} is ready", "Send {who}'s notes to Samuel about {topic}"], blank(DONE, dict(who="sam", topic="the launch")))
+ok("and get a name of their own", blank(["message Sam", "write about lunch", "open Paint"], ["Sam", "lunch", "Paint"]) == ["message {who}", "write about {topic}", "open {what}"])
+ok("a second one of a kind", blank(["message {who}", "call Sam"], "Sam") == ["message {who}", "call {who2}"])
+ok("the longer one first", blank(["message Sam Lee and Sam"], dict(a="Sam", b="Sam Lee")) == ["message {b} and {a}"])
+ok("not inside a blank", blank(["say {topic} topic"], dict(who="topic")) == ["say {topic} {who}"])
+ok("he says the, the step does not", blank(["open budget"], dict(file="the budget")) == ["open {file}"])
+ok("not in the steps", "none of the steps" in refused(lambda: blank(DONE, "Priya")))
+ok("no words", refused(lambda: blank(DONE, ["the"])) and refused(lambda: blank(DONE, "")))
+ok("no name for a blank", "cannot be the name" in refused(lambda: blank(DONE, {"a{b": "Sam"})))
+ok("there and back", fill(blank(DONE[:2], dict(who="Sam", topic="the launch")), dict(who="Sam", topic="the launch")) == DONE[:2])
+
+at = time.perf_counter()
+for text in ("send update to " + "sam to " * 1000, "send update about " + "the a to for " * 300, "send update " + "to a about b " * 4, "please " * 1000 + "send update", "send update to sam about " + "now please " * 500 + "x", "send update to sam about " + "in a b " * 15):
+    heard(" ".join(text.split()), "send update", UPDATE + [f"open {{x{n}}}" for n in range(4)], text)
+fill(["the " * 5000 + "{" * 5000], {}, rest="...")
+took = time.perf_counter() - at
+ok("long ones are quick", took < 1, f"{took * 1000:.0f} ms")
+print(f"{count[0]}/{count[1]}")
+sys.exit(count[0] != count[1])

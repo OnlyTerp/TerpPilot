@@ -23,7 +23,7 @@ TerpPilot is a voice assistant for Windows that works in the user's own apps. Py
    `-Gpu on|off` decides where speech is recognised, `-Shortcut` puts it on the desktop, `-Keep` leaves the settings alone.
 6. **Check it:** `.venv\Scripts\python src\doctor.py --json` gives `{"ok": true, "checks": [...]}`. Each failed check has a `fix`. Do it and check again, until `ok` is true. A check with `"needed": false` is only advice.
 7. **Leave these to the user:** signing in, and setting a key. If only `Signed in to ...` fails, start the app: it shows a **Sign in** button that opens Claude Code's or Codex's own sign-in, and goes on by itself afterwards. For a key, they set the environment variable themselves and open a new window.
-8. **Start it:** `.\start.cmd`. Tell them: press **Ctrl+Alt+L** and talk, press it again to hang up, say "stop" to stop. The first time, the bar itself gives them three things to try, and [docs/FIRST.md](docs/FIRST.md) has ten.
+8. **Start it:** `.\start.cmd`. Tell them: press **Ctrl+Alt+L** and talk, press it again to hang up, say "stop" to stop. With typing only: press **Ctrl+Alt+K** and type. The first time, the bar itself gives them three things to try, and [docs/FIRST.md](docs/FIRST.md) has ten.
 
 **To update it later:** the user says "update yourself" to it. You cannot start that for them; what you can do is close TerpPilot, then run `.\update.cmd`. Settings and history stay.
 
@@ -37,6 +37,7 @@ TerpPilot is a voice assistant for Windows that works in the user's own apps. Py
 
 - Never ask for, print or store an API key or password. `-Key` and `key =` take the **name** of an environment variable.
 - Never turn on "Let other agents use this PC" for them, or edit `data/settings.json` to do it. That switch is theirs.
+- Never turn on "Use it from your phone" for them, and never pair a phone or press Allow for one. That is theirs too: [docs/PHONE.md](docs/PHONE.md).
 - Never answer an approval for them, and never weaken the approval rules to make something pass.
 - Never commit `data/`. It holds their calls and memory.
 
@@ -69,8 +70,14 @@ Do not edit `src/` for a new ability. Make an add-on: `.venv\Scripts\python kit/
 | `src/voice.py`, `src/speech.py`, `src/ears.py` | live voice, local voice, speech recognition |
 | `src/scribe.py` | ElevenLabs as the ears: what is sent, and when this PC hears by itself |
 | `src/deck.py` | pause, play, next, ads, and moving a video: which player is meant |
+| `src/phones.py`, `src/phonedesk.py`, `src/qr.py`, `src/ui/phone.html` | the phone as a remote control: the door and who gets in, what a phone may do here, the code it scans, and its page |
 | `src/nearby.py` | speech servers: hearing and talking with models that run in another program or on another PC |
+| `src/fault.py` | where something went wrong, as a code for the report: kinds and places, never a message |
+| `src/rowbook.py` | which rows went into a form, so that a list that was cut off is not entered twice without a word |
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
+| `src/tastes.py` | the user's own names for things and the apps they prefer, read out of their notes |
+| `src/notices.py` | what they ask for again and again, counted and offered, never set up by itself |
+| `src/recalls.py` | what it knows about one topic, and forgetting that or what it learned |
 | `src/tongue.py`, `src/languages.toml` | languages other than English. The words themselves are all in the second file |
 | `src/likely.py`, `src/speakers.py`, `src/whose.py`, `src/wake.py`, `src/aloud.py` | names on the screen as a help for hearing, telling the PC's own sound from the user, whether a yes came from another voice, the start phrase, how text is read out |
 | `src/desktop.py`, `src/page.py`, `src/hands.py` | windows, web pages, clicks and typing |
@@ -80,7 +87,7 @@ Do not edit `src/` for a new ability. Make an add-on: `.venv\Scripts\python kit/
 | `src/figures.py` | numbers, dates, money and addresses in digits |
 | `src/signs.py` | symbols and emoji by their names |
 | `src/outline.py` | lists, check boxes and headings |
-| `src/fields.py` | boxes of a form, and comments in code |
+| `src/formbox.py` | boxes of a form, and comments in code |
 | `src/joins.py` | how new words join the text on both sides of the cursor |
 | `src/shapes.py` | ages, blood pressure and times of day, written the usual way |
 | `src/lastsaid.py` | what was dictated last, for "paste what I said" |
@@ -120,6 +127,8 @@ Do not edit `src/` for a new ability. Make an add-on: `.venv\Scripts\python kit/
 ## Change the code
 
 - `.venv\Scripts\python -m pip install -r lab\requirements.txt` once. Then `.venv\Scripts\python lab\check.py` before every commit: it reads all files and runs every test that needs no model and touches nothing on the screen. `lab\check.py quick` only reads, in seconds.
+- On Linux, `python lab/elsewhere.py lab/lists_test.py` runs one test with a stand-in for Windows, and `python lab/elsewhere.py all` the whole list (`all part 1/6` for a sixth of it). It says passed, failed, needs Windows or timed out, and only the first is a pass. To see what a change broke: `all --keep before.json` without it, then `all against before.json` with it. It is a first look; `lab/check.py` on Windows is what counts.
+- No Windows at hand? `bash lab/wine/setup.sh`, as root in a Debian or Ubuntu container that you can throw away, installs Wine and a Windows Python. Then `wintest "$PWD" "digits_test.py"` runs a test. It has no Chrome, Electron, UI Automation or sound, so GitHub's Windows machines stay the real check.
 - Anything that opens windows runs through `lab/aside.py`, on an invisible desktop: `python lab/aside.py lab/quick.py`.
 - Never open the microphone in a test, and never test on the user's real windows or accounts.
 - A change to what needs a yes needs a test in `lab/voice/rules.py`.

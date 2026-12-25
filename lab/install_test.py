@@ -30,7 +30,7 @@ from pathlib import Path
 sys.stdout.reconfigure(encoding="utf-8")
 PUBLIC = Path(__file__).resolve().parents[1]                    # the public tree, or release/public in the project itself
 FLAT = PUBLIC.parents[1] if PUBLIC.name == "public" else None
-HOME = Path(tempfile.mkdtemp(prefix="install-", dir=os.environ.get("INSTALL_TEST")))
+HOME = Path(os.path.realpath(tempfile.mkdtemp(prefix="install-", dir=os.environ.get("INSTALL_TEST"))))         # by its long name: on GitHub's machines the temp folder is given as RUNNER~1, and the setup says it in full
 WINDOWS = os.environ["SystemRoot"]
 SYSTEM = WINDOWS + r"\System32"
 POWERSHELL = SYSTEM + r"\WindowsPowerShell\v1.0\powershell.exe"
@@ -133,6 +133,7 @@ def clean_install():
     first = tree("Zoë & José [new] (1) 100% don't!")
     said, code, called = setup(first, *LOCAL, "-Yes", "-Shortcut", home="Zoë Müller")
     check("a folder with spaces, accents, brackets, & and an apostrophe", code == 0 and "Ready." in said, said)
+    check("  the voice is off: the last line says how to type", "press Ctrl+Alt+K and type." in said and "Ctrl+Alt+L" not in said, said[-400:])
     check("  the settings are there", 'use = "claude"' in (first / "data/setup.toml").read_text("utf-8"))
     check("  Cua Driver: its maker's script, saved first and run from the file, without starting with Windows",
           "web https://cua.ai/driver/install.ps1" in called and re.search(r"powershell .*-File .*cua-driver\.ps1 -NoAutoStart", called) and (first / "data/installers/cua-driver.ps1").is_file(), called)
@@ -180,6 +181,16 @@ def the_ears():
     said, _, _ = setup(root, "-Brain", "claude", "-Voice", "local", "-Gpu", "off", "-Yes")
     s = tomllib.loads((root / "data/setup.toml").read_text("utf-8"))
     check("-Gpu off gets as far as the settings", s["ears"].get("device") == "cpu" and "unrecognized" not in said, f"{s} {said}")
+    check("  with a voice the last line says how to talk", "press Ctrl+Alt+L and talk." in said, said[-400:])
+
+
+def the_runtime():
+    """A new Windows has no Visual C++ runtime, and one of the packages does not load without it, whether he talks or types."""
+    root, away = tree("the runtime", first), "function global:Test-Path { if (\"$args\" -like '*msvcp140_1.dll*') { return $false }; Microsoft.PowerShell.Management\\Test-Path @args }"
+    for voice in "none", "local":
+        said, _, called = setup(root, "-Brain", "claude", "-Voice", voice, "-Gpu", "off", "-Yes", more=away)
+        check(f"without Microsoft's runtime, voice {voice}: setup gets it", "winget install -e --id Microsoft.VCRedist.2015+.x64" in called and "Not there yet" in said, called)
+    check("  with it: not asked about", "VCRedist" not in setup(root, *LOCAL, "-Yes")[2])
 
 
 def no_python():
@@ -188,6 +199,7 @@ def no_python():
     check("no Python and no winget: says exactly which one to get", code == 1 and "python-3119" in said and "winget" not in called, said)
     said, code, called = setup(root, *LOCAL, "-Yes", STAND_AWAY="py,python")
     check("no Python, winget fails: for this user first, then for all", called.count("Python.Python.3.11") == 2 and called.find("--scope user") > 0 and code == 1, called)
+    check("  each time the one for Intel and AMD, which an ARM PC runs as well", len(re.findall("Python\\.Python\\.3\\.11 .*--architecture x64", called)) == 2, called)
     said, code, called = setup(root, *LOCAL, answers="n\n", STAND_AWAY="py,python")
     check("no Python and a no: winget is left alone", "winget" not in called and code == 1, called)
     said, code, called = setup(root, *LOCAL, "-Yes", more="function global:py { $global:LASTEXITCODE = 0; '' }", STAND_AWAY="python,winget")          # what it says for one that does not fit
@@ -274,6 +286,7 @@ def the_window():
     with zipfile.ZipFile(site / name, "w") as z:
         z.writestr("electron.exe", "x")
         z.writestr("version", "44.13.3")
+        for f in ("en-US", "de", "fr"): z.writestr(f"locales/{f}.pak", "x")
     right = hashlib.sha256((site / name).read_bytes()).hexdigest()
     sums = "0" * 64 + " *electron-v44.13.3-win32-arm64.zip\n{} *" + name + "\n"
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(site.parent)))
@@ -286,6 +299,8 @@ def the_window():
     (site / "SHASUMS256.txt").write_text(sums.format(right))
     said, _, _ = setup(root, *LOCAL, "-Yes", ELECTRON_MIRROR=at)
     check("the window, without Node", (dist / "electron.exe").is_file() and not (dist.parent / "new").exists(), said)
+    check("  without the languages that none of its windows has", [f.name for f in (dist / "locales").iterdir()] == ["en-US.pak"], said)
+    check("  and what it runs is compiled", any((root / "src/__pycache__").glob("hands.*.pyc")), said)
     said, _, _ = setup(root, "-Keep", "-Yes", ELECTRON_MIRROR=at)
     check("  the second time it is not fetched", "The window" not in said, said)
     (dist / "version").write_text("44.0.0")
@@ -305,6 +320,18 @@ def starting():
             break
         time.sleep(.1)
     check("start.cmd starts the app", r.returncode == 0 and end.exists() and end.read_text("utf-8").endswith("app.py"), r.stdout + r.stderr)
+    end.unlink()
+    app = (root / "src/app.py").read_text("utf-8")
+    (root / "src/app.py").write_text(app + "import time; time.sleep(9)\n", "utf-8")
+    began = time.perf_counter()
+    r = cmd(root / "start.cmd")
+    took = time.perf_counter() - began
+    check("  a script that reads its output does not wait until TerpPilot is closed", r.returncode == 0 and took < 7, took)
+    (root / "src/app.py").write_text(app, "utf-8")
+    for _ in range(100):
+        if end.exists() and end.read_text("utf-8"):
+            break
+        time.sleep(.1)
     end.unlink()
     old = dict(PYTHONHOME=str(HOME / "an old Python"), PYTHONPATH=str(HOME / "an old Python/Lib"))
     os.environ.update(old)
@@ -326,6 +353,23 @@ def starting():
     code = "import ctypes, runpy, sys; ctypes.windll.user32.MessageBoxW = lambda *a: print(a[1]); runpy.run_path(sys.argv[1], run_name='__main__')"
     r = subprocess.run([sys.executable, "-c", code, str(root / "src/start.py")], **HIDDEN)
     check("a missing package is said, not swallowed", "a_package_that_is_missing" in r.stdout and "install.cmd" in r.stdout, r.stdout + r.stderr)
+
+
+def own_powershell():
+    """cmd looks in the folder it stands in before anywhere else, and remove.cmd stands in the temp folder. What lies there under the name of PowerShell is not started."""
+    for f in ("install.cmd", "update.cmd", "remove.cmd", "start.cmd"):
+        text = (PUBLIC / f).read_text("utf-8")
+        calls = [line for line in re.split(r"[\n&]", text) if re.search(r"(?i)powershell(?:\.exe)?\"? +-", line)]
+        check(f"{f}: PowerShell by its whole path", (calls or f == "start.cmd") and all(line.strip().startswith('"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -') for line in calls), calls)
+    if not os.path.isfile(SYSTEM + r"\cmd.exe"):
+        return print("LOOK  no cmd here, so it was only read")
+    root, trap = tree("whose powershell"), HOME / "a trap"
+    trap.mkdir()
+    (trap / "powershell.cmd").write_text(f'@echo x>"{trap}\\sprung"\n', "utf-8")
+    for file, script in ("install.cmd", "src/install.ps1"), ("update.cmd", "get.ps1"), ("remove.cmd", "src/remove.ps1"):
+        (root / script).write_text('"the right one"', "utf-8-sig")
+        r = cmd(root / file, answers="\n", cwd=trap, env=dict(os.environ, TEMP=str(trap)))
+        check(f"  {file}, started in a folder with another powershell in it", "the right one" in r.stdout and not (trap / "sprung").exists(), r.stdout + r.stderr)
 
 
 def getting():
@@ -481,7 +525,8 @@ def getting():
 def removing():
     root, me = tree("remove me", first), HOME / "goer"
     hub = me / ".cache/huggingface/hub"
-    for p in (root / "data/calls", root / "addons/dice", hub / "models--Systran--faster-whisper-base.en/x", hub / "models--someone--else"):
+    for p in (root / "data/calls", root / "addons/dice", hub / "models--Systran--faster-whisper-base.en/x", hub / "models--Systran--faster-whisper-small/x", hub / "models--mobiuslabsgmbh--faster-whisper-large-v3-turbo/x", hub / "models--someone--else",
+              me / "TerpPilot/.tools/python", me / "TerpPilot/my job"):
         p.mkdir(parents=True)
     (root / "src/start.py").chmod(0o444)
     (root / "holiday.jpg").write_text("x")
@@ -496,6 +541,7 @@ def removing():
     check("  what is yours stays when you say no", (root / "data/calls").is_dir() and (root / "addons/dice").is_dir() and (root / "holiday.jpg").is_file(), said)
     check("  a link is taken away, not what is behind it", not (root / "lab").exists() and (keep / "precious.txt").is_file())
     check("  its speech models go, others stay", [p.name for p in hub.iterdir()] == ["models--someone--else"], [p.name for p in hub.iterdir()])
+    check("  the agents' tools go, their work stays", [p.name for p in (me / "TerpPilot").iterdir()] == ["my job"], [p.name for p in (me / "TerpPilot").iterdir()])
     # remove.ps1 looks at the desktop, and only reads there: an icon that starts another copy is not its own
     root = tree("remove all")
     (root / "data").mkdir()
@@ -561,6 +607,30 @@ def choosing():
     check("an AI/ML API key goes to AI/ML API", (s["brain"].get("address"), s["brain"].get("maker"), s["brain"].get("key")) == ("https://api.aimlapi.com/v1", "openai", "AIMLAPI_API_KEY"), s)
     s = go("--brain", "api", "--voice", "none", answer=["sk-or-v1-0123"])
     check("a key itself is never taken", isinstance(s, SystemExit) and "sk-or" not in file.read_text("utf-8"), s)
+    brain = lambda s: tuple(s["brain"].get(k) for k in ("key", "address", "model")) if isinstance(s, dict) else s
+    router = '[brain]\nuse = "api"\nmaker = "openai"\nkey = "OPENROUTER_API_KEY"\naddress = "https://openrouter.ai/api/v1"\nmodel = "a/b"\n\n[voice]\nuse = "none"\n'
+    for text, args, want in (("another key of a known service goes to that one", ("--key", "GROQ_API_KEY", "--model", "m"), ("GROQ_API_KEY", "https://api.groq.com/openai/v1", "m")),
+                             ("another model: key and address stay", ("--model", "m"), ("OPENROUTER_API_KEY", "https://openrouter.ai/api/v1", "m")),
+                             ("another address of the same service: its key stays", ("--address", "https://openrouter.ai/api/v2", "--model", "m"), ("OPENROUTER_API_KEY", "https://openrouter.ai/api/v2", "m")),
+                             ("the address of another known service: its own key", ("--address", "https://api.groq.com/openai/v1", "--model", "m"), ("GROQ_API_KEY", "https://api.groq.com/openai/v1", "m")),
+                             ("both said: as he says", ("--key", "OPENROUTER_API_KEY", "--address", "http://gateway.lan/v1", "--model", "m"), ("OPENROUTER_API_KEY", "http://gateway.lan/v1", "m")),
+                             ("a Claude key goes to Anthropic", ("--key", "ANTHROPIC_API_KEY"), ("ANTHROPIC_API_KEY", None, "claude-sonnet-5-6"))):
+        file.write_text(router, "utf-8"); s = go(*args, "--yes"); check(f"each key to its own service: {text}", brain(s) == want, (s, said))
+    for text, args, want in ("a key nobody knows", ("--key", "TOGETHER_API_KEY"), "-Address"), ("an address nobody knows", ("--address", "https://api.example.com/v1"), "-Key"):
+        for start in (), ("--brain", "api", "--voice", "none"):
+            file.write_text(router, "utf-8"); s = go(*start, *args, "--model", "m", "--yes")
+            check(f"  {text}{', from the start' if start else ''}: asked for what is missing, not guessed", isinstance(s, SystemExit) and file.read_text("utf-8") == router and any(want in x for x in said), (s, said))
+    file.write_text(router, "utf-8"); s = go("--key", "TOGETHER_API_KEY", "--model", "m", answer=["api.example.com/v1"]); check("  or by a question", brain(s) == ("TOGETHER_API_KEY", "https://api.example.com/v1", "m"), (s, said))
+    known = dict(OPENROUTER_API_KEY="openrouter.ai/api/v1", OTHER_KEY="api.example.com"); s = [go("--brain", "api", "--voice", "none", "--key", k, "--address", at, "--model", "m", "--yes")["brain"]["address"] for k, at in known.items()]
+    check("an address without https in front: a key does not go out in the clear", s == ["https://openrouter.ai/api/v1", "https://api.example.com/v1"] and not any("Careful" in x for x in said), (s, said))
+    s = go("--brain", "api", "--voice", "none", "--key", "OTHER_KEY", "--address", "http://api.example.com/v1", "--model", "m", "--yes")
+    check("  with http in front it is taken, with a warning", s["brain"]["address"] == "http://api.example.com/v1" and any("Careful with api.example.com" in x for x in said), (s, said))
+    s = go("--brain", "api", "--voice", "none", "--key", "OTHER_KEY", "--address", "gateway.lan:4000", "--model", "m", "--yes")
+    check("  a gateway at home stays as it was, without one", s["brain"]["address"] == "http://gateway.lan:4000/v1" and not any("Careful" in x for x in said), (s, said))
+    had, body = file.read_text("utf-8"), "aB3dE5fG7hJ9" * 3
+    for named, one in ("Groq", "gs" + "k_" + body), ("Google", "AI" + "za" + body), ("one without a beginning of its own", body[:32]), ("Hugging Face", "h" + "f_" + body):
+        s = go("--brain", "api", "--voice", "none", "--key", one, "--address", "https://api.example.com/v1", "--model", "m", "--yes")
+        check(f"  nor one of another maker, {named}: not kept and not shown", isinstance(s, SystemExit) and file.read_text("utf-8") == had and any("NAME of an environment variable" in x for x in said) and body[:12] not in " ".join(said), (s, said))
     file.write_text("[brain\n", "utf-8")
     s = go("--yes")
     check("a settings file with a mistake is not written over", isinstance(s, parts.Wrong) and file.read_text("utf-8") == "[brain\n", s)
@@ -624,6 +694,14 @@ def the_health_check():
         os.environ["HTTPS_PROXY"] = bad
         d.the_way(s)
         check(f"  an address that ends too early shows no piece of the password either: {bad}", not d.rows[-1]["ok"] and d.rows[-1]["seen"] == f"its address is not complete: {'[bad:1' if 'bad' in bad else 'proxy.example:8080'}", d.rows[-1])
+    knocked, real = [], d.socket.create_connection
+    d.socket.create_connection = lambda at, *a: knocked.append(at) or types.SimpleNamespace(close=lambda: None)
+    for sign in "#/?[":
+        for word in f"Tr0ub{sign}4dor", f"4711{sign}dor", f"Tr0ub@4dor{sign}x":
+            os.environ["HTTPS_PROXY"] = f"http://ada:{word}@proxy.example:8080"
+            d.the_way(s)
+            check(f"  {word[4:]} in its password: how to write that, no part of it shown, and nobody asked", not d.rows[-1]["ok"] and "%23" in d.rows[-1]["fix"] and not re.search("Tr0ub|4711|dor", str(d.rows[-1])) and not knocked, (d.rows[-1], knocked))
+    d.socket.create_connection = real
     del os.environ["HTTPS_PROXY"]
     if way is not None:
         os.environ["HTTPS_PROXY"] = way
@@ -669,11 +747,19 @@ def the_health_check():
     seen = [d.clean(x) for x in (users + r"\Pat O'Brien\Divorce\m.gguf", "Cannot connect to host tower:8080", "tower.local:8080", "fe80::1c2d:3e4f:5a6b:7c8d", "at 12:30:45, qwen3:8b on [::1]:8080")]
     os.environ.clear(), os.environ.update(had)
     check("  an apostrophe in a name, a computer at home, a long address", seen == ["<folder>/m.gguf", "Cannot connect to host <address>:8080", "<address>:8080", "<address>", "at 12:30:45, qwen3:8b on [::1]:8080"], seen)
+    bare = "aB3dE5fG7hJ9" * 3; seen = [d.clean(f"Error 401: {x} given") for x in ("gs" + "k_" + bare, "xa" + "i-" + bare, "old_" + bare, "gl" + "pat-" + bare[:20])]
+    check("  keys of other makers, and one with a word in front", not any(bare[:12] in x for x in seen) and all(x.endswith(" given") for x in seen), seen)
     seen = [d.clean(f"nothing answers at {x}") for x in ("proxy.acme.example, port 8080", "webproxy, port 3128", "fd00::12, port 8080", "127.0.0.1, port 9", "localhost, port 8080", "http://127.0.0.1:11434/v1")]
     check("  a proxy by its name; one on this PC gives nothing away", seen == ["nothing answers at " + x for x in ("<address>, port 8080", "<address>, port 3128", "<address>, port 8080", "127.0.0.1, port 9", "localhost, port 8080", "http://127.0.0.1:11434/v1")], seen)
     check("  nothing was sent, and the address to go to holds nothing about this PC", "Nothing was sent" in out and re.findall(r"https?://github\S+", out) == ["https://github.com/OnlyTerp/TerpPilot/issues/new?template=problem.yml"], out)
     check("  the form behind it is there", all((PUBLIC / f".github/ISSUE_TEMPLATE/{n}.yml").is_file() for n in ("problem", "worked")))
     d.HERE = HOME
+
+    d.rows.clear(); os.environ["TERP_TEST_KEY"] = "x"
+    for at in "http://api.example.com/v1", "http://gateway.lan/v1", "https://api.example.com/v1":
+        d.mind("brain", dict(use="api", maker="openai", model="m", key="TERP_TEST_KEY", address=at), False)
+    del os.environ["TERP_TEST_KEY"]; seen = [(r["ok"], r["needed"]) for r in d.rows]
+    check("a key that goes over the internet in the clear: a note about it, and only then", seen == [(True, True), (False, False), (True, True), (True, True)] and "https://" in d.rows[1]["fix"], d.rows)
 
     ended, had = [], {n: sys.modules.get(n) for n in ("brain", "configure")}
     slow = types.SimpleNamespace(ask=lambda text: time.sleep(30), kill=lambda: ended.append("kill"), close=lambda: ended.append("close"))
@@ -742,7 +828,7 @@ def the_proxy():
 
 if __name__ == "__main__":
     want = sys.argv[1:]
-    for part in (clean_install, by_hand, cut_off, the_ears, no_python, no_way_through, wrong_places, running, the_card, the_window, starting, getting, removing, choosing, the_health_check, the_proxy):
+    for part in (clean_install, by_hand, cut_off, the_ears, the_runtime, no_python, no_way_through, wrong_places, running, the_card, the_window, starting, own_powershell, getting, removing, choosing, the_health_check, the_proxy):
         if part is clean_install or not want or any(w in part.__name__ for w in want):
             print(f"\n{part.__name__.replace('_', ' ')}", flush=True)
             try:

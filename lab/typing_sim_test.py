@@ -37,6 +37,7 @@ class Range:
     def __init__(r, text, a, b): r.text, r.a, r.b = text, a, b
     def Clone(r): return Range(r.text, r.a, r.b)
     def GetText(r, most): t = r.text[r.a:r.b]; return t if most < 0 else t[:most]
+    def GetEnclosingElement(r): return Fake(CurrentFrameworkId="Win32")
     def set(r, end, at):
         at = max(0, min(len(r.text), at))
         if end: r.b, r.a = at, min(r.a, at)

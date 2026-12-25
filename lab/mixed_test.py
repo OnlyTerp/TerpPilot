@@ -37,7 +37,7 @@ MIXED = {          # as the listener writes it down -> as it should stand in the
     "materials colon new line sand comma cement comma and gravel": "Materials:\nsand, cement, and gravel",
     "patch notes colon bullet point shotgun damage down ten percent bullet point new map": "Patch notes:\n- Shotgun damage down 10%\n- New map",
     "The code is four two one, no, four two two.": "The code is 422.",
-    "Miss Lane, I mean Mrs. Lane, is out.": "Mrs. Lane, is out.",
+    "Miss Lane, I mean Mrs. Lane, is out.": "Mrs. Lane is out.",
     "Uncle Bob, I mean Uncle Jim, is here.": "Uncle Jim is here.",
     "The dose, i.e. two, no, three pills.": "The dose, i.e. three pills.",
     "I work here from two thousand nineteen.": "I work here from 2019.",

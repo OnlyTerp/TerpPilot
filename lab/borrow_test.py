@@ -191,7 +191,7 @@ def plain():
     copies(*HIS)
     with Clip() as clip: clip.put("ours"); mid = lies()
     check("ours is marked: not for the clipboard history, not for his other devices", [bytes(mid.get(x) or b"")[:4] for x in ("ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard")] == [b"\1", bytes(4), bytes(4)] and not {"CanIncludeInClipboardHistory"} & set(lies()))
-    S = system.Clip(); S.up.wait(2); copies(T("older words")); until(lambda: "older words" in S.past); copies(T("newer words")); until(lambda: "newer words" in S.past)
+    S = system.Clip(); until(lambda: "his own words" in S.past); copies(T("older words")); until(lambda: "older words" in S.past); copies(T("newer words")); until(lambda: "newer words" in S.past)
     with Clip() as clip: clip.copied(lambda: copies(T(BOARD % 1))); time.sleep(.1); clip.put("ours"); time.sleep(.1)
     until(lambda: borrow.free.is_set()); time.sleep(.3); one_ = list(S.past)
     with Clip() as clip: clip.put("ours"); copies(T("copied while it drew")); time.sleep(.1)

@@ -27,6 +27,7 @@ import lazy
 import meant
 import native
 import outline
+import nearby
 import privacy
 import restart
 import shapes
@@ -48,24 +49,25 @@ IDLE = 5600                                 # quiet frames, three minutes, until
 # ---- from what was heard to what is written -------------------------------------
 UM = r"(?:um+|uh+|uhm+|erm+)\b(?!-\w| (?:huh|oh)\b)"           # "uh-huh" and "uh-oh" are words
 FIRST_UM = re.compile(rf"(^|[.!?]\s+|\n)(?:{UM}(?:\.\.\.|…|[,.])?\s*)+(\w?)", re.I)
-MORE_UM = re.compile(rf"(?:[,.]?\s+{UM})+(?:\.\.\.|…|[,.])?(?=\s|$)", re.I)
+MORE_UM = re.compile(rf"(?!,(?:\s+{UM},?)+\s+(?:(?:no|sorry|wait|actually|i mean),|(?:no|oh),? wait\b|make that\b))(?:[,.]?\s++{UM})+(?:\.\.\.|…|[,.])?(?=\s|$)", re.I)           # "Five dogs, uh, no, six dogs": the comma before the "uh" stays, since corrected() looks for it
 TWICE = re.compile(r"\b(the|a|an|to|of|and|i|we|my|your|for|with|our|their|he|she|they|if|but|because|(?:i|we|you|they|he|she|it|that|there)['\u2019](?:m|re|ve|ll|s))(?:,? \1\b)+", re.I)
-TAKE_BACK = re.compile(r"(?:^|(?<=[.,!?;:\n])|(?<=\n-)|(?<=- \[ \]))\s*(?:(?:no|wait|oh|actually|okay),? )*(?:(?:scratch|strike) that(?=\s*(?:[.,!?;]|$))|(?:(?:scratch|strike) (?:the|that)|never ?mind that) last (?:sentence|part|bit|line)(?=[.,!;]))[.,!?;]*\s*", re.I)
+TAKE_BACK = re.compile(r"(?:^|(?<=[.,!?;:\n])|(?<=\n-)|(?<=- \[ \]))\s*+(?:(?:no|wait|oh|actually|okay),? )*(?:(?:scratch|strike) that(?=\s*(?:[.,!?;]|$))|(?:(?:scratch|strike) (?:the|that)|never ?mind that) last (?:sentence|part|bit|line)(?=[.,!;]))[.,!?;]*\s*", re.I)
 NOT_THIS = r"(?<!\ba )(?<!\ban )(?<!\bthe )(?<!\bthis )(?<!\bthat )(?<!\bour )(?<!\bmy )(?<!\byour )(?<!\bhis )(?<!\bher )(?<!\btheir )(?<!\bits )(?<!\bone )(?<!\bwhole )(?<!\bword )(?<!\bbrand )(?<!\bin )(?<!\bper )(?<!\beach )(?<!\bevery )"
+NOT_THIS += "".join(rf"(?<!\b{a} {how} )" for a in ("a", "the") for how in ("big", "huge", "large", "giant", "massive", "complete", "sudden", "trailing", "missing", "serial")) + r"(?<!\ban abrupt )(?<!\ban extra )(?<!\boxford )"       # "it's a big question mark for us". Not after any word: "is that a good idea question mark"
 THEIRS = r"(?<!(?<!\bit)(?<!\bthat)(?<!\bthere)(?<!\bhere)(?<!\blet)['\u2019]s )(?<!\bis no )(?<!\bwas no )(?<!\bfirst )(?<!\bsecond )(?<!\bthird )(?<!\blast )(?<!\bnext )(?<!\bother )"          # "the song's next line", "there was no new paragraph"
-LINE = re.compile(rf"([,.]?)\s*{NOT_THIS}{THEIRS}\b(new paragraph|new line|next line)\b(?! (?:of|for|from|is|was|has|up|managers?|characters?|always|(?:marks?|lists?) (?:are|is|show|help|look|work))\b)[,.:]?\s*", re.I)
+LINE = re.compile(rf"([,.]?)\s*+{NOT_THIS}{THEIRS}\b(new paragraph|new line|next line)\b(?! (?:of|for|from|is|was|has|up|managers?|characters?|always|(?:marks?|lists?) (?:are|is|show|help|look|work))\b)[,.:]?\s*", re.I)
 GREETS = re.compile(r"(?:^|\n|[.!?] )(?:dear|hi|hello|hey|good (?:morning|afternoon|evening)|to whom it may concern|(?:kind |best |warm )?regards|best(?: wishes)?|cheers|thanks|thank you|(?:yours )?(?:sincerely|faithfully|truly)|yours(?=,?$)|love)\b(?: (?:dr|mrs?|ms|prof|st)\.)?[^\n,.!?]{0,40}$", re.I)
 HELLO = re.compile(r"(?:^|\n)(?:dear|hi|hello|hey|good (?:morning|afternoon|evening))\b[^\n,!?]{0,40}$", re.I)
 CALLED, I_ASK = re.compile(r"(?:^|\n|[.!?] )(?!(?:so|and|but|well|then|now|if|when|because|or|like|as|that|what|who|how|where|why|which|i|we|you|they|he|she|it|the|my|his|her|our|your|their|this|these|those|there|with|for|from|just|not|are|was|were|is|can|did|does)\b)[^\W\d_]{3,}$", re.I), re.compile(r" (?:(?:can|could|may|will|would|do|did|are|have) (?:i|you|we)|i|we|he|she|they|where(?:'s| is)|what(?:'s| is))\b", re.I)          # "Nurse, uh, can I get some water": the comma belongs to the name
 DASHED = re.compile(r"((?<!\bour )(?<!\bthe )(?<!\ba )\bnew line\b[,.:]?|\n)\s*dash\b[,.:]? (?!(?:it|to|out|off|into|through|of|away|home|back|over|for|across|past|along|down|up|and|or|is|was)\b)(?=\w)", re.I)           # "new line, dash, milk" is a list
 DASHES = re.compile(r"(?:\bnew line\b[,.:]?|\n)\s*dash[,.:] (?:(?!\bnew (?:line|paragraph)\b)[^.!?\n])*", re.I)
 SIGNED = re.compile(r"(?:^|\n|[.!?] )(?:(?i:(?:kind |best |warm )?regards|best(?: wishes)?|cheers|(?:many )?thanks|thank you|sincerely(?: yours)?|yours(?: (?:sincerely|faithfully|truly))?|love)),?(?:\n(?:(?:Dr|Mrs?|Ms|Prof)\. )?(?:[A-Z]\. ?)*[A-Z][\w'\u2019-]*(?: (?:[A-Z]\.(?= )|[A-Z][\w'\u2019-]*|of|and|the|for)){0,4}(?<!\bJr)(?<!\bSr)(?<!\bInc)(?<!\bLtd)\.?){1,3}$")          # a name under a letter is no sentence
-MARKS = [(re.compile(rf"[,.{mark if mark in '?!' else ''}]?\s*{NOT_THIS}\b{name}\b[.,?!]*", re.I), mark) for name, mark in
-         (("question mark", "?"), ("exclamation (?:mark|point)", "!"), ("full stop", "."), ("semi ?colon", ";"))]
-MARKS += [(re.compile(rf",?\s*{NOT_THIS}\bcolon(?=,? (?:new (?:line|paragraph)|(?:first |next )?bullet point)\b)", re.I), ":"), (re.compile(rf",?(?<!oxford)\s*{NOT_THIS}\bcomma\b[,.]*", re.I), ","), (re.compile(rf",?\s*{NOT_THIS}\bcolon[,:.]", re.I), ":"), (re.compile(r"(?<=[.!?])\s+period(?:\.|$)", re.I), ""),
-          (re.compile(r",? open paren(?:thes[ie]s)?,? (.+?),? close paren(?:thes[ie]s)?\b", re.I), r" (\1)")]
+MARKS = [(re.compile(rf"[,.?!]*\s*+{NOT_THIS}\b{name}\b[.,?!]*", re.I), mark) for name, mark in
+         ((r"(?<!\btype )(?<!\bpress )(?<!\bneeds another )(?<!\badd another )question mark", "?"), (r"(?<!\bneeds another )(?<!\badd another )exclamation (?:mark|point)", "!"), (r"full stop(?! or\b)", "."), (r"(?<!\banother )semi[- ]?colon", ";"))]
+MARKS += [(re.compile(rf",?(?<!oxford)\s*+{NOT_THIS}(?<!\banother )(?<!\bbe no )(?<!\bor )(?<!-)\bcomma\b(?![- ](?:separated|delimited|splices?)\b)[,.]*", re.I), ","), (re.compile(rf",?\s*+{NOT_THIS}(?<!\bof )(?<!\bfor )(?<!\band )(?<!-)\bcolon(?:(?=,? (?:new (?:line|paragraph)|(?:first |next )?bullet point)\b)|[,:.])", re.I), ":"), (re.compile(r"(?<=[.!?])\s+period(?:\.|$)", re.I), ""),
+          (re.compile(r"(?:^|,?[ \t]+)(?<!\bthe )(?<!\ban )(?<!\bthis )(?<!\bevery )\bopen paren(?:s|thes[ie]s)?\b,? (?!(?:and|or),? close)(.+?),?\s+(?<!\bthe )(?<!\ba )closed? paren(?:s|thes[ie]s)?\b", re.I), r" (\1)")]
 QUOTES = [re.compile(p, re.I) for p in (
-    r",?\s*\b(?<!\bin )(?:open )?quotes?\b[,:]?\s+(.+?)[,.]?\s*\b(?<!\bthe )(?<!\ban )(?<!\bthat )(?:un-?quote|end (?:of )?quote|close quotes?(?! (?:with|around|after|before|from|of)\b))\b,?",
+    r",?\s*\b(?<!\bin )(?:open )?quotes?\b[,:]?\s+(.+?)[,.]?\s*+\b(?<!\bthe )(?<!\ban )(?<!\bthat )(?:un-?quote|end (?:of )?quote|close quotes?(?! (?:with|around|after|before|from|of)\b))\b,?",
     r"(?:,|(?<= says)|(?<= said)|(?<= called)|(?<= titled)|(?<= named)|(?<= word)|(?<= words)|(?<= phrase)) in quotes,? (?!and\b|or\b|but\b|on\b|at\b|for\b|with\b|to\b|when\b|because\b|please\b)((?:[^\s,.!?;]+ ?){1,5}),?(?=[\s.!?;]|$)")]
 AFTER = re.compile(r"\b(says?|said|called|titled|named|words?|phrase) (?!(?:it|that|this|so|them) in quotes)((?:[^\s,.!?;]+ ){0,3}[^\s,.!?;]+) in quotes(?=[.,!?;]|$)", re.I)
 QUOTED = re.compile(r"\bquote,? un-?quote,? (\w[\w'’-]*)", re.I)
@@ -80,7 +82,8 @@ KINDS = [re.compile(p + r"(?![\w-])", re.I) for p in (
     r"\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tomorrow|tonight|yesterday)",
     r"\b(?:january|february|march|april|may|june|july|august|september|october|november|december)(?: \d{1,2}(?:st|nd|rd|th)?)?",
     r"(?<![\w.,:$€£])[$€£]?\d[\d,]*(?:[.:]\d+)?(?: ?(?:a\.?m\.?|p\.?m\.?|%|percent|o'clock|hundred|thousand|million|billion))*|\b" + NUMBER + r"(?: (?:hundred|thousand|million|billion|percent|o'clock|[ap]\.?m\.?))*")]
-NAME = re.compile(r"[A-Z][\w'’-]*(?: [A-Z][\w'’-]*)*")
+HONOR = r"(?:(?:Mrs?|Ms|Dr|Prof)\. )?"           # "Dr. Brown" is one name
+NAME = re.compile(rf"{HONOR}[A-Z][\w'’-]*(?: {HONOR}[A-Z][\w'’-]*)*")
 STARTS = {"the", "a", "an", "i", "we", "he", "she", "they", "it", "you", "this", "that", "these", "those", "my", "our", "your", "his", "her", "their", "please", "if", "when", "and", "but", "so", "or", "in", "on", "at", "for", "to", "from", "with",
           "can", "could", "would", "should", "will", "do", "does", "did", "is", "are", "was", "were", "what", "who", "where", "why", "how", "not", "no", "yes", "there", "here", "then", "as", "by", "of", "ask", "tell", "call", "send", "give", "let's", "i'm", "it's"}
 
@@ -162,6 +165,12 @@ def pieced(kind, left, old, middle, new, after):
         return True                                     # "9 to 5, no, 9 to 6"
     if kind != 2:
         return False
+    of = None if middle.split() else re.match(r" of (us|you|them|these|those)?([^,.!?;\n]*)", after, re.I)
+    then = of[2].casefold().split() if of else []
+    if VERBS & set(then) or then and of[1] and then[0] not in JOINS:
+        return True                                     # "I invited 10, actually 3 of my friends came" is a new thought
+    if re.search(r"\d ?['\u2019]$|\b(?:hundred|thousand|million|billion) and $", left, re.I):       # "5'11, no, 6'1", "two hundred and fifty, no, three hundred"
+        return True
     more = re.match(rf"([ /.:\u2013-])(?:\d|{NUMBER}\b)", after, re.I)
     piece = re.search(r"(\d+)( ?[/\u2013-] ?| )$" if re.search(r"\d", old) else rf"(\b{NUMBER}|hundred|thousand|million|billion) $", left, re.I)
     month = last_of(1, left)
@@ -238,7 +247,7 @@ def corrected(text):
             new = (old[0] if old[0] in "$\u20ac\u00a3" else "") + new + (sign[0] if (sign := re.search(r"%$| ?[ap]\.?m\b\.?$", old, re.I)) else "")
         if spot[0] == 0 or re.search(r"[.!?]\s+$|\n$", head[:spot[0]]) and not TITLE.search(head[:spot[0]].rstrip()):
             new = new[0].upper() + new[1:]
-        text = head[:spot[0]] + new + middle + after
+        text = head[:spot[0]] + new + (middle if middle.strip() else "") + after
         at = spot[0] + len(new)
     return text
 
@@ -342,6 +351,21 @@ def word_list(text):
     return out[:500]
 
 
+def words_file(path):
+    """The same from data/words.txt, which he may have made himself. It is only read. A line with # in front is a remark."""
+    try:
+        return word_list("\n".join(x for x in path.read_text("utf-8-sig").splitlines() if not x.lstrip().startswith("#")))
+    except (OSError, ValueError):
+        return []
+
+
+def both_lists(first, more):
+    """His words from the settings and from the file. What the settings say about a word counts: the file may not turn it back, or into a third one."""
+    flat = lambda pair: [x.casefold() for x in pair if x]
+    known = {x for pair in first for x in flat(pair)}
+    return list(first) + [pair for pair in more if flat(pair)[0] not in known and pair[1].casefold() not in {h.casefold() for h, _ in first if h}]
+
+
 def mended(text, own, ordinary):
     """Names and words of his that the listener writes the way they sound. An everyday word is never taken for one of them."""
     for heard, right in own:
@@ -354,6 +378,9 @@ def mended(text, own, ordinary):
         key, size = flat(right), len(right.split())
         if heard or not key:
             continue
+        if key != right.casefold() and (len(key) < 2 or key.isdigit()):          # "vitamin C" is not C++, and 911 not 9/11. "c++" is
+            text = re.sub(rf"(?<!\w){re.escape(right)}(?![\w+#])", lambda _: right, text, flags=re.I)
+            continue
         if seen != text:                                                # what stands in the text is looked up once, not once for each of 500 words: this runs at every reading
             seen, heads, spots = text, {}, [m.span() for m in re.finditer(r"[\w][\w'’.-]*[\w]|\w", text)]
             for i in range(len(spots)):
@@ -363,31 +390,39 @@ def mended(text, own, ordinary):
         if not any(n <= size + 1 and (got == key or len(key) > 4 and abs(len(got) - len(key)) < 3 and difflib.SequenceMatcher(None, got, key).quick_ratio() >= .77) for got, n in heads.get(key[0], {}).items()):
             continue
         parts = [m for m in re.finditer(r"[\w][\w'’.-]*[\w]|\w", text)]
+        i, out, last = 0, [], 0
+        front, end = re.match(r"[\W_]*", right)[0], re.search(r"[\W_]*$", right)[0]
 
-        def near(i, n):
-            """How much these n words are like his: 1 is the same letters, 0 is something else."""
+        def sounds(i, n):
+            """How much these words sound like it, or 0 when they are not meant, and how long they are."""
+            if text[parts[i].start()].casefold()[:1] not in ("_", key[0]):             # most words, and this runs at every reading
+                return 0, 0
             was = re.sub(r"['’]s$", "", text[parts[i].start():parts[i + n - 1].end()])
             got = flat(was)
-            if re.search(r"[^\w\s'’-]", was) or not got:                # not across a comma
-                return 0
-            if got == key:
-                return 1
-            if n > size and {parts[i][0].casefold(), parts[i + n - 1][0].casefold()} & words.SMALL:            # "Kubernete is" is that word and an "is"
-                return 0
-            like = len(key) > 4 and got[0] == key[0] and abs(len(got) - len(key)) < 3 and not all(ordinary(w) for w in was.split()) and difflib.SequenceMatcher(None, got, key).ratio()
-            return like if like >= .77 else 0
+            if set(re.findall(r"[^\w\s'’-]", was)) - set(right) or not got:                  # not across a comma
+                return 0, 0
+            if got != key and n > size and {parts[i][0].casefold(), parts[i + n - 1][0].casefold()} & words.SMALL:            # "Kubernete is" is that word and an "is"
+                return 0, 0
+            close = got == key or len(key) > 4 and got[0] == key[0] and abs(len(got) - len(key)) < 3 and not all(ordinary(w) for w in was.split()) and difflib.SequenceMatcher(None, got, key).ratio()
+            return close * (close >= .77), len(was)
 
-        i, out, last = 0, [], 0
         while i < len(parts):
-            most = min(size + 1, len(parts) - i)
-            n = max(range(1, most + 1), key=lambda n: near(i, n))           # the nearest, not the longest: a little word beside his own is no part of it
-            like = near(i, n)
-            if like and not (n > 1 and near(i + 1, n - 1) >= like):         # nor is one before it
-                a, b = parts[i].start(), parts[i + n - 1].end()
+            here = [(*sounds(i, n), n) for n in range(min(size + 1, len(parts) - i), 0, -1)]
+            close, long, n = max(here, key=lambda x: x[0])
+            if close and not any(sounds(i + k, m)[0] > close for k in range(1, n) for m in range(1, n - k + 1)):         # "GPT-4o a lot", "at Atlassian": the small word beside it stays
+                a = parts[i].start()
+                b = a + long
+                a -= len(front) * text.endswith(front, last, a)              # the marks that belong to it may stand there already: MV7+
+                b += len(end) * text.startswith(end, b)
                 out += [text[last:a], right]
-                last, i = a + (len(right) if text.startswith(right, a) else len(re.sub(r"['’]s$", "", text[a:b]))), i + n - 1        # "C++" is there already: its "C" alone would get two more with every sentence
+                last, i = b, i + n - 1
             i += 1
         text = "".join(out) + text[last:]
+    for heard, right in own:                    # the same sentence is read many times: "acme = Acme Inc." may not become "Acme Inc. Inc.", nor end in two full stops
+        if heard and (at := right.casefold().find(heard.casefold())) >= 0:
+            text = text.replace(right[:at] + right + right[at + len(heard):], right)
+        if heard and right.endswith("."):
+            text = re.sub(re.escape(right) + r"\.(?!\.)", lambda _: right, text)
     return text
 
 
@@ -470,6 +505,8 @@ class Box:
     stood, trail, inner, sealed = "", "", False, False          # what stood before the cursor, the space behind his words, is it the middle of a sentence, is the box only to be read
     vague = None                    # the window that did not show what was typed as it was typed. Nobody waits for that a second time
     dots = False                    # does the program turn "..." into one letter
+    barred = False                  # it is the address bar
+    left = staticmethod(lambda: False)          # in Firefox: has he gone to another tab since?
 
     def __init__(self, session, where=None):
         """where: the window he is in. Another one may have come up a moment ago."""
@@ -492,7 +529,10 @@ class Box:
             if not self.row or self.row["role"] not in ("Edit", "ComboBox", "Spinner", "Document"):
                 raise NoPlace("Click into the box first")
             self.el, secret = self.row.get("el"), self.row.get("is_password")
-            self.many = not bar and window.lines(self.row)
+            self.many, self.barred = not bar and window.lines(self.row), bool(bar)
+            if getattr(window, "fox", False):
+                import page
+                self.left = page.turned(window.at["window_id"], window.tabs, window.doc)
         else:
             secret = self.native(window.at["window_id"])
         if secret:
@@ -514,7 +554,7 @@ class Box:
             return None
         try:
             if hwnd not in cls.bars:
-                found = page.field(hwnd, getattr(window, "fox", False))
+                found = page.field(hwnd)
                 if not found:
                     return None
                 cls.bars[hwnd] = found
@@ -573,7 +613,7 @@ class Box:
             r.MoveEndpointByUnit(0, 0, -2 * n)           # a new line counts as two in some
             if r.CompareEndpoints(0, words.DocumentRange, 0) < 0:
                 r.MoveEndpointByRange(0, words.DocumentRange, 0)
-            return r.GetText(-1).replace("\r\n", "\n").replace("\r", "\n").replace("\xa0", " ").replace("\u200b", "")[-n:]
+            return page.paragraphs(r).replace("\r\n", "\n").replace("\r", "\n").replace("\xa0", " ").replace("\u200b", "")[-n:]
         except Exception:
             return None
 
@@ -636,7 +676,7 @@ class Box:
                 line += "."
             self.small = not safely(joins.begins, line, len(line) > 190, instead=True)
             self.first, self.fresh, self.stood, self.then, self.line = not had.rstrip(" "), False, had, then or "", line
-            if self.style == "code" and self.reads and (rest := styles.fields.remark(self.before(300))) is not None:       # a comment in code is for sentences
+            if self.style == "code" and self.reads and (rest := styles.formbox.remark(self.before(300))) is not None:       # a comment in code is for sentences
                 self.style, self.small = "plain", self.small and bool(rest.strip())
         said, reaches = held is None, "That formula can reach outside the sheet. Paste it, and I ask you first"
         if said:
@@ -839,8 +879,20 @@ class Box:
         text = c.create_unicode_buffer(new.replace("\n", "\r\n" if self.many else " "))
         native.send(self.hwnd, 0xC2, 1, c.addressof(text))
 
+    def holds(self):
+        """For write(), in Firefox: how to ask before each piece whether the cursor is still in this box, and not in the address bar by now, or the other way round."""
+        el, w = self.el, self.window
+        if not self.page or not el or not getattr(w, "fox", False):
+            return {}
+        if self.barred:
+            return dict(still=lambda: not self.left() and w.holds_cursor(dict(el=el)), bar=True)
+        return dict(still=lambda: not self.left() and self.bar(w) is None and w.cursor_in(dict(el=el), el))
+
     def erase(self, n):
+        still = self.holds().get("still")
         for i in range(n):
+            if still and not still():
+                raise NoBox("Click into the box first")
             if self.page:
                 self.window.key("backspace")
             elif self.hwnd:
@@ -853,7 +905,7 @@ class Box:
 
     def put(self, text):
         if self.page:
-            return self.window.write(text, self.many)
+            return self.window.write(text, self.many, **self.holds())
         if self.at_once:
             return self.swap("", text)
         if not self.hwnd:                               # enter may send there, so a new line is only a space
@@ -885,7 +937,11 @@ def agreed(first, then):
 
 def hear(model, sound):
     """One reading of all of it. Dictation takes "Thank you." at its word; a short command may not."""
-    parts = [p for p in take(model, sound)[0] if p.no_speech_prob <= .6 and p.avg_logprob >= -1]
+    all_ = take(model, sound)[0]
+    good = [p.no_speech_prob <= .6 and p.avg_logprob >= -1 for p in all_]
+    # A "Do not" that was hardly heard stays with what it is about: without it, the text says the opposite. So does the first half of a sentence
+    parts = [p for n, p in enumerate(all_) if good[n] or any(good[max(n - 1, 0):n + 2]) and not NOTHING.fullmatch(p.text.strip())
+             and (nearby.NOT.search(p.text) or p.avg_logprob >= -1 and good[n + 1:n + 2] == [True] and re.search(r"\w\s*$", p.text) and re.match(r"\s*[a-z]", all_[n + 1].text))]
     return " ".join(p.text.strip() for p in parts).strip()
 
 
@@ -934,15 +990,18 @@ class Dictation:
         self.sofar, self.earlier, self.shy = "", [], False          # the last sentences as they were heard while he still speaks; what went into boxes before this one; it was meant for a password box, and is never kept
         self.cur, self.now = [], []                 # the sound of the last sentences, one piece per breath: [quiet frames before it, sound]; and of the piece he is saying
         self.checked = None                         # the look at a slow box after the end, see late()
+        self.latest = None                          # what was read last, and what was heard in it
         self.shut = False                           # the call dropped, and the microphone went with it. What he has said is still written
         self.noted, self.unkept = set(), False      # rules that broke, see tripped(); "forget everything" was said meanwhile, so this one is not kept either
         self.after, self.taken, self.until = None, 0, 0     # the one before it, while that is still being written; how many pieces of sound were taken from the queue, and how many he had said when he let go
 
-    def start(self, key=False, settings=None, model=None, after=None):
-        """A model means: listen to the sound that comes in. Without one, whole phrases are handed over with add(). after: the one before it. If that is still being read and written, it comes first, and what he says meanwhile waits."""
+    def start(self, key=False, settings=None, model=None, after=None, more=()):
+        """A model means: listen to the sound that comes in. Without one, whole phrases are handed over with add(). after: the one before it. If that is still being read and written, it comes first, and what he says meanwhile waits. more: his words from data/words.txt."""
         self.on, self.key, self.model, settings = True, key, model, settings or {}
         self.own, self.neat = word_list(settings.get("words")), settings.get("tidy") is True
         styles.kept.look()                      # what they switched off a moment ago counts from the first word
+        knows = hasattr(model, "hf_tokenizer")      # that file was for calls so far, where a "Will" in it never touches "I will". Here it would, so a single everyday word is left out, and any single word when nobody can tell
+        self.own = both_lists(self.own, [(heard, right) for heard, right in more if heard or len(right.split()) > 1 or knows and not self.ordinary(right.casefold())])
         now, d, at = self.front(), self.s.desktop, time.monotonic()         # it looks five times a second, and he may have changed windows just before he pressed the key
         new = key and now and now == getattr(d, "up", None) and now not in (d.front, d.behind) and at - d.since > .5       # it came up before he pressed the key, and he had the time to see it
         self.where = now if new else getattr(d, "front", None)          # what he says is meant for this window, however long the one before it takes
@@ -1385,8 +1444,8 @@ class Dictation:
                     still, loud, last = 0, 0, self.raw
                     before.clear()
             at = time.perf_counter()
-            if self.on and self.now and loud > 8 and at - read_at > max(.3, 1.5 * took) and self.sound.qsize() < 8:
-                got = hear(self.model, np.concatenate([p[1] for p in self.cur] + self.now))
+            if self.on and self.now and loud > 8 and at - read_at > max(.3, 1.5 * took) and self.sound.qsize() < 8 and (not self.ending or sum(len(p[1]) for p in self.cur) + FRAME * len(self.now) > MOST):       # once he has let go only the end counts, and a look at the middle would hold it up
+                got = self.heard(np.concatenate([p[1] for p in self.cur] + self.now))
                 read_at, took = time.perf_counter(), time.perf_counter() - at
                 sure, last = got if self.key else agreed(last, got), got
                 self.sofar = got
@@ -1407,11 +1466,18 @@ class Dictation:
             if self.on:
                 self.finish()
 
+    def heard(self, sound):
+        """What is said in it. The very same sound is not read twice in a row: the last look while he speaks is often all of it already. With "any" language each reading is also a vote on which one it is."""
+        key = tongue.pick, tongue.code, len(sound)
+        if tongue.pick == "any" or not self.latest or self.latest[0] != key or not np.array_equal(self.latest[1], sound):
+            self.latest = key, sound, hear(self.model, sound)
+        return self.latest[2]
+
     def breath(self, loud):
         """He took a breath. Everything since the last settled sentence is read once more, all of it together, so a pause in the middle makes no full stop."""
         self.s.moved = time.time()              # the call stays open while he dictates
         piece, short = self.cur[-1][1], len(self.cur[-1][1]) < 2.8 * RATE
-        alone = hear(self.model, piece) if short or len(self.cur) == 1 else None
+        alone = self.heard(piece) if short or len(self.cur) == 1 else None
         if alone == "" or alone and loud < 9 and (NOTHING.fullmatch(alone) or tongue.has("nothing", alone)):          # out of silence or a cough it hears "Thank you."
             self.sofar = ""
             return self.cur.pop()
@@ -1420,13 +1486,14 @@ class Dictation:
             if self.command(alone):
                 return
             self.cur.append([0, piece])
-        self.raw = alone if len(self.cur) == 1 else hear(self.model, np.concatenate([p[1] for p in self.cur]))
-        if len(self.cur) > 1 and sum(len(p[1]) for p in self.cur) > LONG:
+        if len(self.cur) > 1 and sum(len(p[1]) for p in self.cur) > LONG:           # two halves are read, so nobody needs all of it in one
             cut = max(range(1, len(self.cur)), key=lambda k: self.cur[k][0])        # at the longest pause
             left = self.cur[cut:]
-            self.raw = hear(self.model, np.concatenate([p[1] for p in self.cur[:cut]]))
+            self.raw = self.heard(np.concatenate([p[1] for p in self.cur[:cut]]))
             self.settle()
-            self.cur, self.raw = left, hear(self.model, np.concatenate([p[1] for p in left]))
+            self.cur, self.raw = left, self.heard(np.concatenate([p[1] for p in left]))
+        else:
+            self.raw = alone if len(self.cur) == 1 else self.heard(np.concatenate([p[1] for p in self.cur]))
         self.text, self.sofar = self.all(self.raw), ""
         if not self.key and not self.box and self.order(self.text):         # after a tap nobody lets go, so the first breath ends the order
             self.asked = self.text
@@ -1438,7 +1505,7 @@ class Dictation:
         a = len(self.now) // 2
         at = min(range(a, max(a + 1, len(self.now) - 8)), key=lambda i: float(np.mean(self.now[i] ** 2)))
         first, self.now = self.now[:at], self.now[at:]
-        self.raw = hear(self.model, np.concatenate([p[1] for p in self.cur] + first))
+        self.raw = self.heard(np.concatenate([p[1] for p in self.cur] + first))
         self.settle()
 
 

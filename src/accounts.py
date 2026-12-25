@@ -69,7 +69,7 @@ def state(who):
         ASKED[0] = time.time()
     try:
         r = subprocess.run([exe, *(("auth", "status") if who == "claude" else ("login", "status"))], capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", stdin=subprocess.DEVNULL, timeout=20, creationflags=0x08000000)
+                           errors="replace", stdin=subprocess.DEVNULL, timeout=20, env=os.environ | dict(CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1"), creationflags=0x08000000)
     except (OSError, subprocess.TimeoutExpired):
         return "unknown"
     if who == "claude":

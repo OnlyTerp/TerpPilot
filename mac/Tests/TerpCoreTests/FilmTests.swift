@@ -57,6 +57,19 @@ private func tube(at: Int = 60, shown: Int? = nil, long: String = "10 Minutes 34
         let g = tube(), key = g.onKey; g.onKey = { f, k in key(f, k); f.at = 3 }           // the page takes the cursor away
         #expect(await pilot(Desk(g), []).0.run("skip ahead 30 seconds")?.status == .fail); #expect(g.did.count == 1)
     }
+    /// A video goes on while you are asked. Only its own slider may move: anything else still ends the yes.
+    @Test func aYesWhileItPlays() async {
+        func ask(_ url: String, _ change: @escaping (Fake) -> Void) async -> (Pilot.Outcome?, [String]) {
+            let f = tube(at: 60, [Row(id: 30, kind: .button, label: "Subscribe"), Row(id: 31, kind: .slider, label: "Volume", value: "50")]); f.url = url
+            let (p, _) = pilot(Desk(f), []); p.approve = { _ in change(f); return true }
+            return (await p.run("click Subscribe"), f.did)
+        }
+        let plays: (Fake) -> Void = { $0.rows[0].value = "64" }
+        #expect(await ask(watch, plays).1 == ["press Subscribe"])
+        #expect(await ask("https://shop.example/a", plays).1.isEmpty, "a slider elsewhere may be an amount")
+        #expect(await ask(watch, { f in f.rows[f.rows.count - 1].value = "80" }).1.isEmpty)
+        #expect(await ask(watch, { $0.url += "d" }).0?.say.contains("yes was dropped") == true)
+    }
     @Test func doneOnlyWhenSeen() async {
         let f = tube(); f.onKey = { _, _ in }
         let o = await pilot(Desk(f), []).0.run("skip ahead 30 seconds"); #expect(o?.status == .fail && o?.say.contains("did not move") == true)

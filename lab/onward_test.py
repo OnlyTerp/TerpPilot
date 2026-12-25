@@ -20,6 +20,7 @@ def check(name, got, want=True):
 class Range:
     def __init__(s, doc, a, z): s.doc, s.a, s.z = doc, a, z
     def GetText(s, most): return s.doc.text[s.a:s.z] if most < 0 else s.doc.text[s.a:s.z][:most]
+    def GetEnclosingElement(s): return Fake(CurrentFrameworkId="Win32")
     def Clone(s): return Range(s.doc, s.a, s.z)
     def GetChildren(s): return Fake(Length=0)
     def Select(s): s.doc.a, s.doc.z = s.a, s.z
