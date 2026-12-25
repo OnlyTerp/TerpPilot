@@ -129,8 +129,8 @@ def stops(s):
     def typed(): s.written("stop")
     def heard(): s.over = 0.0; t = time.perf_counter(); s.turn_here("stop", t - .5, t)
     def service(): s.over = 0.0; s.settled("stop", time.perf_counter())
-    def escape(): down[:] = [1, 1]; s.escape(); time.sleep(.06); s.escape()
-    s.watch_order = lambda tick: None           # the app looks at the key all the time, and here only we press it
+    def escape(): down[:] = [1, 1]; press(); time.sleep(.06); press()
+    press, s.escape, s.watch_order = s.escape, lambda: None, lambda tick: None           # the app looks at the key all the time, on a thread of its own, and here only we press it
     s.state = "live"
     native.u, system.power = Keys(was, down), Fake(cancel=lambda: off.append("called off"))
     try:
