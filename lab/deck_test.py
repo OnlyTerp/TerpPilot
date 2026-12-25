@@ -140,7 +140,7 @@ def begun():
 
 def gives_way():
     """He asks for another video that is open in another tab. Two at once are none: the one he came from is paused, but only when the new one is seen to play."""
-    import comtypes
+    import comtypes, time
     pressed, at, kept = [], [1], (deck.place, deck.deck, listen.invoke, deck.native.title)
     class Button:
         def __init__(self, name, gone=False): self.name, self.gone = name, gone
@@ -156,11 +156,19 @@ def gives_way():
     listen.invoke = lambda b: pressed.append(b) or setattr(b, "name", "Play (k)" if b.name.startswith("Pause") else "Pause (k)") or True
     try:
         for name, old, new, do, wanted in (("another video is started in another tab: the first one is paused, once", "Pause (k)", "Pause (k)", "begun", 1), ("he only looks at another tab: it goes on", "Pause (k)", "Pause (k)", "", 0),
-                                           ("the new one does not start: it goes on", "Pause (k)", "Play (k)", "begun", 0), ("he said stop: nothing is pressed any more", "Pause (k)", "Pause (k)", "stop", 0),
+                                           ("the new one does not start: it goes on", "Pause (k)", "Play (k)", "begun", 0), ("he said stop: nothing is pressed any more", "Pause (k)", "Pause (k)", "stop", 0), ("he says stop while the new one is still loading: nothing is pressed any more", "Pause (k)", "later", "stop later", 0),
+                                           ("then back to where he was, and the new one plays there: the first one is paused", "Pause (k)", "Pause (k)", "back", 1), ("back again, and the new one never started: the first one goes on", "Pause (k)", "Play (k)", "back", 0),
+                                           ("he went to another tab himself: nobody knows whether the new one plays, so the first one goes on", "Pause (k)", "Pause (k)", "away", 0),
                                            ("the first one stood still: nothing is pressed", "Play (k)", "Pause (k)", "begun", 0), ("its button is gone: the new video is not paused in its place", "gone", "Pause (k)", "begun", 0)):
-            tabs = {1: Button("Pause (k)" if old == "gone" else old), 2: Button(new)}; at[0] = 1; pressed.clear(); deck.leave(window); at[0] = 2; tabs[1].gone = old == "gone"
+            tabs = {1: Button("Pause (k)" if old == "gone" else old), 2: Button("Play (k)" if new == "later" else new), 3: None}; at[0] = 1; pressed.clear(); deck.leave(window); at[0] = 2; tabs[1].gone = old == "gone"
             if do: deck.begun(window)
-            deck.alone(do == "stop"); check(name, pressed == [tabs[1]] * wanted and not deck.left and deck.over == [None, []], [b is tabs[1] for b in pressed])
+            if do == "back": deck.leave(window); at[0] = 1
+            if do == "away": at[0] = 3
+            begun_at, said = time.perf_counter(), do == "stop"
+            def halted():
+                if do == "stop later" and time.perf_counter() - begun_at > .3: tabs[2].name = "Pause (k)"; return True
+                return said
+            deck.alone(halted); check(name, pressed == [tabs[1]] * wanted and not deck.left and deck.over == [None, []], [b is tabs[1] for b in pressed])
         tabs = {1: Button("Pause (k)")}; at[0] = 1; pressed.clear(); deck.leave(window); deck.begun(window); deck.alone(); check("the same tab: it is not paused by itself", not pressed)
     finally: deck.place, deck.deck, listen.invoke, deck.native.title = kept; deck.Deck = real_deck
 

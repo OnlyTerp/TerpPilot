@@ -5,7 +5,7 @@
 const q=new URLSearchParams(location.search),way=q.get('way')||'',shut=way=='new'||way=='twin',save=way=='twin'?'New shipment':'Save shipment',kind=location.hash.slice(1),box='saved'+(q.get('n')||''),$=h=>{const d=document.createElement('div');d.innerHTML=h;document.body.append(d);return d};
 const who=['Maya Ortiz','Theo Lindqvist','Priya Nair','Ada Moreau','Sam Oduya','Lena Fischer','Kofi Mensah','Ines Duarte','Yuki Tanaka','Ludwig van Beek'],town=['Berlin','Lyon','Porto','Leeds','Turin','Graz','Ghent'];
 const rows=[...Array(+q.get('rows')||40)].map((_,i)=>[`TP-${40817+i*37}`,who[i%10],town[i%7],q.get('same')&&!i?town[0]:town[(i*3+2)%7],`2026-${String(1+i%12).padStart(2,0)}-${String(1+(i*5)%28).padStart(2,0)}`,String(1+(i*7)%9),`$${(1042.5+i*97.35).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}`,['Normal','High','Low'][i%3]]);
-if(q.get('gap')){rows[0][7]='High';rows[3][7]=''}
+if(q.get('gap')){if(q.get('gap')==1)rows[0][7]='High';rows[3][7]=''}
 const saved=()=>JSON.parse(sessionStorage[box]||'[]'),names=['Order','First name','Last name','City','Date','Quantity','Total','Notes'];
 if(kind=='list'){document.title='Orders - Northwind Shop';$(`<h1>Orders</h1><button>Refresh</button><table><tr>${['Order','Customer','Billing city','Shipping city','Date','Quantity','Total','Priority'].map(h=>`<th>${h}`).join('')}</tr>${rows.map(r=>`<tr>${r.map(x=>`<td>${x}`).join('')}`).join('')}</table>`)}
 if(kind=='form'){document.title='New shipment - Parcel Desk';

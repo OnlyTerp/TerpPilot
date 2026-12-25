@@ -92,6 +92,8 @@ def leave(window):
             return
         window.steady()
         d, at = Deck(window).look(), place(window)
+        if d and over[0] and over[0][1] == at:
+            over[0][2:] = [d]                   # the new one is left again: from now on only its button says whether it plays
         if d and d.playing and at not in [x for x, _ in left]:
             left.append((at, d))
     except (page.Stop, comtypes.COMError, OSError, AttributeError):
@@ -109,25 +111,30 @@ def begun(window):
         pass
 
 
-def alone(stop=False):
+def alone(halted=bool):
     """The request is over. Two videos at once are none: the older one is paused where it is, once the new one is seen to play. Pressed only once: in a tab that is not showing, the button says a second later what it does.
-    stop: he called it off, so nothing is pressed any more."""
+    halted: has he said stop? Then nothing is pressed any more."""
     new, old = over
     left.clear()
     over[:] = None, []
-    if not old or stop:
+    if not old:
         return
+
+    def plays():
+        if place(new[0]) == new[1]:
+            return (d := deck(new[0])) and d.playing
+        return len(new) > 2 and new[2].runs(new[2].button.CurrentName or "")       # he wanted to be somewhere else again after that
     try:
         end = time.perf_counter() + 2.5
-        while place(new[0]) == new[1] and not ((d := deck(new[0])) and d.playing):      # he may have wanted to be back somewhere else by now
-            if time.perf_counter() > end:
+        while not plays():
+            if halted() or time.perf_counter() > end:
                 return
             time.sleep(.05)
     except (page.Stop, comtypes.COMError, OSError, AttributeError):
         return
     for at, d in old:
         try:
-            if at != new[1] and d.runs(d.button.CurrentName or ""):        # this very button, or none: looked for anew, it would be the one of the video that plays now
+            if at != new[1] and not halted() and d.runs(d.button.CurrentName or ""):        # this very button, or none: looked for anew, it would be the one of the video that plays now
                 listen.invoke(d.button)
         except (comtypes.COMError, OSError):
             pass

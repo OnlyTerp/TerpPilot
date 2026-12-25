@@ -2911,7 +2911,7 @@ class Session:
                 try:
                     r = go()
                 finally:
-                    deck.alone(self.terppilot.halted)
+                    deck.alone(lambda: self.terppilot.halted)
                     with self.lane:             # what he added is a request of its own if the brain did not take it along
                         rest = more and more.added
                         if self.going is more:

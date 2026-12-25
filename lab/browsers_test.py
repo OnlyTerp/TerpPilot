@@ -71,7 +71,7 @@ def trees():
         page.rows_of = lambda found, *_: [dict(label=e.CurrentName, selected=False) for e in map(found.GetElement, range(found.Length))]
         kids = root.kids[0].kids; tabs, root.kids[0].kids = kids[0], kids[1:]; one = page.tabs(5); root.kids[0].kids = kids; return one, [t["label"] for t in page.tabs(5)]
     got = ask(ui(row, deck_), slow); check("Vivaldi: tabs that come up a moment later are found by the next look", got == ([], ["News", "Mail"]), got)
-    P, gaps = page.Page.__new__(page.Page), []; P.at = dict(window_id=5); P.tap = lambda x, y, hwnd=None, pause=.012: gaps.append((x, y, pause)); P.click(dict(web=False, role="TabItem", el=Fake(CurrentBoundingRectangle=Fake(left=100, top=6, right=280, bottom=36), CurrentIsOffscreen=False)))
+    P, gaps = page.Page.__new__(page.Page), []; P.at = dict(window_id=5); P.tap = lambda x, y, hwnd=None, pause=.012: gaps.append((x, y, pause)); P.click(dict(web=False, role="TabItem", selected=True, el=Fake(CurrentBoundingRectangle=Fake(left=100, top=6, right=280, bottom=36), CurrentIsOffscreen=False)))
     check("a tab is pressed without a pause, or a mouse that moves meanwhile drags it out of the window", gaps == [(182, 21, 0)], gaps)
     def read(root):
         """A whole look at the window, as each request takes it."""

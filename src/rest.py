@@ -287,6 +287,7 @@ class Look(teach.Watch):
     rows = True
 
     def __init__(self, host, keys):
+        self.outset = {}                         # what each list of a form showed when he had not touched it yet
         self.books, self.forms, self.sheets = {}, {}, {}        # sheets: the Google sheets he was in. They are read when he is done, because a tab opens for that
         super().__init__(host, keys)
 
@@ -309,6 +310,9 @@ class Look(teach.Watch):
             return
         if any(r["role"] in bulk.FIELDS for r in sight.body):
             self.forms[spot] = sight.body
+            for r in sight.body:
+                if r["role"] == "ComboBox":
+                    self.outset.setdefault((spot, r["label"]), flat(r.get("value")))
         at = (*spot, teach.address(sight.url))
         old, begun = self.books.get(at), any(d["do"] == "set" for d in self.steps)
         if old and time.time() - old["at"] < 3:
@@ -730,6 +734,10 @@ class Rest:
             self.warned = len(steps)        # typing over it could change the one he just saved. If he says it again and pressed nothing, that form is like that
             raise Trouble("the form still shows the one you saved. If a button starts a new one, press it. Then say it again")
         notes += ["The form does not empty itself, so I type over what is in it"] * stays
+        began, idle = getattr(watch, "outset", {}), {}        # idle: what a row gets that has nothing for this choice. He chose what the form begins with, or left it, so nobody can see whether a choice stays: that one, chosen anew
+        for n, f in enumerate(fields):
+            if f.way and f.d["role"] in CHOSEN and there[n] and not stays and (not f.said or n in kept and f.said == began.get((spot, f.d["name"]))):
+                idle[n] = f.said or flat(filler.held(there[n]))
         over = f"Not in this list: the {len(above)} above it" if len(above) > 1 else "Not in this list: the one above it"
         plan = Plan(spot=spot, site=site, fields=fields, first=first, then=then, open=opened, stays=stays, items=[], above=[], out=0, at=time.time(), over=over)
         taken = lambda row: [f.way.make(row) or "" for f in fields if f.way and f.d["role"] != "CheckBox"]
@@ -737,9 +745,10 @@ class Rest:
         out, doubt = [], []
         for n, row in enumerate(above + rest):
             cells = [f.way.make(row) if f.way else f.said for f in fields]
-            why = self.unfit(row, fields, cells, range(len(fields)) if stays else kept) or in_it(taken(row)) and "is in the form's own list already"
+            why = self.unfit(row, fields, cells, range(len(fields)) if stays else kept - set(idle)) or in_it(taken(row)) and "is in the form's own list already"
             if not any(x for f, x in zip(fields, cells) if f.way):
                 continue
+            cells = [x or idle.get(n) or x for n, x in enumerate(cells)]
             if why:
                 out += [f"{short(next(filter(None, row)), 30)} {why}"] * (n >= len(above))
                 continue

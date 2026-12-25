@@ -280,6 +280,9 @@ def test_page():
             want = R.case(way, more="&gap=1"); host.do("I'll do the first one, you do the rest"); R.clerk.look(); few(want); him.row("Priority", "ComboBox")["el"].SetFocus(); time.sleep(.3); him.type("H"); time.sleep(.3); him.press("Save shipment"); time.sleep(.5); r = host.do("you do the rest"); card = " ".join(host.asked[0][1]) if host.asked else ""
             if way: ok("the form keeps what was chosen, and one row has nothing for it: that row is left out and named, and never gets the choice of the row before", same(R.saved(), want[:3] + want[4:], FEW) and "nothing for Priority" in card and want[3]["Order"] in card, (R.saved(), card, r))
             else: ok("a form that empties it as well: that row goes in with what the form has by itself", same(R.saved(), want[:3] + [dict(want[3], Priority="Normal")] + want[4:], FEW), (R.saved(), card, r))
+        for way in ("choice", ""):
+            want = R.case(way, more="&gap=2"); want[3]["Priority"] = "Normal"; host.do("I'll do the first one, you do the rest"); R.clerk.look(); few(want); him.row("Priority", "ComboBox")["el"].SetFocus(); time.sleep(.3); him.type("H"); time.sleep(1.3); him.type("N"); time.sleep(.3); him.press("Save shipment"); time.sleep(.5); r = host.do("you do the rest")
+            ok(f"he chose what the form begins with, and it {'keeps the last choice' if way else 'begins anew'}: the row with nothing for it goes in with that, not with the one before", same(R.saved(), want, FEW), (R.saved(), host.asked, r))
         want = R.case("odd"); host.do("I'll do the first one, you do the rest"); R.clerk.look(); few(want); him.press("Save shipment"); time.sleep(.5); r = host.do("you do the rest")
         ok("a row the form refuses is named, the others go in", same(R.saved(), want[:3] + want[4:], FEW) and want[3]["Order"] in r["say"] and "4 of 5" in r["say"], (R.saved(), r["say"]))
 
