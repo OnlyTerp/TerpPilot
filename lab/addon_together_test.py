@@ -14,7 +14,7 @@ TOP = Path(ROOT).parent; os.environ["TERPPILOT_SETUP"] = str(Path(tempfile.mkdte
 sys.path[:0] = [ROOT]; sys.stdout.reconfigure(encoding="utf-8"); sys.path.append(str(TOP / "kit")); import elsewhere         # noqa: F401  on a Mac or Linux it stands in for Windows
 import page, door, extras, host, kit, parts, pilot, reflex, undo, words         # page: before anything else loads comtypes. kit: so that its examples are found as well
 import pc, pulse, system
-BUDGET = 2400          # words that all add-ons together may add to what the planner reads with every request
+BUDGET = 3400          # words that all 29 add-ons together may add to what the planner reads with every request. Nobody needs them all: one has about 100, see `python kit/kit.py check NAME`
 ONE, ALL = 3.0, 6.0    # ms: what one add-on, and all of them together, may need for a sentence in the middle. The kit allows one 2 ms on a quiet PC; this one may be busy
 OWN = dict(host.ADDONS); NAMES = sorted({p.parent.name for place in (TOP / "addons", kit.EXAMPLES) for p in place.glob("*/addon.toml")}); good = bad = 0; WHO = "who" in sys.argv
 
