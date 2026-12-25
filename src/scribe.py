@@ -10,10 +10,11 @@ import os
 import re
 import threading
 import time
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import numpy as np
 
+import parts
 import privacy
 import words
 
@@ -148,9 +149,16 @@ class Scribe:
             return self.line[0]
         await self.hang_up()
         ask = dict(model_id=MODEL, audio_format=f"pcm_{RATE}", commit_strategy="manual", no_verbatim="true", language_code=self.language, keepalive_interval_ms=5000)
+        at = urlsplit(self.where)
+        way = await asyncio.to_thread(parts.proxy, at.hostname, at.port or (443 if at.scheme == "wss" else 80))        # aiohttp looks for none by itself
         web = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None, sock_connect=3))
         try:
-            ws = await asyncio.wait_for(web.ws_connect(f"{self.where}?{urlencode(ask)}", headers={"xi-api-key": self.key}), 4)
+            for through in dict.fromkeys((way or None, None)):
+                try:
+                    ws = await asyncio.wait_for(web.ws_connect(f"{self.where}?{urlencode(ask)}", headers={"xi-api-key": self.key}, proxy=through), 4)
+                    break
+                except aiohttp.ClientProxyConnectionError:         # a VPN that was closed leaves its address behind
+                    pass
         except BaseException:
             await web.close()
             raise

@@ -148,6 +148,29 @@ def certificates():
     check("started in a hotel before the sign-in: it says so, tries again and starts by itself", len(tries) == 3 and got[-1]["t"] == "ready" and [m["waiting"] for m in got if m["t"] == "broken"] == [True, True] and "by myself" in got[0]["why"], (trouble, len(tries), got))
 
 
+def elevenlabs():
+    """ElevenLabs as the ears on a company's PC: only the proxy leads out."""
+    import scribe
+    asked = []
+    def serve(s):
+        while True:
+            try: c = s.accept()[0]
+            except OSError: return
+            asked.append(c.recv(4096).split(b"\r\n")[0].decode()); c.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"); c.close()
+    gate, straight = (socket.create_server(("127.0.0.1", 0)) for _ in range(2)); [threading.Thread(target=serve, args=(s,), daemon=True).start() for s in (gate, straight)]
+    def opens(where):
+        one = scribe.Scribe("no key", where)
+        try: one.works()
+        except Exception: pass
+        one.close()
+    with swapped(parts, proxy=lambda host, port=443: f"http://127.0.0.1:{gate.getsockname()[1]}"):
+        opens("wss://ears.invalid/v1"); check("ElevenLabs is asked for through the proxy", asked == ["CONNECT ears.invalid:443 HTTP/1.1"], asked); asked.clear()
+        port = gate.getsockname()[1]; gate.close()
+        with swapped(parts, proxy=lambda host, p=443: f"http://127.0.0.1:{port}"): opens(f"ws://127.0.0.1:{straight.getsockname()[1]}/v1")
+        check("  and straight, when that proxy is gone", len(asked) == 1 and asked[0].startswith("GET /v1?"), asked)
+    straight.close()
+
+
 if __name__ == "__main__":
-    for part in (localhost, script, signed, certificates): part()
+    for part in (localhost, script, signed, certificates, elevenlabs): part()
     print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(bool(bad) or not good)
