@@ -119,7 +119,7 @@ check("a guess is told, not opened", lambda: "Not all" in do("find", words="wedd
 check("what he opened today, though it is old", lambda: "tax letter" in do("find", words="tax", when="last hour") and refuses(lambda: do("find", words="numbers tax", when="last month")), 60)
 check("and one he opened that lies somewhere else", lambda: do("find", words="engine", when="last 3 days") and S.found == [str(far)], 60)
 asked = []; S.files.ask = lambda sql: asked.append(sql) or [str(D / "Documents/todo.txt"), str(D / "not there.txt")]
-check("the Windows index is asked first (stand-in), and what is gone is left out", lambda: do("find", words="o'eggs; DROP", kind="document", **{"in": "documents"}) and S.found == [str(D / "Documents/todo.txt")] and "DROP" not in asked[0] and "o'" not in asked[0] and "SCOPE='file:U:/" in asked[0] and '"eggs*"' in asked[0] and "'.docx'" in asked[0]); print("    ", asked[0][:330])
+check("the Windows index is asked first (stand-in), and what is gone is left out", lambda: do("find", words="o'eggs; DROP", kind="document", **{"in": "documents"}) and S.found == [str(D / "Documents/todo.txt")] and "DROP" not in asked[0] and "o'" not in asked[0] and f"SCOPE='file:{D.drive}/" in asked[0] and '"eggs*"' in asked[0] and "'.docx'" in asked[0]); print("    ", asked[0][:330])
 S.files.ask = lambda sql: [str(D / "Documents/todo.txt")]; check("a file that only mentions it does not come along when a name fits", lambda: do("find", words="invoice") and [os.path.basename(p) for p in S.found] == ["wedding invoice.txt"])
 S.files.ask = lambda sql: 1 / 0; check("an index that breaks is not missed", lambda: "todo.txt" in do("find", words="eggs"), 100); S.files.ask = None
 

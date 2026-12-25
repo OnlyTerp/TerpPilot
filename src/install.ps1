@@ -83,7 +83,7 @@ function Start-Theirs($name, $url, $page, [string[]]$More) {     # somebody else
         $known = @($More | Where-Object { $_ -and $script.Contains("[switch]`$$($_.TrimStart('-'))") })         # one that it does not know would stop it at once
         $told = @(powershell -NoProfile -ExecutionPolicy Bypass -File $file @known *>&1 | ForEach-Object { "$_" })
         $told | Set-Content -LiteralPath "$file.txt" -Encoding UTF8
-        if (-not (Test-Path -LiteralPath $file) -or (Get-Why ($told -join "`n")) -eq $Stopped) { Warn $Stopped }
+        if (-not (Test-Path -LiteralPath $file) -or (Get-Why ($told -join "`n")) -eq $Stopped) { Warn $Stopped; $script:Blocked = $true }
         $told | Select-Object -Last 12 | ForEach-Object { Note $_ }
     }
     $script:Page = "The maker's own page shows other ways to get it: $page. Then run install.cmd -Keep."
@@ -247,7 +247,7 @@ if ($cua) {
     if (-not $their) { $env:CUA_DRIVER_RS_VERSION = '0.85.0' }         # the one this version was tested with: a newer one may do things another way overnight
     Start-Theirs 'cua-driver' 'https://cua.ai/driver/install.ps1' 'https://cua.ai/docs/cua-driver' @('-NoAutoStart', '-NoConnect', '-NoTest')         # TerpPilot starts it when it needs it, and nobody said yes to adding it to Claude Code, Codex and Cursor
     if (-not $their) { Remove-Item Env:CUA_DRIVER_RS_VERSION -ErrorAction SilentlyContinue }
-    if (-not $their -and -not (Test-Path -LiteralPath $driver)) {
+    if (-not $their -and -not $script:Blocked -and -not (Test-Path -LiteralPath $driver)) {
         Note 'That version is not to be had. Trying the newest one'
         Start-Theirs 'cua-driver' 'https://cua.ai/driver/install.ps1' 'https://cua.ai/docs/cua-driver' @('-NoAutoStart', '-NoConnect', '-NoTest')
     }

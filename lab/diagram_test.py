@@ -64,7 +64,7 @@ def main(live, names):
             run(S, {"do": "drag", "act": "pan", "way": "blank"}, g)
             r, ms, _ = run(S, {"do": "sketch", "change": "make it about DNS"}, g); check("a change takes the place of the last one", r is None and "He wants it changed" in mind.asked[-1], f"{before} to {len(truth(tab))} things, {ms} ms | {r}"); shot(tab, OUT / "change.png")
             n = len(truth(tab)); r, ms, _ = run(S, {"do": "drag", "act": "undo", "mine": True}, g); check("undo takes all of it away", r is None and len(truth(tab)) < n - 20, f"{n} to {len(truth(tab))}, {ms} ms | {r}")
-            n = len(truth(tab)); mind.name = "tax"; threading.Timer(2.2, S.stop).start(); r, ms, _ = run(S, {"do": "sketch", "diagram": "tax"}, g); check("stop while it thinks", "stop" in str(r) and ms < 3300, f"{ms} ms, {len(truth(tab)) - n} things left | {r}")
+            n = len(truth(tab)); mind.name = "tax"; threading.Timer(2.2, S.stop).start(); r, ms, _ = run(S, {"do": "sketch", "diagram": "tax"}, g); check("stop while it thinks", "stop" in str(r) and ms < (9000 if os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted" else 3300), f"{ms} ms, {len(truth(tab)) - n} things left | {r}")
             n = len(truth(tab)); mind.name = "tax"; mind.pace = .001; threading.Timer(1.9, S.stop).start(); r, ms, _ = run(S, {"do": "sketch", "diagram": "tax"}, g); check("stop while it draws", "stop" in str(r) and len(truth(tab)) == n, f"{ms} ms, {len(truth(tab)) - n} things left | {r}"); shot(tab, OUT / "stopped.png")
     finally:
         lc.stop()

@@ -68,12 +68,30 @@ The biggest step so far. It understands what you point at, speaks five more lang
 - It cannot change the brightness of a laptop's own screen, only of a screen on a cable that allows it. It tells you so when you ask.
 - Missed plans and long sleeps were tried with a made-up clock and Windows' own messages, not with a PC that really slept.
 
-## 0.4.15
+## 0.4.16
 
-Right-click menus work again with the newest Cua Driver, the program that does TerpPilot's clicking and typing.
+On screens where Windows shows everything at its normal size, clicks in windows that paint their own words could land beside the word. That is repaired, and small letters there are read much better.
 
 ### Fixed
 
+- **Clicks beside the word in painted windows.** Some programs and pages, such as games, drawing programs and Figma, paint their words as a picture, and TerpPilot reads that picture with Windows' text recognition. At about one in ten sizes of a window, Windows took the straight page for one that is tilted by two degrees, and gave every word's place up to 26 pixels away from where it is. So a click could miss its button, or a menu came out without names. TerpPilot now asks for that angle and turns the places back. This concerned screens at scaling 100; at 125 and more it did not happen in 800 tries.
+- **Small painted letters are read, also in a full-screen window.** On screens at scaling 100 and 125 TerpPilot enlarges the picture before it reads it, but it did not when the window was wider than 1700 pixels, as every full-screen window on a normal monitor is. There, one in five words with letters of 11 pixels was missed, and more than four in five with letters of 10. Now it is about one in twenty-five, and one in six. In a full-screen window reading takes up to a tenth of a second longer.
+- **Whole lines no longer get lost.** At some sizes of a window, enlarging the picture made Windows' text recognition leave out lines, such as the menu. Now it is read in two sizes at the same time, and what one reading misses comes from the other. In 600 windows no line was lost.
+- **Google Sheets on a slow PC:** TerpPilot goes from cell to cell and reads each one in the bar above the sheet. When the bar was late, it still showed the cell before. So "undo that" could say "3 cells you changed since stay", although you had not touched them, and leave them filled. Now it waits for as long as that PC needs. On a fast PC, 48 cells take about a second longer than before.
+- "The browser does not answer" no longer comes up when a page is still being built while TerpPilot reads it.
+
+### Known gaps
+
+- Painted letters of 10 pixels on a dark background are still hard to read: about one in five is missed.
+
+## 0.4.15
+
+Deleting never goes past the Recycle Bin any more, and right-click menus work again with the newest Cua Driver, the program that does TerpPilot's clicking and typing. And there are scores for one more model at home, Inkling 2 Mini, and for Muse-Glimmer 1.5 on the 48 jobs, in [docs/MODELS.md](docs/MODELS.md).
+
+### Fixed
+
+- **Nothing is deleted for good any more when the Recycle Bin is switched off.** You can tell Windows for each drive not to use its Recycle Bin. TerpPilot asked "Move photo.png to the Recycle Bin?", and with that setting Windows then destroyed the file without a word. TerpPilot only noticed afterwards that it was not in the bin. Now it looks first, leaves the file where it is and tells you why, before it asks anything. The same goes for tidying, for old copies, for a file that would be replaced, and for what agents delete. If something is bigger than the bin may get, it stays as well.
+- "Undo that" brings a deleted file back also when its folder is really on another drive, through a link, or was said with a short name such as `RUNNER~1`. Before, TerpPilot did not find it in the Recycle Bin, although it was there.
 - **Right-click menus work with Cua Driver 0.86.** That version came out on December 24, 20:37 UTC, and dropped four commands that TerpPilot used. Whoever installed TerpPilot after that has it: anything in a right-click menu ended in "no reviewed risk classification", and so did shortcuts in programs that only listen to them while they are in front. TerpPilot now asks for the same things the new way where the old one is gone. With an older Cua Driver nothing changes.
 - **A new version of Cua Driver no longer reaches you overnight.** The installer took whatever was newest that day. Now it takes 0.85.0, the one TerpPilot was tested with, and the newest only if that one cannot be had. A Cua Driver that you have already stays as it is.
 - The check at the end of the installation, `src\doctor.py`, says which Cua Driver you have.
@@ -82,6 +100,10 @@ Right-click menus work again with the newest Cua Driver, the program that does T
 
 - A later Cua Driver may drop something else. GitHub now tries the newest one with TerpPilot every day, so that we notice first.
 - The tests that open windows run on GitHub's machines from now on, and some of them do not pass there yet: those machines are slower and have a smaller screen than the PC they were written on.
+
+### Thanks
+
+- [giBiLatoR](https://github.com/giBiLatoR) ran the two models: 608 jobs, each with its record.
 
 ## 0.4.14
 

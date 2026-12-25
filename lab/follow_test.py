@@ -10,6 +10,7 @@ from here import LAB, ROOT, SCRATCH
 import json, os, re, shutil, sys, threading, time
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import follow, listen
+SLOW = 3 if os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted" else 1          # those machines take longer for everything
 P, good, bad = time.perf_counter, 0, 0
 
 
@@ -152,7 +153,7 @@ def main():
             d.front = mine                              # his click brings his window up
             b = box(label); x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; h = page.u.WindowFromPoint(native.w.POINT(x, y)); page.Page(None, 0, h).tap(x, y)
             if text: time.sleep(.1); native.send(h, 0xB1, 0, -1); page.Page(None, 0, h).chars(text)
-        t = P(); S.errand("follow this video with me"); check("he asks, and it answers at once", F.going() and P() - t < 1.5, (P() - t, S.said)); v = F.video
+        t = P(); S.errand("follow this video with me"); check("he asks, and it answers at once", F.going() and P() - t < 1.5 * SLOW, (P() - t, S.said)); v = F.video
         check("the video stands still while it thinks", until(lambda: not js("S.plays()"), 1.5) or len(halts()) > 0, js("S.log"))
         check("its plan has eight steps", until(lambda: len(v.steps) == 8, 12), (v.steps, v.why)); check("the page is as it was", until(lambda: js("$('t1').getAttribute('aria-selected')") == "true" and js("S.clicks.join()") == "t2,tr,shut,t1", 3), js("S.clicks.join()"))
         plan = H.minds["art"].asked[0]; check("the plan got the words with their times and his windows", "[0:13] click customer" in plan and "Order Desk" in plan and "YouTube" not in plan.split("by number:")[1].split("Answer with")[0], plan[-1500:])
@@ -193,11 +194,11 @@ def main():
         S.errand("again"); check("again: back to where the step began", until(lambda: js("S.plays()"), 3) and js("S.now()") < 6, js("S.now()")); time.sleep(.5); was = js("S.now()"); at = lambda x: " ".join([w for t, w in v.spoken if t > x - .4][:2]); check("it knows what the video itself says at this moment, by the page's own clock", v.says(at(was), P(), .7) is not None and v.says(at(was + 12), P()) is None, (was, at(was), at(was + 12)))
         check("and it stops there again", until(lambda: not js("S.plays()") and js("S.now()") > 15, 16) and abs(js("S.now()") - 17) <= 1.3, js("S.now()"))
         check("where he is", "Step 1 of 3: Cut two onions into small cubes." in S.errand("where are we")["say"])
-        web.js("$('play').click();1"); check("he presses play himself: that is next too", until(lambda: v.n == 1, 2), v.n); check("and it stops after the second step", until(lambda: not js("S.plays()") and js("S.now()") > 22, 9) and abs(js("S.now()") - 24) <= 1.3, js("S.now()"))
+        time.sleep(.5); web.js("$('play').click();1"); check("he presses play himself: that is next too", until(lambda: v.n == 1, 2 * SLOW), v.n); check("and it stops after the second step", until(lambda: not js("S.plays()") and js("S.now()") > 22, 9) and abs(js("S.now()") - 24) <= 1.3, js("S.now()"))
         S.errand("go back a step"); check("a step back", until(lambda: v.n == 0 and js("S.plays()") and js("S.now()") < 7, 3), (v.n, js("S.now()")))
         S.errand("skip this one"); check("skipped", until(lambda: v.n == 1 and js("S.plays()") and 16 < js("S.now()") < 20, 3), (v.n, js("S.now()")))
         web.js("(r=>$('bar').onclick({clientX:r.left+r.width*27.6/34}))($('bar').getBoundingClientRect());1")
-        check("he moves the line himself: it goes on from there", until(lambda: not js("S.plays()") and js("S.now()") > 28, 9) and v.n == 2 and abs(js("S.now()") - 30) <= 1.3, (v.n, js("S.now()"), js("S.log")))
+        check("he moves the line himself: it goes on from there", until(lambda: not js("S.plays()") and v.n == 2 and abs(js("S.now()") - 30) <= 1.3, 9), (v.n, js("S.now()"), js("S.log")))
         H.stop(); time.sleep(.5); check("stop: it is over, and the video stands still", not F.going() and not js("S.plays()") and not F.quick("next", None) and F.around() == "", js("S.plays()"))
         web.js("$('play').click();1"); time.sleep(1.5); was = js("S.now()"); L.serve(dict(do="listen", act="jump", by=-10), d.current()); check("\"back ten seconds\" while its clock stands still and it plays", abs(js("S.now()") - was + 10) < 2.5 and js("S.plays()"), (was, js("S.now()")))
         # ---- two adverts, and a moment between them when nothing says so; twice as fast, asked twice, played to the end, another video, his program gone ----

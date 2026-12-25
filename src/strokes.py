@@ -1427,7 +1427,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         page = hasattr(window, "tap")
         marks = lambda: [(r["id"], r["at"], r["label"], r["value"], r["selected"], focus and r["focused"]) for r in window.steady().body] if page else (window.read().text, [(r["role"], r.get("label"), r.get("value"), r.get("selected")) for r in window.rows.values()])
         before, look, boxes = marks(), picture(window.at["window_id"]), []
-        fine = 4 if page else 1                 # many normal windows do not tell what a line of text says, so there one other digit has to be seen. A blinking cursor is narrow
+        fine = 1 if not page else 4 if stretch(window.at["window_id"]) > 1.3 else 3          # at scaling 100 a thin line has too few points for every fourth one. Many normal windows do not tell what a line of text says, so there one other digit has to be seen. A blinking cursor is narrow
         moved = lambda d: np.count_nonzero(d) > 12 and (page or np.ptp(np.nonzero(d)[1]) > 4)
         if own:
             (left, top), big, f = look[1], stretch(window.at["window_id"]), own.get("frame")

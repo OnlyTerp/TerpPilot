@@ -72,6 +72,7 @@ KINDS = {"video": "mp4 mkv mov avi webm m4v flv wmv", "picture": "png jpg jpeg j
 KINDS = {name: set(x.split()) for name, x in KINDS.items()}
 CALLED = {"photo": "picture", "image": "picture", "screenshot": "picture", "recording": "video", "clip": "video", "movie": "video", "doc": "document", "word doc": "document", "text file": "document", "text": "document", "note": "document", "sheet": "spreadsheet", "song": "audio",
           "zip": "archive", "zip file": "archive", "slide": "presentation", "powerpoint": "presentation", "download": "file", "installer": "app", "pdf file": "pdf", "video file": "video"}
+BIN, BIN_POLICY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket", r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer"         # how he has set his Recycle Bin
 SKIP = {"node_modules", ".git", "__pycache__", ".venv", "venv", "site-packages", "$recycle.bin", "appdata"}
 GLUE = str.maketrans("", "", " -_.,;()[]{}&+#'!@~=")                     # what stands between the words of a file name
 RUNS = {".py", ".pyw", ".ps1", ".lnk", ".url", ".jar", ".sh"}           # these run something when opened, though Windows does not count them as dangerous
@@ -855,9 +856,28 @@ def note_names(drive):
     return set()
 
 
+def really_at(path):
+    """Where this really is, also when it has gone: the folder it is in may be a link to another drive, a letter given to a folder, or said with its short name, RUNNER~1.
+    The Recycle Bin is the one of the drive where it really is, and it writes down that place. What is itself a link stays that link."""
+    path, buf = os.path.abspath(path), c.create_unicode_buffer(33000)
+    folder, name = os.path.split(path)
+    return os.path.join(os.path.realpath(folder), os.path.basename(buf.value) if k.GetLongPathNameW(path, buf, 33000) else name) if name else path
+
+
+def origin(note):
+    """Where the thing with this note was."""
+    return Path(note).read_bytes()[28:].decode("utf-16-le", "replace").split("\0")[0]
+
+
 def came_from(note):
-    """Where the thing with this note was, without case."""
-    return Path(note).read_bytes()[28:].decode("utf-16-le", "replace").split("\0")[0].casefold()
+    return origin(note).casefold()
+
+
+def short_for(short, name):
+    """Can QUARTE~1.TXT be the short name of quarterly report.txt? Once a file has gone, Windows no longer says."""
+    (at, a), (where, b) = os.path.split(short.casefold()), os.path.split(name.casefold())
+    (a, x), (b, y) = os.path.splitext(a), os.path.splitext(b)
+    return at == where and "~" in a and a[:2] == re.sub(r"[ .]", "", b)[:2] and x == y[:4]
 
 
 def bin_notes(drive, most=100, but=()):
@@ -895,9 +915,10 @@ def binned(path, name=None, since=0, notes=None):
     Without one it is the last from there, if that was put in at this time or later. PermissionError: it is in there, and another program does not let go of it."""
     try:
         if name:
-            note = Path(bin_folder(os.path.splitdrive(path)[0]), name)
-            return note if patient(lambda: came_from(note)) == path.casefold() else None
-        note = (bin_notes(os.path.splitdrive(path)[0], 5000) if notes is None else notes).get(path.casefold())
+            note = Path(bin_folder(os.path.splitdrive(really_at(path))[0]), name)
+            was, at = patient(lambda: came_from(note)), really_at(path).casefold()
+            return note if was == at or short_for(at, was) else None
+        note = (bin_notes(os.path.splitdrive(really_at(path))[0], 5000) if notes is None else notes).get(really_at(path).casefold())
         return note if note and note.stat().st_mtime >= since else None
     except OSError as e:
         if name and isinstance(e, PermissionError):
@@ -907,30 +928,81 @@ def binned(path, name=None, since=0, notes=None):
 
 def unbin(path, note):
     """Back from the Recycle Bin to where it was, by its note. False when it is not in there any more, or something else has its place now."""
-    if note is None or os.path.lexists(path) or not os.path.lexists(thing := note.with_name("$R" + note.name[2:])):
+    if note is None or os.path.lexists(path) or not os.path.lexists(thing := note.with_name("$R" + note.name[2:])) or os.path.lexists(to := patient(lambda: origin(note))):
         return False
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    patient(lambda: os.rename(thing, path))
+    os.makedirs(os.path.dirname(to), exist_ok=True)
+    patient(lambda: os.rename(thing, to))       # with its whole name, also when it was said with the short one
     with contextlib.suppress(OSError):          # it is back. A note without its thing shows nowhere
         patient(lambda: note.unlink(True), .3)
     shell.SHUpdateRecycleBinIcon()
     return True
 
 
+def past_bin(paths):
+    """Why Windows would destroy these and not keep them in the Recycle Bin. "" when they go in. It says nothing about it when the bin is switched off for their drive.
+    When they are too big for it, it asks him on the screen, and whoever deletes waits for that."""
+    def value(root, key, name):
+        with contextlib.suppress(OSError):
+            with winreg.OpenKey(root, key) as h:
+                return winreg.QueryValueEx(h, name)[0]
+    drives = {}
+    for p in paths:
+        drives.setdefault(os.path.splitdrive(really_at(p))[0].upper(), []).append(str(p))
+    for drive, mine in drives.items():
+        if k.GetDriveTypeW(drive + "\\") != 3:
+            return f"{drive}\\ has no Recycle Bin"
+        if any(value(root, BIN_POLICY, "NoRecycleFiles") for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE)):
+            return "the Recycle Bin is switched off on this PC"
+        volume = c.create_unicode_buffer(64)
+        if len(drive) != 2 or not k.GetVolumeNameForVolumeMountPointW(drive + "\\", volume, 64):        # a disk without a letter, for one: nobody could look whether they arrived
+            return f"I cannot see the Recycle Bin of {drive}"
+        key = BIN + "\\Volume\\" + volume.value[10:].strip("\\")
+        if value(winreg.HKEY_CURRENT_USER, key, "NukeOnDelete"):
+            return f"the Recycle Bin is switched off for {drive} (right-click it, Properties)"
+        room = value(winreg.HKEY_CURRENT_USER, key, "MaxCapacity")
+        if isinstance(room, int) and weight(mine, room << 20) > room << 20:
+            return f"the Recycle Bin of {drive} only takes {size(room << 20)}"
+    return ""
+
+
+def weight(paths, most, wait=5):
+    """How much is in these files and folders. A link counts as nothing: only the link goes. It stops when that is more than most, and after some seconds: Windows itself asks before it destroys what is too big."""
+    total, end, left = 0, time.monotonic() + wait, [str(p) for p in paths]
+    while left and total <= most and time.monotonic() < end:
+        p = left.pop()
+        with contextlib.suppress(OSError):
+            s = os.lstat(p)
+            if s.st_reparse_tag in (0xA0000003, 0xA000000C):         # to a folder, or to a file
+                continue
+            if s.st_file_attributes & 16:
+                left += (e.path for e in os.scandir(p))
+            else:
+                total += s.st_size
+    return total
+
+
+def bin_takes(paths):
+    """Before he is asked: he says yes to the Recycle Bin, and not to for good."""
+    if why := past_bin(paths):
+        it = "it" if len(paths) == 1 else "they"
+        raise Trouble(f"{why}, so {it} would be gone for good. I left {'it' if it == 'it' else 'them'}")
+
+
 def recycle(*paths, notes=None):
-    """Into the Recycle Bin, never past it. A drive without one is refused, and afterwards the bin itself is asked. notes gets the name of each one's note, also when only some of them went."""
-    drive = os.path.splitdrive(paths[0])[0] + "\\"
-    if k.GetDriveTypeW(drive) != 3:
-        raise Trouble(f"{drive} has no Recycle Bin, so it would be gone for good. I left it")
+    """Into the Recycle Bin, never past it: where there is none, or it is switched off or too small, nothing is deleted. Afterwards the bin itself is asked.
+    notes gets the name of each one's note, also when only some of them went."""
+    bin_takes(paths)
 
     class Op(c.Structure):
         _fields_ = [("hwnd", H), ("func", w.UINT), ("src", P), ("dst", P), ("flags", w.WORD), ("aborted", w.BOOL), ("map", P), ("title", P)]
-    names, before, notes = c.create_unicode_buffer("\0".join(paths) + "\0"), note_names(drive[:2]), {} if notes is None else notes
+    at, notes = {p: really_at(p) for p in paths}, {} if notes is None else notes
+    names, before = c.create_unicode_buffer("\0".join(at.values()) + "\0"), {d: note_names(d) for d in {os.path.splitdrive(x)[0] for x in at.values()}}
 
     def there():
-        now = bin_notes(drive[:2], 100 + len(paths), before)
-        notes.update({p: now[p.casefold()].name for p in paths if p.casefold() in now})
-        return len(notes) == len(set(paths))
+        for drive, but in before.items():
+            now = bin_notes(drive, 100 + len(paths), but)
+            notes.update({p: now[x.casefold()].name for p, x in at.items() if x.casefold() in now})
+        return len(notes) == len(at)
     op = Op(None, 3, c.addressof(names), None, 0x40 | 0x10 | 0x4 | 0x4000, False, None, None)      # keep it, no question, no window, but warn before really destroying
     if shell.SHFileOperationW(c.byref(op)) or op.aborted or any(map(os.path.exists, paths)):
         there()
@@ -1695,6 +1767,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if how == "copy" and not to:
             return self.clip.files(paths)
         if how == "delete":
+            bin_takes(paths)
             place = os.path.dirname(paths[0])           # another folder can have one of the same name
             if not self.host.approve(f"Move {len(paths)} things to the Recycle Bin" if len(paths) > 1 else f"Move {names} from {os.path.basename(place) or place} to the Recycle Bin", [os.path.basename(p) for p in paths]):
                 raise Declined("the user said no, so nothing was deleted")
@@ -1807,6 +1880,11 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         moves, out = tidy.plan(str(folder), KINDS, by, step.get("bin") is not False and not photos, only=only, photos=photos, stopped=lambda: self.halt)
         if self.halt:
             raise Trouble("stopped, and nothing was moved")
+        kept = ""
+        if out and (why := past_bin([p for p, _ in out])):       # the rest can be tidied all the same
+            kept, out = f"{len(out)} file{'s' * (len(out) != 1)} would go to the Recycle Bin, but {why}, so I left {'it' if len(out) == 1 else 'them'}", []
+            if not moves:
+                raise Trouble(kept)
         if not moves and not out:
             return f"{folder.name} is tidy already: no loose {'photos' if photos else 'files'} in it."
         into, some = [os.path.basename(os.path.dirname(b)) for _, b in moves], lambda n: f"{n} file{'s' * (n != 1)}"
@@ -1831,7 +1909,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             raise Trouble("nothing was moved: " + ("stopped" if self.halt else "the files are open in other programs"))
         sorted_ = sum(x[0] == "move" for x in did)
         return ("Stopped: " if self.halt else "Done: ") + listed([f"{some(sorted_)} sorted"] * bool(sorted_) + [f"{some(len(did) - sorted_)} in the Recycle Bin"] * (len(did) > sorted_)) + \
-               (f". {some(busy).capitalize()} stayed, open in another program" if busy else "") + ". Say undo to put everything back."
+               (f". {some(busy).capitalize()} stayed, open in another program" if busy else "") + f". {kept}" * bool(kept) + ". Say undo to put everything back."
 
     @staticmethod
     def bin(paths, did, stopped):
@@ -1896,7 +1974,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             kind, a, *b = row = todo.pop()
             try:
                 if kind == "bin":
-                    drive = os.path.splitdrive(a)[0]
+                    drive = os.path.splitdrive(really_at(a))[0]
                     if b and b[0]:
                         note = binned(a, b[0])
                     else:                       # only planned, or written down by an earlier version
@@ -1943,6 +2021,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if same and not move:                   # it lies there already: the copy gets a name of its own beside it
             b, same = tidy.free(b, folder=os.path.isdir(a)), False
         if os.path.exists(b) and not same:
+            bin_takes([b])
             if not self.host.approve(f"Replace {os.path.basename(b)} in {os.path.basename(os.path.dirname(b))}", "The old one goes to the Recycle Bin"):
                 raise Declined(f"{os.path.basename(b)} already exists there, so I left both as they are")
             notes = {}

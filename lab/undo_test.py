@@ -109,6 +109,11 @@ check("also when something else is taken out of the bin at that moment", taken)
 def many():
     lot = [ROOT / "lot" / f"{i}.txt" for i in range(130)]; lot[0].parent.mkdir(exist_ok=True); [p.write_text(p.name) for p in lot]; system.recycle(*map(str, lot)); undo.recycled(S.host, lot); r = go("undo that"); here = sum(p.exists() for p in lot); return here == 130 or print("     ", here, r["say"][:200])
 check("130 files that an agent deleted come back, all of them", many)
+def switched_off():                    # then Windows would destroy it without a word
+    real, system.past_bin = system.past_bin, lambda paths: "the Recycle Bin is switched off for C:"; asked.clear()
+    try: r = files("delete that", sysdo(act="file", n=1, how="delete")); return names() == start and not asked or print("     ", asked, r)
+    finally: system.past_bin = real
+check("the bin is switched off: it stays, and nobody is asked for a yes that would mean for good", switched_off)
 def copied():
     files("copy that to my documents", sysdo(act="file", n=1, how="copy", to="documents")); asked.clear(); answer[0] = False; go("undo that"); kept = (D / "Documents/photo.png").exists() and len(asked) == 1
     answer[0] = True; os.path.exists(D / "Documents/photo.png") and os.remove(D / "Documents/photo.png"); return kept

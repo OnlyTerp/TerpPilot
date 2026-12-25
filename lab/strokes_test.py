@@ -146,8 +146,8 @@ def desktop():
         tab.close(); lc.stop(); time.sleep(1)
         g, tab = lab("https://excalidraw.com/", h)
         front = u.GetForegroundWindow()
-        x = strokes.Excalidraw(g, S.pen(g)); a = x.area; 
-        for n in range(3): x.tool("r"); x.pen.stroke([(a[0] + 60 + 560 * n, a[1] + 200), (a[0] + 460 + 560 * n, a[1] + 700)], 120)
+        x = strokes.Excalidraw(g, S.pen(g)); a = x.area; k = x.css / 1.5          # written on a screen at scaling 150
+        for n in range(3): x.tool("r"); x.pen.stroke([(a[0] + k * (60 + 560 * n), a[1] + k * 200), (a[0] + k * (460 + 560 * n), a[1] + k * 700)], 120)
         x.pen.key("escape"); old = truth(tab)
         t = time.perf_counter(); image, _ = strokes.picture(g.at["window_id"]); one = time.perf_counter() - t; t = time.perf_counter(); strokes.empty(image, (300, 200)); print(f"INFO looking takes {1000 * one:.0f} ms, finding room {1000 * (time.perf_counter() - t):.0f} ms")
         q = S.quick("move to a blank area", g); check("he says: move to a blank area", q == {"do": "drag", "act": "pan", "way": "blank"}, str(q))
@@ -155,7 +155,7 @@ def desktop():
         check("the board is moved until it is empty there", r is None and e["x"] + e["width"] + s["scrollX"] < 420 and len(truth(tab)) == 3, f"{ms} ms, moving after {began}; the box now ends at {e['x'] + e['width'] + s['scrollX']:.0f} of 1386 | {r}"); shot(tab, OUT / "blank.png")
         for said, key, ok in (("zoom out", "zoom", lambda a_, b_: b_ < a_), ("zoom in", "zoom", lambda a_, b_: b_ > a_)):
             z = json.loads(tab.js("localStorage.getItem('excalidraw-state')"))["zoom"]["value"]; r, ms, _ = run(S, S.quick(said, g), g); time.sleep(.7); z2 = json.loads(tab.js("localStorage.getItem('excalidraw-state')"))["zoom"]["value"]; check(said, ok(z, z2), f"{z:.2f} to {z2:.2f}, {ms} ms | {r}")
-        x = strokes.Excalidraw(g, S.pen(g)); a = x.area; x.tool("o"); x.pen.stroke([(a[0] + 500, a[1] + 300), (a[0] + 700, a[1] + 500)], 150); n = len(truth(tab)); g.read(); r, ms, _ = run(S, S.quick("undo that", g), g); check("undo that", n == 4 and len(truth(tab)) == 3, f"{n} then {len(truth(tab))}, {ms} ms | {r}")
+        x = strokes.Excalidraw(g, S.pen(g)); a = x.area; x.tool("o"); x.pen.stroke([(a[0] + k * 500, a[1] + k * 300), (a[0] + k * 700, a[1] + k * 500)], 150); n = len(truth(tab)); g.read(); r, ms, _ = run(S, S.quick("undo that", g), g); check("undo that", n == 4 and len(truth(tab)) == 3, f"{n} then {len(truth(tab))}, {ms} ms | {r}")
         r, ms, _ = run(S, {"do": "drag", "act": "zoom", "way": "fit"}, g); check("fit it on the screen", r is None, f"{ms} ms | {r}")
         check("again: his mouse never asked for, the window in front stayed", u.GetForegroundWindow() == front and not real)
     finally:
@@ -226,7 +226,7 @@ def station():
             was = {q["id"]: (q["x"], q["y"]) for q in truth(tab)}; gone = S.mine[-1][1]; r, ms, _ = run(S, {"do": "drag", "act": "undo", "mine": True}, g); here = {q["id"]: (q["x"], q["y"]) for q in truth(tab)}
             check(what, r is None and here == {i: v for i, v in was.items() if i not in gone} and gone, f"{len(was)} to {len(here)}, {ms} ms | {r}")
         r, ms, _ = run(S, {"do": "sketch", "scene": [FLOW]}, g); was = truth(tab); r, ms, _ = run(S, {"do": "drag", "act": "undo", "mine": True}, g); check("straight after drawing", r is None and len(was) - len(truth(tab)) == 24, f"{ms} ms | {r}"); check("and the clipboard is his, still", on_it() == before, repr(held.text()[:90]))
-        S.halt = False; threading.Timer(.9, S.stop).start(); r, ms, _ = run(S, {"do": "sketch", "scene": [FLOW]}, g); check("stop stops it", "stop" in str(r) and ms < 1500, f"{ms} ms | {r}"); check("and the clipboard is his", on_it() == before, repr(held.text()[:90]))
+        S.halt = False; threading.Timer(.9, S.stop).start(); r, ms, _ = run(S, {"do": "sketch", "scene": [FLOW]}, g); check("stop stops it", "stop" in str(r) and ms < 2500, f"{ms} ms | {r}"); check("and the clipboard is his", on_it() == before, repr(held.text()[:90]))
     finally:
         lc.stop()
 

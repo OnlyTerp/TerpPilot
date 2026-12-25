@@ -209,6 +209,7 @@ def no_way_through():
         check(f"  {text[:46]!r}: {want}", want in r.stdout, r.stdout + r.stderr)
     said, _, _ = setup(first, "-Keep", "-Yes", more="function global:powershell { Remove-Item -LiteralPath $args[[array]::IndexOf($args, '-File') + 1]; 'gone' }")          # what it looks like when a virus scanner takes the script
     check("security software stops a step: said, with the maker's own page", "security software on this PC stopped" in said and "https://cua.ai/docs/cua-driver" in said, said)
+    check("  and no other version is tried after that", "Trying the newest one" not in said, said)
     every = "\n".join(p.read_text("utf-8") for p in [*PUBLIC.glob("*.cmd"), PUBLIC / "get.ps1", *(PUBLIC / "src").glob("*.ps1"), PUBLIC / "src/doctor.py", PUBLIC / "src/configure.py"])
     check("  and nowhere is anybody told to weaken it", not re.search(r"(?i)exclusion|whitelist|allow ?list|(?:turn|switch) off (?:your |the )?(?:antivirus|defender|security)|allow what", every))
 

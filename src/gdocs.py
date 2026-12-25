@@ -248,6 +248,15 @@ For a question about the text use page."""
         undo.until(lambda: not habits.by_hand(hwnd, 400), 2)        # what he types at this moment would go into the new tab
         side = page.Page(window.hands, window.at["pid"], hwnd)
         side.app, side.quit = window.app, lambda: self.host.terppilot.halted
+        quiet = [False]
+
+        def look():
+            """What there is of it so far. A page that is still being built takes its elements away while they are read."""
+            quiet[0] = False
+            try:
+                return got(side.steady())
+            except comtypes.COMError:
+                quiet[0] = True
         try:
             side.chord("ctrl+t")
             if not undo.until(lambda: (t := showing()) and t["id"] not in had, 2):
@@ -255,14 +264,14 @@ For a question about the text use page."""
             new = showing()["id"]
             side.visit(url)
             end = time.perf_counter() + wait
-            while (found := got(side.steady())) is None:
+            while (found := look()) is None:
                 check()
                 if (showing() or {}).get("id") != new:
                     raise Trouble("another tab was opened meanwhile, so it was not read to the end")
                 if side.url.startswith("http") and not side.url.startswith(HOST):
                     raise Trouble("Google wants a sign-in for that first")
                 if time.perf_counter() > end:
-                    raise Trouble("Google does not give a plain copy of this file. Its owner may have switched that off")
+                    raise Trouble("the browser does not answer" if quiet[0] else "Google does not give a plain copy of this file. Its owner may have switched that off")
                 time.sleep(.04)
             return found
         except (Stop, comtypes.COMError) as e:
@@ -486,6 +495,7 @@ For a question about the text use page."""
         def away(at, key):
             """Leave a cell, so that what was typed into it is kept."""
             self.stay(window, on)
+            on["before"], on["left"] = says(on["bar"]), time.perf_counter()
             window.chord(key)
             undo.until(lambda: says(on["name"]) != named(at), .3)
         try:
@@ -495,8 +505,9 @@ For a question about the text use page."""
                 if last:
                     away(last, key or "tab")
                 if not key or not undo.until(lambda: there(at), .5):
+                    on["before"], on["left"] = says(on["bar"]) if last is None else on["before"], time.perf_counter()
                     self.go(window, on, named(at))
-                last = at
+                on["took"], last = min(.1, time.perf_counter() - on["left"]), at
                 out[at] = do(on, at)
             if last:
                 away(last, "tab")
@@ -512,12 +523,19 @@ For a question about the text use page."""
 
     @staticmethod
     def shows(on, want=None):
-        """What the bar says. It follows the cell within a few milliseconds, so it has to say the same twice. want: what should be there; it gets a little longer then."""
-        last, now, end = None, says(on["bar"]), time.perf_counter() + (.2 if want is None else .5)
-        while time.perf_counter() < end and (now != last or want is not None and not held(want, now)):
-            time.sleep(.01)
-            last, now = now, says(on["bar"])
-        return now
+        """What the bar says. It follows the cell within a few milliseconds, and later on a slow PC, so it has to say the same twice. want: what should be there; it gets a little longer then.
+        The same as in the cell before can be the cell before: then it gets as long as the way here took, and five times what the bar has needed at most so far."""
+        last, since, start, new = None, 0, time.perf_counter(), False
+        while True:
+            now, gone = says(on["bar"]), time.perf_counter() - start
+            if now != last:
+                last, since = now, gone
+            if now != on["before"] and not new:
+                new, on["late"] = True, max(on.get("late", 0), gone)
+            sure = gone - since >= .01 and (new or gone >= min(.4, max(on["took"], 5 * on.get("late", 0))))
+            if sure and (want is None or held(want, now)) or gone > (.45 if want is None else .5):
+                return now
+            time.sleep(.003)
 
     def walk(self, window, cells, want=None):
         """What is in these cells right now, exactly: {(row, column): text}. want: what should be in them."""

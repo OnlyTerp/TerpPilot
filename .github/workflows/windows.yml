@@ -37,7 +37,7 @@ jobs:
         env:
           TESTS: ${{ inputs.tests }}         # never written into the command itself
           BRANCH: ${{ github.event_name == 'push' && github.ref_name || '' }}
-          DAILY: ${{ github.event_name == 'schedule' && 'newest controls flow office sight carry tour' || '' }}
+          DAILY: ${{ github.event_name == 'schedule' && 'newest controls flow office carry front' || '' }}
         run: |
           $asked = "$env:TESTS $env:DAILY $("$env:BRANCH" -replace '^windows-(all)?', '' -replace '-', ' ')".Split(' ', [StringSplitOptions]::RemoveEmptyEntries)
           $names = @($asked | Where-Object { $_ -ne 'newest' })
@@ -67,6 +67,7 @@ jobs:
           (echo [brain]& echo use = "local"& echo address = "http://127.0.0.1:9/v1"& echo model = "script"& echo [voice]& echo use = "none"& echo [ears]& echo use = "off") > data\setup.toml
           call install.cmd -Keep -Yes
           if not exist .venv\Scripts\python.exe exit /b 1
+          exit /b 0
       - run: pip install -q -r lab/requirements.txt
       - name: The newest Cua Driver
         if: ${{ needs.share.outputs.newest == 'True' }}
@@ -75,7 +76,7 @@ jobs:
           $f = "$env:RUNNER_TEMP\cua-driver.ps1"
           Invoke-WebRequest -UseBasicParsing https://cua.ai/driver/install.ps1 -OutFile $f
           powershell -NoProfile -ExecutionPolicy Bypass -File $f -NoAutoStart -NoConnect -NoTest
-          exit 0
+          exit $LASTEXITCODE         # or the tests would say something about the other version
       - name: A screen as on a desk
         shell: powershell
         continue-on-error: true

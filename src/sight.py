@@ -6,6 +6,7 @@ words, and may also name a place in it. One that cannot see gets the words and b
 the picture has to change after it: outside of what moves by itself anyway, or the step counts as failed.
 """
 import base64
+import contextlib
 import ctypes as c
 import itertools
 import json
@@ -186,6 +187,31 @@ def differ(a, b):
     return strongest(cv2.absdiff(a, b)) > 24
 
 
+def lines_in(image, reader, size):
+    """What is written there: lines of (text, x, y, w, h). size: how much larger Windows shows everything on that screen.
+    Small letters are read better in a larger picture. But at some sizes of a window Windows then loses half the page, so it reads the plain one as well, at the same time, for what is missing."""
+    def get(big, how=cv2.INTER_CUBIC, edge=0):
+        page = cv2.resize(image, None, fx=big, fy=big, interpolation=how) if big > 1 else image
+        page = cv2.copyMakeBorder(page, edge, edge, edge, edge, cv2.BORDER_REPLICATE) if edge else page
+        return [[(t, (x - edge) / big, (y - edge) / big, w / big, h / big) for t, x, y, w, h in line] for line in reader.words(cv2.imencode(".bmp", page)[1].tobytes())]
+    if size >= 1.3 or max(image.shape) > 2700:
+        return get(1)
+    plain = []
+
+    def again():
+        with contextlib.suppress(ImportError, OSError, RuntimeError):         # the other reading says it
+            plain.extend(get(1))
+    other = threading.Thread(target=again, daemon=True)
+    other.start()
+    try:
+        lines = get(2, cv2.INTER_LANCZOS4, 40) if size < 1.2 and max(image.shape) < 1700 else get(1.5)          # twice as large reads the smallest ones best, and in a wide window it takes too long
+    finally:
+        other.join()
+    had = [t for line in lines for t in line]
+    new = lambda t: not any(x - 3 < t[1] + t[3] / 2 < x + w + 3 and y - 3 < t[2] + t[4] / 2 < y + h + 3 for _, x, y, w, h in had)
+    return lines + [left for line in plain if (left := [t for t in line if new(t)])]
+
+
 class Sight:
     """What is known about one window from its pictures: the last one, what is in it, and which number each thing has."""
     windows, count = {}, itertools.count(1)     # numbers are never used twice, so an old one can only miss
@@ -238,10 +264,8 @@ class Sight:
             if self.read is not None and self.cursor == cursor and place == self.corner and now.shape == self.read.shape and np.array_equal(now, self.read):
                 self.image = now
                 return self
-            big = 2 if self.size < 1.3 and max(now.shape) < 1700 else 1            # small letters are read better in a larger picture
-            page = cv2.resize(page, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC) if big > 1 else page
             try:
-                lines = [[(t, *(v / big for v in at)) for t, *at in line] for line in reader.words(cv2.imencode(".bmp", page)[1].tobytes())]
+                lines = lines_in(page, reader, self.size)
             except (ImportError, RuntimeError):         # no text recognition for his language: boxes, icons and the picture are left
                 lines = []
             old, had = self.rows, self.read

@@ -1095,6 +1095,7 @@ class Worker:
 
     def do_delete(self, paths):
         from win32com.shell import shell, shellcon as con
+        import system
         paths = [real(p) for p in paths]
         if self.looks and not all(inside(p, self.own) for p in paths):
             raise pc.Trouble(LOOK)
@@ -1102,8 +1103,8 @@ class Worker:
             if private(p) or p in (self.own, self.named) or not p.exists():
                 raise pc.Trouble(f"{p} is {'not yours to delete' if p.exists() else 'not there'}. Nothing was deleted.")
         his = [p for p in paths if not inside(p, self.own)]
-        if off := next((p.drive for p in his if k.GetDriveTypeW(p.drive + "\\") != 3), None):         # as in system.recycle: there Windows would destroy them without a word
-            raise pc.Trouble(f"{off} has no Recycle Bin, so they would be gone for good. Nothing was deleted. Leave them there, and name them at the end.")
+        if off := system.past_bin(his):         # as in system.recycle: there Windows would destroy them without a word
+            raise pc.Trouble(f"{off[0].upper() + off[1:]}, so they would be gone for good. Nothing was deleted. Leave them there, and name them at the end.")
         if his:
             count = sum(1 if p.is_file() else sum(len(f) for _, _, f in os.walk(p)) for p in his)
             names = ", ".join(p.name + (" (folder)" if p.is_dir() else "") for p in his[:4]) + (f" and {len(his) - 4} more" if len(his) > 4 else "")

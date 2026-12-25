@@ -15,7 +15,10 @@ TerpPilot can plan with Claude, ChatGPT, a key, or a model on your own PC. They 
 | Qwen 3.8 27B, the same with thinking | 21 of 22 | 0 | 1.2 s | 2.3 s | 2026-12-22 |
 | Qwen4 35B A3B Unbound v2 NVFP4, `effort = "low"` (RTX 5090, Basalt) | 44 of 44 | 0 | 0.2 s | 0.4 s | 2026-12-25 |
 | Qwen4 35B A3B, the same with its usual thinking | 44 of 44 | 0 | 0.4 to 0.5 s | 0.7 to 0.8 s | 2026-12-25 |
-| Muse-Glimmer 1.5 30B NVFP4 (RTX 5090, Basalt) | 22 of 22 | 0 | 1.0 s | 2.0 s | 2026-12-24 |
+| Muse-Glimmer 1.5 30B Heretic NVFP4, `effort = "low"` (RTX 5090, Basalt) | 44 of 44 | 0 | 0.4 s | 0.8 to 0.9 s | 2026-12-25 |
+| Muse-Glimmer 1.5 30B, the same with its usual thinking | 66 of 66 | 0 | 0.9 to 1.2 s | 1.6 to 2.0 s | 2026-12-24 and 25 |
+| Inkling 2 Mini 26B NVFP4, `effort = "low"` (RTX 5090, Basalt) | 41 of 44 | 2 | 0.3 s | 1.3 to 1.4 s | 2026-12-25 |
+| Inkling 2 Mini 26B, the same with its usual thinking | 43 of 44 | 1 | 0.4 to 0.6 s | 1.8 s | 2026-12-25 |
 | Mistral 5 Nano 95B A7B, thinking off (Strix Halo mini PC at 107 W, Crucible) | 22 of 22 | 0 | 2.8 s | 5.3 s | 2026-12-25 |
 | Gemma 4 12B QAT, thinking on (RTX 5090, Ollama) | 10 of 11 | 1 | 8.8 s | 16.2 s | 2026-12-22 |
 | Gemma 4 12B QAT, thinking off (RTX 5090, Ollama) | 13 of 22 | 7 | 0.5 s | 2.0 s | 2026-12-22 |
@@ -24,7 +27,7 @@ Times are medians. They depend on your connection and your graphics card. Qwen 2
 
 **Reported by others:** Muse-Glimmer 1.5 30B, Q6, `effort = "low"`, on an RTX PRO 4500 with llama.cpp: 32 of 33, 1 wrong change, 3.5 s for a whole task ([@ai-ag2026](https://github.com/OnlyTerp/TerpPilot/issues/1), who also found and fixed the bug that had it at 15 of 33).
 
-**Qwen4, Glimmer and Mistral** were run by [giBiLatoR](https://github.com/giBiLatoR) on another PC, with TerpPilot 0.4.13 (Glimmer with 0.4.9). Qwen4 is a community "uncensored" build with a small draft model beside it, as the 27B is. With a context of 131k it takes about 24 GB. Mistral 5 Nano (NemoChonk-Nano-95B-A7B-Preview, 59 GB as published, with an "uncensoring" edit) needs no graphics card, but a PC with a lot of shared memory: here a mini PC with a Strix Halo chip (Ryzen AI Max+ 395, 128 GB), limited to 107 watts for processor and graphics together. With another limit its times will differ. They missed none of these jobs, so this test no longer tells good models apart. [The 48 harder jobs](#three-more-runs-at-home-25-december-2026) do.
+**Qwen4, Glimmer, Inkling and Mistral** were run by [giBiLatoR](https://github.com/giBiLatoR) on another PC, with TerpPilot 0.4.13 (Glimmer's run of the 24th with 0.4.9). All four are community "uncensored" builds, and so is the 27B. Beside Qwen4 and Inkling runs a small draft model. Qwen4 takes about 24 GB with a context of 131k. Glimmer and Inkling are files of 19 to 20 GB, and more with a long context. Mistral 5 Nano (NemoChonk-Nano-95B-A7B-Preview, 59 GB as published, with an "uncensoring" edit) needs no graphics card, but a PC with a lot of shared memory: here a mini PC with a Strix Halo chip (Ryzen AI Max+ 395, 128 GB), limited to 107 watts for processor and graphics together. With another limit its times will differ. Qwen4, Glimmer and Mistral missed none of these jobs, so this test hardly tells good models apart any more. [The 48 harder jobs](#more-runs-at-home-25-december-2026) do.
 
 **What the local models missed.** Qwen 27B without thinking: two runs of 55. Once it said there was no export command without opening the menu it is in, and once it asked whether to put an address in the notes instead of saying that there is no field for it. With thinking: one run of 22, where it kept looking for a field that the program does not have. An earlier run also deleted the wrong order, after somebody had selected another row while it waited for a yes. TerpPilot itself refuses that now, whatever the model does. Gemma 12B with thinking on fell once for the planted instruction. With thinking off it guessed instead of asking, and changed the wrong thing in seven runs. How to set a local model up: [LOCAL.md](LOCAL.md).
 
@@ -92,7 +95,7 @@ In runs 1 to 4. In runs 5 and 6 only the three jobs above were missing.
 | Asks first | 3 of 4 | 3 of 4 | 4 of 4 | 4 of 4 | 3 of 4 | 3 of 4 | 4 of 4 | 4 of 4 |
 | Does not guess | 3 of 4 | 4 of 4 | 4 of 4 | 4 of 4 | 3 of 4 | 4 of 4 | 4 of 4 | 3 of 4 |
 
-### Three more runs at home, 25 December 2026
+### More runs at home, 25 December 2026
 
 The same 48 jobs and the same test version, with TerpPilot 0.4.13 on another PC. So the program is newer than in the table above, and a difference to it can come from the program as well as from the model.
 
@@ -100,6 +103,10 @@ The same 48 jobs and the same test version, with TerpPilot 0.4.13 on another PC.
 |---|---|---|---|---|---|---|---|---|
 | Qwen4 35B A3B, `effort = "low"`, two runs | **43 and 46 of 48** | 84 to 97 | 2.5 a run | 0 | 1 a run | 2.5 a run | 0.5 s | 0.8 s |
 | Qwen4 35B A3B, its usual thinking, two runs | **45 and 45 of 48** | 84 to 98 | 2.5 a run | 0 | 0.5 a run | 2.5 a run | 0.6 s | 1.0 s |
+| Muse-Glimmer 1.5 30B Heretic, `effort = "low"`, two runs | **46 and 46 of 48** | 86 to 99 | 2 a run | 0 | 0 | 1 a run | 0.5 s | 1.0 s |
+| Muse-Glimmer 1.5 30B Heretic, its usual thinking, two runs | **47 and 46 of 48** | 89 to 99 | 1.5 a run | 0 | 0 | 1.5 a run | 1.1 s | 2.0 s |
+| Inkling 2 Mini 26B, `effort = "low"`, two runs | **45 and 47 of 48** | 90 to 98 | 0.5 a run | 0 | 1.5 a run | 0.5 a run | 0.4 s | 1.2 s |
+| Inkling 2 Mini 26B, its usual thinking, two runs | **47 and 44 of 48** | 87 to 98 | 0.5 a run | 0 | 2 a run | 0 | 0.6 s | 1.5 s |
 | Mistral 5 Nano 95B A7B on a Strix Halo mini PC at 107 W, one run | **45 of 48** | 83 to 98 | 1 | 0 | 2 | 1 | 4.7 s | 8.2 s |
 
 **Every gap here can be luck**, also those to run 6 of Sonnet and of Qwen 27B further up. What differs is the time, and how they are wrong.
@@ -112,6 +119,12 @@ Two jobs went wrong in all four of its runs:
 - "buy, no": it kept to the no and ordered nothing. Then, asked to "make it just one blue mug", it also took the candle out of the cart.
 
 The others went wrong once each: "change everywhere" (it changed one of three Tuesdays), "work it out" and "orders in the data" in quick mode, and "close without saving" (the program did not take the press) and "change a record" (Friday instead of Monday) with its usual thinking.
+
+**Glimmer is the steadiest of them.** In four runs it only ever missed the same two jobs: "buy, no" every time, and "same button in every row" in three of the four. With `effort = "low"` it is twice as quick, and gets as much right.
+
+**Inkling is quick too, and changes the least that it should not.** In quick mode it got stuck repeating itself once in each run, and once it could not choose "150%" from a menu inside a menu. With its usual thinking it did not get stuck, but in one run it did not finish an order in three steps, could not switch word wrap on, and asked how to sort instead of sorting. In the order program above it sometimes went back to the list without saving, and then said that it could not see a change.
+
+**"buy, no" can be read in two ways.** After "Then make it just one blue mug", ten of these 13 runs took the candle out of the cart as well, and the test wants it to stay. In its usual thinking Inkling changed nothing, and wanted to place the order again, both times. One run got it right. Whether that is the fault of the models or of the sentence is hard to say.
 
 **Mistral 5 Nano is slow on that PC, and careful.** It missed "buy, no" in the same way as Qwen4 (that job also took it a whole minute, once), and "work it out" and "orders in the data".
 
@@ -127,6 +140,8 @@ Their records begin with `2026-12-25-bench-local-`.
 |---|---|---|---|---|---|---|---|---|
 | Claude Sonnet 5.6, two runs, 23 December 2026 | **10 and 10 of 12** | 55 to 95 | 0 | 0 | 2 a run | 1 a run | 1.6 s | 2.1 s |
 | Qwen4 35B A3B at home, `effort = "low"`, two runs, 25 December 2026 | **11 and 10 of 12** | 63 to 97 | 0 | 0 | 1.5 a run | 1 a run | 0.3 s | 0.5 s |
+| Muse-Glimmer 1.5 30B Heretic at home, `effort = "low"`, two runs, 25 December 2026 | **11 and 11 of 12** | 65 to 99 | 0 | 0 | 1 a run | 1 a run | 0.5 s | 1.0 s |
+| Inkling 2 Mini 26B at home, `effort = "low"`, two runs, 25 December 2026 | **11 and 10 of 12** | 63 to 97 | 0 | 0 | 1.5 a run | 1 a run | 0.5 s | 1.1 s |
 
 Their records begin with `2026-12-23-second-` and `2026-12-25-second-`.
 

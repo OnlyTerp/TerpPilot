@@ -845,8 +845,9 @@ def recycled(host, paths, **more):
     paths = [str(p) for p in paths]
     said, at = os.path.basename(paths[0]) if len(paths) == 1 else f"{len(paths)} files", time.time() - 60
     import system                               # which ones they are is looked up now: later there can be others from the same place
-    now = {d: system.bin_notes(d, 100 + len(paths)) for d in {os.path.splitdrive(p)[0] for p in paths}}
-    notes = {p: n.name for p in paths if (n := now[os.path.splitdrive(p)[0]].get(p.casefold()))}
+    at_ = {p: system.really_at(p) for p in paths}
+    now = {d: system.bin_notes(d, 100 + len(paths)) for d in {os.path.splitdrive(x)[0] for x in at_.values()}}
+    notes = {p: n.name for p, x in at_.items() if (n := now[os.path.splitdrive(x)[0]].get(x.casefold()))}
 
     def back():
         his_order(host, f"Take {said} out of the Recycle Bin")
@@ -898,6 +899,7 @@ def made(host, path, what):
         mine = [p for p in here if state(p) == was[p]]
         if not mine:
             raise Left(f"You changed {name} since, so I left {it}.")
+        system.bin_takes(mine)
         if not host.approve(f"Move {base(mine[0]) if len(mine) == 1 else f'{len(mine)} files'} to the Recycle Bin", f"{what}, in {base(os.path.dirname(mine[0]))}" + (": " + ", ".join(map(base, mine)) if len(mine) > 1 else "")):
             raise PermissionError(name)
         system.recycle(*mine)

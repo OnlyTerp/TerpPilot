@@ -1,5 +1,6 @@
 """Eyes for windows without readable controls: Windows' own text recognition."""
 import asyncio
+import math
 
 class Eyes:
     """Reads the words in a picture, and points at things that have none."""
@@ -18,19 +19,39 @@ class Eyes:
         return self.pointer.point(Image.fromarray(image[:, :, ::-1]), f"Click {target}.")
 
 
+def upright(lines, angle, x0, y0):
+    """At some sizes Windows takes a straight page for one that is tilted a degree or two, and gives the places of the words as if it had turned it straight: 26 pixels beside them. So they are turned back.
+    x0, y0: the middle of the picture."""
+    c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    turn = lambda x, y, w, h: (x0 + c * (x + w / 2 - x0) - s * (y + h / 2 - y0) - w / 2, y0 + s * (x + w / 2 - x0) + c * (y + h / 2 - y0) - h / 2, w, h)
+    return [[(t, *turn(*at)) for t, *at in line] for line in lines]
+
+
 class Reader:
     """Windows' own offline text recognition. Gives lines of words, each as (text, x, y, w, h) in image pixels."""
 
     def __init__(self):
+        self.idle = [self.engine()]
+
+    @staticmethod
+    def engine():
         from winrt.windows.media.ocr import OcrEngine
-        self.engine = OcrEngine.try_create_from_user_profile_languages()
-        if not self.engine:
+        it = OcrEngine.try_create_from_user_profile_languages()
+        if not it:
             raise RuntimeError("Windows text recognition is not installed")
+        return it
 
     def words(self, picture):
-        return asyncio.run(self._words(picture))
+        try:
+            engine = self.idle.pop()
+        except IndexError:                      # one reads one picture at a time
+            engine = self.engine()
+        try:
+            return asyncio.run(self._words(picture, engine))
+        finally:
+            self.idle.append(engine)
 
-    async def _words(self, picture):
+    async def _words(self, picture, engine):
         from winrt.windows.graphics.imaging import BitmapDecoder
         from winrt.windows.storage.streams import DataWriter, InMemoryRandomAccessStream
         stream = InMemoryRandomAccessStream()
@@ -40,8 +61,10 @@ class Reader:
         writer.detach_stream()
         stream.seek(0)
         bitmap = await (await BitmapDecoder.create_async(stream)).get_software_bitmap_async()
-        found = [[(word.text, *(getattr(word.bounding_rect, v) for v in ("x", "y", "width", "height"))) for word in line.words]
-                 for line in (await self.engine.recognize_async(bitmap)).lines]
+        read = await engine.recognize_async(bitmap)
+        found = [[(word.text, *(getattr(word.bounding_rect, v) for v in ("x", "y", "width", "height"))) for word in line.words] for line in read.lines]
+        if read.text_angle:
+            found = upright(found, read.text_angle, bitmap.pixel_width / 2, bitmap.pixel_height / 2)
         bitmap.close()
         stream.close()
         return found

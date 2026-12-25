@@ -593,6 +593,8 @@ class Space:
         more = f" {some(len(out) - len(plan), 'more file')} can go after these; ask again." if len(out) > len(plan) else ""
         twice = all(first for _, _, first in plan)
         name, total, before = f"{len(plan):,} cop{'y' if len(plan) == 1 else 'ies'}" if twice else some(len(plan)), size(sum(n for _, n, _ in plan)), {p: stamp(p) for p, _, first in plan if not first}
+        if why := system.past_bin([p for p, _, _ in plan]):
+            return f"I found {name}, {total}, but {why}, so {'it' if len(plan) == 1 else 'they'} would be gone for good. I left everything where it is.{more}{late}"
         if not self.host.approve(f"Put {name} in the Recycle Bin, {total}" + "; one of each stays" * twice, "", many=lines):
             return f"I found {name}, {total}. I left everything where it is.{more}{late}"
         go = [p for p, _, first in plan if (self.twins.same(p, first) if first else stamp(p) and stamp(p) == before[p])]         # the question can have waited for minutes
