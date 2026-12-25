@@ -561,13 +561,22 @@ ELSEWHERE["guardrun"] = "up to three minutes of its own, and only who changes la
 
 
 # How long the long ones take on GitHub's machines, in seconds. It only decides what starts first and which machine gets it: a test that is not here runs just the same.
-SECONDS = {"soak_test.py forgets net brain limit disk files sleep call lock ears over": 138, "agents_test.py": 130, "voice/rules.py talk1": 90, "voice/rules.py talk2": 90, "hearsay_test.py": 111, "mate_test.py": 83, "broken_test.py hangs": 73, "far_test.py": 73,
-           "pauses_test.py": 69, "renew_test.py": 66, "been_test.py": 65, "sheet_test.py startup": 65, "everyday_test.py": 60, "speakers_test.py plain": 54, "choices_test.py": 51, "narrate_test.py": 51, "voice/rules.py paint": 50,
-           "broken_test.py slow empty odd": 47, "latecare_test.py": 47, "longtalk_test.py": 47, "scribe_test.py": 43, "broken_test.py nonsense values dead": 42, "listen_test.py plain": 41, "interrupt_test.py": 40, "gecko_test.py": 39,
-           "byname_test.py": 38, "attacker_test.py": 36, "asked_test.py": 34, "captions_test.py": 34, "envelope_test.py": 33, "warm_test.py": 32, "programs_test.py": 31, "broken_test.py raises stumbles": 30, "nearby_test.py": 30,
-           "undodeep_test.py": 30, "habits_test.py words routines schedules files": 29, "head_test.py": 28, "ownwords_test.py plain": 27, "rightplace_test.py": 27, "ownlanguage_test.py": 26, "forget_test.py": 25,
-           "broken_test.py safe start files doctor speed": 24, "deeds_test.py": 24, "doors_test.py": 23, "borrow_test.py": 21, "space_test.py": 21, "breath_test.py": 20, "settingsdeep_test.py": 20, "chores_test.py": 19,
-           "questions_test.py": 19, "kit_test.py": 18, "meter_test.py": 18, "oneword_test.py": 18, "pulse_test.py plain": 18, "tongue_test.py": 18, "pdfform_test.py": 17, "agenda_test.py": 16, "first_test.py": 16}
+SECONDS = {"quiz_test.py": 153, "wordsdeep_test.py": 149, "soak_test.py forgets net brain limit without handless barred disk files sleep call lock ears over": 148, "voice/rules.py talk1": 90, "voice/rules.py talk2": 90, "agents_test.py": 140,
+           "tongue_test.py ko": 132, "gecko_test.py": 113, "hearsay_test.py": 112, "tongue_test.py id vi": 96, "renew_test.py": 95, "mate_test.py": 92,
+           "broken_test.py hangs": 85, "tongue_test.py ca he": 82, "longtalk_test.py es de fr pt it": 80, "far_test.py": 74, "tongue_test.py ru uk": 73, "been_test.py": 71, "pauses_test.py": 70, "sheet_test.py startup": 69,
+           "tongue_test.py ja zh": 69, "tongue_test.py cs sk hu": 64, "longtalk_test.py ko": 63, "tongue_test.py nl pl sv": 63, "tongue_test.py el bg hr": 61, "narrate_test.py": 60, "tongue_test.py ar hi": 60,
+           "voice/rules.py paint": 59, "broken_test.py slow empty odd": 58, "tongue_test.py ro tr": 58, "choices_test.py": 57, "longtalk_test.py ja zh": 55, "broken_test.py nonsense values dead": 50, "tongue_test.py da no fi": 50,
+           "doors_test.py": 48, "latecare_test.py": 48, "listen_test.py plain": 48, "scribe_test.py": 48, "speakers_test.py plain": 48, "longtalk_test.py ca he": 47, "tongue_test.py th": 45, "interrupt_test.py": 42,
+           "oneword_test.py": 42, "habits_test.py words heard routines schedules files": 41, "strokes_test.py rules": 41, "byname_test.py": 40, "attacker_test.py": 38, "asked_test.py": 36, "broken_test.py raises stumbles": 35,
+           "captions_test.py": 35, "envelope_test.py": 34, "redpendeep_test.py": 34, "longtalk_test.py rules en": 33, "warm_test.py": 33, "handover_test.py": 32, "longtalk_test.py ar hi": 32, "tongue_test.py es de fr pt it": 32,
+           "kit_test.py": 31, "programs_test.py": 31, "rightplace_test.py": 31, "deeds_test.py": 30, "forget_test.py": 30, "nearby_test.py": 30, "ownlanguage_test.py": 30, "questions_test.py": 30,
+           "broken_test.py safe start files doctor speed": 29, "head_test.py": 29, "longtalk_test.py cs sk hu": 29, "runs_test.py": 29, "gaps_test.py": 28,
+           "ownwords_test.py plain": 28, "phones_test.py": 27, "borrow_test.py": 26, "breath_test.py": 26, "longtalk_test.py id vi": 26, "said_test.py": 25, "mailweb_test.py words": 24, "meter_test.py": 24, "pdfform_test.py": 24,
+           "chores_test.py": 23, "ends_test.py ja zh": 23, "ends_test.py nl pl sv": 23, "parts_test.py": 23, "space_test.py": 23, "configure_test.py": 22, "ends_test.py ca he": 22, "ends_test.py cs sk hu": 22,
+           "ends_test.py el bg hr": 22, "everyday_test.py": 60, "lease_test.py": 22, "longtalk_test.py el bg hr": 22, "longtalk_test.py ru uk": 22, "pulse_test.py plain": 22, "ends_test.py ro tr": 21, "longtalk_test.py nl pl sv": 21,
+           "release_test.py": 21, "small_test.py": 21, "agenda_test.py": 20, "ends_test.py da no fi": 20, "ends_test.py id vi": 20, "ends_test.py ru uk": 20, "servers_test.py": 20, "start_test.py": 20, "ends_test.py ar hi": 19,
+           "papers_test.py": 19, "scrub_test.py": 19, "agentlog_test.py": 18, "ends_test.py ko": 18, "ends_test.py th": 18, "first_test.py": 18, "longtalk_test.py da no fi": 18, "pointat_test.py": 18, "recalls_test.py": 18,
+           "settingsdeep_test.py": 20, "undodeep_test.py": 30, "addon_together_test.py": 60}
 
 
 def longest(some): return sorted(some, key=lambda t: (-SECONDS.get(t, 9), t))          # one that starts last and takes two minutes keeps everybody waiting
