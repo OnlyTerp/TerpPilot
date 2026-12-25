@@ -8,6 +8,7 @@ A more natural voice is used as soon as it is there: Kokoro or Piper, a package 
 Or one on a speech server of his own.
 """
 import base64
+import ctypes
 import queue
 import re
 import struct
@@ -231,27 +232,49 @@ class Reader:
         return b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, rate, 2 * rate, 2, 16) + b"data" + struct.pack("<I", len(data)) + data
 
 
+def on_arm():
+    """Is this Windows for ARM, which translates programs made for Intel and AMD, such as this Python? It tells them that they are on such a PC, unless they ask this way."""
+    here, there = ctypes.c_ushort(), ctypes.c_ushort()
+    try:
+        ctypes.windll.kernel32.IsWow64Process2(ctypes.c_void_p(-1), ctypes.byref(here), ctypes.byref(there))
+    except AttributeError:                      # an old Windows, and that one is not made for ARM
+        return False
+    return there.value == 0xAA64
+
+
+def installed():
+    """Windows' voices as [what stands for it, its name], the newer ones first. Only read from Windows' list: no voice says anything for it."""
+    import comtypes
+    import comtypes.client
+    comtypes.CoInitialize()
+    new = comtypes.client.CreateObject
+    known, found = new("SAPI.SpVoice").GetVoices(), []
+    # they are kept in places of their own. Cortana is gone, her voice Eva still comes with Windows. Translated on an ARM PC it crashes inside Windows, and takes the whole program with it
+    for place in ("Voices",) if on_arm() else ("CortanaVoices", "Voices"):
+        try:
+            more = new("SAPI.SpObjectTokenCategory")
+            more.SetId(f"{ONECORE}\\{place}")
+            more = more.EnumerateTokens()
+            found += [more.Item(i) for i in range(more.Count)]
+        except comtypes.COMError:
+            pass
+    return [(v, v.GetDescription()) for v in found + [known.Item(i) for i in range(known.Count)]]
+
+
+def names():
+    """The names of Windows' voices, for the settings."""
+    return [name for _, name in installed()]
+
+
 class Engine(Reader):
     """Windows' speech. It belongs to the thread that made it."""
 
     def __init__(self, name="", speed=112):
-        import comtypes
+        have = installed()
         import comtypes.client
-        comtypes.CoInitialize()
         self.new = comtypes.client.CreateObject
         self.voice = self.new("SAPI.SpVoice")
-        known = self.voice.GetVoices()
-        old, found = [known.Item(i) for i in range(known.Count)], []
-        for place in ("CortanaVoices", "Voices"):       # the newer ones, that Windows keeps in places of their own. Cortana is gone, her voice still comes with Windows
-            try:
-                more = self.new("SAPI.SpObjectTokenCategory")
-                more.SetId(f"{ONECORE}\\{place}")
-                more = more.EnumerateTokens()
-                found += [more.Item(i) for i in range(more.Count)]
-            except comtypes.COMError:
-                pass
-        self.found = found + old
-        self.names = [v.GetDescription() for v in self.found]
+        self.found, self.names = [v for v, _ in have], [name for _, name in have]
         self.name, self.code = name, None
         self.speaks("en")
         self.voice.Rate = max(-10, min(10, round(10 * np.log(speed / 100) / np.log(3))))       # ten steps are three times as fast

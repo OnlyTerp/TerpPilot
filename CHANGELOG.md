@@ -117,6 +117,30 @@ The biggest step so far. It understands what you point at, speaks five more lang
 
 - [giBiLatoR](https://github.com/giBiLatoR) for keys that arrive once and as they were meant, also while you hold ctrl or shift for something else, and for measuring ten small local models and publishing the bad results as well.
 
+## 0.4.19
+
+Setup works on PCs with an ARM chip and on a new Windows, opening the settings no longer ends TerpPilot there, and other programs can begin on an empty desktop.
+
+### Fixed
+
+- **Opening the settings ended TerpPilot on ARM PCs.** To list Windows' voices it let one of them say a letter, and Windows' oldest one crashes on such a PC when an Intel program uses it. The settings read the list now, no voice speaks for it, and on ARM PCs that voice is left out.
+- **Setup on ARM PCs** got the Python for ARM and then did not take it, because not all packages are made for it. It gets the one for Intel and AMD now, which runs there too.
+- **Setup for typing only** did not install Microsoft's Visual C++ runtime where it was missing, and then ended with an error. It installs it now, as it does with a voice.
+- **"Press Ctrl+Alt+L and talk"** was the last line of setup with the voice off as well. Then it says now: press Ctrl+Alt+K and type.
+- **A script that ran `start.cmd` and read its output** waited until TerpPilot was closed. It goes on at once now.
+- **The line that adds TerpPilot to Claude Code** named any Python, and most lack the packages for it. The settings and `python src/terppilot.py --help` give it with TerpPilot's own Python and the whole paths. If you added it before and it does not start, remove it and add it again with the new line. Started with another Python, it says that and shows the line.
+- **`act open Notepad` from another program** failed when no window was open, or all were minimized. It opens the app now. A step that needs a window still says that there is none.
+
+### Known gaps
+
+- The repairs for ARM PCs follow a report from one, made in a virtual PC. We have no ARM PC to try them on.
+- Painted letters of 10 pixels on a dark background are still hard to read: about one in five is missed.
+- If you hold shift, ctrl or alt in another program just when TerpPilot presses a key in a browser, the page can take it for shift+enter or the like, and letters can get lost. That is being repaired for the next larger version.
+
+### Thanks
+
+- [coygeek](https://github.com/coygeek) for seven reports from a new Windows on ARM, each with the cause.
+
 ## 0.4.18
 
 One press of enter counts once, what is yours is no longer looked for on websites, and quiet for ten minutes is ten minutes.

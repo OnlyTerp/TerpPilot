@@ -255,6 +255,9 @@ class Windows(speech.Reader):
     def sound(self, text): return (np.sin(np.arange(4000) / 5) * 9000).astype(np.int16), 22050
 
 
+speech.names = lambda: Windows.names            # and what Windows would list
+
+
 def talking():
     real, speech.Engine, nearby.AGAIN = speech.Engine, Windows, .3; T = serve(); want = dict(use="local", engine="server", address=T.at, model="kokoro", speaker="af_heart", name="Zira", speed=125); notes = []
     rate = lambda w: struct.unpack("<I", w[24:28])[0]

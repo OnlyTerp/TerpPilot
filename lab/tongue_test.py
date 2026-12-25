@@ -402,6 +402,18 @@ class Token:
 e = speech.Engine.__new__(speech.Engine); e.found = [Token("Zira - English", "409"), Token("Helena - Spanish", "C0A;40A"), Token("Katja - German", "407")]
 e.names, e.name, e.code, e.voice, e.sound = [t.name for t in e.found], "", None, Fake(Voice=None), lambda t: None
 ok("a voice for each language", [(e.speaks(c), e.voice.Voice.name[:5]) for c in ("en", "es", "de", "en")] == [(True, "Zira "), (True, "Helen"), (True, "Katja"), (True, "Zira ")] and e.speaks("fr") is False)
+import comtypes.client
+class Listed(Token):
+    def GetDescription(self): return self.name
+    def __getattr__(self, what): raise AssertionError(f"{self.name} was asked for {what}")
+voices = {"CortanaVoices": [Listed("Microsoft Eva Mobile - English", "409")], "Voices": [Listed("Microsoft Mark - English", "409")]}; row = lambda x: Fake(Count=len(x), Item=x.__getitem__)
+class Category:
+    def SetId(self, id): self.id = id.rpartition("\\")[2]
+    def EnumerateTokens(self): return row(voices[self.id])
+real, comtypes.client.CreateObject = comtypes.client.CreateObject, lambda what: Fake(GetVoices=lambda: row([Listed("Microsoft Zira Desktop - English", "409")])) if what == "SAPI.SpVoice" else Category()
+ask = lambda out: (t := threading.Thread(target=lambda: out.extend(speech.names())), t.start(), t.join()) and out          # the settings ask in a thread of their own as well
+arm, speech.on_arm = speech.on_arm, lambda: False; every = ask([]); speech.on_arm = lambda: True; there = ask([]); speech.on_arm, comtypes.client.CreateObject = arm, real
+ok("the settings list Windows' voices without letting one speak", [x.split()[1] for x in every] == ["Eva", "Mark", "Zira"]); ok("on an ARM PC without the one that crashes there", [x.split()[1] for x in there] == ["Mark", "Zira"]); ok("which PC this is can be asked", speech.on_arm() in (True, False))
 said, shown = [], []
 v = speech.LocalVoice.__new__(speech.LocalVoice); v.on_event, v.push, v.live, v.n, v.name = lambda k, d: said.append((k, d)), lambda **m: shown.append(m), True, 0, ""
 v.lines, v.lock, v.saying, v.least, v.ahead = queue.Queue(), threading.RLock(), [], 0, dict(text="", at=0, cut=False); was, speech.Engine = speech.Engine, lambda name="": Fake(speaks=lambda c: False)

@@ -96,6 +96,7 @@ import when
 import words
 from host import ADDONS, Host, instructions
 from stage import film, shell
+import terppilot
 from desktop import Desktop
 from ears import Ears
 from likely import Around
@@ -3818,7 +3819,7 @@ class Server:
         beats = asyncio.create_task(self.beat(ws)) if role == "shell" else None         # kept in a name, or it might be cleared away while it runs
         hears = None
         if role == "panel":
-            await ws.send_json(dict(t="settings", **self.settings, tongues=tongue.choices(), wrong=tongue.WRONG, client=str(HERE / "terppilot.py")))
+            await ws.send_json(dict(t="settings", **self.settings, tongues=tongue.choices(), wrong=tongue.WRONG, connect=terppilot.connect()))
             hears = asyncio.create_task(self.tell_ears(ws))
             for m in list(self.latest.values()):
                 await ws.send_json(m)

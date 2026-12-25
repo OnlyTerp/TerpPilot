@@ -133,6 +133,7 @@ def clean_install():
     first = tree("Zoë & José [new] (1) 100% don't!")
     said, code, called = setup(first, *LOCAL, "-Yes", "-Shortcut", home="Zoë Müller")
     check("a folder with spaces, accents, brackets, & and an apostrophe", code == 0 and "Ready." in said, said)
+    check("  the voice is off: the last line says how to type", "press Ctrl+Alt+K and type." in said and "Ctrl+Alt+L" not in said, said[-400:])
     check("  the settings are there", 'use = "claude"' in (first / "data/setup.toml").read_text("utf-8"))
     check("  Cua Driver: its maker's script, saved first and run from the file, without starting with Windows",
           "web https://cua.ai/driver/install.ps1" in called and re.search(r"powershell .*-File .*cua-driver\.ps1 -NoAutoStart", called) and (first / "data/installers/cua-driver.ps1").is_file(), called)
@@ -180,6 +181,16 @@ def the_ears():
     said, _, _ = setup(root, "-Brain", "claude", "-Voice", "local", "-Gpu", "off", "-Yes")
     s = tomllib.loads((root / "data/setup.toml").read_text("utf-8"))
     check("-Gpu off gets as far as the settings", s["ears"].get("device") == "cpu" and "unrecognized" not in said, f"{s} {said}")
+    check("  with a voice the last line says how to talk", "press Ctrl+Alt+L and talk." in said, said[-400:])
+
+
+def the_runtime():
+    """A new Windows has no Visual C++ runtime, and one of the packages does not load without it, whether he talks or types."""
+    root, away = tree("the runtime", first), "function global:Test-Path { if (\"$args\" -like '*msvcp140_1.dll*') { return $false }; Microsoft.PowerShell.Management\\Test-Path @args }"
+    for voice in "none", "local":
+        said, _, called = setup(root, "-Brain", "claude", "-Voice", voice, "-Gpu", "off", "-Yes", more=away)
+        check(f"without Microsoft's runtime, voice {voice}: setup gets it", "winget install -e --id Microsoft.VCRedist.2015+.x64" in called and "Not there yet" in said, called)
+    check("  with it: not asked about", "VCRedist" not in setup(root, *LOCAL, "-Yes")[2])
 
 
 def no_python():
@@ -188,6 +199,7 @@ def no_python():
     check("no Python and no winget: says exactly which one to get", code == 1 and "python-3119" in said and "winget" not in called, said)
     said, code, called = setup(root, *LOCAL, "-Yes", STAND_AWAY="py,python")
     check("no Python, winget fails: for this user first, then for all", called.count("Python.Python.3.11") == 2 and called.find("--scope user") > 0 and code == 1, called)
+    check("  each time the one for Intel and AMD, which an ARM PC runs as well", len(re.findall("Python\\.Python\\.3\\.11 .*--architecture x64", called)) == 2, called)
     said, code, called = setup(root, *LOCAL, answers="n\n", STAND_AWAY="py,python")
     check("no Python and a no: winget is left alone", "winget" not in called and code == 1, called)
     said, code, called = setup(root, *LOCAL, "-Yes", more="function global:py { $global:LASTEXITCODE = 0; '' }", STAND_AWAY="python,winget")          # what it says for one that does not fit
@@ -308,6 +320,18 @@ def starting():
             break
         time.sleep(.1)
     check("start.cmd starts the app", r.returncode == 0 and end.exists() and end.read_text("utf-8").endswith("app.py"), r.stdout + r.stderr)
+    end.unlink()
+    app = (root / "src/app.py").read_text("utf-8")
+    (root / "src/app.py").write_text(app + "import time; time.sleep(9)\n", "utf-8")
+    began = time.perf_counter()
+    r = cmd(root / "start.cmd")
+    took = time.perf_counter() - began
+    check("  a script that reads its output does not wait until TerpPilot is closed", r.returncode == 0 and took < 7, took)
+    (root / "src/app.py").write_text(app, "utf-8")
+    for _ in range(100):
+        if end.exists() and end.read_text("utf-8"):
+            break
+        time.sleep(.1)
     end.unlink()
     old = dict(PYTHONHOME=str(HOME / "an old Python"), PYTHONPATH=str(HOME / "an old Python/Lib"))
     os.environ.update(old)
@@ -804,7 +828,7 @@ def the_proxy():
 
 if __name__ == "__main__":
     want = sys.argv[1:]
-    for part in (clean_install, by_hand, cut_off, the_ears, no_python, no_way_through, wrong_places, running, the_card, the_window, starting, own_powershell, getting, removing, choosing, the_health_check, the_proxy):
+    for part in (clean_install, by_hand, cut_off, the_ears, the_runtime, no_python, no_way_through, wrong_places, running, the_card, the_window, starting, own_powershell, getting, removing, choosing, the_health_check, the_proxy):
         if part is clean_install or not want or any(w in part.__name__ for w in want):
             print(f"\n{part.__name__.replace('_', ' ')}", flush=True)
             try:
