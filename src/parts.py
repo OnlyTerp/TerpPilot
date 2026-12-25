@@ -98,6 +98,47 @@ def servers(said, path):
             raise Wrong(f"{path.name}: keys in [servers.{name}] are names of environment variables, never a key itself")
 
 
+SHAPE = re.compile(r"(?:sk|pk|rk|gsk|csk|hf|xai|pplx|nvapi|r8|fw|tgp|gh[pousr]|github_pat|glpat)[-_](?=[\w-]*\d)[\w-]{12,}|AIza[\w-]{20,}|AQ\.[\w-]{12,}|A(?:KIA|SIA)[A-Z\d]{16}|eyJ[\w.-]{16,}")       # how the keys of the known services begin
+
+
+def looked_up(name=""):
+    """What Windows itself has in this variable, for him or for the whole PC. Without a name: what his own variables are called."""
+    import winreg
+    out = []
+    for root, at in ((winreg.HKEY_CURRENT_USER, "Environment"), (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")):
+        try:
+            with winreg.OpenKey(root, at) as k:
+                if name and (found := str(winreg.QueryValueEx(k, name)[0]).strip()):
+                    return found
+                while not name:
+                    out.append(winreg.EnumValue(k, len(out))[0])
+        except OSError:                         # no such variable, or the end of the list
+            pass
+        if not name:
+            return out
+    return ""
+
+
+def key(name, fresh=False):
+    """The key in this variable, or "". A program that runs is not told what he sets in Windows meanwhile, so it is looked up there: nobody has to start anything again.
+    fresh: Windows comes first, because he has just put another one there. It is only for the service: it is never shown, written down or logged."""
+    had = os.environ.get(name, "")
+    value = (fresh or not had.strip()) and looked_up(name) or had
+    value = value.strip(" \t\r\n\"'\u201c\u201d")         # copied with quotes or the end of the line
+    if value and value != had:
+        os.environ[name] = value
+    return value
+
+
+def variables():
+    """Windows' own window for his environment variables, where he puts a key in himself. The program behind it, or None."""
+    import subprocess
+    try:
+        return subprocess.Popen([os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "rundll32.exe"), "sysdm.cpl,EditEnvironmentVariables"])
+    except OSError:
+        return None
+
+
 def thinks(own, brain, path):
     """Without a [thinker] of its own, the same source as the brain does the hard thinking too, with its stronger model where one is known."""
     source = brain.get("maker") if brain["use"] == "api" else brain["use"]
@@ -121,7 +162,7 @@ def mind(m, at, path):
         m.setdefault("model", known[at])
     if not m.get("model"):
         raise Wrong(f"{path.name}: say which model to use, as model = \"...\"")
-    if use == "api" and m["key"].startswith(("sk-", "sk_")):
+    if use == "api" and (m["key"].startswith(("sk-", "sk_")) or SHAPE.match(m["key"])):
         raise Wrong(f"{path.name}: that is a key itself. Put it in an environment variable, and only the variable's name here")
     m.setdefault("sees", True)
     m.setdefault("effort", "low" if use != "local" else "")

@@ -559,9 +559,9 @@ class Web(Warm):
 
     @staticmethod
     def key(name):
-        value = os.environ.get(name, "")
+        value = parts.key(name)
         if not value:
-            raise Down(f"There is no key in {name}. Set that variable, then start TerpPilot again.")
+            raise Down(f"There is no key in {name}. Set that variable in Windows, then try again.")
         return value
 
 

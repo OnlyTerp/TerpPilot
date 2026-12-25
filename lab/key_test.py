@@ -1,0 +1,181 @@
+"""An API key: he puts it into Windows himself, and TerpPilot finds it, tries it and says what is wrong with it. It never takes, shows or writes one down.
+
+    python lab/key_test.py        with a pretended Windows and a service that is not there. No window opens and nothing is sent
+"""
+import builtins, contextlib, io, json, os, sys, tempfile, threading, time, types
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+HOME = Path(tempfile.mkdtemp()); os.environ["TERPPILOT_SETUP"] = str(HOME / "setup.toml")
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
+import accounts, app, brain, configure, doctor, parts, winreg
+for k in list(os.environ):
+    if k.endswith("_API_KEY") or k in ("ANTHROPIC_BASE_URL", "OPENAI_BASE_URL"): del os.environ[k]
+good = bad = 0
+RIGHT, WRONG = "sk-" + "or-v1-0123456789abcdef", "sk-" + "or-v1-fedcba9876543210"
+
+
+def check(name, ok, seen=""):
+    global good, bad
+    good, bad = good + bool(ok), bad + (not ok)
+    print("PASS" if ok else "FAIL", name, "" if ok else f"| {seen!r}"[:900], flush=True)
+
+
+# ---- a Windows with variables of its own -------------------------------------
+HIS = {}
+class Key:
+    def __init__(s, at): s.at = at
+    def __enter__(s): return s
+    def __exit__(s, *a): pass
+def value(k, name):
+    if k.at != "Environment" or name not in HIS: raise FileNotFoundError(2, "none")
+    return HIS[name], 1
+def number(k, n):
+    if k.at != "Environment" or n >= len(HIS): raise OSError(259, "no more")
+    return list(HIS)[n], HIS[list(HIS)[n]], 1
+winreg.OpenKey, winreg.QueryValueEx, winreg.EnumValue = lambda root, at, *a: Key(at), value, number
+
+
+class Service(BaseHTTPRequestHandler):
+    """list: is the list there for everybody? code, says: what it answers to a wrong key."""
+    plan, got = {}, []
+    def log_message(self, *a): pass
+    def do_GET(self):
+        Service.got.append((self.path, self.headers.get("Authorization") or self.headers.get("x-api-key"), self.headers["User-Agent"]))
+        said = (Service.got[-1][1] or "").removeprefix("Bearer "); p = Service.plan
+        code, body = (200, dict(data=[dict(id=m) for m in p.get("models", ["maker/one", "openai/gpt-6.2-sol", "maker/embed-1"])])) if said == RIGHT or p.get("list") else (p.get("code", 401), dict(error=p.get("says", f"no such key {said}")))
+        if not self.path.startswith("/v1/models"): code, body = 404, {}
+        if p.get("page"): code, body = 200, None
+        data = b"<html>hello</html>" if body is None else json.dumps(body).encode()
+        self.send_response(code); self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+
+
+server = ThreadingHTTPServer(("127.0.0.1", 0), Service); threading.Thread(target=server.serve_forever, daemon=True).start()
+AT = f"http://127.0.0.1:{server.server_port}/v1"
+
+
+def found():
+    HIS.clear(); os.environ.pop("OPENROUTER_API_KEY", None)
+    check("no key: nothing", parts.key("OPENROUTER_API_KEY") == "")
+    HIS["OPENROUTER_API_KEY"] = f' "{RIGHT}"\r\n'
+    check("set in Windows after this program began: found, without the quotes that came along", parts.key("OPENROUTER_API_KEY") == RIGHT == os.environ["OPENROUTER_API_KEY"])
+    check("  and the brain has it too, with nothing started again", brain.Web.key("OPENROUTER_API_KEY") == RIGHT)
+    HIS["OPENROUTER_API_KEY"] = WRONG
+    check("another one put in its place: only when it is looked for anew", (parts.key("OPENROUTER_API_KEY"), parts.key("OPENROUTER_API_KEY", True)) == (RIGHT, WRONG))
+    HIS.clear(); os.environ["OPENROUTER_API_KEY"] = RIGHT
+    check("one that was set for this window only still counts", parts.key("OPENROUTER_API_KEY", True) == RIGHT)
+    del os.environ["OPENROUTER_API_KEY"]
+
+
+def shapes():
+    n = "0123456789abcdef"
+    for k in ("sk-" + "ant-api03-" + n, "gsk" + "_" + n * 2, "AI" + "zaSy" + n * 2, "xai" + "-" + n, "hf" + "_" + n * 2, "csk" + "-" + n, "nvapi" + "-" + n, n * 2, "a1B2c3" * 6, n * 2 + ".AbCd"):
+        check(f"a key itself: {k[:4]}...", configure.keyish(k))
+    for k in ("OPENROUTER_API_KEY", "my_key", "hf_api_token_for_terp", "GROQ_API_KEY_2024_WORK", "https://api.aimlapi.com/v1", "claude-sonnet-5-6", "meta-llama/llama-5-405b-instruct", "openrouter/auto", "gpt-6.2-sol", "7", ""):
+        check(f"no key: {k}", not configure.keyish(k))
+    HIS["A1B2C3D4E5F6A7B8C9D0E1F2"] = "x"; check("a name that is set in Windows is a name, however odd", not configure.keyish("A1B2C3D4E5F6A7B8C9D0E1F2")); HIS.clear()
+
+
+def go(*args, answer=(), window=()):
+    """configure.py as he sees it. window: what he does in each of Windows' own windows, before he closes it."""
+    answer, window, out, real, opened = list(answer), list(window), io.StringIO(), builtins.input, []
+    os.environ.pop("OPENROUTER_API_KEY", None); parts.FILE.unlink(missing_ok=True)
+    def opens():
+        do = window.pop(0); opened.append(1); n = []
+        def poll():
+            n.append(1)
+            if len(n) == 2: do()
+            return 0 if len(n) > 2 else None
+        return types.SimpleNamespace(poll=poll)
+    def ask(question=""):
+        out.write(question)
+        if not answer: raise EOFError
+        return answer.pop(0)
+    had, had_sleep = parts.variables, configure.time.sleep
+    parts.variables, configure.time.sleep, builtins.input, sys.argv = opens, lambda s: None, ask, ["configure.py", "--brain", "api", "--voice", "none", *args]
+    try:
+        with contextlib.redirect_stdout(out): configure.main(); r = parts.read()["brain"]
+    except (SystemExit, EOFError, parts.Wrong) as e:
+        r = e
+    finally:
+        parts.variables, configure.time.sleep, builtins.input = had, had_sleep, real
+    file = parts.FILE.read_text("utf-8") if parts.FILE.is_file() else ""
+    said = out.getvalue()
+    if RIGHT in said + file or WRONG in said + file or RIGHT[4:] in said + file: check("NO KEY IS EVER SHOWN OR KEPT", False, args)
+    return r, said, len(opened), answer
+
+
+def setting_up():
+    put = lambda name, v: lambda: HIS.__setitem__(name, v)
+    configure.SERVICES["OPENROUTER"] = AT; P = Service.plan
+    HIS.clear(); P.clear()
+    r, said, n, left = go(answer=["3", "", "2"], window=[put("OPENROUTER_API_KEY", RIGHT)])
+    check("he picks the service, Windows' window opens, and it goes on by itself", isinstance(r, dict) and (r["key"], r["address"], r["model"], n, left) == ("OPENROUTER_API_KEY", AT, "openai/gpt-6.2-sol", 1, []), (r, said))
+    P["models"] = [f"maker/m{i}" for i in range(40)] + ["other/sonnet-x", "anthropic/claude-sonnet-5.6"]
+    r, said, n, left = go(answer=["", "sonnet", "1"])
+    check("a key that is there already comes first, and Enter takes it", "1  OpenRouter. OPENROUTER_API_KEY is set on this PC" in said and n == 0 and r["model"] == "other/sonnet-x", (r, said))
+    check("  a long list is not poured out: he types a part of the name", "maker/m7" not in said and "has 42" in said, said)
+    r, said, *_ = go(answer=["", ""]); check("  and Enter takes the tested one", r["model"] == "anthropic/claude-sonnet-5.6", (r, said))
+    r, said, *_ = go(answer=["", "", "nope", "nope"]); r2, said2, *_ = go(answer=["", "nope", "nope"]); check("  one that is not listed is only taken when he insists", r2["model"] == "nope" and "lists none like that" in said2, (r2, said2))
+    P.clear(); HIS.clear()
+    r, said, n, _ = go(answer=[RIGHT, "OPENROUTER_API_KEY", "", "maker/one"], window=[put("OPENROUTER_API_KEY", RIGHT)])
+    check("he pastes the key itself: said, not kept, and asked again", isinstance(r, dict) and r["model"] == "maker/one" and "That was a key itself" in said, (r, said))
+    HIS.clear()
+    r, said, n, _ = go(answer=["OPENROUTER_API_KEY", "", "maker/one"], window=[put("OPENROUTR_KEY", RIGHT)])
+    check("he called it something else in Windows: that name is used", isinstance(r, dict) and r["key"] == "OPENROUTR_KEY" and r["address"] == AT, (r, said)); os.environ.pop("OPENROUTR_KEY", None)
+    HIS.clear()
+    r, said, n, _ = go(answer=["OPENROUTER_API_KEY", "", "", "maker/one"], window=[put(RIGHT, "x"), put("OPENROUTER_API_KEY", RIGHT)])
+    check("he puts the key into the box for the name: said without showing it, and he tries again", isinstance(r, dict) and n == 2 and "into the box for the name" in said, (r, said))
+    HIS.clear()
+    r, said, n, _ = go(answer=["OPENROUTER_API_KEY", "", "n", "maker/one"], window=[lambda: None])
+    check("he closes it and goes on without: the setup is written all the same", isinstance(r, dict) and r["key"] == "OPENROUTER_API_KEY" and "not there yet" in said, (r, said))
+    HIS["OPENROUTER_API_KEY"] = WRONG
+    r, said, n, _ = go(answer=["", "1", "maker/one"], window=[put("OPENROUTER_API_KEY", RIGHT)])
+    check("a wrong key: it says so at once, and takes the next one", isinstance(r, dict) and n == 1 and "does not accept the key in OPENROUTER_API_KEY" in said and "accepts the key" in said.split("What now?")[1], (r, said))
+    HIS["OPENROUTER_API_KEY"] = RIGHT
+    r, said, n, _ = go("--address", AT.replace("/v1", "/wrong"), "--key", "OPENROUTER_API_KEY", "--model", "maker/one", answer=[AT + "/chat/completions"])
+    check("a wrong address: it says that instead, and takes the one a guide shows", isinstance(r, dict) and r["address"] == AT and "address may be wrong" in said and "not accept" not in said, (r, said))
+    r, said, *_ = go("--key", "OPENROUTER_API_KEY", "--model", "maker/two", "--yes"); check("a wrong model: said, with -Yes as well, and nothing is asked", isinstance(r, dict) and "does not list a model called maker/two" in said, (r, said))
+    HIS.clear()
+    r, said, n, _ = go("--key", "OPENROUTER_API_KEY", "--model", "x", "--yes"); check("with -Yes no window opens", isinstance(r, dict) and n == 0 and "not set on this PC" in said, (r, said))
+    r, said, *_ = go("--key", RIGHT, "--model", "x", "--yes"); check("a key itself after -Key: refused, and where PowerShell may have kept it", isinstance(r, SystemExit) and "HistorySavePath" in said, (r, said))
+    check("an address without https still goes out locked", (configure.far("api.example.com/v1"), configure.far("localhost:4000"), configure.far("192.168.1.5:4000")) == ("https://api.example.com/v1", "http://localhost:4000/v1", "http://192.168.1.5:4000/v1"), configure.far("api.example.com"))
+
+
+def trying():
+    os.environ["K_KEY"] = RIGHT; m, P, words = dict(maker="openai", key="K_KEY", address=AT), Service.plan, []
+    def word(**plan): P.clear(); P.update(plan); return configure.tried(m)[1]
+    check("the right key", word() == "" and Service.got[-1][1] is None and "TerpPilot" in Service.got[-1][2], Service.got[-2:])
+    check("a list that everybody gets says nothing about the key", word(list=True) == "open")
+    check("something else answers there: the address", word(page=True) == "address")
+    os.environ["K_KEY"] = WRONG
+    check("401: the key", word() == "key"); check("Gemini says 400 to a wrong key", word(code=400, says="Please pass a valid API key") == "key")
+    check("a key that may ask, but not for the list: nobody is blamed", word(code=403, says="Missing scopes: api.model.read") == word(code=401, says="You have insufficient permissions. Missing scopes") == "unsure"); check("a service in trouble: nobody is blamed", word(code=503) == "unsure")
+    os.environ["K_KEY"] = "two words"; n = len(Service.got); check("a key with a space in it is not even sent", word() == "key" and len(Service.got) == n)
+    os.environ["K_KEY"] = RIGHT; check("nobody there", configure.tried(dict(m, address="http://127.0.0.1:9/v1"))[1] == "silent")
+    os.environ["ANTHROPIC_BASE_URL"] = AT.removesuffix("/v1"); P.clear()
+    check("Anthropic's own way to send a key", configure.tried(dict(maker="anthropic", key="K_KEY")) == (["maker/one", "openai/gpt-6.2-sol"], "") and Service.got[-1][1] == RIGHT, Service.got[-1][0]); del os.environ["ANTHROPIC_BASE_URL"]
+    doctor.SHORT, doctor.ARGS = True, types.SimpleNamespace(patience=1); m = dict(m, use="api", model="maker/two", effort="low", sees=True)
+    def rows(k): os.environ["K_KEY"] = k; doctor.rows.clear(); doctor.mind("brain", m, False); return [(r["ok"], r["needed"]) for r in doctor.rows]
+    check("the health check: a refused key has to be put right", rows(WRONG) == [(True, True), (False, True)], doctor.rows); check("  a name that is not on the list is only a note", rows(RIGHT) == [(True, True), (True, True), (False, False)], doctor.rows)
+    check("  and no key stands in it", RIGHT not in json.dumps(doctor.rows))
+
+
+def starting():
+    HIS.clear(); os.environ.pop("LATE_API_KEY", None); seen, opened = [], []
+    accounts.used, app.missing, app.Session = lambda s=None: [], lambda *_: [], lambda *a: types.SimpleNamespace(own=set(), wake=types.SimpleNamespace(use=lambda *a: None), host=types.SimpleNamespace(addons={}))
+    parts.NOW = parts.read(said=dict(brain=dict(use="api", key="LATE_API_KEY"), voice=dict(use="none"))); had, parts.variables = parts.variables, lambda: opened.append(1) or types.SimpleNamespace(wait=lambda: time.sleep(.5))
+    s = app.Server(port=47798, logs=HOME / "data/calls"); push = app.Server.push; s.push = lambda **m: (seen.append(m), push(s, **m))
+    threading.Thread(target=s.prepare, daemon=True).start()
+    def until(ok, end=12):
+        end += time.time()
+        while time.time() < end and not ok(): time.sleep(.02)
+        return ok()
+    last = lambda kind: next((m for m in reversed(seen) if m["t"] == kind), {})
+    check("the app without its key: it says which, and offers a click", until(lambda: last("broken").get("fix") == "key") and "LATE_API_KEY" in last("broken")["why"] and not last("ready"), seen[-2:])
+    s.sign_in("key"); s.sign_in("key"); check("two clicks open Windows' window once", opened == [1], opened)
+    HIS["LATE_API_KEY"] = RIGHT; check("he sets it: it starts by itself", until(lambda: bool(last("ready"))), seen[-2:]); check("  and shows it to nobody", RIGHT not in repr(seen)); parts.variables = had
+
+
+for part in found, starting: part()
+print(f"{good}/{good + bad}", flush=True)
+os._exit(bool(bad))

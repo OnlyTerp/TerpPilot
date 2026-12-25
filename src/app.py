@@ -3700,9 +3700,12 @@ class Server:
 
     def sign_in(self, who):
         """He clicked "Sign in". The program itself does it, in a window of its own; here it is only noticed when it is done."""
-        if who not in accounts.NAMES or who in self.signing:
+        if who not in (*accounts.NAMES, "key") or who in self.signing:
             return
         self.signing.add(who)
+        if who == "key":                        # Windows' own window for it. prepare() sees when it is there
+            window = parts.variables()
+            return threading.Thread(target=lambda: (window and window.wait(), self.signing.discard(who)), daemon=True).start()
 
         def wait():
             try:
@@ -3735,6 +3738,10 @@ class Server:
                 self.waits = f"{e}."
                 self.push(t="broken", head="The setup file has a mistake", why=re.sub(r"^(\S+) cannot be read: (.*?) \(at line (\d+).*", r"\1, line \3: \2", str(e)), waiting=True)
                 self.closed.wait(2)
+        while not self.closed.is_set() and (m := parts.now()["brain"])["use"] == "api" and not parts.key(m["key"]):         # it goes on by itself once he has set it, or chosen something else
+            self.waits = f"Your key is missing. Set {m['key']} in Windows."
+            self.push(t="broken", head="Your key is missing", why=f"Click New there, name it {m['key']}", waiting=True, fix="key")
+            self.closed.wait(2)
         while not self.closed.is_set() and (gone := self.answer(missing)):         # it starts by itself once there is a connection
             at, host, port = gone[0]
             name, own = choices.SERVERS.get(f"http://{host.replace('localhost', '127.0.0.1')}:{port}/v1"), all(":" in label for label, _, _ in gone)         # only a model server of his own is called by its port
