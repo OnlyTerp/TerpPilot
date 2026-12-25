@@ -874,8 +874,9 @@ def verdict(text):
     noes = {drawn(w) for w in said}
     if AGAINST & (noes if said[0] in AGAINST else noes - tongue.harmless()):
         return False
-    whole = " ".join(w for w in clean(text) if w not in ("uh", "um", "er", "oh", "well", "hey", "please", "man", "bro", "terp", "terppilot"))
-    if "?" in text or not WHOLE.match(re.sub(r"\b(definitely|absolutely) so$", r"\1", re.sub(r"\bdo so$", "do it", " ".join(clean(text))))) or NOT_QUITE.search(whole) or GOES_ON.search(whole) or SURE_IT.match(text):
+    meant = re.sub(r"\band do it$", "do it", re.sub(r"\b(definitely|absolutely) so$", r"\1", re.sub(r"\bdo so$", "do it", " ".join(clean(text)))))          # "yes, and do it" asks for no more than was asked
+    whole = " ".join(w for w in meant.split() if w not in ("uh", "um", "er", "oh", "well", "hey", "please", "man", "bro", "terp", "terppilot"))
+    if "?" in text or not WHOLE.match(meant) or NOT_QUITE.search(whole) or GOES_ON.search(whole) or SURE_IT.match(text):
         return None
     for n in (3, 2, 1):
         if " ".join(said[:n]) in YES and set(said[n:]) <= AFTER_YES:
@@ -1123,6 +1124,8 @@ def called_off(text, doing="", asked=False, amiss=False):
             return again
         if joined and (word in ("cancel", "abort") or (word == "stop" or len(front) == 1) and not has_order(rest) and not has_order(rest, AFTER_STOP) and mode(rest) != "hush" and not LISTENS.match(" ".join(clean(rest)))) or word in ("stop", "cancel", "abort") and PIECE.match(" ".join(clean(rest))):
             continue                            # "cancel and refund it", "stop and think", and "Stop . the music", as the voice service writes it
+        if joined and re.search(r"\bstop (?:right )?(?:there|here)$", said):
+            continue                            # "stop there and pick up Ben" is about a place
         if is_stop(text[:m.start()]) and front[-2:] != ["hold", "on"] or not asked and (DROPS.match(said) or thing and set(thing[1].split()) <= set(clean(doing))):
             rest = re.sub(r"(?i)^(?:(?:and|then|so|just|instead)\b[\s,]*)+", "", rest)
             rest = "" if set(clean(rest)) <= FILLER | {"sorry", "my", "bad", "mistake"} or ASIDE.match(" ".join(clean(rest))) or LISTENS.match(" ".join(clean(rest))) or BESIDES.match(" ".join(clean(rest))) else rest          # "can you stop that, please"
