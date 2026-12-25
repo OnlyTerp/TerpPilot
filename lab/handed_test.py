@@ -81,6 +81,12 @@ r, had, asked = job(lambda step: "", '{"do":"thing","act":"tidy","bin":"false","
 check("\"bin\":\"false\" keeps the Recycle Bin out of it, and \"alarm\":\"true\" is an alarm", [had[0]["bin"], had[0]["all"], had[1]["alarm"]] == [False, True, True] and had[0]["name"] == "true" and had[1]["for"] == "false", had)
 w = Desk(); b = Brain(False, '{"do":"type","id":1,"text":"Rome"}\n{"do":"done"}'); pilot.TerpPilot(w, b, lambda *a: False).run("put Rome in the city", w, 5); told = b.asked[1] if len(b.asked) > 1 else ""
 check("typing into a certain box does not go wherever the cursor is", not [x for x in w.did if x[0] in ("type_text", "set_value")] and "Problem: type has no id" in told and '"add":true' in told, (w.did, told[:300]))
+for name, steps in (("twice in a row", [dict(do="type", id=1, text="Ro"), dict(do="type", id=1, text="me")]), ("after all in it was chosen", [dict(do="key", keys="ctrl+a"), dict(do="type", id=1, text="Rome")])):
+    w = Desk(); b = Brain(False, "\n".join(json.dumps(x) for x in [dict(do="click", id=1), *steps])); pilot.chords.press, was = lambda *a, **k: None, pilot.chords.press
+    try: pilot.TerpPilot(w, b, lambda *a: True).run("put Rome in the city", w, 5)
+    finally: pilot.chords.press = was
+    check(f"  but into the box that was clicked it does, {name}", "".join(x[2] for x in w.did if x[0] == "type_text") == "Rome" and "type has no id" not in str(b.asked), (w.did, b.asked[1:]))
+w = Desk(); b = Brain(False, '{"do":"click","id":1}\n{"do":"key","keys":"tab"}\n{"do":"type","id":1,"text":"Rome"}'); pilot.TerpPilot(w, b, lambda *a: True).run("put Rome in the city", w, 5); check("  and not once the cursor went on", not [x for x in w.did if x[0] == "type_text"], w.did)
 w = Desk(); b = Brain(False, '{"do":"key","key":"enter"}'); pilot.TerpPilot(w, b, lambda *a: False).run("press enter", w, 5); told = b.asked[1] if len(b.asked) > 1 else ""
 check("what a step lacks is said in words", "Problem: key needs 'keys'" in told, told[:200])
 

@@ -156,6 +156,10 @@ def in_numbers():
     flat = lambda *names: [[B, "Refresh", True, None]] + [x for name in names for x in ([L, name, True, None], [B, "Open", True, None])]
     for name, then, want in (("a line came on top: none", flat("New", "Ada", "Ben"), []), ("a line came below", flat("Ada", "Ben", "Cleo"), [("Open", None)])):
         w = Shelf(flat("Ada", "Ben"), then); r, _, _, said = job(w, w, "click 0\nclick 2\nlook"); check(f"where nothing says which line a button is on, {name}", w.did[1:] == want, (w.did, said))
+    for name, stay in (("names beside them", lambda *on: [x for i, n in enumerate(("Ada", "Ben", "Cleo")) for x in (["Text", n, True, None], [B, "Following" if i in on else "Follow", True, None])]), ("nothing beside them", lambda *on: [[B, "Following" if i // 2 in on and i % 2 else "Follow" if i % 2 else "", True, None] for i in range(6)])):
+        w = Shelf(stay(), stay(0)); r, _, _, said = job(w, w, "click 1\nclick 3\nlook"); check(f"a button that says something else once it was pressed moved nothing, {name}: the next one is pressed", len(w.did) == 2 and not said, (w.did, said))
+    turned = lambda *names: [x for i, n in enumerate(names) for x in (["Text", n, True, None], [B, "Following" if n == "Ada" else "Follow", True, None])]
+    w = Shelf([["Text", n, True, None] if j == 0 else [B, "Follow", True, None] for n in ("Ada", "Ben", "Cleo") for j in (0, 1)], turned("Ada", "New", "Ben")); r, _, _, said = job(w, w, "click 1\nclick 3\nlook"); check("  but not where the names moved as well", len(w.did) == 1 and "the lines moved" in said[0], (w.did, said))
     many = {i: dict(role=B if i % 2 else L, label="Open" if i % 2 else f"Line {i}", parent_index=None) for i in range(5000)}; t = time.perf_counter(); pilot.line_mate(many, many, 4001); t = 1000 * (time.perf_counter() - t); check(f"5,000 of them cost {t:.0f} ms", t < 400, t)
 
 

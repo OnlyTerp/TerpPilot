@@ -286,6 +286,8 @@ class More(Exception):
 
 AT_CURSOR = re.compile(r"(?i)(?:shift\+)?(?:enter|return|space|delete|backspace|[a-z0-9])|(?:(?:ctrl|shift)\+)+(?:enter|return|v|x|delete|backspace)")    # keys that go into the box with the cursor
 
+STAYS = re.compile(r"(?i)(?:(?:ctrl|shift)\+)*(?:a|home|end|left|right|backspace|delete)")       # keys after which the cursor is still in the same box
+
 
 def cursor(window):
     """The box that what is typed goes to, as far as the window tells: how to know it again, and its name."""
@@ -790,8 +792,9 @@ def line_mate(then, now, id):
             return hits[0]
         if id in same and has[id] in others or not hits and same and all(has[i] in others for i in same):
             return False
-    if len(was) != len(same) and any(key(now[i]) != key(r) for i, r in then.items() if i < id and i in now):
-        return False                            # one more or one less, and what is above it moved
+    moved = [i for i, r in then.items() if i < id and i in now and key(now[i]) != key(r)]
+    if len(was) != len(same) and moved and not (then.keys() == now.keys() and all(i in was and now[i]["role"] == then[i]["role"] or then[i]["role"] == now[i]["role"] == "Window" for i in moved)):
+        return False                            # one more or one less, and what is above it moved. Where only "Follow" was pressed and says "Following" now, all stands as it was
     return None
 
 
@@ -1788,6 +1791,11 @@ class TerpPilot:
         if press:
             self.follow(save, press)
 
+    def inside(self, id):
+        """Is the cursor in this box? It was clicked, and nothing since then took the cursor out of it, or the page says so."""
+        last = next((s for s in reversed(self.steps) if s["do"] != "type" and not (s["do"] == "key" and STAYS.fullmatch(s["keys"]))), {})
+        return last.get("do") == "click" and last.get("id") == id or hasattr(self.window, "tap") and (cursor(self.window) or (None,))[0] == id
+
     def keeps(self, step, window, meant=None):
         """What this step presses to save, or nothing."""
         at = next((window.rows.get(s.get("id")) for s in reversed(self.steps) if s["do"] in ("set", "type")), None)
@@ -2216,6 +2224,7 @@ class TerpPilot:
         self.served, self.typed, self.prior, self.meant, self.sent = 0, None, {}, None, getattr(self, "sent", 0)
         spoken = goal + " " + " ".join(t for t in talk if t.startswith("user:"))    # his words, not ours or a page's
         self.saves, self.kept = {}, None
+        self.anew = {}
         self.pressed, self.no, self.warned, self.card, self.stuck, self.led, self.unfolded = None, "", set(), {}, None, False, ""      # led: the last step only opened a menu
         self.switches = proof.Switches()
         self.deeds, self.touched = [], {}   # what was done, in words, and the names of what was pressed or filled in with their roles, see truth.py
@@ -2551,7 +2560,7 @@ class TerpPilot:
                         if self.window is None:
                             raise Stop("there is no window in front; open an app first")
                         knew = None
-                        if step["do"] == "type" and step.get("id") is not None and not (self.steps and self.steps[-1]["do"] == "click" and self.steps[-1].get("id") == step["id"]):
+                        if step["do"] == "type" and step.get("id") is not None and not self.inside(step["id"]):
                             raise Stop(f'type has no id: it writes where the cursor is. To write into {step["id"]} use set, with "add":true if what is in it should stay')
                         if step["do"] in ("click", "set") and step.get("id") is None and step.get("name") and self.names and not (guard and not self.names.opened(self.steps)):
                             step, knew = self.names.find(self, step, self.window)
