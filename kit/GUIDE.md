@@ -83,6 +83,7 @@ Rules that matter more than the rest:
 | `may` | gives you |
 |---|---|
 | (always) | `host.approve(what, item)`, `host.log(kind, ...)`, `host.data` (a folder of its own, a `Path`), `host.here` (where its files are, a text), `host.options` (what the user set, [below](#what-the-user-can-set)) |
+| (always) | `host.keep("NAME.json", text)` writes a file in `host.data` whole or not at all, so a power cut leaves the old one. It raises a `RuntimeError` with a sentence when it cannot |
 | `windows` | the `window` in `serve` and `quick`, `host.desktop`, `host.screens()`, and `host.step(step, window)` |
 | `words` | `host.said`, `host.talk()` |
 | `speak` | `host.say(text)`, `host.know(text)`, `host.live`, and `host.waiting`: a question waits for his yes, so say nothing now |

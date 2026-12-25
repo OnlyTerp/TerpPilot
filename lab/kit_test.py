@@ -171,6 +171,18 @@ check("closed with the add-on, and not that of the new one in its place", mine_.
 n = len(made); w = says(lambda: held.ask("x")), says(lambda: old.lent.brain("fast")); check("a thread of it that goes on gets no other one", "has ended" in w[0] and "switched off" in w[1] and len(made) == n, w)
 check("the others and the shared one go on", not made[0].ended and says_("asks2", "x") == "two|x"); B.addons["asks"] = new; B.close(); check("at the end all of them are closed", all(x.ended for x in made), [x.ended for x in made]); host.make = real_make
 
+# a file that is written whole or not at all, and only in its own folder
+K = extras.load(H, put("keeps", "self.host.keep(step['at'](self.host.data) if callable(step['at']) else step['at'], step['text'])"), ()); own_ = H.data / "addons-data" / "keeps"
+keeps = lambda at, text="new\n": says(lambda: K.serve(dict(do="keeps", at=at, text=text), None))
+w = keeps("a.json", "one\ntwö"), keeps(lambda d: d / "sub" / "b.bin", b"\0\1"); check("host.keep writes a text or bytes, byte for byte, with nothing asked for", w == ("None", "None") and (own_ / "a.json").read_bytes() == "one\ntwö".encode() and (own_ / "sub" / "b.bin").read_bytes() == b"\0\1", w)
+(H.data / "his.txt").write_text("his")
+for at in ("../../his.txt", str(H.data / "his.txt"), H.data / "his.txt", "", ".", "sub/../..", "../keeps2/x", lambda d: Path(str(d) + "2") / "x"): w = keeps(at); check(f"nothing outside: {at if not callable(at) else 'a folder with a longer name'}".replace(str(H.data), "DATA"), "only in host.data" in w and (H.data / "his.txt").read_text() == "his" and not (H.data / "addons-data" / "keeps2").exists(), w)
+try: (own_ / "way").symlink_to(H.data, True); w = keeps("way/his.txt"); check("nor through a link", "only in host.data" in w and (H.data / "his.txt").read_text() == "his", w); (own_ / "way").unlink()
+except OSError: print("     no links here, so that was not tried")
+w = keeps("a.json", {"n": 1}); check("something else than a text is refused", "json.dumps" in w, w)
+was_ = Path.replace; Path.replace = lambda self, to: (_ for _ in ()).throw(PermissionError(13, "held")); w = keeps("a.json"); Path.replace = was_
+check("held by another program: the old one stays, nothing is left beside it, and it is said", w == "a.json cannot be written" and (own_ / "a.json").read_text("utf-8") == "one\ntwö" and not list(own_.glob("*.new")), w)
+
 # the kit itself: from nothing to a checked add-on, and the examples
 import contextlib, io, shutil
 TOP = Path(__file__).resolve().parent.parent; import kit

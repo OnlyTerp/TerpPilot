@@ -94,7 +94,7 @@ class Addon:
     """
 
     def __init__(self, host):
-        self.host, self.table, self.last, self.at = host, Table(host.data), None, 0
+        self.host, self.table, self.last, self.at = host, Table(host), None, 0
         self.past, self.marks, self.did = [], 0, None           # what can be taken back: (number, the table before, the table after, what to ask or ""). did: the number of what the last step changed
         self.today = date.today
 

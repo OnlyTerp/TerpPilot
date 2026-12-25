@@ -46,7 +46,7 @@ MAY = dict(
     network=("use the internet", set()),
     sites=("use the internet, only the sites it names", {"fetch"}),         # which ones: may() below
     private=("keep what it finds out of TerpPilot's own logs", set()))
-ALWAYS = {"approve", "log", "data", "here", "name", "options"}
+ALWAYS = {"approve", "log", "data", "keep", "here", "name", "options"}
 PLAIN = set("""__future__ abc array base64 bisect calendar collections colorsys contextlib copy dataclasses datetime decimal difflib enum fractions functools hashlib heapq html
     itertools json locale logging math numbers operator queue random re secrets statistics string struct textwrap threading time tomllib traceback typing unicodedata uuid zoneinfo numpy""".split())
 WANTS = {**dict.fromkeys("csv fnmatch glob gzip io os pathlib shutil sqlite3 tarfile tempfile zipfile PIL".split(), "files"),
@@ -401,6 +401,19 @@ class Lent(fence.Closed):
         folder = self._host.data / "addons-data" / self.name
         folder.mkdir(parents=True, exist_ok=True)
         return folder if self._files else fence.folder(str(folder))
+
+    def keep(self, path, text):
+        """Writes a file in its own folder as a whole or not at all, see pc.keep. path: a name in it, or a path from host.data. What is written is exactly the text, or the bytes."""
+        if not isinstance(text, (str, bytes)):
+            raise Bad(f"{self.name}: host.keep writes a text or bytes. For data there is json.dumps")
+        root = os.path.realpath(self.data)
+        at = os.path.realpath(os.path.join(root, fence.flat(os.fspath(path))))
+        if not os.path.normcase(at).startswith(os.path.normcase(root) + os.sep):
+            raise Bad(f"{self.name}: host.keep writes only in host.data")
+        try:
+            pc.keep(Path(at), str.encode(text, "utf-8") if isinstance(text, str) else bytes(text))
+        except pc.Trouble as e:                 # a kind of error that an add-on can name
+            raise RuntimeError(str(e)) from e
 
     def brain(self, kind="fast"):
         self._asks("brain", "brain")

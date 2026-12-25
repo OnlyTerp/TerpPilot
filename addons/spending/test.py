@@ -11,6 +11,8 @@ from pathlib import Path
 sys.path.insert(0, str(next(p / "kit" for p in Path(__file__).resolve().parents if (p / "kit" / "practice.py").is_file())))
 from practice import load
 
+import pc                                       # what host.keep writes with
+
 a, host = load(__file__)
 real, said, table = a.real, a.module.said, sys.modules["addon_spending.table"]
 real.today = lambda: date(2026, 12, 23)         # a Wednesday
@@ -218,6 +220,19 @@ try:
     fails("disk is full", "add", amount="7", what="tea")
 finally:
     Path.open = opened
+
+
+class Half(io.FileIO):
+    def write(self, data):
+        super().write(data[:9])
+        raise OSError(errno.ENOSPC, "full")
+
+
+pc.open = lambda path, mode: Half(path, mode)
+try:
+    fails("disk is full", "remove")
+finally:
+    del pc.open
 real.table.lock.write_text("x")
 fails("LibreOffice", "add", amount="7", what="tea")
 real.table.lock.unlink()

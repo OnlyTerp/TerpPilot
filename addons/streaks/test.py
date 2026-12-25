@@ -1,5 +1,7 @@
 """The add-on's own test, on a pretend clock and in a folder that is gone afterwards. First the file, because that is what may not get lost, then days, then sentences."""
 import datetime
+import errno
+import io
 import json
 import sys
 from pathlib import Path
@@ -7,6 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(next(p / "kit" for p in Path(__file__).resolve().parents if (p / "kit" / "practice.py").is_file())))
 from practice import load
 
+import pc                                       # what host.keep writes with
 import reflex                                   # what TerpPilot cuts off before quick is asked
 
 
@@ -206,9 +209,9 @@ do("done", name="running")
 assert json.loads(file.read_text("utf-8"))["mine"] == "a note" and not [p for p in folder.iterdir() if "damaged" in p.name], "what the user wrote in it is gone"
 
 Kind = type(file)
-real = {x: getattr(Kind, x) for x in ("read_bytes", "write_bytes", "replace", "rename")}
+real = {x: getattr(Kind, x) for x in ("read_bytes", "replace")}
 was = real["read_bytes"](file)
-for name, says in (("read_bytes", "cannot be opened"), ("write_bytes", "could not be written"), ("replace", "could not be written")):
+for name, says in (("read_bytes", "cannot be opened"), ("replace", "could not be written")):
     def held(self, *_, name=name):
         raise PermissionError(13, "held by another program")
     setattr(Kind, name, held)
@@ -222,19 +225,20 @@ for name, says in (("read_bytes", "cannot be opened"), ("write_bytes", "could no
     assert file.read_bytes() == was and not [p for p in folder.iterdir() if "damaged" in p.name], f"{name}: a file that is only held was touched"
 
 
-def full(self, data):                           # the disk is full half way through
-    real["write_bytes"](self, data[:len(data) // 2])
-    return len(data) // 2
+class Full(io.FileIO):                          # the disk is full half way through
+    def write(self, data):
+        super().write(data[:len(data) // 2])
+        raise OSError(errno.ENOSPC, "full")
 
 
-Kind.write_bytes = full
+pc.open = lambda path, mode: Full(path, mode)
 try:
     do("done", name="running")
     raise SystemExit("half a file was taken for a whole one")
 except RuntimeError as e:
-    assert "could not be written" in str(e) and file.read_bytes() == was
+    assert "could not be written" in str(e) and "disk is full" in str(e) and file.read_bytes() == was and not list(folder.glob("*.new"))
 finally:
-    Kind.write_bytes = real["write_bytes"]
+    del pc.open
 do("done", name="running")
 
 # ---- days ---------------------------------------------------------------------

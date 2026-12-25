@@ -1,6 +1,6 @@
 """One small file that is kept safely. Made to be copied: it knows nothing about habits.
 
-    habits.json          what counts. Written beside it first and then put in its place, so a crash leaves the old one or the new one, never half of one
+    habits.json          what counts. Written by host.keep, so a crash leaves the old one or the new one, never half of one
     habits.before.json   the one from before the last change. It is needed when the PC lost power before Windows had really put the new one on the disk
     habits.damaged 2026-12-25 143005.json     one that could not be read, put aside. Nothing here ever writes over it or deletes it
 
@@ -12,10 +12,10 @@ import time
 
 
 class Store:
-    def __init__(self, folder, name, empty, sound):
-        """empty: what a new file holds. sound(data): is all of it in the shape it should be? It may also raise ValueError, KeyError or TypeError when not."""
-        self.folder, self.name, self.empty, self.sound = folder, name, empty, sound
-        self.file, self.before, self.new = (folder / f"{name}{x}.json" for x in ("", ".before", ".new"))
+    def __init__(self, host, name, empty, sound):
+        """host: what the add-on got. empty: what a new file holds. sound(data): is all of it in the shape it should be? It may also raise ValueError, KeyError or TypeError when not."""
+        self.folder, self.keep, self.name, self.empty, self.sound = host.data, host.keep, name, empty, sound
+        self.file, self.before = (host.data / f"{name}{x}.json" for x in ("", ".before"))
 
     def read(self):
         """What is in the file, and a sentence for the user when that is not what was there before, else ""."""
@@ -50,17 +50,19 @@ class Store:
     def write(self, data, forget=False):
         """All of it or nothing, and read back. forget: something was deleted for good, so it may not stay in the copy either."""
         text = json.dumps(data, ensure_ascii=False, indent=1) + "\n"
-
-        def put():
-            self.new.write_bytes(text.encode("utf-8"))
-            if self.new.read_bytes() != text.encode("utf-8"):
-                raise OSError("not all of it was written")
-            if self.file.is_file():
-                self.before.write_bytes(self.file.read_bytes())         # cut off here, the file itself is still whole
-            self.new.replace(self.file)
-        self.patient(put, f"{self.file.name} could not be written, so nothing was changed")
+        try:
+            if old := self.patient(lambda: self.file.is_file() and self.file.read_bytes(), "it cannot be read"):
+                self.keep(self.before, old)
+            self.keep(self.file, text)
+        except RuntimeError as e:
+            raise RuntimeError(f"{self.file.name} could not be written, so nothing was changed: {e}") from e
+        if self.patient(self.file.read_bytes, f"{self.file.name} was written, but cannot be read now") != text.encode("utf-8"):
+            raise RuntimeError(f"{self.file.name} does not say what was written into it, so look at it before you count on this")
         if forget:
-            self.patient(lambda: self.before.write_bytes(text.encode("utf-8")), f"it is deleted, but the copy {self.before.name} still has it")
+            try:
+                self.keep(self.before, text)
+            except RuntimeError as e:
+                raise RuntimeError(f"it is deleted, but the copy {self.before.name} still has it") from e
 
     @staticmethod
     def patient(what, says):

@@ -73,9 +73,10 @@ def cut(line, sep):
 
 
 class Table:
-    def __init__(self, folder):
-        self.path = folder / "spending.csv"
-        self.lock = folder / ".~lock.spending.csv#"           # LibreOffice leaves this beside a file it has open, and would write over ours
+    def __init__(self, host):
+        self.keep = host.keep
+        self.path = host.data / "spending.csv"
+        self.lock = host.data / ".~lock.spending.csv#"           # LibreOffice leaves this beside a file it has open, and would write over ours
 
     # ---- reading ---------------------------------------------------------------
     def load(self, today):
@@ -241,23 +242,16 @@ class Table:
 
     def put(self, whole, today):
         """All of the table, or nothing, and read again."""
-        new = self.path.with_name("spending.new")
         try:
-            new.write_bytes(whole)
-            if new.read_bytes() != whole:
-                raise RuntimeError("the disk did not keep the new table, so the old one stays as it is")
-            if self.path.read_bytes() != self.raw:
-                raise RuntimeError("the expense table was changed by somebody else meanwhile, so I left it alone. Say it again")
-            new.replace(self.path)
-        except PermissionError:
+            now = self.path.read_bytes() if self.raw or self.path.exists() else b""
+        except OSError:
             raise RuntimeError(HELD)
-        except OSError as e:
-            raise RuntimeError(f"the expense table cannot be written: {e.strerror or 'the disk does not answer'}. It is as it was")
-        finally:
-            try:
-                new.unlink(missing_ok=True)
-            except OSError:
-                pass                            # looked at by a virus scanner: the next change writes over it
+        if now != self.raw:
+            raise RuntimeError("the expense table was changed by somebody else meanwhile, so I left it alone. Say it again")
+        try:
+            self.keep(self.path, whole)
+        except RuntimeError as e:
+            raise RuntimeError(f"{e}. If the table is open in another program, such as Excel, close it there, then say it again. Nothing was changed")
         self.load(today)
         if self.raw != whole:
             raise RuntimeError("the expense table does not say what I wrote. Look at it before you go on")

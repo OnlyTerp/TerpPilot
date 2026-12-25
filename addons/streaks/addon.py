@@ -97,7 +97,7 @@ class Addon:
     def __init__(self, host):
         self.host, self.lock, self.known, self.note, self.past = host, threading.RLock(), {}, "", []
         self.marks, self.did = 0, None          # each change has a number; did: the one that the last step made
-        self.store = Store(host.data, "habits", {"about": "Habits counted by TerpPilot's add-on streaks: each day, and how often. A new day begins at the hour below.", "day ends at": ENDS, "habits": {}}, sound)
+        self.store = Store(host, "habits", {"about": "Habits counted by TerpPilot's add-on streaks: each day, and how often. A new day begins at the hour below.", "day ends at": ENDS, "habits": {}}, sound)
         try:
             self.load()
         except RuntimeError as e:               # held by another program: it is read again at the next request
