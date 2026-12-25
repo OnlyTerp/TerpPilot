@@ -19,7 +19,7 @@ HIDE, CI = 0x08000000 if os.name == "nt" else 0, bool(os.environ.get("GITHUB_ACT
 CHROME = any(Path(os.environ.get(v) or "none", "Google/Chrome/Application/chrome.exe").is_file() for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"))
 
 # The slowest first. Several run at once, so each has to keep to files of its own under the temp folder it is given.
-TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handless barred disk files sleep call lock ears over", "voice/rules.py talk", "voice/rules.py paint", "injection_test.py", "doors_test.py", "choices_test.py", "asks_test.py", "ends_test.py", "privacy_test.py", "tongue_test.py", "longtalk_test.py", "ownlanguage_test.py", "aloud_test.py", "bench_test.py", "listen_test.py plain", "rest_test.py words", "sheet_test.py startup", "habits_test.py words heard routines schedules files", "meetings_test.py", "agents_test.py", "deeds_test.py", "head_test.py", "pauses_test.py", "parts_test.py", "first_test.py",
+TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handless barred disk files sleep call lock ears over", "voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py paint", "injection_test.py", "doors_test.py", "choices_test.py", "asks_test.py", "ends_test.py", "privacy_test.py", "tongue_test.py", "longtalk_test.py", "ownlanguage_test.py", "aloud_test.py", "bench_test.py", "listen_test.py plain", "rest_test.py words", "sheet_test.py startup", "habits_test.py words heard routines schedules files", "meetings_test.py", "agents_test.py", "deeds_test.py", "head_test.py", "pauses_test.py", "parts_test.py", "first_test.py",
          "tunes_test.py plain", "diffs_test.py",
          "instant_test.py", "narrate_test.py",
          "pulse_test.py plain",
@@ -73,7 +73,7 @@ TESTS.append("trail_test.py"); STRICT.add("trail")
 TESTS.append("filework_test.py")
 TESTS.append("answersdeep_test.py")
 TESTS.append("stepback_test.py")
-TESTS += ["devaddons_test.py " + x for x in ("code snippets editor", "git", "trace", "review codefind", "build shell pair", "hub ports together")]; STRICT.add("devaddons")
+TESTS += ["devaddons_test.py " + x for x in ("code snippets editor", "git", "trace", "review codefind", "build terminal pair", "hub ports together")]; STRICT.add("devaddons")
 ELSEWHERE["board"] = "excalidraw.com in a Chrome"
 TESTS.append("broken_test.py held_habits held_settings half_emoji left_out held_layouts held_calendar full_disk")
 TESTS.append("pointat_test.py")
@@ -551,7 +551,7 @@ ELSEWHERE["guardrun"] = "up to three minutes of its own, and only who changes la
 
 
 # How long the long ones take on GitHub's machines, in seconds. It only decides what starts first and which machine gets it: a test that is not here runs just the same.
-SECONDS = {"soak_test.py forgets net brain limit disk files sleep call lock ears over": 138, "agents_test.py": 130, "voice/rules.py talk": 130, "hearsay_test.py": 111, "mate_test.py": 83, "broken_test.py hangs": 73, "far_test.py": 73,
+SECONDS = {"soak_test.py forgets net brain limit disk files sleep call lock ears over": 138, "agents_test.py": 130, "voice/rules.py talk1": 90, "voice/rules.py talk2": 90, "hearsay_test.py": 111, "mate_test.py": 83, "broken_test.py hangs": 73, "far_test.py": 73,
            "pauses_test.py": 69, "renew_test.py": 66, "been_test.py": 65, "sheet_test.py startup": 65, "everyday_test.py": 60, "speakers_test.py plain": 54, "choices_test.py": 51, "narrate_test.py": 51, "voice/rules.py paint": 50,
            "broken_test.py slow empty odd": 47, "latecare_test.py": 47, "longtalk_test.py": 47, "scribe_test.py": 43, "broken_test.py nonsense values dead": 42, "listen_test.py plain": 41, "interrupt_test.py": 40, "gecko_test.py": 39,
            "byname_test.py": 38, "attacker_test.py": 36, "asked_test.py": 34, "captions_test.py": 34, "envelope_test.py": 33, "warm_test.py": 32, "programs_test.py": 31, "broken_test.py raises stumbles": 30, "nearby_test.py": 30,

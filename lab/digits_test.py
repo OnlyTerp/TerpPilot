@@ -254,15 +254,15 @@ def windows_too(only):
         site.js("window.hit=[]; addEventListener('click', e => { const t = e.target.closest('button,a,input,select,textarea,summary,[role],[onclick],label') || e.target, r = t.getBoundingClientRect(); hit.push([r.left, r.top, r.right, r.bottom, t.tagName]); if (t.tagName === 'A') e.preventDefault() }, true)")
         r = go("Show numbers", g); glass = on_glass(); at = corner(g); n = [x for x, m in d.shown.marks.items() if m["web"] and m["role"] not in ("ComboBox",)] if d.shown else []
         check(f"{name}: numbers", r["status"] == "done" and len(glass) == len(d.shown.marks) > 5, see(r, len(glass))); look(name, g)
-        got = dict(right=0, wrong=0, none=0)
+        got, odd = dict(right=0, wrong=0, none=0), []
         for x in random.Random(name).sample(n, min(tries, len(n))):
             if not d.shown or x not in d.shown.marks: go("Show numbers", g); x = x if x in d.shown.marks else random.choice(list(d.shown.marks))
             spot = wait(lambda: on_glass().get(x)); m = d.shown.marks[x]         # off for a moment while the page slides
             before = len(site.js("hit") or []); r = go(f"click {x}", g); hits = (site.js("hit") or [])[before:]; boxes = [(*at(b[0], b[1]), *at(b[2], b[3])) for b in hits]
             mid = digits.middle(m["at"]); fits = [b for b in boxes if b[0] - 4 <= mid[0] <= b[2] + 4 and b[1] - 4 <= mid[1] <= b[3] + 4]; near = spot and m["at"][0] - 34 * real[0]["scale"] <= spot[0] + real[0]["x"] <= m["at"][2] and m["at"][1] - 6 <= spot[1] + real[0]["y"] <= m["at"][3] + 14
             kind = "none" if not hits else "right" if fits and near else "wrong"; got[kind] += 1; tally[kind] += 1
-            if kind != "right": print("     ", x, m["role"], repr(m["label"][:30]), m["at"], "pressed", boxes[:1], "number at", spot, see(r))
-        check(f"{name}: ten numbers press ten right things", got["wrong"] == 0 and got["none"] == 0, got); go("hide numbers", g); return g
+            if kind != "right": odd.append((x, m["role"], m["label"][:30], see(r))); print("     ", x, m["role"], repr(m["label"][:30]), m["at"], "pressed", boxes[:1], "number at", spot, see(r))
+        check(f"{name}: ten numbers press ten right things", got["wrong"] == 0 and got["none"] == 0, (got, odd)); go("hide numbers", g); return g
 
     def names():
         page_run("store", "numbers.html"); page_run("social", "social.html"); page_run("bulk", "bulk.html")
@@ -347,8 +347,8 @@ def windows_too(only):
         def press(name, answer):
             go("grid", g); x, y, w, h = next(p["at"] for p in site.js("places()") if p["name"] == name); way = aim((*at(x, y), *at(x + w, y + h))); yes[0] = answer; ms = [go(k, g)["ms"] for k in way]; r = go("click", g); yes[0] = True; print("      ", name, way, ms, see(r, list(asked))); return r
         names = [p["name"] for p in site.js("places()")]; print("      ", names)
-        press("Save draft", True); check("grid: a painted button", wait(lambda: not on_glass()) and site.js("S.drafts") == 1 and not d.shown, (site.js("S.drafts"), on_glass()))
-        press("Send", False); check("grid: Send asks, and a no presses nothing", len(asked) == 1 and site.js("S.sent") == 0, asked)
+        r = press("Save draft", True); check("grid: a painted button", wait(lambda: not on_glass()) and site.js("S.drafts") == 1 and not d.shown, (site.js("S.drafts"), see(r)))
+        r = press("Send", False); check("grid: Send asks, and a no presses nothing", len(asked) == 1 and site.js("S.sent") == 0, see(r, list(asked)))
         press("Maya Costa", True); check("grid: a painted row", site.js("S.tab") == "Maya Costa", site.js("S.tab"))
         n = len(site.js("S.clicks")); press(next(x for x in names if x.lower().startswith("star")), False); check("grid: a picture without words asks", len(asked) == 1 and len(site.js("S.clicks")) == n, asked)
         go("grid", g); go("5", g); box = d.shown.grid[-1]; go("back", g); check("grid: in, and back", len(d.shown.grid) == 1 and box != d.shown.grid[0]); go("555", g); r = go("555", g); check("grid: the last square shows its middle and gets no smaller", "smaller" in r["say"] and list(on_glass()) in (["+"], list(range(1, 10))), see(r, list(on_glass()))); go("hide numbers", g)

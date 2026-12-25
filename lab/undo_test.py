@@ -178,7 +178,8 @@ check("the same, from another drive", lambda: still_open(True))
 def read_only():
     """From another drive, and marked read-only: Windows removes no such file. That is played as well, so that it is the same everywhere."""
     P, was, to, real = S.terppilot.past, D / "Downloads/song.mp3", D / "Documents/song.mp3", (os.rename, os.unlink, os.remove); P.begin(); os.rename(was, to); os.chmod(to, 0o444); undo.files(S.host, [(was, to)], "1 file that Codex moved", "Put it back")
-    def far(a, b, *more, **k): raise OSError(18, "another drive")
+    def far(a, b, *more, **k):
+        if str(a) != str(b): raise OSError(18, "another drive")         # onto itself it goes, as on Windows
     def marked(do):
         def gone(path, *a, **k):
             if os.path.exists(path) and not os.stat(path).st_mode & 0o200: raise PermissionError(13, "Access is denied")
