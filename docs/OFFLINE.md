@@ -34,7 +34,7 @@ TerpPilot starts without its models too, and each one joins by itself once it an
 
 On the plane, it is quickest to start your model server first and TerpPilot after it.
 
-You want to stay with Claude or ChatGPT? The short commands and dictation go on without internet. For the rest, name a model on this PC as your [spare](LOCAL.md#a-second-model-that-takes-over). Start TerpPilot while you still have internet, and leave it running: the spare takes over from a model that was there, not from one that was missing at the start.
+You want to stay with Claude or ChatGPT? The short commands and dictation go on without internet. For the rest, name a model on this PC as your [spare](LOCAL.md#a-second-model-that-takes-over). It is surest to start TerpPilot while you still have internet, and to leave it running.
 
 ## What does not work
 
