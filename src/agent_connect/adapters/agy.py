@@ -92,7 +92,7 @@ class AgyAdapter(Adapter):
         return receipt
 
     def _mine(self, conv: dict, receipt: dict):
-        msgs = self.read(conv, last=80, full=True, since=receipt.get("base", 0))
+        msgs = self.read(conv, last=10 ** 6, full=True, since=receipt.get("base", 0))      # all of it: after long work the message is far back
         tail = " ".join(receipt["text"].split())[-60:]
         return next((i for i, m in enumerate(msgs) if m["role"] in ("user", "inbox")
                      and " ".join(m["text"].split()).endswith(tail)), -1), msgs

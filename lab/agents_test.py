@@ -658,5 +658,19 @@ def first_words():
     print("first words: all good")
 
 
+def long_work():
+    """After its message an agent works for an hour. By then the message stands before the part that was read, so the answer never counted as one and he waited for ever."""
+    from agent_connect.adapters.agy import AgyAdapter
+    from agent_connect.adapters.agy_client import normalize
+    step = lambda kind, **more: dict(type="CORTEX_STEP_TYPE_" + kind, **more)
+    steps = [step("USER_INPUT", userInput=dict(userResponse="Did the tests pass?")), *[step("RUN_COMMAND", runCommand=dict(commandLine="pytest"))] * 100, step("PLANNER_RESPONSE", plannerResponse=dict(response="All 41 passed."))]
+    ad = AgyAdapter(); ad._agy = type("Agy", (), dict(raw_steps=lambda self, id, since: steps, summary=lambda self, id: dict(status="IDLE"),
+                                            read=lambda self, id, last, full: dict(steps=[normalize(s, i, full) for i, s in enumerate(steps)][-last:])))()
+    for more in dict(base=9), {}:                                                       # in a chat that was there, and in a new one
+        got = ad.answer(dict(id="a1"), receipt_for("Did the tests pass?", **more))
+        assert got["seen"] and got["done"] and got["text"] == "All 41 passed.", got
+    print("long work: all good")
+
+
 if __name__ == "__main__":
-    live(sys.argv[2:]) if sys.argv[1:2] == ["live"] else (first_words(), offline(), chief(), on_it())
+    live(sys.argv[2:]) if sys.argv[1:2] == ["live"] else (first_words(), long_work(), offline(), chief(), on_it())
