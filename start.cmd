@@ -30,6 +30,7 @@ set "TERPPILOT_STARTS=1"
 call "%~dp0install.cmd" -Keep
 if not errorlevel 1 goto start
 :failed
+set "TERPPILOT_STARTS="
 echo.
 pause
 exit /b 1
