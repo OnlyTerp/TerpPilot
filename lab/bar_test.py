@@ -104,7 +104,7 @@ def clearing(server, js, push):
         def shell(self, do, **m): server.push(t="shell", do=do, **m)
         def brain(self, kind): return SimpleNamespace()
         def log(self, *a, **k): pass
-    room = Room(); D = room.addons["draw"] = draw.Draw(room); server.session = SimpleNamespace(host=room, own=set(), end=lambda *a: None, unwanted=lambda n: None, dictation=SimpleNamespace(drop=lambda *a: None))
+    room = Room(); D = room.addons["draw"] = draw.Draw(room); server.session = SimpleNamespace(host=room, own=set(), wake=None, rings=lambda: None, line=SimpleNamespace(shown=False), back_again=lambda: None, end=lambda *a: None, unwanted=lambda n: None, dictation=SimpleNamespace(drop=lambda *a: None))
     there, over = "document.querySelector('#wipe')?document.querySelector('#wipe').textContent:''", "root.childElementCount"
     try:
         js(RESTS); time.sleep(.4); check("nothing drawn: no button for it", js(there) == "")
@@ -134,19 +134,19 @@ def clearing(server, js, push):
 
 def cues(js, push):
     """The short sounds for eyes that are elsewhere: it needs him, it is done, it did not work. Counted, never heard."""
-    js("""window.was=[ctx,tones,sound,over,A,pc];window.cues=[];tones=(c,n)=>cues.push(Object.keys(NOTES).find(k=>NOTES[k]===n));sound=()=>Promise.resolve();gone=true;over=false;pc=null;ctx=null;1""")
+    js("""window.had_=[ctx,tones,sound,over,A,pc];window.cues=[];tones=(c,n)=>cues.push(Object.keys(NOTES).find(k=>NOTES[k]===n));sound=()=>Promise.resolve();gone=true;over=false;pc=null;ctx=null;1""")
     def got(*messages, wait=.3):
         js("cues=[];1")
         for m in messages: push(**m)
         time.sleep(wait); return js("cues")
     ask = dict(t="hold", what="Post", item="Hi", who="", of="a"); done = dict(t="result", status="done", text="Done: Posted.", ms=9000, unsaid=True)
-    check("no call was open yet: no sound, and nothing opens the loudspeakers for one", got(ask) == [] and js("ctx===null")); push(t="held", yes=False); js("cued='';ctx={};1")
+    check("no call was open yet: no sound, and nothing opens the loudspeakers for one", got(ask) == [] and js("ctx===null")); push(t="held", yes=False); js("cued='';ctx={suspend(){}};1")
     check("a question sounds once, also when it is shown again", got(ask, ask, dict(ask, quick=True), dict(ask, again=True)) == ["ask"], js("cues")); push(t="held", yes=True)
     check("done after a while, and done at once", (got(done), got(dict(done, ms=900))) == (["done"], []), js("cues")); check("it did not work, and it cannot tell", got(dict(done, status="error")) == got(dict(done, status="unproven")) == ["fail"], js("cues")); check("it asks which one he means", got(dict(done, status="ask", ms=900)) == ["ask"], js("cues"))
     check("what is said aloud, and what he stopped, has none", got(dict(done, unsaid=False)) == got(dict(done, status="stopped")) == [], js("cues"))
-    js("quiet=true;1"); check("none with Silent on", got(dict(ask, of="b"), done) == []); push(t="held", yes=False); js("quiet=false;A={...A,mode:'text'};1"); check("none beside a screen reader", got(dict(ask, of="c")) == []); push(t="held", yes=False); js("A=was[4];1")
+    js("quiet=true;1"); check("none with Silent on", got(dict(ask, of="b"), done) == []); push(t="held", yes=False); js("quiet=false;A={...A,mode:'text'};1"); check("none beside a screen reader", got(dict(ask, of="c")) == []); push(t="held", yes=False); js("A=had_[4];1")
     js("own=true;1"); check("none into a dictation", got(dict(ask, of="d"), wait=.6) == []); js("own=false;1"); time.sleep(.4); check("the question sounds after it", js("cues") == ["ask"], js("cues")); push(t="held", yes=False)
-    js("clearTimeout(due);[ctx,tones,sound,over,A,pc]=was;gone=false;say('','','quiet');1")
+    js("clearTimeout(due);[ctx,tones,sound,over,A,pc]=had_;gone=false;say('','','quiet');1")
 
 
 def stuck(js, push, server):
